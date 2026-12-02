@@ -16,7 +16,7 @@ if (location.protocol === "file:") {
     notify: (payload) => ipcRenderer.invoke("noyau:notify", payload && typeof payload === "object" ? { title: String(payload.title || ""), body: String(payload.body || ""), session: payload.session ? String(payload.session) : null, urgent: payload.urgent === true, silent: payload.silent === true } : {}),
     setBadge: (count) => ipcRenderer.invoke("noyau:badge", Number(count) || 0),
     changeServer: () => ipcRenderer.invoke("noyau:change-server"),
-    // Noyau Relay end-to-end channel: state, and the page's WebSockets carried by the main process.
+    // Noyau Connect end-to-end channel: state, and the page's WebSockets carried by the main process.
     e2e: {
       state: () => ipcRenderer.sendSync("noyau:e2e-state"),
       socketOpen: (id, url, protocols) => ipcRenderer.send("noyau:e2e-socket", { op: "open", id: String(id), url: String(url), protocols: Array.isArray(protocols) ? protocols.map(String) : [] }),

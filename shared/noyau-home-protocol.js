@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Protocole Noyau Relay : tunnel sortant instance ↔ relais. Partagé par le serveur Noyau (Node) et le relais (Workers).
+// Protocole Noyau Connect : tunnel sortant instance ↔ relais. Partagé par le serveur Noyau (Node) et le relais (Workers).
 // Trame binaire : [type u8][flux u32 BE][charge]. Messages de contrôle : texte JSON. Aucune dépendance, API Web standard.
 
 export const PROTOCOL_VERSION = 1;

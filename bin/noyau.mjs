@@ -34,7 +34,7 @@ const HELP = `Usage : noyau <commande> [options]
   uninstall                  Retire service, commande et application ; garde les données (--purge : tout)
   version                    Version installée
   thread …                   Lance et pilote des fils (agents) : noyau thread --help
-  connect [status|pair|…]    Tunnel distant Noyau Relay (état, appairage, QR, déconnexion)
+  connect [status|pair|…]    Tunnel distant Noyau Connect (état, appairage, QR, déconnexion)
   workflow …                 Workflows durables : list, start, runs, resume, cancel, signal
 
 Options : --port <n> (défaut 4242), --https-port <n> (défaut 4243), --host <adresse>, --data <dossier>, --force, --setup, --json, --purge, --yes, --beta, --main
@@ -219,25 +219,25 @@ export async function main(argv = process.argv.slice(2), { log = console.log } =
     }
     if (sub === "unpair" || sub === "disconnect") {
       const result = await call("DELETE", "/api/noyau-home");
-      log(options.json ? JSON.stringify(result, null, 2) : "Tunnel Noyau Relay déconnecté.");
+      log(options.json ? JSON.stringify(result, null, 2) : "Tunnel Noyau Connect déconnecté.");
       return 0;
     }
     if (sub === "enable" || sub === "disable") {
       const result = await call("POST", "/api/noyau-home/enabled", { enabled: sub === "enable" });
-      log(options.json ? JSON.stringify(result, null, 2) : `Noyau Relay ${sub === "enable" ? "activé" : "désactivé"}.`);
+      log(options.json ? JSON.stringify(result, null, 2) : `Noyau Connect ${sub === "enable" ? "activé" : "désactivé"}.`);
       return 0;
     }
     if (sub === "qr") {
       const st = await call("GET", "/api/noyau-home");
       const target = st?.pairing?.pairUrl || st?.publicUrl || (await phoneUrl(options));
-      if (!target) { log("Aucune URL Noyau Relay active. Lancez « noyau connect pair »."); return 1; }
+      if (!target) { log("Aucune URL Noyau Connect active. Lancez « noyau connect pair »."); return 1; }
       const { terminalQr } = await import("../server/terminal-qr.js");
       log(terminalQr(target));
       log(target);
       return 0;
     }
     const st = await call("GET", "/api/noyau-home");
-    log(options.json ? JSON.stringify(st, null, 2) : `Noyau Relay : ${st?.connected ? "connecté" : st?.enabled ? "activé (hors ligne)" : "désactivé"}${st?.publicUrl ? ` · ${st.publicUrl}` : ""}`);
+    log(options.json ? JSON.stringify(st, null, 2) : `Noyau Connect : ${st?.connected ? "connecté" : st?.enabled ? "activé (hors ligne)" : "désactivé"}${st?.publicUrl ? ` · ${st.publicUrl}` : ""}`);
     return 0;
   }
   if (command === "workflow") {

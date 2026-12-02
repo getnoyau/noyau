@@ -1,6 +1,6 @@
 # Réponses aux questionnaires de confidentialité
 
-Build des stores : `VITE_NOYAU_HOME=1` (compte Noyau Relay chez nous). Une même liste vaut pour App Store Connect, Play Console et `ios/App/App/PrivacyInfo.xcprivacy` ; `test/store-readiness.test.js` vérifie que le manifeste et ce fichier restent alignés.
+Build des stores : `VITE_NOYAU_HOME=1` (compte Noyau Connect chez nous). Une même liste vaut pour App Store Connect, Play Console et `ios/App/App/PrivacyInfo.xcprivacy` ; `test/store-readiness.test.js` vérifie que le manifeste et ce fichier restent alignés.
 
 Règle de tri : une donnée est « collectée » si elle quitte l'appareil vers nous ou vers un tiers qui la garde au-delà de la requête. Ce qui va au serveur de l'utilisateur, qu'il administre, n'est pas collecté : nous n'y avons pas accès.
 
@@ -8,7 +8,7 @@ Règle de tri : une donnée est « collectée » si elle quitte l'appareil vers 
 
 | Donnée | Apple (App Privacy / xcprivacy) | Play (Sécurité des données) | Finalité | Liée à l'identité | Facultative |
 |---|---|---|---|---|---|
-| Adresse e-mail (compte Noyau Relay) | Contact Info > Email Address (`EmailAddress`) | Infos personnelles > Adresse e-mail | Fonctionnement de l'app | Oui | Oui (sans Noyau Relay, aucune) |
+| Adresse e-mail (compte Noyau Connect) | Contact Info > Email Address (`EmailAddress`) | Infos personnelles > Adresse e-mail | Fonctionnement de l'app | Oui | Oui (sans Noyau Connect, aucune) |
 | Abonnement : produit, transaction, échéance | Purchases > Purchase History (`PurchaseHistory`) | Achats in-app > Historique des achats | Fonctionnement de l'app | Oui | Oui |
 | Jeton de notification (APNs, Firebase Cloud Messaging) | Identifiers > Device ID (`DeviceID`) | Identifiants de l'appareil | Fonctionnement de l'app (notifications) | Oui | Oui (notifications refusables) |
 | Position approximative (widget météo, arrondie à ~1 km, transmise par le serveur de l'utilisateur à Open-Meteo) | Location > Coarse Location (`CoarseLocation`) | Position > Position approximative (iOS seulement, voir plus bas) | Fonctionnement de l'app (météo) | Non | Oui (widget désactivé par défaut) |
@@ -19,7 +19,7 @@ Aucun suivi (`NSPrivacyTracking` false), aucune publicité, aucun identifiant pu
 
 | Donnée | Pourquoi |
 |---|---|
-| Contenus, conversations, fichiers | Vont au serveur de l'utilisateur. Avec Noyau Relay, ils transitent chiffrés par le relais sans être stockés. |
+| Contenus, conversations, fichiers | Vont au serveur de l'utilisateur. Avec Noyau Connect, ils transitent chiffrés par le relais sans être stockés. |
 | Audio (dictée, conversation vocale) | Va au serveur de l'utilisateur. |
 | Reconnaissance vocale (dictée de la palette, iPhone) | Service système d'Apple (`NSSpeechRecognitionUsageDescription`) ; le texte va au serveur de l'utilisateur. Rien ne nous parvient. |
 | Position pour les alertes en arrière-plan (iPhone) | Reste sur l'appareil. |
@@ -37,8 +37,8 @@ Aucun suivi (`NSPrivacyTracking` false), aucune publicité, aucun identifiant pu
 | Question | Réponse |
 |---|---|
 | Données chiffrées en transit | Oui (HTTPS vers le serveur de l'utilisateur et vers le relais) |
-| Suppression des données | Oui, dans l'app : profil Noyau dans Réglages › Mon compte (mot de passe redemandé ; le propriétaire du serveur désinstalle Noyau) ; compte Noyau Relay dans Trouver mon instance (`DELETE /v1/account`, confirmation) et sur la page compte du relais |
-| Export des données | Oui, dans l'app : Réglages › Mon compte › Exporter mes données (`GET /api/auth/account/export`) ; Noyau Relay : Trouver mon instance › Exporter mes données (`GET /v1/account/export`). JSON sans mot de passe ni jeton |
+| Suppression des données | Oui, dans l'app : profil Noyau dans Réglages › Mon compte (mot de passe redemandé ; le propriétaire du serveur désinstalle Noyau) ; compte Noyau Connect dans Trouver mon instance (`DELETE /v1/account`, confirmation) et sur la page compte du relais |
+| Export des données | Oui, dans l'app : Réglages › Mon compte › Exporter mes données (`GET /api/auth/account/export`) ; Noyau Connect : Trouver mon instance › Exporter mes données (`GET /v1/account/export`). JSON sans mot de passe ni jeton |
 | Publicité / identifiant publicitaire | Non |
 
 Play : déclaration envoyée par l'API (`POST applications/com.getnoyau.app/dataSafety`) depuis `play-data-safety.csv` (modèle Play rempli ; compte créé par e-mail et code, URL de suppression https://relay.getnoyau.com/).

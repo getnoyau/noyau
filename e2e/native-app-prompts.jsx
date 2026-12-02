@@ -22,7 +22,7 @@ const runtime = {
   installUpdate: async () => calls.push("install"), canOpenStore: () => query.get("store") !== "0",
   requestReview: async () => calls.push("review"), openReviewPage: async () => calls.push("review-page"),
 };
-// Noyau Relay offer: the phone reached Noyau over Wi-Fi a moment ago.
+// Noyau Connect offer: the phone reached Noyau over Wi-Fi a moment ago.
 const homeOffer = { enabled: () => true, onHomeServer: () => false, read: () => store.get("offer") || { localAt: now - 1000 }, dismiss: (at) => { store.set("offer", { localAt: now - 1000, dismissedAt: at }); calls.push("offer-later"); }, open: () => calls.push("open-home") };
 const homeState = query.get("home") || "none";
 const homeClient = { relay: "https://relay.getnoyau.com", signedIn: () => homeState !== "out", account: async () => ({ email: "alice@example.com", instances: [], subscription: homeState === "none" ? { active: false, status: "none" } : { active: true, status: homeState === "trial" ? "trialing" : "active", source: homeState === "ios" ? "ios" : "stripe" } }) };

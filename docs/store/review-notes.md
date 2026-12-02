@@ -3,7 +3,7 @@
 À coller dans App Store Connect > App Review Information > Notes, et dans Play Console > Accès aux applications.
 
 ```text
-Noyau is the companion app for Noyau, an open source workspace that people install on their own computer or server (https://getnoyau.com). The app connects to the user's own server. The only service we operate is the optional Noyau Relay (see below); everything else stays on the user's machine.
+Noyau is the companion app for Noyau, an open source workspace that people install on their own computer or server (https://getnoyau.com). The app connects to the user's own server. The only service we operate is the optional Noyau Connect (see below); everything else stays on the user's machine.
 
 HOW TO REVIEW WITHOUT A SERVER
 1. Launch the app. The first screen is "Connect your Noyau server".
@@ -26,12 +26,12 @@ Accounts live on the user's own Noyau server, not with us. A member invited to a
 There is no third-party sign-in (no Google, Facebook...), so Sign in with Apple is not required. No ads, no tracking.
 
 NOYAU HOME SUBSCRIPTION (in-app purchase)
-Noyau Relay is an optional paid service: a secure address to reach one's own computer from anywhere, end-to-end encrypted, with notifications. To review it:
-1. On the first screen, tap "Find my instance with Noyau Relay".
+Noyau Connect is an optional paid service: a secure address to reach one's own computer from anywhere, end-to-end encrypted, with notifications. To review it:
+1. On the first screen, tap "Find my instance with Noyau Connect".
 2. Enter the review account email: <REVIEW_EMAIL>, tap continue, then enter the code <REVIEW_CODE>. This account's code is fixed; no email is needed.
 3. The screen shows "Subscription inactive" with the Monthly and Yearly auto-renewable subscriptions (Apple / Google Play billing), "Restore purchases", Terms of Use and Privacy Policy links.
 4. After a sandbox purchase the screen shows "Subscription active" and "Manage subscription" (opens the store's subscription settings).
-The review account has no paired computer, so the list of machines stays empty: pairing needs Noyau installed on a computer. "Delete my Noyau Relay account" opens the deletion page; deletion is immediate.
+The review account has no paired computer, so the list of machines stays empty: pairing needs Noyau installed on a computer. "Delete my Noyau Connect account" opens the deletion page; deletion is immediate.
 The same subscription can also be bought on https://getnoyau.com for desktop users; the app never shows that option, links to it or mentions its price.
 ```
 
@@ -43,11 +43,11 @@ The same subscription can also be bought on https://getnoyau.com for desktop use
 | 2.5.4 (modes d'arrière-plan) | `location` retiré en build store, code Swift gardé par `backgroundLocationDeclared` |
 | 5.1.1 (permissions) | Textes d'usage précis FR/EN, caméra et micro à la demande |
 | 5.1.1(v) (suppression de compte) et 4.8 | Réglages > Mon compte > Supprimer mon compte (`DELETE /api/auth/account`, mot de passe redemandé) ; compte principal = propriétaire du serveur ; aucune connexion tierce, donc pas de Sign in with Apple |
-| 3.1 (paiements) | Seul achat : abonnement Noyau Relay intégré (voir plus bas) ; téléchargements APK/IPA masqués en build store |
+| 3.1 (paiements) | Seul achat : abonnement Noyau Connect intégré (voir plus bas) ; téléchargements APK/IPA masqués en build store |
 | Export (chiffrement) | `ITSAppUsesNonExemptEncryption` = false : HTTPS et trousseau du système seulement |
 | Play, permissions restreintes | `REQUEST_INSTALL_PACKAGES`, `SCHEDULE_EXACT_ALARM` retirés du build release |
 
-## Noyau Relay dans l'app (abonnement intégré)
+## Noyau Connect dans l'app (abonnement intégré)
 
 `<REVIEW_EMAIL>` et `<REVIEW_CODE>` : valeur de `cv-secret get NOYAU_REVIEW_LOGIN` (« e-mail code »), à coller uniquement dans App Store Connect et Play Console, jamais dans le dépôt. Relais : secret `REVIEW_LOGIN`, code fixe jamais envoyé par e-mail.
 
@@ -55,7 +55,7 @@ The same subscription can also be bought on https://getnoyau.com for desktop use
 |---|---|
 | 3.1.1 / 3.1.2 | Abonnements à renouvellement automatique par achat intégré (StoreKit, Play Billing), « Restaurer les achats », liens Conditions et Confidentialité sur l'écran d'abonnement |
 | 3.1.3 | L'app ne mentionne ni ne lie l'achat par carte sur getnoyau.com |
-| 5.1.1(v) | « Supprimer mon compte Noyau Relay » dans l'app, suppression complète côté relais |
+| 5.1.1(v) | « Supprimer mon compte Noyau Connect » dans l'app, suppression complète côté relais |
 | 4.8 (connexion tierce) | Code e-mail seulement : Sign in with Apple non requis |
 | 2.1 (compte de démo) | Compte de relecture à code fixe (ci-dessus) |
 

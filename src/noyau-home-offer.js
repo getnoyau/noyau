@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Offer Noyau Relay once a phone reaches Noyau only at home (Wi-Fi pairing or LAN QR code), then rarely: a dismissal waits 30 days.
+// Offer Noyau Connect once a phone reaches Noyau only at home (Wi-Fi pairing or LAN QR code), then rarely: a dismissal waits 30 days.
 const KEY = "noyau:home-offer";
 export const OFFER_PAUSE_MS = 30 * 86400_000;
 

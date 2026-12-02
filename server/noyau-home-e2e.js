@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Instance side of the Noyau Relay end-to-end channel. The relay opens an ordinary tunnelled WebSocket on E2E_PATH; this
+// Instance side of the Noyau Connect end-to-end channel. The relay opens an ordinary tunnelled WebSocket on E2E_PATH; this
 // endpoint answers the handshake with the instance's Ed25519 identity, then replays the multiplexed requests and WebSockets
 // on the local loopback, exactly like relayed traffic, with an extra marker so routes know the relay could not read them.
 import crypto from "node:crypto";

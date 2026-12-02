@@ -67,7 +67,7 @@ test("routes : réservées aux administrateurs", async () => {
   assert.ok(routes.has("DELETE /api/noyau-home") && routes.has("POST /api/noyau-home/pair") && routes.has("POST /api/noyau-home/pair/cancel"));
 });
 
-test("push natif : sans clés locales, passe par Noyau Relay", async () => {
+test("push natif : sans clés locales, passe par Noyau Connect", async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-home-push-")); dirs.push(dir);
   const sent = [];
   const relay = { online: true, pushAvailable(platform) { return this.online && platform === "ios"; }, async push(devices) { sent.push(...devices); return devices.map((device) => (device.token.startsWith("dead") ? { ok: false, unregistered: true } : { ok: true })); } };

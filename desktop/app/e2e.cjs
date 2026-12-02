@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Noyau Relay end-to-end channel for the desktop app. The relay terminates TLS, so for a Noyau Relay server every https
+// Noyau Connect end-to-end channel for the desktop app. The relay terminates TLS, so for a Noyau Connect server every https
 // request of the window is answered by the main process through the encrypted channel (protocol handler), and the
 // page's WebSockets use an IPC bridge to the same channel. Electron modules are injected so the logic stays testable.
 const fs = require("node:fs");

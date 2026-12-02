@@ -23,7 +23,7 @@ export function forgetWebSessionToken(storage = globalThis.localStorage, native 
   try { for (const key of KEYS) storage?.removeItem(key); } catch { /* optional storage */ }
 }
 
-// Native sign-out: the bearer token and the cookies kept for this server's Noyau Relay channel go, or the next launch signs back in.
+// Native sign-out: the bearer token and the cookies kept for this server's Noyau Connect channel go, or the next launch signs back in.
 export function forgetNativeCredentials(origin, storage = globalThis.localStorage) {
   try {
     for (const key of KEYS) storage?.removeItem(key);

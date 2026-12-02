@@ -42,17 +42,17 @@ test('assistant d\'installation : pour qui, comptes, accès, projet laissé pour
   await page.screenshot({ path: 'test-results/setup-accounts.png' });
   await page.getByRole('button', { name: 'Continuer' }).click();
 
-  // Accès : la maison par défaut (QR) ; Noyau Relay en tête, recommandé, ouvre l'appairage ; « mon propre VPN » ouvre le panneau d'exposition.
+  // Accès : la maison par défaut (QR) ; Noyau Connect en tête, recommandé, ouvre l'appairage ; « mon propre VPN » ouvre le panneau d'exposition.
   const access = page.getByRole('radiogroup', { name: 'Depuis où ouvrir Noyau' });
   await expect(access.getByRole('radio', { name: /Seulement à la maison/ })).toHaveAttribute('aria-checked', 'true');
   await expect(page.locator('.setup-phone').getByText('https://192.168.1.50:4243')).toBeVisible();
   await expect(page.locator('.setup-phone .setup-qr svg')).toBeVisible();
-  const home = access.getByRole('radio', { name: /Partout, avec Noyau Relay/ });
+  const home = access.getByRole('radio', { name: /Partout, avec Noyau Connect/ });
   await expect(home).toContainText('Recommandé');
   await expect(home).toContainText('14 jours gratuits sans carte bancaire');
-  await expect(access.getByRole('radio').first()).toHaveAccessibleName(/Noyau Relay/);
+  await expect(access.getByRole('radio').first()).toHaveAccessibleName(/Noyau Connect/);
   await home.click();
-  await page.getByRole('button', { name: 'Appairer avec Noyau Relay' }).click();
+  await page.getByRole('button', { name: 'Appairer avec Noyau Connect' }).click();
   await expect(page.getByLabel("Code d'appairage")).toHaveText('K7QM-4XPA');
   await page.screenshot({ path: 'test-results/setup-noyau-home.png' });
   await access.getByRole('radio', { name: /Mon propre VPN ou tunnel/ }).click();

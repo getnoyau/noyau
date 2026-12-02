@@ -93,7 +93,7 @@ for (const theme of ["noyau", "light"]) for (const width of [390, 1280]) test(`p
   expect(await auditUi(page, { scope: ".settings-list" })).toEqual([]);
 });
 
-test("after a home-only connection, a banner offers Noyau Relay and can be put off", async ({ page }) => {
+test("after a home-only connection, a banner offers Noyau Connect and can be put off", async ({ page }) => {
   for (const [width, theme] of [[390, "noyau"], [1280, "light"]]) {
     await open(page, "mode=home-offer", { width, theme });
     const banner = page.getByRole("status", { name: "Accéder à Noyau hors de chez vous ?" });
@@ -101,7 +101,7 @@ test("after a home-only connection, a banner offers Noyau Relay and can be put o
     expect(await auditUi(page, { scope: ".native-app-banner" })).toEqual([]);
     await page.screenshot({ path: `test-results/native-home-offer-${width}.png` });
   }
-  await page.getByRole("button", { name: "Essayer Noyau Relay" }).click();
+  await page.getByRole("button", { name: "Essayer Noyau Connect" }).click();
   await expect(page.locator(".native-app-banner")).toHaveCount(0);
   expect(await page.evaluate(() => window.__calls)).toEqual(["offer-later", "open-home"]);
   await open(page, "mode=home-offer");
@@ -110,7 +110,7 @@ test("after a home-only connection, a banner offers Noyau Relay and can be put o
   expect(await page.evaluate(() => window.__calls)).toEqual(["offer-later"]);
 });
 
-test("settings show the Noyau Relay subscription with the right action", async ({ page }) => {
+test("settings show the Noyau Connect subscription with the right action", async ({ page }) => {
   const cases = [["none", "Abonnement inactif", "S'abonner", "open-home"], ["trial", "Essai gratuit", "Ouvrir", "open-home"], ["ios", "Abonnement actif", "Gérer l'abonnement", "https://apps.apple.com/account/subscriptions"], ["out", "Non connecté", "S'abonner", "open-home"]];
   for (const [home, state, action, call] of cases) {
     await open(page, `mode=settings&home=${home}`);

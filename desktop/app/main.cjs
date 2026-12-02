@@ -119,10 +119,10 @@ async function openServer(server) {
   lastError = "";
   if (!mainWindow) createWindow();
   buildMenu();
-  // Noyau Relay: the window only loads once the end-to-end channel is up, or after an explicit choice to go without it.
+  // Noyau Connect: the window only loads once the end-to-end channel is up, or after an explicit choice to go without it.
   const result = await e2e.prepare(server);
   if (result.mode === "blocked") {
-    lastError = `La clé de ${new URL(server).host} ne correspond plus à celle retenue : connexion bloquée, Noyau Relay pourrait lire le trafic. Compare l'empreinte dans Administration › Noyau Relay sur la machine, puis retire ce serveur de la liste pour faire confiance à la nouvelle clé.`;
+    lastError = `La clé de ${new URL(server).host} ne correspond plus à celle retenue : connexion bloquée, Noyau Connect pourrait lire le trafic. Compare l'empreinte dans Administration › Noyau Connect sur la machine, puis retire ce serveur de la liste pour faire confiance à la nouvelle clé.`;
     showConnect();
     return;
   }
@@ -130,10 +130,10 @@ async function openServer(server) {
     const { response } = await dialog.showMessageBox(mainWindow, {
       type: "warning", buttons: ["Annuler", "Continuer sans chiffrement de bout en bout"], defaultId: 0, cancelId: 0,
       title: "Chiffrement de bout en bout indisponible",
-      message: `${new URL(server).host} ne propose pas le chiffrement de bout en bout de Noyau Relay.`,
-      detail: "Cette instance est sans doute trop ancienne : mets Noyau à jour sur la machine. Sans ce chiffrement, Noyau Relay peut techniquement lire le trafic. Ce choix est retenu pour ce serveur jusqu'à ce que le chiffrement fonctionne de nouveau.",
+      message: `${new URL(server).host} ne propose pas le chiffrement de bout en bout de Noyau Connect.`,
+      detail: "Cette instance est sans doute trop ancienne : mets Noyau à jour sur la machine. Sans ce chiffrement, Noyau Connect peut techniquement lire le trafic. Ce choix est retenu pour ce serveur jusqu'à ce que le chiffrement fonctionne de nouveau.",
     });
-    if (response !== 1) { lastError = "Connexion annulée : chiffrement de bout en bout indisponible pour ce serveur Noyau Relay."; showConnect(); return; }
+    if (response !== 1) { lastError = "Connexion annulée : chiffrement de bout en bout indisponible pour ce serveur Noyau Connect."; showConnect(); return; }
     e2e.allowPlain(server);
   }
   mainWindow.loadURL(server);
@@ -368,7 +368,7 @@ if (!app.requestSingleInstanceLock()) {
       onState: (state) => {
         if (state.status !== "error" || !["key-mismatch", "bad-signature"].includes(state.code) || !settings.server || !lib.sameOrigin(settings.server, state.origin)) return;
         e2e.deactivate();
-        lastError = `La clé de ${new URL(state.origin).host} a changé pendant la session : connexion coupée. Compare l'empreinte dans Administration › Noyau Relay sur la machine.`;
+        lastError = `La clé de ${new URL(state.origin).host} a changé pendant la session : connexion coupée. Compare l'empreinte dans Administration › Noyau Connect sur la machine.`;
         showConnect();
       },
     });

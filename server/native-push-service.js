@@ -7,7 +7,7 @@ import { SessionStore } from "./session-store.js";
 const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
 export class NativePushService {
   constructor({ file, fcmFile = process.env.NOYAU_FCM_SERVICE_ACCOUNT, apnsFile = process.env.NOYAU_APNS_KEY_FILE, apnsKeyId = process.env.NOYAU_APNS_KEY_ID, apnsTeamId = process.env.NOYAU_APNS_TEAM_ID, apnsTopic = "com.getnoyau.app", apnsSandbox = process.env.NOYAU_APNS_SANDBOX === "1", fetchImpl = fetch, relay = null }) {
-    // relay : Noyau Relay (pushAvailable/push), utilisé quand la machine n'a pas ses propres clés pour la plateforme.
+    // relay : Noyau Connect (pushAvailable/push), utilisé quand la machine n'a pas ses propres clés pour la plateforme.
     Object.assign(this, { fcmFile, apnsFile, apnsKeyId, apnsTeamId, apnsTopic, apnsSandbox, fetchImpl, relay }); this.store = new SessionStore(file); this.queue = Promise.resolve();
   }
   async load() { await this.store.load(); if (this.fcmFile) this.fcm = JSON.parse(await fs.readFile(this.fcmFile, "utf8")); if (this.apnsFile) this.apnsKey = await fs.readFile(this.apnsFile, "utf8"); }
@@ -35,12 +35,12 @@ export class NativePushService {
   apnsToken() { const now = Math.floor(Date.now() / 1000); if (this.apnsJwt?.at > now - 3000) return this.apnsJwt.token; const unsigned = `${encode({ alg: "ES256", kid: this.apnsKeyId })}.${encode({ iss: this.apnsTeamId, iat: now })}`; const token = `${unsigned}.${crypto.sign("sha256", Buffer.from(unsigned), { key: this.apnsKey, dsaEncoding: "ieee-p1363" }).toString("base64url")}`; this.apnsJwt = { at: now, token }; return token; }
   async sendOne(device, payload) {
     if (!this.localStatus()[device.platform]) {
-      if (!this.relay?.pushAvailable(device.platform)) throw new Error("Push natif indisponible : ni clés locales ni Noyau Relay en ligne.");
+      if (!this.relay?.pushAvailable(device.platform)) throw new Error("Push natif indisponible : ni clés locales ni Noyau Connect en ligne.");
       const [result] = await this.relay.push([device], payload);
       if (result?.ok) return true; if (result?.unregistered) return false;
       // The relay binds each phone to the account that registered it first: drop it here instead of retrying forever.
       if (result?.error === "foreign") { console.warn(`[noyau-home] ${device.platform} device refused by the relay (registered by another account); removed.`); return false; }
-      throw new Error(`Noyau Relay : ${result?.error || "envoi refusé"}.`);
+      throw new Error(`Noyau Connect : ${result?.error || "envoi refusé"}.`);
     }
     const data = { url: String(payload.url || "/"), sessionId: String(payload.sessionId || ""), view: String(payload.view || ""), kind: ["waiting", "done"].includes(payload.kind) ? payload.kind : "" };
     if (device.platform === "android") {

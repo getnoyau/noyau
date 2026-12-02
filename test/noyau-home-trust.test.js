@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Noyau Relay, app side: a changed machine key is trusted only after the user retyped the start of its fingerprint, and the
+// Noyau Connect, app side: a changed machine key is trusted only after the user retyped the start of its fingerprint, and the
 // consent to run without end-to-end encryption expires.
 import assert from "node:assert/strict";
 import crypto from "node:crypto";

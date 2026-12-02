@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Noyau Relay côté instance : identité Ed25519, appairage avec un compte, tunnel sortant vers le relais (aucun port ouvert).
+// Noyau Connect côté instance : identité Ed25519, appairage avec un compte, tunnel sortant vers le relais (aucun port ouvert).
 // Les visiteurs du sous-domaine arrivent par le tunnel et sont rejoués en HTTP sur la boucle locale, marqués par un secret de démarrage.
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
@@ -85,14 +85,14 @@ export class NoyauHome {
 
   async request(pathname, body) {
     let response;
-    try { response = await this.fetchImpl(`${this.relayUrl}${pathname}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(15000) }); } catch (error) { throw Object.assign(new Error(`Noyau Relay injoignable (${error.cause?.code || error.message}).`), { status: 502 }); }
+    try { response = await this.fetchImpl(`${this.relayUrl}${pathname}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(15000) }); } catch (error) { throw Object.assign(new Error(`Noyau Connect injoignable (${error.cause?.code || error.message}).`), { status: 502 }); }
     const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw Object.assign(new Error(result.error || `Noyau Relay : erreur ${response.status}.`), { status: response.status === 429 ? 429 : 502, code: result.code });
+    if (!response.ok) throw Object.assign(new Error(result.error || `Noyau Connect : erreur ${response.status}.`), { status: response.status === 429 ? 429 : 502, code: result.code });
     return result;
   }
 
   async startPairing(name) {
-    if (this.state.instanceId) throw Object.assign(new Error("Noyau Relay est déjà appairé : désappaire d'abord."), { status: 409 });
+    if (this.state.instanceId) throw Object.assign(new Error("Noyau Connect est déjà appairé : désappaire d'abord."), { status: 409 });
     const label = String(name || this.defaultName).replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 60) || "Noyau";
     // Nouvelle clé à chaque appairage : une machine retirée d'un compte ne réutilise jamais son ancienne identité.
     const { publicKey } = await this.identity(true);
@@ -128,7 +128,7 @@ export class NoyauHome {
   async cancelPairing() { clearTimeout(this.pollTimer); if (!this.state.instanceId) { this.state.pairing = null; await this.save(); } return this.status(); }
 
   async setEnabled(enabled) {
-    if (!this.state.instanceId) throw Object.assign(new Error("Appaire d'abord cette machine à un compte Noyau Relay."), { status: 409 });
+    if (!this.state.instanceId) throw Object.assign(new Error("Appaire d'abord cette machine à un compte Noyau Connect."), { status: 409 });
     this.state.enabled = Boolean(enabled); this.connection.error = "";
     await this.save();
     if (this.state.enabled) { this.attempt = 0; this.connect(); } else this.disconnect("off");
@@ -181,10 +181,10 @@ export class NoyauHome {
       const status = refused?.status;
       if (code === CLOSE.REPLACED) return this.setPhase("offline", "Une autre connexion de cette machine a pris la place.");
       if (!this.state.enabled || this.closed) return this.setPhase("off");
-      if (code === CLOSE.REVOKED || status === 403) { this.setPhase("revoked", "Cette machine a été retirée du compte Noyau Relay. Désappaire puis appaire-la de nouveau."); return; }
-      if (code === CLOSE.PAYMENT || status === 402) { this.setPhase("payment", "Abonnement Noyau Relay inactif : renouvelle-le depuis ton compte."); return this.reconnect(10 * 60_000); }
-      if (code === CLOSE.QUOTA || status === 429) { this.setPhase("quota", refused?.message || "Quota Noyau Relay atteint."); return this.reconnect(30 * 60_000); }
-      if (status === 426) { this.setPhase("error", refused.message || "Mets Noyau à jour pour utiliser Noyau Relay."); return; }
+      if (code === CLOSE.REVOKED || status === 403) { this.setPhase("revoked", "Cette machine a été retirée du compte Noyau Connect. Désappaire puis appaire-la de nouveau."); return; }
+      if (code === CLOSE.PAYMENT || status === 402) { this.setPhase("payment", "Abonnement Noyau Connect inactif : renouvelle-le depuis ton compte."); return this.reconnect(10 * 60_000); }
+      if (code === CLOSE.QUOTA || status === 429) { this.setPhase("quota", refused?.message || "Quota Noyau Connect atteint."); return this.reconnect(30 * 60_000); }
+      if (status === 426) { this.setPhase("error", refused.message || "Mets Noyau à jour pour utiliser Noyau Connect."); return; }
       if (status === 401) { this.setPhase("error", refused.message || "Le relais a refusé l'identité de cette machine."); return this.reconnect(5 * 60_000); }
       this.setPhase("offline", this.connection.error || (refused ? refused.message : "Connexion au relais perdue, nouvelle tentative…"));
       this.reconnect();
@@ -340,14 +340,14 @@ export class NoyauHome {
     this.send(FRAME.WS_ACCEPT, id, { status: 101 });
   }
 
-  // Relais des notifications de l'app : les clés APNs et FCM sont celles de Noyau Relay, pas celles de la machine.
+  // Relais des notifications de l'app : les clés APNs et FCM sont celles de Noyau Connect, pas celles de la machine.
   pushAvailable(platform) { return this.connection.phase === "online" && Boolean(this.connection.push?.[platform]); }
   push(devices, payload) {
-    if (this.socket?.readyState !== 1) return Promise.reject(new Error("Noyau Relay hors ligne."));
+    if (this.socket?.readyState !== 1) return Promise.reject(new Error("Noyau Connect hors ligne."));
     const id = crypto.randomUUID();
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { this.pushWaits.delete(id); reject(new Error("Noyau Relay : délai dépassé pour la notification.")); }, 20000);
-      this.pushWaits.set(id, (message) => { clearTimeout(timer); if (message.error) reject(new Error(`Noyau Relay : notification refusée (${message.error}).`)); else resolve(message.results || []); });
+      const timer = setTimeout(() => { this.pushWaits.delete(id); reject(new Error("Noyau Connect : délai dépassé pour la notification.")); }, 20000);
+      this.pushWaits.set(id, (message) => { clearTimeout(timer); if (message.error) reject(new Error(`Noyau Connect : notification refusée (${message.error}).`)); else resolve(message.results || []); });
       this.socket.send(JSON.stringify({ t: "push", id, devices: devices.map(({ platform, token }) => ({ platform, token })), payload: { title: payload.title, body: payload.body, url: payload.url, sessionId: payload.sessionId, view: payload.view } }));
     });
   }

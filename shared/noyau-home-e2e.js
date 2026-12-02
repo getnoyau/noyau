@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Noyau Relay end-to-end channel: crypto core shared by the instance (Node), the mobile app (WebView) and the desktop app (Electron main).
+// Noyau Connect end-to-end channel: crypto core shared by the instance (Node), the mobile app (WebView) and the desktop app (Electron main).
 // The relay only carries opaque records. Handshake (SIGMA-style, server-authenticated):
 //   C -> S  ClientHello  [1][ver][e_c:32][n_c:32]
 //   S -> C  ServerHello  [2][ver][e_s:32][id:32][sig:64]   sig = Ed25519_id(LABEL_SIG || h), h = SHA-256(LABEL || ClientHello || e_s || id)

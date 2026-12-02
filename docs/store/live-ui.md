@@ -11,12 +11,12 @@ L'app des stores charge l'interface web du Noyau auquel elle est appairée, au l
 | Le serveur signe la liste des fichiers (ECDSA P-256, SHA-256) avec sa clé `.data/ui-signing-key.pem` (0600, créée au premier lancement) ; le manifeste porte `signature` et `publicKey` | `server/ui-bundle-routes.js` |
 | L'interface embarquée épingle la clé publique du serveur appairé (`pin`) ; l'app écrit la liste signée dans `.noyau-ui-signature` à côté des fichiers | `src/live-ui.js` |
 | Avant tout chargement (bascule, relance, retour arrière), le natif vérifie la signature avec la clé épinglée, puis la taille et le sha256 de chaque fichier ; sinon, interface embarquée | `LiveUiSignature.java`, `NoyauLiveUiPlugin.swift` (`verified`) |
-| L'app télécharge par le canal de l'API (TLS épinglé en LAN, tunnel E2E Noyau Relay), vérifie chaque sha256, écrit dans `ionic_built_snapshots/ui-<id>` | `src/live-ui.js` |
+| L'app télécharge par le canal de l'API (TLS épinglé en LAN, tunnel E2E Noyau Connect), vérifie chaque sha256, écrit dans `ionic_built_snapshots/ui-<id>` | `src/live-ui.js` |
 | Bascule avec le plugin WebView de Capacitor, seulement app en arrière-plan ou au clic sur « Recharger » | `main.jsx` (`reloadNow`) |
 | Chien de garde natif : sans `ready()` sous 20 s, retour à l'interface précédente, puis à celle embarquée | `NoyauLiveUiPlugin` (iOS, Android) |
 | Une mise à jour du binaire efface l'interface téléchargée (Capacitor, `isNewBinary`) | natif |
 
-- Noyau Relay ne voit que du chiffré : il ne peut ni lire ni injecter de fichier, et une empreinte fausse annule tout le téléchargement.
+- Noyau Connect ne voit que du chiffré : il ne peut ni lire ni injecter de fichier, et une empreinte fausse annule tout le téléchargement.
 - Interface trop récente pour le binaire (`minNativeApi` > `NATIVE_UI_API`) : l'app garde la sienne et propose la mise à jour du store.
 - Signature : un fichier modifié sur le téléphone après le téléchargement, ou servi par autre chose que le serveur appairé, n'est jamais chargé. Seule l'interface embarquée épingle la clé : une interface téléchargée ne peut pas en désigner une autre.
 - Clé du serveur changée (nouveau serveur, `.data` effacé) : l'app revient à son interface embarquée, qui épingle la nouvelle clé, puis retélécharge.

@@ -91,12 +91,12 @@ function PhoneCard({ status }) {
   </div>;
 }
 
-// Noyau Relay first: the paid relay is the easy path, the free ones stay one tap away. Store apps never show the card price (App Store 3.1.3).
+// Noyau Connect first: the paid relay is the easy path, the free ones stay one tap away. Store apps never show the card price (App Store 3.1.3).
 function AccessStep({ api, status, access, onAccess, onApplied, store = isNativeBillingPlatform() }) {
   const configurable = api && !status.unchecked;
   return <>
     <Choice name={tr("Depuis où ouvrir Noyau")} value={access} onChange={onAccess} options={[
-      { id: "noyau-home", recommended: true, title: tr("Partout, avec Noyau Relay"), text: store ? tr("Depuis ton téléphone, où que tu sois : sans VPN ni port ouvert, chiffré de bout en bout, avec les notifications.") : tr("Depuis ton téléphone, où que tu sois : sans VPN ni port ouvert, chiffré de bout en bout, avec les notifications. 14 jours gratuits sans carte bancaire, puis 7,50 €/mois ou 75 €/an.") },
+      { id: "noyau-home", recommended: true, title: tr("Partout, avec Noyau Connect"), text: store ? tr("Depuis ton téléphone, où que tu sois : sans VPN ni port ouvert, chiffré de bout en bout, avec les notifications.") : tr("Depuis ton téléphone, où que tu sois : sans VPN ni port ouvert, chiffré de bout en bout, avec les notifications. 14 jours gratuits sans carte bancaire, puis 7,50 €/mois ou 75 €/an.") },
       { id: "home", title: tr("Seulement à la maison"), text: tr("Gratuit. Depuis cet ordinateur et les appareils du même Wi-Fi. Rien n'est ouvert sur Internet.") },
       { id: "away", title: tr("Mon propre VPN ou tunnel"), text: tr("Gratuit, pour les utilisateurs avancés : WireGuard, Tailscale, Cloudflare Tunnel ou adresse web protégée. Quelques minutes de réglage.") },
     ]} />
@@ -246,7 +246,7 @@ export default function SetupGuide({ api, onClose, onNewAgent, onNewProject, onO
   const summary = [
     ["usage", done.usage ? (setup.audience === "team" ? tr("Équipe / famille") : tr("Juste moi")) : tr("Pas encore choisi")],
     ["accounts", done.accounts ? tr("Prêt : {0}", readyAgents.map((agent) => agent.label).join(", ")) : tr("Aucun compte connecté")],
-    ["access", setup.remote === "noyau-home" ? tr("Partout avec Noyau Relay") : status?.phoneSeenAt ? tr("Téléphone relié") : setup.remote && setup.remote !== "local" ? tr("Accessible en déplacement") : done.access ? tr("Sur cet ordinateur et à la maison") : tr("Pas encore réglé")],
+    ["access", setup.remote === "noyau-home" ? tr("Partout avec Noyau Connect") : status?.phoneSeenAt ? tr("Téléphone relié") : setup.remote && setup.remote !== "local" ? tr("Accessible en déplacement") : done.access ? tr("Sur cet ordinateur et à la maison") : tr("Pas encore réglé")],
     ["project", done.project ? trCount(projects.length, "{0} projet", "{0} projets") : tr("Aucun projet")],
     ["modules", done.modules ? tr("Outils choisis") : tr("Réglages par défaut")],
   ];

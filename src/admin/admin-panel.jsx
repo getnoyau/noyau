@@ -311,7 +311,7 @@ export default function AdminPanel({ api: rawApi, profile, profileId, onProfiles
         {lazy(<PluginManager api={api} />)}
       </div>
     </SettingsSection>
-    <SettingsSection id="exterieur" group={group.system} title={tr("Accès depuis l'extérieur")} description={tr("Réseau local, VPN, tunnel, accès direct ou Noyau Relay, puis ports et adresse d'écoute du serveur.")} bare>
+    <SettingsSection id="exterieur" group={group.system} title={tr("Accès depuis l'extérieur")} description={tr("Réseau local, VPN, tunnel, accès direct ou Noyau Connect, puis ports et adresse d'écoute du serveur.")} bare>
       <div className="nyadm">
         {lazy(<ExposurePanel api={api} />, "cards", 4)}
         {lazy(<NoyauHomePanel api={api} />, "rows", 2)}

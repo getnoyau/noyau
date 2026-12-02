@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Profile of the native binary (store rules, Noyau Relay, App Store id), known at runtime instead of frozen in the
+// Profile of the native binary (store rules, Noyau Connect, App Store id), known at runtime instead of frozen in the
 // build: the UI downloaded from the server (src/live-ui.js) is the server's own build and carries no store flag.
 // The UI bundled in the app writes its build profile at start; NoyauLiveUi.info() confirms it from native-profile.json.
 import { Capacitor } from "@capacitor/core";
