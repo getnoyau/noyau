@@ -34,6 +34,6 @@ export default defineConfig({
   base: process.env.NOYAU_BASE || "/",
   // Cache propre à chaque copie : node_modules est partagé entre worktrees, et un cache commun réécrit par un autre serveur casse les imports en cours.
   cacheDir: ".data/vite",
-  server: { watch: { ignored: ["**/.data/**", "**/.noyau-worktrees/**"] } },
+  server: { watch: { ignored: ["**/.data/**", "**/.noyau-worktrees/**", "**/.claude/worktrees/**", "**/dist-site/**", "**/desktop/app/dist/**"] } },
   build: { sourcemap: false },
 });
