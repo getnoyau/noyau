@@ -20,7 +20,15 @@ const BOX_EDGE = /^\s*[│┃]\s?/;
 // Long paste placeholders: Claude "[Pasted text #1 +42 lines]", Codex "[Pasted Content 1221 chars]", OpenCode "[Pasted ~3 lines]",
 // Noyau ACP bridge "[+3 lignes]".
 const PASTED = /\[Pasted (?:text|Content)\b|\[Pasted ~\d+ lines?\]|\[\+\d+ lignes?\]/i;
-const squash = (value) => String(value || "").replace(ANSI, "").replace(/\s+/g, "");
+// Invisible characters (Unicode tags, bidi marks, zero-width, variation selectors) that Claude Code strips from a paste:
+// it then holds the message ("Removed 1 invisible character · review and press Enter to send") and ignores our Enter.
+// Joiners and selectors right after an emoji, keycap base or another selector stay: they build composed emojis.
+const INVISIBLE = /[\u{E0000}-\u{E007F}\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069\u200B\u200C\u2060\uFEFF\u180B-\u180D\u180F\u{E0100}-\u{E01EF}]/gu;
+const LOOSE_JOINER = /(?<![\p{Extended_Pictographic}\p{Emoji_Modifier}0-9#*\uFE0F])[\u200D\uFE00-\uFE0F]/gu;
+export const stripInvisible = (value) => String(value ?? "").replace(INVISIBLE, "").replace(LOOSE_JOINER, "");
+// Claude Code's hold notice after it removed invisible characters: the message waits in the input for Enter.
+const HELD_FOR_REVIEW = /invisible characters? · .*press \S+ to send/i;
+const squash = (value) => stripInvisible(String(value || "").replace(ANSI, "")).replace(/\s+/g, "");
 
 function lastIndex(lines, pattern) {
   for (let index = lines.length - 1; index >= 0; index -= 1) if (pattern.test(lines[index])) return index;
@@ -115,6 +123,8 @@ export function blockedScreen(screen, assistant = "") {
 
 // Vrai si le message envoyé est encore dans la saisie (texte ou « [Pasted text #1] » d'un long collage).
 export function stillInInput(screen, text) {
+  // A long paste scrolls the prompt line out of the input box; the notice alone says the message is waiting.
+  if (HELD_FOR_REVIEW.test(String(screen || "").replace(ANSI, "").split("\n").filter((line) => line.trim()).slice(-40).join("\n"))) return true;
   const region = inputRegion(screen);
   if (!region.trim()) return false;
   if (PASTED.test(region)) return true;

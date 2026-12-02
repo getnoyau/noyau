@@ -12,7 +12,7 @@ import { agentIdentity } from "./agent-identity.js";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { CLAUDE_ACCOUNT_PROVIDER_ENV } from "./claude-account-env.js";
-import { confirmSubmitted } from "./submit-confirm.js";
+import { confirmSubmitted, stripInvisible } from "./submit-confirm.js";
 import { engineEntry, genericLaunchArgs, isGenericEngine, normalizeCustomCommand } from "./engine-registry.js";
 import { scrubServerEnvCommands, tmuxClientEnv } from "./agent-env.js";
 import { runnerCall } from "./project-exec.js";
@@ -116,7 +116,7 @@ const tmuxArgument = (value) => (value.endsWith(";") ? `${value.slice(0, -1)}\\;
  * never submits half a message; -r keeps LF, so a TUI without bracketed paste receives exactly what send-keys typed.
  */
 export function submitTextCommands(target, assistant, text) {
-  const value = String(text ?? "");
+  const value = stripInvisible(text);
   if (!isGenericEngine(assistant) || assistant === "acp" || !/[\r\n]/.test(value)) return literalKeyCommands(target, terminalSubmitPayload(assistant, value));
   const buffer = `noyau-send-${crypto.randomBytes(4).toString("hex")}`;
   const chunks = []; let chunk = "", bytes = 0;

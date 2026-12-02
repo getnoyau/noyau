@@ -188,3 +188,7 @@ test("sendNowPlan: retype only when the message is gone from the screen", () => 
   assert.equal(sendNowPlan({ screen: screen("claude", "idle"), text: "  " }), "enter");
   assert.equal(sendNowPlan({ screen: screen("codex", "idle"), text: message }), "retype");
 });
+
+test("submitTextCommands drops invisible characters so Claude Code does not hold the message", () => {
+  assert.deepEqual(submitTextCommands("t", "claude", "Envoyer\u200B pour\u200E examen"), [["send-keys", "-t", "t", "-l", "--", "Envoyer pour examen"]]);
+});
