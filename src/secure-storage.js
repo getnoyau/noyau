@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Native app: session tokens and Noyau Home cookies live in the Keychain / Android Keystore (NoyauSecureStore plugin),
+// Native app: session tokens and Noyau Relay cookies live in the Keychain / Android Keystore (NoyauSecureStore plugin),
 // not in WebView localStorage. The plugin is async and the code reads these keys synchronously, so they are loaded once
 // before the app renders, then served from memory and written through. localStorage stays the store for everything else.
 export const SECURE_KEYS = Object.freeze(["noyau:token", "token", "noyau:home-token", "noyau:home-cookies"]);

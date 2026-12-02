@@ -3,16 +3,16 @@ import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 
 const sizes = [[1280, 900], [390, 844]];
-for (const theme of ["dark", "light"]) test(`Noyau Home admin : appairer, en ligne, couper, désappairer (${theme})`, async ({ page }) => {
+for (const theme of ["dark", "light"]) test(`Noyau Relay admin : appairer, en ligne, couper, désappairer (${theme})`, async ({ page }) => {
   await page.emulateMedia({ colorScheme: theme });
   // Thème posé avant le rendu : sinon l'audit mesure les couleurs en pleine transition.
   await page.addInitScript((value) => { document.documentElement.dataset.theme = value === "light" ? "light" : "noyau"; }, theme);
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height }); await page.goto("/e2e/noyau-home.html?view=panel");
     const panel = page.locator("#noyau-home");
-    await expect(panel.getByRole("button", { name: "Appairer avec Noyau Home" })).toBeVisible();
+    await expect(panel.getByRole("button", { name: "Appairer avec Noyau Relay" })).toBeVisible();
     expect(await auditUi(page, { scope: "#noyau-home" })).toEqual([]);
-    await panel.getByRole("button", { name: "Appairer avec Noyau Home" }).click();
+    await panel.getByRole("button", { name: "Appairer avec Noyau Relay" }).click();
     await expect(panel.getByLabel("Code d'appairage")).toHaveText("K7QM-4XPA");
     await expect(panel.getByText("3F9A-1C22-77B0-E4D1")).toBeVisible();
     await expect(panel.getByRole("img", { name: /relay\.getnoyau\.com\/pair\?code=K7QM-4XPA/ })).toBeVisible();
@@ -28,14 +28,14 @@ for (const theme of ["dark", "light"]) test(`Noyau Home admin : appairer, en lig
     await expect(panel.getByRole("status")).toHaveText("Coupé");
     await panel.getByRole("button", { name: "Désappairer" }).click();
     await panel.getByRole("button", { name: "Confirmer le désappairage" }).click();
-    await expect(panel.getByRole("button", { name: "Appairer avec Noyau Home" })).toBeVisible();
+    await expect(panel.getByRole("button", { name: "Appairer avec Noyau Relay" })).toBeVisible();
   }
 });
 
-test("app : trouver mon instance via Noyau Home puis s'y connecter", async ({ page }) => {
+test("app : trouver mon instance via Noyau Relay puis s'y connecter", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 }); await page.goto("/e2e/noyau-home.html?view=app");
-  await page.getByRole("button", { name: /Trouver mon instance avec Noyau Home/ }).click();
-  await page.getByLabel("Adresse e-mail du compte Noyau Home").fill("alice@example.com");
+  await page.getByRole("button", { name: /Trouver mon instance avec Noyau Relay/ }).click();
+  await page.getByLabel("Adresse e-mail du compte Noyau Relay").fill("alice@example.com");
   await page.getByRole("button", { name: "Recevoir un code" }).click();
   await page.getByLabel("Code à 6 chiffres reçu par e-mail").fill("000000"); await page.getByRole("button", { name: "Se connecter" }).click();
   await expect(page.getByRole("alert")).toContainText("Code incorrect");
@@ -53,8 +53,8 @@ for (const theme of ["dark", "light"]) test(`app des stores : abonnement par car
   await page.emulateMedia({ colorScheme: theme });
   await page.addInitScript((value) => { document.documentElement.dataset.theme = value === "light" ? "light" : "noyau"; }, theme);
   await page.setViewportSize({ width: 390, height: 844 }); await page.goto("/e2e/noyau-home.html?view=app&store=1");
-  await page.getByRole("button", { name: /Trouver mon instance avec Noyau Home/ }).click();
-  await page.getByLabel("Adresse e-mail du compte Noyau Home").fill("alice@example.com"); await page.getByRole("button", { name: "Recevoir un code" }).click();
+  await page.getByRole("button", { name: /Trouver mon instance avec Noyau Relay/ }).click();
+  await page.getByLabel("Adresse e-mail du compte Noyau Relay").fill("alice@example.com"); await page.getByRole("button", { name: "Recevoir un code" }).click();
   await page.getByLabel("Code à 6 chiffres reçu par e-mail").fill("123456"); await page.getByRole("button", { name: "Se connecter" }).click();
   await expect(page.getByText("Abonnement actif")).toBeVisible();
   await expect(page.getByRole("button", { name: "Gérer mon compte" })).toHaveCount(0);
@@ -63,8 +63,8 @@ for (const theme of ["dark", "light"]) test(`app des stores : abonnement par car
   await page.getByRole("button", { name: "Exporter mes données" }).click();
   expect((await download).suggestedFilename()).toMatch(/^noyau-home-export-\d{4}-\d{2}-\d{2}\.json$/);
   await expect(page.getByRole("status").filter({ hasText: "Export prêt." })).toBeVisible();
-  await page.getByRole("button", { name: "Supprimer mon compte Noyau Home" }).click();
-  const confirm = page.getByRole("group", { name: "Supprimer le compte Noyau Home ?" });
+  await page.getByRole("button", { name: "Supprimer mon compte Noyau Relay" }).click();
+  const confirm = page.getByRole("group", { name: "Supprimer le compte Noyau Relay ?" });
   await expect(confirm).toContainText("Tes machines sont désappairées");
   await expect(confirm).toContainText("Ton abonnement par carte est résilié automatiquement.");
   expect(await auditUi(page, { scope: ".nhf" })).toEqual([]);
@@ -72,10 +72,10 @@ for (const theme of ["dark", "light"]) test(`app des stores : abonnement par car
   await confirm.getByRole("button", { name: "Annuler" }).click();
   await expect(confirm).toHaveCount(0);
   expect(await page.evaluate(() => window.__homeDeleted)).toBeUndefined();
-  await page.getByRole("button", { name: "Supprimer mon compte Noyau Home" }).click();
+  await page.getByRole("button", { name: "Supprimer mon compte Noyau Relay" }).click();
   await confirm.getByRole("button", { name: "Supprimer définitivement" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Compte Noyau Home supprimé." })).toBeVisible();
-  await expect(page.getByLabel("Adresse e-mail du compte Noyau Home")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Compte Noyau Relay supprimé." })).toBeVisible();
+  await expect(page.getByLabel("Adresse e-mail du compte Noyau Relay")).toBeVisible();
   expect(await page.evaluate(() => window.__homeDeleted)).toBe(true);
 });
 
@@ -83,8 +83,8 @@ for (const theme of ["dark", "light"]) test(`app des stores : abonnement par ach
   await page.emulateMedia({ colorScheme: theme });
   await page.addInitScript((value) => { document.documentElement.dataset.theme = value === "light" ? "light" : "noyau"; }, theme);
   await page.setViewportSize({ width: 390, height: 844 }); await page.goto("/e2e/noyau-home.html?view=app&store=1&iap=1");
-  await page.getByRole("button", { name: /Trouver mon instance avec Noyau Home/ }).click();
-  await page.getByLabel("Adresse e-mail du compte Noyau Home").fill("alice@example.com"); await page.getByRole("button", { name: "Recevoir un code" }).click();
+  await page.getByRole("button", { name: /Trouver mon instance avec Noyau Relay/ }).click();
+  await page.getByLabel("Adresse e-mail du compte Noyau Relay").fill("alice@example.com"); await page.getByRole("button", { name: "Recevoir un code" }).click();
   await page.getByLabel("Code à 6 chiffres reçu par e-mail").fill("123456"); await page.getByRole("button", { name: "Se connecter" }).click();
   await expect(page.getByText("Abonnement inactif")).toBeVisible();
   await expect(page.getByRole("button", { name: /Mensuel.*14 jours gratuits, puis 7,49 € \/ mois/ })).toBeVisible();
@@ -102,20 +102,20 @@ for (const theme of ["dark", "light"]) test(`app des stores : abonnement par ach
   await expect(page.getByRole("button", { name: /Mensuel/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Gérer l'abonnement" }).click();
   await expect(page).toHaveTitle("https://apps.apple.com/account/subscriptions");
-  await page.getByRole("button", { name: "Supprimer mon compte Noyau Home" }).click();
-  const confirm = page.getByRole("group", { name: "Supprimer le compte Noyau Home ?" });
+  await page.getByRole("button", { name: "Supprimer mon compte Noyau Relay" }).click();
+  const confirm = page.getByRole("group", { name: "Supprimer le compte Noyau Relay ?" });
   await expect(confirm).toContainText("résilie-le aussi dans les réglages de l'App Store");
   expect(await auditUi(page, { scope: ".nhf" })).toEqual([]);
 });
 
-test("Noyau Home admin : chargement en squelette, captures", async ({ page }) => {
+test("Noyau Relay admin : chargement en squelette, captures", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.addInitScript(() => { window.__slowNoyauHome = true; });
   await page.goto("/e2e/noyau-home.html?view=panel");
   await expect(page.locator("#noyau-home, .xp-detail.nh")).toBeVisible();
   if (process.env.NH_SHOTS) for (const [width, height] of [[1280, 900], [390, 844]]) {
     await page.setViewportSize({ width, height }); await page.goto("/e2e/noyau-home.html?view=panel");
-    await page.getByRole("button", { name: "Appairer avec Noyau Home" }).click(); await expect(page.getByLabel("Code d'appairage")).toBeVisible();
+    await page.getByRole("button", { name: "Appairer avec Noyau Relay" }).click(); await expect(page.getByLabel("Code d'appairage")).toBeVisible();
     await page.screenshot({ path: `${process.env.NH_SHOTS}/nh-pairing-${width}.png` });
     await page.evaluate(() => window.approvePairing()); await expect(page.getByText("En ligne")).toBeVisible({ timeout: 8000 });
     await page.screenshot({ path: `${process.env.NH_SHOTS}/nh-online-${width}.png` });
@@ -125,7 +125,7 @@ test("Noyau Home admin : chargement en squelette, captures", async ({ page }) =>
   expect(await auditUi(page, { scope: ".native-welcome, #noyau-home, .xp" })).toEqual([]);
 });
 
-for (const theme of ["dark", "light"]) test(`app : état du chiffrement de bout en bout avec une machine Noyau Home (${theme})`, async ({ page }) => {
+for (const theme of ["dark", "light"]) test(`app : état du chiffrement de bout en bout avec une machine Noyau Relay (${theme})`, async ({ page }) => {
   await page.emulateMedia({ colorScheme: theme });
   await page.addInitScript((value) => { document.documentElement.dataset.theme = value === "light" ? "light" : "noyau"; }, theme);
   for (const [width, height] of sizes) {
@@ -153,7 +153,7 @@ for (const theme of ["dark", "light"]) test(`app : état du chiffrement de bout 
     expect(await auditUi(page, { scope: ".native-welcome" })).toEqual([]);
     await page.getByRole("button", { name: "Continuer sans chiffrement pendant 24 h" }).click();
     await expect(status).toHaveAttribute("data-state", "plain");
-    await expect(status).toContainText("le relais Noyau Home peut techniquement lire le trafic");
+    await expect(status).toContainText("Noyau Relay peut techniquement lire le trafic");
     expect(await auditUi(page, { scope: ".native-welcome" })).toEqual([]);
     await expect(page.locator("body")).toHaveJSProperty("scrollWidth", width);
     await page.getByRole("button", { name: "Réessayer le chiffrement de bout en bout" }).click();
@@ -162,7 +162,7 @@ for (const theme of ["dark", "light"]) test(`app : état du chiffrement de bout 
   }
 });
 
-test("app : une machine ordinaire n'affiche pas l'état Noyau Home", async ({ page }) => {
+test("app : une machine ordinaire n'affiche pas l'état Noyau Relay", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 }); await page.goto("/e2e/noyau-home.html?view=app&server=https://192.168.1.20:4242");
   await expect(page.getByText("Noyau est accessible")).toBeVisible();
   await expect(page.locator(".nh-e2e-status")).toHaveCount(0);

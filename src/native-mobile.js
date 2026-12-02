@@ -48,7 +48,7 @@ function plainTerminalSocket(url) {
   if (!isNative || demoActive() || Capacitor.getPlatform() !== "ios") return new WebSocket(url);
   return createPinnedSocket(url, { plugin: nativeSocket, id: crypto.randomUUID(), states: WebSocket });
 }
-// App WebSockets (terminal, voice): through the Noyau Home end-to-end channel when the server is reached via the relay.
+// App WebSockets (terminal, voice): through the Noyau Relay end-to-end channel when the server is reached via the relay.
 export function openAppSocket(url, { pinned = true } = {}) {
   const plain = pinned ? plainTerminalSocket : (target) => new WebSocket(target);
   if (demoActive()) return plain(url);
@@ -83,7 +83,7 @@ if (isNative) {
       }
       return original(target, init);
     };
-    // Noyau Home: the relay terminates TLS, so requests to the instance travel inside the end-to-end channel instead.
+    // Noyau Relay: the relay terminates TLS, so requests to the instance travel inside the end-to-end channel instead.
     const target = typeof input === "string" ? input : input instanceof URL ? input.href : input?.url;
     if (nativeServer() && target && isHomeServer(nativeServer()) && sameServer(target)) return homeFetch(nativeServer(), input, options, plain);
     return plain(input, options);

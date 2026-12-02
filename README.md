@@ -105,7 +105,7 @@ Plugins add tabs, widgets and agent tools. Write your own with the [plugin SDK](
 
 Noyau is free and open source under the AGPL-3.0. Every core feature runs on your own hardware, with no account to create.
 
-**Noyau Home** (coming soon) is an optional paid relay for secure remote access without a VPN or open ports. It helps fund development; you can always use your own VPN or reverse proxy instead. [Pricing](https://getnoyau.com/pricing/)
+**Noyau Relay** (coming soon) is an optional paid relay for secure remote access without a VPN or open ports. It helps fund development; you can always use your own VPN or reverse proxy instead. [Pricing](https://getnoyau.com/pricing/)
 
 ## Documentation and community
 

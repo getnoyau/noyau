@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Desktop app reached through Noyau Home: requests are already encrypted by the main process (protocol handler), but the
+// Desktop app reached through Noyau Relay: requests are already encrypted by the main process (protocol handler), but the
 // page's WebSockets are not intercepted there, so they go through this bridge to the main process's end-to-end channel.
 const bridge = () => globalThis.window?.noyauDesktop?.e2e || null;
 const listeners = new Map();

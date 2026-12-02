@@ -18,7 +18,7 @@ Déjà implémenté dans [relay/src/billing.js](../../relay/src/billing.js) et [
 
 ### Activation (mode test d'abord, puis production)
 
-1. Créer un produit **Noyau Home** dans Stripe avec deux prix récurrents (`7,50 €/mois` et `75 €/an`).
+1. Créer un produit **Noyau Relay** dans Stripe avec deux prix récurrents (`7,50 €/mois` et `75 €/an`).
 2. Renseigner `STRIPE_PRICE_MONTHLY` et `STRIPE_PRICE_YEARLY` dans [relay/wrangler.toml](../../relay/wrangler.toml) (`[env.production.vars]`).
 3. Configurer le webhook Stripe vers `https://relay.getnoyau.com/v1/stripe/webhook` avec les événements :
    - `checkout.session.completed`

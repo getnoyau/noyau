@@ -1,6 +1,6 @@
-# Noyau Home
+# Noyau Relay
 
-Offre payante, pas encore ouverte (ouverture prévue avec les apps App Store et Google Play) : relais d'accès à distance sans VPN ni port ouvert, notifications push, app mobile. 7,50 €/mois ou 75 €/an. Nom d'interface provisoire : « Noyau Home » (« Noyau Maison » dans `docs/business/offre.md`).
+Offre payante, pas encore ouverte (ouverture prévue avec les apps App Store et Google Play) : relais d'accès à distance sans VPN ni port ouvert, notifications push, app mobile. 7,50 €/mois ou 75 €/an. Nom d'interface provisoire : « Noyau Relay » (« Noyau Maison » dans `docs/business/offre.md`).
 
 ## Pièces
 
@@ -9,7 +9,7 @@ Offre payante, pas encore ouverte (ouverture prévue avec les apps App Store et 
 | Relais | `relay/` (Cloudflare Workers, Durable Objects, D1) | API compte, appairage, Stripe, push, tunnel par instance |
 | Protocole | `shared/noyau-home-protocol.js` | Trames binaires, en-têtes transmis, messages signés |
 | Instance | `server/noyau-home.js`, `server/noyau-home-routes.js` | Identité Ed25519, tunnel sortant, routes d'administration |
-| Administration | `src/noyau-home-panel.jsx` | Administration › Accès depuis l'extérieur › Noyau Home |
+| Administration | `src/noyau-home-panel.jsx` | Administration › Accès depuis l'extérieur › Noyau Relay |
 | App mobile | `src/noyau-home-finder.jsx`, `src/mobile-setup.jsx` | « Trouver mon instance » |
 | Push | `server/native-push-service.js` (`relay`) | Sans clés APNs/FCM locales, envoi par le relais |
 
@@ -80,7 +80,7 @@ Les applications mobile (Capacitor) et ordinateur (Electron) ouvrent un canal ch
 |---|---|
 | QR de l'administration (`#nh-key=<clé>`) | Clé retenue avant la première connexion |
 | Instance choisie dans « Trouver mon instance » | Première clé vue retenue (confiance au premier usage), empreinte affichée |
-| Clé différente, signature fausse | Connexion bloquée ; l'utilisateur compare l'empreinte (Administration › Noyau Home) puis « Faire confiance à la nouvelle clé » |
+| Clé différente, signature fausse | Connexion bloquée ; l'utilisateur compare l'empreinte (Administration › Noyau Relay) puis « Faire confiance à la nouvelle clé » |
 | Instance ancienne, canal refusé | Rien n'est envoyé en clair sans le choix explicite « Continuer sans chiffrement de bout en bout », retenu par serveur et annulé dès que le canal refonctionne |
 
 ### Modèle de menace
@@ -91,7 +91,7 @@ Les applications mobile (Capacitor) et ordinateur (Electron) ouvrent un canal ch
 | Taille et rythme des enregistrements chiffrés (donc l'ordre de grandeur des échanges) | Corps des requêtes et réponses, messages WebSocket |
 | Clé publique de l'instance (déjà connue à l'appairage) | Clés de session, contenu des terminaux et des fichiers |
 
-- **Navigateur.** Une page ouverte dans un navigateur via l'adresse Noyau Home passe par le relais en clair après TLS : le relais peut techniquement lire le trafic. L'administration le signale ; seules les applications chiffrent de bout en bout.
+- **Navigateur.** Une page ouverte dans un navigateur via l'adresse Noyau Relay passe par le relais en clair après TLS : le relais peut techniquement lire le trafic. L'administration le signale ; seules les applications chiffrent de bout en bout.
 - **Relais malveillant.** Il peut couper, retarder ou refuser le canal (déni de service), mais pas lire ni modifier sans être détecté. Il ne peut pas se faire passer pour l'instance sans sa clé privée Ed25519 ; au premier usage sans QR, l'empreinte est à comparer.
 - **Instance ancienne.** Repli visible et consenti seulement ; jamais silencieux.
 - **Sous-traitant.** Cloudflare (Workers, Durable Objects, D1) héberge le relais et traite les métadonnées ci-dessus : à déclarer comme sous-traitant dans la politique de confidentialité.
@@ -112,9 +112,9 @@ Les secrets locaux vont dans `relay/.dev.vars` (ignoré par git).
 
 | Drapeau | Effet |
 |---|---|
-| `VITE_NOYAU_HOME=1` | Affiche « Trouver mon instance avec Noyau Home » (désactivé par défaut) |
+| `VITE_NOYAU_HOME=1` | Affiche « Trouver mon instance avec Noyau Relay » (désactivé par défaut) |
 | `VITE_NOYAU_HOME_RELAY` | Adresse du relais (défaut `https://relay.getnoyau.com`) |
-| `VITE_NOYAU_STORE=1` | Build des stores : ni prix ni lien d'achat ou de gestion ; état « Abonnement actif/inactif » et « Supprimer mon compte Noyau Home » (`{relais}/#supprimer`) |
+| `VITE_NOYAU_STORE=1` | Build des stores : ni prix ni lien d'achat ou de gestion ; état « Abonnement actif/inactif » et « Supprimer mon compte Noyau Relay » (`{relais}/#supprimer`) |
 
 ## Mise en production : ce qui revient au fondateur
 

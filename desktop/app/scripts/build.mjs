@@ -10,7 +10,7 @@ const target = process.argv[2];
 const flags = { win: "--win", mac: "--mac", linux: "--linux" };
 if (!flags[target]) { console.error("Usage : node scripts/build.mjs win|mac|linux"); process.exit(2); }
 
-// The Noyau Home end-to-end channel is shared with the server and the mobile app: packaged as an ES module folder.
+// The Noyau Relay end-to-end channel is shared with the server and the mobile app: packaged as an ES module folder.
 const shared = path.join(app, "shared");
 fs.rmSync(shared, { recursive: true, force: true });
 fs.mkdirSync(shared);

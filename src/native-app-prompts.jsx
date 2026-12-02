@@ -102,8 +102,8 @@ export function NativeAppPrompts({ active, calm, liveUiNeedsApp = null, runtime 
   }
   if (!banner && offer && calm) {
     const later = () => { homeOffer.dismiss(runtime.now()); setOffer(false); };
-    banner = <Banner icon="home" title={tr("Accéder à Noyau hors de chez vous ?")} text={tr("Avec Noyau Home, votre ordinateur reste joignable de partout, sans VPN ni réglage du routeur, avec les notifications.")}>
-      <button type="button" className="native-app-banner__primary" onClick={() => { later(); homeOffer.open(); }}>{tr("Essayer Noyau Home")}</button>
+    banner = <Banner icon="home" title={tr("Accéder à Noyau hors de chez vous ?")} text={tr("Avec Noyau Relay, votre ordinateur reste joignable de partout, sans VPN ni réglage du routeur, avec les notifications.")}>
+      <button type="button" className="native-app-banner__primary" onClick={() => { later(); homeOffer.open(); }}>{tr("Essayer Noyau Relay")}</button>
       <button type="button" onClick={later}>{tr("Plus tard")}</button>
     </Banner>;
   }

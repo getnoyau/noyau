@@ -25,7 +25,7 @@ export function registerWifiPairingPublicRoutes(app, { pairing, address, availab
   const guard = (request, response, next) => {
     response.set("Cache-Control", "no-store");
     const ip = address(request);
-    // Relayed (Noyau Home), plain HTTP, browser pages and anything off the local network never reach the protocol.
+    // Relayed (Noyau Relay), plain HTTP, browser pages and anything off the local network never reach the protocol.
     const reason = !available() ? "unavailable" : request.noyauHome ? "relayed" : !request.secure ? "insecure" : (request.headers.origin || request.headers["sec-fetch-mode"]) ? "browser" : !isPrivateLanAddress(ip) ? "not-lan" : null;
     if (reason) {
       pairing.audit("wifi-pairing.refused", { ip, reason });

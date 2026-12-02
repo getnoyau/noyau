@@ -168,7 +168,7 @@ export const SEO_COPY = {
           ["Multi-user server & sandbox", "Yes: roles, audit log, Linux bwrap sandbox", "Not documented"],
           ["Multi-account & engine switch", "Yes: configurable switch across accounts and engines + 5h/7d windows", "Not documented"],
           ["Cross-engine shared memory", "Yes: persistent per-agent memory across CLIs", "Not documented"],
-          ["Remote access", "WireGuard, Tailscale, Cloudflare Tunnel, reverse proxy (Noyau Home relay coming soon)", "Built-in end-to-end encrypted relay (getpaseo/paseo-relay) or direct/Tailscale"],
+          ["Remote access", "WireGuard, Tailscale, Cloudflare Tunnel, reverse proxy (Noyau Relay coming soon)", "Built-in end-to-end encrypted relay (getpaseo/paseo-relay) or direct/Tailscale"],
           ["Plugins & model gateway", "Early isolated plugins + /v1 OpenAI/Anthropic gateway", "Public plugin registry (paseo.sh/plugins)"],
           ["License", "AGPL-3.0 (commercial license optional)", "Apache-2.0"],
         ],
@@ -184,7 +184,7 @@ export const SEO_COPY = {
           "You want a built-in end-to-end encrypted relay available immediately without configuring WireGuard or Tailscale.",
         ],
         faq: [
-          ["Does Noyau require a cloud relay for remote phone access?", "No. Today you can reach your self-hosted Noyau from your phone at zero cost using WireGuard, Tailscale, a Cloudflare Tunnel or your own HTTPS reverse proxy. An optional Noyau Home relay is also coming soon."],
+          ["Does Noyau require a cloud relay for remote phone access?", "No. Today you can reach your self-hosted Noyau from your phone at zero cost using WireGuard, Tailscale, a Cloudflare Tunnel or your own HTTPS reverse proxy. An optional Noyau Relay is also coming soon."],
           ["How do Noyau and Paseo differ on multi-user isolation and plugins?", "Noyau focuses on multi-user servers with Linux bwrap sandboxes, audit logs and multi-account/multi-engine continuity (with early isolated plugins), while Paseo focuses on Apache-2.0 single-daemon orchestration with a public plugin registry and encrypted relay."],
         ],
         sources: [
@@ -433,7 +433,7 @@ export const SEO_COPY = {
           ["Serveur multi-utilisateur et bac à sable", "Oui : rôles, journal d'audit, bac à sable Linux bwrap", "Non documenté dans le README Paseo"],
           ["Groupe de comptes et quotas en direct", "Oui : multi-comptes/moteurs + fenêtres 5 h / 7 j", "Non documenté dans le README Paseo"],
           ["Mémoire partagée entre moteurs", "Oui : mémoire persistante par agent entre CLI", "Non documenté dans le README Paseo"],
-          ["Accès à distance", "WireGuard, Tailscale, tunnel Cloudflare, proxy inverse (relais Noyau Home bientôt)", "Relais chiffré de bout en bout intégré (paseo-relay)"],
+          ["Accès à distance", "WireGuard, Tailscale, tunnel Cloudflare, proxy inverse (Noyau Relay bientôt)", "Relais chiffré de bout en bout intégré (paseo-relay)"],
           ["Plugins et passerelle /v1", "Plugins débutants isolés + passerelle OpenAI/Anthropic /v1", "Registre public de plugins (paseo.sh/plugins)"],
           ["Licence", "AGPL-3.0 (licence commerciale en option)", "Apache-2.0"],
         ],
@@ -449,7 +449,7 @@ export const SEO_COPY = {
           "Vous voulez un relais chiffré de bout en bout prêt immédiatement sans configurer WireGuard ou Tailscale.",
         ],
         faq: [
-          ["Faut-il un relais cloud pour accéder à Noyau depuis un téléphone ?", "Non. Vous pouvez utiliser gratuitement WireGuard, Tailscale, un tunnel Cloudflare ou votre propre proxy inverse HTTPS dès aujourd'hui. Le relais optionnel Noyau Home arrivera en plus pour simplifier la configuration."],
+          ["Faut-il un relais cloud pour accéder à Noyau depuis un téléphone ?", "Non. Vous pouvez utiliser gratuitement WireGuard, Tailscale, un tunnel Cloudflare ou votre propre proxy inverse HTTPS dès aujourd'hui. Le relais optionnel Noyau Relay arrivera en plus pour simplifier la configuration."],
           ["Comment Noyau se compare-t-il à Paseo sur les plugins et la communauté ?", "Paseo (Apache-2.0) propose un registre public de plugins sur paseo.sh/plugins, un relais chiffré documenté (paseo-relay) et des espaces Discord/Reddit (r/PaseoAI). Noyau privilégie l'isolation multi-utilisateur bwrap, les comptes/quotas, la mémoire inter-moteurs et la passerelle /v1."],
         ],
         sources: [
@@ -696,7 +696,7 @@ export const SEO_COPY = {
           ["Servidor multiusuario y bwrap", "Sí: roles, auditoría y aislamiento Linux bwrap", "No documentado"],
           ["Cuentas y salto de motor", "Sí: cambio configurable entre cuentas y motores + ventanas 5h/7d", "No documentado"],
           ["Memoria compartida entre motores", "Sí: memoria persistente por agente entre CLI", "No documentado"],
-          ["Acceso remoto", "WireGuard, Tailscale, túnel Cloudflare, proxy (relé Noyau Home pronto)", "Relé cifrado de extremo a extremo (getpaseo/paseo-relay) o directo/Tailscale"],
+          ["Acceso remoto", "WireGuard, Tailscale, túnel Cloudflare, proxy (Noyau Relay pronto)", "Relé cifrado de extremo a extremo (getpaseo/paseo-relay) o directo/Tailscale"],
           ["Plugins y pasarela /v1", "Plugins tempranos aislados + pasarela OpenAI/Anthropic /v1", "Registro público de plugins (paseo.sh/plugins)"],
           ["Licencia", "AGPL-3.0 (licencia comercial opcional)", "Apache-2.0"],
         ],
@@ -712,7 +712,7 @@ export const SEO_COPY = {
           "Quieres un relé cifrado de extremo a extremo operativo de inmediato sin configurar WireGuard ni Tailscale.",
         ],
         faq: [
-          ["¿Necesita Noyau un relé en la nube para acceder desde el móvil?", "No. Hoy puedes conectarte gratis mediante WireGuard, Tailscale, túnel Cloudflare o tu proxy HTTPS. El relé opcional Noyau Home llegará pronto para evitar cualquier configuración."],
+          ["¿Necesita Noyau un relé en la nube para acceder desde el móvil?", "No. Hoy puedes conectarte gratis mediante WireGuard, Tailscale, túnel Cloudflare o tu proxy HTTPS. El relé opcional Noyau Relay llegará pronto para evitar cualquier configuración."],
           ["¿En qué se diferencian Noyau y Paseo en aislamiento y plugins?", "Noyau se centra en servidores multiusuario con aislamiento Linux bwrap, auditoría y continuidad multicuenta/multimotor (plugins tempranos aislados), mientras Paseo ofrece un demonio Apache-2.0 con registro público de plugins y relé cifrado."],
         ],
         sources: [
@@ -957,7 +957,7 @@ export const SEO_COPY = {
           ["Mehrbenutzer-Server & Sandbox", "Ja: Rollen, Audit-Log & Linux-bwrap-Sandbox", "Nicht dokumentiert im Paseo-README"],
           ["Kontenpool & Live-Kontingente", "Ja: Mehrkonten/Engines & 5h/7d-Fenster", "Nicht dokumentiert im Paseo-README"],
           ["Gemeinsames Gedächtnis über Engines", "Ja: dauerhaftes Gedächtnis pro Agent", "Nicht dokumentiert im Paseo-README"],
-          ["Fernzugriff", "WireGuard, Tailscale, Cloudflare-Tunnel, Proxy (Noyau Home bald)", "Integriertes Ende-zu-Ende-verschlüsseltes Relay (paseo-relay)"],
+          ["Fernzugriff", "WireGuard, Tailscale, Cloudflare-Tunnel, Proxy (Noyau Relay bald)", "Integriertes Ende-zu-Ende-verschlüsseltes Relay (paseo-relay)"],
           ["Plugins & /v1-Gateway", "Frühe isolierte Plugins + OpenAI/Anthropic /v1-Gateway", "Öffentliche Plugin-Registry (paseo.sh/plugins)"],
           ["Lizenz", "AGPL-3.0 (kommerzielle Lizenz optional)", "Apache-2.0"],
         ],
@@ -973,7 +973,7 @@ export const SEO_COPY = {
           "Du möchtest sofort ein eingebautes Ende-zu-Ende-verschlüsseltes Relay ohne WireGuard oder Tailscale.",
         ],
         faq: [
-          ["Braucht Noyau ein Cloud-Relay für den Handy-Zugriff?", "Nein. Du erreichst Noyau kostenlos über WireGuard, Tailscale, Cloudflare-Tunnel oder eigenen HTTPS-Proxy. Das optionale Noyau-Home-Relay folgt in Kürze."],
+          ["Braucht Noyau ein Cloud-Relay für den Handy-Zugriff?", "Nein. Du erreichst Noyau kostenlos über WireGuard, Tailscale, Cloudflare-Tunnel oder eigenen HTTPS-Proxy. Das optionale Noyau Relay folgt in Kürze."],
           ["Wie unterscheidet sich Noyau von Paseo bei Plugins und Community?", "Paseo (Apache-2.0) bietet eine öffentliche Plugin-Registry unter paseo.sh/plugins, das Relay paseo-relay sowie Discord- und Reddit-Kanäle (r/PaseoAI). Noyau legt den Schwerpunkt auf Mehrbenutzer-bwrap-Sandbox, Konten/Kontingente, gemeinsames Gedächtnis und /v1-Gateway."],
         ],
         sources: [

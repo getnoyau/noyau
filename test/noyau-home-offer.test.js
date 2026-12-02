@@ -13,7 +13,7 @@ test("the offer waits for a home-only connection", () => {
   assert.equal(noteLocalConnection(9, storage).localAt, 5);
 });
 
-test("the offer stays hidden off the store app and on a Noyau Home server", () => {
+test("the offer stays hidden off the store app and on a Noyau Relay server", () => {
   const state = { localAt: 1 };
   assert.equal(offerDue(state, { now: 2, enabled: false }), false);
   assert.equal(offerDue(state, { now: 2, enabled: true, onHomeServer: true }), false);

@@ -1,6 +1,6 @@
 # Chiffrer le disque de la machine Noyau
 
-Noyau garde ses clés dans son dossier de données (`.data`, fichiers en mode 600) : clé d'accès maîtresse, clé de signature de l'interface, `secret.key`, clés Notion, Enable Banking et VAPID, identité Noyau Home. Ces fichiers restent lisibles par quiconque lit le disque. Les chiffrer dans `.data` ne servirait à rien, puisque la clé de déchiffrement serait rangée à côté.
+Noyau garde ses clés dans son dossier de données (`.data`, fichiers en mode 600) : clé d'accès maîtresse, clé de signature de l'interface, `secret.key`, clés Notion, Enable Banking et VAPID, identité Noyau Relay. Ces fichiers restent lisibles par quiconque lit le disque. Les chiffrer dans `.data` ne servirait à rien, puisque la clé de déchiffrement serait rangée à côté.
 
 La protection qui compte est celle du disque entier. Elle couvre aussi un disque volé, une machine perdue ou un disque jeté.
 

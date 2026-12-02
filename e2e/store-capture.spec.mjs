@@ -67,7 +67,7 @@ test.describe("subscription review", () => {
     }, prices);
     await page.route("https://relay.getnoyau.com/**", (route) => route.fulfill({ json: { email: "review@getnoyau.com", subscription: { active: false }, instances: [] } }));
     await page.goto(test.info().project.use.baseURL.replace("127.0.0.1", "localhost") + "/");
-    await page.getByRole("button", { name: /Noyau Home/ }).first().click();
+    await page.getByRole("button", { name: /Noyau Relay/ }).first().click();
     await expect(page.locator(".nhf-plans button").first()).toBeVisible();
     await page.waitForTimeout(600);
     await page.screenshot({ path: `${dir}/subscription-${lang}.png` });

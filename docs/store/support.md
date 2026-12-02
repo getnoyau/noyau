@@ -12,7 +12,7 @@ contact@getnoyau.com : une personne vous répond, en français ou en anglais, so
 - **Un bug ou une idée :** ouvrez un ticket sur https://github.com/gniax/noyau/issues (pensez à retirer toute information personnelle des journaux).
 - **Une faille de sécurité :** écrivez à contact@getnoyau.com avec « Sécurité » en objet, sans la publier.
 
-### Noyau Home
+### Noyau Relay
 
 - **Gérer l'abonnement, changer de carte, télécharger une facture ou résilier :** connectez-vous sur https://relay.getnoyau.com puis « Gérer l'abonnement ».
 - **Abonnement pris dans l'App Store ou Google Play :** il se gère depuis les réglages de votre compte Apple ou Google.
@@ -38,7 +38,7 @@ contact@getnoyau.com: a person replies, in English or French, within two busines
 - **A bug or an idea:** open an issue at https://github.com/gniax/noyau/issues (remove any personal information from logs).
 - **A security issue:** write to contact@getnoyau.com with "Security" in the subject, without making it public.
 
-### Noyau Home
+### Noyau Relay
 
 - **Manage the subscription, change your card, download an invoice or cancel:** sign in at https://relay.getnoyau.com, then "Manage subscription".
 - **Subscribed through the App Store or Google Play:** manage it from your Apple or Google account settings.

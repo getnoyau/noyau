@@ -6,7 +6,7 @@ import { tr } from "./i18n.js";
 import { isNativeBillingPlatform } from "./native-billing.js";
 import "./noyau-home-panel.css";
 
-// Administration › Accès depuis l'extérieur › Noyau Home : appairer, voir l'état, couper ou désappairer le relais.
+// Administration › Accès depuis l'extérieur › Noyau Relay : appairer, voir l'état, couper ou désappairer le relais.
 const PHASES = {
   online: { level: "ok", label: "En ligne" },
   connecting: { level: "", label: "Connexion…" },
@@ -18,7 +18,7 @@ const PHASES = {
   error: { level: "danger", label: "Erreur" },
 };
 const DETAILS = {
-  payment: "Le relais refuse la connexion : active ou renouvelle l'abonnement depuis ton compte Noyau Home.",
+  payment: "Le relais refuse la connexion : active ou renouvelle l'abonnement depuis ton compte Noyau Relay.",
   quota: "Le volume mensuel inclus est épuisé ; l'accès reprend au début du mois prochain.",
   revoked: "Cette machine a été retirée depuis le compte. Désappaire-la puis appaire-la de nouveau si besoin.",
   offline: "Le relais ne répond pas pour l'instant ; Noyau réessaie tout seul.",
@@ -34,7 +34,7 @@ export default function NoyauHomePanel({ api }) {
 
   const load = useCallback(() => api("/api/noyau-home").then((data) => { setStatus(data); return data; }, (err) => {
     if (err.status === 403 || err.status === 404) setHidden(true);
-    else setError(err.message || tr("Noyau Home indisponible."));
+    else setError(err.message || tr("Noyau Relay indisponible."));
   }), [api]);
   useEffect(() => { load(); }, [load]);
   // Rafraîchi vite pendant l'appairage et la connexion, lentement ensuite.
@@ -54,25 +54,25 @@ export default function NoyauHomePanel({ api }) {
   const post = (body) => ({ method: "POST", body: JSON.stringify(body || {}) });
 
   if (hidden) return null;
-  if (!status) return <div className="xp"><section className="xp-detail nh" aria-busy="true"><h4>Noyau Home</h4>{error ? <p className="xp-error" role="alert">{error}</p> : <AdminSkeleton kind="rows" count={2} />}</section></div>;
+  if (!status) return <div className="xp"><section className="xp-detail nh" aria-busy="true"><h4>Noyau Relay</h4>{error ? <p className="xp-error" role="alert">{error}</p> : <AdminSkeleton kind="rows" count={2} />}</section></div>;
   const phase = PHASES[status.phase];
 
   return <div className="xp"><section className="xp-detail nh" id="noyau-home" aria-labelledby="nh-title">
     <div className="nh-head">
-      <h4 id="nh-title">Noyau Home</h4>
+      <h4 id="nh-title">Noyau Relay</h4>
       {phase && <span className={`xp-chip ${phase.level}`} role="status">{tr(phase.label)}</span>}
     </div>
 
     {status.phase === "unpaired" && <>
-      <p className="xp-note">{tr("Une adresse web à toi, sans VPN ni port ouvert : cette machine ouvre une connexion sortante vers le relais Noyau Home, qui te la rend accessible de partout, avec les notifications de l'application. Abonnement Noyau Home requis.")}</p>
+      <p className="xp-note">{tr("Une adresse web à toi, sans VPN ni port ouvert : cette machine ouvre une connexion sortante vers Noyau Relay, qui te la rend accessible de partout, avec les notifications de l'application. Abonnement Noyau Relay requis.")}</p>
       {!isNativeBillingPlatform() && <p className="xp-note">{tr("14 jours gratuits sans carte bancaire, puis 7,50 €/mois ou 75 €/an, résiliable à tout moment. Le compte se crée par e-mail au moment de l'appairage.")}</p>}
-      <div className="xp-actions"><button type="button" className="xp-primary" onClick={() => run("pair", "/api/noyau-home/pair", post({ name: status.name }))} disabled={Boolean(busy)}>{busy === "pair" ? tr("Préparation…") : tr("Appairer avec Noyau Home")}</button></div>
+      <div className="xp-actions"><button type="button" className="xp-primary" onClick={() => run("pair", "/api/noyau-home/pair", post({ name: status.name }))} disabled={Boolean(busy)}>{busy === "pair" ? tr("Préparation…") : tr("Appairer avec Noyau Relay")}</button></div>
     </>}
 
     {status.phase === "pairing" && status.pairing && <div className="nh-pairing">
       <PhoneQr value={status.pairing.approveUrl} />
       <div className="nh-pairing-body">
-        <p className="xp-note">{tr("Scanne ce QR avec ton téléphone, ou ouvre ton compte Noyau Home et saisis le code :")}</p>
+        <p className="xp-note">{tr("Scanne ce QR avec ton téléphone, ou ouvre ton compte Noyau Relay et saisis le code :")}</p>
         <strong className="nh-code" aria-label={tr("Code d'appairage")}>{status.pairing.code}</strong>
         <p className="xp-note">{tr("Avant de confirmer, vérifie que le compte affiche la même empreinte :")} <code>{status.pairing.fingerprint}</code></p>
         <Copy>{status.pairing.approveUrl}</Copy>
@@ -86,7 +86,7 @@ export default function NoyauHomePanel({ api }) {
       {status.url && <div className="nh-pairing">
         <PhoneQr value={status.publicKey ? `${status.url}#nh-key=${status.publicKey}` : status.url} />
         <div className="nh-pairing-body">
-          <p className="xp-note">{tr("Adresse de « {0} » via Noyau Home, à ouvrir sur le téléphone ou dans l'application :", status.name)}</p>
+          <p className="xp-note">{tr("Adresse de « {0} » via Noyau Relay, à ouvrir sur le téléphone ou dans l'application :", status.name)}</p>
           <Copy>{status.url}</Copy>
           <p className="xp-note">{tr("Empreinte de cette machine :")} <code>{status.fingerprint}</code></p>
         </div>

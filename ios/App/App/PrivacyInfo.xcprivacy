@@ -6,7 +6,7 @@
     <false/>
     <key>NSPrivacyTrackingDomains</key>
     <array/>
-    <!-- Same list as docs/store/privacy-answers.md: Noyau Home account (email, purchases, push token) and the weather position sent to Open-Meteo. -->
+    <!-- Same list as docs/store/privacy-answers.md: Noyau Relay account (email, purchases, push token) and the weather position sent to Open-Meteo. -->
     <key>NSPrivacyCollectedDataTypes</key>
     <array>
         <dict>

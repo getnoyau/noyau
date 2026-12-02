@@ -10,7 +10,7 @@ import NoyauHomePanel from "../src/noyau-home-panel.jsx";
 import { NativeServerSetup } from "../src/mobile-setup.jsx";
 import { validateNativeServer } from "../src/native-connection.js";
 
-// Harnais : panneau d'administration Noyau Home (?view=panel) ou écran « Trouver mon instance » de l'app (?view=app[&store=1]).
+// Harnais : panneau d'administration Noyau Relay (?view=panel) ou écran « Trouver mon instance » de l'app (?view=app[&store=1]).
 const query = new URLSearchParams(location.search);
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let state = { relay: "https://relay.getnoyau.com", paired: false, enabled: false, phase: "unpaired", name: "Maison", url: "", fingerprint: "", pairing: null, error: "" };

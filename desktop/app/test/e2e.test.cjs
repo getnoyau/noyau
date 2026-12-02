@@ -28,7 +28,7 @@ function harness({ fail = null } = {}) {
   return { e2e, calls, protocol, request: (url) => handler({ url }), handled: () => Boolean(handler), settings: () => current };
 }
 
-test("Noyau Home : domaine du relais, réglages nettoyés", () => {
+test("Noyau Relay : domaine du relais, réglages nettoyés", () => {
   assert.equal(isRelayHost("https://box.home.getnoyau.com"), true);
   assert.equal(isRelayHost("https://home.getnoyau.com.evil.example"), false);
   assert.equal(isRelayHost("https://192.168.1.2:4242"), false);
@@ -36,13 +36,13 @@ test("Noyau Home : domaine du relais, réglages nettoyés", () => {
   assert.deepEqual(lib.cleanSettings({}).homeKeys, {});
 });
 
-test("Noyau Home : serveur ordinaire, aucune interception", async () => {
+test("Noyau Relay : serveur ordinaire, aucune interception", async () => {
   const { e2e, handled } = harness();
   assert.deepEqual(await e2e.prepare("https://192.168.1.2:4242"), { mode: "direct" });
   assert.equal(handled(), false);
 });
 
-test("Noyau Home : canal établi, seules les requêtes de l'instance passent par lui", async () => {
+test("Noyau Relay : canal établi, seules les requêtes de l'instance passent par lui", async () => {
   const { e2e, request, settings, handled, calls } = harness();
   const result = await e2e.prepare("https://box.home.getnoyau.com");
   assert.equal(result.mode, "e2e");
@@ -56,7 +56,7 @@ test("Noyau Home : canal établi, seules les requêtes de l'instance passent par
   assert.ok(calls.some(([name]) => name === "unhandle"));
 });
 
-test("Noyau Home : clé changée bloquée, instance ancienne sur consentement explicite", async () => {
+test("Noyau Relay : clé changée bloquée, instance ancienne sur consentement explicite", async () => {
   assert.equal((await harness({ fail: "key-mismatch" }).e2e.prepare("https://box.home.getnoyau.com")).mode, "blocked");
   const old = harness({ fail: "unavailable" });
   assert.equal((await old.e2e.prepare("https://box.home.getnoyau.com")).mode, "unavailable");
@@ -65,7 +65,7 @@ test("Noyau Home : clé changée bloquée, instance ancienne sur consentement ex
   assert.equal(old.handled(), false);
 });
 
-test("Noyau Home : les modules partagés se chargent depuis le processus principal", async () => {
+test("Noyau Relay : les modules partagés se chargent depuis le processus principal", async () => {
   const modules = await loadModules();
   assert.equal(typeof modules.E2eClient, "function");
   assert.equal(typeof modules.createClientHello, "function");

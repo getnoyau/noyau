@@ -5,7 +5,7 @@ import { forgetNativeCredentials, rememberSessionToken, sessionToken } from "./s
 
 const memory = () => { const map = new Map(); return { getItem: (key) => map.get(key) ?? null, setItem: (key, value) => map.set(key, String(value)), removeItem: (key) => map.delete(key) }; };
 
-test("native sign-out forgets the bearer token and this server's Noyau Home cookies only", () => {
+test("native sign-out forgets the bearer token and this server's Noyau Relay cookies only", () => {
   const storage = memory();
   rememberSessionToken("signed-token", storage, true);
   storage.setItem("noyau:home-cookies", JSON.stringify({ "https://n1.home.example": [{ name: "noyau_session" }], "https://n2.home.example": [{ name: "other" }] }));

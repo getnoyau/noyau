@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Live interface of the store app (shared/native-ui.js): instead of the UI frozen in the binary, the app runs the web
 // build of the Noyau it is paired with. Files come from /api/mobile/ui over the API's own channel (pinned TLS or the
-// Noyau Home end-to-end tunnel), every sha256 is checked here, and NoyauLiveUi rolls back a UI that does not start.
+// Noyau Relay end-to-end tunnel), every sha256 is checked here, and NoyauLiveUi rolls back a UI that does not start.
 import { Capacitor, WebView, registerPlugin } from "@capacitor/core";
 import { Directory, Filesystem } from "@capacitor/filesystem";
 import { UI_READY_TIMEOUT_MS, UI_SIGNATURE_FILE, UI_SNAPSHOTS, canonicalUiFiles, liveUiAction, uiSignatureFile, uiSnapshotName, validateUiManifest } from "../shared/native-ui.js";

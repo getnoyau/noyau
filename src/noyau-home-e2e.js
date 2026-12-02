@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Mobile app side of the Noyau Home end-to-end channel: which servers must use it, pinned instance keys, the explicit
+// Mobile app side of the Noyau Relay end-to-end channel: which servers must use it, pinned instance keys, the explicit
 // plaintext consent for older instances, and the shared E2eClient per server. State changes are broadcast as "noyau:home-e2e".
 import { CookieJar, E2eClient } from "../shared/noyau-home-e2e-channel.js";
 import { E2eError } from "../shared/noyau-home-e2e.js";
@@ -22,7 +22,7 @@ const originOf = (value) => { try { return new URL(String(value)).origin; } catc
 export function isRelayHost(origin) {
   try { const host = new URL(origin).hostname.toLowerCase(); return host.endsWith(`.${NOYAU_HOME_DOMAIN}`); } catch { return false; }
 }
-// A Noyau Home server: on the relay's domain, picked from the Noyau Home finder, scanned with its key, or already pinned.
+// A Noyau Relay server: on the relay's domain, picked from the Noyau Relay finder, scanned with its key, or already pinned.
 export function isHomeServer(origin) {
   const key = originOf(origin);
   return Boolean(key) && (isRelayHost(key) || Boolean(readMap(MARKS)[key]) || Boolean(readMap(KEYS)[key]));
@@ -118,8 +118,8 @@ export async function homeFetch(origin, input, init, plainFetch) {
   catch (error) {
     if (!(error instanceof E2eError)) throw error;
     const reason = FATAL.has(error.code)
-      ? "La clé de ce serveur Noyau Home a changé : connexion bloquée. Vérifie l'empreinte dans Administration › Noyau Home."
-      : "Connexion chiffrée de bout en bout impossible avec ce serveur Noyau Home.";
+      ? "La clé de ce serveur Noyau Relay a changé : connexion bloquée. Vérifie l'empreinte dans Administration › Noyau Relay."
+      : "Connexion chiffrée de bout en bout impossible avec ce serveur Noyau Relay.";
     throw Object.assign(new Error(reason), { code: error.code, e2e: true });
   }
 }

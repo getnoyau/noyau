@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Live interface of the native apps (shared/native-ui.js): the manifest of the current web build and its files, behind
-// the API authentication so they travel the API's own channel (pinned LAN TLS or the Noyau Home end-to-end tunnel).
+// the API authentication so they travel the API's own channel (pinned LAN TLS or the Noyau Relay end-to-end tunnel).
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";

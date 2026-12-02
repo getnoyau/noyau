@@ -20,7 +20,7 @@ export function iosInfoPlistProfile(plist, { store }) {
 }
 
 // native-profile.json, lu par NoyauLiveUi : l'interface téléchargée du serveur connaît ainsi le profil du binaire
-// (règles des stores, Noyau Home, fiche App Store) au lieu de le figer au build.
+// (règles des stores, Noyau Relay, fiche App Store) au lieu de le figer au build.
 export function nativeProfile({ store, noyauHome, iosAppId }) {
   const profile = { store: Boolean(store), noyauHome: Boolean(store || noyauHome) };
   if (store && /^\d{6,12}$/.test(String(iosAppId || ""))) profile.iosAppId = String(iosAppId);

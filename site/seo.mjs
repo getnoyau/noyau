@@ -241,11 +241,11 @@ export function buildLlmsTxt({ version, today, copy, changelog }) {
 
 - Current version: ${version} (updated ${today}${latest ? `; latest release range ${latest.from} to ${latest.to}` : ""})
 - License: AGPL-3.0-only for self-hosted and internal use; commercial license available for proprietary/white-label products (${SITE}${ROUTES.pricing.en})
-- Pricing: Community edition €0 forever (the full open-source core, self-hosted); Enterprise (commercial licensing, white-label, support contracts) on request; optional Noyau Home hosted relay (€7.50/month or €75/year, coming soon, waitlist open)
+- Pricing: Community edition €0 forever (the full open-source core, self-hosted); Enterprise (commercial licensing, white-label, support contracts) on request; optional Noyau Relay hosted relay (€7.50/month or €75/year, coming soon, waitlist open)
 - Supported agent engines: Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, GitHub Copilot CLI, Kiro CLI, Pi, any Agent Client Protocol (ACP) agent, or any custom command, plus local models via Ollama
 - Platforms: Linux (systemd user service + bwrap per-member sandbox), macOS (LaunchAgent), Windows 10/11 (WSL2), Docker, and npx (Node.js 22.13+, git, tmux)
 - Clients: Web app (PWA, installable today via QR code), Electron desktop app (signed and notarized for macOS; Windows and Linux installers), iOS and Android store apps coming soon
-- Privacy & telemetry: zero telemetry, no account required with Noyau, no cookies or trackers on getnoyau.com; code, transcripts, notes, tasks and files stay on the user's machine; prompts go to the AI providers the user chooses; optional services (Noyau Home relay, push notifications) exchange only what they need
+- Privacy & telemetry: zero telemetry, no account required with Noyau, no cookies or trackers on getnoyau.com; code, transcripts, notes, tasks and files stay on the user's machine; prompts go to the AI providers the user chooses; optional services (Noyau Relay, push notifications) exchange only what they need
 - Model gateway: OpenAI-compatible \`/v1\` and Anthropic \`/v1/messages\` endpoints with per-user \`ny_\` keys, role/model rules, and rate/token limits in front of Ollama, vLLM, LiteLLM or LM Studio
 - Source repository: ${REPO}
 - Live browser demo (fictional data, no server): ${SITE}${DEMO}?tour=1
@@ -263,7 +263,7 @@ export function buildLlmsTxt({ version, today, copy, changelog }) {
 
 - [Home](${SITE}/): Overview, 60-second demo tour, one-command install, and comparison table
 - [Download & Install](${SITE}${ROUTES.download.en}): One-command installers for Linux, macOS, Windows WSL2, Docker and npx, plus \`noyau\` CLI commands
-- [Pricing](${SITE}${ROUTES.pricing.en}): Free AGPL-3.0 self-hosted edition, Noyau Home relay (€7.50/mo, coming soon), Commercial license, and FAQ
+- [Pricing](${SITE}${ROUTES.pricing.en}): Free AGPL-3.0 self-hosted edition, Noyau Relay (€7.50/mo, coming soon), Commercial license, and FAQ
 - [For Home](${SITE}${ROUTES.personal.en}): Turn an old PC into a personal AI agent server reachable from your phone
 - [Mobile App](${SITE}${ROUTES.mobile.en}): PWA home-screen setup today and upcoming iOS/Android store apps
 - [Changelog](${SITE}${ROUTES.changelog.en}): Version history from 0.1.0 to ${version}

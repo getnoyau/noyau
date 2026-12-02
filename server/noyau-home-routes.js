@@ -4,7 +4,7 @@ import { E2E_HEADER } from "./noyau-home-e2e.js";
 // How this request reached the instance: through the end-to-end channel, through the relay in clear (browser), or directly.
 export const transportOf = (request) => (request.noyauHomeE2e ? "e2e" : request.noyauHome ? "relay" : "direct");
 
-// Administration › Accès depuis l'extérieur › Noyau Home : appairage, état, activation, coupure.
+// Administration › Accès depuis l'extérieur › Noyau Relay : appairage, état, activation, coupure.
 export function registerNoyauHomeRoutes(app, { isAdmin, home, onChange = async () => {} }) {
   const admin = (handler) => async (request, response, next) => {
     if (!isAdmin(request)) return response.status(403).json({ error: "Réservé aux administrateurs." });

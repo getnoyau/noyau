@@ -40,7 +40,7 @@ export function compressJson({ minBytes = 1024 } = {}) {
   return (request, response, next) => {
     const json = response.json.bind(response);
     response.json = (value) => {
-      // Noyau Home's Worker encodes bodies itself from Content-Encoding: relayed answers stay plain.
+      // Noyau Relay's Worker encodes bodies itself from Content-Encoding: relayed answers stay plain.
       const encoding = request.noyauHome ? null : acceptedEncoding(request.headers["accept-encoding"]);
       if (response.getHeader("Content-Encoding")) return json(value);
       const text = JSON.stringify(value);

@@ -120,14 +120,14 @@ for (const [width, theme] of [[390, "noyau"], [390, "light"], [1280, "noyau"]]) 
   if (process.env.WELCOME_SHOTS) await page.screenshot({ path: `${process.env.WELCOME_SHOTS}/options-${theme}-${width}.png`, fullPage: true });
 });
 
-test("away from home, the offline screen offers Noyau Home", async ({ page }) => {
+test("away from home, the offline screen offers Noyau Relay", async ({ page }) => {
   await page.setViewportSize({ width: 393, height: 852 }); await page.goto("/e2e/native-welcome.html?offline=1&home=1");
-  const offer = page.getByRole("button", { name: /Hors de chez vous \? Essayez Noyau Home/ });
+  const offer = page.getByRole("button", { name: /Hors de chez vous \? Essayez Noyau Relay/ });
   await expect(offer).toBeVisible();
   await page.screenshot({ path: "test-results/native-welcome-home-offer.png" });
   await offer.click();
   await expect(page.getByRole("heading", { name: "Trouver mon instance" })).toBeVisible();
   await page.goto("/e2e/native-welcome.html?offline=1");
   await expect(page.getByText("Noyau est hors ligne")).toBeVisible();
-  await expect(page.getByRole("button", { name: /Essayez Noyau Home/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Essayez Noyau Relay/ })).toHaveCount(0);
 });

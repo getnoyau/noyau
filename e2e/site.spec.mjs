@@ -159,7 +159,7 @@ test("journal : périodes datées, phrases lisibles", async ({ page }) => {
 
 test("tarifs : Maison marqué bientôt, liste d'attente par e-mail, FAQ dépliable", async ({ page }) => {
   await page.goto(`${site}/fr/tarifs/`);
-  const maison = page.locator(".plan").filter({ hasText: "Noyau Home" });
+  const maison = page.locator(".plan").filter({ hasText: "Noyau Relay" });
   await expect(maison).toContainText("Bientôt");
   await expect(maison).toContainText("7,50");
   await expect(maison.locator("a.btn")).toHaveAttribute("href", /^mailto:contact@getnoyau\.com/);

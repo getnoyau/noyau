@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Client side of the Noyau Home end-to-end channel: one encrypted WebSocket through the relay, carrying HTTP requests and
+// Client side of the Noyau Relay end-to-end channel: one encrypted WebSocket through the relay, carrying HTTP requests and
 // WebSockets multiplexed with the tunnel's own frame format. Used by the mobile app (WebView) and the desktop app (Electron main).
 import { CREDIT_STEP, FRAME, MAX_CHUNK, STREAM_WINDOW, creditPayload, creditValue, decodeFrame, encodeFrame, forwardableHeaders, frameJson } from "./noyau-home-protocol.js";
 import { E2E_PATH, E2eError, createClientHello, finishClientHandshake } from "./noyau-home-e2e.js";
@@ -192,7 +192,7 @@ export class E2eChannel {
     const method = request.method.toUpperCase();
     let body = ["GET", "HEAD"].includes(method) ? null : new Uint8Array(await request.arrayBuffer());
     if (body && !body.byteLength) body = null;
-    if (body && body.byteLength > MAX_REQUEST_BYTES) throw new TypeError("Request body too large for Noyau Home.");
+    if (body && body.byteLength > MAX_REQUEST_BYTES) throw new TypeError("Request body too large for Noyau Relay.");
     if (request.signal?.aborted) throw request.signal.reason || new DOMException("Aborted", "AbortError");
     if (!this.open) throw new E2eError("closed", "Encrypted channel closed.");
     const id = this.next++;

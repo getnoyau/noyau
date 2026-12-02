@@ -58,7 +58,7 @@ export const CHANGELOG = [
     en: { title: "Offline sync, sharing from the phone and signed updates", items: [
       "Offline mode: tasks, calendar and notes keep working without a connection and merge back on return, with conflicts kept rather than lost.",
       "Share files and text to an agent from any app on iOS, Android or the installed web app.",
-      "Noyau Home traffic is end-to-end encrypted through the relay, with keys pinned from the pairing QR code.",
+      "Noyau Relay traffic is end-to-end encrypted through the relay, with keys pinned from the pairing QR code.",
       "Release tags are signed and installs refuse unsigned updates.",
       "Several accounts per engine for Antigravity, Gemini CLI, OpenCode, Cursor, Grok and Pi, with an account picker per agent.",
       "Skills by scope (global, per agent, per project, per engine) and teammates who can drive shared agents.",
@@ -69,7 +69,7 @@ export const CHANGELOG = [
     fr: { title: "Hors ligne, partage depuis le téléphone et mises à jour signées", items: [
       "Mode hors ligne : tâches, agenda et notes fonctionnent sans connexion et se resynchronisent au retour, les conflits sont gardés et jamais perdus.",
       "Partager des fichiers et du texte vers un agent depuis n'importe quelle app sur iOS, Android ou l'app web installée.",
-      "Le trafic Noyau Home est chiffré de bout en bout à travers le relais, avec des clés épinglées depuis le QR code de jumelage.",
+      "Le trafic Noyau Relay est chiffré de bout en bout à travers le relais, avec des clés épinglées depuis le QR code de jumelage.",
       "Les versions sont signées et l'installation refuse toute mise à jour non signée.",
       "Plusieurs comptes par moteur pour Antigravity, Gemini CLI, OpenCode, Cursor, Grok et Pi, avec un choix de compte par agent.",
       "Skills par portée (globale, par agent, par projet, par moteur) et coéquipiers qui peuvent piloter les agents partagés.",
@@ -80,7 +80,7 @@ export const CHANGELOG = [
     es: { title: "Sin conexión, compartir desde el teléfono y actualizaciones firmadas", items: [
       "Modo sin conexión: tareas, calendario y notas funcionan sin red y se sincronizan al volver, conservando los conflictos.",
       "Compartir archivos y texto con un agente desde cualquier app en iOS, Android o la app web instalada.",
-      "El tráfico de Noyau Home va cifrado de extremo a extremo a través del relé, con claves fijadas desde el código QR de emparejamiento.",
+      "El tráfico de Noyau Relay va cifrado de extremo a extremo a través del relé, con claves fijadas desde el código QR de emparejamiento.",
       "Las versiones están firmadas y la instalación rechaza actualizaciones sin firma.",
       "Varias cuentas por motor para Antigravity, Gemini CLI, OpenCode, Cursor, Grok y Pi, con selector de cuenta por agente.",
       "Skills por ámbito (global, por agente, por proyecto, por motor) y compañeros que pueden manejar agentes compartidos.",
@@ -91,7 +91,7 @@ export const CHANGELOG = [
     de: { title: "Offline-Sync, Teilen vom Telefon und signierte Updates", items: [
       "Offline-Modus: Aufgaben, Kalender und Notizen funktionieren ohne Verbindung und werden danach zusammengeführt, Konflikte bleiben erhalten.",
       "Dateien und Text aus jeder App unter iOS, Android oder der installierten Web-App an einen Agenten teilen.",
-      "Noyau-Home-Verkehr ist über das Relay Ende-zu-Ende verschlüsselt, mit Schlüsseln aus dem Kopplungs-QR-Code.",
+      "Noyau-Relay-Verkehr ist über das Relay Ende-zu-Ende verschlüsselt, mit Schlüsseln aus dem Kopplungs-QR-Code.",
       "Release-Tags sind signiert, Installationen lehnen unsignierte Updates ab.",
       "Mehrere Konten pro Engine für Antigravity, Gemini CLI, OpenCode, Cursor, Grok und Pi, mit Kontoauswahl pro Agent.",
       "Skills nach Geltungsbereich (global, pro Agent, Projekt oder Engine) und Teammitglieder, die geteilte Agenten steuern können.",
