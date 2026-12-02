@@ -1,0 +1,15 @@
+
+  >_ OpenAI Codex (v0.172.0)
+     /home/user/project
+
+⚠ Heads up, you have less than 25% of your weekly limit left. Run /status for a breakdown.
+
+
+
+                                                                           ⚠ weekly limit: 24% left · /status
+
+› [Pasted Content 1221 chars]
+
+  GPT-6.1 Terra medium · /home/user/project
+  scratchpad/ws
+                                                                                     ⚠ 1 warning · f2 to view

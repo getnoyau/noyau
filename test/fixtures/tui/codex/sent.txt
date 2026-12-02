@@ -1,0 +1,23 @@
+
+  >_ OpenAI Codex (v0.172.0)
+     /home/user/project
+
+⚠ Heads up, you have less than 25% of your weekly limit left. Run /status for a breakdown.
+
+
+› hi, reply with just the word ok
+
+
+• ok
+
+  Worked for 2s • 1:40 AM
+
+
+
+                                                                           ⚠ weekly limit: 24% left · /status
+
+› Ask Codex to do anything
+
+  GPT-6.1 Terra medium · /home/user/project
+  scratchpad/ws · Reply with ok
+  ← for agents · ? for shortcuts                                                     ⚠ 1 warning · f2 to view

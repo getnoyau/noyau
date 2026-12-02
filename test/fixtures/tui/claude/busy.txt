@@ -1,0 +1,24 @@
+
+ ▐▛███▛█   Claude Code v2.1.333
+▝▜██████▀  Opus 5.5 with medium effort · Claude Max
+ ▝▝   ▝▝   /home/user/project
+
+
+❯ hi, reply with just the word ok
+
+● ok
+
+✻ Brewed for 0s · done 1:38
+
+❯ write the numbers from 1 to 40, one per line, nothing else
+
+
+
+✽ Bootstrapping…
+  ⎿  Tip: Size a workflow in your prompt: try "use at most 5 agents", or set a default with Dynamic workflow
+     size in /config
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt

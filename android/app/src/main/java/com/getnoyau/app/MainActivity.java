@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package com.getnoyau.app;
+
+import com.getcapacitor.BridgeActivity;
+import android.os.Bundle;
+
+public class MainActivity extends BridgeActivity {
+    @Override public void onCreate(Bundle state) {
+        NoyauPins.init(this);
+        NoyauLiveUiPlugin.dropBrokenPersistedUi(this);
+        registerPlugin(BiometricVaultPlugin.class);
+        registerPlugin(NoyauSecureStorePlugin.class);
+        registerPlugin(AndroidInstallerPlugin.class);
+        registerPlugin(WireGuardLauncherPlugin.class);
+        registerPlugin(NoyauBillingPlugin.class);
+        registerPlugin(NoyauSharePlugin.class);
+        registerPlugin(NoyauPairingPlugin.class);
+        registerPlugin(NoyauLiveUiPlugin.class);
+        super.onCreate(state);
+        if (getBridge() != null) getBridge().setWebViewClient(new NoyauWebViewClient(getBridge()));
+    }
+}

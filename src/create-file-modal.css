@@ -1,0 +1,20 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Joindre un texte: body of a <Modal className="nycf">. */
+.nycf-list { display: flex; flex-direction: column; gap: 10px; }
+.nycf-item { display: flex; flex-direction: column; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg, 8px); background: var(--ny-canvas); overflow: hidden; }
+.nycf-item:focus-within { border-color: var(--ny-focus); box-shadow: 0 0 0 3px var(--ny-accent-soft); }
+.nycf-item-head { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; border-bottom: 1px solid var(--ny-border); color: var(--ny-text-faint, var(--ny-text-muted)); }
+.nycf-item-head input, .nycf-item-head input:focus { flex: 1; min-width: 0; height: 30px; margin: 0; padding: 0; border: 0; background: transparent; box-shadow: none; color: var(--ny-text); font: 12px/1.4 var(--ny-font-mono, ui-monospace, monospace); outline: none; }
+.nycf-item textarea, .nycf-item textarea:focus { display: block; width: 100%; min-height: 140px; margin: 0; padding: 10px 12px; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: var(--ny-text); font: 12px/1.5 var(--ny-font-mono, ui-monospace, monospace); resize: vertical; outline: none; box-sizing: border-box; }
+.nycf-item small { align-self: flex-end; padding: 0 12px 8px; color: var(--ny-text-faint, var(--ny-text-muted)); font-size: 11px; }
+.nycf-item-head .nycf-paste { height: 28px; min-height: 28px; padding: 0 10px; font-size: 12px; color: var(--ny-text-muted); }
+.nycf-icon { display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: var(--ny-radius-md, 6px); background: transparent; color: var(--ny-text-muted); cursor: pointer; }
+.nycf-icon:hover { background: var(--ny-surface-hover); color: var(--ny-text); }
+.nycf .nycf-add { padding: 0 8px; margin-left: -8px; }
+.nycf-list + .form-error { margin: 12px 0 0; }
+@media (max-width: 759px) {
+  .nycf-item-head .nycf-paste { height: 36px; min-height: 36px; font-size: 13px; }
+  .nycf-icon { width: 40px; height: 40px; }
+  .nycf-item textarea, .nycf-item-head input { font-size: 16px; }
+  .nycf .ny-modal-foot-start { justify-content: flex-start; }
+}

@@ -1,0 +1,159 @@
+# Accès depuis l'extérieur
+
+Noyau fonctionne avec ou sans VPN. Le mode se choisit dans l'assistant d'installation (étape « Accès à distance ») ou dans **Réglages > Accès depuis l'extérieur** (administrateurs). Les commandes affichées y sont prêtes à copier, avec ton domaine.
+
+| Mode | Valeur `exposure` | Joignable par | Port ouvert | HTTPS | `behind-proxy` |
+| --- | --- | --- | --- | --- | --- |
+| Réseau local uniquement | `local` | Wi-Fi de la maison | aucun | certificat local Noyau | non |
+| VPN (Tailscale, WireGuard) | `vpn` | tes appareils sur le VPN | aucun (Tailscale) / UDP 51820 (WireGuard) | `tailscale serve` ou certificat local | non |
+| Tunnel (Cloudflare) | `tunnel` | Internet | aucun | Cloudflare | oui |
+| Reverse proxy (Caddy, Nginx) | `proxy` | Internet | 80, 443 | Let's Encrypt via le proxy | oui |
+| HTTPS intégré | `direct` | Internet | 443 → `https-port` | Let's Encrypt chargé par Noyau | non |
+
+En ligne de commande :
+
+```bash
+noyau config set exposure tunnel             # local | vpn | tunnel | proxy | direct
+noyau config set public-url https://noyau.example.com
+noyau service restart                        # le mode s'applique au redémarrage
+noyau expose                                 # mode, URL, adresse du téléphone, commande à lancer
+noyau expose check                           # vérification réelle depuis l'URL publique
+```
+
+`exposure` règle aussi `behind-proxy` (oui pour `tunnel` et `proxy`). Variables équivalentes : `NOYAU_EXPOSURE`, `NOYAU_PUBLIC_URL`, `NOYAU_TLS_CERT_FILE`, `NOYAU_TLS_KEY_FILE`.
+
+## 1. Réseau local uniquement
+
+Par défaut. Noyau sert le HTTPS avec sa propre autorité locale ; chaque appareil installe une fois `/noyau-ca.cer` (ou accepte l'avertissement du navigateur). Rien n'est joignable hors de la maison.
+
+## 2. VPN
+
+**Tailscale** (le plus simple, aucun port ouvert) :
+
+```bash
+sudo tailscale up
+# Vrai certificat, rien à installer sur le téléphone : console Tailscale > DNS > HTTPS Certificates, puis
+sudo tailscale serve --bg https+insecure://127.0.0.1:4243
+```
+
+- Noyau détecte l'adresse du tailnet (`100.x`) et l'URL `https://<machine>.<tailnet>.ts.net` servie par `tailscale serve` ; le QR code du téléphone l'utilise en priorité.
+- `https+insecure` : Tailscale relaie en TLS vers le port HTTPS de Noyau, ce qui garde cookies `Secure` et WebSocket `wss`.
+- Sans `tailscale serve` : `https://100.x.y.z:4243` avec le certificat local.
+- Arrêter : `sudo tailscale serve --https=443 off`.
+
+**WireGuard** : active le serveur WireGuard de la box (Freebox, Livebox, Bbox, routeur) et crée un profil par appareil, ou installe-le sur cette machine et n'ouvre que le port UDP 51820. Noyau détecte les interfaces `wg*` et propose leur adresse.
+
+## 3. Tunnel sans ouvrir de port (Cloudflare Tunnel)
+
+Essai immédiat, sans compte (adresse `trycloudflare.com` aléatoire, change à chaque lancement) :
+
+```bash
+cloudflared tunnel --url http://127.0.0.1:4242
+```
+
+Adresse fixe sur ton domaine (compte Cloudflare gratuit) :
+
+```bash
+cloudflared tunnel login
+cloudflared tunnel create noyau
+cloudflared tunnel route dns noyau noyau.example.com
+cloudflared tunnel run --url http://127.0.0.1:4242 noyau
+sudo cloudflared service install   # pour qu'il tourne en permanence
+```
+
+Puis `exposure=tunnel` et `public-url=https://noyau.example.com`. Conseillé : **Cloudflare Access** devant le sous-domaine (Zero Trust > Access > Applications), connexion par e-mail avant même d'atteindre Noyau.
+
+## 4. Exposition directe
+
+Le domaine pointe (enregistrement A/AAAA) vers cette machine.
+
+**Reverse proxy** — Caddy obtient et renouvelle seul le certificat Let's Encrypt :
+
+```caddy
+noyau.example.com {
+    reverse_proxy 127.0.0.1:4242
+}
+```
+
+Nginx (WebSocket des terminaux comprise), certificat avec `sudo certbot --nginx -d noyau.example.com` :
+
+```nginx
+server {
+    listen 443 ssl http2;
+    server_name noyau.example.com;
+    ssl_certificate     /etc/letsencrypt/live/noyau.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/noyau.example.com/privkey.pem;
+    client_max_body_size 200m;
+    location / {
+        proxy_pass http://127.0.0.1:4242;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 1d;
+    }
+}
+```
+
+- Noyau écoute alors sur `127.0.0.1` : seul le proxy l'atteint.
+- Proxy sur une autre machine ou dans Docker : ajoute son adresse à `trust-proxy` (`docker-compose.yml` met `loopback, uniquelocal`). Sinon Noyau ignore `X-Forwarded-*`.
+- Détails : [install.md, Derrière un reverse proxy](install.md#derrière-un-reverse-proxy).
+
+**HTTPS intégré** — sans proxy, Noyau charge le certificat Let's Encrypt lui-même :
+
+```bash
+sudo certbot certonly --standalone -d noyau.example.com      # port 80 ouvert le temps de la demande
+sudo install -D -m 600 -o "$USER" /etc/letsencrypt/live/noyau.example.com/fullchain.pem ~/.noyau/data/certs/fullchain.pem
+sudo install -D -m 600 -o "$USER" /etc/letsencrypt/live/noyau.example.com/privkey.pem ~/.noyau/data/certs/privkey.pem
+noyau config set exposure direct
+noyau config set tls-cert ~/.noyau/data/certs/fullchain.pem
+noyau config set tls-key ~/.noyau/data/certs/privkey.pem
+noyau config set public-url https://noyau.example.com
+```
+
+Redirige le port 443 de la box vers `https-port` (4243). Au renouvellement, refais les copies (`certbot renew --deploy-hook`) puis redémarre Noyau.
+
+## Vérification réelle
+
+« Vérifier l'accès » (Réglages) et `noyau expose check [url]` appellent l'URL publique comme le ferait le téléphone, puis contrôlent :
+
+| Point | Ce qui est vérifié |
+| --- | --- |
+| Accès | L'URL répond et mène bien à **cette** instance (identifiant `data/instance-id`), pas à un autre service. Une redirection HTTP → HTTPS est suivie et signalée. |
+| Certificat | Reconnu par les appareils (Let's Encrypt, Cloudflare, Tailscale), ou autorité locale Noyau (à installer), expiration proche (dernier tiers de la durée de vie, au plus 14 jours). |
+| Cookies | Le cookie de test `Secure; HttpOnly; SameSite` revient intact (proxy qui filtre `Set-Cookie`). |
+| En-têtes proxy | Modes `tunnel`/`proxy` : `X-Forwarded-Proto`, `-For`, `-Host` reçus d'un proxy de confiance ; Noyau voit l'adresse réelle du visiteur. |
+| WebSocket | `wss` établi jusqu'à Noyau (terminaux, flux en direct) : `Upgrade`/`Connection` transmis. |
+
+Code de sortie 0 si tout est opérationnel, 1 sinon. La vérification porte sur le serveur en cours : redémarre d'abord Noyau après un changement de mode.
+
+Sonde publique utilisée (sans authentification, ne révèle rien d'autre) : `GET /api/exposure/probe` et WebSocket `/ws/exposure-probe`.
+
+## Sécurité quand Noyau est exposé sans VPN
+
+Les agents ont accès aux fichiers et au terminal de la machine. En modes `tunnel`, `proxy` et `direct`, la page affiche un bilan :
+
+- **Inscriptions** : fermées ou sur validation (Réglages > Administration). Ouvertes = danger.
+- **Liste des comptes** sur l'écran de connexion : à masquer.
+- **Passkey** pour chaque administrateur (Face ID, empreinte, clé de sécurité) : remplace le mot de passe et résiste au hameçonnage. Noyau n'a pas de code TOTP.
+- **URL publique en HTTPS** obligatoire.
+- **Limitation des tentatives de connexion** (déjà en place) : 20 échecs par adresse et 5 par identifiant toutes les 15 minutes, comptés sur l'adresse réelle du visiteur transmise par un proxy de confiance (et non plus sur l'adresse du proxy, ce qui bloquait tout le monde à la fois).
+- Tunnel : Cloudflare Access conseillé. Direct : garde Noyau à jour (`noyau update`).
+
+## Téléphone et application
+
+Le QR code (assistant, Réglages, `noyau qr`) prend la bonne adresse selon le mode :
+
+1. `public-url` si elle est définie (tunnel, proxy, direct, ou VPN avec nom) ;
+2. en mode VPN : l'URL `tailscale serve`, sinon l'adresse VPN `https://100.x.y.z:4243` ;
+3. sinon l'adresse du réseau local sur le port HTTPS.
+
+L'application Android / iPhone s'appaire avec cette adresse (écran « Serveur ») : elle exige `https://` et une origine sans chemin, ce que la page signale si l'URL ne convient pas. En VPN, active le VPN sur le téléphone avant de scanner ; avec le certificat local, installe `/noyau-ca.cer` sur le téléphone.
+
+## Preuve
+
+- `test/exposure.test.js` : modes, commandes, bilan de sécurité, vérification en HTTP, en HTTPS avec autorité locale (PEM et DER), derrière un mini reverse proxy correct et cassé, redirection, adresse injoignable, routes et CLI.
+- `test/exposure-e2e/run.sh` : Caddy (HTTPS) devant l'image Docker de Noyau en mode `proxy` ; `noyau expose check` doit tout valider, et un second Caddy qui écrase `X-Forwarded-Proto` doit être détecté.

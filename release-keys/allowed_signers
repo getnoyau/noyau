@@ -1,0 +1,2 @@
+# Noyau release key: tags (git), install.sh (file), runner package (noyau-runner). Rotation: see README.md.
+noyau-release namespaces="git,file,noyau-runner" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKSqXBlRvS1SpIJHlBggbRdTlGZ3vTLBBYMe2/O9SCtH

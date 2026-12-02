@@ -1,0 +1,221 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Moteur hors ligne générique : instantanés serveur, file d'opérations ordonnée, conflits conservés.
+// Indépendant du navigateur (stockage et transport injectés) pour être testé sous Node.
+// Règle : une opération ne quitte la file que confirmée par le serveur ou transformée en conflit gardé.
+
+const SNAP = "snap", OPS = "ops", CONFLICTS = "conflicts", META = "meta";
+
+export function memoryStorage(initial = {}) {
+  const data = new Map(Object.entries(initial));
+  return {
+    data,
+    async get(key) { return data.has(key) ? structuredClone(data.get(key)) : undefined; },
+    async set(key, value) { data.set(key, structuredClone(value)); },
+    async del(key) { data.delete(key); },
+    async entries(prefix) { return [...data].filter(([key]) => key.startsWith(prefix)).map(([key, value]) => [key, structuredClone(value)]); },
+  };
+}
+
+const randomId = () => (globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
+export const isLocalId = (value) => typeof value === "string" && value.startsWith("local-");
+export const newLocalId = () => `local-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+export class NetworkError extends Error {
+  constructor(message = "network") { super(message); this.name = "NetworkError"; this.network = true; }
+}
+
+// adapters : { [collection]: { replay(op, ctx), coalesce?(previous, next), resolve?(conflict, choice, ctx) } }
+// request(path, { method, body }) → { ok, status, body } ; lève NetworkError si le serveur est injoignable.
+export function createSyncEngine({ storage = memoryStorage(), adapters = {}, request, now = () => Date.now(), uuid = randomId } = {}) {
+  let scope = "";
+  let snapshots = new Map();
+  let ops = [];
+  let conflicts = [];
+  let meta = { ids: {}, lastSyncAt: null, lastError: "" };
+  let reachable = true;
+  let syncing = null;
+  let readyPromise = null;
+  let writes = Promise.resolve();
+  const listeners = new Set();
+
+  const key = (kind, name = "") => `${scope}|${kind}${name ? `|${name}` : ""}`;
+  const emit = (detail = {}) => { for (const listener of listeners) { try { listener(status(), detail); } catch { /* écouteur fautif */ } } };
+  // Écritures sérialisées : l'ordre sur disque suit l'ordre en mémoire, même si une écriture est lente.
+  const persist = (task) => { writes = writes.then(task).catch(() => {}); return writes; };
+  const saveOps = () => { const value = ops.slice(); return persist(() => storage.set(key(OPS), value)); };
+  const saveConflicts = () => { const value = conflicts.slice(); return persist(() => storage.set(key(CONFLICTS), value)); };
+  const saveMeta = () => { const value = { ...meta }; return persist(() => storage.set(key(META), value)); };
+
+  async function load(nextScope) {
+    scope = nextScope;
+    snapshots = new Map(); ops = []; conflicts = []; meta = { ids: {}, lastSyncAt: null, lastError: "" };
+    try {
+      const prefix = `${scope}|${SNAP}|`;
+      for (const [entry, value] of await storage.entries(prefix)) snapshots.set(entry.slice(prefix.length), value);
+      ops = (await storage.get(key(OPS))) || [];
+      conflicts = (await storage.get(key(CONFLICTS))) || [];
+      meta = { ...meta, ...((await storage.get(key(META))) || {}) };
+    } catch { /* stockage indisponible : la session reste en mémoire */ }
+    emit({ loaded: true });
+  }
+
+  function ready(nextScope = scope) {
+    if (!readyPromise || nextScope !== scope) readyPromise = load(nextScope);
+    return readyPromise;
+  }
+
+  function status() {
+    const online = typeof navigator === "undefined" ? reachable : reachable && navigator.onLine !== false;
+    const unresolved = conflicts.filter((conflict) => !conflict.resolvedAt);
+    return { scope, online, pending: ops.length, conflicts: unresolved.length, syncing: Boolean(syncing), lastSyncAt: meta.lastSyncAt, lastError: meta.lastError || "", state: unresolved.length ? "conflict" : !online ? "offline" : syncing ? "syncing" : ops.length ? "pending" : "synced" };
+  }
+
+  function realId(id) {
+    let current = id;
+    for (let depth = 0; depth < 5 && meta.ids[current]; depth += 1) current = meta.ids[current];
+    return current;
+  }
+  function rewrite(text) {
+    if (typeof text !== "string" || !text.includes("local-")) return text;
+    return text.replace(/local-[a-z0-9]+-[a-z0-9]+/g, (match) => realId(match));
+  }
+
+  function setReachable(value) {
+    const next = Boolean(value);
+    if (next === reachable) return;
+    reachable = next;
+    emit({ reachable });
+  }
+
+  function snapshot(name) { return snapshots.get(name); }
+  function setSnapshot(name, value) {
+    if (value === undefined) { snapshots.delete(name); persist(() => storage.del(key(SNAP, name))); }
+    else { snapshots.set(name, value); persist(() => storage.set(key(SNAP, name), value)); }
+  }
+  function snapshotNames(prefix = "") { return [...snapshots.keys()].filter((name) => name.startsWith(prefix)); }
+
+  function pending(collection) { return collection ? ops.filter((op) => op.collection === collection) : ops.slice(); }
+  function hasPending(collection) { return ops.some((op) => op.collection === collection); }
+
+  function enqueue(input) {
+    const op = { id: uuid(), at: new Date(now()).toISOString(), ...input };
+    const adapter = adapters[op.collection];
+    // Saisie continue (note tapée hors ligne) : une seule opération par cible tant qu'elle n'est pas partie.
+    const last = ops[ops.length - 1];
+    const merged = last && last.collection === op.collection && adapter?.coalesce && !(syncing && last.inFlight) ? adapter.coalesce(last, op) : null;
+    if (merged) ops[ops.length - 1] = { ...merged, id: last.id, at: last.at };
+    else ops.push(op);
+    saveOps();
+    emit({ enqueued: op.collection });
+    return merged ? ops[ops.length - 1] : op;
+  }
+
+  function addConflict(input) {
+    const conflict = { id: uuid(), at: new Date(now()).toISOString(), ...input };
+    conflicts.push(conflict);
+    saveConflicts();
+    return conflict;
+  }
+
+  async function runSync() {
+    const touched = new Set();
+    let progressed = false;
+    const fresh = new Map();
+    const ctx = {
+      request: async (path, options = {}) => {
+        const response = await request(rewrite(path), { ...options, body: options.body === undefined ? undefined : rewrite(typeof options.body === "string" ? options.body : JSON.stringify(options.body)) });
+        setReachable(true);
+        return response;
+      },
+      realId, rewrite, now,
+      mapId: (local, real) => { if (local && real && local !== real) { meta.ids[local] = real; saveMeta(); } },
+      // Lecture serveur partagée pendant une passe (ex. liste des tâches), invalidée par les adaptateurs après écriture.
+      cached: async (name, load) => { if (!fresh.has(name)) fresh.set(name, await load()); return fresh.get(name); },
+      invalidate: (name) => fresh.delete(name),
+      snapshot, setSnapshot,
+    };
+    while (ops.length) {
+      const op = ops[0];
+      const adapter = adapters[op.collection];
+      if (!adapter) { addConflict({ collection: op.collection, kind: "rejected", title: op.title || "", local: op, message: "unknown-collection" }); ops.shift(); saveOps(); continue; }
+      op.inFlight = true;
+      let outcome;
+      try { outcome = await adapter.replay(op, ctx); }
+      catch (error) {
+        op.inFlight = false;
+        if (error?.network) { setReachable(false); break; }
+        if (error?.retry) { meta.lastError = String(error.message || ""); break; }
+        outcome = { conflict: { kind: "rejected", message: String(error?.message || error) } };
+      }
+      op.inFlight = false;
+      if (outcome === "retry") break;
+      if (outcome?.conflict) addConflict({ collection: op.collection, target: op.target, title: op.title || "", local: op, ...outcome.conflict });
+      // L'opération a pu être fusionnée pendant l'envoi : on ne retire que celle qui est partie.
+      const index = ops.findIndex((item) => item.id === op.id);
+      if (index >= 0) ops.splice(index, 1);
+      touched.add(op.collection);
+      progressed = true;
+      saveOps();
+    }
+    if (!ops.length) { meta.lastSyncAt = new Date(now()).toISOString(); meta.lastError = ""; }
+    saveMeta();
+    return { touched: [...touched], progressed, remaining: ops.length };
+  }
+
+  async function sync() {
+    if (syncing) return syncing;
+    if (!ops.length) return { touched: [], progressed: false, remaining: 0 };
+    syncing = runSync();
+    emit({ syncing: true });
+    try { const result = await syncing; return result; }
+    finally {
+      syncing = null;
+      emit({ synced: true });
+    }
+  }
+
+  async function resolve(conflictId, choice) {
+    const conflict = conflicts.find((item) => item.id === conflictId);
+    if (!conflict || conflict.resolvedAt) return false;
+    const adapter = adapters[conflict.collection];
+    const ctx = { request: async (path, options = {}) => request(rewrite(path), { ...options, body: options.body === undefined ? undefined : rewrite(typeof options.body === "string" ? options.body : JSON.stringify(options.body)) }), realId, rewrite, now, mapId: (local, real) => { meta.ids[local] = real; saveMeta(); }, cached: async (_name, loadValue) => loadValue(), invalidate() {}, snapshot, setSnapshot };
+    // mine : ma version écrase ; theirs : celle du serveur reste ; both : les deux sont gardées (copie).
+    if (choice === "mine" && adapter?.resolve) await adapter.resolve(conflict, choice, ctx);
+    else if (choice === "both" && adapter?.keepBoth) await adapter.keepBoth(conflict, choice, ctx);
+    else if (choice === "theirs" && adapter?.discard) await adapter.discard(conflict, choice, ctx);
+    conflict.resolvedAt = new Date(now()).toISOString();
+    conflict.choice = choice;
+    // Un conflit réglé reste 7 jours (trace), puis disparaît.
+    const limit = now() - 7 * 86_400_000;
+    conflicts = conflicts.filter((item) => !item.resolvedAt || Date.parse(item.resolvedAt) > limit);
+    saveConflicts();
+    emit({ resolved: conflictId, collection: conflict.collection });
+    return true;
+  }
+
+  return {
+    ready, status, snapshot, setSnapshot, snapshotNames, pending, hasPending, enqueue, sync, resolve, realId, rewrite, setReachable,
+    get scope() { return scope; },
+    get reachable() { return reachable; },
+    conflicts: (all = false) => conflicts.filter((item) => all || !item.resolvedAt),
+    addConflict,
+    ids: () => ({ ...meta.ids }),
+    replaceOps(next) { ops = next; saveOps(); emit({}); },
+    flush: () => writes,
+    subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+    notify: emit,
+  };
+}
+
+export const equalValue = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+// Fusion à trois voies champ par champ : ce que le serveur n'a pas touché passe, le reste devient conflit.
+export function threeWay(base = {}, server = {}, mine = {}) {
+  const apply = {}, clash = {};
+  for (const [field, value] of Object.entries(mine)) {
+    if (equalValue(server[field], value)) continue;
+    if (!(field in base) || equalValue(server[field], base[field])) apply[field] = value;
+    else clash[field] = { mine: value, server: server[field], base: base[field] };
+  }
+  return { apply, clash };
+}

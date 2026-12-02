@@ -1,0 +1,61 @@
+name: App de bureau
+
+# Paquets Noyau desktop : dmg universel (macOS) et exécutables Windows, en artefacts téléchargeables.
+# Sans signature. Plus tard, la signature Apple viendra des secrets du dépôt (CSC_LINK, CSC_KEY_PASSWORD,
+# APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID), jamais en clair dans ce fichier.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    name: macOS (dmg universel)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/app/package-lock.json
+      - working-directory: desktop/app
+        run: npm ci --include=dev --no-audit --no-fund
+      - working-directory: desktop/app
+        run: npm test
+      - working-directory: desktop/app
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: node scripts/build.mjs mac
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: noyau-mac
+          path: |
+            desktop/app/dist/*.dmg
+            desktop/app/dist/*.zip
+          retention-days: 30
+
+  windows:
+    name: Windows (installeur et portable)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/app/package-lock.json
+      - working-directory: desktop/app
+        run: npm ci --include=dev --no-audit --no-fund
+      - working-directory: desktop/app
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: node scripts/build.mjs win
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: noyau-windows
+          path: desktop/app/dist/*.exe
+          retention-days: 30

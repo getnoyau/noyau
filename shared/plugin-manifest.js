@@ -1,0 +1,264 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Validateur unique du manifest noyau-plugin.json : serveur, SDK et CI du registre (docs/plugins.md).
+export const MANIFEST_FILE = "noyau-plugin.json";
+export const MANIFEST_VERSION = 1;
+export const PLUGIN_ID = /^[a-z0-9][a-z0-9-]{1,40}$/;
+export const RESERVED_PREFIX = "noyau-";
+const NAME = /^[a-z][a-z0-9_]{0,47}$/;
+const LOCAL_ID = /^[a-z0-9][a-z0-9-]{0,40}$/;
+const HOST = /^(?:\*|(?:\*\.)?[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+)$/;
+
+// Permissions fermées : libellé montré à l'admin avant d'accepter, et niveau de risque.
+export const PERMISSIONS = {
+  "notes:read": { label: "Lire les notes", risk: "medium" },
+  "notes:write": { label: "Créer et modifier des notes", risk: "medium" },
+  "todos:read": { label: "Lire les tâches", risk: "low" },
+  "todos:write": { label: "Créer et modifier des tâches", risk: "medium" },
+  "calendar:read": { label: "Lire l'agenda", risk: "low" },
+  "projects:read": { label: "Lire la liste des projets", risk: "low" },
+  "threads:read": { label: "Lire les fils des agents", risk: "medium" },
+  "threads:send": { label: "Envoyer des messages aux agents", risk: "high" },
+  "agents:configure": { label: "Modifier le lancement des agents (variables, consigne, serveurs MCP)", risk: "high" },
+  "agents:approve": { label: "Répondre aux demandes d'autorisation des agents", risk: "critical" },
+  providers: { label: "Ajouter des moteurs d'agents", risk: "high" },
+  notifications: { label: "Vous envoyer des notifications", risk: "low" },
+};
+export const NETWORK_PREFIX = "network:";
+
+export const CONTRIBUTION_KINDS = ["tools", "views", "widgets", "panels", "commands", "slashCommands", "composer", "threadItems", "automations", "settings", "agents", "themes", "offline"];
+export const HOOKS = ["agent.create.before", "agent.open.before", "agent.turn.after", "agent.permission.before", "agent.close.after", "thread.archive.after"];
+export const HOOK_PERMISSION = { "agent.create.before": "agents:configure", "agent.open.before": "agents:configure", "agent.turn.after": "threads:send", "agent.permission.before": "agents:approve", "agent.close.after": "threads:read", "thread.archive.after": "threads:read" };
+const SETTING_TYPES = ["text", "number", "boolean", "time", "select", "secret"];
+const NAV = ["sidebar", "more", "none"];
+const SIZES = ["small", "medium", "large"];
+const SPDX = /^[A-Za-z0-9.+-]{2,40}(?: (?:OR|AND|WITH) [A-Za-z0-9.+-]{2,40})*$/;
+
+export function permissionInfo(permission) {
+  if (PERMISSIONS[permission]) return { id: permission, ...PERMISSIONS[permission] };
+  if (permission.startsWith(NETWORK_PREFIX)) {
+    const host = permission.slice(NETWORK_PREFIX.length);
+    return { id: permission, label: host === "*" ? "Accéder à n'importe quel site" : `Accéder à ${host}`, risk: host === "*" ? "critical" : "medium" };
+  }
+  return null;
+}
+
+// --- SemVer minimal (versions x.y.z[-pre], plages ^ ~ >= > <= < = x et ||) ---
+export function parseVersion(text) {
+  const match = /^v?(\d{1,6})\.(\d{1,6})\.(\d{1,6})(?:-([0-9A-Za-z.-]{1,40}))?(?:\+[0-9A-Za-z.-]{1,40})?$/.exec(String(text || "").trim());
+  return match ? { major: +match[1], minor: +match[2], patch: +match[3], pre: match[4] || "" } : null;
+}
+
+export function compareVersions(a, b) {
+  const left = typeof a === "string" ? parseVersion(a) : a, right = typeof b === "string" ? parseVersion(b) : b;
+  for (const key of ["major", "minor", "patch"]) if (left[key] !== right[key]) return left[key] < right[key] ? -1 : 1;
+  if (left.pre === right.pre) return 0;
+  if (!left.pre) return 1;
+  if (!right.pre) return -1;
+  return left.pre < right.pre ? -1 : 1;
+}
+
+function partial(text) {
+  const match = /^v?(\d+|[xX*])(?:\.(\d+|[xX*]))?(?:\.(\d+|[xX*]))?(?:-([0-9A-Za-z.-]+))?$/.exec(text);
+  if (!match) return null;
+  const parts = [match[1], match[2], match[3]].map((part) => (part === undefined || /[xX*]/.test(part) ? null : +part));
+  return { parts, pre: match[4] || "" };
+}
+
+function comparators(token) {
+  const match = /^(\^|~|>=|<=|>|<|=)?(.+)$/.exec(token);
+  const op = match[1] || "", value = partial(match[2]);
+  if (!value) return null;
+  const [major, minor, patch] = value.parts;
+  const v = (a, b, c, pre = "") => ({ major: a, minor: b, patch: c, pre });
+  if (major === null) return op === "<" || op === ">" ? [["<", v(0, 0, 0)]] : [];
+  const full = minor !== null && patch !== null;
+  const low = v(major, minor ?? 0, patch ?? 0, full ? value.pre : "");
+  const upper = minor === null ? v(major + 1, 0, 0) : patch === null ? v(major, minor + 1, 0) : null;
+  if (op === "^") {
+    const top = major > 0 || minor === null ? v(major + 1, 0, 0) : minor > 0 || patch === null ? v(0, minor + 1, 0) : v(0, 0, patch + 1);
+    return [[">=", low], ["<", top]];
+  }
+  if (op === "~") return [[">=", low], ["<", minor === null ? v(major + 1, 0, 0) : v(major, minor + 1, 0)]];
+  if (op === ">=") return [[">=", low]];
+  if (op === "<") return [["<", low]];
+  if (op === ">") return upper ? [[">=", upper]] : [[">", low]];
+  if (op === "<=") return upper ? [["<", upper]] : [["<=", low]];
+  return upper ? [[">=", low], ["<", upper]] : [["=", low]];
+}
+
+export function parseRange(text) {
+  const alternatives = String(text || "").trim().split("||").map((part) => part.trim());
+  const sets = [];
+  for (const alternative of alternatives) {
+    const tokens = alternative ? alternative.replace(/(>=|<=|>|<|=|\^|~)\s+/g, "$1").split(/\s+/) : ["*"];
+    const set = [];
+    for (const token of tokens) {
+      const parsed = comparators(token);
+      if (!parsed) return null;
+      set.push(...parsed);
+    }
+    sets.push(set);
+  }
+  return sets;
+}
+
+export function satisfies(version, range) {
+  const parsed = typeof version === "string" ? parseVersion(version) : version;
+  const sets = typeof range === "string" ? parseRange(range) : range;
+  if (!parsed || !sets) return false;
+  const test = { "<": (c) => c < 0, "<=": (c) => c <= 0, ">": (c) => c > 0, ">=": (c) => c >= 0, "=": (c) => c === 0 };
+  return sets.some((set) => set.every(([op, bound]) => test[op](compareVersions(parsed, bound))));
+}
+
+// --- Validation ---
+const text = (value, max) => (typeof value === "string" && value.trim() && value.trim().length <= max ? value.trim() : null);
+
+function validateList(list, kind, errors, check) {
+  if (list === undefined) return [];
+  if (!Array.isArray(list) || list.length > 50) { errors.push(`contributes.${kind} doit être une liste (50 au plus).`); return []; }
+  const seen = new Set();
+  return list.map((item, index) => {
+    const where = `contributes.${kind}[${index}]`;
+    if (!item || typeof item !== "object") { errors.push(`${where} invalide.`); return null; }
+    const result = check(item, where);
+    const key = result?.id ?? result?.name;
+    if (key !== undefined) { if (seen.has(key)) errors.push(`${where} : « ${key} » en double.`); seen.add(key); }
+    return result;
+  }).filter(Boolean);
+}
+
+function idTitle(item, where, errors, extra = {}) {
+  const id = LOCAL_ID.test(item.id || "") ? item.id : null;
+  const title = text(item.title, 60);
+  if (!id) errors.push(`${where}.id invalide (minuscules, chiffres, tirets).`);
+  if (!title) errors.push(`${where}.title manquant (60 caractères au plus).`);
+  return id && title ? { id, title, ...extra } : null;
+}
+
+function validateContributes(input, errors, warnings) {
+  if (input === undefined) return {};
+  if (!input || typeof input !== "object" || Array.isArray(input)) { errors.push("contributes doit être un objet."); return {}; }
+  for (const key of Object.keys(input)) if (!CONTRIBUTION_KINDS.includes(key)) warnings.push(`contributes.${key} inconnu, ignoré.`);
+  const out = {};
+  out.tools = validateList(input.tools, "tools", errors, (item, where) => {
+    const name = NAME.test(item.name || "") ? item.name : null;
+    const description = text(item.description, 500);
+    if (!name) errors.push(`${where}.name invalide (snake_case, 48 caractères au plus).`);
+    if (!description) errors.push(`${where}.description manquante.`);
+    const inputSchema = item.inputSchema ?? { type: "object", properties: {} };
+    if (!inputSchema || inputSchema.type !== "object") errors.push(`${where}.inputSchema doit être un schéma JSON de type object.`);
+    return name && description ? { name, description, inputSchema } : null;
+  });
+  out.views = validateList(input.views, "views", errors, (item, where) => {
+    const nav = item.nav ?? "sidebar", kind = item.kind ?? "blocks";
+    if (!NAV.includes(nav)) errors.push(`${where}.nav doit valoir ${NAV.join(", ")}.`);
+    if (!["blocks", "frame", "builtin"].includes(kind)) errors.push(`${where}.kind doit valoir blocks, frame ou builtin.`);
+    const entry = kind === "frame" ? text(item.entry, 200) : null;
+    if (kind === "frame" && (!entry || entry.startsWith("/") || entry.split(/[\\/]/).includes("..") || !/\.html?$/i.test(entry))) errors.push(`${where}.entry doit être un fichier .html relatif au plugin.`);
+    return idTitle(item, where, errors, { icon: text(item.icon, 40) || "app", nav, kind, ...(entry ? { entry } : {}), ...(Array.isArray(item.aliases) ? { aliases: item.aliases.filter((alias) => LOCAL_ID.test(alias)).slice(0, 10) } : {}), ...(text(item.subtitle, 80) ? { subtitle: text(item.subtitle, 80) } : {}) });
+  });
+  out.widgets = validateList(input.widgets, "widgets", errors, (item, where) => {
+    const size = item.size ?? "medium";
+    if (!SIZES.includes(size)) errors.push(`${where}.size doit valoir ${SIZES.join(", ")}.`);
+    return idTitle(item, where, errors, { size, ...(text(item.view, 40) ? { view: item.view } : {}), ...(text(item.icon, 40) ? { icon: item.icon } : {}) });
+  });
+  out.panels = validateList(input.panels, "panels", errors, (item, where) => idTitle(item, where, errors, { location: ["thread", "note", "project"].includes(item.location) ? item.location : "thread" }));
+  out.commands = validateList(input.commands, "commands", errors, (item, where) => idTitle(item, where, errors));
+  out.slashCommands = validateList(input.slashCommands, "slashCommands", errors, (item, where) => {
+    const name = /^[a-z][a-z0-9-]{0,30}$/.test(item.name || "") ? item.name : null;
+    if (!name) errors.push(`${where}.name invalide.`);
+    return name ? { name, description: text(item.description, 120) || "" } : null;
+  });
+  out.settings = validateList(input.settings, "settings", errors, (item, where) => {
+    const key = /^[a-zA-Z][a-zA-Z0-9_]{0,40}$/.test(item.key || "") ? item.key : null;
+    const label = text(item.label, 80);
+    if (!key) errors.push(`${where}.key invalide.`);
+    if (!label) errors.push(`${where}.label manquant.`);
+    if (!SETTING_TYPES.includes(item.type)) errors.push(`${where}.type doit valoir ${SETTING_TYPES.join(", ")}.`);
+    if (item.type === "secret" && item.default !== undefined) errors.push(`${where} : un secret n'a pas de valeur par défaut.`);
+    const options = item.type === "select" ? (Array.isArray(item.options) ? item.options.map(String).slice(0, 30) : []) : undefined;
+    if (item.type === "select" && !options.length) errors.push(`${where}.options manquantes.`);
+    return key && label ? { key, label, type: item.type, ...(item.default !== undefined ? { default: item.default } : {}), ...(options ? { options } : {}), ...(item.scope === "device" ? { scope: "device" } : {}) } : null;
+  });
+  if (input.agents !== undefined) {
+    const agents = input.agents && typeof input.agents === "object" ? input.agents : {};
+    const hooks = Array.isArray(agents.hooks) ? agents.hooks : [];
+    for (const hook of hooks) if (!HOOKS.includes(hook)) errors.push(`contributes.agents.hooks : « ${hook} » inconnu.`);
+    out.agents = { hooks: hooks.filter((hook) => HOOKS.includes(hook)), mcpServers: Array.isArray(agents.mcpServers) ? agents.mcpServers.slice(0, 10) : [], providers: Array.isArray(agents.providers) ? agents.providers.slice(0, 10) : [] };
+  }
+  if (input.offline !== undefined) out.offline = validateOffline(input.offline, out, errors);
+  for (const key of ["composer", "threadItems", "automations", "themes"]) if (input[key] !== undefined) out[key] = input[key];
+  for (const key of Object.keys(out)) if (Array.isArray(out[key]) && !out[key].length && input[key] === undefined) delete out[key];
+  return out;
+}
+
+// contributes.offline : vues et actions utilisables sans réseau, collections synchronisées (docs/offline.md).
+function validateOffline(input, out, errors) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) { errors.push("contributes.offline doit être un objet."); return {}; }
+  const ids = (list, where, known) => {
+    if (list === undefined) return [];
+    if (!Array.isArray(list)) { errors.push(`contributes.offline.${where} doit être une liste.`); return []; }
+    const clean = [];
+    for (const item of list.slice(0, 50)) {
+      if (typeof item !== "string" || !(where === "actions" ? NAME.test(item) || LOCAL_ID.test(item) : LOCAL_ID.test(item))) errors.push(`contributes.offline.${where} : « ${item} » invalide.`);
+      else if (known && !known.includes(item)) errors.push(`contributes.offline.views : la vue « ${item} » n'est pas déclarée dans contributes.views.`);
+      else if (!clean.includes(item)) clean.push(item);
+    }
+    return clean;
+  };
+  const views = ids(input.views, "views", (out.views || []).filter((view) => view.kind !== "builtin").map((view) => view.id));
+  const actions = ids(input.actions, "actions");
+  const collections = [];
+  for (const [index, item] of (Array.isArray(input.collections) ? input.collections : input.collections === undefined ? [] : (errors.push("contributes.offline.collections doit être une liste."), [])).slice(0, 20).entries()) {
+    const name = LOCAL_ID.test(item?.name || "") ? item.name : null;
+    if (!name) { errors.push(`contributes.offline.collections[${index}].name invalide.`); continue; }
+    if (collections.some((entry) => entry.name === name)) { errors.push(`contributes.offline.collections : « ${name} » en double.`); continue; }
+    collections.push({ name, title: text(item.title, 60) || name });
+  }
+  return { views, actions, collections };
+}
+
+// Renvoie { ok, errors, warnings, manifest } ; manifest est la version nettoyée, à n'utiliser que si ok.
+export function validateManifest(input, { bundled = false } = {}) {
+  const errors = [], warnings = [];
+  if (!input || typeof input !== "object" || Array.isArray(input)) return { ok: false, errors: ["Le manifest doit être un objet JSON."], warnings, manifest: null };
+  if (input.manifestVersion !== MANIFEST_VERSION) errors.push(`manifestVersion doit valoir ${MANIFEST_VERSION}.`);
+  const id = PLUGIN_ID.test(input.id || "") ? input.id : null;
+  if (!id) errors.push("id invalide : 2 à 41 caractères, minuscules, chiffres et tirets.");
+  else if (id.startsWith(RESERVED_PREFIX) && !bundled) errors.push(`Le préfixe « ${RESERVED_PREFIX} » est réservé aux plugins intégrés.`);
+  const name = text(input.name, 60);
+  if (!name) errors.push("name manquant (60 caractères au plus).");
+  if (!parseVersion(input.version)) errors.push("version doit suivre SemVer (ex. 1.2.0).");
+  const description = text(input.description, 300) || "";
+  const author = typeof input.author === "string" ? { name: text(input.author, 80) } : input.author && typeof input.author === "object" ? { name: text(input.author.name, 80), ...(text(input.author.url, 300) ? { url: input.author.url } : {}) } : null;
+  if (!author?.name) errors.push("author.name manquant.");
+  const license = text(input.license, 120);
+  if (!license || !SPDX.test(license)) errors.push("license doit être un identifiant SPDX (ex. MIT, Apache-2.0).");
+  if (!text(input.noyau, 80) || !parseRange(input.noyau)) errors.push("noyau doit être une plage SemVer de compatibilité (ex. >=0.228.0 <1.0.0).");
+  const availability = input.availability ?? "admins";
+  if (!["admins", "members"].includes(availability)) errors.push("availability doit valoir admins ou members.");
+  const permissions = Array.isArray(input.permissions) ? [...new Set(input.permissions)] : input.permissions === undefined ? [] : null;
+  if (!permissions) errors.push("permissions doit être une liste.");
+  for (const permission of permissions || []) {
+    if (typeof permission !== "string" || !permissionInfo(permission)) errors.push(`Permission inconnue : « ${permission} ».`);
+    else if (permission.startsWith(NETWORK_PREFIX) && !HOST.test(permission.slice(NETWORK_PREFIX.length))) errors.push(`Hôte réseau invalide : « ${permission} ».`);
+  }
+  const server = input.server === undefined ? null : text(input.server, 200);
+  if (input.server !== undefined && (!server || server.startsWith("/") || server.split(/[\\/]/).includes(".."))) errors.push("server doit être un chemin relatif dans le plugin.");
+  const icon = input.icon === undefined ? null : text(input.icon, 200);
+  if (input.icon !== undefined && (!icon || icon.startsWith("/") || icon.split(/[\\/]/).includes("..") || !/\.(svg|png)$/i.test(icon))) errors.push("icon doit être un fichier .svg ou .png relatif au plugin.");
+  const contributes = validateContributes(input.contributes, errors, warnings);
+  for (const hook of contributes.agents?.hooks || []) if (!(permissions || []).includes(HOOK_PERMISSION[hook])) errors.push(`Le crochet ${hook} demande la permission ${HOOK_PERMISSION[hook]}.`);
+  if ((contributes.agents?.providers || []).length && !(permissions || []).includes("providers")) errors.push("Déclarer un fournisseur demande la permission providers.");
+  if (!server && (contributes.tools?.length || contributes.agents?.hooks?.length || contributes.widgets?.length || contributes.views?.some((view) => view.kind === "blocks")) && !bundled) errors.push("Outils, crochets, widgets et vues en blocs demandent un point d'entrée server.");
+  if (!server && !bundled && (contributes.offline?.collections?.length || contributes.offline?.actions?.length)) errors.push("Les actions et collections hors ligne demandent un point d'entrée server.");
+  if (!bundled && contributes.views?.some((view) => view.kind === "builtin")) errors.push("Les vues builtin sont réservées aux plugins intégrés.");
+  const manifest = errors.length ? null : {
+    manifestVersion: MANIFEST_VERSION, id, name, version: input.version.trim(), description, author, license,
+    ...(text(input.homepage, 300) ? { homepage: input.homepage.trim() } : {}),
+    ...(icon ? { icon } : {}), noyau: input.noyau.trim(), availability, permissions, ...(server ? { server } : {}),
+    ...(Array.isArray(input.categories) ? { categories: input.categories.filter((item) => LOCAL_ID.test(item)).slice(0, 5) } : {}),
+    contributes,
+  };
+  return { ok: !errors.length, errors, warnings, manifest };
+}

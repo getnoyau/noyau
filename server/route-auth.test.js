@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Every route of the real server, read from Express itself: only an explicit list answers before the session check,
+// and nothing else gives a 2xx (or crashes) without credentials.
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { root, startServer } from "./test-support/real-server.js";
+
+// Reviewed public surface (docs/audits/securite-2026-12.md). A new entry needs its own authentication (grant, signature, LAN-only…).
+const PUBLIC = new Set([
+  "GET /plugin-frame/:token/*file", // signed path token
+  "POST /api/auth/passkey/options", "POST /api/auth/passkey/session", "POST /api/auth/biometric/session",
+  "GET /api/auth/profiles", "POST /api/setup", "POST /api/auth", "POST /api/auth/signup",
+  "GET /api/auth/invitation", "POST /api/auth/invitation", "POST /api/auth/switch", "POST /api/logout", "GET /api/auth/session",
+  "GET /noyau-ca.cer", "GET /version.json", "GET /manifest.webmanifest", "POST /share-target",
+  "GET /install/build/:grant/manifest.plist", "GET /install/build/:grant/:filename", "GET /download/project-file/:grant/:filename", // signed grants
+  "GET /notification-icon/:id", "GET /api/finance/banking/callback", "GET /api/oauth/onenote/callback", // OAuth state
+  "GET /api/exposure/probe",
+  "POST /api/pairing/ready", "POST /api/pairing/start", "POST /api/pairing/reveal", "POST /api/pairing/poll", // LAN, TLS, no browser
+  "GET /api/runners/install.sh", "GET /api/runners/install.ps1", "GET /api/runners/files/:name", "POST /api/runners/pair", // one-time code, throttled
+  "GET /api/mobile/background-alerts/poll", // device token
+  "USE /api/webhooks", "POST /api/webhooks/:hookId", // secret URL + HMAC
+  "USE /v1", // gateway keys
+]);
+const publicPath = (route) => PUBLIC.has(`${route.method} ${route.path}`) || /^\/api\/mobile\/groceries(?:\/|$)/.test(route.path) || /^\/v1(?:\/|$)/.test(route.path);
+
+test("routes: only the reviewed surface answers before the session check, the rest refuses anonymous callers", { timeout: 600_000 }, async (t) => {
+  const scratch = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-routes-"));
+  t.after(() => fs.rm(scratch, { recursive: true, force: true }));
+  const dump = path.join(scratch, "routes.json");
+  const server = await startServer(t, { env: { NODE_OPTIONS: `--import ${path.join(root, "server/test-support/route-recorder.mjs")}`, NOYAU_ROUTE_DUMP: dump } });
+  process.kill(server.pid, "SIGUSR2");
+  let routes = null;
+  for (let i = 0; i < 50 && !routes; i += 1) { routes = await fs.readFile(dump, "utf8").then(JSON.parse, () => null); if (!routes) await new Promise((r) => setTimeout(r, 100)); }
+  assert.ok(routes?.gateSeq !== null, "session check found");
+  assert.ok(routes.routes.length > 600, `routes recorded: ${routes.routes.length}`);
+  const unreviewed = routes.routes.filter((route) => route.public && !publicPath(route) && route.method !== "CONNECT").map((route) => `${route.method} ${route.path}`);
+  assert.deepEqual(unreviewed, [], "public routes missing from the reviewed list");
+
+  const fill = (url) => url.replace(/:(\w+)/g, "zz-$1").replace(/\*(\w+)/g, "zz/file");
+  const anonymous = server.anyone("");
+  const open = [];
+  for (const route of routes.routes) {
+    if (route.public || route.method === "CONNECT") continue;
+    const method = route.method === "USE" ? "GET" : route.method;
+    const response = await anonymous(method, fill(route.path), { json: ["GET", "HEAD"].includes(method) ? undefined : {} });
+    if (![401, 403, 404].includes(response.status)) open.push(`${route.method} ${route.path} -> ${response.status}`);
+  }
+  assert.deepEqual(open, [], "routes answering an anonymous caller");
+});

@@ -1,0 +1,114 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Mode aide : visite guidée (.ny-tour), centre d'aide (.ny-help), checklist (.ny-onboard). Jetons --ny-* seulement. */
+.ny-guide-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Visite guidée */
+.ny-tour { position: fixed; inset: 0; z-index: 2400; pointer-events: auto; }
+.ny-tour-veil { position: absolute; inset: 0; background: var(--ny-tour-veil); }
+.ny-tour { --ny-tour-veil: var(--ny-overlay); }
+/* Le voile clair standard (28 %) ne détache pas assez la cible. */
+:root[data-theme="light"] .ny-tour { --ny-tour-veil: color-mix(in srgb, var(--ny-text) 40%, transparent); }
+.ny-tour-spot { position: absolute; border-radius: var(--ny-radius-md); box-shadow: 0 0 0 2px var(--ny-accent); transition: left var(--ny-duration) var(--ny-ease), top var(--ny-duration) var(--ny-ease), width var(--ny-duration) var(--ny-ease), height var(--ny-duration) var(--ny-ease); pointer-events: none; }
+.ny-tour.waiting .ny-tour-bubble { opacity: 0; }
+.ny-tour-bubble { position: absolute; width: min(340px, calc(100vw - 24px)); display: grid; gap: var(--ny-space-2); padding: var(--ny-space-4); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface-raised); color: var(--ny-text); box-shadow: var(--ny-shadow-pop); font-family: var(--ny-font-sans); transition: left var(--ny-duration) var(--ny-ease), top var(--ny-duration) var(--ny-ease), opacity var(--ny-duration) var(--ny-ease); animation: ny-tour-in 180ms var(--ny-ease); }
+@keyframes ny-tour-in { from { opacity: 0; transform: translateY(4px); } }
+.ny-tour-bubble header { display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-2); min-height: 24px; }
+.ny-tour-count { color: var(--ny-text-muted); font-size: var(--ny-text-xs); font-weight: var(--ny-weight-medium); font-variant-numeric: tabular-nums; }
+.ny-tour-skip { margin-left: auto; min-height: 28px; padding: 0 var(--ny-space-2); border: 0; border-radius: var(--ny-radius-sm); background: none; color: var(--ny-text-muted); font: inherit; font-size: var(--ny-text-xs); cursor: pointer; }
+.ny-tour-skip:hover { color: var(--ny-text); background: var(--ny-surface-hover); }
+.ny-tour-bubble h2 { margin: 0; font-size: var(--ny-text-lg); font-weight: var(--ny-weight-strong); line-height: 1.25; }
+.ny-tour-bubble p { margin: 0; color: var(--ny-text-muted); font-size: var(--ny-text-sm); line-height: 1.5; }
+.ny-tour-bubble p.ny-tour-note { padding: var(--ny-space-2) var(--ny-space-3); border-radius: var(--ny-radius-md); background: var(--ny-info-surface); color: var(--ny-text); font-size: var(--ny-text-xs); }
+.ny-tour-dots { display: flex; gap: 5px; padding-top: var(--ny-space-1); }
+.ny-tour-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--ny-border); transition: background var(--ny-duration) var(--ny-ease), width var(--ny-duration) var(--ny-ease); }
+.ny-tour-dots i.done { background: var(--ny-text-faint); }
+.ny-tour-dots i.on { width: 16px; border-radius: 3px; background: var(--ny-accent); }
+.ny-tour-bubble footer { display: flex; justify-content: flex-end; gap: var(--ny-space-2); padding-top: var(--ny-space-1); }
+.ny-tour-bubble footer button, .ny-help .primary, .ny-help .ghost { min-height: 36px; padding: 0 var(--ny-space-4); border-radius: var(--ny-radius-md); font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); }
+.ny-tour-bubble footer .primary, .ny-help .primary { background: var(--ny-accent); color: var(--ny-accent-contrast); border-color: transparent; }
+.ny-tour-bubble footer .ghost, .ny-help .ghost { background: var(--ny-surface); color: var(--ny-text); border-color: var(--ny-border); }
+.ny-tour-bubble footer .ghost:hover, .ny-help .ghost:hover { background: var(--ny-surface-hover); }
+.ny-tour-bubble button:focus-visible, .ny-help button:focus-visible, .ny-help input:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 2px; }
+/* La recherche porte son contour sur le cadre (:focus-within) : pas de second anneau sur le champ. */
+.ny-help .ny-help-search input:focus-visible { outline: none; }
+.ny-help-search:focus-within { box-shadow: 0 0 0 3px color-mix(in srgb, var(--ny-focus) 18%, transparent); }
+
+/* Bouton « ? » */
+.ny-help-button { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--ny-radius-md); background: none; color: var(--ny-text-muted); cursor: pointer; }
+.ny-help-button:hover { background: var(--ny-surface-hover); color: var(--ny-text); }
+
+/* Centre d'aide : panneau à droite au bureau, feuille plein écran au téléphone */
+.ny-help { position: fixed; inset: 0; z-index: 2300; display: flex; justify-content: flex-end; background: var(--ny-overlay); animation: ny-help-fade 160ms var(--ny-ease); }
+@keyframes ny-help-fade { from { opacity: 0; } }
+.ny-help-panel { width: min(440px, 100vw); height: 100%; display: flex; flex-direction: column; border-left: 1px solid var(--ny-border); background: var(--ny-canvas); color: var(--ny-text); font-family: var(--ny-font-sans); box-shadow: var(--ny-shadow-pop); animation: ny-help-in 200ms var(--ny-ease); }
+@keyframes ny-help-in { from { transform: translateX(24px); opacity: .6; } }
+.ny-help-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-3); padding: var(--ny-space-4) var(--ny-space-5); border-bottom: 1px solid var(--ny-border-subtle); }
+.ny-help-head h2 { margin: 0; font-size: var(--ny-text-lg); font-weight: var(--ny-weight-strong); }
+.ny-help-head .icon-button { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: var(--ny-radius-md); background: none; color: var(--ny-text-muted); cursor: pointer; }
+.ny-help-head .icon-button:hover { background: var(--ny-surface-hover); color: var(--ny-text); }
+.ny-help-body { flex: 1; overflow-y: auto; display: grid; align-content: start; gap: var(--ny-space-4); padding: var(--ny-space-4) var(--ny-space-5) var(--ny-space-6); }
+.ny-help-quick { display: grid; grid-template-columns: 1fr 1fr; gap: var(--ny-space-2); }
+.ny-help-quick button { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: start; gap: var(--ny-space-2); padding: var(--ny-space-3); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-md); background: var(--ny-surface); color: var(--ny-text); text-align: left; font: inherit; cursor: pointer; }
+.ny-help-quick button:hover { background: var(--ny-surface-hover); border-color: var(--ny-border); }
+.ny-help-quick svg { margin-top: 1px; color: var(--ny-accent); }
+.ny-help-quick strong { display: block; font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); }
+.ny-help-quick small { display: block; margin-top: 2px; color: var(--ny-text-muted); font-size: var(--ny-text-xs); line-height: 1.35; }
+.ny-help-search { display: flex; align-items: center; gap: var(--ny-space-2); height: 40px; padding: 0 var(--ny-space-3); border: 1px solid var(--ny-input-border); border-radius: var(--ny-radius-md); background: var(--ny-surface); color: var(--ny-text-muted); }
+.ny-help-search input { flex: 1; min-width: 0; height: auto !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; outline: none; color: var(--ny-text); font: inherit; font-size: var(--ny-text-md); }
+.ny-help-search:focus-within { border-color: var(--ny-focus); }
+.ny-help-topics { display: grid; margin: 0; padding: 0; list-style: none; }
+.ny-help-topic { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: start; gap: var(--ny-space-3); padding: var(--ny-space-3) 0; border-top: 1px solid var(--ny-border-subtle); }
+.ny-help-topic:first-child { border-top: 0; }
+.ny-help-topic-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--ny-radius-md); background: var(--ny-surface); color: var(--ny-text-muted); }
+.ny-help-topic h3 { margin: 0; font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); }
+.ny-help-topic p { margin: 2px 0 0; color: var(--ny-text-muted); font-size: var(--ny-text-xs); line-height: 1.45; }
+.ny-help-topic button { align-self: center; white-space: nowrap; }
+.ny-help-empty { padding: var(--ny-space-4) 0; color: var(--ny-text-muted); font-size: var(--ny-text-sm); }
+.ny-help-foot { display: flex; gap: var(--ny-space-4); padding: var(--ny-space-3) var(--ny-space-5) calc(var(--ny-space-3) + var(--ny-safe-bottom)); border-top: 1px solid var(--ny-border-subtle); color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.ny-help-foot kbd { padding: 0 5px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-sm); font-family: var(--ny-font-mono); font-size: var(--ny-text-2xs); }
+
+/* Checklist « Prise en main » (centre d'aide, accueil, assistant) */
+.ny-onboard { display: grid; gap: var(--ny-space-3); padding: var(--ny-space-4); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-lg); background: var(--ny-surface); }
+.ny-onboard header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ny-space-2); }
+.ny-onboard h3 { margin: 0; font-size: var(--ny-text-md); font-weight: var(--ny-weight-strong); }
+.ny-onboard header span { color: var(--ny-text-muted); font-size: var(--ny-text-xs); font-variant-numeric: tabular-nums; }
+.ny-onboard-bar { height: 4px; border-radius: 2px; background: var(--ny-border-subtle); overflow: hidden; }
+.ny-onboard-bar i { display: block; height: 100%; border-radius: inherit; background: var(--ny-accent); transition: width 400ms var(--ny-ease); }
+.ny-onboard ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.ny-onboard li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: var(--ny-space-3); min-height: 48px; padding: var(--ny-space-1) 0; }
+.ny-onboard-mark { display: grid; place-items: center; width: 20px; height: 20px; border: 1.5px solid var(--ny-border); border-radius: 50%; color: var(--ny-accent-contrast); }
+.ny-onboard li.next .ny-onboard-mark { border-color: var(--ny-accent); }
+.ny-onboard li.done .ny-onboard-mark { border-color: var(--ny-accent); background: var(--ny-accent); animation: ny-check-pop 260ms var(--ny-ease); }
+@keyframes ny-check-pop { 50% { transform: scale(1.18); } }
+.ny-onboard-text { min-width: 0; }
+.ny-onboard-text strong { display: block; font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); }
+.ny-onboard li.done .ny-onboard-text strong { color: var(--ny-text-muted); font-weight: var(--ny-weight-medium); }
+.ny-onboard-text small { display: block; margin-top: 1px; color: var(--ny-text-muted); font-size: var(--ny-text-xs); line-height: 1.4; }
+.ny-onboard li button { min-height: 32px; padding: 0 var(--ny-space-3); }
+.ny-onboard.compact li { min-height: 40px; }
+
+@media (max-width: 759px) {
+  .ny-help { align-items: flex-end; }
+  .ny-help-panel { width: 100%; height: calc(100dvh - var(--ny-safe-top) - 12px); border-left: 0; border-top: 1px solid var(--ny-border); border-radius: var(--ny-radius-xl) var(--ny-radius-xl) 0 0; animation-name: ny-help-up; }
+  @keyframes ny-help-up { from { transform: translateY(32px); opacity: .6; } }
+  .ny-help-head { padding: var(--ny-space-3) var(--ny-space-4); }
+  .ny-help-head .icon-button { width: 44px; height: 44px; }
+  .ny-help-body { padding: var(--ny-space-4); }
+  .ny-help-quick { grid-template-columns: 1fr; }
+  .ny-help-quick button, .ny-help .primary, .ny-help .ghost, .ny-onboard li button { min-height: 44px; }
+  .ny-help-topic { grid-template-columns: 32px minmax(0, 1fr); }
+  .ny-help-topic button { grid-column: 2; justify-self: start; }
+  .ny-help-foot { display: none; }
+  .ny-tour-bubble footer button { min-height: 44px; flex: 1; }
+  .ny-tour-skip { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) { .ny-tour-spot, .ny-tour-bubble, .ny-help, .ny-help-panel, .ny-onboard-mark { transition: none; animation: none; } }
+
+/* Accueil vide : aucun moteur, une phrase et l'action. */
+.quota-board-none { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ny-space-2) var(--ny-space-3); padding: var(--ny-space-2) 0; color: var(--ny-text-muted); font-size: var(--ny-text-sm); }
+.quota-board-none button { min-height: 32px; padding: 0 var(--ny-space-3); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-surface); color: var(--ny-text); font: inherit; font-weight: 600; cursor: pointer; }
+.quota-board-none button:hover { border-color: var(--ny-focus); }
+
+@media (max-width: 759px) {
+  .quota-board-none button { min-height: 40px; }
+}

@@ -1,0 +1,168 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Docked = <Modal variant="drawer" className="browser-drawer">; floating = small non-modal window. */
+.ny-modal.browser-drawer { --ny-modal-w: min(640px, 100vw); background: var(--ny-bg, var(--bg, #0e1410)); }
+.browser-drawer.floating {
+  position: fixed;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  background: var(--ny-bg, var(--bg, #0e1410));
+  color: var(--ny-text, var(--text, #e8efe9));
+  box-shadow: var(--ny-shadow-pop, -8px 0 32px rgb(0 0 0 / .45));
+  top: auto;
+  right: 16px;
+  bottom: 16px;
+  width: min(460px, calc(100vw - 32px));
+  height: min(620px, calc(100dvh - 32px));
+  border: 1px solid var(--ny-border, var(--line, #39463b));
+  border-radius: 16px;
+  overflow: hidden;
+}
+.browser-drawer-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--ny-border, var(--line, #39463b));
+  background: var(--ny-surface, var(--panel, #151a17));
+}
+.browser-drawer-head h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  flex: 1;
+}
+.browser-drawer-head .icon-button {
+  background: transparent;
+  color: var(--ny-text-muted, var(--muted, #9aa79d));
+  border: 1px solid transparent;
+}
+.browser-drawer-head .icon-button:hover {
+  background: var(--ny-surface-hover, rgb(255 255 255 / .08));
+  color: var(--ny-text, var(--text, #e8efe9));
+}
+.browser-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--ny-border, var(--line, #39463b));
+  background: var(--ny-surface-raised, var(--panel, #19201c));
+}
+.browser-toolbar form {
+  display: flex;
+  flex: 1;
+  min-width: 180px;
+  gap: 4px;
+}
+.browser-toolbar input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--ny-border, var(--line, #39463b));
+  border-radius: 8px;
+  background: var(--ny-surface, var(--c-121814, #141a16));
+  color: var(--ny-text, var(--text, #e8efe9));
+  font: 12px var(--ny-font-mono, ui-monospace, monospace);
+}
+.browser-toolbar input:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--ny-accent, #5fd38d) 50%, transparent);
+  outline-offset: 0;
+}
+.browser-toolbar button,
+.browser-toolbar select {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--ny-border, var(--line, #39463b));
+  border-radius: 8px;
+  background: var(--ny-surface, var(--c-121814, #141a16));
+  color: var(--ny-text, var(--text, #e8efe9));
+  font-size: 12px;
+  cursor: pointer;
+}
+.browser-toolbar button:hover,
+.browser-toolbar select:hover {
+  background: var(--ny-surface-hover, rgb(255 255 255 / .06));
+}
+.browser-toolbar button.active {
+  border-color: var(--ny-accent, #5fd38d);
+  background: var(--ny-accent-soft, rgb(95 211 141 / .16));
+  color: var(--ny-accent, #5fd38d);
+}
+.browser-stage {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12px;
+  background: var(--ny-bg, var(--bg, #0b100d));
+}
+.browser-frame-wrap {
+  width: 100%;
+  height: 100%;
+  border: 1px solid var(--ny-border, var(--line, #39463b));
+  border-radius: 10px;
+  overflow: hidden;
+  background: #fff;
+  transform-origin: top center;
+}
+.browser-frame-wrap iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+.browser-picked-card {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--ny-border, var(--line, #39463b));
+  background: var(--ny-surface, var(--panel, #151a17));
+  font-size: 12px;
+}
+.browser-picked-card code {
+  display: block;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--ny-bg, var(--bg, #0e1410));
+  color: var(--ny-accent, #5fd38d);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.browser-picked-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.browser-picked-actions input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--ny-border, var(--line, #39463b));
+  border-radius: 8px;
+  background: var(--ny-bg, var(--bg, #0e1410));
+  color: var(--ny-text, var(--text, #e8efe9));
+  font-size: 12px;
+}
+.browser-picked-actions button {
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--ny-accent, #5fd38d);
+  color: #0b140e;
+  font-weight: 600;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+@media (max-width: 759px) { .browser-float-toggle { display: none; } }

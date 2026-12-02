@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { test, expect } from "@playwright/test";
+test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr")); });
+test("extra engines: pick an installed one, install a missing one, honest yolo flag", async ({ page }) => {
+  await page.setViewportSize({ width: 560, height: 1100 }); await page.goto("/e2e/engine-providers.html");
+  const modal = page.getByRole("region", { name: "Lancer agent" });
+  await modal.getByText("Plus de moteurs").click();
+  const cursor = modal.locator(".more-engine", { hasText: "Cursor" });
+  await expect(cursor.locator(".more-engine-pick")).toBeDisabled();
+  await modal.locator(".more-engine-pick", { hasText: "OpenCode" }).click();
+  await expect(page.getByTestId("selected")).toHaveText("Moteur : opencode");
+  await expect(page.getByTestId("yolo")).toHaveText("pas de mode toutes permissions");
+  await expect(modal.getByText(/opencode\.json/)).toBeVisible();
+  await modal.locator(".more-engine-pick", { hasText: "Gemini CLI" }).click();
+  await expect(page.getByTestId("yolo")).toHaveText("Gemini CLI --yolo");
+  await expect(modal.locator(".more-engine", { hasText: "Gemini CLI" }).getByRole("button", { name: "Copier la connexion" })).toBeVisible();
+  await modal.locator(".more-engine-pick", { hasText: "Grok" }).click();
+  await expect(modal.getByText("Ce moteur ne sait pas reprendre une conversation : une relance repart de zéro.")).toBeVisible();
+  await cursor.getByRole("button", { name: "Installer" }).click();
+  await expect(modal.getByText("Cursor 2025.11.25 installé.")).toBeVisible();
+  await expect(cursor.locator(".more-engine-pick")).toBeEnabled();
+  await modal.locator(".more-engine-pick", { hasText: "Commande personnalisée" }).click();
+  await expect(page.getByLabel("Exécutable")).toBeVisible();
+  await modal.locator(".more-engine-pick", { hasText: "Agent ACP" }).click();
+  await expect(page.getByTestId("yolo")).toHaveText("Agent ACP autorise chaque demande ACP");
+  await expect(page.getByLabel("Exécutable")).toHaveAttribute("placeholder", /mon-agent-acp/);
+  await expect(modal.getByText(/chaque action demandée par l'agent attend ta réponse/)).toBeVisible();
+  await page.screenshot({ path: process.env.SHOT_DIR ? `${process.env.SHOT_DIR}/engines-launch.png` : undefined, fullPage: true });
+  const settings = page.locator(".engine-providers-settings");
+  await expect(settings.locator(".engine-row", { hasText: "Gemini CLI" }).getByRole("button", { name: "Mettre à jour" })).toBeVisible();
+  await expect(settings.locator(".engine-row", { hasText: "Commande personnalisée" })).toHaveCount(0);
+  await expect(settings.getByText("Connexion non détectée")).toHaveCount(2);
+  await expect(settings.locator(".acp-usage")).toContainText("Gemini CLI 0.9");
+  await expect(settings.locator(".acp-usage")).toContainText("2 agents · 12");
+  await expect(settings.locator(".acp-usage")).toContainText(/0[.,]75/);
+  await expect(settings.locator(".engine-row", { hasText: "Agent ACP" })).toHaveCount(0);
+  expect(await page.evaluate(() => window.calls.some(([method, url]) => method === "POST" && url === "/api/engine-registry/cursor/install"))).toBe(true);
+});

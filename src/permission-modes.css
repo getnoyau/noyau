@@ -1,0 +1,41 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Modes d'autorisation : puce du compositeur, menu et champ de formulaire. Jetons --ny-* avec repli. */
+.permission-chip-wrap { position: relative; display: inline-flex; flex: none; }
+/* Beats the square composer-tool rule whatever the stylesheet order of the lazy chunks. */
+.agent-chat-actions .agent-chat-tool.permission-chip { width: auto; height: 38px; min-width: 0; padding: 0 9px; gap: 5px; display: inline-flex; flex-direction: row; align-items: center; font-size: var(--ny-text-xs, 12px); white-space: nowrap; color: var(--ny-text-muted, var(--muted, #9aa79d)); }
+.agent-chat-actions .permission-chip:hover { color: var(--ny-text, var(--text, #e8efe9)); }
+@media (max-width: 768px) {
+  .agent-chat-actions .permission-chip-wrap, .agent-chat-actions .permission-chip,
+  .agent-chat-actions.compact .permission-chip-wrap, .agent-chat-actions.compact .permission-chip { min-width: 40px; min-height: 40px; }
+}
+/* Seul l'accès complet se signale : c'est le mode sans garde-fou. */
+.agent-chat-actions .permission-chip.mode-full { color: var(--ny-state-warning, #d9a441); }
+.permission-menu { position: fixed; z-index: 1000; width: 300px; padding: var(--ny-space-1, 4px); display: grid; gap: 2px; border: 1px solid var(--ny-border, var(--line, #39463b)); border-radius: var(--ny-radius-lg, 14px); background: var(--ny-surface-raised, var(--c-161d19, #202922)); box-shadow: 0 12px 32px rgb(0 0 0 / .35); animation: permission-menu-in var(--ny-duration, 160ms) var(--ny-ease, ease); }
+@keyframes permission-menu-in { from { opacity: 0; transform: translateY(4px); } }
+.permission-menu button { display: grid; grid-template-columns: 18px 1fr auto; align-items: start; gap: var(--ny-space-2, 8px); width: 100%; height: auto; padding: var(--ny-space-2, 8px); border: 0; border-radius: var(--ny-radius-md, 10px); background: transparent; color: var(--ny-text, var(--text, #e8efe9)); text-align: left; cursor: pointer; }
+.permission-menu button svg { margin-top: 2px; color: var(--ny-text-muted, var(--muted, #9aa79d)); }
+.permission-menu button:hover:not(:disabled), .permission-menu button:focus-visible { background: var(--ny-surface-hover, rgb(255 255 255 / .05)); outline: none; }
+.permission-menu button[aria-checked="true"] svg, .permission-menu button i { color: var(--ny-accent, var(--accent, #5fd38d)); font-style: normal; }
+.permission-menu button.mode-full svg { color: var(--ny-state-warning, #d9a441); }
+.permission-menu button:disabled { opacity: .45; cursor: default; }
+.permission-menu strong { display: block; font-size: var(--ny-text-sm, 13px); font-weight: var(--ny-weight-medium, 560); }
+.permission-menu small { display: block; color: var(--ny-text-muted, var(--muted, #9aa79d)); font-size: var(--ny-text-2xs, 11px); line-height: 1.4; }
+.permission-menu-note, .permission-menu-error { padding: var(--ny-space-1, 4px) var(--ny-space-2, 8px) var(--ny-space-2, 8px); }
+.permission-menu-error { color: var(--ny-state-danger, #e5736b) !important; }
+
+.permission-mode-field { display: grid; gap: var(--ny-space-1, 4px); margin: 0; padding: 0; border: 0; min-width: 0; }
+.permission-mode-field legend { margin-bottom: var(--ny-space-1, 4px); padding: 0; font-weight: var(--ny-weight-medium, 560); }
+.permission-mode-field label { display: grid; grid-template-columns: auto 16px 1fr; align-items: start; gap: var(--ny-space-2, 8px); padding: var(--ny-space-2, 8px) var(--ny-space-3, 12px); border: 1px solid var(--ny-border-subtle, rgb(255 255 255 / .06)); border-radius: var(--ny-radius-md, 10px); cursor: pointer; transition: border-color var(--ny-duration, 160ms) var(--ny-ease, ease), background var(--ny-duration, 160ms) var(--ny-ease, ease); }
+.permission-mode-field label:not(:has(svg)) { grid-template-columns: auto 1fr; }
+.permission-mode-field label.active { border-color: var(--ny-accent, var(--accent, #5fd38d)); background: color-mix(in srgb, var(--ny-accent, #5fd38d) 8%, transparent); }
+.permission-mode-field label.disabled { opacity: .5; cursor: default; }
+.permission-mode-field input { margin: 3px 0 0; }
+.permission-mode-field svg { margin-top: 2px; color: var(--ny-text-muted, var(--muted, #9aa79d)); }
+.permission-mode-field .mode-full svg { color: var(--ny-state-warning, #d9a441); }
+.permission-mode-field strong { display: block; font-size: var(--ny-text-sm, 13px); }
+.permission-mode-field small { display: block; color: var(--ny-text-muted, var(--muted, #9aa79d)); font-size: var(--ny-text-2xs, 11px); }
+@media (max-width: 720px) {
+  .agent-chat-actions .permission-chip span { display: none; }
+  .agent-chat-actions .permission-chip { padding: 0 6px; }
+  .permission-menu { width: min(300px, calc(100vw - 24px)); }
+}

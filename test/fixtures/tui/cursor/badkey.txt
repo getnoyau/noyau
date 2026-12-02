@@ -1,0 +1,36 @@
+The API key was loaded from the GROK_BUILD_API_KEY or CURSOR_API_KEY environment variable.
+Please check you have the right key, create a new one, or authenticate without it.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Pane is dead (status 1, Tue Dec  1 02:36:26 2026)

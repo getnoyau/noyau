@@ -1,0 +1,389 @@
+{
+  "id": "google-play",
+  "version": 1,
+  "icon": "rocket",
+  "level": "full",
+  "category": "launch",
+  "cover": "google-play.webp",
+  "duration": { "fr": "2 à 4 jours", "en": "2 to 4 days", "es": "2 a 4 días", "de": "2 bis 4 Tage" },
+  "services": ["google", "stripe", "cloudflare"],
+  "author": "Noyau",
+  "license": "MIT",
+  "title": { "fr": "Publier sur Google Play", "en": "Ship to Google Play", "es": "Publicar en Google Play", "de": "Bei Google Play veröffentlichen" },
+  "summary": { "fr": "Ton app Android sur Google Play, abonnements et notifications de paiement compris.", "en": "Your Android app on Google Play, subscriptions and payment notifications included.", "es": "Tu app de Android en Google Play, con suscripciones y notificaciones de pago.", "de": "Deine Android-App bei Google Play, inklusive Abos und Zahlungsbenachrichtigungen." },
+  "goal": { "fr": "Une version de l'app soumise à la revue de Google, achats vérifiés côté serveur.", "en": "An app version submitted to Google's review, with purchases verified on the server.", "es": "Una versión de la app enviada a la revisión de Google, con compras verificadas en el servidor.", "de": "Eine App-Version bei Google zur Prüfung eingereicht, Käufe serverseitig geprüft." },
+  "done": { "fr": "AAB sur la piste interne, fiche Play complète et soumission envoyée.", "en": "AAB on the internal track, complete Play listing and submission sent.", "es": "AAB en el canal interno, ficha de Play completa y envío realizado.", "de": "AAB im internen Test-Track, Play-Eintrag vollständig und Einreichung abgeschickt." },
+  "stack": [
+    {
+      "label": "Google Play Developer API",
+      "why": { "fr": "Produits, pistes et fiches par compte de service.", "en": "Products, tracks and listings through a service account.", "es": "Productos, pistas y fichas mediante una cuenta de servicio.", "de": "Produkte, Tracks und Einträge über ein Dienstkonto." }
+    },
+    {
+      "label": "Cloudflare",
+      "why": { "fr": "DNS, Workers pour la vérification des achats, routage des e-mails.", "en": "DNS, Workers for purchase verification, email routing.", "es": "DNS, Workers para verificar compras, enrutamiento de correo.", "de": "DNS, Workers für die Kaufprüfung, E-Mail-Weiterleitung." }
+    }
+  ],
+  "warnings": [
+    { "fr": "Création du compte, profil de paiement et bouton « Envoyer pour examen » restent à toi : tout est préparé.", "en": "Account creation, payments profile and the Send for review button stay with you: everything is prepared.", "es": "La creación de la cuenta, el perfil de pagos y el botón «Enviar a revisión» quedan en tus manos: todo está preparado.", "de": "Kontoerstellung, Zahlungsprofil und der Button „Zur Überprüfung senden“ bleiben bei dir: alles ist vorbereitet." },
+    { "fr": "Un nouveau compte personnel doit d'abord passer un test fermé avec des testeurs avant la production , l'agent prépare l'invitation des testeurs.", "en": "A new personal account must first run a closed test with testers before production, and the agent prepares the testers' invitation.", "es": "Una cuenta personal nueva debe pasar primero una prueba cerrada con testers antes de producción, y el agente prepara la invitación de los testers.", "de": "Ein neues privates Konto muss vor der Produktion erst einen geschlossenen Test mit Testern durchlaufen, der Agent bereitet die Einladung der Tester vor." }
+  ],
+  "stages": [
+    {
+      "id": "access",
+      "title": { "fr": "Accès", "en": "Access", "es": "Accesos", "de": "Zugänge" }
+    },
+    {
+      "id": "prepare",
+      "title": { "fr": "Préparation", "en": "Preparation", "es": "Preparación", "de": "Vorbereitung" }
+    },
+    {
+      "id": "review",
+      "title": { "fr": "Validation", "en": "Review", "es": "Validación", "de": "Prüfung" }
+    },
+    {
+      "id": "ship",
+      "title": { "fr": "Publication", "en": "Release", "es": "Publicación", "de": "Veröffentlichung" }
+    }
+  ],
+  "settings": [
+    {
+      "id": "billing",
+      "type": "choice",
+      "recommend": "store",
+      "question": { "fr": "Comment tes clients paient ?", "en": "How do your customers pay?", "es": "¿Cómo pagan tus clientes?", "de": "Wie zahlen deine Kunden?" },
+      "why": { "fr": "Pour un abonnement dans l'app, Google l'exige et gère TVA et remboursements.", "en": "For an in-app subscription, Google requires it and handles VAT and refunds.", "es": "Para una suscripción dentro de la app, Google la exige y gestiona el IVA y los reembolsos.", "de": "Für ein In-App-Abo verlangt Google es und kümmert sich um Mehrwertsteuer und Erstattungen." },
+      "options": [
+        {
+          "id": "store",
+          "services": ["google"],
+          "label": { "fr": "Facturation Google Play", "en": "Google Play Billing", "es": "Facturación de Google Play", "de": "Google Play Billing" }
+        },
+        {
+          "id": "stripe",
+          "services": ["stripe"],
+          "label": { "fr": "Stripe, hors de l'app", "en": "Stripe, outside the app", "es": "Stripe, fuera de la app", "de": "Stripe, außerhalb der App" }
+        },
+        {
+          "id": "none",
+          "services": [],
+          "label": { "fr": "App gratuite", "en": "Free app", "es": "App gratuita", "de": "Kostenlose App" }
+        }
+      ]
+    },
+    {
+      "id": "dns",
+      "type": "choice",
+      "recommend": "cloudflare",
+      "question": { "fr": "Où est ton domaine ?", "en": "Where is your domain?", "es": "¿Dónde está tu dominio?", "de": "Wo liegt deine Domain?" },
+      "why": { "fr": "Cloudflare donne DNS, e-mails et serveur de vérification dans un seul jeton.", "en": "Cloudflare gives DNS, email and the verification server in a single token.", "es": "Cloudflare da DNS, correo y el servidor de verificación con un solo token.", "de": "Cloudflare liefert DNS, E-Mail und den Prüfserver mit einem einzigen Token." },
+      "options": [
+        {
+          "id": "cloudflare",
+          "services": ["cloudflare"],
+          "label": { "fr": "Cloudflare", "en": "Cloudflare", "es": "Cloudflare", "de": "Cloudflare" }
+        },
+        {
+          "id": "other",
+          "services": [],
+          "label": { "fr": "Ailleurs, je gère", "en": "Elsewhere, I handle it", "es": "En otro sitio, me ocupo yo", "de": "Woanders, darum kümmere ich mich" }
+        }
+      ]
+    }
+  ],
+  "prerequisites": [
+    {
+      "id": "app",
+      "title": { "fr": "Le code de l'app dans le projet", "en": "The app code in the project", "es": "El código de la app en el proyecto", "de": "Der App-Code im Projekt" },
+      "detect": {
+        "files": ["android", "app.json", "capacitor.config.ts", "capacitor.config.json", "pubspec.yaml"]
+      }
+    },
+    {
+      "id": "play-account",
+      "title": { "fr": "Compte Google Play Console (25 $ une fois)", "en": "Google Play Console account ($25 once)", "es": "Cuenta de Google Play Console (25 $ una vez)", "de": "Google-Play-Console-Konto (einmalig 25 $)" },
+      "url": "https://play.google.com/console/signup"
+    },
+    {
+      "id": "legal-pages",
+      "title": { "fr": "Pages publiques confidentialité et support", "en": "Public privacy and support pages", "es": "Páginas públicas de privacidad y soporte", "de": "Öffentliche Datenschutz- und Supportseiten" },
+      "detect": {
+        "files": ["docs/store/privacy.md", "public/privacy.html", "site/privacy.html"]
+      }
+    }
+  ],
+  "access": [
+    {
+      "id": "play",
+      "service": "Google",
+      "verify": "google-sa",
+      "title": { "fr": "Compte de service Google Play", "en": "Google Play service account", "es": "Cuenta de servicio de Google Play", "de": "Google-Play-Dienstkonto" },
+      "url": "https://console.cloud.google.com/iam-admin/serviceaccounts",
+      "scopes": [
+        { "fr": "Projet Cloud : Owner pour Pub/Sub", "en": "Cloud project: Owner for Pub/Sub", "es": "Proyecto Cloud: Propietario para Pub/Sub", "de": "Cloud-Projekt: Inhaber für Pub/Sub" },
+        { "fr": "Play Console › Utilisateurs : Admin", "en": "Play Console › Users: Admin", "es": "Play Console › Usuarios: Admin", "de": "Play Console › Nutzer: Admin" },
+        { "fr": "Clés › Ajouter une clé › JSON", "en": "Keys › Add key › JSON", "es": "Claves › Añadir clave › JSON", "de": "Schlüssel › Schlüssel hinzufügen › JSON" }
+      ],
+      "tips": { "fr": "Invite l'adresse du compte de service dans Play Console › Utilisateurs et autorisations, sinon l'API répond 403.", "en": "Invite the service account address in Play Console › Users and permissions, otherwise the API answers 403.", "es": "Invita la dirección de la cuenta de servicio en Play Console › Usuarios y permisos; si no, la API responde 403.", "de": "Lade die Adresse des Dienstkontos in Play Console › Nutzer und Berechtigungen ein, sonst antwortet die API mit 403." },
+      "revokeUrl": "https://console.cloud.google.com/iam-admin/serviceaccounts",
+      "fields": [
+        {
+          "name": "GOOGLE_PLAY_SERVICE_ACCOUNT",
+          "role": "json",
+          "file": true,
+          "label": { "fr": "Fichier JSON", "en": "JSON file", "es": "Archivo JSON", "de": "JSON-Datei" }
+        }
+      ]
+    },
+    {
+      "id": "keystore",
+      "service": "Android",
+      "verify": "present",
+      "title": { "fr": "Clé d'envoi Android", "en": "Android upload key", "es": "Clave de subida de Android", "de": "Android-Upload-Schlüssel" },
+      "url": "https://developer.android.com/studio/publish/app-signing#generate-key",
+      "scopes": [
+        { "fr": "Keystore d'envoi (.jks)", "en": "Upload keystore (.jks)", "es": "Keystore de subida (.jks)", "de": "Upload-Keystore (.jks)" },
+        { "fr": "Mot de passe du keystore", "en": "Keystore password", "es": "Contraseña del keystore", "de": "Keystore-Passwort" }
+      ],
+      "tips": { "fr": "Pas encore de keystore ? L'agent peut le générer : laisse ce jeton et passe au suivant.", "en": "No keystore yet? The agent can generate it: skip this one.", "es": "¿Aún no tienes keystore? El agente puede generarlo: sáltate este.", "de": "Noch kein Keystore? Der Agent kann ihn erzeugen: überspringe diesen." },
+      "optional": true,
+      "fields": [
+        {
+          "name": "ANDROID_UPLOAD_KEYSTORE",
+          "file": true,
+          "label": { "fr": "Fichier .jks", "en": ".jks file", "es": "Archivo .jks", "de": ".jks-Datei" }
+        },
+        {
+          "name": "ANDROID_KEYSTORE_PASSWORD",
+          "label": { "fr": "Mot de passe", "en": "Password", "es": "Contraseña", "de": "Passwort" }
+        }
+      ]
+    },
+    {
+      "id": "stripe",
+      "service": "Stripe",
+      "verify": "stripe",
+      "when": {
+        "billing": ["stripe"]
+      },
+      "title": { "fr": "Clé restreinte Stripe", "en": "Stripe restricted key", "es": "Clave restringida de Stripe", "de": "Eingeschränkter Stripe-Schlüssel" },
+      "url": "https://dashboard.stripe.com/test/apikeys/create",
+      "scopes": [
+        { "fr": "Products : écriture", "en": "Products: write", "es": "Products: escritura", "de": "Products: Schreiben" },
+        { "fr": "Prices : écriture", "en": "Prices: write", "es": "Prices: escritura", "de": "Prices: Schreiben" },
+        { "fr": "Checkout Sessions : écriture", "en": "Checkout Sessions: write", "es": "Checkout Sessions: escritura", "de": "Checkout Sessions: Schreiben" },
+        { "fr": "Webhook Endpoints : écriture", "en": "Webhook Endpoints: write", "es": "Webhook Endpoints: escritura", "de": "Webhook Endpoints: Schreiben" },
+        { "fr": "Customer portal : écriture", "en": "Customer portal: write", "es": "Customer portal: escritura", "de": "Customer portal: Schreiben" }
+      ],
+      "tips": { "fr": "Commence en mode test ; la clé live se colle au lancement.", "en": "Start in test mode; the live key is pasted at launch.", "es": "Empieza en modo de prueba; la clave live se pega en el lanzamiento.", "de": "Beginne im Testmodus; der Live-Schlüssel wird beim Start eingefügt." },
+      "revokeUrl": "https://dashboard.stripe.com/apikeys",
+      "fields": [
+        {
+          "name": "STRIPE_SECRET_KEY",
+          "label": { "fr": "Clé rk_test_…", "en": "rk_test_… key", "es": "Clave rk_test_…", "de": "Schlüssel rk_test_…" }
+        }
+      ]
+    },
+    {
+      "id": "cloudflare",
+      "service": "Cloudflare",
+      "verify": "cloudflare",
+      "when": {
+        "dns": ["cloudflare"]
+      },
+      "title": { "fr": "Jeton API Cloudflare", "en": "Cloudflare API token", "es": "Token API de Cloudflare", "de": "Cloudflare-API-Token" },
+      "url": "https://dash.cloudflare.com/profile/api-tokens",
+      "scopes": [
+        { "fr": "Zone › DNS : Modifier", "en": "Zone › DNS: Edit", "es": "Zone › DNS: Edit", "de": "Zone › DNS: Edit" },
+        { "fr": "Compte › Workers Scripts : Modifier", "en": "Account › Workers Scripts: Edit", "es": "Account › Workers Scripts: Edit", "de": "Account › Workers Scripts: Edit" },
+        { "fr": "Compte › D1 : Modifier", "en": "Account › D1: Edit", "es": "Account › D1: Edit", "de": "Account › D1: Edit" },
+        { "fr": "Zone › Email Routing Rules : Modifier", "en": "Zone › Email Routing Rules: Edit", "es": "Zone › Email Routing Rules: Edit", "de": "Zone › Email Routing Rules: Edit" },
+        { "fr": "Compte › Email Routing Addresses : Modifier", "en": "Account › Email Routing Addresses: Edit", "es": "Account › Email Routing Addresses: Edit", "de": "Account › Email Routing Addresses: Edit" }
+      ],
+      "tips": { "fr": "Sans « Email Routing Addresses », l'agent ne peut pas ajouter l'adresse de destination.", "en": "Without “Email Routing Addresses”, the agent cannot add the destination address.", "es": "Sin «Email Routing Addresses», el agente no puede añadir la dirección de destino.", "de": "Ohne „Email Routing Addresses“ kann der Agent die Zieladresse nicht hinzufügen." },
+      "revokeUrl": "https://dash.cloudflare.com/profile/api-tokens",
+      "fields": [
+        {
+          "name": "CLOUDFLARE_API_TOKEN",
+          "label": { "fr": "Jeton", "en": "Token", "es": "Token", "de": "Token" }
+        }
+      ]
+    }
+  ],
+  "agents": [
+    {
+      "role": "release",
+      "match": ["release", "store", "mobile", "android", "play"],
+      "title": { "fr": "Publication", "en": "Release", "es": "Publicación", "de": "Veröffentlichung" },
+      "prompt": { "fr": "Tu prépares la publication de l'app sur Google Play. Tu travailles par API, tu prépares tout ce qui revient au fondateur sans le faire à sa place.", "en": "You prepare the app's release on Google Play. You work through the APIs and prepare everything that belongs to the founder without doing it for them.", "es": "Preparas la publicación de la app en Google Play. Trabajas mediante las API y preparas todo lo que corresponde al fundador sin hacerlo en su lugar.", "de": "Du bereitest die Veröffentlichung der App bei Google Play vor. Du arbeitest über die APIs und bereitest alles vor, was beim Gründer liegt, ohne es für ihn zu erledigen." }
+    }
+  ],
+  "steps": [
+    {
+      "id": "play-key",
+      "kind": "access",
+      "access": "play",
+      "stage": "access",
+      "title": { "fr": "Compte de service Google", "en": "Google service account", "es": "Cuenta de servicio de Google", "de": "Google-Dienstkonto" }
+    },
+    {
+      "id": "keystore-key",
+      "kind": "access",
+      "access": "keystore",
+      "stage": "access",
+      "title": { "fr": "Clé d'envoi Android", "en": "Android upload key", "es": "Clave de subida de Android", "de": "Android-Upload-Schlüssel" }
+    },
+    {
+      "id": "stripe-key",
+      "kind": "access",
+      "access": "stripe",
+      "stage": "access",
+      "title": { "fr": "Clé Stripe", "en": "Stripe key", "es": "Clave de Stripe", "de": "Stripe-Schlüssel" }
+    },
+    {
+      "id": "cloudflare-key",
+      "kind": "access",
+      "access": "cloudflare",
+      "stage": "access",
+      "title": { "fr": "Jeton Cloudflare", "en": "Cloudflare token", "es": "Token de Cloudflare", "de": "Cloudflare-Token" }
+    },
+    {
+      "id": "android-record",
+      "kind": "founder",
+      "stage": "prepare",
+      "lane": "android",
+      "needs": ["play-key"],
+      "title": { "fr": "Créer l'app dans Play Console", "en": "Create the app in Play Console", "es": "Crear la app en Play Console", "de": "Die App in der Play Console anlegen" },
+      "detail": { "fr": "Créer une application : nom, langue, gratuite ou payante, déclarations.", "en": "Create app: name, language, free or paid, declarations.", "es": "Crear app: nombre, idioma, gratuita o de pago, declaraciones.", "de": "App erstellen: Name, Sprache, kostenlos oder kostenpflichtig, Erklärungen." },
+      "url": "https://play.google.com/console/developers"
+    },
+    {
+      "id": "versioning",
+      "kind": "auto",
+      "stage": "prepare",
+      "lane": "build",
+      "title": { "fr": "Aligner version et numéro de build", "en": "Align version and build number", "es": "Alinear la versión y el número de build", "de": "Version und Build-Nummer angleichen" },
+      "detail": { "fr": "Version x.y.z partout ; versionCode = xyyzzz, toujours croissant.", "en": "Version x.y.z everywhere; versionCode = xyyzzz, always increasing.", "es": "Versión x.y.z en todas partes; versionCode = xyyzzz, siempre creciente.", "de": "Version x.y.z überall; versionCode = xyyzzz, immer steigend." }
+    },
+    {
+      "id": "play-products",
+      "kind": "auto",
+      "stage": "prepare",
+      "lane": "android",
+      "needs": ["android-record"],
+      "when": {
+        "billing": ["store"]
+      },
+      "title": { "fr": "Abonnements Google Play", "en": "Google Play subscriptions", "es": "Suscripciones de Google Play", "de": "Google-Play-Abos" },
+      "detail": { "fr": "Abonnements, offres de base et prix par pays.", "en": "Subscriptions, base plans and prices per country.", "es": "Suscripciones, planes base y precios por país.", "de": "Abos, Basis-Abos und Preise pro Land." }
+    },
+    {
+      "id": "rtdn",
+      "kind": "auto",
+      "stage": "prepare",
+      "lane": "android",
+      "needs": ["play-products"],
+      "when": {
+        "billing": ["store"]
+      },
+      "title": { "fr": "Notifications temps réel Google (RTDN)", "en": "Google real-time notifications (RTDN)", "es": "Notificaciones en tiempo real de Google (RTDN)", "de": "Echtzeit-Benachrichtigungen von Google (RTDN)" },
+      "detail": { "fr": "Topic Pub/Sub, droit d'éditeur pour google-play-developer-notifications@system.gserviceaccount.com, abonnement push, message de test.", "en": "Pub/Sub topic, publisher right for google-play-developer-notifications@system.gserviceaccount.com, push subscription, test message.", "es": "Tema Pub/Sub, permiso de publicación para google-play-developer-notifications@system.gserviceaccount.com, suscripción push, mensaje de prueba.", "de": "Pub/Sub-Thema, Veröffentlichungsrecht für google-play-developer-notifications@system.gserviceaccount.com, Push-Abo, Testnachricht." }
+    },
+    {
+      "id": "purchase-backend",
+      "kind": "auto",
+      "stage": "prepare",
+      "lane": "build",
+      "needs": ["cloudflare-key", "play-key"],
+      "when": {
+        "billing": ["store"]
+      },
+      "title": { "fr": "Vérification des achats côté serveur", "en": "Server-side purchase verification", "es": "Verificación de compras en el servidor", "de": "Serverseitige Kaufprüfung" },
+      "detail": { "fr": "Abonnements vérifiés par l'API subscriptionsv2 (compte de service), droits d'accès à jour à chaque notification RTDN.", "en": "Subscriptions verified through the subscriptionsv2 API (service account), access rights updated on every RTDN notification.", "es": "Suscripciones verificadas con la API subscriptionsv2 (cuenta de servicio), derechos de acceso actualizados con cada notificación RTDN.", "de": "Abos über die subscriptionsv2-API geprüft (Dienstkonto), Zugriffsrechte bei jeder RTDN-Benachrichtigung aktualisiert." }
+    },
+    {
+      "id": "stripe-products",
+      "kind": "auto",
+      "stage": "prepare",
+      "lane": "build",
+      "needs": ["stripe-key"],
+      "when": {
+        "billing": ["stripe"]
+      },
+      "title": { "fr": "Produits, prix et webhook Stripe", "en": "Stripe products, prices and webhook", "es": "Productos, precios y webhook de Stripe", "de": "Stripe-Produkte, -Preise und -Webhook" },
+      "detail": { "fr": "Produit, prix mensuel et annuel, portail client, webhook vers le serveur.", "en": "Product, monthly and yearly prices, customer portal, webhook to the server.", "es": "Producto, precios mensual y anual, portal del cliente, webhook hacia el servidor.", "de": "Produkt, Monats- und Jahrespreis, Kundenportal, Webhook zum Server." }
+    },
+    {
+      "id": "email",
+      "kind": "auto",
+      "stage": "prepare",
+      "lane": "build",
+      "needs": ["cloudflare-key"],
+      "when": {
+        "dns": ["cloudflare"]
+      },
+      "title": { "fr": "Adresse contact@ et support", "en": "contact@ and support address", "es": "contact@ y dirección de soporte", "de": "contact@ und Support-Adresse" },
+      "detail": { "fr": "Email Routing vers ta boîte, enregistrements MX et SPF.", "en": "Email Routing to your inbox, MX and SPF records.", "es": "Email Routing hacia tu bandeja, registros MX y SPF.", "de": "Email Routing in dein Postfach, MX- und SPF-Einträge." },
+      "tips": { "fr": "Tu recevras un e-mail de vérification de l'adresse de destination : clique le lien.", "en": "You will get a verification email for the destination address: click the link.", "es": "Recibirás un correo de verificación para la dirección de destino: haz clic en el enlace.", "de": "Du bekommst eine Bestätigungs-E-Mail für die Zieladresse: klicke auf den Link." }
+    },
+    {
+      "id": "review-account",
+      "kind": "auto",
+      "stage": "prepare",
+      "lane": "build",
+      "title": { "fr": "Compte de démonstration pour la revue", "en": "Demo account for review", "es": "Cuenta de demostración para la revisión", "de": "Demokonto für die Prüfung" },
+      "detail": { "fr": "Compte avec un code fixe, rangé au Coffre ; repris dans les notes de revue.", "en": "Account with a fixed code, kept in the Vault; quoted in the review notes.", "es": "Cuenta con un código fijo, guardada en el Cofre; citada en las notas de revisión.", "de": "Konto mit festem Code, im Tresor abgelegt; in den Prüfhinweisen genannt." }
+    },
+    {
+      "id": "listing",
+      "kind": "auto",
+      "gate": "approve",
+      "stage": "review",
+      "lane": "store",
+      "needs": ["versioning"],
+      "title": { "fr": "Fiche Play, captures et notes de revue", "en": "Play listing, screenshots and review notes", "es": "Ficha de Play, capturas y notas de revisión", "de": "Play-Eintrag, Screenshots und Prüfnotizen" },
+      "detail": { "fr": "Description, mots-clés, captures aux bonnes tailles, notes pour les relecteurs.", "en": "Description, keywords, screenshots at the right sizes, notes for reviewers.", "es": "Descripción, palabras clave, capturas en los tamaños correctos, notas para los revisores.", "de": "Beschreibung, Schlüsselwörter, Screenshots in den richtigen Größen, Hinweise für die Prüfer." },
+      "tips": { "fr": "Les relecteurs veulent un chemin clair vers chaque fonction payante : la note de revue le décrit pas à pas.", "en": "Reviewers want a clear path to every paid feature: the review note walks through it.", "es": "Los revisores quieren un camino claro hacia cada función de pago: la nota de revisión lo recorre.", "de": "Die Prüfer wollen einen klaren Weg zu jeder kostenpflichtigen Funktion: der Prüfhinweis führt ihn durch." }
+    },
+    {
+      "id": "google-payments",
+      "kind": "manual",
+      "stage": "review",
+      "lane": "android",
+      "when": {
+        "billing": ["store"]
+      },
+      "title": { "fr": "Profil de paiement Google et banque", "en": "Google payments profile and bank", "es": "Perfil de pagos de Google y banco", "de": "Google-Zahlungsprofil und Bank" },
+      "detail": { "fr": "Profil de paiement, lien du compte marchand, compte bancaire.", "en": "Payments profile, merchant account link, bank account.", "es": "Perfil de pagos, vínculo con la cuenta de comerciante, cuenta bancaria.", "de": "Zahlungsprofil, Verknüpfung mit dem Händlerkonto, Bankkonto." },
+      "url": "https://play.google.com/console/developers/payments-profile"
+    },
+    {
+      "id": "privacy-forms",
+      "kind": "manual",
+      "stage": "review",
+      "lane": "store",
+      "needs": ["listing"],
+      "title": { "fr": "Sécurité des données et classification du contenu", "en": "Data safety and content rating", "es": "Seguridad de los datos y clasificación del contenido", "de": "Datensicherheit und Einstufung der Inhalte" },
+      "detail": { "fr": "Formulaire Data safety (réponses préparées par l'agent), questionnaire de classification, public cible, contacts et URLs publiques.", "en": "Data safety form (answers prepared by the agent), rating questionnaire, target audience, contacts and public URLs.", "es": "Formulario Data safety (respuestas preparadas por el agente), cuestionario de clasificación, público objetivo, contactos y URL públicas.", "de": "Formular Data safety (Antworten vom Agenten vorbereitet), Einstufungsfragebogen, Zielgruppe, Kontakte und öffentliche URLs." },
+      "copy": { "fr": "Données collectées : adresse e-mail (compte), achats (abonnement). Aucune donnée vendue, aucun suivi publicitaire. Suppression du compte depuis l'app.", "en": "Data collected: email address (account), purchases (subscription). No data sold, no ad tracking. Account deletion from the app.", "es": "Datos recogidos: dirección de correo (cuenta), compras (suscripción). Ningún dato vendido, sin seguimiento publicitario. Eliminación de la cuenta desde la app.", "de": "Erhobene Daten: E-Mail-Adresse (Konto), Käufe (Abo). Keine Daten verkauft, kein Werbe-Tracking. Kontolöschung in der App." }
+    },
+    {
+      "id": "android-build",
+      "kind": "auto",
+      "stage": "ship",
+      "lane": "android",
+      "needs": ["android-record", "versioning"],
+      "title": { "fr": "AAB sur la piste interne", "en": "AAB on the internal track", "es": "AAB en la pista interna", "de": "AAB im internen Track" },
+      "detail": { "fr": "Build signé, envoyé en brouillon sur la piste interne.", "en": "Signed build, uploaded as a draft to the internal track.", "es": "Build firmado, subido como borrador a la pista interna.", "de": "Signierter Build, als Entwurf in den internen Track hochgeladen." }
+    },
+    {
+      "id": "submit-android",
+      "kind": "founder",
+      "stage": "ship",
+      "lane": "android",
+      "needs": ["android-build", "listing", "privacy-forms", "google-payments"],
+      "title": { "fr": "Envoyer en production sur Google Play", "en": "Send to production on Google Play", "es": "Enviar a producción en Google Play", "de": "In Google Play für die Produktion freigeben" },
+      "detail": { "fr": "Promouvoir la version interne puis « Envoyer pour examen ».", "en": "Promote the internal release, then “Send for review”.", "es": "Promociona la versión interna y luego «Enviar a revisión».", "de": "Die interne Version hochstufen, dann „Zur Prüfung senden“." },
+      "url": "https://play.google.com/console/developers"
+    }
+  ]
+}

@@ -1,0 +1,354 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Noyau Home côté instance : identité Ed25519, appairage avec un compte, tunnel sortant vers le relais (aucun port ouvert).
+// Les visiteurs du sous-domaine arrivent par le tunnel et sont rejoués en HTTP sur la boucle locale, marqués par un secret de démarrage.
+import crypto from "node:crypto";
+import fs from "node:fs/promises";
+import http from "node:http";
+import path from "node:path";
+import WebSocket from "ws";
+import { CLOSE, CREDIT_STEP, FRAME, MAX_CHUNK, PROTOCOL_VERSION, STREAM_WINDOW, creditPayload, creditValue, decodeFrame, encodeFrame, forwardableHeaders, frameJson, signedMessage } from "../shared/noyau-home-protocol.js";
+import { isE2ePath } from "../shared/noyau-home-e2e.js";
+import { E2eEndpoint, MAX_E2E_CHANNELS } from "./noyau-home-e2e.js";
+
+// Same format as keyFingerprint (shared), computed from our own key: the relay's copy is not what the phone compares against.
+export const localFingerprint = (publicKey) => crypto.createHash("sha256").update(Buffer.from(String(publicKey), "base64url")).digest("hex").slice(0, 16).toUpperCase().match(/.{4}/g).join(" ");
+
+export const DEFAULT_RELAY = "https://relay.getnoyau.com";
+export const RELAY_HEADER = "x-noyau-home-relay";
+const STATE_VERSION = 1;
+const nonce = () => crypto.randomBytes(18).toString("base64url");
+const RESPONSE_SKIP = new Set(["connection", "keep-alive", "transfer-encoding", "upgrade", "proxy-connection"]);
+
+export class NoyauHome {
+  constructor({ dataDir, relayUrl = process.env.NOYAU_HOME_RELAY || DEFAULT_RELAY, localPort, localHost = "127.0.0.1", name = "Noyau", fetchImpl = fetch, log = console, onChange = () => {}, WebSocketImpl = WebSocket }) {
+    Object.assign(this, { dir: path.join(dataDir, "noyau-home"), relayUrl: String(relayUrl).replace(/\/+$/, ""), localPort, localHost, defaultName: name, fetchImpl, log, onChange, WebSocketImpl });
+    // Secret propre à ce démarrage : seul le pont du tunnel le connaît, le serveur reconnaît ainsi les requêtes relayées.
+    this.relaySecret = crypto.randomBytes(32).toString("base64url");
+    this.state = { version: STATE_VERSION, enabled: false };
+    this.connection = { phase: "off", error: "", connectedAt: null, push: { ios: false, android: false } };
+    this.streams = new Map(); this.sockets = new Map(); this.pushWaits = new Map();
+    this.socket = null; this.retry = null; this.attempt = 0; this.pollTimer = null; this.closed = false;
+  }
+
+  async load() {
+    await fs.mkdir(this.dir, { recursive: true, mode: 0o700 });
+    try { this.state = { ...this.state, ...JSON.parse(await fs.readFile(path.join(this.dir, "state.json"), "utf8")) }; } catch (error) { if (error.code !== "ENOENT") this.log.warn?.("[noyau-home] état illisible", error.message); }
+    await this.identity();
+    if (this.state.pairing && !this.state.instanceId) this.schedulePoll(1000);
+    if (this.state.enabled && this.state.instanceId) this.connect();
+  }
+
+  async save() {
+    const file = path.join(this.dir, "state.json"); const temp = `${file}.${process.pid}.tmp`;
+    await fs.writeFile(temp, JSON.stringify(this.state, null, 2), { mode: 0o600 });
+    await fs.rename(temp, file);
+    this.onChange(this.status());
+  }
+
+  // La clé privée ne quitte jamais la machine ; le relais ne connaît que la clé publique.
+  async identity(regenerate = false) {
+    const file = path.join(this.dir, "identity.json");
+    if (!regenerate && this.key) return this.key;
+    if (!regenerate) {
+      try { const stored = JSON.parse(await fs.readFile(file, "utf8")); this.key = { publicKey: stored.publicKey, privateKey: crypto.createPrivateKey(stored.privateKey) }; return this.key; } catch (error) { if (error.code !== "ENOENT") throw error; }
+    }
+    const pair = crypto.generateKeyPairSync("ed25519");
+    const publicKey = pair.publicKey.export({ format: "jwk" }).x;
+    await fs.writeFile(file, JSON.stringify({ publicKey, privateKey: pair.privateKey.export({ format: "pem", type: "pkcs8" }), createdAt: new Date().toISOString() }), { mode: 0o600 });
+    await fs.chmod(file, 0o600);
+    this.key = { publicKey, privateKey: pair.privateKey };
+    return this.key;
+  }
+  sign(message) { return crypto.sign(null, Buffer.from(message), this.key.privateKey).toString("base64url"); }
+
+  publicHost() { try { return this.state.url ? new URL(this.state.url).host.toLowerCase() : ""; } catch { return ""; } }
+  // Requête arrivée par le tunnel : secret exact et socket local (personne d'autre ne joint la boucle avec ce secret).
+  isRelayed(req) {
+    const given = String(req.headers[RELAY_HEADER] || "");
+    const remote = req.socket?.remoteAddress || "";
+    if (!given || !["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(remote)) return false;
+    const left = Buffer.from(given); const right = Buffer.from(this.relaySecret);
+    return left.length === right.length && crypto.timingSafeEqual(left, right);
+  }
+
+  status() {
+    const paired = Boolean(this.state.instanceId);
+    const phase = !paired ? (this.state.pairing && this.state.pairing.expiresAt > Date.now() ? "pairing" : "unpaired") : !this.state.enabled ? "off" : this.connection.phase;
+    return {
+      relay: this.relayUrl, paired, enabled: Boolean(this.state.enabled), phase, error: this.connection.error || "",
+      url: this.state.url || "", name: this.state.name || this.defaultName, instanceId: this.state.instanceId || "", pairedAt: this.state.pairedAt || null,
+      fingerprint: paired && this.key?.publicKey ? localFingerprint(this.key.publicKey) : this.state.fingerprint || "", publicKey: paired ? this.key?.publicKey || "" : "", e2e: true, connectedAt: this.connection.connectedAt, push: this.connection.phase === "online" ? this.connection.push : { ios: false, android: false },
+      entitlement: this.connection.phase === "online" ? (this.connection.entitlement || null) : null,
+      pairing: !paired && this.state.pairing && this.state.pairing.expiresAt > Date.now() ? { code: this.state.pairing.code, approveUrl: this.state.pairing.approveUrl, expiresAt: this.state.pairing.expiresAt, fingerprint: this.state.pairing.fingerprint } : null,
+    };
+  }
+
+  async request(pathname, body) {
+    let response;
+    try { response = await this.fetchImpl(`${this.relayUrl}${pathname}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(15000) }); } catch (error) { throw Object.assign(new Error(`Relais Noyau Home injoignable (${error.cause?.code || error.message}).`), { status: 502 }); }
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw Object.assign(new Error(result.error || `Relais Noyau Home : erreur ${response.status}.`), { status: response.status === 429 ? 429 : 502, code: result.code });
+    return result;
+  }
+
+  async startPairing(name) {
+    if (this.state.instanceId) throw Object.assign(new Error("Noyau Home est déjà appairé : désappaire d'abord."), { status: 409 });
+    const label = String(name || this.defaultName).replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 60) || "Noyau";
+    // Nouvelle clé à chaque appairage : une machine retirée d'un compte ne réutilise jamais son ancienne identité.
+    const { publicKey } = await this.identity(true);
+    const timestamp = Date.now(); const value = nonce();
+    const result = await this.request("/v1/pairings", { publicKey, name: label, timestamp, nonce: value, signature: this.sign(signedMessage.pairStart({ publicKey, name: label, timestamp, nonce: value })) });
+    this.state = { version: STATE_VERSION, enabled: false, name: label, pairing: { id: result.pairingId, code: result.code, approveUrl: result.approveUrl, expiresAt: result.expiresAt, fingerprint: result.fingerprint } };
+    await this.save();
+    this.schedulePoll(2000);
+    return this.status();
+  }
+
+  schedulePoll(delay = 3000) {
+    clearTimeout(this.pollTimer);
+    this.pollTimer = setTimeout(() => this.poll().catch((error) => { this.connection.error = error.message; this.schedulePoll(10000); }), delay);
+    this.pollTimer.unref?.();
+  }
+
+  async poll() {
+    const pairing = this.state.pairing;
+    if (!pairing || this.state.instanceId || this.closed) return this.status();
+    if (pairing.expiresAt < Date.now()) { this.state.pairing = null; await this.save(); return this.status(); }
+    const timestamp = Date.now(); const value = nonce();
+    const result = await this.request(`/v1/pairings/${pairing.id}/poll`, { timestamp, nonce: value, signature: this.sign(signedMessage.pairPoll({ pairingId: pairing.id, timestamp, nonce: value })) });
+    if (result.status === "approved") {
+      this.state = { version: STATE_VERSION, enabled: true, name: result.name || this.state.name, instanceId: result.instanceId, subdomain: result.subdomain, url: result.url, pairedAt: new Date().toISOString(), fingerprint: pairing.fingerprint, pairing: null };
+      this.connection.error = "";
+      await this.save();
+      this.connect();
+    } else if (result.status === "expired") { this.state.pairing = null; await this.save(); } else this.schedulePoll(3000);
+    return this.status();
+  }
+
+  async cancelPairing() { clearTimeout(this.pollTimer); if (!this.state.instanceId) { this.state.pairing = null; await this.save(); } return this.status(); }
+
+  async setEnabled(enabled) {
+    if (!this.state.instanceId) throw Object.assign(new Error("Appaire d'abord cette machine à un compte Noyau Home."), { status: 409 });
+    this.state.enabled = Boolean(enabled); this.connection.error = "";
+    await this.save();
+    if (this.state.enabled) { this.attempt = 0; this.connect(); } else this.disconnect("off");
+    return this.status();
+  }
+
+  async unpair() {
+    if (this.state.instanceId) {
+      const pathname = "/v1/instance/unpair"; const body = "{}"; const timestamp = Date.now(); const value = nonce();
+      const bodyHash = crypto.createHash("sha256").update(body).digest("hex");
+      const signature = this.sign(signedMessage.request({ method: "POST", path: pathname, instanceId: this.state.instanceId, timestamp, nonce: value, bodyHash }));
+      // Au mieux : même hors ligne, la machine oublie son appairage ; le compte peut aussi la retirer depuis sa page.
+      await this.fetchImpl(`${this.relayUrl}${pathname}`, { method: "POST", headers: { "content-type": "application/json", "x-nh-instance": this.state.instanceId, "x-nh-ts": String(timestamp), "x-nh-nonce": value, "x-nh-sig": signature }, body, signal: AbortSignal.timeout(10000) }).catch(() => null);
+    }
+    this.disconnect("off");
+    clearTimeout(this.pollTimer);
+    this.state = { version: STATE_VERSION, enabled: false };
+    await this.identity(true);
+    await this.save();
+    return this.status();
+  }
+
+  setPhase(phase, error = "") { this.connection.phase = phase; this.connection.error = error; this.onChange(this.status()); }
+
+  connect() {
+    if (this.closed || !this.state.instanceId || !this.state.enabled) return;
+    clearTimeout(this.retry);
+    if (this.socket) return;
+    const timestamp = Date.now(); const value = nonce(); const instanceId = this.state.instanceId;
+    const url = `${this.relayUrl.replace(/^http/, "ws")}/v1/tunnel`;
+    this.setPhase(this.connection.phase === "online" ? "online" : "connecting", this.connection.error);
+    const socket = new this.WebSocketImpl(url, { headers: { "x-nh-instance": instanceId, "x-nh-ts": String(timestamp), "x-nh-nonce": value, "x-nh-sig": this.sign(signedMessage.tunnel({ instanceId, timestamp, nonce: value })), "x-nh-version": String(PROTOCOL_VERSION) }, maxPayload: 2 * 1024 * 1024, handshakeTimeout: 20000 });
+    this.socket = socket;
+    let refused = null;
+    socket.on("unexpected-response", (_request, response) => {
+      let text = ""; response.on("data", (chunk) => { if (text.length < 2000) text += chunk; });
+      response.on("end", () => { let message = ""; try { message = JSON.parse(text).error; } catch { message = text.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 200); } refused = { status: response.statusCode, message }; socket.terminate(); });
+    });
+    socket.on("open", () => { this.attempt = 0; this.lastPong = Date.now(); this.heartbeat(); });
+    socket.on("message", (data, isBinary) => {
+      if (!isBinary) return this.control(data.toString());
+      try { this.frame(decodeFrame(data)); } catch (error) { this.log.warn?.("[noyau-home] trame refusée", error.message); }
+    });
+    socket.on("error", (error) => { if (!refused) this.connection.error = `Relais injoignable (${error.code || error.message}).`; });
+    socket.on("close", (rawCode) => {
+      const code = this.byeCode || rawCode; this.byeCode = null;
+      clearInterval(this.beat);
+      if (this.socket === socket) this.socket = null;
+      this.dropAll();
+      const status = refused?.status;
+      if (code === CLOSE.REPLACED) return this.setPhase("offline", "Une autre connexion de cette machine a pris la place.");
+      if (!this.state.enabled || this.closed) return this.setPhase("off");
+      if (code === CLOSE.REVOKED || status === 403) { this.setPhase("revoked", "Cette machine a été retirée du compte Noyau Home. Désappaire puis appaire-la de nouveau."); return; }
+      if (code === CLOSE.PAYMENT || status === 402) { this.setPhase("payment", "Abonnement Noyau Home inactif : renouvelle-le depuis ton compte."); return this.reconnect(10 * 60_000); }
+      if (code === CLOSE.QUOTA || status === 429) { this.setPhase("quota", refused?.message || "Quota Noyau Home atteint."); return this.reconnect(30 * 60_000); }
+      if (status === 426) { this.setPhase("error", refused.message || "Mets Noyau à jour pour utiliser Noyau Home."); return; }
+      if (status === 401) { this.setPhase("error", refused.message || "Le relais a refusé l'identité de cette machine."); return this.reconnect(5 * 60_000); }
+      this.setPhase("offline", this.connection.error || (refused ? refused.message : "Connexion au relais perdue, nouvelle tentative…"));
+      this.reconnect();
+    });
+  }
+
+  reconnect(delay) {
+    clearTimeout(this.retry);
+    const wait = delay || Math.min(60_000, 1000 * 2 ** Math.min(this.attempt++, 6)) * (0.75 + Math.random() * 0.5);
+    this.retry = setTimeout(() => this.connect(), wait);
+    this.retry.unref?.();
+  }
+
+  heartbeat() {
+    clearInterval(this.beat);
+    this.beat = setInterval(() => {
+      if (!this.socket || this.socket.readyState !== 1) return;
+      if (Date.now() - this.lastPong > 75_000) { this.socket.terminate(); return; }
+      this.socket.send("ping");
+    }, 25_000);
+    this.beat.unref?.();
+  }
+
+  disconnect(phase = "off") {
+    clearTimeout(this.retry); clearInterval(this.beat);
+    const socket = this.socket; this.socket = null;
+    this.dropAll();
+    if (socket) { try { socket.close(1000, "off"); } catch { socket.terminate(); } }
+    this.connection.connectedAt = null;
+    this.setPhase(phase);
+  }
+
+  close() { this.closed = true; clearTimeout(this.pollTimer); this.disconnect("off"); }
+
+  control(text) {
+    if (text === "pong") { this.lastPong = Date.now(); return; }
+    let message; try { message = JSON.parse(text); } catch { return; }
+    this.lastPong = Date.now();
+    if (message.t === "hello") {
+      this.connection.push = { ios: Boolean(message.push?.ios), android: Boolean(message.push?.android) };
+      this.connection.entitlement = message.entitlement || null;
+      if (message.url && message.url !== this.state.url) { this.state.url = message.url; this.save().catch(() => {}); }
+      this.connection.connectedAt = new Date().toISOString();
+      this.setPhase("online");
+    } else if (message.t === "bye") {
+      // Fermeture annoncée par le relais : on n'attend pas la fin de la poignée de main TCP (jusqu'à 30 s avec ws).
+      this.byeCode = Number(message.code) || null; this.socket?.terminate();
+    } else if (message.t === "push-result") {
+      const wait = this.pushWaits.get(message.id); if (wait) { this.pushWaits.delete(message.id); wait(message); }
+    }
+  }
+
+  send(type, stream, payload) { if (this.socket?.readyState === 1) this.socket.send(encodeFrame(type, stream, payload)); }
+
+  dropAll() {
+    for (const stream of this.streams.values()) { stream.request?.destroy(); stream.response?.destroy(); }
+    this.streams.clear();
+    for (const socket of this.sockets.values()) { try { socket.terminate(); } catch { /* fermé */ } }
+    this.sockets.clear();
+    for (const wait of this.pushWaits.values()) wait({ results: [], error: "tunnel" });
+    this.pushWaits.clear();
+  }
+
+  localHeaders(head) {
+    const headers = {};
+    for (const [key, value] of forwardableHeaders(head.headers || [])) headers[key] = headers[key] ? (key === "cookie" ? `${headers[key]}; ${value}` : `${headers[key]}, ${value}`) : value;
+    headers.host = this.publicHost() || head.host;
+    headers["x-forwarded-for"] = /^[0-9a-fA-F:.]{2,45}$/.test(String(head.ip || "")) ? head.ip : "0.0.0.0";
+    headers["x-forwarded-proto"] = "https";
+    headers[RELAY_HEADER] = this.relaySecret;
+    return headers;
+  }
+
+  frame({ type, stream: id, payload }) {
+    const stream = this.streams.get(id);
+    switch (type) {
+      case FRAME.REQ_HEAD: return this.openRequest(id, frameJson(payload));
+      case FRAME.REQ_BODY:
+        if (!stream?.request) return;
+        stream.request.write(Buffer.from(payload), () => {
+          stream.received += payload.byteLength;
+          if (stream.received >= CREDIT_STEP) { this.send(FRAME.CREDIT, id, creditPayload(stream.received)); stream.received = 0; }
+        });
+        return;
+      case FRAME.REQ_END: stream?.request?.end(); return;
+      case FRAME.CREDIT:
+        if (!stream) return;
+        stream.credit = Math.min(STREAM_WINDOW, stream.credit + creditValue(payload));
+        if (stream.credit >= MAX_CHUNK) stream.response?.resume();
+        return;
+      case FRAME.RESET:
+        if (stream) { stream.request?.destroy(); stream.response?.destroy(); this.streams.delete(id); }
+        this.sockets.get(id)?.terminate(); this.sockets.delete(id);
+        return;
+      case FRAME.WS_OPEN: return this.openSocket(id, frameJson(payload));
+      case FRAME.WS_TEXT: this.sockets.get(id)?.send(Buffer.from(payload).toString("utf8")); return;
+      case FRAME.WS_BINARY: this.sockets.get(id)?.send(Buffer.from(payload), { binary: true }); return;
+      case FRAME.WS_CLOSE: {
+        const socket = this.sockets.get(id); this.sockets.delete(id);
+        if (socket) { const { code = 1000 } = frameJson(payload); try { socket.close(code === 1000 || (code >= 3000 && code <= 4999) ? code : 1000); } catch { socket.terminate(); } }
+        return;
+      }
+      default: return;
+    }
+  }
+
+  openRequest(id, head) {
+    const stream = { credit: STREAM_WINDOW, received: 0, request: null, response: null };
+    this.streams.set(id, stream);
+    const fail = () => { if (!this.streams.has(id)) return; this.streams.delete(id); this.send(FRAME.RESET, id, "local"); };
+    const request = http.request({ host: this.localHost, port: this.localPort, method: head.method, path: String(head.path || "/").startsWith("/") ? head.path : "/", headers: this.localHeaders(head) });
+    stream.request = request;
+    request.on("error", fail);
+    request.on("response", (response) => {
+      stream.response = response;
+      const headers = [];
+      for (let index = 0; index < response.rawHeaders.length; index += 2) if (!RESPONSE_SKIP.has(response.rawHeaders[index].toLowerCase())) headers.push([response.rawHeaders[index], response.rawHeaders[index + 1]]);
+      this.send(FRAME.RES_HEAD, id, { status: response.statusCode, headers });
+      response.on("data", (chunk) => {
+        for (let offset = 0; offset < chunk.length; offset += MAX_CHUNK) {
+          const part = chunk.subarray(offset, offset + MAX_CHUNK);
+          stream.credit -= part.length;
+          this.send(FRAME.RES_BODY, id, part);
+        }
+        // Le relais n'a pas encore tout transmis au visiteur : on attend son accusé avant de lire la suite.
+        if (stream.credit < MAX_CHUNK) response.pause();
+      });
+      response.on("end", () => { if (this.streams.get(id) === stream) { this.send(FRAME.RES_END, id); this.streams.delete(id); } });
+      response.on("error", fail);
+    });
+  }
+
+  openSocket(id, head) {
+    if (isE2ePath(head.path)) return this.openE2e(id, head);
+    const headers = this.localHeaders(head);
+    const protocols = String(headers["sec-websocket-protocol"] || "").split(",").map((item) => item.trim()).filter(Boolean);
+    delete headers["sec-websocket-protocol"];
+    const socket = new WebSocket(`ws://${this.localHost}:${this.localPort}${String(head.path || "/").startsWith("/") ? head.path : "/"}`, protocols, { headers, maxPayload: 1024 * 1024 });
+    let accepted = false;
+    socket.on("unexpected-response", (_request, response) => { this.send(FRAME.WS_ACCEPT, id, { status: response.statusCode }); response.resume(); socket.terminate(); });
+    socket.on("open", () => { accepted = true; this.sockets.set(id, socket); this.send(FRAME.WS_ACCEPT, id, { status: 101, protocol: socket.protocol || "" }); });
+    socket.on("message", (data, isBinary) => this.send(isBinary ? FRAME.WS_BINARY : FRAME.WS_TEXT, id, isBinary ? new Uint8Array(data) : data.toString()));
+    socket.on("close", (code, reason) => { if (this.sockets.get(id) === socket) { this.sockets.delete(id); this.send(FRAME.WS_CLOSE, id, { code, reason: reason.toString().slice(0, 120) }); } });
+    socket.on("error", () => { if (!accepted) this.send(FRAME.WS_ACCEPT, id, { status: 502 }); });
+  }
+
+  // End-to-end channel requested by the app: answered in-process, never replayed as a plain local WebSocket.
+  openE2e(id, head) {
+    const open = [...this.sockets.values()].filter((socket) => socket instanceof E2eEndpoint).length;
+    if (open >= MAX_E2E_CHANNELS || this.sockets.has(id) || !this.key) { this.send(FRAME.WS_ACCEPT, id, { status: 503 }); return; }
+    const endpoint = new E2eEndpoint({ home: this, id, head, onEnd: (ended) => { if (this.sockets.get(id) === ended) this.sockets.delete(id); } });
+    this.sockets.set(id, endpoint);
+    this.send(FRAME.WS_ACCEPT, id, { status: 101 });
+  }
+
+  // Relais des notifications de l'app : les clés APNs et FCM sont celles de Noyau Home, pas celles de la machine.
+  pushAvailable(platform) { return this.connection.phase === "online" && Boolean(this.connection.push?.[platform]); }
+  push(devices, payload) {
+    if (this.socket?.readyState !== 1) return Promise.reject(new Error("Noyau Home hors ligne."));
+    const id = crypto.randomUUID();
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { this.pushWaits.delete(id); reject(new Error("Noyau Home : délai dépassé pour la notification.")); }, 20000);
+      this.pushWaits.set(id, (message) => { clearTimeout(timer); if (message.error) reject(new Error(`Noyau Home : notification refusée (${message.error}).`)); else resolve(message.results || []); });
+      this.socket.send(JSON.stringify({ t: "push", id, devices: devices.map(({ platform, token }) => ({ platform, token })), payload: { title: payload.title, body: payload.body, url: payload.url, sessionId: payload.sessionId, view: payload.view } }));
+    });
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "manifestVersion": 1,
+  "id": "noyau-budget",
+  "name": "Budget",
+  "version": "1.0.0",
+  "description": "Dépenses, épargne, connexions bancaires et agent finances.",
+  "author": {
+    "name": "Noyau"
+  },
+  "license": "AGPL-3.0-only",
+  "noyau": ">=0.228.0",
+  "availability": "members",
+  "icon": "icon.svg",
+  "categories": [
+    "finances"
+  ],
+  "permissions": [
+    "network:api.enablebanking.com",
+    "notifications"
+  ],
+  "contributes": {
+    "views": [
+      {
+        "id": "finances",
+        "title": "Budget",
+        "subtitle": "Dépenses et épargne",
+        "icon": "budget",
+        "nav": "sidebar",
+        "kind": "builtin",
+        "aliases": [
+          "finance-transactions",
+          "finance-agent",
+          "finance-modules",
+          "finance-banking"
+        ]
+      }
+    ]
+  }
+}

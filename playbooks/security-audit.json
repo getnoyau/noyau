@@ -1,0 +1,299 @@
+{
+  "id": "security-audit",
+  "version": 1,
+  "icon": "lock",
+  "level": "full",
+  "category": "build",
+  "cover": "security-audit.webp",
+  "duration": { "fr": "1 à 2 jours", "en": "1 to 2 days", "es": "1 a 2 días", "de": "1 bis 2 Tage" },
+  "services": ["github"],
+  "author": "Noyau",
+  "license": "MIT",
+  "title": { "fr": "Audit de cybersécurité", "en": "Security audit", "es": "Auditoría de ciberseguridad", "de": "Sicherheitsaudit" },
+  "summary": { "fr": "Secrets, dépendances, code et configuration passés au crible, puis un rapport classé et des corrections que tu valides.", "en": "Secrets, dependencies, code and configuration screened, then a ranked report and fixes you approve.", "es": "Secretos, dependencias, código y configuración revisados a fondo, luego un informe ordenado y correcciones que tú validas.", "de": "Secrets, Abhängigkeiten, Code und Konfiguration gründlich geprüft, dann ein sortierter Bericht und Korrekturen, die du freigibst." },
+  "goal": { "fr": "Savoir ce qui expose ton produit et le corriger dans l'ordre de gravité.", "en": "Know what exposes your product and fix it in order of severity.", "es": "Saber qué expone tu producto y corregirlo por orden de gravedad.", "de": "Wissen, was dein Produkt angreifbar macht, und es nach Schweregrad beheben." },
+  "done": { "fr": "Un rapport validé, aucun secret exposé encore actif, les failles graves corrigées et un contrôle chaque mois.", "en": "An approved report, no exposed secret still active, serious flaws fixed and a monthly check.", "es": "Un informe validado, ningún secreto expuesto aún activo, las fallas graves corregidas y un control cada mes.", "de": "Ein freigegebener Bericht, kein offengelegtes Secret mehr aktiv, schwere Lücken behoben und eine monatliche Prüfung." },
+  "stack": [
+    {
+      "label": "gitleaks",
+      "why": { "fr": "Secrets dans le code et tout l'historique Git.", "en": "Secrets in the code and the whole Git history.", "es": "Secretos en el código y todo el historial de Git.", "de": "Secrets im Code und in der gesamten Git-Historie." }
+    },
+    {
+      "label": "osv-scanner",
+      "why": { "fr": "Failles connues des dépendances, toutes langues.", "en": "Known dependency flaws, all languages.", "es": "Fallas conocidas de las dependencias, en todos los lenguajes.", "de": "Bekannte Lücken in Abhängigkeiten, alle Sprachen." }
+    },
+    {
+      "label": "OWASP Top 10",
+      "why": { "fr": "La grille de relecture du code.", "en": "The code review checklist.", "es": "La guía de revisión del código.", "de": "Die Checkliste für das Code-Review." }
+    },
+    {
+      "label": "GitHub",
+      "why": { "fr": "Dependabot, analyse des secrets et protection à l'envoi.", "en": "Dependabot, secret scanning and push protection.", "es": "Dependabot, análisis de secretos y protección al enviar.", "de": "Dependabot, Secret Scanning und Push-Schutz." }
+    }
+  ],
+  "skills": [
+    {
+      "name": "security-review",
+      "builtin": true,
+      "step": "code-review",
+      "why": { "fr": "Revue de sécurité du code fournie avec Claude Code : la base de l'étape OWASP.", "en": "Code security review shipped with Claude Code: the basis of the OWASP step.", "es": "Revisión de seguridad del código incluida en Claude Code: la base del paso OWASP.", "de": "In Claude Code enthaltene Sicherheitsprüfung des Codes: Grundlage des OWASP-Schritts." }
+    },
+    {
+      "name": "code-review",
+      "builtin": true,
+      "step": "fix",
+      "why": { "fr": "Relit chaque correctif avant que tu le valides.", "en": "Reviews each fix before you approve it.", "es": "Revisa cada corrección antes de que la valides.", "de": "Prüft jede Korrektur, bevor du sie freigibst." }
+    }
+  ],
+  "warnings": [
+    { "fr": "Audit de ton propre produit seulement : rien n'est testé sur un système qui ne t'appartient pas.", "en": "Audit of your own product only: nothing is tested on a system you do not own.", "es": "Auditoría solo de tu propio producto: no se prueba nada en un sistema que no sea tuyo.", "de": "Nur ein Audit deines eigenen Produkts: nichts wird an fremden Systemen getestet." },
+    { "fr": "Aucun test de charge ni d'attaque contre la production ou un service tiers : les essais actifs tournent en local ou sur une copie de test.", "en": "No load test or attack against production or a third-party service: active tests run locally or on a test copy.", "es": "Ninguna prueba de carga ni ataque contra producción o un servicio de terceros: las pruebas activas se hacen en local o en una copia de pruebas.", "de": "Keine Last- oder Angriffstests gegen die Produktion oder Drittdienste: aktive Tests laufen lokal oder auf einer Testkopie." }
+  ],
+  "stages": [
+    {
+      "id": "access",
+      "title": { "fr": "Accès", "en": "Access", "es": "Accesos", "de": "Zugänge" }
+    },
+    {
+      "id": "scan",
+      "title": { "fr": "Analyse", "en": "Scan", "es": "Análisis", "de": "Analyse" }
+    },
+    {
+      "id": "report",
+      "title": { "fr": "Rapport", "en": "Report", "es": "Informe", "de": "Bericht" }
+    },
+    {
+      "id": "fix",
+      "title": { "fr": "Corrections", "en": "Fixes", "es": "Correcciones", "de": "Korrekturen" }
+    }
+  ],
+  "settings": [
+    {
+      "id": "scope",
+      "type": "choice",
+      "recommend": "web",
+      "question": { "fr": "Qu'est-ce qu'on audite ?", "en": "What are we auditing?", "es": "¿Qué auditamos?", "de": "Was prüfen wir?" },
+      "why": { "fr": "Le site et son serveur sont le plus exposés : c'est par là qu'on commence.", "en": "The site and its server are the most exposed: that is where to start.", "es": "La web y su servidor son lo más expuesto: se empieza por ahí.", "de": "Website und Server sind am stärksten exponiert: dort fangen wir an." },
+      "options": [
+        {
+          "id": "web",
+          "label": { "fr": "Site et serveur", "en": "Site and server", "es": "Web y servidor", "de": "Website und Server" }
+        },
+        {
+          "id": "app",
+          "label": { "fr": "App mobile", "en": "Mobile app", "es": "App móvil", "de": "Mobile App" }
+        },
+        {
+          "id": "both",
+          "label": { "fr": "Les deux", "en": "Both", "es": "Ambos", "de": "Beides" }
+        }
+      ]
+    },
+    {
+      "id": "repo",
+      "type": "choice",
+      "recommend": "github",
+      "question": { "fr": "Où est le code ?", "en": "Where is the code?", "es": "¿Dónde está el código?", "de": "Wo liegt der Code?" },
+      "why": { "fr": "Sur GitHub, l'agent active aussi les alertes gratuites qui surveillent le dépôt en continu.", "en": "On GitHub, the agent also turns on the free alerts that watch the repository continuously.", "es": "En GitHub, el agente activa también las alertas gratuitas que vigilan el repositorio de forma continua.", "de": "Auf GitHub aktiviert der Agent auch die kostenlosen Warnungen, die das Repository laufend überwachen." },
+      "options": [
+        {
+          "id": "github",
+          "services": ["github"],
+          "label": { "fr": "GitHub", "en": "GitHub", "es": "GitHub", "de": "GitHub" }
+        },
+        {
+          "id": "other",
+          "label": { "fr": "Ailleurs", "en": "Elsewhere", "es": "En otro sitio", "de": "Woanders" }
+        }
+      ]
+    },
+    {
+      "id": "fixes",
+      "type": "choice",
+      "recommend": "review",
+      "question": { "fr": "Que faire des problèmes trouvés ?", "en": "What to do with the issues found?", "es": "¿Qué hacer con los problemas encontrados?", "de": "Was tun mit den gefundenen Problemen?" },
+      "why": { "fr": "Les corrections passent une par une dans « À valider » : rien n'est fusionné sans toi.", "en": "Fixes go one by one through the review queue: nothing is merged without you.", "es": "Las correcciones pasan una a una por «Por validar»: nada se fusiona sin ti.", "de": "Korrekturen gehen einzeln durch die Freigabeliste: nichts wird ohne dich gemergt." },
+      "options": [
+        {
+          "id": "review",
+          "label": { "fr": "Corriger, chaque correction validée par moi", "en": "Fix them, each fix approved by me", "es": "Corregirlos, cada corrección validada por mí", "de": "Beheben, jede Korrektur von mir freigegeben" }
+        },
+        {
+          "id": "report",
+          "label": { "fr": "Seulement le rapport", "en": "Report only", "es": "Solo el informe", "de": "Nur der Bericht" }
+        }
+      ]
+    }
+  ],
+  "prerequisites": [
+    {
+      "id": "code",
+      "title": { "fr": "Le code du produit dans un dépôt Git", "en": "The product's code in a Git repository", "es": "El código del producto en un repositorio Git", "de": "Der Produktcode in einem Git-Repository" },
+      "detect": {
+        "files": ["package.json", "pyproject.toml", "go.mod", "Cargo.toml", "composer.json", "Gemfile", "pubspec.yaml"]
+      }
+    }
+  ],
+  "access": [
+    {
+      "id": "github",
+      "service": "GitHub",
+      "verify": "github",
+      "when": {
+        "repo": ["github"]
+      },
+      "title": { "fr": "Jeton GitHub", "en": "GitHub token", "es": "Token de GitHub", "de": "GitHub-Token" },
+      "url": "https://github.com/settings/personal-access-tokens/new",
+      "scopes": [
+        { "fr": "Jeton à accès fin, limité au dépôt du produit", "en": "Fine-grained token, limited to the product repository", "es": "Token de acceso detallado, limitado al repositorio del producto", "de": "Fein abgestuftes Token, auf das Produkt-Repository beschränkt" },
+        { "fr": "Administration : lecture et écriture (alertes Dependabot, analyse des secrets)", "en": "Administration: read and write (Dependabot alerts, secret scanning)", "es": "Administration: lectura y escritura (alertas de Dependabot, análisis de secretos)", "de": "Administration: Lesen und Schreiben (Dependabot-Warnungen, Secret Scanning)" },
+        { "fr": "Contents et Pull requests : lecture et écriture", "en": "Contents and Pull requests: read and write", "es": "Contents y Pull requests: lectura y escritura", "de": "Contents und Pull Requests: Lesen und Schreiben" }
+      ],
+      "tips": { "fr": "Donne une date d'expiration au jeton : l'agent te prévient avant la fin.", "en": "Give the token an expiry date: the agent warns you before it ends.", "es": "Pon una fecha de caducidad al token: el agente te avisa antes de que caduque.", "de": "Gib dem Token ein Ablaufdatum: der Agent warnt dich vorher." },
+      "revokeUrl": "https://github.com/settings/personal-access-tokens",
+      "fields": [
+        {
+          "name": "GITHUB_TOKEN",
+          "label": { "fr": "Jeton", "en": "Token", "es": "Token", "de": "Token" }
+        }
+      ]
+    }
+  ],
+  "agents": [
+    {
+      "role": "security",
+      "match": ["security", "sécurité", "securite", "audit"],
+      "title": { "fr": "Sécurité", "en": "Security", "es": "Seguridad", "de": "Sicherheit" },
+      "prompt": { "fr": "Tu audites la sécurité du produit, et seulement de ce produit. Tu confirmes chaque problème par un test avant de le signaler, tu ne lances aucune attaque contre la production ni contre un tiers, et chaque correction passe par « À valider ».", "en": "You audit the product's security, and only this product. You confirm each issue with a test before reporting it, you never attack production or a third party, and every fix goes through the review queue.", "es": "Auditas la seguridad del producto, y solo de este producto. Confirmas cada problema con una prueba antes de señalarlo, no atacas nunca la producción ni a terceros, y cada corrección pasa por «Por validar».", "de": "Du prüfst die Sicherheit des Produkts, und nur dieses Produkts. Du bestätigst jedes Problem durch einen Test, bevor du es meldest, greifst nie die Produktion oder Dritte an, und jede Korrektur geht durch die Freigabeliste." }
+    }
+  ],
+  "automations": [
+    {
+      "key": "monthly",
+      "name": { "fr": "Contrôle de sécurité mensuel", "en": "Monthly security check", "es": "Control de seguridad mensual", "de": "Monatliche Sicherheitsprüfung" },
+      "prompt": { "fr": "Relance gitleaks et osv-scanner sur le dépôt. S'il y a un nouveau secret ou une faille atteignable, ajoute-la au rapport et propose la correction dans « À valider ».", "en": "Run gitleaks and osv-scanner on the repository again. If there is a new secret or a reachable flaw, add it to the report and propose the fix in the review queue.", "es": "Vuelve a ejecutar gitleaks y osv-scanner en el repositorio. Si hay un secreto nuevo o una falla alcanzable, añádela al informe y propone la corrección en «Por validar».", "de": "Führe gitleaks und osv-scanner erneut im Repository aus. Gibt es ein neues Secret oder eine erreichbare Lücke, ergänze sie im Bericht und schlage die Korrektur in der Freigabeliste vor." },
+      "trigger": {
+        "type": "cron",
+        "cron": "0 8 1 * *"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "github-key",
+      "kind": "access",
+      "stage": "access",
+      "access": "github",
+      "when": {
+        "repo": ["github"]
+      },
+      "title": { "fr": "Accès GitHub", "en": "GitHub access", "es": "Acceso a GitHub", "de": "GitHub-Zugang" }
+    },
+    {
+      "id": "inventory",
+      "kind": "auto",
+      "stage": "scan",
+      "lane": "audit",
+      "title": { "fr": "Carte de la surface d'attaque", "en": "Attack surface map", "es": "Mapa de la superficie de ataque", "de": "Karte der Angriffsfläche" },
+      "detail": { "fr": "Points d'entrée (routes, formulaires, webhooks, envois de fichiers), données sensibles, rôles et services tiers, rassemblés sur une page.", "en": "Entry points (routes, forms, webhooks, file uploads), sensitive data, roles and third-party services, gathered on one page.", "es": "Puntos de entrada (rutas, formularios, webhooks, subidas de archivos), datos sensibles, roles y servicios de terceros, reunidos en una página.", "de": "Einstiegspunkte (Routen, Formulare, Webhooks, Datei-Uploads), sensible Daten, Rollen und Drittdienste, auf einer Seite zusammengefasst." }
+    },
+    {
+      "id": "secrets",
+      "kind": "auto",
+      "stage": "scan",
+      "needs": ["inventory"],
+      "lane": "audit",
+      "title": { "fr": "Secrets dans le code et l'historique", "en": "Secrets in code and history", "es": "Secretos en el código y el historial", "de": "Secrets im Code und in der Historie" },
+      "detail": { "fr": "gitleaks passe sur tout l'historique Git, plus les fichiers .env, les journaux et le code envoyé au navigateur.", "en": "gitleaks runs over the whole Git history, plus .env files, logs and the code shipped to the browser.", "es": "gitleaks recorre todo el historial de Git, además de los archivos .env, los registros y el código enviado al navegador.", "de": "gitleaks prüft die gesamte Git-Historie, dazu .env-Dateien, Logs und den an den Browser ausgelieferten Code." },
+      "tips": { "fr": "Un secret trouvé dans l'historique reste exposé même après suppression : il faut le révoquer.", "en": "A secret found in history stays exposed even after deletion: it must be revoked.", "es": "Un secreto encontrado en el historial sigue expuesto aunque se borre: hay que revocarlo.", "de": "Ein Secret in der Historie bleibt auch nach dem Löschen offen: es muss widerrufen werden." }
+    },
+    {
+      "id": "dependencies",
+      "kind": "auto",
+      "stage": "scan",
+      "needs": ["inventory"],
+      "lane": "audit",
+      "title": { "fr": "Dépendances vulnérables", "en": "Vulnerable dependencies", "es": "Dependencias vulnerables", "de": "Verwundbare Abhängigkeiten" },
+      "detail": { "fr": "osv-scanner et l'audit du gestionnaire de paquets, triés : seules les failles atteignables depuis ton code remontent en priorité.", "en": "osv-scanner and the package manager's audit, triaged: only flaws reachable from your code are ranked high.", "es": "osv-scanner y la auditoría del gestor de paquetes, filtrados: solo las fallas alcanzables desde tu código suben como prioritarias.", "de": "osv-scanner und das Audit des Paketmanagers, sortiert: nur von deinem Code erreichbare Lücken landen oben." }
+    },
+    {
+      "id": "code-review",
+      "kind": "auto",
+      "stage": "scan",
+      "needs": ["inventory"],
+      "lane": "audit",
+      "title": { "fr": "Relecture du code (OWASP Top 10)", "en": "Code review (OWASP Top 10)", "es": "Revisión del código (OWASP Top 10)", "de": "Code-Review (OWASP Top 10)" },
+      "detail": { "fr": "Contrôle d'accès, injections, XSS, SSRF, envois de fichiers, sessions et signatures de webhooks, point d'entrée par point d'entrée.", "en": "Access control, injections, XSS, SSRF, file uploads, sessions and webhook signatures, one entry point at a time.", "es": "Control de acceso, inyecciones, XSS, SSRF, subidas de archivos, sesiones y firmas de webhooks, punto de entrada por punto de entrada.", "de": "Zugriffskontrolle, Injections, XSS, SSRF, Datei-Uploads, Sitzungen und Webhook-Signaturen, Einstiegspunkt für Einstiegspunkt." },
+      "tips": { "fr": "Le skill security-review de Claude Code sert de base ; chaque alerte est confirmée par un test avant d'entrer au rapport.", "en": "Claude Code's security-review skill is the starting point; each alert is confirmed by a test before it enters the report.", "es": "El skill security-review de Claude Code sirve de base; cada alerta se confirma con una prueba antes de entrar en el informe.", "de": "Der Skill security-review von Claude Code ist die Grundlage; jede Warnung wird vor dem Bericht durch einen Test bestätigt." }
+    },
+    {
+      "id": "web-config",
+      "kind": "auto",
+      "stage": "scan",
+      "needs": ["inventory"],
+      "lane": "audit",
+      "when": {
+        "scope": ["web", "both"]
+      },
+      "title": { "fr": "En-têtes, cookies et TLS", "en": "Headers, cookies and TLS", "es": "Cabeceras, cookies y TLS", "de": "Header, Cookies und TLS" },
+      "detail": { "fr": "CSP, HSTS, CORS, attributs des cookies et certificat vérifiés sur le site public, en lecture seule.", "en": "CSP, HSTS, CORS, cookie attributes and certificate checked on the public site, read-only.", "es": "CSP, HSTS, CORS, atributos de las cookies y certificado revisados en el sitio público, solo lectura.", "de": "CSP, HSTS, CORS, Cookie-Attribute und Zertifikat auf der öffentlichen Website geprüft, nur lesend." }
+    },
+    {
+      "id": "mobile-config",
+      "kind": "auto",
+      "stage": "scan",
+      "needs": ["inventory"],
+      "lane": "audit",
+      "when": {
+        "scope": ["app", "both"]
+      },
+      "title": { "fr": "Stockage et réseau de l'app mobile", "en": "Mobile app storage and network", "es": "Almacenamiento y red de la app móvil", "de": "Speicher und Netzwerk der mobilen App" },
+      "detail": { "fr": "Jetons dans le trousseau et non en clair, trafic HTTPS seulement, clés absentes du paquet publié, journaux sans données personnelles.", "en": "Tokens in the keychain rather than in plain text, HTTPS-only traffic, no keys in the shipped bundle, logs without personal data.", "es": "Tokens en el llavero y no en texto plano, tráfico solo HTTPS, ninguna clave en el paquete publicado, registros sin datos personales.", "de": "Tokens im Schlüsselbund statt im Klartext, nur HTTPS-Verkehr, keine Schlüssel im ausgelieferten Paket, Logs ohne personenbezogene Daten." }
+    },
+    {
+      "id": "report",
+      "kind": "auto",
+      "stage": "report",
+      "gate": "approve",
+      "needs": ["secrets", "dependencies", "code-review", "web-config", "mobile-config"],
+      "lane": "audit",
+      "title": { "fr": "Rapport classé par gravité", "en": "Report ranked by severity", "es": "Informe ordenado por gravedad", "de": "Bericht nach Schweregrad" },
+      "detail": { "fr": "Chaque problème avec sa gravité, comment le reproduire, son impact et la correction proposée : envoyé dans « À valider ».", "en": "Each issue with its severity, how to reproduce it, its impact and the proposed fix: sent to the review queue.", "es": "Cada problema con su gravedad, cómo reproducirlo, su impacto y la corrección propuesta: enviado a «Por validar».", "de": "Jedes Problem mit Schweregrad, Reproduktion, Auswirkung und vorgeschlagener Korrektur: in die Freigabeliste geschickt." }
+    },
+    {
+      "id": "rotate",
+      "kind": "founder",
+      "stage": "fix",
+      "needs": ["report"],
+      "lane": "fix",
+      "title": { "fr": "Révoquer les secrets exposés", "en": "Revoke exposed secrets", "es": "Revocar los secretos expuestos", "de": "Offengelegte Secrets widerrufen" },
+      "detail": { "fr": "Seulement si le rapport en liste : l'agent donne le lien de chaque service ; tu révoques, puis tu ranges le nouveau secret dans le coffre.", "en": "Only if the report lists any: the agent gives each service's link; you revoke, then store the new secret in the vault.", "es": "Solo si el informe los menciona: el agente da el enlace de cada servicio; tú revocas y guardas el nuevo secreto en la caja fuerte.", "de": "Nur wenn der Bericht welche nennt: der Agent liefert den Link jedes Dienstes; du widerrufst und legst das neue Secret im Tresor ab." }
+    },
+    {
+      "id": "fix",
+      "kind": "auto",
+      "stage": "fix",
+      "gate": "approve",
+      "needs": ["report"],
+      "lane": "fix",
+      "when": {
+        "fixes": ["review"]
+      },
+      "title": { "fr": "Corrections, une par une", "en": "Fixes, one at a time", "es": "Correcciones, una a una", "de": "Korrekturen, eine nach der anderen" },
+      "detail": { "fr": "Une branche par correction avec un test qui prouve que la faille est fermée, envoyée dans « À valider » avant la fusion.", "en": "One branch per fix with a test proving the flaw is closed, sent to the review queue before merging.", "es": "Una rama por corrección con una prueba que demuestra que la falla está cerrada, enviada a «Por validar» antes de fusionarla.", "de": "Ein Branch pro Korrektur mit einem Test, der beweist, dass die Lücke geschlossen ist, vor dem Mergen in die Freigabeliste geschickt." }
+    },
+    {
+      "id": "guardrails",
+      "kind": "auto",
+      "stage": "fix",
+      "access": "github",
+      "needs": ["report", "github-key"],
+      "lane": "fix",
+      "when": {
+        "repo": ["github"]
+      },
+      "title": { "fr": "Garde-fous permanents", "en": "Permanent guardrails", "es": "Salvaguardas permanentes", "de": "Dauerhafte Schutzmaßnahmen" },
+      "detail": { "fr": "Alertes Dependabot, analyse des secrets et protection contre l'envoi de secrets activées sur le dépôt GitHub.", "en": "Dependabot alerts, secret scanning and push protection turned on for the GitHub repository.", "es": "Alertas de Dependabot, análisis de secretos y protección contra el envío de secretos activados en el repositorio de GitHub.", "de": "Dependabot-Warnungen, Secret Scanning und Push-Schutz im GitHub-Repository aktiviert." }
+    }
+  ]
+}

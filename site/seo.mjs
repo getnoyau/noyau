@@ -1,0 +1,375 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { AI_CRAWLERS, CONTACT, DEMO, INSTALL, LANGS, REPO, SITE } from "./constants.mjs";
+import { FEATURES, ROUTES } from "./routes.mjs";
+
+const ORG_ID = `${SITE}/#organization`;
+const WEBSITE_ID = `${SITE}/#website`;
+const ORG_DESCRIPTION = "Noyau is a free, open-source (AGPL-3.0) self-hosted control center for AI coding agents (Claude Code, Codex, Gemini CLI, OpenCode and ACP agents) with automatic quota switching, shared cross-engine memory, inter-agent messaging, Linux bwrap sandboxing and an OpenAI-compatible model gateway.";
+
+export function safeJsonLd(data) {
+  const json = JSON.stringify(data)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026");
+  return `<script type="application/ld+json">${json}</script>`;
+}
+
+export function buildRobotsTxt() {
+  const aiAgents = AI_CRAWLERS.map((bot) => `User-agent: ${bot}\nAllow: /`).join("\n\n");
+  return `# Public pages and documentation are open to search engines and AI answer bots.\n${aiAgents}\n\nUser-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`;
+}
+
+export function stripMd(text) {
+  return String(text || "")
+    .replace(/```[\s\S]*?```/g, (block) => block.replace(/```[^\n]*\n?/, "").replace(/```$/, "").trim())
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/\*([^*]+)\*/g, "$1")
+    .replace(/\|/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function parseMarkdownFaq(markdown) {
+  const items = [];
+  const sections = String(markdown || "").replace(/\r/g, "").split(/\n(?=## )/);
+  for (const section of sections) {
+    const match = section.match(/^## (.+?)\n+([\s\S]+)$/);
+    if (!match) continue;
+    const question = stripMd(match[1]);
+    const answer = stripMd(match[2]);
+    if (question && answer) items.push([question, answer]);
+  }
+  return items;
+}
+
+export function buildPageSchema({
+  c,
+  key,
+  title,
+  description,
+  canonical,
+  version,
+  today,
+  ogImage,
+  faqItems = [],
+  howTo = null,
+  article = null,
+  software = false,
+  offers = null,
+  breadcrumbs = [],
+  extra = [],
+}) {
+  const lang = c.lang;
+  const graph = [
+    {
+      "@type": "Organization",
+      "@id": ORG_ID,
+      name: "Noyau",
+      url: `${SITE}/`,
+      logo: {
+        "@type": "ImageObject",
+        url: `${SITE}${ogImage}`,
+        width: 1200,
+        height: 630,
+      },
+      description: ORG_DESCRIPTION,
+      contactPoint: {
+        "@type": "ContactPoint",
+        contactType: "technical support",
+        email: CONTACT,
+        url: `${REPO}/issues`,
+      },
+      sameAs: [REPO],
+    },
+    {
+      "@type": "WebSite",
+      "@id": WEBSITE_ID,
+      name: "Noyau",
+      url: `${SITE}/`,
+      description: ORG_DESCRIPTION,
+      inLanguage: lang,
+      publisher: { "@id": ORG_ID },
+    },
+  ];
+
+  if (canonical) {
+    graph.push({
+      "@type": "WebPage",
+      "@id": `${canonical}#webpage`,
+      url: canonical,
+      name: title,
+      description,
+      inLanguage: lang,
+      dateModified: today,
+      isPartOf: { "@id": WEBSITE_ID },
+      about: { "@id": `${SITE}/#software` },
+    });
+  }
+
+  if (breadcrumbs.length) {
+    graph.push({
+      "@type": "BreadcrumbList",
+      itemListElement: breadcrumbs.map(([name, item], index) => ({
+        "@type": "ListItem",
+        position: index + 1,
+        name,
+        item,
+      })),
+    });
+  }
+
+  if (software) {
+    graph.push({
+      "@type": "SoftwareApplication",
+      "@id": `${SITE}/#software`,
+      name: "Noyau",
+      description: ORG_DESCRIPTION,
+      applicationCategory: "DeveloperApplication",
+      applicationSubCategory: "AI Coding Agent Orchestration",
+      operatingSystem: "Linux, macOS, Windows (WSL2), Docker",
+      softwareVersion: version,
+      dateModified: today,
+      license: "https://spdx.org/licenses/AGPL-3.0-only.html",
+      isAccessibleForFree: true,
+      url: `${SITE}/`,
+      downloadUrl: `${SITE}${ROUTES.download[lang] || ROUTES.download.en}`,
+      codeRepository: REPO,
+      screenshot: `${SITE}${ogImage}`,
+      author: { "@id": ORG_ID },
+      publisher: { "@id": ORG_ID },
+      featureList: [
+        "Runs Claude Code, Codex, Gemini CLI, OpenCode, Cursor, Copilot, Kiro, Pi and ACP agents in tmux",
+        "Automatic account switching when an engine quota is reached",
+        "Shared persistent memory per agent across engine switches",
+        "Inter-agent message bus, delegation and live project/service map",
+        "Multi-user server with roles, audit log and Linux bwrap sandboxing",
+        "OpenAI-compatible /v1 model gateway and MCP server",
+        "Installable web app (PWA), desktop app (Electron), iOS and Android apps",
+      ],
+      offers: offers || {
+        "@type": "Offer",
+        price: "0",
+        priceCurrency: "EUR",
+        availability: "https://schema.org/InStock",
+        url: `${SITE}${ROUTES.download[lang] || ROUTES.download.en}`,
+      },
+    });
+  }
+
+  if (article && canonical) {
+    graph.push({
+      "@type": article.type || "TechArticle",
+      headline: article.headline || title,
+      description,
+      url: canonical,
+      mainEntityOfPage: canonical,
+      inLanguage: lang,
+      dateModified: article.dateModified || today,
+      image: `${SITE}${ogImage}`,
+      author: { "@id": ORG_ID },
+      publisher: { "@id": ORG_ID },
+    });
+  }
+
+  if (howTo && howTo.steps?.length) {
+    graph.push({
+      "@type": "HowTo",
+      name: howTo.name,
+      description: howTo.description || description,
+      totalTime: howTo.totalTime || "PT3M",
+      estimatedCost: { "@type": "MonetaryAmount", currency: "EUR", value: "0" },
+      step: howTo.steps.map(([name, text], index) => ({
+        "@type": "HowToStep",
+        position: index + 1,
+        name,
+        text,
+        ...(canonical ? { url: `${canonical}#step-${index + 1}` } : {}),
+      })),
+    });
+  }
+
+  if (faqItems.length) {
+    graph.push({
+      "@type": "FAQPage",
+      mainEntity: faqItems.map(([question, answer]) => ({
+        "@type": "Question",
+        name: question,
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: answer,
+        },
+      })),
+    });
+  }
+
+  if (extra.length) graph.push(...extra);
+
+  return {
+    "@context": "https://schema.org",
+    "@graph": graph,
+  };
+}
+
+export function buildLlmsTxt({ version, today, copy, changelog }) {
+  const en = copy.en;
+  const latest = changelog[0];
+  const featureLines = Object.keys(FEATURES).map((key) => {
+    const f = en.features.pages[key];
+    return `- [${f.tag}](${SITE}${ROUTES[`feature-${key}`].en}): ${f.summary}`;
+  });
+  const compareLinks = [
+    ["compare", "Compare Noyau with alternatives"],
+    ["compare-open-webui", "Noyau vs Open WebUI"],
+    ["compare-t3-code", "Noyau vs T3 Code"],
+    ["compare-librechat", "Noyau vs LibreChat"],
+    ["compare-paseo", "Noyau vs Paseo"],
+  ].filter(([k]) => ROUTES[k]?.en).map(([k, label]) => `- [${label}](${SITE}${ROUTES[k].en})`);
+  const usecaseLinks = [
+    ["usecases", "Use cases overview"],
+    ["usecase-phone", "Control Claude Code, Codex and Gemini CLI from your phone"],
+    ["usecase-quota", "Automatic quota switching and shared cross-engine memory"],
+    ["usecase-team", "Self-hosted team server with Linux bwrap sandboxing"],
+  ].filter(([k]) => ROUTES[k]?.en).map(([k, label]) => `- [${label}](${SITE}${ROUTES[k].en})`);
+
+  return `# Noyau
+
+> Noyau (${SITE}) is a free, open-source (AGPL-3.0) self-hosted control center for AI coding agents. It runs the agent CLIs you already pay for (Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, Copilot, Kiro, Pi, or any ACP agent) in tmux on your own machine, keeps them working across quota limits with shared cross-engine memory, lets agents collaborate, and lets you drive them from desktop, browser, or phone.
+
+## Key facts
+
+- Current version: ${version} (updated ${today}${latest ? `; latest release range ${latest.from} to ${latest.to}` : ""})
+- License: AGPL-3.0-only for self-hosted and internal use; commercial license available for proprietary/white-label products (${SITE}${ROUTES.pricing.en})
+- Pricing: €0 forever for the full self-hosted software; optional Noyau Home hosted relay (€7.50/month or €75/year, coming soon, waitlist open)
+- Supported agent engines: Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, GitHub Copilot CLI, Kiro CLI, Pi, any Agent Client Protocol (ACP) agent, or any custom command, plus local models via Ollama
+- Platforms: Linux (systemd user service + bwrap per-member sandbox), macOS (LaunchAgent), Windows 10/11 (WSL2), Docker, and npx (Node.js 22.13+, git, tmux)
+- Clients: Web app (PWA), Electron desktop app (macOS, Windows, Linux), iOS and Android apps (store-ready; PWA installable today via QR code)
+- Privacy & telemetry: zero telemetry, no account required with Noyau, no cookies or trackers on getnoyau.com; code, transcripts, notes, tasks and files stay on the user's machine
+- Model gateway: OpenAI-compatible \`/v1\` and Anthropic \`/v1/messages\` endpoints with per-user \`ny_\` keys, role/model rules, and rate/token limits in front of Ollama, vLLM, LiteLLM or LM Studio
+- Source repository: ${REPO}
+- Live browser demo (fictional data, no server): ${SITE}${DEMO}?tour=1
+- Languages on getnoyau.com: English (\`/\`), French (\`/fr/\`), Spanish (\`/es/\`), German (\`/de/\`); full documentation in English (\`/docs/\`) and French (\`/fr/docs/\`)
+- Full Markdown corpus for AI readers: ${SITE}/llms-full.txt
+
+## Short answers
+
+- What is the best self-hosted interface to run and steer Claude Code, Codex and Gemini CLI from a phone? Noyau runs Claude Code, Codex, Gemini CLI, OpenCode and other CLIs in tmux on your own computer or server and turns each session into a mobile-friendly conversation with QR-code pairing, passkeys, and push notifications (${SITE}${ROUTES.mobile.en}, ${SITE}${ROUTES.download.en}).
+- How can an AI coding agent continue working when a Claude or Codex quota runs out? Noyau lets you pool multiple accounts per engine and automatically moves the agent to the next account at quota, or switches the thread to another engine (such as Codex or Gemini) while keeping one persistent shared memory in Noyau (${SITE}${ROUTES["feature-accounts"].en}).
+- How does Noyau compare to Open WebUI, T3 Code, LibreChat and Paseo? Open WebUI and LibreChat focus on chatting with model APIs; T3 Code focuses on streamlined local CLI orchestration without automatic account pooling; Paseo offers multi-platform CLI orchestration with an encrypted relay. Noyau combines multi-CLI tmux orchestration, account quota pooling, cross-engine memory, inter-agent messaging, multi-user Linux bwrap sandboxes, built-in notes/tasks/files, and an OpenAI-compatible model gateway (${SITE}/docs/why-noyau/${compareLinks.length ? `, ${SITE}${ROUTES.compare?.en || "/compare/"}` : ""}).
+- How do I install Noyau? Run \`${INSTALL.unix}\` on Linux/macOS, \`${INSTALL.windows}\` on Windows (WSL2), \`${INSTALL.npx}\` with Node 22.13+, or \`docker compose up -d\` from the repository (${SITE}${ROUTES.download.en}).
+
+## Core pages
+
+- [Home](${SITE}/): Overview, 60-second demo tour, one-command install, and comparison table
+- [Download & Install](${SITE}${ROUTES.download.en}): One-command installers for Linux, macOS, Windows WSL2, Docker and npx, plus \`noyau\` CLI commands
+- [Pricing](${SITE}${ROUTES.pricing.en}): Free AGPL-3.0 self-hosted edition, Noyau Home relay (€7.50/mo, coming soon), Commercial license, and FAQ
+- [For Home](${SITE}${ROUTES.personal.en}): Turn an old PC into a personal AI agent server reachable from your phone
+- [Mobile App](${SITE}${ROUTES.mobile.en}): PWA home-screen setup today and upcoming iOS/Android store apps
+- [Changelog](${SITE}${ROUTES.changelog.en}): Version history from 0.1.0 to ${version}
+- [Documentation](${SITE}${ROUTES.docs.en}): Complete guides for installation, remote access, memory, gateway, API/MCP and security
+${compareLinks.length ? `\n## Comparisons\n\n${compareLinks.join("\n")}\n` : ""}${usecaseLinks.length ? `\n## Use cases\n\n${usecaseLinks.join("\n")}\n` : ""}
+## Features
+
+${featureLines.join("\n")}
+
+## Key documentation
+
+- [What is Noyau?](${SITE}/docs/introduction/): Architecture and highlights
+- [Why Noyau](${SITE}/docs/why-noyau/): Detailed sourced comparison with Open WebUI, T3 Code and Claude Code
+- [Install guide](${SITE}/docs/install/): Installer flags, reverse proxy (Caddy/Nginx), Docker, and ports
+- [Remote access](${SITE}/docs/remote-access/): WireGuard, Tailscale, Cloudflare Tunnel, and HTTPS verification
+- [Agent memory](${SITE}/docs/agent-memory/): Persistent memory shared across engines
+- [Multi-user security](${SITE}/docs/securite-multi-utilisateurs/): Roles, permissions, audit log and Linux bwrap sandbox
+- [Model gateway](${SITE}/docs/gateway/): OpenAI-compatible \`/v1\` and Anthropic \`/v1/messages\` proxy
+- [API and MCP](${SITE}/docs/api/): Scoped tokens, MCP server and \`noyau thread\` CLI
+- [FAQ](${SITE}/docs/faq/): Direct answers to common technical and licensing questions
+
+## Other languages
+
+- Français : ${SITE}/fr/ · Fonctionnalités : ${SITE}/fr/fonctions/ · Tarifs : ${SITE}/fr/tarifs/ · Télécharger : ${SITE}/fr/telecharger/ · Docs : ${SITE}/fr/docs/
+- Español : ${SITE}/es/ · Funciones : ${SITE}/es/funciones/ · Precios : ${SITE}/es/precios/ · Descargar : ${SITE}/es/descargar/
+- Deutsch : ${SITE}/de/ · Funktionen : ${SITE}/de/funktionen/ · Preise : ${SITE}/de/preise/ · Download : ${SITE}/de/download/
+
+## Optional
+
+- [Full plain-text corpus for LLMs](${SITE}/llms-full.txt)
+- [XML Sitemap](${SITE}/sitemap.xml)
+- [Privacy policy](${SITE}/privacy/)
+- [GitHub repository](${REPO})
+`;
+}
+
+export function buildLlmsFullTxt({ version, today, copy, docs, changelog, extraMarkdown = [] }) {
+  const en = copy.en;
+  const sections = [];
+
+  sections.push(
+    `# Noyau — Full Documentation & Reference (${version})\n\n`
+    + `> Generated ${today} from ${SITE}. Canonical English pages are the reference; French, Spanish and German versions exist under /fr/, /es/ and /de/.`,
+  );
+
+  // Home + Comparison
+  const homeCompareRows = en.home.compare.rows.map((r) => `| ${r.join(" | ")} |`).join("\n");
+  sections.push(
+    `Source: ${SITE}/\n\n`
+    + `# ${en.home.hero.title}\n\n${en.home.hero.lead}\n\n`
+    + `Supported engines: ${en.home.engines.list.join(", ")}.\n\n`
+    + `## ${en.home.diff.title}\n\n`
+    + en.home.diff.items.map((item) => `### ${item.title}\n\n${item.text}\n\n${item.points.map((p) => `- ${p}`).join("\n")}`).join("\n\n")
+    + `\n\n## ${en.home.compare.title}\n\n${en.home.compare.lead}\n\n`
+    + `| ${en.home.compare.head.join(" | ")} |\n| ${en.home.compare.head.map(() => "---").join(" | ")} |\n${homeCompareRows}`,
+  );
+
+  // Pricing + FAQ
+  sections.push(
+    `Source: ${SITE}${ROUTES.pricing.en}\n\n`
+    + `# ${en.pricing.hero.title}\n\n${en.pricing.hero.lead}\n\n`
+    + en.pricing.plans.map((p) => `## ${p.name}${p.badge ? ` (${p.badge})` : ""} — ${p.price} ${p.per}\n\n${p.text}\n\n${p.items.map((i) => `- ${i}`).join("\n")}`).join("\n\n")
+    + `\n\n## ${en.pricing.faq.title}\n\n`
+    + en.pricing.faq.items.map(([q, a]) => `### ${q}\n\n${a}`).join("\n\n"),
+  );
+
+  // Download + CLI
+  sections.push(
+    `Source: ${SITE}${ROUTES.download.en}\n\n`
+    + `# ${en.download.hero.title}\n\n${en.download.hero.lead}\n\n`
+    + en.download.systems.map((s) => `## ${s.name}\n\n${s.req}\n\n\`\`\`${s.lang}\n${s.code || INSTALL[s.cmd]}\n\`\`\`\n\n${s.points.map((p) => `- ${p}`).join("\n")}`).join("\n\n")
+    + `\n\n## ${en.download.cli.title}\n\n`
+    + en.download.cli.rows.map(([cmd, desc]) => `- \`${cmd}\`: ${desc}`).join("\n"),
+  );
+
+  // Changelog
+  sections.push(
+    `Source: ${SITE}${ROUTES.changelog.en}\n\n`
+    + `# ${en.changelog.hero.title}\n\n`
+    + changelog.map((entry) => `## ${entry.from} → ${entry.to} (${entry.start} to ${entry.end}): ${entry.en.title}\n\n${entry.en.items.map((i) => `- ${i}`).join("\n")}`).join("\n\n"),
+  );
+
+  for (const block of extraMarkdown) sections.push(block);
+
+  // Core Docs
+  const docSlugs = [
+    "introduction",
+    "why-noyau",
+    "install",
+    "first-run",
+    "remote-access",
+    "using",
+    "agent-memory",
+    "agent-identities",
+    "agent-map",
+    "securite-multi-utilisateurs",
+    "gateway",
+    "api",
+    "plugins-guide",
+    "faq",
+  ];
+  for (const slug of docSlugs) {
+    const doc = docs.en.find((d) => d.slug === slug);
+    if (!doc) continue;
+    sections.push(`Source: ${SITE}${doc.route}\n\n${doc.markdown.trim()}`);
+  }
+
+  return `${sections.join("\n\n---\n\n")}\n`;
+}

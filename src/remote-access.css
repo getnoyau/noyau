@@ -1,0 +1,53 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.nyra-tabs button, .nyra-copy, .nyra-chip { font-family: inherit; font-size: inherit; cursor: pointer; }
+.nyra code { font-family: var(--ny-font-mono); font-size: var(--ny-text-xs); }
+.nyra-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--ny-space-1); padding: var(--ny-space-1); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface); }
+.nyra-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: var(--ny-space-2); min-width: 0; height: 40px; padding: 0 var(--ny-space-2); border: 0; border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text-muted); font-weight: var(--ny-weight-medium); }
+.nyra-tabs button:hover { color: var(--ny-text); background: var(--ny-surface-hover); }
+.nyra-tabs button[aria-selected="true"] { background: var(--ny-accent-soft); color: var(--ny-text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ny-accent) 40%, transparent); }
+.nyra-panel { display: flex; flex-direction: column; gap: var(--ny-space-3); }
+.nyra-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--ny-space-3); }
+.nyra-field { display: flex; flex-direction: column; gap: var(--ny-space-1); min-width: 0; margin: 0; font-weight: inherit; }
+.nyra .nyra-field :is(input, select), .nyra .nyra-keys textarea { margin: 0; }
+.nyra-field > span { color: var(--ny-text-muted); font-size: var(--ny-text-xs); font-weight: var(--ny-weight-medium); }
+.nyra .nyra-field input { font-family: var(--ny-font-mono); }
+.nyra-field input[aria-invalid="true"] { border-color: var(--ny-state-error); }
+.nyra-bad { color: var(--ny-state-error); font-size: var(--ny-text-2xs); }
+.nyra-chip { align-self: flex-start; min-height: 40px; padding: 0 var(--ny-space-3); border: 1px dashed var(--ny-border); border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text-muted); font-size: var(--ny-text-xs); text-align: left; overflow-wrap: anywhere; }
+.nyra-chip:hover { color: var(--ny-text); border-style: solid; }
+.nyra-command { display: flex; flex-direction: column; gap: var(--ny-space-1); }
+.nyra-command-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--ny-space-2); }
+.nyra-command-head strong { font-weight: var(--ny-weight-medium); }
+.nyra-command-head small { color: var(--ny-text-muted); font-size: var(--ny-text-2xs); }
+.nyra-command-line { display: flex; align-items: stretch; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-surface); overflow: hidden; }
+.nyra-command-line code { flex: 1; min-width: 0; padding: var(--ny-space-2) var(--ny-space-3); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
+.nyra-copy { display: inline-flex; flex: none; align-items: center; gap: var(--ny-space-1); min-width: 40px; min-height: 40px; padding: 0 var(--ny-space-3); border: 0; border-left: 1px solid var(--ny-border); background: transparent; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.nyra-copy:hover { background: var(--ny-surface-hover); color: var(--ny-text); }
+.nyra-note { display: flex; flex-direction: column; gap: var(--ny-space-2); margin: 0; padding: var(--ny-space-2) var(--ny-space-3); border-radius: var(--ny-radius-md); background: var(--ny-surface); color: var(--ny-text-muted); line-height: 1.45; }
+.nyra-note p { margin: 0; }
+.nyra-note.warn { background: var(--ny-warning-surface); color: var(--ny-text); }
+.nyra-note.bad { background: var(--ny-error-surface); color: var(--ny-text); }
+.nyra-note .ny-btn { align-self: flex-start; }
+.nyra-meta { margin: 0; color: var(--ny-text-muted); }
+.nyra-check { display: flex; align-items: center; gap: var(--ny-space-2); min-height: 40px; color: var(--ny-text-muted); cursor: pointer; }
+.nyra-check input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--ny-accent); }
+.nyra-keys { border-top: 1px solid var(--ny-border-subtle); padding-top: var(--ny-space-2); }
+.nyra-keys summary { display: flex; align-items: center; gap: var(--ny-space-2); min-height: 40px; color: var(--ny-text-muted); cursor: pointer; list-style: none; }
+.nyra-keys summary::-webkit-details-marker { display: none; }
+.nyra-keys[open] summary { color: var(--ny-text); }
+.nyra-keys p { margin: 0 0 var(--ny-space-2); color: var(--ny-text-muted); line-height: 1.45; }
+.nyra .nyra-keys textarea { min-height: 64px; font-family: var(--ny-font-mono); }
+.nyra-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ny-space-2); margin-top: var(--ny-space-2); }
+.nyra-status { font-size: var(--ny-text-xs); }
+.nyra-status.ok { color: var(--ny-state-available); }
+.nyra-status.bad { color: var(--ny-state-error); }
+/* Body of a <Modal className="nyra">. */
+.nyra .ny-modal-body { display: flex; flex-direction: column; gap: var(--ny-space-3); }
+.nyra .ny-modal-body > * { margin: 0; }
+.nyra .ny-modal-desc code { font-family: var(--ny-font-mono); font-size: var(--ny-text-xs); }
+.nyra-primary { min-height: 40px; }
+@media (max-width: 759px) {
+  .nyra-grid { grid-template-columns: 1fr; }
+  .nyra-tabs button { height: 44px; }
+  .nyra-note .ny-btn { align-self: stretch; }
+}

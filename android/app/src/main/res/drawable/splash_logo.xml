@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Écran de lancement Android 12+ : zone de 240 dp (cercle visible de 160 dp), logo de 56 dp centré puis remonté de 32 dp,
+     comme le pré-démarrage web (public/boot-fallback.js). Dessin : public/icon.svg sans sa tuile. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="240dp"
+    android:height="240dp"
+    android:viewportWidth="240"
+    android:viewportHeight="240">
+    <group
+        android:scaleX="0.16666667"
+        android:scaleY="0.16666667"
+        android:translateX="77.333333"
+        android:translateY="45.333333">
+        <path
+            android:fillColor="#b8ff5e"
+            android:pathData="M192,256a64,64 0 1,0 128,0a64,64 0 1,0 -128,0z" />
+        <group
+            android:pivotX="256"
+            android:pivotY="256"
+            android:rotation="-35">
+            <path
+                android:strokeColor="#b8ff5e"
+                android:strokeWidth="32"
+                android:strokeLineCap="round"
+                android:pathData="M256,108a148,148 0 0,1 128,222" />
+            <path
+                android:strokeColor="#b8ff5e"
+                android:strokeWidth="32"
+                android:strokeLineCap="round"
+                android:pathData="M256,404a148,148 0 0,1 -128,-222" />
+        </group>
+    </group>
+</vector>

@@ -1,0 +1,25 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Serveur : libellé à gauche, champ dans une colonne fixe à droite ; toutes les lignes s'alignent. */
+.nysrv { display: grid; gap: 0; }
+.nysrv-field { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 260px); align-items: center; gap: var(--ny-space-2) var(--ny-space-6); min-height: 64px; padding: var(--ny-space-3) var(--ny-settings-pad, var(--ny-space-5)); border-bottom: 1px solid var(--ny-border); }
+.nysrv-label { display: grid; gap: 3px; min-width: 0; }
+.nysrv-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ny-space-2); }
+.nysrv-title :is(label, strong) { font-weight: var(--ny-weight-medium); color: var(--ny-text); }
+.nysrv-label small { color: var(--ny-text-muted); font-size: var(--ny-text-xs); line-height: 1.45; }
+.nysrv-env { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: var(--ny-radius-pill); background: var(--ny-surface-raised); color: var(--ny-text-muted); font-size: var(--ny-text-2xs, 11px); white-space: nowrap; cursor: help; }
+.settings-page .nysrv-field input:not([type="checkbox"]) { width: 100%; height: 34px; padding: 0 var(--ny-space-3); font-family: var(--ny-font-mono, ui-monospace, monospace); font-size: var(--ny-text-sm); }
+.nysrv-field input:disabled { opacity: .7; cursor: not-allowed; }
+.settings-page .nysrv-check > .ny-switch.ny-switch { justify-self: end; margin: 0; }
+.nysrv-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-4); min-height: 60px; padding: var(--ny-space-3) var(--ny-settings-pad, var(--ny-space-5)); }
+.nysrv-status { min-width: 0; }
+.nysrv-note, .nysrv-error { margin: 0; font-size: var(--ny-text-xs); line-height: 1.45; color: var(--ny-text-muted); }
+.nysrv-error { color: var(--ny-state-error); }
+.nysrv-link { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; }
+.settings-page .nyadm .nysrv-actions .nyadm-primary { min-width: 128px; min-height: 36px; justify-content: center; }
+@media (max-width: 759px) {
+  .nysrv-field { grid-template-columns: minmax(0, 1fr); padding: var(--ny-space-3) var(--ny-space-4); }
+  .nysrv-check { grid-template-columns: minmax(0, 1fr) auto; }
+  .settings-page .nysrv-field input:not([type="checkbox"]) { height: 44px; }
+  .nysrv-actions { flex-direction: column; align-items: stretch; padding: var(--ny-space-3) var(--ny-space-4); }
+  .settings-page .nyadm .nysrv-actions .nyadm-primary { width: 100%; min-height: 44px; }
+}

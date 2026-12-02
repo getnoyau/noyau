@@ -1,0 +1,50 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Alias de thème selon docs/design-brief.md. Noyau sombre : noir pur, surfaces à +3/+6 % de blanc, bordures blanches à 8 %.
+   Clair (data-theme="light") : canevas quasi blanc, cartes blanches, bordures zinc-200. Un seul accent : le vert Noyau. */
+:root[data-theme="noyau"] {
+  color-scheme: dark;
+  --bg: #000000;
+  --surface: #0f0f0f;
+  --surface-2: #171717;
+  --line: rgb(255 255 255 / 8%);
+  --muted: #a1a1a1;
+  --text: #ededed;
+  --green: #b8ff5e;
+  --orange: #f5a524;
+  --red: #f87171;
+  --blue: #60a5fa;
+  --violet: #a78bfa;
+  background: var(--bg);
+  color: var(--text);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #fafafa;
+  --surface: #ffffff;
+  --surface-2: #f4f4f5;
+  --line: #e4e4e7;
+  --muted: #71717a;
+  --text: #18181b;
+  --green: #3f7d12;
+  --orange: #b45309;
+  --red: #dc2626;
+  --blue: #2563eb;
+  --violet: #7c3aed;
+  background: var(--bg);
+  color: var(--text);
+}
+
+/* Plus de halo coloré animé derrière l'interface : le canevas reste uni. */
+:root[data-theme="noyau"] body::before,
+:root[data-theme="light"] body::before,
+:root[data-theme="noyau"] body::after,
+:root[data-theme="light"] body::after { display: none; }
+
+:root[data-theme="light"] .favorite-star { color: #b45309; }
+:root[data-theme="light"] .budget-kind-badge.subscription { color: #0369a1; }
+:root[data-theme="light"] .budget-kind-badge.recurring { color: #b45309; }
+/* Clair : texte blanc sur le vert foncé (≈5:1) ; survol assombri au lieu du vert vif, et seulement avec une vraie souris (pas collé après un appui). */
+:root[data-theme="light"] .primary { color: #ffffff; }
+:root[data-theme="light"] .primary:hover { background: var(--green); }
+@media (hover: hover) { :root[data-theme="light"] .primary:hover:not(:disabled) { background: #366c0f; } }

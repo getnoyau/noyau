@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Charge légère sur un vrai serveur : la version longue (10 min, mesure de fuite) est scripts/load-soak.mjs.
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import { performance } from "node:perf_hooks";
+import WebSocket from "ws";
+import { ATLAS, hasTmux, request, startServer } from "./test-support/real-server.js";
+
+const fds = async (pid) => (await fs.readdir(`/proc/${pid}/fd`)).length;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test("charge légère : connexions en rafale, gros envoi, 50 WebSocket, descripteurs rendus", { skip: !hasTmux && "tmux absent" }, async (t) => {
+  const { port, pid, master, alex } = await startServer(t);
+
+  // 30 connexions simultanées : toutes acceptées, et une requête ordinaire n'attend pas la fin de la rafale.
+  const started = performance.now();
+  const burst = Promise.all(Array.from({ length: 30 }, () => request(port, "", "POST", "/api/auth", { json: { identifier: "sam", password: "motdepasse-test-1" } })));
+  await sleep(20);
+  const pingStarted = performance.now();
+  assert.equal((await alex("GET", "/api/auth/session")).status, 200);
+  const ping = performance.now() - pingStarted;
+  const results = await burst;
+  const total = performance.now() - started;
+  assert.deepEqual([...new Set(results.map((result) => result.status))], [200]);
+  assert.ok(ping < total * 0.6, `requête bloquée par la rafale : ${Math.round(ping)} ms sur ${Math.round(total)} ms`);
+
+  const content = Buffer.alloc(20 * 1048576, 1);
+  const uploaded = await request(port, master, "POST", `/api/projects/${ATLAS}/files`, { form: { file: { name: "charge.bin", content } } });
+  assert.equal(uploaded.status, 201);
+  assert.equal(uploaded.data.file.size, content.length);
+  assert.equal((await request(port, master, "DELETE", `/api/projects/${ATLAS}/files/${encodeURIComponent(uploaded.data.file.name)}`)).status, 204);
+
+  const session = await alex("POST", "/api/sessions", { json: { assistant: "shell", name: "Charge" } });
+  assert.equal(session.status, 201);
+  await sleep(500);
+  const before = await fds(pid);
+  const sockets = await Promise.all(Array.from({ length: 50 }, () => new Promise((resolve) => {
+    const socket = new WebSocket(`wss://127.0.0.1:${port}/ws/terminal/${session.data.session.id}`, { rejectUnauthorized: false, headers: { authorization: `Bearer ${master}`, origin: `https://127.0.0.1:${port}` } });
+    const timer = setTimeout(() => resolve({ socket, ok: false }), 15_000);
+    socket.once("message", () => { clearTimeout(timer); resolve({ socket, ok: true }); });
+    socket.once("error", () => { clearTimeout(timer); resolve({ socket, ok: false }); });
+  })));
+  assert.equal(sockets.filter((entry) => entry.ok).length, 50);
+  assert.ok(await fds(pid) >= before + 50, "chaque WebSocket tient un descripteur");
+  await Promise.all(sockets.map(({ socket }) => new Promise((resolve) => { socket.once("close", resolve); socket.close(); })));
+  let after = await fds(pid);
+  for (let tries = 0; tries < 20 && after > before + 3; tries += 1) { await sleep(250); after = await fds(pid); }
+  assert.ok(after <= before + 3, `descripteurs non rendus : ${before} avant, ${after} après`);
+});

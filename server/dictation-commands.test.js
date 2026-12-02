@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import test from "node:test";
+import assert from "node:assert/strict";
+import { DICTATION_COMMANDS, parseDictation } from "./dictation-commands.js";
+
+const sends = (text, language) => parseDictation(text, language);
+
+test("every UI language has a send command table", () => {
+  for (const language of ["fr", "en", "es", "de"]) assert.ok(DICTATION_COMMANDS[language]?.send.length, language);
+});
+
+test("fr: a trailing send word sends and is not written", () => {
+  assert.deepEqual(sends("corrige le test du panier envoie", "fr"), { text: "corrige le test du panier", send: true });
+  assert.deepEqual(sends("relance la compilation envoie le message", "fr"), { text: "relance la compilation", send: true });
+  assert.deepEqual(sends("Envoie", "fr"), { text: "", send: true });
+  assert.deepEqual(sends("envoyer", "fr"), { text: "", send: true });
+  assert.deepEqual(sends("c'est bon envoie-le", "fr"), { text: "c'est bon", send: true });
+});
+
+test("fr: the word inside a sentence is written as is", () => {
+  for (const text of ["je vais envoyer un mail à Paul", "envoie un mail à Paul", "je vais envoyer", "il faut que je l'envoie", "tu dois l'envoyer", "prépare le message et envoie", "je ne veux pas envoyer", "le fichier que je t'envoie"]) {
+    assert.deepEqual(sends(text, "fr"), { text, send: false }, text);
+  }
+});
+
+test("en: a trailing send word sends", () => {
+  assert.deepEqual(sends("fix the checkout test send", "en"), { text: "fix the checkout test", send: true });
+  assert.deepEqual(sends("rerun the build send it", "en"), { text: "rerun the build", send: true });
+  assert.deepEqual(sends("Send", "en"), { text: "", send: true });
+});
+
+test("en: mid-sentence or bound send is written", () => {
+  for (const text of ["send an email to Paul", "I will send", "I'll send", "we need to send", "don't send", "draft it and send", "remember to send it"]) {
+    assert.deepEqual(sends(text, "en"), { text, send: false }, text);
+  }
+});
+
+test("es: a trailing send word sends", () => {
+  assert.deepEqual(sends("arregla la prueba del carrito envía", "es"), { text: "arregla la prueba del carrito", send: true });
+  assert.deepEqual(sends("vuelve a compilar envía el mensaje", "es"), { text: "vuelve a compilar", send: true });
+  assert.deepEqual(sends("Enviar", "es"), { text: "", send: true });
+});
+
+test("es: mid-sentence or bound send is written", () => {
+  for (const text of ["envía un correo a Pablo", "voy a enviar", "tengo que enviar", "quiero enviar", "no envíes", "lo vas a enviar"]) {
+    assert.deepEqual(sends(text, "es"), { text, send: false }, text);
+  }
+});
+
+test("de: only a standalone command sends (the verb comes last in German sentences)", () => {
+  assert.deepEqual(sends("Senden", "de"), { text: "", send: true });
+  assert.deepEqual(sends("abschicken", "de"), { text: "", send: true });
+  assert.deepEqual(sends("Nachricht senden", "de"), { text: "", send: true });
+  for (const text of ["ich werde die Mail senden", "bitte den Bericht an Paul senden", "sende die Datei an Paul", "du musst das abschicken"]) {
+    assert.deepEqual(sends(text, "de"), { text, send: false }, text);
+  }
+});
+
+test("unknown language falls back to French words", () => {
+  assert.equal(sends("teste envoie", "pt").send, true);
+});
+
+test("nothing to recognise: text kept, no send", () => {
+  assert.deepEqual(sends("bonjour", "fr"), { text: "bonjour", send: false });
+  assert.deepEqual(sends("", "fr"), { text: "", send: false });
+});

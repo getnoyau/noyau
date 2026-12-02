@@ -1,0 +1,35 @@
+  13
+  14
+  15
+  16
+  17
+  18
+  19
+  20
+  21
+  22
+  23
+  24
+  25
+  26
+  27
+  28
+  29
+  30
+  31
+  32
+  33
+  34
+  35
+  36
+  37
+
+  ❯ /help                             Show help and available commands
+    /debug                            Turn on debug logging and investigate problems
+    /team-onboarding                  Help teammates ramp on Claude Code with a guide from your usage
+    /google-workspace                 Read this before the first Google Drive, Docs, Sheets or Slides
+                                      connector call whenever the task creates or changes a Google file. Us…
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ /hel
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

@@ -1,0 +1,10 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Barre du bas et feuilles : src/mobile/mobile.css. Ici, seulement les retraits des pages historiques sous la barre. */
+@media (max-width: 759px) {
+ .page { padding-left: 16px; padding-right: 16px; }
+ .calendar-page .calendar-view-hero-card { padding: 20px 16px; border-radius: 18px; }
+ .calendar-page .calendar-hero-stats { gap: 8px; flex-wrap: wrap; }
+ body:has(.ny-dock:not(.keyboard-hidden):not(.in-thread)) .finance-agent-dock { bottom: calc(64px + env(safe-area-inset-bottom)); }
+ body:has(.ny-dock:not(.keyboard-hidden):not(.in-thread)) .has-finance-dock { padding-bottom: calc(185px + env(safe-area-inset-bottom)); }
+}
+.workspace-avatar > .agent-icon, .workspace-project-icon > .agent-icon { width: 100%; height: 100%; border-radius: inherit; }

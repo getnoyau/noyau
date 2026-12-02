@@ -1,0 +1,32 @@
+{
+  "manifestVersion": 1,
+  "id": "noyau-groceries",
+  "name": "Courses",
+  "version": "1.0.0",
+  "description": "Recettes, liste de courses et prix des magasins.",
+  "author": {
+    "name": "Noyau"
+  },
+  "license": "AGPL-3.0-only",
+  "noyau": ">=0.228.0",
+  "availability": "members",
+  "icon": "icon.svg",
+  "categories": [
+    "maison"
+  ],
+  "permissions": [
+    "notifications"
+  ],
+  "contributes": {
+    "views": [
+      {
+        "id": "groceries",
+        "title": "Courses",
+        "subtitle": "À cuisiner, à aimer, à économiser",
+        "icon": "basket",
+        "nav": "sidebar",
+        "kind": "builtin"
+      }
+    ]
+  }
+}

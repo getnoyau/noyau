@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { test, expect } from "@playwright/test";
+import { CASES } from "./overlay-cases.mjs";
+import { watchOverlays, findOverlay, overlayIssues, isOverlayOpen, clickOutside, auditOverlay } from "./overlay-probe.mjs";
+
+// Every popup of the demo (dialogs, sheets, menus, popovers, palette): on screen, never under the bottom bar,
+// scrolls inside, focus inside, primary action placed right, closes on Escape and on a click outside. Audit docs/audits/ergo-dialogues.md.
+const SHOTS = process.env.NOYAU_SHOTS_DIR;
+test.use({ serviceWorkers: "block" });
+test.describe.configure({ mode: "parallel", timeout: 90_000 });
+
+const RUNS = [
+  { width: 1280, height: 860, tag: "desktop", theme: "noyau", lang: "fr" },
+  { width: 1280, height: 860, tag: "desktop", theme: "light", lang: "fr" },
+  { width: 390, height: 844, tag: "phone", theme: "noyau", lang: "fr" },
+  { width: 390, height: 844, tag: "phone", theme: "light", lang: "fr" },
+  { width: 1280, height: 860, tag: "desktop", theme: "noyau", lang: "en" },
+  { width: 1280, height: 860, tag: "desktop", theme: "light", lang: "en" },
+  { width: 390, height: 844, tag: "phone", theme: "noyau", lang: "en" },
+  { width: 390, height: 844, tag: "phone", theme: "light", lang: "en" },
+];
+
+const focusInside = (page) => page.evaluate(() => { const el = document.querySelector("[data-probe=overlay]"); const a = document.activeElement; return Boolean(el && a && (el === a || el.contains(a))); });
+
+// The help panel's screen-reader-only status text is clipped on purpose.
+const IGNORE = [".ny-guide-sr"];
+
+async function openCase(page, c, phone) {
+  await page.goto(`/?demo=1${c.url}`);
+  await page.waitForFunction(() => window.__noyauMounted, null, { timeout: 30_000 });
+  await page.waitForTimeout(1200);
+  await watchOverlays(page);
+  await c.open(page, phone);
+  if (c.then) await c.then(page, phone);
+  await page.waitForTimeout(400);
+  return findOverlay(page, c.selector);
+}
+
+for (const run of RUNS) {
+  const phone = run.width < 760;
+  test.describe(`${run.tag} · ${run.theme} · ${run.lang}`, () => {
+    test.use({ viewport: { width: run.width, height: run.height }, isMobile: phone, hasTouch: phone, locale: run.lang === "en" ? "en-US" : "fr-FR" });
+    test.beforeEach(async ({ page }) => {
+      await page.addInitScript(({ theme, lang }) => {
+        localStorage.setItem("noyau:lang", lang); localStorage.setItem("noyau:theme", theme); localStorage.setItem("noyau:demo-theme", theme);
+        localStorage.setItem("noyau:demo", "1"); localStorage.setItem("noyau:guide", JSON.stringify({ tourDone: true, tourSeen: true }));
+      }, run);
+    });
+    for (const c of CASES) {
+      if (c.only && c.only !== run.tag) continue;
+      test(`${c.name}`, async ({ page }) => {
+        const errors = [];
+        page.on("pageerror", (error) => errors.push(error.message));
+        const info = await openCase(page, c, phone);
+        expect(info, `${c.name} opens`).not.toBeNull();
+        expect(await overlayIssues(page, { phone, menu: c.menu, keyboardOnly: c.keyboardOnly })).toEqual([]);
+        expect(await auditOverlay(page, { phone, ignore: IGNORE })).toEqual([]);
+        if (SHOTS) await page.screenshot({ path: `${SHOTS}/${c.name}-${run.tag}-${run.theme}-${run.lang}.png` });
+        // A window keeps the keyboard inside: Tab and Shift+Tab cycle through its controls only.
+        if (!c.menu) for (const key of [...Array(12).fill("Tab"), "Shift+Tab", "Shift+Tab", "Shift+Tab"]) {
+          await page.keyboard.press(key);
+          expect(await focusInside(page), `${key} keeps focus inside`).toBe(true);
+        }
+        await page.keyboard.press("Escape");
+        await expect.poll(() => isOverlayOpen(page), { message: "Escape closes" }).toBe(false);
+        // Focus comes back to the page (the control that opened it), never lost on <body>.
+        if (!c.menu && !phone && !c.noOpener) await expect.poll(() => page.evaluate(() => Boolean(document.activeElement && document.activeElement !== document.body)), { message: "focus returns" }).toBe(true);
+        const again = await openCase(page, c, phone);
+        expect(again, `${c.name} opens again`).not.toBeNull();
+        // A full-screen phone sheet has no outside to click: Escape and its close button cover it.
+        const fullScreen = again.rect.width >= again.vw - 2 && again.rect.height >= again.vh - 2;
+        if (await clickOutside(page)) await expect.poll(() => isOverlayOpen(page), { message: "a click outside closes" }).toBe(false);
+        else expect(fullScreen, "only a full-screen panel has no outside").toBe(true);
+        expect(errors).toEqual([]);
+      });
+    }
+  });
+}

@@ -1,0 +1,15 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Le dessin (épaisseurs, bouchons ronds, traînée, halo) est dans le SVG de src/noyau-souffle.js : ne pas le surcharger ici. */
+.ny-loader { display: inline-block; flex: none; width: var(--ny-loader-size, 40px); height: var(--ny-loader-size, 40px); color: var(--green, #b8ff5e); }
+:root[data-theme="light"] .ny-loader { --ny-halo: .45; }
+
+.ny-loading { display: grid; justify-items: center; align-content: center; gap: 12px; margin: auto; padding: 24px 16px; text-align: center; }
+.ny-loading-label { color: var(--muted, #8a938d); font-size: 12px; line-height: 1.4; letter-spacing: .1px; }
+.ny-loading.is-overlay { position: absolute; inset: 0; z-index: 2; margin: 0; background: var(--ny-loading-bg, var(--bg, #0a0d0c)); }
+.ny-loading.is-done .ny-loading-label { opacity: 0; transition: opacity .2s ease; }
+/* Fondu une fois les orbites posées (fin de 0,8 s) : le contenu arrivé dessous apparaît. */
+.ny-loading.is-overlay.is-done { pointer-events: none; animation: ny-loading-out .2s cubic-bezier(.4, 0, 1, 1) .66s forwards; }
+@keyframes ny-loading-out { to { opacity: 0; } }
+.ny-loading.is-deferred { min-height: 160px; animation: ny-loading-in .18s ease .2s both; }
+@keyframes ny-loading-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ny-loading.is-overlay.is-done { animation-delay: .2s; } }

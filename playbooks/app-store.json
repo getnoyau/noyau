@@ -1,0 +1,444 @@
+{
+  "id": "app-store",
+  "version": 1,
+  "icon": "rocket",
+  "level": "full",
+  "category": "launch",
+  "cover": "app-store.webp",
+  "duration": { "fr": "2 à 4 jours", "en": "2 to 4 days", "es": "2 a 4 días", "de": "2 bis 4 Tage" },
+  "services": ["apple", "stripe", "cloudflare"],
+  "author": "Noyau",
+  "license": "MIT",
+  "title": { "fr": "Publier sur l'App Store", "en": "Ship to the App Store", "es": "Publicar en el App Store", "de": "Im App Store veröffentlichen" },
+  "summary": { "fr": "Ton app iOS sur l'App Store, abonnements et notifications de paiement compris.", "en": "Your iOS app on the App Store, subscriptions and payment notifications included.", "es": "Tu app de iOS en el App Store, con suscripciones y notificaciones de pago.", "de": "Deine iOS-App im App Store, inklusive Abos und Zahlungsbenachrichtigungen." },
+  "goal": { "fr": "Une version de l'app soumise à la revue d'Apple, achats vérifiés côté serveur.", "en": "An app version submitted to Apple's review, with purchases verified on the server.", "es": "Una versión de la app enviada a la revisión de Apple, con compras verificadas en el servidor.", "de": "Eine App-Version bei Apple zur Prüfung eingereicht, Käufe serverseitig geprüft." },
+  "done": { "fr": "Build validé dans TestFlight, fiche App Store complète et soumission envoyée.", "en": "Build approved in TestFlight, complete App Store listing and submission sent.", "es": "Build validada en TestFlight, ficha del App Store completa y envío realizado.", "de": "Build in TestFlight freigegeben, App-Store-Eintrag vollständig und Einreichung abgeschickt." },
+  "stack": [
+    {
+      "label": "App Store Connect API",
+      "why": { "fr": "Identifiants, produits et builds sans clic.", "en": "Identifiers, products and builds without clicks.", "es": "Identificadores, productos y builds sin clics.", "de": "Identifier, Produkte und Builds ohne Klicks." }
+    },
+    {
+      "label": "Cloudflare",
+      "why": { "fr": "DNS, Workers pour la vérification des achats, routage des e-mails.", "en": "DNS, Workers for purchase verification, email routing.", "es": "DNS, Workers para verificar compras, enrutamiento de correo.", "de": "DNS, Workers für die Kaufprüfung, E-Mail-Weiterleitung." }
+    }
+  ],
+  "warnings": [
+    { "fr": "Création du compte, contrats, banque et bouton « Soumettre » restent à toi : tout est préparé.", "en": "Account creation, agreements, banking and the Submit button stay with you: everything is prepared.", "es": "La creación de la cuenta, los contratos, el banco y el botón «Enviar» quedan en tus manos: todo está preparado.", "de": "Kontoerstellung, Verträge, Bankdaten und der Button „Einreichen“ bleiben bei dir: alles ist vorbereitet." },
+    { "fr": "Mac obligatoire pour signer et envoyer le build : empêche sa mise en veille pendant l'envoi.", "en": "A Mac is required to sign and upload the build: keep it awake during the upload.", "es": "Hace falta un Mac para firmar y subir la build: evita que entre en reposo durante la subida.", "de": "Zum Signieren und Hochladen des Builds braucht es einen Mac: lass ihn während des Uploads nicht in den Ruhezustand gehen." }
+  ],
+  "stages": [
+    {
+      "id": "access",
+      "title": { "fr": "Accès", "en": "Access", "es": "Accesos", "de": "Zugänge" }
+    },
+    {
+      "id": "prepare",
+      "title": { "fr": "Préparation", "en": "Preparation", "es": "Preparación", "de": "Vorbereitung" }
+    },
+    {
+      "id": "review",
+      "title": { "fr": "Validation", "en": "Review", "es": "Validación", "de": "Prüfung" }
+    },
+    {
+      "id": "ship",
+      "title": { "fr": "Publication", "en": "Release", "es": "Publicación", "de": "Veröffentlichung" }
+    }
+  ],
+  "settings": [
+    {
+      "id": "billing",
+      "type": "choice",
+      "recommend": "store",
+      "question": { "fr": "Comment tes clients paient ?", "en": "How do your customers pay?", "es": "¿Cómo pagan tus clientes?", "de": "Wie zahlen deine Kunden?" },
+      "why": { "fr": "Pour un abonnement dans l'app, Apple l'exige et gère TVA et remboursements.", "en": "For an in-app subscription, Apple requires it and handles VAT and refunds.", "es": "Para una suscripción dentro de la app, Apple la exige y gestiona el IVA y los reembolsos.", "de": "Für ein In-App-Abo verlangt Apple es und kümmert sich um Mehrwertsteuer und Erstattungen." },
+      "options": [
+        {
+          "id": "store",
+          "services": ["apple"],
+          "label": { "fr": "Achats intégrés Apple", "en": "Apple in-app purchases", "es": "Compras integradas de Apple", "de": "In-App-Käufe von Apple" }
+        },
+        {
+          "id": "stripe",
+          "services": ["stripe"],
+          "label": { "fr": "Stripe, hors de l'app", "en": "Stripe, outside the app", "es": "Stripe, fuera de la app", "de": "Stripe, außerhalb der App" }
+        },
+        {
+          "id": "none",
+          "services": [],
+          "label": { "fr": "App gratuite", "en": "Free app", "es": "App gratuita", "de": "Kostenlose App" }
+        }
+      ]
+    },
+    {
+      "id": "dns",
+      "type": "choice",
+      "recommend": "cloudflare",
+      "question": { "fr": "Où est ton domaine ?", "en": "Where is your domain?", "es": "¿Dónde está tu dominio?", "de": "Wo liegt deine Domain?" },
+      "why": { "fr": "Cloudflare donne DNS, e-mails et serveur de vérification dans un seul jeton.", "en": "Cloudflare gives DNS, email and the verification server in a single token.", "es": "Cloudflare da DNS, correo y el servidor de verificación con un solo token.", "de": "Cloudflare liefert DNS, E-Mail und den Prüfserver mit einem einzigen Token." },
+      "options": [
+        {
+          "id": "cloudflare",
+          "services": ["cloudflare"],
+          "label": { "fr": "Cloudflare", "en": "Cloudflare", "es": "Cloudflare", "de": "Cloudflare" }
+        },
+        {
+          "id": "other",
+          "services": [],
+          "label": { "fr": "Ailleurs, je gère", "en": "Elsewhere, I handle it", "es": "En otro sitio, me ocupo yo", "de": "Woanders, darum kümmere ich mich" }
+        }
+      ]
+    }
+  ],
+  "prerequisites": [
+    {
+      "id": "app",
+      "title": { "fr": "Le code de l'app dans le projet", "en": "The app code in the project", "es": "El código de la app en el proyecto", "de": "Der App-Code im Projekt" },
+      "detect": {
+        "files": ["ios", "app.json", "capacitor.config.ts", "capacitor.config.json", "pubspec.yaml"]
+      }
+    },
+    {
+      "id": "apple-account",
+      "title": { "fr": "Compte Apple Developer payé (99 $/an)", "en": "Paid Apple Developer account ($99/yr)", "es": "Cuenta de Apple Developer de pago (99 $/año)", "de": "Bezahltes Apple-Developer-Konto (99 $/Jahr)" },
+      "url": "https://developer.apple.com/programs/enroll/"
+    },
+    {
+      "id": "legal-pages",
+      "title": { "fr": "Pages publiques confidentialité et support", "en": "Public privacy and support pages", "es": "Páginas públicas de privacidad y soporte", "de": "Öffentliche Datenschutz- und Supportseiten" },
+      "detect": {
+        "files": ["docs/store/privacy.md", "public/privacy.html", "site/privacy.html"]
+      }
+    }
+  ],
+  "access": [
+    {
+      "id": "asc",
+      "service": "Apple",
+      "verify": "appstore",
+      "title": { "fr": "Clé API App Store Connect", "en": "App Store Connect API key", "es": "Clave API de App Store Connect", "de": "App-Store-Connect-API-Schlüssel" },
+      "url": "https://appstoreconnect.apple.com/access/integrations/api",
+      "scopes": [
+        { "fr": "Accès : Admin", "en": "Access: Admin", "es": "Acceso: Admin", "de": "Zugriff: Admin" },
+        { "fr": "Télécharger la clé .p8 (une seule fois)", "en": "Download the .p8 key (only once)", "es": "Descargar la clave .p8 (una sola vez)", "de": "Den .p8-Schlüssel herunterladen (nur einmal)" },
+        { "fr": "Noter Key ID et Issuer ID", "en": "Note the Key ID and Issuer ID", "es": "Anotar el Key ID y el Issuer ID", "de": "Key ID und Issuer ID notieren" }
+      ],
+      "tips": { "fr": "La clé .p8 ne se télécharge qu'une fois : dépose-la ici tout de suite.", "en": "The .p8 key downloads only once: drop it here right away.", "es": "La clave .p8 solo se descarga una vez: súbela aquí enseguida.", "de": "Der .p8-Schlüssel lässt sich nur einmal herunterladen: lege ihn sofort hier ab." },
+      "revokeUrl": "https://appstoreconnect.apple.com/access/integrations/api",
+      "fields": [
+        {
+          "name": "ASC_API_KEY_P8",
+          "role": "key",
+          "file": true,
+          "label": { "fr": "Fichier .p8", "en": ".p8 file", "es": "Archivo .p8", "de": ".p8-Datei" }
+        },
+        {
+          "name": "ASC_KEY_ID",
+          "role": "keyId",
+          "label": { "fr": "Key ID", "en": "Key ID", "es": "Key ID", "de": "Key ID" }
+        },
+        {
+          "name": "ASC_ISSUER_ID",
+          "role": "issuerId",
+          "label": { "fr": "Issuer ID", "en": "Issuer ID", "es": "Issuer ID", "de": "Issuer ID" }
+        },
+        {
+          "name": "APPLE_TEAM_ID",
+          "label": { "fr": "Team ID", "en": "Team ID", "es": "Team ID", "de": "Team ID" }
+        }
+      ]
+    },
+    {
+      "id": "iap",
+      "service": "Apple",
+      "verify": "appstore-iap",
+      "when": {
+        "billing": ["store"]
+      },
+      "title": { "fr": "Clé In-App Purchase (App Store Server API)", "en": "In-App Purchase key (App Store Server API)", "es": "Clave de compras integradas (App Store Server API)", "de": "In-App-Purchase-Schlüssel (App Store Server API)" },
+      "url": "https://appstoreconnect.apple.com/access/integrations/api/subs",
+      "scopes": [
+        { "fr": "Utilisateurs et accès › Intégrations › Achat intégré", "en": "Users and Access › Integrations › In-App Purchase", "es": "Usuarios y acceso › Integraciones › Compras integradas", "de": "Benutzer und Zugriff › Integrationen › In-App-Käufe" },
+        { "fr": "Générer une clé, télécharger le .p8 (une seule fois)", "en": "Generate a key, download the .p8 (only once)", "es": "Generar una clave y descargar el .p8 (una sola vez)", "de": "Einen Schlüssel erzeugen, die .p8 herunterladen (nur einmal)" },
+        { "fr": "Noter son Key ID ; l'Issuer ID est celui de la clé API", "en": "Note its Key ID; the Issuer ID is the API key's one", "es": "Anotar su Key ID; el Issuer ID es el de la clave API", "de": "Seine Key ID notieren; die Issuer ID ist die des API-Schlüssels" }
+      ],
+      "tips": { "fr": "Clé distincte de la clé API App Store Connect : c'est elle que demande la vérification des achats. Le test appelle une transaction fictive en sandbox : 404 veut dire que la clé est acceptée.", "en": "A key separate from the App Store Connect API key: purchase verification requires this one. The check asks for a fake sandbox transaction: 404 means the key is accepted.", "es": "Una clave distinta de la clave API de App Store Connect: la verificación de compras exige esta. La prueba pide una transacción ficticia en sandbox: 404 significa que la clave es aceptada.", "de": "Ein anderer Schlüssel als der App-Store-Connect-API-Schlüssel: die Kaufprüfung braucht genau diesen. Der Test fragt eine fiktive Sandbox-Transaktion ab: 404 heißt, der Schlüssel wird akzeptiert." },
+      "revokeUrl": "https://appstoreconnect.apple.com/access/integrations/api/subs",
+      "fields": [
+        {
+          "name": "IAP_KEY_P8",
+          "role": "key",
+          "file": true,
+          "label": { "fr": "Fichier .p8 In-App Purchase", "en": "In-App Purchase .p8 file", "es": "Archivo .p8 de compras integradas", "de": "In-App-Purchase-.p8-Datei" }
+        },
+        {
+          "name": "IAP_KEY_ID",
+          "role": "keyId",
+          "label": { "fr": "Key ID", "en": "Key ID", "es": "Key ID", "de": "Key ID" }
+        },
+        {
+          "name": "ASC_ISSUER_ID",
+          "role": "issuerId",
+          "optional": true,
+          "shared": true,
+          "label": { "fr": "Issuer ID (déjà donné avec la clé API)", "en": "Issuer ID (already given with the API key)", "es": "Issuer ID (ya indicado con la clave API)", "de": "Issuer ID (schon mit dem API-Schlüssel angegeben)" }
+        },
+        {
+          "name": "APP_BUNDLE_ID",
+          "role": "bundleId",
+          "label": { "fr": "Bundle ID de l'app", "en": "App bundle ID", "es": "Bundle ID de la app", "de": "Bundle ID der App" }
+        }
+      ]
+    },
+    {
+      "id": "stripe",
+      "service": "Stripe",
+      "verify": "stripe",
+      "when": {
+        "billing": ["stripe"]
+      },
+      "title": { "fr": "Clé restreinte Stripe", "en": "Stripe restricted key", "es": "Clave restringida de Stripe", "de": "Eingeschränkter Stripe-Schlüssel" },
+      "url": "https://dashboard.stripe.com/test/apikeys/create",
+      "scopes": [
+        { "fr": "Products : écriture", "en": "Products: write", "es": "Products: escritura", "de": "Products: Schreiben" },
+        { "fr": "Prices : écriture", "en": "Prices: write", "es": "Prices: escritura", "de": "Prices: Schreiben" },
+        { "fr": "Checkout Sessions : écriture", "en": "Checkout Sessions: write", "es": "Checkout Sessions: escritura", "de": "Checkout Sessions: Schreiben" },
+        { "fr": "Webhook Endpoints : écriture", "en": "Webhook Endpoints: write", "es": "Webhook Endpoints: escritura", "de": "Webhook Endpoints: Schreiben" },
+        { "fr": "Customer portal : écriture", "en": "Customer portal: write", "es": "Customer portal: escritura", "de": "Customer portal: Schreiben" }
+      ],
+      "tips": { "fr": "Commence en mode test ; la clé live se colle au lancement.", "en": "Start in test mode; the live key is pasted at launch.", "es": "Empieza en modo de prueba; la clave live se pega en el lanzamiento.", "de": "Beginne im Testmodus; der Live-Schlüssel wird beim Start eingefügt." },
+      "revokeUrl": "https://dashboard.stripe.com/apikeys",
+      "fields": [
+        {
+          "name": "STRIPE_SECRET_KEY",
+          "label": { "fr": "Clé rk_test_…", "en": "rk_test_… key", "es": "Clave rk_test_…", "de": "Schlüssel rk_test_…" }
+        }
+      ]
+    },
+    {
+      "id": "cloudflare",
+      "service": "Cloudflare",
+      "verify": "cloudflare",
+      "when": {
+        "dns": ["cloudflare"]
+      },
+      "title": { "fr": "Jeton API Cloudflare", "en": "Cloudflare API token", "es": "Token API de Cloudflare", "de": "Cloudflare-API-Token" },
+      "url": "https://dash.cloudflare.com/profile/api-tokens",
+      "scopes": [
+        { "fr": "Zone › DNS : Modifier", "en": "Zone › DNS: Edit", "es": "Zone › DNS: Edit", "de": "Zone › DNS: Edit" },
+        { "fr": "Compte › Workers Scripts : Modifier", "en": "Account › Workers Scripts: Edit", "es": "Account › Workers Scripts: Edit", "de": "Account › Workers Scripts: Edit" },
+        { "fr": "Compte › D1 : Modifier", "en": "Account › D1: Edit", "es": "Account › D1: Edit", "de": "Account › D1: Edit" },
+        { "fr": "Zone › Email Routing Rules : Modifier", "en": "Zone › Email Routing Rules: Edit", "es": "Zone › Email Routing Rules: Edit", "de": "Zone › Email Routing Rules: Edit" },
+        { "fr": "Compte › Email Routing Addresses : Modifier", "en": "Account › Email Routing Addresses: Edit", "es": "Account › Email Routing Addresses: Edit", "de": "Account › Email Routing Addresses: Edit" }
+      ],
+      "tips": { "fr": "Sans « Email Routing Addresses », l'agent ne peut pas ajouter l'adresse de destination.", "en": "Without “Email Routing Addresses”, the agent cannot add the destination address.", "es": "Sin «Email Routing Addresses», el agente no puede añadir la dirección de destino.", "de": "Ohne „Email Routing Addresses“ kann der Agent die Zieladresse nicht hinzufügen." },
+      "revokeUrl": "https://dash.cloudflare.com/profile/api-tokens",
+      "fields": [
+        {
+          "name": "CLOUDFLARE_API_TOKEN",
+          "label": { "fr": "Jeton", "en": "Token", "es": "Token", "de": "Token" }
+        }
+      ]
+    }
+  ],
+  "agents": [
+    {
+      "role": "release",
+      "match": ["release", "store", "mobile", "ios", "apple"],
+      "title": { "fr": "Publication", "en": "Release", "es": "Publicación", "de": "Veröffentlichung" },
+      "prompt": { "fr": "Tu prépares la publication de l'app sur l'App Store. Tu travailles par API, tu prépares tout ce qui revient au fondateur sans le faire à sa place.", "en": "You prepare the app's release on the App Store. You work through the APIs and prepare everything that belongs to the founder without doing it for them.", "es": "Preparas la publicación de la app en el App Store. Trabajas mediante las API y preparas todo lo que corresponde al fundador sin hacerlo en su lugar.", "de": "Du bereitest die Veröffentlichung der App im App Store vor. Du arbeitest über die APIs und bereitest alles vor, was beim Gründer liegt, ohne es für ihn zu erledigen." }
+    }
+  ],
+  "steps": [
+    {
+      "id": "asc-key",
+      "kind": "access",
+      "access": "asc",
+      "stage": "access",
+      "title": { "fr": "Clé App Store Connect", "en": "App Store Connect key", "es": "Clave de App Store Connect", "de": "App-Store-Connect-Schlüssel" }
+    },
+    {
+      "id": "iap-key",
+      "kind": "access",
+      "access": "iap",
+      "stage": "access",
+      "title": { "fr": "Clé In-App Purchase", "en": "In-App Purchase key", "es": "Clave de compras integradas", "de": "In-App-Purchase-Schlüssel" }
+    },
+    {
+      "id": "stripe-key",
+      "kind": "access",
+      "access": "stripe",
+      "stage": "access",
+      "title": { "fr": "Clé Stripe", "en": "Stripe key", "es": "Clave de Stripe", "de": "Stripe-Schlüssel" }
+    },
+    {
+      "id": "cloudflare-key",
+      "kind": "access",
+      "access": "cloudflare",
+      "stage": "access",
+      "title": { "fr": "Jeton Cloudflare", "en": "Cloudflare token", "es": "Token de Cloudflare", "de": "Cloudflare-Token" }
+    },
+    {
+      "id": "ios-identifiers",
+      "kind": "auto",
+      "stage": "prepare",
+      "lane": "ios",
+      "needs": ["asc-key"],
+      "title": { "fr": "Identifiants, capacités et certificats iOS", "en": "iOS identifiers, capabilities and certificates", "es": "Identificadores, capacidades y certificados de iOS", "de": "iOS-Identifier, Capabilities und Zertifikate" },
+      "detail": { "fr": "Bundle IDs de l'app et des extensions, push, achats intégrés ; certificats par xcodebuild -allowProvisioningUpdates. L'App Group reste à toi : l'API ne sait ni le créer ni l'associer.", "en": "Bundle IDs for the app and extensions, push, in-app purchase; certificates through xcodebuild -allowProvisioningUpdates. The App Group stays with you: the API can neither create nor assign it.", "es": "Bundle IDs de la app y de las extensiones, push, compras integradas; certificados con xcodebuild -allowProvisioningUpdates. El App Group queda en tus manos: la API no puede crearlo ni asociarlo.", "de": "Bundle IDs der App und der Erweiterungen, Push, In-App-Käufe; Zertifikate über xcodebuild -allowProvisioningUpdates. Die App Group bleibt bei dir: die API kann sie weder anlegen noch zuweisen." },
+      "tips": { "fr": "Les extensions (partage, widget) ont chacune leur bundle ID et héritent des contraintes de signature de l'app.", "en": "Each extension (share, widget) gets its own bundle ID and inherits the app's signing constraints.", "es": "Cada extensión (compartir, widget) tiene su propio bundle ID y hereda las restricciones de firma de la app.", "de": "Jede Erweiterung (Teilen, Widget) hat ihre eigene Bundle ID und erbt die Signaturvorgaben der App." }
+    },
+    {
+      "id": "ios-app-group",
+      "kind": "manual",
+      "stage": "prepare",
+      "lane": "ios",
+      "needs": ["ios-identifiers"],
+      "title": { "fr": "Créer l'App Group et le cocher sur chaque identifiant", "en": "Create the App Group and tick it on every identifier", "es": "Crear el App Group y marcarlo en cada identificador", "de": "Die App Group anlegen und bei jedem Identifier anhaken" },
+      "detail": { "fr": "Identifiers › App Groups › + : group.<bundle>. Puis sur l'app et sur chaque extension (partage, widget) : capacité App Groups › Configurer › cocher ce groupe.", "en": "Identifiers › App Groups › + : group.<bundle>. Then on the app and on each extension (share, widget): App Groups capability › Configure › tick this group.", "es": "Identifiers › App Groups › + : group.<bundle>. Después, en la app y en cada extensión (compartir, widget): capacidad App Groups › Configurar › marcar este grupo.", "de": "Identifiers › App Groups › + : group.<bundle>. Dann bei der App und bei jeder Erweiterung (Teilen, Widget): Capability App Groups › Konfigurieren › diese Gruppe anhaken." },
+      "tips": { "fr": "L'API App Store Connect ne sait ni créer un App Group ni l'associer à un identifiant. Un identifiant oublié fait échouer l'envoi sur les entitlements.", "en": "The App Store Connect API can neither create an App Group nor assign it to an identifier. A missed identifier makes the upload fail on entitlements.", "es": "La API de App Store Connect no puede crear un App Group ni asociarlo a un identificador. Un identificador olvidado hace fallar la subida por los entitlements.", "de": "Die App-Store-Connect-API kann eine App Group weder anlegen noch einem Identifier zuweisen. Ein vergessener Identifier lässt den Upload an den Entitlements scheitern." },
+      "url": "https://developer.apple.com/account/resources/identifiers/list/applicationGroup"
+    },
+    {
+      "id": "ios-record",
+      "kind": "founder",
+      "stage": "prepare",
+      "lane": "ios",
+      "needs": ["ios-identifiers"],
+      "title": { "fr": "Créer la fiche de l'app dans App Store Connect", "en": "Create the app record in App Store Connect", "es": "Crear la ficha de la app en App Store Connect", "de": "Den App-Eintrag in App Store Connect anlegen" },
+      "detail": { "fr": "Mes apps › + › Nouvelle app : nom, langue, bundle ID et SKU préparés par l'agent.", "en": "My Apps › + › New App: name, language, bundle ID and SKU prepared by the agent.", "es": "Mis apps › + › Nueva app: nombre, idioma, bundle ID y SKU preparados por el agente.", "de": "Meine Apps › + › Neue App: Name, Sprache, Bundle ID und SKU vom Agenten vorbereitet." },
+      "url": "https://appstoreconnect.apple.com/apps"
+    },
+    {
+      "id": "versioning",
+      "kind": "auto",
+      "stage": "prepare",
+      "lane": "build",
+      "title": { "fr": "Aligner version et numéro de build", "en": "Align version and build number", "es": "Alinear la versión y el número de build", "de": "Version und Build-Nummer angleichen" },
+      "detail": { "fr": "Version x.y.z (CFBundleShortVersionString) et numéro de build croissant, identiques partout.", "en": "Version x.y.z (CFBundleShortVersionString) and an increasing build number, the same everywhere.", "es": "Versión x.y.z (CFBundleShortVersionString) y número de build creciente, idénticos en todas partes.", "de": "Version x.y.z (CFBundleShortVersionString) und steigende Build-Nummer, überall gleich." }
+    },
+    {
+      "id": "ios-products",
+      "kind": "auto",
+      "stage": "prepare",
+      "lane": "ios",
+      "needs": ["ios-record"],
+      "when": {
+        "billing": ["store"]
+      },
+      "title": { "fr": "Abonnements App Store", "en": "App Store subscriptions", "es": "Suscripciones de App Store", "de": "App-Store-Abos" },
+      "detail": { "fr": "Groupe, produits mensuel et annuel, prix et textes localisés.", "en": "Group, monthly and yearly products, prices and localized texts.", "es": "Grupo, productos mensual y anual, precios y textos localizados.", "de": "Gruppe, Monats- und Jahresprodukt, Preise und lokalisierte Texte." }
+    },
+    {
+      "id": "assn",
+      "kind": "auto",
+      "stage": "prepare",
+      "lane": "ios",
+      "needs": ["ios-products"],
+      "when": {
+        "billing": ["store"]
+      },
+      "title": { "fr": "Notifications serveur App Store V2", "en": "App Store Server Notifications V2", "es": "App Store Server Notifications V2", "de": "App Store Server Notifications V2" },
+      "detail": { "fr": "URL production et sandbox, test par requestTestNotification.", "en": "Production and sandbox URLs, test with requestTestNotification.", "es": "URLs de producción y sandbox, prueba con requestTestNotification.", "de": "Produktions- und Sandbox-URLs, Test mit requestTestNotification." },
+      "tips": { "fr": "En production, le test répond 401 tant que l'app n'est pas publiée : c'est normal.", "en": "In production the test answers 401 until the app is published: that is expected.", "es": "En producción la prueba responde 401 hasta que la app se publica: es lo esperado.", "de": "In der Produktion antwortet der Test mit 401, bis die App veröffentlicht ist: das ist normal." }
+    },
+    {
+      "id": "purchase-backend",
+      "kind": "auto",
+      "stage": "prepare",
+      "lane": "build",
+      "needs": ["cloudflare-key", "iap-key"],
+      "when": {
+        "billing": ["store"]
+      },
+      "title": { "fr": "Vérification des achats côté serveur", "en": "Server-side purchase verification", "es": "Verificación de compras en el servidor", "de": "Serverseitige Kaufprüfung" },
+      "detail": { "fr": "Transactions vérifiées par l'App Store Server API (clé In-App Purchase), droits d'accès à jour à chaque notification serveur.", "en": "Transactions verified through the App Store Server API (In-App Purchase key), access rights updated on every server notification.", "es": "Transacciones verificadas con la App Store Server API (clave In-App Purchase), derechos de acceso actualizados con cada notificación del servidor.", "de": "Transaktionen über die App Store Server API geprüft (In-App-Purchase-Schlüssel), Zugriffsrechte bei jeder Server-Benachrichtigung aktualisiert." }
+    },
+    {
+      "id": "stripe-products",
+      "kind": "auto",
+      "stage": "prepare",
+      "lane": "build",
+      "needs": ["stripe-key"],
+      "when": {
+        "billing": ["stripe"]
+      },
+      "title": { "fr": "Produits, prix et webhook Stripe", "en": "Stripe products, prices and webhook", "es": "Productos, precios y webhook de Stripe", "de": "Stripe-Produkte, -Preise und -Webhook" },
+      "detail": { "fr": "Produit, prix mensuel et annuel, portail client, webhook vers le serveur.", "en": "Product, monthly and yearly prices, customer portal, webhook to the server.", "es": "Producto, precios mensual y anual, portal del cliente, webhook hacia el servidor.", "de": "Produkt, Monats- und Jahrespreis, Kundenportal, Webhook zum Server." }
+    },
+    {
+      "id": "email",
+      "kind": "auto",
+      "stage": "prepare",
+      "lane": "build",
+      "needs": ["cloudflare-key"],
+      "when": {
+        "dns": ["cloudflare"]
+      },
+      "title": { "fr": "Adresse contact@ et support", "en": "contact@ and support address", "es": "contact@ y dirección de soporte", "de": "contact@ und Support-Adresse" },
+      "detail": { "fr": "Email Routing vers ta boîte, enregistrements MX et SPF.", "en": "Email Routing to your inbox, MX and SPF records.", "es": "Email Routing hacia tu bandeja, registros MX y SPF.", "de": "Email Routing in dein Postfach, MX- und SPF-Einträge." },
+      "tips": { "fr": "Tu recevras un e-mail de vérification de l'adresse de destination : clique le lien.", "en": "You will get a verification email for the destination address: click the link.", "es": "Recibirás un correo de verificación para la dirección de destino: haz clic en el enlace.", "de": "Du bekommst eine Bestätigungs-E-Mail für die Zieladresse: klicke auf den Link." }
+    },
+    {
+      "id": "review-account",
+      "kind": "auto",
+      "stage": "prepare",
+      "lane": "build",
+      "title": { "fr": "Compte de démonstration pour la revue", "en": "Demo account for review", "es": "Cuenta de demostración para la revisión", "de": "Demokonto für die Prüfung" },
+      "detail": { "fr": "Compte avec un code fixe, rangé au Coffre ; repris dans les notes de revue.", "en": "Account with a fixed code, kept in the Vault; quoted in the review notes.", "es": "Cuenta con un código fijo, guardada en el Cofre; citada en las notas de revisión.", "de": "Konto mit festem Code, im Tresor abgelegt; in den Prüfhinweisen genannt." }
+    },
+    {
+      "id": "listing",
+      "kind": "auto",
+      "gate": "approve",
+      "stage": "review",
+      "lane": "store",
+      "needs": ["versioning"],
+      "title": { "fr": "Fiche App Store, captures et notes de revue", "en": "App Store listing, screenshots and review notes", "es": "Ficha del App Store, capturas y notas de revisión", "de": "App-Store-Eintrag, Screenshots und Prüfnotizen" },
+      "detail": { "fr": "Description, mots-clés, captures aux bonnes tailles, notes pour les relecteurs.", "en": "Description, keywords, screenshots at the right sizes, notes for reviewers.", "es": "Descripción, palabras clave, capturas en los tamaños correctos, notas para los revisores.", "de": "Beschreibung, Schlüsselwörter, Screenshots in den richtigen Größen, Hinweise für die Prüfer." },
+      "tips": { "fr": "Les relecteurs veulent un chemin clair vers chaque fonction payante : la note de revue le décrit pas à pas.", "en": "Reviewers want a clear path to every paid feature: the review note walks through it.", "es": "Los revisores quieren un camino claro hacia cada función de pago: la nota de revisión lo recorre.", "de": "Die Prüfer wollen einen klaren Weg zu jeder kostenpflichtigen Funktion: der Prüfhinweis führt ihn durch." }
+    },
+    {
+      "id": "apple-agreements",
+      "kind": "manual",
+      "stage": "review",
+      "lane": "ios",
+      "when": {
+        "billing": ["store"]
+      },
+      "title": { "fr": "Contrat Applications payantes, banque et W-8BEN", "en": "Paid Applications agreement, bank and W-8BEN", "es": "Contrato de apps de pago, banco y W-8BEN", "de": "Vertrag für kostenpflichtige Apps, Bank und W-8BEN" },
+      "detail": { "fr": "Accords, taxes et banque : accepter le contrat, ajouter le compte bancaire, remplir le W-8BEN.", "en": "Agreements, tax and banking: accept the agreement, add the bank account, fill in the W-8BEN.", "es": "Acuerdos, impuestos y banca: aceptar el contrato, añadir la cuenta bancaria, rellenar el W-8BEN.", "de": "Verträge, Steuern und Bankdaten: den Vertrag annehmen, das Bankkonto hinzufügen, das W-8BEN ausfüllen." },
+      "url": "https://appstoreconnect.apple.com/agreements"
+    },
+    {
+      "id": "privacy-forms",
+      "kind": "manual",
+      "stage": "review",
+      "lane": "store",
+      "needs": ["listing"],
+      "title": { "fr": "Confidentialité et classification par âge", "en": "Privacy and age rating", "es": "Privacidad y clasificación por edad", "de": "Datenschutz und Altersfreigabe" },
+      "detail": { "fr": "Questionnaire App Privacy (réponses préparées par l'agent), classification par âge, contacts et URLs publiques.", "en": "App Privacy questionnaire (answers prepared by the agent), age rating, contacts and public URLs.", "es": "Cuestionario App Privacy (respuestas preparadas por el agente), clasificación por edad, contactos y URL públicas.", "de": "Fragebogen App Privacy (Antworten vom Agenten vorbereitet), Altersfreigabe, Kontakte und öffentliche URLs." },
+      "copy": { "fr": "Données collectées : adresse e-mail (compte), achats (abonnement). Aucune donnée vendue, aucun suivi publicitaire. Suppression du compte depuis l'app.", "en": "Data collected: email address (account), purchases (subscription). No data sold, no ad tracking. Account deletion from the app.", "es": "Datos recogidos: dirección de correo (cuenta), compras (suscripción). Ningún dato vendido, sin seguimiento publicitario. Eliminación de la cuenta desde la app.", "de": "Erhobene Daten: E-Mail-Adresse (Konto), Käufe (Abo). Keine Daten verkauft, kein Werbe-Tracking. Kontolöschung in der App." }
+    },
+    {
+      "id": "ios-build",
+      "kind": "auto",
+      "stage": "ship",
+      "lane": "ios",
+      "needs": ["ios-identifiers", "ios-app-group", "ios-record", "versioning"],
+      "title": { "fr": "Build iOS dans TestFlight", "en": "iOS build in TestFlight", "es": "Build de iOS en TestFlight", "de": "iOS-Build in TestFlight" },
+      "detail": { "fr": "Archive, envoi, attente de processingState VALID.", "en": "Archive, upload, wait for processingState VALID.", "es": "Archivar, subir, esperar processingState VALID.", "de": "Archivieren, hochladen, auf processingState VALID warten." },
+      "tips": { "fr": "Le Mac de build peut s'endormir : caffeinate. Déverrouille le trousseau par stdin, jamais ssh -tt. Ne redirige pas l'envoi vers head (SIGPIPE). SDK iOS 27 obligatoire dès avril 2027.", "en": "The build Mac may sleep: caffeinate. Unlock the keychain through stdin, never ssh -tt. Do not pipe the upload into head (SIGPIPE). iOS 27 SDK required from April 2027.", "es": "El Mac de compilación puede dormirse: caffeinate. Desbloquea el llavero por stdin, nunca con ssh -tt. No pases la subida por head (SIGPIPE). SDK de iOS 27 obligatorio desde abril de 2027.", "de": "Der Build-Mac kann einschlafen: caffeinate. Den Schlüsselbund über stdin entsperren, nie ssh -tt. Den Upload nicht durch head leiten (SIGPIPE). iOS-27-SDK ab April 2027 Pflicht." }
+    },
+    {
+      "id": "submit-ios",
+      "kind": "founder",
+      "stage": "ship",
+      "lane": "ios",
+      "needs": ["ios-build", "listing", "privacy-forms", "apple-agreements"],
+      "title": { "fr": "Soumettre à la revue Apple", "en": "Submit for Apple review", "es": "Enviar a la revisión de Apple", "de": "Zur Apple-Prüfung einreichen" },
+      "detail": { "fr": "Tout est rempli : vérifie la fiche puis clique « Soumettre pour vérification ».", "en": "Everything is filled in: check the listing, then click “Submit for Review”.", "es": "Todo está rellenado: revisa la ficha y haz clic en «Enviar a revisión».", "de": "Alles ist ausgefüllt: prüfe den Eintrag und klicke dann auf „Zur Prüfung einreichen“." },
+      "url": "https://appstoreconnect.apple.com/apps"
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Écran de déverrouillage biométrique (BiometricBoundary) : même scène que la connexion (auth-screens.css). */
+.nyauth .biometric-unlock { gap: var(--ny-space-4); justify-items: center; text-align: center; }
+.nyauth .biometric-unlock h1 { margin: 0; }
+.nyauth .biometric-unlock .nyauth-lead { margin: calc(-1 * var(--ny-space-2)) 0 0; max-width: 32ch; }
+.biometric-glyph { display: grid; place-items: center; width: 56px; height: 56px; border-radius: var(--ny-radius-pill); background: var(--ny-accent-soft); color: var(--ny-accent); transition: background var(--ny-duration, 150ms), color var(--ny-duration, 150ms); }
+.biometric-glyph[data-state="warning"] { background: var(--ny-warning-surface); color: var(--ny-state-waiting); }
+.biometric-glyph[data-state="error"] { background: var(--ny-error-surface); color: var(--ny-state-error); }
+.biometric-glyph[data-state="busy"] { animation: biometric-pulse 1.2s ease-in-out infinite; }
+@keyframes biometric-pulse { 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .biometric-glyph[data-state="busy"] { animation: none; } }
+
+.biometric-hint { margin: 0; color: var(--ny-text-muted); font-size: var(--ny-text-sm); line-height: 1.45; }
+.biometric-alert { display: flex; align-items: flex-start; gap: var(--ny-space-2); width: 100%; box-sizing: border-box; margin: 0; padding: var(--ny-space-3); border: 1px solid color-mix(in srgb, var(--biometric-tone) 28%, transparent); border-radius: var(--ny-radius-md); background: var(--biometric-surface); color: var(--ny-text); font-size: var(--ny-text-sm); line-height: 1.45; text-align: left; --biometric-tone: var(--ny-state-waiting); --biometric-surface: var(--ny-warning-surface); }
+.biometric-alert[data-tone="error"] { --biometric-tone: var(--ny-state-error); --biometric-surface: var(--ny-error-surface); }
+.biometric-alert > svg { flex: none; margin-top: 2px; color: var(--biometric-tone); }
+.biometric-alert p { display: grid; gap: 2px; min-width: 0; margin: 0; }
+.biometric-alert strong { color: var(--biometric-tone); font-weight: var(--ny-weight-medium); }
+.biometric-alert span { color: var(--ny-text-muted); }
+
+.biometric-actions { display: grid; gap: var(--ny-space-2); width: 100%; }
+.nyauth .biometric-unlock :is(.biometric-primary, .biometric-secondary, .biometric-danger) { display: inline-flex; align-items: center; justify-content: center; gap: var(--ny-space-2); width: 100%; min-height: 44px; margin: 0; padding: 0 var(--ny-space-4); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text); font: inherit; font-size: var(--ny-text-md); font-weight: var(--ny-weight-medium); white-space: normal; cursor: pointer; transition: background var(--ny-duration, 150ms), border-color var(--ny-duration, 150ms); }
+.nyauth .biometric-unlock .biometric-primary { border-color: var(--ny-accent); background: var(--ny-accent); color: var(--ny-accent-contrast); }
+.nyauth .biometric-unlock .biometric-danger { border-color: color-mix(in srgb, var(--ny-state-error) 45%, transparent); color: var(--ny-state-error); }
+@media (hover: hover) {
+  .nyauth .biometric-unlock .biometric-primary:not(:disabled):hover { background: color-mix(in srgb, var(--ny-accent) 88%, var(--ny-text)); }
+  .nyauth .biometric-unlock .biometric-secondary:not(:disabled):hover { background: var(--ny-surface-hover); }
+  .nyauth .biometric-unlock .biometric-danger:not(:disabled):hover { background: var(--ny-error-surface); }
+}
+.nyauth .biometric-unlock :is(.biometric-primary, .biometric-secondary, .biometric-danger, .biometric-link):focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 2px; }
+.nyauth .biometric-unlock :is(.biometric-primary, .biometric-secondary, .biometric-danger):disabled { opacity: .55; cursor: default; }
+
+.biometric-confirm-off { display: grid; gap: var(--ny-space-3); width: 100%; padding: var(--ny-space-3); box-sizing: border-box; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-surface-raised); text-align: left; }
+.biometric-confirm-off p { display: grid; gap: var(--ny-space-1); margin: 0; font-size: var(--ny-text-sm); line-height: 1.45; }
+.biometric-confirm-off strong { color: var(--ny-text); font-weight: var(--ny-weight-medium); }
+.biometric-confirm-off span { color: var(--ny-text-muted); }
+
+.biometric-foot { display: grid; justify-items: center; gap: var(--ny-space-2); width: 100%; padding-top: var(--ny-space-4); border-top: 1px solid var(--ny-border-subtle); color: var(--ny-text-faint); font-size: var(--ny-text-xs); line-height: 1.5; }
+.nyauth .biometric-unlock .biometric-link { min-height: 32px; margin: 0; padding: 0 var(--ny-space-2); border: 0; border-radius: var(--ny-radius-sm); background: none; color: var(--ny-text-muted); font: inherit; font-size: var(--ny-text-xs); cursor: pointer; }
+.nyauth .biometric-unlock .biometric-link:not(:disabled):hover { color: var(--ny-state-error); background: var(--ny-error-surface); }
+.biometric-cover { display: grid; place-items: center; }
+.biometric-cover .mark { width: 40px; height: 40px; }
+@media (max-width: 759px) {
+  .nyauth .biometric-unlock :is(.biometric-primary, .biometric-secondary, .biometric-danger) { min-height: 48px; }
+  .nyauth .biometric-unlock .biometric-link { min-height: 40px; }
+}
+
+/* Réglages > Mon compte : interrupteur, puis panneau de confirmation et appareils autorisés. */
+.settings-list > article.biometric-panel { display: block; }
+.settings-page .settings-list > article.biometric-panel { display: block; padding-top: 0; }
+.biometric-panel form { display: grid; gap: var(--ny-space-2); max-width: 420px; }
+.biometric-panel label { color: var(--ny-text); font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); }
+.biometric-panel input { min-height: 36px; padding: 0 var(--ny-space-3); box-sizing: border-box; }
+.biometric-panel > p { display: grid; gap: 2px; margin: 0 0 var(--ny-space-3); }
+.biometric-panel-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--ny-space-2); margin-top: var(--ny-space-2); max-width: 420px; }
+.biometric-success { display: flex; align-items: center; gap: var(--ny-space-2); margin: 0; color: var(--ny-accent); font-size: var(--ny-text-sm); }
+.biometric-notice-row .biometric-alert { max-width: 560px; }
+.settings-list .biometric-device strong em { margin-left: var(--ny-space-2); font-style: normal; vertical-align: 1px; }
+@media (max-width: 759px) {
+  .biometric-panel form, .biometric-panel-actions { max-width: none; }
+  .biometric-panel input { min-height: 44px; font-size: 16px; }
+  .biometric-panel-actions button { flex: 1 1 0; min-height: 44px; }
+}

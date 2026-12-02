@@ -1,0 +1,424 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Playbook engine: catalog of declarative goals (playbooks/*.json) and per-project runs with resumable state.
+// Facts (vault names, repo files, agents, automations, Cloudflare) are injected so the engine stays testable.
+import crypto from "node:crypto";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { SessionStore } from "./session-store.js";
+import { blockingCounts, catalogCard, catalogOrder, gateOf, GATES, ownerOf, pick, plan, ready, runView, STEP_STATES, validatePlaybook } from "../shared/playbook-plan.js";
+
+export { applies, blockingCounts, CATEGORIES, catalogCard, catalogOrder, defaultSettings, depths, GATES, pick, plan, runView, STEP_STATES, storeFields, validatePlaybook } from "../shared/playbook-plan.js";
+
+const RUN_STATES = ["active", "paused", "done", "removed"];
+const MAX_NOTE = 1000;
+
+const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
+const clean = (value, max) => String(value ?? "").trim().slice(0, max);
+const list = (value) => (Array.isArray(value) ? value : []);
+
+// facts = { secrets: Set(names filled), files: Set(paths present), agents: [{ name, description }], automations: Set(keys), cloudflare: { zones, workers, d1 } | null }
+export function detectStep(detect, facts) {
+  if (!detect) return false;
+  const checks = [];
+  if (list(detect.secrets).length) checks.push(detect.secrets.every((name) => facts.secrets.has(name)));
+  if (list(detect.files).length) checks.push(detect.files.some((file) => facts.files.has(file)));
+  if (detect.agent) checks.push(Boolean(matchAgent(facts.agents, detect.agent)));
+  if (detect.automation) checks.push(facts.automations.has(detect.automation));
+  if (detect.cloudflare) {
+    const cf = facts.cloudflare;
+    const want = detect.cloudflare;
+    checks.push(Boolean(cf) && (!want.zone || cf.zones.includes(want.zone)) && (!want.worker || cf.workers.includes(want.worker)) && (!want.d1 || cf.d1.includes(want.d1)));
+  }
+  return checks.length > 0 && checks.every(Boolean);
+}
+
+export function matchAgent(agents, words) {
+  const terms = list(Array.isArray(words) ? words : [words]).map((word) => String(word).toLowerCase()).filter(Boolean);
+  if (!terms.length) return null;
+  return list(agents).find((agent) => {
+    const haystack = `${agent.name || ""} ${agent.description || ""}`.toLowerCase();
+    return terms.some((term) => haystack.includes(term));
+  }) || null;
+}
+
+export function accessPresent(item, secrets) {
+  return list(item.fields).filter((field) => !field.optional).every((field) => secrets.has(field.name));
+}
+
+export class PlaybookService {
+  // deps: project(id), vaultNames(projectId), agents(projectId), automations(profileId), createAutomation, setAutomationEnabled, removeAutomation,
+  // startAgent(profileId, input), sendAgent(profileId, id, message), stopAgent(profileId, id), cloudflare(projectId), pendingReviews(projectId)
+  constructor({ file, catalogDir, deps = {}, now = () => Date.now(), scriptPath = "scripts/noyau-playbook.mjs" }) {
+    this.store = new SessionStore(file);
+    Object.assign(this, { catalogDir, deps, now, scriptPath });
+    this.books = new Map();
+    this.chains = new Map();
+  }
+
+  async load() {
+    await this.store.load();
+    await this.loadCatalog();
+  }
+
+  async loadCatalog() {
+    const names = (await fs.readdir(this.catalogDir).catch(() => [])).filter((name) => name.endsWith(".json")).sort();
+    const books = new Map();
+    for (const name of names) {
+      const book = JSON.parse(await fs.readFile(path.join(this.catalogDir, name), "utf8"));
+      books.set(book.id, validatePlaybook(book, name.replace(/\.json$/, "")));
+    }
+    this.books = books;
+    return books;
+  }
+
+  catalog() {
+    return catalogOrder(this.books.values()).map(catalogCard);
+  }
+
+  book(id) {
+    const book = this.books.get(id);
+    if (!book) throw fail("Playbook introuvable.", 404);
+    return book;
+  }
+
+  // One run at a time per project: concurrent applies of the same playbook cannot create two runs.
+  serial(key, work) {
+    const run = (this.chains.get(key) || Promise.resolve()).then(work, work);
+    this.chains.set(key, run.catch(() => {}));
+    return run;
+  }
+
+  runsOf(projectId) {
+    return Object.values(this.store.all()).filter((run) => run.projectId === projectId && run.status !== "removed").sort((a, b) => a.startedAt - b.startedAt);
+  }
+
+  owned(projectId, runId) {
+    const run = this.store.get(runId);
+    if (!run || run.projectId !== projectId || run.status === "removed") throw fail("Playbook introuvable dans ce projet.", 404);
+    return run;
+  }
+
+  async save(run) {
+    run.updatedAt = this.now();
+    await this.store.set(run.id, run);
+    return run;
+  }
+
+  // Idempotent: an active or paused run of the same playbook is resumed, never duplicated.
+  async apply(profileId, projectId, playbookId, { settings = {} } = {}) {
+    const book = this.book(playbookId);
+    return this.serial(projectId, async () => {
+      const existing = this.runsOf(projectId).find((run) => run.playbookId === playbookId && run.status !== "done");
+      if (existing) {
+        if (existing.status === "paused") await this.setPaused(existing, false);
+        if (Object.keys(settings || {}).length) { existing.settings = this.cleanSettings(book, settings, existing.settings); existing.quizAt = this.now(); }
+        await this.inventory(existing);
+        return { run: this.view(existing), resumed: true };
+      }
+      const at = this.now();
+      const run = {
+        id: `pbr-${crypto.randomBytes(6).toString("hex")}`, playbookId, version: book.version || 1, projectId, profileId, status: "active",
+        settings: this.cleanSettings(book, settings), gates: {}, steps: {}, access: {}, created: [], agentIds: {}, startedAt: at, updatedAt: at,
+        quizAt: Object.keys(settings || {}).length ? at : null, prereqs: {},
+      };
+      for (const step of book.steps) run.steps[step.id] = { state: "todo", by: null, at: null, note: "" };
+      await this.inventory(run);
+      return { run: this.view(run), resumed: false };
+    });
+  }
+
+  cleanSettings(book, input = {}, previous = {}) {
+    const out = { ...previous };
+    for (const setting of list(book.settings)) {
+      const fallback = setting.recommend ?? setting.default;
+      const value = Object.hasOwn(input, setting.id) ? input[setting.id] : out[setting.id] ?? fallback;
+      if (setting.type === "choice") out[setting.id] = list(setting.options).some((option) => option.id === value) ? value : fallback;
+      else if (setting.type === "number") out[setting.id] = Math.min(setting.max ?? 1e6, Math.max(setting.min ?? 0, Number(value) || setting.default || 0));
+      else if (setting.type === "list") out[setting.id] = list(value).map((item) => clean(item, 80)).filter(Boolean).slice(0, 50);
+      else out[setting.id] = clean(value, 500);
+    }
+    return out;
+  }
+
+  async facts(run) {
+    const project = this.deps.project?.(run.projectId) || null;
+    const book = this.book(run.playbookId);
+    const vault = await Promise.resolve(this.deps.vaultNames?.(run.projectId)).catch(() => null);
+    const secrets = new Set();
+    for (const entry of list(vault?.entries)) {
+      for (const name of list(entry.secrets)) if (!list(entry.missing).includes(name)) secrets.add(name);
+      for (const name of list(entry.files)) secrets.add(name);
+    }
+    const files = new Set();
+    const wanted = new Set([...book.steps, ...list(book.prerequisites)].flatMap((item) => list(item.detect?.files)));
+    if (project?.rootPath) {
+      const root = path.resolve(project.rootPath);
+      await Promise.all([...wanted].map(async (file) => {
+        const target = path.resolve(root, file);
+        if (target !== root && !target.startsWith(root + path.sep)) return;
+        if (await fs.stat(target).then(() => true, () => false)) files.add(file);
+      }));
+    }
+    const agents = list(await Promise.resolve(this.deps.agents?.(run.projectId)).catch(() => []));
+    const automations = new Set(run.created.filter((item) => item.kind === "automation" && item.live !== false).map((item) => item.key));
+    const cloudflare = [...book.steps, ...list(book.prerequisites)].some((item) => item.detect?.cloudflare) ? await Promise.resolve(this.deps.cloudflare?.(run.projectId)).catch(() => null) : null;
+    return { secrets, files, agents, automations, cloudflare };
+  }
+
+  // Before asking anything: what already exists is checked off. Never undoes a step a person or an agent did.
+  async inventory(run) {
+    const book = this.book(run.playbookId);
+    const facts = await this.facts(run);
+    const at = this.now();
+    const shaped = plan(book, run.settings);
+    run.prereqs = Object.fromEntries(list(book.prerequisites).map((item) => [item.id, Boolean(run.confirmed?.[item.id] || detectStep(item.detect, facts))]));
+    for (const item of list(book.access)) {
+      const present = accessPresent(item, facts.secrets);
+      const current = run.access[item.id] || {};
+      // A token that just appeared is unchecked (null), not failed; a failed check stays failed until re-verified.
+      run.access[item.id] = { ...current, present, ok: present && current.present ? current.ok ?? null : null };
+    }
+    for (const step of book.steps) {
+      const state = run.steps[step.id] ||= { state: "todo", by: null, at: null, note: "" };
+      if (state.state === "done" || state.state === "skipped") continue;
+      const accessDone = step.access ? run.access[step.access]?.present && run.access[step.access]?.ok !== false : false;
+      if (accessDone || detectStep(step.detect, facts)) Object.assign(state, { state: "done", by: "inventory", at });
+    }
+    run.inventoryAt = at;
+    if (shaped.steps.every((step) => ["done", "skipped"].includes(run.steps[step.id].state)) && run.status === "active") run.status = "done";
+    await this.save(run);
+    return run;
+  }
+
+  gateOf(run, step) { return gateOf(run, step); }
+
+  ready(run, step) { return ready(run, step); }
+
+  owner(run, step) { return ownerOf(run, step); }
+
+  view(run) {
+    return runView(this.book(run.playbookId), run);
+  }
+
+  runs(projectId) {
+    return this.runsOf(projectId).map((run) => this.view(run));
+  }
+
+  async setStep(projectId, runId, stepId, { state, note, by = "founder" } = {}) {
+    if (!STEP_STATES.includes(state)) throw fail("État d'étape inconnu.");
+    return this.serial(projectId, async () => {
+      const run = this.owned(projectId, runId);
+      const book = this.book(run.playbookId);
+      const shaped = plan(book, run.settings);
+      const step = shaped.steps.find((item) => item.id === stepId);
+      if (!step) throw fail("Étape introuvable (ou retirée par tes réponses).", 404);
+      if (run.status !== "active" && by === "agent") throw fail("Ce playbook est en pause : attends qu'il reprenne.", 409);
+      // An agent cannot close a step it does not own, nor skip the founder's validation.
+      if (by === "agent") {
+        if (this.owner(run, step) !== "agent") throw fail("Cette étape revient au fondateur : elle est dans sa liste « À faire par toi ».", 403);
+        if (state === "done" && this.gateOf(run, step) === "approve") state = "waiting";
+        if (state === "skipped") throw fail("Seul le fondateur peut passer une étape.", 403);
+      }
+      Object.assign(run.steps[stepId] ||= {}, { state, by, at: this.now(), note: note === undefined ? run.steps[stepId]?.note || "" : clean(note, MAX_NOTE) });
+      if (shaped.steps.every((item) => ["done", "skipped"].includes(run.steps[item.id]?.state))) run.status = "done";
+      else if (run.status === "done") run.status = "active";
+      await this.save(run);
+      return this.view(run);
+    });
+  }
+
+  async update(projectId, runId, input = {}) {
+    return this.serial(projectId, async () => {
+      const run = this.owned(projectId, runId);
+      const book = this.book(run.playbookId);
+      if (input.gates && typeof input.gates === "object") {
+        for (const [stepId, gate] of Object.entries(input.gates)) {
+          const step = book.steps.find((item) => item.id === stepId);
+          if (!step || step.kind !== "auto") throw fail(`Étape « ${stepId} » non réglable.`);
+          if (!GATES.includes(gate)) throw fail("Réglage inconnu (auto, approve, manual).");
+          run.gates[stepId] = gate;
+        }
+      }
+      // Replaying the quiz keeps every step state: a step that comes back finds its progress intact.
+      if (input.settings && typeof input.settings === "object") { run.settings = this.cleanSettings(book, input.settings, run.settings); run.quizAt = this.now(); }
+      if (input.prerequisites && typeof input.prerequisites === "object") {
+        run.confirmed ||= {};
+        for (const [id, met] of Object.entries(input.prerequisites)) if (list(book.prerequisites).some((item) => item.id === id)) run.confirmed[id] = Boolean(met);
+      }
+      if (input.status === "paused" || input.status === "active") await this.setPaused(run, input.status === "paused");
+      if (run.status === "done" && plan(book, run.settings).steps.some((step) => !["done", "skipped"].includes(run.steps[step.id]?.state))) run.status = "active";
+      await this.inventory(run);
+      return this.view(run);
+    });
+  }
+
+  // Pause: the run's automations stop firing and agents get no new brief. Resume re-enables only what the run created.
+  async setPaused(run, paused) {
+    if (!RUN_STATES.includes(run.status) || run.status === "removed") return;
+    if (run.status === "done" && !paused) return;
+    run.status = paused ? "paused" : "active";
+    for (const item of run.created.filter((entry) => entry.kind === "automation" && entry.live !== false)) {
+      await Promise.resolve(this.deps.setAutomationEnabled?.(run.profileId, item.id, !paused)).catch(() => {});
+    }
+  }
+
+  async remove(projectId, runId, { keep = true } = {}) {
+    return this.serial(projectId, async () => {
+      const run = this.owned(projectId, runId);
+      const removed = [];
+      if (!keep) {
+        for (const item of run.created) {
+          if (item.kind === "automation" && item.live !== false) { await Promise.resolve(this.deps.removeAutomation?.(run.profileId, item.id)).catch(() => {}); removed.push(item); }
+          if (item.kind === "agent") { await Promise.resolve(this.deps.stopAgent?.(run.profileId, item.id)).catch(() => {}); removed.push(item); }
+        }
+      } else {
+        for (const item of run.created.filter((entry) => entry.kind === "automation" && entry.live !== false)) await Promise.resolve(this.deps.setAutomationEnabled?.(run.profileId, item.id, false)).catch(() => {});
+      }
+      run.status = "removed";
+      run.removedAt = this.now();
+      run.kept = Boolean(keep);
+      await this.save(run);
+      const book = this.book(run.playbookId);
+      return { ok: true, removed, revoke: list(book.access).filter((item) => run.access[item.id]?.present).map((item) => ({ id: item.id, service: item.service, revokeUrl: item.revokeUrl || null, fields: list(item.fields).filter((field) => !field.shared).map((field) => field.name) })) };
+    });
+  }
+
+  async recordAccess(projectId, runId, accessId, result) {
+    return this.serial(projectId, async () => {
+      const run = this.owned(projectId, runId);
+      const item = list(this.book(run.playbookId).access).find((entry) => entry.id === accessId);
+      if (!item) throw fail("Accès introuvable dans ce playbook.", 404);
+      run.access[accessId] = { present: true, ok: Boolean(result.ok), label: result.ok ? clean(result.label, 200) : null, error: result.ok ? null : clean(result.error, 300), formatOnly: Boolean(result.formatOnly), checkedAt: this.now() };
+      await this.save(run);
+      await this.inventory(run);
+      return this.view(run);
+    });
+  }
+
+  accessItem(projectId, runId, accessId) {
+    const run = this.owned(projectId, runId);
+    const item = list(this.book(run.playbookId).access).find((entry) => entry.id === accessId);
+    if (!item) throw fail("Accès introuvable dans ce playbook.", 404);
+    return { run, item };
+  }
+
+  // Team and automations, once the access session is complete. Idempotent: an agent or automation already recorded is reused.
+  async launch(projectId, runId) {
+    return this.serial(projectId, async () => {
+      const run = this.owned(projectId, runId);
+      if (run.status !== "active") throw fail("Reprends le playbook avant de le lancer.", 409);
+      const book = this.book(run.playbookId);
+      const project = this.deps.project?.(projectId) || null;
+      const missing = plan(book, run.settings).access.filter((item) => !item.optional && !(run.access[item.id]?.present && run.access[item.id]?.ok !== false));
+      if (missing.length) throw fail(`Séance des accès incomplète : ${missing.map((item) => item.service).join(", ")}.`, 409);
+      const agents = list(await Promise.resolve(this.deps.agents?.(projectId)).catch(() => []));
+      const briefed = [];
+      for (const role of list(book.agents)) {
+        const recorded = run.agentIds[role.role];
+        const alive = recorded && agents.find((agent) => agent.id === recorded || agent.sessionId === recorded);
+        const brief = this.brief(run, book, role);
+        if (alive) {
+          await this.deps.sendAgent?.(run.profileId, alive.id, brief);
+          briefed.push({ role: role.role, id: alive.id, name: alive.name, reused: true });
+          continue;
+        }
+        const fit = matchAgent(agents, role.match);
+        if (fit) {
+          run.agentIds[role.role] = fit.id;
+          await this.deps.sendAgent?.(run.profileId, fit.id, brief);
+          briefed.push({ role: role.role, id: fit.id, name: fit.name, reused: true });
+          continue;
+        }
+        const name = clean(role.name || `${pick(book.title)} · ${pick(role.title) || role.role}`, 60);
+        const started = await this.deps.startAgent?.(run.profileId, { prompt: brief, project: projectId, name });
+        const id = started?.thread?.id;
+        if (id) {
+          run.agentIds[role.role] = id;
+          run.created.push({ kind: "agent", id, key: role.role, label: name, at: this.now() });
+          briefed.push({ role: role.role, id, name, reused: false });
+        }
+      }
+      const existing = new Set(list(await Promise.resolve(this.deps.automations?.(run.profileId)).catch(() => [])).map((task) => task.id));
+      for (const auto of list(book.automations)) {
+        const recorded = run.created.find((item) => item.kind === "automation" && item.key === auto.key && item.live !== false);
+        if (recorded && existing.has(recorded.id)) continue;
+        if (recorded) recorded.live = false;
+        const created = await this.deps.createAutomation?.(run.profileId, {
+          name: clean(`${pick(auto.name)} · ${pick(book.title)}`, 80),
+          prompt: `${pick(auto.prompt)}\n\n${this.footer(run)}`,
+          trigger: auto.trigger, destination: { mode: "continue", project: project?.id || projectId, assistant: auto.assistant || "claude", supervised: auto.supervised !== false },
+        });
+        if (created?.task?.id) run.created.push({ kind: "automation", id: created.task.id, key: auto.key, label: created.task.name, at: this.now() });
+      }
+      run.launchedAt = this.now();
+      await this.save(run);
+      await this.inventory(run);
+      return { run: this.view(run), briefed };
+    });
+  }
+
+  footer(run) {
+    return [
+      `Playbook ${run.playbookId} (run ${run.id}).`,
+      `État et étapes : node ${this.scriptPath} status ${run.id}`,
+      `Clore une étape : node ${this.scriptPath} step ${run.id} <étape> done "<preuve>" (doing, waiting, done).`,
+      `Étape « validation du fondateur » : soumets le contenu avec node ${this.scriptPath} review --run ${run.id} --step <étape> --title "…" [--text-file f] [--kind image --file <fichier du projet>] ; puis comments et applied pour ses retours.`,
+      "Ne demande jamais de jeton : ils sont au Coffre du projet (noyau-agent.mjs vault list / inject). Ne les affiche jamais.",
+    ].join("\n");
+  }
+
+  brief(run, book, role) {
+    const view = this.view(run);
+    const mine = view.steps.filter((step) => step.owner === "agent" && (!list(role.steps).length || role.steps.includes(step.id)) && !["done", "skipped"].includes(step.state));
+    const lines = [
+      `# ${pick(book.title)} — ${pick(role.title) || role.role}`,
+      pick(role.prompt) || "",
+      `Objectif : ${pick(book.goal)}`,
+      `Fini quand : ${pick(book.done)}`,
+      "",
+      "Étapes à mener (dans l'ordre des phases ; même phase = en parallèle) :",
+      ...mine.map((step) => `- [${step.id}] phase ${step.phase + 1}${step.gate === "approve" ? " · validation du fondateur" : ""} : ${pick(step.title)}${step.detail ? ` — ${pick(step.detail)}` : ""}`),
+      "",
+      "Règles : compléter l'existant sans le remplacer ; une étape déjà faite reste faite ; API officielles seulement ; création de compte, conditions, paiement, publication et signature restent au fondateur (prépare-les, ne les fais pas).",
+      this.footer(run),
+    ];
+    return lines.filter((line) => line !== undefined).join("\n");
+  }
+
+  // One list per project, every live run together, sorted by how much each item blocks.
+  async founderTodo(projectId) {
+    const items = [];
+    const reviews = list(await Promise.resolve(this.deps.pendingReviews?.(projectId)).catch(() => []));
+    // A step waiting for approval with its content in the queue shows once, as that review.
+    const linked = new Map(reviews.filter((review) => review.runId && review.stepId).map((review) => [`${review.runId}:${review.stepId}`, review]));
+    const shown = new Set();
+    for (const run of this.runsOf(projectId).filter((entry) => entry.status === "active" || entry.status === "paused")) {
+      const book = this.book(run.playbookId);
+      const shaped = plan(book, run.settings);
+      const blocking = blockingCounts(shaped.steps);
+      const order = new Map(shaped.steps.map((step, index) => [step.id, index]));
+      const accessBlocks = (accessId) => shaped.steps.filter((step) => step.access === accessId).reduce((sum, step) => sum + 1 + blocking.get(step.id), 0);
+      for (const item of shaped.access) {
+        const state = run.access[item.id] || {};
+        if (state.present && state.ok !== false) continue;
+        items.push({ kind: "access", runId: run.id, playbookId: book.id, playbook: book.title, id: item.id, title: item.title || { fr: item.service, en: item.service }, service: item.service, url: item.url, error: state.error || null, blocking: accessBlocks(item.id) || 1, order: -1, paused: run.status === "paused" });
+      }
+      for (const step of shaped.steps) {
+        const state = run.steps[step.id];
+        if (!state || ["done", "skipped"].includes(state.state) || step.kind === "access") continue;
+        const waitingApproval = state.state === "waiting" && this.gateOf(run, step) === "approve";
+        if (this.owner(run, step) !== "founder" && !waitingApproval) continue;
+        const review = waitingApproval ? linked.get(`${run.id}:${step.id}`) : null;
+        if (review) {
+          shown.add(review.id);
+          items.push({ kind: "review", id: review.id, runId: run.id, stepId: step.id, playbookId: book.id, playbook: book.title, title: { fr: review.title, en: review.title }, blocking: blocking.get(step.id), order: order.get(step.id), ready: true, paused: run.status === "paused" });
+          continue;
+        }
+        items.push({ kind: waitingApproval ? "approve" : step.kind === "auto" ? "manual" : step.kind, runId: run.id, playbookId: book.id, playbook: book.title, id: step.id, title: step.title, detail: step.detail, tips: step.tips || null, stage: step.stage || null, url: step.url, copy: step.copy, ready: this.ready(run, step), blocking: blocking.get(step.id), order: order.get(step.id), paused: run.status === "paused" });
+      }
+    }
+    for (const review of reviews.filter((entry) => !shown.has(entry.id))) items.push({ kind: "review", id: review.id, runId: review.runId || null, stepId: review.stepId || null, title: { fr: review.title, en: review.title }, blocking: 0, order: 0, ready: true });
+    return items.sort((a, b) => Number(Boolean(b.ready ?? true)) - Number(Boolean(a.ready ?? true)) || b.blocking - a.blocking || a.order - b.order);
+  }
+}
+

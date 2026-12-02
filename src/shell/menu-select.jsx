@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+
+// Liste de choix aux jetons, à la place du <select> natif : bouton + liste d'options (clavier : flèches, Entrée, Échap).
+// icon précède le libellé du bouton, trigger le remplace (ex. « FR ») ; option.lang marque une option dans une autre langue.
+export function MenuSelect({ value, options, onChange, label, className = "", disabled = false, icon = null, trigger = null }) {
+  const [open, setOpen] = useState(false);
+  const [cursor, setCursor] = useState(0);
+  const root = useRef(null);
+  const list = useRef(null);
+  const listId = useId();
+  const selected = options.find((option) => option.value === value) || options[0];
+
+  // Focus pris dès le montage de la liste : une touche tapée aussitôt après l'ouverture ne retombe pas sur le bouton.
+  useLayoutEffect(() => {
+    if (!open) return;
+    setCursor(Math.max(0, options.findIndex((option) => option.value === value)));
+    list.current?.focus();
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const away = (event) => { if (!root.current?.contains(event.target)) setOpen(false); };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [open]);
+
+  const pick = (option) => {
+    setOpen(false);
+    root.current?.querySelector("button")?.focus();
+    if (option && option.value !== value) onChange(option.value);
+  };
+  const onListKey = (event) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      setCursor((index) => (index + (event.key === "ArrowDown" ? 1 : -1) + options.length) % options.length);
+    } else if (event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      setCursor(event.key === "Home" ? 0 : options.length - 1);
+    } else if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      pick(options[cursor]);
+    } else if (event.key === "Escape" || event.key === "Tab") {
+      if (event.key === "Escape") event.preventDefault();
+      pick(null);
+    }
+  };
+
+  return (
+    <div className={`ny-menu-select ${className}`.trim()} ref={root}>
+      <button type="button" className="ny-menu-select-trigger" aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined} aria-label={label} disabled={disabled}
+        onClick={() => setOpen((state) => !state)}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setOpen(true); }
+          // Échap si le focus est resté sur le bouton.
+          else if (event.key === "Escape" && open) { event.preventDefault(); setOpen(false); }
+        }}>
+        {icon}<span lang={trigger ? undefined : selected?.lang}>{trigger ?? selected?.label}</span>
+        <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
+      </button>
+      {open && (
+        <ul className="ny-menu-select-list" role="listbox" id={listId} aria-label={label} tabIndex={-1} ref={list} onKeyDown={onListKey}
+          aria-activedescendant={`${listId}-${cursor}`}>
+          {options.map((option, index) => (
+            <li key={option.value} id={`${listId}-${index}`} role="option" aria-selected={option.value === value}
+              className={index === cursor ? "active" : ""} onPointerMove={() => setCursor(index)} onClick={() => pick(option)}>
+              <span lang={option.lang}>{option.label}</span>
+              {option.value === value && <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14"><path d="M3 7.5 5.8 10 11 4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

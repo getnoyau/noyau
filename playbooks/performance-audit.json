@@ -1,0 +1,194 @@
+{
+  "id": "performance-audit",
+  "version": 1,
+  "icon": "gauge",
+  "level": "full",
+  "category": "grow",
+  "cover": "performance-audit.webp",
+  "duration": { "fr": "1 à 3 jours", "en": "1 to 3 days", "es": "1 a 3 días", "de": "1 bis 3 Tage" },
+  "services": ["google"],
+  "author": "Noyau",
+  "license": "MIT",
+  "title": { "fr": "Audit de performance", "en": "Performance audit", "es": "Auditoría de rendimiento", "de": "Performance-Audit" },
+  "summary": { "fr": "Ce qui ralentit ton site, ton serveur ou ton app, mesuré puis corrigé dans l'ordre du gain.", "en": "What slows your site, server or app down, measured then fixed in order of gain.", "es": "Lo que ralentiza tu web, tu servidor o tu app, medido y corregido por orden de mejora.", "de": "Was deine Website, deinen Server oder deine App bremst, gemessen und nach Gewinn behoben." },
+  "goal": { "fr": "Un produit rapide sur un téléphone moyen, et qui le reste.", "en": "A product that is fast on an average phone, and stays fast.", "es": "Un producto rápido en un teléfono normal, y que siga siéndolo.", "de": "Ein Produkt, das auf einem durchschnittlichen Handy schnell ist und es bleibt." },
+  "done": { "fr": "Les pages clés dans les seuils « bons » de Google, un budget dans les tests et une mesure chaque semaine.", "en": "Key pages within Google's “good” thresholds, a budget in the tests and a weekly measurement.", "es": "Las páginas clave dentro de los umbrales «buenos» de Google, un presupuesto en las pruebas y una medición cada semana.", "de": "Schlüsselseiten innerhalb der „guten“ Google-Schwellen, ein Budget in den Tests und eine wöchentliche Messung." },
+  "stack": [
+    {
+      "label": "Lighthouse",
+      "why": { "fr": "Mesure de laboratoire, reproductible.", "en": "Lab measurement, reproducible.", "es": "Medición de laboratorio, reproducible.", "de": "Labormessung, reproduzierbar." }
+    },
+    {
+      "label": "PageSpeed Insights",
+      "why": { "fr": "Données des vrais visiteurs (CrUX), gratuites.", "en": "Real visitor data (CrUX), free.", "es": "Datos de visitantes reales (CrUX), gratuitos.", "de": "Daten echter Besucher (CrUX), kostenlos." }
+    },
+    {
+      "label": "Lighthouse CI",
+      "why": { "fr": "Le budget de performance vérifié à chaque modification.", "en": "The performance budget checked on every change.", "es": "El presupuesto de rendimiento comprobado en cada cambio.", "de": "Das Performance-Budget bei jeder Änderung geprüft." }
+    }
+  ],
+  "warnings": [
+    { "fr": "Aucun test de charge ni d'attaque contre la production ou un service tiers : les essais actifs tournent en local ou sur une copie de test.", "en": "No load test or attack against production or a third-party service: active tests run locally or on a test copy.", "es": "Ninguna prueba de carga ni ataque contra producción o un servicio de terceros: las pruebas activas se hacen en local o en una copia de pruebas.", "de": "Keine Last- oder Angriffstests gegen die Produktion oder Drittdienste: aktive Tests laufen lokal oder auf einer Testkopie." }
+  ],
+  "stages": [
+    {
+      "id": "measure",
+      "title": { "fr": "Mesure", "en": "Measure", "es": "Medición", "de": "Messung" }
+    },
+    {
+      "id": "report",
+      "title": { "fr": "Rapport", "en": "Report", "es": "Informe", "de": "Bericht" }
+    },
+    {
+      "id": "fix",
+      "title": { "fr": "Améliorations", "en": "Improvements", "es": "Mejoras", "de": "Verbesserungen" }
+    }
+  ],
+  "settings": [
+    {
+      "id": "target",
+      "type": "choice",
+      "recommend": "web",
+      "question": { "fr": "Qu'est-ce qu'on accélère ?", "en": "What are we speeding up?", "es": "¿Qué aceleramos?", "de": "Was beschleunigen wir?" },
+      "why": { "fr": "Le site est vu en premier, et sa vitesse compte aussi pour Google.", "en": "The site is seen first, and its speed also counts for Google.", "es": "La web es lo primero que se ve, y su velocidad también cuenta para Google.", "de": "Die Website sieht man zuerst, und ihre Geschwindigkeit zählt auch für Google." },
+      "options": [
+        {
+          "id": "web",
+          "label": { "fr": "Le site", "en": "The site", "es": "La web", "de": "Die Website" }
+        },
+        {
+          "id": "app",
+          "label": { "fr": "L'app mobile", "en": "The mobile app", "es": "La app móvil", "de": "Die mobile App" }
+        },
+        {
+          "id": "both",
+          "label": { "fr": "Les deux", "en": "Both", "es": "Ambos", "de": "Beides" }
+        }
+      ]
+    },
+    {
+      "id": "fixes",
+      "type": "choice",
+      "recommend": "review",
+      "question": { "fr": "Que faire des problèmes trouvés ?", "en": "What to do with the issues found?", "es": "¿Qué hacer con los problemas encontrados?", "de": "Was tun mit den gefundenen Problemen?" },
+      "why": { "fr": "Chaque amélioration arrive avec sa mesure avant et après : tu valides en voyant le gain.", "en": "Each improvement comes with its before and after measurement: you approve seeing the gain.", "es": "Cada mejora llega con su medición antes y después: validas viendo la ganancia.", "de": "Jede Verbesserung kommt mit Messung vorher und nachher: du gibst frei und siehst den Gewinn." },
+      "options": [
+        {
+          "id": "review",
+          "label": { "fr": "Corriger, chaque correction validée par moi", "en": "Fix them, each fix approved by me", "es": "Corregirlos, cada corrección validada por mí", "de": "Beheben, jede Korrektur von mir freigegeben" }
+        },
+        {
+          "id": "report",
+          "label": { "fr": "Seulement le rapport", "en": "Report only", "es": "Solo el informe", "de": "Nur der Bericht" }
+        }
+      ]
+    }
+  ],
+  "prerequisites": [
+    {
+      "id": "code",
+      "title": { "fr": "Le code du produit dans un dépôt Git", "en": "The product's code in a Git repository", "es": "El código del producto en un repositorio Git", "de": "Der Produktcode in einem Git-Repository" },
+      "detect": {
+        "files": ["package.json", "pyproject.toml", "go.mod", "Cargo.toml", "composer.json", "Gemfile", "pubspec.yaml"]
+      }
+    }
+  ],
+  "access": [],
+  "agents": [
+    {
+      "role": "performance",
+      "match": ["performance", "perf", "vitesse", "speed"],
+      "title": { "fr": "Performance", "en": "Performance", "es": "Rendimiento", "de": "Performance" },
+      "prompt": { "fr": "Tu mesures puis améliores la vitesse du produit. Chaque chiffre vient d'une mesure répétée, chaque amélioration arrive avec sa mesure avant et après dans « À valider », et tu ne lances aucun test de charge contre la production.", "en": "You measure then improve the product's speed. Every number comes from a repeated measurement, every improvement comes with its before and after measurement in the review queue, and you never load-test production.", "es": "Mides y luego mejoras la velocidad del producto. Cada cifra sale de una medición repetida, cada mejora llega con su medición antes y después en «Por validar», y nunca haces pruebas de carga contra producción.", "de": "Du misst und verbesserst die Geschwindigkeit des Produkts. Jede Zahl stammt aus einer wiederholten Messung, jede Verbesserung kommt mit Messung vorher und nachher in die Freigabeliste, und du machst nie Lasttests gegen die Produktion." }
+    }
+  ],
+  "automations": [
+    {
+      "key": "weekly",
+      "name": { "fr": "Mesure de performance hebdomadaire", "en": "Weekly performance check", "es": "Medición de rendimiento semanal", "de": "Wöchentliche Performance-Messung" },
+      "prompt": { "fr": "Relance la mesure Lighthouse sur les pages clés et compare à la semaine précédente. Si une page sort des seuils « bons », trouve la modification en cause et propose la correction dans « À valider ».", "en": "Run Lighthouse on the key pages again and compare with last week. If a page leaves the “good” thresholds, find the change responsible and propose the fix in the review queue.", "es": "Vuelve a medir con Lighthouse las páginas clave y compara con la semana anterior. Si una página sale de los umbrales «buenos», encuentra el cambio responsable y propone la corrección en «Por validar».", "de": "Miss die Schlüsselseiten erneut mit Lighthouse und vergleiche mit der Vorwoche. Verlässt eine Seite die „guten“ Schwellen, finde die verantwortliche Änderung und schlage die Korrektur in der Freigabeliste vor." },
+      "trigger": {
+        "type": "cron",
+        "cron": "0 7 * * 1"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "baseline",
+      "kind": "auto",
+      "stage": "measure",
+      "lane": "perf",
+      "when": {
+        "target": ["web", "both"]
+      },
+      "title": { "fr": "Mesure de départ", "en": "Baseline", "es": "Medición inicial", "de": "Ausgangsmessung" },
+      "detail": { "fr": "Lighthouse en mode mobile, trois passages par page clé, médiane retenue ; poids du JavaScript, des images et des polices.", "en": "Lighthouse in mobile mode, three runs per key page, median kept; weight of JavaScript, images and fonts.", "es": "Lighthouse en modo móvil, tres pasadas por página clave, se guarda la mediana; peso del JavaScript, las imágenes y las fuentes.", "de": "Lighthouse im Mobilmodus, drei Durchläufe pro Schlüsselseite, Median gewertet; Gewicht von JavaScript, Bildern und Schriften." },
+      "tips": { "fr": "Seuils « bons » de Google pour les Core Web Vitals : LCP ≤ 2,5 s, INP ≤ 200 ms, CLS ≤ 0,1.", "en": "Google's “good” Core Web Vitals thresholds: LCP ≤ 2.5 s, INP ≤ 200 ms, CLS ≤ 0.1.", "es": "Umbrales «buenos» de Google para las Core Web Vitals: LCP ≤ 2,5 s, INP ≤ 200 ms, CLS ≤ 0,1.", "de": "„Gute“ Core-Web-Vitals-Schwellen von Google: LCP ≤ 2,5 s, INP ≤ 200 ms, CLS ≤ 0,1." }
+    },
+    {
+      "id": "field-data",
+      "kind": "auto",
+      "stage": "measure",
+      "needs": ["baseline"],
+      "lane": "perf",
+      "when": {
+        "target": ["web", "both"]
+      },
+      "title": { "fr": "Données des vrais visiteurs", "en": "Real visitor data", "es": "Datos de visitantes reales", "de": "Daten echter Besucher" },
+      "detail": { "fr": "Core Web Vitals mesurés chez les visiteurs (rapport CrUX de PageSpeed Insights) quand le site a assez de trafic ; sinon, la mesure de laboratoire fait foi.", "en": "Core Web Vitals measured on real visitors (CrUX report in PageSpeed Insights) when the site has enough traffic; otherwise the lab measurement counts.", "es": "Core Web Vitals medidas en visitantes reales (informe CrUX de PageSpeed Insights) cuando la web tiene tráfico suficiente; si no, vale la medición de laboratorio.", "de": "Core Web Vitals bei echten Besuchern gemessen (CrUX-Bericht in PageSpeed Insights), wenn die Website genug Traffic hat; sonst zählt die Labormessung." }
+    },
+    {
+      "id": "server",
+      "kind": "auto",
+      "stage": "measure",
+      "lane": "perf",
+      "title": { "fr": "Temps de réponse du serveur", "en": "Server response times", "es": "Tiempos de respuesta del servidor", "de": "Antwortzeiten des Servers" },
+      "detail": { "fr": "Latence p50 et p95 des routes principales sur une copie locale, requêtes lentes, N+1 et index manquants repérés.", "en": "p50 and p95 latency of the main routes on a local copy, slow queries, N+1 and missing indexes spotted.", "es": "Latencia p50 y p95 de las rutas principales en una copia local, consultas lentas, N+1 e índices que faltan detectados.", "de": "p50- und p95-Latenz der Hauptrouten auf einer lokalen Kopie, langsame Abfragen, N+1 und fehlende Indizes erkannt." }
+    },
+    {
+      "id": "app-startup",
+      "kind": "auto",
+      "stage": "measure",
+      "lane": "perf",
+      "when": {
+        "target": ["app", "both"]
+      },
+      "title": { "fr": "Démarrage et fluidité de l'app", "en": "App startup and smoothness", "es": "Arranque y fluidez de la app", "de": "App-Start und Flüssigkeit" },
+      "detail": { "fr": "Temps de démarrage à froid, images par seconde sur les longues listes et taille du paquet, mesurés sur un appareil d'entrée de gamme.", "en": "Cold start time, frames per second on long lists and bundle size, measured on an entry-level device.", "es": "Tiempo de arranque en frío, imágenes por segundo en listas largas y tamaño del paquete, medidos en un dispositivo de gama baja.", "de": "Kaltstartzeit, Bilder pro Sekunde in langen Listen und Paketgröße, gemessen auf einem Einsteigergerät." }
+    },
+    {
+      "id": "report",
+      "kind": "auto",
+      "stage": "report",
+      "gate": "approve",
+      "needs": ["baseline", "field-data", "server", "app-startup"],
+      "lane": "perf",
+      "title": { "fr": "Rapport classé par gain", "en": "Report ranked by gain", "es": "Informe ordenado por mejora", "de": "Bericht nach Gewinn sortiert" },
+      "detail": { "fr": "Chaque piste avec le gain attendu, l'effort et le risque, dans l'ordre où les faire : envoyé dans « À valider ».", "en": "Each lead with its expected gain, effort and risk, in the order to do them: sent to the review queue.", "es": "Cada mejora con su ganancia esperada, esfuerzo y riesgo, en el orden en que hacerlas: enviado a «Por validar».", "de": "Jeder Ansatz mit erwartetem Gewinn, Aufwand und Risiko, in der empfohlenen Reihenfolge: in die Freigabeliste geschickt." }
+    },
+    {
+      "id": "fix",
+      "kind": "auto",
+      "stage": "fix",
+      "gate": "approve",
+      "needs": ["report"],
+      "lane": "fix",
+      "when": {
+        "fixes": ["review"]
+      },
+      "title": { "fr": "Améliorations, une par une", "en": "Improvements, one at a time", "es": "Mejoras, una a una", "de": "Verbesserungen, eine nach der anderen" },
+      "detail": { "fr": "Une branche par amélioration avec la mesure avant et après, envoyée dans « À valider » avant la fusion.", "en": "One branch per improvement with the before and after measurement, sent to the review queue before merging.", "es": "Una rama por mejora con la medición antes y después, enviada a «Por validar» antes de fusionarla.", "de": "Ein Branch pro Verbesserung mit Messung vorher und nachher, vor dem Mergen in die Freigabeliste geschickt." },
+      "tips": { "fr": "Les gains les plus fréquents : images en WebP ou AVIF à la bonne taille, JavaScript découpé par page, polices préchargées, cache HTTP.", "en": "The most common wins: WebP or AVIF images at the right size, JavaScript split per page, preloaded fonts, HTTP caching.", "es": "Las mejoras más habituales: imágenes WebP o AVIF del tamaño justo, JavaScript dividido por página, fuentes precargadas, caché HTTP.", "de": "Die häufigsten Gewinne: WebP- oder AVIF-Bilder in passender Größe, JavaScript pro Seite aufgeteilt, vorgeladene Schriften, HTTP-Caching." }
+    },
+    {
+      "id": "budget",
+      "kind": "auto",
+      "stage": "fix",
+      "needs": ["report"],
+      "lane": "fix",
+      "title": { "fr": "Budget de performance dans les tests", "en": "Performance budget in the tests", "es": "Presupuesto de rendimiento en las pruebas", "de": "Performance-Budget in den Tests" },
+      "detail": { "fr": "Seuils de poids et de temps ajoutés aux tests : une modification qui ralentit le produit est signalée avant la mise en ligne.", "en": "Weight and time thresholds added to the tests: a change that slows the product down is flagged before release.", "es": "Umbrales de peso y tiempo añadidos a las pruebas: un cambio que ralentiza el producto se señala antes de publicarlo.", "de": "Gewichts- und Zeitgrenzen in den Tests: eine Änderung, die das Produkt verlangsamt, wird vor dem Release gemeldet." }
+    }
+  ]
+}

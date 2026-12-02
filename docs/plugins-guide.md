@@ -1,0 +1,136 @@
+# Créer un plugin Noyau
+
+Exemple complet : `plugin-examples/hello/` (outil MCP, vue en blocs, page en iframe, widget, réglage). Conception et sécurité : `docs/plugins.md`.
+
+## 1. Dossier
+
+```
+mon-plugin/
+  noyau-plugin.json   manifest (obligatoire)
+  server.js           code serveur (optionnel), export par défaut definePlugin({...})
+  icon.svg            icône monochrome (optionnelle)
+  ui/index.html       page d'une vue « frame » (optionnelle)
+  package.json        "type": "module", devDependency @noyau/plugin-sdk
+```
+
+Pas d'étape de build à l'installation : livrez du JavaScript prêt à tourner. Noyau fournit `@noyau/plugin-sdk` au plugin installé ; n'embarquez pas d'autres `node_modules` (ils ne sont pas servis aux iframes et alourdissent l'archive).
+
+## 2. Manifest
+
+```json
+{
+  "manifestVersion": 1,
+  "id": "mon-plugin",
+  "name": "Mon plugin",
+  "version": "1.0.0",
+  "description": "Ce que fait le plugin, en une phrase.",
+  "author": { "name": "Léa Bernard" },
+  "license": "MIT",
+  "noyau": ">=0.229.0",
+  "availability": "members",
+  "permissions": ["notes:read", "network:api.example.org"],
+  "server": "server.js",
+  "contributes": {
+    "tools": [{ "name": "resume", "description": "…", "inputSchema": { "type": "object" } }],
+    "views": [{ "id": "home", "title": "Mon plugin", "nav": "sidebar", "kind": "blocks" }],
+    "settings": [{ "key": "jeton", "label": "Jeton d'API", "type": "secret" }]
+  }
+}
+```
+
+- `id` : minuscules, chiffres, tirets. Ne commence pas par `noyau-` (réservé aux intégrés).
+- `availability` : `admins` ou `members`, valeur proposée ; l'admin décide.
+- `permissions` : ne demandez que ce dont vous avez besoin, l'admin les voit en clair avant d'installer. Liste et niveaux de risque : `docs/plugins.md`, section Permissions.
+- `views[].kind` : `blocks` (rendu par Noyau) ou `frame` (avec `entry`, page HTML isolée). `nav` : `sidebar` ou `more`.
+
+Vérifier : `npx noyau-plugin validate`.
+
+## 3. Code serveur
+
+```js
+import { blocks, definePlugin } from "@noyau/plugin-sdk";
+
+export default definePlugin({
+  tools: {
+    resume: async (args, ctx) => {
+      const notes = await ctx.noyau.notes.list();
+      return { total: notes.length };
+    },
+  },
+  routes: { "GET /etat": async (request, ctx) => ({ ok: true }) },
+  actions: { vider: async (payload, ctx) => ctx.storage.delete("liste") },
+  views: {
+    home: async (payload, ctx) => blocks.view("Mon plugin",
+      blocks.stat("Éléments", String(((await ctx.storage.get("liste")) || []).length)),
+      blocks.button("Vider", "vider"),
+    ),
+  },
+  hooks: { "agent.turn.after": async (event, ctx) => {} },
+});
+```
+
+Un crochet se déclare aussi dans `contributes.agents.hooks` et demande sa permission (`agent.turn.after` → `threads:send`). Il ne reçoit que les agents du compte qui a activé le plugin.
+
+`ctx` donné à chaque appel :
+
+| Clé | Rôle |
+|---|---|
+| `ctx.profile` | `{ id, admin }` du compte qui appelle. Toutes les données suivent ce compte. |
+| `ctx.storage` | `get`, `set`, `delete`, `list` : stockage JSON du plugin pour ce compte (1 Mo). |
+| `ctx.settings` | Réglages non secrets choisis par l'admin. |
+| `ctx.secrets.get(clé)` | Réglage `secret`, déchiffré à la demande. |
+| `ctx.fetch(url, init)` | https seulement, vers les hôtes d'une permission `network:`. `fetch`, `net`, `http` directs sont bloqués. |
+| `ctx.noyau` | `notes.list/create`, `todos.list`, `projects.list`, `threads.list`, `notify` : API de Noyau au nom du compte, selon les permissions. |
+| `ctx.log(...)` | Journal visible dans Administration > Plugins. |
+
+Le processus du plugin n'a ni disque en écriture, ni réseau direct, ni variables d'environnement, ni sous-processus. Délais : 10 s par route, 60 s par outil, 5 s par crochet.
+
+Les outils apparaissent dans le serveur MCP de Noyau sous le nom `p_<id>__<outil>` (tirets changés en `_`), pour les jetons de portée « agents ».
+
+## 4. Vues
+
+Blocs (`shared/plugin-blocks.js`) : `heading`, `text`, `notice`, `stat`, `list`, `button`, `link`, `divider`, `row`, `form`. Un bouton ou un formulaire appelle une action ; la vue se recharge ensuite.
+
+Page `frame` : servie dans une iframe sans même origine (ni cookies, ni stockage, ni réseau). Elle parle à Noyau par messages :
+
+```js
+window.parent.postMessage({ type: "noyau:action", id: 1, action: "vider", payload: {} }, "*");
+window.addEventListener("message", (event) => {
+  if (event.source === window.parent && event.data?.type === "noyau:result") console.log(event.data.result ?? event.data.error);
+});
+```
+
+Scripts et styles : fichiers du dossier de la vue (`<script src="app.js">`) ou en ligne.
+
+Hors ligne : `contributes.offline` garde des vues, met des actions en file et donne une collection locale synchronisée (message `noyau:offline` côté iframe, `storedCollection` côté serveur). Détails : `docs/offline.md`.
+
+## 5. Essayer sans Noyau
+
+```sh
+npx noyau-plugin dev                                 # liste outils, routes, actions, vues
+npx noyau-plugin dev --call=tool:resume --args='{}'  # appelle un outil
+```
+
+Tests unitaires avec `testPlugin` (stockage en mémoire par compte, permissions vérifiées comme sur le serveur) :
+
+```js
+import { testPlugin } from "@noyau/plugin-sdk";
+import plugin from "../server.js";
+
+const bench = testPlugin(plugin, { permissions: ["notes:read"], noyau: { notes: { list: [{ id: "n1" }] } } });
+console.log(await bench.tool("resume"));               // { total: 1 }
+console.log(await bench.tool("resume", {}, { as: "sam" })); // autre compte, autre stockage
+```
+
+## 6. Installer
+
+1. `npx noyau-plugin pack` → `mon-plugin-1.0.0.tgz`.
+2. Administration > Plugins > Installer un plugin : archive `.tgz`, dépôt Git https (avec ref), ou dossier sur le serveur.
+3. Analyser : Noyau montre l'auteur, la version, les permissions (« nouvelle » pour celles ajoutées depuis la version installée) et l'avertissement « Non vérifié ». Rien n'est lancé à ce stade.
+4. Cocher « J'ai lu l'avertissement… », Installer, puis activer et choisir la disponibilité.
+
+Une nouvelle version s'installe de la même façon ; l'ancienne est retirée une fois la nouvelle en place. Désinstaller garde les données, sauf si « Supprimer aussi ses données » est coché (corbeille 30 jours).
+
+## 7. Publier
+
+Le registre communautaire (lot 3) n'existe pas encore. En attendant, partagez le dépôt Git ou l'archive `.tgz`.

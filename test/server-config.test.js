@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import express from "express";
+import { parseServerValue, readServerConfig, writeServerConfig, resolveServerConfig, suggestPort } from "../server/server-config.js";
+import { runConfig } from "../server/cli-config.js";
+import { registerServerConfigRoutes } from "../server/server-config-routes.js";
+import { render as renderSystemd } from "../server/platform/service-systemd.js";
+import { render as renderLaunchd } from "../server/platform/service-launchd.js";
+
+const tmp = () => fs.mkdtemp(path.join(os.tmpdir(), "noyau-server-config-"));
+const noService = { service: { kind: "systemd", status: async () => ({ installed: false }) } };
+
+test("parseServerValue valide ports, adresse, URL et booléens", () => {
+  assert.equal(parseServerValue("https-port", "8443"), 8443);
+  assert.throws(() => parseServerValue("port", "70000"), /entier/);
+  assert.throws(() => parseServerValue("port", "abc"), /entier/);
+  assert.equal(parseServerValue("host", "127.0.0.1"), "127.0.0.1");
+  assert.equal(parseServerValue("behind-proxy", "oui"), true);
+  assert.equal(parseServerValue("behindProxy", "false"), false);
+  assert.equal(parseServerValue("public-url", "https://noyau.example.com/"), "https://noyau.example.com");
+  assert.throws(() => parseServerValue("public-url", "ftp://x"), /https/);
+  assert.throws(() => parseServerValue("couleur", "bleu"), /inconnu/);
+});
+
+test("priorité : variable d'environnement > server.json > défaut ; proxy écoute sur 127.0.0.1", async () => {
+  const dir = await tmp();
+  await writeServerConfig(dir, { port: 8080, behindProxy: true });
+  const file = await readServerConfig(dir);
+  const fromFile = resolveServerConfig({ file, env: {} });
+  assert.equal(fromFile.port, 8080);
+  assert.equal(fromFile.source.port, "file");
+  assert.equal(fromFile.host, "127.0.0.1");
+  assert.equal(fromFile.httpsPort, 4243);
+  const fromEnv = resolveServerConfig({ file, env: { NOYAU_PORT: "9000", HOST: "0.0.0.0" } });
+  assert.equal(fromEnv.port, 9000);
+  assert.equal(fromEnv.source.port, "env:NOYAU_PORT");
+  assert.equal(fromEnv.host, "0.0.0.0");
+  const invalidEnv = resolveServerConfig({ file, env: { PORT: "abc" } });
+  assert.equal(invalidEnv.port, 8080);
+  await writeServerConfig(dir, { behindProxy: null });
+  assert.deepEqual(await readServerConfig(dir), { port: 8080 });
+  assert.equal((await fs.stat(path.join(dir, "server.json"))).mode & 0o777, 0o600);
+});
+
+test("suggestPort saute les ports pris et réservés", async () => {
+  const busy = new Set([8081, 8082]);
+  assert.equal(await suggestPort(8081, { skip: [8083], isFree: async (port) => !busy.has(port) }), 8084);
+  assert.equal(await suggestPort(1, { tries: 3, isFree: async () => false }), null);
+});
+
+test("noyau config set : port pris → port libre proposé, rien n'est écrit", async () => {
+  const dir = await tmp();
+  const lines = [];
+  const code = await runConfig({ args: ["set", "port", "8080"], dataDir: dir, implementation: noService, env: {}, log: (line) => lines.push(line), isFree: async (port) => port !== 8080 });
+  assert.equal(code, 1);
+  assert.match(lines.join("\n"), /8080 est déjà utilisé.*noyau config set port 8081/);
+  assert.deepEqual(await readServerConfig(dir), {});
+});
+
+test("noyau config set : écrit server.json puis relance le service installé", async () => {
+  const dir = await tmp();
+  const unit = path.join(dir, "noyau.service");
+  await fs.writeFile(unit, "[Service]\nExecStart=node noyau.mjs start\n");
+  const restarted = [];
+  const implementation = { service: { kind: "systemd", status: async () => ({ installed: true, file: unit }), restartCommand: () => ["systemctl", ["--user", "restart", "noyau.service"]], install: async () => assert.fail("unité sans PORT : pas de régénération") } };
+  const lines = [];
+  const code = await runConfig({ args: ["set", "port", "8080"], dataDir: dir, implementation, env: {}, log: (line) => lines.push(line), isFree: async () => true, restart: async (command) => restarted.push(command) });
+  assert.equal(code, 0);
+  assert.deepEqual(await readServerConfig(dir), { port: 8080 });
+  assert.equal(restarted.length, 1);
+  assert.match(lines.join("\n"), /port = 8080/);
+  const quiet = await runConfig({ args: ["set", "port", "8090"], dataDir: dir, implementation, env: {}, log: () => {}, isFree: async () => true, restart: async (command) => restarted.push(command), noRestart: true });
+  assert.equal(quiet, 0);
+  assert.equal(restarted.length, 1);
+});
+
+test("noyau config signale une variable d'environnement qui l'emporte", async () => {
+  const dir = await tmp();
+  const lines = [];
+  await runConfig({ args: ["set", "host", "127.0.0.1"], dataDir: dir, implementation: noService, env: { HOST: "0.0.0.0" }, log: (line) => lines.push(line) });
+  assert.match(lines.join("\n"), /variable HOST l'emporte/);
+});
+
+async function serve(t, { admin = true, isFree = async () => true } = {}) {
+  const dir = await tmp();
+  const app = express();
+  app.use(express.json());
+  registerServerConfigRoutes(app, { isAdmin: () => admin, dataDir: dir, running: resolveServerConfig({ env: {} }), env: {}, isFree });
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}/api/server-config`;
+  return { dir, base };
+}
+
+test("/api/server-config : réservé à l'admin", async (t) => {
+  const { base } = await serve(t, { admin: false });
+  assert.equal((await fetch(base)).status, 403);
+  assert.equal((await fetch(base, { method: "PUT", headers: { "Content-Type": "application/json" }, body: "{}" })).status, 403);
+});
+
+test("/api/server-config : enregistre, signale le redémarrage, refuse un port pris (409) ou invalide (400)", async (t) => {
+  const { dir, base } = await serve(t, { isFree: async (port) => port !== 8080 });
+  const put = (body) => fetch(base, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const busy = await put({ port: "8080" });
+  assert.equal(busy.status, 409);
+  assert.deepEqual(await busy.json(), { error: "Le port 8080 est déjà utilisé sur cette machine.", field: "port", suggestion: 8081 });
+  assert.equal((await put({ port: "abc" })).status, 400);
+  const ok = await put({ port: "8081", behindProxy: true, publicUrl: "https://noyau.example.com" });
+  assert.equal(ok.status, 200);
+  const view = await ok.json();
+  assert.equal(view.next.port, 8081);
+  assert.equal(view.next.host, "127.0.0.1");
+  assert.equal(view.restartRequired, true);
+  assert.equal(view.running.port, 4242);
+  assert.deepEqual(await readServerConfig(dir), { port: 8081, behindProxy: true, publicUrl: "https://noyau.example.com" });
+});
+
+test("services : sans port explicite, l'unité ne fige ni PORT ni HOST", () => {
+  const systemd = renderSystemd({ appDir: "/opt/noyau", dataDir: "/srv/noyau-data", home: "/home/demo" });
+  assert.doesNotMatch(systemd, /PORT=|HOST=/);
+  assert.match(renderSystemd({ appDir: "/opt/noyau", dataDir: "/d", port: 4300, home: "/home/demo" }), /Environment=PORT=4300/);
+  const launchd = renderLaunchd({ appDir: "/opt/noyau", dataDir: "/srv/noyau-data", home: "/Users/demo" });
+  assert.doesNotMatch(launchd, /<key>PORT<\/key>|<key>HOST<\/key>/);
+});
+
+test("server-config : HOST égal au nom de la machine (openSUSE, tcsh) n'est pas une adresse d'écoute", () => {
+  const file = { host: "127.0.0.1" };
+  assert.equal(resolveServerConfig({ file, env: { HOST: "opensuse-root" }, hostname: "opensuse-root" }).host, "127.0.0.1");
+  assert.equal(resolveServerConfig({ env: { HOST: "pc" }, hostname: "pc.lan" }).host, "0.0.0.0");
+  assert.equal(resolveServerConfig({ env: { HOST: "0.0.0.0", NOYAU_HOST: "127.0.0.1" }, hostname: "pc" }).source.host, "env:NOYAU_HOST");
+  assert.equal(resolveServerConfig({ env: { HOST: "192.168.1.5" }, hostname: "pc" }).source.host, "env:HOST");
+});

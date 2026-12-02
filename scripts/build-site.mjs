@@ -1,0 +1,836 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Site statique getnoyau.com pour Cloudflare Pages : node scripts/build-site.mjs [--out dist-site] [--no-demo]
+// Anglais à la racine, français, espagnol et allemand sous /fr/, /es/, /de/ ; doc, journal et page mobile en anglais
+// et en français ; démo statique sous /demo/ (sauf --no-demo). Aucun script tiers, aucun traceur.
+// Déploiement (hors de ce script) : node scripts/deploy-site.mjs
+import { engineBrandSvg } from "../shared/engine-brands.js";
+import crypto from "node:crypto";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import hljs from "highlight.js";
+import { Marked } from "marked";
+import sharp from "sharp";
+import { CHANGELOG } from "../site/changelog.mjs";
+import { CONTACT, DEMO, DOC_LANGS, INDEXNOW_KEY, INSTALL, LANGS, REPO, SITE } from "../site/constants.mjs";
+import { DOC_GROUPS, cleanDoc } from "../site/docs/manifest.mjs";
+import { COMPARISONS, FEATURES, ROUTES, USECASES } from "../site/routes.mjs";
+import { buildLlmsFullTxt, buildLlmsTxt, buildPageSchema, buildRobotsTxt, parseMarkdownFaq, safeJsonLd } from "../site/seo.mjs";
+import { SEO_COPY } from "../site/seo-pages.mjs";
+
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const pkgVersion = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
+const fallbackDate = CHANGELOG[0]?.end || new Date().toISOString().slice(0, 10);
+const gitDateCache = new Map();
+function gitLastMod(relPath) {
+  if (gitDateCache.has(relPath)) return gitDateCache.get(relPath);
+  const res = spawnSync("git", ["log", "-1", "--format=%cs", "--", relPath], { cwd: root, encoding: "utf8" });
+  const date = res.status === 0 && /^\d{4}-\d{2}-\d{2}$/.test(res.stdout.trim()) ? res.stdout.trim() : fallbackDate;
+  gitDateCache.set(relPath, date);
+  return date;
+}
+const today = gitLastMod("site/seo-pages.mjs");
+const option = (name, fallback) => { const index = process.argv.indexOf(name); return index > 0 ? process.argv[index + 1] : fallback; };
+const out = path.resolve(root, option("--out", "dist-site"));
+const withDemo = !process.argv.includes("--no-demo");
+const esc = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const logo = '<svg aria-hidden="true" focusable="false" viewBox="88 88 336 336" width="28" height="28"><circle cx="256" cy="256" r="64" fill="currentColor"/><g fill="none" stroke="currentColor" stroke-width="32" stroke-linecap="round" transform="rotate(-35 256 256)"><path d="M256 108a148 148 0 0 1 128 222"/><path d="M256 404a148 148 0 0 1-128-222"/></g></svg>';
+const ENGINE_BADGES = [[/claude/i, "claude"], [/codex/i, "codex"], [/gemini/i, "gemini"], [/antigravity/i, "antigravity"], [/opencode/i, "opencode"], [/cursor/i, "cursor"], [/copilot/i, "copilot"], [/kiro/i, "kiro"], [/\bpi\b/i, "pi"], [/\bACP\b|Agent Client Protocol/i, "acp"]];
+function engineBadge(name) {
+  const hit = ENGINE_BADGES.find(([re]) => re.test(name));
+  const cls = hit ? ` class="eng-${hit[1]}"` : "";
+  const svg = hit ? engineBrandSvg(hit[1]) : "";
+  return `<b${cls}>${svg}<span>${esc(name)}</span></b>`;
+}
+const COPY = Object.fromEntries(await Promise.all(LANGS.map(async (lang) => [lang, (await import(`../site/i18n/${lang}.mjs`)).default])));
+
+fs.rmSync(out, { recursive: true, force: true });
+const write = (rel, content) => { const file = path.join(out, rel); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, content); };
+// Ressources nommées d'après leur contenu : mises en cache un an sans risque de version périmée.
+function asset(name, content) {
+  const hash = crypto.createHash("sha256").update(content).digest("hex").slice(0, 10);
+  const url = `/assets/${name.replace(/(\.[a-z0-9]+)$/, `.${hash}$1`)}`;
+  write(url, content);
+  return url;
+}
+const file = (from, name = path.basename(from)) => asset(name, fs.readFileSync(path.join(root, from)));
+
+const fonts = { inter: file("public/fonts/inter-latin-wght-normal.woff2", "inter.woff2"), mono: file("public/fonts/jetbrains-mono-latin-wght-normal.woff2", "mono.woff2") };
+const icon = file("public/icon.svg", "icon.svg");
+const css = asset("site.css", fs.readFileSync(path.join(root, "site/site.css"), "utf8").replace("/assets/inter.woff2", fonts.inter).replace("/assets/mono.woff2", fonts.mono));
+const js = file("site/site.js");
+const media = {};
+const size = {};
+for (const name of fs.readdirSync(path.join(root, "site/media")).sort()) {
+  media[name] = file(`site/media/${name}`, name);
+  if (name.endsWith(".webp")) { const meta = await sharp(path.join(root, "site/media", name)).metadata(); size[name] = `width="${meta.width}" height="${meta.height}"`; }
+}
+// L'application n'existe qu'en anglais et en français : ES et DE reprennent les captures anglaises.
+const shotName = (key, lang) => (media[`shot-${key}-${lang}.webp`] ? `shot-${key}-${lang}.webp` : `shot-${key}-en.webp`);
+const og = (lang) => media[`og-${lang}.png`] || media["og-en.png"];
+
+// Thème choisi par la personne, appliqué avant le premier rendu (pas de flash) ; son empreinte entre dans la CSP.
+// Avant le premier rendu : thème choisi, et système détecté pour que Télécharger affiche le bon panneau sans décalage.
+const THEME = `var h=document.documentElement,u=navigator.userAgent;h.classList.add("js");h.dataset.os=/Windows/.test(u)?"windows":/Mac/.test(u)&&!/iPhone|iPad/.test(u)?"macos":"linux";try{var t=localStorage.getItem("noyau-site-theme");if(t)h.dataset.theme=t}catch(e){}`;
+const themeHash = crypto.createHash("sha256").update(THEME).digest("base64");
+
+// Route d'une page dans une langue ; à défaut, sa version anglaise (signalée par hreflang et une mention).
+const url = (key, lang) => ROUTES[key][lang] || ROUTES[key].en;
+const fallback = (key, lang) => !ROUTES[key][lang];
+const ICON = {
+  github: '<svg aria-hidden="true" viewBox="0 0 16 16" width="20" height="20"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8a8 8 0 0 0 5.47 7.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.23.83 1.23.83.71 1.22 1.87.87 2.33.66.07-.52.28-.87.5-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>',
+  theme: '<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path class="moon" d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g></svg>',
+  check: '<svg aria-hidden="true" viewBox="0 0 20 20" width="18" height="18"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m5 10 3.5 3.5L15 7"/></svg>',
+  globe: '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
+  search: '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+};
+const ticks = (items) => `<ul class="ticks">${items.map((item) => `<li>${ICON.check}<span>${esc(item)}</span></li>`).join("")}</ul>`;
+// Lien vers une page qui n'existe qu'en anglais : hreflang et courte mention dans la langue de la page.
+const pageLink = (key, c, label, extra = "") => `<a href="${url(key, c.lang)}"${fallback(key, c.lang) ? ' hreflang="en"' : ""}${extra}>${esc(label)}${fallback(key, c.lang) && c.common.onlyEnglish ? ` <small class="en">${esc(c.common.onlyEnglish)}</small>` : ""}</a>`;
+
+function page({ c, key, title, description, body, preload = "", main = "", schema = null, noindex = false, lastmod = null }) {
+  const self = key && !noindex ? url(key, c.lang) : null;
+  const canonical = self ? `${SITE}${self}` : null;
+  const versions = key && !noindex ? Object.entries(ROUTES[key]).filter(([lang]) => !key.startsWith("doc-") || DOCS[lang]?.find((d) => `doc-${d.slug}` === key)?.translated !== false) : [];
+  const isCurrent = (target) => (key ? url(key, c.lang) : null) && (target === "docs" ? url(key, c.lang).startsWith(url("docs", c.lang)) : url(key, c.lang).startsWith(url(target, c.lang)));
+  const links = [["features", c.nav.features], ["personal", c.nav.personal], ["pricing", c.nav.pricing], ["docs", c.nav.docs]]
+    .map(([target, label]) => `<a href="${url(target, c.lang)}"${isCurrent(target) ? ' aria-current="page"' : ""}${fallback(target, c.lang) ? ' hreflang="en"' : ""}>${esc(label)}</a>`).join("")
+    + `<a href="${DEMO}?tour=1">${esc(c.nav.demo)}</a>`;
+  const langList = versions.map(([lang, href]) => `<a href="${href}" hreflang="${lang}" lang="${lang}"${lang === c.lang ? ' aria-current="true"' : ""}>${esc(COPY[lang].name)}</a>`);
+  const versionMap = Object.fromEntries(versions);
+  const footLangList = LANGS.map((lang) => {
+    const href = versionMap[lang] || url("home", lang);
+    return `<a href="${href}" hreflang="${lang}" lang="${lang}"${lang === c.lang ? ' aria-current="true"' : ""}>${esc(COPY[lang].name)}</a>`;
+  });
+  const langs = versions.length > 1 ? `<details class="langs"><summary aria-label="${esc(c.nav.language)} : ${c.lang.toUpperCase()}">${ICON.globe}<span>${c.lang.toUpperCase()}</span></summary><div class="langs-list">${langList.join("")}</div></details>` : "";
+  const alternates = versions.length > 1 ? versions.map(([lang, href]) => `<link rel="alternate" hreflang="${lang}" href="${SITE}${href}">`).join("\n") + `\n<link rel="alternate" hreflang="x-default" href="${SITE}${ROUTES[key].en}">\n` : "";
+  const ogLocales = versions.filter(([lang]) => lang !== c.lang).map(([lang]) => `<meta property="og:locale:alternate" content="${COPY[lang].locale}">`).join("\n");
+  const ogImage = og(c.lang);
+  const ogAlt = `${title} — ${description}`;
+  const jsonLdScript = canonical ? `\n${safeJsonLd(buildPageSchema({ c, key, title, description, canonical, version: pkgVersion, today: lastmod || today, ogImage, ...(schema || {}) }))}` : "";
+  const robotsMeta = !key ? '<meta name="robots" content="noindex">\n' : noindex ? '<meta name="robots" content="noindex, follow">\n' : "";
+  const f = c.footer;
+  return `<!DOCTYPE html>
+<html lang="${c.lang}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)}</title>
+<meta name="description" content="${esc(description)}">
+${canonical ? `<link rel="canonical" href="${canonical}">\n${alternates}` : robotsMeta}<link rel="alternate" type="text/plain" title="LLM Context" href="/llms.txt">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Noyau">
+<meta property="og:locale" content="${c.locale}">
+${ogLocales ? `${ogLocales}\n` : ""}<meta property="og:title" content="${esc(title)}">
+<meta property="og:description" content="${esc(description)}">
+${canonical ? `<meta property="og:url" content="${canonical}">\n` : ""}<meta property="og:image" content="${SITE}${ogImage}">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${esc(ogAlt)}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${esc(title)}">
+<meta name="twitter:description" content="${esc(description)}">
+<meta name="twitter:image" content="${SITE}${ogImage}">
+<meta name="twitter:image:alt" content="${esc(ogAlt)}">
+<meta name="theme-color" content="#0a0d0c" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f6f7f4" media="(prefers-color-scheme: light)">
+<link rel="icon" href="${icon}" type="image/svg+xml">
+<link rel="preload" href="${fonts.inter}" as="font" type="font/woff2" crossorigin>${preload}
+<link rel="stylesheet" href="${css}">
+<script>${THEME}</script>${jsonLdScript}
+</head>
+<body>
+<a class="skip" href="#main">${esc(c.nav.skip)}</a>
+<header class="top"><div class="wrap">
+<a class="brand" href="${url("home", c.lang)}">${logo}<span>Noyau</span></a>
+<nav class="links" aria-label="Noyau">${links}</nav>
+<div class="tools">
+<a class="icon gh" href="${REPO}" aria-label="${esc(c.nav.github)}">${ICON.github}</a>
+${langs}
+<button type="button" class="icon theme" aria-label="${esc(c.nav.theme)}">${ICON.theme}</button>
+<a class="btn primary small get" href="${url("download", c.lang)}">${esc(c.nav.download)}</a>
+<details class="menu"><summary>${esc(c.nav.menu)}</summary><nav aria-label="${esc(c.nav.menu)}">${links}<a href="${url("download", c.lang)}">${esc(c.nav.download)}</a><a href="${REPO}">GitHub</a></nav></details>
+</div>
+</div></header>
+<main id="main"${main}>
+${body}
+</main>
+<footer><div class="wrap">
+<div class="foot-brand"><a class="brand" href="${url("home", c.lang)}">${logo}<span>Noyau</span></a><p>${esc(f.tagline)}</p><p class="small">${esc(f.notrack)}</p></div>
+<nav aria-label="${esc(f.product)}"><h2>${esc(f.product)}</h2><a href="${url("features", c.lang)}">${esc(c.nav.features)}</a><a href="${url("personal", c.lang)}">${esc(c.nav.personal)}</a><a href="${url("compare", c.lang)}">${esc(SEO_COPY[c.lang].navCompare)}</a><a href="${url("usecases", c.lang)}">${esc(SEO_COPY[c.lang].navUsecases)}</a><a href="${url("pricing", c.lang)}">${esc(c.nav.pricing)}</a><a href="${url("download", c.lang)}">${esc(c.nav.download)}</a>${pageLink("mobile", c, f.mobile)}${pageLink("changelog", c, f.changelog)}<a href="${DEMO}?tour=1">${esc(c.nav.demo)}</a></nav>
+<nav aria-label="${esc(f.resources)}"><h2>${esc(f.resources)}</h2>${pageLink("docs", c, c.nav.docs)}${pageLink("doc-install", c, f.install)}${pageLink("doc-faq", c, f.faq)}${pageLink("doc-why-noyau", c, f.why)}${pageLink("doc-api", c, "API · MCP")}</nav>
+<nav aria-label="${esc(f.community)}"><h2>${esc(f.community)}</h2><a href="${REPO}">${esc(f.github)}</a>${pageLink("doc-contributing", c, f.contributing)}<a href="${REPO}/issues">${esc(f.issues)}</a><a href="mailto:${CONTACT}">${esc(f.contact)}</a></nav>
+<nav aria-label="${esc(f.legal)}"><h2>${esc(f.legal)}</h2><a href="/legal/">${esc(f.notice)}</a><a href="/terms/">${esc(f.terms)}</a><a href="/privacy/">${esc(f.privacy)}</a><a href="/support/">${esc(f.support)}</a><a href="${REPO}/blob/main/LICENSE">${esc(f.licence)}</a><a href="${REPO}/blob/main/COMMERCIAL.md">${esc(f.commercial)}</a><a href="${REPO}/blob/main/TRADEMARK.md">${esc(f.trademark)}</a></nav>
+<div class="foot-bottom"><p class="copyright">© 2026 Noyau · AGPL-3.0</p><div class="foot-prefs"><nav class="foot-langs" aria-label="${esc(f.language)}">${footLangList.join("")}</nav><button type="button" class="theme foot-theme">${ICON.theme}<span>${esc(f.theme)}</span></button></div></div>
+</div></footer>
+<script src="${js}" defer></script>
+</body>
+</html>
+`;
+}
+
+function installBox(c) {
+  const tabs = Object.keys(INSTALL).map((key, index) => `<button type="button" role="tab" aria-selected="${index === 0}" data-cmd="${esc(INSTALL[key])}">${esc(c.install.tabs[key])}</button>`).join("");
+  return `<div class="install-box">
+<div class="tabs" role="tablist" aria-label="${esc(c.install.title)}">${tabs}</div>
+<div class="cmd"><code>${esc(INSTALL.unix)}</code><button type="button" class="btn copy" data-copied="${esc(c.install.copied)}">${esc(c.install.copy)}</button></div>
+</div>
+<a class="more" href="${url("download", c.lang)}">${esc(c.install.more)} →</a>`;
+}
+const shot = (name, alt, extra = ' loading="lazy"') => `<img src="${media[name]}" ${size[name]} alt="${esc(alt)}" decoding="async"${extra}>`;
+const hero = (h, actions = "") => `<p class="eyebrow">${esc(h.eyebrow)}</p>
+<h1>${h.accent ? esc(h.title).replace(esc(h.accent), `<span class="grad">${esc(h.accent)}</span>`) : esc(h.title)}</h1>
+<p class="lead">${esc(h.lead)}</p>
+${actions ? `<div class="actions">${actions}</div>` : ""}`;
+// Tuiles des moteurs autour du titre et du dernier appel (décor, masqué aux lecteurs d'écran).
+const TILE_KEYS = ["claude", "codex", "gemini", "antigravity", "opencode", "cursor"];
+const tiles = (cls) => `<div class="tiles ${cls}" aria-hidden="true">${TILE_KEYS.map((key, i) => `<span class="tile t${i} eng-${key}">${engineBrandSvg(key, { size: 30 })}</span>`).join("")}</div>`;
+// Illustrations animées des cinq atouts : de vrais éléments d'interface dessinés, pas des captures.
+const ENG_DOT = ["claude", "codex", "gemini"];
+function artFor(key, a) {
+  if (key === "agents") return `<div class="art art-agents"><div class="aw-head"><span class="aw-moon"></span><b>${esc(a.agents.clock)}</b></div>${a.agents.items.map((item, i) => `<div class="aw-row" style="--i:${i}"><span class="dot eng-${ENG_DOT[i]}"></span><span class="aw-name">${esc(item)}</span><span class="aw-state">${esc(a.agents.status)}</span><span class="aw-bar"><i></i></span></div>`).join("")}<div class="aw-msg"><span class="dot eng-codex"></span>${esc(a.agents.msg)}</div></div>`;
+  if (key === "notes") return `<div class="art art-notes"><div class="an-card"><p class="an-title">${esc(a.notes.title)}</p><p class="an-tags">${a.notes.tags.map((t) => `<span>${esc(t)}</span>`).join("")}</p><span class="an-line"></span><span class="an-line short"></span></div><ul class="an-tasks">${a.notes.tasks.map((t, i) => `<li style="--i:${i}"><span class="an-box">${ICON.check}</span><span>${esc(t)}</span>${i < 2 ? `<em>${esc(a.notes.proof)}</em>` : ""}</li>`).join("")}</ul></div>`;
+  if (key === "phone") return `<div class="art art-phone"><div class="ap-phone"><span class="ap-notch"></span><span class="ap-time">09:41</span><div class="ap-notif"><p><span class="ap-logo"></span><b>Noyau</b><small>${esc(a.phone.when)}</small></p><strong>${esc(a.phone.title)}</strong><span>${esc(a.phone.text)}</span><p class="ap-actions"><i>${esc(a.phone.see)}</i><i class="yes">${esc(a.phone.yes)}</i></p></div></div></div>`;
+  if (key === "team") return `<div class="art art-team"><div class="at-server"><span class="at-led"></span><span class="at-led"></span><b>Noyau</b></div>${a.team.members.map((m, i) => `<div class="at-member m${i}"><span class="at-avatar">${esc(m[0])}</span><span>${esc(m)}</span><small>${esc(a.team.sandbox)}</small></div>`).join("")}<div class="at-log"><b>${esc(a.team.audit)}</b><span></span><span></span><span></span></div></div>`;
+  return `<div class="art art-quota"><div class="aq-acc a"><span>${esc(a.quota.a)}</span><span class="aq-gauge"><i></i></span><b class="aq-pct"></b></div><div class="aq-arrow"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg></div><div class="aq-acc b"><span>${esc(a.quota.b)}</span><span class="aq-gauge"><i></i></span></div><p class="aq-note"><span class="dot"></span>${esc(a.quota.note)}</p></div>`;
+}
+const cta = (block, actions, extra = "") => `<section class="cta${extra ? " cta-big" : ""}"><div class="wrap">${extra}
+<h2>${esc(block.title)}</h2>
+<p class="lead">${esc(block.lead)}</p>
+<div class="actions">${actions}</div>
+</div></section>`;
+const poster = (c) => media[`demo-${c.lang}.webp`] || media["demo-en.webp"];
+// Homepage showcase: one short motion clip per tab, filmed on the real demo (scripts/render-showcase.mjs), plus the real phone capture.
+const SHOWCASE_DURATIONS = JSON.parse(fs.readFileSync(path.join(root, "site/showcase.json"), "utf8"));
+// Player bar of the showcase clips: back/forward 5 s, play/pause, seek, speed. Wired in site.js.
+const clipControls = (t) => `<div class="sc-ctl">
+<button type="button" data-act="back" aria-label="${esc(t.back)}"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
+<button type="button" data-act="play" aria-label="${esc(t.pause)}" data-play="${esc(t.play)}" data-pause="${esc(t.pause)}"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path class="i-play" fill="currentColor" d="M8 5v14l11-7z"/><path class="i-pause" fill="currentColor" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+<button type="button" data-act="fwd" aria-label="${esc(t.fwd)}"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button>
+<input type="range" min="0" max="1000" value="0" step="1" aria-label="${esc(t.seek)}">
+<span class="sc-time">0:00</span>
+<button type="button" data-act="rate" class="sc-rate" aria-label="${esc(t.rate)}">1×</button>
+<button type="button" data-act="full" aria-pressed="false" aria-label="${esc(t.full)}" data-full="${esc(t.full)}" data-exit="${esc(t.exit)}"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path class="i-enter" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path class="i-exit" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
+</div>`;
+function heroShow(c) {
+  const h = c.home;
+  const name = (key) => (media[`hero-${key}-${c.lang}.webp`] ? `hero-${key}-${c.lang}.webp` : `hero-${key}-en.webp`);
+  const clip = (key, ext) => media[`sc-${key}-${c.lang}.${ext}`] || media[`sc-${key}-en.${ext}`];
+  const list = h.show.tabs;
+  const tabs = list.map(([key, label], i) => `<button type="button" role="tab" id="sc-tab-${key}" aria-controls="sc-pane-${key}" aria-selected="${i ? "false" : "true"}"${i ? ' tabindex="-1"' : ""}${clip(key, "mp4") ? ` style="--sc-d:${SHOWCASE_DURATIONS[key] || 20}s"` : ""}><span>${esc(label)}</span><i aria-hidden="true"></i></button>`).join("");
+  const img = (file, alt, i) => shot(file, alt, i ? ' loading="lazy"' : ' fetchpriority="high"');
+  // Videos start from site.js only when the desktop frame is visible, so phones never download them.
+  const pane = (key, alt, i) => (clip(key, "mp4")
+    ? `<video src="${clip(key, "mp4")}" poster="${clip(key, "webp")}" width="1440" height="900" muted playsinline preload="none" aria-label="${esc(alt)}"></video>`
+    : img(name(key), alt, i));
+  const panes = list.map(([key, , alt], i) => `<div class="sc-pane${i ? "" : " on"}" role="tabpanel" id="sc-pane-${key}" aria-labelledby="sc-tab-${key}">${pane(key, alt, i)}</div>`).join("");
+  // Phone captures are the fallback when a tab has no clip; tabs without a capture (the phone scene) get none.
+  const phones = list.filter(([key]) => media[name(`${key}-m`)]).map(([key, , alt], i) => `<div class="sc-pane${i ? "" : " on"}" data-pane="${key}">${img(name(`${key}-m`), `${h.show.phone} ${alt}`, i)}</div>`).join("");
+  return `<div class="showcase${list.some(([key]) => clip(key, "mp4")) ? " has-clips" : ""}" data-on="${list[0][0]}">
+<div class="sc-tabs" role="tablist" aria-label="${esc(h.show.label)}">${tabs}</div>
+<div class="sc-stage">
+<div class="sc-frame"><div class="sc-bar" aria-hidden="true"><i></i><i></i><i></i><span>${esc(h.show.url)}</span><em><b></b>${esc(h.show.badge)}</em></div>
+<div class="sc-panes">${panes}</div>${clipControls(h.show.ctl)}</div>
+<div class="sc-phone"><div class="sc-panes">${phones}</div></div>
+</div></div>`;
+}
+const player = (h, { src, cover, width, height, label, clip = false }) => clip
+  ? `<div class="video clip"><video muted loop playsinline preload="metadata" poster="${cover}" data-src="${src}" width="${width}" height="${height}" aria-label="${esc(label)}"></video><button type="button" class="play" aria-pressed="false" aria-label="${esc(h.play)}" data-play="${esc(h.play)}" data-pause="${esc(h.pause)}"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22"><path class="i-play" fill="currentColor" d="M8 5v14l11-7z"/><path class="i-pause" fill="currentColor" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button><button type="button" class="play full" aria-label="${esc(h.fullscreen)}"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>`
+  : `<div class="video player"><video src="${src}" poster="${cover}" width="${width}" height="${height}" controls muted loop playsinline preload="metadata" aria-label="${esc(label)}"></video></div>`;
+const video = (c, h) => player(h, { src: media[`demo-${c.lang}.mp4`] || media["demo-en.mp4"], cover: poster(c), width: 1280, height: 800, label: h.video });
+// Boucle courte d'une page fonction : clip-<clé>-<langue>.mp4, affiche = sa capture shot-<clé>-<langue>.webp.
+const clipName = (key, lang) => (media[`clip-${key}-${lang}.mp4`] ? `clip-${key}-${lang}.mp4` : `clip-${key}-en.mp4`);
+const clipVideo = (c, key, label) => { const cover = shotName(key, c.lang); const [, width, height] = /width="(\d+)" height="(\d+)"/.exec(size[cover]); return player(c.home.hero, { src: media[clipName(key, c.lang)], cover: media[cover], width, height, label, clip: true }); };
+const preloadImage = (href) => `\n<link rel="preload" href="${href}" as="image" fetchpriority="high">`;
+const featureCards = (c) => Object.keys(FEATURES).map((key) => {
+  const f = c.features.pages[key];
+  return `<a class="card link-card" href="${url(`feature-${key}`, c.lang)}"><p class="tag">${esc(f.tag)}</p><h3>${esc(f.title)}</h3><p>${esc(f.summary)}</p><span class="go" aria-hidden="true">→</span></a>`;
+}).join("\n");
+
+// ---------- Documentation ----------
+const slugify = (text) => text.toLowerCase().replace(/<[^>]+>/g, "").replace(/&[a-z#0-9]+;/g, "").replace(/[^\p{L}\p{N}\s_-]/gu, "").trim().replace(/\s/g, "-");
+const DOC_SLUGS = new Set(DOC_GROUPS.flatMap((group) => group.pages.map((doc) => doc.slug)));
+for (const slug of DOC_SLUGS) ROUTES[`doc-${slug}`] = Object.fromEntries(DOC_LANGS.map((lang) => [lang, `${ROUTES.docs[lang]}${slug}/`]));
+const LEGAL_PAGES = { privacy: "privacy", terms: "terms", notice: "legal-notice", support: "support" };
+const legalSrc = (key) => `docs/store/${LEGAL_PAGES[key]}.md`;
+for (const [key, slug] of Object.entries(LEGAL_PAGES)) ROUTES[key] = { en: `/${slug === "legal-notice" ? "legal" : slug}/` };
+let current = null;
+// Lien relatif d'une doc : vers sa page sur le site si elle est publiée, sinon vers le fichier sur GitHub.
+function resolveLink(href) {
+  if (/^(https?:|mailto:|#)/.test(href)) return href;
+  const [target, anchor] = href.split("#");
+  const resolved = path.posix.normalize(path.posix.join(current.base || ".", target));
+  const doc = resolved === "README.md" ? "introduction" : resolved === "CONTRIBUTING.md" ? "contributing" : (resolved.match(/^docs\/([\w-]+)\.md$/) || [])[1];
+  if (doc && DOC_SLUGS.has(doc)) return `${ROUTES[`doc-${doc}`][current.lang]}${anchor ? `#${anchor}` : ""}`;
+  return `${REPO}/${path.posix.extname(resolved) ? "blob" : "tree"}/main/${resolved}${anchor ? `#${anchor}` : ""}`;
+}
+const marked = new Marked({
+  gfm: true,
+  walkTokens(token) { if (token.type === "link") token.href = resolveLink(token.href); },
+  renderer: {
+    heading({ tokens, depth }) {
+      const text = this.parser.parseInline(tokens);
+      if (depth === 1) return "";
+      let id = slugify(text) || "section";
+      while (current.ids.has(id)) id += "-1";
+      current.ids.add(id);
+      if (depth <= 3) current.headings.push({ depth, id, text: text.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"') });
+      return `<h${depth} id="${id}"><a class="anchor" href="#${id}" aria-hidden="true" tabindex="-1">#</a>${text}</h${depth}>\n`;
+    },
+    code({ text, lang }) {
+      const language = (lang || "").split(/\s/)[0];
+      const body = language && hljs.getLanguage(language) ? hljs.highlight(text, { language }).value : esc(text);
+      return `<pre tabindex="0"><code${language ? ` class="language-${esc(language)}"` : ""}>${body}</code></pre>\n`;
+    },
+  },
+});
+const render = (text) => marked.parse(text).replace(/<table>/g, '<div class="table" tabindex="0"><table>').replace(/<\/table>/g, "</table></div>");
+const plain = (html) => html.replace(/<pre[\s\S]*?<\/pre>/g, " ").replace(/<a class="anchor"[^>]*>#<\/a>/g, "").replace(/<[^>]+>/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+
+const DOCS = {};
+for (const lang of DOC_LANGS) {
+  DOCS[lang] = [];
+  for (const group of DOC_GROUPS) for (const doc of group.pages) {
+    // Page pas encore traduite : la version anglaise, avec un bandeau.
+    const translated = fs.existsSync(path.join(root, doc[lang].src));
+    const source = translated ? doc[lang] : doc.en;
+    const text = cleanDoc(fs.readFileSync(path.join(root, source.src), "utf8"), doc.drop);
+    const title = (text.match(/^# (.+)$/m) || [, doc.slug])[1].replace(/`/g, "");
+    current = { lang, base: source.base, ids: new Set(), headings: [] };
+    const html = render(text);
+    DOCS[lang].push({ ...doc, group: group.id, title, html, markdown: text, translated, lastmod: gitLastMod(source.src), headings: current.headings, src: source.src, route: ROUTES[`doc-${doc.slug}`][lang] });
+  }
+}
+const docTitle = (slug, lang) => DOCS[DOC_LANGS.includes(lang) ? lang : "en"].find((doc) => doc.slug === slug).title;
+
+const searchIndex = {};
+for (const lang of DOC_LANGS) {
+  const entries = [];
+  for (const doc of DOCS[lang]) {
+    for (const part of doc.html.split(/(?=<h[23] id=")/)) {
+      const head = part.match(/^<h[23] id="([^"]+)">([\s\S]*?)<\/h[23]>/);
+      const text = plain(head ? part.slice(head[0].length) : part);
+      if (!text && !head) continue;
+      entries.push({ t: doc.title, h: head ? plain(head[2]) : "", u: `${doc.route}${head ? `#${head[1]}` : ""}`, x: text.slice(0, 400) });
+    }
+  }
+  searchIndex[lang] = asset(`search-${lang}.json`, JSON.stringify(entries));
+}
+const docSearch = (c, id) => `<div class="doc-search" data-index="${searchIndex[c.lang]}" data-empty="${esc(c.docs.noResults)}" role="search">
+<label class="sr" for="${id}">${esc(c.docs.search)}</label>${ICON.search}<input id="${id}" type="search" placeholder="${esc(id === "q-side" ? c.docs.searchShort : c.docs.search)}" autocomplete="off" spellcheck="false"><kbd aria-hidden="true">/</kbd>
+<ul class="results" hidden></ul></div>`;
+const docNav = (c, active) => DOC_GROUPS.map((group) => `<div class="doc-group"><h2>${esc(c.docs.groups[group.id])}</h2><ul>${DOCS[c.lang].filter((doc) => doc.group === group.id).map((doc) => `<li><a href="${doc.route}"${doc.slug === active ? ' aria-current="page"' : ""}>${esc(doc.title)}</a></li>`).join("")}</ul></div>`).join("");
+
+function docPage(c, doc, index, list) {
+  const prev = list[index - 1];
+  const next = list[index + 1];
+  const toc = doc.headings.filter((h) => h.depth === 2);
+  const body = `<div class="wrap docs">
+<aside class="doc-side">${docSearch(c, "q-side")}<nav aria-label="${esc(c.docs.nav)}">${docNav(c, doc.slug)}</nav></aside>
+<article class="doc">
+<details class="doc-mobile"><summary>${esc(c.docs.sections)}</summary><nav aria-label="${esc(c.docs.nav)}">${docNav(c, doc.slug)}</nav></details>
+<p class="crumbs"><a href="${url("docs", c.lang)}">${esc(c.docs.home)}</a> › ${esc(c.docs.groups[doc.group])}</p>
+<h1>${esc(doc.title)}</h1>
+${doc.translated ? "" : `<p class="banner" lang="${c.lang}">${esc(c.docs.banner)}</p>`}
+<div class="doc-body"${doc.translated ? "" : ' lang="en"'} data-copy="${esc(c.install.copy)}" data-copied="${esc(c.install.copied)}">
+${doc.html}
+</div>
+<p class="edit"><a href="${REPO}/blob/main/${doc.src}">${esc(c.docs.edit)}</a></p>
+<nav class="pager" aria-label="${esc(c.common.previous)} · ${esc(c.common.next)}">${prev ? `<a class="prev" href="${prev.route}"><small>${esc(c.common.previous)}</small><b>${esc(prev.title)}</b></a>` : "<span></span>"}${next ? `<a class="next" href="${next.route}"><small>${esc(c.common.next)}</small><b>${esc(next.title)}</b></a>` : ""}</nav>
+</article>
+<aside class="doc-toc">${toc.length > 1 ? `<nav aria-label="${esc(c.docs.onThisPage)}"><h2>${esc(c.docs.onThisPage)}</h2><ul>${toc.map((h) => `<li><a href="#${h.id}">${esc(h.text)}</a></li>`).join("")}</ul></nav>` : ""}</aside>
+</div>`;
+  const description = `${plain(doc.html).slice(0, 150).replace(/\s\S*$/, "")}…`;
+  const docBreadcrumbs = [["Noyau", `${SITE}${url("home", c.lang)}`], [c.docs.title, `${SITE}${url("docs", c.lang)}`], [doc.title, `${SITE}${doc.route}`]];
+  const faqItems = doc.slug === "faq" ? parseMarkdownFaq(doc.markdown) : [];
+  return page({ c, key: `doc-${doc.slug}`, title: `${doc.title} · ${c.docs.title} Noyau`, description, body, main: ' class="doc-main"', noindex: !doc.translated, lastmod: doc.lastmod, schema: { breadcrumbs: docBreadcrumbs, article: { type: "TechArticle", headline: doc.title, dateModified: doc.lastmod }, faqItems } });
+}
+
+function docsHome(c) {
+  const groups = DOC_GROUPS.map((group) => `<section class="card doc-card"><h2>${esc(c.docs.groups[group.id])}</h2><ul>${DOCS[c.lang].filter((doc) => doc.group === group.id).map((doc) => `<li><a href="${doc.route}">${esc(doc.title)}</a></li>`).join("")}</ul></section>`).join("\n");
+  const body = `<section class="hero docs-hero"><div class="wrap narrow">
+<p class="eyebrow">${esc(c.docs.home)}</p>
+<h1>${esc(c.docs.title)}</h1>
+<p class="lead">${esc(c.docs.lead)}</p>
+${docSearch(c, "q-home")}
+</div></section>
+<section class="tight"><div class="wrap"><div class="doc-cards">${groups}</div></div></section>`;
+  return page({ c, key: "docs", title: `${c.docs.title} · Noyau`, description: c.docs.description, body, schema: { breadcrumbs: [["Noyau", `${SITE}${url("home", c.lang)}`], [c.docs.title, `${SITE}${url("docs", c.lang)}`]] } });
+}
+
+// ---------- Pages du site ----------
+const CROSS = '<svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="m6 6 8 8M14 6l-8 8"/></svg>';
+// Lignes du comparatif visibles d'emblée sur l'accueil ; les autres restent dépliables (et toutes dans llms.txt).
+const HOME_ROWS = 6;
+function home(c) {
+  const h = c.home;
+  const proof = h.hero.proof.map((item) => `<li>${ICON.check}<span>${esc(item)}</span></li>`).join("");
+  const pains = h.pains.items.map(([before, after]) => `<li><p class="pain-before"><span class="sr">${esc(h.pains.without)} : </span>${CROSS}<span>${esc(before)}</span></p><p class="pain-after"><span class="sr">${esc(h.pains.with)} : </span>${ICON.check}<span>${esc(after)}</span></p></li>`).join("\n");
+  const steps = h.steps.items.map(([title, text], index) => `<li><span class="step-n" aria-hidden="true">${index + 1}</span><h3>${esc(title)}</h3><p>${esc(text)}</p></li>`).join("");
+  const diff = h.diff.items.map((item, index) => `<article class="feature${index % 2 ? " flip" : ""}${item.phone ? " is-phone" : ""}">
+<div class="feature-text"><p class="tag">${esc(item.tag)}</p><h3>${esc(item.title)}</h3><p>${esc(item.text)}</p>${ticks(item.points)}<a class="more" href="${url(`feature-${item.feature}`, c.lang)}">${esc(c.common.learnMore)} →</a></div>
+<div class="feature-art" aria-hidden="true">${artFor(item.img, h.art)}</div>
+</article>`).join("\n");
+  const head = h.compare.head.map((cell) => `<th scope="col">${esc(cell)}</th>`).join("");
+  const table = (rows) => `<div class="table" tabindex="0" role="region" aria-label="${esc(h.compare.title)}"><table><thead><tr>${head}</tr></thead><tbody>
+${rows.map(([label, ...cells]) => `<tr><th scope="row">${esc(label)}</th>${cells.map((cell) => `<td>${esc(cell)}</td>`).join("")}</tr>`).join("\n")}
+</tbody></table></div>`;
+  const extra = h.compare.rows.slice(HOME_ROWS);
+  const faq = h.faq.items.map(([question, answer]) => `<details><summary>${esc(question)}</summary><p>${esc(answer)}</p></details>`).join("\n");
+  const demo = (label) => `<a class="btn primary" href="${DEMO}?tour=1">${esc(label)}</a>`;
+  const body = `<section class="hero home-hero"><div class="hero-grid" aria-hidden="true"></div>${tiles("hero-tiles")}<div class="wrap">
+${hero(h.hero, `${demo(h.hero.tour)}<a class="btn" href="#install">${esc(h.hero.install)}</a>`)}
+<ul class="proof">${proof}</ul>
+${heroShow(c)}
+<p class="engines"><span>${esc(h.engines.label)}</span> ${h.engines.list.map(engineBadge).join(" ")}</p>
+<p class="phone-links">${esc(h.hero.phone)} <a href="${url("download", c.lang)}#ios">iOS</a> · <a href="${url("download", c.lang)}#android">Android</a></p>
+</div></section>
+<section class="stats-band"><div class="wrap"><ul class="stats">${h.stats.map(([n, label]) => `<li><b>${esc(n)}</b><span>${esc(label)}</span></li>`).join("")}</ul></div></section>
+<section id="why"><div class="wrap">
+<div class="section-head center"><h2>${esc(h.pains.title)}</h2><p class="lead">${esc(h.pains.lead)}</p></div>
+<div class="pains"><p class="pains-head" aria-hidden="true"><span>${esc(h.pains.without)}</span><span>${esc(h.pains.with)}</span></p><ul>
+${pains}
+</ul></div>
+</div></section>
+<section id="install" class="band"><div class="wrap">
+<div class="section-head center"><h2>${esc(h.steps.title)}</h2><p class="lead">${esc(h.steps.lead)}</p></div>
+<ol class="home-steps">${steps}</ol>
+<div class="home-install">${installBox(c)}</div>
+</div></section>
+<section id="features"><div class="wrap">
+<div class="section-head center"><h2>${esc(h.diff.title)}</h2><p class="lead">${esc(h.diff.lead)}</p></div>
+${diff}
+</div></section>
+<section id="compare" class="band"><div class="wrap">
+<div class="section-head center"><h2>${esc(h.compare.title)}</h2><p class="lead">${esc(h.compare.lead)}</p></div>
+${table(h.compare.rows.slice(0, HOME_ROWS))}
+${extra.length ? `<details class="compare-more"><summary>${esc(h.compareAll.replace("{0}", extra.length))}</summary>${table(extra)}</details>` : ""}
+<p class="citable">${esc(SEO_COPY[c.lang].homeCitable)}</p>
+<div class="doc-links"><a class="doc-link" href="${url("compare", c.lang)}">${esc(SEO_COPY[c.lang].navCompare)} →</a>${Object.keys(COMPARISONS).map((key) => `<a class="doc-link" href="${url(`compare-${key}`, c.lang)}">${esc(SEO_COPY[c.lang].comparisons[key].eyebrow)}</a>`).join("")}${pageLink("doc-why-noyau", c, `${h.compare.more} →`, ' class="doc-link"')}</div>
+</div></section>
+<section><div class="wrap">
+<div class="section-head center"><h2>${esc(h.more.title)}</h2><p class="lead">${esc(h.more.lead)}</p></div>
+<div class="grid">${featureCards(c)}</div>
+</div></section>
+<section id="faq" class="band"><div class="wrap narrow">
+<h2>${esc(h.faq.title)}</h2>
+<div class="faq">${faq}</div>
+</div></section>
+${cta(h.cta, `${demo(h.cta.tour)}<a class="btn" href="#install">${esc(h.cta.install)}</a>`, tiles("cta-tiles"))}`;
+  return page({ c, key: "home", title: h.title, description: h.description, body, schema: { software: true, faqItems: h.faq.items } });
+}
+
+function featuresIndex(c) {
+  const f = c.features;
+  const cards = Object.keys(FEATURES).map((key) => {
+    const p = f.pages[key];
+    return `<a class="card feature-card" href="${url(`feature-${key}`, c.lang)}"><div class="thumb${p.heroPhone ? " phone" : ""}">${shot(shotName(p.clip || p.hero || "quota", c.lang), "")}</div><div class="feature-card-text"><p class="tag">${esc(p.tag)}</p><h2>${esc(p.title)}</h2><p>${esc(p.summary)}</p></div></a>`;
+  }).join("\n");
+  const actions = `<a class="btn primary" href="${DEMO}?tour=1">${esc(f.cta.tour)}</a><a class="btn" href="${url("download", c.lang)}">${esc(f.cta.download)}</a>`;
+  const body = `<section class="hero"><div class="wrap">
+${hero(f.hero, actions)}
+<p class="note">${esc(f.demo)}</p>
+</div></section>
+<section class="tight"><div class="wrap"><div class="feature-grid">${cards}</div></div></section>`;
+  return page({ c, key: "features", title: f.title, description: f.description, body, schema: { software: true, breadcrumbs: [["Noyau", `${SITE}${url("home", c.lang)}`], [c.nav.features, `${SITE}${url("features", c.lang)}`]] } });
+}
+
+function featurePage(c, key) {
+  const f = c.features;
+  const p = f.pages[key];
+  const keys = Object.keys(FEATURES);
+  const index = keys.indexOf(key);
+  const prev = keys[index - 1];
+  const next = keys[index + 1];
+  const visual = p.video ? video(c, c.home.hero) : p.clip ? clipVideo(c, p.clip, p.heroAlt) : `<div class="shot${p.heroPhone ? " phone" : ""}">${shot(shotName(p.hero, c.lang), p.heroAlt, ' fetchpriority="high"')}</div>`;
+  const sections = p.sections.map((s, i) => {
+    const side = s.clip ? clipVideo(c, s.clip, s.alt) : s.img ? `<div class="shot">${shot(shotName(s.img, c.lang), s.alt)}</div>` : s.code ? `<div class="code-card"><pre tabindex="0"><code id="code-${key}-${i}">${esc(s.code)}</code></pre><button type="button" class="btn copy small" data-copy-target="code-${key}-${i}" data-copied="${esc(c.install.copied)}">${esc(c.install.copy)}</button></div>` : "";
+    return `<article class="feature${side ? "" : " text-only"}${i % 2 ? " flip" : ""}">
+<div class="feature-text"><h2>${esc(s.title)}</h2><p>${esc(s.text)}</p>${s.points ? ticks(s.points) : ""}</div>
+${side}
+</article>`;
+  }).join("\n");
+  const docs = p.docs.map((slug) => pageLink(`doc-${slug}`, c, docTitle(slug, c.lang), ' class="doc-link"')).join("") + (p.mobileLink ? pageLink("mobile", c, p.mobileLink, ' class="doc-link"') : "");
+  const step = (target, cls, label) => `<a class="${cls}" href="${target ? url(`feature-${target}`, c.lang) : url("features", c.lang)}"><small>${esc(label)}</small><b>${esc(target ? f.pages[target].tag : c.common.allFeatures)}</b></a>`;
+  const body = `<section class="hero feature-hero"><div class="wrap">
+<p class="crumbs"><a href="${url("features", c.lang)}">${esc(c.nav.features)}</a> › ${esc(p.tag)}</p>
+<h1>${esc(p.title)}</h1>
+<p class="lead">${esc(p.lead)}</p>
+<div class="actions"><a class="btn primary" href="${DEMO}?tour=1">${esc(f.cta.tour)}</a><a class="btn" href="${url("download", c.lang)}">${esc(f.cta.download)}</a></div>
+<div class="feature-media${p.heroPhone ? " is-phone" : ""}">${visual}</div>
+</div></section>
+<section class="tight"><div class="wrap">
+${sections}
+</div></section>
+<section class="band"><div class="wrap narrow">
+<h2>${esc(c.common.inDocs)}</h2>
+<div class="doc-links">${docs}</div>
+</div></section>
+<section class="tight"><div class="wrap narrow">
+<nav class="pager" aria-label="${esc(c.nav.features)}">${step(prev, "prev", c.common.previous)}${step(next, "next", c.common.next)}</nav>
+</div></section>`;
+  return page({ c, key: `feature-${key}`, title: `${p.tag} · Noyau`, description: p.description, body, preload: preloadImage(p.video ? poster(c) : media[shotName(p.clip || p.hero, c.lang)]), schema: { breadcrumbs: [["Noyau", `${SITE}${url("home", c.lang)}`], [c.nav.features, `${SITE}${url("features", c.lang)}`], [p.tag, `${SITE}${url(`feature-${key}`, c.lang)}`]] } });
+}
+
+function personal(c) {
+  const p = c.personal;
+  const body = `<section class="hero split-hero"><div class="wrap">
+<div>${hero(p.hero, `<a class="btn primary" href="#install">${esc(p.hero.install)}</a><a class="btn" href="${url("pricing", c.lang)}">${esc(p.hero.pricing)}</a>`)}</div>
+<div class="shot phone">${shot(shotName("phone", c.lang), p.uses.items[0][0], ' fetchpriority="high"')}</div>
+</div></section>
+<section class="band"><div class="wrap">
+<h2>${esc(p.uses.title)}</h2>
+<div class="grid">${p.uses.items.map(([title, text]) => `<article class="card"><h3>${esc(title)}</h3><p>${esc(text)}</p></article>`).join("\n")}</div>
+</div></section>
+<section><div class="wrap">
+<h2>${esc(p.steps.title)}</h2>
+<ol class="steps">${p.steps.items.map(([title, text]) => `<li><h3>${esc(title)}</h3><p>${esc(text)}</p></li>`).join("")}</ol>
+</div></section>
+${p.relay ? `<section class="band" id="noyau-home"><div class="wrap">
+<h2>${esc(p.relay.title)}</h2>
+<p class="lead">${esc(p.relay.lead)}</p>
+<div class="grid">${p.relay.items.map(([title, text]) => `<article class="card"><h3>${esc(title)}</h3><p>${esc(text)}</p></article>`).join("\n")}</div>
+<p>${esc(p.relay.note)} <a href="${url("pricing", c.lang)}">${esc(p.hero.pricing)}</a></p>
+</div></section>` : ""}
+<section><div class="wrap narrow">
+<h2>${esc(p.needs.title)}</h2>
+<ul class="ticks large">${p.needs.items.map((item) => `<li>${ICON.check}<span>${esc(item)}</span></li>`).join("")}</ul>
+</div></section>
+<section id="install"><div class="wrap narrow">
+<h2>${esc(c.install.title)}</h2>
+<p class="lead">${esc(c.install.lead)}</p>
+${installBox(c)}
+</div></section>
+${cta(p.cta, `<a class="btn primary" href="${url("pricing", c.lang)}">${esc(p.cta.pricing)}</a>`)}`;
+  return page({ c, key: "personal", title: p.title, description: p.description, body, schema: { software: true, breadcrumbs: [["Noyau", `${SITE}${url("home", c.lang)}`], [c.nav.personal, `${SITE}${url("personal", c.lang)}`]] } });
+}
+
+function pricing(c) {
+  const p = c.pricing;
+  const plans = p.plans.map((plan) => `<article class="plan${plan.featured ? " featured" : ""}">
+<h2>${esc(plan.name)}${plan.badge ? ` <span class="badge">${esc(plan.badge)}</span>` : ""}</h2>
+<p class="price"><b>${esc(plan.price)}</b> <span>${esc(plan.per)}</span></p>
+<p>${esc(plan.text)}</p>
+${ticks(plan.items)}
+<a class="btn${plan.featured ? " primary" : ""}" href="${plan.href === "download" ? url("download", c.lang) : esc(plan.href)}">${esc(plan.cta)}</a>
+</article>`).join("\n");
+  const faq = p.faq.items.map(([question, answer]) => `<details><summary>${esc(question)}</summary><p>${esc(answer)}</p></details>`).join("\n");
+  const body = `<section class="hero"><div class="wrap">
+${hero(p.hero)}
+<div class="plans">${plans}</div>
+</div></section>
+<section id="faq" class="band"><div class="wrap narrow">
+<h2>${esc(p.faq.title)}</h2>
+<div class="faq">${faq}</div>
+</div></section>`;
+  const offers = [
+    { "@type": "Offer", name: p.plans[0].name, price: "0", priceCurrency: "EUR", availability: "https://schema.org/InStock", url: `${SITE}${url("download", c.lang)}` },
+    { "@type": "Offer", name: p.plans[1].name, price: "7.50", priceCurrency: "EUR", availability: "https://schema.org/PreOrder", url: `${SITE}${url("pricing", c.lang)}` },
+  ];
+  return page({ c, key: "pricing", title: p.title, description: p.description, body, schema: { software: true, offers, faqItems: p.faq.items, breadcrumbs: [["Noyau", `${SITE}${url("home", c.lang)}`], [c.nav.pricing, `${SITE}${url("pricing", c.lang)}`]] } });
+}
+
+function download(c) {
+  const d = c.download;
+  const tabs = d.systems.map((s) => `<a class="os-tab" href="#${s.id}" data-os="${s.id}">${esc(s.name)}<small class="detected" hidden>${esc(d.detected)}</small></a>`).join("");
+  const panels = d.systems.map((s) => `<section class="os" id="${s.id}" data-os="${s.id}" aria-labelledby="h-${s.id}">
+<h2 id="h-${s.id}">${esc(s.name)}</h2>
+<p>${esc(s.req)}</p>
+<div class="code-card"><pre tabindex="0"><code id="cmd-${s.id}">${esc(s.code || INSTALL[s.cmd])}</code></pre><button type="button" class="btn copy small" data-copy-target="cmd-${s.id}" data-copied="${esc(c.install.copied)}">${esc(c.install.copy)}</button></div>
+${ticks(s.points)}
+</section>`).join("\n");
+  const cli = d.cli.rows.map(([cmd, text]) => `<tr><th scope="row"><code>${esc(cmd)}</code></th><td>${esc(text)}</td></tr>`).join("");
+  const body = `<section class="hero"><div class="wrap narrow">
+${hero(d.hero)}
+</div></section>
+<section class="tight"><div class="wrap narrow">
+<div class="systems"><nav class="os-tabs" aria-label="${esc(d.hero.eyebrow)}">${tabs}</nav>${panels}</div>
+${pageLink("doc-install", c, `${d.docsLink} →`, ' class="more"')}
+</div></section>
+<section class="band"><div class="wrap">
+<h2>${esc(d.after.title)}</h2>
+<ol class="steps">${d.after.items.map(([title, text]) => `<li><h3>${esc(title)}</h3><p>${esc(text)}</p></li>`).join("")}</ol>
+</div></section>
+<section><div class="wrap narrow">
+<h2>${esc(d.cli.title)}</h2>
+<p class="lead">${esc(d.cli.lead)}</p>
+<div class="table" tabindex="0" role="region" aria-label="${esc(d.cli.title)}"><table class="compact"><tbody>${cli}</tbody></table></div>
+</div></section>
+<section class="band"><div class="wrap">
+<div class="grid two">
+<article class="card"><h3>${esc(d.desktop.title)}</h3><p>${esc(d.desktop.text)}</p>${pageLink("doc-desktop", c, `${d.desktop.link} →`, ' class="more"')}</article>
+<article class="card"><h3>${esc(d.mobile.title)}</h3><p>${esc(d.mobile.text)}</p>${pageLink("mobile", c, `${d.mobile.link} →`, ' class="more"')}</article>
+</div>
+</div></section>
+<section><div class="wrap narrow">
+<h2>${esc(d.requirements.title)}</h2>
+<ul class="ticks large">${d.requirements.items.map((item) => `<li>${ICON.check}<span>${esc(item)}</span></li>`).join("")}</ul>
+</div></section>`;
+  return page({ c, key: "download", title: d.title, description: d.description, body, schema: { software: true, breadcrumbs: [["Noyau", `${SITE}${url("home", c.lang)}`], [c.nav.download, `${SITE}${url("download", c.lang)}`]], howTo: { name: d.hero.title, description: d.description, totalTime: "PT3M", steps: d.after.items } } });
+}
+
+function mobile(c) {
+  const m = c.mobile;
+  const steps = (os) => `<article class="card"><h3>${esc(os.name)}</h3><ol class="numbered">${os.steps.map((step) => `<li>${esc(step)}</li>`).join("")}</ol></article>`;
+  const body = `<section class="hero split-hero"><div class="wrap">
+<div>${hero(m.hero, `<a class="btn primary" href="#pwa">${esc(m.pwa.title)}</a><a class="btn" href="${DEMO}?tour=1">${esc(m.tour)}</a>`)}</div>
+<div class="shot phone">${shot(shotName("phone", c.lang), m.hero.title, ' fetchpriority="high"')}</div>
+</div></section>
+<section class="band"><div class="wrap">
+<h2>${esc(m.stores.title)}</h2>
+<p class="lead">${esc(m.stores.text)}</p>
+<div class="stores"><div class="store"><b>${esc(m.stores.ios)}</b><span class="badge">${esc(m.stores.soon)}</span></div><div class="store"><b>${esc(m.stores.android)}</b><span class="badge">${esc(m.stores.soon)}</span></div></div>
+</div></section>
+<section id="pwa"><div class="wrap">
+<h2>${esc(m.pwa.title)}</h2>
+<p class="lead">${esc(m.pwa.lead)}</p>
+<div class="grid two">${steps(m.pwa.ios)}${steps(m.pwa.android)}</div>
+${pageLink("doc-remote-access", c, `${m.remote} →`, ' class="more"')}
+</div></section>
+<section class="band"><div class="wrap">
+<h2>${esc(m.items.title)}</h2>
+<div class="grid">${m.items.list.map(([title, text]) => `<article class="card"><h3>${esc(title)}</h3><p>${esc(text)}</p></article>`).join("\n")}</div>
+</div></section>`;
+  return page({ c, key: "mobile", title: m.title, description: m.description, body, schema: { software: true, breadcrumbs: [["Noyau", `${SITE}${url("home", c.lang)}`], [c.footer.mobile, `${SITE}${url("mobile", c.lang)}`]], howTo: { name: m.pwa.title, description: m.pwa.lead, totalTime: "PT2M", steps: [[m.pwa.ios.name, m.pwa.ios.steps.join(" ")], [m.pwa.android.name, m.pwa.android.steps.join(" ")]] } } });
+}
+
+function changelog(c) {
+  const l = c.changelog;
+  const dates = new Intl.DateTimeFormat(c.locale.replace("_", "-"), { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  const entries = CHANGELOG.map((entry) => {
+    const text = entry[c.lang] || entry.en;
+    const id = `v${entry.to.replace(/\./g, "-")}`;
+    return `<article class="release" id="${id}">
+<div class="release-meta"><time datetime="${entry.end}">${esc(dates.formatRange(new Date(entry.start), new Date(entry.end)))}</time><span>${esc(l.versions)} ${esc(entry.from)} → ${esc(entry.to)}</span></div>
+<div class="release-body"><h2><a href="#${id}">${esc(text.title)}</a></h2><ul>${text.items.map((item) => `<li>${esc(item)}</li>`).join("")}</ul></div>
+</article>`;
+  }).join("\n");
+  const body = `<section class="hero"><div class="wrap narrow">
+${hero(l.hero)}
+</div></section>
+<section class="tight"><div class="wrap narrow">
+${entries}
+<a class="more" href="${REPO}/commits/main">${esc(l.source)} →</a>
+</div></section>`;
+  const releaseList = {
+    "@type": "ItemList",
+    name: l.hero.title,
+    numberOfItems: CHANGELOG.length,
+    itemListElement: CHANGELOG.map((entry, index) => {
+      const text = entry[c.lang] || entry.en;
+      const id = `v${entry.to.replace(/\./g, "-")}`;
+      return {
+        "@type": "ListItem",
+        position: index + 1,
+        url: `${SITE}${url("changelog", c.lang)}#${id}`,
+        item: {
+          "@type": "SoftwareApplication",
+          name: `Noyau ${entry.to}`,
+          applicationCategory: "DeveloperApplication",
+          operatingSystem: "Linux, macOS, Windows (WSL2), Docker",
+          softwareVersion: entry.to,
+          datePublished: entry.end,
+          releaseNotes: `${text.title}: ${text.items.join(" ")}`,
+        },
+      };
+    }),
+  };
+  return page({ c, key: "changelog", title: l.title, description: l.description, body, schema: { software: true, breadcrumbs: [["Noyau", `${SITE}${url("home", c.lang)}`], [c.footer.changelog, `${SITE}${url("changelog", c.lang)}`]], extra: [releaseList] } });
+}
+
+// Pages légales bilingues FR/EN, une seule URL chacune ; la ligne « À publier sur … » reste interne.
+function legalPage(key) {
+  const c = COPY.en;
+  const source = fs.readFileSync(path.join(root, legalSrc(key)), "utf8").split("\n").filter((line) => !/^À publier sur/.test(line)).join("\n");
+  current = { lang: "en", base: "docs/store", ids: new Set(), headings: [] };
+  const html = render(source.replace(/^# .+$/m, ""));
+  const title = (source.match(/^# (.+)$/m) || [, c.privacy.title])[1];
+  const body = `<div class="wrap narrow prose"><h1>${esc(title)}</h1><div class="doc-body">${html}</div><p><a href="/">${esc(c.privacy.back)}</a></p></div>`;
+  return page({ c, key, title: `${title} · Noyau`, description: title, body });
+}
+
+function compareHub(c) {
+  const s = SEO_COPY[c.lang];
+  const hub = s.compareHub;
+  const cards = hub.cards.map((item) => `<a class="card link-card" href="${url(`compare-${item.key}`, c.lang)}"><h3>${esc(item.title)}</h3><p>${esc(item.summary)}</p><span class="go" aria-hidden="true">→</span></a>`).join("\n");
+  const qa = hub.faq.map(([q, a]) => `<article><h3>${esc(q)}</h3><p>${esc(a)}</p></article>`).join("\n");
+  const body = `<section class="hero"><div class="wrap narrow">
+<p class="eyebrow">${esc(hub.eyebrow)}</p>
+<h1>${esc(hub.h1)}</h1>
+<p class="lead">${esc(hub.lead)}</p>
+<p class="citable">${esc(hub.citable)}</p>
+</div></section>
+<section class="tight"><div class="wrap">
+<h2>${esc(hub.cardsTitle)}</h2>
+<div class="grid two">${cards}</div>
+</div></section>
+<section class="band"><div class="wrap narrow">
+<h2>${esc(s.faqTitle)}</h2>
+<div class="geo-qa">${qa}</div>
+</div></section>
+${cta(c.home.cta, `<a class="btn primary" href="${DEMO}?tour=1">${esc(c.home.cta.tour)}</a><a class="btn" href="${url("download", c.lang)}">${esc(c.nav.download)}</a>`)}`;
+  return page({ c, key: "compare", title: hub.title, description: hub.description, body, schema: { breadcrumbs: [["Noyau", `${SITE}${url("home", c.lang)}`], [s.navCompare, `${SITE}${url("compare", c.lang)}`]], faqItems: hub.faq } });
+}
+
+function comparePage(c, key) {
+  const s = SEO_COPY[c.lang];
+  const p = s.comparisons[key];
+  const head = p.head.map((cell) => `<th scope="col">${esc(cell)}</th>`).join("");
+  const rows = p.rows.map(([label, ...cells]) => `<tr><th scope="row">${esc(label)}</th>${cells.map((cell) => `<td>${esc(cell)}</td>`).join("")}</tr>`).join("\n");
+  const qa = p.faq.map(([q, a]) => `<article><h3>${esc(q)}</h3><p>${esc(a)}</p></article>`).join("\n");
+  const sources = p.sources.map(([label, href]) => `<li><a href="${href.startsWith("/") ? href : esc(href)}"${href.startsWith("http") ? ' rel="noopener"' : ""}>${esc(label)}</a></li>`).join("");
+  const others = Object.keys(COMPARISONS).filter((k) => k !== key).map((k) => `<a class="doc-link" href="${url(`compare-${k}`, c.lang)}">${esc(s.comparisons[k].eyebrow)}</a>`).join("");
+  const body = `<section class="hero"><div class="wrap narrow">
+<p class="crumbs"><a href="${url("compare", c.lang)}">${esc(s.navCompare)}</a> › ${esc(p.eyebrow)}</p>
+<h1>${esc(p.h1)}</h1>
+<p class="lead">${esc(p.lead)}</p>
+<p class="citable">${esc(p.citable)}</p>
+</div></section>
+<section class="tight"><div class="wrap">
+<div class="table" tabindex="0" role="region" aria-label="${esc(p.h1)}"><table><thead><tr>${head}</tr></thead><tbody>
+${rows}
+</tbody></table></div>
+<div class="grid two">
+<article class="card"><h2>${esc(p.noyauWinsTitle)}</h2>${ticks(p.noyauWins)}</article>
+<article class="card"><h2>${esc(p.otherWinsTitle)}</h2>${ticks(p.otherWins)}</article>
+</div>
+</div></section>
+<section class="band"><div class="wrap narrow">
+<h2>${esc(s.faqTitle)}</h2>
+<div class="geo-qa">${qa}</div>
+<div class="prose-card"><h3>${esc(s.sourcesTitle)}</h3><ul class="sources-list">${sources}</ul></div>
+<div class="doc-links">${others}<a class="doc-link" href="${url("usecases", c.lang)}">${esc(s.navUsecases)}</a><a class="doc-link" href="${url("download", c.lang)}">${esc(c.nav.download)}</a></div>
+</div></section>`;
+  return page({ c, key: `compare-${key}`, title: p.title, description: p.description, body, schema: { breadcrumbs: [["Noyau", `${SITE}${url("home", c.lang)}`], [s.navCompare, `${SITE}${url("compare", c.lang)}`], [p.h1, `${SITE}${url(`compare-${key}`, c.lang)}`]], article: { type: "TechArticle", headline: p.h1, dateModified: today }, faqItems: p.faq } });
+}
+
+function usecasesHub(c) {
+  const s = SEO_COPY[c.lang];
+  const hub = s.usecasesHub;
+  const cards = hub.cards.map((item) => `<a class="card link-card" href="${url(`usecase-${item.key}`, c.lang)}"><h2>${esc(item.title)}</h2><p>${esc(item.summary)}</p><span class="go" aria-hidden="true">→</span></a>`).join("\n");
+  const body = `<section class="hero"><div class="wrap narrow">
+<p class="eyebrow">${esc(hub.eyebrow)}</p>
+<h1>${esc(hub.h1)}</h1>
+<p class="lead">${esc(hub.lead)}</p>
+<p class="citable">${esc(hub.citable)}</p>
+</div></section>
+<section class="tight"><div class="wrap"><div class="grid">${cards}</div></div></section>
+${cta(c.home.cta, `<a class="btn primary" href="${DEMO}?tour=1">${esc(c.home.cta.tour)}</a><a class="btn" href="${url("compare", c.lang)}">${esc(s.navCompare)}</a>`)}`;
+  return page({ c, key: "usecases", title: hub.title, description: hub.description, body, schema: { breadcrumbs: [["Noyau", `${SITE}${url("home", c.lang)}`], [s.navUsecases, `${SITE}${url("usecases", c.lang)}`]] } });
+}
+
+function usecasePage(c, key) {
+  const s = SEO_COPY[c.lang];
+  const p = s.usecases[key];
+  const steps = p.steps.map(([title, text]) => `<li><h3>${esc(title)}</h3><p>${esc(text)}</p></li>`).join("");
+  const qa = p.faq.map(([q, a]) => `<article><h3>${esc(q)}</h3><p>${esc(a)}</p></article>`).join("\n");
+  const links = p.links.map(([target, label]) => pageLink(target, c, label, ' class="doc-link"')).join("");
+  const body = `<section class="hero"><div class="wrap narrow">
+<p class="crumbs"><a href="${url("usecases", c.lang)}">${esc(s.navUsecases)}</a> › ${esc(p.eyebrow)}</p>
+<h1>${esc(p.h1)}</h1>
+<p class="lead">${esc(p.lead)}</p>
+<p class="citable">${esc(p.citable)}</p>
+</div></section>
+<section class="tight"><div class="wrap">
+<h2>${esc(p.stepsTitle)}</h2>
+<ol class="steps">${steps}</ol>
+</div></section>
+<section class="band"><div class="wrap narrow">
+<h2>${esc(s.faqTitle)}</h2>
+<div class="geo-qa">${qa}</div>
+<div class="doc-links">${links}<a class="doc-link" href="${url("compare", c.lang)}">${esc(s.navCompare)}</a></div>
+</div></section>`;
+  return page({ c, key: `usecase-${key}`, title: p.title, description: p.description, body, schema: { software: true, breadcrumbs: [["Noyau", `${SITE}${url("home", c.lang)}`], [s.navUsecases, `${SITE}${url("usecases", c.lang)}`], [p.h1, `${SITE}${url(`usecase-${key}`, c.lang)}`]], howTo: { name: p.h1, description: p.description, steps: p.steps }, faqItems: p.faq } });
+}
+
+function notFound() {
+  const c = COPY.en;
+  const body = `<section class="hero"><div class="wrap"><p class="eyebrow">404</p><h1>${esc(c.notFound.title)}</h1><p class="lead">${esc(c.notFound.lead)}</p>
+<div class="actions"><a class="btn primary" href="/">${esc(c.notFound.back)}</a><a class="btn" href="/docs/">${esc(c.notFound.docs)}</a></div>
+<p class="note other-langs">${LANGS.filter((lang) => lang !== "en").map((lang) => `<a href="${url("home", lang)}" hreflang="${lang}" lang="${lang}">${esc(COPY[lang].notFound.back)}</a>`).join(" · ")}</p></div></section>`;
+  return page({ c, key: null, title: `${c.notFound.title} · Noyau`, description: c.notFound.lead, body });
+}
+
+for (const lang of LANGS) {
+  const c = COPY[lang];
+  write(`${url("home", lang)}index.html`, home(c));
+  write(`${url("features", lang)}index.html`, featuresIndex(c));
+  for (const key of Object.keys(FEATURES)) write(`${url(`feature-${key}`, lang)}index.html`, featurePage(c, key));
+  write(`${url("personal", lang)}index.html`, personal(c));
+  write(`${url("pricing", lang)}index.html`, pricing(c));
+  write(`${url("download", lang)}index.html`, download(c));
+  write(`${url("compare", lang)}index.html`, compareHub(c));
+  for (const key of Object.keys(COMPARISONS)) write(`${url(`compare-${key}`, lang)}index.html`, comparePage(c, key));
+  write(`${url("usecases", lang)}index.html`, usecasesHub(c));
+  for (const key of Object.keys(USECASES)) write(`${url(`usecase-${key}`, lang)}index.html`, usecasePage(c, key));
+}
+for (const lang of DOC_LANGS) {
+  const c = COPY[lang];
+  write(`${url("mobile", lang)}index.html`, mobile(c));
+  write(`${url("changelog", lang)}index.html`, changelog(c));
+  write(`${url("docs", lang)}index.html`, docsHome(c));
+  DOCS[lang].forEach((doc, index, list) => write(`${doc.route}index.html`, docPage(c, doc, index, list)));
+}
+// The publisher's named legal texts stay out of the public repository: a build from it skips them.
+for (const key of Object.keys(LEGAL_PAGES)) if (fs.existsSync(path.join(root, legalSrc(key)))) write(`${ROUTES[key].en.slice(1)}index.html`, legalPage(key));
+write("404.html", notFound());
+
+const extraLlmsMarkdown = [
+  ...Object.keys(COMPARISONS).map((key) => {
+    const p = SEO_COPY.en.comparisons[key];
+    const table = `| ${p.head.join(" | ")} |\n| ${p.head.map(() => "---").join(" | ")} |\n${p.rows.map((r) => `| ${r.join(" | ")} |`).join("\n")}`;
+    return `Source: ${SITE}${ROUTES[`compare-${key}`].en}\n\n# ${p.h1}\n\n${p.citable}\n\n${table}\n\n${p.faq.map(([q, a]) => `## ${q}\n\n${a}`).join("\n\n")}`;
+  }),
+  ...Object.keys(USECASES).map((key) => {
+    const p = SEO_COPY.en.usecases[key];
+    return `Source: ${SITE}${ROUTES[`usecase-${key}`].en}\n\n# ${p.h1}\n\n${p.citable}\n\n${p.steps.map(([t, d], i) => `${i + 1}. **${t}**: ${d}`).join("\n")}\n\n${p.faq.map(([q, a]) => `## ${q}\n\n${a}`).join("\n\n")}`;
+  }),
+];
+
+const routeLastMod = (key, lang) => {
+  if (key.startsWith("doc-")) return DOCS[lang]?.find((d) => `doc-${d.slug}` === key)?.lastmod || today;
+  if (key === "changelog") return CHANGELOG[0]?.end || today;
+  if (LEGAL_PAGES[key]) return gitLastMod(legalSrc(key));
+  if (key.startsWith("compare") || key.startsWith("usecase")) return gitLastMod("site/seo-pages.mjs");
+  return gitLastMod(`site/i18n/${lang}.mjs`);
+};
+const urls = Object.entries(ROUTES).flatMap(([key, routes]) => {
+  const realEntries = Object.entries(routes).filter(([lang]) => !key.startsWith("doc-") || DOCS[lang]?.find((d) => `doc-${d.slug}` === key)?.translated !== false);
+  return realEntries.map(([lang, loc]) => `<url><loc>${SITE}${loc}</loc><lastmod>${routeLastMod(key, lang)}</lastmod>${realEntries.length > 1 ? realEntries.map(([altLang, alt]) => `<xhtml:link rel="alternate" hreflang="${altLang}" href="${SITE}${alt}"/>`).join("") : ""}</url>`);
+});
+write("sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${urls.join("\n")}\n</urlset>\n`);
+write("robots.txt", buildRobotsTxt());
+write(`${INDEXNOW_KEY}.txt`, `${INDEXNOW_KEY}\n`);
+write("llms.txt", buildLlmsTxt({ version: pkgVersion, today, copy: COPY, changelog: CHANGELOG }));
+write("llms-full.txt", buildLlmsFullTxt({ version: pkgVersion, today, copy: COPY, docs: DOCS, changelog: CHANGELOG, extraMarkdown: extraLlmsMarkdown }));
+
+// En-têtes Cloudflare Pages : CSP stricte sur tout le site ; la démo (application Vite) la retire et garde les en-têtes communs.
+const csp = `default-src 'self'; script-src 'self' 'sha256-${themeHash}'; style-src 'self'; img-src 'self' data:; media-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests`;
+write("_headers", `/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), browsing-topics=()
+  Strict-Transport-Security: max-age=31536000
+  Content-Security-Policy: ${csp}
+  X-Frame-Options: DENY
+/demo/*
+  ! Content-Security-Policy
+  ! X-Frame-Options
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+/llms.txt
+  Content-Type: text/plain; charset=utf-8
+/llms-full.txt
+  Content-Type: text/plain; charset=utf-8
+/${INDEXNOW_KEY}.txt
+  Content-Type: text/plain; charset=utf-8
+`);
+
+if (withDemo) {
+  const demo = spawnSync(process.execPath, [path.join(root, "scripts/build-demo.mjs"), "--base", "/demo/", "--out", path.join(out, "demo")], { cwd: root, stdio: "inherit" });
+  if (demo.status !== 0) process.exit(demo.status || 1);
+  for (const rel of [".nojekyll", "404.html"]) fs.rmSync(path.join(out, "demo", rel), { force: true });
+}
+const count = (dir) => fs.readdirSync(dir, { withFileTypes: true }).reduce((total, entry) => total + (entry.isDirectory() ? (["demo", "assets"].includes(entry.name) ? 0 : count(path.join(dir, entry.name))) : entry.name === "index.html" ? 1 : 0), 0);
+console.log(`Site statique prêt dans ${path.relative(root, out)} : ${count(out)} pages${withDemo ? ", démo sous /demo/" : ""}. Rien n'est déployé.`);

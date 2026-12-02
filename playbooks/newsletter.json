@@ -1,0 +1,304 @@
+{
+  "id": "newsletter",
+  "version": 1,
+  "icon": "note",
+  "level": "full",
+  "category": "content",
+  "cover": "newsletter.webp",
+  "duration": { "fr": "2 jours, puis chaque numéro", "en": "2 days, then each issue", "es": "2 días y luego cada número", "de": "2 Tage, dann jede Ausgabe" },
+  "services": ["brevo", "cloudflare"],
+  "author": "Noyau",
+  "license": "MIT",
+  "title": { "fr": "Newsletter", "en": "Newsletter", "es": "Newsletter", "de": "Newsletter" },
+  "summary": { "fr": "Une liste d'inscrits et une newsletter régulière, envoyée depuis ton domaine et préparée par un agent.", "en": "A subscriber list and a regular newsletter, sent from your domain and prepared by an agent.", "es": "Una lista de suscriptores y una newsletter regular, enviada desde tu dominio y preparada por un agente.", "de": "Eine Abonnentenliste und ein regelmäßiger Newsletter, von deiner Domain versendet und von einem Agenten vorbereitet." },
+  "goal": { "fr": "Un formulaire en double confirmation, un mail de bienvenue et des numéros qui arrivent en boîte de réception, pas en spam.", "en": "A double opt-in form, a welcome email and issues that land in the inbox, not in spam.", "es": "Un formulario con doble confirmación, un correo de bienvenida y números que llegan a la bandeja de entrada, no al spam.", "de": "Ein Formular mit Double-Opt-in, eine Willkommensmail und Ausgaben, die im Posteingang landen, nicht im Spam." },
+  "done": { "fr": "Le domaine d'envoi est authentifié, le premier numéro est envoyé et le suivant se prépare tout seul.", "en": "The sending domain is authenticated, the first issue is sent and the next one prepares itself.", "es": "El dominio de envío está autenticado, el primer número enviado y el siguiente se prepara solo.", "de": "Die Absenderdomain ist authentifiziert, die erste Ausgabe verschickt und die nächste bereitet sich von selbst vor." },
+  "stack": [
+    {
+      "label": "Brevo",
+      "why": { "fr": "Envoi, listes, double confirmation et statistiques ; serveurs en Europe.", "en": "Sending, lists, double opt-in and statistics; servers in Europe.", "es": "Envío, listas, doble confirmación y estadísticas; servidores en Europa.", "de": "Versand, Listen, Double-Opt-in und Statistiken; Server in Europa." }
+    },
+    {
+      "label": "SPF, DKIM, DMARC",
+      "why": { "fr": "Prouvent que les mails viennent bien de ton domaine.", "en": "Prove the emails really come from your domain.", "es": "Demuestran que los correos vienen de tu dominio.", "de": "Belegen, dass die Mails wirklich von deiner Domain kommen." }
+    }
+  ],
+  "stages": [
+    {
+      "id": "access",
+      "title": { "fr": "Accès", "en": "Access", "es": "Accesos", "de": "Zugänge" }
+    },
+    {
+      "id": "setup",
+      "title": { "fr": "Délivrabilité", "en": "Deliverability", "es": "Entregabilidad", "de": "Zustellbarkeit" }
+    },
+    {
+      "id": "list",
+      "title": { "fr": "Inscriptions", "en": "Signups", "es": "Suscripciones", "de": "Anmeldungen" }
+    },
+    {
+      "id": "send",
+      "title": { "fr": "Envois", "en": "Sending", "es": "Envíos", "de": "Versand" }
+    }
+  ],
+  "settings": [
+    {
+      "id": "dns",
+      "type": "choice",
+      "recommend": "cloudflare",
+      "question": { "fr": "Où est ton domaine ?", "en": "Where is your domain?", "es": "¿Dónde está tu dominio?", "de": "Wo liegt deine Domain?" },
+      "why": { "fr": "Avec Cloudflare, l'agent règle les DNS lui-même ; ailleurs, il te prépare les enregistrements à copier.", "en": "With Cloudflare, the agent sets the DNS itself; elsewhere, it prepares the records for you to copy.", "es": "Con Cloudflare, el agente configura el DNS él mismo; en otro sitio, te prepara los registros para copiar.", "de": "Mit Cloudflare richtet der Agent das DNS selbst ein; woanders bereitet er dir die Einträge zum Kopieren vor." },
+      "options": [
+        {
+          "id": "cloudflare",
+          "services": ["cloudflare"],
+          "label": { "fr": "Cloudflare", "en": "Cloudflare", "es": "Cloudflare", "de": "Cloudflare" }
+        },
+        {
+          "id": "elsewhere",
+          "label": { "fr": "Ailleurs, je m'en occupe", "en": "Elsewhere, I handle it", "es": "En otro sitio, me ocupo yo", "de": "Woanders, darum kümmere ich mich" }
+        }
+      ]
+    },
+    {
+      "id": "cadence",
+      "type": "choice",
+      "recommend": "biweekly",
+      "question": { "fr": "À quel rythme ?", "en": "How often?", "es": "¿Con qué frecuencia?", "de": "Wie oft?" },
+      "why": { "fr": "Toutes les deux semaines : assez pour qu'on se souvienne de toi, sans lasser.", "en": "Every two weeks: often enough to be remembered, without wearing people out.", "es": "Cada dos semanas: lo bastante para que te recuerden, sin cansar.", "de": "Alle zwei Wochen: oft genug, um im Gedächtnis zu bleiben, ohne zu nerven." },
+      "options": [
+        {
+          "id": "weekly",
+          "label": { "fr": "Chaque semaine", "en": "Every week", "es": "Cada semana", "de": "Jede Woche" }
+        },
+        {
+          "id": "biweekly",
+          "label": { "fr": "Toutes les deux semaines", "en": "Every two weeks", "es": "Cada dos semanas", "de": "Alle zwei Wochen" }
+        },
+        {
+          "id": "monthly",
+          "label": { "fr": "Chaque mois", "en": "Every month", "es": "Cada mes", "de": "Jeden Monat" }
+        }
+      ]
+    },
+    {
+      "id": "existing",
+      "type": "choice",
+      "recommend": "no",
+      "question": { "fr": "As-tu déjà des contacts qui ont accepté tes mails ?", "en": "Do you already have contacts who agreed to your emails?", "es": "¿Ya tienes contactos que aceptaron tus correos?", "de": "Hast du schon Kontakte, die deinen Mails zugestimmt haben?" },
+      "why": { "fr": "Importer des adresses sans consentement abîme la délivrabilité et n'est pas permis.", "en": "Importing addresses without consent hurts deliverability and is not allowed.", "es": "Importar direcciones sin consentimiento perjudica la entregabilidad y no está permitido.", "de": "Adressen ohne Einwilligung zu importieren schadet der Zustellbarkeit und ist nicht erlaubt." },
+      "options": [
+        {
+          "id": "no",
+          "label": { "fr": "Non, je pars de zéro", "en": "No, I start from scratch", "es": "No, empiezo de cero", "de": "Nein, ich fange bei null an" }
+        },
+        {
+          "id": "yes",
+          "label": { "fr": "Oui, j'ai une liste", "en": "Yes, I have a list", "es": "Sí, tengo una lista", "de": "Ja, ich habe eine Liste" }
+        }
+      ]
+    }
+  ],
+  "prerequisites": [
+    {
+      "id": "domain",
+      "title": { "fr": "Un nom de domaine", "en": "A domain name", "es": "Un nombre de dominio", "de": "Ein Domainname" }
+    },
+    {
+      "id": "address",
+      "title": { "fr": "Une adresse postale à afficher en pied de mail", "en": "A postal address for the email footer", "es": "Una dirección postal para el pie del correo", "de": "Eine Postanschrift für die Mail-Fußzeile" }
+    }
+  ],
+  "access": [
+    {
+      "id": "brevo",
+      "service": "Brevo",
+      "verify": "present",
+      "title": { "fr": "Clé API Brevo", "en": "Brevo API key", "es": "Clave API de Brevo", "de": "Brevo-API-Schlüssel" },
+      "url": "https://app.brevo.com/settings/keys/api",
+      "scopes": [
+        { "fr": "Clé API v3", "en": "v3 API key", "es": "Clave API v3", "de": "API-Schlüssel v3" }
+      ],
+      "tips": { "fr": "L'offre gratuite envoie 300 mails par jour, assez pour démarrer.", "en": "The free plan sends 300 emails a day, enough to start.", "es": "El plan gratuito envía 300 correos al día, suficiente para empezar.", "de": "Der kostenlose Tarif verschickt 300 Mails pro Tag, genug für den Start." },
+      "revokeUrl": "https://app.brevo.com/settings/keys/api",
+      "fields": [
+        {
+          "name": "BREVO_API_KEY",
+          "label": { "fr": "Clé xkeysib-…", "en": "xkeysib-… key", "es": "Clave xkeysib-…", "de": "Schlüssel xkeysib-…" }
+        }
+      ]
+    },
+    {
+      "id": "cloudflare",
+      "service": "Cloudflare",
+      "verify": "cloudflare",
+      "when": {
+        "dns": ["cloudflare"]
+      },
+      "title": { "fr": "Jeton API Cloudflare", "en": "Cloudflare API token", "es": "Token API de Cloudflare", "de": "Cloudflare-API-Token" },
+      "url": "https://dash.cloudflare.com/profile/api-tokens",
+      "scopes": [
+        { "fr": "Zone › DNS : Modifier", "en": "Zone › DNS: Edit", "es": "Zone › DNS: Edit", "de": "Zone › DNS: Edit" }
+      ],
+      "tips": { "fr": "Crée un jeton personnalisé limité à ton domaine : il ne peut rien toucher d'autre.", "en": "Create a custom token limited to your domain: it cannot touch anything else.", "es": "Crea un token personalizado limitado a tu dominio: no puede tocar nada más.", "de": "Erstelle ein eigenes Token, das auf deine Domain beschränkt ist: es kann nichts anderes anfassen." },
+      "revokeUrl": "https://dash.cloudflare.com/profile/api-tokens",
+      "fields": [
+        {
+          "name": "CLOUDFLARE_API_TOKEN",
+          "label": { "fr": "Jeton", "en": "Token", "es": "Token", "de": "Token" }
+        }
+      ]
+    }
+  ],
+  "agents": [
+    {
+      "role": "newsletter",
+      "match": ["newsletter", "email", "mail", "contenu", "content"],
+      "title": { "fr": "Newsletter", "en": "Newsletter", "es": "Newsletter", "de": "Newsletter" },
+      "prompt": { "fr": "Tu prépares chaque numéro à partir de l'actualité du projet et l'envoies seulement après validation dans « À valider ».", "en": "You prepare each issue from the project's news and send it only once approved in the review queue.", "es": "Preparas cada número a partir de las novedades del proyecto y lo envías solo tras validarlo en «Por validar».", "de": "Du bereitest jede Ausgabe aus den Neuigkeiten des Projekts vor und verschickst sie erst nach Freigabe in der Freigabeliste." }
+    }
+  ],
+  "automations": [
+    {
+      "key": "next-issue",
+      "name": { "fr": "Prochain numéro", "en": "Next issue", "es": "Próximo número", "de": "Nächste Ausgabe" },
+      "prompt": { "fr": "Si un numéro est dû selon le rythme choisi, prépare-le à partir de l'actualité du projet et envoie-le dans « À valider » ; ajoute les chiffres du numéro précédent (ouvertures, clics, désinscriptions).", "en": "If an issue is due at the chosen pace, prepare it from the project's news and send it to the review queue; add the previous issue's figures (opens, clicks, unsubscribes).", "es": "Si toca un número según el ritmo elegido, prepáralo con las novedades del proyecto y envíalo a «Por validar»; añade las cifras del número anterior (aperturas, clics, bajas).", "de": "Wenn laut gewähltem Rhythmus eine Ausgabe fällig ist, bereite sie aus den Projektneuigkeiten vor und schicke sie in die Freigabeliste; füge die Zahlen der vorigen Ausgabe hinzu (Öffnungen, Klicks, Abmeldungen)." },
+      "trigger": {
+        "type": "cron",
+        "cron": "0 9 * * 2"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "brevo-key",
+      "kind": "access",
+      "stage": "access",
+      "access": "brevo",
+      "title": { "fr": "Clé Brevo", "en": "Brevo key", "es": "Clave de Brevo", "de": "Brevo-Schlüssel" }
+    },
+    {
+      "id": "cloudflare-key",
+      "kind": "access",
+      "stage": "access",
+      "access": "cloudflare",
+      "when": {
+        "dns": ["cloudflare"]
+      },
+      "title": { "fr": "Jeton Cloudflare", "en": "Cloudflare token", "es": "Token de Cloudflare", "de": "Cloudflare-Token" }
+    },
+    {
+      "id": "sender",
+      "kind": "manual",
+      "stage": "setup",
+      "url": "https://app.brevo.com/senders",
+      "lane": "setup",
+      "title": { "fr": "Valider l'expéditeur dans Brevo", "en": "Verify the sender in Brevo", "es": "Validar el remitente en Brevo", "de": "Den Absender in Brevo bestätigen" },
+      "detail": { "fr": "Ajoute l'adresse d'envoi (par exemple bonjour@ton-domaine) et clique le lien reçu.", "en": "Add the sending address (for example hello@your-domain) and click the link you receive.", "es": "Añade la dirección de envío (por ejemplo hola@tu-dominio) y haz clic en el enlace recibido.", "de": "Füge die Absenderadresse hinzu (zum Beispiel hallo@deine-domain) und klicke auf den erhaltenen Link." },
+      "tips": { "fr": "Évite noreply@ : une vraie adresse qui peut recevoir une réponse améliore la délivrabilité.", "en": "Avoid noreply@: a real address that can receive replies improves deliverability.", "es": "Evita noreply@: una dirección real que pueda recibir respuestas mejora la entregabilidad.", "de": "Vermeide noreply@: eine echte Adresse, die Antworten empfangen kann, verbessert die Zustellbarkeit." }
+    },
+    {
+      "id": "dns",
+      "kind": "auto",
+      "stage": "setup",
+      "needs": ["brevo-key", "cloudflare-key"],
+      "lane": "setup",
+      "when": {
+        "dns": ["cloudflare"]
+      },
+      "title": { "fr": "SPF, DKIM et DMARC", "en": "SPF, DKIM and DMARC", "es": "SPF, DKIM y DMARC", "de": "SPF, DKIM und DMARC" },
+      "detail": { "fr": "Enregistrements ajoutés sur Cloudflare puis domaine authentifié dans Brevo ; DMARC commence en surveillance.", "en": "Records added on Cloudflare, then the domain authenticated in Brevo; DMARC starts in monitoring mode.", "es": "Registros añadidos en Cloudflare y dominio autenticado en Brevo; DMARC empieza en modo de supervisión.", "de": "Einträge auf Cloudflare angelegt, dann Domain in Brevo authentifiziert; DMARC startet im Überwachungsmodus." }
+    },
+    {
+      "id": "dns-manual",
+      "kind": "manual",
+      "stage": "setup",
+      "needs": ["brevo-key"],
+      "lane": "setup",
+      "when": {
+        "dns": ["elsewhere"]
+      },
+      "title": { "fr": "Ajouter SPF, DKIM et DMARC chez ton registraire", "en": "Add SPF, DKIM and DMARC at your registrar", "es": "Añadir SPF, DKIM y DMARC en tu registrador", "de": "SPF, DKIM und DMARC bei deinem Registrar eintragen" },
+      "detail": { "fr": "Les trois enregistrements sont prêts à copier ; l'agent vérifie leur présence ensuite.", "en": "The three records are ready to copy; the agent then checks they are present.", "es": "Los tres registros están listos para copiar; el agente comprueba después que existen.", "de": "Die drei Einträge sind zum Kopieren bereit; der Agent prüft danach, ob sie vorhanden sind." },
+      "tips": { "fr": "Si un SPF existe déjà, on y ajoute Brevo : un domaine ne doit avoir qu'un seul SPF.", "en": "If an SPF record already exists, Brevo is added to it: a domain must have only one SPF.", "es": "Si ya existe un SPF, se le añade Brevo: un dominio solo debe tener un SPF.", "de": "Wenn schon ein SPF existiert, wird Brevo ergänzt: eine Domain darf nur einen SPF haben." }
+    },
+    {
+      "id": "form",
+      "kind": "auto",
+      "stage": "list",
+      "needs": ["brevo-key"],
+      "lane": "list",
+      "title": { "fr": "Formulaire en double confirmation", "en": "Double opt-in form", "es": "Formulario con doble confirmación", "de": "Formular mit Double-Opt-in" },
+      "detail": { "fr": "Champ e-mail, consentement clair, mail de confirmation, liste Brevo dédiée.", "en": "Email field, clear consent, confirmation email, dedicated Brevo list.", "es": "Campo de correo, consentimiento claro, correo de confirmación, lista de Brevo dedicada.", "de": "E-Mail-Feld, klare Einwilligung, Bestätigungsmail, eigene Brevo-Liste." }
+    },
+    {
+      "id": "embed",
+      "kind": "auto",
+      "stage": "list",
+      "needs": ["form"],
+      "lane": "list",
+      "title": { "fr": "Formulaire sur le site", "en": "Form on the site", "es": "Formulario en la web", "de": "Formular auf der Website" },
+      "detail": { "fr": "Page /newsletter avec les derniers numéros, bloc d'inscription en pied de page et après chaque article.", "en": "/newsletter page with past issues, signup block in the footer and after each article.", "es": "Página /newsletter con los últimos números, bloque de suscripción en el pie y tras cada artículo.", "de": "Seite /newsletter mit den letzten Ausgaben, Anmeldeblock in der Fußzeile und nach jedem Artikel." }
+    },
+    {
+      "id": "import",
+      "kind": "founder",
+      "stage": "list",
+      "needs": ["form"],
+      "lane": "list",
+      "when": {
+        "existing": ["yes"]
+      },
+      "title": { "fr": "Importer les contacts existants", "en": "Import existing contacts", "es": "Importar los contactos existentes", "de": "Vorhandene Kontakte importieren" },
+      "detail": { "fr": "Seulement ceux qui ont accepté de recevoir tes mails : le fichier CSV va dans les fichiers du projet, l'agent l'importe.", "en": "Only those who agreed to receive your emails: the CSV file goes in the project files, the agent imports it.", "es": "Solo los que aceptaron recibir tus correos: el archivo CSV va a los archivos del proyecto, el agente lo importa.", "de": "Nur diejenigen, die deinen Mails zugestimmt haben: die CSV-Datei kommt in die Projektdateien, der Agent importiert sie." }
+    },
+    {
+      "id": "welcome",
+      "kind": "auto",
+      "stage": "list",
+      "gate": "approve",
+      "needs": ["form"],
+      "lane": "list",
+      "title": { "fr": "Mail de bienvenue", "en": "Welcome email", "es": "Correo de bienvenida", "de": "Willkommensmail" },
+      "detail": { "fr": "Envoyé à chaque nouvel inscrit : ce qu'il va recevoir, à quel rythme, et le meilleur numéro passé : envoyé dans « À valider ».", "en": "Sent to each new subscriber: what they will receive, how often, and the best past issue: sent to the review queue.", "es": "Enviado a cada nuevo suscriptor: qué va a recibir, con qué frecuencia y el mejor número anterior: enviado a «Por validar».", "de": "An jeden neuen Abonnenten: was er bekommt, wie oft und die beste bisherige Ausgabe: in die Freigabeliste geschickt." }
+    },
+    {
+      "id": "template",
+      "kind": "auto",
+      "stage": "send",
+      "needs": ["brevo-key"],
+      "lane": "send",
+      "title": { "fr": "Gabarit", "en": "Template", "es": "Plantilla", "de": "Vorlage" },
+      "detail": { "fr": "Une colonne, texte d'abord, lisible en mode sombre, lien de désinscription et adresse postale en pied.", "en": "One column, text first, readable in dark mode, unsubscribe link and postal address in the footer.", "es": "Una columna, texto primero, legible en modo oscuro, enlace de baja y dirección postal en el pie.", "de": "Eine Spalte, Text zuerst, im Dunkelmodus lesbar, Abmeldelink und Postanschrift in der Fußzeile." }
+    },
+    {
+      "id": "first-issue",
+      "kind": "auto",
+      "stage": "send",
+      "gate": "approve",
+      "needs": ["template"],
+      "lane": "send",
+      "title": { "fr": "Premier numéro", "en": "First issue", "es": "Primer número", "de": "Erste Ausgabe" },
+      "detail": { "fr": "Objet, texte d'aperçu et contenu : envoyé dans « À valider ».", "en": "Subject, preview text and content: sent to the review queue.", "es": "Asunto, texto de vista previa y contenido: enviado a «Por validar».", "de": "Betreff, Vorschautext und Inhalt: in die Freigabeliste geschickt." },
+      "tips": { "fr": "Un seul sujet par numéro et un seul lien principal : c'est ce qui fait cliquer.", "en": "One topic per issue and one main link: that is what gets clicks.", "es": "Un solo tema por número y un solo enlace principal: eso es lo que hace clic.", "de": "Ein Thema pro Ausgabe und ein Hauptlink: das bringt Klicks." }
+    },
+    {
+      "id": "test-send",
+      "kind": "auto",
+      "stage": "send",
+      "needs": ["first-issue", "sender", "dns", "dns-manual"],
+      "lane": "send",
+      "title": { "fr": "Envoi de test", "en": "Test send", "es": "Envío de prueba", "de": "Testversand" },
+      "detail": { "fr": "Envoyé à toi et à un testeur de spam : score, rendu Gmail et Outlook, liens vérifiés.", "en": "Sent to you and a spam tester: score, Gmail and Outlook rendering, links checked.", "es": "Enviado a ti y a un comprobador de spam: puntuación, visualización en Gmail y Outlook, enlaces verificados.", "de": "An dich und einen Spamtester: Punktzahl, Darstellung in Gmail und Outlook, Links geprüft." }
+    },
+    {
+      "id": "send",
+      "kind": "auto",
+      "stage": "send",
+      "needs": ["test-send"],
+      "lane": "send",
+      "title": { "fr": "Envoi programmé", "en": "Scheduled send", "es": "Envío programado", "de": "Geplanter Versand" },
+      "detail": { "fr": "Le numéro part à l'heure choisie ; une automatisation prépare ensuite chaque numéro au rythme choisi.", "en": "The issue goes out at the chosen time; an automation then prepares each issue at the chosen pace.", "es": "El número sale a la hora elegida; después una automatización prepara cada número al ritmo elegido.", "de": "Die Ausgabe geht zur gewählten Zeit raus; danach bereitet eine Automatisierung jede Ausgabe im gewählten Rhythmus vor." }
+    }
+  ]
+}

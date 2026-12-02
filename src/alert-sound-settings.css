@@ -1,0 +1,10 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Listen button and switch side by side at the right of the row, not split by two auto margins. */
+.settings-page .settings-list > article.alert-sound-setting { flex-wrap: nowrap; }
+.settings-page .settings-list > article.alert-sound-setting > .ny-switch.ny-switch { margin-left: var(--ny-space-3); }
+/* Phone: text on its own line, then a wide listen button with the switch beside it (repeated classes beat the generic phone row rules). */
+@media (max-width: 759px) {
+  .settings-page.settings-page .settings-list > article.alert-sound-setting.alert-sound-setting { flex-wrap: wrap; }
+  .settings-page.settings-page .settings-list > article.alert-sound-setting.alert-sound-setting > div:first-of-type { flex-basis: 100%; }
+  .settings-page.settings-page .settings-list > article.alert-sound-setting.alert-sound-setting > button:not(.ny-switch) { flex: 1 1 0; }
+}

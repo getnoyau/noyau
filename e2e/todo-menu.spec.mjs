@@ -1,0 +1,3 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import {test,expect} from '@playwright/test';
+test('task action menu escapes scroll containers and closes after action',async({page})=>{await page.setViewportSize({width:390,height:700});await page.goto('/e2e/todo-menu.html');await page.getByRole('button',{name:/Actions sur la tâche|Task actions/}).click();const panel=page.locator('.todo-card-menu-floating');await expect(panel).toBeVisible();let box=await panel.boundingBox();expect(box.y+box.height).toBeLessThanOrEqual(700);await panel.getByRole('button',{name:'Déplacer'}).click();await expect(panel).toHaveCount(0);expect(await page.evaluate(()=>window.menuClicked)).toBe(true);});

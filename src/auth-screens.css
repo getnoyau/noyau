@@ -1,0 +1,152 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Connexion, installation, invitation, inscription, réinitialisation : jetons --ny-* pour suivre les thèmes (docs/design-brief.md). */
+/* Carte centrée sur les deux axes à toute largeur : marges symétriques (encoches), hauteur visible (clavier ouvert), rangées 1fr/auto/1fr. */
+.login-shell.nyauth { --nyauth-pad-y: max(var(--ny-space-6), var(--ny-safe-top, 0px), var(--ny-safe-bottom, 0px)); --nyauth-pad-x: max(var(--ny-space-4), var(--ny-safe-left, 0px), var(--ny-safe-right, 0px)); min-height: 100vh; min-height: var(--nyauth-visible, 100dvh); display: grid; padding: var(--nyauth-pad-y) var(--nyauth-pad-x); background: var(--ny-canvas); color: var(--ny-text); font-family: var(--ny-font-sans); box-sizing: border-box; }
+.nyauth-stage { justify-self: center; width: min(392px, 100%); min-height: calc(var(--nyauth-visible, 100dvh) - 2 * var(--nyauth-pad-y)); display: grid; grid-template-rows: 1fr auto 1fr; row-gap: var(--ny-space-5); animation: nyauth-in 180ms var(--ny-ease, ease-out) both; }
+.nyauth-stage > .nyauth-brand { grid-row: 1; align-self: end; }
+.nyauth-stage > .nyauth-card { grid-row: 2; }
+.nyauth-stage > .nyauth-footer { grid-row: 3; align-self: end; }
+/* Clavier ouvert ou écran très bas : seule la carte reste, toujours centrée dans la hauteur visible. */
+.nyauth-tight .nyauth-stage > .nyauth-brand, .nyauth-tight .nyauth-stage > .nyauth-footer { display: none; }
+.nyauth-tight .nyauth-card .nyauth-lead, .nyauth-tight .nyauth-card .nyauth-foot.subtle, .nyauth-tight .nyauth-check small { display: none; }
+.nyauth.nyauth-tight .nyauth-card h1 { margin-bottom: var(--ny-space-3); }
+.nyauth.nyauth-tight .nyauth-card { padding: var(--ny-space-4); }
+.login-shell.nyauth.nyauth-tight { --nyauth-pad-y: max(var(--ny-space-3), var(--ny-safe-top, 0px), var(--ny-safe-bottom, 0px)); }
+@keyframes nyauth-in { from { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { .nyauth-stage { animation: none; } }
+.nyauth-brand { display: flex; align-items: center; justify-content: center; gap: var(--ny-space-2); font-size: var(--ny-text-md); font-weight: var(--ny-weight-strong); letter-spacing: -.01em; color: var(--ny-text); }
+.nyauth .nyauth-brand .mark { width: 28px; height: 28px; margin: 0; }
+.nyauth .nyauth-card { width: 100%; padding: var(--ny-space-6); background: var(--ny-surface); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-xl); box-shadow: none; display: grid; }
+.nyauth .nyauth-card.wide { width: 100%; }
+.nyauth-stage:has(.nyauth-card.wide) { width: min(480px, 100%); }
+.nyauth .nyauth-card h1 { margin: 0 0 var(--ny-space-1); font-size: var(--ny-text-xl); line-height: 1.25; letter-spacing: -0.015em; font-weight: var(--ny-weight-strong); color: var(--ny-text); }
+.nyauth-wait { margin: 0; text-align: center; }
+.nyauth-alert { display: flex; align-items: flex-start; gap: var(--ny-space-2); margin: 0; padding: var(--ny-space-2) var(--ny-space-3); border: 1px solid color-mix(in srgb, var(--ny-state-error) 24%, transparent); border-radius: var(--ny-radius-md); background: var(--ny-error-surface); color: var(--ny-state-error); font-size: var(--ny-text-sm); line-height: 1.45; }
+.nyauth-alert .ui-icon { flex: none; margin-top: 2px; }
+.nyauth-alert p { margin: 0; display: grid; gap: 2px; min-width: 0; }
+.nyauth-alert strong { font-weight: var(--ny-weight-medium); }
+.nyauth-alert span { color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.nyauth-banner { display: grid; gap: var(--ny-space-2); justify-items: start; margin: 0 0 var(--ny-space-4); }
+.nyauth-banner .nyauth-alert { width: 100%; }
+.nyauth .nyauth-card .ghost.wide { height: 42px; margin-top: var(--ny-space-3); border-radius: var(--ny-radius-md); }
+.nyauth .passkey-login { margin-top: var(--ny-space-3); display: grid; gap: var(--ny-space-3); }
+.nyauth-or { display: flex; align-items: center; gap: var(--ny-space-3); color: var(--ny-text-faint); font-size: var(--ny-text-xs); }
+.nyauth-or::before, .nyauth-or::after { content: ""; flex: 1; height: 1px; background: var(--ny-border-subtle); }
+.nyauth .passkey-login button { width: 100%; height: 42px; display: inline-flex; align-items: center; justify-content: center; gap: var(--ny-space-2); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text); font: inherit; font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); cursor: pointer; transition: background-color 120ms; }
+.nyauth .passkey-login button:hover { background: var(--ny-surface-hover); }
+.nyauth .passkey-login .form-error { margin: 0; color: var(--ny-state-error); font-size: var(--ny-text-xs); }
+.nyauth-foot.subtle { margin-top: var(--ny-space-4); padding-top: var(--ny-space-4); border-top: 1px solid var(--ny-border-subtle); }
+
+/* Pied : serveur visé, langue, thème. */
+.nyauth-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ny-space-2); padding: 0 var(--ny-space-1); color: var(--ny-text-faint); font-size: var(--ny-text-xs); }
+.nyauth-host { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-family: var(--ny-font-mono); font-size: var(--ny-text-2xs); }
+.nyauth-host > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nyauth .nyauth-attribution { order: 1; white-space: nowrap; color: var(--ny-text-faint); font-size: var(--ny-text-xs); text-decoration: none; }
+.nyauth .nyauth-attribution:hover { color: var(--ny-text-muted); text-decoration: underline; }
+.nyauth-footer-tools { order: 2; display: inline-flex; align-items: center; gap: var(--ny-space-1); margin-left: auto; }
+.nyauth .nyauth-footer-button { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 var(--ny-space-2); border: 0; border-radius: var(--ny-radius-sm); background: transparent; color: var(--ny-text-muted); font: inherit; font-size: var(--ny-text-xs); cursor: pointer; transition: background-color 120ms, color 120ms; }
+.nyauth .nyauth-footer-button.icon { width: 28px; padding: 0; justify-content: center; }
+.nyauth .nyauth-footer-button:hover { background: var(--ny-surface-hover); color: var(--ny-text); }
+.nyauth .nyauth-footer-button:focus-visible, .nyauth .nyauth-link:focus-visible, .nyauth .nyauth-profile:focus-visible, .nyauth .passkey-login button:focus-visible { outline: 2px solid var(--ny-accent); outline-offset: 2px; }
+
+
+.nyauth-step { margin: 0 0 var(--ny-space-1); color: var(--ny-accent); font-size: var(--ny-text-xs); font-weight: var(--ny-weight-strong); letter-spacing: .02em; }
+.nyauth-lead { margin: 0 0 var(--ny-space-5); color: var(--ny-text-muted); font-size: var(--ny-text-sm); line-height: 1.55; }
+.nyauth .nyauth-form { display: grid; gap: var(--ny-space-4); margin: 0; }
+.nyauth-field { display: grid; gap: var(--ny-space-1); min-width: 0; }
+.nyauth .nyauth-field label, .nyauth-label-row label { margin: 0; color: var(--ny-text); font-size: var(--ny-text-xs); font-weight: var(--ny-weight-medium); }
+.nyauth-field label em { font-style: normal; color: var(--ny-text-faint); font-weight: var(--ny-weight-regular); }
+.nyauth-field > small { color: var(--ny-text-faint); font-size: var(--ny-text-xs); line-height: 1.45; }
+.nyauth-field > small.nyauth-ok { color: var(--ny-accent); }
+.nyauth-label-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ny-space-3); }
+.nyauth-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--ny-space-3); }
+.nyauth .nyauth-card input:not([type="checkbox"]) { width: 100%; height: 42px; padding: 0 var(--ny-space-3); background: var(--ny-canvas); border: 1px solid var(--ny-input-border, var(--ny-border)); border-radius: var(--ny-radius-md); color: var(--ny-text); font: inherit; font-size: var(--ny-text-md); transition: border-color var(--ny-duration) var(--ny-ease), box-shadow var(--ny-duration) var(--ny-ease); }
+/* Un seul contour : la bordure s'épaissit d'1 px au focus, rouge si le champ est en erreur (audit finition n°20). */
+.nyauth .nyauth-card input:not([type="checkbox"]):focus { outline: none; border-color: var(--ny-accent); box-shadow: inset 0 0 0 1px var(--ny-accent); }
+.nyauth .nyauth-card input[aria-invalid="true"]:not([type="checkbox"]) { border-color: var(--ny-state-error); box-shadow: none; }
+.nyauth .nyauth-card input[aria-invalid="true"]:not([type="checkbox"]):focus { box-shadow: inset 0 0 0 1px var(--ny-state-error); }
+.nyauth .nyauth-card input.nyauth-mono { font-family: var(--ny-font-mono); font-size: var(--ny-text-sm); letter-spacing: .02em; }
+.nyauth-password { position: relative; }
+.nyauth .nyauth-password input:not([type="checkbox"]) { padding-right: 44px; }
+.nyauth .nyauth-reveal { position: absolute; top: 3px; right: 3px; width: 36px; height: 36px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--ny-radius-sm); background: transparent; color: var(--ny-text-faint); cursor: pointer; }
+.nyauth .nyauth-reveal:hover { color: var(--ny-text); background: var(--ny-surface-hover); }
+.nyauth .nyauth-reveal:focus-visible { outline: 2px solid var(--ny-accent); outline-offset: -2px; }
+.nyauth .nyauth-link { padding: 0; border: 0; background: none; color: var(--ny-accent); font: inherit; font-size: var(--ny-text-xs); font-weight: var(--ny-weight-medium); cursor: pointer; text-decoration: none; }
+.nyauth .nyauth-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.nyauth .nyauth-link.muted { margin: 0; color: var(--ny-text-faint); font-weight: var(--ny-weight-regular); }
+.nyauth .nyauth-link.muted:hover { color: var(--ny-text-muted); }
+.nyauth .nyauth-center { justify-self: center; margin-top: var(--ny-space-4); }
+.nyauth-note { margin: var(--ny-space-1) 0 0; padding: var(--ny-space-2) var(--ny-space-3); border-radius: var(--ny-radius-md); background: var(--ny-info-surface, var(--ny-surface-raised)); color: var(--ny-text-muted); font-size: var(--ny-text-xs); line-height: 1.5; }
+.nyauth .nyauth-check { display: flex; align-items: flex-start; gap: var(--ny-space-2); margin: 0; color: var(--ny-text); font-size: var(--ny-text-sm); cursor: pointer; }
+.nyauth .nyauth-check input { width: 16px; height: 16px; min-width: 16px; margin: 2px 0 0; accent-color: var(--ny-accent); cursor: pointer; }
+.nyauth-check span { display: grid; gap: 2px; }
+.nyauth-check small { color: var(--ny-text-faint); font-size: var(--ny-text-xs); }
+.nyauth-error-inline { color: var(--ny-state-error) !important; }
+.nyauth .nyauth-card .wide { width: 100%; margin: 0; }
+.nyauth .nyauth-card .nyauth-submit { height: 44px; margin-top: var(--ny-space-1); border-radius: var(--ny-radius-md); background: var(--ny-accent); border: 1px solid var(--ny-accent); color: var(--ny-accent-contrast); font-size: var(--ny-text-md); font-weight: var(--ny-weight-strong); }
+.nyauth .nyauth-card .nyauth-submit:disabled { background: var(--ny-surface-raised); border-color: var(--ny-border); color: var(--ny-text-faint); opacity: 1; cursor: not-allowed; }
+.nyauth .nyauth-card .nyauth-submit:not(:disabled):hover { background: color-mix(in srgb, var(--ny-accent) 88%, var(--ny-text)); }
+.nyauth-foot { margin: var(--ny-space-4) 0 0; text-align: center; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.nyauth .profile-pwd-strength { margin: var(--ny-space-1) 0 0; font-size: var(--ny-text-2xs); }
+.nyauth .profile-pwd-strength-label { font-size: var(--ny-text-2xs); }
+
+/* Choix de profil : seulement si l'admin l'a activé (usage familial local). */
+.nyauth-picker { display: flex; flex-wrap: wrap; gap: var(--ny-space-2); margin: 0 0 var(--ny-space-4); }
+.nyauth .nyauth-profile { display: inline-flex; align-items: center; gap: var(--ny-space-2); height: 36px; padding: 0 var(--ny-space-3) 0 var(--ny-space-1); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-pill); background: var(--ny-canvas); color: var(--ny-text); font-size: var(--ny-text-sm); cursor: pointer; }
+.nyauth .nyauth-profile:hover { background: var(--ny-surface-hover); }
+.nyauth .nyauth-profile.active { border-color: var(--ny-accent); background: var(--ny-accent-soft); }
+.nyauth-avatar { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--ny-surface-raised); color: var(--ny-text); font-size: var(--ny-text-xs); font-weight: var(--ny-weight-strong); }
+.nyauth-profile.active .nyauth-avatar { background: var(--ny-accent); color: var(--ny-accent-contrast); }
+
+@media (max-width: 759px) {
+  /* Téléphone : même carte centrée, plus compacte ; cibles tactiles plus hautes et champs à 16 px (pas de zoom iOS). */
+  .login-shell.nyauth { --nyauth-pad-y: max(var(--ny-space-4), var(--ny-safe-top, 0px), var(--ny-safe-bottom, 0px)); }
+  .nyauth-stage, .nyauth-stage:has(.nyauth-card.wide) { width: min(440px, 100%); row-gap: var(--ny-space-4); }
+  .nyauth .nyauth-card { padding: var(--ny-space-5); }
+  .nyauth-row { grid-template-columns: 1fr; }
+  .nyauth .nyauth-card input:not([type="checkbox"]) { height: 46px; font-size: 16px; }
+  .nyauth .nyauth-card .nyauth-submit, .nyauth .passkey-login button, .nyauth .nyauth-card .ghost.wide { height: 48px; }
+  .nyauth .nyauth-link { min-height: 32px; }
+  .nyauth .nyauth-footer-button { height: 36px; }
+  .nyauth .nyauth-footer-button.icon { width: 36px; }
+}
+
+/* Réglages > Cet appareil : mes sessions ouvertes. */
+.settings-page .settings-list > article.nymy-head { border-bottom: 0; }
+.settings-page .settings-list > article.nymy-row { display: block; min-height: 0; padding-top: 0; }
+.nymy-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-lg); background: var(--ny-canvas); }
+.nymy-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-3); min-height: 52px; padding: var(--ny-space-2) var(--ny-space-4); border-bottom: 1px solid var(--ny-border-subtle); }
+.nymy-list li:last-child { border-bottom: 0; }
+.nymy-list li > span { min-width: 0; display: grid; gap: 2px; }
+.nymy-list strong { font-weight: var(--ny-weight-medium); }
+.nymy-list strong em { margin-left: var(--ny-space-2); padding: 1px var(--ny-space-2); border-radius: var(--ny-radius-pill); background: var(--ny-accent-soft); color: var(--ny-accent); font-style: normal; font-size: var(--ny-text-2xs); font-weight: var(--ny-weight-medium); }
+.nymy-list small { color: var(--ny-text-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 759px) { .nymy-list li { padding: var(--ny-space-2) var(--ny-space-3); } }
+
+/* Supprimer mon compte : ligne de réglage, puis confirmation dans la même carte (motif de « Appareils connectés »). */
+.settings-page .settings-list > article.nydel-head.open { border-bottom: 0; }
+.settings-page .settings-list > article.nydel-row { display: block; min-height: 0; padding-top: 0; }
+.nydel-confirm { display: grid; gap: var(--ny-space-2); }
+.nydel-confirm label { font-size: var(--ny-text-sm); color: var(--ny-text-muted); }
+.nydel-confirm p { margin: 0; color: var(--ny-text-muted); font-size: var(--ny-text-sm); }
+.nydel-actions { display: flex; justify-content: flex-end; align-items: center; gap: var(--ny-space-2); margin-top: var(--ny-space-2); }
+.nydel-actions button { margin: 0; }
+/* Classe répétée : passer devant le style générique des boutons des Réglages (spécificité 0,7,0). */
+.settings-page .nydel-actions.nydel-actions.nydel-actions.nydel-actions.nydel-actions button.danger-action:not(:disabled) { border-color: color-mix(in srgb, var(--ny-state-error) 55%, transparent); background: var(--ny-error-surface); color: var(--ny-state-error); }
+@media (max-width: 759px) { .nydel-actions { flex-direction: column; align-items: stretch; } }
+
+/* Téléphone : lien texte avec zone sensible de 40 px sans changer la mise en page. */
+@media (max-width: 759px) {
+  .nyauth .nyauth-link { position: relative; }
+  .nyauth .nyauth-link::before { content: ""; position: absolute; inset: -12px 0; }
+}
+/* Sélecteur de langue du pied : discret comme les autres boutons, liste ouverte vers le haut. */
+.nyauth .nyauth-lang .ny-menu-select-trigger { min-width: 0; min-height: 28px; height: 28px; gap: 6px; padding: 0 var(--ny-space-2); border: 0; border-radius: var(--ny-radius-sm); background: transparent; color: var(--ny-text-muted); font: inherit; font-size: var(--ny-text-xs); font-weight: var(--ny-weight-medium); }
+.nyauth .nyauth-lang .ny-menu-select-trigger:hover, .nyauth .nyauth-lang .ny-menu-select-trigger[aria-expanded="true"] { background: var(--ny-surface-hover); color: var(--ny-text); }
+.nyauth .nyauth-lang .ny-menu-select-list { top: auto; bottom: calc(100% + var(--ny-space-1)); min-width: 160px; }
+@media (max-width: 759px) {
+  .nyauth .nyauth-lang .ny-menu-select-trigger { position: relative; height: 36px; min-height: 36px; }
+  /* Zone sensible de 40 px sans grandir le pied. */
+  .nyauth .nyauth-lang .ny-menu-select-trigger::before { content: ""; position: absolute; inset: -2px 0; }
+  .nyauth .nyauth-lang .ny-menu-select-list li { min-height: 40px; }
+}

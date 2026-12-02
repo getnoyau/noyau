@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { test, expect } from "@playwright/test";
+
+test("create a scoped token, copy it once, then revoke after confirmation", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr"));
+  await page.goto("/e2e/api-access.html");
+  await expect(page.getByText("Ancien script")).toBeVisible();
+  await expect(page.getByText(/Expiré le/)).toBeVisible();
+
+  await page.getByRole("button", { name: "Nouveau jeton" }).click();
+  await page.getByRole("textbox", { name: "Client" }).fill("Claude Code du portable");
+  await page.getByRole("radio", { name: /Lecture/ }).check();
+  await page.getByRole("combobox", { name: "Validité" }).selectOption("30");
+  await page.getByRole("button", { name: "Créer le jeton" }).click();
+
+  expect((await page.evaluate(() => window.apiCalls)).at(-2).body).toEqual({ name: "Claude Code du portable", scope: "read", days: 30 });
+  await expect(page.getByRole("status")).toContainText("ne pourra plus l'afficher");
+  await page.getByRole("button", { name: "Copier le jeton" }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^nyk_abcd1234abcd1234_x{43}$/);
+  await expect(page.locator(".nya-snippets pre")).toContainText(`claude mcp add --transport http noyau ${new URL(page.url()).origin}/api/mcp`);
+
+  await page.getByRole("button", { name: "J'ai copié le jeton" }).click();
+  await expect(page.locator("body")).not.toContainText("nyk_abcd");
+  await page.getByText("Brancher un client").click();
+  await expect(page.locator(".nya-snippets pre")).toContainText("Bearer $NOYAU_TOKEN");
+
+  const row = page.locator(".nya-token", { hasText: "Claude Code du portable" });
+  await row.getByRole("button", { name: "Révoquer" }).click();
+  await row.getByRole("button", { name: "Confirmer la révocation" }).click();
+  await expect(page.getByText("Claude Code du portable")).toHaveCount(0);
+});
+
+test("mobile: the form fits a phone screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr"));
+  await page.goto("/e2e/api-access.html");
+  await page.getByRole("button", { name: "Nouveau jeton" }).click();
+  await expect(page.getByRole("radio", { name: /Complet/ })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});

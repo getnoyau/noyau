@@ -1,0 +1,36 @@
+
+  /t/c/-/3/s/work/grok                                                                       1.3k / 256k │ [Dashboard]
+
+
+     ❯ hi, reply with just the word ok                                                                       2:44 AM
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    ⠙ Waiting for response… 7.8s                                                                    7.8s ⇣1.35k [stop]
+
+  ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+  │ ❯ then say done                                                                                                  │
+  ╰───────────────────────────────────────────────────────────────────────────────────────────── fake · auto-review ─╯
+
+  Enter:queue  │  Alt+Enter:newline  │  Shift+Tab:mode  │  Ctrl+c:cancel  │  Enter Enter:send now  │  Ctrl+x:shortcuts
+

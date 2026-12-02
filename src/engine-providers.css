@@ -1,0 +1,31 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.agent-icon.slate { color: var(--ny-text-muted, #cbd5e1); background: var(--ny-surface-active, rgba(148, 163, 184, 0.12)); border: 1px solid var(--ny-border, rgba(148, 163, 184, 0.24)); }
+.more-engines { margin: 0 0 var(--ny-space-4, 16px); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg, 10px); }
+.more-engines > summary { display: flex; align-items: center; gap: var(--ny-space-2, 8px); min-height: 36px; padding: 0 var(--ny-space-3, 12px); color: var(--ny-text); font-size: var(--ny-text-sm, 13px); font-weight: var(--ny-weight-medium, 500); list-style: none; cursor: pointer; border-radius: inherit; }
+.more-engines > summary::-webkit-details-marker { display: none; }
+.more-engines > summary:hover { background: var(--ny-surface-hover); }
+.more-engines > summary svg { flex: none; color: var(--ny-text-muted); transition: transform var(--ny-duration, .15s) ease; }
+.more-engines[open] > summary svg { transform: rotate(90deg); }
+.more-engines > summary small { margin-left: auto; color: var(--ny-text-muted); font-size: var(--ny-text-xs, 12px); font-weight: var(--ny-weight-regular, 400); }
+.more-engines[open] > summary { border-bottom: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-lg, 10px) var(--ny-radius-lg, 10px) 0 0; }
+.more-engines-list { display: grid; gap: 2px; padding: var(--ny-space-2, 8px); }
+.more-engines > small { display: block; padding: 0 var(--ny-space-3, 12px) var(--ny-space-3, 12px); }
+.more-engine { display: flex; align-items: center; gap: var(--ny-space-2, 8px); }
+.more-engine-pick { flex: 1; display: flex; align-items: center; gap: var(--ny-space-3, 12px); min-width: 0; min-height: 44px; padding: var(--ny-space-1, 4px) var(--ny-space-2, 8px); border: 1px solid transparent; border-radius: var(--ny-radius-md, 8px); background: transparent; color: inherit; text-align: left; }
+.more-engine-pick:hover:not(:disabled) { background: var(--ny-surface-hover); }
+.more-engine-pick:disabled { opacity: 0.55; cursor: not-allowed; }
+.more-engine.selected .more-engine-pick { border-color: var(--ny-accent); background: var(--ny-accent-soft); }
+.more-engine-pick span { display: grid; min-width: 0; }
+.more-engine-pick b { font-size: var(--ny-text-sm, 13px); }
+.more-engine-pick small { color: var(--ny-text-muted); font-size: var(--ny-text-xs, 12px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.custom-command-fields textarea { font-family: ui-monospace, monospace; }
+.acp-usage { display: grid; gap: 6px; margin-top: 12px; }
+
+.update-all-engines { display: grid; gap: 4px; justify-items: start; margin: 6px 0 10px; }
+
+/* Téléphone : choix du moteur en 2 colonnes, sans carte seule sur la dernière ligne ; « Plus de moteurs » avec un chevron du design plutôt que le triangle du navigateur. */
+@media (max-width: 759px) {
+  .assistant-choice { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .assistant-choice > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .more-engines > summary { min-height: 44px; }
+}

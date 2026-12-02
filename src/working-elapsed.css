@@ -1,0 +1,15 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Ligne « travaille » : reflet qui glisse sur le texte et minuteur à chiffres fixes. */
+.ny-working-text {
+  --shine-base: var(--ny-working-color, #93c5fd);
+  --shine-peak: color-mix(in srgb, var(--shine-base) 30%, var(--ny-text, #fff));
+  background: linear-gradient(90deg, var(--shine-base) 0 40%, var(--shine-peak) 50%, var(--shine-base) 60% 100%);
+  background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  animation: ny-working-shine 2.4s linear infinite;
+}
+:root[data-theme="light"] .ny-working-text { --shine-base: var(--ny-working-color, #1d4ed8); }
+:root[data-theme="light"] .agent-chat-progress.working { color: #1d4ed8; }
+:root[data-theme="light"] .agent-chat-progress.waiting { color: #b45309; }
+@keyframes ny-working-shine { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+.ny-working-elapsed { flex: none; align-self: center; white-space: nowrap; padding: 2px 8px; color: var(--ny-text-muted, var(--muted, #a7b6a9)); font-size: 12px; font-variant-numeric: tabular-nums; border: 1px solid var(--ny-border-subtle, rgb(255 255 255 / .1)); border-radius: 999px; }
+@media (prefers-reduced-motion: reduce) { .ny-working-text { animation: none; background: none; -webkit-text-fill-color: currentColor; } }

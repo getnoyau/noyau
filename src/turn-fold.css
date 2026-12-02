@@ -1,0 +1,13 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.ny-turn-fold { display: flex; align-items: center; gap: 10px; margin: 2px 0 6px; }
+.ny-turn-fold::after { content: ""; flex: 1; height: 1px; background: var(--ny-border-subtle, rgb(255 255 255 / .07)); }
+.ny-turn-fold button { margin-left: -8px; display: inline-flex; align-items: center; gap: 7px; min-width: 0; max-width: 100%; padding: 4px 10px 4px 6px; border: 0; border-radius: 6px; background: transparent; color: var(--ny-text-muted, #a7b6a9); font: inherit; font-size: 12.5px; cursor: pointer; transition: color 140ms ease, background 140ms ease; }
+.ny-turn-fold button:hover { color: var(--ny-text, #e8efe9); background: var(--ny-surface-hover, rgb(255 255 255 / .04)); }
+.ny-turn-fold button:focus-visible { outline: 2px solid var(--ny-accent, var(--green, #4ade80)); outline-offset: 1px; }
+.ny-turn-fold-chevron { display: inline-block; width: 10px; font-size: 10px; transition: transform 160ms ease; }
+.ny-turn-fold.open .ny-turn-fold-chevron { transform: rotate(90deg); }
+.ny-turn-fold-head { flex: none; color: var(--ny-text, #e8efe9); font-weight: var(--ny-weight-medium, 500); }
+.ny-turn-fold-parts { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ny-turn-fold-failed { flex: none; color: var(--ny-state-error, #f87171); }
+@media (max-width: 640px) { .ny-turn-fold button { min-height: 32px; } }
+@media (prefers-reduced-motion: reduce) { .ny-turn-fold button, .ny-turn-fold-chevron { transition: none; } }

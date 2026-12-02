@@ -1,0 +1,302 @@
+{
+  "id": "customer-support",
+  "version": 1,
+  "icon": "chat",
+  "level": "full",
+  "category": "support",
+  "cover": "customer-support.webp",
+  "duration": { "fr": "1 à 2 jours", "en": "1 to 2 days", "es": "De 1 a 2 días", "de": "1 bis 2 Tage" },
+  "services": ["cloudflare"],
+  "author": "Noyau",
+  "license": "MIT",
+  "title": { "fr": "Support client", "en": "Customer support", "es": "Atención al cliente", "de": "Kundensupport" },
+  "summary": { "fr": "Une adresse de support, une FAQ et un agent qui prépare les réponses que tu valides.", "en": "A support address, an FAQ and an agent that drafts the replies you approve.", "es": "Una dirección de soporte, unas FAQ y un agente que prepara las respuestas que validas.", "de": "Eine Support-Adresse, eine FAQ und ein Agent, der die Antworten vorbereitet, die du freigibst." },
+  "goal": { "fr": "Chaque demande reçoit une réponse rapide et juste, sans que tu partes de zéro.", "en": "Every request gets a fast, accurate reply without you starting from scratch.", "es": "Cada solicitud recibe una respuesta rápida y acertada sin que empieces de cero.", "de": "Jede Anfrage bekommt eine schnelle, treffende Antwort, ohne dass du bei null anfängst." },
+  "done": { "fr": "support@ reçoit, la page d'aide est en ligne, chaque demande est classée et sa réponse préparée arrive dans « À valider ».", "en": "support@ receives mail, the help page is live, each request is sorted and its drafted reply lands in the review queue.", "es": "support@ recibe correo, la página de ayuda está publicada, cada solicitud se clasifica y su respuesta preparada llega a «Por validar».", "de": "support@ empfängt Mails, die Hilfeseite ist online, jede Anfrage wird eingeordnet und ihre vorbereitete Antwort landet in der Freigabeliste." },
+  "stack": [
+    {
+      "label": "Cloudflare Email Routing",
+      "why": { "fr": "Adresse support@ gratuite, transférée vers ta boîte.", "en": "Free support@ address, forwarded to your inbox.", "es": "Dirección support@ gratuita, reenviada a tu buzón.", "de": "Kostenlose Adresse support@, an dein Postfach weitergeleitet." }
+    },
+    {
+      "label": "Email Worker + D1",
+      "why": { "fr": "Copie lisible par l'agent, sans donner accès à ta boîte.", "en": "A copy the agent can read, without access to your inbox.", "es": "Una copia legible por el agente, sin acceso a tu buzón.", "de": "Eine für den Agenten lesbare Kopie, ohne Zugang zu deinem Postfach." }
+    }
+  ],
+  "stages": [
+    {
+      "id": "access",
+      "title": { "fr": "Accès", "en": "Access", "es": "Accesos", "de": "Zugänge" }
+    },
+    {
+      "id": "inbox",
+      "title": { "fr": "Boîte support", "en": "Support inbox", "es": "Buzón de soporte", "de": "Support-Postfach" }
+    },
+    {
+      "id": "help",
+      "title": { "fr": "Aide en ligne", "en": "Online help", "es": "Ayuda en línea", "de": "Online-Hilfe" }
+    },
+    {
+      "id": "run",
+      "title": { "fr": "Au quotidien", "en": "Day to day", "es": "Día a día", "de": "Im Alltag" }
+    }
+  ],
+  "settings": [
+    {
+      "id": "dns",
+      "type": "choice",
+      "recommend": "cloudflare",
+      "question": { "fr": "Où est ton domaine ?", "en": "Where is your domain?", "es": "¿Dónde está tu dominio?", "de": "Wo liegt deine Domain?" },
+      "why": { "fr": "Avec Cloudflare, l'agent règle les DNS lui-même ; ailleurs, il te prépare les enregistrements à copier.", "en": "With Cloudflare, the agent sets the DNS itself; elsewhere, it prepares the records for you to copy.", "es": "Con Cloudflare, el agente configura el DNS él mismo; en otro sitio, te prepara los registros para copiar.", "de": "Mit Cloudflare richtet der Agent das DNS selbst ein; woanders bereitet er dir die Einträge zum Kopieren vor." },
+      "options": [
+        {
+          "id": "cloudflare",
+          "services": ["cloudflare"],
+          "label": { "fr": "Cloudflare", "en": "Cloudflare", "es": "Cloudflare", "de": "Cloudflare" }
+        },
+        {
+          "id": "elsewhere",
+          "label": { "fr": "Ailleurs, je m'en occupe", "en": "Elsewhere, I handle it", "es": "En otro sitio, me ocupo yo", "de": "Woanders, darum kümmere ich mich" }
+        }
+      ]
+    },
+    {
+      "id": "channel",
+      "type": "choice",
+      "recommend": "email",
+      "question": { "fr": "Par où les clients te joignent-ils ?", "en": "How do customers reach you?", "es": "¿Por dónde te contactan los clientes?", "de": "Wie erreichen dich Kunden?" },
+      "why": { "fr": "Le mail suffit pour commencer ; la bulle d'aide réduit les questions en montrant la FAQ d'abord.", "en": "Email is enough to start; the help bubble cuts questions by showing the FAQ first.", "es": "El correo basta para empezar; la burbuja de ayuda reduce preguntas mostrando primero las FAQ.", "de": "E-Mail reicht für den Anfang; die Hilfe-Blase reduziert Fragen, indem sie zuerst die FAQ zeigt." },
+      "options": [
+        {
+          "id": "email",
+          "label": { "fr": "Par mail", "en": "By email", "es": "Por correo", "de": "Per E-Mail" }
+        },
+        {
+          "id": "chat",
+          "label": { "fr": "Par mail et bulle d'aide", "en": "By email and help bubble", "es": "Por correo y burbuja de ayuda", "de": "Per E-Mail und Hilfe-Blase" }
+        }
+      ]
+    }
+  ],
+  "prerequisites": [
+    {
+      "id": "domain",
+      "title": { "fr": "Un nom de domaine", "en": "A domain name", "es": "Un nombre de dominio", "de": "Ein Domainname" }
+    }
+  ],
+  "access": [
+    {
+      "id": "cloudflare",
+      "service": "Cloudflare",
+      "verify": "cloudflare",
+      "when": {
+        "dns": ["cloudflare"]
+      },
+      "title": { "fr": "Jeton API Cloudflare", "en": "Cloudflare API token", "es": "Token API de Cloudflare", "de": "Cloudflare-API-Token" },
+      "url": "https://dash.cloudflare.com/profile/api-tokens",
+      "scopes": [
+        { "fr": "Zone › Email Routing Rules : Modifier", "en": "Zone › Email Routing Rules: Edit", "es": "Zone › Email Routing Rules: Edit", "de": "Zone › Email Routing Rules: Edit" },
+        { "fr": "Compte › Email Routing Addresses : Modifier", "en": "Account › Email Routing Addresses: Edit", "es": "Account › Email Routing Addresses: Edit", "de": "Account › Email Routing Addresses: Edit" },
+        { "fr": "Compte › Workers Scripts : Modifier", "en": "Account › Workers Scripts: Edit", "es": "Account › Workers Scripts: Edit", "de": "Account › Workers Scripts: Edit" },
+        { "fr": "Compte › D1 : Modifier", "en": "Account › D1: Edit", "es": "Account › D1: Edit", "de": "Account › D1: Edit" }
+      ],
+      "tips": { "fr": "Crée un jeton personnalisé limité à ton domaine : il ne peut rien toucher d'autre.", "en": "Create a custom token limited to your domain: it cannot touch anything else.", "es": "Crea un token personalizado limitado a tu dominio: no puede tocar nada más.", "de": "Erstelle ein eigenes Token, das auf deine Domain beschränkt ist: es kann nichts anderes anfassen." },
+      "revokeUrl": "https://dash.cloudflare.com/profile/api-tokens",
+      "fields": [
+        {
+          "name": "CLOUDFLARE_API_TOKEN",
+          "label": { "fr": "Jeton", "en": "Token", "es": "Token", "de": "Token" }
+        }
+      ]
+    },
+    {
+      "id": "imap",
+      "service": "IMAP",
+      "verify": "present",
+      "when": {
+        "dns": ["elsewhere"]
+      },
+      "title": { "fr": "Accès IMAP à support@", "en": "IMAP access to support@", "es": "Acceso IMAP a support@", "de": "IMAP-Zugang zu support@" },
+      "url": "https://myaccount.google.com/apppasswords",
+      "scopes": [
+        { "fr": "Lecture seule si ton hébergeur le permet", "en": "Read-only if your provider allows it", "es": "Solo lectura si tu proveedor lo permite", "de": "Nur Lesen, wenn dein Anbieter das erlaubt" }
+      ],
+      "tips": { "fr": "Utilise un mot de passe d'application, jamais ton mot de passe principal.", "en": "Use an app password, never your main password.", "es": "Usa una contraseña de aplicación, nunca tu contraseña principal.", "de": "Nutze ein App-Passwort, nie dein Hauptpasswort." },
+      "fields": [
+        {
+          "name": "SUPPORT_IMAP_HOST",
+          "label": { "fr": "Serveur IMAP", "en": "IMAP server", "es": "Servidor IMAP", "de": "IMAP-Server" }
+        },
+        {
+          "name": "SUPPORT_IMAP_USER",
+          "label": { "fr": "Adresse", "en": "Address", "es": "Dirección", "de": "Adresse" }
+        },
+        {
+          "name": "SUPPORT_IMAP_PASSWORD",
+          "label": { "fr": "Mot de passe d'application", "en": "App password", "es": "Contraseña de aplicación", "de": "App-Passwort" }
+        }
+      ]
+    }
+  ],
+  "agents": [
+    {
+      "role": "support",
+      "match": ["support", "client", "customer", "aide", "help"],
+      "title": { "fr": "Support", "en": "Support", "es": "Soporte", "de": "Support" },
+      "prompt": { "fr": "Tu tries les demandes et prépares les réponses à partir de la base de connaissances ; rien ne part sans validation dans « À valider ».", "en": "You sort requests and draft replies from the knowledge base; nothing is sent without approval in the review queue.", "es": "Clasificas las solicitudes y preparas las respuestas a partir de la base de conocimiento; nada se envía sin validación en «Por validar».", "de": "Du sortierst Anfragen und entwirfst Antworten aus der Wissensdatenbank; nichts geht ohne Freigabe in der Freigabeliste raus." }
+    }
+  ],
+  "automations": [
+    {
+      "key": "triage",
+      "name": { "fr": "Tri du support", "en": "Support triage", "es": "Clasificación del soporte", "de": "Support-Sortierung" },
+      "prompt": { "fr": "Lis les nouvelles demandes de support, classe-les et prépare chaque réponse dans « À valider ». Signale tout de suite ce qui est urgent.", "en": "Read the new support requests, sort them and draft each reply in the review queue. Flag anything urgent right away.", "es": "Lee las nuevas solicitudes de soporte, clasifícalas y prepara cada respuesta en «Por validar». Señala enseguida lo urgente.", "de": "Lies die neuen Support-Anfragen, ordne sie ein und entwirf jede Antwort in der Freigabeliste. Melde Dringendes sofort." },
+      "trigger": {
+        "type": "cron",
+        "cron": "0 8,13,18 * * *"
+      }
+    },
+    {
+      "key": "weekly",
+      "name": { "fr": "Bilan du support", "en": "Support review", "es": "Balance del soporte", "de": "Support-Rückblick" },
+      "prompt": { "fr": "Fais le bilan de la semaine du support et propose les questions à ajouter à la FAQ.", "en": "Review the week's support and suggest questions to add to the FAQ.", "es": "Haz el balance semanal del soporte y propone preguntas para añadir a las FAQ.", "de": "Erstelle den Wochenrückblick des Supports und schlage Fragen für die FAQ vor." },
+      "trigger": {
+        "type": "cron",
+        "cron": "0 9 * * 1"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "cloudflare-key",
+      "kind": "access",
+      "stage": "access",
+      "access": "cloudflare",
+      "when": {
+        "dns": ["cloudflare"]
+      },
+      "title": { "fr": "Jeton Cloudflare", "en": "Cloudflare token", "es": "Token de Cloudflare", "de": "Cloudflare-Token" }
+    },
+    {
+      "id": "imap-key",
+      "kind": "access",
+      "stage": "access",
+      "access": "imap",
+      "when": {
+        "dns": ["elsewhere"]
+      },
+      "title": { "fr": "Accès à la boîte support", "en": "Support mailbox access", "es": "Acceso al buzón de soporte", "de": "Zugang zum Support-Postfach" }
+    },
+    {
+      "id": "inbox",
+      "kind": "auto",
+      "stage": "inbox",
+      "needs": ["cloudflare-key"],
+      "lane": "inbox",
+      "when": {
+        "dns": ["cloudflare"]
+      },
+      "title": { "fr": "Adresse support@ et copie pour l'agent", "en": "support@ address and a copy for the agent", "es": "Dirección support@ y copia para el agente", "de": "Adresse support@ und Kopie für den Agenten" },
+      "detail": { "fr": "Email Routing transfère support@ vers ta boîte ; un Worker garde une copie de chaque demande dans une base D1 que l'agent lit.", "en": "Email Routing forwards support@ to your inbox; a Worker keeps a copy of each request in a D1 database the agent reads.", "es": "Email Routing reenvía support@ a tu buzón; un Worker guarda una copia de cada solicitud en una base D1 que lee el agente.", "de": "Email Routing leitet support@ an dein Postfach weiter; ein Worker speichert eine Kopie jeder Anfrage in einer D1-Datenbank, die der Agent liest." },
+      "tips": { "fr": "Tu reçois toujours tout dans ta boîte habituelle : rien ne dépend de l'agent pour lire.", "en": "You still get everything in your usual inbox: reading never depends on the agent.", "es": "Sigues recibiendo todo en tu buzón habitual: leer nunca depende del agente.", "de": "Du bekommst weiterhin alles in dein gewohntes Postfach: Lesen hängt nie vom Agenten ab." }
+    },
+    {
+      "id": "inbox-manual",
+      "kind": "manual",
+      "stage": "inbox",
+      "lane": "inbox",
+      "when": {
+        "dns": ["elsewhere"]
+      },
+      "title": { "fr": "Créer support@ chez ton hébergeur de mail", "en": "Create support@ at your mail provider", "es": "Crear support@ en tu proveedor de correo", "de": "support@ bei deinem Mailanbieter anlegen" },
+      "detail": { "fr": "Une boîte ou un alias avec accès IMAP et un mot de passe d'application pour l'agent.", "en": "A mailbox or alias with IMAP access and an app password for the agent.", "es": "Un buzón o alias con acceso IMAP y una contraseña de aplicación para el agente.", "de": "Ein Postfach oder Alias mit IMAP-Zugang und einem App-Passwort für den Agenten." }
+    },
+    {
+      "id": "send-as",
+      "kind": "manual",
+      "stage": "inbox",
+      "needs": ["inbox", "inbox-manual"],
+      "lane": "inbox",
+      "url": "https://mail.google.com/mail/u/0/#settings/accounts",
+      "title": { "fr": "Répondre depuis support@", "en": "Reply from support@", "es": "Responder desde support@", "de": "Von support@ antworten" },
+      "detail": { "fr": "Dans ta messagerie, ajoute support@ comme adresse d'envoi : les réponses partent de la bonne adresse.", "en": "In your mail app, add support@ as a sending address: replies go out from the right address.", "es": "En tu correo, añade support@ como dirección de envío: las respuestas salen de la dirección correcta.", "de": "Füge in deinem Mailprogramm support@ als Absenderadresse hinzu: die Antworten gehen von der richtigen Adresse raus." }
+    },
+    {
+      "id": "promise",
+      "kind": "founder",
+      "stage": "help",
+      "lane": "help",
+      "title": { "fr": "Choisir le délai de réponse promis", "en": "Choose the promised response time", "es": "Elegir el plazo de respuesta prometido", "de": "Die zugesagte Antwortzeit festlegen" },
+      "detail": { "fr": "Ce délai est affiché sur la page d'aide et dans l'accusé de réception.", "en": "This delay is shown on the help page and in the acknowledgement.", "es": "Este plazo se muestra en la página de ayuda y en el acuse de recibo.", "de": "Diese Frist steht auf der Hilfeseite und in der Eingangsbestätigung." },
+      "tips": { "fr": "Promets ce que tu tiens même une semaine chargée : 48 h ouvrées vaut mieux qu'un 24 h manqué.", "en": "Promise what you can keep even in a busy week: 48 business hours beats a missed 24 h.", "es": "Promete lo que puedas cumplir incluso en una semana cargada: 48 h laborables es mejor que unas 24 h incumplidas.", "de": "Versprich, was du auch in einer vollen Woche hältst: 48 Werktagsstunden sind besser als verpasste 24 h." }
+    },
+    {
+      "id": "knowledge",
+      "kind": "auto",
+      "stage": "help",
+      "lane": "help",
+      "title": { "fr": "Base de connaissances", "en": "Knowledge base", "es": "Base de conocimiento", "de": "Wissensdatenbank" },
+      "detail": { "fr": "Ce que fait le produit, ses limites, les tarifs et les problèmes connus, tirés du dépôt et des docs : la référence de l'agent pour répondre juste.", "en": "What the product does, its limits, pricing and known issues, drawn from the repo and docs: the agent's reference for accurate replies.", "es": "Qué hace el producto, sus límites, precios y problemas conocidos, sacados del repositorio y la documentación: la referencia del agente para responder bien.", "de": "Was das Produkt kann, seine Grenzen, Preise und bekannte Probleme, aus Repository und Doku: die Referenz des Agenten für treffende Antworten." }
+    },
+    {
+      "id": "faq",
+      "kind": "auto",
+      "stage": "help",
+      "gate": "approve",
+      "needs": ["knowledge"],
+      "lane": "help",
+      "title": { "fr": "FAQ", "en": "FAQ", "es": "FAQ", "de": "FAQ" },
+      "detail": { "fr": "Les quinze questions les plus probables et leurs réponses courtes : envoyé dans « À valider ».", "en": "The fifteen most likely questions with short answers: sent to the review queue.", "es": "Las quince preguntas más probables con respuestas cortas: enviado a «Por validar».", "de": "Die fünfzehn wahrscheinlichsten Fragen mit kurzen Antworten: in die Freigabeliste geschickt." }
+    },
+    {
+      "id": "help-page",
+      "kind": "auto",
+      "stage": "help",
+      "needs": ["faq", "promise"],
+      "lane": "help",
+      "title": { "fr": "Page /support", "en": "/support page", "es": "Página /support", "de": "Seite /support" },
+      "detail": { "fr": "FAQ avec recherche, adresse support@, délai promis et formulaire qui arrive dans la même boîte.", "en": "Searchable FAQ, support@ address, promised delay and a form that lands in the same inbox.", "es": "FAQ con búsqueda, dirección support@, plazo prometido y formulario que llega al mismo buzón.", "de": "Durchsuchbare FAQ, Adresse support@, zugesagte Frist und ein Formular, das im selben Postfach landet." }
+    },
+    {
+      "id": "widget",
+      "kind": "auto",
+      "stage": "help",
+      "needs": ["help-page"],
+      "lane": "help",
+      "when": {
+        "channel": ["chat"]
+      },
+      "title": { "fr": "Bulle d'aide sur le site et l'app", "en": "Help bubble on the site and app", "es": "Burbuja de ayuda en la web y la app", "de": "Hilfe-Blase auf Website und App" },
+      "detail": { "fr": "Petite bulle qui propose d'abord la FAQ, puis envoie le message à support@ avec la page et la version de l'app.", "en": "A small bubble that suggests the FAQ first, then sends the message to support@ with the page and app version.", "es": "Pequeña burbuja que propone primero las FAQ y luego envía el mensaje a support@ con la página y la versión de la app.", "de": "Kleine Blase, die zuerst die FAQ vorschlägt und dann die Nachricht mit Seite und App-Version an support@ schickt." }
+    },
+    {
+      "id": "macros",
+      "kind": "auto",
+      "stage": "run",
+      "gate": "approve",
+      "needs": ["faq"],
+      "lane": "run",
+      "title": { "fr": "Réponses types", "en": "Canned replies", "es": "Respuestas tipo", "de": "Textbausteine" },
+      "detail": { "fr": "Remboursement, bug, mot de passe, facture, suppression de compte, demande de fonctionnalité : envoyé dans « À valider ».", "en": "Refund, bug, password, invoice, account deletion, feature request: sent to the review queue.", "es": "Reembolso, error, contraseña, factura, eliminación de cuenta, petición de función: enviado a «Por validar».", "de": "Erstattung, Fehler, Passwort, Rechnung, Kontolöschung, Funktionswunsch: in die Freigabeliste geschickt." }
+    },
+    {
+      "id": "triage",
+      "kind": "auto",
+      "stage": "run",
+      "needs": ["inbox", "imap-key", "macros"],
+      "lane": "run",
+      "title": { "fr": "Tri et brouillons des réponses", "en": "Triage and reply drafts", "es": "Clasificación y borradores de respuesta", "de": "Sortierung und Antwortentwürfe" },
+      "detail": { "fr": "Chaque demande est classée (question, bug, facturation, urgent) ; la réponse préparée arrive dans « À valider » et part après ton accord.", "en": "Each request is sorted (question, bug, billing, urgent); the drafted reply lands in the review queue and goes out once you agree.", "es": "Cada solicitud se clasifica (pregunta, error, facturación, urgente); la respuesta preparada llega a «Por validar» y sale cuando das tu acuerdo.", "de": "Jede Anfrage wird eingeordnet (Frage, Fehler, Abrechnung, dringend); die vorbereitete Antwort landet in der Freigabeliste und geht nach deiner Zustimmung raus." },
+      "tips": { "fr": "Un bug reproduit devient une tâche du projet, liée à la demande, pour prévenir le client quand c'est corrigé.", "en": "A reproduced bug becomes a project task linked to the request, to tell the customer when it is fixed.", "es": "Un error reproducido se convierte en una tarea del proyecto vinculada a la solicitud, para avisar al cliente cuando esté corregido.", "de": "Ein nachgestellter Fehler wird eine Projektaufgabe, verknüpft mit der Anfrage, um den Kunden nach der Behebung zu informieren." }
+    },
+    {
+      "id": "weekly-review",
+      "kind": "auto",
+      "stage": "run",
+      "needs": ["triage"],
+      "lane": "run",
+      "title": { "fr": "Bilan de la semaine", "en": "Weekly review", "es": "Balance semanal", "de": "Wochenrückblick" },
+      "detail": { "fr": "Volume, délai moyen, sujets qui reviennent et questions à ajouter à la FAQ.", "en": "Volume, average response time, recurring topics and questions to add to the FAQ.", "es": "Volumen, plazo medio, temas recurrentes y preguntas que añadir a las FAQ.", "de": "Volumen, durchschnittliche Antwortzeit, wiederkehrende Themen und Fragen für die FAQ." }
+    }
+  ]
+}

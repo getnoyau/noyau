@@ -1,0 +1,102 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Jetons sémantiques de Noyau. Ils s'appuient sur les alias de styles.css (--bg, --text, --green…), remappés par thème :
+   Noyau, Clair et Château restent cohérents sans dupliquer chaque valeur. Les anciens jetons (--c-*, --text…) restent valides. */
+:root {
+  /* Typographie */
+  --ny-font-sans: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --ny-font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --ny-text-2xs: 11px;
+  --ny-text-xs: 12px;
+  --ny-text-sm: 13px;
+  --ny-text-md: 14px;
+  --ny-text-lg: 16px;
+  --ny-text-xl: 20px;
+  --ny-text-2xl: 28px;
+  --ny-weight-regular: 450;
+  --ny-weight-medium: 560;
+  --ny-weight-strong: 680;
+
+  /* Espacements, grille de 4 px */
+  --ny-space-1: 4px;
+  --ny-space-2: 8px;
+  --ny-space-3: 12px;
+  --ny-space-4: 16px;
+  --ny-space-5: 20px;
+  --ny-space-6: 24px;
+  --ny-space-8: 32px;
+
+  /* Rayons : une seule base, dérivés fixes */
+  --ny-radius: 8px;
+  --ny-radius-sm: calc(var(--ny-radius) - 4px);
+  --ny-radius-md: calc(var(--ny-radius) - 2px);
+  --ny-radius-lg: var(--ny-radius);
+  --ny-radius-xl: calc(var(--ny-radius) + 4px);
+  --ny-radius-pill: 999px;
+
+  /* Surfaces et texte */
+  --ny-canvas: var(--bg);
+  --ny-surface: var(--surface);
+  --ny-surface-raised: var(--surface-2);
+  --ny-surface-hover: color-mix(in srgb, var(--text) 5%, transparent);
+  --ny-surface-active: color-mix(in srgb, var(--text) 8%, transparent);
+  --ny-sidebar: var(--bg);
+  --ny-overlay: color-mix(in srgb, var(--c-000000) 62%, transparent);
+  --ny-border: var(--line);
+  --ny-border-subtle: color-mix(in srgb, var(--line) 60%, transparent);
+  --ny-text: var(--text);
+  --ny-text-muted: var(--muted);
+  --ny-text-faint: color-mix(in srgb, var(--muted) 70%, var(--bg));
+  --ny-accent: var(--green);
+  --ny-accent-soft: color-mix(in srgb, var(--green) 12%, transparent);
+  --ny-input-border: color-mix(in srgb, var(--text) 11%, transparent);
+  --ny-accent-contrast: var(--c-0a0d0c);
+  --ny-focus: var(--green);
+
+  /* États d'un agent : même teinte partout (barre latérale, palette, téléphone, accueil) */
+  --ny-state-working: var(--blue);
+  --ny-state-waiting: var(--orange);
+  --ny-state-limited: var(--red);
+  --ny-state-error: var(--red);
+  --ny-state-available: var(--green);
+  --ny-state-asleep: var(--muted);
+  /* Alertes : surfaces teintées 8 % (16 % en sombre), texte de la couleur sémantique */
+  --ny-tint: 16%;
+  --ny-warning-surface: color-mix(in srgb, var(--orange) var(--ny-tint), transparent);
+  --ny-error-surface: color-mix(in srgb, var(--red) var(--ny-tint), transparent);
+  --ny-info-surface: color-mix(in srgb, var(--blue) var(--ny-tint), transparent);
+
+  /* Géométrie de la coquille */
+  --ny-sidebar-width: 272px;
+  --ny-topbar-height: 52px;
+  --ny-row-height: 32px;
+  --ny-touch-target: 44px;
+  --ny-safe-top: var(--safe-top, env(safe-area-inset-top, 0px));
+  --ny-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --ny-safe-left: env(safe-area-inset-left, 0px);
+  --ny-safe-right: env(safe-area-inset-right, 0px);
+
+  /* Mouvement */
+  --ny-ease: cubic-bezier(.32, .72, 0, 1);
+  --ny-duration: 160ms;
+  --ny-shadow-pop: 0 12px 40px color-mix(in srgb, var(--c-000000) 45%, transparent);
+}
+
+:root[data-theme="light"] {
+  --ny-tint: 8%;
+  --ny-sidebar: #f4f4f5;
+  --ny-surface-hover: color-mix(in srgb, var(--text) 4%, transparent);
+  --ny-surface-active: #ffffff;
+  --ny-accent-contrast: #ffffff;
+  --ny-overlay: color-mix(in srgb, #18181b 28%, transparent);
+  --ny-shadow-pop: 0 12px 32px rgb(0 0 0 / 12%), 0 0 0 1px var(--line);
+}
+
+:root[data-theme="moving-castle"] {
+  --ny-sidebar: color-mix(in srgb, var(--bg) 84%, transparent);
+  --ny-accent-contrast: #1a1408;
+  --ny-state-available: #7fc8a0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --ny-duration: 0ms; }
+}

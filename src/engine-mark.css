@@ -1,0 +1,37 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Pictogramme de moteur et carte de moteur (Nouvel agent, Nouvelle équipe). */
+.ny-engine-mark { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: var(--ny-radius-md, 8px); color: var(--ny-text-muted); background: var(--ny-surface-active); }
+.ny-engine-mark b { font: 600 var(--ny-text-sm, 13px)/1 var(--ny-font-mono, monospace); }
+.ny-engine-mark.green { color: var(--green); background: color-mix(in srgb, var(--green) 14%, transparent); }
+.ny-engine-mark.orange { color: var(--orange); background: color-mix(in srgb, var(--orange) 14%, transparent); }
+.ny-engine-mark.violet { color: var(--violet); background: color-mix(in srgb, var(--violet) 14%, transparent); }
+.ny-engine-mark.blue { color: var(--blue); background: color-mix(in srgb, var(--blue) 14%, transparent); }
+.ny-engine-mark.small { width: 24px; height: 24px; border-radius: var(--ny-radius-sm, 6px); }
+.ny-engine-mark.small svg { width: 15px; height: 15px; }
+
+.ny-engine-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: var(--ny-space-2, 8px); margin: 0 0 var(--ny-space-3, 12px); }
+.ny-engine-tiles > .ny-engine-tile, .ny-engine-tile { position: relative; display: grid; grid-template-rows: auto auto auto; align-content: start; justify-content: stretch; justify-items: start; text-align: left; gap: 2px; min-width: 0; height: auto; min-height: 92px; padding: var(--ny-space-3, 12px); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg, 10px); background: var(--ny-surface); color: var(--ny-text); text-align: left; cursor: pointer; transition: border-color var(--ny-duration, .15s) ease, background var(--ny-duration, .15s) ease, box-shadow var(--ny-duration, .15s) ease; }
+.ny-engine-tile:hover:not(:disabled) { border-color: color-mix(in srgb, var(--ny-text) 24%, transparent); background: var(--ny-surface-hover); }
+.ny-engine-tile:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 2px; }
+.ny-engine-tile.selected { border-color: var(--ny-accent); background: var(--ny-accent-soft); box-shadow: inset 0 0 0 1px var(--ny-accent); }
+.ny-engine-tile.missing { opacity: .5; cursor: not-allowed; }
+.ny-engine-tile-top { display: flex; align-items: flex-start; justify-content: space-between; width: 100%; margin-bottom: var(--ny-space-2, 8px); }
+.ny-engine-check { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border: 1px solid var(--ny-border); border-radius: 50%; color: var(--ny-accent-contrast); }
+.ny-engine-tile.selected .ny-engine-check { border-color: var(--ny-accent); background: var(--ny-accent); }
+.ny-engine-tile .ny-engine-name { display: block; max-width: 100%; overflow: hidden; font-size: var(--ny-text-sm, 13px); font-weight: var(--ny-weight-strong, 600); white-space: nowrap; text-overflow: ellipsis; }
+.ny-engine-tile .ny-engine-state { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; overflow: hidden; color: var(--ny-text-muted); font-size: var(--ny-text-xs, 12px); white-space: nowrap; text-overflow: ellipsis; }
+.ny-engine-state i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--ny-state-asleep); }
+.ny-engine-state.ok i { background: var(--ny-state-available); }
+.ny-engine-state.warn i { background: var(--ny-state-waiting); }
+.ny-engine-state.error i { background: var(--ny-state-error); }
+.ny-engine-state.error { color: var(--ny-state-error); }
+
+@media (max-width: 759px) {
+  .ny-engine-tiles { grid-template-columns: 1fr 1fr; }
+  .ny-engine-tiles > .ny-engine-tile { height: auto; min-height: 88px; }
+}
+/* Téléphone : deux colonnes fixes, la dernière carte impaire prend toute la ligne au lieu de rester seule. */
+@media (max-width: 520px) {
+  .ny-engine-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ny-engine-tiles > .ny-engine-tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}

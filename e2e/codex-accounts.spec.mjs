@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { test, expect } from "@playwright/test";
+test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr")); });
+test("Codex accounts: add one, copy its login command, move an agent onto a signed-in account", async ({ page }) => {
+  await page.goto("/e2e/codex-accounts.html");
+  const settings = page.locator(".codex-accounts-settings");
+  await expect(settings.getByText("5 h : 72 % restant")).toBeVisible();
+  await expect(settings.getByText("Connecté · ChatGPT")).toBeVisible();
+  await settings.getByLabel("Nom du compte Codex").fill("Travail");
+  await settings.getByRole("button", { name: "Ajouter un compte" }).click();
+  const row = settings.locator(".engine-row", { hasText: "Travail" });
+  await expect(row.getByText("Connexion à terminer")).toBeVisible();
+  expect(await page.evaluate(() => window.copied)).toBe("CODEX_HOME='/x/b' codex login --device-auth");
+  await expect(settings.getByRole("status")).toContainText("Commande copiée");
+  const picker = page.locator(".codex-account-picker");
+  const select = picker.getByLabel("Compte Codex");
+  await expect(select.locator("option", { hasText: "Ancien" })).toBeDisabled();
+  await expect(picker.getByRole("button", { name: "Changer de compte" })).toBeDisabled();
+  await select.selectOption("codex-aaaaaaaaaaaaaaaaaaaaaaaa");
+  await picker.getByRole("button", { name: "Changer de compte" }).click();
+  await expect(picker.getByText("Agent relancé sur ce compte.")).toBeVisible();
+  await expect(picker.getByRole("button", { name: "Changer de compte" })).toBeDisabled();
+  await page.screenshot({ path: process.env.SHOT_DIR ? `${process.env.SHOT_DIR}/codex-accounts.png` : undefined, fullPage: true });
+});

@@ -1,0 +1,79 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Administration > Ollama : état, modèles, installation, avancé. Jetons --ny-* seulement. */
+.nyol-body { display: grid; gap: var(--ny-space-5); padding: var(--ny-space-4) var(--ny-settings-pad, var(--ny-space-5)) var(--ny-space-5); min-width: 0; }
+.nyol p { margin: 0; }
+.nyol-faint { color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.nyol-faint a { color: var(--ny-accent); }
+
+.nyol-state { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--ny-space-3); align-items: center; padding: var(--ny-space-3) var(--ny-space-4); border: 1px solid var(--ny-border-subtle); border-left: 3px solid var(--ny-state-success, var(--ny-accent)); border-radius: var(--ny-radius-lg); background: var(--ny-surface-raised); }
+.nyol-state.is-ko { border-left-color: var(--ny-state-waiting); }
+.nyol-state-text { display: grid; gap: 2px; min-width: 0; }
+.nyol-state-text strong { font-size: var(--ny-text-md); font-weight: var(--ny-weight-strong); }
+.nyol-state-text small { color: var(--ny-text-muted); overflow-wrap: anywhere; }
+.nyol-state-note { grid-column: 1 / -1; display: grid; gap: var(--ny-space-2); color: var(--ny-text-muted); font-size: var(--ny-text-sm); }
+.nyol-state-note > .nyadm-primary { justify-self: start; }
+
+.nyol-block { display: grid; gap: var(--ny-space-3); min-width: 0; }
+.nyol-block h3 { display: flex; align-items: center; gap: var(--ny-space-2); margin: 0; font-size: var(--ny-text-sm); font-weight: var(--ny-weight-strong); }
+.nyol-count { padding: 0 var(--ny-space-2); border-radius: var(--ny-radius-pill); background: var(--ny-surface-raised); color: var(--ny-text-muted); font-size: var(--ny-text-xs); font-weight: var(--ny-weight-medium); }
+.nyol-empty, .nyol-hint { color: var(--ny-text-muted); font-size: var(--ny-text-sm); }
+
+.nyol-models { display: grid; border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-lg); overflow: hidden; }
+.nyol-model { display: grid; grid-template-columns: minmax(0, 2.2fr) 0.9fr 0.9fr 1fr 0.9fr 96px; gap: var(--ny-space-2); align-items: center; padding: var(--ny-space-2) var(--ny-space-3); border-bottom: 1px solid var(--ny-border-subtle); }
+.nyol-model:last-child { border-bottom: 0; }
+.nyol-model > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nyol-model small { color: var(--ny-text-muted); }
+.nyol-model-head { background: var(--ny-surface-raised); color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.nyol-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+.nyol-install { display: flex; gap: var(--ny-space-2); align-items: stretch; }
+.nyol-install input { flex: 1; min-width: 0; }
+.nyol :is(.nyol-install, .nyol-advanced) input { box-sizing: border-box; height: 36px; padding: 0 var(--ny-space-3); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-md); background: var(--ny-canvas); color: var(--ny-text); font: inherit; font-size: var(--ny-text-sm); }
+.nyol :is(.nyol-install, .nyol-advanced) input:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 1px; border-color: var(--ny-accent); }
+
+.nyol-suggestions { display: grid; gap: var(--ny-space-2); }
+.nyol-suggestions ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--ny-space-2); margin: 0; padding: 0; list-style: none; }
+.settings-page .nyadm.nyadm.nyadm.nyadm.nyadm .nyol-suggestion, .nyol-suggestion { display: grid; gap: 2px; width: 100%; height: auto; min-height: 0; padding: var(--ny-space-2) var(--ny-space-3); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-lg); background: var(--ny-surface); color: var(--ny-text); text-align: left; font: inherit; cursor: pointer; }
+.nyol-suggestion:not(:disabled):hover, .nyol-suggestion.selected { border-color: var(--ny-accent); }
+.nyol-suggestion:disabled { cursor: default; opacity: .65; }
+.nyol-suggestion-name { display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-2); min-width: 0; }
+.nyol-suggestion-name strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--ny-weight-medium); }
+.nyol-suggestion-name em { font-style: normal; flex: none; }
+.nyol-suggestion small { color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.nyol-heavy { color: var(--ny-state-waiting); background: var(--ny-warning-surface); border-color: transparent; }
+.nyol-more { justify-self: start; }
+
+.nyol-command-block { display: grid; gap: var(--ny-space-1); }
+.nyol-command-block > small { color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.nyol-command code { overflow-wrap: anywhere; }
+
+.nyol-pull { display: grid; gap: var(--ny-space-1); padding: var(--ny-space-2) var(--ny-space-3); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-md); background: var(--ny-canvas); }
+.nyol-pull-head { display: flex; align-items: center; gap: var(--ny-space-2); }
+.nyol-pull-head span { flex: 1; min-width: 0; color: var(--ny-text-muted); overflow-wrap: anywhere; }
+.nyol-pull.is-error .nyol-pull-head span { color: var(--ny-state-error); }
+.nyol-pull progress { width: 100%; height: 6px; accent-color: var(--ny-accent); }
+
+.nyol-advanced { border-top: 1px solid var(--ny-border-subtle); padding-top: var(--ny-space-3); }
+.nyol-advanced summary { cursor: pointer; color: var(--ny-text-muted); font-size: var(--ny-text-sm); }
+.nyol-advanced form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--ny-space-3); margin-top: var(--ny-space-3); }
+.nyol-advanced label { display: grid; gap: 4px; min-width: 0; font-size: var(--ny-text-xs); color: var(--ny-text-muted); }
+.nyol-advanced input { width: 100%; min-width: 0; font-size: var(--ny-text-sm); }
+.nyol-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: var(--ny-space-2); flex-wrap: wrap; }
+
+@media (max-width: 720px) {
+  .nyol-state { grid-template-columns: minmax(0, 1fr); }
+  .nyol-state > button { justify-self: stretch; }
+  /* Phone: name on top, size · family · quantization · context on one muted line, Delete on the right. */
+  .nyol-model { grid-template-columns: auto auto auto auto minmax(0, 1fr) auto; column-gap: 0; row-gap: 2px; }
+  .nyol-model-head { display: none; }
+  .nyol-model > span:first-child { grid-column: 1 / 6; grid-row: 1; }
+  .nyol-model > span:nth-child(n+2):nth-child(-n+5) { grid-row: 2; font-size: var(--ny-text-xs); color: var(--ny-text-muted); }
+  .nyol-model > span:nth-child(n+3):nth-child(-n+5)::before { content: "·"; padding: 0 var(--ny-space-1); }
+  .nyol-model > span:last-child { grid-column: 6; grid-row: 1 / span 2; justify-self: end; }
+  .nyol-install { flex-direction: column; }
+  .nyol-suggestions ul { grid-template-columns: minmax(0, 1fr); }
+  .nyol-advanced form { grid-template-columns: minmax(0, 1fr); }
+  .nyol-actions { justify-content: stretch; }
+  .nyol-actions > button { flex: 1; }
+  .settings-page .nyadm.nyadm.nyadm.nyadm.nyadm .nyol :is(.nyadm-primary, .nyadm-ghost, .nyadm-danger), .nyol input { min-height: 44px; height: auto; }
+}

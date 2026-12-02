@@ -1,0 +1,13 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Encadrés GFM et listes de tâches du fil. */
+.ny-callout { --callout: var(--ny-state-info, #60a5fa); margin: .8em 0; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--callout) 35%, transparent); border-left: 3px solid var(--callout); border-radius: var(--ny-radius-md, 8px); background: color-mix(in srgb, var(--callout) 8%, transparent); }
+.ny-callout.tip { --callout: var(--ny-accent, var(--green, #4ade80)); }
+.ny-callout.important { --callout: #a78bfa; }
+.ny-callout.warning { --callout: var(--ny-state-warning, #f59e0b); }
+.ny-callout.caution { --callout: var(--ny-state-error, #f87171); }
+.ny-callout-title { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; color: var(--callout); font-size: .92em; font-weight: var(--ny-weight-medium, 600); }
+.ny-callout > :last-child { margin-bottom: 0; }
+.agent-chat-markdown .contains-task-list { padding-left: .2em; list-style: none; }
+.agent-chat-markdown .task-list-item { display: flex; align-items: baseline; gap: 8px; }
+.agent-chat-markdown .task-list-item input[type="checkbox"] { flex: none; width: 15px; height: 15px; margin: 0; transform: translateY(2px); accent-color: var(--ny-accent, var(--green, #4ade80)); }
+.agent-chat-markdown .task-list-item:has(input:checked) { color: var(--ny-text-muted, #a7b6a9); text-decoration: line-through; text-decoration-color: color-mix(in srgb, currentColor 50%, transparent); }

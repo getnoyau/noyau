@@ -1,0 +1,8 @@
+{
+  "name": "noyau-plugin-hello",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "devDependencies": { "@noyau/plugin-sdk": "file:../../packages/plugin-sdk" }
+}

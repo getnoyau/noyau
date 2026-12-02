@@ -1,0 +1,105 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Modale Mémoire commune : mise en page à onglets, barres de capacité et défilement borné. */
+.ny-mem-meter-pill {
+  flex: none; align-self: center; display: flex; align-items: center; gap: 8px; padding: 5px 10px;
+  border: 1px solid var(--ny-border-subtle, var(--c-282f2a)); border-radius: 999px;
+  background: var(--ny-surface-inset, var(--c-090d0b)); font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.ny-mem-meter-bar { width: 52px; height: 5px; border-radius: 999px; background: var(--ny-border, var(--c-2b322e)); overflow: hidden; }
+.ny-mem-meter-bar i { display: block; height: 100%; background: var(--ny-accent, var(--green)); transition: width .2s ease; }
+.ny-mem-meter-pill.near .ny-mem-meter-bar i { background: #e0a94f; }
+.ny-mem-meter-pill.full .ny-mem-meter-bar i { background: #e06c6c; }
+
+.ny-mem-tabs {
+  flex: none; display: flex; align-items: center; gap: 6px; padding: 8px var(--ny-modal-pad);
+  border-bottom: 1px solid var(--ny-border-subtle, var(--c-282f2a));
+  background: var(--ny-surface-inset, var(--c-0c100e)); overflow-x: auto;
+}
+.ny-mem-tab {
+  flex: none; display: inline-flex; align-items: center; gap: 6px;
+  height: 32px; min-height: 32px; padding: 0 12px; border-radius: var(--ny-radius-sm, 6px);
+  border: 1px solid transparent; background: transparent; color: var(--ny-text-muted, var(--c-9ca59f));
+  font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap;
+}
+.ny-mem-tab:hover { color: var(--ny-text, var(--text)); background: var(--ny-surface-hover, rgba(255,255,255,.05)); }
+.ny-mem-tab[aria-selected="true"] {
+  color: var(--ny-text, var(--text)); background: var(--ny-surface-active, rgba(255,255,255,.09));
+  border-color: var(--ny-border, var(--c-2b322e));
+}
+.ny-mem-tab-badge {
+  padding: 1px 6px; border-radius: 999px; font-size: 11px; font-variant-numeric: tabular-nums;
+  background: var(--ny-surface, var(--c-111513)); color: var(--ny-text-muted, var(--c-9ca59f));
+}
+
+/* Tabs stay fixed under the header; each tab scrolls its own list. */
+.ny-mem-modal .ny-mem-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding: 16px var(--ny-modal-pad); gap: 12px; }
+.ny-mem-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 2px; }
+
+.ny-mem-toolbar { flex: none; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ny-mem-search { flex: 1 1 200px; min-width: 0; position: relative; display: flex; align-items: center; }
+.ny-mem-search svg { position: absolute; left: 10px; color: var(--ny-text-muted, var(--c-9ca59f)); pointer-events: none; }
+.ny-mem-search input { height: 34px; margin: 0; padding: 0 10px 0 32px; font-size: 13px; }
+.ny-mem-filter { flex: none; display: inline-flex; gap: 4px; padding: 2px; border-radius: 8px; border: 1px solid var(--ny-border-subtle, var(--c-282f2a)); background: var(--ny-surface-inset, var(--c-090d0b)); }
+.ny-mem-filter button { height: 28px; min-height: 28px; padding: 0 10px; font-size: 12px; border-radius: 6px; border: 0; background: transparent; color: var(--ny-text-muted, var(--c-9ca59f)); cursor: pointer; }
+.ny-mem-filter button.active { background: var(--ny-surface-active, rgba(255,255,255,.1)); color: var(--ny-text, var(--text)); }
+
+.ny-mem-note {
+  padding: 12px 14px; border: 1px solid var(--ny-border-subtle, var(--c-282f2a));
+  border-radius: var(--ny-radius-md, 10px); background: var(--ny-surface-inset, var(--c-0c100e));
+  display: flex; flex-direction: column; gap: 8px;
+}
+.ny-mem-note-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.ny-mem-note-meta { font-size: 11px; color: var(--ny-text-muted, var(--c-9ca59f)); font-variant-numeric: tabular-nums; }
+.ny-mem-note pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.48; font-family: inherit; }
+.ny-mem-note textarea { margin: 0; min-height: 92px; font-size: 13px; }
+.ny-mem-note-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ny-mem-note-actions button { height: 28px; min-height: 28px; padding: 0 10px; font-size: 12px; }
+
+.ny-mem-editor-form { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.ny-mem-editor-form label { margin: 0; font-size: 12px; color: var(--ny-text-muted, var(--c-9ca59f)); }
+.ny-mem-editor-form textarea { flex: 1; min-height: 220px; margin: 0; resize: none; font-family: var(--ny-font-mono, monospace); font-size: 12.5px; line-height: 1.5; }
+.ny-mem-editor-bar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+
+.ny-mem-history { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); gap: 12px; }
+.ny-mem-history-list { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 4px; }
+.ny-mem-history-item {
+  width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
+  padding: 10px 12px; border-radius: 8px; border: 1px solid var(--ny-border-subtle, var(--c-282f2a));
+  background: var(--ny-surface-inset, var(--c-0c100e)); text-align: left; cursor: pointer;
+}
+.ny-mem-history-item:hover { border-color: var(--ny-border, var(--c-2b322e)); background: var(--ny-surface-hover, rgba(255,255,255,.04)); }
+.ny-mem-history-item[aria-current="true"] { border-color: var(--ny-accent, var(--green)); background: var(--ny-surface-active, rgba(255,255,255,.07)); }
+.ny-mem-history-item strong { font-size: 12.5px; color: var(--ny-text, var(--text)); }
+.ny-mem-history-item small { font-size: 11px; color: var(--ny-text-muted, var(--c-9ca59f)); line-height: 1.35; }
+.ny-mem-history-detail { min-height: 0; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+.ny-mem-compare { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+.ny-mem-compare-pane { min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--ny-border-subtle, var(--c-282f2a)); background: var(--ny-surface-inset, var(--c-090d0b)); }
+.ny-mem-compare-pane strong { font-size: 12px; color: var(--ny-text-muted, var(--c-9ca59f)); }
+.ny-mem-compare-pane pre { flex: 1; min-height: 0; margin: 0; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; line-height: 1.45; }
+
+.ny-mem-context-box { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.ny-mem-context-pre {
+  flex: 1; min-height: 0; margin: 0; padding: 12px 14px; overflow-y: auto;
+  border-radius: 8px; border: 1px solid var(--ny-border-subtle, var(--c-282f2a));
+  background: var(--ny-surface-inset, var(--c-090d0b)); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; line-height: 1.48;
+}
+
+.ny-mem-status { margin: 0; }
+.ny-mem-status.error { color: var(--ny-state-error); }
+.ny-mem-footer-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+
+.ny-mem-empty { padding: 28px 16px; text-align: center; color: var(--ny-text-muted, var(--c-9ca59f)); font-size: 13px; border: 1px dashed var(--ny-border-subtle, var(--c-282f2a)); border-radius: 10px; }
+.ny-mem-skeleton { display: grid; gap: 10px; }
+.ny-mem-skeleton span { display: block; height: 64px; border-radius: 10px; background: linear-gradient(90deg, rgba(255,255,255,.04), rgba(255,255,255,.08), rgba(255,255,255,.04)); animation: ny-pulse 1.4s ease infinite; }
+
+@media (max-width: 759px) {
+  .ny-mem-meter-pill { display: none; }
+  .ny-mem-tab { height: 40px; min-height: 40px; }
+  .ny-mem-modal .ny-mem-body { padding: 12px var(--ny-modal-pad); }
+  .ny-mem-history { grid-template-columns: 1fr; grid-template-rows: minmax(140px, 38%) minmax(0, 1fr); }
+  .ny-mem-filter button { height: 40px; min-height: 40px; }
+  .ny-mem-search input { height: 40px; font-size: 16px; }
+  .ny-mem-note textarea, .ny-mem-editor-form textarea { font-size: 16px; }
+  .ny-mem-note-actions button, .ny-mem-editor-bar button, .ny-mem-context-box .ny-mem-toolbar button { height: 40px; min-height: 40px; }
+  .ny-mem-footer-actions .ny-btn { flex: 1; }
+}

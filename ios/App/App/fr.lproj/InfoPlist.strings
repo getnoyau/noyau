@@ -1,0 +1,9 @@
+/* Textes d'autorisation iOS en français ; l'anglais est dans Info.plist. */
+"NSLocalNetworkUsageDescription" = "Noyau trouve votre ordinateur équipé de Noyau sur ce Wi-Fi et se connecte à votre propre serveur sur le réseau de la maison ou par VPN.";
+"NSCameraUsageDescription" = "Noyau utilise la caméra pour scanner le QR code de votre serveur et pour prendre les photos que vous choisissez de joindre.";
+"NSPhotoLibraryAddUsageDescription" = "Noyau enregistre dans vos photos les images et fichiers que vous choisissez d'exporter.";
+"NSMicrophoneUsageDescription" = "Noyau utilise le microphone uniquement lorsque vous activez la dictée ou la conversation vocale.";
+"NSSpeechRecognitionUsageDescription" = "Noyau utilise la reconnaissance vocale uniquement lorsque vous lancez la dictée ; le texte transcrit va à votre serveur Noyau.";
+"NSFaceIDUsageDescription" = "Face ID déverrouille votre connexion Noyau, stockée uniquement dans le trousseau sécurisé de cet appareil, après votre activation.";
+"NSLocationWhenInUseUsageDescription" = "Noyau utilise une position approximative pour le widget météo que vous activez (arrondie à environ 1 km et envoyée à votre serveur Noyau pour la prévision), et pour garder les alertes des agents actives en arrière-plan.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "Noyau utilise une position approximative pour le widget météo que vous activez (arrondie à environ 1 km et envoyée à votre serveur Noyau pour la prévision), et pour garder les alertes des agents actives en arrière-plan.";

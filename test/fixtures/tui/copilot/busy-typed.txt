@@ -1,0 +1,36 @@
+ [Current]  Sessions   Issues   Pull requests   Gists
+
+                                                                                                                       ┃
+ ● Copilot Fusion selected GPT-6 Luna because it was the best choice out of the models available in your plan.         ┃
+                                                                                                                       ┃
+ ● ok                                                                                                                  ┃
+                                                                                                                       ┃
+ ❯ count from 1 to 40, one number per line                                                                       02:42 ┃
+                                                                                                                       ┃
+ ● 1                                                                                                                   ┃
+   2                                                                                                                   ┃
+   3                                                                                                                   ┃
+   4                                                                                                                   ┃
+   5                                                                                                                   ┃
+   6                                                                                                                   ┃
+   7                                                                                                                   ┃
+   8                                                                                                                   ┃
+   9                                                                                                                   ┃
+   10                                                                                                                  ┃
+   11                                                                                                                  ┃
+   12                                                                                                                  ┃
+   13                                                                                                                  ┃
+   14                                                                                                                  ┃
+   15                                                                                                                  ┃
+   16                                                                                                                  ┃
+   17                                                                                                                  ┃
+   18                                                                                                                  ┃
+   19                                                                                                                  ┃
+   20                                                                                                                  ┃
+   2                                                                                                                   ┃
+                                                                                                                       ┃
+ ~/projects/copilot    Session: 0.09 AIC used
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ then say done
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ ● Working · 110 B ctrl+c interrupt · ctrl+q enqueue                                        Copilot Fusion → gpt-6-luna

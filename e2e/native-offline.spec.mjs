@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { test, expect as baseExpect } from "@playwright/test";
+// Application complète servie par Vite : sous forte charge, premier rendu et transitions dépassent les 5 s par défaut.
+const expect = baseExpect.configure({ timeout: 20_000 });
+test.slow();
+
+test.use({ serviceWorkers: "block" });
+
+// L'app native tourne sur une origine localhost (capacitor://localhost, https://localhost) ; toute autre origine
+// http(s) est prise pour le serveur lui-même depuis les mises à jour à distance (nativeServer).
+const openApp = (page) => page.goto(test.info().project.use.baseURL.replace("127.0.0.1", "localhost") + "/");
+
+async function mockNative(page, { cached = false, connected = false, biometric = false, slowSession = false } = {}) {
+  await page.addInitScript(({ cached, connected, biometric, slowSession }) => {
+    window.CapacitorCustomPlatform = { name: "ios" };
+    const headers = {
+      BiometricVault: ["status", "enroll", "unlock", "clear"], CapacitorHttp: ["request"], Network: ["addListener", "removeListener", "getStatus"], App: ["addListener", "removeListener"],
+      LocalNotifications: ["addListener", "removeListener", "checkPermissions", "getPending", "cancel", "schedule"],
+      PushNotifications: ["addListener", "removeListener"], Preferences: ["get", "set", "remove"], CapacitorCookies: ["deleteCookie"],
+    };
+    window.Capacitor = {
+      PluginHeaders: Object.entries(headers).map(([name, methods]) => ({ name, methods: methods.map((method) => ({ name: method, rtype: method === "addListener" || method === "removeListener" ? "callback" : "promise" })) })),
+      nativeCallback: () => "fixture-listener",
+      nativePromise: async (plugin, method, options) => {
+        if (plugin === "BiometricVault" && method === "status") return { available: biometric, label: "Face ID" };
+        if (plugin === "BiometricVault" && method === "enroll") { window.__vaultEnrollment = options.scope; return {}; }
+        if (plugin === "Network" && method === "getStatus") return { connected, connectionType: connected ? "wifi" : "none" };
+        // Every first-party request, POST included, goes through CapacitorHttp on the phone.
+        if (plugin === "CapacitorHttp" && method === "request" && biometric) {
+          const path = new URL(options.url).pathname;
+          const json = { "/api/auth": { profile: { id: "owner" } }, "/api/auth/biometric/devices": { id: "device", token: "temporary-test-token", profileId: "owner", expiresAt: Date.now() + 86400000 }, "/api/auth/biometric/session": { profile: { id: "owner" } } }[path];
+          if (json) return { status: 200, headers: { "content-type": "application/json" }, data: json };
+        }
+        if (plugin === "CapacitorHttp" && method === "request") { if (slowSession && options.url?.includes("/api/auth/session")) await new Promise(resolve => setTimeout(resolve, 1500)); if (!connected) throw Error("offline"); return { status: 401, headers: { "content-type": "application/json" }, data: { authenticated: false } }; }
+        if (plugin === "LocalNotifications" && method === "checkPermissions") return { display: "denied" };
+        if (plugin === "LocalNotifications" && method === "getPending") return { notifications: [] };
+        if (plugin === "Preferences" && method === "get") return { value: null };
+        return {};
+      },
+    };
+    if (cached && !localStorage.getItem("noyau:profile")) {
+      const origin = "https://home.example:4242"; localStorage.setItem("noyau:native-server", origin); localStorage.setItem("noyau:profile", "owner");
+      const now = new Date(); const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      const tasks = { todos: [{ id: "todo-demo-123456", text: "Tâche sauvegardée localement", status: "todo", dueDate: today }], folders: [], columns: [] };
+      localStorage.setItem(`noyau-cache-${origin}:owner:todos`, JSON.stringify({ value: tasks, at: Date.now() }));
+      const calendar = { events: [{ uid: "event-demo", title: "Rendez-vous sauvegardé", start: today, end: today, allDay: true }], subscriptions: [] };
+      localStorage.setItem(`noyau-cache-${origin}:owner:calendar`, JSON.stringify({ value: calendar, at: Date.now() }));
+    }
+  }, { cached, connected, biometric, slowSession });
+  await page.route("**/native-home.json", (route) => route.fulfill({ json: { homeUrl: "https://home.example:4242", hasCertificate: true } }));
+  await page.route("https://home.example:4242/**", (route) => {
+    if (!biometric) return route.abort("internetdisconnected");
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/auth") return route.fulfill({ json: { profile: { id: "owner" } } });
+    if (path === "/api/auth/biometric/devices") return route.fulfill({ json: { id: "device", token: "temporary-test-token", profileId: "owner", expiresAt: Date.now() + 86400000 } });
+    if (path === "/api/auth/biometric/session") return route.fulfill({ json: { profile: { id: "owner" } } });
+    return route.abort("internetdisconnected");
+  });
+}
+
+const home = (page) => page.getByRole("heading", { name: "Sur cet appareil" });
+const tile = (page, name) => page.locator(`.ny-offline-tile[data-view="${name}"]`);
+const backHome = (page) => page.getByRole("button", { name: "Retour à l'accueil hors ligne" });
+
+test("fresh iPhone opens an offline home instead of Courses, then each saved module", async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 852 }); await mockNative(page); await openApp(page);
+  await expect(page.getByRole("heading", { name: "Noyau" })).toBeVisible(); await expect(page.getByLabel("Adresse HTTPS du serveur privé")).toBeHidden();
+  await page.getByRole("button", { name: /Continuer hors ligne/ }).click(); await expect(home(page)).toBeVisible();
+  await expect(page.getByText("Hors ligne · jamais synchronisé sur cet appareil")).toBeVisible();
+  await expect(page.locator(".groceries-app, .gr-loading")).toHaveCount(0);
+  await expect(tile(page, "groceries")).toBeVisible(); await expect(page.locator(".ny-offline-pending-row")).toHaveCount(0);
+  await tile(page, "todos").click(); await expect(page.getByText(/Aucune tâche synchronisée sur cet appareil/)).toBeVisible();
+  await backHome(page).click(); await tile(page, "calendar").click(); await expect(page.getByRole("heading", { name: "Calendrier" })).toBeVisible();
+});
+
+test("saved tasks and calendar events survive offline reload without losing the cache", async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 852 }); await mockNative(page, { cached: true }); await openApp(page);
+  await expect(home(page)).toBeVisible(); await expect(tile(page, "todos")).toContainText("1 tâche ouverte · 1 pour aujourd'hui");
+  await expect(tile(page, "calendar")).toContainText("1 évènement aujourd'hui"); await expect(page.getByText(/Hors ligne · dernière synchro/)).toBeVisible();
+  await expect(page.getByText(/Hors ligne · dernière synchro \d{2}:\d{2}/)).toBeVisible();
+  await tile(page, "todos").click(); await page.getByRole("button", { name: /Toutes les tâches/ }).click();
+  await expect(page.getByText("Tâche sauvegardée localement").first()).toBeVisible();
+  // Tâches modifiables hors ligne : l'ajout reste affiché, part dans la file et survit au rechargement.
+  await expect(page.locator("form.todo-add select")).toHaveCount(0);
+  await page.locator("form.todo-add input").fill("Tâche ajoutée hors ligne"); await page.locator("form.todo-add").getByRole("button", { name: "Ajouter" }).click();
+  await expect(page.getByText("Tâche ajoutée hors ligne").first()).toBeVisible(); await expect(page.locator(".todo-app .error, .todo-error")).toHaveCount(0);
+  await backHome(page).click(); await expect(page.locator(".ny-offline-pending-row")).toHaveCount(1); await expect(page.locator(".ny-offline-pending-row")).toContainText("Tâche ajoutée");
+  await expect(page.getByText("Modifiables ici, envoyés automatiquement à la reconnexion. En cas de modification concurrente, les deux versions sont gardées.")).toBeVisible();
+  await tile(page, "calendar").click();
+  await expect(page.getByRole("heading", { name: "Calendrier" })).toBeVisible(); await expect(page.getByText("Rendez-vous sauvegardé").first()).toBeVisible();
+  await page.reload(); if (await home(page).isVisible().catch(() => false)) await tile(page, "todos").click(); else { await backHome(page).click(); await tile(page, "todos").click(); }
+  if (await page.getByRole("button", { name: /Toutes les tâches/ }).isVisible()) await page.getByRole("button", { name: /Toutes les tâches/ }).click(); await expect(page.getByText("Tâche sauvegardée localement").first()).toBeVisible();
+  await expect(page.getByText("Tâche ajoutée hors ligne").first()).toBeVisible();
+});
+
+test("offline home lists recent notes and pending changes, hides disabled Courses and retries without a dialog", async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 852 }); await mockNative(page, { cached: true });
+  await page.addInitScript(() => {
+    if (localStorage.getItem("noyau:test-seeded")) return; localStorage.setItem("noyau:test-seeded", "1");
+    const origin = "https://home.example:4242"; localStorage.setItem("noyau:modules", JSON.stringify({ groceries: false }));
+    localStorage.setItem(`noyau-cache-${origin}:owner:notes-recent`, JSON.stringify({ value: [{ id: "n1", title: "Idées Orbit", snippet: "Relire le plan", updatedAt: new Date().toISOString() }], at: Date.now() }));
+    localStorage.setItem(`noyau:groceries:${origin}:owner`, JSON.stringify({ server: { plan: [] }, pending: ["extra", "pantry", "slot-add", "settings"].map((type, index) => ({ id: `op${index}`, type, payload: {} })), lastSyncAt: null }));
+  });
+  const dialogs = []; page.on("dialog", (dialog) => { dialogs.push(dialog.message()); dialog.dismiss(); });
+  await openApp(page); await expect(home(page)).toBeVisible();
+  await expect(tile(page, "groceries")).toHaveCount(0); await expect(page.getByText("Idées Orbit")).toBeVisible();
+  await expect(page.locator(".ny-offline-pending-row")).toHaveCount(3); await page.getByRole("button", { name: "Tout afficher (4)" }).click();
+  await expect(page.locator(".ny-offline-pending-row")).toHaveCount(4); await expect(page.getByText("Article ajouté à la liste")).toBeVisible();
+  await page.getByRole("button", { name: "Réessayer la connexion" }).click();
+  await expect(page.getByText("Noyau ne répond pas encore. Vérifiez le Wi-Fi ou WireGuard.")).toBeVisible(); expect(dialogs).toEqual([]);
+});
+
+
+test("signed-in iPhone whose session the server refuses goes to sign-in, not the offline home", async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 852 }); await mockNative(page, { cached: true, connected: true });
+  await page.addInitScript(() => localStorage.setItem("noyau:signed-in", "1"));
+  await openApp(page);
+  await expect(page.getByRole("heading", { name: "Connexion" })).toBeVisible();
+  await expect(home(page)).toHaveCount(0);
+});
+
+test("offline home keeps its main action on screen without scrolling", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 }); await mockNative(page, { cached: true });
+  await openApp(page); await expect(home(page)).toBeVisible();
+  const box = await page.getByRole("button", { name: "Réessayer la connexion" }).boundingBox();
+  expect(box.y + box.height).toBeLessThanOrEqual(844);
+  await page.screenshot({ path: ".data/e2e-results/offline-home-390.png" });
+});
+
+test("iPhone uses native pinned read to detect reachable server and open login", async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 852 }); await mockNative(page, { connected: true }); await openApp(page);
+  await expect(page.getByText("Noyau est accessible")).toBeVisible();
+  await page.getByRole("button", { name: /Se connecter à Noyau/ }).click();
+  await expect(page.locator('input[type="password"]')).toBeVisible();
+});
+
+
+test("after first native profile login Face ID enrollment is offered without saving password", async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 852 }); await mockNative(page, { connected: true, biometric: true }); await openApp(page);
+  await page.getByRole("button", { name: /Se connecter à Noyau/ }).click();
+  await page.locator("#login-identifier").fill("owner"); await page.locator("#login-password").fill("temporary-test-password");
+  await page.getByRole("button", { name: "Se connecter", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Connexion plus rapide" })).toBeVisible();
+  await page.getByRole("button", { name: "Activer Face ID" }).click();
+  await expect.poll(() => page.evaluate(() => window.__vaultEnrollment)).toBe("https://home.example:4242|owner");
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain("temporary-test-password");
+});
+
+
+test("native startup waits for session instead of flashing the offline home", async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 852 }); await mockNative(page, { cached: true, connected: true, slowSession: true }); await openApp(page);
+  await expect(page.getByRole("heading", { name: "Sur cet appareil" })).toHaveCount(0);
+  await page.waitForTimeout(500); await expect(page.getByRole("heading", { name: "Sur cet appareil" })).toHaveCount(0);
+});

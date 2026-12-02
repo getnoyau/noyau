@@ -1,0 +1,145 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.nyt { padding: var(--ny-space-5); display: grid; gap: var(--ny-space-4); font-size: var(--ny-text-sm); color: var(--ny-text); }
+.nyt button, .nyt input, .nyt select, .nyt textarea { font: inherit; color: var(--ny-text); }
+.nyt input, .nyt select, .nyt textarea { background: var(--ny-surface); border: 1px solid var(--ny-input-border); border-radius: var(--ny-radius-md); padding: var(--ny-space-2) var(--ny-space-3); min-height: var(--ny-touch-target); width: 100%; box-sizing: border-box; }
+.nyt textarea { resize: vertical; line-height: 1.5; }
+.nyt :is(input, select, textarea, button):focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 1px; }
+.nyt-mono { font-family: var(--ny-font-mono) !important; font-size: var(--ny-text-xs) !important; }
+.nyt-head, .nyt-subhead { display: flex; gap: var(--ny-space-4); align-items: flex-start; justify-content: space-between; }
+.nyt-head strong, .nyt-head small { display: block; }
+.nyt-head strong { font-size: var(--ny-text-md); font-weight: var(--ny-weight-strong); }
+.nyt-head small { color: var(--ny-text-muted); margin-top: var(--ny-space-1); line-height: 1.5; max-width: 64ch; }
+.nyt .nyt-primary, .nyt .nyt-ghost, .nyt .nyt-danger { flex: none; width: auto; cursor: pointer; border-radius: var(--ny-radius-md); padding: var(--ny-space-2) var(--ny-space-3); border: 1px solid var(--ny-border); background: transparent; transition: background var(--ny-duration) var(--ny-ease), border-color var(--ny-duration) var(--ny-ease), color var(--ny-duration) var(--ny-ease); }
+.nyt .nyt-primary { background: var(--ny-accent); border-color: var(--ny-accent); color: var(--ny-accent-contrast); font-weight: var(--ny-weight-medium); }
+.nyt .nyt-primary:disabled { opacity: .6; cursor: default; }
+.nyt .nyt-ghost:hover { background: var(--ny-surface-hover); }
+.nyt .nyt-danger { color: var(--ny-text-muted); }
+.nyt .nyt-danger:hover, .nyt .nyt-danger.confirm { color: var(--ny-state-error); border-color: var(--ny-state-error); background: var(--ny-error-surface); }
+.nyt .nyt-link { border: 0; background: none; padding: var(--ny-space-1) 0; color: var(--ny-accent); cursor: pointer; justify-self: start; width: auto; }
+.nyt-error { margin: 0; padding: var(--ny-space-2) var(--ny-space-3); border-radius: var(--ny-radius-md); background: var(--ny-error-surface); color: var(--ny-state-error); }
+.nyt-warn { margin: 0; padding: var(--ny-space-2) var(--ny-space-3); border-radius: var(--ny-radius-md); background: var(--ny-warning-surface); color: var(--ny-text); }
+.nyt-muted { color: var(--ny-text-muted); margin: 0; }
+.nyt-empty { margin: 0; color: var(--ny-text-muted); line-height: 1.5; }
+
+.nyt-field { display: grid; gap: var(--ny-space-1); color: var(--ny-text-muted); min-width: 0; }
+.nyt-narrow { max-width: 260px; }
+.nyt-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--ny-space-3); }
+.nyt-three { grid-template-columns: 1.4fr 1fr 1fr; }
+.nyt-tokens { display: flex; flex-wrap: wrap; gap: var(--ny-space-1); align-items: center; }
+.nyt .nyt-chip { width: auto; min-height: 28px; border: 1px solid var(--ny-border-subtle); background: var(--ny-surface); border-radius: var(--ny-radius-pill); padding: 6px var(--ny-space-3); font-family: var(--ny-font-mono); font-size: var(--ny-text-2xs); color: var(--ny-text-muted); cursor: pointer; }
+.nyt .nyt-chip:hover { color: var(--ny-text); border-color: var(--ny-border); }
+.nyt-group { border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-md); margin: 0; padding: var(--ny-space-3) var(--ny-space-4) var(--ny-space-4); display: grid; gap: var(--ny-space-3); min-width: 0; }
+.nyt-group legend { padding: 0 var(--ny-space-1); color: var(--ny-text-muted); font-size: var(--ny-text-xs); text-transform: uppercase; letter-spacing: .04em; }
+.nyt-check { display: flex; gap: var(--ny-space-2); align-items: flex-start; cursor: pointer; }
+.nyt .nyt-check input, .nyt-modes input { width: auto; min-height: 0; margin: 3px 0 0; accent-color: var(--ny-accent); }
+.nyt-check b, .nyt-check small, .nyt-modes b, .nyt-modes small { display: block; }
+.nyt-check b, .nyt-modes b { font-weight: var(--ny-weight-medium); }
+.nyt-check small, .nyt-modes small { color: var(--ny-text-muted); margin-top: 2px; line-height: 1.45; }
+.nyt-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ny-space-2); }
+.nyt-modes label { display: flex; gap: var(--ny-space-2); align-items: flex-start; padding: var(--ny-space-3); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); cursor: pointer; }
+.nyt-modes label.active { border-color: var(--ny-accent); background: var(--ny-accent-soft); }
+.nyt-filters { display: grid; gap: var(--ny-space-2); }
+.nyt-filter { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, .8fr) minmax(0, 1fr) auto; gap: var(--ny-space-2); align-items: center; }
+.nyt-actions { display: flex; gap: var(--ny-space-2); justify-content: flex-end; flex-wrap: wrap; }
+
+.nyt-next { margin: 0; padding-left: var(--ny-space-5); display: grid; gap: var(--ny-space-1); font-variant-numeric: tabular-nums; }
+.nyt-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-family: var(--ny-font-mono); font-size: var(--ny-text-2xs); }
+.nyt-checks .ok { color: var(--ny-state-available); }
+.nyt-checks .no { color: var(--ny-state-error); }
+.nyt-rendered, .nyt-delivery pre { margin: 0; padding: var(--ny-space-2); border-radius: var(--ny-radius-sm); background: var(--ny-surface); border: 1px solid var(--ny-border-subtle); font-family: var(--ny-font-mono); font-size: var(--ny-text-2xs); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow: auto; }
+
+.nyt-reveal { display: grid; gap: var(--ny-space-3); padding: var(--ny-space-4); border: 1px solid var(--ny-accent); border-radius: var(--ny-radius-lg); background: var(--ny-surface-raised); }
+.nyt-reveal p { margin: 0; line-height: 1.5; }
+.nyt-reveal p b { font-weight: var(--ny-weight-medium); }
+.nyt-code { display: flex; gap: var(--ny-space-3); align-items: center; padding: var(--ny-space-2) var(--ny-space-3); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-md); background: var(--ny-canvas); }
+.nyt-code code { flex: 1; min-width: 0; font-family: var(--ny-font-mono); font-size: var(--ny-text-xs); overflow-wrap: anywhere; }
+.nyt-k { flex: none; width: 4.5em; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.nyt-secret { border-color: var(--ny-accent); }
+
+.nyt-list { display: grid; }
+.nyt-task { display: flex; gap: var(--ny-space-3); align-items: center; padding: var(--ny-space-3) 0; border-top: 1px solid var(--ny-border-subtle); }
+.nyt-task.paused .nyt-task-main > strong, .nyt-task.paused .nyt-task-main > small:first-of-type { opacity: .6; }
+.nyt-task-main { flex: 1; min-width: 0; display: grid; gap: var(--ny-space-1); }
+.nyt-task-main strong { font-weight: var(--ny-weight-medium); display: flex; gap: var(--ny-space-2); align-items: center; flex-wrap: wrap; }
+.nyt-task-main small { color: var(--ny-text-muted); line-height: 1.45; }
+.nyt-last { display: flex; gap: var(--ny-space-2); align-items: center; flex-wrap: wrap; }
+.nyt-task-actions { display: flex; gap: var(--ny-space-1); flex-wrap: wrap; justify-content: flex-end; }
+.nyt-pill { font-size: var(--ny-text-2xs); font-weight: var(--ny-weight-regular); padding: 1px var(--ny-space-2); border-radius: var(--ny-radius-pill); border: 1px solid var(--ny-border); color: var(--ny-text-muted); white-space: nowrap; }
+.nyt-pill.good { color: var(--ny-state-available); border-color: currentColor; }
+.nyt-pill.bad { color: var(--ny-state-error); border-color: currentColor; }
+.nyt-pill.warn { color: var(--ny-state-waiting); border-color: currentColor; }
+
+.nyt-deliveries { display: grid; gap: var(--ny-space-2); padding: var(--ny-space-3) var(--ny-space-4); margin-bottom: var(--ny-space-3); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-md); background: var(--ny-surface-raised); }
+.nyt-subhead { align-items: center; }
+.nyt-subhead strong { font-weight: var(--ny-weight-medium); }
+.nyt-delivery summary { display: flex; gap: var(--ny-space-2); align-items: center; flex-wrap: wrap; cursor: pointer; padding: var(--ny-space-1) 0; }
+.nyt-code-num { font-family: var(--ny-font-mono); font-size: var(--ny-text-xs); color: var(--ny-text-muted); }
+.nyt-delivery-body { display: grid; gap: var(--ny-space-1); padding: var(--ny-space-2) 0 var(--ny-space-3); }
+.nyt-delivery-body p { margin: 0; }
+
+@media (prefers-reduced-motion: reduce) { .nyt .nyt-primary, .nyt .nyt-ghost, .nyt .nyt-danger { transition: none; } }
+@media (max-width: 720px) {
+  .nyt { padding: var(--ny-space-4); }
+  .nyt-head { flex-direction: column; align-items: stretch; }
+  .nyt-modes, .nyt-three { grid-template-columns: 1fr; }
+  .nyt-narrow { max-width: none; }
+  .nyt-filter { grid-template-columns: 1fr auto; }
+  .nyt-filter select, .nyt-filter input:nth-of-type(2) { grid-column: 1; }
+  .nyt-task { flex-direction: column; align-items: stretch; }
+  .nyt-task-actions { justify-content: flex-start; }
+}
+
+/* Editor modal */
+.nyt.nyt-modal { display: flex; gap: 0; padding: 0; }
+.nyt-modal-body { display: grid; align-content: start; gap: var(--ny-space-4); }
+.nyt-modal label { margin: 0; color: inherit; font-size: inherit; font-weight: inherit; }
+.nyt-modal .ny-modal-close { color: var(--ny-text-muted); }
+.nyt-modal .ny-btn--primary { color: var(--ny-accent-contrast); }
+
+.nyt-triggers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ny-space-2); }
+.nyt .nyt-triggers button { display: flex; gap: var(--ny-space-3); align-items: center; width: auto; min-height: 56px; padding: var(--ny-space-3); text-align: left; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg, 10px); background: var(--ny-surface); cursor: pointer; transition: border-color var(--ny-duration) var(--ny-ease), background var(--ny-duration) var(--ny-ease); }
+.nyt .nyt-triggers button:hover { border-color: var(--ny-border-strong, var(--ny-text-muted)); }
+.nyt .nyt-triggers button.active { border-color: var(--ny-accent); background: var(--ny-accent-soft); }
+.nyt-trigger-icon { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--ny-radius-md); background: var(--ny-surface-hover); color: var(--ny-text-muted); }
+.nyt-triggers button.active .nyt-trigger-icon { background: var(--ny-accent); color: var(--ny-accent-contrast); }
+.nyt-trigger-text { min-width: 0; display: grid; gap: 2px; }
+.nyt-trigger-text strong { font-weight: var(--ny-weight-medium); color: var(--ny-text); }
+.nyt-trigger-text small { color: var(--ny-text-muted); font-size: var(--ny-text-xs); line-height: 1.35; }
+
+.nyt-schedule { display: grid; gap: var(--ny-space-3); }
+.nyt-interval { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); max-width: 420px; }
+.nyt-days { display: flex; flex-wrap: wrap; gap: var(--ny-space-1); }
+.nyt .nyt-days button { width: auto; min-width: 48px; min-height: 36px; padding: 0 var(--ny-space-2); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-pill); background: var(--ny-surface); color: var(--ny-text-muted); text-transform: capitalize; cursor: pointer; }
+.nyt .nyt-days button.active { border-color: var(--ny-accent); background: var(--ny-accent-soft); color: var(--ny-text); }
+.nyt-cron > summary, .nyt-advanced > summary { display: flex; align-items: center; gap: var(--ny-space-2); min-height: 32px; cursor: pointer; color: var(--ny-text-muted); list-style: none; }
+.nyt-cron > summary::-webkit-details-marker, .nyt-advanced > summary::-webkit-details-marker { display: none; }
+.nyt-cron > summary::before, .nyt-advanced > summary::before { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform var(--ny-duration) var(--ny-ease); }
+.nyt-cron[open] > summary::before, .nyt-advanced[open] > summary::before { transform: rotate(45deg); }
+.nyt-cron > summary { font-size: var(--ny-text-xs); }
+.nyt-cron[open] > summary { margin-bottom: var(--ny-space-2); }
+.nyt-advanced { border-top: 1px solid var(--ny-border-subtle); padding-top: var(--ny-space-3); }
+.nyt-advanced > summary:hover, .nyt-cron > summary:hover { color: var(--ny-text); }
+.nyt-advanced-body { display: grid; gap: var(--ny-space-4); padding-top: var(--ny-space-3); }
+
+.nyt-summary { display: flex; gap: var(--ny-space-3); align-items: flex-start; padding: var(--ny-space-3); border-radius: var(--ny-radius-md); background: var(--ny-canvas); border: 1px solid var(--ny-border-subtle); }
+.nyt-summary-icon { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--ny-radius-pill); background: var(--ny-accent-soft); color: var(--ny-accent); }
+.nyt-summary p { margin: 0 0 var(--ny-space-1); }
+.nyt-summary .nyt-next { padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: var(--ny-space-1) var(--ny-space-3); color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.nyt-help { margin: 0; color: var(--ny-text-muted); line-height: 1.5; }
+.nyt-tester { display: grid; gap: var(--ny-space-2); }
+
+@media (max-width: 720px) {
+  .nyt-triggers { grid-template-columns: 1fr; }
+  .nyt .nyt-triggers button { min-height: 52px; }
+  .nyt .nyt-days button { min-height: 40px; min-width: 44px; }
+  .nyt-interval { max-width: none; }
+}
+.nyt-group-title { margin: 0; color: var(--ny-text-muted); font-size: var(--ny-text-xs); font-weight: var(--ny-weight-medium); text-transform: uppercase; letter-spacing: .04em; }
+@media (max-width: 720px) {
+  .nyt .nyt-chip { min-height: 40px; }
+}
+.nyt-modal :is(input, select, textarea) { margin: 0; background: var(--ny-canvas); font-size: var(--ny-text-sm); font-weight: var(--ny-weight-regular); }
+.nyt-modal :is(input, select):not([type=checkbox]):not([type=radio]) { height: 36px; min-height: 36px; }
+@media (max-width: 759px) { .nyt-modal :is(input, select):not([type=checkbox]):not([type=radio]) { height: 44px; font-size: 16px; } .nyt-modal textarea { font-size: 16px; } }
+.nyt-modal .nyt-field { gap: 6px; font-size: var(--ny-text-xs); font-weight: var(--ny-weight-medium); color: var(--ny-text-muted); }
+.nyt-modal .nyt-field > label, .nyt-modal .nyt-field > span { font: inherit; color: inherit; margin: 0; }

@@ -1,0 +1,82 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Accueil hors ligne de l'app native : jetons --ny-* uniquement, gabarit des réglages téléphone. */
+.ny-offline { display: flex; flex-direction: column; gap: var(--ny-space-6); width: 100%; max-width: 560px; margin: 0 auto; padding: calc(var(--safe-top, 0px) + var(--ny-space-6)) var(--ny-space-4) calc(env(safe-area-inset-bottom, 0px) + var(--ny-space-6)); color: var(--ny-text); box-sizing: border-box; }
+.ny-offline-head { display: flex; flex-direction: column; gap: var(--ny-space-1); }
+.ny-offline-head h1 { margin: 0; font-size: var(--ny-text-xl); line-height: 1.25; }
+.ny-offline-head h1 { font-weight: 650; letter-spacing: -.01em; }
+.ny-offline-status { display: flex; align-items: center; gap: var(--ny-space-2); margin: 0; font-size: var(--ny-text-sm); color: var(--ny-text-muted); }
+.ny-offline-status .ny-state-text:not(.error) { color: var(--ny-text-muted); }
+.ny-offline-network { margin: 0; padding-left: calc(8px + var(--ny-space-2)); font-size: var(--ny-text-xs); color: var(--ny-text-faint); }
+
+.ny-offline-section { display: flex; flex-direction: column; gap: var(--ny-space-2); }
+.ny-offline-section h2 { display: flex; align-items: center; gap: var(--ny-space-2); margin: 0 4px; font-size: var(--ny-text-sm); font-weight: 600; color: var(--ny-text-muted); }
+.ny-offline-count { min-width: 20px; padding: 1px 6px; border-radius: var(--ny-radius-pill); background: var(--ny-surface-raised); color: var(--ny-text); font-size: var(--ny-text-xs); text-align: center; }
+.ny-offline-hint, .ny-offline-empty { margin: 0 4px; font-size: var(--ny-text-xs); line-height: 1.45; color: var(--ny-text-faint); }
+.ny-offline-empty { padding: var(--ny-space-3) var(--ny-space-4); border: 1px dashed var(--ny-border); border-radius: var(--ny-radius-lg); margin: 0; font-size: var(--ny-text-sm); color: var(--ny-text-muted); }
+
+.ny-offline-tiles { display: flex; flex-direction: column; gap: var(--ny-space-2); }
+.ny-offline-tile { display: flex; align-items: center; gap: var(--ny-space-3); min-height: 68px; padding: var(--ny-space-3) var(--ny-space-4); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface); color: var(--ny-text); font: inherit; text-align: left; cursor: pointer; }
+.ny-offline-tile:active { background: var(--ny-surface-hover); }
+.ny-offline-tile:focus-visible, .ny-offline-primary:focus-visible, .ny-offline-secondary:focus-visible, .ny-offline-link:focus-visible, .ny-offline-more:focus-visible, .ny-offline-bar button:focus-visible { outline: 2px solid var(--ny-accent); outline-offset: 2px; }
+.ny-offline-tile-icon { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: var(--ny-radius-md); background: var(--ny-surface-raised); color: var(--ny-text-muted); }
+.ny-offline-tile-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.ny-offline-tile-text strong { font-size: var(--ny-text-md); font-weight: 600; }
+.ny-offline-tile-text small, .ny-offline-note-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ny-text-sm); color: var(--ny-text-faint); }
+.ny-offline-tile .ny-m-chevron { flex: none; color: var(--ny-text-faint); }
+
+.ny-offline-rows { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface); }
+.ny-offline-rows > * + * { border-top: 1px solid var(--ny-border-subtle); }
+.ny-offline-note { display: flex; align-items: center; gap: var(--ny-space-3); min-height: 56px; padding: var(--ny-space-2) var(--ny-space-4); }
+.ny-offline-note-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.ny-offline-note-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ny-text-md); font-weight: 600; }
+.ny-offline-rows time { flex: none; font-size: var(--ny-text-xs); color: var(--ny-text-faint); }
+.ny-offline-pending-row { display: flex; align-items: center; gap: var(--ny-space-3); min-height: 44px; padding: 0 var(--ny-space-4); }
+.ny-offline-pending-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ny-text-sm); }
+.ny-offline-more { min-height: 44px; border: 0; background: transparent; color: var(--ny-accent); font: inherit; font-size: var(--ny-text-sm); cursor: pointer; }
+
+.ny-offline-actions { display: flex; flex-direction: column; align-items: stretch; gap: var(--ny-space-2); margin-top: auto; }
+.ny-offline-primary, .ny-offline-secondary { min-height: 44px; padding: 0 var(--ny-space-4); border-radius: var(--ny-radius-md); font: inherit; font-size: var(--ny-text-md); font-weight: 600; cursor: pointer; }
+.ny-offline-primary { border: 1px solid var(--ny-accent); background: var(--ny-accent); color: var(--ny-accent-contrast); }
+.ny-offline-primary:disabled { opacity: .7; cursor: progress; }
+.ny-offline-secondary { border: 1px solid var(--ny-border); background: transparent; color: var(--ny-text); }
+.ny-offline-secondary:active { background: var(--ny-surface-hover); }
+.ny-offline-link { align-self: center; min-height: 44px; padding: 0 var(--ny-space-3); border: 0; background: transparent; color: var(--ny-text-muted); font: inherit; font-size: var(--ny-text-sm); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+/* Bande collante d'un module ouvert hors ligne. */
+.ny-offline-bar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: var(--ny-space-2); min-height: 36px; padding: var(--safe-top, 0px) var(--ny-space-2) 0 var(--ny-space-1); border-bottom: 1px solid var(--ny-border-subtle); background: var(--ny-surface-raised); color: var(--ny-text); font-size: var(--ny-text-sm); }
+.ny-offline-bar-back { display: grid; place-items: center; width: 44px; height: 44px; margin: -4px 0; border: 0; border-radius: var(--ny-radius-pill); background: transparent; color: var(--ny-text); cursor: pointer; }
+.ny-offline-bar-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ny-text-muted); }
+.ny-offline-bar-text strong { color: var(--ny-text); font-weight: 600; }
+.ny-offline-bar-retry { min-height: 44px; margin: -4px 0; padding: 0 var(--ny-space-2); border: 0; background: transparent; color: var(--ny-accent); font: inherit; font-weight: 600; cursor: pointer; }
+.ny-offline-bar-retry:disabled { color: var(--ny-text-faint); }
+
+.ny-offline-screen { display: flex; min-height: 100vh; min-height: 100dvh; background: var(--ny-canvas); }
+.ny-offline-details { margin: 0 4px; font-size: var(--ny-text-xs); color: var(--ny-text-faint); }
+.ny-offline-details summary { display: inline-flex; align-items: center; min-height: 44px; color: var(--ny-text-muted); cursor: pointer; }
+.ny-offline-details p { margin: 0; overflow-wrap: anywhere; }
+
+/* Château : titres du thème conservés ; l'illustration passe sous le texte, d'où un halo de lisibilité sur les petits libellés. */
+:root[data-theme="moving-castle"] .ny-offline-section h2 { font-size: var(--ny-text-md); }
+:root[data-theme="moving-castle"] .ny-offline-tile-text small, :root[data-theme="moving-castle"] .ny-offline-note-text small, :root[data-theme="moving-castle"] .ny-offline-rows time, :root[data-theme="moving-castle"] .ny-offline-tile .ny-m-chevron, :root[data-theme="moving-castle"] .ny-offline-details { color: var(--ny-text-muted); }
+:root[data-theme="moving-castle"] .ny-offline-section h2, :root[data-theme="moving-castle"] .ny-offline-hint, :root[data-theme="moving-castle"] .ny-offline-network, :root[data-theme="moving-castle"] .ny-offline-status, :root[data-theme="moving-castle"] .ny-offline-status .ny-state-text:not(.error), :root[data-theme="moving-castle"] .ny-offline-link { color: var(--ny-text); text-shadow: 0 1px 3px var(--ny-canvas), 0 0 8px var(--ny-canvas); }
+
+/* Démarrage sans réponse : état, adresse tentée et relance ; carte et actions centrées ensemble, sans vide au milieu. */
+.ny-offline-connect { flex: 1; justify-content: center; max-width: 440px; }
+.ny-offline-connect-card { display: grid; gap: var(--ny-space-3); padding: var(--ny-space-6); background: var(--ny-surface); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-xl); }
+.ny-offline-connect-icon { width: 40px; height: 40px; display: grid; place-items: center; border-radius: var(--ny-radius-md); background: var(--ny-error-surface); color: var(--ny-state-error); }
+.ny-offline-connect-icon.network { background: var(--ny-warning-surface); color: var(--ny-state-waiting); }
+.ny-offline-connect h1 { margin: var(--ny-space-1) 0 0; font-size: var(--ny-text-xl); line-height: 1.25; letter-spacing: -.015em; font-weight: var(--ny-weight-strong); }
+.ny-offline-lead { margin: 0; font-size: var(--ny-text-sm); line-height: 1.55; color: var(--ny-text-muted); }
+.ny-offline-facts { display: grid; margin: var(--ny-space-1) 0 0; border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-md); background: var(--ny-canvas); }
+.ny-offline-facts > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ny-space-3); padding: var(--ny-space-2) var(--ny-space-3); border-bottom: 1px solid var(--ny-border-subtle); font-size: var(--ny-text-xs); }
+.ny-offline-facts > div:last-child { border-bottom: 0; }
+.ny-offline-facts dt { color: var(--ny-text-faint); }
+.ny-offline-facts dd { margin: 0; min-width: 0; color: var(--ny-text); text-align: right; font-variant-numeric: tabular-nums; }
+.ny-offline-address { font-family: var(--ny-font-mono); font-size: var(--ny-text-2xs); overflow-wrap: anywhere; }
+.ny-offline-connect .ny-offline-details { margin: 0; }
+.ny-offline-connect .ny-offline-hint { margin: 0; }
+.ny-offline-connect .ny-offline-actions { margin-top: 0; }
+/* Actions always on screen: the list scrolls under them instead of pushing them below the fold. */
+.ny-offline-actions-sticky { position: sticky; bottom: 0; z-index: 2; margin: auto calc(-1 * var(--ny-space-4)) calc(-1 * (env(safe-area-inset-bottom, 0px) + var(--ny-space-6))); padding: var(--ny-space-3) var(--ny-space-4) calc(env(safe-area-inset-bottom, 0px) + var(--ny-space-3)); background: var(--ny-canvas); border-top: 1px solid var(--ny-border-subtle); }
+.ny-offline-reason { margin: 0; padding-left: calc(8px + var(--ny-space-2)); font-size: var(--ny-text-xs); color: var(--ny-text-muted); }
+@media (max-width: 759px) { .ny-offline-connect-card { padding: var(--ny-space-5); } }

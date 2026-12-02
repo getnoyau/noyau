@@ -1,0 +1,74 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Pastille de synchronisation (en-tête) et son panneau. */
+.nys-button { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 34px; color: var(--ny-text-muted); }
+.nys-button.nys-synced { color: var(--ny-text-faint); }
+.nys-button.nys-offline { color: var(--orange); }
+.nys-button.nys-conflict { color: var(--red); }
+.nys-button.nys-pending, .nys-button.nys-syncing { color: var(--ny-accent); }
+.nys-with-text { padding-inline: var(--ny-space-2) var(--ny-space-3); }
+.nys-with-text.nys-offline { background: var(--ny-warning-surface); }
+.nys-with-text.nys-conflict { background: var(--ny-error-surface); }
+.nys-text { font-size: var(--ny-text-xs); font-weight: var(--ny-weight-medium); white-space: nowrap; }
+.nys-button > span:first-child { display: inline-flex; align-items: center; line-height: 0; }
+.nys-button { --nys-tone: var(--ny-text-muted); }
+.nys-button.nys-offline { --nys-tone: var(--orange); }
+.nys-button.nys-conflict { --nys-tone: var(--red); }
+.nys-button.nys-pending, .nys-button.nys-syncing { --nys-tone: var(--ny-accent); }
+.nys-button b { position: absolute; top: 2px; right: 2px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--ny-radius-pill); background: var(--nys-tone); font-size: 10px; font-weight: var(--ny-weight-strong); line-height: 16px; text-align: center; box-shadow: 0 0 0 2px var(--ny-canvas); pointer-events: none; }
+/* Le chiffre reste lisible sur la pastille colorée. */
+.nys-button b { color: var(--ny-canvas); }
+.nys-with-text b { position: static; box-shadow: none; }
+.nys-spin { animation: nys-spin 1s linear infinite; }
+@keyframes nys-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .nys-spin { animation: none; } }
+
+.nys-panel { width: 400px; }
+.nys-head { display: flex; align-items: flex-start; gap: var(--ny-space-2); padding: var(--ny-space-3); border-bottom: 1px solid var(--ny-border-subtle); }
+.nys-head > div { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.nys-head strong { font-weight: var(--ny-weight-medium); }
+.nys-head small { color: var(--ny-text-muted); font-size: var(--ny-text-xs); line-height: 1.4; }
+.nys-dot { flex: none; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--ny-text-faint); }
+.nys-dot.nys-offline { background: var(--orange); }
+.nys-dot.nys-conflict { background: var(--red); }
+.nys-dot.nys-pending, .nys-dot.nys-syncing { background: var(--ny-accent); }
+.nys-dot.nys-synced { background: var(--green, var(--ny-accent)); }
+.nys-body { display: grid; gap: var(--ny-space-3); padding: var(--ny-space-3); overflow-y: auto; overscroll-behavior: contain; }
+.nys-body section { display: grid; gap: var(--ny-space-2); }
+.nys-body h3 { margin: 0; color: var(--ny-text-muted); font-size: var(--ny-text-2xs); font-weight: var(--ny-weight-medium); letter-spacing: .06em; text-transform: uppercase; }
+.nys-hint { margin: 0; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.nys-list, .nys-pending { display: grid; gap: var(--ny-space-2); margin: 0; padding: 0; list-style: none; }
+.nys-card { display: grid; gap: var(--ny-space-2); padding: var(--ny-space-3); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-md); background: var(--ny-surface); }
+.nys-card p { margin: 0; color: var(--ny-text-muted); font-size: var(--ny-text-xs); line-height: 1.45; }
+.nys-card-head { display: flex; align-items: baseline; gap: var(--ny-space-2); min-width: 0; }
+.nys-card-head strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--ny-weight-medium); }
+.nys-kind { flex: none; padding: 1px 6px; border-radius: var(--ny-radius-pill); background: var(--ny-error-surface); color: var(--ny-text); font-size: var(--ny-text-2xs); }
+.nys-fields { display: grid; gap: var(--ny-space-2); margin: 0; }
+.nys-fields > div { display: grid; gap: 2px; }
+.nys-fields dt { color: var(--ny-text-faint); font-size: var(--ny-text-2xs); }
+.nys-fields dd { display: flex; gap: var(--ny-space-2); margin: 0; font-size: var(--ny-text-xs); overflow-wrap: anywhere; }
+.nys-fields dd span { flex: none; width: 52px; color: var(--ny-text-muted); }
+.nys-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ny-space-2); }
+.nys-link { border: 0; background: none; padding: 4px 6px; border-radius: var(--ny-radius-sm); color: var(--ny-accent); font-size: var(--ny-text-xs); cursor: pointer; }
+/* Same height as the .nyc-btn choices it sits beside. */
+.nys-actions .nys-link { height: 30px; }
+.nys-link:hover { background: var(--ny-surface-hover); }
+.nys-link:focus-visible, .nys-button:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 1px; }
+.nys-error { color: var(--red) !important; }
+.nys-pending li { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ny-space-2); font-size: var(--ny-text-xs); }
+.nys-pending li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nys-pending time { flex: none; color: var(--ny-text-faint); }
+.nys-more { color: var(--ny-text-muted); }
+.nys-empty { display: flex; align-items: center; gap: var(--ny-space-2); margin: 0; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+
+@media (max-width: 759px) { .nys-anchor .nys-button { min-width: 40px; min-height: 40px; } }
+
+.nyc-sheet.nys-panel { width: auto; }
+.nyc-sheet .nys-actions .nyc-btn { flex: 1 1 auto; height: var(--ny-touch-target); }
+.nyc-sheet .nys-head .nyc-btn { height: var(--ny-touch-target); }
+.nyc-sheet .nys-actions .nys-link { height: var(--ny-touch-target); padding-inline: var(--ny-space-3); }
+/* The sync button sits centred against the status text, not pinned to its first line. */
+.nys-head { align-items: center; }
+.nys-head .nys-dot { align-self: flex-start; margin-top: 6px; }
+.nyc-sheet .nys-head .nyc-btn { flex: 0 0 auto; padding-inline: var(--ny-space-4); }
+/* The phone dashboard row turns button spans into text; keep the icon box so it stays centred. */
+.mobile-home-quick .nys-button > span:first-child { display: inline-flex !important; }

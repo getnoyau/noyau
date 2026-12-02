@@ -1,0 +1,14 @@
+# Replace @NOYAU_DIR@ with the folder where Noyau is installed.
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Noyau Desk
+GenericName=Centre de contrôle tactile
+Comment=Piloter agents, projets et budget en plein écran
+Exec=@NOYAU_DIR@/scripts/noyau-touch
+Icon=@NOYAU_DIR@/public/icon.svg
+Terminal=false
+Categories=Utility;
+StartupNotify=true
+StartupWMClass=firefox
+SingleMainWindow=true

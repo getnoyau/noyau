@@ -1,0 +1,23 @@
+{
+  "appId": "com.getnoyau.app",
+  "appName": "Noyau",
+  "webDir": ".data/mobile-web",
+  "bundledWebRuntime": false,
+  "backgroundColor": "#0a0d0c",
+  "server": {
+    "url": "https://localhost:4242",
+    "cleartext": false,
+    "androidScheme": "https",
+    "allowNavigation": [
+      "localhost"
+    ]
+  },
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    },
+    "CapacitorCookies": {
+      "enabled": true
+    }
+  }
+}

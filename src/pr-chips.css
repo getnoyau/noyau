@@ -1,0 +1,17 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* PR liées au fil, à droite du sous-titre de l'en-tête. */
+.ny-sub-prs { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; vertical-align: middle; }
+.ny-pr-chip { display: inline-flex; align-items: center; height: 20px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: inherit; font: inherit; font-family: var(--ny-font-mono, ui-monospace, monospace); font-size: 11px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.ny-pr-chip-face { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px; border: 1px solid var(--ny-border, var(--line, #3d4b40)); border-radius: 999px; transition: border-color 140ms ease, background-color 140ms ease; }
+.ny-pr-chip:hover .ny-pr-chip-face, .ny-pr-chip:focus-visible .ny-pr-chip-face { border-color: var(--ny-accent, #5fd38d); background: color-mix(in srgb, var(--ny-accent, #5fd38d) 10%, transparent); }
+.ny-pr-chip:focus-visible { outline: none; }
+.ny-pr-chip:focus-visible .ny-pr-chip-face { outline: 2px solid var(--ny-focus, var(--ny-accent, #5fd38d)); outline-offset: 1px; }
+.ny-pr-chip.merged, .ny-pr-chip.closed { opacity: .7; }
+.ny-sub-prs > small { font-size: 11px; opacity: .7; }
+.ny-sub-prs > .ny-pr-more-phone { display: none; }
+
+/* Sous-titre et puces sur une même rangée : le texte s'ellipse, les puces restent entières. */
+.terminal-identity:has(> .ny-sub-prs) { display: grid; grid-template-columns: minmax(0, max-content) 1fr; align-items: center; }
+.terminal-identity:has(> .ny-sub-prs) > strong { grid-column: 1 / -1; }
+.terminal-identity:has(> .ny-sub-prs) > small { grid-column: 1; min-width: 0; }
+.terminal-identity > .ny-sub-prs { grid-column: 2; justify-self: start; }

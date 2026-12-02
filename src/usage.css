@@ -1,0 +1,94 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.usage-modal .nyu-body { display: grid; grid-auto-rows: max-content; align-content: start; gap: var(--ny-space-4); }
+.nyu-body > * { min-width: 0; }
+.usage-modal :where(.nyu-body button) { font: inherit; color: var(--ny-text); }
+.usage-modal .nyu-body :is(button, input):focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 1px; }
+
+.nyu-controls { display: flex; flex-wrap: wrap; gap: var(--ny-space-2); align-items: center; }
+.nyu-seg { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-surface); }
+.usage-modal .nyu-seg button { border: 0; background: transparent; border-radius: var(--ny-radius-sm); padding: var(--ny-space-1) var(--ny-space-3); min-height: 32px; color: var(--ny-text-muted); cursor: pointer; white-space: nowrap; }
+.usage-modal .nyu-seg button:hover { color: var(--ny-text); }
+.usage-modal .nyu-seg button:is([aria-selected="true"], [aria-pressed="true"], [aria-checked="true"]) { background: var(--ny-surface-active); color: var(--ny-text); box-shadow: 0 0 0 1px var(--ny-border); }
+.usage-modal .nyu-link { border: 0; background: none; padding: var(--ny-space-1) 0; color: var(--ny-accent); cursor: pointer; }
+.nyu-controls .nyu-link { margin-left: auto; }
+
+.nyu-message { margin: 0; color: var(--ny-text-muted); }
+.nyu-error { margin: 0; padding: var(--ny-space-2) var(--ny-space-3); border-radius: var(--ny-radius-md); background: var(--ny-error-surface); color: var(--ny-state-error); }
+.nyu-note { margin: 0; color: var(--ny-text-faint); font-size: var(--ny-text-xs); }
+
+.nyu-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ny-space-2); }
+.nyu-kpis div { min-width: 0; padding: var(--ny-space-3); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-md); background: var(--ny-surface); }
+.nyu-kpis span { display: block; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.nyu-estimate { cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
+.nyu-kpis .nyu-estimate-note { display: block; margin-top: 2px; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.nyu-kpis strong { display: block; margin-top: var(--ny-space-1); font: var(--ny-weight-strong) var(--ny-text-lg)/1.15 var(--ny-font-mono); font-variant-numeric: tabular-nums; }
+
+.nyu-bars { display: flex; align-items: flex-end; gap: 2px; height: 72px; padding: var(--ny-space-2); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-md); background: var(--ny-canvas); }
+.nyu-bar { flex: 1 1 0; min-width: 2px; height: 100%; display: flex; align-items: flex-end; }
+.nyu-bar i { display: block; width: 100%; border-radius: 2px 2px 0 0; background: var(--ny-accent); opacity: .8; }
+.nyu-bar:hover i { opacity: 1; }
+
+.nyu-table { display: grid; min-width: 0; border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-md); overflow: hidden; }
+.nyu-row { position: relative; display: grid; grid-template-columns: minmax(180px, 2.2fr) repeat(4, minmax(64px, 1fr)) minmax(96px, 1.1fr); gap: var(--ny-space-3); align-items: center; min-height: var(--ny-row-height); padding: var(--ny-space-2) var(--ny-space-3); border-top: 1px solid var(--ny-border-subtle); }
+.nyu-row:first-child { border-top: 0; }
+.nyu-head { min-height: 0; color: var(--ny-text-muted); font-size: var(--ny-text-xs); background: var(--ny-surface); }
+.nyu-head span:not(:first-child) { text-align: right; }
+.nyu-model { position: relative; display: grid; min-width: 0; padding-bottom: 4px; }
+.nyu-model b { font-weight: var(--ny-weight-medium); font-family: var(--ny-font-mono); font-size: var(--ny-text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nyu-model small { color: var(--ny-text-muted); font-size: var(--ny-text-2xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nyu-share { position: absolute; left: 0; bottom: 0; height: 2px; border-radius: 1px; background: var(--ny-accent); opacity: .7; }
+.nyu-num { text-align: right; font-family: var(--ny-font-mono); font-size: var(--ny-text-xs); font-variant-numeric: tabular-nums; }
+.nyu-last { display: flex; justify-content: flex-end; align-items: center; gap: var(--ny-space-1); color: var(--ny-text); }
+.nyu-last em { color: var(--ny-text-faint); font-style: normal; }
+.usage-modal .nyu-icon { border: 0; background: none; color: var(--ny-text-muted); cursor: pointer; padding: 0 var(--ny-space-1); font-size: var(--ny-text-md); line-height: 1; border-radius: var(--ny-radius-sm); }
+.usage-modal .nyu-icon:hover { color: var(--ny-text); background: var(--ny-surface-hover); }
+.nyu-unsplit { color: var(--ny-text-muted); }
+.nyu-span { grid-column: 2 / 6; }
+
+.nyu-editor { display: grid; gap: var(--ny-space-3); padding: var(--ny-space-3) var(--ny-space-4) var(--ny-space-4); border-top: 1px solid var(--ny-border-subtle); background: var(--ny-canvas); }
+.nyu-editor .nyu-seg { justify-self: start; }
+.nyu-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ny-space-2); }
+.nyu-fields label, .nyu-map { display: grid; gap: var(--ny-space-1); margin: 0; color: var(--ny-text-muted); font-size: var(--ny-text-xs); font-weight: var(--ny-weight-regular); }
+.nyu-unit { position: relative; display: block; }
+.nyu-unit em { position: absolute; right: var(--ny-space-2); top: 50%; transform: translateY(-50%); color: var(--ny-text-faint); font-style: normal; font-size: var(--ny-text-2xs); pointer-events: none; }
+.usage-modal .nyu-editor input { width: 100%; box-sizing: border-box; height: auto; margin: 0; min-height: var(--ny-touch-target); padding: var(--ny-space-2) var(--ny-space-3); border: 1px solid var(--ny-input-border); border-radius: var(--ny-radius-md); background: var(--ny-surface); font-family: var(--ny-font-mono); font-size: var(--ny-text-xs); }
+.usage-modal .nyu-unit input { padding-right: 48px; }
+.nyu-map { max-width: 420px; }
+.nyu-map small { color: var(--ny-text-faint); }
+.nyu-actions { display: flex; flex-wrap: wrap; gap: var(--ny-space-2); justify-content: flex-end; }
+.usage-modal .nyu-actions .nyu-quiet { margin-right: auto; }
+
+.nyu-limits { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--ny-space-3); }
+.nyu-account { display: grid; gap: var(--ny-space-2); padding: var(--ny-space-3) var(--ny-space-4); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-md); background: var(--ny-surface); }
+.nyu-account h3 { margin: 0; font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); display: grid; gap: 2px; }
+.nyu-account h3 small { color: var(--ny-state-limited); font-weight: var(--ny-weight-regular); font-size: var(--ny-text-xs); }
+.nyu-window { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; grid-template-areas: "label meter left" ". reset reset"; gap: 2px var(--ny-space-2); align-items: center; }
+.nyu-window > span { grid-area: label; color: var(--ny-text-muted); font-family: var(--ny-font-mono); font-size: var(--ny-text-xs); }
+.nyu-meter { grid-area: meter; height: 6px; border-radius: var(--ny-radius-pill); background: var(--ny-border); overflow: hidden; }
+.nyu-meter i { display: block; height: 100%; background: var(--ny-accent); border-radius: inherit; }
+.nyu-meter i.low { background: var(--ny-state-error); }
+.nyu-meter { min-width: 40px; }
+.nyu-window b { grid-area: left; font-weight: var(--ny-weight-medium); font-family: var(--ny-font-mono); font-size: var(--ny-text-xs); white-space: nowrap; }
+.nyu-window small { grid-area: reset; color: var(--ny-text-faint); font-size: var(--ny-text-2xs); }
+
+@media (max-width: 759px) {
+  .usage-modal .nyu-body { padding-bottom: max(var(--ny-modal-pad), var(--ny-safe-bottom)); }
+  .nyu-controls { display: grid; grid-template-columns: 1fr; }
+  .nyu-controls .nyu-seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .usage-modal .nyu-seg button { min-height: 40px; }
+  .nyu-controls .nyu-link { margin-left: 0; justify-self: start; }
+  .nyu-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .nyu-head { display: none; }
+  .nyu-row { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ny-space-1) var(--ny-space-2); padding: var(--ny-space-3); }
+  .nyu-row .nyu-model { grid-column: 1 / 4; }
+  .nyu-row .nyu-last { grid-column: 4; grid-row: 1; }
+  .nyu-row .nyu-num:not(.nyu-last) { text-align: left; color: var(--ny-text-muted); }
+  .nyu-row .nyu-num:not(.nyu-last)::before { content: attr(data-label); display: block; font-family: var(--ny-font-sans); font-size: var(--ny-text-2xs); color: var(--ny-text-faint); }
+  .nyu-span { grid-column: 1 / -1; }
+  .nyu-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .nyu-editor { padding: var(--ny-space-3); }
+  .nyu-editor .nyu-seg { display: grid; grid-template-columns: 1fr; justify-self: stretch; }
+  .usage-modal .nyu-editor .nyu-seg button { white-space: normal; text-align: left; }
+  .usage-modal .nyu-editor input { font-size: 16px; }
+  .nyu-row .nyu-last { white-space: nowrap; }
+}

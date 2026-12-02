@@ -1,0 +1,9 @@
+/* iOS-Berechtigungstexte auf Deutsch. */
+"NSLocalNetworkUsageDescription" = "Noyau findet deinen Computer mit Noyau in diesem WLAN und verbindet sich mit deinem eigenen Server im Heimnetz oder per VPN.";
+"NSCameraUsageDescription" = "Noyau nutzt die Kamera, um den QR-Code deines Servers zu scannen und Fotos aufzunehmen, die du anhängen möchtest.";
+"NSPhotoLibraryAddUsageDescription" = "Noyau speichert Bilder und Dateien, die du exportierst, in deinen Fotos.";
+"NSMicrophoneUsageDescription" = "Noyau nutzt das Mikrofon nur, wenn du das Diktat oder ein Sprachgespräch startest.";
+"NSSpeechRecognitionUsageDescription" = "Noyau nutzt die Spracherkennung nur, wenn du das Diktat startest; der erkannte Text geht an deinen Noyau-Server.";
+"NSFaceIDUsageDescription" = "Face ID entsperrt deine Noyau-Anmeldung, die nur im sicheren Schlüsselbund dieses Geräts gespeichert ist, nachdem du es aktiviert hast.";
+"NSLocationWhenInUseUsageDescription" = "Noyau nutzt einen ungefähren Standort für das Wetter-Widget, das du einschaltest (auf etwa 1 km gerundet und für die Vorhersage an deinen Noyau-Server gesendet), und damit Agenten-Benachrichtigungen im Hintergrund aktiv bleiben.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "Noyau nutzt einen ungefähren Standort für das Wetter-Widget, das du einschaltest (auf etwa 1 km gerundet und für die Vorhersage an deinen Noyau-Server gesendet), und damit Agenten-Benachrichtigungen im Hintergrund aktiv bleiben.";

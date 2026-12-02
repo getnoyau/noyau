@@ -1,0 +1,14 @@
+PackageIdentifier: Noyau.Noyau
+PackageVersion: 0.256.6
+PackageName: Noyau
+Publisher: Noyau
+License: AGPL-3.0
+PackageUrl: https://getnoyau.com
+ShortDescription: Open-source control plane for AI coding agents (Claude, Codex, Antigravity)
+Installers:
+  - Architecture: x64
+    InstallerType: portable
+    PortableCommandAlias: noyau
+    InstallerUrl: https://github.com/getnoyau/noyau/releases/download/v0.256.6/noyau-win32-x64.zip
+ManifestType: singleton
+ManifestVersion: 1.6.0

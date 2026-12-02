@@ -1,0 +1,102 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Sélecteur de PR (panneau Git et fenêtre « Citer une PR » du compositeur), chargé sans le panneau Git.
+   Le bloc --g-* est le repli des jetons --ny-* pour tout le panneau Git. */
+.git-panel, .agent-pr-picker, .ny-sub-prs {
+  --g-s1: var(--ny-space-1, 4px); --g-s2: var(--ny-space-2, 8px); --g-s3: var(--ny-space-3, 12px); --g-s4: var(--ny-space-4, 16px); --g-s5: var(--ny-space-5, 20px); --g-s6: var(--ny-space-6, 24px);
+  --g-2xs: var(--ny-text-2xs, 11px); --g-xs: var(--ny-text-xs, 12px); --g-sm: var(--ny-text-sm, 13px); --g-md: var(--ny-text-md, 14px); --g-lg: var(--ny-text-lg, 16px);
+  --g-r-sm: var(--ny-radius-sm, 4px); --g-r-md: var(--ny-radius-md, 6px); --g-r-lg: var(--ny-radius-lg, 8px); --g-r-xl: var(--ny-radius-xl, 12px); --g-pill: var(--ny-radius-pill, 999px);
+  --g-canvas: var(--ny-canvas, var(--bg)); --g-surface: var(--ny-surface, var(--surface)); --g-raised: var(--ny-surface-raised, var(--surface-2));
+  --g-hover: var(--ny-surface-hover, color-mix(in srgb, var(--text) 5%, transparent)); --g-active: var(--ny-surface-active, color-mix(in srgb, var(--text) 8%, transparent));
+  --g-border: var(--ny-border, var(--line)); --g-subtle: var(--ny-border-subtle, color-mix(in srgb, var(--line) 60%, transparent));
+  --g-text: var(--ny-text, var(--text)); --g-muted: var(--ny-text-muted, var(--muted)); --g-faint: var(--ny-text-faint, color-mix(in srgb, var(--muted) 70%, var(--bg)));
+  --g-accent: var(--ny-accent, var(--green)); --g-accent-soft: var(--ny-accent-soft, color-mix(in srgb, var(--green) 12%, transparent)); --g-on-accent: var(--ny-accent-contrast, var(--bg));
+  --g-focus: var(--ny-focus, var(--green)); --g-overlay: var(--ny-overlay, color-mix(in srgb, var(--bg) 62%, transparent)); --g-shadow: var(--ny-shadow-pop, 0 12px 40px color-mix(in srgb, var(--bg) 45%, transparent));
+  --g-mono: var(--ny-font-mono, ui-monospace, monospace); --g-medium: var(--ny-weight-medium, 560); --g-strong: var(--ny-weight-strong, 680);
+  --g-ease: var(--ny-ease, ease); --g-duration: var(--ny-duration, 160ms); --g-touch: var(--ny-touch-target, 44px); --g-row: var(--ny-row-height, 32px);
+  --g-ok: var(--ny-state-available, var(--green)); --g-error: var(--ny-state-error, var(--red)); --g-wait: var(--ny-state-waiting, var(--orange)); --g-work: var(--ny-state-working, var(--blue));
+  --g-error-surface: var(--ny-error-surface, color-mix(in srgb, var(--red) 16%, transparent)); --g-warning-surface: var(--ny-warning-surface, color-mix(in srgb, var(--orange) 16%, transparent));
+  --g-tint: var(--ny-tint, 16%);
+}
+
+.git-pr-picker { display: flex; flex-direction: column; gap: var(--g-s2); min-height: 0; min-width: 0; }
+.git-pr-filter { display: grid; gap: var(--g-s2); min-width: 0; }
+.git-pr-picker .git-pr-filter input { width: 100%; min-width: 0; height: 34px; padding: 0 var(--g-s3); border: 1px solid var(--ny-input-border, var(--g-border)); border-radius: var(--g-r-md); background: var(--g-surface); color: var(--g-text); font: inherit; font-size: var(--g-md); }
+.git-pr-picker .git-pr-filter input::placeholder { color: var(--g-muted); opacity: 1; }
+.git-pr-picker .git-pr-filter input:focus-visible { outline: none; border-color: var(--g-focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--g-focus) 22%, transparent); }
+
+/* Segmented control: four equal segments, one shape, one height. */
+.git-pr-states { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 2px; border-radius: var(--g-r-lg); background: var(--g-hover); }
+.git-pr-states button { display: flex; align-items: center; justify-content: center; min-width: 0; height: 28px; margin: 0; padding: 0 var(--g-s2); border: 0; border-radius: var(--g-r-md); background: transparent; color: var(--g-muted); font: inherit; font-size: var(--g-xs); font-weight: var(--g-medium); line-height: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; transition: background-color var(--g-duration) var(--g-ease), color var(--g-duration) var(--g-ease); }
+.git-pr-states button:hover { color: var(--g-text); }
+.git-pr-states button[aria-selected="true"] { background: var(--g-surface); color: var(--g-text); box-shadow: 0 0 0 1px var(--g-subtle); }
+.git-pr-states button:focus-visible, .git-pr-list button:focus-visible, .git-pr-notice-action:focus-visible { outline: 2px solid var(--g-focus); outline-offset: -2px; }
+
+.git-pr-list { display: grid; align-content: start; gap: 2px; min-height: 0; overflow-y: auto; }
+.git-pr-list button { display: grid; gap: var(--g-s1); width: 100%; min-width: 0; min-height: 44px; margin: 0; padding: var(--g-s2) var(--g-s3); border: 0; border-radius: var(--g-r-lg); background: none; color: var(--g-text); font: inherit; text-align: left; cursor: pointer; transition: background-color var(--g-duration) var(--g-ease); }
+.git-pr-list button:is(:hover, .active) { background: var(--g-hover); }
+.git-pr-line { display: flex; align-items: center; gap: var(--g-s2); min-width: 0; }
+.git-pr-line b { min-width: 0; overflow: hidden; font-size: var(--g-md); font-weight: var(--g-medium); line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+.git-pr-sub { display: flex; flex-wrap: wrap; align-items: center; gap: var(--g-s1) var(--g-s3); min-width: 0; padding-left: calc(8px + var(--g-s2)); color: var(--g-muted); font-size: var(--g-xs); line-height: 18px; }
+.git-pr-sub > span { min-width: 0; }
+.git-pr-branch { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.git-pr-picker .git-mono, .agent-pr-picker .git-mono { font-family: var(--g-mono); font-size: .95em; }
+
+.git-checks-dot { --git-dot: 8px; flex: none; display: inline-block; width: var(--git-dot); height: var(--git-dot); border-radius: 50%; background: var(--g-border); }
+.git-checks-dot.passed { background: var(--g-ok); }
+.git-checks-dot.failed { background: var(--g-error); }
+.git-checks-dot.pending { background: var(--g-wait); animation: git-pulse 1.6s var(--g-ease) infinite; }
+@keyframes git-pulse { 50% { opacity: .35; } }
+.git-pr-state { display: inline-flex; align-items: center; height: 18px; padding: 0 var(--g-s2); border-radius: var(--g-pill); font-size: var(--g-2xs); font-weight: var(--g-medium); background: var(--g-accent-soft); color: var(--g-accent); }
+.git-pr-state.merged { background: color-mix(in srgb, var(--g-work) var(--g-tint), transparent); color: var(--g-work); }
+.git-pr-state.closed { background: var(--g-error-surface); color: var(--g-error); }
+.git-pr-state.draft { background: var(--g-hover); color: var(--g-muted); }
+.git-review-chip { display: inline-flex; align-items: center; height: 18px; padding: 0 var(--g-s2); border-radius: var(--g-pill); background: var(--g-hover); color: var(--g-muted); font-size: var(--g-2xs); }
+.git-review-chip.approved { background: var(--g-accent-soft); color: var(--g-accent); }
+.git-review-chip.changes_requested { background: var(--g-warning-surface); color: var(--g-wait); }
+
+/* Loading, empty and failure states take the list's place, so the sheet keeps its height. */
+.git-pr-skeleton { display: grid; gap: 2px; }
+.git-pr-skeleton-row { display: grid; gap: var(--g-s2); min-height: 44px; padding: var(--g-s3); }
+.git-pr-skeleton-row i { display: block; height: 10px; border-radius: var(--g-r-sm); background: linear-gradient(90deg, var(--g-hover) 0%, var(--g-active) 45%, var(--g-hover) 90%); background-size: 240% 100%; animation: git-shine 1.4s var(--g-ease) infinite; }
+.git-pr-skeleton-row i:first-child { width: 72%; }
+.git-pr-skeleton-row i:last-child { width: 44%; }
+.git-pr-skeleton-row:nth-child(2) i:first-child { width: 58%; }
+.git-pr-skeleton-row:nth-child(3) i:first-child { width: 66%; }
+@keyframes git-shine { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.git-pr-notice { display: grid; justify-items: start; gap: var(--g-s2); padding: var(--g-s4); border: 1px solid var(--g-subtle); border-radius: var(--g-r-lg); background: var(--g-surface); color: var(--g-text); font-size: var(--g-sm); }
+.git-pr-notice.error { border-color: color-mix(in srgb, var(--g-error) 28%, transparent); background: var(--g-error-surface); }
+.git-pr-notice b { font-weight: var(--g-strong); }
+.git-pr-notice p { margin: 0; color: var(--g-muted); overflow-wrap: anywhere; }
+.git-pr-notice code { max-width: 100%; padding: var(--g-s1) var(--g-s2); border-radius: var(--g-r-md); background: var(--g-canvas); overflow-wrap: anywhere; user-select: all; }
+.git-pr-notice-action { display: inline-flex; align-items: center; justify-content: center; height: 32px; margin: var(--g-s1) 0 0; padding: 0 var(--g-s3); border: 1px solid var(--g-border); border-radius: var(--g-r-md); background: var(--g-raised); color: var(--g-text); font: inherit; font-size: var(--g-sm); font-weight: var(--g-medium); cursor: pointer; }
+.git-pr-notice-action:hover { background: var(--g-hover); }
+
+/* Composer sheet. */
+.agent-pr-picker.agent-pr-picker { gap: var(--g-s3); max-width: 560px; padding: var(--g-s3) var(--g-s4) var(--g-s4); }
+.agent-pr-picker .git-pr-picker { flex: 1 1 auto; }
+.agent-pr-picker-head { display: flex; align-items: center; justify-content: space-between; gap: var(--g-s2); min-width: 0; }
+.agent-pr-picker-head > span { display: grid; min-width: 0; }
+.agent-pr-picker-head strong { font-size: var(--g-lg); font-weight: var(--g-strong); }
+.agent-pr-picker-head small { overflow: hidden; color: var(--g-muted); font-size: var(--g-xs); text-overflow: ellipsis; white-space: nowrap; }
+.agent-pr-picker-head .agent-pr-picker-close { display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px; margin: 0 calc(var(--g-s2) * -1) 0 0; padding: 0; border: 0; border-radius: var(--g-r-md); background: transparent; color: var(--g-muted); font: inherit; cursor: pointer; }
+.agent-pr-picker-head .agent-pr-picker-close:hover { background: var(--g-hover); color: var(--g-text); }
+.agent-pr-picker-head .agent-pr-picker-close:focus-visible { outline: 2px solid var(--g-focus); outline-offset: -2px; }
+.agent-pr-picker .agent-pr-picker-hint { color: var(--g-muted); font-size: var(--g-2xs); line-height: 1.4; }
+
+/* Phone: 40 px targets, 16 px field (no iOS zoom), titles on two lines, branch dropped. */
+@media (max-width: 759px) {
+  .git-pr-picker .git-pr-filter input { height: 40px; font-size: 16px; }
+  .git-pr-states button { height: 40px; font-size: var(--g-sm); }
+  .git-pr-list button { min-height: 52px; padding: var(--g-s2); }
+  .git-pr-line { align-items: flex-start; }
+  .git-pr-line .git-checks-dot { margin-top: 6px; }
+  .git-pr-line b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+  .git-pr-branch { display: none; }
+  .git-pr-notice-action { height: 40px; }
+  .agent-pr-picker.agent-pr-picker { padding: var(--g-s3); }
+  .agent-pr-picker-head .agent-pr-picker-close { width: 40px; height: 40px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .git-pr-skeleton-row i, .git-checks-dot.pending { animation: none; }
+  .git-pr-states button, .git-pr-list button { transition: none; }
+}

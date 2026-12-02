@@ -1,0 +1,9 @@
+/* Textos de permisos de iOS en español. */
+"NSLocalNetworkUsageDescription" = "Noyau encuentra tu ordenador con Noyau en esta red Wi-Fi y se conecta a tu propio servidor en la red de casa o por VPN.";
+"NSCameraUsageDescription" = "Noyau usa la cámara para escanear el código QR de tu servidor y para hacer las fotos que decidas adjuntar.";
+"NSPhotoLibraryAddUsageDescription" = "Noyau guarda en tus fotos las imágenes y archivos que decidas exportar.";
+"NSMicrophoneUsageDescription" = "Noyau usa el micrófono solo cuando activas el dictado o la conversación por voz.";
+"NSSpeechRecognitionUsageDescription" = "Noyau usa el reconocimiento de voz solo cuando inicias el dictado; el texto transcrito va a tu servidor Noyau.";
+"NSFaceIDUsageDescription" = "Face ID desbloquea tu conexión a Noyau, guardada solo en el llavero seguro de este dispositivo, después de que lo actives.";
+"NSLocationWhenInUseUsageDescription" = "Noyau usa una ubicación aproximada para el widget del tiempo que activas (redondeada a unos 1 km y enviada a tu servidor Noyau para el pronóstico), y para mantener activas en segundo plano las alertas de los agentes.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "Noyau usa una ubicación aproximada para el widget del tiempo que activas (redondeada a unos 1 km y enviada a tu servidor Noyau para el pronóstico), y para mantener activas en segundo plano las alertas de los agentes.";

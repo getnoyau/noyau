@@ -1,0 +1,25 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Ligne glissable : l'action se révèle sous le contenu, couleur pleine une fois le seuil passé. */
+/* Au repos, rien ne coupe ni n'empile : les menus déroulants des lignes débordent normalement. */
+.ny-swipe { position: relative; touch-action: pan-y; }
+.ny-swipe:is([data-swipe="leading"], [data-swipe="trailing"]) { overflow: hidden; }
+/* Un champ défilant (texte d'une tâche) capterait le glissement horizontal tant qu'il n'est pas en édition. */
+.ny-swipe :is(textarea, input):not(:focus) { touch-action: pan-y; }
+.ny-swipe-content { position: relative; transition: transform calc(var(--ny-duration) * 1.6) var(--ny-ease); }
+.ny-swipe[data-swiping] .ny-swipe-content { will-change: transform; }
+/* Fond de la liste à fournir par --ny-swipe-surface, sinon le canevas : l'action ne doit pas transparaître. */
+.ny-swipe[data-swipe="leading"] .ny-swipe-content, .ny-swipe[data-swipe="trailing"] .ny-swipe-content { background: var(--ny-swipe-surface, var(--ny-canvas)); }
+.ny-swipe-action { position: absolute; inset: 0; display: none; align-items: center; gap: var(--ny-space-2); padding: 0 var(--ny-space-5); background: var(--ny-surface-raised); color: var(--ny-text-muted); font: var(--ny-weight-medium) var(--ny-text-sm)/1 var(--ny-font-sans); transition: background-color var(--ny-duration) var(--ny-ease), color var(--ny-duration) var(--ny-ease); }
+.ny-swipe-trailing { justify-content: flex-end; }
+.ny-swipe[data-swipe="leading"] .ny-swipe-leading, .ny-swipe[data-swipe="trailing"] .ny-swipe-trailing { display: flex; }
+.ny-swipe-action > svg { flex: none; transform: scale(.85); transition: transform var(--ny-duration) var(--ny-ease); }
+.ny-swipe[data-armed] .ny-swipe-action { background: var(--ny-swipe-tone); color: var(--ny-accent-contrast); }
+.ny-swipe[data-armed] .ny-swipe-action > svg { transform: scale(1.05); }
+.ny-swipe-tone-accent { --ny-swipe-tone: var(--ny-accent); }
+.ny-swipe-tone-success { --ny-swipe-tone: var(--ny-state-available); }
+.ny-swipe-tone-danger { --ny-swipe-tone: var(--ny-state-error); }
+.ny-swipe-tone-warning { --ny-swipe-tone: var(--ny-state-waiting); }
+.ny-swipe-tone-info { --ny-swipe-tone: var(--ny-state-working); }
+@media (prefers-reduced-motion: reduce) {
+  .ny-swipe-content, .ny-swipe-action, .ny-swipe-action > svg { transition: none; }
+}

@@ -1,0 +1,14 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Administration > Moteurs : interrupteurs par moteur. Jetons --ny-* seulement. */
+.nyeng-engines { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.nyeng-engine { display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-3); min-height: 56px; padding: var(--ny-space-2) var(--ny-settings-pad, var(--ny-space-5)); border-bottom: 1px solid var(--ny-border-subtle); }
+.nyeng-engine > div { min-width: 0; display: grid; gap: 2px; }
+.nyeng-engine strong { font-weight: var(--ny-weight-medium); }
+.nyeng-engine small { color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.nyeng-engine.off strong { color: var(--ny-text-muted); }
+/* Odd count on two columns: the last engine takes the whole line instead of leaving an empty cell. */
+.nyeng-engine:last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+@media (max-width: 720px) {
+  .nyeng-engine { min-height: 60px; }
+}

@@ -1,0 +1,46 @@
+
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Claude in Chrome
+
+  Claude can use Chrome through its extension: open sites, fill forms, take screenshots, record GIFs, and read console logs
+  and network requests.
+
+  Requires the Chrome extension. Get started at https://claude.ai/chrome
+
+  Claude Code asks before Claude browses, clicks, or types on a site, unless your permission mode or a rule in /permissions
+  answers for you. Sites you approved in the extension don't carry over.
+
+  For more info, use /chrome or visit https://code.claude.com/docs/en/chrome
+
+  Enter to continue · Esc to close
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

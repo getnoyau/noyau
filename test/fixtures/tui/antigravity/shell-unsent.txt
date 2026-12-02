@@ -1,0 +1,20 @@
+
+
+      ▄▀▀▄        Antigravity CLI 1.5.20
+     ▀▀▀▀▀▀       user@example.com (Google AI Pro)
+    ▀▀▀▀▀▀▀▀      Gemini 4 Hydrogen (Medium)
+   ▄▀▀    ▀▀▄     /home/user/projectscratchpad/
+  ▄▀▀      ▀▀▄
+
+────────────────────────────────────────────────────────────
+> Line one with "double" and 'single' quotes 🎉
+  > quoted line
+  last linehi, reply with just the word ok
+
+⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 54h22m1s.
+Error ID: 00000000-0000-0000-0000-000000000000-1
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+! important
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ activated bash mode · esc to cancel                                                Gemini 4 Hydrogen · medium

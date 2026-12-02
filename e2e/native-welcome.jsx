@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import React, { useState } from "react";
+import { createRoot } from "react-dom/client";
+import "../src/styles.css";
+import "../src/design/theme-light.css";
+import "../src/design/tokens.css";
+import "../src/design/themes.css";
+import { NativeServerSetup } from "../src/mobile-setup.jsx";
+import { validateNativeServer } from "../src/native-connection.js";
+import { commitment, comparisonCode, envelopeKey, generateKeyPair, randomNonce, seal, transcriptHash } from "../shared/wifi-pairing-protocol.js";
+
+// ?wifi=1: two computers on the Wi-Fi and a fake server running the real protocol; the test approves with window.approve().
+// &closed=1: no pairing window open yet; window.openWindow() opens it as the computer's Connect button would.
+const SPKI = "q1w2e3r4t5y6u7i8o9p0a1s2d3f4g5h6j7k8l9z0x1c=";
+function fakeWifi(found, closed) {
+  let pending = null; let approved = false; let open = !closed;
+  window.approve = () => { approved = true; };
+  window.openWindow = () => { open = true; };
+  window.pairingCalls = [];
+  return {
+    discover: async () => found,
+    device: async () => "iPhone de test",
+    pin: async (origin, spki) => { window.pinned = [origin, spki]; },
+    pinScanned: async () => {},
+    transport: () => async (path, body) => {
+      window.pairingCalls.push(path);
+      if (path === "/api/pairing/ready") return { status: 200, spki: SPKI, body: { open } };
+      if (path === "/api/pairing/start" && !open) return { status: 403, spki: SPKI, body: { code: "no-window", error: "no window" } };
+      if (path === "/api/pairing/start") {
+        const keys = await generateKeyPair();
+        pending = { pairingId: "pair-1", phoneKey: body.phoneKey, keys, serverNonce: randomNonce() };
+        return { status: 200, spki: SPKI, body: { pairingId: pending.pairingId, serverKey: keys.publicKey, commitment: await commitment({ serverNonce: pending.serverNonce, spki: SPKI, phoneKey: body.phoneKey, serverKey: keys.publicKey }) } };
+      }
+      const fields = () => ({ spki: SPKI, phoneKey: pending.phoneKey, serverKey: pending.keys.publicKey, phoneNonce: pending.phoneNonce, serverNonce: pending.serverNonce });
+      if (path === "/api/pairing/reveal") { pending.phoneNonce = body.phoneNonce; window.serverCode = await comparisonCode(fields()); return { status: 200, spki: SPKI, body: { serverNonce: pending.serverNonce } }; }
+      if (!approved) return { status: 200, spki: SPKI, body: { state: "pending" } };
+      const key = await envelopeKey({ privateKey: pending.keys.privateKey, peerKey: pending.phoneKey, transcript: await transcriptHash({ pairingId: pending.pairingId, ...fields() }) });
+      return { status: 200, spki: SPKI, body: { state: "approved", envelope: await seal(key, { token: "device-token", profile: { id: "sam", name: "Sam" }, expiresAt: Date.now() + 1e9 }) } };
+    },
+  };
+}
+
+const query = new URLSearchParams(location.search); let selected = ""; const offline = query.has("offline"); const store = query.has("store"); const wifi = query.get("wifi");
+const runtime = {
+  readServer: () => selected,
+  saveServer: (value) => { selected = validateNativeServer(value); },
+  loadHome: async () => store ? null : ({ homeUrl: "https://home.example:4242", hasCertificate: true, caFingerprint: Array(32).fill("AB").join(":") }),
+  network: async () => ({ connected: true, connectionType: "wifi" }),
+  probe: async () => { if (offline) throw new Error("TLS unavailable"); return { reachable: true, authenticated: false }; },
+  shareCertificate: async () => {}, platform: () => "ios",
+  startDemo: () => { document.title = "demo"; }, openLink: async (url) => { document.title = url; }, share: async (text, url) => { document.title = `share ${url}`; },
+  pairing: wifi ? fakeWifi(wifi === "none" ? [] : [{ id: "abcdef012345", name: "Bureau", origin: "https://192.168.1.8:4243" }, { id: "0123456789ab", name: "Atelier", origin: "https://192.168.1.20:4243" }], query.has("closed")) : null,
+  rememberToken: (token) => { window.token = token; },
+};
+function Fixture() { const [mode, setMode] = useState(""); return mode ? <main><h1>{mode}</h1></main> : <NativeServerSetup runtime={runtime} onOnline={() => setMode("Connexion demandée")} onOffline={() => setMode("Mode hors ligne")} />; }
+createRoot(document.getElementById("root")).render(<Fixture />);

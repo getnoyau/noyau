@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import React, { useEffect, useRef, useState } from "react";
+import { AppIcon } from "./app-icon.jsx";
+import { writeClipboard } from "./copy-text.js";
+import { tr } from "./i18n.js";
+
+// Copie le texte Markdown d'une réponse entière, avec un accusé visible deux secondes.
+export function CopyMessageButton({ text }) {
+  const [state, setState] = useState("");
+  const timer = useRef(null);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  async function copy() {
+    const done = await writeClipboard(text).catch(() => false);
+    setState(done ? "copied" : "failed");
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setState(""), 2000);
+  }
+  const label = state === "copied" ? tr("Réponse copiée") : state === "failed" ? tr("Copie refusée") : tr("Copier la réponse");
+  return <button type="button" className={`agent-chat-copy-message${state ? ` ${state}` : ""}`} onClick={copy} aria-label={label} title={label}>
+    <AppIcon name={state === "copied" ? "check" : "copy"} size={13}/>
+  </button>;
+}

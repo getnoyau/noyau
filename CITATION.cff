@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+message: "If you use Noyau in your work or documentation, please cite it using the metadata from this file."
+title: "Noyau"
+abstract: "Self-hosted, AGPL-3.0 control center for AI coding agents (Claude Code, Codex, Gemini CLI, OpenCode, and ACP agents) running in tmux, with automatic quota account switching, shared cross-engine memory, inter-agent messaging, Linux bwrap sandboxing, and an OpenAI-compatible model gateway."
+type: software
+version: "0.254.0"
+date-released: "2026-11-28"
+license: "AGPL-3.0-only"
+url: "https://getnoyau.com"
+repository-code: "https://github.com/gniax/noyau"
+authors:
+  - name: "Noyau Contributors"
+    email: "contact@getnoyau.com"
+keywords:
+  - ai-agents
+  - coding-agent
+  - claude-code
+  - codex
+  - gemini-cli
+  - opencode
+  - self-hosted
+  - tmux
+  - mcp
+  - openai-gateway
+  - multi-agent
+  - agpl-3.0

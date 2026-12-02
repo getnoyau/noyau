@@ -1,0 +1,9 @@
+/* English permission texts: same as Info.plist. */
+"NSLocalNetworkUsageDescription" = "Noyau finds your computer running Noyau on this Wi-Fi and connects to your own server on your home network or VPN.";
+"NSCameraUsageDescription" = "Noyau uses the camera to scan your server's QR code and to take photos you choose to attach.";
+"NSPhotoLibraryAddUsageDescription" = "Noyau saves the images and files you choose to export to your photo library.";
+"NSMicrophoneUsageDescription" = "Noyau uses the microphone only when you start dictation or a voice conversation.";
+"NSSpeechRecognitionUsageDescription" = "Noyau uses speech recognition only when you start dictation; the transcribed text goes to your Noyau server.";
+"NSFaceIDUsageDescription" = "Face ID unlocks your Noyau sign-in, stored only in this device's secure keychain, after you turn it on.";
+"NSLocationWhenInUseUsageDescription" = "Noyau uses an approximate location for the weather widget you turn on (rounded to about 1 km and sent to your Noyau server for the forecast), and to keep agent alerts running in the background.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "Noyau uses an approximate location for the weather widget you turn on (rounded to about 1 km and sent to your Noyau server for the forecast), and to keep agent alerts running in the background.";

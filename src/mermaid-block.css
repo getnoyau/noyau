@@ -1,0 +1,7 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.ny-mermaid-figure { display: flex; justify-content: center; padding: 14px; overflow-x: auto; }
+.ny-mermaid-figure svg { max-width: 100%; height: auto; }
+.ny-mermaid-code { margin: 0; padding: 10px 14px; overflow-x: auto; font-family: var(--ny-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 12.5px; line-height: 1.55; white-space: pre; color: var(--code-fg); }
+.ny-mermaid-loading { padding: 18px; color: var(--ny-text-muted, #a7b6a9); font-size: 12px; text-align: center; }
+.ny-mermaid-error { display: flex; align-items: center; gap: 6px; margin: 0; padding: 7px 12px; border-bottom: 1px solid var(--code-border, rgb(255 255 255 / .08)); color: var(--ny-state-warning, #f59e0b); font-size: 12px; }
+@media (max-width: 640px) { .ny-mermaid-figure { padding: 8px; } }

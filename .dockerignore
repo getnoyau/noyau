@@ -1,0 +1,18 @@
+# Seuls server, runner, src, public, bin, shared, scripts et les manifestes entrent dans l'image.
+**/node_modules
+dist
+.dist-next
+.dist-old
+.data
+.noyau
+.git
+android
+ios
+desktop
+e2e
+test
+docs
+test-results
+playwright-report
+**/*.log
+**/.env*

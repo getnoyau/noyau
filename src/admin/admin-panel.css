@@ -1,0 +1,111 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Administration : page console plus large que les Réglages, mêmes jetons --ny-* pour les trois thèmes. */
+@media (min-width: 760px) {
+  .settings-page.admin-page { max-width: 1440px; }
+  .admin-page .ny-settings-body { max-width: none; }
+}
+@container (min-width: 720px) {
+  .ny-settings.ny-admin { grid-template-columns: 232px minmax(0, 1fr); }
+}
+
+/* Vue d'ensemble : tuiles cliquables qui ouvrent leur section. */
+.nyadm-overview { display: grid; gap: var(--ny-space-4); }
+/* Toutes les tuiles ont la même hauteur (grid-auto-rows: 1fr) et un contenu centré ; le détail tient sur deux lignes. */
+.nyadm-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(148px, 1fr)); grid-auto-rows: 1fr; gap: var(--ny-space-3); }
+.settings-page .ny-settings-body .nyadm-tile, .nyadm-tile { display: grid; grid-template-rows: auto auto auto 6px; align-content: center; justify-items: center; gap: 6px; min-width: 0; min-height: 128px; height: 100%; margin: 0; padding: var(--ny-space-4) var(--ny-space-3); text-align: center; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg, 12px); background: var(--ny-surface); color: var(--ny-text); text-align: left; font: inherit; }
+/* Les Réglages habillent tous les boutons (0,6,0) : la classe répétée rend aux tuiles cliquables le même rendu que les autres. */
+.settings-page .nyadm-tile.nyadm-tile.nyadm-tile.nyadm-tile.nyadm-tile.nyadm-tile { cursor: pointer; height: 100%; min-height: 128px; padding: var(--ny-space-4) var(--ny-space-3); border-radius: var(--ny-radius-lg, 12px); text-align: center; font-weight: inherit; font-size: inherit; }
+.settings-page .ny-settings-body button.nyadm-tile:hover { background: var(--ny-surface-hover); border-color: var(--ny-border-strong, var(--ny-border)); }
+.nyadm-tile-label { font-size: var(--ny-text-xs); color: var(--ny-text-muted); }
+.nyadm-tile-value { font-size: var(--ny-text-xl); font-weight: var(--ny-weight-strong); letter-spacing: -.015em; font-variant-numeric: tabular-nums; }
+.nyadm-tile small { display: -webkit-box; max-width: 100%; color: var(--ny-text-muted); font-size: var(--ny-text-xs); line-height: 1.4; min-height: 2.8em; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.nyadm-tile-value { display: flex; align-items: center; justify-content: center; min-height: 1.3em; line-height: 1.2; }
+.nyadm-tile-wait { width: 64px; height: 22px; }
+@media (max-width: 759px) {
+  .nyadm-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .nyadm-tiles > .nyadm-tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+.nyadm-tile.ok .nyadm-tile-value { color: var(--ny-state-available); }
+.nyadm-tile.live .nyadm-tile-value { color: var(--ny-state-working); }
+.nyadm-tile.warn .nyadm-tile-value { color: var(--ny-state-waiting); }
+.nyadm-tile.danger .nyadm-tile-value { color: var(--ny-state-error); }
+
+.nyadm-meter { display: block; height: 6px; border-radius: var(--ny-radius-pill); background: var(--ny-surface-raised); overflow: hidden; }
+.nyadm-meter > i { display: block; height: 100%; border-radius: inherit; background: var(--ny-accent); }
+.nyadm-tile .nyadm-meter { grid-row: 4; justify-self: stretch; width: 100%; }
+.nyadm-tile.warn .nyadm-meter > i, .nyadm-quotas li.warn .nyadm-meter > i { background: var(--ny-state-waiting); }
+.nyadm-tile.danger .nyadm-meter > i, .nyadm-quotas li.danger .nyadm-meter > i { background: var(--ny-state-error); }
+
+.nyadm-quotas { display: grid; margin: 0; padding: var(--ny-space-2) 0; list-style: none; }
+.nyadm-quotas li { display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; align-items: center; gap: var(--ny-space-4); padding: var(--ny-space-2) var(--ny-settings-pad, var(--ny-space-5)); }
+.nyadm-quotas b { font-weight: var(--ny-weight-medium); font-variant-numeric: tabular-nums; color: var(--ny-text-muted); }
+
+.nyadm-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--ny-space-3) var(--ny-space-6); margin: 0; padding: var(--ny-space-4) var(--ny-settings-pad, var(--ny-space-5)); }
+.nyadm-facts > div { min-width: 0; }
+.nyadm-facts dt { font-size: var(--ny-text-xs); color: var(--ny-text-muted); }
+.nyadm-facts dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.nyadm-facts code { font-family: var(--ny-font-mono, ui-monospace, monospace); font-size: var(--ny-text-xs); }
+
+.settings-page .ny-settings-body .nyadm-ghost { flex: none; }
+
+/* Modules de base : une ligne par module, public et interrupteur à droite. */
+.nyadm-modules { display: grid; }
+.nyadm-module { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ny-space-2) var(--ny-space-4); min-height: 60px; padding: var(--ny-space-3) var(--ny-settings-pad, var(--ny-space-5)); border-bottom: 1px solid var(--ny-border-subtle); }
+.nyadm-module:last-child { border-bottom: 0; }
+.nyadm-module > div { flex: 1 1 240px; min-width: 0; display: grid; gap: 2px; }
+.nyadm-module small { color: var(--ny-text-muted); }
+.nyadm-module .ny-menu-select { min-width: 220px; }
+.nyadm-module > .ny-switch.ny-switch { display: inline-block; width: 34px; min-width: 34px; height: 20px; padding: 0; flex: none; }
+
+/* Tentatives de connexion */
+.nyadm-check { display: inline-flex; align-items: center; gap: var(--ny-space-2); white-space: nowrap; color: var(--ny-text-muted); }
+.nyadm-attempts { display: grid; margin: 0; padding: 0; list-style: none; }
+.nyadm-attempts li { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; align-items: center; gap: var(--ny-space-3); min-height: 52px; padding: var(--ny-space-2) var(--ny-settings-pad, var(--ny-space-5)); border-bottom: 1px solid var(--ny-border-subtle); }
+.nyadm-attempts li:last-child { border-bottom: 0; }
+.nyadm-attempt-main { display: grid; gap: 2px; min-width: 0; }
+.nyadm-attempt-main strong { font-weight: var(--ny-weight-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nyadm-attempt-main small, .nyadm-attempts time { color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.nyadm-badge { justify-self: start; display: inline-flex; align-items: center; height: 22px; padding: 0 var(--ny-space-2); border-radius: var(--ny-radius-pill); font-size: var(--ny-text-2xs); font-weight: var(--ny-weight-medium); background: var(--ny-surface-raised); color: var(--ny-text-muted); }
+.nyadm-badge.ok { color: var(--ny-state-available); background: color-mix(in srgb, var(--ny-state-available) var(--ny-tint, 14%), transparent); }
+.nyadm-badge.warn { color: var(--ny-state-waiting); background: var(--ny-warning-surface); }
+.nyadm-badge.danger { color: var(--ny-state-error); background: var(--ny-error-surface); }
+.nyadm-head > .nyadm-badge { flex: none; align-self: flex-start; white-space: nowrap; }
+
+.nyadm-backup-command { display: grid; gap: var(--ny-space-2); padding: 0 var(--ny-settings-pad, var(--ny-space-5)) var(--ny-space-4); }
+.nyadm-backup-command small { color: var(--ny-text-muted); }
+.nyadm-backup-command pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.nyadm-denied { gap: var(--ny-space-2); max-width: 560px; margin: var(--ny-space-8) auto; padding: var(--ny-space-6); }
+.nyadm-denied p { margin: 0; color: var(--ny-text-muted); }
+.nyadm-denied button { justify-self: start; }
+
+@media (max-width: 759px) {
+  .nyadm-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ny-space-2); }
+  .settings-page .ny-settings-body .nyadm-tile, .nyadm-tile { min-height: 96px; padding: var(--ny-space-3); }
+  .nyadm-quotas li { grid-template-columns: 88px minmax(0, 1fr) auto; gap: var(--ny-space-3); padding-inline: var(--ny-space-4); }
+  .nyadm-module .ny-menu-select { flex: 1 1 100%; min-width: 0; order: 3; }
+  .nyadm-attempts li { grid-template-columns: minmax(0, 1fr) auto; row-gap: var(--ny-space-1); }
+  .nyadm-attempts li > .nyadm-badge { grid-column: 2; grid-row: 1; justify-self: end; }
+  .nyadm-attempts li > .nyadm-attempt-main { grid-column: 1; grid-row: 1 / span 2; }
+  .nyadm-attempts li > time { grid-column: 2; grid-row: 2; justify-self: end; }
+  .nyadm-check { white-space: normal; }
+}
+
+/* Stockage dans l'administration : marges de carte, lignes de l'arbre à plat (la règle des boutons des Réglages les encadrait), police de l'interface. */
+.nyadm-flat > .storage-details { gap: var(--ny-space-4); padding: var(--ny-settings-pad, var(--ny-space-4)); font-size: var(--ny-text-sm); }
+.nyadm-flat .storage-head { font-size: var(--ny-text-base, 14px); }
+.nyadm-flat .storage-details h4, .nyadm-flat .storage-note { color: var(--ny-text-muted); }
+.ny-admin .resources-optimize.resources-optimize.resources-optimize.resources-optimize.resources-optimize.resources-optimize.resources-optimize { height: 32px; max-width: none; padding: 0 var(--ny-space-3); font: 500 var(--ny-text-sm)/1 inherit; font-family: inherit; }
+.ny-admin .storage-row.storage-row.storage-row.storage-row.storage-row.storage-row.storage-row { min-height: 32px; padding: 2px var(--ny-space-2); border: 0; border-radius: var(--ny-radius-sm, 6px); background: transparent; color: var(--ny-text); font: inherit; font-weight: 400; text-align: left; box-shadow: none; }
+.ny-admin .storage-row.storage-row.storage-row.storage-row.storage-row.storage-row.storage-row:hover:not(:disabled) { background: var(--ny-surface-hover, color-mix(in srgb, var(--ny-text) 6%, transparent)); }
+.ny-admin .storage-row__name em { color: var(--ny-accent); border-color: var(--ny-border); }
+.ny-admin .storage-row__bar { background: var(--ny-border); }
+
+/* Téléphone : toutes les commandes de l'administration à 44 px de haut, comme le reste de l'app. */
+@media (max-width: 759px) {
+  .ny-admin.ny-admin.ny-admin.ny-admin.ny-admin.ny-admin.ny-admin :is(.ny-settings-body, .ny-m-settings-body) :is(button, input:not([type="checkbox"], [type="radio"], [type="range"]), select):not(.ny-switch) { min-height: 44px; }
+  .ny-admin .storage-row.storage-row.storage-row.storage-row.storage-row.storage-row.storage-row, .ny-admin .resources-optimize.resources-optimize.resources-optimize.resources-optimize.resources-optimize.resources-optimize.resources-optimize { min-height: 44px; }
+}
+/* Faits de l'installation en attente : une barre à la hauteur du texte, pas un tiret trompeur. */
+.nyadm-fact-wait { display: block; width: 120px; max-width: 100%; height: 14px; margin-top: 4px; }
+.nyadm-quota-wait { padding: var(--ny-space-4) var(--ny-settings-pad, var(--ny-space-4)); }

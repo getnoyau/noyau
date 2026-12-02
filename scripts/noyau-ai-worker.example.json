@@ -1,0 +1,14 @@
+{
+  "name": "PC GPU",
+  "listen": "127.0.0.1",
+  "port": 8790,
+  "tokenFile": "~/.config/noyau-ai-worker.token",
+  "comfyui": "http://127.0.0.1:8188",
+  "capabilities": {
+    "image.generate": { "type": "comfyui", "workflow": "~/noyau-workflows/flux-schnell.json", "defaults": { "width": 1024, "height": 1024, "steps": 4 } },
+    "image.edit": { "type": "comfyui", "workflow": "~/noyau-workflows/flux-kontext.json", "defaults": { "steps": 20 } },
+    "image.inpaint": { "type": "command", "command": ["~/venvs/lama/bin/python", "~/noyau-tools/lama.py", "{input}", "{mask}", "{output}"] },
+    "image.text-remove": { "type": "command", "command": ["~/venvs/lama/bin/python", "~/noyau-tools/text_remove.py", "{input}", "{output}"] },
+    "image.upscale": { "type": "command", "command": ["realesrgan-ncnn-vulkan", "-i", "{input}", "-o", "{output}", "-s", "{scale}"], "defaults": { "scale": "4" } }
+  }
+}

@@ -1,0 +1,81 @@
+{
+  "manifestVersion": 1,
+  "id": "hello",
+  "name": "Bonjour",
+  "version": "1.0.0",
+  "description": "Plugin exemple : un outil MCP qui salue, un widget compteur, un réglage, une vue en iframe et un carnet de vœux utilisable hors ligne.",
+  "author": {
+    "name": "Alex Martin"
+  },
+  "license": "MIT",
+  "noyau": ">=0.229.0",
+  "icon": "icon.svg",
+  "availability": "members",
+  "permissions": [],
+  "server": "server.js",
+  "contributes": {
+    "tools": [
+      {
+        "name": "greet",
+        "description": "Salue quelqu'un avec la formule choisie dans les réglages du plugin.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name"
+          ]
+        }
+      }
+    ],
+    "views": [
+      {
+        "id": "home",
+        "title": "Bonjour",
+        "icon": "app",
+        "nav": "sidebar",
+        "kind": "blocks"
+      },
+      {
+        "id": "card",
+        "title": "Carte de vœux",
+        "icon": "app",
+        "nav": "more",
+        "kind": "frame",
+        "entry": "ui/index.html"
+      }
+    ],
+    "widgets": [
+      {
+        "id": "counter",
+        "title": "Salutations",
+        "size": "small"
+      }
+    ],
+    "settings": [
+      {
+        "key": "greeting",
+        "label": "Formule",
+        "type": "text",
+        "default": "Bonjour"
+      }
+    ],
+    "offline": {
+      "views": [
+        "home"
+      ],
+      "actions": [
+        "greet"
+      ],
+      "collections": [
+        {
+          "name": "wishes",
+          "title": "Vœux"
+        }
+      ]
+    }
+  }
+}

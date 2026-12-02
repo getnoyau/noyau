@@ -1,0 +1,285 @@
+{
+  "id": "landing-site",
+  "version": 1,
+  "icon": "globe",
+  "level": "full",
+  "category": "launch",
+  "cover": "landing-site.webp",
+  "duration": { "fr": "2 à 3 jours", "en": "2 to 3 days", "es": "De 2 a 3 días", "de": "2 bis 3 Tage" },
+  "services": ["cloudflare"],
+  "author": "Noyau",
+  "license": "MIT",
+  "title": { "fr": "Site vitrine", "en": "Landing site", "es": "Web de presentación", "de": "Landingpage" },
+  "summary": { "fr": "Une page claire qui explique ton produit et convertit, en ligne sur ton domaine.", "en": "A clear page that explains your product and converts, live on your domain.", "es": "Una página clara que explica tu producto y convierte, publicada en tu dominio.", "de": "Eine klare Seite, die dein Produkt erklärt und überzeugt, live auf deiner Domain." },
+  "goal": { "fr": "Un site rapide avec une promesse, des preuves et un seul appel à l'action.", "en": "A fast site with a promise, proof and a single call to action.", "es": "Una web rápida con una promesa, pruebas y una única llamada a la acción.", "de": "Eine schnelle Website mit Versprechen, Belegen und einem einzigen Handlungsaufruf." },
+  "done": { "fr": "Le site répond en HTTPS sur ton domaine, l'appel à l'action fonctionne, l'audience est mesurée et les pages légales sont en ligne.", "en": "The site answers over HTTPS on your domain, the call to action works, visits are measured and the legal pages are live.", "es": "La web responde en HTTPS en tu dominio, la llamada a la acción funciona, se mide la audiencia y las páginas legales están publicadas.", "de": "Die Website antwortet per HTTPS auf deiner Domain, der Handlungsaufruf funktioniert, Besuche werden gemessen und die Rechtsseiten sind online." },
+  "stack": [
+    {
+      "label": "Cloudflare Pages",
+      "why": { "fr": "Hébergement statique gratuit, HTTPS et aperçu à chaque version.", "en": "Free static hosting, HTTPS and a preview for every version.", "es": "Alojamiento estático gratuito, HTTPS y vista previa en cada versión.", "de": "Kostenloses statisches Hosting, HTTPS und eine Vorschau für jede Version." }
+    },
+    {
+      "label": "Cloudflare Web Analytics",
+      "why": { "fr": "Mesure sans cookie, donc sans bandeau de consentement.", "en": "Cookie-free analytics, so no consent banner.", "es": "Analítica sin cookies, por tanto sin banner de consentimiento.", "de": "Statistik ohne Cookies, also ohne Einwilligungsbanner." }
+    },
+    {
+      "label": "Turnstile",
+      "why": { "fr": "Anti-spam invisible pour les formulaires.", "en": "Invisible spam protection for forms.", "es": "Antispam invisible para los formularios.", "de": "Unsichtbarer Spamschutz für Formulare." }
+    }
+  ],
+  "stages": [
+    {
+      "id": "access",
+      "title": { "fr": "Accès", "en": "Access", "es": "Accesos", "de": "Zugänge" }
+    },
+    {
+      "id": "write",
+      "title": { "fr": "Message", "en": "Message", "es": "Mensaje", "de": "Botschaft" }
+    },
+    {
+      "id": "build",
+      "title": { "fr": "Pages", "en": "Pages", "es": "Páginas", "de": "Seiten" }
+    },
+    {
+      "id": "ship",
+      "title": { "fr": "Mise en ligne", "en": "Going live", "es": "Publicación", "de": "Livegang" }
+    }
+  ],
+  "settings": [
+    {
+      "id": "dns",
+      "type": "choice",
+      "recommend": "cloudflare",
+      "question": { "fr": "Où est ton domaine ?", "en": "Where is your domain?", "es": "¿Dónde está tu dominio?", "de": "Wo liegt deine Domain?" },
+      "why": { "fr": "Avec Cloudflare, l'agent règle les DNS lui-même ; ailleurs, il te prépare les enregistrements à copier.", "en": "With Cloudflare, the agent sets the DNS itself; elsewhere, it prepares the records for you to copy.", "es": "Con Cloudflare, el agente configura el DNS él mismo; en otro sitio, te prepara los registros para copiar.", "de": "Mit Cloudflare richtet der Agent das DNS selbst ein; woanders bereitet er dir die Einträge zum Kopieren vor." },
+      "options": [
+        {
+          "id": "cloudflare",
+          "services": ["cloudflare"],
+          "label": { "fr": "Cloudflare", "en": "Cloudflare", "es": "Cloudflare", "de": "Cloudflare" }
+        },
+        {
+          "id": "elsewhere",
+          "label": { "fr": "Ailleurs, je m'en occupe", "en": "Elsewhere, I handle it", "es": "En otro sitio, me ocupo yo", "de": "Woanders, darum kümmere ich mich" }
+        }
+      ]
+    },
+    {
+      "id": "cta",
+      "type": "choice",
+      "recommend": "waitlist",
+      "question": { "fr": "Que doit faire le visiteur ?", "en": "What should the visitor do?", "es": "¿Qué debe hacer el visitante?", "de": "Was soll der Besucher tun?" },
+      "why": { "fr": "Avant le lancement, une liste d'attente mesure l'intérêt et te donne tes premiers contacts.", "en": "Before launch, a waitlist measures interest and gives you your first contacts.", "es": "Antes del lanzamiento, una lista de espera mide el interés y te da tus primeros contactos.", "de": "Vor dem Start misst eine Warteliste das Interesse und liefert dir die ersten Kontakte." },
+      "options": [
+        {
+          "id": "waitlist",
+          "label": { "fr": "S'inscrire à la liste d'attente", "en": "Join the waitlist", "es": "Apuntarse a la lista de espera", "de": "Sich auf die Warteliste setzen" }
+        },
+        {
+          "id": "contact",
+          "label": { "fr": "Me contacter", "en": "Contact me", "es": "Contactarme", "de": "Mich kontaktieren" }
+        },
+        {
+          "id": "signup",
+          "label": { "fr": "S'inscrire ou télécharger l'app", "en": "Sign up or download the app", "es": "Registrarse o descargar la app", "de": "Sich anmelden oder die App laden" }
+        }
+      ]
+    }
+  ],
+  "prerequisites": [
+    {
+      "id": "domain",
+      "title": { "fr": "Un nom de domaine", "en": "A domain name", "es": "Un nombre de dominio", "de": "Ein Domainname" }
+    },
+    {
+      "id": "company",
+      "title": { "fr": "Les informations de ta structure (nom, adresse, SIREN)", "en": "Your entity's details (name, address, company number)", "es": "Los datos de tu estructura (nombre, dirección, número de registro)", "de": "Die Angaben deines Unternehmens (Name, Adresse, Registernummer)" }
+    }
+  ],
+  "access": [
+    {
+      "id": "cloudflare",
+      "service": "Cloudflare",
+      "verify": "cloudflare",
+      "title": { "fr": "Jeton API Cloudflare", "en": "Cloudflare API token", "es": "Token API de Cloudflare", "de": "Cloudflare-API-Token" },
+      "url": "https://dash.cloudflare.com/profile/api-tokens",
+      "scopes": [
+        { "fr": "Zone › DNS : Modifier", "en": "Zone › DNS: Edit", "es": "Zone › DNS: Edit", "de": "Zone › DNS: Edit" },
+        { "fr": "Compte › Cloudflare Pages : Modifier", "en": "Account › Cloudflare Pages: Edit", "es": "Account › Cloudflare Pages: Edit", "de": "Account › Cloudflare Pages: Edit" },
+        { "fr": "Compte › D1 : Modifier", "en": "Account › D1: Edit", "es": "Account › D1: Edit", "de": "Account › D1: Edit" },
+        { "fr": "Compte › Turnstile : Modifier", "en": "Account › Turnstile: Edit", "es": "Account › Turnstile: Edit", "de": "Account › Turnstile: Edit" }
+      ],
+      "tips": { "fr": "Crée un jeton personnalisé limité à ton domaine : il ne peut rien toucher d'autre.", "en": "Create a custom token limited to your domain: it cannot touch anything else.", "es": "Crea un token personalizado limitado a tu dominio: no puede tocar nada más.", "de": "Erstelle ein eigenes Token, das auf deine Domain beschränkt ist: es kann nichts anderes anfassen." },
+      "revokeUrl": "https://dash.cloudflare.com/profile/api-tokens",
+      "fields": [
+        {
+          "name": "CLOUDFLARE_API_TOKEN",
+          "label": { "fr": "Jeton", "en": "Token", "es": "Token", "de": "Token" }
+        }
+      ]
+    }
+  ],
+  "agents": [
+    {
+      "role": "web",
+      "match": ["web", "site", "front", "landing"],
+      "title": { "fr": "Site", "en": "Website", "es": "Web", "de": "Website" },
+      "prompt": { "fr": "Tu construis le site vitrine. Positionnement, textes, pages légales et aperçu passent par « À valider » avant la mise en ligne.", "en": "You build the landing site. Positioning, copy, legal pages and preview go through the review queue before going live.", "es": "Construyes la web de presentación. Posicionamiento, textos, páginas legales y vista previa pasan por «Por validar» antes de publicarse.", "de": "Du baust die Landingpage. Positionierung, Texte, Rechtsseiten und Vorschau gehen vor dem Livegang durch die Freigabeliste." }
+    }
+  ],
+  "steps": [
+    {
+      "id": "cloudflare-key",
+      "kind": "access",
+      "stage": "access",
+      "access": "cloudflare",
+      "title": { "fr": "Jeton Cloudflare", "en": "Cloudflare token", "es": "Token de Cloudflare", "de": "Cloudflare-Token" }
+    },
+    {
+      "id": "positioning",
+      "kind": "auto",
+      "stage": "write",
+      "gate": "approve",
+      "lane": "copy",
+      "title": { "fr": "Positionnement", "en": "Positioning", "es": "Posicionamiento", "de": "Positionierung" },
+      "detail": { "fr": "Pour qui, quel problème, quelle promesse, pourquoi toi : tiré du dépôt et du README, envoyé dans « À valider ».", "en": "Who it is for, which problem, which promise, why you: drawn from the repo and README, sent to the review queue.", "es": "Para quién, qué problema, qué promesa, por qué tú: sacado del repositorio y del README, enviado a «Por validar».", "de": "Für wen, welches Problem, welches Versprechen, warum du: aus dem Repository und der README abgeleitet, in die Freigabeliste geschickt." },
+      "tips": { "fr": "Une seule cible et une seule promesse. Ce qu'on retire rend le reste lisible.", "en": "One audience and one promise. What you cut makes the rest readable.", "es": "Un solo público y una sola promesa. Lo que se quita hace legible el resto.", "de": "Eine Zielgruppe und ein Versprechen. Was du streichst, macht den Rest lesbar." }
+    },
+    {
+      "id": "copy",
+      "kind": "auto",
+      "stage": "write",
+      "gate": "approve",
+      "needs": ["positioning"],
+      "lane": "copy",
+      "title": { "fr": "Textes de la page", "en": "Page copy", "es": "Textos de la página", "de": "Texte der Seite" },
+      "detail": { "fr": "Titre, sous-titre, trois bénéfices, fonctionnement en trois temps, preuves, tarifs, FAQ et appel à l'action : envoyé dans « À valider ».", "en": "Headline, subheadline, three benefits, how it works in three steps, proof, pricing, FAQ and call to action: sent to the review queue.", "es": "Título, subtítulo, tres beneficios, funcionamiento en tres pasos, pruebas, precios, FAQ y llamada a la acción: enviado a «Por validar».", "de": "Überschrift, Unterzeile, drei Vorteile, Ablauf in drei Schritten, Belege, Preise, FAQ und Handlungsaufruf: in die Freigabeliste geschickt." },
+      "tips": { "fr": "Commente une phrase directement : l'agent renvoie une nouvelle version.", "en": "Comment right on a sentence: the agent sends back a new version.", "es": "Comenta directamente una frase: el agente devuelve una nueva versión.", "de": "Kommentiere direkt einen Satz: der Agent schickt eine neue Version." }
+    },
+    {
+      "id": "visuals",
+      "kind": "auto",
+      "stage": "write",
+      "needs": ["positioning"],
+      "lane": "design",
+      "title": { "fr": "Captures et image de partage", "en": "Screenshots and share image", "es": "Capturas e imagen para compartir", "de": "Screenshots und Teilen-Bild" },
+      "detail": { "fr": "Captures du produit en situation, image Open Graph 1200×630, favicon et icône.", "en": "Product screenshots in context, 1200×630 Open Graph image, favicon and icon.", "es": "Capturas del producto en contexto, imagen Open Graph 1200×630, favicon e icono.", "de": "Produkt-Screenshots im Einsatz, Open-Graph-Bild 1200×630, Favicon und Icon." }
+    },
+    {
+      "id": "pages",
+      "kind": "auto",
+      "stage": "build",
+      "needs": ["copy", "visuals"],
+      "lane": "build",
+      "title": { "fr": "Construire le site", "en": "Build the site", "es": "Construir la web", "de": "Die Website bauen" },
+      "detail": { "fr": "Site statique, mobile d'abord, sans dépendance lourde : moins de 100 Ko de JavaScript, images WebP, page 404.", "en": "Static site, mobile first, no heavy dependency: under 100 KB of JavaScript, WebP images, a 404 page.", "es": "Web estática, primero móvil, sin dependencias pesadas: menos de 100 KB de JavaScript, imágenes WebP, página 404.", "de": "Statische Website, mobil zuerst, ohne schwere Abhängigkeiten: unter 100 KB JavaScript, WebP-Bilder, eine 404-Seite." }
+    },
+    {
+      "id": "waitlist",
+      "kind": "auto",
+      "stage": "build",
+      "needs": ["pages", "cloudflare-key"],
+      "lane": "build",
+      "when": {
+        "cta": ["waitlist"]
+      },
+      "title": { "fr": "Liste d'attente", "en": "Waitlist", "es": "Lista de espera", "de": "Warteliste" },
+      "detail": { "fr": "Champ e-mail, confirmation par mail, inscrits stockés dans une base D1 exportable en CSV.", "en": "Email field, confirmation by mail, signups stored in an exportable D1 database (CSV).", "es": "Campo de correo, confirmación por email, inscritos guardados en una base D1 exportable a CSV.", "de": "E-Mail-Feld, Bestätigung per Mail, Anmeldungen in einer als CSV exportierbaren D1-Datenbank." }
+    },
+    {
+      "id": "contact",
+      "kind": "auto",
+      "stage": "build",
+      "needs": ["pages", "cloudflare-key"],
+      "lane": "build",
+      "when": {
+        "cta": ["contact"]
+      },
+      "title": { "fr": "Formulaire de contact", "en": "Contact form", "es": "Formulario de contacto", "de": "Kontaktformular" },
+      "detail": { "fr": "Envoi vers ta boîte, protection Turnstile invisible, accusé de réception automatique.", "en": "Delivered to your inbox, invisible Turnstile protection, automatic acknowledgement.", "es": "Envío a tu bandeja, protección Turnstile invisible, acuse de recibo automático.", "de": "Zustellung in dein Postfach, unsichtbarer Turnstile-Schutz, automatische Eingangsbestätigung." }
+    },
+    {
+      "id": "signup",
+      "kind": "auto",
+      "stage": "build",
+      "needs": ["pages"],
+      "lane": "build",
+      "when": {
+        "cta": ["signup"]
+      },
+      "title": { "fr": "Boutons vers l'inscription", "en": "Buttons to sign up", "es": "Botones hacia el registro", "de": "Buttons zur Anmeldung" },
+      "detail": { "fr": "Liens vers l'app ou les stores, marqués UTM pour savoir d'où viennent les inscrits.", "en": "Links to the app or the stores, tagged with UTM to know where signups come from.", "es": "Enlaces a la app o a las tiendas, marcados con UTM para saber de dónde vienen los registros.", "de": "Links zur App oder zu den Stores, mit UTM markiert, um zu wissen, woher die Anmeldungen kommen." }
+    },
+    {
+      "id": "legal",
+      "kind": "auto",
+      "stage": "build",
+      "gate": "approve",
+      "lane": "legal",
+      "title": { "fr": "Mentions légales et confidentialité", "en": "Legal notice and privacy policy", "es": "Aviso legal y privacidad", "de": "Impressum und Datenschutz" },
+      "detail": { "fr": "Pages remplies avec ta structure et les services utilisés, sans bandeau cookies puisque la mesure n'en pose pas : envoyé dans « À valider ».", "en": "Pages filled in with your entity and the services used, no cookie banner since the analytics sets none: sent to the review queue.", "es": "Páginas completadas con tu estructura y los servicios usados, sin banner de cookies ya que la analítica no las usa: enviado a «Por validar».", "de": "Seiten mit deinem Unternehmen und den genutzten Diensten ausgefüllt, ohne Cookie-Banner, da die Statistik keine setzt: in die Freigabeliste geschickt." }
+    },
+    {
+      "id": "preview",
+      "kind": "auto",
+      "stage": "ship",
+      "gate": "approve",
+      "needs": ["pages", "legal", "waitlist", "contact", "signup", "cloudflare-key"],
+      "lane": "build",
+      "title": { "fr": "Aperçu en ligne", "en": "Online preview", "es": "Vista previa en línea", "de": "Online-Vorschau" },
+      "detail": { "fr": "Déploiement sur Cloudflare Pages ; l'adresse d'aperçu arrive dans « À valider » avec captures bureau et téléphone.", "en": "Deployed to Cloudflare Pages; the preview address lands in the review queue with desktop and phone screenshots.", "es": "Despliegue en Cloudflare Pages; la dirección de vista previa llega a «Por validar» con capturas de escritorio y móvil.", "de": "Bereitstellung auf Cloudflare Pages; die Vorschauadresse landet mit Desktop- und Handy-Screenshots in der Freigabeliste." }
+    },
+    {
+      "id": "domain",
+      "kind": "auto",
+      "stage": "ship",
+      "needs": ["preview"],
+      "lane": "build",
+      "when": {
+        "dns": ["cloudflare"]
+      },
+      "title": { "fr": "Domaine, HTTPS et redirections", "en": "Domain, HTTPS and redirects", "es": "Dominio, HTTPS y redirecciones", "de": "Domain, HTTPS und Weiterleitungen" },
+      "detail": { "fr": "Domaine relié au projet Pages, www redirigé vers le domaine nu, HTTPS forcé.", "en": "Domain attached to the Pages project, www redirected to the bare domain, HTTPS enforced.", "es": "Dominio vinculado al proyecto Pages, www redirigido al dominio sin www, HTTPS obligatorio.", "de": "Domain mit dem Pages-Projekt verbunden, www auf die nackte Domain umgeleitet, HTTPS erzwungen." }
+    },
+    {
+      "id": "domain-manual",
+      "kind": "manual",
+      "stage": "ship",
+      "needs": ["preview"],
+      "lane": "build",
+      "when": {
+        "dns": ["elsewhere"]
+      },
+      "title": { "fr": "Pointer le domaine vers Cloudflare Pages", "en": "Point the domain at Cloudflare Pages", "es": "Apuntar el dominio a Cloudflare Pages", "de": "Die Domain auf Cloudflare Pages zeigen lassen" },
+      "detail": { "fr": "Les deux enregistrements CNAME à créer chez ton registraire sont prêts à copier.", "en": "The two CNAME records to create at your registrar are ready to copy.", "es": "Los dos registros CNAME que crear en tu registrador están listos para copiar.", "de": "Die beiden CNAME-Einträge für deinen Registrar sind zum Kopieren bereit." },
+      "tips": { "fr": "La propagation prend de quelques minutes à quelques heures ; l'agent revérifie tout seul.", "en": "Propagation takes from a few minutes to a few hours; the agent rechecks by itself.", "es": "La propagación tarda de unos minutos a unas horas; el agente vuelve a comprobar solo.", "de": "Die Verbreitung dauert von einigen Minuten bis zu einigen Stunden; der Agent prüft selbst erneut." }
+    },
+    {
+      "id": "analytics",
+      "kind": "auto",
+      "stage": "ship",
+      "needs": ["domain", "domain-manual"],
+      "lane": "build",
+      "title": { "fr": "Mesure d'audience sans cookie", "en": "Cookie-free analytics", "es": "Analítica sin cookies", "de": "Statistik ohne Cookies" },
+      "detail": { "fr": "Cloudflare Web Analytics : visites, pages, sources et clics sur l'appel à l'action.", "en": "Cloudflare Web Analytics: visits, pages, sources and clicks on the call to action.", "es": "Cloudflare Web Analytics: visitas, páginas, fuentes y clics en la llamada a la acción.", "de": "Cloudflare Web Analytics: Besuche, Seiten, Quellen und Klicks auf den Handlungsaufruf." }
+    },
+    {
+      "id": "checks",
+      "kind": "auto",
+      "stage": "ship",
+      "needs": ["analytics"],
+      "lane": "build",
+      "title": { "fr": "Contrôles avant annonce", "en": "Checks before the announcement", "es": "Comprobaciones antes del anuncio", "de": "Prüfungen vor der Ankündigung" },
+      "detail": { "fr": "Lighthouse au-dessus de 95, liens, aperçu de partage, formulaire testé de bout en bout, rendu sur trois tailles d'écran.", "en": "Lighthouse above 95, links, share preview, form tested end to end, rendering on three screen sizes.", "es": "Lighthouse por encima de 95, enlaces, vista previa al compartir, formulario probado de principio a fin, visualización en tres tamaños de pantalla.", "de": "Lighthouse über 95, Links, Teilen-Vorschau, Formular durchgängig getestet, Darstellung auf drei Bildschirmgrößen." }
+    },
+    {
+      "id": "go-live",
+      "kind": "founder",
+      "stage": "ship",
+      "needs": ["checks"],
+      "title": { "fr": "Annoncer le site", "en": "Announce the site", "es": "Anunciar la web", "de": "Die Website ankündigen" },
+      "detail": { "fr": "Messages courts prêts à copier pour tes réseaux et tes proches.", "en": "Short messages ready to copy for your networks and your circle.", "es": "Mensajes cortos listos para copiar para tus redes y tus allegados.", "de": "Kurze Nachrichten zum Kopieren für deine Netzwerke und dein Umfeld." },
+      "copy": { "fr": "Mon nouveau site est en ligne : il explique en une page ce que fait le produit. Vos retours m'aident beaucoup.", "en": "My new site is live: it explains in one page what the product does. Your feedback helps a lot.", "es": "Mi nueva web está publicada: explica en una página lo que hace el producto. Vuestros comentarios me ayudan mucho.", "de": "Meine neue Website ist online: sie erklärt auf einer Seite, was das Produkt macht. Euer Feedback hilft mir sehr." }
+    }
+  ]
+}

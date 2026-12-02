@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import React, { useEffect, useMemo, useState } from "react";
+import { AppIcon } from "./app-icon.jsx";
+import { LANGUAGE, tr, trCount } from "./i18n.js";
+
+const list = (value) => (Array.isArray(value) ? value : []);
+const KIND_ICON = { text: "note", image: "image", video: "video", file: "file" };
+const STATUS_LABEL = { pending: tr("À valider"), approved: tr("Validé"), rejected: tr("Refusé") };
+const LOCALE = { fr: "fr-FR", en: "en-US", es: "es-ES", de: "de-DE" }[LANGUAGE] || undefined;
+const when = (time) => (time ? new Date(time).toLocaleString(LOCALE, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "");
+// Kept between visits: coming back shows the last queue at once, then refreshes.
+const cache = new Map();
+
+function mediaUrl(projectId, media) {
+  if (media?.file) return `/api/projects/${encodeURIComponent(projectId)}/files/${encodeURIComponent(media.file)}?inline=1`;
+  return media?.url || "";
+}
+
+function Preview({ projectId, item }) {
+  const src = mediaUrl(projectId, item.media);
+  if (item.kind === "image" && src) return <div className="pb-rv-media"><img src={src} alt={item.title} /></div>;
+  if (item.kind === "video" && src) return <div className="pb-rv-media"><video src={src} controls preload="metadata" /></div>;
+  if (item.kind === "file" && src) return <a className="ghost pb-link pb-rv-file" href={src} target="_blank" rel="noreferrer"><AppIcon name="file" size={14} />{item.media.file || tr("Ouvrir le fichier")}</a>;
+  return null;
+}
+
+function Detail({ api, projectId, item, onSaved, onBack }) {
+  const [text, setText] = useState(item.text || "");
+  const [caption, setCaption] = useState(item.caption || "");
+  const [comment, setComment] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => { setText(item.text || ""); setCaption(item.caption || ""); setComment(""); setError(""); }, [item.id, item.updatedAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  const base = `/api/projects/${encodeURIComponent(projectId)}/reviews/${encodeURIComponent(item.id)}`;
+  const pending = item.status === "pending";
+  const dirty = text !== (item.text || "") || caption !== (item.caption || "");
+  const act = async (work) => {
+    setBusy(true); setError("");
+    try { const next = await work(); if (next?.id) onSaved(next); return next; } catch (failure) { setError(failure.message); return null; } finally { setBusy(false); }
+  };
+  // Unsaved edits are kept before a comment or a decision, so nothing typed is lost.
+  const saveFirst = () => (dirty ? api(base, { method: "PATCH", body: JSON.stringify({ text, caption }) }) : null);
+  const save = () => act(() => api(base, { method: "PATCH", body: JSON.stringify({ text, caption }) }));
+  const send = () => act(async () => { await saveFirst(); const next = await api(`${base}/comments`, { method: "POST", body: JSON.stringify({ text: comment }) }); setComment(""); return next; });
+  const decide = (decision) => act(async () => { await saveFirst(); const next = await api(`${base}/decision`, { method: "POST", body: JSON.stringify({ decision, note: comment }) }); setComment(""); return next; });
+  const revisions = list(item.revisions);
+  return <article className="pb-rv-detail" aria-label={item.title}>
+    <button type="button" className="ghost pb-back pb-rv-back" onClick={onBack}><AppIcon name="chevron" size={14} />{tr("À valider")}</button>
+    <header className="pb-rv-head">
+      <div>
+        <h3>{item.title}</h3>
+        <p className="pb-muted">{[item.createdBy?.name, when(item.createdAt), item.scheduledAt ? tr("Publication prévue : {0}", when(item.scheduledAt)) : ""].filter(Boolean).join(" · ")}</p>
+      </div>
+      <span className={`pb-chip pb-rv-status ${item.status}`}>{STATUS_LABEL[item.status]}</span>
+    </header>
+    <Preview projectId={projectId} item={item} />
+    <label className="pb-rv-field"><span>{tr("Texte")}</span>
+      <textarea rows={item.kind === "text" ? 8 : 4} value={text} readOnly={!pending} onChange={(event) => setText(event.target.value)} />
+    </label>
+    {(item.kind !== "text" || item.caption) && <label className="pb-rv-field"><span>{tr("Légende")}</span>
+      <textarea rows={2} value={caption} readOnly={!pending} onChange={(event) => setCaption(event.target.value)} />
+    </label>}
+    {pending && dirty && <div className="pb-rv-save"><button type="button" className="ghost" disabled={busy} onClick={() => { setText(item.text || ""); setCaption(item.caption || ""); }}>{tr("Annuler")}</button><button type="button" className="primary" disabled={busy} onClick={save}>{tr("Enregistrer")}</button></div>}
+    {revisions.length > 0 && <details className="pb-rv-revisions">
+      <summary>{trCount(revisions.length, "{0} version précédente", "{0} versions précédentes")}</summary>
+      <ol>{revisions.slice().reverse().map((revision, index) => <li key={`${revision.at}-${index}`}><small className="pb-muted">{when(revision.at)}{revision.by ? ` · ${revision.by}` : ""}</small><p>{revision.text || "—"}</p>{revision.caption ? <p className="pb-muted">{revision.caption}</p> : null}</li>)}</ol>
+    </details>}
+    <section className="pb-rv-comments" aria-label={tr("Commentaires")}>
+      <h4>{tr("Commentaires")}</h4>
+      {list(item.comments).length === 0 ? <p className="pb-muted">{tr("Aucun commentaire. L'agent reçoit chacun et le marque appliqué.")}</p>
+        : <ul>{item.comments.map((entry) => <li key={entry.id}>
+          <header><strong>{entry.author?.kind === "agent" ? entry.author.name || tr("Agent") : entry.author?.name || tr("Toi")}</strong><small className="pb-muted">{when(entry.at)}</small>{entry.appliedAt && <span className="pb-chip pb-rv-applied"><AppIcon name="check" size={12} />{tr("Appliqué")}</span>}</header>
+          <p>{entry.text}</p>
+        </li>)}</ul>}
+      {pending && <div className="pb-rv-compose">
+        <textarea rows={2} aria-label={tr("Commentaire")} placeholder={tr("Un retour pour l'agent…")} value={comment} onChange={(event) => setComment(event.target.value)} />
+        <button type="button" className="ghost" disabled={busy || !comment.trim()} onClick={send}>{tr("Commenter")}</button>
+      </div>}
+    </section>
+    {error && <p className="pb-error" role="alert">{error}</p>}
+    {pending ? <footer className="pb-rv-actions">
+      <button type="button" className="ghost" disabled={busy} onClick={() => decide("reject")}><AppIcon name="close" size={14} />{tr("Refuser")}</button>
+      <button type="button" className="primary" disabled={busy} onClick={() => decide("approve")}><AppIcon name="check" size={14} />{tr("Valider")}</button>
+    </footer> : <p className="pb-muted">{tr("{0} le {1}.", STATUS_LABEL[item.status], when(item.decidedAt))}</p>}
+  </article>;
+}
+
+export default function ReviewQueue({ api, project, focus, onBack, onChanged }) {
+  const [items, setItems] = useState(() => cache.get(project.id) || null);
+  const [filter, setFilter] = useState("pending");
+  const [selected, setSelected] = useState(focus || null);
+  const [error, setError] = useState("");
+  const base = `/api/projects/${encodeURIComponent(project.id)}/reviews`;
+  useEffect(() => {
+    api(base).then((reply) => { cache.set(project.id, list(reply.items)); setItems(list(reply.items)); }).catch((failure) => setError(failure.message));
+  }, [api, base, project.id]);
+  const shown = useMemo(() => list(items).filter((item) => (filter === "pending" ? item.status === "pending" : item.status !== "pending")), [items, filter]);
+  const counts = { pending: list(items).filter((item) => item.status === "pending").length, decided: list(items).filter((item) => item.status !== "pending").length };
+  const current = list(items).find((item) => item.id === selected) || null;
+  // The first pending item opens by default on a wide screen; the phone shows the list first.
+  const active = current || (typeof window !== "undefined" && window.matchMedia?.("(min-width: 760px)").matches ? shown[0] : null);
+  const onSaved = (next) => {
+    const merged = list(items).map((item) => (item.id === next.id ? next : item));
+    cache.set(project.id, merged); setItems(merged);
+    if (next.status !== "pending") { setSelected(null); onChanged?.(); }
+  };
+  return <div className="pb-rv">
+    <button type="button" className="ghost pb-back" onClick={onBack}><AppIcon name="chevron" size={14} />{tr("Playbooks")}</button>
+    <header className="pb-run-head">
+      <div>
+        <h2>{tr("À valider")}</h2>
+        <p className="pb-muted">{tr("Ce que les agents ont préparé : relis, corrige, commente, puis valide ou refuse.")}</p>
+      </div>
+      <nav className="pb-filters" aria-label={tr("Filtre")}>
+        <button type="button" className={filter === "pending" ? "active" : ""} onClick={() => { setFilter("pending"); setSelected(null); }}>{tr("En attente ({0})", counts.pending)}</button>
+        <button type="button" className={filter === "decided" ? "active" : ""} onClick={() => { setFilter("decided"); setSelected(null); }}>{tr("Tranchés ({0})", counts.decided)}</button>
+      </nav>
+    </header>
+    {error && <p className="pb-error" role="alert">{error}</p>}
+    {items === null ? <div className="pb-rv-layout"><div className="pb-panel pb-skeleton" aria-busy="true" /><div className="pb-panel pb-skeleton" aria-busy="true" /></div>
+      : !shown.length ? <section className="pb-panel"><p className="pb-muted">{filter === "pending" ? tr("Rien à valider pour l'instant : les agents déposeront ici posts, vidéos et textes avant publication.") : tr("Aucun élément tranché.")}</p></section>
+        : <div className={`pb-rv-layout ${active ? "has-detail" : ""}`}>
+          <ul className="pb-rv-list" aria-label={tr("Éléments")}>{shown.map((item) => {
+            const open = list(item.comments).filter((entry) => entry.author?.kind === "founder" && !entry.appliedAt).length;
+            return <li key={item.id}><button type="button" className={active?.id === item.id ? "active" : ""} aria-current={active?.id === item.id ? "true" : undefined} onClick={() => setSelected(item.id)}>
+              <span className="pb-todo-icon"><AppIcon name={KIND_ICON[item.kind] || "note"} size={14} /></span>
+              <span className="pb-todo-text"><strong>{item.title}</strong><small>{[item.createdBy?.name, item.status === "pending" ? when(item.updatedAt) : STATUS_LABEL[item.status], open ? trCount(open, "{0} retour en cours", "{0} retours en cours") : ""].filter(Boolean).join(" · ")}</small></span>
+            </button></li>;
+          })}</ul>
+          {active && <Detail key={active.id} api={api} projectId={project.id} item={active} onSaved={onSaved} onBack={() => setSelected(null)} />}
+        </div>}
+  </div>;
+}

@@ -1,0 +1,36 @@
+
+ ▀▀█  v1.7.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+
+ fd not found. Downloading...
+ ripgrep not found. Downloading...
+ Warning: Failed to download ripgrep: Download failed with HTTP 618:
+ https://github.com/BurntSushi/ripgrep/releases/download/16.0.0/ripgrep-16.0.0-x86_64-unknown-linux-musl.tar.gz
+ fd installed to
+ ~/.pi/agent/bin/fd
+
+ Warning: No models available. Use /login to log into a provider via OAuth or API key. See:
+
+ ~/.npm-global/lib/node_modules/@earendil
+ -works/pi-coding-agent/docs/providers.md
+
+ ~/.npm-global/lib/node_modules/@earendil
+ -works/pi-coding-agent/docs/models.md
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+hi, reply with just the word ok
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/projects/pi
+0.0%/0 (auto)                                                                                                    unknown

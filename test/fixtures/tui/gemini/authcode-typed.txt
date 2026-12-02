@@ -1,0 +1,31 @@
+Please visit the following URL to authorize the application:
+
+https://accounts.google.com/o/oauth2/v2/auth?client_id=REDACTED&code_challenge=REDACTED&state=REDACTED
+Enter the authorization code: hi, reply with just the word ok
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

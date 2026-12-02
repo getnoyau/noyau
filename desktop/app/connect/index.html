@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Noyau</title>
+  <link rel="stylesheet" href="connect.css">
+</head>
+<body>
+  <main>
+    <img class="logo" src="../build/icon.png" alt="" width="72" height="72">
+    <h1 data-t="title">Connexion à Noyau</h1>
+    <p class="lead" data-t="lead">L'app s'ouvre sur ton serveur Noyau : celui de cette machine, de WSL2 ou d'un autre ordinateur.</p>
+    <p id="error" class="error" hidden></p>
+
+    <section id="local" class="card" hidden>
+      <div>
+        <strong id="local-title"></strong>
+        <small id="local-hint" data-t="localHint">Cherche Noyau sur le port 4242 de cette machine.</small>
+      </div>
+      <div class="row">
+        <button id="discover" type="button" data-t="discover">Rechercher</button>
+        <button id="start" type="button" class="primary"></button>
+      </div>
+    </section>
+
+    <form id="form" class="card">
+      <label for="server" data-t="other">Autre serveur</label>
+      <div class="row">
+        <input id="server" type="text" inputmode="url" autocomplete="url" spellcheck="false" placeholder="https://mon-pc.tailnet.ts.net:4242" required>
+        <button type="submit" class="primary" data-t="connect">Se connecter</button>
+      </div>
+      <small data-t="otherHint">Tailscale, réseau local ou adresse publique. Un certificat auto-signé est demandé une fois, puis épinglé.</small>
+    </form>
+
+    <section id="recent-wrap" class="card" hidden>
+      <strong data-t="recent">Serveurs récents</strong>
+      <ul id="recent"></ul>
+    </section>
+
+    <p id="status" class="status" role="status"></p>
+    <footer id="version"></footer>
+  </main>
+  <script src="connect.js"></script>
+</body>
+</html>

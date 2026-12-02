@@ -1,0 +1,172 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Accueil de bureau (≥ 760 px) selon docs/design-brief.md : surfaces plates séparées par des bordures fines,
+   un seul rayon, aucune taille de texte sous 11 px, actions secondaires révélées au survol. Le téléphone reste à Parité·mobile. */
+@media (min-width: 760px) {
+  .dashboard { max-width: 1240px; margin-inline: auto; padding: var(--ny-space-8) var(--ny-space-8) var(--ny-space-8); font-family: var(--ny-font-sans); }
+
+  /* En-tête de page : salut, météo, système */
+  .dashboard .hero-row { align-items: center; margin-bottom: var(--ny-space-6); gap: var(--ny-space-6); }
+  .dashboard .eyebrow { font-size: var(--ny-text-2xs); letter-spacing: .08em; font-weight: var(--ny-weight-medium); color: var(--ny-text-faint); margin-bottom: var(--ny-space-1); text-transform: uppercase; }
+  .dashboard .hero-row h1 { font-size: var(--ny-text-2xl); letter-spacing: -.02em; font-weight: var(--ny-weight-strong); margin: 0; }
+  .dashboard .hero-title { column-gap: var(--ny-space-3); align-items: center; }
+  .dashboard .hero-title > :not(h1) { font-family: var(--ny-font-sans) !important; font-size: var(--ny-text-xs) !important; color: var(--ny-text-muted); background: transparent; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-pill); padding: 3px 10px; height: 26px; display: inline-flex; align-items: center; gap: 6px; box-shadow: none; }
+  .dashboard .hero-title > :not(h1) * { font-family: inherit !important; font-size: inherit !important; letter-spacing: 0 !important; }
+  .dashboard .system-controls { gap: var(--ny-space-2); }
+  .dashboard .system-state strong { font-size: var(--ny-text-xs); font-weight: var(--ny-weight-medium); }
+  .dashboard .system-state small, .dashboard .system-controls small { font-size: var(--ny-text-2xs); color: var(--ny-text-faint); }
+  .dashboard .system-controls button { background: transparent; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); box-shadow: none; min-height: 36px; transition: background var(--ny-duration) var(--ny-ease); }
+  .dashboard .system-controls button:hover { background: var(--ny-surface-hover); }
+  .dashboard .system-controls strong { font-size: var(--ny-text-xs); font-weight: var(--ny-weight-medium); color: var(--ny-text); }
+
+  /* Cartes communes */
+  .dashboard .metrics article, .dashboard .panel {
+    background: var(--ny-surface); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-xl);
+    backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none;
+  }
+  .dashboard .metrics { gap: var(--ny-space-3); margin-bottom: var(--ny-space-3); grid-template-columns: minmax(300px, 1fr) minmax(0, 2fr); }
+  .dashboard .metrics article { min-height: 0; padding: var(--ny-space-5); }
+  .dashboard .metric-symbol { display: none; }
+  .dashboard .metrics small, .dashboard .quota-title { font-family: var(--ny-font-sans); font-size: var(--ny-text-2xs); letter-spacing: .06em; font-weight: var(--ny-weight-medium); color: var(--ny-text-faint); text-transform: uppercase; }
+
+  /* Agents actifs : un chiffre, une répartition en ligne */
+  .dashboard .active-agents-data { gap: var(--ny-space-4); align-items: stretch; }
+  .dashboard .active-total-block { background: transparent; border: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+  .dashboard .active-total { font: var(--ny-weight-strong) 40px/1 var(--ny-font-sans) !important; letter-spacing: -.03em; color: var(--ny-text); }
+  .dashboard .active-total-block em { font-style: normal; font-family: var(--ny-font-sans); font-size: var(--ny-text-xs); color: var(--ny-text-muted); letter-spacing: 0; text-transform: none; margin-top: var(--ny-space-1); }
+  .dashboard .agent-breakdown { gap: 0; border-left: 1px solid var(--ny-border); padding-left: var(--ny-space-4); display: grid; grid-template-columns: 1fr; }
+  .dashboard .agent-breakdown span { background: transparent; border: 0; padding: 3px 0; min-height: 0; display: flex; flex-direction: row; justify-content: space-between; align-items: baseline; gap: var(--ny-space-3); }
+  .dashboard .agent-breakdown b { order: 2; font: var(--ny-weight-medium) var(--ny-text-sm)/1.4 var(--ny-font-mono); color: var(--ny-text); font-variant-numeric: tabular-nums; }
+  .dashboard .agent-breakdown em { order: 1; font-style: normal; font-family: var(--ny-font-sans); font-size: var(--ny-text-xs); color: var(--ny-text-muted); letter-spacing: 0; text-transform: none; }
+  .dashboard .active-agents-footer { border-top: 1px solid var(--ny-border); margin-top: var(--ny-space-4); padding-top: var(--ny-space-3); }
+  .dashboard .active-agents-footer, .dashboard .active-agents-footer * { font-family: var(--ny-font-sans) !important; font-size: var(--ny-text-xs) !important; color: var(--ny-text-muted); letter-spacing: 0; text-transform: none; }
+
+  /* Quotas : jauges fines, libellés lisibles */
+  .dashboard .quota-metric .quota-providers { gap: var(--ny-space-4); }
+  .dashboard .quota-metric .quota-providers > div > span:first-child, .dashboard .quota-account-heading { font-family: var(--ny-font-sans); font-size: var(--ny-text-xs) !important; color: var(--ny-text-muted); letter-spacing: 0; text-transform: none; }
+  .dashboard .quota-metric .quota-providers .quota-dial > span { font: var(--ny-weight-medium) var(--ny-text-xs)/1.3 var(--ny-font-sans); color: var(--ny-text); }
+  .dashboard .quota-metric .quota-providers .quota-dial > em { font-family: var(--ny-font-sans); font-size: var(--ny-text-2xs); color: var(--ny-text-faint); }
+  .dashboard .quota-refresh { border-radius: var(--ny-radius-md); border-color: var(--ny-border); background: transparent; color: var(--ny-text-muted); }
+
+  /* Panneaux (Ressources, Agents actifs) */
+  .dashboard .panel { margin-bottom: var(--ny-space-3); overflow: hidden; }
+  .dashboard .panel-head { padding: var(--ny-space-4) var(--ny-space-5); border-bottom: 1px solid var(--ny-border); }
+  .dashboard .panel-head h3 { font-size: var(--ny-text-md); font-weight: var(--ny-weight-strong); letter-spacing: -.005em; }
+  .dashboard .panel-head p { font-size: var(--ny-text-xs); color: var(--ny-text-faint); margin-top: 2px; }
+  .dashboard .panel-head button, .dashboard .agent-sort-switcher { font-size: var(--ny-text-xs); border-radius: var(--ny-radius-md); }
+  .dashboard .agent-sort-switcher { background: transparent; border: 1px solid var(--ny-border); padding: 2px; gap: 2px; }
+  .dashboard .agent-sort-switcher button { border: 0; background: transparent; color: var(--ny-text-muted); border-radius: var(--ny-radius-sm); min-height: 26px; padding: 0 10px; box-shadow: none; }
+  .dashboard .agent-sort-switcher button.active, .dashboard .agent-sort-switcher button[aria-pressed="true"] { background: var(--ny-surface-active); color: var(--ny-text); }
+
+  /* Grille d'agents : lignes calmes, une seule teinte par état */
+  .dashboard .agent-grid { gap: 0; background: transparent; }
+  .dashboard .agent-grid > .agent-card { background: transparent; border-right: 1px solid var(--ny-border); border-bottom: 1px solid var(--ny-border); backdrop-filter: none; -webkit-backdrop-filter: none; min-height: 0; transition: background var(--ny-duration) var(--ny-ease); }
+  .dashboard .agent-grid > .agent-card:hover { background: var(--ny-surface-hover); }
+  .dashboard .agent-card-open { padding: var(--ny-space-4) var(--ny-space-5); gap: var(--ny-space-3); align-items: flex-start; }
+  .dashboard .agent-card-open > :first-child { width: 32px; height: 32px; min-width: 32px; font-size: var(--ny-text-sm); border-radius: var(--ny-radius-lg); }
+  .dashboard .agent-card .agent-info strong { font-size: var(--ny-text-md); font-weight: var(--ny-weight-medium); gap: 6px; }
+  .dashboard .agent-card .assistant-chip { display: none; }
+  .dashboard .agent-card .agent-desc-btn { opacity: 0; transition: opacity var(--ny-duration) var(--ny-ease); }
+  .dashboard .agent-card:hover .agent-desc-btn, .dashboard .agent-card .agent-desc-btn:focus-visible { opacity: .7; }
+  .dashboard .agent-card .agent-info small { font-size: var(--ny-text-sm); color: var(--ny-text-muted); margin-top: 2px; }
+  .dashboard .agent-card .agent-desc-sub { color: var(--ny-text-faint); }
+  .dashboard .agent-card .agent-info em { font-style: normal; font-size: var(--ny-text-xs); color: var(--ny-text-faint); margin-top: var(--ny-space-2); }
+  .dashboard .agent-card .open-arrow { opacity: 0; color: var(--ny-text-faint); transition: opacity var(--ny-duration) var(--ny-ease); }
+  .dashboard .agent-card:hover .open-arrow { opacity: 1; }
+  /* Hidden actions must not catch clicks meant for the title; once shown, the title makes room for them. */
+  .dashboard .agent-card-actions { pointer-events: none; }
+  .dashboard .agent-card:is(:hover, :focus-within) .agent-card-actions { pointer-events: auto; }
+  .dashboard .agent-card:is(:hover, :focus-within):has(.agent-card-actions) .agent-info strong { padding-right: 104px; }
+  .dashboard .agent-card-actions { opacity: 0; transition: opacity var(--ny-duration) var(--ny-ease); }
+  .dashboard .agent-card:hover .agent-card-actions, .dashboard .agent-card:focus-within .agent-card-actions { opacity: 1; }
+  .dashboard .agent-card-actions button { background: var(--ny-surface-raised); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); color: var(--ny-text-muted); font-size: var(--ny-text-2xs); }
+  /* Favori : une étoile discrète devant le nom ; le bouton n'apparaît qu'au survol. */
+  .dashboard .agent-card .favorite-star { color: var(--ny-state-waiting); font-size: var(--ny-text-xs); margin: 0; line-height: 1; align-self: center; }
+  .dashboard .agent-card-favorite.active { color: var(--ny-state-waiting); }
+  .dashboard .agent-card .agent-state-dot { width: 6px; height: 6px; }
+}
+
+@media (min-width: 760px) {
+  .dashboard .agent-card .agent-desc-line, .dashboard .agent-card .agent-desc-text, .dashboard .agent-card .agent-desc-sub { font-size: var(--ny-text-sm); }
+  .dashboard .quota-metric .quota-providers > div > :first-child,
+  .dashboard .quota-metric .quota-providers > div > :first-child > span { font-family: var(--ny-font-sans) !important; font-size: var(--ny-text-xs) !important; font-weight: var(--ny-weight-medium); letter-spacing: 0; text-transform: none; color: var(--ny-text-muted); }
+  .dashboard .resources-summary, .dashboard .resources-summary * { font-family: var(--ny-font-sans); }
+  .dashboard .resources-summary { font-size: var(--ny-text-xs); color: var(--ny-text-muted); }
+  .dashboard .resources-optimize { font-family: var(--ny-font-sans); font-size: var(--ny-text-xs); border-radius: var(--ny-radius-md); border-color: var(--ny-border); background: transparent; color: var(--ny-text-muted); }
+}
+
+/* Accueil aéré (retour Noyau, étape 3) : moins de cadres, la typographie porte la hiérarchie. */
+@media (min-width: 760px) {
+  .dashboard .hero-row { margin-bottom: var(--ny-space-8); }
+  .dashboard .hero-title > :not(h1) { border: 0; padding: 0; height: auto; color: var(--ny-text-muted); }
+  .dashboard .hero-title > :not(h1) small { display: none; }
+  .dashboard .system-controls button { border-color: transparent; }
+  .dashboard .system-controls button:hover { border-color: var(--ny-border); }
+
+  /* Bandeau de chiffres : sans cadre, deux colonnes séparées par un filet. */
+  .dashboard .metrics { gap: 0; margin-bottom: var(--ny-space-6); padding-bottom: var(--ny-space-6); border-bottom: 1px solid var(--ny-border); }
+  .dashboard .metrics article { background: transparent; border: 0; border-radius: 0; padding: 0 var(--ny-space-8) 0 0; }
+  .dashboard .metrics article + article { border-left: 1px solid var(--ny-border); padding: 0 0 0 var(--ny-space-8); }
+  .dashboard .active-agents-footer { border-top: 0; margin-top: var(--ny-space-2); padding-top: 0; justify-content: flex-start !important; }
+
+  /* Quotas en ligne compacte : libellé, pourcentage sur barre fine, échéance. */
+  .dashboard .quota-metric .quota-providers { grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: var(--ny-space-5); margin-top: var(--ny-space-3); }
+  .dashboard .quota-metric .quota-dials { flex-direction: column; align-items: stretch; gap: var(--ny-space-2); margin-top: var(--ny-space-2); }
+  .dashboard .quota-metric .quota-dial { width: auto; min-width: 0; display: grid; grid-template-columns: 22px minmax(36px, 1fr) minmax(0, auto); align-items: end; justify-items: stretch; gap: var(--ny-space-2); }
+  .dashboard .quota-metric .quota-dial > span { order: 0; font: var(--ny-weight-medium) var(--ny-text-xs)/1.4 var(--ny-font-sans); color: var(--ny-text-muted); }
+  .dashboard .quota-metric .quota-ring { order: 1; width: auto; height: auto; place-items: start; border-radius: 0; padding-bottom: 7px; background: linear-gradient(to right, var(--ring-color) calc(var(--quota) * 1%), var(--ny-border) 0) left bottom / 100% 3px no-repeat; }
+  .dashboard .quota-metric .quota-ring::after { display: none; }
+  .dashboard .quota-metric .quota-ring strong { font: var(--ny-weight-medium) var(--ny-text-sm)/1.2 var(--ny-font-mono); font-variant-numeric: tabular-nums; color: var(--ny-text); }
+  .dashboard .quota-metric .quota-dial > em { order: 2; max-width: none; font: var(--ny-text-2xs)/1.4 var(--ny-font-sans); color: var(--ny-text-faint); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .dashboard .quota-metric .quota-ring { --ring-color: var(--ny-accent); }
+  .dashboard .quota-metric .quota-ring.warning { --ring-color: var(--ny-state-waiting); }
+  .dashboard .quota-metric .quota-ring.critical { --ring-color: var(--ny-state-error); }
+
+  /* Ressources : une ligne repliée sans cadre. */
+  .dashboard .resources-panel { background: transparent; border: 0; border-radius: 0; margin-bottom: var(--ny-space-6); }
+  .dashboard .resources-summary { padding: 0; }
+  .dashboard .resource-gauges > * { background: transparent; border: 0; box-shadow: none; }
+  .dashboard .resources-optimize { border-color: transparent; }
+  .dashboard .resources-optimize:hover { border-color: var(--ny-border); }
+
+  /* Agents : titre de section libre, grille ouverte, filets horizontaux seulement. */
+  .dashboard .agents-panel { background: transparent; border: 0; border-radius: 0; overflow: visible; }
+  .dashboard .agents-panel .panel-head { padding: 0 0 var(--ny-space-3); border-bottom: 0; }
+  .dashboard .agents-panel .panel-head h3 { font-size: var(--ny-text-lg); }
+  .dashboard .agent-grid { column-gap: var(--ny-space-6); border-top: 1px solid var(--ny-border); }
+  .dashboard .agent-grid > .agent-card { border-right: 0; border-radius: var(--ny-radius-lg); }
+  .dashboard .agent-grid > .agent-card:hover { border-bottom-color: transparent; }
+  .dashboard .agent-card-open { padding-inline: var(--ny-space-3); }
+}
+
+/* Finition (Parité·design) : bouton primaire, bascule de tri lisible, titres sur l'échelle --ny-text-*. Château inchangé. */
+@media (min-width: 760px) {
+  .dashboard .panel-head-actions { gap: var(--ny-space-3); }
+  .dashboard .panel-head-actions > .ghost {
+    display: inline-flex; align-items: center; justify-content: center; gap: var(--ny-space-1);
+    min-height: 32px; height: 32px; padding: 0 var(--ny-space-4);
+    border: 1px solid transparent; border-radius: var(--ny-radius-md);
+    background: var(--ny-accent); color: var(--ny-accent-contrast); box-shadow: none;
+    font: var(--ny-weight-medium) var(--ny-text-sm)/1 var(--ny-font-sans); letter-spacing: 0; white-space: nowrap;
+    transition: background var(--ny-duration) var(--ny-ease);
+  }
+  .dashboard .panel-head-actions > .ghost:hover { background: color-mix(in srgb, var(--ny-accent) 88%, var(--ny-text)); color: var(--ny-accent-contrast); }
+  .dashboard .panel-head-actions > .ghost:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 2px; }
+
+  .dashboard .agent-sort-switcher { display: inline-flex; align-items: center; height: 32px; padding: 1px; gap: 1px; border-radius: var(--ny-radius-md); }
+  .dashboard .agent-sort-switcher button { min-height: 28px; height: 28px; padding: 0 var(--ny-space-3); font: var(--ny-weight-medium) var(--ny-text-sm)/1 var(--ny-font-sans); letter-spacing: 0; }
+  .dashboard .agent-sort-switcher button:hover { background: var(--ny-surface-hover); color: var(--ny-text); }
+  .dashboard .agent-sort-switcher button:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 1px; }
+
+  .dashboard .hero-row h1 { font-size: var(--ny-text-2xl); line-height: 1.15; letter-spacing: -.02em; font-weight: var(--ny-weight-strong); }
+  .dashboard .agents-panel .panel-head h3 { margin: 0; font-size: var(--ny-text-lg); line-height: 1.3; font-weight: var(--ny-weight-strong); letter-spacing: -.01em; }
+  .dashboard .panel-head p { font-size: var(--ny-text-xs); }
+  .dashboard .agent-card .agent-info strong { font-size: var(--ny-text-md); line-height: 1.35; }
+  .dashboard .agent-group-title strong { font-size: var(--ny-text-md); font-weight: var(--ny-weight-medium); color: var(--ny-text); }
+  .dashboard .agent-group-count { font-size: var(--ny-text-xs); color: var(--ny-text-faint); }
+}
+
+/* Délais de renouvellement des quotas : en casse normale, pas en capitales comme les autres légendes. */
+.dashboard .metrics .quota-board-window small { text-transform: none; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.quota-board-row.is-clickable, .mobile-home-quotas > article.is-clickable { cursor: pointer; }
+.quota-board-row.is-clickable:active, .mobile-home-quotas > article.is-clickable:active { background: color-mix(in srgb, var(--ny-accent, #7cc48c) 12%, transparent); }
+.quota-board-row.is-clickable:focus-visible, .mobile-home-quotas > article.is-clickable:focus-visible { outline: 2px solid var(--ny-accent, #7cc48c); outline-offset: -2px; }

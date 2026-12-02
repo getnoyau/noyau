@@ -1,0 +1,49 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.task-type-pill { background: color-mix(in srgb, var(--muted) 14%, transparent); color: var(--muted); }
+.task-type-pill.type-bug { background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red); }
+.task-type-pill.type-feature { background: color-mix(in srgb, var(--blue) 14%, transparent); color: var(--blue); }
+button.todo-pill-badge.task-agent-pill { justify-content: flex-start; min-width: 0; max-width: 160px; border: 0; font-family: inherit; cursor: pointer; background: color-mix(in srgb, var(--violet) 16%, transparent); color: var(--violet); }
+button.todo-pill-badge.task-agent-pill:disabled { cursor: default; opacity: 0.7; }
+.todo-pill-badge.task-branch-pill { justify-content: flex-start; min-width: 0; max-width: 180px; overflow: hidden; font-family: var(--font-mono); font-weight: 500; background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--muted); }
+:is(.task-branch-pill, .task-agent-pill) > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+a.task-pr-pill { text-decoration: none; }
+.task-pr-pill { background: color-mix(in srgb, var(--green) 14%, transparent); color: var(--green); }
+.task-pr-pill.pr-merged { background: color-mix(in srgb, var(--violet) 16%, transparent); color: var(--violet); }
+.task-pr-pill.pr-closed { background: color-mix(in srgb, var(--red) 12%, transparent); color: var(--red); }
+.task-pr-pill.pr-draft { background: color-mix(in srgb, var(--muted) 14%, transparent); color: var(--muted); }
+.task-stale-pill { background: color-mix(in srgb, var(--orange) 14%, transparent); color: var(--orange); }
+.todo-ref-pill.task-key-pill { font-weight: 700; letter-spacing: 0.02em; }
+
+.task-proposal { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 8px; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--green) 35%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--green) 8%, transparent); }
+.task-proposal-text { display: grid; gap: 2px; min-width: 0; font-size: 12px; }
+.task-proposal-text small { color: var(--muted); overflow-wrap: anywhere; }
+.task-proposal-actions { display: inline-flex; gap: 6px; }
+.task-proposal-actions button { min-height: 32px; padding: 0 12px; border-radius: 6px; font-size: 12px; }
+
+.task-settings-wrap { position: relative; }
+.task-settings { position: absolute; z-index: 40; top: calc(100% + 6px); right: 0; width: min(340px, calc(100vw - 24px)); display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); box-shadow: 0 12px 32px rgb(0 0 0 / 0.28); text-align: left; max-height: calc(100vh - 160px); overflow: auto; }
+.task-settings header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.task-settings-close { width: 32px; height: 32px; padding: 0; border-radius: 6px; font-size: 18px; line-height: 1; }
+.task-settings label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+.task-settings :is(select, input) { width: 100%; height: 36px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 13px; }
+.task-settings fieldset { display: grid; gap: 10px; margin: 0; padding: 12px 0 0; border: 0; border-top: 1px solid var(--line); }
+.task-settings legend { float: left; width: 100%; padding: 0; font-size: 12px; font-weight: 600; color: var(--text); }
+.task-jira { display: grid; gap: 10px; }
+.task-jira-title { font-size: 12px; color: var(--muted); }
+.task-jira-line { margin: 0; font-size: 13px; color: var(--text); overflow-wrap: anywhere; }
+.task-jira-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.task-jira-actions button { min-height: 32px; padding: 0 12px; }
+a.todo-pill-badge.task-jira-pill { color: #2684ff; background: color-mix(in srgb, #2684ff 14%, transparent); text-decoration: none; }
+a.todo-pill-badge.task-jira-pill.has-error { color: var(--red); background: color-mix(in srgb, var(--red) 14%, transparent); }
+.task-settings-hint { margin: 0; font-size: 11px; line-height: 1.45; color: var(--muted); }
+.task-settings-error { margin: 0; font-size: 12px; color: var(--red); }
+@media (max-width: 800px) {
+  :is(.task-proposal-actions, .task-jira-actions) button { min-height: 40px; }
+  /* 22 px pills with a 40 px touch area, like the *N reference. */
+  :is(.task-agent-pill, a.task-pr-pill, a.task-jira-pill) { position: relative; overflow: visible; }
+  :is(.task-agent-pill, a.task-pr-pill, a.task-jira-pill)::before { content: ""; position: absolute; inset: -9px 0; }
+  .task-settings-close { width: 40px; height: 40px; }
+  /* Bottom sheet: the dock steps aside like for the other sheets. */
+  body:has(.task-settings) .ny-dock { transform: translateY(110%); opacity: 0; pointer-events: none; }
+  .task-settings { position: fixed; top: auto; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); width: auto; max-height: 75vh; overflow: auto; }
+}

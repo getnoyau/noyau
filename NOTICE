@@ -1,0 +1,28 @@
+Noyau
+Copyright (C) the Noyau authors (see the official repository).
+
+Noyau is licensed under the GNU Affero General Public License version 3 only
+(see LICENSE), with the following additional terms, under section 7 of that
+license.
+
+Additional terms (AGPL-3.0, section 7)
+
+1. Attribution (section 7(b)). Every copy of the Program and every work based
+   on it that has an interactive user interface must keep displaying, as part
+   of its Appropriate Legal Notices, the attribution "Powered by Noyau" (or its
+   translation in the language of the interface), linked to the source code of
+   the version being run. The attribution must appear on the sign-in screen
+   and in the "About" or "Settings" section, in a legible size, and must not
+   be hidden, obscured or removed.
+
+2. Origin (section 7(c)). A modified version must not be presented as the
+   original Noyau. Modified versions must be marked as different from the
+   original, in particular by using another product name and logo (see
+   TRADEMARK.md).
+
+3. Trademarks (section 7(e)). These terms grant no right to use the Noyau
+   name or logo beyond the attribution required in point 1, which is allowed
+   by the trademark policy.
+
+The attribution requirement can be lifted, together with the other AGPL
+obligations, by a commercial license (see COMMERCIAL.md).

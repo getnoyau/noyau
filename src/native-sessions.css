@@ -1,0 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.native-sessions-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.native-sessions-filters input { flex: 1 1 180px; min-width: 0; }
+.native-sessions-list { max-height: 420px; overflow-y: auto; }
+.native-sessions-list .engine-row b { overflow-wrap: anywhere; }

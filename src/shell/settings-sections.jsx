@@ -1,0 +1,328 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { tr } from "../i18n.js";
+import { PhoneSettings } from "../mobile/settings-phone.jsx";
+
+// Réglages : navigation groupée + recherche à gauche, une section à la fois à droite (≥ 760 px).
+// Téléphone (< 760 px) : PhoneSettings (src/mobile) affiche la liste des sections puis une sous-page, avec retour natif.
+
+export const SETTINGS_SAVED_EVENT = "noyau:settings-saved";
+export const SETTINGS_OPEN_EVENT = "noyau:settings-section";
+// Retour discret « Enregistré » : api() l'émet après chaque écriture réussie, les préférences locales l'appellent elles-mêmes.
+export const ADMIN_OPEN_EVENT = "noyau:admin-section";
+const OPEN_EVENTS = { settings: SETTINGS_OPEN_EVENT, admin: ADMIN_OPEN_EVENT };
+// Section demandée avant que la page soit montée (palette Ctrl+K) : lue au montage. Une par page (Réglages, Administration).
+const requested = { settings: "", admin: "" };
+export function openSettingsSection(id, scope = "settings") {
+  requested[scope] = id;
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(OPEN_EVENTS[scope], { detail: id }));
+}
+export const openAdminSection = (id) => openSettingsSection(id, "admin");
+// Sections proposées par la palette Ctrl+K ; l'ordre suit la navigation des Réglages.
+export const SETTINGS_SECTION_LINKS = [
+  ["general", "Général"], ["aide", "Aide et prise en main"], ["accueil", "Accueil"], ["apparence", "Apparence"], ["notifications", "Notifications"],
+  ["moteurs", "Comptes et moteurs"], ["agents", "Comportement des agents"], ["fils", "Fils"], ["workers", "Workers IA"], ["automations", "Automatisations"], ["skills", "Skills"],
+  ["api", "Accès API et MCP"], ["passerelle", "Passerelle de modèles"], ["runners", "Runners"], ["depots", "Dépôts Git"], ["appareil", "Cet appareil"], ["compte", "Mon compte"], ["machine", "Machine"], ["stockage", "Stockage"],
+];
+// Sections de l'Administration proposées par la palette (administrateurs seulement).
+export const ADMIN_SECTION_LINKS = [
+  ["apercu", "Vue d'ensemble"], ["comptes", "Comptes"], ["moteurs", "Moteurs"], ["ollama", "Ollama"], ["passerelle", "Passerelle de modèles"],
+  ["modules", "Plugins et modules"], ["exterieur", "Accès depuis l'extérieur"], ["securite", "Sécurité"], ["journal", "Journal"], ["stockage", "Stockage et sauvegardes"],
+];
+export function announceSettingsSaved() {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(SETTINGS_SAVED_EVENT));
+}
+
+const ICON_PATHS = {
+  general: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4",
+  accueil: "M4 11 12 4l8 7M6 9.5V20h12V9.5M10 20v-5h4v5",
+  runners: "M3 5h8v6H3zM13 13h8v6h-8zM7 11v4h6M17 13V9h-6",
+  apparence: "M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.9 1.2-1.8-.5-1-.2-2.2 1-2.2H17a4 4 0 0 0 4-4c0-5.5-4-10-9-10ZM7.5 11.5h.01M10 7.5h.01M15 7.5h.01",
+  notifications: "M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15L6 16ZM10 20.5a2 2 0 0 0 4 0",
+  moteurs: "M12 3 4 7.5v9L12 21l8-4.5v-9L12 3ZM4 7.5l8 4.5 8-4.5M12 12v9",
+  agents: "M12 4v2M8 9h8a3 3 0 0 1 3 3v4a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3v-4a3 3 0 0 1 3-3ZM9.5 13.5h.01M14.5 13.5h.01",
+  fils: "M5 6h14M5 12h14M5 18h9",
+  automations: "M13 3 5 14h6l-1 7 8-11h-6l1-7Z",
+  skills: "M9 7 4 12l5 5M15 7l5 5-5 5",
+  workers: "M4 5h16v10H4zM9 19h6M12 15v4",
+  profils: "M16 20v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM21 20v-1a4 4 0 0 0-3-3.9M15.5 4.1a3.5 3.5 0 0 1 0 6.8",
+  api: "M15 7a4 4 0 1 1-3.9 4.9L4 19v2h3v-2h2v-2h2l1.1-1.1A4 4 0 0 1 15 7ZM16 10h.01",
+  depots: "M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM18 9a9 9 0 0 1-9 9",
+  passerelle: "M4 12h4M16 12h4M8 8h8v8H8zM12 4v4M12 16v4",
+  administration: "M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3ZM9 12l2 2 4-4",
+  appareil: "M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM11 18h2",
+  machine: "M5 4h14v6H5zM5 14h14v6H5zM8 7h.01M8 17h.01",
+  exterieur: "M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5",
+  serveur: "M4 12h16M12 4a12 12 0 0 1 0 16M12 4a12 12 0 0 0 0 16M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z",
+  aide: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6M12 17h.01",
+  modules: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
+  usage: "M4 20V10M10 20V4M16 20v-7M22 20H2",
+  compte: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM5 20a7 7 0 0 1 14 0",
+  apercu: "M4 13h6V4H4zM14 20h6v-9h-6zM14 8h6V4h-6zM4 20h6v-3H4z",
+  comptes: "M16 20v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM21 20v-1a4 4 0 0 0-3-3.9M15.5 4.1a3.5 3.5 0 0 1 0 6.8",
+  ollama: "M8 4c-1 0-2 1-2 3v3c-1 1-2 2-2 4 0 3 2 6 8 6s8-3 8-6c0-2-1-3-2-4V7c0-2-1-3-2-3s-2 1-2 3v1h-4V7c0-2-1-3-2-3ZM10 14h.01M14 14h.01",
+  securite: "M6 11V8a6 6 0 1 1 12 0v3M5 11h14v10H5zM12 15v2",
+  journal: "M6 3h10l3 3v15H6zM9 9h7M9 13h7M9 17h4",
+  stockage: "M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3ZM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3",
+};
+
+export function SettingsIcon({ id }) {
+  return (
+    <svg className="ny-settings-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      <path d={ICON_PATHS[id] || ICON_PATHS.general} />
+    </svg>
+  );
+}
+
+// Une section : titre, phrase d'aide, lignes dans un seul panneau.
+// bare : l'enfant fournit déjà son panneau (profils, workers IA, automatisations, accès API) ; son en-tête devient la première ligne.
+export function SettingsSection({ id, title, description, bare = false, hidden = false, children }) {
+  return (
+    <section className={`ny-settings-section${bare ? " bare" : ""}`} id={`reglages-${id}`} hidden={hidden} aria-labelledby={`reglages-${id}-titre`}>
+      <header className="ny-settings-section-head">
+        <h2 id={`reglages-${id}-titre`}>{title}</h2>
+        {description && <p>{description}</p>}
+      </header>
+      {bare ? children : <div className="panel settings-list">{children}</div>}
+    </section>
+  );
+}
+
+const fold = (text) => String(text || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+// Index de recherche lu dans le DOM : il couvre aussi les réglages des sous-composants, sans liste à tenir à jour.
+const ROWS = ".settings-list > article, .panel > header:first-child, .panel-head, .ny-theme-picker";
+function searchIndex(root, sections) {
+  const items = [];
+  for (const { id, title, description } of sections) {
+    const node = root?.querySelector(`#reglages-${id}`);
+    items.push({ key: `${id}:`, section: id, sectionTitle: title, label: title, hint: description || "", text: fold(`${title} ${description || ""}`), index: -1 });
+    if (!node) continue;
+    const rows = node.querySelectorAll(ROWS);
+    rows.forEach((row, index) => {
+      const label = row.querySelector("strong, h3, legend")?.textContent?.trim() || row.getAttribute("aria-label") || "";
+      if (!label) return;
+      const hint = row.querySelector("small, p")?.textContent?.trim() || "";
+      items.push({ key: `${id}:${index}`, section: id, sectionTitle: title, label, hint, text: fold(`${label} ${hint} ${row.textContent}`), index });
+    });
+  }
+  return items;
+}
+
+function readSection(ids, scope) {
+  if (requested[scope] && ids.includes(requested[scope])) return requested[scope];
+  try {
+    const value = new URLSearchParams(location.search).get("section");
+    return ids.includes(value) ? value : null;
+  } catch { return null; }
+}
+
+function writeSection(id) {
+  try {
+    const url = new URL(location.href);
+    if (id) url.searchParams.set("section", id); else url.searchParams.delete("section");
+    history.replaceState(history.state, "", url);
+  } catch { /* adresse optionnelle */ }
+}
+
+function usePhone() {
+  const query = "(max-width: 759px)";
+  const [phone, setPhone] = useState(() => typeof matchMedia === "function" && matchMedia(query).matches);
+  useEffect(() => {
+    if (typeof matchMedia !== "function") return undefined;
+    const list = matchMedia(query);
+    const update = () => setPhone(list.matches);
+    list.addEventListener?.("change", update);
+    return () => list.removeEventListener?.("change", update);
+  }, []);
+  return phone;
+}
+
+// Administration (scope « admin ») réutilise la même page : titre, libellés et événement de lien profond changent.
+export function SettingsLayout({ children, scope = "settings", title = "", className = "", labels = {} }) {
+  const text = {
+    search: tr("Rechercher un réglage"), searchLabel: tr("Rechercher dans les réglages"), nav: tr("Sections des réglages"),
+    empty: tr("Aucun réglage ne correspond."), back: tr("Retour aux réglages"), ...labels,
+  };
+  const sections = React.Children.toArray(children).filter((child) => child?.type === SettingsSection);
+  const meta = sections.map(({ props }) => ({ id: props.id, title: props.title, description: props.description, group: props.group || "", badge: props.badge || "" }));
+  const ids = meta.map((item) => item.id);
+  const phone = usePhone();
+  const [initialSection] = useState(() => readSection(ids, scope));
+  useEffect(() => { requested[scope] = ""; if (initialSection) writeSection(initialSection); }, []);
+  const [active, setActive] = useState(() => initialSection || ids[0]);
+  // Téléphone : une recherche ou un lien rouvre PhoneSettings directement sur la section voulue.
+  const [phoneTarget, setPhoneTarget] = useState(() => ({ id: initialSection || "", n: 0 }));
+  const [query, setQuery] = useState("");
+  const [cursor, setCursor] = useState(0);
+  const [saved, setSaved] = useState(false);
+  const [indexVersion, setIndexVersion] = useState(0);
+  const root = useRef(null);
+  const searchInput = useRef(null);
+  const pending = useRef(null);
+  const indexRoot = useRef(null);
+  const searching = Boolean(query.trim());
+  // Téléphone : les sections ne sont montées que pendant la recherche, dans un index caché ; on relit une fois leurs données chargées.
+  useEffect(() => {
+    if (!phone || !searching) return undefined;
+    const timers = [150, 600, 1500].map((delay) => setTimeout(() => setIndexVersion((value) => value + 1), delay));
+    return () => timers.forEach(clearTimeout);
+  }, [phone, searching]);
+
+  // Seules les écritures qui suivent un geste dans les Réglages déclenchent « Enregistré » (pas les requêtes de fond).
+  const touched = useRef(0);
+  useEffect(() => {
+    let timer;
+    const node = root.current;
+    const mark = (event) => { if (event.target?.closest?.(".ny-settings-body, .ny-m-settings-body")) touched.current = Date.now(); };
+    node?.addEventListener("pointerdown", mark, true);
+    node?.addEventListener("keydown", mark, true);
+    const show = () => {
+      if (Date.now() - touched.current > 10000) return;
+      setSaved(true); clearTimeout(timer); timer = setTimeout(() => setSaved(false), 1800); };
+    window.addEventListener(SETTINGS_SAVED_EVENT, show);
+    return () => { window.removeEventListener(SETTINGS_SAVED_EVENT, show); node?.removeEventListener("pointerdown", mark, true); node?.removeEventListener("keydown", mark, true); clearTimeout(timer); };
+  }, []);
+
+  const open = (id, index = -1) => {
+    if (id === requested[scope]) requested[scope] = "";
+    if (!ids.includes(id)) return;
+    setActive(id);
+    setSaved(false);
+    pending.current = index >= 0 ? { id, index } : null;
+    if (phone) { setPhoneTarget((target) => ({ id, n: target.n + 1 })); return; }
+    writeSection(id);
+    if (index < 0) requestAnimationFrame(() => {
+      const node = document.getElementById(`reglages-${id}`);
+      if (!node) return;
+      const top = node.getBoundingClientRect().top;
+      if (top < 0 || top > innerHeight * 0.5) node.scrollIntoView({ block: "start" });
+    });
+  };
+
+  // Palette Ctrl+K et liens internes : window.dispatchEvent(new CustomEvent("noyau:settings-section", { detail: "machine" })).
+  useEffect(() => {
+    const onOpen = (event) => open(event.detail);
+    window.addEventListener(OPEN_EVENTS[scope], onOpen);
+    return () => window.removeEventListener(OPEN_EVENTS[scope], onOpen);
+  });
+
+  // Ligne trouvée par la recherche : on la montre et on la souligne un instant.
+  // Sur téléphone la sous-page charge ses données après coup : on réessaie un court instant.
+  useEffect(() => {
+    const target = pending.current;
+    if (!target) return undefined;
+    let tries = 0, timer;
+    const find = () => {
+      const row = document.querySelectorAll(`.ny-settings #reglages-${target.id} :is(${ROWS})`)[target.index];
+      if (row) { pending.current = null; flash(row); } else if (++tries < 12) timer = setTimeout(find, 100);
+    };
+    find();
+    return () => clearTimeout(timer);
+  }, [active, phoneTarget.n]);
+  const flash = (row) => {
+    row.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    row.classList.remove("ny-settings-found");
+    void row.offsetWidth;
+    row.classList.add("ny-settings-found");
+  };
+
+  // « / » ou Ctrl+F sur la page : focus dans la recherche des réglages.
+  useEffect(() => {
+    const onKey = (event) => {
+      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName) || event.target?.isContentEditable;
+      if ((event.key === "/" && !typing) || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f")) {
+        if (!searchInput.current) return;
+        event.preventDefault();
+        searchInput.current.focus();
+        searchInput.current.select();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const results = useMemo(() => {
+    const needle = fold(query.trim());
+    if (!needle) return [];
+    const words = needle.split(/\s+/);
+    return searchIndex(phone ? indexRoot.current : root.current, meta).filter((item) => words.every((word) => item.text.includes(word))).slice(0, 30);
+  }, [query, indexVersion, ids.join(",")]);
+  useEffect(() => setCursor(0), [query]);
+
+  const onSearchKey = (event) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      if (!results.length) return;
+      event.preventDefault();
+      setCursor((index) => (index + (event.key === "ArrowDown" ? 1 : -1) + results.length) % results.length);
+    } else if (event.key === "Enter" && results[cursor]) {
+      event.preventDefault();
+      pick(results[cursor]);
+    } else if (event.key === "Escape" && query) {
+      event.preventDefault();
+      setQuery("");
+    }
+  };
+  const pick = (item) => { setQuery(""); open(item.section, item.index); };
+
+  const groups = [];
+  for (const item of meta) {
+    const last = groups[groups.length - 1];
+    if (last && last.title === item.group) last.items.push(item); else groups.push({ title: item.group, items: [item] });
+  }
+  const savedPill = (
+    <span className={`ny-settings-saved${saved ? " shown" : ""}`} role="status" aria-live="polite">
+      {saved && <><svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7.5 5.8 10 11 4" /></svg>{tr("Enregistré")}</>}
+    </span>
+  );
+
+  return (
+    <div className={`ny-settings${phone ? " phone" : ""}${className ? ` ${className}` : ""}`} ref={root}>
+      <aside className="ny-settings-side">
+        <h1 className="ny-settings-title">{title || tr("Réglages")}</h1>
+        <label className="ny-settings-search">
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4 4" /></svg>
+          <input ref={searchInput} type="search" value={query} onChange={(event) => setQuery(event.target.value)} onFocus={() => setIndexVersion((value) => value + 1)} onKeyDown={onSearchKey}
+            placeholder={text.search} aria-label={text.searchLabel} aria-controls="ny-settings-results" aria-expanded={Boolean(query.trim())} role="combobox" aria-autocomplete="list"
+            aria-activedescendant={results[cursor] ? `ny-settings-result-${cursor}` : undefined} autoComplete="off" spellCheck={false} />
+          {!query && !phone && <kbd>/</kbd>}
+        </label>
+        {query.trim() ? (
+          <ul className="ny-settings-results" id="ny-settings-results" role="listbox" aria-label={tr("Résultats")}>
+            {results.length ? results.map((item, index) => (
+              <li key={item.key} id={`ny-settings-result-${index}`} role="option" aria-selected={index === cursor} className={index === cursor ? "active" : ""}
+                onPointerMove={() => setCursor(index)} onMouseDown={(event) => event.preventDefault()} onClick={() => pick(item)}>
+                <SettingsIcon id={item.section} />
+                <span><strong>{item.label}</strong><small>{item.index >= 0 ? item.sectionTitle : tr("Section")}</small></span>
+              </li>
+            )) : <li className="ny-settings-empty" role="presentation">{text.empty}</li>}
+          </ul>
+        ) : !phone && (
+          <nav className="ny-settings-toc" aria-label={text.nav}>
+            {groups.map((group) => (
+              <div className="ny-settings-group" key={group.title || group.items[0].id}>
+                {group.title && <h3>{group.title}</h3>}
+                {group.items.map((item) => (
+                  <button type="button" key={item.id} className={active === item.id ? "active" : ""} aria-current={active === item.id ? "true" : undefined} onClick={() => open(item.id)}>
+                    <SettingsIcon id={item.id} />
+                    <span>{item.title}{item.badge && <i className="ny-update-pin inline" role="img" aria-label={item.badge} />}</span>
+                  </button>
+                ))}
+              </div>
+            ))}
+          </nav>
+        )}
+      </aside>
+      {phone ? (
+        <PhoneSettings key={phoneTarget.n} initialId={phoneTarget.id} sections={meta.map((item) => ({ ...item, icon: <SettingsIcon id={item.id} /> }))}
+          renderSection={(id) => sections.find((section) => section.props.id === id) || null} backLabel={text.back} navLabel={text.nav} />
+      ) : (
+        <div className="ny-settings-body">
+          {sections.map((section) => React.cloneElement(section, { key: section.props.id, hidden: section.props.id !== active }))}
+        </div>
+      )}
+      {phone && searching && <div className="ny-settings-index" hidden aria-hidden="true" ref={indexRoot}>{sections}</div>}
+      {savedPill}
+    </div>
+  );
+}

@@ -1,0 +1,11 @@
+{
+  "name": "@noyau/plugin-sdk",
+  "version": "0.1.0",
+  "description": "SDK des plugins Noyau : definePlugin, blocs déclaratifs, testPlugin et la commande noyau-plugin.",
+  "license": "MIT",
+  "type": "module",
+  "main": "index.js",
+  "exports": { ".": "./index.js", "./blocks": "./blocks.js", "./offline": "./offline.js" },
+  "bin": { "noyau-plugin": "bin/noyau-plugin.js" },
+  "engines": { "node": ">=20" }
+}

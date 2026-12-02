@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: tmux
+        run: command -v tmux || { if [ "$RUNNER_OS" = macOS ]; then brew install tmux; else sudo apt-get install -y tmux; fi; }
+      - run: npm ci --include=dev
+      - run: npm test
+
+  install:
+    name: Installeur (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: install.sh --dry-run
+        run: bash scripts/install.sh --dry-run --source . --no-open
+      - name: shellcheck
+        if: runner.os == 'Linux'
+        run: shellcheck -S error scripts/install.sh
+      - name: Installation réelle (sans service) puis démarrage
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y tmux
+          bash scripts/install.sh --source . --no-service --no-open --port 4391
+          ~/.local/bin/noyau version
+          (timeout 60 ~/.local/bin/noyau start --port 4391 --host 127.0.0.1 > start.log 2>&1 &)
+          for i in $(seq 1 45); do ~/.local/bin/noyau status --port 4391 && exit 0; sleep 1; done
+          cat start.log; exit 1
+        env:
+          NOYAU_AGENTS_SCOPE: "0"
+
+  # Windows : Noyau tourne dans WSL2 ; on vérifie seulement que install.ps1 est un script PowerShell valide.
+  windows-installer:
+    name: Installeur Windows (syntaxe)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - shell: pwsh
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD/scripts/install.ps1", [ref]$null, [ref]$errors) | Out-Null
+          if ($errors) { $errors | ForEach-Object { Write-Error $_.Message }; exit 1 }

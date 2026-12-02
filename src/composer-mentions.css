@@ -1,0 +1,18 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Menu « @ » : en-têtes de groupe (agents, fichiers, modèles) et puces de fichiers/modèles. */
+.agent-tag-group { padding: var(--ny-space-2, 8px) var(--ny-space-3, 10px) var(--ny-space-1, 4px); color: var(--ny-text-muted, var(--muted, #9aa79d)); font-size: var(--ny-text-2xs, 11px); font-weight: var(--ny-weight-medium, 560); letter-spacing: .04em; text-transform: uppercase; }
+.agent-tag-list button.mention-file > svg, .agent-tag-list button.mention-model > svg { flex: none; color: var(--ny-text-muted, var(--muted, #9aa79d)); }
+.agent-tag-list button.mention-file strong { font-family: var(--ny-font-mono, ui-monospace, monospace); font-size: var(--ny-text-xs, 12px); font-weight: var(--ny-weight-medium, 560); }
+.agent-tag-list button.mention-file small { font-family: var(--ny-font-mono, ui-monospace, monospace); direction: rtl; text-align: right; }
+.agent-chat-chip.file > span { font-family: var(--ny-font-mono, ui-monospace, monospace); font-size: 11.5px; }
+.agent-chat-chip.model > svg { color: var(--ny-accent, var(--accent, #5fd38d)); opacity: 1; }
+
+/* « # » : PR citée dans le brouillon (la fenêtre de choix est dans git-pr-picker.css). */
+.agent-chat-chip.pr > span { font-family: var(--ny-font-mono, ui-monospace, monospace); font-size: 11.5px; }
+.agent-chat-chip.pr > svg { color: var(--ny-accent, var(--accent, #5fd38d)); opacity: 1; }
+
+/* Panneaux de mention (@, #, $, *) : suivent le thème au lieu d'un fond sombre figé. */
+.agent-tag-panel { background: var(--ny-surface-raised, var(--c-101712, #162019)); color: var(--ny-text, inherit); border-color: var(--ny-border, var(--line, #455247)); box-shadow: var(--ny-shadow-pop, 0 18px 45px #0008); }
+.agent-tag-panel input { background: var(--ny-surface, #ffffff08); border-color: var(--ny-border, var(--line, #3d4b40)); }
+.agent-tag-panel > small, .agent-tag-list small { color: var(--ny-text-muted, var(--muted, #9ca99e)); }
+.agent-tag-autocomplete [aria-selected="true"], .agent-tag-list button:hover { background: color-mix(in srgb, var(--ny-text, #fff) 9%, transparent); }

@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import React from "react";
+import { createRoot } from "react-dom/client";
+import ConnectPhone from "../src/connect-phone.jsx";
+import "../src/design/settings.css";
+import "../src/design/touch.css";
+
+// Fake /api/pairing: the test makes a phone arrive with window.phoneArrives().
+const link = { url: "https://192.168.1.8:4243", qr: "https://192.168.1.8:4243/?pin=q1w2e3r4t5y6u7i8o9p0a1s2d3f4g5h6j7k8l9z0x1c%3D" };
+let status = { enabled: true, busy: false, window: null, request: null, link };
+window.decisions = [];
+window.phoneArrives = () => { status = { ...status, request: { id: "p1", device: "Pixel 9 Pro", state: "awaiting", code: "123456", expiresAt: Date.now() + 120_000 } }; };
+const api = async (path, options = {}) => {
+  const method = options.method || "GET";
+  if (path === "/api/pairing/window" && method === "POST") status = { ...status, window: { expiresAt: Date.now() + 120_000 } };
+  if (path === "/api/pairing/window" && method === "DELETE") status = { ...status, window: null, request: null };
+  if (path === "/api/pairing/decide") { window.decisions.push(JSON.parse(options.body)); status = { ...status, window: null, request: null }; return { ok: true }; }
+  return status;
+};
+createRoot(document.getElementById("root")).render(<div className="page settings-page" style={{ padding: 16, maxWidth: 880, margin: "0 auto", boxSizing: "border-box" }}>
+  <div className="ny-settings-body"><section className="ny-settings-section"><div className="panel settings-list"><ConnectPhone api={api} onPaired={() => { window.paired = true; }} /></div></section></div>
+</div>);

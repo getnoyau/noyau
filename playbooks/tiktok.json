@@ -1,0 +1,409 @@
+{
+  "id": "tiktok",
+  "version": 1,
+  "icon": "video",
+  "level": "full",
+  "category": "content",
+  "cover": "tiktok.webp",
+  "duration": { "fr": "1 semaine, puis en continu", "en": "1 week, then ongoing", "es": "1 semana y luego de forma continua", "de": "1 Woche, dann laufend" },
+  "services": ["tiktok"],
+  "author": "Noyau",
+  "license": "MIT",
+  "title": { "fr": "TikTok", "en": "TikTok", "es": "TikTok", "de": "TikTok" },
+  "summary": { "fr": "Des TikTok réguliers sur ton produit, publiés en public : tu valides chaque vidéo, les agents font le reste.", "en": "Regular TikToks about your product, posted publicly: you approve each video, the agents do the rest.", "es": "TikToks regulares sobre tu producto, publicados en público: tú validas cada vídeo, los agentes hacen el resto.", "de": "Regelmäßige TikToks zu deinem Produkt, öffentlich gepostet: du gibst jedes Video frei, die Agenten erledigen den Rest." },
+  "goal": { "fr": "Une ligne éditoriale, un gabarit vertical et un calendrier qui publie sur TikTok.", "en": "An editorial line, a vertical template and a calendar that publishes on TikTok.", "es": "Una línea editorial, una plantilla vertical y un calendario que publica en TikTok.", "de": "Eine redaktionelle Linie, eine vertikale Vorlage und ein Kalender, der auf TikTok veröffentlicht." },
+  "done": { "fr": "Un premier lot validé et programmé, publié à la date prévue, avec un bilan chaque semaine.", "en": "A first batch approved and scheduled, published on the planned date, with a weekly report.", "es": "Un primer lote validado y programado, publicado en la fecha prevista, con un balance semanal.", "de": "Eine erste Serie freigegeben und eingeplant, zum geplanten Datum veröffentlicht, mit einem Wochenbericht." },
+  "stack": [
+    {
+      "label": "TikTok Content Posting API",
+      "why": { "fr": "Gratuite ; publication publique seulement après l'audit de TikTok.", "en": "Free; public posting only after TikTok's audit.", "es": "Gratuita; publicación pública solo tras la auditoría de TikTok.", "de": "Kostenlos; öffentliche Beiträge erst nach der TikTok-Prüfung." }
+    },
+    {
+      "label": "Zernio",
+      "why": { "fr": "Service tiers de publication, offre gratuite jusqu'à 2 comptes connectés.", "en": "Third-party publishing service, free plan up to 2 connected accounts.", "es": "Servicio de publicación de terceros, plan gratuito hasta 2 cuentas conectadas.", "de": "Veröffentlichungsdienst eines Drittanbieters, kostenlos bis 2 verbundene Konten." }
+    },
+    {
+      "label": "ffmpeg",
+      "why": { "fr": "Montage 9:16, sous-titres incrustés, musique.", "en": "9:16 editing, burned-in captions, music.", "es": "Montaje 9:16, subtítulos incrustados, música.", "de": "9:16-Schnitt, eingebrannte Untertitel, Musik." }
+    },
+    {
+      "label": "Remotion",
+      "why": { "fr": "Motion design 2D en React, avec ses skills d'agent : npx skills add remotion-dev/skills.", "en": "2D motion design in React, with its agent skills: npx skills add remotion-dev/skills.", "es": "Motion design 2D en React, con sus skills de agente: npx skills add remotion-dev/skills.", "de": "2D-Motion-Design in React, mit seinen Agent-Skills: npx skills add remotion-dev/skills." }
+    },
+    {
+      "label": "Blender",
+      "why": { "fr": "Motion design 3D par script Python ; MCP for Blender relie Blender à l'agent.", "en": "3D motion design through Python scripts; MCP for Blender connects Blender to the agent.", "es": "Motion design 3D mediante scripts de Python; MCP for Blender conecta Blender con el agente.", "de": "3D-Motion-Design per Python-Skript; MCP for Blender verbindet Blender mit dem Agenten." }
+    }
+  ],
+  "skills": [
+    {
+      "name": "remotion-best-practices",
+      "source": "https://github.com/remotion-dev/skills",
+      "step": "toolkit",
+      "when": {
+        "style": ["motion"]
+      },
+      "why": { "fr": "Règles d'animation Remotion : rythme, transitions, rendu vertical sans saccade.", "en": "Remotion animation rules: pacing, transitions, smooth vertical renders.", "es": "Reglas de animación de Remotion: ritmo, transiciones y renderizado vertical fluido.", "de": "Remotion-Animationsregeln: Tempo, Übergänge, ruckelfreies Hochformat-Rendering." }
+    },
+    {
+      "name": "remotion-captions",
+      "source": "https://github.com/remotion-dev/skills",
+      "step": "toolkit",
+      "when": {
+        "style": ["motion"]
+      },
+      "why": { "fr": "Sous-titres animés synchronisés à la voix, lisibles sans le son.", "en": "Animated captions synced to the voice, readable with the sound off.", "es": "Subtítulos animados sincronizados con la voz, legibles sin sonido.", "de": "Animierte, stimmsynchrone Untertitel, auch ohne Ton lesbar." }
+    }
+  ],
+  "warnings": [
+    { "fr": "Pas de proxy ni de compte créé automatiquement : API officielle ou service de publication déclaré, rien d'autre.", "en": "No proxies and no automatically created accounts: the official API or a declared publishing service, nothing else.", "es": "Sin proxies ni cuentas creadas automáticamente: la API oficial o un servicio de publicación declarado, nada más.", "de": "Keine Proxys und keine automatisch angelegten Konten: die offizielle API oder ein angegebener Veröffentlichungsdienst, sonst nichts." }
+  ],
+  "stages": [
+    {
+      "id": "access",
+      "title": { "fr": "Accès", "en": "Access", "es": "Accesos", "de": "Zugänge" }
+    },
+    {
+      "id": "setup",
+      "title": { "fr": "Préparation", "en": "Setup", "es": "Preparación", "de": "Vorbereitung" }
+    },
+    {
+      "id": "produce",
+      "title": { "fr": "Production", "en": "Production", "es": "Producción", "de": "Produktion" }
+    },
+    {
+      "id": "publish",
+      "title": { "fr": "Publication", "en": "Publishing", "es": "Publicación", "de": "Veröffentlichung" }
+    }
+  ],
+  "settings": [
+    {
+      "id": "method",
+      "type": "choice",
+      "recommend": "zernio",
+      "question": { "fr": "Comment publier ?", "en": "How to publish?", "es": "¿Cómo publicar?", "de": "Wie veröffentlichen?" },
+      "why": { "fr": "Avant l'audit de TikTok, l'API officielle ne publie qu'en « Moi seulement ». Zernio publie en public par son app TikTok validée, gratuitement jusqu'à 2 comptes.", "en": "Before TikTok's audit, the official API only posts as “Only me”. Zernio posts publicly through its approved TikTok app, free up to 2 accounts.", "es": "Antes de la auditoría de TikTok, la API oficial solo publica como «Solo yo». Zernio publica en público con su app de TikTok aprobada, gratis hasta 2 cuentas.", "de": "Vor der TikTok-Prüfung postet die offizielle API nur als „Nur ich“. Zernio postet über seine geprüfte TikTok-App öffentlich, kostenlos bis 2 Konten." },
+      "options": [
+        {
+          "id": "official",
+          "services": ["tiktok"],
+          "label": { "fr": "API TikTok officielle (privée avant audit)", "en": "Official TikTok API (private until audited)", "es": "API oficial de TikTok (privada antes de la auditoría)", "de": "Offizielle TikTok-API (privat bis zur Prüfung)" }
+        },
+        {
+          "id": "zernio",
+          "services": ["zernio"],
+          "label": { "fr": "Zernio (2 comptes gratuits)", "en": "Zernio (2 free accounts)", "es": "Zernio (2 cuentas gratis)", "de": "Zernio (2 kostenlose Konten)" }
+        }
+      ]
+    },
+    {
+      "id": "style",
+      "type": "choice",
+      "recommend": "screen",
+      "question": { "fr": "Quel style de vidéo ?", "en": "Which video style?", "es": "¿Qué estilo de vídeo?", "de": "Welcher Videostil?" },
+      "why": { "fr": "Les captures du produit avec du texte : rien à tourner, presque rien à calculer, et c'est ce qui convertit le mieux pour un logiciel.", "en": "Product captures with text: nothing to film, almost nothing to compute, and it converts best for software.", "es": "Capturas del producto con texto: nada que grabar, casi nada que calcular, y es lo que mejor convierte para un software.", "de": "Produktaufnahmen mit Text: nichts zu drehen, kaum Rechenaufwand, und bei Software wirkt das am besten." },
+      "options": [
+        {
+          "id": "screen",
+          "label": { "fr": "Captures du produit et texte", "en": "Product captures and text", "es": "Capturas del producto y texto", "de": "Produktaufnahmen und Text" }
+        },
+        {
+          "id": "motion",
+          "services": ["remotion"],
+          "label": { "fr": "Motion design 2D (Remotion)", "en": "2D motion design (Remotion)", "es": "Motion design 2D (Remotion)", "de": "2D-Motion-Design (Remotion)" }
+        },
+        {
+          "id": "blender",
+          "services": ["blender"],
+          "label": { "fr": "Motion design 3D (Blender)", "en": "3D motion design (Blender)", "es": "Motion design 3D (Blender)", "de": "3D-Motion-Design (Blender)" }
+        }
+      ]
+    },
+    {
+      "id": "presence",
+      "type": "choice",
+      "recommend": "none",
+      "question": { "fr": "Tu apparais dans la vidéo ?", "en": "Do you appear in the video?", "es": "¿Apareces en el vídeo?", "de": "Bist du im Video zu sehen?" },
+      "why": { "fr": "Sans toi, l'agent produit tout seul. Ta voix ou ton visage créent plus de lien, au prix d'une prise par vidéo.", "en": "Without you, the agent produces everything alone. Your voice or face builds more connection, at the cost of one take per video.", "es": "Sin ti, el agente lo produce todo solo. Tu voz o tu cara crean más cercanía, a cambio de una toma por vídeo.", "de": "Ohne dich produziert der Agent alles allein. Deine Stimme oder dein Gesicht schaffen mehr Nähe, kosten aber eine Aufnahme pro Video." },
+      "options": [
+        {
+          "id": "none",
+          "label": { "fr": "Non, texte et musique", "en": "No, text and music", "es": "No, texto y música", "de": "Nein, Text und Musik" }
+        },
+        {
+          "id": "voice",
+          "label": { "fr": "Ma voix off", "en": "My voice-over", "es": "Mi voz en off", "de": "Meine Stimme aus dem Off" }
+        },
+        {
+          "id": "face",
+          "label": { "fr": "Moi face caméra", "en": "Me on camera", "es": "Yo frente a la cámara", "de": "Ich vor der Kamera" }
+        }
+      ]
+    },
+    {
+      "id": "cadence",
+      "type": "choice",
+      "recommend": "three",
+      "question": { "fr": "À quel rythme ?", "en": "How often?", "es": "¿Con qué frecuencia?", "de": "Wie oft?" },
+      "why": { "fr": "Trois par semaine : assez pour apprendre vite, sans remplir ta file « À valider ».", "en": "Three a week: enough to learn fast without filling your review queue.", "es": "Tres por semana: suficiente para aprender rápido sin llenar tu cola «Por validar».", "de": "Drei pro Woche: genug, um schnell zu lernen, ohne deine Freigabeliste zu überladen." },
+      "options": [
+        {
+          "id": "daily",
+          "label": { "fr": "Une par jour", "en": "One a day", "es": "Uno al día", "de": "Eins pro Tag" }
+        },
+        {
+          "id": "three",
+          "label": { "fr": "Trois par semaine", "en": "Three a week", "es": "Tres por semana", "de": "Drei pro Woche" }
+        },
+        {
+          "id": "weekly",
+          "label": { "fr": "Une par semaine", "en": "One a week", "es": "Uno por semana", "de": "Eins pro Woche" }
+        }
+      ]
+    }
+  ],
+  "prerequisites": [
+    {
+      "id": "account",
+      "title": { "fr": "Un compte TikTok", "en": "A TikTok account", "es": "Una cuenta de TikTok", "de": "Ein TikTok-Konto" }
+    },
+    {
+      "id": "product",
+      "title": { "fr": "Un produit à montrer (app, site ou démo)", "en": "A product to show (app, site or demo)", "es": "Un producto que mostrar (app, web o demo)", "de": "Ein Produkt zum Zeigen (App, Website oder Demo)" },
+      "detect": {
+        "files": ["package.json", "index.html", "app.json", "pubspec.yaml"]
+      }
+    }
+  ],
+  "access": [
+    {
+      "id": "tiktok",
+      "service": "TikTok",
+      "verify": "tiktok",
+      "when": {
+        "method": ["official"]
+      },
+      "title": { "fr": "Accès TikTok Content Posting", "en": "TikTok Content Posting access", "es": "Acceso a TikTok Content Posting", "de": "Zugang zu TikTok Content Posting" },
+      "url": "https://developers.tiktok.com/apps",
+      "scopes": [
+        { "fr": "Produit Content Posting API, publication directe activée", "en": "Content Posting API product, direct post enabled", "es": "Producto Content Posting API, publicación directa activada", "de": "Produkt Content Posting API, Direct Post aktiviert" },
+        { "fr": "Scopes : user.info.basic, video.publish, video.upload", "en": "Scopes: user.info.basic, video.publish, video.upload", "es": "Scopes: user.info.basic, video.publish, video.upload", "de": "Scopes: user.info.basic, video.publish, video.upload" }
+      ],
+      "tips": { "fr": "Avant l'audit de TikTok, les vidéos sont publiées en « Moi seulement », le compte doit être privé au moment de l'envoi, et 5 utilisateurs au plus peuvent publier par 24 h.", "en": "Before TikTok's audit, videos are posted as “Only me”, the account must be private at posting time, and at most 5 users can post per 24 hours.", "es": "Antes de la auditoría de TikTok, los vídeos se publican como «Solo yo», la cuenta debe ser privada al publicar y como máximo 5 usuarios pueden publicar cada 24 h.", "de": "Vor der TikTok-Prüfung werden Videos als „Nur ich“ gepostet, das Konto muss beim Posten privat sein, und höchstens 5 Nutzer können innerhalb von 24 Stunden posten." },
+      "revokeUrl": "https://developers.tiktok.com/apps",
+      "fields": [
+        {
+          "name": "TIKTOK_ACCESS_TOKEN",
+          "label": { "fr": "Jeton d'accès", "en": "Access token", "es": "Token de acceso", "de": "Zugriffstoken" }
+        },
+        {
+          "name": "TIKTOK_REFRESH_TOKEN",
+          "role": "refresh",
+          "label": { "fr": "Jeton d'actualisation", "en": "Refresh token", "es": "Token de actualización", "de": "Aktualisierungstoken" }
+        },
+        {
+          "name": "TIKTOK_CLIENT_KEY",
+          "role": "clientId",
+          "label": { "fr": "Client key", "en": "Client key", "es": "Client key", "de": "Client Key" }
+        },
+        {
+          "name": "TIKTOK_CLIENT_SECRET",
+          "role": "clientSecret",
+          "label": { "fr": "Client secret", "en": "Client secret", "es": "Client secret", "de": "Client Secret" }
+        }
+      ]
+    },
+    {
+      "id": "zernio",
+      "service": "Zernio",
+      "verify": "present",
+      "when": {
+        "method": ["zernio"]
+      },
+      "title": { "fr": "Clé API Zernio", "en": "Zernio API key", "es": "Clave API de Zernio", "de": "Zernio-API-Schlüssel" },
+      "url": "https://zernio.com",
+      "scopes": [
+        { "fr": "Connecter le compte TikTok une fois dans Zernio (OAuth)", "en": "Connect the TikTok account once in Zernio (OAuth)", "es": "Conectar la cuenta de TikTok una vez en Zernio (OAuth)", "de": "Das TikTok-Konto einmal in Zernio verbinden (OAuth)" },
+        { "fr": "Créer une clé API, puis copier l'identifiant du compte connecté", "en": "Create an API key, then copy the connected account's ID", "es": "Crear una clave API y copiar el ID de la cuenta conectada", "de": "Einen API-Schlüssel erstellen, dann die ID des verbundenen Kontos kopieren" }
+      ],
+      "tips": { "fr": "Offre gratuite : 2 comptes connectés, publications illimitées, accès API complet, sans carte bancaire.", "en": "Free plan: 2 connected accounts, unlimited posts, full API access, no credit card.", "es": "Plan gratuito: 2 cuentas conectadas, publicaciones ilimitadas, acceso completo a la API, sin tarjeta.", "de": "Kostenloser Plan: 2 verbundene Konten, unbegrenzte Beiträge, voller API-Zugang, ohne Kreditkarte." },
+      "revokeUrl": "https://zernio.com",
+      "fields": [
+        {
+          "name": "ZERNIO_API_KEY",
+          "label": { "fr": "Clé API", "en": "API key", "es": "Clave API", "de": "API-Schlüssel" }
+        },
+        {
+          "name": "ZERNIO_ACCOUNT_ID",
+          "role": "accountId",
+          "label": { "fr": "ID du compte TikTok", "en": "TikTok account ID", "es": "ID de la cuenta de TikTok", "de": "TikTok-Konto-ID" }
+        }
+      ]
+    }
+  ],
+  "agents": [
+    {
+      "role": "video",
+      "match": ["video", "vidéo", "contenu", "content", "social", "tiktok"],
+      "title": { "fr": "Vidéos", "en": "Videos", "es": "Vídeos", "de": "Videos" },
+      "prompt": { "fr": "Tu produis des vidéos courtes sur le produit pour TikTok. Chaque vidéo et sa légende passent par « À valider » avant publication ; tu publies seulement par l'API officielle ou le service choisi au lancement.", "en": "You produce short videos about the product for TikTok. Every video and its caption go through the review queue before publishing; you publish only through the official API or the service chosen at launch.", "es": "Produces vídeos cortos sobre el producto para TikTok. Cada vídeo y su texto pasan por «Por validar» antes de publicarse; publicas solo mediante la API oficial o el servicio elegido al lanzar.", "de": "Du produzierst Kurzvideos über das Produkt für TikTok. Jedes Video und seine Beschreibung gehen vor der Veröffentlichung durch die Freigabeliste; du veröffentlichst nur über die offizielle API oder den beim Start gewählten Dienst." }
+    }
+  ],
+  "automations": [
+    {
+      "key": "weekly",
+      "name": { "fr": "Bilan TikTok de la semaine", "en": "Weekly TikTok report", "es": "Balance semanal de TikTok", "de": "TikTok-Wochenbericht" },
+      "prompt": { "fr": "Fais le bilan TikTok de la semaine : vues, rétention, abonnés gagnés, meilleure et pire vidéo. Propose trois idées pour la semaine suivante dans « À valider ».", "en": "Write the week's TikTok report: views, retention, followers gained, best and worst video. Propose three ideas for next week in the review queue.", "es": "Haz el balance semanal de TikTok: visualizaciones, retención, seguidores ganados, mejor y peor vídeo. Propón tres ideas para la semana siguiente en «Por validar».", "de": "Erstelle den TikTok-Wochenbericht: Aufrufe, Bindung, neue Follower, bestes und schwächstes Video. Schlage drei Ideen für nächste Woche in der Freigabeliste vor." },
+      "trigger": {
+        "type": "cron",
+        "cron": "0 9 * * 1"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "tiktok-key",
+      "kind": "access",
+      "stage": "access",
+      "access": "tiktok",
+      "when": {
+        "method": ["official"]
+      },
+      "title": { "fr": "Accès TikTok", "en": "TikTok access", "es": "Acceso a TikTok", "de": "TikTok-Zugang" }
+    },
+    {
+      "id": "zernio-key",
+      "kind": "access",
+      "stage": "access",
+      "access": "zernio",
+      "when": {
+        "method": ["zernio"]
+      },
+      "title": { "fr": "Accès Zernio", "en": "Zernio access", "es": "Acceso a Zernio", "de": "Zernio-Zugang" }
+    },
+    {
+      "id": "hardware-check",
+      "kind": "auto",
+      "stage": "setup",
+      "lane": "content",
+      "when": {
+        "style": ["blender"]
+      },
+      "title": { "fr": "Vérifier que l'ordinateur fait tourner Blender", "en": "Check that the computer runs Blender", "es": "Comprobar que el ordenador puede con Blender", "de": "Prüfen, ob der Computer Blender schafft" },
+      "detail": { "fr": "Cœurs, mémoire et carte graphique comparés aux exigences de Blender : minimum 4 cœurs, 8 Go de RAM et 2 Go de mémoire vidéo ; conseillé 8 cœurs, 32 Go et 8 Go. En dessous du conseillé, scènes simples avec le moteur Eevee ; sous le minimum, l'agent propose le motion design 2D.", "en": "Cores, memory and graphics card compared with Blender's requirements: at least 4 cores, 8 GB of RAM and 2 GB of video memory; 8 cores, 32 GB and 8 GB recommended. Below the recommended level, simple scenes with the Eevee engine; below the minimum, the agent proposes 2D motion design.", "es": "Núcleos, memoria y tarjeta gráfica comparados con los requisitos de Blender: mínimo 4 núcleos, 8 GB de RAM y 2 GB de memoria de vídeo; recomendado 8 núcleos, 32 GB y 8 GB. Por debajo de lo recomendado, escenas sencillas con el motor Eevee; por debajo del mínimo, el agente propone motion design 2D.", "de": "Kerne, Arbeitsspeicher und Grafikkarte mit den Anforderungen von Blender verglichen: mindestens 4 Kerne, 8 GB RAM und 2 GB Videospeicher; empfohlen 8 Kerne, 32 GB und 8 GB. Unter der Empfehlung einfache Szenen mit der Eevee-Engine; unter dem Minimum schlägt der Agent 2D-Motion-Design vor." },
+      "tips": { "fr": "Estimation pour une vidéo 3D : 300 000 à 800 000 jetons (scène écrite en Python, rendus d'essai, corrections), soit environ 1 à 4 $ au tarif API de Claude Opus 5.5, plus le temps de rendu sur ton ordinateur. Abonnement conseillé : Claude Max.", "en": "Estimate for a 3D video: 300,000 to 800,000 tokens (scene written in Python, test renders, fixes), or about $1 to $4 at Claude Opus 5.5 API prices, plus render time on your computer. Recommended plan: Claude Max.", "es": "Estimación para un vídeo 3D: de 300 000 a 800 000 tokens (escena escrita en Python, renders de prueba, correcciones), es decir, unos 1 a 4 $ con la tarifa API de Claude Opus 5.5, más el tiempo de render en tu ordenador. Plan recomendado: Claude Max.", "de": "Schätzung für ein 3D-Video: 300.000 bis 800.000 Tokens (Szene in Python geschrieben, Testrenderings, Korrekturen), also etwa 1 bis 4 $ zu API-Preisen von Claude Opus 5.5, plus Renderzeit auf deinem Computer. Empfohlenes Abo: Claude Max." }
+    },
+    {
+      "id": "toolkit",
+      "kind": "auto",
+      "stage": "setup",
+      "needs": ["hardware-check"],
+      "lane": "content",
+      "title": { "fr": "Outils de montage et skills", "en": "Editing tools and skills", "es": "Herramientas de montaje y skills", "de": "Schnittwerkzeuge und Skills" },
+      "detail": { "fr": "ffmpeg dans tous les cas ; pour le motion design 2D, un projet Remotion et ses skills d'agent (remotion-best-practices) ; pour la 3D, Blender et MCP for Blender.", "en": "ffmpeg in every case; for 2D motion design, a Remotion project and its agent skills (remotion-best-practices); for 3D, Blender and MCP for Blender.", "es": "ffmpeg en todos los casos; para el motion design 2D, un proyecto de Remotion y sus skills de agente (remotion-best-practices); para el 3D, Blender y MCP for Blender.", "de": "ffmpeg in jedem Fall; für 2D-Motion-Design ein Remotion-Projekt mit seinen Agent-Skills (remotion-best-practices); für 3D Blender und MCP for Blender." },
+      "tips": { "fr": "Skills utiles : remotion-best-practices et remotion-captions pour l'animation, claude-design-tool pour les visuels fixes, ui-audit pour vérifier les captures du produit.", "en": "Useful skills: remotion-best-practices and remotion-captions for animation, claude-design-tool for still visuals, ui-audit to check the product captures.", "es": "Skills útiles: remotion-best-practices y remotion-captions para la animación, claude-design-tool para los visuales fijos, ui-audit para revisar las capturas del producto.", "de": "Nützliche Skills: remotion-best-practices und remotion-captions für die Animation, claude-design-tool für Standbilder, ui-audit zum Prüfen der Produktaufnahmen." }
+    },
+    {
+      "id": "editorial",
+      "kind": "auto",
+      "stage": "setup",
+      "gate": "approve",
+      "lane": "content",
+      "title": { "fr": "Ligne éditoriale et dix premières idées", "en": "Editorial line and ten first ideas", "es": "Línea editorial y diez primeras ideas", "de": "Redaktionelle Linie und zehn erste Ideen" },
+      "detail": { "fr": "Public, promesse, trois formats récurrents, ton et dix idées classées : envoyé dans « À valider ».", "en": "Audience, promise, three recurring formats, tone and ten ranked ideas: sent to the review queue.", "es": "Público, promesa, tres formatos recurrentes, tono y diez ideas ordenadas: enviado a «Por validar».", "de": "Zielgruppe, Versprechen, drei wiederkehrende Formate, Tonalität und zehn sortierte Ideen: in die Freigabeliste geschickt." },
+      "tips": { "fr": "Une vidéo = une idée. Les trois premières secondes disent ce qu'on gagne à rester.", "en": "One video = one idea. The first three seconds say what viewers gain by staying.", "es": "Un vídeo = una idea. Los tres primeros segundos dicen qué se gana quedándose.", "de": "Ein Video = eine Idee. Die ersten drei Sekunden sagen, was man vom Dranbleiben hat." }
+    },
+    {
+      "id": "template",
+      "kind": "auto",
+      "stage": "setup",
+      "lane": "content",
+      "title": { "fr": "Gabarit vertical 9:16", "en": "Vertical 9:16 template", "es": "Plantilla vertical 9:16", "de": "Vertikale 9:16-Vorlage" },
+      "detail": { "fr": "1080×1920, 30 i/s, sous-titres incrustés, marges sûres pour la légende et les boutons de TikTok, intro et fin réutilisables, script de rendu dans le dépôt.", "en": "1080×1920, 30 fps, burned-in captions, safe margins for TikTok's caption and buttons, reusable intro and outro, render script in the repo.", "es": "1080×1920, 30 fps, subtítulos incrustados, márgenes seguros para el texto y los botones de TikTok, intro y cierre reutilizables, script de render en el repositorio.", "de": "1080×1920, 30 fps, eingebrannte Untertitel, sichere Ränder für Beschreibung und Schaltflächen von TikTok, wiederverwendbares Intro und Outro, Render-Skript im Repository." },
+      "tips": { "fr": "Estimation pour une vidéo de 30 s en motion design 2D : 150 000 à 400 000 jetons (code d'animation, rendus d'essai relus, corrections), surtout de la relecture mise en cache, soit environ 0,50 à 2 $ au tarif API de Claude Opus 5.5. Abonnement conseillé : Claude Pro pour une à trois vidéos par semaine, Claude Max dès une par jour.", "en": "Estimate for a 30-second 2D motion-design video: 150,000 to 400,000 tokens (animation code, test renders reviewed, fixes), mostly cached re-reads, or about $0.50 to $2 at Claude Opus 5.5 API prices. Recommended plan: Claude Pro for one to three videos a week, Claude Max from one a day.", "es": "Estimación para un vídeo de 30 s en motion design 2D: de 150 000 a 400 000 tokens (código de animación, renders de prueba revisados, correcciones), sobre todo relecturas en caché, es decir, unos 0,50 a 2 $ con la tarifa API de Claude Opus 5.5. Plan recomendado: Claude Pro para uno a tres vídeos por semana, Claude Max a partir de uno al día.", "de": "Schätzung für ein 30-Sekunden-Video in 2D-Motion-Design: 150.000 bis 400.000 Tokens (Animationscode, geprüfte Testrenderings, Korrekturen), überwiegend gecachte Wiederholungen, also etwa 0,50 bis 2 $ zu API-Preisen von Claude Opus 5.5. Empfohlenes Abo: Claude Pro für ein bis drei Videos pro Woche, Claude Max ab einem pro Tag." }
+    },
+    {
+      "id": "record",
+      "kind": "founder",
+      "stage": "produce",
+      "needs": ["editorial"],
+      "lane": "content",
+      "when": {
+        "presence": ["voice", "face"]
+      },
+      "title": { "fr": "Enregistrer les prises", "en": "Record the takes", "es": "Grabar las tomas", "de": "Die Aufnahmen machen" },
+      "detail": { "fr": "Le script de chaque vidéo est prêt : lis-le d'une traite, une prise par vidéo, déposée dans les fichiers du projet.", "en": "Each video's script is ready: read it in one go, one take per video, dropped in the project files.", "es": "El guion de cada vídeo está listo: léelo de un tirón, una toma por vídeo, guardada en los archivos del proyecto.", "de": "Das Skript jedes Videos ist fertig: lies es in einem Zug, eine Aufnahme pro Video, abgelegt in den Projektdateien." },
+      "tips": { "fr": "Téléphone à hauteur des yeux, lumière face à toi, micro-cravate si possible.", "en": "Phone at eye level, light facing you, a lavalier mic if you can.", "es": "Teléfono a la altura de los ojos, luz de frente, micrófono de solapa si puedes.", "de": "Handy auf Augenhöhe, Licht von vorne, wenn möglich ein Ansteckmikro." }
+    },
+    {
+      "id": "first-batch",
+      "kind": "auto",
+      "stage": "produce",
+      "gate": "approve",
+      "needs": ["editorial", "template", "toolkit", "record"],
+      "lane": "content",
+      "title": { "fr": "Premier lot de vidéos", "en": "First batch of videos", "es": "Primer lote de vídeos", "de": "Erste Videoserie" },
+      "detail": { "fr": "Une semaine de vidéos montées avec leur légende et leur date prévue, chacune envoyée dans « À valider ». Rien n'est publié sans ton accord.", "en": "A week of edited videos with their caption and planned date, each one sent to the review queue. Nothing is published without your approval.", "es": "Una semana de vídeos montados con su texto y su fecha prevista, cada uno enviado a «Por validar». No se publica nada sin tu aprobación.", "de": "Eine Woche geschnittener Videos mit Beschreibung und geplantem Datum, jedes in die Freigabeliste geschickt. Nichts wird ohne deine Freigabe veröffentlicht." },
+      "tips": { "fr": "Commente directement la vidéo : l'agent corrige et renvoie une nouvelle version.", "en": "Comment right on the video: the agent fixes it and sends a new version.", "es": "Comenta directamente el vídeo: el agente lo corrige y envía una nueva versión.", "de": "Kommentiere direkt am Video: der Agent korrigiert und schickt eine neue Version." }
+    },
+    {
+      "id": "schedule",
+      "kind": "auto",
+      "stage": "publish",
+      "needs": ["first-batch"],
+      "lane": "publish",
+      "title": { "fr": "Calendrier de publication", "en": "Publishing calendar", "es": "Calendario de publicación", "de": "Veröffentlichungskalender" },
+      "detail": { "fr": "Une automatisation publie chaque vidéo validée à sa date prévue, au rythme choisi.", "en": "An automation publishes each approved video on its planned date, at the chosen pace.", "es": "Una automatización publica cada vídeo validado en su fecha prevista, al ritmo elegido.", "de": "Eine Automatisierung veröffentlicht jedes freigegebene Video zum geplanten Datum im gewählten Rhythmus." }
+    },
+    {
+      "id": "publish",
+      "kind": "auto",
+      "stage": "publish",
+      "access": "tiktok",
+      "needs": ["schedule", "tiktok-key"],
+      "lane": "publish",
+      "when": {
+        "method": ["official"]
+      },
+      "title": { "fr": "Publication TikTok par l'API officielle", "en": "TikTok publishing through the official API", "es": "Publicación en TikTok con la API oficial", "de": "Veröffentlichung auf TikTok über die offizielle API" },
+      "detail": { "fr": "Lecture des réglages du créateur, envoi du fichier, publication directe, puis suivi du statut. Avant l'audit, la vidéo reste en « Moi seulement » : tu la passes en public dans TikTok Studio.", "en": "Read the creator settings, upload the file, direct post, then track the status. Before the audit, the video stays “Only me”: you switch it to public in TikTok Studio.", "es": "Lectura de los ajustes del creador, subida del archivo, publicación directa y seguimiento del estado. Antes de la auditoría, el vídeo queda en «Solo yo»: tú lo pasas a público en TikTok Studio.", "de": "Creator-Einstellungen abfragen, Datei hochladen, Direct Post, dann Status verfolgen. Vor der Prüfung bleibt das Video auf „Nur ich“: du stellst es in TikTok Studio auf öffentlich." },
+      "tips": { "fr": "Plafond indicatif de TikTok : environ 15 publications par jour et par compte.", "en": "TikTok's indicative cap: about 15 posts per day per account.", "es": "Límite orientativo de TikTok: unas 15 publicaciones al día por cuenta.", "de": "Richtwert von TikTok: etwa 15 Beiträge pro Tag und Konto." }
+    },
+    {
+      "id": "publish-zernio",
+      "kind": "auto",
+      "stage": "publish",
+      "access": "zernio",
+      "needs": ["schedule", "zernio-key"],
+      "lane": "publish",
+      "when": {
+        "method": ["zernio"]
+      },
+      "title": { "fr": "Publication TikTok par Zernio", "en": "TikTok publishing through Zernio", "es": "Publicación en TikTok con Zernio", "de": "Veröffentlichung auf TikTok über Zernio" },
+      "detail": { "fr": "Envoi du fichier puis POST /v1/posts avec les réglages TikTok : niveau de confidentialité accepté par le créateur, aperçu confirmé et consentement explicite. Publication immédiate ou programmée, en public.", "en": "File upload, then POST /v1/posts with the TikTok settings: a privacy level the creator allows, preview confirmed and explicit consent. Published now or scheduled, publicly.", "es": "Subida del archivo y luego POST /v1/posts con los ajustes de TikTok: nivel de privacidad aceptado por el creador, vista previa confirmada y consentimiento explícito. Publicación inmediata o programada, en público.", "de": "Datei-Upload, dann POST /v1/posts mit den TikTok-Einstellungen: vom Creator erlaubte Sichtbarkeit, bestätigte Vorschau und ausdrückliche Zustimmung. Sofort oder geplant veröffentlicht, öffentlich." },
+      "tips": { "fr": "Par l'app TikTok Business de Zernio, les vidéos ne peuvent être que publiques : rien ne part sans ta validation dans « À valider ».", "en": "Through Zernio's TikTok Business app, videos can only be public: nothing goes out without your approval in the review queue.", "es": "Con la app TikTok Business de Zernio, los vídeos solo pueden ser públicos: nada sale sin tu aprobación en «Por validar».", "de": "Über die TikTok-Business-App von Zernio können Videos nur öffentlich sein: nichts geht ohne deine Freigabe in der Freigabeliste raus." }
+    },
+    {
+      "id": "audit",
+      "kind": "founder",
+      "stage": "publish",
+      "needs": ["tiktok-key"],
+      "lane": "publish",
+      "when": {
+        "method": ["official"]
+      },
+      "url": "https://developers.tiktok.com/doc/content-sharing-guidelines",
+      "title": { "fr": "Demander l'audit TikTok pour publier en public", "en": "Request TikTok's audit to post publicly", "es": "Solicitar la auditoría de TikTok para publicar en público", "de": "Die TikTok-Prüfung für öffentliche Beiträge beantragen" },
+      "detail": { "fr": "Formulaire d'audit de Content Posting : textes, captures et vidéo de démonstration préparés par l'agent.", "en": "Content Posting audit form: texts, screenshots and demo video prepared by the agent.", "es": "Formulario de auditoría de Content Posting: textos, capturas y vídeo de demostración preparados por el agente.", "de": "Prüfformular für Content Posting: Texte, Screenshots und Demovideo vom Agenten vorbereitet." }
+    },
+    {
+      "id": "weekly-report",
+      "kind": "auto",
+      "stage": "publish",
+      "needs": ["schedule"],
+      "lane": "publish",
+      "title": { "fr": "Bilan de la semaine", "en": "Weekly report", "es": "Balance semanal", "de": "Wochenbericht" },
+      "detail": { "fr": "Vues, rétention à 3 secondes, abonnés gagnés et trois idées pour la semaine suivante.", "en": "Views, 3-second retention, followers gained and three ideas for the next week.", "es": "Visualizaciones, retención a 3 segundos, seguidores ganados y tres ideas para la semana siguiente.", "de": "Aufrufe, 3-Sekunden-Bindung, neue Follower und drei Ideen für die nächste Woche." }
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.claude-sign-in { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg, 12px); background: var(--ny-info-surface); color: var(--ny-text); font-size: var(--ny-text-xs); }
+.claude-sign-in-icon { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--ny-surface-raised); color: var(--blue); }
+.claude-sign-in-body { flex: 1; min-width: 0; display: grid; gap: 8px; }
+.claude-sign-in-body strong { font-size: var(--ny-text-sm); color: var(--ny-text); }
+.claude-sign-in-body p, .claude-sign-in-steps { margin: 0; line-height: 1.45; color: var(--ny-text-muted); }
+.claude-sign-in-steps { padding-left: 18px; display: grid; gap: 2px; }
+.claude-sign-in-hint { font-size: var(--ny-text-2xs); }
+.claude-sign-in-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.claude-sign-in-actions > * { height: 32px; box-sizing: border-box; }
+.claude-sign-in-actions input { flex: 1 1 180px; min-width: 0; padding: 0 10px; border: 1px solid var(--ny-input-border); border-radius: 8px; background: var(--ny-surface); color: var(--ny-text); font: inherit; font-family: var(--ny-font-mono, ui-monospace, monospace); }
+.claude-sign-in-actions button { padding: 0 14px; }
+.claude-sign-in-link { display: inline-flex; align-items: center; padding: 0 14px; border: 1px solid var(--ny-border); border-radius: 8px; background: var(--ny-surface-raised); color: var(--ny-text); font-weight: 600; text-decoration: none; }
+.claude-sign-in-link:hover { background: var(--ny-surface-hover); }
+.claude-sign-in-inline { padding: 0; border: 0; background: none; color: var(--ny-accent); font: inherit; text-decoration: underline; cursor: pointer; }
+.claude-sign-in-error { color: var(--red) !important; }
+@media (pointer: coarse), (max-width: 640px) {
+  .claude-sign-in { padding: 12px; }
+  .claude-sign-in-actions > * { height: 40px; }
+  .claude-sign-in-actions > button, .claude-sign-in-link { flex: 1 1 auto; justify-content: center; }
+  .claude-sign-in-actions input { flex-basis: 100%; }
+  .claude-sign-in-inline { min-height: 40px; }
+}
+.member-claude-account > div { min-width: 0; }
+.member-claude-account p { margin: 2px 0 4px; color: var(--ny-text-muted); line-height: 1.45; }
+/* !important : la règle générale des boutons de réglages (32 px, six classes) l'emporterait sinon. */
+@media (pointer: coarse), (max-width: 640px) { .member-claude-account > button.primary { min-height: 40px !important; } }

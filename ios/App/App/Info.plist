@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CAPACITOR_DEBUG</key>
+	<string>$(CAPACITOR_DEBUG)</string>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleDisplayName</key>
+        <string>Noyau</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>UILaunchStoryboardName</key>
+	<string>LaunchScreen</string>
+	<key>UIMainStoryboardFile</key>
+	<string>Main</string>
+	<key>UIRequiredDeviceCapabilities</key>
+	<array>
+		<string>arm64</string>
+	</array>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UIViewControllerBasedStatusBarAppearance</key>
+	<true/>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.getnoyau.app.share</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>noyau</string>
+			</array>
+		</dict>
+	</array>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>fr</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Noyau finds your computer running Noyau on this Wi-Fi and connects to your own server on your home network or VPN.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_noyau._tcp</string>
+	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Noyau uses the camera to scan your server's QR code and to take photos you choose to attach.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Noyau saves the images and files you choose to export to your photo library.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Noyau uses the microphone only when you start dictation or a voice conversation.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Noyau uses speech recognition only when you start dictation; the transcribed text goes to your Noyau server.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Face ID unlocks your Noyau sign-in, stored only in this device's secure keychain, after you turn it on.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Noyau uses an approximate location for the weather widget you turn on (rounded to about 1 km and sent to your Noyau server for the forecast), and to keep agent alerts running in the background.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Noyau uses an approximate location for the weather widget you turn on (rounded to about 1 km and sent to your Noyau server for the forecast), and to keep agent alerts running in the background.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
+</dict>
+</plist>

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <title>Noyau · hors ligne</title>
+    <!-- Page servie par le service worker sans réseau : autonome, sans le bundle, valeurs recopiées des thèmes (src/design/themes.css). -->
+    <style>
+      :root { color-scheme: dark; --bg: #000; --surface: #0f0f0f; --line: rgb(255 255 255 / 8%); --text: #ededed; --muted: #a1a1a1; --accent: #b8ff5e; --on-accent: #040404; --warn: #f5a524; --err: #f87171; font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+      :root[data-theme="light"] { color-scheme: light; --bg: #fafafa; --surface: #fff; --line: #e4e4e7; --text: #18181b; --muted: #71717a; --accent: #3f7d12; --on-accent: #fff; --warn: #b45309; --err: #dc2626; }
+      * { box-sizing: border-box; }
+      body { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom)); background: var(--bg); color: var(--text); }
+      main { width: min(400px, 100%); display: grid; gap: 20px; }
+      .brand { display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; font-size: 15px; }
+      .brand img { width: 28px; height: 28px; }
+      .card { display: grid; gap: 12px; padding: 24px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+      .icon { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 8px; color: var(--err); background: color-mix(in srgb, var(--err) 12%, transparent); }
+      [data-state="network"] .icon { color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+      [data-state="network"] .server, [data-state="server"] .network { display: none; }
+      h1 { margin: 4px 0 0; font-size: 22px; line-height: 1.25; letter-spacing: -.015em; }
+      p { margin: 0; font-size: 14px; line-height: 1.55; color: var(--muted); }
+      dl { margin: 4px 0 0; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+      dl div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 12px; font-size: 12px; border-bottom: 1px solid var(--line); }
+      dl div:last-child { border-bottom: 0; }
+      dt { color: var(--muted); }
+      dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+      #address { font-family: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace; font-size: 11px; }
+      button { height: 44px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent); color: var(--on-accent); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+      button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+      button:disabled { opacity: .6; cursor: progress; }
+      footer { display: flex; justify-content: flex-end; gap: 4px; }
+      footer select { height: 28px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+      footer select:hover, footer select:focus-visible { border-color: currentColor; color: inherit; }
+      footer select option { color: #111; }
+      @media (max-width: 759px) { body { place-items: stretch center; } main { grid-template-rows: auto 1fr auto auto; } .brand { justify-content: flex-start; } .card { padding: 0; background: transparent; border: 0; align-content: start; } button { height: 48px; } footer select { height: 36px; } }
+    </style>
+  </head>
+  <body>
+    <main data-state="server">
+      <div class="brand"><img src="/icon.svg" alt="" />Noyau</div>
+      <section class="card" aria-labelledby="title">
+        <span class="icon" aria-hidden="true">
+          <svg class="network" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18M8.5 16.4a5 5 0 0 1 7 0M5 12.9a10 10 0 0 1 4.3-2.6M19 12.9a10 10 0 0 0-2.8-2M2 9.3a15 15 0 0 1 3.3-2.2M22 9.3A15 15 0 0 0 10.7 5M12 20h.01"/></svg>
+          <svg class="server" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v6H4zM4 14h8M4 14v6h8M8 7h.01M8 17h.01M15.5 15.5l5 5M20.5 15.5l-5 5"/></svg>
+        </span>
+        <h1 id="title" data-fr="Serveur injoignable" data-en="Server unreachable" data-es="Servidor inaccesible" data-de="Server nicht erreichbar">Serveur injoignable</h1>
+        <p id="lead" data-fr="Le réseau fonctionne, mais le serveur ne répond pas. Il redémarre peut-être, ou il est éteint." data-en="The network works, but the server is not answering. It may be restarting, or it is switched off." data-es="La red funciona, pero el servidor no responde. Puede que se esté reiniciando o que esté apagado." data-de="Das Netzwerk funktioniert, aber der Server antwortet nicht. Vielleicht startet er neu oder ist ausgeschaltet.">Le réseau fonctionne, mais le serveur ne répond pas. Il redémarre peut-être, ou il est éteint.</p>
+        <dl>
+          <div><dt data-fr="Adresse tentée" data-en="Address tried" data-es="Dirección probada" data-de="Versuchte Adresse">Adresse tentée</dt><dd id="address"></dd></div>
+          <div><dt data-fr="Relance" data-en="Retry" data-es="Reintento" data-de="Neuer Versuch">Relance</dt><dd id="next" role="timer" aria-live="off"></dd></div>
+        </dl>
+      </section>
+      <button id="retry" type="button" data-fr="Réessayer maintenant" data-en="Retry now" data-es="Reintentar ahora" data-de="Jetzt erneut versuchen">Réessayer maintenant</button>
+      <footer><select id="lang" aria-label="Langue"><option value="fr" lang="fr">Français</option><option value="en" lang="en">English</option><option value="es" lang="es">Español</option><option value="de" lang="de">Deutsch</option></select></footer>
+    </main>
+    <script src="/offline.js"></script>
+  </body>
+</html>

@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import test from "node:test";
+import assert from "node:assert/strict";
+import { startServer, hasTmux, ATLAS } from "./test-support/real-server.js";
+
+test("owners can manage shares without admin; recipients cannot reshare", { skip: !hasTmux, timeout: 90000 }, async (t) => {
+  const { sam, kim } = await startServer(t);
+  const users = { mode: "users", users: [{ id: "kim", access: "write" }] };
+  const calendar = await sam("POST", "/api/calendar/subscriptions", { json: { name: "Sam calendar", url: "https://example.invalid/private.ics" } });
+  assert.equal(calendar.status, 201);
+  const id = calendar.data.id;
+  const available = (await sam("GET", "/api/shareable")).data.items;
+  assert.ok(available.some((item) => item.kind === "calendar" && item.key === id));
+  assert.equal(available.some((item) => item.kind === "project" && item.key === ATLAS), false);
+  const url = `/api/calendar/subscriptions/${id}`;
+  assert.equal((await kim("PATCH", url, { json: { sharing: users } })).status, 404);
+  assert.equal((await kim("DELETE", url)).status, 404);
+  assert.equal((await sam("PATCH", url, { json: { sharing: users } })).status, 200);
+  const visible = (await kim("GET", "/api/calendar/subscriptions")).data.subscriptions.find((x) => x.id === id);
+  assert.ok(visible);
+  assert.equal(visible.url, undefined, "feed URLs can contain credentials");
+  assert.equal((await kim("PATCH", url, { json: { name: "Renamed" } })).status, 200);
+  assert.equal((await kim("PATCH", url, { json: { sharing: { mode: "everyone" } } })).status, 403);
+  assert.equal((await kim("PATCH", url, { json: { url: "https://example.invalid/other" } })).status, 403);
+  assert.equal((await kim("DELETE", url)).status, 403, "kim sees it, only the owner deletes it");
+  assert.ok((await sam("GET", "/api/shares")).data.byMe.some((x) => x.kind === "calendar" && x.key === id));
+  assert.ok((await kim("GET", "/api/shares")).data.withMe.some((x) => x.kind === "calendar" && x.key === id));
+  assert.equal((await kim("DELETE", "/api/shares", { json: { kind: "calendar", key: id, userId: "kim" } })).status, 404);
+  assert.equal((await sam("PATCH", url, { json: { sharing: { mode: "users", users: [{ id: "kim", access: "read" }] } } })).status, 200);
+  assert.equal((await kim("PATCH", url, { json: { name: "Forbidden" } })).status, 403, "read-only share");
+  assert.equal((await kim("POST", "/api/shares/leave", { json: { kind: "calendar", key: id } })).status, 200);
+  assert.equal((await kim("GET", "/api/calendar/subscriptions")).data.subscriptions.some((x) => x.id === id), false);
+  assert.equal((await kim("PATCH", `/api/projects/${ATLAS}`, { json: { sharing: users } })).status, 403, "kim reads Atlas, only Alex shares it");
+  const note = await sam("POST", "/api/notes", { json: { title: "Test", body: "Test", sharing: users } });
+  assert.equal(note.status, 201);
+  const noteId = note.data.note.id;
+  assert.ok((await sam("GET", "/api/shares")).data.byMe.some((x) => x.kind === "note" && x.key === noteId));
+  assert.equal((await kim("PATCH", `/api/notes/${noteId}`, { json: { sharing: { mode: "everyone" } } })).status, 403);
+  assert.equal((await sam("PATCH", `/api/notes/${noteId}`, { json: { sharing: { mode: "users", users: [{ id: "kim", access: "read" }] } } })).status, 200);
+  assert.equal((await kim("POST", "/api/shares/leave", { json: { kind: "note", key: noteId } })).status, 200);
+});

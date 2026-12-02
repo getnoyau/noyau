@@ -1,0 +1,59 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* One surface for every menu and popover (the modal window itself lives in src/ui/modal.css).
+   Each component keeps its layout and position; this file owns the surface (background, border, radius, shadow)
+   and the row height, so menus read as one family. `:root body` lifts the rule above the components' own
+   compound selectors, whichever stylesheet loads last. See docs/audits/modales-2026-12.md. */
+:root {
+  --ny-pop-bg: var(--ny-surface-raised);
+  --ny-pop-border: 1px solid var(--ny-border);
+  --ny-pop-radius: var(--ny-radius-lg, 8px);
+  --ny-pop-shadow: var(--ny-shadow-pop);
+  --ny-pop-row: 32px;
+}
+
+:root body :is(
+  .sidebar-new-menu, .ny-newmenu-pop, .profile-menu, .ny-thread-menu, .nyc-panel, .project-inbox-menu,
+  .context-control-menu, .permission-menu, .prompt-stash-menu, .agent-tag-panel, .task-settings, .todo-command-panel,
+  .todo-card-menu-panel, .todo-column-menu-panel, .todo-date-popover, .agent-desc-popover, .git-menu, .git-commit-menu,
+  .git-turn-popover, .pf-menu, .skills-menu, .nyn-more-menu, .nyn-format-menu, .nyn-picker, .ny-table-menu,
+  .tracker-tag-menu, .ny-menu-select-list
+) {
+  background: var(--ny-pop-bg);
+  border: var(--ny-pop-border);
+  border-radius: var(--ny-pop-radius);
+  box-shadow: var(--ny-pop-shadow);
+  color: var(--ny-text);
+}
+
+/* The command palette is a launcher window: the modal's surface and corners. */
+:root body .palette { background: var(--ny-surface-raised); border: 1px solid var(--ny-border); border-radius: var(--ny-modal-radius, 12px); box-shadow: var(--ny-shadow-pop); }
+
+/* Rows: the same 32 px target on desktop, 44 px on the phone. */
+:root body :is(.sidebar-new-menu, .ny-newmenu-pop, .profile-menu, .ny-thread-menu, .permission-menu, .todo-card-menu-panel,
+  .todo-column-menu-panel, .git-menu, .pf-menu, .skills-menu, .nyn-more-menu, .ny-table-menu, .tracker-tag-menu, .ny-menu-select-list)
+  > :is(button, a, [role=menuitem], [role=option]) {
+  min-height: var(--ny-pop-row);
+  border-radius: var(--ny-radius-md, 6px);
+}
+
+/* Desktop-only popovers that become sheets on the phone: same surface while they float. */
+@media (min-width: 760px) {
+  :root body :is(.ny-tmenu, .agent-chat-tools-panel) {
+    background: var(--ny-pop-bg);
+    border: var(--ny-pop-border);
+    border-radius: var(--ny-pop-radius);
+    box-shadow: var(--ny-pop-shadow);
+  }
+}
+
+@media (max-width: 759px) {
+  :root { --ny-pop-row: 44px; }
+  /* Phone sheets built outside <Modal>: the same top corners and edge as the modal sheet. */
+  :root body :is(.nyc-sheet, .ny-tmenu, .agent-chat-tools-panel.open) {
+    background: var(--ny-surface-raised);
+    border: 1px solid var(--ny-border);
+    border-bottom: 0;
+    border-radius: 16px 16px 0 0;
+    box-shadow: var(--ny-shadow-pop);
+  }
+}

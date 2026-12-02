@@ -1,0 +1,36 @@
+ [Current]  Sessions   Issues   Pull requests   Gists
+
+╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                                    │
+│  ╭─╮╭─╮                             │  Getting started                                                             │
+│  ╰─╯╰─╯  Copilot v1.0.117 uses AI.  │  Use the tabs above to explore your sessions and pull requests               │
+│  █ ▘▝ █  Check for mistakes.        │  /model — Switch models across providers, or use Copilot Fusion              │
+│   ▔▔▔▔                              │                                                                              │
+│                                                                                                                    │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+ ● MCP Servers reloaded: 1 server connected
+
+ ❯ hi, reply with just the word ok                                                                               02:41
+
+ ● Copilot Fusion selected GPT-6 Luna because it was the best choice out of the models available in your plan.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ ~/projects/copilot       Session: 0 AIC used
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ ◎ Working ctrl+c interrupt                                                                 Copilot Fusion → gpt-6-luna

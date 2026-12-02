@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import path from "node:path";
+
+// Pas de Xcode sous Linux : ces vérifications attrapent ce qui casserait la première compilation sur le Mac.
+const app = "ios/App/App";
+const read = (file) => fs.readFile(file, "utf8");
+const ANDROID_ONLY = new Set(["NoyauAndroidInstaller"]);
+
+async function sources(dir) {
+  const out = [];
+  for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) { if (!["node_modules", "dist", "public"].includes(entry.name)) out.push(...await sources(full)); }
+    else if (/\.(js|jsx)$/.test(entry.name)) out.push(full);
+  }
+  return out;
+}
+
+test("every Swift file of the app target is compiled", async () => {
+  const project = await read("ios/App/App.xcodeproj/project.pbxproj");
+  const phase = project.match(/isa = PBXSourcesBuildPhase;[\s\S]*?files = \(([\s\S]*?)\);/)[1];
+  const swift = (await fs.readdir(app)).filter((file) => file.endsWith(".swift"));
+  assert.ok(swift.length >= 4);
+  for (const file of swift) assert.match(phase, new RegExp(`/\\* ${file.replace(".", "\\.")} in Sources \\*/`), file);
+});
+
+test("each native plugin called from JavaScript exists on iOS and is registered by the bridge", async () => {
+  const swift = (await Promise.all((await fs.readdir(app)).filter((file) => file.endsWith(".swift")).map((file) => read(path.join(app, file))))).join("\n");
+  const plugins = [...swift.matchAll(/class (\w+): CAPPlugin, CAPBridgedPlugin[\s\S]*?jsName = "(\w+)"/g)].map(([, cls, jsName]) => ({ cls, jsName }));
+  assert.deepEqual(plugins.map((plugin) => plugin.jsName).sort(), ["BiometricVault", "NoyauBackgroundAlerts", "NoyauBilling", "NoyauLiveUi", "NoyauLiveWidget", "NoyauPairing", "NoyauSecureStore", "NoyauShare", "NoyauSocket", "WireGuardLauncher"]);
+  const bridge = await read(`${app}/NoyauBridgeViewController.swift`);
+  for (const { cls } of plugins) assert.match(bridge, new RegExp(`registerPluginInstance\\(${cls}\\(\\)\\)`), cls);
+  const used = new Set();
+  for (const file of await sources("src")) for (const [, name] of (await read(file)).matchAll(/registerPlugin\(\s*["'](\w+)["']/g)) used.add(name);
+  const missing = [...used].filter((name) => !ANDROID_ONLY.has(name) && !plugins.some((plugin) => plugin.jsName === name));
+  assert.deepEqual(missing, []);
+});
+
+test("Face ID, push and Capacitor plugins are declared without any team or secret", async () => {
+  const plist = await read(`${app}/Info.plist`);
+  assert.match(plist, /<key>NSFaceIDUsageDescription<\/key>\s*<string>[^<]{20,}<\/string>/);
+  assert.match(await read(`${app}/App.entitlements`), /aps-environment<\/key><string>\$\(APS_ENVIRONMENT\)/);
+  const project = await read("ios/App/App.xcodeproj/project.pbxproj");
+  assert.match(project, /APS_ENVIRONMENT = development;/); assert.match(project, /APS_ENVIRONMENT = production;/);
+  assert.doesNotMatch(project, /DEVELOPMENT_TEAM = \w+;/);
+  const exportOptions = await read("ios/ExportOptions.example.plist");
+  assert.doesNotMatch(exportOptions, /teamID|provisioningProfiles/);
+  const { dependencies } = JSON.parse(await read("package.json"));
+  const pkg = await read("ios/App/CapApp-SPM/Package.swift");
+  for (const name of Object.keys(dependencies).filter((dep) => dep.startsWith("@capacitor/") && !["@capacitor/core", "@capacitor/cli", "@capacitor/android", "@capacitor/ios"].includes(dep))) {
+    assert.ok(pkg.includes(`node_modules/${name}"`), name);
+  }
+});
+
+test("the share extension is built, embedded and shares the App Group with the app", async () => {
+  const project = await read("ios/App/App.xcodeproj/project.pbxproj");
+  assert.match(project, /productType = "com\.apple\.product-type\.app-extension";/);
+  assert.match(project, /NoyauShare\.appex in Embed Foundation Extensions/);
+  assert.match(project, /dstSubfolderSpec = 13;/);
+  assert.match(project, /ShareViewController\.swift in Sources/);
+  assert.match(project, /PRODUCT_BUNDLE_IDENTIFIER = com\.getnoyau\.app\.share;/);
+  const group = "<string>group.com.getnoyau.app</string>";
+  assert.ok((await read(`${app}/App.entitlements`)).includes(group));
+  assert.ok((await read("ios/App/NoyauShare/NoyauShare.entitlements")).includes(group));
+  assert.match(await read(`${app}/Info.plist`), /<string>noyau<\/string>/);
+  assert.match(await read("ios/App/NoyauShare/Info.plist"), /com\.apple\.share-services/);
+});

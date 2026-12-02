@@ -1,0 +1,187 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Audit d'ergonomie d'une page : alignements, hauteurs, débordements, boutons sans style, états de chargement bruts.
+// Usage dans un test : const issues = await auditUi(page, { scope: ".admin-page" }); expect(issues).toEqual([]);
+
+const INTERACTIVE = "button, a[role=button], [role=tab], input:not([type=hidden]):not([type=checkbox]):not([type=radio]), select";
+
+function auditInPage({ scope, ignore, touchMin, INTERACTIVE }) {
+  const root = scope ? document.querySelector(scope) : document.body;
+  if (!root) return [`portée introuvable : ${scope}`];
+  const vw = window.innerWidth;
+  const issues = [];
+  const ignored = (el) => ignore.some((sel) => el.closest(sel));
+  const visible = (el) => {
+    const box = el.getBoundingClientRect();
+    if (box.width <= 1 || box.height <= 1) return false;
+    // Contenu d'un <details> fermé : non affiché, mais Chromium lui laisse une boîte.
+    if (el.closest("details:not([open]) > :not(summary)")) return false;
+    for (let node = el; node && node !== document.documentElement; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0) return false;
+    }
+    return true;
+  };
+  // Partie réellement visible : rectangle découpé par les ancêtres qui masquent leur débordement.
+  const shown = (el) => {
+    const r = el.getBoundingClientRect();
+    let left = r.left, top = r.top, right = r.right, bottom = r.bottom;
+    for (let node = el.parentElement; node && node !== document.documentElement; node = node.parentElement) {
+      const st = getComputedStyle(node);
+      if (st.overflowX === "visible" && st.overflowY === "visible") continue;
+      const c = node.getBoundingClientRect();
+      left = Math.max(left, c.left); right = Math.min(right, c.right); top = Math.max(top, c.top); bottom = Math.min(bottom, c.bottom);
+    }
+    return { left, top, right, bottom, width: right - left, height: bottom - top };
+  };
+  const name = (el) => {
+    const label = (el.getAttribute("aria-label") || el.textContent || el.getAttribute("placeholder") || "").trim().replace(/\s+/g, " ").slice(0, 40);
+    const cls = typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\s+/).slice(0, 2).join(".") : "";
+    return `${el.tagName.toLowerCase()}${cls}${label ? ` « ${label} »` : ""}`;
+  };
+  // Calque fixe ou collant (dock, barre, feuille) : ce qui défile dessous n'est pas un chevauchement.
+  const layer = (el) => { for (let node = el; node && node !== document.documentElement; node = node.parentElement) if (/fixed|sticky/.test(getComputedStyle(node).position)) return node; return null; };
+  // Zone sensible : la boîte, ou un ::before positionné plus grand qui l'élargit.
+  // Champ sans bordure posé dans un cadre de recherche à peine plus haut : le doigt vise le cadre.
+  const hitHeight = (el, box) => { if (el.tagName === "INPUT" && parseFloat(getComputedStyle(el).borderTopWidth) === 0 && el.parentElement) { const ph = el.parentElement.getBoundingClientRect().height; if (ph <= box.height + 4) box = { height: ph }; } const before = getComputedStyle(el, "::before"); if (before.content === "none" || before.position !== "absolute") return box.height; const h = parseFloat(before.height) || box.height - (parseFloat(before.top) || 0) - (parseFloat(before.bottom) || 0); return Math.max(box.height, h); };
+  const rgba = (value) => { const m = value.match(/rgba?\(([^)]+)\)/); if (!m) return null; const [r, g, b, a = 1] = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return [r, g, b, a]; };
+  const luminance = ([r, g, b]) => { const c = [r, g, b].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  // Fond réellement derrière un élément : premier ancêtre opaque, mélangé aux fonds translucides au-dessus. null si image ou dégradé.
+  const backdrop = (el) => {
+    const stack = [];
+    for (let node = el; node; node = node.parentElement) {
+      const st = getComputedStyle(node);
+      if (st.backgroundImage !== "none") return null;
+      const c = rgba(st.backgroundColor);
+      if (c && c[3] > 0) { stack.push(c); if (c[3] >= 0.99) break; }
+    }
+    let out = stack.length && stack[stack.length - 1][3] >= 0.99 ? stack.pop() : [255, 255, 255, 1];
+    for (const c of stack.reverse()) out = out.map((v, i) => (i < 3 ? c[i] * c[3] + v * (1 - c[3]) : 1));
+    return out;
+  };
+  const add = (kind, el, detail) => { const line = `${kind} : ${name(el)}${detail ? ` (${detail})` : ""}`; if (!issues.includes(line)) issues.push(line); };
+
+  const controls = [...root.querySelectorAll(INTERACTIVE)].filter((el) => visible(el) && !ignored(el) && shown(el).width > 1 && shown(el).height > 1);
+  const bodyFont = getComputedStyle(document.body).fontFamily;
+  for (const el of controls) {
+    const style = getComputedStyle(el);
+    const box = el.getBoundingClientRect();
+    // Bouton ou champ resté au style du navigateur.
+    if (/^rgb\((239|240), (239|240), (239|240)\)$|^rgb\(233, 233, 237\)$/.test(style.backgroundColor) || /outset|inset/.test(style.borderTopStyle) || (el.tagName !== "SELECT" && style.fontFamily !== bodyFont && !/mono/i.test(style.fontFamily) && /Times|Arial|system-ui$/.test(style.fontFamily))) add("sans style", el, `${style.backgroundColor}, ${style.borderTopStyle}, ${style.fontFamily.slice(0, 30)}`);
+    if (shown(el).right > vw + 1 || shown(el).left < -1) add("hors écran", el, `${Math.round(box.left)}→${Math.round(box.right)} / ${vw}`);
+    if (vw < 760 && hitHeight(el, box) < touchMin && !el.closest("[data-audit-dense]")) add("cible tactile trop petite", el, `${Math.round(box.height)} px < ${touchMin}`);
+  }
+
+  // Contrôles d'une même rangée : même hauteur et même centre vertical.
+  const rows = new Map();
+  for (const el of controls) {
+    const parent = el.parentElement;
+    if (!parent) continue;
+    const display = getComputedStyle(parent).display;
+    if (!/flex|grid/.test(display)) continue;
+    if (!rows.has(parent)) rows.set(parent, []);
+    rows.get(parent).push(el);
+  }
+  for (const [parent, items] of rows) {
+    if (items.length < 2 || ignored(parent)) continue;
+    const boxes = items.map((el) => ({ el, box: el.getBoundingClientRect() }));
+    for (let i = 0; i < boxes.length; i += 1) for (let j = i + 1; j < boxes.length; j += 1) {
+      const a = boxes[i], b = boxes[j];
+      const sameLine = a.box.top < b.box.bottom && b.box.top < a.box.bottom;
+      if (!sameLine) continue;
+      if (a.el.tagName === "TEXTAREA" || b.el.tagName === "TEXTAREA" || a.el.matches("[role=switch]") || b.el.matches("[role=switch]")) continue;
+      const dh = Math.abs(a.box.height - b.box.height);
+      const dc = Math.abs((a.box.top + a.box.bottom) / 2 - (b.box.top + b.box.bottom) / 2);
+      if (dh > 4) add("hauteurs inégales dans une rangée", b.el, `${Math.round(b.box.height)} px contre ${Math.round(a.box.height)} px pour ${name(a.el)}`);
+      else if (dc > 3) add("mal centré verticalement", b.el, `décalé de ${Math.round(dc)} px par rapport à ${name(a.el)}`);
+    }
+  }
+
+  // Cartes sœurs d'une même grille : même hauteur sur une même ligne.
+  for (const parent of root.querySelectorAll("*")) {
+    if (ignored(parent) || !/grid|flex/.test(getComputedStyle(parent).display)) continue;
+    const kids = [...parent.children].filter(visible);
+    if (kids.length < 2) continue;
+    const byClass = new Map();
+    for (const kid of kids) { const key = `${kid.tagName}.${kid.classList[0] || ""}`; if (!byClass.has(key)) byClass.set(key, []); byClass.get(key).push(kid); }
+    for (const group of byClass.values()) {
+      if (group.length < 2) continue;
+      const boxes = group.map((el) => el.getBoundingClientRect());
+      if (boxes.some((box) => box.height < 48)) continue; // ne vise que les cartes
+      // Grille de cartes dont la dernière ligne garde une carte seule à côté de cases vides.
+      const cols = getComputedStyle(parent).display.includes("grid") ? getComputedStyle(parent).gridTemplateColumns.split(" ").filter(Boolean).length : 0;
+      const last = boxes[boxes.length - 1], gridBox = parent.getBoundingClientRect();
+      if (cols >= 2 && group.length === kids.length && group.length > cols && group.length % cols === 1 && boxes.every((box) => box.height < 240) && last.width < gridBox.width * 0.75) add("carte seule sur la dernière ligne de la grille", group[group.length - 1], `${group.length} cartes sur ${cols} colonnes`);
+      if (group[0].matches(INTERACTIVE)) continue; // tuiles cliquables : seule la carte orpheline compte
+      for (let i = 1; i < boxes.length; i += 1) {
+        if (Math.abs(boxes[i].top - boxes[0].top) > 2) continue;
+        if (Math.abs(boxes[i].height - boxes[0].height) > 4) { add("cartes de hauteurs inégales", group[i], `${Math.round(boxes[i].height)} px contre ${Math.round(boxes[0].height)} px`); break; }
+      }
+    }
+  }
+
+  // Texte coupé ou qui déborde sans points de suspension ; état de chargement en texte brut.
+  for (const el of root.querySelectorAll("*")) {
+    if (ignored(el) || !visible(el)) continue;
+    const own = [...el.childNodes].some((node) => node.nodeType === 3 && node.textContent.trim());
+    if (!own) continue;
+    const style = getComputedStyle(el);
+    const box = el.getBoundingClientRect();
+    if (shown(el).right > vw + 1) add("texte hors écran", el, `${Math.round(box.right)} / ${vw}`);
+    if (el.scrollWidth > el.clientWidth + 1 && style.overflowX !== "auto" && style.overflowX !== "scroll" && style.textOverflow !== "ellipsis" && el.clientWidth > 0) add("texte qui déborde", el, `${el.scrollWidth} px dans ${el.clientWidth} px`);
+    // Contraste du texte sur son fond réel (WCAG : 3 minimum pour un texte secondaire ou large).
+    const bg = !el.closest(":disabled, [aria-disabled=true], .disabled") && backdrop(el);
+    const fg = rgba(style.color);
+    if (bg && fg && fg[3] > 0.5) {
+      const shownColor = fg.map((v, i) => (i < 3 ? v * fg[3] + bg[i] * (1 - fg[3]) : 1));
+      const [l1, l2] = [luminance(shownColor), luminance(bg)].sort((a, b) => b - a);
+      const ratio = (l1 + 0.05) / (l2 + 0.05);
+      if (ratio < 3) add("texte peu lisible sur son fond", el, `contraste ${ratio.toFixed(1)} : 1`);
+    }
+    // Titre ou texte collé en haut de l'écran (aucune marge sous la barre d'état).
+    if (box.top >= 0 && box.top < 6 && window.scrollY === 0 && !layer(el)) add("texte collé en haut de l'écran", el, `${Math.round(box.top)} px`);
+    if (/^(chargement|loading)\s*(…|\.\.\.)?$/i.test(el.textContent.trim()) && !el.closest("[aria-busy=true] .ny-skeleton")) add("chargement en texte brut, mettre un squelette", el);
+  }
+
+  // Contenu collé au bord d'un cadre (bordure visible, marge intérieure trop faible).
+  for (const el of root.querySelectorAll("*")) {
+    if (ignored(el) || !visible(el) || el.matches("input, textarea, select, hr, img, svg, canvas, iframe")) continue;
+    const st = getComputedStyle(el);
+    const bordered = ["Top", "Left"].every((side) => parseFloat(st[`border${side}Width`]) > 0 && st[`border${side}Style`] !== "none" && !/rgba\(.*, 0\)$/.test(st[`border${side}Color`]));
+    if (!bordered) continue;
+    const box = el.getBoundingClientRect();
+    if (box.width < 60 || box.height < 16) continue;
+    const rects = [];
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(), n = 0; node && n < 40; node = walker.nextNode(), n += 1) {
+      if (!node.textContent.trim() || !visible(node.parentElement)) continue;
+      const range = document.createRange(); range.selectNodeContents(node);
+      rects.push(...[...range.getClientRects()].filter((r) => r.width > 1 && r.height > 1));
+    }
+    if (!rects.length) continue;
+    const top = Math.min(...rects.map((r) => r.top)) - box.top - parseFloat(st.borderTopWidth);
+    const left = Math.min(...rects.map((r) => r.left)) - box.left - parseFloat(st.borderLeftWidth);
+    const minTop = box.height <= 32 ? 2 : 4;
+    if (top < minTop || left < 4) add("contenu collé au bord du cadre", el, `marge ${Math.round(top)} px en haut, ${Math.round(left)} px à gauche`);
+  }
+
+  // Éléments interactifs qui se recouvrent.
+  for (let i = 0; i < controls.length; i += 1) for (let j = i + 1; j < controls.length; j += 1) {
+    const a = controls[i], b = controls[j];
+    if (a.contains(b) || b.contains(a) || layer(a) !== layer(b)) continue;
+    const x = shown(a), y = shown(b);
+    const w = Math.min(x.right, y.right) - Math.max(x.left, y.left), h = Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top);
+    // Petit bouton posé entièrement dans un plus grand (poignée sur une carte, œil dans un champ) : voulu.
+    const inside = (p, q) => p.left >= q.left - 1 && p.right <= q.right + 1 && p.top >= q.top - 1 && p.bottom <= q.bottom + 1;
+    if (w > 2 && h > 2 && !inside(x, y) && !inside(y, x)) add("se chevauche avec un autre contrôle", b, name(a));
+  }
+  return issues;
+}
+
+export async function auditUi(page, { scope = null, ignore = [], touchMin = 36 } = {}) {
+  return page.evaluate(auditInPage, { scope, ignore, touchMin, INTERACTIVE });
+}
+
+// Ralentit les réponses /api pour auditer les états de chargement (squelettes) avant l'arrivée des données.
+export async function slowApi(page, ms = 1500) {
+  await page.route("**/api/**", async (route) => { await new Promise((resolve) => setTimeout(resolve, ms)); await route.continue(); });
+}

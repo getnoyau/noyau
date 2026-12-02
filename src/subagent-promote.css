@@ -1,0 +1,16 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.agent-chat-subagents .subagent-promote { margin-top: 4px; }
+.agent-chat-subagents :is(.subagent-promote-open, .subagent-promote-go, .subagent-promote-cancel) { display: inline-flex; align-items: center; justify-content: center; min-height: 28px; padding: 0 10px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-sm); background: var(--ny-surface); color: var(--ny-text); font: inherit; font-size: 12px; cursor: pointer; }
+.agent-chat-subagents :is(.subagent-promote-open, .subagent-promote-cancel):hover:not(:disabled) { background: var(--ny-surface-hover); }
+.agent-chat-subagents .subagent-promote-go { border-color: var(--ny-accent); background: var(--ny-accent); color: var(--ny-accent-contrast); font-weight: 600; }
+.agent-chat-subagents :is(.subagent-promote-go, .subagent-promote-cancel):disabled { opacity: .6; cursor: default; }
+.agent-chat-subagents .subagent-promote-confirm { display: grid; gap: 6px; margin-top: 4px; padding: 8px 10px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-sm); background: var(--ny-surface); }
+.agent-chat-subagents li .subagent-promote-confirm p { margin: 0; color: var(--ny-text); }
+.agent-chat-subagents li .subagent-promote-confirm .subagent-promote-error { color: var(--ny-state-error); }
+.agent-chat-subagents .subagent-promote-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.agent-chat-subagents li .subagent-promote-done { margin: 4px 0 0; color: var(--ny-text); }
+/* Phone: finger-sized buttons. */
+@media (max-width: 759px) {
+  .agent-chat-subagents :is(.subagent-promote-open, .subagent-promote-go, .subagent-promote-cancel) { min-height: 40px; padding: 0 14px; font-size: 13px; }
+  .agent-chat-subagents .subagent-promote-actions > button { flex: 1 1 0; }
+}

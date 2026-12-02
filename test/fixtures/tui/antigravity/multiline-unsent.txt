@@ -1,0 +1,19 @@
+
+
+      ▄▀▀▄        Antigravity CLI 1.5.20
+     ▀▀▀▀▀▀       user@example.com (Google AI Pro)
+    ▀▀▀▀▀▀▀▀      Gemini 4 Hydrogen (Medium)
+   ▄▀▀    ▀▀▄     /home/user/projectscratchpad/
+  ▄▀▀      ▀▀▄
+
+
+ ┃ Gemini 4 Carbon now available!
+ ┃ Both Carbon and Argon are now included as part of the entire Gemini entitlement, so you can use them for
+ ┃ much longer.
+ ┃ esc to dismiss
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+> Line one with "double" and 'single' quotes 🎉
+  > quoted line
+  last line
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+                                                                                    Gemini 4 Hydrogen · medium

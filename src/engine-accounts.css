@@ -1,0 +1,25 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Accounts of the other engines: reuses the Codex account rows, plus the plan picker and the in-app sign-in. */
+.nyacc .nyacc-add select { flex: 0 1 180px; min-width: 0; height: 32px; padding: 0 var(--ny-space-2); border: 1px solid var(--ny-input-border); border-radius: var(--ny-radius-lg); background: var(--ny-canvas); color: var(--ny-text); font-size: var(--ny-text-sm); }
+.nyacc .nyacc-group { min-width: 0; margin-top: var(--ny-space-3); }
+.nyacc .nyacc-group .engine-rows { grid-template-columns: minmax(0, 1fr); }
+.nyacc .nyacc-row, .nyacc .nyacc-plan { min-width: 0; max-width: 100%; }
+.nyacc .nyacc-group > .nysub-engine { display: block; color: var(--ny-text-muted); font-size: var(--ny-text-xs); font-weight: 600; }
+.nyacc .nyacc-group > .nysub-engine small { font-weight: 400; }
+.nyacc .nyacc-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--ny-space-2); margin-top: 4px; }
+.nyacc .nyacc-plan-row { min-width: 0; display: flex; flex: 1 1 100%; flex-wrap: wrap; align-items: center; gap: 4px var(--ny-space-2); margin: 0; }
+.nyacc .nyacc-plan-row > span { color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.nyacc .nyacc-login { flex: 1 1 100%; min-width: 0; }
+.nyacc .nyacc-login .setup-login-row input { padding: 0 var(--ny-space-3); border: 1px solid var(--ny-input-border); border-radius: var(--ny-radius-lg); outline: none; background: var(--ny-canvas); color: var(--ny-text); font-size: var(--ny-text-sm); }
+.nyacc .nyacc-login .setup-login-row input:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 1px; }
+.engine-account-picker select { width: 100%; min-height: 36px; padding: 0 var(--ny-space-2); border: 1px solid var(--ny-input-border); border-radius: var(--ny-radius-lg); background: var(--ny-canvas); color: var(--ny-text); font-size: var(--ny-text-sm); }
+.engine-account-picker button { min-height: 36px; }
+@media (max-width: 700px) {
+  .engine-account-picker :is(select, button) { min-height: 40px; }
+  .engine-account-picker select { font-size: 16px; }
+  .nyacc .nyacc-add select { height: 40px; font-size: 16px; }
+  .nyacc .nyacc-add select { flex: 1 1 100%; }
+  .nyacc .nyacc-plan { flex: 1 1 100%; width: 100%; }
+  .nyacc :is(.engine-row-actions, .setup-login-row, .setup-login-actions) :is(button, a), .nyacc .nyacc-login .setup-login-row input { min-height: 40px; }
+  .nyacc .nyacc-login .setup-login-row input { font-size: 16px; }
+}

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Carte de vœux</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 0; padding: 24px; color: #1f2328; background: #fffdf7; }
+  @media (prefers-color-scheme: dark) { body { color: #e6e6e6; background: #1c1c1e; } }
+  button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid currentColor; background: none; color: inherit; cursor: pointer; }
+  input { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid currentColor; background: none; color: inherit; }
+  output { display: block; margin-top: 16px; font-size: 20px; }
+</style>
+</head>
+<body>
+  <h1>Carte de vœux</h1>
+  <p>Cette page tourne dans une iframe isolée : pas de cookies, pas de réseau. Elle parle à Noyau par <code>postMessage</code>.</p>
+  <button id="send" type="button">Saluer Léa</button>
+  <output id="out"></output>
+  <h2>Vœux</h2>
+  <p>Ajoutés même sans réseau : Noyau les garde sur l'appareil et les envoie au retour de la connexion.</p>
+  <form id="wish-form"><input id="wish" maxlength="280" placeholder="Un vœu" aria-label="Un vœu"> <button type="submit">Ajouter</button></form>
+  <ul id="wishes"></ul>
+  <script src="card.js"></script>
+</body>
+</html>

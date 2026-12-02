@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { constants } from "node:fs";
+import fs from "node:fs/promises";
+import path from "node:path";
+
+const inside = (root, file) => {
+  const rel = path.relative(root, file);
+  return Boolean(rel) && !rel.startsWith("..") && !path.isAbsolute(rel);
+};
+
+// Le descripteur doit être un fichier ordinaire, le même que son chemin réel, et sous une racine permise.
+async function verifyConfined(handle, file, roots, { singleLink = false } = {}) {
+  const stat = await handle.stat();
+  if (!stat.isFile()) throw new Error("not a file");
+  // A hard link planted by a member would let the server write a host file through a confined name.
+  if (singleLink && stat.nlink > 1) throw new Error("hard link");
+  const real = await fs.realpath(file);
+  const again = await fs.stat(real);
+  if (again.dev !== stat.dev || again.ino !== stat.ino) throw new Error("swapped");
+  const realRoots = await Promise.all(roots.map((root) => fs.realpath(root).catch(() => null)));
+  if (!realRoots.some((root) => root && inside(root, real))) throw new Error("outside");
+  return stat;
+}
+
+// O_NONBLOCK: a FIFO planted in place of a file must not hang the request on open.
+const NOFOLLOW = (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
+
+// Ouvre sans suivre de lien (O_NOFOLLOW), puis vérifie sur le descripteur que c'est bien ce fichier, sous une racine permise :
+// un lien posé entre le contrôle et la lecture (TOCTOU) ne fait plus rien lire d'autre. Renvoie { handle, stat } ou null.
+export async function openConfined(file, roots, options = {}) {
+  const handle = await fs.open(file, constants.O_RDONLY | NOFOLLOW).catch(() => null);
+  if (!handle) return null;
+  try {
+    return { handle, stat: await verifyConfined(handle, file, roots, options) };
+  } catch {
+    await handle.close().catch(() => {});
+    return null;
+  }
+}
+
+// Writes through a descriptor checked like openConfined; an existing file is truncated only once verified. false if refused.
+export async function writeConfined(file, roots, data, { mode = 0o644 } = {}) {
+  let handle = await fs.open(file, constants.O_WRONLY | NOFOLLOW).catch((error) => (error.code === "ENOENT" ? null : false));
+  if (handle === false) return false;
+  if (!handle) {
+    // Checked before creating too, so a linked parent does not leave even an empty file outside.
+    const [parent, realRoots] = await Promise.all([fs.realpath(path.dirname(file)).catch(() => null), Promise.all(roots.map((root) => fs.realpath(root).catch(() => null)))]);
+    if (!parent || !realRoots.some((root) => root && (root === parent || inside(root, parent)))) return false;
+  }
+  if (!handle) handle = await fs.open(file, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | NOFOLLOW, mode).catch(() => null);
+  if (!handle) return false;
+  try {
+    await verifyConfined(handle, file, roots, { singleLink: true });
+  } catch {
+    await handle.close().catch(() => {});
+    return false;
+  }
+  try {
+    await handle.truncate(0);
+    await handle.writeFile(data);
+    return true;
+  } finally {
+    await handle.close().catch(() => {});
+  }
+}
+
+// Source files are shown as text; ".ts" would otherwise map to video/mp2t.
+const SCRIPT_EXTENSIONS = new Set([".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx"]);
+const SAFE_TYPE_FAMILIES = ["image/", "audio/", "video/", "font/"];
+const SAFE_TYPES = new Set(["application/pdf", "application/json", "text/plain", "text/markdown", "text/csv", "text/html"]);
+const TEXT = "text/plain; charset=utf-8";
+const BINARY = "application/octet-stream";
+
+// User content is served on the app origin, where script-src 'self' trusts every same-origin script:
+// only an allowlist of types goes out as is, other text becomes text/plain, the rest an opaque download.
+export function safeContentType(file, candidate) {
+  if (SCRIPT_EXTENSIONS.has(path.extname(file).toLowerCase())) return TEXT;
+  const value = String(candidate || "").trim();
+  const base = value.split(";")[0].trim().toLowerCase();
+  if (!base) return BINARY;
+  if (SAFE_TYPES.has(base) || SAFE_TYPE_FAMILIES.some((family) => base.startsWith(family))) return base.startsWith("text/") ? `${base}; charset=utf-8` : base;
+  if (base.startsWith("text/") || /script/.test(base)) return TEXT;
+  return BINARY;
+}
+
+// Every user file response gets a sandbox (opaque origin, no script), except PDF: Chrome's viewer refuses sandboxed documents.
+export function sandboxedPolicy(contentType, current) {
+  if (contentType.startsWith("application/pdf")) return current || null;
+  if (!current) return "sandbox";
+  return /(^|;)\s*sandbox(\s|;|$)/i.test(current) ? current : `${current}; sandbox`;
+}
+
+// Sert le descripteur ouvert : Range simple (vidéo, PDF), ETag faible et 304. Le type posé par l'appelant passe par l'allowlist.
+export async function sendConfined(request, response, file, roots, { type = null } = {}) {
+  const opened = await openConfined(file, roots);
+  if (!opened) return response.status(404).end();
+  const { handle, stat } = opened;
+  const etag = `W/"${stat.size.toString(16)}-${Math.trunc(stat.mtimeMs).toString(16)}"`;
+  if (type) response.type(type);
+  else if (!response.getHeader("Content-Type")) response.type(path.extname(file) || BINARY);
+  response.setHeader("X-Content-Type-Options", "nosniff");
+  const contentType = safeContentType(file, response.getHeader("Content-Type"));
+  response.setHeader("Content-Type", contentType);
+  const policy = sandboxedPolicy(contentType, response.getHeader("Content-Security-Policy"));
+  if (policy) response.setHeader("Content-Security-Policy", policy);
+  response.setHeader("ETag", etag);
+  response.setHeader("Last-Modified", stat.mtime.toUTCString());
+  response.setHeader("Accept-Ranges", "bytes");
+  if (request.headers["if-none-match"] === etag) {
+    await handle.close();
+    return response.status(304).end();
+  }
+  let start = 0;
+  let end = stat.size - 1;
+  const range = /^bytes=(\d*)-(\d*)$/.exec(String(request.headers.range || ""));
+  if (range && stat.size > 0 && (range[1] || range[2])) {
+    if (range[1]) { start = Number(range[1]); if (range[2]) end = Math.min(Number(range[2]), end); }
+    else start = Math.max(0, stat.size - Number(range[2]));
+    if (start > end || start >= stat.size) {
+      await handle.close();
+      response.setHeader("Content-Range", `bytes */${stat.size}`);
+      return response.status(416).end();
+    }
+    response.status(206).setHeader("Content-Range", `bytes ${start}-${end}/${stat.size}`);
+  }
+  response.setHeader("Content-Length", stat.size ? end - start + 1 : 0);
+  if (request.method === "HEAD" || !stat.size) {
+    await handle.close();
+    return response.end();
+  }
+  const stream = handle.createReadStream({ start, end, autoClose: true });
+  stream.on("error", () => response.destroy());
+  response.on("close", () => stream.destroy());
+  stream.pipe(response);
+}
+
+// Lit tout le fichier confiné (vignettes) ; null si refusé.
+export async function readConfined(file, roots) {
+  const opened = await openConfined(file, roots);
+  if (!opened) return null;
+  try { return await opened.handle.readFile(); } finally { await opened.handle.close().catch(() => {}); }
+}

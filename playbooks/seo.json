@@ -1,0 +1,274 @@
+{
+  "id": "seo",
+  "version": 1,
+  "icon": "search",
+  "level": "full",
+  "category": "grow",
+  "cover": "seo.webp",
+  "duration": { "fr": "1 semaine, puis chaque mois", "en": "1 week, then monthly", "es": "1 semana y luego cada mes", "de": "1 Woche, dann monatlich" },
+  "services": ["google"],
+  "author": "Noyau",
+  "license": "MIT",
+  "title": { "fr": "Référencement naturel", "en": "Search engine optimization", "es": "Posicionamiento en buscadores", "de": "Suchmaschinenoptimierung" },
+  "summary": { "fr": "Être trouvé sur Google : technique propre, mots-clés choisis et pages qui y répondent.", "en": "Get found on Google: clean technical setup, chosen keywords and pages that answer them.", "es": "Que te encuentren en Google: técnica limpia, palabras clave elegidas y páginas que responden a ellas.", "de": "Bei Google gefunden werden: saubere Technik, gewählte Suchbegriffe und Seiten, die sie beantworten." },
+  "goal": { "fr": "Un site indexé sans erreur, un plan de contenus sur trois mois et des pages qui gagnent des positions.", "en": "A site indexed without errors, a three-month content plan and pages that gain rankings.", "es": "Una web indexada sin errores, un plan de contenidos a tres meses y páginas que ganan posiciones.", "de": "Eine fehlerfrei indexierte Website, ein Inhaltsplan für drei Monate und Seiten, die Plätze gewinnen." },
+  "done": { "fr": "Search Console sans erreur, trois pages piliers publiées, le plan de contenus lancé et un bilan chaque mois.", "en": "Search Console without errors, three pillar pages published, the content plan started and a monthly report.", "es": "Search Console sin errores, tres páginas pilar publicadas, el plan de contenidos en marcha y un balance mensual.", "de": "Search Console ohne Fehler, drei Grundpfeiler-Seiten veröffentlicht, der Inhaltsplan gestartet und ein Monatsbericht." },
+  "stack": [
+    {
+      "label": "Search Console API",
+      "why": { "fr": "Requêtes, positions, indexation et soumission de la sitemap.", "en": "Queries, rankings, indexing and sitemap submission.", "es": "Consultas, posiciones, indexación y envío de la sitemap.", "de": "Suchanfragen, Rankings, Indexierung und Sitemap-Einreichung." }
+    },
+    {
+      "label": "PageSpeed Insights",
+      "why": { "fr": "Core Web Vitals mesurés sur de vrais visiteurs.", "en": "Core Web Vitals measured on real visitors.", "es": "Core Web Vitals medidos con visitantes reales.", "de": "Core Web Vitals, gemessen an echten Besuchern." }
+    },
+    {
+      "label": "JSON-LD",
+      "why": { "fr": "Résultats enrichis : prix, note, FAQ.", "en": "Rich results: price, rating, FAQ.", "es": "Resultados enriquecidos: precio, valoración, FAQ.", "de": "Rich Results: Preis, Bewertung, FAQ." }
+    }
+  ],
+  "stages": [
+    {
+      "id": "access",
+      "title": { "fr": "Accès", "en": "Access", "es": "Accesos", "de": "Zugänge" }
+    },
+    {
+      "id": "tech",
+      "title": { "fr": "Technique", "en": "Technical", "es": "Técnica", "de": "Technik" }
+    },
+    {
+      "id": "strategy",
+      "title": { "fr": "Stratégie", "en": "Strategy", "es": "Estrategia", "de": "Strategie" }
+    },
+    {
+      "id": "content",
+      "title": { "fr": "Contenus", "en": "Content", "es": "Contenidos", "de": "Inhalte" }
+    }
+  ],
+  "settings": [
+    {
+      "id": "market",
+      "type": "choice",
+      "recommend": "country",
+      "question": { "fr": "Où sont tes clients ?", "en": "Where are your customers?", "es": "¿Dónde están tus clientes?", "de": "Wo sind deine Kunden?" },
+      "why": { "fr": "Le marché change les mots-clés, la langue des pages et la fiche Google à créer.", "en": "The market changes the keywords, the language of the pages and the Google listing to create.", "es": "El mercado cambia las palabras clave, el idioma de las páginas y la ficha de Google que crear.", "de": "Der Markt bestimmt Suchbegriffe, Sprache der Seiten und den anzulegenden Google-Eintrag." },
+      "options": [
+        {
+          "id": "local",
+          "label": { "fr": "Près de chez moi", "en": "Near me", "es": "Cerca de mí", "de": "In meiner Nähe" }
+        },
+        {
+          "id": "country",
+          "label": { "fr": "Dans mon pays", "en": "In my country", "es": "En mi país", "de": "In meinem Land" }
+        },
+        {
+          "id": "international",
+          "label": { "fr": "Dans plusieurs pays", "en": "In several countries", "es": "En varios países", "de": "In mehreren Ländern" }
+        }
+      ]
+    },
+    {
+      "id": "pace",
+      "type": "choice",
+      "recommend": "two",
+      "question": { "fr": "Combien de contenus par mois ?", "en": "How much content per month?", "es": "¿Cuántos contenidos al mes?", "de": "Wie viele Inhalte pro Monat?" },
+      "why": { "fr": "Deux contenus soignés par mois font plus qu'une page bâclée par semaine.", "en": "Two careful pieces a month do more than a rushed page every week.", "es": "Dos contenidos cuidados al mes rinden más que una página apresurada cada semana.", "de": "Zwei sorgfältige Inhalte pro Monat bringen mehr als eine hastige Seite pro Woche." },
+      "options": [
+        {
+          "id": "two",
+          "label": { "fr": "Deux", "en": "Two", "es": "Dos", "de": "Zwei" }
+        },
+        {
+          "id": "four",
+          "label": { "fr": "Quatre", "en": "Four", "es": "Cuatro", "de": "Vier" }
+        }
+      ]
+    }
+  ],
+  "prerequisites": [
+    {
+      "id": "site",
+      "title": { "fr": "Un site en ligne", "en": "A live website", "es": "Una web publicada", "de": "Eine Website online" },
+      "detect": {
+        "files": ["index.html", "public", "site", "docs"]
+      }
+    }
+  ],
+  "access": [
+    {
+      "id": "google",
+      "service": "Google",
+      "verify": "google-sa",
+      "scope": "https://www.googleapis.com/auth/webmasters",
+      "title": { "fr": "Compte de service Search Console", "en": "Search Console service account", "es": "Cuenta de servicio de Search Console", "de": "Search-Console-Dienstkonto" },
+      "url": "https://console.cloud.google.com/iam-admin/serviceaccounts",
+      "scopes": [
+        { "fr": "Activer Search Console API", "en": "Enable the Search Console API", "es": "Activar Search Console API", "de": "Search Console API aktivieren" },
+        { "fr": "Clés › Ajouter une clé › JSON", "en": "Keys › Add key › JSON", "es": "Claves › Añadir clave › JSON", "de": "Schlüssel › Schlüssel hinzufügen › JSON" }
+      ],
+      "tips": { "fr": "Invite l'adresse du compte de service comme propriétaire dans Search Console.", "en": "Invite the service account address as an owner in Search Console.", "es": "Invita la dirección de la cuenta de servicio como propietario en Search Console.", "de": "Lade die Adresse des Dienstkontos in der Search Console als Inhaber ein." },
+      "revokeUrl": "https://console.cloud.google.com/iam-admin/serviceaccounts",
+      "fields": [
+        {
+          "name": "GOOGLE_SEARCH_SA_JSON",
+          "role": "json",
+          "file": true,
+          "label": { "fr": "Fichier JSON", "en": "JSON file", "es": "Archivo JSON", "de": "JSON-Datei" }
+        }
+      ]
+    }
+  ],
+  "agents": [
+    {
+      "role": "seo",
+      "match": ["seo", "référencement", "search", "contenu", "content"],
+      "title": { "fr": "Référencement", "en": "SEO", "es": "Posicionamiento", "de": "SEO" },
+      "prompt": { "fr": "Tu améliores le référencement du site ; audit, mots-clés, plan et pages passent par « À valider ».", "en": "You improve the site's search ranking; audit, keywords, plan and pages go through the review queue.", "es": "Mejoras el posicionamiento de la web; auditoría, palabras clave, plan y páginas pasan por «Por validar».", "de": "Du verbesserst das Ranking der Website; Audit, Suchbegriffe, Plan und Seiten gehen durch die Freigabeliste." }
+    }
+  ],
+  "automations": [
+    {
+      "key": "monthly",
+      "name": { "fr": "Bilan SEO du mois", "en": "Monthly SEO report", "es": "Balance SEO del mes", "de": "SEO-Monatsbericht" },
+      "prompt": { "fr": "Fais le bilan SEO du mois avec Search Console : clics, impressions, positions moyennes, pages qui montent ou baissent, erreurs d'indexation. Prépare ensuite le contenu suivant du plan dans « À valider ».", "en": "Write the month's SEO report from Search Console: clicks, impressions, average positions, pages rising or falling, indexing errors. Then prepare the plan's next piece of content in the review queue.", "es": "Haz el balance SEO del mes con Search Console: clics, impresiones, posiciones medias, páginas que suben o bajan, errores de indexación. Después prepara el siguiente contenido del plan en «Por validar».", "de": "Erstelle den SEO-Monatsbericht aus der Search Console: Klicks, Impressionen, durchschnittliche Positionen, steigende oder fallende Seiten, Indexierungsfehler. Bereite dann den nächsten Inhalt des Plans in der Freigabeliste vor." },
+      "trigger": {
+        "type": "cron",
+        "cron": "0 9 1 * *"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "search-console",
+      "kind": "founder",
+      "stage": "access",
+      "url": "https://search.google.com/search-console",
+      "title": { "fr": "Ajouter le site dans Search Console", "en": "Add the site to Search Console", "es": "Añadir la web a Search Console", "de": "Die Website in der Search Console hinzufügen" },
+      "detail": { "fr": "Propriété de domaine validée par un enregistrement TXT, puis invite l'adresse du compte de service comme propriétaire.", "en": "Domain property verified with a TXT record, then invite the service account address as an owner.", "es": "Propiedad de dominio validada con un registro TXT, luego invita a la dirección de la cuenta de servicio como propietario.", "de": "Domain-Property per TXT-Eintrag bestätigt, dann die Adresse des Dienstkontos als Inhaber einladen." }
+    },
+    {
+      "id": "google-key",
+      "kind": "access",
+      "stage": "access",
+      "access": "google",
+      "needs": ["search-console"],
+      "title": { "fr": "Compte de service Google", "en": "Google service account", "es": "Cuenta de servicio de Google", "de": "Google-Dienstkonto" }
+    },
+    {
+      "id": "audit",
+      "kind": "auto",
+      "stage": "tech",
+      "gate": "approve",
+      "lane": "tech",
+      "title": { "fr": "Audit technique", "en": "Technical audit", "es": "Auditoría técnica", "de": "Technisches Audit" },
+      "detail": { "fr": "Exploration du site : titres, descriptions, balises canoniques, pages orphelines, liens cassés, Core Web Vitals, rendu mobile. Rapport classé par impact : envoyé dans « À valider ».", "en": "Site crawl: titles, descriptions, canonical tags, orphan pages, broken links, Core Web Vitals, mobile rendering. Report ranked by impact: sent to the review queue.", "es": "Rastreo de la web: títulos, descripciones, etiquetas canónicas, páginas huérfanas, enlaces rotos, Core Web Vitals, visualización móvil. Informe ordenado por impacto: enviado a «Por validar».", "de": "Crawl der Website: Titel, Beschreibungen, Canonical-Tags, verwaiste Seiten, defekte Links, Core Web Vitals, mobile Darstellung. Bericht nach Wirkung sortiert: in die Freigabeliste geschickt." }
+    },
+    {
+      "id": "fixes",
+      "kind": "auto",
+      "stage": "tech",
+      "needs": ["audit"],
+      "lane": "tech",
+      "title": { "fr": "Corrections techniques", "en": "Technical fixes", "es": "Correcciones técnicas", "de": "Technische Korrekturen" },
+      "detail": { "fr": "Les corrections validées sont faites dans le dépôt, une par commit, avec avant et après.", "en": "Approved fixes are made in the repo, one per commit, with before and after.", "es": "Las correcciones validadas se hacen en el repositorio, una por commit, con antes y después.", "de": "Freigegebene Korrekturen werden im Repository umgesetzt, eine pro Commit, mit Vorher und Nachher." }
+    },
+    {
+      "id": "structured",
+      "kind": "auto",
+      "stage": "tech",
+      "needs": ["audit"],
+      "lane": "tech",
+      "title": { "fr": "Données structurées", "en": "Structured data", "es": "Datos estructurados", "de": "Strukturierte Daten" },
+      "detail": { "fr": "Organization, WebSite, Product ou SoftwareApplication et FAQ en JSON-LD, validés par le test des résultats enrichis.", "en": "Organization, WebSite, Product or SoftwareApplication and FAQ in JSON-LD, validated by the rich results test.", "es": "Organization, WebSite, Product o SoftwareApplication y FAQ en JSON-LD, validados con la prueba de resultados enriquecidos.", "de": "Organization, WebSite, Product oder SoftwareApplication und FAQ in JSON-LD, mit dem Rich-Results-Test geprüft." }
+    },
+    {
+      "id": "sitemap",
+      "kind": "auto",
+      "stage": "tech",
+      "needs": ["fixes", "google-key"],
+      "lane": "tech",
+      "title": { "fr": "Sitemap, robots.txt et soumission", "en": "Sitemap, robots.txt and submission", "es": "Sitemap, robots.txt y envío", "de": "Sitemap, robots.txt und Einreichung" },
+      "detail": { "fr": "Sitemap générée à chaque version, robots.txt propre, soumission par l'API Search Console.", "en": "Sitemap generated on each release, clean robots.txt, submitted through the Search Console API.", "es": "Sitemap generada en cada versión, robots.txt limpio, enviado por la API de Search Console.", "de": "Sitemap bei jeder Version erzeugt, sauberes robots.txt, über die Search-Console-API eingereicht." }
+    },
+    {
+      "id": "business-profile",
+      "kind": "founder",
+      "stage": "tech",
+      "lane": "local",
+      "when": {
+        "market": ["local"]
+      },
+      "url": "https://business.google.com/create",
+      "title": { "fr": "Fiche d'établissement Google", "en": "Google Business Profile", "es": "Perfil de empresa de Google", "de": "Google-Unternehmensprofil" },
+      "detail": { "fr": "Nom, adresse, horaires, catégorie et photos : textes prêts à copier ; la validation par courrier ou vidéo reste à toi.", "en": "Name, address, hours, category and photos: texts ready to copy; verification by mail or video stays with you.", "es": "Nombre, dirección, horario, categoría y fotos: textos listos para copiar; la verificación por correo o vídeo queda en tus manos.", "de": "Name, Adresse, Öffnungszeiten, Kategorie und Fotos: Texte zum Kopieren bereit; die Bestätigung per Post oder Video bleibt bei dir." }
+    },
+    {
+      "id": "keywords",
+      "kind": "auto",
+      "stage": "strategy",
+      "gate": "approve",
+      "needs": ["google-key"],
+      "lane": "strategy",
+      "title": { "fr": "Mots-clés cibles", "en": "Target keywords", "es": "Palabras clave objetivo", "de": "Ziel-Suchbegriffe" },
+      "detail": { "fr": "Recherches réalistes pour ton produit, avec volume, difficulté et intention ; les requêtes déjà visibles dans Search Console d'abord : envoyé dans « À valider ».", "en": "Realistic searches for your product, with volume, difficulty and intent; queries already visible in Search Console first: sent to the review queue.", "es": "Búsquedas realistas para tu producto, con volumen, dificultad e intención; primero las consultas ya visibles en Search Console: enviado a «Por validar».", "de": "Realistische Suchanfragen für dein Produkt, mit Volumen, Schwierigkeit und Absicht; zuerst die bereits in der Search Console sichtbaren Anfragen: in die Freigabeliste geschickt." },
+      "tips": { "fr": "Vise d'abord les recherches longues et précises : moins de volume, mais des visiteurs qui cherchent exactement ton produit.", "en": "Aim first for long, precise searches: less volume, but visitors looking for exactly your product.", "es": "Apunta primero a búsquedas largas y precisas: menos volumen, pero visitantes que buscan exactamente tu producto.", "de": "Ziele zuerst auf lange, präzise Suchanfragen: weniger Volumen, aber Besucher, die genau dein Produkt suchen." }
+    },
+    {
+      "id": "competitors",
+      "kind": "auto",
+      "stage": "strategy",
+      "needs": ["keywords"],
+      "lane": "strategy",
+      "title": { "fr": "Ce que font les concurrents", "en": "What competitors do", "es": "Qué hacen los competidores", "de": "Was die Konkurrenz macht" },
+      "detail": { "fr": "Pages qui se classent sur tes mots-clés, ce qu'elles couvrent et ce qui leur manque.", "en": "Pages ranking on your keywords, what they cover and what they miss.", "es": "Páginas que se posicionan en tus palabras clave, qué cubren y qué les falta.", "de": "Seiten, die für deine Suchbegriffe ranken, was sie abdecken und was ihnen fehlt." }
+    },
+    {
+      "id": "plan",
+      "kind": "auto",
+      "stage": "strategy",
+      "gate": "approve",
+      "needs": ["competitors"],
+      "lane": "strategy",
+      "title": { "fr": "Plan de contenus sur trois mois", "en": "Three-month content plan", "es": "Plan de contenidos a tres meses", "de": "Inhaltsplan für drei Monate" },
+      "detail": { "fr": "Trois pages piliers et leurs articles satellites, au rythme choisi, avec le mot-clé et l'intention de chacun : envoyé dans « À valider ».", "en": "Three pillar pages and their supporting articles, at the chosen pace, with each one's keyword and intent: sent to the review queue.", "es": "Tres páginas pilar y sus artículos satélite, al ritmo elegido, con la palabra clave y la intención de cada uno: enviado a «Por validar».", "de": "Drei Grundpfeiler-Seiten und ihre Begleitartikel im gewählten Rhythmus, jeweils mit Suchbegriff und Absicht: in die Freigabeliste geschickt." }
+    },
+    {
+      "id": "pillars",
+      "kind": "auto",
+      "stage": "content",
+      "gate": "approve",
+      "needs": ["plan", "structured"],
+      "lane": "content",
+      "title": { "fr": "Trois pages piliers", "en": "Three pillar pages", "es": "Tres páginas pilar", "de": "Drei Grundpfeiler-Seiten" },
+      "detail": { "fr": "Pages complètes qui répondent mieux que les concurrents, avec captures et exemples réels : chacune envoyée dans « À valider ».", "en": "Complete pages that answer better than competitors, with real screenshots and examples: each one sent to the review queue.", "es": "Páginas completas que responden mejor que los competidores, con capturas y ejemplos reales: cada una enviada a «Por validar».", "de": "Vollständige Seiten, die besser antworten als die Konkurrenz, mit echten Screenshots und Beispielen: jede in die Freigabeliste geschickt." }
+    },
+    {
+      "id": "internal-links",
+      "kind": "auto",
+      "stage": "content",
+      "needs": ["pillars"],
+      "lane": "content",
+      "title": { "fr": "Maillage interne", "en": "Internal linking", "es": "Enlazado interno", "de": "Interne Verlinkung" },
+      "detail": { "fr": "Chaque page importante reçoit des liens depuis les pages proches, avec des ancres descriptives.", "en": "Each important page gets links from related pages, with descriptive anchors.", "es": "Cada página importante recibe enlaces de las páginas cercanas, con anclas descriptivas.", "de": "Jede wichtige Seite bekommt Links von verwandten Seiten, mit beschreibenden Ankertexten." }
+    },
+    {
+      "id": "backlinks",
+      "kind": "founder",
+      "stage": "content",
+      "needs": ["pillars"],
+      "lane": "content",
+      "title": { "fr": "Premiers liens entrants", "en": "First backlinks", "es": "Primeros enlaces entrantes", "de": "Erste Backlinks" },
+      "detail": { "fr": "Dix annuaires, comparatifs et partenaires pertinents, avec le message prêt à envoyer pour chacun.", "en": "Ten relevant directories, comparison sites and partners, with a ready-to-send message for each.", "es": "Diez directorios, comparativas y socios pertinentes, con el mensaje listo para enviar a cada uno.", "de": "Zehn passende Verzeichnisse, Vergleichsseiten und Partner, jeweils mit fertiger Nachricht." },
+      "tips": { "fr": "Jamais de liens achetés : Google les repère et pénalise tout le site.", "en": "Never buy links: Google spots them and penalizes the whole site.", "es": "Nunca compres enlaces: Google los detecta y penaliza toda la web.", "de": "Nie Links kaufen: Google erkennt sie und straft die ganze Website ab." }
+    },
+    {
+      "id": "monthly",
+      "kind": "auto",
+      "stage": "content",
+      "needs": ["sitemap", "internal-links"],
+      "lane": "content",
+      "title": { "fr": "Suivi mensuel", "en": "Monthly tracking", "es": "Seguimiento mensual", "de": "Monatliches Monitoring" },
+      "detail": { "fr": "Une automatisation fait chaque mois le bilan des positions, clics et pages à améliorer, et prépare le contenu suivant.", "en": "An automation reports each month on rankings, clicks and pages to improve, and prepares the next piece of content.", "es": "Una automatización hace cada mes el balance de posiciones, clics y páginas que mejorar, y prepara el siguiente contenido.", "de": "Eine Automatisierung berichtet jeden Monat über Rankings, Klicks und zu verbessernde Seiten und bereitet den nächsten Inhalt vor." }
+    }
+  ]
+}

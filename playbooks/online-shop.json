@@ -1,0 +1,334 @@
+{
+  "id": "online-shop",
+  "version": 1,
+  "icon": "basket",
+  "level": "full",
+  "category": "sell",
+  "cover": "online-shop.webp",
+  "duration": { "fr": "3 à 5 jours", "en": "3 to 5 days", "es": "De 3 a 5 días", "de": "3 bis 5 Tage" },
+  "services": ["stripe", "shopify"],
+  "author": "Noyau",
+  "license": "MIT",
+  "title": { "fr": "Boutique en ligne", "en": "Online shop", "es": "Tienda online", "de": "Onlineshop" },
+  "summary": { "fr": "Vendre tes produits en ligne : catalogue, paiement, livraison et pages légales.", "en": "Sell your products online: catalog, payment, delivery and legal pages.", "es": "Vende tus productos en línea: catálogo, pago, entrega y páginas legales.", "de": "Verkaufe deine Produkte online: Katalog, Zahlung, Lieferung und Rechtsseiten." },
+  "goal": { "fr": "Une boutique qui encaisse, avec des fiches produits, la TVA, la livraison et des conditions de vente conformes.", "en": "A shop that takes payments, with product pages, VAT, delivery and compliant terms of sale.", "es": "Una tienda que cobra, con fichas de producto, IVA, entrega y condiciones de venta conformes.", "de": "Ein Shop, der Zahlungen annimmt, mit Produktseiten, Mehrwertsteuer, Lieferung und rechtskonformen AGB." },
+  "done": { "fr": "Une commande test payée, confirmée par mail, livrée et remboursée de bout en bout, puis la boutique ouverte en mode live.", "en": "A test order paid, confirmed by email, delivered and refunded end to end, then the shop opened in live mode.", "es": "Un pedido de prueba pagado, confirmado por correo, entregado y reembolsado de principio a fin, y la tienda abierta en modo live.", "de": "Eine Testbestellung, durchgängig bezahlt, per Mail bestätigt, geliefert und erstattet, dann der Shop im Live-Modus eröffnet." },
+  "stack": [
+    {
+      "label": "Stripe Checkout",
+      "why": { "fr": "Page de paiement hébergée, cartes, Apple Pay et Google Pay, 3-D Secure inclus.", "en": "Hosted payment page, cards, Apple Pay and Google Pay, 3-D Secure included.", "es": "Página de pago alojada, tarjetas, Apple Pay y Google Pay, 3-D Secure incluido.", "de": "Gehostete Zahlungsseite, Karten, Apple Pay und Google Pay, 3-D Secure inklusive." }
+    },
+    {
+      "label": "Stripe Tax",
+      "why": { "fr": "Calcul de la TVA selon le pays du client.", "en": "VAT calculated from the customer's country.", "es": "Cálculo del IVA según el país del cliente.", "de": "Mehrwertsteuer nach Land des Kunden berechnet." }
+    },
+    {
+      "label": "Shopify Admin API",
+      "why": { "fr": "Catalogue, stock et livraison si tu choisis Shopify.", "en": "Catalog, stock and shipping if you choose Shopify.", "es": "Catálogo, stock y envío si eliges Shopify.", "de": "Katalog, Bestand und Versand, wenn du Shopify wählst." }
+    }
+  ],
+  "stages": [
+    {
+      "id": "access",
+      "title": { "fr": "Accès", "en": "Access", "es": "Accesos", "de": "Zugänge" }
+    },
+    {
+      "id": "catalog",
+      "title": { "fr": "Catalogue", "en": "Catalog", "es": "Catálogo", "de": "Katalog" }
+    },
+    {
+      "id": "sell",
+      "title": { "fr": "Vente", "en": "Selling", "es": "Venta", "de": "Verkauf" }
+    },
+    {
+      "id": "open",
+      "title": { "fr": "Ouverture", "en": "Opening", "es": "Apertura", "de": "Eröffnung" }
+    }
+  ],
+  "settings": [
+    {
+      "id": "platform",
+      "type": "choice",
+      "recommend": "stripe",
+      "question": { "fr": "Sur quelle base ?", "en": "Built on what?", "es": "¿Sobre qué base?", "de": "Auf welcher Grundlage?" },
+      "why": { "fr": "Stripe Checkout sur ton site : pas d'abonnement mensuel, tout reste dans ton code. Shopify : plus rapide si tu as beaucoup de produits physiques.", "en": "Stripe Checkout on your site: no monthly fee, everything stays in your code. Shopify: faster if you have many physical products.", "es": "Stripe Checkout en tu web: sin cuota mensual, todo queda en tu código. Shopify: más rápido si tienes muchos productos físicos.", "de": "Stripe Checkout auf deiner Website: keine Monatsgebühr, alles bleibt in deinem Code. Shopify: schneller bei vielen physischen Produkten." },
+      "options": [
+        {
+          "id": "stripe",
+          "services": ["stripe"],
+          "label": { "fr": "Stripe sur mon site", "en": "Stripe on my site", "es": "Stripe en mi web", "de": "Stripe auf meiner Website" }
+        },
+        {
+          "id": "shopify",
+          "services": ["shopify"],
+          "label": { "fr": "Shopify", "en": "Shopify", "es": "Shopify", "de": "Shopify" }
+        }
+      ]
+    },
+    {
+      "id": "goods",
+      "type": "choice",
+      "recommend": "physical",
+      "question": { "fr": "Que vends-tu ?", "en": "What do you sell?", "es": "¿Qué vendes?", "de": "Was verkaufst du?" },
+      "why": { "fr": "La livraison et le droit de rétractation changent selon le type de produit.", "en": "Delivery and the withdrawal right depend on the type of product.", "es": "La entrega y el derecho de desistimiento cambian según el tipo de producto.", "de": "Lieferung und Widerrufsrecht hängen von der Art des Produkts ab." },
+      "options": [
+        {
+          "id": "physical",
+          "label": { "fr": "Des objets à expédier", "en": "Items to ship", "es": "Objetos que enviar", "de": "Waren zum Versenden" }
+        },
+        {
+          "id": "digital",
+          "label": { "fr": "Des fichiers à télécharger", "en": "Files to download", "es": "Archivos para descargar", "de": "Dateien zum Herunterladen" }
+        }
+      ]
+    }
+  ],
+  "prerequisites": [
+    {
+      "id": "company",
+      "title": { "fr": "Une structure qui peut facturer", "en": "A business entity that can invoice", "es": "Una estructura que pueda facturar", "de": "Ein Unternehmen, das Rechnungen stellen kann" }
+    },
+    {
+      "id": "site",
+      "title": { "fr": "Un site où placer la boutique", "en": "A site to host the shop", "es": "Una web donde poner la tienda", "de": "Eine Website für den Shop" },
+      "detect": {
+        "files": ["index.html", "public", "site", "src"]
+      }
+    }
+  ],
+  "access": [
+    {
+      "id": "stripe",
+      "service": "Stripe",
+      "verify": "stripe",
+      "when": {
+        "platform": ["stripe"]
+      },
+      "title": { "fr": "Clé restreinte Stripe", "en": "Stripe restricted key", "es": "Clave restringida de Stripe", "de": "Eingeschränkter Stripe-Schlüssel" },
+      "url": "https://dashboard.stripe.com/test/apikeys",
+      "scopes": [
+        { "fr": "Products, Prices, Checkout Sessions, Webhook Endpoints, Refunds : écriture", "en": "Products, Prices, Checkout Sessions, Webhook Endpoints, Refunds: write", "es": "Products, Prices, Checkout Sessions, Webhook Endpoints, Refunds: escritura", "de": "Products, Prices, Checkout Sessions, Webhook Endpoints, Refunds: Schreiben" },
+        { "fr": "Tax Settings : écriture", "en": "Tax Settings: write", "es": "Tax Settings: escritura", "de": "Tax Settings: Schreiben" }
+      ],
+      "tips": { "fr": "Commence en mode test : aucune vraie carte n'est débitée tant que tu n'as pas passé les clés en live.", "en": "Start in test mode: no real card is charged until you switch the keys to live.", "es": "Empieza en modo de prueba: no se cobra ninguna tarjeta real hasta que pases las claves a live.", "de": "Starte im Testmodus: keine echte Karte wird belastet, bevor du die Schlüssel auf live umstellst." },
+      "revokeUrl": "https://dashboard.stripe.com/apikeys",
+      "fields": [
+        {
+          "name": "STRIPE_SECRET_KEY",
+          "label": { "fr": "Clé rk_test_…", "en": "rk_test_… key", "es": "Clave rk_test_…", "de": "Schlüssel rk_test_…" }
+        }
+      ]
+    },
+    {
+      "id": "shopify",
+      "service": "Shopify",
+      "verify": "shopify",
+      "when": {
+        "platform": ["shopify"]
+      },
+      "title": { "fr": "Jeton d'app personnalisée Shopify", "en": "Shopify custom app token", "es": "Token de app personalizada de Shopify", "de": "Token einer eigenen Shopify-App" },
+      "url": "https://admin.shopify.com/settings/apps/development",
+      "scopes": [
+        { "fr": "write_products, write_inventory, write_themes, read_orders, write_shipping", "en": "write_products, write_inventory, write_themes, read_orders, write_shipping", "es": "write_products, write_inventory, write_themes, read_orders, write_shipping", "de": "write_products, write_inventory, write_themes, read_orders, write_shipping" }
+      ],
+      "tips": { "fr": "Paramètres › Applications › Développer des applications, puis installe l'app pour obtenir le jeton Admin API.", "en": "Settings › Apps › Develop apps, then install the app to get the Admin API token.", "es": "Configuración › Aplicaciones › Desarrollar aplicaciones, luego instala la app para obtener el token de Admin API.", "de": "Einstellungen › Apps › Apps entwickeln, dann die App installieren, um das Admin-API-Token zu erhalten." },
+      "fields": [
+        {
+          "name": "SHOPIFY_STORE",
+          "role": "shop",
+          "label": { "fr": "Boutique (xxx.myshopify.com)", "en": "Store (xxx.myshopify.com)", "es": "Tienda (xxx.myshopify.com)", "de": "Shop (xxx.myshopify.com)" }
+        },
+        {
+          "name": "SHOPIFY_ADMIN_TOKEN",
+          "label": { "fr": "Jeton Admin API", "en": "Admin API token", "es": "Token de Admin API", "de": "Admin-API-Token" }
+        }
+      ]
+    }
+  ],
+  "agents": [
+    {
+      "role": "shop",
+      "match": ["shop", "boutique", "store", "ecommerce", "vente"],
+      "title": { "fr": "Boutique", "en": "Shop", "es": "Tienda", "de": "Shop" },
+      "prompt": { "fr": "Tu montes la boutique. Fiches, mails et conditions passent par « À valider » ; le mode live et l'ouverture restent au fondateur.", "en": "You set up the shop. Product pages, emails and terms go through the review queue; live mode and the opening stay with the founder.", "es": "Montas la tienda. Fichas, correos y condiciones pasan por «Por validar»; el modo live y la apertura quedan en manos del fundador.", "de": "Du richtest den Shop ein. Produktseiten, Mails und Bedingungen gehen durch die Freigabeliste; Live-Modus und Eröffnung bleiben beim Gründer." }
+    }
+  ],
+  "automations": [
+    {
+      "key": "weekly-sales",
+      "name": { "fr": "Ventes de la semaine", "en": "Weekly sales", "es": "Ventas de la semana", "de": "Verkäufe der Woche" },
+      "prompt": { "fr": "Fais le bilan des ventes de la semaine : commandes, chiffre d'affaires, panier moyen, remboursements, produits en rupture, et une idée d'amélioration.", "en": "Report the week's sales: orders, revenue, average basket, refunds, out-of-stock products, and one improvement idea.", "es": "Haz el balance de ventas de la semana: pedidos, facturación, cesta media, reembolsos, productos agotados y una idea de mejora.", "de": "Erstelle den Wochenbericht der Verkäufe: Bestellungen, Umsatz, durchschnittlicher Warenkorb, Erstattungen, ausverkaufte Produkte und eine Verbesserungsidee." },
+      "trigger": {
+        "type": "cron",
+        "cron": "0 9 * * 1"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "stripe-account",
+      "kind": "founder",
+      "stage": "access",
+      "when": {
+        "platform": ["stripe"]
+      },
+      "url": "https://dashboard.stripe.com/account/onboarding",
+      "title": { "fr": "Activer le compte Stripe", "en": "Activate the Stripe account", "es": "Activar la cuenta de Stripe", "de": "Das Stripe-Konto aktivieren" },
+      "detail": { "fr": "Identité, structure et IBAN : Stripe ne verse rien tant que le compte n'est pas activé.", "en": "Identity, entity and bank account: Stripe pays nothing out until the account is activated.", "es": "Identidad, estructura e IBAN: Stripe no paga nada hasta que la cuenta esté activada.", "de": "Identität, Unternehmen und IBAN: Stripe zahlt nichts aus, bevor das Konto aktiviert ist." }
+    },
+    {
+      "id": "stripe-key",
+      "kind": "access",
+      "stage": "access",
+      "access": "stripe",
+      "when": {
+        "platform": ["stripe"]
+      },
+      "title": { "fr": "Clé Stripe de test", "en": "Stripe test key", "es": "Clave de prueba de Stripe", "de": "Stripe-Testschlüssel" }
+    },
+    {
+      "id": "shopify-key",
+      "kind": "access",
+      "stage": "access",
+      "access": "shopify",
+      "when": {
+        "platform": ["shopify"]
+      },
+      "title": { "fr": "Accès Shopify", "en": "Shopify access", "es": "Acceso a Shopify", "de": "Shopify-Zugang" }
+    },
+    {
+      "id": "products",
+      "kind": "auto",
+      "stage": "catalog",
+      "gate": "approve",
+      "lane": "catalog",
+      "title": { "fr": "Fiches produits", "en": "Product pages", "es": "Fichas de producto", "de": "Produktseiten" },
+      "detail": { "fr": "Titres, descriptions orientées bénéfices, prix, variantes et stock : envoyé dans « À valider ».", "en": "Titles, benefit-led descriptions, prices, variants and stock: sent to the review queue.", "es": "Títulos, descripciones centradas en beneficios, precios, variantes y stock: enviado a «Por validar».", "de": "Titel, nutzenorientierte Beschreibungen, Preise, Varianten und Bestand: in die Freigabeliste geschickt." },
+      "tips": { "fr": "Dépose tes photos et un tableau de prix dans les fichiers du projet : l'agent part de là.", "en": "Drop your photos and a price sheet in the project files: the agent starts from there.", "es": "Deja tus fotos y una tabla de precios en los archivos del proyecto: el agente parte de ahí.", "de": "Lege deine Fotos und eine Preisliste in den Projektdateien ab: der Agent startet von dort." }
+    },
+    {
+      "id": "photos",
+      "kind": "auto",
+      "stage": "catalog",
+      "lane": "media",
+      "title": { "fr": "Photos produits", "en": "Product photos", "es": "Fotos de producto", "de": "Produktfotos" },
+      "detail": { "fr": "Recadrage carré, fond homogène, WebP léger et texte alternatif pour chaque image.", "en": "Square crop, consistent background, light WebP and alt text for each image.", "es": "Recorte cuadrado, fondo uniforme, WebP ligero y texto alternativo para cada imagen.", "de": "Quadratischer Zuschnitt, einheitlicher Hintergrund, leichtes WebP und Alternativtext für jedes Bild." }
+    },
+    {
+      "id": "vat",
+      "kind": "founder",
+      "stage": "catalog",
+      "lane": "catalog",
+      "title": { "fr": "Choisir le régime de TVA", "en": "Choose the VAT scheme", "es": "Elegir el régimen de IVA", "de": "Das Mehrwertsteuer-Regime wählen" },
+      "detail": { "fr": "Franchise en base ou TVA collectée, ventes dans l'UE (guichet OSS) : l'agent applique ton choix aux prix et aux factures.", "en": "VAT exemption or VAT collected, EU sales (OSS one-stop shop): the agent applies your choice to prices and invoices.", "es": "Franquicia o IVA repercutido, ventas en la UE (ventanilla OSS): el agente aplica tu elección a precios y facturas.", "de": "Kleinunternehmerregelung oder ausgewiesene Mehrwertsteuer, EU-Verkäufe (OSS): der Agent übernimmt deine Wahl in Preise und Rechnungen." },
+      "tips": { "fr": "En cas de doute, demande à ton comptable avant d'ouvrir : changer après coup oblige à refaire les factures.", "en": "If in doubt, ask your accountant before opening: changing later means redoing invoices.", "es": "Si dudas, pregunta a tu contable antes de abrir: cambiar después obliga a rehacer las facturas.", "de": "Frag im Zweifel vor der Eröffnung deinen Steuerberater: spätere Änderungen erfordern neue Rechnungen." }
+    },
+    {
+      "id": "catalog-sync",
+      "kind": "auto",
+      "stage": "catalog",
+      "needs": ["products", "photos", "vat", "stripe-key", "shopify-key"],
+      "lane": "catalog",
+      "title": { "fr": "Créer le catalogue", "en": "Create the catalog", "es": "Crear el catálogo", "de": "Den Katalog anlegen" },
+      "detail": { "fr": "Produits, prix et taxes créés par l'API, en mode test, avec les photos validées.", "en": "Products, prices and taxes created through the API, in test mode, with the approved photos.", "es": "Productos, precios e impuestos creados por la API, en modo de prueba, con las fotos validadas.", "de": "Produkte, Preise und Steuern über die API angelegt, im Testmodus, mit den freigegebenen Fotos." }
+    },
+    {
+      "id": "checkout",
+      "kind": "auto",
+      "stage": "sell",
+      "needs": ["catalog-sync"],
+      "lane": "sell",
+      "when": {
+        "platform": ["stripe"]
+      },
+      "title": { "fr": "Paiement Stripe Checkout", "en": "Stripe Checkout payment", "es": "Pago con Stripe Checkout", "de": "Bezahlung mit Stripe Checkout" },
+      "detail": { "fr": "Pages produits sur ton site, panier, Checkout Session, webhook signé qui enregistre chaque commande.", "en": "Product pages on your site, cart, Checkout Session, signed webhook recording each order.", "es": "Páginas de producto en tu web, carrito, Checkout Session, webhook firmado que registra cada pedido.", "de": "Produktseiten auf deiner Website, Warenkorb, Checkout Session, signierter Webhook, der jede Bestellung erfasst." },
+      "tips": { "fr": "Le webhook fait foi : une commande n'existe que si Stripe a confirmé le paiement.", "en": "The webhook is the source of truth: an order exists only once Stripe confirms the payment.", "es": "El webhook es la referencia: un pedido solo existe cuando Stripe confirma el pago.", "de": "Der Webhook ist maßgeblich: eine Bestellung existiert erst, wenn Stripe die Zahlung bestätigt." }
+    },
+    {
+      "id": "theme",
+      "kind": "auto",
+      "stage": "sell",
+      "needs": ["catalog-sync"],
+      "lane": "sell",
+      "when": {
+        "platform": ["shopify"]
+      },
+      "title": { "fr": "Thème et paiements Shopify", "en": "Shopify theme and payments", "es": "Tema y pagos de Shopify", "de": "Shopify-Theme und Zahlungen" },
+      "detail": { "fr": "Thème léger aux couleurs de la marque, collections, Shopify Payments activé en mode test.", "en": "Light theme in the brand's colors, collections, Shopify Payments enabled in test mode.", "es": "Tema ligero con los colores de la marca, colecciones, Shopify Payments activado en modo de prueba.", "de": "Leichtes Theme in den Markenfarben, Kollektionen, Shopify Payments im Testmodus aktiviert." }
+    },
+    {
+      "id": "shipping",
+      "kind": "founder",
+      "stage": "sell",
+      "lane": "sell",
+      "when": {
+        "goods": ["physical"]
+      },
+      "title": { "fr": "Zones et tarifs de livraison", "en": "Shipping zones and rates", "es": "Zonas y tarifas de envío", "de": "Versandzonen und -tarife" },
+      "detail": { "fr": "Pays livrés, transporteur, prix et délai : l'agent les applique au paiement.", "en": "Countries served, carrier, price and delay: the agent applies them to checkout.", "es": "Países de entrega, transportista, precio y plazo: el agente los aplica al pago.", "de": "Belieferte Länder, Versanddienst, Preis und Lieferzeit: der Agent übernimmt sie in den Bezahlvorgang." }
+    },
+    {
+      "id": "delivery",
+      "kind": "auto",
+      "stage": "sell",
+      "needs": ["catalog-sync"],
+      "lane": "sell",
+      "when": {
+        "goods": ["digital"]
+      },
+      "title": { "fr": "Livraison des fichiers", "en": "File delivery", "es": "Entrega de los archivos", "de": "Auslieferung der Dateien" },
+      "detail": { "fr": "Lien de téléchargement personnel envoyé après paiement, valable 7 jours, limité à 5 téléchargements.", "en": "Personal download link sent after payment, valid 7 days, limited to 5 downloads.", "es": "Enlace de descarga personal enviado tras el pago, válido 7 días, limitado a 5 descargas.", "de": "Persönlicher Download-Link nach der Zahlung, 7 Tage gültig, auf 5 Downloads begrenzt." }
+    },
+    {
+      "id": "emails",
+      "kind": "auto",
+      "stage": "sell",
+      "gate": "approve",
+      "needs": ["catalog-sync"],
+      "lane": "sell",
+      "title": { "fr": "Mails de commande", "en": "Order emails", "es": "Correos de pedido", "de": "Bestell-E-Mails" },
+      "detail": { "fr": "Confirmation, facture, expédition et remboursement, aux couleurs de la boutique : envoyé dans « À valider ».", "en": "Confirmation, invoice, shipping and refund, in the shop's style: sent to the review queue.", "es": "Confirmación, factura, envío y reembolso, con el estilo de la tienda: enviado a «Por validar».", "de": "Bestätigung, Rechnung, Versand und Erstattung im Stil des Shops: in die Freigabeliste geschickt." }
+    },
+    {
+      "id": "legal",
+      "kind": "auto",
+      "stage": "open",
+      "gate": "approve",
+      "needs": ["vat"],
+      "lane": "legal",
+      "title": { "fr": "Conditions de vente et pages légales", "en": "Terms of sale and legal pages", "es": "Condiciones de venta y páginas legales", "de": "AGB und Rechtsseiten" },
+      "detail": { "fr": "CGV, mentions légales, confidentialité, droit de rétractation de 14 jours (renonciation explicite pour un fichier) : envoyé dans « À valider ».", "en": "Terms of sale, legal notice, privacy, 14-day withdrawal right (explicit waiver for a download): sent to the review queue.", "es": "Condiciones de venta, aviso legal, privacidad, derecho de desistimiento de 14 días (renuncia explícita para una descarga): enviado a «Por validar».", "de": "AGB, Impressum, Datenschutz, 14-tägiges Widerrufsrecht (ausdrücklicher Verzicht bei einem Download): in die Freigabeliste geschickt." }
+    },
+    {
+      "id": "test-order",
+      "kind": "auto",
+      "stage": "open",
+      "gate": "approve",
+      "needs": ["checkout", "theme", "shipping", "delivery", "emails", "legal"],
+      "lane": "sell",
+      "title": { "fr": "Commande test de bout en bout", "en": "End-to-end test order", "es": "Pedido de prueba de principio a fin", "de": "Durchgängige Testbestellung" },
+      "detail": { "fr": "Carte de test, mail reçu, commande enregistrée, livraison déclenchée, remboursement vérifié : le rapport arrive dans « À valider ».", "en": "Test card, email received, order recorded, delivery triggered, refund checked: the report lands in the review queue.", "es": "Tarjeta de prueba, correo recibido, pedido registrado, entrega activada, reembolso verificado: el informe llega a «Por validar».", "de": "Testkarte, Mail erhalten, Bestellung erfasst, Lieferung ausgelöst, Erstattung geprüft: der Bericht landet in der Freigabeliste." }
+    },
+    {
+      "id": "live-key",
+      "kind": "founder",
+      "stage": "open",
+      "needs": ["test-order", "stripe-account"],
+      "when": {
+        "platform": ["stripe"]
+      },
+      "url": "https://dashboard.stripe.com/apikeys",
+      "title": { "fr": "Passer les clés en mode live", "en": "Switch the keys to live mode", "es": "Pasar las claves a modo live", "de": "Die Schlüssel in den Live-Modus schalten" },
+      "detail": { "fr": "Crée la clé restreinte live avec les mêmes droits et remplace-la au coffre ; l'agent recrée le catalogue et le webhook en live.", "en": "Create the live restricted key with the same permissions and replace it in the vault; the agent recreates the catalog and webhook in live mode.", "es": "Crea la clave restringida live con los mismos permisos y sustitúyela en la caja fuerte; el agente recrea el catálogo y el webhook en live.", "de": "Erstelle den eingeschränkten Live-Schlüssel mit denselben Rechten und ersetze ihn im Tresor; der Agent legt Katalog und Webhook live neu an." }
+    },
+    {
+      "id": "open",
+      "kind": "founder",
+      "stage": "open",
+      "needs": ["test-order", "live-key"],
+      "title": { "fr": "Ouvrir la boutique", "en": "Open the shop", "es": "Abrir la tienda", "de": "Den Shop eröffnen" },
+      "detail": { "fr": "Dernier regard sur la page d'accueil, puis annonce : messages prêts à copier.", "en": "A last look at the home page, then the announcement: messages ready to copy.", "es": "Un último vistazo a la página de inicio y luego el anuncio: mensajes listos para copiar.", "de": "Ein letzter Blick auf die Startseite, dann die Ankündigung: Nachrichten zum Kopieren bereit." }
+    }
+  ]
+}

@@ -1,0 +1,297 @@
+{
+  "id": "open-source",
+  "version": 1,
+  "icon": "code",
+  "level": "full",
+  "category": "build",
+  "cover": "open-source.webp",
+  "duration": { "fr": "2 à 3 jours", "en": "2 to 3 days", "es": "De 2 a 3 días", "de": "2 bis 3 Tage" },
+  "services": ["github", "npm"],
+  "author": "Noyau",
+  "license": "MIT",
+  "title": { "fr": "Ouvrir le code", "en": "Open-source the code", "es": "Abrir el código", "de": "Den Code öffnen" },
+  "summary": { "fr": "Publier ton dépôt en open source proprement : sans secret, avec licence, docs et CI.", "en": "Publish your repository as open source cleanly: no secrets, with a license, docs and CI.", "es": "Publica tu repositorio como código abierto con limpieza: sin secretos, con licencia, documentación y CI.", "de": "Veröffentliche dein Repository sauber als Open Source: ohne Geheimnisse, mit Lizenz, Doku und CI." },
+  "goal": { "fr": "Un dépôt public que d'autres peuvent installer en cinq minutes, comprendre et améliorer.", "en": "A public repository others can install in five minutes, understand and improve.", "es": "Un repositorio público que otros pueden instalar en cinco minutos, entender y mejorar.", "de": "Ein öffentliches Repository, das andere in fünf Minuten installieren, verstehen und verbessern können." },
+  "done": { "fr": "Historique vérifié sans secret, dépôt public avec branche protégée, CI verte, première version publiée et annonce faite.", "en": "History checked for secrets, public repository with a protected branch, green CI, first release published and announcement made.", "es": "Historial revisado sin secretos, repositorio público con rama protegida, CI en verde, primera versión publicada y anuncio hecho.", "de": "Verlauf auf Geheimnisse geprüft, öffentliches Repository mit geschütztem Branch, grüne CI, erste Version veröffentlicht und angekündigt." },
+  "stack": [
+    {
+      "label": "gitleaks",
+      "why": { "fr": "Repère les secrets dans tout l'historique Git.", "en": "Finds secrets across the whole Git history.", "es": "Detecta secretos en todo el historial de Git.", "de": "Findet Geheimnisse im gesamten Git-Verlauf." }
+    },
+    {
+      "label": "GitHub Actions",
+      "why": { "fr": "CI gratuite pour les dépôts publics.", "en": "Free CI for public repositories.", "es": "CI gratuita para repositorios públicos.", "de": "Kostenlose CI für öffentliche Repositories." }
+    },
+    {
+      "label": "npm provenance",
+      "why": { "fr": "Prouve que le paquet vient bien de ce dépôt.", "en": "Proves the package really comes from this repository.", "es": "Demuestra que el paquete viene de este repositorio.", "de": "Belegt, dass das Paket wirklich aus diesem Repository stammt." }
+    }
+  ],
+  "stages": [
+    {
+      "id": "access",
+      "title": { "fr": "Accès", "en": "Access", "es": "Accesos", "de": "Zugänge" }
+    },
+    {
+      "id": "clean",
+      "title": { "fr": "Nettoyage", "en": "Cleanup", "es": "Limpieza", "de": "Bereinigung" }
+    },
+    {
+      "id": "prepare",
+      "title": { "fr": "Préparation", "en": "Preparation", "es": "Preparación", "de": "Vorbereitung" }
+    },
+    {
+      "id": "publish",
+      "title": { "fr": "Publication", "en": "Publishing", "es": "Publicación", "de": "Veröffentlichung" }
+    }
+  ],
+  "settings": [
+    {
+      "id": "license",
+      "type": "choice",
+      "recommend": "mit",
+      "question": { "fr": "Quelle licence ?", "en": "Which license?", "es": "¿Qué licencia?", "de": "Welche Lizenz?" },
+      "why": { "fr": "MIT : la plus simple et la plus connue, réutilisation libre.", "en": "MIT: the simplest and best known, free reuse.", "es": "MIT: la más sencilla y conocida, reutilización libre.", "de": "MIT: die einfachste und bekannteste, freie Wiederverwendung." },
+      "options": [
+        {
+          "id": "mit",
+          "label": { "fr": "MIT", "en": "MIT", "es": "MIT", "de": "MIT" }
+        },
+        {
+          "id": "apache",
+          "label": { "fr": "Apache 2.0 (brevets couverts)", "en": "Apache 2.0 (patents covered)", "es": "Apache 2.0 (patentes cubiertas)", "de": "Apache 2.0 (Patente abgedeckt)" }
+        },
+        {
+          "id": "agpl",
+          "label": { "fr": "AGPL (les versions hébergées restent ouvertes)", "en": "AGPL (hosted versions stay open)", "es": "AGPL (las versiones alojadas siguen abiertas)", "de": "AGPL (gehostete Versionen bleiben offen)" }
+        }
+      ]
+    },
+    {
+      "id": "package",
+      "type": "choice",
+      "recommend": "none",
+      "question": { "fr": "Faut-il publier un paquet ?", "en": "Should a package be published?", "es": "¿Hay que publicar un paquete?", "de": "Soll ein Paket veröffentlicht werden?" },
+      "why": { "fr": "Seulement si d'autres doivent l'installer comme bibliothèque ou outil en ligne de commande.", "en": "Only if others should install it as a library or command-line tool.", "es": "Solo si otros deben instalarlo como biblioteca o herramienta de línea de comandos.", "de": "Nur wenn andere es als Bibliothek oder Kommandozeilenwerkzeug installieren sollen." },
+      "options": [
+        {
+          "id": "none",
+          "services": [],
+          "label": { "fr": "Non, le dépôt suffit", "en": "No, the repository is enough", "es": "No, basta con el repositorio", "de": "Nein, das Repository reicht" }
+        },
+        {
+          "id": "npm",
+          "services": ["npm"],
+          "label": { "fr": "Oui, sur npm", "en": "Yes, on npm", "es": "Sí, en npm", "de": "Ja, auf npm" }
+        }
+      ]
+    }
+  ],
+  "prerequisites": [
+    {
+      "id": "repo",
+      "title": { "fr": "Le code dans un dépôt Git", "en": "The code in a Git repository", "es": "El código en un repositorio Git", "de": "Der Code in einem Git-Repository" },
+      "detect": {
+        "files": [".git", "package.json"]
+      }
+    }
+  ],
+  "access": [
+    {
+      "id": "github",
+      "service": "GitHub",
+      "verify": "github",
+      "title": { "fr": "Jeton GitHub à portée fine", "en": "Fine-grained GitHub token", "es": "Token de GitHub de alcance limitado", "de": "Feingranulares GitHub-Token" },
+      "url": "https://github.com/settings/personal-access-tokens/new",
+      "scopes": [
+        { "fr": "Le dépôt seulement", "en": "This repository only", "es": "Solo este repositorio", "de": "Nur dieses Repository" },
+        { "fr": "Administration, Contents, Issues, Pull requests, Workflows : lecture et écriture", "en": "Administration, Contents, Issues, Pull requests, Workflows: read and write", "es": "Administration, Contents, Issues, Pull requests, Workflows: lectura y escritura", "de": "Administration, Contents, Issues, Pull requests, Workflows: Lesen und Schreiben" }
+      ],
+      "tips": { "fr": "Administration sert seulement à protéger la branche ; le passage en public reste à toi.", "en": "Administration is only used to protect the branch; making it public stays with you.", "es": "Administration solo sirve para proteger la rama; hacerlo público queda en tus manos.", "de": "Administration dient nur dem Schutz des Branches; die Veröffentlichung bleibt bei dir." },
+      "revokeUrl": "https://github.com/settings/personal-access-tokens",
+      "fields": [
+        {
+          "name": "GITHUB_TOKEN",
+          "label": { "fr": "Jeton github_pat_…", "en": "github_pat_… token", "es": "Token github_pat_…", "de": "Token github_pat_…" }
+        }
+      ]
+    },
+    {
+      "id": "npm",
+      "service": "npm",
+      "verify": "present",
+      "when": {
+        "package": ["npm"]
+      },
+      "title": { "fr": "Jeton npm granulaire", "en": "Granular npm token", "es": "Token granular de npm", "de": "Granulares npm-Token" },
+      "url": "https://www.npmjs.com/settings/~/tokens/granular-access-tokens/new",
+      "scopes": [
+        { "fr": "Packages : lecture et écriture, ce paquet seulement", "en": "Packages: read and write, this package only", "es": "Packages: lectura y escritura, solo este paquete", "de": "Packages: Lesen und Schreiben, nur dieses Paket" },
+        { "fr": "Expiration : 90 jours", "en": "Expiration: 90 days", "es": "Caducidad: 90 días", "de": "Ablauf: 90 Tage" }
+      ],
+      "revokeUrl": "https://www.npmjs.com/settings/~/tokens",
+      "fields": [
+        {
+          "name": "NPM_TOKEN",
+          "label": { "fr": "Jeton npm_…", "en": "npm_… token", "es": "Token npm_…", "de": "Token npm_…" }
+        }
+      ]
+    }
+  ],
+  "agents": [
+    {
+      "role": "open-source",
+      "match": ["open source", "github", "repo", "dev"],
+      "title": { "fr": "Open source", "en": "Open source", "es": "Código abierto", "de": "Open Source" },
+      "prompt": { "fr": "Tu prépares l'ouverture du dépôt : jamais de valeur de secret affichée, nettoyage et textes validés dans « À valider » ; le passage en public reste au fondateur.", "en": "You prepare the repository's opening: never display a secret value, cleanup and texts approved in the review queue; making it public stays with the founder.", "es": "Preparas la apertura del repositorio: nunca muestres el valor de un secreto, limpieza y textos validados en «Por validar»; hacerlo público queda en manos del fundador.", "de": "Du bereitest die Öffnung des Repositorys vor: nie einen Geheimniswert anzeigen, Bereinigung und Texte in der Freigabeliste freigegeben; die Veröffentlichung bleibt beim Gründer." }
+    }
+  ],
+  "automations": [
+    {
+      "key": "triage",
+      "name": { "fr": "Issues et pull requests", "en": "Issues and pull requests", "es": "Issues y pull requests", "de": "Issues und Pull Requests" },
+      "prompt": { "fr": "Trie les nouvelles issues et pull requests : étiquettes, doublons, questions à poser. Prépare les réponses dans « À valider ».", "en": "Sort new issues and pull requests: labels, duplicates, questions to ask. Draft the replies in the review queue.", "es": "Clasifica las nuevas issues y pull requests: etiquetas, duplicados, preguntas que hacer. Prepara las respuestas en «Por validar».", "de": "Sortiere neue Issues und Pull Requests: Labels, Duplikate, Rückfragen. Entwirf die Antworten in der Freigabeliste." },
+      "trigger": {
+        "type": "cron",
+        "cron": "0 9 * * 1,4"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "github-key",
+      "kind": "access",
+      "stage": "access",
+      "access": "github",
+      "title": { "fr": "Jeton GitHub", "en": "GitHub token", "es": "Token de GitHub", "de": "GitHub-Token" }
+    },
+    {
+      "id": "npm-key",
+      "kind": "access",
+      "stage": "access",
+      "access": "npm",
+      "when": {
+        "package": ["npm"]
+      },
+      "title": { "fr": "Jeton npm", "en": "npm token", "es": "Token de npm", "de": "npm-Token" }
+    },
+    {
+      "id": "secrets-scan",
+      "kind": "auto",
+      "stage": "clean",
+      "gate": "approve",
+      "lane": "clean",
+      "title": { "fr": "Chercher les secrets dans tout l'historique", "en": "Scan the whole history for secrets", "es": "Buscar secretos en todo el historial", "de": "Den gesamten Verlauf nach Geheimnissen durchsuchen" },
+      "detail": { "fr": "gitleaks sur tous les commits et toutes les branches ; la liste (noms et emplacements, jamais les valeurs) arrive dans « À valider ».", "en": "gitleaks on every commit and branch; the list (names and locations, never values) lands in the review queue.", "es": "gitleaks en todos los commits y ramas; la lista (nombres y ubicaciones, nunca valores) llega a «Por validar».", "de": "gitleaks über alle Commits und Branches; die Liste (Namen und Fundorte, nie Werte) landet in der Freigabeliste." }
+    },
+    {
+      "id": "revoke",
+      "kind": "founder",
+      "stage": "clean",
+      "needs": ["secrets-scan"],
+      "lane": "clean",
+      "title": { "fr": "Révoquer les secrets trouvés", "en": "Revoke the secrets found", "es": "Revocar los secretos encontrados", "de": "Die gefundenen Geheimnisse widerrufen" },
+      "detail": { "fr": "Chaque secret trouvé est révoqué puis remplacé au coffre ; liens directs vers chaque service.", "en": "Each secret found is revoked, then replaced in the vault; direct links to each service.", "es": "Cada secreto encontrado se revoca y se sustituye en la caja fuerte; enlaces directos a cada servicio.", "de": "Jedes gefundene Geheimnis wird widerrufen und im Tresor ersetzt; direkte Links zu jedem Dienst." },
+      "tips": { "fr": "Réécrire l'historique ne suffit pas : un secret publié une seconde doit être considéré comme compromis.", "en": "Rewriting history is not enough: a secret published for one second must be treated as compromised.", "es": "Reescribir el historial no basta: un secreto publicado un segundo debe considerarse comprometido.", "de": "Den Verlauf umzuschreiben reicht nicht: ein Geheimnis, das eine Sekunde öffentlich war, gilt als kompromittiert." }
+    },
+    {
+      "id": "history",
+      "kind": "auto",
+      "stage": "clean",
+      "gate": "approve",
+      "needs": ["revoke"],
+      "lane": "clean",
+      "title": { "fr": "Historique propre", "en": "Clean history", "es": "Historial limpio", "de": "Sauberer Verlauf" },
+      "detail": { "fr": "Selon ton choix validé : historique réécrit sans les fichiers sensibles, ou nouveau dépôt qui repart d'un seul commit.", "en": "As you approved: history rewritten without the sensitive files, or a new repository starting from a single commit.", "es": "Según tu elección validada: historial reescrito sin los archivos sensibles, o nuevo repositorio que parte de un solo commit.", "de": "Nach deiner Freigabe: Verlauf ohne sensible Dateien umgeschrieben oder neues Repository ab einem einzigen Commit." }
+    },
+    {
+      "id": "private-data",
+      "kind": "auto",
+      "stage": "clean",
+      "lane": "clean",
+      "title": { "fr": "Données internes", "en": "Internal data", "es": "Datos internos", "de": "Interne Daten" },
+      "detail": { "fr": "Adresses internes, e-mails, données clients, chemins de machine et commentaires gênants repérés et retirés.", "en": "Internal addresses, emails, customer data, machine paths and awkward comments found and removed.", "es": "Direcciones internas, correos, datos de clientes, rutas de máquina y comentarios incómodos detectados y eliminados.", "de": "Interne Adressen, E-Mails, Kundendaten, Maschinenpfade und unpassende Kommentare gefunden und entfernt." }
+    },
+    {
+      "id": "deps",
+      "kind": "auto",
+      "stage": "prepare",
+      "lane": "prepare",
+      "title": { "fr": "Licences des dépendances", "en": "Dependency licenses", "es": "Licencias de las dependencias", "de": "Lizenzen der Abhängigkeiten" },
+      "detail": { "fr": "Chaque dépendance est compatible avec la licence choisie ; les incompatibles sont signalées avec une alternative.", "en": "Every dependency is compatible with the chosen license; incompatible ones are flagged with an alternative.", "es": "Cada dependencia es compatible con la licencia elegida; las incompatibles se señalan con una alternativa.", "de": "Jede Abhängigkeit ist mit der gewählten Lizenz vereinbar; unvereinbare werden mit einer Alternative gemeldet." }
+    },
+    {
+      "id": "readme",
+      "kind": "auto",
+      "stage": "prepare",
+      "gate": "approve",
+      "needs": ["deps"],
+      "lane": "prepare",
+      "title": { "fr": "README et licence", "en": "README and license", "es": "README y licencia", "de": "README und Lizenz" },
+      "detail": { "fr": "Ce que fait le projet, capture, installation en cinq minutes, exemple, feuille de route et fichier LICENSE : envoyé dans « À valider ».", "en": "What the project does, a screenshot, five-minute install, an example, roadmap and LICENSE file: sent to the review queue.", "es": "Qué hace el proyecto, una captura, instalación en cinco minutos, un ejemplo, hoja de ruta y archivo LICENSE: enviado a «Por validar».", "de": "Was das Projekt macht, Screenshot, Installation in fünf Minuten, Beispiel, Roadmap und LICENSE-Datei: in die Freigabeliste geschickt." }
+    },
+    {
+      "id": "community",
+      "kind": "auto",
+      "stage": "prepare",
+      "needs": ["github-key"],
+      "lane": "prepare",
+      "title": { "fr": "Fichiers de communauté", "en": "Community files", "es": "Archivos de comunidad", "de": "Community-Dateien" },
+      "detail": { "fr": "CONTRIBUTING, code de conduite, SECURITY.md avec une adresse de signalement, modèles d'issues et de pull requests, étiquettes « good first issue ».", "en": "CONTRIBUTING, code of conduct, SECURITY.md with a reporting address, issue and pull request templates, good-first-issue labels.", "es": "CONTRIBUTING, código de conducta, SECURITY.md con una dirección de aviso, plantillas de issues y pull requests, etiquetas «good first issue».", "de": "CONTRIBUTING, Verhaltenskodex, SECURITY.md mit Meldeadresse, Vorlagen für Issues und Pull Requests, Labels „good first issue“." }
+    },
+    {
+      "id": "ci",
+      "kind": "auto",
+      "stage": "prepare",
+      "needs": ["github-key"],
+      "lane": "ci",
+      "title": { "fr": "CI publique", "en": "Public CI", "es": "CI pública", "de": "Öffentliche CI" },
+      "detail": { "fr": "GitHub Actions : tests et lint sur chaque pull request, sans secret exposé aux contributions externes.", "en": "GitHub Actions: tests and lint on every pull request, with no secret exposed to outside contributions.", "es": "GitHub Actions: tests y lint en cada pull request, sin secretos expuestos a contribuciones externas.", "de": "GitHub Actions: Tests und Lint bei jedem Pull Request, ohne Geheimnisse für externe Beiträge." }
+    },
+    {
+      "id": "fresh-clone",
+      "kind": "auto",
+      "stage": "prepare",
+      "needs": ["readme", "ci"],
+      "lane": "ci",
+      "title": { "fr": "Installation depuis zéro", "en": "Install from scratch", "es": "Instalación desde cero", "de": "Installation von null" },
+      "detail": { "fr": "Clone neuf dans un conteneur vide en suivant seulement le README : chaque étape qui coince est corrigée.", "en": "Fresh clone in an empty container following only the README: every step that sticks gets fixed.", "es": "Clon nuevo en un contenedor vacío siguiendo solo el README: cada paso que falla se corrige.", "de": "Frischer Klon in einem leeren Container nur nach README: jeder Schritt, der hakt, wird korrigiert." }
+    },
+    {
+      "id": "protect",
+      "kind": "auto",
+      "stage": "publish",
+      "needs": ["ci", "github-key"],
+      "lane": "publish",
+      "title": { "fr": "Protéger la branche principale", "en": "Protect the main branch", "es": "Proteger la rama principal", "de": "Den Hauptbranch schützen" },
+      "detail": { "fr": "Pull request obligatoire, CI verte requise, pas de push forcé.", "en": "Pull request required, green CI required, no force push.", "es": "Pull request obligatoria, CI en verde requerida, sin push forzado.", "de": "Pull Request Pflicht, grüne CI erforderlich, kein Force-Push." }
+    },
+    {
+      "id": "go-public",
+      "kind": "founder",
+      "stage": "publish",
+      "needs": ["history", "private-data", "readme", "community", "fresh-clone", "protect"],
+      "title": { "fr": "Rendre le dépôt public", "en": "Make the repository public", "es": "Hacer público el repositorio", "de": "Das Repository öffentlich machen" },
+      "detail": { "fr": "Settings › Danger Zone › Change visibility, une fois le nettoyage validé. Ajoute description, site et sujets.", "en": "Settings › Danger Zone › Change visibility, once the cleanup is approved. Add a description, website and topics.", "es": "Settings › Danger Zone › Change visibility, una vez validada la limpieza. Añade descripción, web y temas.", "de": "Settings › Danger Zone › Change visibility, sobald die Bereinigung freigegeben ist. Beschreibung, Website und Themen ergänzen." }
+    },
+    {
+      "id": "release",
+      "kind": "auto",
+      "stage": "publish",
+      "needs": ["go-public", "npm-key"],
+      "lane": "publish",
+      "title": { "fr": "Première version", "en": "First release", "es": "Primera versión", "de": "Erste Version" },
+      "detail": { "fr": "Tag v1.0.0, CHANGELOG et release GitHub avec notes ; publication sur npm avec provenance si choisi.", "en": "v1.0.0 tag, CHANGELOG and GitHub release with notes; published to npm with provenance if chosen.", "es": "Etiqueta v1.0.0, CHANGELOG y release de GitHub con notas; publicación en npm con procedencia si se eligió.", "de": "Tag v1.0.0, CHANGELOG und GitHub-Release mit Notizen; Veröffentlichung auf npm mit Provenienz, falls gewählt." }
+    },
+    {
+      "id": "announce",
+      "kind": "auto",
+      "stage": "publish",
+      "gate": "approve",
+      "needs": ["release"],
+      "lane": "publish",
+      "title": { "fr": "Annonce", "en": "Announcement", "es": "Anuncio", "de": "Ankündigung" },
+      "detail": { "fr": "Billet, fil pour les réseaux et texte Show HN prêts à publier : envoyé dans « À valider ».", "en": "Blog post, social thread and Show HN text ready to publish: sent to the review queue.", "es": "Artículo, hilo para redes y texto de Show HN listos para publicar: enviado a «Por validar».", "de": "Blogbeitrag, Social-Media-Thread und Show-HN-Text bereit zum Veröffentlichen: in die Freigabeliste geschickt." }
+    }
+  ]
+}

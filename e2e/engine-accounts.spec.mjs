@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { test, expect } from "@playwright/test";
+import { auditUi } from "./ui-audit.mjs";
+
+test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr")); });
+
+test("engine accounts: add a Gemini CLI account, guided sign-in, manual plan badge, move an agent", async ({ page }) => {
+  await page.goto("/e2e/engine-accounts.html");
+  const settings = page.locator("#comptes-moteurs");
+  const perso = settings.locator(".nyacc-row", { hasText: "Perso" });
+  await expect(perso.getByText("Gemini 3 Pro : 64 % restant")).toBeVisible();
+  await expect(perso.locator(".quota-plan-badge[data-manual]")).toHaveText("Google AI Ultra*");
+  await expect(perso.locator(".quota-plan-badge")).toHaveAttribute("title", "Offre choisie à la main");
+  await expect(settings.locator(".nyacc-group[data-engine=antigravity]")).toContainText("Antigravity");
+  await expect(settings.getByLabel("Moteur du compte").locator("option")).toHaveText(["Antigravity", "Gemini CLI"]);
+
+  await settings.getByLabel("Moteur du compte").selectOption("gemini");
+  await settings.getByLabel("Nom du compte", { exact: true }).first().fill("Travail");
+  await settings.getByRole("button", { name: "Ajouter un compte" }).click();
+  const work = settings.locator(".nyacc-group[data-engine=gemini] .nyacc-row", { hasText: "Travail" });
+  await expect(work.getByRole("link", { name: "Ouvrir la page de connexion" })).toHaveAttribute("href", /accounts\.google\.com/);
+  await expect(work.getByLabel("Code de connexion")).toBeVisible();
+  expect(await page.evaluate(() => window.calls.some(([method, url]) => method === "POST" && url === "/api/engine-accounts/gemini-bbbbbbbbbbbbbbbbbbbbbbbb/login"))).toBe(true);
+
+  await work.getByLabel("Offre de Travail").selectOption("google_ai_pro");
+  await expect(work.locator(".quota-plan-badge[data-manual]")).toHaveText("Google AI Pro*");
+  await perso.getByLabel("Offre de Perso").selectOption("");
+  await expect(perso.locator(".quota-plan-badge")).toHaveCount(0);
+
+  const picker = page.locator(".engine-account-picker");
+  const select = picker.getByLabel("Compte du moteur");
+  await expect(select.locator("option", { hasText: "Ancien" })).toBeDisabled();
+  await select.selectOption("antigravity-aaaaaaaaaaaaaaaaaaaaaaaa");
+  await picker.getByRole("button", { name: "Changer de compte" }).click();
+  await expect(picker.getByText("Agent relancé sur ce compte.")).toBeVisible();
+});
+
+for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], [390, "light"]]) {
+  test(`engine accounts ergonomics (${width} px, ${theme})`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/e2e/engine-accounts.html?theme=${theme}`);
+    const settings = page.locator("#comptes-moteurs");
+    await expect(settings.getByText("Gemini 3 Pro : 64 % restant")).toBeVisible();
+    expect(await auditUi(page, { scope: "#comptes-moteurs" })).toEqual([]);
+    await settings.locator(".nyacc-row", { hasText: "Ancien" }).getByRole("button", { name: "Se connecter" }).click();
+    await expect(settings.getByLabel("Code de connexion")).toBeVisible();
+    expect(await auditUi(page, { scope: "#comptes-moteurs" })).toEqual([]);
+    expect(await auditUi(page, { scope: ".engine-account-picker" })).toEqual([]);
+    // Rows, buttons and fields stay inside the card, also on a phone.
+    const overflow = await page.evaluate(() => { const card = document.querySelector("#comptes-moteurs").getBoundingClientRect(); return [...document.querySelectorAll("#comptes-moteurs :is(.nyacc-row, button, select, input, a)")].filter((el) => el.getBoundingClientRect().right > card.right + 1).map((el) => el.textContent || el.getAttribute("aria-label")); });
+    expect(overflow).toEqual([]);
+    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/engine-accounts-${width}-${theme}.png`, fullPage: true });
+  });
+}
