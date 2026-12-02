@@ -4177,6 +4177,7 @@
   "{0} sous-agents en cours": "{0} subagents running",
   "{0} sous-agent en cours": "{0} subagent running",
   "{0} terminés": "{0} finished",
+  "{0} terminé": "{0} finished",
   "En cours · {0}": "Running · {0}",
   "Interrompu": "Interrupted",
   "Attend ses sous-agents": "Waiting for its subagents",

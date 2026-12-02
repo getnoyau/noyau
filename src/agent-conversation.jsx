@@ -1684,11 +1684,14 @@ export function AgentConversation({ session, connected, api, dictating = false, 
     <div className="agent-chat-bottom">
       {session.contextAdvice?.level === "saturated" && <div className="agent-chat-saturated" role="status"><i aria-hidden="true"/><span>{tr("Contexte saturé : l'agent n'a plus de place pour travailler correctement.")}</span><button type="button" disabled={freshBusy} onClick={startFresh}>{freshBusy ? tr("Relance…") : tr("Relancer sans rien perdre")}</button></div>}
       {shownSubagents.length > 0 && <details className={`agent-chat-subagents${runningSubagents ? " running" : ""}`}>
-        <summary>{runningSubagents > 0 && <i className="agent-chat-exchange-working" aria-hidden="true"/>}<b>{tr(runningSubagents > 1 ? "{0} sous-agents en cours" : "{0} sous-agent en cours", runningSubagents)}</b>{runningSubagents > 0 && shownSubagents.length > runningSubagents && <small>{tr("{0} terminés", shownSubagents.length - runningSubagents)}</small>}</summary>
-        <ul>{shownSubagents.map((item) => <li key={item.id} className={item.running ? "running" : ""}>
-          <strong>{item.description || item.type || item.id}</strong>
-          <small>{item.running ? (item.lastTool ? tr("En cours · {0}", item.lastTool) : tr("En cours")) : item.interrupted ? tr("Interrompu") : tr("Terminé")} · {messageTime(item.updatedAt, LOCALE)}</small>
-          {item.lastText && <p>{oneLine(item.lastText, 220)}</p>}
+        <summary>{runningSubagents > 0 ? <i className="agent-chat-exchange-working" aria-hidden="true"/> : <AppIcon name="check" size={14}/>}<b>{tr(runningSubagents > 1 ? "{0} sous-agents en cours" : "{0} sous-agent en cours", runningSubagents)}</b>{runningSubagents > 0 && shownSubagents.length > runningSubagents && <small>{tr(shownSubagents.length - runningSubagents > 1 ? "{0} terminés" : "{0} terminé", shownSubagents.length - runningSubagents)}</small>}<span className="agent-chat-subagents-chevron" aria-hidden="true"><AppIcon name="chevron-down" size={14}/></span></summary>
+        <ul>{shownSubagents.map((item) => <li key={item.id} className={item.running ? "running" : item.interrupted ? "interrupted" : "done"}>
+          <span className="agent-chat-subagent-state" aria-hidden="true">{item.running ? <i className="agent-chat-exchange-working"/> : <AppIcon name={item.interrupted ? "stop" : "check"} size={12}/>}</span>
+          <div className="agent-chat-subagent-body">
+            <strong title={item.description || item.type || item.id}>{item.description || item.type || item.id}</strong>
+            <small>{item.running ? (item.lastTool ? tr("En cours · {0}", item.lastTool) : tr("En cours")) : item.interrupted ? tr("Interrompu") : tr("Terminé")} · {messageTime(item.updatedAt, LOCALE)}</small>
+            {item.lastText && <p>{oneLine(item.lastText, 220)}</p>}
+          </div>
           {(session.canEdit !== false || session.canDrive) && <SubagentPromote api={api} session={session} item={item}/>}
         </li>)}</ul>
       </details>}

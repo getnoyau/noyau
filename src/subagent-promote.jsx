@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useState } from "react";
 import { tr } from "./i18n.js";
+import { AppIcon } from "./app-icon.jsx";
 import "./subagent-promote.css";
 
 // « Basculer en agent Noyau » on one subagent: confirm in place (no browser dialog), then open the new agent.
@@ -32,7 +33,7 @@ export function SubagentPromote({ api, session, item }) {
   }
 
   if (step === "idle") {
-    return <div className="subagent-promote"><button type="button" className="subagent-promote-open" onClick={() => setStep("confirm")}>{label}</button></div>;
+    return <div className="subagent-promote"><button type="button" className="subagent-promote-open" onClick={() => setStep("confirm")}><AppIcon name="external" size={13}/><span>{label}</span></button></div>;
   }
 
   return <div className="subagent-promote-confirm" role="group" aria-label={label}>

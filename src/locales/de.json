@@ -4177,6 +4177,7 @@
   "{0} sous-agents en cours": "{0} Subagents laufen",
   "{0} sous-agent en cours": "{0} Subagent läuft",
   "{0} terminés": "{0} beendet",
+  "{0} terminé": "{0} beendet",
   "En cours · {0}": "Läuft · {0}",
   "Interrompu": "Unterbrochen",
   "Attend ses sous-agents": "Wartet auf seine Subagents",
