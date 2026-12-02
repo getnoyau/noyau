@@ -15,7 +15,8 @@ function fakeMac({ tmux }) {
   fs.mkdirSync(bin);
   for (const dir of [path.dirname(process.execPath), "/usr/bin", "/bin"]) {
     for (const name of fs.readdirSync(dir)) {
-      if (name === "brew" || (name === "tmux" && !tmux) || fs.existsSync(path.join(bin, name))) continue;
+      // lstat, not exists: runners ship dangling links in /bin that existsSync reports as absent.
+      if (name === "brew" || (name === "tmux" && !tmux) || fs.lstatSync(path.join(bin, name), { throwIfNoEntry: false })) continue;
       fs.symlinkSync(path.join(dir, name), path.join(bin, name));
     }
   }

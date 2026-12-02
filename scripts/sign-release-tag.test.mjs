@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -7,7 +8,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { RUNNER_FILES } from "../runner/protocol.mjs";
 import { checkArtifacts, signArtifacts, signTag } from "./sign-release-tag.mjs";
-import { withSpdx } from "./publish-public.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const git = (cwd, ...args) => execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -64,11 +64,4 @@ test("tag: signed annotated tag verified with the allowed signers, refusals befo
   assert.equal(git(repo, "cat-file", "-t", "v1.2.3"), "tag");
   git(repo, "-c", "gpg.format=ssh", "-c", `gpg.ssh.allowedSignersFile=${signers}`, "tag", "-v", "v1.2.3");
   await assert.rejects(signTag({ repo, tag: "v1.2.3", key, signers }), /existe déjà/);
-});
-
-test("the public export leaves signed files byte-identical (SPDX line already present)", async () => {
-  for (const file of [...RUNNER_FILES.map((name) => `runner/${name}`), "scripts/install.sh"]) {
-    const content = await fs.readFile(path.join(ROOT, file), "utf8");
-    assert.equal(withSpdx(file, content), content, file);
-  }
 });

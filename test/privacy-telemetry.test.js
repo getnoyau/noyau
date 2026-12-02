@@ -10,7 +10,10 @@ const BANNED_SDKS = ["posthog", "sentry", "amplitude", "mixpanel", "segment", "b
 
 test("no telemetry, analytics, or crash-reporting SDKs are installed", async () => {
   for (const pkgPath of ["package.json", "relay/package.json"]) {
-    const pkg = JSON.parse(await fs.readFile(pkgPath, "utf8"));
+    // The relay stays out of the public repository.
+    const raw = await fs.readFile(pkgPath, "utf8").catch((error) => { if (error.code === "ENOENT" && pkgPath.startsWith("relay/")) return null; throw error; });
+    if (!raw) continue;
+    const pkg = JSON.parse(raw);
     const deps = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies });
     for (const dep of deps) {
       for (const banned of BANNED_SDKS) {
