@@ -7658,5 +7658,22 @@
   "Aucune image reçue.": "No image received.",
   "Envoi invalide.": "Invalid upload.",
   "Seul ce compte ou un administrateur change sa photo.": "Only this account or an administrator can change its photo.",
-  "Seul ce compte ou un administrateur retire sa photo.": "Only this account or an administrator can remove its photo."
+  "Seul ce compte ou un administrateur retire sa photo.": "Only this account or an administrator can remove its photo.",
+  "Ton ordinateur joignable de partout, sans VPN, et ton abonnement.": "Your computer reachable from anywhere, without a VPN, and your subscription.",
+  "Hors de chez vous ? Essayez Noyau Home": "Away from home? Try Noyau Home",
+  "Joignez votre ordinateur de partout, sans VPN, avec les notifications.": "Reach your computer from anywhere, without a VPN, with notifications.",
+  "Accéder à Noyau hors de chez vous ?": "Use Noyau away from home?",
+  "Avec Noyau Home, votre ordinateur reste joignable de partout, sans VPN ni réglage du routeur, avec les notifications.": "With Noyau Home, your computer stays reachable from anywhere, without a VPN or router setup, with notifications.",
+  "Essayer Noyau Home": "Try Noyau Home",
+  "État indisponible": "Status unavailable",
+  "S'abonner": "Subscribe",
+  "14 jours gratuits sans carte bancaire, puis 7,50 €/mois ou 75 €/an, résiliable à tout moment. Le compte se crée par e-mail au moment de l'appairage.": "14 days free with no card, then €7.50/month or €75/year, cancel anytime. The account is created by email when you pair.",
+  "Partout, avec Noyau Home": "Anywhere, with Noyau Home",
+  "Depuis ton téléphone, où que tu sois : sans VPN ni port ouvert, chiffré de bout en bout, avec les notifications.": "From your phone, wherever you are: no VPN or open port, end-to-end encrypted, with notifications.",
+  "Depuis ton téléphone, où que tu sois : sans VPN ni port ouvert, chiffré de bout en bout, avec les notifications. 14 jours gratuits sans carte bancaire, puis 7,50 €/mois ou 75 €/an.": "From your phone, wherever you are: no VPN or open port, end-to-end encrypted, with notifications. 14 days free with no card, then €7.50/month or €75/year.",
+  "Seulement à la maison": "Only at home",
+  "Gratuit. Depuis cet ordinateur et les appareils du même Wi-Fi. Rien n'est ouvert sur Internet.": "Free. From this computer and devices on the same Wi-Fi. Nothing is exposed to the Internet.",
+  "Mon propre VPN ou tunnel": "My own VPN or tunnel",
+  "Gratuit, pour les utilisateurs avancés : WireGuard, Tailscale, Cloudflare Tunnel ou adresse web protégée. Quelques minutes de réglage.": "Free, for advanced users: WireGuard, Tailscale, Cloudflare Tunnel or a protected web address. A few minutes of setup.",
+  "Partout avec Noyau Home": "Anywhere with Noyau Home"
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useEffect, useState } from "react";
 import { tr } from "./i18n.js";
+import { AppIcon } from "./app-icon.jsx";
 import { STORE_MANAGE_URL, getStoreProducts, isNativeBillingPlatform, restoreInStore, subscribeInStore } from "./native-billing.js";
 import { NATIVE_PROFILE } from "./native-profile.js";
 import { exportFilename, saveJsonExport } from "./account-export-file.js";
@@ -146,4 +147,26 @@ export function NoyauHomeFinder({ onPick, onClose, openLink, store = false, clie
     {error && <p className="native-welcome__error" role="alert">{error}</p>}
     {onClose && <p className="native-welcome__hint"><button type="button" className="native-welcome__inline" onClick={onClose}>{tr("Retour")}</button></p>}
   </section>;
+}
+
+// Réglages › Noyau Home (store app): subscription state at a glance; subscribing and managing open the finder screen.
+export function NoyauHomeSettings({ client: given = null, open, openLink }) {
+  const [client] = useState(() => given || noyauHomeClient());
+  const [account, setAccount] = useState(null); const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!client.signedIn()) return undefined;
+    let gone = false;
+    client.account().then((value) => { if (!gone) setAccount(value); }, () => { if (!gone) setFailed(true); });
+    return () => { gone = true; };
+  }, [client]);
+  const subscription = account?.subscription;
+  const source = subscription?.active ? subscription.source : "";
+  const state = !client.signedIn() ? tr("Non connecté") : failed ? tr("État indisponible") : !account ? tr("Chargement…") : subscription?.status === "trialing" ? tr("Essai gratuit") : subscription?.active ? tr("Abonnement actif") : tr("Abonnement inactif");
+  return <article className="native-app-setting nhs-row">
+    <span className="setting-symbol" aria-hidden="true"><AppIcon name="home" /></span>
+    <div><strong>Noyau Home</strong><small>{tr("Joignez votre ordinateur de partout, sans VPN, avec les notifications.")}</small><small role="status">{account?.email ? `${account.email} · ${state}` : state}</small></div>
+    {source === "ios" || source === "android"
+      ? <button type="button" className="ghost" onClick={() => openLink?.(STORE_MANAGE_URL[source])}>{tr("Gérer l'abonnement")}</button>
+      : <button type="button" className={subscription?.active ? "ghost" : "primary"} onClick={open}>{subscription?.active ? tr("Ouvrir") : tr("S'abonner")}</button>}
+  </article>;
 }

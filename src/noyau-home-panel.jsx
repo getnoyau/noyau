@@ -65,6 +65,7 @@ export default function NoyauHomePanel({ api }) {
 
     {status.phase === "unpaired" && <>
       <p className="xp-note">{tr("Une adresse web à toi, sans VPN ni port ouvert : cette machine ouvre une connexion sortante vers le relais Noyau Home, qui te la rend accessible de partout, avec les notifications de l'application. Abonnement Noyau Home requis.")}</p>
+      {!isNativeBillingPlatform() && <p className="xp-note">{tr("14 jours gratuits sans carte bancaire, puis 7,50 €/mois ou 75 €/an, résiliable à tout moment. Le compte se crée par e-mail au moment de l'appairage.")}</p>}
       <div className="xp-actions"><button type="button" className="xp-primary" onClick={() => run("pair", "/api/noyau-home/pair", post({ name: status.name }))} disabled={Boolean(busy)}>{busy === "pair" ? tr("Préparation…") : tr("Appairer avec Noyau Home")}</button></div>
     </>}
 

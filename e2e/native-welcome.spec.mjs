@@ -75,6 +75,7 @@ for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], 
   await page.evaluate(() => window.approve());
   await expect(page.getByRole("heading", { name: "Connexion demandée" })).toBeVisible();
   expect(await page.evaluate(() => [window.pinned, window.token])).toEqual([["https://192.168.1.8:4243", "q1w2e3r4t5y6u7i8o9p0a1s2d3f4g5h6j7k8l9z0x1c="], "device-token"]);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("noyau:home-offer")).localAt > 0)).toBe(true);
 });
 for (const [width, theme] of [[390, "noyau"], [390, "light"], [1280, "noyau"]]) test(`Wi-Fi: Connect before the computer opened pairing, the phone waits and shows the code on its own (${width}px, ${theme})`, async ({ page }) => {
   await page.setViewportSize({ width, height: 844 }); await page.goto("/e2e/native-welcome.html?store=1&wifi=1&closed=1");
@@ -117,4 +118,16 @@ for (const [width, theme] of [[390, "noyau"], [390, "light"], [1280, "noyau"]]) 
   expect(form.y - (wifiBox.y + wifiBox.height)).toBeGreaterThanOrEqual(16);
   expect(await auditUi(page, { scope: ".native-welcome" })).toEqual([]);
   if (process.env.WELCOME_SHOTS) await page.screenshot({ path: `${process.env.WELCOME_SHOTS}/options-${theme}-${width}.png`, fullPage: true });
+});
+
+test("away from home, the offline screen offers Noyau Home", async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 852 }); await page.goto("/e2e/native-welcome.html?offline=1&home=1");
+  const offer = page.getByRole("button", { name: /Hors de chez vous \? Essayez Noyau Home/ });
+  await expect(offer).toBeVisible();
+  await page.screenshot({ path: "test-results/native-welcome-home-offer.png" });
+  await offer.click();
+  await expect(page.getByRole("heading", { name: "Trouver mon instance" })).toBeVisible();
+  await page.goto("/e2e/native-welcome.html?offline=1");
+  await expect(page.getByText("Noyau est hors ligne")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Essayez Noyau Home/ })).toHaveCount(0);
 });

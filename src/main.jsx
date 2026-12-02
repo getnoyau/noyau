@@ -165,7 +165,7 @@ import { PasskeyLoginButton, PasskeyOffer, shouldOfferPasskey } from "./passkeys
 import { desktopAgentAlert, desktopBadge, listenDesktopNavigation } from "./desktop-bridge.js";
 import { forgetWebSessionToken, rememberSessionToken, sessionToken } from "./session-token.js";
 import { requestWeatherLocation, silentWeatherPosition } from "./weather-location.js";
-import { isNative, nativeServer, nativeSocketUrl, openAppSocket, openTerminalSocket, enableNativePush, enableNativeLocalAlerts, enableNativeBackgroundAlerts, upgradeNativeBackgroundAlerts, nativeLocalAlertsEnabled, scheduleNativeAgentAlert, forgetNativeSession, nativeNetworkStatus, shareNativeProjectFile, openWireGuard } from "./native-mobile.js";
+import { isNative, nativeServer, nativeSocketUrl, openAppSocket, openTerminalSocket, enableNativePush, enableNativeLocalAlerts, enableNativeBackgroundAlerts, upgradeNativeBackgroundAlerts, nativeLocalAlertsEnabled, scheduleNativeAgentAlert, forgetNativeSession, nativeNetworkStatus, shareNativeProjectFile, openWireGuard, openRetailer } from "./native-mobile.js";
 import { loadBundledHome, networkLabel } from "./native-connection.js";
 import { readProjectFile } from "./project-file-transport.js";
 import { ProjectFilePreviewModal, formatFileBytes, getFileCategory, downloadProjectFile } from "./project-file-preview.jsx";
@@ -173,6 +173,8 @@ import { collectAgentAlerts, createAlertMemory, pickAlertSound, playAlertSound, 
 import { readNativeNavigation, saveNativeNavigation, clearNativeNavigation } from "./native-navigation-state.js";
 import { NativeDownloads, NativeServerSetup, MobileApplicationSettings } from "./mobile-setup.jsx";
 import { NativeAppPrompts, NativeAppSettings } from "./native-app-prompts.jsx";
+import { NOYAU_HOME_APP, NoyauHomeSettings } from "./noyau-home-finder.jsx";
+import { OPEN_NOYAU_HOME_EVENT, openNoyauHome } from "./noyau-home-offer.js";
 import { nativeLiveUi } from "./live-ui.js";
 import { NATIVE_PROFILE } from "./native-profile.js";
 import { STORE_APP } from "./native-app-store.js";
@@ -8577,6 +8579,9 @@ function SettingsView({ projects = [], sessions = [], permission, notificationIn
       <SettingsSection id="passerelle" group={tr("Accès")} title={tr("Passerelle de modèles")} description={tr("Une API compatible OpenAI pour brancher OpenCode, Continue, Cline ou Aider sur les modèles du serveur.")} bare><React.Suspense fallback={null}><GatewaySettings api={api} isAdmin={false} /></React.Suspense></SettingsSection>
       <SettingsSection id="runners" group={tr("Accès")} title={tr("Runners")} description={tr("Tes machines prêtent Blender, Unity ou un modèle local aux agents.")} bare><React.Suspense fallback={null}><RunnersSettings api={api} /></React.Suspense></SettingsSection>
       <SettingsSection id="depots" group={tr("Accès")} title={tr("Dépôts Git")} description={tr("Comptes GitHub et GitLab pour cloner, pousser et ouvrir des PR sans le gh de la machine.")} bare><React.Suspense fallback={null}><GitAccountsSettings api={api} /></React.Suspense></SettingsSection>
+      {STORE_APP && NOYAU_HOME_APP && <SettingsSection id="noyau-home" group={tr("Accès")} title="Noyau Home" description={tr("Ton ordinateur joignable de partout, sans VPN, et ton abonnement.")}>
+        <NoyauHomeSettings open={openNoyauHome} openLink={openRetailer} />
+      </SettingsSection>}
       <SettingsSection id="appareil" group={tr("Accès")} title={tr("Cet appareil")} description={tr("Réglages propres à ce navigateur ou à ce téléphone.")}>
         <article className="setting-select-row"><span className="setting-symbol">⌨</span><div><strong>{tr("Clavier virtuel")}</strong><small>{tr("Réglage propre à cet appareil ·")}{" "}{osk === "auto" ? (wantsOnScreenKeyboard() ? tr("ouvert au toucher ici") : tr("désactivé ici (clavier physique ou PC)")) : osk === "always" ? tr("toujours ouvert au toucher") : tr("jamais ouvert")}</small></div><MenuSelect className="setting-select" value={osk} onChange={chooseOsk} label={tr("Clavier virtuel")} options={[{ value: "auto", label: tr("Automatique") }, { value: "always", label: tr("Toujours") }, { value: "never", label: tr("Jamais") }]}/></article>
         <MobileApplicationSettings api={api} />
@@ -11060,6 +11065,8 @@ function App() {
   const [nativeSetupOpen, setNativeSetupOpen] = useState(false);
   const nativeOfflineExplicit = React.useRef(false);
   useEffect(() => { const configure = () => setNativeSetupOpen(true); window.addEventListener("noyau:configure-native", configure); return () => window.removeEventListener("noyau:configure-native", configure); }, []);
+  const [nativeSetupHome, setNativeSetupHome] = useState(false);
+  useEffect(() => { const openHome = () => { setNativeSetupHome(true); setNativeSetupOpen(true); }; window.addEventListener(OPEN_NOYAU_HOME_EVENT, openHome); return () => window.removeEventListener(OPEN_NOYAU_HOME_EVENT, openHome); }, []);
   useEffect(() => { const navigate = (event) => { const { view: target, session } = event.detail || {}; setActiveId(session || null); if (target) setView(target); }; window.addEventListener("noyau:native-navigation", navigate); return () => window.removeEventListener("noyau:native-navigation", navigate); }, []);
   useEffect(() => {
     const onNavigateTodo = (event) => {
@@ -11996,7 +12003,7 @@ function App() {
     };
   };
   const enterOffline = () => { nativeOfflineExplicit.current = true; setNativeSetupOpen(false); setNativeSetupSkipped(true); setAuth(true); setOfflineMode(true); setView("offline-home"); };
-  if (isNative && (nativeSetupOpen || !nativeSetupSkipped)) return <NativeServerSetup onOffline={enterOffline} onClose={nativeSetupOpen && activeProfileId() ? () => setNativeSetupOpen(false) : undefined} onOnline={(session) => { if (session?.profile?.id) { try { localStorage.setItem(PROFILE_KEY, session.profile.id); } catch {} setProfileId(session.profile.id); } nativeOfflineExplicit.current = false; setNativeSetupOpen(false); setNativeSetupSkipped(true); setOfflineMode(false); setView("dashboard"); setAuth(Boolean(session.authenticated)); setBootNonce((value) => value + 1); }} />;
+  if (isNative && (nativeSetupOpen || !nativeSetupSkipped)) return <NativeServerSetup startWithHome={nativeSetupHome} onOffline={enterOffline} onClose={nativeSetupOpen && activeProfileId() ? () => { setNativeSetupOpen(false); setNativeSetupHome(false); } : undefined} onOnline={(session) => { setNativeSetupHome(false); if (session?.profile?.id) { try { localStorage.setItem(PROFILE_KEY, session.profile.id); } catch {} setProfileId(session.profile.id); } nativeOfflineExplicit.current = false; setNativeSetupOpen(false); setNativeSetupSkipped(true); setOfflineMode(false); setView("dashboard"); setAuth(Boolean(session.authenticated)); setBootNonce((value) => value + 1); }} />;
   if (auth === null) {
     return (
       <Boot

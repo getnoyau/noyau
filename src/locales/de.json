@@ -7658,5 +7658,22 @@
   "Aucune image reçue.": "Kein Bild empfangen.",
   "Envoi invalide.": "Ungültiger Upload.",
   "Seul ce compte ou un administrateur change sa photo.": "Nur dieses Konto oder ein Administrator kann sein Bild ändern.",
-  "Seul ce compte ou un administrateur retire sa photo.": "Nur dieses Konto oder ein Administrator kann sein Bild entfernen."
+  "Seul ce compte ou un administrateur retire sa photo.": "Nur dieses Konto oder ein Administrator kann sein Bild entfernen.",
+  "Ton ordinateur joignable de partout, sans VPN, et ton abonnement.": "Dein Computer von überall erreichbar, ohne VPN, und dein Abo.",
+  "Hors de chez vous ? Essayez Noyau Home": "Unterwegs? Teste Noyau Home",
+  "Joignez votre ordinateur de partout, sans VPN, avec les notifications.": "Erreiche deinen Computer von überall, ohne VPN, mit Benachrichtigungen.",
+  "Accéder à Noyau hors de chez vous ?": "Noyau auch unterwegs nutzen?",
+  "Avec Noyau Home, votre ordinateur reste joignable de partout, sans VPN ni réglage du routeur, avec les notifications.": "Mit Noyau Home bleibt dein Computer von überall erreichbar, ohne VPN und ohne Router-Einstellungen, mit Benachrichtigungen.",
+  "Essayer Noyau Home": "Noyau Home testen",
+  "État indisponible": "Status nicht verfügbar",
+  "S'abonner": "Abonnieren",
+  "14 jours gratuits sans carte bancaire, puis 7,50 €/mois ou 75 €/an, résiliable à tout moment. Le compte se crée par e-mail au moment de l'appairage.": "14 Tage kostenlos ohne Karte, danach 7,50 €/Monat oder 75 €/Jahr, jederzeit kündbar. Das Konto wird beim Koppeln per E-Mail erstellt.",
+  "Partout, avec Noyau Home": "Überall, mit Noyau Home",
+  "Depuis ton téléphone, où que tu sois : sans VPN ni port ouvert, chiffré de bout en bout, avec les notifications.": "Vom Handy aus, wo du auch bist: ohne VPN oder offenen Port, Ende-zu-Ende-verschlüsselt, mit Benachrichtigungen.",
+  "Depuis ton téléphone, où que tu sois : sans VPN ni port ouvert, chiffré de bout en bout, avec les notifications. 14 jours gratuits sans carte bancaire, puis 7,50 €/mois ou 75 €/an.": "Vom Handy aus, wo du auch bist: ohne VPN oder offenen Port, Ende-zu-Ende-verschlüsselt, mit Benachrichtigungen. 14 Tage kostenlos ohne Karte, danach 7,50 €/Monat oder 75 €/Jahr.",
+  "Seulement à la maison": "Nur zu Hause",
+  "Gratuit. Depuis cet ordinateur et les appareils du même Wi-Fi. Rien n'est ouvert sur Internet.": "Kostenlos. Von diesem Computer und Geräten im selben WLAN. Nichts ist im Internet offen.",
+  "Mon propre VPN ou tunnel": "Eigenes VPN oder eigener Tunnel",
+  "Gratuit, pour les utilisateurs avancés : WireGuard, Tailscale, Cloudflare Tunnel ou adresse web protégée. Quelques minutes de réglage.": "Kostenlos, für Fortgeschrittene: WireGuard, Tailscale, Cloudflare Tunnel oder eine geschützte Webadresse. Ein paar Minuten Einrichtung.",
+  "Partout avec Noyau Home": "Überall mit Noyau Home"
 }

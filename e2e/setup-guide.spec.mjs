@@ -42,12 +42,20 @@ test('assistant d\'installation : pour qui, comptes, accès, projet laissé pour
   await page.screenshot({ path: 'test-results/setup-accounts.png' });
   await page.getByRole('button', { name: 'Continuer' }).click();
 
-  // Accès : la maison par défaut (QR), « en déplacement » ouvre le panneau d'exposition.
+  // Accès : la maison par défaut (QR) ; Noyau Home en tête, recommandé, ouvre l'appairage ; « mon propre VPN » ouvre le panneau d'exposition.
   const access = page.getByRole('radiogroup', { name: 'Depuis où ouvrir Noyau' });
-  await expect(access.getByRole('radio', { name: /Sur cet ordinateur et à la maison/ })).toHaveAttribute('aria-checked', 'true');
+  await expect(access.getByRole('radio', { name: /Seulement à la maison/ })).toHaveAttribute('aria-checked', 'true');
   await expect(page.locator('.setup-phone').getByText('https://192.168.1.50:4243')).toBeVisible();
   await expect(page.locator('.setup-phone .setup-qr svg')).toBeVisible();
-  await access.getByRole('radio', { name: /Aussi en déplacement/ }).click();
+  const home = access.getByRole('radio', { name: /Partout, avec Noyau Home/ });
+  await expect(home).toContainText('Recommandé');
+  await expect(home).toContainText('14 jours gratuits sans carte bancaire');
+  await expect(access.getByRole('radio').first()).toHaveAccessibleName(/Noyau Home/);
+  await home.click();
+  await page.getByRole('button', { name: 'Appairer avec Noyau Home' }).click();
+  await expect(page.getByLabel("Code d'appairage")).toHaveText('K7QM-4XPA');
+  await page.screenshot({ path: 'test-results/setup-noyau-home.png' });
+  await access.getByRole('radio', { name: /Mon propre VPN ou tunnel/ }).click();
   const modes = page.getByRole('radiogroup', { name: "Mode d'accès" });
   await expect(modes.getByText('Recommandé')).toBeVisible();
   await modes.getByRole('radio', { name: /VPN \(Tailscale, WireGuard/ }).click();
@@ -158,7 +166,7 @@ for (const [width, theme] of [[1280, 'noyau'], [1280, 'light'], [390, 'noyau'], 
     await page.getByRole('button', { name: 'Commencer' }).click();
     await page.getByRole('button', { name: 'Continuer' }).click();
     await page.getByRole('button', { name: 'Continuer' }).click();
-    await page.getByRole('radio', { name: /Aussi en déplacement/ }).click();
+    await page.getByRole('radio', { name: /Mon propre VPN ou tunnel/ }).click();
     const hosts = page.getByRole('region', { name: 'Noms acceptés' });
     await expect(hosts).toContainText('*.ts.net');
     await hosts.getByRole('textbox', { name: 'Nom à accepter' }).fill('pas un nom!');

@@ -6,8 +6,9 @@ import "../src/design/theme-light.css";
 import "../src/design/tokens.css";
 import "../src/design/themes.css";
 import { NativeAppPrompts, NativeAppSettings } from "../src/native-app-prompts.jsx";
+import { NoyauHomeSettings } from "../src/noyau-home-finder.jsx";
 
-// ?mode=rating|app|server|update|live-ui|settings, ?platform=ios|android, ?store=0 (iOS build without App Store id).
+// ?mode=rating|app|server|update|live-ui|settings|home-offer (&home=active|trial|ios|none|out), ?platform=ios|android, ?store=0 (iOS build without App Store id).
 const query = new URLSearchParams(location.search); const mode = query.get("mode") || "rating";
 const DAY = 24 * 60 * 60 * 1000; const now = Date.UTC(2026, 10, 30, 10);
 const store = new Map(); const calls = (window.__calls = []);
@@ -21,5 +22,9 @@ const runtime = {
   installUpdate: async () => calls.push("install"), canOpenStore: () => query.get("store") !== "0",
   requestReview: async () => calls.push("review"), openReviewPage: async () => calls.push("review-page"),
 };
-const App = () => mode === "settings" ? <main className="settings-list" style={{ maxWidth: 720, margin: "24px auto" }}><NativeAppSettings runtime={runtime} /></main> : <main style={{ padding: 24 }}><h1>Accueil</h1><NativeAppPrompts active calm liveUiNeedsApp={mode === "live-ui" ? "0.290.0" : null} runtime={runtime} /></main>;
+// Noyau Home offer: the phone reached Noyau over Wi-Fi a moment ago.
+const homeOffer = { enabled: () => true, onHomeServer: () => false, read: () => store.get("offer") || { localAt: now - 1000 }, dismiss: (at) => { store.set("offer", { localAt: now - 1000, dismissedAt: at }); calls.push("offer-later"); }, open: () => calls.push("open-home") };
+const homeState = query.get("home") || "none";
+const homeClient = { relay: "https://relay.getnoyau.com", signedIn: () => homeState !== "out", account: async () => ({ email: "alice@example.com", instances: [], subscription: homeState === "none" ? { active: false, status: "none" } : { active: true, status: homeState === "trial" ? "trialing" : "active", source: homeState === "ios" ? "ios" : "stripe" } }) };
+const App = () => mode === "settings" ? <main className="settings-list" style={{ maxWidth: 720, margin: "24px auto" }}><NoyauHomeSettings client={homeClient} open={() => calls.push("open-home")} openLink={(url) => calls.push(url)} /><NativeAppSettings runtime={runtime} /></main> : <main style={{ padding: 24 }}><h1>Accueil</h1><NativeAppPrompts active calm liveUiNeedsApp={mode === "live-ui" ? "0.290.0" : null} runtime={runtime} homeOffer={mode === "home-offer" ? homeOffer : undefined} /></main>;
 createRoot(document.getElementById("root")).render(<App />);

@@ -3304,7 +3304,7 @@ app.put("/api/setup", async (request, response, next) => {
     const body = request.body || {};
     const value = {
       completed: body.completed === true,
-      remote: ["wireguard", "tailscale", "cloudflare", "local", "vpn", "tunnel", "proxy", "direct"].includes(body.remote) ? body.remote : previous.remote || null,
+      remote: ["wireguard", "tailscale", "cloudflare", "local", "vpn", "tunnel", "proxy", "direct", "noyau-home"].includes(body.remote) ? body.remote : previous.remote || null,
       audience: ["solo", "team"].includes(body.audience) ? body.audience : previous.audience || null,
       // Écrans passés avec « Plus tard » : l'assistant les repropose depuis Réglages.
       skipped: Array.isArray(body.skipped) ? [...new Set(body.skipped.filter((step) => SETUP_STEP_IDS.includes(step)))] : previous.skipped || [],

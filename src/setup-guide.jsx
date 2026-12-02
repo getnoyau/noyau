@@ -6,6 +6,8 @@ import { tr, trCount } from "./i18n.js";
 import { projectFolder } from "../shared/project-folder.js";
 import { startTour } from "./guide/tour.jsx";
 import ExposurePanel from "./exposure-panel.jsx";
+import NoyauHomePanel from "./noyau-home-panel.jsx";
+import { isNativeBillingPlatform } from "./native-billing.js";
 import AccountsStep, { Chip, Code } from "./setup-accounts.jsx";
 import { AutoSwitchStep } from "./subscriptions-settings.jsx";
 import "./setup-guide.css";
@@ -89,15 +91,19 @@ function PhoneCard({ status }) {
   </div>;
 }
 
-function AccessStep({ api, status, access, onAccess, onApplied }) {
+// Noyau Home first: the paid relay is the easy path, the free ones stay one tap away. Store apps never show the card price (App Store 3.1.3).
+function AccessStep({ api, status, access, onAccess, onApplied, store = isNativeBillingPlatform() }) {
+  const configurable = api && !status.unchecked;
   return <>
     <Choice name={tr("Depuis où ouvrir Noyau")} value={access} onChange={onAccess} options={[
-      { id: "home", recommended: true, title: tr("Sur cet ordinateur et à la maison"), text: tr("Depuis cet ordinateur et les appareils du même Wi-Fi. Rien n'est ouvert sur Internet.") },
-      { id: "away", title: tr("Aussi en déplacement"), text: tr("Depuis n'importe où, par un VPN ou une adresse web protégée. Quelques minutes de réglage.") },
+      { id: "noyau-home", recommended: true, title: tr("Partout, avec Noyau Home"), text: store ? tr("Depuis ton téléphone, où que tu sois : sans VPN ni port ouvert, chiffré de bout en bout, avec les notifications.") : tr("Depuis ton téléphone, où que tu sois : sans VPN ni port ouvert, chiffré de bout en bout, avec les notifications. 14 jours gratuits sans carte bancaire, puis 7,50 €/mois ou 75 €/an.") },
+      { id: "home", title: tr("Seulement à la maison"), text: tr("Gratuit. Depuis cet ordinateur et les appareils du même Wi-Fi. Rien n'est ouvert sur Internet.") },
+      { id: "away", title: tr("Mon propre VPN ou tunnel"), text: tr("Gratuit, pour les utilisateurs avancés : WireGuard, Tailscale, Cloudflare Tunnel ou adresse web protégée. Quelques minutes de réglage.") },
     ]} />
     {access === "home" ? <PhoneCard status={status} />
-      : api && !status.unchecked ? <ExposurePanel api={api} onApplied={(view) => onApplied(view.mode)} />
-      : <p className="setup-note">{tr("Ce réglage se fait depuis le compte administrateur, dans Administration > Accès depuis l'extérieur.")}</p>}
+      : !configurable ? <p className="setup-note">{tr("Ce réglage se fait depuis le compte administrateur, dans Administration > Accès depuis l'extérieur.")}</p>
+      : access === "noyau-home" ? <NoyauHomePanel api={api} />
+      : <ExposurePanel api={api} onApplied={(view) => onApplied(view.mode)} />}
   </>;
 }
 
@@ -172,7 +178,7 @@ export default function SetupGuide({ api, onClose, onNewAgent, onNewProject, onO
       setStatus({ ...next, agents: next.agents || [], lan: next.lan || [], remote: next.remote || {} }); setError(""); setCheckFailed("");
       if (!loaded.current) {
         setSetup((current) => ({ ...current, ...(next.setup || {}), skipped: next.setup?.skipped || [] }));
-        setAccess((current) => current || (next.exposure && next.exposure !== "local" ? "away" : "home"));
+        setAccess((current) => current || (next.setup?.remote === "noyau-home" || next.noyauHomeUrl ? "noyau-home" : next.exposure && next.exposure !== "local" ? "away" : "home"));
       }
       loaded.current = true;
     } catch (failure) {
@@ -210,6 +216,7 @@ export default function SetupGuide({ api, onClose, onNewAgent, onNewProject, onO
     if (skipped.includes(id)) patch.skipped = skipped.filter((key) => key !== id);
     if (id === "usage" && !setup.audience) patch.audience = "solo";
     if (id === "access" && access === "home" && !["vpn", "tunnel", "proxy", "direct"].includes(setup.remote)) patch.remote = "local";
+    if (id === "access" && access === "noyau-home" && status?.noyauHomeUrl) patch.remote = "noyau-home";
     if (Object.keys(patch).length) await save(patch);
     go(step + 1);
   }
@@ -239,7 +246,7 @@ export default function SetupGuide({ api, onClose, onNewAgent, onNewProject, onO
   const summary = [
     ["usage", done.usage ? (setup.audience === "team" ? tr("Équipe / famille") : tr("Juste moi")) : tr("Pas encore choisi")],
     ["accounts", done.accounts ? tr("Prêt : {0}", readyAgents.map((agent) => agent.label).join(", ")) : tr("Aucun compte connecté")],
-    ["access", status?.phoneSeenAt ? tr("Téléphone relié") : setup.remote && setup.remote !== "local" ? tr("Accessible en déplacement") : done.access ? tr("Sur cet ordinateur et à la maison") : tr("Pas encore réglé")],
+    ["access", setup.remote === "noyau-home" ? tr("Partout avec Noyau Home") : status?.phoneSeenAt ? tr("Téléphone relié") : setup.remote && setup.remote !== "local" ? tr("Accessible en déplacement") : done.access ? tr("Sur cet ordinateur et à la maison") : tr("Pas encore réglé")],
     ["project", done.project ? trCount(projects.length, "{0} projet", "{0} projets") : tr("Aucun projet")],
     ["modules", done.modules ? tr("Outils choisis") : tr("Réglages par défaut")],
   ];

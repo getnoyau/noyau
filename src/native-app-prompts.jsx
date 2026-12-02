@@ -5,6 +5,10 @@ import { nativeCompat, noteActiveDay, ratingAnswered, ratingDue } from "../share
 import { checkStoreUpdate, nativeAppRuntime } from "./native-app-store.js";
 import { tr } from "./i18n.js";
 import { Modal } from "./ui/modal.jsx";
+import { dismissOffer, offerDue, openNoyauHome, readOffer } from "./noyau-home-offer.js";
+import { isHomeServer } from "./noyau-home-e2e.js";
+import { NATIVE_PROFILE } from "./native-profile.js";
+import { nativeServer } from "./native-mobile.js";
 import "./native-app-prompts.css";
 
 const storeName = (platform) => (platform === "ios" ? "l'App Store" : "Google Play");
@@ -31,11 +35,14 @@ export function RatingDialog({ platform, onAnswer }) {
 
 // active: store app, signed in and online (never in the demo). calm: a screen where a modal interrupts nothing.
 // liveUiNeedsApp: version of the server's UI that this binary is too old to load (src/live-ui.js).
-export function NativeAppPrompts({ active, calm, liveUiNeedsApp = null, runtime = nativeAppRuntime }) {
+const HOME_OFFER = { enabled: () => NATIVE_PROFILE.noyauHome, onHomeServer: () => isHomeServer(nativeServer()), read: () => readOffer(), dismiss: (now) => dismissOffer(now), open: openNoyauHome };
+
+export function NativeAppPrompts({ active, calm, liveUiNeedsApp = null, runtime = nativeAppRuntime, homeOffer = HOME_OFFER }) {
   const [compat, setCompat] = useState(null);
   const [update, setUpdate] = useState(null);
   const [rating, setRating] = useState(false);
   const [hidden, setHidden] = useState([]);
+  const [offer, setOffer] = useState(false);
   const hide = (key) => setHidden((old) => [...old, key]);
 
   useEffect(() => {
@@ -48,6 +55,12 @@ export function NativeAppPrompts({ active, calm, liveUiNeedsApp = null, runtime 
     checkStoreUpdate(runtime).then((result) => { if (!gone) setUpdate(result); }).catch(() => {});
     return () => { gone = true; };
   }, [active, runtime]);
+
+  // Read when the dashboard settles, so a pairing made a moment ago counts.
+  useEffect(() => {
+    if (!active || !calm) return;
+    try { setOffer(offerDue(homeOffer.read(), { now: runtime.now(), enabled: homeOffer.enabled(), onHomeServer: homeOffer.onHomeServer() })); } catch { setOffer(false); }
+  }, [active, calm, homeOffer, runtime]);
 
   const blocking = compat?.state === "app-outdated";
   useEffect(() => {
@@ -84,6 +97,13 @@ export function NativeAppPrompts({ active, calm, liveUiNeedsApp = null, runtime 
     const later = () => { const next = { ...update, dismissed: update.version }; runtime.saveUpdate(next); setUpdate(next); };
     banner = <Banner icon="download" title={tr("Nouvelle version de l'application")} text={update.version ? tr("Noyau {0} est disponible sur {1}.", update.version, tr(storeName(platform))) : tr("Une mise à jour est disponible sur {0}.", tr(storeName(platform)))}>
       <button type="button" className="native-app-banner__primary" onClick={install}>{tr("Mettre à jour")}</button>
+      <button type="button" onClick={later}>{tr("Plus tard")}</button>
+    </Banner>;
+  }
+  if (!banner && offer && calm) {
+    const later = () => { homeOffer.dismiss(runtime.now()); setOffer(false); };
+    banner = <Banner icon="home" title={tr("Accéder à Noyau hors de chez vous ?")} text={tr("Avec Noyau Home, votre ordinateur reste joignable de partout, sans VPN ni réglage du routeur, avec les notifications.")}>
+      <button type="button" className="native-app-banner__primary" onClick={() => { later(); homeOffer.open(); }}>{tr("Essayer Noyau Home")}</button>
       <button type="button" onClick={later}>{tr("Plus tard")}</button>
     </Banner>;
   }

@@ -51,6 +51,7 @@ const runtime = {
   startDemo: () => { document.title = "demo"; }, openLink: async (url) => { document.title = url; }, share: async (text, url) => { document.title = `share ${url}`; },
   pairing: wifi ? fakeWifi(wifi === "none" ? [] : [{ id: "abcdef012345", name: "Bureau", origin: "https://192.168.1.8:4243" }, { id: "0123456789ab", name: "Atelier", origin: "https://192.168.1.20:4243" }], query.has("closed")) : null,
   rememberToken: (token) => { window.token = token; },
+  noyauHome: query.has("home"),
 };
 function Fixture() { const [mode, setMode] = useState(""); return mode ? <main><h1>{mode}</h1></main> : <NativeServerSetup runtime={runtime} onOnline={() => setMode("Connexion demandée")} onOffline={() => setMode("Mode hors ligne")} />; }
 createRoot(document.getElementById("root")).render(<Fixture />);

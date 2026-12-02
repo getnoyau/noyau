@@ -7658,5 +7658,22 @@
   "Aucune image reçue.": "No se recibió ninguna imagen.",
   "Envoi invalide.": "Envío no válido.",
   "Seul ce compte ou un administrateur change sa photo.": "Solo esta cuenta o un administrador puede cambiar su foto.",
-  "Seul ce compte ou un administrateur retire sa photo.": "Solo esta cuenta o un administrador puede quitar su foto."
+  "Seul ce compte ou un administrateur retire sa photo.": "Solo esta cuenta o un administrador puede quitar su foto.",
+  "Ton ordinateur joignable de partout, sans VPN, et ton abonnement.": "Tu ordenador accesible desde cualquier lugar, sin VPN, y tu suscripción.",
+  "Hors de chez vous ? Essayez Noyau Home": "¿Fuera de casa? Prueba Noyau Home",
+  "Joignez votre ordinateur de partout, sans VPN, avec les notifications.": "Accede a tu ordenador desde cualquier lugar, sin VPN, con notificaciones.",
+  "Accéder à Noyau hors de chez vous ?": "¿Usar Noyau fuera de casa?",
+  "Avec Noyau Home, votre ordinateur reste joignable de partout, sans VPN ni réglage du routeur, avec les notifications.": "Con Noyau Home, tu ordenador sigue accesible desde cualquier lugar, sin VPN ni configurar el router, con notificaciones.",
+  "Essayer Noyau Home": "Probar Noyau Home",
+  "État indisponible": "Estado no disponible",
+  "S'abonner": "Suscribirse",
+  "14 jours gratuits sans carte bancaire, puis 7,50 €/mois ou 75 €/an, résiliable à tout moment. Le compte se crée par e-mail au moment de l'appairage.": "14 días gratis sin tarjeta, luego 7,50 €/mes o 75 €/año, cancelable en cualquier momento. La cuenta se crea por correo al emparejar.",
+  "Partout, avec Noyau Home": "En cualquier lugar, con Noyau Home",
+  "Depuis ton téléphone, où que tu sois : sans VPN ni port ouvert, chiffré de bout en bout, avec les notifications.": "Desde tu teléfono, estés donde estés: sin VPN ni puertos abiertos, cifrado de extremo a extremo, con notificaciones.",
+  "Depuis ton téléphone, où que tu sois : sans VPN ni port ouvert, chiffré de bout en bout, avec les notifications. 14 jours gratuits sans carte bancaire, puis 7,50 €/mois ou 75 €/an.": "Desde tu teléfono, estés donde estés: sin VPN ni puertos abiertos, cifrado de extremo a extremo, con notificaciones. 14 días gratis sin tarjeta, luego 7,50 €/mes o 75 €/año.",
+  "Seulement à la maison": "Solo en casa",
+  "Gratuit. Depuis cet ordinateur et les appareils du même Wi-Fi. Rien n'est ouvert sur Internet.": "Gratis. Desde este ordenador y los dispositivos de la misma Wi-Fi. Nada queda abierto a Internet.",
+  "Mon propre VPN ou tunnel": "Mi propia VPN o túnel",
+  "Gratuit, pour les utilisateurs avancés : WireGuard, Tailscale, Cloudflare Tunnel ou adresse web protégée. Quelques minutes de réglage.": "Gratis, para usuarios avanzados: WireGuard, Tailscale, Cloudflare Tunnel o una dirección web protegida. Unos minutos de configuración.",
+  "Partout avec Noyau Home": "En cualquier lugar con Noyau Home"
 }

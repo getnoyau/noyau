@@ -8,7 +8,8 @@ import { PROJECT_URL, STORE_BUILD, serverFromScan, startNativeDemo } from "./nat
 import { QrScanner } from "./mobile/qr-scanner.jsx";
 import { NOYAU_HOME_APP, NoyauHomeFinder } from "./noyau-home-finder.jsx";
 import { HomeE2eStatus } from "./noyau-home-e2e-status.jsx";
-import { homeKeyFromScan, markHomeServer, pinHomeKey } from "./noyau-home-e2e.js";
+import { homeKeyFromScan, isHomeServer, markHomeServer, pinHomeKey } from "./noyau-home-e2e.js";
+import { noteLocalConnection } from "./noyau-home-offer.js";
 import { WifiPairing, WifiServers } from "./mobile/wifi-setup.jsx";
 import { nativePairing, pinFromScan } from "./wifi-pairing-native.js";
 import { rememberSessionToken } from "./session-token.js";
@@ -84,8 +85,8 @@ function DiscoverNoyau({ onShare, onDemo, onSite, onBack }) {
   </section>;
 }
 
-export function NativeServerSetup({ onOffline, onOnline = () => {}, onClose, runtime = defaultRuntime }) {
-  const [home, setHome] = useState(null); const [server, setServer] = useState(""); const [network, setNetwork] = useState(null); const [connection, setConnection] = useState(null); const [checking, setChecking] = useState(true); const [loaded, setLoaded] = useState(false); const [advanced, setAdvanced] = useState(false); const [scanning, setScanning] = useState(false); const [url, setUrl] = useState(""); const [error, setError] = useState(""); const [finding, setFinding] = useState(false); const [discovering, setDiscovering] = useState(false); const [pairingWith, setPairingWith] = useState(null);
+export function NativeServerSetup({ onOffline, onOnline = () => {}, onClose, runtime = defaultRuntime, startWithHome = false }) {
+  const [home, setHome] = useState(null); const [server, setServer] = useState(""); const [network, setNetwork] = useState(null); const [connection, setConnection] = useState(null); const [checking, setChecking] = useState(true); const [loaded, setLoaded] = useState(false); const [advanced, setAdvanced] = useState(false); const [scanning, setScanning] = useState(false); const [url, setUrl] = useState(""); const [error, setError] = useState(""); const [finding, setFinding] = useState(startWithHome); const [discovering, setDiscovering] = useState(false); const [pairingWith, setPairingWith] = useState(null);
   const sequence = useRef(0); const serverRef = useRef(""); const homeRef = useRef(null);
   const check = useCallback(async (target = serverRef.current) => {
     const current = ++sequence.current; setChecking(true); setError("");
@@ -110,11 +111,11 @@ export function NativeServerSetup({ onOffline, onOnline = () => {}, onClose, run
   const setTarget = (value) => { try { runtime.saveServer(value); serverRef.current = runtime.readServer(); setServer(serverRef.current); setUrl(serverRef.current); setAdvanced(false); check(serverRef.current); } catch (reason) { setError(tr(reason.message)); } };
   // A QR code from Administration › Noyau Home carries the instance key: pinned before the first connection.
   // A LAN QR code may carry the certificate key: pinned only if the phone measures the same key, no local CA needed.
-  const scanned = useCallback(async (text) => { setScanning(false); try { const origin = serverFromScan(text); const key = homeKeyFromScan(text); if (key) pinHomeKey(origin, key); const pin = pinFromScan(text); if (pin && runtime.pairing) await runtime.pairing.pinScanned(origin, pin); setTarget(origin); } catch (reason) { setError(tr(reason.message)); } }, [runtime]);
+  const scanned = useCallback(async (text) => { setScanning(false); try { const origin = serverFromScan(text); const key = homeKeyFromScan(text); if (key) pinHomeKey(origin, key); else noteLocalConnection(); const pin = pinFromScan(text); if (pin && runtime.pairing) await runtime.pairing.pinScanned(origin, pin); setTarget(origin); } catch (reason) { setError(tr(reason.message)); } }, [runtime]);
   // Wi-Fi pairing approved on the computer: pin the measured key, keep the device token, open Noyau.
   const paired = useCallback(async ({ origin, spki, token }) => {
     await runtime.pairing.pin(origin, spki);
-    runtime.saveServer(origin); runtime.rememberToken?.(token);
+    runtime.saveServer(origin); runtime.rememberToken?.(token); noteLocalConnection();
     serverRef.current = runtime.readServer(); setServer(serverRef.current); setUrl(serverRef.current); setPairingWith(null); setAdvanced(false);
     let result = null; try { result = await runtime.probe(serverRef.current); } catch { /* shown by the status card */ }
     if (result?.reachable) onOnline(result); else check(serverRef.current);
@@ -136,6 +137,7 @@ export function NativeServerSetup({ onOffline, onOnline = () => {}, onClose, run
       <div className="native-welcome__actions"><button type="button" className="native-welcome__online" disabled={!connection?.reachable || checking} onClick={() => onOnline(connection)}><span><AppIcon name="home"/></span><span><strong>{connection?.authenticated ? tr("Ouvrir Noyau") : tr("Se connecter à Noyau")}</strong><small>{tr("À la maison ou avec votre VPN")}</small></span><b>→</b></button><button type="button" className="native-welcome__offline" onClick={onOffline}><span><AppIcon name="folder"/></span><span><strong>{tr("Continuer hors ligne")}</strong><small>{tr("Courses, tâches et calendrier enregistrés")}</small></span><b>→</b></button></div>
       <p className="native-welcome__hint">{tr("La première synchronisation des tâches et du calendrier nécessite une connexion. Courses reste disponible sans réseau.")}</p>
       {!checking && !connection?.reachable && <p className="native-welcome__hint">{tr("Connectez-vous au Wi-Fi de la maison ou activez votre VPN, puis réessayez. Le VPN n’est pas détectable de façon fiable par l’application.")}</p>}
+      {!checking && !connection?.reachable && openHome && !isHomeServer(server) && <button type="button" className="native-welcome__demo native-welcome__home-offer" onClick={openHome}><AppIcon name="home" size={18} /><span><strong>{tr("Hors de chez vous ? Essayez Noyau Home")}</strong><small>{tr("Joignez votre ordinateur de partout, sans VPN, avec les notifications.")}</small></span></button>}
       {home?.hasCertificate && !connection?.reachable && <details className="native-welcome__help"><summary>{tr("Connexion sécurisée impossible ?")}</summary><p>{tr("Sur un nouvel appareil, le certificat public")}{" "}<strong>{tr("Noyau Local CA")}</strong>{" "}{tr("peut être nécessaire. Installez-le uniquement si vous reconnaissez votre serveur : il permet à cet appareil de lui faire confiance.")}</p>{home.caFingerprint && <small>{tr("Empreinte SHA-256 :")}{" "}{home.caFingerprint}</small>}<button type="button" onClick={() => runtime.shareCertificate().catch((reason) => setError(reason.message))}>{tr("Partager le certificat Noyau")}</button><p>{runtime.platform() === "ios" ? tr("Enregistrez le certificat dans Fichiers, ouvrez-le, puis installez le profil dans Réglages. Activez ensuite sa confiance dans Général → Informations → Réglages des certificats.") : tr("Enregistrez le certificat puis installez-le dans les réglages de sécurité Android.")}{" "}{tr("Revenez ici et vérifiez à nouveau.")}</p></details>}
       <div className="native-welcome__links"><button type="button" onClick={() => check()} disabled={checking}>{tr("Réessayer")}</button><button type="button" onClick={() => setAdvanced(!advanced)}>{advanced ? tr("Masquer les options") : tr("Options de connexion")}</button><button type="button" onClick={startDemo}>{tr("Essayer la démo")}</button>{onClose && <button type="button" onClick={onClose}>{tr("Fermer")}</button>}</div>
       {advanced && wifi}
