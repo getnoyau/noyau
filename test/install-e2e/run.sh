@@ -11,9 +11,11 @@ IMAGES=("$@")
 [ ${#IMAGES[@]} -gt 0 ] || IMAGES=(ubuntu:24.04 debian:12 fedora:41)
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/noyau-e2e.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
-REF="$(git -C "$ROOT" rev-parse --abbrev-ref HEAD)"
+# A fixed branch name: in CI a tag push checks out a detached HEAD, which `git clone --branch` cannot take.
+REF=install-e2e
 [ -z "$(git -C "$ROOT" status --porcelain -- scripts bin server src package.json)" ] || echo "Attention : modifications non commitées ignorées (le test installe HEAD)." >&2
-git clone -q --bare --no-local --branch "$REF" "$ROOT" "$WORK/noyau.git"
+git clone -q --bare --no-local "$ROOT" "$WORK/noyau.git"
+git -C "$WORK/noyau.git" update-ref "refs/heads/$REF" "$(git -C "$ROOT" rev-parse HEAD)"
 cp "$ROOT/scripts/install.sh" "$WORK/install.sh"
 LOGS="${NOYAU_E2E_LOGS:-$WORK}"
 mkdir -p "$LOGS"

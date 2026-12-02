@@ -69,7 +69,7 @@ jobs:
       - run: |
           docker build -t noyau:ci .
           docker run -d --name noyau -p 4242:4242 noyau:ci
-          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:4242/api/auth/profiles | grep -q setupNeeded && exit 0; sleep 1; done
+          for i in $(seq 1 60); do curl -fsSk https://127.0.0.1:4242/api/auth/profiles | grep -q setupNeeded && exit 0; sleep 1; done
           docker logs noyau | tail -40; exit 1
 
   macos:
