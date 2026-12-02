@@ -7605,7 +7605,7 @@
   "Session expirée : reconnectez-vous.": "Sitzung abgelaufen: bitte erneut anmelden.",
   "Se reconnecter": "Erneut anmelden",
   "Notifications sans contenu": "Benachrichtigungen ohne Inhalt",
-  "Apple, Google et Noyau Connect ne voient que « Nouvelle activité » : ni nom d'agent, ni extrait. Ouvre Noyau pour lire.": "Apple, Google und das Noyau-Relay sehen nur „Neue Aktivität“: kein Agentenname, kein Auszug. Öffne Noyau zum Lesen.",
+  "Apple, Google et Noyau Connect ne voient que « Nouvelle activité » : ni nom d'agent, ni extrait. Ouvre Noyau pour lire.": "Apple, Google und das Relay von Noyau sehen nur „Neue Aktivität“: kein Agentenname, kein Auszug. Öffne Noyau zum Lesen.",
   "Titre et extrait de la réponse affichés dans la notification.": "Titel und Auszug der Antwort erscheinen in der Benachrichtigung.",
   "Nouvelle empreinte présentée :": "Neuer vorgelegter Fingerabdruck:",
   "Si c'est bien ta machine, recopie les {0} premiers caractères de l'empreinte affichée sur la machine :": "Wenn das wirklich dein Rechner ist, tippe die ersten {0} Zeichen des Fingerabdrucks ab, der auf dem Rechner angezeigt wird:",
