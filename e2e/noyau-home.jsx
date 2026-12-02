@@ -40,7 +40,7 @@ let token = "";
 let bought = query.has("iap") ? null : "stripe";
 const subscription = () => (bought ? { active: true, status: "active", source: bought } : { active: false, status: "none", source: null });
 const billing = {
-  getStoreProducts: async () => { await wait(20); return { available: true, products: [{ id: "com.getnoyau.app.home.monthly", price: "7,49 €" }, { id: "com.getnoyau.app.home.yearly", price: "75,00 €" }] }; },
+  getStoreProducts: async () => { await wait(20); return { available: true, products: [{ id: "com.getnoyau.app.home.monthly", price: "7,49 €", freeTrial: true }, { id: "com.getnoyau.app.home.yearly", price: "75,00 €" }] }; },
   subscribeInStore: async (_client, plan) => { await wait(20); window.__purchased = plan; bought = "ios"; return { ok: true }; },
   restoreInStore: async () => { await wait(20); throw error("Aucun abonnement à restaurer sur ce compte store.", 404); },
 };

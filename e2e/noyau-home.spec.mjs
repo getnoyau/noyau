@@ -87,8 +87,9 @@ for (const theme of ["dark", "light"]) test(`app des stores : abonnement par ach
   await page.getByLabel("Adresse e-mail du compte Noyau Home").fill("alice@example.com"); await page.getByRole("button", { name: "Recevoir un code" }).click();
   await page.getByLabel("Code à 6 chiffres reçu par e-mail").fill("123456"); await page.getByRole("button", { name: "Se connecter" }).click();
   await expect(page.getByText("Abonnement inactif")).toBeVisible();
-  await expect(page.getByRole("button", { name: /Mensuel.*7,49 €/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Mensuel.*14 jours gratuits, puis 7,49 € \/ mois/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /Annuel.*75,00 €/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Annuel.*gratuits/ })).toHaveCount(0);
   expect(await auditUi(page, { scope: ".nhf" })).toEqual([]);
   await expect(page.locator("body")).toHaveJSProperty("scrollWidth", 390);
   await page.getByRole("button", { name: "Restaurer les achats" }).click();

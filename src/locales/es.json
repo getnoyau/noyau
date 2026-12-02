@@ -7675,5 +7675,6 @@
   "Gratuit. Depuis cet ordinateur et les appareils du même Wi-Fi. Rien n'est ouvert sur Internet.": "Gratis. Desde este ordenador y los dispositivos de la misma Wi-Fi. Nada queda abierto a Internet.",
   "Mon propre VPN ou tunnel": "Mi propia VPN o túnel",
   "Gratuit, pour les utilisateurs avancés : WireGuard, Tailscale, Cloudflare Tunnel ou adresse web protégée. Quelques minutes de réglage.": "Gratis, para usuarios avanzados: WireGuard, Tailscale, Cloudflare Tunnel o una dirección web protegida. Unos minutos de configuración.",
-  "Partout avec Noyau Home": "En cualquier lugar con Noyau Home"
+  "Partout avec Noyau Home": "En cualquier lugar con Noyau Home",
+  "14 jours gratuits, puis {0} {1}": "14 días gratis, luego {0} {1}"
 }

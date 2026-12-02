@@ -53,12 +53,14 @@ function StoreSubscribe({ client, account, openLink, onDone, setError, billing }
   if (account.subscription?.active) return (source === "ios" || source === "android")
     ? <div className="native-welcome__links"><button type="button" onClick={() => openLink?.(STORE_MANAGE_URL[source])}>{tr("Gérer l'abonnement")}</button></div>
     : null;
-  const price = (id) => products?.products?.find((item) => item.id === id)?.price;
+  const product = (id) => products?.products?.find((item) => item.id === id);
+  const price = (id) => product(id)?.price;
+  const priceLine = (id, unit) => product(id)?.freeTrial ? tr("14 jours gratuits, puis {0} {1}", price(id), unit) : `${price(id)} ${unit}`;
   const plans = [["monthly", "com.getnoyau.app.home.monthly", tr("Mensuel"), tr("/ mois")], ["yearly", "com.getnoyau.app.home.yearly", tr("Annuel"), tr("/ an")]];
   return <div className="nhf-subscribe">
     <p className="native-welcome__hint">{tr("Noyau Home : une adresse sécurisée pour joindre tes machines de partout, avec les notifications. Abonnement à renouvellement automatique, résiliable à tout moment depuis les réglages du store.")}</p>
     {products === null ? <p className="native-welcome__hint" role="status">{tr("Chargement…")}</p> : !products.available ? <p className="native-welcome__hint">{tr("Abonnements indisponibles sur ce store pour l'instant.")}</p> : <div className="nhf-plans">
-      {plans.map(([plan, id, label, unit]) => price(id) && <button key={plan} type="button" className="native-welcome__demo" disabled={Boolean(busy)} onClick={run(plan, () => billing.subscribeInStore(client, plan))}><span><strong>{label}</strong><small>{busy === plan ? tr("Achat…") : `${price(id)} ${unit}`}</small></span></button>)}
+      {plans.map(([plan, id, label, unit]) => price(id) && <button key={plan} type="button" className="native-welcome__demo" disabled={Boolean(busy)} onClick={run(plan, () => billing.subscribeInStore(client, plan))}><span><strong>{label}</strong><small>{busy === plan ? tr("Achat…") : priceLine(id, unit)}</small></span></button>)}
     </div>}
     <div className="native-welcome__links">
       <button type="button" disabled={Boolean(busy)} onClick={run("restore", () => billing.restoreInStore(client))}>{busy === "restore" ? tr("Restauration…") : tr("Restaurer les achats")}</button>

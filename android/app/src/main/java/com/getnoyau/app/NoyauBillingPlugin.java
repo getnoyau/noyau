@@ -81,12 +81,14 @@ public class NoyauBillingPlugin extends Plugin implements PurchasesUpdatedListen
                 if (ok(result) && details != null) for (ProductDetails product : details) {
                     List<ProductDetails.SubscriptionOfferDetails> offers = product.getSubscriptionOfferDetails();
                     if (offers == null || offers.isEmpty()) continue;
-                    List<ProductDetails.PricingPhase> phases = offers.get(0).getPricingPhases().getPricingPhaseList();
+                    ProductDetails.SubscriptionOfferDetails offer = preferredOffer(offers);
+                    List<ProductDetails.PricingPhase> phases = offer.getPricingPhases().getPricingPhaseList();
                     JSObject item = new JSObject();
                     item.put("id", product.getProductId());
                     item.put("title", product.getName());
                     item.put("description", product.getDescription());
                     item.put("price", phases.isEmpty() ? "" : phases.get(phases.size() - 1).getFormattedPrice());
+                    item.put("freeTrial", !phases.isEmpty() && phases.get(0).getPriceAmountMicros() == 0);
                     list.put(item);
                 }
                 out.put("available", list.length() > 0);
@@ -95,6 +97,12 @@ public class NoyauBillingPlugin extends Plugin implements PurchasesUpdatedListen
                 call.resolve(out);
             });
         });
+    }
+
+    // Play lists only the offers this user may take (the free trial once) next to the base plan, in no set order.
+    private static ProductDetails.SubscriptionOfferDetails preferredOffer(List<ProductDetails.SubscriptionOfferDetails> offers) {
+        for (ProductDetails.SubscriptionOfferDetails offer : offers) if (offer.getOfferId() != null) return offer;
+        return offers.get(0);
     }
 
     @PluginMethod
@@ -113,7 +121,7 @@ public class NoyauBillingPlugin extends Plugin implements PurchasesUpdatedListen
                 BillingFlowParams params = BillingFlowParams.newBuilder()
                     .setProductDetailsParamsList(Arrays.asList(BillingFlowParams.ProductDetailsParams.newBuilder()
                         .setProductDetails(product)
-                        .setOfferToken(product.getSubscriptionOfferDetails().get(0).getOfferToken())
+                        .setOfferToken(preferredOffer(product.getSubscriptionOfferDetails()).getOfferToken())
                         .build()))
                     .build();
                 getActivity().runOnUiThread(() -> {

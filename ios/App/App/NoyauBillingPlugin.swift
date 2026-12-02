@@ -22,13 +22,19 @@ public class NoyauBillingPlugin: CAPPlugin, CAPBridgedPlugin {
             Task {
                 do {
                     let products = try await Product.products(for: Set(ids))
-                    let list = products.map { product in
-                        [
+                    var list: [[String: Any]] = []
+                    for product in products {
+                        var freeTrial = false
+                        if let subscription = product.subscription, subscription.introductoryOffer?.paymentMode == .freeTrial {
+                            freeTrial = await subscription.isEligibleForIntroOffer
+                        }
+                        list.append([
                             "id": product.id,
                             "title": product.displayName,
                             "description": product.description,
                             "price": product.displayPrice,
-                        ]
+                            "freeTrial": freeTrial,
+                        ])
                     }
                     call.resolve(["available": !list.isEmpty, "platform": "ios", "products": list])
                 } catch {
