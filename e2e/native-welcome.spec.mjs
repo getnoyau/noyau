@@ -105,3 +105,16 @@ test("Wi-Fi first: nothing found keeps QR and address, with a retry", async ({ p
   await expect(page.getByRole("button", { name: "Scanner le QR code" })).toBeVisible();
   expect(await auditUi(page, { scope: ".native-welcome" })).toEqual([]);
 });
+
+for (const [width, theme] of [[390, "noyau"], [390, "light"], [1280, "noyau"]]) test(`known server, options open: the Wi-Fi computer comes first, with room around each block (${width}px, ${theme})`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 844 }); await page.goto("/e2e/native-welcome.html?wifi=1");
+  await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+  await page.getByRole("button", { name: "Options de connexion" }).click();
+  const wifi = page.locator(".native-wifi"); await expect(wifi.getByRole("button", { name: /Noyau trouvé sur/ })).toHaveCount(2);
+  const links = await page.locator(".native-welcome__links").boundingBox(); const title = await wifi.locator("h3").boundingBox();
+  const form = await page.locator(".native-welcome__advanced").boundingBox(); const wifiBox = await wifi.boundingBox();
+  expect(title.y - (links.y + links.height)).toBeGreaterThanOrEqual(16);
+  expect(form.y - (wifiBox.y + wifiBox.height)).toBeGreaterThanOrEqual(16);
+  expect(await auditUi(page, { scope: ".native-welcome" })).toEqual([]);
+  if (process.env.WELCOME_SHOTS) await page.screenshot({ path: `${process.env.WELCOME_SHOTS}/options-${theme}-${width}.png`, fullPage: true });
+});
