@@ -25,8 +25,8 @@ ACCOUNTS
 Accounts live on the user's own Noyau server, not with us. A member invited to a server deletes their own account in the app: Settings > My account > Delete my account (password asked again; all their sessions are closed and the account is removed from that server). The main account belongs to the server owner, who erases everything by uninstalling Noyau on the computer. In demo mode you can try the flow: it deletes nothing and returns to the first screen.
 There is no third-party sign-in (no Google, Facebook...), so Sign in with Apple is not required. No ads, no tracking.
 
-NOYAU HOME SUBSCRIPTION (in-app purchase)
-Noyau Connect is an optional paid service: a secure address to reach one's own computer from anywhere, end-to-end encrypted, with notifications. To review it:
+NOYAU CONNECT SUBSCRIPTION (in-app purchase)
+Noyau Connect is an optional paid service: a secure address to reach one's own computer from anywhere, with notifications. Traffic between the app and the computer is end-to-end encrypted. Users can also reach their computer for free with their own VPN or tunnel. To review it:
 1. On the first screen, tap "Find my instance with Noyau Connect".
 2. Enter the review account email: <REVIEW_EMAIL>, tap continue, then enter the code <REVIEW_CODE>. This account's code is fixed; no email is needed.
 3. The screen shows "Subscription inactive" with the Monthly and Yearly auto-renewable subscriptions (Apple / Google Play billing), "Restore purchases", Terms of Use and Privacy Policy links.
