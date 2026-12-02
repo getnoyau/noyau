@@ -605,3 +605,10 @@ footer .wrap{grid-template-columns:1fr 1fr}.foot-brand{grid-column:1/-1}
 .card:hover::after{opacity:1}
 .shot img,.video{transition:transform .5s cubic-bezier(.2,.8,.2,1),box-shadow .5s}
 @media (prefers-reduced-motion:reduce){.hero .wrap>*,.split-hero .wrap>*>*,.hero:not(.home-hero)::after,.hero .wrap>.showcase{animation:none!important}.rv-d1,.rv-d2,.rv-d3{transition-delay:0s}}
+
+/* Télécharger : application de bureau dans chaque onglet */
+.app-dl{margin-top:20px;padding-top:20px;border-top:1px solid var(--line)}
+.app-dl h3{font-size:18px;margin:0 0 6px}
+.app-dl p{color:var(--muted);margin:0 0 14px}
+.app-dl-links{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.app-dl .app-soon{margin:0;color:var(--text)}

@@ -29,6 +29,12 @@ The version comes from the root `package.json`. Icons can be regenerated: `npm r
 
 **Prerequisite: the Noyau server** (`docs/install.md`) on the same machine, or a reachable server address.
 
+Installers: [getnoyau.com/download](https://getnoyau.com/download/) (your system's tab) or the [GitHub releases](https://github.com/gniax/noyau/releases), with `SHA256SUMS-desktop.txt`.
+
+### Linux
+1. Install the server with `install.sh`.
+2. `chmod +x Noyau-<v>-linux-x86_64.AppImage`, then open it.
+
 ### Windows
 1. Install Noyau in WSL2 with `install.ps1`.
 2. Run `Noyau-<v>-setup-x64.exe` (or `-arm64` on an ARM PC; `-portable.exe` for no installation).

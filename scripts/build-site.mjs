@@ -12,7 +12,7 @@ import hljs from "highlight.js";
 import { Marked } from "marked";
 import sharp from "sharp";
 import { CHANGELOG } from "../site/changelog.mjs";
-import { CONTACT, DEMO, DOC_LANGS, INDEXNOW_KEY, INSTALL, LANGS, REPO, SITE } from "../site/constants.mjs";
+import { CONTACT, DEMO, DESKTOP, DOC_LANGS, INDEXNOW_KEY, INSTALL, LANGS, REPO, SITE, desktopUrl } from "../site/constants.mjs";
 import { DOC_GROUPS, cleanDoc } from "../site/docs/manifest.mjs";
 import { COMPARISONS, FEATURES, ROUTES, USECASES } from "../site/routes.mjs";
 import { buildLlmsFullTxt, buildLlmsTxt, buildPageSchema, buildRobotsTxt, parseMarkdownFaq, safeJsonLd } from "../site/seo.mjs";
@@ -531,6 +531,14 @@ ${hero(p.hero)}
   return page({ c, key: "pricing", title: p.title, description: p.description, body, schema: { software: true, offers, faqItems: p.faq.items, breadcrumbs: [["Noyau", `${SITE}${url("home", c.lang)}`], [c.nav.pricing, `${SITE}${url("pricing", c.lang)}`]] } });
 }
 
+// Optional desktop client for this system: main installer as a button, other formats as links.
+function desktopApp(app, os) {
+  if (!(os in DESKTOP.files)) return "";
+  const files = DESKTOP.files[os];
+  const links = files ? `<div class="app-dl-links"><a class="btn primary small" href="${desktopUrl(files[0][0])}">${esc(app.button)} · ${esc(files[0][1])}</a>${files.slice(1).map(([suffix, label]) => `<a class="btn small" href="${desktopUrl(suffix)}">${esc(label)}</a>`).join("")}</div>` : `<p class="app-soon">${esc(app.soon)}</p>`;
+  return `<div class="app-dl"><h3>${esc(app.title)}</h3><p>${esc(app.lead)}${files ? ` ${esc(app.notes[os])}` : ""}</p>${links}</div>`;
+}
+
 function download(c) {
   const d = c.download;
   const tabs = d.systems.map((s) => `<a class="os-tab" href="#${s.id}" data-os="${s.id}">${esc(s.name)}<small class="detected" hidden>${esc(d.detected)}</small></a>`).join("");
@@ -539,6 +547,7 @@ function download(c) {
 <p>${esc(s.req)}</p>
 <div class="code-card"><pre tabindex="0"><code id="cmd-${s.id}">${esc(s.code || INSTALL[s.cmd])}</code></pre><button type="button" class="btn copy small" data-copy-target="cmd-${s.id}" data-copied="${esc(c.install.copied)}">${esc(c.install.copy)}</button></div>
 ${ticks(s.points)}
+${desktopApp(d.app, s.id)}
 </section>`).join("\n");
   const cli = d.cli.rows.map(([cmd, text]) => `<tr><th scope="row"><code>${esc(cmd)}</code></th><td>${esc(text)}</td></tr>`).join("");
   const body = `<section class="hero"><div class="wrap narrow">

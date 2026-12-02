@@ -22,7 +22,17 @@ export const INSTALL = {
   windows: "irm https://raw.githubusercontent.com/gniax/noyau/main/scripts/install.ps1 | iex",
   npx: "npx github:gniax/noyau start",
 };
-export const waitlist = (subject) => `mailto:${CONTACT}?subject=${encodeURIComponent(subject)}`;
+// Desktop installers attached to the GitHub release v<version>: [file suffix, label]. null = not published yet.
+export const DESKTOP = {
+  version: "0.282.0",
+  files: {
+    windows: [["setup-x64.exe", "Windows x64"], ["setup-arm64.exe", "ARM64"], ["portable.exe", "Portable"]],
+    linux: [["linux-x86_64.AppImage", "AppImage x64"]],
+    macos: null,
+  },
+};
+export const desktopUrl = (suffix) => `${REPO}/releases/download/v${DESKTOP.version}/Noyau-${DESKTOP.version}-${suffix}`;
+export const waitlist =(subject) => `mailto:${CONTACT}?subject=${encodeURIComponent(subject)}`;
 // Langues du site vitrine ; la doc, le journal et la page mobile n'existent qu'en EN et FR.
 export const LANGS = ["en", "fr", "es", "de"];
 export const DOC_LANGS = ["en", "fr"];
