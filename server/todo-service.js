@@ -189,6 +189,7 @@ function parseDocument(content) {
             text,
             createdAt: validTimestamp(c.createdAt) ? c.createdAt : new Date().toISOString(),
             ...(author ? { author } : {}),
+            ...commentAuthorId(c, kind),
             kind,
           };
         })
@@ -273,6 +274,11 @@ async function defaultMount(uri) {
     if (/déjà monté|already mounted/i.test(String(error.stderr || error.message || ""))) return;
     throw error;
   }
+}
+
+// A person's comment keeps its account id so the UI shows that account's photo; agents have none.
+function commentAuthorId(comment, kind) {
+  return kind === "user" && typeof comment?.authorId === "string" && /^[a-z0-9][a-z0-9-]{0,47}$/.test(comment.authorId) ? { authorId: comment.authorId } : {};
 }
 
 export class TodoService {
@@ -749,6 +755,7 @@ export class TodoService {
           text: cleanCommentText(c.text),
           createdAt: validTimestamp(c.createdAt) ? c.createdAt : new Date().toISOString(),
           ...(typeof c.author === "string" && c.author ? { author: cleanText(c.author).slice(0, 50) } : {}),
+          ...commentAuthorId(c, c.kind === "agent" || c.authorKind === "agent" ? "agent" : "user"),
           kind: c.kind === "agent" || c.authorKind === "agent" ? "agent" : "user",
         }));
       }
@@ -766,7 +773,7 @@ export class TodoService {
     });
   }
 
-  addComment(id, { text, author = null, kind = "user" }) {
+  addComment(id, { text, author = null, authorId = null, kind = "user" }) {
     return this.enqueue(async () => {
       if (!TODO_ID.test(id)) throw new Error("Tâche invalide.");
       const clean = cleanCommentText(text);
@@ -780,6 +787,7 @@ export class TodoService {
         text: clean,
         createdAt: new Date().toISOString(),
         ...(author ? { author: cleanText(author).slice(0, 50) } : {}),
+        ...commentAuthorId({ authorId }, kind),
         kind: kind === "agent" ? "agent" : "user",
       };
       task.comments.push(comment);

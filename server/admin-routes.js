@@ -39,6 +39,7 @@ export function adminRoutes({ loginAttempts = null, system = null, profiles, aud
   const view = async (profile) => ({
     id: profile.id,
     name: profile.name,
+    avatarUrl: profile.avatarUrl || null,
     role: profile.primary ? "admin" : profile.role,
     primary: Boolean(profile.primary),
     disabled: Boolean(profile.disabled),

@@ -19,7 +19,7 @@ test("every route family refuses what a profile may not reach", { skip: !hasTmux
     assert.equal(listing.isAdmin, false);
     const other = listing.profiles.find((profile) => profile.id !== listing.activeProfileId);
     assert.ok(other.theme && other.appearance, "another account's look can be copied");
-    assert.deepEqual(Object.keys(other).sort(), ["appearance", "disabled", "id", "name", "primary", "role", "theme"], "nothing beyond name, role and look");
+    assert.deepEqual(Object.keys(other).sort(), ["appearance", "avatarUrl", "disabled", "id", "name", "primary", "role", "theme"], "nothing beyond name, role, look and photo");
   });
 
   await t.test("projects", async () => {
@@ -218,7 +218,7 @@ test("every route family refuses what a profile may not reach", { skip: !hasTmux
     assert.equal((await guest("POST", "/api/auth/signup", { json: { name: "Orbit 2", email: "orbit@exemple.test", password: "motdepasse-orbit-1" } })).status, 400, "one account per email");
     const picker = (await guest("GET", "/api/auth/profiles")).data.profiles;
     assert.ok(picker.length && !picker.some((profile) => profile.id === "orbit"), "the picker hides pending accounts");
-    assert.ok(picker.every((profile) => Object.keys(profile).sort().join() === "id,name,primary,theme"));
+    assert.ok(picker.every((profile) => Object.keys(profile).sort().join() === "avatarUrl,id,name,primary,theme"));
     assert.equal(await status(alex("POST", "/api/admin/users/orbit/approve")), 200);
     assert.equal((await guest("POST", "/api/auth", { json: { identifier: "orbit@exemple.test", password: "motdepasse-orbit-1" } })).status, 200);
     await alex("PUT", "/api/admin/settings", { json: { signup: "closed", picker: false } });

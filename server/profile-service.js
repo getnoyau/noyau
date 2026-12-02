@@ -64,7 +64,13 @@ export function sanitizeProfile(profile) {
   return {
     ...safe,
     hasPassword: Boolean(passwordHash),
+    avatarUrl: avatarUrl(profile.id, profile.avatarVersion),
   };
+}
+
+// The version busts caches on change; the server picks the size from s.
+export function avatarUrl(id, version, size = 128) {
+  return id && version ? `/api/profiles/${encodeURIComponent(id)}/avatar?s=${size}&v=${encodeURIComponent(version)}` : null;
 }
 
 const FIRST_ADMIN_ID = "admin";
@@ -333,7 +339,17 @@ export class ProfileService {
   }
 
   getPublic(id) {
-    return sanitizeProfile(this.get(id));
+    const profile = this.get(id);
+    return profile ? sanitizeProfile({ id, ...profile }) : null;
+  }
+
+  // Only the avatar routes set it, after the file is written or removed: PATCH never copies it from the body.
+  async setAvatarVersion(id, version) {
+    const current = this.get(id);
+    if (!current) throw new Error("Profil introuvable.");
+    const next = { ...current, avatarVersion: version || null, updatedAt: new Date().toISOString() };
+    await this.store.set(id, next);
+    return sanitizeProfile({ id, ...next });
   }
 
   resolve(id) {

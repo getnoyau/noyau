@@ -101,6 +101,7 @@ import { ROOT_FOLDER, TodoService } from "./todo-service.js";
 import { CalendarService, generateICal } from "./calendar-service.js";
 import { TextCorrector } from "./text-corrector.js";
 import { ProfileService } from "./profile-service.js";
+import { AVATAR_MAX_BYTES, ProfileAvatarService } from "./profile-avatar.js";
 import { AdminAudit } from "./admin-audit.js";
 import { adminRoutes } from "./admin-routes.js";
 import { toolImportRoutes } from "./tool-import-routes.js";
@@ -450,6 +451,7 @@ const profileService = new ProfileService({
   primaryName: os.userInfo().username,
 });
 await profileService.initialize();
+const profileAvatars = new ProfileAvatarService({ dir: path.join(dataDir, "avatars") });
 // Code d'installation à usage unique, distinct de la clé d'accès : il peut passer par une URL (#setup-code=…) sans rien exposer d'autre.
 const setupCodeFile = path.join(dataDir, "setup-code");
 let setupCode = null;
@@ -2376,9 +2378,21 @@ app.get("/api/auth/profiles", (_request, response) => {
   const settings = authSettings();
   const setupNeeded = profileService.setupNeeded();
   const profiles = settings.picker && !setupNeeded
-    ? profileService.list().filter((profile) => profileService.isActive(profile.id) && profile.hasPassword).map(({ id, name, theme, primary }) => ({ id, name, theme, primary }))
+    ? profileService.list().filter(pickerProfile).map(({ id, name, theme, primary, avatarVersion }) => ({ id, name, theme, primary, avatarUrl: avatarVersion ? `/api/auth/profiles/${encodeURIComponent(id)}/avatar?s=128&v=${encodeURIComponent(avatarVersion)}` : null }))
     : [];
   response.json({ profiles, picker: settings.picker, signup: settings.signup, setupNeeded });
+});
+const pickerProfile = (profile) => profileService.isActive(profile.id) && profile.hasPassword;
+
+// The login picker already shows these names before sign-in: their photos follow, and nothing when the picker is off.
+app.get("/api/auth/profiles/:id/avatar", async (request, response, next) => {
+  try {
+    const profile = authSettings().picker && !profileService.setupNeeded() ? profileService.getPublic(request.params.id) : null;
+    if (!profile || !pickerProfile(profile)) return response.status(404).end();
+    await sendAvatar(request, response, profile);
+  } catch (error) {
+    next(error);
+  }
 });
 
 // First admin of a fresh install. The setup code is the access key printed at startup:
@@ -3360,7 +3374,7 @@ app.post("/api/presence", (request, response) => {
 app.get("/api/profiles", (request, response) => {
   // Un utilisateur voit les autres comptes pour partager avec eux et copier leur apparence, sans leurs chemins ni autres reglages.
   const admin = isAdminRequest(request);
-  const profiles = profileService.list().map((profile) => (admin || profile.id === request.profile.id ? profile : { id: profile.id, name: profile.name, theme: profile.theme, appearance: profile.appearance, primary: profile.primary, role: profile.role, disabled: profile.disabled }));
+  const profiles = profileService.list().map((profile) => (admin || profile.id === request.profile.id ? profile : { id: profile.id, name: profile.name, theme: profile.theme, appearance: profile.appearance, primary: profile.primary, role: profile.role, disabled: profile.disabled, avatarUrl: profile.avatarUrl }));
   response.json({ profiles, activeProfileId: request.profile.id, primaryProfileId, isAdmin: admin });
 });
 
@@ -3416,6 +3430,7 @@ async function removeProfileEverywhere(id, { actorId, action }) {
   await jiraAccounts.removeProfile(id);
   await invitations.revoke(id);
   await profileActivity.forget(id);
+  await profileAvatars.remove(id);
   await adminAudit.record({ actorId, action, targetId: id, details: { name: removed?.name } });
 }
 
@@ -3424,6 +3439,60 @@ app.delete("/api/profiles/:id", async (request, response, next) => {
     if (!isAdminRequest(request)) return response.status(403).json({ error: "Réservé aux administrateurs." });
     await removeProfileEverywhere(request.params.id, { actorId: request.profile.id, action: "user.remove" });
     response.json({ ok: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Profile photo: same rights as editing the profile (oneself, or an admin for another account); any signed-in account sees it, as it sees the name.
+async function sendAvatar(request, response, profile) {
+  const file = profile.avatarVersion ? await profileAvatars.thumbnail(profile.id, request.query.s) : null;
+  if (!file) return response.status(404).end();
+  response.setHeader("Cache-Control", request.query.v === profile.avatarVersion ? "private, max-age=31536000, immutable" : "private, no-cache");
+  response.setHeader("X-Content-Type-Options", "nosniff");
+  response.vary("Cookie"); response.vary("Authorization");
+  response.sendFile(file, { dotfiles: "allow", headers: { "Content-Type": "image/webp" } });
+}
+
+function avatarEditable(request) {
+  return request.profile.id === request.params.id || isAdminRequest(request);
+}
+
+app.get("/api/profiles/:id/avatar", async (request, response, next) => {
+  try {
+    const profile = profileService.getPublic(request.params.id);
+    if (!profile) return response.status(404).end();
+    await sendAvatar(request, response, profile);
+  } catch (error) {
+    next(error);
+  }
+});
+
+const avatarUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: AVATAR_MAX_BYTES, files: 1, fields: 0 } });
+app.post("/api/profiles/:id/avatar", (request, response, next) => {
+  if (!avatarEditable(request)) return response.status(403).json({ error: "Seul ce compte ou un administrateur change sa photo." });
+  if (!profileService.get(request.params.id)) return response.status(404).json({ error: "Profil introuvable." });
+  avatarUpload.single("avatar")(request, response, async (error) => {
+    try {
+      if (error) throw Object.assign(new Error(error.code === "LIMIT_FILE_SIZE" ? "Image trop lourde (5 Mo au plus)." : "Envoi invalide."), { statusCode: error.code === "LIMIT_FILE_SIZE" ? 413 : 400 });
+      await profileAvatars.save(request.params.id, request.file?.buffer);
+      const profile = await profileService.setAvatarVersion(request.params.id, Date.now().toString(36));
+      if (request.profile.id !== request.params.id) await adminAudit.record({ actorId: request.profile.id, action: "user.avatar-set", targetId: request.params.id });
+      response.json({ profile, avatarUrl: profile.avatarUrl });
+    } catch (reason) {
+      next(reason);
+    }
+  });
+});
+
+app.delete("/api/profiles/:id/avatar", async (request, response, next) => {
+  try {
+    if (!avatarEditable(request)) return response.status(403).json({ error: "Seul ce compte ou un administrateur retire sa photo." });
+    if (!profileService.get(request.params.id)) return response.status(404).json({ error: "Profil introuvable." });
+    await profileAvatars.remove(request.params.id);
+    const profile = await profileService.setAvatarVersion(request.params.id, null);
+    if (request.profile.id !== request.params.id) await adminAudit.record({ actorId: request.profile.id, action: "user.avatar-remove", targetId: request.params.id });
+    response.json({ profile, avatarUrl: null });
   } catch (error) {
     next(error);
   }
@@ -4212,7 +4281,7 @@ app.put("/api/todos/raw", async (request, response, next) => {
 // only the machine key (local agent CLIs) may name an agent itself.
 function todoAuthor(request) {
   const agent = request.body?.authorKind === "agent" || request.body?.kind === "agent";
-  const person = { author: request.profile?.name || null, kind: "user" };
+  const person = { author: request.profile?.name || null, authorId: request.profile?.id || null, kind: "user" };
   if (!agent) return person;
   if (request.agentSessionId) return { author: String(store.get(request.agentSessionId)?.name || "Agent").slice(0, 50), kind: "agent" };
   if (request.apiTokenId) return { author: `MCP · ${request.apiTokenName || "API"}`.slice(0, 50), kind: "agent" };
@@ -4226,7 +4295,7 @@ function keepCommentAuthors(existing, incoming, caller) {
   return incoming.filter((comment) => comment && typeof comment.text === "string").map((comment) => {
     const known = typeof comment.id === "string" ? byId.get(comment.id) : null;
     if (known) return { ...known, text: comment.text };
-    return { text: comment.text, ...(caller.author ? { author: caller.author } : {}), kind: caller.kind };
+    return { text: comment.text, ...(caller.author ? { author: caller.author } : {}), ...(caller.kind === "user" && caller.authorId ? { authorId: caller.authorId } : {}), kind: caller.kind };
   });
 }
 
@@ -4599,7 +4668,7 @@ app.post("/api/todos/:id/comments", async (request, response, next) => {
     const rawText = String(request.body?.text || "");
     const { correction } = await boardService.settings(request.profile.id);
     const text = correction && !byAgent && rawText.trim() ? await textCorrector.correct(rawText, { context: "comment" }).catch(() => rawText) : rawText;
-    const result = await runtime.todoService.addComment(request.params.id, { text, author, kind: byAgent ? "agent" : "user" });
+    const result = await runtime.todoService.addComment(request.params.id, { text, author, authorId: byAgent ? null : request.profile.id, kind: byAgent ? "agent" : "user" });
     if (!byAgent) {
       await todoSeenService.mark(request.profile.id, request.params.id);
     }
