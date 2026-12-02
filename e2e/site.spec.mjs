@@ -17,8 +17,8 @@ const pages = [
   ["accueil de", "/de/", "Die Kommandozentrale für deine KI-Agenten."],
   ["particuliers en", "/personal/", /old PC/],
   ["particuliers fr", "/fr/particuliers/", /vieux PC/],
-  ["tarifs en", "/pricing/", /^A free and open-source core/],
-  ["tarifs fr", "/fr/tarifs/", /^Un cœur libre et gratuit/],
+  ["tarifs en", "/pricing/", /^Free and open source\. Pay only/],
+  ["tarifs fr", "/fr/tarifs/", /^Libre et gratuit\. Payez seulement/],
   ["fonctions en", "/features/", null],
   ["fonction comptes fr", "/fr/fonctions/comptes-memoire/", null],
   ["fonctions de", "/de/funktionen/", null],
@@ -159,7 +159,7 @@ test("journal : périodes datées, phrases lisibles", async ({ page }) => {
 
 test("tarifs : Maison marqué bientôt, liste d'attente par e-mail, FAQ dépliable", async ({ page }) => {
   await page.goto(`${site}/fr/tarifs/`);
-  const maison = page.locator(".plan").filter({ hasText: "Noyau Relay" });
+  const maison = page.locator(".plan").filter({ hasText: "Noyau Connect" });
   await expect(maison).toContainText("Bientôt");
   await expect(maison).toContainText("7,50");
   await expect(maison.locator("a.btn")).toHaveAttribute("href", /^mailto:contact@getnoyau\.com/);

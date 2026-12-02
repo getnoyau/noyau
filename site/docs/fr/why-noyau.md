@@ -8,7 +8,7 @@ Cette page le compare aux outils auxquels on le confronte habituellement. Les fa
 
 | | Noyau | Open WebUI | T3 Code | Claude Code seul |
 |---|---|---|---|---|
-| Ce que c'est | Salle de contrôle pour CLI d'agents | Chat auto-hébergé pour modèles, avec un terminal d'agents | Application qui pilote des CLI d'agents | L'agent d'Anthropic |
+| Ce que c'est | Centre de commande pour CLI d'agents | Chat auto-hébergé pour modèles, avec un terminal d'agents | Application qui pilote des CLI d'agents | L'agent d'Anthropic |
 | Tourne sur votre machine | Oui | Oui | Oui | Oui (CLI, bureau) ; sessions cloud également disponibles |
 | Utilise vos propres abonnements | Oui | CLI d'agents telles qu'installées ; surtout des clés API pour les modèles | Oui | Forfaits Claude ou API |
 | Moteurs | Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, Copilot, Kiro, Pi, tout agent ACP, toute commande | Modèles Ollama et compatibles OpenAI ; agents Codex, Claude Code, Pi et ACP dans Open Terminal | Claude Code, Codex, Cursor, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, tout agent ACP | Modèles Claude uniquement |

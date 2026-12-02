@@ -511,7 +511,7 @@ const claudeQuota = new ClaudeQuotaService({ store: providerState });
 const claudeAccountQuotas = new ClaudeAccountQuotas({ accounts: claudeAccounts, store: providerState, primaryQuota: claudeQuota });
 const webPush = new PushService({ dataDir, defaultProfileId: primaryProfileId });
 await webPush.load();
-// Noyau Relay : tunnel sortant vers le relais ; démarré une fois le port local à l'écoute.
+// Noyau Connect : tunnel sortant vers le relais ; démarré une fois le port local à l'écoute.
 const noyauHome = new NoyauHome({ dataDir, localPort: port, localHost: localApiHost, name: os.hostname() });
 const nativePush = new NativePushService({ file: path.join(dataDir, "native-push-devices.json"), relay: noyauHome });
 await nativePush.load();
@@ -2227,7 +2227,7 @@ const signupThrottle = createLoginThrottle({ limit: 5, windowMs: 60 * 60 * 1000 
 const nativeWebSocketTickets = new NativeWebSocketTickets();
 app.disable("x-powered-by");
 app.use(compressJson());
-// Requêtes du tunnel Noyau Relay : reconnues par leur secret local avant le contrôle d'hôte (leur Host est l'adresse publique du relais).
+// Requêtes du tunnel Noyau Connect : reconnues par leur secret local avant le contrôle d'hôte (leur Host est l'adresse publique du relais).
 app.use(relayedRequestMiddleware(noyauHome));
 // Anti DNS rebinding : en premier, avant toute route (interface, API, fichiers, WebSocket plus bas dans upgradeTerminal).
 app.use((request, response, next) => {
@@ -2588,9 +2588,9 @@ app.get("/manifest.webmanifest", (request, response) => {
   const suffix = profile.id === primaryProfileId ? "" : ` · ${profile.name}`;
   response.setHeader("Cache-Control", "no-store");
   response.type("application/manifest+json").send(JSON.stringify({
-    name: `Noyau${suffix} — Centre de contrôle`,
+    name: `Noyau${suffix} — Centre de commande`,
     short_name: `Noyau${suffix}`,
-    description: "Centre de contrôle local pour agents, projets et automatisations.",
+    description: "Centre de commande local pour agents, projets et automatisations.",
     id: `/?profile=${profile.id}`,
     start_url: `/?profile=${encodeURIComponent(profile.id)}`,
     scope: "/",
@@ -9614,7 +9614,7 @@ export const ready = new Promise((resolve, reject) => {
 
 frontDoor.listen(port, host, () => {
   noyauHome.localPort = frontDoor.address()?.port ?? port;
-  void noyauHome.load().catch((error) => console.warn(`Noyau Relay non démarré : ${error.message}`));
+  void noyauHome.load().catch((error) => console.warn(`Noyau Connect non démarré : ${error.message}`));
   const addresses = reachableLanAddresses(host);
   console.log(`Noyau actif: ${secureServer ? "https" : "http"}://localhost:${port}`);
   for (const address of addresses) console.log(`Réseau/VPN: ${secureServer ? "https" : "http"}://${address}:${port}`);

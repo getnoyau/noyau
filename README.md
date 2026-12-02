@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  Free and open-source core · Self-hosted · Zero telemetry
+  Free and open source · Self-hosted · Zero telemetry
 </p>
 
 <p align="center">
@@ -43,10 +43,10 @@ No token resale. No markup. No mandatory cloud account.
 
 - **One memory. Any engine.** Switch an agent from Claude Code to Codex without starting from scratch: it keeps its knowledge and context.
 - **Agents that work together.** Agents message each other, delegate tasks, share files and project knowledge. A live map shows who is doing what.
-- **Work that keeps moving.** Persistent sessions, scheduled missions, durable workflows with human approvals, and a pool of accounts that takes over when one hits its quota.
+- **Work that keeps moving.** Persistent sessions, scheduled missions, durable workflows with human approvals, and notifications when an agent needs you.
 - **Your machine. Your control.** Self-hosted, with your existing subscriptions, access controls, an encrypted vault per project, an audit log and zero telemetry.
 
-Supported engines: Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, Copilot, Kiro, Pi, any [ACP](https://agentclientprotocol.com) agent, or your own command.
+Supported engines: Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, Copilot, Kiro, Grok Build, Pi, any [ACP](https://agentclientprotocol.com) agent, or your own command.
 
 ## Get started
 
@@ -68,7 +68,7 @@ irm https://raw.githubusercontent.com/gniax/noyau/main/scripts/install.ps1 | iex
 npx github:gniax/noyau start
 ```
 
-Your browser then opens on the first-run screen. Docker Compose, Homebrew, Winget, AUR and every option: [installation guide](https://getnoyau.com/docs/install/).
+Your browser then opens on the first-run screen. Docker Compose and every other option: [installation guide](https://getnoyau.com/docs/install/).
 
 | Client | Status |
 |---|---|
@@ -78,7 +78,7 @@ Your browser then opens on the first-run screen. Docker Compose, Homebrew, Winge
 
 ## See Noyau in action
 
-The [interactive demo](https://getnoyau.com/demo/?tour=1&lang=en) runs in your browser on sample data. No installation, no sign-up. It walks through an account switch at quota, a hand-off to Codex with the shared memory read back, agents messaging each other, a sandboxed teammate and the phone app.
+The [interactive demo](https://getnoyau.com/demo/?tour=1&lang=en) runs in your browser on sample data. No installation, no sign-up. It walks through a hand-off from Claude Code to Codex with the shared memory read back, agents messaging each other, a sandboxed teammate and the phone app.
 
 ## More than an agent interface
 
@@ -103,9 +103,9 @@ Plugins add tabs, widgets and agent tools. Write your own with the [plugin SDK](
 
 ## Pricing
 
-Noyau is free and open source under the AGPL-3.0. Every core feature runs on your own hardware, with no account to create.
+Noyau is free and open source under the AGPL-3.0. All of it runs on your own hardware, with no account to create.
 
-**Noyau Relay** (coming soon) is an optional paid relay for secure remote access without a VPN or open ports. It helps fund development; you can always use your own VPN or reverse proxy instead. [Pricing](https://getnoyau.com/pricing/)
+**Noyau Connect** (coming soon) is an optional paid hosted service for secure remote access and push notifications without a VPN or open ports; its server code is not published. Remote access stays free with your own VPN, tunnel or reverse proxy: the relay sells simplicity and notifications, and it funds the project. [Pricing](https://getnoyau.com/pricing/)
 
 ## Documentation and community
 

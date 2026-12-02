@@ -562,13 +562,7 @@ footer .wrap{grid-template-columns:1fr 1fr}.foot-brand{grid-column:1/-1}
 .at-log span:nth-of-type(2)::after{animation-delay:.6s}.at-log span:nth-of-type(3){width:70%}.at-log span:nth-of-type(3)::after{animation-delay:1.2s}
 @keyframes scan{from{transform:translateX(-100%)}to{transform:translateX(260%)}}
 .art-quota{display:grid;gap:10px;justify-items:center}
-.aq-acc{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:14px;width:100%;padding:14px 16px;font-weight:600}
-.aq-gauge{height:9px;border-radius:9px;background:var(--line);overflow:hidden}
-.aq-gauge i{display:block;height:100%;border-radius:inherit}
-.aq-acc.a .aq-gauge i{background:linear-gradient(90deg,#f87171,#f59e0b);animation:drain 6s ease-in-out infinite}
-.aq-acc.b .aq-gauge i{width:92%;background:linear-gradient(90deg,var(--accent),#5eead4);animation:wake 6s ease-in-out infinite}
-.aq-pct{display:none}
-@keyframes drain{0%{width:60%}45%,100%{width:2%}}
+.aq-acc{display:grid;align-items:center;gap:14px;width:100%;padding:14px 16px;font-weight:600}
 @keyframes wake{0%,45%{opacity:.25}55%,100%{opacity:1}}
 .aq-arrow{color:var(--accent);animation:wake 6s ease-in-out infinite}
 .aq-note{display:flex;align-items:center;gap:8px;margin:4px 0 0;padding:6px 14px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-weight:600;font-size:13px;animation:wake 6s ease-in-out infinite}

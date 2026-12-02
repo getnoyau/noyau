@@ -20,7 +20,7 @@ Noyau ne revend aucun accès. Il pilote les agents en ligne de commande que vous
 
 ## Combien coûte Noyau ?
 
-Le logiciel est gratuit et complet, sous licence AGPL-3.0. Les offres payantes couvrent seulement ce qui coûte à faire tourner ou à garantir : le relais hébergé et les notifications de Noyau Relay (pas encore ouvert) et une licence commerciale pour les entreprises. Rien de ce qui est gratuit aujourd'hui ne deviendra payant.
+Le logiciel est gratuit et complet, sous licence AGPL-3.0. Les offres payantes couvrent seulement ce qui coûte à faire tourner ou à garantir : le relais hébergé et les notifications de Noyau Connect (pas encore ouvert) et une licence commerciale pour les entreprises. Rien de ce qui est gratuit aujourd'hui ne deviendra payant.
 
 ## Que change la licence AGPL pour moi ?
 

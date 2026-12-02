@@ -20,7 +20,7 @@ Noyau resells no access. It runs the agent CLIs you already use, with your own s
 
 ## What does it cost?
 
-The software is free and complete, under the AGPL-3.0 licence. Paid offers only cover what costs money to run or to guarantee: the hosted relay and notifications of Noyau Relay (not open yet) and a commercial licence for businesses.
+The software is free and complete, under the AGPL-3.0 licence. Paid offers only cover what costs money to run or to guarantee: the hosted relay and notifications of Noyau Connect (not open yet) and a commercial licence for businesses.
 
 ## What does the AGPL licence mean for me?
 

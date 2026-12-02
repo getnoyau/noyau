@@ -4,7 +4,7 @@ import { FEATURES, ROUTES } from "./routes.mjs";
 
 const ORG_ID = `${SITE}/#organization`;
 const WEBSITE_ID = `${SITE}/#website`;
-const ORG_DESCRIPTION = "Noyau is a self-hosted control center for AI coding agents (Claude Code, Codex, Gemini CLI, OpenCode and ACP agents) with a free and open-source core (AGPL-3.0), optional automatic quota switching, shared cross-engine memory, inter-agent messaging, Linux bwrap sandboxing and an OpenAI-compatible model gateway.";
+const ORG_DESCRIPTION = "Noyau is a free, open-source (AGPL-3.0), self-hosted command center for AI coding agents (Claude Code, Codex, Gemini CLI, OpenCode and ACP agents) with shared cross-engine memory, inter-agent messaging, Linux bwrap sandboxing and an OpenAI-compatible model gateway.";
 
 export function safeJsonLd(data) {
   const json = JSON.stringify(data)
@@ -140,8 +140,7 @@ export function buildPageSchema({
       author: { "@id": ORG_ID },
       publisher: { "@id": ORG_ID },
       featureList: [
-        "Runs Claude Code, Codex, Gemini CLI, OpenCode, Cursor, Copilot, Kiro, Pi and ACP agents in tmux",
-        "Automatic account switching when an engine quota is reached",
+        "Runs Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, Copilot, Kiro, Grok Build, Pi and ACP agents in tmux",
         "Shared persistent memory per agent across engine switches",
         "Inter-agent message bus, delegation and live project/service map",
         "Multi-user server with roles, audit log and Linux bwrap sandboxing",
@@ -229,23 +228,23 @@ export function buildLlmsTxt({ version, today, copy, changelog }) {
   const usecaseLinks = [
     ["usecases", "Use cases overview"],
     ["usecase-phone", "Control Claude Code, Codex and Gemini CLI from your phone"],
-    ["usecase-quota", "Automatic quota switching and shared cross-engine memory"],
+    ["usecase-quota", "Memory that follows the agent across engines"],
     ["usecase-team", "Self-hosted team server with Linux bwrap sandboxing"],
   ].filter(([k]) => ROUTES[k]?.en).map(([k, label]) => `- [${label}](${SITE}${ROUTES[k].en})`);
 
   return `# Noyau
 
-> Noyau (${SITE}) is a self-hosted control center for AI coding agents, with a free and open-source core (AGPL-3.0). It runs the agent CLIs you already pay for (Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, Copilot, Kiro, Pi, or any ACP agent) in tmux on your own machine, keeps them working across quota limits with shared cross-engine memory, lets agents collaborate, and lets you drive them from desktop, browser, or phone.
+> Noyau (${SITE}) is a free, open-source (AGPL-3.0), self-hosted command center for AI coding agents. It runs the agent CLIs you already pay for (Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, Copilot, Kiro, Grok Build, Pi, or any ACP agent) in tmux on your own machine, gives each agent one memory that follows it across engines, lets agents collaborate, and lets you drive them from desktop, browser, or phone.
 
 ## Key facts
 
 - Current version: ${version} (updated ${today}${latest ? `; latest release range ${latest.from} to ${latest.to}` : ""})
 - License: AGPL-3.0-only for self-hosted and internal use; commercial license available for proprietary/white-label products (${SITE}${ROUTES.pricing.en})
-- Pricing: Community edition €0 forever (the full open-source core, self-hosted); Enterprise (commercial licensing, white-label, support contracts) on request; optional Noyau Relay hosted relay (€7.50/month or €75/year, coming soon, waitlist open)
-- Supported agent engines: Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, GitHub Copilot CLI, Kiro CLI, Pi, any Agent Client Protocol (ACP) agent, or any custom command, plus local models via Ollama
+- Pricing: Community edition €0 forever (all of Noyau, open source, self-hosted); Enterprise (commercial licensing, white-label, support contracts) on request; optional Noyau Connect, a paid hosted service for remote access and push notifications whose server code is not published (€7.50/month or €75/year, 14-day free trial at launch, coming soon, waitlist open); VPN, tunnel or your own reverse proxy remain free
+- Supported agent engines: Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, GitHub Copilot CLI, Kiro CLI, Grok Build, Pi, any Agent Client Protocol (ACP) agent, or any custom command, plus local models via Ollama
 - Platforms: Linux (systemd user service + bwrap per-member sandbox), macOS (LaunchAgent), Windows 10/11 (WSL2), Docker, and npx (Node.js 22.13+, git, tmux)
 - Clients: Web app (PWA, installable today via QR code), Electron desktop app (signed and notarized for macOS; Windows and Linux installers), iOS and Android store apps coming soon
-- Privacy & telemetry: zero telemetry, no account required with Noyau, no cookies or trackers on getnoyau.com; code, transcripts, notes, tasks and files stay on the user's machine; prompts go to the AI providers the user chooses; optional services (Noyau Relay, push notifications) exchange only what they need
+- Privacy & telemetry: zero telemetry, no account required with Noyau, no cookies or trackers on getnoyau.com; code, transcripts, notes, tasks and files stay on the user's machine; prompts go to the AI providers the user chooses; optional services (Noyau Connect, push notifications) exchange only what they need
 - Model gateway: OpenAI-compatible \`/v1\` and Anthropic \`/v1/messages\` endpoints with per-user \`ny_\` keys, role/model rules, and rate/token limits in front of Ollama, vLLM, LiteLLM or LM Studio
 - Source repository: ${REPO}
 - Live browser demo (fictional data, no server): ${SITE}${DEMO}?tour=1
@@ -255,15 +254,15 @@ export function buildLlmsTxt({ version, today, copy, changelog }) {
 ## Short answers
 
 - How can I run and steer Claude Code, Codex and Gemini CLI from a phone with a self-hosted interface? Noyau runs Claude Code, Codex, Gemini CLI, OpenCode and other CLIs in tmux on your own computer or server and turns each session into a mobile-friendly conversation with QR-code pairing, passkeys, and push notifications (${SITE}${ROUTES.mobile.en}, ${SITE}${ROUTES.download.en}).
-- How can an AI coding agent continue working when a Claude or Codex quota runs out? Noyau lets you pool multiple accounts per engine and automatically moves the agent to the next account at quota, or switches the thread to another engine (such as Codex or Gemini) while keeping one persistent shared memory in Noyau (${SITE}${ROUTES["feature-accounts"].en}).
-- How does Noyau compare to Open WebUI, T3 Code, LibreChat and Paseo? Open WebUI and LibreChat focus on chatting with model APIs; T3 Code focuses on a fast, streamlined coding experience; Paseo offers multi-platform CLI orchestration with an encrypted relay. Noyau extends the agent workspace with multi-CLI tmux orchestration, account quota pooling, cross-engine memory, inter-agent messaging, multi-user Linux bwrap sandboxes, built-in notes/tasks/files, and an OpenAI-compatible model gateway. Choose the tool that fits the way you work (${SITE}/docs/why-noyau/${compareLinks.length ? `, ${SITE}${ROUTES.compare?.en || "/compare/"}` : ""}).
+- How can an AI coding agent keep its context when I move it from Claude Code to Codex? Each Noyau agent keeps one persistent memory in Noyau (decisions, constraints, current state, next steps); when the agent changes engine, the new engine reads that memory back before going on (${SITE}${ROUTES["feature-accounts"].en}).
+- How does Noyau compare to Open WebUI, T3 Code, LibreChat and Paseo? Open WebUI and LibreChat focus on chatting with model APIs; T3 Code focuses on a fast, streamlined coding experience; Paseo offers multi-platform CLI orchestration with an encrypted relay. Noyau extends the agent workspace with multi-CLI tmux orchestration, cross-engine memory, inter-agent messaging, multi-user Linux bwrap sandboxes, built-in notes/tasks/files, and an OpenAI-compatible model gateway. Choose the tool that fits the way you work (${SITE}/docs/why-noyau/${compareLinks.length ? `, ${SITE}${ROUTES.compare?.en || "/compare/"}` : ""}).
 - How do I install Noyau? Run \`${INSTALL.unix}\` on Linux/macOS, \`${INSTALL.windows}\` on Windows (WSL2), \`${INSTALL.npx}\` with Node 22.13+, or \`docker compose up -d\` from the repository (${SITE}${ROUTES.download.en}).
 
 ## Core pages
 
 - [Home](${SITE}/): Overview, 60-second demo tour, one-command install, and comparison table
 - [Download & Install](${SITE}${ROUTES.download.en}): One-command installers for Linux, macOS, Windows WSL2, Docker and npx, plus \`noyau\` CLI commands
-- [Pricing](${SITE}${ROUTES.pricing.en}): Free AGPL-3.0 self-hosted edition, Noyau Relay (€7.50/mo, coming soon), Commercial license, and FAQ
+- [Pricing](${SITE}${ROUTES.pricing.en}): Free AGPL-3.0 self-hosted edition, Noyau Connect (€7.50/mo, coming soon), Commercial license, and FAQ
 - [For Home](${SITE}${ROUTES.personal.en}): Turn an old PC into a personal AI agent server reachable from your phone
 - [Mobile App](${SITE}${ROUTES.mobile.en}): PWA home-screen setup today and upcoming iOS/Android store apps
 - [Changelog](${SITE}${ROUTES.changelog.en}): Version history from 0.1.0 to ${version}

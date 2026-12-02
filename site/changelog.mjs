@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Journal des versions de getnoyau.com/changelog/ : relu à la main depuis l'historique des versions (le plus récent d'abord).
 // Une entrée par période ; n'y mettre que des fonctions publiques, en phrases lisibles.
+import { readFileSync } from "node:fs";
+
+// The newest entry ends at the current release, so llms.txt and the page never lag behind package.json.
+const CURRENT = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+
 export const CHANGELOG = [
   {
-    from: "0.268.0", to: "0.275.0", start: "2026-12-01", end: "2026-12-02",
+    from: "0.268.0", to: CURRENT, start: "2026-12-01", end: "2026-12-02",
     en: { title: "Playbooks, Git accounts and tasks tied to real work", items: [
       "Playbooks: step-by-step guides your agents carry out with you, such as a landing site, an online shop, a newsletter, customer support, SEO, open source, App Store, Google Play, YouTube Shorts, TikTok, Instagram Reels, a security audit and a performance audit.",
       "A review queue where agents drop what they prepared (posts, videos, pages) for you to approve, comment on or reject.",
@@ -58,7 +63,7 @@ export const CHANGELOG = [
     en: { title: "Offline sync, sharing from the phone and signed updates", items: [
       "Offline mode: tasks, calendar and notes keep working without a connection and merge back on return, with conflicts kept rather than lost.",
       "Share files and text to an agent from any app on iOS, Android or the installed web app.",
-      "Noyau Relay traffic is end-to-end encrypted through the relay, with keys pinned from the pairing QR code.",
+      "In the iOS, Android and desktop apps, Noyau Connect traffic is end-to-end encrypted through the relay, with keys pinned from the pairing QR code; in a browser, it is protected by TLS up to the relay only.",
       "Release tags are signed and installs refuse unsigned updates.",
       "Several accounts per engine for Antigravity, Gemini CLI, OpenCode, Cursor, Grok and Pi, with an account picker per agent.",
       "Skills by scope (global, per agent, per project, per engine) and teammates who can drive shared agents.",
@@ -69,7 +74,7 @@ export const CHANGELOG = [
     fr: { title: "Hors ligne, partage depuis le téléphone et mises à jour signées", items: [
       "Mode hors ligne : tâches, agenda et notes fonctionnent sans connexion et se resynchronisent au retour, les conflits sont gardés et jamais perdus.",
       "Partager des fichiers et du texte vers un agent depuis n'importe quelle app sur iOS, Android ou l'app web installée.",
-      "Le trafic Noyau Relay est chiffré de bout en bout à travers le relais, avec des clés épinglées depuis le QR code de jumelage.",
+      "Dans les apps iOS, Android et de bureau, le trafic Noyau Connect est chiffré de bout en bout à travers le relais, avec des clés épinglées depuis le QR code de jumelage ; dans un navigateur, il est protégé par TLS jusqu'au relais seulement.",
       "Les versions sont signées et l'installation refuse toute mise à jour non signée.",
       "Plusieurs comptes par moteur pour Antigravity, Gemini CLI, OpenCode, Cursor, Grok et Pi, avec un choix de compte par agent.",
       "Skills par portée (globale, par agent, par projet, par moteur) et coéquipiers qui peuvent piloter les agents partagés.",
@@ -80,7 +85,7 @@ export const CHANGELOG = [
     es: { title: "Sin conexión, compartir desde el teléfono y actualizaciones firmadas", items: [
       "Modo sin conexión: tareas, calendario y notas funcionan sin red y se sincronizan al volver, conservando los conflictos.",
       "Compartir archivos y texto con un agente desde cualquier app en iOS, Android o la app web instalada.",
-      "El tráfico de Noyau Relay va cifrado de extremo a extremo a través del relé, con claves fijadas desde el código QR de emparejamiento.",
+      "En las apps de iOS, Android y escritorio, el tráfico de Noyau Connect va cifrado de extremo a extremo a través del relé, con claves fijadas desde el código QR de emparejamiento; en un navegador, solo lo protege TLS hasta el relé.",
       "Las versiones están firmadas y la instalación rechaza actualizaciones sin firma.",
       "Varias cuentas por motor para Antigravity, Gemini CLI, OpenCode, Cursor, Grok y Pi, con selector de cuenta por agente.",
       "Skills por ámbito (global, por agente, por proyecto, por motor) y compañeros que pueden manejar agentes compartidos.",
@@ -91,7 +96,7 @@ export const CHANGELOG = [
     de: { title: "Offline-Sync, Teilen vom Telefon und signierte Updates", items: [
       "Offline-Modus: Aufgaben, Kalender und Notizen funktionieren ohne Verbindung und werden danach zusammengeführt, Konflikte bleiben erhalten.",
       "Dateien und Text aus jeder App unter iOS, Android oder der installierten Web-App an einen Agenten teilen.",
-      "Noyau-Relay-Verkehr ist über das Relay Ende-zu-Ende verschlüsselt, mit Schlüsseln aus dem Kopplungs-QR-Code.",
+      "In den Apps für iOS, Android und Desktop ist der Noyau-Connect-Verkehr über das Relay Ende-zu-Ende verschlüsselt, mit Schlüsseln aus dem Kopplungs-QR-Code; im Browser schützt ihn nur TLS bis zum Relay.",
       "Release-Tags sind signiert, Installationen lehnen unsignierte Updates ab.",
       "Mehrere Konten pro Engine für Antigravity, Gemini CLI, OpenCode, Cursor, Grok und Pi, mit Kontoauswahl pro Agent.",
       "Skills nach Geltungsbereich (global, pro Agent, Projekt oder Engine) und Teammitglieder, die geteilte Agenten steuern können.",
@@ -253,13 +258,13 @@ export const CHANGELOG = [
   {
     from: "0.1.0", to: "0.52.2", start: "2026-08-25", end: "2026-08-31",
     en: { title: "The first versions", items: [
-      "A control center for the agents running on the machine.",
+      "A command center for the agents running on the machine.",
       "Quota dials per engine.",
       "Sessions come back after a reboot.",
       "App icons and installation on the home screen.",
     ] },
     fr: { title: "Les premières versions", items: [
-      "Un centre de contrôle des agents qui tournent sur la machine.",
+      "Un centre de commande des agents qui tournent sur la machine.",
       "Des jauges de quota par moteur.",
       "Les sessions reviennent après un redémarrage.",
       "Icônes de l'application et installation sur l'écran d'accueil.",
