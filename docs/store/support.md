@@ -9,7 +9,7 @@ contact@getnoyau.com : une personne vous répond, en français ou en anglais, so
 ### Trouver une réponse
 
 - **Installer et configurer Noyau :** la documentation, https://getnoyau.com/docs/
-- **Un bug ou une idée :** ouvrez un ticket sur https://github.com/gniax/noyau/issues (pensez à retirer toute information personnelle des journaux).
+- **Un bug ou une idée :** ouvrez un ticket sur https://github.com/getnoyau/noyau/issues (pensez à retirer toute information personnelle des journaux).
 - **Une faille de sécurité :** écrivez à contact@getnoyau.com avec « Sécurité » en objet, sans la publier.
 
 ### Noyau Connect
@@ -35,7 +35,7 @@ contact@getnoyau.com: a person replies, in English or French, within two busines
 ### Find an answer
 
 - **Installing and configuring Noyau:** the documentation, https://getnoyau.com/docs/
-- **A bug or an idea:** open an issue at https://github.com/gniax/noyau/issues (remove any personal information from logs).
+- **A bug or an idea:** open an issue at https://github.com/getnoyau/noyau/issues (remove any personal information from logs).
 - **A security issue:** write to contact@getnoyau.com with "Security" in the subject, without making it public.
 
 ### Noyau Connect

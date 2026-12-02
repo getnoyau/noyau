@@ -12,7 +12,7 @@ Thanks for your interest. Bug reports, fixes and focused features are welcome.
 ## Setup
 
 ```bash
-git clone https://github.com/gniax/noyau.git
+git clone https://github.com/getnoyau/noyau.git
 cd noyau
 npm ci --include=dev
 npm run dev

@@ -18,7 +18,7 @@ test("gh failures behind the PR list become codes the picker can explain", () =>
 });
 
 test("the repo name comes from gh, and is null when gh cannot tell", async () => {
-  assert.equal(await pullRequestRepo("/r", { gh: async () => "gniax/noyau\n" }), "gniax/noyau");
+  assert.equal(await pullRequestRepo("/r", { gh: async () => "getnoyau/noyau\n" }), "getnoyau/noyau");
   assert.equal(await pullRequestRepo("/r", { gh: async () => null }), null);
 });
 

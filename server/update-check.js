@@ -4,7 +4,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
-export const DEFAULT_UPDATE_REPO = "gniax/noyau";
+export const DEFAULT_UPDATE_REPO = "getnoyau/noyau";
 export const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const FIRST_CHECK_MS = 30 * 1000;
 const NOTES_MAX = 20_000;

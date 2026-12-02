@@ -63,7 +63,7 @@ test("fetchLatestRelease : releases/latest, commit de l'étiquette annotée, en-
 
 test("updateRepo : NOYAU_UPDATE_REPO, défaut sinon", () => {
   assert.equal(updateRepo({ NOYAU_UPDATE_REPO: "https://github.com/acme/noyau.git" }), "acme/noyau");
-  assert.equal(updateRepo({ NOYAU_UPDATE_REPO: "../../etc" }), "gniax/noyau");
+  assert.equal(updateRepo({ NOYAU_UPDATE_REPO: "../../etc" }), "getnoyau/noyau");
 });
 
 test("UpdateChecker : cache 6 h, erreur réseau gardée, désactivable par réglage ou NOYAU_UPDATE_CHECK=0", async () => {

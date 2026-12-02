@@ -33,7 +33,7 @@ You can use, modify and host Noyau for yourself, your family or your company, fo
 | Linux | Full support, `systemd --user` service |
 | macOS | LaunchAgent service, Homebrew must be present |
 | Windows 10 (2004+) or 11 | Through WSL2; the installer sets up WSL2 and Ubuntu if needed |
-| Any system with Node 22.13+, git and tmux | `npx github:gniax/noyau start` |
+| Any system with Node 22.13+, git and tmux | `npx github:getnoyau/noyau start` |
 | Server | Docker or `docker compose` |
 
 See [Install](install.md).

@@ -661,7 +661,7 @@ function AuthShell({ children, wide = false, busy = false }) {
   );
 }
 
-const SOURCE_URL = "https://github.com/gniax/noyau";
+const SOURCE_URL = "https://github.com/getnoyau/noyau";
 // Lien de la mention vers le code de la version servie (NOYAU_SOURCE_URL côté serveur), sinon le dépôt officiel.
 function useSourceUrl() {
   const [url, setUrl] = useState(SOURCE_URL);
@@ -8532,7 +8532,7 @@ function SettingsView({ projects = [], sessions = [], permission, notificationIn
         <article className="setting-select-row"><span className="setting-symbol">✓</span><div><strong>{tr("Confirmations")}</strong><small>{confirmMode === "off" ? tr("Redémarrage et changement de fournisseur immédiats") : tr("Demandées avant redémarrage et changement de fournisseur")}{" "}{tr("· suppressions toujours confirmées")}</small></div><MenuSelect className="setting-select" value={confirmMode} onChange={chooseConfirm} label={tr("Confirmations")} options={[{ value: "on", label: tr("Demander") }, { value: "off", label: tr("Sans confirmation") }]}/></article>
         <article className="setting-select-row"><span className="setting-symbol">📥</span><div><strong>{tr("Boîte « À traiter »")}</strong><small>{tr("Affiche ou masque la boîte « À traiter » pour cet utilisateur")}</small></div><MenuSelect className="setting-select" value={isInboxHidden() ? "off" : "on"} onChange={(value) => { setInboxHidden(value === "off"); refreshApp?.(); }} label={tr("Boîte « À traiter »")} options={[{ value: "on", label: tr("Afficher") }, { value: "off", label: tr("Masquer") }]}/></article>
         <article><span className="setting-symbol update-symbol"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.2M20 5v6h-6" /></svg></span><div><strong>{tr("Mise à jour interface")}</strong><small>{versionInfo ? tr("Interface {0} · serveur {1} · build {2}", RUNNING_VERSION, versionInfo.version, versionInfo.build) : tr("Interface {0} · serveur inaccessible", RUNNING_VERSION)}</small></div><button className="ghost" onClick={refreshApp} disabled={refreshing}>{refreshing ? tr("Actualisation…") : tr("Recharger dernière version")}</button></article>
-        <article><span className="setting-symbol"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5" /></svg></span><div><strong>{tr("Propulsé par Noyau")}</strong><small>{tr("Logiciel libre sous licence AGPL-3.0, avec mention obligatoire : le code de cette version est disponible.")}</small></div><a className="ghost" href={versionInfo?.sourceUrl || "https://github.com/gniax/noyau"} target="_blank" rel="noopener noreferrer">{tr("Voir le code")}</a></article>
+        <article><span className="setting-symbol"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5" /></svg></span><div><strong>{tr("Propulsé par Noyau")}</strong><small>{tr("Logiciel libre sous licence AGPL-3.0, avec mention obligatoire : le code de cette version est disponible.")}</small></div><a className="ghost" href={versionInfo?.sourceUrl || "https://github.com/getnoyau/noyau"} target="_blank" rel="noopener noreferrer">{tr("Voir le code")}</a></article>
       </SettingsSection>
       <SettingsSection id="aide" group={tr("Général")} title={tr("Aide et prise en main")} description={tr("Visite guidée, fiches par fonctionnalité et assistant d'installation.")}>
         <GuideSettings onView={onView} projects={projects} sessions={sessions} />

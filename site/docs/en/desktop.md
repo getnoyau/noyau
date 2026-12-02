@@ -29,7 +29,7 @@ The version comes from the root `package.json`. Icons can be regenerated: `npm r
 
 **Prerequisite: the Noyau server** (`docs/install.md`) on the same machine, or a reachable server address.
 
-Installers: [getnoyau.com/download](https://getnoyau.com/download/) (your system's tab) or the [GitHub releases](https://github.com/gniax/noyau/releases), with `SHA256SUMS-desktop.txt`.
+Installers: [getnoyau.com/download](https://getnoyau.com/download/) (your system's tab) or the [GitHub releases](https://github.com/getnoyau/noyau/releases), with `SHA256SUMS-desktop.txt`.
 
 ### Linux
 1. Install the server with `install.sh`.

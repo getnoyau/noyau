@@ -2,7 +2,7 @@
 // Faux GitHub pour le banc d'installation : sert le dépôt d'essai sous les vrais noms (github.com, raw.githubusercontent.com,
 // codeload.github.com, api.github.com) en HTTPS avec une autorité locale, pour rejouer les commandes publiques à l'identique.
 // Tout autre chemin (nvm, autres dépôts) est relayé vers le vrai GitHub, résolu par un DNS public.
-// Usage : node fake-github.mjs <dossier contenant noyau.git> <cert.pem> <key.pem>   (variable REPO, défaut gniax/noyau)
+// Usage : node fake-github.mjs <dossier contenant noyau.git> <cert.pem> <key.pem>   (variable REPO, défaut getnoyau/noyau)
 import { execFile, spawn } from "node:child_process";
 import dns from "node:dns";
 import fs from "node:fs";
@@ -11,7 +11,7 @@ import https from "node:https";
 import path from "node:path";
 
 const [root, certFile, keyFile] = process.argv.slice(2).map((value) => path.resolve(value));
-const REPO = process.env.REPO || "gniax/noyau";
+const REPO = process.env.REPO || "getnoyau/noyau";
 const GIT_DIR = path.join(root, "noyau.git");
 const resolver = new dns.promises.Resolver();
 resolver.setServers(["1.1.1.1", "8.8.8.8"]);

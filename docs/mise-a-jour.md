@@ -6,7 +6,7 @@ Noyau prévient l'administrateur d'une nouvelle version et l'installe en un clic
 
 | Point | Comportement |
 |---|---|
-| Source | API GitHub `releases/latest` du dépôt officiel (`gniax/noyau`), ou la liste des releases sur le canal bêta |
+| Source | API GitHub `releases/latest` du dépôt officiel (`getnoyau/noyau`), ou la liste des releases sur le canal bêta |
 | Fréquence | 30 s après le démarrage, puis toutes les 6 h ; « Vérifier maintenant » force une lecture |
 | Cache | `.data/update/check.json` ; en cas d'erreur réseau ou de limite GitHub, la dernière version connue est gardée |
 | Requête | En-têtes `accept`, `user-agent: noyau-update-check`, `x-github-api-version` seulement ; rien sur l'instance (ni version, ni adresse, ni identifiant) |
@@ -59,8 +59,8 @@ Retour arrière : l'application ratée passe en `<app>.failed`, `<app>.previous`
 | Installation | Affiché | Commande |
 |---|---|---|
 | Docker | Mettre le clone à jour et reconstruire l'image (dans le dossier du clone) | `git pull --ff-only && docker compose up -d --build` |
-| npx | Arrêter puis relancer la même commande : npx reprend la dernière version | `npx github:gniax/noyau start` |
-| Dossier sans git (copie, binaire) | Réinstaller avec l'installeur, qui pose un clone git | `curl -fsSL https://raw.githubusercontent.com/gniax/noyau/main/scripts/install.sh \| sh` (PowerShell : `irm …/install.ps1 \| iex`) |
+| npx | Arrêter puis relancer la même commande : npx reprend la dernière version | `npx github:getnoyau/noyau start` |
+| Dossier sans git (copie, binaire) | Réinstaller avec l'installeur, qui pose un clone git | `curl -fsSL https://raw.githubusercontent.com/getnoyau/noyau/main/scripts/install.sh \| sh` (PowerShell : `irm …/install.ps1 \| iex`) |
 | Clone d'un autre dépôt | Pas de mise à jour en place (clone de développement) | — |
 | Données dans le dossier de l'application | Déplacer les données (`NOYAU_DATA_DIR`) d'abord | — |
 | Sans service | Lancer la mise à jour dans un terminal | `noyau update` |

@@ -55,7 +55,7 @@ Noyau resells no access: it drives the agents already installed on this machine,
 From the command line, the installer can install engines for you:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/gniax/noyau/main/scripts/install.sh | sh -s -- --engines claude,codex
+curl -fsSL https://raw.githubusercontent.com/getnoyau/noyau/main/scripts/install.sh | sh -s -- --engines claude,codex
 ```
 
 ### First project

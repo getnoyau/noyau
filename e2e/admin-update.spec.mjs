@@ -53,7 +53,7 @@ test("admin, bureau : pastille, bandeau, notes de version, mot de passe redemand
   await expect(notes.locator("li")).toHaveCount(3);
   await expect(notes).not.toContainText("##");
   const github = section.getByRole("link", { name: "Voir sur GitHub" });
-  await expect(github).toHaveAttribute("href", `https://github.com/gniax/noyau/releases/tag/v${NEXT}`);
+  await expect(github).toHaveAttribute("href", `https://github.com/getnoyau/noyau/releases/tag/v${NEXT}`);
   await expect(github).toHaveAttribute("target", "_blank");
   await expect(github).toHaveAttribute("rel", /noopener/);
 

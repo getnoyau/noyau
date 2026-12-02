@@ -192,7 +192,7 @@ const UPDATE_STEP_IDS = ["checks", "fetch", "verify", "backup", "prepare", "deps
 const [DEMO_MAJOR, DEMO_MINOR] = String(RUNNING_VERSION).split(".").map(Number);
 const DEMO_NEXT = `${DEMO_MAJOR}.${DEMO_MINOR + 1}.0`;
 const DEMO_RELEASE = {
-  version: DEMO_NEXT, tag: `v${DEMO_NEXT}`, name: `Noyau ${DEMO_MAJOR}.${DEMO_MINOR + 1}`, url: `https://github.com/gniax/noyau/releases/tag/v${DEMO_NEXT}`, prerelease: false,
+  version: DEMO_NEXT, tag: `v${DEMO_NEXT}`, name: `Noyau ${DEMO_MAJOR}.${DEMO_MINOR + 1}`, url: `https://github.com/getnoyau/noyau/releases/tag/v${DEMO_NEXT}`, prerelease: false,
   notes: "## Nouveautés\n- Mise à jour en un clic depuis l'Administration.\n- Notes de version lisibles dans l'interface.\n\n## Corrections\n- Le terminal garde sa position après une reconnexion.",
 };
 function updateDemo(admin, method, pathname, body, now, log) {
@@ -210,7 +210,7 @@ function updateDemo(admin, method, pathname, body, now, log) {
     return {
       current: update.current, checkedAt: update.enabled ? new Date(update.checkedAt).toISOString() : null, error: null, latest,
       available: Boolean(latest && latest.version !== update.current),
-      settings: { enabled: update.enabled, channel: update.channel, lockedByEnv: false, repo: "gniax/noyau" },
+      settings: { enabled: update.enabled, channel: update.channel, lockedByEnv: false, repo: "getnoyau/noyau" },
       install: { kind: "git", inPlace: true, command: "noyau update", service: true },
       status: status(), confirm: { password: true, passkeys: 0 },
     };

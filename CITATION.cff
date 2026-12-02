@@ -7,7 +7,7 @@ version: "0.254.0"
 date-released: "2026-11-28"
 license: "AGPL-3.0-only"
 url: "https://getnoyau.com"
-repository-code: "https://github.com/gniax/noyau"
+repository-code: "https://github.com/getnoyau/noyau"
 authors:
   - name: "Noyau Contributors"
     email: "contact@getnoyau.com"

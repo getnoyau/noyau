@@ -158,7 +158,7 @@ if [ "${NOYAU_E2E_EXTRA:-1}" = 1 ]; then
   printf '%-28s %s  %ss  %s\n' "docker compose" "$([ $ok = 1 ] && echo OK || echo ÉCHEC)" "$(( $(date +%s) - start ))" "VERSION $doctor" | tee -a "$RESULTS"
   fi
 
-  echo "=== npx (git+http, comme npx github:gniax/noyau) ==="
+  echo "=== npx (git+http, comme npx github:getnoyau/noyau) ==="
   set +e
   docker run --rm --memory 4g --network "$NET" -e NOYAU_E2E_BASE="$BASE" node:22-bookworm bash -c "
     set -e

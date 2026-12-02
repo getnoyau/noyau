@@ -46,7 +46,7 @@ const DEMO_MODELS = [
 ];
 // Build statique (GitHub Pages) : VITE_NOYAU_DEMO=1, la démo est toujours active et il n'y a aucun serveur.
 export const STATIC_DEMO = import.meta.env?.VITE_NOYAU_DEMO === "1";
-const REPO_URL = "https://github.com/gniax/noyau";
+const REPO_URL = "https://github.com/getnoyau/noyau";
 
 export function demoRequested(search = location.search, storage = localStorage, forced = STATIC_DEMO) {
   if (forced) return true;

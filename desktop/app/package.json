@@ -5,7 +5,7 @@
   "description": "Noyau desktop app: a native window onto a Noyau server (this machine, WSL2 or remote).",
   "license": "AGPL-3.0-only",
   "author": "Noyau",
-  "homepage": "https://github.com/gniax/noyau#readme",
+  "homepage": "https://github.com/getnoyau/noyau#readme",
   "private": true,
   "type": "commonjs",
   "main": "main.cjs",

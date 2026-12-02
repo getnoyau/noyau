@@ -25,7 +25,7 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-b8ff5e.svg"></a>
-  <a href="https://github.com/gniax/noyau/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/gniax/noyau?color=b8ff5e"></a>
+  <a href="https://github.com/getnoyau/noyau/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/getnoyau/noyau?color=b8ff5e"></a>
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg">
 </p>
 
@@ -53,19 +53,19 @@ Supported engines: Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor
 **Linux / macOS**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/gniax/noyau/main/scripts/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/getnoyau/noyau/main/scripts/install.sh | sh
 ```
 
 **Windows 10/11 (WSL2)**
 
 ```powershell
-irm https://raw.githubusercontent.com/gniax/noyau/main/scripts/install.ps1 | iex
+irm https://raw.githubusercontent.com/getnoyau/noyau/main/scripts/install.ps1 | iex
 ```
 
 **Any OS with Node.js 22.13+, git and tmux**
 
 ```bash
-npx github:gniax/noyau start
+npx github:getnoyau/noyau start
 ```
 
 Your browser then opens on the first-run screen. Docker Compose and every other option: [installation guide](https://getnoyau.com/docs/install/).
@@ -110,8 +110,8 @@ Noyau is free and open source under the AGPL-3.0. All of it runs on your own har
 ## Documentation and community
 
 - [Documentation](https://getnoyau.com/docs/)
-- [Releases](https://github.com/gniax/noyau/releases)
-- [Report a bug or request a feature](https://github.com/gniax/noyau/issues)
+- [Releases](https://github.com/getnoyau/noyau/releases)
+- [Report a bug or request a feature](https://github.com/getnoyau/noyau/issues)
 - [Contributing](CONTRIBUTING.md), including the development setup and project layout
 - [Security](SECURITY.md)
 

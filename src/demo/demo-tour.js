@@ -7,8 +7,8 @@ import { setDemoScene } from "./map-demo.js";
 import { LANGUAGE } from "../i18n.js";
 
 const STEP_MS = 8000;
-const INSTALL = "curl -fsSL https://raw.githubusercontent.com/gniax/noyau/main/scripts/install.sh | sh";
-const REPO_URL = "https://github.com/gniax/noyau";
+const INSTALL = "curl -fsSL https://raw.githubusercontent.com/getnoyau/noyau/main/scripts/install.sh | sh";
+const REPO_URL = "https://github.com/getnoyau/noyau";
 
 const COPY = {
   fr: {

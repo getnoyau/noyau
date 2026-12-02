@@ -33,7 +33,7 @@ Vous pouvez utiliser, modifier et héberger Noyau pour vous, votre famille ou vo
 | Linux | Prise en charge complète, service `systemd --user` |
 | macOS | Service LaunchAgent, Homebrew doit être présent |
 | Windows 10 (2004+) ou 11 | Via WSL2 ; l'installeur met en place WSL2 et Ubuntu si besoin |
-| Tout système avec Node 22.13+, git et tmux | `npx github:gniax/noyau start` |
+| Tout système avec Node 22.13+, git et tmux | `npx github:getnoyau/noyau start` |
 | Serveur | Docker ou `docker compose` |
 
 Voyez [Installation](install.md).

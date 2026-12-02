@@ -22,11 +22,11 @@
   "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/gniax/noyau.git"
+    "url": "git+https://github.com/getnoyau/noyau.git"
   },
-  "homepage": "https://github.com/gniax/noyau#readme",
+  "homepage": "https://github.com/getnoyau/noyau#readme",
   "bugs": {
-    "url": "https://github.com/gniax/noyau/issues"
+    "url": "https://github.com/getnoyau/noyau/issues"
   },
   "type": "module",
   "bin": {

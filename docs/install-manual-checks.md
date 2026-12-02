@@ -2,7 +2,7 @@
 
 Linux (Ubuntu 22/24, Debian 12, Fedora, Arch, openSUSE ; systemd ou non ; compte avec sudo, root, sans sudo ; réseau lent), Docker, `docker compose` et `npx` sont éprouvés automatiquement de bout en bout, mise à jour et désinstallation comprises (`scripts/install-matrix/run.sh`, job « Banc » de `.github/workflows/install.yml`). macOS et Windows ne le sont qu'en partie : le job macOS de la CI fait l'installation réelle, le job Windows n'analyse que `install.ps1` (pas de WSL2 sur les machines GitHub). Cocher chaque point ; noter le message exact en cas d'échec.
 
-Tant que le dépôt public n'existe pas, remplacer l'adresse `raw.githubusercontent.com/gniax/noyau/main/...` par celle où le script est servi, et fixer `NOYAU_REPO` sur le dépôt git correspondant.
+Tant que le dépôt public n'existe pas, remplacer l'adresse `raw.githubusercontent.com/getnoyau/noyau/main/...` par celle où le script est servi, et fixer `NOYAU_REPO` sur le dépôt git correspondant.
 
 ## Windows 10 (2004+) ou 11
 
@@ -10,7 +10,7 @@ Sur un PC sans WSL si possible (sinon : sans distribution « Ubuntu »). PowerSh
 
 | # | Action | Attendu |
 |---|---|---|
-| 1 | `irm https://raw.githubusercontent.com/gniax/noyau/main/scripts/install.ps1 \| iex` | Demande d'administrateur, installation de WSL2 et Ubuntu, invite à redémarrer |
+| 1 | `irm https://raw.githubusercontent.com/getnoyau/noyau/main/scripts/install.ps1 \| iex` | Demande d'administrateur, installation de WSL2 et Ubuntu, invite à redémarrer |
 | 2 | Refuser la demande d'administrateur (essai séparé) | Message « Installation de WSL refusée… », pas de trace rouge illisible |
 | 3 | Redémarrer, ouvrir « Ubuntu », créer l'utilisateur Linux, relancer la commande | `sudo` demande le mot de passe Linux ; « Redémarrage de WSL pour activer systemd » puis l'installation reprend seule |
 | 4 | Fin de l'installation | Le navigateur ouvre `http://localhost:4242/?view=setup` ; l'assistant s'affiche |
@@ -33,7 +33,7 @@ Compte utilisateur standard, Homebrew installé ou non (deux essais si possible)
 
 | # | Action | Attendu |
 |---|---|---|
-| 1 | Sans Homebrew : `curl -fsSL https://raw.githubusercontent.com/gniax/noyau/main/scripts/install.sh \| bash` | Arrêt clair « Homebrew est requis… brew.sh » |
+| 1 | Sans Homebrew : `curl -fsSL https://raw.githubusercontent.com/getnoyau/noyau/main/scripts/install.sh \| bash` | Arrêt clair « Homebrew est requis… brew.sh » |
 | 2 | Sans outils Xcode (rare : Homebrew les installe) : même commande | Avertissement « outils en ligne de commande Xcode absents » ; noter si une compilation échoue ensuite |
 | 3 | Installation complète | Se termine, ouvre le navigateur sur l'assistant ; aucun `sudo` hors Homebrew |
 | 4 | Nouveau terminal zsh : `noyau doctor` | Commande trouvée ; ✓ Serveur, ✓ service LaunchAgent |

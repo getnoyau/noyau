@@ -2572,7 +2572,7 @@ app.get("/version.json", async (_request, response, next) => {
     response.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
     const build = await clientVersion();
     // AGPL-3.0 article 13 : les utilisateurs à distance doivent pouvoir obtenir le code source de la version qui tourne.
-    response.json({ version: appVersion, build, release: `${appVersion}+${build}`, minApp: MIN_NATIVE_APP, entry: build === "dev" ? null : clientVersionCache.entry, license: "AGPL-3.0-only", sourceUrl: process.env.NOYAU_SOURCE_URL || "https://github.com/gniax/noyau" });
+    response.json({ version: appVersion, build, release: `${appVersion}+${build}`, minApp: MIN_NATIVE_APP, entry: build === "dev" ? null : clientVersionCache.entry, license: "AGPL-3.0-only", sourceUrl: process.env.NOYAU_SOURCE_URL || "https://github.com/getnoyau/noyau" });
   } catch (error) {
     next(error);
   }

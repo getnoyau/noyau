@@ -67,7 +67,7 @@ Le site statique passe de **117 à 153 pages** (toutes dotées d'URLs localisée
 
 ## 3. Propositions GitHub, npm & annuaires (à appliquer / soumettre par le fondateur)
 
-### Dépôt GitHub (`gniax/noyau`)
+### Dépôt GitHub (`getnoyau/noyau`)
 - **Description proposée (242 car. / max 350)** :
   `Self-hosted AGPL-3.0 control center for AI coding agents (Claude Code, Codex, Gemini CLI, OpenCode, ACP). Run agent CLIs in tmux, switch accounts at quota, share memory across engines, and drive them from desktop or phone.`
 - **Site web du dépôt** : `https://getnoyau.com`
@@ -109,7 +109,7 @@ Le site statique passe de **117 à 153 pages** (toutes dotées d'URLs localisée
    - Vérifier les passages de `GPTBot`, `OAI-SearchBot`, `ChatGPT-User`, `ClaudeBot`, `Claude-SearchBot`, `PerplexityBot`, `Googlebot`, `Bingbot`.
    - Suivre les référents IA (`chatgpt.com`, `perplexity.ai`, `claude.ai`, `gemini.google.com`, `copilot.microsoft.com`).
 5. **Dépôt GitHub public & stores** :
-   - Appliquer description, topics et `social-preview.png` sur `gniax/noyau` lors de la publication (`docs/public-release.md`).
+   - Appliquer description, topics et `social-preview.png` sur `getnoyau/noyau` lors de la publication (`docs/public-release.md`).
    - Publier les fiches App Store / Play Store (`docs/store/listing.md`) et ajouter les URLs officielles dans `sameAs` (`site/seo.mjs`) et `llms.txt`.
 
 ---

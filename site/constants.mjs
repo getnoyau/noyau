@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 export const SITE = "https://getnoyau.com";
 export const DEMO = "/demo/";
-export const REPO = "https://github.com/gniax/noyau";
+export const REPO = "https://github.com/getnoyau/noyau";
 export const CONTACT = "contact@getnoyau.com";
 export const INDEXNOW_KEY = "8f4c2a9e7b1d6f035c8e4a2b9d7f1e30";
 export const AI_CRAWLERS = [
@@ -18,9 +18,9 @@ export const AI_CRAWLERS = [
   "Bingbot",
 ];
 export const INSTALL = {
-  unix: "curl -fsSL https://raw.githubusercontent.com/gniax/noyau/main/scripts/install.sh | sh",
-  windows: "irm https://raw.githubusercontent.com/gniax/noyau/main/scripts/install.ps1 | iex",
-  npx: "npx github:gniax/noyau start",
+  unix: "curl -fsSL https://raw.githubusercontent.com/getnoyau/noyau/main/scripts/install.sh | sh",
+  windows: "irm https://raw.githubusercontent.com/getnoyau/noyau/main/scripts/install.ps1 | iex",
+  npx: "npx github:getnoyau/noyau start",
 };
 // Desktop installers attached to the GitHub release v<version>: [file suffix, label]. null = not published yet.
 // Each OS can ship from its own release, so versions are per OS.

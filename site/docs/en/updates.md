@@ -42,7 +42,7 @@ git pull --ff-only && docker compose up -d --build
 
 Data and engines live in the `noyau-data` and `noyau-home` volumes and are kept.
 
-With npx, run `npx github:gniax/noyau start` again: npx picks up the latest version of the main branch.
+With npx, run `npx github:getnoyau/noyau start` again: npx picks up the latest version of the main branch.
 
 ## Update the agent engines
 

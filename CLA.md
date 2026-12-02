@@ -4,7 +4,7 @@ Version 1.0
 
 Thank you for contributing to Noyau. This agreement makes clear what rights you grant on your contributions. It lets the project keep Noyau free under the [AGPL-3.0](LICENSE) **and** offer it under a [commercial license](COMMERCIAL.md), which funds its development. You keep the copyright on your work and can use it however you like.
 
-**"We" or "the Maintainer"** means the owner of the official repository github.com/gniax/noyau, and any legal entity they create or designate to hold the project. **"You"** means the individual who signs, or the legal entity on whose behalf the agreement is signed (see "Contributing for an employer" below). A **"Contribution"** is any work you submit to the project (code, documentation, design, translations, tests or other material), by pull request, patch, issue or any other means, except what you clearly mark as "Not a Contribution".
+**"We" or "the Maintainer"** means the owner of the official repository github.com/getnoyau/noyau, and any legal entity they create or designate to hold the project. **"You"** means the individual who signs, or the legal entity on whose behalf the agreement is signed (see "Contributing for an employer" below). A **"Contribution"** is any work you submit to the project (code, documentation, design, translations, tests or other material), by pull request, patch, issue or any other means, except what you clearly mark as "Not a Contribution".
 
 ## 1. Copyright license
 

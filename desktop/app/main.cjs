@@ -261,7 +261,7 @@ function registerIpc() {
   ipcMain.handle("noyau:start-local", async (event) => {
     if (!fromConnectPage(event)) return { ok: false };
     const options = await local.localOptions();
-    if (options.kind === "install") { shell.openExternal("https://github.com/gniax/noyau/blob/main/docs/install.md"); return { ok: false, error: "Installe Noyau, puis reviens ici." }; }
+    if (options.kind === "install") { shell.openExternal("https://github.com/getnoyau/noyau/blob/main/docs/install.md"); return { ok: false, error: "Installe Noyau, puis reviens ici." }; }
     try {
       local.startLocal({ port: lib.DEFAULT_PORT, logFile: path.join(app.getPath("userData"), "noyau-start.log") });
     } catch (error) { return { ok: false, error: error.message }; }

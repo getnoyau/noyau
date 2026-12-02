@@ -103,8 +103,8 @@ const PACKAGE_MANAGERS = [
   ["zypper", "zypper", (pkgs) => `sudo zypper install ${pkgs.join(" ")}`],
 ];
 export const INSTALL_ONE_LINERS = {
-  unix: "curl -fsSL https://raw.githubusercontent.com/gniax/noyau/main/scripts/install.sh | bash",
-  windows: "irm https://raw.githubusercontent.com/gniax/noyau/main/scripts/install.ps1 | iex",
+  unix: "curl -fsSL https://raw.githubusercontent.com/getnoyau/noyau/main/scripts/install.sh | bash",
+  windows: "irm https://raw.githubusercontent.com/getnoyau/noyau/main/scripts/install.ps1 | iex",
 };
 
 // pdfjs-dist (aperçu et texte des PDF) exige Node 22.13 ou plus ; même seuil dans install.sh et package.json.

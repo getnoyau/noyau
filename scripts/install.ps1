@@ -1,19 +1,19 @@
 ﻿# Installe Noyau sous Windows : Noyau tourne dans WSL2 (Ubuntu), avec un raccourci menu Démarrer vers http://localhost:4242.
-#   irm https://raw.githubusercontent.com/gniax/noyau/main/scripts/install.ps1 | iex
-# Désinstaller : $env:NOYAU_UNINSTALL = "1"; irm https://raw.githubusercontent.com/gniax/noyau/main/scripts/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/getnoyau/noyau/main/scripts/install.ps1 | iex
+# Désinstaller : $env:NOYAU_UNINSTALL = "1"; irm https://raw.githubusercontent.com/getnoyau/noyau/main/scripts/install.ps1 | iex
 # Variables facultatives : $env:NOYAU_REPO, $env:NOYAU_REF, $env:NOYAU_PORT, $env:NOYAU_ENGINES (claude, codex, claude,codex ou none), $env:NOYAU_DISTRO (défaut Ubuntu), $env:NOYAU_INSTALL_SH.
 $ErrorActionPreference = "Stop"
 
-$Repo = if ($env:NOYAU_REPO) { $env:NOYAU_REPO } else { "https://github.com/gniax/noyau.git" }
+$Repo = if ($env:NOYAU_REPO) { $env:NOYAU_REPO } else { "https://github.com/getnoyau/noyau.git" }
 $Ref = if ($env:NOYAU_REF) { $env:NOYAU_REF } else { "main" }
 # install.sh gets NOYAU_REF only when set here: empty means the latest signed release.
 $Port = if ($env:NOYAU_PORT) { $env:NOYAU_PORT } else { "4242" }
 # Only letters and commas reach the bash command line.
 $Engines = if ($env:NOYAU_ENGINES -match '^[a-z,]+$') { $env:NOYAU_ENGINES } else { "ask" }
 $Distro = if ($env:NOYAU_DISTRO) { $env:NOYAU_DISTRO } else { "Ubuntu" }
-$Raw = "https://raw.githubusercontent.com/gniax/noyau/$Ref/scripts/install.sh"
+$Raw = "https://raw.githubusercontent.com/getnoyau/noyau/$Ref/scripts/install.sh"
 if ($env:NOYAU_INSTALL_SH) { $Raw = $env:NOYAU_INSTALL_SH }
-$Again = "irm https://raw.githubusercontent.com/gniax/noyau/$Ref/scripts/install.ps1 | iex"
+$Again = "irm https://raw.githubusercontent.com/getnoyau/noyau/$Ref/scripts/install.ps1 | iex"
 $TaskName = "Noyau (WSL)"
 $Shortcut = Join-Path ([Environment]::GetFolderPath("Programs")) "Noyau.url"
 

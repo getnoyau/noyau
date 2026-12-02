@@ -12,7 +12,7 @@ Merci de votre intérêt. Les signalements de bugs, les correctifs et les foncti
 ## Installation
 
 ```bash
-git clone https://github.com/gniax/noyau.git
+git clone https://github.com/getnoyau/noyau.git
 cd noyau
 npm ci --include=dev
 npm run dev

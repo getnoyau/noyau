@@ -42,7 +42,7 @@ git pull --ff-only && docker compose up -d --build
 
 Les données et les moteurs vivent dans les volumes `noyau-data` et `noyau-home` et sont conservés.
 
-Avec npx, relancez `npx github:gniax/noyau start` : npx reprend la dernière version de la branche principale.
+Avec npx, relancez `npx github:getnoyau/noyau start` : npx reprend la dernière version de la branche principale.
 
 ## Mettre à jour les moteurs d'agents
 

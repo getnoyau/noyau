@@ -4,7 +4,7 @@
 # commande publique telle qu'affichée → Noyau répond → premier compte → mise à jour → désinstallation.
 # Variables : FLOW_EXPECT (ok | refus), FLOW_UPDATE (1/0), FLOW_SERVICE (systemd | aucun).
 set -uo pipefail
-INSTALL_CMD='curl -fsSL https://raw.githubusercontent.com/gniax/noyau/main/scripts/install.sh | sh'
+INSTALL_CMD='curl -fsSL https://raw.githubusercontent.com/getnoyau/noyau/main/scripts/install.sh | sh'
 ok() { echo "E2E_$1=ok"; }
 get() { curl -fsSk --max-time 10 "https://127.0.0.1:4242$1" 2>/dev/null || curl -fsS --max-time 10 "http://127.0.0.1:4242$1" 2>/dev/null; }
 post() { curl -sSk --max-time 20 -c "$JAR" -b "$JAR" -H 'content-type: application/json' -H 'origin: https://127.0.0.1:4242' -d "$2" "https://127.0.0.1:4242$1"; }

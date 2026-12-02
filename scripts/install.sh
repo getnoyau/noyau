@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Installe Noyau sur Linux, macOS ou WSL2 : dépendances (Node 22.13+, git, tmux, openssl), application dans ~/.noyau,
 # moteurs d'agents (proposés), service (systemd --user ou LaunchAgent), commande `noyau`, puis ouvre le premier lancement.
-#   curl -fsSL https://raw.githubusercontent.com/gniax/noyau/main/scripts/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/getnoyau/noyau/main/scripts/install.sh | sh
 #   bash scripts/install.sh --dry-run        # affiche ce qui serait fait, sans rien modifier
 # Installe la dernière release dont l'étiquette est signée par la clé de release ci-dessous (vérifiée avant toute exécution).
 # Script vérifiable avant de le lancer : install.sh.sig et install.sh.sha256 à côté, voir release-keys/README.md.
@@ -10,7 +10,7 @@
 if [ -z "${BASH_VERSION:-}" ]; then
   command -v bash >/dev/null 2>&1 || { echo "Erreur : bash est requis (apt install bash, apk add bash)." >&2; exit 1; }
   if [ -f "$0" ] && [ "$(basename "$0")" = install.sh ]; then exec bash "$0" "$@"; fi
-  curl -fsSL "${NOYAU_INSTALL_URL:-https://raw.githubusercontent.com/gniax/noyau/${NOYAU_REF:-main}/scripts/install.sh}" | bash -s -- "$@"
+  curl -fsSL "${NOYAU_INSTALL_URL:-https://raw.githubusercontent.com/getnoyau/noyau/${NOYAU_REF:-main}/scripts/install.sh}" | bash -s -- "$@"
   status=$?
   # Read the rest of the piped script: otherwise the user's curl ends with "curl: (23) Failure writing output".
   [ -t 0 ] || cat >/dev/null 2>&1 || true
@@ -20,7 +20,7 @@ set -euo pipefail
 STARTED_AT=$(date +%s)
 
 # Dépôt public prévu au lot J ; NOYAU_REPO ou --repo pour un autre dépôt, --source pour une copie locale.
-REPO="${NOYAU_REPO:-https://github.com/gniax/noyau.git}"
+REPO="${NOYAU_REPO:-https://github.com/getnoyau/noyau.git}"
 # Vide : dernière release vX.Y.Z publiée, étiquette signée exigée. Une branche ou une étiquette choisie (--ref) n'est pas vérifiée.
 REF="${NOYAU_REF:-}"
 RELEASE_SIGNER='noyau-release namespaces="git,file,noyau-runner" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKSqXBlRvS1SpIJHlBggbRdTlGZ3vTLBBYMe2/O9SCtH'

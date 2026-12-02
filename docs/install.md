@@ -4,9 +4,9 @@
 
 | Système | Commande |
 |---|---|
-| Linux, macOS | `curl -fsSL https://raw.githubusercontent.com/gniax/noyau/main/scripts/install.sh \| sh` |
-| Windows 10 (2004+) ou 11 | `irm https://raw.githubusercontent.com/gniax/noyau/main/scripts/install.ps1 \| iex` (PowerShell) |
-| Tout système avec Node 22.13+, git et tmux | `npx github:gniax/noyau start` (`npx noyau start` une fois le paquet publié sur npm ; sans service, données dans `~/.noyau/data`) |
+| Linux, macOS | `curl -fsSL https://raw.githubusercontent.com/getnoyau/noyau/main/scripts/install.sh \| sh` |
+| Windows 10 (2004+) ou 11 | `irm https://raw.githubusercontent.com/getnoyau/noyau/main/scripts/install.ps1 \| iex` (PowerShell) |
+| Tout système avec Node 22.13+, git et tmux | `npx github:getnoyau/noyau start` (`npx noyau start` une fois le paquet publié sur npm ; sans service, données dans `~/.noyau/data`) |
 | Serveur (Docker) | `docker compose up -d` dans un clone, ou l'image seule (voir plus bas) |
 
 À la fin, l'installeur affiche le temps d'installation, ouvre le navigateur sur l'écran de premier lancement (création du compte administrateur, code à usage unique passé dans le fragment `#setup-code=`), puis affiche un QR code à scanner avec le téléphone.
@@ -43,8 +43,8 @@ Options de `install.sh` : `--dry-run`, `--prefix <dir>`, `--repo <url>`, `--ref 
   - avec `noyau config` (liste et provenance de chaque valeur), `noyau config get <réglage>` et `noyau config unset <réglage>`.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/gniax/noyau/main/scripts/install.sh | sh -s -- --port 8080 --https-port 8443 --host 127.0.0.1
-curl -fsSL https://raw.githubusercontent.com/gniax/noyau/main/scripts/install.sh | sh -s -- --advanced
+curl -fsSL https://raw.githubusercontent.com/getnoyau/noyau/main/scripts/install.sh | sh -s -- --port 8080 --https-port 8443 --host 127.0.0.1
+curl -fsSL https://raw.githubusercontent.com/getnoyau/noyau/main/scripts/install.sh | sh -s -- --advanced
 ```
 
 ## Derrière un reverse proxy
@@ -139,7 +139,7 @@ L'image se construit avec `docker build -t noyau .` (pas encore publiée). Ports
 | `debian12-lent` | 250 ms ± 80, 1 % de pertes, 4 Mbit/s |
 | `ubuntu24-sans-sudo` | compte sans sudo ni prérequis : refus clair, rien d'installé |
 | `ubuntu24-sans-sudo-pret` | compte sans sudo, prérequis posés par l'administrateur |
-| `docker`, `compose`, `npx` | image construite et volumes ; commande de la page Télécharger puis mise à jour affichée par Noyau ; `npx github:gniax/noyau start` puis sa mise à jour |
+| `docker`, `compose`, `npx` | image construite et volumes ; commande de la page Télécharger puis mise à jour affichée par Noyau ; `npx github:getnoyau/noyau start` puis sa mise à jour |
 
 Une machine à la fois (≈ 5 à 15 min chacune) ; `NOYAU_MATRIX_LOGS=dossier` garde journaux et `results.txt`. En CI : job « Banc » (déclenchement manuel avec `matrice`, et chaque lundi).
 
@@ -150,7 +150,7 @@ Les clés de Noyau sont dans son dossier de données. Chiffrez le disque de la m
 ## Installation manuelle
 
 ```bash
-git clone https://github.com/gniax/noyau.git && cd noyau
+git clone https://github.com/getnoyau/noyau.git && cd noyau
 npm ci --include=dev && npm run build
 node bin/noyau.mjs start
 ```

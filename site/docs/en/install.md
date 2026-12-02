@@ -4,9 +4,9 @@
 
 | System | Command |
 |---|---|
-| Linux, macOS | `curl -fsSL https://raw.githubusercontent.com/gniax/noyau/main/scripts/install.sh \| sh` |
-| Windows 10 (2004+) or 11 | `irm https://raw.githubusercontent.com/gniax/noyau/main/scripts/install.ps1 \| iex` (PowerShell) |
-| Any system with Node 22.13+, git and tmux | `npx github:gniax/noyau start` (`npx noyau start` once the package is published on npm; no service, data in `~/.noyau/data`) |
+| Linux, macOS | `curl -fsSL https://raw.githubusercontent.com/getnoyau/noyau/main/scripts/install.sh \| sh` |
+| Windows 10 (2004+) or 11 | `irm https://raw.githubusercontent.com/getnoyau/noyau/main/scripts/install.ps1 \| iex` (PowerShell) |
+| Any system with Node 22.13+, git and tmux | `npx github:getnoyau/noyau start` (`npx noyau start` once the package is published on npm; no service, data in `~/.noyau/data`) |
 | Server (Docker) | `docker compose up -d` in a clone, or the image alone (see below) |
 
 When it finishes, the installer shows how long the installation took, opens the browser on the first-run screen (creation of the administrator account, with a one-time code passed in the `#setup-code=` fragment), then shows a QR code to scan with your phone.
@@ -27,7 +27,7 @@ When it finishes, the installer shows how long the installation took, opens the 
 `curl … | sh` trusts whatever GitHub serves at that moment. To check the script itself first (OpenSSH 8.2+), use the copy of a release tag and its signature:
 
 ```bash
-V=vX.Y.Z; B=https://raw.githubusercontent.com/gniax/noyau/$V
+V=vX.Y.Z; B=https://raw.githubusercontent.com/getnoyau/noyau/$V
 curl -fsSLO $B/scripts/install.sh -O $B/scripts/install.sh.sig -O $B/release-keys/allowed_signers
 ssh-keygen -Y verify -f allowed_signers -I noyau-release -n file -s install.sh.sig < install.sh && bash install.sh
 ```
@@ -56,8 +56,8 @@ Check that `grep -o 'ssh-ed25519 [^ ]*' allowed_signers | ssh-keygen -lf -` show
   - with `noyau config` (list and source of each value), `noyau config get <réglage>` and `noyau config unset <réglage>`.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/gniax/noyau/main/scripts/install.sh | sh -s -- --port 8080 --https-port 8443 --host 127.0.0.1
-curl -fsSL https://raw.githubusercontent.com/gniax/noyau/main/scripts/install.sh | sh -s -- --advanced
+curl -fsSL https://raw.githubusercontent.com/getnoyau/noyau/main/scripts/install.sh | sh -s -- --port 8080 --https-port 8443 --host 127.0.0.1
+curl -fsSL https://raw.githubusercontent.com/getnoyau/noyau/main/scripts/install.sh | sh -s -- --advanced
 ```
 
 ## Behind a reverse proxy
@@ -142,7 +142,7 @@ The image is built with `docker build -t noyau .` (not published yet). Host-side
 ## Manual installation
 
 ```bash
-git clone https://github.com/gniax/noyau.git && cd noyau
+git clone https://github.com/getnoyau/noyau.git && cd noyau
 npm ci --include=dev && npm run build
 node bin/noyau.mjs start
 ```

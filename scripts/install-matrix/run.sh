@@ -124,7 +124,7 @@ docker run -d --name "$GH" --network "$NET" \
   --network-alias github.com --network-alias raw.githubusercontent.com --network-alias codeload.github.com --network-alias api.github.com \
   -v "$WORK/srv:/srv:ro" -v "$HERE/fake-github.mjs:/fake-github.mjs:ro" -v "$WORK/tls:/tls:ro" \
   node:22-bookworm sh -c 'git config --global --add safe.directory "*" && exec node /fake-github.mjs /srv /tls/cert.pem /tls/key.pem' >/dev/null
-for _ in $(seq 1 30); do docker exec "$GH" curl -fsSk -o /dev/null https://127.0.0.1/gniax/noyau/info/refs?service=git-upload-pack -H 'host: github.com' 2>/dev/null && break; sleep 1; done
+for _ in $(seq 1 30); do docker exec "$GH" curl -fsSk -o /dev/null https://127.0.0.1/getnoyau/noyau/info/refs?service=git-upload-pack -H 'host: github.com' 2>/dev/null && break; sleep 1; done
 
 record() { # record <nom> <code> <secondes> <contrôles obtenus> <contrôles attendus…>
   local name="$1" code="$2" seconds="$3" checks="$4"; shift 4
@@ -250,7 +250,7 @@ run_docker() {
     doctor="$(docker exec "$id" node /app/bin/noyau.mjs doctor --data /data 2>&1)"; printf '%s\n' "$doctor"
     printf '%s\n' "$doctor" | grep -q '✓ Serveur' && echo E2E_DOCTOR=ok
     # Ce que l'interface propose pour mettre à jour une installation Docker.
-    docker exec "$id" node -e "import('/app/server/release-update.js').then(async (m) => console.log('commande de mise à jour affichée :', (await m.installKind({ appDir: '/app', repo: 'gniax/noyau' })).command))"
+    docker exec "$id" node -e "import('/app/server/release-update.js').then(async (m) => console.log('commande de mise à jour affichée :', (await m.installKind({ appDir: '/app', repo: 'getnoyau/noyau' })).command))"
     docker stop "$id" >/dev/null && docker rm "$id" >/dev/null; RUNNING=""
     # Les données survivent à un nouveau conteneur (volumes) : le compte existe toujours.
     id=$(docker run -d -p 127.0.0.1:5346:4242 -v "noyau-matrix-data-$ID:/data" -v "noyau-matrix-home-$ID:/home/noyau" "noyau-matrix-docker:$ID"); RUNNING="$id"
@@ -285,7 +285,7 @@ run_compose() {
     curl -sSk -H 'content-type: application/json' -H 'origin: https://127.0.0.1:5341' -d "{\"code\":\"$code_setup\",\"name\":\"Alice\",\"password\":\"banc-$RANDOM$RANDOM-compose\"}" https://127.0.0.1:5341/api/setup | grep -q '"profile"' && echo E2E_COMPTE=ok
     # Nouvelle release publiée : la commande de mise à jour annoncée doit amener la nouvelle version.
     git -C "$WORK/srv/noyau.git" update-ref refs/heads/main "$NEXT_REF^{commit}"
-    upd="$(docker compose exec -T noyau node -e "import('/app/server/release-update.js').then(async (m) => console.log((await m.installKind({ appDir: '/app', repo: 'gniax/noyau' })).command))")"
+    upd="$(docker compose exec -T noyau node -e "import('/app/server/release-update.js').then(async (m) => console.log((await m.installKind({ appDir: '/app', repo: 'getnoyau/noyau' })).command))")"
     echo "commande de mise à jour affichée : $upd"
     sh -c "$upd" 2>&1 | tail -5
     for _ in $(seq 1 120); do curl -fsSk https://127.0.0.1:5341/version.json 2>/dev/null | grep -q "\"$NEXT\"" && break; sleep 2; done
@@ -311,15 +311,15 @@ run_npx() {
 set -u
 cp /tls/ca.pem /usr/local/share/ca-certificates/noyau-banc.crt && update-ca-certificates >/dev/null
 apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tmux >/dev/null
-echo "+ npx github:gniax/noyau start"
-(npx --yes github:gniax/noyau start > /tmp/npx.log 2>&1 &)
+echo "+ npx github:getnoyau/noyau start"
+(npx --yes github:getnoyau/noyau start > /tmp/npx.log 2>&1 &)
 for _ in $(seq 1 300); do curl -fsSk https://127.0.0.1:4242/version.json 2>/dev/null | grep -q '"version"' && break; sleep 2; done
 curl -fsSk https://127.0.0.1:4242/version.json | grep -q "\"$CURRENT\"" && echo E2E_REPOND=ok || tail -30 /tmp/npx.log
 code=$(cat ~/.noyau/data/setup-code 2>/dev/null)
 curl -sSk -H 'content-type: application/json' -H 'origin: https://127.0.0.1:4242' -d "{\"code\":\"$code\",\"name\":\"Alice\",\"password\":\"banc-$RANDOM$RANDOM-npx\"}" https://127.0.0.1:4242/api/setup | grep -q '"profile"' && echo E2E_COMPTE=ok
 curl -fsSk https://127.0.0.1:4242/ | grep -qi 'id="root"' && echo E2E_UI=ok
 app=$(dirname "$(dirname "$(readlink -f "$(ls -d ~/.npm/_npx/*/node_modules/noyau/bin/noyau.mjs | head -1)")")")
-(cd "$app" && node -e "import('./server/release-update.js').then(async (m) => console.log((await m.installKind({ appDir: process.cwd(), repo: 'gniax/noyau' })).command))") > /tmp/npx-update-cmd
+(cd "$app" && node -e "import('./server/release-update.js').then(async (m) => console.log((await m.installKind({ appDir: process.cwd(), repo: 'getnoyau/noyau' })).command))") > /tmp/npx-update-cmd
 echo "commande de mise à jour affichée : $(cat /tmp/npx-update-cmd)"
 FLOW
   cat > "$WORK/npx-2.sh" <<'FLOW'

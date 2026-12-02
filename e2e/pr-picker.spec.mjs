@@ -78,7 +78,7 @@ test.describe("states, 390 px", () => {
   };
 
   test("loading shows a skeleton, then the list", async ({ page }) => {
-    await page.addInitScript(() => { localStorage.setItem("noyau:lang", "fr"); window.fixtureStatus = "idle"; window.fixturePrHold = true; window.fixturePrRepo = "gniax/noyau"; window.fixturePrs = [{ number: 5, title: "Un titre de pull request assez long pour passer sur deux lignes au téléphone sans déborder", state: "OPEN", author: "octocat", head: "agent/une-branche-au-nom-tres-long", base: "main", checks: { state: "pending" } }]; });
+    await page.addInitScript(() => { localStorage.setItem("noyau:lang", "fr"); window.fixtureStatus = "idle"; window.fixturePrHold = true; window.fixturePrRepo = "getnoyau/noyau"; window.fixturePrs = [{ number: 5, title: "Un titre de pull request assez long pour passer sur deux lignes au téléphone sans déborder", state: "OPEN", author: "octocat", head: "agent/une-branche-au-nom-tres-long", base: "main", checks: { state: "pending" } }]; });
     const picker = await open(page);
     await expect(picker.locator(".git-pr-skeleton")).toBeVisible();
     await expect(picker.getByText("Aucune PR")).toHaveCount(0);

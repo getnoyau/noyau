@@ -29,7 +29,7 @@ La version vient du `package.json` racine. Icônes régénérables : `npm run ic
 
 **Prérequis : le serveur Noyau** (`docs/install.md`) sur la même machine, ou une adresse de serveur joignable.
 
-Installeurs : [getnoyau.com/fr/telecharger](https://getnoyau.com/fr/telecharger/) (onglet de votre système) ou les [releases GitHub](https://github.com/gniax/noyau/releases), avec `SHA256SUMS-desktop.txt`. Publier une nouvelle version : construire, `gh release upload vX.Y.Z …`, puis `DESKTOP` dans `site/constants.mjs`.
+Installeurs : [getnoyau.com/fr/telecharger](https://getnoyau.com/fr/telecharger/) (onglet de votre système) ou les [releases GitHub](https://github.com/getnoyau/noyau/releases), avec `SHA256SUMS-desktop.txt`. Publier une nouvelle version : construire, `gh release upload vX.Y.Z …`, puis `DESKTOP` dans `site/constants.mjs`.
 
 ### Linux
 1. Installer le serveur avec `install.sh`.
