@@ -6,6 +6,11 @@ import { tr } from "./i18n.js";
 let accounts = [];
 
 export function setAssigneeProfiles(profiles) { accounts = Array.isArray(profiles) ? profiles : []; }
+// Photo of a known account, by id first, else by its exact display name (comments written before ids were kept).
+export function profileAvatarUrl({ id, name } = {}) {
+  const found = (id && accounts.find((profile) => profile.id === id)) || (name && accounts.find((profile) => profile.name === name));
+  return found?.avatarUrl || null;
+}
 // Sans profils connus (hors ligne, premier lancement), la liste d'attribution resterait vide.
 export function hasAssigneeChoices() { return accounts.length > 0; }
 export function primaryAssigneeId() { return accounts.find((profile) => profile.primary)?.id || accounts[0]?.id || "owner"; }

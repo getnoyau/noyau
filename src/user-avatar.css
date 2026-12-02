@@ -1,0 +1,32 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* A photo fills whichever avatar badge holds it (initial badges keep their own size and shape). */
+.ny-avatar-photo { display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
+:is(span, b, i):has(> .ny-avatar-photo) { overflow: hidden; padding: 0; background: var(--ny-surface-raised); border-color: transparent; }
+
+.settings-list > article.ny-avatar-row > .ny-avatar-controls { display: flex; flex: 0 0 auto; align-items: center; gap: var(--ny-space-3); margin-left: auto; }
+.ny-avatar-preview { display: grid; place-items: center; flex: none; width: 56px; height: 56px; border-radius: 50%; background: var(--ny-accent-soft); color: var(--ny-accent); font-size: var(--ny-text-xl); font-weight: var(--ny-weight-strong); }
+.ny-avatar-actions { display: flex; align-items: center; gap: var(--ny-space-2); }
+.settings-list .ny-avatar-actions > button { margin: 0; min-height: 32px; justify-content: center; text-align: center; white-space: nowrap; }
+.ny-avatar-camera.ny-avatar-camera { display: none; }
+.ny-avatar-error { display: block; margin-top: var(--ny-space-1); color: var(--ny-state-error); }
+@media (pointer: coarse) { .ny-avatar-camera.ny-avatar-camera { display: inline-flex; align-items: center; } }
+@media (max-width: 759px) {
+  .settings-page .settings-list > article.ny-avatar-row { flex-wrap: wrap; }
+  .settings-page .settings-list > article.ny-avatar-row > div:first-child { flex-basis: 100%; }
+  .settings-page .settings-list > article.ny-avatar-row > .ny-avatar-controls { flex: 1 1 100%; flex-wrap: wrap; margin: 0; }
+  .ny-avatar-actions { flex: 1 1 100%; min-width: 0; }
+  .ny-avatar-preview { width: 64px; height: 64px; }
+  .settings-list .ny-avatar-actions > button { flex: 1 1 0; min-width: 0; min-height: var(--ny-touch-target, 44px); padding-inline: var(--ny-space-2); }
+}
+
+.ny-avatar-crop-stage { display: grid; justify-items: center; gap: var(--ny-space-4); padding: var(--ny-space-2) 0; }
+.ny-avatar-crop-frame { position: relative; width: var(--ny-avatar-crop); height: var(--ny-avatar-crop); max-width: 100%; overflow: hidden; border-radius: var(--ny-radius-md); background: var(--ny-surface-raised); cursor: grab; touch-action: none; user-select: none; }
+.ny-avatar-crop-frame:active { cursor: grabbing; }
+.ny-avatar-crop-frame:focus-visible { outline: 2px solid var(--ny-focus, var(--ny-accent)); outline-offset: 2px; }
+.ny-avatar-crop-frame > img { position: absolute; top: 0; left: 0; max-width: none; transform-origin: 0 0; pointer-events: none; }
+/* Round guide: what other accounts will see; the corners stay visible but dimmed. */
+.ny-avatar-crop-frame::after { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 999px color-mix(in srgb, var(--ny-canvas) 55%, transparent); border: 1px solid color-mix(in srgb, var(--ny-text) 40%, transparent); pointer-events: none; }
+.ny-avatar-crop-wait { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ny-text-muted); font-size: var(--ny-text-sm); }
+.ny-avatar-zoom { display: flex; align-items: center; gap: var(--ny-space-3); width: min(100%, var(--ny-avatar-crop, 240px)); color: var(--ny-text-muted); font-size: var(--ny-text-sm); }
+.ny-avatar-zoom input { flex: 1; min-width: 0; accent-color: var(--ny-accent); }
+.ny-avatar-crop .ny-avatar-error { margin: 0; text-align: center; }

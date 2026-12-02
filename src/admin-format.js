@@ -45,6 +45,8 @@ export function auditPhrase(entry, nameOf, tr = fill) {
     case "user.rename": return tr("{0} a renommé {1} en {2}", actor, details.from || target, details.to || target);
     case "user.remove": return tr("{0} a supprimé le compte {1}", actor, details.name || target);
     case "user.password-reset": return tr("{0} a changé le mot de passe de {1}", actor, target);
+    case "user.avatar-set": return tr("{0} a changé la photo de {1}", actor, target);
+    case "user.avatar-remove": return tr("{0} a retiré la photo de {1}", actor, target);
     case "user.password-clear": return tr("{0} a retiré le mot de passe de {1}", actor, target);
     case "user.approve": return tr("{0} a validé l'inscription de {1}", actor, target);
     case "user.reset-link": return tr("{0} a créé un lien de réinitialisation pour {1}", actor, target);

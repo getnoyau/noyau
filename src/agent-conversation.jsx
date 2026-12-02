@@ -122,6 +122,8 @@ function downloadUpload(file) {
 }
 import { remarkTodoRefs, todoRef, todoRefFromHref } from "./todo-refs.js";
 import { useSortable } from "./ui/use-sortable.js";
+import { AvatarFace } from "./user-avatar.jsx";
+import { profileAvatarUrl } from "./assignees.jsx";
 
 export { reformulateRequest, fallbackRecap, findMatchingTodo };
 
@@ -1541,7 +1543,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
           const mentionedFiles = messageFiles.get(message.stableId) || [];
           return <React.Fragment key={message.stableId}><article data-chat-id={message.stableId} className={`agent-chat-message ${message.direction === "in" ? "user" : "assistant"}${message.pending && !message.terminalSent ? " pending" : ""}${rewindCut != null && stamp(message.at) > rewindCut ? " rewind-dropped" : ""}`}>
             <div className="agent-chat-meta">
-              <span className={`agent-chat-avatar ${message.direction === "in" ? "user" : "assistant"}`} aria-hidden="true">{message.direction === "in" ? (message.from ? message.from.slice(0, 1).toUpperCase() : "V") : <AppIcon name="chat" size={13}/>}</span>
+              <span className={`agent-chat-avatar ${message.direction === "in" ? "user" : "assistant"}`} aria-hidden="true">{message.direction === "in" ? <AvatarFace url={message.from ? profileAvatarUrl({ name: message.from }) : null} name={message.from} size={64} fallback={message.from ? undefined : "V"} /> : <AppIcon name="chat" size={13}/>}</span>
               <strong>{message.direction === "in" ? message.from || tr("Vous") : session.name}</strong>
               <span className="agent-chat-role">{message.direction === "in" ? tr("Vous") : tr("Assistant")}</span>
               {message.answersAgent && <span className="agent-chat-answers">{tr("En réponse à {0}", message.answersAgent)}</span>}

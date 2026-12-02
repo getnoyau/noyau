@@ -11,6 +11,7 @@ const PluginManager = React.lazy(() => import("./plugin-manager.jsx"));
 import EnginesPanel from "./admin-engines.jsx";
 import { friendlyError } from "./admin/friendly-error.js";
 import OllamaPanel from "./admin-ollama.jsx";
+import { AvatarFace } from "./user-avatar.jsx";
 import { auditPhrase, formatBytes, inviteLink, shareKindLabel, userStatus } from "./admin-format.js";
 
 // Centre de contrôle admin : comptes, invitations, partages et journal. L'admin gouverne les accès, il ne lit pas le contenu.
@@ -164,6 +165,7 @@ function UserRow({ user, self, api, onChanged, onLink, sandbox = false }) {
   const approve = () => guarded((confirm) => api(url("/approve"), { method: "POST", body: JSON.stringify(confirm ? { confirmUnsandboxed: true } : {}) }));
   const signOut = () => run(() => api(url("/sign-out"), { method: "POST" }));
   const remove = () => run(() => api(url(), { method: "DELETE" }));
+  const removePhoto = () => run(() => api(`/api/profiles/${encodeURIComponent(user.id)}/avatar`, { method: "DELETE" }));
   const locked = user.primary || self;
   const seen = user.activity?.lastSeenAt ? tr("Vu {0}", ago(user.activity.lastSeenAt)) : tr("Jamais connecté");
   const usage = user.usage ? [user.usage.projects === 1 ? tr("1 projet") : tr("{0} projets", user.usage.projects), user.usage.agents === 1 ? tr("1 agent") : tr("{0} agents", user.usage.agents), formatBytes(user.usage.disk?.total || 0, LOCALE, tr)] : [];
@@ -171,7 +173,7 @@ function UserRow({ user, self, api, onChanged, onLink, sandbox = false }) {
   const devices = user.sessions || 0;
   return <details className={`nyadm-user${user.disabled ? " disabled" : ""}${user.pending ? " pending" : ""}`} open={user.pending ? true : undefined}>
     <summary>
-      <span className="nyadm-avatar" aria-hidden="true" style={user.appearance?.accent ? { "--nyadm-avatar": user.appearance.accent } : undefined}>{(user.name || "?").slice(0, 1).toUpperCase()}</span>
+      <span className="nyadm-avatar" aria-hidden="true" style={user.appearance?.accent ? { "--nyadm-avatar": user.appearance.accent } : undefined}><AvatarFace url={user.avatarUrl} name={user.name} size={128} /></span>
       <span className="nyadm-user-main">
         <strong>{user.name}{self && <span className="nyadm-you">{tr("toi")}</span>}</strong>
         <small>{[user.email, seen, ...usage].filter(Boolean).join(" · ")}</small>
@@ -210,6 +212,9 @@ function UserRow({ user, self, api, onChanged, onLink, sandbox = false }) {
           {user.invitation?.kind === "reset" && <button type="button" className="nyadm-ghost" disabled={busy} onClick={cancelInvite}>{tr("Annuler le lien")}</button>}
           <button type="button" className="nyadm-ghost" disabled={busy || user.disabled} onClick={resetLink}>{user.invitation?.kind === "reset" ? tr("Nouveau lien") : tr("Créer un lien de réinitialisation")}</button>
         </span>
+      </article>}
+      {!self && user.avatarUrl && <article><div><strong>{tr("Photo de profil")}</strong><small>{tr("Retire une photo inappropriée : l'initiale reprend sa place.")}</small></div>
+        <ConfirmButton className="nyadm-ghost" label={tr("Retirer la photo")} confirmLabel={tr("Confirmer le retrait")} disabled={busy} onConfirm={removePhoto} />
       </article>}
       <article><div><strong>{tr("Appareils connectés")}</strong><small>{devices === 0 ? tr("Aucune session ouverte.") : devices === 1 ? tr("1 session ouverte.") : tr("{0} sessions ouvertes.", devices)} {self ? tr("Ta session actuelle reste ouverte.") : tr("Ferme aussi les terminaux et les jetons déjà émis.")}</small></div>
         <ConfirmButton className="nyadm-ghost" label={self ? tr("Déconnecter mes autres appareils") : tr("Déconnecter partout")} confirmLabel={tr("Confirmer la déconnexion")} disabled={busy || (devices === 0 && !self)} onConfirm={signOut} />

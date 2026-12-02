@@ -13,7 +13,8 @@ import { projectFolder } from "../shared/project-folder.js";
 import { ModuleTabToggle, ProjectLayoutEditor } from "./project-layout-editor.jsx";
 import { todoDropChange } from "../shared/todo-drop.js";
 import { claudeAccountView, visibleClaudeAccounts, currentClaudeAccountOption, sameClaudeAccountAs } from "./claude-account-view.js";
-import { AssigneeOptions, assigneeClass, assigneeInitials, hasAssigneeChoices, assigneeName, primaryAssigneeId, resolveAssignee, setAssigneeProfiles } from "./assignees.jsx";
+import { AssigneeOptions, assigneeClass, assigneeInitials, hasAssigneeChoices, assigneeName, primaryAssigneeId, profileAvatarUrl, resolveAssignee, setAssigneeProfiles } from "./assignees.jsx";
+import { AvatarEditor, AvatarFace } from "./user-avatar.jsx";
 import { groupProjectModules, projectStats } from "../shared/project-modules.js";
 import "./projects-workspace.css";
 import { TodoCardMenu } from "./todo-card-menu.jsx";
@@ -912,7 +913,7 @@ function Login({ onLogin, onOffline }) {
         <div className="nyauth-picker" role="group" aria-label={tr("Choisir un profil")}>
           {config.profiles.map((profile) => (
             <button type="button" key={profile.id} className={`nyauth-profile${profile.id === identifier ? " active" : ""}`} aria-pressed={profile.id === identifier} onClick={() => pick(profile)}>
-              <span className="nyauth-avatar" aria-hidden="true">{(profile.name || "?").slice(0, 1).toUpperCase()}</span>
+              <span className="nyauth-avatar" aria-hidden="true"><AvatarFace url={profile.avatarUrl} name={profile.name} size={64} /></span>
               <span>{profile.name}</span>
             </button>
           ))}
@@ -1333,6 +1334,14 @@ function AdminMenuEntry({ onClick }) {
   </button>;
 }
 
+// A person's comment shows their photo when their account has one; agents and older comments keep the text badge.
+function CommentAvatar({ comment, isAgent }) {
+  const url = isAgent ? null : profileAvatarUrl({ id: comment.authorId, name: comment.author });
+  return <span className={`todo-comment-avatar ${isAgent ? "agent" : "user"}${url ? " has-photo" : ""}`}>
+    {url ? <AvatarFace url={url} name={comment.author} size={64} fallback={tr("Profil")} /> : isAgent ? tr("Agent") : tr("Profil")}
+  </span>;
+}
+
 // Menu du compte (pied de la barre latérale) : plus de bascule entre profils, chacun se connecte avec son propre compte.
 const isAdminProfile = (profile) => Boolean(profile?.primary || profile?.role === "admin");
 function AccountMenu({ profile, onView, onLogout }) {
@@ -1347,7 +1356,7 @@ function AccountMenu({ profile, onView, onLogout }) {
         <>
           <button className="profile-menu-backdrop" onClick={() => setOpen(false)} aria-label={tr("Fermer le menu du compte")} />
           <nav className="profile-menu" aria-label={tr("Mon compte")}>
-            <div className="profile-menu-who"><span>{label.slice(0, 1).toUpperCase()}</span><strong>{label}<small>{isAdminProfile(profile) ? tr("Administrateur") : tr("Utilisateur")}</small></strong></div>
+            <div className="profile-menu-who"><span><AvatarFace url={profile?.avatarUrl} name={label} size={64} /></span><strong>{label}<small>{isAdminProfile(profile) ? tr("Administrateur") : tr("Utilisateur")}</small></strong></div>
             <button type="button" onClick={() => go("settings", "compte")}>{tr("Mon compte")}</button>
             {isAdminProfile(profile) && <AdminMenuEntry onClick={() => go("admin")} />}
             <button type="button" className="profile-logout" onClick={() => { setOpen(false); onLogout(); }}>{tr("Se déconnecter")}</button>
@@ -1355,7 +1364,7 @@ function AccountMenu({ profile, onView, onLogout }) {
         </>
       )}
       <button className="profile-chip" onClick={() => setOpen((value) => !value)} aria-label={tr("Compte de {0}", label)} aria-expanded={open}>
-        <span>{label.slice(0, 1).toUpperCase()}</span>
+        <span><AvatarFace url={profile?.avatarUrl} name={label} size={64} /></span>
         <strong>{label}</strong>
         <i aria-hidden="true">▾</i>
       </button>
@@ -1846,9 +1855,7 @@ function TodoDetailOverlay({ todo, onClose, onTag }) {
             return (
               <div className={`todo-comment-item ${isAgent ? "comment-agent" : "comment-user"}`} key={item.id}>
                 <div className="todo-comment-meta">
-                  <span className={`todo-comment-avatar ${isAgent ? "agent" : "user"}`}>
-                    {isAgent ? tr("Agent") : tr("Profil")}
-                  </span>
+                  <CommentAvatar comment={item} isAgent={isAgent} />
                   <strong className={`todo-comment-author ${isAgent ? "agent" : "user"}`}>
                     {authorText}
                   </strong>
@@ -7388,9 +7395,7 @@ function TodosView({ projects = [], onView, onOpenAgent, onProjectsChanged }) {
                 return (
                   <div className={`todo-comment-item ${isAgent ? "comment-agent" : "comment-user"}`} key={comment.id}>
                     <div className="todo-comment-meta">
-                      <span className={`todo-comment-avatar ${isAgent ? "agent" : "user"}`}>
-                        {isAgent ? tr("Agent") : tr("Profil")}
-                      </span>
+                      <CommentAvatar comment={comment} isAgent={isAgent} />
                       <strong className={`todo-comment-author ${isAgent ? "agent" : "user"}`}>
                         {authorText}
                       </strong>
@@ -7634,9 +7639,7 @@ function TodosView({ projects = [], onView, onOpenAgent, onProjectsChanged }) {
                 return (
                   <div className={`todo-comment-item ${isAgent ? "comment-agent" : "comment-user"}`} key={comment.id}>
                     <div className="todo-comment-meta">
-                      <span className={`todo-comment-avatar ${isAgent ? "agent" : "user"}`}>
-                        {isAgent ? tr("Agent") : tr("Profil")}
-                      </span>
+                      <CommentAvatar comment={comment} isAgent={isAgent} />
                       <strong className={`todo-comment-author ${isAgent ? "agent" : "user"}`}>
                         {authorText}
                       </strong>
@@ -7968,7 +7971,7 @@ function TodosView({ projects = [], onView, onOpenAgent, onProjectsChanged }) {
           maxLength="300"
         />
         {hasAssigneeChoices() && <span className="todo-add-assignee-wrap">
-          <span className={`todo-add-avatar ${assigneeClass(assignee)}`} aria-hidden="true">{assignee === "all" ? <AppIcon name="people" size={16}/> : assigneeInitials(assignee)}</span>
+          <span className={`todo-add-avatar ${assigneeClass(assignee)}`} aria-hidden="true">{assignee === "all" ? <AppIcon name="people" size={16}/> : <AvatarFace url={profileAvatarUrl({ id: assignee })} name={assigneeName(assignee)} size={64} fallback={assigneeInitials(assignee)} />}</span>
           <select
             className={`todo-assignee-select todo-add-assignee assignee-${assignee}`}
             value={assignee}
@@ -8203,10 +8206,11 @@ function MyAccountSettings({ profile, profileId, isAdmin, onChanged, onOpenAdmin
   const dirty = name.trim() !== (profile.name || "") || theme !== (profile.theme || "noyau") || todoFile !== (profile.todoFile || "") || todoMountUri !== (profile.todoMountUri || "") || Boolean(password.trim());
   return <>
     <article className="my-account-row">
-      <span className="setting-symbol" aria-hidden="true">{(profile.name || "?").slice(0, 1).toUpperCase()}</span>
+      <span className="setting-symbol" aria-hidden="true"><AvatarFace url={profile.avatarUrl} name={profile.name} size={128} /></span>
       <div><strong>{profile.name}</strong><small>{isAdmin ? tr("Administrateur de cette installation") : tr("Utilisateur")}{profile.hasPassword ? ` · ${tr("mot de passe actif")}` : ""}</small></div>
       {isAdmin && onOpenAdmin && <button type="button" className="ghost" onClick={onOpenAdmin}>{tr("Gérer les comptes")}</button>}
     </article>
+    <AvatarEditor api={api} profile={profile} onChanged={onChanged} />
     <article className="setting-field-row my-account-field"><div><strong><label htmlFor="account-name">{tr("Nom affiché")}</label></strong><small>{tr("Visible par les autres comptes dans les partages.")}</small></div>
       <input id="account-name" value={name} onChange={(event) => setName(event.target.value)} autoComplete="nickname" /></article>
     <article className="setting-select-row my-account-field"><div><strong>{tr("Thème")}</strong><small>{tr("Couleurs de base ; les détails se règlent dans Apparence.")}</small></div>

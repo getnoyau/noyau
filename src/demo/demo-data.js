@@ -6,10 +6,13 @@ const MIN = 60000;
 
 const demoLogo = (bg, fg, svgBody) => `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="${bg}"/><g fill="none" stroke="${fg}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">${svgBody}</g></svg>`)}`;
 
+// Neutral stand-in for a profile photo: a soft landscape, no face, nothing that could be a real person.
+export const DEMO_AVATAR = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6c38b"/><stop offset="1" stop-color="#e07a5f"/></linearGradient></defs><rect width="128" height="128" fill="url(#s)"/><circle cx="84" cy="50" r="16" fill="#fff3d6"/><path d="M0 92 34 62l24 20 22-16 48 34v28H0z" fill="#3d405b"/><path d="M0 108 40 84l30 18 22-10 36 18v18H0z" fill="#2b2d42"/></svg>')}`;
+
 export function demoData(now = Date.now()) {
   const ago = (minutes) => new Date(now - minutes * MIN).toISOString();
   const at = (minutes) => now - minutes * MIN;
-  const profile = { id: "demo", name: "Alex", theme: "noyau", primary: true, role: "admin", hasPassword: false, homeWidgets: { weather: true, sensors: true, resources: true } };
+  const profile = { id: "demo", name: "Alex", theme: "noyau", primary: true, role: "admin", hasPassword: false, avatarUrl: DEMO_AVATAR, homeWidgets: { weather: true, sensors: true, resources: true } };
   const projects = [
     { id: "atlas", name: "Atlas", description: "Application mobile de réservation", rootPath: "~/code/atlas", canEdit: true, color: "violet", logoUrl: demoLogo("#231c3d", "#b79cff", '<path d="M18 46 32 16l14 30M23 36h18"/>') },
     { id: "orbit", name: "Orbit", description: "Site et tableau de bord SaaS", rootPath: "~/code/orbit", canEdit: true, color: "blue", logoUrl: demoLogo("#152538", "#6fb8ff", '<circle cx="32" cy="32" r="10"/><ellipse cx="32" cy="32" rx="22" ry="9" transform="rotate(-25 32 32)"/>') },

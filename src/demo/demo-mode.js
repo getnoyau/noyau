@@ -294,6 +294,9 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
       state.projects = [...state.projects, project];
       return { project };
     }
+    // Photo de profil : gardée dans la page, rien n'est envoyé.
+    if (pathname === `/api/profiles/${state.profile.id}/avatar` && method === "POST") { const file = parsed instanceof FormData ? parsed.get("avatar") : null; if (file) state.profile.avatarUrl = URL.createObjectURL(file); return { profile: state.profile, avatarUrl: state.profile.avatarUrl }; }
+    if (pathname === `/api/profiles/${state.profile.id}/avatar` && method === "DELETE") { state.profile.avatarUrl = null; return { profile: state.profile, avatarUrl: null }; }
     if (pathname === `/api/profiles/${state.profile.id}` && method === "PATCH") { if (parsed.homeWidgets) state.profile.homeWidgets = { ...state.profile.homeWidgets, ...parsed.homeWidgets }; return { profile: state.profile }; }
     if (pathname === "/api/config/home-widgets") { state.allowedWidgets = { ...(state.allowedWidgets || { weather: true, sensors: true, resources: true }), ...parsed.homeWidgets }; return { homeWidgets: state.allowedWidgets }; }
     if (pathname === "/api/threads/organize") return demoOrganize(state, body, now());

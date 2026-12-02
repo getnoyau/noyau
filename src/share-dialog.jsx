@@ -4,6 +4,7 @@ import "./share-dialog.css";
 import { AppIcon } from "./app-icon.jsx";
 import { tr } from "./i18n.js";
 import { Modal } from "./ui/modal.jsx";
+import { AvatarFace } from "./user-avatar.jsx";
 
 // Ceux qui ont quitté un partage « tout le monde » le restent tant qu'il reste ouvert à tous.
 const toSharing = (mode, access, users, excluded) => (mode === "users" ? { mode, users: Object.entries(users).map(([id, level]) => ({ id, access: level })) } : mode === "everyone" ? { mode, access, ...(excluded?.length ? { excluded } : {}) } : { mode: "private" });
@@ -61,7 +62,7 @@ export default function ShareDialog({ api, title, kindLabel, sharing, ownerId, o
               <div key={profile.id} className="nysh-person">
                 <label>
                   <input type="checkbox" aria-label={name} checked={Boolean(users[profile.id])} onChange={(event) => setUsers((current) => { const next = { ...current }; if (event.target.checked) next[profile.id] = "read"; else delete next[profile.id]; return next; })}/>
-                  <span className="nysh-avatar" aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>
+                  <span className="nysh-avatar" aria-hidden="true"><AvatarFace url={profile.avatarUrl} name={name} size={64} /></span>
                   <span>{name}</span>
                 </label>
                 {users[profile.id] && level(users[profile.id], (value) => setUsers((current) => ({ ...current, [profile.id]: value })), tr("Droits de {0}", name))}
