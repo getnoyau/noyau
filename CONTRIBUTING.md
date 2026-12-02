@@ -20,6 +20,29 @@ npm run dev
 
 The app runs on <http://localhost:4242>. Use `PORT` and `NOYAU_DATA_DIR` to run a test instance next to your real one without touching its data.
 
+```bash
+npm test             # unit tests (node --test)
+npm run build        # client build into dist/
+npm run build:demo   # static demo (sample data, no server) into dist-demo/
+npx playwright test  # browser tests
+```
+
+Runtime data lives in `.data/` (never committed). Environment variables are listed in the [configuration guide](https://getnoyau.com/docs/configuration/).
+
+## Project layout
+
+| Folder | Content |
+|---|---|
+| `server/` | Express + WebSocket API and services (tmux, transcripts, quotas, accounts, memory, workflows, browser preview, vault, files, tasks), with `*.test.js` next to each service |
+| `shared/` | Pure logic shared by client and server |
+| `src/` | React interface (Vite); translations in `src/locales/`; demo data in `src/demo/` |
+| `bin/` | The `noyau` CLI (`start`, `service`, `connect`, `workflow`, `thread`, `doctor`, `update`) |
+| `plugins/`, `packages/plugin-sdk/` | Optional plugins and the plugin SDK |
+| `packaging/` | Homebrew formula, Winget manifest and AUR `PKGBUILD` |
+| `scripts/` | Agent command-line tools, installers and builds |
+| `android/`, `ios/`, `desktop/` | Mobile and desktop apps |
+| `e2e/`, `test/` | Browser and cross-cutting tests |
+
 ## Pull requests
 
 - One topic per pull request, with a short description of the why.

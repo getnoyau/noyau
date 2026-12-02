@@ -8,112 +8,113 @@
 <h1 align="center">Noyau</h1>
 
 <p align="center">
-  <strong>Your whole team of AI agents, in one place.</strong><br>
-  Run Claude Code, Codex, Gemini and every other agent on your own machine, and drive them from your desktop, browser or phone.
+  <strong>The open-source command center for your AI agents.</strong><br>
+  Run Claude Code, Codex, Gemini, Cursor, OpenCode and more as one connected team, on your own machine, with your own subscriptions.
 </p>
 
 <p align="center">
-  <a href="https://getnoyau.com/download/"><b>Download</b></a> ·
-  <a href="https://getnoyau.com/mobile/">iOS &amp; Android</a> ·
+  Free and open-source core · Self-hosted · Zero telemetry
+</p>
+
+<p align="center">
+  <a href="https://getnoyau.com"><b>Website</b></a> ·
+  <a href="https://getnoyau.com/download/">Download</a> ·
   <a href="https://getnoyau.com/demo/?tour=1&amp;lang=en">Live demo</a> ·
-  <a href="docs/README.md">Docs</a> ·
-  <a href="https://getnoyau.com">Website</a>
+  <a href="https://getnoyau.com/docs/">Docs</a>
 </p>
 
 <p align="center">
   <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-b8ff5e.svg"></a>
-  <img alt="Platforms" src="https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg">
   <a href="https://github.com/gniax/noyau/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/gniax/noyau?color=b8ff5e"></a>
+  <img alt="Platforms" src="https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg">
 </p>
 
 <p align="center">
   <img alt="Noyau on a desktop, with the same agents on a phone next to it" src="docs/screenshots/hero.webp" width="900">
 </p>
 
-Noyau runs the agent CLIs you already pay for, with your own subscriptions or API keys, on a machine you own. Each session becomes a readable conversation you can follow and answer from anywhere, and your agents share one memory, talk to each other and keep working when an account hits its limit.
+## Your agents. Your machine. Your rules.
 
-No model resale, no markup, no telemetry. Your code and transcripts never leave your machines.
+Noyau brings the AI coding agents you already use into one workspace. Start a task from your desktop, let your agents work together, switch engines without losing their memory, and follow their progress from your phone.
 
-## What you get
+No token resale. No markup. No mandatory cloud account.
 
-- **Every agent, one screen.** Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, Copilot, Kiro, Pi, any [ACP](https://agentclientprotocol.com) agent, or your own command.
-- **Your subscriptions, used to the last token.** Live quota windows for each Claude and Codex account. Pool several accounts: when one hits its limit, the agent moves to the next one and resumes the same task.
-- **One memory across engines.** Switch an agent from Claude to Codex in one click: it reads the same memory back and carries on.
-- **Agents that work as a team.** They message each other, hand off work and wait for the answer. A live map shows who is doing what.
-- **Desktop, web and phone.** Native apps for macOS, Windows, Linux, iOS and Android, plus the web app. Push notifications when an agent needs you, voice dictation, and a real terminal one click away.
-- **Reach your machine from anywhere.** Pair your phone over Wi-Fi, use WireGuard, Tailscale or your own proxy, or turn on **Noyau Home** for remote access with no open ports.
-- **Git built in.** A worktree per agent, diff review with inline comments, commit, push and pull requests on GitHub and GitLab.
-- **Built for a team.** Accounts, roles, invitations, sharing, an audit log and sandboxed agents on one server.
-- **And the rest.** Tasks and Kanban, notes (Markdown, Obsidian), shared files, an encrypted vault per project, scheduled automations and webhooks, durable workflows, a multi-viewport browser with element picker, an API, an MCP server, an OpenAI-compatible model gateway, and plugins.
+## Why Noyau?
 
-## Try it in 60 seconds
+- **One memory. Any engine.** Switch an agent from Claude Code to Codex without starting from scratch: it keeps its knowledge and context.
+- **Agents that work together.** Agents message each other, delegate tasks, share files and project knowledge. A live map shows who is doing what.
+- **Work that keeps moving.** Persistent sessions, scheduled missions, durable workflows with human approvals, and a pool of accounts that takes over when one hits its quota.
+- **Your machine. Your control.** Self-hosted, with your existing subscriptions, access controls, an encrypted vault per project, an audit log and zero telemetry.
 
-The [guided tour](https://getnoyau.com/demo/?tour=1&lang=en) runs entirely in your browser on sample data. It walks through an account switch at quota, a hand-off to Codex with the shared memory read back, agents messaging each other, a teammate in a sandbox, and the phone app.
+Supported engines: Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, Copilot, Kiro, Pi, any [ACP](https://agentclientprotocol.com) agent, or your own command.
 
-## Install
+## Get started
 
-| Platform | Command |
+**Linux / macOS**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/gniax/noyau/main/scripts/install.sh | sh
+```
+
+**Windows 10/11 (WSL2)**
+
+```powershell
+irm https://raw.githubusercontent.com/gniax/noyau/main/scripts/install.ps1 | iex
+```
+
+**Any OS with Node.js 22.13+, git and tmux**
+
+```bash
+npx github:gniax/noyau start
+```
+
+Your browser then opens on the first-run screen. Docker Compose, Homebrew, Winget, AUR and every option: [installation guide](https://getnoyau.com/docs/install/).
+
+| Client | Status |
 |---|---|
-| Linux / macOS | `curl -fsSL https://raw.githubusercontent.com/gniax/noyau/main/scripts/install.sh \| sh` |
-| Windows 10/11 (WSL2) | `irm https://raw.githubusercontent.com/gniax/noyau/main/scripts/install.ps1 \| iex` |
-| Any OS (Node 22.13+, `git`, `tmux`) | `npx github:gniax/noyau start` |
-| Docker Compose | `docker compose up -d` |
-| Homebrew / Winget / AUR | Manifests in [`packaging/`](packaging/) |
+| Web app | Available, works on any desktop or phone browser and installs as an app |
+| Desktop app for Windows and Linux | Available on the [download page](https://getnoyau.com/download/) |
+| Desktop app for macOS (signed) | Coming very soon |
+| iOS and Android apps in the stores | Coming soon |
 
-**Desktop app:** installers for macOS, Windows and Linux are on [getnoyau.com/download](https://getnoyau.com/download/) and in the [releases](https://github.com/gniax/noyau/releases). The app connects to a Noyau server on this computer or another one.
+## See Noyau in action
 
-**Phone:** install the iOS or Android app ([getnoyau.com/mobile](https://getnoyau.com/mobile/)), then scan the QR code shown by `noyau qr` or pair over Wi-Fi.
+The [interactive demo](https://getnoyau.com/demo/?tour=1&lang=en) runs in your browser on sample data. No installation, no sign-up. It walks through an account switch at quota, a hand-off to Codex with the shared memory read back, agents messaging each other, a sandboxed teammate and the phone app.
 
-The browser then opens on the first-run screen that creates the admin account. Options, Docker, `noyau connect`, `noyau workflow`, `noyau doctor`, `noyau update`, and `noyau uninstall`: [docs/install.md](docs/install.md) · [docs/README.md](docs/README.md).
+## More than an agent interface
 
-## Is it free?
+Noyau pairs a coding workspace with an orchestration layer:
 
-Yes. Noyau is open source under the AGPL-3.0 and runs entirely on your hardware: every feature above is in this repository, with no account to create.
+- Conversation view and the real terminal, side by side
+- Git worktree per agent, diff review with inline comments, pull requests on GitHub and GitLab
+- Live map of agents, services and the machine itself
+- Shared project knowledge, files, Kanban tasks and notes (Markdown, Obsidian)
+- Durable workflows with checkpoints and human approvals, scheduled jobs and webhooks
+- Multi-viewport browser with element picker
+- Multi-user server with roles, invitations and an audit log; agent sandboxing on Linux (bwrap + Landlock)
+- Push notifications, voice, Wi-Fi pairing and remote access (WireGuard, Tailscale, your own proxy)
+- Plugin SDK, API and MCP server
+- OpenAI- and Anthropic-compatible model gateway with per-user keys
 
-**Noyau Home** is the only paid, optional service: a hosted relay that gives your phone and laptops secure access to your machine from anywhere, without opening a port or setting up a VPN. It funds the project. See [pricing](https://getnoyau.com/pricing/).
+Your code and transcripts stay on your machines. Prompts go only to the AI providers you choose.
 
 ## Plugins
 
-Plugins add tabs, widgets and agent tools. Calendar, Groceries and Budget ship in [`plugins/`](plugins/) and are off by default. Write your own with the [plugin SDK](packages/plugin-sdk) and the [plugin guide](docs/plugins-guide.md), starting from [`plugin-examples/hello`](plugin-examples/hello).
+Plugins add tabs, widgets and agent tools. Write your own with the [plugin SDK](packages/plugin-sdk) and the [plugin guide](docs/plugins-guide.md), starting from [`plugin-examples/hello`](plugin-examples/hello). Optional plugins ship in [`plugins/`](plugins/) and are off by default.
 
-## Configuration
+## Pricing
 
-Runtime data lives in `.data/` (never committed). Everything is optional; most settings can also be changed in **Settings** inside the app.
+Noyau is free and open source under the AGPL-3.0. Every core feature runs on your own hardware, with no account to create.
 
-| Variable | Purpose |
-|---|---|
-| `PORT` | HTTP port (default `4242`) |
-| `NOYAU_DATA_DIR` | Where Noyau keeps its data (default `./.data`) |
-| `NOYAU_WORKSPACE_ROOT` | Folder that contains your projects (default `~/projects`) |
-| `NOYAU_TOKEN` | Access token required by the API and the web app |
-| `NOYAU_HTTPS_PORT`, `NOYAU_TLS_CERT`, `NOYAU_TLS_KEY` | Serve HTTPS with your own certificate |
-| `NOYAU_ENABLED_MODULES`, `NOYAU_DISABLED_MODULES` | Comma-separated optional plugins to turn on or off |
-| `NOYAU_PUSH_SUBJECT` | Contact (`mailto:` or URL) sent with web push notifications |
-| `NOYAU_LLM_PROXY_URL` | Optional OpenAI-compatible endpoint (a local model works) for small helpers: question detection, recaps, task auto-close |
+**Noyau Home** (coming soon) is an optional paid relay for secure remote access without a VPN or open ports. It helps fund development; you can always use your own VPN or reverse proxy instead. [Pricing](https://getnoyau.com/pricing/)
 
-## Development
+## Documentation and community
 
-```bash
-npm ci --include=dev
-npm run dev          # server with auto reload
-npm test             # unit tests (node --test)
-npm run build        # client build into dist/
-npm run build:demo   # static demo (fictional data, no server) into dist-demo/
-npx playwright test  # browser tests
-```
-
-| Folder | Content |
-|---|---|
-| `server/` | Express + WebSocket API and services (tmux, transcripts, quotas, accounts, memory, workflows, browser preview, vault, files, tasks), with `*.test.js` next to each service |
-| `shared/` | Pure logic shared by client and server |
-| `src/` | React interface (Vite); translations in `src/locales/` (`en`, `es`, `de`); demo data in `src/demo/` |
-| `bin/` | The `noyau` CLI (`start`, `service`, `connect`, `workflow`, `thread`, `doctor`, `update`) |
-| `packaging/` | Homebrew formula, Winget manifest, and AUR `PKGBUILD` |
-| `scripts/` | Agent command-line tools (`noyau-agent`, `noyau-file`, `noyau-todo`, `noyau-knowledge`), installers & builds |
-| `android/`, `ios/`, `desktop/` | Mobile and desktop apps |
-| `e2e/`, `test/` | Browser and cross-cutting tests |
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md) before opening a pull request. Questions: [contact@getnoyau.com](mailto:contact@getnoyau.com).
+- [Documentation](https://getnoyau.com/docs/)
+- [Releases](https://github.com/gniax/noyau/releases)
+- [Report a bug or request a feature](https://github.com/gniax/noyau/issues)
+- [Contributing](CONTRIBUTING.md), including the development setup and project layout
+- [Security](SECURITY.md)
 
 ## License
 
