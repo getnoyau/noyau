@@ -217,7 +217,7 @@ test("référencement : canonique, hreflang, image de partage, sitemap, robots, 
 test("politique de confidentialité, sans la consigne interne", async ({ page }) => {
   await page.goto(`${site}/privacy/`);
   await expect(page.locator("h1")).toContainText("Privacy policy");
-  await expect(page.locator("main")).toContainText("Data we collect");
+  await expect(page.locator("main")).toContainText("The Noyau software (free, self-hosted)");
   await expect(page.locator("main")).not.toContainText("À publier sur");
   expect(await audit(page, "main")).toEqual([]);
 });
