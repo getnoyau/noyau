@@ -22,3 +22,9 @@ test("restricted site blocks other pages for unknown IPs", async () => {
   assert.equal((await call("/docs/", "198.51.100.1")).status, 200);
   assert.equal((await call("/docs/", "203.0.113.9", "")).status, 200);
 });
+
+test("www redirects permanently to the apex domain, keeping path and query", async () => {
+  const res = await onRequest({ request: new Request("https://www.getnoyau.com/fr/docs/?q=1"), env: {}, next: async () => new Response("ok") });
+  assert.equal(res.status, 301);
+  assert.equal(res.headers.get("location"), "https://getnoyau.com/fr/docs/?q=1");
+});
