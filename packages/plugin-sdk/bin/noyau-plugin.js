@@ -16,7 +16,9 @@ function check() {
   let raw;
   try { raw = JSON.parse(fs.readFileSync(path.join(dir, MANIFEST_FILE), "utf8")); }
   catch (error) { console.error(`${MANIFEST_FILE} illisible : ${error.message}`); process.exit(1); }
-  const { ok, errors, warnings, manifest } = validateManifest(raw);
+  // Local check only: Noyau itself allows the reserved prefix solely for packages of the signed catalogue hosted under getnoyau.
+  const official = flags.official === true || [raw?.homepage, raw?.repository].some((url) => typeof url === "string" && url.startsWith("https://github.com/getnoyau/"));
+  const { ok, errors, warnings, manifest } = validateManifest(raw, { official });
   for (const warning of warnings) console.warn(`attention : ${warning}`);
   if (!ok) { for (const error of errors) console.error(`erreur : ${error}`); process.exit(1); }
   if (manifest.server && !fs.existsSync(path.join(dir, manifest.server))) { console.error(`erreur : ${manifest.server} introuvable.`); process.exit(1); }
@@ -49,6 +51,6 @@ if (command === "validate") {
     console.log(JSON.stringify(result, null, 2));
   }
 } else {
-  console.log("Usage : noyau-plugin validate|pack|dev [dossier] [--out=fichier.tgz] [--call=tool:nom --args='{}']");
+  console.log("Usage : noyau-plugin validate|pack|dev [dossier] [--official] [--out=fichier.tgz] [--call=tool:nom --args='{}']");
   process.exit(command ? 1 : 0);
 }
