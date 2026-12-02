@@ -11,7 +11,10 @@ if [ -z "${BASH_VERSION:-}" ]; then
   command -v bash >/dev/null 2>&1 || { echo "Erreur : bash est requis (apt install bash, apk add bash)." >&2; exit 1; }
   if [ -f "$0" ] && [ "$(basename "$0")" = install.sh ]; then exec bash "$0" "$@"; fi
   curl -fsSL "${NOYAU_INSTALL_URL:-https://raw.githubusercontent.com/gniax/noyau/${NOYAU_REF:-main}/scripts/install.sh}" | bash -s -- "$@"
-  exit $?
+  status=$?
+  # Read the rest of the piped script: otherwise the user's curl ends with "curl: (23) Failure writing output".
+  [ -t 0 ] || cat >/dev/null 2>&1 || true
+  exit $status
 fi
 set -euo pipefail
 STARTED_AT=$(date +%s)
