@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Parcours de la démo publique : bascule automatique de compte au quota, puis passage sur un autre moteur en un clic, mémoire commune relue après la bascule,
 // agents qui se délèguent du travail. Tout est fictif et reste en mémoire.
-import { demoEnglish, inEnglish, localized } from "./demo-english.js";
+import { localized } from "./demo-english.js";
 
 const MIN = 60_000;
 export const STORY_SESSION = "demo-helix-api";
@@ -34,11 +34,10 @@ const NOTES_FR = [
 
 // Routes /api/agent-tools/agents/:id/memory* : même mémoire quel que soit le moteur.
 export function createStoryMemory({ now }) {
-  const english = demoEnglish();
-  const NOTES = english ? inEnglish(NOTES_FR) : NOTES_FR;
+  const NOTES = localized(NOTES_FR);
   const notes = NOTES.join("\n\n");
   const at = (minutes) => new Date(now - minutes * MIN).toISOString();
-  const handoff = english ? `# Shared memory\n\n${notes}\n\n## Last handoff (claude → codex)\n${inEnglish("Reprendre /v2/sources, tests puis documentation.")}` : `# Mémoire commune\n\n${notes}\n\n## Dernière passation (claude → codex)\nReprendre /v2/sources, tests puis documentation.`;
+  const handoff = `# ${localized("Mémoire commune")}\n\n${notes}\n\n## ${localized("Dernière passation (claude → codex)")}\n${localized("Reprendre /v2/sources, tests puis documentation.")}`;
   const memory = { notes, text: handoff, revision: 3 };
   const list = { active: NOTES.map((text, index) => ({ id: `n${index + 1}`, text, createdAt: at(94 - index * 18) })), archived: [] };
   const versions = [

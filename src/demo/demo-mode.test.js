@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createDemoRouter, demoHeavy, demoRequested, heavyDemoData } from "./demo-mode.js";
 import { demoData } from "./demo-data.js";
+import { DEMO_TABLES, inEnglish } from "./demo-english.js";
 
 const memory = () => { const map = new Map(); return { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => map.set(k, v), removeItem: (k) => map.delete(k) }; };
 
@@ -208,4 +209,19 @@ test("router serves Orbit tracking boards and records a decision", () => {
   assert.equal(route("GET", "/api/projects/orbit/tracking").waiting.length, 2);
   assert.equal(route("GET", "/api/projects/orbit/tracking/launch").items.find((item) => item.id === "pricing").decision.value, "go");
   assert.deepEqual(route("GET", "/api/projects/atlas/tracking"), {});
+});
+
+test("demo content is translated into every UI language, not left in English", () => {
+  const english = Object.keys(DEMO_TABLES.en);
+  for (const language of ["es", "de"]) {
+    const table = DEMO_TABLES[language];
+    assert.deepEqual(english.filter((key) => !Object.hasOwn(table, key)), [], `${language}: missing demo strings`);
+    assert.deepEqual(Object.keys(table).filter((key) => !Object.hasOwn(DEMO_TABLES.en, key)), [], `${language}: unknown demo strings`);
+    for (const key of english) assert.ok(table[key].trim(), `${language}: empty value for ${key}`);
+  }
+  const descriptions = (language) => inEnglish(demoData(0).projects, language).map((project) => project.description);
+  assert.deepEqual(descriptions("en"), ["Booking mobile app", "SaaS website and dashboard", "Data pipeline and API", "Marketing and content"]);
+  assert.deepEqual(descriptions("es"), ["App móvil de reservas", "Web y panel SaaS", "Pipeline de datos y API", "Marketing y contenidos"]);
+  assert.deepEqual(descriptions("de"), ["Mobile Buchungs-App", "SaaS-Website und Dashboard", "Datenpipeline und API", "Marketing und Inhalte"]);
+  assert.equal(inEnglish("Texte absent", "es"), "Texte absent");
 });

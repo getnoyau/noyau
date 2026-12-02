@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Démo de l'Administration : une petite installation familiale (Alex, Sam, Lou suspendue, Orbit à valider).
-import { demoEnglish } from "./demo-english.js";
+import { localized } from "./demo-english.js";
 import packageInfo from "../../package.json" with { type: "json" };
 const RUNNING_VERSION = packageInfo.version;
 const DAY = 86_400_000;
@@ -81,10 +81,9 @@ const exposureView = () => ({
   security: [{ id: "scope", level: "ok", text: "Accessible seulement aux appareils de ton VPN.", fix: null }],
 });
 
-const plugin = (item) => ({ ...item, version: "1.0.0", description: demoEnglish() ? `${item.name}, built into Noyau.` : `${item.name}, intégré à Noyau.`, author: { name: "Noyau" }, license: "AGPL-3.0-only", icon: svg, kind: "bundled", verified: true, featured: false, installed: true, availability: "members", compatible: true, noyau: ">=0.228.0", permissions: [] });
+const plugin = (item) => ({ ...item, version: "1.0.0", description: localized("{0}, intégré à Noyau.").replace("{0}", item.name), author: { name: "Noyau" }, license: "AGPL-3.0-only", icon: svg, kind: "bundled", verified: true, featured: false, installed: true, availability: "members", compatible: true, noyau: ">=0.228.0", permissions: [] });
 
 // Répond aux routes d'administration ; undefined = route inconnue, laissée au reste de la démo.
-const SHARE_LABELS = { Recettes: "Recipes", Courses: "Groceries", "Plan de lancement Atlas": "Atlas launch plan", Famille: "Family", "Voyage à Lisbonne": "Lisbon trip" };
 
 export function adminDemo(state, method, url, body = {}, now = () => Date.now()) {
   const { pathname, searchParams } = new URL(url, "http://demo.local");
@@ -118,7 +117,7 @@ export function adminDemo(state, method, url, body = {}, now = () => Date.now())
   if (pathname === "/api/shares" || pathname === "/api/shares/leave") {
     if (method === "DELETE") admin.shares = admin.shares.map((share) => (share.key === body.key && share.ownerId === "demo" ? { ...share, users: share.users.filter((item) => item.id !== body.userId) } : share)).filter((share) => share.users.length);
     if (pathname === "/api/shares/leave") admin.shares = admin.shares.map((share) => (share.key === body.key ? { ...share, users: share.users.filter((item) => item.id !== "demo") } : share));
-    const en = demoEnglish(), label = (text) => (en ? SHARE_LABELS[text] || text : text);
+    const label = (text) => localized(text);
     const nameOf = (id) => admin.users.find((item) => item.id === id)?.name || id;
     const byMe = admin.shares.filter((share) => share.ownerId === "demo").map((share) => ({ ...share, label: label(share.label), users: share.users.map((item) => ({ ...item, name: item.id === "*" ? undefined : nameOf(item.id) })) }));
     const withMe = admin.shares.filter((share) => share.ownerId !== "demo").flatMap((share) => share.users.filter((item) => item.id === "demo").map((grant) => ({ kind: share.kind, key: share.key, label: label(share.label), access: grant.access, ownerId: share.ownerId, ownerName: nameOf(share.ownerId) })));
