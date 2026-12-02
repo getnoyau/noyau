@@ -137,7 +137,7 @@ thead th{color:var(--muted);font-weight:600;font-size:12px;text-transform:upperc
 .sc-pane.on{opacity:1;visibility:visible;transform:none;transition:opacity .55s ease,transform .8s cubic-bezier(.2,.8,.2,1),visibility 0s}
 .sc-frame .sc-pane :is(img,video){display:block;width:100%;height:auto;aspect-ratio:16/10;object-fit:cover;background:#0a0d0c}
 .sc-phone{transition:opacity .5s ease,transform .6s cubic-bezier(.2,.8,.2,1)}
-.showcase[data-on=phone] .sc-phone{opacity:0;transform:translateY(24px);pointer-events:none}
+.showcase[data-on=phone] .sc-phone,.showcase.no-phone .sc-phone{opacity:0;transform:translateY(24px);pointer-events:none}
 .sc-frame{position:relative}
 .sc-ctl{position:absolute;left:14px;bottom:14px;z-index:3;display:none;align-items:center;gap:2px;padding:4px 12px 4px 4px;border-radius:999px;background:rgba(8,11,10,.8);border:1px solid rgba(255,255,255,.14);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:#eef3ef;box-shadow:0 10px 30px rgba(0,0,0,.35)}
 .showcase.clipmode .sc-ctl{display:flex}

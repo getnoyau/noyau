@@ -289,6 +289,12 @@ test("vitrine : clips animés au bureau", async ({ page }) => {
   await expect.poll(() => home.evaluate((v) => v.paused)).toBe(true);
   await expect.poll(() => page.locator("#sc-pane-note video").evaluate((v) => v.currentTime), { timeout: 8000 }).toBeGreaterThan(0.3);
   expect(await audit(page, ".showcase")).toEqual([]);
+  // "And much more" has no phone capture: the empty phone frame steps aside.
+  await page.locator("#sc-tab-more").click();
+  await expect(page.locator(".showcase")).toHaveClass(/no-phone/);
+  await expect.poll(() => page.locator(".sc-phone").evaluate((el) => getComputedStyle(el).opacity), { timeout: 3000 }).toBe("0");
+  await page.locator("#sc-tab-note").click();
+  await expect(page.locator(".showcase")).not.toHaveClass(/no-phone/);
   // A picked tab still chains to the next clip when it ends, and the seek bar starts over even after being clicked.
   const seek = ctl.locator("input");
   await seek.click({ position: { x: 150, y: 18 } });

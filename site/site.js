@@ -203,6 +203,8 @@
       tabs.forEach(function (tab, i) { tab.setAttribute("aria-selected", i === index ? "true" : "false"); tab.tabIndex = i === index ? 0 : -1; });
       $$(".sc-pane", box).forEach(function (pane) { pane.classList.toggle("on", pane.id === "sc-pane-" + key || pane.getAttribute("data-pane") === key); });
       box.setAttribute("data-on", key);
+      // A tab without a phone capture hides the phone frame instead of leaving it empty.
+      box.classList.toggle("no-phone", !$('.sc-phone [data-pane="' + key + '"]', box));
       box.classList.remove("paused");
       if (focus) tabs[index].focus();
       var v = $("#sc-pane-" + key + " video", box);
