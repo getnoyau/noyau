@@ -43,6 +43,9 @@ test("fenêtres plein écran sous la barre d'état de l'iPhone", async ({ page }
   await expect(page.locator(".terminal-page .agent-chat-actions")).toBeVisible();
   await page.locator(".terminal-toolbar").getByRole("button", { name: "Fichiers du projet", exact: true }).click();
   await expect(page.locator(".agent-project-files-modal")).toBeVisible();
+  await page.waitForTimeout(350);
+  // Plein écran au téléphone : ni bande vide à droite, ni espace au-dessus.
+  expect(await page.locator(".agent-project-files-modal").boundingBox()).toMatchObject({ x: 0, y: 0, width: 390, height: 844 });
   await noButtonUnderStatusBar(page, "fichiers");
 
   // Pages sans barre du haut : Notes, Partages, Carte, Réglages.

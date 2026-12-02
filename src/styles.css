@@ -5915,7 +5915,8 @@ html.native-platform, html.native-platform body { overscroll-behavior-y: none; b
 .file-type-icon[data-file-icon="archive"], .file-type-icon[data-file-icon="folder"] { color: #d9ba79; }
 .file-type-icon[data-file-icon="code"] { color: #9fd59c; }
 .project-file-icon { display: inline-flex; align-items: center; justify-content: center; }
-.agent-project-files-modal { width: min(680px, calc(100vw - 24px)); max-height: min(80vh, 800px); overflow-y: auto; }
+/* Desktop only: on phones the modal is full screen (phone="full"), these bounds left a gap on the right and above. */
+@media (min-width: 760px) { .agent-project-files-modal { width: min(680px, calc(100vw - 24px)); max-height: min(80vh, 800px); overflow-y: auto; } }
 .agent-project-files-modal .project-files { margin-top: 8px; }
 .todo-card-menu-trigger { width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 7px; background: transparent; color: var(--muted,#859688); cursor: pointer; }
 .todo-card-menu-trigger:hover, .todo-card-menu-trigger[aria-expanded="true"] { background: #ffffff14; color: var(--text,#eff5ee); }
