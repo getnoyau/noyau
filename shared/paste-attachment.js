@@ -22,9 +22,10 @@ function extensionFor(text) {
   return "txt";
 }
 
-export function pasteFileName(text, date = new Date()) {
+// prefix: the UI language's word ("paste" in English), so the file name matches the person's language.
+export function pasteFileName(text, date = new Date(), prefix = "collage") {
   const pad = (value) => String(value).padStart(2, "0");
-  return `collage-${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}.${extensionFor(text)}`;
+  return `${String(prefix).normalize("NFD").replace(/[^\w-]+/g, "") || "collage"}-${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}.${extensionFor(text)}`;
 }
 
 export function pasteSummary(text) {

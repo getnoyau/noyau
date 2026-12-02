@@ -18,6 +18,8 @@ test("nom de fichier et extension devinée", () => {
   const date = new Date(2026, 10, 26, 9, 5, 7);
   assert.equal(pasteFileName('{"a": 1}', date), "collage-20261126-090507.json");
   assert.equal(pasteFileName("<!DOCTYPE html><p>", date), "collage-20261126-090507.html");
+  assert.equal(pasteFileName("hello", date, "paste"), "paste-20261126-090507.txt");
+  assert.equal(pasteFileName("hello", date, "eingefügt ../"), "eingefugt-20261126-090507.txt");
   assert.equal(pasteFileName(Array.from({ length: 6 }, (_, i) => `2026-11-26 10:0${i} INFO ok`).join("\n"), date), "collage-20261126-090507.log");
   assert.equal(pasteFileName("diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@", date), "collage-20261126-090507.diff");
   assert.equal(pasteFileName("{pas du json", date), "collage-20261126-090507.txt");

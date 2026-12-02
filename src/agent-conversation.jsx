@@ -1758,7 +1758,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
             inlinePaste.current = false;
             if (decision !== "attach") return;
             e.preventDefault();
-            addFiles([new File([text], pasteFileName(text), { type: "text/plain" })], { pasted: pasteSummary(text) });
+            addFiles([new File([text], pasteFileName(text, new Date(), tr("collage")), { type: "text/plain" })], { pasted: pasteSummary(text) });
           }}
           placeholder={delegating ? tr("Demande à confier à un nouvel agent, créé par {0}…", session.name) : nextPrompt ? nextPrompt.text : tr("Écrire à {0}…", session.name)}
           aria-label={tr("Message à l’agent")}

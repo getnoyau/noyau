@@ -65,7 +65,7 @@ export function ShareSheet({ share, sessions = [], projects = [], recent = {}, a
       }
       if (textAttached) {
         setSending({ done: uploads.length, total: steps });
-        const form = new FormData(); form.append("file", new File([share.text], pasteFileName(share.text), { type: "text/plain" })); form.append("sessionId", chosen);
+        const form = new FormData(); form.append("file", new File([share.text], pasteFileName(share.text, new Date(), tr("collage")), { type: "text/plain" })); form.append("sessionId", chosen);
         const result = await api("/api/uploads/file", { method: "POST", body: form });
         attachments.push({ name: result.name, path: result.path });
       }
