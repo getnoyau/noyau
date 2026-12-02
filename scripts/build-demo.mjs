@@ -22,6 +22,13 @@ if (vite.status !== 0) process.exit(vite.status || 1);
 // (même exclusion que l'export public), applis mobiles éventuellement déposées.
 for (const rel of ["sw.js", "courses", "native-home-ca.cer", "backgrounds/castle-4k.webp"]) fs.rmSync(path.join(out, rel), { recursive: true, force: true });
 for (const name of fs.readdirSync(out)) if (/\.(apk|aab|ipa)$/i.test(name)) fs.rmSync(path.join(out, name), { force: true });
+// Public demo: English by default (search engines included), never the visitor's browser language;
+// links from getnoyau.com pass the site language as ?lang=.
+const indexFile = path.join(out, "index.html");
+const description = "Try Noyau in your browser: a live demo with sample agents, projects and tasks. No install, no account.";
+fs.writeFileSync(indexFile, fs.readFileSync(indexFile, "utf8")
+  .replace(/<html lang="[a-z]+"/, '<html lang="en" data-default-lang="en"')
+  .replace("<title>Noyau</title>", `<title>Noyau demo: Open WebUI for AI agents</title>\n    <meta name="description" content="${description}" />`));
 // Pages sert 404.html pour une adresse inconnue : même application.
 fs.copyFileSync(path.join(out, "index.html"), path.join(out, "404.html"));
 fs.writeFileSync(path.join(out, ".nojekyll"), "");

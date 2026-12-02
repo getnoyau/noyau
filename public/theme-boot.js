@@ -15,7 +15,9 @@ try {
 try {
   var tables = JSON.parse((document.querySelector('meta[name="noyau-language-tables"]') || {}).content || "{}");
   var known = ["fr", "en", "es", "de"];
-  var lang = localStorage.getItem("noyau:lang");
+  var asked = new URLSearchParams(location.search).get("lang");
+  var lang = known.indexOf(asked) >= 0 ? asked : localStorage.getItem("noyau:lang");
+  if (known.indexOf(lang) < 0 && known.indexOf(root.dataset.defaultLang) >= 0) lang = root.dataset.defaultLang;
   if (known.indexOf(lang) < 0) lang = (navigator.languages || [navigator.language]).map(function (tag) { return String(tag || "").toLowerCase().split("-")[0]; }).filter(function (id) { return known.indexOf(id) >= 0; })[0] || "en";
   // Le pré-démarrage (index.html) affiche son étape dans cette langue, en CSS.
   root.dataset.bootLang = lang;

@@ -95,7 +95,7 @@ function page({ c, key, title, description, body, preload = "", main = "", schem
   const isCurrent = (target) => (key ? url(key, c.lang) : null) && (target === "docs" ? url(key, c.lang).startsWith(url("docs", c.lang)) : url(key, c.lang).startsWith(url(target, c.lang)));
   const links = [["features", c.nav.features], ["personal", c.nav.personal], ["pricing", c.nav.pricing], ["docs", c.nav.docs]]
     .map(([target, label]) => `<a href="${url(target, c.lang)}"${isCurrent(target) ? ' aria-current="page"' : ""}${fallback(target, c.lang) ? ' hreflang="en"' : ""}>${esc(label)}</a>`).join("")
-    + `<a href="${DEMO}?tour=1">${esc(c.nav.demo)}</a>`;
+    + `<a href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(c.nav.demo)}</a>`;
   const langList = versions.map(([lang, href]) => `<a href="${href}" hreflang="${lang}" lang="${lang}"${lang === c.lang ? ' aria-current="true"' : ""}>${esc(COPY[lang].name)}</a>`);
   const versionMap = Object.fromEntries(versions);
   const footLangList = LANGS.map((lang) => {
@@ -158,7 +158,7 @@ ${body}
 </main>
 <footer><div class="wrap">
 <div class="foot-brand"><a class="brand" href="${url("home", c.lang)}">${logo}<span>Noyau</span></a><p>${esc(f.tagline)}</p><p class="small">${esc(f.notrack)}</p></div>
-<nav aria-label="${esc(f.product)}"><h2>${esc(f.product)}</h2><a href="${url("features", c.lang)}">${esc(c.nav.features)}</a><a href="${url("personal", c.lang)}">${esc(c.nav.personal)}</a><a href="${url("compare", c.lang)}">${esc(SEO_COPY[c.lang].navCompare)}</a><a href="${url("usecases", c.lang)}">${esc(SEO_COPY[c.lang].navUsecases)}</a><a href="${url("pricing", c.lang)}">${esc(c.nav.pricing)}</a><a href="${url("download", c.lang)}">${esc(c.nav.download)}</a>${pageLink("mobile", c, f.mobile)}${pageLink("changelog", c, f.changelog)}<a href="${DEMO}?tour=1">${esc(c.nav.demo)}</a></nav>
+<nav aria-label="${esc(f.product)}"><h2>${esc(f.product)}</h2><a href="${url("features", c.lang)}">${esc(c.nav.features)}</a><a href="${url("personal", c.lang)}">${esc(c.nav.personal)}</a><a href="${url("compare", c.lang)}">${esc(SEO_COPY[c.lang].navCompare)}</a><a href="${url("usecases", c.lang)}">${esc(SEO_COPY[c.lang].navUsecases)}</a><a href="${url("pricing", c.lang)}">${esc(c.nav.pricing)}</a><a href="${url("download", c.lang)}">${esc(c.nav.download)}</a>${pageLink("mobile", c, f.mobile)}${pageLink("changelog", c, f.changelog)}<a href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(c.nav.demo)}</a></nav>
 <nav aria-label="${esc(f.resources)}"><h2>${esc(f.resources)}</h2>${pageLink("docs", c, c.nav.docs)}${pageLink("doc-install", c, f.install)}${pageLink("doc-faq", c, f.faq)}${pageLink("doc-why-noyau", c, f.why)}${pageLink("doc-api", c, "API · MCP")}</nav>
 <nav aria-label="${esc(f.community)}"><h2>${esc(f.community)}</h2><a href="${REPO}">${esc(f.github)}</a>${pageLink("doc-contributing", c, f.contributing)}<a href="${REPO}/issues">${esc(f.issues)}</a><a href="mailto:${CONTACT}">${esc(f.contact)}</a></nav>
 <nav aria-label="${esc(f.legal)}"><h2>${esc(f.legal)}</h2><a href="/legal/">${esc(f.notice)}</a><a href="/terms/">${esc(f.terms)}</a><a href="/privacy/">${esc(f.privacy)}</a><a href="/support/">${esc(f.support)}</a><a href="${REPO}/blob/main/LICENSE">${esc(f.licence)}</a><a href="${REPO}/blob/main/COMMERCIAL.md">${esc(f.commercial)}</a><a href="${REPO}/blob/main/TRADEMARK.md">${esc(f.trademark)}</a></nav>
@@ -378,7 +378,7 @@ ${rows.map(([label, ...cells]) => `<tr><th scope="row">${esc(label)}</th>${cells
 </tbody></table></div>`;
   const extra = h.compare.rows.slice(HOME_ROWS);
   const faq = h.faq.items.map(([question, answer]) => `<details><summary>${esc(question)}</summary><p>${esc(answer)}</p></details>`).join("\n");
-  const demo = (label) => `<a class="btn primary" href="${DEMO}?tour=1">${esc(label)}</a>`;
+  const demo = (label) => `<a class="btn primary" href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(label)}</a>`;
   const body = `<section class="hero home-hero"><div class="hero-grid" aria-hidden="true"></div>${tiles("hero-tiles")}<div class="wrap">
 ${hero(h.hero, `${demo(h.hero.tour)}<a class="btn" href="#install">${esc(h.hero.install)}</a>`)}
 <ul class="proof">${proof}</ul>
@@ -427,7 +427,7 @@ function featuresIndex(c) {
     const p = f.pages[key];
     return `<a class="card feature-card" href="${url(`feature-${key}`, c.lang)}"><div class="thumb${p.heroPhone ? " phone" : ""}">${shot(shotName(p.clip || p.hero || "quota", c.lang), "")}</div><div class="feature-card-text"><p class="tag">${esc(p.tag)}</p><h2>${esc(p.title)}</h2><p>${esc(p.summary)}</p></div></a>`;
   }).join("\n");
-  const actions = `<a class="btn primary" href="${DEMO}?tour=1">${esc(f.cta.tour)}</a><a class="btn" href="${url("download", c.lang)}">${esc(f.cta.download)}</a>`;
+  const actions = `<a class="btn primary" href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(f.cta.tour)}</a><a class="btn" href="${url("download", c.lang)}">${esc(f.cta.download)}</a>`;
   const body = `<section class="hero"><div class="wrap">
 ${hero(f.hero, actions)}
 <p class="note">${esc(f.demo)}</p>
@@ -457,7 +457,7 @@ ${side}
 <p class="crumbs"><a href="${url("features", c.lang)}">${esc(c.nav.features)}</a> › ${esc(p.tag)}</p>
 <h1>${esc(p.title)}</h1>
 <p class="lead">${esc(p.lead)}</p>
-<div class="actions"><a class="btn primary" href="${DEMO}?tour=1">${esc(f.cta.tour)}</a><a class="btn" href="${url("download", c.lang)}">${esc(f.cta.download)}</a></div>
+<div class="actions"><a class="btn primary" href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(f.cta.tour)}</a><a class="btn" href="${url("download", c.lang)}">${esc(f.cta.download)}</a></div>
 <div class="feature-media${p.heroPhone ? " is-phone" : ""}">${visual}</div>
 </div></section>
 <section class="tight"><div class="wrap">
@@ -583,7 +583,7 @@ function mobile(c) {
   const m = c.mobile;
   const steps = (os) => `<article class="card"><h3>${esc(os.name)}</h3><ol class="numbered">${os.steps.map((step) => `<li>${esc(step)}</li>`).join("")}</ol></article>`;
   const body = `<section class="hero split-hero"><div class="wrap">
-<div>${hero(m.hero, `<a class="btn primary" href="#pwa">${esc(m.pwa.title)}</a><a class="btn" href="${DEMO}?tour=1">${esc(m.tour)}</a>`)}</div>
+<div>${hero(m.hero, `<a class="btn primary" href="#pwa">${esc(m.pwa.title)}</a><a class="btn" href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(m.tour)}</a>`)}</div>
 <div class="shot phone">${shot(shotName("phone", c.lang), m.hero.title, ' fetchpriority="high"')}</div>
 </div></section>
 <section class="band"><div class="wrap">
@@ -678,7 +678,7 @@ function compareHub(c) {
 <h2>${esc(s.faqTitle)}</h2>
 <div class="geo-qa">${qa}</div>
 </div></section>
-${cta(c.home.cta, `<a class="btn primary" href="${DEMO}?tour=1">${esc(c.home.cta.tour)}</a><a class="btn" href="${url("download", c.lang)}">${esc(c.nav.download)}</a>`)}`;
+${cta(c.home.cta, `<a class="btn primary" href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(c.home.cta.tour)}</a><a class="btn" href="${url("download", c.lang)}">${esc(c.nav.download)}</a>`)}`;
   return page({ c, key: "compare", title: hub.title, description: hub.description, body, schema: { breadcrumbs: [["Noyau", `${SITE}${url("home", c.lang)}`], [s.navCompare, `${SITE}${url("compare", c.lang)}`]], faqItems: hub.faq } });
 }
 
@@ -725,7 +725,7 @@ function usecasesHub(c) {
 <p class="citable">${esc(hub.citable)}</p>
 </div></section>
 <section class="tight"><div class="wrap"><div class="grid">${cards}</div></div></section>
-${cta(c.home.cta, `<a class="btn primary" href="${DEMO}?tour=1">${esc(c.home.cta.tour)}</a><a class="btn" href="${url("compare", c.lang)}">${esc(s.navCompare)}</a>`)}`;
+${cta(c.home.cta, `<a class="btn primary" href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(c.home.cta.tour)}</a><a class="btn" href="${url("compare", c.lang)}">${esc(s.navCompare)}</a>`)}`;
   return page({ c, key: "usecases", title: hub.title, description: hub.description, body, schema: { breadcrumbs: [["Noyau", `${SITE}${url("home", c.lang)}`], [s.navUsecases, `${SITE}${url("usecases", c.lang)}`]] } });
 }
 

@@ -16,9 +16,12 @@ const TABLES = {
   de: () => import("./locales/de.json"),
 };
 
-// Langue choisie sur cet appareil, sinon la première langue connue du navigateur, sinon l'anglais.
-export function detectLanguage(stored, preferred = []) {
+// Langue passée dans l'adresse (?lang=, lien du site), sinon choisie sur cet appareil, sinon la première langue
+// connue du navigateur, sinon l'anglais. La démo publique (data-default-lang) ignore le navigateur.
+export function detectLanguage(stored, preferred = [], { asked = null, fallback = null } = {}) {
+  if (IDS.includes(asked)) return asked;
   if (IDS.includes(stored)) return stored;
+  if (IDS.includes(fallback)) return fallback;
   for (const tag of preferred) {
     const id = String(tag || "").toLowerCase().split("-")[0];
     if (IDS.includes(id)) return id;
@@ -30,7 +33,10 @@ export function currentLanguage() {
   if (typeof window === "undefined") return "fr";
   let stored = null;
   try { stored = localStorage.getItem(STORAGE_KEY); } catch {}
-  return detectLanguage(stored, navigator.languages?.length ? navigator.languages : [navigator.language]);
+  const asked = new URLSearchParams(location.search).get("lang");
+  // A language picked on getnoyau.com sticks for the rest of the visit.
+  if (IDS.includes(asked) && asked !== stored) try { localStorage.setItem(STORAGE_KEY, asked); } catch {}
+  return detectLanguage(stored, navigator.languages?.length ? navigator.languages : [navigator.language], { asked, fallback: document.documentElement.dataset.defaultLang || null });
 }
 
 export const LANGUAGE = currentLanguage();
@@ -66,5 +72,8 @@ export function trCount(count, one, many, ...values) {
 export function setLanguage(next) {
   if (!IDS.includes(next) || next === LANGUAGE) return;
   try { localStorage.setItem(STORAGE_KEY, next); } catch {}
+  // A ?lang= left in the address would override the new choice on reload.
+  const url = new URL(window.location.href);
+  if (url.searchParams.has("lang")) { url.searchParams.delete("lang"); window.location.replace(url.href); return; }
   window.location.reload();
 }

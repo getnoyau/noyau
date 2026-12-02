@@ -38,6 +38,13 @@ test("language: saved choice, then the first known browser language, then Englis
   assert.equal(detectLanguage(null, []), "en");
 });
 
+test("language: the site's ?lang= wins, and the public demo defaults to English over the browser", () => {
+  assert.equal(detectLanguage("fr", ["fr-FR"], { asked: "de" }), "de");
+  assert.equal(detectLanguage(null, ["fr-FR"], { fallback: "en" }), "en");
+  assert.equal(detectLanguage("es", ["fr-FR"], { fallback: "en" }), "es");
+  assert.equal(detectLanguage(null, ["fr-FR"], { asked: "xx", fallback: "en" }), "en");
+});
+
 test("plural: French keeps the singular for 0 and 1, the others only for 1", () => {
   assert.equal(isSingular(0, "fr"), true);
   assert.equal(isSingular(1, "fr"), true);
