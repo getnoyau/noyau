@@ -176,33 +176,28 @@ Plugins intégrés : ils gardent leurs fichiers actuels (`groceries.json`, `fina
 |---|---|
 | Installés | Icône, nom, version, source, badge Vérifié / Non vérifié / Intégré, état, disponibilité (admins / membres), interrupteur, menu : Réglages, Permissions, Mettre à jour, Désinstaller, Journal. |
 | Catalogue | Registre officiel (et registres ajoutés par l'admin) : recherche, catégories, fiche avec captures, permissions, licence, versions. |
-| Installer depuis… | URL Git https + ref, archive `.tgz`, dossier sur le serveur (lot 2) ; `owner/slug[@version]` avec le registre (lot 3). Aperçu d'abord (rien n'est lancé), puis confirmation avec les permissions cochées. |
+| Installer depuis… | Catalogue Noyau (par défaut), URL Git https + ref, archive `.tgz`, dossier sur le serveur. Aperçu d'abord (rien n'est lancé), puis confirmation avec les permissions cochées. |
 
 Écran d'installation : résumé, permissions en clair, avertissement si non vérifié, case « J'accepte », bouton Installer. Les membres ne voient que les plugins `members` activés, sans rien pouvoir installer.
 
-## Registre communautaire
+## Catalogue communautaire
 
-Contenu préparé dans `registry/` (aucun dépôt créé, rien publié) :
+Dépôt public [getnoyau/noyau-plugins](https://github.com/getnoyau/noyau-plugins), généré depuis `plugin-kit/registry/` par `node scripts/publish-plugin-kit.mjs registry --out <clone>`. Les fiches `plugins/` et l'index signé appartiennent au dépôt public : la synchronisation ne les écrase jamais.
 
 ```
-registry/
-  README.md                       comment proposer un plugin
-  index.json                      généré : id → versions [{version, source, sha256, noyau, permissions, publishedAt}]
-  index.json.sig                  signature ed25519 de index.json (clé du registre)
-  plugins/<id>/plugin.json        fiche : dépôt source, mainteneurs, catégories
-  plugins/<id>/versions/<v>.json  version : tag Git, commit, sha256 de l'archive
-  schemas/                        noyau-plugin-1.json, registry-entry.json
-  scripts/validate.mjs            manifest, licence SPDX/OSI, taille, fichiers interdits, permissions
-  scripts/build-index.mjs         reconstruit et signe index.json
-  .github/workflows/validate.yml  CI sur chaque PR
-  .github/PULL_REQUEST_TEMPLATE.md
+plugins/<id>/plugin.json         fiche : nom, description, dépôt, mainteneurs, catégories, raison de chaque hôte réseau
+plugins/<id>/versions/<v>.json   version : commit complet, licence, plage Noyau, permissions, date
+index.json + index.json.sig      généré par la CI après fusion, signé Ed25519
+keys/registry.pub                clé publique, identique à server/plugin-registry-key.js
+scripts/validate.mjs             CI des PR (scripts de main, jamais ceux de la PR)
+scripts/build-index.mjs          reconstruit, signe et vérifie l'index
 ```
 
-- Noyau télécharge l'archive du commit indiqué, vérifie le sha256 de `index.json`, et `index.json` contre la clé publique du registre embarquée dans Noyau. Échec = refus, pas d'avertissement contournable pour le registre officiel.
-- Vérification en place (`server/plugin-registry.js`, pas encore branchée sur une route ni sur un catalogue) : signature Ed25519 de `index.json` vérifiée sur ses octets exacts, entrée `{version, source: {git, commit}}` avec empreinte de commit complète obligatoire, récupération de ce seul commit (`git fetch <url> <sha>`), refus si `HEAD` diffère, refus si l'id ou la version du manifest ne correspondent pas à l'entrée.
-- Clé du registre : `server/plugin-registry-key.js` contient `REGISTRY_PUBLIC_KEY = null` tant que la paire n'existe pas ; toute installation depuis le registre est alors refusée. Le fondateur génère la paire hors du dépôt (`openssl genpkey -algorithm ed25519 -out registry.key` puis `openssl pkey -in registry.key -pubout`), garde la clé privée hors ligne (secret de la CI du registre uniquement) et colle seulement la clé publique PEM dans ce fichier. Aucune clé privée n'est générée ni versionnée dans Noyau.
-- La CI refuse : manifest invalide, licence non OSI, permission inconnue, `network:*` sans justification, binaires, fichiers au-dessus de 5 Mo, code minifié non accompagné de sa source.
-- Mise à jour : Noyau compare la version installée à l'index (au plus une fois par jour) et propose la mise à jour, jamais automatique si les permissions changent.
+- **Installation** : Administration > Plugins > Installer > Catalogue Noyau (`GET /api/plugins/registry`, puis aperçu `{kind:"registry", id}`). Noyau télécharge `index.json` et sa signature depuis `raw.githubusercontent.com` (sans redirection, 5 Mo maximum), vérifie la signature sur les octets exacts, récupère le seul commit épinglé et refuse si l'id ou la version du manifest diffèrent. Un plugin du catalogue est affiché « Vérifié ».
+- **Préfixe `noyau-`** : réservé aux plugins du catalogue hébergés sous `github.com/getnoyau`.
+- **Clé** : la clé privée est dans le coffre (`NOYAU_PLUGIN_REGISTRY_KEY`) et dans le secret `REGISTRY_SIGNING_KEY` du dépôt du catalogue ; les PR venant de forks n'y ont jamais accès. Changer de clé impose une version de Noyau qui embarque la nouvelle clé publique.
+- **CI des PR** : seuls les mainteneurs listés modifient une fiche ; une version publiée est immuable (`"yanked": true` pour la retirer) ; manifest valide et identique à la fiche ; licence OSI ; pas de binaire ni de code minifié ; 5 Mo par fichier, 20 Mo au total ; chaque `network:<hôte>` justifié. Le code du plugin n'est jamais exécuté.
+- **Dépôts associés** : [noyau-plugin-template](https://github.com/getnoyau/noyau-plugin-template) (`plugin-kit/template/`) et [noyau-plugin-sdk](https://github.com/getnoyau/noyau-plugin-sdk) (`packages/plugin-sdk/` + `plugin-kit/sdk/`, validateur du manifest intégré). `test/plugin-kit.test.js` génère les trois dépôts et lance leurs propres tests.
 
 ## SDK et doc
 

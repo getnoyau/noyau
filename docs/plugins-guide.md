@@ -133,4 +133,10 @@ Une nouvelle version s'installe de la même façon ; l'ancienne est retirée une
 
 ## 7. Publier
 
-Le registre communautaire (lot 3) n'existe pas encore. En attendant, partagez le dépôt Git ou l'archive `.tgz`.
+Le plus simple est de partir de [noyau-plugin-template](https://github.com/getnoyau/noyau-plugin-template) (bouton « Use this template »).
+
+1. Poussez un commit de votre dépôt public et copiez son empreinte complète (40 caractères).
+2. Ouvrez une PR sur [getnoyau/noyau-plugins](https://github.com/getnoyau/noyau-plugins) qui ajoute `plugins/<id>/plugin.json` et `plugins/<id>/versions/<version>.json` (format dans son README).
+3. La CI vérifie le paquet à ce commit, sans l'exécuter ; un mainteneur relit le code et les permissions, puis fusionne. L'index signé est republié et le plugin apparaît dans Administration > Plugins > Installer > Catalogue Noyau.
+
+Pour une nouvelle version, ajoutez un fichier sous `versions/` ; les versions publiées ne changent plus. Hors catalogue, le dépôt Git ou l'archive `.tgz` s'installent toujours directement.
