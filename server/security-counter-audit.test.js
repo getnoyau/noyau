@@ -61,5 +61,5 @@ test("installation de plugin Git : bloque les cibles SSRF locales, privées et r
     () => validateGitRemoteUrl("https://rebind.example.com/plugin.git", async () => [{ address: "127.0.0.1", family: 4 }]),
     /interdit/i,
   );
-  await assert.doesNotReject(() => validateGitRemoteUrl("https://github.com/gniax/noyau-plugin.git", publicLookup));
+  await assert.doesNotReject(() => validateGitRemoteUrl("https://github.com/acme/noyau-plugin.git", publicLookup));
 });

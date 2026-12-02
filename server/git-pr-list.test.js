@@ -35,13 +35,13 @@ test("GET /git/prs names the repo it searched, and says why it could not", async
   let failure = null;
   let repoCalls = 0;
   const gh = async (_cwd, args) => {
-    if (args[0] === "repo") { repoCalls += 1; return "gniax/noyau-private\n"; }
+    if (args[0] === "repo") { repoCalls += 1; return "acme/shop\n"; }
     if (failure) throw failure;
     return "[]";
   };
   const api = await serve(gh);
   try {
-    assert.deepEqual((await api.get("/api/sessions/s1/git/prs?state=open")).body, { prs: [], repo: "gniax/noyau-private" });
+    assert.deepEqual((await api.get("/api/sessions/s1/git/prs?state=open")).body, { prs: [], repo: "acme/shop" });
     await api.get("/api/sessions/s1/git/prs?state=all");
     assert.equal(repoCalls, 1, "the repo name is cached per folder");
     failure = new Error("no git remotes found");
