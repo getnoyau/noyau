@@ -4,7 +4,8 @@ import { LAYER_SELECTOR, topLayer } from "./overlay-layers.js";
 
 // Closes a menu or popover on Escape and on a press outside `ref` (its button included in ref keeps toggling).
 // A modal opened from the menu sits above it: Escape and presses inside that modal belong to the modal.
-export function useDismiss(open, close, ref) {
+// `extra` covers a menu drawn in a portal, outside `ref`.
+export function useDismiss(open, close, ref, extra = null) {
   const latest = useRef(close);
   latest.current = close;
   useEffect(() => {
@@ -15,7 +16,7 @@ export function useDismiss(open, close, ref) {
       event.preventDefault(); event.stopPropagation(); latest.current();
     };
     const onDown = (event) => {
-      if (!ref.current || ref.current.contains(event.target)) return;
+      if (!ref.current || ref.current.contains(event.target) || extra?.current?.contains(event.target)) return;
       const layer = event.target.closest?.(LAYER_SELECTOR);
       if (layer && !layer.contains(ref.current)) return;
       latest.current();
@@ -23,7 +24,7 @@ export function useDismiss(open, close, ref) {
     document.addEventListener("keydown", onKey, true);
     document.addEventListener("pointerdown", onDown, true);
     return () => { document.removeEventListener("keydown", onKey, true); document.removeEventListener("pointerdown", onDown, true); };
-  }, [open, ref]);
+  }, [open, ref, extra]);
 }
 
 // Escape alone, for popovers that already close on their own backdrop.

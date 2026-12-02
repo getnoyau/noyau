@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AppIcon } from "../app-icon.jsx";
 import { useDismiss } from "../use-dismiss.js";
 import { newMenuGroups } from "../new-menu.jsx";
@@ -70,7 +71,17 @@ export function ShellSidebar({ sessions, projects = [], activeId, view, onOpen, 
   const now = useMinute();
   const [newMenu, setNewMenu] = useState(false);
   const newRef = useRef(null);
-  useDismiss(newMenu, () => setNewMenu(false), newRef);
+  const newMenuRef = useRef(null);
+  const [newMenuAt, setNewMenuAt] = useState(null);
+  useDismiss(newMenu, () => setNewMenu(false), newRef, newMenuRef);
+  // The sidebar's backdrop blur traps fixed children, so the menu is drawn in <body>, anchored to the button.
+  useLayoutEffect(() => {
+    if (!newMenu) return undefined;
+    const place = () => { const box = newRef.current?.getBoundingClientRect(); if (box) setNewMenuAt({ top: box.bottom + 6, left: box.left }); };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [newMenu]);
   const [navLayout, saveNavLayout] = useNavLayout();
   const [editingNav, setEditingNav] = useState(false);
   const [dragging, setDragging] = useState(null);
@@ -185,12 +196,12 @@ export function ShellSidebar({ sessions, projects = [], activeId, view, onOpen, 
       <div className="ny-sidebar-actions">
         <span className="sidebar-new ny-new" ref={newRef}>
           <button type="button" className="ny-new-button" data-tour="new-agent" onClick={() => setNewMenu((value) => !value)} aria-label={tr("Créer un agent, une équipe, une tâche…")} aria-expanded={newMenu} aria-haspopup="menu"><AppIcon name="plus" size={15}/><span>{tr("Nouveau")}</span></button>
-          {newMenu && <div className="sidebar-new-menu" role="menu" onMouseLeave={() => setNewMenu(false)}>
+          {newMenu && newMenuAt && createPortal(<div className="sidebar-new-menu ny-new-pop" role="menu" ref={newMenuRef} style={{ top: newMenuAt.top, left: newMenuAt.left }} onKeyDown={(event) => { if (event.key === "Escape") newRef.current?.querySelector("button")?.focus(); }}>
             {newMenuGroups().map((group) => <React.Fragment key={group.id}>
               <p className="sidebar-new-title">{group.label}</p>
               {group.items.map((item) => <button type="button" role="menuitem" key={item.id} data-new={item.id} onClick={() => { setNewMenu(false); if (item.id === "agent") onNew(); else window.dispatchEvent(new CustomEvent("noyau:create", { detail: { kind: item.id } })); onClose?.(); }}><span className="icon"><AppIcon name={item.icon} size={16}/></span><strong>{item.label}</strong><small>{item.hint}</small></button>)}
             </React.Fragment>)}
-          </div>}
+          </div>, document.body)}
         </span>
         <button type="button" className="sidebar-jump ny-search" data-tour="search" onClick={() => { window.dispatchEvent(new CustomEvent("noyau:palette")); onClose?.(); }} aria-label={tr("Rechercher · Ctrl+K")} title={tr("Agents, projets, actions, conversations ou Noyau AI (Ctrl+K)")}>
           <AppIcon name="search" size={15}/><kbd>Ctrl K</kbd>
