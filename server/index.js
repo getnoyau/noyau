@@ -5682,7 +5682,8 @@ app.get("/api/projects/:id/logo", async (request, response, next) => {
     const file = await projectLogoFile(request.params.id);
     // Pas de logo n'est pas une erreur : 204, sans bruit dans la console du navigateur.
     if (!file) return response.status(204).end();
-    response.setHeader("Cache-Control", "private, max-age=86400, stale-while-revalidate=604800");
+    // Revalidated each time (304 when unchanged): a logo found in the repository changes without the project changing.
+    response.setHeader("Cache-Control", "private, no-cache");
     response.vary("Cookie"); response.vary("Authorization");
     if (!await sendLogo(response, file, logoRoots(request.params.id, file))) response.status(204).end();
   } catch (error) {
@@ -5724,7 +5725,8 @@ app.get("/api/projects/:id/image-file", async (request, response, next) => {
     if (!isAllowed) return response.status(403).end();
     const ext = path.extname(filePath).toLowerCase();
     if (!IMAGE_EXTENSIONS.has(ext)) return response.status(403).end();
-    response.setHeader("Cache-Control", "private, max-age=86400, stale-while-revalidate=604800");
+    // Revalidated each time (304 when unchanged): a logo found in the repository changes without the project changing.
+    response.setHeader("Cache-Control", "private, no-cache");
     if (ext === ".svg") response.setHeader("Content-Security-Policy", SVG_SANDBOX);
     await sendConfined(request, response, filePath, roots, { type: ext });
   } catch (error) {
@@ -6928,9 +6930,9 @@ app.post("/api/sessions", async (request, response, next) => {
     const replacedProject = request.body?.replaceId ? store.get(request.body.replaceId)?.projectId || null : undefined;
     if (request.body?.projectId && request.body.projectId !== replacedProject && !projectWritable(request.profile.id, request.body.projectId)) throw refusal(projectVisible(request.profile.id, request.body.projectId), "Ce projet est partagé avec toi en lecture seule.", "Projet introuvable.");
     assertProfileLimits(request.profile.id, request.body?.assistant, request.body?.replaceId);
+    if ((request.body?.permissionMode === "full" || request.body?.yolo === true) && !profileService.can(request.profile.id, "fullAccess")) throw Object.assign(new Error(FULL_ACCESS_REFUSAL), { statusCode: 403 });
     if (request.body?.cwd) assertDirectoryAllowed(request.profile.id, path.resolve(workspaceRoot, String(request.body.cwd).trim().replace(/^~(?=$|\/)/, os.homedir())));
     if (installedAssistants[request.body?.assistant] === false) throw new Error(`${assistantLabel(request.body?.assistant)} n'est pas installé sur ce PC.`);
-    if ((request.body?.permissionMode === "full" || request.body?.yolo === true) && !profileService.can(request.profile.id, "fullAccess")) throw Object.assign(new Error(FULL_ACCESS_REFUSAL), { statusCode: 403 });
     const project = request.body?.projectId ? projects.get(request.body.projectId) : null;
     const shared = request.body?.shared === undefined ? Boolean(project?.shared) : Boolean(request.body.shared);
     // Description instantanée (heuristiques) : le LLM local, jusqu'à 3 s, l'affine après la réponse au lieu de retarder la création.
@@ -7329,7 +7331,8 @@ app.get("/api/sessions/:id/logo", async (request, response, next) => {
     if (!session?.projectLogo || !sessionVisible(request.profile.id, request.params.id)) return response.status(404).end();
     const file = (session.projectId ? await projectLogoFile(session.projectId) : null) || await projectLogos.find(session.cwd).catch(() => null);
     if (!file) return response.status(204).end();
-    response.setHeader("Cache-Control", "private, max-age=86400, stale-while-revalidate=604800");
+    // Revalidated each time (304 when unchanged): a logo found in the repository changes without the project changing.
+    response.setHeader("Cache-Control", "private, no-cache");
     response.vary("Cookie"); response.vary("Authorization");
     if (!await sendLogo(response, file, session.projectId ? logoRoots(session.projectId, file) : [session.cwd])) response.status(204).end();
   } catch (error) {

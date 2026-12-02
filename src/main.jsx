@@ -1078,10 +1078,21 @@ function useProjectImage(src) {
         }
         setResolved(objectUrl);
       })
-      .catch(() => {});
-    return () => { disposed = true; };
+      .catch((error) => { if (!disposed && error?.code === "no-image") setResolved(""); });
+    // A logo that changed or was removed on the server replaces the cached one without a reload.
+    const changed = (event) => {
+      if (disposed || event.detail?.src !== src) return;
+      const previous = projectImageCache.get(src);
+      // Every icon of this logo hears the event: they share one object URL.
+      const next = event.detail.url ??= event.detail.blob ? URL.createObjectURL(event.detail.blob) : "";
+      if (next) projectImageCache.set(src, next); else projectImageCache.delete(src);
+      if (previous && previous !== next) setTimeout(() => URL.revokeObjectURL(previous), 1000);
+      setResolved(next);
+    };
+    window.addEventListener("noyau:project-image", changed);
+    return () => { disposed = true; window.removeEventListener("noyau:project-image", changed); };
   }, [src, local]);
-  return cached || resolved;
+  return projectImageCache.get(src) ?? resolved;
 }
 
 function ProjectImage({ src, ...props }) {
