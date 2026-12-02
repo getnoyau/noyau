@@ -34,8 +34,8 @@
 .native-welcome__links { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--ny-space-2) var(--ny-space-4); margin-top: var(--ny-space-4); padding-top: var(--ny-space-4); border-top: 1px solid var(--ny-border-subtle); }
 .native-welcome__links button { min-height: 32px; padding: 0; border: 0; background: none; color: var(--ny-accent); font: inherit; font-size: var(--ny-text-xs); font-weight: var(--ny-weight-medium); cursor: pointer; }
 .native-welcome__links button:disabled { opacity: .5; }
-.native-welcome__help { margin-top: var(--ny-space-4); padding: var(--ny-space-3); border: 1px solid color-mix(in srgb, var(--ny-state-waiting) 30%, transparent); border-radius: var(--ny-radius-md); background: var(--ny-warning-surface); font-size: var(--ny-text-xs); line-height: 1.5; color: var(--ny-text); }
-.native-welcome__help summary { cursor: pointer; font-weight: var(--ny-weight-medium); }
+.native-welcome__help { margin-top: var(--ny-space-4); padding: var(--ny-space-3); border: 1px solid color-mix(in srgb, var(--ny-state-waiting) 55%, transparent); border-radius: var(--ny-radius-md); background: color-mix(in srgb, var(--ny-state-waiting) 10%, var(--ny-canvas)); font-size: var(--ny-text-xs); line-height: 1.5; color: var(--ny-text); }
+.native-welcome__help summary { cursor: pointer; font-weight: var(--ny-weight-medium); color: var(--ny-state-waiting); }
 .native-welcome__help p { margin: var(--ny-space-2) 0; color: var(--ny-text-muted); }
 .native-welcome__help small { display: block; overflow-wrap: anywhere; font-family: var(--ny-font-mono); font-size: var(--ny-text-2xs); color: var(--ny-text-muted); }
 .native-welcome__help button, .native-welcome__advanced button { min-height: 40px; margin-top: var(--ny-space-1); padding: 0 var(--ny-space-3); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-surface); color: var(--ny-text); font: inherit; font-size: var(--ny-text-sm); cursor: pointer; }
