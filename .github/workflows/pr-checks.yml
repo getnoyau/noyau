@@ -1,0 +1,89 @@
+# Pull request rules from CONTRIBUTING.md: conventional title, real description, size label, welcome message, path labels.
+# pull_request_target has a write token: never check out or run code from the pull request here.
+name: PR checks
+
+on:
+  pull_request_target:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  rules:
+    name: PR rules
+    if: github.repository == 'getnoyau/noyau'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            const { owner, repo } = context.repo;
+            const bot = pr.user.type === "Bot";
+            const problems = [];
+
+            const TYPES = "feat|fix|perf|refactor|docs|test|build|ci|chore|i18n|revert|style";
+            if (!new RegExp(`^(${TYPES})(\\([a-z0-9._/-]+\\))?!?: \\S.{2,}$`).test(pr.title)) {
+              problems.push(`Title "${pr.title}" is not a Conventional Commit, e.g. "fix(terminal): keep the cursor visible after a resize".`);
+            }
+            if (/\.$/.test(pr.title)) problems.push("Title should not end with a period.");
+
+            const prose = (pr.body || "")
+              .replace(/<!--[\s\S]*?-->/g, "")
+              .split("\n")
+              .filter((line) => !/^\s*(#|- \[[ xX]\]|Closes #\s*$)/.test(line))
+              .join(" ")
+              .replace(/\s+/g, " ")
+              .trim();
+            if (!bot && prose.length < 40) problems.push("Describe the problem, the change and how you verified it (see the PR template).");
+
+            // Size label from changed lines; lockfiles and snapshots don't count.
+            let changed = 0;
+            for await (const { data } of github.paginate.iterator(github.rest.pulls.listFiles, { owner, repo, pull_number: pr.number, per_page: 100 })) {
+              for (const file of data) if (!/(^|\/)package-lock\.json$|\.snap$/.test(file.filename)) changed += file.additions + file.deletions;
+            }
+            const SIZES = [["size: XS", 10], ["size: S", 50], ["size: M", 200], ["size: L", 500], ["size: XL", Infinity]];
+            const size = SIZES.find(([, max]) => changed < max)[0];
+            try {
+              for (const label of pr.labels.map((l) => l.name).filter((n) => n.startsWith("size: ") && n !== size)) {
+                await github.rest.issues.removeLabel({ owner, repo, issue_number: pr.number, name: label });
+              }
+              await github.rest.issues.addLabels({ owner, repo, issue_number: pr.number, labels: [size] });
+            } catch (error) { core.warning(`Labels not updated: ${error.message}`); }
+            if (changed >= 500) core.warning(`${changed} changed lines: consider splitting this pull request.`);
+
+            if (context.payload.action === "opened" && !bot && ["FIRST_TIME_CONTRIBUTOR", "FIRST_TIMER", "NONE"].includes(pr.author_association)) {
+              await github.rest.issues.createComment({ owner, repo, issue_number: pr.number, body: [
+                `Thanks for your first pull request to Noyau, @${pr.user.login}!`,
+                "",
+                "- The CLA bot will ask you to sign the [Contributor License Agreement](https://github.com/getnoyau/noyau/blob/main/CLA.md) once.",
+                "- Checks verify the title (Conventional Commits), the description and the tests.",
+                "- A maintainer will review it, usually within a week. Approved changes are imported and published with you as the author; this PR is then closed with a link to the commit.",
+                "",
+                "Details in [CONTRIBUTING.md](https://github.com/getnoyau/noyau/blob/main/CONTRIBUTING.md).",
+              ].join("\n") });
+            }
+
+            if (problems.length) core.setFailed(problems.join("\n"));
+            else core.info(`OK: ${changed} changed lines, ${size}.`);
+
+  labels:
+    name: Path labels
+    if: github.repository == 'getnoyau/noyau'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/labeler@634933edcd8ababfe52f92936142cc22ac488b1b # v6.0.1
+        with:
+          sync-labels: false

@@ -1,0 +1,25 @@
+# Path labels applied by .github/workflows/pr-checks.yml.
+"area: server":
+  - changed-files: [{ any-glob-to-any-file: ["server/**", "shared/**"] }]
+"area: ui":
+  - changed-files: [{ any-glob-to-any-file: ["src/**", "public/**", "index.html", "vite.config.js"] }]
+"area: i18n":
+  - changed-files: [{ any-glob-to-any-file: ["src/locales/**"] }]
+"area: cli":
+  - changed-files: [{ any-glob-to-any-file: ["bin/**"] }]
+"area: install":
+  - changed-files: [{ any-glob-to-any-file: ["scripts/install*", "packaging/**", "Dockerfile", "docker-compose.yml", "systemd/**", "noyau.service"] }]
+"area: mobile":
+  - changed-files: [{ any-glob-to-any-file: ["android/**", "ios/**", "capacitor.config.json"] }]
+"area: desktop":
+  - changed-files: [{ any-glob-to-any-file: ["desktop/**"] }]
+"area: plugins":
+  - changed-files: [{ any-glob-to-any-file: ["plugins/**", "packages/plugin-sdk/**", "plugin-examples/**"] }]
+"area: docs":
+  - changed-files: [{ any-glob-to-any-file: ["docs/**", "*.md", "site/**"] }]
+"area: ci":
+  - changed-files: [{ any-glob-to-any-file: [".github/**"] }]
+"area: tests":
+  - changed-files: [{ any-glob-to-any-file: ["e2e/**", "test/**", "**/*.test.js", "**/*.test.mjs"] }]
+dependencies:
+  - changed-files: [{ any-glob-to-any-file: ["package.json", "package-lock.json"] }]

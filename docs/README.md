@@ -19,6 +19,10 @@ Welcome to the Noyau documentation index.
 - [Notes Import & Sync (Markdown, Obsidian, Notion, Evernote, OneNote)](./notes-import.md)
 - [Offline Mode (notes, tasks, calendar, plugin offline API)](./offline.md)
 
+## Contributing
+
+- [Contributing guide](../CONTRIBUTING.md) · [UI guidelines](./ui-guidelines.md) · [Maintainer guide](./maintainers.md)
+
 ## Mobile & Store Releases
 
 - [Android Build & Keystore Guide](./android-build.md)

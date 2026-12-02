@@ -1,0 +1,38 @@
+name: Plugin or catalogue
+description: Plugin API or SDK problem, a missing extension point, or a catalogue listing request
+title: "plugins: "
+labels: ["area: plugins", "status: needs triage"]
+body:
+  - type: markdown
+    attributes:
+      value: A bug inside a third-party plugin belongs in that plugin's repository. Catalogue listings can also be proposed directly in [noyau-plugins](https://github.com/getnoyau/noyau-plugins).
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options:
+        - Bug in the plugin API or SDK
+        - Missing extension point or permission
+        - Catalogue listing request
+        - Documentation of the plugin API
+    validations:
+      required: true
+  - type: input
+    id: plugin
+    attributes:
+      label: Plugin repository
+      placeholder: https://github.com/you/noyau-plugin-…
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: What you need or what breaks, with the SDK and Noyau versions.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: For a catalogue listing
+      options:
+        - label: The plugin has an OSI-approved license and a README describing its permissions.
+        - label: It sends no user data to a third party without telling the user.

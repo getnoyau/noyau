@@ -1,13 +1,16 @@
 name: Bug report
-description: Report a bug in Noyau (server, web UI, CLI, or mobile/desktop app)
-title: "[Bug]: "
-labels: ["bug"]
+description: Something in Noyau (server, web UI, CLI, mobile or desktop app) does not work as it should
+title: "bug: "
+labels: ["bug", "status: needs triage"]
 body:
+  - type: markdown
+    attributes:
+      value: Search [existing issues](https://github.com/getnoyau/noyau/issues?q=is%3Aissue) first and update to the latest release (`noyau update`). Vulnerabilities go to a [private advisory](https://github.com/getnoyau/noyau/security/advisories/new).
   - type: textarea
     id: description
     attributes:
       label: What happened?
-      description: A clear description of the bug and what you expected.
+      description: What you saw and what you expected instead.
     validations:
       required: true
   - type: textarea
@@ -15,21 +18,41 @@ body:
     attributes:
       label: Steps to reproduce
       placeholder: |
-        1. Open...
-        2. Click...
-        3. See error...
+        1. Open …
+        2. Click …
+        3. See …
+    validations:
+      required: true
   - type: input
     id: version
     attributes:
       label: Noyau version
-      placeholder: "e.g. 0.257.9"
+      description: "`noyau version`, or Settings › About"
+      placeholder: "0.285.3"
+    validations:
+      required: true
   - type: dropdown
     id: platform
     attributes:
-      label: Platform
-      options:
-        - Linux
-        - macOS
-        - Windows (WSL2)
-        - iOS / Android
-        - Docker
+      label: Where does Noyau run?
+      multiple: true
+      options: [Linux, macOS, Windows (WSL2), Docker, Raspberry Pi / ARM]
+    validations:
+      required: true
+  - type: dropdown
+    id: client
+    attributes:
+      label: Client
+      multiple: true
+      options: [Web browser (desktop), Web browser (phone), iOS app, Android app, Desktop app, CLI]
+  - type: input
+    id: agent
+    attributes:
+      label: Agent involved (if any)
+      placeholder: "Claude Code 2.x, Codex …"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs and screenshots
+      description: Output of `noyau doctor`, server logs, browser console. Remove tokens and personal data.
+      render: shell

@@ -1,17 +1,37 @@
 name: Feature request
-description: Suggest an improvement or new capability for Noyau
-title: "[Feat]: "
-labels: ["enhancement"]
+description: A focused improvement agreed in Discussions, or a small one that needs no debate
+title: "feat: "
+labels: ["enhancement", "status: needs triage"]
 body:
+  - type: markdown
+    attributes:
+      value: Larger ideas start in [Discussions › Ideas](https://github.com/getnoyau/noyau/discussions/categories/ideas). If it can live in a plugin, consider [building one](https://github.com/getnoyau/noyau-plugin-template).
   - type: textarea
     id: problem
     attributes:
-      label: What problem does this solve?
+      label: Problem
+      description: What are you trying to do, and what gets in the way today?
     validations:
       required: true
   - type: textarea
-    id: solution
+    id: proposal
     attributes:
-      label: Proposed behavior
+      label: Proposed behaviour
+      description: What should Noyau do? Mock-ups welcome.
     validations:
       required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives and workarounds
+  - type: input
+    id: discussion
+    attributes:
+      label: Related discussion
+      placeholder: https://github.com/getnoyau/noyau/discussions/…
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Contribution
+      options:
+        - label: I'd like to implement this myself once the scope is agreed.

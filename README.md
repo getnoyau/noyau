@@ -111,8 +111,8 @@ Noyau is free and open source under the AGPL-3.0. All of it runs on your own har
 
 - [Documentation](https://getnoyau.com/docs/)
 - [Releases](https://github.com/getnoyau/noyau/releases)
-- [Report a bug or request a feature](https://github.com/getnoyau/noyau/issues)
-- [Contributing](CONTRIBUTING.md), including the development setup and project layout
+- [Questions and ideas](https://github.com/getnoyau/noyau/discussions) · [Report a bug](https://github.com/getnoyau/noyau/issues/new/choose) · [Support](SUPPORT.md)
+- [Contributing](CONTRIBUTING.md), including the development setup, conventions and review process · [Governance](GOVERNANCE.md) · [Code of Conduct](CODE_OF_CONDUCT.md)
 - [Security](SECURITY.md)
 
 ## License

@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or help
+    url: https://github.com/getnoyau/noyau/discussions/categories/q-a
+    about: Ask in Discussions; issues are for confirmed bugs and agreed work.
+  - name: Idea or feature discussion
+    url: https://github.com/getnoyau/noyau/discussions/categories/ideas
+    about: Discuss larger ideas here before an issue is opened.
+  - name: Security vulnerability
+    url: https://github.com/getnoyau/noyau/security/advisories/new
+    about: Report privately. Never open a public issue for a vulnerability.
