@@ -40,6 +40,9 @@ module.exports = {
     // Signature ad hoc : sans elle, macOS sur Apple Silicon refuse de lancer l'app (« endommagée »).
     identity: process.env.CSC_LINK || process.env.CSC_NAME ? undefined : "-",
     hardenedRuntime: Boolean(process.env.CSC_LINK || process.env.CSC_NAME),
+    // Hardened runtime: V8 needs JIT, and dictation needs the microphone.
+    entitlements: "build/entitlements.mac.plist",
+    entitlementsInherit: "build/entitlements.mac.plist",
     gatekeeperAssess: false,
     extendInfo: { NSMicrophoneUsageDescription: "Dictée vocale dans Noyau." },
   },

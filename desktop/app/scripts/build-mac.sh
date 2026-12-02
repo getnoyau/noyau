@@ -10,6 +10,7 @@ APP="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$APP"
 npm ci --include=dev --no-audit --no-fund
 # Sans certificat Apple : signature ad hoc (l'app se lance sur ce Mac ; ailleurs, clic droit → Ouvrir la première fois).
+# Signature Developer ID + notarisation : CSC_LINK=devid.p12 CSC_KEY_PASSWORD=… APPLE_API_KEY=AuthKey.p8 APPLE_API_KEY_ID=… APPLE_API_ISSUER=…
 node scripts/build.mjs mac
 ls -lh dist/*.dmg dist/*.zip
 echo
