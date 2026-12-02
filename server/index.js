@@ -6930,6 +6930,7 @@ app.post("/api/sessions", async (request, response, next) => {
     assertProfileLimits(request.profile.id, request.body?.assistant, request.body?.replaceId);
     if (request.body?.cwd) assertDirectoryAllowed(request.profile.id, path.resolve(workspaceRoot, String(request.body.cwd).trim().replace(/^~(?=$|\/)/, os.homedir())));
     if (installedAssistants[request.body?.assistant] === false) throw new Error(`${assistantLabel(request.body?.assistant)} n'est pas installé sur ce PC.`);
+    if ((request.body?.permissionMode === "full" || request.body?.yolo === true) && !profileService.can(request.profile.id, "fullAccess")) throw Object.assign(new Error(FULL_ACCESS_REFUSAL), { statusCode: 403 });
     const project = request.body?.projectId ? projects.get(request.body.projectId) : null;
     const shared = request.body?.shared === undefined ? Boolean(project?.shared) : Boolean(request.body.shared);
     // Description instantanée (heuristiques) : le LLM local, jusqu'à 3 s, l'affine après la réponse au lieu de retarder la création.
@@ -6961,7 +6962,6 @@ app.post("/api/sessions", async (request, response, next) => {
     if (wantsAutonomy && request.body.autonomy.mission?.text?.trim() && !request.body.projectId) throw new Error("Une mission doit être rattachée à un projet : ses décisions et son suivi y vivent.");
     // Niveau absent: le cran permis le plus proche de « normal ». Mission: premier cycle dès le prochain tour de boucle.
     const autonomy = wantsAutonomy ? newAutonomy({ ...request.body.autonomy, level: closestLevel(restrictions, request.body.assistant, request.body.autonomy.level) }, Date.now(), { firstCycleAt: Date.now() }) : null;
-    if ((request.body?.permissionMode === "full" || request.body?.yolo === true) && !profileService.can(request.profile.id, "fullAccess")) throw Object.assign(new Error(FULL_ACCESS_REFUSAL), { statusCode: 403 });
     const resolvedMode = resolvePermissionMode({ permissionMode: request.body?.permissionMode, yolo: typeof request.body?.yolo === "boolean" ? request.body.yolo : undefined, projectDefault: project?.defaultPermissionMode || "supervised" });
     // Défaut « accès complet » d'un projet partagé : un membre sans ce droit démarre supervisé.
     const permissionMode = resolvedMode === "full" && !profileService.can(request.profile.id, "fullAccess") ? "supervised" : resolvedMode;
