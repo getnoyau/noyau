@@ -35,11 +35,24 @@ export function paneEndsWithQuestion(screen) {
 }
 
 // The pane tells the truth: stored state stays stale if an end-of-turn hook never fired.
+// Text typed or pasted into Claude's input box (between its last two ─ rules) is not the agent's output: a pasted log
+// line such as "(3 m · …" or "✻ Done…" made a held message look like a running turn.
+const INPUT_RULE = /^\s*─{3,}/;
+function withoutInputBox(lines) {
+  const rules = [];
+  for (let index = lines.length - 1; index >= 0 && rules.length < 2; index -= 1) if (INPUT_RULE.test(lines[index])) rules.push(index);
+  if (rules.length < 2 || rules[0] - rules[1] < 2) return lines;
+  // Only Claude's box: its input line starts with ❯, or its top rule says the input scrolled ("─── ↑ 66 more ───").
+  // Kiro draws its "Thinking…" line between rules too, and that one is the agent's own.
+  if (!/↑ \d+ more/.test(lines[rules[1]]) && !/^❯(?:\s|$)/.test(lines[rules[1] + 1])) return lines;
+  return [...lines.slice(0, rules[1] + 1), ...lines.slice(rules[0])];
+}
+
 export function paneAgentState(screen) {
   const clean = String(screen || "").replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "").replace(/\n+$/, "");
   const tail = clean.split("\n").slice(-18).join("\n");
   if (!tail.trim()) return null;
-  const lines = tail.split("\n");
+  const lines = withoutInputBox(tail.split("\n"));
   const limited = lines.filter((line) => line.trim()).slice(-14).some((line) => LIMIT_HINT.test(line));
   // Antigravity's shell mode footer ("activated bash mode · esc to cancel") is a typed "!", not a running turn.
   const rest = lines.filter((line) => !LIMIT_HINT.test(line) && !SHELL_MODE_FOOTER.test(line) && !(limited && /enter to (?:select|confirm)|esc to cancel/i.test(line))).join("\n");

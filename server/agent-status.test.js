@@ -17,3 +17,10 @@ test("paneAgentState detects Antigravity running commands and background tasks",
   assert.equal(paneAgentState("1 background task running\n>\n"), "working");
   assert.equal(paneAgentState("The server is running\n>\n"), null);
 });
+
+test("text pasted into Claude's input box does not count as a running turn", () => {
+  const held = ["● Voilà la marche à suivre.", "✻ Crunched for 10s · done 23:45", "     Removed 1 invisible character · review and press Enter to send", "─── ↑ 66 more ─────────────", "  Mis à jour (3 m · par toi)", "  ✻ Publication…", "  esc to cancel", "─".repeat(40), "  ⏵⏵ bypass permissions on (shift+tab to cycle)"].join("\n");
+  assert.notEqual(paneAgentState(held), "working");
+  const working = ["✻ Publishing… (12s · esc to interrupt)", "─".repeat(40), "❯ ", "─".repeat(40), "  ⏵⏵ bypass permissions on"].join("\n");
+  assert.equal(paneAgentState(working), "working");
+});
