@@ -23,15 +23,19 @@ export const INSTALL = {
   npx: "npx github:gniax/noyau start",
 };
 // Desktop installers attached to the GitHub release v<version>: [file suffix, label]. null = not published yet.
+// Each OS can ship from its own release, so versions are per OS.
 export const DESKTOP = {
-  version: "0.282.0",
+  versions: { windows: "0.282.0", linux: "0.282.0", macos: "0.283.0" },
   files: {
     windows: [["setup-x64.exe", "Windows x64"], ["setup-arm64.exe", "ARM64"], ["portable.exe", "Portable"]],
     linux: [["linux-x86_64.AppImage", "AppImage x64"]],
-    macos: null,
+    macos: [["mac-universal.dmg", "macOS (Apple Silicon + Intel)"], ["mac-universal.zip", "Zip"]],
   },
 };
-export const desktopUrl = (suffix) => `${REPO}/releases/download/v${DESKTOP.version}/Noyau-${DESKTOP.version}-${suffix}`;
+export const desktopUrl = (os, suffix) => {
+  const v = DESKTOP.versions[os];
+  return `${REPO}/releases/download/v${v}/Noyau-${v}-${suffix}`;
+};
 export const waitlist =(subject) => `mailto:${CONTACT}?subject=${encodeURIComponent(subject)}`;
 // Langues du site vitrine ; la doc, le journal et la page mobile n'existent qu'en EN et FR.
 export const LANGS = ["en", "fr", "es", "de"];

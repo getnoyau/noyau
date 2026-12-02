@@ -93,7 +93,8 @@ function page({ c, key, title, description, body, preload = "", main = "", schem
   const canonical = self ? `${SITE}${self}` : null;
   const versions = key && !noindex ? Object.entries(ROUTES[key]).filter(([lang]) => !key.startsWith("doc-") || DOCS[lang]?.find((d) => `doc-${d.slug}` === key)?.translated !== false) : [];
   const isCurrent = (target) => (key ? url(key, c.lang) : null) && (target === "docs" ? url(key, c.lang).startsWith(url("docs", c.lang)) : url(key, c.lang).startsWith(url(target, c.lang)));
-  const links = [["features", c.nav.features], ["personal", c.nav.personal], ["pricing", c.nav.pricing], ["docs", c.nav.docs]]
+  // "For home" stays in the footer: the main nav sells Noyau as a developer tool first.
+  const links = [["features", c.nav.features], ["compare", SEO_COPY[c.lang].navCompare], ["pricing", c.nav.pricing], ["docs", c.nav.docs]]
     .map(([target, label]) => `<a href="${url(target, c.lang)}"${isCurrent(target) ? ' aria-current="page"' : ""}${fallback(target, c.lang) ? ' hreflang="en"' : ""}>${esc(label)}</a>`).join("")
     + `<a href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(c.nav.demo)}</a>`;
   const langList = versions.map(([lang, href]) => `<a href="${href}" hreflang="${lang}" lang="${lang}"${lang === c.lang ? ' aria-current="true"' : ""}>${esc(COPY[lang].name)}</a>`);
@@ -144,7 +145,7 @@ ${canonical ? `<meta property="og:url" content="${canonical}">\n` : ""}<meta pro
 <a class="skip" href="#main">${esc(c.nav.skip)}</a>
 <header class="top"><div class="wrap">
 <a class="brand" href="${url("home", c.lang)}">${logo}<span>Noyau</span></a>
-<nav class="links" aria-label="Noyau">${links}</nav>
+<nav class="links" aria-label="Noyau">${links}<a href="${REPO}">${esc(c.nav.githubLabel)}</a></nav>
 <div class="tools">
 <a class="icon gh" href="${REPO}" aria-label="${esc(c.nav.github)}">${ICON.github}</a>
 ${langs}
@@ -181,7 +182,8 @@ function installBox(c) {
 const shot = (name, alt, extra = ' loading="lazy"') => `<img src="${media[name]}" ${size[name]} alt="${esc(alt)}" decoding="async"${extra}>`;
 const hero = (h, actions = "") => `<p class="eyebrow">${esc(h.eyebrow)}</p>
 <h1>${h.accent ? esc(h.title).replace(esc(h.accent), `<span class="grad">${esc(h.accent)}</span>`) : esc(h.title)}</h1>
-<p class="lead">${esc(h.lead)}</p>
+${h.motto ? `<p class="motto">${esc(h.motto)}</p>
+` : ""}<p class="lead">${esc(h.lead)}</p>
 ${actions ? `<div class="actions">${actions}</div>` : ""}`;
 // Tuiles des moteurs autour du titre et du dernier appel (décor, masqué aux lecteurs d'écran).
 const TILE_KEYS = ["claude", "codex", "gemini", "antigravity", "opencode", "cursor"];
@@ -378,15 +380,21 @@ ${rows.map(([label, ...cells]) => `<tr><th scope="row">${esc(label)}</th>${cells
 </tbody></table></div>`;
   const extra = h.compare.rows.slice(HOME_ROWS);
   const faq = h.faq.items.map(([question, answer]) => `<details><summary>${esc(question)}</summary><p>${esc(answer)}</p></details>`).join("\n");
-  const demo = (label) => `<a class="btn primary" href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(label)}</a>`;
+  const demo = (label) => `<a class="btn" href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(label)}</a>`;
+  const get = (label) => `<a class="btn primary" href="${url("download", c.lang)}">${esc(label)}</a>`;
+  const promises = h.promises.items.map(([title, text], index) => `<article class="card promise"><span class="step-n" aria-hidden="true">${index + 1}</span><h3>${esc(title)}</h3><p>${esc(text)}</p></article>`).join("\n");
   const body = `<section class="hero home-hero"><div class="hero-grid" aria-hidden="true"></div>${tiles("hero-tiles")}<div class="wrap">
-${hero(h.hero, `${demo(h.hero.tour)}<a class="btn" href="#install">${esc(h.hero.install)}</a>`)}
+${hero(h.hero, `${get(h.hero.install)}${demo(h.hero.tour)}`)}
 <ul class="proof">${proof}</ul>
 ${heroShow(c)}
 <p class="engines"><span>${esc(h.engines.label)}</span> ${h.engines.list.map(engineBadge).join(" ")}</p>
-<p class="phone-links">${esc(h.hero.phone)} <a href="${url("download", c.lang)}#ios">iOS</a> · <a href="${url("download", c.lang)}#android">Android</a></p>
+<p class="phone-links">${esc(h.hero.phone)} ${pageLink("mobile", c, `${h.hero.phoneLink} →`)}</p>
 </div></section>
 <section class="stats-band"><div class="wrap"><ul class="stats">${h.stats.map(([n, label]) => `<li><b>${esc(n)}</b><span>${esc(label)}</span></li>`).join("")}</ul></div></section>
+<section id="promises"><div class="wrap">
+<div class="section-head center"><h2>${esc(h.promises.title)}</h2><p class="lead">${esc(h.promises.lead)}</p></div>
+<div class="grid four promises">${promises}</div>
+</div></section>
 <section id="why"><div class="wrap">
 <div class="section-head center"><h2>${esc(h.pains.title)}</h2><p class="lead">${esc(h.pains.lead)}</p></div>
 <div class="pains"><p class="pains-head" aria-hidden="true"><span>${esc(h.pains.without)}</span><span>${esc(h.pains.with)}</span></p><ul>
@@ -417,7 +425,7 @@ ${extra.length ? `<details class="compare-more"><summary>${esc(h.compareAll.repl
 <h2>${esc(h.faq.title)}</h2>
 <div class="faq">${faq}</div>
 </div></section>
-${cta(h.cta, `${demo(h.cta.tour)}<a class="btn" href="#install">${esc(h.cta.install)}</a>`, tiles("cta-tiles"))}`;
+${cta(h.cta, `${get(h.cta.install)}${demo(h.cta.tour)}`, tiles("cta-tiles"))}`;
   return page({ c, key: "home", title: h.title, description: h.description, body, schema: { software: true, faqItems: h.faq.items } });
 }
 
@@ -535,7 +543,7 @@ ${hero(p.hero)}
 function desktopApp(app, os) {
   if (!(os in DESKTOP.files)) return "";
   const files = DESKTOP.files[os];
-  const links = files ? `<div class="app-dl-links"><a class="btn primary small" href="${desktopUrl(files[0][0])}">${esc(app.button)} · ${esc(files[0][1])}</a>${files.slice(1).map(([suffix, label]) => `<a class="btn small" href="${desktopUrl(suffix)}">${esc(label)}</a>`).join("")}</div>` : `<p class="app-soon">${esc(app.soon)}</p>`;
+  const links = files ? `<div class="app-dl-links"><a class="btn primary small" href="${desktopUrl(os, files[0][0])}">${esc(app.button)} · ${esc(files[0][1])}</a>${files.slice(1).map(([suffix, label]) => `<a class="btn small" href="${desktopUrl(os, suffix)}">${esc(label)}</a>`).join("")}</div>` : `<p class="app-soon">${esc(app.soon)}</p>`;
   return `<div class="app-dl"><h3>${esc(app.title)}</h3><p>${esc(app.lead)}${files ? ` ${esc(app.notes[os])}` : ""}</p>${links}</div>`;
 }
 

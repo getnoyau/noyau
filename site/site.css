@@ -28,6 +28,7 @@ header.top .wrap{display:flex;align-items:center;gap:28px;height:64px}
 .links a:hover,.menu nav a:hover{color:var(--text);background:var(--accent-soft)}
 .links a[aria-current=page]{color:var(--text)}
 .tools{display:flex;align-items:center;gap:6px;margin-left:auto}
+@media (min-width:961px){.tools .gh{display:none}}
 .icon,.lang{display:inline-flex;align-items:center;justify-content:center;min-width:40px;height:40px;padding:0 10px;border-radius:999px;border:1px solid transparent;background:transparent;color:var(--muted);text-decoration:none;font:600 14px/1 Inter,system-ui,sans-serif;cursor:pointer}
 .icon:hover,.lang:hover{color:var(--text);border-color:var(--line)}
 .theme .sun{display:none}
@@ -112,6 +113,9 @@ thead th{color:var(--muted);font-weight:600;font-size:12px;text-transform:upperc
 .home-hero{padding:56px 0 64px}
 .home-hero h1{font-size:clamp(38px,5.2vw,68px);max-width:980px;margin-left:auto;margin-right:auto}
 .home-hero .lead{max-width:720px}
+.motto{margin:-6px auto 18px;font-size:clamp(17px,1.7vw,21px);font-weight:600;letter-spacing:-.01em;color:var(--accent)}
+.promises .promise h3{margin:0 0 8px}
+.promises .promise p{margin:0;color:var(--muted)}
 .proof{list-style:none;display:flex;flex-wrap:wrap;justify-content:center;gap:8px 20px;padding:0;margin:26px 0 0;font-size:14px;color:var(--muted)}
 .proof li{display:flex;align-items:center;gap:6px}
 .proof svg{color:var(--accent);flex:none}
