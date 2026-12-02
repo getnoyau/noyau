@@ -1,6 +1,6 @@
 # Facturation : Stripe (Web) et Achats Intégrés (iOS / Android)
 
-Tant que la décision de lancement commercial n'est pas prise, **aucune clé live ni produit payant n'est activé** : le relais (`relay/`) refuse toute clé Stripe autre que `sk_test_` / `rk_test_` sauf si `STRIPE_ALLOW_LIVE = "yes-i-am-launching"`.
+Paiement réel actif depuis le 2 décembre 2026 (`STRIPE_ALLOW_LIVE = "yes-i-am-launching"` en production, clé `rk_live` et secret du webhook dans le coffre `NOYAU_STRIPE_LIVE_*`). Sans cette variable, le relais (`relay/`) refuse toute clé Stripe autre que `sk_test_` / `rk_test_`.
 
 ## 1. Identifiants unifiés
 
