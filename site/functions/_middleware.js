@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Accès restreint avant la sortie : ALLOWED_IPS (secret Pages, IP séparées par des virgules). Sans la variable, le site est ouvert.
 // Home, pricing, legal and support pages stay public so payment providers and app stores can review them before launch.
-const PAGES = "|fr|es|de|pricing|fr/tarifs|es/precios|de/preise|legal|terms|privacy|support";
+const PAGES = "|fr|es|de|pricing|fr/tarifs|es/precios|de/preise|legal|terms|privacy|support|fr/legal|fr/terms|fr/privacy|fr/support";
 const PUBLIC = new RegExp(`^/(?:(?:${PAGES})(?:/(?:index\\.html)?)?|index\\.html|assets/[^/]+)$`);
 
 export async function onRequest({ request, env, next }) {

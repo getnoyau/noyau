@@ -359,3 +359,14 @@ for (const scheme of ["dark", "light"]) {
     await page.locator(".engines").screenshot({ path: `.data/e2e-results/engines-${scheme}.png` });
   });
 }
+
+test("legal pages show only the current language", async ({ page }) => {
+  await page.goto(`${site}/fr/support/`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Assistance");
+  await expect(page.locator(".doc-body")).toContainText("Nous écrire");
+  await expect(page.locator(".doc-body")).not.toContainText("Contact us");
+  await page.goto(`${site}/privacy/`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Privacy policy");
+  await expect(page.locator(".doc-body")).not.toContainText("Données que nous collectons");
+  await expect(page.locator(".doc-body")).not.toContainText("Français");
+});

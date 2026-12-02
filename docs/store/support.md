@@ -17,7 +17,7 @@ contact@getnoyau.com : une personne vous répond, en français ou en anglais, so
 - **Gérer l'abonnement, changer de carte, télécharger une facture ou résilier :** connectez-vous sur https://relay.getnoyau.com puis « Gérer l'abonnement ».
 - **Abonnement pris dans l'App Store ou Google Play :** il se gère depuis les réglages de votre compte Apple ou Google.
 - **Supprimer votre compte et vos données :** dans l'application ou sur https://relay.getnoyau.com. L'abonnement est résilié en même temps.
-- **Se rétracter dans les 14 jours :** écrivez à contact@getnoyau.com (voir les conditions générales, https://getnoyau.com/terms/).
+- **Se rétracter dans les 14 jours :** écrivez à contact@getnoyau.com (voir les conditions générales, https://getnoyau.com/fr/terms/).
 
 ### L'application ne se connecte pas
 

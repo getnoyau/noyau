@@ -162,7 +162,7 @@ ${body}
 <nav aria-label="${esc(f.product)}"><h2>${esc(f.product)}</h2><a href="${url("features", c.lang)}">${esc(c.nav.features)}</a><a href="${url("compare", c.lang)}">${esc(SEO_COPY[c.lang].navCompare)}</a><a href="${url("usecases", c.lang)}">${esc(SEO_COPY[c.lang].navUsecases)}</a><a href="${url("pricing", c.lang)}">${esc(c.nav.pricing)}</a><a href="${url("download", c.lang)}">${esc(c.nav.download)}</a>${pageLink("mobile", c, f.mobile)}${pageLink("changelog", c, f.changelog)}<a href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(c.nav.demo)}</a></nav>
 <nav aria-label="${esc(f.resources)}"><h2>${esc(f.resources)}</h2>${pageLink("docs", c, c.nav.docs)}${pageLink("doc-install", c, f.install)}${pageLink("doc-faq", c, f.faq)}${pageLink("doc-why-noyau", c, f.why)}${pageLink("doc-api", c, "API · MCP")}</nav>
 <nav aria-label="${esc(f.community)}"><h2>${esc(f.community)}</h2><a href="${REPO}">${esc(f.github)}</a>${pageLink("doc-contributing", c, f.contributing)}<a href="${REPO}/issues">${esc(f.issues)}</a><a href="mailto:${CONTACT}">${esc(f.contact)}</a></nav>
-<nav aria-label="${esc(f.legal)}"><h2>${esc(f.legal)}</h2><a href="/legal/">${esc(f.notice)}</a><a href="/terms/">${esc(f.terms)}</a><a href="/privacy/">${esc(f.privacy)}</a><a href="/support/">${esc(f.support)}</a><a href="${REPO}/blob/main/LICENSE">${esc(f.licence)}</a><a href="${REPO}/blob/main/COMMERCIAL.md">${esc(f.commercial)}</a><a href="${REPO}/blob/main/TRADEMARK.md">${esc(f.trademark)}</a></nav>
+<nav aria-label="${esc(f.legal)}"><h2>${esc(f.legal)}</h2><a href="${url("notice", c.lang)}">${esc(f.notice)}</a><a href="${url("terms", c.lang)}">${esc(f.terms)}</a><a href="${url("privacy", c.lang)}">${esc(f.privacy)}</a><a href="${url("support", c.lang)}">${esc(f.support)}</a><a href="${REPO}/blob/main/LICENSE">${esc(f.licence)}</a><a href="${REPO}/blob/main/COMMERCIAL.md">${esc(f.commercial)}</a><a href="${REPO}/blob/main/TRADEMARK.md">${esc(f.trademark)}</a></nav>
 <div class="foot-bottom"><p class="copyright">© 2026 Noyau · AGPL-3.0</p><div class="foot-prefs"><nav class="foot-langs" aria-label="${esc(f.language)}">${footLangList.join("")}</nav><button type="button" class="theme foot-theme">${ICON.theme}<span>${esc(f.theme)}</span></button></div></div>
 </div></footer>
 <script src="${js}" defer></script>
@@ -256,7 +256,9 @@ const DOC_SLUGS = new Set(DOC_GROUPS.flatMap((group) => group.pages.map((doc) =>
 for (const slug of DOC_SLUGS) ROUTES[`doc-${slug}`] = Object.fromEntries(DOC_LANGS.map((lang) => [lang, `${ROUTES.docs[lang]}${slug}/`]));
 const LEGAL_PAGES = { privacy: "privacy", terms: "terms", notice: "legal-notice", support: "support" };
 const legalSrc = (key) => `docs/store/${LEGAL_PAGES[key]}.md`;
-for (const [key, slug] of Object.entries(LEGAL_PAGES)) ROUTES[key] = { en: `/${slug === "legal-notice" ? "legal" : slug}/` };
+// Legal sources hold a French and an English section; each language gets its own page (Spanish and German fall back to English).
+const LEGAL_LANGS = ["en", "fr"];
+for (const [key, slug] of Object.entries(LEGAL_PAGES)) { const legalPath = `${slug === "legal-notice" ? "legal" : slug}/`; ROUTES[key] = { en: `/${legalPath}`, fr: `/fr/${legalPath}` }; }
 let current = null;
 // Lien relatif d'une doc : vers sa page sur le site si elle est publiée, sinon vers le fichier sur GitHub.
 function resolveLink(href) {
@@ -656,14 +658,17 @@ ${entries}
   return page({ c, key: "changelog", title: l.title, description: l.description, body, schema: { software: true, breadcrumbs: [["Noyau", `${SITE}${url("home", c.lang)}`], [c.footer.changelog, `${SITE}${url("changelog", c.lang)}`]], extra: [releaseList] } });
 }
 
-// Pages légales bilingues FR/EN, une seule URL chacune ; la ligne « À publier sur … » reste interne.
-function legalPage(key) {
-  const c = COPY.en;
+// One page per language, cut from the bilingual source; the "À publier sur …" line stays internal.
+function legalPage(key, lang) {
+  const c = COPY[lang];
   const source = fs.readFileSync(path.join(root, legalSrc(key)), "utf8").split("\n").filter((line) => !/^À publier sur/.test(line)).join("\n");
-  current = { lang: "en", base: "docs/store", ids: new Set(), headings: [] };
-  const html = render(source.replace(/^# .+$/m, ""));
-  const title = (source.match(/^# (.+)$/m) || [, c.privacy.title])[1];
-  const body = `<div class="wrap narrow prose"><h1>${esc(title)}</h1><div class="doc-body">${html}</div><p><a href="/">${esc(c.privacy.back)}</a></p></div>`;
+  const [fr, en] = (source.match(/^# (.+)$/m) || [, c.privacy.title])[1].split(" / ");
+  const title = (lang === "fr" ? fr : en || fr).trim();
+  const sections = source.split(/^## (?:Français|English)\s*$/m);
+  const text = (lang === "fr" ? sections[1] : sections[2] ?? sections[1]) || "";
+  current = { lang, base: "docs/store", ids: new Set(), headings: [] };
+  const html = render(text.replace(/^#(#{2,})/gm, "$1"));
+  const body = `<div class="wrap narrow prose" lang="${lang}"><h1>${esc(title)}</h1><div class="doc-body">${html}</div><p><a href="${url("home", lang)}">${esc(c.privacy.back)}</a></p></div>`;
   return page({ c, key, title: `${title} · Noyau`, description: title, body });
 }
 
@@ -790,7 +795,7 @@ for (const lang of DOC_LANGS) {
   DOCS[lang].forEach((doc, index, list) => write(`${doc.route}index.html`, docPage(c, doc, index, list)));
 }
 // The publisher's named legal texts stay out of the public repository: a build from it skips them.
-for (const key of Object.keys(LEGAL_PAGES)) if (fs.existsSync(path.join(root, legalSrc(key)))) write(`${ROUTES[key].en.slice(1)}index.html`, legalPage(key));
+for (const key of Object.keys(LEGAL_PAGES)) if (fs.existsSync(path.join(root, legalSrc(key)))) for (const lang of LEGAL_LANGS) write(`${ROUTES[key][lang].slice(1)}index.html`, legalPage(key, lang));
 write("404.html", notFound());
 
 const extraLlmsMarkdown = [
