@@ -129,7 +129,7 @@ async function cloneGit(url, ref, target, commit) {
 }
 
 // Renvoie { dir, root, manifest, warnings, bytes, files } ; dir est le dossier de préparation à supprimer en cas d'abandon.
-export async function stagePackage(source, stagingDir) {
+export async function stagePackage(source, stagingDir, { official = false } = {}) {
   await fs.mkdir(stagingDir, { recursive: true });
   const dir = path.join(stagingDir, crypto.randomUUID());
   try {
@@ -151,7 +151,7 @@ export async function stagePackage(source, stagingDir) {
     const root = await findRoot(dir);
     let raw;
     try { raw = JSON.parse(await fs.readFile(path.join(root, MANIFEST_FILE), "utf8")); } catch { throw fail(`${MANIFEST_FILE} n'est pas un JSON valide.`); }
-    const { ok, errors, warnings, manifest } = validateManifest(raw, { bundled: false });
+    const { ok, errors, warnings, manifest } = validateManifest(raw, { bundled: false, official });
     if (!ok) throw fail(`Manifest invalide : ${errors.join(" ")}`, 422);
     if (manifest.server && !await exists(path.join(root, manifest.server))) throw fail(`Point d'entrée introuvable : ${manifest.server}.`, 422);
     for (const view of manifest.contributes.views || []) if (view.entry && !await exists(path.join(root, view.entry))) throw fail(`Vue introuvable : ${view.entry}.`, 422);

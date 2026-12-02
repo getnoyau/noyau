@@ -7678,5 +7678,11 @@
   "Mon propre VPN ou tunnel": "My own VPN or tunnel",
   "Gratuit, pour les utilisateurs avancés : WireGuard, Tailscale, Cloudflare Tunnel ou adresse web protégée. Quelques minutes de réglage.": "Free, for advanced users: WireGuard, Tailscale, Cloudflare Tunnel or a protected web address. A few minutes of setup.",
   "Partout avec Noyau Connect": "Anywhere with Noyau Connect",
-  "14 jours gratuits, puis {0} {1}": "14 days free, then {0} {1}"
+  "14 jours gratuits, puis {0} {1}": "14 days free, then {0} {1}",
+  "Catalogue Noyau": "Noyau catalogue",
+  "Plugin du catalogue": "Catalogue plugin",
+  "Choisir un plugin": "Choose a plugin",
+  "Le catalogue est encore vide.": "The catalogue is empty for now.",
+  "Chargement du catalogue…": "Loading the catalogue…",
+  "Cette version a été relue avant d'entrer au catalogue, et sa signature est vérifiée. Elle tourne isolée, avec les seules permissions ci-dessous.": "This version was reviewed before entering the catalogue and its signature is verified. It runs isolated, with only the permissions below."
 }

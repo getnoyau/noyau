@@ -8,6 +8,32 @@ import { REGISTRY_PUBLIC_KEY } from "./plugin-registry-key.js";
 
 const fail = (message, statusCode = 422) => Object.assign(new Error(message), { statusCode, code: "registry-invalid" });
 const MAX_INDEX_BYTES = 5 * 1024 * 1024;
+export const REGISTRY_INDEX_URL = "https://raw.githubusercontent.com/getnoyau/noyau-plugins/main/index.json";
+// Only packages hosted by the Noyau organisation may use the reserved noyau- prefix.
+export const OFFICIAL_SOURCE = /^https:\/\/github\.com\/getnoyau\/[A-Za-z0-9][A-Za-z0-9._-]*(?:\.git)?$/;
+
+async function download(url, fetchImpl, limit) {
+  let response;
+  try { response = await fetchImpl(url, { redirect: "error", signal: AbortSignal.timeout(15_000) }); } catch { throw fail("Catalogue des plugins injoignable.", 502); }
+  if (!response.ok) throw fail(`Catalogue des plugins indisponible (${response.status}).`, 502);
+  const data = Buffer.from(await response.arrayBuffer());
+  if (data.length > limit) throw fail("Réponse du catalogue trop grande.", 502);
+  return data;
+}
+
+// Downloads index.json and its detached signature; nothing is trusted before verifyRegistryIndex.
+export async function fetchRegistryIndex({ url = REGISTRY_INDEX_URL, fetchImpl = fetch } = {}) {
+  const [index, signature] = await Promise.all([download(url, fetchImpl, MAX_INDEX_BYTES), download(`${url}.sig`, fetchImpl, 1024)]);
+  return { index, signature: signature.toString("utf8") };
+}
+
+// Public listing for the install screen: latest version of each plugin, as signed in the index.
+export function registryListing(index) {
+  return Object.entries(index.plugins).filter(([, entry]) => Array.isArray(entry?.versions) && entry.versions.length).map(([id, entry]) => {
+    const latest = entry.versions.at(-1);
+    return { id, name: String(entry.name || id).slice(0, 60), description: String(entry.description || "").slice(0, 300), repository: String(entry.repository || ""), version: String(latest.version), permissions: Array.isArray(latest.permissions) ? latest.permissions.map(String) : [] };
+  }).sort((a, b) => a.name.localeCompare(b.name));
+}
 
 function registryKey(publicKey) {
   if (!publicKey) throw fail("Clé du registre non configurée : installation depuis le registre impossible.", 503);
@@ -46,7 +72,7 @@ export function registryRelease(index, id, version) {
 // Stages a registry plugin: signature first, then the pinned commit, then the manifest must match the entry.
 export async function stageRegistryPlugin({ index, signature, id, version }, stagingDir, { publicKey = REGISTRY_PUBLIC_KEY, stage = stagePackage } = {}) {
   const release = registryRelease(verifyRegistryIndex(index, signature, { publicKey }), String(id || ""), version ? String(version) : "");
-  const staged = await stage({ kind: "git", url: release.git, commit: release.commit }, stagingDir);
+  const staged = await stage({ kind: "git", url: release.git, commit: release.commit }, stagingDir, { official: OFFICIAL_SOURCE.test(release.git) });
   if (staged.manifest?.id !== release.id || staged.manifest?.version !== release.version) {
     await fs.rm(staged.dir, { recursive: true, force: true });
     throw fail(`Le paquet ne correspond pas au registre (${release.id}@${release.version}).`);

@@ -10,7 +10,7 @@ import test from "node:test";
 import { authenticatePluginRequest, createPluginApiTokens, pluginLoopbackHeaders, pluginRouteAllowed } from "../server/plugin-api-token.js";
 import { assertPinnedHead, checkoutPinnedCommit } from "../server/plugin-package.js";
 import { REGISTRY_PUBLIC_KEY } from "../server/plugin-registry-key.js";
-import { registryRelease, stageRegistryPlugin, verifyRegistryIndex } from "../server/plugin-registry.js";
+import { fetchRegistryIndex, OFFICIAL_SOURCE, registryRelease, stageRegistryPlugin, verifyRegistryIndex } from "../server/plugin-registry.js";
 import { NOYAU_CALLS, PluginService } from "../server/plugin-service.js";
 import { pinnedHttpsRequest } from "../server/public-url-fetch.js";
 
@@ -171,11 +171,32 @@ function signedIndex(index, privateKey) {
 const COMMIT = "a".repeat(40);
 const INDEX = { plugins: { hello: { versions: [{ version: "1.0.0", source: { git: "https://github.com/noyau/hello.git", commit: COMMIT } }] } } };
 
-test("registry: no embedded key yet, so every index is refused", () => {
-  assert.equal(REGISTRY_PUBLIC_KEY, null);
+test("registry: the embedded key is Ed25519 and refuses an index signed by any other key", () => {
+  assert.equal(crypto.createPublicKey(REGISTRY_PUBLIC_KEY).asymmetricKeyType, "ed25519");
   const { privateKey } = crypto.generateKeyPairSync("ed25519");
   const { index, signature } = signedIndex(INDEX, privateKey);
-  assert.throws(() => verifyRegistryIndex(index, signature), /non configurée/);
+  assert.throws(() => verifyRegistryIndex(index, signature), /Signature/);
+  assert.throws(() => verifyRegistryIndex(index, signature, { publicKey: null }), /non configurée/);
+});
+
+test("registry: only getnoyau sources may use the reserved noyau- prefix", async () => {
+  const { validateManifest } = await import("../shared/plugin-manifest.js");
+  const manifest = { manifestVersion: 1, id: "noyau-budget", name: "Budget", version: "1.0.0", author: { name: "Noyau" }, license: "AGPL-3.0-only", noyau: ">=0.1.0", contributes: {} };
+  assert.equal(validateManifest(manifest).ok, false);
+  assert.equal(validateManifest(manifest, { official: true }).ok, true);
+  assert.ok(OFFICIAL_SOURCE.test("https://github.com/getnoyau/noyau-budget.git"));
+  for (const url of ["https://github.com/getnoyau-evil/x", "https://github.com/atlas/getnoyau", "https://github.com/getnoyau/x/../y", "https://github.com/getnoyau/..", "http://github.com/getnoyau/x"]) assert.equal(OFFICIAL_SOURCE.test(url), false, url);
+});
+
+test("registry: fetch refuses redirects, errors and oversized answers", async () => {
+  const seen = [];
+  const ok = (body) => ({ ok: true, status: 200, arrayBuffer: async () => Buffer.from(body) });
+  const got = await fetchRegistryIndex({ url: "https://example.test/index.json", fetchImpl: async (url, init) => { seen.push([url, init.redirect]); return ok(url.endsWith(".sig") ? "c2ln" : "{}"); } });
+  assert.deepEqual(seen, [["https://example.test/index.json", "error"], ["https://example.test/index.json.sig", "error"]]);
+  assert.equal(got.signature, "c2ln");
+  await assert.rejects(fetchRegistryIndex({ fetchImpl: async () => ({ ok: false, status: 404 }) }), /indisponible/);
+  await assert.rejects(fetchRegistryIndex({ fetchImpl: async () => { throw new Error("offline"); } }), /injoignable/);
+  await assert.rejects(fetchRegistryIndex({ fetchImpl: async () => ok(Buffer.alloc(6 * 1024 * 1024)) }), /trop grande/);
 });
 
 test("registry: bad signature, other key, or edited index is refused", () => {

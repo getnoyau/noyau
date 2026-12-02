@@ -219,13 +219,14 @@ function validateOffline(input, out, errors) {
 }
 
 // Renvoie { ok, errors, warnings, manifest } ; manifest est la version nettoyée, à n'utiliser que si ok.
-export function validateManifest(input, { bundled = false } = {}) {
+// official: package from the signed Noyau catalogue, hosted under the getnoyau organisation, so the reserved prefix is allowed.
+export function validateManifest(input, { bundled = false, official = false } = {}) {
   const errors = [], warnings = [];
   if (!input || typeof input !== "object" || Array.isArray(input)) return { ok: false, errors: ["Le manifest doit être un objet JSON."], warnings, manifest: null };
   if (input.manifestVersion !== MANIFEST_VERSION) errors.push(`manifestVersion doit valoir ${MANIFEST_VERSION}.`);
   const id = PLUGIN_ID.test(input.id || "") ? input.id : null;
   if (!id) errors.push("id invalide : 2 à 41 caractères, minuscules, chiffres et tirets.");
-  else if (id.startsWith(RESERVED_PREFIX) && !bundled) errors.push(`Le préfixe « ${RESERVED_PREFIX} » est réservé aux plugins intégrés.`);
+  else if (id.startsWith(RESERVED_PREFIX) && !bundled && !official) errors.push(`Le préfixe « ${RESERVED_PREFIX} » est réservé aux plugins intégrés.`);
   const name = text(input.name, 60);
   if (!name) errors.push("name manquant (60 caractères au plus).");
   if (!parseVersion(input.version)) errors.push("version doit suivre SemVer (ex. 1.2.0).");

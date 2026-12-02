@@ -311,3 +311,36 @@ test("hors ligne : collection déclarée, lecture et envoi d'opérations avec r�
   await assert.rejects(service.invoke("hello", "offline", "secret", { mode: "pull" }, who), { statusCode: 404 });
   service.stopAll();
 });
+
+test("catalogue: a signed entry installs as verified and keeps its pinned source", async () => {
+  const crypto = await import("node:crypto");
+  const { stagePackage } = await import("../server/plugin-package.js");
+  const { publicKey, privateKey } = crypto.generateKeyPairSync("ed25519");
+  const commit = "b".repeat(40);
+  const entry = { name: "Bonjour", description: "Exemple", repository: "https://github.com/atlas/hello", versions: [{ version: "1.0.0", source: { git: "https://github.com/atlas/hello.git", commit }, permissions: [] }] };
+  const index = Buffer.from(JSON.stringify({ plugins: { hello: entry } }));
+  const signature = crypto.sign(null, index, privateKey).toString("base64");
+  const asked = [];
+  const { service, dataDir } = await thirdParty({ registry: {
+    publicKey, fetchIndex: async () => ({ index, signature }),
+    stage: (source, dir, options) => { asked.push([source, options]); return stagePackage({ kind: "folder", path: example }, dir); },
+  } });
+  try {
+    assert.deepEqual((await service.registryCatalog()).plugins.map((plugin) => [plugin.id, plugin.version, plugin.installed]), [["hello", "1.0.0", null]]);
+    const preview = await service.stage({ kind: "registry", id: "hello" });
+    assert.equal(preview.verified, true);
+    assert.deepEqual(asked[0], [{ kind: "git", url: "https://github.com/atlas/hello.git", commit }, { official: false }]);
+    const plugin = await service.confirm(preview.token, { accepted: [] });
+    assert.equal(plugin.verified, true);
+    assert.deepEqual(service.state("hello").source, { kind: "registry", id: "hello", version: "1.0.0", commit });
+    assert.equal((await service.registryCatalog()).plugins[0].installed, "1.0.0");
+    await assert.rejects(service.stage({ kind: "registry", id: "absent" }), { statusCode: 404 });
+    const tampered = await thirdParty({ registry: { publicKey, fetchIndex: async () => ({ index: Buffer.from(`${index} `), signature }) } });
+    await assert.rejects(tampered.service.stage({ kind: "registry", id: "hello" }), /Signature/);
+    tampered.service.stopAll();
+    await fs.rm(tampered.dataDir, { recursive: true, force: true });
+  } finally {
+    service.stopAll();
+    await fs.rm(dataDir, { recursive: true, force: true });
+  }
+});

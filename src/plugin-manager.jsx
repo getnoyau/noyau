@@ -22,7 +22,11 @@ function Permissions({ permissions }) {
 }
 
 
-const sourceLabel = (source) => !source || source.kind === "bundled" ? "" : source.kind === "git" ? source.url : source.kind === "folder" ? source.path : source.name;
+const sourceLabel = (source) => !source || source.kind === "bundled" ? "" : source.kind === "registry" ? tr("Catalogue Noyau") : source.kind === "git" ? source.url : source.kind === "folder" ? source.path : source.name;
+
+function VerifiedNotice() {
+  return <p className="nyplug-verified" role="note"><strong>{tr("Catalogue Noyau")}</strong> {tr("Cette version a été relue avant d'entrer au catalogue, et sa signature est vérifiée. Elle tourne isolée, avec les seules permissions ci-dessous.")}</p>;
+}
 
 function UnverifiedNotice() {
   return <p className="nyplug-unverified" role="note"><strong>{tr("Non vérifié")}</strong> {tr("Personne n'a relu ce plugin. Il tourne isolé, sans accès au disque ni au réseau hors de ses permissions, mais n'installez que ce dont vous connaissez l'auteur.")}</p>;
@@ -76,7 +80,8 @@ const readBase64 = (file) => new Promise((resolve, reject) => {
 // Installer un plugin tiers : source, aperçu (rien n'est lancé), puis acceptation explicite des permissions.
 function InstallPanel({ api, onInstalled }) {
   const [open, setOpen] = useState(false);
-  const [kind, setKind] = useState("git");
+  const [kind, setKind] = useState("registry");
+  const [catalog, setCatalog] = useState(null);
   const [value, setValue] = useState("");
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
@@ -84,11 +89,15 @@ function InstallPanel({ api, onInstalled }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const reset = () => { setPreview(null); setAccepted(false); setError(""); };
+  useEffect(() => {
+    if (!open || kind !== "registry" || catalog) return;
+    api("/api/plugins/registry").then((reply) => setCatalog({ plugins: reply.plugins || [] }), (failure) => setCatalog({ plugins: [], error: failure.message }));
+  }, [open, kind, catalog, api]);
   const analyse = async (event) => {
     event.preventDefault();
     setBusy(true); reset();
     try {
-      const body = kind === "archive" ? { kind, name: file?.name, data: file ? await readBase64(file) : "" } : kind === "git" ? { kind, url: value.trim() } : { kind, path: value.trim() };
+      const body = kind === "archive" ? { kind, name: file?.name, data: file ? await readBase64(file) : "" } : kind === "registry" ? { kind, id: value } : kind === "git" ? { kind, url: value.trim() } : { kind, path: value.trim() };
       setPreview((await api("/api/plugins/install/preview", { method: "POST", body: JSON.stringify(body) })).preview);
     } catch (failure) { setError(failure.message); } finally { setBusy(false); }
   };
@@ -101,11 +110,15 @@ function InstallPanel({ api, onInstalled }) {
     } catch (failure) { setError(failure.message); } finally { setBusy(false); }
   };
   if (!open) return <button type="button" className="nyadm-primary" onClick={() => setOpen(true)}>{tr("Installer un plugin")}</button>;
-  const sources = [{ value: "git", label: tr("Dépôt Git (https)") }, { value: "archive", label: tr("Archive .tgz") }, { value: "folder", label: tr("Dossier sur le serveur") }];
+  const sources = [{ value: "registry", label: tr("Catalogue Noyau") }, { value: "git", label: tr("Dépôt Git (https)") }, { value: "archive", label: tr("Archive .tgz") }, { value: "folder", label: tr("Dossier sur le serveur") }];
   return <div className="nyplug-install" data-testid="plugin-install">
     {!preview ? <form onSubmit={analyse}>
       <MenuSelect className="setting-select" value={kind} onChange={(next) => { setKind(next); setValue(""); setFile(null); }} label={tr("Source du plugin")} options={sources} />
-      {kind === "archive"
+      {kind === "registry"
+        ? !catalog ? <small className="nyplug-catalog-note">{tr("Chargement du catalogue…")}</small>
+          : catalog.plugins.length ? <MenuSelect className="setting-select" value={value} onChange={setValue} label={tr("Plugin du catalogue")} options={[{ value: "", label: tr("Choisir un plugin") }, ...catalog.plugins.map((plugin) => ({ value: plugin.id, label: `${plugin.name} · ${plugin.version}${plugin.installed ? ` · ${tr("installé")}` : ""}` }))]} />
+          : <small className="nyplug-catalog-note">{catalog.error || tr("Le catalogue est encore vide.")}</small>
+        : kind === "archive"
         ? <input type="file" accept=".tgz,.tar.gz,application/gzip" aria-label={tr("Archive du plugin")} onChange={(event) => setFile(event.target.files?.[0] || null)} />
         : <input type="text" value={value} onChange={(event) => setValue(event.target.value)} aria-label={kind === "git" ? tr("Adresse du dépôt") : tr("Chemin du dossier")} placeholder={kind === "git" ? "https://github.com/atlas/noyau-plugin-orbit" : "/srv/plugins/orbit"} />}
       <span className="nyadm-row-actions">
@@ -116,7 +129,7 @@ function InstallPanel({ api, onInstalled }) {
       <strong>{preview.name} <span className="nyadm-you">{preview.version}</span>{preview.replaces && <small> · {tr("remplace la version {0}", preview.replaces)}</small>}</strong>
       <small>{preview.description}</small>
       <small>{[preview.author?.name, preview.license, tr("Noyau {0}", preview.noyau)].filter(Boolean).join(" · ")}</small>
-      <UnverifiedNotice />
+      {preview.verified ? <VerifiedNotice /> : <UnverifiedNotice />}
       {!preview.compatible && <p className="nyadm-error" role="alert">{tr("Demande Noyau {0}.", preview.noyau)}</p>}
       {preview.warnings?.map((warning) => <small key={warning} className="nyplug-warning">{warning}</small>)}
       <strong>{tr("Permissions demandées")}</strong>

@@ -171,6 +171,9 @@
 .nyplug-new { font-style: normal; color: var(--ny-state-waiting); }
 .nyplug-unverified { margin: var(--ny-space-2) 0; padding: var(--ny-space-3); border-radius: var(--ny-radius-md); background: var(--ny-error-surface); color: var(--ny-state-error); font-size: var(--ny-text-sm); }
 .nyplug-unverified strong { margin-right: var(--ny-space-1); }
+.nyplug-verified { margin: var(--ny-space-2) 0; padding: var(--ny-space-3); border-radius: var(--ny-radius-md); background: var(--ny-accent-soft); color: var(--ny-text); font-size: var(--ny-text-sm); }
+.nyplug-verified strong { margin-right: var(--ny-space-1); color: var(--ny-accent); }
+.nyplug-catalog-note { display: flex; align-items: center; min-height: 32px; color: var(--ny-text-muted); }
 .nyplug-warning { color: var(--ny-state-waiting); }
 .nyplug-install { display: grid; gap: var(--ny-space-3); width: 100%; margin-top: var(--ny-space-3); }
 .nyplug-install form, .nyplug-preview { display: grid; gap: var(--ny-space-2); }

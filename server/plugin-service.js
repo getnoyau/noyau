@@ -10,6 +10,8 @@ import { fileURLToPath } from "node:url";
 import { HOOKS, HOOK_PERMISSION, MANIFEST_FILE, NETWORK_PREFIX, permissionInfo, satisfies, validateManifest } from "../shared/plugin-manifest.js";
 import { sanitizeBlocks } from "../shared/plugin-blocks.js";
 import { isPublicAddress, stagePackage } from "./plugin-package.js";
+import { fetchRegistryIndex, registryListing, stageRegistryPlugin, verifyRegistryIndex } from "./plugin-registry.js";
+import { REGISTRY_PUBLIC_KEY } from "./plugin-registry-key.js";
 import { pinnedHttpsRequest } from "./public-url-fetch.js";
 import { PluginRuntime } from "./plugin-runtime.js";
 import { SessionStore } from "./session-store.js";
@@ -46,8 +48,9 @@ const now = () => new Date().toISOString();
 const safeSegment = (value) => (/^[A-Za-z0-9_-]{1,80}$/.test(String(value)) ? String(value) : crypto.createHash("sha256").update(String(value)).digest("hex").slice(0, 32));
 
 export class PluginService {
-  constructor({ pluginsDir, dataDir, version, legacyModules = () => ({}), onLegacyChange = async () => {}, noyauApi = null, notify = async () => {}, adminIds = () => [], runtime = null, sdkDir = SDK_DIR, pinnedFetch = pinnedHttpsRequest, lookup = (host) => dns.lookup(host, { all: true }), clock = () => Date.now(), audit = async () => {} }) {
+  constructor({ pluginsDir, dataDir, version, legacyModules = () => ({}), onLegacyChange = async () => {}, noyauApi = null, notify = async () => {}, adminIds = () => [], runtime = null, sdkDir = SDK_DIR, pinnedFetch = pinnedHttpsRequest, lookup = (host) => dns.lookup(host, { all: true }), clock = () => Date.now(), audit = async () => {}, registry = {} }) {
     Object.assign(this, { pluginsDir, version, legacyModules, onLegacyChange, noyauApi, notify, adminIds, sdkDir, pinnedFetch, lookup, clock, audit });
+    this.registry = { fetchIndex: fetchRegistryIndex, publicKey: REGISTRY_PUBLIC_KEY, stage: stagePackage, ...registry };
     this.root = path.join(dataDir, "plugins");
     this.store = new SessionStore(path.join(this.root, "state.json"));
     this.requests = new SessionStore(path.join(this.root, "requests.json"));
@@ -61,6 +64,9 @@ export class PluginService {
   }
 
   dir(...parts) { return path.join(this.root, ...parts); }
+
+  // Bundled, or installed from the signed catalogue (reviewed before it is listed).
+  verified(id) { return this.bundled.has(id) || this.state(id)?.source?.kind === "registry"; }
 
   async load() {
     await fs.mkdir(this.root, { recursive: true });
@@ -170,7 +176,7 @@ export class PluginService {
     return {
       id, name: manifest.name, version: manifest.version, description: manifest.description, author: manifest.author, license: manifest.license,
       homepage: manifest.homepage || null, icon: entry.icon, categories: manifest.categories || [],
-      kind: bundled ? "bundled" : "community", verified: bundled, featured: false,
+      kind: bundled ? "bundled" : "community", verified: this.verified(id), featured: false,
       source: bundled ? { kind: "bundled" } : state.source || null,
       installed: state.installed === true, enabled: state.enabled === true, availability: state.availability || manifest.availability,
       compatible: this.compatible(manifest), noyau: manifest.noyau,
@@ -194,7 +200,7 @@ export class PluginService {
       if (!this.availableTo(id, role)) continue;
       const { views = [], widgets = [], commands = [], slashCommands = [], offline = null } = manifest.contributes;
       const bundled = this.bundled.has(id);
-      plugins.push({ id, name: manifest.name, icon, kind: bundled ? "bundled" : "community", verified: bundled, views: views.map(({ entry: _entry, ...view }) => view), widgets, commands, slashCommands, ...(offline ? { offline } : {}) });
+      plugins.push({ id, name: manifest.name, icon, kind: bundled ? "bundled" : "community", verified: this.verified(id), views: views.map(({ entry: _entry, ...view }) => view), widgets, commands, slashCommands, ...(offline ? { offline } : {}) });
     }
     return { plugins };
   }
@@ -205,7 +211,7 @@ export class PluginService {
     for (const [id, { manifest, icon }] of [...this.bundled, ...this.thirdParty]) {
       const state = this.state(id);
       if (!state?.installed || !this.compatible(manifest)) continue;
-      out.push({ id, name: manifest.name, description: manifest.description, icon, verified: this.bundled.has(id), available: this.availableTo(id, role), requested: Boolean(this.requests.get(`${id}:${profileId}`)) });
+      out.push({ id, name: manifest.name, description: manifest.description, icon, verified: this.verified(id), available: this.availableTo(id, role), requested: Boolean(this.requests.get(`${id}:${profileId}`)) });
     }
     return { plugins: out };
   }
@@ -260,8 +266,22 @@ export class PluginService {
   }
 
   // Étape 1 d'une installation tierce : le paquet est copié et vérifié, rien n'est lancé. L'admin voit ce qu'il accepte.
+  // Signed catalogue: what an admin can install by name, latest versions only.
+  async registryCatalog() {
+    const { index, signature } = await this.registry.fetchIndex();
+    return { plugins: registryListing(verifyRegistryIndex(index, signature, { publicKey: this.registry.publicKey })).map((plugin) => ({ ...plugin, installed: this.state(plugin.id)?.installed ? this.state(plugin.id).version : null })) };
+  }
+
   async stage(source) {
-    const staged = await stagePackage(source, this.dir("staging"));
+    const fromRegistry = source?.kind === "registry";
+    let staged;
+    if (fromRegistry) {
+      const id = String(source.id || "").trim();
+      if (!id) throw fail("Indiquez le plugin du catalogue.", 400);
+      const { index, signature } = await this.registry.fetchIndex();
+      staged = await stageRegistryPlugin({ index, signature, id, version: source.version ? String(source.version).trim() : "" }, this.dir("staging"), { publicKey: this.registry.publicKey, stage: this.registry.stage });
+      source = { kind: "registry", id, version: staged.manifest.version, commit: staged.registry.commit };
+    } else staged = await stagePackage(source, this.dir("staging"));
     const { manifest } = staged;
     if (this.bundled.has(manifest.id)) { await fs.rm(staged.dir, { recursive: true, force: true }); throw fail("Cet identifiant appartient à un plugin intégré.", 409); }
     const token = path.basename(staged.dir);
@@ -271,7 +291,7 @@ export class PluginService {
     this.staged.set(token, { ...staged, source: publicSource(source), at: this.clock() });
     return {
       token, id: manifest.id, name: manifest.name, version: manifest.version, description: manifest.description, author: manifest.author, license: manifest.license,
-      homepage: manifest.homepage || null, verified: false, compatible: this.compatible(manifest), noyau: manifest.noyau,
+      homepage: manifest.homepage || null, verified: fromRegistry, compatible: this.compatible(manifest), noyau: manifest.noyau,
       permissions: manifest.permissions.map((permission) => ({ ...permissionInfo(permission), added: Boolean(current) && !previous.includes(permission) })),
       contributes: summary(manifest.contributes), warnings: staged.warnings, bytes: staged.bytes,
       replaces: current ? current.manifest.version : null,
@@ -636,7 +656,7 @@ const storageKey = (key) => {
   return key;
 };
 
-const publicSource = (source) => source.kind === "folder" ? { kind: "folder", path: source.path } : source.kind === "git" ? { kind: "git", url: source.url, ...(source.ref ? { ref: source.ref } : {}) } : { kind: "archive", name: String(source.name || "archive.tgz").slice(0, 120) };
+const publicSource = (source) => source.kind === "registry" ? { kind: "registry", id: source.id, version: source.version, commit: source.commit } : source.kind === "folder" ? { kind: "folder", path: source.path } : source.kind === "git" ? { kind: "git", url: source.url, ...(source.ref ? { ref: source.ref } : {}) } : { kind: "archive", name: String(source.name || "archive.tgz").slice(0, 120) };
 
 async function readIcon(dir, manifest) {
   if (!manifest.icon || !manifest.icon.toLowerCase().endsWith(".svg")) return null;

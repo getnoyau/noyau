@@ -18,11 +18,12 @@ export function pluginRoutes({ service, isAdmin, audit = async () => {} }) {
   router.get("/contributions", run(async (request) => service.contributions(role(request))));
   router.get("/catalog", run(async (request) => service.catalog(role(request), request.profile?.id)));
   router.get("/", adminOnly, run(async () => service.list()));
+  router.get("/registry", adminOnly, run(async () => service.registryCatalog()));
 
   // Installation tierce en deux temps : aperçu (rien n'est lancé), puis confirmation avec les permissions acceptées.
   router.post("/install/preview", adminOnly, run(async (request) => {
-    const { kind, path, url, ref, data, name } = request.body || {};
-    const source = kind === "archive" ? { kind, name, data: Buffer.from(String(data || ""), "base64") } : kind === "git" ? { kind, url, ref } : { kind, path };
+    const { kind, path, url, ref, data, name, id, version } = request.body || {};
+    const source = kind === "archive" ? { kind, name, data: Buffer.from(String(data || ""), "base64") } : kind === "git" ? { kind, url, ref } : kind === "registry" ? { kind, id, version } : { kind, path };
     return { preview: await service.stage(source) };
   }));
   router.post("/install/confirm", adminOnly, run(async (request) => {
