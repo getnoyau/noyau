@@ -34,7 +34,7 @@ for (const theme of ["noyau", "light"]) {
   test(`conversation : cliquer la pièce jointe envoyée ouvre l’aperçu, ${theme}`, async ({ page }) => {
     await page.addInitScript((value) => {
       localStorage.setItem("noyau:profile", "alice"); localStorage.setItem("noyau:theme", value);
-      window.fixtureMessages = [{ direction: "in", kind: "founder", text: "Regarde ça\nFichier joint : /home/u/.data/uploads/profiles/alice/noyau-agent-mw9dt4zx-e04a-mx2anitu-e2e364-photo.png", at: Date.now() }];
+      window.fixtureMessages = [{ direction: "in", kind: "founder", text: "Regarde ça\nFichier joint : /home/u/.data/uploads/profiles/alice/noyau-agent-m1a2b3c4-d5e6-mx2anitu-e2e364-photo.png", at: Date.now() }];
     }, theme);
     await page.goto("/e2e/agent-conversation.html");
     await page.addStyleTag({ path: "src/styles.css" });

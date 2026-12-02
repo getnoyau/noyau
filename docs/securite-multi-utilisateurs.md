@@ -163,7 +163,7 @@ Limites : un script qui ignore `PORT`/`HOST` et écoute lui-même `0.0.0.0` rest
 
 ### Dépendances
 
-Voir `docs/audit-dependances.md` : 8 alertes à 2 moyennes non atteignables (echarts via pptx-preview).
+Dépendances : 8 alertes à 2 moyennes non atteignables (echarts via pptx-preview).
 
 ### Charge
 

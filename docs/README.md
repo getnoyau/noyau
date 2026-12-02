@@ -21,7 +21,6 @@ Welcome to the Noyau documentation index.
 
 ## Mobile & Store Releases
 
-- [Store Release Guide (iOS App Store & Google Play)](./store/release.md)
 - [Android Build & Keystore Guide](./android-build.md)
 - [iOS Build & Xcode Archive Guide](./ios-build.md)
 - [Privacy Policy](./store/privacy.md)

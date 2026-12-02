@@ -12,7 +12,6 @@ Les deux font le build web, la version (`package.json` → `versionCode`/`versio
 - SDK Android : `ANDROID_HOME` (par défaut `~/Android/Sdk`), JDK 21.
 - `npm ci --include=dev` (suit `package-lock.json`).
 
-Sortie App Store et Play, conformité, ce que fait le fondateur : `docs/store/release.md`.
 
 ## Clé d'envoi Play Store
 
