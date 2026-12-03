@@ -81,7 +81,15 @@ Un crochet se déclare aussi dans `contributes.agents.hooks` et demande sa permi
 | `ctx.secrets.get(clé)` | Réglage `secret`, déchiffré à la demande. |
 | `ctx.fetch(url, init)` | https seulement, vers les hôtes d'une permission `network:`. `fetch`, `net`, `http` directs sont bloqués. |
 | `ctx.noyau` | `notes.list/create`, `todos.list`, `projects.list`, `threads.list`, `notify` : API de Noyau au nom du compte, selon les permissions. |
+| `ctx.device` | Appareil associé qui appelle une route ouverte aux appareils : `{ id, profileId, label }`, sinon `null`. |
+| `ctx.media.thumbnail(url, options)` | Vignette WebP (`{ dataUrl, width, height, bytes }`), permission `media:thumbnail`. |
+| `ctx.media.video(url)` | Titre, description et sous-titres d'une vidéo YouTube, TikTok ou Instagram, permission `media:video`. |
+| `ctx.web.read(url)` | Texte d'une page publique quelconque (robots.txt respecté), permission `web:read`. |
+| `ctx.web.capture(url, { responses, html })` | Réponses d'une page rendue par un navigateur isolé, hôtes `network:` seulement, permission `web:capture`. |
+| `ctx.ai.complete({ system, prompt, json })` | Réponse du modèle de Noyau au nom du compte, permission `ai:complete`. |
 | `ctx.log(...)` | Journal visible dans Administration > Plugins. |
+
+Tâches de fond (permission `schedules`) : `schedules: { prix: async (ctx) => {} }` et, dans le manifest, `contributes.schedules: [{ "id": "prix", "every": "6h" }]`. Pas de compte dans une tâche : `ctx.storage` refuse, `ctx.sharedStorage` sert. `ctx.schedules.run("prix")` la lance sans attendre (`{ started: false }` si elle tourne déjà) : utile pour traiter une file posée par une route. Dans `testPlugin`, `schedule("prix")`, `route(..., { device: true })` et les options `thumbnail`, `video`, `web`, `capture` et `ai` simulent ces cas.
 
 Le processus du plugin n'a ni disque en écriture, ni réseau direct, ni variables d'environnement, ni sous-processus. Délais : 10 s par route, 60 s par outil, 5 s par crochet.
 

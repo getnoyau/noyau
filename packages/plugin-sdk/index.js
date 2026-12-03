@@ -3,7 +3,7 @@
 export * as blocks from "./blocks.js";
 export { storedCollection } from "./offline.js";
 
-const TABLES = ["tools", "routes", "actions", "views", "widgets", "hooks"];
+const TABLES = ["tools", "routes", "actions", "views", "widgets", "hooks", "schedules"];
 
 // Vérifie la forme du plugin et la renvoie telle quelle : c'est l'export par défaut du point d'entrée « server ».
 export function definePlugin(definition) {
@@ -36,21 +36,31 @@ export function matchRoute(routes, method, path) {
 }
 
 // Banc d'essai sans Noyau : stockage en mémoire par compte, réseau et API Noyau simulés, permissions vérifiées comme sur le serveur.
-export function testPlugin(definition, { settings = {}, secrets = {}, permissions = [], fetch: fakeFetch = null, noyau = {}, profileId = "test", admin = false } = {}) {
+// thumbnail: fake for ctx.media.thumbnail (url, options) => { dataUrl, … }; device: ctx.device of routes called with { device: true }.
+// video, web, capture, ai: fakes for ctx.media.video(url), ctx.web.read(url), ctx.web.capture(url, options), ctx.ai.complete(options).
+export function testPlugin(definition, { settings = {}, secrets = {}, permissions = [], fetch: fakeFetch = null, noyau = {}, profileId = "test", admin = false, thumbnail = null, video = null, web = null, capture = null, ai = null, device = { id: "device-test", label: "Appareil" } } = {}) {
   const stores = new Map();
   const shared = new Map();
   const store = (profile) => { if (!stores.has(profile)) stores.set(profile, new Map()); return stores.get(profile); };
   const need = (permission) => { if (!permissions.includes(permission)) throw Object.assign(new Error(`Permission ${permission} non accordée.`), { code: "permission-denied" }); };
   const NOYAU = { "notes.list": "notes:read", "notes.create": "notes:write", "todos.list": "todos:read", "projects.list": "projects:read", "threads.list": "threads:read", notify: "notifications" };
-  const context = (profile) => {
+  const allowedHost = (url) => {
+    const host = new URL(url).hostname;
+    const hosts = permissions.filter((item) => item.startsWith("network:")).map((item) => item.slice(8));
+    if (!hosts.some((pattern) => pattern === "*" || pattern === host || (pattern.startsWith("*.") && host.endsWith(pattern.slice(1))))) throw Object.assign(new Error(`Réseau refusé : ${host}.`), { code: "network-denied" });
+  };
+  // profile null: background task (schedules), where only sharedStorage exists, as on the server.
+  const context = (profile, paired = null) => {
+    const own = () => { if (!profile) throw Object.assign(new Error("Pas de compte dans une tâche de fond : utilisez ctx.sharedStorage."), { statusCode: 400 }); return store(profile); };
     const call = (name) => async (args = {}) => { need(NOYAU[name]); const fake = name.split(".").reduce((value, key) => value?.[key], noyau); return typeof fake === "function" ? fake(args) : fake ?? null; };
     return {
-      profile: { id: profile, admin }, plugin: { id: "test", version: "0.0.0" }, settings: { ...settings },
+      profile: { id: profile, admin: profile ? admin : false }, plugin: { id: "test", version: "0.0.0" }, settings: { ...settings },
+      device: paired,
       storage: {
-        get: async (key) => (store(profile).has(key) ? structuredClone(store(profile).get(key)) : null),
-        set: async (key, value) => { store(profile).set(key, structuredClone(value)); return null; },
-        delete: async (key) => { store(profile).delete(key); return null; },
-        list: async () => [...store(profile).keys()],
+        get: async (key) => (own().has(key) ? structuredClone(own().get(key)) : null),
+        set: async (key, value) => { own().set(key, structuredClone(value)); return null; },
+        delete: async (key) => { own().delete(key); return null; },
+        list: async () => [...own().keys()],
       },
       sharedStorage: {
         get: async (key) => { need("storage:shared"); return shared.has(key) ? structuredClone(shared.get(key)) : null; },
@@ -60,11 +70,48 @@ export function testPlugin(definition, { settings = {}, secrets = {}, permission
       },
       secrets: { get: async (name) => secrets[name] ?? null },
       async fetch(url, init = {}) {
-        const host = new URL(url).hostname;
-        const hosts = permissions.filter((item) => item.startsWith("network:")).map((item) => item.slice(8));
-        if (!hosts.some((pattern) => pattern === "*" || pattern === host || (pattern.startsWith("*.") && host.endsWith(pattern.slice(1))))) throw Object.assign(new Error(`Réseau refusé : ${host}.`), { code: "network-denied" });
+        allowedHost(url);
         if (!fakeFetch) throw new Error("testPlugin : passez { fetch } pour simuler le réseau.");
         return fakeFetch(url, init);
+      },
+      // Runs the task right away and waits for it, so a test sees its effects.
+      schedules: { run: async (id) => { need("schedules"); await handler("schedules", id)(context(null)); return { started: true }; } },
+      media: {
+        async thumbnail(url, options = {}) {
+          need("media:thumbnail");
+          allowedHost(url);
+          if (!thumbnail) throw new Error("testPlugin : passez { thumbnail } pour simuler les vignettes.");
+          return thumbnail(String(url), options);
+        },
+        async video(url) {
+          need("media:video");
+          allowedHost(url);
+          if (!video) throw new Error("testPlugin : passez { video } pour simuler ctx.media.video.");
+          return video(String(url));
+        },
+      },
+      web: {
+        async read(url) {
+          need("web:read");
+          if (new URL(url).protocol !== "https:") throw Object.assign(new Error("Seul https:// est permis."), { code: "network-denied" });
+          if (!web) throw new Error("testPlugin : passez { web } pour simuler ctx.web.read.");
+          return web(String(url));
+        },
+        async capture(url, options = {}) {
+          need("web:capture");
+          allowedHost(url);
+          if (!capture) throw new Error("testPlugin : passez { capture } pour simuler ctx.web.capture.");
+          return capture(String(url), options);
+        },
+      },
+      ai: {
+        async complete(options = {}) {
+          need("ai:complete");
+          if (!String(options.prompt || "").trim()) throw Object.assign(new Error("prompt vide."), { statusCode: 400 });
+          if (!ai) throw new Error("testPlugin : passez { ai } pour simuler ctx.ai.complete.");
+          const reply = await ai({ ...options, profileId: profile });
+          return options.json === true ? { json: typeof reply === "string" ? JSON.parse(reply) : reply } : { text: String(reply) };
+        },
       },
       noyau: { notes: { list: call("notes.list"), create: call("notes.create") }, todos: { list: call("todos.list") }, projects: { list: call("projects.list") }, threads: { list: call("threads.list") }, notify: call("notify") },
       log: () => {},
@@ -81,13 +128,16 @@ export function testPlugin(definition, { settings = {}, secrets = {}, permission
     view: (name, payload = {}, { as = profileId } = {}) => handler("views", name)(payload, context(as)),
     widget: (name, payload = {}, { as = profileId } = {}) => handler("widgets", name)(payload, context(as)),
     hook: (name, payload = {}, { as = profileId } = {}) => handler("hooks", name)(payload, context(as)),
+    // Background task as Noyau runs it: no account, so ctx.storage throws and ctx.sharedStorage is the place.
+    schedule: (name) => handler("schedules", name)(context(null)),
     // Collection hors ligne : pull(name) et push(name, ops) comme les appelle Noyau au retour du réseau.
     async pull(name, query = {}, { as = profileId } = {}) { const collection = definition.offline?.[name]; if (!collection) throw new Error(`offline.${name} inconnu.`); return (await collection.pull(query, context(as))) || []; },
     async push(name, ops = [], { as = profileId } = {}) { const collection = definition.offline?.[name]; if (!collection?.push) throw new Error(`offline.${name}.push inconnu.`); const results = []; for (const op of ops) results.push({ id: op.id, ...((await collection.push(op, context(as))) || { status: "ok" }) }); return results; },
-    async route(method, path, { query = {}, body, as = profileId } = {}) {
+    // { device: true } calls the route as a paired device would (ctx.device set).
+    async route(method, path, { query = {}, body, as = profileId, device: paired = false } = {}) {
       const found = matchRoute(definition.routes, method.toUpperCase(), path);
       if (!found) return { status: 404, body: { error: "Route inconnue." } };
-      const result = await found.handler({ method, path, params: found.params, query, body }, context(as));
+      const result = await found.handler({ method, path, params: found.params, query, body }, context(as, paired ? { ...device, profileId: as } : null));
       return result && typeof result === "object" && "status" in result && "body" in result ? result : { status: 200, body: result ?? null };
     },
     storage: (profile = profileId) => Object.fromEntries(store(profile)),

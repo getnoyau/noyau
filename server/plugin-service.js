@@ -7,15 +7,20 @@ import fs from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { HOOKS, HOOK_PERMISSION, MANIFEST_FILE, NETWORK_PREFIX, permissionInfo, satisfies, validateManifest } from "../shared/plugin-manifest.js";
+import { HOOKS, HOOK_PERMISSION, MANIFEST_FILE, NETWORK_PREFIX, permissionInfo, satisfies, scheduleMs, validateManifest } from "../shared/plugin-manifest.js";
 import { sanitizeBlocks } from "../shared/plugin-blocks.js";
 import { importCalendarData } from "./legacy-plugin-data.js";
 import { isPublicAddress, stagePackage } from "./plugin-package.js";
 import { fetchRegistryIndex, registryListing, stageRegistryPlugin, verifyRegistryIndex } from "./plugin-registry.js";
 import { REGISTRY_PUBLIC_KEY } from "./plugin-registry-key.js";
 import { pinnedHttpsRequest } from "./public-url-fetch.js";
+import { PluginDevices } from "./plugin-devices.js";
 import { PluginRuntime } from "./plugin-runtime.js";
 import { SessionStore } from "./session-store.js";
+import { thumbnailWebp } from "./plugin-media.js";
+import { capturePage, capturePatterns } from "./plugin-capture.js";
+import { robotsAllows } from "./recipe-import.js";
+import { isRecipeVideo, readRecipeVideo } from "./recipe-video.js";
 import { open as openBox, seal } from "./vault.js";
 
 // Former built-in modules: their routes, MCP tools and historical switch. While one is still in plugins/ it is bundled;
@@ -39,10 +44,23 @@ const FRAME_DOCUMENT_MAX = 8 * 1024 * 1024;
 export const FRAME_DOCUMENT_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'";
 const SHARED_SEGMENT = ".instance";
 const FETCH_MAX = 5 * 1024 * 1024;
+const THUMBNAIL_SOURCE_MAX = 8 * 1024 * 1024;
+const SCHEDULE_TICK = 60_000;
 const FRAME_TTL = 60 * 60_000;
 const MAX_REDIRECTS = 5;
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 const CREDENTIAL_HEADERS = /^(authorization|proxy-authorization|cookie)$/i;
+const WEB_READ_MAX = 2 * 1024 * 1024;
+const WEB_AGENT = "NoyauPluginReader";
+const WEB_TEXT_TYPES = /^(text\/|application\/(xhtml\+xml|xml|json|ld\+json|rss\+xml|atom\+xml)|[^;]*\+json)/i;
+const ROBOTS_TTL = 60 * 60_000;
+const AI_INPUT_MAX = 60_000;
+const AI_OUTPUT_TOKENS = 4_000;
+const AI_TIMEOUT_MS = 90_000;
+const AI_WINDOW_MS = 10 * 60_000;
+// Per plugin and account; a background task (no account) runs on the primary admin with a lower budget.
+const AI_CALLS = 30;
+const AI_BACKGROUND_CALLS = 5;
 
 // Appels de ctx.noyau : permission demandée et requête faite au nom du compte appelant.
 export const NOYAU_CALLS = {
@@ -58,12 +76,18 @@ const now = () => new Date().toISOString();
 const safeSegment = (value) => (/^[A-Za-z0-9_-]{1,80}$/.test(String(value)) ? String(value) : crypto.createHash("sha256").update(String(value)).digest("hex").slice(0, 32));
 
 export class PluginService {
-  constructor({ pluginsDir, dataDir, version, legacyModules = () => ({}), onLegacyChange = async () => {}, noyauApi = null, notify = async () => {}, adminIds = () => [], primaryProfileId = () => null, runtime = null, sdkDir = SDK_DIR, pinnedFetch = pinnedHttpsRequest, lookup = (host) => dns.lookup(host, { all: true }), clock = () => Date.now(), audit = async () => {}, registry = {} }) {
-    Object.assign(this, { pluginsDir, dataDir, version, legacyModules, onLegacyChange, noyauApi, notify, adminIds, primaryProfileId, sdkDir, pinnedFetch, lookup, clock, audit });
+  constructor({ pluginsDir, dataDir, version, legacyModules = () => ({}), onLegacyChange = async () => {}, noyauApi = null, notify = async () => {}, adminIds = () => [], primaryProfileId = () => null, runtime = null, sdkDir = SDK_DIR, pinnedFetch = pinnedHttpsRequest, lookup = (host) => dns.lookup(host, { all: true }), clock = () => Date.now(), audit = async () => {}, registry = {}, videoReader = readRecipeVideo, capture = capturePage, aiComplete = null }) {
+    Object.assign(this, { pluginsDir, dataDir, version, legacyModules, onLegacyChange, noyauApi, notify, adminIds, primaryProfileId, sdkDir, pinnedFetch, lookup, clock, audit, videoReader, capture, aiComplete });
+    this.robots = new Map();
+    this.budgets = new Map();
+    this.capturing = false;
     this.registry = { fetchIndex: fetchRegistryIndex, publicKey: REGISTRY_PUBLIC_KEY, stage: stagePackage, ...registry };
     this.root = path.join(dataDir, "plugins");
     this.store = new SessionStore(path.join(this.root, "state.json"));
     this.requests = new SessionStore(path.join(this.root, "requests.json"));
+    this.devices = new PluginDevices({ file: path.join(this.root, "devices.json"), clock });
+    this.scheduleRuns = new SessionStore(path.join(this.root, "schedules.json"));
+    this.scheduleRunning = new Map();
     this.bundled = new Map();
     this.thirdParty = new Map();
     this.problems = [];
@@ -82,6 +106,8 @@ export class PluginService {
     await fs.mkdir(this.root, { recursive: true });
     await this.store.load();
     await this.requests.load();
+    await this.devices.load();
+    await this.scheduleRuns.load();
     const entries = await fs.readdir(this.pluginsDir, { withFileTypes: true }).catch(() => []);
     for (const entry of entries.filter((item) => item.isDirectory()).sort((a, b) => a.name.localeCompare(b.name))) {
       const dir = path.join(this.pluginsDir, entry.name);
@@ -266,6 +292,7 @@ export class PluginService {
       settings: bundled ? [] : this.settingsView(id),
       runtime: bundled || !manifest.server ? null : { ...this.runtime.status(id), disabledReason: state.disabledReason || null },
       requests: this.requestsFor(id),
+      ai: manifest.permissions.includes("ai:complete") ? { enabled: !state.aiOff } : null,
       installedAt: state.installedAt || null, updatedAt: state.updatedAt || null,
     };
   }
@@ -318,6 +345,11 @@ export class PluginService {
     if (changes.availability !== undefined) {
       if (!["admins", "members"].includes(changes.availability)) throw fail("Disponibilité invalide.");
       next.availability = changes.availability;
+    }
+    // Switch in the plugin page: cuts ai:complete without uninstalling or revoking anything else.
+    if (typeof changes.ai === "boolean") {
+      if (changes.ai) delete next.aiOff;
+      else next.aiOff = true;
     }
     await this.store.set(id, next);
     if (next.enabled && next.availability === "members") await this.clearRequests(id);
@@ -445,6 +477,7 @@ export class PluginService {
       for (const key of [...this.storageCache.keys()].filter((key) => key.startsWith(`${id}/`))) this.storageCache.delete(key);
     }
     this.thirdParty.delete(id);
+    await this.devices.removePlugin(id);
     await this.store.remove(id);
     await this.clearRequests(id);
     return { id, removed: true, purged: purge };
@@ -550,7 +583,7 @@ export class PluginService {
     return entry;
   }
 
-  async invoke(id, kind, name, input, { profileId, admin }) {
+  async invoke(id, kind, name, input, { profileId, admin, device = null }) {
     const { manifest, dir } = this.runnable(id, { admin });
     if (!profileId) throw fail("Compte inconnu.", 401);
     if (kind === "tool" && !(manifest.contributes.tools || []).some((tool) => tool.name === name)) throw fail("Outil inconnu.", 404);
@@ -559,7 +592,7 @@ export class PluginService {
     if (kind === "offline" && !(manifest.contributes.offline?.collections || []).some((collection) => collection.name === name)) throw fail("Collection hors ligne inconnue.", 404);
     const plugin = { id, version: manifest.version, codeDir: dir, entry: path.join(dir, manifest.server) };
     try {
-      const result = await this.runtime.invoke(plugin, kind, name, input, { pluginId: id, profileId, admin: admin === true, settings: this.settingValues(id) });
+      const result = await this.runtime.invoke(plugin, kind, name, input, { pluginId: id, profileId, admin: admin === true, settings: this.settingValues(id), ...(device ? { device } : {}) });
       return kind === "view" || kind === "widget" ? sanitizeBlocks(result) : result;
     } catch (error) {
       const status = { "plugin-timeout": 504, "plugin-backoff": 503, "plugin-disabled": 503, "plugin-exit": 502 }[error.code] || 500;
@@ -597,6 +630,88 @@ export class PluginService {
   }
 
   // --- Vues en iframe : jeton signé dans le chemin, pour une page sans même origine (donc sans cookies) ---
+
+  // --- Tâches de fond (permission schedules) : Noyau les lance, une à la fois par tâche, au plus tôt 60 s après le démarrage ---
+
+  startSchedules({ tickMs = SCHEDULE_TICK } = {}) {
+    this.stopSchedules();
+    this.scheduleTimer = setInterval(() => { this.runDueSchedules(); }, tickMs);
+    this.scheduleTimer.unref?.();
+  }
+
+  stopSchedules() { clearInterval(this.scheduleTimer); this.scheduleTimer = null; }
+
+  // Starts every due task without waiting for it; returns the started runs (awaited by tests).
+  runDueSchedules() {
+    const started = [];
+    for (const [id, entry] of this.thirdParty) {
+      if (!this.active(id) || !entry.manifest.server || !this.granted(id).includes("schedules")) continue;
+      for (const schedule of entry.manifest.contributes.schedules || []) {
+        if (this.clock() - (this.scheduleRuns.get(`${id}/${schedule.id}`)?.lastRunAt || 0) < scheduleMs(schedule.every)) continue;
+        const run = this.startSchedule(id, schedule.id);
+        if (run) started.push(run);
+      }
+    }
+    return started;
+  }
+
+  startSchedule(id, scheduleId) {
+    const key = `${id}/${scheduleId}`;
+    if (this.scheduleRunning.has(key)) return null;
+    const run = this.runSchedule(id, scheduleId).finally(() => this.scheduleRunning.delete(key));
+    this.scheduleRunning.set(key, run);
+    return run;
+  }
+
+  // ctx.schedules.run(id): the plugin asks for one of its declared tasks now (queued work such as an import);
+  // still one run at a time, and a run already going answers { started: false }.
+  runScheduleNow(pluginId, scheduleId) {
+    const entry = this.thirdParty.get(pluginId);
+    if (!(entry?.manifest.contributes.schedules || []).some((item) => item.id === scheduleId)) throw fail("Tâche de fond inconnue.", 404);
+    if (!this.active(pluginId)) throw fail("Plugin indisponible.", 404, "plugin-disabled");
+    const run = this.startSchedule(pluginId, scheduleId);
+    run?.catch(() => {});
+    return { started: Boolean(run) };
+  }
+
+  async runSchedule(id, scheduleId) {
+    const startedAt = this.clock();
+    let outcome;
+    try {
+      const { manifest, dir } = this.thirdParty.get(id);
+      await this.runtime.invoke({ id, version: manifest.version, codeDir: dir, entry: path.join(dir, manifest.server) }, "schedule", scheduleId, {}, { pluginId: id, profileId: null, admin: false, settings: this.settingValues(id) });
+      outcome = { lastRunAt: startedAt, ok: true };
+    } catch (error) {
+      outcome = { lastRunAt: startedAt, ok: false, error: String(error?.message || error).slice(0, 300) };
+    }
+    await this.scheduleRuns.set(`${id}/${scheduleId}`, { ...outcome, durationMs: this.clock() - startedAt });
+    return outcome;
+  }
+
+  // --- Appareils associés (permission devices) ---
+
+  deviceCapable(id, role) {
+    const entry = this.runnable(id, role);
+    if (!entry.manifest.contributes.devices || !this.granted(id).includes("devices")) throw fail("Ce plugin n'accepte pas d'appareils.", 404);
+    return entry;
+  }
+
+  async addDevice(id, { profileId, admin }, label) { this.deviceCapable(id, { admin }); return this.devices.add(id, profileId, label); }
+  listDevices(id, { profileId, admin }) { this.deviceCapable(id, { admin }); return this.devices.list(id, profileId); }
+  async revokeDevice(id, { profileId, admin }, deviceId) { this.deviceCapable(id, { admin }); if (!await this.devices.revoke(id, profileId, deviceId)) throw fail("Appareil introuvable.", 404); return { revoked: true }; }
+
+  // A paired device calls one of the routes the plugin opened to devices (contributes.devices.routes), as its account.
+  async deviceRoute(id, token, { method, path: routePath, query, body }) {
+    const entry = this.thirdParty.get(id);
+    if (!entry?.manifest.contributes.devices || !this.active(id) || !this.granted(id).includes("devices")) throw fail("Plugin indisponible.", 404, "plugin-disabled");
+    const device = this.devices.authenticate(id, token);
+    if (!device) throw fail("Appareil non associé, expiré ou révoqué.", 401, "device-unknown");
+    const verb = String(method || "GET").toUpperCase();
+    if (!entry.manifest.contributes.devices.routes.some((route) => deviceRouteMatches(route, verb, routePath))) throw fail("Route non ouverte aux appareils.", 404);
+    const admin = this.adminIds().includes(device.profileId);
+    if (!this.availableTo(id, { admin })) throw fail("Plugin indisponible.", 404, "plugin-disabled");
+    return this.invoke(id, "route", null, { method: verb, path: routePath, query, body: body ?? null }, { profileId: device.profileId, admin, device });
+  }
 
   frameToken(id, viewId, { profileId, admin }) {
     const { manifest } = this.require(id);
@@ -666,6 +781,7 @@ export class PluginService {
 
   async hostCall(method, params, context) {
     const { pluginId, profileId } = context;
+    if (method.startsWith("storage.") && !profileId) throw fail("Pas de compte dans une tâche de fond : utilisez ctx.sharedStorage.", 400);
     switch (method) {
       case "storage.get": return (await this.storage(pluginId, profileId))[storageKey(params.key)] ?? null;
       case "storage.list": return Object.keys(await this.storage(pluginId, profileId));
@@ -681,6 +797,12 @@ export class PluginService {
         return box ? openBox(await this.secretKey(), box) : null;
       }
       case "fetch": return this.relayFetch(pluginId, params);
+      case "media.thumbnail": this.need(pluginId, "media:thumbnail"); return this.thumbnail(pluginId, params);
+      case "web.read": this.need(pluginId, "web:read"); return this.webRead(pluginId, params);
+      case "web.capture": this.need(pluginId, "web:capture"); return this.webCapture(pluginId, params);
+      case "media.video": this.need(pluginId, "media:video"); return this.mediaVideo(pluginId, params);
+      case "ai.complete": this.need(pluginId, "ai:complete"); return this.complete(pluginId, profileId, params);
+      case "schedules.run": this.need(pluginId, "schedules"); return this.runScheduleNow(pluginId, String(params.id || ""));
       case "noyau": return this.noyauCall(pluginId, profileId, params);
       default: throw fail(`Appel inconnu : ${method}.`);
     }
@@ -724,7 +846,126 @@ export class PluginService {
 
   // Relais réseau : HTTPS seulement, vers les hôtes accordés ; adresses privées refusées sauf hôte nommé explicitement.
   // One DNS answer per hop, pinned to the socket (no rebinding window); each redirect hop goes through the same checks.
-  async relayFetch(pluginId, { url, method = "GET", headers = {}, body }) {
+  async relayFetch(pluginId, request) {
+    const { buffer, ...reply } = await this.relayedResponse(pluginId, request, FETCH_MAX, "Réponse trop grande (5 Mo au plus).");
+    return { ...reply, body: buffer.toString("utf8") };
+  }
+
+  // Image from one of the plugin's network hosts, made into a small WebP (data: URL) for its pages.
+  async thumbnail(pluginId, { url, size, quality } = {}) {
+    const { status, buffer } = await this.relayedResponse(pluginId, { url }, THUMBNAIL_SOURCE_MAX, "Image trop grande (8 Mo au plus).");
+    if (status < 200 || status >= 300) throw fail(`Image inaccessible (HTTP ${status}).`, 502);
+    return thumbnailWebp(buffer, { size, quality });
+  }
+
+  // web:read: GET of any public page, with Noyau's own headers only; robots.txt checked at every hop.
+  async webRead(pluginId, { url } = {}) {
+    this.spend(`web:${pluginId}`, 60, 60_000, "Trop de pages lues. Réessayez dans une minute.");
+    const reply = await this.relayedResponse(pluginId, { url, headers: { accept: "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.5", "user-agent": `${WEB_AGENT}/1.0 (+https://getnoyau.com)` } }, WEB_READ_MAX, "Page trop grande (2 Mo au plus).", {
+      publicWeb: true,
+      beforeHop: async (target) => { if (!(await this.robotsAllow(pluginId, target))) throw fail(`Le robots.txt de ${target.hostname} refuse la lecture de cette page.`, 403, "robots-denied"); },
+    });
+    const contentType = reply.headers["content-type"] || "";
+    if (contentType && !WEB_TEXT_TYPES.test(contentType)) throw fail("Ce n'est pas une page texte.", 415);
+    return { status: reply.status, url: reply.url, contentType, text: reply.buffer.toString("utf8") };
+  }
+
+  async robotsAllow(pluginId, target) {
+    const cached = this.robots.get(target.origin);
+    let rules = cached && this.clock() - cached.at < ROBOTS_TTL ? cached.rules : undefined;
+    if (rules === undefined) {
+      try {
+        const { status, buffer } = await this.relayedResponse(pluginId, { url: `${target.origin}/robots.txt`, headers: { "user-agent": `${WEB_AGENT}/1.0` } }, 512 * 1024, "robots.txt trop grand.", { publicWeb: true });
+        // 4xx: no rules; 5xx: the site is down, read nothing (same reading as search engines).
+        rules = status >= 500 ? null : status >= 200 && status < 300 ? buffer.toString("utf8") : "";
+      } catch (error) {
+        if (error.code === "network-denied") throw error;
+        rules = null;
+      }
+      if (this.robots.size > 500) this.robots.clear();
+      this.robots.set(target.origin, { at: this.clock(), rules });
+    }
+    if (rules === null) throw fail(`robots.txt de ${target.hostname} injoignable : lecture refusée.`, 502, "robots-denied");
+    return robotsAllows(rules, `${target.pathname}${target.search}`, WEB_AGENT);
+  }
+
+  // media:video: metadata and captions read by yt-dlp, never a download; the URL must be both a known video
+  // platform (fixed list in Noyau) and one of the plugin's network hosts.
+  async mediaVideo(pluginId, { url } = {}) {
+    let target;
+    try { target = new URL(String(url || "")); } catch { throw fail("Adresse invalide."); }
+    let known = false;
+    try { known = isRecipeVideo(target.href); } catch { known = false; }
+    if (!known) throw fail("Plateforme vidéo non prise en charge (YouTube, TikTok, Instagram).", 400, "video-host");
+    await this.relayAddress(pluginId, target, { allowPrivate: false });
+    this.spend(`video:${pluginId}`, 20, 10 * 60_000, "Trop de vidéos lues. Réessayez dans quelques minutes.");
+    try {
+      return await this.videoReader(target.href);
+    } catch (error) {
+      if (error?.code === "ENOENT") throw fail("yt-dlp n'est pas installé sur ce serveur : lecture des vidéos indisponible.", 503, "video-unavailable");
+      if (error?.killed || error?.signal) throw fail("Lecture de la vidéo trop longue (45 s au plus).", 504, "video-timeout");
+      throw fail("Vidéo illisible ou privée.", 502, "video-failed");
+    }
+  }
+
+  // web:capture: throwaway Chromium, one capture at a time for the whole instance; see plugin-capture.js.
+  async webCapture(pluginId, { url, responses, html = false } = {}) {
+    const patterns = capturePatterns(responses);
+    if (this.capturing) throw fail("Une capture est déjà en cours. Réessayez dans un instant.", 429, "capture-busy");
+    this.capturing = true;
+    try {
+      return await this.capture({ url, patterns, html: html === true, check: (target) => this.relayAddress(pluginId, target, { allowPrivate: false }), fetchPinned: (target, init) => this.pinnedFetch(target, init) });
+    } finally {
+      this.capturing = false;
+    }
+  }
+
+  // ai:complete: one completion from Noyau's model, charged to the account that triggered it. Text in, text (or
+  // checked JSON) out: no tools, threads or agent memory. Audit keeps sizes and duration, never the text.
+  async complete(pluginId, profileId, { system = "", prompt = "", json = false, maxTokens } = {}) {
+    if (this.state(pluginId)?.aiOff) throw fail("IA coupée pour ce plugin dans sa fiche.", 403, "ai-disabled");
+    if (!this.aiComplete) throw fail("IA indisponible sur ce serveur.", 503, "ai-unavailable");
+    const input = { system: String(system || ""), prompt: String(prompt || "") };
+    const size = input.system.length + input.prompt.length;
+    if (!input.prompt.trim()) throw fail("prompt vide.");
+    if (size > AI_INPUT_MAX) throw fail(`Texte trop long pour l'IA (${AI_INPUT_MAX} caractères au plus).`, 413);
+    const account = profileId || this.primaryProfileId();
+    if (!account) throw fail("Aucun compte pour imputer l'appel à l'IA.", 409, "ai-unavailable");
+    this.spend(`ai:${pluginId}:${profileId ? account : "background"}`, profileId ? AI_CALLS : AI_BACKGROUND_CALLS, AI_WINDOW_MS, "Trop d'appels à l'IA. Réessayez dans quelques minutes.");
+    const tokens = Math.min(AI_OUTPUT_TOKENS, Math.max(1, Math.round(Number(maxTokens) || AI_OUTPUT_TOKENS)));
+    const started = this.clock();
+    let text = "", ok = false;
+    try {
+      const reply = await this.aiComplete({ profileId: account, system: input.system, prompt: input.prompt, json: json === true, maxTokens: tokens, signal: AbortSignal.timeout(AI_TIMEOUT_MS) });
+      text = String(reply?.text ?? reply ?? "");
+      if (json === true) {
+        const start = text.indexOf("{"), end = text.lastIndexOf("}");
+        let data;
+        try { data = JSON.parse(text.slice(start, end + 1)); } catch { throw fail("Réponse de l'IA illisible (JSON attendu).", 502, "ai-invalid"); }
+        if (start < 0 || !data || typeof data !== "object" || Array.isArray(data)) throw fail("Réponse de l'IA illisible (JSON attendu).", 502, "ai-invalid");
+        ok = true;
+        return { json: data };
+      }
+      ok = true;
+      return { text };
+    } catch (error) {
+      if (error?.statusCode) throw error;
+      throw fail(error?.name === "TimeoutError" ? "L'IA a mis trop de temps à répondre." : "IA injoignable pour le moment.", 502, "ai-failed");
+    } finally {
+      await this.audit({ action: "plugin.ai.complete", pluginId, profileId: account, background: !profileId, inputChars: size, outputChars: text.length, ms: this.clock() - started, ok }).catch(() => {});
+    }
+  }
+
+  // Sliding window counter shared by the network-heavy capabilities.
+  spend(key, max, windowMs, message) {
+    const at = this.clock();
+    const recent = (this.budgets.get(key) || []).filter((time) => at - time < windowMs);
+    if (recent.length >= max) throw fail(message, 429, "rate-limited");
+    recent.push(at);
+    this.budgets.set(key, recent);
+  }
+
+  async relayedResponse(pluginId, { url, method = "GET", headers = {}, body }, maxBytes, tooLarge, { publicWeb = false, beforeHop = null } = {}) {
     let target;
     try { target = new URL(url); } catch { throw fail("Adresse invalide."); }
     let verb = String(method).toUpperCase();
@@ -732,14 +973,15 @@ export class PluginService {
     let sent = Object.fromEntries(Object.entries(headers || {}).filter(([name]) => !/^(cookie|host|connection|content-length|transfer-encoding)$/i.test(name)).slice(0, 30).map(([name, value]) => [name, String(value).slice(0, 4000)]));
     const signal = AbortSignal.timeout(15_000);
     for (let hop = 0; ; hop += 1) {
-      const address = await this.relayAddress(pluginId, target);
-      const response = await this.pinnedFetch(target, { address, method: verb, headers: sent, body: payload, signal, maxBytes: FETCH_MAX, tooLarge: "Réponse trop grande (5 Mo au plus)." });
+      const address = await this.relayAddress(pluginId, target, publicWeb ? { anyHost: true, allowPrivate: false } : {});
+      if (beforeHop) await beforeHop(target);
+      const response = await this.pinnedFetch(target, { address, method: verb, headers: sent, body: payload, signal, maxBytes, tooLarge });
       const location = response.headers.get("location");
       if (!REDIRECTS.has(response.status) || !location) {
         const buffer = Buffer.from(await response.arrayBuffer());
-        if (buffer.length > FETCH_MAX) throw fail("Réponse trop grande (5 Mo au plus).", 502);
+        if (buffer.length > maxBytes) throw fail(tooLarge, 502);
         const keep = ["content-type", "etag", "last-modified", "cache-control"];
-        return { status: response.status, url: target.href, headers: Object.fromEntries(keep.map((name) => [name, response.headers.get(name)]).filter(([, value]) => value)), body: buffer.toString("utf8") };
+        return { status: response.status, url: target.href, headers: Object.fromEntries(keep.map((name) => [name, response.headers.get(name)]).filter(([, value]) => value)), buffer };
       }
       if (hop >= MAX_REDIRECTS) throw fail(`Trop de redirections (${MAX_REDIRECTS} au plus).`, 502, "network-denied");
       let next;
@@ -751,13 +993,14 @@ export class PluginService {
   }
 
   // Validates one hop and returns the single address the socket may connect to.
-  async relayAddress(pluginId, target) {
+  // anyHost (web:read): every public host, never a private address; allowPrivate false: no exception for named hosts.
+  async relayAddress(pluginId, target, { anyHost = false, allowPrivate = true } = {}) {
     if (target.protocol !== "https:") throw fail("Seul https:// est permis.", 403, "network-denied");
     if (target.username || target.password) throw fail("Identifiants dans l'adresse refusés.", 403, "network-denied");
     const host = target.hostname.toLowerCase().replace(/^\[|\]$/g, "");
     const hosts = this.granted(pluginId).filter((permission) => permission.startsWith(NETWORK_PREFIX)).map((permission) => permission.slice(NETWORK_PREFIX.length));
-    const explicit = hosts.includes(host);
-    if (!explicit && !hosts.some((pattern) => pattern === "*" || (pattern.startsWith("*.") && host.endsWith(pattern.slice(1))))) throw fail(`Réseau refusé : ${host} n'est pas dans les permissions du plugin.`, 403, "network-denied");
+    const explicit = allowPrivate && hosts.includes(host);
+    if (!anyHost && !hosts.includes(host) && !hosts.some((pattern) => pattern === "*" || (pattern.startsWith("*.") && host.endsWith(pattern.slice(1))))) throw fail(`Réseau refusé : ${host} n'est pas dans les permissions du plugin.`, 403, "network-denied");
     const addresses = net.isIP(host) ? [{ address: host }] : await this.lookup(host).catch(() => { throw fail(`Hôte introuvable : ${host}.`, 502); });
     if (!addresses?.length || addresses.some(({ address }) => !net.isIP(String(address)))) throw fail(`Hôte introuvable : ${host}.`, 502);
     if (!explicit && addresses.some(({ address }) => !isPublicAddress(address))) throw fail(`Réseau refusé : ${host} pointe vers une adresse privée.`, 403, "network-denied");
@@ -780,6 +1023,14 @@ export class PluginService {
   }
 
   stopAll() { this.runtime.stopAll(); }
+}
+
+// « POST /sync » or « GET /items/:id » against one call; same pattern rules as the plugin's own routes.
+export function deviceRouteMatches(route, method, routePath) {
+  const [verb, pattern] = route.split(" ");
+  if (verb !== method) return false;
+  const regex = new RegExp(`^${pattern.replace(/\/+$/, "").replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/:[a-zA-Z_]\w*/g, "[^/]+")}/?$`);
+  return regex.test(routePath || "/");
 }
 
 const storageKey = (key) => {

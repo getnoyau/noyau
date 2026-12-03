@@ -22,6 +22,7 @@ const PUBLIC = new Set([
   "POST /api/pairing/ready", "POST /api/pairing/start", "POST /api/pairing/reveal", "POST /api/pairing/poll", // LAN, TLS, no browser
   "GET /api/runners/install.sh", "GET /api/runners/install.ps1", "GET /api/runners/files/:name", "POST /api/runners/pair", // one-time code, throttled
   "GET /api/mobile/background-alerts/poll", // device token
+  "USE /api/plugins/:id/device", // plugin device token, only the routes the plugin opened to devices
   "USE /api/webhooks", "POST /api/webhooks/:hookId", // secret URL + HMAC
   "USE /v1", // gateway keys
 ]);

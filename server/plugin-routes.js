@@ -41,9 +41,9 @@ export function pluginRoutes({ service, isAdmin, audit = async () => {} }) {
   router.delete("/install/:token", adminOnly, run(async (request) => { await service.discard(request.params.token); return { discarded: true }; }));
 
   router.patch("/:id", adminOnly, run(async (request) => {
-    const { enabled, availability } = request.body || {};
-    const plugin = await service.update(request.params.id, { enabled, availability });
-    await audit(request, "plugin.update", request.params.id, { enabled, availability });
+    const { enabled, availability, ai } = request.body || {};
+    const plugin = await service.update(request.params.id, { enabled, availability, ai });
+    await audit(request, "plugin.update", request.params.id, { enabled, availability, ai });
     return { plugin };
   }));
   router.post("/:id/install", adminOnly, run(async (request) => {
@@ -78,6 +78,11 @@ export function pluginRoutes({ service, isAdmin, audit = async () => {} }) {
   router.get("/:id/frame/:view/document", run(async (request) => service.frameDocument(request.params.id, request.params.view, caller(request))));
   router.get("/:id/frame/:view", run(async (request) => service.frameToken(request.params.id, request.params.view, caller(request))));
 
+  // Paired devices of the caller (permission devices): the token is shown once, at pairing; each one is revocable.
+  router.get("/:id/devices", run(async (request) => ({ devices: service.listDevices(request.params.id, caller(request)) })));
+  router.post("/:id/devices", run(async (request) => service.addDevice(request.params.id, caller(request), request.body?.label ?? request.body?.name)));
+  router.delete("/:id/devices/:device", run(async (request) => service.revokeDevice(request.params.id, caller(request), request.params.device)));
+
   // Routes HTTP propres au plugin : /api/plugins/<id>/routes/<chemin>, toujours au nom du compte connecté.
   router.all(/^\/([a-z0-9][a-z0-9-]*)\/routes(\/.*)?$/, (request, response) => relayRoute(service, request, response, request.params[0], request.params[1] || "/", caller(request)));
   return router;
@@ -104,6 +109,38 @@ export function legacyPluginRoutes({ service, isAdmin }) {
     const target = service.legacyRoute(request.path);
     if (!target) return next();
     return relayRoute(service, request, response, target.id, target.path, { profileId: request.profile?.id, admin: isAdmin(request) });
+  };
+}
+
+// Sessionless surface for paired devices, mounted at /api/plugins/:id/device before the session check.
+// Only the routes the plugin opened to devices answer, as the device's account. With pluginId set it serves one plugin
+// at a fixed path (former module surface such as /api/mobile/groceries, same replies; TODO remove after store review 0.285).
+export const DEVICE_ORIGINS = ["capacitor://localhost", "https://localhost", "http://localhost"];
+export function pluginDeviceRoutes({ service, pluginId = null, limit = 120, windowMs = 60_000, now = () => Date.now() }) {
+  const hits = new Map();
+  return async (request, response, next) => {
+    const id = pluginId || request.params?.id;
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(String(id || ""))) return next();
+    const routePath = request.path || "/";
+    const address = request.ip || request.socket?.remoteAddress || "unknown";
+    const time = now();
+    let bucket = hits.get(address);
+    if (!bucket || time - bucket.start > windowMs) { bucket = { start: time, count: 0 }; hits.set(address, bucket); }
+    if (hits.size > 2000) hits.delete(hits.keys().next().value);
+    if (++bucket.count > limit) return response.status(429).set("Retry-After", String(Math.ceil(windowMs / 1000))).json({ error: "Trop de synchronisations. Réessayez dans une minute." });
+    const origin = request.get("origin");
+    if (origin && !DEVICE_ORIGINS.includes(origin) && origin !== `https://${request.get("host")}`) return response.status(403).json({ error: "Origine mobile refusée." });
+    if (origin) { response.set("Access-Control-Allow-Origin", origin); response.vary("Origin"); response.set("Access-Control-Allow-Headers", "authorization, content-type"); response.set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS"); }
+    response.set("Cache-Control", "no-store");
+    if (request.method === "OPTIONS") return response.sendStatus(204);
+    const token = String(request.get("authorization") || "").replace(/^Bearer /, "");
+    try {
+      const reply = await service.deviceRoute(id, token, { method: request.method, path: routePath, query: request.query, body: request.body ?? null });
+      response.status(Number.isInteger(reply?.status) && reply.status >= 200 && reply.status < 600 ? reply.status : 200).json(reply?.body ?? null);
+    } catch (error) {
+      if (pluginId && error.code === "device-unknown") return response.status(401).json({ error: error.message });
+      response.status(error.statusCode || 500).json({ error: error.message || "Erreur.", ...(error.code ? { code: error.code } : {}) });
+    }
   };
 }
 

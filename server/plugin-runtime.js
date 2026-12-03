@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const HOST_FILE = fileURLToPath(new URL("./plugin-host.mjs", import.meta.url));
-export const TIMEOUTS = { route: 10_000, action: 10_000, view: 10_000, widget: 10_000, tool: 60_000, hook: 5_000, init: 10_000 };
+export const TIMEOUTS = { route: 10_000, action: 10_000, view: 10_000, widget: 10_000, tool: 60_000, hook: 5_000, init: 10_000, schedule: 600_000 };
 export const IDLE_MS = 10 * 60_000;
 export const MAX_CRASHES = 5;
 
@@ -134,7 +134,7 @@ export class PluginProcess {
     const call = crypto.randomUUID();
     this.calls.set(call, context);
     try {
-      return await this.request("invoke", { call, kind, name, input: { ...input, context: { pluginId: this.id, version: this.version, profileId: context.profileId, admin: context.admin, settings: context.settings } } }, this.timeouts[kind] || 10_000);
+      return await this.request("invoke", { call, kind, name, input: { ...input, context: { pluginId: this.id, version: this.version, profileId: context.profileId, admin: context.admin, settings: context.settings, device: context.device || null } } }, this.timeouts[kind] || 10_000);
     } finally {
       this.calls.delete(call);
       if (!this.pending.size && this.child) this.idleTimer = setTimeout(() => this.stop(), this.idleMs);

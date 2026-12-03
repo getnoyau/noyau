@@ -36,7 +36,7 @@ import { InputGate, draftAfterInput } from "./input-gate.js";
 import { resolveModules, sanitizeModules, migratedModules, applyModuleRoles, sanitizeModuleRoles } from "./app-modules.js";
 import { LoginAttempts } from "./login-attempts.js";
 import { PluginService } from "./plugin-service.js";
-import { legacyPluginRoutes, pluginFrameRoute, pluginRoutes } from "./plugin-routes.js";
+import { legacyPluginRoutes, pluginDeviceRoutes, pluginFrameRoute, pluginRoutes } from "./plugin-routes.js";
 import { cleanAllowedWidgets } from "../shared/home-widgets.js";
 import { claudeSignInKeys, engineSetupPending } from "./engine-setup.js";
 import { agentsStatus, remoteStatus, reachableLanAddresses, systemStatus, findBinary } from "./setup-status.js";
@@ -405,8 +405,22 @@ const plugins = new PluginService({
   adminIds: () => profileService.list().filter((profile) => profileService.isAdmin(profile.id) && profileService.isActive(profile.id)).map((profile) => profile.id),
   // Called only after startup (legacy data import on reinstall), once profileService exists.
   primaryProfileId: () => profileService.primaryId(),
+  // ai:complete: Noyau's model proxy, tagged with the account the call is charged to. Text only, no tools.
+  aiComplete: async ({ profileId, system, prompt, json, maxTokens, signal }) => {
+    const response = await fetch(process.env.NOYAU_LLM_PROXY_URL || "http://127.0.0.1:3001/v1/chat/completions", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-noyau-profile": profileId },
+      body: JSON.stringify({ model: "auto", max_tokens: maxTokens, ...(json ? { response_format: { type: "json_object" } } : {}), messages: [...(system ? [{ role: "system", content: system }] : []), { role: "user", content: prompt }] }),
+      signal,
+    });
+    if (!response.ok) throw new Error(`llm-proxy ${response.status}`);
+    return { text: (await response.json())?.choices?.[0]?.message?.content || "" };
+  },
+  // Sizes and duration only, never the text (adminAudit is created further down, called at run time).
+  audit: async ({ action, pluginId, profileId, ...details }) => adminAudit.record({ actorId: profileId, action, targetId: pluginId, details }),
 });
 await plugins.load();
+plugins.startSchedules();
 for (const problem of plugins.problems) console.warn(`Plugin ignoré (${problem.dir}) : ${problem.error}`);
 await projectOrderStore.load();
 const financeStore = new SessionStore(path.join(dataDir, "finance.json"));
@@ -2362,12 +2376,14 @@ app.use((request, response, next) => {
   response.once("close", () => { todoStateGeneration += 1; });
   return next();
 });
-app.use((request, response, next) => (request.path.startsWith("/api/webhooks/") || request.path === "/v1" || request.path.startsWith("/v1/") || /^\/api\/skills(?:\/|$)/.test(request.path) ? (_request, _response, pass) => pass() : /^\/api\/(?:mobile\/)?groceries(?:\/|$)/.test(request.path) ? groceryBody : /^\/api\/notes(?:\/|$)/.test(request.path) ? notesBody : /^\/api\/projects\/[^/]+\/vault\/entries$/.test(request.path) && request.method === "POST" ? vaultBody : request.path === "/api/agent/question-status" ? questionBody : request.path === "/api/todos/raw" ? rawTodoBody : request.path === "/api/plugins/install/preview" ? pluginInstallBody : /^\/api\/plugins\/[^/]+\/routes(?:\/|$)/.test(request.path) ? pluginRouteBody : request.path === "/api/ai/jobs" && request.method === "POST" ? aiJobBody : /^\/api\/projects\/[^/]+\/tracking\/[^/]+\/reports$/.test(request.path) && request.method === "POST" ? trackingReportBody : jsonBody)(request, response, next));
+app.use((request, response, next) => (request.path.startsWith("/api/webhooks/") || request.path === "/v1" || request.path.startsWith("/v1/") || /^\/api\/skills(?:\/|$)/.test(request.path) ? (_request, _response, pass) => pass() : /^\/api\/(?:mobile\/)?groceries(?:\/|$)/.test(request.path) ? groceryBody : /^\/api\/notes(?:\/|$)/.test(request.path) ? notesBody : /^\/api\/projects\/[^/]+\/vault\/entries$/.test(request.path) && request.method === "POST" ? vaultBody : request.path === "/api/agent/question-status" ? questionBody : request.path === "/api/todos/raw" ? rawTodoBody : request.path === "/api/plugins/install/preview" ? pluginInstallBody : /^\/api\/plugins\/[^/]+\/(?:routes|device)(?:\/|$)/.test(request.path) ? pluginRouteBody : request.path === "/api/ai/jobs" && request.method === "POST" ? aiJobBody : /^\/api\/projects\/[^/]+\/tracking\/[^/]+\/reports$/.test(request.path) && request.method === "POST" ? trackingReportBody : jsonBody)(request, response, next));
 // Plugin intégré désactivé ou désinstallé : ses routes n'existent plus (y compris les routes publiques et de rappel).
 app.use("/api", (request, response, next) => (plugins.routeAllowed(request.originalUrl.split("?")[0], { admin: true }) ? next() : response.status(404).json({ error: "Plugin désactivé.", code: "plugin-disabled" })));
 // The only remotely exposable mobile surface: a revocable, profile-bound grocery capability.
 app.use("/v1", gateway.relay);
 app.use("/api/mobile/groceries", publicGroceryRoutes(groceries));
+// Paired devices of plugins (permission devices): bearer token, only the routes each plugin opened to devices.
+app.use("/api/plugins/:id/device", pluginDeviceRoutes({ service: plugins }));
 // Webhooks entrants : authentifiés par leur URL secrète et, si exigée, leur signature HMAC.
 app.use("/api/webhooks", webhookReceiver({ automations }));
 app.get(ONENOTE_CALLBACK, oneNoteCallback({ onenote }));

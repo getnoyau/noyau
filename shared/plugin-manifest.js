@@ -26,10 +26,17 @@ export const PERMISSIONS = {
   "storage:large": { label: "Stocker jusqu'à 50 Mo de données par compte", risk: "low" },
   "storage:shared": { label: "Garder des données communes à tous les comptes de l'instance", risk: "medium" },
   sharing: { label: "Ouvrir le dialogue de partage (liste des comptes de l'instance)", risk: "medium" },
+  schedules: { label: "Lancer des tâches de fond périodiques", risk: "low" },
+  devices: { label: "Associer des appareils par jeton révocable, qui ouvrent sans session les routes choisies", risk: "high" },
+  "media:thumbnail": { label: "Créer des vignettes d'images téléchargées depuis ses hôtes réseau", risk: "low" },
+  "media:video": { label: "Lire titre, description et sous-titres de vidéos publiques (YouTube, TikTok, Instagram) de ses hôtes réseau", risk: "medium" },
+  "web:read": { label: "Lire le texte de n'importe quelle page web publique (robots.txt respecté)", risk: "medium" },
+  "web:capture": { label: "Ouvrir une page de ses hôtes réseau dans un navigateur isolé et en relever les réponses", risk: "high" },
+  "ai:complete": { label: "Envoyer du texte au modèle d'IA de Noyau, au nom du compte qui l'utilise", risk: "critical" },
 };
 export const NETWORK_PREFIX = "network:";
 
-export const CONTRIBUTION_KINDS = ["tools", "views", "widgets", "panels", "commands", "slashCommands", "composer", "threadItems", "automations", "settings", "agents", "themes", "offline"];
+export const CONTRIBUTION_KINDS = ["tools", "views", "widgets", "panels", "commands", "slashCommands", "composer", "threadItems", "automations", "settings", "agents", "themes", "offline", "schedules", "devices"];
 export const HOOKS = ["agent.create.before", "agent.open.before", "agent.turn.after", "agent.permission.before", "agent.close.after", "thread.archive.after"];
 export const HOOK_PERMISSION = { "agent.create.before": "agents:configure", "agent.open.before": "agents:configure", "agent.turn.after": "threads:send", "agent.permission.before": "agents:approve", "agent.close.after": "threads:read", "thread.archive.after": "threads:read" };
 const SETTING_TYPES = ["text", "number", "boolean", "time", "select", "secret"];
@@ -191,6 +198,8 @@ function validateContributes(input, errors, warnings) {
     out.agents = { hooks: hooks.filter((hook) => HOOKS.includes(hook)), mcpServers: Array.isArray(agents.mcpServers) ? agents.mcpServers.slice(0, 10) : [], providers: Array.isArray(agents.providers) ? agents.providers.slice(0, 10) : [] };
   }
   if (input.offline !== undefined) out.offline = validateOffline(input.offline, out, errors);
+  if (input.schedules !== undefined) out.schedules = validateSchedules(input.schedules, errors);
+  if (input.devices !== undefined) out.devices = validateDevices(input.devices, errors);
   for (const key of ["composer", "threadItems", "automations", "themes"]) if (input[key] !== undefined) out[key] = input[key];
   for (const key of Object.keys(out)) if (Array.isArray(out[key]) && !out[key].length && input[key] === undefined) delete out[key];
   return out;
@@ -228,6 +237,38 @@ function validateOffline(input, out, errors) {
   return { views, actions, collections, ...(routes.length ? { routes } : {}) };
 }
 
+// contributes.schedules : tâches de fond lancées par Noyau, une à la fois, toutes les 15 min à 7 jours.
+export const SCHEDULE_EVERY = /^([1-9]\d{0,3})(m|h|d)$/;
+export const scheduleMs = (every) => { const found = SCHEDULE_EVERY.exec(String(every || "")); return found ? Number(found[1]) * { m: 60_000, h: 3_600_000, d: 86_400_000 }[found[2]] : null; };
+function validateSchedules(input, errors) {
+  if (!Array.isArray(input) || input.length > 10) { errors.push("contributes.schedules doit être une liste (10 au plus)."); return []; }
+  const out = [];
+  for (const [index, item] of input.entries()) {
+    const where = `contributes.schedules[${index}]`;
+    const id = LOCAL_ID.test(String(item?.id || "")) ? item.id : null;
+    const ms = scheduleMs(item?.every);
+    if (!id) errors.push(`${where}.id invalide (minuscules, chiffres, tirets).`);
+    else if (out.some((entry) => entry.id === id)) errors.push(`${where} : « ${id} » en double.`);
+    if (!ms || ms < 15 * 60_000 || ms > 7 * 86_400_000) errors.push(`${where}.every doit aller de 15m à 7d (ex. 6h).`);
+    if (id && ms) out.push({ id, every: item.every, ...(text(item.title, 60) ? { title: item.title.trim() } : {}) });
+  }
+  return out;
+}
+
+// contributes.devices : routes ouvertes aux appareils associés (jeton révocable), et seulement celles-ci.
+const DEVICE_ROUTE = /^(GET|POST|PUT|PATCH|DELETE) (\/|\/(?::?[a-zA-Z0-9._~-]+)(?:\/:?[a-zA-Z0-9._~-]+)*)$/;
+function validateDevices(input, errors) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) { errors.push("contributes.devices doit être un objet."); return { routes: [] }; }
+  const list = Array.isArray(input.routes) ? input.routes : [];
+  if (!list.length || list.length > 20) errors.push("contributes.devices.routes doit lister 1 à 20 routes (ex. « POST /sync »).");
+  const routes = [];
+  for (const item of list.slice(0, 20)) {
+    if (typeof item !== "string" || !DEVICE_ROUTE.test(item) || item.split("/").includes("..")) errors.push(`contributes.devices.routes : « ${item} » invalide (ex. « GET / », « POST /sync »).`);
+    else if (!routes.includes(item)) routes.push(item);
+  }
+  return { routes, ...(text(input.label, 60) ? { label: input.label.trim() } : {}) };
+}
+
 // Renvoie { ok, errors, warnings, manifest } ; manifest est la version nettoyée, à n'utiliser que si ok.
 // official: package from the signed Noyau catalogue, hosted under the getnoyau organisation, so the reserved prefix is allowed.
 export function validateManifest(input, { bundled = false, official = false } = {}) {
@@ -263,6 +304,9 @@ export function validateManifest(input, { bundled = false, official = false } = 
   if ((contributes.agents?.providers || []).length && !(permissions || []).includes("providers")) errors.push("Déclarer un fournisseur demande la permission providers.");
   if (!server && (contributes.tools?.length || contributes.agents?.hooks?.length || contributes.widgets?.length || contributes.views?.some((view) => view.kind === "blocks")) && !bundled) errors.push("Outils, crochets, widgets et vues en blocs demandent un point d'entrée server.");
   if (!server && !bundled && (contributes.offline?.collections?.length || contributes.offline?.actions?.length || contributes.offline?.routes?.length)) errors.push("Les actions et collections hors ligne demandent un point d'entrée server.");
+  if (contributes.schedules?.length && !(permissions || []).includes("schedules")) errors.push("Déclarer des tâches de fond demande la permission schedules.");
+  if (contributes.devices && !(permissions || []).includes("devices")) errors.push("Ouvrir des routes aux appareils demande la permission devices.");
+  if (!server && !bundled && (contributes.schedules?.length || contributes.devices)) errors.push("Tâches de fond et routes d'appareils demandent un point d'entrée server.");
   if (!bundled && contributes.views?.some((view) => view.kind === "builtin")) errors.push("Les vues builtin sont réservées aux plugins intégrés.");
   const manifest = errors.length ? null : {
     manifestVersion: MANIFEST_VERSION, id, name, version: input.version.trim(), description, author, license,

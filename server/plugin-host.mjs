@@ -60,6 +60,8 @@ function context(call, input) {
   return {
     profile: { id: input.context?.profileId || null, admin: input.context?.admin === true },
     plugin: { id: input.context?.pluginId, version: input.context?.version },
+    // Paired device calling a route opened to devices: { id, profileId, label }, never its token.
+    device: input.context?.device || null,
     settings: { ...(input.context?.settings || {}) },
     storage: {
       get: (key) => host("storage.get", { key }),
@@ -79,6 +81,19 @@ function context(call, input) {
       const reply = await host("fetch", { url: String(url), method: init.method || "GET", headers: init.headers || {}, body: typeof init.body === "string" ? init.body : init.body == null ? undefined : JSON.stringify(init.body) });
       return new Response(reply.body ?? null, { status: reply.status, headers: reply.headers });
     },
+    // Thumbnails made by Noyau (permission media:thumbnail): bounded WebP data URL of an image from the plugin's network hosts.
+    // Start one of the plugin's declared background tasks now (permission schedules): { started }.
+    schedules: { run: (id) => host("schedules.run", { id: String(id) }) },
+    media: {
+      thumbnail: (url, options = {}) => host("media.thumbnail", { url: String(url), size: options.size, quality: options.quality }),
+      video: (url) => host("media.video", { url: String(url) }),
+    },
+    // Read any public page (web:read) or render one of the plugin's hosts in an isolated browser (web:capture).
+    web: {
+      read: (url) => host("web.read", { url: String(url) }),
+      capture: (url, options = {}) => host("web.capture", { url: String(url), responses: options.responses, html: options.html === true }),
+    },
+    ai: { complete: (options = {}) => host("ai.complete", { system: options.system, prompt: options.prompt, json: options.json === true, maxTokens: options.maxTokens }) },
     noyau: {
       notes: { list: noyau("notes.list"), create: noyau("notes.create") },
       todos: { list: noyau("todos.list") },
@@ -121,6 +136,12 @@ async function invoke(call, { kind, name, input = {} }) {
     if (typeof handler !== "function") throw new Error(`${kind} inconnu : ${name}`);
     return handler(input.payload ?? {}, ctx);
   }
+  // Periodic background task (permission schedules): no account, so only ctx.sharedStorage.
+  if (kind === "schedule") {
+    const handler = definition.schedules?.[name];
+    if (typeof handler !== "function") throw new Error(`Tâche de fond inconnue : ${name}`);
+    return handler(ctx);
+  }
   // Collection hors ligne : pull() → liste d'enregistrements ; push(ops) → résultat par opération.
   if (kind === "offline") {
     const collection = definition.offline?.[name];
@@ -156,7 +177,7 @@ async function handle(message) {
       definition = module.default || module;
       if (typeof definition.setup === "function") await definition.setup({ plugin: { id: params.pluginId, version: params.version } });
       const keys = (value) => Object.keys(value || {});
-      result = { tools: keys(definition.tools), routes: keys(definition.routes), actions: keys(definition.actions), views: keys(definition.views), widgets: keys(definition.widgets), hooks: keys(definition.hooks), offline: keys(definition.offline) };
+      result = { tools: keys(definition.tools), routes: keys(definition.routes), actions: keys(definition.actions), views: keys(definition.views), widgets: keys(definition.widgets), hooks: keys(definition.hooks), offline: keys(definition.offline), schedules: keys(definition.schedules) };
     } else if (method === "invoke") {
       if (!definition) throw new Error("Plugin non initialisé.");
       result = await invoke(params.call, params);

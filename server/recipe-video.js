@@ -25,7 +25,7 @@ async function fetchCaption(value, fetchImpl) {
 export async function readRecipeVideo(value, { run = execFileAsync, fetchImpl = safePublicFetch } = {}) {
   const url=publicTarget(value); if (!isRecipeVideo(url)) throw new Error('Plateforme vidéo non prise en charge.');
   const binary=process.env.NOYAU_YTDLP || 'yt-dlp';
-  const {stdout}=await run(binary,['--ignore-config','--no-playlist','--skip-download','--dump-single-json','--no-warnings','--no-progress','--no-cache-dir','--socket-timeout','10','--',url.href],{timeout:45000,maxBuffer:4*1024*1024,env:{...process.env,PATH:`${process.env.HOME || ''}/.local/bin:${process.env.PATH || '/usr/bin:/bin'}`}});
+  const {stdout}=await run(binary,['--ignore-config','--no-cookies','--no-cookies-from-browser','--no-playlist','--skip-download','--dump-single-json','--no-warnings','--no-progress','--no-cache-dir','--socket-timeout','10','--',url.href],{timeout:45000,maxBuffer:4*1024*1024,env:{...process.env,PATH:`${process.env.HOME || ''}/.local/bin:${process.env.PATH || '/usr/bin:/bin'}`}});
   const info=JSON.parse(stdout); let transcript='';
   const tracks=[info.subtitles,info.automatic_captions].flatMap(group => group ? Object.entries(group).sort(([a],[b]) => Number(!/^fr/i.test(a))-Number(!/^fr/i.test(b))).flatMap(([,items]) => Array.isArray(items) ? items : []) : []);
   const track=tracks.find(item=>item?.url && ['json3','vtt'].includes(item.ext));

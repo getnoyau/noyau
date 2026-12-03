@@ -1,6 +1,6 @@
 {
   "name": "@noyau/plugin-sdk",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "SDK des plugins Noyau : definePlugin, blocs déclaratifs, testPlugin et la commande noyau-plugin.",
   "license": "MIT",
   "type": "module",
