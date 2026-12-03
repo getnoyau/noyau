@@ -6,6 +6,7 @@ import { createInterface } from "node:readline";
 import path from "node:path";
 import os from "node:os";
 import { usageFromLine } from "./autonomy-estimate.js";
+import { writeJsonAtomic } from "./json-file.js";
 
 const HOUR_MS = 3_600_000;
 const CHUNK_BYTES = 1024 * 1024;
@@ -197,9 +198,7 @@ export class QuotaStatsScanner {
       this.seenBytes += Buffer.byteLength(text);
       this.pendingSeen.clear();
     }
-    const temporary = `${this.stateFile}.tmp`;
-    await fs.writeFile(temporary, JSON.stringify({ version: STATE_VERSION, lastScan: this.lastScan, seenBytes: this.seenBytes, files: Object.fromEntries(this.files) }), { mode: 0o600 });
-    await fs.rename(temporary, this.stateFile);
+    await writeJsonAtomic(this.stateFile, { version: STATE_VERSION, lastScan: this.lastScan, seenBytes: this.seenBytes, files: Object.fromEntries(this.files) }, { space: 0, newline: false });
     this.savedAt = this.now();
   }
 

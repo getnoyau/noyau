@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { Worker } from "node:worker_threads";
 import { budgetYieldFor, usagePercent, weeklyWindow } from "./autonomy-estimate.js";
+import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 
 const SCAN_EVERY_MS = 5 * 60_000;
 const QUERY_TIMEOUT_MS = 20_000;
@@ -38,7 +39,7 @@ export class QuotaLinks {
 
   async load() {
     if (!this.file) return;
-    const saved = await fs.readFile(this.file, "utf8").then(JSON.parse).catch(() => null);
+    const saved = await readJsonFile(this.file, null).catch(() => null);
     if (saved?.agents && saved?.links) this.data = saved;
   }
 
@@ -123,10 +124,7 @@ export class QuotaLinks {
   async flush() {
     if (!this.dirty || !this.file) return;
     this.dirty = false;
-    await fs.mkdir(path.dirname(this.file), { recursive: true, mode: 0o700 });
-    const temporary = `${this.file}.tmp`;
-    await fs.writeFile(temporary, JSON.stringify(this.data), { mode: 0o600 });
-    await fs.rename(temporary, this.file);
+    await writeJsonAtomic(this.file, this.data, { space: 0, newline: false, dirMode: 0o700 });
   }
 }
 

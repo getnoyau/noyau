@@ -2,6 +2,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { swallow } from "./observability.js";
+import { writeFileAtomic } from "./json-file.js";
 
 // Weak references: tests and short-lived services create stores that must stay collectable.
 const openStores = new Set();
@@ -80,19 +81,10 @@ export class SessionStore {
   persist() {
     if (this.pending) return this.pending;
     const write = this.queue.then(async () => {
-      await fs.mkdir(path.dirname(this.file), { recursive: true, mode: 0o700 });
       this.pending = null;
       const content = `${JSON.stringify(this.data, null, 2)}\n`;
-      const temporary = `${this.file}.tmp`;
-      const handle = await fs.open(temporary, "w", 0o600);
-      try {
-        await handle.writeFile(content);
-        await handle.datasync();
-      } finally {
-        await handle.close();
-      }
       await this.keepPrevious();
-      await fs.rename(temporary, this.file);
+      await writeFileAtomic(this.file, content, { dirMode: 0o700 });
     });
     this.pending = write;
     // One failed write (e.g. ENOSPC) must not poison every later persist.

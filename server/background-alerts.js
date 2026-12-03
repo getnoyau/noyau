@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
+import { writeJsonAtomic } from "./json-file.js";
 
 const hash = (token) => crypto.createHash("sha256").update(String(token)).digest("hex");
 const DAY = 86_400_000;
@@ -26,9 +27,7 @@ export class BackgroundAlertService {
   persist() {
     if (!this.file) return Promise.resolve();
     const write = this.queue.catch(() => {}).then(async () => {
-      const temporary = `${this.file}.tmp`;
-      await fs.writeFile(temporary, `${JSON.stringify(this.state)}\n`, { mode: 0o600 });
-      await fs.rename(temporary, this.file);
+      await writeJsonAtomic(this.file, this.state, { space: 0 });
     });
     this.queue = write;
     return write;

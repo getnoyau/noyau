@@ -9,6 +9,8 @@ import { voiceRoutes } from "./voice.js";
 import { mapRoutes } from "./map.js";
 import { claudeAccountRoutes } from "./claude-accounts.js";
 import { engineRoutes } from "./engines.js";
+import { notificationRoutes } from "./notifications.js";
+import { subscriptionRoutes } from "./subscriptions.js";
 
 // Routers moved out of server/index.js: same paths, same refusals, same answers as before the move.
 async function serve(t, mount) {
@@ -222,4 +224,56 @@ test("engines: admins only, unknown engines are 404, busy agents are left out of
   assert.deepEqual((await call("POST", "/api/engines/claude/update")).data, { installed: "claude" });
   assert.deepEqual((await call("POST", "/api/engines/claude/relaunch-idle")).data, { restarted: 1, busy: 1 });
   assert.deepEqual(relaunched, ["a1"]);
+});
+
+test("notifications: devices are the caller's own, the test borrows each visible agent in turn", async (t) => {
+  const calls = [];
+  let devices = 2;
+  const push = {
+    publicKey: () => "pk", subscribe: async (...args) => { calls.push(["subscribe", ...args]); }, unsubscribe: async (...args) => { calls.push(["unsubscribe", ...args]); },
+    send: async (payload, profileId) => { calls.push(["send", payload.sessionId, profileId]); return devices; },
+  };
+  const tmux = { list: async () => [{ id: "a1", name: "Un", managed: true, projectId: "p1" }, { id: "a2", name: "Deux", managed: true }, { id: "hidden", managed: true }, { id: "raw", managed: false }] };
+  const call = await serve(t, (app) => app.use(notificationRoutes({
+    push, tmux, projects: { get: () => ({ name: "Projet" }) }, sessionVisible: (_profileId, id) => id !== "hidden", notificationIcon: async (id) => `/icon/${id}`,
+  })));
+  assert.deepEqual((await call("GET", "/api/notifications")).data, { publicKey: "pk" });
+  assert.equal((await call("POST", "/api/notifications/subscribe", { body: { subscription: { endpoint: "e" }, deviceId: "x".repeat(80) } })).status, 201);
+  assert.equal((await call("DELETE", "/api/notifications/subscribe", { body: { endpoint: "e" } })).status, 204);
+  assert.deepEqual(calls.splice(0), [["subscribe", { endpoint: "e" }, "alex", "x".repeat(64)], ["unsubscribe", "e", "alex"]]);
+  const first = await call("POST", "/api/notifications/test");
+  assert.deepEqual(first.data, { ok: true, devices: 2, agent: "Un", icon: "/icon/a1" });
+  assert.equal((await call("POST", "/api/notifications/test")).data.agent, "Deux");
+  assert.equal((await call("POST", "/api/notifications/test")).data.agent, "Un");
+  assert.deepEqual(calls.map((entry) => entry[1]), ["a1", "a2", "a1"]);
+  devices = 0;
+  assert.equal((await call("POST", "/api/notifications/test")).status, 500);
+});
+
+test("subscriptions: only the owner changes an item, plans are checked, the auto-switch mode is validated", async (t) => {
+  const changes = [];
+  let mode = "off";
+  const items = { alex: [{ key: "claude:c1", engine: "claude", accountId: "c1", planDetected: false }, { key: "codex", engine: "codex", accountId: null, planDetected: true }], sam: [] };
+  const subscriptions = {
+    mode: () => mode, setMode: async (_profileId, next) => { if (!["off", "on"].includes(next)) throw new Error("Mode inconnu."); mode = next; },
+    setEnabled: async (key, enabled) => { changes.push(["enabled", key, enabled]); }, setManualPlan: async (key, plan) => { changes.push(["plan", key, plan]); },
+  };
+  const call = await serve(t, (app) => app.use(subscriptionRoutes({
+    subscriptions, subscriptionItems: (profileId) => items[profileId] || [], primaryProfileId: "alex",
+    claudeAccounts: { list: () => [{ id: "c1" }] }, engineAccounts: { get: () => null, update: async () => {} },
+  })));
+  const listed = await call("GET", "/api/subscriptions");
+  assert.equal(listed.headers.get("cache-control"), "no-store");
+  assert.deepEqual([listed.data.autoSwitch, listed.data.accountsAvailable, listed.data.items.length], ["off", true, 2]);
+  assert.equal((await call("GET", "/api/subscriptions", { headers: { "x-profile": "sam" } })).data.accountsAvailable, false);
+  assert.equal((await call("PUT", "/api/subscriptions/nope", { body: { enabled: true } })).status, 404);
+  assert.equal((await call("PUT", "/api/subscriptions/nope", { headers: { "x-profile": "sam" }, body: { enabled: true } })).status, 403);
+  assert.equal((await call("PUT", "/api/subscriptions/claude:c1", { body: {} })).status, 400);
+  assert.equal((await call("PUT", "/api/subscriptions/claude:c1", { body: { enabled: "yes" } })).status, 400);
+  assert.equal((await call("PUT", "/api/subscriptions/claude:c1", { body: { plan: "no-such-plan" } })).status, 400);
+  assert.equal((await call("PUT", "/api/subscriptions/codex", { body: { plan: "pro" } })).status, 400);
+  assert.deepEqual((await call("PUT", "/api/subscriptions/claude:c1", { body: { enabled: false } })).data.ok, true);
+  assert.deepEqual(changes, [["enabled", "claude:c1", false]]);
+  assert.deepEqual((await call("PUT", "/api/auto-switch", { body: { mode: "on" } })).data, { ok: true, autoSwitch: "on" });
+  assert.equal((await call("PUT", "/api/auto-switch", { body: { mode: "zz" } })).status, 400);
 });

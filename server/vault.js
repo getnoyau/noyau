@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { projectExecFile } from "./project-exec.js";
 import { openConfined } from "./safe-file.js";
+import { writeJsonAtomic } from "./json-file.js";
 
 // Coffre d'identifiants d'un projet (un fichier, un mot de passe maître et un journal par projet) : AES-256-GCM, clé dérivée du mot de passe maître (scrypt), jamais stockée.
 // Les libellés (service, noms des secrets) restent lisibles pour que les agents puissent les lister ;
@@ -84,11 +85,7 @@ export class VaultService {
   }
 
   async write(profileId, vault) {
-    await fs.mkdir(this.dir, { recursive: true, mode: 0o700 });
-    const target = this.file(profileId);
-    const temp = `${target}.${process.pid}.${crypto.randomUUID()}.tmp`;
-    await fs.writeFile(temp, JSON.stringify(vault, null, 2), { mode: 0o600 });
-    await fs.rename(temp, target);
+    await writeJsonAtomic(this.file(profileId), vault, { newline: false, dirMode: 0o700 });
   }
 
   // Écritures d'un même profil l'une après l'autre.

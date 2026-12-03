@@ -2,8 +2,8 @@
 // Nouvelles versions de Noyau : releases GitHub du dépôt officiel, interrogées au démarrage puis toutes les 6 h.
 // La requête ne porte aucune donnée de l'instance (ni version, ni identifiant) : User-Agent générique, rien d'autre.
 import fs from "node:fs/promises";
-import path from "node:path";
 import { HOURLY, swallow } from "./observability.js";
+import { writeJsonAtomic } from "./json-file.js";
 
 export const DEFAULT_UPDATE_REPO = "getnoyau/noyau";
 export const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
@@ -105,10 +105,7 @@ export class UpdateChecker {
   }
 
   async save() {
-    await fs.mkdir(path.dirname(this.file), { recursive: true, mode: 0o700 });
-    const temp = `${this.file}.${process.pid}.tmp`;
-    await fs.writeFile(temp, JSON.stringify(this.data, null, 2), { mode: 0o600 });
-    await fs.rename(temp, this.file);
+    await writeJsonAtomic(this.file, this.data, { newline: false, dirMode: 0o700 });
   }
 
   settings() {

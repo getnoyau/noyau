@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import crypto from "node:crypto";
-import fs from "node:fs/promises";
 import path from "node:path";
+import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 
 const COLUMN_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const BUILTIN = [
@@ -79,12 +79,8 @@ export class BoardService {
       this.cache = {};
       return this.cache;
     }
-    try {
-      const parsed = JSON.parse(await fs.readFile(this.file, "utf8"));
-      this.cache = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
-    } catch {
-      this.cache = {};
-    }
+    const parsed = await readJsonFile(this.file, {}).catch(() => ({}));
+    this.cache = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
     return this.cache;
   }
 
@@ -92,10 +88,7 @@ export class BoardService {
     this.cache = boards;
     if (!this.file) return;
     try {
-      await fs.mkdir(path.dirname(this.file), { recursive: true });
-      const temporary = `${this.file}.tmp-${Date.now()}`;
-      await fs.writeFile(temporary, JSON.stringify(boards, null, 2), "utf8");
-      await fs.rename(temporary, this.file);
+      await writeJsonAtomic(this.file, boards, { newline: false, mode: 0o644 });
     } catch (error) {
       console.error(`BoardService write error: ${error.message}`);
     }

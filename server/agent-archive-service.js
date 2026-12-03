@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { permissionModeOf } from "../shared/permission-modes.js";
-import fs from "node:fs/promises";
 import path from "node:path";
+import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 
 const ARCHIVED_SETTINGS = ["description", "model", "engineEffort", "autonomy", "restrictions", "claudeAccountId", "autoClaudeSwitch", "missionParent"];
 
@@ -26,8 +26,7 @@ export class AgentArchiveService {
       return this.cache;
     }
     try {
-      const raw = await fs.readFile(this.file, "utf8");
-      const parsed = JSON.parse(raw);
+      const parsed = await readJsonFile(this.file, []);
       this.cache = Array.isArray(parsed) ? parsed : [];
     } catch {
       this.cache = [];
@@ -39,10 +38,7 @@ export class AgentArchiveService {
     this.cache = archives;
     if (!this.file) return;
     try {
-      await fs.mkdir(path.dirname(this.file), { recursive: true });
-      const temporary = `${this.file}.tmp-${Date.now()}`;
-      await fs.writeFile(temporary, JSON.stringify(archives, null, 2), "utf8");
-      await fs.rename(temporary, this.file);
+      await writeJsonAtomic(this.file, archives, { newline: false, mode: 0o644 });
     } catch (error) {
       console.error(`AgentArchiveService write error: ${error.message}`);
     }

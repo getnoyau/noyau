@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import fs from "node:fs/promises";
+import { writeJsonAtomic } from "./json-file.js";
 
 const recapCache = new Map();
 const MAX_CACHE = 2000;
@@ -85,10 +86,8 @@ function scheduleDiskSave(cacheFile) {
   if (!cacheFile || saveTimer) return;
   saveTimer = setTimeout(async () => {
     saveTimer = null;
-    const temporary = `${cacheFile}.tmp`;
     try {
-      await fs.writeFile(temporary, JSON.stringify([...recapCache]));
-      await fs.rename(temporary, cacheFile);
+      await writeJsonAtomic(cacheFile, [...recapCache], { space: 0, newline: false, mode: 0o644 });
     } catch (error) { console.error(`Cache des récapitulatifs : ${error.message}`); }
   }, 2000);
   saveTimer.unref?.();

@@ -11,6 +11,7 @@ import { promisify } from "node:util";
 import { clearSkillsCache } from "./skills-catalog.js";
 import { openConfined, readConfined, writeConfined } from "./safe-file.js";
 import { parseFrontmatter, setFrontmatter, splitFrontmatter } from "../shared/skill-frontmatter.js";
+import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 
 export { setFrontmatter, splitFrontmatter };
 
@@ -165,15 +166,12 @@ export class SkillsManager {
   }
 
   async readMeta() {
-    try { const meta = JSON.parse(await fs.readFile(this.metaFile, "utf8")); return { categories: meta.categories || {}, folders: Array.isArray(meta.folders) ? meta.folders : [], authors: meta.authors || {} }; }
+    try { const meta = (await readJsonFile(this.metaFile, null)) || {}; return { categories: meta.categories || {}, folders: Array.isArray(meta.folders) ? meta.folders : [], authors: meta.authors || {} }; }
     catch { return { categories: {}, folders: [], authors: {} }; }
   }
 
   async writeMeta(meta) {
-    await fs.mkdir(this.dataDir, { recursive: true });
-    const temp = `${this.metaFile}.${process.pid}.tmp`;
-    await fs.writeFile(temp, JSON.stringify(meta, null, 2), { mode: 0o600 });
-    await fs.rename(temp, this.metaFile);
+    await writeJsonAtomic(this.metaFile, meta, { newline: false });
   }
 
   key(scopeId, index, name) { return `${scopeId}|${index}|${name}`; }

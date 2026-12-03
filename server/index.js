@@ -87,7 +87,7 @@ import { AntigravityQuotaService, parseAntigravityUsage } from "./antigravity-qu
 import { ClaudeQuotaService } from "./claude-quota.js";
 import { ClaudeAccountQuotas, claudeStatusQuotaKey } from "./claude-account-quotas.js";
 import { ClaudeAutoSwitch } from "./claude-auto-switch.js";
-import { AccountAutoSwitch, CodexAutoSwitch, EngineAutoSwitch, Subscriptions, AUTO_SWITCH_MODES, pickAccount } from "./quota-switch.js";
+import { AccountAutoSwitch, CodexAutoSwitch, EngineAutoSwitch, Subscriptions, pickAccount } from "./quota-switch.js";
 import { quotaFallbacks, subscriptionKey } from "../shared/quota-fallback.js";
 import { ClaudeAccounts } from "./claude-accounts.js";
 import { ClaudeAccountHandover } from "./claude-account-handover.js";
@@ -177,6 +177,8 @@ import { voiceRoutes } from "./routes/voice.js";
 import { mapRoutes } from "./routes/map.js";
 import { claudeAccountRoutes } from "./routes/claude-accounts.js";
 import { engineRoutes } from "./routes/engines.js";
+import { notificationRoutes } from "./routes/notifications.js";
+import { subscriptionRoutes } from "./routes/subscriptions.js";
 import { AgentMapService, redact } from "./agent-map.js";
 import { AutonomousAgents } from "./autonomous-agents.js";
 import { AutonomyEstimator, usagePercent } from "./autonomy-estimate.js";
@@ -250,7 +252,7 @@ import { registerSetupAccountRoutes } from "./setup-accounts.js";
 import { SETUP_AGENTS } from "./setup-status.js";
 import { CLAUDE_ACCOUNT_PROVIDER_ENV } from "./claude-account-env.js";
 import { registerCodexAccountRoutes } from "./codex-account-routes.js";
-import { EngineAccounts, accountEngines, effectivePlan, manualPlan as manualPlanBadge, planChoices, validManualPlan } from "./engine-accounts.js";
+import { EngineAccounts, accountEngines, effectivePlan, manualPlan as manualPlanBadge, planChoices } from "./engine-accounts.js";
 import { registerEngineAccountRoutes } from "./engine-account-routes.js";
 import { registerMcpOAuthRoutes } from "./mcp-oauth-routes.js";
 import { mcpSignInPending } from "./mcp-oauth.js";
@@ -663,7 +665,6 @@ const acpStateRoot = path.join(dataDir, "acp");
 const usage = new UsageService({ providerState, claudeRootForAccount, acpRoot: acpStateRoot });
 const projectLogos = new ProjectLogoService();
 const migrations = new Map();
-const notificationTestCursor = new Map();
 // Presence: on sait quel appareil est aux commandes, et quel agent il regarde.
 const presence = new DevicePresence();
 function watchingSession(profileId, sessionId) { return presence.watching(profileId, sessionId); }
@@ -5671,50 +5672,7 @@ app.post("/api/uploads/raw-files", async (request, response, next) => {
   }
 });
 
-app.get("/api/notifications", (_request, response) => {
-  response.json({ publicKey: push.publicKey() });
-});
-
-app.post("/api/notifications/subscribe", async (request, response, next) => {
-  try {
-    await push.subscribe(request.body?.subscription, request.profile.id, String(request.body?.deviceId || "").slice(0, 64) || null);
-    response.status(201).json({ ok: true });
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.delete("/api/notifications/subscribe", async (request, response, next) => {
-  try {
-    await push.unsubscribe(request.body?.endpoint, request.profile.id);
-    response.status(204).end();
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.post("/api/notifications/test", async (request, response, next) => {
-  try {
-    // Test grandeur nature: on emprunte l'agent le plus recent pour verifier l'icone et l'ouverture.
-    const visible = (await tmux.list()).filter((session) => session.managed && sessionVisible(request.profile.id, session.id));
-    // Chaque test prend l'agent suivant: on voit tourner les icones (logo projet, Codex, Claude, terminal).
-    const cursor = (notificationTestCursor.get(request.profile.id) || 0) % Math.max(1, visible.length);
-    notificationTestCursor.set(request.profile.id, cursor + 1);
-    const sample = visible[cursor] || null;
-    const devices = await push.send({
-      title: sample ? agentNotificationTitle(sample.projectId ? projects.get(sample.projectId)?.name : sample.name, "Test notification") : "Noyau connecté",
-      body: sample ? `Icône et ouverture de ${sample.name} vérifiées.` : "Notifications prêtes sur cet appareil.",
-      tag: "noyau-test",
-      icon: sample ? await notificationIcon(sample.id) : null,
-      sessionId: sample?.id || null,
-      url: sample ? `/?session=${encodeURIComponent(sample.id)}&profile=${encodeURIComponent(request.profile.id)}` : "/",
-    }, request.profile.id);
-    if (!devices) throw new Error("Aucun appareil push actif. Réactive alertes depuis app HTTPS installée.");
-    response.json({ ok: true, devices, agent: sample?.name || null, icon: sample ? await notificationIcon(sample.id) : null });
-  } catch (error) {
-    next(error);
-  }
-});
+app.use(notificationRoutes({ push, tmux, projects, sessionVisible, notificationIcon }));
 
 app.post("/api/hooks/notify", async (request, response, next) => {
   try {
@@ -7929,29 +7887,7 @@ function subscriptionItems(profileId = primaryProfileId) {
   }
   return items.map(withManualPlan);
 }
-app.get("/api/subscriptions", (request, response) => {
-  const primary = request.profile?.id === primaryProfileId;
-  const items = subscriptionItems(request.profile.id);
-  response.set("Cache-Control", "no-store").json({ autoSwitch: subscriptions.mode(request.profile.id), modes: AUTO_SWITCH_MODES, accountsAvailable: primary || items.length > 0, items });
-});
-app.put("/api/subscriptions/:key", async (request, response) => {
-  const item = subscriptionItems(request.profile.id).find((entry) => entry.key === request.params.key);
-  if (!item) return response.status(request.profile?.id === primaryProfileId ? 404 : 403).json({ error: request.profile?.id === primaryProfileId ? "Abonnement introuvable." : "Réservé au propriétaire de l'abonnement." });
-  const { enabled, plan } = request.body || {};
-  if (enabled === undefined && plan === undefined) return response.status(400).json({ error: "Valeur attendue : enabled vrai ou faux, ou plan." });
-  if (enabled !== undefined && typeof enabled !== "boolean") return response.status(400).json({ error: "Valeur attendue : enabled vrai ou faux." });
-  if (plan !== undefined && (!validManualPlan(item.engine, plan) || (plan && item.planDetected) || item.engine === "claude" && claudeAccounts.list().find((account) => account.id === item.accountId)?.router)) return response.status(400).json({ error: "Offre inconnue ou déjà détectée pour cet abonnement." });
-  if (enabled !== undefined) await subscriptions.setEnabled(item.key, enabled);
-  if (plan !== undefined) {
-    if (engineAccounts.get(item.accountId)) await engineAccounts.update(item.accountId, { manualPlan: plan || null });
-    else await subscriptions.setManualPlan(item.key, plan || null);
-  }
-  response.json({ ok: true, item: subscriptionItems(request.profile.id).find((entry) => entry.key === item.key) || item });
-});
-app.put("/api/auto-switch", async (request, response) => {
-  try { await subscriptions.setMode(request.profile.id, request.body?.mode); response.json({ ok: true, autoSwitch: subscriptions.mode(request.profile.id) }); }
-  catch (error) { response.status(400).json({ error: error.message }); }
-});
+app.use(subscriptionRoutes({ subscriptions, subscriptionItems, primaryProfileId, claudeAccounts, engineAccounts }));
 registerMcpOAuthRoutes(app, { store, tmux, sessionOwned, panePids: listPanePids, processTree: (pid) => usage.processTree(pid) });
 const threadSettings = new ThreadSettingsStore(path.join(dataDir, "thread-settings.json"));
 await threadSettings.load().catch((error) => console.warn(`[fils] réglages illisibles: ${error.message}`));

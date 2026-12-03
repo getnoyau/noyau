@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import fs from "node:fs/promises";
 import path from "node:path";
+import { writeJsonAtomic } from "./json-file.js";
 
 const ENTRY_PATTERN = /^[a-z0-9][a-z0-9-]{0,60}$/;
 const TIMER_PATTERN = /^[a-zA-Z0-9@_.:-]+\.timer$/;
@@ -210,10 +211,7 @@ export async function writeBoost(file, change, { now = new Date() } = {}) {
   const oldest = parisDate(new Date(now.getTime() - 7 * 86_400_000));
   for (const key of Object.keys(occurrences)) if (key.slice(0, 10) < oldest) delete occurrences[key];
   const next = { ...current, occurrences, slots };
-  await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
-  const temporary = `${file}.${process.pid}.tmp`;
-  await fs.writeFile(temporary, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
-  await fs.rename(temporary, file);
+  await writeJsonAtomic(file, next, { dirMode: 0o700 });
   return next;
 }
 

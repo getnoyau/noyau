@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import fs from "node:fs/promises";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import os from "node:os";
+import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 
 const execFileAsync = promisify(execFile);
 const TIME_PATTERN = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
@@ -74,7 +74,8 @@ export class PowerService {
       return this.cache;
     }
     try {
-      const parsed = JSON.parse(await fs.readFile(this.file, "utf8"));
+      const parsed = await readJsonFile(this.file, null);
+      if (!parsed) throw new Error("absent");
       const schedule = { ...initial.schedule, ...(parsed.schedule || {}) };
       if (schedule.idleMinutes === 30) {
         schedule.idleMinutes = 120;
@@ -96,10 +97,7 @@ export class PowerService {
     this.cache = state;
     if (!this.file) return;
     try {
-      await fs.mkdir(path.dirname(this.file), { recursive: true });
-      const temporary = `${this.file}.tmp-${Date.now()}`;
-      await fs.writeFile(temporary, JSON.stringify(state, null, 2), "utf8");
-      await fs.rename(temporary, this.file);
+      await writeJsonAtomic(this.file, state, { newline: false, mode: 0o644 });
     } catch (error) {
       console.error(`PowerService write error: ${error.message}`);
     }

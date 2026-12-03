@@ -5,6 +5,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 
 class WorkflowSuspendError extends Error {
   constructor(reason = "waiting_human") {
@@ -57,7 +58,7 @@ export class WorkflowEngine {
 
   async loadState() {
     try {
-      const raw = JSON.parse(await fs.readFile(this.stateFile, "utf8"));
+      const raw = await readJsonFile(this.stateFile, null);
       this.store = raw?.store && typeof raw.store === "object" ? raw.store : {};
       this.runs.clear();
       for (const run of raw?.runs || []) {
@@ -69,14 +70,10 @@ export class WorkflowEngine {
     }
   }
 
-  // Saves share one temp file: queue them so two runs never interleave a write and a rename.
+  // Queued so an older state never lands after a newer one.
   saveState() {
     const write = async () => {
-      await fs.mkdir(path.dirname(this.stateFile), { recursive: true });
-      const tmp = `${this.stateFile}.${process.pid}.tmp`;
-      const payload = JSON.stringify({ store: this.store, runs: [...this.runs.values()].slice(-500) }, null, 2);
-      await fs.writeFile(tmp, payload, "utf8");
-      await fs.rename(tmp, this.stateFile);
+      await writeJsonAtomic(this.stateFile, { store: this.store, runs: [...this.runs.values()].slice(-500) }, { newline: false, mode: 0o644 });
     };
     const next = (this.saving || Promise.resolve()).then(write, write);
     this.saving = next.catch(() => {});

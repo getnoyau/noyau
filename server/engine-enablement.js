@@ -2,7 +2,7 @@
 // Moteurs actifs pour toute l'instance. Sans choix explicite de l'admin, un moteur est actif s'il est détecté ou configuré.
 // Un moteur désactivé n'est plus proposé (création, sélecteurs, guide) ; ses agents existants restent lisibles.
 import fs from "node:fs/promises";
-import path from "node:path";
+import { writeJsonAtomic } from "./json-file.js";
 
 export class EngineEnablement {
   // detected(id) : vrai si le moteur est installé ou configuré sur ce PC.
@@ -47,10 +47,7 @@ export class EngineEnablement {
   async persist() {
     if (!this.file) return;
     const write = this.queue.then(async () => {
-      await fs.mkdir(path.dirname(this.file), { recursive: true, mode: 0o700 });
-      const temporary = `${this.file}.tmp`;
-      await fs.writeFile(temporary, `${JSON.stringify({ engines: this.choices }, null, 2)}\n`, { mode: 0o600 });
-      await fs.rename(temporary, this.file);
+      await writeJsonAtomic(this.file, { engines: this.choices }, { dirMode: 0o700 });
     });
     this.queue = write.catch(() => {});
     return write;

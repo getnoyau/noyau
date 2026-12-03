@@ -2,6 +2,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { writeJsonAtomic } from "./json-file.js";
 
 // Pages de suivi tenues par les agents: un JSON par tableau dans <dir>/<projet>/<tableau>.json,
 // rapports locaux a cote dans <tableau>.files/ (lecture seule cote interface).
@@ -122,10 +123,7 @@ export class TrackingService {
 
   async #write(projectId, board) {
     const file = this.#file(projectId, board.id);
-    await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
-    const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-    await fs.writeFile(tmp, `${JSON.stringify(board, null, 2)}\n`, { mode: 0o600 });
-    await fs.rename(tmp, file);
+    await writeJsonAtomic(file, board, { dirMode: 0o700 });
     return board;
   }
 

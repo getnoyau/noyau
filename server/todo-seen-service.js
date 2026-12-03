@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import fs from "node:fs/promises";
 import path from "node:path";
+import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 
 // Marqueurs de lecture par profil: ce que l'utilisateur a deja vu sur chaque tache.
 export class TodoSeenService {
@@ -24,7 +24,7 @@ export class TodoSeenService {
       return this.cache;
     }
     try {
-      const parsed = JSON.parse(await fs.readFile(this.file, "utf8"));
+      const parsed = await readJsonFile(this.file, {});
       this.cache = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
     } catch {
       this.cache = {};
@@ -37,10 +37,7 @@ export class TodoSeenService {
     this.version += 1;
     if (!this.file) return;
     try {
-      await fs.mkdir(path.dirname(this.file), { recursive: true });
-      const temporary = `${this.file}.tmp-${Date.now()}`;
-      await fs.writeFile(temporary, JSON.stringify(state, null, 2), "utf8");
-      await fs.rename(temporary, this.file);
+      await writeJsonAtomic(this.file, state, { newline: false, mode: 0o644 });
     } catch (error) {
       console.error(`TodoSeenService write error: ${error.message}`);
     }

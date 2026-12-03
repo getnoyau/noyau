@@ -6,6 +6,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { parseHostList } from "./host-guard.js";
+import { writeJsonAtomic } from "./json-file.js";
 
 export const SERVER_DEFAULTS = Object.freeze({ port: 4242, httpsPort: 4243, host: "127.0.0.1", behindProxy: false, publicUrl: "", trustProxy: "loopback", exposure: "local", tlsCert: "", tlsKey: "", allowedHosts: [] });
 export const SERVER_KEYS = Object.keys(SERVER_DEFAULTS);
@@ -119,10 +120,7 @@ export async function writeServerConfig(dataDir, changes) {
     if (value === null || value === undefined || value === "") delete next[name];
     else next[name] = parseServerValue(name, value);
   }
-  await fs.mkdir(dataDir, { recursive: true });
-  const file = serverConfigFile(dataDir);
-  await fs.writeFile(`${file}.tmp`, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
-  await fs.rename(`${file}.tmp`, file);
+  await writeJsonAtomic(serverConfigFile(dataDir), next);
   return next;
 }
 

@@ -2,9 +2,9 @@
 // Ollama de l'instance : détection (local ou URL configurée, clé si orchestrateur), modèles installés, téléchargement suivi, suppression.
 // La clé reste côté serveur : config() ne renvoie que hasKey. request() rend la Response brute (flux non lu) pour la passerelle /v1.
 import fs from "node:fs/promises";
-import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { writeJsonAtomic } from "./json-file.js";
 
 const execFileAsync = promisify(execFile);
 export const DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434";
@@ -180,10 +180,7 @@ export class OllamaService {
   async persist() {
     if (!this.file) return;
     const write = this.queue.then(async () => {
-      await fs.mkdir(path.dirname(this.file), { recursive: true, mode: 0o700 });
-      const temporary = `${this.file}.tmp`;
-      await fs.writeFile(temporary, `${JSON.stringify(this.settings, null, 2)}\n`, { mode: 0o600 });
-      await fs.rename(temporary, this.file);
+      await writeJsonAtomic(this.file, this.settings, { dirMode: 0o700 });
     });
     this.queue = write.catch(() => {});
     return write;
@@ -341,10 +338,7 @@ export class OllamaService {
       $schema: "https://opencode.ai/config.json",
       provider: { ollama: { npm: "@ai-sdk/openai-compatible", name: "Ollama", options, models: Object.fromEntries(models.map((model) => [model.name, { name: model.name }])) } },
     };
-    await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
-    const temporary = `${file}.tmp`;
-    await fs.writeFile(temporary, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
-    await fs.rename(temporary, file);
+    await writeJsonAtomic(file, config, { dirMode: 0o700 });
     return file;
   }
 }

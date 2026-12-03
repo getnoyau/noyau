@@ -24,6 +24,7 @@ import { robotsAllows } from "./robots.js";
 import { isReadableVideo, readVideo } from "./video-reader.js";
 import { open as openBox, seal } from "./vault.js";
 import { swallow } from "./observability.js";
+import { readJsonFile, writeFileAtomic, writeJsonAtomic } from "./json-file.js";
 
 // Former built-in modules: their routes, MCP tools and historical switch. While one is still in plugins/ it is bundled;
 // once it has moved to the signed catalogue, an upgrade reinstalls it from there (reinstallPending), imports its former
@@ -882,13 +883,10 @@ export class PluginService {
   // Import path: same file and sealing as ctx.accountSecrets.set, without the permission check of a plugin call.
   async writeAccountSecret(pluginId, profileId, name, value) {
     const file = this.accountSecretsFile(pluginId, profileId);
-    let boxes = {};
-    try { boxes = JSON.parse(await fs.readFile(file, "utf8")) || {}; } catch {}
+    const boxes = await readJsonFile(file, {}).catch(() => ({})) || {};
     if (boxes[name]) return;
     boxes[name] = seal(await this.secretKey(), value);
-    await fs.mkdir(path.dirname(file), { recursive: true });
-    await fs.writeFile(`${file}.tmp`, JSON.stringify(boxes), { mode: 0o600 });
-    await fs.rename(`${file}.tmp`, file);
+    await writeJsonAtomic(file, boxes, { space: 0, newline: false });
   }
 
   // Uninstalling forgets every account's secrets, even when the rest of the data is kept or sent to the trash.
@@ -906,16 +904,13 @@ export class PluginService {
     const file = this.accountSecretsFile(pluginId, profileId);
     const key = `${pluginId}/${profileId}/secrets`;
     const run = async () => {
-      let boxes = {};
-      try { boxes = JSON.parse(await fs.readFile(file, "utf8")) || {}; } catch {}
+      const boxes = await readJsonFile(file, {}).catch(() => ({})) || {};
       if (op === "get") return boxes[name] ? openBox(await this.secretKey(), boxes[name]) : null;
       if (op === "set") {
         if (!boxes[name] && Object.keys(boxes).length >= ACCOUNT_SECRETS) throw fail(`${ACCOUNT_SECRETS} secrets au plus par compte.`, 413);
         boxes[name] = seal(await this.secretKey(), value);
       } else delete boxes[name];
-      await fs.mkdir(path.dirname(file), { recursive: true });
-      await fs.writeFile(`${file}.tmp`, JSON.stringify(boxes), { mode: 0o600 });
-      await fs.rename(`${file}.tmp`, file);
+      await writeJsonAtomic(file, boxes, { space: 0, newline: false });
       return null;
     };
     if (op === "get") return run();
@@ -933,8 +928,7 @@ export class PluginService {
   async storage(pluginId, profileId) {
     const key = `${pluginId}/${profileId}`;
     if (!this.storageCache.has(key)) {
-      let data = {};
-      try { data = JSON.parse(await fs.readFile(this.storageFile(pluginId, profileId), "utf8")); } catch {}
+      const data = await readJsonFile(this.storageFile(pluginId, profileId), {}).catch(() => ({}));
       this.storageCache.set(key, data && typeof data === "object" ? data : {});
     }
     return this.storageCache.get(key);
@@ -950,9 +944,7 @@ export class PluginService {
       const large = this.granted(pluginId).includes("storage:large");
       if (Buffer.byteLength(text) > (large ? STORAGE_LARGE : STORAGE_MAX)) throw fail(large ? "Stockage du plugin plein (50 Mo)." : "Stockage du plugin plein (1 Mo par compte).", 413);
       const file = this.storageFile(pluginId, profileId);
-      await fs.mkdir(path.dirname(file), { recursive: true });
-      await fs.writeFile(`${file}.tmp`, text, { mode: 0o600 });
-      await fs.rename(`${file}.tmp`, file);
+      await writeFileAtomic(file, text);
       this.storageCache.set(key, data);
       return null;
     });

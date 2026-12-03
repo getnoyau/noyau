@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import crypto from "node:crypto";
-import fs from "node:fs/promises";
 import path from "node:path";
+import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 
 const MAX_MESSAGES = 200;
 const HISTORY = 20;
@@ -23,7 +23,7 @@ export class ProjectChatService {
 
   async load(projectId) {
     if (this.cache.has(projectId)) return this.cache.get(projectId);
-    const messages = await fs.readFile(this.file(projectId), "utf8").then((text) => JSON.parse(text)?.messages, () => null);
+    const messages = await readJsonFile(this.file(projectId), null).then((value) => value?.messages, () => null);
     const value = Array.isArray(messages) ? messages : [];
     this.cache.set(projectId, value);
     return value;
@@ -32,10 +32,7 @@ export class ProjectChatService {
   async save(projectId, messages) {
     const trimmed = messages.slice(-MAX_MESSAGES);
     this.cache.set(projectId, trimmed);
-    await fs.mkdir(this.dir, { recursive: true, mode: 0o700 });
-    const file = this.file(projectId), temporary = `${file}.${crypto.randomBytes(6).toString("hex")}.tmp`;
-    await fs.writeFile(temporary, JSON.stringify({ messages: trimmed }), { mode: 0o600 });
-    await fs.rename(temporary, file);
+    await writeJsonAtomic(this.file(projectId), { messages: trimmed }, { space: 0, newline: false, dirMode: 0o700 });
   }
 
   async view(projectId) {

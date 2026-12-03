@@ -2,6 +2,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { swallow } from "./observability.js";
+import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 
 function sanitizeFilename(name) {
   const base = path.basename(String(name || "")).replace(/[/\\?%*:|"<>]/g, "_").trim();
@@ -23,18 +24,14 @@ export class ProjectFilesService {
   }
 
   async readFolders(projectId) {
-    const raw = await fs.readFile(this.foldersFile(projectId), "utf8").catch(() => "");
-    let value = {};
-    try { value = raw ? JSON.parse(raw) : {}; } catch { value = {}; }
+    const read = await readJsonFile(this.foldersFile(projectId), {}).catch(() => ({}));
+    const value = read && typeof read === "object" ? read : {};
     return { folders: Array.isArray(value.folders) ? value.folders.filter((name) => typeof name === "string") : [], assign: value.assign && typeof value.assign === "object" ? value.assign : {} };
   }
 
   async writeFolders(projectId, value) {
     const file = this.foldersFile(projectId);
-    await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
-    const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-    await fs.writeFile(tmp, JSON.stringify(value, null, 2), { mode: 0o600 });
-    await fs.rename(tmp, file);
+    await writeJsonAtomic(file, value, { newline: false, dirMode: 0o700 });
   }
 
   static folderName(name) {

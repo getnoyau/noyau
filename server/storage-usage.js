@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
-import path from "node:path";
 import platform from "./platform/index.js";
 import { promisify } from "node:util";
+import { writeJsonAtomic } from "./json-file.js";
 
 const run = promisify(execFile);
 const SCAN_TIMEOUT_MS = 5 * 60_000;
@@ -77,9 +77,7 @@ export class StorageUsage {
     ]);
     const result = { scannedAt: new Date(this.now()).toISOString(), folders: parseDu(du.stdout), docker: parseDockerDf(docker), unmounted: unmountedPartitions(partitions) };
     this.result = result;
-    await fs.mkdir(path.dirname(this.file), { recursive: true, mode: 0o700 });
-    await fs.writeFile(`${this.file}.tmp`, JSON.stringify(result), { mode: 0o600 });
-    await fs.rename(`${this.file}.tmp`, this.file);
+    await writeJsonAtomic(this.file, result, { space: 0, newline: false, dirMode: 0o700 });
   }
 
   // Répond tout de suite: le parcours du disque prend du temps et tourne en priorité minimale.

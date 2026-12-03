@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
-import path from "node:path";
+import { writeJsonAtomic } from "./json-file.js";
 
 const MAX_SOURCES = 200;
 const REMIND_MS = 2 * 60_000;
@@ -20,10 +20,7 @@ export class TeamBudgetService {
   }
 
   async save() {
-    await fs.mkdir(path.dirname(this.file), { recursive: true });
-    const temporary = `${this.file}.${crypto.randomBytes(6).toString("hex")}.tmp`;
-    await fs.writeFile(temporary, JSON.stringify({ teams: this.teams }, null, 2), { mode: 0o600 });
-    await fs.rename(temporary, this.file);
+    await writeJsonAtomic(this.file, { teams: this.teams }, { newline: false });
   }
 
   static validCap(value) {

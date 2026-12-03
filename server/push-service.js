@@ -2,6 +2,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import webpush from "web-push";
+import { writeJsonAtomic } from "./json-file.js";
 
 // Browser push services only: any other endpoint would make Noyau send HTTPS requests wherever a client asks.
 const PUSH_HOSTS = new Set(["fcm.googleapis.com", "updates.push.services.mozilla.com", "web.push.apple.com"]);
@@ -124,8 +125,6 @@ export class PushService {
   }
 
   async write(file, value) {
-    const temporary = `${file}.tmp`;
-    await fs.writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
-    await fs.rename(temporary, file);
+    await writeJsonAtomic(file, value);
   }
 }

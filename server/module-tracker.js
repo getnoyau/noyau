@@ -2,6 +2,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { writeJsonAtomic } from "./json-file.js";
 
 // Liste éditable décrite par le manifeste du module (ex. suivi de vidéos); les données vivent dans Noyau, pas dans le dépôt.
 const FIELD_ID = /^[a-z][a-zA-Z0-9_]{0,30}$/;
@@ -129,11 +130,7 @@ export class ModuleTrackerStore {
     const run = (this.queues.get(moduleId) || Promise.resolve()).then(async () => {
       const current = await this.load(moduleId);
       const result = await change(current.items, current.tags);
-      await fs.mkdir(this.directory, { recursive: true });
-      const target = this.file(moduleId);
-      const temp = `${target}.${process.pid}.tmp`;
-      await fs.writeFile(temp, JSON.stringify({ moduleId, items: result.items ?? current.items, tags: result.tags ?? current.tags }, null, 1));
-      await fs.rename(temp, target);
+      await writeJsonAtomic(this.file(moduleId), { moduleId, items: result.items ?? current.items, tags: result.tags ?? current.tags }, { space: 1, newline: false, mode: 0o644 });
       if (result.items) await this.dropUploads(moduleId, current.items, result.items).catch(() => {});
       return result.value;
     });
