@@ -154,7 +154,7 @@ export function WorkspaceNavigation({ isAdmin = false, interactions = {}, projec
   return <>
     {screen === "threads" && <ThreadList sessions={sessions} projects={projects} activeId={activeId || lastAgentId} onOpen={openThread} onNew={onNewAgent ? () => { setScreen(""); onNewAgent(); } : null} agentIcon={agentIcon} initialProject={listProject} interactions={interactions} onCancel={fromThread ? closeScreen : null} />}
     <nav className={`workspace-dock ny-dock ${keyboard ? "keyboard-hidden" : ""} ${activeId && !screen ? "in-thread" : ""}`} aria-label={tr("Navigation principale")} style={{ "--ny-dock-count": tabs.length }}>
-      {tabs.map((tab) => <button type="button" key={tab.id} data-tour={tab.id === "projects" || tab.id === "more" ? tab.id : undefined} aria-label={tab.badge ? `${tab.label} · ${tr("{0} à traiter", tab.badge)}` : tab.ariaLabel || tab.label} aria-current={tab.current} onClick={tab.onClick}>
+      {tabs.map((tab) => <button type="button" key={tab.id} data-tour={tab.id === "projects" || tab.id === "more" ? tab.id : undefined} aria-label={tab.ariaLabel} aria-description={tab.badge ? tr("{0} à traiter", tab.badge) : undefined} aria-current={tab.current} onClick={tab.onClick}>
         <span className="workspace-dock-icon"><DockIcon name={tab.id} />{tab.badge > 0 && <b className="ny-dock-badge">{tab.badge > 9 ? "9+" : tab.badge}</b>}{tab.dot && !tab.badge && <i className="ny-update-pin dock" aria-hidden="true" />}</span>
         <small>{tab.label}</small>
       </button>)}

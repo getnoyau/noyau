@@ -654,7 +654,7 @@ function useVisibleHeight() {
 function AuthShell({ children, wide = false, busy = false }) {
   const visible = useVisibleHeight();
   return (
-    <main className={`login-shell nyauth${visible && visible < 600 ? " nyauth-tight" : ""}`} aria-busy={busy || undefined} style={visible ? { "--nyauth-visible": `${Math.round(visible)}px` } : undefined}>
+    <main id="main-content" tabIndex={-1} className={`login-shell nyauth${visible && visible < 600 ? " nyauth-tight" : ""}`} aria-busy={busy || undefined} style={visible ? { "--nyauth-visible": `${Math.round(visible)}px` } : undefined}>
       <div className="nyauth-stage">
         <div className="nyauth-brand"><Mark /><span>{tr("Noyau")}</span></div>
         <section className={`login-card nyauth-card${wide ? " wide" : ""}`}>{children}</section>
@@ -1677,19 +1677,6 @@ function DashboardAgentCard({ session, onOpen, onEdit, onFavorite, onArchive }) 
             {session.switchedFrom && <i className="switched-mark" title={tr("Basculé depuis {0}", assistantMeta[session.switchedFrom]?.label || session.switchedFrom)}>↔</i>}
             {session.favorite && <b className="favorite-star" title={tr("Favori")} aria-label={tr("Favori")}>★</b>}
             <span className="agent-name">{session.name}</span>
-            <span
-              className="agent-desc-btn"
-              title={session.description ? tr("Description : {0}", session.description) : tr("Voir la description de l'agent")}
-              onClick={(event) => {
-                event.stopPropagation();
-                setDescOpen((v) => !v);
-              }}
-              role="button"
-              tabIndex={0}
-              aria-label={tr("Description de l'agent")}
-            >
-              <AppIcon name="info" size={15} />
-            </span>
             {session.canEdit === false && <b className="shared-chip" title={tr("Agent partagé par {0}", session.owner?.name || "autre profil")}>⇄ {session.owner?.name || tr("partagé")}</b>}
             {session.canEdit !== false && session.shared && <b className="shared-chip own" title={tr("Agent partagé avec les autres profils")}>⇄<span className="shared-chip-label">{" "}{tr("partagé")}</span></b>}
           </strong>
@@ -1730,6 +1717,15 @@ function DashboardAgentCard({ session, onOpen, onEdit, onFavorite, onArchive }) 
       </>)}
       {session.managed && session.canEdit !== false && (
         <div className="agent-card-actions">
+          <button
+            type="button"
+            className="agent-desc-btn"
+            title={session.description ? tr("Description : {0}", session.description) : tr("Voir la description de l'agent")}
+            onClick={() => setDescOpen((v) => !v)}
+            aria-label={tr("Description de l'agent")}
+          >
+            <AppIcon name="info" size={15} />
+          </button>
           <button className={`agent-card-favorite ${session.favorite ? "active" : ""}`} onClick={() => onFavorite(session)} aria-label={`${session.favorite ? tr("Retirer") : tr("Ajouter")} favori`}>★</button>
           {!session.core && <button className="agent-card-archive" onClick={() => onArchive(session)} title={tr("Fermer l'agent (archiver ou quitter)")} aria-label={tr("Fermer {0}", session.name)}>⏻</button>}
           <button className="agent-card-edit" onClick={() => onEdit(session.id)} aria-label={tr("Éditer {0}", session.name)} title={tr("Éditer")}>✎<span className="agent-card-edit-label">{" "}{tr("Éditer")}</span></button>
@@ -2133,10 +2129,10 @@ function ResourcesPanel({ onOpen, onSessionsChanged }) {
         ) : (
           error ? <small className="resources-loading">{error}</small> : null
         )}
-        <button type="button" className="resources-optimize" onClick={optimize} disabled={busy || !data} title={tr("Un agent analyse et propose des optimisations. Il ne stoppe rien sans ta confirmation.")}>
-          {busy ? "…" : status || tr("Optimiser")}
-        </button>
       </summary>
+      <button type="button" className="resources-optimize" onClick={optimize} disabled={busy || !data} title={tr("Un agent analyse et propose des optimisations. Il ne stoppe rien sans ta confirmation.")}>
+        {busy ? "…" : status || tr("Optimiser")}
+      </button>
       {data && (
         <div className="resources-detail">
           {hints.length > 0 && (
@@ -2382,20 +2378,30 @@ function Dashboard({ primaryProfile = false, sessions, projects, onProject, onVi
     };
   }, [widgets.sensors]);
 
+  const [isNarrowDashboard, setIsNarrowDashboard] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 759px)").matches);
+  useEffect(() => {
+    const mql = window.matchMedia("(max-width: 759px)");
+    const sync = () => setIsNarrowDashboard(mql.matches);
+    sync();
+    mql.addEventListener("change", sync);
+    return () => mql.removeEventListener("change", sync);
+  }, []);
+
   const now = new Date();
   const weekday = new Intl.DateTimeFormat(LOCALE, { weekday: "long" }).format(now).toLocaleUpperCase(LOCALE);
   const greeting = now.getHours() < 12 ? tr("Bonjour") : now.getHours() < 18 ? tr("Bon après-midi") : tr("Bonsoir");
+  const DesktopHeading = isNarrowDashboard ? "h2" : "h1";
   return (
     <div className="page dashboard">
       {quotaStatsOpen && <QuotaStatsDialog api={api} onClose={() => setQuotaStatsOpen(false)}/>}
       {usageOpen && <UsageDialog api={api} quotas={quotaList} onClose={() => setUsageOpen(false)} onByAgent={() => { setUsageOpen(false); setQuotaStatsOpen(true); }}/>}
-      <MobileDashboard api={api} onConnectEngine={connectEngine} onQuotaStats={() => setQuotaStatsOpen(true)} onUsage={() => setUsageOpen(true)} sessions={sessions} projects={projects} greeting={greeting} profileName={profileName} onOpenAgent={onOpen} onOpenProject={onProject} onView={onView} onNew={onNew} onCreate={onCreate} agentIcon={(session) => <AgentIcon autonomous={session.autonomous} assistant={session.assistant} logoUrl={session.logoUrl} small />} projectIcon={(project) => <ProjectIcon project={project} small />} hardware={widgets.sensors ? hardware : null} weather={widgets.weather ? weather : null} widgets={widgets} power={power} powerBusy={powerBusy} onTogglePower={onTogglePower} voice={voice} onVoice={onVoice} quotas={quotaList} onRefreshQuotas={() => onRefreshQuotas().catch((error) => noyauAlert(error.message))} resources={() => <>{widgets.resources && <ResourcesPanel onOpen={onOpen} onSessionsChanged={onSessionsChanged}/>}<AgentArchives onOpen={onOpen}/></>} />
+      {isNarrowDashboard && <MobileDashboard api={api} onConnectEngine={connectEngine} onQuotaStats={() => setQuotaStatsOpen(true)} onUsage={() => setUsageOpen(true)} sessions={sessions} projects={projects} greeting={greeting} profileName={profileName} onOpenAgent={onOpen} onOpenProject={onProject} onView={onView} onNew={onNew} onCreate={onCreate} agentIcon={(session) => <AgentIcon autonomous={session.autonomous} assistant={session.assistant} logoUrl={session.logoUrl} small />} projectIcon={(project) => <ProjectIcon project={project} small />} hardware={widgets.sensors ? hardware : null} weather={widgets.weather ? weather : null} widgets={widgets} power={power} powerBusy={powerBusy} onTogglePower={onTogglePower} voice={voice} onVoice={onVoice} quotas={quotaList} onRefreshQuotas={() => onRefreshQuotas().catch((error) => noyauAlert(error.message))} resources={() => <>{widgets.resources && <ResourcesPanel onOpen={onOpen} onSessionsChanged={onSessionsChanged}/>}<AgentArchives onOpen={onOpen}/></>} />}
       <div className="dashboard-desktop-details">
       <section className="hero-row">
         <div>
           <p className="eyebrow">{weekday}{" "}{tr("· CENTRE DE COMMANDE")}</p>
           <div className="hero-title">
-            <h1>{greeting}</h1>
+            <DesktopHeading>{greeting}</DesktopHeading>
             {isNative && (widgets.weather || widgets.sensors) && <div className="native-dashboard-sensors">{widgets.weather && <span className={`weather-inline ${weather?.isDay ? "day" : "night"}`}><i /><b>{weather ? `${Math.round(weather.temperature)}°` : "—"}</b><span>{weather ? weatherLabel(weather.code) : tr("Météo")}</span></span>}{widgets.sensors && <span className={`hardware-inline ${hardware?.state || "normal"}`}><i className="hardware-pulse-dot" /><b>{hardware?.cpuTemp != null ? `${hardware.cpuTemp}°` : "—"}</b><span>{tr("CPU")}</span></span>}</div>}
             {!isNative && widgets.weather && weather && <span className={`weather-inline ${weather.isDay ? "day" : "night"}`} title={`Ressenti ${Math.round(weather.apparentTemperature)}°C`}><i /><b>{Math.round(weather.temperature)}°</b><span>{weatherLabel(weather.code)}</span><small>{tr("Open-Meteo")}</small></span>}
             {!isNative && widgets.sensors && hardware?.cpuTemp != null && (
@@ -9742,7 +9748,7 @@ function LoadedTerminalView({ session, sessions, projects = [], onOpenMap, onSwi
         {session.assistant !== "shell" && <button type="button" className="ny-thread-files ny-thread-chat" aria-label={conversationMode ? tr("Afficher le terminal") : tr("Revenir à la conversation")} title={conversationMode ? tr("Afficher le terminal") : tr("Revenir à la conversation")} onClick={() => conversationMode ? showTerminal() : setConversationMode(true)}><AppIcon name={conversationMode ? "terminal" : "chat"} size={19}/></button>}
         <button type="button" className="ny-thread-more" data-tour="thread-more" aria-label={tr("Actions du fil")} aria-haspopup="dialog" aria-expanded={phoneActions} onClick={(event) => setMenuAnchor(event.currentTarget)}><AppIcon name="more" size={20}/></button>
         <div className="terminal-actions">
-          {session.assistant !== "shell" && isRepo && <button type="button" className="ny-thead-btn agent-project-files-button" aria-label={tr("Changements de l'agent")} title={tr("Relire le diff de l'agent, commenter, fusionner ou ouvrir une PR")} onClick={() => setChangesOpen({ tab: "changes" })}><AppIcon name="code" size={18}/>{changeCount > 0 && <b className="changes-count">{changeCount}</b>}</button>}
+          {session.assistant !== "shell" && isRepo && <button type="button" className="ny-thead-btn agent-project-files-button" aria-label={changeCount > 0 ? `${changeCount} · ${tr("Changements de l'agent")}` : tr("Changements de l'agent")} title={tr("Relire le diff de l'agent, commenter, fusionner ou ouvrir une PR")} onClick={() => setChangesOpen({ tab: "changes" })}><AppIcon name="code" size={18}/>{changeCount > 0 && <b className="changes-count">{changeCount}</b>}</button>}
           {attachedProject && <button type="button" className="ny-thead-btn agent-project-files-button" data-tour="files" aria-label={tr("Fichiers du projet")} title={tr("Fichiers du projet")} onClick={() => setProjectFilesOpen(true)}><AppIcon name="folder" size={18}/></button>}
           {session.assistant !== "shell" && <button type="button" className="ny-thead-btn agent-chat-toggle" data-tour="view-toggle" aria-label={conversationMode ? tr("Afficher le terminal") : tr("Afficher la conversation")} title={conversationMode ? tr("Afficher le terminal") : tr("Afficher la conversation")} onClick={() => conversationMode ? showTerminal() : setConversationMode(true)}><AppIcon name={conversationMode ? "terminal" : "chat"} size={18}/></button>}
           <ProjectInbox api={api} projectId={attachedProject?.id || session.projectId || null} projectName={attachedProject?.name} currentId={session.id} onOpenAgent={onSwitchAgent} />
@@ -11977,10 +11983,11 @@ function App() {
       {!offlineMode && auth && <UpdateAvailabilityWatch admin={isAdminProfile(profiles.find((item) => item.id === profileId))} profileId={profileId} />}
       {!offlineMode && <ShareHost api={api} sessions={orderedSessions} projects={projects} recent={lastInteractedMap} draftStore={conversationDrafts} renderAgentIcon={(agent) => <AgentIcon autonomous={agent.autonomous} assistant={agent.assistant} logoUrl={projects.find((project) => project.id === agent.projectId)?.logoUrl || agent.logoUrl} small />} onOpenAgent={(id) => { registerAgentInteraction(id); openAgentSession(id); }} />}
       {!offlineMode && <CommandPalette api={api} activeSessionId={activeId} isAdmin={isAdminProfile(profiles.find((item) => item.id === profileId))} sessions={orderedSessions} projects={projects} renderProjectIcon={(project) => <ProjectIcon project={project} small />} onOpenAgent={(id) => { registerAgentInteraction(id); openAgentSession(id); }} onOpenProject={(id) => { setActiveId(null); setSelectedProjectId(id); setView("projects"); }} onView={(next) => { setActiveId(null); if (next === "projects") setSelectedProjectId(null); setView(next); }} onCreate={(kind) => createFrom(kind, view === "projects" ? selectedProjectId : null)} />}
+      <a className="skip-link" href="#main-content">{tr("Aller au contenu")}</a>
       {TOUCH_MODE && !offlineMode && <TouchSystemBar sessions={orderedSessions} onHome={() => { setActiveId(null); setView("dashboard"); }} onNew={() => setModal(true)} />}
       {!offlineMode && <Sidebar sessions={orderedSessions} projects={projects} activeId={activeId} view={view} onOpen={openAgentSession} onView={(next) => { setActiveId(null); if (next === "projects") setSelectedProjectId(null); setView(next); setMenu(false); }} onOpenMap={openProjectMap} onNew={() => setModal(true)} onLogout={logout} folded={sidebarFolded && !active && !TOUCH_MODE} onToggleFold={!active && !TOUCH_MODE ? toggleSidebarFold : undefined} open={menu} onClose={() => setMenu(false)} profiles={profiles} profileId={profileId} todoUnread={todoUnread} shareCount={view === "shared" ? Math.max(shareCount, 1) : shareCount} sortMode={agentSortMode} onCycleSort={cycleAgentSort} lastInteractedMap={lastInteractedMap} />}
       {menu && !offlineMode && <button className="menu-backdrop" onClick={() => setMenu(false)} aria-label={tr("Fermer menu")} />}
-      <main className="content">
+      <main id="main-content" tabIndex={-1} className="content">
         {offlineMode && (view === "offline-home"
           ? <OfflineHome {...offlineHomeProps()} />
           : <OfflineBar title={isPluginView(view) ? pluginViewTitle(view, pluginContributions.plugins).title : { todos: tr("Tâches"), notes: tr("Notes"), groceries: tr("Courses"), settings: tr("Réglages") }[view] || ""} reconnect={reconnect} onHome={() => setView("offline-home")} onRetry={tryReconnect} />)}

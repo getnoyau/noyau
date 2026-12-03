@@ -24,12 +24,12 @@
   --surface: #ffffff;
   --surface-2: #f4f4f5;
   --line: #e4e4e7;
-  --muted: #71717a;
+  --muted: #52525b;
   --text: #18181b;
-  --green: #3f7d12;
+  --green: #2f630b;
   --orange: #b45309;
-  --red: #dc2626;
-  --blue: #2563eb;
+  --red: #b91c1c;
+  --blue: #1d4ed8;
   --violet: #7c3aed;
   background: var(--bg);
   color: var(--text);

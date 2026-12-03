@@ -194,7 +194,7 @@ export function ShellSidebar({ sessions, projects = [], activeId, view, onOpen, 
       <div className="brand ny-sidebar-brand">{brand}<span>{tr("Noyau")}</span>{onToggleFold && <button type="button" className="icon-button ny-sidebar-fold" onClick={onToggleFold} aria-pressed={folded} aria-label={folded ? tr("Garder la barre latérale ouverte") : tr("Replier la barre latérale")} title={folded ? tr("Garder la barre latérale ouverte") : tr("Replier la barre latérale")}><AppIcon name="sidebar" size={16}/></button>}<button type="button" className="icon-button close-menu" onClick={onClose} aria-label={tr("Fermer")}>×</button></div>
       <div className="ny-sidebar-actions">
         <span className="sidebar-new ny-new" ref={newRef}>
-          <button type="button" className="ny-new-button" data-tour="new-agent" onClick={() => setNewMenu((value) => !value)} aria-label={tr("Créer un agent, une équipe, une tâche…")} aria-expanded={newMenu} aria-haspopup="menu"><AppIcon name="plus" size={15}/><span>{tr("Nouveau")}</span></button>
+          <button type="button" className="ny-new-button" data-tour="new-agent" onClick={() => setNewMenu((value) => !value)} title={tr("Créer un agent, une équipe, une tâche…")} aria-expanded={newMenu} aria-haspopup="menu"><AppIcon name="plus" size={15}/><span>{tr("Nouveau")}</span></button>
           {newMenu && newMenuAt && createPortal(<div className="sidebar-new-menu ny-new-pop" role="menu" ref={newMenuRef} style={{ top: newMenuAt.top, left: newMenuAt.left }} onKeyDown={(event) => { if (event.key === "Escape") newRef.current?.querySelector("button")?.focus(); }}>
             {newMenuGroups().map((group) => <React.Fragment key={group.id}>
               <p className="sidebar-new-title">{group.label}</p>
@@ -228,7 +228,7 @@ export function ShellSidebar({ sessions, projects = [], activeId, view, onOpen, 
       </nav>
       <div className="sidebar-title ny-section-head">
         <span>{tr("AGENTS")}</span>
-        {onCycleSort && <button type="button" className="sidebar-sort-btn ny-sort" onClick={onCycleSort} title={sortLabel} aria-label={sortLabel}>{sortMode === "alpha" ? tr("A–Z") : sortMode === "project" ? tr("Projet") : tr("Récents")}</button>}
+        {onCycleSort && <button type="button" className="sidebar-sort-btn ny-sort" onClick={onCycleSort} title={sortLabel}>{sortMode === "alpha" ? tr("A–Z") : sortMode === "project" ? tr("Projet") : tr("Récents")}</button>}
       </div>
       <div className="session-list ny-threads">
         {attention.length > 0 && <div className="sidebar-focus ny-attention" role="group" aria-label={tr("À traiter")}>
@@ -262,12 +262,12 @@ export function ShellSidebar({ sessions, projects = [], activeId, view, onOpen, 
                   {waiting > 0 && <i className="ny-state-dot waiting" title={tr("{0} à traiter", waiting)} />}
                   {working > 0 && <i className="live-dot working" title={tr("Un agent travaille")} />}
                   <small className="sidebar-group-count">{group.sessions.length}</small>
-                  {group.projectId !== NO_PROJECT && <span className="sidebar-map-actions">
-                    <button type="button" className="sidebar-map-btn" title={tr("Échanges {0}", group.name)} aria-label={tr("Échanges {0}", group.name)} onClick={(event) => { event.preventDefault(); event.stopPropagation(); onOpenMap?.(group.projectId, "room"); onClose?.(); }}><AppIcon name="people" size={14}/></button>
-                    <button type="button" className="sidebar-map-btn" title={tr("Carte {0}", group.name)} aria-label={tr("Carte {0}", group.name)} onClick={(event) => { event.preventDefault(); event.stopPropagation(); onOpenMap?.(group.projectId); onClose?.(); }}><AppIcon name="map" size={14}/></button>
-                  </span>}
                 </span>
               </summary>
+              {group.projectId !== NO_PROJECT && <span className="sidebar-map-actions">
+                <button type="button" className="sidebar-map-btn" title={tr("Échanges {0}", group.name)} aria-label={tr("Échanges {0}", group.name)} onClick={(event) => { event.preventDefault(); event.stopPropagation(); onOpenMap?.(group.projectId, "room"); onClose?.(); }}><AppIcon name="people" size={14}/></button>
+                <button type="button" className="sidebar-map-btn" title={tr("Carte {0}", group.name)} aria-label={tr("Carte {0}", group.name)} onClick={(event) => { event.preventDefault(); event.stopPropagation(); onOpenMap?.(group.projectId); onClose?.(); }}><AppIcon name="map" size={14}/></button>
+              </span>}
               <div className="sidebar-group-items" data-thread-lane="active">{lazyList(renderTeamGroups(group.sessions, renderThread), { name: `group-${group.projectId}`, keep: [activeId] })}</div>
             </details>
           );

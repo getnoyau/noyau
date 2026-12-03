@@ -15,7 +15,7 @@ export function PageHeader({ title, subtitle, note, onMenu, actionLabel, onActio
         {note ? <p className="native-header-network">{note}</p> : subtitle && <p>{subtitle}</p>}
       </div>
       <div className="top-actions ny-topbar-actions">
-        <button type="button" className="ghost palette-open-button ny-topbar-search" data-tour="search" onClick={() => window.dispatchEvent(new Event("noyau:palette"))} title={tr("Chercher ou piloter Noyau avec l'IA · Ctrl+K")} aria-label={tr("Rechercher · Ctrl+K")}><AppIcon name="search" size={15}/><span>{tr("Rechercher")}</span><kbd>Ctrl K</kbd></button>
+        <button type="button" className="ghost palette-open-button ny-topbar-search" data-tour="search" onClick={() => window.dispatchEvent(new Event("noyau:palette"))} title={tr("Chercher ou piloter Noyau avec l'IA · Ctrl+K")}><AppIcon name="search" size={15}/><span>{tr("Rechercher")}</span><kbd>Ctrl K</kbd></button>
         {inboxSlot}
         {actionSlot}
         {!actionSlot && onAction && <button type="button" className="primary ny-topbar-primary" onClick={onAction}><AppIcon name="plus" size={15}/><span>{actionLabel}</span></button>}

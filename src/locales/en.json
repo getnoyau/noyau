@@ -7748,5 +7748,6 @@
   "Limiter à cet ordinateur": "Limit to this computer",
   "Ouvrir au réseau local": "Open to the local network",
   "Noyau n'écoute que cet ordinateur : le téléphone ne peut pas le trouver sur le Wi-Fi.": "Noyau only listens on this computer: the phone cannot find it on the Wi-Fi.",
-  "Demande à un administrateur d'ouvrir Noyau au réseau local.": "Ask an administrator to open Noyau to the local network."
+  "Demande à un administrateur d'ouvrir Noyau au réseau local.": "Ask an administrator to open Noyau to the local network.",
+  "Aller au contenu": "Skip to content"
 }

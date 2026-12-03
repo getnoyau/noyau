@@ -25,7 +25,7 @@ test("demo data is fictional and consistent", () => {
 
 test("router serves sessions and appends sent messages to the conversation", () => {
   const route = createDemoRouter(demoData(0), () => 5);
-  assert.equal(route("GET", "/api/sessions").sessions.length, 13);
+  assert.equal(route("GET", "/api/sessions").sessions.length, 12);
   assert.equal(route("GET", "/api/auth/session").authenticated, true);
   const before = route("GET", "/api/sessions/demo-atlas-tests/conversation?limit=50").messages.length;
   route("POST", "/api/sessions/demo-atlas-tests/send", JSON.stringify({ text: "Oui, rembourse-les." }));

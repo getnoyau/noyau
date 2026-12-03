@@ -244,7 +244,7 @@
   .sidebar.ny-sidebar { width: min(300px, 86vw); padding-top: max(var(--ny-space-3), var(--ny-safe-top)); padding-left: max(var(--ny-space-2), var(--ny-safe-left)); box-shadow: var(--ny-shadow-pop); }
   .ny-sidebar .ny-thread { min-height: var(--ny-touch-target); }
   .ny-sidebar .ny-group-head, .ny-sidebar .main-nav.ny-nav button, .ny-sidebar .ny-new-button, .ny-sidebar .ny-search { min-height: var(--ny-touch-target); height: auto; }
-  .ny-sidebar .ny-group-head .sidebar-map-actions { opacity: 1; }
+  .ny-sidebar .sidebar-agent-group > .sidebar-map-actions, .ny-sidebar .ny-group-head .sidebar-map-actions { opacity: 1; }
   .ny-sidebar .ny-group-head:hover .sidebar-group-count { display: inline; }
   .topbar.ny-topbar { padding: var(--ny-safe-top) max(var(--ny-space-3), var(--ny-safe-right)) 0 max(var(--ny-space-2), var(--ny-safe-left)); position: sticky; top: 0; z-index: 20; }
   .ny-topbar .menu-button { display: grid; width: var(--ny-touch-target); height: var(--ny-touch-target); margin: 0; }

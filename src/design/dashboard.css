@@ -7,10 +7,10 @@
   /* En-tête de page : salut, météo, système */
   .dashboard .hero-row { align-items: center; margin-bottom: var(--ny-space-6); gap: var(--ny-space-6); }
   .dashboard .eyebrow { font-size: var(--ny-text-2xs); letter-spacing: .08em; font-weight: var(--ny-weight-medium); color: var(--ny-text-faint); margin-bottom: var(--ny-space-1); text-transform: uppercase; }
-  .dashboard .hero-row h1 { font-size: var(--ny-text-2xl); letter-spacing: -.02em; font-weight: var(--ny-weight-strong); margin: 0; }
+  .dashboard .hero-row :is(h1, h2) { font-size: var(--ny-text-2xl); letter-spacing: -.02em; font-weight: var(--ny-weight-strong); margin: 0; }
   .dashboard .hero-title { column-gap: var(--ny-space-3); align-items: center; }
-  .dashboard .hero-title > :not(h1) { font-family: var(--ny-font-sans) !important; font-size: var(--ny-text-xs) !important; color: var(--ny-text-muted); background: transparent; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-pill); padding: 3px 10px; height: 26px; display: inline-flex; align-items: center; gap: 6px; box-shadow: none; }
-  .dashboard .hero-title > :not(h1) * { font-family: inherit !important; font-size: inherit !important; letter-spacing: 0 !important; }
+  .dashboard .hero-title > :not(h1):not(h2) { font-family: var(--ny-font-sans) !important; font-size: var(--ny-text-xs) !important; color: var(--ny-text-muted); background: transparent; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-pill); padding: 3px 10px; height: 26px; display: inline-flex; align-items: center; gap: 6px; box-shadow: none; }
+  .dashboard .hero-title > :not(h1):not(h2) * { font-family: inherit !important; font-size: inherit !important; letter-spacing: 0 !important; }
   .dashboard .system-controls { gap: var(--ny-space-2); }
   .dashboard .system-state strong { font-size: var(--ny-text-xs); font-weight: var(--ny-weight-medium); }
   .dashboard .system-state small, .dashboard .system-controls small { font-size: var(--ny-text-2xs); color: var(--ny-text-faint); }
@@ -97,8 +97,8 @@
 /* Accueil aéré (retour Noyau, étape 3) : moins de cadres, la typographie porte la hiérarchie. */
 @media (min-width: 760px) {
   .dashboard .hero-row { margin-bottom: var(--ny-space-8); }
-  .dashboard .hero-title > :not(h1) { border: 0; padding: 0; height: auto; color: var(--ny-text-muted); }
-  .dashboard .hero-title > :not(h1) small { display: none; }
+  .dashboard .hero-title > :not(h1):not(h2) { border: 0; padding: 0; height: auto; color: var(--ny-text-muted); }
+  .dashboard .hero-title > :not(h1):not(h2) small { display: none; }
   .dashboard .system-controls button { border-color: transparent; }
   .dashboard .system-controls button:hover { border-color: var(--ny-border); }
 

@@ -109,7 +109,7 @@ export function InboxButton({ api }) {
   if (hidden) return null;
   const urgent = items.filter((item) => item.kind !== "reply").length;
   return (
-    <button type="button" className={`ghost inbox-button${urgent ? " urgent" : ""}`} title={tr("À traiter · Ctrl+K")} aria-label={tr("À traiter : {0}", items.length)} onClick={() => window.dispatchEvent(new CustomEvent("noyau:palette", { detail: { inbox: true } }))}>
+    <button type="button" className={`ghost inbox-button${urgent ? " urgent" : ""}`} title={tr("À traiter · Ctrl+K")} onClick={() => window.dispatchEvent(new CustomEvent("noyau:palette", { detail: { inbox: true } }))}>
       <AppIcon name="inbox" size={17}/><span>{tr("À traiter")}</span><b>{items.length}</b>
     </button>
   );

@@ -46,9 +46,11 @@ export function MenuSelect({ value, options, onChange, label, className = "", di
     }
   };
 
+  const visibleLabel = typeof trigger === "string" ? trigger : (typeof selected?.label === "string" ? selected.label : "");
+  const accessibleLabel = label ? (visibleLabel ? `${visibleLabel} · ${label}` : label) : undefined;
   return (
     <div className={`ny-menu-select ${className}`.trim()} ref={root}>
-      <button type="button" className="ny-menu-select-trigger" aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined} aria-label={label} disabled={disabled}
+      <button type="button" className="ny-menu-select-trigger" aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined} aria-label={accessibleLabel} title={label} disabled={disabled}
         onClick={() => setOpen((state) => !state)}
         onKeyDown={(event) => {
           if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setOpen(true); }

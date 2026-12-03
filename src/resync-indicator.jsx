@@ -12,7 +12,7 @@ export function ResyncIndicator({ state, onJump }) {
     <span className="agent-chat-resync-anchor">
       {phase === "syncing" && <span className="agent-chat-resync-pill" role="status"><i aria-hidden="true"/>{tr("Mise à jour de la conversation…")}</span>}
       {phase === "done" && <span className="agent-chat-resync-pill" role="status">{tr("À jour")}</span>}
-      {phase === "new" && <button type="button" className="agent-chat-resync-pill" role="status" onClick={onJump}>{count === 1 ? tr("1 nouveau message") : tr("{0} nouveaux messages", count)}</button>}
+      {phase === "new" && <button type="button" className="agent-chat-resync-pill" onClick={onJump}>{count === 1 ? tr("1 nouveau message") : tr("{0} nouveaux messages", count)}</button>}
     </span>
   </div>;
 }

@@ -1294,7 +1294,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
             className="agent-chat-timeline-toggle-btn"
             onClick={() => setTimelineOpen((v) => !v)}
             title={timelineOpen ? tr("Masquer le sommaire") : tr("Afficher le sommaire des demandes")}
-            aria-label={tr("Basculer sommaire")}
+            aria-label={timelineOpen ? undefined : tr("Afficher le sommaire des demandes")}
           >
             {timelineOpen ? (
               <>
@@ -1313,8 +1313,8 @@ export function AgentConversation({ session, connected, api, dictating = false, 
         {!timelineOpen && threadItems.length > 0 && <button type="button" className="agent-chat-side-rail-agents" title={tr("Fil inter-agents")} aria-label={tr("Fil inter-agents")} onClick={() => { setSidePane("agents"); setTimelineOpen(true); }}><AppIcon name="chat" size={13}/><span>{threadItems.length}</span></button>}
         {timelineOpen && <div className="agent-chat-side-tabs" role="tablist" aria-label={tr("Panneau latéral")}>
           <button type="button" role="tab" aria-selected={sidePane === "requests"} className={sidePane === "requests" ? "on" : ""} onClick={() => setSidePane("requests")} title={tr("Ma discussion")} aria-label={tr("Ma discussion")}><AppIcon name="chat" size={14} /></button>
-          <button type="button" role="tab" aria-selected={sidePane === "agents"} className={sidePane === "agents" ? "on" : ""} onClick={() => setSidePane("agents")} title={tr("Inter-agents")} aria-label={tr("Inter-agents")}><AppIcon name="people" size={14} />{threadItems.length > 0 && <small>{threadItems.length}</small>}</button>
-          {gitRepo && onOpenChanges && <button type="button" onClick={onOpenChanges} title={tr("Voir le diff Git, commiter ou préparer une PR")} aria-label={tr("Diff & Git")}><AppIcon name="gitBranch" size={14} /></button>}
+          <button type="button" role="tab" aria-selected={sidePane === "agents"} className={sidePane === "agents" ? "on" : ""} onClick={() => setSidePane("agents")} title={tr("Inter-agents")} aria-label={threadItems.length > 0 ? `${threadItems.length} · ${tr("Inter-agents")}` : tr("Inter-agents")}><AppIcon name="people" size={14} />{threadItems.length > 0 && <small>{threadItems.length}</small>}</button>
+          {gitRepo && onOpenChanges && <button type="button" role="tab" aria-selected={false} onClick={onOpenChanges} title={tr("Voir le diff Git, commiter ou préparer une PR")} aria-label={tr("Diff & Git")}><AppIcon name="gitBranch" size={14} /></button>}
         </div>}
         {timelineOpen && sidePane === "agents" && <div className="agent-chat-thread" onScroll={(event) => { const el = event.currentTarget; if (el.scrollHeight - el.scrollTop - el.clientHeight < 300) showMoreThread(); }}>
           {threadPeers.length > 1 && <div className="agent-chat-thread-peers">
@@ -1360,17 +1360,6 @@ export function AgentConversation({ session, connected, api, dictating = false, 
                       setTimelineOpen(false);
                     }
                   }}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      scrollToMessage(item.id);
-                      if (typeof window !== "undefined" && window.innerWidth <= 900) {
-                        setTimelineOpen(false);
-                      }
-                    }
-                  }}
                   title={item.text}
                 >
                   <div className="agent-chat-timeline-top">
@@ -1380,7 +1369,21 @@ export function AgentConversation({ session, connected, api, dictating = false, 
                       {item.status === "done" && "✓"}
                       {item.status === "progress" && "…"}
                     </span>
-                    <span className="agent-chat-timeline-text" title={item.text}><small className="agent-chat-timeline-role">{item.role === "assistant" ? tr("Agent") : tr("Vous")}</small>{item.role === "user" && recaps[item.id]?.ai ? (recaps[item.id].title || recaps[item.id].bullets[0]) : item.title}</span>
+                    <span
+                      className="agent-chat-timeline-text"
+                      title={item.text}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          scrollToMessage(item.id);
+                          if (typeof window !== "undefined" && window.innerWidth <= 900) {
+                            setTimelineOpen(false);
+                          }
+                        }
+                      }}
+                    ><small className="agent-chat-timeline-role">{item.role === "assistant" ? tr("Agent") : tr("Vous")}</small>{item.role === "user" && recaps[item.id]?.ai ? (recaps[item.id].title || recaps[item.id].bullets[0]) : item.title}</span>
                     <button
                       type="button"
                       className="agent-chat-timeline-read-btn"
@@ -1391,7 +1394,6 @@ export function AgentConversation({ session, connected, api, dictating = false, 
                         if (next) loadRecap(item);
                       }}
                       title={isExpanded ? tr("Masquer le récapitulatif") : tr("Lire le récapitulatif IA")}
-                      aria-label={tr("Récapitulatif de la demande")}
                     >
                       {isExpanded ? tr("Masquer") : tr("Récap")}
                     </button>

@@ -23,7 +23,7 @@ Client Electron dans `desktop/app`. Il **n'embarque pas le serveur** : le serveu
 | Linux | `cd desktop/app && npm ci --include=dev && npm run dist:linux` | `.AppImage` |
 | CI | Actions → « App de bureau » → Run workflow (ou tag `v*`) | artefacts `noyau-mac`, `noyau-windows` |
 
-La version vient du `package.json` racine. Icônes régénérables : `npm run icons` (depuis `public/icon.svg`).
+La version des paquets desktop vient toujours du `package.json` racine (injectée par `desktop/app/scripts/build.mjs` via `-c.extraMetadata.version`) ; `desktop/app/package.json` est gardé synchronisé pour la lecture directe. Icônes régénérables : `npm run icons` (depuis `public/icon.svg`).
 
 ## Installer
 

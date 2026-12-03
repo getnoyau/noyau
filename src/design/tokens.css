@@ -45,7 +45,7 @@
   --ny-border-subtle: color-mix(in srgb, var(--line) 60%, transparent);
   --ny-text: var(--text);
   --ny-text-muted: var(--muted);
-  --ny-text-faint: color-mix(in srgb, var(--muted) 70%, var(--bg));
+  --ny-text-faint: color-mix(in srgb, var(--muted) 85%, var(--bg));
   --ny-accent: var(--green);
   --ny-accent-soft: color-mix(in srgb, var(--green) 12%, transparent);
   --ny-input-border: color-mix(in srgb, var(--text) 11%, transparent);

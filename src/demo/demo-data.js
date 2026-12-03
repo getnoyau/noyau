@@ -30,7 +30,6 @@ export function demoData(now = Date.now()) {
     agent("atlas-tests", "Tests de bout en bout", "atlas", "codex", "waiting", "Attend ta réponse", 3, { description: "Couvrir l'annulation et le remboursement" }),
     agent("atlas-a11y", "Accessibilité", "atlas", "gemini", "available", "Disponible", 48, { description: "Contraste, lecteur d'écran, tailles tactiles" }),
     agent("orbit-billing", "Facturation Stripe", "orbit", "claude", "working", "Travaille", 6, { description: "Plans annuels, avoirs et factures PDF" }),
-    agent("orbit-onboarding", "Parcours d'accueil", "orbit", "opencode", "available", "Disponible", 95),
     agent("orbit-perf", "Performance", "orbit", "codex", "limited", "Limite atteinte", 140, { description: "Temps de chargement du tableau de bord" }),
     agent("helix-ingest", "Ingestion temps réel", "helix", "claude", "available", "Disponible", 22, { description: "Kafka vers Postgres, reprise sur erreur" }),
     agent("helix-api", "API publique v2", "helix", "codex", "working", "Travaille", 9, { description: "Pagination, limites de débit, documentation" }),

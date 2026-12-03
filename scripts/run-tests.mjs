@@ -10,10 +10,12 @@ import path from "node:path";
 const PATTERNS = ["**/*.test.{cjs,mjs,js}", "**/*-test.{cjs,mjs,js}", "**/*_test.{cjs,mjs,js}", "**/test-*.{cjs,mjs,js}", "**/test.{cjs,mjs,js}", "**/test/**/*.{cjs,mjs,js}"];
 const files = () => [...new Set(PATTERNS.flatMap((pattern) => fs.globSync(pattern, { exclude: (file) => /(^|\/)(node_modules|plugin-kit)(\/|$)/.test(String(file)) })))].sort();
 const args = process.argv.slice(2);
+const nodeFlags = args.filter((arg) => arg === "--experimental-test-coverage" || arg.startsWith("--test-coverage-"));
+const testArgs = args.filter((arg) => !nodeFlags.includes(arg));
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-test-run-"));
-const command = [process.execPath, "--test", ...(args.length || !fs.globSync ? args : files())];
+const command = [process.execPath, ...nodeFlags, "--test", ...(testArgs.length || !fs.globSync ? testArgs : files())];
 // Several agents share this machine: full suites wait their turn (flock), or timing tests fail under the combined load.
-const queued = !args.length && process.env.NOYAU_TEST_QUEUE !== "0" && spawnSync("flock", ["--version"]).status === 0;
+const queued = !testArgs.length && process.env.NOYAU_TEST_QUEUE !== "0" && spawnSync("flock", ["--version"]).status === 0;
 const lock = path.join(os.tmpdir(), "noyau-npm-test.lock");
 if (queued && spawnSync("flock", ["-n", lock, "true"]).status !== 0) console.error("npm test : une autre suite tourne sur cette machine, attente de son tour…");
 const result = queued ? spawnSync("flock", [lock, ...command], { stdio: "inherit", env: { ...process.env, TMPDIR: tmp } }) : spawnSync(command[0], command.slice(1), { stdio: "inherit", env: { ...process.env, TMPDIR: tmp } });
