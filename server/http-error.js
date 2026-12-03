@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { scrubPrivate } from "./observability.js";
+
 // Statut HTTP d'une erreur de route et ligne de journal : une erreur attendue (4xx explicite) tient en une ligne, sans pile.
 // Routes set either statusCode or status (the Express/http-errors spelling): both are honoured.
 const declaredStatus = (error) => [error?.statusCode, error?.status].find((value) => Number.isInteger(value) && value >= 400 && value < 600);
@@ -12,13 +14,17 @@ export function httpErrorStatus(error) {
 
 export function logHttpError(error, request, log = console) {
   const status = declaredStatus(error);
-  const route = `${request?.method || "?"} ${String(request?.originalUrl || request?.url || "").split("?")[0]}`;
-  // The request id is also sent back as X-Request-Id: a user's report leads to its journal line.
-  const id = request?.id ? ` [req ${request.id}]` : "";
-  if (!(status < 500)) return id ? log.error(`[http] ${status || 500} ${route}${id}`, error) : log.error(error);
-  // A refusal is one line: some messages carry whole lists (every active agent), useless in the journal.
-  const message = String(error.message).length > 200 ? `${String(error.message).slice(0, 200)}…` : error.message;
-  log.warn(`[http] ${status} ${route} : ${message}${id}`);
+  const unexpected = !(status < 500);
+  const message = String(error?.message || "Erreur serveur.");
+  const entry = scrubPrivate({
+    level: unexpected ? "error" : "warn", event: "http_error", at: new Date().toISOString(),
+    status: status || 500, method: request?.method || "?",
+    path: String(request?.originalUrl || request?.url || "").split("?")[0],
+    ...(request?.id ? { requestId: request.id } : {}),
+    message: message.length > 200 ? `${message.slice(0, 200)}…` : message,
+    ...(unexpected && error?.stack ? { stack: String(error.stack).slice(0, 8000) } : {}),
+  });
+  return log[unexpected ? "error" : "warn"](JSON.stringify(entry));
 }
 
 // Message renvoyé au client : une erreur système (ENOENT, EACCES…) donnerait des chemins de la machine ; les secrets connus sont masqués.

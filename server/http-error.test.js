@@ -8,7 +8,8 @@ const capture = () => { const lines = { warn: [], error: [] }; return { lines, l
 test("un 403 attendu se journalise en une ligne, sans pile ni paramètres d'URL", () => {
   const { lines, log } = capture();
   logHttpError(Object.assign(new Error("Lecture seule sur ce projet."), { statusCode: 403 }), { method: "POST", originalUrl: "/api/sessions?token=x" }, log);
-  assert.deepEqual(lines.warn, ["[http] 403 POST /api/sessions : Lecture seule sur ce projet."]);
+  const entry = JSON.parse(lines.warn[0]);
+  assert.deepEqual({ level: entry.level, status: entry.status, method: entry.method, path: entry.path, message: entry.message }, { level: "warn", status: 403, method: "POST", path: "/api/sessions", message: "Lecture seule sur ce projet." });
   assert.equal(lines.error.length, 0);
 });
 
@@ -17,7 +18,8 @@ test("une erreur imprévue garde sa pile complète", () => {
   const bug = new TypeError("x is undefined");
   logHttpError(bug, { method: "GET", originalUrl: "/api/x" }, log);
   logHttpError(Object.assign(new Error("panne"), { statusCode: 502 }), {}, log);
-  assert.deepEqual(lines.error, [bug, lines.error[1]]);
+  assert.match(JSON.parse(lines.error[0]).stack, /TypeError: x is undefined/);
+  assert.equal(JSON.parse(lines.error[1]).status, 502);
   assert.equal(lines.warn.length, 0);
 });
 
@@ -40,8 +42,9 @@ test("un refus déclaré par status (orthographe Express) garde son code et tien
   const refusal = Object.assign(new Error(`Agent introuvable pour « x ». Agents actifs : ${"« A » (claude), ".repeat(40)}`), { status: 404 });
   logHttpError(refusal, { method: "POST", originalUrl: "/api/agents/send" }, log);
   assert.equal(lines.error.length, 0);
-  assert.ok(lines.warn[0].startsWith("[http] 404 POST /api/agents/send : Agent introuvable"));
-  assert.ok(lines.warn[0].length < 280);
+  const entry = JSON.parse(lines.warn[0]);
+  assert.match(entry.message, /^Agent introuvable/);
+  assert.ok(entry.message.length <= 201);
   assert.equal(httpErrorStatus(Object.assign(new Error("Lecture seule."), { status: 403 })), 403);
 });
 
@@ -51,6 +54,18 @@ test("the request id ends every error line", () => {
   const bug = new TypeError("boom");
   logHttpError(bug, { id: "a1b2", method: "GET", originalUrl: "/api/x?y=1" }, log);
   logHttpError(Object.assign(new Error("Non."), { statusCode: 403 }), { id: "c3", method: "POST", originalUrl: "/api/y" }, log);
-  assert.deepEqual(lines.error, [["[http] 500 GET /api/x [req a1b2]", bug]]);
-  assert.deepEqual(lines.warn, [["[http] 403 POST /api/y : Non. [req c3]"]]);
+  assert.equal(JSON.parse(lines.error[0][0]).requestId, "a1b2");
+  assert.equal(JSON.parse(lines.warn[0][0]).requestId, "c3");
+  assert.equal(JSON.parse(lines.warn[0][0]).stack, undefined);
+});
+
+test("structured errors remove query strings and redact credentials and home paths", () => {
+  const { lines, log } = capture();
+  logHttpError(new Error("Bearer abcdefghijklmnopqrstuvwxyz at /home/alice/private"), { id: "req-123", method: "GET", originalUrl: "/api/x?token=private" }, log);
+  const entry = JSON.parse(lines.error[0]);
+  assert.equal(entry.event, "http_error");
+  assert.equal(entry.requestId, "req-123");
+  assert.equal(entry.path, "/api/x");
+  assert.ok(!lines.error[0].includes("abcdefghijklmnopqrstuvwxyz"));
+  assert.ok(!lines.error[0].includes("/home/alice"));
 });

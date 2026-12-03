@@ -99,6 +99,16 @@ Lecture : le serveur démarre vite et reste sobre ; les pics de boucle viennent 
 
 ## Constats
 
+### Vérification sur `origin/main` 0.288.1
+
+- **PA-09 corrigé** : `SessionsStore` migre les historiques dans des fichiers séparés et les lit à la demande ; `server/conversation-history.test.js` couvre migration, écritures et restauration.
+- **PA-10 corrigé pour les fichiers cités** : `server/json-file.js` fournit l'écriture atomique et distingue l'absence d'un JSON corrompu ; les services de pins, organisation, voix et workers l'utilisent. Le calendrier a été extrait du cœur.
+- **PA-12 et PA-13 toujours corrigés** : les tests du manifeste et des erreurs HTTP passent.
+- **PA-14 corrigé** : `src/views/terminal-view.jsx` utilise un backoff exponentiel avec jitter (`src/reconnect-backoff.test.js`).
+- **PA-16 corrigé pour les tâches surveillées** : `BackgroundTasks` applique un backoff et expose leur état à l'administration.
+- **PA-17 partiellement corrigé** : identifiants de requête, santé et erreurs client sont en place. Les erreurs HTTP sont maintenant journalisées en JSON avec leur identifiant ; les autres appels `console` restent à structurer progressivement.
+- **PA-18 partiellement corrigé** : le budget initial est vérifié en CI ; le test de stress CI reste à vérifier. **PA-15** reste à vérifier et traiter ; le découpage PA-07 est exclu de ce chantier.
+
 | ID | Grav. | Preuve | Impact | Correctif | Effort | État |
 | --- | --- | --- | --- | --- | --- | --- |
 | PA-01 | P0 | `server/exposure-routes.js:32`, `server/index.js:9207`, `:9309` (avant : aucun écouteur `error`) ; **[test]** `server/websocket-errors.integration.test.js` échouait en `ECONNREFUSED` | Une trame WebSocket invalide (opcode réservé, message trop gros) lève une exception non gérée : tout Noyau s'arrête. Sur `/ws/exposure-probe`, aucune authentification n'est nécessaire. | `guardSocket()` (`server/websocket-guards.js`) sur les sockets terminal, voix et sonde | S | **Corrigé** |
