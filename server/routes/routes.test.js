@@ -7,6 +7,8 @@ import { storageRoutes } from "./storage.js";
 import { powerRoutes } from "./power.js";
 import { voiceRoutes } from "./voice.js";
 import { mapRoutes } from "./map.js";
+import { claudeAccountRoutes } from "./claude-accounts.js";
+import { engineRoutes } from "./engines.js";
 
 // Routers moved out of server/index.js: same paths, same refusals, same answers as before the move.
 async function serve(t, mount) {
@@ -164,4 +166,60 @@ test("map: only visible projects, writes need write access, messages only reach 
   assert.equal((await call("POST", "/api/map/agents/stopped/message", { body: { message: "hi" } })).status, 409);
   assert.deepEqual((await call("POST", "/api/map/agents/a1/message", { body: { message: " hi " } })).data, { success: true, held: false });
   assert.deepEqual([submitted, invalidated], [[["a1", "hi"]], 1]);
+});
+
+test("Claude accounts: only the primary profile manages them, a member sees only its sandboxed login", async (t) => {
+  const removed = [];
+  const migrations = new Map();
+  const claudeAccounts = {
+    list: () => [{ id: "c1", name: "Premier" }], loginCommand: (id) => `login ${id}`,
+    add: async (name) => ({ id: "c2", name }), addRouter: async ({ name, url }) => ({ id: "r1", name, router: { url } }),
+    rename: async (id, name) => ({ id, name }), updateRouter: async () => {}, remove: async (id) => { removed.push(id); },
+  };
+  const claudeAccountQuotas = { refreshIdentities: async () => [{ id: "c1", connected: true }] };
+  const store = { all: () => ({ a1: { profileId: "sam", assistant: "claude", name: "Agent" }, a2: { profileId: "sam", assistant: "codex" }, a3: { profileId: "sam", assistant: "claude", claudeAccountId: "c1" } }) };
+  const call = await serve(t, (app) => app.use(claudeAccountRoutes({
+    store, tmux: { sandbox: { applies: (profileId) => profileId === "sam" } }, migrations,
+    providerState: { remove: async (key) => { removed.push(key); } }, claudeAccounts, claudeAccountsStore: { get: () => ({ name: "Premier" }) },
+    claudeAccountQuotas, primaryProfileId: "alex",
+    personalClaude: (_profileId, item) => !item.claudeAccountId, personalClaudeConnected: async () => true,
+  })));
+  const mine = await call("GET", "/api/claude-accounts/mine", { headers: { "x-profile": "sam" } });
+  assert.equal(mine.headers.get("cache-control"), "no-store");
+  assert.deepEqual(mine.data, { sandboxed: true, connected: true, agents: [{ id: "a1", name: "Agent" }] });
+  assert.deepEqual((await call("GET", "/api/claude-accounts/mine")).data, { sandboxed: false, connected: null, agents: [] });
+  for (const [method, url] of [["GET", "/api/claude-accounts"], ["POST", "/api/claude-accounts"], ["PATCH", "/api/claude-accounts/c1"], ["DELETE", "/api/claude-accounts/c1"]]) {
+    assert.equal((await call(method, url, { headers: { "x-profile": "sam" }, body: method === "GET" ? undefined : {} })).status, 403);
+  }
+  assert.deepEqual((await call("GET", "/api/claude-accounts")).data.accounts, [{ id: "c1", name: "Premier", connected: true, loginCommand: "login c1" }]);
+  const added = await call("POST", "/api/claude-accounts", { body: { name: "Second" } });
+  assert.deepEqual([added.status, added.data.account], [201, { id: "c2", name: "Second", connected: false, loginCommand: "login c2" }]);
+  assert.deepEqual((await call("POST", "/api/claude-accounts", { body: { name: "Relais", router: { url: "http://r" } } })).data.account, { id: "r1", name: "Relais", router: { url: "http://r" }, connected: true, loginCommand: null });
+  assert.deepEqual((await call("PATCH", "/api/claude-accounts/c1", { body: { name: "Renommé" } })).data.account, { id: "c1", name: "Renommé" });
+  assert.deepEqual((await call("PATCH", "/api/claude-accounts/c1", { body: {} })).data.account, { id: "c1", name: "Premier" });
+  migrations.set("s1", { claudeAccountId: "c1" });
+  assert.equal((await call("DELETE", "/api/claude-accounts/c1")).status, 500);
+  migrations.clear();
+  assert.deepEqual((await call("DELETE", "/api/claude-accounts/c1")).data, { ok: true });
+  assert.deepEqual(removed, ["c1", "claude-account:c1"]);
+});
+
+test("engines: admins only, unknown engines are 404, busy agents are left out of the relaunch", async (t) => {
+  const relaunched = [];
+  const call = await serve(t, (app) => app.use(engineRoutes({
+    engineUpdates: { list: () => [{ engine: "claude" }], view: (engine) => (engine === "claude" ? {} : null), install: async (engine) => ({ installed: engine }) },
+    isAdminRequest: (request) => request.profile.id === "alex",
+    outdatedAgents: async () => [{ id: "a1" }, { id: "a2" }],
+    relaunchBlocker: async (id) => (id === "a2" ? "busy" : null),
+    relaunchAgent: async (id) => { relaunched.push(id); },
+  })));
+  for (const [method, url] of [["GET", "/api/engines"], ["POST", "/api/engines/claude/update"], ["POST", "/api/engines/claude/relaunch-idle"]]) {
+    assert.equal((await call(method, url, { headers: { "x-profile": "sam" } })).status, 403);
+  }
+  assert.deepEqual((await call("GET", "/api/engines")).data, { engines: [{ engine: "claude", outdatedAgents: 2 }] });
+  assert.equal((await call("POST", "/api/engines/zz/update")).status, 404);
+  assert.equal((await call("POST", "/api/engines/zz/relaunch-idle")).status, 404);
+  assert.deepEqual((await call("POST", "/api/engines/claude/update")).data, { installed: "claude" });
+  assert.deepEqual((await call("POST", "/api/engines/claude/relaunch-idle")).data, { restarted: 1, busy: 1 });
+  assert.deepEqual(relaunched, ["a1"]);
 });

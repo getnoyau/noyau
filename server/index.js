@@ -174,6 +174,8 @@ import { storageRoutes } from "./routes/storage.js";
 import { powerRoutes } from "./routes/power.js";
 import { voiceRoutes } from "./routes/voice.js";
 import { mapRoutes } from "./routes/map.js";
+import { claudeAccountRoutes } from "./routes/claude-accounts.js";
+import { engineRoutes } from "./routes/engines.js";
 import { AgentMapService, redact } from "./agent-map.js";
 import { AutonomousAgents } from "./autonomous-agents.js";
 import { AutonomyEstimator, usagePercent } from "./autonomy-estimate.js";
@@ -7685,57 +7687,7 @@ async function outdatedAgents(engine) {
   return sessions.filter((_, index) => flags[index]);
 }
 
-// Compte Claude d'un membre : celui de son espace isolé, connecté depuis le fil d'un de ses agents Claude.
-app.get("/api/claude-accounts/mine", async (request, response, next) => {
-  try {
-    const profileId = request.profile.id;
-    const sandboxed = Boolean(tmux.sandbox?.applies(profileId));
-    const agents = sandboxed ? Object.entries(store.all()).filter(([, item]) => item?.profileId === profileId && ["claude", "claude-design"].includes(item.assistant) && personalClaude(profileId, item)).map(([id, item]) => ({ id, name: item.name || id })) : [];
-    response.set("Cache-Control", "no-store").json({ sandboxed, connected: sandboxed ? await personalClaudeConnected(profileId) : null, agents: agents.slice(0, 5) });
-  } catch (error) { next(error); }
-});
-
-app.get("/api/claude-accounts", async (request, response, next) => {
-  try {
-    if (request.profile?.id !== primaryProfileId) return response.status(403).json({ error: "Réservé au profil principal." });
-    const views = new Map((await claudeAccountQuotas.refreshIdentities()).map((account) => [account.id, account]));
-    const accounts = claudeAccounts.list().map((account) => ({ ...account, ...views.get(account.id), loginCommand: claudeAccounts.loginCommand(account.id) }));
-    response.set("Cache-Control", "no-store").json({ accounts });
-  } catch (error) { next(error); }
-});
-
-app.post("/api/claude-accounts", async (request, response, next) => {
-  try {
-    if (request.profile?.id !== primaryProfileId) return response.status(403).json({ error: "Réservé au profil principal." });
-    if (request.body?.router) {
-      const account = await claudeAccounts.addRouter({ name: request.body.name, ...request.body.router });
-      await claudeAccountQuotas.refreshIdentities().catch(() => {});
-      return response.status(201).json({ account: { id: account.id, name: account.name, router: account.router, connected: true, loginCommand: null } });
-    }
-    const account = await claudeAccounts.add(request.body?.name);
-    response.status(201).json({ account: { ...account, connected: false, loginCommand: claudeAccounts.loginCommand(account.id) } });
-  } catch (error) { next(error); }
-});
-
-app.patch("/api/claude-accounts/:accountId", async (request, response, next) => {
-  try {
-    if (request.profile?.id !== primaryProfileId) return response.status(403).json({ error: "Réservé au profil principal." });
-    if (request.body?.router) await claudeAccounts.updateRouter(request.params.accountId, request.body.router);
-    const account = request.body?.name ? await claudeAccounts.rename(request.params.accountId, request.body.name) : { id: request.params.accountId, name: claudeAccountsStore.get(request.params.accountId)?.name };
-    if (request.body?.router) await claudeAccountQuotas.refreshIdentities().catch(() => {});
-    response.json({ account });
-  } catch (error) { next(error); }
-});
-
-app.delete("/api/claude-accounts/:accountId", async (request, response, next) => {
-  try {
-    if (request.profile?.id !== primaryProfileId) return response.status(403).json({ error: "Réservé au profil principal." });
-    if ([...migrations.values()].some((migration) => migration.claudeAccountId === request.params.accountId)) throw new Error("Bascule vers ce compte en cours.");
-    await claudeAccounts.remove(request.params.accountId, store.all());
-    await providerState.remove(`claude-account:${request.params.accountId}`);
-    response.json({ ok: true });
-  } catch (error) { next(error); }
-});
+app.use(claudeAccountRoutes({ store, tmux, migrations, providerState, claudeAccounts, claudeAccountsStore, claudeAccountQuotas, primaryProfileId, personalClaude, personalClaudeConnected }));
 
 registerEngineProviderRoutes(app, { providers: engineProviders, installedAssistants, adminDisabled: adminDisabledEngines, builtinVersions: () => engineUpdates.list(), isPrimary: (request) => request.profile?.id === primaryProfileId, acpStateRoot, engineUpdates });
 const skillsManager = new SkillsManager({
@@ -8001,35 +7953,7 @@ await threadSettings.load().catch((error) => console.warn(`[fils] réglages illi
 const threads = registerThreadRoutes(app, { store, tmux, owned: sessionWritable, visible: sessionVisible, settings: threadSettings, pins: threadPins, canConfigure: (request) => profileService.isAdmin(request.profile.id), statusOf: async (session) => agentToolsStatus.status(session.id, await tmux.capture(session.id), session, store.get(session.id) || {}) });
 setInterval(() => { threads.sweep().catch((error) => console.warn(`[fils] balayage: ${error.message}`)); }, 5 * 60_000).unref();
 
-app.get("/api/engines", async (request, response, next) => {
-  try {
-    if (!isAdminRequest(request)) return response.status(403).json({ error: "Réservé aux administrateurs." });
-    const engines = await Promise.all(engineUpdates.list().map(async (engine) => ({ ...engine, outdatedAgents: (await outdatedAgents(engine.engine)).length })));
-    response.json({ engines });
-  } catch (error) { next(error); }
-});
-
-app.post("/api/engines/:engine/update", async (request, response, next) => {
-  try {
-    if (!isAdminRequest(request)) return response.status(403).json({ error: "Réservé aux administrateurs." });
-    if (!engineUpdates.view(request.params.engine)) return response.status(404).json({ error: "Moteur inconnu." });
-    response.json(await engineUpdates.install(request.params.engine));
-  } catch (error) { next(error); }
-});
-
-app.post("/api/engines/:engine/relaunch-idle", async (request, response, next) => {
-  try {
-    if (!isAdminRequest(request)) return response.status(403).json({ error: "Réservé aux administrateurs." });
-    if (!engineUpdates.view(request.params.engine)) return response.status(404).json({ error: "Moteur inconnu." });
-    let restarted = 0; let busy = 0;
-    for (const session of await outdatedAgents(request.params.engine)) {
-      if (await relaunchBlocker(session.id)) { busy += 1; continue; }
-      await relaunchAgent(session.id);
-      restarted += 1;
-    }
-    response.json({ restarted, busy });
-  } catch (error) { next(error); }
-});
+app.use(engineRoutes({ engineUpdates, isAdminRequest, outdatedAgents, relaunchBlocker, relaunchAgent }));
 
 // Mises a jour moteur automatiques: installe quand aucun agent du moteur ne travaille, puis relance
 // un agent perime a la fois, seulement s'il est libre depuis 2 min (meme garde que la bascule de compte).
