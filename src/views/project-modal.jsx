@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useState, useEffect, useCallback } from "react";
-import { tr } from "../i18n.js";
+import { tr, trKey } from "../i18n.js";
 import { validPermissionMode } from "../../shared/permission-modes.js";
 import { projectFolder } from "../../shared/project-folder.js";
 import { useDirty, Modal } from "../ui/modal.jsx";
@@ -19,7 +19,38 @@ function sharingSummary(sharing) {
   return tr("Privé : vous seul.");
 }
 
-export function ProjectModal({ project, onClose, onSaved, onOpenGitSettings }) {
+const SANDBOX_HINT = {
+  "agent-user": trKey("L'utilisateur séparé des agents isole déjà les commandes de tous les projets."),
+  "forced-off": trKey("Isolation coupée par NOYAU_COMMAND_SANDBOX=0 : les commandes de tous les projets tournent sans isolation."),
+  missing: trKey("bubblewrap est absent de cette machine : les commandes de tous les projets tournent sans isolation."),
+};
+
+// Admin only: git hooks, project scripts and previews of an untrusted project run in a bubblewrap sandbox.
+function TrustedCommandsSwitch({ project }) {
+  const [trusted, setTrusted] = useState(project.trustedCommands === true);
+  const [sandbox, setSandbox] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => { api("/api/system/command-sandbox").then(setSandbox, () => {}); }, []);
+  async function toggle(next) {
+    setBusy(true); setError("");
+    try {
+      const result = await api(`/api/projects/${encodeURIComponent(project.id)}`, { method: "PATCH", body: JSON.stringify({ trustedCommands: next }) });
+      setTrusted(result.project?.trustedCommands === true);
+    } catch (failure) { setError(failure.message); } finally { setBusy(false); }
+  }
+  const hint = sandbox && !sandbox.available
+    ? tr(SANDBOX_HINT[sandbox.reason] || SANDBOX_HINT.missing)
+    : trusted
+      ? tr("Hooks git, scripts et aperçus de ce projet tournent avec les droits de Noyau : ils voient ses données et les identifiants de la machine.")
+      : tr("Hooks git, scripts et aperçus tournent isolés : ils n'écrivent que dans le projet et ne voient ni les données de Noyau, ni les clés SSH, ni les identifiants des moteurs et du cloud.");
+  return <>
+    <label className="checkbox-option project-trust-row"><span><strong>{tr("Projet de confiance : commandes sans isolation")}</strong><small>{hint}</small></span><input type="checkbox" role="switch" className="project-switch" checked={trusted} disabled={busy} onChange={(event) => toggle(event.target.checked)} aria-label={tr("Projet de confiance : commandes sans isolation")} /></label>
+    {error && <p className="form-error" role="alert">{error}</p>}
+  </>;
+}
+
+export function ProjectModal({ project, isAdmin = false, onClose, onSaved, onOpenGitSettings }) {
   const [source, setSource] = useState("folder");
   const [name, setName] = useState(project?.name || "");
   const [rootPath, setRootPath] = useState(project?.rootPath || "");
@@ -227,6 +258,7 @@ export function ProjectModal({ project, onClose, onSaved, onOpenGitSettings }) {
             <label className="checkbox-option"><span><strong>{tr("Partager le projet")}</strong><small>{tr("Les autres profils de cette machine verront le projet, avec ses agents, ses tâches et ses modules.")}</small></span><input type="checkbox" role="switch" className="project-switch" checked={shared} onChange={(event) => setShared(event.target.checked)} /></label>
           )}
           <label className="checkbox-option"><span><strong>{tr("Suivre les demandes dans Tâches")}</strong><small>{tr("Quand tu demandes une évolution ou signales un bug à un agent du projet, une tâche est créée ou complétée.")}</small></span><input type="checkbox" role="switch" className="project-switch" checked={todoTracking} onChange={(event) => setTodoTracking(event.target.checked)} /></label>
+          {isAdmin && project?.id && <TrustedCommandsSwitch project={project} />}
           </div>
           <details className="new-agent-options" open={Boolean(defaultPermissionMode)}><summary>{tr("Autorisations des nouveaux agents")}</summary>
             <PermissionModeField value={defaultPermissionMode || "full"} onChange={setDefaultPermissionMode} name="project-permission-mode" legend="Mode proposé par défaut"/>

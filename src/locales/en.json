@@ -7776,5 +7776,21 @@
   "Valeur de cache invalide : JSON attendu.": "Invalid cache value: JSON expected.",
   "Cache plein : {0} Mo au plus par plugin.": "Cache full: {0} MB at most per plugin.",
   "Opération de cache inconnue.": "Unknown cache operation.",
-  "Cache indisponible sur cet appareil.": "Cache unavailable on this device."
+  "Cache indisponible sur cet appareil.": "Cache unavailable on this device.",
+  "bubblewrap n'est pas installé : hooks git, scripts et aperçus des projets tournent avec les droits de Noyau, comme avant.": "bubblewrap is not installed: git hooks, scripts and previews of projects run with Noyau's rights, as before.",
+  "bubblewrap est installé mais le système lui refuse les espaces de noms : les commandes des projets tournent sans isolation.": "bubblewrap is installed but the system denies it namespaces: project commands run without isolation.",
+  "L'isolation des commandes n'existe que sous Linux : les commandes des projets tournent sans isolation.": "Command isolation is only available on Linux: project commands run without isolation.",
+  "Coupée par NOYAU_COMMAND_SANDBOX=0 dans l'environnement du service.": "Turned off by NOYAU_COMMAND_SANDBOX=0 in the service environment.",
+  "Par l'utilisateur séparé": "By the separate user",
+  "Isolation des commandes des projets": "Project command isolation",
+  "Hooks git, scripts et aperçus d'un projet tournent dans un bac à sable : écriture dans le projet seulement, sans accès aux données de Noyau ni aux identifiants (SSH, moteurs, GitHub, cloud). Le réseau reste ouvert.": "A project's git hooks, scripts and previews run in a sandbox: they write only to the project, with no access to Noyau's data or to credentials (SSH, engines, GitHub, cloud). The network stays open.",
+  "Projets isolés": "Isolated projects",
+  "Projets de confiance": "Trusted projects",
+  "Pour l'installer (Debian, Ubuntu), puis redémarrer Noyau :": "To install it (Debian, Ubuntu), then restart Noyau:",
+  "Hooks git, scripts et aperçus de ce projet tournent avec les droits de Noyau : ils voient ses données et les identifiants de la machine.": "This project's git hooks, scripts and previews run with Noyau's rights: they can see its data and the machine's credentials.",
+  "Hooks git, scripts et aperçus tournent isolés : ils n'écrivent que dans le projet et ne voient ni les données de Noyau, ni les clés SSH, ni les identifiants des moteurs et du cloud.": "Git hooks, scripts and previews run isolated: they write only to the project and cannot see Noyau's data, SSH keys, or engine and cloud credentials.",
+  "Projet de confiance : commandes sans isolation": "Trusted project: commands without isolation",
+  "L'utilisateur séparé des agents isole déjà les commandes de tous les projets.": "The separate agent user already isolates the commands of every project.",
+  "Isolation coupée par NOYAU_COMMAND_SANDBOX=0 : les commandes de tous les projets tournent sans isolation.": "Isolation turned off by NOYAU_COMMAND_SANDBOX=0: commands of every project run without isolation.",
+  "bubblewrap est absent de cette machine : les commandes de tous les projets tournent sans isolation.": "bubblewrap is missing on this machine: commands of every project run without isolation."
 }

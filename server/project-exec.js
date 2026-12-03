@@ -8,16 +8,28 @@ import net from "node:net";
 import { PassThrough } from "node:stream";
 import { promisify } from "node:util";
 import { agentEnvironment } from "./agent-env.js";
+import { sandboxCommand } from "./project-sandbox.js";
 
 const PROTOCOL = 1;
 const execFileAsync = promisify(execFile);
 const NEVER_EXPLICIT = /^(NOYAU_(TOKEN|ACCESS_TOKEN|TLS_KEY|ENABLE_BANKING_PRIVATE_KEY|FCM_SERVICE_ACCOUNT|APNS_KEY_FILE)|LD_|DYLD_|NODE_OPTIONS$)/;
 
 let runnerSocket = null;
+let sandbox = null;
 
-/** Called once at startup: a runner socket switches every project command to the agent user. */
-export function configureProjectExec({ socket = null } = {}) {
+/**
+ * Called at startup: a runner socket switches every project command to the agent user; otherwise `sandbox`
+ * ({ bwrap, policyFor, dataDir, home }) runs commands of untrusted projects under bubblewrap.
+ */
+export function configureProjectExec({ socket = null, sandbox: next = null } = {}) {
   runnerSocket = socket || null;
+  sandbox = next || null;
+}
+
+// The runner already drops Noyau's rights; bwrap is the fallback when Noyau runs project commands itself.
+function local(file, args, options) {
+  if (!sandbox) return { file, args, options };
+  return sandboxCommand(file, args || [], options, sandbox);
 }
 
 export const projectExecIsolated = () => Boolean(runnerSocket);
@@ -139,10 +151,14 @@ export function runnerExecFile(socket, file, args = [], options = {}) {
 
 /** execFile for project folders: as Noyau by default, as the agent user when isolation is on. */
 export function projectExecFile(file, args, options = {}) {
-  return runnerSocket ? runnerExecFile(runnerSocket, file, args, options) : execFileAsync(file, args, options);
+  if (runnerSocket) return runnerExecFile(runnerSocket, file, args, options);
+  const command = local(file, args, options);
+  return execFileAsync(command.file, command.args, command.options);
 }
 
 /** spawn for project folders (dev servers, previews, setup scripts). `detached` and `stdio` are runner-managed. */
 export function projectSpawn(file, args, options = {}) {
-  return runnerSocket ? runnerSpawn(runnerSocket, file, args, options) : spawn(file, args, options);
+  if (runnerSocket) return runnerSpawn(runnerSocket, file, args, options);
+  const command = local(file, args, options);
+  return spawn(command.file, command.args, command.options);
 }

@@ -261,6 +261,39 @@ function AgentUserCard({ api }) {
   </section>;
 }
 
+const SANDBOX_REASON = {
+  missing: trKey("bubblewrap n'est pas installé : hooks git, scripts et aperçus des projets tournent avec les droits de Noyau, comme avant."),
+  refused: trKey("bubblewrap est installé mais le système lui refuse les espaces de noms : les commandes des projets tournent sans isolation."),
+  platform: trKey("L'isolation des commandes n'existe que sous Linux : les commandes des projets tournent sans isolation."),
+  "forced-off": trKey("Coupée par NOYAU_COMMAND_SANDBOX=0 dans l'environnement du service."),
+};
+
+// SEC-04: bwrap around commands of untrusted projects; its absence is a warning, never a blocker.
+function CommandSandboxCard({ api }) {
+  const { data, error } = useJson(api, "/api/system/command-sandbox");
+  const state = !data ? null : data.available ? "active" : data.reason === "agent-user" ? "runner" : "off";
+  const badge = { active: [tr("Active"), "ok"], runner: [tr("Par l'utilisateur séparé"), "ok"], off: [tr("Indisponible"), "warn"] }[state] || [];
+  return <section className="panel nyadm-card command-sandbox-card" aria-busy={!data && !error}>
+    <header className="nyadm-head">
+      <div><strong>{tr("Isolation des commandes des projets")}</strong><p>{tr("Hooks git, scripts et aperçus d'un projet tournent dans un bac à sable : écriture dans le projet seulement, sans accès aux données de Noyau ni aux identifiants (SSH, moteurs, GitHub, cloud). Le réseau reste ouvert.")}</p></div>
+      {state && <span className={`nyadm-badge ${badge[1]}`}>{badge[0]}</span>}
+    </header>
+    {error && <p className="nyadm-error" role="alert">{error}</p>}
+    {!data && !error && <AdminSkeleton kind="rows" count={2} />}
+    {data && <>
+      <dl className="nyadm-facts">
+        {state === "off" && <div><dt>{tr("Attention")}</dt><dd>{tr(SANDBOX_REASON[data.reason] || SANDBOX_REASON.missing)}</dd></div>}
+        <div><dt>{tr("Projets isolés")}</dt><dd>{data.isolated}</dd></div>
+        <div><dt>{tr("Projets de confiance")}</dt><dd>{data.trusted}</dd></div>
+      </dl>
+      {state === "off" && (data.reason === "missing" || !data.reason) && <div className="nyadm-backup-command">
+        <small>{tr("Pour l'installer (Debian, Ubuntu), puis redémarrer Noyau :")}</small>
+        <Copy block>{data.installCommand}</Copy>
+      </div>}
+    </>}
+  </section>;
+}
+
 function PowerModeAdminCard({ api }) {
   const [power, setPower] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -329,6 +362,7 @@ export default function AdminPanel({ api: rawApi, profile, profileId, onProfiles
         <SessionsPanel sessions={data.sessions} api={api} onChanged={load} />
         <LoginAttemptsPanel api={api} />
         <AgentUserCard api={api} />
+        <CommandSandboxCard api={api} />
         <PasskeysNote />
       </div>)}
     </SettingsSection>

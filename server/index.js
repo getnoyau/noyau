@@ -55,6 +55,7 @@ import { WifiDiscovery } from "./wifi-discovery.js";
 import { CredentialMirror } from "./credential-mirror.js";
 import { accountOverlay, bwrapAvailable, memberCredentials, referencedFiles, sandboxCommand, SCOPE_SCRIPT, scopePrefix, seedCommand, sharedCredentialEngine, sharedCredentialConfigDirectory } from "./sandbox.js";
 import { configureProjectExec, projectExecFile } from "./project-exec.js";
+import { matchProject, migrateTrustedProjects, probeBwrap } from "./project-sandbox.js";
 import { agentUserStatus, resolveAgentUser } from "./agent-user.js";
 import { shareOwnFiles } from "./agent-runner.mjs";
 import { TmuxController, batchTmuxCommands, literalKeyCommands, opensShell, submitTextCommands, validSessionId } from "./tmux.js";
@@ -509,6 +510,13 @@ const legacySessions = Object.entries(store.all()).filter(([, session]) => !sess
 if (legacySessions.length) await store.setMany(legacySessions);
 const legacyProjects = Object.entries(projects.all()).filter(([, project]) => !project.profileId).map(([id, project]) => [id, { ...project, profileId: primaryProfileId }]);
 if (legacyProjects.length) await projects.setMany(legacyProjects);
+// SEC-04: projects from before command isolation stay trusted (no regression); later ones run their commands under bwrap.
+{
+  const marker = featureStore.get("command-sandbox");
+  const trusted = migrateTrustedProjects(projects.all(), { migrated: Boolean(marker?.migratedAt) });
+  if (trusted.length) await projects.setMany(trusted);
+  if (!marker?.migratedAt) await featureStore.set("command-sandbox", { migratedAt: new Date().toISOString(), trusted: trusted.length });
+}
 const { projectAccessLevel, projectVisible, projectWritable, projectOwned, scopedProjects, ownedProjects, foreignSharedProjects, sessionVisible, sessionWritable, sessionOwned, migrateLegacySharing } = createProjectAccess({ projects, sessions: store, profiles: profileService, primaryProfileId: () => primaryProfileId, sandboxed: (profileId) => Boolean(tmux.sandbox?.applies(profileId)) });
 await migrateLegacySharing();
 // Agent de base du Noyau: il travaille sur le depot lui-meme, il reste protege contre la suppression.
@@ -754,7 +762,11 @@ const BLOCKED_SOCKET = "/nonexistent/noyau-agent-user-unusable";
 const agentIsolation = agentUser.mode === "isolated"
   ? { tmuxSocket: agentUser.config.tmuxSocket, runnerSocket: agentUser.config.runnerSocket, prepare: () => shareOwnFiles(sharedAccountRoots()) }
   : agentUser.mode === "error" ? { tmuxSocket: BLOCKED_SOCKET, runnerSocket: BLOCKED_SOCKET, blocked: true } : null;
-configureProjectExec({ socket: agentIsolation?.runnerSocket || null });
+// Without the agent user, commands of untrusted projects run under bubblewrap; missing bwrap keeps today's behaviour.
+const commandSandbox = agentIsolation ? { available: false, reason: "agent-user" }
+  : process.env.NOYAU_COMMAND_SANDBOX === "0" ? { available: false, reason: "forced-off" } : await probeBwrap();
+configureProjectExec({ socket: agentIsolation?.runnerSocket || null, sandbox: commandSandbox.available ? { bwrap: commandSandbox, policyFor: commandPolicy, dataDir, home: os.homedir() } : null });
+if (!agentIsolation && !commandSandbox.available && commandSandbox.reason !== "forced-off") console.warn(`[noyau] bubblewrap indisponible (${commandSandbox.reason}) : les commandes des projets tournent sans isolation.`);
 if (agentUser.mode === "isolated") console.log(`[noyau] agents isolés sous l'utilisateur ${agentUser.config.user}`);
 if (agentUser.mode === "error") console.warn(`[noyau] utilisateur des agents configuré mais inutilisable (${agentUser.reason}) : agents bloqués. NOYAU_AGENT_USER=0 pour revenir au mode habituel.`);
 const sharedAccountRoots = () => [claudeAccounts.root, codexAccounts.root, engineAccounts.root].filter(Boolean);
@@ -1481,6 +1493,7 @@ function projectPayload(id, project, profileId = project.profileId || primaryPro
     layouts: undefined,
     layout: project.layouts?.[profileId] ? normalizeProjectLayout(project.layouts[profileId]) : null,
     canEdit: (project.profileId || primaryProfileId) === profileId,
+    trustedCommands: project.trustedCommands === true,
     access: projectAccessLevel(profileId, id),
     sharing: (project.profileId || primaryProfileId) === profileId ? project.sharing : undefined,
     owner: { id: owner.id, name: owner.name },
@@ -1899,6 +1912,25 @@ function assertProjectOwned(profileId, id) {
 }
 
 // Racine d'un projet : son dossier, ou le dossier homonyme du workspace pour un projet d'admin sans dossier.
+// Project whose folders hold `dir` (root, agents' folders, worktrees), for command isolation. Broad folders never count.
+function commandPolicy(dir) {
+  const broad = new Set([os.homedir(), workspaceRoot, dataDir, path.parse(dataDir).root].map((item) => path.resolve(item)));
+  const entries = new Map();
+  for (const [id, project] of Object.entries(projects.all())) {
+    const rootPath = projectRootOf(project);
+    const location = typeof project.setup?.location === "string" && project.setup.location.trim() ? path.resolve(project.setup.location.trim().replace(/^~(?=$|\/)/, os.homedir())) : null;
+    entries.set(id, { id, project, rootPath, location, dirs: [rootPath, location].filter((item) => item && !broad.has(path.resolve(item))) });
+  }
+  for (const session of Object.values(store.all())) {
+    const entry = session.projectId && session.cwd ? entries.get(session.projectId) : null;
+    if (entry && !broad.has(path.resolve(session.cwd))) entry.dirs.push(session.cwd);
+  }
+  const match = matchProject([...entries.values()], dir);
+  if (!match) return null;
+  const { entry, base } = match;
+  return { trusted: entry.project.trustedCommands === true, rootPath: entry.rootPath, extra: [base, entry.location].filter(Boolean), readable: [gitRemote.mirrorOf(entry.id)] };
+}
+
 function projectRootOf(project) {
   return project.rootPath || (profileService.isAdmin(project.profileId) && folderName(project.name) ? path.join(workspaceRoot, folderName(project.name)) : null);
 }
@@ -3601,6 +3633,16 @@ app.get("/api/system/agent-user", primaryProfileOnly, async (_request, response)
   response.json({ ...status, enableCommand: `sudo ${path.join(root, "scripts", "enable-agent-user.sh")}`, disableCommand: `sudo ${path.join(root, "scripts", "enable-agent-user.sh")} --disable` });
 });
 
+// Settings > Administration: are commands of untrusted projects isolated, and how many projects are trusted.
+app.get("/api/system/command-sandbox", primaryProfileOnly, (_request, response) => {
+  const all = Object.values(projects.all());
+  response.json({
+    available: Boolean(commandSandbox.available), reason: commandSandbox.reason || null,
+    trusted: all.filter((project) => project.trustedCommands === true).length, isolated: all.filter((project) => project.trustedCommands !== true).length,
+    installCommand: "sudo apt install bubblewrap",
+  });
+});
+
 app.get("/api/system/ssh-key", primaryProfileOnly, async (_request, response) => {
   try {
     const authKeysPath = path.join(os.homedir(), ".ssh", "authorized_keys");
@@ -4894,9 +4936,16 @@ app.patch("/api/modules/:id/knowledge/config", async (request, response, next) =
 
 app.patch("/api/projects/:id", async (request, response, next) => {
   try {
-    assertProjectOwned(request.profile.id, request.params.id);
+    // Running a project's commands without isolation is an installation-wide risk: an admin person decides, never an agent.
+    const trust = request.body?.trustedCommands;
+    if (trust !== undefined && (request.agentSessionId || !isAdminRequest(request))) throw forbidden("Seul un administrateur peut changer l'isolation des commandes d'un projet.");
+    // An admin may flip it on a member's project; any other change still needs ownership.
+    const onlyTrust = trust !== undefined && Object.keys(request.body).length === 1;
+    if (!onlyTrust) assertProjectOwned(request.profile.id, request.params.id);
     const previous = projects.get(request.params.id);
-    const project = await projectInput(request.body, previous, { projectId: request.params.id });
+    if (!previous) return response.status(404).json({ error: "Projet introuvable." });
+    const project = onlyTrust ? { ...previous, updatedAt: new Date().toISOString() } : await projectInput(request.body, previous, { projectId: request.params.id });
+    if (trust !== undefined) project.trustedCommands = trust === true;
     const before = request.body?.sharing !== undefined || request.body?.shared !== undefined ? await adminShareList() : null;
     await projects.set(request.params.id, project);
     if (before) announceShares(before);

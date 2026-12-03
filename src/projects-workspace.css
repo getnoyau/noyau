@@ -409,3 +409,4 @@ button.tracker-tag.current[style] { border: 1px solid color-mix(in srgb, var(--t
   .project-modal .project-options > .project-share-row > button { height: 40px; min-height: 40px; }
 }
 @media (prefers-reduced-motion: reduce) { .project-modal .project-source button, .project-modal .checkbox-option input.project-switch, .project-modal .checkbox-option input.project-switch::after { transition: none; } }
+@media (max-width: 720px) { .project-modal .project-logo-actions button { min-height: 40px; } }

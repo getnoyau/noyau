@@ -7776,5 +7776,21 @@
   "Valeur de cache invalide : JSON attendu.": "Ungültiger Cache-Wert: JSON erwartet.",
   "Cache plein : {0} Mo au plus par plugin.": "Cache voll: höchstens {0} MB pro Plugin.",
   "Opération de cache inconnue.": "Unbekannte Cache-Operation.",
-  "Cache indisponible sur cet appareil.": "Cache auf diesem Gerät nicht verfügbar."
+  "Cache indisponible sur cet appareil.": "Cache auf diesem Gerät nicht verfügbar.",
+  "bubblewrap n'est pas installé : hooks git, scripts et aperçus des projets tournent avec les droits de Noyau, comme avant.": "bubblewrap ist nicht installiert: Git-Hooks, Skripte und Vorschauen der Projekte laufen wie bisher mit den Rechten von Noyau.",
+  "bubblewrap est installé mais le système lui refuse les espaces de noms : les commandes des projets tournent sans isolation.": "bubblewrap ist installiert, aber das System verweigert ihm Namespaces: Projektbefehle laufen ohne Isolierung.",
+  "L'isolation des commandes n'existe que sous Linux : les commandes des projets tournent sans isolation.": "Befehlsisolierung gibt es nur unter Linux: Projektbefehle laufen ohne Isolierung.",
+  "Coupée par NOYAU_COMMAND_SANDBOX=0 dans l'environnement du service.": "Durch NOYAU_COMMAND_SANDBOX=0 in der Dienstumgebung abgeschaltet.",
+  "Par l'utilisateur séparé": "Durch den separaten Benutzer",
+  "Isolation des commandes des projets": "Isolierung der Projektbefehle",
+  "Hooks git, scripts et aperçus d'un projet tournent dans un bac à sable : écriture dans le projet seulement, sans accès aux données de Noyau ni aux identifiants (SSH, moteurs, GitHub, cloud). Le réseau reste ouvert.": "Git-Hooks, Skripte und Vorschauen eines Projekts laufen in einer Sandbox: Sie schreiben nur ins Projekt, ohne Zugriff auf die Daten von Noyau oder Zugangsdaten (SSH, Engines, GitHub, Cloud). Das Netzwerk bleibt offen.",
+  "Projets isolés": "Isolierte Projekte",
+  "Projets de confiance": "Vertrauenswürdige Projekte",
+  "Pour l'installer (Debian, Ubuntu), puis redémarrer Noyau :": "Zum Installieren (Debian, Ubuntu), danach Noyau neu starten:",
+  "Hooks git, scripts et aperçus de ce projet tournent avec les droits de Noyau : ils voient ses données et les identifiants de la machine.": "Git-Hooks, Skripte und Vorschauen dieses Projekts laufen mit den Rechten von Noyau: Sie sehen seine Daten und die Zugangsdaten des Rechners.",
+  "Hooks git, scripts et aperçus tournent isolés : ils n'écrivent que dans le projet et ne voient ni les données de Noyau, ni les clés SSH, ni les identifiants des moteurs et du cloud.": "Git-Hooks, Skripte und Vorschauen laufen isoliert: Sie schreiben nur ins Projekt und sehen weder die Daten von Noyau noch SSH-Schlüssel oder Zugangsdaten von Engines und Cloud.",
+  "Projet de confiance : commandes sans isolation": "Vertrauenswürdiges Projekt: Befehle ohne Isolierung",
+  "L'utilisateur séparé des agents isole déjà les commandes de tous les projets.": "Der separate Agenten-Benutzer isoliert die Befehle aller Projekte bereits.",
+  "Isolation coupée par NOYAU_COMMAND_SANDBOX=0 : les commandes de tous les projets tournent sans isolation.": "Isolierung durch NOYAU_COMMAND_SANDBOX=0 abgeschaltet: Die Befehle aller Projekte laufen ohne Isolierung.",
+  "bubblewrap est absent de cette machine : les commandes de tous les projets tournent sans isolation.": "bubblewrap fehlt auf diesem Rechner: Die Befehle aller Projekte laufen ohne Isolierung."
 }

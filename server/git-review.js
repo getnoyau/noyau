@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Relecture git locale: instantanés par tour, sources de diff, visionneuse de fichiers, commit + push rédigés.
 import { execFile } from "node:child_process";
-import { projectExecFile } from "./project-exec.js";
+import { projectExecFile, projectExecIsolated } from "./project-exec.js";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -49,7 +49,8 @@ async function headCommit(top) {
 export async function workingTree(top) {
   const index = (await git(top, ["rev-parse", "--git-path", "index"])).trim();
   const real = path.isAbsolute(index) ? index : path.join(top, index);
-  const temp = path.join(os.tmpdir(), `noyau-index-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  // Next to the real index: a sandboxed git has its own /tmp. The agent user may not write there, so it keeps the shared /tmp.
+  const temp = path.join(projectExecIsolated() ? os.tmpdir() : path.dirname(real), `noyau-index-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`);
   try {
     // Copie de l'index: git ne rehache que les fichiers modifiés.
     // Date d'origine gardée: sinon git croit propres des fichiers modifiés dans la même seconde (« racy git »).
