@@ -102,7 +102,7 @@ import { ModuleService } from "./module-service.js";
 import { createBuildGrant, createProjectFileGrant, iosInstallManifest, verifyBuildGrant, verifyProjectFileGrant } from "./build-grant.js";
 import { KnowledgeService } from "./knowledge-service.js";
 import { normalizeProjectOrder, sortProjects } from "./project-order.js";
-import { agentStatus, withSubagents, paneAgentState } from "./agent-status.js";
+import { agentStatus, withSubagents, paneAgentState, statusDetails } from "./agent-status.js";
 import { newestBinary } from "./command-path.js";
 import { ROOT_FOLDER, TodoService } from "./todo-service.js";
 import { TextCorrector } from "./text-corrector.js";
@@ -6013,7 +6013,7 @@ async function buildSessionsResponse(request) {
       const updateEngine = engineOf(session.assistant);
       const updateState = updateEngine ? engineUpdates.view(updateEngine) : null;
       const engineUpdate = updateState ? { engine: updateEngine, label: updateState.label, latest: updateState.latest, available: updateState.available, updating: updateState.updating, canInstall: request.profile.id === primaryProfileId, outdated: await engineUpdates.outdated(updateEngine, session.panePid) } : null;
-      return { ...enrichedSession, ...(session.assistant === "claude" && request.profile.id === primaryProfileId && session.profileId === request.profile.id ? { claudeAccountId: metadata.claudeAccountId || null } : {}), engineUpdate, agentStatus: metadata.hibernatedAt && enrichedSession.agentStatus?.state !== "working" ? { ...enrichedSession.agentStatus, state: "available", label: "En veille", detail: "Se réveille au prochain message.", hibernated: true } : missionStatus(enrichedSession.agentStatus, metadata.autonomy), autonomous: metadata.autonomy?.enabled ? { mission: missionActive(metadata.autonomy), paused: Boolean(metadata.autonomy.paused) } : null, restrictions: metadata.restrictions || null, autoFresh: metadata.autoFresh !== false, contextAdvice: contextAdvice(enrichedSession) };
+      return { ...enrichedSession, ...(session.assistant === "claude" && request.profile.id === primaryProfileId && session.profileId === request.profile.id ? { claudeAccountId: metadata.claudeAccountId || null } : {}), engineUpdate, agentStatus: metadata.hibernatedAt && enrichedSession.agentStatus?.state !== "working" ? { ...enrichedSession.agentStatus, state: "available", label: "En veille", detail: "Se réveille au prochain message.", hibernated: true } : statusDetails(missionStatus(enrichedSession.agentStatus, metadata.autonomy), metadata, pane), autonomous: metadata.autonomy?.enabled ? { mission: missionActive(metadata.autonomy), paused: Boolean(metadata.autonomy.paused) } : null, restrictions: metadata.restrictions || null, autoFresh: metadata.autoFresh !== false, contextAdvice: contextAdvice(enrichedSession) };
     }));
     // Les quotas sont ceux du compte: on préserve le relevé direct (live) s'il existe.
     let codexState = providerState.get("codex");

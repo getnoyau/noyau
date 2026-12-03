@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { Capacitor, registerPlugin } from "@capacitor/core";
-import { tr, trCount } from "./i18n.js";
+import { LANGUAGE, tr, trCount } from "./i18n.js";
 import { buildWidgetSnapshot, widgetSnapshotKey } from "./widget-snapshot.js";
 
 const NoyauLiveWidget = registerPlugin("NoyauLiveWidget");
@@ -11,6 +11,33 @@ let lastSentAt = 0;
 let todosAt = 0;
 let todos = [];
 let pending = null;
+// First time each agent was seen working or waiting: the timer's start when the server has no date for it.
+const seenSince = new Map();
+
+function trackedSince(sessions, now) {
+  const active = new Set();
+  for (const session of sessions || []) {
+    const state = session?.agentStatus?.blocked || session?.agentStatus?.state === "waiting" ? "waiting" : session?.agentStatus?.state === "working" || session?.agentStatus?.subagents ? "working" : null;
+    if (!session?.id || !state) continue;
+    active.add(session.id);
+    const seen = seenSince.get(session.id);
+    if (!seen || seen.state !== state) seenSince.set(session.id, { state, at: now });
+  }
+  for (const id of [...seenSince.keys()]) if (!active.has(id)) seenSince.delete(id);
+  return (session) => seenSince.get(session.id)?.at ?? null;
+}
+
+function toolLabels() {
+  return {
+    command: tr("Lance une commande"),
+    read: tr("Lit le code"),
+    edit: tr("Modifie le code"),
+    web: tr("Cherche sur le web"),
+    subagents: tr("Pilote ses sous-agents"),
+    plan: tr("Planifie"),
+    compact: tr("Compacte le contexte"),
+  };
+}
 
 const supported = () => Capacitor.isNativePlatform() && ["ios", "android"].includes(Capacitor.getPlatform());
 
@@ -28,6 +55,7 @@ function widgetLabels(counts) {
     tasks: tr("Tâches"),
     quotas: tr("Quotas"),
     noTasks: tr("Aucune tâche ouverte"),
+    agentWaiting: tr("{0} attend ta réponse", "{0}"),
     noAgents: tr("Aucun agent"),
     overdue: tr("En retard"),
     newMessage: tr("Message"),
@@ -50,7 +78,7 @@ export async function syncNativeLiveWidget({ sessions = [], quotas = {}, project
     try {
       const now = Date.now();
       const tasks = await freshTodos(loadTodos, now);
-      const draft = buildWidgetSnapshot({ sessions, quotas, projects, todos: tasks, now });
+      const draft = buildWidgetSnapshot({ sessions, quotas, projects, todos: tasks, toolLabels: toolLabels(), since: trackedSince(sessions, now), lang: LANGUAGE, now });
       const snapshot = { ...draft, labels: widgetLabels(draft.counts) };
       const key = widgetSnapshotKey(snapshot);
       if (key === lastKey && now - lastSentAt < RESEND_EVERY_MS) return;
@@ -83,6 +111,7 @@ export async function clearNativeLiveWidget() {
   lastSentAt = 0;
   todosAt = 0;
   todos = [];
+  seenSince.clear();
   if (!supported()) return;
   try { await NoyauLiveWidget.clearState(); } catch { /* older native builds */ }
 }

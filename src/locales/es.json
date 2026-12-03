@@ -7831,5 +7831,11 @@
   "Enregistre d'abord la clé API Console de l'instance.": "Guarda primero la clave API de Console de la instancia.",
   "Choisis d'abord un autre mode pour les membres qui utilisent la clé API.": "Elige primero otro modo para los miembros que usan la clave API.",
   "Membre inconnu.": "Miembro desconocido.",
-  "Clé API Console invalide (format sk-ant-…).": "Clave API de Console no válida (formato sk-ant-…)."
+  "Clé API Console invalide (format sk-ant-…).": "Clave API de Console no válida (formato sk-ant-…).",
+  "Lance une commande": "Ejecutando un comando",
+  "Lit le code": "Leyendo código",
+  "Modifie le code": "Editando código",
+  "Cherche sur le web": "Buscando en la web",
+  "Pilote ses sous-agents": "Dirigiendo sus subagentes",
+  "Planifie": "Planificando"
 }

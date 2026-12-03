@@ -32,21 +32,38 @@ struct NoyauTheme {
     }
 }
 
-// The "a": core plus two orbits, drawn rather than shipped as an image so it stays sharp at every size.
+// The "a" (core plus two orbits) from public/icon.svg, shipped as a vector template PDF so it takes any tint and stays sharp.
 struct NoyauLogo: View {
     var size: CGFloat
     var color: Color = NoyauTheme.green
 
     var body: some View {
-        let orbit = size * 0.902
-        let stroke = StrokeStyle(lineWidth: size * 0.0976, lineCap: .round)
-        ZStack {
-            Circle().fill(color).frame(width: size * 0.39, height: size * 0.39)
-            Circle().trim(from: 0, to: 1.0 / 3.0).stroke(color, style: stroke).frame(width: orbit, height: orbit).rotationEffect(.degrees(-125))
-            Circle().trim(from: 0, to: 1.0 / 3.0).stroke(color, style: stroke).frame(width: orbit, height: orbit).rotationEffect(.degrees(55))
+        Image("NoyauLogo")
+            .renderingMode(.template)
+            .resizable()
+            .aspectRatio(contentMode: .fit)
+            .foregroundColor(color)
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
+}
+
+// Counts up from when the agent started working or waiting; WidgetKit redraws it without the app.
+struct SinceTimer: View {
+    var date: Date?
+    var color: Color
+    var size: CGFloat = 10
+
+    var body: some View {
+        if let date {
+            Text(date, style: .timer)
+                .font(.system(size: size, weight: .semibold))
+                .monospacedDigit()
+                .multilineTextAlignment(.trailing)
+                .foregroundColor(color)
+                .frame(maxWidth: size * 4.4, alignment: .trailing)
+                .lineLimit(1)
         }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
     }
 }
 
@@ -170,7 +187,7 @@ struct AgentRow: View {
                     .lineLimit(1)
                     .privacySensitive()
                 if detailed {
-                    Text([agent.engine, agent.project].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                    Text(agent.subtitle)
                         .font(.system(size: 10))
                         .foregroundColor(theme.secondary)
                         .lineLimit(1)
@@ -178,10 +195,15 @@ struct AgentRow: View {
                 }
             }
             Spacer(minLength: 4)
-            Text(snapshot.stateLabel(agent.state))
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundColor(theme.stateColor(agent.state))
-                .lineLimit(1)
+            VStack(alignment: .trailing, spacing: 1) {
+                Text(snapshot.stateLabel(agent.state))
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(theme.stateColor(agent.state))
+                    .lineLimit(1)
+                if detailed {
+                    SinceTimer(date: agent.sinceDate, color: theme.secondary, size: 9)
+                }
+            }
         }
     }
 }
@@ -242,7 +264,7 @@ struct EmptyStateView: View {
                 Text("NOYAU").font(.system(size: 11, weight: .heavy)).tracking(0.6).foregroundColor(theme.accent)
             }
             Spacer(minLength: 0)
-            Text(wt("Open Noyau to see your agents here.", "Ouvrez Noyau pour voir vos agents ici."))
+            Text(wt("Open Noyau to see your agents here.", "Ouvrez Noyau pour voir vos agents ici.", "Abre Noyau para ver aquí tus agentes.", "Öffne Noyau, um deine Agenten hier zu sehen."))
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundColor(theme.primary)
             Spacer(minLength: 0)
@@ -282,10 +304,11 @@ struct NoyauSmallView: View {
                     StateDot(state: top.state, theme: theme, size: 6)
                     Text(top.name).font(.system(size: 12, weight: .semibold)).foregroundColor(theme.primary).lineLimit(1).privacySensitive()
                 }
-                Text([top.engine ?? "", snapshot.stateLabel(top.state)].filter { !$0.isEmpty }.joined(separator: " · "))
+                Text(top.detail.isEmpty ? snapshot.stateLabel(top.state) : top.detail)
                     .font(.system(size: 11))
-                    .foregroundColor(theme.secondary)
+                    .foregroundColor(top.state == "waiting" ? NoyauTheme.orange : theme.secondary)
                     .lineLimit(1)
+                    .privacySensitive()
             }
             Spacer(minLength: 0)
             ForEach(snapshot.quotaList.prefix(2)) { quota in
@@ -466,7 +489,7 @@ struct NoyauAccessoryRectangularView: View {
                 Text(snapshot.label("waiting", "\(snapshot.waiting) waiting", "\(snapshot.waiting) en attente")).font(.caption).lineLimit(1)
             }
             if let top = snapshot?.agentList.first {
-                Text(top.name).font(.caption).foregroundColor(.secondary).lineLimit(1).privacySensitive()
+                Text([top.name, top.detail].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundColor(.secondary).lineLimit(1).privacySensitive()
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -498,6 +521,7 @@ struct NoyauWidgetView: View {
         let theme = NoyauTheme(scheme: scheme)
         content(theme: theme)
             .modifier(NoyauWidgetBackground(theme: theme, accessory: accessory != nil))
+            .environment(\.locale, widgetLocale())
     }
 
     @ViewBuilder

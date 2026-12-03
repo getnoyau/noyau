@@ -2,7 +2,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
-import { buildWidgetSnapshot, widgetAgentState, widgetQuotas, widgetSnapshotKey, widgetTasks, widgetText } from "../src/widget-snapshot.js";
+import { buildWidgetSnapshot, widgetAgentState, widgetAgentTask, widgetQuotas, widgetSnapshotKey, widgetTasks, widgetText, widgetToolKind } from "../src/widget-snapshot.js";
+import { paneCurrentTool, statusDetails } from "../server/agent-status.js";
 import { parseWidgetUrl } from "../src/widget-links.js";
 
 const now = Date.parse("2026-12-03T10:00:00Z");
@@ -60,6 +61,46 @@ test("snapshot: counts, ranked agents, project names and no server data beyond n
   const json = JSON.stringify(snapshot);
   assert.doesNotMatch(json, /secret|\/home\/x/);
   assert.equal(widgetSnapshotKey({ ...snapshot, updatedAt: 1 }), widgetSnapshotKey({ ...snapshot, updatedAt: 2 }));
+});
+
+test("active agents carry their task, tool and start time for the lock screen", () => {
+  const todos = [
+    { id: "t1", text: "Old task", sessionId: "s2", activityAt: minutesAgo(60) },
+    { id: "t2", text: "Fix the **checkout** https://x.test/secret", sessionId: "s2", activityAt: minutesAgo(5) },
+    { id: "t3", text: "Done task", sessionId: "s2", completed: true, activityAt: minutesAgo(1) },
+  ];
+  assert.equal(widgetAgentTask(todos, "s2"), "Fix the checkout");
+  assert.equal(widgetAgentTask(todos, "nobody"), "");
+  assert.equal(widgetToolKind({ state: "working", tool: "Edit" }), "edit");
+  assert.equal(widgetToolKind({ state: "working", compacting: true }), "compact");
+  assert.equal(widgetToolKind({ state: "working", tool: "mystery" }), null);
+  const sessions = [
+    { id: "s2", name: "Busy", assistant: "claude", agentStatus: { state: "working", tool: "Bash", since: minutesAgo(12) } },
+    { id: "s3", name: "Asks", assistant: "codex", project: { name: "App" }, agentStatus: { state: "waiting" } },
+    { id: "s4", name: "Free", assistant: "codex", agentStatus: { state: "available" }, activityAt: minutesAgo(200) },
+  ];
+  const snapshot = buildWidgetSnapshot({ sessions, todos, toolLabels: { command: "Lance une commande" }, since: () => now - 30000, lang: "fr", now });
+  const [asks, busy, free] = snapshot.agents;
+  assert.equal(busy.task, "Fix the checkout");
+  assert.equal(busy.tool, "Lance une commande");
+  assert.equal(busy.since, now - 12 * 60000);
+  assert.equal(asks.since, now - 30000);
+  assert.equal(asks.project, "App");
+  assert.equal(free.since, null);
+  assert.equal(free.task, "");
+  assert.equal(snapshot.lang, "fr");
+});
+
+test("the server reports a tool name only, never its arguments, and when the state began", () => {
+  const pane = "⏺ Read(src/app.js)\n  ⎿ Read 20 lines\n⏺ Bash(curl -H 'Authorization: Bearer abc' https://x)\n  ⎿ Running…\n✻ Working… (12s · esc to interrupt)";
+  assert.equal(paneCurrentTool(pane), "Bash");
+  assert.equal(paneCurrentTool("nothing here"), null);
+  const at = "2026-12-03T09:48:00.000Z";
+  const details = statusDetails({ state: "working", label: "Travail" }, { agentState: "working", agentStateUpdatedAt: at }, pane);
+  assert.deepEqual(details, { state: "working", label: "Travail", since: at, tool: "Bash" });
+  assert.equal(JSON.stringify(details).includes("Bearer"), false);
+  assert.deepEqual(statusDetails({ state: "waiting" }, { agentState: "working", agentStateUpdatedAt: at }, pane), { state: "waiting" });
+  assert.deepEqual(statusDetails({ state: "available" }, {}, pane), { state: "available" });
 });
 
 test("widget links route to agents, tasks and actions and reject anything else", () => {

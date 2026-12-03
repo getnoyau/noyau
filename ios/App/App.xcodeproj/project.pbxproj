@@ -31,6 +31,7 @@
 		E01A00000000000000000001 /* NoyauWidgetModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E01A00000000000000000002 /* NoyauWidgetModel.swift */; };
 		E01A00000000000000000003 /* NoyauWidgetViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = E01A00000000000000000004 /* NoyauWidgetViews.swift */; };
 		E01A00000000000000000005 /* NoyauWidgetIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = E01A00000000000000000006 /* NoyauWidgetIntents.swift */; };
+		E01A00000000000000000007 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E01A00000000000000000008 /* Assets.xcassets */; };
 		E01600000000000000000003 /* NoyauAgentsAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = E01600000000000000000004 /* NoyauAgentsAttributes.swift */; };
 		E01600000000000000000005 /* NoyauAgentsAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = E01600000000000000000004 /* NoyauAgentsAttributes.swift */; };
 		E01600000000000000000008 /* NoyauWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = E01600000000000000000007 /* NoyauWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -102,6 +103,7 @@
 		E01A00000000000000000002 /* NoyauWidgetModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoyauWidgetModel.swift; sourceTree = "<group>"; };
 		E01A00000000000000000004 /* NoyauWidgetViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoyauWidgetViews.swift; sourceTree = "<group>"; };
 		E01A00000000000000000006 /* NoyauWidgetIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoyauWidgetIntents.swift; sourceTree = "<group>"; };
+		E01A00000000000000000008 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		E01600000000000000000004 /* NoyauAgentsAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoyauAgentsAttributes.swift; sourceTree = "<group>"; };
 		E01600000000000000000006 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		E01600000000000000000024 /* NoyauWidgetExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = NoyauWidgetExtension.entitlements; sourceTree = "<group>"; };
@@ -203,6 +205,7 @@
 				E01A00000000000000000002 /* NoyauWidgetModel.swift */,
 				E01A00000000000000000004 /* NoyauWidgetViews.swift */,
 				E01A00000000000000000006 /* NoyauWidgetIntents.swift */,
+				E01A00000000000000000008 /* Assets.xcassets */,
 				E01600000000000000000006 /* Info.plist */,
 				E01600000000000000000024 /* NoyauWidgetExtension.entitlements */,
 			);
@@ -358,6 +361,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E01A00000000000000000007 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

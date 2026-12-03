@@ -7831,5 +7831,11 @@
   "Enregistre d'abord la clé API Console de l'instance.": "Speichere zuerst den Console-API-Schlüssel der Instanz.",
   "Choisis d'abord un autre mode pour les membres qui utilisent la clé API.": "Wähle zuerst einen anderen Modus für die Mitglieder, die den API-Schlüssel nutzen.",
   "Membre inconnu.": "Unbekanntes Mitglied.",
-  "Clé API Console invalide (format sk-ant-…).": "Ungültiger Console-API-Schlüssel (Format sk-ant-…)."
+  "Clé API Console invalide (format sk-ant-…).": "Ungültiger Console-API-Schlüssel (Format sk-ant-…).",
+  "Lance une commande": "Führt einen Befehl aus",
+  "Lit le code": "Liest Code",
+  "Modifie le code": "Bearbeitet Code",
+  "Cherche sur le web": "Sucht im Web",
+  "Pilote ses sous-agents": "Steuert seine Subagenten",
+  "Planifie": "Plant"
 }

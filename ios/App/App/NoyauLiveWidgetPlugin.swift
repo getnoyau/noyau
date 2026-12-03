@@ -31,6 +31,7 @@ public class NoyauLiveWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
         let quotaPercent = call.getInt("quotaPercent") ?? -1
         let snapshot = call.getString("snapshot") ?? ""
         let labels = Self.labels(from: snapshot)
+        let lang = Self.language(from: snapshot)
 
         if let defaults = UserDefaults(suiteName: appGroupId) {
             defaults.set(workingCount, forKey: "workingCount")
@@ -43,6 +44,8 @@ public class NoyauLiveWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
             // The widget extension decodes this JSON summary (agents, quotas, next tasks, translated labels): no tokens, no server address.
             defaults.set(snapshot, forKey: "widgetSnapshot")
             defaults.set(Date().timeIntervalSince1970, forKey: "updatedAt")
+            // The extension's own fallback strings follow the app's language, not only the phone's.
+            if let lang { defaults.set(lang, forKey: "widgetLang") }
         }
 
         #if canImport(WidgetKit)
@@ -63,7 +66,10 @@ public class NoyauLiveWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
                 quotaSummary: quotaSummary,
                 statusLine: labels["status"],
                 quotaPercent: quotaPercent >= 0 ? quotaPercent : nil,
-                waitingLabel: labels["waiting"]
+                waitingLabel: labels["waiting"],
+                agents: Self.liveAgents(from: snapshot),
+                labels: Self.liveLabels(from: snapshot),
+                lang: lang
             )
             Task {
                 let active = workingCount > 0 || waitingCount > 0
@@ -105,7 +111,7 @@ public class NoyauLiveWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
     // Signing out: nothing about the agents stays on the home screen or the lock screen.
     @objc func clearState(_ call: CAPPluginCall) {
         if let defaults = UserDefaults(suiteName: appGroupId) {
-            for key in ["workingCount", "waitingCount", "totalCount", "topAgentName", "topAgentId", "topEngine", "quotaSummary", "widgetSnapshot", "updatedAt"] {
+            for key in ["workingCount", "waitingCount", "totalCount", "topAgentName", "topAgentId", "topEngine", "quotaSummary", "widgetSnapshot", "updatedAt", "widgetTab"] {
                 defaults.removeObject(forKey: key)
             }
         }
@@ -115,6 +121,37 @@ public class NoyauLiveWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         #endif
         stopLiveActivity(call)
+    }
+
+    private static func json(_ snapshot: String) -> [String: Any] {
+        guard let data = snapshot.data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [:] }
+        return json
+    }
+
+    private static func language(from snapshot: String) -> String? {
+        guard let lang = json(snapshot)["lang"] as? String, !lang.isEmpty else { return nil }
+        return lang
+    }
+
+    #if canImport(ActivityKit)
+    // The lock screen keeps to the agents that need a look: waiting first, then working (the app already ranks them), at most three.
+    @available(iOS 16.2, *)
+    private static func liveAgents(from snapshot: String) -> [NoyauAgentsAttributes.LiveAgent]? {
+        struct Payload: Decodable { var agents: [NoyauAgentsAttributes.LiveAgent]? }
+        guard let data = snapshot.data(using: .utf8), let payload = try? JSONDecoder().decode(Payload.self, from: data) else { return nil }
+        let active = (payload.agents ?? []).filter { $0.state == "waiting" || $0.state == "working" }
+        return Array(active.prefix(3))
+    }
+    #endif
+
+    // Only the strings the Live Activity draws: its payload must stay well under ActivityKit's 4 KB.
+    private static func liveLabels(from snapshot: String) -> [String: String]? {
+        guard let labels = json(snapshot)["labels"] as? [String: Any] else { return nil }
+        let keys = ["headline", "waiting", "working", "waitingState", "agentWaiting", "quotas"]
+        var result: [String: String] = [:]
+        for key in keys { if let value = labels[key] as? String, !value.isEmpty { result[key] = value } }
+        return result
     }
 
     private static func labels(from snapshot: String) -> [String: String] {

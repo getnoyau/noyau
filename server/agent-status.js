@@ -96,3 +96,22 @@ export function withSubagents(status, subagents = []) {
   if (!running || status.state !== "available") return running ? { ...status, subagents: running } : status;
   return { ...status, state: "working", label: "Attend ses sous-agents", subagents: running };
 }
+
+// Claude prints each tool call as "⏺ Bash(…)": only the tool's name is kept, never its arguments (commands may hold secrets).
+const TOOL_CALL = /^\s*[⏺●]\s+([A-Z][A-Za-z]{1,30})\(/;
+export function paneCurrentTool(screen) {
+  const lines = String(screen || "").replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "").split("\n").slice(-40);
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    const match = TOOL_CALL.exec(lines[index]);
+    if (match) return match[1];
+  }
+  return null;
+}
+
+// What the phone shows on the lock screen: since when the agent works or waits, and the tool it runs.
+export function statusDetails(status, metadata = {}, pane = "") {
+  if (!status || !["working", "waiting"].includes(status.state)) return status;
+  const at = metadata?.agentState === status.state ? Date.parse(metadata.agentStateUpdatedAt || "") : NaN;
+  const tool = status.state === "working" ? paneCurrentTool(pane) : null;
+  return { ...status, ...(Number.isFinite(at) ? { since: new Date(at).toISOString() } : {}), ...(tool ? { tool } : {}) };
+}

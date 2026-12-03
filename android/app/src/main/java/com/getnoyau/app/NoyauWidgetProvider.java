@@ -99,6 +99,23 @@ public class NoyauWidgetProvider extends AppWidgetProvider {
         manager.updateAppWidget(id, views);
     }
 
+    // ---- agent details
+
+    // What the agent is on: its linked task, else the tool it runs (titles only, never message content).
+    static String doing(JSONObject agent) {
+        String task = agent.optString("task");
+        return !task.isEmpty() ? task : agent.optString("tool");
+    }
+
+    // "Task or tool · project · 12 min", else the engine and project as before.
+    static String subtitle(JSONObject agent) {
+        String doing = doing(agent);
+        long since = agent.optLong("since", 0);
+        String elapsed = since > 0 ? DateUtils.formatElapsedTime(Math.max(0, (System.currentTimeMillis() - since) / 1000)) : "";
+        if (doing.isEmpty()) return join(join(agent.optString("engine"), agent.optString("project")), elapsed);
+        return join(join(doing, agent.optString("project")), elapsed);
+    }
+
     // ---- layouts
 
     private static RemoteViews small(Context context, JSONObject snapshot) {
@@ -113,7 +130,8 @@ public class NoyauWidgetProvider extends AppWidgetProvider {
         if (top != null) {
             views.setTextViewText(R.id.top_name, top.optString("name"));
             views.setInt(R.id.top_dot, "setColorFilter", stateColor(top.optString("state")));
-            views.setTextViewText(R.id.top_detail, join(top.optString("engine"), stateLabel(snapshot, top.optString("state"))));
+            String doing = doing(top);
+            views.setTextViewText(R.id.top_detail, doing.isEmpty() ? join(top.optString("engine"), stateLabel(snapshot, top.optString("state"))) : doing);
         } else {
             views.setViewVisibility(R.id.top, View.GONE);
             views.setViewVisibility(R.id.top_detail, View.GONE);
@@ -214,7 +232,7 @@ public class NoyauWidgetProvider extends AppWidgetProvider {
             String state = agent.optString("state");
             fillRow(views, row[0], row[1], row[2], row[3], agent.optString("name"), stateLabel(snapshot, state), stateColor(state));
             views.setTextColor(row[3], stateColor(state));
-            views.setTextViewText(row[4], join(agent.optString("engine"), agent.optString("project")));
+            views.setTextViewText(row[4], subtitle(agent));
             views.setOnClickPendingIntent(row[0], link(context, "noyau://agent/" + Uri.encode(agent.optString("id")), 50 + i));
         }
         quotas(views, snapshot, new int[][] {{R.id.q0, R.id.q0_name, R.id.q0_percent, R.id.q0_bar}, {R.id.q1, R.id.q1_name, R.id.q1_percent, R.id.q1_bar}, {R.id.q2, R.id.q2_name, R.id.q2_percent, R.id.q2_bar}});

@@ -8,6 +8,15 @@ const TEXT_LIMIT = 80;
 const ENGINE_LABELS = { claude: "Claude", "claude-design": "Claude Design", codex: "Codex", antigravity: "Antigravity", shell: "Terminal" };
 const STATE_RANK = { waiting: 0, working: 1, limited: 2, done: 3, idle: 4 };
 const PRIORITY_RANK = { high: 0, medium: 1, low: 2 };
+// Tool names (server/agent-status.js paneCurrentTool) grouped into what a person understands at a glance.
+const TOOL_KINDS = {
+  Bash: "command", BashOutput: "command",
+  Read: "read", Grep: "read", Glob: "read", LS: "read",
+  Edit: "edit", MultiEdit: "edit", Write: "edit", NotebookEdit: "edit",
+  WebFetch: "web", WebSearch: "web",
+  Task: "subagents", Agent: "subagents",
+  TodoWrite: "plan",
+};
 
 // Strips links, tokens and control characters so a widget never shows more than a short readable title.
 export function widgetText(value, limit = TEXT_LIMIT) {
@@ -28,6 +37,25 @@ export function widgetAgentState(session, now = Date.now()) {
   if (status.state === "limited") return "limited";
   const activity = Date.parse(session?.activityAt || "") || Number(session?.activityAt) || 0;
   return activity && now - activity >= 0 && now - activity < DONE_WINDOW_MS ? "done" : "idle";
+}
+
+export function widgetToolKind(status = {}) {
+  if (status.compacting) return "compact";
+  if (status.subagents && status.state === "working") return "subagents";
+  return TOOL_KINDS[status.tool] || null;
+}
+
+function timeOf(value) {
+  const time = Date.parse(value || "");
+  return Number.isFinite(time) ? time : null;
+}
+
+// The open task an agent is working on: the most recently touched one linked to its session.
+export function widgetAgentTask(todos, sessionId) {
+  if (!Array.isArray(todos) || !sessionId) return "";
+  const linked = todos.filter((todo) => todo?.sessionId === sessionId && !todo.completed && todo.status !== "done" && !todo.archived);
+  linked.sort((a, b) => (timeOf(b.activityAt) || timeOf(b.createdAt) || 0) - (timeOf(a.activityAt) || timeOf(a.createdAt) || 0));
+  return linked.length ? widgetText(linked[0].text || linked[0].title, 60) : "";
 }
 
 function lowestWindow(windows) {
@@ -51,7 +79,7 @@ function dueTime(todo) {
 }
 
 export function widgetTasks(todos = [], now = Date.now()) {
-  const open = (Array.isArray(todos) ? todos : []).filter((todo) => todo && todo.status !== "done" && !todo.archived && widgetText(todo.text || todo.title));
+  const open = (Array.isArray(todos) ? todos : []).filter((todo) => todo && !todo.completed && todo.status !== "done" && !todo.archived && widgetText(todo.text || todo.title));
   return open
     .map((todo) => ({ todo, due: dueTime(todo) }))
     .sort((a, b) => {
@@ -73,7 +101,8 @@ export function widgetTasks(todos = [], now = Date.now()) {
 }
 
 // labels: already translated strings (the native side never translates server data).
-export function buildWidgetSnapshot({ sessions = [], quotas = {}, todos = null, projects = [], labels = {}, now = Date.now() } = {}) {
+// toolLabels: translated text per tool kind; since(session, state): fallback start time when the server gave none.
+export function buildWidgetSnapshot({ sessions = [], quotas = {}, todos = null, projects = [], labels = {}, toolLabels = {}, since = null, lang = "", now = Date.now() } = {}) {
   const projectNames = new Map((projects || []).map((project) => [project.id, project.name]));
   const agents = (Array.isArray(sessions) ? sessions : [])
     .filter((session) => session?.id && !session.archived)
@@ -81,19 +110,30 @@ export function buildWidgetSnapshot({ sessions = [], quotas = {}, todos = null, 
   const counts = { working: 0, waiting: 0, done: 0, limited: 0, total: agents.length };
   for (const { state } of agents) if (state in counts) counts[state] += 1;
   const ranked = [...agents].sort((a, b) => STATE_RANK[a.state] - STATE_RANK[b.state] || a.index - b.index);
-  const rows = ranked.slice(0, MAX_AGENTS).map(({ session, state }) => ({
-    id: String(session.id),
-    name: widgetText(session.name, 40) || "Agent",
-    engine: ENGINE_LABELS[session.assistant] || widgetText(session.assistant, 20),
-    state,
-    project: widgetText(projectNames.get(session.projectId) || "", 32),
-  }));
+  const rows = ranked.slice(0, MAX_AGENTS).map(({ session, state }) => {
+    const active = state === "working" || state === "waiting";
+    const task = active ? widgetAgentTask(todos, session.id) : "";
+    const kind = state === "working" ? widgetToolKind(session.agentStatus) : null;
+    const started = active ? timeOf(session.agentStatus?.since) ?? (typeof since === "function" ? since(session, state) : null) : null;
+    return {
+      id: String(session.id),
+      name: widgetText(session.name, 40) || "Agent",
+      engine: ENGINE_LABELS[session.assistant] || widgetText(session.assistant, 20),
+      state,
+      project: widgetText(projectNames.get(session.projectId) || session.project?.name || "", 32),
+      task,
+      tool: kind ? widgetText(toolLabels[kind] || "", 40) : "",
+      // A server clock slightly ahead must not show a negative timer.
+      since: started !== null ? Math.min(started, now) : null,
+    };
+  });
   const quotaRows = widgetQuotas(quotas);
   const top = rows[0] || null;
   const topQuota = top ? quotaRows.find((row) => row.name === top.engine.split(" ")[0]) : null;
   return {
     v: WIDGET_SNAPSHOT_VERSION,
     updatedAt: now,
+    lang: widgetText(lang, 8),
     counts,
     agents: rows,
     quotas: quotaRows.map(({ name, percent }) => ({ name, percent })),

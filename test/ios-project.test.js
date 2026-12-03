@@ -85,4 +85,17 @@ test("the home-screen widget compiles every Swift file of its folder and reads t
   assert.ok((await read(`${folder}/NoyauWidgetExtension.entitlements`)).includes("<string>group.com.getnoyau.app</string>"));
   const plugin = await read(`${app}/NoyauLiveWidgetPlugin.swift`);
   for (const method of ["syncState", "clearState", "stopLiveActivity"]) assert.match(plugin, new RegExp(`name: "${method}"`));
+  // The real logo ships as a vector template in the extension's own asset catalog.
+  const resources = project.match(/E0160000000000000000000C \/\* Resources \*\/ = \{[\s\S]*?files = \(([\s\S]*?)\);/)[1];
+  assert.match(resources, /Assets\.xcassets in Resources/);
+  const logo = JSON.parse(await read(`${folder}/Assets.xcassets/NoyauLogo.imageset/Contents.json`));
+  assert.equal(logo.properties["template-rendering-intent"], "template");
+  assert.equal(logo.properties["preserves-vector-representation"], true);
+  assert.ok((await fs.readFile(`${folder}/Assets.xcassets/NoyauLogo.imageset/${logo.images[0].filename}`)).subarray(0, 5).toString() === "%PDF-");
+  assert.match(code, /Image\("NoyauLogo"\)/);
+  // Live Activity: up to three active agents with their timers, and the app's own language.
+  const attributes = await read(`${app}/NoyauAgentsAttributes.swift`);
+  for (const field of ["agents: [LiveAgent]?", "labels: [String: String]?", "lang: String?"]) assert.ok(attributes.includes(`public var ${field}`), field);
+  assert.match(code, /style: \.timer/);
+  assert.match(await read(`${folder}/Info.plist`), /CFBundleLocalizations[\s\S]*<string>de<\/string>/);
 });

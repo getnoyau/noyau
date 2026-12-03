@@ -8,6 +8,25 @@ import ActivityKit
 #if canImport(ActivityKit)
 @available(iOS 16.2, *)
 public struct NoyauAgentsAttributes: ActivityAttributes {
+    // One active agent as the lock screen shows it: titles only, never message content.
+    public struct LiveAgent: Codable, Hashable {
+        public var id: String
+        public var name: String
+        public var state: String?
+        public var project: String?
+        public var task: String?
+        public var tool: String?
+        public var engine: String?
+        // Milliseconds since 1970, as the app sends it.
+        public var since: Double?
+
+        public var sinceDate: Date? { since.map { Date(timeIntervalSince1970: $0 / 1000) } }
+        public var detail: String {
+            for text in [task, tool, engine] { if let text, !text.isEmpty { return text } }
+            return ""
+        }
+    }
+
     public struct ContentState: Codable, Hashable {
         public var workingCount: Int
         public var waitingCount: Int
@@ -20,6 +39,10 @@ public struct NoyauAgentsAttributes: ActivityAttributes {
         public var statusLine: String?
         public var quotaPercent: Int?
         public var waitingLabel: String?
+        public var agents: [LiveAgent]?
+        // Already translated by the app, in the app's language.
+        public var labels: [String: String]?
+        public var lang: String?
     }
 
     public var workspaceLabel: String
