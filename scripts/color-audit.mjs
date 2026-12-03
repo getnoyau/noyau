@@ -5,7 +5,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const MAX_HEX_COLORS = 1052;
+// +14 in css-split: theme-scoped rules moved from exempt theme files into src/views/*.css, no new color.
+const MAX_HEX_COLORS = 1066;
 
 const isThemeOrToken = (rel) =>
   rel === "src/design/tokens.css" ||
