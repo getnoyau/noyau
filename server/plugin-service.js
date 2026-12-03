@@ -231,7 +231,8 @@ export class PluginService {
     }
     if (devices.length) await this.devices.importHashes(id, devices);
     // Kept beside, renamed: a later uninstall with purge does not bring the old data back on the next install.
-    for (const file of files) await fs.rename(file, `${file}.imported`).catch(() => {});
+    // Owner-only: the copy may hold a legacy secret in clear (e.g. the Enable Banking private key).
+    for (const file of files) await fs.rename(file, `${file}.imported`).then(() => fs.chmod(`${file}.imported`, 0o600)).catch(() => {});
     await this.store.set(id, { ...this.state(id), legacyImported: now() });
     return true;
   }
