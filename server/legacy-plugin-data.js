@@ -70,3 +70,50 @@ export async function importGroceriesData({ dataDir, env = process.env, now = Da
   if (region) files.push(regionFile);
   return { shared, devices, files };
 }
+
+// Former Budget module → storage of noyau-budget, per account: finance.json → « finance », enable-banking.json →
+// « banking » without its private key, provider-state « finance-insights(:<account>) » → « insights ». The private key,
+// from the file or from NOYAU_ENABLE_BANKING_* (primary account), goes to the account's sealed secrets only.
+// finance-categories.json and finance-banks.json → instance storage « categories » and « banks ».
+const BANKING_KEY_SECRET = "enable-banking.key";
+export async function importBudgetData({ dataDir, primaryProfileId, env = process.env }) {
+  const shared = {}, accounts = {}, secrets = {}, files = [];
+  const insights = (await readJson(path.join(dataDir, "provider-state.json"))) || {};
+  const profileIds = await fs.readdir(path.join(dataDir, "profiles"), { withFileTypes: true })
+    .then((entries) => entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name)).catch(() => []);
+  const sources = [
+    ...(primaryProfileId ? [{ profileId: primaryProfileId, dir: dataDir, insightsKey: "finance-insights" }] : []),
+    ...profileIds.filter((id) => id !== primaryProfileId).map((id) => ({ profileId: id, dir: path.join(dataDir, "profiles", id), insightsKey: `finance-insights:${id}` })),
+  ];
+  for (const { profileId, dir, insightsKey } of sources) {
+    const values = {};
+    const financeFile = path.join(dir, "finance.json");
+    const finance = await readJson(financeFile);
+    if (finance && typeof finance === "object") { values.finance = finance; files.push(financeFile); }
+    const bankingFile = path.join(dir, "enable-banking.json");
+    const banking = await readJson(bankingFile);
+    if (banking && typeof banking === "object") {
+      const { privateKey, ...config } = banking.config && typeof banking.config === "object" ? banking.config : {};
+      if (typeof privateKey === "string" && privateKey.trim()) (secrets[profileId] ||= {})[BANKING_KEY_SECRET] = privateKey;
+      values.banking = banking.config ? { ...banking, config } : banking;
+      files.push(bankingFile);
+    }
+    if (insights[insightsKey] && typeof insights[insightsKey] === "object") values.insights = insights[insightsKey];
+    if (Object.keys(values).length) accounts[profileId] = values;
+  }
+  // The former instance-wide fallback configuration, used when the primary account had none of its own.
+  const { NOYAU_ENABLE_BANKING_APP_ID: appId, NOYAU_ENABLE_BANKING_PRIVATE_KEY: key, NOYAU_ENABLE_BANKING_REDIRECT_URL: redirectUrl } = env;
+  if (primaryProfileId && appId && key && redirectUrl && !secrets[primaryProfileId]?.[BANKING_KEY_SECRET]) {
+    (secrets[primaryProfileId] ||= {})[BANKING_KEY_SECRET] = key;
+    const account = accounts[primaryProfileId] ||= {};
+    account.banking ||= {};
+    if (!account.banking.config) account.banking = { ...account.banking, config: { appId, redirectUrl, updatedAt: new Date().toISOString() } };
+  }
+  const categoriesFile = path.join(dataDir, "finance-categories.json");
+  const categories = await readJson(categoriesFile);
+  if (categories && typeof categories === "object" && !Array.isArray(categories)) { shared.categories = categories; files.push(categoriesFile); }
+  const banksFile = path.join(dataDir, "finance-banks.json");
+  const banks = await readJson(banksFile);
+  if (Array.isArray(banks)) { shared.banks = banks; files.push(banksFile); }
+  return { shared, accounts, secrets, files };
+}

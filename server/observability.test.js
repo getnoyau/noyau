@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { BackgroundTasks, ClientErrorLog, HealthMonitor, lastCrash, recordCrash, requestIdMiddleware } from "./observability.js";
+import { BackgroundTasks, ClientErrorLog, HealthMonitor, lastCrash, logSwallowed, recordCrash, requestIdMiddleware, scrubPrivate, swallow } from "./observability.js";
 
 test("request ids: a well-formed incoming id is kept, anything else is replaced", () => {
   const headers = {};
@@ -76,4 +76,44 @@ test("health snapshot reports uptime, memory and loop delay", async () => {
   assert.ok(snapshot.memory.rss > 0);
   assert.ok(snapshot.uptimeSeconds >= 0);
   assert.ok(snapshot.eventLoopDelayMs === null || snapshot.eventLoopDelayMs.p99 >= 0);
+});
+
+test("health scrub: personal paths and credential-looking values never leave the server", () => {
+  const report = scrubPrivate({
+    lastCrash: { message: "ENOENT: open '/srv/noyau-data/profiles.json'", stack: "at /home/someone/noyau/server/index.js:12" },
+    background: [{ lastError: "fetch https://api.test/x?token=abc123secret&page=2 failed" }, { lastError: "C:\\Users\\someone\\noyau\\x.json" }],
+    header: "Authorization: Bearer abcdefghijklmnopqrstuvwxyz",
+    count: 3,
+    ok: true,
+  }, { paths: ["/srv/noyau-data"] });
+  const text = JSON.stringify(report);
+  for (const leak of ["/srv/noyau-data", "someone", "abc123secret", "abcdefghijklmnop"]) assert.ok(!text.includes(leak), leak);
+  assert.equal(report.count, 3);
+  assert.equal(report.ok, true);
+  assert.match(report.background[0].lastError, /token=\*\*\*&page=2/);
+});
+
+test("swallowed errors: one JSON line with the request id, credentials masked, expected codes skipped", async () => {
+  const lines = [];
+  const log = { warn: (line) => lines.push(line) };
+  const request = { headers: { "x-request-id": "req-swallow-1" }, method: "POST", originalUrl: "/api/sessions/a/fresh?x=secret" };
+  await new Promise((resolve) => {
+    requestIdMiddleware(request, { setHeader() {} }, async () => {
+      await Promise.resolve();
+      logSwallowed("git.remove", new Error("fatal: https://user:hunter2@example.com/r.git token=abc123 failed"), { log });
+      swallow("fs.truncate", { ignore: ["ENOENT"], log })(Object.assign(new Error("gone"), { code: "ENOENT" }));
+      resolve();
+    });
+  });
+  logSwallowed("outside", "plain", { log });
+  assert.equal(lines.length, 2);
+  const entry = JSON.parse(lines[0]);
+  assert.equal(entry.requestId, "req-swallow-1");
+  assert.equal(entry.method, "POST");
+  assert.equal(entry.path, "/api/sessions/a/fresh");
+  assert.equal(entry.where, "git.remove");
+  assert.doesNotMatch(entry.message, /hunter2|abc123/);
+  const outside = JSON.parse(lines[1]);
+  assert.equal(outside.requestId, undefined);
+  assert.equal(outside.message, "plain");
 });

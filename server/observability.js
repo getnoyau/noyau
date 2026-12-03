@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import { writeFileSync, mkdirSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { monitorEventLoopDelay } from "node:perf_hooks";
 
 const REQUEST_ID = /^[A-Za-z0-9_.:-]{6,64}$/;
@@ -12,8 +13,34 @@ export function requestIdMiddleware(request, response, next) {
   const given = String(request.headers["x-request-id"] || "");
   request.id = REQUEST_ID.test(given) ? given : crypto.randomBytes(6).toString("hex");
   response.setHeader("X-Request-Id", request.id);
-  next();
+  requestContext.run({ id: request.id, method: request.method, path: String(request.originalUrl || request.url || "").split("?")[0] }, next);
 }
+
+const requestContext = new AsyncLocalStorage();
+const mask = (text) => text
+  .replace(/\/\/[^/\s:@]+:[^/\s@]+@/g, "//***@")
+  .replace(/\b(bearer|token|key|secret|password)([=:\s]+)\S+/gi, "$1$2***");
+
+// A failure deliberately ignored on a request path still leaves one JSON line, tied to its request id;
+// never a body, and credentials found in the message are masked.
+export function logSwallowed(where, error, { ignore = [], log = console } = {}) {
+  if (error?.code && ignore.includes(error.code)) return;
+  const request = requestContext.getStore();
+  const message = mask(String(error?.message ?? error ?? ""));
+  log.warn(JSON.stringify({
+    level: "warn",
+    event: "swallowed",
+    at: new Date().toISOString(),
+    where,
+    requestId: request?.id,
+    method: request?.method,
+    path: request?.path,
+    code: error?.code,
+    message: message.length > 200 ? `${message.slice(0, 200)}…` : message,
+  }));
+}
+
+export const swallow = (where, options) => (error) => logSwallowed(where, error, options);
 
 // Background jobs that fail in a loop: exponential backoff, one journal line when it starts failing, then
 // only at 2, 4, 8… consecutive failures, and one when it recovers. Their state is shown to admins.
@@ -160,4 +187,28 @@ export class HealthMonitor {
   }
 
   stop() { clearInterval(this.window); this.delay.disable(); }
+}
+
+const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const SECRET_PARAM = /([?&](?:access_token|token|key|secret|password|sig|signature|code)=)[^&#\s"']+/gi;
+const BEARER = /\b(Bearer|Basic|token)\s+[A-Za-z0-9._~+/=-]{12,}/gi;
+const HOME_DIRS = /(\/home\/|\/Users\/|[A-Za-z]:\\Users\\)[^/\\\s"':]+/g;
+
+// /api/health may be pasted into a bug report: no personal path, no credential-looking value.
+export function scrubPrivate(value, { paths = [] } = {}) {
+  const known = [...new Set(paths.filter((item) => typeof item === "string" && item.length > 1))]
+    .sort((a, b) => b.length - a.length)
+    .map((item) => new RegExp(escape(item), "g"));
+  const text = (input) => {
+    let out = input;
+    for (const pattern of known) out = out.replace(pattern, "~");
+    return out.replace(HOME_DIRS, "~").replace(SECRET_PARAM, "$1***").replace(BEARER, "$1 ***");
+  };
+  const walk = (item) => {
+    if (typeof item === "string") return text(item);
+    if (Array.isArray(item)) return item.map(walk);
+    if (item && typeof item === "object") return Object.fromEntries(Object.entries(item).map(([key, child]) => [key, walk(child)]));
+    return item;
+  };
+  return walk(value);
 }

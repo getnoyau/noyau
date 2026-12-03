@@ -91,6 +91,19 @@ test("writeConfined: concurrent swaps of the parent never write or leave a file 
   assert.equal(await fs.readFile(path.join(outside, "secret"), "utf8"), "SECRET");
 });
 
+test("writeConfined: a name planted after the parent check is checked like an existing file", async (t) => {
+  const { inside, outside } = await setup(t);
+  t.after(() => { writeRaceHooks.afterParentCheck = null; });
+  writeRaceHooks.afterParentCheck = (file) => fs.symlink(path.join(outside, "secret"), file);
+  assert.equal(await writeConfined(path.join(inside, "link"), [inside], Buffer.from("x")), false, "symlink");
+  writeRaceHooks.afterParentCheck = (file) => fs.link(path.join(outside, "secret"), file);
+  assert.equal(await writeConfined(path.join(inside, "hard"), [inside], Buffer.from("x")), false, "hard link");
+  assert.equal(await fs.readFile(path.join(outside, "secret"), "utf8"), "SECRET");
+  writeRaceHooks.afterParentCheck = (file) => fs.writeFile(file, "other writer");
+  assert.equal(await writeConfined(path.join(inside, "race"), [inside], Buffer.from("mine")), true, "a concurrent regular file is overwritten after its check");
+  assert.equal(await fs.readFile(path.join(inside, "race"), "utf8"), "mine");
+});
+
 test("openConfined refuses a FIFO without hanging and a file reached through a linked folder", async (t) => {
   const { inside, outside } = await setup(t);
   execFileSync("mkfifo", [path.join(inside, "fifo")]);

@@ -6,6 +6,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { agentToken } from "./agent-tokens.js";
 import { root, startServer } from "./test-support/real-server.js";
 
 // Reviewed public surface (docs/audits/securite-2026-12.md). A new entry needs its own authentication (grant, signature, LAN-only…).
@@ -17,7 +18,8 @@ const PUBLIC = new Set([
   "GET /api/auth/invitation", "POST /api/auth/invitation", "POST /api/auth/switch", "POST /api/logout", "GET /api/auth/session",
   "GET /noyau-ca.cer", "GET /version.json", "GET /manifest.webmanifest", "POST /share-target",
   "GET /install/build/:grant/manifest.plist", "GET /install/build/:grant/:filename", "GET /download/project-file/:grant/:filename", // signed grants
-  "GET /notification-icon/:id", "GET /api/finance/banking/callback", "GET /api/oauth/onenote/callback", // OAuth state
+  "GET /notification-icon/:id", "GET /api/oauth/onenote/callback", // OAuth state
+  "GET /api/plugins/:id/return/*path", "GET /api/finance/banking/callback", // only a page sending the browser on, same-site, to a declared plugin route
   "GET /api/exposure/probe",
   "POST /api/pairing/ready", "POST /api/pairing/start", "POST /api/pairing/reveal", "POST /api/pairing/poll", // LAN, TLS, no browser
   "GET /api/runners/install.sh", "GET /api/runners/install.ps1", "GET /api/runners/files/:name", "POST /api/runners/pair", // one-time code, throttled
@@ -51,4 +53,24 @@ test("routes: only the reviewed surface answers before the session check, the re
     if (![401, 403, 404].includes(response.status)) open.push(`${route.method} ${route.path} -> ${response.status}`);
   }
   assert.deepEqual(open, [], "routes answering an anonymous caller");
+});
+
+test("GET /api/health: admins only, no agent token, no personal path", { timeout: 120_000 }, async (t) => {
+  const server = await startServer(t);
+  assert.equal((await server.anyone("")("GET", "/api/health")).status, 401);
+  assert.equal((await server.sam("GET", "/api/health")).status, 403, "a member is refused");
+  const agent = await server.anyone(agentToken(server.master, "alex-agent"))("GET", "/api/health");
+  assert.deepEqual([agent.status, agent.data?.code], [403, "person-only"], "an admin's agent is refused");
+  await fs.writeFile(path.join(server.data, "last-crash.json"), JSON.stringify({ at: new Date().toISOString(), message: `EACCES ${path.join(server.data, "profiles.json")} ${path.join(os.homedir(), "x")}` }));
+  const health = await server.alex("GET", "/api/health");
+  assert.equal(health.status, 200);
+  assert.match(health.data.lastCrash.message, /^EACCES ~\/profiles\.json ~\/x$/);
+  const { version } = JSON.parse(await fs.readFile(path.join(root, "package.json"), "utf8"));
+  assert.equal(health.data.version, version);
+  assert.ok(health.data.uptimeSeconds >= 0 && health.data.memory.rss > 0);
+  assert.equal(typeof health.data.queues.pendingWrites, "number");
+  assert.ok(Array.isArray(health.data.engines) && health.data.engines.length > 0);
+  for (const engine of health.data.engines) assert.deepEqual(Object.keys(engine).sort(), ["available", "checkedAt", "engine", "error", "installed", "label", "latest", "updating"]);
+  const text = JSON.stringify(health.data);
+  for (const leak of [server.data, server.dir, root, os.homedir()]) assert.ok(!text.includes(leak), `leaks ${leak}`);
 });

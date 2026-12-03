@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import test from "node:test";
+import assert from "node:assert/strict";
+import express from "express";
+import { aiWorkerRoutes } from "./ai-workers.js";
+import { storageRoutes } from "./storage.js";
+import { powerRoutes } from "./power.js";
+
+// Routers moved out of server/index.js: same paths, same refusals, same answers as before the move.
+async function serve(t, mount) {
+  const app = express();
+  app.use(express.json());
+  app.use((request, _response, next) => {
+    request.profile = { id: request.get("x-profile") || "alex" };
+    if (request.get("x-api-token")) request.apiTokenId = "tok";
+    if (request.get("x-agent")) request.agentSessionId = request.get("x-agent");
+    next();
+  });
+  mount(app);
+  app.use((error, _request, response, _next) => response.status(500).json({ error: error.message }));
+  const server = await new Promise((resolve) => { const s = app.listen(0, "127.0.0.1", () => resolve(s)); });
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}`;
+  return async (method, url, { body, headers = {} } = {}) => {
+    const response = await fetch(base + url, { method, headers: { "content-type": "application/json", ...headers }, body: body ? JSON.stringify(body) : undefined });
+    const text = await response.text();
+    const json = (response.headers.get("content-type") || "").includes("json");
+    return { status: response.status, headers: response.headers, data: text && json ? JSON.parse(text) : text || null };
+  };
+}
+
+test("AI workers: API tokens refused, agents read but never manage the registry, jobs carry the caller", async (t) => {
+  const submitted = [];
+  const aiWorkers = {
+    listWorkers: async () => [{ id: "gpu" }], saveWorker: async (body) => ({ saved: body.id }), removeWorker: async () => ({ ok: true }),
+    checkWorker: async (id) => ({ checked: id }), listJobs: async (profileId) => [{ profileId }], cancel: async () => ({ ok: true }),
+    submit: async (job) => { submitted.push(job); return { id: "j1" }; },
+    getJob: async (id) => ({ id }), publicJob: (job) => ({ ...job, public: true }), output: async () => Buffer.from("<svg/>"),
+  };
+  const sessions = new Map([["agent-1", { name: "Atlas", projectId: "p1" }]]);
+  const call = await serve(t, (app) => app.use(aiWorkerRoutes({
+    aiWorkers, sessions, projects: new Map([["p1", { name: "Projet" }]]), isAdmin: (id) => id === "alex",
+    validSessionId: (id) => /^[\w-]+$/.test(id), sessionOwned: (profileId, id) => profileId === "alex" && sessions.has(id), svgSandbox: "sandbox",
+  })));
+  assert.equal((await call("GET", "/api/ai/workers", { headers: { "x-api-token": "1" } })).status, 403);
+  assert.deepEqual((await call("GET", "/api/ai/workers")).data, { workers: [{ id: "gpu" }] });
+  assert.equal((await call("POST", "/api/ai/workers", { body: { id: "w" } })).status, 200);
+  assert.equal((await call("POST", "/api/ai/workers", { body: { id: "w" }, headers: { "x-agent": "agent-1" } })).status, 403);
+  assert.equal((await call("DELETE", "/api/ai/workers/w", { headers: { "x-profile": "sam" } })).status, 403);
+  assert.deepEqual((await call("POST", "/api/ai/workers/w/check")).data, { checked: "w" });
+  await call("POST", "/api/ai/jobs", { body: { capability: "image" }, headers: { "x-noyau-caller": "agent-1" } });
+  assert.deepEqual([submitted[0].agent, submitted[0].project, submitted[0].profileId], ["Atlas", "Projet", "alex"]);
+  assert.deepEqual((await call("GET", "/api/ai/jobs/j1")).data, { id: "j1", public: true });
+  const output = await call("GET", "/api/ai/jobs/j1/outputs/image.svg");
+  assert.equal(output.headers.get("content-type"), "application/octet-stream");
+  assert.equal(output.headers.get("content-security-policy"), "sandbox");
+  assert.equal(output.headers.get("cache-control"), "no-store");
+});
+
+test("storage: machine-wide sizes and categories are for admins, cleanups by an admin are audited", async (t) => {
+  const audit = [];
+  const updates = [];
+  const storageMaintenance = {
+    view: async (scope) => ({ scope }), update: async (change) => { updates.push(change); },
+    plan: async (scope) => ({ plan: scope }), publicRun: (run) => run,
+    run: async ({ keys }) => ({ categories: (keys || []).map((key) => ({ key, done: true })) }),
+  };
+  const call = await serve(t, (app) => app.use(storageRoutes({
+    storageUsage: { view: async ({ refresh }) => ({ refresh }) }, storageMaintenance,
+    categories: [{ key: "logs", scope: "profile" }, { key: "builds", scope: "machine" }],
+    isAdminRequest: (request) => request.profile.id === "alex", adminAudit: { record: async (entry) => { audit.push(entry); } },
+  })));
+  assert.equal((await call("GET", "/api/system/storage", { headers: { "x-profile": "sam" } })).status, 403);
+  assert.deepEqual((await call("GET", "/api/system/storage?refresh=1")).data, { refresh: true });
+  assert.deepEqual((await call("GET", "/api/storage/maintenance", { headers: { "x-profile": "sam" } })).data, { scope: { profileId: "sam", admin: false } });
+  assert.equal((await call("PUT", "/api/storage/maintenance", { body: { key: "nope" } })).status, 400);
+  assert.equal((await call("PUT", "/api/storage/maintenance", { body: { key: "builds", days: 3 }, headers: { "x-profile": "sam" } })).status, 403);
+  assert.equal((await call("PUT", "/api/storage/maintenance", { body: { key: "logs", days: 3 }, headers: { "x-profile": "sam" } })).status, 200);
+  assert.deepEqual(updates.map((item) => [item.key, item.profileId]), [["logs", "sam"]]);
+  assert.deepEqual((await call("POST", "/api/storage/maintenance/preview")).data, { plan: { profileId: "alex", admin: true, samples: true } });
+  const run = await call("POST", "/api/storage/maintenance/run", { body: { keys: ["logs", "unknown"] } });
+  assert.deepEqual(run.data.run.categories, [{ key: "logs", done: true }]);
+  assert.deepEqual(audit.map((entry) => [entry.action, entry.details.categories]), [["storage.cleanup", ["logs"]]]);
+  await call("POST", "/api/storage/maintenance/run", { body: { keys: ["logs"] }, headers: { "x-profile": "sam" } });
+  assert.equal(audit.length, 1, "a member's cleanup is not in the admin audit");
+});
+
+test("power: everyone reads the state, only admins change it, refusals of the service are 400", async (t) => {
+  const powerService = {
+    getStatus: async () => ({ sleeping: false }), enterSleep: async ({ force }) => { if (!force) throw new Error("Agents actifs."); return { sleeping: true }; },
+    wakeUp: async () => ({ sleeping: false }), updateSchedule: async (body) => body,
+  };
+  const adminOnly = (request, response, next) => (request.profile.id === "alex" ? next() : response.status(403).json({ error: "Commande réservée aux administrateurs." }));
+  const call = await serve(t, (app) => app.use(powerRoutes({ powerService, adminOnly })));
+  assert.deepEqual((await call("GET", "/api/system/power", { headers: { "x-profile": "sam" } })).data, { sleeping: false });
+  assert.equal((await call("POST", "/api/system/power/sleep", { body: { force: true }, headers: { "x-profile": "sam" } })).status, 403);
+  assert.deepEqual(await call("POST", "/api/system/power/sleep", { body: {} }).then((r) => [r.status, r.data]), [400, { error: "Agents actifs." }]);
+  assert.deepEqual((await call("POST", "/api/system/power/sleep", { body: { force: true } })).data, { sleeping: true });
+  assert.deepEqual((await call("POST", "/api/system/power/wake")).data, { sleeping: false });
+  assert.deepEqual((await call("PATCH", "/api/system/power/schedule", { body: { at: "23:00" } })).data, { schedule: { at: "23:00" } });
+});

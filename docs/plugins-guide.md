@@ -69,6 +69,10 @@ export default definePlugin({
 });
 ```
 
+Une route renvoie un objet JSON, `{ status, body }`, ou du texte (`{ status, body: "…", headers: { "content-type": "text/csv" }, filename }`). Une route GET ouverte par le navigateur (retour d'une connexion bancaire ou OAuth) peut renvoyer `{ status: 303, body: null, redirect: { view: "<id de vue>" } }` : Noyau construit lui-même l'adresse d'une vue déclarée du plugin, jamais une adresse fournie par le plugin.
+
+Retour d'un site tiers (permission `returns`, `contributes.returns: ["/oauth/callback"]`, 1 à 5 chemins GET fixes) : le site tiers renvoie le navigateur vers `/api/plugins/<id>/return/oauth/callback`. Cette page sans session ne fait que relancer le navigateur, sur le même site, vers `/api/plugins/<id>/routes/oauth/callback` avec la query seulement (4 Ko au plus, 30 retours par minute et par adresse). La route ne tourne qu'avec le `state` obtenu par `await ctx.returns.state()` au lancement, pour ce compte : usage unique, 10 minutes. Sans lui, ou avec celui d'un autre compte, Noyau répond 403 (`code: "return-state"`) sans appeler le plugin ; passez donc ce `state` au site tiers tel quel.
+
 Un crochet se déclare aussi dans `contributes.agents.hooks` et demande sa permission (`agent.turn.after` → `threads:send`). Il ne reçoit que les agents du compte qui a activé le plugin.
 
 `ctx` donné à chaque appel :
@@ -79,6 +83,8 @@ Un crochet se déclare aussi dans `contributes.agents.hooks` et demande sa permi
 | `ctx.storage` | `get`, `set`, `delete`, `list` : stockage JSON du plugin pour ce compte (1 Mo). |
 | `ctx.settings` | Réglages non secrets choisis par l'admin. |
 | `ctx.secrets.get(clé)` | Réglage `secret`, déchiffré à la demande. |
+| `ctx.accountSecrets.get/set/delete(nom)` | Secret propre au compte (clé privée, jeton d'API), permission `secrets:account` : scellé par Noyau hors de `ctx.storage`, jamais renvoyé à une page. Texte de 16 000 caractères au plus, 20 par compte. |
+| `ctx.returns.state()` | Permission `returns` : `state` à usage unique (10 min) pour ce compte, à transmettre au site tiers ; Noyau le vérifie au retour, avant d'appeler la route. |
 | `ctx.fetch(url, init)` | https seulement, vers les hôtes d'une permission `network:`. `fetch`, `net`, `http` directs sont bloqués. |
 | `ctx.noyau` | `notes.list/create`, `todos.list`, `projects.list`, `threads.list`, `notify` : API de Noyau au nom du compte, selon les permissions. |
 | `ctx.device` | Appareil associé qui appelle une route ouverte aux appareils : `{ id, profileId, label }`, sinon `null`. |

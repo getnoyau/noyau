@@ -164,18 +164,15 @@ Règles :
 | Secrets | scellés dans l'état, ouverts seulement côté serveur |
 | Corbeille | `.data/plugins/trash/<id>-<date>/`, purge à 30 jours |
 
-Plugins intégrés : ils gardent leurs fichiers actuels (`groceries.json`, `finance.json`, `calendar-subscriptions.json`, dossiers de profils). Le manifest déclare ces chemins comme données héritées ; rien n'est déplacé, donc aucune perte chez le fondateur.
+Anciens modules : leurs fichiers (`groceries.json`, `finance.json`, `calendar-subscriptions.json`, dossiers de profils) restent sur le disque ; au premier démarrage du plugin du catalogue, le cœur (`LEGACY_MODULES`) les verse dans son stockage, scelle clés et jetons dans les secrets du compte, puis renomme l'original en `.imported` : rien n'est perdu.
 
-## Courses, Budget, Calendrier en plugins intégrés
+## Courses, Budget, Calendrier : plugins du catalogue
 
-- `plugins/noyau-groceries/`, `plugins/noyau-budget/`, `plugins/noyau-calendar/` : `noyau-plugin.json` (vues `kind: "builtin"`, permissions, outil MCP) et `icon.svg`. Lot 1 : leur code reste où il est ; `server/plugin-service.js` sait quelles routes (`/api/calendar`, `/api/groceries`, `/api/mobile/groceries`, `/api/finance`) et quels outils leur appartiennent et les coupe quand le plugin est inactif ou réservé aux admins (404 `plugin-disabled`).
-- Côté client, `/api/config` renvoie les interrupteurs `calendar`, `groceries`, `budget` calculés depuis l'état des plugins et le rôle du compte : sidebar, dock, Accueil mobile, palette, accès hors ligne et `viewModule()` les suivent sans changement. `/api/plugins/contributions` sert les vues, widgets et commandes des plugins actifs pour ce compte ; le shell en tire les entrées des vues tierces (barre latérale, feuille « Plus » au téléphone, palette).
-- Migration de `.data/features.json` : au premier démarrage, `calendar`, `groceries`, `budget` deviennent l'état actif/inactif des plugins correspondants. Nouvelle installation : inactifs (comme aujourd'hui). Installation existante : état actuel conservé, donc le fondateur garde les siens actifs. `NOYAU_DISABLED_MODULES` / `NOYAU_ENABLED_MODULES` restent lus. `features.json` est tenu à jour à chaque changement, pour qu'un retour à une version sans plugins retrouve le même état.
-- L'ancien `PUT /api/config/modules` reste accepté : pour ces trois modules, il pilote le plugin.
-- Ils ne sont pas mis en avant dans le catalogue (`featured: false`) : ils prouvent le format, la vitrine reste aux extensions d'agents.
-- L'outil MCP `calendar` devient une contribution du plugin Calendrier (même nom pour ne rien casser chez les clients MCP).
-- « Désinstaller » un plugin intégré : il disparaît de l'interface, des routes et des outils ; ses données restent sur le disque. « Réinstaller » demande d'accepter de nouveau ses permissions. L'option « Supprimer aussi les données » (corbeille 30 jours) arrive avec les plugins tiers.
-- Projets, Tâches et Notes restent du cœur (trop liés aux agents), interrupteurs actuels gardés.
+- Ils ne sont plus dans le cœur : dépôts publics `getnoyau/noyau-groceries`, `getnoyau/noyau-budget`, `getnoyau/noyau-calendar` (AGPL-3.0-only), installés depuis Administration > Plugins > Catalogue. Inactifs par défaut.
+- Tant que le plugin n'est pas installé, les anciennes routes (`/api/calendar`, `/api/groceries`, `/api/mobile/groceries`, `/api/finance/*`) et l'outil MCP répondent 404. Installé, le relais hérité (`LEGACY_MODULES`) les transmet au plugin : les clients existants continuent de marcher.
+- Les anciens identifiants de vue (`calendar`, `groceries`, `finances`, `finance-*`) ouvrent la page du plugin qui les déclare en alias.
+- Le cœur ne garde que des points d'extension génériques, chacun derrière une permission : `secrets:account`, `returns` (retour d'un site tiers, voir `docs/plugins-guide.md`), `ai:complete`, `notifications`, `storage:*`, `network:*`.
+- Projets, Tâches et Notes restent du cœur (trop liés aux agents).
 
 ## Gestionnaire (Administration > Plugins)
 

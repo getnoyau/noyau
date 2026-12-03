@@ -152,7 +152,6 @@ export function ShellSidebar({ sessions, projects = [], activeId, view, onOpen, 
     moduleEnabled("todos") && { id: "todos", label: tr("Tâches"), icon: <span aria-hidden="true"><AppIcon name="task" size={16}/></span>, extra: todoUnread > 0 ? <b className="nav-badge" title={trCount(todoUnread, "{0} changement non lu", "{0} changements non lus")}>{todoUnread > 99 ? "99+" : todoUnread}</b> : null },
     moduleEnabled("notes") && { id: "notes", label: tr("Notes"), icon: <span aria-hidden="true"><AppIcon name="note" size={16}/></span> },
     { id: "shared", label: tr("Partages"), icon: <span aria-hidden="true"><AppIcon name="people" size={16}/></span> },
-    moduleEnabled("budget") && { id: "finances", label: tr("Budget"), icon: <span aria-hidden="true"><AppIcon name="budget" size={16}/></span>, activeViews: ["finances", "finance-transactions", "finance-agent", "finance-modules", "finance-banking"] },
     ...pluginNav.map((item) => ({ id: item.id, label: item.title, icon: <span aria-hidden="true"><PluginGlyph plugin={item.plugin} /></span> })),
   ].filter(Boolean).map((item) => ({ target: item.id, extra: null, activeViews: [item.id], ...item }));
   const arranged = arrangeNav(navItems, navLayout);

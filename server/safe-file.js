@@ -46,6 +46,8 @@ const insideAny = (realRoots, dir) => realRoots.some((root) => root && (root ===
 // Linux: /proc/self/fd/<dir fd>/<name> resolves through the opened directory itself, like openat(2), whatever is renamed meanwhile.
 const PINNED_DIRS = process.platform === "linux" && existsSync("/proc/self/fd");
 
+const EXISTS = Symbol("exists");
+
 // Removes the file this call created when a check failed after the create, but only while the name still points at it.
 async function removeCreated(at, stat) {
   const now = await fs.lstat(at).catch(() => null);
@@ -54,7 +56,7 @@ async function removeCreated(at, stat) {
 
 // Creates `name` with O_EXCL|O_NOFOLLOW inside the checked parent. On Linux the parent is held open and the file created
 // through that descriptor, so a parent swapped for a link never moves the create outside; elsewhere the parent inode is
-// rechecked after the open. Returns { handle, at, confirm, release } or null.
+// rechecked after the open. Returns { handle, at, confirm, release }, EXISTS when the name appeared meanwhile, or null.
 async function createInParent(file, realRoots, mode) {
   const parent = await fs.realpath(path.dirname(file)).catch(() => null);
   if (!parent || !insideAny(realRoots, parent)) return null;
@@ -68,15 +70,15 @@ async function createInParent(file, realRoots, mode) {
     const release = () => dir.close().catch(() => {});
     if (!(await stillInside())) { await release(); return null; }
     await writeRaceHooks.afterParentCheck?.(file);
-    const handle = await fs.open(path.join(pinned, name), flags, mode).catch(() => null);
-    if (!handle) { await release(); return null; }
+    const handle = await fs.open(path.join(pinned, name), flags, mode).catch((error) => (error.code === "EEXIST" ? EXISTS : null));
+    if (!handle || handle === EXISTS) { await release(); return handle; }
     return { handle, at: path.join(pinned, name), confirm: stillInside, release };
   }
   const parentStat = await fs.stat(parent).catch(() => null);
   if (!parentStat?.isDirectory()) return null;
   await writeRaceHooks.afterParentCheck?.(file);
-  const handle = await fs.open(file, flags, mode).catch(() => null);
-  if (!handle) return null;
+  const handle = await fs.open(file, flags, mode).catch((error) => (error.code === "EEXIST" ? EXISTS : null));
+  if (!handle || handle === EXISTS) return handle;
   return { handle, at: file, confirm: async () => sameNode(await fs.stat(path.dirname(file)).catch(() => null), parentStat), release: async () => {} };
 }
 
@@ -91,7 +93,12 @@ export async function writeConfined(file, roots, data, { mode = 0o644 } = {}) {
     const realRoots = await Promise.all(roots.map((root) => fs.realpath(root).catch(() => null)));
     created = await createInParent(file, realRoots, mode);
     if (!created) return false;
-    handle = created.handle;
+    if (created === EXISTS) {
+      // Another writer (or a planted link) took the name: treat it as an existing file, fully checked below.
+      created = null;
+      handle = await fs.open(file, constants.O_WRONLY | NOFOLLOW).catch(() => null);
+      if (!handle) return false;
+    } else handle = created.handle;
   }
   let stat = null;
   try {

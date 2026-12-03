@@ -9,7 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { HOOKS, HOOK_PERMISSION, MANIFEST_FILE, NETWORK_PREFIX, permissionInfo, satisfies, scheduleMs, validateManifest, withFrameImages } from "../shared/plugin-manifest.js";
 import { sanitizeBlocks } from "../shared/plugin-blocks.js";
-import { importCalendarData, importGroceriesData } from "./legacy-plugin-data.js";
+import { importBudgetData, importCalendarData, importGroceriesData } from "./legacy-plugin-data.js";
 import { isPublicAddress, stagePackage } from "./plugin-package.js";
 import { fetchRegistryIndex, registryListing, stageRegistryPlugin, verifyRegistryIndex } from "./plugin-registry.js";
 import { REGISTRY_PUBLIC_KEY } from "./plugin-registry-key.js";
@@ -31,7 +31,7 @@ import { open as openBox, seal } from "./vault.js";
 export const LEGACY_MODULES = {
   "noyau-calendar": { module: "calendar", routes: [/^\/api\/calendar(?:\/|$)/], tools: ["calendar"], prefix: "/api/calendar", toolAliases: { calendar: "calendar" }, importData: importCalendarData },
   "noyau-groceries": { module: "groceries", routes: [/^\/api\/(?:mobile\/)?groceries(?:\/|$)/], tools: [], prefix: "/api/groceries", importData: importGroceriesData },
-  "noyau-budget": { module: "budget", routes: [/^\/api\/finance(?:\/|$)/], tools: [] },
+  "noyau-budget": { module: "budget", routes: [/^\/api\/finance(?:\/|$)/], tools: [], prefix: "/api/finance", importData: importBudgetData },
 };
 
 export const SDK_DIR = fileURLToPath(new URL("../packages/plugin-sdk/", import.meta.url));
@@ -44,6 +44,11 @@ const FRAME_DOCUMENT_MAX = 8 * 1024 * 1024;
 // Same rules as the /plugin-frame/ page, for a document shown from a srcdoc or the device cache: no network at all.
 export const FRAME_DOCUMENT_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'";
 const SHARED_SEGMENT = ".instance";
+const ACCOUNT_SECRET_NAME = /^[a-z0-9][a-z0-9_.-]{0,39}$/;
+const ACCOUNT_SECRET_MAX = 16_000;
+const ACCOUNT_SECRETS = 20;
+const RETURN_STATE_TTL = 10 * 60_000;
+const RETURN_STATES = 5; // pending sign-ins per plugin and account
 const FETCH_MAX = 5 * 1024 * 1024;
 const THUMBNAIL_SOURCE_MAX = 8 * 1024 * 1024;
 const SCHEDULE_TICK = 60_000;
@@ -80,6 +85,7 @@ export class PluginService {
   constructor({ pluginsDir, dataDir, version, legacyModules = () => ({}), onLegacyChange = async () => {}, noyauApi = null, notify = async () => {}, adminIds = () => [], primaryProfileId = () => null, runtime = null, sdkDir = SDK_DIR, pinnedFetch = pinnedHttpsRequest, lookup = (host) => dns.lookup(host, { all: true }), clock = () => Date.now(), audit = async () => {}, registry = {}, videoReader = readVideo, capture = capturePage, aiComplete = null }) {
     Object.assign(this, { pluginsDir, dataDir, version, legacyModules, onLegacyChange, noyauApi, notify, adminIds, primaryProfileId, sdkDir, pinnedFetch, lookup, clock, audit, videoReader, capture, aiComplete });
     this.robots = new Map();
+    this.returnStates = new Map();
     this.budgets = new Map();
     this.capturing = false;
     this.registry = { fetchIndex: fetchRegistryIndex, publicKey: REGISTRY_PUBLIC_KEY, stage: stagePackage, ...registry };
@@ -214,10 +220,14 @@ export class PluginService {
   async importLegacyData(id) {
     const legacy = LEGACY_MODULES[id];
     if (!legacy?.importData || this.state(id)?.legacyImported) return false;
-    const { shared = {}, accounts = {}, devices = [], files = [] } = await legacy.importData({ dataDir: this.dataDir, primaryProfileId: this.primaryProfileId() }) || {};
+    const { shared = {}, accounts = {}, secrets = {}, devices = [], files = [] } = await legacy.importData({ dataDir: this.dataDir, primaryProfileId: this.primaryProfileId() }) || {};
     const write = (segment, values) => this.writeStorage(id, segment, (data) => { for (const [key, value] of Object.entries(values)) if (!(storageKey(key) in data)) data[storageKey(key)] = value; });
     if (Object.keys(shared).length) await write(SHARED_SEGMENT, shared);
     for (const [profileId, values] of Object.entries(accounts)) if (Object.keys(values || {}).length) await write(profileId, values);
+    // Keys and tokens are sealed on the way in: they never land in clear in the plugin's storage.
+    for (const [profileId, values] of Object.entries(secrets)) {
+      for (const [name, value] of Object.entries(values || {})) if (typeof value === "string" && value) await this.writeAccountSecret(id, profileId, name, value);
+    }
     if (devices.length) await this.devices.importHashes(id, devices);
     // Kept beside, renamed: a later uninstall with purge does not bring the old data back on the next install.
     for (const file of files) await fs.rename(file, `${file}.imported`).catch(() => {});
@@ -232,6 +242,39 @@ export class PluginService {
       if (pathname === legacy.prefix || pathname.startsWith(`${legacy.prefix}/`)) return { id, path: pathname.slice(legacy.prefix.length) || "/" };
     }
     return null;
+  }
+
+  // Return from a third-party site (bank, OAuth) to one of the GET routes the plugin declared in contributes.returns.
+  returnRoute(id, routePath) {
+    const manifest = this.entry(id)?.manifest;
+    if (!this.active(id) || !manifest?.permissions?.includes("returns") || !this.granted(id).includes("returns") || !manifest.contributes?.returns?.includes(routePath)) return null;
+    return `/api/plugins/${id}/routes${routePath}`;
+  }
+
+  // ctx.returns.state(): a one-time state for the calling account, sent to the third party and expected back on return.
+  // Kept in memory only: a restart within the 10 minutes just asks the user to start the sign-in again.
+  newReturnState(pluginId, profileId) {
+    this.need(pluginId, "returns");
+    if (!profileId) throw fail("Pas de compte dans une tâche de fond : pas de retour de site tiers.", 400);
+    const now = this.clock();
+    for (const [state, item] of this.returnStates) if (item.expires <= now) this.returnStates.delete(state);
+    const own = [...this.returnStates].filter(([, item]) => item.pluginId === pluginId && item.profileId === profileId);
+    if (own.length >= RETURN_STATES) this.returnStates.delete(own[0][0]);
+    const state = crypto.randomBytes(32).toString("base64url");
+    this.returnStates.set(state, { pluginId, profileId, expires: now + RETURN_STATE_TTL });
+    return state;
+  }
+
+  // A declared return route runs only with a state this account received from ctx.returns.state(): used once, 10 minutes.
+  // Without it, any site could send a signed-in user there and attach the attacker's bank or OAuth account to theirs.
+  claimReturnState(id, method, routePath, query, profileId) {
+    if (String(method || "GET").toUpperCase() !== "GET" || !this.entry(id)?.manifest?.contributes?.returns?.includes(routePath)) return;
+    const state = typeof query?.state === "string" ? query.state : "";
+    const item = state ? this.returnStates.get(state) : null;
+    if (item) this.returnStates.delete(state);
+    if (!item || item.expires <= this.clock() || item.pluginId !== id || !profileId || item.profileId !== profileId) {
+      throw fail("Retour refusé : lien expiré, déjà utilisé ou ouvert depuis un autre compte. Relancez la connexion.", 403, "return-state");
+    }
   }
 
   // Former MCP tool name → the plugin tool that replaced it.
@@ -465,6 +508,7 @@ export class PluginService {
     this.require(id);
     const current = this.state(id);
     if (!current?.installed) throw fail("Plugin non installé.", 409);
+    await this.purgeAccountSecrets(id);
     if (this.bundled.has(id)) {
       await this.store.set(id, { ...current, installed: false, enabled: false, granted: [], updatedAt: now() });
       await this.syncLegacy(id);
@@ -592,6 +636,7 @@ export class PluginService {
     if (kind === "view" && !(manifest.contributes.views || []).some((view) => view.id === name && view.kind === "blocks")) throw fail("Vue inconnue.", 404);
     if (kind === "widget" && !(manifest.contributes.widgets || []).some((widget) => widget.id === name)) throw fail("Widget inconnu.", 404);
     if (kind === "offline" && !(manifest.contributes.offline?.collections || []).some((collection) => collection.name === name)) throw fail("Collection hors ligne inconnue.", 404);
+    if (kind === "route") this.claimReturnState(id, input?.method, input?.path, input?.query, profileId);
     const plugin = { id, version: manifest.version, codeDir: dir, entry: path.join(dir, manifest.server) };
     try {
       const result = await this.runtime.invoke(plugin, kind, name, input, { pluginId: id, profileId, admin: admin === true, settings: this.settingValues(id), ...(device ? { device } : {}) });
@@ -814,6 +859,8 @@ export class PluginService {
         const box = setting ? this.state(pluginId)?.secrets?.[setting.key] : null;
         return box ? openBox(await this.secretKey(), box) : null;
       }
+      case "accountSecrets.get": case "accountSecrets.set": case "accountSecrets.delete": return this.accountSecret(pluginId, profileId, method.slice(15), params);
+      case "returns.state": return this.newReturnState(pluginId, profileId);
       case "fetch": return this.relayFetch(pluginId, params);
       case "media.thumbnail": this.need(pluginId, "media:thumbnail"); return this.thumbnail(pluginId, params);
       case "web.read": this.need(pluginId, "web:read"); return this.webRead(pluginId, params);
@@ -824,6 +871,54 @@ export class PluginService {
       case "noyau": return this.noyauCall(pluginId, profileId, params);
       default: throw fail(`Appel inconnu : ${method}.`);
     }
+  }
+
+  // secrets:account : one file per account beside its storage, values sealed with the plugins key; never exported.
+  accountSecretsFile(pluginId, profileId) { return this.dir("data", pluginId, safeSegment(profileId), "secrets.json"); }
+
+  // Import path: same file and sealing as ctx.accountSecrets.set, without the permission check of a plugin call.
+  async writeAccountSecret(pluginId, profileId, name, value) {
+    const file = this.accountSecretsFile(pluginId, profileId);
+    let boxes = {};
+    try { boxes = JSON.parse(await fs.readFile(file, "utf8")) || {}; } catch {}
+    if (boxes[name]) return;
+    boxes[name] = seal(await this.secretKey(), value);
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(`${file}.tmp`, JSON.stringify(boxes), { mode: 0o600 });
+    await fs.rename(`${file}.tmp`, file);
+  }
+
+  // Uninstalling forgets every account's secrets, even when the rest of the data is kept or sent to the trash.
+  async purgeAccountSecrets(pluginId) {
+    const root = this.dir("data", pluginId);
+    const accounts = await fs.readdir(root, { withFileTypes: true }).catch(() => []);
+    await Promise.all(accounts.filter((entry) => entry.isDirectory()).map((entry) => fs.rm(path.join(root, entry.name, "secrets.json"), { force: true })));
+  }
+
+  async accountSecret(pluginId, profileId, op, { name, value } = {}) {
+    this.need(pluginId, "secrets:account");
+    if (!profileId) throw fail("Pas de compte dans une tâche de fond : pas de secret de compte.", 400);
+    if (typeof name !== "string" || !ACCOUNT_SECRET_NAME.test(name)) throw fail("Nom de secret invalide.", 400);
+    if (op === "set" && (typeof value !== "string" || !value || value.length > ACCOUNT_SECRET_MAX)) throw fail(`Secret invalide : texte de 1 à ${ACCOUNT_SECRET_MAX} caractères.`, 400);
+    const file = this.accountSecretsFile(pluginId, profileId);
+    const key = `${pluginId}/${profileId}/secrets`;
+    const run = async () => {
+      let boxes = {};
+      try { boxes = JSON.parse(await fs.readFile(file, "utf8")) || {}; } catch {}
+      if (op === "get") return boxes[name] ? openBox(await this.secretKey(), boxes[name]) : null;
+      if (op === "set") {
+        if (!boxes[name] && Object.keys(boxes).length >= ACCOUNT_SECRETS) throw fail(`${ACCOUNT_SECRETS} secrets au plus par compte.`, 413);
+        boxes[name] = seal(await this.secretKey(), value);
+      } else delete boxes[name];
+      await fs.mkdir(path.dirname(file), { recursive: true });
+      await fs.writeFile(`${file}.tmp`, JSON.stringify(boxes), { mode: 0o600 });
+      await fs.rename(`${file}.tmp`, file);
+      return null;
+    };
+    if (op === "get") return run();
+    const next = (this.writes.get(key) || Promise.resolve()).catch(() => {}).then(run);
+    this.writes.set(key, next);
+    return next;
   }
 
   storageFile(pluginId, profileId) { return this.dir("data", pluginId, profileId === SHARED_SEGMENT ? SHARED_SEGMENT : safeSegment(profileId), "storage.json"); }

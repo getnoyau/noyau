@@ -26,9 +26,11 @@ export const PERMISSIONS = {
   "storage:large": { label: "Stocker jusqu'à 50 Mo de données par compte", risk: "low" },
   "storage:shared": { label: "Garder des données communes à tous les comptes de l'instance", risk: "medium" },
   "storage:device": { label: "Garder jusqu'à 5 Mo de données en cache sur l'appareil", risk: "low" },
+  "secrets:account": { label: "Garder des secrets propres à chaque compte (clés, jetons) : chiffrés par Noyau, isolés par plugin et par compte, effacés à la désinstallation, jamais exportés", risk: "high" },
   sharing: { label: "Ouvrir le dialogue de partage (liste des comptes de l'instance)", risk: "medium" },
   schedules: { label: "Lancer des tâches de fond périodiques", risk: "low" },
   devices: { label: "Associer des appareils par jeton révocable, qui ouvrent sans session les routes choisies", risk: "high" },
+  returns: { label: "Recevoir le retour d'un site tiers (banque, connexion OAuth) sur les routes GET choisies, au nom du compte connecté", risk: "medium" },
   "media:thumbnail": { label: "Créer des vignettes d'images téléchargées depuis ses hôtes réseau", risk: "low" },
   "media:video": { label: "Lire titre, description et sous-titres de vidéos publiques (YouTube, TikTok, Instagram) de ses hôtes réseau", risk: "medium" },
   "web:read": { label: "Lire le texte de n'importe quelle page web publique (robots.txt respecté)", risk: "medium" },
@@ -50,7 +52,7 @@ export function withFrameImages(policy, permissions) {
 // Text types a plugin may hand over as a file (route replies, noyau:download with content).
 export const TEXT_FILE_TYPES = ["text/plain", "text/calendar", "text/csv", "text/markdown"];
 
-export const CONTRIBUTION_KINDS = ["tools", "views", "widgets", "panels", "commands", "slashCommands", "composer", "threadItems", "automations", "settings", "agents", "themes", "offline", "schedules", "devices"];
+export const CONTRIBUTION_KINDS = ["tools", "views", "widgets", "panels", "commands", "slashCommands", "composer", "threadItems", "automations", "settings", "agents", "themes", "offline", "schedules", "devices", "returns"];
 export const HOOKS = ["agent.create.before", "agent.open.before", "agent.turn.after", "agent.permission.before", "agent.close.after", "thread.archive.after"];
 export const HOOK_PERMISSION = { "agent.create.before": "agents:configure", "agent.open.before": "agents:configure", "agent.turn.after": "threads:send", "agent.permission.before": "agents:approve", "agent.close.after": "threads:read", "thread.archive.after": "threads:read" };
 const SETTING_TYPES = ["text", "number", "boolean", "time", "select", "secret"];
@@ -214,6 +216,7 @@ function validateContributes(input, errors, warnings) {
   if (input.offline !== undefined) out.offline = validateOffline(input.offline, out, errors);
   if (input.schedules !== undefined) out.schedules = validateSchedules(input.schedules, errors);
   if (input.devices !== undefined) out.devices = validateDevices(input.devices, errors);
+  if (input.returns !== undefined) out.returns = validateReturns(input.returns, errors);
   for (const key of ["composer", "threadItems", "automations", "themes"]) if (input[key] !== undefined) out[key] = input[key];
   for (const key of Object.keys(out)) if (Array.isArray(out[key]) && !out[key].length && input[key] === undefined) delete out[key];
   return out;
@@ -283,6 +286,19 @@ function validateDevices(input, errors) {
   return { routes, ...(text(input.label, 60) ? { label: input.label.trim() } : {}) };
 }
 
+// contributes.returns : routes GET où un site tiers renvoie le navigateur (retour bancaire, OAuth), ex. « /oauth/callback ».
+const RETURN_ROUTE = /^(\/[a-zA-Z0-9._~-]+)+$/;
+function validateReturns(input, errors) {
+  const list = Array.isArray(input) ? input : [];
+  if (!list.length || list.length > 5) errors.push("contributes.returns doit lister 1 à 5 routes GET (ex. « /oauth/callback »).");
+  const routes = [];
+  for (const item of list.slice(0, 5)) {
+    if (typeof item !== "string" || !RETURN_ROUTE.test(item) || item.split("/").some((part) => part === "." || part === "..")) errors.push(`contributes.returns : « ${item} » invalide (chemin GET fixe, ex. /oauth/callback).`);
+    else if (!routes.includes(item)) routes.push(item);
+  }
+  return routes;
+}
+
 // Renvoie { ok, errors, warnings, manifest } ; manifest est la version nettoyée, à n'utiliser que si ok.
 // official: package from the signed Noyau catalogue, hosted under the getnoyau organisation, so the reserved prefix is allowed.
 export function validateManifest(input, { bundled = false, official = false } = {}) {
@@ -320,7 +336,8 @@ export function validateManifest(input, { bundled = false, official = false } = 
   if (!server && !bundled && (contributes.offline?.collections?.length || contributes.offline?.actions?.length || contributes.offline?.routes?.length)) errors.push("Les actions et collections hors ligne demandent un point d'entrée server.");
   if (contributes.schedules?.length && !(permissions || []).includes("schedules")) errors.push("Déclarer des tâches de fond demande la permission schedules.");
   if (contributes.devices && !(permissions || []).includes("devices")) errors.push("Ouvrir des routes aux appareils demande la permission devices.");
-  if (!server && !bundled && (contributes.schedules?.length || contributes.devices)) errors.push("Tâches de fond et routes d'appareils demandent un point d'entrée server.");
+  if (contributes.returns && !(permissions || []).includes("returns")) errors.push("Recevoir le retour d'un site tiers demande la permission returns.");
+  if (!server && !bundled && (contributes.schedules?.length || contributes.devices || contributes.returns)) errors.push("Tâches de fond, routes d'appareils et routes de retour demandent un point d'entrée server.");
   if (!bundled && contributes.views?.some((view) => view.kind === "builtin")) errors.push("Les vues builtin sont réservées aux plugins intégrés.");
   const manifest = errors.length ? null : {
     manifestVersion: MANIFEST_VERSION, id, name, version: input.version.trim(), description, author, license,

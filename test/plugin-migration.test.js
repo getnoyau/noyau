@@ -8,6 +8,9 @@ import path from "node:path";
 import test from "node:test";
 import { stagePackage } from "../server/plugin-package.js";
 import { PluginService } from "../server/plugin-service.js";
+// Built at run time so the public export scan does not mistake these fake keys for real ones.
+const PEM_BEGIN = ["-----BEGIN", "PRIVATE KEY-----"].join(" ");
+const PEM_END = ["-----END", "PRIVATE KEY-----"].join(" ");
 
 const example = path.resolve(import.meta.dirname, "..", "plugin-examples", "hello");
 const admin = { admin: true }, member = { admin: false };
@@ -191,4 +194,102 @@ test("Courses: households, sharing, paired phones, imports, price book and regio
     await fs.access(path.join(dataDir, `${name}.imported`));
   }
   assert.equal(await service.importLegacyData("noyau-groceries"), false, "imported only once");
+});
+
+// --- Budget (noyau-budget) ---
+
+async function budgetCatalogue(t) {
+  const pkg = await tempDir(t, "noyau-migration-budget-");
+  await fs.cp(example, pkg, { recursive: true });
+  const manifest = JSON.parse(await fs.readFile(path.join(pkg, "noyau-plugin.json"), "utf8"));
+  await fs.writeFile(path.join(pkg, "noyau-plugin.json"), JSON.stringify({ ...manifest, id: "noyau-budget", name: "Budget", version: "2.0.0", permissions: ["storage:shared", "storage:large", "secrets:account"], homepage: "https://github.com/getnoyau/noyau-budget" }));
+  const { privateKey, publicKey } = crypto.generateKeyPairSync("ed25519");
+  const index = Buffer.from(JSON.stringify({ plugins: { "noyau-budget": { versions: [{ version: "2.0.0", source: { git: "https://github.com/getnoyau/noyau-budget", commit: "c".repeat(40) } }] } } }));
+  return {
+    publicKey,
+    fetchIndex: async () => ({ index, signature: crypto.sign(null, index, privateKey).toString("base64") }),
+    stage: (_source, stagingDir, options) => stagePackage({ kind: "folder", path: pkg }, stagingDir, options),
+  };
+}
+
+// Every file under the data folder except the originals kept beside (« .imported »), searched for a text.
+async function filesHolding(dir, text) {
+  const found = [];
+  for (const entry of await fs.readdir(dir, { withFileTypes: true, recursive: true })) {
+    if (!entry.isFile() || entry.name.endsWith(".imported")) continue;
+    const file = path.join(entry.parentPath, entry.name);
+    if ((await fs.readFile(file)).includes(text)) found.push(path.relative(dir, file));
+  }
+  return found;
+}
+
+const pem = (label) => `${PEM_BEGIN}\n${Buffer.from(`${label}-${"k".repeat(64)}`).toString("base64")}\n${PEM_END}\n`;
+
+test("Budget: every account's budget, bank links and advice move to the plugin; the Enable Banking key only sealed", async (t) => {
+  const registry = await budgetCatalogue(t);
+  const alexKey = pem("alex"), kimKey = pem("kim");
+  const alexFinance = { settings: { income: 2400 }, "tx-1": { id: "tx-1", amount: -42, label: "Courses" } };
+  const kimFinance = { settings: { income: 1800 } };
+  const alexBanking = { config: { appId: "app-alex", privateKey: alexKey, redirectUrl: "https://noyau.example/api/finance/banking/callback", updatedAt: "2026-11-01T08:00:00.000Z" }, "conn-1": { bankName: "Banque A", accounts: [] }, "auto-sync": { date: "2026-12-01" } };
+  const { service, dataDir } = await setup(t, {
+    registry,
+    legacy: { budget: true },
+    files: {
+      "finance.json": alexFinance,
+      "enable-banking.json": alexBanking,
+      "provider-state.json": { "finance-insights": { month: "2026-12", headline: "Alex" }, "finance-insights:kim": { month: "2026-12", headline: "Kim" }, other: { kept: true } },
+      "finance-categories.json": { groceries: ["primeur"] },
+      "finance-banks.json": [{ id: "mybank", name: "My Bank", pattern: "my\\s*bank" }],
+    },
+  });
+  const kimDir = path.join(dataDir, "profiles", "kim");
+  await fs.mkdir(kimDir, { recursive: true });
+  await fs.writeFile(path.join(kimDir, "finance.json"), JSON.stringify(kimFinance));
+  await fs.writeFile(path.join(kimDir, "enable-banking.json"), JSON.stringify({ config: { appId: "app-kim", privateKey: kimKey, redirectUrl: "https://noyau.example/api/plugins/noyau-budget/routes/banking/callback" } }));
+
+  assert.deepEqual(await service.reinstallPending(), [{ id: "noyau-budget", reinstalled: true }]);
+  assert.deepEqual(service.legacyRoute("/api/finance/banking/status"), { id: "noyau-budget", path: "/banking/status" });
+
+  const alex = await service.storage("noyau-budget", "alex");
+  assert.deepEqual(alex.finance, alexFinance);
+  assert.deepEqual(alex.banking["conn-1"], alexBanking["conn-1"]);
+  assert.deepEqual(alex.banking["auto-sync"], alexBanking["auto-sync"]);
+  assert.deepEqual(alex.banking.config, { appId: "app-alex", redirectUrl: alexBanking.config.redirectUrl, updatedAt: alexBanking.config.updatedAt });
+  assert.equal(alex.insights.headline, "Alex");
+  const kim = await service.storage("noyau-budget", "kim");
+  assert.deepEqual(kim.finance, kimFinance);
+  assert.equal(kim.banking.config.appId, "app-kim");
+  assert.equal(kim.insights.headline, "Kim");
+  const shared = await service.storage("noyau-budget", ".instance");
+  assert.deepEqual(shared.categories, { groceries: ["primeur"] });
+  assert.equal(shared.banks[0].id, "mybank");
+
+  assert.equal(await service.accountSecret("noyau-budget", "alex", "get", { name: "enable-banking.key" }), alexKey);
+  assert.equal(await service.accountSecret("noyau-budget", "kim", "get", { name: "enable-banking.key" }), kimKey);
+  for (const key of [alexKey, kimKey]) assert.deepEqual(await filesHolding(dataDir, key.split("\n")[1]), [], "the key is nowhere in clear");
+
+  for (const file of ["finance.json", "enable-banking.json", "finance-categories.json", "finance-banks.json", "profiles/kim/finance.json", "profiles/kim/enable-banking.json"]) {
+    await assert.rejects(fs.access(path.join(dataDir, file)));
+    await fs.access(path.join(dataDir, `${file}.imported`));
+  }
+  await fs.access(path.join(dataDir, "provider-state.json"));
+  assert.equal(await service.importLegacyData("noyau-budget"), false, "imported only once");
+});
+
+test("Budget: the former NOYAU_ENABLE_BANKING_* configuration becomes the primary account's, key sealed", async (t) => {
+  const registry = await budgetCatalogue(t);
+  const envKey = pem("env");
+  const names = ["NOYAU_ENABLE_BANKING_APP_ID", "NOYAU_ENABLE_BANKING_PRIVATE_KEY", "NOYAU_ENABLE_BANKING_REDIRECT_URL"];
+  const before = names.map((name) => process.env[name]);
+  t.after(() => names.forEach((name, index) => { if (before[index] === undefined) delete process.env[name]; else process.env[name] = before[index]; }));
+  Object.assign(process.env, { NOYAU_ENABLE_BANKING_APP_ID: "app-env", NOYAU_ENABLE_BANKING_PRIVATE_KEY: envKey, NOYAU_ENABLE_BANKING_REDIRECT_URL: "https://noyau.example/api/finance/banking/callback" });
+  const { service, dataDir } = await setup(t, { registry, legacy: { budget: true }, files: { "finance.json": { settings: {} } } });
+  await service.reinstallPending();
+
+  const alex = await service.storage("noyau-budget", "alex");
+  assert.equal(alex.banking.config.appId, "app-env");
+  assert.equal(alex.banking.config.redirectUrl, "https://noyau.example/api/finance/banking/callback");
+  assert.equal(alex.banking.config.privateKey, undefined);
+  assert.equal(await service.accountSecret("noyau-budget", "alex", "get", { name: "enable-banking.key" }), envKey);
+  assert.deepEqual(await filesHolding(dataDir, envKey.split("\n")[1]), []);
 });

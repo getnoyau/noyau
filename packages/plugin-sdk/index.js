@@ -38,9 +38,12 @@ export function matchRoute(routes, method, path) {
 // Banc d'essai sans Noyau : stockage en mémoire par compte, réseau et API Noyau simulés, permissions vérifiées comme sur le serveur.
 // thumbnail: fake for ctx.media.thumbnail (url, options) => { dataUrl, … }; device: ctx.device of routes called with { device: true }.
 // video, web, capture, ai: fakes for ctx.media.video(url), ctx.web.read(url), ctx.web.capture(url, options), ctx.ai.complete(options).
-export function testPlugin(definition, { settings = {}, secrets = {}, permissions = [], fetch: fakeFetch = null, noyau = {}, profileId = "test", admin = false, thumbnail = null, video = null, web = null, capture = null, ai = null, device = { id: "device-test", label: "Appareil" } } = {}) {
+// returns: the manifest's contributes.returns; a GET on one of them needs a state from ctx.returns.state() of that account, as on the server.
+export function testPlugin(definition, { settings = {}, secrets = {}, permissions = [], fetch: fakeFetch = null, noyau = {}, profileId = "test", admin = false, thumbnail = null, video = null, web = null, capture = null, ai = null, device = { id: "device-test", label: "Appareil" }, returns = [], now = () => Date.now() } = {}) {
+  const returnStates = new Map();
   const stores = new Map();
   const shared = new Map();
+  const accountSecrets = new Map();
   const store = (profile) => { if (!stores.has(profile)) stores.set(profile, new Map()); return stores.get(profile); };
   const need = (permission) => { if (!permissions.includes(permission)) throw Object.assign(new Error(`Permission ${permission} non accordée.`), { code: "permission-denied" }); };
   const NOYAU = { "notes.list": "notes:read", "notes.create": "notes:write", "todos.list": "todos:read", "projects.list": "projects:read", "threads.list": "threads:read", notify: "notifications" };
@@ -69,6 +72,24 @@ export function testPlugin(definition, { settings = {}, secrets = {}, permission
         list: async () => { need("storage:shared"); return [...shared.keys()]; },
       },
       secrets: { get: async (name) => secrets[name] ?? null },
+      // Sealed by Noyau on the server; here a plain map per account, with the same rules.
+      accountSecrets: {
+        get: async (name) => { need("secrets:account"); own(); return accountSecrets.get(`${profile}\u0001${name}`) ?? null; },
+        set: async (name, value) => {
+          need("secrets:account"); own();
+          if (typeof value !== "string" || !value || value.length > 16_000) throw Object.assign(new Error("Secret invalide : texte de 1 à 16000 caractères."), { statusCode: 400 });
+          accountSecrets.set(`${profile}\u0001${name}`, value); return null;
+        },
+        delete: async (name) => { need("secrets:account"); own(); accountSecrets.delete(`${profile}\u0001${name}`); return null; },
+      },
+      returns: {
+        async state() {
+          need("returns"); own();
+          const state = globalThis.crypto.randomUUID().replace(/-/g, "") + globalThis.crypto.randomUUID().replace(/-/g, "");
+          returnStates.set(state, { profile, expires: now() + 10 * 60_000 });
+          return state;
+        },
+      },
       async fetch(url, init = {}) {
         allowedHost(url);
         if (!fakeFetch) throw new Error("testPlugin : passez { fetch } pour simuler le réseau.");
@@ -137,6 +158,11 @@ export function testPlugin(definition, { settings = {}, secrets = {}, permission
     async route(method, path, { query = {}, body, as = profileId, device: paired = false } = {}) {
       const found = matchRoute(definition.routes, method.toUpperCase(), path);
       if (!found) return { status: 404, body: { error: "Route inconnue." } };
+      if (method.toUpperCase() === "GET" && returns.includes(path)) {
+        const item = returnStates.get(query?.state);
+        returnStates.delete(query?.state);
+        if (!item || item.profile !== as || item.expires <= now()) return { status: 403, body: { error: "Retour refusé : lien expiré, déjà utilisé ou ouvert depuis un autre compte. Relancez la connexion.", code: "return-state" } };
+      }
       const result = await found.handler({ method, path, params: found.params, query, body }, context(as, paired ? { ...device, profileId: as } : null));
       return result && typeof result === "object" && "status" in result && "body" in result ? result : { status: 200, body: result ?? null };
     },

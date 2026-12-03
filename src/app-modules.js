@@ -4,7 +4,7 @@ import { Capacitor } from "@capacitor/core";
 
 // Modules optionnels (Reglages > Modules, .data/features.json ou NOYAU_DISABLED_MODULES).
 const CACHE_KEY = "noyau:modules";
-const ALL_ON = { projects: true, todos: true, notes: true, budget: false };
+const ALL_ON = { projects: true, todos: true, notes: true };
 const listeners = new Set();
 // App native jamais synchronisée : réglages du serveur inconnus, on garde ouverts les modules du mode hors ligne.
 const OFFLINE_NATIVE = { todos: true };
@@ -32,7 +32,6 @@ export function useModules() {
 
 export function viewModule(view) {
   if (!view) return null;
-  if (view === "finances" || view.startsWith("finance-")) return "budget";
   if (view === "map") return "projects";
   return ["projects", "todos", "notes"].includes(view) ? view : null;
 }

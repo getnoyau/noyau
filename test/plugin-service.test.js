@@ -6,7 +6,8 @@ import path from "node:path";
 import test from "node:test";
 import { PluginService } from "../server/plugin-service.js";
 
-const repoPlugins = path.resolve(import.meta.dirname, "..", "plugins");
+// A former built-in module still shipped with the core (none is left in plugins/): the bundled code paths.
+const repoPlugins = path.resolve(import.meta.dirname, "fixtures", "bundled-plugins");
 
 async function setup({ legacy = {}, version = "0.228.1", pluginsDir = repoPlugins } = {}) {
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-plugins-"));

@@ -45,6 +45,7 @@
     "test": "node scripts/run-tests.mjs",
     "test:coverage": "node scripts/run-tests.mjs --experimental-test-coverage --test-coverage-include=server/**/*.js --test-coverage-exclude=server/**/*.test.js --test-coverage-lines=65 server/*.test.js",
     "test:e2e": "playwright test",
+    "check:colors": "node scripts/color-audit.mjs",
     "build:android": "node scripts/build-mobile.mjs android",
     "build:ios": "node scripts/build-mobile.mjs ios",
     "app": "python3 scripts/noyau-app.py"

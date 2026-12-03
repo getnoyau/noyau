@@ -77,6 +77,14 @@ function context(call, input) {
       list: () => host("shared.list"),
     },
     secrets: { get: (name) => host("secrets.get", { name }) },
+    // Secrets of the calling account (permission secrets:account): sealed by Noyau, never in ctx.storage.
+    accountSecrets: {
+      get: (name) => host("accountSecrets.get", { name }),
+      set: (name, value) => host("accountSecrets.set", { name, value }),
+      delete: (name) => host("accountSecrets.delete", { name }),
+    },
+    // Return from a third-party site (permission returns): a one-time state for this account, checked by Noyau on return.
+    returns: { state: () => host("returns.state") },
     async fetch(url, init = {}) {
       const reply = await host("fetch", { url: String(url), method: init.method || "GET", headers: init.headers || {}, body: typeof init.body === "string" ? init.body : init.body == null ? undefined : JSON.stringify(init.body) });
       return new Response(reply.body ?? null, { status: reply.status, headers: reply.headers });

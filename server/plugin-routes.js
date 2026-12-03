@@ -99,10 +99,22 @@ export function pluginRoutes({ service, isAdmin, audit = async () => {} }) {
   return router;
 }
 
+// A GET route may send the browser back to one of the plugin's own views ({ redirect: { view } }, e.g. after a bank's
+// sign-in): Noyau builds the address itself from a declared view id, so a plugin can never redirect elsewhere.
+export function redirectTarget(service, id, reply) {
+  const view = reply?.redirect?.view;
+  if (typeof view !== "string") return null;
+  const declared = service.entry(id)?.manifest?.contributes?.views || [];
+  if (!declared.some((item) => item.id === view)) return null;
+  return `/?view=${encodeURIComponent(`plugin:${id}/${view}`)}`;
+}
+
 // One call to a plugin route: JSON, or a size-limited text reply sent as a sandboxed attachment.
 async function relayRoute(service, request, response, id, routePath, who) {
   try {
     const reply = await service.invoke(id, "route", null, { method: request.method, path: routePath, query: request.query, body: request.body ?? null }, who);
+    const page = request.method === "GET" ? redirectTarget(service, id, reply) : null;
+    if (page) return response.redirect(303, page);
     response.status(Number.isInteger(reply?.status) && reply.status >= 200 && reply.status < 600 ? reply.status : 200);
     const text = textReply(reply);
     if (!text) return response.json(reply?.body ?? null);
@@ -120,6 +132,35 @@ export function legacyPluginRoutes({ service, isAdmin }) {
     const target = service.legacyRoute(request.path);
     if (!target) return next();
     return relayRoute(service, request, response, target.id, target.path, { profileId: request.profile?.id, admin: isAdmin(request) });
+  };
+}
+
+// Return from a third-party site (bank, OAuth), mounted before the session check: the SameSite=Strict session cookie
+// does not come with that cross-site navigation. This page only sends the browser on, same-site, to the plugin route
+// it declared in contributes.returns, which then runs as the signed-in account (or meets the session check).
+// Former module paths (/api/finance/banking/callback) lead to the same route of the plugin that replaced the module.
+const RETURN_PAGE = (target) => `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta http-equiv="refresh" content="0;url=${target}"><title>Noyau</title></head><body style="font-family:system-ui;background:#111;color:#eee;display:grid;place-items:center;height:100vh;margin:0"><p><a style="color:#b8f36b" href="${target}">Retour à Noyau</a></p></body></html>`;
+// Only the query goes on (the fragment never reaches the server), at most 4 KB, with a per-address rate limit.
+export const RETURN_QUERY_MAX = 4096;
+export function pluginReturnRoutes({ service, limit = 30, windowMs = 60_000, now = () => Date.now() }) {
+  const hits = new Map();
+  return (request, response, next) => {
+    if (request.method !== "GET") return next();
+    const own = /^\/api\/plugins\/([a-z0-9][a-z0-9-]*)\/return(\/[^?]*)$/.exec(request.path);
+    const legacy = own ? null : service.legacyRoute(request.path);
+    const route = own ? service.returnRoute(own[1], own[2]) : legacy ? service.returnRoute(legacy.id, legacy.path) : null;
+    if (!route) return own ? response.status(404).json({ error: "Route de retour inconnue." }) : next();
+    const address = request.ip || request.socket?.remoteAddress || "unknown";
+    const time = now();
+    let bucket = hits.get(address);
+    if (!bucket || time - bucket.start > windowMs) { bucket = { start: time, count: 0 }; hits.set(address, bucket); }
+    if (hits.size > 2000) hits.delete(hits.keys().next().value);
+    if (++bucket.count > limit) return response.status(429).set("Retry-After", String(Math.ceil(windowMs / 1000))).json({ error: "Trop de retours. Réessayez dans une minute." });
+    const raw = request.originalUrl.includes("?") ? request.originalUrl.slice(request.originalUrl.indexOf("?") + 1) : "";
+    if (raw.length > RETURN_QUERY_MAX) return response.status(414).json({ error: "Adresse de retour trop longue." });
+    const query = new URLSearchParams(raw).toString();
+    const target = `${route}${query ? `?${query}` : ""}`.replace(/&/g, "&amp;");
+    response.set({ "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'", "Referrer-Policy": "no-referrer" }).type("html").send(RETURN_PAGE(target));
   };
 }
 

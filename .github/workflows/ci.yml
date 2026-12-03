@@ -37,6 +37,7 @@ jobs:
           cache: npm
       - run: npm ci --include=dev
       - run: node scripts/i18n-check.mjs
+      - run: npm run check:colors
       - run: npm audit --audit-level=high --omit=dev
       - run: npm run build
 

@@ -2,7 +2,5 @@
 /* Barre du bas et feuilles : src/mobile/mobile.css. Ici, seulement les retraits des pages historiques sous la barre. */
 @media (max-width: 759px) {
  .page { padding-left: 16px; padding-right: 16px; }
- body:has(.ny-dock:not(.keyboard-hidden):not(.in-thread)) .finance-agent-dock { bottom: calc(64px + env(safe-area-inset-bottom)); }
- body:has(.ny-dock:not(.keyboard-hidden):not(.in-thread)) .has-finance-dock { padding-bottom: calc(185px + env(safe-area-inset-bottom)); }
 }
 .workspace-avatar > .agent-icon, .workspace-project-icon > .agent-icon { width: 100%; height: 100%; border-radius: inherit; }

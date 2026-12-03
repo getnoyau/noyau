@@ -45,7 +45,7 @@ async function mockNative(page, { cached = false, connected = false, biometric =
       const tasks = { todos: [{ id: "todo-demo-123456", text: "Tâche sauvegardée localement", status: "todo", dueDate: today }], folders: [], columns: [] };
       localStorage.setItem(`noyau-cache-${origin}:owner:todos`, JSON.stringify({ value: tasks, at: Date.now() }));
       // Last plugin list seen online: the calendar and Courses plugins declare their pages usable offline.
-      const contributions = { plugins: [{ id: "noyau-calendar", name: "Calendrier", version: "2.0.0", kind: "community", verified: true, permissions: [], views: [{ id: "calendar", title: "Calendrier", kind: "frame", nav: "sidebar", icon: "calendar", aliases: ["calendar"] }], widgets: [], commands: [], slashCommands: [], offline: { views: ["calendar"], actions: [], collections: [] } }, { id: "noyau-groceries", name: "Courses", version: "2.0.0", kind: "community", verified: true, permissions: [], views: [{ id: "groceries", title: "Courses", kind: "frame", nav: "sidebar", icon: "basket", aliases: ["groceries"] }], widgets: [], commands: [], slashCommands: [], offline: { views: ["groceries"], actions: [], collections: ["groceries"] } }] };
+      const contributions = { plugins: [{ id: "noyau-calendar", name: "Calendrier", version: "2.0.0", kind: "community", verified: true, permissions: [], views: [{ id: "calendar", title: "Calendrier", kind: "frame", nav: "sidebar", icon: "calendar", aliases: ["calendar"] }], widgets: [], commands: [], slashCommands: [], offline: { views: ["calendar"], actions: [], collections: [] } }, { id: "noyau-groceries", name: "Courses", version: "2.0.0", kind: "community", verified: true, permissions: [], views: [{ id: "groceries", title: "Courses", kind: "frame", nav: "sidebar", icon: "basket", aliases: ["groceries"] }], widgets: [], commands: [], slashCommands: [], offline: { views: ["groceries"], actions: [], collections: ["groceries"] } }, { id: "noyau-budget", name: "Budget", version: "2.0.0", kind: "community", verified: true, permissions: [], views: [{ id: "finances", title: "Budget", kind: "frame", nav: "sidebar", icon: "budget", aliases: ["finances", "finance-transactions", "finance-agent", "finance-modules", "finance-banking"] }], widgets: [], commands: [], slashCommands: [], offline: { views: ["finances"], actions: [], collections: [] } }] };
       const open = indexedDB.open("noyau-offline", 1);
       open.onupgradeneeded = () => open.result.createObjectStore("kv");
       open.onsuccess = () => { const tx = open.result.transaction("kv", "readwrite"); tx.objectStore("kv").put(contributions, `${origin}:owner|snap|plugins:contributions`); tx.oncomplete = () => open.result.close(); };
@@ -97,6 +97,11 @@ test("saved tasks and offline plugin pages survive offline reload without losing
   await backHome(page).click(); await expect(tile(page, "groceries")).toHaveCount(0);
   await tile(page, "plugin:noyau-groceries/groceries").click();
   await expect(page.locator('[data-plugin-view="plugin:noyau-groceries/groceries"]')).toBeVisible(); await expect(page.locator(".ny-offline-bar-text")).toContainText("Courses");
+  // Budget too: its page opens offline, and no built-in budget tile is left.
+  await backHome(page).click(); await expect(tile(page, "finances")).toHaveCount(0);
+  await expect(tile(page, "plugin:noyau-budget/finances")).toContainText("Ouvrable sur cet appareil");
+  await tile(page, "plugin:noyau-budget/finances").click();
+  await expect(page.locator('[data-plugin-view="plugin:noyau-budget/finances"]')).toBeVisible(); await expect(page.locator(".ny-offline-bar-text")).toContainText("Budget");
   await page.reload(); await expect(home(page).or(backHome(page))).toBeVisible();
   if (await home(page).isVisible()) await tile(page, "todos").click(); else { await backHome(page).click(); await tile(page, "todos").click(); }
   if (await page.getByRole("button", { name: /Toutes les tâches/ }).isVisible()) await page.getByRole("button", { name: /Toutes les tâches/ }).click(); await expect(page.getByText("Tâche sauvegardée localement").first()).toBeVisible();

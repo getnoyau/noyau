@@ -4,7 +4,6 @@
  body:has(.workspace-dock) .sidebar,body:has(.workspace-dock) .menu-backdrop,body:has(.workspace-dock) .topbar,body:has(.workspace-dock) .touch-system-bar { display: none !important; }
  body:has(.workspace-dock) .content,body:has(.workspace-dock) .touch-shell .content { width: 100%; margin-left: 0; padding-top: 0; }
  body:has(.workspace-dock) .dashboard,body:has(.workspace-dock) .projects-page,body:has(.workspace-dock) .todos-page,body:has(.workspace-dock) .finance-page { padding: max(24px,calc(var(--ny-safe-top, env(safe-area-inset-top)) + 16px)) 16px calc(95px + env(safe-area-inset-bottom)); }
- body:has(.workspace-dock) .finance-agent-dock { display: none !important; }
  .mobile-dashboard { display: grid; gap: 28px; max-width: 560px; margin: 0 auto; }
  .dashboard-desktop-details { display: none; }.dashboard-desktop-details.mobile-open { display: block; margin-top: 26px; }
  .mobile-home-welcome { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 8px 2px 0; }.mobile-home-eyebrow,.mobile-home-section-head span { display: block; color: var(--ny-accent); font-size: 10px; letter-spacing: .12em; font-weight: 800; }.mobile-home-welcome h1 { margin: 8px 0; font: 600 30px/1.13 var(--castle-display,system-ui,sans-serif); color: var(--ny-text); }.mobile-home-welcome p { margin: 0; font-size: 13px; color: var(--ny-text-muted); line-height: 1.45; }.mobile-home-welcome > button { flex: none; width: 44px; height: 44px; border: 1px solid #ffffff19; border-radius: 15px; color: var(--ny-accent); background: #ffffff0a; }

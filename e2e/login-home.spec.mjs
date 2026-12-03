@@ -13,7 +13,7 @@ test("ordinary login clears stale Budget and logout/login returns to Accueil", a
     else if (url.pathname === "/api/profiles") body = { profiles: [profile], activeProfileId: profile.id };
     else if (url.pathname === "/api/sessions") body = { sessions: [], quotas: {}, assistants: {} };
     else if (url.pathname === "/api/projects") body = { projects: [] };
-    else if (url.pathname === "/api/config") body = { modules: { budget: true }, setupCompleted: true }; // Budget est désactivé par défaut sur une installation neuve.
+    else if (url.pathname === "/api/config") body = { modules: {}, setupCompleted: true };
     else if (url.pathname === "/api/modules") body = { modules: [], proposals: [] };
     else if (url.pathname === "/api/todos") body = { todos: [], folders: [], columns: [] };
     await route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
@@ -21,7 +21,7 @@ test("ordinary login clears stale Budget and logout/login returns to Accueil", a
   await page.goto("/?view=finances");
   await page.locator("#login-identifier").fill("Test"); await page.locator("#login-password").fill("fixture-password"); await page.getByRole("button", { name: "Se connecter", exact: true }).click();
   await expect(page.locator(".main-nav button.active")).toContainText("Accueil"); await expect(page).not.toHaveURL(/view=finances/);
-  await page.locator(".main-nav button").filter({ hasText: "Budget" }).click(); await expect(page.locator(".main-nav button.active")).toContainText("Budget");
+  await page.locator(".main-nav button").filter({ hasText: "Tâches" }).click(); await expect(page.locator(".main-nav button.active")).toContainText("Tâches");
   await page.getByRole("button", { name: "Compte de Test" }).click(); await page.getByRole("button", { name: "Se déconnecter" }).click();
   await page.locator("#login-identifier").fill("Test"); await page.locator("#login-password").fill("fixture-password"); await page.getByRole("button", { name: "Se connecter", exact: true }).click();
   await expect(page.locator(".main-nav button.active")).toContainText("Accueil");

@@ -31,13 +31,13 @@ import { WebSocketServer } from "ws";
 import { guardSocket, pumpTerminalOutput, startHeartbeat } from "./websocket-guards.js";
 import { SessionStore, flushAllStores, pendingStoreWrites } from "./session-store.js";
 import { SessionsStore } from "./conversation-history.js";
-import { BackgroundTasks, ClientErrorLog, HealthMonitor, lastCrash, recordCrash, requestIdMiddleware } from "./observability.js";
+import { BackgroundTasks, ClientErrorLog, HealthMonitor, lastCrash, logSwallowed, recordCrash, requestIdMiddleware, scrubPrivate, swallow } from "./observability.js";
 import { jsonWriteStats } from "./json-file.js";
 import { InputGate, draftAfterInput } from "./input-gate.js";
 import { resolveModules, sanitizeModules, migratedModules, applyModuleRoles, sanitizeModuleRoles } from "./app-modules.js";
 import { LoginAttempts } from "./login-attempts.js";
 import { PluginService } from "./plugin-service.js";
-import { legacyPluginRoutes, pluginDeviceRoutes, pluginFrameRoute, pluginRoutes } from "./plugin-routes.js";
+import { legacyPluginRoutes, pluginDeviceRoutes, pluginFrameRoute, pluginReturnRoutes, pluginRoutes } from "./plugin-routes.js";
 import { cleanAllowedWidgets } from "../shared/home-widgets.js";
 import { claudeSignInKeys, engineSetupPending } from "./engine-setup.js";
 import { agentsStatus, remoteStatus, reachableLanAddresses, systemStatus, findBinary } from "./setup-status.js";
@@ -97,10 +97,6 @@ import { ModuleService } from "./module-service.js";
 import { createBuildGrant, createProjectFileGrant, iosInstallManifest, verifyBuildGrant, verifyProjectFileGrant } from "./build-grant.js";
 import { KnowledgeService } from "./knowledge-service.js";
 import { normalizeProjectOrder, sortProjects } from "./project-order.js";
-import { FinanceService, setCategoryTerms } from "./finance-service.js";
-import { setBanks } from "./bank-catalog.js";
-import { FinanceAdvisor } from "./finance-advisor.js";
-import { EnableBankingService } from "./enable-banking.js";
 import { agentStatus, withSubagents, paneAgentState } from "./agent-status.js";
 import { newestBinary } from "./command-path.js";
 import { ROOT_FOLDER, TodoService } from "./todo-service.js";
@@ -171,6 +167,9 @@ import { CALLBACK_PATH as ONENOTE_CALLBACK, OneNoteSync, oneNoteSecretKey } from
 import { ObsidianSync } from "./obsidian-sync.js";
 import { RemindersService } from "./reminders.js";
 import { remindersRoutes } from "./reminders-routes.js";
+import { aiWorkerRoutes } from "./routes/ai-workers.js";
+import { storageRoutes } from "./routes/storage.js";
+import { powerRoutes } from "./routes/power.js";
 import { AgentMapService, redact } from "./agent-map.js";
 import { AutonomousAgents } from "./autonomous-agents.js";
 import { AutonomyEstimator, usagePercent } from "./autonomy-estimate.js";
@@ -421,10 +420,6 @@ await plugins.load();
 plugins.startSchedules();
 for (const problem of plugins.problems) console.warn(`Plugin ignoré (${problem.dir}) : ${problem.error}`);
 await projectOrderStore.load();
-const financeStore = new SessionStore(path.join(dataDir, "finance.json"));
-await financeStore.load();
-const bankingStore = new SessionStore(path.join(dataDir, "enable-banking.json"));
-await bankingStore.load();
 const providerState = new SessionStore(path.join(dataDir, "provider-state.json"));
 await providerState.load();
 const claudeAccountsStore = new SessionStore(path.join(dataDir, "claude-accounts.json"));
@@ -721,21 +716,6 @@ const moduleService = new ModuleService({
   },
 });
 const knowledgeService = new KnowledgeService({ configStore: knowledgeConfigStore });
-setCategoryTerms(await fs.readFile(path.join(dataDir, "finance-categories.json"), "utf8").then(JSON.parse).catch(() => ({})));
-setBanks(await fs.readFile(path.join(dataDir, "finance-banks.json"), "utf8").then(JSON.parse).catch(() => []));
-const financeService = new FinanceService({
-  store: financeStore,
-});
-await financeService.migrateLegacyModules();
-const environmentBankingConfig = process.env.NOYAU_ENABLE_BANKING_APP_ID && process.env.NOYAU_ENABLE_BANKING_PRIVATE_KEY && process.env.NOYAU_ENABLE_BANKING_REDIRECT_URL
-  ? {
-      appId: process.env.NOYAU_ENABLE_BANKING_APP_ID,
-      privateKey: process.env.NOYAU_ENABLE_BANKING_PRIVATE_KEY,
-      redirectUrl: process.env.NOYAU_ENABLE_BANKING_REDIRECT_URL,
-    }
-  : null;
-const enableBanking = new EnableBankingService({ store: bankingStore, finance: financeService, environmentConfig: environmentBankingConfig });
-financeService.setAggregatorConfigured(enableBanking.configured());
 const codexBinary = process.env.CODEX_BIN || (await newestBinary("codex"));
 const claudeBinary = process.env.CLAUDE_BIN || (await newestBinary("claude"));
 claudeAccounts.binary = claudeBinary;
@@ -1020,13 +1000,6 @@ const restoreResult = await tmux.restorePersisted();
 if (restorePlan.migrated || restoreResult.restored.length || restoreResult.failed.length) {
   console.log(`Restauration agents: ${restoreResult.restored.length} repris, ${restoreResult.failed.length} échecs, ${restorePlan.migrated} états initialisés.`);
 }
-// Quota du compte: on envoie l'agent finances vers le fournisseur qui peut encore repondre.
-function providerRemaining(quota) {
-  const values = [quota?.fiveHour?.remainingPercent, quota?.sevenDay?.remainingPercent, ...(quota?.windows || []).map(({ remainingPercent }) => remainingPercent)]
-    .filter((value) => Number.isFinite(value));
-  return values.length ? Math.min(...values) : null;
-}
-
 const localLlm = new LocalLlm({ dataDir });
 void localLlm.reapOrphans().then((count) => { if (count) console.log(`[modèle local] ${count} copie(s) orpheline(s) arrêtée(s)`); });
 void reapTmuxClients().then((count) => { if (count) console.log(`[terminal] ${count} client(s) tmux orphelin(s) fermé(s)`); });
@@ -1041,20 +1014,13 @@ for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, async () => {
 const contextAudit = new ContextAudit({ localLlm });
 // Le catalogue de la derniere analyse: on n'applique que ce qui a ete montre a l'ecran.
 const auditCatalog = new Map();
-const financeAdvisor = new FinanceAdvisor({ binary: codexBinary, claudeBinary, antigravityBinary: installedAssistants.antigravity ? antigravityBinary : null, cwd: root });
 const todoTriage = new TodoTriage({ localLlm });
 backgroundTasks.define("todo-triage", { label: "Tri des tâches", baseMs: 60_000, maxMs: 30 * 60_000 }).define("memory-backup", { label: "Sauvegarde des mémoires" });
 const textCorrector = new TextCorrector({ localLlm });
 const profileRuntimes = new Map();
 
-function configureFinanceRuntime(profileId, runtime) {
-  runtime.financeService.setAdvisor(({ message, month, action }) => financeAdvisor.answer({ message, month, action, payload: financePayload(profileId, month), history: runtime.financeService.agentHistory() }));
-  runtime.financeService.setClassifier((groups, categories) => financeAdvisor.classify(groups, categories));
-}
-
-const primaryRuntime = { profileId: primaryProfileId, financeService, enableBanking, todoService };
+const primaryRuntime = { profileId: primaryProfileId, todoService };
 profileRuntimes.set(primaryProfileId, primaryRuntime);
-configureFinanceRuntime(primaryProfileId, primaryRuntime);
 
 async function ensureProfileRuntime(profileId) {
   const known = profileRuntimes.get(profileId);
@@ -1063,21 +1029,11 @@ async function ensureProfileRuntime(profileId) {
   if (!profile) throw new Error("Profil introuvable.");
   const profileDir = path.join(dataDir, "profiles", profileId);
   await fs.mkdir(profileDir, { recursive: true, mode: 0o700 });
-  const scopedFinanceStore = new SessionStore(path.join(profileDir, "finance.json"));
-  const scopedBankingStore = new SessionStore(path.join(profileDir, "enable-banking.json"));
-  await Promise.all([scopedFinanceStore.load(), scopedBankingStore.load()]);
-  const scopedFinance = new FinanceService({ store: scopedFinanceStore });
-  await scopedFinance.migrateLegacyModules();
-  const scopedBanking = new EnableBankingService({ store: scopedBankingStore, finance: scopedFinance });
-  scopedFinance.setAggregatorConfigured(scopedBanking.configured());
   const runtime = {
     profileId,
-    financeService: scopedFinance,
-    enableBanking: scopedBanking,
     todoService: new TodoService({ file: profile.todoFile, mountUri: profile.todoMountUri }),
   };
   profileRuntimes.set(profileId, runtime);
-  configureFinanceRuntime(profileId, runtime);
   return runtime;
 }
 
@@ -1477,80 +1433,6 @@ const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024;
 const fileUpload = multer({
   limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 },
 });
-
-const AUTO_SYNC_KEY = "auto-sync";
-
-function parisNow(date = new Date()) {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" })
-      .formatToParts(date)
-      .map(({ type, value }) => [type, value]),
-  );
-  return { date: `${parts.year}-${parts.month}-${parts.day}`, hour: Number(parts.hour) };
-}
-
-function currentMonthParis() {
-  const parts = Object.fromEntries(new Intl.DateTimeFormat("en", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit" }).formatToParts(new Date()).map(({ type, value }) => [type, value]));
-  return `${parts.year}-${parts.month}`;
-}
-
-const SAVINGS_ACCOUNT = /livret|\blep\b|\bldds?\b|\bpel\b|\bcel\b|epargne|épargne/i;
-const INVESTED_ACCOUNT = /\bpea\b|assurance vie|compte titres|\btitres\b|bourse|\bper\b/i;
-
-function financePayload(profileId, month = currentMonthParis()) {
-  const runtime = profileRuntimes.get(profileId);
-  if (!runtime) throw new Error("Profil finances indisponible.");
-  const payload = runtime.financeService.payload(month);
-  const status = runtime.enableBanking.status();
-  const currentAccounts = status.connections.flatMap((connection) => connection.accounts
-    .filter((account) => Number.isFinite(account.balance) && account.balanceType !== "OTHR" && !/carte|livret|\blep\b|\bpea\b|epargne|assurance vie|compte titres/i.test(account.name))
-    .map((account) => ({ bank: connection.bankName, name: account.name, balance: account.balance, currency: account.currency, balanceAt: account.balanceAt })));
-  const currentCash = Math.round(currentAccounts.reduce((total, account) => total + account.balance, 0) * 100) / 100;
-  // Les livrets et placements suivent les soldes reels: un virement vers le LEP se voit sans saisie manuelle.
-  const savingsAccounts = status.connections.flatMap((connection) => connection.accounts
-    .filter((account) => Number.isFinite(account.balance) && account.balanceType !== "OTHR" && (SAVINGS_ACCOUNT.test(account.name) || INVESTED_ACCOUNT.test(account.name)))
-    .map((account) => ({
-      id: `bank-${connection.bankName}-${account.name}`.replace(/\s+/g, "-").toLowerCase(),
-      name: account.name,
-      institution: connection.bankName,
-      amount: account.balance,
-      bucket: INVESTED_ACCOUNT.test(account.name) ? "invested" : "liquid",
-      balanceAt: account.balanceAt,
-      source: "banque",
-    })));
-  const bankAssets = {
-    liquid: Math.round(savingsAccounts.filter(({ bucket }) => bucket === "liquid").reduce((total, account) => total + account.amount, 0) * 100) / 100,
-    invested: Math.round(savingsAccounts.filter(({ bucket }) => bucket === "invested").reduce((total, account) => total + account.amount, 0) * 100) / 100,
-  };
-  const manualAssets = payload.summary.assets.entries.filter((asset) => !savingsAccounts.some((account) => account.name.toLowerCase() === asset.name.toLowerCase()));
-  const assetEntries = [...savingsAccounts, ...manualAssets];
-  const assets = savingsAccounts.length
-    ? {
-        liquid: Math.round((bankAssets.liquid + manualAssets.filter(({ bucket }) => bucket === "liquid").reduce((total, asset) => total + asset.amount, 0)) * 100) / 100,
-        invested: Math.round((bankAssets.invested + manualAssets.filter(({ bucket }) => bucket === "invested").reduce((total, asset) => total + asset.amount, 0)) * 100) / 100,
-        total: Math.round(assetEntries.reduce((total, asset) => total + asset.amount, 0) * 100) / 100,
-        entries: assetEntries,
-        source: "banque",
-      }
-    : { ...payload.summary.assets, source: "modules" };
-  // Ce qui est parti vers l'epargne ce mois-ci, transferts internes compris.
-  const savedThisMonth = Math.round(payload.transactions
-    .filter((item) => item.date.startsWith(month) && item.excluded && item.exclusionReason === "placement" && item.amount < 0)
-    .reduce((total, item) => total + Math.abs(item.amount), 0) * 100) / 100;
-  const expectedIncomeRemaining = month === currentMonthParis() ? Math.max(0, Math.round((payload.summary.inferredIncome - payload.summary.recordedSalary) * 100) / 100) : 0;
-  const forecastBalance = Math.round((currentCash + expectedIncomeRemaining - payload.summary.remainingPlannedExpenses) * 100) / 100;
-  const cashSafeToSpend = Math.max(0, Math.round((forecastBalance - payload.summary.safetyBuffer - payload.summary.protectedSavings) * 100) / 100);
-  const safeToSpend = currentAccounts.length && month === currentMonthParis() ? Math.max(0, Math.min(cashSafeToSpend, payload.summary.safeToSpend)) : payload.summary.safeToSpend;
-  const dailyAllowance = payload.summary.daysRemaining ? Math.round((safeToSpend / payload.summary.daysRemaining) * 100) / 100 : 0;
-  const warnings = payload.summary.warnings.filter(({ id }) => id !== "safe-spend");
-  if (payload.summary.income > 0 && safeToSpend === 0) warnings.push({ id: "safe-spend", tone: "danger", title: "Pause dépenses libres", detail: "Solde prévu réservé aux charges, imprévus et épargne soutenable." });
-  const lastSyncAt = status.connections.map((connection) => connection.lastSyncAt).filter(Boolean).sort().at(-1) || null;
-  return {
-    ...payload,
-    summary: { ...payload.summary, currentCash, currentAccounts, savingsAccounts, assets, savedThisMonth, expectedIncomeRemaining, forecastBalance, safeToSpend, dailyAllowance, warnings },
-    banking: { ...payload.banking, status, lastSyncAt, autoSync: runtime.enableBanking.store.get(AUTO_SYNC_KEY) || null },
-  };
-}
 
 function logoUrl(session, profileId = session.profileId || primaryProfileId) {
   if (!session.projectLogo) return null;
@@ -2394,6 +2276,10 @@ app.use("/v1", gateway.relay);
 app.use("/api/mobile/groceries", pluginDeviceRoutes({ service: plugins, pluginId: "noyau-groceries" }));
 // Paired devices of plugins (permission devices): bearer token, only the routes each plugin opened to devices.
 app.use("/api/plugins/:id/device", pluginDeviceRoutes({ service: plugins }));
+// A bank's or an OAuth provider's return to a plugin (contributes.returns), and the former Budget callback path.
+const pluginReturns = pluginReturnRoutes({ service: plugins });
+app.get("/api/plugins/:id/return/*path", pluginReturns);
+app.get("/api/finance/banking/callback", pluginReturns);
 // Webhooks entrants : authentifiés par leur URL secrète et, si exigée, leur signature HMAC.
 app.use("/api/webhooks", webhookReceiver({ automations }));
 app.get(ONENOTE_CALLBACK, oneNoteCallback({ onenote }));
@@ -2740,23 +2626,6 @@ app.get("/notification-icon/:id", async (request, response, next) => {
   }
 });
 
-app.get("/api/finance/banking/callback", async (request, response) => {
-  try {
-    const pendingId = `pending-${String(request.query.state || "").slice(0, 80)}`;
-    const runtime = [...profileRuntimes.values()].find((item) => item.enableBanking.store.get(pendingId));
-    if (!runtime) throw new Error("Retour bancaire expiré ou invalide.");
-    await runtime.enableBanking.complete({
-      code: request.query.code,
-      state: request.query.state,
-      error: request.query.error,
-      errorDescription: request.query.error_description,
-    });
-    response.redirect(303, `/?view=finances&bank=connected&profile=${encodeURIComponent(runtime.profileId)}`);
-  } catch (error) {
-    response.redirect(303, `/?view=finances&bankError=${encodeURIComponent(error.message)}`);
-  }
-});
-
 registerExposureProbe(app, { instanceId });
 // Wi-Fi pairing (docs/audits/wifi-pairing.md): the admin switches live with the other sign-in settings.
 const wifiSettings = () => ({ visible: authSettingsStore.get("wifiVisible")?.on !== false, pairing: authSettingsStore.get("wifiPairing")?.on !== false });
@@ -2808,14 +2677,21 @@ app.post("/api/client-log", (request, response) => {
   response.status(accepted ? 204 : 429).end();
 });
 app.get("/api/health", async (request, response) => {
+  // Declared before the agent policy: an admin's agent token must not read machine diagnostics either.
+  if (request.agentSessionId) return response.status(403).json({ error: "Réservé à une personne connectée : cette action n'est pas ouverte aux agents.", code: "person-only" });
   if (!isAdminRequest(request)) return response.status(403).json({ error: "Réservé aux administrateurs." });
-  response.json({
+  const writes = { json: jsonWriteStats(), stores: pendingStoreWrites() };
+  const background = backgroundTasks.list();
+  response.json(scrubPrivate({
+    version: appVersion,
     ...healthMonitor.snapshot(),
-    writes: { json: jsonWriteStats(), stores: pendingStoreWrites() },
-    background: backgroundTasks.list(),
+    writes,
+    background,
+    queues: { pendingWrites: writes.json.inFlight + writes.stores, failedWrites: writes.json.failures, backgroundFailing: background.filter((task) => task.failures > 0).length },
+    engines: engineUpdates.list().map(({ engine, label, installed, latest, available, updating, error, checkedAt }) => ({ engine, label, installed, latest, available, updating, error, checkedAt })),
     clientErrors: clientErrors.recent(),
     lastCrash: await lastCrash(crashFile),
-  });
+  }, { paths: [dataDir, root, os.homedir()] }));
 });
 
 // Agent tokens are deny-by-default (agent-route-policy.js): a prompt-injected agent never reaches admin, SSH keys, plugins,
@@ -3010,7 +2886,7 @@ app.use("/api", reviewRoutes({
   onComment: ({ profileId, item, comment }) => item.status === "pending" && tellReviewer(profileId, item, `Commentaire du fondateur sur « ${item.title} » (${item.id}) : ${comment.text}`),
   onDecided: async ({ profileId, projectId, item }) => {
     const approved = item.status === "approved";
-    if (item.runId && item.stepId) await playbooks.setStep(projectId, item.runId, item.stepId, { state: approved ? "done" : "doing", by: "founder", note: approved ? `Validé : ${item.title}` : `Refusé : ${item.title}` }).catch(() => {});
+    if (item.runId && item.stepId) await playbooks.setStep(projectId, item.runId, item.stepId, { state: approved ? "done" : "doing", by: "founder", note: approved ? `Validé : ${item.title}` : `Refusé : ${item.title}` }).catch(swallow("playbooks.setStep"));
     if (!approved) await tellReviewer(profileId, item, `Le fondateur a refusé « ${item.title} » (${item.id}). Reprends-le en tenant compte de ses commentaires, puis soumets-le à nouveau avec review --id ${item.id}.`);
   },
 }));
@@ -3020,40 +2896,13 @@ app.use("/api", playbookRoutes({
   ownerProject: (request) => { vaultProject(request); return request.params.id; },
 }));
 
+// Un SVG servi seul peut porter du script : aucune ressource, origine opaque.
+const SVG_SANDBOX = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox";
 // Workers IA partagés : les agents déposent des travaux, Noyau choisit le worker (PC GPU, local, agy en secours).
 const aiWorkers = new AiWorkers({ dataDir, defaultProfileId: () => primaryProfileId });
 aiWorkers.start();
 for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => aiWorkers.stop());
-const aiRoute = (work) => async (request, response, next) => {
-  if (request.apiTokenId) return response.status(403).json({ error: "Les workers IA ne sont pas accessibles avec un jeton API." });
-  try { response.set("Cache-Control", "no-store").json(await work(request, response)); }
-  catch (error) { if (error.statusCode) return response.status(error.statusCode).json({ error: error.message }); next(error); }
-};
-const aiCaller = (request) => {
-  const id = request.headers["x-noyau-caller"];
-  // The header only names an agent of the caller's own account; an agent token always speaks for itself.
-  const callerId = request.agentSessionId || (id && validSessionId(String(id)) && sessionOwned(request.profile.id, String(id)) ? String(id) : null);
-  const meta = callerId ? store.get(callerId) : null;
-  const project = meta?.projectId ? projects.get(meta.projectId) : null;
-  return { agent: meta ? meta.name || id : (id || request.agentSessionId ? null : "fondateur"), project: project?.name || null, isAgent: Boolean(id || request.agentSessionId) };
-};
-// Le registre se gère depuis l'interface ; un agent peut le lire mais pas le modifier.
-// Les workers IA servent toute la machine : seul un admin les règle, et jamais par l'intermédiaire d'un agent.
-const aiInstanceAdmin = (request) => { if (!profileService.isAdmin(request.profile.id)) throw Object.assign(new Error("Réservé aux administrateurs."), { statusCode: 403 }); };
-const aiAdmin = (request) => { aiInstanceAdmin(request); if (aiCaller(request).isAgent) throw Object.assign(new Error("Seul le fondateur gère les workers IA (Réglages)."), { statusCode: 403 }); };
-app.get("/api/ai/workers", aiRoute(async () => ({ workers: await aiWorkers.listWorkers() })));
-app.post("/api/ai/workers", aiRoute((request) => { aiAdmin(request); return aiWorkers.saveWorker(request.body || {}); }));
-app.delete("/api/ai/workers/:id", aiRoute((request) => { aiAdmin(request); return aiWorkers.removeWorker(request.params.id); }));
-app.post("/api/ai/workers/:id/check", aiRoute((request) => { aiInstanceAdmin(request); return aiWorkers.checkWorker(request.params.id); }));
-app.get("/api/ai/jobs", aiRoute(async (request) => ({ jobs: await aiWorkers.listJobs(request.profile.id) })));
-app.post("/api/ai/jobs", aiRoute((request) => { const caller = aiCaller(request); const body = request.body || {}; return aiWorkers.submit({ capability: body.capability, params: body.params, inputs: body.inputs || [], priority: body.priority, worker: body.worker || null, noFallback: Boolean(body.noFallback), profileId: request.profile.id, project: caller.project, agent: caller.agent }); }));
-app.get("/api/ai/jobs/:id", aiRoute(async (request) => aiWorkers.publicJob(await aiWorkers.getJob(request.params.id, request.profile.id))));
-app.post("/api/ai/jobs/:id/cancel", aiRoute((request) => aiWorkers.cancel(request.params.id, request.profile.id)));
-app.get("/api/ai/jobs/:id/outputs/:name", async (request, response, next) => {
-  if (request.apiTokenId) return response.status(403).json({ error: "Les workers IA ne sont pas accessibles avec un jeton API." });
-  try { const data = await aiWorkers.output(request.params.id, request.params.name, request.profile.id); response.set({ "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": SVG_SANDBOX }).type(/^\.(png|jpe?g|webp|gif|avif|mp3|wav|ogg|mp4|webm|json|txt)$/i.test(path.extname(request.params.name)) ? path.extname(request.params.name) : "application/octet-stream").send(data); }
-  catch (error) { if (error.statusCode) return response.status(error.statusCode).json({ error: error.message }); next(error); }
-});
+app.use(aiWorkerRoutes({ aiWorkers, sessions: store, projects, isAdmin: (profileId) => profileService.isAdmin(profileId), validSessionId, sessionOwned, svgSandbox: SVG_SANDBOX }));
 const biometricEnrollThrottle = createLoginThrottle();
 app.use("/api/auth/passkeys", noApiToken, passkeyManageRoutes({ service: passkeyAuth, profiles: profileService, secret: accessToken, signingSecret, throttle: createLoginThrottle() }));
 app.get("/api/auth/biometric/devices", (request, response) => response.set("Cache-Control", "no-store").json({ devices: biometricAuth.list(request.profile.id) }));
@@ -3669,44 +3518,9 @@ app.get("/api/system/resources", async (request, response, next) => {
   }
 });
 
+app.use(storageRoutes({ storageUsage, storageMaintenance, categories: STORAGE_CATEGORIES, isAdminRequest, adminAudit }));
+
 // Confie l'analyse a un agent dedie: il diagnostique librement mais doit demander avant tout arret.
-// Liste tous les dossiers de la machine: réservé au profil administrateur.
-app.get("/api/system/storage", async (request, response, next) => {
-  try {
-    if (!isAdminRequest(request)) return response.status(403).json({ error: "Détail du stockage réservé aux administrateurs." });
-    response.set("Cache-Control", "no-store").json(await storageUsage.view({ refresh: request.query.refresh === "1" }));
-  } catch (error) { next(error); }
-});
-
-// Storage retention: every profile sees and sets its own data; machine-wide categories are for admins.
-const storageScope = (request) => ({ profileId: request.profile.id, admin: isAdminRequest(request) });
-app.get("/api/storage/maintenance", async (request, response, next) => {
-  try { response.set("Cache-Control", "no-store").json(await storageMaintenance.view(storageScope(request))); } catch (error) { next(error); }
-});
-app.put("/api/storage/maintenance", async (request, response, next) => {
-  try {
-    const scope = storageScope(request);
-    const { key, enabled, days, keep, auto } = request.body || {};
-    const category = key ? STORAGE_CATEGORIES.find((item) => item.key === key) : null;
-    if (key && !category) return response.status(400).json({ error: "Catégorie inconnue." });
-    if ((auto !== undefined || category?.scope === "machine") && !scope.admin) return response.status(403).json({ error: "Réservé aux administrateurs." });
-    await storageMaintenance.update({ key, enabled, days, keep, auto, profileId: scope.profileId });
-    response.json(await storageMaintenance.view(scope));
-  } catch (error) { if (/inconnue|invalide/.test(error.message)) return response.status(400).json({ error: error.message }); next(error); }
-});
-app.post("/api/storage/maintenance/preview", async (request, response, next) => {
-  try { response.set("Cache-Control", "no-store").json(await storageMaintenance.plan({ ...storageScope(request), samples: true })); } catch (error) { next(error); }
-});
-app.post("/api/storage/maintenance/run", async (request, response, next) => {
-  try {
-    const scope = storageScope(request);
-    const keys = Array.isArray(request.body?.keys) ? request.body.keys.map(String).filter((key) => STORAGE_CATEGORIES.some((item) => item.key === key)) : null;
-    const run = await storageMaintenance.run({ keys, admin: scope.admin, profileIds: [scope.profileId], profileId: scope.profileId });
-    if (scope.admin) await adminAudit.record({ actorId: scope.profileId, action: "storage.cleanup", targetId: null, details: { categories: run.categories.filter((item) => item.done).map((item) => item.key) } }).catch(() => {});
-    response.json({ run: storageMaintenance.publicRun(run, scope), view: await storageMaintenance.view(scope) });
-  } catch (error) { next(error); }
-});
-
 app.post("/api/system/resources/optimize", async (request, response, next) => {
   try {
     const raw = await systemResources.read({ sessions: resourceSessions(request.profile.id) });
@@ -3771,47 +3585,13 @@ app.post("/api/system/resources/kill", async (request, response, next) => {
   }
 });
 
-app.get("/api/system/power", async (_request, response, next) => {
-  try {
-    response.json(await powerService.getStatus());
-  } catch (error) {
-    next(error);
-  }
-});
-
 function primaryProfileOnly(request, response, next) {
   if (!isAdminRequest(request)) return response.status(403).json({ error: "Commande réservée aux administrateurs." });
   next();
 }
 
 
-app.post("/api/system/power/sleep", primaryProfileOnly, async (request, response) => {
-  try {
-    const force = request.body?.force === true;
-    const result = await powerService.enterSleep({ force });
-    response.json(result);
-  } catch (error) {
-    response.status(400).json({ error: error.message });
-  }
-});
-
-app.post("/api/system/power/wake", primaryProfileOnly, async (_request, response) => {
-  try {
-    const result = await powerService.wakeUp();
-    response.json(result);
-  } catch (error) {
-    response.status(400).json({ error: error.message });
-  }
-});
-
-app.patch("/api/system/power/schedule", primaryProfileOnly, async (request, response) => {
-  try {
-    const schedule = await powerService.updateSchedule(request.body || {});
-    response.json({ schedule });
-  } catch (error) {
-    response.status(400).json({ error: error.message });
-  }
-});
+app.use(powerRoutes({ powerService, adminOnly: primaryProfileOnly }));
 
 // Settings > Administration: is the isolated agent user on, and are its tmux server and runner reachable. Names and paths only.
 app.get("/api/system/agent-user", primaryProfileOnly, async (_request, response) => {
@@ -3868,7 +3648,9 @@ app.post("/api/system/ssh-key", primaryProfileOnly, async (request, response) =>
     let existingContent = "";
     try {
       existingContent = await fs.readFile(authKeysPath, "utf8");
-    } catch {}
+    } catch (error) {
+      logSwallowed("sshKey.read", error, { ignore: ["ENOENT"] });
+    }
 
     const existingLines = existingContent.split("\n").map((l) => l.trim()).filter(Boolean);
     const added = [];
@@ -3942,142 +3724,6 @@ app.get("/api/weather", async (request, response, next) => {
   }
 });
 
-app.get("/api/finance", (request, response, next) => {
-  try {
-    response.json(financePayload(request.profile.id, request.query.month || currentMonthParis()));
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.patch("/api/finance/settings", async (request, response, next) => {
-  try {
-    await request.profileRuntime.financeService.updateSettings(request.body);
-    response.json(financePayload(request.profile.id, request.body?.month || currentMonthParis()));
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.post("/api/finance/modules", async (request, response, next) => {
-  try {
-    const module = await request.profileRuntime.financeService.addModule(request.body);
-    response.status(201).json({ module });
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.patch("/api/finance/modules/:id", async (request, response, next) => {
-  try {
-    response.json({ module: await request.profileRuntime.financeService.updateModule(request.params.id, request.body) });
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.delete("/api/finance/modules/:id", async (request, response, next) => {
-  try {
-    await request.profileRuntime.financeService.removeModule(request.params.id);
-    response.status(204).end();
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.post("/api/finance/transactions", async (request, response, next) => {
-  try {
-    const transaction = await request.profileRuntime.financeService.addTransaction(request.body);
-    response.status(201).json({ transaction });
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.patch("/api/finance/transactions/:id", async (request, response, next) => {
-  try {
-    await request.profileRuntime.financeService.assignTransactionAsset(request.params.id, request.body?.assetId || null);
-    response.json({ finance: financePayload(request.profile.id, request.body?.month || currentMonthParis()) });
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.post("/api/finance/transactions/categorize", async (request, response, next) => {
-  try {
-    const month = request.body?.all ? null : request.body?.month || currentMonthParis();
-    const result = await request.profileRuntime.financeService.categorizeTransactions({ force: Boolean(request.body?.force), month });
-    response.json({ result, finance: financePayload(request.profile.id, request.body?.month || currentMonthParis()) });
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.delete("/api/finance/transactions/:id", async (request, response, next) => {
-  try {
-    await request.profileRuntime.financeService.removeTransaction(request.params.id);
-    response.status(204).end();
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.get("/api/finance/banking/status", (request, response) => {
-  response.json(request.profileRuntime.enableBanking.status());
-});
-
-app.patch("/api/finance/banking/config", async (request, response, next) => {
-  try {
-    const status = await request.profileRuntime.enableBanking.saveConfig(request.body);
-    request.profileRuntime.financeService.setAggregatorConfigured(true);
-    const application = await request.profileRuntime.enableBanking.verify();
-    response.json({ status, application });
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.get("/api/finance/banking/institutions", async (request, response, next) => {
-  try {
-    response.json({ institutions: await request.profileRuntime.enableBanking.institutions() });
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.post("/api/finance/banking/connect", async (request, response, next) => {
-  try {
-    response.json(await request.profileRuntime.enableBanking.begin(request.body));
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.post("/api/finance/banking/sync", async (request, response, next) => {
-  try {
-    const result = await request.profileRuntime.enableBanking.sync(request.body?.bankId || null);
-    const month = request.body?.month || currentMonthParis();
-    let categorization;
-    try {
-      categorization = await request.profileRuntime.financeService.categorizeTransactions({ month });
-    } catch (error) {
-      categorization = { error: error.message };
-    }
-    response.json({ result, categorization, finance: financePayload(request.profile.id, month), banking: request.profileRuntime.enableBanking.status() });
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.delete("/api/finance/banking/connections/:bankId", async (request, response, next) => {
-  try {
-    await request.profileRuntime.enableBanking.disconnect(request.params.bankId);
-    response.status(204).end();
-  } catch (error) {
-    next(error);
-  }
-});
-
 app.post("/api/quotas/refresh", async (request, response, next) => {
   try {
     const entries = [["claude", claudeQuota.refresh()], ["antigravity", antigravityQuota.refresh()], ["codex", codexQuota.refresh()]];
@@ -4102,44 +3748,6 @@ app.post("/api/quotas/refresh", async (request, response, next) => {
       },
       refreshed,
     });
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.get("/api/finance/insights", (request, response) => {
-  const month = request.query.month || currentMonthParis();
-  const cached = providerState.get(request.profile.primary ? "finance-insights" : `finance-insights:${request.profile.id}`);
-  response.json(cached?.month === month ? cached : { month, insights: [], headline: "", generatedAt: null, provider: null });
-});
-
-app.post("/api/finance/insights", async (request, response, next) => {
-  try {
-    const month = request.body?.month || currentMonthParis();
-    const result = await financeAdvisor.insights({ month, payload: financePayload(request.profile.id, month) });
-    const payload = { ...result, month, provider: financeAdvisor.lastProvider, generatedAt: new Date().toISOString() };
-    await providerState.set(request.profile.primary ? "finance-insights" : `finance-insights:${request.profile.id}`, payload);
-    response.json(payload);
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.post("/api/finance/agent/message", async (request, response, next) => {
-  try {
-    const month = request.body?.month || currentMonthParis();
-    const result = await request.profileRuntime.financeService.financeAgent(request.body?.message, month);
-    response.json(result);
-    void push.send({ title: "Agent finances · Réponse prête", body: result.reply.slice(0, 180), tag: `finance-agent-${request.profile.id}`, url: `/?view=finance-agent&profile=${encodeURIComponent(request.profile.id)}` }, request.profile.id).catch((error) => console.error(`Notification finances: ${error.message}`));
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.delete("/api/finance/recurring/:id", async (request, response, next) => {
-  try {
-    await request.profileRuntime.financeService.removeRecurring(request.params.id);
-    response.status(204).end();
   } catch (error) {
     next(error);
   }
@@ -4415,7 +4023,9 @@ app.post("/api/todos", async (request, response, next) => {
           if (corrected && corrected.trim() && corrected.trim() !== rawText.trim()) {
             await runtime.todoService.update(todo.id, { text: corrected.trim() });
           }
-        } catch {}
+        } catch (error) {
+          logSwallowed("todo.correct", error);
+        }
       })();
     }
   } catch (error) {
@@ -4445,7 +4055,7 @@ function recordContextMarker(sessionId, text) {
   const latest = store.get(sessionId);
   const marker = latest && contextMarker(latest.assistant, text);
   if (!marker) return;
-  Promise.resolve(store.set(sessionId, { ...latest, contextEvents: appendContextEvent(latest.contextEvents, marker) })).catch(() => {});
+  Promise.resolve(store.set(sessionId, { ...latest, contextEvents: appendContextEvent(latest.contextEvents, marker) })).catch(swallow("store.contextEvents"));
 }
 
 function trackComposerPrompt(sessionId, profileId, text) {
@@ -4845,7 +4455,7 @@ app.delete("/api/todos/:id", async (request, response, next) => {
 async function moveOwnTodos(profileId, status, nextStatus) {
   const runtime = await ensureProfileRuntime(profileId);
   for (const todo of (await runtime.todoService.list()).todos.filter((item) => item.status === status)) {
-    await runtime.todoService.update(todo.id, { status: nextStatus }).catch(() => {});
+    await runtime.todoService.update(todo.id, { status: nextStatus }).catch(swallow("todo.moveColumn"));
   }
 }
 
@@ -5509,7 +5119,7 @@ app.delete("/api/projects/:id", async (request, response, next) => {
     }
     const removed = projects.get(request.params.id);
     await projects.remove(request.params.id);
-    if (removed?.gitRemote) await gitRemote.remove(request.params.id).catch(() => {});
+    if (removed?.gitRemote) await gitRemote.remove(request.params.id).catch(swallow("gitRemote.remove"));
     response.status(204).end();
   } catch (error) {
     next(error);
@@ -5596,9 +5206,6 @@ function projectRoots(projectId) {
 // Les projets n'ont pas toujours de dossier propre: on prend le premier logo trouve
 // dans le dossier du projet ou dans ceux de ses agents, pour que toute l'equipe partage l'icone.
 // Si un logo explicite a ete configure, il est prioritaire.
-// Un SVG servi seul peut porter du script : aucune ressource, origine opaque.
-const SVG_SANDBOX = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox";
-
 // Sert un logo : image confinée aux racines données (realpath, contre les liens posés par un agent), SVG en bac à sable.
 async function sendLogo(response, file, roots, { svg = true } = {}) {
   const real = file ? await fs.realpath(file).catch(() => null) : null;
@@ -5759,7 +5366,7 @@ app.post("/api/projects/:id/files/sort", async (request, response, next) => {
       await fileSortService.setAgent(request.params.id, result.agent.id);
       response.status(201).json({ agentId: result.agent.id });
     } catch (error) {
-      await fileSortService.finish(request.params.id, { summary: `Échec du lancement : ${error.message}` }).catch(() => {});
+      await fileSortService.finish(request.params.id, { summary: `Échec du lancement : ${error.message}` }).catch(swallow("fileSort.finish"));
       throw error;
     }
   } catch (error) {
@@ -5804,8 +5411,8 @@ app.post("/api/projects/:id/files/sort/finish", async (request, response, next) 
     const session = agentId ? store.get(agentId) : null;
     if (session && !session.core && session.name === FILE_SORT_AGENT_NAME) {
       setTimeout(async () => {
-        await agentArchiveService.archive(agentId, store.get(agentId) || session, { reason: "closed" }).catch(() => {});
-        await tmux.kill(agentId).catch(() => {});
+        await agentArchiveService.archive(agentId, store.get(agentId) || session, { reason: "closed" }).catch(swallow("fileSort.archive"));
+        await tmux.kill(agentId).catch(swallow("fileSort.kill"));
       }, 3000);
     }
   } catch (error) {
@@ -5921,10 +5528,10 @@ app.post("/api/projects/:id/files", fileUpload.single("file"), async (request, r
       originalname: request.file.originalname,
       buffer: request.file.buffer,
     });
-    await fileSortService.markFounder(request.params.id, file.name).catch(() => {});
-    if (folder) await projectFilesService.moveFile(request.params.id, file.name, folder).catch(() => {});
+    await fileSortService.markFounder(request.params.id, file.name).catch(swallow("fileSort.markFounder"));
+    if (folder) await projectFilesService.moveFile(request.params.id, file.name, folder).catch(swallow("files.moveFile"));
     // A sandboxed agent uploads through here: its reply shows the file as an attachment.
-    if (request.agentSessionId) await recordFileDelivery(dataDir, store.get(request.agentSessionId)?.agentId || request.agentSessionId, { projectId: request.params.id, name: file.name, size: request.file.size, extension: path.extname(file.name).toLowerCase(), at: new Date().toISOString() }).catch(() => {});
+    if (request.agentSessionId) await recordFileDelivery(dataDir, store.get(request.agentSessionId)?.agentId || request.agentSessionId, { projectId: request.params.id, name: file.name, size: request.file.size, extension: path.extname(file.name).toLowerCase(), at: new Date().toISOString() }).catch(swallow("files.recordDelivery"));
     response.status(201).json({ file });
   } catch (error) {
     next(error);
@@ -8035,7 +7642,7 @@ async function cloneProject({ request, account, token, info, branch, name }) {
     if ((await fs.readdir(project.rootPath)).length) throw new Error("Le dossier du projet n'est pas vide.");
     await gitRemote.clone({ projectId: id, provider: account.provider, cloneUrl: info.cloneUrl, token, branch, target: project.rootPath });
   } catch (error) {
-    await fs.rm(project.rootPath, { recursive: true, force: true }).catch(() => {});
+    await fs.rm(project.rootPath, { recursive: true, force: true }).catch(swallow("gitRemote.cloneCleanup"));
     throw error;
   }
   await boardService.settings(profileId);
@@ -8611,7 +8218,7 @@ async function startFresh(id, { profile, auto = false }) {
   const subagents = await subagentReader.list(current.transcriptPath).catch(() => []);
   // Stop the running turn first, so its last messages reach the transcript before the process is replaced.
   if (wasWorking) {
-    await interruptSession(id).catch(() => {});
+    await interruptSession(id).catch(swallow("session.interrupt"));
     for (let attempt = 0; attempt < 8 && paneAgentState(await tmux.capture(id).catch(() => "")) === "working"; attempt += 1) await new Promise((resolve) => { setTimeout(resolve, 500); });
   }
   const { messages } = await readAgentConversation(current, { handover, agentMap, working: false });
@@ -8670,7 +8277,7 @@ app.post("/api/sessions/:id/rewind", async (request, response, next) => {
     const text = String(request.body?.text || "").trim();
     if (!text || text.length > 60000) return response.status(400).json({ error: "Demande vide ou trop longue." });
     if (paneAgentState(await tmux.capture(id).catch(() => "")) === "working" || current.agentState === "working") {
-      await interruptSession(id).catch(() => {});
+      await interruptSession(id).catch(swallow("session.interrupt"));
       for (let attempt = 0; attempt < 8 && paneAgentState(await tmux.capture(id).catch(() => "")) === "working"; attempt += 1) await new Promise((resolve) => { setTimeout(resolve, 500); });
     }
     const { messages = [] } = await readAgentConversation(current, { handover, agentMap, working: false }).catch(async () => ({ messages: await storedHistory(current) }));
@@ -8698,26 +8305,26 @@ async function clearAgentConversation(id, { profile }) {
   const pane = await tmux.capture(id).catch(() => "");
   const wasWorking = paneAgentState(pane) === "working" || current.agentState === "working";
   if (wasWorking) {
-    await interruptSession(id).catch(() => {});
+    await interruptSession(id).catch(swallow("session.interrupt"));
     for (let attempt = 0; attempt < 8 && paneAgentState(await tmux.capture(id).catch(() => "")) === "working"; attempt += 1) {
       await new Promise((resolve) => { setTimeout(resolve, 300); });
     }
   }
 
   if (current.cwd) {
-    await agentMemory.clearContext(id, current).catch(() => {});
+    await agentMemory.clearContext(id, current).catch(swallow("session.clearContext"));
   }
 
   const transcriptPath = current.transcriptPath || await usage.discoverClaudeTranscript(current.cwd, current.agentSessionId, current.claudeAccountId);
   if (transcriptPath) {
-    try { await fs.truncate(transcriptPath, 0); } catch {}
+    await fs.truncate(transcriptPath, 0).catch(swallow("session.truncateTranscript", { ignore: ["ENOENT"] }));
   }
 
   const threadId = current.threadId || (session?.panePid ? await usage.discoverCodexThread(session.panePid) : null);
   if (threadId) {
     const file = await usage.codexFile(threadId);
     if (file) {
-      try { await fs.truncate(file, 0); } catch {}
+      await fs.truncate(file, 0).catch(swallow("session.truncateCodex", { ignore: ["ENOENT"] }));
     }
   }
 
@@ -8868,14 +8475,14 @@ app.post("/api/sessions/clear-history", async (request, response, next) => {
 
       const transcriptPath = metadata.transcriptPath || await usage.discoverClaudeTranscript(session.cwd, metadata.agentSessionId, metadata.claudeAccountId);
       if (transcriptPath) {
-        try { await fs.truncate(transcriptPath, 0); } catch {}
+        await fs.truncate(transcriptPath, 0).catch(swallow("session.truncateTranscript", { ignore: ["ENOENT"] }));
       }
 
       const threadId = metadata.threadId || (session.panePid ? await usage.discoverCodexThread(session.panePid) : null);
       if (threadId) {
         const file = await usage.codexFile(threadId);
         if (file) {
-          try { await fs.truncate(file, 0); } catch {}
+          await fs.truncate(file, 0).catch(swallow("session.truncateCodex", { ignore: ["ENOENT"] }));
         }
       }
 
@@ -8920,12 +8527,12 @@ app.post("/api/sessions/clear-history", async (request, response, next) => {
         if (item.cwd) await agentMemory.clearContext(item.id, item);
         purgedArchivesCount += 1;
         if (item.transcriptPath) {
-          try { await fs.truncate(item.transcriptPath, 0); } catch {}
+          await fs.truncate(item.transcriptPath, 0).catch(swallow("archive.truncateTranscript", { ignore: ["ENOENT"] }));
         }
         if (item.threadId) {
           const file = await usage.codexFile(item.threadId);
           if (file) {
-            try { await fs.truncate(file, 0); } catch {}
+            await fs.truncate(file, 0).catch(swallow("session.truncateCodex", { ignore: ["ENOENT"] }));
           }
         }
       } else {
@@ -9091,7 +8698,7 @@ app.delete("/api/sessions/:id", async (request, response, next) => {
       return response.status(204).end();
     }
     // La fermeture manuelle passe aussi par l'archive: on peut toujours revenir sur le fil de discussion.
-    await agentArchiveService.archive(request.params.id, store.get(request.params.id) || {}, { reason: "closed" }).catch(() => {});
+    await agentArchiveService.archive(request.params.id, store.get(request.params.id) || {}, { reason: "closed" }).catch(swallow("session.archive"));
     await tmux.kill(request.params.id);
     response.status(204).end();
   } catch (error) {
@@ -9606,44 +9213,6 @@ autonomousAgents.start();
 quotaStats.start();
 contextAutoFresh.start();
 contextAutoCompact.start();
-// Synchro bancaire du matin: une seule passe par profil et par jour, des 6h heure de Paris.
-let morningSyncRunning = false;
-async function morningBankSync() {
-  if (morningSyncRunning) return;
-  morningSyncRunning = true;
-  try {
-    const { date, hour } = parisNow();
-    if (hour < 6) return;
-    for (const profile of profileService.list()) {
-      const runtime = await ensureProfileRuntime(profile.id);
-      const state = runtime.enableBanking.store.get(AUTO_SYNC_KEY);
-      if (state?.date === date) continue;
-      if (!runtime.enableBanking.status().connections.length) continue;
-      try {
-        const result = await runtime.enableBanking.sync(null);
-        const categorization = await runtime.financeService.categorizeTransactions({ month: currentMonthParis() }).catch(() => null);
-        await runtime.enableBanking.store.set(AUTO_SYNC_KEY, {
-          date,
-          at: new Date().toISOString(),
-          imported: result.imported || 0,
-          updated: result.updated || 0,
-          categorized: categorization?.categorized || 0,
-          error: null,
-        });
-      } catch (error) {
-        await runtime.enableBanking.store.set(AUTO_SYNC_KEY, { date, at: new Date().toISOString(), imported: 0, updated: 0, error: error.message });
-        console.error(`Synchro bancaire ${profile.name}: ${error.message}`);
-      }
-    }
-  } finally {
-    morningSyncRunning = false;
-  }
-}
-
-const morningSyncTimer = setInterval(() => { morningBankSync().catch(() => {}); }, 5 * 60_000);
-morningSyncTimer.unref();
-setTimeout(() => { morningBankSync().catch(() => {}); }, 20_000).unref();
-
 // Scan de nuit de la carte (03:xx): le diff attend dans la carte (pastille Explorer), rien n'est appliqué seul.
 let mapNightlyDay = null;
 async function mapNightlyScan() {
