@@ -52,7 +52,8 @@ import { ensureInstanceId, phoneUrl as exposurePhoneUrl } from "./exposure.js";
 import { WifiPairing } from "./wifi-pairing.js";
 import { isPrivateLanAddress, registerWifiPairingPublicRoutes, registerWifiPairingRoutes } from "./wifi-pairing-routes.js";
 import { WifiDiscovery } from "./wifi-discovery.js";
-import { accountOverlay, bwrapAvailable, memberCredentials, referencedFiles, sandboxCommand, SCOPE_SCRIPT, scopePrefix, seedCommand } from "./sandbox.js";
+import { CredentialMirror } from "./credential-mirror.js";
+import { accountOverlay, bwrapAvailable, memberCredentials, referencedFiles, sandboxCommand, SCOPE_SCRIPT, scopePrefix, seedCommand, sharedCredentialEngine, sharedCredentialConfigDirectory } from "./sandbox.js";
 import { configureProjectExec, projectExecFile } from "./project-exec.js";
 import { agentUserStatus, resolveAgentUser } from "./agent-user.js";
 import { shareOwnFiles } from "./agent-runner.mjs";
@@ -783,6 +784,9 @@ if (agentUser.mode === "error") console.warn(`[noyau] utilisateur des agents con
 const sharedAccountRoots = () => [claudeAccounts.root, codexAccounts.root, engineAccounts.root].filter(Boolean);
 if (agentUser.mode === "isolated") setInterval(() => { try { shareOwnFiles(sharedAccountRoots()); } catch { /* next round */ } }, 15_000).unref();
 const privateDirMode = agentIsolation ? 0o770 : 0o700;
+const pendingCredentialAlerts = [];
+let credentialNotify = (entry) => new Promise((resolve, reject) => pendingCredentialAlerts.push({ entry, resolve, reject }));
+
 const tmux = new TmuxController({
   isolation: agentIsolation,
   store,
@@ -823,6 +827,11 @@ function agentSandbox() {
     console.warn("[noyau] bwrap indisponible : les agents des membres ne sont pas isolés.");
     return null;
   }
+  const credentialMirror = new CredentialMirror(path.join(dataDir, "credential-mirrors"), { enabled: () => authSettingsStore.get("shareSubscriptions") !== false, onExpiring: (engine, expiry, source) => {
+    const name = { claude: "Claude", codex: "Codex", antigravity: "Antigravity" }[engine] || engine;
+    return credentialNotify({ kind: "info", title: "Compte partagé à renouveler", body: `Le compte ${name} partagé expire, ouvre un agent avec ce compte pour le renouveler.`, tag: `shared-credential-${crypto.createHash("sha256").update(`${source}:${expiry}`).digest("hex").slice(0, 16)}`, url: "/" });
+  } });
+  for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => credentialMirror.close());
   const realDir = (binary) => { try { return path.dirname(realpathSync(binary)); } catch { return null; } };
   const prefix = scopePrefix();
   if (!prefix) console.warn("[noyau] Landlock indisponible (noyau < 6.12 ou python3 absent) : l'écran de la machine reste joignable depuis le bac à sable.");
@@ -849,7 +858,9 @@ function agentSandbox() {
       ]);
       const share = authSettingsStore.get("shareSubscriptions") !== false;
       await fs.mkdir(sandboxAccounts(profileId), { recursive: true, mode: privateDirMode });
-      const base = { ...options(cwd, home, command), ...memberCredentials({ hostHome: os.homedir(), share, overlayRoot: sandboxAccounts(profileId), accountRoots: [claudeAccounts.root, codexAccounts.root] }) };
+      const engine = sharedCredentialEngine(command, { claude: claudeBinary, codex: codexBinary, antigravity: antigravityBinary });
+      const accountDir = sharedCredentialConfigDirectory(command, engine);
+      const base = { ...options(cwd, home, command), credentialMirror, credentialEngine: engine, mountCredentialMirror: !agentIsolation, ...memberCredentials({ hostHome: os.homedir(), share, engine, accountDir, overlayRoot: sandboxAccounts(profileId), accountRoots: [claudeAccounts.root, codexAccounts.root] }) };
       const seed = seedCommand(command, base, { share });
       if (seed) await execFileAsync(seed[0], seed.slice(1), { timeout: 10_000 }).catch(() => {});
       return sandboxCommand(command, { ...base, readable: [...base.readable, uploadDir, ...(skillsDir ? [skillsDir] : [])], env });
@@ -1248,6 +1259,8 @@ const reminders = new RemindersService({
 });
 await reminders.load();
 reminders.start();
+credentialNotify = (entry) => reminders.notify(primaryProfileId, entry);
+for (const pending of pendingCredentialAlerts.splice(0)) credentialNotify(pending.entry).then(pending.resolve, pending.reject);
 const mapScanStore = new MapScanStore({ file: path.join(dataDir, "map-scan.json"), overridesFile: path.join(dataDir, "map-overrides.json"), providersFile: path.join(dataDir, "map-providers.json") });
 await mapScanStore.load();
 const LLM_PROXY_URL = process.env.NOYAU_LLM_PROXY_URL || "http://127.0.0.1:3001/v1/chat/completions";

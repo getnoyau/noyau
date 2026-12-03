@@ -33,10 +33,10 @@ const ACCOUNT_CREDENTIALS = [".credentials.json", "auth.json"];
 export const accountOverlay = (overlayRoot, dir) => path.join(overlayRoot, path.basename(path.resolve(dir)));
 
 // Member sandbox options: owner credentials when subscriptions are shared, and a private copy of every Noyau Claude/Codex account.
-export function memberCredentials({ hostHome, share, overlayRoot, accountRoots }) {
+export function memberCredentials({ hostHome, share, overlayRoot, accountRoots, engine = undefined, accountDir = null }) {
   return {
-    credentialFiles: share ? SHARED_CREDENTIALS.map((file) => path.join(hostHome, file)) : [],
-    privateAccounts: { roots: accountRoots, overlayRoot, files: share ? ACCOUNT_CREDENTIALS : [] },
+    credentialFiles: share && !accountDir ? SHARED_CREDENTIALS.filter((_, index) => engine === undefined || ["claude", "codex", "antigravity"][index] === engine).map((file) => path.join(hostHome, file)) : [],
+    privateAccounts: { roots: accountRoots, overlayRoot, files: share ? ACCOUNT_CREDENTIALS.filter((_, index) => engine === undefined || ["claude", "codex"][index] === engine) : [] },
   };
 }
 
@@ -61,7 +61,7 @@ export function scopePrefix(python = "python3") {
 
 const inside = (child, parent) => { const rel = path.relative(path.resolve(parent), path.resolve(child)); return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel)); };
 
-export function sandboxCommand(command, { cwd, home, hostHome, root, dataDir, uid = process.getuid?.() ?? 1000, readable = [], launchers = [], writable = [], accountRoots = [], credentialFiles = [], privateAccounts = null, accountEnv = null, env = null, tools: extraTools = [], masked = [], prefix = [], chdir = null, binary = "bwrap", exists = fs.existsSync, mkdir = (dir) => fs.mkdirSync(dir, { recursive: true, mode: 0o700 }), realpath = (p) => canonicalPath(p) }) {
+export function sandboxCommand(command, { cwd, home, hostHome, root, dataDir, uid = process.getuid?.() ?? 1000, readable = [], launchers = [], writable = [], accountRoots = [], credentialFiles = [], privateAccounts = null, credentialMirror = null, credentialEngine = null, mountCredentialMirror = true, accountEnv = null, env = null, tools: extraTools = [], masked = [], prefix = [], chdir = null, binary = "bwrap", exists = fs.existsSync, mkdir = (dir) => fs.mkdirSync(dir, { recursive: true, mode: 0o700 }), realpath = (p) => canonicalPath(p) }) {
   if (!cwd || !home || !hostHome || !root || !dataDir) throw new Error("Bac à sable : chemins manquants.");
   const work = path.resolve(cwd);
   const real = realpath(work);
@@ -79,6 +79,11 @@ export function sandboxCommand(command, { cwd, home, hostHome, root, dataDir, ui
     || (homes.some((dir) => inside(real, dir) && /^\./.test(path.relative(dir, real))) && !dataWork);
   if (forbidden) throw new Error("Bac à sable : dossier de travail interdit.");
   const args = [binary, "--die-with-parent", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--unshare-cgroup-try", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"];
+  const mirroredFile = (file) => {
+    if (!credentialMirror) return file;
+    const mirror = credentialEngine ? credentialMirror.assertFresh(file, credentialEngine) : credentialMirror.file(file);
+    return mountCredentialMirror ? mirror : file;
+  };
   const mounts = [];
   const mount = (flag, source, dest = source) => mounts.push({ flag, source, dest: path.resolve(dest) });
   for (const dir of ["/tmp", "/var/tmp", "/var/crash", "/mnt", "/media", `/run/user/${uid}`]) if (dir === "/tmp" || exists(dir)) mount("--tmpfs", null, dir);
@@ -112,10 +117,17 @@ export function sandboxCommand(command, { cwd, home, hostHome, root, dataDir, ui
     const overlay = accountOverlay(privateAccounts.overlayRoot, dir);
     mkdir(overlay);
     mount("--bind", overlay, dir);
-    for (const name of privateAccounts.files) if (exists(path.join(dir, name))) mount("--ro-bind", path.join(dir, name));
+    for (const name of privateAccounts.files) {
+      const file = path.join(dir, name);
+      const source = exists(file) ? mirroredFile(file) : null;
+      if (source) mount("--ro-bind", source, file);
+    }
   }
   // Shared tokens must not be modified by a member.
-  for (const file of credentialFiles) if (path.isAbsolute(file) && inside(file, hostHome) && exists(file)) mount("--ro-bind", file);
+  for (const file of credentialFiles) if (path.isAbsolute(file) && inside(file, hostHome) && exists(file)) {
+    const source = mirroredFile(file);
+    if (source) mount("--ro-bind", source, file);
+  }
   for (const file of readable) if (exists(file)) mount("--ro-bind", file);
   // Moteur lancé par un chemin de la HOME masquée (~/bin/claude -> …) : sinon introuvable, l'agent meurt au démarrage (126).
   // Hors de la HOME ou déjà dans un dossier d'outils monté en lecture seule (ex. ~/.local/bin/claude), le chemin est déjà visible : y monter un lien échoue dans bwrap.
@@ -194,4 +206,19 @@ function commandEnv(command) {
 // Fichiers lus par le moteur au lancement (réglages Claude --settings, script de lancement long).
 export function referencedFiles(command, prefixes) {
   return command.filter((value) => typeof value === "string" && path.isAbsolute(value) && prefixes.some((prefix) => path.resolve(value) === value && inside(value, prefix)));
+}
+
+// The selected executable, not caller-supplied arguments, determines which subscription is exposed.
+export function sharedCredentialEngine(command, binaries) {
+  const executable = command[commandEnv(command).skip];
+  if (typeof executable !== "string") return null;
+  for (const [engine, binary] of Object.entries(binaries)) {
+    if (binary && (executable === binary || (!path.isAbsolute(executable) && executable === path.basename(binary)))) return engine;
+  }
+  return null;
+}
+
+export function sharedCredentialConfigDirectory(command, engine) {
+  const key = engine === "claude" ? "CLAUDE_CONFIG_DIR" : engine === "codex" ? "CODEX_HOME" : engine === "antigravity" ? "HOME" : null;
+  return key ? commandEnv(command).pairs.find(([name]) => name === key)?.[1] || null : null;
 }

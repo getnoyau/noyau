@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -113,4 +113,47 @@ test("real launch: credentials shared read-only, owner config invisible and unto
   assert.equal(seeded.status, 0, seeded.stderr);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(home, ".claude.json"), "utf8")), { hasCompletedOnboarding: true });
   assert.equal(fs.readFileSync(path.join(home, ".claude", "settings.json"), "utf8"), "planted", "an unreadable member file is left alone");
+});
+
+
+test("read-only credential bind keeps the original inode after host token rotation", { skip: process.platform !== "linux" || !bwrapAvailable(), timeout: 10000 }, async (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-credential-rotation-"));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const owner = path.join(tmp, "owner"); const root = path.join(tmp, "noyau");
+  const dataDir = path.join(root, ".data"); const work = path.join(tmp, "work"); const home = path.join(dataDir, "sandbox-home");
+  for (const dir of [path.join(owner, ".claude"), dataDir, work, home]) fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(owner, ".claude", ".credentials.json");
+  fs.writeFileSync(file, "old-token");
+  const options = { ...memberCredentials({ hostHome: owner, share: true, overlayRoot: path.join(dataDir, "accounts"), accountRoots: [] }), cwd: work, home, hostHome: owner, root, dataDir };
+  const args = sandboxCommand(["/bin/sh", "-c", 'cat "$HOME/.claude/.credentials.json"; echo; read ignored; cat "$HOME/.claude/.credentials.json"'], options);
+  const child = spawn(args[0], args.slice(1), { stdio: ["pipe", "pipe", "pipe"] });
+  t.after(() => child.kill());
+  let output = ""; let stderr = "";
+  child.stderr.on("data", (chunk) => { stderr += chunk; });
+  await new Promise((resolve, reject) => {
+    child.on("error", reject);
+    child.stdout.on("data", (chunk) => { output += chunk; if (output.includes("\n")) resolve(); });
+    child.once("exit", (code) => reject(new Error(`sandbox exited before rotation: ${code} ${stderr}`)));
+  });
+  fs.writeFileSync(`${file}.new`, "new-token");
+  fs.renameSync(`${file}.new`, file);
+  child.stdin.end("continue\n");
+  const code = await new Promise((resolve, reject) => { child.once("error", reject); child.once("close", resolve); });
+  assert.equal(code, 0, stderr);
+  assert.equal(output, "old-token\nold-token");
+  assert.equal(fs.readFileSync(file, "utf8"), "new-token");
+});
+
+test("member receives only credentials for the selected engine", async () => {
+  const { sharedCredentialEngine, sharedCredentialConfigDirectory } = await import("./sandbox.js");
+  const binaries = { claude: "/bin/claude", codex: "/bin/codex", antigravity: "/bin/antigravity" };
+  assert.equal(sharedCredentialEngine(["env", "-u", "FOO", "CODEX_HOME=/x", "/bin/codex"], binaries), "codex");
+  assert.equal(sharedCredentialEngine(["/bin/sh", "-c", "codex"], binaries), null);
+  assert.equal(sharedCredentialConfigDirectory(["env", "CODEX_HOME=/account", "/bin/codex"], "codex"), "/account");
+  assert.equal(sharedCredentialConfigDirectory(["env", "HOME=/account", "/bin/antigravity"], "antigravity"), "/account");
+  assert.deepEqual(memberCredentials({ hostHome: "/home/u", share: true, engine: "codex", accountDir: "/account", overlayRoot: "/tmp/a", accountRoots: [] }).credentialFiles, []);
+  const selected = memberCredentials({ hostHome: "/home/u", share: true, engine: "codex", overlayRoot: "/tmp/a", accountRoots: [] });
+  assert.deepEqual(selected.credentialFiles, ["/home/u/.codex/auth.json"]);
+  assert.deepEqual(selected.privateAccounts.files, ["auth.json"]);
+  assert.deepEqual(memberCredentials({ hostHome: "/home/u", share: true, engine: null, overlayRoot: "/tmp/a", accountRoots: [] }).credentialFiles, []);
 });
