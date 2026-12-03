@@ -91,6 +91,7 @@ for (const width of [1280, 390]) for (const theme of ["noyau", "light"]) {
     expect(await auditUi(page, { scope: ".ny-tmenu", touchMin: width < 760 ? 40 : 36 })).toEqual([]);
     await item.click();
     await expect(menu).toBeHidden();
-    await expect(page.getByRole("dialog", { name: "Navigateur d'aperçu" })).toBeVisible();
+    // Docked by default: the shared drawer is named after its title; only the floating window says « Navigateur d'aperçu ».
+    await expect(page.getByRole("dialog", { name: "Navigateur intégré" })).toBeVisible();
   });
 }

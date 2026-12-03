@@ -72,7 +72,8 @@ test("bureau : synchroniser, éditer, renommer, corbeille", async ({ browser }) 
   await expect(page.locator(".skills-list-head h2")).toHaveText("Globaux");
 
   // Nouveau skill, fichier joint, renommage : les liens suivent.
-  await page.getByRole("button", { name: "Nouveau", exact: true }).click();
+  // The top bar has its own « Nouveau » (agent, team, task): aim at the skills page.
+  await page.locator("#main-content").getByRole("button", { name: "Nouveau", exact: true }).click();
   await page.getByLabel("Nom du dossier du skill").fill("../evasion");
   await expect(page.getByRole("button", { name: "Créer", exact: true })).toBeDisabled();
   await page.getByLabel("Nom du dossier du skill").fill("changelog");
