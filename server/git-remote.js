@@ -108,8 +108,9 @@ export function createGitRemote({ mirrorsDir, authDir = `${mirrorsDir}-auth`, ru
       await fs.rm(mirror, { recursive: true, force: true });
       try {
         await withRemote({ provider, cloneUrl, token }, (remote) => exec(["clone", "--bare", "--quiet", "--", cloneUrl, mirror], { ...remote, timeout: 600_000 }));
-        // The checkout belongs to whoever runs agents (the isolated agent user, when on), so it runs as them.
-        await exec(["clone", "--quiet", "--no-hardlinks", "--branch", name, "--", mirror, target], { env: gitEnv({ local: true, safeDirectory: mirror }), timeout: 600_000, runner: projectRun });
+        // The checkout belongs to whoever runs agents (the isolated agent user, when on), so it runs as them; its cwd is the
+        // empty target so the command sandbox treats it as that new, untrusted project.
+        await exec(["clone", "--quiet", "--no-hardlinks", "--branch", name, "--", mirror, target], { env: gitEnv({ local: true, safeDirectory: mirror }), timeout: 600_000, runner: projectRun, cwd: target });
         await localGit(target, ["remote", "set-url", "origin", cloneUrl], { discover: true });
       } catch (error) {
         await fs.rm(mirror, { recursive: true, force: true }).catch(() => {});

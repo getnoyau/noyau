@@ -1923,22 +1923,25 @@ function assertProjectOwned(profileId, id) {
 
 // Racine d'un projet : son dossier, ou le dossier homonyme du workspace pour un projet d'admin sans dossier.
 // Project whose folders hold `dir` (root, agents' folders, worktrees), for command isolation. Broad folders never count.
+const pendingClones = new Map();
 function commandPolicy(dir) {
   const broad = new Set([os.homedir(), workspaceRoot, dataDir, path.parse(dataDir).root].map((item) => path.resolve(item)));
   const entries = new Map();
   for (const [id, project] of Object.entries(projects.all())) {
     const rootPath = projectRootOf(project);
-    const location = typeof project.setup?.location === "string" && project.setup.location.trim() ? path.resolve(project.setup.location.trim().replace(/^~(?=$|\/)/, os.homedir())) : null;
-    entries.set(id, { id, project, rootPath, location, dirs: [rootPath, location].filter((item) => item && !broad.has(path.resolve(item))) });
+    const folders = projectSetup.commandFolders(id).filter((item) => !broad.has(item));
+    entries.set(id, { id, project, rootPath, folders, dirs: [rootPath, ...folders].filter((item) => item && !broad.has(path.resolve(item))) });
   }
   for (const session of Object.values(store.all())) {
     const entry = session.projectId && session.cwd ? entries.get(session.projectId) : null;
     if (entry && !broad.has(path.resolve(session.cwd))) entry.dirs.push(session.cwd);
   }
+  // A repository being cloned for a new project: not saved yet, untrusted like every new project.
+  for (const [rootPath, id] of pendingClones) entries.set(id, { id, project: { trustedCommands: false }, rootPath, folders: [], dirs: [rootPath] });
   const match = matchProject([...entries.values()], dir);
   if (!match) return null;
   const { entry, base } = match;
-  return { trusted: entry.project.trustedCommands === true, rootPath: entry.rootPath, extra: [base, entry.location].filter(Boolean), readable: [gitRemote.mirrorOf(entry.id)] };
+  return { trusted: entry.project.trustedCommands === true, rootPath: entry.rootPath, extra: [base, ...entry.folders], readable: [gitRemote.mirrorOf(entry.id)] };
 }
 
 function projectRootOf(project) {
@@ -7512,10 +7515,13 @@ async function cloneProject({ request, account, token, info, branch, name }) {
   const project = await projectInput({ name, ...(rootPath ? { rootPath } : {}) }, { profileId, createdAt: new Date().toISOString() });
   try {
     if ((await fs.readdir(project.rootPath)).length) throw new Error("Le dossier du projet n'est pas vide.");
+    pendingClones.set(path.resolve(project.rootPath), id);
     await gitRemote.clone({ projectId: id, provider: account.provider, cloneUrl: info.cloneUrl, token, branch, target: project.rootPath });
   } catch (error) {
     await fs.rm(project.rootPath, { recursive: true, force: true }).catch(swallow("gitRemote.cloneCleanup"));
     throw error;
+  } finally {
+    pendingClones.delete(path.resolve(project.rootPath));
   }
   await boardService.settings(profileId);
   // A cloned repository starts in Tickets mode unless the owner picked a default style of their own.

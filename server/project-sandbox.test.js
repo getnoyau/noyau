@@ -151,3 +151,43 @@ test("bac à sable réel : git commit depuis un worktree écrit dans le dépôt 
   await projectExecFile("git", ["-C", linked, ...id, "commit", "-q", "-m", "from sandbox"]);
   assert.equal(execFileSync("git", ["-C", repo, "log", "-1", "--format=%s", "x"], { encoding: "utf8" }).trim(), "from sandbox");
 });
+
+test("bac à sable réel : dossier séparé créé dans l'emplacement choisi par le projet", async (t) => {
+  if (!(await probeBwrap()).available) return t.skip("bwrap unavailable");
+  const root = await tempDir(t);
+  const repo = path.join(root, "app");
+  const location = path.join(root, "elsewhere", "wt");
+  execFileSync("git", ["init", "-q", repo]);
+  execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init"]);
+  await fs.mkdir(location, { recursive: true });
+  configureProjectExec({ sandbox: { bwrap: { available: true, binary: "bwrap" }, dataDir: path.join(root, "data"), home: path.join(root, "home"), policyFor: () => ({ trusted: false, rootPath: repo, extra: [location] }) } });
+  t.after(() => configureProjectExec({}));
+  await projectExecFile("git", ["-C", repo, "worktree", "add", "-q", "-b", "y", path.join(location, "app-y")]);
+  assert.ok((await fs.stat(path.join(location, "app-y", ".git"))).isFile());
+  // Without the location, nothing reaches the host folder (the test root sits in the sandbox's private /tmp).
+  configureProjectExec({ sandbox: { bwrap: { available: true, binary: "bwrap" }, dataDir: path.join(root, "data"), home: path.join(root, "home"), policyFor: () => ({ trusted: false, rootPath: repo }) } });
+  await projectExecFile("git", ["-C", repo, "worktree", "add", "-q", "-b", "z", path.join(location, "app-z")]).catch(() => {});
+  await assert.rejects(fs.stat(path.join(location, "app-z")));
+});
+
+test("bac à sable réel : le clone d'un nouveau projet lit le miroir masqué et n'écrit que dans son dossier", async (t) => {
+  if (!(await probeBwrap()).available) return t.skip("bwrap unavailable");
+  const root = await tempDir(t);
+  const dataDir = path.join(root, "data");
+  const seed = path.join(root, "seed");
+  const mirror = path.join(dataDir, "git-mirrors", "project-x.git");
+  const target = path.join(root, "new-project");
+  execFileSync("git", ["init", "-q", "-b", "main", seed]);
+  await fs.writeFile(path.join(seed, "README"), "hi");
+  execFileSync("git", ["-C", seed, "add", "README"]);
+  execFileSync("git", ["-C", seed, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "init"]);
+  execFileSync("git", ["clone", "-q", "--bare", seed, mirror]);
+  await fs.writeFile(path.join(dataDir, "secret"), "s");
+  await fs.mkdir(target);
+  configureProjectExec({ sandbox: { bwrap: { available: true, binary: "bwrap" }, dataDir, home: path.join(root, "home"), policyFor: (dir) => (dir === target ? { trusted: false, rootPath: target, readable: [mirror] } : null) } });
+  t.after(() => configureProjectExec({}));
+  await projectExecFile("git", ["clone", "--quiet", "--branch", "main", "--", mirror, target], { cwd: target });
+  assert.equal(await fs.readFile(path.join(target, "README"), "utf8"), "hi");
+  const { stdout } = await projectExecFile("/bin/sh", ["-c", `cat "${dataDir}/secret" 2>/dev/null || echo hidden; touch "${mirror}/HACK" 2>/dev/null || echo readonly`], { cwd: target });
+  assert.deepEqual(stdout.trim().split("\n"), ["hidden", "readonly"]);
+});

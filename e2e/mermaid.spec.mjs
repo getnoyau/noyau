@@ -44,6 +44,11 @@ const hostile = [
   ["javascript-href", `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><a href="javascript:window.pwned=1"><text>ok</text></a><a xlink:href="javascript:window.pwned=1"><text>ok</text></a></svg>`],
   ["animate", `<svg xmlns="http://www.w3.org/2000/svg"><a><animate attributeName="href" to="javascript:window.pwned=1"/><set attributeName="onmouseover" to="window.pwned=1"/><text>ok</text></a></svg>`],
   ["remote", `<svg xmlns="http://www.w3.org/2000/svg"><style>@import url(https://evil.test/x.css); .a{fill:red}</style><use href="https://evil.test/s.svg#x"/><image href="https://evil.test/p.png"/><text style="background:url(https://evil.test/t)">ok</text></svg>`],
+  ["data-uri", `<svg xmlns="http://www.w3.org/2000/svg"><a href="data:text/html,<script>parent.pwned=1</script>"><text>ok</text></a><use href="data:image/svg+xml,<svg onload='parent.pwned=1'/>"/></svg>`],
+  ["obfuscated-scheme", `<svg xmlns="http://www.w3.org/2000/svg"><a href=" jav&#x09;ascript:window.pwned=1"><text>ok</text></a><a href="JaVaScRiPt:window.pwned=1"><text>ok</text></a></svg>`],
+  ["mxss-namespace", `<svg xmlns="http://www.w3.org/2000/svg"><foreignObject><math><mtext><table><mglyph><style><img src=x onerror=window.pwned=1></style></mglyph></table></mtext></math></foreignObject><text>ok</text></svg>`],
+  ["mxss-style", `<svg xmlns="http://www.w3.org/2000/svg"><text>ok</text><style><img src=x onerror=window.pwned=1></style></svg>`],
+  ["filter-image", `<svg xmlns="http://www.w3.org/2000/svg"><filter id="f"><feImage href="https://evil.test/f.png"/></filter><text>ok</text></svg>`],
 ];
 
 test("SVG Mermaid assaini avant injection", async ({ page }) => {
@@ -62,7 +67,7 @@ test("SVG Mermaid assaini avant injection", async ({ page }) => {
   }, hostile);
   for (const { name, html } of results) {
     expect(html, name).toContain("ok");
-    expect(html, name).not.toMatch(/<script|<iframe|<img|<image|<animate|<set|\son[a-z]+=|javascript:|evil\.test|srcdoc/i);
+    expect(html, name).not.toMatch(/<script|<iframe|<img|<image|<animate|<set|\son[a-z]+=|javascript:|evil\.test|srcdoc|data:/i);
   }
   await page.waitForTimeout(300);
   expect(await page.evaluate(() => window.pwned)).toBeUndefined();

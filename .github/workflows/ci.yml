@@ -23,7 +23,10 @@ jobs:
           cache: npm
       - name: tmux
         run: command -v tmux || { if [ "$RUNNER_OS" = macOS ]; then brew install tmux; else sudo apt-get install -y tmux; fi; }
-      - run: npm ci --include=dev
+      # SEC-07: dependency install scripts off; only the native terminal and the bundler are rebuilt.
+      - run: npm ci --include=dev --ignore-scripts
+      - run: npm rebuild node-pty esbuild
+      - run: node scripts/prepare.mjs
       - run: npm test
 
   checks:
@@ -35,10 +38,14 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci --include=dev
+      # SEC-07: dependency install scripts off; only the native terminal and the bundler are rebuilt.
+      - run: npm ci --include=dev --ignore-scripts
+      - run: npm rebuild node-pty esbuild
       - run: node scripts/i18n-check.mjs
       - run: npm run check:colors
       - run: npm audit --audit-level=high --omit=dev
+      - working-directory: desktop/app
+        run: npm audit --audit-level=high --omit=dev
       - run: npm run build -- --manifest
       - name: Initial bundle budget
         run: node scripts/perf/bundle-budget.mjs
@@ -52,7 +59,10 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci --include=dev
+      # SEC-07: dependency install scripts off; only the native terminal and the bundler are rebuilt.
+      - run: npm ci --include=dev --ignore-scripts
+      - run: npm rebuild node-pty esbuild
+      - run: node scripts/prepare.mjs
       - run: npx playwright install --with-deps chromium
       - run: PW_PORT=5370 npx playwright test e2e/a11y-smoke.spec.mjs
 

@@ -46,6 +46,14 @@ export class ProjectSetupService {
 
   serverDefaults() { return this.featureStore?.get(DEFAULTS_KEY) || { fields: {} }; }
 
+  /** Folders this project's commands may write besides its own: its worktree location and extra repositories (machine settings only). */
+  commandFolders(projectId) {
+    const project = this.projects.get(projectId);
+    if (!project) return [];
+    const config = this.safeConfig(projectId, resolveConfig({ server: this.serverDefaults(), project: project.setup || {} }));
+    return [config.location, ...config.externalRepositories].filter(Boolean).map((value) => path.resolve(expandHome(value)));
+  }
+
   async setServerDefaults(body) {
     const { value, errors } = normalizeOverrides(body || {}, { project: false });
     if (errors.length) throw Object.assign(new Error(errors.join(" ")), { statusCode: 400 });
