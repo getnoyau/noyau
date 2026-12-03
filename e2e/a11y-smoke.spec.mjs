@@ -84,6 +84,41 @@ for (const vp of VIEWPORTS) {
     await expectNoSeriousAxeViolations(page, `notes (${vp.name})`);
   });
 
+  test(`todos a11y + ui smoke (${vp.name})`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: vp.width, height: vp.height });
+    for (const theme of ["noyau", "light"]) {
+      await page.goto(`/?demo=1&view=todos&theme=${theme}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.locator(".todos-page").waitFor({ state: "visible", timeout: 30_000 });
+      await page.waitForTimeout(300);
+      await expectNoSeriousAxeViolations(page, `todos (${vp.name}, ${theme})`);
+      expect(await auditUi(page), `auditUi todos (${vp.name}, ${theme})`).toEqual([]);
+    }
+  });
+
+  test(`shared a11y + ui smoke (${vp.name})`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: vp.width, height: vp.height });
+    for (const theme of ["noyau", "light"]) {
+      await page.goto(`/?demo=1&view=shared&theme=${theme}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.locator(".nysw").waitFor({ state: "visible", timeout: 30_000 });
+      await page.waitForTimeout(300);
+      await expectNoSeriousAxeViolations(page, `shared (${vp.name}, ${theme})`);
+      expect(await auditUi(page), `auditUi shared (${vp.name}, ${theme})`).toEqual([]);
+    }
+  });
+
+  test(`map a11y (${vp.name})`, async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width: vp.width, height: vp.height });
+    for (const theme of ["noyau", "light"]) {
+      await page.goto(`/?demo=1&view=map&theme=${theme}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.locator(".amap").waitFor({ state: "visible", timeout: 30_000 });
+      await page.waitForTimeout(300);
+      await expectNoSeriousAxeViolations(page, `map (${vp.name}, ${theme})`);
+    }
+  });
+
   test(`login a11y (${vp.name})`, async ({ page }) => {
     test.setTimeout(60_000);
     await page.setViewportSize({ width: vp.width, height: vp.height });

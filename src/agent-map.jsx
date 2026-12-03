@@ -289,7 +289,7 @@ function NodeShape({ node, r }) {
       <>
         <circle className="amap-founder-orbit" r={r + 8} />
         <circle className="amap-founder" r={r} />
-        <text className="amap-glyph founder" dy="0.35em">★</text>
+        <text className="amap-glyph founder" aria-hidden="true" dy="0.35em">★</text>
       </>
     );
   }
@@ -298,7 +298,7 @@ function NodeShape({ node, r }) {
       <>
         <circle className="amap-agent-ring" r={r} />
         <circle className="amap-agent-core" r={Math.max(4, r - 4.5)} />
-        <text className="amap-glyph" dy="0.35em" style={{ fontSize: Math.max(8, Math.min(12, r * 0.62)) }}>{initials(node.label)}</text>
+        <text className="amap-glyph" aria-hidden="true" dy="0.35em" style={{ fontSize: Math.max(8, Math.min(12, r * 0.62)) }}>{initials(node.label)}</text>
         {node.foreign ? null : status}
       </>
     );
@@ -311,7 +311,7 @@ function NodeShape({ node, r }) {
     return (
       <>
         <polygon className="amap-module" points={points} style={node.accent ? { "--node-accent": node.accent } : undefined} />
-        <text className="amap-glyph module" dy="0.35em" style={node.accent ? { fill: node.accent } : undefined}>{String(node.glyph || initials(node.label)).slice(0, 2)}</text>
+        <text className="amap-glyph module" aria-hidden="true" dy="0.35em" style={node.accent ? { fill: node.accent } : undefined}>{String(node.glyph || initials(node.label)).slice(0, 2)}</text>
         {status}
       </>
     );
@@ -320,7 +320,7 @@ function NodeShape({ node, r }) {
     return (
       <>
         <rect className={`amap-service ${node.role === "bot" ? "bot" : ""}`} x={-r} y={-r} width={r * 2} height={r * 2} rx={node.role === "bot" ? r : 4} />
-        {node.role === "bot" ? <text className="amap-glyph service" dy="0.35em">⚡</text> : <rect className="amap-service-core" x={-r / 2.4} y={-r / 2.4} width={r / 1.2} height={r / 1.2} rx={1.5} />}
+        {node.role === "bot" ? <text className="amap-glyph service" aria-hidden="true" dy="0.35em">⚡</text> : <rect className="amap-service-core" x={-r / 2.4} y={-r / 2.4} width={r / 1.2} height={r / 1.2} rx={1.5} />}
         {status}
       </>
     );
@@ -1128,7 +1128,7 @@ export default function AgentMapView({ projects = [], projectId: requestedProjec
       <div className="amap-toolbar">
         <div className="amap-chips amap-projects" role="tablist" aria-label={tr("Projet")}>
           {projectList.map((project) => (
-            <button key={project.id} className={`amap-chip ${project.id === activeProject ? "on" : ""}`} onClick={() => { setProjectId(project.id); onProjectChange?.(project.id); }}>{project.name}</button>
+            <button key={project.id} type="button" role="tab" aria-selected={project.id === activeProject} className={`amap-chip ${project.id === activeProject ? "on" : ""}`} onClick={() => { setProjectId(project.id); onProjectChange?.(project.id); }}>{project.name}</button>
           ))}
         </div>
         {!room && <div className="amap-chips amap-types" aria-label={tr("Types de nœuds")}>
@@ -1161,7 +1161,7 @@ export default function AgentMapView({ projects = [], projectId: requestedProjec
               <div className="amap-kpi"><small>{tr("Messages")}{" "}{span === "7d" ? tr("7 j") : "24 h"}</small><b>{kpis.messages}</b><em>{visible.links.filter((link) => link.live).length}{" "}{tr("liens actifs")}</em></div>
             </div>
           )}
-          <svg className="amap-svg" width={size.width} height={size.height} role="img" aria-label={tr("Carte des agents et services")}>
+          <svg className="amap-svg" width={size.width} height={size.height} role="group" aria-label={tr("Carte des agents et services")}>
             <g className="amap-world" style={{ transform: `translate(${size.width / 2 + view.x + shift}px,${size.height / 2 + view.y}px) scale(${view.k})` }}>
               <g className="amap-orbits">
                 <circle r={Math.min(size.width, size.height) * 0.21} />
@@ -1211,17 +1211,20 @@ export default function AgentMapView({ projects = [], projectId: requestedProjec
                       onPointerEnter={() => setHoverId(node.id)}
                       onPointerLeave={() => setHoverId((current) => (current === node.id ? null : current))}
                       onClick={(event) => { event.stopPropagation(); setSelectedId(node.id); setPanelOpen(true); }}
-                      tabIndex={0}
-                      role="button"
-                      aria-label={`${TYPE_LABELS[node.type] || node.type} ${tr(node.label)}, ${STATUS_LABELS[node.status] || node.status}`}
-                      onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setSelectedId(node.id); } }}
                     >
                       {(node.status === "run" || node.status === "err") && <circle className={`amap-pulse ${node.status}`} r={position.r} />}
                       {selectedId === node.id && <circle className="amap-selection" r={position.r + 8} />}
-                      <circle className="amap-hit" r={position.r + 6} />
+                      <circle
+                        className="amap-hit"
+                        r={position.r + 6}
+                        tabIndex={0}
+                        role="button"
+                        aria-label={`${TYPE_LABELS[node.type] || node.type} ${tr(node.label)}, ${STATUS_LABELS[node.status] || node.status}`}
+                        onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setSelectedId(node.id); setPanelOpen(true); } }}
+                      />
                       <NodeShape node={node} r={position.r} />
                       {node.paid && <g className="amap-paid" transform={`translate(${-position.r * 0.78},${position.r * 0.72})`}><circle r={5.4} /><text dy="0.35em">$</text></g>}
-                      {label && <text className="amap-label" x={label.x - position.x} y={label.y - position.y} textAnchor={label.anchor} style={{ fontSize: 11 / labelScale }}>{label.text}</text>}
+                      {label && <text className="amap-label" aria-hidden="true" x={label.x - position.x} y={label.y - position.y} textAnchor={label.anchor} style={{ fontSize: 11 / labelScale }}>{label.text}</text>}
                     </g>
                   );
                 })}

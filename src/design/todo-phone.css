@@ -2,6 +2,9 @@
 /* Tasks on a phone: one calm toolbar, rare actions in « Options », cards with only the checkbox, title and •••. */
 .todo-add-avatar, .todo-add-icon, .todo-text-preview, .todo-command-phone { display: none; }
 .todo-add-assignee-wrap { display: contents; }
+.todos-page .todo-folder-meta { color: var(--ny-text-muted); }
+.todos-page .todo-folder-open-btn { border: 0; background: transparent; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.todos-page .todo-folder-open-btn:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 2px; border-radius: var(--ny-radius-sm); }
 
 @media (max-width: 759px) {
   /* Toolbar: icon-only view switch on the left, Options on the right. */

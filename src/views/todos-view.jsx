@@ -2512,7 +2512,7 @@ export function TodosView({ projects = [], onView, onOpenAgent, onProjectsChange
             const late = folderTodos.filter((todo) => todo.dueDate && todo.dueDate < localIsoDate()).length;
             const folderUnread = totalTodoUnread(items);
             return (
-              <div className="panel todo-folder-card" key={folder.id} role="button" tabIndex={0} onClick={() => selectFolder(folder.id)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); selectFolder(folder.id); } }}>
+              <div className="panel todo-folder-card" key={folder.id} onClick={() => selectFolder(folder.id)}>
                 {folder.id !== ROOT_FOLDER && folder.ownerProfileId === undefined && (
                   <button
                     type="button"
@@ -2527,7 +2527,7 @@ export function TodosView({ projects = [], onView, onOpenAgent, onProjectsChange
                   {folder.projectId && projects.find((p) => p.id === folder.projectId)?.logoUrl && (
                     <ProjectImage src={projects.find((p) => p.id === folder.projectId).logoUrl} alt="" className="todo-card-project-logo" />
                   )}
-                  <span className="todo-folder-label">{folder.name || tr("Dossier")}</span>{folderUnread > 0 && <b className="todo-unread-badge" title={trCount(folderUnread, "{0} changement non lu", "{0} changements non lus")}>{folderUnread}</b>}
+                  <button type="button" className="todo-folder-label todo-folder-open-btn" onClick={(event) => { event.stopPropagation(); selectFolder(folder.id); }}>{folder.name || tr("Dossier")}</button>{folderUnread > 0 && <b className="todo-unread-badge" title={trCount(folderUnread, "{0} changement non lu", "{0} changements non lus")}>{folderUnread}</b>}
                 </span>
                 <span className="todo-folder-meta">
                   {folderTodos.length ? tr("{0} à faire", folderTodos.length) : tr("0 à faire")}
