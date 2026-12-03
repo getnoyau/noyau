@@ -7,6 +7,10 @@ async function missingIsEmpty(operation, fallback) {
   try { return await operation(); } catch (error) { if (error.code === "ENOENT") return fallback; throw error; }
 }
 
+export async function truncateHistory(file, { io = fs } = {}) {
+  return missingIsEmpty(() => io.truncate(file, 0), undefined);
+}
+
 export async function purgeProviderHistories({ home = os.homedir(), io = fs } = {}) {
   let count = 0;
   const list = (dir, options) => missingIsEmpty(() => io.readdir(dir, options), []);

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { purgeProviderHistories } from "./provider-history-purge.js";
+import { purgeProviderHistories, truncateHistory } from "./provider-history-purge.js";
 
 test("purge removes provider histories and ignores absent providers", async (t) => {
   const home = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-purge-"));
@@ -23,4 +23,11 @@ test("purge reports read and delete failures rather than claiming success", asyn
   await assert.rejects(purgeProviderHistories({ home: "/home/test", io: { readdir: async () => { throw denied; } } }), { code: "EACCES" });
   const io = { readdir: async () => ["private.jsonl"], rm: async () => { throw denied; } };
   await assert.rejects(purgeProviderHistories({ home: "/home/test", io }), { code: "EACCES" });
+});
+
+test("clearing a transcript ignores only missing files and propagates permission failures", async () => {
+  const missing = Object.assign(new Error("missing"), { code: "ENOENT" });
+  await assert.doesNotReject(truncateHistory("/missing", { io: { truncate: async () => { throw missing; } } }));
+  const denied = Object.assign(new Error("denied"), { code: "EACCES" });
+  await assert.rejects(truncateHistory("/denied", { io: { truncate: async () => { throw denied; } } }), { code: "EACCES" });
 });

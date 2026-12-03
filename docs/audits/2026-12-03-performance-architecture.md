@@ -108,7 +108,7 @@ Lecture : le serveur démarre vite et reste sobre ; les pics de boucle viennent 
 - **PA-16 corrigé pour les tâches surveillées** : `BackgroundTasks` applique un backoff et expose leur état à l'administration.
 - **PA-17 partiellement corrigé** : identifiants de requête, santé et erreurs client sont en place. Les erreurs HTTP et client sont maintenant journalisées en JSON avec leur identifiant ; les autres appels `console` restent à structurer progressivement.
 - **PA-18 corrigé pour la fumée CI** : le budget initial et une mesure courte avec deux agents sur un serveur isolé sont exécutés en CI ; le test d'endurance nocturne reste à prévoir. **PA-15** reste à traiter ; le découpage PA-07 est exclu de ce chantier.
-- **CODE-01 partiellement corrigé** : la purge des historiques de moteurs ne masque plus les erreurs d'accès ou de suppression ; une absence de fichier reste normale. Les autres captures silencieuses restent à examiner.
+- **CODE-01 partiellement corrigé** : la purge des historiques de moteurs et l'effacement des transcriptions ne masquent plus les erreurs d'accès ou de suppression ; une absence de fichier reste normale. Les autres captures silencieuses restent à examiner.
 
 | ID | Grav. | Preuve | Impact | Correctif | Effort | État |
 | --- | --- | --- | --- | --- | --- | --- |

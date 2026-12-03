@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { purgeProviderHistories } from "./provider-history-purge.js";
+import { purgeProviderHistories, truncateHistory } from "./provider-history-purge.js";
 import "./threadpool.js";
 import { setHostExecPolicy } from "./host-exec-guard.js";
 import { httpErrorStatus, logHttpError, publicErrorMessage } from "./http-error.js";
@@ -8120,14 +8120,14 @@ async function clearAgentConversation(id, { profile }) {
 
   const transcriptPath = current.transcriptPath || await usage.discoverClaudeTranscript(current.cwd, current.agentSessionId, current.claudeAccountId);
   if (transcriptPath) {
-    await fs.truncate(transcriptPath, 0).catch(swallow("session.truncateTranscript", { ignore: ["ENOENT"] }));
+    await truncateHistory(transcriptPath);
   }
 
   const threadId = current.threadId || (session?.panePid ? await usage.discoverCodexThread(session.panePid) : null);
   if (threadId) {
     const file = await usage.codexFile(threadId);
     if (file) {
-      await fs.truncate(file, 0).catch(swallow("session.truncateCodex", { ignore: ["ENOENT"] }));
+      await truncateHistory(file);
     }
   }
 
@@ -8135,8 +8135,8 @@ async function clearAgentConversation(id, { profile }) {
   if (conversationId) {
     const transcriptFile = path.join(usage.antigravityRoot, "brain", conversationId, ".system_generated", "logs", "transcript.jsonl");
     const fullTranscriptFile = path.join(usage.antigravityRoot, "brain", conversationId, ".system_generated", "logs", "transcript_full.jsonl");
-    try { await fs.truncate(transcriptFile, 0); } catch {}
-    try { await fs.truncate(fullTranscriptFile, 0); } catch {}
+    await truncateHistory(transcriptFile);
+    await truncateHistory(fullTranscriptFile);
   }
 
   const updatedMetadata = { ...(store.get(id) || current) };
@@ -8213,14 +8213,14 @@ app.post("/api/sessions/clear-history", async (request, response, next) => {
 
       const transcriptPath = metadata.transcriptPath || await usage.discoverClaudeTranscript(session.cwd, metadata.agentSessionId, metadata.claudeAccountId);
       if (transcriptPath) {
-        await fs.truncate(transcriptPath, 0).catch(swallow("session.truncateTranscript", { ignore: ["ENOENT"] }));
+        await truncateHistory(transcriptPath);
       }
 
       const threadId = metadata.threadId || (session.panePid ? await usage.discoverCodexThread(session.panePid) : null);
       if (threadId) {
         const file = await usage.codexFile(threadId);
         if (file) {
-          await fs.truncate(file, 0).catch(swallow("session.truncateCodex", { ignore: ["ENOENT"] }));
+          await truncateHistory(file);
         }
       }
 
@@ -8228,8 +8228,8 @@ app.post("/api/sessions/clear-history", async (request, response, next) => {
       if (conversationId) {
         const transcriptFile = path.join(usage.antigravityRoot, "brain", conversationId, ".system_generated", "logs", "transcript.jsonl");
         const fullTranscriptFile = path.join(usage.antigravityRoot, "brain", conversationId, ".system_generated", "logs", "transcript_full.jsonl");
-        try { await fs.truncate(transcriptFile, 0); } catch {}
-        try { await fs.truncate(fullTranscriptFile, 0); } catch {}
+        await truncateHistory(transcriptFile);
+        await truncateHistory(fullTranscriptFile);
       }
 
       const updatedMetadata = { ...metadata };
@@ -8265,12 +8265,12 @@ app.post("/api/sessions/clear-history", async (request, response, next) => {
         if (item.cwd) await agentMemory.clearContext(item.id, item);
         purgedArchivesCount += 1;
         if (item.transcriptPath) {
-          await fs.truncate(item.transcriptPath, 0).catch(swallow("archive.truncateTranscript", { ignore: ["ENOENT"] }));
+          await truncateHistory(item.transcriptPath);
         }
         if (item.threadId) {
           const file = await usage.codexFile(item.threadId);
           if (file) {
-            await fs.truncate(file, 0).catch(swallow("session.truncateCodex", { ignore: ["ENOENT"] }));
+            await truncateHistory(file);
           }
         }
       } else {
