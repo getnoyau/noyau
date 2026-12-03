@@ -51,6 +51,13 @@ export function logSwallowed(where, error, { ignore = [], ignoreMatch, repeatMs 
 
 const lastLogged = new Map();
 
+export function logEvent(level, event, details = {}, { log = console, now = () => new Date() } = {}) {
+  const request = requestContext.getStore();
+  const clean = (value) => typeof value === "string" ? mask(value) : Array.isArray(value) ? value.map(clean) : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, clean(item)])) : value;
+  const entry = scrubPrivate(clean({ ...details, level, event, at: now().toISOString(), requestId: request?.id }));
+  (log[level === "info" ? "log" : level] || log.log).call(log, JSON.stringify(entry));
+}
+
 export const swallow = (where, options) => (error) => logSwallowed(where, error, options);
 
 // tmux answers this when the session or its server is already gone: an absence, not a failure.

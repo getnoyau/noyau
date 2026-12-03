@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { BackgroundTasks, ClientErrorLog, HealthMonitor, TMUX_GONE, lastCrash, logSwallowed, recordCrash, requestIdMiddleware, scrubPrivate, swallow } from "./observability.js";
+import { BackgroundTasks, ClientErrorLog, HealthMonitor, TMUX_GONE, lastCrash, logEvent, logSwallowed, recordCrash, requestIdMiddleware, scrubPrivate, swallow } from "./observability.js";
 
 test("request ids: a well-formed incoming id is kept, anything else is replaced", () => {
   const headers = {};
@@ -154,4 +154,14 @@ test("swallowed errors: a vanished tmux session is skipped, a repeating backgrou
   tick(30_000, "another failure");
   tick(61_001);
   assert.equal(lines.length, 4, "a new message, or the same one after the period, is logged");
+});
+
+test("structured events retain request correlation and redact nested private values", async () => {
+  const lines = [];
+  const request = { headers: { "x-request-id": "event-123" }, method: "GET", url: "/test" };
+  await new Promise((resolve) => requestIdMiddleware(request, { setHeader() {} }, () => {
+    logEvent("warn", "host_rejected", { host: "example.test", nested: ["token=supersecret /home/alice/private"], event: "spoof" }, { log: { warn: (line) => lines.push(line) }, now: () => new Date(0) });
+    resolve();
+  }));
+  assert.deepEqual(JSON.parse(lines[0]), { host: "example.test", nested: ["token=*** ~/private"], event: "host_rejected", level: "warn", at: "1970-01-01T00:00:00.000Z", requestId: "event-123" });
 });

@@ -33,7 +33,7 @@ import { WebSocketServer } from "ws";
 import { guardSocket, pumpTerminalOutput, startHeartbeat } from "./websocket-guards.js";
 import { SessionStore, flushAllStores, pendingStoreWrites } from "./session-store.js";
 import { SessionsStore } from "./conversation-history.js";
-import { BackgroundTasks, ClientErrorLog, HOURLY, HealthMonitor, TMUX_GONE, lastCrash, logSwallowed, recordCrash, requestIdMiddleware, scrubPrivate, swallow } from "./observability.js";
+import { BackgroundTasks, ClientErrorLog, HOURLY, HealthMonitor, TMUX_GONE, lastCrash, logEvent, logSwallowed, recordCrash, requestIdMiddleware, scrubPrivate, swallow } from "./observability.js";
 import { jsonWriteStats } from "./json-file.js";
 import { InputGate, draftAfterInput } from "./input-gate.js";
 import { resolveModules, sanitizeModules, migratedModules, applyModuleRoles, sanitizeModuleRoles } from "./app-modules.js";
@@ -289,7 +289,7 @@ const dataDir = path.resolve(process.env.NOYAU_DATA_DIR || path.join(root, ".dat
 const crashFile = path.join(dataDir, "last-crash.json");
 // Monitor only: Node's default handler still prints the stack and exits, systemd restarts the service.
 process.on("uncaughtExceptionMonitor", (error, origin) => {
-  console.error(`[noyau] ${origin === "unhandledRejection" ? "unhandled rejection" : "uncaught exception"} : ${error?.stack || error}`);
+  logEvent("error", "uncaught_exception", { origin, message: String(error?.message || error), stack: String(error?.stack || "") });
   recordCrash(crashFile, error);
 });
 const backgroundTasks = new BackgroundTasks();
@@ -312,7 +312,7 @@ function noteRefusedHost(header) {
   const name = hostName(header).slice(0, 120);
   if (refusedHosts.has(name) || refusedHosts.size > 200) return;
   refusedHosts.add(name);
-  console.warn(`[http] Host refusé : ${name} (DNS rebinding ou nom à ajouter dans Accès extérieur › Noms acceptés)`);
+  logEvent("warn", "host_rejected", { host: name });
 }
 // Derrière un reverse proxy, c'est lui qui porte le HTTPS : pas de certificat local ni de second port.
 // HTTPS intégré avec un certificat reconnu (Let's Encrypt…) : il remplace le certificat local.
@@ -320,7 +320,7 @@ if (!serverConfig.behindProxy && serverConfig.tlsCert && serverConfig.tlsKey) { 
 const instanceId = await ensureInstanceId(dataDir);
 // A new local authority also covers the public name and accepted hosts set by the admin.
 const tlsExtraNames = [serverConfig.publicUrl ? new URL(serverConfig.publicUrl).hostname : "", ...(serverConfig.allowedHosts || [])].filter(Boolean);
-if (!serverConfig.behindProxy) await ensureLocalTls(dataDir, process.env, { extraNames: tlsExtraNames }).catch((error) => console.warn(`HTTPS local non généré (openssl requis) : ${error.message}`));
+if (!serverConfig.behindProxy) await ensureLocalTls(dataDir, process.env, { extraNames: tlsExtraNames }).catch((error) => logEvent("warn", "local_tls_generation_failed", { message: error.message }));
 const workspaceRoot = path.resolve(process.env.NOYAU_WORKSPACE_ROOT || path.join(os.homedir(), "projects"));
 const { port, host, httpsPort } = serverConfig;
 // Adresse de ce serveur pour les hooks et outils lancés par les agents (port réglable, pas toujours 4242).
@@ -428,7 +428,7 @@ const plugins = new PluginService({
 });
 await plugins.load();
 plugins.startSchedules();
-for (const problem of plugins.problems) console.warn(`Plugin ignoré (${problem.dir}) : ${problem.error}`);
+for (const problem of plugins.problems) logEvent("warn", "plugin_skipped", { directory: problem.dir, message: problem.error });
 await projectOrderStore.load();
 const providerState = new SessionStore(path.join(dataDir, "provider-state.json"));
 await providerState.load();
@@ -779,9 +779,9 @@ const agentIsolation = agentUser.mode === "isolated"
 const commandSandbox = agentIsolation ? { available: false, reason: "agent-user" }
   : process.env.NOYAU_COMMAND_SANDBOX === "0" ? { available: false, reason: "forced-off" } : await probeBwrap();
 configureProjectExec({ socket: agentIsolation?.runnerSocket || null, sandbox: commandSandbox.available ? { bwrap: commandSandbox, policyFor: commandPolicy, dataDir, home: os.homedir() } : null });
-if (!agentIsolation && !commandSandbox.available && commandSandbox.reason !== "forced-off") console.warn(`[noyau] bubblewrap indisponible (${commandSandbox.reason}) : les commandes des projets tournent sans isolation.`);
-if (agentUser.mode === "isolated") console.log(`[noyau] agents isolés sous l'utilisateur ${agentUser.config.user}`);
-if (agentUser.mode === "error") console.warn(`[noyau] utilisateur des agents configuré mais inutilisable (${agentUser.reason}) : agents bloqués. NOYAU_AGENT_USER=0 pour revenir au mode habituel.`);
+if (!agentIsolation && !commandSandbox.available && commandSandbox.reason !== "forced-off") logEvent("warn", "project_sandbox_unavailable", { reason: commandSandbox.reason, message: "Project commands run without isolation" });
+if (agentUser.mode === "isolated") logEvent("info", "agent_user_isolated", { user: agentUser.config.user });
+if (agentUser.mode === "error") logEvent("warn", "agent_user_unavailable", { reason: agentUser.reason, message: "Agent startup blocked" });
 const sharedAccountRoots = () => [claudeAccounts.root, codexAccounts.root, engineAccounts.root].filter(Boolean);
 if (agentUser.mode === "isolated") setInterval(() => { try { shareOwnFiles(sharedAccountRoots()); } catch { /* next round */ } }, 15_000).unref();
 const privateDirMode = agentIsolation ? 0o770 : 0o700;
@@ -825,7 +825,7 @@ function agentSandbox() {
   if (mode === "0" || process.platform !== "linux") return null;
   if (!bwrapAvailable()) {
     if (mode === "1") throw new Error("NOYAU_SANDBOX=1 mais bwrap est absent ou refusé (espaces de noms utilisateur).");
-    console.warn("[noyau] bwrap indisponible : les agents des membres ne sont pas isolés.");
+    logEvent("warn", "member_sandbox_unavailable", { message: "Member agents are not isolated" });
     return null;
   }
   const credentialMirror = new CredentialMirror(path.join(dataDir, "credential-mirrors"), { enabled: () => authSettingsStore.get("shareSubscriptions") !== false, onExpiring: (engine, expiry, source) => {
@@ -835,7 +835,7 @@ function agentSandbox() {
   for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => credentialMirror.close());
   const realDir = (binary) => { try { return path.dirname(realpathSync(binary)); } catch { return null; } };
   const prefix = scopePrefix();
-  if (!prefix) console.warn("[noyau] Landlock indisponible (noyau < 6.12 ou python3 absent) : l'écran de la machine reste joignable depuis le bac à sable.");
+  if (!prefix) logEvent("warn", "landlock_unavailable", { message: "Host display remains reachable from the sandbox" });
   const options = (cwd, home, command) => ({
     cwd, home, hostHome: os.homedir(), root, dataDir,
     masked: agentUser.mode === "isolated" ? [agentUser.config.home, agentUser.config.runDir] : [],
@@ -1037,7 +1037,7 @@ const terminalPtys = new TerminalRegistry();
 for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, async () => {
   try { previews.stopAll(); projectScripts.stopAll(); } catch { /* pas encore créé */ }
   const [, , flushed] = await Promise.all([localLlm.stopAndWait(4000), terminalPtys.closeAll(2000), flushAllStores(3000)]);
-  if (!flushed) console.warn("[arrêt] écritures encore en cours après 3 s : sortie quand même.");
+  if (!flushed) logEvent("warn", "shutdown_writes_pending", { timeoutMs: 3000 });
   process.exit(0);
 });
 const contextAudit = new ContextAudit({ localLlm });
@@ -8489,7 +8489,7 @@ async function upgradeTerminal(request, socket, head) {
   try {
     await handleUpgrade(request, socket, head);
   } catch (error) {
-    console.error(`[ws] upgrade ${String(request.url || "").split("?")[0]}: ${error.message}`);
+    logEvent("error", "websocket_upgrade_failed", { path: String(request.url || "").split("?")[0], message: error.message });
     socket.destroy();
   }
 }
@@ -8566,7 +8566,7 @@ setInterval(() => {
 server.on("upgrade", upgradeTerminal);
 secureServer?.on("upgrade", upgradeTerminal);
 // Last resort: one failed request must not take the whole server down (Node exits on an unhandled rejection by default).
-process.on("unhandledRejection", (reason) => console.error(`[noyau] unhandled rejection: ${reason?.stack || reason}`));
+process.on("unhandledRejection", (reason) => logEvent("error", "unhandled_rejection", { message: String(reason?.message || reason), stack: String(reason?.stack || "") }));
 
 // Dernier numero de frappe traite par client terminal, pour dedoublonner les renvois apres coupure.
 const terminalInputSeq = new Map();
