@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { DESKTOP, desktopUrl } from "../site/constants.mjs";
 
 // Site getnoyau.com (scripts/build-site.mjs) : SITE_URL=http://127.0.0.1:<port> d'un serveur statique sur dist-site.
 const site = process.env.SITE_URL;
@@ -369,4 +370,22 @@ test("legal pages show only the current language", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Privacy policy");
   await expect(page.locator(".doc-body")).not.toContainText("Données que nous collectons");
   await expect(page.locator(".doc-body")).not.toContainText("Français");
+});
+
+test("Linux download is detected and links to the published AppImage", async ({ browser }) => {
+  for (const width of [390, 1280]) {
+    for (const colorScheme of ["dark", "light"]) {
+      const context = await browser.newContext({ viewport: { width, height: 844 }, colorScheme, userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/130 Safari/537.36" });
+      const page = await context.newPage();
+      await page.goto(`${site}/download/`);
+      await expect(page.locator(".os-tab[data-os=linux] .detected")).toBeVisible();
+      const panel = page.locator(".os[data-os=linux]");
+      await expect(panel).toBeVisible();
+      await expect(panel.locator(".app-dl a")).toHaveAttribute("href", desktopUrl("linux", DESKTOP.files.linux[0][0]));
+      expect(await audit(page, ".app-dl")).toEqual([]);
+      await panel.locator(".app-dl").scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `test-results/linux-download-${width}-${colorScheme}.png` });
+      await context.close();
+    }
+  }
 });

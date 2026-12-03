@@ -59,3 +59,43 @@ jobs:
           name: noyau-windows
           path: desktop/app/dist/*.exe
           retention-days: 30
+
+  linux:
+    name: Linux (AppImage)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/app/package-lock.json
+      - working-directory: desktop/app
+        run: npm ci --include=dev --no-audit --no-fund
+      - working-directory: desktop/app
+        run: npm test
+      - working-directory: desktop/app
+        run: node scripts/build.mjs linux
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: noyau-linux
+          path: desktop/app/dist/*.AppImage
+          if-no-files-found: error
+          retention-days: 30
+      - name: Attach AppImage to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          for attempt in {1..30}; do
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              gh release upload "$TAG" desktop/app/dist/*.AppImage
+              exit
+            fi
+            sleep 10
+          done
+          echo "Release $TAG was not found" >&2
+          exit 1
