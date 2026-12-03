@@ -105,16 +105,15 @@ import { newestBinary } from "./command-path.js";
 import { ROOT_FOLDER, TodoService } from "./todo-service.js";
 import { TextCorrector } from "./text-corrector.js";
 import { ProfileService } from "./profile-service.js";
-import { AVATAR_MAX_BYTES, ProfileAvatarService } from "./profile-avatar.js";
+import { ProfileAvatarService } from "./profile-avatar.js";
 import { AdminAudit } from "./admin-audit.js";
 import { adminRoutes } from "./admin-routes.js";
 import { toolImportRoutes } from "./tool-import-routes.js";
 import { listShares, listNoteShares, withoutUser } from "./admin-shares.js";
-import { sharesFor } from "./shared-with-me.js";
 import { cachedSizes } from "./disk-usage.js";
 import { Invitations } from "./invitations.js";
 import { ProfileActivity } from "./profile-activity.js";
-import { accessLevel, isShared, leaveSharing, normalizeSharing, sharingFromLegacy } from "./access-control.js";
+import { accessLevel, isShared, normalizeSharing, sharingFromLegacy } from "./access-control.js";
 import { newGrants, sharingAsShare, shareNotice } from "./share-notify.js";
 import { createProjectAccess } from "./project-access.js";
 import { accessError, folderAccessLevel, todoAccessLevel, visibleForeignFolders } from "./todo-access.js";
@@ -179,6 +178,8 @@ import { claudeAccountRoutes } from "./routes/claude-accounts.js";
 import { engineRoutes } from "./routes/engines.js";
 import { notificationRoutes } from "./routes/notifications.js";
 import { subscriptionRoutes } from "./routes/subscriptions.js";
+import { profileRoutes } from "./routes/profiles.js";
+import { shareRoutes } from "./routes/shares.js";
 import { AgentMapService, redact } from "./agent-map.js";
 import { AutonomousAgents } from "./autonomous-agents.js";
 import { AutonomyEstimator, usagePercent } from "./autonomy-estimate.js";
@@ -3328,49 +3329,6 @@ app.post("/api/presence", (request, response) => {
   response.status(204).end();
 });
 
-app.get("/api/profiles", (request, response) => {
-  // Un utilisateur voit les autres comptes pour partager avec eux et copier leur apparence, sans leurs chemins ni autres reglages.
-  const admin = isAdminRequest(request);
-  const profiles = profileService.list().map((profile) => (admin || profile.id === request.profile.id ? profile : { id: profile.id, name: profile.name, theme: profile.theme, appearance: profile.appearance, primary: profile.primary, role: profile.role, disabled: profile.disabled, avatarUrl: profile.avatarUrl }));
-  response.json({ profiles, activeProfileId: request.profile.id, primaryProfileId, isAdmin: admin });
-});
-
-app.post("/api/profiles", async (request, response, next) => {
-  try {
-    if (!isAdminRequest(request)) return response.status(403).json({ error: "Réservé aux administrateurs." });
-    const profile = await profileService.create(request.body);
-    await ensureProfileRuntime(profile.id);
-    await adminAudit.record({ actorId: request.profile.id, action: "user.create", targetId: profile.id, details: { name: profile.name, role: profile.role } });
-    response.status(201).json({ profile });
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.patch("/api/profiles/:id", async (request, response, next) => {
-  try {
-    if (request.profile.id !== request.params.id && !isAdminRequest(request)) {
-      throw new Error("Bascule sur profil avant modification.");
-    }
-    const self = request.profile.id === request.params.id;
-    // The Todo file is read and written by the server as is: a member pointing it elsewhere would open another account's list or any host file.
-    const current = profileService.get(request.params.id) || {};
-    const wantedFile = request.body?.todoFile === undefined ? current.todoFile : String(request.body.todoFile || "").trim() ? path.resolve(String(request.body.todoFile).trim()) : profileService.profileTodoFile(request.params.id);
-    const wantedMount = request.body?.todoMountUri === undefined ? current.todoMountUri || null : String(request.body.todoMountUri || "").trim() || null;
-    const movesTodo = wantedFile !== current.todoFile || wantedMount !== (current.todoMountUri || null);
-    if (movesTodo && (!isAdminRequest(request) || request.agentSessionId || request.apiTokenId)) return response.status(403).json({ error: "Seul un administrateur choisit le fichier Todo d'un compte." });
-    const changesPassword = request.body?.password !== undefined;
-    const passwordRefused = changesPassword && (passwordChangeRefused(request.params.id, request.body.password, self) || await ownPasswordUnconfirmed(request, self));
-    if (passwordRefused) return response.status(passwordRefused[0]).json(passwordRefused[1]);
-    const profile = await profileService.update(request.params.id, request.body);
-    if (changesPassword && self) await signOutEverywhere(request.params.id, { except: request.loginSessionId || "-" });
-    resetProfileTodo(profile.id);
-    response.json({ profile });
-  } catch (error) {
-    next(error);
-  }
-});
-
 // Compte retiré partout : accès, jetons, automatisations et données liées ; le dossier du profil reste sur le disque.
 async function removeProfileEverywhere(id, { actorId, action }) {
   const removed = profileService.getPublic(id);
@@ -3391,16 +3349,6 @@ async function removeProfileEverywhere(id, { actorId, action }) {
   await adminAudit.record({ actorId, action, targetId: id, details: { name: removed?.name } });
 }
 
-app.delete("/api/profiles/:id", async (request, response, next) => {
-  try {
-    if (!isAdminRequest(request)) return response.status(403).json({ error: "Réservé aux administrateurs." });
-    await removeProfileEverywhere(request.params.id, { actorId: request.profile.id, action: "user.remove" });
-    response.json({ ok: true });
-  } catch (error) {
-    next(error);
-  }
-});
-
 // Profile photo: same rights as editing the profile (oneself, or an admin for another account); any signed-in account sees it, as it sees the name.
 async function sendAvatar(request, response, profile) {
   const file = profile.avatarVersion ? await profileAvatars.thumbnail(profile.id, request.query.s) : null;
@@ -3411,93 +3359,7 @@ async function sendAvatar(request, response, profile) {
   response.sendFile(file, { dotfiles: "allow", headers: { "Content-Type": "image/webp" } });
 }
 
-function avatarEditable(request) {
-  return request.profile.id === request.params.id || isAdminRequest(request);
-}
-
-app.get("/api/profiles/:id/avatar", async (request, response, next) => {
-  try {
-    const profile = profileService.getPublic(request.params.id);
-    if (!profile) return response.status(404).end();
-    await sendAvatar(request, response, profile);
-  } catch (error) {
-    next(error);
-  }
-});
-
-const avatarUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: AVATAR_MAX_BYTES, files: 1, fields: 0 } });
-app.post("/api/profiles/:id/avatar", (request, response, next) => {
-  if (!avatarEditable(request)) return response.status(403).json({ error: "Seul ce compte ou un administrateur change sa photo." });
-  if (!profileService.get(request.params.id)) return response.status(404).json({ error: "Profil introuvable." });
-  avatarUpload.single("avatar")(request, response, async (error) => {
-    try {
-      if (error) throw Object.assign(new Error(error.code === "LIMIT_FILE_SIZE" ? "Image trop lourde (5 Mo au plus)." : "Envoi invalide."), { statusCode: error.code === "LIMIT_FILE_SIZE" ? 413 : 400 });
-      await profileAvatars.save(request.params.id, request.file?.buffer);
-      const profile = await profileService.setAvatarVersion(request.params.id, Date.now().toString(36));
-      if (request.profile.id !== request.params.id) await adminAudit.record({ actorId: request.profile.id, action: "user.avatar-set", targetId: request.params.id });
-      response.json({ profile, avatarUrl: profile.avatarUrl });
-    } catch (reason) {
-      next(reason);
-    }
-  });
-});
-
-app.delete("/api/profiles/:id/avatar", async (request, response, next) => {
-  try {
-    if (!avatarEditable(request)) return response.status(403).json({ error: "Seul ce compte ou un administrateur retire sa photo." });
-    if (!profileService.get(request.params.id)) return response.status(404).json({ error: "Profil introuvable." });
-    await profileAvatars.remove(request.params.id);
-    const profile = await profileService.setAvatarVersion(request.params.id, null);
-    if (request.profile.id !== request.params.id) await adminAudit.record({ actorId: request.profile.id, action: "user.avatar-remove", targetId: request.params.id });
-    response.json({ profile, avatarUrl: null });
-  } catch (error) {
-    next(error);
-  }
-});
-
-// Un admin ne choisit pas le mot de passe d'un compte déjà actif (il pourrait s'y connecter) : il envoie un lien de réinitialisation.
-// Seul le compte principal peut rester sans mot de passe (la clé de secours de la machine l'ouvre).
-function passwordChangeRefused(profileId, password, self) {
-  const target = profileService.get(profileId);
-  if (!target) return [404, { error: "Profil introuvable." }];
-  if (!self && target.passwordHash) return [403, { error: "Ce compte a déjà un mot de passe : envoie-lui plutôt un lien de réinitialisation.", code: "use-reset-link" }];
-  if (!String(password ?? "").trim() && !target.primary) return [400, { error: "Un mot de passe est requis pour ce compte.", code: "password-required" }];
-  return null;
-}
-
-// Changing or clearing one's own password needs the current one: a stolen session cookie must not become a permanent takeover.
-const passwordConfirmThrottle = createLoginThrottle({ limit: 5 });
-async function ownPasswordUnconfirmed(request, self) {
-  if (!self) return null;
-  if (request.agentSessionId || request.apiTokenId) return [403, { error: "Un agent ou un jeton d'API ne change pas le mot de passe du compte." }];
-  const target = profileService.get(request.params.id);
-  if (!target?.passwordHash) return null;
-  const key = `password-change:${target.id || request.params.id}`;
-  const retry = passwordConfirmThrottle.retryAfter(key);
-  if (retry) return [429, { error: "Trop de tentatives. Réessaie plus tard.", retryAfter: retry }];
-  const current = String(request.body?.currentPassword || "");
-  if (current && await verifyPasswordAsync(current, target.passwordHash, target.passwordSalt)) { passwordConfirmThrottle.clear(key); return null; }
-  passwordConfirmThrottle.fail(key);
-  return [403, { error: current ? "Mot de passe actuel incorrect." : "Indique ton mot de passe actuel pour le changer.", code: "current-password-required" }];
-}
-
-app.post("/api/profiles/:id/password", async (request, response, next) => {
-  try {
-    if (request.profile.id !== request.params.id && !isAdminRequest(request)) {
-      throw new Error("Bascule sur profil avant modification du mot de passe.");
-    }
-    const { password } = request.body || {};
-    const self = request.profile.id === request.params.id;
-    const refused = passwordChangeRefused(request.params.id, password, self) || await ownPasswordUnconfirmed(request, self);
-    if (refused) return response.status(refused[0]).json(refused[1]);
-    const profile = await profileService.setPassword(request.params.id, password);
-    if (self) await signOutEverywhere(request.params.id, { except: request.loginSessionId || "-" });
-    if (!self) await adminAudit.record({ actorId: request.profile.id, action: password ? "user.password-reset" : "user.password-clear", targetId: request.params.id });
-    response.json({ profile });
-  } catch (error) {
-    next(error);
-  }
-});
+app.use(profileRoutes({ profileService, profileAvatars, primaryProfileId, isAdminRequest, ensureProfileRuntime, adminAudit, signOutEverywhere, resetProfileTodo, removeProfileEverywhere, sendAvatar }));
 
 app.post("/api/system/display/sleep", async (request, response, next) => {
   if (!loopbackRequest(request)) return response.status(403).json({ error: "Commande écran disponible uniquement depuis ce PC." });
@@ -6029,60 +5891,7 @@ app.use("/api/admin", adminRoutes({
   },
 }));
 
-// Partagés avec moi / par moi : chacun ne voit que ce qui le concerne ; seul le propriétaire retire une personne de son partage.
-const mySharesOptions = { isActive: (id) => profileService.isActive(id), nameOf: (id) => profileService.get(id)?.name || id };
-app.get("/api/shareable", async (request, response, next) => {
-  try {
-    const owner = request.profile.id;
-    const mine = ownedProjects(owner);
-    const items = mine.map(([id, project]) => ({ kind: "project", key: id, projectId: id, label: project.name || id, sharing: project.sharing }));
-    for (const [id, project] of mine) {
-      const { folders } = await projectFilesService.readFolders(id);
-      for (const folder of folders) items.push({ kind: "files-folder", key: `files:${id}/${folder}`, projectId: id, folder, label: `${project.name} / ${folder}`, sharing: folderSharing.get(`files:${id}/${folder}`) });
-    }
-    const view = await todosView(request.profile);
-    for (const folder of view.folders) if (folder.id !== ROOT_FOLDER && !folder.ownerProfileId) items.push({ kind: "todo-folder", key: `todo:${owner}/${folder.id}`, folder: folder.id, label: folder.name, sharing: folder.sharing });
-    for (const note of Object.values(notes.notes.all())) if (note.ownerId === owner && !note.trashedAt) items.push({ kind: "note", key: note.id, label: note.title || note.id, sharing: note.sharing });
-    for (const notebook of Object.values(notes.notebooks.all())) if (notebook.ownerId === owner && !notebook.personal && !notebook.projectId) items.push({ kind: "notebook", key: notebook.id, label: notebook.name, sharing: notebook.sharing });
-    response.json({ items });
-  } catch (error) { next(error); }
-});
-app.get("/api/shares", async (request, response, next) => {
-  try { response.json(sharesFor(await adminAllShares(), request.profile.id, mySharesOptions)); } catch (error) { next(error); }
-});
-app.delete("/api/shares", async (request, response, next) => {
-  try {
-    const { kind, key, userId } = request.body || {};
-    const share = sharesFor(await adminAllShares(), request.profile.id, mySharesOptions).byMe.find((item) => item.kind === kind && item.key === key);
-    if (!share || !share.users.some((user) => user.id === userId)) throw Object.assign(new Error("Partage introuvable."), { statusCode: 404 });
-    await adminRevokeShare({ kind, key, userId });
-    response.json(sharesFor(await adminAllShares(), request.profile.id, mySharesOptions));
-  } catch (error) { next(error); }
-});
-
-// Le destinataire quitte un partage : il n'y a plus accès et il disparaît de sa vue Partages.
-app.post("/api/shares/leave", async (request, response, next) => {
-  try {
-    const { kind, key } = request.body || {};
-    const share = sharesFor(await adminAllShares(), request.profile.id, mySharesOptions).withMe.find((item) => item.kind === kind && item.key === key);
-    if (!share) throw Object.assign(new Error("Partage introuvable."), { statusCode: 404 });
-    if (kind === "project") {
-      const project = projects.get(key);
-      const sharing = leaveSharing(project?.sharing, request.profile.id);
-      if (sharing) await projects.set(key, { ...project, sharing, shared: sharing.mode !== "private", updatedAt: new Date().toISOString() });
-    } else if (kind === "note" || kind === "notebook") {
-      const noteStore = kind === "note" ? notes.notes : notes.notebooks;
-      const item = noteStore.get(key);
-      const sharing = leaveSharing(item?.sharing, request.profile.id);
-      if (sharing) await noteStore.set(key, { ...item, sharing });
-    } else {
-      const sharing = leaveSharing(folderSharing.get(key), request.profile.id);
-      if (sharing?.mode === "private") await folderSharing.remove(key);
-      else if (sharing) await folderSharing.set(key, sharing);
-    }
-    response.json(sharesFor(await adminAllShares(), request.profile.id, mySharesOptions));
-  } catch (error) { next(error); }
-});
+app.use(shareRoutes({ profileService, projects, ownedProjects, projectFilesService, folderSharing, todosView, notes, adminAllShares, adminRevokeShare }));
 
 // « X a partagé Y avec vous » dans le fil et en push, pour chaque accès nouveau ; jamais bloquant pour la réponse.
 const activeProfileIds = () => profileService.list().map((profile) => profile.id).filter((id) => profileService.isActive(id));

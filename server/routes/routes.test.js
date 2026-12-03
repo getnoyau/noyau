@@ -11,6 +11,9 @@ import { claudeAccountRoutes } from "./claude-accounts.js";
 import { engineRoutes } from "./engines.js";
 import { notificationRoutes } from "./notifications.js";
 import { subscriptionRoutes } from "./subscriptions.js";
+import { profileRoutes } from "./profiles.js";
+import { shareRoutes } from "./shares.js";
+import { hashPassword } from "../security.js";
 
 // Routers moved out of server/index.js: same paths, same refusals, same answers as before the move.
 async function serve(t, mount) {
@@ -276,4 +279,83 @@ test("subscriptions: only the owner changes an item, plans are checked, the auto
   assert.deepEqual(changes, [["enabled", "claude:c1", false]]);
   assert.deepEqual((await call("PUT", "/api/auto-switch", { body: { mode: "on" } })).data, { ok: true, autoSwitch: "on" });
   assert.equal((await call("PUT", "/api/auto-switch", { body: { mode: "zz" } })).status, 400);
+});
+
+test("profiles: members see others without their settings, only admins create or remove, passwords need the current one", async (t) => {
+  const { hash, salt } = hashPassword("old-secret-9");
+  const store = {
+    alex: { id: "alex", name: "Alex", role: "admin", primary: true, todoFile: "/data/alex/todo.md", theme: "dark" },
+    sam: { id: "sam", name: "Sam", role: "user", todoFile: "/data/sam/todo.md", passwordHash: hash, passwordSalt: salt, theme: "light" },
+  };
+  const events = [];
+  const profileService = {
+    list: () => Object.values(store), get: (id) => store[id], getPublic: (id) => store[id],
+    profileTodoFile: (id) => `/data/${id}/todo.md`,
+    create: async (body) => (store[body.id] = { id: body.id, name: body.name, role: "user" }),
+    update: async (id, body) => Object.assign(store[id], { name: body.name ?? store[id].name }),
+    setPassword: async (id) => { events.push(["password", id]); return store[id]; },
+    setAvatarVersion: async (id, version) => ({ ...store[id], avatarVersion: version, avatarUrl: version && `/a/${id}` }),
+  };
+  const call = await serve(t, (app) => app.use(profileRoutes({
+    profileService, primaryProfileId: "alex",
+    profileAvatars: { save: async () => {}, remove: async (id) => events.push(["avatar-remove", id]) },
+    isAdminRequest: (request) => store[request.profile.id]?.role === "admin",
+    ensureProfileRuntime: async (id) => events.push(["runtime", id]),
+    adminAudit: { record: async (entry) => events.push(["audit", entry.action, entry.targetId]) },
+    signOutEverywhere: async (id) => events.push(["signout", id]),
+    resetProfileTodo: () => {},
+    removeProfileEverywhere: async (id, { action }) => { delete store[id]; events.push(["removed", id, action]); },
+    sendAvatar: async (_request, response) => response.status(204).end(),
+  })));
+  const seen = (await call("GET", "/api/profiles", { headers: { "x-profile": "sam" } })).data;
+  assert.deepEqual([seen.isAdmin, seen.activeProfileId, seen.primaryProfileId], [false, "sam", "alex"]);
+  assert.equal(seen.profiles.find((profile) => profile.id === "alex").todoFile, undefined);
+  assert.equal(seen.profiles.find((profile) => profile.id === "sam").todoFile, "/data/sam/todo.md");
+  assert.equal((await call("POST", "/api/profiles", { headers: { "x-profile": "sam" }, body: { id: "kim" } })).status, 403);
+  assert.equal((await call("POST", "/api/profiles", { body: { id: "kim", name: "Kim" } })).status, 201);
+  assert.equal((await call("PATCH", "/api/profiles/kim", { headers: { "x-profile": "sam" }, body: { name: "K" } })).status, 500);
+  assert.equal((await call("PATCH", "/api/profiles/sam", { headers: { "x-profile": "sam" }, body: { todoFile: "/etc/passwd" } })).status, 403);
+  assert.equal((await call("PATCH", "/api/profiles/sam", { headers: { "x-profile": "sam" }, body: { name: "Samuel" } })).data.profile.name, "Samuel");
+  assert.equal((await call("GET", "/api/profiles/nobody/avatar")).status, 404);
+  assert.equal((await call("GET", "/api/profiles/alex/avatar", { headers: { "x-profile": "sam" } })).status, 204);
+  assert.equal((await call("DELETE", "/api/profiles/alex/avatar", { headers: { "x-profile": "sam" } })).status, 403);
+  assert.equal((await call("DELETE", "/api/profiles/sam/avatar")).data.avatarUrl, null);
+  assert.equal((await call("POST", "/api/profiles/sam/password", { body: { password: "x" } })).data.code, "use-reset-link");
+  assert.equal((await call("POST", "/api/profiles/sam/password", { headers: { "x-profile": "sam" }, body: { password: "new-secret-9" } })).data.code, "current-password-required");
+  assert.equal((await call("POST", "/api/profiles/sam/password", { headers: { "x-profile": "sam", "x-agent": "a1" }, body: { password: "new-secret-9", currentPassword: "old-secret-9" } })).status, 403);
+  assert.equal((await call("POST", "/api/profiles/sam/password", { headers: { "x-profile": "sam" }, body: { password: "new-secret-9", currentPassword: "old-secret-9" } })).status, 200);
+  assert.equal((await call("DELETE", "/api/profiles/kim", { headers: { "x-profile": "sam" } })).status, 403);
+  assert.deepEqual((await call("DELETE", "/api/profiles/kim")).data, { ok: true });
+  assert.deepEqual(events, [
+    ["runtime", "kim"], ["audit", "user.create", "kim"], ["avatar-remove", "sam"], ["audit", "user.avatar-remove", "sam"],
+    ["password", "sam"], ["signout", "sam"], ["removed", "kim", "user.remove"],
+  ]);
+});
+
+test("shares: owners list what they can share, only the owner revokes a person, a recipient leaves on its own", async (t) => {
+  const project = { name: "Site", sharing: { mode: "users", users: [{ id: "sam", access: "read" }] } };
+  const projectStore = new Map([["site", project]]);
+  let shares = [{ kind: "project", key: "site", label: "Site", ownerId: "alex", projectId: "site", mode: "users", users: [{ id: "sam", access: "read" }] }];
+  const revoked = [];
+  const call = await serve(t, (app) => app.use(shareRoutes({
+    profileService: { isActive: () => true, get: (id) => ({ name: id.toUpperCase() }) },
+    projects: { get: (id) => projectStore.get(id), set: async (id, value) => { projectStore.set(id, value); shares = []; } },
+    ownedProjects: (owner) => (owner === "alex" ? [...projectStore] : []),
+    projectFilesService: { readFolders: async () => ({ folders: ["docs"] }) },
+    folderSharing: { get: () => null, set: async () => {}, remove: async () => {} },
+    todosView: async () => ({ folders: [{ id: "root" }, { id: "f1", name: "Courses", sharing: null }] }),
+    notes: { notes: { all: () => ({}) }, notebooks: { all: () => ({}) } },
+    adminAllShares: async () => shares,
+    adminRevokeShare: async (share) => revoked.push(share),
+  })));
+  const shareable = (await call("GET", "/api/shareable")).data.items.map((item) => item.key);
+  assert.deepEqual(shareable, ["site", "files:site/docs", "todo:alex/f1"]);
+  assert.equal((await call("GET", "/api/shares")).data.byMe.length, 1);
+  assert.equal((await call("DELETE", "/api/shares", { headers: { "x-profile": "sam" }, body: { kind: "project", key: "site", userId: "sam" } })).status, 404);
+  assert.equal((await call("DELETE", "/api/shares", { body: { kind: "project", key: "site", userId: "nobody" } })).status, 404);
+  assert.equal((await call("DELETE", "/api/shares", { body: { kind: "project", key: "site", userId: "sam" } })).status, 200);
+  assert.deepEqual(revoked, [{ kind: "project", key: "site", userId: "sam" }]);
+  assert.equal((await call("POST", "/api/shares/leave", { body: { kind: "project", key: "site" } })).status, 404);
+  assert.equal((await call("POST", "/api/shares/leave", { headers: { "x-profile": "sam" }, body: { kind: "project", key: "site" } })).status, 200);
+  assert.equal(projectStore.get("site").sharing.users?.some((user) => user.id === "sam") ?? false, false);
 });
