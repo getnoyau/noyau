@@ -406,7 +406,11 @@ function PluginFrame({ plugin, viewId, title, api, onView }) {
           // Action déclarée hors ligne et mise en file : la page le sait et peut l'afficher.
           if (response.offlineQueued) reply.queued = true;
         } else throw new Error(tr("Message inconnu."));
-      } catch (failure) { reply.error = failure.message; if (failure.status) reply.status = failure.status; }
+      } catch (failure) {
+        reply.error = failure.message;
+        if (failure.status) reply.status = failure.status;
+        if (failure.retryAfter > 0) reply.retryAfter = Math.ceil(failure.retryAfter);
+      }
       // Origine opaque (sandbox sans allow-same-origin) : « * », mais seulement vers cette iframe.
       event.source.postMessage(reply, "*");
     };

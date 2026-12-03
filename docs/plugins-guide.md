@@ -116,7 +116,7 @@ window.addEventListener("message", (event) => {
 
 Scripts et styles : fichiers du dossier de la vue (`<script src="app.js">`) ou en ligne.
 
-Messages de la page (réponse `noyau:result` avec le même `id`, `result` ou `error`) :
+Messages de la page (réponse `noyau:result` avec le même `id`, `result` ou `error`, et en cas d'échec le code HTTP `status` et, après une limite de débit, `retryAfter` en secondes) :
 
 | Message | Champs | Règles |
 |---|---|---|

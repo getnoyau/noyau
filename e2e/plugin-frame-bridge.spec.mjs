@@ -14,7 +14,7 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 const PAGE = `<!doctype html><html><body>
 <img id="pic" alt="tomate" width="16" height="16">
 <button id="img">Image</button><button id="escape">Sortie</button><button id="share">Partager</button>
-<button id="open">Boutique</button><button id="evil">Ailleurs</button><button id="download">Exporter</button><button id="remind">Rappels</button>
+<button id="open">Boutique</button><button id="evil">Ailleurs</button><button id="download">Exporter</button><button id="remind">Rappels</button><button id="busy">Trop vite</button>
 <output id="out"></output><output id="early"></output>
 <script>
 let next = 0; const waiting = {};
@@ -22,7 +22,7 @@ const call = (message) => new Promise((resolve, reject) => { const id = ++next; 
 addEventListener("message", (event) => {
   if (event.source !== parent || event.data?.type !== "noyau:result" || !waiting[event.data.id]) return;
   const { resolve, reject } = waiting[event.data.id]; delete waiting[event.data.id];
-  event.data.error ? reject(new Error(event.data.error)) : resolve(event.data.result);
+  event.data.error ? reject(Object.assign(new Error(event.data.error), { status: event.data.status, retryAfter: event.data.retryAfter })) : resolve(event.data.result);
 });
 const show = (id, value) => { document.getElementById(id).textContent = typeof value === "string" ? value : JSON.stringify(value); };
 const on = (id, work) => document.getElementById(id).addEventListener("click", () => work().then((value) => show("out", value), (error) => show("out", "erreur : " + error.message)));
@@ -33,6 +33,7 @@ on("share", () => call({ type: "noyau:shareText", title: "Liste", text: "- pain\
 on("open", () => call({ type: "noyau:open", url: "https://shop.example/p?id=1" }));
 on("evil", () => call({ type: "noyau:open", url: "https://evil.example/" }));
 on("download", async () => call({ type: "noyau:download", content: "BEGIN:VCALENDAR\\nEND:VCALENDAR\\n", filename: "menus.ics", mimeType: "text/calendar" }));
+on("busy", () => call({ type: "noyau:request", path: "/busy" }).catch((error) => error.status + " " + error.retryAfter + " " + error.message));
 on("remind", () => call({ type: "noyau:reminders", reminders: [{ id: "soir", title: "On cuisine quoi ?", at: new Date(Date.now() + 86400000).toISOString() }] }));
 </script></body></html>`;
 
@@ -45,7 +46,7 @@ test.beforeAll(async () => {
     availability: "members", permissions: ["network:shop.example", "notifications"], server: "server.js",
     contributes: { views: [{ id: "main", title: "Garde-manger", icon: "app", nav: "more", kind: "frame", entry: "ui/index.html" }] },
   }));
-  await fs.writeFile(path.join(source, "server.js"), "import { definePlugin } from \"@noyau/plugin-sdk\";\nexport default definePlugin({});\n");
+  await fs.writeFile(path.join(source, "server.js"), "import { definePlugin } from \"@noyau/plugin-sdk\";\nexport default definePlugin({ routes: { \"GET /busy\": () => ({ status: 429, body: { error: \"Trop tôt.\", retryAfter: 42 } }) } });\n");
   await fs.writeFile(path.join(source, "ui", "index.html"), PAGE);
   await fs.writeFile(path.join(source, "assets", "img", "tomate.png"), PNG);
   noyau = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nexit 0\n" });
@@ -104,6 +105,10 @@ test("une page en iframe affiche ses images, ouvre ses liens, partage, exporte e
   const file = await download;
   expect(file.suggestedFilename()).toBe("menus.ics");
   expect(await fs.readFile(await file.path(), "utf8")).toBe("BEGIN:VCALENDAR\nEND:VCALENDAR\n");
+
+  // A rate-limited route: the page gets the HTTP status and the wait it asked for.
+  await frame.getByRole("button", { name: "Trop vite" }).click();
+  await expect(frame.locator("#out")).toHaveText("429 42 Trop tôt.");
 
   // Local reminders live in the app only.
   await frame.getByRole("button", { name: "Rappels" }).click();
