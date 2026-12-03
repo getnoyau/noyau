@@ -36,10 +36,13 @@ test("background tasks back off exponentially and log only at powers of two", as
   assert.equal(tasks.list()[0].failures, 6);
   assert.equal(tasks.list()[0].skipped, 6);
   assert.equal(lines.length, 3);
-  assert.match(lines[0], /^\[Tri\] timeout : nouvel essai dans 1 s\.$/);
-  assert.match(lines[2], /4 échecs de suite/);
+  assert.deepEqual(JSON.parse(lines[0]), { level: "warn", event: "background_task_failed", at: "1970-01-01T00:00:00.000Z", task: "triage", failures: 1, retryMs: 1000, message: "timeout" });
+  assert.equal(JSON.parse(lines[2]).failures, 4);
   assert.equal(await tasks.run("triage", async () => "ok"), "ok");
-  assert.match(lines.at(-1), /reprise après 6 échec/);
+  assert.equal(JSON.parse(lines.at(-1)).event, "background_task_recovered");
+  assert.equal(JSON.parse(lines.at(-1)).failures, 6);
+  tasks.fail("private", new Error("token=supersecret /home/alice/private"));
+  assert.equal(JSON.parse(lines.at(-1)).message, "token=*** ~/private");
   assert.deepEqual({ failures: tasks.list()[0].failures, next: tasks.list()[0].nextAttemptAt, error: tasks.list()[0].lastError }, { failures: 0, next: null, error: null });
 });
 

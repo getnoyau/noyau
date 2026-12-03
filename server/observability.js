@@ -83,7 +83,7 @@ export class BackgroundTasks {
 
   succeed(name) {
     const task = this.state(name);
-    if (task.failures) this.log.warn?.(`[${task.label}] reprise après ${task.failures} échec(s).`);
+    if (task.failures) this.log.warn?.(JSON.stringify(scrubPrivate({ level: "warn", event: "background_task_recovered", at: new Date(this.now()).toISOString(), task: name, failures: task.failures })));
     Object.assign(task, { runs: task.runs + 1, failures: 0, lastOkAt: new Date(this.now()).toISOString(), lastError: null, nextAttemptAt: null });
   }
 
@@ -96,8 +96,7 @@ export class BackgroundTasks {
     const delay = Math.min(maxMs, baseMs * 2 ** (task.failures - 1));
     Object.assign(task, { lastFailureAt: new Date(this.now()).toISOString(), lastError: message, nextAttemptAt: this.now() + delay });
     if ((task.failures & (task.failures - 1)) === 0) {
-      const again = task.failures > 1 ? ` (${task.failures} échecs de suite)` : "";
-      this.log.warn?.(`[${task.label}] ${message}${again} : nouvel essai dans ${Math.round(delay / 1000)} s.`);
+      this.log.warn?.(JSON.stringify(scrubPrivate({ level: "warn", event: "background_task_failed", at: task.lastFailureAt, task: name, failures: task.failures, retryMs: delay, message: mask(message) })));
     }
   }
 
