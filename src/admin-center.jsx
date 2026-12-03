@@ -12,6 +12,7 @@ import EnginesPanel from "./admin-engines.jsx";
 import { friendlyError } from "./admin/friendly-error.js";
 import OllamaPanel from "./admin-ollama.jsx";
 import { AvatarFace } from "./user-avatar.jsx";
+import { AppIcon } from "./app-icon.jsx";
 import { auditPhrase, formatBytes, inviteLink, shareKindLabel, userStatus } from "./admin-format.js";
 
 // Centre de contrôle admin : comptes, invitations, partages et journal. L'admin gouverne les accès, il ne lit pas le contenu.
@@ -20,6 +21,51 @@ const roleOptions = () => [{ value: "user", label: tr("Utilisateur") }, { value:
 
 export function Switch({ checked, onChange, label, disabled }) {
   return <button type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled} className={`ny-switch${checked ? " on" : ""}`} onClick={() => onChange(!checked)}><span aria-hidden="true" /></button>;
+}
+
+// SEC-05: how members' agents reach the engines. The Console key mode keeps every owner credential out of their sandbox.
+export const SUBSCRIPTION_SHARE_WARNING = "Partager ton abonnement Claude, Codex ou Antigravity avec d'autres personnes peut enfreindre les conditions d'utilisation d'Anthropic et des autres fournisseurs, qui réservent un abonnement à son titulaire. De plus, tes fichiers d'identifiants restent lisibles depuis la sandbox d'un membre : ses agents et les programmes qu'ils lancent peuvent les copier. L'activer relève de ta seule responsabilité ; tu peux le désactiver à tout moment.";
+const accessOptions = (apiKeyReady) => [
+  { value: "apiKey", label: apiKeyReady ? tr("Clé API Console (recommandé)") : tr("Clé API Console (à configurer)") },
+  { value: "subscription", label: tr("Abonnement partagé") },
+  { value: "own", label: tr("Compte propre") },
+];
+const accessName = (mode) => ({ apiKey: tr("Clé API Console"), subscription: tr("Abonnement partagé"), own: tr("Compte propre") })[mode] || mode;
+const accessHelp = (mode) => ({
+  apiKey: tr("Claude passe par un relais local qui ajoute la clé API de l'instance : la clé et tes abonnements restent hors de la sandbox, et l'accès est retiré dès que l'agent s'arrête. Recommandé, sans risque pour tes comptes. Codex et Antigravity : compte propre."),
+  subscription: tr("Les agents utilisent tes abonnements, en lecture seule. Redémarre leurs agents pour appliquer un changement ; les identifiants déjà copiés restent utilisables."),
+  own: tr("Rien n'est partagé : chaque membre se connecte avec ses propres comptes dans ses agents."),
+})[mode] || "";
+
+export function SubscriptionShareWarning() {
+  return <p className="nyadm-terms" role="note"><AppIcon name="alert" size={15} /><span>{tr(SUBSCRIPTION_SHARE_WARNING)}</span></p>;
+}
+
+// Sharing the subscription is opt-in: it never switches on without the warning being acknowledged.
+function useAccessChoice(apply) {
+  const [pending, setPending] = useState(null);
+  const choose = (mode, current) => { if (mode === current) return; if (mode === "subscription") setPending(mode); else apply(mode); };
+  const dialog = pending && <Modal className="nyadm-share-confirm" role="alertdialog" size="sm" tone="danger" icon="alert" title={tr("Partager ton abonnement")} onClose={() => setPending(null)}
+    actions={[
+      { key: "cancel", label: tr("Annuler"), onClick: () => setPending(null) },
+      { key: "confirm", label: tr("Partager quand même"), variant: "danger", onClick: () => { setPending(null); apply("subscription"); } },
+    ]}>
+    <p>{tr(SUBSCRIPTION_SHARE_WARNING)}</p>
+  </Modal>;
+  return { choose, dialog };
+}
+
+function ApiKeyEditor({ status, busy, onSave, onClear }) {
+  const [value, setValue] = useState("");
+  const submit = (event) => { event.preventDefault(); if (value.trim()) onSave(value.trim()).then((ok) => { if (ok) setValue(""); }); };
+  return <span className="nyadm-apikey">
+    {status?.configured && <span className="nyadm-chip accent" title={tr("Seuls les 4 derniers caractères sont affichés.")}>{tr("Clé …{0}", status.hint)}</span>}
+    <form className="nyadm-inline" onSubmit={submit}>
+      <input type="password" value={value} onChange={(event) => setValue(event.target.value)} placeholder={status?.configured ? tr("Remplacer la clé") : "sk-ant-…"} aria-label={tr("Clé API Console")} autoComplete="off" spellCheck={false} />
+      {value.trim() && <button className="nyadm-ghost" disabled={busy}>{tr("Enregistrer")}</button>}
+    </form>
+    {status?.configured && <ConfirmButton label={tr("Retirer")} confirmLabel={tr("Retirer la clé ?")} disabled={busy} onConfirm={onClear} />}
+  </span>;
 }
 
 function CopyField({ value, label }) {
@@ -143,7 +189,7 @@ function GrantsEditor({ user, busy, onSave, sandbox = false }) {
   </div>;
 }
 
-function UserRow({ user, self, api, onChanged, onLink, sandbox = false }) {
+function UserRow({ user, self, api, onChanged, onLink, sandbox = false, access = null }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const status = userStatus(user);
@@ -167,6 +213,10 @@ function UserRow({ user, self, api, onChanged, onLink, sandbox = false }) {
   const remove = () => run(() => api(url(), { method: "DELETE" }));
   const removePhoto = () => run(() => api(`/api/profiles/${encodeURIComponent(user.id)}/avatar`, { method: "DELETE" }));
   const locked = user.primary || self;
+  const override = access?.memberAccessOverrides?.[user.id] || "";
+  const setAccess = (mode) => run(() => api("/api/admin/settings", { method: "PUT", body: JSON.stringify({ memberAccessOverride: { profileId: user.id, mode: mode || null } }) }));
+  const accessChoice = useAccessChoice(setAccess);
+  const effectiveAccess = override || access?.memberAccess || "own";
   const seen = user.activity?.lastSeenAt ? tr("Vu {0}", ago(user.activity.lastSeenAt)) : tr("Jamais connecté");
   const usage = user.usage ? [user.usage.projects === 1 ? tr("1 projet") : tr("{0} projets", user.usage.projects), user.usage.agents === 1 ? tr("1 agent") : tr("{0} agents", user.usage.agents), formatBytes(user.usage.disk?.total || 0, LOCALE, tr)] : [];
   const statusLabel = { disabled: tr("Désactivé"), pending: tr("À valider"), invited: tr("Invitation en attente"), reset: tr("Réinitialisation en cours"), "no-password": tr("Sans mot de passe") }[status];
@@ -222,6 +272,11 @@ function UserRow({ user, self, api, onChanged, onLink, sandbox = false }) {
       <article className="nyadm-grants-row"><div><strong>{tr("Droits")}</strong><small>{user.role === "admin" ? tr("Un administrateur a tous les droits.") : tr("Un nouveau compte n'a aucun de ces droits tant que tu ne les ouvres pas. Retirer un droit arrête aussitôt les agents concernés.")}</small></div>
         {user.role !== "admin" && <GrantsEditor user={user} busy={busy} sandbox={sandbox} onSave={(change) => patch({ grants: change })} />}
       </article>
+      {user.role !== "admin" && access && <article><div><strong>{tr("Accès aux moteurs")}</strong><small>{accessHelp(effectiveAccess)}</small></div>
+        <MenuSelect className="setting-select" value={override} onChange={(mode) => accessChoice.choose(mode, override)} label={tr("Accès aux moteurs de {0}", user.name)} options={[{ value: "", label: tr("Réglage de l'instance : {0}", accessName(access.memberAccess)) }, ...accessOptions(access.apiKey?.configured)]} />
+        {effectiveAccess === "subscription" && <SubscriptionShareWarning />}
+        {accessChoice.dialog}
+      </article>}
       <article className="nyadm-limits-row"><div><strong>{tr("Moteurs et limites")}</strong><small>{limitsSummary(user.limits)}</small></div>
         {user.role === "admin" ? <span className="nyadm-muted">{tr("Pas de limite pour un administrateur.")}</span> : <LimitsEditor user={user} busy={busy} onSave={(limits) => patch({ limits })} />}
       </article>
@@ -254,8 +309,10 @@ export function AccessPanel({ settings, api, onChanged }) {
   const [busy, setBusy] = useState(false);
   const save = async (changes) => {
     setBusy(true); setError("");
-    try { await api("/api/admin/settings", { method: "PUT", body: JSON.stringify(changes) }); await onChanged(); } catch (failure) { setError(failure.message); } finally { setBusy(false); }
+    try { await api("/api/admin/settings", { method: "PUT", body: JSON.stringify(changes) }); await onChanged(); return true; } catch (failure) { setError(failure.message); return false; } finally { setBusy(false); }
   };
+  const mode = settings.memberAccess || "own";
+  const accessChoice = useAccessChoice((memberAccess) => save({ memberAccess }));
   return <section className="panel nyadm-card nyadm-access">
     <header className="nyadm-head"><div><strong>{tr("Connexion et inscriptions")}</strong><p>{tr("Ce que voit une personne qui ouvre Noyau sans être connectée.")}</p></div></header>
     <div className="nyadm-settings">
@@ -265,8 +322,13 @@ export function AccessPanel({ settings, api, onChanged }) {
       <article><div><strong>{tr("Choix du profil à la connexion")}</strong><small>{tr("Affiche les noms des comptes sur l'écran de connexion. Pratique en famille sur un réseau local, à laisser éteint si Noyau est accessible depuis Internet.")}</small></div>
         <Switch checked={Boolean(settings.picker)} disabled={busy} label={tr("Choix du profil à la connexion")} onChange={(picker) => save({ picker })} />
       </article>
-      <article><div><strong>{tr("Partager les comptes moteurs")}</strong><small>{tr("Les membres autorisés à lancer des agents et les programmes qu’ils exécutent peuvent lire et envoyer tes identifiants Claude, Codex et Antigravity. Désactive ce partage si tu ne leur fais pas confiance ; redémarre leurs agents pour appliquer le changement. Les identifiants déjà copiés restent utilisables.")}</small></div>
-        <Switch checked={settings.shareSubscriptions !== false} disabled={busy} label={tr("Partager les comptes moteurs")} onChange={(shareSubscriptions) => save({ shareSubscriptions })} />
+      <article className="nyadm-access-mode"><div><strong>{tr("Accès des membres aux moteurs")}</strong><small>{accessHelp(mode)} {tr("Modifiable pour chaque membre dans sa fiche.")}</small></div>
+        <MenuSelect className="setting-select" value={mode} disabled={busy} onChange={(next) => accessChoice.choose(next, mode)} label={tr("Accès des membres aux moteurs")} options={accessOptions(settings.apiKey?.configured)} />
+        {mode === "subscription" && <SubscriptionShareWarning />}
+        {accessChoice.dialog}
+      </article>
+      <article className="nyadm-apikey-row"><div><strong>{tr("Clé API Console")}</strong><small>{tr("Une clé créée sur console.anthropic.com, facturée à l'usage. Elle est chiffrée sur ce serveur et n'entre jamais dans la sandbox d'un membre ; seuls ses 4 derniers caractères sont affichés.")}</small></div>
+        <ApiKeyEditor status={settings.apiKey} busy={busy} onSave={(apiKey) => save({ apiKey })} onClear={() => save({ apiKey: null })} />
       </article>
     </div>
     {error && <p className="nyadm-error" role="alert">{error}</p>}
@@ -346,7 +408,7 @@ export function AuditPanel({ entries, users }) {
 
 // Données partagées par la page Administration et l'ancien centre (tests) : comptes, partages, journal, sessions, réglages d'accès.
 const ADMIN_PATHS = ["/api/admin/users", "/api/admin/shares", "/api/admin/audit?limit=200", "/api/admin/sessions", "/api/admin/settings"];
-const adminDataOf = ([users, shares, audit, sessions, settings]) => ({ users: Array.isArray(users?.users) ? users.users : [], shares: Array.isArray(shares?.shares) ? shares.shares : [], audit: Array.isArray(audit?.entries) ? audit.entries : [], sessions: Array.isArray(sessions?.sessions) ? sessions.sessions : [], settings: { picker: Boolean(settings?.picker), signup: settings?.signup || "closed", sandbox: settings?.sandbox === true, shareSubscriptions: settings?.shareSubscriptions !== false } });
+const adminDataOf = ([users, shares, audit, sessions, settings]) => ({ users: Array.isArray(users?.users) ? users.users : [], shares: Array.isArray(shares?.shares) ? shares.shares : [], audit: Array.isArray(audit?.entries) ? audit.entries : [], sessions: Array.isArray(sessions?.sessions) ? sessions.sessions : [], settings: { picker: Boolean(settings?.picker), signup: settings?.signup || "closed", sandbox: settings?.sandbox === true, shareSubscriptions: settings?.shareSubscriptions !== false, memberAccess: settings?.memberAccess || (settings?.shareSubscriptions === false ? "own" : "subscription"), memberAccessOverrides: settings?.memberAccessOverrides && typeof settings.memberAccessOverrides === "object" ? settings.memberAccessOverrides : {}, apiKey: settings?.apiKey || { configured: false, hint: null } } });
 
 export function useAdminData(api, onProfilesChanged) {
   const [data, setData] = useState(null);
@@ -390,7 +452,7 @@ export function UsersPanel({ data, error, api, profileId, onChanged }) {
     {creating && <NewUserForm api={api} onCancel={() => setCreating(false)} onCreated={async ({ user, invitation }) => { setCreating(false); if (invitation) setRevealed({ user, invitation }); await onChanged(); }} />}
     {revealed && <LinkReveal user={revealed.user} invitation={revealed.invitation} onClose={() => setRevealed(null)} />}
     <div className="nyadm-list">
-      {users.map((user) => <UserRow key={user.id} user={user} self={user.id === profileId} sandbox={data?.settings?.sandbox} api={api} onChanged={onChanged} onLink={(target, invitation) => setRevealed({ user: target, invitation })} />)}
+      {users.map((user) => <UserRow key={user.id} user={user} self={user.id === profileId} sandbox={data?.settings?.sandbox} access={data?.settings} api={api} onChanged={onChanged} onLink={(target, invitation) => setRevealed({ user: target, invitation })} />)}
     </div>
   </section>;
 }

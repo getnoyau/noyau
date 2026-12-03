@@ -208,17 +208,57 @@ test("avec bac à sable : pas d'alerte d'isolation", async ({ page }) => {
 });
 
 for (const width of [1280, 390]) for (const theme of ["noyau", "light"]) {
-  test(`subscription credential warning ${width} ${theme}`, async ({ page }) => {
+  test(`members' engine access: Console key, opt-in subscription sharing, per-member choice ${width} ${theme}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`/e2e/admin-center.html?theme=${theme}`);
-    const card = page.locator(".nyadm-card", { hasText: "Partager les comptes moteurs" });
-    await expect(card).toContainText("peuvent lire et envoyer tes identifiants");
-    await expect(card).toContainText("Les identifiants déjà copiés restent utilisables");
+    const touchMin = width < 760 ? 40 : 36;
+    const puts = async () => (await page.evaluate(() => window.apiCalls)).filter((call) => call.url === "/api/admin/settings" && call.method === "PUT").map((call) => call.body);
+    const card = page.locator(".nyadm-access");
+    const mode = card.getByRole("button", { name: /Accès des membres aux moteurs$/ });
+    await expect(mode).toContainText("Compte propre");
+    await expect(card.locator(".nyadm-terms")).toHaveCount(0);
     // The visible switch is small; its pseudo-element provides the 44px touch target.
-    expect(await auditUi(page, { scope: ".nyadm-access", ignore: [".ny-switch"] })).toEqual([]);
-    await card.screenshot({ path: `/tmp/secu-sharing-${width}-${theme}.png` });
-    await card.getByRole("switch", { name: "Partager les comptes moteurs" }).click();
-    expect((await page.evaluate(() => window.apiCalls)).filter((call) => call.url === "/api/admin/settings" && call.method === "PUT").at(-1).body.shareSubscriptions).toBe(false);
-    await expect(card.getByRole("switch", { name: "Partager les comptes moteurs" })).not.toBeChecked();
+    expect(await auditUi(page, { scope: ".nyadm-access", touchMin, ignore: [".ny-switch"] })).toEqual([]);
+
+    // Test-only value in the Console key format.
+    await card.getByLabel("Clé API Console", { exact: true }).fill(`sk-ant-api03-${"t".repeat(36)}wxyz`);
+    await card.getByRole("button", { name: "Enregistrer" }).click();
+    await expect(card.locator(".nyadm-apikey .nyadm-chip")).toHaveText("Clé …wxyz");
+    await expect(card.getByLabel("Clé API Console", { exact: true })).toHaveValue("");
+    await mode.click();
+    await page.getByRole("option", { name: "Clé API Console (recommandé)" }).click();
+    expect((await puts()).at(-1)).toEqual({ memberAccess: "apiKey" });
+    await expect(card).toContainText("la clé et tes abonnements restent hors de la sandbox");
+    expect(await auditUi(page, { scope: ".nyadm-access", touchMin, ignore: [".ny-switch"] })).toEqual([]);
+
+    // Sharing the subscription needs the terms warning acknowledged; cancelling changes nothing.
+    await mode.click();
+    await page.getByRole("option", { name: "Abonnement partagé" }).click();
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog).toContainText("conditions d'utilisation d'Anthropic");
+    await expect(dialog).toContainText("lisibles depuis la sandbox d'un membre");
+    await dialog.getByRole("button", { name: "Annuler" }).click();
+    expect((await puts()).at(-1)).toEqual({ memberAccess: "apiKey" });
+    await mode.click();
+    await page.getByRole("option", { name: "Abonnement partagé" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Partager quand même" }).click();
+    expect((await puts()).at(-1)).toEqual({ memberAccess: "subscription" });
+    await expect(card.locator(".nyadm-terms")).toContainText("tu peux le désactiver à tout moment");
+    expect(await auditUi(page, { scope: ".nyadm-access", touchMin, ignore: [".ny-switch"] })).toEqual([]);
+    await card.screenshot({ path: test.info().outputPath(`access-${width}-${theme}.png`) });
+
+    const lou = page.locator(".nyadm-user", { hasText: "Lou" });
+    await lou.locator("summary").click();
+    const own = lou.getByRole("button", { name: /Accès aux moteurs de Lou$/ });
+    await expect(own).toContainText("Réglage de l'instance : Abonnement partagé");
+    await own.click();
+    await page.getByRole("option", { name: "Clé API Console (recommandé)" }).click();
+    expect((await puts()).at(-1)).toEqual({ memberAccessOverride: { profileId: "lou", mode: "apiKey" } });
+    await expect(own).toContainText("Clé API Console");
+    const row = lou.locator("article", { hasText: "Accès aux moteurs" });
+    await expect(row.locator(".nyadm-terms")).toHaveCount(0);
+    expect(await auditUi(page, { scope: ".nyadm-user[open]", touchMin, ignore: [".ny-switch"] })).toEqual([]);
+    await row.screenshot({ path: test.info().outputPath(`member-${width}-${theme}.png`) });
+    await expect(page.locator(".nyadm-user", { hasText: "Sam" }).getByRole("button", { name: /Accès aux moteurs de Sam$/ })).toHaveCount(0);
   });
 }

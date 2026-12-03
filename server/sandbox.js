@@ -169,7 +169,7 @@ for (const { file, values } of JSON.parse(process.argv[1])) {
 }`;
 
 // Seeding run before a member's agent: null when its Claude config is neither the shared HOME one nor a private account copy.
-export function seedCommand(command, options, { share, node = process.execPath, read = readJson }) {
+export function seedCommand(command, options, { share, omit = [], node = process.execPath, read = readJson }) {
   const accountEnv = commandEnv(command).pairs;
   const configDir = accountEnv.find(([key]) => key === "CLAUDE_CONFIG_DIR")?.[1];
   const roots = options.privateAccounts?.roots || [];
@@ -179,7 +179,7 @@ export function seedCommand(command, options, { share, node = process.execPath, 
   // Same path on both sides: read on the host (the owner's file), written in the sandbox (the member's copy).
   const seeds = Object.entries(files).map(([kind, file]) => {
     const source = read(file);
-    const values = source && typeof source === "object" ? Object.fromEntries(CLAUDE_SEED_KEYS[kind].filter((key) => source[key] !== undefined).map((key) => [key, source[key]])) : {};
+    const values = source && typeof source === "object" ? Object.fromEntries(CLAUDE_SEED_KEYS[kind].filter((key) => source[key] !== undefined && !omit.includes(key)).map((key) => [key, source[key]])) : {};
     return { file, values };
   }).filter(({ values }) => Object.keys(values).length);
   if (!seeds.length) return null;

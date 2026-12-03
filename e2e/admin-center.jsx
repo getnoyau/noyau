@@ -33,7 +33,21 @@ let sessions = [
 // ?sandbox=0 : serveur sans bwrap ; ouvrir l'exécution à un membre exige confirmUnsandboxed, comme côté serveur.
 const sandboxParam = new URLSearchParams(location.search).get("sandbox");
 const noSandbox = sandboxParam === "0";
-let settings = { picker: false, signup: "approval", sandbox: sandboxParam === "1" };
+let settings = { picker: false, signup: "approval", sandbox: sandboxParam === "1", memberAccess: "own", memberAccessOverrides: {}, apiKey: { configured: false, hint: null }, shareSubscriptions: false };
+// Mirrors the server: the key is never returned, only its last 4 characters.
+const applySettings = (current, body) => {
+  const next = { ...current, ...body };
+  delete next.apiKey; delete next.memberAccessOverride;
+  next.apiKey = typeof body.apiKey === "string" ? { configured: true, hint: body.apiKey.slice(-4) } : body.apiKey === null ? { configured: false, hint: null } : current.apiKey;
+  if (body.memberAccessOverride) {
+    const overrides = { ...current.memberAccessOverrides };
+    if (body.memberAccessOverride.mode) overrides[body.memberAccessOverride.profileId] = body.memberAccessOverride.mode; else delete overrides[body.memberAccessOverride.profileId];
+    next.memberAccessOverrides = overrides;
+  }
+  next.shareSubscriptions = next.memberAccess === "subscription";
+  return next;
+};
+
 const exposes = (user) => user.role === "user" && !user.disabled && !user.pending && Boolean(user.grants?.agents || user.grants?.terminal);
 let shares = [
   { kind: "project", key: "project-atlas", ownerId: "alex", label: "Atlas", mode: "users", users: [{ id: "sam", access: "write" }, { id: "lou", access: "read" }] },
@@ -79,7 +93,7 @@ async function api(url, options = {}) {
   if (url === "/api/admin/sessions") return { sessions };
   if (url.startsWith("/api/admin/sessions/") && method === "DELETE") { const id = decodeURIComponent(url.split("/").pop()); const gone = sessions.find((session) => session.id === id); sessions = sessions.filter((session) => session.id !== id); log("session.revoke", gone?.profileId, { device: gone?.device }); return { ok: true }; }
   if (url === "/api/admin/settings" && method === "GET") return settings;
-  if (url === "/api/admin/settings" && method === "PUT") { settings = { ...settings, ...body }; log("instance.auth-settings", null, settings); return settings; }
+  if (url === "/api/admin/settings" && method === "PUT") { settings = applySettings(settings, body); log("instance.auth-settings", null, settings); return settings; }
   if (url === "/api/admin/shares" && method === "GET") return { shares };
   if (url === "/api/admin/shares" && method === "DELETE") {
     shares = shares.map((share) => (share.key === body.key ? { ...share, users: share.users.filter((user) => user.id !== body.userId) } : share)).filter((share) => share.users.length);

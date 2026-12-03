@@ -24,7 +24,7 @@ function createAdminState(now) {
       { id: "s-alex-2", profileId: "demo", name: "Alex", device: "Safari · iOS", address: "192.168.1.x", lastSeenAt: t - 2 * HOUR, remember: true, current: false },
       { id: "s-sam-1", profileId: "sam", name: "Sam", device: "Chrome · Android", address: "10.0.0.x", lastSeenAt: t - 3 * HOUR, remember: false, current: false },
     ],
-    settings: { picker: false, signup: "approval", sandbox: true },
+    settings: { picker: false, signup: "approval", sandbox: true, memberAccess: "apiKey", memberAccessOverrides: {}, apiKey: { configured: true, hint: "7Qx2" }, shareSubscriptions: false },
     shares: [
       { kind: "project", key: "project-atlas", ownerId: "demo", label: "Atlas", mode: "users", users: [{ id: "sam", access: "write" }, { id: "lou", access: "read" }] },
       { kind: "notebook", key: "nb-1", ownerId: "demo", label: "Recettes", mode: "everyone", users: [{ id: "*", access: "write" }] },
@@ -79,8 +79,21 @@ const exposureView = () => ({
 
 const plugin = (item) => ({ ...item, version: "1.0.0", description: localized("{0}, intégré à Noyau.").replace("{0}", item.name), author: { name: "Noyau" }, license: "AGPL-3.0-only", icon: svg, kind: "bundled", verified: true, featured: false, installed: true, availability: "members", compatible: true, noyau: ">=0.228.0", permissions: [] });
 
-// Répond aux routes d'administration ; undefined = route inconnue, laissée au reste de la démo.
+// Mirrors the server: the key is never returned, only its last 4 characters.
+const applySettings = (current, body) => {
+  const next = { ...current, ...body };
+  delete next.apiKey; delete next.memberAccessOverride;
+  next.apiKey = typeof body.apiKey === "string" ? { configured: true, hint: body.apiKey.slice(-4) } : body.apiKey === null ? { configured: false, hint: null } : current.apiKey;
+  if (body.memberAccessOverride) {
+    const overrides = { ...current.memberAccessOverrides };
+    if (body.memberAccessOverride.mode) overrides[body.memberAccessOverride.profileId] = body.memberAccessOverride.mode; else delete overrides[body.memberAccessOverride.profileId];
+    next.memberAccessOverrides = overrides;
+  }
+  next.shareSubscriptions = next.memberAccess === "subscription";
+  return next;
+};
 
+// Répond aux routes d'administration ; undefined = route inconnue, laissée au reste de la démo.
 export function adminDemo(state, method, url, body = {}, now = () => Date.now()) {
   const { pathname, searchParams } = new URL(url, "http://demo.local");
   const isAdminRoute = /^\/api\/(admin|engines|plugins|exposure|server-config|config\/modules|system\/storage|system\/agent-user|shares|shareable|health)(\/|$)/.test(pathname);
@@ -108,7 +121,7 @@ export function adminDemo(state, method, url, body = {}, now = () => Date.now())
   if (user?.[2] === "/sign-out") { const count = admin.sessions.filter((item) => item.profileId === user[1]).length; admin.sessions = admin.sessions.filter((item) => item.profileId !== user[1]); log("user.sign-out", user[1], { sessions: count }); return { ok: true, count }; }
   if (pathname === "/api/admin/sessions") return { sessions: admin.sessions };
   if (pathname.startsWith("/api/admin/sessions/") && method === "DELETE") { const id = decodeURIComponent(pathname.split("/").pop()); admin.sessions = admin.sessions.filter((item) => item.id !== id); log("session.revoke", null); return { ok: true }; }
-  if (pathname === "/api/admin/settings") { if (method === "PUT") { Object.assign(admin.settings, body); log("instance.auth-settings", null, admin.settings); } return admin.settings; }
+  if (pathname === "/api/admin/settings") { if (method === "PUT") { admin.settings = applySettings(admin.settings, body); log("instance.auth-settings", null, admin.settings); } return admin.settings; }
   // Page Partages : ce que les autres ouvrent à Alex, et ce qu'Alex ouvre aux autres.
   if (pathname === "/api/shares" || pathname === "/api/shares/leave") {
     if (method === "DELETE") admin.shares = admin.shares.map((share) => (share.key === body.key && share.ownerId === "demo" ? { ...share, users: share.users.filter((item) => item.id !== body.userId) } : share)).filter((share) => share.users.length);

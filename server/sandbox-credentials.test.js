@@ -82,6 +82,13 @@ test("seed: only onboarding keys of the owner's config, written by the member's 
   assert.ok(binds(account).includes(`/home/u/noyau/.data/sandbox-accounts/p1/claude-abc>${claudeRoot}/claude-abc`), "seeded into the private copy");
 });
 
+test("seed: the Console key mode skips onboarding without the owner's account identity or credential files", () => {
+  const files = { "/home/u/.claude.json": { hasCompletedOnboarding: true, oauthAccount: { emailAddress: "owner@example.test" } } };
+  const seed = seedCommand(["claude"], member(false), { share: true, omit: ["oauthAccount"], node: "/usr/bin/node", read: (file) => files[file] || null });
+  assert.deepEqual(JSON.parse(seed.at(-1)), [{ file: "/home/u/.claude.json", values: { hasCompletedOnboarding: true } }]);
+  assert.ok(!seed.some((value) => String(value).includes(".credentials.json")));
+});
+
 test("real launch: credentials shared read-only, owner config invisible and untouched, environment cleared", { skip: process.platform !== "linux" || !bwrapAvailable() }, (t) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-sandbox-cred-"));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));

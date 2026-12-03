@@ -1148,5 +1148,6 @@ export class TmuxController {
       if (!/can't find session|no server running|failed to connect|error connecting/i.test(error.stderr || error.message)) throw error;
     }
     await this.store.remove(id);
+    this.onStopped?.(id);
   }
 }

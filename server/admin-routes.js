@@ -193,7 +193,9 @@ export function adminRoutes({ loginAttempts = null, system = null, profiles, aud
   router.put("/settings", handle(async (request) => {
     const before = settings.get();
     const next = await settings.set(request.body || {});
-    if (next.picker !== before.picker || next.signup !== before.signup) await log(request, "instance.auth-settings", null, next);
+    if (next.picker !== before.picker || next.signup !== before.signup) await log(request, "instance.auth-settings", null, { picker: next.picker, signup: next.signup });
+    const access = (value) => JSON.stringify([value.memberAccess, value.memberAccessOverrides, value.apiKey]);
+    if (access(next) !== access(before)) await log(request, "instance.member-access", null, { memberAccess: next.memberAccess, overrides: next.memberAccessOverrides, apiKey: next.apiKey?.configured ? next.apiKey.hint : null });
     return next;
   }));
 

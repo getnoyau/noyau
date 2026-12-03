@@ -66,6 +66,7 @@ export function auditPhrase(entry, nameOf, tr = fill) {
     case "ollama.pull": return tr("{0} a lancé le téléchargement de {1}", actor, details.model || "?");
     case "ollama.removed": return tr("{0} a supprimé le modèle {1}", actor, details.model || "?");
     case "instance.auth-settings": return tr("{0} a changé les règles de connexion", actor);
+    case "instance.member-access": return tr("{0} a changé l'accès des membres aux moteurs", actor);
     case "update.start": return tr("{0} a lancé la mise à jour vers Noyau {1}", actor, details.to || "?");
     case "update.done": return tr("Noyau mis à jour : {0} → {1}", details.from || "?", details.to || "?");
     case "update.failed": return tr("Mise à jour vers Noyau {0} échouée, rien n'a changé", details.to || "?");

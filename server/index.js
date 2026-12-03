@@ -55,6 +55,8 @@ import { WifiPairing } from "./wifi-pairing.js";
 import { isPrivateLanAddress, registerWifiPairingPublicRoutes, registerWifiPairingRoutes } from "./wifi-pairing-routes.js";
 import { WifiDiscovery } from "./wifi-discovery.js";
 import { CredentialMirror } from "./credential-mirror.js";
+import { BrokerKeyStore, CredentialBroker } from "./credential-broker.js";
+import { accessOverrides, instanceAccess, memberAccess, migrateMemberAccess, setMemberAccess, subscriptionShared } from "./member-engine-access.js";
 import { accountOverlay, bwrapAvailable, memberCredentials, referencedFiles, sandboxCommand, SCOPE_SCRIPT, scopePrefix, seedCommand, sharedCredentialEngine, sharedCredentialConfigDirectory } from "./sandbox.js";
 import { configureProjectExec, projectExecFile } from "./project-exec.js";
 import { matchProject, migrateTrustedProjects, probeBwrap } from "./project-sandbox.js";
@@ -460,8 +462,15 @@ const SIGNUP_MODES = new Set(["closed", "open", "approval"]);
 const authSettings = () => ({
   picker: authSettingsStore.get("picker") === true,
   signup: SIGNUP_MODES.has(authSettingsStore.get("signup")) ? authSettingsStore.get("signup") : "closed",
-  shareSubscriptions: authSettingsStore.get("shareSubscriptions") !== false,
+  shareSubscriptions: instanceAccess(authSettingsStore) === "subscription",
+  memberAccess: instanceAccess(authSettingsStore),
+  memberAccessOverrides: accessOverrides(authSettingsStore),
+  apiKey: brokerKeys.status("claude"),
 });
+// SEC-05: the instance's Console API key, handed to member agents only through the loopback broker.
+const brokerKeys = new BrokerKeyStore(path.join(dataDir, "credential-broker"));
+await brokerKeys.load();
+let credentialBroker = null;
 const activityStore = new SessionStore(path.join(dataDir, "profile-activity.json"));
 await activityStore.load();
 // Connected GitHub/GitLab accounts. Private or loopback Git servers only when the admin opts in at the service level.
@@ -482,6 +491,7 @@ const profileService = new ProfileService({
   primaryName: os.userInfo().username,
 });
 await profileService.initialize();
+await migrateMemberAccess(authSettingsStore, { hasMembers: () => profileService.list().some((profile) => !profile.primary && profile.role !== "admin") });
 const profileAvatars = new ProfileAvatarService({ dir: path.join(dataDir, "avatars") });
 // Code d'installation à usage unique, distinct de la clé d'accès : il peut passer par une URL (#setup-code=…) sans rien exposer d'autre.
 const setupCodeFile = path.join(dataDir, "setup-code");
@@ -830,11 +840,12 @@ function agentSandbox() {
     logEvent("warn", "member_sandbox_unavailable", { message: "Member agents are not isolated" });
     return null;
   }
-  const credentialMirror = new CredentialMirror(path.join(dataDir, "credential-mirrors"), { enabled: () => authSettingsStore.get("shareSubscriptions") !== false, onExpiring: (engine, expiry, source) => {
+  const credentialMirror = new CredentialMirror(path.join(dataDir, "credential-mirrors"), { enabled: () => subscriptionShared(authSettingsStore), onExpiring: (engine, expiry, source) => {
     const name = { claude: "Claude", codex: "Codex", antigravity: "Antigravity" }[engine] || engine;
     return credentialNotify({ kind: "info", title: "Compte partagé à renouveler", body: `Le compte ${name} partagé expire, ouvre un agent avec ce compte pour le renouveler.`, tag: `shared-credential-${crypto.createHash("sha256").update(`${source}:${expiry}`).digest("hex").slice(0, 16)}`, url: "/" });
   } });
   for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => credentialMirror.close());
+  credentialBroker = new CredentialBroker({ apiKey: (engine) => brokerKeys.get(engine), enabled: (grant) => memberAccess(authSettingsStore, grant.profileId) === "apiKey" && !profileService.get(grant.profileId)?.disabled, stateFile: path.join(dataDir, "credential-broker", "grants.json") });
   const realDir = (binary) => { try { return path.dirname(realpathSync(binary)); } catch { return null; } };
   const prefix = scopePrefix();
   if (!prefix) logEvent("warn", "landlock_unavailable", { message: "Host display remains reachable from the sandbox" });
@@ -859,14 +870,17 @@ function agentSandbox() {
         fs.mkdir(uploadDir, { recursive: true, mode: privateDirMode }),
         ...(skillsDir ? [fs.mkdir(skillsDir, { recursive: true, mode: privateDirMode })] : []),
       ]);
-      const share = authSettingsStore.get("shareSubscriptions") !== false;
+      const access = memberAccess(authSettingsStore, profileId);
+      const share = access === "subscription";
       await fs.mkdir(sandboxAccounts(profileId), { recursive: true, mode: privateDirMode });
       const engine = sharedCredentialEngine(command, { claude: claudeBinary, codex: codexBinary, antigravity: antigravityBinary });
       const accountDir = sharedCredentialConfigDirectory(command, engine);
       const base = { ...options(cwd, home, command), credentialMirror, credentialEngine: engine, mountCredentialMirror: !agentIsolation, ...memberCredentials({ hostHome: os.homedir(), share, engine, accountDir, overlayRoot: sandboxAccounts(profileId), accountRoots: [claudeAccounts.root, codexAccounts.root] }) };
-      const seed = seedCommand(command, base, { share });
+      // Instance API key: a revocable capability for this agent; the key itself stays in the broker.
+      const brokered = access === "apiKey" && engine === "claude" && id ? (await credentialBroker.issue({ engine, profileId, key: id })).env : {};
+      const seed = seedCommand(command, base, brokered.ANTHROPIC_AUTH_TOKEN ? { share: true, omit: ["oauthAccount"] } : { share });
       if (seed) await execFileAsync(seed[0], seed.slice(1), { timeout: 10_000 }).catch(swallow("credentials.seed"));
-      return sandboxCommand(command, { ...base, readable: [...base.readable, uploadDir, ...(skillsDir ? [skillsDir] : [])], env });
+      return sandboxCommand(command, { ...base, readable: [...base.readable, uploadDir, ...(skillsDir ? [skillsDir] : [])], env: { ...env, ...brokered } });
     },
     // Commande ponctuelle du serveur (git, npm, script) dans la zone d'un membre : zone montée, départ dans le sous-dossier.
     wrapSync(command, { cwd, profileId, chdir }) {
@@ -919,7 +933,9 @@ function bestClaudeAccount({ exclude = null } = {}) {
   return candidates.sort((a, b) => remaining(b.quota) - remaining(a.quota) || a.id.localeCompare(b.id))[0]?.id || null;
 }
 // Member agent (sandboxed): inherits the shared Claude account when subscription sharing is enabled (default).
-tmux.defaultClaudeAccount = async (entry) => (entry?.profileId && tmux.sandbox?.applies(entry.profileId) && authSettingsStore.get("shareSubscriptions") === false ? null : bestClaudeAccount());
+tmux.defaultClaudeAccount = async (entry) => (entry?.profileId && tmux.sandbox?.applies(entry.profileId) && memberAccess(authSettingsStore, entry.profileId) !== "subscription" ? null : bestClaudeAccount());
+// A stopped agent's broker capability dies with it.
+tmux.onStopped = (id) => credentialBroker?.revoke({ key: id });
 // Compactage natif des moteurs aligné sur le réglage global de Noyau (Réglages > Compactage automatique).
 const nativeCompactTokens = () => { const value = { ...CONTEXT_COMPACT_DEFAULTS, ...(featureStore.get("contextCompact") || {}) }; return value.enabled ? value.thresholdTokens : null; };
 tmux.prepareClaudeAccount = (accountId) => claudeAccounts.prepare(accountId, { autoCompactWindow: nativeCompactTokens() });
@@ -5793,13 +5809,28 @@ app.use("/api/admin", adminRoutes({
     set: async (input) => {
       if (typeof input.picker === "boolean") await authSettingsStore.set("picker", input.picker);
       if (SIGNUP_MODES.has(input.signup)) await authSettingsStore.set("signup", input.signup);
-      if (typeof input.shareSubscriptions === "boolean") await authSettingsStore.set("shareSubscriptions", input.shareSubscriptions);
+      if (typeof input.apiKey === "string") await brokerKeys.set("claude", input.apiKey);
+      if (input.apiKey === null) {
+        if ([instanceAccess(authSettingsStore), ...Object.values(accessOverrides(authSettingsStore))].includes("apiKey")) throw Object.assign(new Error("Choisis d'abord un autre mode pour les membres qui utilisent la clé API."), { statusCode: 400 });
+        await brokerKeys.clear("claude");
+        credentialBroker?.revoke({ all: true });
+      }
+      const apiKeyConfigured = () => brokerKeys.status("claude").configured;
+      if (typeof input.shareSubscriptions === "boolean") await setMemberAccess(authSettingsStore, { mode: input.shareSubscriptions ? "subscription" : "own" });
+      if (typeof input.memberAccess === "string") await setMemberAccess(authSettingsStore, { mode: input.memberAccess, apiKeyConfigured });
+      if (input.memberAccessOverride && typeof input.memberAccessOverride.profileId === "string") {
+        const { profileId, mode = null } = input.memberAccessOverride;
+        if (!profileService.get(profileId) || profileService.isAdmin(profileId)) throw Object.assign(new Error("Membre inconnu."), { statusCode: 400 });
+        await setMemberAccess(authSettingsStore, { mode, profileId, apiKeyConfigured });
+      }
       return { ...authSettings(), sandbox: Boolean(tmux.sandbox) };
     },
   },
   onCreated: (profile) => ensureProfileRuntime(profile.id),
-  onDisabled: (id) => gateway.keys.revokeProfile(id),
+  onDisabled: (id) => { credentialBroker?.revoke({ profileId: id }); return gateway.keys.revokeProfile(id); },
   onRemoved: async (id) => {
+    credentialBroker?.revoke({ profileId: id });
+    if (accessOverrides(authSettingsStore)[id]) await setMemberAccess(authSettingsStore, { mode: null, profileId: id });
     await apiTokens.revokeProfile(id);
     await gateway.keys.revokeProfile(id);
     await gateway.policy.forgetProfile(id);
