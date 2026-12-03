@@ -1026,7 +1026,7 @@ if (restorePlan.migrated || restoreResult.restored.length || restoreResult.faile
 }
 const localLlm = new LocalLlm({ dataDir });
 void localLlm.reapOrphans().then((count) => { if (count) console.log(`[modèle local] ${count} copie(s) orpheline(s) arrêtée(s)`); });
-void reapTmuxClients().then((count) => { if (count) console.log(`[terminal] ${count} client(s) tmux orphelin(s) fermé(s)`); });
+void reapTmuxClients({ socketArgs: tmux.socketArgs() }).then((count) => { if (count) console.log(`[terminal] ${count} client(s) tmux orphelin(s) fermé(s)`); });
 const terminalPtys = new TerminalRegistry();
 // KillMode=process keeps the agents' tmux servers alive: our own children (model, attach clients) are stopped here and waited for.
 for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, async () => {

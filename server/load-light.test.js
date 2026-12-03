@@ -9,6 +9,7 @@ import { ATLAS, hasTmux, request, startServer } from "./test-support/real-server
 
 const fds = async (pid) => (await fs.readdir(`/proc/${pid}/fd`)).length;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const until = async (check, timeoutMs = 30_000) => { const deadline = Date.now() + timeoutMs; while (!(await check()) && Date.now() < deadline) await sleep(100); };
 
 test("charge légère : connexions en rafale, gros envoi, 50 WebSocket, descripteurs rendus", { skip: !hasTmux && "tmux absent" }, async (t) => {
   const { port, pid, master, alex } = await startServer(t);
@@ -33,7 +34,6 @@ test("charge légère : connexions en rafale, gros envoi, 50 WebSocket, descript
 
   const session = await alex("POST", "/api/sessions", { json: { assistant: "shell", name: "Charge" } });
   assert.equal(session.status, 201);
-  await sleep(500);
   const before = await fds(pid);
   const sockets = [];
   t.after(() => { for (const socket of sockets) socket.terminate(); });
@@ -43,7 +43,7 @@ test("charge légère : connexions en rafale, gros envoi, 50 WebSocket, descript
       const socket = new WebSocket(`wss://127.0.0.1:${port}/ws/terminal/${session.data.session.id}`, { rejectUnauthorized: false, headers: { authorization: `Bearer ${master}`, origin: `https://127.0.0.1:${port}` } });
       sockets.push(socket);
       const timer = setTimeout(() => { socket.terminate(); reject(new Error("WebSocket did not receive a terminal message within 30 seconds")); }, 30_000);
-      socket.once("message", () => { clearTimeout(timer); resolve(); });
+      socket.once("message", (raw) => { clearTimeout(timer); const { type } = JSON.parse(raw.toString()); if (type === "output") resolve(); else reject(new Error(`first terminal message is ${type}, not output`)); });
       socket.once("error", (error) => { clearTimeout(timer); reject(error); });
       socket.once("close", () => { clearTimeout(timer); reject(new Error("WebSocket closed before receiving a terminal message")); });
     })));
@@ -51,7 +51,7 @@ test("charge légère : connexions en rafale, gros envoi, 50 WebSocket, descript
   assert.equal(sockets.filter((socket) => socket.readyState === WebSocket.OPEN).length, 50);
   assert.ok(await fds(pid) >= before + 50, "chaque WebSocket tient un descripteur");
   await Promise.all(sockets.map((socket) => new Promise((resolve) => { socket.once("close", resolve); socket.close(); })));
-  let after = await fds(pid);
-  for (let tries = 0; tries < 20 && after > before + 3; tries += 1) { await sleep(250); after = await fds(pid); }
+  let after;
+  await until(async () => (after = await fds(pid)) <= before + 3);
   assert.ok(after <= before + 3, `descripteurs non rendus : ${before} avant, ${after} après`);
 });

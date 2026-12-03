@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -34,11 +35,21 @@ async function cgroupOf(proc, pid) {
   return group && group !== "/" ? group : null;
 }
 
+async function envOf(proc, pid, name) {
+  const text = await fs.readFile(path.join(proc, String(pid), "environ"), "utf8").catch(() => "");
+  const entry = text.split("\0").find((line) => line.startsWith(`${name}=`));
+  return entry ? entry.slice(name.length + 1) : "";
+}
+
 // tmux attach clients left by a previous Noyau run in this service's cgroup: a fresh process has opened none yet.
 // Only clients are matched (process title "tmux: client"), never a tmux server, so agent sessions keep running.
-export async function reapTmuxClients({ proc = "/proc", self = process.pid, kill = process.kill.bind(process) } = {}) {
+// Clients of another tmux server (another Noyau in the same cgroup, e.g. parallel tests) are left alone.
+export async function reapTmuxClients({ proc = "/proc", self = process.pid, kill = process.kill.bind(process), socketArgs = [], tmuxTmpdir = process.env.TMUX_TMPDIR } = {}) {
   const own = await cgroupOf(proc, self);
   if (!own) return 0;
+  // Without TMUX_TMPDIR, tmux may fall back to the temp dir later on (see prepareTmuxSocketDir).
+  const dirs = tmuxTmpdir ? [tmuxTmpdir] : ["", os.tmpdir()];
+  const socket = socketArgs[socketArgs.indexOf("-S") + 1] || "";
   let killed = 0;
   for (const entry of await fs.readdir(proc).catch(() => [])) {
     if (!/^\d+$/.test(entry) || Number(entry) === self) continue;
@@ -46,6 +57,8 @@ export async function reapTmuxClients({ proc = "/proc", self = process.pid, kill
     if (comm !== "tmux: client") continue;
     const args = await fs.readFile(path.join(proc, entry, "cmdline"), "utf8").then((text) => text.split("\0"), () => []);
     if (!args.includes("attach-session") || await cgroupOf(proc, entry) !== own) continue;
+    if ((args.includes("-S") ? args[args.indexOf("-S") + 1] : "") !== socket) continue;
+    if (!dirs.includes(await envOf(proc, entry, "TMUX_TMPDIR"))) continue;
     try { kill(Number(entry), "SIGTERM"); killed += 1; } catch { /* already gone */ }
   }
   return killed;

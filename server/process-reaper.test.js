@@ -9,11 +9,12 @@ import { reapTmuxClients, TerminalRegistry, terminatePid, waitForPidExit } from 
 
 async function fakeProc(entries) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-reaper-"));
-  for (const [pid, { comm, args, cgroup }] of Object.entries(entries)) {
+  for (const [pid, { comm, args, cgroup, env = {} }] of Object.entries(entries)) {
     await fs.mkdir(path.join(root, pid));
     await fs.writeFile(path.join(root, pid, "comm"), `${comm}\n`);
     await fs.writeFile(path.join(root, pid, "cmdline"), args.join("\0"));
     await fs.writeFile(path.join(root, pid, "cgroup"), `0::${cgroup}\n`);
+    await fs.writeFile(path.join(root, pid, "environ"), Object.entries(env).map(([key, value]) => `${key}=${value}\0`).join(""));
   }
   return root;
 }
@@ -22,14 +23,28 @@ test("only attach clients of this service's cgroup are reaped, never tmux server
   const unit = "/user.slice/app.slice/noyau.service";
   const root = await fakeProc({
     10: { comm: "node", args: ["node", "server/index.js"], cgroup: unit },
-    11: { comm: "tmux: client", args: ["tmux", "-u", "-S", "/s", "attach-session", "-t", "=a"], cgroup: unit },
+    11: { comm: "tmux: client", args: ["tmux", "-u", "-S", "/s", "attach-session", "-t", "=a"], cgroup: unit, env: { TMUX_TMPDIR: "/t" } },
     12: { comm: "tmux: server", args: ["tmux", "-u", "-S", "/s", "new-session", "-d"], cgroup: unit },
     13: { comm: "tmux: client", args: ["tmux", "attach-session"], cgroup: "/user.slice/other.scope" },
     14: { comm: "tmux: client", args: ["tmux", "-S", "/s", "list-sessions"], cgroup: unit },
   });
   const killed = [];
-  assert.equal(await reapTmuxClients({ proc: root, self: 10, kill: (pid, signal) => killed.push([pid, signal]) }), 1);
+  assert.equal(await reapTmuxClients({ proc: root, self: 10, kill: (pid, signal) => killed.push([pid, signal]), socketArgs: ["-S", "/s"], tmuxTmpdir: "/t" }), 1);
   assert.deepEqual(killed, [[11, "SIGTERM"]]);
+  await fs.rm(root, { recursive: true, force: true });
+});
+
+test("attach clients of another tmux server in the same cgroup are left alone", async () => {
+  const unit = "/user.slice/app.slice/tests.scope";
+  const root = await fakeProc({
+    10: { comm: "node", args: ["node", "server/index.js"], cgroup: unit },
+    11: { comm: "tmux: client", args: ["tmux", "-u", "attach-session", "-t", "=a"], cgroup: unit, env: { TMUX_TMPDIR: "/mine" } },
+    12: { comm: "tmux: client", args: ["tmux", "-u", "attach-session", "-t", "=b"], cgroup: unit, env: { TMUX_TMPDIR: "/other" } },
+    13: { comm: "tmux: client", args: ["tmux", "-u", "-S", "/other.sock", "attach-session", "-t", "=c"], cgroup: unit, env: { TMUX_TMPDIR: "/mine" } },
+  });
+  const killed = [];
+  assert.equal(await reapTmuxClients({ proc: root, self: 10, kill: (pid) => killed.push(pid), tmuxTmpdir: "/mine" }), 1);
+  assert.deepEqual(killed, [11]);
   await fs.rm(root, { recursive: true, force: true });
 });
 

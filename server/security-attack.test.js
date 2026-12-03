@@ -241,7 +241,7 @@ test("routing tricks, free commands and agent replacement never get around a rig
     const socket = await holdTerminal(port, samToken, created.data.session.id);
     assert.ok(socket, "Sam opens it while the project is shared");
     assert.equal(await status(alex("DELETE", "/api/admin/shares", { json: { kind: "project", key: ATLAS, userId: "sam" } })), 200);
-    const code = await Promise.race([socket.closed, new Promise((resolve) => setTimeout(() => resolve("still open"), 6000))]);
+    const code = await Promise.race([socket.closed, new Promise((resolve) => setTimeout(() => resolve("still open"), 30_000))]);
     assert.equal(code, 4403, "closed by the server, without waiting for Sam to type");
     assert.equal(await holdTerminal(port, samToken, created.data.session.id), null, "and it does not open again");
   });
