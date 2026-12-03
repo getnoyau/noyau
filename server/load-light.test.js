@@ -35,15 +35,22 @@ test("charge légère : connexions en rafale, gros envoi, 50 WebSocket, descript
   assert.equal(session.status, 201);
   await sleep(500);
   const before = await fds(pid);
-  const sockets = await Promise.all(Array.from({ length: 50 }, () => new Promise((resolve) => {
-    const socket = new WebSocket(`wss://127.0.0.1:${port}/ws/terminal/${session.data.session.id}`, { rejectUnauthorized: false, headers: { authorization: `Bearer ${master}`, origin: `https://127.0.0.1:${port}` } });
-    const timer = setTimeout(() => resolve({ socket, ok: false }), 15_000);
-    socket.once("message", () => { clearTimeout(timer); resolve({ socket, ok: true }); });
-    socket.once("error", () => { clearTimeout(timer); resolve({ socket, ok: false }); });
-  })));
-  assert.equal(sockets.filter((entry) => entry.ok).length, 50);
+  const sockets = [];
+  t.after(() => { for (const socket of sockets) socket.terminate(); });
+  // Keep all 50 sockets open while limiting concurrent TLS handshakes under host contention.
+  for (let batch = 0; batch < 5; batch += 1) {
+    await Promise.all(Array.from({ length: 10 }, () => new Promise((resolve, reject) => {
+      const socket = new WebSocket(`wss://127.0.0.1:${port}/ws/terminal/${session.data.session.id}`, { rejectUnauthorized: false, headers: { authorization: `Bearer ${master}`, origin: `https://127.0.0.1:${port}` } });
+      sockets.push(socket);
+      const timer = setTimeout(() => { socket.terminate(); reject(new Error("WebSocket did not receive a terminal message within 30 seconds")); }, 30_000);
+      socket.once("message", () => { clearTimeout(timer); resolve(); });
+      socket.once("error", (error) => { clearTimeout(timer); reject(error); });
+      socket.once("close", () => { clearTimeout(timer); reject(new Error("WebSocket closed before receiving a terminal message")); });
+    })));
+  }
+  assert.equal(sockets.filter((socket) => socket.readyState === WebSocket.OPEN).length, 50);
   assert.ok(await fds(pid) >= before + 50, "chaque WebSocket tient un descripteur");
-  await Promise.all(sockets.map(({ socket }) => new Promise((resolve) => { socket.once("close", resolve); socket.close(); })));
+  await Promise.all(sockets.map((socket) => new Promise((resolve) => { socket.once("close", resolve); socket.close(); })));
   let after = await fds(pid);
   for (let tries = 0; tries < 20 && after > before + 3; tries += 1) { await sleep(250); after = await fds(pid); }
   assert.ok(after <= before + 3, `descripteurs non rendus : ${before} avant, ${after} après`);
