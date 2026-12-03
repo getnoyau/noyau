@@ -753,8 +753,8 @@ export function ProjectFiles({ project, agents = [], onOpenAgent, kit }) {
               <span />
               <span />
               {[["name", tr("Nom"), "project-file-info"], ["size", tr("Taille"), "project-file-size"], ["date", tr("Modifié"), "project-file-date"]].map(([key, label, className]) => (
-                <span key={key} className={className} aria-sort={prefs.sort.key === key ? (prefs.sort.dir === "asc" ? "ascending" : "descending") : undefined}>
-                  <button type="button" className={prefs.sort.key === key ? "active" : ""} onClick={() => toggleColumn(key)}>{label}{prefs.sort.key === key && <span aria-hidden="true">{prefs.sort.dir === "asc" ? " ↑" : " ↓"}</span>}</button>
+                <span key={key} className={className}>
+                  <button type="button" className={prefs.sort.key === key ? "active" : ""} aria-pressed={prefs.sort.key === key} onClick={() => toggleColumn(key)}>{label}{prefs.sort.key === key && <span aria-hidden="true">{prefs.sort.dir === "asc" ? " ↑" : " ↓"}</span>}</button>
                 </span>
               ))}
               <span />
