@@ -30,6 +30,7 @@ import sharp from "sharp";
 import { WebSocketServer } from "ws";
 import { guardSocket, pumpTerminalOutput, startHeartbeat } from "./websocket-guards.js";
 import { SessionStore, flushAllStores, pendingStoreWrites } from "./session-store.js";
+import { SessionsStore } from "./conversation-history.js";
 import { BackgroundTasks, ClientErrorLog, HealthMonitor, lastCrash, recordCrash, requestIdMiddleware } from "./observability.js";
 import { jsonWriteStats } from "./json-file.js";
 import { InputGate, draftAfterInput } from "./input-gate.js";
@@ -217,7 +218,7 @@ import { NextPromptService, heuristicNextPrompt, lastFinalAnswer } from "./next-
 import { boundSource, ContextAutoFresh } from "./context-autofresh.js";
 import { CONTEXT_COMPACT_DEFAULTS, ContextAutoCompact, sanitizeContextCompact } from "./context-autocompact.js";
 import { phaseTimer, slowSummary } from "./conversation-timing.js";
-import { readAgentConversation, liveActivity, codexPaneQuotaExhausted, paneEngineError, clearConversationCache, agentTranscriptFile } from "./agent-conversation.js";
+import { readAgentConversation, setConversationHistoryReader, storedHistory, liveActivity, codexPaneQuotaExhausted, paneEngineError, clearConversationCache, agentTranscriptFile } from "./agent-conversation.js";
 import { toolsForWindow } from "./tool-activity.js";
 import { toolActivityRoutes } from "./tool-activity-routes.js";
 import { WorkspaceFiles, mentionModels } from "./composer-mentions.js";
@@ -370,8 +371,9 @@ const signingSecret = await loadSigningSecret(path.join(dataDir, "signing-key"),
 if (signingSecret !== accessToken) console.warn("Clé d'accès Noyau courte : sessions et jetons d'agent signés avec une clé distincte (.data/signing-key). Choisis une clé d'au moins 32 caractères.");
 if (accessTokenState.rotated) console.warn("Clé d’accès Noyau faible remplacée. Reconnexion requise avec .data/access-token.");
 const buildGrantSecret = crypto.randomBytes(32);
-const store = new SessionStore(path.join(dataDir, "sessions.json"));
+const store = new SessionsStore(path.join(dataDir, "sessions.json"));
 await store.load();
+setConversationHistoryReader((metadata) => store.conversationHistory(metadata));
 await initializeAgentIdentities(store);
 const groceries = new GroceriesService({ file: path.join(dataDir, "groceries.json"), automaticScans: true });
 await groceries.load();
@@ -1380,7 +1382,7 @@ const autonomousAgents = new AutonomousAgents({
   },
   freshStart: async (id, text) => {
     const current = store.get(id);
-    const { messages = [] } = await readAgentConversation(current, { handover, agentMap, working: false }).catch(() => ({ messages: current.conversationHistory || [] }));
+    const { messages = [] } = await readAgentConversation(current, { handover, agentMap, working: false }).catch(async () => ({ messages: await storedHistory(current) }));
     const { delivered } = await replaceContext({ id, tmux, store, messages, paneState: paneAgentState, buildPrompt: () => text });
     await delivered;
   },
@@ -7436,7 +7438,7 @@ async function spawnHandoverSession({ sessionId, session, metadata, target, prom
   let conversationHistory = [];
   if (replace) {
     await agentMemory.capture(sessionId, metadata);
-    conversationHistory = (await readAgentConversation(metadata, { handover, agentMap }).catch(() => ({ messages: metadata.conversationHistory || [] }))).messages;
+    conversationHistory = (await readAgentConversation(metadata, { handover, agentMap }).catch(async () => ({ messages: await storedHistory(metadata) }))).messages;
   }
   const created = await tmux.create({
     name: replace ? metadata.name || session.name : `${metadata.name || session.name} · ${assistantLabel(target)}`,
@@ -8679,7 +8681,7 @@ app.post("/api/sessions/:id/rewind", async (request, response, next) => {
       await interruptSession(id).catch(() => {});
       for (let attempt = 0; attempt < 8 && paneAgentState(await tmux.capture(id).catch(() => "")) === "working"; attempt += 1) await new Promise((resolve) => { setTimeout(resolve, 500); });
     }
-    const { messages = [] } = await readAgentConversation(current, { handover, agentMap, working: false }).catch(() => ({ messages: current.conversationHistory || [] }));
+    const { messages = [] } = await readAgentConversation(current, { handover, agentMap, working: false }).catch(async () => ({ messages: await storedHistory(current) }));
     const cut = cutBefore(messages, { at: request.body?.at, text: request.body?.original });
     if (!cut) return response.status(409).json({ error: "Ce message n'est plus dans l'historique de l'agent." });
     const gitStatus = current.cwd ? await projectExecFile("git", ["-C", current.cwd, "status", "--short"], { timeout: 5000 }).then(({ stdout }) => stdout, () => "") : "";
@@ -8740,7 +8742,7 @@ async function clearAgentConversation(id, { profile }) {
   delete updatedMetadata.agentSessionId;
   delete updatedMetadata.transcriptPath;
   delete updatedMetadata.conversationId;
-  delete updatedMetadata.conversationHistory;
+  updatedMetadata.conversationHistory = null;
   delete updatedMetadata.contextEvents;
   delete updatedMetadata.contextTransition;
   updatedMetadata.agentState = "available";
@@ -8898,7 +8900,7 @@ app.post("/api/sessions/clear-history", async (request, response, next) => {
       delete updatedMetadata.agentSessionId;
       delete updatedMetadata.transcriptPath;
       delete updatedMetadata.conversationId;
-      delete updatedMetadata.conversationHistory;
+      updatedMetadata.conversationHistory = null;
       updatedMetadata.agentState = "available";
       updatedMetadata.agentStateUpdatedAt = new Date().toISOString();
       await store.set(session.id, updatedMetadata);

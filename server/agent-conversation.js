@@ -89,6 +89,18 @@ async function lastCompleteOffset(file, size) {
   } finally { await handle.close(); }
 }
 
+let historyReader = null;
+
+// The server keeps each session's displayed history in its own file (SessionsStore); metadata only points to it.
+export function setConversationHistoryReader(reader) { historyReader = reader; }
+
+export async function storedHistory(metadata) {
+  if (Array.isArray(metadata?.conversationHistory)) return metadata.conversationHistory;
+  if (!metadata?.conversationHistoryRef || !historyReader) return [];
+  const history = await historyReader(metadata).catch(() => []);
+  return Array.isArray(history) ? history : [];
+}
+
 // Resolve only a provider identifier belonging to this agent, never a latest-by-folder guess.
 export async function agentTranscriptFile(metadata, handover) {
   const args = { ...metadata, strict: true };
@@ -100,8 +112,7 @@ export async function agentTranscriptFile(metadata, handover) {
 // `tools` ajoute les appels d'outils lus dans le même transcript (journal d'activité de la conversation).
 // `depth`: how many recent messages the client wants (its page size grows as it scrolls up).
 export async function readAgentConversation(metadata, { handover, agentMap, working = false, tools = false, depth = TAIL_PER_ROLE }) {
-  const file = await agentTranscriptFile(metadata, handover);
-  const previous = Array.isArray(metadata.conversationHistory) ? metadata.conversationHistory : [];
+  const [file, previous] = await Promise.all([agentTranscriptFile(metadata, handover), storedHistory(metadata)]);
   const fts = !file && metadata.assistant === "antigravity" ? await readAntigravityFts(metadata.conversationId, { userText: antigravityUserText }).catch(() => null) : null;
   if (!file && !fts?.length) return { available: previous.length > 0, messages: previous.slice(-200) };
   // Transcript et journal d'outils sont indépendants : lus en parallèle, la réponse attend le plus lent, pas leur somme.
