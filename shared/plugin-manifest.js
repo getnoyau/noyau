@@ -35,6 +35,8 @@ export const PERMISSIONS = {
   "ai:complete": { label: "Envoyer du texte au modèle d'IA de Noyau, au nom du compte qui l'utilise", risk: "critical" },
 };
 export const NETWORK_PREFIX = "network:";
+// Text types a plugin may hand over as a file (route replies, noyau:download with content).
+export const TEXT_FILE_TYPES = ["text/plain", "text/calendar", "text/csv", "text/markdown"];
 
 export const CONTRIBUTION_KINDS = ["tools", "views", "widgets", "panels", "commands", "slashCommands", "composer", "threadItems", "automations", "settings", "agents", "themes", "offline", "schedules", "devices"];
 export const HOOKS = ["agent.create.before", "agent.open.before", "agent.turn.after", "agent.permission.before", "agent.close.after", "thread.archive.after"];
@@ -316,4 +318,46 @@ export function validateManifest(input, { bundled = false, official = false } = 
     contributes,
   };
   return { ok: !errors.length, errors, warnings, manifest };
+}
+
+// Package images handed to frame pages (noyau:asset): under ui/ or assets/, one of four formats recognised from the bytes.
+export const ASSET_DIRS = ["ui", "assets"];
+export const ASSET_EXTENSIONS = /\.(webp|avif|png|jpe?g)$/i;
+export const ASSET_MAX_BYTES = 512 * 1024;
+export const ASSETS_MAX_BYTES = 10 * 1024 * 1024;
+
+// Normalised relative path ("ui/img/a.webp"), or null: no "..", no absolute path, no backslash, no hidden segment.
+export function assetPath(name) {
+  const raw = String(name ?? "");
+  if (!raw || raw.length > 200 || raw.includes("\\") || raw.includes("\0") || raw.startsWith("/")) return null;
+  const parts = raw.split("/").filter((part) => part && part !== ".");
+  if (parts.length < 2 || parts.some((part) => part === ".." || part.startsWith(".") || !/^[A-Za-z0-9._-]+$/.test(part))) return null;
+  if (!ASSET_DIRS.includes(parts[0]) || parts.includes("node_modules") || !ASSET_EXTENSIONS.test(parts.at(-1))) return null;
+  return parts.join("/");
+}
+
+// Content type read from the first bytes; the extension is never trusted.
+export function sniffImage(bytes) {
+  const b = bytes || [];
+  const ascii = (from, to) => String.fromCharCode(...Array.from(b.slice(from, to)));
+  if (b[0] === 0x89 && ascii(1, 4) === "PNG" && b[4] === 0x0d && b[5] === 0x0a) return "image/png";
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return "image/webp";
+  if (ascii(4, 8) === "ftyp" && /^avi[fs]$/.test(ascii(8, 12))) return "image/avif";
+  return null;
+}
+
+// files: [{ path, bytes, head }] of a package (head = first 16 bytes). Returns the errors, empty when the images are fine.
+export function checkAssets(files) {
+  const errors = [];
+  let total = 0;
+  for (const file of files) {
+    if (!ASSET_DIRS.includes(file.path.split("/")[0]) || !ASSET_EXTENSIONS.test(file.path)) continue;
+    if (!assetPath(file.path)) { errors.push(`Image au chemin refusé : ${file.path}.`); continue; }
+    if (file.bytes > ASSET_MAX_BYTES) errors.push(`Image trop lourde (512 Ko au plus) : ${file.path}.`);
+    if (!sniffImage(file.head)) errors.push(`Image illisible (webp, avif, png ou jpg attendu) : ${file.path}.`);
+    total += file.bytes;
+  }
+  if (total > ASSETS_MAX_BYTES) errors.push("Les images du plugin dépassent 10 Mo.");
+  return errors;
 }

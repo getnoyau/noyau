@@ -168,7 +168,7 @@ import { PasskeyLoginButton, PasskeyOffer, shouldOfferPasskey } from "./passkeys
 import { desktopAgentAlert, desktopBadge, listenDesktopNavigation } from "./desktop-bridge.js";
 import { forgetWebSessionToken, rememberSessionToken, sessionToken } from "./session-token.js";
 import { requestWeatherLocation, silentWeatherPosition } from "./weather-location.js";
-import { isNative, nativeServer, nativeSocketUrl, openAppSocket, openTerminalSocket, enableNativePush, enableNativeLocalAlerts, enableNativeBackgroundAlerts, upgradeNativeBackgroundAlerts, nativeLocalAlertsEnabled, scheduleNativeAgentAlert, forgetNativeSession, nativeNetworkStatus, shareNativeProjectFile, openWireGuard, openRetailer } from "./native-mobile.js";
+import { isNative, nativeServer, nativeSocketUrl, openAppSocket, openTerminalSocket, enableNativePush, enableNativeLocalAlerts, enableNativeBackgroundAlerts, upgradeNativeBackgroundAlerts, nativeLocalAlertsEnabled, scheduleNativeAgentAlert, forgetNativeSession, nativeNetworkStatus, shareNativeProjectFile, openWireGuard, openRetailer, openExternalPage, shareTextOut, setPluginReminders, prunePluginReminders } from "./native-mobile.js";
 import { loadBundledHome, networkLabel } from "./native-connection.js";
 import { readProjectFile } from "./project-file-transport.js";
 import { ProjectFilePreviewModal, formatFileBytes, getFileCategory, downloadProjectFile } from "./project-file-preview.jsx";
@@ -433,7 +433,7 @@ if (typeof window !== "undefined") {
   window.addEventListener("noyau:offline-synced", (event) => { const touched = event.detail?.collections || []; if (touched.includes("todos")) window.dispatchEvent(new Event("noyau:todos-refresh")); });
 }
 
-configurePluginViews((path, options) => api(path, options), offline, { native: isNative, profileId: () => activeProfileId() });
+configurePluginViews((path, options) => api(path, options), offline, { native: isNative, profileId: () => activeProfileId(), openUrl: openExternalPage, shareText: shareTextOut, setReminders: setPluginReminders, pruneReminders: prunePluginReminders });
 configureClientErrors((payload) => apiOnline("/api/client-log", { method: "POST", body: JSON.stringify(payload) }));
 function api(path, options = {}) {
   const multipart = typeof FormData !== "undefined" && options.body instanceof FormData;

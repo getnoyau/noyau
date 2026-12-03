@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { NETWORK_PREFIX, TEXT_FILE_TYPES } from "../shared/plugin-manifest.js";
+
 // Checks behind the postMessage bridge of plugin frame pages (plugin-views.jsx). Kept free of React so tests can load it.
 const plain = (text, ...values) => text.replace(/\{(\d+)\}/g, (match, index) => values[index] ?? "");
 
@@ -69,4 +71,65 @@ export function shareRequest(plugin, data, tr = plain) {
   if (!granted(plugin, "sharing")) throw new Error(tr("Permission {0} non accordée.", "sharing"));
   const sharing = data?.sharing && typeof data.sharing === "object" && !Array.isArray(data.sharing) ? data.sharing : { mode: "private" };
   return { title: String(data?.title || plugin.name || plugin.id).slice(0, 120), kindLabel: String(data?.kindLabel || plugin.name || plugin.id).slice(0, 60), sharing };
+}
+
+// noyau:open : an https page on one of the plugin's network hosts, checked after URL normalisation (punycode, no
+// credentials). A plugin granted network:* only gets there once the user confirmed the domain shown.
+export function openTarget(plugin, data, tr = plain) {
+  let url;
+  try { url = new URL(String(data?.url || "")); } catch { throw new Error(tr("Adresse invalide.")); }
+  if (url.protocol !== "https:") throw new Error(tr("Seul https:// est permis."));
+  if (url.username || url.password) throw new Error(tr("Identifiants dans l'adresse refusés."));
+  const host = url.hostname.toLowerCase();
+  if (!host || host.length > 253) throw new Error(tr("Adresse invalide."));
+  const hosts = (plugin?.permissions || []).filter((permission) => permission.startsWith(NETWORK_PREFIX)).map((permission) => permission.slice(NETWORK_PREFIX.length));
+  const named = hosts.some((pattern) => pattern === host || (pattern.startsWith("*.") && host.endsWith(pattern.slice(1))));
+  if (!named && !hosts.includes("*")) throw new Error(tr("Lien refusé : {0} n'est pas dans les permissions du plugin.", host));
+  return { url: url.href, host, confirm: !named };
+}
+
+export const SHARE_TEXT_MAX = 10_000;
+// noyau:shareText : plain text handed to the system share sheet (or copied), right after a gesture in the frame.
+export function shareTextRequest(plugin, data, tr = plain) {
+  const text = typeof data?.text === "string" ? data.text : "";
+  if (!text.trim()) throw new Error(tr("Texte vide."));
+  if (text.length > SHARE_TEXT_MAX) throw new Error(tr("Texte trop long ({0} caractères au plus).", SHARE_TEXT_MAX));
+  return { title: String(data?.title || plugin?.name || plugin?.id || "").slice(0, 120), text };
+}
+
+export const DOWNLOAD_CONTENT_MAX = 1024 * 1024;
+// noyau:download with content: a text file built by the page itself (calendar, list), 1 MB at most.
+export function downloadContent(pluginId, data, tr = plain) {
+  if (typeof data?.content !== "string") throw new Error(tr("Contenu invalide."));
+  const type = String(data.mimeType || "text/plain").split(";")[0].trim().toLowerCase();
+  if (!TEXT_FILE_TYPES.includes(type)) throw new Error(tr("Type de fichier refusé : {0}.", type));
+  if (new TextEncoder().encode(data.content).length > DOWNLOAD_CONTENT_MAX) throw new Error(tr("Fichier trop grand (1 Mo au plus)."));
+  return { blob: new Blob([data.content], { type: `${type};charset=utf-8` }), filename: downloadName(data.filename, pluginId) };
+}
+
+export const REMINDERS_MAX = 64;
+const REMINDER_HORIZON_MS = 365 * 24 * 3600 * 1000;
+// noyau:reminders : the whole set of local reminders of one plugin on this device (the app only), replaced at each call.
+// Keys are the plugin's own; the device namespaces them by plugin, so a plugin never reaches another one's reminders.
+export function reminderSet(plugin, data, now = Date.now(), tr = plain) {
+  if (!granted(plugin, "notifications")) throw new Error(tr("Permission {0} non accordée.", "notifications"));
+  const list = data?.reminders;
+  if (!Array.isArray(list)) throw new Error(tr("Liste de rappels attendue."));
+  if (list.length > REMINDERS_MAX) throw new Error(tr("{0} rappels au plus.", REMINDERS_MAX));
+  const views = new Set((plugin?.views || []).map((view) => view.id));
+  const seen = new Set();
+  return list.map((item) => {
+    const key = String(item?.id ?? "");
+    if (!/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,59}$/.test(key) || seen.has(key)) throw new Error(tr("Identifiant de rappel invalide : {0}.", key.slice(0, 60)));
+    seen.add(key);
+    const title = String(item.title ?? "").trim();
+    const body = String(item.body ?? "").trim();
+    if (!title || title.length > 80) throw new Error(tr("Titre de rappel requis, 80 caractères au plus."));
+    if (body.length > 240) throw new Error(tr("Texte de rappel : 240 caractères au plus."));
+    const at = new Date(item.at);
+    if (Number.isNaN(at.getTime()) || at.getTime() <= now || at.getTime() - now > REMINDER_HORIZON_MS) throw new Error(tr("Date de rappel invalide : dans le futur, à moins d'un an."));
+    const view = item.view === undefined ? null : String(item.view);
+    if (view !== null && !views.has(view)) throw new Error(tr("Écran inconnu."));
+    return { key, title, body, at: at.toISOString(), view };
+  });
 }

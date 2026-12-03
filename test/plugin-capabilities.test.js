@@ -7,7 +7,7 @@ import test from "node:test";
 import { validateManifest } from "../shared/plugin-manifest.js";
 import { FRAME_DOCUMENT_CSP, PluginService } from "../server/plugin-service.js";
 import { TEXT_REPLY_MAX, textReply } from "../server/plugin-routes.js";
-import { coreBridge, downloadName, navigationTarget, pluginRequestPath, shareRequest } from "../src/plugin-bridge.js";
+import { coreBridge, downloadContent, downloadName, navigationTarget, openTarget, pluginRequestPath, reminderSet, shareRequest, shareTextRequest } from "../src/plugin-bridge.js";
 import { createOfflineClient } from "../src/offline/offline-client.js";
 import { memoryStorage } from "../src/offline/sync-engine.js";
 
@@ -164,4 +164,49 @@ test("noyau:download keeps a safe file name", () => {
   assert.equal(downloadName("..", "noyau-calendar"), "noyau-calendar.txt");
   assert.equal(downloadName("a".repeat(200), "p").length, 80);
   assert.equal(downloadName("<script>.html", "p"), "script.html");
+});
+
+test("noyau:open: https on the plugin's hosts after normalisation; network:* only with the user's confirmation", () => {
+  const shop = { id: "shop", permissions: ["network:shop.example", "network:*.cdn.example"] };
+  assert.deepEqual(openTarget(shop, { url: "https://SHOP.example/p?id=1" }), { url: "https://shop.example/p?id=1", host: "shop.example", confirm: false });
+  assert.equal(openTarget(shop, { url: "https://img.cdn.example/a" }).confirm, false);
+  for (const url of ["http://shop.example/", "javascript:alert(1)", "https://user:pw@shop.example/", "https://evil.example/", "https://shop.example.evil.example/", "https://cdn.example/", "data:text/html,x", "", "//shop.example/"]) assert.throws(() => openTarget(shop, { url }), Error, url);
+  assert.throws(() => openTarget({ id: "x", permissions: [] }, { url: "https://shop.example/" }), /permissions/);
+  const any = { id: "any", permissions: ["network:*"] };
+  assert.deepEqual(openTarget(any, { url: "https://bücher.example/x" }), { url: "https://xn--bcher-kva.example/x", host: "xn--bcher-kva.example", confirm: true });
+});
+
+test("noyau:shareText: plain text, 10 000 characters at most", () => {
+  assert.deepEqual(shareTextRequest({ id: "list", name: "Liste" }, { text: "- pain\n- lait" }), { title: "Liste", text: "- pain\n- lait" });
+  assert.throws(() => shareTextRequest({ id: "list" }, { text: "x".repeat(10_001) }), /trop long/);
+  assert.throws(() => shareTextRequest({ id: "list" }, { text: "  " }), /vide/);
+  assert.throws(() => shareTextRequest({ id: "list" }, { text: { toString: () => "x" } }), /vide/);
+});
+
+test("noyau:download with content: the text types of plugin routes, 1 MB, a safe name", async () => {
+  const file = downloadContent("menus", { content: "BEGIN:VCALENDAR", filename: "../menus.ics", mimeType: "text/calendar" });
+  assert.equal(file.filename, "menus.ics");
+  assert.equal(file.blob.type, "text/calendar;charset=utf-8");
+  assert.equal(await file.blob.text(), "BEGIN:VCALENDAR");
+  assert.equal(downloadContent("menus", { content: "a" }).filename, "menus.txt");
+  assert.throws(() => downloadContent("menus", { content: "<b>", mimeType: "text/html" }), /refusé/);
+  assert.throws(() => downloadContent("menus", { content: "x", mimeType: "image/svg+xml" }), /refusé/);
+  assert.throws(() => downloadContent("menus", { content: "é".repeat(600 * 1024) }), /1 Mo/);
+  assert.throws(() => downloadContent("menus", { content: 42 }), /invalide/);
+});
+
+test("noyau:reminders: notifications permission, 64 at most, bounded text, future dates within a year", () => {
+  const now = Date.parse("2026-12-03T08:00:00Z");
+  const plugin = { id: "menus", permissions: ["notifications"], views: [{ id: "main" }] };
+  const at = "2026-12-04T17:30:00Z";
+  assert.deepEqual(reminderSet(plugin, { reminders: [{ id: "dinner-2026-12-04", title: "On cuisine quoi ?", body: "Tarte", at, view: "main" }] }, now),
+    [{ key: "dinner-2026-12-04", title: "On cuisine quoi ?", body: "Tarte", at: "2026-12-04T17:30:00.000Z", view: "main" }]);
+  assert.deepEqual(reminderSet(plugin, { reminders: [] }, now), []);
+  assert.throws(() => reminderSet({ ...plugin, permissions: [] }, { reminders: [] }, now), /notifications/);
+  const one = (patch) => ({ reminders: [{ id: "a", title: "T", at, ...patch }] });
+  for (const patch of [{ title: "" }, { title: "x".repeat(81) }, { body: "x".repeat(241) }, { at: "2026-12-02T08:00:00Z" }, { at: "2027-12-04T08:00:00Z" }, { at: "demain" }, { id: "../x" }, { id: "" }, { view: "other" }])
+    assert.throws(() => reminderSet(plugin, one(patch), now), Error, JSON.stringify(patch));
+  assert.throws(() => reminderSet(plugin, { reminders: [{ id: "a", title: "T", at }, { id: "a", title: "U", at }] }, now), /Identifiant/);
+  assert.throws(() => reminderSet(plugin, { reminders: Array.from({ length: 65 }, (_, index) => ({ id: `r${index}`, title: "T", at })) }, now), /64/);
+  assert.throws(() => reminderSet(plugin, { reminders: "a" }, now), /Liste/);
 });

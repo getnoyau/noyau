@@ -95,7 +95,7 @@ if (isNative) {
   const widgetLink = (url) => { const action = parseWidgetUrl(url); if (!action) return; (window.__noyauWidgetActions ||= []).push(action); window.dispatchEvent(new CustomEvent("noyau:widget-action", { detail: action })); };
   App.addListener("appUrlOpen", ({ url }) => widgetLink(url));
   App.getLaunchUrl().then((launch) => widgetLink(launch?.url)).catch(() => {});
-  LocalNotifications.addListener("localNotificationActionPerformed", ({ notification }) => { if (notification.extra?.module === "groceries") window.dispatchEvent(new CustomEvent("noyau:native-navigation", { detail: { view: "groceries" } })); else if (notification.extra?.module === "agent" && notification.extra?.session) window.dispatchEvent(new CustomEvent("noyau:native-navigation", { detail: { session: notification.extra.session } })); else if (notification.extra?.module === "server") { const target = new URL(notification.extra.url || "/", location.origin); window.dispatchEvent(new CustomEvent("noyau:native-navigation", { detail: { view: target.searchParams.get("view") || "dashboard", session: target.searchParams.get("session") } })); } });
+  LocalNotifications.addListener("localNotificationActionPerformed", ({ notification }) => { if (notification.extra?.module === "groceries") window.dispatchEvent(new CustomEvent("noyau:native-navigation", { detail: { view: "groceries" } })); else if (notification.extra?.module === "agent" && notification.extra?.session) window.dispatchEvent(new CustomEvent("noyau:native-navigation", { detail: { session: notification.extra.session } })); else if (notification.extra?.module === "plugin" && /^plugin:[a-z0-9-]+\/[a-z0-9-]+$/.test(notification.extra.view || "")) window.dispatchEvent(new CustomEvent("noyau:native-navigation", { detail: { view: notification.extra.view } })); else if (notification.extra?.module === "server") { const target = new URL(notification.extra.url || "/", location.origin); window.dispatchEvent(new CustomEvent("noyau:native-navigation", { detail: { view: target.searchParams.get("view") || "dashboard", session: target.searchParams.get("session") } })); } });
   PushNotifications.addListener("pushNotificationActionPerformed", ({ notification }) => { const target = new URL(notification.data?.url || "/", location.origin); window.dispatchEvent(new CustomEvent("noyau:native-navigation", { detail: { view: target.searchParams.get("view") || "dashboard", session: target.searchParams.get("session") } })); });
 }
 
@@ -155,7 +155,7 @@ export async function forgetNativeSession(profileId, deviceId, { beforeClear } =
   if (localStorage.getItem(pushKey)) await PushNotifications.unregister().catch(() => {});
   localStorage.removeItem(pushKey);
   const reminders = await LocalNotifications.getPending().catch(() => ({ notifications: [] }));
-  const own = reminders.notifications.filter((item) => item.extra?.module === "groceries" && item.extra.profileId === profileId).map(({ id }) => ({ id }));
+  const own = reminders.notifications.filter((item) => ["groceries", "plugin"].includes(item.extra?.module) && item.extra.profileId === profileId).map(({ id }) => ({ id }));
   if (own.length) await LocalNotifications.cancel({ notifications: own });
   await Preferences.remove({ key: deviceKey(profileId) });
   await beforeClear?.();
@@ -187,6 +187,40 @@ export async function downloadNativeRelease(url, filename, { install = false } =
 }
 
 export async function openRetailer(url) { if (!/^https:\/\//.test(url)) throw new Error("Lien HTTPS requis."); if (isNative) await Browser.open({ url }); else window.open(url, "_blank", "noopener,noreferrer"); }
+// Plugin frame pages (noyau:open, noyau:shareText, noyau:reminders); the checks are in plugin-bridge.js.
+export async function openExternalPage(url) { if (!/^https:\/\//.test(url)) throw new Error("Lien HTTPS requis."); if (isNative) await Browser.open({ url }); else window.open(url, "_blank", "noopener,noreferrer"); }
+export async function shareTextOut({ title, text }) {
+  if (isNative) { await Share.share({ title, text }); return { shared: true }; }
+  if (navigator.share) { await navigator.share({ title, text }); return { shared: true }; }
+  await navigator.clipboard.writeText(text);
+  return { copied: true };
+}
+const pluginReminder = (item, pluginId, profileId) => item.extra?.module === "plugin" && item.extra.plugin === pluginId && (profileId === undefined || item.extra.profileId === profileId);
+// Replaces the plugin's reminders for this account. Ids stay clear of every other pending notification.
+export async function setPluginReminders(pluginId, profileId, reminders, { requestPermission = true } = {}) {
+  if (!isNative) return { native: false };
+  const permission = requestPermission ? await LocalNotifications.requestPermissions() : await LocalNotifications.checkPermissions();
+  if (permission.display !== "granted") return { native: true, granted: false };
+  const pending = (await LocalNotifications.getPending()).notifications;
+  const own = pending.filter((item) => pluginReminder(item, pluginId, profileId));
+  if (own.length) await LocalNotifications.cancel({ notifications: own.map(({ id }) => ({ id })) });
+  const taken = new Set(pending.filter((item) => !own.includes(item)).map((item) => item.id));
+  const notifications = reminders.map((item) => {
+    let id = 3_000_000 + ([...`${pluginId}/${profileId}/${item.key}`].reduce((value, char) => (value * 31 + char.charCodeAt(0)) >>> 0, 0) % 2_000_000_000);
+    while (taken.has(id)) id = id >= 2_100_000_000 ? 3_000_000 : id + 1;
+    taken.add(id);
+    return { id, title: item.title, body: item.body, schedule: { at: new Date(item.at), allowWhileIdle: true }, extra: { module: "plugin", plugin: pluginId, key: item.key, profileId, ...(item.view ? { view: `plugin:${pluginId}/${item.view}` } : {}) } };
+  });
+  if (notifications.length) await LocalNotifications.schedule({ notifications });
+  return { native: true, granted: true, count: notifications.length };
+}
+// Reminders of plugins no longer installed (or without the notifications permission) are dropped from the device.
+export async function prunePluginReminders(profileId, keep) {
+  if (!isNative) return;
+  const pending = (await LocalNotifications.getPending().catch(() => ({ notifications: [] }))).notifications;
+  const stale = pending.filter((item) => item.extra?.module === "plugin" && item.extra.profileId === profileId && !keep.has(item.extra.plugin)).map(({ id }) => ({ id }));
+  if (stale.length) await LocalNotifications.cancel({ notifications: stale });
+}
 export async function shareShopping(text) { if (isNative) return Share.share({ title: "Courses Noyau", text }); if (navigator.share) return navigator.share({ title: "Courses Noyau", text }); await navigator.clipboard.writeText(text); return { copied: true }; }
 export async function exportMenuCalendar(text) {
   if (isNative) { const file = await Filesystem.writeFile({ path: "noyau-menus.ics", data: text, directory: Directory.Cache, encoding: Encoding.UTF8 }); await Share.share({ title: "Menus Noyau", files: [file.uri], dialogTitle: "Ajouter les menus au calendrier" }); return; }

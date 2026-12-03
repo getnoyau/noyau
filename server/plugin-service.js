@@ -15,6 +15,7 @@ import { fetchRegistryIndex, registryListing, stageRegistryPlugin, verifyRegistr
 import { REGISTRY_PUBLIC_KEY } from "./plugin-registry-key.js";
 import { pinnedHttpsRequest } from "./public-url-fetch.js";
 import { PluginDevices } from "./plugin-devices.js";
+import { packageImages, readAsset } from "./plugin-assets.js";
 import { PluginRuntime } from "./plugin-runtime.js";
 import { SessionStore } from "./session-store.js";
 import { thumbnailWebp } from "./plugin-media.js";
@@ -736,6 +737,19 @@ export class PluginService {
     if (file !== base && !file.startsWith(`${base}${path.sep}`)) throw fail("Fichier hors de la vue.", 403);
     if (file.split(path.sep).includes("node_modules")) throw fail("Fichier hors de la vue.", 403);
     return file;
+  }
+
+  // Package images for frame pages (noyau:asset): only for a plugin this account may open, read from its installed version.
+  async asset(id, name, { admin }) {
+    const entry = this.thirdParty.get(id);
+    if (!entry || !this.availableTo(id, { admin })) throw fail("Plugin indisponible.", 404);
+    return { ...(await readAsset(entry.dir, name)), version: entry.manifest.version };
+  }
+
+  async assetList(id, { admin }) {
+    const entry = this.thirdParty.get(id);
+    if (!entry || !this.availableTo(id, { admin })) throw fail("Plugin indisponible.", 404);
+    return { version: entry.manifest.version, assets: (await packageImages(entry.dir)).map((file) => ({ path: file.path, bytes: file.bytes })) };
   }
 
   // Self-contained page of a frame view (local scripts and styles inlined, strict CSP first), so the app can show it

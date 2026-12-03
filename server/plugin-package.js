@@ -9,6 +9,7 @@ import net from "node:net";
 import path from "node:path";
 import { isPrivateAddress } from "./git-url-guard.js";
 import { MANIFEST_FILE, validateManifest } from "../shared/plugin-manifest.js";
+import { checkPackageImages } from "./plugin-assets.js";
 
 export const MAX_PACKAGE_BYTES = 20 * 1024 * 1024;
 const MAX_FILES = 2000;
@@ -155,6 +156,8 @@ export async function stagePackage(source, stagingDir, { official = false } = {}
     if (!ok) throw fail(`Manifest invalide : ${errors.join(" ")}`, 422);
     if (manifest.server && !await exists(path.join(root, manifest.server))) throw fail(`Point d'entrée introuvable : ${manifest.server}.`, 422);
     for (const view of manifest.contributes.views || []) if (view.entry && !await exists(path.join(root, view.entry))) throw fail(`Vue introuvable : ${view.entry}.`, 422);
+    const images = await checkPackageImages(root);
+    if (images.length) throw fail(images.join(" "), 422);
     return { dir, root, manifest, warnings, bytes, files };
   } catch (error) {
     await fs.rm(dir, { recursive: true, force: true });

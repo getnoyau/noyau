@@ -3,7 +3,9 @@ import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore }
 import "./plugin-views.css";
 import { AppIcon } from "./app-icon.jsx";
 import { LANGUAGE, tr } from "./i18n.js";
-import { coreBridge, downloadName, navigationTarget, pluginRequestPath, shareRequest } from "./plugin-bridge.js";
+import { coreBridge, downloadContent, downloadName, navigationTarget, openTarget, pluginRequestPath, reminderSet, shareRequest, shareTextRequest } from "./plugin-bridge.js";
+import { noyauConfirm } from "./dialog-host.jsx";
+import { assetPath } from "../shared/plugin-manifest.js";
 import { saveBlob } from "./project-file-utils.js";
 import { sessionAuthHeaders } from "./session-token.js";
 
@@ -18,7 +20,19 @@ const emit = () => { for (const listener of listeners) listener(); };
 
 let offlineStore = null;
 // native: the app shows frame pages from a srcdoc (no page CSP there); the web goes through the service worker cache.
-let host = { native: false, profileId: () => null };
+// openUrl, shareText, setReminders, pruneReminders: device helpers (native-mobile.js), given by the app shell.
+const webShareText = async ({ title, text }) => {
+  if (navigator.share) { await navigator.share({ title, text }); return { shared: true }; }
+  await navigator.clipboard.writeText(text);
+  return { copied: true };
+};
+let host = {
+  native: false, profileId: () => null,
+  openUrl: async (url) => { window.open(url, "_blank", "noopener,noreferrer"); },
+  shareText: webShareText,
+  setReminders: async () => ({ native: false }),
+  pruneReminders: async () => {},
+};
 export function configurePluginViews(api, offline = null, options = {}) {
   request = api;
   offlineStore = offline;
@@ -47,6 +61,10 @@ export async function refreshPluginContributions() {
   try {
     const body = await request("/api/plugins/contributions");
     state = { plugins: body.plugins || [], reinstall: Array.isArray(body.reinstall) ? body.reinstall : [], loaded: true };
+    // Reminders of a plugin gone (uninstalled, closed, notifications withdrawn) leave the device.
+    const keep = new Set(state.plugins.filter((plugin) => plugin.permissions?.includes("notifications")).map((plugin) => plugin.id));
+    const profile = host.profileId?.();
+    if (profile) void Promise.resolve(host.pruneReminders(profile, keep)).catch(() => {});
   } catch { state = { plugins: [], reinstall: [], loaded: true }; }
   emit();
   if (typeof navigator === "undefined" || navigator.onLine !== false) void prefetchPluginOffline().catch(() => {});
@@ -227,6 +245,37 @@ async function downloadPluginFile(path, filename) {
   return true;
 }
 
+// shareText and open ask for a gesture in the frame: user activation reaches the parent page from its frames.
+const userGesture = () => typeof navigator === "undefined" || !navigator.userActivation || navigator.userActivation.isActive;
+
+// noyau:asset : an image of the installed package, as a Blob (the frame has no network). Kept per version, so offline works.
+const ASSET_CACHE = "plugin-assets";
+const assetMemory = new Map();
+const assetKey = (pluginId, version, name) => `/plugin-asset/local/${pluginId}/${encodeURIComponent(version || "0")}/${name}`;
+async function pluginAsset(pluginId, version, value) {
+  const name = assetPath(value);
+  if (!name) throw new Error(tr("Image invalide."));
+  const key = assetKey(pluginId, version, name);
+  if (assetMemory.has(key)) return assetMemory.get(key);
+  const cache = typeof caches !== "undefined" ? await caches.open(ASSET_CACHE).catch(() => null) : null;
+  let response = await cache?.match(key).catch(() => null);
+  if (!response) {
+    const headers = sessionAuthHeaders(undefined, host.native);
+    const profile = host.profileId?.();
+    if (profile) headers["x-noyau-profile"] = profile;
+    const fetched = await fetch(`/api/plugins/${encodeURIComponent(pluginId)}/assets/${name}`, { credentials: "include", headers });
+    if (!fetched.ok) throw Object.assign(new Error(tr("Image indisponible : {0}", fetched.status)), { status: fetched.status });
+    response = fetched;
+    if (cache) {
+      for (const old of await cache.keys()) { const path = new URL(old.url).pathname; if (path.startsWith(`/plugin-asset/local/${pluginId}/`) && path.endsWith(`/${name}`) && path !== key) await cache.delete(old); }
+      await cache.put(key, response.clone()).catch(() => {});
+    }
+  }
+  const blob = await response.blob();
+  assetMemory.set(key, blob);
+  return blob;
+}
+
 const FRAME_CACHE = "plugin-frames";
 const FRAME_POLICY = "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; frame-ancestors 'self'; base-uri 'none'";
 
@@ -285,8 +334,29 @@ function PluginFrame({ plugin, viewId, title, api, onView }) {
           const { path, method } = pluginRequestPath(pluginId, data, tr);
           reply.result = await api(path, { method, ...(method === "GET" ? {} : { body: JSON.stringify(data.body ?? null) }) });
         } else if (data.type === "noyau:download") {
-          const { path } = pluginRequestPath(pluginId, { path: data.path }, tr);
-          reply.result = await downloadPluginFile(path, downloadName(data.filename, pluginId));
+          if (data.content !== undefined) {
+            const file = downloadContent(pluginId, data, tr);
+            await saveBlob(file.blob, file.filename);
+            reply.result = true;
+          } else {
+            const { path } = pluginRequestPath(pluginId, { path: data.path }, tr);
+            reply.result = await downloadPluginFile(path, downloadName(data.filename, pluginId));
+          }
+        } else if (data.type === "noyau:open") {
+          const target = openTarget(plugin, data, tr);
+          if (!userGesture()) throw new Error(tr("Ouverture refusée : un geste de l'utilisateur est attendu."));
+          if (target.confirm && !(await noyauConfirm(tr("{0} veut ouvrir une page sur {1}.", plugin.name || pluginId, target.host), { title: tr("Ouvrir {0} ?", target.host), confirmLabel: tr("Ouvrir") }))) reply.result = { opened: false };
+          else { await host.openUrl(target.url); reply.result = { opened: true }; }
+        } else if (data.type === "noyau:shareText") {
+          const share = shareTextRequest(plugin, data, tr);
+          if (!userGesture()) throw new Error(tr("Partage refusé : un geste de l'utilisateur est attendu."));
+          reply.result = await host.shareText(share);
+        } else if (data.type === "noyau:reminders") {
+          const reminders = reminderSet(plugin, data, Date.now(), tr);
+          const profile = host.profileId?.();
+          reply.result = profile ? await host.setReminders(pluginId, profile, reminders) : { native: false };
+        } else if (data.type === "noyau:asset") {
+          reply.result = await pluginAsset(pluginId, plugin.version, data.path);
         } else if (data.type === "noyau:navigate") {
           onView?.(navigationTarget(pluginId, data, tr));
           reply.result = true;
@@ -328,6 +398,10 @@ export async function prefetchPluginOffline(api = request) {
     if (!offline || plugin.kind === "bundled") continue;
     for (const view of plugin.views || []) if (view.kind === "frame" && offline.views?.includes(view.id)) await api(`/api/plugins/${encodeURIComponent(plugin.id)}/frame/${encodeURIComponent(view.id)}/document`).catch(() => {});
     for (const route of offline.routes || []) await api(`/api/plugins/${encodeURIComponent(plugin.id)}/routes${route}`).catch(() => {});
+    if (offline.views?.length) {
+      const list = await api(`/api/plugins/${encodeURIComponent(plugin.id)}/assets`).catch(() => null);
+      for (const asset of list?.assets || []) await pluginAsset(plugin.id, plugin.version, asset.path).catch(() => {});
+    }
   }
 }
 

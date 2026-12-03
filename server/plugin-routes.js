@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Routes des plugins : gestion réservée aux admins ; contributions, catalogue, demandes et appels servent chaque compte, à son nom (U2).
 import express from "express";
+import { TEXT_FILE_TYPES } from "../shared/plugin-manifest.js";
 
 export function pluginRoutes({ service, isAdmin, audit = async () => {} }) {
   const router = express.Router();
@@ -75,6 +76,16 @@ export function pluginRoutes({ service, isAdmin, audit = async () => {} }) {
   // Collections hors ligne déclarées (contributes.offline.collections) : lecture complète et envoi d'opérations.
   router.get("/:id/offline/:collection", run(async (request) => service.invoke(request.params.id, "offline", request.params.collection, { mode: "pull", query: request.query }, caller(request))));
   router.post("/:id/offline/:collection", run(async (request) => service.invoke(request.params.id, "offline", request.params.collection, { mode: "push", ops: Array.isArray(request.body?.ops) ? request.body.ops : [] }, caller(request))));
+  router.get("/:id/assets", run(async (request) => service.assetList(request.params.id, caller(request))));
+  router.get(/^\/([a-z0-9][a-z0-9-]*)\/assets\/(.+)$/, async (request, response) => {
+    try {
+      const asset = await service.asset(request.params[0], request.params[1], caller(request));
+      response.set({ "Content-Type": asset.type, "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox", "Cache-Control": "private, max-age=86400", "X-Plugin-Version": asset.version });
+      response.send(asset.body);
+    } catch (error) {
+      response.status(error.statusCode || 500).json({ error: error.message || "Erreur." });
+    }
+  });
   router.get("/:id/frame/:view/document", run(async (request) => service.frameDocument(request.params.id, request.params.view, caller(request))));
   router.get("/:id/frame/:view", run(async (request) => service.frameToken(request.params.id, request.params.view, caller(request))));
 
@@ -145,7 +156,7 @@ export function pluginDeviceRoutes({ service, pluginId = null, limit = 120, wind
 }
 
 // A route may answer plain text (calendar feed, CSV export): { status, body: "…", headers: { "content-type": "text/calendar" }, filename }.
-export const TEXT_REPLY_TYPES = ["text/plain", "text/calendar", "text/csv", "text/markdown"];
+export const TEXT_REPLY_TYPES = TEXT_FILE_TYPES;
 export const TEXT_REPLY_MAX = 2 * 1024 * 1024;
 export function textReply(reply) {
   if (typeof reply?.body !== "string") return null;

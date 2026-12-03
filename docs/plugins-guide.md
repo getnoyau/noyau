@@ -110,6 +110,20 @@ window.addEventListener("message", (event) => {
 
 Scripts et styles : fichiers du dossier de la vue (`<script src="app.js">`) ou en ligne.
 
+Messages de la page (réponse `noyau:result` avec le même `id`, `result` ou `error`) :
+
+| Message | Champs | Règles |
+|---|---|---|
+| `noyau:action` | `action`, `payload` | Action déclarée du plugin. |
+| `noyau:request` | `path`, `method`, `body` | Routes du plugin seulement (`/api/plugins/<id>/routes/…`). |
+| `noyau:offline` | `op`, `collection`, `recordId`, `data` | Collections déclarées dans `contributes.offline`. |
+| `noyau:asset` | `path` (`assets/img/tomate.webp`) | Rend un `Blob` (à afficher avec `URL.createObjectURL`). Images du paquet installé, sous `ui/` ou `assets/` : webp, avif, png ou jpg, 512 Ko chacune, 10 Mo en tout, type lu dans les octets ; ni lien symbolique ni `..`. Gardées sur l'appareil pour le hors-ligne. |
+| `noyau:open` | `url` | https seulement, sans identifiants ; l'hôte (normalisé, punycode) doit figurer dans les permissions `network:`. Avec `network:*`, l'utilisateur confirme le domaine affiché. Après un geste dans la page. |
+| `noyau:shareText` | `text`, `title` | Feuille de partage du système, sinon copie. 10 000 caractères au plus, après un geste dans la page. |
+| `noyau:download` | `path`, `filename` ou `content`, `filename`, `mimeType` | Fichier d'une route GET du plugin, ou texte produit par la page (1 Mo, `text/plain`, `text/calendar`, `text/csv`, `text/markdown`). Nom assaini. |
+| `noyau:reminders` | `reminders: [{ id, title, body, at, view }]` | Permission `notifications`. Remplace tous les rappels locaux du plugin sur l'appareil (app seulement, sinon `{ native: false }`). 64 au plus, titre 80 et texte 240 caractères, date future à moins d'un an. Identifiants propres au plugin ; effacés quand le plugin est désinstallé ou fermé. |
+| `noyau:navigate`, `noyau:share`, `noyau:core`, `noyau:context` | | Écrans de Noyau, partage (`sharing`), données accordées, thème et langue. |
+
 Hors ligne : `contributes.offline` garde des vues, met des actions en file et donne une collection locale synchronisée (message `noyau:offline` côté iframe, `storedCollection` côté serveur). Détails : `docs/offline.md`.
 
 ## 5. Essayer sans Noyau
