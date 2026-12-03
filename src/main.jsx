@@ -1914,7 +1914,7 @@ function Dashboard({ primaryProfile = false, sessions, projects, onProject, onVi
   const claudeRows = claudeAccounts.map((account, index) => ({ ...account, ...claudeAccountView(account), sameAs: sameClaudeAccountAs(claudeAccounts, account), label: `Claude ${index + 1} · ${account.id === "primary" ? tr("Principal") : account.name}` }));
   // Un seul compte Claude : l'offre du compte principal, sinon celle du relevé de quota (profils membres).
   const claudePlan = (claudeRows[0]?.connected ? claudeRows[0].plan : null) || quotas.claude?.plan || null;
-  const claudeNotice = (kind, account) => ({ checking: tr("Vérification du compte…"), disconnected: tr("Connexion à terminer"), identityUnknown: tr("Identité non vérifiable"), router: tr("Fournisseur API : quota non suivi"), duplicate: tr("Reconnexion nécessaire"), unavailable: tr("Quota indisponible ou ancien"), resetPending: tr("Renouvellement à vérifier") })[kind] || "";
+  const claudeNotice = (kind, account) => ({ checking: tr("Vérification du compte…"), disconnected: tr("Connexion à terminer"), identityUnknown: tr("Identité non vérifiable"), router: tr("Fournisseur API : quota non suivi"), duplicate: tr("Reconnexion nécessaire"), unavailable: tr("Quota indisponible ou ancien"), resetPending: tr("Renouvellement à vérifier"), tokenExpired: tr("Jeton expiré") })[kind] || "";
   const claudeWindows = claudeRows.length ? (claudeRows[0]?.windows || []) : [
     quotas.claude?.fiveHour && { label: "5 h", ...quotas.claude.fiveHour },
     quotas.claude?.sevenDay && { label: "7 j", ...quotas.claude.sevenDay },
@@ -1928,11 +1928,11 @@ function Dashboard({ primaryProfile = false, sessions, projects, onProject, onVi
     { key: "codex", provider: "codex", name: codexAccountRows.length ? tr("Codex · Principal") : tr("Codex"), plan: quotas.codex?.plan, windows: codexWindows },
     ...codexAccountRows.filter((account) => account.connected !== false).map((account) => ({ key: `codex-${account.id}`, provider: "codex", name: `Codex · ${account.name}`, plan: account.plan, windows: account.quota || [], empty: account.quota ? "" : tr("Relevé en cours…") })),
     ...(multiClaude
-      ? claudeRows.map((account) => ({ key: `claude-${account.id}`, provider: "claude", name: account.label, plan: account.plan, windows: account.windows || [], notice: account.notice ? claudeNotice(account.notice, account) : "" }))
+      ? claudeRows.map((account) => ({ key: `claude-${account.id}`, provider: "claude", name: account.label, plan: account.plan, windows: account.windows || [], notice: account.notice ? claudeNotice(account.notice, account) : "", action: account.notice === "tokenExpired" ? { label: tr("Reconnecter"), onClick: () => connectEngine() } : null }))
       : [{ key: "claude", provider: "claude", name: tr("Claude"), plan: claudePlan, windows: claudeWindows, empty: quotas.claude?.status === "loggedOut" ? tr("Déconnecté · reconnecte Claude") : tr("Renouvellement inconnu") }]),
     { key: "antigravity", provider: "antigravity", name: tr("Antigravity"), plan: quotas.antigravity?.plan, windows: antigravityWindows },
   ].filter((row) => installedEngine(row.provider)).map((row) => ({ ...row, empty: row.empty || tr("Pas encore de relevé"), emptyHint: tr("Le relevé arrive dès qu'un agent de ce moteur a répondu.") }));
-  const quotaList = [{name:tr("Codex"),provider:"codex",plan:quotas.codex?.plan,windows:codexWindows},{name:tr("Antigravity"),provider:"antigravity",plan:quotas.antigravity?.plan,windows:antigravityWindows},...(multiClaude ? claudeRows.map((account) => ({ name: account.label, provider: "claude", plan: account.plan, windows: account.windows, notice: claudeNotice(account.notice, account), account })) : [{name:tr("Claude"),provider:"claude",plan:claudePlan,windows:claudeWindows}])].filter((quota) => installedEngine(quota.provider));
+  const quotaList = [{name:tr("Codex"),provider:"codex",plan:quotas.codex?.plan,windows:codexWindows},{name:tr("Antigravity"),provider:"antigravity",plan:quotas.antigravity?.plan,windows:antigravityWindows},...(multiClaude ? claudeRows.map((account) => ({ name: account.label, provider: "claude", plan: account.plan, windows: account.windows, notice: claudeNotice(account.notice, account), reconnect: account.notice === "tokenExpired", account })) : [{name:tr("Claude"),provider:"claude",plan:claudePlan,windows:claudeWindows}])].filter((quota) => installedEngine(quota.provider));
   const connectEngine = () => { openSettingsSection("moteurs"); onView("settings"); };
 
   const projectGroups = useMemo(() => {

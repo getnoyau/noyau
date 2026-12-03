@@ -15,9 +15,13 @@ export function claudeStatusQuotaKey(managed, bound) {
 // Reads each Claude Code profile independently. Identity fingerprints stay only
 // in memory and are never returned to clients or written to disk.
 export class ClaudeAccountQuotas {
-  constructor({ accounts, store, primaryQuota, quotaFactory, interval = 5 * 60_000, now = () => Date.now() }) {
+  // accountInUse(id): an agent runs on that account, so its token is left to that agent.
+  constructor({ accounts, store, primaryQuota, quotaFactory, interval = 5 * 60_000, now = () => Date.now(), accountInUse = async () => true }) {
     Object.assign(this, { accounts, store, primaryQuota, interval, now });
-    this.quotaFactory = quotaFactory || ((id) => new ClaudeQuotaService({ store, storeKey: `claude-account:${id}`, credentialsFile: path.join(accounts.configFor(id), ".credentials.json") }));
+    this.quotaFactory = quotaFactory || ((id) => new ClaudeQuotaService({
+      store, storeKey: `claude-account:${id}`, credentialsFile: path.join(accounts.configFor(id), ".credentials.json"),
+      renew: accounts.renewToken ? () => accounts.renewToken(id) : null, canRenew: async () => !(await accountInUse(id)),
+    }));
     this.statuses = new Map(); this.services = new Map(); this.checkedAt = null; this.pending = null; this.identityPending = null; this.timer = null; this.identityTimer = null;
   }
   key(id) { return id === "primary" ? "claude" : `claude-account:${id}`; }
@@ -80,7 +84,8 @@ export class ClaudeAccountQuotas {
       const window = (value) => value && typeof value === "object" ? { remainingPercent: Number.isFinite(value.remainingPercent) && value.remainingPercent >= 0 && value.remainingPercent <= 100 ? value.remainingPercent : null, resetsAt: typeof value.resetsAt === "string" ? value.resetsAt : null } : null;
       const safeQuota = quota ? { fiveHour: window(refreshExpiredWindow(quota.fiveHour, this.now())), sevenDay: window(refreshExpiredWindow(quota.sevenDay, this.now())), updatedAt: typeof quota.updatedAt === "string" ? quota.updatedAt : null, status: quota.status === "loggedOut" ? "loggedOut" : null, source: ["usage-live", "statusline-live", "usage-poll-throttled"].includes(quota.source) ? quota.source : null } : null;
       if (router) return { id, name, connected, plan: planBadge(router.preset || "api", router.label), router, identityKnown: false, duplicateOf: null, quota: null, checkedAt: this.statuses.has(id) ? this.checkedAt : null };
-      return { id, name, connected, plan: plan || null, identityKnown: Boolean(identity), duplicateOf, quota: safeQuota, checkedAt: this.statuses.has(id) ? this.checkedAt : null };
+      const service = id === "primary" ? this.primaryQuota : this.services.get(id);
+      return { id, name, connected, plan: plan || null, identityKnown: Boolean(identity), duplicateOf, quota: safeQuota, checkedAt: this.statuses.has(id) ? this.checkedAt : null, ...(service?.tokenExpired ? { tokenExpired: true } : {}) };
     });
   }
   start() {

@@ -537,7 +537,17 @@ async function applyCoreAgent() {
 }
 await applyCoreAgent();
 const claudeQuota = new ClaudeQuotaService({ store: providerState });
-const claudeAccountQuotas = new ClaudeAccountQuotas({ accounts: claudeAccounts, store: providerState, primaryQuota: claudeQuota });
+const claudeAccountQuotas = new ClaudeAccountQuotas({ accounts: claudeAccounts, store: providerState, primaryQuota: claudeQuota, accountInUse: claudeAccountInUse });
+// Token renewal leaves alone an account an agent runs on, or one a switch is moving to; unknown counts as in use.
+async function claudeAccountInUse(accountId) {
+  try {
+    if ([...migrations.values()].some((migration) => migration.claudeAccountId === accountId)) return true;
+    const live = new Set((await tmux.list()).map((session) => session.id));
+    return Object.entries(store.all()).some(([id, entry]) => entry?.assistant === "claude" && entry.claudeAccountId === accountId && live.has(id));
+  } catch {
+    return true;
+  }
+}
 const webPush = new PushService({ dataDir, defaultProfileId: primaryProfileId });
 await webPush.load();
 // Noyau Connect : tunnel sortant vers le relais ; démarré une fois le port local à l'écoute.

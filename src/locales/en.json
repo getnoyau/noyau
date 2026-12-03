@@ -4460,6 +4460,7 @@
   "Identité non vérifiable": "Identity could not be verified",
   "Même compte qu’un autre profil": "Same account as another profile",
   "Quota indisponible ou ancien": "Quota unavailable or outdated",
+  "Jeton expiré": "Token expired",
   "Renouvellement à vérifier": "Reset needs verification",
   "Principal": "Primary",
   "Même compte": "Same account",

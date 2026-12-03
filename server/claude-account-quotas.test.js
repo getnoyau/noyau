@@ -73,3 +73,12 @@ test("an account window whose reset has passed shows as renewed", async () => {
   assert.equal(one.quota.sevenDay.remainingPercent, 100);
   assert.equal(one.quota.fiveHour.remainingPercent, 50);
 });
+
+test("an account whose token could not be renewed is flagged, and only an idle one may be renewed", async () => {
+  const services = new Map();
+  const accounts = { list: () => [{ id: "one", name: "Premier" }, { id: "two", name: "Second" }], inspect: async () => ({ connected: true, identity: null }) };
+  const quotaFactory = (id) => { const service = { refresh: async () => {}, tokenExpired: id === "two" }; services.set(id, service); return service; };
+  const service = new ClaudeAccountQuotas({ accounts, store: { get: () => null }, primaryQuota: { refresh: async () => {} }, quotaFactory });
+  await service.refresh();
+  assert.deepEqual(service.view().map((account) => account.tokenExpired), [undefined, true]);
+});

@@ -54,6 +54,7 @@ export function QuotaBoard({ rows, reset, onOpen }) {
             </div>
           ) : <em className="quota-board-empty" title={row.emptyHint || undefined}>{row.empty || tr("Relevé indisponible")}</em>}
           {row.notice && <em className="quota-account-notice">{row.notice}</em>}
+          {row.action && <button type="button" className="quota-board-reconnect" onClick={(event) => { event.stopPropagation(); row.action.onClick(); }} onKeyDown={(event) => event.stopPropagation()}>{row.action.label}</button>}
         </div>
       ))}
     </div>

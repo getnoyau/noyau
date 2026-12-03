@@ -115,3 +115,21 @@ test("compactage global: fenêtre native écrite, choix par modèle retirés", a
   await accounts.applyAutoCompact(id, null);
   assert.equal(JSON.parse(await fs.readFile(path.join(root, id, "settings.json"), "utf8")).autoCompactWindow, undefined);
 });
+
+test("token renewal runs a minimal Claude Code turn in the account's profile, from a throwaway folder", async () => {
+  const id = "claude-0123456789abcdef01234567";
+  let seen = null;
+  const service = new ClaudeAccounts({ store: { get: () => ({ name: "test" }) }, run: async (binary, args, options) => {
+    seen = { binary, args, options, existed: await fs.stat(options.cwd).then(() => true) };
+    return { stdout: "{}" };
+  } });
+  await service.renewToken(id);
+  assert.deepEqual(seen.args.slice(0, 4), ["-p", "ok", "--model", "haiku"]);
+  assert.ok(seen.args.includes("--no-session-persistence"));
+  assert.equal(seen.args[seen.args.indexOf("--tools") + 1], "");
+  assert.equal(seen.options.env.CLAUDE_CONFIG_DIR, service.configFor(id));
+  assert.equal(seen.options.env.ANTHROPIC_API_KEY, undefined);
+  assert.equal(seen.existed, true);
+  await assert.rejects(fs.stat(seen.options.cwd), { code: "ENOENT" });
+  await assert.rejects(service.renewToken(""), /introuvable/);
+});

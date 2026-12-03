@@ -47,3 +47,7 @@ test("deux profils sur le même login se désignent mutuellement", async () => {
   assert.equal(sameClaudeAccountAs(visible, visible[1]), "Claude 1");
   assert.equal(sameClaudeAccountAs(visible, visible[2]), null);
 });
+
+test("un jeton que Noyau n'a pas pu renouveler s'affiche comme expiré", () => {
+  assert.equal(claudeAccountView({ ...account, tokenExpired: true, quota: null }, now).notice, "tokenExpired");
+});

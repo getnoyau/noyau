@@ -216,6 +216,7 @@
   .mobile-dashboard .mobile-home-quick .nyc-bell { overflow: visible; }
   .mobile-dashboard .mobile-home-quick :is(span, strong) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .mobile-dashboard .mobile-home-quotas small:empty { display: none; }
+  .mobile-dashboard .mobile-home-quotas .mobile-home-quota-reconnect { justify-self: start; align-self: start; min-height: 44px; margin-top: var(--ny-space-1, 4px); padding: 0 var(--ny-space-4, 16px); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-pill); background: var(--ny-surface-raised, var(--ny-surface)); color: var(--ny-text); font: 600 var(--ny-text-sm)/1 var(--ny-font-sans); }
   .mobile-dashboard :is(.mobile-home-agents, .mobile-home-quotas article, .mobile-home-projects > button, .mobile-home-shortcuts button, .mobile-home-system > div, .mobile-home-extra) {
     border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-lg); background: var(--ny-surface); color: var(--ny-text); box-shadow: none;
   }

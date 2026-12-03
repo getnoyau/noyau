@@ -12,6 +12,7 @@ export function claudeAccountView(account, now = Date.now()) {
   if (!checked) notice = "checking";
   else if (!account.connected) notice = "disconnected";
   else if (account.router) notice = "router";
+  else if (account.tokenExpired) notice = "tokenExpired";
   else if (!account.identityKnown) notice = "identityUnknown";
   else if (account.duplicateOf) notice = "duplicate";
   else if (!trusted || !fresh || !windows.length) notice = "unavailable";

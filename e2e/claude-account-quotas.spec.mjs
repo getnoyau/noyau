@@ -147,3 +147,37 @@ test('le compte Claude principal actif correspond automatiquement au premier com
   await confirm.getByRole('button', { name: 'Confirmer' }).click();
   await expect.poll(() => switched).toEqual({ accountId: second });
 });
+
+// A lapsed token Noyau could not renew: its own notice and a way to reconnect, instead of « Quota indisponible ou ancien ».
+for (const width of [390, 1280]) for (const theme of ["noyau", "light"]) test(`jeton Claude expiré : notice et Reconnecter à ${width}px (${theme})`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 850 });
+  await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr"));
+  const profile = { id: "owner", name: "Test", theme, primary: true, hasPassword: true };
+  const now = Date.now(), checkedAt = new Date(now).toISOString(), resetsAt = new Date(now + 3600000).toISOString();
+  const claudeAccounts = [
+    { id: "claude-aaaaaaaaaaaaaaaaaaaaaaaa", name: "Premier", connected: true, identityKnown: true, duplicateOf: null, checkedAt, quota: { source: "usage-live", updatedAt: checkedAt, fiveHour: { remainingPercent: 60, resetsAt }, sevenDay: { remainingPercent: 80, resetsAt } } },
+    { id: "claude-bbbbbbbbbbbbbbbbbbbbbbbb", name: "Second", connected: true, identityKnown: true, duplicateOf: null, checkedAt, tokenExpired: true, quota: { source: "usage-live", updatedAt: new Date(now - 9 * 3600000).toISOString(), fiveHour: { remainingPercent: 90, resetsAt }, sevenDay: null } },
+  ];
+  await page.route("**/api/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    let body = {};
+    if (path === "/api/auth/session") body = { authenticated: true, profile };
+    else if (path === "/api/profiles") body = { profiles: [profile], activeProfileId: profile.id };
+    else if (path === "/api/sessions") body = { sessions: [], assistants: {}, quotas: { claudeAccounts, codex: null, antigravity: null } };
+    else if (path === "/api/projects") body = { projects: [] };
+    else if (path === "/api/modules") body = { modules: [], proposals: [] };
+    else if (path === "/api/todos") body = { todos: [], folders: [] };
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  });
+  await page.goto("/");
+  const mobile = width <= 390;
+  const scope = mobile ? page.locator(".mobile-home-quotas") : page.locator(".quota-board");
+  const expired = mobile ? scope.locator("article").filter({ hasText: "Second" }) : scope.locator(".quota-board-claude").filter({ hasText: "Second" });
+  await expect(expired).toContainText("Jeton expiré");
+  await expect(expired).not.toContainText("Quota indisponible ou ancien");
+  await expect(scope.locator(mobile ? "article" : ".quota-board-claude").filter({ hasText: "Premier" })).not.toContainText("Jeton expiré");
+  const { auditUi } = await import("./ui-audit.mjs");
+  expect(await auditUi(page, { scope: mobile ? ".mobile-home-quotas" : ".quota-board", ...(mobile ? { touchMin: 40 } : {}) })).toEqual([]);
+  await expired.getByRole("button", { name: "Reconnecter" }).click();
+  await expect(page.locator(".page.settings-page")).toBeVisible();
+});

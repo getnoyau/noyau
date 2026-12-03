@@ -272,6 +272,20 @@ export class ClaudeAccounts {
     } catch { return { connected: false, identity: null, plan: null }; }
   }
 
+  // An idle account's access token lapses after a few hours. Claude Code renews it on its next request, so
+  // the cheapest documented request is sent: one word to Haiku, no tools, MCP, settings hooks or saved session.
+  async renewToken(id) {
+    if (!id || this.isRouter(id)) throw new Error("Compte Claude introuvable.");
+    const env = { ...process.env, CLAUDE_CONFIG_DIR: this.configFor(id) };
+    for (const key of CLAUDE_ACCOUNT_PROVIDER_ENV) delete env[key];
+    const cwd = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-claude-renew-"));
+    try {
+      await this.run(this.binary, ["-p", "ok", "--model", "haiku", "--max-turns", "1", "--tools", "", "--strict-mcp-config", "--no-session-persistence", "--disable-slash-commands", "--setting-sources", "project", "--output-format", "json"], { env, cwd, timeout: 90_000, maxBuffer: 256 * 1024 });
+    } finally {
+      await fs.rm(cwd, { recursive: true, force: true });
+    }
+  }
+
   async connected(id = null) {
     return (await this.inspect(id)).connected;
   }
