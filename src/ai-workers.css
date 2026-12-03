@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 .aiw { margin-top: 14px; padding: 18px 20px; display: grid; gap: 12px; font-size: 12px; }
-.aiw button, .aiw input, .aiw select { font: inherit; font-size: 12px; color: var(--text); background: var(--surface-2, #171c19); border: 1px solid var(--line); border-radius: 7px; padding: 6px 10px; }
+.aiw button, .aiw input, .aiw select { font: inherit; font-size: 12px; color: var(--text); background: var(--surface-2); border: 1px solid var(--line); border-radius: 7px; padding: 6px 10px; }
 .aiw button { cursor: pointer; }
 .aiw button:hover { border-color: var(--green); }
 .aiw .aiw-primary { background: var(--green); color: var(--bg); border-color: var(--green); font-weight: 600; }
@@ -19,7 +19,7 @@
 .aiw-worker-main strong small { font-family: var(--font-mono); font-weight: 400; }
 .aiw-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--muted); }
 .aiw-dot.on { background: var(--green); }
-.aiw-dot.busy { background: var(--orange, #f59e0b); }
+.aiw-dot.busy { background: var(--orange); }
 .aiw-dot.down { background: var(--red); }
 .aiw-caps { display: flex; flex-wrap: wrap; gap: 4px; }
 .aiw-caps span { font-family: var(--font-mono); font-size: 10px; padding: 1px 6px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
@@ -35,7 +35,7 @@
 .aiw-job span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .aiw-job.done b { color: var(--green); }
 .aiw-job.failed b { color: var(--red); }
-.aiw-job.running b, .aiw-job.queued b { color: var(--orange, #f59e0b); }
+.aiw-job.running b, .aiw-job.queued b { color: var(--orange); }
 .aiw-job button { padding: 3px 8px; }
 .aiw-empty { margin: 0; color: var(--muted); }
 @media (max-width: 720px) {

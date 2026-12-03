@@ -22,8 +22,8 @@
   .todos-page .todo-subfolder-del-btn, .todos-page .todo-subfolder-add-btn { display: none; }
   .todos-page .todo-subfolder-bar {
     gap: 8px; padding-right: 32px; scrollbar-width: none; scroll-padding-inline: 0 32px;
-    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
-    mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+    -webkit-mask-image: linear-gradient(to right, black calc(100% - 32px), transparent);
+    mask-image: linear-gradient(to right, black calc(100% - 32px), transparent);
   }
   .todos-page .todo-subfolder-bar::-webkit-scrollbar { display: none; }
   .todos-page .todo-subfolder-tab { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
