@@ -11,23 +11,23 @@
 :root[data-thread-text="small"] .agent-chat-feed .agent-chat-code-body { font-size: 12px; }
 :root[data-thread-text="large"] .agent-chat-feed .agent-chat-code-body { font-size: 14px; }
 .agent-chat-feed { gap: var(--ny-space-6, 24px); padding-inline: max(var(--ny-space-5, 20px), calc((100% - var(--ny-thread-width, 820px)) / 2)); }
-.agent-chat-bottom { padding-inline: max(var(--ny-space-4, 16px), calc((100% - var(--ny-thread-width, 820px)) / 2)); background: var(--ny-canvas, var(--c-0e1210, #121814)); }
+.agent-chat-bottom { padding-inline: max(var(--ny-space-4, 16px), calc((100% - var(--ny-thread-width, 820px)) / 2)); background: var(--ny-canvas, var(--c-0e1210)); }
 
 /* Agent : pas de bulle, pas d'avatar, colonne de lecture. */
 .agent-chat-feed .agent-chat-message.assistant { align-self: stretch; max-width: 100%; }
-.agent-chat-feed .agent-chat-message.assistant .agent-chat-bubble { padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--ny-text, var(--text, #e8efe9)); font-size: var(--ny-text-md, 14px); line-height: 1.65; box-shadow: none; }
-.agent-chat-feed .agent-chat-message.assistant .agent-chat-meta { margin: 0 0 var(--ny-space-1, 4px); gap: var(--ny-space-2, 8px); color: var(--ny-text-faint, var(--muted, #9aa79d)); font-size: var(--ny-text-2xs, 11px); }
+.agent-chat-feed .agent-chat-message.assistant .agent-chat-bubble { padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--ny-text, var(--text)); font-size: var(--ny-text-md, 14px); line-height: 1.65; box-shadow: none; }
+.agent-chat-feed .agent-chat-message.assistant .agent-chat-meta { margin: 0 0 var(--ny-space-1, 4px); gap: var(--ny-space-2, 8px); color: var(--ny-text-faint, var(--muted)); font-size: var(--ny-text-2xs, 11px); }
 .agent-chat-feed .agent-chat-message.assistant .agent-chat-avatar,
 .agent-chat-feed .agent-chat-message .agent-chat-role { display: none; }
-.agent-chat-feed .agent-chat-message.assistant .agent-chat-meta strong { font-weight: var(--ny-weight-medium, 560); color: var(--ny-text-muted, var(--muted, #9aa79d)); }
+.agent-chat-feed .agent-chat-message.assistant .agent-chat-meta strong { font-weight: var(--ny-weight-medium, 560); color: var(--ny-text-muted, var(--muted)); }
 
 /* Utilisateur : une surface neutre, à droite, au plus 80 % de la largeur. */
 .agent-chat-feed .agent-chat-message.user { max-width: min(80%, 680px); }
-.agent-chat-feed .agent-chat-message.user .agent-chat-bubble { padding: var(--ny-space-2, 8px) var(--ny-space-4, 16px); border: 1px solid var(--ny-border-subtle, rgb(255 255 255 / .06)); border-radius: var(--ny-radius-xl, 18px); background: var(--ny-surface-raised, var(--c-161d19, #202922)); color: var(--ny-text, var(--text, #e8efe9)); font-size: var(--ny-text-md, 14px); line-height: 1.55; }
-.agent-chat-feed .agent-chat-message.user .agent-chat-meta { margin: 0 var(--ny-space-2, 8px) var(--ny-space-1, 4px); color: var(--ny-text-faint, var(--muted, #9aa79d)); font-size: var(--ny-text-2xs, 11px); }
+.agent-chat-feed .agent-chat-message.user .agent-chat-bubble { padding: var(--ny-space-2, 8px) var(--ny-space-4, 16px); border: 1px solid var(--ny-border-subtle, rgb(255 255 255 / .06)); border-radius: var(--ny-radius-xl, 18px); background: var(--ny-surface-raised, var(--c-161d19)); color: var(--ny-text, var(--text)); font-size: var(--ny-text-md, 14px); line-height: 1.55; }
+.agent-chat-feed .agent-chat-message.user .agent-chat-meta { margin: 0 var(--ny-space-2, 8px) var(--ny-space-1, 4px); color: var(--ny-text-faint, var(--muted)); font-size: var(--ny-text-2xs, 11px); }
 .agent-chat-feed .agent-chat-message.user .agent-chat-avatar { display: none; }
-.agent-chat-feed .agent-chat-message.user .agent-chat-meta strong { font-weight: var(--ny-weight-medium, 560); color: var(--ny-text-muted, var(--muted, #9aa79d)); }
-.agent-chat-feed .agent-chat-message.pending .agent-chat-bubble { border-style: dashed; border-color: var(--ny-border, var(--line, #39463b)); }
+.agent-chat-feed .agent-chat-message.user .agent-chat-meta strong { font-weight: var(--ny-weight-medium, 560); color: var(--ny-text-muted, var(--muted)); }
+.agent-chat-feed .agent-chat-message.pending .agent-chat-bubble { border-style: dashed; border-color: var(--ny-border, var(--line)); }
 
 /* Actions d'un message : discrètes, révélées au survol sur ordinateur. */
 .agent-chat-feed .agent-chat-message.assistant .agent-chat-message-actions { justify-content: flex-start; margin-left: calc(-1 * var(--ny-space-2, 8px)); }
@@ -38,8 +38,8 @@
 }
 .agent-chat-feed .agent-chat-message.assistant .agent-chat-message-actions { margin-top: 2px; }
 .agent-chat-feed .agent-chat-message.assistant .agent-chat-message-actions > button { width: 26px; height: 26px; }
-.agent-chat-feed .agent-chat-message-actions > button { color: var(--ny-text-faint, var(--muted, #9aa79d)); }
-.agent-chat-feed .agent-chat-message-actions > button:hover { color: var(--ny-text, var(--text, #e8efe9)); background: var(--ny-surface-hover, rgb(255 255 255 / .05)); }
+.agent-chat-feed .agent-chat-message-actions > button { color: var(--ny-text-faint, var(--muted)); }
+.agent-chat-feed .agent-chat-message-actions > button:hover { color: var(--ny-text, var(--text)); background: var(--ny-surface-hover, rgb(255 255 255 / .05)); }
 
 /* Cartes d'outils alignées sur le texte de l'agent, sans retrait d'avatar. */
 .agent-chat-feed .tool-group { margin: calc(-1 * var(--ny-space-3, 12px)) 0 calc(-1 * var(--ny-space-2, 8px)); max-width: none; margin-left: calc(-1 * var(--ny-space-2, 8px)); }
@@ -52,24 +52,24 @@
 }
 
 /* Compositeur : compteur près de la limite, collage long joint en fichier. */
-.agent-chat-counter { flex: none; align-self: center; padding: 0 var(--ny-space-1, 4px); white-space: nowrap; color: var(--ny-text-faint, var(--muted, #9aa79d)); font-size: var(--ny-text-2xs, 11px); font-variant-numeric: tabular-nums; pointer-events: none; }
-.agent-chat-counter.full { color: var(--ny-state-warning, #d9a441); }
+.agent-chat-counter { flex: none; align-self: center; padding: 0 var(--ny-space-1, 4px); white-space: nowrap; color: var(--ny-text-faint, var(--muted)); font-size: var(--ny-text-2xs, 11px); font-variant-numeric: tabular-nums; pointer-events: none; }
+.agent-chat-counter.full { color: var(--ny-state-waiting); }
 /* /clear et /compact demandés : séparateur neutre, l'orange reste aux relances subies. */
-.agent-chat-context-marker.manual { color: var(--ny-text-muted, var(--muted, #9aa79d)); }
-.agent-chat-context-marker.manual::before, .agent-chat-context-marker.manual::after { background: var(--ny-border, var(--line, #39463b)); }
-.agent-chat-context-marker.manual span { border-color: var(--ny-border, var(--line, #39463b)); background: var(--ny-surface-raised, var(--c-161d19, #202922)); }
-.agent-chat-context-marker.manual.kind-clear { color: var(--ny-text, var(--text, #e8efe9)); }
+.agent-chat-context-marker.manual { color: var(--ny-text-muted, var(--muted)); }
+.agent-chat-context-marker.manual::before, .agent-chat-context-marker.manual::after { background: var(--ny-border, var(--line)); }
+.agent-chat-context-marker.manual span { border-color: var(--ny-border, var(--line)); background: var(--ny-surface-raised, var(--c-161d19)); }
+.agent-chat-context-marker.manual.kind-clear { color: var(--ny-text, var(--text)); }
 /* Modifier à partir d'ici : bandeau d'accent vert, pas l'orange des réponses à une question. */
-.agent-chat-replying.agent-chat-rewinding { border-left-color: var(--ny-accent, var(--accent, #7bd88f)); background: color-mix(in srgb, var(--ny-accent, #7bd88f) 9%, transparent); white-space: normal; }
+.agent-chat-replying.agent-chat-rewinding { border-left-color: var(--ny-accent, var(--ny-accent)); background: color-mix(in srgb, var(--ny-accent) 9%, transparent); white-space: normal; }
 .agent-chat-replying.agent-chat-rewinding span { white-space: normal; }
-.agent-chat-message-actions button.on { color: var(--ny-accent, var(--accent, #7bd88f)); }
+.agent-chat-message-actions button.on { color: var(--ny-accent, var(--ny-accent)); }
 .agent-chat-message.rewind-dropped { opacity: .38; transition: opacity 160ms ease; }
 /* Prochain prompt suggéré : texte fantôme dans le champ, rappel de touche discret dans la barre. */
-.agent-chat-next-prompt { flex: none; align-self: center; display: inline-flex; align-items: center; gap: 6px; padding: 0 2px 0 4px; color: var(--ny-text-muted, var(--muted, #9aa79d)); font-size: 12px; white-space: nowrap; animation: agent-chat-next-in 160ms ease; }
-.agent-chat-next-prompt kbd { padding: 1px 6px; border: 1px solid var(--ny-border, var(--line, #39463b)); border-radius: 5px; background: var(--ny-surface-raised, #202922); font: 11px/1.4 var(--ny-font-mono, ui-monospace, monospace); color: var(--ny-text, #e8efe9); }
-.agent-chat-next-prompt.source-ai kbd { border-color: color-mix(in srgb, var(--ny-accent, #7bd88f) 55%, transparent); }
+.agent-chat-next-prompt { flex: none; align-self: center; display: inline-flex; align-items: center; gap: 6px; padding: 0 2px 0 4px; color: var(--ny-text-muted, var(--muted)); font-size: 12px; white-space: nowrap; animation: agent-chat-next-in 160ms ease; }
+.agent-chat-next-prompt kbd { padding: 1px 6px; border: 1px solid var(--ny-border, var(--line)); border-radius: 5px; background: var(--ny-surface-raised); font: 11px/1.4 var(--ny-font-mono, ui-monospace, monospace); color: var(--ny-text); }
+.agent-chat-next-prompt.source-ai kbd { border-color: color-mix(in srgb, var(--ny-accent) 55%, transparent); }
 .agent-chat-actions .agent-chat-next-prompt button { display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; line-height: 1; border: 0; border-radius: 6px; background: none; color: inherit; font-size: 15px; cursor: pointer; }
-.agent-chat-actions .agent-chat-next-prompt button:hover { background: var(--ny-surface-raised, #202922); color: var(--ny-text, #e8efe9); }
+.agent-chat-actions .agent-chat-next-prompt button:hover { background: var(--ny-surface-raised); color: var(--ny-text); }
 @keyframes agent-chat-next-in { from { opacity: 0; } to { opacity: 1; } }
 @media (max-width: 640px) { .agent-chat-next-prompt { font-size: 0; gap: 2px; } .agent-chat-next-prompt kbd { font-size: 11px; } }
 /* Fil et compositeur sur la même colonne de 820px. Le % d'un padding se rapporte au conteneur (toute la largeur, barre « Demandes » comprise) : on la retire. */

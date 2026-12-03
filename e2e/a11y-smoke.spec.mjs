@@ -53,7 +53,7 @@ for (const vp of VIEWPORTS) {
     for (const theme of ["noyau", "light"]) {
       await page.goto(`/?demo=1&session=demo-atlas-checkout&theme=${theme}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
       await page.locator("#main-content").waitFor({ state: "visible", timeout: 30_000 });
-      await page.waitForTimeout(300);
+      await page.waitForTimeout(500);
       await expectNoSeriousAxeViolations(page, `thread (${vp.name}, ${theme})`);
       expect(await auditUi(page), `auditUi thread (${vp.name}, ${theme})`).toEqual([]);
     }
@@ -66,6 +66,22 @@ for (const vp of VIEWPORTS) {
     await page.locator(".ny-settings-title").waitFor({ state: "visible", timeout: 30_000 });
     expect(await page.locator("h1").count(), `settings h1 count (${vp.name})`).toBe(1);
     await expectNoSeriousAxeViolations(page, `settings (${vp.name})`);
+  });
+
+  test(`projects a11y (${vp.name})`, async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width: vp.width, height: vp.height });
+    await page.goto("/?demo=1&view=projects", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.locator(".project-card").first().waitFor({ state: "visible", timeout: 30_000 });
+    await expectNoSeriousAxeViolations(page, `projects (${vp.name})`);
+  });
+
+  test(`notes a11y (${vp.name})`, async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width: vp.width, height: vp.height });
+    await page.goto("/?demo=1&view=notes", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.locator(".nyn-item, .nyn-empty").first().waitFor({ state: "visible", timeout: 30_000 });
+    await expectNoSeriousAxeViolations(page, `notes (${vp.name})`);
   });
 
   test(`login a11y (${vp.name})`, async ({ page }) => {

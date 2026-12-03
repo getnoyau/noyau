@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* Mini-carte du fil : rail discret au bord droit, plus lisible au survol. Bureau uniquement. */
 .ny-minimap { position: absolute; z-index: 4; cursor: pointer; border-radius: 7px; opacity: .55; transition: opacity 160ms ease, background-color 160ms ease; }
-.ny-minimap:hover { opacity: 1; background: color-mix(in srgb, var(--ny-text, #eff5ee) 5%, transparent); }
-.ny-minimap-thumb { position: absolute; left: 0; right: 0; border-radius: 5px; background: color-mix(in srgb, var(--ny-text, #eff5ee) 10%, transparent); box-shadow: inset 0 0 0 1px var(--ny-border, rgb(255 255 255 / .14)); pointer-events: none; transition: top 120ms ease-out; }
-.ny-minimap-mark { position: absolute; right: 3px; width: 4px; min-height: 2px; padding: 0; border: 0; border-radius: 2px; cursor: pointer; background: color-mix(in srgb, var(--ny-text-muted, #9aa39c) 55%, transparent); }
-.ny-minimap-mark.user { right: 2px; width: 10px; height: 3px; background: var(--ny-accent, var(--green, #a4d7a9)); }
-.ny-minimap-mark:hover { background: var(--ny-text, #eff5ee); }
-.ny-minimap-mark.user:hover { background: var(--ny-accent-strong, var(--ny-accent, #a4d7a9)); transform: scaleY(1.6); }
+.ny-minimap:hover { opacity: 1; background: color-mix(in srgb, var(--ny-text) 5%, transparent); }
+.ny-minimap-thumb { position: absolute; left: 0; right: 0; border-radius: 5px; background: color-mix(in srgb, var(--ny-text) 10%, transparent); box-shadow: inset 0 0 0 1px var(--ny-border, rgb(255 255 255 / .14)); pointer-events: none; transition: top 120ms ease-out; }
+.ny-minimap-mark { position: absolute; right: 3px; width: 4px; min-height: 2px; padding: 0; border: 0; border-radius: 2px; cursor: pointer; background: color-mix(in srgb, var(--ny-text-muted) 55%, transparent); }
+.ny-minimap-mark.user { right: 2px; width: 10px; height: 3px; background: var(--ny-accent, var(--green)); }
+.ny-minimap-mark:hover { background: var(--ny-text); }
+.ny-minimap-mark.user:hover { background: var(--ny-accent-strong, var(--ny-accent)); transform: scaleY(1.6); }
 @media (max-width: 899px), (pointer: coarse) { .ny-minimap { display: none; } }
 @media (prefers-reduced-motion: reduce) { .ny-minimap, .ny-minimap-thumb { transition: none; } }

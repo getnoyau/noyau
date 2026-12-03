@@ -1,32 +1,32 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* Blocs de code du fil : en-tête, numéros de ligne, retour à la ligne, coloration (highlight.js). */
 .agent-chat-copy-block {
-  --code-bg: var(--ny-code-bg, color-mix(in srgb, var(--ny-canvas, #0b0e0c) 70%, #000));
-  --code-fg: var(--ny-text, #e6ede7);
-  --code-muted: var(--ny-text-muted, #8b978d);
+  --code-bg: var(--ny-code-bg, color-mix(in srgb, var(--ny-canvas) 70%, #000));
+  --code-fg: var(--ny-text);
+  --code-muted: var(--ny-text-muted);
   --code-keyword: #c792ea; --code-string: #a5d6a7; --code-number: #f5b87a; --code-title: #82b1ff;
   --code-attr: #ffcb6b; --code-comment: #6f7d72; --code-type: #80cbc4; --code-meta: #f78c6c;
   --code-add: #8fd694; --code-del: #f28b82;
   margin: .6em 0 .9em; overflow: hidden; color: var(--code-fg);
-  border: 1px solid var(--ny-border, var(--line, #333a35)); border-radius: var(--ny-radius-lg, 10px); background: var(--code-bg);
+  border: 1px solid var(--ny-border, var(--line)); border-radius: var(--ny-radius-lg, 10px); background: var(--code-bg);
 }
 :root[data-theme="light"] .agent-chat-copy-block {
-  --code-bg: var(--ny-code-bg, #f6f7f5);
+  --code-bg: var(--ny-surface-raised);
   --code-keyword: #8e24aa; --code-string: #2e7d32; --code-number: #b4540a; --code-title: #1e5bb8;
   --code-attr: #8a6100; --code-comment: #7c857e; --code-type: #00796b; --code-meta: #c2410c;
   --code-add: #1b7f3a; --code-del: #c62828;
 }
-.agent-chat-copy-block header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 34px; padding: 2px 4px 2px 12px; color: var(--code-muted); font-size: 12px; border-bottom: 1px solid var(--ny-border, var(--line, #333a35)); background: color-mix(in srgb, var(--code-fg) 3%, transparent); }
+.agent-chat-copy-block header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 34px; padding: 2px 4px 2px 12px; color: var(--code-muted); font-size: 12px; border-bottom: 1px solid var(--ny-border, var(--line)); background: color-mix(in srgb, var(--code-fg) 3%, transparent); }
 .agent-chat-code-label { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .agent-chat-code-label > span:not(.file-type-icon) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--code-fg); font-family: var(--ny-font-mono, ui-monospace, monospace); }
 .agent-chat-code-label small { flex: none; color: var(--code-muted); font-size: 11px; }
 .agent-chat-code-actions { display: inline-flex; align-items: center; gap: 2px; flex: none; }
 .agent-chat-copy-block header button { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; min-width: 30px; justify-content: center; padding: 0 9px; color: var(--code-muted); font: inherit; cursor: pointer; border: 0; border-radius: var(--ny-radius-md, 7px); background: transparent; transition: background-color 140ms ease, color 140ms ease; }
 .agent-chat-copy-block header button:hover { color: var(--code-fg); background: color-mix(in srgb, var(--code-fg) 8%, transparent); }
-.agent-chat-copy-block header button.on { color: var(--ny-accent, var(--green, #4ade80)); }
-.agent-chat-copy-block header button.copied { color: var(--ny-accent, var(--green, #4ade80)); }
-.agent-chat-copy-block header button.failed { color: var(--ny-state-error, #f87171); }
-.agent-chat-copy-block.prose { border-color: var(--ny-accent, var(--blue, #3b82f6)); background: transparent; }
+.agent-chat-copy-block header button.on { color: var(--ny-accent, var(--green)); }
+.agent-chat-copy-block header button.copied { color: var(--ny-accent, var(--green)); }
+.agent-chat-copy-block header button.failed { color: var(--ny-state-error); }
+.agent-chat-copy-block.prose { border-color: var(--ny-accent, var(--blue)); background: transparent; }
 .agent-chat-copy-text { padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .agent-chat-code-body { display: flex; align-items: flex-start; overflow-x: auto; font: 12.5px/1.6 var(--ny-font-mono, "JetBrains Mono", ui-monospace, monospace); font-variant-ligatures: none; }

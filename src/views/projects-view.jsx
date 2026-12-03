@@ -1383,7 +1383,7 @@ export function ProjectsView({ projects, onNewAgent, selectedProjectId = null, o
               ref={(node) => { if (node) cardRefs.current.set(project.id, node); else cardRefs.current.delete(project.id); }}
             >
               <button type="button" className="project-drag" onPointerDown={(event) => startDrag(event, project)} onPointerMove={dragOver} onPointerUp={endDrag} onPointerCancel={endDrag} title={tr("Glisser pour changer ordre")} aria-label={tr("Déplacer {0}", project.name)}>⠿</button>
-              <button type="button" className="pw-card-open" onClick={() => onSelectProject?.(project.id)} aria-label={tr("Ouvrir {0}", project.name)}>
+              <button type="button" className="pw-card-open" onClick={() => onSelectProject?.(project.id)}>
                 <span className="pw-card-title"><ProjectIcon project={project} /><strong>{project.name}</strong></span>
                 <span className="pw-card-stats">
                   <span className={stats.working ? "live" : ""}><b>{stats.agents}</b> {trPlural(stats.agents, "agent", "agents")}{stats.working > 0 && <> · <i>{stats.working} {tr("en cours")}</i></>}</span>

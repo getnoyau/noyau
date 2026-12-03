@@ -12,10 +12,10 @@
   gap: 8px 12px;
   align-items: center;
   padding: 12px;
-  border: 1px solid var(--ny-border, #39463b);
+  border: 1px solid var(--ny-border);
   border-radius: 16px;
-  background: var(--ny-surface-raised, #171e1a);
-  color: var(--ny-text, #e8efe9);
+  background: var(--ny-surface-raised);
+  color: var(--ny-text);
   box-shadow: 0 18px 48px rgb(0 0 0 / .4);
   animation: ny-modal-in var(--ny-duration, 160ms) var(--ny-ease, ease-out);
 }
@@ -26,15 +26,15 @@
   place-items: center;
   border-radius: 10px;
   background: var(--ny-accent-soft, rgb(95 211 141 / .15));
-  color: var(--ny-accent, #5fd38d);
+  color: var(--ny-accent);
 }
 .native-app-banner.tone-warning .native-app-banner__icon {
-  background: color-mix(in srgb, var(--ny-state-warning, #e7b84f) 16%, transparent);
-  color: var(--ny-state-warning, #e7b84f);
+  background: color-mix(in srgb, var(--ny-state-waiting) 16%, transparent);
+  color: var(--ny-state-waiting);
 }
 .native-app-banner__text { display: grid; gap: 2px; min-width: 0; }
 .native-app-banner__text strong { font-size: 14px; font-weight: 600; }
-.native-app-banner__text small { font-size: 13px; line-height: 1.45; color: var(--ny-text-muted, #b5c2b7); }
+.native-app-banner__text small { font-size: 13px; line-height: 1.45; color: var(--ny-text-muted); }
 .native-app-banner__actions {
   grid-column: 1 / -1;
   display: flex;
@@ -44,19 +44,19 @@
 .native-app-banner__actions button {
   min-height: 40px;
   padding: 0 16px;
-  border: 1px solid var(--ny-border, #39463b);
+  border: 1px solid var(--ny-border);
   border-radius: 10px;
   background: transparent;
-  color: var(--ny-text, #e8efe9);
+  color: var(--ny-text);
   font: 600 13px/1 var(--ny-font-sans, inherit);
   cursor: pointer;
 }
 .native-app-banner__actions .native-app-banner__primary {
-  border-color: var(--ny-accent, #5fd38d);
-  background: var(--ny-accent, #5fd38d);
-  color: var(--ny-accent-contrast, #08100b);
+  border-color: var(--ny-accent);
+  background: var(--ny-accent);
+  color: var(--ny-accent-contrast);
 }
 
-.native-rating .ny-modal-icon { color: var(--ny-state-limited, #e7b84f); background: color-mix(in srgb, var(--ny-state-limited, #e7b84f) 16%, transparent); }
+.native-rating .ny-modal-icon { color: var(--ny-state-limited); background: color-mix(in srgb, var(--ny-state-limited) 16%, transparent); }
 .native-rating .ny-modal-icon svg { fill: currentColor; }
 @media (max-width: 720px) { .native-app-setting button { min-height: 40px; } }

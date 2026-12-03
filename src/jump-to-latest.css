@@ -3,17 +3,17 @@
 .ny-jump-latest { position: sticky; bottom: var(--ny-space-4, 16px); z-index: 5; display: flex; justify-content: center; align-self: center; width: max-content; height: 0; margin-top: calc(-1 * var(--ny-space-6, 24px)); pointer-events: none; }
 .ny-jump-latest button {
   display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 14px; transform: translateY(calc(-100% + 8px)); opacity: 0;
-  color: var(--ny-text, #eff5ee); font: inherit; font-size: var(--ny-text-xs, 12.5px); font-weight: var(--ny-weight-medium, 600); white-space: nowrap; cursor: pointer;
+  color: var(--ny-text); font: inherit; font-size: var(--ny-text-xs, 12.5px); font-weight: var(--ny-weight-medium, 600); white-space: nowrap; cursor: pointer;
   border: 1px solid var(--ny-border, rgb(255 255 255 / .14)); border-radius: 999px;
-  background: color-mix(in srgb, var(--ny-surface-raised, #1b211e) 88%, transparent); box-shadow: var(--ny-shadow-pop, 0 8px 24px rgb(0 0 0 / .35));
+  background: color-mix(in srgb, var(--ny-surface-raised) 88%, transparent); box-shadow: var(--ny-shadow-pop, 0 8px 24px rgb(0 0 0 / .35));
   backdrop-filter: blur(10px); transition: opacity 160ms ease, transform 160ms ease, background-color 140ms ease;
 }
 .ny-jump-latest.shown button { opacity: 1; transform: translateY(-100%); pointer-events: auto; }
-.ny-jump-latest button:hover { background: var(--ny-surface-raised, #222a26); }
-.ny-jump-latest button:focus-visible { outline: 2px solid var(--ny-accent, var(--green, #a4d7a9)); outline-offset: 2px; }
+.ny-jump-latest button:hover { background: var(--ny-surface-raised); }
+.ny-jump-latest button:focus-visible { outline: 2px solid var(--ny-accent, var(--green)); outline-offset: 2px; }
 .ny-jump-latest svg { transform: rotate(180deg); }
-.ny-jump-latest-pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--ny-accent, var(--green, #a4d7a9)); animation: ny-jump-pulse 1.6s ease-in-out infinite; }
+.ny-jump-latest-pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--ny-accent, var(--green)); animation: ny-jump-pulse 1.6s ease-in-out infinite; }
 @keyframes ny-jump-pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .ny-jump-latest button { transition: none; } .ny-jump-latest-pulse { animation: none; } }
 @media (max-width: 720px) { .ny-jump-latest { margin-top: calc(-1 * var(--ny-space-5, 20px)); } .ny-jump-latest button { height: 38px; } }
-.agent-chat-message-actions > .agent-chat-copy-message.copied { opacity: 1; color: var(--ny-accent, var(--green, #a4d7a9)); }
+.agent-chat-message-actions > .agent-chat-copy-message.copied { opacity: 1; color: var(--ny-accent, var(--green)); }

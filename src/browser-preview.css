@@ -1,20 +1,20 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* Docked = <Modal variant="drawer" className="browser-drawer">; floating = small non-modal window. */
-.ny-modal.browser-drawer { --ny-modal-w: min(640px, 100vw); background: var(--ny-bg, var(--bg, #0e1410)); }
+.ny-modal.browser-drawer { --ny-modal-w: min(640px, 100vw); background: var(--ny-bg, var(--bg)); }
 .browser-drawer.floating {
   position: fixed;
   z-index: 120;
   display: flex;
   flex-direction: column;
-  background: var(--ny-bg, var(--bg, #0e1410));
-  color: var(--ny-text, var(--text, #e8efe9));
+  background: var(--ny-bg, var(--bg));
+  color: var(--ny-text, var(--text));
   box-shadow: var(--ny-shadow-pop, -8px 0 32px rgb(0 0 0 / .45));
   top: auto;
   right: 16px;
   bottom: 16px;
   width: min(460px, calc(100vw - 32px));
   height: min(620px, calc(100dvh - 32px));
-  border: 1px solid var(--ny-border, var(--line, #39463b));
+  border: 1px solid var(--ny-border, var(--line));
   border-radius: 16px;
   overflow: hidden;
 }
@@ -23,8 +23,8 @@
   align-items: center;
   gap: 8px;
   padding: 10px 12px;
-  border-bottom: 1px solid var(--ny-border, var(--line, #39463b));
-  background: var(--ny-surface, var(--panel, #151a17));
+  border-bottom: 1px solid var(--ny-border, var(--line));
+  background: var(--ny-surface, var(--ny-surface));
 }
 .browser-drawer-head h2 {
   margin: 0;
@@ -34,12 +34,12 @@
 }
 .browser-drawer-head .icon-button {
   background: transparent;
-  color: var(--ny-text-muted, var(--muted, #9aa79d));
+  color: var(--ny-text-muted, var(--muted));
   border: 1px solid transparent;
 }
 .browser-drawer-head .icon-button:hover {
   background: var(--ny-surface-hover, rgb(255 255 255 / .08));
-  color: var(--ny-text, var(--text, #e8efe9));
+  color: var(--ny-text, var(--text));
 }
 .browser-toolbar {
   display: flex;
@@ -47,8 +47,8 @@
   align-items: center;
   gap: 6px;
   padding: 8px 12px;
-  border-bottom: 1px solid var(--ny-border, var(--line, #39463b));
-  background: var(--ny-surface-raised, var(--panel, #19201c));
+  border-bottom: 1px solid var(--ny-border, var(--line));
+  background: var(--ny-surface-raised, var(--ny-surface));
 }
 .browser-toolbar form {
   display: flex;
@@ -61,14 +61,14 @@
   min-width: 0;
   height: 30px;
   padding: 0 10px;
-  border: 1px solid var(--ny-border, var(--line, #39463b));
+  border: 1px solid var(--ny-border, var(--line));
   border-radius: 8px;
-  background: var(--ny-surface, var(--c-121814, #141a16));
-  color: var(--ny-text, var(--text, #e8efe9));
+  background: var(--ny-surface, var(--c-121814));
+  color: var(--ny-text, var(--text));
   font: 12px var(--ny-font-mono, ui-monospace, monospace);
 }
 .browser-toolbar input:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--ny-accent, #5fd38d) 50%, transparent);
+  outline: 2px solid color-mix(in srgb, var(--ny-accent) 50%, transparent);
   outline-offset: 0;
 }
 .browser-toolbar button,
@@ -78,10 +78,10 @@
   gap: 4px;
   height: 30px;
   padding: 0 8px;
-  border: 1px solid var(--ny-border, var(--line, #39463b));
+  border: 1px solid var(--ny-border, var(--line));
   border-radius: 8px;
-  background: var(--ny-surface, var(--c-121814, #141a16));
-  color: var(--ny-text, var(--text, #e8efe9));
+  background: var(--ny-surface, var(--c-121814));
+  color: var(--ny-text, var(--text));
   font-size: 12px;
   cursor: pointer;
 }
@@ -90,9 +90,9 @@
   background: var(--ny-surface-hover, rgb(255 255 255 / .06));
 }
 .browser-toolbar button.active {
-  border-color: var(--ny-accent, #5fd38d);
+  border-color: var(--ny-accent);
   background: var(--ny-accent-soft, rgb(95 211 141 / .16));
-  color: var(--ny-accent, #5fd38d);
+  color: var(--ny-accent);
 }
 .browser-stage {
   flex: 1;
@@ -102,12 +102,12 @@
   align-items: flex-start;
   justify-content: center;
   padding: 12px;
-  background: var(--ny-bg, var(--bg, #0b100d));
+  background: var(--ny-bg, var(--bg));
 }
 .browser-frame-wrap {
   width: 100%;
   height: 100%;
-  border: 1px solid var(--ny-border, var(--line, #39463b));
+  border: 1px solid var(--ny-border, var(--line));
   border-radius: 10px;
   overflow: hidden;
   background: #fff;
@@ -123,16 +123,16 @@
   display: grid;
   gap: 6px;
   padding: 10px 12px;
-  border-top: 1px solid var(--ny-border, var(--line, #39463b));
-  background: var(--ny-surface, var(--panel, #151a17));
+  border-top: 1px solid var(--ny-border, var(--line));
+  background: var(--ny-surface, var(--ny-surface));
   font-size: 12px;
 }
 .browser-picked-card code {
   display: block;
   padding: 4px 8px;
   border-radius: 6px;
-  background: var(--ny-bg, var(--bg, #0e1410));
-  color: var(--ny-accent, #5fd38d);
+  background: var(--ny-bg, var(--bg));
+  color: var(--ny-accent);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -147,10 +147,10 @@
   min-width: 0;
   height: 30px;
   padding: 0 8px;
-  border: 1px solid var(--ny-border, var(--line, #39463b));
+  border: 1px solid var(--ny-border, var(--line));
   border-radius: 8px;
-  background: var(--ny-bg, var(--bg, #0e1410));
-  color: var(--ny-text, var(--text, #e8efe9));
+  background: var(--ny-bg, var(--bg));
+  color: var(--ny-text, var(--text));
   font-size: 12px;
 }
 .browser-picked-actions button {
@@ -158,7 +158,7 @@
   padding: 0 10px;
   border: 0;
   border-radius: 8px;
-  background: var(--ny-accent, #5fd38d);
+  background: var(--ny-accent);
   color: #0b140e;
   font-weight: 600;
   font-size: 12px;
