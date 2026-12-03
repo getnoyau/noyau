@@ -3567,7 +3567,7 @@ function App() {
   }, [createFrom]);
   // Home-screen widget and Live Activity links (noyau://…), queued by native-mobile.js until the signed-in app can route them.
   const widgetRouting = useRef({});
-  widgetRouting.current = { sessions: orderedSessions, lastAgentId, createFrom, openAgentSession };
+  widgetRouting.current = { sessions: orderedSessions, lastAgentId, createFrom, openAgent: openAgentSession };
   const sessionsReady = orderedSessions.length > 0;
   useEffect(() => {
     if (!auth || offlineMode) return;
@@ -3582,6 +3582,7 @@ function App() {
       else if (action.action === "new-agent") void create("agent");
       else if (action.action === "quotas") { setActiveId(null); setView("dashboard"); setUsageRequest((value) => value + 1); }
       else if (action.action === "message") {
+        if (action.session && !sessionsReady) return false;
         if (action.session && known(action.session)) { openAgent(action.session); focusComposer(); }
         else { setActiveId(null); setView("dashboard"); setTimeout(() => window.dispatchEvent(new Event("noyau:choose-agent")), 120); }
       } else if (action.action === "dictate") {
