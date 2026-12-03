@@ -8,8 +8,8 @@ import { precompressDirectory } from "../server/http-compression.js";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const live = path.join(root, "dist");
-const next = path.join(root, ".dist-next");
-const old = path.join(root, ".dist-old");
+const next = path.join(root, `.dist-next-${process.pid}`);
+const old = path.join(root, `.dist-old-${process.pid}`);
 fs.rmSync(next, { recursive: true, force: true });
 const vite = spawnSync(process.execPath, [path.join(root, "node_modules/vite/bin/vite.js"), "build", "--outDir", next, "--emptyOutDir", ...process.argv.slice(2)], { cwd: root, stdio: "inherit" });
 if (vite.status !== 0) process.exit(vite.status || 1);

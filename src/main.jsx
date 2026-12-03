@@ -26,7 +26,7 @@ import { FileTypeIcon } from "./file-type-icon.jsx";
 import { TodoCommandMenu } from "./todo-command-menu.jsx";
 import { cachedProjectImage, readProjectThumb } from "./project-image-cache.js";
 import { registerNativeOfflineShell } from "./native-offline-shell.js";
-import { syncNativeLiveWidget } from "./native-live-widget.js";
+import { clearNativeLiveWidget, syncNativeLiveWidget } from "./native-live-widget.js";
 import { version as RUNNING_VERSION } from "../package.json";
 import { clientUpdateDecision, editingDraft, reloadNow } from "./client-version.js";
 import { homeReturnUrl, runningBundledShell, shouldReturnHome } from "./native-home-return.js";
@@ -11854,8 +11854,9 @@ function App() {
   const orderedSessions = useMemo(() => sortAgents(sessions, agentSortMode, lastInteractedMap), [sessions, agentSortMode, lastInteractedMap]);
   useEffect(() => {
     if (!auth || offlineMode) return;
-    void syncNativeLiveWidget({ sessions: orderedSessions, quotas });
-  }, [auth, offlineMode, orderedSessions, quotas]);
+    void syncNativeLiveWidget({ sessions: orderedSessions, quotas, projects, loadTodos: () => api("/api/todos") });
+  }, [auth, offlineMode, orderedSessions, quotas, projects]);
+  useEffect(() => { if (auth === false) void clearNativeLiveWidget(); }, [auth]);
   // Mode aide : la visite amène sur l'accueil ou dans un fil ; la checklist ouvre l'action qui manque.
   const guideState = useRef({});
   guideState.current = { active, sessions: orderedSessions };
@@ -11917,6 +11918,47 @@ function App() {
     window.addEventListener("noyau:create", onCreateEvent);
     return () => window.removeEventListener("noyau:create", onCreateEvent);
   }, [createFrom]);
+  // Home-screen widget and Live Activity links (noyau://…), queued by native-mobile.js until the signed-in app can route them.
+  const widgetRouting = useRef({});
+  widgetRouting.current = { sessions: orderedSessions, lastAgentId, createFrom, openAgentSession };
+  const sessionsReady = orderedSessions.length > 0;
+  useEffect(() => {
+    if (!auth || offlineMode) return;
+    const focusComposer = () => setTimeout(() => document.querySelector('form[data-tour="composer"] textarea')?.focus(), 450);
+    const route = (action) => {
+      const { sessions: list, lastAgentId: last, createFrom: create, openAgent } = widgetRouting.current;
+      const known = (id) => list.some((session) => session.id === id);
+      const target = [action.session, list.find((session) => session.agentStatus?.state === "waiting" || session.agentStatus?.blocked)?.id, last, list[0]?.id].find((id) => id && known(id));
+      if (action.action === "agent") { if (!known(action.session)) return sessionsReady; openAgent(action.session); focusComposer(); }
+      else if (action.action === "todo") window.dispatchEvent(new CustomEvent("noyau:navigate-todo", { detail: { id: action.todo } }));
+      else if (action.action === "todos") { setActiveId(null); setView("todos"); }
+      else if (action.action === "new-agent") void create("agent");
+      else if (action.action === "quotas") { setActiveId(null); setView("dashboard"); setUsageRequest((value) => value + 1); }
+      else if (action.action === "message") {
+        if (action.session && known(action.session)) { openAgent(action.session); focusComposer(); }
+        else { setActiveId(null); setView("dashboard"); setTimeout(() => window.dispatchEvent(new Event("noyau:choose-agent")), 120); }
+      } else if (action.action === "dictate") {
+        if (!target) return sessionsReady;
+        openAgent(target);
+        void (async () => {
+          try {
+            if (!voiceCapture.active) await voiceCapture.start();
+            const state = await api("/api/voice/dictation", { method: "POST", body: JSON.stringify({ sessionId: target, enabled: true, language: currentLanguage() }) });
+            setVoice((current) => ({ ...current, ...state }));
+            if (!state.listening) noyauAlert(state.error || tr("Micro indisponible."));
+          } catch (error) { noyauAlert(error.message); }
+        })();
+      } else { setActiveId(null); setView("dashboard"); }
+      return true;
+    };
+    const drain = () => {
+      const queue = window.__noyauWidgetActions || [];
+      window.__noyauWidgetActions = queue.filter((action) => route(action) === false);
+    };
+    drain();
+    window.addEventListener("noyau:widget-action", drain);
+    return () => window.removeEventListener("noyau:widget-action", drain);
+  }, [auth, offlineMode, sessionsReady]);
   const [reconnect, setReconnect] = useState({ state: "idle", message: "" });
   // Server reachable but session gone: the sign-in screen is the only way forward, the offline home would hide it. Queued edits stay stored.
   const sessionExpired = useCallback(() => {

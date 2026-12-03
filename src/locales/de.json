@@ -7684,5 +7684,15 @@
   "Choisir un plugin": "Plugin auswählen",
   "Le catalogue est encore vide.": "Der Katalog ist noch leer.",
   "Chargement du catalogue…": "Katalog wird geladen…",
-  "Cette version a été relue avant d'entrer au catalogue, et sa signature est vérifiée. Elle tourne isolée, avec les seules permissions ci-dessous.": "Diese Version wurde vor der Aufnahme in den Katalog geprüft, ihre Signatur ist verifiziert. Sie läuft isoliert, nur mit den unten stehenden Berechtigungen."
+  "Cette version a été relue avant d'entrer au catalogue, et sa signature est vérifiée. Elle tourne isolée, avec les seules permissions ci-dessous.": "Diese Version wurde vor der Aufnahme in den Katalog geprüft, ihre Signatur ist verifiziert. Sie läuft isoliert, nur mit den unten stehenden Berechtigungen.",
+  "Tout est calme": "Alles ruhig",
+  "Aucun agent": "Kein Agent",
+  "Fini": "Fertig",
+  "Quota atteint": "Kontingent erreicht",
+  "Quotas": "Kontingente",
+  "En retard": "Überfällig",
+  "Dicter": "Diktieren",
+  "{0} actif": "{0} aktiv",
+  "{0} actifs": "{0} aktiv",
+  "{0} attendent ta réponse": "{0} warten auf dich"
 }

@@ -15,6 +15,7 @@ public class NoyauLiveWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "syncState", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stopLiveActivity", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "clearState", returnType: CAPPluginReturnPromise),
     ]
 
     private let appGroupId = "group.com.getnoyau.app"
@@ -27,6 +28,9 @@ public class NoyauLiveWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
         let topAgentId = call.getString("topAgentId") ?? ""
         let topEngine = call.getString("topEngine") ?? ""
         let quotaSummary = call.getString("quotaSummary") ?? ""
+        let quotaPercent = call.getInt("quotaPercent") ?? -1
+        let snapshot = call.getString("snapshot") ?? ""
+        let labels = Self.labels(from: snapshot)
 
         if let defaults = UserDefaults(suiteName: appGroupId) {
             defaults.set(workingCount, forKey: "workingCount")
@@ -36,6 +40,8 @@ public class NoyauLiveWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
             defaults.set(topAgentId, forKey: "topAgentId")
             defaults.set(topEngine, forKey: "topEngine")
             defaults.set(quotaSummary, forKey: "quotaSummary")
+            // The widget extension decodes this JSON summary (agents, quotas, next tasks, translated labels): no tokens, no server address.
+            defaults.set(snapshot, forKey: "widgetSnapshot")
             defaults.set(Date().timeIntervalSince1970, forKey: "updatedAt")
         }
 
@@ -54,7 +60,10 @@ public class NoyauLiveWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
                 topAgentName: topAgentName,
                 topAgentId: topAgentId,
                 topEngine: topEngine,
-                quotaSummary: quotaSummary
+                quotaSummary: quotaSummary,
+                statusLine: labels["status"],
+                quotaPercent: quotaPercent >= 0 ? quotaPercent : nil,
+                waitingLabel: labels["waiting"]
             )
             Task {
                 let active = workingCount > 0 || waitingCount > 0
@@ -91,6 +100,36 @@ public class NoyauLiveWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
         #endif
 
         call.resolve(["live": false, "widgetSynced": true])
+    }
+
+    // Signing out: nothing about the agents stays on the home screen or the lock screen.
+    @objc func clearState(_ call: CAPPluginCall) {
+        if let defaults = UserDefaults(suiteName: appGroupId) {
+            for key in ["workingCount", "waitingCount", "totalCount", "topAgentName", "topAgentId", "topEngine", "quotaSummary", "widgetSnapshot", "updatedAt"] {
+                defaults.removeObject(forKey: key)
+            }
+        }
+        #if canImport(WidgetKit)
+        if #available(iOS 14.0, *) {
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+        #endif
+        stopLiveActivity(call)
+    }
+
+    private static func labels(from snapshot: String) -> [String: String] {
+        guard let data = snapshot.data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [:] }
+        let labels = json["labels"] as? [String: Any] ?? [:]
+        let agents = json["agents"] as? [[String: Any]] ?? []
+        var parts: [String] = []
+        if let headline = labels["headline"] as? String, !headline.isEmpty { parts.append(headline) }
+        let counts = json["counts"] as? [String: Any] ?? [:]
+        if (counts["waiting"] as? Int ?? 0) > 0, let waiting = labels["waiting"] as? String { parts.append(waiting) }
+        if let engine = agents.first?["engine"] as? String, !engine.isEmpty { parts.append(engine) }
+        var result = ["status": parts.joined(separator: " · ")]
+        if let waiting = labels["waiting"] as? String { result["waiting"] = waiting }
+        return result
     }
 
     @objc func stopLiveActivity(_ call: CAPPluginCall) {

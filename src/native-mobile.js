@@ -17,6 +17,7 @@ import { Preferences } from "@capacitor/preferences";
 import { PushNotifications } from "@capacitor/push-notifications";
 import { Filesystem, Directory, Encoding } from "@capacitor/filesystem";
 import { validateNativeServer } from "./native-connection.js";
+import { parseWidgetUrl } from "./widget-links.js";
 import { STORE_BUILD } from "./native-store.js";
 import { homeFetch, isHomeServer, openHomeSocket } from "./noyau-home-e2e.js";
 import { desktopE2eSocket } from "./desktop-e2e-socket.js";
@@ -90,6 +91,10 @@ if (isNative) {
   };
   Network.addListener("networkStatusChange", () => window.dispatchEvent(new Event("noyau:network-return")));
   App.addListener("appStateChange", ({ isActive }) => { window.dispatchEvent(new CustomEvent("noyau:app-state", { detail: { isActive } })); if (isActive) window.dispatchEvent(new Event("noyau:network-return")); });
+  // Widget and Live Activity taps: queued so a cold start keeps the action until the app is ready to route it.
+  const widgetLink = (url) => { const action = parseWidgetUrl(url); if (!action) return; (window.__noyauWidgetActions ||= []).push(action); window.dispatchEvent(new CustomEvent("noyau:widget-action", { detail: action })); };
+  App.addListener("appUrlOpen", ({ url }) => widgetLink(url));
+  App.getLaunchUrl().then((launch) => widgetLink(launch?.url)).catch(() => {});
   LocalNotifications.addListener("localNotificationActionPerformed", ({ notification }) => { if (notification.extra?.module === "groceries") window.dispatchEvent(new CustomEvent("noyau:native-navigation", { detail: { view: "groceries" } })); else if (notification.extra?.module === "agent" && notification.extra?.session) window.dispatchEvent(new CustomEvent("noyau:native-navigation", { detail: { session: notification.extra.session } })); else if (notification.extra?.module === "server") { const target = new URL(notification.extra.url || "/", location.origin); window.dispatchEvent(new CustomEvent("noyau:native-navigation", { detail: { view: target.searchParams.get("view") || "dashboard", session: target.searchParams.get("session") } })); } });
   PushNotifications.addListener("pushNotificationActionPerformed", ({ notification }) => { const target = new URL(notification.data?.url || "/", location.origin); window.dispatchEvent(new CustomEvent("noyau:native-navigation", { detail: { view: target.searchParams.get("view") || "dashboard", session: target.searchParams.get("session") } })); });
 }

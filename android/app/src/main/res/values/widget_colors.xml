@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home-screen widget palette, light theme (values-night holds the dark one). -->
+<resources>
+    <color name="noyau_widget_bg">#F6F8F4</color>
+    <color name="noyau_widget_text">#0A0D0C</color>
+    <color name="noyau_widget_muted">#5C635E</color>
+    <color name="noyau_widget_accent">#3D8000</color>
+    <color name="noyau_widget_track">#14000000</color>
+    <color name="noyau_widget_card">#0D000000</color>
+    <color name="noyau_widget_logo_tile">#0A0D0C</color>
+    <color name="noyau_green">#B8FF5E</color>
+    <color name="noyau_orange">#FF9F0A</color>
+</resources>

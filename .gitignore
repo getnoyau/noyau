@@ -1,8 +1,8 @@
 node_modules/
 dist/
 dist-demo/
-.dist-next/
-.dist-old/
+.dist-next*/
+.dist-old*/
 .data/
 *.log
 .DS_Store

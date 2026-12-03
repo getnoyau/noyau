@@ -72,6 +72,7 @@ test("téléphone 375 px : feuille de taille fixe, rien ne déborde", async ({ b
   expect(overflow.outside).toEqual([]);
   // Les filtres défilent dans leur bande, sans pousser la feuille.
   expect(await modal.locator(".pf-chips").evaluate((el) => getComputedStyle(el).overflowX)).toBe("auto");
+  expect(await modal.locator(".pf-chips").evaluate((el) => { el.scrollTop = 20; return { moved: el.scrollTop, overflow: el.scrollHeight - el.clientHeight, y: getComputedStyle(el).overflowY }; })).toEqual({ moved: 0, overflow: 0, y: "hidden" });
   await modal.getByRole("button", { name: "Sélectionner", exact: true }).click();
   await modal.locator(".project-file-item", { hasText: "checkout.js" }).locator(".project-file-name").click();
   await expect(modal.locator(".project-files-selectbar strong")).toHaveText("1 sélectionné");

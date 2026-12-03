@@ -81,6 +81,9 @@ export async function signTag({ repo = ROOT, tag, key = DEFAULT_KEY, signers = p
   if (run("git", ["-C", repo, "status", "--porcelain"])) throw new Error(`${repo} contient des modifications non commitées.`);
   if (run("git", ["-C", repo, "tag", "--list", tag])) throw new Error(`L'étiquette ${tag} existe déjà.`);
   await checkArtifacts({ repo, signers });
+  // Public tags show the tagger: only a GitHub noreply address set in the repo's own config, never the machine's global one.
+  const email = (() => { try { return run("git", ["-C", repo, "config", "--local", "user.email"]); } catch { return ""; } })();
+  if (!email.endsWith("@users.noreply.github.com")) throw new Error(`${repo} : configure une adresse noreply GitHub locale (git config --local user.email …@users.noreply.github.com).`);
   run("git", ["-C", repo, "-c", "gpg.format=ssh", "-c", `user.signingkey=${key}`, "tag", "-s", tag, "-m", `Noyau ${match[1]}`]);
   try {
     run("git", ["-C", repo, "-c", "gpg.format=ssh", "-c", `gpg.ssh.allowedSignersFile=${signers}`, "tag", "-v", tag]);

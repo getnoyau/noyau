@@ -34,3 +34,13 @@ test("a system error never shows the machine's paths, and known secrets are mask
   assert.equal(publicErrorMessage(new Error("Projet introuvable.")), "Projet introuvable.");
   assert.equal(publicErrorMessage(new Error("échec avec la clé cle-maitre-1234567890"), { secrets: ["cle-maitre-1234567890"] }), "échec avec la clé [masqué]");
 });
+
+test("un refus déclaré par status (orthographe Express) garde son code et tient en une ligne", () => {
+  const { lines, log } = capture();
+  const refusal = Object.assign(new Error(`Agent introuvable pour « x ». Agents actifs : ${"« A » (claude), ".repeat(40)}`), { status: 404 });
+  logHttpError(refusal, { method: "POST", originalUrl: "/api/agents/send" }, log);
+  assert.equal(lines.error.length, 0);
+  assert.ok(lines.warn[0].startsWith("[http] 404 POST /api/agents/send : Agent introuvable"));
+  assert.ok(lines.warn[0].length < 280);
+  assert.equal(httpErrorStatus(Object.assign(new Error("Lecture seule."), { status: 403 })), 403);
+});

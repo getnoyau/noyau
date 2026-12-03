@@ -237,7 +237,8 @@
   .pf-toolbar { grid-template-columns: minmax(0, 1fr); }
   .pf-tools { justify-content: space-between; }
   .pf-tools .pf-sort-btn { margin-right: auto; }
-  .pf-chips { flex-wrap: nowrap; overflow-x: auto; margin-inline: calc(var(--ny-space-3) * -1); padding-inline: var(--ny-space-3); scrollbar-width: none; }
+  /* Le bloc garde 6 px haut et bas : la zone sensible élargie des pastilles (::before) ne déborde pas en hauteur. */
+  .pf-chips { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; margin: -6px calc(var(--ny-space-3) * -1); padding: 6px var(--ny-space-3); scrollbar-width: none; }
   .pf-chips::-webkit-scrollbar { display: none; }
   .pf-chip { flex: none; }
   .pf-head .pf-label { display: none; }

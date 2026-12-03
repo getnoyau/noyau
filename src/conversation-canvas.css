@@ -54,7 +54,6 @@
 /* Compositeur : compteur près de la limite, collage long joint en fichier. */
 .agent-chat-counter { flex: none; align-self: center; padding: 0 var(--ny-space-1, 4px); white-space: nowrap; color: var(--ny-text-faint, var(--muted, #9aa79d)); font-size: var(--ny-text-2xs, 11px); font-variant-numeric: tabular-nums; pointer-events: none; }
 .agent-chat-counter.full { color: var(--ny-state-warning, #d9a441); }
-.agent-chat-attachments span.pasted small { margin-left: var(--ny-space-1, 4px); color: var(--ny-text-faint, var(--muted, #9aa79d)); font-size: var(--ny-text-2xs, 11px); }
 /* /clear et /compact demandés : séparateur neutre, l'orange reste aux relances subies. */
 .agent-chat-context-marker.manual { color: var(--ny-text-muted, var(--muted, #9aa79d)); }
 .agent-chat-context-marker.manual::before, .agent-chat-context-marker.manual::after { background: var(--ny-border, var(--line, #39463b)); }

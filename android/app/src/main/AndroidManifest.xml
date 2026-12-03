@@ -40,6 +40,19 @@
 
         </activity>
 
+        <!-- Home-screen widget (NoyauWidgetProvider): tabs switch through an explicit, non-exported broadcast. -->
+        <receiver
+            android:name=".NoyauWidgetProvider"
+            android:label="@string/widget_label"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/noyau_widget_info" />
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

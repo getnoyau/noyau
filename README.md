@@ -73,7 +73,7 @@ Your browser then opens on the first-run screen. Docker Compose and every other 
 | Client | Status |
 |---|---|
 | Web app | Available, works on any desktop or phone browser and installs as an app |
-| Desktop app for Windows, macOS (signed, Apple Silicon and Intel) and Linux | Available on the [download page](https://getnoyau.com/download/) |
+| Desktop app for Windows and macOS (Apple Silicon and Intel; Linux AppImage buildable from source) | Available on the [download page](https://getnoyau.com/download/) |
 | iOS and Android apps in the stores | Coming soon |
 
 ## See Noyau in action

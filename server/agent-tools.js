@@ -148,7 +148,7 @@ export class AgentCommunicationService {
     if (byCwd) return byCwd;
 
     const availableNames = agents.map((a) => `« ${a.name} » (${a.assistant}${a.projectName ? `, projet ${a.projectName}` : ""})`).join(", ");
-    throw new Error(`Agent introuvable pour « ${target} ». Agents actifs : ${availableNames}`);
+    throw Object.assign(new Error(`Agent introuvable pour « ${target} ». Agents actifs : ${availableNames}`), { statusCode: 404 });
   }
 
   async context(query, { profileId = null } = {}) {

@@ -59,6 +59,8 @@ test("tag: signed annotated tag verified with the allowed signers, refusals befo
   git(repo, "commit", "-q", "-m", "release 1.2.3");
   await assert.rejects(signTag({ repo, tag: "v9.9.9", key, signers }), /package\.json annonce 1\.2\.3/);
   await assert.rejects(signTag({ repo, tag: "1.2.3", key, signers }), /Étiquette invalide/);
+  await assert.rejects(signTag({ repo, tag: "v1.2.3", key, signers }), /noreply/);
+  git(repo, "config", "user.email", "test@users.noreply.github.com");
   const result = await signTag({ repo, tag: "v1.2.3", key, signers });
   assert.equal(result.commit, git(repo, "rev-parse", "HEAD"));
   assert.equal(git(repo, "cat-file", "-t", "v1.2.3"), "tag");

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Routes de l'accès extérieur : sonde publique (HTTP + WebSocket) et parcours administrateur (mode, vérification).
+import { guardSocket } from "./websocket-guards.js";
 import fs from "node:fs/promises";
 import { readServerConfig, resolveServerConfig, writeServerConfig } from "./server-config.js";
 import { parseHostList } from "./host-guard.js";
@@ -29,6 +30,7 @@ export function registerExposureProbe(app, { instanceId }) {
 /** WebSocket de la sonde : répond l'identifiant de l'instance puis ferme. */
 export function probeSocket(websocketServer, request, socket, head, instanceId) {
   websocketServer.handleUpgrade(request, socket, head, (websocket) => {
+    guardSocket(websocket, "sonde");
     websocket.send(JSON.stringify({ instance: instanceId }));
     setTimeout(() => websocket.close(1000), 50);
   });

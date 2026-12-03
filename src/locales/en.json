@@ -7684,5 +7684,15 @@
   "Choisir un plugin": "Choose a plugin",
   "Le catalogue est encore vide.": "The catalogue is empty for now.",
   "Chargement du catalogue…": "Loading the catalogue…",
-  "Cette version a été relue avant d'entrer au catalogue, et sa signature est vérifiée. Elle tourne isolée, avec les seules permissions ci-dessous.": "This version was reviewed before entering the catalogue and its signature is verified. It runs isolated, with only the permissions below."
+  "Cette version a été relue avant d'entrer au catalogue, et sa signature est vérifiée. Elle tourne isolée, avec les seules permissions ci-dessous.": "This version was reviewed before entering the catalogue and its signature is verified. It runs isolated, with only the permissions below.",
+  "Tout est calme": "All quiet",
+  "Aucun agent": "No agent",
+  "Fini": "Done",
+  "Quota atteint": "Quota reached",
+  "Quotas": "Quotas",
+  "En retard": "Overdue",
+  "Dicter": "Dictate",
+  "{0} actif": "{0} active",
+  "{0} actifs": "{0} active",
+  "{0} attendent ta réponse": "{0} waiting for you"
 }

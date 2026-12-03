@@ -13,6 +13,10 @@ test("un chemin d'upload brut en tête de message est retiré du texte", () => {
   assert.deepEqual(splitAttachments(`${P}  tiens voici le jeton`), { text: "tiens voici le jeton", files: [P] });
 });
 
+test("la ligne de pièce jointe est reconnue dans chaque langue", () => {
+  for (const label of ["Fichier joint :", "Attached file:", "Archivo adjunto:", "Angehängte Datei:"]) assert.deepEqual(splitAttachments(`Ok\n\n${label} ${P}`), { text: "Ok", files: [P] });
+});
+
 test("un message sans pièce jointe reste intact", () => {
   assert.deepEqual(splitAttachments("Voir /etc/hosts  et  la suite"), { text: "Voir /etc/hosts  et  la suite", files: [] });
 });
@@ -27,5 +31,7 @@ test("own uploads open in the preview, other profiles' do not", () => {
   const file = "/home/u/projects/alice/.data/uploads/profiles/alice/noyau-agent-m1a2b3c4-d5e6-mx2anitu-e2e364.png";
   assert.deepEqual(uploadPreview(file, "alice"), { name: "fichier.png", extension: ".png", src: "/api/uploads/files/noyau-agent-m1a2b3c4-d5e6-mx2anitu-e2e364.png" });
   assert.equal(uploadPreview(file, "bob"), null);
+  assert.equal(uploadPreview(file, ""), null);
+  assert.ok(uploadPreview(file), "a file still in the composer needs no owner check");
   assert.equal(uploadPreview("/tmp/x.png", "alice"), null);
 });

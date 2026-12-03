@@ -16,6 +16,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NoyauSharePlugin.class);
         registerPlugin(NoyauPairingPlugin.class);
         registerPlugin(NoyauLiveUiPlugin.class);
+        registerPlugin(NoyauLiveWidgetPlugin.class);
         super.onCreate(state);
         if (getBridge() != null) getBridge().setWebViewClient(new NoyauWebViewClient(getBridge()));
     }

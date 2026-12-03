@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="noyau_widget_bg">#0A0D0A</color>
+    <color name="noyau_widget_text">#FFFFFF</color>
+    <color name="noyau_widget_muted">#9AA29D</color>
+    <color name="noyau_widget_accent">#B8FF5E</color>
+    <color name="noyau_widget_track">#1AFFFFFF</color>
+    <color name="noyau_widget_card">#0FFFFFFF</color>
+    <color name="noyau_widget_logo_tile">#00000000</color>
+</resources>

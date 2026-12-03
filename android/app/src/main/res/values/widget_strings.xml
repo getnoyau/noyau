@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_label">Noyau</string>
+    <string name="widget_description">Your agents, the ones waiting for you, your quotas and next tasks.</string>
+    <string name="widget_empty">Open Noyau to see your agents here.</string>
+    <string name="widget_agents">Agents</string>
+    <string name="widget_tasks">Tasks</string>
+    <string name="widget_quotas">Quotas</string>
+    <string name="widget_message">Message</string>
+    <string name="widget_dictate">Dictate</string>
+    <string name="widget_new_agent">New agent</string>
+    <string name="widget_updated">Updated %1$s</string>
+</resources>

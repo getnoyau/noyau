@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget picker preview before Android 12 (Android 12+ uses @layout/widget_preview). -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/widget_background" android:width="180dp" android:height="180dp" />
+    <item android:drawable="@drawable/widget_logo" android:width="64dp" android:height="64dp" android:gravity="center" />
+</layer-list>

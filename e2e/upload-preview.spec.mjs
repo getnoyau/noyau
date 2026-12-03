@@ -38,7 +38,7 @@ for (const theme of ["noyau", "light"]) {
     }, theme);
     await page.goto("/e2e/agent-conversation.html");
     await page.addStyleTag({ path: "src/styles.css" });
-    const chip = page.locator("button.agent-chat-sent-file", { hasText: "photo.png" });
+    const chip = page.locator(".agent-chat-sent-file button", { hasText: "photo.png" });
     await expect(chip).toBeVisible();
     expect(await auditUi(page, { scope: ".agent-chat-sent-files" })).toEqual([]);
     await chip.click();

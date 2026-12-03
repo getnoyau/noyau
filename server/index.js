@@ -28,7 +28,8 @@ import multer from "multer";
 import pty from "node-pty";
 import sharp from "sharp";
 import { WebSocketServer } from "ws";
-import { SessionStore } from "./session-store.js";
+import { guardSocket, pumpTerminalOutput, startHeartbeat } from "./websocket-guards.js";
+import { SessionStore, flushAllStores } from "./session-store.js";
 import { InputGate, draftAfterInput } from "./input-gate.js";
 import { resolveModules, sanitizeModules, migratedModules, applyModuleRoles, sanitizeModuleRoles } from "./app-modules.js";
 import { LoginAttempts } from "./login-attempts.js";
@@ -996,7 +997,12 @@ function providerRemaining(quota) {
 
 const localLlm = new LocalLlm({ dataDir });
 void localLlm.reapOrphans().then((count) => { if (count) console.log(`[modèle local] ${count} copie(s) orpheline(s) arrêtée(s)`); });
-for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, () => { localLlm.stop(); try { previews.stopAll(); projectScripts.stopAll(); } catch { /* pas encore créé */ } process.exit(0); });
+for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, async () => {
+  localLlm.stop();
+  try { previews.stopAll(); projectScripts.stopAll(); } catch { /* pas encore créé */ }
+  if (!await flushAllStores(3000)) console.warn("[arrêt] écritures encore en cours après 3 s : sortie quand même.");
+  process.exit(0);
+});
 const contextAudit = new ContextAudit({ localLlm });
 // Le catalogue de la derniere analyse: on n'applique que ce qui a ete montre a l'ecran.
 const auditCatalog = new Map();
@@ -9194,9 +9200,12 @@ const sockets = new WebSocketServer({ noServer: true, maxPayload: 8 * 1024 * 102
 
 const voiceSockets = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
 const probeSockets = new WebSocketServer({ noServer: true, maxPayload: 1024 });
+startHeartbeat(sockets);
+startHeartbeat(voiceSockets);
 
 // Micro du navigateur: le poste qui pilote envoie son son, la machine de Noyau transcrit.
 voiceSockets.on("connection", (websocket, request) => {
+  guardSocket(websocket, "voix");
   websocket.noyauProfileId = request.profileId;
   try { claimVoice(request.profileId); } catch { websocket.close(4409, "voice-busy"); return; }
   // Recognition follows the speaker's interface language (?lang=en), French when that model is missing.
@@ -9298,6 +9307,7 @@ setInterval(() => {
 }, 30 * 60 * 1000).unref();
 
 sockets.on("connection", (websocket, request) => {
+  guardSocket(websocket, "terminal");
   websocket.noyauProfileId = request.profileId;
   websocket.noyauRequest = request;
   const terminalUrl = new URL(request.url, `http://${request.headers.host || "localhost"}`);
@@ -9326,9 +9336,7 @@ sockets.on("connection", (websocket, request) => {
     // The attach client hands update-environment variables to the session: the allowlist, never Noyau's environment.
     env: { ...tmux.clientEnv(), TERM: "xterm-256color", COLORTERM: "truecolor" },
   });
-  terminal.onData((data) => {
-    if (websocket.readyState === websocket.OPEN) websocket.send(JSON.stringify({ type: "output", data }));
-  });
+  terminal.onData(pumpTerminalOutput(websocket, terminal));
   terminal.onExit(({ exitCode }) => {
     if (websocket.readyState === websocket.OPEN) websocket.send(JSON.stringify({ type: "exit", exitCode }));
     websocket.close();

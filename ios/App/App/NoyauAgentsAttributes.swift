@@ -16,6 +16,10 @@ public struct NoyauAgentsAttributes: ActivityAttributes {
         public var topAgentId: String
         public var topEngine: String
         public var quotaSummary: String
+        // Optional so activities started by older builds still decode.
+        public var statusLine: String?
+        public var quotaPercent: Int?
+        public var waitingLabel: String?
     }
 
     public var workspaceLabel: String

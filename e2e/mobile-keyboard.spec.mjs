@@ -119,8 +119,8 @@ for (const width of [390, 430]) {
       const chipBox = await chip.boundingBox();
       expect(chipBox.height, "puce de pièce jointe ≤ 56 px").toBeLessThanOrEqual(56);
       expect(chipBox.x + chipBox.width).toBeLessThanOrEqual(width);
-      await expect(chip.locator(".agent-chat-attachment-thumb")).toBeVisible();
-      expect(await chip.locator(".agent-chat-attachment-name").evaluate((el) => el.scrollWidth > el.clientWidth), "nom tronqué").toBe(true);
+      await expect(chip.locator(".ny-attachment-thumb img")).toBeVisible();
+      expect(await chip.locator(".ny-attachment-name").evaluate((el) => el.scrollWidth > el.clientWidth), "nom tronqué").toBe(true);
       expect(await auditUi(page, { scope: ".terminal-page .agent-chat-attachments" })).toEqual([]);
       // Retirer garde le clavier ouvert : la mise en page ne bouge pas sous le doigt.
       await chip.getByRole("button", { name: /^Retirer / }).tap();

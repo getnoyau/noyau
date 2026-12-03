@@ -25,7 +25,8 @@ export async function writeUiManifest({ outDir, bundleFiles, publicDir, version 
   names.delete(UI_MANIFEST_FILE);
   const files = [];
   for (const name of [...names].sort()) {
-    if (/\.(gz|br|map)$/.test(name)) continue;
+    // .vite/ holds Vite's own build manifest (vite build --manifest, used by scripts/perf/bundles.mjs): tooling, not UI.
+    if (/\.(gz|br|map)$/.test(name) || name.startsWith(".vite/")) continue;
     if (!validUiPath(name)) throw new Error(`ui-manifest : nom de fichier refusé (${name}).`);
     const data = await fs.readFile(path.join(outDir, name));
     files.push({ path: name, sha256: sha256(data), size: data.length });

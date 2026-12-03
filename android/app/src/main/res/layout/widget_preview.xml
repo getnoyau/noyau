@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget picker preview (Android 12+): sample content, never real data. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_background" android:padding="14dp" android:orientation="vertical">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+        <ImageView android:layout_width="16dp" android:layout_height="16dp" android:padding="1dp" android:background="@drawable/widget_logo_tile" android:src="@drawable/widget_logo" android:importantForAccessibility="no" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="NOYAU" android:textSize="11sp" android:textStyle="bold" android:letterSpacing="0.06" android:textColor="@color/noyau_widget_accent" />
+        <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="1" android:textSize="11sp" android:textStyle="bold" android:textColor="@color/noyau_orange" android:background="@drawable/widget_badge" android:paddingStart="7dp" android:paddingEnd="7dp" android:paddingTop="2dp" android:paddingBottom="2dp" />
+    </LinearLayout>
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="@string/widget_agents" android:textSize="20sp" android:textStyle="bold" android:textColor="@color/noyau_widget_text" />
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:text="Claude · Codex" android:textSize="12sp" android:textColor="@color/noyau_widget_muted" />
+    <View android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
+    <ProgressBar style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="4dp" android:max="100" android:progress="64" android:progressDrawable="@drawable/widget_progress" />
+    <ProgressBar style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="4dp" android:layout_marginTop="8dp" android:max="100" android:progress="72" android:progressDrawable="@drawable/widget_progress" />
+</LinearLayout>

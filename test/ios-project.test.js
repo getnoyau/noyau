@@ -68,3 +68,21 @@ test("the share extension is built, embedded and shares the App Group with the a
   assert.match(await read(`${app}/Info.plist`), /<string>noyau<\/string>/);
   assert.match(await read("ios/App/NoyauShare/Info.plist"), /com\.apple\.share-services/);
 });
+
+test("the home-screen widget compiles every Swift file of its folder and reads the App Group", async () => {
+  const project = await read("ios/App/App.xcodeproj/project.pbxproj");
+  const phase = project.match(/E0160000000000000000000A \/\* Sources \*\/ = \{[\s\S]*?files = \(([\s\S]*?)\);/)[1];
+  const folder = "ios/App/NoyauWidgetExtension";
+  const swift = (await fs.readdir(folder)).filter((file) => file.endsWith(".swift"));
+  assert.ok(swift.length >= 4);
+  for (const file of [...swift, "NoyauAgentsAttributes.swift"]) assert.match(phase, new RegExp(`/\\* ${file.replace(".", "\\.")} in Sources \\*/`), file);
+  for (const file of swift) assert.match(project, new RegExp(`path = ${file.replace(".", "\\.")};`), file);
+  const code = (await Promise.all(swift.map((file) => read(path.join(folder, file))))).join("\n");
+  assert.match(code, /group\.com\.getnoyau\.app/);
+  assert.match(code, /\.systemLarge/);
+  // Interactive tabs only exist from iOS 17; the deployment target stays at 15.
+  assert.match(code, /@available\(iOS 17\.0, \*\)\nstruct NoyauWidgetTabIntent: AppIntent/);
+  assert.ok((await read(`${folder}/NoyauWidgetExtension.entitlements`)).includes("<string>group.com.getnoyau.app</string>"));
+  const plugin = await read(`${app}/NoyauLiveWidgetPlugin.swift`);
+  for (const method of ["syncState", "clearState", "stopLiveActivity"]) assert.match(plugin, new RegExp(`name: "${method}"`));
+});

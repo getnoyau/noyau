@@ -115,7 +115,7 @@
   /* Changement d'agent rapide : une bande de puces sous l'en-tête, gardée clavier ouvert (le fil se raccourcit). */
   body .terminal-page.has-agent-switcher, .native-app .terminal-page.has-agent-switcher { grid-template-rows: calc(56px + var(--ny-safe-top, env(safe-area-inset-top))) auto minmax(0, 1fr) auto; }
   .terminal-page .terminal-agent-switcher { gap: 6px; padding: 6px max(10px, var(--ny-safe-left, 0px)); background: var(--ny-canvas); border-bottom: 1px solid var(--ny-border-subtle); }
-  .terminal-page .terminal-agent-switcher button { min-height: 32px; max-width: 150px; padding: 0 12px; border-radius: var(--ny-radius-pill); border-color: var(--ny-border-subtle); background: var(--ny-surface); color: var(--ny-text-muted); font: 500 var(--ny-text-sm)/1 var(--ny-font-sans); }
+  .terminal-page .terminal-agent-switcher button { min-height: 40px; max-width: 150px; padding: 0 12px; border-radius: var(--ny-radius-pill); border-color: var(--ny-border-subtle); background: var(--ny-surface); color: var(--ny-text-muted); font: 500 var(--ny-text-sm)/1 var(--ny-font-sans); }
   .terminal-page .terminal-agent-switcher button[aria-current="page"] { border-color: var(--ny-accent); background: var(--ny-accent-soft); color: var(--ny-accent); }
   .terminal-page .ny-thread-files { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: var(--ny-radius-pill); background: transparent; color: var(--ny-text); }
   .terminal-page .ny-thread-files:active { background: var(--ny-surface-hover); }
@@ -188,9 +188,6 @@
   .terminal-page .agent-chat-actions > .agent-chat-dictate { order: 8; margin-left: auto; }
   .terminal-page .agent-chat-actions > .agent-chat-send { order: 9; }
   .terminal-page .agent-chat-actions > .agent-chat-dictate ~ .agent-chat-send { margin-left: 0; }
-  /* Croix de la pièce jointe : cible 44 px dans une puce de 52 px. */
-  .terminal-page .agent-chat-attachments .agent-chat-attachment { max-width: 100%; min-height: 52px; }
-  .terminal-page .agent-chat-attachments button { width: 44px; height: 44px; }
   /* Fond au toucher : iOS garde :hover après un tap, d'où le carré sombre sous ⚠. */
   .terminal-page .agent-chat-actions :is(.agent-chat-tool, .agent-chat-attach, .permission-chip):hover:not(:active, .active) { background: transparent; }
   .terminal-page .agent-chat-compose.idle textarea { min-height: 44px; height: 44px !important; padding: 12px 6px; }

@@ -5,124 +5,23 @@ import WidgetKit
 import ActivityKit
 #endif
 
-struct NoyauWidgetEntry: TimelineEntry {
-    let date: Date
-    let workingCount: Int
-    let waitingCount: Int
-    let totalCount: Int
-    let topAgentName: String
-    let topAgentId: String
-    let topEngine: String
-    let quotaSummary: String
-}
-
-struct NoyauWidgetProvider: TimelineProvider {
-    private let groupId = "group.com.getnoyau.app"
-
-    func placeholder(in context: Context) -> NoyauWidgetEntry {
-        NoyauWidgetEntry(
-            date: Date(),
-            workingCount: 2,
-            waitingCount: 1,
-            totalCount: 4,
-            topAgentName: "Noyau",
-            topAgentId: "",
-            topEngine: "Claude",
-            quotaSummary: "Claude 82% · Codex 95%"
-        )
-    }
-
-    func getSnapshot(in context: Context, completion: @escaping (NoyauWidgetEntry) -> Void) {
-        completion(loadEntry())
-    }
-
-    func getTimeline(in context: Context, completion: @escaping (Timeline<NoyauWidgetEntry>) -> Void) {
-        let entry = loadEntry()
-        let next = Calendar.current.date(byAdding: .minute, value: 15, to: Date()) ?? Date().addingTimeInterval(900)
-        completion(Timeline(entries: [entry], policy: .after(next)))
-    }
-
-    private func loadEntry() -> NoyauWidgetEntry {
-        let defaults = UserDefaults(suiteName: groupId)
-        return NoyauWidgetEntry(
-            date: Date(),
-            workingCount: defaults?.integer(forKey: "workingCount") ?? 0,
-            waitingCount: defaults?.integer(forKey: "waitingCount") ?? 0,
-            totalCount: defaults?.integer(forKey: "totalCount") ?? 0,
-            topAgentName: defaults?.string(forKey: "topAgentName") ?? "",
-            topAgentId: defaults?.string(forKey: "topAgentId") ?? "",
-            topEngine: defaults?.string(forKey: "topEngine") ?? "",
-            quotaSummary: defaults?.string(forKey: "quotaSummary") ?? ""
-        )
-    }
-}
-
-struct NoyauStatusWidgetView: View {
-    var entry: NoyauWidgetEntry
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("NOYAU")
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(Color(red: 0.72, green: 1.0, blue: 0.37))
-                Spacer()
-                if entry.waitingCount > 0 {
-                    Text(wt("\(entry.waitingCount) waiting", "\(entry.waitingCount) en attente"))
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.orange)
-                }
-            }
-            Text(entry.workingCount > 0 ? wt("\(entry.workingCount) active", "\(entry.workingCount) actif(s)") : wt("\(entry.totalCount) agent(s)", "\(entry.totalCount) agent(s)"))
-                .font(.headline)
-                .foregroundStyle(.white)
-            if !entry.topAgentName.isEmpty {
-                Text("\(entry.topAgentName)\(entry.topEngine.isEmpty ? "" : " · \(entry.topEngine)")")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            if !entry.quotaSummary.isEmpty {
-                Spacer(minLength: 2)
-                Text(entry.quotaSummary)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-        }
-        .padding(12)
-        .modifier(NoyauWidgetBackground())
-        .widgetURL(URL(string: entry.topAgentId.isEmpty ? "noyau://" : "noyau://agent/\(entry.topAgentId)"))
-    }
-}
-
-// English first, French when the phone is set to French.
-func wt(_ en: String, _ fr: String) -> String {
-    Locale.preferredLanguages.first?.hasPrefix("fr") == true ? fr : en
-}
-
-// containerBackground is required from iOS 17 and missing before it.
-struct NoyauWidgetBackground: ViewModifier {
-    private let color = Color(red: 0.04, green: 0.05, blue: 0.04)
-    func body(content: Content) -> some View {
-        if #available(iOS 17.0, *) {
-            content.containerBackground(color, for: .widget)
-        } else {
-            content.background(color)
-        }
-    }
-}
-
 struct NoyauStatusWidget: Widget {
     let kind: String = "NoyauStatusWidget"
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: NoyauWidgetProvider()) { entry in
-            NoyauStatusWidgetView(entry: entry)
+            NoyauWidgetView(entry: entry)
         }
-        .configurationDisplayName("Noyau · Agents & Quotas")
-        .description(wt("Your active agents, the ones waiting for you, and your AI quotas.", "Suivez vos agents actifs, ceux qui attendent une réponse et vos quotas IA."))
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .configurationDisplayName("Noyau")
+        .description(wt("Your agents, the ones waiting for you, your quotas and next tasks.", "Vos agents, ceux qui attendent une réponse, vos quotas et vos prochaines tâches."))
+        .supportedFamilies(Self.families)
+    }
+
+    private static var families: [WidgetFamily] {
+        if #available(iOS 16.0, *) {
+            return [.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular, .accessoryCircular]
+        }
+        return [.systemSmall, .systemMedium, .systemLarge]
     }
 }
 
@@ -131,49 +30,98 @@ struct NoyauStatusWidget: Widget {
 struct NoyauLiveActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: NoyauAgentsAttributes.self) { context in
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(context.state.topAgentName.isEmpty ? "Noyau" : context.state.topAgentName)
-                        .font(.headline)
-                        .foregroundStyle(.white)
-                    Text(wt("\(context.state.workingCount) active · \(context.state.waitingCount) waiting", "\(context.state.workingCount) actif(s) · \(context.state.waitingCount) en attente") + (context.state.topEngine.isEmpty ? "" : " · \(context.state.topEngine)"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    if !context.state.quotaSummary.isEmpty {
-                        Text(context.state.quotaSummary)
-                            .font(.caption2)
-                            .foregroundStyle(Color(red: 0.72, green: 1.0, blue: 0.37))
-                    }
-                }
-                Spacer()
-            }
-            .padding(14)
-            .activityBackgroundTint(Color(red: 0.05, green: 0.07, blue: 0.06))
-            .widgetURL(URL(string: context.state.topAgentId.isEmpty ? "noyau://" : "noyau://agent/\(context.state.topAgentId)"))
+            NoyauLockScreenActivity(state: context.state)
+                .activityBackgroundTint(Color(red: 0.05, green: 0.07, blue: 0.06).opacity(0.92))
+                .activitySystemActionForegroundColor(NoyauTheme.green)
+                .widgetURL(agentLink(context.state.topAgentId))
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Text(context.state.topAgentName.isEmpty ? "Noyau" : context.state.topAgentName)
-                        .font(.headline)
+                    HStack(spacing: 6) {
+                        NoyauLogo(size: 18)
+                        Text(context.state.topAgentName.isEmpty ? "Noyau" : context.state.topAgentName)
+                            .font(.headline)
+                            .lineLimit(1)
+                    }
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text("\(context.state.workingCount)⚡ \(context.state.waitingCount)⏳")
-                        .font(.subheadline.weight(.semibold))
+                    HStack(spacing: 6) {
+                        Label("\(context.state.workingCount)", systemImage: "bolt.fill").foregroundColor(NoyauTheme.green)
+                        Label("\(context.state.waitingCount)", systemImage: "hourglass").foregroundColor(NoyauTheme.orange)
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .labelStyle(.titleAndIcon)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    if !context.state.quotaSummary.isEmpty {
-                        Text(context.state.quotaSummary).font(.caption2)
+                    VStack(alignment: .leading, spacing: 6) {
+                        if !context.state.quotaSummary.isEmpty {
+                            Text(context.state.quotaSummary).font(.caption).foregroundColor(.secondary)
+                        }
+                        if let percent = context.state.quotaPercent {
+                            ActivityQuotaBar(percent: percent)
+                        }
                     }
                 }
             } compactLeading: {
-                Text("N").font(.caption.weight(.bold)).foregroundStyle(Color(red: 0.72, green: 1.0, blue: 0.37))
+                NoyauLogo(size: 16)
             } compactTrailing: {
                 Text("\(context.state.workingCount + context.state.waitingCount)")
-                    .font(.caption2.weight(.semibold))
+                    .font(.caption.weight(.bold))
+                    .foregroundColor(context.state.waitingCount > 0 ? NoyauTheme.orange : NoyauTheme.green)
             } minimal: {
-                Text("\(context.state.workingCount)")
+                NoyauLogo(size: 14, color: context.state.waitingCount > 0 ? NoyauTheme.orange : NoyauTheme.green)
+            }
+            .widgetURL(agentLink(context.state.topAgentId))
+            .keylineTint(NoyauTheme.green)
+        }
+    }
+}
+
+@available(iOS 16.2, *)
+struct NoyauLockScreenActivity: View {
+    var state: NoyauAgentsAttributes.ContentState
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            NoyauLogo(size: 30)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(state.topAgentName.isEmpty ? "Noyau" : state.topAgentName)
+                    .font(.headline)
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+                Text(state.statusLine ?? wt("\(state.workingCount) active · \(state.waitingCount) waiting", "\(state.workingCount) actif(s) · \(state.waitingCount) en attente") + (state.topEngine.isEmpty ? "" : " · \(state.topEngine)"))
+                    .font(.caption)
+                    .foregroundColor(Color(red: 0.604, green: 0.635, blue: 0.616))
+                    .lineLimit(1)
+                if !state.quotaSummary.isEmpty {
+                    Text(state.quotaSummary)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundColor(NoyauTheme.green)
+                }
+                if let percent = state.quotaPercent {
+                    ActivityQuotaBar(percent: percent)
+                }
+            }
+            Spacer(minLength: 0)
+            if state.waitingCount > 0 {
+                WaitingBadge(count: state.waitingCount)
             }
         }
+        .padding(14)
+    }
+}
+
+struct ActivityQuotaBar: View {
+    var percent: Int
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.white.opacity(0.12))
+                Capsule().fill(NoyauTheme.green).frame(width: max(4, proxy.size.width * CGFloat(min(max(percent, 0), 100)) / 100))
+            }
+        }
+        .frame(height: 4)
     }
 }
 #endif

@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Statut HTTP d'une erreur de route et ligne de journal : une erreur attendue (4xx explicite) tient en une ligne, sans pile.
+// Routes set either statusCode or status (the Express/http-errors spelling): both are honoured.
+const declaredStatus = (error) => [error?.statusCode, error?.status].find((value) => Number.isInteger(value) && value >= 400 && value < 600);
+
 export function httpErrorStatus(error) {
-  if (Number.isInteger(error?.statusCode) && error.statusCode >= 400 && error.statusCode < 600) return error.statusCode;
+  const declared = declaredStatus(error);
+  if (declared) return declared;
   // Une ressource hors de portée du profil se dit introuvable : 404, sans révéler qu'elle existe.
   return /introuvable\.?$/i.test(String(error?.message || "")) ? 404 : 400;
 }
 
 export function logHttpError(error, request, log = console) {
-  const status = error?.statusCode;
-  if (!(Number.isInteger(status) && status >= 400 && status < 500)) return log.error(error);
-  log.warn(`[http] ${status} ${request?.method || "?"} ${String(request?.originalUrl || request?.url || "").split("?")[0]} : ${error.message}`);
+  const status = declaredStatus(error);
+  if (!(status < 500)) return log.error(error);
+  // A refusal is one line: some messages carry whole lists (every active agent), useless in the journal.
+  const message = String(error.message).length > 200 ? `${String(error.message).slice(0, 200)}…` : error.message;
+  log.warn(`[http] ${status} ${request?.method || "?"} ${String(request?.originalUrl || request?.url || "").split("?")[0]} : ${message}`);
 }
 
 // Message renvoyé au client : une erreur système (ENOENT, EACCES…) donnerait des chemins de la machine ; les secrets connus sont masqués.
