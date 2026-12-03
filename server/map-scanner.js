@@ -2,6 +2,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 
 // Scanner générique de la carte: noms de clés .env, hôtes d'API et SDK trouvés dans un dossier projet.
 // Les valeurs ne sortent jamais d'ici: seuls les noms (clés, hôtes, paquets) et les chemins sont conservés.
@@ -306,10 +307,10 @@ export class MapScanStore {
   }
 
   async load() {
-    this.state = await fs.readFile(this.file, "utf8").then(JSON.parse).catch(() => ({ projects: {}, sheets: {} }));
+    this.state = (await readJsonFile(this.file, null).catch(() => null)) || { projects: {}, sheets: {} };
     this.state.projects ||= {};
     this.state.sheets ||= {};
-    this.overrides = await fs.readFile(this.overridesFile, "utf8").then(JSON.parse).catch(() => ({}));
+    this.overrides = (await readJsonFile(this.overridesFile, {}).catch(() => ({}))) || {};
   }
 
   async providers() {
@@ -329,10 +330,8 @@ export class MapScanStore {
 
   async save() {
     const write = async () => {
-      await fs.writeFile(`${this.file}.tmp`, JSON.stringify(this.state));
-      await fs.rename(`${this.file}.tmp`, this.file);
-      await fs.writeFile(`${this.overridesFile}.tmp`, JSON.stringify(this.overrides, null, 2));
-      await fs.rename(`${this.overridesFile}.tmp`, this.overridesFile);
+      await writeJsonAtomic(this.file, this.state, { space: 0, newline: false, mode: 0o644 });
+      await writeJsonAtomic(this.overridesFile, this.overrides, { newline: false, mode: 0o644 });
     };
     this.writing = this.writing.then(write, write);
     return this.writing;

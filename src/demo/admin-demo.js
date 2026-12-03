@@ -85,7 +85,7 @@ const plugin = (item) => ({ ...item, version: "1.0.0", description: localized("{
 
 export function adminDemo(state, method, url, body = {}, now = () => Date.now()) {
   const { pathname, searchParams } = new URL(url, "http://demo.local");
-  const isAdminRoute = /^\/api\/(admin|engines|plugins|exposure|server-config|config\/modules|system\/storage|system\/agent-user|shares|shareable)(\/|$)/.test(pathname);
+  const isAdminRoute = /^\/api\/(admin|engines|plugins|exposure|server-config|config\/modules|system\/storage|system\/agent-user|shares|shareable|health)(\/|$)/.test(pathname);
   if (!isAdminRoute) return undefined;
   const admin = (state.admin ||= createAdminState(now));
   const log = (action, targetId, details) => { admin.audit.unshift({ at: now(), actorId: "demo", action, targetId, details }); };
@@ -135,6 +135,21 @@ export function adminDemo(state, method, url, body = {}, now = () => Date.now())
     // The e2e audit also shows the enabled state (localStorage noyau:demo-agent-user = isolated).
     if (globalThis.localStorage?.getItem("noyau:demo-agent-user") === "isolated") return { ...commands, mode: "isolated", reason: "configured", active: true, runner: true, tmux: true, user: "noyau-agent", uid: 998, home: "/var/lib/noyau-agent", enabledAt: new Date(admin.startedAt).toISOString() };
     return { ...commands, mode: "off", reason: "not-configured", active: false };
+  }
+  if (pathname === "/api/health") {
+    const iso = (offset) => new Date(now() - offset).toISOString();
+    return {
+      uptimeSeconds: Math.round((now() - admin.startedAt) / 1000), startedAt: new Date(admin.startedAt).toISOString(), pid: 4242, node: "v22.11.0",
+      eventLoopDelayMs: { p50: 10.2, p99: 38.4, max: 112.5, mean: 11.1 },
+      memory: { rss: 312 * 1024 * 1024, heapUsed: 140 * 1024 * 1024, heapTotal: 180 * 1024 * 1024, external: 12 * 1024 * 1024 },
+      writes: { json: { inFlight: 0, failures: 0 }, stores: 0 },
+      background: [
+        { name: "todo-triage", label: "Tri des tâches", runs: 9, failures: 3, skipped: 4, lastOkAt: iso(5 * HOUR), lastFailureAt: iso(4 * 60_000), lastError: "Le moteur local ne répond pas.", nextAttemptAt: iso(-4 * 60_000) },
+        { name: "memory-backup", label: "Sauvegarde des mémoires", runs: 3, failures: 0, skipped: 0, lastOkAt: iso(2 * HOUR), lastFailureAt: null, lastError: null, nextAttemptAt: null },
+      ],
+      clientErrors: { total: 0, recent: [] },
+      lastCrash: null,
+    };
   }
   if (pathname === "/api/admin/system") return { dataDir: "/home/alex/.local/share/noyau", startedAt: admin.startedAt, node: "v22.11.0", platform: "linux", hostname: "atelier" };
   if (pathname === "/api/admin/engines") return { engines: admin.engines };

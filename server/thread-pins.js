@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Pins and thread order are personal: the owner's stay in the session metadata, every other viewer keeps their own here.
-import fs from "node:fs/promises";
-import path from "node:path";
+import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 
 export const PIN_FIELDS = ["favorite", "threadRank"];
 
@@ -12,8 +11,7 @@ export class ThreadPinStore {
   constructor(file) { this.file = file; this.value = {}; }
 
   async load() {
-    try { this.value = JSON.parse(await fs.readFile(this.file, "utf8")) || {}; }
-    catch (error) { if (error.code !== "ENOENT") throw error; }
+    this.value = (await readJsonFile(this.file, {})) || {};
     return this;
   }
 
@@ -32,7 +30,6 @@ export class ThreadPinStore {
     else own[key] = { favorite: Boolean(next.favorite), threadRank: next.threadRank ?? null };
     this.value = { ...this.value, [profileId]: own };
     if (!Object.keys(own).length) delete this.value[profileId];
-    await fs.mkdir(path.dirname(this.file), { recursive: true });
-    await fs.writeFile(this.file, `${JSON.stringify(this.value, null, 2)}\n`, { mode: 0o600 });
+    await writeJsonAtomic(this.file, this.value);
   }
 }

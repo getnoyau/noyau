@@ -9,6 +9,7 @@ import WebSocket from "ws";
 import { CLOSE, CREDIT_STEP, FRAME, MAX_CHUNK, PROTOCOL_VERSION, STREAM_WINDOW, creditPayload, creditValue, decodeFrame, encodeFrame, forwardableHeaders, frameJson, signedMessage } from "../shared/noyau-home-protocol.js";
 import { isE2ePath } from "../shared/noyau-home-e2e.js";
 import { E2eEndpoint, MAX_E2E_CHANNELS } from "./noyau-home-e2e.js";
+import { writeJsonAtomic } from "./json-file.js";
 
 // Same format as keyFingerprint (shared), computed from our own key: the relay's copy is not what the phone compares against.
 export const localFingerprint = (publicKey) => crypto.createHash("sha256").update(Buffer.from(String(publicKey), "base64url")).digest("hex").slice(0, 16).toUpperCase().match(/.{4}/g).join(" ");
@@ -39,9 +40,7 @@ export class NoyauHome {
   }
 
   async save() {
-    const file = path.join(this.dir, "state.json"); const temp = `${file}.${process.pid}.tmp`;
-    await fs.writeFile(temp, JSON.stringify(this.state, null, 2), { mode: 0o600 });
-    await fs.rename(temp, file);
+    await writeJsonAtomic(path.join(this.dir, "state.json"), this.state, { newline: false });
     this.onChange(this.status());
   }
 
@@ -54,7 +53,7 @@ export class NoyauHome {
     }
     const pair = crypto.generateKeyPairSync("ed25519");
     const publicKey = pair.publicKey.export({ format: "jwk" }).x;
-    await fs.writeFile(file, JSON.stringify({ publicKey, privateKey: pair.privateKey.export({ format: "pem", type: "pkcs8" }), createdAt: new Date().toISOString() }), { mode: 0o600 });
+    await writeJsonAtomic(file, { publicKey, privateKey: pair.privateKey.export({ format: "pem", type: "pkcs8" }), createdAt: new Date().toISOString() }, { space: 0, newline: false });
     await fs.chmod(file, 0o600);
     this.key = { publicKey, privateKey: pair.privateKey };
     return this.key;

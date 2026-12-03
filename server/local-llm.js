@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { terminatePid } from "./process-reaper.js";
 
 // Petit modele local servi par llama-server: aucune consommation de quota IA.
 // Le serveur demarre a la demande, traite une requete a la fois, puis s'arrete quand il ne sert plus.
@@ -20,6 +22,8 @@ export class LocalLlm {
     startTimeoutMs = 240_000,
     requestTimeoutMs = 60_000,
     spawnFn = spawn,
+    // The kernel stops the model if Noyau dies without running its shutdown (crash, OOM kill).
+    setpriv = process.platform === "linux" && existsSync("/usr/bin/setpriv") ? "/usr/bin/setpriv" : null,
     fetchFn = fetch,
     now = () => Date.now(),
   }) {
@@ -32,6 +36,7 @@ export class LocalLlm {
     this.startTimeoutMs = startTimeoutMs;
     this.requestTimeoutMs = requestTimeoutMs;
     this.spawnFn = spawnFn;
+    this.setpriv = setpriv;
     this.fetchFn = fetchFn;
     this.now = now;
     // Le 3B occupe ~2,1 Go: on ne le charge que s'il reste ensuite la marge du garde-fou mémoire (2,5 Go).
@@ -103,8 +108,8 @@ export class LocalLlm {
         "--host", this.host,
       ];
       // nice exécute le binaire à sa place: même pid, et reapOrphans le reconnaît toujours.
-      this.server = this.nice ? this.spawnFn("nice", ["-n", String(this.nice), this.binary, ...args], { stdio: ["ignore", "ignore", "ignore"], detached: false })
-        : this.spawnFn(this.binary, args, { stdio: ["ignore", "ignore", "ignore"], detached: false });
+      const command = [...(this.setpriv ? [this.setpriv, "--pdeathsig", "TERM", "--"] : []), ...(this.nice ? ["nice", "-n", String(this.nice)] : []), this.binary, ...args];
+      this.server = this.spawnFn(command[0], command.slice(1), { stdio: ["ignore", "ignore", "ignore"], detached: false });
       const child = this.server;
       // Redémarrable à la demande : c'est lui que le noyau Linux doit sacrifier en premier si la RAM manque.
       if (child?.pid) void fs.writeFile(`/proc/${child.pid}/oom_score_adj`, "700").catch(() => {});
@@ -137,16 +142,18 @@ export class LocalLlm {
   }
 
   // Le service garde ses enfants au redémarrage (agents tmux): chaque relance laissait un modèle de ~1 Go en mémoire.
-  async reapOrphans({ proc = "/proc" } = {}) {
+  async reapOrphans({ proc = "/proc", terminate = terminatePid } = {}) {
     let killed = 0;
+    const pending = [];
     const entries = await fs.readdir(proc).catch(() => []);
     for (const entry of entries) {
       if (!/^\d+$/.test(entry) || Number(entry) === this.server?.pid || Number(entry) === process.pid) continue;
       const args = await fs.readFile(path.join(proc, entry, "cmdline"), "utf8").then((text) => text.split("\0"), () => []);
       if (args[0] !== this.binary || !args.includes(String(this.port))) continue;
       killed += 1;
-      try { process.kill(Number(entry), "SIGTERM"); } catch { /* déjà parti */ }
+      pending.push(terminate(Number(entry), { timeoutMs: 5000 }));
     }
+    await Promise.all(pending);
     return killed;
   }
 
@@ -155,6 +162,13 @@ export class LocalLlm {
     this.idleTimer = null;
     try { this.server?.kill("SIGTERM"); } catch { /* deja parti */ }
     this.server = null;
+  }
+
+  // Shutdown: the service keeps its other children (tmux agents), so the model must be gone before Noyau exits.
+  async stopAndWait(timeoutMs = 4000, terminate = terminatePid) {
+    const pid = this.server?.pid;
+    this.stop();
+    return pid ? terminate(pid, { timeoutMs }) : true;
   }
 
   // Le modele tient 1,7 Go en memoire: on le libere quand plus rien n'arrive.

@@ -81,5 +81,24 @@ test("orphaned local model servers from previous runs are stopped", async () => 
   await fsp.writeFile(path.join(root, "999999991", "cmdline"), [llm.binary, "-m", "x", "--port", String(llm.port)].join("\0"));
   await fsp.mkdir(path.join(root, "999999992"));
   await fsp.writeFile(path.join(root, "999999992", "cmdline"), ["/usr/bin/other", "--port", String(llm.port)].join("\0"));
-  assert.equal(await llm.reapOrphans({ proc: root }), 1);
+  const stopped = [];
+  assert.equal(await llm.reapOrphans({ proc: root, terminate: async (pid) => { stopped.push(pid); return true; } }), 1);
+  assert.deepEqual(stopped, [999999991]);
+  await fsp.rm(root, { recursive: true, force: true });
+});
+
+test("the model runs under a parent-death signal and shutdown waits for it", async () => {
+  const directory = await fixture();
+  const calls = [];
+  const child = { pid: 4242, on: () => {}, kill: (signal) => calls.push(["kill", signal]) };
+  const service = new LocalLlm({ dataDir: directory, setpriv: "/usr/bin/setpriv", startTimeoutMs: 50, spawnFn: (command, args) => { calls.push([command, ...args]); return child; }, fetchFn: async () => ({ ok: false }) });
+  await service.ensure();
+  assert.deepEqual(calls[0].slice(0, 7), ["/usr/bin/setpriv", "--pdeathsig", "TERM", "--", "nice", "-n", "15"]);
+  assert.equal(calls[0][7], service.binary);
+  service.server = child;
+  const waited = [];
+  assert.equal(await service.stopAndWait(1000, async (pid, options) => { waited.push([pid, options.timeoutMs]); return true; }), true);
+  assert.deepEqual(waited, [[4242, 1000]]);
+  assert.equal(service.server, null);
+  await fs.rm(directory, { recursive: true, force: true });
 });

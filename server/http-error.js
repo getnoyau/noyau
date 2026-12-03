@@ -12,10 +12,13 @@ export function httpErrorStatus(error) {
 
 export function logHttpError(error, request, log = console) {
   const status = declaredStatus(error);
-  if (!(status < 500)) return log.error(error);
+  const route = `${request?.method || "?"} ${String(request?.originalUrl || request?.url || "").split("?")[0]}`;
+  // The request id is also sent back as X-Request-Id: a user's report leads to its journal line.
+  const id = request?.id ? ` [req ${request.id}]` : "";
+  if (!(status < 500)) return id ? log.error(`[http] ${status || 500} ${route}${id}`, error) : log.error(error);
   // A refusal is one line: some messages carry whole lists (every active agent), useless in the journal.
   const message = String(error.message).length > 200 ? `${String(error.message).slice(0, 200)}…` : error.message;
-  log.warn(`[http] ${status} ${request?.method || "?"} ${String(request?.originalUrl || request?.url || "").split("?")[0]} : ${message}`);
+  log.warn(`[http] ${status} ${route} : ${message}${id}`);
 }
 
 // Message renvoyé au client : une erreur système (ENOENT, EACCES…) donnerait des chemins de la machine ; les secrets connus sont masqués.

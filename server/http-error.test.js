@@ -44,3 +44,13 @@ test("un refus déclaré par status (orthographe Express) garde son code et tien
   assert.ok(lines.warn[0].length < 280);
   assert.equal(httpErrorStatus(Object.assign(new Error("Lecture seule."), { status: 403 })), 403);
 });
+
+test("the request id ends every error line", () => {
+  const lines = { warn: [], error: [] };
+  const log = { warn: (...v) => lines.warn.push(v), error: (...v) => lines.error.push(v) };
+  const bug = new TypeError("boom");
+  logHttpError(bug, { id: "a1b2", method: "GET", originalUrl: "/api/x?y=1" }, log);
+  logHttpError(Object.assign(new Error("Non."), { statusCode: 403 }), { id: "c3", method: "POST", originalUrl: "/api/y" }, log);
+  assert.deepEqual(lines.error, [["[http] 500 GET /api/x [req a1b2]", bug]]);
+  assert.deepEqual(lines.warn, [["[http] 403 POST /api/y : Non. [req c3]"]]);
+});

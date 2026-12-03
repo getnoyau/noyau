@@ -31,6 +31,8 @@ import { version as RUNNING_VERSION } from "../package.json";
 import { clientUpdateDecision, editingDraft, reloadNow } from "./client-version.js";
 import { homeReturnUrl, runningBundledShell, shouldReturnHome } from "./native-home-return.js";
 import { shareStructure } from "./structural-share.js";
+import { configureClientErrors, reportClientError } from "./client-errors.js";
+import { reconnectDelay } from "./reconnect-backoff.js";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
@@ -431,6 +433,7 @@ if (typeof window !== "undefined") {
 }
 
 configurePluginViews((path, options) => api(path, options), offline, { native: isNative, profileId: () => activeProfileId() });
+configureClientErrors((payload) => apiOnline("/api/client-log", { method: "POST", body: JSON.stringify(payload) }));
 function api(path, options = {}) {
   const multipart = typeof FormData !== "undefined" && options.body instanceof FormData;
   if (multipart) return apiOnline(path, options);
@@ -9058,6 +9061,14 @@ function LoadedTerminalView({ session, sessions, projects = [], onOpenMap, onSwi
       }
     };
     let nativeConnecting = false;
+    // Consecutive failed attempts since the last open socket: drives the backoff.
+    let reconnectAttempt = 0;
+    const scheduleReconnect = (baseMs) => {
+      if (disposed) return;
+      clearTimeout(reconnectTimer);
+      reconnectTimer = setTimeout(connect, reconnectDelay(reconnectAttempt, { baseMs, maxMs: 15_000 }));
+      reconnectAttempt += 1;
+    };
     const connect = async () => {
       if (disposed || socketRef.current?.readyState === WebSocket.OPEN || socketRef.current?.readyState === WebSocket.CONNECTING) return;
       if (nativeConnecting) return;
@@ -9066,7 +9077,7 @@ function LoadedTerminalView({ session, sessions, projects = [], onOpenMap, onSwi
       const terminalSize = new URLSearchParams({ cols: String(terminal.cols), rows: String(terminal.rows) });
       let socketUrl;
       try { socketUrl = await nativeSocketUrl(`/ws/terminal/${session.id}`, String(terminalSize)); }
-      catch { nativeConnecting = false; if (!disposed) reconnectTimer = setTimeout(connect, 3000); return; }
+      catch { nativeConnecting = false; scheduleReconnect(3000); return; }
       nativeConnecting = false;
       if (disposed) return;
       const ws = openTerminalSocket(socketUrl);
@@ -9074,6 +9085,7 @@ function LoadedTerminalView({ session, sessions, projects = [], onOpenMap, onSwi
       socketRef.current = ws;
       ws.addEventListener("open", () => {
         if (socketRef.current !== ws) return;
+        reconnectAttempt = 0;
         snapBottomRef.current = true;
         setConnected(true);
         resize();
@@ -9093,7 +9105,7 @@ function LoadedTerminalView({ session, sessions, projects = [], onOpenMap, onSwi
         if (socketRef.current !== ws) return;
         setConnected(false);
         setQueued(outbox.items.length);
-        if (!disposed) reconnectTimer = setTimeout(connect, outbox.items.length ? 300 : 1000);
+        scheduleReconnect(outbox.items.length ? 300 : 1000);
       });
       ws.addEventListener("error", () => ws.close());
     };
@@ -9124,6 +9136,9 @@ function LoadedTerminalView({ session, sessions, projects = [], onOpenMap, onSwi
     };
     const resumeConnection = () => {
       if (document.visibilityState !== "visible" || disposed) return;
+      // Coming back to the tab or the network is a fresh start: no backoff left over from the outage.
+      reconnectAttempt = 0;
+      clearTimeout(reconnectTimer);
       if ([WebSocket.OPEN, WebSocket.CONNECTING].includes(socketRef.current?.readyState)) reconnectNow();
       else connect();
     };
@@ -10454,6 +10469,10 @@ class ViewBoundary extends React.Component {
 
   static getDerivedStateFromError(error) {
     return { error };
+  }
+
+  componentDidCatch(error, info) {
+    reportClientError(error, { boundary: "view", componentStack: info?.componentStack, view: String(this.props.viewKey || "").split(":")[0], version: RUNNING_VERSION });
   }
 
   componentDidUpdate(previous) {
@@ -12021,6 +12040,7 @@ function App() {
 class RootBoundary extends React.Component {
   constructor(props) { super(props); this.state = { error: null }; }
   static getDerivedStateFromError(error) { return { error }; }
+  componentDidCatch(error, info) { reportClientError(error, { boundary: "root", componentStack: info?.componentStack, version: RUNNING_VERSION }); }
   render() {
     if (!this.state.error) return this.props.children;
     return (

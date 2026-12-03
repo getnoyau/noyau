@@ -86,6 +86,7 @@ function Overview({ api, data, sessions, quotas, onUsage }) {
         </li>)}
       </ul> : quotas == null ? <AdminSkeleton kind="line" className="nyadm-quota-wait" /> : <p className="nyadm-empty">{tr("Pas encore de relevé : il arrive dès qu'un agent a répondu.")}</p>}
     </section>
+    <ServerHealthCard api={api} />
     <section className="panel nyadm-card">
       <header className="nyadm-head"><div><strong>{tr("Cette installation")}</strong><p>{tr("Version et machine qui héberge Noyau.")}</p></div></header>
       <dl className="nyadm-facts">
@@ -96,6 +97,47 @@ function Overview({ api, data, sessions, quotas, onUsage }) {
       </dl>
     </section>
   </div>;
+}
+
+const TASK_LABELS = { "todo-triage": trKey("Tri des tâches"), "memory-backup": trKey("Sauvegarde des mémoires") };
+const delayLevel = (p99) => (p99 >= 200 ? "danger" : p99 >= 50 ? "warn" : "ok");
+
+// GET /api/health: event loop, memory, queued writes, background jobs in backoff, interface errors, last crash.
+function ServerHealthCard({ api }) {
+  const health = useJson(api, "/api/health");
+  const data = health.data;
+  const loop = data?.eventLoopDelayMs;
+  const tasks = data?.background || [];
+  const failing = tasks.filter((task) => task.failures > 0);
+  const pending = data ? (data.writes?.json?.inFlight || 0) + (data.writes?.stores || 0) : 0;
+  const fact = (value) => (data ? value : health.error ? "—" : <span className="nysk-bar nyadm-fact-wait" />);
+  return <section className="panel nyadm-card nyadm-health" aria-busy={!data && !health.error}>
+    <header className="nyadm-head">
+      <div><strong>{tr("Santé du serveur")}</strong><p>{tr("Réactivité, mémoire, écritures en attente et tâches de fond.")}</p></div>
+      {data && <span className={`nyadm-badge ${failing.length ? "warn" : "ok"}`}>{failing.length ? trCount(failing.length, "{0} tâche en échec", "{0} tâches en échec") : tr("Tout va bien")}</span>}
+    </header>
+    {health.error && <p className="nyadm-error" role="alert">{health.error}</p>}
+    <dl className="nyadm-facts">
+      <div><dt>{tr("Retard de la boucle (p99)")}</dt><dd>{fact(loop ? <span className={`nyadm-health-value ${delayLevel(loop.p99)}`}>{tr("{0} ms", loop.p99)}</span> : "—")}</dd></div>
+      <div><dt>{tr("Mémoire (RSS)")}</dt><dd>{fact(data?.memory ? formatKb(Math.round(data.memory.rss / 1024)) : "—")}</dd></div>
+      <div><dt>{tr("Écritures en attente")}</dt><dd>{fact(String(pending) + (data?.writes?.json?.failures ? ` · ${trCount(data.writes.json.failures, "{0} échec", "{0} échecs")}` : ""))}</dd></div>
+      <div><dt>{tr("Erreurs de l'interface")}</dt><dd>{fact(data?.clientErrors?.total ? `${data.clientErrors.total} · ${data.clientErrors.recent[0]?.message || ""}` : tr("Aucune"))}</dd></div>
+      <div><dt>{tr("Dernier plantage")}</dt><dd>{fact(data?.lastCrash ? `${ago(data.lastCrash.at)} · ${data.lastCrash.message}` : tr("Aucun"))}</dd></div>
+    </dl>
+    {tasks.length > 0 && <ul className="nyadm-attempts nyadm-health-tasks">
+      {tasks.map((task) => {
+        const retry = task.nextAttemptAt ? Date.parse(task.nextAttemptAt) - Date.now() : 0;
+        return <li key={task.name}>
+          <span className={`nyadm-badge ${task.failures ? "warn" : task.lastOkAt ? "ok" : ""}`}>{task.failures ? tr("En échec") : task.lastOkAt ? tr("OK") : tr("En attente")}</span>
+          <span className="nyadm-attempt-main">
+            <strong>{TASK_LABELS[task.name] ? tr(TASK_LABELS[task.name]) : task.label}</strong>
+            <small>{task.failures ? [trCount(task.failures, "{0} échec de suite", "{0} échecs de suite"), task.lastError, retry > 0 ? tr("nouvel essai dans {0} min", Math.max(1, Math.round(retry / 60_000))) : ""].filter(Boolean).join(" · ") : task.skipped ? trCount(task.skipped, "{0} passage sauté pendant la pause", "{0} passages sautés pendant la pause") : tr("Aucun échec récent")}</small>
+          </span>
+          <time dateTime={task.lastOkAt || task.lastFailureAt || undefined}>{ago(task.failures ? task.lastFailureAt : task.lastOkAt)}</time>
+        </li>;
+      })}
+    </ul>}
+  </section>;
 }
 
 const ROLE_MODULE_ROWS = [["projects", trKey("Projets"), trKey("Dossiers, fichiers partagés et carte des agents.")], ["todos", trKey("Tâches"), trKey("Listes et fichier de tâches de chaque compte.")], ["notes", trKey("Notes"), trKey("Carnets et notes partagées.")]];

@@ -70,6 +70,12 @@
 .nyadm-badge.warn { color: var(--ny-state-waiting); background: var(--ny-warning-surface); }
 .nyadm-badge.danger { color: var(--ny-state-error); background: var(--ny-error-surface); }
 .nyadm-head > .nyadm-badge { flex: none; align-self: flex-start; white-space: nowrap; }
+.nyadm-health .nyadm-facts { border-bottom: 1px solid var(--ny-border-subtle); }
+.nyadm-health .nyadm-facts:last-child { border-bottom: 0; }
+.nyadm-health .nyadm-facts dd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.nyadm-health-value.warn { color: var(--ny-state-waiting); }
+.nyadm-health-value.danger { color: var(--ny-state-error); }
+.nyadm-health-tasks .nyadm-attempt-main small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .nyadm-backup-command { display: grid; gap: var(--ny-space-2); padding: 0 var(--ny-settings-pad, var(--ny-space-5)) var(--ny-space-4); }
 .nyadm-backup-command small { color: var(--ny-text-muted); }

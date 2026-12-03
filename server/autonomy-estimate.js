@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import { refreshExpiredWindow } from "./usage.js";
+import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 
 const DAY_MS = 86_400_000;
 const WEEK_MS = 7 * DAY_MS;
@@ -331,7 +332,7 @@ export class AutonomyEstimator {
   async rememberYields(now) {
     if (!this.yieldFile) return;
     if (!this.yieldsLoaded) {
-      this.savedYields = await fs.readFile(this.yieldFile, "utf8").then(JSON.parse).catch(() => ({}));
+      this.savedYields = (await readJsonFile(this.yieldFile, {}).catch(() => ({}))) || {};
       this.yieldsLoaded = true;
     }
     if (!this.lastScan) return;
@@ -342,8 +343,7 @@ export class AutonomyEstimator {
       changed = true;
     }
     if (!changed) return;
-    await fs.mkdir(path.dirname(this.yieldFile), { recursive: true }).catch(() => {});
-    await fs.writeFile(this.yieldFile, JSON.stringify(this.savedYields)).catch(() => {});
+    await writeJsonAtomic(this.yieldFile, this.savedYields, { space: 0, newline: false, mode: 0o644 }).catch(() => {});
   }
 
   budgetYield(provider, now = this.now()) {

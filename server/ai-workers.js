@@ -5,6 +5,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { spawn as nodeSpawn } from "node:child_process";
+import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 
 // Registre des workers IA (PC local, PC GPU du réseau, agy en secours) et file de travaux partagée par tous les projets.
 export const CAPABILITIES = ["image.generate", "image.edit", "image.inpaint", "image.text-remove", "image.upscale", "image.background-remove", "tts", "llm"];
@@ -35,9 +36,9 @@ export class AiWorkers {
   async init() {
     if (!this.ready) this.ready = (async () => {
       await fs.mkdir(this.dir, { recursive: true, mode: 0o700 });
-      this.workers = await fs.readFile(this.file("workers.json"), "utf8").then(JSON.parse).catch(() => []);
-      this.tokens = await fs.readFile(this.file("tokens.json"), "utf8").then(JSON.parse).catch(() => ({}));
-      const saved = await fs.readFile(this.file("jobs.json"), "utf8").then(JSON.parse).catch(() => []);
+      this.workers = await readJsonFile(this.file("workers.json"), []);
+      this.tokens = await readJsonFile(this.file("tokens.json"), {});
+      const saved = await readJsonFile(this.file("jobs.json"), []);
       for (const job of saved) {
         if (job.status === "running") Object.assign(job, { status: "queued", worker: null, workerName: null, note: "Relancé après un redémarrage de Noyau." });
         this.jobs.set(job.id, job);
@@ -60,16 +61,14 @@ export class AiWorkers {
   }
 
   async saveWorkers() {
-    await fs.writeFile(this.file("workers.json"), JSON.stringify(this.workers, null, 2), { mode: 0o600 });
-    await fs.writeFile(this.file("tokens.json"), JSON.stringify(this.tokens), { mode: 0o600 });
+    await writeJsonAtomic(this.file("workers.json"), this.workers, { newline: false });
+    await writeJsonAtomic(this.file("tokens.json"), this.tokens, { space: 0, newline: false });
   }
 
   // Écritures en série : chacune enregistre l'état le plus récent.
   saveJobs() {
     this.saving = (this.saving || Promise.resolve()).then(async () => {
-      const tmp = this.file(`jobs.json.${process.pid}.tmp`);
-      await fs.writeFile(tmp, JSON.stringify([...this.jobs.values()]), { mode: 0o600 });
-      await fs.rename(tmp, this.file("jobs.json"));
+      await writeJsonAtomic(this.file("jobs.json"), [...this.jobs.values()], { space: 0, newline: false });
     }).catch((error) => this.log.error?.(`[workers IA] enregistrement de la file impossible : ${error.message}`));
     return this.saving;
   }

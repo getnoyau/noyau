@@ -5,6 +5,7 @@ import { applyThreadAction, previousFields, autoSettleCandidates, expiredSnoozes
 import { DEFAULT_SNOOZE_PRESETS, snoozeKeys } from "../shared/snooze-time.js";
 import { localDay } from "../shared/local-day.js";
 import { PIN_FIELDS } from "./thread-pins.js";
+import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 
 // Organisation des fils : épingler, régler, mettre en pause, règles automatiques, fils sans projet.
 export const DEFAULT_THREAD_SETTINGS = { autoSettleDays: 7, snoozePresets: DEFAULT_SNOOZE_PRESETS, workingSection: true };
@@ -19,15 +20,13 @@ export function normalizeThreadSettings(input = {}, current = DEFAULT_THREAD_SET
 export class ThreadSettingsStore {
   constructor(file) { this.file = file; this.value = { ...DEFAULT_THREAD_SETTINGS }; }
   async load() {
-    try { this.value = normalizeThreadSettings(JSON.parse(await fs.readFile(this.file, "utf8")), DEFAULT_THREAD_SETTINGS); }
-    catch (error) { if (error.code !== "ENOENT") throw error; }
+    this.value = normalizeThreadSettings((await readJsonFile(this.file, null)) || {}, DEFAULT_THREAD_SETTINGS);
     return this.value;
   }
   get() { return this.value; }
   async set(input) {
     this.value = normalizeThreadSettings(input, this.value);
-    await fs.mkdir(path.dirname(this.file), { recursive: true });
-    await fs.writeFile(this.file, `${JSON.stringify(this.value, null, 2)}\n`, { mode: 0o600 });
+    await writeJsonAtomic(this.file, this.value);
     return this.value;
   }
 }

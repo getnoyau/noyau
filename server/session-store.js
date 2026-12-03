@@ -17,6 +17,11 @@ export async function flushAllStores(timeoutMs = 3000) {
   }
 }
 
+// For /api/health: stores with a write queued or in progress.
+export function pendingStoreWrites() {
+  return [...openStores].filter((reference) => reference.deref()?.pending).length;
+}
+
 export class SessionStore {
   constructor(file) {
     this.file = file;

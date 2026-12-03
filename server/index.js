@@ -29,7 +29,9 @@ import pty from "node-pty";
 import sharp from "sharp";
 import { WebSocketServer } from "ws";
 import { guardSocket, pumpTerminalOutput, startHeartbeat } from "./websocket-guards.js";
-import { SessionStore, flushAllStores } from "./session-store.js";
+import { SessionStore, flushAllStores, pendingStoreWrites } from "./session-store.js";
+import { BackgroundTasks, ClientErrorLog, HealthMonitor, lastCrash, recordCrash, requestIdMiddleware } from "./observability.js";
+import { jsonWriteStats } from "./json-file.js";
 import { InputGate, draftAfterInput } from "./input-gate.js";
 import { resolveModules, sanitizeModules, migratedModules, applyModuleRoles, sanitizeModuleRoles } from "./app-modules.js";
 import { LoginAttempts } from "./login-attempts.js";
@@ -73,6 +75,7 @@ import { TrackingService, MAX_REPORT_BYTES } from "./tracking-service.js";
 import { TodoSeenService } from "./todo-seen-service.js";
 import { VoiceService } from "./voice-service.js";
 import { LocalLlm } from "./local-llm.js";
+import { reapTmuxClients, TerminalRegistry } from "./process-reaper.js";
 import { TodoTriage, suggestEmojiForFolder } from "./todo-triage.js";
 import { suggestAgentDescription } from "./agent-description.js";
 import { AntigravityQuotaService, parseAntigravityUsage } from "./antigravity-quota.js";
@@ -274,6 +277,13 @@ const root = path.resolve(here, "..");
 const packageMetadata = JSON.parse(await fs.readFile(path.join(root, "package.json"), "utf8"));
 const appVersion = String(packageMetadata.version || "0.0.0");
 const dataDir = path.resolve(process.env.NOYAU_DATA_DIR || path.join(root, ".data"));
+const crashFile = path.join(dataDir, "last-crash.json");
+// Monitor only: Node's default handler still prints the stack and exits, systemd restarts the service.
+process.on("uncaughtExceptionMonitor", (error, origin) => {
+  console.error(`[noyau] ${origin === "unhandledRejection" ? "unhandled rejection" : "uncaught exception"} : ${error?.stack || error}`);
+  recordCrash(crashFile, error);
+});
+const backgroundTasks = new BackgroundTasks();
 const serverConfig = resolveServerConfig({ file: await readServerConfig(dataDir) });
 // Noms ajoutés par l'admin et URL publique enregistrée : relus après chaque enregistrement, sans redémarrage.
 let extraHosts = [];
@@ -739,7 +749,7 @@ async function compactMemoryText(notes, { target }) {
 const agentMemory = new AgentMemoryService({ root: path.join(dataDir, "agent-memory"), store, handover, script: path.join(root, "scripts/noyau-agent.mjs"), compactor: compactMemoryText, terse: () => featureStore.get("terseReplies")?.enabled === true });
 setInterval(() => { void agentMemory.autoCompact().catch(() => {}); }, 30 * 60_000).unref();
 // Daily snapshots cover persisted agent memories, including agents currently stopped.
-const backupMemories = () => agentMemory.backupDailyAll().catch(() => console.warn("Sauvegarde quotidienne de certaines mémoires impossible."));
+const backupMemories = () => backgroundTasks.run("memory-backup", () => agentMemory.backupDailyAll(), { label: "Sauvegarde des mémoires" });
 void backupMemories();
 const memoryBackupTimer = setInterval(backupMemories, 60 * 60 * 1000);
 memoryBackupTimer.unref();
@@ -997,10 +1007,13 @@ function providerRemaining(quota) {
 
 const localLlm = new LocalLlm({ dataDir });
 void localLlm.reapOrphans().then((count) => { if (count) console.log(`[modèle local] ${count} copie(s) orpheline(s) arrêtée(s)`); });
+void reapTmuxClients().then((count) => { if (count) console.log(`[terminal] ${count} client(s) tmux orphelin(s) fermé(s)`); });
+const terminalPtys = new TerminalRegistry();
+// KillMode=process keeps the agents' tmux servers alive: our own children (model, attach clients) are stopped here and waited for.
 for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, async () => {
-  localLlm.stop();
   try { previews.stopAll(); projectScripts.stopAll(); } catch { /* pas encore créé */ }
-  if (!await flushAllStores(3000)) console.warn("[arrêt] écritures encore en cours après 3 s : sortie quand même.");
+  const [, , flushed] = await Promise.all([localLlm.stopAndWait(4000), terminalPtys.closeAll(2000), flushAllStores(3000)]);
+  if (!flushed) console.warn("[arrêt] écritures encore en cours après 3 s : sortie quand même.");
   process.exit(0);
 });
 const contextAudit = new ContextAudit({ localLlm });
@@ -1008,6 +1021,7 @@ const contextAudit = new ContextAudit({ localLlm });
 const auditCatalog = new Map();
 const financeAdvisor = new FinanceAdvisor({ binary: codexBinary, claudeBinary, antigravityBinary: installedAssistants.antigravity ? antigravityBinary : null, cwd: root });
 const todoTriage = new TodoTriage({ localLlm });
+backgroundTasks.define("todo-triage", { label: "Tri des tâches", baseMs: 60_000, maxMs: 30 * 60_000 }).define("memory-backup", { label: "Sauvegarde des mémoires" });
 const textCorrector = new TextCorrector({ localLlm });
 const profileRuntimes = new Map();
 
@@ -2059,6 +2073,8 @@ function verifyLoginToken(token) {
 // Derrière un proxy de confiance, request.ip est l'adresse du visiteur (X-Forwarded-For) : sinon tous partageraient le quota de tentatives.
 const loginAttempts = new LoginAttempts();
 const serverStartedAt = Date.now();
+const healthMonitor = new HealthMonitor({ startedAt: serverStartedAt });
+const clientErrors = new ClientErrorLog();
 function requestAddress(request) {
   return String(request.ip || request.socket.remoteAddress || "inconnu");
 }
@@ -2232,6 +2248,7 @@ const identifierThrottle = createLoginThrottle({ limit: 5 });
 const signupThrottle = createLoginThrottle({ limit: 5, windowMs: 60 * 60 * 1000 });
 const nativeWebSocketTickets = new NativeWebSocketTickets();
 app.disable("x-powered-by");
+app.use(requestIdMiddleware);
 app.use(compressJson());
 // Requêtes du tunnel Noyau Connect : reconnues par leur secret local avant le contrôle d'hôte (leur Host est l'adresse publique du relais).
 app.use(relayedRequestMiddleware(noyauHome));
@@ -2758,6 +2775,21 @@ app.use("/api", async (request, response, next) => {
   } catch (error) {
     next(error);
   }
+});
+
+app.post("/api/client-log", (request, response) => {
+  const accepted = clientErrors.record(request.profile.id, request.body || {});
+  response.status(accepted ? 204 : 429).end();
+});
+app.get("/api/health", async (request, response) => {
+  if (!isAdminRequest(request)) return response.status(403).json({ error: "Réservé aux administrateurs." });
+  response.json({
+    ...healthMonitor.snapshot(),
+    writes: { json: jsonWriteStats(), stores: pendingStoreWrites() },
+    background: backgroundTasks.list(),
+    clientErrors: clientErrors.recent(),
+    lastCrash: await lastCrash(crashFile),
+  });
 });
 
 // Agent tokens are deny-by-default (agent-route-policy.js): a prompt-injected agent never reaches admin, SSH keys, plugins,
@@ -4444,9 +4476,9 @@ const sameTodoTitle = (left, right) => { const a = todoTitleKey(left); const b =
 // Tri d'une demande: le modele local decide, Noyau ecrit la tache. Vaut pour tout agent.
 function queuePromptTriage(profile, text, projectId, sessionId = null) {
     return todoTriage.enqueue(async () => {
+      // The local model timing out on every prompt: skipped while it backs off, instead of one failure per prompt.
+      if (!projectId || !backgroundTasks.ready("todo-triage")) { if (projectId) backgroundTasks.state("todo-triage").skipped += 1; return; }
       try {
-        // Sans projet, rien a ranger: les evenements d'agenda et taches perso ne nourrissent jamais le tri.
-        if (!projectId) return;
         const view = await todosView(profile);
         const rootFolder = projectId ? view.folders.find((item) => item.projectId === projectId && !item.parentId) : null;
         if (projectId && !rootFolder) throw new Error("Dossier projet introuvable.");
@@ -4458,7 +4490,10 @@ function queuePromptTriage(profile, text, projectId, sessionId = null) {
 
         const scoped = view.todos.filter((todo) => todo.projectId === projectId || todo.folderId === rootFolder.id || candidateFolders.some((cf) => cf.id === todo.folderId));
 
-        const verdict = await todoTriage.triage(text, scoped, candidateFolders);
+        let verdict;
+        try { verdict = await todoTriage.triage(text, scoped, candidateFolders); }
+        catch (error) { backgroundTasks.fail("todo-triage", error); return; }
+        backgroundTasks.succeed("todo-triage");
         if (!verdict.follow) return;
         // Meme titre qu'une tache ouverte du projet: on commente celle-ci, jamais de doublon a chaque passage.
         if (!verdict.duplicate && verdict.title) {
@@ -9233,14 +9268,14 @@ sockets.on("connection", (websocket, request) => {
   };
   const scroller = new TerminalScroller({ run: (args) => tmux.run(args), target: request.sessionId, onState: (state) => reply({ type: "scroll-state", ...state }) });
   let keyQueue = tmux.run(["send-keys", "-X", "-t", request.sessionId, "cancel"]).catch(() => {});
-  const terminal = pty.spawn(tmux.binary, ["-u", ...tmux.socketArgs(), "attach-session", "-t", `=${request.sessionId}`], {
+  const terminal = terminalPtys.track(pty.spawn(tmux.binary, ["-u", ...tmux.socketArgs(), "attach-session", "-t", `=${request.sessionId}`], {
     name: "xterm-256color",
     cols: initialCols,
     rows: initialRows,
     cwd: workspaceRoot,
     // The attach client hands update-environment variables to the session: the allowlist, never Noyau's environment.
     env: { ...tmux.clientEnv(), TERM: "xterm-256color", COLORTERM: "truecolor" },
-  });
+  }));
   terminal.onData(pumpTerminalOutput(websocket, terminal));
   terminal.onExit(({ exitCode }) => {
     if (websocket.readyState === websocket.OPEN) websocket.send(JSON.stringify({ type: "exit", exitCode }));

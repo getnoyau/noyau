@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { parseCommand } from "./voice-commands.js";
+import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 import { parseDictation } from "./dictation-commands.js";
 
 // Vosk model per recognition language (scripts/voice-install.sh, NOYAU_VOICE_LANGS). French is the base install.
@@ -86,7 +87,7 @@ export class VoiceService {
   // A legacy flat file has no author: it goes to the primary profile.
   async loadAliases() {
     try {
-      const parsed = JSON.parse(await fs.readFile(this.aliasFile, "utf8"));
+      const parsed = await readJsonFile(this.aliasFile, {});
       const valid = parsed && typeof parsed === "object" && !Array.isArray(parsed);
       this.aliases = !valid ? { profiles: {} }
         : parsed.profiles && typeof parsed.profiles === "object" ? { profiles: parsed.profiles }
@@ -111,8 +112,7 @@ export class VoiceService {
     const current = new Set(own[name] || []);
     current.add(spoken);
     this.aliases = { profiles: { ...this.aliases.profiles, [profileId]: { ...own, [name]: [...current].slice(0, 12) } } };
-    await fs.mkdir(path.dirname(this.aliasFile), { recursive: true }).catch(() => {});
-    await fs.writeFile(this.aliasFile, JSON.stringify(this.aliases, null, 2), { encoding: "utf8", mode: 0o600 });
+    await writeJsonAtomic(this.aliasFile, this.aliases, { newline: false });
     return this.aliasesFor(profileId);
   }
 

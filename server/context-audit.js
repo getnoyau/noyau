@@ -2,6 +2,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 
 // Ce qui gonfle le contexte d'un agent Claude avant meme sa premiere phrase: les plugins,
 // leurs skills et les serveurs MCP charges pour ce dossier. On mesure ce qui sert vraiment,
@@ -356,7 +357,8 @@ export class ContextAudit {
     const chosen = catalog.filter((item) => ids.includes(item.id));
     if (!chosen.length) throw new Error("Aucune optimisation sélectionnée.");
     const file = this.settingsFile(cwd, target);
-    const current = await this.readJson(file, {}) || {};
+    // A damaged settings file is refused, not replaced by one holding only our keys.
+    const current = await readJsonFile(file, {}, { onCorrupt: "throw" }) || {};
     const next = {
       ...current,
       enabledPlugins: { ...(current.enabledPlugins || {}) },
@@ -385,14 +387,13 @@ export class ContextAudit {
       },
     };
 
-    await fs.mkdir(path.dirname(file), { recursive: true });
-    await fs.writeFile(file, `${JSON.stringify(next, null, 2)}\n`, "utf8");
+    await writeJsonAtomic(file, next, { mode: 0o644 });
     return { applied: next.noyauOptimization.applied, savedTokens: chosen.reduce((total, item) => total + item.savedTokens, 0) };
   }
 
   async revert(cwd, target = null) {
     const file = this.settingsFile(cwd, target);
-    const current = await this.readJson(file, null);
+    const current = await readJsonFile(file, null, { onCorrupt: "throw" });
     if (!current?.noyauOptimization) throw new Error("Aucune optimisation à annuler.");
     const previous = current.noyauOptimization.previous || {};
     const next = { ...current };
@@ -402,7 +403,7 @@ export class ContextAudit {
       else delete next[key];
     }
     // Un fichier vide reste un fichier: l'agent le chargerait pour rien au demarrage.
-    if (Object.keys(next).length) await fs.writeFile(file, `${JSON.stringify(next, null, 2)}\n`, "utf8");
+    if (Object.keys(next).length) await writeJsonAtomic(file, next, { mode: 0o644 });
     else await fs.rm(file, { force: true });
     return { reverted: current.noyauOptimization.applied || [] };
   }

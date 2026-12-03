@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import crypto from "node:crypto";
+import { writeFileSync, mkdirSync } from "node:fs";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { monitorEventLoopDelay } from "node:perf_hooks";
+
+const REQUEST_ID = /^[A-Za-z0-9_.:-]{6,64}$/;
+
+// Every request carries an id, echoed as X-Request-Id and printed with its error lines.
+export function requestIdMiddleware(request, response, next) {
+  const given = String(request.headers["x-request-id"] || "");
+  request.id = REQUEST_ID.test(given) ? given : crypto.randomBytes(6).toString("hex");
+  response.setHeader("X-Request-Id", request.id);
+  next();
+}
+
+// Background jobs that fail in a loop: exponential backoff, one journal line when it starts failing, then
+// only at 2, 4, 8… consecutive failures, and one when it recovers. Their state is shown to admins.
+export class BackgroundTasks {
+  constructor({ now = () => Date.now(), log = console, baseMs = 60_000, maxMs = 60 * 60_000 } = {}) {
+    Object.assign(this, { now, log, baseMs, maxMs });
+    this.tasks = new Map();
+  }
+
+  // options: label (journal and admin screen), baseMs/maxMs (backoff bounds for this task).
+  state(name, options = {}) {
+    if (!this.tasks.has(name)) this.tasks.set(name, { name, label: name, runs: 0, failures: 0, skipped: 0, lastOkAt: null, lastFailureAt: null, lastError: null, nextAttemptAt: null });
+    const task = this.tasks.get(name);
+    if (options.label) task.label = options.label;
+    if (options.baseMs || options.maxMs) task.backoff = { baseMs: options.baseMs || this.baseMs, maxMs: options.maxMs || this.maxMs };
+    return task;
+  }
+
+  define(name, options) { this.state(name, options); return this; }
+
+  ready(name) {
+    const task = this.tasks.get(name);
+    return !task?.nextAttemptAt || this.now() >= task.nextAttemptAt;
+  }
+
+  succeed(name) {
+    const task = this.state(name);
+    if (task.failures) this.log.warn?.(`[${task.label}] reprise après ${task.failures} échec(s).`);
+    Object.assign(task, { runs: task.runs + 1, failures: 0, lastOkAt: new Date(this.now()).toISOString(), lastError: null, nextAttemptAt: null });
+  }
+
+  fail(name, error) {
+    const task = this.state(name);
+    task.runs += 1;
+    task.failures += 1;
+    const message = String(error?.message || error).slice(0, 300);
+    const { baseMs, maxMs } = task.backoff || this;
+    const delay = Math.min(maxMs, baseMs * 2 ** (task.failures - 1));
+    Object.assign(task, { lastFailureAt: new Date(this.now()).toISOString(), lastError: message, nextAttemptAt: this.now() + delay });
+    if ((task.failures & (task.failures - 1)) === 0) {
+      const again = task.failures > 1 ? ` (${task.failures} échecs de suite)` : "";
+      this.log.warn?.(`[${task.label}] ${message}${again} : nouvel essai dans ${Math.round(delay / 1000)} s.`);
+    }
+  }
+
+  // Skipped while backing off; never throws, so callers on timers need no catch of their own.
+  async run(name, fn, options = {}) {
+    const task = this.state(name, options);
+    if (!this.ready(name)) { task.skipped += 1; return undefined; }
+    try {
+      const result = await fn();
+      this.succeed(name);
+      return result;
+    } catch (error) {
+      this.fail(name, error);
+      return undefined;
+    }
+  }
+
+  list() {
+    return [...this.tasks.values()].map(({ backoff: _backoff, ...task }) => ({ ...task, nextAttemptAt: task.nextAttemptAt ? new Date(task.nextAttemptAt).toISOString() : null }));
+  }
+}
+
+const clip = (value, size) => String(value ?? "").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").slice(0, size);
+
+// Errors caught by the client's error boundaries: a short ring for /api/health, a capped rate per account.
+export class ClientErrorLog {
+  constructor({ log = console, now = () => Date.now(), keep = 50, perWindow = 20, windowMs = 10 * 60_000 } = {}) {
+    Object.assign(this, { log, now, keep, perWindow, windowMs });
+    this.entries = [];
+    this.total = 0;
+    this.counters = new Map();
+  }
+
+  record(profileId, body = {}) {
+    const time = this.now();
+    const counter = this.counters.get(profileId);
+    const current = counter && time - counter.since < this.windowMs ? counter : { since: time, count: 0 };
+    current.count += 1;
+    this.counters.set(profileId, current);
+    if (current.count > this.perWindow) return false;
+    const entry = {
+      at: new Date(time).toISOString(),
+      profileId: clip(profileId, 80),
+      boundary: clip(body.boundary, 40),
+      message: clip(body.message, 500),
+      stack: clip(body.stack, 4000),
+      componentStack: clip(body.componentStack, 2000),
+      view: clip(body.view, 80),
+      version: clip(body.version, 40),
+      userAgent: clip(body.userAgent, 200),
+    };
+    this.total += 1;
+    this.entries = [...this.entries, entry].slice(-this.keep);
+    const firstFrame = entry.stack.split("\n").find((line) => /\bat\b|@/.test(line))?.trim() || "";
+    this.log.error?.(`[client] ${entry.boundary || "erreur"} ${entry.view ? `(${entry.view}) ` : ""}${entry.message}${firstFrame ? ` — ${firstFrame.slice(0, 200)}` : ""} [${entry.version || "?"}]`);
+    return true;
+  }
+
+  recent() { return { total: this.total, recent: this.entries.slice(-10).reverse() }; }
+}
+
+// Written synchronously from the exception monitor: Node's default handler still prints the stack and exits.
+export function recordCrash(file, error, now = new Date()) {
+  try {
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, `${JSON.stringify({ at: now.toISOString(), message: clip(error?.message || error, 500), stack: clip(error?.stack, 4000) })}\n`, { mode: 0o600 });
+  } catch { /* the crash itself matters more */ }
+}
+
+export async function lastCrash(file) {
+  return fs.readFile(file, "utf8").then((text) => { const value = JSON.parse(text); return { at: value.at, message: value.message }; }, () => null);
+}
+
+const ms = (nanoseconds) => Math.round((nanoseconds / 1e6) * 10) / 10;
+
+export class HealthMonitor {
+  constructor({ startedAt = Date.now(), resolution = 20 } = {}) {
+    this.startedAt = startedAt;
+    this.delay = monitorEventLoopDelay({ resolution });
+    this.delay.enable();
+    // The histogram covers the last few minutes, not the whole uptime: one bad hour must not mask recovery.
+    this.window = setInterval(() => { this.previous = this.read(); this.delay.reset(); }, 5 * 60_000);
+    this.window.unref?.();
+    this.previous = null;
+  }
+
+  read() {
+    const { delay } = this;
+    return delay.count ? { p50: ms(delay.percentile(50)), p99: ms(delay.percentile(99)), max: ms(delay.max), mean: ms(delay.mean) } : null;
+  }
+
+  snapshot() {
+    const memory = process.memoryUsage();
+    return {
+      uptimeSeconds: Math.round(process.uptime()),
+      startedAt: new Date(this.startedAt).toISOString(),
+      eventLoopDelayMs: this.read() || this.previous,
+      memory: { rss: memory.rss, heapUsed: memory.heapUsed, heapTotal: memory.heapTotal, external: memory.external },
+      pid: process.pid,
+      node: process.version,
+    };
+  }
+
+  stop() { clearInterval(this.window); this.delay.disable(); }
+}

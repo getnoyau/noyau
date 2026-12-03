@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { createGunzip, createGzip } from "node:zlib";
+import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 
 const DAY = 86_400_000;
 const SAMPLE = 20;
@@ -140,7 +141,7 @@ export class StorageMaintenance {
 
   async load() {
     if (this.state) return this.state;
-    const saved = await fs.readFile(this.settingsFile, "utf8").then(JSON.parse).catch(() => ({}));
+    const saved = (await readJsonFile(this.settingsFile, {}).catch(() => ({}))) || {};
     const base = defaultSettings();
     const merge = (defaults, stored = {}) => Object.fromEntries(Object.entries(defaults).map(([key, value]) => [key, { ...value, ...(stored?.[key] || {}) }]));
     this.state = {
@@ -155,10 +156,7 @@ export class StorageMaintenance {
 
   async save() {
     const { profileDefaults, ...state } = this.state;
-    await fs.mkdir(path.dirname(this.settingsFile), { recursive: true, mode: 0o700 });
-    const temporary = `${this.settingsFile}.tmp-${process.pid}`;
-    await fs.writeFile(temporary, JSON.stringify(state, null, 2), { mode: 0o600 });
-    await fs.rename(temporary, this.settingsFile);
+    await writeJsonAtomic(this.settingsFile, state, { newline: false, dirMode: 0o700 });
   }
 
   profileSettings(profileId) {

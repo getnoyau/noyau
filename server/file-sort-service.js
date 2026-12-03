@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 
 // Tri des fichiers partagés: un agent met à la corbeille (restaurable 30 j), jamais d'effacement direct.
 // Etat par projet dans <dataDir>/project-files-sort/<projet>.json, corbeille dans <dataDir>/project-files-trash/<projet>/.
@@ -29,10 +30,7 @@ function sha256(file) {
 }
 
 async function writeJson(file, value) {
-  await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
-  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-  await fs.writeFile(tmp, JSON.stringify(value, null, 2), { mode: 0o600 });
-  await fs.rename(tmp, file);
+  await writeJsonAtomic(file, value, { newline: false, dirMode: 0o700 });
 }
 
 const emptyState = () => ({ status: "idle", agentId: null, startedAt: null, finishedAt: null, summary: "", deleted: [], kept: [], founder: {}, trash: [] });
@@ -55,7 +53,7 @@ export class FileSortService {
   }
 
   async read(projectId) {
-    const raw = await fs.readFile(this.project(projectId).state, "utf8").then(JSON.parse).catch(() => null);
+    const raw = await readJsonFile(this.project(projectId).state, null).catch(() => null);
     return { ...emptyState(), ...(raw && typeof raw === "object" ? raw : {}) };
   }
 
