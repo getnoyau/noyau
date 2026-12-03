@@ -58,18 +58,26 @@ export async function startServer(t, { prepare, env: extraEnv = {} } = {}) {
     "atlas-agent": { profileId: "alex", projectId: ATLAS, name: "Atlas agent", assistant: "claude", cwd: dir },
     "alex-agent": { profileId: "alex", name: "Agent perso", assistant: "claude", cwd: dir },
   }));
-  if (prepare) await prepare({ dir, data });
-  // Free ports are only reserved until closed: a parallel test can take one first, so a server that cannot listen is restarted on new ports.
   let port, env, child, stderr, master;
-  for (let attempt = 0; ; attempt += 1) {
-    port = await freePort();
-    env = { PATH: process.env.PATH, HOME: path.join(dir, "home"), TMUX_TMPDIR: path.join(dir, "tmux"), NOYAU_DATA_DIR: data, PORT: String(port), NOYAU_HTTPS_PORT: String(await freePort()), HOST: "127.0.0.1", NODE_ENV: "test", ...extraEnv };
-    child = spawn(process.execPath, ["server/index.js"], { cwd: root, env, stdio: ["ignore", "ignore", "pipe"] });
-    stderr = "";
-    child.stderr.on("data", (chunk) => { stderr += chunk; });
-    master = await ready(child, port, data, () => stderr);
-    if (master) break;
-    if (attempt >= 2 || !/EADDRINUSE/.test(stderr)) throw new Error(`server exited: ${stderr.slice(-800)}`);
+  // A server that never starts registers no cleanup below, so its folder is removed here.
+  try {
+    if (prepare) await prepare({ dir, data });
+    // Free ports are only reserved until closed: a parallel test can take one first, so a server that cannot listen is restarted on new ports.
+    for (let attempt = 0; ; attempt += 1) {
+      port = await freePort();
+      env = { PATH: process.env.PATH, HOME: path.join(dir, "home"), TMUX_TMPDIR: path.join(dir, "tmux"), NOYAU_DATA_DIR: data, PORT: String(port), NOYAU_HTTPS_PORT: String(await freePort()), HOST: "127.0.0.1", NODE_ENV: "test", ...extraEnv };
+      child = spawn(process.execPath, ["server/index.js"], { cwd: root, env, stdio: ["ignore", "ignore", "pipe"] });
+      stderr = "";
+      child.stderr.on("data", (chunk) => { stderr += chunk; });
+      master = await ready(child, port, data, () => stderr);
+      if (master) break;
+      if (attempt >= 2 || !/EADDRINUSE/.test(stderr)) throw new Error(`server exited: ${stderr.slice(-800)}`);
+    }
+  } catch (error) {
+    if (child && child.exitCode === null) { const exited = new Promise((resolve) => child.once("exit", resolve)); child.kill(); await exited; }
+    if (env) spawnSync("tmux", ["kill-server"], { env });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    throw error;
   }
   const server = child, serverEnv = env;
   t.after(async () => { const exited = server.exitCode === null ? new Promise((resolve) => server.once("exit", resolve)) : null; server.kill(); await exited; spawnSync("tmux", ["kill-server"], { env: serverEnv }); await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); });
