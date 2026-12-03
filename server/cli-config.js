@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // `noyau config` : lit et modifie <data>/server.json, vérifie les ports, puis relance le service s'il existe.
 import fs from "node:fs/promises";
-import { readServerConfig, resolveServerConfig, writeServerConfig, normalizeKey, parseServerValue, portFree, suggestPort, SERVER_KEYS } from "./server-config.js";
+import { migrateListenHost, readServerConfig, resolveServerConfig, writeServerConfig, normalizeKey, parseServerValue, portFree, suggestPort, SERVER_KEYS } from "./server-config.js";
 
 const label = (key) => key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
 const show = (value) => (value === "" ? "(vide)" : String(value));
 
 export async function runConfig({ args, dataDir, appDir, implementation, probe = async () => null, log = console.log, env = process.env, isFree = portFree, restart = null, noRestart = false }) {
   const [action = "list", key, ...rest] = args;
+  // stderr: install.sh reads `config get host` from stdout.
+  await migrateListenHost(dataDir, { env, log: (line) => console.error(line) });
   const effective = async () => resolveServerConfig({ file: await readServerConfig(dataDir), env });
 
   if (action === "list" || action === "show") {

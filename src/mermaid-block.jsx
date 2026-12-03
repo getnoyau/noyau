@@ -8,7 +8,7 @@ import "./mermaid-block.css";
 const RENDER_DELAY_MS = 250;
 let loader = null;
 let sequence = 0;
-const loadMermaid = () => (loader ||= import("mermaid").then((module) => module.default));
+const loadMermaid = () => (loader ||= Promise.all([import("mermaid"), import("./mermaid-sanitize.js")]).then(([mermaid, sanitizer]) => ({ mermaid: mermaid.default, sanitizeSvg: sanitizer.sanitizeSvg })));
 // Palette de la charte : surfaces neutres, un seul accent vert.
 const PALETTE = {
   dark: { darkMode: true, background: "transparent", primaryColor: "#18201b", primaryBorderColor: "#4ade80", primaryTextColor: "#e6ede7", secondaryColor: "#1f2722", secondaryBorderColor: "#5b6b5f", secondaryTextColor: "#e6ede7", tertiaryColor: "#141a16", tertiaryBorderColor: "#3a463d", lineColor: "#8b978d", textColor: "#e6ede7", edgeLabelBackground: "#0f1311", clusterBkg: "#121714", clusterBorder: "#3a463d", noteBkgColor: "#1f2722", noteBorderColor: "#5b6b5f", noteTextColor: "#e6ede7", actorBkg: "#18201b", actorBorder: "#4ade80", actorTextColor: "#e6ede7", signalColor: "#c7d0c9", signalTextColor: "#e6ede7" },
@@ -17,7 +17,7 @@ const PALETTE = {
 const isLight = () => typeof document !== "undefined" && document.documentElement.dataset.theme === "light";
 
 export async function renderMermaid(source, light = isLight()) {
-  const mermaid = await loadMermaid();
+  const { mermaid, sanitizeSvg } = await loadMermaid();
   mermaid.initialize({
     startOnLoad: false,
     securityLevel: "strict",
@@ -28,7 +28,9 @@ export async function renderMermaid(source, light = isLight()) {
   });
   sequence += 1;
   const { svg } = await mermaid.render(`ny-mermaid-${sequence}`, source);
-  return svg;
+  const clean = sanitizeSvg(svg);
+  if (!clean) throw new Error(tr("syntaxe Mermaid invalide"));
+  return clean;
 }
 
 // Diagramme Mermaid d'une réponse : rendu à la demande, code toujours accessible, repli lisible si la syntaxe est fausse.

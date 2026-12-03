@@ -29,12 +29,15 @@ Options de `install.sh` : `--dry-run`, `--prefix <dir>`, `--repo <url>`, `--ref 
 |---|---|---|---|---|
 | Port (HTTP et HTTPS sur le même port) | 4242 | `--port` | `NOYAU_PORT` ou `PORT` | `port` |
 | Port HTTPS dédié (téléphone, VPN) | 4243 | `--https-port` | `NOYAU_HTTPS_PORT` | `https-port` |
-| Adresse d'écoute | 0.0.0.0 (réseau local) | `--host` | `NOYAU_HOST` ou `HOST` | `host` |
+| Adresse d'écoute | 127.0.0.1 (cette machine) ; 0.0.0.0 conservé par une installation existante | `--host` | `NOYAU_HOST` ou `HOST` | `host` |
 | Derrière un reverse proxy | non | `--behind-proxy` | `NOYAU_BEHIND_PROXY` | `behind-proxy` |
 | URL publique | vide | `--public-url` | `NOYAU_PUBLIC_URL` | `public-url` |
 | Proxys de confiance | loopback | | `NOYAU_TRUST_PROXY` | `trust-proxy` |
 
 - `--advanced` pose ces questions pendant l'installation.
+- Depuis 0.288, une nouvelle installation n'écoute que `127.0.0.1`. Pour le téléphone sur le Wi-Fi, un VPN ou un autre ordinateur : Administration > Accès extérieur > « Ouvrir au réseau local » (ou le choix d'un mode Réseau local, VPN ou HTTPS intégré), le bouton de Réglages > Connecter un téléphone pour un administrateur, ou `noyau config set host 0.0.0.0`. Redémarrage nécessaire.
+- Installation existante : au premier démarrage, `noyau config` ou `noyau service install` de la nouvelle version, une instance qui a déjà servi (`instance-id`, `profiles.json`, `login-sessions.json` ou `tls/` dans les données) et dont l'adresse n'était ni réglée ni fixée par variable garde `0.0.0.0`, écrit dans `server.json` (trace : `listen-host-migration.json`). Téléphones jumelés, accès LAN et VPN continuent de fonctionner. Derrière un proxy, rien ne change (`127.0.0.1`). Passer ensuite en tunnel ou reverse proxy rend l'écoute à `127.0.0.1` ; une adresse choisie par l'admin n'est jamais modifiée.
+- Docker : l'image lance `--host 0.0.0.0` dans le conteneur (obligatoire pour la publication de ports) ; l'exposition sur l'hôte se règle avec `NOYAU_BIND` dans `docker-compose.yml` (ex. `NOYAU_BIND=127.0.0.1`).
 - Si le port choisi est déjà pris par un autre programme, l'installeur propose le suivant libre (sans terminal : il le prend et le signale).
 - Les réglages vivent dans `~/.noyau/data/server.json`. Une variable d'environnement l'emporte sur le fichier.
 - Les changer ensuite :

@@ -7742,5 +7742,11 @@
   "IA de Noyau": "IA de Noyau",
   "Le plugin peut envoyer du texte au modèle, au nom du compte qui l'utilise.": "El plugin puede enviar texto al modelo, en nombre de la cuenta que lo usa.",
   "Coupée : le plugin reste installé, ses appels à l'IA sont refusés.": "Desactivada: el plugin sigue instalado, sus llamadas a la IA se rechazan.",
-  "IA pour {0}": "IA para {0}"
+  "IA pour {0}": "IA para {0}",
+  "Noyau écoute sur le réseau : appareils du Wi-Fi et VPN peuvent le joindre.": "Noyau escucha en la red: los dispositivos de la Wi-Fi y la VPN pueden acceder.",
+  "Noyau n'écoute que cet ordinateur : téléphone, autres ordinateurs et VPN ne peuvent pas le joindre.": "Noyau solo escucha en este ordenador: el teléfono, otros ordenadores y la VPN no pueden acceder.",
+  "Limiter à cet ordinateur": "Limitar a este ordenador",
+  "Ouvrir au réseau local": "Abrir a la red local",
+  "Noyau n'écoute que cet ordinateur : le téléphone ne peut pas le trouver sur le Wi-Fi.": "Noyau solo escucha en este ordenador: el teléfono no puede encontrarlo en la Wi-Fi.",
+  "Demande à un administrateur d'ouvrir Noyau au réseau local.": "Pide a un administrador que abra Noyau a la red local."
 }

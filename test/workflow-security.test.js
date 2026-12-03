@@ -13,3 +13,10 @@ test("external GitHub actions are pinned to immutable commits", async () => {
     }
   }
 });
+
+test("desktop builds install dependencies without lifecycle scripts", async () => {
+  const text = await readFile(new URL("../.github/workflows/desktop.yml", import.meta.url), "utf8");
+  const installs = [...text.matchAll(/^\s*run:\s*(npm (?:ci|install)\b.*)$/gm)].map(([, line]) => line);
+  assert.ok(installs.length > 0);
+  for (const line of installs) assert.match(line, /--ignore-scripts/, line);
+});

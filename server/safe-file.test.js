@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { openConfined, safeContentType, sandboxedPolicy, writeConfined } from "./safe-file.js";
+import { openConfined, safeContentType, sandboxedPolicy, writeConfined, writeRaceHooks } from "./safe-file.js";
 
 async function setup(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-safe-file-"));
@@ -33,6 +33,61 @@ test("writeConfined creates, overwrites, and refuses links, folders swapped for 
   assert.equal(await writeConfined(path.join(inside, "hard"), [inside], Buffer.from("x")), false);
   execFileSync("mkfifo", [path.join(inside, "fifo")]);
   assert.equal(await writeConfined(path.join(inside, "fifo"), [inside], Buffer.from("x")), false);
+  assert.equal(await fs.readFile(path.join(outside, "secret"), "utf8"), "SECRET");
+});
+
+test("writeConfined: a parent swapped for a link after the check leaves no file outside", async (t) => {
+  const { inside, outside } = await setup(t);
+  const parent = path.join(inside, "box");
+  await fs.mkdir(parent);
+  t.after(() => { writeRaceHooks.afterParentCheck = null; });
+  writeRaceHooks.afterParentCheck = async () => { await fs.rename(parent, path.join(inside, "box-moved")); await fs.symlink(outside, parent); };
+  assert.equal(await writeConfined(path.join(parent, "planted"), [inside], Buffer.from("x")), false);
+  assert.deepEqual(await fs.readdir(outside), ["secret"]);
+  assert.deepEqual(await fs.readdir(path.join(inside, "box-moved")), []);
+});
+
+test("writeConfined: a parent replaced by another folder of the root is refused and the created file removed", async (t) => {
+  const { inside } = await setup(t);
+  const parent = path.join(inside, "box");
+  await fs.mkdir(parent);
+  t.after(() => { writeRaceHooks.afterParentCheck = null; });
+  writeRaceHooks.afterParentCheck = async () => { await fs.rename(parent, path.join(inside, "old")); await fs.mkdir(parent); };
+  assert.equal(await writeConfined(path.join(parent, "new.txt"), [inside], Buffer.from("x")), false);
+  assert.deepEqual(await fs.readdir(parent), []);
+  assert.deepEqual(await fs.readdir(path.join(inside, "old")), []);
+});
+
+test("writeConfined: a parent moved outside the root after the check keeps no file", async (t) => {
+  const { inside, outside } = await setup(t);
+  const parent = path.join(inside, "box");
+  await fs.mkdir(parent);
+  t.after(() => { writeRaceHooks.afterParentCheck = null; });
+  writeRaceHooks.afterParentCheck = async () => { await fs.rename(parent, path.join(outside, "box")); };
+  assert.equal(await writeConfined(path.join(parent, "new.txt"), [inside], Buffer.from("x")), false);
+  assert.deepEqual(await fs.readdir(path.join(outside, "box")).catch(() => []), []);
+});
+
+// Relies on /proc/self/fd to pin the parent; elsewhere a double swap can still leave an empty file.
+test("writeConfined: concurrent swaps of the parent never write or leave a file outside", { skip: process.platform !== "linux" }, async (t) => {
+  const { inside, outside } = await setup(t);
+  const parent = path.join(inside, "box"), real = path.join(inside, "box-real");
+  await fs.mkdir(real);
+  await fs.symlink(real, parent);
+  let running = true;
+  // Flips the parent between a folder of the root and a link to the outside while writes go on.
+  const swapper = (async () => {
+    for (let flip = 0; running; flip++) {
+      const tmp = path.join(inside, `swap-${flip}`);
+      await fs.symlink(flip % 2 ? real : outside, tmp);
+      await fs.rename(tmp, parent);
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+  })();
+  try {
+    for (let index = 0; index < 300; index++) await writeConfined(path.join(parent, `f${index}`), [inside], Buffer.from("payload"));
+  } finally { running = false; await swapper; }
+  assert.deepEqual(await fs.readdir(outside), ["secret"]);
   assert.equal(await fs.readFile(path.join(outside, "secret"), "utf8"), "SECRET");
 });
 

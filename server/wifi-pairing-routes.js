@@ -48,8 +48,9 @@ export function registerWifiPairingPublicRoutes(app, { pairing, address, availab
   });
 }
 
-export function registerWifiPairingRoutes(app, { pairing, isAdmin, settings, phoneLink, discoveryState }) {
-  const status = async (request) => ({ ...pairing.status(request.profile.id), link: await phoneLink(request) });
+export function registerWifiPairingRoutes(app, { pairing, isAdmin, settings, phoneLink, discoveryState, listen = async () => null }) {
+  // listen tells the assistant when Noyau only answers this machine, and admin whether it may open it from there.
+  const status = async (request) => ({ ...pairing.status(request.profile.id), link: await phoneLink(request), listen: await listen(), admin: Boolean(isAdmin(request)) });
   app.get("/api/pairing/window", async (request, response, next) => {
     try { response.set("Cache-Control", "no-store").json(await status(request)); } catch (error) { next(error); }
   });

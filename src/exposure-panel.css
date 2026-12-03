@@ -121,3 +121,11 @@
 .xp .xp-wifi .ny-switch.ny-switch.on::after { transform: translateX(14px); }
 .xp .xp-wifi .ny-switch.ny-switch:disabled { opacity: .55; cursor: default; }
 .xp .xp-wifi .ny-switch.ny-switch:focus-visible { outline: 2px solid var(--ny-accent); outline-offset: 2px; }
+.xp-listen { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 12px 14px; border: 1px solid var(--ny-border); border-left: 3px solid var(--ny-warning, var(--ny-accent)); border-radius: var(--ny-radius-lg); background: var(--ny-surface-raised, var(--ny-surface)); }
+.xp-listen.open { border-left-color: var(--ny-success, var(--ny-accent)); }
+.xp-listen > .xp-note { flex: 1 1 260px; margin: 0; }
+.xp .xp-listen .xp-secondary { min-height: 36px; padding: 0 14px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface); color: var(--ny-text); font: inherit; font-size: var(--ny-text-sm); font-weight: var(--ny-weight-strong, 600); }
+.xp-listen > .xp-error { flex-basis: 100%; margin: 0; }
+@media (max-width: 640px) {
+  .xp-listen > button { width: 100%; min-height: 44px; }
+}

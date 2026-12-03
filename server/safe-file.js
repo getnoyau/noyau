@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { constants } from "node:fs";
+import { constants, existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -38,21 +38,69 @@ export async function openConfined(file, roots, options = {}) {
   }
 }
 
+// Test seam for the creation race: runs between the parent check and the create (never set in production).
+export const writeRaceHooks = { afterParentCheck: null };
+
+const sameNode = (a, b) => Boolean(a && b) && a.dev === b.dev && a.ino === b.ino;
+const insideAny = (realRoots, dir) => realRoots.some((root) => root && (root === dir || inside(root, dir)));
+// Linux: /proc/self/fd/<dir fd>/<name> resolves through the opened directory itself, like openat(2), whatever is renamed meanwhile.
+const PINNED_DIRS = process.platform === "linux" && existsSync("/proc/self/fd");
+
+// Removes the file this call created when a check failed after the create, but only while the name still points at it.
+async function removeCreated(at, stat) {
+  const now = await fs.lstat(at).catch(() => null);
+  if (stat && sameNode(now, stat)) await fs.unlink(at).catch(() => {});
+}
+
+// Creates `name` with O_EXCL|O_NOFOLLOW inside the checked parent. On Linux the parent is held open and the file created
+// through that descriptor, so a parent swapped for a link never moves the create outside; elsewhere the parent inode is
+// rechecked after the open. Returns { handle, at, confirm, release } or null.
+async function createInParent(file, realRoots, mode) {
+  const parent = await fs.realpath(path.dirname(file)).catch(() => null);
+  if (!parent || !insideAny(realRoots, parent)) return null;
+  const name = path.basename(file);
+  const flags = constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | NOFOLLOW;
+  if (PINNED_DIRS) {
+    const dir = await fs.open(parent, constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | (constants.O_NOFOLLOW ?? 0)).catch(() => null);
+    if (!dir) return null;
+    const pinned = `/proc/self/fd/${dir.fd}`;
+    const stillInside = async () => insideAny(realRoots, await fs.realpath(pinned).catch(() => ""));
+    const release = () => dir.close().catch(() => {});
+    if (!(await stillInside())) { await release(); return null; }
+    await writeRaceHooks.afterParentCheck?.(file);
+    const handle = await fs.open(path.join(pinned, name), flags, mode).catch(() => null);
+    if (!handle) { await release(); return null; }
+    return { handle, at: path.join(pinned, name), confirm: stillInside, release };
+  }
+  const parentStat = await fs.stat(parent).catch(() => null);
+  if (!parentStat?.isDirectory()) return null;
+  await writeRaceHooks.afterParentCheck?.(file);
+  const handle = await fs.open(file, flags, mode).catch(() => null);
+  if (!handle) return null;
+  return { handle, at: file, confirm: async () => sameNode(await fs.stat(path.dirname(file)).catch(() => null), parentStat), release: async () => {} };
+}
+
 // Writes through a descriptor checked like openConfined; an existing file is truncated only once verified. false if refused.
+// A file created here and refused by a later check is removed, wherever its parent has moved.
 export async function writeConfined(file, roots, data, { mode = 0o644 } = {}) {
   let handle = await fs.open(file, constants.O_WRONLY | NOFOLLOW).catch((error) => (error.code === "ENOENT" ? null : false));
   if (handle === false) return false;
+  let created = null;
   if (!handle) {
     // Checked before creating too, so a linked parent does not leave even an empty file outside.
-    const [parent, realRoots] = await Promise.all([fs.realpath(path.dirname(file)).catch(() => null), Promise.all(roots.map((root) => fs.realpath(root).catch(() => null)))]);
-    if (!parent || !realRoots.some((root) => root && (root === parent || inside(root, parent)))) return false;
+    const realRoots = await Promise.all(roots.map((root) => fs.realpath(root).catch(() => null)));
+    created = await createInParent(file, realRoots, mode);
+    if (!created) return false;
+    handle = created.handle;
   }
-  if (!handle) handle = await fs.open(file, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | NOFOLLOW, mode).catch(() => null);
-  if (!handle) return false;
+  let stat = null;
   try {
+    stat = await handle.stat();
+    if (created && !(await created.confirm())) throw new Error("parent moved");
     await verifyConfined(handle, file, roots, { singleLink: true });
   } catch {
     await handle.close().catch(() => {});
+    if (created) { await removeCreated(created.at, stat); await created.release(); }
     return false;
   }
   try {
@@ -61,6 +109,7 @@ export async function writeConfined(file, roots, data, { mode = 0o644 } = {}) {
     return true;
   } finally {
     await handle.close().catch(() => {});
+    await created?.release();
   }
 }
 

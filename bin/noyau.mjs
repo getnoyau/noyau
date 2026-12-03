@@ -23,7 +23,7 @@ const HELP = `Usage : noyau <commande> [options]
   status                     Service + réponse du serveur
   open                       Ouvre Noyau dans le navigateur (guide Mise en route : --setup)
   config                     Réglages réseau : config set port 8080, config set https-port 8443,
-                             config set host 127.0.0.1, config set behind-proxy true, config set public-url <url>,
+                             config set host 0.0.0.0 (réseau local ; défaut 127.0.0.1), config set behind-proxy true, config set public-url <url>,
                              config set exposure <local|vpn|tunnel|proxy|direct>, config set tls-cert <fichier>
   qr                         QR code pour ouvrir Noyau sur le téléphone (réseau local, VPN ou URL publique)
   expose [status]            Mode d'accès extérieur et commande à lancer (docs/remote-access.md)
@@ -157,7 +157,8 @@ export async function main(argv = process.argv.slice(2), { log = console.log } =
   if (command === "service") {
     const service = platform.service;
     if (sub === "install") {
-      const { writeServerConfig } = await import("../server/server-config.js");
+      const { migrateListenHost, writeServerConfig } = await import("../server/server-config.js");
+      await migrateListenHost(dataOf(options), { log });
       const changes = Object.fromEntries([["port", options.port], ["httpsPort", options["https-port"]], ["host", options.host]].filter(([, value]) => value !== undefined));
       if (Object.keys(changes).length) await writeServerConfig(dataOf(options), changes);
       const result = await service.install({ appDir, nodePath: process.execPath, dataDir: dataOf(options), force: options.force });

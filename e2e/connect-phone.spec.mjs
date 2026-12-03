@@ -47,3 +47,24 @@ test("Réglages › Connecter un téléphone : refuser ferme la demande sans con
   await expect(page.getByText("Demande refusée.")).toBeVisible();
   expect(await page.evaluate(() => [window.decisions, window.paired ?? false])).toEqual([[{ pairingId: "p1", approve: false }], false]);
 });
+
+for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], [390, "light"]]) test(`Réglages › Connecter un téléphone : Noyau limité à cet ordinateur (${width}px, ${theme})`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 820 });
+  await page.goto(`/e2e/connect-phone.html?theme=${theme}&offlan=admin`);
+  const notice = page.getByTestId("connect-phone-offlan");
+  await expect(notice).toContainText("Noyau n'écoute que cet ordinateur");
+  await expect(page.getByRole("button", { name: "Connecter", exact: true })).toHaveCount(0);
+  expect(await auditUi(page, { scope: ".settings-list" })).toEqual([]);
+  await page.screenshot({ path: `.data/e2e-results/connect-phone-offlan-${width}-${theme}.png` });
+  await notice.getByRole("button", { name: "Ouvrir au réseau local" }).click();
+  await expect(notice).toContainText("noyau service restart");
+  expect(await page.evaluate(() => window.opened)).toEqual({ lan: true });
+  expect(await auditUi(page, { scope: ".settings-list" })).toEqual([]);
+});
+
+test("Réglages › Connecter un téléphone : un membre est renvoyé vers un administrateur", async ({ page }) => {
+  await page.goto("/e2e/connect-phone.html?offlan=member");
+  const notice = page.getByTestId("connect-phone-offlan");
+  await expect(notice).toContainText("Demande à un administrateur d'ouvrir Noyau au réseau local.");
+  await expect(notice.getByRole("button")).toHaveCount(0);
+});

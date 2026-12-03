@@ -36,3 +36,45 @@ for (const [name, theme, width, height] of [["bureau-sombre", "noyau", 1280, 900
     await expect(viewer).toHaveCount(0);
   });
 }
+
+const hostile = [
+  ["script", `<svg xmlns="http://www.w3.org/2000/svg"><script>window.pwned=1</script><text>ok</text></svg>`],
+  ["handlers", `<svg xmlns="http://www.w3.org/2000/svg" onload="window.pwned=1"><rect onclick="window.pwned=1" onmouseover="window.pwned=1"/><text>ok</text></svg>`],
+  ["foreignObject", `<svg xmlns="http://www.w3.org/2000/svg"><foreignObject><div xmlns="http://www.w3.org/1999/xhtml"><img src="x" onerror="window.pwned=1"><iframe srcdoc="<script>parent.pwned=1</script>"></iframe><span>ok</span></div></foreignObject></svg>`],
+  ["javascript-href", `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><a href="javascript:window.pwned=1"><text>ok</text></a><a xlink:href="javascript:window.pwned=1"><text>ok</text></a></svg>`],
+  ["animate", `<svg xmlns="http://www.w3.org/2000/svg"><a><animate attributeName="href" to="javascript:window.pwned=1"/><set attributeName="onmouseover" to="window.pwned=1"/><text>ok</text></a></svg>`],
+  ["remote", `<svg xmlns="http://www.w3.org/2000/svg"><style>@import url(https://evil.test/x.css); .a{fill:red}</style><use href="https://evil.test/s.svg#x"/><image href="https://evil.test/p.png"/><text style="background:url(https://evil.test/t)">ok</text></svg>`],
+];
+
+test("SVG Mermaid assaini avant injection", async ({ page }) => {
+  await openRich(page, { messages: [] });
+  const results = await page.evaluate(async (cases) => {
+    const { sanitizeSvg } = await import("/src/mermaid-sanitize.js");
+    return cases.map(([name, svg]) => {
+      const host = document.createElement("div");
+      host.innerHTML = sanitizeSvg(svg);
+      document.body.append(host);
+      host.querySelectorAll("*").forEach((node) => node.dispatchEvent(new MouseEvent("mouseover")));
+      const html = host.innerHTML;
+      host.remove();
+      return { name, html };
+    });
+  }, hostile);
+  for (const { name, html } of results) {
+    expect(html, name).toContain("ok");
+    expect(html, name).not.toMatch(/<script|<iframe|<img|<image|<animate|<set|\son[a-z]+=|javascript:|evil\.test|srcdoc/i);
+  }
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.pwned)).toBeUndefined();
+});
+
+test("diagramme Mermaid hostile rendu sans script", async ({ page }) => {
+  const source = ["```mermaid", "flowchart LR", "  A[\"<img src=x onerror=window.pwned=1>Début\"] --> B[\"<script>window.pwned=1</script>Fin\"]", "  click A \"javascript:window.pwned=1\"", "```"].join("\n");
+  await openRich(page, { messages: [{ direction: "out", kind: "reply", text: source, at: 1700000001000 }] });
+  const figure = page.locator(".ny-mermaid .ny-mermaid-figure svg").first();
+  await expect(figure).toBeVisible({ timeout: 15000 });
+  await figure.locator("g.node").first().click({ force: true });
+  const html = await figure.evaluate((node) => node.outerHTML);
+  expect(html).not.toMatch(/<script|<img|\son[a-z]+=|javascript:/i);
+  expect(await page.evaluate(() => window.pwned)).toBeUndefined();
+});

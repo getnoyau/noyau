@@ -27,3 +27,6 @@
   .nycp-buttons button, .nycp-wait button { min-height: 40px; }
   .nycp-code { font-size: 34px; }
 }
+.settings-page .settings-list > article.nycp-row.nycp-offlan, .nycp-offlan { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ny-space-3); }
+.nycp-offlan > .nycp-note { flex: 1 1 240px; }
+.nycp-offlan code { font-family: var(--ny-font-mono); }

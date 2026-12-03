@@ -13,10 +13,11 @@ const DEFAULTS = {
   admins: [{ name: "Camille", passkeys: 1 }],
   auth: { signup: "closed", picker: false },
   allowedHosts: [],
+  listenLan: true,
 };
 
 function config(state) {
-  return { exposure: state.mode, port: state.port, httpsPort: state.httpsPort, host: proxiedMode(state.mode) ? "127.0.0.1" : "0.0.0.0", behindProxy: proxiedMode(state.mode), publicUrl: state.publicUrl, trustProxy: "loopback", tlsCert: null, tlsKey: null };
+  return { exposure: state.mode, port: state.port, httpsPort: state.httpsPort, host: proxiedMode(state.mode) || !state.listenLan ? "127.0.0.1" : "0.0.0.0", behindProxy: proxiedMode(state.mode), publicUrl: state.publicUrl, trustProxy: "loopback", tlsCert: null, tlsKey: null };
 }
 
 function view(state, domain = "") {
@@ -30,6 +31,7 @@ function view(state, domain = "") {
     phone: { url: phone, nativeProblem: nativeUrlProblem(phone) },
     commands: exposureCommands({ config: current, domain }),
     security: securityAudit({ mode: state.mode, config: current, auth: state.auth, admins: state.admins }),
+    listen: { host: current.host, lan: current.host !== "127.0.0.1", nextLan: current.host !== "127.0.0.1", lockedByEnv: false, restartRequired: false, restartCommand: "noyau service restart" },
     hosts: { extra: state.allowedHosts, automatic: ["localhost", "noyau-demo", "noyau-demo.local", "*.localhost", "*.ts.net"], lockedByEnv: false },
   };
 }
@@ -68,6 +70,7 @@ export function createExposureDemo(overrides = {}) {
       state.allowedHosts = [...new Set(list)];
       return view(state);
     }
+    if (pathname === "/api/exposure/listen" && method === "PUT") { state.listenLan = body.lan === true; return view(state); }
     if (pathname === "/api/exposure/check" && method === "POST") return check(state, body.url || view(state).phone.url);
     return undefined;
   };

@@ -2,7 +2,7 @@
 // Routes de l'accès extérieur : sonde publique (HTTP + WebSocket) et parcours administrateur (mode, vérification).
 import { guardSocket } from "./websocket-guards.js";
 import fs from "node:fs/promises";
-import { readServerConfig, resolveServerConfig, writeServerConfig } from "./server-config.js";
+import { LAN_HOST, forgetHostMigration, hostFromMigration, listensOnLan, readServerConfig, resolveServerConfig, writeServerConfig } from "./server-config.js";
 import { parseHostList } from "./host-guard.js";
 import { EXPOSURE_MODES, PROBE_COOKIE, PROBE_PATH, checkAccess, exposureCommands, nativeUrlProblem, phoneUrl, proxiedMode, securityAudit, tailscaleServeStatus, vpnAddresses } from "./exposure.js";
 
@@ -25,6 +25,21 @@ export function registerExposureProbe(app, { instanceId }) {
     // Même attributs que le cookie de session : la vérification voit s'il traverse le proxy intact.
     response.set("Cache-Control", "no-store").set("Set-Cookie", `${PROBE_COOKIE}=1; HttpOnly; SameSite=Strict; Path=/; Max-Age=60; Secure`).json(probeView(request, instanceId));
   });
+}
+
+/** Listening address now and after the next restart; `lan` false means only this machine reaches Noyau. */
+export async function listenState({ dataDir, running, env = process.env }) {
+  const next = resolveServerConfig({ file: await readServerConfig(dataDir), env });
+  return { host: next.host, lan: listensOnLan(running.host), nextLan: listensOnLan(next.host), lockedByEnv: String(next.source.host).startsWith("env:"), restartRequired: next.host !== running.host, restartCommand: "noyau service restart" };
+}
+
+/** Opens Noyau to the local network (0.0.0.0) or back to this machine only; refused when an environment variable fixes it. */
+export async function setListenLan({ dataDir, running, env = process.env, lan }) {
+  const state = await listenState({ dataDir, running, env });
+  if (state.lockedByEnv) throw Object.assign(new Error("Adresse d'écoute fixée par une variable d'environnement (NOYAU_HOST ou HOST) : modifie-la pour changer ce réglage."), { status: 409 });
+  await writeServerConfig(dataDir, { host: lan ? LAN_HOST : "127.0.0.1" });
+  await forgetHostMigration(dataDir);
+  return listenState({ dataDir, running, env });
 }
 
 /** WebSocket de la sonde : répond l'identifiant de l'instance puis ferme. */
@@ -60,6 +75,7 @@ export function registerExposureRoutes(app, { isAdmin, dataDir, running, instanc
       tunnel: remoteState.cloudflare,
       phone: { url: phone, nativeProblem: nativeUrlProblem(phone) },
       commands: exposureCommands({ config: next, domain }),
+      listen: await listenState({ dataDir, running, env }),
       hosts: { extra: next.allowedHosts, automatic: automaticHosts(), lockedByEnv: String(next.source.allowedHosts).startsWith("env:") },
       security: securityAudit({ mode: next.exposure, config: next, ...facts }),
     };
@@ -77,6 +93,11 @@ export function registerExposureRoutes(app, { isAdmin, dataDir, running, instanc
       const body = request.body || {};
       if (!EXPOSURE_MODES.includes(body.mode)) return response.status(400).json({ error: `Mode inconnu (possibles : ${EXPOSURE_MODES.join(", ")}).` });
       const changes = { exposure: body.mode, behindProxy: proxiedMode(body.mode) };
+      const before = await effective();
+      // A proxy or tunnel is the only way in: the 0.0.0.0 kept by the upgrade goes back to the loopback default it had behind a proxy.
+      if (changes.behindProxy && await hostFromMigration(dataDir)) { changes.host = null; await forgetHostMigration(dataDir); }
+      // Picking a reachable mode is the admin opening Noyau, as the former 0.0.0.0 default did; a host chosen in server.json stays.
+      if (!changes.behindProxy && body.mode !== before.exposure && before.source.host === "default" && !listensOnLan(before.host)) changes.host = LAN_HOST;
       if (Object.hasOwn(body, "publicUrl")) changes.publicUrl = body.publicUrl || null;
       if (body.mode === "local") changes.publicUrl = null;
       if (body.mode === "direct") {
@@ -103,6 +124,19 @@ export function registerExposureRoutes(app, { isAdmin, dataDir, running, instanc
       response.json(await view());
     } catch (error) {
       if (/^Nom d'hôte/.test(error.message)) return response.status(400).json({ error: error.message, field: "allowedHosts" });
+      next(error);
+    }
+  });
+
+  app.put("/api/exposure/listen", async (request, response, next) => {
+    if (!guard(request, response)) return;
+    if (typeof request.body?.lan !== "boolean") return response.status(400).json({ error: "lan : true ou false attendu." });
+    try {
+      await setListenLan({ dataDir, running, env, lan: request.body.lan });
+      await onSaved();
+      response.json(await view());
+    } catch (error) {
+      if (error.status === 409) return response.status(409).json({ error: error.message });
       next(error);
     }
   });

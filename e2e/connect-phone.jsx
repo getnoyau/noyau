@@ -7,13 +7,17 @@ import "../src/design/touch.css";
 
 // Fake /api/pairing: the test makes a phone arrive with window.phoneArrives().
 const link = { url: "https://192.168.1.8:4243", qr: "https://192.168.1.8:4243/?pin=q1w2e3r4t5y6u7i8o9p0a1s2d3f4g5h6j7k8l9z0x1c%3D" };
-let status = { enabled: true, busy: false, window: null, request: null, link };
+// ?offlan=admin|member: Noyau listens on this machine only, as on a fresh install.
+const offlan = new URLSearchParams(location.search).get("offlan");
+const listen = { host: "127.0.0.1", lan: !offlan, nextLan: !offlan, lockedByEnv: false, restartRequired: false, restartCommand: "noyau service restart" };
+let status = { enabled: true, busy: false, window: null, request: null, link, listen, admin: offlan !== "member" };
 window.decisions = [];
 window.phoneArrives = () => { status = { ...status, request: { id: "p1", device: "Pixel 9 Pro", state: "awaiting", code: "123456", expiresAt: Date.now() + 120_000 } }; };
 const api = async (path, options = {}) => {
   const method = options.method || "GET";
   if (path === "/api/pairing/window" && method === "POST") status = { ...status, window: { expiresAt: Date.now() + 120_000 } };
   if (path === "/api/pairing/window" && method === "DELETE") status = { ...status, window: null, request: null };
+  if (path === "/api/exposure/listen") { window.opened = JSON.parse(options.body); status = { ...status, listen: { ...status.listen, nextLan: true, restartRequired: true } }; return {}; }
   if (path === "/api/pairing/decide") { window.decisions.push(JSON.parse(options.body)); status = { ...status, window: null, request: null }; return { ok: true }; }
   return status;
 };

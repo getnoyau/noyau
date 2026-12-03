@@ -85,6 +85,9 @@ export default function ConnectPhone({ api, onPaired = () => {} }) {
   if (!status) return error ? <article className="nycp-row"><p className="form-error" role="alert">{error}</p></article> : null;
   const request = status.request;
   const link = status.link?.qr || status.link?.url;
+  // Until restarted on the network, no phone on the Wi-Fi can find this computer: the code flow is hidden, the QR stays.
+  const offLan = status.listen && !status.listen.lan;
+  const openLan = () => act(async () => { await api("/api/exposure/listen", { method: "PUT", body: JSON.stringify({ lan: true }) }); await load(); });
   const waitingText = request?.state === "committed" ? tr("Un téléphone se connecte…") : tr("En attente d'un téléphone…");
 
   return <>
@@ -96,9 +99,15 @@ export default function ConnectPhone({ api, onPaired = () => {} }) {
       </div>
       <span className="nycp-buttons">
         {link && <button type="button" className="ghost" aria-expanded={showQr} onClick={() => setShowQr((value) => !value)}>{showQr ? tr("Masquer le QR") : tr("QR code")}</button>}
-        {status.enabled && !open && <button type="button" className="primary" disabled={busy || status.busy} onClick={start}>{tr("Connecter")}</button>}
+        {status.enabled && !offLan && !open && <button type="button" className="primary" disabled={busy || status.busy} onClick={start}>{tr("Connecter")}</button>}
       </span>
     </article>
+    {offLan && <article className="nycp-row nycp-offlan" data-testid="connect-phone-offlan">
+      <p className="nycp-note">{status.listen.nextLan ? <>{tr("Enregistré. Redémarre Noyau pour appliquer :")} <code>{status.listen.restartCommand}</code></> : tr("Noyau n'écoute que cet ordinateur : le téléphone ne peut pas le trouver sur le Wi-Fi.")}</p>
+      {!status.listen.nextLan && (status.admin && !status.listen.lockedByEnv
+        ? <button type="button" className="primary" disabled={busy} onClick={openLan}>{tr("Ouvrir au réseau local")}</button>
+        : <small className="nycp-note">{status.admin ? tr("Fixé par une variable d'environnement : modifie-la pour changer ce réglage.") : tr("Demande à un administrateur d'ouvrir Noyau au réseau local.")}</small>)}
+    </article>}
     {(open || showQr || done || error || status.busy) && <article className="nycp-row">
       {open && <div className="nycp-wait" role="status">
         <span className="nycp-spinner" aria-hidden="true" />

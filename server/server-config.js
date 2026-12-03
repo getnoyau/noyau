@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { parseHostList } from "./host-guard.js";
 
-export const SERVER_DEFAULTS = Object.freeze({ port: 4242, httpsPort: 4243, host: "0.0.0.0", behindProxy: false, publicUrl: "", trustProxy: "loopback", exposure: "local", tlsCert: "", tlsKey: "", allowedHosts: [] });
+export const SERVER_DEFAULTS = Object.freeze({ port: 4242, httpsPort: 4243, host: "127.0.0.1", behindProxy: false, publicUrl: "", trustProxy: "loopback", exposure: "local", tlsCert: "", tlsKey: "", allowedHosts: [] });
 export const SERVER_KEYS = Object.keys(SERVER_DEFAULTS);
 const ENV = { port: "PORT", httpsPort: "NOYAU_HTTPS_PORT", host: "HOST", behindProxy: "NOYAU_BEHIND_PROXY", publicUrl: "NOYAU_PUBLIC_URL", trustProxy: "NOYAU_TRUST_PROXY", exposure: "NOYAU_EXPOSURE", allowedHosts: "NOYAU_ALLOWED_HOSTS", tlsCert: "NOYAU_TLS_CERT_FILE", tlsKey: "NOYAU_TLS_KEY_FILE" };
 const EXPOSURES = ["local", "vpn", "tunnel", "proxy", "direct"];
@@ -19,6 +19,40 @@ const ENV_ORDER = { host: ["NOYAU_HOST", "HOST"] };
 const isMachineName = (value, hostname) => { const name = String(hostname || "").toLowerCase(), wanted = String(value).toLowerCase(); return Boolean(name) && (wanted === name || wanted === name.split(".")[0]); };
 
 export const serverConfigFile = (dataDir) => path.join(dataDir, "server.json");
+export const LAN_HOST = "0.0.0.0";
+// Before 0.288 the default was 0.0.0.0: these files prove an instance already ran with it, so its devices keep reaching it.
+const USED_INSTALL_MARKERS = ["instance-id", "profiles.json", "login-sessions.json", "tls"];
+const migrationFile = (dataDir) => path.join(dataDir, "listen-host-migration.json");
+
+const isLoopback = (host) => /^(127\.|localhost$|::1$)/i.test(String(host));
+export const listensOnLan = (host) => !isLoopback(host);
+
+/**
+ * Pins the former 0.0.0.0 default in server.json for an install that already ran, so the new loopback default
+ * never cuts off paired phones, LAN or VPN access. Fresh installs, proxied setups and explicit hosts are left alone.
+ * Returns true when it wrote server.json.
+ */
+export async function migrateListenHost(dataDir, { env = process.env, hostname = os.hostname(), log = () => {} } = {}) {
+  const file = await readServerConfig(dataDir);
+  if (file.host !== undefined || file.behindProxy) return false;
+  if (resolveServerConfig({ file, env, hostname }).source.host !== "default") return false;
+  const used = await Promise.all(USED_INSTALL_MARKERS.map((name) => fs.access(path.join(dataDir, name)).then(() => true, () => false)));
+  if (!used.some(Boolean)) return false;
+  await writeServerConfig(dataDir, { host: LAN_HOST });
+  await fs.writeFile(migrationFile(dataDir), `${JSON.stringify({ host: LAN_HOST, reason: "former default", at: new Date().toISOString() })}\n`, { mode: 0o600 });
+  log(`Adresse d'écoute : ${LAN_HOST} conservée pour cette installation existante (server.json). Pour n'écouter que cette machine : noyau config set host 127.0.0.1`);
+  return true;
+}
+
+/** True while server.json still holds the host written by migrateListenHost, not one chosen by the admin. */
+export async function hostFromMigration(dataDir) {
+  const [file, marker] = await Promise.all([readServerConfig(dataDir), fs.readFile(migrationFile(dataDir), "utf8").then(JSON.parse, () => null)]);
+  return Boolean(marker) && file.host === marker.host;
+}
+
+export async function forgetHostMigration(dataDir) {
+  await fs.rm(migrationFile(dataDir), { force: true });
+}
 
 const truthy = (value) => value === true || /^(1|true|yes|oui|on)$/i.test(String(value));
 

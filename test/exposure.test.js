@@ -12,7 +12,7 @@ import express from "express";
 import { WebSocketServer } from "ws";
 import { checkAccess, pemOf, ensureInstanceId, exposureCommands, nativeUrlProblem, parseServeStatus, phoneUrl, securityAudit, vpnAddresses } from "../server/exposure.js";
 import { probeSocket, registerExposureProbe, registerExposureRoutes } from "../server/exposure-routes.js";
-import { parseServerValue, readServerConfig, resolveServerConfig, writeServerConfig } from "../server/server-config.js";
+import { migrateListenHost, parseServerValue, readServerConfig, resolveServerConfig, writeServerConfig } from "../server/server-config.js";
 import { runExpose, formatCheck } from "../server/cli-expose.js";
 import { runConfig } from "../server/cli-config.js";
 
@@ -340,4 +340,72 @@ test("noyau expose : état du mode et vérification", async () => {
   assert.equal(code, 0);
   assert.match(output[0], /^Vérification de https:\/\/noyau\.example\.com\n {2}OK +Accès/);
   assert.match(formatCheck({ url: "u", ok: false, checks: [{ ok: false, label: "Cookies", detail: "x" }] }), /ÉCHEC[\s\S]*Accès incomplet/);
+});
+
+test("routes /api/exposure/listen : ouvrir au réseau local, revenir à cette machine, variable prioritaire", async (t) => {
+  const dir = await tmp();
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const make = (env) => {
+    const app = express();
+    app.use(express.json());
+    registerExposureRoutes(app, {
+      isAdmin: () => true, dataDir: dir, running: resolveServerConfig({ file: {}, env }), instanceId: INSTANCE, env,
+      remote: async () => ({ tailscale: { installed: false, ips: [] }, wireguard: { installed: false }, cloudflare: { installed: false } }),
+      lan: () => [], run: async () => ({ stdout: "{}" }), security: () => ({ auth: { signup: "closed" }, admins: [] }),
+    });
+    return http.createServer(app);
+  };
+  const server = make({});
+  const port = await listen(server);
+  const call = async (method, url, body) => {
+    const response = await fetch(`http://127.0.0.1:${port}${url}`, { method, headers: { "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+    return { status: response.status, body: await response.json() };
+  };
+  try {
+    const first = await call("GET", "/api/exposure");
+    assert.deepEqual([first.body.listen.host, first.body.listen.lan, first.body.listen.restartRequired], ["127.0.0.1", false, false]);
+    assert.equal((await call("PUT", "/api/exposure/listen", { lan: "oui" })).status, 400);
+    const opened = await call("PUT", "/api/exposure/listen", { lan: true });
+    assert.deepEqual([opened.body.listen.nextLan, opened.body.listen.lan, opened.body.restartRequired], [true, false, true]);
+    assert.equal((await readServerConfig(dir)).host, "0.0.0.0");
+    const closed = await call("PUT", "/api/exposure/listen", { lan: false });
+    assert.equal(closed.body.listen.nextLan, false);
+    assert.equal((await readServerConfig(dir)).host, "127.0.0.1");
+  } finally { await close(server); }
+  const locked = make({ NOYAU_HOST: "0.0.0.0" });
+  const lockedPort = await listen(locked);
+  try {
+    const response = await fetch(`http://127.0.0.1:${lockedPort}/api/exposure/listen`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ lan: false }) });
+    assert.equal(response.status, 409);
+  } finally { await close(locked); }
+});
+
+test("routes /api/exposure : choisir un mode ouvre l'écoute par défaut ; proxy annule le 0.0.0.0 hérité, jamais un choix de l'admin", async (t) => {
+  const setup = async (config, marker) => {
+    const dir = await tmp();
+    t.after(() => fs.rm(dir, { recursive: true, force: true }));
+    if (marker) { await fs.writeFile(path.join(dir, "instance-id"), "x"); await migrateListenHost(dir, { env: {} }); }
+    if (config) await writeServerConfig(dir, config);
+    const app = express();
+    app.use(express.json());
+    registerExposureRoutes(app, {
+      isAdmin: () => true, dataDir: dir, running: resolveServerConfig({ file: await readServerConfig(dir), env: {} }), instanceId: INSTANCE, env: {},
+      remote: async () => ({ tailscale: { installed: false, ips: [] }, wireguard: { installed: false }, cloudflare: { installed: false } }),
+      lan: () => [], run: async () => ({ stdout: "{}" }), security: () => ({ auth: { signup: "closed" }, admins: [] }),
+    });
+    const server = http.createServer(app);
+    const port = await listen(server);
+    t.after(() => close(server));
+    const put = async (body) => (await fetch(`http://127.0.0.1:${port}/api/exposure`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })).json();
+    return { dir, put };
+  };
+  const fresh = await setup(null, false);
+  assert.equal((await fresh.put({ mode: "vpn" })).config.host, "0.0.0.0");
+  const pinned = await setup({ host: "127.0.0.1" }, false);
+  assert.equal((await pinned.put({ mode: "vpn" })).config.host, "127.0.0.1");
+  const legacy = await setup(null, true);
+  assert.equal((await legacy.put({ mode: "proxy", publicUrl: "https://noyau.example.com" })).config.host, "127.0.0.1");
+  assert.equal((await readServerConfig(legacy.dir)).host, undefined);
+  const explicit = await setup({ host: "0.0.0.0" }, false);
+  assert.equal((await explicit.put({ mode: "proxy", publicUrl: "https://noyau.example.com" })).config.host, "0.0.0.0");
 });

@@ -41,10 +41,10 @@ import { cleanAllowedWidgets } from "../shared/home-widgets.js";
 import { claudeSignInKeys, engineSetupPending } from "./engine-setup.js";
 import { agentsStatus, remoteStatus, reachableLanAddresses, systemStatus, findBinary } from "./setup-status.js";
 import { registerEngineInstallRoutes } from "./engine-install.js";
-import { readServerConfig, resolveServerConfig } from "./server-config.js";
+import { migrateListenHost, readServerConfig, resolveServerConfig } from "./server-config.js";
 import { registerServerConfigRoutes } from "./server-config-routes.js";
 import { createHostPolicy, hostName, loopbackPort, refuseHttp, refuseUpgrade, startHostGate } from "./host-guard.js";
-import { registerExposureProbe, registerExposureRoutes, probeSocket } from "./exposure-routes.js";
+import { listenState, registerExposureProbe, registerExposureRoutes, probeSocket } from "./exposure-routes.js";
 import { NoyauHome } from "./noyau-home.js";
 import { registerNoyauHomeRoutes, relayedRequestMiddleware } from "./noyau-home-routes.js";
 import { ensureInstanceId, phoneUrl as exposurePhoneUrl } from "./exposure.js";
@@ -284,6 +284,7 @@ process.on("uncaughtExceptionMonitor", (error, origin) => {
   recordCrash(crashFile, error);
 });
 const backgroundTasks = new BackgroundTasks();
+await migrateListenHost(dataDir, { log: (line) => console.log(line) });
 const serverConfig = resolveServerConfig({ file: await readServerConfig(dataDir) });
 // Noms ajoutés par l'admin et URL publique enregistrée : relus après chaque enregistrement, sans redémarrage.
 let extraHosts = [];
@@ -3336,6 +3337,7 @@ registerWifiPairingRoutes(app, {
     },
   },
   discoveryState: () => ({ lan: wifiOnLan(), announcing: wifiDiscovery.running }),
+  listen: () => listenState({ dataDir, running: serverConfig }),
   // The QR any account can show from its own settings; a LAN address also carries the server key pin.
   phoneLink: async () => {
     const remote = await remoteStatus().catch(() => ({}));

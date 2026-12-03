@@ -26,7 +26,7 @@ REF="${NOYAU_REF:-}"
 RELEASE_SIGNER='noyau-release namespaces="git,file,noyau-runner" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKSqXBlRvS1SpIJHlBggbRdTlGZ3vTLBBYMe2/O9SCtH'
 NVM_INSTALLER_SHA256=2d8359a64a3cb07c02389ad88ceecd43f2fa469c06104f92f98df5b6f315275f
 INSTALL_PREFIX="${NOYAU_HOME:-$HOME/.noyau}"
-# Vides = garder les réglages existants (<data>/server.json), sinon 4242 / 4243 / 0.0.0.0.
+# Vides = garder les réglages existants (<data>/server.json), sinon 4242 / 4243 / 127.0.0.1 (une installation existante garde 0.0.0.0).
 PORT="${NOYAU_PORT:-}"
 HTTPS_PORT="${NOYAU_HTTPS_PORT:-}"
 HOST_ADDR="${NOYAU_HOST:-}"
@@ -50,7 +50,7 @@ Usage : install.sh [options]
   --prefix <dir>     Dossier d'installation (défaut : ~/.noyau)
   --port <n>         Port du serveur, HTTP et HTTPS (défaut : 4242)
   --https-port <n>   Port HTTPS dédié pour VPN et téléphone (défaut : 4243)
-  --host <adresse>   Adresse d'écoute : 0.0.0.0 réseau local (défaut), 127.0.0.1 cette machine seule
+  --host <adresse>   Adresse d'écoute : 127.0.0.1 cette machine seule (défaut), 0.0.0.0 réseau local
   --behind-proxy     Derrière un reverse proxy (Caddy, Nginx) : HTTP seul, en-têtes X-Forwarded-*
   --public-url <url> URL publique (ex. https://noyau.example.com), avec --behind-proxy
   --advanced         Pose les questions réseau (ports, adresse, proxy)
@@ -358,6 +358,7 @@ free_port() { local candidate=$(( $1 + 1 )); while [ "$candidate" -lt $(( $1 + 5
 if [ "$DRY_RUN" = 0 ]; then
   [ -n "$PORT" ] || PORT="$(noyau_cli config get port)"
   [ -n "$HTTPS_PORT" ] || HTTPS_PORT="$(noyau_cli config get https-port)"
+  HOST_GIVEN="$HOST_ADDR"
   [ -n "$HOST_ADDR" ] || HOST_ADDR="$(noyau_cli config get host)"
   [ -n "$BEHIND_PROXY" ] || BEHIND_PROXY="$(noyau_cli config get behind-proxy)"
   if [ "$ADVANCED" = 1 ] && tty_ok; then
@@ -370,7 +371,7 @@ if [ "$DRY_RUN" = 0 ]; then
       PUBLIC_URL="$(ask "URL publique (ex. https://noyau.example.com)" "${PUBLIC_URL:-$(noyau_cli config get public-url | sed 's/(vide)//')}")"
     else
       HTTPS_PORT="$(ask "Port HTTPS dédié (VPN, téléphone)" "$HTTPS_PORT")"
-      HOST_ADDR="$(ask "Adresse d'écoute (0.0.0.0 : réseau local ; 127.0.0.1 : cette machine seule)" "$HOST_ADDR")"
+      HOST_ADDR="$(ask "Adresse d'écoute (127.0.0.1 : cette machine seule ; 0.0.0.0 : réseau local, téléphone, VPN)" "$HOST_ADDR")"
     fi
   fi
   # Un port pris par un autre programme ferait échouer le démarrage : on propose le suivant libre.
@@ -392,7 +393,8 @@ if [ "$DRY_RUN" = 0 ]; then
   say "Réseau : port $PORT$([ "$BEHIND_PROXY" = true ] && echo " (derrière un proxy${PUBLIC_URL:+, $PUBLIC_URL})" || echo ", HTTPS dédié $HTTPS_PORT"), écoute $HOST_ADDR"
   noyau_cli config set port "$PORT" --no-restart >/dev/null
   noyau_cli config set https-port "$HTTPS_PORT" --no-restart >/dev/null
-  noyau_cli config set host "$HOST_ADDR" --no-restart >/dev/null
+  # Written only when chosen: left at its default, Accès extérieur can still open Noyau to the network by picking a mode.
+  if [ -n "$HOST_GIVEN" ] || [ "$ADVANCED" = 1 ]; then noyau_cli config set host "$HOST_ADDR" --no-restart >/dev/null; fi
   noyau_cli config set behind-proxy "$BEHIND_PROXY" --no-restart >/dev/null
   if [ -n "$PUBLIC_URL" ]; then noyau_cli config set public-url "$PUBLIC_URL" --no-restart >/dev/null; fi
 fi

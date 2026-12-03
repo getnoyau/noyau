@@ -153,6 +153,25 @@ export function AcceptedHosts({ hosts, api, onSaved }) {
   </section>;
 }
 
+// Listening address: a new install answers this machine only until the admin opens it to the network.
+export function ListenControl({ listen, api, onSaved }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const save = async (lan) => {
+    setBusy(true); setError("");
+    try { onSaved(await api("/api/exposure/listen", { method: "PUT", body: JSON.stringify({ lan }) })); }
+    catch (err) { setError(err.message || tr("Enregistrement impossible.")); }
+    finally { setBusy(false); }
+  };
+  return <div className={`xp-listen${listen.nextLan ? " open" : ""}`} data-testid="xp-listen">
+    <p className="xp-note">{listen.nextLan ? tr("Noyau écoute sur le réseau : appareils du Wi-Fi et VPN peuvent le joindre.") : tr("Noyau n'écoute que cet ordinateur : téléphone, autres ordinateurs et VPN ne peuvent pas le joindre.")}</p>
+    {listen.lockedByEnv ? <p className="xp-note">{tr("Fixé par une variable d'environnement : modifie-la pour changer ce réglage.")}</p>
+      : listen.nextLan ? <button key="close" type="button" className="ghost xp-secondary" disabled={busy} onClick={() => save(false)}>{tr("Limiter à cet ordinateur")}</button>
+        : <button key="open" type="button" className="xp-primary nyadm-primary" disabled={busy} onClick={() => save(true)}>{busy ? tr("Enregistrement…") : tr("Ouvrir au réseau local")}</button>}
+    {error && <p className="xp-error" role="alert">{error}</p>}
+  </div>;
+}
+
 // Téléphone sur le même Wi-Fi : annonce Bonjour du serveur et connexion par code, coupables pour tous les comptes.
 export function WifiPairingSettings({ api }) {
   const [state, setState] = useState(null);
@@ -258,6 +277,7 @@ export default function ExposurePanel({ api, onApplied = null, fallback = null }
         <Step text={view.lan.length ? tr("Sur le même Wi-Fi, ouvre cette adresse :") : tr("Aucune adresse réseau local détectée.")} command={view.lan.length ? `https://${view.lan[0]}:${view.config.httpsPort}` : null} />
         <Step text={tr("Première fois sur un appareil : installe le certificat local depuis /noyau-ca.cer, ou accepte l'avertissement du navigateur.")} />
       </ol>}
+      {(card === "local" || card === "vpn") && view.listen && <ListenControl listen={view.listen} api={api} onSaved={(data) => adopt(data, { keepMode: true })} />}
       {card === "vpn" && <VpnDetails view={view} />}
       {card === "tunnel" && <TunnelDetails view={view} />}
       {card === "public" && <PublicDetails view={view} mode={mode} onMode={setMode} form={form} setForm={setForm} />}

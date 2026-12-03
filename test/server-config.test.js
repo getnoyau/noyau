@@ -5,7 +5,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import express from "express";
-import { parseServerValue, readServerConfig, writeServerConfig, resolveServerConfig, suggestPort } from "../server/server-config.js";
+import { hostFromMigration, migrateListenHost, parseServerValue, readServerConfig, writeServerConfig, resolveServerConfig, suggestPort } from "../server/server-config.js";
 import { runConfig } from "../server/cli-config.js";
 import { registerServerConfigRoutes } from "../server/server-config-routes.js";
 import { render as renderSystemd } from "../server/platform/service-systemd.js";
@@ -131,7 +131,66 @@ test("services : sans port explicite, l'unité ne fige ni PORT ni HOST", () => {
 test("server-config : HOST égal au nom de la machine (openSUSE, tcsh) n'est pas une adresse d'écoute", () => {
   const file = { host: "127.0.0.1" };
   assert.equal(resolveServerConfig({ file, env: { HOST: "opensuse-root" }, hostname: "opensuse-root" }).host, "127.0.0.1");
-  assert.equal(resolveServerConfig({ env: { HOST: "pc" }, hostname: "pc.lan" }).host, "0.0.0.0");
+  assert.equal(resolveServerConfig({ env: { HOST: "pc" }, hostname: "pc.lan" }).host, "127.0.0.1");
   assert.equal(resolveServerConfig({ env: { HOST: "0.0.0.0", NOYAU_HOST: "127.0.0.1" }, hostname: "pc" }).source.host, "env:NOYAU_HOST");
   assert.equal(resolveServerConfig({ env: { HOST: "192.168.1.5" }, hostname: "pc" }).source.host, "env:HOST");
+});
+
+test("adresse d'écoute : 127.0.0.1 par défaut pour une nouvelle installation", async (t) => {
+  const dir = await tmp();
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  assert.equal(resolveServerConfig({ file: {}, env: {} }).host, "127.0.0.1");
+  assert.equal(await migrateListenHost(dir, { env: {} }), false);
+  assert.equal((await readServerConfig(dir)).host, undefined);
+});
+
+test("adresse d'écoute : une installation existante garde 0.0.0.0, écrit dans server.json", async (t) => {
+  for (const marker of ["instance-id", "profiles.json", "login-sessions.json", "tls"]) {
+    const dir = await tmp();
+    t.after(() => fs.rm(dir, { recursive: true, force: true }));
+    if (marker === "tls") await fs.mkdir(path.join(dir, marker)); else await fs.writeFile(path.join(dir, marker), "{}");
+    await writeServerConfig(dir, { port: 8080 });
+    const lines = [];
+    assert.equal(await migrateListenHost(dir, { env: {}, log: (line) => lines.push(line) }), true, marker);
+    assert.deepEqual(await readServerConfig(dir), { port: 8080, host: "0.0.0.0" });
+    assert.equal(resolveServerConfig({ file: await readServerConfig(dir), env: {} }).host, "0.0.0.0");
+    assert.equal(await hostFromMigration(dir), true);
+    assert.match(lines[0], /0\.0\.0\.0/);
+    // Idempotent: a second start leaves the file alone.
+    assert.equal(await migrateListenHost(dir, { env: {} }), false);
+  }
+});
+
+test("adresse d'écoute : migration sans effet si l'adresse est déjà choisie, fixée par variable ou derrière un proxy", async (t) => {
+  const make = async (config) => {
+    const dir = await tmp();
+    t.after(() => fs.rm(dir, { recursive: true, force: true }));
+    await fs.writeFile(path.join(dir, "instance-id"), "x");
+    if (config) await writeServerConfig(dir, config);
+    return dir;
+  };
+  const chosen = await make({ host: "127.0.0.1" });
+  assert.equal(await migrateListenHost(chosen, { env: {} }), false);
+  assert.equal((await readServerConfig(chosen)).host, "127.0.0.1");
+  const proxied = await make({ behindProxy: true });
+  assert.equal(await migrateListenHost(proxied, { env: {} }), false);
+  assert.equal(resolveServerConfig({ file: await readServerConfig(proxied), env: {} }).host, "127.0.0.1");
+  const docker = await make(null);
+  assert.equal(await migrateListenHost(docker, { env: { HOST: "0.0.0.0" } }), false);
+  assert.equal((await readServerConfig(docker)).host, undefined);
+  // HOST set by the shell to the machine name is not a choice: the install still keeps 0.0.0.0.
+  const opensuse = await make(null);
+  assert.equal(await migrateListenHost(opensuse, { env: { HOST: "pc" }, hostname: "pc" }), true);
+});
+
+test("noyau config get host migre d'abord une installation existante (install.sh lit stdout)", async (t) => {
+  const dir = await tmp();
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  await fs.writeFile(path.join(dir, "profiles.json"), "{}");
+  const lines = [];
+  const original = console.error;
+  console.error = () => {};
+  try { await runConfig({ args: ["get", "host"], dataDir: dir, implementation: noService, env: {}, log: (line) => lines.push(line) }); }
+  finally { console.error = original; }
+  assert.deepEqual(lines, ["0.0.0.0"]);
 });
