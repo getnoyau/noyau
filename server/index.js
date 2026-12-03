@@ -1026,13 +1026,13 @@ tmux.restoreAsleep = (id, entry) => !neverHibernate(entry) && entry.agentState =
   && !(entry.autonomy?.enabled && missionActive(entry.autonomy) && !entry.autonomy.paused);
 const restoreResult = await tmux.restorePersisted();
 // Sessions that outlived the server (tmux kept them) still carry the token issued by the previous run.
-void tmux.refreshSessionEnvs().then(({ refreshed, failed }) => { if (refreshed || failed) console.log(`[agents] environnement rafraîchi : ${refreshed} session(s), ${failed} échec(s)`); });
+void tmux.refreshSessionEnvs().then(({ refreshed, failed }) => { if (refreshed || failed) logEvent("info", "agent_environment_refreshed", { refreshed, failed }); });
 if (restorePlan.migrated || restoreResult.restored.length || restoreResult.failed.length) {
-  console.log(`Restauration agents: ${restoreResult.restored.length} repris, ${restoreResult.failed.length} échecs, ${restorePlan.migrated} états initialisés.`);
+  logEvent("info", "agents_restored", { restored: restoreResult.restored.length, failed: restoreResult.failed.length, migrated: restorePlan.migrated });
 }
 const localLlm = new LocalLlm({ dataDir });
-void localLlm.reapOrphans().then((count) => { if (count) console.log(`[modèle local] ${count} copie(s) orpheline(s) arrêtée(s)`); });
-void reapTmuxClients({ socketArgs: tmux.socketArgs() }).then((count) => { if (count) console.log(`[terminal] ${count} client(s) tmux orphelin(s) fermé(s)`); });
+void localLlm.reapOrphans().then((count) => { if (count) logEvent("info", "orphan_models_reaped", { count }); });
+void reapTmuxClients({ socketArgs: tmux.socketArgs() }).then((count) => { if (count) logEvent("info", "orphan_terminals_reaped", { count }); });
 const terminalPtys = new TerminalRegistry();
 // KillMode=process keeps the agents' tmux servers alive: our own children (model, attach clients) are stopped here and waited for.
 for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, async () => {
@@ -1120,7 +1120,7 @@ projectSetup.autoPull.start();
 // NOYAU_MEMORY_GUARD=off : serveurs isolés des e2e, qui ne doivent ni attendre ni mettre en veille selon la RAM de la machine.
 const memoryGuard = new MemoryGuard({ hibernate: (state) => hibernateIdleAgents(state), ...(process.env.NOYAU_MEMORY_GUARD === "off" ? { read: async () => null } : {}) });
 tmux.memoryGate = (label) => memoryGuard.gate(label);
-tmux.wake = async (id) => { await relaunchAgent(id); console.log(`[mémoire] ${store.get(id)?.name || id} réveillé`); };
+tmux.wake = async (id) => { await relaunchAgent(id); logEvent("info", "agent_woken", { sessionId: id }); };
 const HIBERNATE_IDLE_MS = { ok: 8 * 3_600_000, tight: 45 * 60_000, critical: 10 * 60_000 };
 let hibernating = false;
 // L'agent « Noyau » est l'agent par défaut du fondateur : il reste toujours éveillé.
@@ -1145,8 +1145,8 @@ async function hibernateIdleAgents(state) {
       if ((await backgroundCommands(session.panePid).catch(() => [])).length) continue;
       const pane = await tmux.capture(session.id).catch(() => "");
       if (parsePanePrompt(pane) || agentStatus(metadata, metadata, promptWatcher.isWaiting(session.id), Date.now(), pane).state === "working") continue;
-      if (await tmux.hibernate(session.id).catch((error) => { console.warn(`[mémoire] veille ${session.id}: ${error.message}`); return false; })) {
-        done += 1; console.log(`[mémoire] ${metadata.name || session.id} mis en veille (${state.level}, ${state.availableMb ?? "?"} Mo libres)`);
+      if (await tmux.hibernate(session.id).catch((error) => { logEvent("warn", "agent_hibernation_failed", { sessionId: session.id, message: error.message }); return false; })) {
+        done += 1; logEvent("info", "agent_hibernated", { sessionId: session.id, pressure: state.level, availableMb: state.availableMb ?? null });
       }
     }
     return done;
@@ -1154,7 +1154,7 @@ async function hibernateIdleAgents(state) {
 }
 setInterval(() => { memoryGuard.tick().catch(swallow("memory-guard.tick", { repeatMs: HOURLY })); }, 15_000).unref();
 // L'agent Noyau a pu être mis en veille avant cette règle : on le réveille au démarrage.
-setTimeout(() => { for (const [id, metadata] of Object.entries(store.all())) if (metadata?.hibernatedAt && neverHibernate(metadata)) tmux.wakeIfAsleep(id).catch((error) => console.warn(`[mémoire] réveil ${id}: ${error.message}`)); }, 5_000).unref();
+setTimeout(() => { for (const [id, metadata] of Object.entries(store.all())) if (metadata?.hibernatedAt && neverHibernate(metadata)) tmux.wakeIfAsleep(id).catch((error) => logEvent("warn", "agent_wake_failed", { sessionId: id, message: error.message })); }, 5_000).unref();
 // En temps normal, les agents oubliés depuis 8 h rendent aussi leur RAM.
 setInterval(() => { hibernateIdleAgents({ level: "ok" }).catch(swallow("agents.hibernate-idle", { repeatMs: HOURLY })); }, 10 * 60_000).unref();
 // Agents un cran derrière Noyau et le bureau (CPU), et premiers désignés en cas de manque de RAM.
@@ -1991,11 +1991,11 @@ const sessionReaper = new SessionReaper({
   store,
   archiveService: agentArchiveService,
   isMigrating: (id) => migrations.has(id),
-  onReap: (id) => console.log(`Agent ${id} terminé: archivé et retiré des sessions actives.`),
+  onReap: (id) => logEvent("info", "agent_reaped", { sessionId: id }),
   onMassLoss: async (ids) => {
-    console.warn(`${ids.length} agents perdus d'un coup (serveur tmux tombé?): conservés, restauration automatique.`);
+    logEvent("warn", "agents_lost", { count: ids.length, message: "Automatic restoration scheduled" });
     const { restored, failed } = await tmux.restorePersisted();
-    console.log(`Restauration après perte tmux: ${restored.length} relancés, ${failed.length} échecs.`);
+    logEvent("info", "tmux_agents_restored", { restored: restored.length, failed: failed.length });
   },
 });
 sessionReaper.start();
@@ -2010,7 +2010,7 @@ function schedulePermissionRestart(sessionId, details) {
     } catch (error) {
       const current = store.get(sessionId);
       if (current) await store.set(sessionId, { ...current, permissionRestartPending: true, permissionRestartError: error.message });
-      console.error(`Redémarrage permissions ${sessionId}: ${error.message}`);
+      logEvent("error", "agent_permission_restart_failed", { sessionId, message: error.message });
     }
   }, 800);
 }
@@ -5584,9 +5584,9 @@ app.post("/api/hooks/notify", async (request, response, next) => {
     const lastMessage = source === "claude"
       ? event.last_assistant_message || await lastClaudeMessage(event.transcript_path)
       : event["last-assistant-message"] || "";
-    if (completion && lastMessage) await agentMemory.checkpoint(sessionId, { assistant: source, text: lastMessage }).catch((error) => console.warn(`Mémoire agent ${sessionId}: ${error.message}`));
-    if (completion && sessionId) void settleTurnTodos(sessionId, store.get(sessionId) || metadata, lastMessage).catch((error) => console.warn(`Fin de tour todos ${sessionId}: ${error.message}`));
-    if (completion && sessionId) void projectSetup.onSettle(sessionId, store.get(sessionId) || metadata).catch((error) => console.warn(`Scripts de fin de tour ${sessionId}: ${error.message}`));
+    if (completion && lastMessage) await agentMemory.checkpoint(sessionId, { assistant: source, text: lastMessage }).catch((error) => logEvent("warn", "agent_checkpoint_failed", { sessionId, message: error.message }));
+    if (completion && sessionId) void settleTurnTodos(sessionId, store.get(sessionId) || metadata, lastMessage).catch((error) => logEvent("warn", "agent_turn_todos_failed", { sessionId, message: error.message }));
+    if (completion && sessionId) void projectSetup.onSettle(sessionId, store.get(sessionId) || metadata).catch((error) => logEvent("warn", "agent_turn_scripts_failed", { sessionId, message: error.message }));
     const notificationLabel = agentAlertTitle(metadata?.projectId ? projects.get(metadata.projectId)?.name : null, metadata?.name);
     let payload = null;
     if (completion) {
@@ -5820,15 +5820,15 @@ async function adminRevokeShare({ kind, key, userId }) {
 async function applyGrantChange(profileId, before, after) {
   const owned = Object.entries(store.all()).filter(([, entry]) => entry?.profileId === profileId && !entry.archived);
   for (const [id, entry] of owned) {
-    if (before.agents && !after.agents) { await tmux.suspend(id).catch((error) => console.warn(`[droits] arrêt ${id}: ${error.message}`)); continue; }
+    if (before.agents && !after.agents) { await tmux.suspend(id).catch((error) => logEvent("warn", "agent_permission_suspend_failed", { sessionId: id, message: error.message })); continue; }
     if (!before.agents && after.agents && entry.suspendedAt) {
       await store.set(id, { ...store.get(id), suspendedAt: null });
-      await tmux.restartAgent({ id, assistant: entry.assistant, model: entry.model, cwd: entry.cwd, threadId: entry.agentSessionId || entry.threadId || null, yolo: Boolean(entry.yolo) && after.fullAccess }).catch((error) => console.warn(`[droits] reprise ${id}: ${error.message}`));
+      await tmux.restartAgent({ id, assistant: entry.assistant, model: entry.model, cwd: entry.cwd, threadId: entry.agentSessionId || entry.threadId || null, yolo: Boolean(entry.yolo) && after.fullAccess }).catch((error) => logEvent("warn", "agent_permission_resume_failed", { sessionId: id, message: error.message }));
       continue;
     }
     if (before.fullAccess && !after.fullAccess && (entry.yolo || entry.permissionMode === "full")) {
       await store.set(id, { ...store.get(id), yolo: false, permissionMode: "supervised" });
-      if (await tmux.exists(id).catch(() => false)) await tmux.restartAgent({ id, assistant: entry.assistant, model: entry.model, cwd: entry.cwd, threadId: entry.agentSessionId || entry.threadId || null, yolo: false }).catch((error) => console.warn(`[droits] relance ${id}: ${error.message}`));
+      if (await tmux.exists(id).catch(() => false)) await tmux.restartAgent({ id, assistant: entry.assistant, model: entry.model, cwd: entry.cwd, threadId: entry.agentSessionId || entry.threadId || null, yolo: false }).catch((error) => logEvent("warn", "agent_permission_restart_failed", { sessionId: id, message: error.message }));
       await store.set(id, { ...store.get(id), runningYolo: false, runningPermissionMode: "supervised" });
     }
   }
@@ -6317,7 +6317,7 @@ app.post("/api/agent-tools/chrome", async (request, response, next) => {
       }
     }
     const restart = request.body?.restart === true && chromeFlag === false;
-    if (restart) setTimeout(() => relaunchAgent(caller).catch((error) => console.warn(`[chrome] relance ${caller} impossible: ${error.message}`)), 1500);
+    if (restart) setTimeout(() => relaunchAgent(caller).catch((error) => logEvent("warn", "chrome_agent_restart_failed", { sessionId: caller, message: error.message })), 1500);
     const profile = result.profile ? `${result.profile.name} (${result.profile.directory})` : null;
     // Rendre la main seulement quand l'extension est connectée: l'agent n'a plus de geste manuel à demander.
     const link = result.ok && chromeFlag !== false ? await chromeProfiles.waitConnected(result.email, { before: socketsBefore }) : null;
@@ -6992,7 +6992,7 @@ const inPlaceClaudeSwitch = {
     const result = await switchClaudeAccountInPlace(id, targetAccountId);
     await noteQuotaSwitch(id, { kind: "account", engine: "claude", from, to: targetAccountId, toName: claudeAccountsStore.get(targetAccountId)?.name || null });
     // Coupé par la limite au milieu d'une tâche: sans relance, l'agent attendait un « go » sur le nouveau compte.
-    if (resume) setTimeout(() => { tmux.submit(id, "Noyau : la limite de quota a été atteinte, tu es passé automatiquement sur un autre compte Claude. Reprends la tâche interrompue là où tu t'étais arrêté.").catch((error) => console.warn(`[bascule Claude] relance ${id}: ${error.message}`)); }, 12_000).unref?.();
+    if (resume) setTimeout(() => { tmux.submit(id, "Noyau : la limite de quota a été atteinte, tu es passé automatiquement sur un autre compte Claude. Reprends la tâche interrompue là où tu t'étais arrêté.").catch((error) => logEvent("warn", "claude_switch_resume_failed", { sessionId: id, message: error.message })); }, 12_000).unref?.();
     return result;
   },
 };
@@ -7595,7 +7595,7 @@ async function notifyQuotaSwitch(id, target) {
     url: `/?session=${encodeURIComponent(id)}&profile=${encodeURIComponent(latest.profileId || primaryProfileId)}`,
   }, latest.profileId || primaryProfileId).catch(swallow("quota-switch.push", { repeatMs: HOURLY }));
 }
-const resumeAfterSwitch = (id, text) => setTimeout(() => { tmux.submit(id, text).catch((error) => console.warn(`[bascule] relance ${id}: ${error.message}`)); }, 12_000).unref?.();
+const resumeAfterSwitch = (id, text) => setTimeout(() => { tmux.submit(id, text).catch((error) => logEvent("warn", "agent_switch_resume_failed", { sessionId: id, message: error.message })); }, 12_000).unref?.();
 const quotaSwitchCommon = {
   listSessions: () => tmux.list(),
   metadata: (id) => store.get(id),
@@ -7745,7 +7745,7 @@ async function autoEngineUpdates() {
       if (await claudeAccountHandover.blocker(session.id).catch(() => "erreur")) continue;
       engineAutoRestarts.set(session.id, now);
       await relaunchAgent(session.id);
-      console.log(`[moteurs] ${metadata.name || session.id} relance sur la nouvelle version`);
+      logEvent("info", "agent_engine_restarted", { sessionId: session.id });
       break;
     }
   }
@@ -7779,7 +7779,7 @@ async function startFresh(id, { profile, auto = false }) {
   const [gitStatus, gitLog, todoView] = await Promise.all([git(["status", "--short"]), git(["log", "--oneline", "-5"]), current.projectId ? todosView(profile).catch(() => null) : null]);
   const todos = (todoView?.todos || []).filter((todo) => todo.projectId === current.projectId && !["done", "archived"].includes(todo.status));
   const { delivered } = await replaceContext({ id, tmux, store, messages, paneState: paneAgentState, auto, buildPrompt: () => freshStartPrompt({ messages, name: current.name, transcriptPath: current.transcriptPath || null, wasWorking, gitStatus, gitLog, todos, subagents }) });
-  delivered.catch((error) => console.warn(`Reprise à neuf ${id}: ${error.message}`));
+  delivered.catch((error) => logEvent("warn", "agent_fresh_restart_failed", { sessionId: id, message: error.message }));
 }
 
 // Same agent, empty context: requests, last answer and displayed history all survive.
@@ -7841,7 +7841,7 @@ app.post("/api/sessions/:id/rewind", async (request, response, next) => {
     const history = [...cut.before, { direction: "in", kind: "founder", text, at: new Date(now).toISOString() }];
     const marker = { kind: "rewind", manual: true, dropped: cut.dropped, at: new Date(now - 1).toISOString() };
     const { delivered } = await replaceContext({ id, tmux, store, messages: history, paneState: paneAgentState, marker, buildPrompt: () => rewindPrompt({ before: cut.before, original: cut.original.text, text, name: current.name, transcriptPath: current.transcriptPath || null, gitStatus }) });
-    delivered.catch((error) => console.warn(`Retour en arrière ${id}: ${error.message}`));
+    delivered.catch((error) => logEvent("warn", "agent_rollback_failed", { sessionId: id, message: error.message }));
     response.json({ ok: true, dropped: cut.dropped });
   } catch (error) {
     next(error);
