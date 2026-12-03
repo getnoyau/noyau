@@ -5,7 +5,7 @@ import "./threadpool.js";
 import { setHostExecPolicy } from "./host-exec-guard.js";
 import { httpErrorStatus, logHttpError, publicErrorMessage } from "./http-error.js";
 import { selectClaudeAccount, selectClaudeFallback } from "./claude-account-selection.js";
-import { answeredQuestions, classifyInBackground, judgedNotQuestion } from "./question-status.js";
+import { answeredQuestions } from "./question-status.js";
 import { NotQuestionsStore } from "./not-questions.js";
 import { applyAntigravityLiveModel } from "./antigravity-live-model.js";
 import { claudeNeedsAttention } from "./agent-notification.js";
@@ -180,6 +180,8 @@ import { notificationRoutes } from "./routes/notifications.js";
 import { subscriptionRoutes } from "./routes/subscriptions.js";
 import { profileRoutes } from "./routes/profiles.js";
 import { shareRoutes } from "./routes/shares.js";
+import { uploadRoutes } from "./routes/uploads.js";
+import { inboxRoutes } from "./routes/inbox.js";
 import { AgentMapService, redact } from "./agent-map.js";
 import { AutonomousAgents } from "./autonomous-agents.js";
 import { AutonomyEstimator, usagePercent } from "./autonomy-estimate.js";
@@ -204,7 +206,6 @@ import { ChangesCache, discardChanges, inspectChanges, mergeChanges, openPullReq
 import { PreviewService } from "./agent-preview.js";
 import { registerBrowserPreviewRoutes } from "./browser-preview-routes.js";
 import { projectServers } from "./project-servers.js";
-import { InboxService, inboxItem } from "./inbox.js";
 import { addQuotaEstimates, filterQuotaStats, parseQuotaPeriod, QuotaLinks, QuotaStatsService } from "./quota-stats-service.js";
 import { UsagePrices } from "./usage-prices.js";
 import { usageRoutes } from "./usage-routes.js";
@@ -5449,90 +5450,7 @@ app.post("/api/projects/:id/files/tell-agent", async (request, response, next) =
   }
 });
 
-const sessionOwnerProfile = (id) => store.get(id)?.profileId || primaryProfileId;
-async function saveUpload(request, response, next) {
-  try {
-    if (!request.file) throw new Error("Fichier manquant.");
-    if (!validSessionId(request.body?.sessionId) || !sessionWritable(request.profile.id, request.body.sessionId) || !(await tmux.exists(request.body.sessionId))) throw new Error("Session invalide.");
-    const base = `${request.body.sessionId}-${Date.now().toString(36)}-${crypto.randomBytes(3).toString("hex")}`;
-    const originalExtension = path.extname(request.file.originalname).toLowerCase();
-    // SVG = code vectoriel: le rasteriser en PNG le ferait passer pour une capture ([Image #1] dans le CLI).
-    const image = /^image\//.test(request.file.mimetype) && request.file.mimetype !== "image/svg+xml" && originalExtension !== ".svg";
-    const extension = image ? ".png" : (/^\.[a-z0-9]{1,10}$/.test(originalExtension) ? originalExtension : ".bin");
-    const filename = `${base}${extension}`;
-    // The agent's owner folder: a sandboxed agent only sees its owner's uploads, not those of a co-editor who sends the file.
-    const dir = profileUploadDir(sessionOwnerProfile(request.body.sessionId));
-    await fs.mkdir(dir, { recursive: true, mode: 0o700 });
-    const target = path.join(dir, filename);
-    if (image) {
-      try {
-        await sharp(request.file.buffer, { limitInputPixels: 40_000_000 })
-          .rotate()
-          .resize({ width: 4096, height: 4096, fit: "inside", withoutEnlargement: true })
-          .png({ compressionLevel: 8 })
-          .toFile(target);
-      } catch {
-        throw new Error("Image invalide ou format non pris en charge.");
-      }
-    } else {
-      await fs.writeFile(target, request.file.buffer, { mode: 0o600 });
-    }
-    response.status(201).json({ path: target, name: request.file.originalname.slice(0, 120), image });
-  } catch (error) {
-    next(error);
-  }
-}
-
-app.post("/api/uploads/file", fileUpload.single("file"), saveUpload);
-app.post("/api/uploads/image", fileUpload.single("image"), saveUpload);
-// Preview of a file the signed-in profile attached to a message (own uploads only).
-app.get("/api/uploads/files/:filename", async (request, response, next) => {
-  try {
-    const { filename } = request.params;
-    if (!/^\w[\w.-]{0,200}$/.test(filename) || filename.includes("..")) return response.status(404).end();
-    let filePath = path.join(profileUploadDir(request.profile.id), filename);
-    if (!(await fs.stat(filePath).catch(() => null))?.isFile()) {
-      // A file sent to someone else's agent lives in that owner's folder: readable by whoever can see the agent.
-      const parts = filename.split("-");
-      const sessionId = parts.map((_, index) => parts.slice(0, parts.length - 1 - index).join("-")).find((candidate) => validSessionId(candidate) && store.get(candidate));
-      if (!sessionId || !sessionVisible(request.profile.id, sessionId)) return response.status(404).end();
-      filePath = path.join(profileUploadDir(sessionOwnerProfile(sessionId)), filename);
-      if (!(await fs.stat(filePath).catch(() => null))?.isFile()) return response.status(404).end();
-    }
-    await sendStoredFile(request, response, filePath, filename);
-  } catch (error) { next(error); }
-});
-
-app.post("/api/uploads/raw-files", async (request, response, next) => {
-  try {
-    const { sessionId, files } = request.body || {};
-    if (!validSessionId(sessionId) || !sessionWritable(request.profile.id, sessionId) || !(await tmux.exists(sessionId))) {
-      throw new Error("Session invalide.");
-    }
-    if (!Array.isArray(files) || !files.length) {
-      throw new Error("Aucun fichier fourni.");
-    }
-    const created = [];
-    for (let i = 0; i < files.length; i++) {
-      const item = files[i];
-      const rawName = String(item.name || "").trim();
-      const content = String(item.content ?? "");
-      const safeName = rawName.replace(/[/\\?%*:|"<>]/g, "_") || `fichier-${i + 1}.txt`;
-      const originalExtension = path.extname(safeName).toLowerCase();
-      const extension = /^\.[a-z0-9_-]{1,15}$/.test(originalExtension) ? originalExtension : ".txt";
-      const stem = (path.basename(safeName, originalExtension) || `document-${i + 1}`).slice(0, 80);
-      const filename = `${sessionId}-${Date.now().toString(36)}-${crypto.randomBytes(3).toString("hex")}-${stem}${extension}`;
-      const dir = profileUploadDir(sessionOwnerProfile(sessionId));
-      await fs.mkdir(dir, { recursive: true, mode: 0o700 });
-      const target = path.join(dir, filename);
-      await fs.writeFile(target, content, { encoding: "utf-8", mode: 0o600 });
-      created.push({ path: target, name: safeName, size: Buffer.byteLength(content, "utf-8") });
-    }
-    response.status(201).json({ files: created });
-  } catch (error) {
-    next(error);
-  }
-});
+app.use(uploadRoutes({ fileUpload, store, tmux, primaryProfileId, profileUploadDir, sessionVisible, sessionWritable, sendStoredFile }));
 
 app.use(notificationRoutes({ push, tmux, projects, sessionVisible, notificationIcon }));
 
@@ -7078,42 +6996,7 @@ app.post("/api/sessions/:id/claude-account", async (request, response, next) => 
   } catch (error) { next(error); }
 });
 
-// Boîte de réception et recherche: une seule lecture des conversations récentes de chaque agent.
-const inbox = new InboxService({ read: async (metadata, state) => (await readAgentConversation(metadata, { handover, agentMap, working: state === "working" })).messages || [] });
-async function inboxEntries(profileId) {
-  const sessions = (await tmux.list()).filter((session) => session.assistant !== "shell" && sessionVisible(profileId, session.id));
-  inbox.forget(new Set(sessions.map((session) => session.id)));
-  return Promise.all(sessions.map(async (session) => {
-    const metadata = store.get(session.id) || {};
-    const pane = await tmux.capture(session.id).catch(() => "");
-    const status = missionStatus(agentStatus(session, metadata, promptWatcher.isWaiting(session.id), Date.now(), pane), metadata.autonomy);
-    const messages = await inbox.messages(session, metadata, status.state);
-    return { session, metadata, status, pane, messages };
-  }));
-}
-app.get("/api/inbox", async (request, response, next) => {
-  try {
-    const items = await heavyReads.get(`inbox|${request.profile.id}`, () => inboxView(request), { fresh: 2500, maxStale: 30_000 });
-    response.set("Cache-Control", "no-store").json({ items });
-  } catch (error) { next(error); }
-});
-async function inboxView(request) {
-  {
-    const items = (await inboxEntries(request.profile.id)).map(({ session, status, pane, messages }) => {
-      const item = inboxItem({ state: status.state, panePrompt: status.state === "waiting" ? parsePanePrompt(pane) : null, messages, ignored: notQuestionsFor(request.profile.id).ignored(), judged: judgedNotQuestion, classify: (questions) => classifyInBackground(questions, { examples: notQuestionsFor(request.profile.id).examples() }) });
-      return item && { ...item, sessionId: session.id, name: session.name || session.assistant, assistant: session.assistant, projectId: session.projectId || null, canEdit: session.profileId === request.profile.id };
-    }).filter(Boolean);
-    const rank = { prompt: 0, plan: 1, question: 2, limit: 3, reply: 4 };
-    items.sort((a, b) => rank[a.kind] - rank[b.kind] || String(b.at || "").localeCompare(String(a.at || "")));
-    return items;
-  }
-}
-app.get("/api/search/conversations", async (request, response, next) => {
-  try {
-    const query = String(request.query.q || "").slice(0, 200);
-    response.set("Cache-Control", "no-store").json({ hits: InboxService.search(await inboxEntries(request.profile.id), query) });
-  } catch (error) { next(error); }
-});
+app.use(inboxRoutes({ tmux, store, handover, agentMap, promptWatcher, heavyReads, sessionVisible, notQuestionsFor }));
 
 // Relecture du travail d'un agent: diff, fusion dans la branche d'origine, PR.
 function changesSession(request) {

@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import express from "express";
+import multer from "multer";
 import { aiWorkerRoutes } from "./ai-workers.js";
 import { storageRoutes } from "./storage.js";
 import { powerRoutes } from "./power.js";
@@ -13,6 +17,8 @@ import { notificationRoutes } from "./notifications.js";
 import { subscriptionRoutes } from "./subscriptions.js";
 import { profileRoutes } from "./profiles.js";
 import { shareRoutes } from "./shares.js";
+import { uploadRoutes } from "./uploads.js";
+import { inboxRoutes } from "./inbox.js";
 import { hashPassword } from "../security.js";
 
 // Routers moved out of server/index.js: same paths, same refusals, same answers as before the move.
@@ -30,12 +36,14 @@ async function serve(t, mount) {
   const server = await new Promise((resolve) => { const s = app.listen(0, "127.0.0.1", () => resolve(s)); });
   t.after(() => server.close());
   const base = `http://127.0.0.1:${server.address().port}`;
-  return async (method, url, { body, headers = {} } = {}) => {
-    const response = await fetch(base + url, { method, headers: { "content-type": "application/json", ...headers }, body: body ? JSON.stringify(body) : undefined });
+  const call = async (method, url, { body, headers = {} } = {}) => {
+    const form = body instanceof FormData;
+    const response = await fetch(base + url, { method, headers: form ? headers : { "content-type": "application/json", ...headers }, body: form ? body : body ? JSON.stringify(body) : undefined });
     const text = await response.text();
     const json = (response.headers.get("content-type") || "").includes("json");
     return { status: response.status, headers: response.headers, data: text && json ? JSON.parse(text) : text || null };
   };
+  return call;
 }
 
 test("AI workers: API tokens refused, agents read but never manage the registry, jobs carry the caller", async (t) => {
@@ -358,4 +366,52 @@ test("shares: owners list what they can share, only the owner revokes a person, 
   assert.equal((await call("POST", "/api/shares/leave", { body: { kind: "project", key: "site" } })).status, 404);
   assert.equal((await call("POST", "/api/shares/leave", { headers: { "x-profile": "sam" }, body: { kind: "project", key: "site" } })).status, 200);
   assert.equal(projectStore.get("site").sharing.users?.some((user) => user.id === "sam") ?? false, false);
+});
+
+test("uploads: only into a writable running agent, kept in the agent owner's folder, previews follow agent visibility", async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-uploads-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const sessions = { "sam-agent": { profileId: "sam" }, "kim-agent": { profileId: "kim" } };
+  const call = await serve(t, (app) => app.use(uploadRoutes({
+    fileUpload: multer({ limits: { fileSize: 1024, files: 1 } }), store: { get: (id) => sessions[id] }, tmux: { exists: async (id) => Boolean(sessions[id]) },
+    primaryProfileId: "alex", profileUploadDir: (id) => path.join(dir, id),
+    sessionVisible: (profileId, id) => id === "sam-agent" || profileId === "kim", sessionWritable: (_profileId, id) => id === "sam-agent",
+    sendStoredFile: async (_request, response, filePath) => response.json({ filePath }),
+  })));
+  assert.equal((await call("POST", "/api/uploads/raw-files", { body: { sessionId: "kim-agent", files: [{ name: "a.txt", content: "x" }] } })).status, 500);
+  assert.equal((await call("POST", "/api/uploads/raw-files", { body: { sessionId: "sam-agent", files: [] } })).status, 500);
+  const raw = await call("POST", "/api/uploads/raw-files", { body: { sessionId: "sam-agent", files: [{ name: "../notes.md", content: "héllo" }] } });
+  assert.equal(raw.status, 201);
+  const [created] = raw.data.files;
+  assert.deepEqual([path.dirname(created.path), created.name, created.size], [path.join(dir, "sam"), ".._notes.md", 6]);
+  assert.equal(await fs.readFile(created.path, "utf8"), "héllo");
+  const form = new FormData();
+  form.append("sessionId", "sam-agent");
+  form.append("file", new Blob(["data"]), "report.weird~ext");
+  const uploaded = await call("POST", "/api/uploads/file", { body: form });
+  assert.equal(uploaded.status, 201);
+  assert.deepEqual([path.dirname(uploaded.data.path), path.extname(uploaded.data.path), uploaded.data.name, uploaded.data.image], [path.join(dir, "sam"), ".bin", "report.weird~ext", false]);
+  const filename = path.basename(uploaded.data.path);
+  assert.equal((await call("GET", `/api/uploads/files/${filename}`)).data.filePath, uploaded.data.path);
+  assert.equal((await call("GET", `/api/uploads/files/${path.basename(created.path)}`)).status, 404);
+  assert.equal((await call("GET", "/api/uploads/files/..secret")).status, 404);
+  assert.equal((await call("GET", "/api/uploads/files/kim-agent-x.txt")).status, 404);
+});
+
+test("inbox: only visible non-shell agents, waiting agents first, search needs real words", async (t) => {
+  const sessions = [
+    { id: "a1", assistant: "claude", name: "Build", profileId: "alex", projectId: "site" },
+    { id: "a2", assistant: "codex", name: "Hidden", profileId: "kim" },
+    { id: "sh", assistant: "shell", name: "Shell", profileId: "alex" },
+  ];
+  const call = await serve(t, (app) => app.use(inboxRoutes({
+    tmux: { list: async () => sessions, capture: async () => "" }, store: { get: () => ({}) }, handover: {}, agentMap: {},
+    promptWatcher: { isWaiting: (id) => id === "a1" }, heavyReads: { get: (_key, read) => read() },
+    sessionVisible: (_profileId, id) => id !== "a2", notQuestionsFor: () => ({ ignored: () => null, examples: () => [] }),
+  })));
+  const inbox = await call("GET", "/api/inbox");
+  assert.equal(inbox.headers.get("cache-control"), "no-store");
+  assert.deepEqual(inbox.data.items.map((item) => [item.sessionId, item.kind, item.canEdit]), [["a1", "prompt", true]]);
+  assert.equal((await call("GET", "/api/inbox", { headers: { "x-profile": "sam" } })).data.items[0].canEdit, false);
+  assert.deepEqual((await call("GET", "/api/search/conversations?q=a")).data, { hits: [] });
 });
