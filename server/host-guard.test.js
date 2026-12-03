@@ -2,8 +2,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
+import os from "node:os";
 import WebSocket, { WebSocketServer } from "ws";
-import { createHostPolicy, hostName, parseHostList, startHostGate } from "./host-guard.js";
+import { createHostPolicy, gateHosts, hostName, parseHostList, startHostGate } from "./host-guard.js";
 import { startServer } from "./test-support/real-server.js";
 
 test("Host : adresses IP, localhost, machine, *.ts.net, URL publique et noms ajoutés acceptés ; le reste refusé", () => {
@@ -79,4 +80,29 @@ test("serveur réel : nom inconnu refusé (HTTP et WebSocket), nom ajouté par l
   assert.equal((await alex("GET", "/api/auth/session", { headers: { host: `noyau.maison.example:${port}` } })).status, 200);
   assert.equal((await alex("GET", "/api/auth/session", { headers: { host: "pc.vpn.example" } })).status, 200);
   assert.equal((await alex("GET", "/api/auth/session", evil)).status, 421);
+});
+
+test("passerelle d'aperçu : suit l'hôte d'écoute et reste joignable en loopback", async (t) => {
+  assert.deepEqual(gateHosts("127.0.0.1"), ["127.0.0.1"]);
+  assert.deepEqual(gateHosts("localhost"), ["127.0.0.1"]);
+  assert.deepEqual(gateHosts("0.0.0.0"), ["0.0.0.0"]);
+  assert.deepEqual(gateHosts("::"), ["::"]);
+  assert.deepEqual(gateHosts("192.168.1.20"), ["127.0.0.1", "192.168.1.20"]);
+  const upstream = http.createServer((_request, response) => response.end("ok"));
+  await new Promise((resolve) => upstream.listen(0, "127.0.0.1", resolve));
+  const lan = Object.values(os.networkInterfaces()).flat().find((entry) => entry && entry.family === "IPv4" && !entry.internal)?.address;
+  const reach = (address, port) => new Promise((resolve) => {
+    http.get({ host: address, port, path: "/", headers: { host: `127.0.0.1:${port}` }, timeout: 1500 }, (response) => { response.resume(); resolve(response.statusCode); })
+      .on("timeout", function () { this.destroy(); resolve("timeout"); })
+      .on("error", (error) => resolve(error.code));
+  });
+  const local = await startHostGate({ port: 0, host: gateHosts("127.0.0.1"), target: upstream.address().port, allowed: createHostPolicy({ machine: "atelier" }) });
+  t.after(() => { local.close(); upstream.closeAllConnections(); upstream.close(); });
+  assert.equal(await reach("127.0.0.1", local.port), 200);
+  if (lan) assert.equal(await reach(lan, local.port), "ECONNREFUSED");
+  if (!lan) return;
+  const pinned = await startHostGate({ port: 0, host: gateHosts(lan), target: upstream.address().port, allowed: createHostPolicy({ machine: "atelier" }) });
+  t.after(() => pinned.close());
+  assert.equal(await reach("127.0.0.1", pinned.port), 200);
+  assert.equal(await reach(lan, pinned.port), 200);
 });

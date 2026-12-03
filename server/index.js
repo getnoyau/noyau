@@ -44,7 +44,7 @@ import { agentsStatus, remoteStatus, reachableLanAddresses, systemStatus, findBi
 import { registerEngineInstallRoutes } from "./engine-install.js";
 import { migrateListenHost, readServerConfig, resolveServerConfig } from "./server-config.js";
 import { registerServerConfigRoutes } from "./server-config-routes.js";
-import { createHostPolicy, hostName, loopbackPort, refuseHttp, refuseUpgrade, startHostGate } from "./host-guard.js";
+import { createHostPolicy, hostName, loopbackPort, refuseHttp, refuseUpgrade, gateHosts, startHostGate } from "./host-guard.js";
 import { listenState, registerExposureProbe, registerExposureRoutes, probeSocket } from "./exposure-routes.js";
 import { NoyauHome } from "./noyau-home.js";
 import { registerNoyauHomeRoutes, relayedRequestMiddleware } from "./noyau-home-routes.js";
@@ -298,7 +298,7 @@ async function reloadAllowedHosts() {
 await reloadAllowedHosts();
 const hostAllowed = createHostPolicy({ publicUrl: serverConfig.publicUrl, extra: () => extraHosts });
 // Aperçus et scripts de projet : le serveur de dev écoute sur 127.0.0.1, le port public passe par le même contrôle.
-const devServerGate = { gate: ({ port: publicPort, target }) => startHostGate({ port: publicPort, target, allowed: hostAllowed }), innerPort: loopbackPort };
+const devServerGate = { gate: ({ port: publicPort, target }) => startHostGate({ port: publicPort, target, host: gateHosts(serverConfig.host), allowed: hostAllowed }), innerPort: loopbackPort };
 const refusedHosts = new Set();
 function noteRefusedHost(header) {
   const name = hostName(header).slice(0, 120);

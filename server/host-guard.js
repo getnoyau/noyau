@@ -53,11 +53,36 @@ export function refuseUpgrade(socket) {
   socket.end(`HTTP/1.1 421 Misdirected Request\r\nContent-Type: text/plain; charset=utf-8\r\nConnection: close\r\n\r\n${HOST_REFUSED}\n`);
 }
 
+const WILDCARD_HOSTS = new Set(["", "0.0.0.0", "::", "[::]"]);
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+
+/** Addresses the preview gate binds: those of the main server, plus loopback, which the preview proxy and port probes use. */
+export function gateHosts(serverHost) {
+  const host = String(serverHost ?? "").trim();
+  if (WILDCARD_HOSTS.has(host)) return [host.replace(/^\[|\]$/g, "") || "0.0.0.0"];
+  if (LOOPBACK_HOSTS.has(host) || /^127\./.test(host)) return ["127.0.0.1"];
+  return ["127.0.0.1", host.replace(/^\[|\]$/g, "")];
+}
+
 /**
  * Passerelle devant un serveur de dev : écoute le port public, vérifie Host à chaque requête et relaie vers 127.0.0.1:target.
  * Le serveur de dev n'écoute que sur la machine : le réseau ne l'atteint plus qu'à travers ce contrôle.
  */
-export function startHostGate({ port, target, host = "0.0.0.0", allowed }) {
+export async function startHostGate({ port, target, host = "127.0.0.1", allowed }) {
+  const hosts = Array.isArray(host) ? host : [host];
+  const first = await startGateListener({ port, target, host: hosts[0], allowed });
+  const extra = [];
+  try {
+    for (const address of hosts.slice(1)) extra.push(await startGateListener({ port: first.port, target, host: address, allowed }));
+  } catch (error) {
+    first.close();
+    for (const gate of extra) gate.close();
+    throw error;
+  }
+  return { port: first.port, close: () => { first.close(); for (const gate of extra) gate.close(); } };
+}
+
+function startGateListener({ port, target, host, allowed }) {
   const agent = new http.Agent({ keepAlive: true, maxSockets: 64 });
   const server = http.createServer((request, response) => {
     if (!allowed(request.headers.host)) return refuseHttp(response);
