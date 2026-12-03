@@ -133,3 +133,24 @@ export function reminderSet(plugin, data, now = Date.now(), tr = plain) {
     return { key, title, body, at: at.toISOString(), view };
   });
 }
+
+// Notification permission behind noyau:reminders: "granted", "denied" or "prompt" (never asked). A refusal is final
+// for the page: it is reported, never asked again; the first ask happens only when the page call allows it.
+export async function reminderPermission({ check, request, ask = true }) {
+  const known = (await check())?.display;
+  if (known === "granted" || known === "denied") return known;
+  if (!ask) return "prompt";
+  const answer = (await request())?.display;
+  return answer === "granted" || answer === "denied" ? answer : "prompt";
+}
+
+export const SHARE_MEMBERS_MAX = 50;
+// Accounts reached by a sharing setting, for a page that asked noyau:share with members: true. Only what the page may
+// show: display name and avatar link (turned into a Blob by the caller). Never an e-mail or an account id.
+export function shareMembers(sharing, profiles = [], ownerId = null) {
+  const others = profiles.filter((profile) => profile?.id && profile.id !== ownerId && !profile.disabled);
+  let chosen = [];
+  if (sharing?.mode === "users") { const ids = new Set((sharing.users || []).map((user) => user?.id)); chosen = others.filter((profile) => ids.has(profile.id)); }
+  else if (sharing?.mode === "everyone") { const excluded = new Set(sharing.excluded || []); chosen = others.filter((profile) => !excluded.has(profile.id)); }
+  return chosen.slice(0, SHARE_MEMBERS_MAX).map((profile) => ({ name: String(profile.name || "").slice(0, 80), avatarUrl: typeof profile.avatarUrl === "string" && profile.avatarUrl.startsWith("/") ? profile.avatarUrl : null }));
+}

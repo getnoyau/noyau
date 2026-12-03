@@ -215,7 +215,7 @@ const ApiAccessSettings = React.lazy(() => import("./api-access-settings.jsx"));
 const GatewaySettings = React.lazy(() => import("./gateway-settings.jsx"));
 import { NoyauLoader, NoyauLoading } from "./noyau-loader.jsx";
 import { ShareHost } from "./share-host.jsx";
-import { configurePluginViews, isPluginView, offlinePluginViews, PluginCatalog, PluginGlyph, ReinstallBanner, PluginView, pluginViewForAlias, pluginViewTitle, refreshPluginContributions, usePluginContributions } from "./plugin-views.jsx";
+import { configurePluginViews, isPluginView, offlinePluginViews, PluginCatalog, PluginGlyph, ReinstallBanner, PluginView, pluginViewForAlias, pluginViewTitle, purgePluginCaches, refreshPluginContributions, usePluginContributions } from "./plugin-views.jsx";
 import { lazyList } from "./lazy-mount.jsx";
 import { Modal, ModalButton, useDirty } from "./ui/modal.jsx";
 const ServerSettings = React.lazy(() => import("./server-settings.jsx"));
@@ -11823,6 +11823,7 @@ function App() {
 
   async function logout() {
     try { localStorage.removeItem(SIGNED_IN_KEY); } catch { /* ignore */ }
+    await purgePluginCaches();
     if (isNative) clearNativeNavigation(sessionStorage, profileId);
     if (isNative) { await forgetNativeSession(profileId, deviceId(), { beforeClear: () => disableBiometric(profileId) }); setProfileId(""); setOfflineMode(false); }
     else await api("/api/logout", { method: "POST" });

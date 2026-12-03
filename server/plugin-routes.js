@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Routes des plugins : gestion réservée aux admins ; contributions, catalogue, demandes et appels servent chaque compte, à son nom (U2).
 import express from "express";
-import { TEXT_FILE_TYPES } from "../shared/plugin-manifest.js";
+import { TEXT_FILE_TYPES, withFrameImages } from "../shared/plugin-manifest.js";
 
 export function pluginRoutes({ service, isAdmin, audit = async () => {} }) {
   const router = express.Router();
@@ -172,10 +172,10 @@ export function textReply(reply) {
 export function pluginFrameRoute({ service }) {
   const CSP = "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'none'; form-action 'none'; frame-ancestors 'self'; base-uri 'none'";
   return (request, response) => {
-    let file;
-    try { file = service.frameFile(request.params.token, [].concat(request.params.file || []).join("/")); }
+    let file, permissions;
+    try { ({ file, permissions } = service.frameTarget(request.params.token, [].concat(request.params.file || []).join("/"))); }
     catch (error) { return response.status(error.statusCode || 404).type("text/plain").send(error.message); }
-    response.set({ "Content-Security-Policy": CSP, "X-Frame-Options": "SAMEORIGIN", "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store", "Cross-Origin-Resource-Policy": "cross-origin" });
+    response.set({ "Content-Security-Policy": withFrameImages(CSP, permissions), "X-Frame-Options": "SAMEORIGIN", "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store", "Cross-Origin-Resource-Policy": "cross-origin" });
     response.sendFile(file, { dotfiles: "deny" }, (error) => { if (error && !response.headersSent) response.status(404).type("text/plain").send("Introuvable."); });
   };
 }

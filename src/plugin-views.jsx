@@ -3,9 +3,10 @@ import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore }
 import "./plugin-views.css";
 import { AppIcon } from "./app-icon.jsx";
 import { LANGUAGE, tr } from "./i18n.js";
-import { coreBridge, downloadContent, downloadName, navigationTarget, openTarget, pluginRequestPath, reminderSet, shareRequest, shareTextRequest } from "./plugin-bridge.js";
+import { coreBridge, downloadContent, downloadName, navigationTarget, openTarget, pluginRequestPath, reminderSet, shareMembers, shareRequest, shareTextRequest } from "./plugin-bridge.js";
 import { noyauConfirm } from "./dialog-host.jsx";
-import { assetPath } from "../shared/plugin-manifest.js";
+import { assetPath, withFrameImages } from "../shared/plugin-manifest.js";
+import { createPluginCache } from "./plugin-cache.js";
 import { saveBlob } from "./project-file-utils.js";
 import { sessionAuthHeaders } from "./session-token.js";
 
@@ -56,6 +57,11 @@ async function offlineBridge(pluginId, data) {
   throw new Error(tr("Opération hors ligne inconnue."));
 }
 
+let deviceCache = null;
+const pluginCache = () => { if (!deviceCache && typeof indexedDB !== "undefined") deviceCache = createPluginCache(); return deviceCache; };
+// Sign-out: no plugin cache stays on the device.
+export async function purgePluginCaches() { await pluginCache()?.purge(null).catch(() => {}); }
+
 export async function refreshPluginContributions() {
   if (!request) return;
   try {
@@ -65,6 +71,9 @@ export async function refreshPluginContributions() {
     const keep = new Set(state.plugins.filter((plugin) => plugin.permissions?.includes("notifications")).map((plugin) => plugin.id));
     const profile = host.profileId?.();
     if (profile) void Promise.resolve(host.pruneReminders(profile, keep)).catch(() => {});
+    // Caches of a plugin uninstalled, closed to this account or without storage:device leave the device.
+    const cached = new Set(state.plugins.filter((plugin) => plugin.permissions?.includes("storage:device")).map((plugin) => plugin.id));
+    void pluginCache()?.purge(cached).catch(() => {});
   } catch { state = { plugins: [], reinstall: [], loaded: true }; }
   emit();
   if (typeof navigator === "undefined" || navigator.onLine !== false) void prefetchPluginOffline().catch(() => {});
@@ -276,11 +285,30 @@ async function pluginAsset(pluginId, version, value) {
   return blob;
 }
 
+// noyau:share with members: names and avatars of the accounts chosen; avatars go as Blobs (the frame has no network).
+const AVATAR_MAX = 256 * 1024;
+async function memberCards(api, sharing) {
+  const reply = await api("/api/profiles").catch(() => null);
+  const members = shareMembers(sharing, reply?.profiles || [], host.profileId?.() || reply?.activeProfileId || null);
+  return Promise.all(members.map(async ({ name, avatarUrl }) => {
+    let avatar = null;
+    if (avatarUrl) {
+      const headers = sessionAuthHeaders(undefined, host.native);
+      const profile = host.profileId?.();
+      if (profile) headers["x-noyau-profile"] = profile;
+      const response = await fetch(avatarUrl, { credentials: "include", headers }).catch(() => null);
+      const blob = response?.ok ? await response.blob().catch(() => null) : null;
+      avatar = blob && blob.size <= AVATAR_MAX && blob.type.startsWith("image/") ? new Blob([blob], { type: blob.type }) : null;
+    }
+    return { name, avatar };
+  }));
+}
+
 const FRAME_CACHE = "plugin-frames";
 const FRAME_POLICY = "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; frame-ancestors 'self'; base-uri 'none'";
 
 // Where the page is shown from: a srcdoc in the app, a service worker cache entry on the web (works offline), else the signed server link.
-async function frameSource(api, pluginId, viewId) {
+async function frameSource(api, pluginId, viewId, permissions = []) {
   const doc = await api(`/api/plugins/${encodeURIComponent(pluginId)}/frame/${encodeURIComponent(viewId)}/document`).catch((error) => { if (host.native || (typeof navigator !== "undefined" && navigator.serviceWorker?.controller)) throw error; return null; });
   if (doc?.html && host.native) return { srcdoc: doc.html };
   if (doc?.html && typeof caches !== "undefined" && typeof navigator !== "undefined" && navigator.serviceWorker?.controller) {
@@ -288,7 +316,7 @@ async function frameSource(api, pluginId, viewId) {
     const cache = await caches.open(FRAME_CACHE);
     for (const old of await cache.keys()) if (new URL(old.url).pathname.startsWith(prefix)) await cache.delete(old);
     const url = `${prefix}${doc.hash || "page"}`;
-    await cache.put(url, new Response(doc.html, { headers: { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": FRAME_POLICY, "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store" } }));
+    await cache.put(url, new Response(doc.html, { headers: { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": withFrameImages(FRAME_POLICY, permissions), "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store" } }));
     // No sandbox attribute here: the service worker would not answer a sandboxed navigation; the cached CSP sandboxes the page.
     return { src: url, sandboxedByPolicy: true };
   }
@@ -306,9 +334,10 @@ function PluginFrame({ plugin, viewId, title, api, onView }) {
   useEffect(() => {
     let alive = true;
     setSource(null); setError("");
-    frameSource(api, pluginId, viewId).then((next) => { if (alive) setSource(next); }, (failure) => { if (alive) setError(failure.message); });
+    frameSource(api, pluginId, viewId, plugin.permissions || []).then((next) => { if (alive) setSource(next); }, (failure) => { if (alive) setError(failure.message); });
     return () => { alive = false; };
-  }, [api, pluginId, viewId, plugin.version]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- permissions compared by value: a new list object must not reload the page
+  }, [api, pluginId, viewId, plugin.version, (plugin.permissions || []).join(" ")]);
   const post = useCallback((message) => { frame.current?.contentWindow?.postMessage(message, "*"); }, []);
   // Theme, language or network changes reach the open page.
   useEffect(() => {
@@ -354,7 +383,12 @@ function PluginFrame({ plugin, viewId, title, api, onView }) {
         } else if (data.type === "noyau:reminders") {
           const reminders = reminderSet(plugin, data, Date.now(), tr);
           const profile = host.profileId?.();
-          reply.result = profile ? await host.setReminders(pluginId, profile, reminders) : { native: false };
+          reply.result = profile ? await host.setReminders(pluginId, profile, reminders, { requestPermission: data.ask !== false }) : { native: false };
+        } else if (data.type === "noyau:cache") {
+          if (!plugin.permissions?.includes("storage:device")) throw new Error(tr("Permission {0} non accordée.", "storage:device"));
+          const cache = pluginCache();
+          if (!cache) throw new Error(tr("Cache indisponible sur cet appareil."));
+          reply.result = await cache.call(pluginId, host.profileId?.(), data, tr);
         } else if (data.type === "noyau:asset") {
           reply.result = await pluginAsset(pluginId, plugin.version, data.path);
         } else if (data.type === "noyau:navigate") {
@@ -362,7 +396,8 @@ function PluginFrame({ plugin, viewId, title, api, onView }) {
           reply.result = true;
         } else if (data.type === "noyau:share") {
           const ask = shareRequest(plugin, data, tr);
-          reply.result = await new Promise((resolve) => setSharing({ ...ask, resolve }));
+          const chosen = await new Promise((resolve) => setSharing({ ...ask, resolve }));
+          reply.result = data.members === true ? { sharing: chosen, members: chosen ? await memberCards(api, chosen) : [] } : chosen;
         } else if (data.type === "noyau:action") {
           const action = String(data.action || "");
           if (!/^[a-zA-Z][a-zA-Z0-9_-]{0,47}$/.test(action)) throw new Error(tr("Action invalide."));

@@ -7770,5 +7770,11 @@
   "Ouverture refusée : un geste de l'utilisateur est attendu.": "Öffnen abgelehnt: eine Benutzeraktion wird erwartet.",
   "{0} veut ouvrir une page sur {1}.": "{0} möchte eine Seite auf {1} öffnen.",
   "Ouvrir {0} ?": "{0} öffnen?",
-  "Partage refusé : un geste de l'utilisateur est attendu.": "Teilen abgelehnt: eine Benutzeraktion wird erwartet."
+  "Partage refusé : un geste de l'utilisateur est attendu.": "Teilen abgelehnt: eine Benutzeraktion wird erwartet.",
+  "Cache indisponible sans compte.": "Cache ohne Konto nicht verfügbar.",
+  "Clé de cache invalide.": "Ungültiger Cache-Schlüssel.",
+  "Valeur de cache invalide : JSON attendu.": "Ungültiger Cache-Wert: JSON erwartet.",
+  "Cache plein : {0} Mo au plus par plugin.": "Cache voll: höchstens {0} MB pro Plugin.",
+  "Opération de cache inconnue.": "Unbekannte Cache-Operation.",
+  "Cache indisponible sur cet appareil.": "Cache auf diesem Gerät nicht verfügbar."
 }

@@ -7,7 +7,7 @@ import fs from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { HOOKS, HOOK_PERMISSION, MANIFEST_FILE, NETWORK_PREFIX, permissionInfo, satisfies, scheduleMs, validateManifest } from "../shared/plugin-manifest.js";
+import { HOOKS, HOOK_PERMISSION, MANIFEST_FILE, NETWORK_PREFIX, permissionInfo, satisfies, scheduleMs, validateManifest, withFrameImages } from "../shared/plugin-manifest.js";
 import { sanitizeBlocks } from "../shared/plugin-blocks.js";
 import { importCalendarData, importGroceriesData } from "./legacy-plugin-data.js";
 import { isPublicAddress, stagePackage } from "./plugin-package.js";
@@ -724,7 +724,10 @@ export class PluginService {
     return { token, url: `/plugin-frame/${token}/${path.posix.basename(view.entry)}` };
   }
 
-  frameFile(token, relative) {
+  frameFile(token, relative) { return this.frameTarget(token, relative).file; }
+
+  // File of a signed frame link and the plugin it belongs to (its granted network hosts widen img-src).
+  frameTarget(token, relative) {
     const [body, mac] = String(token).split(".");
     const expected = body ? crypto.createHmac("sha256", this.frameKey).update(body).digest("base64url") : "";
     if (!mac || mac.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(expected))) throw fail("Lien expiré.", 403);
@@ -737,7 +740,7 @@ export class PluginService {
     const file = path.resolve(base, relative || path.basename(view.entry));
     if (file !== base && !file.startsWith(`${base}${path.sep}`)) throw fail("Fichier hors de la vue.", 403);
     if (file.split(path.sep).includes("node_modules")) throw fail("Fichier hors de la vue.", 403);
-    return file;
+    return { file, pluginId: claims.p, permissions: this.granted(claims.p) };
   }
 
   // Package images for frame pages (noyau:asset): only for a plugin this account may open, read from its installed version.
@@ -785,7 +788,7 @@ export class PluginService {
       const css = file ? (await read(file)).replace(/<\/(style)/gi, "<\\/$1") : "";
       html = html.replace(match[0], () => (file ? `<style>${css}</style>` : ""));
     }
-    const meta = `<meta http-equiv="Content-Security-Policy" content="${FRAME_DOCUMENT_CSP}">`;
+    const meta = `<meta http-equiv="Content-Security-Policy" content="${withFrameImages(FRAME_DOCUMENT_CSP, this.granted(id))}">`;
     // Before any markup of the plugin (after the doctype only): no script of the page can run ahead of the policy.
     const doctype = /^\s*<!doctype[^>]*>/i.exec(html)?.[0] || "";
     html = `${doctype || "<!DOCTYPE html>"}${meta}${html.slice(doctype.length)}`;

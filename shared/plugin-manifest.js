@@ -25,6 +25,7 @@ export const PERMISSIONS = {
   notifications: { label: "Vous envoyer des notifications", risk: "low" },
   "storage:large": { label: "Stocker jusqu'à 50 Mo de données par compte", risk: "low" },
   "storage:shared": { label: "Garder des données communes à tous les comptes de l'instance", risk: "medium" },
+  "storage:device": { label: "Garder jusqu'à 5 Mo de données en cache sur l'appareil", risk: "low" },
   sharing: { label: "Ouvrir le dialogue de partage (liste des comptes de l'instance)", risk: "medium" },
   schedules: { label: "Lancer des tâches de fond périodiques", risk: "low" },
   devices: { label: "Associer des appareils par jeton révocable, qui ouvrent sans session les routes choisies", risk: "high" },
@@ -35,6 +36,17 @@ export const PERMISSIONS = {
   "ai:complete": { label: "Envoyer du texte au modèle d'IA de Noyau, au nom du compte qui l'utilise", risk: "critical" },
 };
 export const NETWORK_PREFIX = "network:";
+// Remote images a frame page may show: its exact network hosts over https. No wildcard host, and none at all with
+// network:*, which would let a page beacon to any site.
+export function frameImageSources(permissions = []) {
+  const hosts = permissions.filter((permission) => typeof permission === "string" && permission.startsWith(NETWORK_PREFIX)).map((permission) => permission.slice(NETWORK_PREFIX.length));
+  if (hosts.includes("*")) return [];
+  return [...new Set(hosts.filter((host) => /^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$/.test(host) && host.includes(".")))].map((host) => `https://${host}`);
+}
+export function withFrameImages(policy, permissions) {
+  const sources = frameImageSources(permissions);
+  return sources.length ? policy.replace(/(^|;\s*)img-src ([^;]*)/, (_match, lead, value) => `${lead}img-src ${value} ${sources.join(" ")}`) : policy;
+}
 // Text types a plugin may hand over as a file (route replies, noyau:download with content).
 export const TEXT_FILE_TYPES = ["text/plain", "text/calendar", "text/csv", "text/markdown"];
 

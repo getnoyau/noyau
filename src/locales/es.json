@@ -7770,5 +7770,11 @@
   "Ouverture refusée : un geste de l'utilisateur est attendu.": "Apertura rechazada: se espera un gesto del usuario.",
   "{0} veut ouvrir une page sur {1}.": "{0} quiere abrir una página en {1}.",
   "Ouvrir {0} ?": "¿Abrir {0}?",
-  "Partage refusé : un geste de l'utilisateur est attendu.": "Compartir rechazado: se espera un gesto del usuario."
+  "Partage refusé : un geste de l'utilisateur est attendu.": "Compartir rechazado: se espera un gesto del usuario.",
+  "Cache indisponible sans compte.": "Caché no disponible sin cuenta.",
+  "Clé de cache invalide.": "Clave de caché no válida.",
+  "Valeur de cache invalide : JSON attendu.": "Valor de caché no válido: se espera JSON.",
+  "Cache plein : {0} Mo au plus par plugin.": "Caché lleno: {0} MB como máximo por plugin.",
+  "Opération de cache inconnue.": "Operación de caché desconocida.",
+  "Cache indisponible sur cet appareil.": "Caché no disponible en este dispositivo."
 }

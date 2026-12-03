@@ -17,6 +17,7 @@ import { PushNotifications } from "@capacitor/push-notifications";
 import { Filesystem, Directory } from "@capacitor/filesystem";
 import { validateNativeServer } from "./native-connection.js";
 import { parseWidgetUrl } from "./widget-links.js";
+import { reminderPermission } from "./plugin-bridge.js";
 import { STORE_BUILD } from "./native-store.js";
 import { homeFetch, isHomeServer, openHomeSocket } from "./noyau-home-e2e.js";
 import { desktopE2eSocket } from "./desktop-e2e-socket.js";
@@ -185,8 +186,8 @@ const pluginReminder = (item, pluginId, profileId) => item.extra?.module === "pl
 // Replaces the plugin's reminders for this account. Ids stay clear of every other pending notification.
 export async function setPluginReminders(pluginId, profileId, reminders, { requestPermission = true } = {}) {
   if (!isNative) return { native: false };
-  const permission = requestPermission ? await LocalNotifications.requestPermissions() : await LocalNotifications.checkPermissions();
-  if (permission.display !== "granted") return { native: true, granted: false };
+  const permission = await reminderPermission({ check: () => LocalNotifications.checkPermissions(), request: () => LocalNotifications.requestPermissions(), ask: requestPermission });
+  if (permission !== "granted") return { native: true, granted: false, permission };
   const pending = (await LocalNotifications.getPending()).notifications;
   const own = pending.filter((item) => pluginReminder(item, pluginId, profileId));
   if (own.length) await LocalNotifications.cancel({ notifications: own.map(({ id }) => ({ id })) });
@@ -198,7 +199,7 @@ export async function setPluginReminders(pluginId, profileId, reminders, { reque
     return { id, title: item.title, body: item.body, schedule: { at: new Date(item.at), allowWhileIdle: true }, extra: { module: "plugin", plugin: pluginId, key: item.key, profileId, ...(item.view ? { view: `plugin:${pluginId}/${item.view}` } : {}) } };
   });
   if (notifications.length) await LocalNotifications.schedule({ notifications });
-  return { native: true, granted: true, count: notifications.length };
+  return { native: true, granted: true, permission, count: notifications.length };
 }
 // Reminders of plugins no longer installed (or without the notifications permission) are dropped from the device.
 export async function prunePluginReminders(profileId, keep) {

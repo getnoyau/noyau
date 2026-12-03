@@ -121,8 +121,12 @@ Messages de la page (réponse `noyau:result` avec le même `id`, `result` ou `er
 | `noyau:open` | `url` | https seulement, sans identifiants ; l'hôte (normalisé, punycode) doit figurer dans les permissions `network:`. Avec `network:*`, l'utilisateur confirme le domaine affiché. Après un geste dans la page. |
 | `noyau:shareText` | `text`, `title` | Feuille de partage du système, sinon copie. 10 000 caractères au plus, après un geste dans la page. |
 | `noyau:download` | `path`, `filename` ou `content`, `filename`, `mimeType` | Fichier d'une route GET du plugin, ou texte produit par la page (1 Mo, `text/plain`, `text/calendar`, `text/csv`, `text/markdown`). Nom assaini. |
-| `noyau:reminders` | `reminders: [{ id, title, body, at, view }]` | Permission `notifications`. Remplace tous les rappels locaux du plugin sur l'appareil (app seulement, sinon `{ native: false }`). 64 au plus, titre 80 et texte 240 caractères, date future à moins d'un an. Identifiants propres au plugin ; effacés quand le plugin est désinstallé ou fermé. |
-| `noyau:navigate`, `noyau:share`, `noyau:core`, `noyau:context` | | Écrans de Noyau, partage (`sharing`), données accordées, thème et langue. |
+| `noyau:reminders` | `reminders: [{ id, title, body, at, view }]`, `ask` | Permission `notifications`. Remplace tous les rappels locaux du plugin sur l'appareil (app seulement, sinon `{ native: false }`). 64 au plus, titre 80 et texte 240 caractères, date future à moins d'un an. Identifiants propres au plugin ; effacés quand le plugin est désinstallé ou fermé. Rend `permission` : `granted`, `denied` ou `prompt`. Un refus est rendu tel quel, sans nouvelle demande ; `ask: false` ne demande jamais. |
+| `noyau:cache` | `op` (`get`, `set`, `delete`, `keys`, `clear`, `usage`), `key`, `value` | Permission `storage:device`. Cache clé/valeur de la page sur l'appareil (IndexedDB propre au plugin), valeurs JSON, 5 Mo au plus par plugin, entrées du compte connecté seulement. Effacé à la désinstallation, quand la permission est retirée et à la déconnexion. |
+| `noyau:share` | `title`, `kindLabel`, `sharing`, `members` | Permission `sharing`. Ouvre le dialogue de partage et rend le réglage choisi (`null` si annulé). Avec `members: true`, rend `{ sharing, members: [{ name, avatar }] }` : nom d'affichage et avatar (`Blob` ou `null`) des comptes choisis, jamais l'e-mail. |
+| `noyau:navigate`, `noyau:core`, `noyau:context` | | Écrans de Noyau, données accordées, thème et langue. |
+
+Images distantes : une balise `<img src="https://…">` s'affiche si son hôte figure exactement dans les permissions `network:` (pas `*.domaine`). Avec `network:*`, aucune image distante : passer par `noyau:asset` ou une route du plugin.
 
 Hors ligne : `contributes.offline` garde des vues, met des actions en file et donne une collection locale synchronisée (message `noyau:offline` côté iframe, `storedCollection` côté serveur). Détails : `docs/offline.md`.
 

@@ -7770,5 +7770,11 @@
   "Ouverture refusée : un geste de l'utilisateur est attendu.": "Opening refused: a user gesture is expected.",
   "{0} veut ouvrir une page sur {1}.": "{0} wants to open a page on {1}.",
   "Ouvrir {0} ?": "Open {0}?",
-  "Partage refusé : un geste de l'utilisateur est attendu.": "Sharing refused: a user gesture is expected."
+  "Partage refusé : un geste de l'utilisateur est attendu.": "Sharing refused: a user gesture is expected.",
+  "Cache indisponible sans compte.": "Cache unavailable without an account.",
+  "Clé de cache invalide.": "Invalid cache key.",
+  "Valeur de cache invalide : JSON attendu.": "Invalid cache value: JSON expected.",
+  "Cache plein : {0} Mo au plus par plugin.": "Cache full: {0} MB at most per plugin.",
+  "Opération de cache inconnue.": "Unknown cache operation.",
+  "Cache indisponible sur cet appareil.": "Cache unavailable on this device."
 }
