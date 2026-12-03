@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { SessionStore } from "./session-store.js";
+import { swallow } from "./observability.js";
 
 // Runners : machines (PC, serveur, poste d'un client) reliées à Noyau par un tunnel sortant.
 // Jeton nyr_<id>_<secret> remis une seule fois au runner ; Noyau n'en garde que le SHA-256.
@@ -193,7 +194,7 @@ export class RunnerService {
     const write = this.auditQueue.then(async () => {
       await fs.mkdir(this.dir, { recursive: true, mode: 0o700 });
       const size = await fs.stat(this.auditFile).then((stat) => stat.size, () => 0);
-      if (size > AUDIT_MAX_BYTES) await fs.rename(this.auditFile, `${this.auditFile}.1`).catch(() => {});
+      if (size > AUDIT_MAX_BYTES) await fs.rename(this.auditFile, `${this.auditFile}.1`).catch(swallow("runner.audit.rotate", { ignore: ["ENOENT"] }));
       await fs.appendFile(this.auditFile, line, { mode: 0o600 });
     });
     this.auditQueue = write.catch(() => {});

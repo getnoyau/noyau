@@ -23,6 +23,7 @@ import { capturePage, capturePatterns } from "./plugin-capture.js";
 import { robotsAllows } from "./robots.js";
 import { isReadableVideo, readVideo } from "./video-reader.js";
 import { open as openBox, seal } from "./vault.js";
+import { swallow } from "./observability.js";
 
 // Former built-in modules: their routes, MCP tools and historical switch. While one is still in plugins/ it is bundled;
 // once it has moved to the signed catalogue, an upgrade reinstalls it from there (reinstallPending), imports its former
@@ -232,7 +233,7 @@ export class PluginService {
     if (devices.length) await this.devices.importHashes(id, devices);
     // Kept beside, renamed: a later uninstall with purge does not bring the old data back on the next install.
     // Owner-only: the copy may hold a legacy secret in clear (e.g. the Enable Banking private key).
-    for (const file of files) await fs.rename(file, `${file}.imported`).then(() => fs.chmod(`${file}.imported`, 0o600)).catch(() => {});
+    for (const file of files) await fs.rename(file, `${file}.imported`).then(() => fs.chmod(`${file}.imported`, 0o600)).catch(swallow("plugin.legacy-import.set-aside", { ignore: ["ENOENT"] }));
     await this.store.set(id, { ...this.state(id), legacyImported: now() });
     return true;
   }
@@ -502,7 +503,7 @@ export class PluginService {
     const target = path.join(codeDir, "node_modules", "@noyau", "plugin-sdk");
     if (await fs.stat(target).then(() => true, () => false)) return;
     await fs.mkdir(target, { recursive: true });
-    for (const file of ["package.json", "index.js", "blocks.js", "offline.js"]) await fs.copyFile(path.join(this.sdkDir, file), path.join(target, file)).catch(() => {});
+    for (const file of ["package.json", "index.js", "blocks.js", "offline.js"]) await fs.copyFile(path.join(this.sdkDir, file), path.join(target, file)).catch(swallow("plugin.sdk.copy", { ignore: ["ENOENT"] }));
   }
 
   // Désinstaller : un intégré garde ses données ; un tiers part du disque, ses données vont à la corbeille (30 jours) si demandé.

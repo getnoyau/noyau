@@ -11,6 +11,7 @@ import { PasskeyService } from "./passkey-auth.js";
 import { STRONG_ACCESS_TOKEN_LENGTH } from "./security.js";
 import { writePrivate } from "./secret-box.js";
 import { open, seal } from "./vault.js";
+import { swallow } from "./observability.js";
 
 export const VAULT_NAME = "NOYAU_ACCESS_TOKEN";
 
@@ -90,8 +91,8 @@ export async function rotateMasterKey({ dataDir, newKey = generateMasterKey(), s
     // Signing falls back to the master key once it is long enough: the separate key would only lie around.
     if (signingExists) await fs.rm(signingFile);
   } catch (error) {
-    for (const file of touched) await fs.copyFile(path.join(backup, path.basename(file)), file).catch(() => {});
-    if (storeInVault) await storeInVault(oldKey).catch(() => {});
+    for (const file of touched) await fs.copyFile(path.join(backup, path.basename(file)), file).catch(swallow("master-key.rollback.restore"));
+    if (storeInVault) await storeInVault(oldKey).catch(swallow("master-key.rollback.vault"));
     throw new Error(`Rotation annulée, fichiers restaurés depuis ${path.basename(backup)} : ${error.message}`);
   }
   return { ...report, backup };

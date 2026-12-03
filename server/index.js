@@ -32,7 +32,7 @@ import { WebSocketServer } from "ws";
 import { guardSocket, pumpTerminalOutput, startHeartbeat } from "./websocket-guards.js";
 import { SessionStore, flushAllStores, pendingStoreWrites } from "./session-store.js";
 import { SessionsStore } from "./conversation-history.js";
-import { BackgroundTasks, ClientErrorLog, HealthMonitor, lastCrash, logSwallowed, recordCrash, requestIdMiddleware, scrubPrivate, swallow } from "./observability.js";
+import { BackgroundTasks, ClientErrorLog, HOURLY, HealthMonitor, TMUX_GONE, lastCrash, logSwallowed, recordCrash, requestIdMiddleware, scrubPrivate, swallow } from "./observability.js";
 import { jsonWriteStats } from "./json-file.js";
 import { InputGate, draftAfterInput } from "./input-gate.js";
 import { resolveModules, sanitizeModules, migratedModules, applyModuleRoles, sanitizeModuleRoles } from "./app-modules.js";
@@ -487,7 +487,7 @@ if (profileService.setupNeeded()) {
     setupCode = crypto.randomBytes(16).toString("hex");
     await fs.writeFile(setupCodeFile, `${setupCode}\n`, { mode: 0o600 });
   }
-  await fs.chmod(setupCodeFile, 0o600).catch(() => {});
+  await fs.chmod(setupCodeFile, 0o600).catch(swallow("setup-code.chmod"));
   console.log(`\nInstallation : ouvre Noyau et saisis ce code d'installation pour créer le compte administrateur :\n\n    ${setupCode}\n\n(Il reste aussi dans ${setupCodeFile} jusqu'à la fin de l'installation.)\n`);
 } else await fs.rm(setupCodeFile, { force: true }).catch(() => {});
 const setupCodeMatches = (value) => {
@@ -505,7 +505,7 @@ await runnerService.load();
 let runnerFiles = null;
 const loadRunnerBundle = async () => (runnerFiles ||= await runnerBundle());
 const runnerHub = new RunnerHub({ service: runnerService, bundle: () => runnerFiles && { hash: runnerFiles.hash } });
-void loadRunnerBundle().catch(() => {});
+void loadRunnerBundle().catch(swallow("runner.bundle"));
 const runnerMcp = new RunnerMcp({ service: runnerService, hub: runnerHub });
 let runnerPinValue;
 const runnerPin = () => runnerPinValue;
@@ -760,7 +760,7 @@ async function compactMemoryText(notes, { target }) {
   return String((await response.json())?.choices?.[0]?.message?.content || "").replace(/^\s*<notes>\s*|\s*<\/notes>\s*$/g, "");
 }
 const agentMemory = new AgentMemoryService({ root: path.join(dataDir, "agent-memory"), store, handover, script: path.join(root, "scripts/noyau-agent.mjs"), compactor: compactMemoryText, terse: () => featureStore.get("terseReplies")?.enabled === true });
-setInterval(() => { void agentMemory.autoCompact().catch(() => {}); }, 30 * 60_000).unref();
+setInterval(() => { void agentMemory.autoCompact().catch(swallow("agent-memory.auto-compact", { repeatMs: HOURLY })); }, 30 * 60_000).unref();
 // Daily snapshots cover persisted agent memories, including agents currently stopped.
 const backupMemories = () => backgroundTasks.run("memory-backup", () => agentMemory.backupDailyAll(), { label: "Sauvegarde des mémoires" });
 void backupMemories();
@@ -861,7 +861,7 @@ function agentSandbox() {
       const accountDir = sharedCredentialConfigDirectory(command, engine);
       const base = { ...options(cwd, home, command), credentialMirror, credentialEngine: engine, mountCredentialMirror: !agentIsolation, ...memberCredentials({ hostHome: os.homedir(), share, engine, accountDir, overlayRoot: sandboxAccounts(profileId), accountRoots: [claudeAccounts.root, codexAccounts.root] }) };
       const seed = seedCommand(command, base, { share });
-      if (seed) await execFileAsync(seed[0], seed.slice(1), { timeout: 10_000 }).catch(() => {});
+      if (seed) await execFileAsync(seed[0], seed.slice(1), { timeout: 10_000 }).catch(swallow("credentials.seed"));
       return sandboxCommand(command, { ...base, readable: [...base.readable, uploadDir, ...(skillsDir ? [skillsDir] : [])], env });
     },
     // Commande ponctuelle du serveur (git, npm, script) dans la zone d'un membre : zone montée, départ dans le sous-dossier.
@@ -1088,7 +1088,7 @@ const codexCapacityRetry = new CodexCapacityRetry({ tmux, providerState });
 const claudeDesignTool = new ClaudeDesignTool({ claudeBinary, store, projects, workspaceRoot: root });
 const projectFilesService = new ProjectFilesService({ dataDir });
 const fileSortService = new FileSortService({ dataDir });
-const sweepSharedFiles = () => fileSortService.purgeAll({ expire: process.env.NOYAU_FILES_AUTO_EXPIRE !== "0" }).catch(() => {});
+const sweepSharedFiles = () => fileSortService.purgeAll({ expire: process.env.NOYAU_FILES_AUTO_EXPIRE !== "0" }).catch(swallow("shared-files.sweep", { repeatMs: HOURLY }));
 setTimeout(sweepSharedFiles, 5 * 60 * 1000).unref();
 setInterval(sweepSharedFiles, 6 * 60 * 60 * 1000).unref();
 // Storage retention: hourly delay after start, first automatic pass is a dry run. NOYAU_STORAGE_MAINTENANCE=off for isolated servers.
@@ -1149,19 +1149,20 @@ async function hibernateIdleAgents(state) {
     return done;
   } finally { hibernating = false; }
 }
-setInterval(() => { memoryGuard.tick().catch(() => {}); }, 15_000).unref();
+setInterval(() => { memoryGuard.tick().catch(swallow("memory-guard.tick", { repeatMs: HOURLY })); }, 15_000).unref();
 // L'agent Noyau a pu être mis en veille avant cette règle : on le réveille au démarrage.
 setTimeout(() => { for (const [id, metadata] of Object.entries(store.all())) if (metadata?.hibernatedAt && neverHibernate(metadata)) tmux.wakeIfAsleep(id).catch((error) => console.warn(`[mémoire] réveil ${id}: ${error.message}`)); }, 5_000).unref();
 // En temps normal, les agents oubliés depuis 8 h rendent aussi leur RAM.
-setInterval(() => { hibernateIdleAgents({ level: "ok" }).catch(() => {}); }, 10 * 60_000).unref();
+setInterval(() => { hibernateIdleAgents({ level: "ok" }).catch(swallow("agents.hibernate-idle", { repeatMs: HOURLY })); }, 10 * 60_000).unref();
 // Agents un cran derrière Noyau et le bureau (CPU), et premiers désignés en cas de manque de RAM.
 async function demoteAgentProcesses() {
   const { stdout } = await tmux.run(["list-panes", "-a", "-F", "#{pid} #{pane_pid}"]).catch(() => ({ stdout: "" }));
   const roots = [...new Set(stdout.split(/\s+/).map(Number).filter((pid) => pid > 1))];
   if (roots.length) await demoteAgents(roots);
 }
-setTimeout(() => { demoteAgentProcesses().catch(() => {}); }, 20_000).unref();
-setInterval(() => { demoteAgentProcesses().catch(() => {}); }, 60_000).unref();
+const demoteFailed = swallow("agents.demote", { ignore: ["ESRCH", "ENOENT"], repeatMs: HOURLY });
+setTimeout(() => { demoteAgentProcesses().catch(demoteFailed); }, 20_000).unref();
+setInterval(() => { demoteAgentProcesses().catch(demoteFailed); }, 60_000).unref();
 const agentToolsStatus = { status: (id, pane, session, metadata) => agentStatus(session, metadata, promptWatcher.isWaiting(id), Date.now(), pane) };
 const threadPins = await new ThreadPinStore(path.join(dataDir, "thread-pins.json")).load();
 const agentCommunication = new AgentCommunicationService({ tmux, store, projects, handover, agentStatus: agentToolsStatus, workspaceRoot: root, projectFiles: projectFilesService, memory: agentMemory, projectSetup, access: { pinned: (profileId, id, metadata) => threadPins.view(profileId, id, metadata).favorite, sessionVisible: (...args) => sessionVisible(...args), sessionWritable: (...args) => sessionWritable(...args), projectVisible: (...args) => projectVisible(...args), projectWritable: (...args) => projectWritable(...args), assertLimits: (profileId, assistant) => assertProfileLimits(profileId, assistant), assertDirectory: (profileId, directory) => assertDirectoryAllowed(profileId, directory), defaultDirectory: (profileId, name) => (profileService.isAdmin(profileId) ? null : scratchDirectory(dataDir, name || "agent", undefined, undefined, profileId)) } });
@@ -1306,7 +1307,7 @@ const quotaLinks = new QuotaLinks({ file: path.join(dataDir, "quota-links.json")
 const quotaStats = new QuotaStatsService({
   links: quotaLinks,
   scanner: { stateDir: path.join(dataDir, "quota-stats") },
-  onScan: () => void agentArchiveService.list().then((archives) => quotaLinks.sync(store.all(), archives)).catch(() => {}),
+  onScan: () => void agentArchiveService.list().then((archives) => quotaLinks.sync(store.all(), archives)).catch(swallow("quota-links.sync", { repeatMs: HOURLY })),
 });
 // Tout changement de transcript passe par le store: le lien est enregistré avant qu'un redémarrage à neuf ne l'efface.
 await quotaLinks.load();
@@ -1439,7 +1440,7 @@ const powerService = new PowerService({
   },
 });
 setInterval(() => {
-  powerService.tick().catch(() => {});
+  powerService.tick().catch(swallow("power.tick", { repeatMs: HOURLY }));
 }, 60_000);
 const hardwareService = new HardwareService();
 const heavyReads = new SwrCache();
@@ -1682,11 +1683,11 @@ async function syncAndCleanForeignSharedProjects(profile, view, runtime) {
             await ownerRuntime.todoService.update(added.id, { comments: task.comments });
           }
         }
-        await runtime.todoService.remove(task.id).catch(() => {});
+        await runtime.todoService.remove(task.id).catch(swallow("todo.transfer.remove"));
       }
 
       for (const folder of orphanLocalFolders) {
-        await runtime.todoService.removeFolder(folder.id, { force: true }).catch(() => {});
+        await runtime.todoService.removeFolder(folder.id, { force: true }).catch(swallow("todo.transfer.remove-folder"));
       }
     }
   }
@@ -3046,7 +3047,7 @@ for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, 
 app.use("/api/threads", threadRoutes({ threads: threadService }));
 app.use("/api/automations", automationRoutes({ automations }));
 const workflowEngine = new WorkflowEngine({ dataDir });
-void workflowEngine.init().then(() => workflowEngine.resumeInterrupted()).catch(() => {});
+void workflowEngine.init().then(() => workflowEngine.resumeInterrupted()).catch(swallow("workflows.resume"));
 registerWorkflowRoutes(app, { engine: workflowEngine, isPrimary: (request) => request.profile?.id === primaryProfileId });
 registerCopilotRoutes(app, {
   agentCommunication,
@@ -3730,7 +3731,7 @@ app.post("/api/system/ssh-key", primaryProfileOnly, async (request, response) =>
     if (added.length) {
       const newContent = (existingContent.trimEnd() ? existingContent.trimEnd() + "\n" : "") + added.join("\n") + "\n";
       await fs.writeFile(authKeysPath, newContent, { mode: 0o600 });
-      await fs.chmod(authKeysPath, 0o600).catch(() => {});
+      await fs.chmod(authKeysPath, 0o600).catch(swallow("ssh.authorized-keys.chmod"));
     }
 
     response.json({ ok: true, added: added.length, total: existingLines.length + added.length });
@@ -3797,7 +3798,7 @@ app.post("/api/quotas/refresh", async (request, response, next) => {
       console.error(`Quota ${provider}: ${result.reason?.message || "échec"}`);
       return [provider, { ok: false, error: result.reason?.message || "Relevé impossible." }];
     }));
-    void quotaNotifier.check().catch(() => {});
+    void quotaNotifier.check().catch(swallow("quota-notifier.check", { repeatMs: HOURLY }));
     const codex = providerState.get("codex");
     response.json({
       quotas: {
@@ -3834,7 +3835,7 @@ app.post("/api/hooks/claude-statusline", async (request, response, next) => {
       // The status line carries no plan: keep the one read with the last usage poll.
       const plan = providerState.get(key)?.plan;
       await providerState.set(key, { ...quota, source: "statusline-live", ...(plan ? { plan } : {}) });
-      if (key === "claude") void quotaNotifier.check().catch(() => {});
+      if (key === "claude") void quotaNotifier.check().catch(swallow("quota-notifier.check", { repeatMs: HOURLY }));
     }
     response.status(204).end();
   } catch (error) {
@@ -6137,7 +6138,7 @@ function announceShares(before) {
 function announceSharing({ kind, key, label, ownerId, before, after }) {
   const activeIds = activeProfileIds();
   const grants = newGrants([{ kind, key, ...sharingAsShare(before, ownerId) }], [{ kind, key, label, ...sharingAsShare(after, ownerId) }], { activeIds });
-  notifyGrants(grants).catch(() => {});
+  notifyGrants(grants).catch(swallow("sharing.notify"));
 }
 
 app.use("/api/usage", usageRoutes({ quotaStats, usagePrices, primaryProfileId, isAdmin: (id) => profileService.isAdmin(id) }));
@@ -7166,7 +7167,7 @@ async function reconcileClaudeAccounts() {
   }
 }
 setInterval(() => { reconcileClaudeAccounts().catch((error) => console.warn(`[comptes Claude] recalage: ${error.message}`)); }, 60_000).unref();
-setTimeout(() => { reconcileClaudeAccounts().catch(() => {}); }, 20_000).unref();
+setTimeout(() => { reconcileClaudeAccounts().catch(swallow("claude-accounts.reconcile")); }, 20_000).unref();
 // Plafond des équipes: chaque compte Claude a sa propre limite hebdo, donc son propre rendement jetons/%.
 const teamEstimators = new Map();
 function teamEstimator(provider, accountId) {
@@ -7302,7 +7303,7 @@ app.post("/api/sessions/:id/claude-account", async (request, response, next) => 
     try {
       const wasLimited = paneAgentState(await tmux.captureVisible(id)) === "limited";
       const result = await switchClaudeAccountInPlace(id, targetAccountId);
-      if (wasLimited) setTimeout(() => { tmux.submit(id, "Noyau : tu es passé sur un autre compte Claude après la limite de quota. Reprends la tâche interrompue là où tu t'étais arrêté.").catch(() => {}); }, 12_000).unref?.();
+      if (wasLimited) setTimeout(() => { tmux.submit(id, "Noyau : tu es passé sur un autre compte Claude après la limite de quota. Reprends la tâche interrompue là où tu t'étais arrêté.").catch(swallow("quota-switch.resume-prompt", { ignoreMatch: TMUX_GONE })); }, 12_000).unref?.();
       return response.json({ ok: true, ...result, session: { ...session, ...store.get(id) } });
     } catch (error) { return response.status(409).json({ error: error.message }); }
   } catch (error) { next(error); }
@@ -7823,7 +7824,7 @@ async function notifyQuotaSwitch(id, target) {
     body: `Quota atteint : l'agent continue sur ${target}.`,
     tag: `quota-switch-${id}`,
     url: `/?session=${encodeURIComponent(id)}&profile=${encodeURIComponent(latest.profileId || primaryProfileId)}`,
-  }, latest.profileId || primaryProfileId).catch(() => {});
+  }, latest.profileId || primaryProfileId).catch(swallow("quota-switch.push", { repeatMs: HOURLY }));
 }
 const resumeAfterSwitch = (id, text) => setTimeout(() => { tmux.submit(id, text).catch((error) => console.warn(`[bascule] relance ${id}: ${error.message}`)); }, 12_000).unref?.();
 const quotaSwitchCommon = {
@@ -7875,7 +7876,7 @@ const engineAutoSwitch = new EngineAutoSwitch({
       const events = [...(latest.contextEvents || [])], last = events.at(-1);
       if (last?.kind === "switch") events[events.length - 1] = { ...last, reason: "quota" };
       await store.set(created.id, { ...latest, contextEvents: events });
-      await notifyQuotaSwitch(created.id, assistantLabel(target)).catch(() => {});
+      await notifyQuotaSwitch(created.id, assistantLabel(target)).catch(swallow("quota-switch.notify"));
       return created;
     } catch (error) {
       if (store.get(session.id)?.contextTransition) await store.set(session.id, { ...store.get(session.id), contextTransition: null });
@@ -8166,7 +8167,7 @@ async function clearAgentConversation(id, { profile }) {
     threadId: null,
     yolo: Boolean(current.yolo),
     resume: false,
-  }).catch(() => {});
+  }).catch(swallow("agent.clear.restart", { ignoreMatch: TMUX_GONE }));
 
   await tmux.clearHistory(id).catch(() => {});
 }
@@ -8251,7 +8252,7 @@ app.post("/api/sessions/clear-history", async (request, response, next) => {
         threadId: null,
         yolo: Boolean(metadata.yolo),
         resume: false,
-      }).catch(() => {});
+      }).catch(swallow("agent.clear.restart", { ignoreMatch: TMUX_GONE }));
 
       await tmux.clearHistory(session.id);
 
@@ -8948,9 +8949,9 @@ if (secureServer) {
 promptWatcher.start();
 claudeQuota.start();
 claudeAccountQuotas.start();
-void claudeAccounts.applyAutoCompactAll(nativeCompactTokens()).catch(() => {});
+void claudeAccounts.applyAutoCompactAll(nativeCompactTokens()).catch(swallow("claude-accounts.auto-compact"));
 // Le recalage sur le processus réel (reconcileClaudeAccounts) remplace l'ancien rattachement sans relance.
-void claudeAccountQuotas.refresh().catch(() => {});
+void claudeAccountQuotas.refresh().catch(swallow("claude-quotas.refresh"));
 antigravityQuota.start();
 codexQuota.start();
 quotaNotifier.start();

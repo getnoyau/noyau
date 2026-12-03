@@ -10,6 +10,7 @@ import { CLOSE, CREDIT_STEP, FRAME, MAX_CHUNK, PROTOCOL_VERSION, STREAM_WINDOW, 
 import { isE2ePath } from "../shared/noyau-home-e2e.js";
 import { E2eEndpoint, MAX_E2E_CHANNELS } from "./noyau-home-e2e.js";
 import { writeJsonAtomic } from "./json-file.js";
+import { swallow } from "./observability.js";
 
 // Same format as keyFingerprint (shared), computed from our own key: the relay's copy is not what the phone compares against.
 export const localFingerprint = (publicKey) => crypto.createHash("sha256").update(Buffer.from(String(publicKey), "base64url")).digest("hex").slice(0, 16).toUpperCase().match(/.{4}/g).join(" ");
@@ -225,7 +226,7 @@ export class NoyauHome {
     if (message.t === "hello") {
       this.connection.push = { ios: Boolean(message.push?.ios), android: Boolean(message.push?.android) };
       this.connection.entitlement = message.entitlement || null;
-      if (message.url && message.url !== this.state.url) { this.state.url = message.url; this.save().catch(() => {}); }
+      if (message.url && message.url !== this.state.url) { this.state.url = message.url; this.save().catch(swallow("noyau-home.save")); }
       this.connection.connectedAt = new Date().toISOString();
       this.setPhase("online");
     } else if (message.t === "bye") {

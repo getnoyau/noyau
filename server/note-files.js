@@ -6,6 +6,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fold } from "./notes.js";
 import { extractPdfText, isPdf } from "./pdf-text.js";
+import { swallow } from "./observability.js";
 
 export const FILE_PREFIX = "/api/notes/files/";
 export const MAX_NOTE_FILE_BYTES = 20 * 1024 * 1024;
@@ -175,7 +176,7 @@ export class NoteFiles {
       if (used.has(id) && !name.endsWith(".tmp")) continue;
       const stat = await fs.stat(path.join(this.dir, name)).catch(() => null);
       if (!stat || this.now() - stat.mtimeMs < ORPHAN_GRACE_MS) continue;
-      await fs.unlink(path.join(this.dir, name)).catch(() => {});
+      await fs.unlink(path.join(this.dir, name)).catch(swallow("notes.unlink", { ignore: ["ENOENT"] }));
       if (name === `${id}.txt`) this.texts.delete(id);
       removed += 1;
     }

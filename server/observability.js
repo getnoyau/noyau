@@ -23,10 +23,19 @@ const mask = (text) => text
 
 // A failure deliberately ignored on a request path still leaves one JSON line, tied to its request id;
 // never a body, and credentials found in the message are masked.
-export function logSwallowed(where, error, { ignore = [], log = console } = {}) {
+// ignoreMatch: a message that means a normal absence (tmux session gone); repeatMs: a background job failing on every
+// round logs the same failure once per period, not on each round.
+export function logSwallowed(where, error, { ignore = [], ignoreMatch, repeatMs = 0, log = console, now = Date.now() } = {}) {
   if (error?.code && ignore.includes(error.code)) return;
+  if (ignoreMatch?.test(`${error?.message ?? error ?? ""}\n${error?.stderr ?? ""}`)) return;
   const request = requestContext.getStore();
   const message = mask(String(error?.message ?? error ?? ""));
+  if (repeatMs) {
+    const key = `${where}|${error?.code ?? ""}|${message}`;
+    if (now - (lastLogged.get(key) ?? -Infinity) < repeatMs) return;
+    if (lastLogged.size > 500) lastLogged.clear();
+    lastLogged.set(key, now);
+  }
   log.warn(JSON.stringify({
     level: "warn",
     event: "swallowed",
@@ -40,7 +49,13 @@ export function logSwallowed(where, error, { ignore = [], log = console } = {}) 
   }));
 }
 
+const lastLogged = new Map();
+
 export const swallow = (where, options) => (error) => logSwallowed(where, error, options);
+
+// tmux answers this when the session or its server is already gone: an absence, not a failure.
+export const TMUX_GONE = /can't find (session|pane|window)|no server running|session not found|error connecting to/i;
+export const HOURLY = 60 * 60_000;
 
 // Background jobs that fail in a loop: exponential backoff, one journal line when it starts failing, then
 // only at 2, 4, 8… consecutive failures, and one when it recovers. Their state is shown to admins.

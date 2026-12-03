@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { BackgroundTasks, ClientErrorLog, HealthMonitor, lastCrash, logSwallowed, recordCrash, requestIdMiddleware, scrubPrivate, swallow } from "./observability.js";
+import { BackgroundTasks, ClientErrorLog, HealthMonitor, TMUX_GONE, lastCrash, logSwallowed, recordCrash, requestIdMiddleware, scrubPrivate, swallow } from "./observability.js";
 
 test("request ids: a well-formed incoming id is kept, anything else is replaced", () => {
   const headers = {};
@@ -136,4 +136,19 @@ test("swallowed errors: one JSON line with the request id, credentials masked, e
   const outside = JSON.parse(lines[1]);
   assert.equal(outside.requestId, undefined);
   assert.equal(outside.message, "plain");
+});
+
+test("swallowed errors: a vanished tmux session is skipped, a repeating background failure logs once per period", () => {
+  const lines = [];
+  const log = { warn: (line) => lines.push(line) };
+  swallow("tmux.restart", { ignoreMatch: TMUX_GONE, log })(Object.assign(new Error("tmux respawn-pane a échoué : can't find session: =noyau-x"), { code: 1 }));
+  assert.equal(lines.length, 0);
+  swallow("tmux.restart", { ignoreMatch: TMUX_GONE, log })(new Error("tmux respawn-pane a échoué : server exited unexpectedly"));
+  assert.equal(lines.length, 1);
+  const tick = (now, message = "disk full") => logSwallowed("memory-guard.tick", Object.assign(new Error(message), { code: "ENOSPC" }), { repeatMs: 60_000, log, now });
+  tick(1_000); tick(20_000); tick(59_000);
+  assert.equal(lines.length, 2, "same failure again within the period: silent");
+  tick(30_000, "another failure");
+  tick(61_001);
+  assert.equal(lines.length, 4, "a new message, or the same one after the period, is logged");
 });

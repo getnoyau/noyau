@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
+import { swallow } from "./observability.js";
 
 export function validAccessToken(token) {
   return typeof token === "string" && token.trim().length > 0;
@@ -17,7 +18,7 @@ export async function loadAccessToken(file, environmentToken = "") {
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
   }
-  await fs.chmod(file, 0o600).catch(() => {});
+  await fs.chmod(file, 0o600).catch(swallow("access-token.chmod", { ignore: ["ENOENT"] }));
   if (validAccessToken(current)) return { token: current, rotated: false };
   const token = crypto.randomBytes(32).toString("base64url");
   await fs.writeFile(file, `${token}\n`, { mode: 0o600 });

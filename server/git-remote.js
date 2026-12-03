@@ -10,6 +10,7 @@ import { providerError, validBranch } from "./git-provider-api.js";
 import { git as projectGit } from "./git-review.js";
 import { assertPublicHost } from "./git-url-guard.js";
 import { projectExecFile } from "./project-exec.js";
+import { swallow } from "./observability.js";
 
 const execFileAsync = promisify(execFile);
 const PROJECT_ID = /^[\w.-]{1,120}$/;
@@ -135,7 +136,7 @@ export function createGitRemote({ mirrorsDir, authDir = `${mirrorsDir}-auth`, ru
       try { await fs.access(mirror); } catch { throw providerError("Miroir du dépôt absent : reclone le projet depuis son dépôt.", 409); }
       await exec(["--git-dir", mirror, "fetch", "--quiet", "--no-tags", "--", top, `+refs/heads/${name}:refs/noyau/out/${name}`], { env: gitEnv({ local: true, safeDirectory: top }), timeout: 300_000 });
       await withRemote({ provider, cloneUrl, token }, (remote) => exec(["--git-dir", mirror, "push", "--quiet", "--porcelain", "--", cloneUrl, `refs/noyau/out/${name}:refs/heads/${name}`], { ...remote, timeout: 300_000 }));
-      await exec(["--git-dir", mirror, "update-ref", `refs/heads/${name}`, `refs/noyau/out/${name}`], { env: gitEnv() }).catch(() => {});
+      await exec(["--git-dir", mirror, "update-ref", `refs/heads/${name}`, `refs/noyau/out/${name}`], { env: gitEnv() }).catch(swallow("git-remote.mirror.update-ref"));
       await localGit(top, ["update-ref", `refs/remotes/origin/${name}`, `refs/heads/${name}`], { allowFail: true });
       await localGit(top, ["config", `branch.${name}.remote`, "origin"], { allowFail: true });
       await localGit(top, ["config", `branch.${name}.merge`, `refs/heads/${name}`], { allowFail: true });

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Sessions de connexion : chaque jeton porte un identifiant de session ; le retirer d'ici déconnecte l'appareil, même si le jeton est encore signé.
 import crypto from "node:crypto";
+import { HOURLY, swallow } from "./observability.js";
 
 export const SHORT_SESSION_MS = 12 * 3_600_000;
 export const REMEMBER_SESSION_MS = 30 * 86_400_000;
@@ -53,7 +54,7 @@ export class LoginSessions {
     const at = this.now();
     if (at - (this.touched.get(id) || entry.lastSeenAt || 0) > TOUCH_EVERY_MS) {
       this.touched.set(id, at);
-      this.store.set(id, { ...entry, lastSeenAt: at }).catch(() => {});
+      this.store.set(id, { ...entry, lastSeenAt: at }).catch(swallow("login-sessions.last-seen", { repeatMs: HOURLY }));
     }
     return { id, ...entry };
   }

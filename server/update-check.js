@@ -3,6 +3,7 @@
 // La requête ne porte aucune donnée de l'instance (ni version, ni identifiant) : User-Agent générique, rien d'autre.
 import fs from "node:fs/promises";
 import path from "node:path";
+import { HOURLY, swallow } from "./observability.js";
 
 export const DEFAULT_UPDATE_REPO = "getnoyau/noyau";
 export const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
@@ -159,14 +160,14 @@ export class UpdateChecker {
         this.log(`[update] vérification impossible : ${error.message}`);
         this.data.cache = { repo: settings.repo, channel: settings.channel, checkedAt: at, latest: cache.latest, error: String(error.message || error).slice(0, 300) };
       }
-      await this.save().catch(() => {});
+      await this.save().catch(swallow("update-check.save"));
     })().finally(() => { this.pending = null; });
     await this.pending;
     return this.state();
   }
 
   start() {
-    const tick = () => { void this.check().catch(() => {}); };
+    const tick = () => { void this.check().catch(swallow("update-check.tick", { repeatMs: HOURLY })); };
     const first = setTimeout(tick, FIRST_CHECK_MS);
     const every = setInterval(tick, CHECK_INTERVAL_MS);
     first.unref?.(); every.unref?.();

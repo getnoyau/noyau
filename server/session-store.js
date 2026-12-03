@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import fs from "node:fs/promises";
 import path from "node:path";
+import { swallow } from "./observability.js";
 
 // Weak references: tests and short-lived services create stores that must stay collectable.
 const openStores = new Set();
@@ -41,7 +42,7 @@ export class SessionStore {
       const saved = await fs.readFile(`${this.file}.prev`, "utf8").then(JSON.parse, () => null);
       if (!saved) throw error;
       const aside = `${this.file}.corrupt-${Date.now()}`;
-      await fs.rename(this.file, aside).catch(() => {});
+      await fs.rename(this.file, aside).catch(swallow("session-store.set-aside", { ignore: ["ENOENT"] }));
       console.warn(`[stockage] ${path.basename(this.file)} illisible (${error.message}) : copie précédente reprise, fichier abîmé gardé sous ${path.basename(aside)}.`);
       this.data = Object.assign(Object.create(null), saved);
     }

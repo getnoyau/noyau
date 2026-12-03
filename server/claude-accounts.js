@@ -7,6 +7,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { CLAUDE_ACCOUNT_PROVIDER_ENV } from "./claude-account-env.js";
 import { claudePlan } from "./subscription-plan.js";
+import { swallow } from "./observability.js";
 
 const exec = promisify(execFile);
 
@@ -160,7 +161,7 @@ export class ClaudeAccounts {
     if (!ID.test(String(id)) || !this.store.get(id)) throw new Error("Compte Claude introuvable.");
     if (Object.values(sessions).some((session) => session?.claudeAccountId === id)) throw new Error("Compte utilisé par un agent : change d'abord son compte.");
     // Keep authentication and conversation files on disk for recovery; a provider key is erased.
-    if (this.isRouter(id)) await this.writeRouterSettings(id, { baseUrl: null }).catch(() => {});
+    if (this.isRouter(id)) await this.writeRouterSettings(id, { baseUrl: null }).catch(swallow("claude-accounts.router.reset", { ignore: ["ENOENT"] }));
     await this.store.remove(id);
   }
 

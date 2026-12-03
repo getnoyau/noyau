@@ -11,6 +11,7 @@ import { canonicalPath } from "./real-path.js";
 import { boardConfig, boardMedia, readModuleBoard } from "./module-board.js";
 import { trackerConfig } from "./module-tracker.js";
 import { delayMinutes, parseCalendarIterations, parseEnvironment, parseJournalRuns, parseTimerShow, planningConfig, queueOccurrences, queuePast, readPlanningState, slotFor, readBoosts, writeBoost, nearTime, parisDate, parisKey } from "./module-planning.js";
+import { swallow } from "./observability.js";
 
 const execFileAsync = promisify(execFile);
 const MODULE_PATTERN = /^[a-z0-9][a-z0-9-]{0,60}$/;
@@ -693,7 +694,7 @@ export class ModuleService {
   async saveArtifactMeta(file, meta) {
     try {
       await replaceFile(`${file}.meta.json`, (temporary) => fs.writeFile(temporary, JSON.stringify(meta, null, 2), { encoding: "utf8", flag: "wx", mode: 0o600 }));
-    } catch { /* ignore metadata write errors */ }
+    } catch (error) { swallow("module.artifact.meta")(error); }
   }
 
   /**
@@ -764,8 +765,8 @@ export class ModuleService {
     const ioses = filterPlatform("ios");
 
     await Promise.all(toDelete.map(async (artifact) => {
-      await fs.unlink(artifact.file).catch(() => {});
-      await fs.unlink(`${artifact.file}.meta.json`).catch(() => {});
+      await fs.unlink(artifact.file).catch(swallow("module.artifact.prune", { ignore: ["ENOENT"] }));
+      await fs.unlink(`${artifact.file}.meta.json`).catch(swallow("module.artifact.prune", { ignore: ["ENOENT"] }));
     }));
 
     const kept = [...androids, ...ioses].sort((a, b) => b.modifiedAtMs - a.modifiedAtMs);
@@ -1179,7 +1180,7 @@ export class ModuleService {
     if (this.actionRuns.get(key)?.state === "running") throw new Error("Action déjà en cours.");
     const run = { state: "running", startedAt: new Date().toISOString() };
     this.actionRuns.set(key, run);
-    void this.saveActionRun(module.id, action.id, run).catch(() => {});
+    void this.saveActionRun(module.id, action.id, run).catch(swallow("module.action-run.save"));
     void (async () => {
       let result;
       try {
@@ -1190,7 +1191,7 @@ export class ModuleService {
         result = { state: "error", startedAt: run.startedAt, finishedAt: new Date().toISOString(), output: String(error.stderr || error.message).trim().slice(-500) };
       }
       this.actionRuns.set(key, result);
-      await this.saveActionRun(module.id, action.id, result).catch(() => {});
+      await this.saveActionRun(module.id, action.id, result).catch(swallow("module.action-run.save"));
       try {
         await this.onActionComplete?.({ module, action, result });
       } catch { /* notification failure does not change action result */ }

@@ -2,6 +2,7 @@
 import { constants, existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { swallow } from "./observability.js";
 
 const inside = (root, file) => {
   const rel = path.relative(root, file);
@@ -51,7 +52,7 @@ const EXISTS = Symbol("exists");
 // Removes the file this call created when a check failed after the create, but only while the name still points at it.
 async function removeCreated(at, stat) {
   const now = await fs.lstat(at).catch(() => null);
-  if (stat && sameNode(now, stat)) await fs.unlink(at).catch(() => {});
+  if (stat && sameNode(now, stat)) await fs.unlink(at).catch(swallow("safe-file.unlink", { ignore: ["ENOENT"] }));
 }
 
 // Creates `name` with O_EXCL|O_NOFOLLOW inside the checked parent. On Linux the parent is held open and the file created

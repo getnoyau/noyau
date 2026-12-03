@@ -16,6 +16,7 @@ import { confirmSubmitted, stripInvisible } from "./submit-confirm.js";
 import { engineEntry, genericLaunchArgs, isGenericEngine, normalizeCustomCommand } from "./engine-registry.js";
 import { scrubServerEnvCommands, tmuxClientEnv } from "./agent-env.js";
 import { runnerCall } from "./project-exec.js";
+import { swallow } from "./observability.js";
 
 // No update check, no usage analytics sent to OpenAI ([analytics] enabled = false).
 export const CODEX_LAUNCH_CONFIG = ["-c", "check_for_update_on_startup=false", "-c", "analytics.enabled=false"];
@@ -270,7 +271,7 @@ export class TmuxController {
   // Arrête le moteur sans effacer l'agent : sa conversation reste, il repartira si le droit revient.
   async suspend(id) {
     if (!validSessionId(id) || !id.startsWith("noyau-") || !this.store.get(id)) return false;
-    if (this.memory) await this.memory.capture(id, this.store.get(id)).catch(() => {});
+    if (this.memory) await this.memory.capture(id, this.store.get(id)).catch(swallow("tmux.suspend.memory", { ignore: ["ENOENT"] }));
     await this.run(["respawn-pane", "-k", "-t", `=${id}:0.0`, "sh", "-c", SUSPENDED_SCREEN]).catch(() => {});
     await this.store.set(id, { ...this.store.get(id), suspendedAt: new Date().toISOString(), hibernatedAt: null });
     return true;

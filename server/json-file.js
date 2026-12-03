@@ -2,6 +2,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
+import { swallow } from "./observability.js";
 
 let inFlight = 0;
 let failures = 0;
@@ -58,7 +59,7 @@ export async function readJsonFile(file, fallback, { onCorrupt = "aside", log = 
   } catch (error) {
     if (onCorrupt === "throw") throw new CorruptJsonError(file, error);
     const aside = `${file}.corrupt-${Date.now()}`;
-    await fs.rename(file, aside).catch(() => {});
+    await fs.rename(file, aside).catch(swallow("json-file.set-aside", { ignore: ["ENOENT"] }));
     log.warn?.(`[stockage] ${path.basename(file)} illisible (${error.message}) : valeurs par défaut, fichier abîmé gardé sous ${path.basename(aside)}.`);
     return typeof fallback === "function" ? fallback() : fallback;
   }

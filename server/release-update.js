@@ -10,6 +10,7 @@ import path from "node:path";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { compareSemver, parseSemver } from "./update-check.js";
+import { swallow } from "./observability.js";
 
 const execFileAsync = promisify(execFile);
 const MIN_FREE_BYTES = 1.5 * 1024 ** 3;
@@ -283,7 +284,7 @@ export async function applyRelease({
       await fs.rename(previous, appDir);
       const restartCommand = implementation?.service?.restartCommand?.();
       if (restart && restartCommand) await run(restartCommand[0], restartCommand[1], { log });
-      if (restart && health) await waitHealthy({ probe: health, version: from, timeoutMs: healthTimeoutMs, intervalMs: healthIntervalMs }).catch(() => {});
+      if (restart && health) await waitHealthy({ probe: health, version: from, timeoutMs: healthTimeoutMs, intervalMs: healthIntervalMs }).catch(swallow("release.rollback.health"));
       progress("rollback", "done", "");
     } catch (rollbackError) {
       progress("rollback", "failed", rollbackError.message);

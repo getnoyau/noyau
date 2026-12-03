@@ -4,6 +4,7 @@ import path from "node:path";
 import os from "node:os";
 import { refreshExpiredWindow } from "./usage.js";
 import { readJsonFile, writeJsonAtomic } from "./json-file.js";
+import { HOURLY, swallow } from "./observability.js";
 
 const DAY_MS = 86_400_000;
 const WEEK_MS = 7 * DAY_MS;
@@ -343,7 +344,7 @@ export class AutonomyEstimator {
       changed = true;
     }
     if (!changed) return;
-    await writeJsonAtomic(this.yieldFile, this.savedYields, { space: 0, newline: false, mode: 0o644 }).catch(() => {});
+    await writeJsonAtomic(this.yieldFile, this.savedYields, { space: 0, newline: false, mode: 0o644 }).catch(swallow("autonomy.yields.save", { repeatMs: HOURLY }));
   }
 
   budgetYield(provider, now = this.now()) {

@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { SessionStore } from "./session-store.js";
 import { SecretBox, writePrivate } from "./secret-box.js";
+import { HOURLY, swallow } from "./observability.js";
 
 // Passerelle de modèles : clés ny_ des utilisateurs, fournisseurs amont (clé chiffrée), règles d'accès et journal d'usage.
 // Tout vit sous <dataDir>/gateway, en 0600. La clé amont ne quitte jamais ce module en clair, sauf vers upstream().
@@ -93,7 +94,7 @@ export class GatewayKeyService {
     const now = this.now();
     if (entry.lastUsedAt && now - entry.lastUsedAt < TOUCH_INTERVAL_MS) return;
     entry.lastUsedAt = now;
-    this.enqueue(() => (this.store.get(id) ? this.store.set(id, { ...this.store.get(id), lastUsedAt: now }) : undefined)).catch(() => {});
+    this.enqueue(() => (this.store.get(id) ? this.store.set(id, { ...this.store.get(id), lastUsedAt: now }) : undefined)).catch(swallow("gateway.key.last-used", { repeatMs: HOURLY }));
   }
 
   // profileId null : révocation par un administrateur.

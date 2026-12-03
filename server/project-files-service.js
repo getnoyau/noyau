@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import fs from "node:fs/promises";
 import path from "node:path";
+import { swallow } from "./observability.js";
 
 function sanitizeFilename(name) {
   const base = path.basename(String(name || "")).replace(/[/\\?%*:|"<>]/g, "_").trim();
@@ -79,7 +80,7 @@ export class ProjectFilesService {
     const names = new Set(files.map((file) => file.name));
     if (Object.keys(state.assign).some((file) => !names.has(file))) {
       for (const file of Object.keys(state.assign)) if (!names.has(file)) delete state.assign[file];
-      await this.writeFolders(projectId, state).catch(() => {});
+      await this.writeFolders(projectId, state).catch(swallow("project-files.folders.prune"));
     }
     const known = new Set(state.folders);
     return { files: files.map((file) => ({ ...file, folder: known.has(state.assign[file.name]) ? state.assign[file.name] : null })), folders: state.folders };
