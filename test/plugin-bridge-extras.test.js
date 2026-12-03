@@ -36,7 +36,7 @@ async function frameService(granted) {
   await svc.load();
   const preview = await svc.stage({ kind: "folder", path: src });
   await svc.confirm(preview.token, { accepted: [] });
-  svc.store.set("hello", { ...svc.state("hello"), granted });
+  await svc.store.set("hello", { ...svc.state("hello"), granted });
   return svc;
 }
 
@@ -51,7 +51,7 @@ test("frame page and signed frame link carry the granted image hosts in img-src"
     assert.equal(target.pluginId, "hello");
     assert.deepEqual(target.permissions, ["network:images.example.org"]);
     assert.equal(svc.frameFile(token, "index.html"), target.file);
-    svc.store.set("hello", { ...svc.state("hello"), granted: ["network:*"] });
+    await svc.store.set("hello", { ...svc.state("hello"), granted: ["network:*"] });
     assert.ok(!(await svc.frameDocument("hello", "card", { admin: false })).html.includes("https://"));
   } finally { svc.stopAll(); }
 });
