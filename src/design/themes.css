@@ -42,8 +42,6 @@
 :root[data-theme="light"] body::after { display: none; }
 
 :root[data-theme="light"] .favorite-star { color: #b45309; }
-:root[data-theme="light"] .budget-kind-badge.subscription { color: #0369a1; }
-:root[data-theme="light"] .budget-kind-badge.recurring { color: #b45309; }
 /* Clair : texte blanc sur le vert foncé (≈5:1) ; survol assombri au lieu du vert vif, et seulement avec une vraie souris (pas collé après un appui). */
 :root[data-theme="light"] .primary,
 :root[data-theme="light"] .nav-badge,

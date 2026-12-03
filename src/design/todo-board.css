@@ -7,29 +7,8 @@
     -webkit-overflow-scrolling: touch; scrollbar-width: thin; scrollbar-color: var(--ny-border) transparent;
   }
   .todo-board { container: todo-board / inline-size; }
-  .todo-board > .todo-board-column { flex: 1 0 290px; min-width: 0; max-width: none; scroll-snap-align: start; container: todo-col / inline-size; }
-  .todo-board > .todo-board-column.collapsed { flex: 0 0 46px; min-width: 46px; max-width: 46px; container-type: normal; }
   .todo-column-title h3 { overflow-wrap: normal; word-break: normal; }
   /* Poignée dessinée à la hauteur de la case (20 px), zone sensible élargie autour. */
-  .todo-board-card .todo-board-drag-handle { position: relative; height: 20px; line-height: 20px; }
-  .todo-board-card .todo-board-drag-handle::before { content: ""; position: absolute; inset: -8px 0; }
-}
-/* En-tête empilé sous 900 px : rester aligné à gauche (une règle plus loin le poussait à droite). */
-@media (min-width: 760px) and (max-width: 900px) { .todos-hero { align-items: stretch; } }
-
-/* Tableau trop étroit pour tout montrer : deux colonnes (une seule sous 640 px) et le bord de la suivante, signe qu'il défile. */
-@container todo-board (max-width: 897px) {
-  .todo-board > .todo-board-column:not(.collapsed) { flex: 0 0 calc((100cqi - 14px - 56px) / 2); }
-}
-@container todo-board (max-width: 640px) {
-  .todo-board > .todo-board-column:not(.collapsed) { flex: 0 0 min(420px, calc(100cqi - 14px - 56px)); }
-}
-
-/* Colonne étroite : le titre de la carte garde la largeur. Supprimer et Déplier restent dans « ••• » et au glissé. */
-@container todo-col (max-width: 400px) {
-  .todo-board-card { padding: 11px 11px 11px 9px; }
-  .todo-board-card .todo-card-top { gap: 6px; }
-  .todo-board-card .todo-card-delete, .todo-board-card .todo-card-expand { display: none; }
 }
 
 /* Barre latérale repliable (tablette, petite fenêtre) : « Menu » de l'en-tête la rouvre par-dessus la page. */
@@ -47,20 +26,3 @@
   .app-shell.sidebar-folded .ny-topbar .menu-button { display: grid; }
   .app-shell.sidebar-folded .menu-backdrop { display: block; position: fixed; inset: 0; border: 0; padding: 0; background: var(--ny-overlay); z-index: 35; }
 }
-
-/* Téléphone : cibles de 40 px pour le renvoi *N et la barre d'ajout. */
-@media (max-width: 759px) {
-  .todos-page .todo-ref-pill { position: relative; }
-  .todos-page .todo-ref-pill::before { content: ""; position: absolute; inset: -9px 0; }
-  .todos-page .todo-add .todo-add-assignee, .todos-page .todo-add button.primary.primary { height: 40px; }
-  /* Thème clair : ces gris (#efefef, #f0f0f0) se confondaient avec le bouton brut du navigateur. */
-  :root[data-theme="light"] .todos-page .todo-view-switcher button.active { background: color-mix(in srgb, var(--ny-accent) 10%, var(--ny-surface)); }
-  :root[data-theme="light"] .todos-page .todo-card-delete { background: var(--ny-surface); }
-}
-
-/* Card pills and « Tout lu » on theme tokens: the legacy greys turned into raw browser buttons in light, priorities were unreadable. */
-.todos-page .todo-unread-pill, .todos-page .todo-board-toolbar .todo-mark-seen-btn { border: 1px solid color-mix(in srgb, var(--ny-accent) 40%, transparent); background: var(--ny-accent-soft); color: var(--ny-text); }
-.todos-page .todo-comments-trigger { border: 1px solid var(--ny-border); background: var(--ny-surface); color: var(--ny-text-muted); }
-.todos-page .todo-comments-trigger:hover, .todos-page .todo-comments-trigger.active { border-color: var(--ny-accent); color: var(--ny-text); }
-.todos-page .todo-pill-badge.prio-high { border: 1px solid color-mix(in srgb, var(--ny-state-error) 35%, transparent); background: var(--ny-error-surface); color: var(--ny-state-error); }
-.todos-page .todo-pill-badge.prio-low { border: 1px solid var(--ny-border); background: var(--ny-surface-hover); color: var(--ny-text-muted); }

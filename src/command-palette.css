@@ -72,7 +72,6 @@
 .project-inbox-menu > .project-inbox-clear:hover,
 .ny-tmenu-inbox > .project-inbox-clear:hover { background: var(--ny-surface-hover); color: var(--ny-text); }
 @media (max-width: 720px) {
-  .terminal-actions .project-inbox { order: 2; flex: none; }
   .project-inbox-toggle { min-height: 36px; padding: 0 8px; }
   .project-inbox-toggle > span { display: none; }
   .project-inbox-menu { position: fixed; top: calc(90px + var(--safe-top, 0px)); right: 12px; }

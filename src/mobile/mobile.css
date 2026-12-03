@@ -108,90 +108,25 @@
   .ny-sheet-secondary.danger { color: var(--ny-state-error); }
 
   /* Fil plein écran : une ligne d'en-tête, actions dans une feuille. */
-  .terminal-page { grid-template-rows: calc(56px + var(--ny-safe-top, env(safe-area-inset-top))) minmax(0, 1fr) auto; background: var(--ny-canvas); max-width: 100vw; overflow-x: hidden; }
-  .terminal-page .agent-conversation, .terminal-page .agent-chat-layout, .terminal-page .agent-chat-feed { max-width: 100%; min-width: 0; overflow-x: hidden; }
-  .terminal-page .agent-chat-feed > * { max-width: 100%; min-width: 0; }
-  .terminal-page .agent-chat-tool-group, .terminal-page .agent-chat-tool-summary { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   /* Changement d'agent rapide : une bande de puces sous l'en-tête, gardée clavier ouvert (le fil se raccourcit). */
-  body .terminal-page.has-agent-switcher, .native-app .terminal-page.has-agent-switcher { grid-template-rows: calc(56px + var(--ny-safe-top, env(safe-area-inset-top))) auto minmax(0, 1fr) auto; }
-  .terminal-page .terminal-agent-switcher { gap: 6px; padding: 6px max(10px, var(--ny-safe-left, 0px)); background: var(--ny-canvas); border-bottom: 1px solid var(--ny-border-subtle); }
-  .terminal-page .terminal-agent-switcher button { min-height: 40px; max-width: 150px; padding: 0 12px; border-radius: var(--ny-radius-pill); border-color: var(--ny-border-subtle); background: var(--ny-surface); color: var(--ny-text-muted); font: 500 var(--ny-text-sm)/1 var(--ny-font-sans); }
-  .terminal-page .terminal-agent-switcher button[aria-current="page"] { border-color: var(--ny-accent); background: var(--ny-accent-soft); color: var(--ny-accent); }
-  .terminal-page .ny-thread-files { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: var(--ny-radius-pill); background: transparent; color: var(--ny-text); }
-  .terminal-page .ny-thread-files:active { background: var(--ny-surface-hover); }
-  .terminal-page .terminal-toolbar {
-    /* Flex et non grille à colonnes fixes : un bouton de plus (Revenir à la conversation…) renvoyait « ••• » à la ligne. */
-    display: flex; flex-wrap: nowrap; align-items: center; gap: 0;
-    height: calc(56px + var(--ny-safe-top, env(safe-area-inset-top))); padding: var(--ny-safe-top, env(safe-area-inset-top)) max(4px, var(--ny-safe-right, 0px)) 0 max(4px, var(--ny-safe-left, 0px));
-    /* Fond plein, sans backdrop-filter : il servirait de bloc conteneur à la feuille d'actions en position fixed. */
-    background: var(--ny-canvas); border-bottom: 1px solid var(--ny-border-subtle); backdrop-filter: none; transform: none; filter: none;
-  }
-  .terminal-toolbar::after { content: none; }
-  .terminal-toolbar .terminal-back { display: grid !important; place-items: center; width: 40px; height: 44px; border: 0; background: transparent; color: var(--ny-text); }
-  .terminal-toolbar > .agent-icon, .terminal-toolbar > .agent-icon-autonomous { display: none; }
-  .terminal-toolbar .terminal-identity { flex: 1 1 0; min-width: 0; overflow: hidden; }
-  .terminal-toolbar .terminal-identity strong { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   /* Point d'état détaché du nom (le bloc ellipsé perd le gap du flex). */
-  .terminal-toolbar .terminal-identity strong > i.agent-state-dot { display: inline-block; vertical-align: middle; margin: -2px 8px 0 1px; }
-  .terminal-toolbar > button, .terminal-toolbar > a { flex: none; }
-  .terminal-identity strong { font: 600 var(--ny-text-md, 15px)/1.2 var(--ny-font-sans) !important; }
-  .terminal-identity small { display: block !important; margin-top: 2px; color: var(--ny-text-muted); font: 400 var(--ny-text-xs)/1.2 var(--ny-font-sans) !important; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .terminal-toolbar .ny-thread-more { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: var(--ny-radius-pill); background: transparent; color: var(--ny-text); }
-  .terminal-toolbar .ny-thread-more:active { background: var(--ny-surface-hover); }
   /* Languettes flottantes du sommaire et du fil inter-agents : elles chevauchaient le texte ; ouvertes depuis « ••• ». */
-  .terminal-page .agent-chat-timeline-sidebar.collapsed { display: none; }
   /* Sous-titre court : état · projet (le chemin complet et « Connecté » restent au bureau ; « Déconnecté » reste visible). */
-  .terminal-identity .ny-sub-cwd, .terminal-identity .ny-sub-connection:not(.offline) { display: none; }
-  .terminal-identity .ny-sub-project { display: inline; }
-  .terminal-identity .agent-desc-btn, .terminal-identity .agent-settings-btn { display: none !important; }
   /* Puce PR : colonne à droite du nom et du sous-titre, centrée sur les deux lignes. Le bouton fait 40 px (cible tactile),
      la pastille visible 24 px ; une seule puce, les suivantes en « +N », pour laisser la place au nom. */
-  .terminal-toolbar .terminal-identity:has(> .ny-sub-prs) { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 2px; }
-  .terminal-toolbar .terminal-identity:has(> .ny-sub-prs) > strong { grid-column: 1; grid-row: 1; }
-  .terminal-toolbar .terminal-identity:has(> .ny-sub-prs) > small { grid-column: 1; grid-row: 2; }
-  .terminal-toolbar .terminal-identity > .ny-sub-prs { grid-column: 2; grid-row: 1 / span 2; align-self: center; height: 40px; margin: 0; gap: 0; }
-  .terminal-toolbar .terminal-identity .ny-pr-chip { min-height: 40px; height: 40px; min-width: 40px; padding: 0 2px; justify-content: center; font-size: 11px; line-height: 1; }
-  .terminal-toolbar .terminal-identity .ny-pr-chip-face { height: 24px; padding: 0 8px; }
-  .terminal-toolbar .terminal-identity .ny-pr-chip:nth-of-type(n + 2), .terminal-toolbar .terminal-identity .ny-sub-prs > .ny-pr-more { display: none; }
-  .terminal-toolbar .terminal-identity .ny-sub-prs > .ny-pr-more-phone { display: inline; padding-right: 2px; font-size: 11px; }
 
   /* Actions du fil : la barre est masquée, « ••• » ouvre le menu en feuille (threads/thread-menu.css). */
-  .terminal-page .terminal-actions { display: none !important; }
 
   /* Saisie collée au clavier : la page du fil suit la zone visible (visualViewport). */
-  html.ny-keyboard-open .terminal-page { position: fixed; left: 0; top: var(--ny-vv-top, 0px); width: 100vw; height: var(--ny-vv-height, 100dvh) !important; }
   /* La barre d'état d'iOS reste affichée clavier ouvert : l'en-tête garde la zone de sécurité et les mêmes rangées. */
-  .terminal-page .agent-chat-compose { border-radius: var(--ny-radius-xl); border-color: var(--ny-border-subtle); background: var(--ny-surface); padding: 6px; }
-  .terminal-page .agent-chat-compose textarea { min-height: 44px; font-size: 16px; }
   /* Composeur compact au repos : [outils] [champ sur une ligne] [micro] [envoyer] ; tout revient au focus ou avec un brouillon. */
-  .terminal-page .agent-chat-compose.idle { display: flex; align-items: center; gap: 2px; padding: 4px 6px; }
-  .terminal-page .agent-chat-compose.idle textarea { order: 1; flex: 1 1 auto; width: auto; min-width: 0; min-height: 40px; height: 40px !important; padding: 10px 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .terminal-page .agent-chat-compose.idle .agent-chat-actions { display: contents; }
-  .terminal-page .agent-chat-compose.idle .agent-chat-actions > :not(.agent-chat-more-tools, .agent-chat-dictate, .agent-chat-send) { display: none !important; }
-  .terminal-page .agent-chat-compose.idle .agent-chat-more-tools { order: 0; }
-  .terminal-page .agent-chat-compose.idle .agent-chat-dictate { order: 2; }
-  .terminal-page .agent-chat-compose.idle .agent-chat-send { order: 3; margin-left: 0; opacity: .55; }
   /* Rangée d'actions du compositeur : une seule ligne de cibles tactiles sans renvoi du bouton Envoyer à la ligne suivante. */
   /* .agent-chat-compose raises specificity: agent-conversation.css loads on demand, after this file, and its 1px gap would win. */
   .terminal-page .agent-chat-compose .agent-chat-actions { flex-wrap: nowrap; align-items: center; gap: 2px; min-height: 44px; overflow: hidden; }
   .terminal-page .agent-chat-actions :is(.agent-chat-tool, .agent-chat-attach, .permission-chip-wrap, .permission-chip, .agent-chat-send) { height: 40px; min-height: 40px; }
   /* :not(.engine-chip) outranks agent-conversation.css's :has(.engine-chip) 40px rule, so the mic keeps 38px once that file loads. */
-  .terminal-page .agent-chat-compose .agent-chat-actions :is(.agent-chat-dictate, .agent-chat-attach, .agent-chat-more-tools, .agent-chat-send, .permission-chip-wrap, .permission-chip):not(.engine-chip) { flex: none; width: 38px; min-width: 38px; padding: 0; justify-content: center; }
-  .terminal-page .agent-chat-actions :is(.agent-chat-tool, .agent-chat-attach, .permission-chip):not(.active) { border: 0; border-radius: var(--ny-radius-pill); background: transparent; box-shadow: none; }
-  .terminal-page .agent-chat-actions :is(.agent-chat-tool, .agent-chat-attach, .permission-chip):active { background: var(--ny-surface-hover); }
-  .terminal-page .agent-chat-actions .agent-chat-tool.engine-chip { flex: 0 1 auto; width: auto; min-width: 0; max-width: 132px; padding: 0 6px 0 8px; gap: 4px; color: var(--ny-text-muted); font: 500 var(--ny-text-sm, 13px)/1 var(--ny-font-sans); }
-  .terminal-page .agent-chat-actions .engine-chip > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .terminal-page .agent-chat-actions .engine-chip > svg { flex: none; }
-  .terminal-page .agent-chat-actions .agent-chat-send { margin-left: auto; border-radius: var(--ny-radius-pill); }
   /* Same places idle and focused: "…" on the left, mic next to Send, so nothing jumps when the field is tapped. */
-  .terminal-page .agent-chat-actions > .agent-chat-more-tools { order: -1; }
-  .terminal-page .agent-chat-actions > .agent-chat-dictate { order: 8; margin-left: auto; }
-  .terminal-page .agent-chat-actions > .agent-chat-send { order: 9; }
-  .terminal-page .agent-chat-actions > .agent-chat-dictate ~ .agent-chat-send { margin-left: 0; }
   /* Fond au toucher : iOS garde :hover après un tap, d'où le carré sombre sous ⚠. */
-  .terminal-page .agent-chat-actions :is(.agent-chat-tool, .agent-chat-attach, .permission-chip):hover:not(:active, .active) { background: transparent; }
-  .terminal-page .agent-chat-compose.idle textarea { min-height: 44px; height: 44px !important; padding: 12px 6px; }
-  html:not(.ny-keyboard-open) .terminal-page .agent-chat-bottom { padding-bottom: max(8px, var(--ny-safe-bottom, env(safe-area-inset-bottom))); }
 
   /* Tableau de bord mobile sur les jetons : sobre en sombre comme en clair. */
   .mobile-dashboard { gap: 28px; color: var(--ny-text); font-family: var(--ny-font-sans); }
@@ -237,7 +172,6 @@
   .mobile-dashboard .mobile-home-shortcuts button { color: var(--ny-text-muted); }
   .mobile-dashboard .mobile-home-shortcuts button strong, .mobile-dashboard .mobile-home-projects strong, .mobile-dashboard .mobile-home-system strong { color: var(--ny-text); }
   .mobile-dashboard .mobile-home-projects small, .mobile-dashboard .mobile-home-system :is(small, span) { color: var(--ny-text-muted); }
-  .projects-page .project-card { background: var(--ny-surface); border-color: var(--ny-border-subtle); border-radius: var(--ny-radius-lg); }
 }
 
 /* Tiroir et en-tête téléphone (anciennement dans src/design/shell.css), utiles quand la barre du bas est absente (mode hors ligne). */

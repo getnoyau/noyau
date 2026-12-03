@@ -1,0 +1,41 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Rules only this view uses, loaded with its chunk instead of at startup. Order follows the original files: keep it, the cascade depends on it. */
+/* From styles.css */
+.form-row-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 10px;
+  margin-bottom: 4px;
+}
+.assistant-choice { display: grid; grid-template-columns: repeat(auto-fit,minmax(92px,1fr)); gap: 8px; margin-bottom: 22px; }
+.assistant-choice button { height: 81px; border: 1px solid var(--c-29302b); border-radius: 7px; background: var(--c-0c100e); color: var(--text); display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; transition: border-color .15s ease, background .15s ease; }
+.assistant-choice button:hover:not(:disabled) { border-color: var(--c-465048); background: var(--c-141a17); }
+.assistant-choice button.selected { border-color: var(--c-8dc44a); background: var(--c-b8ff5e-08); }
+.assistant-choice span { font-size: 10px; }
+@media (max-width: 720px) {
+  .assistant-choice button { flex-direction: column; height: 84px; }
+}
+.assistant-choice button.missing { opacity: .45; cursor: not-allowed; }
+.assistant-choice button.missing span { color: var(--c-8d9690); }
+
+/* From design/views.css */
+@media (hover: none) and (pointer: coarse) { .keyboard-hint { display: none; } }
+.ny-create-modal .form-row-between { margin: 0; }
+.ny-create-modal .keyboard-hint { margin: 0 0 var(--ny-space-3, 12px); color: var(--ny-text-faint); font-size: var(--ny-text-2xs, 11px); }
+@media (max-width: 759px) {
+  .ny-create-modal .form-row-between { margin-bottom: 4px; }
+}
+/* Création en cours : barre indéterminée au-dessus des boutons. */
+.ny-launch-progress { position: relative; height: 3px; margin: 10px 0 0; overflow: hidden; border-radius: 3px; background: color-mix(in srgb, var(--ny-accent, #7cc48c) 18%, transparent); }
+.ny-launch-progress i { position: absolute; inset: 0 auto 0 0; width: 40%; border-radius: inherit; background: var(--ny-accent, #7cc48c); animation: ny-launch-progress 1.1s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .ny-launch-progress i { animation-duration: 3s; } }
+
+/* From threads/threads.css */
+.ny-compare-hint { color: var(--ny-accent); }
+
+/* From engine-providers.css */
+@media (max-width: 759px) {
+  .assistant-choice { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .assistant-choice > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}

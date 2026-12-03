@@ -25,7 +25,5 @@
 
 /* Téléphone : choix du moteur en 2 colonnes, sans carte seule sur la dernière ligne ; « Plus de moteurs » avec un chevron du design plutôt que le triangle du navigateur. */
 @media (max-width: 759px) {
-  .assistant-choice { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .assistant-choice > :last-child:nth-child(odd) { grid-column: 1 / -1; }
   .more-engines > summary { min-height: 44px; }
 }

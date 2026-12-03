@@ -52,7 +52,6 @@ body.ny-dragging-range { cursor: ns-resize; user-select: none; }
 .ny-undo-toast kbd { font: var(--ny-text-2xs)/1 var(--ny-font-mono); color: var(--ny-text-faint); }
 .ny-undo-toast .ny-undo-close { color: var(--ny-text-muted); padding: 0 var(--ny-space-1); }
 .ny-undo-progress { position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; background: var(--ny-accent); transform-origin: left; animation: ny-thread-drain 5s linear forwards; }
-.ny-compare-hint { color: var(--ny-accent); }
 
 @keyframes ny-thread-pop { from { opacity: 0; transform: scale(0.97); } }
 @keyframes ny-thread-rise { from { opacity: 0; transform: translate(-50%, 6px); } }
@@ -62,24 +61,7 @@ body.ny-dragging-range { cursor: ns-resize; user-select: none; }
   .ny-thread-actions, .ny-menu-caret, .ny-lane-fold > summary .sidebar-group-chevron { transition: none; }
 }
 
-.ny-snooze-presets input { min-height: 32px; padding: 0 var(--ny-space-2); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-surface); color: var(--ny-text); font: var(--ny-weight-regular) var(--ny-text-sm)/1 var(--ny-font-sans); }
-.ny-snooze-presets input { flex: 1 1 180px; min-width: 0; }
-.ny-snooze-presets input:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 1px; }
-.ny-snooze-presets ul { display: flex; flex-wrap: wrap; gap: var(--ny-space-1); margin: var(--ny-space-2) 0; padding: 0; list-style: none; }
-.ny-snooze-presets li { display: inline-flex; align-items: center; gap: var(--ny-space-1); min-height: 28px; padding: 0 2px 0 var(--ny-space-3); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-pill); font-size: var(--ny-text-sm); }
-.ny-snooze-presets li small { color: var(--ny-text-faint); }
-.ny-snooze-presets form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ny-space-2); }
-.ny-snooze-presets small.invalid { color: var(--ny-state-error); }
-.settings-list article.ny-snooze-presets > div { flex: 1; min-width: 0; }
-.ny-snooze-presets .ny-chip-remove { display: inline-grid; place-items: center; width: 22px; height: 22px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: var(--ny-radius-pill); background: transparent; color: var(--ny-text-muted); font-size: var(--ny-text-md); line-height: 1; cursor: pointer; }
-.ny-snooze-presets .ny-chip-remove:hover { background: var(--ny-surface-hover); color: var(--ny-text); }
-.ny-snooze-presets .ny-chip-remove:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 1px; }
-.settings-list .ny-snooze-presets form button { width: auto; margin: 0; }
-
 /* Téléphone : champ à 40 px, pastilles à 36 px pour le doigt. */
 @media (max-width: 759px) {
   .ny-thread-menu [role=menuitem] { min-height: 40px; }
-  .ny-snooze-presets input { min-height: 40px; }
-  .ny-snooze-presets li { min-height: 44px; }
-  .ny-snooze-presets .ny-chip-remove { width: 40px; height: 40px; }
 }

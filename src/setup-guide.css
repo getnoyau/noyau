@@ -78,9 +78,6 @@
 .setup-footer { display: flex; gap: var(--ny-space-2); align-items: center; border-top: 1px solid var(--ny-border-subtle); padding-top: 14px; flex-wrap: wrap; }
 .setup-footer > span { flex: 1; }
 .setup-machine { margin: 14px 0; }
-.ny-settings-onboard { padding: 0; border-bottom: 1px solid var(--ny-border); }
-/* Dans Réglages, la liste prend la marge des autres lignes, sans second cadre. */
-.ny-settings-onboard .ny-onboard { padding: var(--ny-space-4) var(--ny-settings-pad, var(--ny-space-5)); border: 0; border-radius: 0; background: transparent; }
 
 /* Choix à une décision : grandes cartes cochables, la recommandée en premier. */
 .setup-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }

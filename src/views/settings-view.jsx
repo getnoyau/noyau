@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import "./settings-view.css";
 import React, { useState, useEffect } from "react";
 import { friendlyError } from "../admin/friendly-error.js";
 import { tr, trCount, currentLanguage, setLanguage, LOCALE } from "../i18n.js";

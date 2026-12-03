@@ -2,63 +2,12 @@
 /* En-tête d'un fil au bureau (>= 760 px) : nom et état à gauche, actions en icônes de même gabarit à droite, le reste dans « ••• ».
    Sous 760 px, mobile.css prend le relais (feuille du bas). */
 @media (min-width: 760px) {
-  .terminal-page > .terminal-toolbar {
-    display: flex; align-items: center; gap: 10px; min-width: 0;
-    padding: 0 14px 0 10px; border-bottom: 1px solid var(--ny-border-subtle); background: var(--ny-canvas);
-  }
   .terminal-page > .terminal-toolbar > .terminal-back {
     display: grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0;
     border: 0; border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text-muted); font-size: 22px; line-height: 1;
   }
-  .terminal-page > .terminal-toolbar > .terminal-back:hover { background: var(--ny-surface-hover); color: var(--ny-text); }
-  .terminal-page > .terminal-toolbar > :is(.agent-icon, .agent-icon-autonomous) { display: flex; flex: none; }
-
-  .terminal-page > .terminal-toolbar > .terminal-identity { flex: 1 1 auto; min-width: 0; }
-  .terminal-page > .terminal-toolbar .terminal-identity strong {
-    display: flex; align-items: center; gap: 7px; min-width: 0;
-    color: var(--ny-text); font: var(--ny-weight-strong, 600) var(--ny-text-md, 15px)/1.25 var(--ny-font-sans);
-  }
-  .terminal-page > .terminal-toolbar .terminal-identity strong > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .terminal-page > .terminal-toolbar .terminal-identity small {
-    display: block; margin-top: 3px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
-    color: var(--ny-text-muted); font: var(--ny-weight-regular, 400) var(--ny-text-xs, 12px)/1.25 var(--ny-font-sans);
-  }
-  .terminal-page > .terminal-toolbar .terminal-identity .ny-sub-cwd { display: none; }
-  .terminal-page > .terminal-toolbar .terminal-identity .ny-sub-project { display: inline; }
 
   /* Actions : un seul gabarit (36 px, sans cadre), compteur en pastille dans le bouton. */
-  .terminal-page > .terminal-toolbar > .terminal-actions {
-    display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 2px; margin-left: auto; min-width: 0;
-  }
-  .terminal-page > .terminal-toolbar > .terminal-actions > * { flex: none; }
-  .terminal-toolbar .terminal-actions :is(.ny-thead-btn, .project-inbox-toggle, .memory-warning) {
-    position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-    min-width: 36px; height: 36px; min-height: 36px; margin: 0; padding: 0 9px !important;
-    border: 0; border-radius: var(--ny-radius-md); background: transparent; box-shadow: none; opacity: 1;
-    color: var(--ny-text-muted); font: var(--ny-weight-medium, 500) var(--ny-text-xs, 12px)/1 var(--ny-font-sans); white-space: nowrap; cursor: pointer;
-  }
-  .terminal-toolbar .terminal-actions :is(.ny-thead-btn, .project-inbox-toggle, .memory-warning):hover,
-  .terminal-toolbar .terminal-actions :is(.ny-thead-btn, .project-inbox-toggle)[aria-expanded="true"] { background: var(--ny-surface-hover); color: var(--ny-text); }
-  .terminal-toolbar .terminal-actions .ny-thead-btn.active { background: var(--ny-accent-soft, rgb(95 211 141 / .16)); color: var(--ny-accent, #5fd38d); }
-  .terminal-toolbar .terminal-actions :is(.ny-thead-btn, .project-inbox-toggle, .memory-warning, .context-control-toggle):focus-visible { outline: 2px solid var(--ny-focus, var(--ny-accent)); outline-offset: 1px; }
-  .terminal-toolbar .terminal-actions .project-inbox-toggle > span { display: none; }
-  .terminal-toolbar .terminal-actions :is(.changes-count, .project-inbox-toggle b) {
-    position: static; transform: none; display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin: 0; padding: 0 5px;
-    border-radius: var(--ny-radius-pill); background: var(--ny-accent-soft); color: var(--ny-accent);
-    font: var(--ny-weight-strong, 600) 11px/1 var(--ny-font-sans);
-  }
-  .terminal-toolbar .terminal-actions .project-inbox-toggle.empty b { display: none; }
-  .terminal-toolbar .terminal-actions .project-inbox-toggle.urgent b { background: var(--ny-warning-surface, var(--ny-surface-hover)); color: var(--ny-state-waiting); }
-  .terminal-toolbar .terminal-actions .memory-warning { color: var(--ny-state-waiting); }
 
   /* État du fil (contexte) puis « ••• », séparés des actions par un filet. */
-  .terminal-toolbar .terminal-actions .context-control { display: flex; align-items: center; margin-left: 6px; padding-left: 8px; border-left: 1px solid var(--ny-border-subtle); }
-  .terminal-toolbar .terminal-actions .context-control-toggle {
-    display: grid; place-items: center; width: 36px; height: 36px; min-height: 36px; padding: 0; border: 0; border-radius: var(--ny-radius-md); background: transparent;
-  }
-  .terminal-toolbar .terminal-actions .context-control-toggle:hover { background: var(--ny-surface-hover); }
-  .terminal-toolbar .terminal-actions .agent-context-ring { width: 28px; height: 28px; }
-  .terminal-toolbar .terminal-actions .agent-context-ring b { font-size: 8px; }
-  .terminal-toolbar .terminal-actions :is(.agent-context-count, .context-gauge-steps) { display: none; }
-  .terminal-toolbar .terminal-actions :is(.terminal-held-pill, .terminal-link-pill) { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: var(--ny-radius-pill); font-size: var(--ny-text-xs, 12px); }
 }

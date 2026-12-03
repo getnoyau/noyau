@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import "./terminal-view.css";
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { useDismiss, useEscape } from "../use-dismiss.js";
 import { tr, trCount, LOCALE, currentLanguage } from "../i18n.js";

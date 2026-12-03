@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import "./todos-view.css";
 import { tr, LOCALE, trCount, trPlural } from "../i18n.js";
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { Modal } from "../ui/modal.jsx";

@@ -58,16 +58,10 @@
 .settings-page .settings-list > article > :is(button, a.button, a.ghost, b, label, .setting-select):not(.ny-switch) { grid-column: auto; margin: 0 0 0 auto; width: auto; flex: none; }
 .settings-page a.ghost { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 .settings-page .settings-list > article > .ny-switch.ny-switch { grid-column: auto; display: inline-block; width: 34px; min-width: 34px; height: 20px; margin: 0 0 0 auto; padding: 0; }
-/* A row with an inline field under its text keeps its switch on the title line instead of floating mid-row. */
-.settings-page .settings-list > article.setting-compact:has(.setting-threshold) > .ny-switch.ny-switch { align-self: flex-start; margin-top: 1px; }
-/* Row still loading: same height as the loaded row, so nothing jumps when it arrives. */
-.settings-page .settings-list .setting-wait { display: block; height: 12px; margin-top: 7px; border-radius: 6px; background: var(--ny-surface-hover); }
-.settings-page .settings-list .setting-wait.text { width: min(360px, 80%); }
 .settings-page .settings-list > article > .setting-wait.switch { width: 34px; height: 20px; margin: 0 0 0 auto; border-radius: 999px; flex: none; }
 .settings-page .settings-list article strong { display: block; font-size: var(--ny-text-md); font-weight: var(--ny-weight-medium); color: var(--ny-text); line-height: 1.35; }
 .settings-page .settings-list article small { display: block; margin-top: 2px; font-size: var(--ny-text-sm); line-height: 1.45; color: var(--ny-text-muted); }
 .settings-page .settings-list .engine-settings > div > p, .settings-page .settings-list :is(.engine-settings, .module-settings) > div > small { font-size: var(--ny-text-sm); line-height: 1.5; color: var(--ny-text-muted); }
-.settings-page .settings-list article small.error-text { color: var(--ny-state-error); }
 .settings-page .settings-list > article.module-settings { align-items: flex-start; }
 .settings-page .settings-list .engine-settings > div,
 .settings-page .settings-list .module-settings > div:first-of-type { flex-basis: 100%; }
@@ -96,7 +90,6 @@
 .settings-page .setting-error { color: var(--ny-state-error); background: var(--ny-error-surface); }
 .settings-page .settings-list > article > .setting-push-actions { margin-left: auto; flex: none; display: flex; align-items: center; gap: var(--ny-space-2); }
 .settings-page .settings-list > article > .setting-push-actions > button { margin-left: 0; }
-.settings-page .setting-push-actions > b { white-space: nowrap; }
 /* Téléphone : pastille d'état puis bouton pleine largeur sous la description, comme les autres lignes. */
 @media (max-width: 759px) {
   .settings-page .settings-list > article > .setting-push-actions { flex: 1 1 100%; margin-left: 0; }
@@ -121,18 +114,6 @@
 
 /* Thème : trois cartes aperçu (couleurs propres à chaque thème, seule exception aux jetons). */
 .settings-page .settings-list > article > .ny-theme-options { flex: 1 1 100%; margin: var(--ny-space-1) 0 0; }
-.ny-theme-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--ny-space-3); flex-basis: 100%; }
-.settings-page .ny-theme-options .ny-theme-option { all: unset; box-sizing: border-box; width: auto; margin: 0; display: grid; gap: var(--ny-space-2); padding: var(--ny-space-2); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); cursor: pointer; font-size: var(--ny-text-sm); color: var(--ny-text-muted); transition: border-color var(--ny-duration) var(--ny-ease); }
-.settings-page .ny-theme-options .ny-theme-option:hover { border-color: var(--ny-input-border); color: var(--ny-text); }
-.settings-page .ny-theme-options .ny-theme-option.active { border-color: var(--ny-accent); color: var(--ny-text); box-shadow: 0 0 0 1px var(--ny-accent); }
-.ny-theme-option:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 2px; }
-.ny-theme-option > span:last-child { padding: 0 2px 2px; font-weight: var(--ny-weight-medium); }
-.ny-theme-preview { --p-bg: #080b0a; --p-side: #0d1110; --p-line: #232a26; --p-text: #d9e0dc; --p-accent: #b8ff5e; position: relative; display: block; height: 72px; border-radius: var(--ny-radius-md); background: var(--p-bg); border: 1px solid var(--p-line); overflow: hidden; }
-.ny-theme-option[data-preview="light"] .ny-theme-preview { --p-bg: #fafafa; --p-side: #f4f4f5; --p-line: #e4e4e7; --p-text: #18181b; --p-accent: #3f7d12; }
-.ny-theme-option[data-preview="moving-castle"] .ny-theme-preview { --p-bg: #0f1119; --p-side: #161a26; --p-line: #2a2f40; --p-text: #eeeae3; --p-accent: #e1b047; }
-.ny-theme-preview i { position: absolute; inset: 0 auto 0 0; width: 30%; background: var(--p-side); border-right: 1px solid var(--p-line); }
-.ny-theme-preview b { position: absolute; top: 14px; left: 38%; width: 46%; height: 6px; border-radius: 3px; background: var(--p-text); opacity: .8; box-shadow: 0 14px 0 -1px color-mix(in srgb, var(--p-text) 45%, transparent); }
-.ny-theme-preview em { position: absolute; right: 10px; bottom: 10px; width: 26px; height: 10px; border-radius: 5px; background: var(--p-accent); }
 
 /* Sections autonomes (workers, automatisations, accès API, runners, passerelle) : la carte garde la marge des autres sections,
    son en-tête devient la ligne d'action pleine largeur ; le titre répète celui de la section, il est masqué. */
@@ -158,35 +139,18 @@
 
 /* Mon compte (Réglages) */
 .settings-page .settings-list > article.setting-field-row > input, .settings-page .settings-list > article.setting-field-row > .profile-password-row { flex: 1 1 260px; max-width: 360px; margin-left: auto; min-width: 0; }
-.profile-password-row { display: flex; align-items: center; gap: var(--ny-space-2); }
-.profile-password-row input { flex: 1; min-width: 0; }
-.settings-page .settings-list > article.my-account-row > .setting-symbol { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--ny-accent-soft); color: var(--ny-accent); font-weight: var(--ny-weight-strong); }
-.settings-page .settings-list > article.my-account-actions { justify-content: space-between; min-height: 56px; }
-.my-account-actions p { margin: 0; flex: 1 1 200px; }
 /* Phone: one column, every field and select full width, the password Clear button sized to its label,
    and the Save row pinned just above the bottom bar while there is something to save. */
 @media (max-width: 759px) {
   .settings-page .settings-list:has(> .my-account-actions) { overflow: visible; }
   .settings-page .panel:has(> .settings-list > .my-account-actions), .settings-page .settings-list:has(> .my-account-actions) { overflow: clip; }
-  .settings-page .settings-list > article.my-account-row.my-account-row { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: var(--ny-space-3); }
-  .settings-page .settings-list > article.my-account-row > .setting-symbol { display: grid; width: 40px; height: 40px; }
-  .settings-page .settings-list > article.my-account-row > div { min-width: 0; }
-  .settings-page .settings-list > article.my-account-row > div strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .settings-page .settings-list > article.my-account-row.my-account-row.my-account-row > button { grid-column: 1 / -1; width: 100%; margin: var(--ny-space-1) 0 0; }
   .settings-page .settings-list > article.my-account-field.my-account-field { flex-direction: column; align-items: stretch; gap: var(--ny-space-3); }
   .settings-page .settings-list > article.my-account-field > div:first-of-type { flex: none; }
   .settings-page .settings-list > article.my-account-field > :is(input, .profile-password-row, .ny-menu-select) { flex: none; width: 100%; max-width: none; margin: 0; }
   .settings-page .settings-list > article.my-account-field > input { height: 40px; font-size: var(--ny-text-lg); }
   .settings-page .settings-list > article.my-account-field .ny-menu-select-trigger { width: 100%; justify-content: space-between; }
   .settings-page .settings-list > article.my-account-field .profile-pwd-strength { margin: var(--ny-space-2) 0 0; }
-  .settings-page .settings-list > article.my-account-field > .profile-password-row { display: flex; gap: var(--ny-space-2); }
-  .settings-page .settings-list > article.my-account-field > .profile-password-row > input { flex: 1 1 auto; width: auto; min-width: 0; height: 40px; font-size: var(--ny-text-lg); }
-  .settings-page .settings-list > article.my-account-field > .profile-password-row > button { flex: none; width: auto; min-width: 88px; height: 40px; margin: 0; padding: 0 var(--ny-space-4); }
-  .settings-page .settings-list > article.my-account-actions.my-account-actions { flex-direction: column; align-items: stretch; gap: var(--ny-space-3); min-height: 0; }
-  .settings-page .settings-list > article.my-account-actions > span:empty { display: none; }
   .settings-page .settings-list > article.my-account-actions > p { flex: none; }
-  .settings-page .settings-list > article.my-account-actions.my-account-actions.my-account-actions > button { width: 100%; height: 44px; margin: 0; }
-  .settings-page .settings-list > article.my-account-actions.dirty { position: sticky; z-index: 5; bottom: calc(64px + var(--ny-safe-bottom, env(safe-area-inset-bottom))); background: var(--ny-surface); border-top: 1px solid var(--ny-border); box-shadow: 0 -8px 16px -12px rgb(0 0 0 / .35); }
 }
 
 /* Bureau : deux colonnes dès que la page a la place, sinon sections en bandeau défilant au-dessus. */
@@ -222,8 +186,6 @@
   .settings-page .settings-list > article > :is(button, a.button, a.ghost):not(.ny-switch) { flex: 1 1 100%; margin-left: 0; }
   .settings-page .settings-list > article > .ny-menu-select { flex: 1 1 100%; }
   .settings-page .ny-menu-select-trigger { width: 100%; }
-  .ny-theme-options { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ny-space-2); }
-  .ny-theme-preview { height: 56px; }
   .settings-page .settings-list > article.setting-field-row > :is(input, .profile-password-row) { flex: 1 1 100%; max-width: none; margin-left: 0; }
 }
 
@@ -242,27 +204,4 @@
   .ny-settings-section.bare > .panel > :is(.aiw-head, .nyt-head, .nya-head, .nyr-head, .panel-head) > :not(:first-child) > *, .ny-settings-section.bare > .panel > :is(.aiw-head, .nyt-head, .nya-head, .nyr-head, .panel-head) > button { flex: 1 1 auto; }
   .settings-page :is(.nya-tabs, .nyr-tabs) { display: flex; width: 100%; }
   .settings-page :is(.nya, .nyr) :is(.nya-tabs, .nyr-tabs) button { flex: 1 1 0; min-height: 36px; }
-}
-
-/* Réglages · Stockage : réglages par catégorie et aperçu avant nettoyage. */
-.settings-page .settings-list > article > .storage-maint-controls { display: flex; align-items: center; gap: var(--ny-space-3); margin-left: auto; flex: none; }
-.settings-page .settings-list > article > .storage-maint-controls > .ny-switch.ny-switch { display: inline-block; width: 34px; min-width: 34px; height: 20px; padding: 0; flex: none; }
-.settings-page .settings-list article .storage-maint-usage { color: var(--ny-text); font-variant-numeric: tabular-nums; }
-.settings-page .settings-list article strong .storage-maint-tag { display: inline-block; margin-left: var(--ny-space-2); padding: 1px 7px; border-radius: var(--ny-radius-pill); font-size: var(--ny-text-2xs); font-style: normal; font-weight: var(--ny-weight-medium); vertical-align: 1px; color: var(--ny-state-waiting); background: var(--ny-surface-hover); }
-.settings-page .settings-list article strong .storage-maint-tag.muted { color: var(--ny-text-muted); }
-.settings-page .settings-list > article.storage-maint-preview { display: flex; flex-direction: column; gap: var(--ny-space-4); padding: var(--ny-space-4) var(--ny-settings-pad); border-bottom: 1px solid var(--ny-border); background: var(--ny-surface-hover); }
-.settings-page .settings-list > article.storage-maint-preview > div { width: 100%; min-width: 0; flex: none; }
-.storage-maint-preview .storage-maint-due { margin-top: var(--ny-space-3); min-width: 0; }
-.storage-maint-preview .storage-maint-due h4 { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--ny-space-2); margin: 0 0 var(--ny-space-1); font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); color: var(--ny-text); }
-.storage-maint-preview .storage-maint-due h4 span { color: var(--ny-text-muted); font-weight: normal; font-variant-numeric: tabular-nums; }
-.storage-maint-preview ul { margin: 0; padding: 0; list-style: none; }
-.storage-maint-preview li { display: flex; justify-content: space-between; gap: var(--ny-space-3); min-width: 0; padding: 2px 0; font-size: var(--ny-text-sm); color: var(--ny-text-muted); }
-.storage-maint-preview li code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ny-text-xs); }
-.storage-maint-preview li span { flex: none; font-variant-numeric: tabular-nums; }
-.storage-maint-preview .storage-maint-actions { display: flex; justify-content: flex-end; gap: var(--ny-space-3); }
-@media (max-width: 759px) {
-  .settings-page .settings-list > article > .storage-maint-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; flex: 1 1 100%; margin-left: 0; }
-  .settings-page .settings-list > article > .storage-maint-controls > :is(button:not(.ny-switch), .ny-menu-select) { grid-column: 1; grid-row: 1; width: 100%; max-width: none; min-width: 0; margin: 0; }
-  .settings-page .settings-list > article > .storage-maint-controls > .ny-switch.ny-switch { grid-column: 2; grid-row: 1; }
-  .settings-page .settings-list .storage-maint-preview .storage-maint-actions > button { flex: 1 1 0; width: auto; min-width: 0; }
 }

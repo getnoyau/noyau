@@ -200,30 +200,6 @@
   .amap .amap-close { border-radius: var(--ny-radius-md); }
 
   /* Projets : « en cours » discret avec point d'état, attente en avertissement. */
-  .pw-card-stats { font-size: var(--ny-text-sm); color: var(--ny-text-muted); }
-  .pw-card-stats b { color: var(--ny-text); font-weight: var(--ny-weight-strong); }
-  .pw-card-stats i { color: var(--ny-text-muted); }
-  .pw-card-stats .live i::before {
-    content: "";
-    display: inline-block;
-    width: 6px;
-    height: 6px;
-    margin-right: var(--ny-space-1);
-    border-radius: 50%;
-    background: var(--ny-state-working);
-    vertical-align: 1px;
-  }
-  .pw-card-alerts em {
-    min-height: 22px;
-    display: inline-flex;
-    align-items: center;
-    padding: 0 var(--ny-space-2);
-    border-radius: var(--ny-radius-pill);
-    background: var(--ny-warning-surface);
-    color: var(--ny-state-waiting);
-    font: var(--ny-weight-medium) var(--ny-text-xs)/1 var(--ny-font-sans);
-  }
-  .pw-card-alerts em.bad { background: var(--ny-error-surface); color: var(--ny-state-error); }
 }
 
 /* Téléphone : cibles tactiles 32 px (pastilles) et 36 px (boutons, bascules, recherche). */
@@ -269,10 +245,8 @@
 
 /* Création d'agent : « (facultatif) » lisible ; l'aide clavier ne sert à rien au doigt. */
 .label-optional { font-size: 11px; }
-@media (hover: none) and (pointer: coarse) { .keyboard-hint { display: none; } }
 /* Fenêtres de création (Nouvel agent, Nouvelle équipe) : en-tête et pied fixes, champs alignés sur une même grille. */
 .ny-create-modal .ny-field-label, .ny-create-modal .ny-create-body > label:not(.checkbox-option), .ny-create-modal .form-row-between > label, .ny-create-modal .new-agent-options > label:not(.checkbox-option), .ny-create-modal .team-step-label { display: block; margin: 0 0 6px; color: var(--ny-text); font-size: var(--ny-text-xs, 12px); font-weight: var(--ny-weight-medium, 500); }
-.ny-create-modal .form-row-between { margin: 0; }
 .ny-create-modal .form-row-between > label { margin: 0 0 6px; }
 .ny-create-modal .label-optional, .ny-create-modal .team-step-label small { color: var(--ny-text-muted); font-size: var(--ny-text-xs, 12px); font-weight: var(--ny-weight-regular, 400); }
 .ny-create-modal .suggest-link { min-height: 24px; margin: 0 0 6px; font-size: var(--ny-text-xs, 12px); }
@@ -289,7 +263,6 @@
 .ny-create-modal .new-agent-options { margin: 0 0 var(--ny-space-4, 16px); }
 .ny-create-modal .new-agent-options > summary { display: flex; align-items: center; min-height: 32px; padding: 0; color: var(--ny-text-muted); font-size: var(--ny-text-sm, 13px); }
 .ny-create-modal .new-agent-options[open] > summary { margin-bottom: var(--ny-space-3, 12px); }
-.ny-create-modal .keyboard-hint { margin: 0 0 var(--ny-space-3, 12px); color: var(--ny-text-faint); font-size: var(--ny-text-2xs, 11px); }
 @media (max-width: 759px) {
   .ny-create-modal input:not([type=checkbox]):not([type=radio]), .ny-create-modal select { height: 44px; font-size: 16px; }
   .ny-create-modal textarea { font-size: 16px; }
@@ -297,16 +270,11 @@
   .ny-create-modal .new-agent-options > summary { min-height: 44px; }
   .ny-create-modal .suggest-link { display: inline-flex; align-items: center; min-height: 40px; margin: 0; padding: 0 var(--ny-space-1, 4px); }
   .ny-create-modal .form-row-between > label { margin: 0; }
-  .ny-create-modal .form-row-between { margin-bottom: 4px; }
   .ny-create-modal .modal-actions { flex-wrap: wrap; margin: 0; padding: var(--ny-space-3, 12px) var(--ny-space-4, 16px) max(var(--ny-space-3, 12px), env(safe-area-inset-bottom)); }
   .ny-create-modal .modal-actions button { height: 44px; min-height: 44px; }
   .ny-create-modal .modal-actions > .ghost { flex: 1 1 0; margin: 0; }
   .ny-create-modal .modal-actions > .primary { flex: 1 1 100%; }
 }
-/* Création en cours : barre indéterminée au-dessus des boutons. */
-.ny-launch-progress { position: relative; height: 3px; margin: 10px 0 0; overflow: hidden; border-radius: 3px; background: color-mix(in srgb, var(--ny-accent, #7cc48c) 18%, transparent); }
-.ny-launch-progress i { position: absolute; inset: 0 auto 0 0; width: 40%; border-radius: inherit; background: var(--ny-accent, #7cc48c); animation: ny-launch-progress 1.1s ease-in-out infinite; }
 @keyframes ny-launch-progress { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
-@media (prefers-reduced-motion: reduce) { .ny-launch-progress i { animation-duration: 3s; } }
 /* Fenêtre de projet : l'aide est une explication, pas un avertissement. */
 .project-modal .form-hint { color: var(--ny-text-muted); font-size: var(--ny-text-sm); line-height: 1.45; }

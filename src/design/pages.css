@@ -12,31 +12,10 @@
 
   /* Commandes Todo : même bascule segmentée que le tri des agents de l'accueil. */
   .todos-page { --todo-control-h: 32px; }
-  .todos-page .todo-view-switcher, .todos-page .todo-sort-switcher { border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: transparent; padding: 2px; gap: 2px; }
-  .todos-page .todo-view-switcher button, .todos-page .todo-sort-btn { border: 0; border-radius: var(--ny-radius-sm); background: transparent; color: var(--ny-text-muted); font: var(--ny-weight-medium) var(--ny-text-xs)/1 var(--ny-font-sans); }
-  .todos-page .todo-view-switcher button:hover, .todos-page .todo-sort-btn:hover { color: var(--ny-text); background: var(--ny-surface-hover); }
-  .todos-page .todo-view-switcher button.active, .todos-page .todo-sort-btn.active { color: var(--ny-text); background: var(--ny-surface-active); }
-  .todos-page .todo-command-btn { border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text-muted); font: var(--ny-weight-medium) var(--ny-text-xs)/1 var(--ny-font-sans); }
-  .todos-page .todo-command-btn:hover { color: var(--ny-text); background: var(--ny-surface-hover); }
-  .todos-page .todo-command-btn.active, .todos-page .todo-command-btn.active:hover:not(:disabled) { color: var(--ny-accent); border-color: var(--ny-accent); background: var(--ny-accent-soft); }
-  .todos-page .todo-command-btn.danger:hover:not(:disabled) { color: var(--ny-state-error); border-color: var(--ny-state-error); }
 }
-
-/* Barre d'onglets du projet : mêmes jetons au téléphone (elle restait noire, onglet actif vert, en thème clair). */
-.pw-workspace .pw-tabs { border-color: var(--ny-border-subtle); border-radius: var(--ny-radius-lg); background: var(--ny-surface-raised); }
-.pw-workspace .pw-tabs button { border-radius: var(--ny-radius-md); color: var(--ny-text-muted); font-size: var(--ny-text-sm); }
-.pw-workspace .pw-tabs button:hover { color: var(--ny-text); background: var(--ny-surface-hover); }
-.pw-workspace .pw-tabs button[aria-pressed="true"] { color: var(--ny-text); background: var(--ny-surface-active); box-shadow: inset 0 0 0 1px var(--ny-border-subtle); }
-.pw-workspace .pw-tabs b:not(.bad) { background: var(--ny-surface-active); color: var(--ny-text-muted); font-size: var(--ny-text-2xs); }
-.pw-workspace .pw-tabs button[aria-pressed="true"] b:not(.bad) { background: var(--ny-surface-hover); }
 
 /* Petits textes restés sous 10 px (relevé automatique au bureau, 1440 px). */
 @media (min-width: 760px) {
-  .todos-page .todo-folder-tag { font-size: var(--ny-text-2xs); letter-spacing: .04em; }
-  .cal-cell-header .cal-cell-today-pill { font-size: 10px; }
-  .pw-overview-modules .project-empty { color: var(--ny-text-muted); font-size: var(--ny-text-sm); }
-  .terminal-toolbar .terminal-identity small { font-size: var(--ny-text-2xs); }
-  .context-control-toggle .agent-context-count { font-size: var(--ny-text-2xs); }
   .resource-gauge .resource-gauge__label { font-size: 10px; }
   .resources-detail__bar small, .resource-row__name small { font-size: var(--ny-text-2xs); }
   .resource-row > span { font-size: 10px; }
@@ -100,5 +79,3 @@
   .project-file-preview-markdown { padding: var(--ny-space-4); font-size: var(--ny-text-sm); }
   .project-file-preview-code-container { font-size: 12px; }
 }
-
-.agent-project-files-modal .project-files { flex: 1; min-height: 0; margin: 0; overflow-y: auto; border: 0; border-radius: 0; background: transparent; scrollbar-gutter: stable; }

@@ -25,7 +25,7 @@ const open = async (browser, { width, height = 844, theme = "noyau", lang = "fr"
   return { context, page };
 };
 
-// The *N reference, unread and comment pills keep a 22 px drawing; their touch area is 40 px (::before, design/todo-board.css, design/todo-phone.css).
+// The *N reference, unread and comment pills keep a 22 px drawing; their touch area is 40 px (::before, design/todo-board.css, views/todos-view.css).
 const IGNORE = [".todo-ref-pill", ".todo-unread-pill", ".todo-comments-trigger"];
 const longCard = (page) => page.locator(".todo-board-card").filter({ has: page.locator(".todo-text-preview", { hasText: "Refonte complète" }) }).first();
 
@@ -230,7 +230,7 @@ test.describe("iPhone, WebKit", () => {
       return { select: style(node).webkitUserSelect, previewSelect: style(preview).webkitUserSelect, previewEvents: style(preview).pointerEvents, touchAction: style(swipe).touchAction };
     });
     // -webkit-touch-callout exists only in iOS Safari (desktop WebKit drops it), so its rule is checked in the source.
-    expect(readFileSync(new URL("../src/design/todo-phone.css", import.meta.url), "utf8")).toMatch(/\.todo-board-card \{[^}]*-webkit-touch-callout: none/);
+    expect(readFileSync(new URL("../src/views/todos-view.css", import.meta.url), "utf8")).toMatch(/\.todo-board-card \{[^}]*-webkit-touch-callout: none/);
     expect(styles).toEqual({ select: "none", previewSelect: "none", previewEvents: "auto", touchAction: "pan-y" });
     const f = finger(page);
     expect(await f.blocksScroll()).toBe(false);

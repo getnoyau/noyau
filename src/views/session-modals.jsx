@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import "./session-modals.css";
 import { useState, useRef, useEffect } from "react";
 import { validPermissionMode, permissionModeOf } from "../../shared/permission-modes.js";
 import { emptyAutonomyForm, autonomyPayload, AutonomyFields, RestrictionFields, autonomyFormFrom, saveAgentControls } from "../mission-form.jsx";

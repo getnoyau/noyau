@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import "./projects-view.css";
 import React, { useState, useEffect, useCallback, useRef, useLayoutEffect } from "react";
 import { LOCALE, tr, trCount, trPlural } from "../i18n.js";
 import { AppIcon } from "../app-icon.jsx";

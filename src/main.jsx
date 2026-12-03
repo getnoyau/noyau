@@ -92,7 +92,6 @@ import { QuotaStatsDialog } from "./quota-stats.jsx";
 import { UsageDialog } from "./usage.jsx";
 import { formatKb, StorageDetails } from "./storage-details.jsx";
 import "./mobile-workspace.css";
-import "./design/todo-phone.css";
 import { AppIcon } from "./app-icon.jsx";
 import { NewMenuButton, NewTaskDialog } from "./new-menu.jsx";
 import { requestCreate } from "./create-intents.js";
