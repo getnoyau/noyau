@@ -167,7 +167,10 @@ export function adminDemo(state, method, url, body = {}, now = () => Date.now())
     return { modules, instance: admin.modules.instance, roles: Object.fromEntries(Object.entries(admin.modules.roles).filter(([, audience]) => audience === "admins")) };
   }
   if (pathname === "/api/plugins" && method === "GET") return { plugins: admin.plugins.map(plugin), problems: [] };
+  // No third-party plugin pages run in the demo: nothing to contribute or request.
+  if ((pathname === "/api/plugins/contributions" || pathname === "/api/plugins/catalog") && method === "GET") return { plugins: [] };
   const pluginMatch = pathname.match(/^\/api\/plugins\/([^/]+)$/);
+  if (pluginMatch && !admin.plugins.some((item) => item.id === pluginMatch[1])) throw Object.assign(new Error("Plugin introuvable."), { status: 404 });
   if (pluginMatch) { admin.plugins = admin.plugins.map((item) => (item.id === pluginMatch[1] ? { ...item, enabled: body.enabled ?? item.enabled } : item)); return { plugin: plugin(admin.plugins.find((item) => item.id === pluginMatch[1])) }; }
   if (pathname.startsWith("/api/admin/update")) return updateDemo(admin, method, pathname, body, now, log);
   if (pathname === "/api/exposure") return exposureView();

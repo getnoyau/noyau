@@ -225,3 +225,10 @@ test("demo content is translated into every UI language, not left in English", (
   assert.deepEqual(descriptions("de"), ["Mobile Buchungs-App", "SaaS-Website und Dashboard", "Datenpipeline und API", "Marketing und Inhalte"]);
   assert.equal(inEnglish("Texte absent", "es"), "Texte absent");
 });
+
+test("router answers plugin contributions and the catalogue with no plugin, and an unknown plugin with a 404", () => {
+  const route = createDemoRouter(demoData(0), () => 5);
+  assert.deepEqual(route("GET", "/api/plugins/contributions"), { plugins: [] });
+  assert.deepEqual(route("GET", "/api/plugins/catalog"), { plugins: [] });
+  assert.throws(() => route("PATCH", "/api/plugins/nope", JSON.stringify({ enabled: false })), (error) => error.status === 404);
+});

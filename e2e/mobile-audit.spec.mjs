@@ -29,7 +29,7 @@ for (const width of [375, 390]) test.describe(`${width} px`, () => {
     const open = async (query, name, button) => { await go(query); await button().first().click(); await check(name); await page.keyboard.press("Escape").catch(() => {}); };
 
     await go(); await check("accueil");
-    for (const view of ["projects", "todos", "notes", "calendar", "settings", "shared", "map"]) { await go(`&view=${view}`); await check(view); }
+    for (const view of ["projects", "todos", "notes", "playbooks", "settings", "shared", "map"]) { await go(`&view=${view}`); await check(view); }
     await go("&session=demo-atlas-checkout"); await check("fil", { scroll: false });
     await go("&view=projects"); await page.locator(".content").getByText("Atlas").first().click(); await check("projet");
     await go("&view=settings"); await page.locator(".content button").filter({ hasText: "Apparence" }).first().click(); await check("reglages-apparence");
