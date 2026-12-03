@@ -111,7 +111,7 @@ test("agent restart targets first pane and preserves exact context", async () =>
   const controller = new TmuxController({ store: {}, workspaceRoot: os.tmpdir(), codexSessionsRoot: directory });
   let command = null;
   let cleared = null;
-  controller.run = async (args) => { if (args[0] === "clear-history") cleared = args; else command = args; return { stdout: "" }; };
+  controller.run = async (args) => { if (args[0] === "clear-history") cleared = args; else if (args[0] !== "set-environment") command = args; return { stdout: "" }; };
   await controller.restartAgent({ id: "noyau-codex-safe", assistant: "codex", cwd: os.tmpdir(), threadId: "thread-id", yolo: true });
   // L'ancienne conversation ne doit pas rester dans le scroll du pane relance.
   assert.deepEqual(cleared, ["clear-history", "-H", "-t", "=noyau-codex-safe:0.0"]);

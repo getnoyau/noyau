@@ -1022,6 +1022,8 @@ const restorePlan = await tmux.initializeRestorePlan();
 tmux.restoreAsleep = (id, entry) => !neverHibernate(entry) && entry.agentState === "available" && Date.now() - Date.parse(entry.agentStateUpdatedAt || 0) > 30 * 60_000
   && !(entry.autonomy?.enabled && missionActive(entry.autonomy) && !entry.autonomy.paused);
 const restoreResult = await tmux.restorePersisted();
+// Sessions that outlived the server (tmux kept them) still carry the token issued by the previous run.
+void tmux.refreshSessionEnvs().then(({ refreshed, failed }) => { if (refreshed || failed) console.log(`[agents] environnement rafraîchi : ${refreshed} session(s), ${failed} échec(s)`); });
 if (restorePlan.migrated || restoreResult.restored.length || restoreResult.failed.length) {
   console.log(`Restauration agents: ${restoreResult.restored.length} repris, ${restoreResult.failed.length} échecs, ${restorePlan.migrated} états initialisés.`);
 }

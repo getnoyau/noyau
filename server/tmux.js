@@ -225,6 +225,31 @@ export class TmuxController {
     return env;
   }
 
+  // respawn-pane -e only reaches the new process: the session environment, inherited by new windows and panes,
+  // would keep the previous token. Values never reach a log (tmuxFailure keeps only tmux's own message).
+  async syncSessionEnv(id) {
+    if (!validSessionId(id)) return false;
+    const env = this.sessionEnv(id);
+    for (let index = 1; index < env.length; index += 2) {
+      const at = env[index].indexOf("=");
+      await this.run(["set-environment", "-t", `=${id}`, env[index].slice(0, at), env[index].slice(at + 1)]);
+    }
+    return true;
+  }
+
+  // At startup the signing secret or the token format may have changed: every live Noyau session gets fresh values.
+  async refreshSessionEnvs() {
+    const live = await this.list().catch(() => []);
+    let refreshed = 0;
+    let failed = 0;
+    for (const session of live) {
+      if (!session.id || !this.store?.get?.(session.id)) continue;
+      try { if (await this.syncSessionEnv(session.id)) refreshed += 1; }
+      catch (error) { failed += 1; console.warn(`[agents] environnement de ${session.id} non rafraîchi : ${error.message}`); }
+    }
+    return { refreshed, failed };
+  }
+
   // Accès complet (yolo) : seulement si le compte propriétaire y a droit. Sans compte = session historique de l'admin.
   fullAllowed(profileId) {
     return !profileId || !this.fullAccessAllowed || Boolean(this.fullAccessAllowed(profileId));
@@ -524,6 +549,15 @@ export class TmuxController {
       command = await this.sandbox.wrap(command, { cwd, profileId: owner, id: target, env });
       args = [...args.slice(0, index), ...command];
     }
+    const result = await this.launch(args, index, command);
+    // Every respawn that sets the agent's variables also refreshes the session's, so a new window gets the same token.
+    if (args[0] === "respawn-pane" && target && args.includes(`NOYAU_SESSION_ID=${target}`)) {
+      await this.syncSessionEnv(target).catch((error) => console.warn(`[agents] environnement de ${target} non mis à jour : ${error.message}`));
+    }
+    return result;
+  }
+
+  async launch(args, index, command) {
     if (!command.length || Buffer.byteLength(command.join(" ")) <= MAX_INLINE_COMMAND_BYTES) return this.run(args);
     const directory = path.join(this.launchRoot, "launch");
     await fs.mkdir(directory, { recursive: true, mode: this.agentDirMode(true) });
