@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calendarSummary, groceriesSummary, latestSync, notesSnapshot, pendingChanges, todosSummary } from "../src/offline/offline-data.js";
+import { groceriesSummary, latestSync, notesSnapshot, pendingChanges, todosSummary } from "../src/offline/offline-data.js";
 
 const today = "2026-11-26";
 
 test("summaries count only what is still relevant today", () => {
   assert.deepEqual(todosSummary({ todos: [{ status: "todo", dueDate: "2026-11-25" }, { status: "done", dueDate: today }, { status: "review" }] }, today), { open: 2, today: 1 });
   assert.equal(todosSummary(null, today), null);
-  const calendar = calendarSummary({ events: [{ title: "Passé", start: "2026-11-20" }, { title: "Demain", start: "2026-11-27T09:00" }, { title: "Ce soir", start: "2026-11-26T19:00" }] }, today);
-  assert.deepEqual(calendar, { today: 1, next: { title: "Ce soir", start: "2026-11-26T19:00" } });
   assert.deepEqual(groceriesSummary({ server: { plan: [{ status: "accepted", date: today }, { status: "rejected", date: today }, { status: "accepted", date: "2026-11-01" }] }, pending: [{}], lastSyncAt: null }, today), { meals: 1, pending: 1, lastSyncAt: null });
 });
 
@@ -25,8 +23,8 @@ test("recent notes keep only a short excerpt and skip the trash", () => {
 });
 
 test("pending changes merge the request queue with Courses operations, newest first", () => {
-  const items = pendingChanges([{ id: "1", path: "/api/todos/x", method: "patch", timestamp: "2026-11-26T08:00:00Z" }, { id: "2", path: "/api/calendar/subscriptions", method: "POST", timestamp: "2026-11-26T09:00:00Z" }], [{ id: "g", type: "extra" }]);
-  assert.deepEqual(items.map((item) => [item.id, item.kind, item.action]), [["2", "calendar", "POST"], ["1", "todo", "PATCH"], ["g", "groceries", "extra"]]);
+  const items = pendingChanges([{ id: "1", path: "/api/todos/x", method: "patch", timestamp: "2026-11-26T08:00:00Z" }, { id: "2", path: "/api/todos", method: "POST", timestamp: "2026-11-26T09:00:00Z" }], [{ id: "g", type: "extra" }]);
+  assert.deepEqual(items.map((item) => [item.id, item.kind, item.action]), [["2", "todo", "POST"], ["1", "todo", "PATCH"], ["g", "groceries", "extra"]]);
   assert.equal(latestSync([null, 1000, "1970-01-01T00:00:02Z"]), 2000);
   assert.equal(latestSync([null]), null);
 });

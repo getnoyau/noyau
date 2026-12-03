@@ -30,7 +30,7 @@ function snapshot() {
   return cached.value;
 }
 
-const COLLECTION = { todos: "Tâche", notes: "Note", calendar: "Calendrier", plugins: "Plugin" };
+const COLLECTION = { todos: "Tâche", notes: "Note", plugins: "Plugin" };
 const REASON = {
   edit: "Modifiée ailleurs pendant que vous étiez hors ligne.",
   "remote-edit": "Supprimée sur cet appareil, mais modifiée ailleurs entre-temps.",
@@ -48,7 +48,6 @@ function reason(conflict) {
 
 function choiceLabel(conflict, choice) {
   if (conflict.kind === "rejected") return choice === "mine" ? tr("Réessayer") : tr("Abandonner ma modification");
-  if (conflict.collection === "calendar" && conflict.kind === "deleted-remote") return tr("Accepter la suppression");
   if (conflict.collection === "notes" && conflict.kind === "deleted-remote") return choice === "both" ? tr("Garder ma copie") : tr("Supprimer ma copie");
   return tr(CHOICE[choice]);
 }

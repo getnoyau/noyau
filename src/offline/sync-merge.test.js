@@ -10,7 +10,7 @@ import { NotesService } from "../../server/notes.js";
 import { NoteFiles } from "../../server/note-files.js";
 import { ObsidianSync } from "../../server/obsidian-sync.js";
 import { createSyncEngine, memoryStorage, NetworkError } from "./sync-engine.js";
-import { calendarAdapter, calendarOperation, noteOperation, notesAdapter, storeNoteBundle, todoOperation, todosAdapter } from "./adapters.js";
+import { noteOperation, notesAdapter, storeNoteBundle, todoOperation, todosAdapter } from "./adapters.js";
 import { mergeSet, mergeText } from "./text-merge.js";
 
 const PLAN = "# Plan\n\nIntro.\n\nBêta lundi.\n\nAnnonce jeudi.\n";
@@ -204,32 +204,3 @@ test("tâches : fusion par champ, chaque champ non disputé passe des deux côt�
   assert.deepEqual(conflict.fields.dueDate, { mine: "2026-12-03", server: "2026-12-02", base: "2026-12-01" });
 });
 
-test("calendrier : abonnement renommé ici et recoloré ailleurs → fusion par champ ; même champ → conflit", async () => {
-  const server = { subscriptions: [{ id: "c1", name: "Équipe", color: "blue", enabled: true }] };
-  const reply = (status, body) => ({ ok: status < 400, status, body });
-  const request = async (url, { method = "GET", body } = {}) => {
-    if (url === "/api/calendar/subscriptions" && method === "GET") return reply(200, { subscriptions: structuredClone(server.subscriptions) });
-    if (url === "/api/calendar/subscriptions/c1" && method === "PATCH") { Object.assign(server.subscriptions[0], JSON.parse(body)); return reply(200, server.subscriptions[0]); }
-    return reply(404, {});
-  };
-  const engine = createSyncEngine({ storage: memoryStorage(), request, adapters: { calendar: calendarAdapter } });
-  await engine.ready("alex");
-  engine.setSnapshot("calendar", { events: [], subscriptions: structuredClone(server.subscriptions) });
-  engine.enqueue(calendarOperation("/api/calendar/subscriptions/c1", "PATCH", JSON.stringify({ name: "Équipe produit" }), engine.snapshot("calendar")));
-  engine.enqueue(calendarOperation("/api/calendar/subscriptions/c1", "PATCH", JSON.stringify({ enabled: false }), engine.snapshot("calendar")));
-  assert.equal(engine.pending().length, 1, "les modifications successives fusionnent");
-  server.subscriptions[0].color = "green";
-  await engine.sync();
-  assert.deepEqual(server.subscriptions[0], { id: "c1", name: "Équipe produit", color: "green", enabled: false });
-  assert.equal(engine.conflicts().length, 0);
-
-  engine.setSnapshot("calendar", { events: [], subscriptions: structuredClone(server.subscriptions) });
-  engine.enqueue(calendarOperation("/api/calendar/subscriptions/c1", "PATCH", JSON.stringify({ name: "Produit" }), engine.snapshot("calendar")));
-  server.subscriptions[0].name = "Équipe produit 2027";
-  await engine.sync();
-  assert.equal(server.subscriptions[0].name, "Équipe produit 2027", "rien d'écrasé d'office");
-  const [conflict] = engine.conflicts();
-  assert.deepEqual(conflict.fields.name, { mine: "Produit", server: "Équipe produit 2027", base: "Équipe produit" });
-  await engine.resolve(conflict.id, "mine");
-  assert.equal(server.subscriptions[0].name, "Produit");
-});

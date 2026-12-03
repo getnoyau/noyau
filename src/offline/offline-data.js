@@ -20,15 +20,6 @@ export function todosSummary(value, today) {
   return { open: open.length, today: open.filter((todo) => todo.dueDate && dayOf(todo.dueDate) <= today).length };
 }
 
-export function calendarSummary(value, today) {
-  if (!Array.isArray(value?.events)) return null;
-  const upcoming = value.events
-    .filter((event) => event && dayOf(event.end || event.start) >= today)
-    .sort((a, b) => String(a.start).localeCompare(String(b.start)));
-  const todays = upcoming.filter((event) => dayOf(event.start) <= today);
-  return { today: todays.length, next: upcoming[0] ? { title: String(upcoming[0].title || ""), start: upcoming[0].start } : null };
-}
-
 // Même clé que groceries-store.js, lue sans charger le module Courses (recettes volumineuses).
 export const groceriesStorageKey = (storageId) => `noyau:groceries:${storageId || "local"}`;
 
@@ -39,12 +30,11 @@ export function groceriesSummary(saved, today) {
 }
 
 const QUEUE_KINDS = [
-  [/^\/api\/calendar\/subscriptions/, "calendar"],
   [/^\/api\/todos/, "todo"],
 ];
-const OP_KINDS = { todos: "todo", notes: "note", calendar: "calendar", plugins: "plugin" };
+const OP_KINDS = { todos: "todo", notes: "note", plugins: "plugin" };
 
-// File d'attente : mutations différées (tâches, abonnements) et opérations Courses pas encore envoyées.
+// File d'attente : mutations différées (tâches, notes, plugins) et opérations Courses pas encore envoyées.
 export function pendingChanges(queue = [], groceryOps = []) {
   const items = [];
   for (const item of Array.isArray(queue) ? queue : []) {

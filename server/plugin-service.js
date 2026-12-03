@@ -9,6 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { HOOKS, HOOK_PERMISSION, MANIFEST_FILE, NETWORK_PREFIX, permissionInfo, satisfies, validateManifest } from "../shared/plugin-manifest.js";
 import { sanitizeBlocks } from "../shared/plugin-blocks.js";
+import { importCalendarData } from "./legacy-plugin-data.js";
 import { isPublicAddress, stagePackage } from "./plugin-package.js";
 import { fetchRegistryIndex, registryListing, stageRegistryPlugin, verifyRegistryIndex } from "./plugin-registry.js";
 import { REGISTRY_PUBLIC_KEY } from "./plugin-registry-key.js";
@@ -17,9 +18,12 @@ import { PluginRuntime } from "./plugin-runtime.js";
 import { SessionStore } from "./session-store.js";
 import { open as openBox, seal } from "./vault.js";
 
-// Plugins intégrés issus des anciens modules : leurs routes, leurs outils MCP et leur interrupteur historique.
+// Former built-in modules: their routes, MCP tools and historical switch. While one is still in plugins/ it is bundled;
+// once it has moved to the signed catalogue, an upgrade reinstalls it from there (reinstallPending), imports its former
+// data once (importData) and relays its former routes (prefix) and tool names (toolAliases) to the plugin.
+// TODO remove after store review 0.285: prefix and toolAliases only serve app builds that still call the old paths.
 export const LEGACY_MODULES = {
-  "noyau-calendar": { module: "calendar", routes: [/^\/api\/calendar(?:\/|$)/], tools: ["calendar"] },
+  "noyau-calendar": { module: "calendar", routes: [/^\/api\/calendar(?:\/|$)/], tools: ["calendar"], prefix: "/api/calendar", toolAliases: { calendar: "calendar" }, importData: importCalendarData },
   "noyau-groceries": { module: "groceries", routes: [/^\/api\/(?:mobile\/)?groceries(?:\/|$)/], tools: [] },
   "noyau-budget": { module: "budget", routes: [/^\/api\/finance(?:\/|$)/], tools: [] },
 };
@@ -28,6 +32,12 @@ export const SDK_DIR = fileURLToPath(new URL("../packages/plugin-sdk/", import.m
 const TRASH_DAYS = 30;
 const STAGING_MS = 60 * 60_000;
 const STORAGE_MAX = 1024 * 1024;
+const STORAGE_LARGE = 50 * 1024 * 1024;
+const FRAME_DOCUMENT_MAX = 8 * 1024 * 1024;
+// Instance-wide plugin data (permission storage:shared); safeSegment never yields a leading dot, so no account collides.
+// Same rules as the /plugin-frame/ page, for a document shown from a srcdoc or the device cache: no network at all.
+export const FRAME_DOCUMENT_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'";
+const SHARED_SEGMENT = ".instance";
 const FETCH_MAX = 5 * 1024 * 1024;
 const FRAME_TTL = 60 * 60_000;
 const MAX_REDIRECTS = 5;
@@ -48,8 +58,8 @@ const now = () => new Date().toISOString();
 const safeSegment = (value) => (/^[A-Za-z0-9_-]{1,80}$/.test(String(value)) ? String(value) : crypto.createHash("sha256").update(String(value)).digest("hex").slice(0, 32));
 
 export class PluginService {
-  constructor({ pluginsDir, dataDir, version, legacyModules = () => ({}), onLegacyChange = async () => {}, noyauApi = null, notify = async () => {}, adminIds = () => [], runtime = null, sdkDir = SDK_DIR, pinnedFetch = pinnedHttpsRequest, lookup = (host) => dns.lookup(host, { all: true }), clock = () => Date.now(), audit = async () => {}, registry = {} }) {
-    Object.assign(this, { pluginsDir, version, legacyModules, onLegacyChange, noyauApi, notify, adminIds, sdkDir, pinnedFetch, lookup, clock, audit });
+  constructor({ pluginsDir, dataDir, version, legacyModules = () => ({}), onLegacyChange = async () => {}, noyauApi = null, notify = async () => {}, adminIds = () => [], primaryProfileId = () => null, runtime = null, sdkDir = SDK_DIR, pinnedFetch = pinnedHttpsRequest, lookup = (host) => dns.lookup(host, { all: true }), clock = () => Date.now(), audit = async () => {}, registry = {} }) {
+    Object.assign(this, { pluginsDir, dataDir, version, legacyModules, onLegacyChange, noyauApi, notify, adminIds, primaryProfileId, sdkDir, pinnedFetch, lookup, clock, audit });
     this.registry = { fetchIndex: fetchRegistryIndex, publicKey: REGISTRY_PUBLIC_KEY, stage: stagePackage, ...registry };
     this.root = path.join(dataDir, "plugins");
     this.store = new SessionStore(path.join(this.root, "state.json"));
@@ -131,7 +141,78 @@ export class PluginService {
         updatedAt: now(),
       }]);
     }
+    // Moved to the catalogue: a module that was on is queued for reinstall (keeping its switch and availability); one that
+    // was off leaves no state, so it is simply offered in the catalogue.
+    for (const [id, { module }] of Object.entries(LEGACY_MODULES)) {
+      if (this.bundled.has(id) || this.thirdParty.has(id)) continue;
+      const state = this.store.get(id);
+      if (state?.reinstall) continue;
+      const wasOn = state ? state.source?.kind === "bundled" && state.installed === true && state.enabled === true : legacy[module] === true;
+      if (wasOn) changes.push([id, { installed: false, enabled: false, reinstall: { availability: state?.availability || "members", queuedAt: now() }, updatedAt: now() }]);
+      else if (state?.source?.kind === "bundled") await this.store.remove(id);
+    }
     if (changes.length) await this.store.setMany(changes);
+  }
+
+  // Former modules waiting to come back from the catalogue, shown to admins with a one-click retry.
+  pendingReinstalls() {
+    return Object.entries(this.store.all()).filter(([id, state]) => state?.reinstall && LEGACY_MODULES[id]).map(([id, state]) => ({ id, module: LEGACY_MODULES[id].module, error: state.reinstall.error || null, failedAt: state.reinstall.failedAt || null }));
+  }
+
+  // Runs in the background after start-up (and from the admin banner): signed catalogue only, permissions of the
+  // official package accepted on the admin's behalf, as the module ran with them before. A failure is kept for the banner.
+  async reinstallPending() {
+    const results = [];
+    for (const { id } of this.pendingReinstalls()) {
+      const pending = this.state(id).reinstall;
+      let token = null;
+      try {
+        const preview = await this.stage({ kind: "registry", id });
+        token = preview.token;
+        if (preview.id !== id) throw fail("Le catalogue a renvoyé un autre plugin.", 502);
+        await this.confirm(token, { accepted: preview.permissions.map((permission) => permission.id) });
+        token = null;
+        await this.update(id, { enabled: true, availability: pending.availability });
+        results.push({ id, reinstalled: true });
+      } catch (error) {
+        if (token) await this.discard(token).catch(() => {});
+        await this.store.set(id, { ...this.state(id), installed: false, enabled: false, reinstall: { ...pending, error: error.message, failedAt: now() }, updatedAt: now() });
+        results.push({ id, reinstalled: false, error: error.message });
+      }
+    }
+    return results;
+  }
+
+  // Data the former module kept outside the plugins folder, copied once into the plugin's storage (existing keys win).
+  async importLegacyData(id) {
+    const legacy = LEGACY_MODULES[id];
+    if (!legacy?.importData || this.state(id)?.legacyImported) return false;
+    const { shared = {}, accounts = {}, files = [] } = await legacy.importData({ dataDir: this.dataDir, primaryProfileId: this.primaryProfileId() }) || {};
+    const write = (segment, values) => this.writeStorage(id, segment, (data) => { for (const [key, value] of Object.entries(values)) if (!(storageKey(key) in data)) data[storageKey(key)] = value; });
+    if (Object.keys(shared).length) await write(SHARED_SEGMENT, shared);
+    for (const [profileId, values] of Object.entries(accounts)) if (Object.keys(values || {}).length) await write(profileId, values);
+    // Kept beside, renamed: a later uninstall with purge does not bring the old data back on the next install.
+    for (const file of files) await fs.rename(file, `${file}.imported`).catch(() => {});
+    await this.store.set(id, { ...this.state(id), legacyImported: now() });
+    return true;
+  }
+
+  // Former route of a module now served by its catalogue plugin: /api/calendar/events → plugin noyau-calendar, /events.
+  legacyRoute(pathname) {
+    for (const [id, legacy] of Object.entries(LEGACY_MODULES)) {
+      if (!legacy.prefix || this.bundled.has(id)) continue;
+      if (pathname === legacy.prefix || pathname.startsWith(`${legacy.prefix}/`)) return { id, path: pathname.slice(legacy.prefix.length) || "/" };
+    }
+    return null;
+  }
+
+  // Former MCP tool name → the plugin tool that replaced it.
+  toolAlias(name) {
+    for (const [id, legacy] of Object.entries(LEGACY_MODULES)) {
+      const tool = legacy.toolAliases?.[name];
+      if (tool && !this.bundled.has(id)) return `p_${id.replace(/-/g, "_")}__${tool}`.slice(0, 64);
+    }
+    return null;
   }
 
   entry(id) { return this.bundled.get(id) || this.thirdParty.get(id) || null; }
@@ -151,19 +232,19 @@ export class PluginService {
 
   routeAllowed(pathname, role) {
     for (const [id, legacy] of Object.entries(LEGACY_MODULES)) {
-      if (legacy.routes.some((pattern) => pattern.test(pathname))) return this.bundled.has(id) ? this.availableTo(id, role) : true;
+      if (legacy.routes.some((pattern) => pattern.test(pathname))) return this.availableTo(id, role);
     }
     return true;
   }
 
   toolAllowed(name, role) {
-    for (const [id, legacy] of Object.entries(LEGACY_MODULES)) if (legacy.tools.includes(name)) return this.bundled.has(id) ? this.availableTo(id, role) : true;
+    for (const [id, legacy] of Object.entries(LEGACY_MODULES)) if (this.bundled.has(id) && legacy.tools.includes(name)) return this.availableTo(id, role);
     return true;
   }
 
   // Interrupteurs historiques (Réglages > Modules, client app-modules.js) vus par ce profil.
   legacyFlags(role) {
-    return Object.fromEntries(Object.entries(LEGACY_MODULES).filter(([id]) => this.bundled.has(id)).map(([id, { module }]) => [module, this.availableTo(id, role)]));
+    return Object.fromEntries(Object.entries(LEGACY_MODULES).filter(([id]) => this.entry(id)).map(([id, { module }]) => [module, this.availableTo(id, role)]));
   }
 
   granted(id) { return this.state(id)?.granted || []; }
@@ -200,7 +281,8 @@ export class PluginService {
       if (!this.availableTo(id, role)) continue;
       const { views = [], widgets = [], commands = [], slashCommands = [], offline = null } = manifest.contributes;
       const bundled = this.bundled.has(id);
-      plugins.push({ id, name: manifest.name, icon, kind: bundled ? "bundled" : "community", verified: this.verified(id), views: views.map(({ entry: _entry, ...view }) => view), widgets, commands, slashCommands, ...(offline ? { offline } : {}) });
+      // Granted permissions travel along: the frame bridge checks them before reading core data on the device.
+      plugins.push({ id, name: manifest.name, version: manifest.version, icon, kind: bundled ? "bundled" : "community", verified: this.verified(id), permissions: bundled ? [] : this.granted(id), views: views.map(({ entry: _entry, ...view }) => view), widgets, commands, slashCommands, ...(offline ? { offline } : {}) });
     }
     return { plugins };
   }
@@ -323,8 +405,9 @@ export class PluginService {
     await this.store.set(manifest.id, {
       installed: true, enabled: previous?.enabled ?? true, availability: previous?.availability || manifest.availability,
       granted: manifest.permissions, version: manifest.version, source: staged.source, settings: previous?.settings || {},
-      installedAt: previous?.installedAt || now(), updatedAt: now(),
+      installedAt: previous?.installedAt || now(), updatedAt: now(), ...(previous?.legacyImported ? { legacyImported: previous.legacyImported } : {}),
     });
+    await this.importLegacyData(manifest.id);
     return this.describe(manifest.id);
   }
 
@@ -540,6 +623,45 @@ export class PluginService {
     return file;
   }
 
+  // Self-contained page of a frame view (local scripts and styles inlined, strict CSP first), so the app can show it
+  // from a srcdoc or a device cache: native app, tunnel and offline alike.
+  async frameDocument(id, viewId, { admin }) {
+    const entry = this.thirdParty.get(id);
+    const view = entry?.manifest.contributes.views?.find((item) => item.id === viewId && item.kind === "frame");
+    if (!view || !this.availableTo(id, { admin })) throw fail("Vue indisponible.", 404);
+    const base = path.resolve(entry.dir, path.dirname(view.entry));
+    const local = (ref) => {
+      if (!ref || /^[a-z][a-z0-9+.-]*:|^\/\//i.test(ref) || ref.startsWith("/")) return null;
+      const file = path.resolve(base, ref.split(/[?#]/)[0]);
+      return file.startsWith(`${base}${path.sep}`) && !file.split(path.sep).includes("node_modules") ? file : null;
+    };
+    let size = 0;
+    const read = async (file) => {
+      const text = await fs.readFile(file, "utf8").catch(() => { throw fail(`Fichier de la vue introuvable : ${path.relative(base, file)}.`, 500); });
+      size += Buffer.byteLength(text);
+      if (size > FRAME_DOCUMENT_MAX) throw fail("Page de la vue trop lourde (8 Mo au plus).", 413);
+      return text;
+    };
+    let html = await read(path.resolve(entry.dir, view.entry));
+    const scripts = [...html.matchAll(/<script\b([^>]*)\bsrc=["']([^"']+)["']([^>]*)>\s*<\/script>/gi)];
+    for (const match of scripts) {
+      const file = local(match[2]);
+      const code = file ? (await read(file)).replace(/<\/(script)/gi, "<\\/$1") : "";
+      html = html.replace(match[0], () => (file ? `<script${match[1]}${match[3]}>${code}</script>` : ""));
+    }
+    const links = [...html.matchAll(/<link\b[^>]*>/gi)].filter((match) => /\brel=["']?stylesheet/i.test(match[0]));
+    for (const match of links) {
+      const file = local(/\bhref=["']([^"']+)["']/i.exec(match[0])?.[1]);
+      const css = file ? (await read(file)).replace(/<\/(style)/gi, "<\\/$1") : "";
+      html = html.replace(match[0], () => (file ? `<style>${css}</style>` : ""));
+    }
+    const meta = `<meta http-equiv="Content-Security-Policy" content="${FRAME_DOCUMENT_CSP}">`;
+    // Before any markup of the plugin (after the doctype only): no script of the page can run ahead of the policy.
+    const doctype = /^\s*<!doctype[^>]*>/i.exec(html)?.[0] || "";
+    html = `${doctype || "<!DOCTYPE html>"}${meta}${html.slice(doctype.length)}`;
+    return { html, version: entry.manifest.version, hash: crypto.createHash("sha256").update(html).digest("hex").slice(0, 16) };
+  }
+
   // --- Côté serveur des appels du plugin (ctx.storage, ctx.secrets, ctx.fetch, ctx.noyau) ---
 
   async hostCall(method, params, context) {
@@ -549,6 +671,10 @@ export class PluginService {
       case "storage.list": return Object.keys(await this.storage(pluginId, profileId));
       case "storage.set": return this.writeStorage(pluginId, profileId, (data) => { data[storageKey(params.key)] = params.value ?? null; });
       case "storage.delete": return this.writeStorage(pluginId, profileId, (data) => { delete data[storageKey(params.key)]; });
+      case "shared.get": this.need(pluginId, "storage:shared"); return (await this.storage(pluginId, SHARED_SEGMENT))[storageKey(params.key)] ?? null;
+      case "shared.list": this.need(pluginId, "storage:shared"); return Object.keys(await this.storage(pluginId, SHARED_SEGMENT));
+      case "shared.set": this.need(pluginId, "storage:shared"); return this.writeStorage(pluginId, SHARED_SEGMENT, (data) => { data[storageKey(params.key)] = params.value ?? null; });
+      case "shared.delete": this.need(pluginId, "storage:shared"); return this.writeStorage(pluginId, SHARED_SEGMENT, (data) => { delete data[storageKey(params.key)]; });
       case "secrets.get": {
         const setting = this.require(pluginId).manifest.contributes.settings?.find((item) => item.key === params.name && item.type === "secret");
         const box = setting ? this.state(pluginId)?.secrets?.[setting.key] : null;
@@ -560,7 +686,11 @@ export class PluginService {
     }
   }
 
-  storageFile(pluginId, profileId) { return this.dir("data", pluginId, safeSegment(profileId), "storage.json"); }
+  storageFile(pluginId, profileId) { return this.dir("data", pluginId, profileId === SHARED_SEGMENT ? SHARED_SEGMENT : safeSegment(profileId), "storage.json"); }
+
+  need(pluginId, permission) {
+    if (!this.granted(pluginId).includes(permission)) throw fail(`Permission ${permission} non accordée.`, 403, "permission-denied");
+  }
 
   async storage(pluginId, profileId) {
     const key = `${pluginId}/${profileId}`;
@@ -579,7 +709,8 @@ export class PluginService {
       const data = structuredClone(await this.storage(pluginId, profileId));
       change(data);
       const text = JSON.stringify(data);
-      if (Buffer.byteLength(text) > STORAGE_MAX) throw fail("Stockage du plugin plein (1 Mo par compte).", 413);
+      const large = this.granted(pluginId).includes("storage:large");
+      if (Buffer.byteLength(text) > (large ? STORAGE_LARGE : STORAGE_MAX)) throw fail(large ? "Stockage du plugin plein (50 Mo)." : "Stockage du plugin plein (1 Mo par compte).", 413);
       const file = this.storageFile(pluginId, profileId);
       await fs.mkdir(path.dirname(file), { recursive: true });
       await fs.writeFile(`${file}.tmp`, text, { mode: 0o600 });

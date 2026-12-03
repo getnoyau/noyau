@@ -232,10 +232,9 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
       if (pathname === "/api/teams") { const projectId = new URL(url, "http://demo.local").searchParams.get("projectId"); return { teams: state.team && (!projectId || projectId === state.team.projectId) ? [state.team] : [] }; }
       if (pathname === "/api/todos") return { todos: state.team ? [...(sceneElapsed("tasks") != null ? teamTodos(state.sessions, sceneElapsed("tasks"), now(), TASK_SCENE_STEPS) : teamTodos(state.sessions, sceneElapsed("team"), now())), ...state.todos] : state.todos, folders: state.todoFolders || [], columns: [], taskSettings: DEMO_TASK_SETTINGS, projectTasks: DEMO_PROJECT_TASKS };
       // ?setup=first : premier lancement, l'assistant d'installation s'ouvre à la place de l'accueil.
-      if (pathname === "/api/config") return { setupCompleted: new URLSearchParams(location.search).get("setup") !== "first", workspaceRoot: "~/projects", homeWidgets: state.allowedWidgets || { weather: true, sensors: true, resources: true }, modules: { projects: true, todos: true, calendar: true, groceries: false, budget: false } };
+      if (pathname === "/api/config") return { setupCompleted: new URLSearchParams(location.search).get("setup") !== "first", workspaceRoot: "~/projects", homeWidgets: state.allowedWidgets || { weather: true, sensors: true, resources: true }, modules: { projects: true, todos: true, groceries: false, budget: false } };
       if (pathname === "/api/setup/status") return demoSetupStatus(state, setupAccounts);
       if (pathname === "/api/weather") return { temperature: 14, apparentTemperature: 12, code: 2, isDay: true };
-      if (pathname === "/api/calendar/events") return { events: [], subscriptions: [] };
       if (pathname === "/api/system/power") return { sleeping: false, canSleep: false, featureEnabled: true, workingAgents: [{ id: "demo-atlas-checkout" }], runningContainersCount: 3, pausedContainers: [], schedule: state.powerSchedule || { enabled: false, start: "00:00", end: "07:30" } };
       if (pathname === "/api/config/context-compact") return state.compact || { enabled: false, thresholdTokens: 200000, admin: true };
       if (pathname === "/api/config/terse-replies") return state.terse || { enabled: false, admin: true };
@@ -345,7 +344,7 @@ function demoProjectChat(at) {
 function demoSetupStatus(state, accounts) {
   const status = {
     setup: { completed: true, remote: "wireguard" },
-    modules: { projects: true, todos: true, calendar: true, groceries: false, budget: false },
+    modules: { projects: true, todos: true, groceries: false, budget: false },
     agents: [
       { id: "claude", label: "Claude Code", installed: true, version: "2.4.1", signedIn: true, install: "npm install -g @anthropic-ai/claude-code", login: "claude", docs: "https://docs.anthropic.com/claude-code" },
       { id: "codex", label: "Codex", installed: true, version: "0.98.0", signedIn: true, install: "npm install -g @openai/codex", login: "codex login", docs: "https://github.com/openai/codex" },

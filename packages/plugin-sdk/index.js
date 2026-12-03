@@ -38,6 +38,7 @@ export function matchRoute(routes, method, path) {
 // Banc d'essai sans Noyau : stockage en mémoire par compte, réseau et API Noyau simulés, permissions vérifiées comme sur le serveur.
 export function testPlugin(definition, { settings = {}, secrets = {}, permissions = [], fetch: fakeFetch = null, noyau = {}, profileId = "test", admin = false } = {}) {
   const stores = new Map();
+  const shared = new Map();
   const store = (profile) => { if (!stores.has(profile)) stores.set(profile, new Map()); return stores.get(profile); };
   const need = (permission) => { if (!permissions.includes(permission)) throw Object.assign(new Error(`Permission ${permission} non accordée.`), { code: "permission-denied" }); };
   const NOYAU = { "notes.list": "notes:read", "notes.create": "notes:write", "todos.list": "todos:read", "projects.list": "projects:read", "threads.list": "threads:read", notify: "notifications" };
@@ -50,6 +51,12 @@ export function testPlugin(definition, { settings = {}, secrets = {}, permission
         set: async (key, value) => { store(profile).set(key, structuredClone(value)); return null; },
         delete: async (key) => { store(profile).delete(key); return null; },
         list: async () => [...store(profile).keys()],
+      },
+      sharedStorage: {
+        get: async (key) => { need("storage:shared"); return shared.has(key) ? structuredClone(shared.get(key)) : null; },
+        set: async (key, value) => { need("storage:shared"); shared.set(key, structuredClone(value)); return null; },
+        delete: async (key) => { need("storage:shared"); shared.delete(key); return null; },
+        list: async () => { need("storage:shared"); return [...shared.keys()]; },
       },
       secrets: { get: async (name) => secrets[name] ?? null },
       async fetch(url, init = {}) {
@@ -84,5 +91,6 @@ export function testPlugin(definition, { settings = {}, secrets = {}, permission
       return result && typeof result === "object" && "status" in result && "body" in result ? result : { status: 200, body: result ?? null };
     },
     storage: (profile = profileId) => Object.fromEntries(store(profile)),
+    sharedStorage: () => Object.fromEntries(shared),
   };
 }

@@ -1,132 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Calendrier et Notes : contrôles et titres alignés sur les jetons (modèle : .todo-command-btn). Tailles tactiles du téléphone en fin de fichier. */
+/* Notes : contrôles et titres alignés sur les jetons (modèle : .todo-command-btn). Tailles tactiles du téléphone en fin de fichier. */
 @media all {
-  /* ---------- Calendrier (préfixé .calendar-page : TodoCalendar sert aussi la page Todo) ---------- */
-  .calendar-page .calendar-view-hero-card h1 {
-    font-size: var(--ny-text-2xl);
-    line-height: 1.15;
-    letter-spacing: -.02em;
-    font-weight: var(--ny-weight-strong);
-    color: var(--ny-text);
-  }
-  .calendar-page .calendar-hero-desc {
-    font-size: var(--ny-text-sm);
-    color: var(--ny-text-muted);
-  }
-  .calendar-page .calendar-hero-badge {
-    font-size: var(--ny-text-2xs);
-    font-weight: var(--ny-weight-medium);
-  }
-  .calendar-page .cal-hero-stat-pill {
-    min-height: 24px;
-    padding: 0 var(--ny-space-2);
-    font-size: var(--ny-text-xs);
-    color: var(--ny-text-muted);
-    border-color: var(--ny-border);
-    background: transparent;
-  }
-  .calendar-page .cal-hero-stat-pill strong {
-    font-weight: var(--ny-weight-strong);
-  }
-  .calendar-page .todo-calendar-month-name {
-    font-size: var(--ny-text-lg);
-    font-weight: var(--ny-weight-strong);
-    letter-spacing: -.01em;
-    color: var(--ny-text);
-  }
-  .calendar-page .day-detail-date-title {
-    font-size: var(--ny-text-md);
-    font-weight: var(--ny-weight-strong);
-  }
-
-  /* Boutons secondaires bordés, transparents, 32 px. */
-  .calendar-page .cal-hero-todo-btn,
-  .calendar-page .cal-action-btn,
-  .calendar-page .cal-today-btn,
-  .calendar-page .cal-nav-btn,
-  .calendar-page .cal-collapse-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--ny-space-1);
-    height: 32px;
-    min-height: 32px;
-    padding: 0 var(--ny-space-3);
-    border: 1px solid var(--ny-border);
-    border-radius: var(--ny-radius-md);
-    background: transparent;
-    box-shadow: none;
-    color: var(--ny-text-muted);
-    font: var(--ny-weight-medium) var(--ny-text-xs)/1 var(--ny-font-sans);
-    text-transform: none;
-    letter-spacing: 0;
-    transition: background var(--ny-duration) var(--ny-ease), color var(--ny-duration) var(--ny-ease), border-color var(--ny-duration) var(--ny-ease);
-  }
-  .calendar-page .cal-hero-todo-btn {
-    font-size: var(--ny-text-sm);
-    color: var(--ny-text);
-  }
-  .calendar-page .cal-nav-btn,
-  .calendar-page .cal-collapse-btn {
-    width: 32px;
-    padding: 0;
-  }
-  .calendar-page .cal-hero-todo-btn:hover,
-  .calendar-page .cal-action-btn:hover,
-  .calendar-page .cal-today-btn:hover,
-  .calendar-page .cal-nav-btn:hover,
-  .calendar-page .cal-collapse-btn:hover {
-    color: var(--ny-text);
-    background: var(--ny-surface-hover);
-    border-color: var(--ny-border);
-    transform: none;
-  }
-  .calendar-page .cal-action-btn.active,
-  .calendar-page .cal-action-btn.active:hover {
-    color: var(--ny-text);
-    background: var(--ny-surface-active);
-    border-color: var(--ny-border);
-  }
-  /* Précédent / Aujourd'hui / Suivant : un seul groupe segmenté. */
-  .calendar-page .cal-nav-buttons {
-    gap: var(--ny-space-1);
-    padding: 0;
-    border: 0;
-    background: transparent;
-    box-shadow: none;
-  }
-
-  /* Filtres par projet : pastilles 28 px, actif neutre. */
-  .calendar-page .cal-filter-label {
-    font-size: var(--ny-text-2xs);
-    font-weight: var(--ny-weight-medium);
-    color: var(--ny-text-faint);
-  }
-  .calendar-page .cal-filter-chip {
-    min-height: 28px;
-    padding: 0 var(--ny-space-3);
-    border: 1px solid var(--ny-border);
-    background: transparent;
-    color: var(--ny-text-muted);
-    font: var(--ny-weight-medium) var(--ny-text-xs)/1 var(--ny-font-sans);
-    box-shadow: none;
-  }
-  .calendar-page .cal-filter-chip:hover {
-    color: var(--ny-text);
-    background: var(--ny-surface-hover);
-  }
-  .calendar-page .cal-filter-chip.active,
-  .calendar-page .cal-filter-chip.active:hover {
-    color: var(--ny-text);
-    background: var(--ny-surface-active);
-    border-color: var(--ny-border);
-  }
-  .calendar-page .cal-chip-count {
-    font-size: var(--ny-text-2xs);
-    color: var(--ny-text-faint);
-    background: var(--ny-surface-hover);
-  }
-
   /* ---------- Notes ---------- */
   .nyn .nyn-list-title h2 {
     font-size: var(--ny-text-lg);
@@ -355,20 +229,9 @@
 /* Téléphone : cibles tactiles 32 px (pastilles) et 36 px (boutons, bascules, recherche). */
 @media (max-width: 759px) {
   /* ---------- Calendrier ---------- */
-  .calendar-page .cal-hero-todo-btn,
-  .calendar-page .cal-action-btn,
-  .calendar-page .cal-today-btn,
-  .calendar-page .cal-nav-btn,
-  .calendar-page .cal-collapse-btn {
-    height: 36px;
-    min-height: 36px;
-  }
-  .calendar-page .cal-nav-btn,
-  .calendar-page .cal-collapse-btn { width: 36px; }
+  
   /* Les trois actions tiennent sur une ligne à 390 px. */
-  .calendar-page .todo-calendar-actions { gap: var(--ny-space-1); }
-  .calendar-page .cal-action-btn { padding: 0 var(--ny-space-2); }
-  .calendar-page .cal-filter-chip { min-height: 32px; }
+  
 
   /* ---------- Notes ---------- */
   .nyn .nyn-new,

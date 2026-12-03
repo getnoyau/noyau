@@ -52,7 +52,6 @@ const DockIcon = ({ name }) => <svg className="ny-dock-icon" viewBox="0 0 24 24"
 
 const MORE_LINKS = [
   ["note", "Notes", "notes", "notes"],
-  ["calendar", "Calendrier", "calendar", "calendar"],
   ["budget", "Budget", "finances", "budget"],
   ["basket", "Courses", "groceries", "groceries"],
   ["folder", "Projets et fichiers", "projects", "projects"],

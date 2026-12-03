@@ -6,6 +6,7 @@ export const PLUGIN_ID = /^[a-z0-9][a-z0-9-]{1,40}$/;
 export const RESERVED_PREFIX = "noyau-";
 const NAME = /^[a-z][a-z0-9_]{0,47}$/;
 const LOCAL_ID = /^[a-z0-9][a-z0-9-]{0,40}$/;
+const OFFLINE_ROUTE = /^\/[a-zA-Z0-9._~-]+(?:\/[a-zA-Z0-9._~-]+)*$/;
 const HOST = /^(?:\*|(?:\*\.)?[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+)$/;
 
 // Permissions fermées : libellé montré à l'admin avant d'accepter, et niveau de risque.
@@ -22,6 +23,9 @@ export const PERMISSIONS = {
   "agents:approve": { label: "Répondre aux demandes d'autorisation des agents", risk: "critical" },
   providers: { label: "Ajouter des moteurs d'agents", risk: "high" },
   notifications: { label: "Vous envoyer des notifications", risk: "low" },
+  "storage:large": { label: "Stocker jusqu'à 50 Mo de données par compte", risk: "low" },
+  "storage:shared": { label: "Garder des données communes à tous les comptes de l'instance", risk: "medium" },
+  sharing: { label: "Ouvrir le dialogue de partage (liste des comptes de l'instance)", risk: "medium" },
 };
 export const NETWORK_PREFIX = "network:";
 
@@ -208,6 +212,12 @@ function validateOffline(input, out, errors) {
   };
   const views = ids(input.views, "views", (out.views || []).filter((view) => view.kind !== "builtin").map((view) => view.id));
   const actions = ids(input.actions, "actions");
+  // GET routes whose last reply is kept on the device and served while offline.
+  const routes = [];
+  for (const item of Array.isArray(input.routes) ? input.routes.slice(0, 20) : input.routes === undefined ? [] : (errors.push("contributes.offline.routes doit être une liste."), [])) {
+    if (typeof item !== "string" || !OFFLINE_ROUTE.test(item) || item.split("/").includes("..")) errors.push(`contributes.offline.routes : « ${item} » invalide (chemin GET, ex. /events).`);
+    else if (!routes.includes(item)) routes.push(item);
+  }
   const collections = [];
   for (const [index, item] of (Array.isArray(input.collections) ? input.collections : input.collections === undefined ? [] : (errors.push("contributes.offline.collections doit être une liste."), [])).slice(0, 20).entries()) {
     const name = LOCAL_ID.test(item?.name || "") ? item.name : null;
@@ -215,7 +225,7 @@ function validateOffline(input, out, errors) {
     if (collections.some((entry) => entry.name === name)) { errors.push(`contributes.offline.collections : « ${name} » en double.`); continue; }
     collections.push({ name, title: text(item.title, 60) || name });
   }
-  return { views, actions, collections };
+  return { views, actions, collections, ...(routes.length ? { routes } : {}) };
 }
 
 // Renvoie { ok, errors, warnings, manifest } ; manifest est la version nettoyée, à n'utiliser que si ok.
@@ -252,7 +262,7 @@ export function validateManifest(input, { bundled = false, official = false } = 
   for (const hook of contributes.agents?.hooks || []) if (!(permissions || []).includes(HOOK_PERMISSION[hook])) errors.push(`Le crochet ${hook} demande la permission ${HOOK_PERMISSION[hook]}.`);
   if ((contributes.agents?.providers || []).length && !(permissions || []).includes("providers")) errors.push("Déclarer un fournisseur demande la permission providers.");
   if (!server && (contributes.tools?.length || contributes.agents?.hooks?.length || contributes.widgets?.length || contributes.views?.some((view) => view.kind === "blocks")) && !bundled) errors.push("Outils, crochets, widgets et vues en blocs demandent un point d'entrée server.");
-  if (!server && !bundled && (contributes.offline?.collections?.length || contributes.offline?.actions?.length)) errors.push("Les actions et collections hors ligne demandent un point d'entrée server.");
+  if (!server && !bundled && (contributes.offline?.collections?.length || contributes.offline?.actions?.length || contributes.offline?.routes?.length)) errors.push("Les actions et collections hors ligne demandent un point d'entrée server.");
   if (!bundled && contributes.views?.some((view) => view.kind === "builtin")) errors.push("Les vues builtin sont réservées aux plugins intégrés.");
   const manifest = errors.length ? null : {
     manifestVersion: MANIFEST_VERSION, id, name, version: input.version.trim(), description, author, license,

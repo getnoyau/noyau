@@ -18,10 +18,10 @@ async function setup({ legacy = {}, version = "0.228.1", pluginsDir = repoPlugin
 
 const admin = { admin: true }, member = { admin: false };
 
-test("les trois plugins intégrés se chargent sans erreur", async () => {
+test("les plugins intégrés se chargent sans erreur", async () => {
   const { service } = await setup();
   assert.deepEqual(service.problems, []);
-  assert.deepEqual([...service.bundled.keys()].sort(), ["noyau-budget", "noyau-calendar", "noyau-groceries"]);
+  assert.deepEqual([...service.bundled.keys()].sort(), ["noyau-budget", "noyau-groceries"]);
   assert.ok(service.list().plugins.every((plugin) => plugin.kind === "bundled" && plugin.featured === false));
 });
 
@@ -29,30 +29,26 @@ test("nouvelle installation : désactivés ; installation existante : état repr
   const fresh = await setup({ legacy: { calendar: false, groceries: false, budget: false } });
   assert.ok(fresh.service.list().plugins.every((plugin) => plugin.installed && !plugin.enabled));
   const founder = await setup({ legacy: { calendar: true, groceries: true, budget: false } });
-  assert.equal(founder.service.active("noyau-calendar"), true);
   assert.equal(founder.service.active("noyau-groceries"), true);
   assert.equal(founder.service.active("noyau-budget"), false);
 });
 
 test("la migration ne repasse pas sur un état déjà enregistré", async () => {
-  const { service, dataDir } = await setup({ legacy: { calendar: true } });
-  await service.update("noyau-calendar", { enabled: false });
-  const again = new PluginService({ pluginsDir: repoPlugins, dataDir, version: "0.228.1", legacyModules: () => ({ calendar: true }) });
+  const { service, dataDir } = await setup({ legacy: { groceries: true } });
+  await service.update("noyau-groceries", { enabled: false });
+  const again = new PluginService({ pluginsDir: repoPlugins, dataDir, version: "0.228.1", legacyModules: () => ({ groceries: true }) });
   await again.load();
-  assert.equal(again.active("noyau-calendar"), false);
+  assert.equal(again.active("noyau-groceries"), false);
 });
 
 test("routes et outils coupés quand le plugin l'est", async () => {
   const { service, synced } = await setup({ legacy: { calendar: true, groceries: true, budget: true } });
-  assert.ok(service.routeAllowed("/api/calendar/events", admin));
-  assert.ok(service.toolAllowed("calendar", admin));
-  await service.update("noyau-calendar", { enabled: false });
-  assert.deepEqual(synced.at(-1), ["calendar", false]);
-  assert.equal(service.routeAllowed("/api/calendar/events", admin), false);
-  assert.equal(service.toolAllowed("calendar", admin), false);
-  assert.equal(service.routeAllowed("/api/calendarium", admin), true);
-  assert.equal(service.routeAllowed("/api/notes", admin), true);
+  assert.ok(service.routeAllowed("/api/groceries/lists", admin));
   await service.update("noyau-groceries", { enabled: false });
+  assert.deepEqual(synced.at(-1), ["groceries", false]);
+  assert.equal(service.routeAllowed("/api/groceries/lists", admin), false);
+  assert.equal(service.routeAllowed("/api/groceriesx", admin), true);
+  assert.equal(service.routeAllowed("/api/notes", admin), true);
   assert.equal(service.routeAllowed("/api/mobile/groceries/abc", admin), false);
   assert.equal(service.legacyFlags(admin).budget, true);
 });
@@ -83,21 +79,21 @@ test("désinstaller puis réinstaller en acceptant les permissions", async () =>
 });
 
 test("version de Noyau incompatible : le plugin reste inactif", async () => {
-  const { service } = await setup({ legacy: { calendar: true }, version: "0.100.0" });
-  assert.equal(service.active("noyau-calendar"), false);
-  assert.equal(service.describe("noyau-calendar").compatible, false);
-  await assert.rejects(service.update("noyau-calendar", { enabled: true }), /demande Noyau/);
+  const { service } = await setup({ legacy: { groceries: true }, version: "0.100.0" });
+  assert.equal(service.active("noyau-groceries"), false);
+  assert.equal(service.describe("noyau-groceries").compatible, false);
+  await assert.rejects(service.update("noyau-groceries", { enabled: true }), /demande Noyau/);
 });
 
 test("un manifest invalide est signalé sans bloquer les autres", async () => {
   const pluginsDir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-bundled-"));
-  await fs.cp(path.join(repoPlugins, "noyau-calendar"), path.join(pluginsDir, "noyau-calendar"), { recursive: true });
+  await fs.cp(path.join(repoPlugins, "noyau-groceries"), path.join(pluginsDir, "noyau-groceries"), { recursive: true });
   await fs.mkdir(path.join(pluginsDir, "broken"));
   await fs.writeFile(path.join(pluginsDir, "broken", "noyau-plugin.json"), "{\"id\":1}");
   const { service } = await setup({ pluginsDir });
   assert.equal(service.problems.length, 1);
   assert.equal(service.problems[0].dir, "broken");
-  assert.ok(service.bundled.has("noyau-calendar"));
+  assert.ok(service.bundled.has("noyau-groceries"));
 });
 
 test("l'ancien réglage Modules pilote le plugin", async () => {

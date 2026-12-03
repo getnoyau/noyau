@@ -155,6 +155,14 @@ self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET" || url.origin !== self.location.origin) return;
   // /api/ et /version.json ne doivent jamais etre servis depuis le cache.
   if (url.pathname.startsWith("/api/") || url.pathname === "/version.json") return;
+  // Plugin frame pages written by the app (plugin-views.jsx); the stored response carries the sandbox CSP.
+  if (url.pathname.startsWith("/plugin-frame/local/")) {
+    event.respondWith(caches.open("plugin-frames").then((cache) => cache.match(url.pathname)).then((cached) => cached || new Response("", {
+      status: 404,
+      headers: { "Content-Security-Policy": "sandbox; default-src 'none'", "Content-Type": "text/plain" },
+    })));
+    return;
+  }
 
   // Navigation: reseau d'abord, cache seulement en repli (un shell perime bloque l'app).
   if (event.request.mode === "navigate") {

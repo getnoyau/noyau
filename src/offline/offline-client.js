@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Couche hors ligne branchée dans api() : lit et écrit en local quand Noyau ne répond pas, puis synchronise.
-// Notes, tâches, calendrier et plugins déclarés hors ligne passent ici ; le reste va au réseau sans détour.
+// Notes, tâches et plugins déclarés hors ligne passent ici ; le reste va au réseau sans détour.
 import { NetworkError, createSyncEngine, memoryStorage } from "./sync-engine.js";
 import {
-  applyPluginRecordOps, applyTodoOps, calendarAdapter, calendarOperation, calendarView, localNoteList, localNotes, noteOperation, notesAdapter, overlayNoteList,
+  applyPluginRecordOps, applyTodoOps, localNoteList, localNotes, noteOperation, notesAdapter, overlayNoteList,
   pluginCollectionName, pluginsAdapter, rawAdapter, storeNote, storeNoteBundle, storeNoteList, todoOperation, todosAdapter,
 } from "./adapters.js";
 
@@ -54,7 +54,7 @@ export const isNetworkError = (error) => Boolean(error) && (error.network || err
 
 function offlineError(message, status = 409) { return Object.assign(new Error(message), { status, offline: true }); }
 
-export function createOfflineClient({ transport, scope, tr = (text, ...values) => text.replace(/\{(\d+)\}/g, (match, index) => values[index] ?? ""), storage = indexedDbStorage(), forcedOffline = () => false, legacyQueue = null, legacyTodos = null, legacyCalendar = null, now = () => Date.now() } = {}) {
+export function createOfflineClient({ transport, scope, tr = (text, ...values) => text.replace(/\{(\d+)\}/g, (match, index) => values[index] ?? ""), storage = indexedDbStorage(), forcedOffline = () => false, legacyQueue = null, legacyTodos = null, now = () => Date.now() } = {}) {
   const engine = createSyncEngine({
     storage, now,
     request: async (path, options = {}) => {
@@ -62,7 +62,7 @@ export function createOfflineClient({ transport, scope, tr = (text, ...values) =
       try { response = await transport(path, options); } catch (error) { throw new NetworkError(error?.message); }
       return response;
     },
-    adapters: { todos: todosAdapter, notes: notesAdapter({ copyTitle: (title) => tr("{0} (version hors ligne)", title || tr("Sans titre")) }), calendar: calendarAdapter, plugins: pluginsAdapter },
+    adapters: { todos: todosAdapter, notes: notesAdapter({ copyTitle: (title) => tr("{0} (version hors ligne)", title || tr("Sans titre")) }), plugins: pluginsAdapter },
   });
   let plugins = new Map();
   let timer = null;
@@ -83,12 +83,11 @@ export function createOfflineClient({ transport, scope, tr = (text, ...values) =
   // Ancienne file localStorage (tâches, abonnements) et cache des tâches : repris une fois, sans rien perdre.
   function migrateLegacy() {
     if (!engine.snapshot("todos") && legacyTodos) { const view = legacyTodos(); if (view) engine.setSnapshot("todos", Array.isArray(view) ? { todos: view } : view); }
-    if (!engine.snapshot("calendar") && legacyCalendar) { const view = legacyCalendar(); if (view?.events) engine.setSnapshot("calendar", view); }
     if (!legacyQueue) return;
     const items = legacyQueue.read();
     if (!items.length) return;
     for (const item of items) {
-      const collection = String(item.path).startsWith("/api/calendar") ? "calendar" : "todos";
+      const collection = "todos";
       const typed = collection === "todos" && item.method === "POST" && item.path === "/api/todos" && item.localId ? { collection, type: "create", target: item.localId, data: JSON.parse(item.body || "{}"), title: JSON.parse(item.body || "{}").text || "" } : null;
       engine.enqueue(typed || { collection, type: "raw", path: item.path, method: item.method || "POST", body: item.body, title: "" });
     }
@@ -113,6 +112,12 @@ export function createOfflineClient({ transport, scope, tr = (text, ...values) =
   }
 
   function pluginRoute(path, method) {
+    const bare = pathOf(path);
+    // Frame page and declared GET routes of a plugin: last reply kept on the device (contributes.offline.views / routes).
+    const frame = /^\/api\/plugins\/([a-z0-9-]+)\/frame\/([a-z0-9-]+)\/document$/.exec(bare);
+    if (frame && method === "GET") return plugins.get(frame[1])?.offline?.views?.includes(frame[2]) ? { kind: "plugin-frame", pluginId: frame[1], view: frame[2] } : null;
+    const own = /^\/api\/plugins\/([a-z0-9-]+)\/routes(\/[^?]*)$/.exec(bare);
+    if (own && method === "GET") return plugins.get(own[1])?.offline?.routes?.includes(own[2]) ? { kind: "plugin-route", pluginId: own[1], route: own[2] } : null;
     const match = /^\/api\/plugins\/([a-z0-9-]+)\/(views|actions)\/([a-zA-Z0-9_-]+)$/.exec(pathOf(path));
     if (!match) return null;
     const spec = plugins.get(match[1])?.offline;
@@ -126,8 +131,6 @@ export function createOfflineClient({ transport, scope, tr = (text, ...values) =
     const bare = pathOf(path);
     if (bare === "/api/todos" && method === "GET") return { kind: "todos-read" };
     if (bare.startsWith("/api/todos") && method !== "GET" && !bare.startsWith("/api/todos/raw") && !bare.startsWith("/api/todos/triage") && !bare.startsWith("/api/todos/suggest-emoji")) return { kind: "todos-write" };
-    if (bare === "/api/calendar/events" && method === "GET") return { kind: "calendar-read" };
-    if (bare.startsWith("/api/calendar/subscriptions") && method !== "GET") return { kind: "calendar-write" };
     if (bare === "/api/notes" && method === "GET") return { kind: "notes-list" };
     if (/^\/api\/notes\/[^/]+$/.test(bare) && method === "GET" && !["notebooks", "offline"].includes(bare.slice(11))) return { kind: "note-read", id: decodeURIComponent(bare.slice(11)) };
     if (bare.startsWith("/api/notes") && method !== "GET") return { kind: "notes-write" };
@@ -143,7 +146,6 @@ export function createOfflineClient({ transport, scope, tr = (text, ...values) =
       const view = todosView();
       return { ...view, ...(queued.type !== "raw" ? { todo: view.todos.find((todo) => todo.id === queued.target) || null } : {}), offlineQueued: true, success: true };
     }
-    if (kind === "calendar-write") { engine.enqueue(calendarOperation(pathOf(path), method, body, engine.snapshot("calendar")) || { collection: "calendar", type: "raw", path, method, body, title: "" }); return { offlineQueued: true, success: true }; }
     if (kind === "notes-write") {
       if (NOTE_ONLINE_ONLY.test(pathOf(path)) || path.includes("purge=")) throw offlineError(tr("Disponible une fois reconnecté à Noyau."));
       const op = noteOperation(pathOf(path), method, body, engine);
@@ -158,7 +160,6 @@ export function createOfflineClient({ transport, scope, tr = (text, ...values) =
 
   function localRead(kind, path, info) {
     if (kind === "todos-read") { if (!engine.snapshot("todos") && !engine.hasPending("todos")) return null; return { ...todosView(), offline: true, storage: tr("Copie sur cet appareil") }; }
-    if (kind === "calendar-read") { if (!engine.snapshot("calendar") && !engine.snapshot("todos")) return null; return calendarView(engine.snapshot("calendar"), todosView()); }
     if (kind === "notes-list") { if (!engine.snapshot("notes:meta") && !engine.hasPending("notes")) return null; return localNoteList(engine, queryOf(path)); }
     if (kind === "note-read") {
       const note = localNotes(engine).get(engine.realId(info.id));
@@ -167,16 +168,14 @@ export function createOfflineClient({ transport, scope, tr = (text, ...values) =
     }
     if (kind === "contributions") return engine.snapshot("plugins:contributions") || null;
     if (kind === "plugin-view") { const cached = engine.snapshot(`plugin-view:${info.pluginId}:${info.view}:${queryOf(path)}`) || engine.snapshot(`plugin-view:${info.pluginId}:${info.view}:`); return cached ? { ...cached, offline: true } : null; }
+    if (kind === "plugin-frame") return engine.snapshot(`plugin-frame:${info.pluginId}:${info.view}`) || null;
+    if (kind === "plugin-route") { const cached = engine.snapshot(`plugin-route:${info.pluginId}:${info.route}:${queryOf(path)}`) ?? engine.snapshot(`plugin-route:${info.pluginId}:${info.route}:`); return cached === undefined || cached === null ? null : cached; }
     return null;
   }
 
   // Réponse serveur fraîche : gardée pour plus tard, avec les modifications locales encore en attente par-dessus.
   function remember(kind, path, info, body) {
     if (kind === "todos-read" && body && Array.isArray(body.todos)) { engine.setSnapshot("todos", body); return engine.hasPending("todos") ? applyTodoOps(body, engine.pending("todos")) : body; }
-    if (kind === "calendar-read" && body) {
-      engine.setSnapshot("calendar", { events: body.events || [], subscriptions: (body.subscriptions || []).map(({ id, name, color, enabled }) => ({ id, name, color, enabled })) });
-      return engine.hasPending("todos") ? { ...body, todos: calendarView(null, todosView()).todos } : body;
-    }
     if (kind === "notes-list") { storeNoteList(engine, body); prefetchNotes(); return overlayNoteList(engine, body, queryOf(path)); }
     if (kind === "note-read" && body?.note) {
       storeNote(engine, body.note);
@@ -185,6 +184,8 @@ export function createOfflineClient({ transport, scope, tr = (text, ...values) =
     }
     if (kind === "contributions" && body) { engine.setSnapshot("plugins:contributions", body); setPlugins(body.plugins); }
     if (kind === "plugin-view" && body) engine.setSnapshot(`plugin-view:${info.pluginId}:${info.view}:${queryOf(path)}`, body);
+    if (kind === "plugin-frame" && typeof body?.html === "string") engine.setSnapshot(`plugin-frame:${info.pluginId}:${info.view}`, body);
+    if (kind === "plugin-route" && body !== undefined && body !== null) engine.setSnapshot(`plugin-route:${info.pluginId}:${info.route}:${queryOf(path)}`, body);
     return body;
   }
 
@@ -225,7 +226,7 @@ export function createOfflineClient({ transport, scope, tr = (text, ...values) =
       }
     }
     const collection = kind === "plugin-action" ? "plugins" : kind.split("-")[0];
-    const queueFirst = offlineNow() || !engine.reachable || engine.hasPending(collection === "calendar" ? "calendar" : collection);
+    const queueFirst = offlineNow() || !engine.reachable || engine.hasPending(collection);
     const queue = () => {
       if (kind === "plugin-action") { engine.enqueue({ collection: "plugins", type: "action", pluginId: info.pluginId, action: info.action, payload: JSON.parse(resolvedOptions.body || "{}").payload ?? null, title: info.action }); return { result: null, offlineQueued: true }; }
       const result = localWrite(kind, resolvedPath, method, resolvedOptions.body);

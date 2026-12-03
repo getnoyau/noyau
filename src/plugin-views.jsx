@@ -2,7 +2,12 @@
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import "./plugin-views.css";
 import { AppIcon } from "./app-icon.jsx";
-import { tr } from "./i18n.js";
+import { LANGUAGE, tr } from "./i18n.js";
+import { coreBridge, downloadName, navigationTarget, pluginRequestPath, shareRequest } from "./plugin-bridge.js";
+import { saveBlob } from "./project-file-utils.js";
+import { sessionAuthHeaders } from "./session-token.js";
+
+const ShareDialog = React.lazy(() => import("./share-dialog.jsx"));
 
 // Vues des plugins tiers : blocs déclaratifs rendus par Noyau, ou page isolée en iframe (sans cookies ni réseau).
 // Identifiant de vue côté client : « plugin:<id>/<vue> ».
@@ -12,9 +17,12 @@ const listeners = new Set();
 const emit = () => { for (const listener of listeners) listener(); };
 
 let offlineStore = null;
-export function configurePluginViews(api, offline = null) {
+// native: the app shows frame pages from a srcdoc (no page CSP there); the web goes through the service worker cache.
+let host = { native: false, profileId: () => null };
+export function configurePluginViews(api, offline = null, options = {}) {
   request = api;
   offlineStore = offline;
+  host = { ...host, ...options };
 }
 
 // Pont « noyau:offline » des pages en iframe : uniquement les collections que le plugin a déclarées.
@@ -36,8 +44,12 @@ async function offlineBridge(pluginId, data) {
 
 export async function refreshPluginContributions() {
   if (!request) return;
-  try { state = { plugins: (await request("/api/plugins/contributions")).plugins || [] }; } catch { state = { plugins: [] }; }
+  try {
+    const body = await request("/api/plugins/contributions");
+    state = { plugins: body.plugins || [], reinstall: Array.isArray(body.reinstall) ? body.reinstall : [], loaded: true };
+  } catch { state = { plugins: [], reinstall: [], loaded: true }; }
   emit();
+  if (typeof navigator === "undefined" || navigator.onLine !== false) void prefetchPluginOffline().catch(() => {});
 }
 
 export function resetPluginContributions() { state = { plugins: [] }; emit(); }
@@ -47,6 +59,51 @@ export const usePluginContributions = () => useSyncExternalStore(subscribe, () =
 
 export const pluginViewId = (pluginId, viewId) => `plugin:${pluginId}/${viewId}`;
 export const isPluginView = (view) => typeof view === "string" && /^plugin:[a-z0-9-]+\/[a-z0-9-]+$/.test(view);
+
+// Admins only: former built-in modules whose catalogue reinstall failed (network, catalogue down). One click retries.
+const MODULE_NAMES = { calendar: "Calendrier", groceries: "Courses", budget: "Budget" };
+export function ReinstallBanner({ api }) {
+  const { reinstall = [] } = usePluginContributions();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const failed = reinstall.filter((item) => item.error);
+  if (!failed.length) return null;
+  const names = failed.map((item) => tr(MODULE_NAMES[item.module] || item.id)).join(", ");
+  async function retry() {
+    setBusy(true); setError("");
+    try {
+      const result = await api("/api/plugins/reinstall", { method: "POST" });
+      const still = (result?.results || []).find((item) => !item.reinstalled);
+      if (still) setError(still.error || tr("La réinstallation a échoué."));
+      await refreshPluginContributions();
+    } catch (failure) { setError(failure.message); } finally { setBusy(false); }
+  }
+  return <aside className="nyplug-reinstall" role="status">
+    <AppIcon name="refresh" size={16} />
+    <span><strong>{tr("À réinstaller : {0}", names)}</strong><small>{error || tr("Ces modules sont devenus des plugins du catalogue. Vos données sont gardées.")}</small></span>
+    <button type="button" className="nyplug-reinstall-button" onClick={retry} disabled={busy}>{busy ? tr("Réinstallation…") : tr("Réinstaller")}</button>
+  </aside>;
+}
+
+// A former built-in page id (view "aliases" in the manifest) opens the plugin page that replaced it: saved views, deep links, notifications.
+export function pluginViewForAlias(view, plugins = state.plugins) {
+  if (typeof view !== "string" || !view || isPluginView(view)) return null;
+  for (const plugin of plugins || []) {
+    const entry = (plugin.views || []).find((item) => item.kind !== "builtin" && item.aliases?.includes(view));
+    if (entry) return pluginViewId(plugin.id, entry.id);
+  }
+  return null;
+}
+
+// Plugin pages that open without network (contributes.offline.views), for the offline home and the offline view guard.
+export function offlinePluginViews(plugins = state.plugins) {
+  const out = [];
+  for (const plugin of plugins || []) {
+    if (plugin.kind === "bundled") continue;
+    for (const view of plugin.views || []) if (view.kind !== "builtin" && plugin.offline?.views?.includes(view.id)) out.push({ view: pluginViewId(plugin.id, view.id), title: view.title, plugin });
+  }
+  return out;
+}
 
 // Entrées de navigation des plugins tiers ; les plugins intégrés ont déjà leurs entrées historiques.
 export function usePluginNav(place) {
@@ -142,45 +199,139 @@ export function PluginBlocks({ pluginId, source, api, compact = false }) {
   </div>;
 }
 
-// Page du plugin en iframe : sandbox sans même origine, pont postMessage vers les actions du plugin uniquement.
-function PluginFrame({ pluginId, viewId, title, api }) {
-  const [url, setUrl] = useState("");
+// Design tokens handed to frame pages (noyau:context), so a plugin page looks like the rest of Noyau.
+const THEME_TOKENS = ["--ny-canvas", "--ny-surface", "--ny-surface-raised", "--ny-surface-hover", "--ny-surface-active", "--ny-sidebar", "--ny-border", "--ny-border-subtle", "--ny-input-border",
+  "--ny-text", "--ny-text-muted", "--ny-text-faint", "--ny-accent", "--ny-accent-contrast", "--ny-accent-soft", "--ny-focus", "--ny-tint", "--ny-overlay", "--ny-shadow-pop",
+  "--ny-error-surface", "--ny-warning-surface", "--ny-info-surface", "--ny-state-error", "--ny-state-waiting", "--ny-state-working", "--ny-state-available",
+  "--ny-font-sans", "--ny-font-mono", "--ny-radius-sm", "--ny-radius-md", "--ny-radius", "--ny-radius-lg", "--ny-radius-xl", "--ny-radius-pill",
+  "--ny-space-1", "--ny-space-2", "--ny-space-3", "--ny-space-4", "--ny-space-5", "--ny-space-6", "--ny-space-8",
+  "--ny-text-2xs", "--ny-text-xs", "--ny-text-sm", "--ny-text-md", "--ny-text-lg", "--ny-text-xl", "--ny-text-2xl",
+  "--ny-weight-regular", "--ny-weight-medium", "--ny-weight-strong", "--ny-row-height", "--ny-touch-target", "--ny-duration", "--ny-ease"];
+
+export function frameContext() {
+  const root = typeof document !== "undefined" ? document.documentElement : null;
+  const style = root ? getComputedStyle(root) : null;
+  const tokens = style ? Object.fromEntries(THEME_TOKENS.map((name) => [name, style.getPropertyValue(name).trim()]).filter(([, value]) => value)) : {};
+  const status = offlineStore?.status?.() || { online: true };
+  return { theme: root?.dataset.theme === "light" ? "light" : "dark", language: LANGUAGE, tokens, profileId: host.profileId?.() || null, online: status.online !== false, native: host.native === true };
+}
+
+// noyau:download : a file served by one of the plugin's own GET routes, saved through the usual download path.
+async function downloadPluginFile(path, filename) {
+  const headers = sessionAuthHeaders(undefined, host.native);
+  const profile = host.profileId?.();
+  if (profile) headers["x-noyau-profile"] = profile;
+  const response = await fetch(path, { credentials: "include", headers });
+  if (!response.ok) throw new Error(tr("Téléchargement impossible : {0}", response.status));
+  await saveBlob(await response.blob(), filename);
+  return true;
+}
+
+const FRAME_CACHE = "plugin-frames";
+const FRAME_POLICY = "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; frame-ancestors 'self'; base-uri 'none'";
+
+// Where the page is shown from: a srcdoc in the app, a service worker cache entry on the web (works offline), else the signed server link.
+async function frameSource(api, pluginId, viewId) {
+  const doc = await api(`/api/plugins/${encodeURIComponent(pluginId)}/frame/${encodeURIComponent(viewId)}/document`).catch((error) => { if (host.native || (typeof navigator !== "undefined" && navigator.serviceWorker?.controller)) throw error; return null; });
+  if (doc?.html && host.native) return { srcdoc: doc.html };
+  if (doc?.html && typeof caches !== "undefined" && typeof navigator !== "undefined" && navigator.serviceWorker?.controller) {
+    const prefix = `/plugin-frame/local/${pluginId}/${viewId}/`;
+    const cache = await caches.open(FRAME_CACHE);
+    for (const old of await cache.keys()) if (new URL(old.url).pathname.startsWith(prefix)) await cache.delete(old);
+    const url = `${prefix}${doc.hash || "page"}`;
+    await cache.put(url, new Response(doc.html, { headers: { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": FRAME_POLICY, "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store" } }));
+    // No sandbox attribute here: the service worker would not answer a sandboxed navigation; the cached CSP sandboxes the page.
+    return { src: url, sandboxedByPolicy: true };
+  }
+  const reply = await api(`/api/plugins/${encodeURIComponent(pluginId)}/frame/${encodeURIComponent(viewId)}`);
+  return { src: reply.url };
+}
+
+// Page du plugin en iframe : origine opaque, pont postMessage limité au plugin (actions, routes, collections, données accordées).
+function PluginFrame({ plugin, viewId, title, api, onView }) {
+  const pluginId = plugin.id;
+  const [source, setSource] = useState(null);
   const [error, setError] = useState("");
+  const [sharing, setSharing] = useState(null);
   const frame = useRef(null);
   useEffect(() => {
     let alive = true;
-    setUrl(""); setError("");
-    api(`/api/plugins/${encodeURIComponent(pluginId)}/frame/${encodeURIComponent(viewId)}`).then((reply) => { if (alive) setUrl(reply.url); }, (failure) => { if (alive) setError(failure.message); });
+    setSource(null); setError("");
+    frameSource(api, pluginId, viewId).then((next) => { if (alive) setSource(next); }, (failure) => { if (alive) setError(failure.message); });
     return () => { alive = false; };
-  }, [api, pluginId, viewId]);
+  }, [api, pluginId, viewId, plugin.version]);
+  const post = useCallback((message) => { frame.current?.contentWindow?.postMessage(message, "*"); }, []);
+  // Theme, language or network changes reach the open page.
+  useEffect(() => {
+    const push = () => post({ type: "noyau:context", context: frameContext() });
+    const observer = typeof MutationObserver !== "undefined" ? new MutationObserver(push) : null;
+    observer?.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-density", "data-font", "lang", "style"] });
+    window.addEventListener("online", push); window.addEventListener("offline", push);
+    const synced = (event) => post({ type: "noyau:synced", collections: event.detail?.collections || [] });
+    window.addEventListener("noyau:offline-synced", synced);
+    return () => { observer?.disconnect(); window.removeEventListener("online", push); window.removeEventListener("offline", push); window.removeEventListener("noyau:offline-synced", synced); };
+  }, [post]);
   useEffect(() => {
     const onMessage = async (event) => {
       const data = event.data;
-      if (!frame.current || event.source !== frame.current.contentWindow || (data?.type !== "noyau:action" && data?.type !== "noyau:offline")) return;
+      if (!frame.current || event.source !== frame.current.contentWindow || typeof data?.type !== "string" || !data.type.startsWith("noyau:")) return;
+      if (data.type === "noyau:result" || data.type === "noyau:synced") return;
       const reply = { type: "noyau:result", id: data.id };
       try {
-        if (data.type === "noyau:offline") reply.result = await offlineBridge(pluginId, data);
-        else {
+        if (data.type === "noyau:context") reply.result = frameContext();
+        else if (data.type === "noyau:offline") reply.result = await offlineBridge(pluginId, data);
+        else if (data.type === "noyau:core") reply.result = await coreBridge(plugin, data, api, tr);
+        else if (data.type === "noyau:request") {
+          const { path, method } = pluginRequestPath(pluginId, data, tr);
+          reply.result = await api(path, { method, ...(method === "GET" ? {} : { body: JSON.stringify(data.body ?? null) }) });
+        } else if (data.type === "noyau:download") {
+          const { path } = pluginRequestPath(pluginId, { path: data.path }, tr);
+          reply.result = await downloadPluginFile(path, downloadName(data.filename, pluginId));
+        } else if (data.type === "noyau:navigate") {
+          onView?.(navigationTarget(pluginId, data, tr));
+          reply.result = true;
+        } else if (data.type === "noyau:share") {
+          const ask = shareRequest(plugin, data, tr);
+          reply.result = await new Promise((resolve) => setSharing({ ...ask, resolve }));
+        } else if (data.type === "noyau:action") {
           const action = String(data.action || "");
           if (!/^[a-zA-Z][a-zA-Z0-9_-]{0,47}$/.test(action)) throw new Error(tr("Action invalide."));
           const response = await api(`/api/plugins/${encodeURIComponent(pluginId)}/actions/${encodeURIComponent(action)}`, { method: "POST", body: JSON.stringify({ payload: data.payload ?? null }) });
           reply.result = response.result;
           // Action déclarée hors ligne et mise en file : la page le sait et peut l'afficher.
           if (response.offlineQueued) reply.queued = true;
-        }
-      } catch (failure) { reply.error = failure.message; }
+        } else throw new Error(tr("Message inconnu."));
+      } catch (failure) { reply.error = failure.message; if (failure.status) reply.status = failure.status; }
       // Origine opaque (sandbox sans allow-same-origin) : « * », mais seulement vers cette iframe.
       event.source.postMessage(reply, "*");
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [api, pluginId]);
+  }, [api, plugin, pluginId, onView]);
   if (error) return <p className="nyplug-notice tone-danger" role="alert">{error}</p>;
-  if (!url) return <p className="nyplug-text tone-muted">{tr("Chargement…")}</p>;
-  return <iframe ref={frame} className="nyplug-frame" src={url} title={title} sandbox="allow-scripts allow-forms" referrerPolicy="no-referrer" />;
+  if (!source) return <p className="nyplug-text tone-muted">{tr("Chargement…")}</p>;
+  const closeShare = (value) => { sharing?.resolve(value); setSharing(null); };
+  return <>
+    <iframe ref={frame} className="nyplug-frame" title={title} referrerPolicy="no-referrer" data-plugin-frame={pluginId}
+      {...(source.srcdoc !== undefined ? { srcDoc: source.srcdoc } : { src: source.src })}
+      {...(source.sandboxedByPolicy ? {} : { sandbox: "allow-scripts allow-forms" })}
+      onLoad={() => post({ type: "noyau:context", context: frameContext() })} />
+    {sharing && <React.Suspense fallback={null}><ShareDialog api={api} title={sharing.title} kindLabel={sharing.kindLabel} sharing={sharing.sharing} ownerId={host.profileId?.() || null} onSave={async (value) => closeShare(value)} onClose={() => closeShare(null)} /></React.Suspense>}
+  </>;
 }
 
-export function PluginView({ view, api }) {
+// Online: keeps the device copy of declared offline frame pages and GET routes fresh, so they open without network later.
+export async function prefetchPluginOffline(api = request) {
+  if (!api) return;
+  for (const plugin of state.plugins) {
+    const offline = plugin.offline;
+    if (!offline || plugin.kind === "bundled") continue;
+    for (const view of plugin.views || []) if (view.kind === "frame" && offline.views?.includes(view.id)) await api(`/api/plugins/${encodeURIComponent(plugin.id)}/frame/${encodeURIComponent(view.id)}/document`).catch(() => {});
+    for (const route of offline.routes || []) await api(`/api/plugins/${encodeURIComponent(plugin.id)}/routes${route}`).catch(() => {});
+  }
+}
+
+export function PluginView({ view, api, onView }) {
   const { plugins } = usePluginContributions();
   const [, pluginId, viewId] = /^plugin:([a-z0-9-]+)\/([a-z0-9-]+)$/.exec(view) || [];
   const plugin = plugins.find((item) => item.id === pluginId);
@@ -189,7 +340,7 @@ export function PluginView({ view, api }) {
   return <section className="nyplug-page" data-plugin-view={view}>
     {!plugin.verified && <p className="nyplug-badge">{tr("Plugin non vérifié · {0}", plugin.name)}</p>}
     {entry.kind === "frame"
-      ? <PluginFrame pluginId={pluginId} viewId={viewId} title={entry.title} api={api} />
+      ? <PluginFrame plugin={plugin} viewId={viewId} title={entry.title} api={api} onView={onView} />
       : <PluginBlocks pluginId={pluginId} source={`/api/plugins/${encodeURIComponent(pluginId)}/views/${encodeURIComponent(viewId)}`} api={api} />}
   </section>;
 }

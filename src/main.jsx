@@ -188,10 +188,10 @@ import { biometricSensor, describeBiometricError } from "./biometric-errors.js";
 import { canQueueOffline } from "./offline-policy.js";
 import { createOfflineClient } from "./offline/offline-client.js";
 import { loginNavigation } from "./login-navigation.js";
-import { calendarSnapshot, sameSnapshotScope } from "./offline-snapshots.js";
+import { sameSnapshotScope } from "./offline-snapshots.js";
 import { OfflineConnect, OfflineHome, OfflineBar } from "./offline/offline-home.jsx";
 import { SyncStatus, setSyncClient } from "./offline/sync-status.jsx";
-import { calendarSummary, groceriesStorageKey, groceriesSummary, latestSync, notesSnapshot, pendingChanges, todosSummary } from "./offline/offline-data.js";
+import { groceriesStorageKey, groceriesSummary, latestSync, notesSnapshot, pendingChanges, todosSummary } from "./offline/offline-data.js";
 import { tr, trPlural, LANGUAGES, currentLanguage, setLanguage, LOCALE, trCount } from "./i18n.js";
 // Les quatre langues sous leur nom natif, comme le sélecteur du site.
 const LANGUAGE_OPTIONS = LANGUAGES.map((language) => ({ value: language.id, label: language.label, lang: language.id }));
@@ -212,7 +212,7 @@ const ApiAccessSettings = React.lazy(() => import("./api-access-settings.jsx"));
 const GatewaySettings = React.lazy(() => import("./gateway-settings.jsx"));
 import { NoyauLoader, NoyauLoading } from "./noyau-loader.jsx";
 import { ShareHost } from "./share-host.jsx";
-import { configurePluginViews, isPluginView, PluginCatalog, PluginView, pluginViewTitle, refreshPluginContributions, usePluginContributions } from "./plugin-views.jsx";
+import { configurePluginViews, isPluginView, offlinePluginViews, PluginCatalog, PluginGlyph, ReinstallBanner, PluginView, pluginViewForAlias, pluginViewTitle, refreshPluginContributions, usePluginContributions } from "./plugin-views.jsx";
 import { lazyList } from "./lazy-mount.jsx";
 import { Modal, ModalButton, useDirty } from "./ui/modal.jsx";
 const ServerSettings = React.lazy(() => import("./server-settings.jsx"));
@@ -419,7 +419,6 @@ const offline = createOfflineClient({
   forcedOffline: () => isNative && nativeOffline,
   legacyQueue: legacyOfflineQueue,
   legacyTodos: () => cachedView("todos"),
-  legacyCalendar: () => cachedView("calendar"),
   tr,
 });
 if (typeof window !== "undefined") {
@@ -428,10 +427,10 @@ if (typeof window !== "undefined") {
   const demoStatus = () => { const status = offline.status(); return status.state === "offline" ? { ...status, online: true, state: "synced" } : status; };
   setSyncClient(demoRequested() ? { ...offline, status: demoStatus } : offline);
   // Tâches rejouées (calendrier compris) : les écrans ouverts relisent la vérité du serveur.
-  window.addEventListener("noyau:offline-synced", (event) => { const touched = event.detail?.collections || []; if (touched.includes("todos") || touched.includes("calendar")) window.dispatchEvent(new Event("noyau:todos-refresh")); });
+  window.addEventListener("noyau:offline-synced", (event) => { const touched = event.detail?.collections || []; if (touched.includes("todos")) window.dispatchEvent(new Event("noyau:todos-refresh")); });
 }
 
-configurePluginViews((path, options) => api(path, options), offline);
+configurePluginViews((path, options) => api(path, options), offline, { native: isNative, profileId: () => activeProfileId() });
 function api(path, options = {}) {
   const multipart = typeof FormData !== "undefined" && options.body instanceof FormData;
   if (multipart) return apiOnline(path, options);
@@ -5140,153 +5139,6 @@ function FolderCreateModal({ parentFolder, onClose, onCreated }) {
   );
 }
 
-function CalendarSyncModal({ onClose, onUpdated }) {
-  const [subscriptions, setSubscriptions] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [adding, setAdding] = useState(false);
-  const [name, setName] = useState("");
-  const [url, setUrl] = useState("");
-  const [color, setColor] = useState("#3b82f6");
-  const [error, setError] = useState("");
-  const [copied, setCopied] = useState(false);
-  const [sharingCalendar, setSharingCalendar] = useState(null);
-
-  const load = useCallback(async () => {
-    try {
-      setLoading(true);
-      const res = await api("/api/calendar/subscriptions");
-      setSubscriptions(res.subscriptions || []);
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => { load(); }, [load]);
-
-  async function handleAdd(e) {
-    e.preventDefault();
-    if (!url.trim()) return;
-    setAdding(true);
-    setError("");
-    try {
-      await api("/api/calendar/subscriptions", {
-        method: "POST",
-        body: JSON.stringify({ name: name.trim() || tr("Mon calendrier"), url: url.trim(), color }),
-      });
-      setName("");
-      setUrl("");
-      await load();
-      onUpdated?.();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setAdding(false);
-    }
-  }
-
-  async function handleDelete(id) {
-    try {
-      await api(`/api/calendar/subscriptions/${id}`, { method: "DELETE" });
-      await load();
-      onUpdated?.();
-    } catch (err) {
-      setError(err.message);
-    }
-  }
-
-  const exportUrl = `${window.location.origin}/api/calendar/export.ics`;
-  const copyExport = () => {
-    navigator.clipboard?.writeText(exportUrl);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  return (
-    <Modal onClose={onClose} size="lg" phone="full" className="calendar-sync-modal" title={tr("Liaison iCal / Webcal")}
-      actions={[{ key: "close", label: tr("Fermer"), variant: "primary", onClick: onClose }]}>
-        <div className="calendar-sync-body">
-          <section className="calendar-sync-section">
-            <h3>{" "}{tr("Synchroniser dans votre calendrier perso")}</h3>
-            <p className="muted small">{tr("Abonnez Google Calendar, Apple Calendar ou Outlook à vos tâches Noyau :")}</p>
-            <div className="calendar-export-row">
-              <input readOnly value={exportUrl} className="calendar-export-input" />
-              <button type="button" className="ghost" onClick={copyExport}>
-                {copied ? tr("✓ Copié") : tr("Copier lien")}
-              </button>
-              <a href="/api/calendar/export.ics" download="noyau-todos.ics" className="button ghost">
-                {tr("Télécharger .ics")}
-              </a>
-            </div>
-          </section>
-
-          <section className="calendar-sync-section">
-            <h3>{tr("+ Ajouter un calendrier perso (iCal / Webcal)")}</h3>
-            <form onSubmit={handleAdd} className="calendar-add-form">
-              {error && <p className="finance-error">{error}</p>}
-              <div className="calendar-form-row">
-                <input
-                  type="text"
-                  placeholder={tr("Nom (ex: Google Agenda, Apple Cal...)")}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                />
-                <input
-                  type="color"
-                  value={color}
-                  onChange={(e) => setColor(e.target.value)}
-                  className="calendar-color-picker"
-                  title={tr("Couleur des pastilles")}
-                />
-              </div>
-              <input
-                type="text"
-                placeholder="URL iCal (webcal://... ou https://... .ics)"
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                required
-              />
-              <button type="submit" className="primary" disabled={adding || !url.trim()}>
-                {adding ? tr("Connexion…") : tr("Ajouter ce calendrier")}
-              </button>
-            </form>
-          </section>
-
-          <section className="calendar-sync-section">
-            <h3>{" "}{tr("Vos abonnements actifs (")}{subscriptions.length})</h3>
-            {loading ? (
-              <p className="muted">{tr("Chargement…")}</p>
-            ) : subscriptions.length === 0 ? (
-              <p className="muted small">{tr("Aucun calendrier externe configuré pour le moment.")}</p>
-            ) : (
-              <ul className="calendar-subs-list">
-                {subscriptions.map((sub) => (
-                  <li key={sub.id} className="calendar-sub-item">
-                    <span className="calendar-sub-dot" style={{ backgroundColor: sub.color || "#3b82f6" }} />
-                    <div className="calendar-sub-info">
-                      <strong>{sub.name}</strong>
-                      <small className="muted">{sub.url}</small>
-                    </div>
-                    {sub.owner && <button type="button" className="ghost" onClick={() => setSharingCalendar(sub)}>{tr("Partager")}</button>}
-                    {sub.owner && <button
-                      type="button"
-                      className="icon-button danger-link"
-                      onClick={() => handleDelete(sub.id)}
-                      title={tr("Supprimer l'abonnement")}
-                    >
-                      ×
-                    </button>}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        </div>
-        {sharingCalendar && <ShareDialog api={api} title={sharingCalendar.name} kindLabel={tr("Calendrier externe")} sharing={sharingCalendar.sharing} ownerId={activeProfileId()} onClose={() => setSharingCalendar(null)} onSave={async (sharing) => { await api(`/api/calendar/subscriptions/${encodeURIComponent(sharingCalendar.id)}`, { method: "PATCH", body: JSON.stringify({ sharing }) }); await load(); onUpdated?.(); }} />}
-    </Modal>
-  );
-}
 
 // Deleting a task list: its tasks go back to « Sans dossier ».
 function TodoFolderDeleteModal({ folder, busy, onCancel, onConfirm }) {
@@ -5341,9 +5193,6 @@ function TodoCalendar({ todos = [], folders = [], projects = [], onSelectDate, o
   const [currentDate, setCurrentDate] = useState(() => new Date());
   const [selectedDay, setSelectedDay] = useState(() => localIsoDate());
   const [projectFilter, setProjectFilter] = useState("all");
-  const [externalEvents, setExternalEvents] = useState(() => cachedView("calendar")?.events || []);
-  const [subscriptions, setSubscriptions] = useState(() => cachedView("calendar")?.subscriptions || []);
-  const [syncModalOpen, setSyncModalOpen] = useState(false);
   const [widgetMode, setWidgetMode] = useState(false);
   const [newTodoText, setNewTodoText] = useState("");
   const [newTodoProjectId, setNewTodoProjectId] = useState("");
@@ -5364,24 +5213,6 @@ function TodoCalendar({ todos = [], folders = [], projects = [], onSelectDate, o
       return next;
     });
   };
-
-  const loadCalendarData = useCallback(async () => {
-    try {
-      const scope = profileCacheKey("calendar");
-      const data = await api("/api/calendar/events");
-      if (profileCacheKey("calendar") !== scope) return;
-      if (data?.events) setExternalEvents(data.events);
-      if (data?.subscriptions) setSubscriptions(data.subscriptions);
-      const snapshot = calendarSnapshot(data); if (snapshot) storeView("calendar", snapshot);
-    } catch {}
-  }, []);
-
-  useEffect(() => {
-    loadCalendarData();
-    const timer = setInterval(loadCalendarData, 60_000);
-    window.addEventListener("noyau:todos-refresh", loadCalendarData);
-    return () => { clearInterval(timer); window.removeEventListener("noyau:todos-refresh", loadCalendarData); };
-  }, [loadCalendarData]);
 
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
@@ -5487,19 +5318,7 @@ function TodoCalendar({ todos = [], folders = [], projects = [], onSelectDate, o
     }
   }
 
-  const externalEventsByDay = useMemo(() => {
-    const map = new Map();
-    for (const evt of externalEvents) {
-      if (!evt.start) continue;
-      const list = map.get(evt.start) || [];
-      list.push(evt);
-      map.set(evt.start, list);
-    }
-    return map;
-  }, [externalEvents]);
-
   const selectedTodos = todosByDay.get(selectedDay) || [];
-  const selectedExtEvents = externalEventsByDay.get(selectedDay) || [];
 
   const groupedSelectedTodos = useMemo(() => {
     const groups = new Map();
@@ -5580,14 +5399,12 @@ function TodoCalendar({ todos = [], folders = [], projects = [], onSelectDate, o
   for (let d = 1; d <= daysInMonth; d++) {
     const dateStr = `${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
     const dayTodos = todosByDay.get(dateStr) || [];
-    const dayEvents = externalEventsByDay.get(dateStr) || [];
     days.push({
       dayNumber: d,
       dateStr,
       isToday: dateStr === todayIso,
       isSelected: dateStr === selectedDay,
       todos: dayTodos,
-      events: dayEvents,
       key: dateStr,
     });
   }
@@ -5605,13 +5422,6 @@ function TodoCalendar({ todos = [], folders = [], projects = [], onSelectDate, o
 
   return (
     <div className={`todo-calendar-panel ${collapsed ? "collapsed" : ""}`}>
-      {syncModalOpen && (
-        <CalendarSyncModal
-          onClose={() => setSyncModalOpen(false)}
-          onUpdated={loadCalendarData}
-        />
-      )}
-
       <div className="todo-calendar-header">
         <div className="todo-calendar-title-group">
           <button type="button" className="cal-collapse-btn" onClick={toggleCollapsed} title={collapsed ? tr("Déplier le calendrier") : tr("Replier le calendrier")}>
@@ -5638,24 +5448,6 @@ function TodoCalendar({ todos = [], folders = [], projects = [], onSelectDate, o
         </div>
 
         <div className="todo-calendar-actions">
-          {subscriptions.length > 0 && (
-            <div className="calendar-active-subs-pills">
-              {subscriptions.map((s) => (
-                <span key={s.id} className="calendar-sub-pill" style={{ borderColor: s.color || "#3b82f6" }}>
-                  <span className="dot" style={{ backgroundColor: s.color || "#3b82f6" }} />
-                  {s.name}
-                </span>
-              ))}
-            </div>
-          )}
-          <button type="button" className="cal-action-btn" onClick={() => setSyncModalOpen(true)} title={tr("Lier calendriers Google, Apple ou Outlook")}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" /><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" /></svg>
-            <span>{tr("Sync iCal")}</span>
-          </button>
-          <a href="/api/calendar/export.ics" download="noyau-todos.ics" className="cal-action-btn" title={tr("Exporter les todos Noyau en flux .ics")}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
-            <span>{tr("Export .ics")}</span>
-          </a>
           <button
             type="button"
             className={`cal-action-btn ${widgetMode ? "active" : ""}`}
@@ -5725,7 +5517,7 @@ function TodoCalendar({ todos = [], folders = [], projects = [], onSelectDate, o
                   if (!item.dayNumber) {
                     return <div key={item.key} className="todo-calendar-cell empty" />;
                   }
-                  const hasItems = item.todos.length > 0 || item.events.length > 0;
+                  const hasItems = item.todos.length > 0;
                   const openTodos = item.todos.filter((t) => t.status !== "done" && !t.completed && t._calKind === "due");
                   const doneTodos = item.todos.filter((t) => t.status === "done" || t.completed || t._calKind === "completed");
 
@@ -5762,14 +5554,6 @@ function TodoCalendar({ todos = [], folders = [], projects = [], onSelectDate, o
                         {doneTodos.length > 0 && openTodos.length <= 2 && (
                           <span className="cal-dot todo-done" title={trCount(doneTodos.length, "{0} terminée", "{0} terminées")} />
                         )}
-                        {item.events.slice(0, 2).map((evt, idx) => (
-                          <span
-                            key={evt.uid || idx}
-                            className="cal-dot ext-event"
-                            style={{ backgroundColor: evt.color || "#38bdf8" }}
-                            title={`[${evt.calendarName}] ${evt.title}`}
-                          />
-                        ))}
                       </div>
                     </button>
                   );
@@ -5830,7 +5614,6 @@ function TodoCalendar({ todos = [], folders = [], projects = [], onSelectDate, o
                   </h3>
                   <small className="muted">
                     {trCount(countOpenTodos(selectedTodos), "{0} tâche", "{0} tâches")}
-                    {selectedExtEvents.length > 0 ? trCount(selectedExtEvents.length, " · {0} événement", " · {0} événements") : ""}
                     {projectFilter !== "all" && projectFilter !== "none" ? ` (filtre: ${projects.find((p) => p.id === projectFilter)?.name || ""})` : ""}
                   </small>
                 </div>
@@ -5878,20 +5661,6 @@ function TodoCalendar({ todos = [], folders = [], projects = [], onSelectDate, o
             </form>
 
             <div className="day-detail-items">
-              {selectedExtEvents.map((evt) => (
-                <div key={evt.uid} className="calendar-event-card">
-                  <span className="event-color-bar" style={{ backgroundColor: evt.color || "#38bdf8" }} />
-                  <div className="event-content">
-                    <div className="event-title-row">
-                      <strong>{evt.title}</strong>
-                      <span className="event-source-badge" style={{ color: evt.color || "#38bdf8" }}>{evt.calendarName}</span>
-                    </div>
-                    {evt.description && <p className="event-desc">{evt.description}</p>}
-                    {evt.location && <span className="event-loc"> {evt.location}</span>}
-                  </div>
-                </div>
-              ))}
-
               {groupedSelectedTodos.map((group) => (
                 <div key={group.id} className="cal-day-project-group">
                   <div className="cal-day-project-header">
@@ -5944,7 +5713,7 @@ function TodoCalendar({ todos = [], folders = [], projects = [], onSelectDate, o
                 </div>
               ))}
 
-              {selectedTodos.length === 0 && selectedExtEvents.length === 0 && (
+              {selectedTodos.length === 0 && (
                 <p className="calendar-day-empty">{tr("Rien de planifié pour cette date.")}</p>
               )}
             </div>
@@ -6001,78 +5770,6 @@ function TodoCalendar({ todos = [], folders = [], projects = [], onSelectDate, o
   );
 }
 
-function CalendarView({ projects = [], onView }) {
-  const cached = cachedView("todos");
-  const [todos, setTodos] = useState(() => (Array.isArray(cached) ? cached : cached?.todos) || []);
-  const [folders, setFolders] = useState(() => (Array.isArray(cached) ? [] : cached?.folders) || []);
-
-  const load = useCallback(async () => {
-    try {
-      const scope = profileCacheKey("todos");
-      const result = await api("/api/todos");
-      if (profileCacheKey("todos") !== scope) return;
-      if (result) {
-        setTodos(result.todos || []);
-        setFolders(result.folders || []);
-        storeView("todos", result);
-      }
-    } catch {}
-  }, []);
-
-  useEffect(() => {
-    load();
-    window.addEventListener("noyau:todos-refresh", load);
-    return () => window.removeEventListener("noyau:todos-refresh", load);
-  }, [load]);
-
-  const scheduledCount = todos.filter((t) => t.dueDate && t.status !== "done" && !t.completed).length;
-  const unscheduledCount = todos.filter((t) => !t.dueDate && t.status !== "done" && !t.completed).length;
-  const doneCount = todos.filter((t) => t.status === "done" || t.completed).length;
-
-  return (
-    <div className="page calendar-page">
-      <div className="calendar-view-hero-card">
-        <div className="calendar-hero-content">
-          <div className="calendar-hero-badge">
-            <span className="cal-hero-dot" />
-            <span>{tr("Agenda & Échéances")}</span>
-          </div>
-          <h1>{tr("Calendrier")}</h1>
-          <p className="calendar-hero-desc">
-            {tr("Planification des tâches triées par projet, synchronisation flux iCal et widgets.")}
-          </p>
-          <div className="calendar-hero-stats">
-            <span className="cal-hero-stat-pill">
-              <strong>{scheduledCount}</strong>{" "}{trPlural(scheduledCount, "planifiée", "planifiées")}
-            </span>
-            <span className="cal-hero-stat-pill warning">
-              <strong>{unscheduledCount}</strong>{" "}{tr("sans date")}
-            </span>
-            <span className="cal-hero-stat-pill success">
-              <strong>{doneCount}</strong>{" "}{trPlural(doneCount, "terminée", "terminées")}
-            </span>
-            <span className="cal-hero-stat-pill muted">
-              <strong>{projects.length}</strong> {trPlural(projects.length, "projet", "projets")}
-            </span>
-          </div>
-        </div>
-        <div className="calendar-hero-actions">
-          <button type="button" className="ghost cal-hero-todo-btn" onClick={() => onView?.("todos")}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9 11 12 14 22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></svg>
-            <span>{tr("Tableau des tâches")}</span>
-          </button>
-        </div>
-      </div>
-
-      <TodoCalendar
-        todos={todos}
-        folders={folders}
-        projects={projects}
-        onTodoClick={() => onView?.("todos")}
-      />
-    </div>
-  );
-}
 
 const getTodoAssignee = resolveAssignee;
 
@@ -11015,6 +10712,9 @@ function VoiceOverlay({ voice, feed, sessions, onVoice, onOpenAgent }) {
   );
 }
 
+// Former built-in pages kept as addresses (saved view, deep link) and sent to the plugin page that declares them as alias.
+const LEGACY_PLUGIN_PAGES = ["calendar"];
+
 function App() {
   const [vpnError, setVpnError] = useState("");
   // Le signe d'une session ouverte suffit a peindre le dernier etat connu: le reseau le corrige ensuite.
@@ -11600,7 +11300,6 @@ function App() {
     if (!expected.profile) return;
     const save = (key, value) => { if (!disposed && sameSnapshotScope(expected, { profile: activeProfileId(), server: nativeServer() }) && value) storeView(key, value); };
     api("/api/todos").then((value) => save("todos", value)).catch(() => {});
-    api("/api/calendar/events").then((value) => save("calendar", calendarSnapshot(value))).catch(() => {});
     return () => { disposed = true; };
   }, [auth, offlineMode, profileId]);
 
@@ -12032,9 +11731,18 @@ function App() {
   }, [auth, offlineMode, profileId]);
 
   useEffect(() => {
-    if (offlineMode && !["offline-home", "groceries", "calendar", "todos", "notes", "settings"].includes(view)) setView("offline-home");
+    // A plugin page is judged once the last known plugin list is read: a restart offline keeps the page it was on.
+    const pluginPage = isPluginView(view) && (!pluginContributions.loaded || offlinePluginViews(pluginContributions.plugins).some((item) => item.view === view));
+    if (offlineMode && !["offline-home", "groceries", "todos", "notes", "settings"].includes(view) && !pluginPage) setView("offline-home");
     else if (!offlineMode && view === "offline-home") setView("dashboard");
-  }, [offlineMode, view]);
+  }, [offlineMode, view, pluginContributions]);
+  // Former built-in pages now served by a plugin (« calendar ») open the plugin page; without the plugin, the home page.
+  useEffect(() => {
+    if (!LEGACY_PLUGIN_PAGES.includes(view)) return;
+    const target = pluginViewForAlias(view, pluginContributions.plugins);
+    if (target) setView(target);
+    else if (pluginContributions.loaded) setView(offlineMode ? "offline-home" : "dashboard");
+  }, [view, pluginContributions, offlineMode]);
   const [, setOfflineQueueTick] = useState(0);
   useEffect(() => offline.engine.subscribe(() => setOfflineQueueTick((value) => value + 1)), []);
 
@@ -12042,11 +11750,12 @@ function App() {
     const now = new Date(); const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`; // jour local, pas UTC
     let groceries = null;
     try { groceries = JSON.parse(localStorage.getItem(groceriesStorageKey(`${nativeServer() || "unpaired"}:${profileId}`)) || "null"); } catch { /* rien d'enregistré */ }
-    const summaries = { notes: offline.notesList("").notes.filter((note) => !note.trashedAt).length, todos: todosSummary(offline.todosView(), today), calendar: calendarSummary(cachedView("calendar"), today), groceries: groceriesSummary(groceries, today) };
+    const summaries = { notes: offline.notesList("").notes.filter((note) => !note.trashedAt).length, todos: todosSummary(offline.todosView(), today), groceries: groceriesSummary(groceries, today) };
     return {
-      modules: { todos: enabledModules.todos !== false, calendar: enabledModules.calendar !== false, groceries: enabledModules.groceries !== false, notes: enabledModules.notes !== false },
+      modules: { todos: enabledModules.todos !== false, groceries: enabledModules.groceries !== false, notes: enabledModules.notes !== false },
+      pluginTiles: offlinePluginViews(pluginContributions.plugins).map(({ view: id, title, plugin }) => ({ view: id, title, glyph: <PluginGlyph plugin={plugin} size={20} /> })),
       summaries, notes: cachedView("notes-recent"), pending: pendingChanges(offline.engine.pending(), groceries?.pending),
-      lastSync: latestSync([cachedAt("todos"), cachedAt("calendar"), cachedAt("notes-recent"), summaries.groceries?.lastSyncAt]),
+      lastSync: latestSync([cachedAt("todos"), cachedAt("notes-recent"), summaries.groceries?.lastSyncAt]),
       network: isNative ? `${nativeNetwork ? tr(networkLabel(nativeNetwork)) : tr("Réseau à vérifier")} · ${tr("VPN : état non vérifiable")}` : "",
       address: isNative ? authServerHost() : "", online: nativeNetwork ? nativeNetwork.connected !== false : undefined,
       onSettings: isNative ? () => setNativeSetupOpen(true) : undefined,
@@ -12253,7 +11962,8 @@ function App() {
       <main className="content">
         {offlineMode && (view === "offline-home"
           ? <OfflineHome {...offlineHomeProps()} />
-          : <OfflineBar title={{ todos: tr("Tâches"), notes: tr("Notes"), calendar: tr("Calendrier"), groceries: tr("Courses"), settings: tr("Réglages") }[view] || ""} reconnect={reconnect} onHome={() => setView("offline-home")} onRetry={tryReconnect} />)}
+          : <OfflineBar title={isPluginView(view) ? pluginViewTitle(view, pluginContributions.plugins).title : { todos: tr("Tâches"), notes: tr("Notes"), groceries: tr("Courses"), settings: tr("Réglages") }[view] || ""} reconnect={reconnect} onHome={() => setView("offline-home")} onRetry={tryReconnect} />)}
+        {!offlineMode && isAdminProfile(profiles.find((item) => item.id === profileId)) && <ReinstallBanner api={api} />}
         {power?.sleeping && (
           <aside className="power-sleeping-banner" role="alert">
             <span> <strong>{tr("Mode basse consommation actif")}</strong> ({power.pausedContainers?.length || 0}{" "}{tr("conteneurs Docker gelés pour rafraîchir le PC)")}</span>
@@ -12266,13 +11976,12 @@ function App() {
             {(view === "dashboard" || (view === "offline-home" && !offlineMode)) && (setupCompleted !== null ? <><Header title={tr("Accueil")} subtitle={tr("Vue générale")} onMenu={() => setMenu(true)} onCreate={(kind) => createFrom(kind)} /><Dashboard primaryProfile={Boolean(profiles.find((item) => item.id === profileId)?.primary)} assistants={assistants} widgets={homeWidgets} usageRequest={usageRequest} onUsageHandled={usageHandled} sessions={orderedSessions} projects={projects} profileName={profiles.find((profile) => profile.id === profileId)?.name} onProject={(id) => { setSelectedProjectId(id); setView("projects"); }} onView={setView} quotas={quotas} onSessionsChanged={refresh} onRefreshQuotas={refreshQuotas} onOpen={openAgentSession} onNew={() => setModal(true)} onCreate={(kind) => createFrom(kind)} onEdit={setEditingId} onFavorite={toggleFavorite} onArchive={archiveAgent} voice={voice} onVoice={toggleVoice} muted={muted} onMuted={toggleMuted} onProjects={() => setView("projects")} onFinances={() => setView("finances")} power={power} onTogglePower={togglePower} powerBusy={powerBusy} sortMode={agentSortMode} onSetSortMode={changeAgentSortMode} profileId={profileId} lastInteractedMap={lastInteractedMap} /></> : <><Header title={tr("Accueil")} subtitle={tr("Vue générale")} onMenu={() => setMenu(true)} onCreate={(kind) => createFrom(kind)} /><LazyViewLoading /></>)}
             {view === "projects" && <><Header title={selectedProjectId ? projects.find((item) => item.id === selectedProjectId)?.name || tr("Projet") : tr("Projets")} subtitle={tr("Agents et modules")} onMenu={() => setMenu(true)} onCreate={(kind) => createFrom(kind, selectedProjectId)} /><ProjectsView onNewAgent={(projectId) => { setNewAgentProject(projectId || null); setModal(true); }} projects={projects} selectedProjectId={selectedProjectId} onShowAllProjects={() => setSelectedProjectId(null)} onSelectProject={setSelectedProjectId} sessions={orderedSessions} modules={modules} moduleProposals={moduleProposals} onModuleEnvironment={setModuleEnvironment} onModuleRemove={removeModule} onOpenAgent={openAgentSession} onNew={() => setProjectModalId("new")} onEdit={setProjectModalId} onDelete={deleteProject} onInstallModule={installModule} onModuleToggle={toggleModule} onModuleAction={runModuleAction} onModuleSchedule={saveModuleSchedule} onModuleBuild={buildModule} onModuleBuildRefresh={refreshModuleBuilds} onOpenTodos={() => setView("todos")} onOpenMap={openProjectMap} onReorder={reorderProjects} onRefresh={refresh} profileId={profileId} /></>}
             {view === "map" && <><Header title={tr("Carte")} subtitle={tr("{0} · qui tourne, qui parle à qui", projects.find((project) => project.id === mapProjectId)?.name || tr("Projet"))} onMenu={() => setMenu(true)} /><React.Suspense fallback={<LazyViewLoading />}><AgentMapView sessions={orderedSessions} initialMode={mapMode} initialScope={mapScope} focus={mapFocus} projects={projects} projectId={mapProjectId} onProjectChange={setMapProjectId} api={api} onOpenAgent={openAgentSession} /></React.Suspense></>}
-            {view === "shared" && <><Header title={tr("Partages")} subtitle={tr("Avec moi et par moi")} onMenu={() => setMenu(true)} /><React.Suspense fallback={null}><SharedView api={api} profileId={profileId} onOpenNotes={() => setView("notes")} onOpenCalendar={() => setView("calendar")} onCountChange={setShareCount}
+            {view === "shared" && <><Header title={tr("Partages")} subtitle={tr("Avec moi et par moi")} onMenu={() => setMenu(true)} /><React.Suspense fallback={null}><SharedView api={api} profileId={profileId} onOpenNotes={() => setView("notes")} onCountChange={setShareCount}
               onOpenProject={(id) => { setSelectedProjectId(id); setView("projects"); }}
               onOpenTodoFolder={(id) => { try { localStorage.setItem(profileCacheKey("todo-folder"), id); } catch {} setView("todos"); }}
               renderFiles={(project) => <ProjectFilesSection project={project} agents={[]} onOpenAgent={openAgentSession} startOpen />} /></React.Suspense></>}
             {view === "notes" && <><Header title={tr("Notes")} subtitle={tr("Carnets et notes partagées")} onMenu={() => setMenu(true)} /><React.Suspense fallback={<LazyViewLoading />}><NotesView api={api} sessions={orderedSessions} projects={projects} onOpenSession={openAgentSession} profileId={profileId} /></React.Suspense></>}
-            {view === "calendar" && <>{!offlineMode && <Header title={tr("Calendrier")} subtitle={tr("Agenda et échéances")} onMenu={() => setMenu(true)} />}<CalendarView projects={projects} onView={setView} /></>}
-            {isPluginView(view) && <><Header {...pluginViewTitle(view, pluginContributions.plugins)} onMenu={() => setMenu(true)} /><PluginView view={view} api={api} /></>}
+            {isPluginView(view) && <>{!offlineMode && <Header {...pluginViewTitle(view, pluginContributions.plugins)} onMenu={() => setMenu(true)} />}<PluginView view={view} api={api} onView={setView} /></>}
             {view === "groceries" && <>{!offlineMode && <Header title={tr("Courses")} subtitle={tr("À cuisiner, à aimer, à économiser")} onMenu={() => setMenu(true)} />}<React.Suspense fallback={<LazyViewLoading />}><GroceriesView profileId={profileId || activeProfileId() || "local"} /></React.Suspense></>}
             {view === "todos" && <>{!offlineMode && <Header title={tr("Tâches")} subtitle={tr("Fichier Markdown")} onMenu={() => setMenu(true)} />}<TodosView projects={projects} onView={setView} onProjectsChanged={refresh} onOpenAgent={async (id) => { await refresh(); openAgentSession(id); }} /></>}
             {view === "finances" && <><Header title={tr("Budget")} subtitle={tr("Dépenses et épargne")} onMenu={() => setMenu(true)} /><FinanceView onView={setView} /></>}

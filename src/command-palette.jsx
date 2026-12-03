@@ -264,7 +264,6 @@ export function CommandPalette({ api, activeSessionId = null, sessions = [], pro
       moduleEnabled("projects") && [tr("Projets"), "folder", "projects"],
       moduleEnabled("todos") && [tr("Tâches"), "task", "todos"],
       moduleEnabled("notes") && [tr("Notes"), "note", "notes"],
-      moduleEnabled("calendar") && [tr("Calendrier"), "calendar", "calendar"],
       [tr("Skills"), "code", "skills"],
       [tr("Réglages"), "settings", "settings"],
       isAdmin && [tr("Administration"), "settings", "admin"],

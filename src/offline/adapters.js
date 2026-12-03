@@ -8,7 +8,6 @@ import { mergeSet, mergeText } from "./text-merge.js";
 const json = (body) => (typeof body === "string" ? (() => { try { return JSON.parse(body); } catch { return {}; } })() : body || {});
 const retryable = (status) => status === 401 || status === 408 || status === 425 || status === 429 || status >= 500;
 const dayOf = (value) => String(value || "").slice(0, 10);
-const DATE = /^\d{4}-\d{2}-\d{2}/;
 
 // ---------- Requêtes brutes (dossiers, colonnes, commentaires, abonnements) ----------
 
@@ -175,61 +174,7 @@ export function conflictChoices(conflict) {
   if (kind === "rejected") return ["mine", "theirs"];
   if (conflict?.collection === "todos") return kind === "edit" ? ["mine", "theirs", "both"] : ["mine", "theirs"];
   if (conflict?.collection === "notes") return kind === "note-copy" ? ["mine", "theirs", "both"] : conflict.copyId ? ["both", "theirs"] : ["theirs"];
-  if (conflict?.collection === "calendar" && kind === "deleted-remote") return ["theirs"];
   return ["mine", "theirs"];
-}
-
-// ---------- Calendrier (évènements dérivés des tâches + abonnements iCal en lecture) ----------
-
-// Abonnements du calendrier : une modification garde la version de base de ses champs, pour une fusion par champ.
-const SUB_FIELDS = ["name", "color", "enabled"];
-export function calendarOperation(path, method, body, snapshot) {
-  const match = /^\/api\/calendar\/subscriptions\/([^/?]+)$/.exec(path);
-  if (!match || method !== "PATCH") return null;
-  const id = decodeURIComponent(match[1]);
-  const data = json(body);
-  const known = (snapshot?.subscriptions || []).find((item) => item.id === id);
-  const fields = Object.keys(data);
-  if (!known || !fields.length || fields.some((field) => !SUB_FIELDS.includes(field))) return null;
-  return { collection: "calendar", type: "subscription", target: id, data, base: Object.fromEntries(fields.map((field) => [field, known[field]])), title: known.name || "" };
-}
-
-export const calendarAdapter = {
-  coalesce(previous, next) {
-    if (previous.type !== "subscription" || next.type !== "subscription" || previous.target !== next.target) return null;
-    return { ...previous, data: { ...previous.data, ...next.data }, base: { ...next.base, ...previous.base } };
-  },
-  async replay(op, ctx) {
-    if (op.type !== "subscription") return replayRaw(op, ctx);
-    const list = await ctx.request("/api/calendar/subscriptions", { method: "GET" });
-    if (!list.ok) return retryable(list.status) ? "retry" : { conflict: { kind: "rejected", status: list.status, message: list.body?.error || "" } };
-    const server = (list.body?.subscriptions || []).find((item) => item.id === op.target);
-    if (!server) return { conflict: { kind: "deleted-remote", server: null } };
-    const { apply, clash } = threeWay(op.base || {}, server, op.data || {});
-    if (Object.keys(apply).length) {
-      const response = await ctx.request(`/api/calendar/subscriptions/${encodeURIComponent(op.target)}`, { method: "PATCH", body: JSON.stringify(apply) });
-      if (response.status === 404) return { conflict: { kind: "deleted-remote", server: null } };
-      if (!response.ok) return retryable(response.status) ? "retry" : { conflict: { kind: "rejected", status: response.status, message: response.body?.error || "" } };
-    }
-    ctx.invalidate?.("calendar");
-    if (Object.keys(clash).length) return { conflict: { kind: "edit", fields: clash, server: pickTodo(server, SUB_FIELDS) } };
-    return "done";
-  },
-  async resolve(conflict, _choice, ctx) {
-    const op = conflict.local;
-    if (op.type !== "subscription") return rawAdapter.resolve(conflict, _choice, ctx);
-    if (conflict.kind === "deleted-remote") return;
-    const response = await ctx.request(`/api/calendar/subscriptions/${encodeURIComponent(op.target)}`, { method: "PATCH", body: JSON.stringify(Object.fromEntries(Object.entries(conflict.fields || {}).map(([field, value]) => [field, value.mine]))) });
-    if (!response.ok) throw new Error(response.body?.error || `HTTP ${response.status}`);
-  },
-};
-
-export function calendarView(snapshot, todosView) {
-  const todos = (todosView?.todos || []).filter((todo) => todo.dueDate && DATE.test(todo.dueDate)).map((todo) => ({
-    uid: todo.id, title: todo.text, start: todo.dueDate, end: todo.dueDate, allDay: true, type: "todo",
-    status: todo.status || (todo.completed ? "done" : "todo"), folderId: todo.folderId, commentsCount: todo.comments?.length || 0, unread: todo.unread || 0,
-  }));
-  return { events: snapshot?.events || [], subscriptions: snapshot?.subscriptions || [], todos, offline: true };
 }
 
 // ---------- Notes ----------

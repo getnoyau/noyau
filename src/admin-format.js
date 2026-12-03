@@ -27,7 +27,7 @@ export function userStatus(user) {
 }
 
 export function shareKindLabel(kind, tr = fill) {
-  return { project: tr("Projet"), "todo-folder": tr("Dossier Todo"), "files-folder": tr("Dossier de Fichiers"), note: tr("Note"), notebook: tr("Carnet"), calendar: tr("Calendrier") }[kind] || kind;
+  return { project: tr("Projet"), "todo-folder": tr("Dossier Todo"), "files-folder": tr("Dossier de Fichiers"), note: tr("Note"), notebook: tr("Carnet") }[kind] || kind;
 }
 
 export function auditPhrase(entry, nameOf, tr = fill) {

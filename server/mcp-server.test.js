@@ -100,13 +100,14 @@ test("tool errors come back as isError results, not protocol errors", async () =
   assert.equal((await call("missing", {}, api)).error.code, -32602);
 });
 
-test("calendar keeps only items in the requested window", async () => {
-  const { api } = fakeApi({ "GET /api/calendar/events": {
-    events: [{ title: "Soon", start: "2026-11-23T09:00:00Z" }, { title: "Later", start: "2027-01-10T09:00:00Z" }],
-    todos: [{ title: "Due", start: "2026-11-24", type: "todo" }],
-  } });
-  const data = JSON.parse((await call("calendar", { days: 3 }, api)).result.content[0].text);
-  assert.deepEqual(data.map((e) => e.title), ["Soon", "Due"]);
+test("a former built-in tool name is answered by the plugin that replaced it", async () => {
+  const called = [];
+  const pluginTools = { mcpTools: () => [], toolAlias: (name) => (name === "calendar" ? "p_noyau_calendar__calendar" : null), callTool: async (name, args) => { called.push([name, args]); return { result: [{ title: "Soon" }] }; } };
+  const aliased = createMcpService({ version: "9.9.9", pluginTools });
+  const reply = await aliased.handle({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "calendar", arguments: { days: 3 } } }, { profileId: "p1" });
+  assert.deepEqual(called, [["p_noyau_calendar__calendar", { days: 3 }]]);
+  assert.match(reply.result.content[0].text, /Soon/);
+  assert.equal((await aliased.handle({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "unknown_tool", arguments: {} } }, {})).error.code, -32602);
 });
 
 function fakeResponse() {

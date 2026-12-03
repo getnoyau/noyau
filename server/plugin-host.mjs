@@ -67,6 +67,13 @@ function context(call, input) {
       delete: (key) => host("storage.delete", { key }),
       list: () => host("storage.list"),
     },
+    // Instance-wide data, the same for every account (permission storage:shared).
+    sharedStorage: {
+      get: (key) => host("shared.get", { key }),
+      set: (key, value) => host("shared.set", { key, value }),
+      delete: (key) => host("shared.delete", { key }),
+      list: () => host("shared.list"),
+    },
     secrets: { get: (name) => host("secrets.get", { name }) },
     async fetch(url, init = {}) {
       const reply = await host("fetch", { url: String(url), method: init.method || "GET", headers: init.headers || {}, body: typeof init.body === "string" ? init.body : init.body == null ? undefined : JSON.stringify(init.body) });

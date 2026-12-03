@@ -15,7 +15,8 @@ export function pluginRoutes({ service, isAdmin, audit = async () => {} }) {
     }
   };
 
-  router.get("/contributions", run(async (request) => service.contributions(role(request))));
+  // Admins also learn which former modules still wait for their catalogue reinstall (banner « à réinstaller »).
+  router.get("/contributions", run(async (request) => ({ ...service.contributions(role(request)), ...(isAdmin(request) ? { reinstall: service.pendingReinstalls() } : {}) })));
   router.get("/catalog", run(async (request) => service.catalog(role(request), request.profile?.id)));
   router.get("/", adminOnly, run(async () => service.list()));
   router.get("/registry", adminOnly, run(async () => service.registryCatalog()));
@@ -31,6 +32,11 @@ export function pluginRoutes({ service, isAdmin, audit = async () => {} }) {
     const plugin = await service.confirm(String(request.body?.token || ""), { accepted });
     await audit(request, "plugin.install", plugin.id, { version: plugin.version, source: plugin.source?.kind, permissions: accepted });
     return { plugin };
+  }));
+  router.post("/reinstall", adminOnly, run(async (request) => {
+    const results = await service.reinstallPending();
+    for (const result of results) await audit(request, "plugin.reinstall", result.id, { ok: result.reinstalled });
+    return { results, reinstall: service.pendingReinstalls() };
   }));
   router.delete("/install/:token", adminOnly, run(async (request) => { await service.discard(request.params.token); return { discarded: true }; }));
 
@@ -69,19 +75,48 @@ export function pluginRoutes({ service, isAdmin, audit = async () => {} }) {
   // Collections hors ligne déclarées (contributes.offline.collections) : lecture complète et envoi d'opérations.
   router.get("/:id/offline/:collection", run(async (request) => service.invoke(request.params.id, "offline", request.params.collection, { mode: "pull", query: request.query }, caller(request))));
   router.post("/:id/offline/:collection", run(async (request) => service.invoke(request.params.id, "offline", request.params.collection, { mode: "push", ops: Array.isArray(request.body?.ops) ? request.body.ops : [] }, caller(request))));
+  router.get("/:id/frame/:view/document", run(async (request) => service.frameDocument(request.params.id, request.params.view, caller(request))));
   router.get("/:id/frame/:view", run(async (request) => service.frameToken(request.params.id, request.params.view, caller(request))));
 
   // Routes HTTP propres au plugin : /api/plugins/<id>/routes/<chemin>, toujours au nom du compte connecté.
-  router.all(/^\/([a-z0-9][a-z0-9-]*)\/routes(\/.*)?$/, async (request, response) => {
-    const id = request.params[0];
-    try {
-      const reply = await service.invoke(id, "route", null, { method: request.method, path: request.params[1] || "/", query: request.query, body: request.body ?? null }, caller(request));
-      response.status(Number.isInteger(reply?.status) && reply.status >= 200 && reply.status < 600 ? reply.status : 200).json(reply?.body ?? null);
-    } catch (error) {
-      response.status(error.statusCode || 500).json({ error: error.message || "Erreur.", ...(error.code ? { code: error.code } : {}) });
-    }
-  });
+  router.all(/^\/([a-z0-9][a-z0-9-]*)\/routes(\/.*)?$/, (request, response) => relayRoute(service, request, response, request.params[0], request.params[1] || "/", caller(request)));
   return router;
+}
+
+// One call to a plugin route: JSON, or a size-limited text reply sent as a sandboxed attachment.
+async function relayRoute(service, request, response, id, routePath, who) {
+  try {
+    const reply = await service.invoke(id, "route", null, { method: request.method, path: routePath, query: request.query, body: request.body ?? null }, who);
+    response.status(Number.isInteger(reply?.status) && reply.status >= 200 && reply.status < 600 ? reply.status : 200);
+    const text = textReply(reply);
+    if (!text) return response.json(reply?.body ?? null);
+    response.set({ "Content-Type": `${text.type}; charset=utf-8`, "Content-Security-Policy": "default-src 'none'; sandbox", "Cache-Control": "private, no-store", ...(text.filename ? { "Content-Disposition": `attachment; filename="${text.filename}"` } : {}) });
+    response.send(text.body);
+  } catch (error) {
+    response.status(error.statusCode || 500).json({ error: error.message || "Erreur.", ...(error.code ? { code: error.code } : {}) });
+  }
+}
+
+// Former module paths (/api/calendar/…) answered by the catalogue plugin that replaced the module, same replies.
+// TODO remove after store review 0.285.
+export function legacyPluginRoutes({ service, isAdmin }) {
+  return (request, response, next) => {
+    const target = service.legacyRoute(request.path);
+    if (!target) return next();
+    return relayRoute(service, request, response, target.id, target.path, { profileId: request.profile?.id, admin: isAdmin(request) });
+  };
+}
+
+// A route may answer plain text (calendar feed, CSV export): { status, body: "…", headers: { "content-type": "text/calendar" }, filename }.
+export const TEXT_REPLY_TYPES = ["text/plain", "text/calendar", "text/csv", "text/markdown"];
+export const TEXT_REPLY_MAX = 2 * 1024 * 1024;
+export function textReply(reply) {
+  if (typeof reply?.body !== "string") return null;
+  const type = String(reply.headers?.["content-type"] || reply.headers?.["Content-Type"] || "").split(";")[0].trim().toLowerCase();
+  if (!TEXT_REPLY_TYPES.includes(type)) return null;
+  if (Buffer.byteLength(reply.body) > TEXT_REPLY_MAX) throw Object.assign(new Error("Réponse du plugin trop grande (2 Mo au plus)."), { statusCode: 502 });
+  const filename = String(reply.filename || "").replace(/[^A-Za-z0-9._-]/g, "").slice(0, 80);
+  return { type, body: reply.body, filename };
 }
 
 // Page d'une vue en iframe, servie sans session : le jeton signé dans le chemin désigne plugin, vue et compte, pour une heure.

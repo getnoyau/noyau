@@ -33,12 +33,6 @@ function notesLine(count) {
   return count ? plural(count, "{0} note lisible et modifiable", "{0} notes lisibles et modifiables") : tr("Aucune note enregistrée sur cet appareil");
 }
 
-function calendarLine(summary) {
-  if (!summary) return tr("Rien d'enregistré sur cet appareil");
-  if (summary.today) return plural(summary.today, "{0} évènement aujourd'hui", "{0} évènements aujourd'hui");
-  return summary.next ? tr("Prochain : {0}", summary.next.title || tr("Sans titre")) : tr("Aucun évènement à venir");
-}
-
 function groceriesLine(summary) {
   if (!summary) return tr("Rien d'enregistré sur cet appareil");
   return summary.meals ? plural(summary.meals, "{0} repas prévu", "{0} repas prévus") : tr("Aucun repas prévu");
@@ -46,7 +40,6 @@ function groceriesLine(summary) {
 
 const KIND_LABELS = {
   todo: { POST: "Tâche ajoutée", PATCH: "Tâche modifiée", PUT: "Tâche modifiée", DELETE: "Tâche supprimée", create: "Tâche ajoutée", update: "Tâche modifiée", delete: "Tâche supprimée", move: "Tâche déplacée" },
-  calendar: { POST: "Abonnement ajouté", PATCH: "Abonnement modifié", PUT: "Abonnement modifié", DELETE: "Abonnement retiré" },
   note: { create: "Note créée", update: "Note modifiée", trash: "Note mise à la corbeille" },
   plugin: { action: "Modification d'un plugin" },
 };
@@ -78,7 +71,7 @@ function PendingList({ items }) {
 }
 
 // Accueil de l'app native sans serveur : état de connexion, données enregistrées, file d'attente.
-export function OfflineHome({ modules = {}, summaries = {}, notes = null, pending = [], lastSync = null, network = "", address = "", online: forcedOnline, reconnect = {}, readOnly = false, native = false, onOpen, onRetry, onWireGuard, wireGuardError = "", onFullLogin, onSettings }) {
+export function OfflineHome({ modules = {}, summaries = {}, pluginTiles = [], notes = null, pending = [], lastSync = null, network = "", address = "", online: forcedOnline, reconnect = {}, readOnly = false, native = false, onOpen, onRetry, onWireGuard, wireGuardError = "", onFullLogin, onSettings }) {
   const live = useOnline();
   const online = forcedOnline ?? live;
   const reason = connectionState({ online, native, address }, tr);
@@ -88,8 +81,9 @@ export function OfflineHome({ modules = {}, summaries = {}, notes = null, pendin
   const tiles = [
     modules.notes && { view: "notes", icon: "note", title: tr("Notes"), line: notesLine(summaries.notes) },
     modules.todos && { view: "todos", icon: "task", title: tr("Tâches"), line: todosLine(summaries.todos) },
-    modules.calendar && { view: "calendar", icon: "calendar", title: tr("Calendrier"), line: calendarLine(summaries.calendar) },
     modules.groceries && { view: "groceries", icon: "basket", title: tr("Courses"), line: groceriesLine(summaries.groceries) },
+    // Plugin pages declared usable offline (contributes.offline.views), opened from the copy kept on this device.
+    ...pluginTiles.map((tile) => ({ ...tile, line: tr("Ouvrable sur cet appareil") })),
   ].filter(Boolean);
   const status = lastSync ? tr("Hors ligne · dernière synchro {0}", syncTime(lastSync)) : tr("Hors ligne · jamais synchronisé sur cet appareil");
 
@@ -109,7 +103,7 @@ export function OfflineHome({ modules = {}, summaries = {}, notes = null, pendin
       <h2 id="ny-offline-modules">{tr("Disponible hors ligne")}</h2>
       <div className="ny-offline-tiles">
         {tiles.map((tile) => <button key={tile.view} type="button" className="ny-offline-tile" data-view={tile.view} onClick={() => onOpen?.(tile.view)}>
-          <span className="ny-offline-tile-icon" aria-hidden="true"><AppIcon name={tile.icon} size={20} /></span>
+          <span className="ny-offline-tile-icon" aria-hidden="true">{tile.glyph || <AppIcon name={tile.icon} size={20} />}</span>
           <span className="ny-offline-tile-text"><strong>{tile.title}</strong><small>{tile.line}</small></span>
           <Chevron />
         </button>)}

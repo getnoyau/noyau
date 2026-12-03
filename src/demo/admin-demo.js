@@ -31,7 +31,6 @@ function createAdminState(now) {
       { kind: "notebook", key: "nb-1", ownerId: "demo", label: "Recettes", mode: "everyone", users: [{ id: "*", access: "write" }] },
       { kind: "todo-folder", key: "todo:sam/f1", ownerId: "sam", label: "Courses", mode: "users", users: [{ id: "demo", access: "write" }] },
       { kind: "note", key: "demo-note-atlas", ownerId: "demo", label: "Plan de lancement Atlas", mode: "users", users: [{ id: "noa", access: "write" }, { id: "sam", access: "read" }] },
-      { kind: "calendar", key: "cal-sam-famille", ownerId: "sam", label: "Famille", mode: "users", users: [{ id: "demo", access: "read" }, { id: "noa", access: "read" }] },
       { kind: "notebook", key: "nb-noa-lisbonne", ownerId: "noa", label: "Voyage à Lisbonne", mode: "users", users: [{ id: "demo", access: "write" }] },
     ],
     audit: [
@@ -55,7 +54,6 @@ function createAdminState(now) {
     ],
     modules: { instance: { projects: true, todos: true, notes: true }, roles: { projects: "members", todos: "members", notes: "admins" } },
     plugins: [
-      { id: "noyau-calendar", name: "Calendrier", module: "calendar", enabled: true },
       { id: "noyau-groceries", name: "Courses", module: "groceries", enabled: false },
       { id: "noyau-budget", name: "Budget", module: "budget", enabled: false },
     ],

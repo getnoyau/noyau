@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { NetworkError, createSyncEngine, memoryStorage, threeWay } from "./sync-engine.js";
-import { applyTodoOps, calendarView, conflictChoices, localNoteList, noteOperation, notesAdapter, pluginsAdapter, storeNoteBundle, todoOperation, todosAdapter } from "./adapters.js";
+import { applyTodoOps, conflictChoices, localNoteList, noteOperation, notesAdapter, pluginsAdapter, storeNoteBundle, todoOperation, todosAdapter } from "./adapters.js";
 import { createOfflineClient } from "./offline-client.js";
 
 // Faux serveur Noyau minimal : tâches et notes, avec contrôle de version des notes comme le vrai.
@@ -131,12 +131,6 @@ test("tâches : tâche supprimée ailleurs → conflit, « garder la mienne » l
   await engine.resolve(conflict.id, "mine");
   assert.equal(server.state.todos[0].text, "Acheter du pain");
   assert.equal(server.state.todos[0].status, "done");
-});
-
-test("calendrier : les tâches datées hors ligne apparaissent comme évènements", () => {
-  const view = calendarView({ events: [{ uid: "e1", title: "Externe" }] }, { todos: [{ id: "t1", text: "Rendu", dueDate: "2026-12-03", status: "todo" }, { id: "t2", text: "Sans date" }] });
-  assert.equal(view.events.length, 1);
-  assert.deepEqual(view.todos.map((item) => [item.uid, item.start]), [["t1", "2026-12-03"]]);
 });
 
 test("notes : édition hors ligne sans conflit, puis rejouée avec la bonne version", async () => {

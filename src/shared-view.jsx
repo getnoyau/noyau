@@ -11,7 +11,6 @@ const KINDS = [
   ["files-folder", "Dossiers de Fichiers", "folder"],
   ["note", "Notes", "folder"],
   ["notebook", "Carnets", "folder"],
-  ["calendar", "Calendriers", "folder"],
 ];
 const accessLabel = (access) => (access === "write" ? tr("modification") : tr("lecture"));
 
@@ -49,7 +48,7 @@ const pendingShare = () => {
 };
 
 // Partages : ce que les autres m'ouvrent (à ouvrir d'un clic) et ce que j'ouvre aux autres (retirer une personne).
-export default function SharedView({ api, onOpenProject, onOpenTodoFolder, onOpenNotes, onOpenCalendar, renderFiles, onCountChange, profileId }) {
+export default function SharedView({ api, onOpenProject, onOpenTodoFolder, onOpenNotes, renderFiles, onCountChange, profileId }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState("with");
@@ -95,7 +94,6 @@ export default function SharedView({ api, onOpenProject, onOpenTodoFolder, onOpe
     if (share.kind === "project") onOpenProject(share.projectId);
     else if (share.kind === "todo-folder") onOpenTodoFolder(share.key.split("/").slice(1).join("/"));
     else if (share.kind === "note" || share.kind === "notebook") onOpenNotes();
-    else if (share.kind === "calendar") onOpenCalendar();
     else setOpenFiles((current) => (current === share.key ? null : share.key));
   }
   return (
@@ -123,7 +121,6 @@ export default function SharedView({ api, onOpenProject, onOpenTodoFolder, onOpe
         if (editing.kind === "project") url = `/api/projects/${id}`;
         else if (editing.kind === "todo-folder") { url = `/api/todos/folders/${id}/sharing`; method = "PUT"; }
         else if (editing.kind === "files-folder") { url = `/api/projects/${encodeURIComponent(editing.projectId)}/files/folders/${encodeURIComponent(editing.folder)}/sharing`; method = "PUT"; }
-        else if (editing.kind === "calendar") url = `/api/calendar/subscriptions/${id}`;
         else url = `/api/notes/${editing.kind === "notebook" ? "notebooks/" : ""}${id}`;
         await api(url, { method, body: JSON.stringify({ sharing }) });
         await load();

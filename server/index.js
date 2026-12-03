@@ -34,7 +34,7 @@ import { InputGate, draftAfterInput } from "./input-gate.js";
 import { resolveModules, sanitizeModules, migratedModules, applyModuleRoles, sanitizeModuleRoles } from "./app-modules.js";
 import { LoginAttempts } from "./login-attempts.js";
 import { PluginService } from "./plugin-service.js";
-import { pluginFrameRoute, pluginRoutes } from "./plugin-routes.js";
+import { legacyPluginRoutes, pluginFrameRoute, pluginRoutes } from "./plugin-routes.js";
 import { cleanAllowedWidgets } from "../shared/home-widgets.js";
 import { claudeSignInKeys, engineSetupPending } from "./engine-setup.js";
 import { agentsStatus, remoteStatus, reachableLanAddresses, systemStatus, findBinary } from "./setup-status.js";
@@ -99,7 +99,6 @@ import { EnableBankingService } from "./enable-banking.js";
 import { agentStatus, withSubagents, paneAgentState } from "./agent-status.js";
 import { newestBinary } from "./command-path.js";
 import { ROOT_FOLDER, TodoService } from "./todo-service.js";
-import { CalendarService, generateICal } from "./calendar-service.js";
 import { TextCorrector } from "./text-corrector.js";
 import { ProfileService } from "./profile-service.js";
 import { AVATAR_MAX_BYTES, ProfileAvatarService } from "./profile-avatar.js";
@@ -394,6 +393,8 @@ const plugins = new PluginService({
   noyauApi: (caller) => (method, apiPath, body) => pluginLoopback(caller, method, apiPath, body),
   notify: (profileId, entry) => reminders.notify(profileId, entry),
   adminIds: () => profileService.list().filter((profile) => profileService.isAdmin(profile.id) && profileService.isActive(profile.id)).map((profile) => profile.id),
+  // Called only after startup (legacy data import on reinstall), once profileService exists.
+  primaryProfileId: () => profileService.primaryId(),
 });
 await plugins.load();
 for (const problem of plugins.problems) console.warn(`Plugin ignoré (${problem.dir}) : ${problem.error}`);
@@ -527,7 +528,6 @@ const agentArchiveService = new AgentArchiveService({ file: path.join(dataDir, "
 const boardService = new BoardService({ file: path.join(dataDir, "todo-boards.json") });
 const trackingService = new TrackingService({ dir: path.join(dataDir, "tracking") });
 const todoSeenService = new TodoSeenService({ file: path.join(dataDir, "todo-seen.json") });
-const calendarService = new CalendarService({ storagePath: path.join(dataDir, "calendar-subscriptions.json"), isActive: (id) => profileService.isActive(id) });
 // Flux vocaux : réponse SSE -> compte qui écoute.
 const voiceClients = new Map();
 // Un seul micro pour la machine : il sert un compte à la fois, qui ne voit et ne pilote que ses agents et projets.
@@ -3026,6 +3026,8 @@ function profileModules(request) {
   return { ...applyModuleRoles(resolveModules(featureStore.get("modules")), featureStore.get("moduleRoles"), admin), ...plugins.legacyFlags({ admin }) };
 }
 
+// Former module paths (/api/calendar/…) now answered by the catalogue plugin (TODO remove after store review 0.285).
+app.use("/api", legacyPluginRoutes({ service: plugins, isAdmin: isAdminRequest }));
 app.use("/api/plugins", pluginRoutes({ service: plugins, isAdmin: isAdminRequest, audit: (request, action, targetId, details) => adminAudit.record({ actorId: request.profile.id, action, targetId, details }) }));
 
 function loopbackApi(request) {
@@ -4841,90 +4843,6 @@ app.delete("/api/todos/columns/:id", async (request, response, next) => {
   }
 });
 
-app.get("/api/calendar/events", async (request, response, next) => {
-  try {
-    const view = await todosView(request.profile);
-    const result = await calendarService.getAllEvents({
-      profileId: request.profile.id,
-      primaryId: primaryProfileId,
-      todos: view.todos,
-    });
-    response.json(result);
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.get("/api/calendar/subscriptions", async (request, response, next) => {
-  try {
-    const visible = await calendarService.listSubscriptions(request.profile.id, primaryProfileId);
-    const subscriptions = visible.map((sub) => { const owner = (sub.profileId || primaryProfileId) === request.profile.id; const { url, sharing, ...rest } = sub; return { ...rest, ...(owner ? { url, sharing } : {}), owner }; });
-    response.json({ subscriptions });
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.post("/api/calendar/subscriptions", async (request, response, next) => {
-  try {
-    const created = await calendarService.addSubscription({
-      name: request.body?.name,
-      url: request.body?.url,
-      color: request.body?.color,
-      profileId: request.profile.id,
-    });
-    response.status(201).json(created);
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.patch("/api/calendar/subscriptions/:id", async (request, response, next) => {
-  try {
-    const sub = (await calendarService.loadSubscriptions()).find((item) => item.id === request.params.id);
-    const owner = sub && (sub.profileId || primaryProfileId) === request.profile.id;
-    const access = sub && accessLevel({ ownerId: sub.profileId || primaryProfileId, sharing: sub.sharing }, request.profile.id);
-    const seen = Boolean(access) && profileService.isActive(sub?.profileId || primaryProfileId);
-    if (!owner && (access !== "write" || !seen)) throw refusal(seen, "Ce calendrier est partagé avec toi en lecture seule.", "Abonnement calendrier introuvable.");
-    const input = { ...(request.body || {}) };
-    if (!owner && (input.sharing !== undefined || input.url !== undefined)) throw Object.assign(new Error("Seul le propriétaire peut partager ou modifier l’adresse du calendrier."), { statusCode: 403 });
-    if (input.sharing !== undefined) input.sharing = normalizeSharing(input.sharing, { ownerId: request.profile.id, knownProfile: (id) => Boolean(profileService.get(id)) });
-    const updated = await calendarService.updateSubscription(request.params.id, input);
-    if (!owner) { const { url, sharing, ...visible } = updated; return response.json(visible); }
-    response.json(updated);
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.delete("/api/calendar/subscriptions/:id", async (request, response, next) => {
-  try {
-    const sub = (await calendarService.loadSubscriptions()).find((item) => item.id === request.params.id);
-    if (!sub || (sub.profileId || primaryProfileId) !== request.profile.id) {
-      const seen = Boolean(sub && accessLevel({ ownerId: sub.profileId || primaryProfileId, sharing: sub.sharing }, request.profile.id)) && profileService.isActive(sub.profileId || primaryProfileId);
-      throw refusal(seen, "Seul le propriétaire peut supprimer ce calendrier.", "Abonnement calendrier introuvable.");
-    }
-    await calendarService.removeSubscription(request.params.id);
-    response.json({ success: true });
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.get("/api/calendar/export.ics", async (request, response, next) => {
-  try {
-    const view = await todosView(request.profile);
-    const ical = generateICal(view.todos, {
-      calendarName: `Noyau Todos (${request.profile.name || "Personnel"})`,
-    });
-    response.setHeader("Content-Type", "text/calendar; charset=utf-8");
-    response.setHeader("Content-Disposition", 'attachment; filename="noyau-todos.ics"');
-    response.send(ical);
-  } catch (error) {
-    next(error);
-  }
-});
-
 app.get("/api/mobile/noyau.apk", async (_request, response, next) => {
   try {
     const candidates = [
@@ -6508,18 +6426,10 @@ async function adminShareList() {
 
 // Vue globale : chaque utilisateur ne reçoit ensuite que ses propres partages.
 async function adminAllShares() {
-  const calendars = (await calendarService.loadSubscriptions()).filter((sub) => isShared(sub.sharing)).map((sub) => ({ kind: "calendar", key: sub.id, ownerId: sub.profileId || primaryProfileId, projectId: null, label: sub.name, mode: sub.sharing.mode, users: sub.sharing.mode === "everyone" ? [{ id: "*", access: sub.sharing.access || "write" }] : sub.sharing.users, excluded: sub.sharing.excluded || [] }));
-  return [...await adminShareList(), ...listNoteShares({ notes: Object.values(notes.notes.all()), notebooks: Object.values(notes.notebooks.all()) }), ...calendars];
+  return [...await adminShareList(), ...listNoteShares({ notes: Object.values(notes.notes.all()), notebooks: Object.values(notes.notebooks.all()) })];
 }
 
 async function adminRevokeShare({ kind, key, userId }) {
-  if (kind === "calendar") {
-    const sub = (await calendarService.loadSubscriptions()).find((item) => item.id === key);
-    const sharing = sub && withoutUser(sub.sharing, userId);
-    if (!sharing) return false;
-    await calendarService.updateSubscription(key, { sharing });
-    return true;
-  }
   if (kind === "note" || kind === "notebook") {
     const store = kind === "note" ? notes.notes : notes.notebooks;
     const item = store.get(key);
@@ -6639,7 +6549,6 @@ app.get("/api/shareable", async (request, response, next) => {
     for (const folder of view.folders) if (folder.id !== ROOT_FOLDER && !folder.ownerProfileId) items.push({ kind: "todo-folder", key: `todo:${owner}/${folder.id}`, folder: folder.id, label: folder.name, sharing: folder.sharing });
     for (const note of Object.values(notes.notes.all())) if (note.ownerId === owner && !note.trashedAt) items.push({ kind: "note", key: note.id, label: note.title || note.id, sharing: note.sharing });
     for (const notebook of Object.values(notes.notebooks.all())) if (notebook.ownerId === owner && !notebook.personal && !notebook.projectId) items.push({ kind: "notebook", key: notebook.id, label: notebook.name, sharing: notebook.sharing });
-    for (const sub of await calendarService.loadSubscriptions()) if ((sub.profileId || primaryProfileId) === owner) items.push({ kind: "calendar", key: sub.id, label: sub.name, sharing: sub.sharing });
     response.json({ items });
   } catch (error) { next(error); }
 });
@@ -6666,10 +6575,6 @@ app.post("/api/shares/leave", async (request, response, next) => {
       const project = projects.get(key);
       const sharing = leaveSharing(project?.sharing, request.profile.id);
       if (sharing) await projects.set(key, { ...project, sharing, shared: sharing.mode !== "private", updatedAt: new Date().toISOString() });
-    } else if (kind === "calendar") {
-      const sub = (await calendarService.loadSubscriptions()).find((item) => item.id === key);
-      const sharing = leaveSharing(sub?.sharing, request.profile.id);
-      if (sharing) await calendarService.updateSubscription(key, { sharing });
     } else if (kind === "note" || kind === "notebook") {
       const noteStore = kind === "note" ? notes.notes : notes.notebooks;
       const item = noteStore.get(key);
@@ -9630,6 +9535,8 @@ frontDoor.listen(port, host, () => {
   console.log(`Noyau actif: ${secureServer ? "https" : "http"}://localhost:${port}`);
   for (const address of addresses) console.log(`Réseau/VPN: ${secureServer ? "https" : "http"}://${address}:${port}`);
   syncWifiDiscovery();
+  // Former modules that left the core come back from the signed catalogue, in the background; a failure shows the admin banner.
+  setTimeout(() => { void plugins.reinstallPending().catch((error) => console.warn(`Réinstallation des plugins : ${error.message}`)); }, 5000).unref();
 });
 
 if (secureServer) {

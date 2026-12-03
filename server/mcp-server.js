@@ -256,21 +256,6 @@ export const TOOLS = [
     },
   },
   {
-    name: "calendar",
-    title: "Calendrier",
-    description: "Événements et tâches datées sur les N prochains jours (défaut 7).",
-    inputSchema: obj({ days: { type: "integer", minimum: 1, maximum: 90 } }),
-    annotations: { readOnlyHint: true },
-    async run(api, args, ctx) {
-      const { events = [], todos = [] } = await api("GET", "/api/calendar/events");
-      const start = ctx.now() - 86400000 / 2;
-      const end = ctx.now() + (args.days || 7) * 86400000;
-      const inRange = (item) => { const t = Date.parse(item.start); return Number.isFinite(t) && t >= start && t <= end; };
-      const pick = (item) => ({ title: item.title, start: item.start, end: item.end ?? null, allDay: Boolean(item.allDay), location: item.location ?? null, type: item.type ?? "event" });
-      return [...events.filter(inRange), ...todos.filter(inRange)].map(pick).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
-    },
-  },
-  {
     name: "notes_search",
     title: "Chercher dans les notes du projet",
     description: "Notes Markdown des carnets de projet (les notes personnelles restent invisibles aux agents). query : mots, \"expression\", tag:x, -exclu. Sans query : les plus récentes.",
@@ -403,7 +388,8 @@ export function createMcpService({ version, now = () => Date.now(), tools = TOOL
   async function handle(message, { api, callerName, scope = "full", admin = true, profileId = null }) {
     if (!message || message.jsonrpc !== "2.0" || typeof message.method !== "string") return rpcError(message?.id, -32600, "Invalid Request");
     const isNotification = message.id === undefined;
-    const { id, method, params = {} } = message;
+    const { id, method } = message;
+    let params = message.params ?? {};
     if (isNotification) return null;
     switch (method) {
       case "initialize": {
@@ -423,6 +409,9 @@ export function createMcpService({ version, now = () => Date.now(), tools = TOOL
         return rpcResult(id, { tools: [...own, ...extra, ...(await runnerTools(api, scope))] });
       }
       case "tools/call": {
+        // A former built-in tool now brought by a catalogue plugin keeps answering under its old name (TODO remove after store review 0.285).
+        const alias = !byName.has(params.name) && pluginTools?.toolAlias?.(String(params.name || ""));
+        if (alias) params = { ...params, name: alias };
         const tool = byName.get(params.name);
         if (!tool && pluginTools && /^p_[a-z0-9_]+__/.test(String(params.name || ""))) {
           if (!allowedScope(scope, "agents")) return rpcResult(id, { content: [{ type: "text", text: "Ce jeton n'a pas la portée nécessaire pour cet outil." }], isError: true });

@@ -43,8 +43,11 @@ async function mockNative(page, { cached = false, connected = false, biometric =
       const now = new Date(); const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
       const tasks = { todos: [{ id: "todo-demo-123456", text: "Tâche sauvegardée localement", status: "todo", dueDate: today }], folders: [], columns: [] };
       localStorage.setItem(`noyau-cache-${origin}:owner:todos`, JSON.stringify({ value: tasks, at: Date.now() }));
-      const calendar = { events: [{ uid: "event-demo", title: "Rendez-vous sauvegardé", start: today, end: today, allDay: true }], subscriptions: [] };
-      localStorage.setItem(`noyau-cache-${origin}:owner:calendar`, JSON.stringify({ value: calendar, at: Date.now() }));
+      // Last plugin list seen online: the calendar plugin declares its page usable offline.
+      const contributions = { plugins: [{ id: "noyau-calendar", name: "Calendrier", version: "2.0.0", kind: "community", verified: true, permissions: [], views: [{ id: "calendar", title: "Calendrier", kind: "frame", nav: "sidebar", icon: "calendar", aliases: ["calendar"] }], widgets: [], commands: [], slashCommands: [], offline: { views: ["calendar"], actions: [], collections: [] } }] };
+      const open = indexedDB.open("noyau-offline", 1);
+      open.onupgradeneeded = () => open.result.createObjectStore("kv");
+      open.onsuccess = () => { const tx = open.result.transaction("kv", "readwrite"); tx.objectStore("kv").put(contributions, `${origin}:owner|snap|plugins:contributions`); tx.oncomplete = () => open.result.close(); };
     }
   }, { cached, connected, biometric, slowSession });
   await page.route("**/native-home.json", (route) => route.fulfill({ json: { homeUrl: "https://home.example:4242", hasCertificate: true } }));
@@ -70,13 +73,13 @@ test("fresh iPhone opens an offline home instead of Courses, then each saved mod
   await expect(page.locator(".groceries-app, .gr-loading")).toHaveCount(0);
   await expect(tile(page, "groceries")).toBeVisible(); await expect(page.locator(".ny-offline-pending-row")).toHaveCount(0);
   await tile(page, "todos").click(); await expect(page.getByText(/Aucune tâche synchronisée sur cet appareil/)).toBeVisible();
-  await backHome(page).click(); await tile(page, "calendar").click(); await expect(page.getByRole("heading", { name: "Calendrier" })).toBeVisible();
+  await backHome(page).click(); await expect(page.locator('.ny-offline-tile[data-view^="plugin:"]')).toHaveCount(0);
 });
 
-test("saved tasks and calendar events survive offline reload without losing the cache", async ({ page }) => {
+test("saved tasks and offline plugin pages survive offline reload without losing the cache", async ({ page }) => {
   await page.setViewportSize({ width: 393, height: 852 }); await mockNative(page, { cached: true }); await openApp(page);
   await expect(home(page)).toBeVisible(); await expect(tile(page, "todos")).toContainText("1 tâche ouverte · 1 pour aujourd'hui");
-  await expect(tile(page, "calendar")).toContainText("1 évènement aujourd'hui"); await expect(page.getByText(/Hors ligne · dernière synchro/)).toBeVisible();
+  await expect(tile(page, "plugin:noyau-calendar/calendar")).toContainText("Ouvrable sur cet appareil"); await expect(page.getByText(/Hors ligne · dernière synchro/)).toBeVisible();
   await expect(page.getByText(/Hors ligne · dernière synchro \d{2}:\d{2}/)).toBeVisible();
   await tile(page, "todos").click(); await page.getByRole("button", { name: /Toutes les tâches/ }).click();
   await expect(page.getByText("Tâche sauvegardée localement").first()).toBeVisible();
@@ -86,9 +89,10 @@ test("saved tasks and calendar events survive offline reload without losing the 
   await expect(page.getByText("Tâche ajoutée hors ligne").first()).toBeVisible(); await expect(page.locator(".todo-app .error, .todo-error")).toHaveCount(0);
   await backHome(page).click(); await expect(page.locator(".ny-offline-pending-row")).toHaveCount(1); await expect(page.locator(".ny-offline-pending-row")).toContainText("Tâche ajoutée");
   await expect(page.getByText("Modifiables ici, envoyés automatiquement à la reconnexion. En cas de modification concurrente, les deux versions sont gardées.")).toBeVisible();
-  await tile(page, "calendar").click();
-  await expect(page.getByRole("heading", { name: "Calendrier" })).toBeVisible(); await expect(page.getByText("Rendez-vous sauvegardé").first()).toBeVisible();
-  await page.reload(); if (await home(page).isVisible().catch(() => false)) await tile(page, "todos").click(); else { await backHome(page).click(); await tile(page, "todos").click(); }
+  await tile(page, "plugin:noyau-calendar/calendar").click();
+  await expect(page.locator('[data-plugin-view="plugin:noyau-calendar/calendar"]')).toBeVisible(); await expect(page.locator(".ny-offline-bar-text")).toContainText("Calendrier");
+  await page.reload(); await expect(home(page).or(backHome(page))).toBeVisible();
+  if (await home(page).isVisible()) await tile(page, "todos").click(); else { await backHome(page).click(); await tile(page, "todos").click(); }
   if (await page.getByRole("button", { name: /Toutes les tâches/ }).isVisible()) await page.getByRole("button", { name: /Toutes les tâches/ }).click(); await expect(page.getByText("Tâche sauvegardée localement").first()).toBeVisible();
   await expect(page.getByText("Tâche ajoutée hors ligne").first()).toBeVisible();
 });

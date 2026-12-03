@@ -42,3 +42,11 @@
   .nyplug-frame { min-height: 60vh; }
   .nyplug-catalog li { flex-wrap: wrap; }
 }
+.nyplug-reinstall { display: flex; align-items: center; gap: var(--ny-space-3); margin: var(--ny-space-2) var(--ny-space-4) 0; padding: var(--ny-space-2) var(--ny-space-3); border-radius: var(--ny-radius-md); background: var(--ny-warning-surface); color: var(--ny-state-waiting); }
+.nyplug-reinstall > span { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.nyplug-reinstall strong { color: var(--ny-text); font-size: var(--ny-text-sm); overflow-wrap: anywhere; }
+.nyplug-reinstall small { color: var(--ny-text-muted); font-size: var(--ny-text-xs); overflow-wrap: anywhere; }
+.nyplug-reinstall-button { flex: none; min-height: 36px; padding: 0 var(--ny-space-3); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-surface); color: var(--ny-text); font: inherit; font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); cursor: pointer; }
+.nyplug-reinstall-button:hover:not(:disabled) { background: var(--ny-surface-hover); }
+.nyplug-reinstall-button:disabled { opacity: .6; cursor: progress; }
+@media (max-width: 640px) { .nyplug-reinstall { flex-wrap: wrap; } .nyplug-reinstall-button { width: 100%; min-height: 44px; } }
