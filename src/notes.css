@@ -103,9 +103,9 @@
 .nyn-title { min-width: 0; text-overflow: ellipsis; }
 .nyn-title:focus { text-overflow: clip; }
 /* Tableau ou bloc de code plus large que l'écran : fondu au bord tant qu'il reste à voir de ce côté. */
-.nyn-markdown .nyn-more-right { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
-.nyn-markdown .nyn-more-left { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); }
-.nyn-markdown .nyn-more-left.nyn-more-right { -webkit-mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); }
+.nyn-markdown .nyn-more-right { -webkit-mask-image: linear-gradient(to right, black calc(100% - 40px), transparent); mask-image: linear-gradient(to right, black calc(100% - 40px), transparent); }
+.nyn-markdown .nyn-more-left { -webkit-mask-image: linear-gradient(to left, black calc(100% - 40px), transparent); mask-image: linear-gradient(to left, black calc(100% - 40px), transparent); }
+.nyn-markdown .nyn-more-left.nyn-more-right { -webkit-mask-image: linear-gradient(to right, transparent, black 40px, black calc(100% - 40px), transparent); mask-image: linear-gradient(to right, transparent, black 40px, black calc(100% - 40px), transparent); }
 .nyn-fields { display: flex; flex-wrap: wrap; gap: var(--ny-space-2) var(--ny-space-4); margin: var(--ny-space-2) 0 var(--ny-space-4); color: var(--ny-text-faint); }
 .nyn-fields label { display: flex; align-items: center; gap: var(--ny-space-1); min-width: 0; }
 .nyn-fields input, .nyn-fields select { min-height: 26px; padding: 0 var(--ny-space-1); border: 1px solid transparent; border-radius: var(--ny-radius-sm); background: transparent; color: var(--ny-text-muted) !important; font-size: var(--ny-text-xs) !important; width: 22ch; }
@@ -170,7 +170,7 @@
 .nyn-attachment-failed { color: var(--ny-state-waiting); border-style: dashed; }
 .nyn-lightbox { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: var(--ny-space-6); background: rgb(0 0 0 / .82); cursor: zoom-out; }
 .nyn-lightbox img { max-width: 100%; max-height: 100%; border-radius: var(--ny-radius-md); object-fit: contain; }
-.nyn-lightbox button { position: absolute; top: calc(var(--ny-space-4) + var(--ny-safe-top, 0px)); right: var(--ny-space-4); display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: rgb(255 255 255 / .14); color: #fff; cursor: pointer; }
+.nyn-lightbox button { position: absolute; top: calc(var(--ny-space-4) + var(--ny-safe-top, 0px)); right: var(--ny-space-4); display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: rgb(255 255 255 / .14); color: white; cursor: pointer; }
 .nyn-markdown table { border-collapse: collapse; display: block; max-width: 100%; overflow-x: auto; }
 .nyn-markdown :is(td, th) { min-width: 7em; overflow-wrap: normal; word-break: normal; }
 .nyn-markdown :is(th, td) { padding: 4px var(--ny-space-3); border: 1px solid var(--ny-border-subtle); text-align: left; }
@@ -322,14 +322,14 @@ body:has(.nyn-phone .nyn-rich:focus-within) .ny-dock { visibility: hidden; }
 @property --nyn-fl { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --nyn-fr { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @keyframes nyn-edge { 0% { --nyn-fl: 0px; --nyn-fr: 40px; } 8% { --nyn-fl: 40px; } 92% { --nyn-fr: 40px; } 100% { --nyn-fl: 40px; --nyn-fr: 0px; } }
-.nyn-rich-doc .tableWrapper, .nyn-rich-doc pre { -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--nyn-fl), #000 calc(100% - var(--nyn-fr)), transparent); mask-image: linear-gradient(to right, transparent, #000 var(--nyn-fl), #000 calc(100% - var(--nyn-fr)), transparent); animation: nyn-edge linear both; animation-timeline: scroll(self inline); }
+.nyn-rich-doc .tableWrapper, .nyn-rich-doc pre { -webkit-mask-image: linear-gradient(to right, transparent, black var(--nyn-fl), black calc(100% - var(--nyn-fr)), transparent); mask-image: linear-gradient(to right, transparent, black var(--nyn-fl), black calc(100% - var(--nyn-fr)), transparent); animation: nyn-edge linear both; animation-timeline: scroll(self inline); }
 
 /* Barre de mise en forme : fondu au bord qui cache encore des boutons. */
-.nyn-rtoolbar { -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--nyn-fl), #000 calc(100% - var(--nyn-fr)), transparent); mask-image: linear-gradient(to right, transparent, #000 var(--nyn-fl), #000 calc(100% - var(--nyn-fr)), transparent); animation: nyn-edge linear both; animation-timeline: scroll(self inline); }
+.nyn-rtoolbar { -webkit-mask-image: linear-gradient(to right, transparent, black var(--nyn-fl), black calc(100% - var(--nyn-fr)), transparent); mask-image: linear-gradient(to right, transparent, black var(--nyn-fl), black calc(100% - var(--nyn-fr)), transparent); animation: nyn-edge linear both; animation-timeline: scroll(self inline); }
 .nyn-rtoolbar > .nyn-toolbar-sep { flex: none; }
 /* Corbeille lisible dès le début du glissement, couleur pleine au seuil. */
 .nyn-items .ny-swipe-tone-danger { background: color-mix(in srgb, var(--ny-state-error) 14%, var(--ny-surface-raised)); color: var(--ny-state-error); }
-.nyn-items .ny-swipe[data-armed] .ny-swipe-tone-danger { background: var(--ny-state-error); color: #fff; }
+.nyn-items .ny-swipe[data-armed] .ny-swipe-tone-danger { background: var(--ny-state-error); color: white; }
 
 /* Téléphone : cibles tactiles de 40 px ; les filtres gardent leur pastille compacte, la zone sensible est élargie. */
 @media (max-width: 759px) {

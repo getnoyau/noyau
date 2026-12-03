@@ -12,7 +12,7 @@
 .project-chat-bubble { padding: 9px 12px; border-radius: 14px; border: 1px solid var(--line); line-height: 1.45; overflow-wrap: anywhere; white-space: pre-wrap; }
 .project-chat-message.assistant .project-chat-bubble { white-space: normal; }
 .project-chat-message.user .project-chat-bubble { background: color-mix(in srgb, var(--green) 16%, transparent); border-color: color-mix(in srgb, var(--green) 40%, transparent); }
-.project-chat-message.error .project-chat-bubble { border-color: #d9534f; color: #d9534f; }
+.project-chat-message.error .project-chat-bubble { border-color: var(--ny-state-error); color: var(--ny-state-error); }
 .project-chat-message.pending .project-chat-bubble { color: var(--muted); font-style: italic; }
 .project-chat-bubble p { margin: 0 0 6px; }
 .project-chat-bubble p:last-child { margin-bottom: 0; }
@@ -35,11 +35,11 @@
 .project-team { display: flex; flex-direction: column; gap: 5px; padding: 10px 0; border-top: 1px solid var(--line); }
 .project-team:first-of-type { border-top: 0; }
 .project-team-head { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
-.project-team-head b.bad { color: #d9534f; font-size: 12px; }
+.project-team-head b.bad { color: var(--ny-state-error); font-size: 12px; }
 .project-team small { color: var(--muted); font-size: 12px; }
 .project-team-bar { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--muted) 25%, transparent); overflow: hidden; }
 .project-team-bar i { display: block; height: 100%; background: var(--green); }
-.project-team.capped .project-team-bar i { background: #d9534f; }
+.project-team.capped .project-team-bar i { background: var(--ny-state-error); }
 .project-team-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .project-team-actions input { width: 64px; height: 30px; padding: 0 8px; background: var(--c-090d0b); border: 1px solid var(--c-2b332e); color: var(--text); border-radius: 6px; }
 /* Lancement d'équipe: étapes, rôles à glisser, cartes d'agents. */
@@ -51,7 +51,7 @@
 .team-project .agent-icon.small { width: 22px; height: 22px; border-radius: 50%; font-size: 9px; }
 .team-project.on { border-color: var(--green); background: color-mix(in srgb, var(--green) 12%, transparent); }
 .team-roles { display: flex; flex-wrap: wrap; gap: 6px; }
-.team-role { padding: 5px 11px; border: 1px dashed var(--c-343b36, #343b36); border-radius: 999px; background: transparent; color: var(--text); font-size: 12.5px; cursor: grab; }
+.team-role { padding: 5px 11px; border: 1px dashed var(--c-343b36); border-radius: 999px; background: transparent; color: var(--text); font-size: 12.5px; cursor: grab; }
 .team-role:hover:not(:disabled) { border-color: var(--green); color: var(--green); }
 .team-role:disabled { opacity: .4; cursor: not-allowed; }
 .team-role.free { color: var(--muted); }
@@ -61,13 +61,13 @@
 .team-board > p { margin: 0; color: var(--muted); font-size: 13px; }
 .team-slot { height: 6px; border-radius: 3px; transition: height .1s ease, background .1s ease; }
 .team-slot.over { height: 26px; background: color-mix(in srgb, var(--green) 18%, transparent); outline: 1px dashed var(--green); }
-.team-card { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto auto; grid-template-areas: "grip name engines remove" "grip task task task"; gap: 4px 8px; align-items: center; padding: 8px 8px 8px 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel, #111512); cursor: grab; }
+.team-card { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto auto; grid-template-areas: "grip name engines remove" "grip task task task"; gap: 4px 8px; align-items: center; padding: 8px 8px 8px 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--ny-surface); cursor: grab; }
 .team-card:active { cursor: grabbing; }
 .team-card-grip { grid-area: grip; color: var(--muted); font-size: 14px; align-self: center; }
 .team-card-name { grid-area: name; font-weight: 600; }
 .team-card-task { grid-area: task; font-size: 12.5px; }
 .team-card input { margin: 0 !important; height: 30px; padding: 0 8px; background: transparent; border: 1px solid transparent; border-radius: 6px; color: var(--text); font-family: inherit; }
-.team-card input:hover, .team-card input:focus { border-color: var(--line); outline: none; background: var(--c-090d0b, #090d0b); }
+.team-card input:hover, .team-card input:focus { border-color: var(--line); outline: none; background: var(--c-090d0b); }
 .team-card-remove { grid-area: remove; width: 26px; height: 26px; padding: 0; }
 .team-engines { grid-area: engines; display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; }
 .team-engines button { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 1px solid transparent; border-radius: var(--ny-radius-sm, 6px); background: transparent; cursor: pointer; }
@@ -96,7 +96,7 @@
 }
 /* Choix agent ou équipe depuis le + de la barre latérale. */
 .sidebar-new { position: relative; }
-.sidebar-new-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; width: 220px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel, #111512); box-shadow: 0 12px 30px #0008; display: grid; gap: 2px; }
+.sidebar-new-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; width: 220px; padding: 4px; border: 1px solid var(--ny-border); border-radius: 10px; background: var(--ny-surface); box-shadow: var(--ny-shadow-pop); display: grid; gap: 2px; }
 .sidebar-new-menu button { display: grid !important; grid-template-columns: 22px 1fr; gap: 2px 8px; align-items: center; width: 100%; height: auto !important; padding: 8px !important; border: 0; border-radius: 7px; background: transparent; color: var(--text) !important; text-align: left; cursor: pointer; }
 .sidebar-new-menu button:hover { background: var(--c-171c19); }
 .sidebar-new-menu strong { font-size: 13px; }

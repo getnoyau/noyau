@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const MAX_HEX_COLORS = 1947;
+const MAX_HEX_COLORS = 1673;
 
 const isThemeOrToken = (rel) =>
   rel === "src/design/tokens.css" ||
