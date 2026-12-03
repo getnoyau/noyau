@@ -122,6 +122,29 @@
 .nymy-list strong em { margin-left: var(--ny-space-2); padding: 1px var(--ny-space-2); border-radius: var(--ny-radius-pill); background: var(--ny-accent-soft); color: var(--ny-accent); font-style: normal; font-size: var(--ny-text-2xs); font-weight: var(--ny-weight-medium); }
 .nymy-list small { color: var(--ny-text-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 759px) { .nymy-list li { padding: var(--ny-space-2) var(--ny-space-3); } }
+/* Accès des plugins (jetons d'appareils) */
+.nyplugdev { display: grid; gap: var(--ny-space-2); padding: var(--ny-space-3) 0; border-bottom: 1px solid var(--ny-border-subtle); }
+.nyplugdev:first-child { padding-top: 0; }
+.nyplugdev:last-child { border-bottom: 0; padding-bottom: 0; }
+.nyplugdev-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-3); min-height: 44px; }
+.nyplugdev-head > span { min-width: 0; display: grid; gap: 2px; }
+.nyplugdev-head strong { font-weight: var(--ny-weight-medium); }
+.nyplugdev-head small, .nyplugdev-token small { color: var(--ny-text-faint); }
+.nyplugdev-form, .nyplugdev-token { display: grid; gap: var(--ny-space-2); padding: var(--ny-space-3) var(--ny-space-4); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-lg); background: var(--ny-canvas); }
+.nyplugdev-form label { font-size: var(--ny-text-sm); color: var(--ny-text-muted); }
+.nyplugdev-form input { min-height: 44px; }
+.nyplugdev-token code { display: block; padding: var(--ny-space-2) var(--ny-space-3); border-radius: var(--ny-radius-md); background: var(--ny-surface); font-family: var(--ny-font-mono, ui-monospace, monospace); font-size: var(--ny-text-sm); overflow-wrap: anywhere; user-select: all; }
+.nyplugdev-token small { overflow-wrap: anywhere; }
+.nyplugdev-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--ny-space-2); }
+/* The settings page pushes every button right and stretches it on phones; this section lays out its own. */
+.settings-page .settings-list .nyplugdev.nyplugdev button { width: auto; margin: 0; flex: none; }
+@media (max-width: 759px) {
+  .nyplugdev-form, .nyplugdev-token { padding: var(--ny-space-3); }
+  .nyplugdev-head { flex-wrap: wrap; }
+  .settings-page .settings-list .nyplugdev.nyplugdev :is(.nyplugdev-head, .nyplugdev-actions) > button { flex: 1 1 0; min-height: 44px; }
+  .settings-page .settings-list .nyplugdev.nyplugdev .nyplugdev-head > button { flex-basis: 100%; }
+  .settings-page .settings-list .nyplugdev.nyplugdev .nymy-list li > button { min-height: 40px; }
+}
 
 /* Supprimer mon compte : ligne de réglage, puis confirmation dans la même carte (motif de « Appareils connectés »). */
 .settings-page .settings-list > article.nydel-head.open { border-bottom: 0; }

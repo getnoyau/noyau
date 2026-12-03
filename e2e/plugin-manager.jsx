@@ -5,10 +5,14 @@ import PluginManager from "../src/plugin-manager.jsx";
 import { moduleEnabled, setModules, useModules } from "../src/app-modules.js";
 import { permissionInfo } from "../shared/plugin-manifest.js";
 import "../src/styles.css";
+import "../src/design/theme-neutral.css";
+import "../src/design/theme-light.css";
+import "../src/design/themes.css";
 import "../src/design/tokens.css";
 import "../src/design/shell.css";
 import "../src/design/settings.css";
 import "../src/admin-center.css";
+import "../src/design/touch.css";
 
 // Serveur simulé : les trois plugins intégrés, Calendrier actif, Courses et Budget coupés (nouvelle installation).
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="5" width="18" height="16" rx="2"/></svg>';
@@ -16,7 +20,7 @@ const plugin = (id, name, module, permissions, enabled) => ({ id, name, module, 
 let plugins = [
   plugin("noyau-budget", "Budget", "budget", ["network:api.enablebanking.com", "notifications"], false),
   plugin("noyau-calendar", "Calendrier", "calendar", ["todos:read", "projects:read"], true),
-  plugin("noyau-groceries", "Courses", "groceries", ["notifications"], false),
+  { ...plugin("noyau-groceries", "Courses", "groceries", ["notifications", "ai:complete"], false), ai: { enabled: true } },
 ];
 window.apiCalls = [];
 const fail = (message) => Object.assign(new Error(message), { status: 422 });
@@ -28,7 +32,7 @@ async function api(url, options = {}) {
   if (url === "/api/config") return { modules: Object.fromEntries(plugins.map((item) => [item.module, item.installed && item.enabled])) };
   const match = url.match(/^\/api\/plugins\/([^/]+)(\/install)?$/);
   const update = (changes) => { plugins = plugins.map((item) => (item.id === match[1] ? { ...item, ...changes } : item)); return { plugin: plugins.find((item) => item.id === match[1]) }; };
-  if (match && method === "PATCH") return update(body);
+  if (match && method === "PATCH") return update("ai" in body ? { ai: { enabled: body.ai } } : body);
   if (match && method === "DELETE") return update({ installed: false, enabled: false });
   if (match?.[2] && method === "POST") {
     const wanted = plugins.find((item) => item.id === match[1]).permissions.map((permission) => permission.id);
@@ -37,6 +41,7 @@ async function api(url, options = {}) {
   }
   return {};
 }
+document.documentElement.dataset.theme = new URLSearchParams(window.location.search).get("theme") === "light" ? "light" : "noyau";
 setModules({ calendar: true, groceries: false, budget: false });
 
 function Nav() {
@@ -46,5 +51,5 @@ function Nav() {
 
 createRoot(document.getElementById("root")).render(<div className="page settings-page" style={{ padding: 24, maxWidth: 880, margin: "0 auto", boxSizing: "border-box" }}>
   <Nav />
-  <div className="nyadm"><PluginManager api={api} /></div>
+  <div className="ny-settings-body"><div className="nyadm"><PluginManager api={api} /></div></div>
 </div>);

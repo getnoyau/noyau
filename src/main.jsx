@@ -84,6 +84,7 @@ import "./appearance.css";
 import "./sharing.css";
 import "./auth-screens.css";
 import { MySessions } from "./my-sessions.jsx";
+import { PluginDeviceAccess } from "./plugin-device-access.jsx";
 import { applyAppearance, currentAppearance } from "./appearance.js";
 import AppearanceSettings from "./appearance-settings.jsx";
 import "./design/shell.css";
@@ -7947,6 +7948,7 @@ function MyAccountSettings({ profile, profileId, isAdmin, onChanged, onOpenAdmin
     <BiometricSettings profileId={profileId} api={api} />
     {!isNative && !demoRequested() && <React.Suspense fallback={null}><ConnectPhone api={api} onPaired={() => setDevicesVersion((value) => value + 1)} /></React.Suspense>}
     <MySessions key={devicesVersion} api={api} />
+    <PluginDeviceAccess api={api} />
     <ExportAccount api={api} demo={demoRequested() || nativeDemoActive()} />
     <DeleteAccount api={api} profile={profile} demo={demoRequested() || nativeDemoActive()} onDeleted={onAccountDeleted} />
   </>;

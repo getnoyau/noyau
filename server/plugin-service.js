@@ -309,7 +309,7 @@ export class PluginService {
       const { views = [], widgets = [], commands = [], slashCommands = [], offline = null } = manifest.contributes;
       const bundled = this.bundled.has(id);
       // Granted permissions travel along: the frame bridge checks them before reading core data on the device.
-      plugins.push({ id, name: manifest.name, version: manifest.version, icon, kind: bundled ? "bundled" : "community", verified: this.verified(id), permissions: bundled ? [] : this.granted(id), views: views.map(({ entry: _entry, ...view }) => view), widgets, commands, slashCommands, ...(offline ? { offline } : {}) });
+      plugins.push({ id, name: manifest.name, version: manifest.version, icon, kind: bundled ? "bundled" : "community", verified: this.verified(id), permissions: bundled ? [] : this.granted(id), views: views.map(({ entry: _entry, ...view }) => view), widgets, commands, slashCommands, ...(offline ? { offline } : {}), ...(!bundled && manifest.contributes.devices && this.granted(id).includes("devices") ? { devices: true } : {}) });
     }
     return { plugins };
   }

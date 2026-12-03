@@ -183,6 +183,9 @@ function PluginRow({ plugin, api, onChanged }) {
           <MenuSelect className="setting-select" value={plugin.availability} onChange={(availability) => patch({ availability })} label={tr("Disponibilité de {0}", tr(plugin.name))} options={availabilityOptions()} />
         </article>
         <article><div><strong>{tr("Permissions accordées")}</strong><Permissions permissions={plugin.permissions} /></div></article>
+        {plugin.ai && <article><div><strong>{tr("IA de Noyau")}</strong><small>{plugin.ai.enabled ? tr("Le plugin peut envoyer du texte au modèle, au nom du compte qui l'utilise.") : tr("Coupée : le plugin reste installé, ses appels à l'IA sont refusés.")}</small></div>
+          <button type="button" role="switch" aria-checked={plugin.ai.enabled} aria-label={tr("IA pour {0}", tr(plugin.name))} disabled={busy} className={`ny-switch${plugin.ai.enabled ? " on" : ""}`} onClick={() => patch({ ai: !plugin.ai.enabled })}><span aria-hidden="true" /></button>
+        </article>}
         {plugin.requests?.length > 0 && <Requests plugin={plugin} url={url} run={run} api={api} />}
         {community && plugin.settings?.length > 0 && <Settings plugin={plugin} url={url} api={api} onSaved={onChanged} />}
         {community && plugin.runtime && <Runtime runtime={plugin.runtime} />}
