@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { purgeProviderHistories } from "./provider-history-purge.js";
 import "./threadpool.js";
 import { setHostExecPolicy } from "./host-exec-guard.js";
 import { httpErrorStatus, logHttpError, publicErrorMessage } from "./http-error.js";
@@ -8265,71 +8266,6 @@ app.delete("/api/sessions/:id/conversation", async (request, response, next) => 
     next(error);
   }
 });
-
-async function purgeProviderHistories() {
-  const home = os.homedir();
-  let count = 0;
-
-  // 1. Claude
-  try {
-    const pDir = path.join(home, ".claude", "projects");
-    const entries = await fs.readdir(pDir, { recursive: true }).catch(() => []);
-    for (const e of entries) {
-      if (e.endsWith(".jsonl")) {
-        await fs.unlink(path.join(pDir, e)).catch(() => {});
-        count += 1;
-      }
-    }
-    await fs.writeFile(path.join(home, ".claude", "history.jsonl"), "").catch(() => {});
-    const sDir = path.join(home, ".claude", "sessions");
-    for (const e of await fs.readdir(sDir).catch(() => [])) {
-      await fs.rm(path.join(sDir, e), { recursive: true, force: true }).catch(() => {});
-      count += 1;
-    }
-  } catch {}
-
-  // 2. Codex
-  try {
-    const cDir = path.join(home, ".codex", "sessions");
-    const entries = await fs.readdir(cDir, { recursive: true }).catch(() => []);
-    for (const e of entries) {
-      if (e.endsWith(".jsonl")) {
-        await fs.unlink(path.join(cDir, e)).catch(() => {});
-        count += 1;
-      }
-    }
-    await fs.writeFile(path.join(home, ".codex", "history.jsonl"), "").catch(() => {});
-    await fs.writeFile(path.join(home, ".codex", "session_index.jsonl"), "").catch(() => {});
-    const codexRoot = path.join(home, ".codex");
-    for (const f of await fs.readdir(codexRoot).catch(() => [])) {
-      if (f.startsWith("thread_history_") || f.startsWith("logs_") || f.startsWith("memories_")) {
-        await fs.rm(path.join(codexRoot, f), { force: true }).catch(() => {});
-        count += 1;
-      }
-    }
-  } catch {}
-
-  // 3. Antigravity
-  try {
-    const agyRoot = path.join(home, ".gemini", "antigravity-cli");
-    const convDir = path.join(agyRoot, "conversations");
-    for (const f of await fs.readdir(convDir).catch(() => [])) {
-      await fs.rm(path.join(convDir, f), { force: true }).catch(() => {});
-      count += 1;
-    }
-    const brainDir = path.join(agyRoot, "brain");
-    for (const b of await fs.readdir(brainDir).catch(() => [])) {
-      await fs.rm(path.join(brainDir, b), { recursive: true, force: true }).catch(() => {});
-      count += 1;
-    }
-    await fs.writeFile(path.join(agyRoot, "history.jsonl"), "").catch(() => {});
-    for (const f of ["conversation_summaries.db", "conversation_summaries.db-shm", "conversation_summaries.db-wal"]) {
-      await fs.rm(path.join(agyRoot, f), { force: true }).catch(() => {});
-    }
-  } catch {}
-
-  return count;
-}
 
 app.post("/api/sessions/clear-history", async (request, response, next) => {
   try {
