@@ -23,36 +23,22 @@ export function Switch({ checked, onChange, label, disabled }) {
   return <button type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled} className={`ny-switch${checked ? " on" : ""}`} onClick={() => onChange(!checked)}><span aria-hidden="true" /></button>;
 }
 
-// SEC-05: how members' agents reach the engines. The Console key mode keeps every owner credential out of their sandbox.
+// SEC-05: how members' agents reach the engines. Shared subscription is the default, like auto-switch, under a permanent warning.
 export const SUBSCRIPTION_SHARE_WARNING = "Partager ton abonnement Claude, Codex ou Antigravity avec d'autres personnes peut enfreindre les conditions d'utilisation d'Anthropic et des autres fournisseurs, qui réservent un abonnement à son titulaire. De plus, tes fichiers d'identifiants restent lisibles depuis la sandbox d'un membre : ses agents et les programmes qu'ils lancent peuvent les copier. L'activer relève de ta seule responsabilité ; tu peux le désactiver à tout moment.";
 const accessOptions = (apiKeyReady) => [
-  { value: "apiKey", label: apiKeyReady ? tr("Clé API Console (recommandé)") : tr("Clé API Console (à configurer)") },
-  { value: "subscription", label: tr("Abonnement partagé") },
+  { value: "subscription", label: tr("Abonnement partagé (recommandé)") },
+  { value: "apiKey", label: apiKeyReady ? tr("Clé API Console") : tr("Clé API Console (à configurer)") },
   { value: "own", label: tr("Compte propre") },
 ];
 const accessName = (mode) => ({ apiKey: tr("Clé API Console"), subscription: tr("Abonnement partagé"), own: tr("Compte propre") })[mode] || mode;
 const accessHelp = (mode) => ({
-  apiKey: tr("Claude passe par un relais local qui ajoute la clé API de l'instance : la clé et tes abonnements restent hors de la sandbox, et l'accès est retiré dès que l'agent s'arrête. Recommandé, sans risque pour tes comptes. Codex et Antigravity : compte propre."),
+  apiKey: tr("Claude passe par un relais local qui ajoute la clé API de l'instance : la clé et tes abonnements restent hors de la sandbox, et l'accès est retiré dès que l'agent s'arrête. Sans risque pour tes comptes, facturé à l'usage. Codex et Antigravity : compte propre."),
   subscription: tr("Les agents utilisent tes abonnements, en lecture seule. Redémarre leurs agents pour appliquer un changement ; les identifiants déjà copiés restent utilisables."),
   own: tr("Rien n'est partagé : chaque membre se connecte avec ses propres comptes dans ses agents."),
 })[mode] || "";
 
 export function SubscriptionShareWarning() {
   return <p className="nyadm-terms" role="note"><AppIcon name="alert" size={15} /><span>{tr(SUBSCRIPTION_SHARE_WARNING)}</span></p>;
-}
-
-// Sharing the subscription is opt-in: it never switches on without the warning being acknowledged.
-function useAccessChoice(apply) {
-  const [pending, setPending] = useState(null);
-  const choose = (mode, current) => { if (mode === current) return; if (mode === "subscription") setPending(mode); else apply(mode); };
-  const dialog = pending && <Modal className="nyadm-share-confirm" role="alertdialog" size="sm" tone="danger" icon="alert" title={tr("Partager ton abonnement")} onClose={() => setPending(null)}
-    actions={[
-      { key: "cancel", label: tr("Annuler"), onClick: () => setPending(null) },
-      { key: "confirm", label: tr("Partager quand même"), variant: "danger", onClick: () => { setPending(null); apply("subscription"); } },
-    ]}>
-    <p>{tr(SUBSCRIPTION_SHARE_WARNING)}</p>
-  </Modal>;
-  return { choose, dialog };
 }
 
 function ApiKeyEditor({ status, busy, onSave, onClear }) {
@@ -215,7 +201,6 @@ function UserRow({ user, self, api, onChanged, onLink, sandbox = false, access =
   const locked = user.primary || self;
   const override = access?.memberAccessOverrides?.[user.id] || "";
   const setAccess = (mode) => run(() => api("/api/admin/settings", { method: "PUT", body: JSON.stringify({ memberAccessOverride: { profileId: user.id, mode: mode || null } }) }));
-  const accessChoice = useAccessChoice(setAccess);
   const effectiveAccess = override || access?.memberAccess || "own";
   const seen = user.activity?.lastSeenAt ? tr("Vu {0}", ago(user.activity.lastSeenAt)) : tr("Jamais connecté");
   const usage = user.usage ? [user.usage.projects === 1 ? tr("1 projet") : tr("{0} projets", user.usage.projects), user.usage.agents === 1 ? tr("1 agent") : tr("{0} agents", user.usage.agents), formatBytes(user.usage.disk?.total || 0, LOCALE, tr)] : [];
@@ -273,9 +258,8 @@ function UserRow({ user, self, api, onChanged, onLink, sandbox = false, access =
         {user.role !== "admin" && <GrantsEditor user={user} busy={busy} sandbox={sandbox} onSave={(change) => patch({ grants: change })} />}
       </article>
       {user.role !== "admin" && access && <article><div><strong>{tr("Accès aux moteurs")}</strong><small>{accessHelp(effectiveAccess)}</small></div>
-        <MenuSelect className="setting-select" value={override} onChange={(mode) => accessChoice.choose(mode, override)} label={tr("Accès aux moteurs de {0}", user.name)} options={[{ value: "", label: tr("Réglage de l'instance : {0}", accessName(access.memberAccess)) }, ...accessOptions(access.apiKey?.configured)]} />
+        <MenuSelect className="setting-select" value={override} onChange={(mode) => mode !== override && setAccess(mode)} label={tr("Accès aux moteurs de {0}", user.name)} options={[{ value: "", label: tr("Réglage de l'instance : {0}", accessName(access.memberAccess)) }, ...accessOptions(access.apiKey?.configured)]} />
         {effectiveAccess === "subscription" && <SubscriptionShareWarning />}
-        {accessChoice.dialog}
       </article>}
       <article className="nyadm-limits-row"><div><strong>{tr("Moteurs et limites")}</strong><small>{limitsSummary(user.limits)}</small></div>
         {user.role === "admin" ? <span className="nyadm-muted">{tr("Pas de limite pour un administrateur.")}</span> : <LimitsEditor user={user} busy={busy} onSave={(limits) => patch({ limits })} />}
@@ -311,8 +295,7 @@ export function AccessPanel({ settings, api, onChanged }) {
     setBusy(true); setError("");
     try { await api("/api/admin/settings", { method: "PUT", body: JSON.stringify(changes) }); await onChanged(); return true; } catch (failure) { setError(failure.message); return false; } finally { setBusy(false); }
   };
-  const mode = settings.memberAccess || "own";
-  const accessChoice = useAccessChoice((memberAccess) => save({ memberAccess }));
+  const mode = settings.memberAccess || "subscription";
   return <section className="panel nyadm-card nyadm-access">
     <header className="nyadm-head"><div><strong>{tr("Connexion et inscriptions")}</strong><p>{tr("Ce que voit une personne qui ouvre Noyau sans être connectée.")}</p></div></header>
     <div className="nyadm-settings">
@@ -323,9 +306,8 @@ export function AccessPanel({ settings, api, onChanged }) {
         <Switch checked={Boolean(settings.picker)} disabled={busy} label={tr("Choix du profil à la connexion")} onChange={(picker) => save({ picker })} />
       </article>
       <article className="nyadm-access-mode"><div><strong>{tr("Accès des membres aux moteurs")}</strong><small>{accessHelp(mode)} {tr("Modifiable pour chaque membre dans sa fiche.")}</small></div>
-        <MenuSelect className="setting-select" value={mode} disabled={busy} onChange={(next) => accessChoice.choose(next, mode)} label={tr("Accès des membres aux moteurs")} options={accessOptions(settings.apiKey?.configured)} />
-        {mode === "subscription" && <SubscriptionShareWarning />}
-        {accessChoice.dialog}
+        <MenuSelect className="setting-select" value={mode} disabled={busy} onChange={(next) => next !== mode && save({ memberAccess: next })} label={tr("Accès des membres aux moteurs")} options={accessOptions(settings.apiKey?.configured)} />
+        <SubscriptionShareWarning />
       </article>
       <article className="nyadm-apikey-row"><div><strong>{tr("Clé API Console")}</strong><small>{tr("Une clé créée sur console.anthropic.com, facturée à l'usage. Elle est chiffrée sur ce serveur et n'entre jamais dans la sandbox d'un membre ; seuls ses 4 derniers caractères sont affichés.")}</small></div>
         <ApiKeyEditor status={settings.apiKey} busy={busy} onSave={(apiKey) => save({ apiKey })} onClear={() => save({ apiKey: null })} />

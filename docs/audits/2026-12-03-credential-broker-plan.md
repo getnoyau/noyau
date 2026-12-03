@@ -27,11 +27,11 @@ The admin picks a mode for the instance and may override it per member (`server/
 
 | Mode | Claude | Codex, Antigravity | Owner credential files in the sandbox |
 |---|---|---|---|
-| `apiKey` (recommended) | Broker capability (`ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`), onboarding keys seeded without `oauthAccount` | Member's own account | None |
-| `subscription` | Read-only shared files (interim mirror below), opt-in behind a terms and exposure warning | Same | Mounted read-only |
+| `apiKey` | Broker capability (`ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`), onboarding keys seeded without `oauthAccount` | Member's own account | None |
+| `subscription` (default, recommended) | Read-only shared files (interim mirror below), under a permanent terms and exposure warning; no blocking confirmation | Same | Mounted read-only |
 | `own` | Member's own account | Member's own account | None |
 
-- Migration: existing installs with members and sharing not disabled stay on `subscription`; any other install starts on `own`. The legacy `shareSubscriptions` flag is kept in step.
+- Default (founder decision, 3 December 2026, like account auto-switch): `subscription` for new installs and for members without an explicit choice. Migration, run once (`memberAccessMigration: 2`): no stored mode → `own` if sharing was turned off, else `subscription`; the `own` that 0.290.0 wrote by itself on installs without members (still no member, no per-member choice) → `subscription`; any other stored choice is kept. The legacy `shareSubscriptions` flag is kept in step.
 - Capabilities are issued in `agentSandbox().wrap` per tmux session, revoked when the session is killed, when the member is disabled or removed, and refused at request time once the member's mode is no longer `apiKey`. Removing the key is refused while a member still uses it, and revokes every capability.
 - Port and capability hashes persist (`credential-broker/grants.json`, 0600) so agents survive a Noyau restart.
 - Known limit: the capability is passed through `bwrap --setenv`, so host users who can list processes see it. It is scoped to one agent and the two model endpoints, never the key itself.

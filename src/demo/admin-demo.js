@@ -24,7 +24,7 @@ function createAdminState(now) {
       { id: "s-alex-2", profileId: "demo", name: "Alex", device: "Safari · iOS", address: "192.168.1.x", lastSeenAt: t - 2 * HOUR, remember: true, current: false },
       { id: "s-sam-1", profileId: "sam", name: "Sam", device: "Chrome · Android", address: "10.0.0.x", lastSeenAt: t - 3 * HOUR, remember: false, current: false },
     ],
-    settings: { picker: false, signup: "approval", sandbox: true, memberAccess: "apiKey", memberAccessOverrides: {}, apiKey: { configured: true, hint: "7Qx2" }, shareSubscriptions: false },
+    settings: { picker: false, signup: "approval", sandbox: true, memberAccess: "subscription", memberAccessOverrides: {}, apiKey: { configured: true, hint: "7Qx2" }, shareSubscriptions: true },
     shares: [
       { kind: "project", key: "project-atlas", ownerId: "demo", label: "Atlas", mode: "users", users: [{ id: "sam", access: "write" }, { id: "lou", access: "read" }] },
       { kind: "notebook", key: "nb-1", ownerId: "demo", label: "Recettes", mode: "everyone", users: [{ id: "*", access: "write" }] },

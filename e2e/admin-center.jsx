@@ -33,7 +33,7 @@ let sessions = [
 // ?sandbox=0 : serveur sans bwrap ; ouvrir l'exécution à un membre exige confirmUnsandboxed, comme côté serveur.
 const sandboxParam = new URLSearchParams(location.search).get("sandbox");
 const noSandbox = sandboxParam === "0";
-let settings = { picker: false, signup: "approval", sandbox: sandboxParam === "1", memberAccess: "own", memberAccessOverrides: {}, apiKey: { configured: false, hint: null }, shareSubscriptions: false };
+let settings = { picker: false, signup: "approval", sandbox: sandboxParam === "1", memberAccess: "subscription", memberAccessOverrides: {}, apiKey: { configured: false, hint: null }, shareSubscriptions: true };
 // Mirrors the server: the key is never returned, only its last 4 characters.
 const applySettings = (current, body) => {
   const next = { ...current, ...body };

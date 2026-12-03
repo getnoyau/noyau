@@ -8,18 +8,34 @@ const memoryStore = (initial = {}) => {
   return { data, get: (key) => data[key], set: async (key, value) => { data[key] = value; } };
 };
 
-test("accès moteurs : une installation dont les membres partagent déjà garde le partage, les autres passent en compte propre", async () => {
-  const sharing = memoryStore();
-  assert.equal(await migrateMemberAccess(sharing, { hasMembers: () => true }), "subscription");
-  assert.deepEqual(sharing.data, { memberAccess: "subscription", shareSubscriptions: true });
-  assert.equal(await migrateMemberAccess(sharing, { hasMembers: () => false }), null, "the choice is made once");
-
-  const alone = memoryStore();
-  assert.equal(await migrateMemberAccess(alone, { hasMembers: () => false }), "own");
-  assert.equal(alone.data.shareSubscriptions, false);
+test("accès moteurs : l'abonnement partagé est le réglage par défaut, un choix déjà enregistré est gardé", async () => {
+  const fresh = memoryStore();
+  assert.equal(await migrateMemberAccess(fresh, { hasMembers: () => false }), "subscription");
+  assert.deepEqual(fresh.data, { memberAccess: "subscription", shareSubscriptions: true, memberAccessMigration: 2 });
+  assert.equal(await migrateMemberAccess(fresh, { hasMembers: () => true }), null, "the migration runs once");
 
   const disabled = memoryStore({ shareSubscriptions: false });
-  assert.equal(await migrateMemberAccess(disabled, { hasMembers: () => true }), "own");
+  assert.equal(await migrateMemberAccess(disabled, { hasMembers: () => true }), "own", "sharing turned off by an admin stays off");
+
+  // 0.290.0 wrote "own" by itself on installs without members.
+  const automatic = memoryStore({ memberAccess: "own", shareSubscriptions: false });
+  assert.equal(await migrateMemberAccess(automatic, { hasMembers: () => false }), "subscription");
+  assert.equal(automatic.data.shareSubscriptions, true);
+
+  for (const [initial, members] of [
+    [{ memberAccess: "own", shareSubscriptions: false }, true],
+    [{ memberAccess: "own", shareSubscriptions: false, memberAccessOverrides: { kim: "apiKey" } }, false],
+    [{ memberAccess: "apiKey", shareSubscriptions: false }, false],
+  ]) {
+    const kept = memoryStore(initial);
+    assert.equal(await migrateMemberAccess(kept, { hasMembers: () => members }), null);
+    assert.equal(kept.data.memberAccess, initial.memberAccess, "an admin's choice is never changed");
+    assert.equal(kept.data.memberAccessMigration, 2);
+  }
+
+  const later = memoryStore({ memberAccess: "own", memberAccessMigration: 2 });
+  assert.equal(await migrateMemberAccess(later, { hasMembers: () => false }), null, "after the migration, own is an admin's choice");
+  assert.equal(later.data.memberAccess, "own");
 });
 
 test("accès moteurs : réglage de l'instance, exception par membre et validation", async () => {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// How a member's sandboxed agents reach the engines (SEC-05), chosen by an admin for the instance and per member:
+// How a member's sandboxed agents reach the engines (SEC-05), chosen by an admin for the instance and per member (default: subscription):
 // subscription = the owner's subscription files, read-only in the sandbox (readable by the member, against Anthropic's terms);
 // apiKey = Claude through the loopback broker with the instance's Console API key, nothing of the owner's mounted;
 // own = nothing shared, the member signs in with their own accounts.
@@ -23,15 +23,22 @@ export const memberAccess = (store, profileId) => accessOverrides(store)[profile
 export const subscriptionShared = (store) => instanceAccess(store) === "subscription" || Object.values(accessOverrides(store)).includes("subscription");
 
 /**
- * Sharing used to be on by default. An install whose members already rely on it keeps it, pinned; any other install
- * starts with each member on their own accounts, so sharing the owner's subscription is always a deliberate choice.
- * Returns the mode written, or null when the choice was already made.
+ * Shared subscription is the default (founder decision, 2026-12-03), so an install without a choice gets it.
+ * A choice an admin saved is kept. 0.290.0 wrote "own" on its own for installs without members; with still no member
+ * and no per-member choice, that value has never applied to anyone and moves to the default. Runs once.
+ * Returns the mode written, or null when nothing changed.
  */
 export async function migrateMemberAccess(store, { hasMembers }) {
-  if (valid(store.get("memberAccess"))) return null;
-  const mode = store.get("shareSubscriptions") === false ? "own" : (hasMembers() ? "subscription" : "own");
-  await store.set("memberAccess", mode);
-  await store.set("shareSubscriptions", mode === "subscription");
+  if (store.get("memberAccessMigration") >= 2) return null;
+  const stored = store.get("memberAccess");
+  let mode = null;
+  if (!valid(stored)) mode = store.get("shareSubscriptions") === false ? "own" : "subscription";
+  else if (stored === "own" && !hasMembers() && !Object.keys(accessOverrides(store)).length) mode = "subscription";
+  if (mode) {
+    await store.set("memberAccess", mode);
+    await store.set("shareSubscriptions", mode === "subscription");
+  }
+  await store.set("memberAccessMigration", 2);
   return mode;
 }
 
