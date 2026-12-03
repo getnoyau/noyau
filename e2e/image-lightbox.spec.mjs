@@ -5,9 +5,9 @@ import { openRich } from "./display-fixture.mjs";
 const reply = [
   "Voici les trois plats proposés :",
   "",
-  "![Boulettes aux haricots blancs](/courses/dishes/boulettes-haricots-blancs.webp)",
-  "![Dinde aux petits pois](/courses/dishes/dinde-petits-pois.webp)",
-  "![Gratin saumon poireaux](/courses/dishes/gratin-saumon-poireaux.webp)",
+  "![Boulettes aux haricots blancs](/icon-192.png)",
+  "![Dinde aux petits pois](/icon-512.png)",
+  "![Gratin saumon poireaux](/apple-touch-icon.png)",
   "",
   "![Image manquante](/introuvable.png)",
 ].join("\n");

@@ -30,7 +30,7 @@ await precompressDirectory(next, { log: (line) => console.log(line) });
 // Morceaux d'anciennes versions gardés 12 h : un onglet resté ouvert se recharge de lui-même (version.json).
 // Des dizaines de builds par jour : 7 jours remplissaient le disque (près de 800 Mo).
 const cutoff = Date.now() - 12 * 36e5;
-for (const dir of ["assets", "courses"].map((name) => path.join(next, name))) {
+for (const dir of ["assets"].map((name) => path.join(next, name))) {
   if (fs.existsSync(dir)) for (const name of fs.readdirSync(dir)) {
     const file = path.join(dir, name);
     if (fs.statSync(file).isFile() && fs.statSync(file).mtimeMs < cutoff) fs.rmSync(file, { force: true });

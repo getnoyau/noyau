@@ -27,11 +27,12 @@ test("plugins intégrés : état, routes coupées, outil MCP et ancien réglage 
   const list = await call(context, "GET", "/api/plugins");
   expect(list.status).toBe(200);
   expect(list.body.problems).toEqual([]);
-  expect(list.body.plugins.map((plugin) => [plugin.id, plugin.installed, plugin.enabled])).toEqual([["noyau-budget", true, false], ["noyau-groceries", true, false]]);
+  expect(list.body.plugins.map((plugin) => [plugin.id, plugin.installed, plugin.enabled])).toEqual([["noyau-budget", true, false]]);
 
-  // The calendar left the core: its former paths and tool answer only once the catalogue plugin is installed.
+  // Calendar and Courses left the core: their former paths and tools answer only once the catalogue plugin is installed.
   expect((await call(context, "GET", "/api/calendar/events")).body.code).toBe("plugin-disabled");
-  expect((await call(context, "GET", "/api/groceries")).status).toBe(404);
+  expect((await call(context, "GET", "/api/groceries")).body.code).toBe("plugin-disabled");
+  expect((await call(context, "GET", "/api/mobile/groceries")).status).toBe(404); // paired phones answer once the plugin is back
   expect((await call(context, "GET", "/api/finance/summary")).body.code).toBe("plugin-disabled");
   expect((await call(context, "GET", "/api/config")).body.modules).toMatchObject({ groceries: false, budget: false, notes: true });
   expect(await mcpTools(context)).not.toContain("calendar");
@@ -42,9 +43,9 @@ test("plugins intégrés : état, routes coupées, outil MCP et ancien réglage 
   expect((await call(context, "GET", "/api/plugins/contributions")).body.plugins.map((plugin) => plugin.views[0].id)).toEqual(["finances"]);
 
   // Ancien client : PUT /api/config/modules pilote le plugin correspondant.
-  const legacy = await call(context, "PUT", "/api/config/modules", { modules: { groceries: true } });
-  expect(legacy.body.modules.groceries).toBe(true);
-  expect((await call(context, "GET", "/api/plugins")).body.plugins.find((plugin) => plugin.id === "noyau-groceries").enabled).toBe(true);
+  const legacy = await call(context, "PUT", "/api/config/modules", { modules: { budget: false } });
+  expect(legacy.body.modules.budget).toBe(false);
+  expect((await call(context, "GET", "/api/plugins")).body.plugins.find((plugin) => plugin.id === "noyau-budget").enabled).toBe(false);
 
   expect((await call(context, "DELETE", "/api/plugins/noyau-budget")).body.plugin.installed).toBe(false);
   expect((await call(context, "GET", "/api/finance/summary")).status).toBe(404);

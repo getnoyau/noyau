@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect as baseExpect } from "@playwright/test";
+import { auditUi } from "./ui-audit.mjs";
 // Application complète servie par Vite : sous forte charge, premier rendu et transitions dépassent les 5 s par défaut.
 const expect = baseExpect.configure({ timeout: 20_000 });
 test.slow();
@@ -43,8 +44,8 @@ async function mockNative(page, { cached = false, connected = false, biometric =
       const now = new Date(); const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
       const tasks = { todos: [{ id: "todo-demo-123456", text: "Tâche sauvegardée localement", status: "todo", dueDate: today }], folders: [], columns: [] };
       localStorage.setItem(`noyau-cache-${origin}:owner:todos`, JSON.stringify({ value: tasks, at: Date.now() }));
-      // Last plugin list seen online: the calendar plugin declares its page usable offline.
-      const contributions = { plugins: [{ id: "noyau-calendar", name: "Calendrier", version: "2.0.0", kind: "community", verified: true, permissions: [], views: [{ id: "calendar", title: "Calendrier", kind: "frame", nav: "sidebar", icon: "calendar", aliases: ["calendar"] }], widgets: [], commands: [], slashCommands: [], offline: { views: ["calendar"], actions: [], collections: [] } }] };
+      // Last plugin list seen online: the calendar and Courses plugins declare their pages usable offline.
+      const contributions = { plugins: [{ id: "noyau-calendar", name: "Calendrier", version: "2.0.0", kind: "community", verified: true, permissions: [], views: [{ id: "calendar", title: "Calendrier", kind: "frame", nav: "sidebar", icon: "calendar", aliases: ["calendar"] }], widgets: [], commands: [], slashCommands: [], offline: { views: ["calendar"], actions: [], collections: [] } }, { id: "noyau-groceries", name: "Courses", version: "2.0.0", kind: "community", verified: true, permissions: [], views: [{ id: "groceries", title: "Courses", kind: "frame", nav: "sidebar", icon: "basket", aliases: ["groceries"] }], widgets: [], commands: [], slashCommands: [], offline: { views: ["groceries"], actions: [], collections: ["groceries"] } }] };
       const open = indexedDB.open("noyau-offline", 1);
       open.onupgradeneeded = () => open.result.createObjectStore("kv");
       open.onsuccess = () => { const tx = open.result.transaction("kv", "readwrite"); tx.objectStore("kv").put(contributions, `${origin}:owner|snap|plugins:contributions`); tx.oncomplete = () => open.result.close(); };
@@ -65,13 +66,12 @@ const home = (page) => page.getByRole("heading", { name: "Sur cet appareil" });
 const tile = (page, name) => page.locator(`.ny-offline-tile[data-view="${name}"]`);
 const backHome = (page) => page.getByRole("button", { name: "Retour à l'accueil hors ligne" });
 
-test("fresh iPhone opens an offline home instead of Courses, then each saved module", async ({ page }) => {
+test("fresh iPhone opens an offline home, then each saved module", async ({ page }) => {
   await page.setViewportSize({ width: 393, height: 852 }); await mockNative(page); await openApp(page);
   await expect(page.getByRole("heading", { name: "Noyau" })).toBeVisible(); await expect(page.getByLabel("Adresse HTTPS du serveur privé")).toBeHidden();
   await page.getByRole("button", { name: /Continuer hors ligne/ }).click(); await expect(home(page)).toBeVisible();
   await expect(page.getByText("Hors ligne · jamais synchronisé sur cet appareil")).toBeVisible();
-  await expect(page.locator(".groceries-app, .gr-loading")).toHaveCount(0);
-  await expect(tile(page, "groceries")).toBeVisible(); await expect(page.locator(".ny-offline-pending-row")).toHaveCount(0);
+  await expect(tile(page, "groceries")).toHaveCount(0); await expect(page.locator(".ny-offline-pending-row")).toHaveCount(0);
   await tile(page, "todos").click(); await expect(page.getByText(/Aucune tâche synchronisée sur cet appareil/)).toBeVisible();
   await backHome(page).click(); await expect(page.locator('.ny-offline-tile[data-view^="plugin:"]')).toHaveCount(0);
 });
@@ -80,6 +80,8 @@ test("saved tasks and offline plugin pages survive offline reload without losing
   await page.setViewportSize({ width: 393, height: 852 }); await mockNative(page, { cached: true }); await openApp(page);
   await expect(home(page)).toBeVisible(); await expect(tile(page, "todos")).toContainText("1 tâche ouverte · 1 pour aujourd'hui");
   await expect(tile(page, "plugin:noyau-calendar/calendar")).toContainText("Ouvrable sur cet appareil"); await expect(page.getByText(/Hors ligne · dernière synchro/)).toBeVisible();
+  await expect(tile(page, "plugin:noyau-groceries/groceries")).toContainText("Ouvrable sur cet appareil");
+  expect(await auditUi(page, { scope: ".ny-offline", touchMin: 40 })).toEqual([]);
   await expect(page.getByText(/Hors ligne · dernière synchro \d{2}:\d{2}/)).toBeVisible();
   await tile(page, "todos").click(); await page.getByRole("button", { name: /Toutes les tâches/ }).click();
   await expect(page.getByText("Tâche sauvegardée localement").first()).toBeVisible();
@@ -91,17 +93,21 @@ test("saved tasks and offline plugin pages survive offline reload without losing
   await expect(page.getByText("Modifiables ici, envoyés automatiquement à la reconnexion. En cas de modification concurrente, les deux versions sont gardées.")).toBeVisible();
   await tile(page, "plugin:noyau-calendar/calendar").click();
   await expect(page.locator('[data-plugin-view="plugin:noyau-calendar/calendar"]')).toBeVisible(); await expect(page.locator(".ny-offline-bar-text")).toContainText("Calendrier");
+  // Courses is a plugin now: its page opens offline from the same copy, and the former page id leads to it.
+  await backHome(page).click(); await expect(tile(page, "groceries")).toHaveCount(0);
+  await tile(page, "plugin:noyau-groceries/groceries").click();
+  await expect(page.locator('[data-plugin-view="plugin:noyau-groceries/groceries"]')).toBeVisible(); await expect(page.locator(".ny-offline-bar-text")).toContainText("Courses");
   await page.reload(); await expect(home(page).or(backHome(page))).toBeVisible();
   if (await home(page).isVisible()) await tile(page, "todos").click(); else { await backHome(page).click(); await tile(page, "todos").click(); }
   if (await page.getByRole("button", { name: /Toutes les tâches/ }).isVisible()) await page.getByRole("button", { name: /Toutes les tâches/ }).click(); await expect(page.getByText("Tâche sauvegardée localement").first()).toBeVisible();
   await expect(page.getByText("Tâche ajoutée hors ligne").first()).toBeVisible();
 });
 
-test("offline home lists recent notes and pending changes, hides disabled Courses and retries without a dialog", async ({ page }) => {
+test("offline home lists recent notes and pending changes, unsent edits of the former Courses page included, and retries without a dialog", async ({ page }) => {
   await page.setViewportSize({ width: 393, height: 852 }); await mockNative(page, { cached: true });
   await page.addInitScript(() => {
     if (localStorage.getItem("noyau:test-seeded")) return; localStorage.setItem("noyau:test-seeded", "1");
-    const origin = "https://home.example:4242"; localStorage.setItem("noyau:modules", JSON.stringify({ groceries: false }));
+    const origin = "https://home.example:4242"; 
     localStorage.setItem(`noyau-cache-${origin}:owner:notes-recent`, JSON.stringify({ value: [{ id: "n1", title: "Idées Orbit", snippet: "Relire le plan", updatedAt: new Date().toISOString() }], at: Date.now() }));
     localStorage.setItem(`noyau:groceries:${origin}:owner`, JSON.stringify({ server: { plan: [] }, pending: ["extra", "pantry", "slot-add", "settings"].map((type, index) => ({ id: `op${index}`, type, payload: {} })), lastSyncAt: null }));
   });

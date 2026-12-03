@@ -121,3 +121,74 @@ test("former paths and tool names lead to the catalogue plugin", async (t) => {
   assert.equal(service.toolAlias("calendar"), "p_noyau_calendar__calendar");
   assert.equal(service.toolAlias("notes_search"), null);
 });
+
+// --- Courses (noyau-groceries) ---
+
+async function groceriesCatalogue(t) {
+  const pkg = await tempDir(t, "noyau-migration-groceries-");
+  await fs.cp(example, pkg, { recursive: true });
+  const manifest = JSON.parse(await fs.readFile(path.join(pkg, "noyau-plugin.json"), "utf8"));
+  await fs.writeFile(path.join(pkg, "noyau-plugin.json"), JSON.stringify({ ...manifest, id: "noyau-groceries", name: "Courses", version: "1.0.0", permissions: ["storage:shared", "devices"], contributes: { ...manifest.contributes, devices: { routes: ["GET /", "POST /sync"] } }, homepage: "https://github.com/getnoyau/noyau-groceries" }));
+  const { privateKey, publicKey } = crypto.generateKeyPairSync("ed25519");
+  const index = Buffer.from(JSON.stringify({ plugins: { "noyau-groceries": { versions: [{ version: "1.0.0", source: { git: "https://github.com/getnoyau/noyau-groceries", commit: "b".repeat(40) } }] } } }));
+  return {
+    publicKey,
+    fetchIndex: async () => ({ index, signature: crypto.sign(null, index, privateKey).toString("base64") }),
+    stage: (_source, stagingDir, options) => stagePackage({ kind: "folder", path: pkg }, stagingDir, options),
+  };
+}
+
+test("Courses: households, sharing, paired phones, imports, price book and region move to the plugin without loss", async (t) => {
+  const registry = await groceriesCatalogue(t);
+  const token = "phone-token-of-alex";
+  const hash = crypto.createHash("sha256").update(token).digest("hex");
+  const later = Date.now() + 30 * 86_400_000;
+  const groceries = {
+    alex: {
+      state: { revision: 7, items: [{ id: "i1", label: "Tomates" }], customRecipes: [{ id: "r1", title: "Soupe" }, { id: "r2", title: "Gratin" }], preferences: { r2: "dislike" } },
+      seen: ["op-1", "op-2"],
+      devices: [{ id: "d1", name: "iPhone", hash, expiresAt: later, createdAt: 1 }, { id: "old", name: "Ancien", hash: "f".repeat(64), expiresAt: 1, createdAt: 1 }],
+    },
+    kim: { state: { revision: 0, items: [] }, seen: [], devices: [{ id: "d2", name: "Pixel", hash: "e".repeat(64), expiresAt: later, createdAt: 2 }] },
+    sam: { state: { revision: 3, items: [{ id: "s1", label: "Pain" }] }, seen: [] },
+    __grocery_sharing__: { members: { kim: "alex" } },
+  };
+  const { service, dataDir } = await setup(t, {
+    registry,
+    legacy: { groceries: true },
+    files: {
+      "groceries.json": groceries,
+      "recipe-import-jobs.json": { alex: { jobs: [{ id: "j1", url: "https://example.com/r", status: "loading" }, { id: "j2", url: "https://example.com/s", status: "ready", result: { title: "S" } }] } },
+      "groceries-prices.json": { book: { updatedAt: "2026-11-30T10:00:00.000Z", products: [{ label: "Riz" }], deals: [], stores: [] } },
+      "groceries-region.json": { postcodePrefixes: ["75", "92"] },
+    },
+  });
+  assert.equal(service.routeAllowed("/api/mobile/groceries", admin), false, "nothing answers until the plugin is back");
+  assert.deepEqual(await service.reinstallPending(), [{ id: "noyau-groceries", reinstalled: true }]);
+  assert.ok(service.routeAllowed("/api/mobile/groceries", admin));
+  assert.deepEqual(service.legacyRoute("/api/groceries/sync"), { id: "noyau-groceries", path: "/sync" });
+
+  const stored = await service.storage("noyau-groceries", ".instance");
+  const alex = stored["household:alex"];
+  assert.deepEqual(alex.state.items, groceries.alex.state.items);
+  assert.deepEqual(alex.state.preferences, { r1: "favorite", r2: "dislike" }, "unrated imported recipes become favourites, as the module did");
+  assert.equal(alex.state.revision, 8);
+  assert.deepEqual(alex.seen, ["op-1", "op-2"]);
+  assert.equal(stored["household:kim"], undefined, "a member's list lives with the owner");
+  assert.deepEqual(stored["household:sam"].state, groceries.sam.state);
+  assert.deepEqual(stored.members, { kim: "alex" });
+  assert.deepEqual(stored["jobs:alex"].jobs.map((job) => [job.id, job.status]), [["j1", "queued"], ["j2", "ready"]]);
+  assert.deepEqual(stored.priceBook.products, [{ label: "Riz" }]);
+  assert.deepEqual(stored.region, { postcodePrefixes: ["75", "92"] });
+
+  // The phone paired before the upgrade keeps working with the same token, as the same account.
+  assert.deepEqual(service.devices.authenticate("noyau-groceries", token), { id: "d1", profileId: "alex", label: "iPhone" });
+  assert.deepEqual(service.devices.list("noyau-groceries", "kim").map((device) => device.id), ["d2"]);
+  assert.equal(service.devices.list("noyau-groceries", "alex").length, 1, "an expired token is not carried over");
+
+  for (const name of ["groceries.json", "recipe-import-jobs.json", "groceries-prices.json", "groceries-region.json"]) {
+    await assert.rejects(fs.access(path.join(dataDir, name)));
+    await fs.access(path.join(dataDir, `${name}.imported`));
+  }
+  assert.equal(await service.importLegacyData("noyau-groceries"), false, "imported only once");
+});

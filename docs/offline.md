@@ -1,6 +1,6 @@
 # Mode hors ligne
 
-Notes, tâches et calendrier se lisent et se modifient sans réseau, dans la PWA comme dans l'app Capacitor. Les modifications partent seules au retour du réseau. Un conflit ne perd jamais de données : les deux versions sont gardées et signalées.
+Notes et tâches se lisent et se modifient sans réseau, dans la PWA comme dans l'app Capacitor, comme les pages des plugins qui le déclarent (Calendrier, Courses : tuile « Ouvrable sur cet appareil » de l'accueil hors ligne). Les modifications partent seules au retour du réseau. Un conflit ne perd jamais de données : les deux versions sont gardées et signalées.
 
 ## Architecture
 

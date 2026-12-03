@@ -18,9 +18,9 @@ const vite = spawnSync(process.execPath, [path.join(root, "node_modules/vite/bin
 });
 if (vite.status !== 0) process.exit(vite.status || 1);
 
-// Hors démo : service worker, photos du module courses (désactivé en démo), illustration aux droits incertains
+// Hors démo : service worker, illustration aux droits incertains
 // (même exclusion que l'export public), applis mobiles éventuellement déposées.
-for (const rel of ["sw.js", "courses", "native-home-ca.cer", "backgrounds/castle-4k.webp"]) fs.rmSync(path.join(out, rel), { recursive: true, force: true });
+for (const rel of ["sw.js", "native-home-ca.cer", "backgrounds/castle-4k.webp"]) fs.rmSync(path.join(out, rel), { recursive: true, force: true });
 for (const name of fs.readdirSync(out)) if (/\.(apk|aab|ipa)$/i.test(name)) fs.rmSync(path.join(out, name), { force: true });
 // Public demo: English by default (search engines included), never the visitor's browser language;
 // links from getnoyau.com pass the site language as ?lang=.

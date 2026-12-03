@@ -20,14 +20,8 @@ export function todosSummary(value, today) {
   return { open: open.length, today: open.filter((todo) => todo.dueDate && dayOf(todo.dueDate) <= today).length };
 }
 
-// Même clé que groceries-store.js, lue sans charger le module Courses (recettes volumineuses).
+// Copy kept by the former built-in Courses page: its unsent edits stay listed until legacy-groceries.js sends them.
 export const groceriesStorageKey = (storageId) => `noyau:groceries:${storageId || "local"}`;
-
-export function groceriesSummary(saved, today) {
-  if (!saved?.server || !Array.isArray(saved.pending)) return null;
-  const plan = Array.isArray(saved.server.plan) ? saved.server.plan : [];
-  return { meals: plan.filter((slot) => slot?.status === "accepted" && dayOf(slot.date) >= today).length, pending: saved.pending.length, lastSyncAt: saved.lastSyncAt || null };
-}
 
 const QUEUE_KINDS = [
   [/^\/api\/todos/, "todo"],

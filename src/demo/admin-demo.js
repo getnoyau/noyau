@@ -54,7 +54,6 @@ function createAdminState(now) {
     ],
     modules: { instance: { projects: true, todos: true, notes: true }, roles: { projects: "members", todos: "members", notes: "admins" } },
     plugins: [
-      { id: "noyau-groceries", name: "Courses", module: "groceries", enabled: false },
       { id: "noyau-budget", name: "Budget", module: "budget", enabled: false },
     ],
     startedAt: t - (3 * DAY + 4 * HOUR),

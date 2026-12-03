@@ -87,7 +87,7 @@ for (const [lang, title, line] of [["en", "The command center for your AI agents
     const logo = fs.readFileSync("docs/brand/logo-dark.svg", "utf8").replace(/<title>.*?<\/title>/, "");
     const shot = fs.readFileSync(`${dir}/hero-home-${lang}.webp`).toString("base64");
     await page.setViewportSize({ width: 1200, height: 630 });
-    await page.goto("/e2e/groceries.html");
+    await page.goto("/e2e/admin-center.html");
     await page.setContent(`<style>@font-face{font-family:Inter;src:url(/fonts/inter-latin-wght-normal.woff2)}body{margin:0;width:1200px;height:630px;overflow:hidden;background:radial-gradient(circle at 85% 10%,rgba(184,255,94,.16),transparent 55%),#0a0d0c;color:#e8ede9;font-family:Inter,sans-serif;position:relative}
 .t{position:absolute;left:72px;top:72px;width:560px}.b{display:flex;align-items:center;gap:14px;font-size:30px;font-weight:700}.b svg{width:52px;height:52px}
 h1{font-size:56px;line-height:1.06;letter-spacing:-.035em;margin:56px 0 24px}p{font-size:25px;line-height:1.4;color:#a3ada6;margin:0}

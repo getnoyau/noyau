@@ -21,36 +21,36 @@ const admin = { admin: true }, member = { admin: false };
 test("les plugins intégrés se chargent sans erreur", async () => {
   const { service } = await setup();
   assert.deepEqual(service.problems, []);
-  assert.deepEqual([...service.bundled.keys()].sort(), ["noyau-budget", "noyau-groceries"]);
+  assert.deepEqual([...service.bundled.keys()].sort(), ["noyau-budget"]);
   assert.ok(service.list().plugins.every((plugin) => plugin.kind === "bundled" && plugin.featured === false));
 });
 
 test("nouvelle installation : désactivés ; installation existante : état repris", async () => {
   const fresh = await setup({ legacy: { calendar: false, groceries: false, budget: false } });
   assert.ok(fresh.service.list().plugins.every((plugin) => plugin.installed && !plugin.enabled));
-  const founder = await setup({ legacy: { calendar: true, groceries: true, budget: false } });
-  assert.equal(founder.service.active("noyau-groceries"), true);
-  assert.equal(founder.service.active("noyau-budget"), false);
+  const founder = await setup({ legacy: { calendar: true, groceries: true, budget: true } });
+  assert.equal(founder.service.active("noyau-budget"), true);
+  const without = await setup({ legacy: { budget: false } });
+  assert.equal(without.service.active("noyau-budget"), false);
 });
 
 test("la migration ne repasse pas sur un état déjà enregistré", async () => {
-  const { service, dataDir } = await setup({ legacy: { groceries: true } });
-  await service.update("noyau-groceries", { enabled: false });
-  const again = new PluginService({ pluginsDir: repoPlugins, dataDir, version: "0.228.1", legacyModules: () => ({ groceries: true }) });
+  const { service, dataDir } = await setup({ legacy: { budget: true } });
+  await service.update("noyau-budget", { enabled: false });
+  const again = new PluginService({ pluginsDir: repoPlugins, dataDir, version: "0.228.1", legacyModules: () => ({ budget: true }) });
   await again.load();
-  assert.equal(again.active("noyau-groceries"), false);
+  assert.equal(again.active("noyau-budget"), false);
 });
 
 test("routes et outils coupés quand le plugin l'est", async () => {
   const { service, synced } = await setup({ legacy: { calendar: true, groceries: true, budget: true } });
-  assert.ok(service.routeAllowed("/api/groceries/lists", admin));
-  await service.update("noyau-groceries", { enabled: false });
-  assert.deepEqual(synced.at(-1), ["groceries", false]);
-  assert.equal(service.routeAllowed("/api/groceries/lists", admin), false);
-  assert.equal(service.routeAllowed("/api/groceriesx", admin), true);
+  assert.ok(service.routeAllowed("/api/finance/summary", admin));
+  await service.update("noyau-budget", { enabled: false });
+  assert.deepEqual(synced.at(-1), ["budget", false]);
+  assert.equal(service.routeAllowed("/api/finance/summary", admin), false);
+  assert.equal(service.routeAllowed("/api/financex", admin), true);
   assert.equal(service.routeAllowed("/api/notes", admin), true);
-  assert.equal(service.routeAllowed("/api/mobile/groceries/abc", admin), false);
-  assert.equal(service.legacyFlags(admin).budget, true);
+  assert.equal(service.legacyFlags(admin).budget, false);
 });
 
 test("disponibilité : réservé aux admins ou proposé aux membres", async () => {
@@ -79,27 +79,27 @@ test("désinstaller puis réinstaller en acceptant les permissions", async () =>
 });
 
 test("version de Noyau incompatible : le plugin reste inactif", async () => {
-  const { service } = await setup({ legacy: { groceries: true }, version: "0.100.0" });
-  assert.equal(service.active("noyau-groceries"), false);
-  assert.equal(service.describe("noyau-groceries").compatible, false);
-  await assert.rejects(service.update("noyau-groceries", { enabled: true }), /demande Noyau/);
+  const { service } = await setup({ legacy: { budget: true }, version: "0.100.0" });
+  assert.equal(service.active("noyau-budget"), false);
+  assert.equal(service.describe("noyau-budget").compatible, false);
+  await assert.rejects(service.update("noyau-budget", { enabled: true }), /demande Noyau/);
 });
 
 test("un manifest invalide est signalé sans bloquer les autres", async () => {
   const pluginsDir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-bundled-"));
-  await fs.cp(path.join(repoPlugins, "noyau-groceries"), path.join(pluginsDir, "noyau-groceries"), { recursive: true });
+  await fs.cp(path.join(repoPlugins, "noyau-budget"), path.join(pluginsDir, "noyau-budget"), { recursive: true });
   await fs.mkdir(path.join(pluginsDir, "broken"));
   await fs.writeFile(path.join(pluginsDir, "broken", "noyau-plugin.json"), "{\"id\":1}");
   const { service } = await setup({ pluginsDir });
   assert.equal(service.problems.length, 1);
   assert.equal(service.problems[0].dir, "broken");
-  assert.ok(service.bundled.has("noyau-groceries"));
+  assert.ok(service.bundled.has("noyau-budget"));
 });
 
 test("l'ancien réglage Modules pilote le plugin", async () => {
-  const { service } = await setup({ legacy: { groceries: false } });
-  assert.equal(await service.setLegacy("groceries", true), true);
-  assert.equal(service.active("noyau-groceries"), true);
+  const { service } = await setup({ legacy: { budget: false } });
+  assert.equal(await service.setLegacy("budget", true), true);
+  assert.equal(service.active("noyau-budget"), true);
   assert.equal(await service.setLegacy("notes", true), false);
 });
 

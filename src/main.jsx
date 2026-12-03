@@ -194,7 +194,8 @@ import { loginNavigation } from "./login-navigation.js";
 import { sameSnapshotScope } from "./offline-snapshots.js";
 import { OfflineConnect, OfflineHome, OfflineBar } from "./offline/offline-home.jsx";
 import { SyncStatus, setSyncClient } from "./offline/sync-status.jsx";
-import { groceriesStorageKey, groceriesSummary, latestSync, notesSnapshot, pendingChanges, todosSummary } from "./offline/offline-data.js";
+import { flushLegacyGroceries } from "./offline/legacy-groceries.js";
+import { groceriesStorageKey, latestSync, notesSnapshot, pendingChanges, todosSummary } from "./offline/offline-data.js";
 import { tr, trPlural, LANGUAGES, currentLanguage, setLanguage, LOCALE, trCount } from "./i18n.js";
 // Les quatre langues sous leur nom natif, comme le sélecteur du site.
 const LANGUAGE_OPTIONS = LANGUAGES.map((language) => ({ value: language.id, label: language.label, lang: language.id }));
@@ -208,7 +209,6 @@ const AgentMapView = React.lazy(() => import("./agent-map.jsx"));
 const ProjectTracking = React.lazy(() => import("./project-tracking.jsx"));
 // Listes de fichiers deja chargees, par projet: revenir sur la section n'attend plus le serveur.
 const projectFilesMemo = new Map();
-const GroceriesView = React.lazy(() => import("./groceries.jsx"));
 const VaultView = React.lazy(() => import("./vault-view.jsx"));
 const AiWorkersSettings = React.lazy(() => import("./ai-workers-settings.jsx"));
 const ApiAccessSettings = React.lazy(() => import("./api-access-settings.jsx"));
@@ -10740,7 +10740,7 @@ function VoiceOverlay({ voice, feed, sessions, onVoice, onOpenAgent }) {
 }
 
 // Former built-in pages kept as addresses (saved view, deep link) and sent to the plugin page that declares them as alias.
-const LEGACY_PLUGIN_PAGES = ["calendar"];
+const LEGACY_PLUGIN_PAGES = ["calendar", "groceries"];
 
 function App() {
   const [vpnError, setVpnError] = useState("");
@@ -11760,16 +11760,22 @@ function App() {
   useEffect(() => {
     // A plugin page is judged once the last known plugin list is read: a restart offline keeps the page it was on.
     const pluginPage = isPluginView(view) && (!pluginContributions.loaded || offlinePluginViews(pluginContributions.plugins).some((item) => item.view === view));
-    if (offlineMode && !["offline-home", "groceries", "todos", "notes", "settings"].includes(view) && !pluginPage) setView("offline-home");
+    if (offlineMode && !["offline-home", "todos", "notes", "settings"].includes(view) && !pluginPage) setView("offline-home");
     else if (!offlineMode && view === "offline-home") setView("dashboard");
   }, [offlineMode, view, pluginContributions]);
-  // Former built-in pages now served by a plugin (« calendar ») open the plugin page; without the plugin, the home page.
+  // Former built-in pages now served by a plugin (« calendar », « groceries ») open the plugin page; without the plugin, the home page.
   useEffect(() => {
     if (!LEGACY_PLUGIN_PAGES.includes(view)) return;
     const target = pluginViewForAlias(view, pluginContributions.plugins);
     if (target) setView(target);
     else if (pluginContributions.loaded) setView(offlineMode ? "offline-home" : "dashboard");
   }, [view, pluginContributions, offlineMode]);
+  // Courses edits left unsent by the former built-in page go to the Courses plugin once the server answers.
+  useEffect(() => {
+    if (!auth || offlineMode || !profileId) return;
+    const send = (body) => apiOnline("/api/groceries/sync", { method: "POST", body: JSON.stringify(body) }).then((result) => ({ status: 200, body: result }), (error) => { if (!error.status) throw error; return { status: error.status, body: error.body }; });
+    flushLegacyGroceries({ storageId: `${nativeServer() || "unpaired"}:${profileId}`, send }).catch(() => { /* tried again on the next connection */ });
+  }, [auth, offlineMode, profileId]);
   const [, setOfflineQueueTick] = useState(0);
   useEffect(() => offline.engine.subscribe(() => setOfflineQueueTick((value) => value + 1)), []);
 
@@ -11777,12 +11783,12 @@ function App() {
     const now = new Date(); const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`; // jour local, pas UTC
     let groceries = null;
     try { groceries = JSON.parse(localStorage.getItem(groceriesStorageKey(`${nativeServer() || "unpaired"}:${profileId}`)) || "null"); } catch { /* rien d'enregistré */ }
-    const summaries = { notes: offline.notesList("").notes.filter((note) => !note.trashedAt).length, todos: todosSummary(offline.todosView(), today), groceries: groceriesSummary(groceries, today) };
+    const summaries = { notes: offline.notesList("").notes.filter((note) => !note.trashedAt).length, todos: todosSummary(offline.todosView(), today) };
     return {
-      modules: { todos: enabledModules.todos !== false, groceries: enabledModules.groceries !== false, notes: enabledModules.notes !== false },
+      modules: { todos: enabledModules.todos !== false, notes: enabledModules.notes !== false },
       pluginTiles: offlinePluginViews(pluginContributions.plugins).map(({ view: id, title, plugin }) => ({ view: id, title, glyph: <PluginGlyph plugin={plugin} size={20} /> })),
       summaries, notes: cachedView("notes-recent"), pending: pendingChanges(offline.engine.pending(), groceries?.pending),
-      lastSync: latestSync([cachedAt("todos"), cachedAt("notes-recent"), summaries.groceries?.lastSyncAt]),
+      lastSync: latestSync([cachedAt("todos"), cachedAt("notes-recent")]),
       network: isNative ? `${nativeNetwork ? tr(networkLabel(nativeNetwork)) : tr("Réseau à vérifier")} · ${tr("VPN : état non vérifiable")}` : "",
       address: isNative ? authServerHost() : "", online: nativeNetwork ? nativeNetwork.connected !== false : undefined,
       onSettings: isNative ? () => setNativeSetupOpen(true) : undefined,
@@ -11990,7 +11996,7 @@ function App() {
       <main id="main-content" tabIndex={-1} className="content">
         {offlineMode && (view === "offline-home"
           ? <OfflineHome {...offlineHomeProps()} />
-          : <OfflineBar title={isPluginView(view) ? pluginViewTitle(view, pluginContributions.plugins).title : { todos: tr("Tâches"), notes: tr("Notes"), groceries: tr("Courses"), settings: tr("Réglages") }[view] || ""} reconnect={reconnect} onHome={() => setView("offline-home")} onRetry={tryReconnect} />)}
+          : <OfflineBar title={isPluginView(view) ? pluginViewTitle(view, pluginContributions.plugins).title : { todos: tr("Tâches"), notes: tr("Notes"), settings: tr("Réglages") }[view] || ""} reconnect={reconnect} onHome={() => setView("offline-home")} onRetry={tryReconnect} />)}
         {!offlineMode && isAdminProfile(profiles.find((item) => item.id === profileId)) && <ReinstallBanner api={api} />}
         {power?.sleeping && (
           <aside className="power-sleeping-banner" role="alert">
@@ -12010,7 +12016,6 @@ function App() {
               renderFiles={(project) => <ProjectFilesSection project={project} agents={[]} onOpenAgent={openAgentSession} startOpen />} /></React.Suspense></>}
             {view === "notes" && <><Header title={tr("Notes")} subtitle={tr("Carnets et notes partagées")} onMenu={() => setMenu(true)} /><React.Suspense fallback={<LazyViewLoading />}><NotesView api={api} sessions={orderedSessions} projects={projects} onOpenSession={openAgentSession} profileId={profileId} /></React.Suspense></>}
             {isPluginView(view) && <>{!offlineMode && <Header {...pluginViewTitle(view, pluginContributions.plugins)} onMenu={() => setMenu(true)} />}<PluginView view={view} api={api} onView={setView} /></>}
-            {view === "groceries" && <>{!offlineMode && <Header title={tr("Courses")} subtitle={tr("À cuisiner, à aimer, à économiser")} onMenu={() => setMenu(true)} />}<React.Suspense fallback={<LazyViewLoading />}><GroceriesView profileId={profileId || activeProfileId() || "local"} /></React.Suspense></>}
             {view === "todos" && <>{!offlineMode && <Header title={tr("Tâches")} subtitle={tr("Fichier Markdown")} onMenu={() => setMenu(true)} />}<TodosView projects={projects} onView={setView} onProjectsChanged={refresh} onOpenAgent={async (id) => { await refresh(); openAgentSession(id); }} /></>}
             {view === "finances" && <><Header title={tr("Budget")} subtitle={tr("Dépenses et épargne")} onMenu={() => setMenu(true)} /><FinanceView onView={setView} /></>}
             {view === "finance-transactions" && <><Header title={tr("Budget · Opérations")} subtitle={tr("Saisie et historique")} onMenu={() => setMenu(true)} /><FinanceTransactionsView onView={setView} /></>}

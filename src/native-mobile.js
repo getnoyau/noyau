@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { grocerySessionHeaders } from "./grocery-auth.js";
 import { forgetNativeCredentials } from "./session-token.js";
 import { secureStorageSettled } from "./secure-storage.js";
 import { Capacitor, CapacitorCookies, CapacitorHttp, registerPlugin } from "@capacitor/core";
@@ -15,7 +14,7 @@ import { Browser } from "@capacitor/browser";
 import { Share } from "@capacitor/share";
 import { Preferences } from "@capacitor/preferences";
 import { PushNotifications } from "@capacitor/push-notifications";
-import { Filesystem, Directory, Encoding } from "@capacitor/filesystem";
+import { Filesystem, Directory } from "@capacitor/filesystem";
 import { validateNativeServer } from "./native-connection.js";
 import { parseWidgetUrl } from "./widget-links.js";
 import { STORE_BUILD } from "./native-store.js";
@@ -138,9 +137,9 @@ export async function enableNativePush(api, deviceId) {
   }); const profile = localStorage.getItem("noyau:profile") || ""; localStorage.setItem(`noyau:push-active:${nativeServer()}:${profile}`, "1"); localStorage.removeItem(localAlertKey(nativeServer(), profile)); return true;
 }
 
+// Phone paired with the former built-in Courses page: revoked on logout (the route answers until the store review).
 const deviceKey = (profileId) => `noyau-grocery-device-${nativeServer() || "unpaired"}-${profileId}`;
-export async function saveGroceryDevice(profileId, device) { if (isNative) await Preferences.set({ key: deviceKey(profileId), value: JSON.stringify(device) }); else sessionStorage.setItem(deviceKey(profileId), JSON.stringify(device)); }
-export async function loadGroceryDevice(profileId) { try { return JSON.parse(isNative ? (await Preferences.get({ key: deviceKey(profileId) })).value : sessionStorage.getItem(deviceKey(profileId))); } catch { return null; } }
+async function loadGroceryDevice(profileId) { try { return JSON.parse((await Preferences.get({ key: deviceKey(profileId) })).value); } catch { return null; } }
 export async function forgetNativeSession(profileId, deviceId, { beforeClear } = {}) {
   if (!isNative) return;
   const device = await loadGroceryDevice(profileId);
@@ -165,19 +164,6 @@ export async function forgetNativeSession(profileId, deviceId, { beforeClear } =
   forgetNativeCredentials(nativeServer());
   localStorage.removeItem("noyau:profile");
   await secureStorageSettled();
-}
-
-export async function groceryRequest(profileId, path, options = {}) {
-  const headers = { ...grocerySessionHeaders(profileId), ...options.headers };
-  const fetchJson = async (url, settings) => { const response = await fetch(url, { ...settings, signal: AbortSignal.timeout(path.split("?")[0] === "/api/groceries/recipe-import" ? 120000 : 12000) }); const data = await response.json().catch(() => ({})); if (!response.ok && response.status !== 409 && !(response.status === 422 && data.invalid)) { const error = new Error(data.error || `Erreur ${response.status}`); error.status = response.status; throw error; } return data; };
-  try { return await fetchJson(path, { credentials: "include", ...options, headers }); }
-  catch (error) {
-    if (error.status && error.status !== 401) throw error;
-    const device = await loadGroceryDevice(profileId);
-    const [pathname, query] = path.split("?");
-    if (!device?.token || !device.endpoint || !["/api/groceries", "/api/groceries/sync"].includes(pathname)) throw error;
-    return fetchJson(`${device.endpoint}${pathname.endsWith("/sync") ? "/sync" : ""}${query ? `?${query}` : ""}`, { ...options, headers: { "Content-Type": "application/json", authorization: `Bearer ${device.token}` } });
-  }
 }
 
 const androidInstaller = registerPlugin("NoyauAndroidInstaller");
@@ -218,34 +204,10 @@ export async function setPluginReminders(pluginId, profileId, reminders, { reque
 export async function prunePluginReminders(profileId, keep) {
   if (!isNative) return;
   const pending = (await LocalNotifications.getPending().catch(() => ({ notifications: [] }))).notifications;
-  const stale = pending.filter((item) => item.extra?.module === "plugin" && item.extra.profileId === profileId && !keep.has(item.extra.plugin)).map(({ id }) => ({ id }));
+  // Menu reminders of the former built-in Courses page go too: the Courses plugin schedules its own.
+  const stale = pending.filter((item) => item.extra?.profileId === profileId && (item.extra.module === "groceries" || item.extra.module === "plugin" && !keep.has(item.extra.plugin))).map(({ id }) => ({ id }));
   if (stale.length) await LocalNotifications.cancel({ notifications: stale });
 }
-export async function shareShopping(text) { if (isNative) return Share.share({ title: "Courses Noyau", text }); if (navigator.share) return navigator.share({ title: "Courses Noyau", text }); await navigator.clipboard.writeText(text); return { copied: true }; }
-export async function exportMenuCalendar(text) {
-  if (isNative) { const file = await Filesystem.writeFile({ path: "noyau-menus.ics", data: text, directory: Directory.Cache, encoding: Encoding.UTF8 }); await Share.share({ title: "Menus Noyau", files: [file.uri], dialogTitle: "Ajouter les menus au calendrier" }); return; }
-  const url = URL.createObjectURL(new Blob([text], { type: "text/calendar;charset=utf-8" })); const link = document.createElement("a"); link.href = url; link.download = "menus-noyau.ics"; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-export async function scheduleMenuReminders(state, { requestPermission = false, profileId = "local" } = {}) {
-  if (!isNative) return { native: false, message: "Rappels hors ligne disponibles dans l'application APK/IPA ; export calendrier disponible ici." };
-  const permission = requestPermission ? await LocalNotifications.requestPermissions() : await LocalNotifications.checkPermissions();
-  if (permission.display !== "granted") return { native: true, granted: false };
-  const pending = await LocalNotifications.getPending();
-  const own = pending.notifications.filter((item) => item.extra?.module === "groceries" && item.extra.profileId === profileId).map(({ id }) => ({ id }));
-  if (own.length) await LocalNotifications.cancel({ notifications: own });
-  if (!state.settings.reminders) return { native: true, granted: true, count: 0 };
-  // Recipe data loads only here, so it stays out of the entry bundle.
-  const [{ addDays, dateParis, recipeFor }, { parisInstant }] = await Promise.all([import("../shared/groceries.js"), import("../shared/grocery-calendar.js")]);
-  const notifications = Array.from({ length: state.settings.days }, (_, index) => addDays(dateParis(), index)).map((date) => {
-    const slot = state.plan.find((item) => item.date === date && item.status === "accepted"); const at = parisInstant(date, state.settings.remindAt);
-    const hash = [...`${profileId}:${date}`].reduce((value, char) => (value * 31 + char.charCodeAt(0)) >>> 0, 0);
-    return { id: 100000 + hash % 2000000000, title: state.settings.meal === "lunch" ? "Une bonne idée pour déjeuner ?" : "On cuisine quoi ce soir ?", body: slot ? `${recipeFor(state, slot.recipeId)?.title || "Repas choisi"} · ${slot.portions} portions` : "Votre sélection du jour vous attend ; choisissez un plat ou préparez le prochain menu.", schedule: { at, allowWhileIdle: true }, extra: { module: "groceries", profileId, view: "groceries" } };
-  }).filter((item) => item.schedule.at.getTime() > Date.now()).slice(0, 28);
-  if (notifications.length) await LocalNotifications.schedule({ notifications });
-  return { native: true, granted: true, count: notifications.length };
-}
-
 export async function shareNativeProjectFile(blob, filename) {
   if (!isNative) throw new Error("Partage natif indisponible.");
   return shareProjectFile(blob, filename, { writeFile: (options) => Filesystem.writeFile({ ...options, directory: Directory.Cache }), share: (options) => Share.share(options) });

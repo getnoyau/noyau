@@ -23,7 +23,6 @@ const MODULES = [
   ["projects", "Projets", "Regrouper agents, fichiers, coffre et suivi par projet."],
   ["todos", "Tâches", "Liste de tâches partagée avec les agents."],
   ["notes", "Notes", "Carnets personnels, communs ou de projet, en Markdown."],
-  ["groceries", "Courses", "Recettes, liste de courses et prix des magasins."],
   ["budget", "Budget", "Dépenses, épargne et connexions bancaires."],
 ];
 

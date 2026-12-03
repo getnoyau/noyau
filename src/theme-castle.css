@@ -95,10 +95,9 @@
   filter: drop-shadow(0 2px 3px #05060c88);
   transition: transform .18s ease, filter .18s ease;
 }
-:root[data-theme="moving-castle"] .main-nav button:is([data-nav-id="dashboard"], [data-nav-id="projects"], [data-nav-id="groceries"], [data-nav-id="calendar"], [data-nav-id="todos"], [data-nav-id="notes"], [data-nav-id="shared"], [data-nav-id="finances"], [data-nav-id="settings"]) > span:first-child svg { display: none; }
+:root[data-theme="moving-castle"] .main-nav button:is([data-nav-id="dashboard"], [data-nav-id="projects"], [data-nav-id="calendar"], [data-nav-id="todos"], [data-nav-id="notes"], [data-nav-id="shared"], [data-nav-id="finances"], [data-nav-id="settings"]) > span:first-child svg { display: none; }
 :root[data-theme="moving-castle"] .main-nav button[data-nav-id="dashboard"] > span:first-child { background-image: url("/icons/castle/castle.svg"); }
 :root[data-theme="moving-castle"] .main-nav button[data-nav-id="projects"] > span:first-child { background-image: url("/icons/castle/projects.svg"); }
-:root[data-theme="moving-castle"] .main-nav button[data-nav-id="groceries"] > span:first-child { background-image: url("/icons/castle/groceries.svg"); }
 :root[data-theme="moving-castle"] .main-nav button[data-nav-id="calendar"] > span:first-child { background-image: url("/icons/castle/calendar.svg"); }
 :root[data-theme="moving-castle"] .main-nav button[data-nav-id="todos"] > span:first-child { background-image: url("/icons/castle/todos.svg"); }
 :root[data-theme="moving-castle"] .main-nav button[data-nav-id="notes"] > span:first-child { background-image: url("/icons/castle/notes.svg"); }

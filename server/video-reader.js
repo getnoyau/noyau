@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// Public video pages (YouTube, TikTok, Instagram) read with yt-dlp: title, description, captions; nothing downloaded.
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { publicTarget, safePublicFetch } from './public-url-fetch.js';
 const execFileAsync = promisify(execFile);
 const VIDEO_HOSTS = ['youtube.com', 'youtu.be', 'tiktok.com', 'instagram.com', 'instagr.am'];
-export function isRecipeVideo(value) {
+export function isReadableVideo(value) {
   const { hostname } = publicTarget(value);
   return VIDEO_HOSTS.some(host => hostname === host || hostname.endsWith(`.${host}`));
 }
@@ -22,8 +23,8 @@ async function fetchCaption(value, fetchImpl) {
   }
   return '';
 }
-export async function readRecipeVideo(value, { run = execFileAsync, fetchImpl = safePublicFetch } = {}) {
-  const url=publicTarget(value); if (!isRecipeVideo(url)) throw new Error('Plateforme vidéo non prise en charge.');
+export async function readVideo(value, { run = execFileAsync, fetchImpl = safePublicFetch } = {}) {
+  const url=publicTarget(value); if (!isReadableVideo(url)) throw new Error('Plateforme vidéo non prise en charge.');
   const binary=process.env.NOYAU_YTDLP || 'yt-dlp';
   const {stdout}=await run(binary,['--ignore-config','--no-cookies','--no-cookies-from-browser','--no-playlist','--skip-download','--dump-single-json','--no-warnings','--no-progress','--no-cache-dir','--socket-timeout','10','--',url.href],{timeout:45000,maxBuffer:4*1024*1024,env:{...process.env,PATH:`${process.env.HOME || ''}/.local/bin:${process.env.PATH || '/usr/bin:/bin'}`}});
   const info=JSON.parse(stdout); let transcript='';

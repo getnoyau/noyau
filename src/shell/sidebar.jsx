@@ -37,7 +37,6 @@ function readCollapsed(storageKey) {
 
 const NAV_ICONS = {
   projects: <svg viewBox="0 0 24 24" fill="none"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" /></svg>,
-  groceries: <svg viewBox="0 0 24 24" fill="none"><path d="m3 4 3 1 2 12h10l3-10H6M9 21h.01M18 21h.01M10 8c0-4 6-4 6 0" /></svg>,
   calendar: <svg viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></svg>,
   settings: <svg viewBox="0 0 24 24" fill="none"><path d="M4 7h10m4 0h2M4 17h2m4 0h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></svg>,
 };
@@ -150,7 +149,6 @@ export function ShellSidebar({ sessions, projects = [], activeId, view, onOpen, 
   const navItems = [
     { id: "dashboard", label: tr("Accueil"), icon: <span aria-hidden="true"><AppIcon name="home" size={16}/></span> },
     moduleEnabled("projects") && { id: "projects", label: tr("Projets"), icon: <span className="nav-icon" aria-hidden="true">{NAV_ICONS.projects}</span> },
-    moduleEnabled("groceries") && { id: "groceries", label: tr("Courses"), icon: <span className="nav-icon" aria-hidden="true">{NAV_ICONS.groceries}</span> },
     moduleEnabled("todos") && { id: "todos", label: tr("Tâches"), icon: <span aria-hidden="true"><AppIcon name="task" size={16}/></span>, extra: todoUnread > 0 ? <b className="nav-badge" title={trCount(todoUnread, "{0} changement non lu", "{0} changements non lus")}>{todoUnread > 99 ? "99+" : todoUnread}</b> : null },
     moduleEnabled("notes") && { id: "notes", label: tr("Notes"), icon: <span aria-hidden="true"><AppIcon name="note" size={16}/></span> },
     { id: "shared", label: tr("Partages"), icon: <span aria-hidden="true"><AppIcon name="people" size={16}/></span> },

@@ -139,9 +139,7 @@ import { AiWorkers } from "./ai-workers.js";
 import { initializeAgentIdentities } from "./agent-identity.js";
 import { AgentMemoryService } from "./agent-memory.js";
 import { ProjectChatService, projectChatSystemPrompt } from "./project-chat.js";
-import { GroceriesService } from "./groceries-service.js";
-import { RecipeImportJobs } from "./recipe-import-jobs.js";
-import { groceryRoutes, publicGroceryRoutes } from "./groceries-routes.js";
+import { legacyGroceriesRoutes } from "./legacy-groceries-routes.js";
 import { NATIVE_ORIGINS, NativeWebSocketTickets } from "./native-websocket.js";
 import { SAFE_METHODS, crossSiteWrite } from "./csrf.js";
 import { redirectTarget, sessionTokenExposable, withoutWebToken } from "./session-exposure.js";
@@ -376,10 +374,6 @@ const store = new SessionsStore(path.join(dataDir, "sessions.json"));
 await store.load();
 setConversationHistoryReader((metadata) => store.conversationHistory(metadata));
 await initializeAgentIdentities(store);
-const groceries = new GroceriesService({ file: path.join(dataDir, "groceries.json"), automaticScans: true });
-await groceries.load();
-const recipeImportJobs = new RecipeImportJobs({ file: path.join(dataDir, "recipe-import-jobs.json"), importer: (url) => groceries.importRecipe(url) });
-await recipeImportJobs.load();
 const projects = new SessionStore(path.join(dataDir, "projects.json"));
 await projects.load();
 const moduleStore = new SessionStore(path.join(dataDir, "modules.json"));
@@ -2395,9 +2389,9 @@ app.use((request, response, next) => {
 app.use((request, response, next) => (request.path.startsWith("/api/webhooks/") || request.path === "/v1" || request.path.startsWith("/v1/") || /^\/api\/skills(?:\/|$)/.test(request.path) ? (_request, _response, pass) => pass() : /^\/api\/(?:mobile\/)?groceries(?:\/|$)/.test(request.path) ? groceryBody : /^\/api\/notes(?:\/|$)/.test(request.path) ? notesBody : /^\/api\/projects\/[^/]+\/vault\/entries$/.test(request.path) && request.method === "POST" ? vaultBody : request.path === "/api/agent/question-status" ? questionBody : request.path === "/api/todos/raw" ? rawTodoBody : request.path === "/api/plugins/install/preview" ? pluginInstallBody : /^\/api\/plugins\/[^/]+\/(?:routes|device)(?:\/|$)/.test(request.path) ? pluginRouteBody : request.path === "/api/ai/jobs" && request.method === "POST" ? aiJobBody : /^\/api\/projects\/[^/]+\/tracking\/[^/]+\/reports$/.test(request.path) && request.method === "POST" ? trackingReportBody : jsonBody)(request, response, next));
 // Plugin intégré désactivé ou désinstallé : ses routes n'existent plus (y compris les routes publiques et de rappel).
 app.use("/api", (request, response, next) => (plugins.routeAllowed(request.originalUrl.split("?")[0], { admin: true }) ? next() : response.status(404).json({ error: "Plugin désactivé.", code: "plugin-disabled" })));
-// The only remotely exposable mobile surface: a revocable, profile-bound grocery capability.
 app.use("/v1", gateway.relay);
-app.use("/api/mobile/groceries", publicGroceryRoutes(groceries));
+// Former phone surface of Courses, now the devices of noyau-groceries: same path and replies (TODO remove after store review 0.285).
+app.use("/api/mobile/groceries", pluginDeviceRoutes({ service: plugins, pluginId: "noyau-groceries" }));
 // Paired devices of plugins (permission devices): bearer token, only the routes each plugin opened to devices.
 app.use("/api/plugins/:id/device", pluginDeviceRoutes({ service: plugins }));
 // Webhooks entrants : authentifiés par leur URL secrète et, si exigée, leur signature HMAC.
@@ -2949,7 +2943,6 @@ app.use("/api/sessions/:id", (request, response, next) => {
   response.status(visible ? 403 : 404).json({ error: visible ? "Seul le propriétaire de l'agent peut le modifier." : "Agent introuvable." });
 });
 app.use("/api/sessions", toolActivityRoutes({ visible: (request, id) => validSessionId(id) && sessionVisible(request.profile.id, id), metadata: (id) => store.get(id), transcriptFile: (metadata) => agentTranscriptFile(metadata, handover), session: async (id) => (await tmux.list()).find((item) => item.id === id), claudeConfigDir: (accountId) => claudeAccounts.configFor(accountId), agentSkillsDir: (meta, id) => agentSkillsDirFor(meta?.agentId || id), files: new WorkspaceFiles(), models: () => mentionModels({ catalog: engineCatalog, providers: engineProviders }) }));
-app.use("/api/groceries", groceryRoutes({ service: groceries, profile: (request) => request.profile.id }));
 
 // Coffre, un par projet : l'interface lit et écrit avec le jeton remis au déverrouillage ; un agent ne fait que lister, demander et injecter dans son projet.
 const vault = new VaultService({ dataDir });
@@ -3091,6 +3084,7 @@ function profileModules(request) {
 }
 
 // Former module paths (/api/calendar/…) now answered by the catalogue plugin (TODO remove after store review 0.285).
+app.use("/api/groceries", legacyGroceriesRoutes({ service: plugins, isAdmin: isAdminRequest }));
 app.use("/api", legacyPluginRoutes({ service: plugins, isAdmin: isAdminRequest }));
 app.use("/api/plugins", pluginRoutes({ service: plugins, isAdmin: isAdminRequest, audit: (request, action, targetId, details) => adminAudit.record({ actorId: request.profile.id, action, targetId, details }) }));
 
@@ -3203,21 +3197,6 @@ app.post("/api/mobile/background-alerts", async (request, response, next) => { t
 app.delete("/api/mobile/background-alerts", async (request, response, next) => { try { await backgroundAlerts.unregister(request.profile.id, request.body?.deviceId); response.sendStatus(204); } catch (error) { next(error); } });
 app.post("/api/mobile/push", async (request, response, next) => { try { await nativePush.subscribe(request.profile.id, request.body || {}); response.sendStatus(204); } catch (error) { next(error); } });
 app.delete("/api/mobile/push", async (request, response, next) => { try { await nativePush.unsubscribe(request.profile.id, request.body?.deviceId); response.sendStatus(204); } catch (error) { next(error); } });
-app.get("/api/groceries/devices", (request, response) => response.json({ devices: groceries.devices(request.profile.id) }));
-app.post("/api/groceries/devices", async (request, response, next) => { try { response.status(201).json(await groceries.addDevice(request.profile.id, request.body?.name)); } catch (error) { next(error); } });
-app.delete("/api/groceries/devices/:id", async (request, response, next) => { try { await groceries.revokeDevice(request.profile.id, request.params.id); response.sendStatus(204); } catch (error) { next(error); } });
-app.post("/api/groceries/share", async (request, response, next) => { try {
-  if (request.profile.id !== primaryProfileId) return response.status(403).json({ error: "Seul le profil principal peut partager Courses." });
-  const memberId = String(request.body?.profileId || ""); if (!profileService.get(memberId)) return response.status(404).json({ error: "Profil introuvable." });
-  response.json(await groceries.shareProfiles(primaryProfileId, memberId));
-} catch (error) { next(error); } });
-app.get("/api/groceries/import-jobs", (request, response) => response.set("Cache-Control", "no-store").json({ jobs: recipeImportJobs.list(request.profile.id) }));
-app.post("/api/groceries/import-jobs", async (request, response, next) => { try { response.status(202).json({ job: await recipeImportJobs.enqueue(request.profile.id, request.body?.url) }); } catch (error) { next(error); } });
-app.get("/api/groceries/import-jobs/:id", (request, response) => { const job = recipeImportJobs.get(request.profile.id, request.params.id); if (!job) return response.status(404).json({ error: "Import introuvable." }); return response.set("Cache-Control", "no-store").json({ job }); });
-app.delete("/api/groceries/import-jobs/:id", async (request, response, next) => { try { if (!await recipeImportJobs.remove(request.profile.id, request.params.id)) return response.status(404).json({ error: "Import introuvable." }); response.sendStatus(204); } catch (error) { next(error); } });
-app.post("/api/groceries/import-jobs/:id/retry", async (request, response, next) => { try { if (!await recipeImportJobs.retry(request.profile.id, request.params.id)) return response.status(400).json({ error: "Import non réessayable." }); response.json({ ok: true }); } catch (error) { next(error); } });
-app.post("/api/groceries/recipe-import", async (request, response, next) => { try { response.json(await groceries.importRecipe(request.body?.url)); } catch (error) { next(error); } });
-app.post("/api/groceries/product-page", async (request, response, next) => { try { response.json(await groceries.publicProduct(request.body?.url, request.body?.storeId)); } catch (error) { next(error); } });
 
 app.get("/api/config", (request, response) => response.json({ workspaceRoot, modules: profileModules(request), homeWidgets: cleanAllowedWidgets(featureStore.get("homeWidgets")), setupCompleted: featureStore.get("setup")?.completed === true, setupSkipped: featureStore.get("setup")?.skipped || [] }));
 app.get("/api/config/context-compact", (request, response) => response.json({ ...contextCompactConfig(), admin: isAdminRequest(request) }));

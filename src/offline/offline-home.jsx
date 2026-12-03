@@ -33,11 +33,6 @@ function notesLine(count) {
   return count ? plural(count, "{0} note lisible et modifiable", "{0} notes lisibles et modifiables") : tr("Aucune note enregistrée sur cet appareil");
 }
 
-function groceriesLine(summary) {
-  if (!summary) return tr("Rien d'enregistré sur cet appareil");
-  return summary.meals ? plural(summary.meals, "{0} repas prévu", "{0} repas prévus") : tr("Aucun repas prévu");
-}
-
 const KIND_LABELS = {
   todo: { POST: "Tâche ajoutée", PATCH: "Tâche modifiée", PUT: "Tâche modifiée", DELETE: "Tâche supprimée", create: "Tâche ajoutée", update: "Tâche modifiée", delete: "Tâche supprimée", move: "Tâche déplacée" },
   note: { create: "Note créée", update: "Note modifiée", trash: "Note mise à la corbeille" },
@@ -81,7 +76,6 @@ export function OfflineHome({ modules = {}, summaries = {}, pluginTiles = [], no
   const tiles = [
     modules.notes && { view: "notes", icon: "note", title: tr("Notes"), line: notesLine(summaries.notes) },
     modules.todos && { view: "todos", icon: "task", title: tr("Tâches"), line: todosLine(summaries.todos) },
-    modules.groceries && { view: "groceries", icon: "basket", title: tr("Courses"), line: groceriesLine(summaries.groceries) },
     // Plugin pages declared usable offline (contributes.offline.views), opened from the copy kept on this device.
     ...pluginTiles.map((tile) => ({ ...tile, line: tr("Ouvrable sur cet appareil") })),
   ].filter(Boolean);

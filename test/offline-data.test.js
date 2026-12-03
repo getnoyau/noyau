@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { groceriesSummary, latestSync, notesSnapshot, pendingChanges, todosSummary } from "../src/offline/offline-data.js";
+import { latestSync, notesSnapshot, pendingChanges, todosSummary } from "../src/offline/offline-data.js";
 
 const today = "2026-11-26";
 
 test("summaries count only what is still relevant today", () => {
   assert.deepEqual(todosSummary({ todos: [{ status: "todo", dueDate: "2026-11-25" }, { status: "done", dueDate: today }, { status: "review" }] }, today), { open: 2, today: 1 });
   assert.equal(todosSummary(null, today), null);
-  assert.deepEqual(groceriesSummary({ server: { plan: [{ status: "accepted", date: today }, { status: "rejected", date: today }, { status: "accepted", date: "2026-11-01" }] }, pending: [{}], lastSyncAt: null }, today), { meals: 1, pending: 1, lastSyncAt: null });
 });
 
 test("recent notes keep only a short excerpt and skip the trash", () => {

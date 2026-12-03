@@ -9,7 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { HOOKS, HOOK_PERMISSION, MANIFEST_FILE, NETWORK_PREFIX, permissionInfo, satisfies, scheduleMs, validateManifest } from "../shared/plugin-manifest.js";
 import { sanitizeBlocks } from "../shared/plugin-blocks.js";
-import { importCalendarData } from "./legacy-plugin-data.js";
+import { importCalendarData, importGroceriesData } from "./legacy-plugin-data.js";
 import { isPublicAddress, stagePackage } from "./plugin-package.js";
 import { fetchRegistryIndex, registryListing, stageRegistryPlugin, verifyRegistryIndex } from "./plugin-registry.js";
 import { REGISTRY_PUBLIC_KEY } from "./plugin-registry-key.js";
@@ -20,8 +20,8 @@ import { PluginRuntime } from "./plugin-runtime.js";
 import { SessionStore } from "./session-store.js";
 import { thumbnailWebp } from "./plugin-media.js";
 import { capturePage, capturePatterns } from "./plugin-capture.js";
-import { robotsAllows } from "./recipe-import.js";
-import { isRecipeVideo, readRecipeVideo } from "./recipe-video.js";
+import { robotsAllows } from "./robots.js";
+import { isReadableVideo, readVideo } from "./video-reader.js";
 import { open as openBox, seal } from "./vault.js";
 
 // Former built-in modules: their routes, MCP tools and historical switch. While one is still in plugins/ it is bundled;
@@ -30,7 +30,7 @@ import { open as openBox, seal } from "./vault.js";
 // TODO remove after store review 0.285: prefix and toolAliases only serve app builds that still call the old paths.
 export const LEGACY_MODULES = {
   "noyau-calendar": { module: "calendar", routes: [/^\/api\/calendar(?:\/|$)/], tools: ["calendar"], prefix: "/api/calendar", toolAliases: { calendar: "calendar" }, importData: importCalendarData },
-  "noyau-groceries": { module: "groceries", routes: [/^\/api\/(?:mobile\/)?groceries(?:\/|$)/], tools: [] },
+  "noyau-groceries": { module: "groceries", routes: [/^\/api\/(?:mobile\/)?groceries(?:\/|$)/], tools: [], prefix: "/api/groceries", importData: importGroceriesData },
   "noyau-budget": { module: "budget", routes: [/^\/api\/finance(?:\/|$)/], tools: [] },
 };
 
@@ -77,7 +77,7 @@ const now = () => new Date().toISOString();
 const safeSegment = (value) => (/^[A-Za-z0-9_-]{1,80}$/.test(String(value)) ? String(value) : crypto.createHash("sha256").update(String(value)).digest("hex").slice(0, 32));
 
 export class PluginService {
-  constructor({ pluginsDir, dataDir, version, legacyModules = () => ({}), onLegacyChange = async () => {}, noyauApi = null, notify = async () => {}, adminIds = () => [], primaryProfileId = () => null, runtime = null, sdkDir = SDK_DIR, pinnedFetch = pinnedHttpsRequest, lookup = (host) => dns.lookup(host, { all: true }), clock = () => Date.now(), audit = async () => {}, registry = {}, videoReader = readRecipeVideo, capture = capturePage, aiComplete = null }) {
+  constructor({ pluginsDir, dataDir, version, legacyModules = () => ({}), onLegacyChange = async () => {}, noyauApi = null, notify = async () => {}, adminIds = () => [], primaryProfileId = () => null, runtime = null, sdkDir = SDK_DIR, pinnedFetch = pinnedHttpsRequest, lookup = (host) => dns.lookup(host, { all: true }), clock = () => Date.now(), audit = async () => {}, registry = {}, videoReader = readVideo, capture = capturePage, aiComplete = null }) {
     Object.assign(this, { pluginsDir, dataDir, version, legacyModules, onLegacyChange, noyauApi, notify, adminIds, primaryProfileId, sdkDir, pinnedFetch, lookup, clock, audit, videoReader, capture, aiComplete });
     this.robots = new Map();
     this.budgets = new Map();
@@ -214,10 +214,11 @@ export class PluginService {
   async importLegacyData(id) {
     const legacy = LEGACY_MODULES[id];
     if (!legacy?.importData || this.state(id)?.legacyImported) return false;
-    const { shared = {}, accounts = {}, files = [] } = await legacy.importData({ dataDir: this.dataDir, primaryProfileId: this.primaryProfileId() }) || {};
+    const { shared = {}, accounts = {}, devices = [], files = [] } = await legacy.importData({ dataDir: this.dataDir, primaryProfileId: this.primaryProfileId() }) || {};
     const write = (segment, values) => this.writeStorage(id, segment, (data) => { for (const [key, value] of Object.entries(values)) if (!(storageKey(key) in data)) data[storageKey(key)] = value; });
     if (Object.keys(shared).length) await write(SHARED_SEGMENT, shared);
     for (const [profileId, values] of Object.entries(accounts)) if (Object.keys(values || {}).length) await write(profileId, values);
+    if (devices.length) await this.devices.importHashes(id, devices);
     // Kept beside, renamed: a later uninstall with purge does not bring the old data back on the next install.
     for (const file of files) await fs.rename(file, `${file}.imported`).catch(() => {});
     await this.store.set(id, { ...this.state(id), legacyImported: now() });
@@ -909,7 +910,7 @@ export class PluginService {
     let target;
     try { target = new URL(String(url || "")); } catch { throw fail("Adresse invalide."); }
     let known = false;
-    try { known = isRecipeVideo(target.href); } catch { known = false; }
+    try { known = isReadableVideo(target.href); } catch { known = false; }
     if (!known) throw fail("Plateforme vidéo non prise en charge (YouTube, TikTok, Instagram).", 400, "video-host");
     await this.relayAddress(pluginId, target, { allowPrivate: false });
     this.spend(`video:${pluginId}`, 20, 10 * 60_000, "Trop de vidéos lues. Réessayez dans quelques minutes.");

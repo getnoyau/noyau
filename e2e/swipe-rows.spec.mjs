@@ -200,25 +200,3 @@ test("Kanban : glisser une carte à gauche la supprime avec Annuler", async ({ p
   await expect(page.locator(".ny-undo-toast")).toHaveCount(0);
   await expect(cards).toHaveCount(count);
 });
-
-test("Courses : glisser à gauche retire un produit du panier, Rétablir le rend", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr"));
-  await page.goto("/e2e/groceries.html?profile=personal-exclusion");
-  await page.getByRole("button", { name: "Mes favoris", exact: true }).first().click();
-  page.once("dialog", (dialog) => dialog.accept());
-  await page.locator(".gr-recipe").filter({ hasText: "Soup Arrietty" }).getByRole("button", { name: "Ajouter au panier" }).click();
-  await page.getByRole("button", { name: /Mon panier/ }).click();
-  const lines = page.locator(".gr-ingredient-swipe");
-  await expect(lines.first()).toBeVisible();
-  const count = await lines.count();
-  const label = (await lines.first().locator(".gr-ingredient-main b").first().textContent()).trim();
-  const finger = await touch(page);
-  const { x, y } = await center(lines.first());
-  await finger.swipe(x + 60, y, -220, { hold: true });
-  await expect(lines.first().locator(".ny-swipe-trailing")).toContainText("Retirer du panier");
-  if (shots) await page.screenshot({ path: `${shots}/glisser-390-courses-retirer.png` });
-  await finger.end();
-  await expect(lines).toHaveCount(count - 1);
-  await page.getByRole("button", { name: `Rétablir ${label}` }).click();
-  await expect(lines).toHaveCount(count);
-});
