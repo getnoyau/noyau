@@ -4,7 +4,7 @@
 import { Capacitor } from "@capacitor/core";
 import { AppReview } from "@capawesome/capacitor-app-review";
 import { AppUpdate, AppUpdateAvailability } from "@capawesome/capacitor-app-update";
-import { version as APP_VERSION } from "../package.json";
+import { APP_VERSION } from "./app-version.js";
 import { isNative, nativeServer } from "./native-mobile.js";
 import { nativeAppVersion } from "./live-ui.js";
 import { NATIVE_PROFILE, buildProfile } from "./native-profile.js";

@@ -18,7 +18,7 @@ import { StorageDetails, formatKb } from "../storage-details.jsx";
 import { Copy } from "../exposure-panel.jsx";
 import { friendlyError, withFriendlyErrors } from "./friendly-error.js";
 import { accountSummary, agentSummary, backupCommand, diskSummary, formatUptime, quotaSummary } from "./admin-summary.js";
-import { version as RUNNING_VERSION } from "../../package.json";
+import { APP_VERSION as RUNNING_VERSION } from "../app-version.js";
 import { UpdateBanner, UpdatePanel } from "./noyau-update.jsx";
 import { useUpdateAvailability } from "./update-store.js";
 

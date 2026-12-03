@@ -128,7 +128,8 @@ test("phone: add row is one full-width field with an avatar picker and + once ty
   const form = page.locator(".todo-add");
   const input = form.locator("input");
   expect((await input.boundingBox()).width).toBeGreaterThan(260);
-  await expect(form.locator(".todo-add-avatar")).toHaveText("AD");
+  // The demo profile has a photo; its initials show only until the fresh profile list arrives.
+  await expect(form.locator(".todo-add-avatar:has(img.ny-avatar-photo), .todo-add-avatar:text-is('AD')")).toBeVisible();
   await expect(form.getByRole("combobox", { name: "Attribution de la tâche" })).toBeAttached();
   await expect(form.getByRole("button", { name: "Ajouter" })).toBeHidden();
   await input.fill("Tester le paiement sur Android");

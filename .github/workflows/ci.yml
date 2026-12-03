@@ -39,7 +39,9 @@ jobs:
       - run: node scripts/i18n-check.mjs
       - run: npm run check:colors
       - run: npm audit --audit-level=high --omit=dev
-      - run: npm run build
+      - run: npm run build -- --manifest
+      - name: Initial bundle budget
+        run: node scripts/perf/bundle-budget.mjs
 
   e2e-smoke:
     name: E2E smoke (Playwright)

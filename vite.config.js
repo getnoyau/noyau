@@ -32,6 +32,7 @@ export default defineConfig({
   plugins: [react(), languageTablePreload(), uiManifestPlugin({ version })],
   // NOYAU_BASE=/noyau/ pour la démo GitHub Pages (npm run build:demo) ; "/" partout ailleurs.
   base: process.env.NOYAU_BASE || "/",
+  define: { __NOYAU_VERSION__: JSON.stringify(version) },
   // Cache propre à chaque copie : node_modules est partagé entre worktrees, et un cache commun réécrit par un autre serveur casse les imports en cours.
   cacheDir: ".data/vite",
   server: { watch: { ignored: ["**/.data/**", "**/.noyau-worktrees/**", "**/.claude/worktrees/**", "**/dist-site/**", "**/desktop/app/dist/**"] } },

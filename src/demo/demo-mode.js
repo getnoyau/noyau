@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { demoData } from "./demo-data.js";
+import { STATIC_DEMO, demoEmpty, demoHeavy, demoRequested, demoTheme } from "./demo-flags.js";
+export { STATIC_DEMO, demoEmpty, demoHeavy, demoRequested, demoTheme };
 import { createFilesDemo, demoFileResponse } from "./files-demo.js";
 import { createExposureDemo } from "./exposure-demo.js";
 import { createSetupAccountsDemo } from "./setup-accounts-demo.js";
@@ -38,25 +40,13 @@ function demoOrganize(state, body, at) {
 
 // Mode démonstration : ?demo=1 l'active (gardé en localStorage), ?demo=0 le coupe.
 // Toutes les requêtes /api/* sont servies localement depuis demo-data.js : rien ne part vers le serveur.
-const KEY = "noyau:demo";
 const DEMO_MODELS = [
   { id: "opus", label: "Opus 5.5", efforts: ["low", "medium", "high", "xhigh"], defaultEffort: "high" },
   { id: "sonnet", label: "Sonnet 5.5", efforts: ["low", "medium", "high"], defaultEffort: "medium" },
   { id: "haiku", label: "Haiku 5.5", efforts: ["low", "medium"], defaultEffort: "low" },
 ];
-// Build statique (GitHub Pages) : VITE_NOYAU_DEMO=1, la démo est toujours active et il n'y a aucun serveur.
-export const STATIC_DEMO = import.meta.env?.VITE_NOYAU_DEMO === "1";
 const REPO_URL = "https://github.com/getnoyau/noyau";
 
-export function demoRequested(search = location.search, storage = localStorage, forced = STATIC_DEMO) {
-  if (forced) return true;
-  const flag = new URLSearchParams(search).get("demo");
-  try {
-    if (flag === "0") storage.removeItem(KEY);
-    else if (flag !== null) storage.setItem(KEY, ["empty", "heavy"].includes(flag) ? flag : "1");
-    return ["1", "empty", "heavy"].includes(storage.getItem(KEY));
-  } catch { return flag !== null && flag !== "0"; }
-}
 
 const json = (body, status = 200) => new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 const textFrom = (body) => { try { const value = JSON.parse(body || "{}"); return [value.text, value.message, value.prompt, value.input].find((item) => typeof item === "string" && item.trim()) || ""; } catch { return ""; } };
@@ -72,21 +62,12 @@ function demoFeed(state, at) {
   return Object.assign(state.feed, { unread, total: state.feed.items.length });
 }
 
-// Routeur pur, testable sans navigateur.
 // ?demo=empty : première installation (aucun moteur, projet ni agent), pour vérifier les écrans vides.
-export function demoEmpty(storage = localStorage) {
-  try { return storage.getItem(KEY) === "empty"; } catch { return false; }
-}
-
 export function emptyDemoData(data) {
   return { ...data, sessions: [], projects: [], quotas: {}, inbox: [], todos: [], conversations: {}, assistants: { codex: false, claude: false, antigravity: false, shell: true } };
 }
 
 // ?demo=heavy : noms très longs et beaucoup de données, pour vérifier troncatures et listes chargées.
-export function demoHeavy(storage = localStorage) {
-  try { return storage.getItem(KEY) === "heavy"; } catch { return false; }
-}
-
 // Ticket fields on the first Atlas tasks: key, type, agent, branch, PR, idle flag and a pending proposal.
 function heavyTaskLinks(index, session) {
   if (index > 3) return {};
@@ -132,6 +113,7 @@ export function heavyDemoData(data) {
   return { ...data, profile, projects, sessions, todos, todoFolders: [...projects.map((project) => ({ id: `demo-folder-${project.id}`, name: project.name, projectId: project.id, parentId: null })), ...subFolders] };
 }
 
+// Routeur pur, testable sans navigateur.
 export function createDemoRouter(data = demoData(), now = () => Date.now()) {
   const story = storyConversation(now());
   const state = { ...data, conversations: { ...data.conversations, [STORY_SESSION]: story.messages }, contextEvents: { [STORY_SESSION]: story.contextEvents } };
@@ -315,6 +297,31 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
         });
       return { todos: state.todos, folders: state.todoFolders || [], columns: [], taskSettings: DEMO_TASK_SETTINGS, projectTasks: DEMO_PROJECT_TASKS };
     }
+    if (pathname === "/api/todos" && method === "POST" && parsed.text) {
+      const at = new Date(now()).toISOString();
+      const created = { id: `demo-todo-${now().toString(36)}`, status: "todo", priority: "medium", comments: [], unread: 0, ...parsed, completed: parsed.status === "done", createdAt: at, activityAt: at };
+      state.todos = [created, ...state.todos];
+      return { ...route("GET", new URL("/api/todos", location.origin)), todo: created };
+    }
+    if (pathname === "/api/todos/seen" && method === "POST") {
+      const ids = new Set(parsed.ids || []);
+      state.todos = state.todos.map((item) => ids.has(item.id) ? { ...item, unread: 0 } : item);
+    }
+    const moved = method === "POST" && pathname.match(/^\/api\/todos\/([^/]+)\/move$/);
+    if (moved) {
+      const id = decodeURIComponent(moved[1]);
+      const from = state.todos.findIndex((item) => item.id === id);
+      if (from >= 0) {
+        const list = [...state.todos];
+        const [item] = list.splice(from, 1);
+        const before = parsed.beforeId ? list.findIndex((other) => other.id === parsed.beforeId) : -1;
+        const to = before >= 0 ? before : parsed.direction === "up" ? Math.max(0, from - 1) : parsed.direction === "down" ? Math.min(list.length, from + 1) : from;
+        list.splice(to, 0, { ...item, ...(parsed.status ? { status: parsed.status, completed: parsed.status === "done" } : {}), ...("folderId" in parsed ? { folderId: parsed.folderId } : {}) });
+        state.todos = list;
+      }
+    }
+    // Every task write answers with the whole list, as the server does: a bare { ok } would empty the board.
+    if (pathname.startsWith("/api/todos") && method !== "GET" && !pathname.startsWith("/api/todos/raw")) return route("GET", new URL("/api/todos", location.origin));
     const text = session ? textFrom(body) : "";
     if (session && text) {
       const id = decodeURIComponent(session[1]);
@@ -358,11 +365,6 @@ function demoSetupStatus(state, accounts) {
   return status;
 }
 
-// ?theme=light|noyau|moving-castle choisit le thème du profil fictif (captures sombre / clair).
-export function demoTheme(search = location.search, storage = localStorage) {
-  const value = new URLSearchParams(search).get("theme");
-  try { if (value) storage.setItem("noyau:demo-theme", value); return storage.getItem("noyau:demo-theme") || "noyau"; } catch { return value || "noyau"; }
-}
 
 export function installDemoMode() {
   if (typeof window === "undefined" || !demoRequested()) return false;
