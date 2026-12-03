@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { SessionChangeHub } from "./session-change-hub.js";
 import { purgeProviderHistories, truncateHistory } from "./provider-history-purge.js";
 import "./threadpool.js";
 import { setHostExecPolicy } from "./host-exec-guard.js";
@@ -2050,7 +2051,7 @@ async function issueSession(request, response, profile, { remember = false, meth
 async function signOutEverywhere(profileId, { except = null } = {}) {
   const count = await loginSessions.revokeProfile(profileId, { except });
   if (!except) await profileService.revokeTokens(profileId);
-  if (!except) for (const server of [sockets, voiceSockets]) for (const client of server.clients) if (client.noyauProfileId === profileId) client.close(4401, "signed-out");
+  if (!except) for (const server of [sockets, voiceSockets, sessionChangeSockets]) for (const client of server.clients) if (client.noyauProfileId === profileId) client.close(4401, "signed-out");
   return count;
 }
 
@@ -3088,7 +3089,8 @@ app.get("/api/mobile/releases/:platform/file", (request, response, next) => send
 app.post("/api/mobile/ws-ticket", async (request, response, next) => {
   try {
     const target = String(request.body?.path || ""); const match = target.match(/^\/ws\/terminal\/([a-zA-Z0-9_-]{1,80})$/);
-    if (target !== "/ws/voice" && (!match || !sessionVisible(request.profile.id, match[1]))) throw new Error("Session mobile inaccessible.");
+    if (target === "/ws/session-changes" && request.agentSessionId) return response.sendStatus(403);
+    if (target !== "/ws/voice" && target !== "/ws/session-changes" && (!match || !sessionVisible(request.profile.id, match[1]))) throw new Error("Session mobile inaccessible.");
     response.set("Cache-Control", "no-store").json(nativeWebSocketTickets.issue(request.profile.id, target));
   } catch (error) { next(error); }
 });
@@ -8498,6 +8500,24 @@ if (secureServer) setInterval(() => {
 // ws defaults to 100 MiB per message: a terminal prompt or an audio frame never comes near these.
 const sockets = new WebSocketServer({ noServer: true, maxPayload: 8 * 1024 * 1024 });
 
+const sessionChangeSockets = new WebSocketServer({ noServer: true, maxPayload: 1024 });
+const sessionChanges = new SessionChangeHub({
+  active: (profileId) => profileService.isActive(profileId),
+  read: async (profileId) => ({
+    sessions: await heavyReads.get(`sessions|${profileId}`, () => buildSessionsResponse({ profile: { id: profileId } }), { fresh: 1500, maxStale: 30_000 }),
+    projects: scopedProjects(profileId),
+    projectOrder: projectOrderStore.get(profileId),
+    modules: await heavyReads.get(`modules|${profileId}`, async () => { const result = await moduleService.list(scopedProjects(profileId)); return { ...result, modules: result.modules.map(moduleKnowledgePayload) }; }, { fresh: 10_000, maxStale: 120_000 }),
+  }),
+  onError: (error) => logSwallowed("sessions.changeStream", error),
+});
+sessionChangeSockets.on("connection", (websocket, request) => {
+  guardSocket(websocket, "session changes");
+  websocket.noyauProfileId = request.profileId;
+  sessionChanges.add(request.profileId, websocket);
+});
+startHeartbeat(sessionChangeSockets);
+
 const voiceSockets = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
 const probeSockets = new WebSocketServer({ noServer: true, maxPayload: 1024 });
 startHeartbeat(sockets);
@@ -8573,6 +8593,13 @@ async function handleUpgrade(request, socket, head) {
     }
     request.profileId = profile.id;
     voiceSockets.handleUpgrade(request, socket, head, (websocket) => voiceSockets.emit("connection", websocket, request));
+    return;
+  }
+  if (url.pathname === "/ws/session-changes") {
+    const allowed = secure && (nativeTicket || sameWebSocketOrigin({ origin: request.headers.origin, host: request.headers.host, secure })) && verified && !request.agentSessionId && profileMatches;
+    if (!allowed) { socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n"); socket.destroy(); return; }
+    request.profileId = profile.id;
+    sessionChangeSockets.handleUpgrade(request, socket, head, (websocket) => sessionChangeSockets.emit("connection", websocket, request));
     return;
   }
   const match = url.pathname.match(/^\/ws\/terminal\/([a-zA-Z0-9_-]+)$/);

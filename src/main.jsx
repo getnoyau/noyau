@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { startSessionUpdates } from "./session-updates.js";
 import { demoReady } from "./demo/install.js";
 import { saveBlob } from "./project-file-utils.js";
 import { friendlyNetworkError, isNetworkFailure, wait } from "./network-error.js";
@@ -3262,10 +3263,11 @@ function App() {
 
   useEffect(() => {
     if (!auth || offlineMode) return;
-    refresh();
-    const timer = setInterval(refresh, 5000);
-    return () => clearInterval(timer);
-  }, [auth, refresh, offlineMode]);
+    return startSessionUpdates({
+      refresh,
+      open: async () => openAppSocket(await nativeSocketUrl("/ws/session-changes", new URLSearchParams({ profile: activeProfileId() || "" }).toString())),
+    });
+  }, [auth, refresh, offlineMode, profileId]);
 
   // Warm the last authenticated profile's offline snapshots even if its tabs were
   // never opened. Never write a late response into another profile/server scope.
