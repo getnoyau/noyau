@@ -137,7 +137,11 @@ export class ClientErrorLog {
     this.total += 1;
     this.entries = [...this.entries, entry].slice(-this.keep);
     const firstFrame = entry.stack.split("\n").find((line) => /\bat\b|@/.test(line))?.trim() || "";
-    this.log.error?.(`[client] ${entry.boundary || "erreur"} ${entry.view ? `(${entry.view}) ` : ""}${entry.message}${firstFrame ? ` — ${firstFrame.slice(0, 200)}` : ""} [${entry.version || "?"}]`);
+    this.log.error?.(JSON.stringify(scrubPrivate({
+      level: "error", event: "client_error", at: entry.at, requestId: requestContext.getStore()?.id,
+      profileId: entry.profileId, boundary: entry.boundary, view: entry.view,
+      message: entry.message, frame: firstFrame.slice(0, 200), version: entry.version,
+    })));
     return true;
   }
 

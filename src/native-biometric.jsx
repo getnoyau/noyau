@@ -132,7 +132,7 @@ export function BiometricBoundary({ children, runtime = biometricRuntime }) {
   const checking = gate === "checking";
   const relogin = notice?.action === "relogin";
   const locked = gate !== "open" && gate !== "covered" && (
-    <main className="login-shell nyauth biometric-lock">
+    <main className="login-shell nyauth biometric-lock biometric-overlay">
       <div className="nyauth-stage">
         <div className="nyauth-brand"><Mark /><span>{tr("Noyau")}</span></div>
         <section className="login-card nyauth-card biometric-unlock" role="dialog" aria-modal="true" aria-labelledby={titleId} aria-busy={busy || checking || undefined}>
@@ -164,7 +164,10 @@ export function BiometricBoundary({ children, runtime = biometricRuntime }) {
       </div>
     </main>
   );
-  return <>{hasOpened.current && <div key={childrenEpoch} hidden={gate !== "open"} inert={gate !== "open"}>{children}</div>}{gate === "covered" ? <main className="login-shell nyauth biometric-cover" aria-label={tr("Noyau protégé")}><Mark /></main> : locked}</>;
+  // Covered or locked, the app stays laid out under an opaque layer: display:none would make WebKit rebuild it and
+  // decode every image again on return, so logos would blink each time the app comes back to the foreground.
+  const shut = gate !== "open";
+  return <>{hasOpened.current && <div key={childrenEpoch} className="biometric-content" inert={shut} aria-hidden={shut || undefined}>{children}</div>}{gate === "covered" ? <main className="login-shell nyauth biometric-cover biometric-overlay" aria-label={tr("Noyau protégé")}><Mark /></main> : locked}</>;
 }
 
 const settingsRuntime = { isNative, status: biometricStatus, enable: enableBiometric, disable: disableBiometric, signOut: biometricPasswordFallback, reload: () => location.reload() };

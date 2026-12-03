@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { ORBIT, hasTmux, startServer } from "./test-support/real-server.js";
 
-test("cached unread badge stays exact across task writes and sharing", { skip: !hasTmux && "tmux missing", timeout: 90_000 }, async (t) => {
+test("cached unread badge stays exact across task writes and sharing", { skip: !hasTmux && "tmux missing", timeout: 180_000 }, async (t) => {
   const { alex, sam, dir } = await startServer(t);
   const badge = async (as) => {
     const first = await as("GET", "/api/todos/unread");

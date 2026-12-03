@@ -7793,5 +7793,16 @@
   "Projet de confiance : commandes sans isolation": "Proyecto de confianza: comandos sin aislamiento",
   "L'utilisateur séparé des agents isole déjà les commandes de tous les projets.": "El usuario separado de los agentes ya aísla los comandos de todos los proyectos.",
   "Isolation coupée par NOYAU_COMMAND_SANDBOX=0 : les commandes de tous les projets tournent sans isolation.": "Aislamiento desactivado por NOYAU_COMMAND_SANDBOX=0: los comandos de todos los proyectos se ejecutan sin aislamiento.",
-  "bubblewrap est absent de cette machine : les commandes de tous les projets tournent sans isolation.": "bubblewrap no está en esta máquina: los comandos de todos los proyectos se ejecutan sin aislamiento."
+  "bubblewrap est absent de cette machine : les commandes de tous les projets tournent sans isolation.": "bubblewrap no está en esta máquina: los comandos de todos los proyectos se ejecutan sin aislamiento.",
+  "Noyau Connect n'est pas appairé sur ce serveur : un administrateur doit l'activer dans Administration › Noyau Connect.": "Noyau Connect no está vinculado en este servidor: un administrador debe activarlo en Administración › Noyau Connect.",
+  "Noyau Connect est hors ligne : les alertes app fermée reprendront à son retour.": "Noyau Connect está desconectado: las alertas con la app cerrada volverán cuando se reconecte.",
+  "Ce serveur n'a ni clés Apple/Google ni Noyau Connect : alertes app fermée impossibles.": "Este servidor no tiene claves de Apple/Google ni Noyau Connect: no hay alertas con la app cerrada.",
+  "Vérification de l'inscription de cet appareil.": "Comprobando el registro de este dispositivo.",
+  "Inscrit": "Registrado",
+  "Cet appareil reçoit les alertes même app fermée.": "Este dispositivo recibe alertas incluso con la app cerrada.",
+  "À activer": "Por activar",
+  "Autorise les notifications pour recevoir les alertes même app fermée.": "Permite las notificaciones para recibir alertas incluso con la app cerrada.",
+  "Relais indisponible": "Relé no disponible",
+  "Inscription impossible pour l'instant : réessaie.": "No se pudo registrar por ahora: inténtalo de nuevo.",
+  "Alertes locales actives quand l'app fonctionne.": "Alertas locales activas mientras la app está abierta."
 }

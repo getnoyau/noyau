@@ -55,7 +55,27 @@ test("client errors are clipped, kept in a short ring and rate limited per accou
   assert.equal(recent[0].message, "other");
   assert.equal(recent[1].message.length, 500);
   assert.equal(recent[2].message, "x is undefined");
-  assert.match(lines[0], /^\[client\] view \(todos\) x is undefined — at View \(app\.js:1:2\) \[0\.287\.0\]$/);
+  const entry = JSON.parse(lines[0]);
+  assert.equal(entry.event, "client_error");
+  assert.equal(entry.boundary, "view");
+  assert.equal(entry.view, "todos");
+  assert.equal(entry.message, "x is undefined");
+  assert.equal(entry.frame, "at View (app.js:1:2)");
+  assert.equal(entry.version, "0.287.0");
+});
+
+test("client error logs are correlated and scrub sensitive values", async () => {
+  const lines = [];
+  const errors = new ClientErrorLog({ log: { error: (line) => lines.push(line) } });
+  const request = { headers: { "x-request-id": "client-123" }, method: "POST", url: "/api/client-log" };
+  await new Promise((resolve) => requestIdMiddleware(request, { setHeader() {} }, () => {
+    errors.record("p1", { message: "Bearer abcdefghijklmnopqrstuvwxyz at /home/alice/private" });
+    resolve();
+  }));
+  const entry = JSON.parse(lines[0]);
+  assert.equal(entry.requestId, "client-123");
+  assert.ok(!lines[0].includes("abcdefghijklmnopqrstuvwxyz"));
+  assert.ok(!lines[0].includes("/home/alice"));
 });
 
 test("a crash marker survives the restart and reads back", async () => {

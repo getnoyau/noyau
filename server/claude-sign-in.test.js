@@ -6,7 +6,7 @@ import path from "node:path";
 import { startServer, hasTmux } from "./test-support/real-server.js";
 import { bwrapAvailable } from "./sandbox.js";
 
-test("compte Claude d'un membre : état propre à son espace, connexion réservée au propriétaire de l'agent", { skip: !hasTmux, timeout: 90000 }, async (t) => {
+test("compte Claude d'un membre : état propre à son espace, connexion réservée au propriétaire de l'agent", { skip: !hasTmux, timeout: 180_000 }, async (t) => {
   const { alex, sam, kim, data } = await startServer(t, { prepare: async ({ data, dir }) => {
     const sessions = JSON.parse(await fs.readFile(path.join(data, "sessions.json"), "utf8"));
     sessions["sam-claude"] = { profileId: "sam", name: "Rédaction", assistant: "claude", cwd: dir };

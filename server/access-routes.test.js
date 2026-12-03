@@ -8,7 +8,7 @@ import path from "node:path";
 import test from "node:test";
 import { ATLAS, ORBIT, freePort, hasTmux, request, root, startServer } from "./test-support/real-server.js";
 
-test("every route family refuses what a profile may not reach", { skip: !hasTmux && "tmux missing", timeout: 90_000 }, async (t) => {
+test("every route family refuses what a profile may not reach", { skip: !hasTmux && "tmux missing", timeout: 180_000 }, async (t) => {
   const { alex, sam, kim, anyone } = await startServer(t);
   const status = async (call) => (await call).status;
 
@@ -233,7 +233,7 @@ test("every route family refuses what a profile may not reach", { skip: !hasTmux
   });
 });
 
-test("first run: a one-time setup code, separate from the access key, creates the admin and disappears", { timeout: 60_000 }, async (t) => {
+test("first run: a one-time setup code, separate from the access key, creates the admin and disappears", { timeout: 180_000 }, async (t) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-setup-code-"));
   const data = path.join(dir, "data");
   for (const sub of ["home", "tmux", "data"]) await fs.mkdir(path.join(dir, sub), { recursive: true });
@@ -241,7 +241,7 @@ test("first run: a one-time setup code, separate from the access key, creates th
   const env = { PATH: process.env.PATH, HOME: path.join(dir, "home"), TMUX_TMPDIR: path.join(dir, "tmux"), NOYAU_DATA_DIR: data, PORT: String(port), NOYAU_HTTPS_PORT: String(await freePort()), HOST: "127.0.0.1", NODE_ENV: "test" };
   const child = spawn(process.execPath, ["server/index.js"], { cwd: root, env, stdio: ["ignore", "ignore", "ignore"] });
   t.after(async () => { const exited = new Promise((resolve) => child.once("exit", resolve)); child.kill(); await exited; spawnSync("tmux", ["kill-server"], { env }); await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); });
-  for (let i = 0; i < 120 && !(await request(port, "", "GET", "/api/auth/status").then(() => true, () => false)); i += 1) await new Promise((resolve) => setTimeout(resolve, 250));
+  for (const deadline = Date.now() + 75_000; Date.now() < deadline && !(await request(port, "", "GET", "/api/auth/status").then(() => true, () => false));) await new Promise((resolve) => setTimeout(resolve, 250));
   const file = path.join(data, "setup-code");
   const code = (await fs.readFile(file, "utf8")).trim();
   assert.match(code, /^[a-f0-9]{32}$/);

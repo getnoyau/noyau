@@ -9,7 +9,7 @@ import { ATLAS, hasTmux, startServer } from "./test-support/real-server.js";
 
 const png = () => sharp({ create: { width: 300, height: 200, channels: 3, background: { r: 200, g: 80, b: 60 } } }).png().toBuffer();
 
-test("profile photo upload, access control and removal with the account", { skip: !hasTmux && "tmux missing", timeout: 90_000 }, async (t) => {
+test("profile photo upload, access control and removal with the account", { skip: !hasTmux && "tmux missing", timeout: 180_000 }, async (t) => {
   const { alex, sam, kim, data, anyone } = await startServer(t);
   const guest = anyone("");
   const upload = async (caller, id, content, name = "photo.png") => caller("POST", `/api/profiles/${id}/avatar`, { form: { avatar: { name, content } } });

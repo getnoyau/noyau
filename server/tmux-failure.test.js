@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { TmuxController, tmuxFailure } from "./tmux.js";
 
 test("une erreur tmux ne recopie ni la commande, ni le jeton, ni la consigne", () => {
@@ -56,4 +59,18 @@ test("compte Claude par défaut : le profil de l'agent est transmis, pour qu'un 
   assert.equal((await tmux.bindClaudeAccount(null, { assistant: "claude", cwd: "/tmp", profileId: "membre" })).claudeAccountId, undefined);
   assert.equal((await tmux.bindClaudeAccount(null, { assistant: "claude", cwd: "/tmp", profileId: "admin" })).claudeAccountId, "claude-admin");
   assert.deepEqual(seen, ["membre", "admin"]);
+});
+
+test("a restarted agent receives the token signed with the current key, not the stale session one", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-restart-token-"));
+  try {
+    const entry = { assistant: "shell", cwd: dir };
+    const tmux = new TmuxController({ store: { get: () => entry, set: async () => {} }, workspaceRoot: dir, agentToken: (id) => `nya_${id}.fresh` });
+    const spawned = [];
+    tmux.spawn = async (args) => { spawned.push(args); };
+    tmux.run = async () => "";
+    tmux.clearHistory = async () => {};
+    await tmux.restartAgent({ id: "noyau-agent-1", assistant: "shell", cwd: dir });
+    assert.ok(spawned[0].includes("NOYAU_AGENT_TOKEN=nya_noyau-agent-1.fresh"));
+  } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });

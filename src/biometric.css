@@ -38,6 +38,8 @@
 .biometric-foot { display: grid; justify-items: center; gap: var(--ny-space-2); width: 100%; padding-top: var(--ny-space-4); border-top: 1px solid var(--ny-border-subtle); color: var(--ny-text-faint); font-size: var(--ny-text-xs); line-height: 1.5; }
 .nyauth .biometric-unlock .biometric-link { min-height: 32px; margin: 0; padding: 0 var(--ny-space-2); border: 0; border-radius: var(--ny-radius-sm); background: none; color: var(--ny-text-muted); font: inherit; font-size: var(--ny-text-xs); cursor: pointer; }
 .nyauth .biometric-unlock .biometric-link:not(:disabled):hover { color: var(--ny-state-error); background: var(--ny-error-surface); }
+/* Opaque layer over the app, which stays mounted and laid out beneath it (see BiometricBoundary). */
+.login-shell.nyauth.biometric-overlay { position: fixed; inset: 0; z-index: 2147483000; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .biometric-cover { display: grid; place-items: center; }
 .biometric-cover .mark { width: 40px; height: 40px; }
 @media (max-width: 759px) {

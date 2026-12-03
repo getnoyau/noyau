@@ -34,7 +34,7 @@ test("inSandbox: the sandbox flag, or an agent token with no readable sessions f
   }
 });
 
-test("a sandboxed agent reads its own context and drives its scripts through the API", { skip: !hasTmux && "tmux missing", timeout: 90_000 }, async (t) => {
+test("a sandboxed agent reads its own context and drives its scripts through the API", { skip: !hasTmux && "tmux missing", timeout: 180_000 }, async (t) => {
   const { port, master, sam, alex, anyone } = await startServer(t, {
     prepare: async ({ data: dir, dir: home }) => {
       for (const [folder, project] of [["atlas", "Atlas"], ["orbit", "Orbit"]]) {

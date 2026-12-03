@@ -49,6 +49,10 @@ jobs:
       - run: npm run build -- --manifest
       - name: Initial bundle budget
         run: node scripts/perf/bundle-budget.mjs
+      - name: Install stress-test dependencies
+        run: sudo apt-get update && sudo apt-get install -y tmux iproute2
+      - name: Isolated server stress smoke
+        run: PERF_PORT=5310 node scripts/perf/server.mjs 2 10
 
   e2e-smoke:
     name: E2E smoke (Playwright)

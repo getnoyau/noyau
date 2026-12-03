@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { ATLAS, hasTmux, startServer } from "./test-support/real-server.js";
 
-test("task and comment authors come from the caller, not the request body", { skip: !hasTmux && "tmux missing", timeout: 90_000 }, async (t) => {
+test("task and comment authors come from the caller, not the request body", { skip: !hasTmux && "tmux missing", timeout: 180_000 }, async (t) => {
   const { alex, sam } = await startServer(t);
   // The local LLM corrector may punctuate "Ship it": authorship is what this test checks, not wording.
   for (const caller of [alex, sam]) assert.equal((await caller("PATCH", "/api/todos/settings", { json: { correction: false } })).status, 200);

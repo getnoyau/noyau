@@ -115,7 +115,7 @@ test("agent restart targets first pane and preserves exact context", async () =>
   await controller.restartAgent({ id: "noyau-codex-safe", assistant: "codex", cwd: os.tmpdir(), threadId: "thread-id", yolo: true });
   // L'ancienne conversation ne doit pas rester dans le scroll du pane relance.
   assert.deepEqual(cleared, ["clear-history", "-H", "-t", "=noyau-codex-safe:0.0"]);
-  assert.deepEqual(command, ["respawn-pane", "-k", "-t", "=noyau-codex-safe:0.0", "-c", os.tmpdir(), "codex", "--no-alt-screen", "--yolo", "-c", "check_for_update_on_startup=false", "-c", "analytics.enabled=false", "--dangerously-bypass-hook-trust", "resume", "thread-id"]);
+  assert.deepEqual(command, ["respawn-pane", "-k", "-t", "=noyau-codex-safe:0.0", "-c", os.tmpdir(), "-e", "NOYAU_SESSION_ID=noyau-codex-safe", "codex", "--no-alt-screen", "--yolo", "-c", "check_for_update_on_startup=false", "-c", "analytics.enabled=false", "--dangerously-bypass-hook-trust", "resume", "thread-id"]);
 
   // Fil introuvable sur disque: on repart sur la derniere conversation plutot que de laisser codex sortir en erreur.
   await controller.restartAgent({ id: "noyau-codex-safe", assistant: "codex", cwd: os.tmpdir(), threadId: "thread-gone", yolo: true });

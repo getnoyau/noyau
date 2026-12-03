@@ -91,6 +91,8 @@ async function ready(child, port, data, stderr) {
   const deadline = Date.now() + 75_000;
   while (Date.now() < deadline) {
     if (child.exitCode !== null || child.signalCode) return null;
+    // A port taken in the meantime leaves the server running: probing on would hit another test's server and trip its master-key throttle.
+    if (/EADDRINUSE/.test(stderr())) { const exited = child.exitCode === null ? new Promise((resolve) => child.once("exit", resolve)) : null; child.kill(); await exited; return null; }
     const master = (await fs.readFile(path.join(data, "access-token"), "utf8").catch(() => "")).trim();
     if (master && (await request(port, master, "GET", "/api/profiles").then((res) => res.status === 200, () => false))) return master;
     await new Promise((resolve) => setTimeout(resolve, 100));

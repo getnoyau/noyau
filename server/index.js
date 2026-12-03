@@ -141,7 +141,7 @@ import { legacyGroceriesRoutes } from "./legacy-groceries-routes.js";
 import { NATIVE_ORIGINS, NativeWebSocketTickets } from "./native-websocket.js";
 import { SAFE_METHODS, crossSiteWrite } from "./csrf.js";
 import { redirectTarget, sessionTokenExposable, withoutWebToken } from "./session-exposure.js";
-import { NativePushService, NotificationGateway } from "./native-push-service.js";
+import { NativePushService, NotificationGateway, deviceRef, scrubPushMessage } from "./native-push-service.js";
 import { BackgroundAlertService } from "./background-alerts.js";
 import { staticCacheHeaders } from "./static-cache.js";
 import { compressJson, precompressedStatic } from "./http-compression.js";
@@ -273,6 +273,7 @@ import { PowerService } from "./power-service.js";
 import { HardwareService } from "./hardware-service.js";
 import { SystemResourcesService, optimizationPrompt, swapPrompt, processTable, descendants, ancestors, sessionProcesses, AGENT_BINARY } from "./system-resources.js";
 import { LoginSessions, REMEMBER_SESSION_MS } from "./login-sessions.js";
+import { createVoiceBroadcast } from "./voice-broadcast.js";
 import { identifierThrottleKey, rememberKnownDevice } from "./known-device.js";
 import { createLoginThrottle, createSessionToken, loadAccessToken, loadSigningSecret, sameWebSocketOrigin, SESSION_MAX_AGE_MS, SESSION_MAX_AGE_SECONDS, verifySessionToken, verifyPasswordAsync } from "./security.js";
 
@@ -573,12 +574,9 @@ const voiceClients = new Map();
 // Un seul micro pour la machine : il sert un compte à la fois, qui ne voit et ne pilote que ses agents et projets.
 let voiceOwner = null;
 
+const voiceEvents = createVoiceBroadcast({ owner: () => voiceOwner, sseClients: voiceClients });
 function broadcastVoice(payload) {
-  const frame = `data: ${JSON.stringify(payload)}\n\n`;
-  for (const [client, profileId] of voiceClients) {
-    if (profileId !== voiceOwner) continue;
-    try { client.write(frame); } catch { voiceClients.delete(client); }
-  }
+  return voiceEvents.broadcast(payload);
 }
 
 function voiceBusy() {
@@ -3091,10 +3089,12 @@ app.post("/api/mobile/ws-ticket", async (request, response, next) => {
     response.set("Cache-Control", "no-store").json(nativeWebSocketTickets.issue(request.profile.id, target));
   } catch (error) { next(error); }
 });
-app.get("/api/mobile/push-status", (request, response) => response.json({ configured: nativePush.status(), devices: nativePush.devices(request.profile.id).map(({ token, ...device }) => device), backgroundDevices: backgroundAlerts.devices(request.profile.id).length }));
+app.get("/api/mobile/push-status", (request, response) => response.json({ configured: nativePush.status(), sources: nativePush.sources(), devices: nativePush.devices(request.profile.id).map(({ token, ...device }) => device), backgroundDevices: backgroundAlerts.devices(request.profile.id).length }));
 app.post("/api/mobile/background-alerts", async (request, response, next) => { try { response.set("Cache-Control", "no-store").status(201).json(await backgroundAlerts.register(request.profile.id, request.body || {})); } catch (error) { next(error); } });
 app.delete("/api/mobile/background-alerts", async (request, response, next) => { try { await backgroundAlerts.unregister(request.profile.id, request.body?.deviceId); response.sendStatus(204); } catch (error) { next(error); } });
 app.post("/api/mobile/push", async (request, response, next) => { try { await nativePush.subscribe(request.profile.id, request.body || {}); response.sendStatus(204); } catch (error) { next(error); } });
+// The phone reports why it could not register (permission, APNs, timeout): only a stage, a platform and a scrubbed short message reach the log.
+app.post("/api/mobile/push-report", (request, response) => { const { stage, platform, deviceId, message } = request.body || {}; if (!["permission", "registration", "subscribe", "timeout"].includes(stage)) return response.sendStatus(400); console.warn(`[push] ${["android", "ios"].includes(platform) ? platform : "unknown"} device ${deviceRef(deviceId)} (profile ${request.profile.id}) could not register at stage ${stage}: ${scrubPushMessage(message)}`); response.sendStatus(204); });
 app.delete("/api/mobile/push", async (request, response, next) => { try { await nativePush.unsubscribe(request.profile.id, request.body?.deviceId); response.sendStatus(204); } catch (error) { next(error); } });
 
 app.get("/api/config", (request, response) => response.json({ workspaceRoot, modules: profileModules(request), homeWidgets: cleanAllowedWidgets(featureStore.get("homeWidgets")), setupCompleted: featureStore.get("setup")?.completed === true, setupSkipped: featureStore.get("setup")?.skipped || [] }));
@@ -8506,7 +8506,13 @@ voiceSockets.on("connection", (websocket, request) => {
   websocket.noyauProfileId = request.profileId;
   try { claimVoice(request.profileId); } catch { websocket.close(4409, "voice-busy"); return; }
   // Recognition follows the speaker's interface language (?lang=en), French when that model is missing.
-  const language = new URL(request.url || "/", "http://noyau").searchParams.get("lang") || undefined;
+  const params = new URL(request.url || "/", "http://noyau").searchParams;
+  const language = params.get("lang") || undefined;
+  // The native app cannot reach the SSE stream: it asks for voice events on this socket (?events=1).
+  if (params.get("events") === "1") {
+    voiceEvents.addSocket(websocket, request.profileId);
+    try { websocket.send(JSON.stringify({ type: "hello", state: voiceService.state() })); } catch { /* closing */ }
+  }
   voiceService.streamOpened();
   void voiceService.startStream(language).then((state) => {
     broadcastVoice({ type: "state", state });

@@ -7793,5 +7793,16 @@
   "Projet de confiance : commandes sans isolation": "Trusted project: commands without isolation",
   "L'utilisateur séparé des agents isole déjà les commandes de tous les projets.": "The separate agent user already isolates the commands of every project.",
   "Isolation coupée par NOYAU_COMMAND_SANDBOX=0 : les commandes de tous les projets tournent sans isolation.": "Isolation turned off by NOYAU_COMMAND_SANDBOX=0: commands of every project run without isolation.",
-  "bubblewrap est absent de cette machine : les commandes de tous les projets tournent sans isolation.": "bubblewrap is missing on this machine: commands of every project run without isolation."
+  "bubblewrap est absent de cette machine : les commandes de tous les projets tournent sans isolation.": "bubblewrap is missing on this machine: commands of every project run without isolation.",
+  "Noyau Connect n'est pas appairé sur ce serveur : un administrateur doit l'activer dans Administration › Noyau Connect.": "Noyau Connect is not paired on this server: an administrator must turn it on in Administration › Noyau Connect.",
+  "Noyau Connect est hors ligne : les alertes app fermée reprendront à son retour.": "Noyau Connect is offline: alerts with the app closed will resume when it is back.",
+  "Ce serveur n'a ni clés Apple/Google ni Noyau Connect : alertes app fermée impossibles.": "This server has neither Apple/Google keys nor Noyau Connect: no alerts while the app is closed.",
+  "Vérification de l'inscription de cet appareil.": "Checking this device's registration.",
+  "Inscrit": "Registered",
+  "Cet appareil reçoit les alertes même app fermée.": "This device gets alerts even when the app is closed.",
+  "À activer": "To turn on",
+  "Autorise les notifications pour recevoir les alertes même app fermée.": "Allow notifications to get alerts even when the app is closed.",
+  "Relais indisponible": "Relay unavailable",
+  "Inscription impossible pour l'instant : réessaie.": "Registration failed for now: try again.",
+  "Alertes locales actives quand l'app fonctionne.": "Local alerts on while the app is running."
 }

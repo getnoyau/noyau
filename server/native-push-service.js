@@ -5,6 +5,9 @@ import http2 from "node:http2";
 import { SessionStore } from "./session-store.js";
 
 const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+// Logs name a device by a short hash of its id, never by its push token.
+export const deviceRef = (deviceId) => typeof deviceId === "string" && deviceId ? crypto.createHash("sha256").update(deviceId).digest("hex").slice(0, 8) : "?";
+const log = (message) => console.info(`[push] ${message}`);
 export class NativePushService {
   constructor({ file, fcmFile = process.env.NOYAU_FCM_SERVICE_ACCOUNT, apnsFile = process.env.NOYAU_APNS_KEY_FILE, apnsKeyId = process.env.NOYAU_APNS_KEY_ID, apnsTeamId = process.env.NOYAU_APNS_TEAM_ID, apnsTopic = "com.getnoyau.app", apnsSandbox = process.env.NOYAU_APNS_SANDBOX === "1", fetchImpl = fetch, relay = null }) {
     // relay : Noyau Connect (pushAvailable/push), utilisé quand la machine n'a pas ses propres clés pour la plateforme.
@@ -13,17 +16,28 @@ export class NativePushService {
   async load() { await this.store.load(); if (this.fcmFile) this.fcm = JSON.parse(await fs.readFile(this.fcmFile, "utf8")); if (this.apnsFile) this.apnsKey = await fs.readFile(this.apnsFile, "utf8"); }
   localStatus() { return { android: Boolean(this.fcm?.private_key && this.fcm?.client_email && this.fcm?.project_id), ios: Boolean(this.apnsKey && this.apnsKeyId && this.apnsTeamId) }; }
   status() { const local = this.localStatus(); return { android: local.android || Boolean(this.relay?.pushAvailable("android")), ios: local.ios || Boolean(this.relay?.pushAvailable("ios")) }; }
+  // Why each platform can or cannot send: local keys, relay online, relay not paired, relay paired but offline or without push, nothing.
+  sources() {
+    const local = this.localStatus(); const relay = this.relay?.status?.();
+    const source = (platform) => local[platform] ? "local" : this.relay?.pushAvailable(platform) ? "relay" : !this.relay ? "none" : relay && !relay.paired ? "unpaired" : "offline";
+    return { android: source("android"), ios: source("ios") };
+  }
   async subscribe(profileId, { platform, token, deviceId }) {
-    if (!["android", "ios"].includes(platform) || !this.status()[platform]) throw new Error("Push natif non configuré : Firebase/FCM ou Apple APNs requis.");
-    if (typeof token !== "string" || token.length < 20 || token.length > 4096 || !/^[a-zA-Z0-9_:.\-]+$/.test(token) || platform === "ios" && !/^[a-fA-F0-9]{64,200}$/.test(token) || typeof deviceId !== "string" || !/^[a-zA-Z0-9_-]{8,100}$/.test(deviceId)) throw new Error("Appareil push invalide.");
+    if (!["android", "ios"].includes(platform) || !this.status()[platform]) { log(`registration refused for ${String(platform).slice(0, 10)} device ${deviceRef(deviceId)} (profile ${profileId}): ${["android", "ios"].includes(platform) ? this.sources()[platform] : "unknown platform"}`); throw new Error("Push natif non configuré : Firebase/FCM ou Apple APNs requis."); }
+    if (typeof token !== "string" || token.length < 20 || token.length > 4096 || !/^[a-zA-Z0-9_:.\-]+$/.test(token) || platform === "ios" && !/^[a-fA-F0-9]{64,200}$/.test(token) || typeof deviceId !== "string" || !/^[a-zA-Z0-9_-]{8,100}$/.test(deviceId)) { log(`registration refused for ${platform} device ${deviceRef(deviceId)} (profile ${profileId}): invalid token or device id`); throw new Error("Appareil push invalide."); }
     const write = this.queue.catch(() => {}).then(async () => {
       const entries = Object.entries(this.store.all()).map(([id, devices]) => [id, devices.filter((device) => device.token !== token && !(id === profileId && device.deviceId === deviceId))]);
       const current = entries.find(([id]) => id === profileId)?.[1] || []; current.push({ platform, token, deviceId, updatedAt: new Date().toISOString() });
       await this.store.setMany([...entries.filter(([id]) => id !== profileId), [profileId, current.slice(-20)]]);
     }); this.queue = write; await write;
+    log(`${platform} device ${deviceRef(deviceId)} registered for profile ${profileId} via ${this.sources()[platform]}`);
   }
   devices(profileId, deviceId) { return (this.store.get(profileId) || []).filter((device) => !deviceId || device.deviceId === deviceId); }
-  async unsubscribe(profileId, deviceId) { if (typeof deviceId !== "string") throw new Error("Appareil push invalide."); const write = this.queue.catch(() => {}).then(() => this.store.set(profileId, this.devices(profileId).filter((device) => device.deviceId !== deviceId))); this.queue = write; await write; }
+  async unsubscribe(profileId, deviceId) {
+    if (typeof deviceId !== "string") throw new Error("Appareil push invalide.");
+    let removed = 0; const write = this.queue.catch(() => {}).then(() => { const devices = this.devices(profileId); const kept = devices.filter((device) => device.deviceId !== deviceId); removed = devices.length - kept.length; return this.store.set(profileId, kept); }); this.queue = write; await write;
+    log(`device ${deviceRef(deviceId)} unregistered for profile ${profileId} (${removed} removed)`);
+  }
   async fcmToken() {
     if (this.access?.expiresAt > Date.now() + 60000) return this.access.token;
     const now = Math.floor(Date.now() / 1000); const unsigned = `${encode({ alg: "RS256", typ: "JWT" })}.${encode({ iss: this.fcm.client_email, scope: "https://www.googleapis.com/auth/firebase.messaging", aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600 })}`;
@@ -37,15 +51,15 @@ export class NativePushService {
     if (!this.localStatus()[device.platform]) {
       if (!this.relay?.pushAvailable(device.platform)) throw new Error("Push natif indisponible : ni clés locales ni Noyau Connect en ligne.");
       const [result] = await this.relay.push([device], payload);
-      if (result?.ok) return true; if (result?.unregistered) return false;
+      if (result?.ok) return true; if (result?.unregistered) { device.deadReason = "unregistered by Apple/Google"; return false; }
       // The relay binds each phone to the account that registered it first: drop it here instead of retrying forever.
-      if (result?.error === "foreign") { console.warn(`[noyau-home] ${device.platform} device refused by the relay (registered by another account); removed.`); return false; }
+      if (result?.error === "foreign") { device.deadReason = "registered to another account on the relay"; return false; }
       throw new Error(`Noyau Connect : ${result?.error || "envoi refusé"}.`);
     }
     const data = { url: String(payload.url || "/"), sessionId: String(payload.sessionId || ""), view: String(payload.view || ""), kind: ["waiting", "done"].includes(payload.kind) ? payload.kind : "" };
     if (device.platform === "android") {
       const response = await this.fetchImpl(`https://fcm.googleapis.com/v1/projects/${encodeURIComponent(this.fcm.project_id)}/messages:send`, { method: "POST", headers: { authorization: `Bearer ${await this.fcmToken()}`, "content-type": "application/json" }, body: JSON.stringify({ message: { token: device.token, notification: { title: String(payload.title || "Noyau").slice(0, 150), body: String(payload.body || "Nouvelle activité").slice(0, 1000) }, data, android: { priority: "high" } } }), signal: AbortSignal.timeout(10000) });
-      if (!response.ok) { const result = await response.json().catch(() => ({})); if (result.error?.details?.some((item) => item.errorCode === "UNREGISTERED")) return false; throw new Error(`Envoi FCM refusé (${response.status}).`); } return true;
+      if (!response.ok) { const result = await response.json().catch(() => ({})); if (result.error?.details?.some((item) => item.errorCode === "UNREGISTERED")) { device.deadReason = "unregistered by Google"; return false; } throw new Error(`Envoi FCM refusé (${response.status}).`); } return true;
     }
     const authorization = this.apnsToken();
     return new Promise((resolve, reject) => {
@@ -53,11 +67,13 @@ export class NativePushService {
       const finish = (error, value) => { if (settled) return; settled = true; clearTimeout(timer); client.destroy(); if (error) reject(error); else resolve(value); };
       const timer = setTimeout(() => finish(new Error("APNs : délai dépassé.")), 10000);
       client.on("error", (error) => finish(error)); const request = client.request({ ":method": "POST", ":path": `/3/device/${device.token}`, authorization: `bearer ${authorization}`, "apns-topic": this.apnsTopic, "apns-push-type": "alert", "apns-priority": "10" });
-      request.on("response", (headers) => { status = headers[":status"]; }); request.on("data", () => {}); request.on("error", (error) => finish(error)); request.on("end", () => { if (status === 410) finish(null, false); else if (status === 200) finish(null, true); else finish(new Error(`Envoi APNs refusé (${status || "inconnu"}).`)); }); request.end(JSON.stringify({ aps: { alert: { title: String(payload.title || "Noyau").slice(0, 150), body: String(payload.body || "Nouvelle activité").slice(0, 1000) }, sound: "default" }, ...data }));
+      request.on("response", (headers) => { status = headers[":status"]; }); request.on("data", () => {}); request.on("error", (error) => finish(error)); request.on("end", () => { if (status === 410) { device.deadReason = "unregistered by Apple"; finish(null, false); } else if (status === 200) finish(null, true); else finish(new Error(`Envoi APNs refusé (${status || "inconnu"}).`)); }); request.end(JSON.stringify({ aps: { alert: { title: String(payload.title || "Noyau").slice(0, 150), body: String(payload.body || "Nouvelle activité").slice(0, 1000) }, sound: "default" }, ...data }));
     });
   }
   async send(payload, profileId, deviceId) {
-    if (!profileId) return 0; const devices = this.devices(profileId, deviceId); const results = await Promise.allSettled(devices.map((device) => this.sendOne(device, payload))); const dead = new Set(devices.filter((_device, index) => results[index].status === "fulfilled" && results[index].value === false).map((device) => device.token));
+    if (!profileId) return 0; const devices = this.devices(profileId, deviceId).map((device) => ({ ...device })); const results = await Promise.allSettled(devices.map((device) => this.sendOne(device, payload))); const deadDevices = devices.filter((_device, index) => results[index].status === "fulfilled" && results[index].value === false); const dead = new Set(deadDevices.map((device) => device.token));
+    devices.forEach((device, index) => { if (results[index].status === "rejected") console.warn(`[push] send to ${device.platform} device ${deviceRef(device.deviceId)} (profile ${profileId}) failed: ${String(results[index].reason?.message || results[index].reason).slice(0, 200)}`); });
+    for (const device of deadDevices) console.warn(`[push] ${device.platform} device ${deviceRef(device.deviceId)} removed for profile ${profileId}: ${device.deadReason || "token rejected"}`);
     if (dead.size) { const write = this.queue.catch(() => {}).then(() => this.store.set(profileId, this.devices(profileId).filter((device) => !dead.has(device.token)))); this.queue = write; await write; }
     const count = results.filter((result) => result.status === "fulfilled" && result.value).length; if (!count && results.some((result) => result.status === "rejected")) throw results.find((result) => result.status === "rejected").reason; return count;
   }
@@ -77,4 +93,9 @@ export class NotificationGateway {
   // L'ecran aux commandes peut ne rien savoir recevoir (onglet PC, kiosque): l'alerte ne doit pas se perdre avec lui.
   reachable(profileId, deviceId) { return Boolean(this.web.devices(profileId, deviceId).length || this.native.devices(profileId, deviceId).length || this.background?.devices(profileId, deviceId).length); }
   async send(payload, profileId = null, activeDeviceId = null) { if (this.contentFree(profileId)) payload = contentFreePayload(payload); const target = activeDeviceId && this.reachable(profileId, activeDeviceId) ? activeDeviceId : null; const args = [payload, profileId, target]; const results = await Promise.allSettled([this.web.send(...args), this.native.send(...args), ...(this.background ? [this.background.send(...args)] : [])]); const count = results.reduce((sum, result) => sum + (result.status === "fulfilled" ? result.value : 0), 0); if (!count && results.some((result) => result.status === "rejected")) throw results.find((result) => result.status === "rejected").reason; return count; }
+}
+
+// A client-reported error may echo a token or an address: keep 160 characters with long hex/base64 runs and URLs masked.
+export function scrubPushMessage(message) {
+  return String(message ?? "").replace(/https?:\/\/\S+/g, "<url>").replace(/[A-Za-z0-9_:+/=.\-]{32,}/g, "<redacted>").replace(/[\r\n\t]+/g, " ").slice(0, 160) || "-";
 }

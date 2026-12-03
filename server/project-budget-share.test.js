@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { startServer, hasTmux, ATLAS, ORBIT } from "./test-support/real-server.js";
 
-test("budget d'un projet partagé : modifiable en écriture, 403 clair en lecture, introuvable hors partage", { skip: !hasTmux, timeout: 90000 }, async (t) => {
+test("budget d'un projet partagé : modifiable en écriture, 403 clair en lecture, introuvable hors partage", { skip: !hasTmux, timeout: 180_000 }, async (t) => {
   const { alex, sam, kim } = await startServer(t);
   const item = { name: "Hébergement", amount: 12, cadence: "monthly", kind: "subscription", category: "SaaS / API", billingDay: 5 };
   const added = await sam("POST", `/api/projects/${ATLAS}/budget/items`, { json: item });

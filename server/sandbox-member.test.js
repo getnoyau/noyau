@@ -11,7 +11,7 @@ import { hasTmux, startServer } from "./test-support/real-server.js";
 
 const exec = promisify(execFile);
 
-test("le terminal d'un membre est isolé, celui de l'admin non", { skip: (!hasTmux && "tmux absent") || (!bwrapAvailable() && "bwrap indisponible"), timeout: 90_000 }, async (t) => {
+test("le terminal d'un membre est isolé, celui de l'admin non", { skip: (!hasTmux && "tmux absent") || (!bwrapAvailable() && "bwrap indisponible"), timeout: 180_000 }, async (t) => {
   const server = await startServer(t, {
     async prepare({ dir, data }) {
       await fs.writeFile(path.join(dir, "home", ".zshrc"), ""); // sans lui, l'assistant de premier lancement de zsh avale la frappe

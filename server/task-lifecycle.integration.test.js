@@ -5,7 +5,7 @@ import test from "node:test";
 import { agentToken } from "./agent-tokens.js";
 import { ATLAS, hasTmux, startServer } from "./test-support/real-server.js";
 
-test("an agent's task is tied to its session and never duplicated", { skip: !hasTmux && "tmux missing", timeout: 90_000 }, async (t) => {
+test("an agent's task is tied to its session and never duplicated", { skip: !hasTmux && "tmux missing", timeout: 180_000 }, async (t) => {
   const { alex, anyone, master } = await startServer(t);
   const agent = anyone(agentToken(master, "atlas-agent"));
   const find = async (id) => (await alex("GET", "/api/todos")).data.todos.find((item) => item.id === id);

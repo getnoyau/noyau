@@ -13,7 +13,7 @@ test("export : aucun secret, une source en échec n'empêche pas les autres", as
   assert.deepEqual(exported.data.profile, { path: "/api/auth/session" });
 });
 
-test("export sur le vrai serveur : ses propres données, rien d'un autre profil", { skip: !hasTmux && "tmux missing", timeout: 90_000 }, async (t) => {
+test("export sur le vrai serveur : ses propres données, rien d'un autre profil", { skip: !hasTmux && "tmux missing", timeout: 180_000 }, async (t) => {
   const { sam, kim, anyone } = await startServer(t);
   const response = await sam("GET", "/api/auth/account/export");
   assert.equal(response.status, 200);

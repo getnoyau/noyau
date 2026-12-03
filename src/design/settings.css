@@ -89,10 +89,19 @@
 .settings-page :is(.ny-settings-body, .ny-m-settings-body) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]), select) { min-height: 32px; padding: 0 var(--ny-space-3); }
 .settings-page :is(.ny-settings-body, .ny-m-settings-body) textarea { min-height: 72px; padding: var(--ny-space-2) var(--ny-space-3); }
 .settings-page :is(.ny-settings-body, .ny-m-settings-body) :is(input, select, textarea):focus-visible { outline: none; border-color: color-mix(in srgb, var(--ny-focus) 55%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ny-focus) 14%, transparent); }
-.settings-page .setting-ok, .settings-page .setting-warn { font-size: var(--ny-text-2xs); font-weight: var(--ny-weight-medium); letter-spacing: .04em; padding: 2px 8px; border-radius: var(--ny-radius-pill); }
+.settings-page .setting-ok, .settings-page .setting-warn, .settings-page .setting-error { font-size: var(--ny-text-2xs); font-weight: var(--ny-weight-medium); letter-spacing: .04em; padding: 2px 8px; border-radius: var(--ny-radius-pill); }
 .settings-page .setting-muted { font-size: var(--ny-text-xs); font-weight: var(--ny-weight-medium); padding: 2px 8px; border-radius: var(--ny-radius-pill); color: var(--ny-text-faint); background: var(--ny-surface-hover); }
 .settings-page .setting-ok { color: var(--ny-accent); background: var(--ny-accent-soft); }
 .settings-page .setting-warn { color: var(--ny-state-waiting); background: var(--ny-warning-surface); }
+.settings-page .setting-error { color: var(--ny-state-error); background: var(--ny-error-surface); }
+.settings-page .settings-list > article > .setting-push-actions { margin-left: auto; flex: none; display: flex; align-items: center; gap: var(--ny-space-2); }
+.settings-page .settings-list > article > .setting-push-actions > button { margin-left: 0; }
+.settings-page .setting-push-actions > b { white-space: nowrap; }
+/* Téléphone : pastille d'état puis bouton pleine largeur sous la description, comme les autres lignes. */
+@media (max-width: 759px) {
+  .settings-page .settings-list > article > .setting-push-actions { flex: 1 1 100%; margin-left: 0; }
+  .settings-page .settings-list > article > .setting-push-actions > button { flex: 1 1 auto; }
+}
 
 /* Interrupteurs : bouton role="switch" et cases à cocher des réglages, même apparence. */
 .settings-page .ny-switch.ny-switch, .settings-page .checkbox-option input[type="checkbox"], .settings-page .settings-list .setting-toggle { all: unset; box-sizing: border-box; position: relative; flex: none; display: inline-block; width: 34px; height: 20px; border-radius: var(--ny-radius-pill); background: color-mix(in srgb, var(--ny-text) 20%, transparent); cursor: pointer; transition: background var(--ny-duration) var(--ny-ease); font-size: 0; color: transparent; }

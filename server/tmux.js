@@ -1016,7 +1016,7 @@ export class TmuxController {
     if (yolo && !this.fullAllowed(this.store.get?.(id)?.profileId)) yolo = false;
     const workingDirectory = path.resolve(cwd || this.workspaceRoot);
     // Un terminal n'a pas de conversation a reprendre: on relance simplement le shell.
-    if (assistant === "shell") { await this.spawn(["respawn-pane", "-k", "-t", `=${id}:0.0`, "-c", workingDirectory]); await this.clearHistory(id); return undefined; }
+    if (assistant === "shell") { await this.spawn(["respawn-pane", "-k", "-t", `=${id}:0.0`, "-c", workingDirectory, ...this.sessionEnv(id)]); await this.clearHistory(id); return undefined; }
     const before = { ...this.store.get?.(id), assistant, cwd: workingDirectory };
     if (before.hibernatedAt) await this.store.set(id, { ...this.store.get(id), hibernatedAt: null });
     // Changement de dossier de compte: l'ancien Claude écrit encore son fil en mourant, on l'arrête avant de copier.
@@ -1033,14 +1033,14 @@ export class TmuxController {
     const memory = await this.memoryLaunch(id, metadata);
     if (isGenericEngine(assistant)) {
       const generic = this.genericCommand(assistant, metadata, { id, model: launchModel, yolo, resume, sessionId: threadId || metadata.agentSessionId || null, prompt: memory.initial });
-      await this.spawn(["respawn-pane", "-k", "-t", `=${id}:0.0`, "-c", workingDirectory, ...(metadata.engineAccountId ? await this.launchEnvironment(assistant, null, null, metadata.engineAccountId) : []), ...generic.command]);
+      await this.spawn(["respawn-pane", "-k", "-t", `=${id}:0.0`, "-c", workingDirectory, ...this.sessionEnv(id), ...(metadata.engineAccountId ? await this.launchEnvironment(assistant, null, null, metadata.engineAccountId) : []), ...generic.command]);
       await this.clearHistory(id);
       this.deliverWhenReady(id, generic.typed);
       void this.acceptTrustPrompt(id).catch(() => {});
       return undefined;
     }
     if (assistant === "antigravity") {
-      const args = ["respawn-pane", "-k", "-t", `=${id}:0.0`, "-c", workingDirectory, ...(metadata.engineAccountId ? await this.launchEnvironment(assistant, null, null, metadata.engineAccountId) : []), this.commands.antigravity, ...this.antigravityArgs];
+      const args = ["respawn-pane", "-k", "-t", `=${id}:0.0`, "-c", workingDirectory, ...this.sessionEnv(id), ...(metadata.engineAccountId ? await this.launchEnvironment(assistant, null, null, metadata.engineAccountId) : []), this.commands.antigravity, ...this.antigravityArgs];
       args.push(...memory.args);
       if (launchModel) args.push("--model", String(launchModel));
       if (yolo) args.push("--dangerously-skip-permissions");
@@ -1055,7 +1055,7 @@ export class TmuxController {
       void this.acceptTrustPrompt(id).catch(() => {});
       return undefined;
     }
-    const args = ["respawn-pane", "-k", "-t", `=${id}:0.0`, "-c", workingDirectory, ...await this.launchEnvironment(assistant, metadata.claudeAccountId, metadata.codexAccountId), this.commands[assistant]];
+    const args = ["respawn-pane", "-k", "-t", `=${id}:0.0`, "-c", workingDirectory, ...this.sessionEnv(id), ...await this.launchEnvironment(assistant, metadata.claudeAccountId, metadata.codexAccountId), this.commands[assistant]];
     if (assistant === "codex") {
       args.push("--no-alt-screen");
       if (yolo) args.push("--yolo");

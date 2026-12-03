@@ -6,6 +6,7 @@ import { pinnedRead } from "./native-pinned-fetch.js";
 import { createPinnedSocket } from "./native-socket.js";
 import { shareProjectFile } from "./project-file-transport.js";
 import { saveAndShareRelease } from "./native-release-download.js";
+import { pushActiveKey, registerPushToken, reportPushFailure, restorePush } from "./native-push-client.js";
 import { localAlertKey, backgroundAlertKey, enableBackgroundAgentAlerts, enableLocalAgentAlerts, sendLocalAgentAlert } from "./local-agent-alerts.js";
 import { App } from "@capacitor/app";
 import { Network } from "@capacitor/network";
@@ -122,21 +123,16 @@ export async function scheduleNativeAgentAlert(profileId, sessionId, type, agent
   if (document.hidden && nativeBackgroundAlertsEnabled(profileId)) return false;
   return sendLocalAgentAlert({ profileId, server: nativeServer(), sessionId, type, agentName, projectName, storage: localStorage, notifications: LocalNotifications, randomId: () => crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff });
 }
+const pushContext = (api, deviceId) => ({ api, platform: Capacitor.getPlatform(), deviceId, plugin: PushNotifications, storage: localStorage, server: nativeServer() });
 export async function enableNativePush(api, deviceId) {
   const platform = Capacitor.getPlatform(); const status = await api("/api/mobile/push-status");
   if (!status.configured[platform]) throw new Error("Les rappels Courses fonctionnent localement ; les notifications serveur nécessitent la configuration Firebase/FCM (Android) ou Apple APNs (iPhone).");
-  const permission = await PushNotifications.requestPermissions(); if (permission.receive !== "granted") return false;
-  await new Promise((resolve, reject) => {
-    let registration; let failure; const timer = setTimeout(() => { cleanup(); reject(new Error("Enregistrement push : délai dépassé.")); }, 20000);
-    const cleanup = () => { clearTimeout(timer); registration?.remove(); failure?.remove(); };
-    const setup = async () => {
-      registration = await PushNotifications.addListener("registration", async ({ value }) => { try { await api("/api/mobile/push", { method: "POST", body: JSON.stringify({ platform, token: value, deviceId }) }); cleanup(); resolve(); } catch (error) { cleanup(); reject(error); } });
-      failure = await PushNotifications.addListener("registrationError", () => { cleanup(); reject(new Error("Enregistrement push refusé ; vérifiez la configuration native Firebase/APNs.")); });
-      await PushNotifications.register();
-    };
-    setup().catch((error) => { cleanup(); reject(error); });
-  }); const profile = localStorage.getItem("noyau:profile") || ""; localStorage.setItem(`noyau:push-active:${nativeServer()}:${profile}`, "1"); localStorage.removeItem(localAlertKey(nativeServer(), profile)); return true;
+  const permission = await PushNotifications.requestPermissions(); if (permission.receive !== "granted") { await reportPushFailure(api, "permission", platform, deviceId, permission.receive); return false; }
+  await registerPushToken(pushContext(api, deviceId)); return true;
 }
+// At launch: state of server push for this phone, re-sending the token when iOS/Android already allow notifications.
+// registered: server holds this phone; inactive: permission still to grant; unavailable: the server cannot send (no keys, Noyau Connect unpaired or offline).
+export async function restoreNativePush(api, deviceId) { return isNative ? restorePush(pushContext(api, deviceId)) : null; }
 
 // Phone paired with the former built-in Courses page: revoked on logout (the route answers until the store review).
 const deviceKey = (profileId) => `noyau-grocery-device-${nativeServer() || "unpaired"}-${profileId}`;
@@ -151,7 +147,7 @@ export async function forgetNativeSession(profileId, deviceId, { beforeClear } =
     await backgroundAlerts.disable().catch(() => {});
     localStorage.removeItem(backgroundAlertKey(nativeServer(), profileId));
   }
-  const pushKey = `noyau:push-active:${nativeServer()}:${profileId}`;
+  const pushKey = pushActiveKey(nativeServer(), profileId);
   if (localStorage.getItem(pushKey)) await PushNotifications.unregister().catch(() => {});
   localStorage.removeItem(pushKey);
   const reminders = await LocalNotifications.getPending().catch(() => ({ notifications: [] }));

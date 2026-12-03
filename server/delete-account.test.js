@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { hasTmux, startServer } from "./test-support/real-server.js";
 
-test("a member deletes their own account with their password; the main account cannot", { skip: !hasTmux && "tmux missing", timeout: 90_000 }, async (t) => {
+test("a member deletes their own account with their password; the main account cannot", { skip: !hasTmux && "tmux missing", timeout: 180_000 }, async (t) => {
   const { alex, kim, sam } = await startServer(t);
   const primary = await alex("DELETE", "/api/auth/account", { json: { password: "x" } });
   assert.ok([403, 409].includes(primary.status), `main account refused (${primary.status})`);

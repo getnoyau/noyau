@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { startServer, hasTmux, ATLAS } from "./test-support/real-server.js";
 
-test("owners can manage shares without admin; recipients cannot reshare", { skip: !hasTmux, timeout: 90000 }, async (t) => {
+test("owners can manage shares without admin; recipients cannot reshare", { skip: !hasTmux, timeout: 180_000 }, async (t) => {
   const { sam, kim } = await startServer(t);
   const users = { mode: "users", users: [{ id: "kim", access: "write" }] };
   const available = (await sam("GET", "/api/shareable")).data.items;

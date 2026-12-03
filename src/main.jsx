@@ -114,7 +114,7 @@ import { PasskeyLoginButton, PasskeyOffer, shouldOfferPasskey } from "./passkeys
 import { desktopAgentAlert, desktopBadge, listenDesktopNavigation } from "./desktop-bridge.js";
 import { forgetWebSessionToken, rememberSessionToken, sessionToken } from "./session-token.js";
 import { silentWeatherPosition } from "./weather-location.js";
-import { isNative, nativeServer, nativeSocketUrl, openAppSocket, enableNativePush, enableNativeLocalAlerts, enableNativeBackgroundAlerts, upgradeNativeBackgroundAlerts, nativeLocalAlertsEnabled, scheduleNativeAgentAlert, forgetNativeSession, nativeNetworkStatus, shareNativeProjectFile, openWireGuard, openExternalPage, shareTextOut, setPluginReminders, prunePluginReminders } from "./native-mobile.js";
+import { isNative, nativeServer, nativeSocketUrl, openAppSocket, enableNativePush, restoreNativePush, enableNativeLocalAlerts, enableNativeBackgroundAlerts, upgradeNativeBackgroundAlerts, nativeLocalAlertsEnabled, scheduleNativeAgentAlert, forgetNativeSession, nativeNetworkStatus, shareNativeProjectFile, openWireGuard, openExternalPage, shareTextOut, setPluginReminders, prunePluginReminders } from "./native-mobile.js";
 import { loadBundledHome, networkLabel } from "./native-connection.js";
 import { readProjectFile } from "./project-file-transport.js";
 import { ProjectFilePreviewModal, formatFileBytes, getFileCategory, downloadProjectFile } from "./project-file-preview.jsx";
@@ -1021,12 +1021,13 @@ function ProjectImage({ src, ...props }) {
   return image ? <img src={image} {...props} /> : null;
 }
 
+// decoding="sync": a small logo is painted with its row, WebKit's async decode would leave the square empty for a frame.
 function AgentIcon({ assistant, small = false, logoUrl = null, autonomous = null }) {
   const meta = assistantMeta[assistant] || assistantMeta.shell;
   const image = useProjectImage(logoUrl); const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [image]);
   const icon = image && !failed
-    ? <span className={`agent-icon project-logo ${small ? "small" : ""}`}><img src={image} alt="" onError={() => setFailed(true)} /></span>
+    ? <span className={`agent-icon project-logo ${small ? "small" : ""}`}><img src={image} alt="" decoding="sync" onError={() => setFailed(true)} /></span>
     : hasEngineLogo(assistant)
       ? <span className={`agent-icon engine-brand ${meta.color} ${small ? "small" : ""}`}><EngineLogo id={assistant} size={small ? 16 : 22} /></span>
       : <span className={`agent-icon ${meta.color} ${small ? "small" : ""}`}>{meta.glyph}</span>;
@@ -1037,7 +1038,7 @@ function AgentIcon({ assistant, small = false, logoUrl = null, autonomous = null
 function ProjectIcon({ project, small = false }) {
   const image = useProjectImage(project?.logoUrl); const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [image]);
-  if (image && !failed) return <span className={`agent-icon project-logo ${small ? "small" : ""}`}><img src={image} alt="" onError={() => setFailed(true)} /></span>;
+  if (image && !failed) return <span className={`agent-icon project-logo ${small ? "small" : ""}`}><img src={image} alt="" decoding="sync" onError={() => setFailed(true)} /></span>;
   return <span className={`agent-icon violet ${small ? "small" : ""}`}>{project ? (String(project.name || "").trim()[0] || "P").toUpperCase() : <AppIcon name="folder" size={16} />}</span>;
 }
 
@@ -2431,6 +2432,9 @@ class ViewBoundary extends React.Component {
 }
 
 
+// In the native app the page origin is local (capacitor://, https://localhost): a relative EventSource never reaches Noyau.
+const voiceEventsOverSocket = () => isNative || (typeof window !== "undefined" && window.__noyauVoiceOverSocket === true);
+
 // Micro du navigateur: le poste qui pilote envoie son son a Noyau, qui transcrit chez lui.
 // Sans cela, piloter depuis un autre ordinateur ecouterait le micro de la machine hote.
 const voiceCapture = (() => {
@@ -2444,6 +2448,7 @@ const voiceCapture = (() => {
   let reconnecting = null;
   const levelListeners = new Set();
   const statusListeners = new Set();
+  const eventListeners = new Set();
   const emitLevel = (value) => { for (const listener of levelListeners) listener(value); };
   // "live" | "reconnecting" | "lost": the overlay tells the person when their mic link wavers.
   const emitStatus = (value) => { for (const listener of statusListeners) listener(value); };
@@ -2464,8 +2469,17 @@ const voiceCapture = (() => {
   }
 
   async function openSocket() {
-    const next = openAppSocket(await nativeSocketUrl("/ws/voice", new URLSearchParams({ lang: currentLanguage() }).toString()), { pinned: false });
+    const query = new URLSearchParams({ lang: currentLanguage() });
+    // The app's WebView cannot open the server's voice SSE stream: what was heard comes back on this socket.
+    if (voiceEventsOverSocket()) query.set("events", "1");
+    const next = openAppSocket(await nativeSocketUrl("/ws/voice", query.toString()), { pinned: false });
     next.binaryType = "arraybuffer";
+    next.addEventListener("message", (event) => {
+      if (typeof event.data !== "string") return;
+      let payload = null;
+      try { payload = JSON.parse(event.data); } catch { return; }
+      for (const listener of eventListeners) listener(payload);
+    });
     await new Promise((resolve, reject) => {
       next.addEventListener("open", resolve, { once: true });
       next.addEventListener("error", () => reject(new Error(tr("Liaison micro refusée."))), { once: true });
@@ -2505,6 +2519,7 @@ const voiceCapture = (() => {
     get on() { return wanted; },
     onLevel(listener) { levelListeners.add(listener); return () => levelListeners.delete(listener); },
     onStatus(listener) { statusListeners.add(listener); return () => statusListeners.delete(listener); },
+    onEvent(listener) { eventListeners.add(listener); return () => eventListeners.delete(listener); },
     async start() {
       if (this.active) return true;
       if (!navigator.mediaDevices?.getUserMedia || !window.isSecureContext) throw new Error(tr("Micro du navigateur indisponible ici."));
@@ -2787,6 +2802,7 @@ function App() {
   const [bootStep, setBootStep] = useState(tr("Démarrage…"));
   const [bootDetail, setBootDetail] = useState("");
   const [bootNextRetry, setBootNextRetry] = useState(0);
+  const [nativePush, setNativePush] = useState(null);
   const [permission, setPermission] = useState(() => isNative ? (nativeLocalAlertsEnabled(activeProfileId()) ? "local" : "default") : !window.isSecureContext ? "insecure" : (typeof Notification === "undefined" ? "denied" : Notification.permission));
   const enableRef = useRef(null);
   enableRef.current = enableNotifications;
@@ -2807,6 +2823,12 @@ function App() {
   const conversationDrafts = useMemo(() => createConversationDraftStore({ storage: localStorage, server: draftServer, profile: profileId }), [profileId, draftServer]);
   useEffect(() => { if (!isNative) return; setPermission(nativeLocalAlertsEnabled(profileId) ? "local" : localStorage.getItem(`noyau:push-active:${nativeServer()}:${profileId}`) ? "active" : "default"); setNotificationInfo(""); }, [profileId]);
   useEffect(() => { if (!isNative || !auth) return; upgradeNativeBackgroundAlerts(api, activeProfileId(), deviceId()).catch(() => {}); }, [auth, profileId]);
+  // Once per launch and profile: a phone that already allowed notifications sends its token again (wiped by a logout or dropped by Apple).
+  useEffect(() => {
+    if (!isNative || !auth || nativeDemoActive()) return; let live = true; setNativePush({ state: "checking" });
+    restoreNativePush(api, deviceId()).then((result) => { if (!live || !result) return; setNativePush(result); if (result.state === "registered") setPermission("active"); else setPermission((current) => current === "active" ? "default" : current); }).catch(() => { if (live) setNativePush({ state: "error" }); });
+    return () => { live = false; };
+  }, [auth, profileId]);
   const [todoUnread, setTodoUnread] = useState(0);
   // L'entrée « Partages » n'apparaît que si quelque chose est partagé, avec moi ou par moi.
   const [shareCount, setShareCount] = useState(0);
@@ -2939,15 +2961,8 @@ function App() {
   // Le micro parle a l'interface par un flux d'evenements: la vue suit la voix sans interrogation en boucle.
   useEffect(() => {
     if (!auth) return undefined;
-    let source = null;
-    try {
-      source = new EventSource("/api/voice/events");
-    } catch {
-      return undefined;
-    }
-    source.onmessage = (event) => {
-      let payload = null;
-      try { payload = JSON.parse(event.data); } catch { return; }
+    const handle = (payload) => {
+      if (!payload || typeof payload !== "object") return;
       if (payload.type === "hello" || payload.type === "state") { setVoice((current) => ({ ...current, ...payload.state })); return; }
       if (payload.type === "partial") { setVoiceFeed((current) => ({ ...current, partial: payload.partial?.text || "" })); return; }
       if (payload.type !== "action") return;
@@ -2974,6 +2989,18 @@ function App() {
           window.dispatchEvent(new CustomEvent("noyau:dictate", { detail: { text: action.text || "", send: Boolean(action.send), sessionId: action.sessionId || null } }));
         }
       }
+    };
+    if (voiceEventsOverSocket()) return voiceCapture.onEvent(handle);
+    let source = null;
+    try {
+      source = new EventSource("/api/voice/events");
+    } catch {
+      return undefined;
+    }
+    source.onmessage = (event) => {
+      let payload = null;
+      try { payload = JSON.parse(event.data); } catch { return; }
+      handle(payload);
     };
     source.onerror = () => { /* le navigateur reconnecte tout seul */ };
     return () => source.close();
@@ -3756,8 +3783,9 @@ function App() {
   async function enableNotifications() {
     if (isNative) { try {
       const status = await api("/api/mobile/push-status");
-      if (status.configured?.[window.Capacitor?.getPlatform?.()]) { if (await enableNativePush(api, deviceId())) { setPermission("active"); setNotificationInfo(tr("Alertes serveur activées sur cet appareil.")); } }
-      else { await enableNativeLocalAlerts(activeProfileId()); setPermission("local"); const background = await enableNativeBackgroundAlerts(api, activeProfileId(), deviceId()); setNotificationInfo(background ? tr("Alertes activées même app fermée. Autorisez la position « Toujours » pour qu’elles arrivent en arrière-plan.") : STORE_BUILD ? tr("Alertes locales activées quand l’app fonctionne.") : tr("Alertes locales activées quand l’app fonctionne. Installez la dernière version de l’app pour les recevoir en arrière-plan.")); }
+      const platform = window.Capacitor?.getPlatform?.(); const source = status.sources?.[platform];
+      if (status.configured?.[platform]) { if (await enableNativePush(api, deviceId())) { setPermission("active"); setNativePush({ state: "registered", source }); setNotificationInfo(tr("Alertes serveur activées sur cet appareil.")); } else setNativePush({ state: "inactive", source }); }
+      else { setNativePush({ state: "unavailable", source }); await enableNativeLocalAlerts(activeProfileId()); setPermission("local"); const background = await enableNativeBackgroundAlerts(api, activeProfileId(), deviceId()); setNotificationInfo(background ? tr("Alertes activées même app fermée. Autorisez la position « Toujours » pour qu’elles arrivent en arrière-plan.") : STORE_BUILD ? tr("Alertes locales activées quand l’app fonctionne.") : tr("Alertes locales activées quand l’app fonctionne. Installez la dernière version de l’app pour les recevoir en arrière-plan.")); }
     } catch (error) { noyauAlert(error.message); } return; }
     try {
       if (!window.isSecureContext) throw new Error("HTTPS requis pour notifications iPhone.");
@@ -3949,7 +3977,7 @@ function App() {
             }} /></React.Suspense></>}
             {view === "setup" && <><Header title={tr("Assistant d'installation")} subtitle={tr("Prise en main")} onMenu={() => setMenu(true)} /><React.Suspense fallback={null}><SetupGuide key={setupStep || "start"} api={api} initialStep={setupStep} projects={projects} sessions={orderedSessions} onClose={() => { setSetupCompleted(true); try { localStorage.setItem(SETUP_DONE_KEY, "1"); } catch {} setSetupStep(null); setView("dashboard"); }} createdProjectId={createdProjectId} onNewProject={() => setProjectModalId("new")} onNewAgent={(projectId) => { setNewAgentProject(projectId || null); setModal(true); }} onOpenAdmin={(section) => { openAdminSection(section); setView("admin"); }} /></React.Suspense></>}
             {view === "admin" && <><Header title={tr("Administration")} subtitle={tr("Cette installation")} onMenu={() => setMenu(true)} /><div className="page settings-page admin-page"><React.Suspense fallback={<LazyViewLoading />}><AdminPanel api={api} profile={profiles.find((item) => item.id === profileId)} profileId={profileId} sessions={orderedSessions} quotas={quotas} onProfilesChanged={refreshProfiles} onView={setView} onUsage={() => { setActiveId(null); setView("dashboard"); setUsageRequest((value) => value + 1); }} /></React.Suspense></div></>}
-            {view === "settings" && <><Header title={tr("Réglages")} onMenu={() => setMenu(true)} /><SettingsView projects={projects} sessions={orderedSessions} notificationInfo={notificationInfo} voice={voice} onVoice={toggleVoice} muted={muted} onMuted={toggleMuted} permission={permission} onNotifications={enableNotifications} onRefresh={reloadLatest} onView={setView} profiles={profiles} profileId={profileId} onProfilesChanged={refreshProfiles} onUsage={() => { setActiveId(null); setView("dashboard"); setUsageRequest((value) => value + 1); }} onAccountDeleted={() => { if (nativeDemoActive()) stopNativeDemo(); else void logout().catch(() => setAuth(false)); }} /></>}
+            {view === "settings" && <><Header title={tr("Réglages")} onMenu={() => setMenu(true)} /><SettingsView projects={projects} sessions={orderedSessions} notificationInfo={notificationInfo} nativePush={nativePush} voice={voice} onVoice={toggleVoice} muted={muted} onMuted={toggleMuted} permission={permission} onNotifications={enableNotifications} onRefresh={reloadLatest} onView={setView} profiles={profiles} profileId={profileId} onProfilesChanged={refreshProfiles} onUsage={() => { setActiveId(null); setView("dashboard"); setUsageRequest((value) => value + 1); }} onAccountDeleted={() => { if (nativeDemoActive()) stopNativeDemo(); else void logout().catch(() => setAuth(false)); }} /></>}
           </>
         ) : (
           <TerminalView session={active} sessions={orderedSessions} projects={projects} onOpenMap={openProjectMap} draftStore={conversationDrafts} onSwitchAgent={(id) => { registerAgentInteraction(id); openAgentSession(id); }} quotas={quotas} assistants={assistants} voice={voice} onVoice={(next) => setVoice((current) => ({ ...current, ...next }))} onBack={() => setActiveId(null)} onKilled={() => { setActiveId(null); refresh(); }} onMigrated={(id) => { registerAgentInteraction(id); openAgentSession(id); refresh(); }} onRefresh={refresh} onEdit={() => setEditingId(active.id)} onInteract={() => registerAgentInteraction(active.id)} />

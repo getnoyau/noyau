@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from "react";
 import { friendlyError } from "../admin/friendly-error.js";
 import { tr, trCount, currentLanguage, setLanguage, LOCALE } from "../i18n.js";
+import { NativePushRow } from "./native-push-row.jsx";
 import { AvatarFace, AvatarEditor } from "../user-avatar.jsx";
 import { MenuSelect } from "../shell/menu-select.jsx";
 import { BiometricSettings } from "../native-biometric.jsx";
@@ -332,7 +333,7 @@ function GuideSettings({ onView, projects, sessions }) {
   </>;
 }
 
-export function SettingsView({ projects = [], sessions = [], permission, notificationInfo, onNotifications, onRefresh, onView, profiles, profileId, onProfilesChanged, voice, onVoice, muted, onMuted, onUsage, onAccountDeleted }) {
+export function SettingsView({ projects = [], sessions = [], permission, notificationInfo, nativePush = null, onNotifications, onRefresh, onView, profiles, profileId, onProfilesChanged, voice, onVoice, muted, onMuted, onUsage, onAccountDeleted }) {
   const [refreshing, setRefreshing] = useState(false);
   const [versionInfo, setVersionInfo] = useState(null);
   const [osk, setOsk] = useState(oskMode);
@@ -444,7 +445,8 @@ export function SettingsView({ projects = [], sessions = [], permission, notific
         <AppearanceSettings profile={activeProfile} profiles={profiles} themes={THEME_CHOICES} paint={applyTheme} api={api} onChanged={onProfilesChanged} onSaved={announceSettingsSaved} />
       </SettingsSection>
       <SettingsSection id="notifications" group={tr("Général")} title={tr("Notifications")} description={tr("Quand et comment Noyau te prévient.")}>
-        <article><span className="setting-symbol">◉</span><div><strong>{tr("Notifications agents")}</strong><small>{notificationInfo || (permission === "local" ? tr("Alertes locales quand l'app fonctionne ; alertes en arrière-plan indisponibles sans configuration serveur.") : tr("Fin réponse, attente validation, migration terminée."))}</small></div><button className={`ghost ${permission === "active" ? "active" : ""}`} onClick={onNotifications}>{notificationLabel}</button></article>
+        {nativePush ? <NativePushRow push={nativePush} info={notificationInfo} permission={permission} label={notificationLabel} onNotifications={onNotifications} />
+          : <article><span className="setting-symbol">◉</span><div><strong>{tr("Notifications agents")}</strong><small>{notificationInfo || (permission === "local" ? tr("Alertes locales quand l'app fonctionne ; alertes en arrière-plan indisponibles sans configuration serveur.") : tr("Fin réponse, attente validation, migration terminée."))}</small></div><button className={`ghost ${permission === "active" ? "active" : ""}`} onClick={onNotifications}>{notificationLabel}</button></article>}
         <article><span className="setting-symbol"><AppIcon name="lock"/></span><div><strong>{tr("Notifications sans contenu")}</strong><small>{activeProfile?.privateNotifications ? tr("Apple, Google et Noyau Connect ne voient que « Nouvelle activité » : ni nom d'agent, ni extrait. Ouvre Noyau pour lire.") : tr("Titre et extrait de la réponse affichés dans la notification.")}</small></div><SettingSwitch checked={Boolean(activeProfile?.privateNotifications)} onChange={togglePrivateNotifications} label={tr("Notifications sans contenu")} /></article>
         <article><span className="setting-symbol"><AppIcon name="settings"/></span><div><strong>{tr("Sons de notification")}</strong><small>{muted ? tr("Coupés") : tr("Un son quand un agent attend ta réponse, un autre quand il a terminé")}</small></div><SettingSwitch checked={!muted} onChange={(on) => { onMuted(!on); announceSettingsSaved(); }} label={tr("Sons de notification")} /></article>
         {!muted && <AlertSoundSettings onSaved={announceSettingsSaved}/>}
