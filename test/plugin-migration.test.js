@@ -6,6 +6,8 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import express from "express";
+import { legacyPluginRoutes } from "../server/plugin-routes.js";
 import { stagePackage } from "../server/plugin-package.js";
 import { PluginService } from "../server/plugin-service.js";
 // Built at run time so the public export scan does not mistake these fake keys for real ones.
@@ -89,6 +91,14 @@ test("reinstall comes from the signed catalogue, keeps the switch and imports th
   await assert.rejects(fs.access(path.join(dataDir, "calendar-subscriptions.json")));
   await fs.access(path.join(dataDir, "calendar-subscriptions.json.imported"));
   assert.equal(await service.importLegacyData("noyau-calendar"), false, "imported only once");
+
+  // Next start: the catalogue copy loads again despite the reserved prefix, and its old paths still answer.
+  const restarted = new PluginService({ pluginsDir: service.pluginsDir, dataDir, version: "0.286.0", legacyModules: () => ({}), primaryProfileId: () => "alex", registry });
+  await restarted.load();
+  assert.deepEqual(restarted.problems, []);
+  assert.ok(restarted.active("noyau-calendar"));
+  assert.ok(restarted.routeAllowed("/api/calendar/events", admin));
+  assert.deepEqual(restarted.pendingReinstalls(), []);
 });
 
 test("data the plugin already holds wins over the former file", async (t) => {
@@ -123,6 +133,26 @@ test("former paths and tool names lead to the catalogue plugin", async (t) => {
   assert.equal(service.legacyRoute("/api/notes"), null);
   assert.equal(service.toolAlias("calendar"), "p_noyau_calendar__calendar");
   assert.equal(service.toolAlias("notes_search"), null);
+});
+
+// Mounted under /api as in server/index.js, where request.path no longer starts with /api.
+test("the former path is relayed to the plugin over HTTP, not left to the 404 fallback", async (t) => {
+  const { registry } = await catalogue(t);
+  const { service } = await setup(t, { registry, legacy: { calendar: true } });
+  await service.reinstallPending();
+  await service.update("noyau-calendar", { availability: "members" });
+  const app = express();
+  app.use((request, _response, next) => { request.profile = { id: "alex" }; next(); });
+  app.use("/api", legacyPluginRoutes({ service, isAdmin: () => true }));
+  app.use((_request, response) => response.status(404).json({ code: "unknown-route" }));
+  const server = app.listen(0, "127.0.0.1");
+  t.after(() => { server.close(); service.stopAll(); });
+  await new Promise((resolve) => server.once("listening", resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const reply = await fetch(`${base}/api/calendar/count`);
+  assert.equal(reply.status, 200);
+  assert.deepEqual(await reply.json(), { count: 0 });
+  assert.equal((await (await fetch(`${base}/api/notes`)).json()).code, "unknown-route");
 });
 
 // --- Courses (noyau-groceries) ---

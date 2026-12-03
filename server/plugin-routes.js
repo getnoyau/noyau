@@ -129,7 +129,8 @@ async function relayRoute(service, request, response, id, routePath, who) {
 // TODO remove after store review 0.285.
 export function legacyPluginRoutes({ service, isAdmin }) {
   return (request, response, next) => {
-    const target = service.legacyRoute(request.path);
+    // Mounted under /api: request.path has lost that prefix, the former paths keep it.
+    const target = service.legacyRoute(`${request.baseUrl || ""}${request.path}`);
     if (!target) return next();
     return relayRoute(service, request, response, target.id, target.path, { profileId: request.profile?.id, admin: isAdmin(request) });
   };

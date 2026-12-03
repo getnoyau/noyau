@@ -132,7 +132,8 @@ export class PluginService {
       if (state?.source?.kind === "bundled" || !state?.installed || this.bundled.has(id)) continue;
       const dir = this.dir("installed", id, state.version);
       try {
-        const { ok, errors, manifest } = validateManifest(JSON.parse(await fs.readFile(path.join(dir, MANIFEST_FILE), "utf8")));
+        // The reserved « noyau- » prefix was checked against the package source at install; files here are our own copy.
+        const { ok, errors, manifest } = validateManifest(JSON.parse(await fs.readFile(path.join(dir, MANIFEST_FILE), "utf8")), { official: true });
         if (!ok) throw new Error(errors.join(" "));
         this.thirdParty.set(id, { manifest, dir, icon: await readIcon(dir, manifest) });
       } catch (error) {
