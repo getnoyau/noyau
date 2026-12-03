@@ -256,7 +256,7 @@ export function AccessPanel({ settings, api, onChanged }) {
     setBusy(true); setError("");
     try { await api("/api/admin/settings", { method: "PUT", body: JSON.stringify(changes) }); await onChanged(); } catch (failure) { setError(failure.message); } finally { setBusy(false); }
   };
-  return <section className="panel nyadm-card">
+  return <section className="panel nyadm-card nyadm-access">
     <header className="nyadm-head"><div><strong>{tr("Connexion et inscriptions")}</strong><p>{tr("Ce que voit une personne qui ouvre Noyau sans être connectée.")}</p></div></header>
     <div className="nyadm-settings">
       <article><div><strong>{tr("Inscriptions")}</strong><small>{settings.signup === "open" ? tr("Toute personne qui atteint cette adresse peut créer un compte membre.") : settings.signup === "approval" ? tr("Les demandes apparaissent ici ; personne n'entre avant ta validation.") : tr("Seules les personnes que tu invites peuvent avoir un compte.")}</small></div>
@@ -265,7 +265,7 @@ export function AccessPanel({ settings, api, onChanged }) {
       <article><div><strong>{tr("Choix du profil à la connexion")}</strong><small>{tr("Affiche les noms des comptes sur l'écran de connexion. Pratique en famille sur un réseau local, à laisser éteint si Noyau est accessible depuis Internet.")}</small></div>
         <Switch checked={Boolean(settings.picker)} disabled={busy} label={tr("Choix du profil à la connexion")} onChange={(picker) => save({ picker })} />
       </article>
-      <article><div><strong>{tr("Partager les comptes moteurs")}</strong><small>{tr("Partage par défaut tes comptes Claude, Codex et Antigravity avec les membres pour qu'ils n'aient pas à se reconnecter.")}</small></div>
+      <article><div><strong>{tr("Partager les comptes moteurs")}</strong><small>{tr("Les membres autorisés à lancer des agents et les programmes qu’ils exécutent peuvent lire et envoyer tes identifiants Claude, Codex et Antigravity. Désactive ce partage si tu ne leur fais pas confiance ; redémarre leurs agents pour appliquer le changement. Les identifiants déjà copiés restent utilisables.")}</small></div>
         <Switch checked={settings.shareSubscriptions !== false} disabled={busy} label={tr("Partager les comptes moteurs")} onChange={(shareSubscriptions) => save({ shareSubscriptions })} />
       </article>
     </div>
@@ -346,7 +346,7 @@ export function AuditPanel({ entries, users }) {
 
 // Données partagées par la page Administration et l'ancien centre (tests) : comptes, partages, journal, sessions, réglages d'accès.
 const ADMIN_PATHS = ["/api/admin/users", "/api/admin/shares", "/api/admin/audit?limit=200", "/api/admin/sessions", "/api/admin/settings"];
-const adminDataOf = ([users, shares, audit, sessions, settings]) => ({ users: Array.isArray(users?.users) ? users.users : [], shares: Array.isArray(shares?.shares) ? shares.shares : [], audit: Array.isArray(audit?.entries) ? audit.entries : [], sessions: Array.isArray(sessions?.sessions) ? sessions.sessions : [], settings: { picker: Boolean(settings?.picker), signup: settings?.signup || "closed", sandbox: settings?.sandbox === true } });
+const adminDataOf = ([users, shares, audit, sessions, settings]) => ({ users: Array.isArray(users?.users) ? users.users : [], shares: Array.isArray(shares?.shares) ? shares.shares : [], audit: Array.isArray(audit?.entries) ? audit.entries : [], sessions: Array.isArray(sessions?.sessions) ? sessions.sessions : [], settings: { picker: Boolean(settings?.picker), signup: settings?.signup || "closed", sandbox: settings?.sandbox === true, shareSubscriptions: settings?.shareSubscriptions !== false } });
 
 export function useAdminData(api, onProfilesChanged) {
   const [data, setData] = useState(null);

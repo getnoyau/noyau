@@ -6768,6 +6768,7 @@
   "Suppression définitive, sans archive": "Eliminación definitiva, sin archivo",
   "Partager les comptes moteurs": "Compartir cuentas de motores",
   "Partage par défaut tes comptes Claude, Codex et Antigravity avec les membres pour qu'ils n'aient pas à se reconnecter.": "Por defecto, comparte tus cuentas de Claude, Codex y Antigravity con los miembros para que no tengan que volver a iniciar sesión.",
+  "Les membres autorisés à lancer des agents et les programmes qu’ils exécutent peuvent lire et envoyer tes identifiants Claude, Codex et Antigravity. Désactive ce partage si tu ne leur fais pas confiance ; redémarre leurs agents pour appliquer le changement. Les identifiants déjà copiés restent utilisables.": "Los miembros autorizados a ejecutar agentes y sus programas pueden leer y enviar tus credenciales de Claude, Codex y Antigravity. Desactiva el uso compartido si no confías en ellos; reinicia sus agentes para aplicar el cambio. Las credenciales ya copiadas siguen siendo utilizables.",
   "Skill ajouté : {0}": "Skill añadido: {0}",
   "Skills ajoutés : {0}": "Skills añadidos: {0}",
   "Ajouté à la liste des skills de l’agent dans Noyau.": "Añadido a la lista de skills del agente en Noyau.",

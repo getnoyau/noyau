@@ -36,7 +36,7 @@ export const accountOverlay = (overlayRoot, dir) => path.join(overlayRoot, path.
 export function memberCredentials({ hostHome, share, overlayRoot, accountRoots }) {
   return {
     credentialFiles: share ? SHARED_CREDENTIALS.map((file) => path.join(hostHome, file)) : [],
-    privateAccounts: { roots: accountRoots, overlayRoot, files: ACCOUNT_CREDENTIALS },
+    privateAccounts: { roots: accountRoots, overlayRoot, files: share ? ACCOUNT_CREDENTIALS : [] },
   };
 }
 
@@ -112,10 +112,10 @@ export function sandboxCommand(command, { cwd, home, hostHome, root, dataDir, ui
     const overlay = accountOverlay(privateAccounts.overlayRoot, dir);
     mkdir(overlay);
     mount("--bind", overlay, dir);
-    for (const name of privateAccounts.files) if (exists(path.join(dir, name))) mount("--bind", path.join(dir, name));
+    for (const name of privateAccounts.files) if (exists(path.join(dir, name))) mount("--ro-bind", path.join(dir, name));
   }
-  // Writable file binds: token refresh rewrites the file in place (Claude falls back to that when its rename gets EBUSY).
-  for (const file of credentialFiles) if (path.isAbsolute(file) && inside(file, hostHome) && exists(file)) mount("--bind", file);
+  // Shared tokens must not be modified by a member.
+  for (const file of credentialFiles) if (path.isAbsolute(file) && inside(file, hostHome) && exists(file)) mount("--ro-bind", file);
   for (const file of readable) if (exists(file)) mount("--ro-bind", file);
   // Moteur lancé par un chemin de la HOME masquée (~/bin/claude -> …) : sinon introuvable, l'agent meurt au démarrage (126).
   // Hors de la HOME ou déjà dans un dossier d'outils monté en lecture seule (ex. ~/.local/bin/claude), le chemin est déjà visible : y monter un lien échoue dans bwrap.

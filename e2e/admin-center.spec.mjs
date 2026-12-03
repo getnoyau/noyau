@@ -206,3 +206,19 @@ test("avec bac à sable : pas d'alerte d'isolation", async ({ page }) => {
   await expect(page.locator(".nyadm-user").first()).toBeVisible();
   await expect(page.locator(".nyadm-unisolated")).toHaveCount(0);
 });
+
+for (const width of [1280, 390]) for (const theme of ["noyau", "light"]) {
+  test(`subscription credential warning ${width} ${theme}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/e2e/admin-center.html?theme=${theme}`);
+    const card = page.locator(".nyadm-card", { hasText: "Partager les comptes moteurs" });
+    await expect(card).toContainText("peuvent lire et envoyer tes identifiants");
+    await expect(card).toContainText("Les identifiants déjà copiés restent utilisables");
+    // The visible switch is small; its pseudo-element provides the 44px touch target.
+    expect(await auditUi(page, { scope: ".nyadm-access", ignore: [".ny-switch"] })).toEqual([]);
+    await card.screenshot({ path: `/tmp/secu-sharing-${width}-${theme}.png` });
+    await card.getByRole("switch", { name: "Partager les comptes moteurs" }).click();
+    expect((await page.evaluate(() => window.apiCalls)).filter((call) => call.url === "/api/admin/settings" && call.method === "PUT").at(-1).body.shareSubscriptions).toBe(false);
+    await expect(card.getByRole("switch", { name: "Partager les comptes moteurs" })).not.toBeChecked();
+  });
+}

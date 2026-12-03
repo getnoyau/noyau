@@ -6768,6 +6768,7 @@
   "Suppression définitive, sans archive": "Endgültiges Löschen, ohne Archiv",
   "Partager les comptes moteurs": "Engine-Konten teilen",
   "Partage par défaut tes comptes Claude, Codex et Antigravity avec les membres pour qu'ils n'aient pas à se reconnecter.": "Teilt standardmäßig deine Claude-, Codex- und Antigravity-Konten mit Mitgliedern, damit sie sich nicht erneut anmelden müssen.",
+  "Les membres autorisés à lancer des agents et les programmes qu’ils exécutent peuvent lire et envoyer tes identifiants Claude, Codex et Antigravity. Désactive ce partage si tu ne leur fais pas confiance ; redémarre leurs agents pour appliquer le changement. Les identifiants déjà copiés restent utilisables.": "Mitglieder mit Agentenzugriff und ihre Programme können deine Claude-, Codex- und Antigravity-Zugangsdaten lesen und versenden. Deaktiviere die Freigabe, wenn du ihnen nicht vertraust; starte ihre Agenten neu, um die Änderung anzuwenden. Bereits kopierte Zugangsdaten bleiben verwendbar.",
   "Skill ajouté : {0}": "Skill hinzugefügt: {0}",
   "Skills ajoutés : {0}": "Skills hinzugefügt: {0}",
   "Ajouté à la liste des skills de l’agent dans Noyau.": "Zur Skill-Liste des Agenten in Noyau hinzugefügt.",
