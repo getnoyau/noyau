@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import express from "express";
+
+// /api/map : the agent map of a project, its scans and overrides, and messages sent to an agent from it.
+export function mapRoutes({ agentMap, tmux, scopedProjects, projectWritable, sessionVisible, sessionWritable }) {
+  const router = express.Router();
+
+  function mapRequest(request, project = request.query.project, { write = false } = {}) {
+    const visibleProjects = scopedProjects(request.profile.id);
+    const projectId = String(project || "");
+    if (!visibleProjects[projectId]) throw Object.assign(new Error("Projet introuvable."), { statusCode: 404 });
+    if (write && !projectWritable(request.profile.id, projectId)) throw Object.assign(new Error("Accès en lecture seule."), { statusCode: 403 });
+    return { projectId, window: request.query.window === "7d" ? "7d" : "24h", visibleProjects, sessionVisible: (id) => sessionVisible(request.profile.id, id) };
+  }
+
+  router.get("/api/map", async (request, response, next) => {
+    try {
+      const { chats, ...snapshot } = await agentMap.snapshot(mapRequest(request));
+      response.json(snapshot);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get("/api/map/exchanges", async (request, response, next) => {
+    try {
+      const visibleProjects = scopedProjects(request.profile.id);
+      const raw = String(request.query.project || "all");
+      if (raw !== "all" && !visibleProjects[raw]) throw Object.assign(new Error("Projet introuvable."), { statusCode: 404 });
+      const exchanges = await agentMap.exchanges({
+        projectId: raw === "all" ? null : raw,
+        window: request.query.window === "7d" ? "7d" : "24h",
+        agentId: request.query.agent ? String(request.query.agent) : null,
+        visibleProjects,
+        sessionVisible: (id) => sessionVisible(request.profile.id, id),
+      });
+      response.json({ exchanges, generatedAt: new Date().toISOString() });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get("/api/map/node", async (request, response, next) => {
+    try {
+      const snapshot = await agentMap.snapshot(mapRequest(request));
+      const node = snapshot.nodes.find((item) => item.id === String(request.query.node || ""));
+      if (!node) throw Object.assign(new Error("Nœud introuvable."), { statusCode: 404 });
+      const details = await agentMap.nodeDetails(node, snapshot.window);
+      response.json({ node, chat: snapshot.chats.get(node.id) || [], ...details });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get("/api/map/scan", async (request, response, next) => {
+    try {
+      const { projectId } = mapRequest(request);
+      response.json(agentMap.scanStatus(projectId));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post("/api/map/scan", async (request, response, next) => {
+    try {
+      const context = mapRequest(request, request.body?.project, { write: true });
+      agentMap.startScan(context.projectId, context);
+      response.json(agentMap.scanStatus(context.projectId));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post("/api/map/scan/apply", async (request, response, next) => {
+    try {
+      const { projectId } = mapRequest(request, request.body?.project, { write: true });
+      response.json(await agentMap.applyScan(projectId));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post("/api/map/override", async (request, response, next) => {
+    try {
+      const { projectId } = mapRequest(request, request.body?.project, { write: true });
+      const node = String(request.body?.node || "");
+      if (!node || node.length > 300) throw Object.assign(new Error("Nœud requis."), { statusCode: 400 });
+      response.json({ override: await agentMap.setOverride(projectId, node, request.body?.fields || {}) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post("/api/map/agents/:id/message", async (request, response, next) => {
+    try {
+      const id = String(request.params.id);
+      const text = String(request.body?.message || "").trim().slice(0, 20_000);
+      if (!text) throw Object.assign(new Error("Message requis."), { statusCode: 400 });
+      if (!sessionVisible(request.profile.id, id)) throw Object.assign(new Error("Agent introuvable."), { statusCode: 404 });
+      if (!sessionWritable(request.profile.id, id)) throw Object.assign(new Error("Accès en lecture seule."), { statusCode: 403 });
+      if (!(await tmux.list()).some((session) => session.id === id)) throw Object.assign(new Error("Agent arrêté."), { statusCode: 409 });
+      const held = Boolean(tmux.inputGate?.busy(id));
+      const delivery = tmux.submit(id, text);
+      if (held) delivery.catch((error) => console.warn(`[map] message différé vers ${id} perdu: ${error.message}`));
+      else await delivery;
+      agentMap.invalidate();
+      response.json({ success: true, held });
+    } catch (error) {
+      next(error);
+    }
+  });
+  return router;
+}

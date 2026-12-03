@@ -170,6 +170,8 @@ import { remindersRoutes } from "./reminders-routes.js";
 import { aiWorkerRoutes } from "./routes/ai-workers.js";
 import { storageRoutes } from "./routes/storage.js";
 import { powerRoutes } from "./routes/power.js";
+import { voiceRoutes } from "./routes/voice.js";
+import { mapRoutes } from "./routes/map.js";
 import { AgentMapService, redact } from "./agent-map.js";
 import { AutonomousAgents } from "./autonomous-agents.js";
 import { AutonomyEstimator, usagePercent } from "./autonomy-estimate.js";
@@ -3809,93 +3811,7 @@ app.post("/api/projects", async (request, response, next) => {
   }
 });
 
-app.get("/api/voice", async (request, response, next) => {
-  try {
-    if (voiceOwner && voiceOwner !== request.profile.id && voiceBusy()) return response.json({ enabled: false, listening: false, busy: true, installed: await voiceService.installed() });
-    response.json({ ...voiceService.state(), installed: await voiceService.installed() });
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.post("/api/voice/start", async (request, response, next) => {
-  try {
-    claimVoice(request.profile.id);
-    response.json({ ...(await voiceService.start()), installed: await voiceService.installed() });
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.post("/api/voice/stop", async (request, response, next) => {
-  try {
-    claimVoice(request.profile.id);
-    response.json(voiceService.stop());
-  } catch (error) {
-    next(error);
-  }
-});
-
-// Utile sans parler: rejoue une phrase comme si le micro l'avait entendue.
-app.post("/api/voice/dictation", async (request, response, next) => {
-  try {
-    const sessionId = String(request.body?.sessionId || "");
-    const enabled = request.body?.enabled !== false;
-    if (enabled) assertSessionWritable(request.profile.id, sessionId);
-    claimVoice(request.profile.id);
-    const language = typeof request.body?.language === "string" ? request.body.language : undefined;
-    const state = enabled ? await voiceService.startDictation(sessionId, { language }) : voiceService.stopDictation();
-    broadcastVoice({ type: "state", state });
-    response.json({ ...state, installed: await voiceService.installed() });
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.post("/api/voice/simulate", async (request, response, next) => {
-  try {
-    claimVoice(request.profile.id);
-    const command = await voiceService.handle(String(request.body?.text || ""));
-    response.json({ command, state: voiceService.state() });
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.post("/api/voice/alias", async (request, response, next) => {
-  try {
-    claimVoice(request.profile.id);
-    await voiceService.loadAliases();
-    const aliases = await voiceService.addAlias(request.body?.name, request.body?.heard, request.profile.id);
-    response.json({ aliases });
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.post("/api/voice/say", async (request, response, next) => {
-  try {
-    claimVoice(request.profile.id);
-    response.json({ spoken: await voiceService.say(request.body?.text) });
-  } catch (error) {
-    next(error);
-  }
-});
-
-// Flux d'evenements vocaux: l'interface suit la voix sans interroger le serveur en boucle.
-app.get("/api/voice/events", (request, response) => {
-  response.writeHead(200, {
-    "content-type": "text/event-stream",
-    "cache-control": "no-cache, no-transform",
-    connection: "keep-alive",
-    "x-accel-buffering": "no",
-  });
-  const mine = !voiceOwner || voiceOwner === request.profile.id;
-  response.write(`data: ${JSON.stringify({ type: "hello", state: mine ? voiceService.state() : { enabled: false, listening: false, busy: true } })}\n\n`);
-  voiceClients.set(response, request.profile.id);
-  const beat = setInterval(() => { try { response.write(": ping\n\n"); } catch { /* client parti */ } }, 25_000);
-  request.on("close", () => { clearInterval(beat); voiceClients.delete(response); });
-});
+app.use(voiceRoutes({ voiceService, voiceOwner: () => voiceOwner, voiceBusy, claimVoice, broadcastVoice, voiceClients, assertSessionWritable }));
 
 app.get("/api/todos", async (request, response, next) => {
   try {
@@ -4536,110 +4452,7 @@ function moduleKnowledgePayload(payload) {
   return { ...payload, setup, enabled: status.configured, state: status.scoped ? "ready" : "setup-required", knowledge: { ...payload.knowledge, status } };
 }
 
-function mapRequest(request, project = request.query.project, { write = false } = {}) {
-  const visibleProjects = scopedProjects(request.profile.id);
-  const projectId = String(project || "");
-  if (!visibleProjects[projectId]) throw Object.assign(new Error("Projet introuvable."), { statusCode: 404 });
-  if (write && !projectWritable(request.profile.id, projectId)) throw Object.assign(new Error("Accès en lecture seule."), { statusCode: 403 });
-  return { projectId, window: request.query.window === "7d" ? "7d" : "24h", visibleProjects, sessionVisible: (id) => sessionVisible(request.profile.id, id) };
-}
-
-app.get("/api/map", async (request, response, next) => {
-  try {
-    const { chats, ...snapshot } = await agentMap.snapshot(mapRequest(request));
-    response.json(snapshot);
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.get("/api/map/exchanges", async (request, response, next) => {
-  try {
-    const visibleProjects = scopedProjects(request.profile.id);
-    const raw = String(request.query.project || "all");
-    if (raw !== "all" && !visibleProjects[raw]) throw Object.assign(new Error("Projet introuvable."), { statusCode: 404 });
-    const exchanges = await agentMap.exchanges({
-      projectId: raw === "all" ? null : raw,
-      window: request.query.window === "7d" ? "7d" : "24h",
-      agentId: request.query.agent ? String(request.query.agent) : null,
-      visibleProjects,
-      sessionVisible: (id) => sessionVisible(request.profile.id, id),
-    });
-    response.json({ exchanges, generatedAt: new Date().toISOString() });
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.get("/api/map/node", async (request, response, next) => {
-  try {
-    const snapshot = await agentMap.snapshot(mapRequest(request));
-    const node = snapshot.nodes.find((item) => item.id === String(request.query.node || ""));
-    if (!node) throw Object.assign(new Error("Nœud introuvable."), { statusCode: 404 });
-    const details = await agentMap.nodeDetails(node, snapshot.window);
-    response.json({ node, chat: snapshot.chats.get(node.id) || [], ...details });
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.get("/api/map/scan", async (request, response, next) => {
-  try {
-    const { projectId } = mapRequest(request);
-    response.json(agentMap.scanStatus(projectId));
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.post("/api/map/scan", async (request, response, next) => {
-  try {
-    const context = mapRequest(request, request.body?.project, { write: true });
-    agentMap.startScan(context.projectId, context);
-    response.json(agentMap.scanStatus(context.projectId));
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.post("/api/map/scan/apply", async (request, response, next) => {
-  try {
-    const { projectId } = mapRequest(request, request.body?.project, { write: true });
-    response.json(await agentMap.applyScan(projectId));
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.post("/api/map/override", async (request, response, next) => {
-  try {
-    const { projectId } = mapRequest(request, request.body?.project, { write: true });
-    const node = String(request.body?.node || "");
-    if (!node || node.length > 300) throw Object.assign(new Error("Nœud requis."), { statusCode: 400 });
-    response.json({ override: await agentMap.setOverride(projectId, node, request.body?.fields || {}) });
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.post("/api/map/agents/:id/message", async (request, response, next) => {
-  try {
-    const id = String(request.params.id);
-    const text = String(request.body?.message || "").trim().slice(0, 20_000);
-    if (!text) throw Object.assign(new Error("Message requis."), { statusCode: 400 });
-    if (!sessionVisible(request.profile.id, id)) throw Object.assign(new Error("Agent introuvable."), { statusCode: 404 });
-    if (!sessionWritable(request.profile.id, id)) throw Object.assign(new Error("Accès en lecture seule."), { statusCode: 403 });
-    if (!(await tmux.list()).some((session) => session.id === id)) throw Object.assign(new Error("Agent arrêté."), { statusCode: 409 });
-    const held = Boolean(tmux.inputGate?.busy(id));
-    const delivery = tmux.submit(id, text);
-    if (held) delivery.catch((error) => console.warn(`[map] message différé vers ${id} perdu: ${error.message}`));
-    else await delivery;
-    agentMap.invalidate();
-    response.json({ success: true, held });
-  } catch (error) {
-    next(error);
-  }
-});
+app.use(mapRoutes({ agentMap, tmux, scopedProjects, projectWritable, sessionVisible, sessionWritable }));
 
 app.get("/api/modules", async (request, response, next) => {
   try {

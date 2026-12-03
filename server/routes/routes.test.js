@@ -5,6 +5,8 @@ import express from "express";
 import { aiWorkerRoutes } from "./ai-workers.js";
 import { storageRoutes } from "./storage.js";
 import { powerRoutes } from "./power.js";
+import { voiceRoutes } from "./voice.js";
+import { mapRoutes } from "./map.js";
 
 // Routers moved out of server/index.js: same paths, same refusals, same answers as before the move.
 async function serve(t, mount) {
@@ -17,7 +19,7 @@ async function serve(t, mount) {
     next();
   });
   mount(app);
-  app.use((error, _request, response, _next) => response.status(500).json({ error: error.message }));
+  app.use((error, _request, response, _next) => response.status(error.statusCode || 500).json({ error: error.message }));
   const server = await new Promise((resolve) => { const s = app.listen(0, "127.0.0.1", () => resolve(s)); });
   t.after(() => server.close());
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -98,4 +100,68 @@ test("power: everyone reads the state, only admins change it, refusals of the se
   assert.deepEqual((await call("POST", "/api/system/power/sleep", { body: { force: true } })).data, { sleeping: true });
   assert.deepEqual((await call("POST", "/api/system/power/wake")).data, { sleeping: false });
   assert.deepEqual((await call("PATCH", "/api/system/power/schedule", { body: { at: "23:00" } })).data, { schedule: { at: "23:00" } });
+});
+
+test("voice: one account holds the microphone while it listens, others see it busy and are refused", async (t) => {
+  let owner = null;
+  let listening = false;
+  const broadcast = [];
+  const voiceService = {
+    installed: async () => true, state: () => ({ enabled: listening, listening }),
+    start: async () => { listening = true; return { enabled: true, listening: true }; }, stop: () => { listening = false; return { enabled: false, listening: false }; },
+    startDictation: async (sessionId, { language }) => ({ dictation: sessionId, language }), stopDictation: () => ({ dictation: null }),
+    handle: async (text) => ({ heard: text }), loadAliases: async () => {}, addAlias: async (name, heard) => [{ name, heard }], say: async (text) => text,
+  };
+  const claimVoice = (profileId) => {
+    if (owner && owner !== profileId && listening) throw Object.assign(new Error("busy"), { statusCode: 409 });
+    owner = profileId;
+  };
+  const call = await serve(t, (app) => app.use(voiceRoutes({
+    voiceService, voiceOwner: () => owner, voiceBusy: () => listening, claimVoice, broadcastVoice: (payload) => broadcast.push(payload),
+    voiceClients: new Map(), assertSessionWritable: (profileId, id) => { if (id !== "s1") throw Object.assign(new Error("no"), { statusCode: 403 }); },
+  })));
+  assert.deepEqual((await call("POST", "/api/voice/start")).data, { enabled: true, listening: true, installed: true });
+  assert.deepEqual((await call("GET", "/api/voice", { headers: { "x-profile": "sam" } })).data, { enabled: false, listening: false, busy: true, installed: true });
+  assert.equal((await call("POST", "/api/voice/say", { body: { text: "hi" }, headers: { "x-profile": "sam" } })).status, 409);
+  assert.deepEqual((await call("POST", "/api/voice/say", { body: { text: "hi" } })).data, { spoken: "hi" });
+  assert.equal((await call("POST", "/api/voice/dictation", { body: { sessionId: "other" } })).status, 403);
+  const dictation = await call("POST", "/api/voice/dictation", { body: { sessionId: "s1", language: "fr" } });
+  assert.deepEqual(dictation.data, { dictation: "s1", language: "fr", installed: true });
+  assert.deepEqual(broadcast, [{ type: "state", state: { dictation: "s1", language: "fr" } }]);
+  assert.deepEqual((await call("POST", "/api/voice/alias", { body: { name: "Atlas", heard: "atlas" } })).data, { aliases: [{ name: "Atlas", heard: "atlas" }] });
+});
+
+test("map: only visible projects, writes need write access, messages only reach a running visible agent", async (t) => {
+  const submitted = [];
+  let invalidated = 0;
+  const agentMap = {
+    snapshot: async (context) => ({ window: context.window, nodes: [{ id: "n1" }], chats: new Map([["n1", ["hello"]]]), project: context.projectId }),
+    exchanges: async ({ projectId, window, agentId }) => [{ projectId, window, agentId }],
+    nodeDetails: async (node, window) => ({ details: node.id, window }), scanStatus: (projectId) => ({ projectId, running: false }),
+    startScan: () => {}, applyScan: async (projectId) => ({ applied: projectId }), setOverride: async (projectId, node, fields) => ({ node, fields }),
+    invalidate: () => { invalidated += 1; },
+  };
+  const tmux = { list: async () => [{ id: "a1" }], submit: async (id, text) => { submitted.push([id, text]); } };
+  const call = await serve(t, (app) => app.use(mapRoutes({
+    agentMap, tmux, scopedProjects: (profileId) => (profileId === "alex" ? { p1: {} } : {}),
+    projectWritable: (profileId, id) => profileId === "alex" && id === "p1", sessionVisible: (profileId, id) => profileId === "alex" && id !== "hidden",
+    sessionWritable: (profileId, id) => id !== "readonly",
+  })));
+  assert.deepEqual((await call("GET", "/api/map?project=p1&window=7d")).data, { window: "7d", nodes: [{ id: "n1" }], project: "p1" });
+  assert.equal((await call("GET", "/api/map?project=p1", { headers: { "x-profile": "sam" } })).status, 404);
+  assert.equal((await call("GET", "/api/map/exchanges?project=nope")).status, 404);
+  assert.deepEqual((await call("GET", "/api/map/exchanges?agent=a1")).data.exchanges, [{ projectId: null, window: "24h", agentId: "a1" }]);
+  const node = await call("GET", "/api/map/node?project=p1&node=n1");
+  assert.deepEqual([node.data.chat, node.data.details], [["hello"], "n1"]);
+  assert.equal((await call("GET", "/api/map/node?project=p1&node=zz")).status, 404);
+  assert.deepEqual((await call("POST", "/api/map/scan", { body: { project: "p1" } })).data, { projectId: "p1", running: false });
+  assert.deepEqual((await call("POST", "/api/map/scan/apply", { body: { project: "p1" } })).data, { applied: "p1" });
+  assert.equal((await call("POST", "/api/map/override", { body: { project: "p1" } })).status, 400);
+  assert.deepEqual((await call("POST", "/api/map/override", { body: { project: "p1", node: "n1", fields: { x: 1 } } })).data, { override: { node: "n1", fields: { x: 1 } } });
+  assert.equal((await call("POST", "/api/map/agents/a1/message", { body: {} })).status, 400);
+  assert.equal((await call("POST", "/api/map/agents/hidden/message", { body: { message: "hi" } })).status, 404);
+  assert.equal((await call("POST", "/api/map/agents/readonly/message", { body: { message: "hi" } })).status, 403);
+  assert.equal((await call("POST", "/api/map/agents/stopped/message", { body: { message: "hi" } })).status, 409);
+  assert.deepEqual((await call("POST", "/api/map/agents/a1/message", { body: { message: " hi " } })).data, { success: true, held: false });
+  assert.deepEqual([submitted, invalidated], [[["a1", "hi"]], 1]);
 });
