@@ -25,8 +25,8 @@ export function pumpTerminalOutput(websocket, terminal, { high = OUTPUT_HIGH_WAT
 
 // A peer that vanished without closing (phone asleep, network cut) holds its pty and tmux client until TCP gives up.
 // Only a socket that already answered a ping can be judged dead: a client that never answers is left alone.
-export function startHeartbeat(server, { intervalMs = 30_000 } = {}) {
-  const beat = setInterval(() => {
+export function startHeartbeat(server, { intervalMs = 30_000, every = setInterval, cancel = clearInterval } = {}) {
+  const beat = every(() => {
     for (const websocket of server.clients) {
       if (websocket.noyauPonged && websocket.noyauAwaitingPong) { websocket.terminate(); continue; }
       if (!websocket.noyauHeartbeat) {
@@ -37,6 +37,6 @@ export function startHeartbeat(server, { intervalMs = 30_000 } = {}) {
       try { websocket.ping(); } catch { /* already closing */ }
     }
   }, intervalMs);
-  beat.unref?.();
-  return () => clearInterval(beat);
+  beat?.unref?.();
+  return () => cancel(beat);
 }

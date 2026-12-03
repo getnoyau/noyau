@@ -41,10 +41,13 @@ test("heartbeat terminates only a socket that answered before and then went sile
   const silentForever = fakeSocket();
   const vanished = fakeSocket();
   const server = { clients: new Set([silentForever, vanished]) };
-  const stop = startHeartbeat(server, { intervalMs: 10 });
-  await new Promise((resolve) => setTimeout(resolve, 15));
+  // Ticks driven by hand: a loaded machine must not change the outcome.
+  let tick = null;
+  const stop = startHeartbeat(server, { every: (fn) => { tick = fn; return 1; }, cancel: () => { tick = null; } });
+  tick();
   vanished.emit("pong");
-  await new Promise((resolve) => setTimeout(resolve, 25));
+  tick();
+  tick();
   stop();
   assert.equal(silentForever.terminated, false);
   assert.equal(vanished.terminated, true);
