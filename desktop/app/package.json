@@ -1,7 +1,7 @@
 {
   "name": "noyau-desktop",
   "productName": "Noyau",
-  "version": "0.290.0",
+  "version": "0.290.1",
   "description": "Noyau desktop app: a native window onto a Noyau server (this machine, WSL2 or remote).",
   "license": "AGPL-3.0-only",
   "author": "Noyau",
