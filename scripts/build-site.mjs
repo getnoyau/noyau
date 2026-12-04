@@ -17,7 +17,9 @@ import { COMPARISONS, FEATURES, ROUTES, USECASES } from "../apps/site/routes.mjs
 import { buildLlmsFullTxt, buildLlmsTxt, buildPageSchema, buildRobotsTxt, parseMarkdownFaq, safeJsonLd } from "../apps/site/seo.mjs";
 import { SEO_COPY } from "../apps/site/seo-pages.mjs";
 import { PLUGINS_COPY } from "../apps/site/plugins-page.mjs";
-import { AUDIENCES_COPY, ENTERPRISE_STACK, NAV_PRODUCT } from "../apps/site/audiences.mjs";
+import { CONTACT_COPY } from "../apps/site/contact-page.mjs";
+import { MOTION_REEL_COPY } from "../apps/site/motion-reel.mjs";
+import { AUDIENCES_COPY, ENTERPRISE_STACK } from "../apps/site/audiences.mjs";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const pkgVersion = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
@@ -94,19 +96,9 @@ function page({ c, key, title, description, body, preload = "", main = "", schem
   const canonical = self ? `${SITE}${self}` : null;
   const versions = key && !noindex ? Object.entries(ROUTES[key]).filter(([lang]) => !key.startsWith("doc-") || DOCS[lang]?.find((d) => `doc-${d.slug}` === key)?.translated !== false) : [];
   const isCurrent = (target) => (key ? url(key, c.lang) : null) && (target === "docs" ? url(key, c.lang).startsWith(url("docs", c.lang)) : url(key, c.lang).startsWith(url(target, c.lang)));
-  const navProd = NAV_PRODUCT[c.lang] || NAV_PRODUCT.en;
-  const prodItems = navProd.items.map((item) => {
-    const href = item.href || url(item.route, c.lang);
-    return `<a href="${href}"><strong>${esc(item.title)}</strong><span>${esc(item.desc)}</span></a>`;
-  }).join("");
-  const chevron = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>';
-  const prodDropdown = `<details class="nav-dd"><summary>${esc(navProd.label)}${chevron}</summary><div class="nav-dd-panel">${prodItems}</div></details>`;
-  const topLinks = [["compare", SEO_COPY[c.lang].navCompare], ["pricing", c.nav.pricing], ["docs", c.nav.docs]]
-    .map(([target, label]) => `<a href="${url(target, c.lang)}"${isCurrent(target) ? ' aria-current="page"' : ""}${fallback(target, c.lang) ? ' hreflang="en"' : ""}>${esc(label)}</a>`).join("")
-    + `<a href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(c.nav.demo)}</a>`;
-  const mobileLinks = [["features", c.nav.features], ["plugins", PLUGINS_COPY[c.lang].nav], ["compare", SEO_COPY[c.lang].navCompare], ["pricing", c.nav.pricing], ["docs", c.nav.docs]]
-    .map(([target, label]) => `<a href="${url(target, c.lang)}"${isCurrent(target) ? ' aria-current="page"' : ""}${fallback(target, c.lang) ? ' hreflang="en"' : ""}>${esc(label)}</a>`).join("")
-    + `<a href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(c.nav.demo)}</a>`;
+  const topLinks = [["features", c.nav.features], ["plugins", PLUGINS_COPY[c.lang].nav], ["compare", SEO_COPY[c.lang].navCompare], ["pricing", c.nav.pricing], ["docs", c.nav.docs]]
+    .map(([target, label]) => `<a href="${url(target, c.lang)}"${isCurrent(target) ? ' aria-current="page"' : ""}${fallback(target, c.lang) ? ' hreflang="en"' : ""}>${esc(label)}</a>`).join("");
+  const mobileLinks = topLinks + `<a href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(c.nav.demo)}</a>`;
   const langList = versions.map(([lang, href]) => `<a href="${href}" hreflang="${lang}" lang="${lang}"${lang === c.lang ? ' aria-current="true"' : ""}>${esc(COPY[lang].name)}</a>`);
   const versionMap = Object.fromEntries(versions);
   const footLangList = LANGS.map((lang) => {
@@ -155,12 +147,13 @@ ${canonical ? `<meta property="og:url" content="${canonical}">\n` : ""}<meta pro
 <a class="skip" href="#main">${esc(c.nav.skip)}</a>
 <header class="top"><div class="wrap">
 <a class="brand" href="${url("home", c.lang)}">${logo}<span>Noyau</span></a>
-<nav class="links" aria-label="Noyau">${prodDropdown}${topLinks}</nav>
+<nav class="links" aria-label="Noyau">${topLinks}</nav>
 <div class="tools">
+<a class="nav-demo" href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(c.nav.demo)}</a>
 <a class="icon gh" href="${REPO}" aria-label="${esc(c.nav.github)}" title="GitHub">${ICON.github}</a>
 ${langs}
 <button type="button" class="icon theme" aria-label="${esc(c.nav.theme)}">${ICON.theme}</button>
-<a class="btn primary small get" href="${url("download", c.lang)}">${esc(c.nav.download)}</a>
+<a class="btn primary nav-cta get" href="${url("download", c.lang)}">${esc(c.nav.download)}</a>
 <details class="menu"><summary>${esc(c.nav.menu)}</summary><nav aria-label="${esc(c.nav.menu)}">${mobileLinks}<a href="${url("download", c.lang)}">${esc(c.nav.download)}</a><a href="${REPO}">GitHub</a></nav></details>
 </div>
 </div></header>
@@ -171,7 +164,7 @@ ${body}
 <div class="foot-brand"><a class="brand" href="${url("home", c.lang)}">${logo}<span>Noyau</span></a><p>${esc(f.tagline)}</p><p class="small">${esc(f.notrack)}</p></div>
 <nav aria-label="${esc(f.product)}"><h2>${esc(f.product)}</h2><a href="${url("features", c.lang)}">${esc(c.nav.features)}</a><a href="${url("plugins", c.lang)}">${esc(PLUGINS_COPY[c.lang].nav)}</a><a href="${url("compare", c.lang)}">${esc(SEO_COPY[c.lang].navCompare)}</a><a href="${url("usecases", c.lang)}">${esc(SEO_COPY[c.lang].navUsecases)}</a><a href="${url("pricing", c.lang)}">${esc(c.nav.pricing)}</a><a href="${url("download", c.lang)}">${esc(c.nav.download)}</a>${pageLink("mobile", c, f.mobile)}${pageLink("changelog", c, f.changelog)}<a href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(c.nav.demo)}</a></nav>
 <nav aria-label="${esc(f.resources)}"><h2>${esc(f.resources)}</h2>${pageLink("docs", c, c.nav.docs)}${pageLink("doc-install", c, f.install)}${pageLink("doc-faq", c, f.faq)}${pageLink("doc-why-noyau", c, f.why)}${pageLink("doc-api", c, "API · MCP")}</nav>
-<nav aria-label="${esc(f.community)}"><h2>${esc(f.community)}</h2><a href="${REPO}">${esc(f.github)}</a>${pageLink("doc-contributing", c, f.contributing)}<a href="${REPO}/issues">${esc(f.issues)}</a><a href="mailto:${CONTACT}">${esc(f.contact)}</a></nav>
+<nav aria-label="${esc(f.community)}"><h2>${esc(f.community)}</h2><a href="${REPO}">${esc(f.github)}</a>${pageLink("doc-contributing", c, f.contributing)}<a href="${REPO}/issues">${esc(f.issues)}</a><a href="${url("contact", c.lang)}">${esc(f.contact)}</a></nav>
 <nav aria-label="${esc(f.legal)}"><h2>${esc(f.legal)}</h2><a href="${url("notice", c.lang)}">${esc(f.notice)}</a><a href="${url("terms", c.lang)}">${esc(f.terms)}</a><a href="${url("privacy", c.lang)}">${esc(f.privacy)}</a><a href="${url("support", c.lang)}">${esc(f.support)}</a><a href="${REPO}/blob/main/LICENSE">${esc(f.licence)}</a><a href="${REPO}/blob/main/COMMERCIAL.md">${esc(f.commercial)}</a><a href="${REPO}/blob/main/TRADEMARK.md">${esc(f.trademark)}</a></nav>
 <div class="foot-bottom"><p class="copyright">© 2026 Noyau · AGPL-3.0</p><div class="foot-prefs"><nav class="foot-langs" aria-label="${esc(f.language)}">${footLangList.join("")}</nav><button type="button" class="theme foot-theme">${ICON.theme}<span>${esc(f.theme)}</span></button></div></div>
 </div></footer>
@@ -386,6 +379,55 @@ ${docSearch(c, "q-home")}
 const CROSS = '<svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="m6 6 8 8M14 6l-8 8"/></svg>';
 // Comparison rows visible up front on the home page; the others stay expandable (and all are in llms.txt).
 const HOME_ROWS = 6;
+function heroMotion(c) {
+  const m = MOTION_REEL_COPY[c.lang] || MOTION_REEL_COPY.en;
+  const s0 = m.scenes[0], s1 = m.scenes[1], s2 = m.scenes[2], s3 = m.scenes[3];
+  const tabs = m.scenes.map((sc, i) => `<button type="button" class="mr-tab${i === 0 ? " on" : ""}" role="tab" aria-selected="${i === 0}" data-scene="${i}"><span>${esc(sc.tab)}</span><i></i></button>`).join("");
+  return `<div class="motion-reel" data-scene="0" role="region" aria-label="${esc(m.aria)}">
+<div class="mr-stage">
+<div class="mr-glow" aria-hidden="true"></div>
+<div class="mr-grid" aria-hidden="true"></div>
+<div class="mr-top"><div class="mr-dots" aria-hidden="true"><i></i><i></i><i></i></div><span class="mr-pill"><b></b>noyau · local:4242</span><button type="button" class="mr-toggle" aria-pressed="false" data-play="${esc(m.play)}" data-pause="${esc(m.pause)}">${esc(m.pause)}</button></div>
+<div class="mr-scenes">
+<div class="mr-scene on" data-scene="0">
+<p class="mr-kicker">${esc(s0.kicker)}</p>
+<h2 class="mr-title">${esc(s0.headline)}</h2>
+<div class="mr-handoff">
+<div class="mr-card mr-a"><span class="mr-dot warn"></span><strong>${esc(s0.badgeA)}</strong></div>
+<div class="mr-mem"><span class="mr-mem-h">${esc(s0.memTitle)}</span><ul>${s0.memItems.map((it) => `<li>${ICON.check}<span>${esc(it)}</span></li>`).join("")}</ul></div>
+<div class="mr-card mr-b"><span class="mr-dot ok"></span><strong>${esc(s0.badgeB)}</strong></div>
+</div>
+</div>
+<div class="mr-scene" data-scene="1">
+<p class="mr-kicker">${esc(s1.kicker)}</p>
+<h2 class="mr-title">${esc(s1.headline)}</h2>
+<div class="mr-team">
+${s1.agents.map(([role, eng, st], i) => `<div class="mr-agent" style="--i:${i}"><span class="mr-dot ok"></span><div><strong>${esc(role)}</strong><small>${esc(eng)}</small></div><em>${esc(st)}</em></div>`).join("")}
+</div>
+<p class="mr-pulse">${esc(s1.pulse)}</p>
+</div>
+<div class="mr-scene" data-scene="2">
+<p class="mr-kicker">${esc(s2.kicker)}</p>
+<h2 class="mr-title">${esc(s2.headline)}</h2>
+<div class="mr-auto">
+<div class="mr-nodes">${s2.nodes.map((n, i) => `<span style="--i:${i}">${esc(n)}</span>`).join("")}</div>
+<div class="mr-phone-ping"><div class="mr-ping-h"><i></i><span>${esc(s2.notifApp)}</span></div><strong>${esc(s2.notifTitle)}</strong><p>${esc(s2.notifBody)}</p><div class="mr-ping-a"><span class="mr-yes">${esc(s2.btnYes)}</span><span class="mr-no">${esc(s2.btnEdit)}</span></div></div>
+</div>
+</div>
+<div class="mr-scene" data-scene="3">
+<p class="mr-kicker">${esc(s3.kicker)}</p>
+<h2 class="mr-title">${esc(s3.headline)}</h2>
+<div class="mr-ent">
+<div class="mr-sso">${s3.sso.map((p) => `<span>${esc(p)}</span>`).join("")}</div>
+<div class="mr-members">${s3.members.map(([who, right, auth], i) => `<div class="mr-mem-row" style="--i:${i}"><strong>${esc(who)}</strong><span>${esc(right)}</span><em>${esc(auth)}</em></div>`).join("")}</div>
+</div>
+</div>
+</div>
+</div>
+<div class="mr-tabs" role="tablist">${tabs}</div>
+</div>`;
+}
+
 function home(c) {
   const h = c.home;
   const proof = h.hero.proof.map((item) => `<li>${ICON.check}<span>${esc(item)}</span></li>`).join("");
@@ -449,7 +491,7 @@ ${rows.map(([label, ...cells]) => `<tr><th scope="row">${esc(label)}</th>${cells
   const body = `<section class="hero home-hero"><div class="hero-grid" aria-hidden="true"></div>${tiles("hero-tiles")}<div class="wrap">
 ${hero(h.hero, `${get(h.hero.install)}${demo(h.hero.tour)}`)}
 <ul class="proof">${proof}</ul>
-${heroShow(c)}
+${heroMotion(c)}
 <div class="marquee-wrap" aria-label="${esc(h.engines.label)}"><p class="marquee-label">${esc(h.engines.label)}</p><div class="marquee"><div class="marquee-track engines-track">${engineTrack}<span aria-hidden="true" class="marquee-dup">${engineTrack}</span></div></div></div>
 <p class="phone-links">${esc(h.hero.phone)} ${pageLink("mobile", c, `${h.hero.phoneLink} →`)}</p>
 </div></section>
@@ -862,9 +904,47 @@ function pluginsPage(c) {
   return page({ c, key: "plugins", title: p.title, description: p.description, body, schema: { breadcrumbs: [["Noyau", `${SITE}${url("home", c.lang)}`], [p.nav, `${SITE}${url("plugins", c.lang)}`]] } });
 }
 
+function contactPage(c) {
+  const ct = CONTACT_COPY[c.lang] || CONTACT_COPY.en;
+  const f = ct.form;
+  const whyItems = ct.why.map(([title, desc]) => `<li><strong>${esc(title)}</strong><p>${esc(desc)}</p></li>`).join("\n");
+  const topicOpts = f.topics.map(([val, label]) => `<option value="${esc(val)}">${esc(label)}</option>`).join("");
+  const sizeOpts = f.teamSizes.map((size) => `<option value="${esc(size)}">${esc(size)}</option>`).join("");
+  const body = `
+<section class="hero contact-hero"><div class="wrap">
+<p class="eyebrow">${esc(ct.eyebrow)}</p>
+<h1>${esc(ct.h1)}</h1>
+<p class="lead">${esc(ct.lead)}</p>
+</div></section>
+<section class="contact-band"><div class="wrap contact-grid">
+<div class="contact-why">
+<h2>${esc(ct.whyTitle)}</h2>
+<ul>${whyItems}</ul>
+</div>
+<form class="card contact-form" id="contact-form" data-sending="${esc(f.sending)}" data-submit="${esc(f.submit)}" data-success="${esc(f.success)}" novalidate>
+<label class="cf-field"><span>${esc(f.topic)}</span><select name="topic">${topicOpts}</select></label>
+<div class="cf-row">
+<label class="cf-field"><span>${esc(f.name)} *</span><input name="name" required autocomplete="name"></label>
+<label class="cf-field"><span>${esc(f.email)} *</span><input name="email" type="email" required autocomplete="email"></label>
+</div>
+<div class="cf-row">
+<label class="cf-field"><span>${esc(f.company)}</span><input name="company" autocomplete="organization"></label>
+<label class="cf-field"><span>${esc(f.teamSize)}</span><select name="teamSize"><option value="">—</option>${sizeOpts}</select></label>
+</div>
+<label class="cf-field"><span>${esc(f.message)}</span><textarea name="message" rows="5" placeholder="${esc(f.placeholder)}"></textarea></label>
+<input name="website" class="cf-hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+<div id="turnstile-slot" class="cf-turnstile"></div>
+<p class="cf-status" role="status" aria-live="polite"></p>
+<button type="submit" class="btn primary">${esc(f.submit)}</button>
+</form>
+</div></section>`;
+  return page({ c, key: "contact", title: ct.title, description: ct.description, body, schema: { breadcrumbs: [["Noyau", `${SITE}${url("home", c.lang)}`], [ct.eyebrow, `${SITE}${url("contact", c.lang)}`]] } });
+}
+
 for (const lang of LANGS) {
   const c = COPY[lang];
   write(`${url("home", lang)}index.html`, home(c));
+  write(`${url("contact", lang)}index.html`, contactPage(c));
   write(`${url("features", lang)}index.html`, featuresIndex(c));
   write(`${url("plugins", lang)}index.html`, pluginsPage(c));
   for (const key of Object.keys(FEATURES)) write(`${url(`feature-${key}`, lang)}index.html`, featurePage(c, key));

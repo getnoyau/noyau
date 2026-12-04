@@ -5,6 +5,7 @@ export const ROUTES = {
   plugins: { en: "/plugins/", fr: "/fr/plugins/", es: "/es/plugins/", de: "/de/plugins/" },
   personal: { en: "/personal/", fr: "/fr/particuliers/", es: "/es/particulares/", de: "/de/zuhause/" },
   pricing: { en: "/pricing/", fr: "/fr/tarifs/", es: "/es/precios/", de: "/de/preise/" },
+  contact: { en: "/contact/", fr: "/fr/contact/", es: "/es/contacto/", de: "/de/kontakt/" },
   download: { en: "/download/", fr: "/fr/telecharger/", es: "/es/descargar/", de: "/de/download/" },
   compare: { en: "/compare/", fr: "/fr/comparer/", es: "/es/comparar/", de: "/de/vergleich/" },
   usecases: { en: "/use-cases/", fr: "/fr/cas-usage/", es: "/es/casos-de-uso/", de: "/de/anwendungsfaelle/" },

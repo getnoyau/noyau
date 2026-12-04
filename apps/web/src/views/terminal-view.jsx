@@ -71,7 +71,27 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
   const [snapshot, setSnapshot] = useState(null);
   const [todoPicker, setTodoPicker] = useState(false);
   const [projectFilesOpen, setProjectFilesOpen] = useState(false);
-  const [splitPane, setSplitPane] = useState(null);
+  const [splitPane, setSplitPaneState] = useState(null);
+  const autoFoldedSidebarRef = useRef(false);
+  const setSplitPane = useCallback((next) => {
+    setSplitPaneState((prev) => {
+      const value = typeof next === "function" ? next(prev) : next;
+      if (value && !prev && window.innerWidth < 1480) {
+        autoFoldedSidebarRef.current = true;
+        window.dispatchEvent(new CustomEvent("noyau:sidebar-fold", { detail: true }));
+      } else if (!value && prev && autoFoldedSidebarRef.current) {
+        autoFoldedSidebarRef.current = false;
+        window.dispatchEvent(new CustomEvent("noyau:sidebar-fold", { detail: false }));
+      }
+      return value;
+    });
+  }, []);
+  useEffect(() => () => {
+    if (autoFoldedSidebarRef.current) {
+      autoFoldedSidebarRef.current = false;
+      window.dispatchEvent(new CustomEvent("noyau:sidebar-fold", { detail: false }));
+    }
+  }, []);
   const [changesOpen, setChangesOpen] = useState(false);
   const [browserOpen, setBrowserOpen] = useState(false);
   const [changeCount, setChangeCount] = useState(0);
@@ -754,7 +774,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
               </div>
               <button type="button" className="ny-split-close" aria-label={tr("common.close")} onClick={() => setSplitPane(null)}>×</button>
             </div>
-            <div className="ny-split-body">
+            <div className={`ny-split-body ny-split-${splitPane}`}>
               {splitPane === "files" && attachedProject && (
                 <ProjectFilesSection project={attachedProject} agents={sessions.filter((agent) => agent.projectId === attachedProject.id)} onOpenAgent={onSwitchAgent} startOpen />
               )}

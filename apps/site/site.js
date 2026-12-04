@@ -370,4 +370,113 @@
     });
   }
 
+  // 60fps Motion Design Hero Reel: auto-advances across 4 chapters, pauses on click/hover.
+  $$(".motion-reel").forEach(function (reel) {
+    var scenes = $$(".mr-scene", reel);
+    var tabs = $$(".mr-tab", reel);
+    var toggle = $(".mr-toggle", reel);
+    if (!scenes.length) return;
+    var index = 0, paused = still, timer = null;
+    function show(next) {
+      index = (next + scenes.length) % scenes.length;
+      reel.setAttribute("data-scene", String(index));
+      scenes.forEach(function (el, i) { el.classList.toggle("on", i === index); });
+      tabs.forEach(function (t, i) {
+        t.classList.toggle("on", i === index);
+        t.setAttribute("aria-selected", i === index ? "true" : "false");
+        // Restart CSS progress animation cleanly on scene switch.
+        var bar = $("i", t);
+        if (bar && i === index) { bar.style.animation = "none"; void bar.offsetWidth; bar.style.animation = ""; }
+      });
+    }
+    function schedule() {
+      clearTimeout(timer);
+      if (paused || document.hidden) return;
+      timer = setTimeout(function () { show(index + 1); schedule(); }, 4800);
+    }
+    function setPaused(val) {
+      paused = val;
+      reel.classList.toggle("paused", paused);
+      if (toggle) { toggle.setAttribute("aria-pressed", paused ? "true" : "false"); toggle.textContent = paused ? toggle.dataset.play : toggle.dataset.pause; }
+      schedule();
+    }
+    tabs.forEach(function (tab, i) { tab.addEventListener("click", function () { show(i); schedule(); }); });
+    if (toggle) toggle.addEventListener("click", function () { setPaused(!paused); });
+    reel.addEventListener("mouseenter", function () { clearTimeout(timer); reel.classList.add("paused"); });
+    reel.addEventListener("mouseleave", function () { if (!paused) { reel.classList.remove("paused"); schedule(); } });
+    document.addEventListener("visibilitychange", schedule);
+    setPaused(still);
+  });
+
+  // Contact form (/contact/) with optional Cloudflare Turnstile verification.
+  var contactForm = $("#contact-form");
+  if (contactForm) {
+    var topicParam = new URLSearchParams(location.search).get("topic");
+    var topicSelect = contactForm.querySelector('select[name="topic"]');
+    if (topicParam && topicSelect && topicSelect.querySelector('option[value="' + topicParam + '"]')) {
+      topicSelect.value = topicParam;
+    }
+    var statusEl = $(".cf-status", contactForm);
+    var submitBtn = $('button[type="submit"]', contactForm);
+    var turnstileSlot = $("#turnstile-slot", contactForm);
+    var turnstileToken = "";
+    var turnstileWidgetId = null;
+
+    fetch("/api/contact", { cache: "no-store" })
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (cfg) {
+        if (!cfg || !cfg.turnstileSiteKey || !turnstileSlot) return;
+        var script = document.createElement("script");
+        script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+        script.async = true;
+        script.defer = true;
+        script.onload = function () {
+          if (!window.turnstile) return;
+          turnstileWidgetId = window.turnstile.render(turnstileSlot, {
+            sitekey: cfg.turnstileSiteKey,
+            callback: function (token) { turnstileToken = token; },
+            "expired-callback": function () { turnstileToken = ""; },
+          });
+        };
+        document.head.appendChild(script);
+      })
+      .catch(function () {});
+
+    contactForm.addEventListener("submit", function (event) {
+      event.preventDefault();
+      var data = Object.fromEntries(new FormData(contactForm).entries());
+      data.turnstileToken = turnstileToken;
+      statusEl.textContent = "";
+      statusEl.className = "cf-status";
+      submitBtn.disabled = true;
+      submitBtn.textContent = contactForm.dataset.sending || "Sending…";
+      fetch("/api/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      })
+        .then(function (res) { return res.json().then(function (body) { return { ok: res.ok, body: body }; }); })
+        .then(function (result) {
+          if (!result.ok) {
+            statusEl.textContent = (result.body && result.body.error) || "Error sending message.";
+            statusEl.className = "cf-status err";
+            if (window.turnstile && turnstileWidgetId !== null) { window.turnstile.reset(turnstileWidgetId); turnstileToken = ""; }
+            return;
+          }
+          statusEl.textContent = contactForm.dataset.success || "Message sent.";
+          statusEl.className = "cf-status ok";
+          contactForm.reset();
+          if (window.turnstile && turnstileWidgetId !== null) { window.turnstile.reset(turnstileWidgetId); turnstileToken = ""; }
+        })
+        .catch(function () {
+          statusEl.textContent = "Network error. Please try again.";
+          statusEl.className = "cf-status err";
+        })
+        .finally(function () {
+          submitBtn.disabled = false;
+          submitBtn.textContent = contactForm.dataset.submit || "Send";
+        });
+    });
+  }
+
 })();

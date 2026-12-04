@@ -88,6 +88,11 @@ export function App() {
   // Folded sidebar (tablet, small screen): page takes full width, Menu reopens it on top.
   // Folded for one page visit only: persisting it made the sidebar seem to vanish on its own.
   const [sidebarFolded, setSidebarFolded] = useState(false);
+  useEffect(() => {
+    const onFold = (event) => setSidebarFolded(Boolean(event?.detail));
+    window.addEventListener("noyau:sidebar-fold", onFold);
+    return () => window.removeEventListener("noyau:sidebar-fold", onFold);
+  }, []);
   const [setupCompleted, setSetupCompleted] = useState(readInitialSetupCompleted);
   const [setupStep, setSetupStep] = useState(null);
   const [modal, setModal] = useState(false);
@@ -460,7 +465,7 @@ export function App() {
   };
 
   return (
-    <div className={`app-shell ${isNative ? "native-app" : ""} ${TOUCH_MODE ? "touch-shell" : ""} ${offlineMode ? "offline-mode" : ""}${sidebarFolded && !active && !TOUCH_MODE ? " sidebar-folded" : ""}`}>
+    <div className={`app-shell ${isNative ? "native-app" : ""} ${TOUCH_MODE ? "touch-shell" : ""} ${offlineMode ? "offline-mode" : ""}${sidebarFolded && !TOUCH_MODE ? " sidebar-folded" : ""}`}>
       <NativeDownloads api={api} />
       <DialogHost />
       {STORE_APP && <NativeAppPrompts active={Boolean(auth) && !offlineMode && !nativeDemoActive()} calm={view === "dashboard" && !active} liveUiNeedsApp={liveUiNeedsApp} />}
@@ -482,7 +487,7 @@ export function App() {
       {!offlineMode && <CommandPalette api={api} activeSessionId={activeId} isAdmin={isAdmin} sessions={orderedSessions} projects={projects} renderProjectIcon={renderProjectIcon} onOpenAgent={openAgentSession} onOpenProject={(id) => { setActiveId(null); setSelectedProjectId(id); setView("projects"); }} onView={(next) => { setActiveId(null); if (next === "projects") setSelectedProjectId(null); setView(next); }} onCreate={(kind) => createFrom(kind, view === "projects" ? selectedProjectId : null)} />}
       <a className="skip-link" href="#main-content">{tr("app.skipContent")}</a>
       {TOUCH_MODE && !offlineMode && <TouchSystemBar sessions={orderedSessions} onHome={() => { setActiveId(null); setView("dashboard"); }} onNew={() => setModal(true)} />}
-      {!offlineMode && <Sidebar sessions={orderedSessions} projects={projects} activeId={activeId} view={view} onOpen={openAgentSession} onView={(next) => { setActiveId(null); if (next === "projects") setSelectedProjectId(null); setView(next); setMenu(false); }} onOpenMap={openProjectMap} onNew={() => setModal(true)} onLogout={logout} folded={sidebarFolded && !active && !TOUCH_MODE} onToggleFold={!active && !TOUCH_MODE ? toggleSidebarFold : undefined} open={menu} onClose={() => setMenu(false)} profiles={profiles} profileId={profileId} todoUnread={todoUnread} shareCount={view === "shared" ? Math.max(shareCount, 1) : shareCount} sortMode={agentSortMode} onCycleSort={cycleAgentSort} lastInteractedMap={lastInteractedMap} />}
+      {!offlineMode && <Sidebar sessions={orderedSessions} projects={projects} activeId={activeId} view={view} onOpen={openAgentSession} onView={(next) => { setActiveId(null); if (next === "projects") setSelectedProjectId(null); setView(next); setMenu(false); }} onOpenMap={openProjectMap} onNew={() => setModal(true)} onLogout={logout} folded={sidebarFolded && !TOUCH_MODE} onToggleFold={!TOUCH_MODE ? toggleSidebarFold : undefined} open={menu} onClose={() => setMenu(false)} profiles={profiles} profileId={profileId} todoUnread={todoUnread} shareCount={view === "shared" ? Math.max(shareCount, 1) : shareCount} sortMode={agentSortMode} onCycleSort={cycleAgentSort} lastInteractedMap={lastInteractedMap} />}
       {menu && !offlineMode && <button className="menu-backdrop" onClick={() => setMenu(false)} aria-label={tr("app.closeMenu")} />}
       <main id="main-content" tabIndex={-1} className="content">
         {offlineMode && (view === "offline-home"
