@@ -361,10 +361,12 @@ test("cap reached notification fires once per weekly window even across transien
   // First crossing: notifies once.
   await service.refreshBudgetState("m1");
   assert.equal(alerts.length, 1);
-  // Transient unmeasurable reading (e.g. quota refresh / server restart), then capped again: must not re-notify.
+  // Transient unmeasurable reading (e.g. quota refresh / server restart), then capped again with resetsAt jitter: must not re-notify.
   measure = { status: "unmeasurable", reason: "pending" };
   await service.refreshBudgetState("m1");
-  measure = { status: "ok", percent: 11.2, resetsAt: "2026-12-08T00:00:00Z" };
+  measure = { status: "ok", percent: 11.2, resetsAt: "2026-12-08T00:00:00.412Z" };
+  await service.refreshBudgetState("m1");
+  measure = { status: "ok", percent: 11.2, resetsAt: "2026-12-07T23:59:59.725Z" };
   await service.refreshBudgetState("m1");
   assert.equal(alerts.length, 1);
   // New weekly window resets the notification latch.
