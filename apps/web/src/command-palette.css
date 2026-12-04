@@ -48,13 +48,16 @@
 .project-inbox-toggle.urgent b { background: var(--ny-state-waiting); color: var(--ny-accent-contrast); }
 .project-inbox-toggle.empty { opacity: .6; }
 .project-inbox-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 80; width: min(360px, calc(100vw - 24px)); max-height: 60vh; overflow-y: auto; padding: 8px; border: 1px solid var(--ny-border); border-radius: 10px; background: var(--ny-surface); box-shadow: var(--ny-shadow-pop); }
-.project-inbox-menu > p { margin: 2px 6px 8px; font-size: 11px; color: var(--ny-text-muted); }
+.project-inbox-menu > p,
+.project-inbox-head { display: flex; align-items: center; gap: 7px; margin: 2px 6px 8px; font-size: 12px; font-weight: 500; color: var(--ny-text-muted); }
+.project-inbox-logo { width: 16px; height: 16px; border-radius: 4px; object-fit: cover; flex: none; }
 .project-inbox-none { display: block; padding: 8px 6px; color: var(--ny-text-muted); }
 .project-inbox-row { display: flex; align-items: stretch; gap: 4px; }
 .project-inbox-row > button:first-child { flex: 1; min-width: 0; display: flex; gap: 9px; align-items: flex-start; padding: 8px 6px; border: 0; border-radius: 7px; background: none; color: inherit; text-align: left; cursor: pointer; }
+.project-inbox-row > button:first-child > svg { flex: none; margin-top: 2px; }
 .project-inbox-row > button:first-child:hover { background: var(--ny-surface-hover); }
 .project-inbox-row > button.urgent > svg { color: var(--ny-state-waiting); }
-.project-inbox-row > button:first-child span { min-width: 0; flex: 1; }
+.project-inbox-row .project-inbox-body { min-width: 0; flex: 1; display: block; }
 .project-inbox-dismiss { flex: none; width: 26px; border: 0; border-radius: 7px; background: none; color: var(--ny-text-muted); font-size: 16px; line-height: 1; cursor: pointer; }
 .project-inbox-dismiss:hover { background: var(--ny-surface-hover); color: var(--ny-text); }
 .palette-mic, .palette-ai-ask { height: 26px; align-self: center; padding: 0 8px; border: 1px solid var(--ny-border); border-radius: 7px; background: var(--ny-surface); color: var(--ny-text); font-size: 12px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
@@ -63,10 +66,11 @@
 .palette-copilot-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .palette-copilot-head strong { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ny-text); }
 .palette-copilot-card p { margin: 0; font-size: 13px; color: var(--ny-text-muted); }
-.project-inbox-menu strong { display: flex; gap: 6px; align-items: baseline; font-size: 12px; }
-.project-inbox-menu strong em { font-style: normal; font-size: 10px; color: var(--ny-text-muted); }
-.project-inbox-age { margin-left: auto; font-size: 10px; font-weight: normal; color: var(--ny-text-muted); white-space: nowrap; }
-.project-inbox-menu small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px; font-size: 11px; color: var(--ny-text-muted); }
+.project-inbox-row strong { display: flex; gap: 6px; align-items: baseline; min-width: 0; font-size: 13px; line-height: 1.3; }
+.project-inbox-name { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-inbox-row strong em { flex: none; white-space: nowrap; font-style: normal; font-size: 11px; font-weight: 500; color: var(--ny-text-muted); }
+.project-inbox-age { margin-left: auto; flex: none; font-size: 11px; font-weight: normal; color: var(--ny-text-muted); white-space: nowrap; }
+.project-inbox-row small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow: hidden; margin-top: 3px; font-size: 12px; line-height: 1.4; color: var(--ny-text-muted); }
 .project-inbox-menu > .project-inbox-clear,
 .ny-tmenu-inbox > .project-inbox-clear { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 32px; margin-top: 6px; padding: 0 10px; border: 1px solid var(--ny-border); border-radius: 7px; background: var(--ny-surface-raised); color: var(--ny-text-muted); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
 .project-inbox-menu > .project-inbox-clear:hover,

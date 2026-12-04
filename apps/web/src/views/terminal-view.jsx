@@ -608,7 +608,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
   ];
 
   const threadMenuPanels = {
-    inbox: { title: tr("common.handle"), render: ({ close }) => <div className="ny-tmenu-inbox"><ProjectInboxList items={inboxItems} projectName={attachedProject?.name} onOpenAgent={onSwitchAgent} onDone={close} role="list" /></div> },
+    inbox: { title: tr("common.handle"), render: ({ close }) => <div className="ny-tmenu-inbox"><ProjectInboxList items={inboxItems} projectName={attachedProject?.name} projectLogoUrl={attachedProject?.logoUrl || null} onOpenAgent={onSwitchAgent} onDone={close} role="list" /></div> },
     context: {
       title: tr("common.context"),
       render: ({ close }) => (
@@ -665,7 +665,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
           {notShell && isRepo && <button type="button" className="ny-thead-btn agent-project-files-button" aria-label={changeCount > 0 ? `${changeCount} · ${tr("terminal.agentChanges")}` : tr("terminal.agentChanges")} title={tr("terminal.reviewAgentsDiffCommentMerge")} onClick={() => setChangesOpen({ tab: "changes" })}><AppIcon name="code" size={18} />{changeCount > 0 && <b className="changes-count">{changeCount}</b>}</button>}
           {attachedProject && <button type="button" className="ny-thead-btn agent-project-files-button" data-tour="files" aria-label={tr("common.projectFiles")} title={tr("common.projectFiles")} onClick={() => setProjectFilesOpen(true)}><AppIcon name="folder" size={18} /></button>}
           {notShell && <button type="button" className="ny-thead-btn agent-chat-toggle" data-tour="view-toggle" aria-label={conversationMode ? tr("terminal.showTerminal") : tr("terminal.showConversation")} title={conversationMode ? tr("terminal.showTerminal") : tr("terminal.showConversation")} onClick={() => (conversationMode ? showTerminal() : setConversationMode(true))}><AppIcon name={conversationMode ? "terminal" : "chat"} size={18} /></button>}
-          <ProjectInbox api={api} projectId={inboxProjectId} projectName={attachedProject?.name} currentId={session.id} onOpenAgent={onSwitchAgent} />
+          <ProjectInbox api={api} projectId={inboxProjectId} projectName={attachedProject?.name} projectLogoUrl={attachedProject?.logoUrl || null} currentId={session.id} onOpenAgent={onSwitchAgent} />
           <MemoryWarning session={session} api={api} memoryOpen={memoryOpen} onOpen={() => setMemoryOpen(true)} />
           {held > 0 && <span className="terminal-held-pill" title={tr("terminal.messageAnotherAgentPendingWill")}> {held}</span>}
           {!connected && <span className="terminal-link-pill" title={tr("terminal.connectionLostInputKeptWill")}>{queued ? tr("common.pending2", queued) : "⟳"}</span>}
