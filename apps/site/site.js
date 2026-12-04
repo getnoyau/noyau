@@ -130,7 +130,6 @@
 
   // Vidéos (boucles des pages fonctions) : chargées après la page, jamais lancées si la personne réduit les animations.
   var still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  $$(".sc-phone video").forEach(function (v) { if (still) { v.pause(); v.removeAttribute("autoplay"); } else v.play().catch(function () {}); });
   $$(".video").forEach(function (box) {
     var nativePlayer = $("video:not([data-src])", box);
     if (nativePlayer) {
@@ -168,7 +167,19 @@
     var clips = function () { return Boolean(frame) && frame.getClientRects().length > 0 && !still; };
     var rate = 1, ctl = $(".sc-ctl", box);
     var shown = function () { return bare || $("#sc-pane-" + box.getAttribute("data-on") + " video", box); };
+    var phoneShown = function () { return $('.sc-phone [data-pane="' + box.getAttribute("data-on") + '"] video', box); };
     var current = function () { return tabs.findIndex(function (tab) { return tab.getAttribute("aria-selected") === "true"; }); };
+    function syncPhoneTime(pv, t) {
+      if (!pv) return;
+      var apply = function () {
+        try {
+          var max = pv.duration ? Math.max(0, pv.duration - 0.05) : t;
+          pv.currentTime = Math.max(0, Math.min(max, t));
+        } catch (e) {}
+      };
+      if (pv.readyState >= 1) apply();
+      else pv.addEventListener("loadedmetadata", apply, { once: true });
+    }
     // A bare video in full screen (iPhone player, browser's own full screen) cannot show another pane: it plays the next clips itself.
     var bare = null, bareAt = -1, bareHome = "";
     var clipSrc = function (index) { var v = $("#" + tabs[index].getAttribute("aria-controls") + " video", box); return v ? v.getAttribute("src") || v.currentSrc : ""; };
@@ -187,6 +198,7 @@
       select(at);
       var target = shown();
       if (target && t) { var seekTo = function () { try { target.currentTime = Math.min(t, (target.duration || t) - 0.05); } catch (e) {} }; if (target.readyState >= 1) seekTo(); else target.addEventListener("loadedmetadata", seekTo, { once: true }); }
+      if (t) syncPhoneTime(phoneShown(), t);
     }
     function sync() {
       var key = box.getAttribute("data-on");
@@ -198,18 +210,29 @@
         if (v.preload === "none") v.preload = "auto";
         var p = v.play(); if (p && p.catch) p.catch(function () {});
       });
+      var main = shown();
+      $$(".sc-phone video", box).forEach(function (pv) {
+        var on = clips() && !bare && !document.hidden && !box.classList.contains("paused") && pv.closest(".sc-pane").getAttribute("data-pane") === key;
+        pv.playbackRate = rate;
+        if (!on) { pv.pause(); return; }
+        if (pv.preload === "none") pv.preload = "auto";
+        if (main && pv.readyState >= 1 && Math.abs(pv.currentTime - main.currentTime) > 0.25) syncPhoneTime(pv, main.currentTime);
+        var p = pv.play(); if (p && p.catch) p.catch(function () {});
+      });
     }
     function select(index, focus) {
       var key = tabs[index].id.replace("sc-tab-", "");
       tabs.forEach(function (tab, i) { tab.setAttribute("aria-selected", i === index ? "true" : "false"); tab.tabIndex = i === index ? 0 : -1; });
-      $$(".sc-pane", box).forEach(function (pane) { pane.classList.toggle("on", pane.id === "sc-pane-" + key || pane.getAttribute("data-pane") === key || pane.getAttribute("data-pane") === "phone-loop"); });
+      $$(".sc-pane", box).forEach(function (pane) { pane.classList.toggle("on", pane.id === "sc-pane-" + key || pane.getAttribute("data-pane") === key); });
       box.setAttribute("data-on", key);
       // A tab without a phone capture hides the phone frame instead of leaving it empty.
-      box.classList.toggle("no-phone", !$('.sc-phone [data-pane="' + key + '"], .sc-phone [data-pane="phone-loop"]', box));
+      box.classList.toggle("no-phone", !$('.sc-phone [data-pane="' + key + '"]', box));
       box.classList.remove("paused");
       if (focus) tabs[index].focus();
       var v = $("#sc-pane-" + key + " video", box);
       if (v) { try { v.currentTime = 0; } catch (e) {} }
+      var pv = $('.sc-phone [data-pane="' + key + '"] video', box);
+      if (pv) { try { pv.currentTime = 0; } catch (e) {} }
       sync();
     }
     // Clip end and progress bar end can both fire: only the first one advances.
@@ -234,7 +257,12 @@
     box.classList.add("auto");
     if (ctl) {
       var seek = $("input", ctl), time = $(".sc-time", ctl), playButton = $('[data-act="play"]', ctl), rateButton = $('[data-act="rate"]', ctl);
-      var jump = function (v, to) { if (v.duration) v.currentTime = Math.max(0, Math.min(v.duration - 0.05, to)); };
+      var jump = function (v, to) {
+        if (!v.duration) return;
+        var t = Math.max(0, Math.min(v.duration - 0.05, to));
+        v.currentTime = t;
+        syncPhoneTime(phoneShown(), t);
+      };
       ctl.addEventListener("click", function (event) {
         var button = event.target.closest("button"), v = shown();
         if (!button || !v) return;
@@ -276,7 +304,13 @@
       window.addEventListener("pointerup", function () { dragging = false; });
       window.addEventListener("pointercancel", function () { dragging = false; });
       seek.addEventListener("change", function () { seek.blur(); });
-      seek.addEventListener("input", function () { var v = shown(); if (!v || !v.duration) return; v.currentTime = seek.value / 1000 * v.duration; });
+      seek.addEventListener("input", function () {
+        var v = shown();
+        if (!v || !v.duration) return;
+        var t = seek.value / 1000 * v.duration;
+        v.currentTime = t;
+        syncPhoneTime(phoneShown(), t);
+      });
       var clock = function (t) { t = Math.floor(t || 0); return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0"); };
       // One loop drives the seek bar, the timer, the play icon and the progress line of the active tab.
       (function tick() {
@@ -290,6 +324,13 @@
           var playing = !v.paused;
           if (playButton.getAttribute("aria-pressed") !== String(playing)) { playButton.setAttribute("aria-pressed", String(playing)); playButton.setAttribute("aria-label", playing ? playButton.dataset.pause : playButton.dataset.play); }
           tabs.forEach(function (tab) { $("i", tab).style.transform = tab.getAttribute("aria-selected") === "true" ? "scaleX(" + p.toFixed(4) + ")" : "scaleX(0)"; });
+          var pv = phoneShown();
+          if (pv && pv.readyState >= 1 && !bare) {
+            if (pv.playbackRate !== rate) pv.playbackRate = rate;
+            if (v.paused && !pv.paused) pv.pause();
+            else if (!v.paused && pv.paused && !document.hidden && !box.classList.contains("paused")) { var pp = pv.play(); if (pp && pp.catch) pp.catch(function () {}); }
+            if (Math.abs(pv.currentTime - v.currentTime) > 0.35) syncPhoneTime(pv, v.currentTime);
+          }
         }
         if (rateButton.textContent !== rate + "×") rateButton.textContent = rate + "×";
         requestAnimationFrame(tick);
