@@ -27,7 +27,7 @@ export function demoData(now = Date.now()) {
   });
   const sessions = [
     agent("atlas-checkout", "Paiement en un geste", "atlas", "claude", "working", "Travaille", 1, { description: "Apple Pay et Google Pay dans le tunnel de réservation", favorite: true }),
-    agent("atlas-tests", "Tests de bout en bout", "atlas", "codex", "waiting", "Attend ta réponse", 3, { description: "Couvrir l'annulation et le remboursement" }),
+    agent("atlas-tests", "Tests de bout en bout", "atlas", "codex", "waiting", "Waiting for you", 3, { description: "Couvrir l'annulation et le remboursement" }),
     agent("atlas-a11y", "Accessibilité", "atlas", "gemini", "available", "Disponible", 48, { description: "Contraste, lecteur d'écran, tailles tactiles" }),
     agent("orbit-billing", "Facturation Stripe", "orbit", "claude", "working", "Travaille", 6, { description: "Plans annuels, avoirs et factures PDF" }),
     agent("orbit-perf", "Performance", "orbit", "codex", "limited", "Limite atteinte", 140, { description: "Temps de chargement du tableau de bord" }),

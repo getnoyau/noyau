@@ -65,8 +65,8 @@ export function MobileDashboard({ onConnectEngine, sessions, projects, greeting,
     <section className="ny-home-hello">
       <h1 title={profileName || undefined}>{greeting}{first ? `, ${first}` : ""}</h1>
       <p className="ny-home-status">
-        {working > 0 && <span className="working"><i aria-hidden="true" />{tr(working > 1 ? "{0} agents travaillent" : "{0} agent travaille", working)}</span>}
-        {waiting > 0 && <span className="waiting"><i aria-hidden="true" />{tr(waiting > 1 ? "{0} waiting for you" : "{0} is waiting for your reply", waiting)}</span>}
+        {working > 0 && <span className="working"><i aria-hidden="true" />{tr(working > 1 ? "mobile.agentsWorking" : "mobile.agentWorking", working)}</span>}
+        {waiting > 0 && <span className="waiting"><i aria-hidden="true" />{tr(waiting > 1 ? "native.waiting2" : "common.waitingReply", waiting)}</span>}
         {!working && !waiting && <span>{tr("mobile.noAgentWorkRightNow")}</span>}
       </p>
     </section>
