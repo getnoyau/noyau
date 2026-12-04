@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
 import { AutonomousAgents, AUTONOMY_POLICY, dueIncidents, incidentMessage, reconcileIncidents, relaunchDelay, wakeBlocker } from "./autonomous-agents.js";
@@ -336,4 +335,40 @@ test("failedModules: only the project's failing modules, and a systemctl error i
   assert.deepEqual(asked.sort(), ["a.service", "b.service"]);
   service.systemctl = async () => { throw new Error("bus indisponible"); };
   await assert.rejects(() => service.failedModules(["p1"]), /bus indisponible/);
+});
+
+test("cap reached notification fires once per weekly window even across transient unmeasurable ticks", async () => {
+  const store = memoryStore({
+    m1: {
+      id: "m1",
+      name: "Backlinks - auto",
+      assistant: "claude",
+      autonomy: {
+        enabled: true,
+        mission: { enabled: true, budget: { claude: 5 }, budgetState: null },
+      },
+    },
+  });
+  let measure = { status: "ok", percent: 10.9, resetsAt: "2026-12-08T00:00:00Z" };
+  const alerts = [];
+  const service = new AutonomousAgents({
+    store,
+    estimator: { measure: () => measure },
+    notify: async (_entry, title, body) => { alerts.push({ title, body }); },
+    now: () => START,
+  });
+
+  // First crossing: notifies once.
+  await service.refreshBudgetState("m1");
+  assert.equal(alerts.length, 1);
+  // Transient unmeasurable reading (e.g. quota refresh / server restart), then capped again: must not re-notify.
+  measure = { status: "unmeasurable", reason: "pending" };
+  await service.refreshBudgetState("m1");
+  measure = { status: "ok", percent: 11.2, resetsAt: "2026-12-08T00:00:00Z" };
+  await service.refreshBudgetState("m1");
+  assert.equal(alerts.length, 1);
+  // New weekly window resets the notification latch.
+  measure = { status: "ok", percent: 6.1, resetsAt: "2026-12-15T00:00:00Z" };
+  await service.refreshBudgetState("m1");
+  assert.equal(alerts.length, 2);
 });

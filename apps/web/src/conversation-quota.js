@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: AGPL-3.0-only
 const QUOTA_PATTERN = /usage limit|limite d'utilisation|rate limit|individual quota reached|resource_exhausted|quota (atteint|reached|exceeded|depasse|dépassé)|try again (at|in)|upgrade (to pro|your subscription)|plan limit|out of credits/i;
 // Matches apps/server/index.js QUOTA_EXHAUSTED_PERCENT: providers such as Codex can report up to 5% remaining while already rejecting requests.
 const QUOTA_EXHAUSTED_PERCENT = 5;
@@ -12,7 +11,8 @@ export function conversationQuotaExhausted({ session, messages, activity, quota,
   // but not a limit that appeared after the reading: the account just ran out and the reading is stale.
   const liveAt = Date.parse(quota?.updatedAt || '');
   const readAfterLimit = !paneQuotaExhausted || !Number.isFinite(paneLimitedAt) || liveAt > paneLimitedAt;
-  if (known.length >= 2 && hasHeadroom && readAfterLimit && Number.isFinite(liveAt) && liveAt <= now + 60_000 && now - liveAt < 3 * 60_000) return false;
+  const minWindows = (session?.assistant === 'claude' || session?.assistant === 'codex') ? 2 : 1;
+  if (known.length >= minWindows && hasHeadroom && readAfterLimit && Number.isFinite(liveAt) && liveAt <= now + 60_000 && now - liveAt < 5 * 60_000) return false;
   if (paneQuotaExhausted) return true;
   const last = messages.at(-1);
   // Real limit message = short; a reply that merely discusses quotas is not one.
