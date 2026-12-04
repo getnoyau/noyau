@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  Free and open source · Self-hosted · Zero telemetry
+  Free and open source · Self-hosted · Zero telemetry · We store nothing
 </p>
 
 <p align="center">
@@ -37,7 +37,7 @@
 
 Noyau brings the AI coding agents you already use into one workspace. Start a task from your desktop, let your agents work together, switch engines without losing their memory, and follow their progress from your phone.
 
-No token resale. No markup. No mandatory cloud account.
+No token resale. No markup. No mandatory cloud account. We store nothing — your code, prompts, notes and files stay on your machine.
 
 ## Why Noyau?
 
