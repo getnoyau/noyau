@@ -25,7 +25,7 @@ Puis l'une des deux sources (les variables gagnent) :
 
 | Variable | Clé de `android/keystore.properties` |
 |---|---|
-| `NOYAU_ANDROID_KEYSTORE` | `storeFile` (chemin relatif à `android/` accepté) |
+| `NOYAU_ANDROID_KEYSTORE` | `storeFile` (chemin relatif à `apps/mobile/android/` accepté) |
 | `NOYAU_ANDROID_KEYSTORE_PASSWORD` | `storePassword` |
 | `NOYAU_ANDROID_KEY_ALIAS` | `keyAlias` |
 | `NOYAU_ANDROID_KEY_PASSWORD` | `keyPassword` |
@@ -35,7 +35,7 @@ Puis l'une des deux sources (les variables gagnent) :
 ## Profil Play Store
 
 - `--aab` implique `--store` : aucun serveur intégré (QR, adresse ou démo au premier écran), téléchargements APK masqués.
-- `android/app/src/release/AndroidManifest.xml` retire `REQUEST_INSTALL_PACKAGES` et `SCHEDULE_EXACT_ALARM` (permissions restreintes par Play). L'APK de débogage les garde pour la mise à jour directe.
+- `apps/mobile/android/app/src/release/AndroidManifest.xml` retire `REQUEST_INSTALL_PACKAGES` et `SCHEDULE_EXACT_ALARM` (permissions restreintes par Play). L'APK de débogage les garde pour la mise à jour directe.
 - Fiche, Data safety, visuels : `docs/store/`.
 
 ## Play Console

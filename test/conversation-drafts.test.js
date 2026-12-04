@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createConversationDraftStore } from '../src/conversation-drafts.js';
+import { createConversationDraftStore } from '../apps/web/src/conversation-drafts.js';
 function memoryStorage() { const values = new Map(); return { getItem: k => values.get(k) ?? null, setItem: (k,v) => values.set(k,v), removeItem: k => values.delete(k), values }; }
 test('draft and attachments persist across instances and stay scoped to profile, server and agent', () => {
  const storage = memoryStorage(); const make = (profile='one',server='https://home') => createConversationDraftStore({storage,profile,server});

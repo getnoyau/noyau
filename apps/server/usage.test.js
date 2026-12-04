@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import test from "node:test";
+import assert from "node:assert/strict";
+import { parseClaudeLimitResets, parseClaudeUsage, parseFreshClaudeUsage, parseAntigravityDb, parseAntigravityTranscript } from "./usage.js";
+
+const line = (usage) => JSON.stringify({ type: "assistant", message: { model: "claude-opus-5", usage } });
+
+test("a transcript restarted from zero gives a full context", () => {
+  const fresh = parseFreshClaudeUsage('{"type":"user","message":{"content":"salut"}}');
+  assert.equal(fresh.contextPercent, 100);
+  assert.equal(fresh.usedTokens, 0);
+});
+
+test("an already loaded transcript does not pass for new", () => {
+  const text = line({ input_tokens: 120_000, output_tokens: 400 });
+  assert.equal(parseFreshClaudeUsage(text), null);
+  assert.equal(parseClaudeUsage(text).contextPercent, 40);
+});
+
+test("Antigravity DB parsing extracts tokens and computes the context", () => {
+  // Simulates a SQLite fragment with a varint tag 0x28 (field 5) and a token count of 200_000
+  // 200_000 en varint: 200000 = 0x30D40 -> 0xC0, 0x9A, 0x0C
+  const buf = Buffer.concat([
+    Buffer.from([0x28, 0xc0, 0x9a, 0x0c]),
+    Buffer.from("bot-bdc96bbc-c3c0-4f8a-bf68-93eeac6c46cf"),
+  ]);
+  const parsed = parseAntigravityDb(buf, 1_000_000, { windows: [{ remainingPercent: 45, resetsAt: "2026-09-14T18:00:00.000Z" }] });
+  assert.equal(parsed.usedTokens, 200_000);
+  assert.equal(parsed.remainingTokens, 800_000);
+  assert.equal(parsed.contextPercent, 80);
+  assert.equal(parsed.rateRemainingPercent, 45);
+  assert.equal(parsed.estimated, false);
+});
+
+test("Antigravity transcript fallback estimates tokens", () => {
+  const text = "a".repeat(3800);
+  const parsed = parseAntigravityTranscript(text, 1_000_000);
+  assert.equal(parsed.usedTokens, 1000);
+  assert.equal(parsed.remainingTokens, 999_000);
+  assert.equal(parsed.contextPercent, 100);
+  assert.equal(parsed.estimated, true);
+});
+
+test("parseClaudeLimitResets keeps only grants that can still be used", () => {
+  const now = Date.parse("2026-12-04T12:00:00Z");
+  const grant = { id: "g1", label: "New model launch", resets_total: 1, resets_left: 1, ends_at: "2027-03-09T00:00:00Z", clears: ["five_hour", "seven_day"], paused: false, usable_now: true };
+  const body = { cedar_ember: { eligible: true, grants: [
+    grant,
+    { ...grant, id: "used", resets_left: 0 },
+    { ...grant, id: "paused", paused: true },
+    { ...grant, id: "expired", ends_at: "2026-12-01T00:00:00Z" },
+    { ...grant, id: "later", resets_left: 2, resets_total: 3, usable_now: false, ends_at: null },
+  ] } };
+  assert.deepEqual(parseClaudeLimitResets(body, now), {
+    left: 3,
+    grants: [
+      { id: "g1", label: "New model launch", left: 1, total: 1, usableNow: true, endsAt: "2027-03-09T00:00:00.000Z", clears: ["five_hour", "seven_day"] },
+      { id: "later", label: "New model launch", left: 2, total: 3, usableNow: false, endsAt: null, clears: ["five_hour", "seven_day"] },
+    ],
+  });
+  assert.deepEqual(parseClaudeLimitResets({ cedar_ember: { eligible: false, grants: [] } }, now), { left: 0, grants: [] });
+  assert.equal(parseClaudeLimitResets({ five_hour: {} }, now), null);
+});

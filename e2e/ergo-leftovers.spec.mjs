@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { seedStorage, seedDemo } from "./helpers/storage.mjs";
+import { shotPath } from "./helpers/shots.mjs";
 
 // Leftovers of the settings ergonomics pass: PR chip touch target, Aide, settings header, Runners, snooze presets.
-const VIEWPORTS = [["bureau", { width: 1280, height: 800 }, false], ["téléphone", { width: 390, height: 844 }, true]];
+const VIEWPORTS = [["desktop", { width: 1280, height: 800 }, false], ["phone", { width: 390, height: 844 }, true]];
 
 for (const theme of ["noyau", "light"]) for (const [name, viewport, touch] of VIEWPORTS) {
   test.describe(`${name} ${theme}`, () => {
     test.use({ viewport, hasTouch: touch, isMobile: touch, serviceWorkers: "block" });
     test.beforeEach(async ({ page }) => {
-      await page.addInitScript((theme) => { localStorage.setItem("noyau:demo", "1"); localStorage.setItem("noyau:theme", theme); localStorage.setItem("noyau:demo-theme", theme); }, theme);
+      await seedDemo(page, { lang: null, theme });
     });
     const touchMin = touch ? 40 : undefined;
 
-    test(`puce PR de l'en-tête (${name}, ${theme})`, async ({ page }) => {
+    test(`header PR chip (${name}, ${theme})`, async ({ page }) => {
       await page.goto("/?demo=1&session=demo-atlas-checkout");
       const chip = page.locator(".terminal-identity .ny-pr-chip").first();
       await expect(chip).toBeVisible({ timeout: 60000 });
@@ -22,16 +24,18 @@ for (const theme of ["noyau", "light"]) for (const [name, viewport, touch] of VI
       if (touch) {
         expect(box.height).toBeGreaterThanOrEqual(40);
         expect(box.width).toBeGreaterThanOrEqual(40);
-        // Chip beside the name, never over it.
-        expect(box.x).toBeGreaterThanOrEqual(title.x + title.width - 1);
+        // Chip on the status line under the name: its visible face never covers the name (the 40 px hit area may).
+        const face = await chip.locator(".ny-pr-chip-face").boundingBox();
+        const overlaps = face.x < title.x + title.width && title.x < face.x + face.width && face.y < title.y + title.height && title.y < face.y + face.height;
+        expect(overlaps).toBe(false);
       } else {
         expect(box.y).toBeGreaterThan(title.y);
       }
-      await page.screenshot({ path: `.data/e2e-results/leftovers-pr-chip-${name}-${theme}.png` });
+      await page.screenshot({ path: shotPath(`leftovers-pr-chip-${name}-${theme}.png`) });
       expect(await auditUi(page, { scope: ".terminal-toolbar", touchMin })).toEqual([]);
     });
 
-    test(`réglages Aide, Runners, Fils (${name}, ${theme})`, async ({ page }) => {
+    test(`Aide, Runners, Fils settings (${name}, ${theme})`, async ({ page }) => {
       await page.goto("/?demo=1&view=settings&section=aide");
       await expect(page.getByRole("button", { name: "Faire la visite guidée" }).or(page.getByText("Faire la visite guidée")).first()).toBeVisible({ timeout: 60000 });
       // Tour not done yet: a single entry, no second "Visite guidée" card.
@@ -50,13 +54,13 @@ for (const theme of ["noyau", "light"]) for (const [name, viewport, touch] of VI
       await expect(presets.first()).toBeVisible({ timeout: 60000 });
       expect(await presets.allInnerTexts()).toEqual(["1 heure", "3 heures", "ce soir 19:00", "demain 9:00", "lundi 9:00"]);
       expect(await auditUi(page, { touchMin })).toEqual([]);
-      await page.screenshot({ path: `.data/e2e-results/leftovers-fils-${name}-${theme}.png` });
+      await page.screenshot({ path: shotPath(`leftovers-fils-${name}-${theme}.png`) });
     });
   });
 }
 
-test("préréglages de rappel traduits en anglais", async ({ page }) => {
-  await page.addInitScript(() => { localStorage.setItem("noyau:demo", "1"); localStorage.setItem("noyau:lang", "en"); });
+test("snooze presets translated to English", async ({ page }) => {
+  await seedStorage(page, { lang: "en", demo: true });
   await page.goto("/?demo=1&view=settings&section=fils");
   const presets = page.locator(".ny-snooze-presets li > span");
   await expect(presets.first()).toBeVisible({ timeout: 60000 });

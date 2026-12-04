@@ -10,7 +10,7 @@ import {
   detectProjectFiles,
   mergeFiles,
   parseCsvRows
-} from "../src/project-file-utils.js";
+} from "../apps/web/src/project-file-utils.js";
 
 test("formatFileBytes formats bytes properly in French", () => {
   assert.equal(formatFileBytes(0), "0 o");
@@ -75,7 +75,7 @@ test("attachFileDeliveries links each deposit to the reply that follows it", () 
   const deliveries = [{ projectId: "p", name: "old.pdf", at: 50 }, { projectId: "p", name: "mid.pdf", at: 300 }, { projectId: "p", name: "late.pdf", at: 500 }];
   const live = { projectId: "p", name: "mid.pdf", size: 9 };
   const attached = attachFileDeliveries(messages, deliveries, [live]);
-  // late.pdf attend la reponse qui suivra: l'accrocher a une reponse plus ancienne la montrait au mauvais endroit.
+  // late.pdf waits for the reply that follows: attaching it to an older reply showed it in the wrong place.
   assert.deepEqual([...attached.keys()], ["c"]);
   assert.deepEqual(attached.get("c").map((file) => file.name), ["mid.pdf"]);
   assert.equal(attached.get("c")[0], live);

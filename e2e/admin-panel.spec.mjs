@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 
-// Administration (démo) : page à part, navigation par sections, recherche, Mon compte sans gestion des autres comptes.
+// Administration (demo): separate page, section navigation, search, « Mon compte » without management of other accounts.
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
 
 const prepare = (page, theme = "noyau") => page.addInitScript((value) => {
@@ -9,10 +9,10 @@ const prepare = (page, theme = "noyau") => page.addInitScript((value) => {
   localStorage.setItem("noyau:theme", value); localStorage.setItem("noyau:demo-theme", value);
 }, theme);
 
-// Rien d'écrit en anglais technique ni de code d'erreur brut.
+// Nothing written in technical English or raw error code.
 const RAW = /ECONNREFUSED|ENOTFOUND|ETIMEDOUT|Failed to fetch|NetworkError|Unexpected token|undefined|\[object Object\]/;
 
-test("bureau : vue d'ensemble, sections, recherche, modules par rôle", async ({ page }) => {
+test("desktop: overview, sections, search, modules by role", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await prepare(page);
   await page.goto("/?demo=1");
@@ -29,13 +29,13 @@ test("bureau : vue d'ensemble, sections, recherche, modules par rôle", async ({
   await expect(overview.locator(".nyadm-tile", { hasText: "Mises à jour" })).toContainText("Claude Code 2.4.3");
   await expect(overview.locator(".nyadm-quotas li")).not.toHaveCount(0);
 
-  // Une tuile ouvre sa section.
+  // A tile opens its section.
   await overview.locator(".nyadm-tile", { hasText: "Comptes" }).click();
   const accounts = admin.locator("#reglages-comptes");
   await expect(accounts).toBeVisible();
-  await expect(accounts.locator(".nyadm-user")).toHaveCount(5); // Alex, Sam, Lou, Noa (bac à sable), Orbit
+  await expect(accounts.locator(".nyadm-user")).toHaveCount(5); // Alex, Sam, Lou, Noa (sandbox), Orbit
 
-  // Navigation latérale groupée.
+  // Grouped side navigation.
   const nav = admin.getByRole("navigation", { name: "Sections de l'administration" });
   for (const name of ["Vue d'ensemble", "Comptes", "Sécurité", "Journal", "Moteurs", "Ollama", "Passerelle de modèles", "Plugins et modules", "Accès depuis l'extérieur", "Stockage et sauvegardes"]) {
     await expect(nav.getByRole("button", { name, exact: true })).toBeVisible();
@@ -60,7 +60,7 @@ test("bureau : vue d'ensemble, sections, recherche, modules par rôle", async ({
   await expect(todos).toHaveAttribute("aria-checked", "false");
   await expect(modules.locator("[data-module=todos]").getByRole("button", { name: "Qui voit Tâches" })).toBeDisabled();
 
-  // Recherche dans l'administration.
+  // Search in the administration.
   await admin.getByRole("combobox", { name: "Rechercher dans l'administration" }).fill("sauvegarde");
   await admin.locator(".ny-settings-results [role=option]").first().click();
   await expect(admin.locator("#reglages-stockage")).toBeVisible();
@@ -69,7 +69,7 @@ test("bureau : vue d'ensemble, sections, recherche, modules par rôle", async ({
   await expect(admin).not.toContainText(RAW);
 });
 
-test("Réglages : « Mon compte » remplace les profils, plus de changement ni de suppression de compte", async ({ page }) => {
+test("Réglages: « Mon compte » replaces the profiles, no more account switching or deletion", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await prepare(page);
   await page.goto("/?demo=1&view=settings&section=compte");
@@ -86,7 +86,7 @@ test("Réglages : « Mon compte » remplace les profils, plus de changement ni d
 });
 
 for (const [width, theme] of [[375, "light"], [390, "moving-castle"], [390, "noyau"]]) {
-  test(`téléphone ${width} px, thème ${theme} : liste des sections, sous-page, rien ne déborde`, async ({ browser }) => {
+  test(`phone ${width} px, ${theme} theme: section list, sub-page, nothing overflows`, async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true, locale: "fr-FR", serviceWorkers: "block" });
     const page = await context.newPage();
     await prepare(page, theme);
@@ -95,7 +95,8 @@ for (const [width, theme] of [[375, "light"], [390, "moving-castle"], [390, "noy
     await expect(admin.getByRole("button", { name: /Sécurité/ }).first()).toBeVisible();
     await admin.getByRole("button", { name: /Vue d'ensemble/ }).first().click();
     await expect(admin.locator(".nyadm-tile").first()).toBeVisible();
-    const overflow = () => page.evaluate(() => [...document.querySelectorAll(".ny-admin *")].filter((node) => node.getClientRects().length && node.getBoundingClientRect().right > window.innerWidth + 0.5 && !node.closest("pre, .xp-copy, .ny-settings-toc")).map((node) => node.className).slice(0, 5));
+    // The sub-page slides in from the right: measure once finite animations are over.
+    const overflow = () => page.evaluate(async () => { await Promise.all(document.getAnimations().filter((item) => item.effect?.getComputedTiming().iterations !== Infinity).map((item) => item.finished.catch(() => {}))); return [...document.querySelectorAll(".ny-admin *")].filter((node) => node.getClientRects().length && node.getBoundingClientRect().right > window.innerWidth + 0.5 && !node.closest("pre, .xp-copy, .ny-settings-toc")).map((node) => node.className).slice(0, 5); });
     expect(await overflow()).toEqual([]);
     await page.getByRole("button", { name: "Retour à l'administration" }).click();
     await admin.getByRole("button", { name: /Sécurité/ }).first().click();

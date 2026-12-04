@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Mode hors ligne dans le navigateur : vraie coupure réseau (context.setOffline), modifications, retour en ligne.
-// Banc : e2e/offline.jsx (vrai client et vraie pastille) ; serveur Noyau simulé ici, contrôle de version des notes compris.
+// Offline mode in the browser: real network cut (context.setOffline), edits, back online.
+// Bench: e2e/offline.jsx (real client and real badge); Noyau server mocked here, notes version check included.
 import { test, expect as baseExpect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 
@@ -44,13 +44,13 @@ function fakeServer() {
       if (data.baseUpdatedAt !== undefined && data.baseUpdatedAt !== note.updatedAt) return json(route, 409, { error: "Cette note a été modifiée ailleurs entre-temps.", current: note });
       const { baseUpdatedAt, ...changes } = data;
       Object.assign(note, changes, { updatedAt: note.updatedAt + 1, updatedBy: "alex" });
-      // Synchro Obsidian côté serveur : une écriture Noyau réécrit le fichier du coffre une fois.
+      // Obsidian sync on the server side: a Noyau write rewrites the vault file once.
       if (note.source?.kind === "obsidian") state.vaultWrites += 1;
       return json(route, 200, { note });
     }
     return json(route, 404, { error: "Route inconnue." });
   }
-  // Autre compte ou fichier Obsidian importé : la note change sur le serveur pendant la coupure.
+  // Other account or imported Obsidian file: the note changes on the server during the outage.
   const elsewhere = (id, body, by) => Object.assign(state.notes[id], { body, updatedAt: state.notes[id].updatedAt + 50, updatedBy: by });
   return { state, handle, elsewhere };
 }
@@ -59,12 +59,14 @@ async function open(page, server, { width = 1280, height = 800, theme = "" } = {
   await page.setViewportSize({ width, height });
   await page.route("**/api/**", server.handle);
   await page.goto(`/e2e/offline.html?run=${Math.random().toString(36).slice(2)}${theme ? `&theme=${theme}` : ""}`);
+  // The bench module sets window.ready after i18n.js has loaded its language table, which can land after the load event.
+  await page.waitForFunction(() => window.ready);
   await page.evaluate(() => window.ready);
 }
 const pill = (page) => page.locator(".nys-button");
 async function cut(page, server, value) { server.state.cut = value; await page.context().setOffline(value); }
 
-test("note partagée modifiée en direct par Léa pendant ma coupure : paragraphes fusionnés au retour", async ({ page }) => {
+test("shared note edited live by Léa during my outage: paragraphs merged on return", async ({ page }) => {
   const server = fakeServer();
   await open(page, server);
   await expect(pill(page)).toHaveAttribute("aria-label", /Synchronisé/);
@@ -82,7 +84,7 @@ test("note partagée modifiée en direct par Léa pendant ma coupure : paragraph
   expect(Object.keys(server.state.notes)).toHaveLength(2);
 });
 
-test("note partagée, même passage des deux côtés : conflit visible, copie gardée, « garder ma version »", async ({ page }) => {
+test("shared note, same passage on both sides: visible conflict, copy kept, « garder ma version »", async ({ page }) => {
   const server = fakeServer();
   await open(page, server);
   await cut(page, server, true);
@@ -111,7 +113,7 @@ test("note partagée, même passage des deux côtés : conflit visible, copie ga
   await expect(pill(page)).toBeFocused();
 });
 
-test("tâche modifiée des deux côtés : champs distincts fusionnés, champ disputé gardé en conflit", async ({ page }) => {
+test("task edited on both sides: distinct fields merged, disputed field kept in conflict", async ({ page }) => {
   const server = fakeServer();
   await open(page, server);
   await cut(page, server, true);
@@ -129,7 +131,7 @@ test("tâche modifiée des deux côtés : champs distincts fusionnés, champ dis
   expect(server.state.todos[0].dueDate).toBe("2026-12-02");
 });
 
-test("note Obsidian modifiée dans le coffre pendant la coupure : fusion, une seule réécriture du coffre", async ({ page }) => {
+test("Obsidian note edited in the vault during the outage: merge, a single vault rewrite", async ({ page }) => {
   const server = fakeServer();
   await open(page, server);
   await cut(page, server, true);
@@ -143,11 +145,13 @@ test("note Obsidian modifiée dans le coffre pendant la coupure : fusion, une se
   expect(server.state.notes.n2.body).toBe("# Plan\n\nIntro revue dans Obsidian.\n\nBêta lundi.\n\nAnnonce vendredi, 10 h.\n");
   expect(server.state.writes).toEqual(["PATCH /api/notes/n2", "PATCH /api/notes/n2"]);
   expect(server.state.vaultWrites).toBe(1);
-  await page.waitForTimeout(1500);
-  expect(server.state.vaultWrites, "pas de deuxième réécriture").toBe(1);
+  // Allow time for an unwanted second vault rewrite.
+  const NO_REWRITE_WINDOW_MS = 1500;
+  await page.waitForTimeout(NO_REWRITE_WINDOW_MS);
+  expect(server.state.vaultWrites, "no second rewrite").toBe(1);
 });
 
-test("téléphone : pastille compacte et panneau en feuille", async ({ page }) => {
+test("phone: compact badge and sheet panel", async ({ page }) => {
   const server = fakeServer();
   await open(page, server, { width: 390, height: 844 });
   await cut(page, server, true);
@@ -166,9 +170,9 @@ test("téléphone : pastille compacte et panneau en feuille", async ({ page }) =
   expect(server.state.todos[0].priority).toBe("high");
 });
 
-// Audit d'ergonomie (skill ui-audit) : pastille hors ligne, puis panneau avec deux conflits et une opération en attente.
+// Ergonomics audit (ui-audit skill): offline badge, then panel with two conflicts and a pending operation.
 for (const theme of ["dark", "light"]) for (const width of [1280, 390]) {
-  test(`audit ${theme} ${width} px : pastille et panneau des conflits`, async ({ page }, info) => {
+  test(`audit ${theme} ${width} px: badge and conflicts panel`, async ({ page }, info) => {
     const server = fakeServer();
     await open(page, server, { width, height: width > 500 ? 800 : 844, theme: theme === "light" ? "light" : "" });
     await cut(page, server, true);

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { seedStorage } from "./helpers/storage.mjs";
 
-// Glissement des lignes au doigt (téléphone) : Tâches, Fils, notifications. Vrais gestes tactiles via CDP.
+// Row swipe by finger (phone): Tâches, Fils, notifications. Real touch gestures via CDP.
 test.use({ serviceWorkers: "block", locale: "fr-FR", viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
 const shots = process.env.MOBILE_CAPTURE;
@@ -10,7 +11,7 @@ async function touch(page) {
   const cdp = await page.context().newCDPSession(page);
   const send = (type, points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y]) => ({ x, y })) });
   return {
-    // Glisse horizontalement depuis (x, y) de dx pixels, en `steps` pas espacés de `pause` ms ; hold : garde le doigt posé.
+    // Swipes horizontally from (x, y) by dx pixels, in `steps` steps spaced `pause` ms apart; hold: keeps the finger down.
     async swipe(x, y, dx, { steps = 12, pause = 16, hold = false } = {}) {
       await send("touchStart", [[x, y]]);
       for (let i = 1; i <= steps; i += 1) { await send("touchMove", [[x + (dx * i) / steps, y + i * 0.3]]); await page.waitForTimeout(pause); }
@@ -21,7 +22,7 @@ async function touch(page) {
 }
 const center = async (locator) => { const box = await locator.boundingBox(); return { x: box.x + box.width / 2, y: box.y + box.height / 2, box }; };
 
-test("Tâches : glisser à droite termine, à gauche supprime avec Annuler, le bord gauche reste au retour iOS", async ({ page }) => {
+test("Tâches: swipe right completes, left deletes with Annuler, the left edge is left to iOS back", async ({ page }) => {
   await page.addInitScript(() => { localStorage.setItem("noyau:demo", "1"); window.__vibrations = 0; navigator.vibrate = () => { window.__vibrations += 1; return true; }; });
   await page.goto("/?demo=1&view=todos");
   await page.getByRole("button", { name: /^Toutes les tâches/ }).click();
@@ -31,7 +32,7 @@ test("Tâches : glisser à droite termine, à gauche supprime avec Annuler, le b
   const finger = await touch(page);
   const idOf = (row) => row.locator("article").getAttribute("data-todo-id");
 
-  // Doigt posé au-delà du seuil : action colorée et annoncée, avec retour haptique.
+  // Finger held past the threshold: colored and announced action, with haptic feedback.
   const first = rows.first(); const firstId = await idOf(first);
   let { x, y } = await center(first);
   await finger.swipe(x - 60, y, 200, { hold: true });
@@ -42,7 +43,7 @@ test("Tâches : glisser à droite termine, à gauche supprime avec Annuler, le b
   await finger.end();
   await expect(page.locator(`.todo-list article[data-todo-id="${firstId}"]:not(.completed)`)).toHaveCount(0);
 
-  // Petit glissement lent : la ligne revient, rien ne change.
+  // Small slow swipe: the row snaps back, nothing changes.
   const second = rows.first(); const secondId = await idOf(second);
   ({ x, y } = await center(second));
   await finger.swipe(x, y, -50, { steps: 10, pause: 40 });
@@ -50,13 +51,13 @@ test("Tâches : glisser à droite termine, à gauche supprime avec Annuler, le b
   await expect(page.locator(`.todo-list article[data-todo-id="${secondId}"]`)).toHaveCount(1);
   await expect(page.locator(".ny-undo-toast")).toHaveCount(0);
 
-  // Départ au bord gauche : ignoré par la ligne (geste retour d'iOS).
+  // Start at the left edge: ignored by the row (iOS back gesture).
   ({ y } = await center(second));
   await finger.swipe(8, y, 220);
   await expect(page.locator(`.todo-list article[data-todo-id="${secondId}"]`)).toHaveCount(1);
   await expect(page.locator(".ny-undo-toast")).toHaveCount(0);
 
-  // Glisser à gauche : la tâche sort, le toast propose Annuler, et Annuler la rend.
+  // Swipe left: the task leaves, the toast offers Annuler, and Annuler brings it back.
   ({ x, y } = await center(second));
   await finger.swipe(x + 60, y, -220, { hold: true });
   await expect(second.locator(".ny-swipe-trailing")).toContainText("Supprimer");
@@ -68,27 +69,26 @@ test("Tâches : glisser à droite termine, à gauche supprime avec Annuler, le b
   await toast.getByRole("button", { name: "Annuler" }).click();
   await expect(page.locator(`.todo-list article[data-todo-id="${secondId}"]`)).toHaveCount(1);
 
-  // Sans Annuler : la suppression part au bout de 5 s et tient.
+  // Without Annuler: the deletion goes through after 5 s and sticks.
   const third = page.locator(`.todo-list .todo-swipe:has(article[data-todo-id="${secondId}"])`);
   ({ x, y } = await center(third));
   await finger.swipe(x + 60, y, -240, { steps: 6 });
   await expect(toast).toBeVisible();
   await expect(toast).toHaveCount(0, { timeout: 7000 });
-  await page.waitForTimeout(400);
   await expect(page.locator(`.todo-list article[data-todo-id="${secondId}"]`)).toHaveCount(0);
 
-  // La suppression reste dans le menu de la ligne.
+  // Deletion stays in the row menu.
   await expect(page.locator(".todo-list .todo-card-delete").first()).toBeAttached();
 });
 
-test("Fils : glisser à droite épingle, à gauche règle avec Annuler ; le défilement vertical n'ouvre rien", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("noyau:demo", "1"));
+test("Fils: swipe right pins, left settles with Annuler; vertical scrolling opens nothing", async ({ page }) => {
+  await seedStorage(page, { lang: null, demo: true });
   await page.goto("/?demo=1");
   await page.getByRole("button", { name: /^(Fils|Agents|Threads)( ·.*)?$/ }).first().click();
   const rows = page.locator(".ny-m-thread-swipe");
   await expect(rows.first()).toBeVisible();
   const finger = await touch(page);
-  // Premier fil pas encore épinglé (la démo en épingle déjà un).
+  // First thread not yet pinned (the demo already pins one).
   const row = page.locator('.ny-m-thread-swipe:has(.ny-swipe-leading > span:text-is("Épingler"))').first();
   const id = await row.locator(".ny-m-thread").getAttribute("data-thread-id");
   let { x, y } = await center(row);
@@ -98,13 +98,13 @@ test("Fils : glisser à droite épingle, à gauche règle avec Annuler ; le déf
   if (shots) await page.screenshot({ path: `${shots}/glisser-390-fils-epingler.png` });
   await finger.end();
   await expect(page.locator(".ny-undo-toast")).toContainText("Fil épinglé");
-  // Le clic qui suit le geste n'ouvre pas le fil.
+  // The click following the gesture does not open the thread.
   await expect(page.locator(".terminal-page")).toHaveCount(0);
   const pinned = page.locator(`.ny-m-thread-swipe:has([data-thread-id="${id}"])`);
   await expect(pinned.locator(".ny-swipe-leading")).toHaveCount(1);
   await expect.poll(() => pinned.locator(".ny-swipe-leading").textContent()).toContain("Désépingler");
 
-  // Épinglé : pas d'action Régler au glissé (demande du fondateur, elle reste dans le menu).
+  // Pinned: no Régler action on swipe (founder's request, it stays in the menu).
   await expect(pinned.locator(".ny-swipe-trailing")).toHaveCount(0);
   const loose = page.locator('.ny-m-thread-swipe:has(.ny-swipe-leading > span:text-is("Épingler")):has(.ny-swipe-trailing)').first();
   const looseId = await loose.locator(".ny-m-thread").getAttribute("data-thread-id");
@@ -120,7 +120,7 @@ test("Fils : glisser à droite épingle, à gauche règle avec Annuler ; le déf
   await expect(page.locator('.ny-undo-toast:has-text("Fil réglé")')).toHaveCount(0);
   await expect.poll(() => settle.locator(".ny-swipe-trailing").textContent()).toBe("Régler");
 
-  // Un geste vertical laisse la ligne en place.
+  // A vertical gesture leaves the row in place.
   const other = rows.nth(1);
   ({ x, y } = await center(other));
   const cdp = await page.context().newCDPSession(page);
@@ -131,8 +131,8 @@ test("Fils : glisser à droite épingle, à gauche règle avec Annuler ; le déf
   await expect(other.locator(".ny-swipe-content")).not.toHaveAttribute("style", /translate3d\((?!0)/);
 });
 
-test("Notifications : glisser à gauche marque comme lu, puis retire une notification lue", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("noyau:demo", "1"));
+test("Notifications: swipe left marks as read, then removes a read notification", async ({ page }) => {
+  await seedStorage(page, { lang: null, demo: true });
   await page.goto("/?demo=1");
   await page.getByRole("button", { name: /^Notifications/ }).first().click();
   const sheet = page.locator(".nyc-panel");
@@ -158,10 +158,10 @@ test("Notifications : glisser à gauche marque comme lu, puis retire une notific
   await expect(sheet).toBeVisible();
 });
 
-test("souris : aucun glissement, le clic reste un clic", async ({ browser }) => {
+test("mouse: no swipe, a click stays a click", async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "fr-FR", serviceWorkers: "block" });
   const page = await context.newPage();
-  await page.addInitScript(() => localStorage.setItem("noyau:demo", "1"));
+  await seedStorage(page, { lang: null, demo: true });
   await page.goto("/?demo=1&view=todos");
   await page.getByRole("button", { name: /^Toutes les tâches/ }).click();
   const row = page.locator(".todo-board-swipe").first();
@@ -173,8 +173,8 @@ test("souris : aucun glissement, le clic reste un clic", async ({ browser }) => 
   await context.close();
 });
 
-test("Kanban : glisser une carte à gauche la supprime avec Annuler", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("noyau:demo", "1"));
+test("Kanban: swiping a card left deletes it with Annuler", async ({ page }) => {
+  await seedStorage(page, { lang: null, demo: true });
   await page.goto("/?demo=1&view=todos");
   await page.getByRole("button", { name: /^Toutes les tâches/ }).click();
   const cards = page.locator(".todo-board-swipe");
@@ -189,7 +189,7 @@ test("Kanban : glisser une carte à gauche la supprime avec Annuler", async ({ p
   await expect(cards).toHaveCount(count - 1);
   await page.locator(".ny-undo-toast").getByRole("button", { name: "Annuler" }).click();
   await expect(cards).toHaveCount(count);
-  // Sans poignée au téléphone : une carte tenue immobile se déplace, le glissement ne la supprime plus.
+  // No handle on phone: a card held still moves, swiping no longer deletes it.
   const text = await cards.first().locator(".todo-card-text").boundingBox();
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: text.x + 40, y: text.y + 8 }] });

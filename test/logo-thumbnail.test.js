@@ -5,7 +5,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import sharp from "sharp";
-import { logoThumbnail } from "../server/logo-thumbnail.js";
+import { logoThumbnail } from "../apps/server/logo-thumbnail.js";
 
 test("shrinks a large logo once, keeps transparency, and leaves SVG alone and never serves a broken file raw", async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "logo-thumb-"));
@@ -27,7 +27,7 @@ test("shrinks a large logo once, keeps transparency, and leaves SVG alone and ne
   assert.equal(await logoThumbnail(svg, cache), svg);
   const broken = path.join(dir, "broken.png");
   await fs.writeFile(broken, "nope");
-  // Un « logo » illisible (texte, clé…) n'est pas renvoyé tel quel.
+  // An unreadable "logo" (text, key...) is not returned as is.
   assert.equal(await logoThumbnail(broken, cache), null);
   await fs.rm(dir, { recursive: true });
 });

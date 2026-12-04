@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { shotPath } from "./helpers/shots.mjs";
 
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
 
@@ -56,7 +57,7 @@ for (const vp of VIEWPORTS) {
       await expect(modal.locator(".ny-mem-note")).toHaveCount(2);
       expect(await auditUi(page, { scope: ".ny-mem-modal", touchMin: vp.width < 640 ? 36 : 28 })).toEqual([]);
       if (theme === "dark") {
-        await modal.screenshot({ path: `.data/e2e-results/agent-memory-${vp.name}-notes.png` });
+        await modal.screenshot({ path: shotPath(`agent-memory-${vp.name}-notes.png`) });
       }
 
       await modal.getByRole("tab", { name: "Éditeur brut" }).click();
@@ -68,7 +69,7 @@ for (const vp of VIEWPORTS) {
       await expect(modal.locator(".ny-mem-compare")).toBeVisible();
       expect(await auditUi(page, { scope: ".ny-mem-modal", touchMin: vp.width < 640 ? 36 : 28 })).toEqual([]);
       if (theme === "dark") {
-        await modal.screenshot({ path: `.data/e2e-results/agent-memory-${vp.name}-history.png` });
+        await modal.screenshot({ path: shotPath(`agent-memory-${vp.name}-history.png`) });
       }
 
       await modal.getByRole("tab", { name: "Contexte complet" }).click();

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Image d'aperçu social (1280x640) du dépôt : node scripts/social-preview.mjs [--out docs/brand/social-preview.png]
-// Logo de public/icon.svg, police Inter du dépôt, capture de démo docs/screenshots/banner.png.
+// Social preview image (1280x640) of the repo: node scripts/social-preview.mjs [--out docs/brand/social-preview.png]
+// Logo from public/icon.svg, Inter font from the repo, demo capture docs/screenshots/banner.png.
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,8 +12,8 @@ const out = path.resolve(root, outIndex > 0 ? process.argv[outIndex + 1] : "docs
 const dataUrl = async (rel, type) => `data:${type};base64,${(await fs.readFile(path.join(root, rel))).toString("base64")}`;
 
 const [icon, font, shot] = await Promise.all([
-  dataUrl("public/icon.svg", "image/svg+xml"),
-  dataUrl("public/fonts/inter-latin-wght-normal.woff2", "font/woff2"),
+  dataUrl("apps/web/public/icon.svg", "image/svg+xml"),
+  dataUrl("apps/web/public/fonts/inter-latin-wght-normal.woff2", "font/woff2"),
   dataUrl("docs/screenshots/banner.png", "image/png"),
 ]);
 
@@ -47,4 +47,4 @@ await page.setContent(html, { waitUntil: "load" });
 await page.evaluate(() => document.fonts.ready);
 await page.screenshot({ path: out });
 await browser.close();
-console.log(`Aperçu social écrit dans ${path.relative(root, out)}`);
+console.log(`Social preview written to ${path.relative(root, out)}`);

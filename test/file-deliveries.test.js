@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { readFileDeliveries, recordFileDelivery } from "../server/file-deliveries.js";
+import { readFileDeliveries, recordFileDelivery } from "../apps/server/file-deliveries.js";
 
 test("keeps the latest delivery of each existing file and hides other projects", async (t) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "deliveries-"));

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { seedStorage } from "./helpers/storage.mjs";
 import { test, expect } from '@playwright/test';
 test.use({ serviceWorkers: 'block', locale: 'fr-FR' });
 
-// Une section par page : barre latérale au bureau, liste puis sous-page sur téléphone.
+// One section per page: sidebar on desktop, list then sub-page on phone.
 async function openSection(page, id, title) {
   const width = page.viewportSize().width;
   if (width < 760) {
@@ -36,7 +37,7 @@ async function checkAligned(page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 }
 
-for (const width of [320, 393, 768, 1440]) test(`Réglages restent alignés à ${width}px`, async ({ page }) => {
+for (const width of [320, 393, 768, 1440]) test(`Settings stay aligned at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 900 });
   const profile = { id: 'owner', name: 'Test', theme: 'noyau', primary: true, hasPassword: true };
   await page.route('**/api/**', async route => {
@@ -82,9 +83,9 @@ for (const width of [320, 393, 768, 1440]) test(`Réglages restent alignés à $
   }
 });
 
-test('renommer et retirer un profil actualise les données immédiatement', async ({ page }) => {
+test('renaming and removing a profile updates the data immediately', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 850 });
-  await page.addInitScript(() => localStorage.setItem('noyau:lang', 'fr'));
+  await seedStorage(page);
   const profile = { id: 'owner', name: 'Test', primary: true, theme: 'noyau', hasPassword: true };
   let accounts = [{ id: 'test', name: 'Ancien', connected: true }], refreshes = 0;
   await page.route('**/api/**', async route => {

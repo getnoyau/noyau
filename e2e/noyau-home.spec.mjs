@@ -1,34 +1,36 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
 
 const sizes = [[1280, 900], [390, 844]];
-for (const theme of ["dark", "light"]) test(`Noyau Connect admin : appairer, en ligne, couper, désappairer (${theme})`, async ({ page }) => {
+for (const theme of ["dark", "light"]) test(`Noyau Connect admin: pair, online, cut, unpair (${theme})`, async ({ page }) => {
   await page.emulateMedia({ colorScheme: theme });
-  // Thème posé avant le rendu : sinon l'audit mesure les couleurs en pleine transition.
+  // Theme set before rendering: otherwise the audit measures colors mid-transition.
   await page.addInitScript((value) => { document.documentElement.dataset.theme = value === "light" ? "light" : "noyau"; }, theme);
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height }); await page.goto("/e2e/noyau-home.html?view=panel");
     const panel = page.locator("#noyau-home");
-    await expect(panel.getByRole("button", { name: "Appairer avec Noyau Connect" })).toBeVisible();
+    await expect(panel.getByRole("button", { name: "Appairer avec le code" })).toBeVisible();
     expect(await auditUi(page, { scope: "#noyau-home" })).toEqual([]);
-    await panel.getByRole("button", { name: "Appairer avec Noyau Connect" }).click();
+    await panel.getByRole("button", { name: "Appairer avec le code" }).click();
     await expect(panel.getByLabel("Code d'appairage")).toHaveText("K7QM-4XPA");
     await expect(panel.getByText("3F9A-1C22-77B0-E4D1")).toBeVisible();
     await expect(panel.getByRole("img", { name: /relay\.getnoyau\.com\/pair\?code=K7QM-4XPA/ })).toBeVisible();
     expect(await auditUi(page, { scope: "#noyau-home" })).toEqual([]);
     await expect(page.locator("body")).toHaveJSProperty("scrollWidth", width);
     await page.evaluate(() => window.approvePairing());
-    await expect(panel.getByRole("status")).toHaveText("En ligne", { timeout: 8000 });
+    await expect(panel.getByRole("status")).toHaveText("Actif", { timeout: 8000 });
+    await panel.locator(".nh-details summary").click();
     await expect(panel.getByText("https://n4k2p9q7r1.noyau-home.example")).toBeVisible();
     await expect(panel.getByRole("img", { name: /#nh-key=Q{43}/ })).toBeVisible();
-    await expect(panel.getByText(/Via le navigateur, le relais peut techniquement lire le trafic ; l'application chiffre de bout en bout/)).toBeVisible();
+    await expect(panel.locator('[title^="Via le navigateur, le relais peut techniquement lire le trafic"]')).toBeVisible();
     expect(await auditUi(page, { scope: "#noyau-home" })).toEqual([]);
     await panel.getByRole("button", { name: "Couper l'accès" }).click();
     await expect(panel.getByRole("status")).toHaveText("Coupé");
     await panel.getByRole("button", { name: "Désappairer" }).click();
     await panel.getByRole("button", { name: "Confirmer le désappairage" }).click();
-    await expect(panel.getByRole("button", { name: "Appairer avec Noyau Connect" })).toBeVisible();
+    await expect(panel.getByRole("button", { name: "Appairer avec le code" })).toBeVisible();
   }
 });
 
@@ -49,7 +51,7 @@ test("app : trouver mon instance via Noyau Connect puis s'y connecter", async ({
   await expect(page.getByText("nm4150n0002.noyau-home.example")).toBeVisible(); await expect(page.getByText("Noyau est accessible")).toBeVisible();
 });
 
-for (const theme of ["dark", "light"]) test(`app des stores : abonnement par carte sans prix ni lien de paiement, export et suppression du compte dans l'app (${theme})`, async ({ page }) => {
+for (const theme of ["dark", "light"]) test(`store app: card subscription without price or payment link, account export and deletion in the app (${theme})`, async ({ page }) => {
   await page.emulateMedia({ colorScheme: theme });
   await page.addInitScript((value) => { document.documentElement.dataset.theme = value === "light" ? "light" : "noyau"; }, theme);
   await page.setViewportSize({ width: 390, height: 844 }); await page.goto("/e2e/noyau-home.html?view=app&store=1");
@@ -79,7 +81,7 @@ for (const theme of ["dark", "light"]) test(`app des stores : abonnement par car
   expect(await page.evaluate(() => window.__homeDeleted)).toBe(true);
 });
 
-for (const theme of ["dark", "light"]) test(`app des stores : abonnement par achat intégré, restauration, liens légaux (${theme})`, async ({ page }) => {
+for (const theme of ["dark", "light"]) test(`store app: in-app purchase subscription, restore, legal links (${theme})`, async ({ page }) => {
   await page.emulateMedia({ colorScheme: theme });
   await page.addInitScript((value) => { document.documentElement.dataset.theme = value === "light" ? "light" : "noyau"; }, theme);
   await page.setViewportSize({ width: 390, height: 844 }); await page.goto("/e2e/noyau-home.html?view=app&store=1&iap=1");
@@ -115,9 +117,9 @@ test("Noyau Connect admin : chargement en squelette, captures", async ({ page })
   await expect(page.locator("#noyau-home, .xp-detail.nh")).toBeVisible();
   if (process.env.NH_SHOTS) for (const [width, height] of [[1280, 900], [390, 844]]) {
     await page.setViewportSize({ width, height }); await page.goto("/e2e/noyau-home.html?view=panel");
-    await page.getByRole("button", { name: "Appairer avec Noyau Connect" }).click(); await expect(page.getByLabel("Code d'appairage")).toBeVisible();
+    await page.getByRole("button", { name: "Appairer avec le code" }).click(); await expect(page.getByLabel("Code d'appairage")).toBeVisible();
     await page.screenshot({ path: `${process.env.NH_SHOTS}/nh-pairing-${width}.png` });
-    await page.evaluate(() => window.approvePairing()); await expect(page.getByText("En ligne")).toBeVisible({ timeout: 8000 });
+    await page.evaluate(() => window.approvePairing()); await expect(page.getByRole("status").filter({ hasText: "Actif" })).toBeVisible({ timeout: 8000 });
     await page.screenshot({ path: `${process.env.NH_SHOTS}/nh-online-${width}.png` });
     await page.goto("/e2e/noyau-home.html?view=app&store=1"); await page.getByRole("button", { name: /Trouver mon instance/ }).click();
     await page.screenshot({ path: `${process.env.NH_SHOTS}/nh-app-email-${width}.png` });
@@ -125,7 +127,7 @@ test("Noyau Connect admin : chargement en squelette, captures", async ({ page })
   expect(await auditUi(page, { scope: ".native-welcome, #noyau-home, .xp" })).toEqual([]);
 });
 
-for (const theme of ["dark", "light"]) test(`app : état du chiffrement de bout en bout avec une machine Noyau Connect (${theme})`, async ({ page }) => {
+for (const theme of ["dark", "light"]) test(`app: end-to-end encryption status with a Noyau Connect machine (${theme})`, async ({ page }) => {
   await page.emulateMedia({ colorScheme: theme });
   await page.addInitScript((value) => { document.documentElement.dataset.theme = value === "light" ? "light" : "noyau"; }, theme);
   for (const [width, height] of sizes) {
@@ -133,7 +135,7 @@ for (const theme of ["dark", "light"]) test(`app : état du chiffrement de bout 
     const status = page.locator(".nh-e2e-status");
     await expect(status).toHaveAttribute("data-state", "pending");
     await expect(page.getByText("Noyau est accessible")).toBeVisible();
-    await page.waitForTimeout(300); // the "Se connecter" button fades to its accent color once the probe succeeds
+    await waitForAnimations(page);
     await page.evaluate(() => window.homeE2e({ status: "e2e", fingerprint: "ABCD EF01 2345 6789 ABCD EF01 2345 6789" }));
     await expect(status).toContainText("Chiffré de bout en bout"); await expect(status).toContainText("ABCD EF01 2345 6789");
     expect(await auditUi(page, { scope: ".native-welcome" })).toEqual([]);
@@ -162,7 +164,7 @@ for (const theme of ["dark", "light"]) test(`app : état du chiffrement de bout 
   }
 });
 
-test("app : une machine ordinaire n'affiche pas l'état Noyau Connect", async ({ page }) => {
+test("app: an ordinary machine does not show the Noyau Connect status", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 }); await page.goto("/e2e/noyau-home.html?view=app&server=https://192.168.1.20:4242");
   await expect(page.getByText("Noyau est accessible")).toBeVisible();
   await expect(page.locator(".nh-e2e-status")).toHaveCount(0);

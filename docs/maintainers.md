@@ -40,7 +40,7 @@ The script:
 
 1. refuses a closed or draft PR, a non-conventional title (fix it with `--title`), or a PR whose `cla` check is not green (`--skip-cla` only for trivial changes such as typos);
 2. fetches the PR head and its merge base from the public repository and applies the diff with a three-way merge, so files that differ only by their SPDX line still apply; a conflict stops it before any commit;
-3. runs `npm test`, plus `node scripts/i18n-check.mjs` when `src/` changed (`--no-test` to skip);
+3. runs `npm test`, plus `node scripts/i18n-check.mjs` when `apps/web/src/` changed (`--no-test` to skip);
 4. commits with the PR author as **author** (`<id>+<login>@users.noreply.github.com`), other human committers as `Co-authored-by`, and a `Public-PR: #123` trailer. Bots and AI tools are never added as co-authors.
 
 Then merge the branch into `main` (bump the version as for any change) and publish. The export keeps the contributor as author and the human `Co-authored-by` trailers. When the commit reaches public `main`, `.github/workflows/close-imported-prs.yml` comments on PR #123 with the commit link, adds `status: merged` and closes it.

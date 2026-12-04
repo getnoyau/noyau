@@ -1,0 +1,54 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Phone conversation (<= 640px): message bubbles, tool cards, status line and composer from the mobile mockup. */
+.agent-chat-stop-round { display: none; }
+.agent-chat-progress-terminal span { display: none; }
+
+@media (max-width: 640px) {
+  .agent-chat-feed .agent-chat-message.user { max-width: 86%; }
+  .agent-chat-feed .agent-chat-message.user > .agent-chat-bubble.agent-chat-bubble {
+    padding: 12px 16px; border: 1px solid var(--ny-border-subtle); border-radius: 22px 22px 6px 22px;
+    background: var(--ny-surface); color: var(--ny-text); font-size: 16px; line-height: 1.45;
+  }
+
+  /* Tool runs: one rounded card per group, icon tile, summary, +/- totals and chevron. */
+  .agent-chat-feed .tool-group { align-self: stretch; margin: 0; border: 1px solid var(--ny-border-subtle); border-radius: 22px; background: var(--ny-surface); color: var(--ny-text); font-size: var(--ny-text-md, 15px); overflow: hidden; }
+  .agent-chat-feed .tool-group.is-running { border-color: color-mix(in srgb, var(--ny-state-working) 45%, var(--ny-border-subtle)); }
+  .agent-chat-feed .tool-group.has-error { border-color: color-mix(in srgb, var(--ny-state-error) 40%, var(--ny-border-subtle)); }
+  .agent-chat-feed .tool-group-head { gap: 12px; min-height: 60px; padding: 10px 16px 10px 12px; border-radius: 0; }
+  .agent-chat-feed .tool-group-head:hover { background: transparent; }
+  .agent-chat-feed .tool-group-head:active { background: var(--ny-surface-hover); }
+  .agent-chat-feed .tool-chevron, .agent-chat-feed .tool-group-head .tool-last { display: none; }
+  .agent-chat-feed .tool-group-icon { display: grid; flex: none; place-items: center; width: 36px; height: 36px; border-radius: var(--ny-radius-md, 10px); background: var(--ny-surface-active); color: var(--ny-text-muted); }
+  .agent-chat-feed .tool-group.is-running .tool-group-icon { color: var(--ny-state-working); }
+  .agent-chat-feed .tool-summary { flex: 1 1 auto; min-width: 0; overflow: hidden; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+  .agent-chat-feed .tool-group-delta { display: inline-flex; flex: none; gap: 6px; font: 500 var(--ny-text-sm, 13px)/1 var(--ny-font-mono, monospace); }
+  .agent-chat-feed .tool-group-delta .add { color: var(--green); }
+  .agent-chat-feed .tool-group-delta .del { color: var(--ny-state-error); }
+  .agent-chat-feed .tool-group-clock { display: inline; flex: none; color: var(--ny-text-muted); font: 500 var(--ny-text-sm, 13px)/1 var(--ny-font-mono, monospace); font-variant-numeric: tabular-nums; }
+  .agent-chat-feed .tool-group-chevron { display: grid; flex: none; place-items: center; color: var(--ny-text-muted); }
+  .agent-chat-feed .tool-group-head .tool-status.running { display: none; }
+  .agent-chat-feed .tool-rows { gap: 2px; margin: 0 12px 10px; padding: 6px 0 0; border-top: 1px solid var(--ny-border-subtle); border-left: 0; }
+  .agent-chat-feed .tool-row-main { gap: 10px; min-height: 40px; padding: 4px 6px; color: var(--ny-text-muted); font-size: var(--ny-text-sm, 13px); }
+  .agent-chat-feed .tool-title code { color: var(--ny-text); font-size: var(--ny-text-sm, 13px); }
+  .agent-chat-feed .tool-diff-btn { min-height: 40px; padding: 0 10px; border-radius: var(--ny-radius-pill); }
+  .agent-chat-feed :is(.tool-steps, .tool-detail) { margin-left: 6px; }
+  .agent-chat-feed .tool-live { margin: 4px 0 6px; padding: 10px 12px; border-radius: var(--ny-radius-md, 10px); background: var(--ny-canvas); box-shadow: none; font-size: 12px; line-height: 1.6; }
+
+  /* Status line: the timer lives in the header, stop in the composer; Terminal becomes a labelled pill. */
+  .terminal-page .agent-chat-progress.working .ny-working-elapsed { display: none; }
+  .agent-chat-progress.working .agent-chat-progress-terminal { display: inline-flex; align-items: center; gap: 8px; width: auto; min-height: 40px; margin-left: auto; padding: 0 14px; border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-pill); background: var(--ny-surface); color: var(--ny-text); }
+  .agent-chat-progress-terminal span { display: inline; font: 600 var(--ny-text-sm, 13px)/1 var(--ny-font-sans); }
+  .agent-chat-progress .agent-chat-progress-stop.is-in-composer { display: none; }
+
+  /* Composer: rounded pill, '+' for tools, round accent Send, round Stop while the agent works. */
+  .terminal-page .agent-chat-compose, .agent-conversation .agent-chat-compose { border: 1px solid var(--ny-border-subtle); border-radius: 28px; background: var(--ny-surface); }
+  .terminal-page .agent-chat-compose.idle { min-height: 60px; }
+  .terminal-page .agent-chat-compose .agent-chat-actions .agent-chat-more-tools { width: 40px; min-width: 40px; height: 40px; color: var(--ny-text); }
+  .terminal-page .agent-chat-compose .agent-chat-actions .agent-chat-send { width: 40px; min-width: 40px; height: 40px; border-radius: 50%; }
+  .agent-chat-actions .agent-chat-stop-round.agent-chat-stop-round { display: grid !important; flex: none; order: 9; place-items: center; width: 40px; height: 40px; margin-left: 0; padding: 0; border: 0; border-radius: 50%; background: var(--ny-text); color: var(--ny-canvas); cursor: pointer; }
+  .agent-chat-actions .agent-chat-stop-round i { width: 16px; height: 16px; border-radius: 4px; background: currentColor; }
+  .agent-chat-actions .agent-chat-stop-round:disabled { opacity: .5; }
+  .agent-chat-actions .agent-chat-stop-round:active:not(:disabled) { transform: scale(.94); }
+  .agent-chat-actions:has(> .agent-chat-stop-round) > .agent-chat-send { display: none !important; }
+}
+@media (max-width: 640px) and (prefers-reduced-motion: reduce) { .agent-chat-actions .agent-chat-stop-round:active:not(:disabled) { transform: none; } }

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { configurePluginViews, refreshPluginContributions, ReinstallBanner } from "../src/plugin-views.jsx";
-import "../src/styles.css";
-import "../src/design/theme-neutral.css";
-import "../src/design/theme-light.css";
-import "../src/design/themes.css";
-import "../src/design/tokens.css";
-import "../src/design/shell.css";
+import { configurePluginViews, refreshPluginContributions, ReinstallBanner } from "../apps/web/src/plugins/views.jsx";
+import "../apps/web/src/styles.css";
+import "../apps/web/src/design/theme-neutral.css";
+import "../apps/web/src/design/theme-light.css";
+import "../apps/web/src/design/themes.css";
+import "../apps/web/src/design/tokens.css";
+import "../apps/web/src/design/shell.css";
 
 // Simulated server: the calendar reinstall failed once; the first retry fails again, the second one succeeds.
 const params = new URLSearchParams(location.search);

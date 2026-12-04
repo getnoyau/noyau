@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Assistant sur un vrai serveur et un HOME vierge : sans moteur, avec un moteur qui se connecte, avec une connexion qui échoue.
+// Wizard on a real server and a blank HOME: no engine, an engine that connects, a connection that fails.
 import { test, expect } from "@playwright/test";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { startIsolatedNoyau } from "./isolated-noyau.mjs";
+import { DESKTOP_VIEWPORT } from "./helpers/devices.mjs";
 
-// Faux moteur : « auth … » imite Claude Code, « login … » imite un Codex dont la connexion échoue faute de réseau.
+// Fake engine: "auth ..." imitates Claude Code, "login ..." imitates a Codex whose login fails for lack of network.
 const FAKE_ENGINE = `#!/bin/sh
 dir="\${CLAUDE_CONFIG_DIR:-$HOME}"
 case "$1 $2" in
@@ -25,15 +26,15 @@ async function openAccounts(page, url) {
   await expect(page.getByRole("heading", { name: /Comptes/ })).toBeVisible();
 }
 
-test("HOME vierge sans aucun moteur : rien n'est installé, l'étape reste passable", async ({ browser }) => {
+test("blank HOME with no engine: nothing is installed, the step can be skipped", async ({ browser }) => {
   const noyau = await startIsolatedNoyau({ claudeScript: FAKE_ENGINE, env: { CLAUDE_BIN: null, CODEX_BIN: null }, isolateNode: true });
-  const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 900 } });
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: DESKTOP_VIEWPORT });
   try {
     await noyau.login(context);
     const page = await context.newPage();
     await openAccounts(page, noyau.url);
     await expect(page.getByText("Aucun compte connecté pour l'instant")).toBeVisible();
-    // Claude peut exister dans /usr/local/bin de la machine de test ; Codex, lui, n'est nulle part : bouton d'installation proposé.
+    // Claude may exist in /usr/local/bin on the test machine; Codex is nowhere: install button offered.
     const codex = page.locator('.setup-engine[data-engine="codex"]');
     await expect(codex).toContainText("Non installé");
     await expect(codex.getByRole("button", { name: "Installer Codex" })).toBeVisible();
@@ -44,10 +45,10 @@ test("HOME vierge sans aucun moteur : rien n'est installé, l'étape reste passa
   } finally { await context.close(); await noyau.stop(); }
 });
 
-test("un moteur installé : lien de connexion, code collé, compte connecté ; une connexion qui échoue est réessayée", async ({ browser }) => {
+test("an installed engine: login link, pasted code, connected account; a failing login is retried", async ({ browser }) => {
   test.setTimeout(90_000);
   const noyau = await startIsolatedNoyau({ claudeScript: FAKE_ENGINE });
-  const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 900 } });
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: DESKTOP_VIEWPORT });
   try {
     await noyau.login(context);
     const page = await context.newPage();
@@ -65,10 +66,10 @@ test("un moteur installé : lien de connexion, code collé, compte connecté ; u
     await codex.getByRole("button", { name: "Se connecter" }).first().click();
     const alert = codex.getByRole("alert");
     await expect(alert).toContainText("Pas de connexion à Internet", { timeout: 20_000 });
-    expect((await fs.readFile(path.join(noyau.directory, "codex-attempts"), "utf8")).trim().split("\n").length).toBe(2); // un essai + un réessai automatique
+    expect((await fs.readFile(path.join(noyau.directory, "codex-attempts"), "utf8")).trim().split("\n").length).toBe(2); // one attempt + one automatic retry
     const count = async () => (await fs.readFile(path.join(noyau.directory, "codex-attempts"), "utf8")).trim().split("\n").length;
     await codex.getByRole("button", { name: "Réessayer" }).click();
-    await expect.poll(count, { timeout: 20_000 }).toBe(4); // nouvel essai + son réessai automatique
+    await expect.poll(count, { timeout: 20_000 }).toBe(4); // new attempt + its automatic retry
     await expect(alert).toContainText("Pas de connexion à Internet", { timeout: 20_000 });
     await codex.getByRole("button", { name: "Plus tard" }).click();
     await expect(codex.getByRole("alert")).toHaveCount(0);

@@ -31,7 +31,7 @@ L'interface lit ces capacités dans le détail de la PR (`can`) et dit ce qui ma
 
 ## Sécurité
 
-- **Stockage** : jetons chiffrés en AES-256-GCM (`server/secret-box.js`) dans `<dataDir>/git-accounts/accounts.json`. La clé est dans `secret.key` (mode 600), à côté. Le JSON ne contient jamais le jeton en clair.
+- **Stockage** : jetons chiffrés en AES-256-GCM (`apps/server/secret-box.js`) dans `<dataDir>/git-accounts/accounts.json`. La clé est dans `secret.key` (mode 600), à côté. Le JSON ne contient jamais le jeton en clair.
 - **Réponses** : après l'enregistrement, l'API ne renvoie que l'indice masqué (`••••` suivi des 4 derniers caractères), l'identifiant, l'hôte et le login.
 - **Cloisonnement** : les comptes appartiennent au profil qui les a créés. Un autre profil, administrateur compris, reçoit 404. Les jetons d'agent et d'API reçoivent 401 sur `/api/git-accounts`, et les routes sont réservées aux humains.
 - **Projets partagés** : seul le propriétaire du compte l'utilise. Un membre voit l'état local, mais push, PR, CI, retours, revue, fusion et fermeture renvoient 403 `provider-owner`, sans appel à la forge.

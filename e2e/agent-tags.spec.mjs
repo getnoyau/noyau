@@ -82,7 +82,7 @@ for (const width of [390, 1280]) test(`logos dans suggestions de tags à ${width
   await page.getByRole("button", { name: "Mettre en file d'attente" }).click();
   await expect(page.locator(".agent-chat-message.user").filter({ hasText: "Premier message en attente" })).toHaveCount(1);
   await expect(page.locator(".agent-chat-message.user").filter({ hasText: "Second message en attente" })).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "Retirer", exact: true })).toHaveCount(2);
+  await expect(page.locator(".agent-chat-queue-actions").getByRole("button", { name: "Annuler", exact: true })).toHaveCount(2);
   const feed = page.locator("[data-chat-id]");
   await expect(page.locator(".agent-chat-context-loading")).toHaveCount(1);
   const sequence = await feed.allTextContents();

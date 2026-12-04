@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Passe d'ergonomie téléphone (lecture seule) : chaque écran en démo, captures + auditUi.
-// node e2e/ergo-capture.mjs <dossier> ; serveur vite déjà lancé sur PW_PORT. Filtres : ENGINES, WIDTHS, THEMES, LANGS, DATA (1, heavy, empty), ONLY (regex d'écran).
+// Phone ergonomics pass (read-only): every screen in demo mode, screenshots + auditUi.
+// node e2e/ergo-capture.mjs <folder>; vite server already running on PW_PORT. Filters: ENGINES, WIDTHS, THEMES, LANGS, DATA (1, heavy, empty), ONLY (screen regex).
 import { chromium, webkit } from "@playwright/test";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -37,9 +37,9 @@ for (const engineName of ENGINES) {
       await page.close();
     }
     await context.close();
-    console.log(`${engineName} ${data} ${width} ${theme} ${lang} : ${findings.length} constats`);
+    console.log(`${engineName} ${data} ${width} ${theme} ${lang} : ${findings.length} findings`);
   }
   await browser.close();
 }
 await fs.writeFile(path.join(OUT, "findings.json"), JSON.stringify(findings, null, 1));
-console.log(`${findings.length} constats, ${count} captures dans ${OUT}`);
+console.log(`${findings.length} findings, ${count} screenshots in ${OUT}`);

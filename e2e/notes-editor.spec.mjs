@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { seedStorage } from "./helpers/storage.mjs";
 
-// Éditeur visuel des notes, écran de création épuré, liens @ et #, glissement des lignes au téléphone.
+// Space touch moves to simulate a real swipe.
+const TOUCH_MOVE_INTERVAL_MS = 16;
+// Observe that opening the note does not trigger a save.
+const NO_SAVE_OBSERVATION_MS = 1200;
+
+// Visual notes editor, clean creation screen, @ and # links, row swiping on phone.
 const calls = (page) => page.evaluate(() => window.apiCalls);
 const lastBody = async (page) => (await calls(page)).filter((call) => call.method === "PATCH" && typeof call.body.body === "string").at(-1)?.body.body;
 const item = (page, title) => page.locator(".nyn-item", { has: page.locator(".nyn-item-top b", { hasText: title }) });
@@ -17,20 +23,20 @@ async function swipe(page, locator, dx) {
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
   for (let step = 1; step <= 10; step += 1) {
     await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + (dx * step) / 10, y }] });
-    await page.waitForTimeout(16);
+    await page.waitForTimeout(TOUCH_MOVE_INTERVAL_MS);
   }
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => { localStorage.setItem("noyau:lang", "fr"); localStorage.removeItem("noyau:notes-format"); });
+  await seedStorage(page, { remove: ["noyau:notes-format"] });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/e2e/notes.html");
   await expect(item(page, "Plan de lancement Atlas")).toBeVisible();
 });
 
-test.describe("éditeur visuel", () => {
-  test("rend titres, cases, tableau et pastilles ; ouvrir sans modifier n'écrit rien", async ({ page }) => {
+test.describe("visual editor", () => {
+  test("renders headings, checkboxes, table and chips; opening without editing writes nothing", async ({ page }) => {
     await item(page, "Plan de lancement Atlas").click();
     await expect(doc(page).locator("h2")).toHaveText("Objectifs");
     await expect(doc(page).locator("ul[data-type=taskList] input[type=checkbox]")).toHaveCount(3);
@@ -38,11 +44,11 @@ test.describe("éditeur visuel", () => {
     await expect(doc(page).locator("blockquote")).toHaveText("Lancement visé : semaine 49.");
     await expect(doc(page).locator("a.nyn-chip-session")).toHaveText("Revue API Atlas");
     await expect(doc(page).locator("a.nyn-chip-todo")).toContainText("K2F4");
-    await page.waitForTimeout(1200);
+    await page.waitForTimeout(NO_SAVE_OBSERVATION_MS);
     expect(await lastBody(page)).toBeUndefined();
   });
 
-  test("cocher une case et mettre en forme enregistrent du Markdown", async ({ page }) => {
+  test("ticking a checkbox and formatting save Markdown", async ({ page }) => {
     await item(page, "Plan de lancement Atlas").click();
     await doc(page).locator("ul[data-type=taskList] input[type=checkbox]").nth(1).check();
     await expect.poll(() => lastBody(page)).toContain("- [x] Relire la page tarifs");
@@ -67,7 +73,7 @@ test.describe("éditeur visuel", () => {
     await expect.poll(() => lastBody(page)).toMatch(/## Risques\n\n\*\*Paiement\*\* à revoir\n\n- Stripe/);
   });
 
-  test("le Markdown reste modifiable et revient rendu dans l'éditeur visuel", async ({ page }) => {
+  test("the Markdown stays editable and comes back rendered in the visual editor", async ({ page }) => {
     await item(page, "Idées en vrac").click();
     await page.getByRole("tab", { name: "Markdown" }).click();
     const area = page.getByRole("textbox", { name: "Contenu" });
@@ -81,7 +87,7 @@ test.describe("éditeur visuel", () => {
     await expect.poll(() => lastBody(page)).toBe("# Idées\n\n- [ ] Mode sépia\n\n`code`");
   });
 
-  test("une image envoyée s'affiche dans l'éditeur et s'enregistre en Markdown", async ({ page }) => {
+  test("an uploaded image shows in the editor and is saved as Markdown", async ({ page }) => {
     await page.route("**/api/notes/files**", async (route) => {
       const request = route.request();
       if (request.method() !== "POST") return route.fulfill({ status: 200, contentType: "image/svg+xml", body: mockup });
@@ -100,8 +106,8 @@ test.describe("éditeur visuel", () => {
   });
 });
 
-test.describe("lier une tâche ou un agent", () => {
-  test("@ propose agents et fils, la pastille ouvre le fil", async ({ page }) => {
+test.describe("link a task or an agent", () => {
+  test("@ offers agents and threads, the chip opens the thread", async ({ page }) => {
     await item(page, "Idées en vrac").click();
     await doc(page).locator("li").last().click();
     await page.keyboard.press("End");
@@ -118,7 +124,7 @@ test.describe("lier une tâche ou un agent", () => {
     expect(await page.evaluate(() => window.openedSessions)).toEqual(["s-2"]);
   });
 
-  test("# et / proposent les tâches ouvertes", async ({ page }) => {
+  test("# and / offer the open tasks", async ({ page }) => {
     await item(page, "Idées en vrac").click();
     await doc(page).locator("li").last().click();
     await page.keyboard.press("End");
@@ -134,7 +140,7 @@ test.describe("lier une tâche ou un agent", () => {
     await expect(page.getByRole("listbox")).toHaveCount(0);
   });
 
-  test("le bouton Lier insère une pastille de tâche", async ({ page }) => {
+  test("the Lier button inserts a task chip", async ({ page }) => {
     await item(page, "Idées en vrac").click();
     await doc(page).locator("li").last().click();
     await page.keyboard.press("End");
@@ -147,11 +153,11 @@ test.describe("lier une tâche ou un agent", () => {
   });
 });
 
-test.describe("téléphone", () => {
+test.describe("phone", () => {
   test.use({ hasTouch: true });
   test.beforeEach(async ({ page }) => { await page.setViewportSize({ width: 390, height: 844 }); });
 
-  test("une nouvelle note n'affiche que le titre et le corps, curseur dans le titre", async ({ page }) => {
+  test("a new note shows only the title and body, cursor in the title", async ({ page }) => {
     await page.getByRole("button", { name: "Nouvelle note" }).first().click();
     const title = page.getByRole("textbox", { name: "Titre" });
     await expect(title).toBeFocused();
@@ -169,7 +175,7 @@ test.describe("téléphone", () => {
     await expect(page.getByRole("textbox", { name: "Étiquettes" })).toBeVisible();
   });
 
-  test("taper juste après Entrée, éditeur pas encore chargé : le texte va dans le corps", async ({ page }) => {
+  test("typing right after Entrée, editor not loaded yet: the text goes in the body", async ({ page }) => {
     await page.route(/note-rich-editor/, async (route) => { await new Promise((resolve) => setTimeout(resolve, 1500)); await route.continue(); });
     await page.goto("/e2e/notes.html");
     await page.getByRole("button", { name: "Nouvelle note" }).first().click();
@@ -183,7 +189,7 @@ test.describe("téléphone", () => {
     await expect.poll(() => lastBody(page)).toBe("Pain frais");
   });
 
-  test("taper avant l'ouverture de la nouvelle note : les lettres vont dans le titre", async ({ page }) => {
+  test("typing before the new note opens: the letters go in the title", async ({ page }) => {
     await page.evaluate(() => { window.apiDelay = (url, method) => (method === "POST" && url === "/api/notes" ? 800 : 0); });
     await page.getByRole("button", { name: "Nouvelle note" }).first().click();
     await page.keyboard.type("Cou");
@@ -193,20 +199,20 @@ test.describe("téléphone", () => {
     await expect.poll(async () => (await calls(page)).filter((call) => call.method === "PATCH").at(-1)?.body.title).toBe("Courses");
   });
 
-  test("le menu ••• permet de lier un fil", async ({ page }) => {
+  test("the ••• menu lets you link a thread", async ({ page }) => {
     await item(page, "Idées en vrac").click();
     await page.getByRole("button", { name: "Plus d'actions" }).click();
     await page.getByRole("menuitem", { name: "Lier un fil, une tâche…" }).click();
     const input = page.getByRole("textbox", { name: "Rechercher", exact: true });
     await expect(input).toBeVisible();
-    // Calé en haut de l'écran, au-dessus de l'endroit où s'ouvre le clavier.
+    // Pinned to the top of the screen, above where the keyboard opens.
     expect((await page.locator(".nyn-picker").boundingBox()).y).toBeLessThan(80);
     await input.fill("Revue");
     await page.keyboard.press("Enter");
     await expect(doc(page).locator("a.nyn-chip-session")).toHaveText("Revue API Atlas");
   });
 
-  test("glisser à gauche met à la corbeille avec Annuler, glisser à droite épingle", async ({ page }) => {
+  test("swiping left trashes with Annuler, swiping right pins", async ({ page }) => {
     await swipe(page, row(page, "Idées en vrac"), -280);
     await expect(item(page, "Idées en vrac")).toHaveCount(0);
     const toast = page.locator(".nyn-toast");
@@ -219,7 +225,7 @@ test.describe("téléphone", () => {
     await swipe(page, row(page, "Idées en vrac"), 240);
     await expect(page.locator(".nyn-toast")).toContainText("Note épinglée.");
     await expect(item(page, "Idées en vrac").locator(".nyn-item-top svg")).toBeVisible();
-    // Un glissement ne doit pas ouvrir la note.
+    // A swipe must not open the note.
     await expect(page.getByRole("textbox", { name: "Titre" })).toHaveCount(0);
   });
 });

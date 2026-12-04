@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { TmuxController, batchTmuxCommands, chainCommands, classifyAssistant, createSessionId, literalKeyCommands, validSessionId } from "../server/tmux.js";
+import { TmuxController, classifyAssistant, createSessionId, validSessionId } from "../apps/server/tmux.js";
+import { TMUX_SEPARATOR, batchTmuxCommands, chainCommands, literalKeyCommands } from "../apps/server/tmux-commands.js";
 
 test("session identifiers stay tmux-safe", () => {
   const id = createSessionId("codex");
@@ -60,7 +61,7 @@ test("failed replacement leaves previous identity and metadata intact", async ()
   await assert.rejects(controller.create({ replaceId: id, assistant: "codex", cwd: os.tmpdir() }), /respawn failed/);
   assert.equal(saved, false);
   assert.equal(entry.assistant, "claude");
-  await assert.rejects(controller.create({ replaceId: "invalid/id", assistant: "codex", cwd: os.tmpdir() }), /Session à remplacer introuvable/);
+  await assert.rejects(controller.create({ replaceId: "invalid/id", assistant: "codex", cwd: os.tmpdir() }), /Session to replace not found/);
 });
 
 test("missing tmux socket is an empty session list", async () => {
@@ -102,7 +103,7 @@ test("agent creation defaults projectLogo to true when projectId is set", async 
 
 test("new agent rejects missing working directory", async () => {
   const controller = new TmuxController({ store: {}, workspaceRoot: os.tmpdir() });
-  await assert.rejects(() => controller.create({ assistant: "codex", cwd: path.join(os.tmpdir(), "noyau-missing-directory") }), /Dossier de travail introuvable/);
+  await assert.rejects(() => controller.create({ assistant: "codex", cwd: path.join(os.tmpdir(), "noyau-missing-directory") }), /Working folder not found/);
 });
 
 test("agent restart targets first pane and preserves exact context", async () => {
@@ -113,11 +114,11 @@ test("agent restart targets first pane and preserves exact context", async () =>
   let cleared = null;
   controller.run = async (args) => { if (args[0] === "clear-history") cleared = args; else if (args[0] !== "set-environment") command = args; return { stdout: "" }; };
   await controller.restartAgent({ id: "noyau-codex-safe", assistant: "codex", cwd: os.tmpdir(), threadId: "thread-id", yolo: true });
-  // L'ancienne conversation ne doit pas rester dans le scroll du pane relance.
+  // The old conversation must not stay in the relaunched pane's scrollback.
   assert.deepEqual(cleared, ["clear-history", "-H", "-t", "=noyau-codex-safe:0.0"]);
   assert.deepEqual(command, ["respawn-pane", "-k", "-t", "=noyau-codex-safe:0.0", "-c", os.tmpdir(), "-e", "NOYAU_SESSION_ID=noyau-codex-safe", "codex", "--no-alt-screen", "--yolo", "-c", "check_for_update_on_startup=false", "-c", "analytics.enabled=false", "--dangerously-bypass-hook-trust", "resume", "thread-id"]);
 
-  // Fil introuvable sur disque: on repart sur la derniere conversation plutot que de laisser codex sortir en erreur.
+  // Thread not found on disk: fall back to the last conversation rather than let codex exit with an error.
   await controller.restartAgent({ id: "noyau-codex-safe", assistant: "codex", cwd: os.tmpdir(), threadId: "thread-gone", yolo: true });
   assert.equal(command.at(-1), "--last");
 
@@ -213,11 +214,11 @@ test("the tmux server leaves Noyau's cgroup: started in its own scope, or adopte
   for (const tool of ["systemd-run", "busctl"]) await fs.writeFile(path.join(directory, tool), `#!/bin/sh\necho "${tool} $@" >> "${log}"\ntouch "${directory}/up"\n`, { mode: 0o755 });
   const scope = { unit: "noyau-agents", systemdRun: path.join(directory, "systemd-run"), busctl: path.join(directory, "busctl"), proc };
   const controller = new TmuxController({ binary: fakeTmux, store: {}, workspaceRoot: os.tmpdir(), serverScope: scope });
-  // Pas de serveur : démarrage dans un scope.
+  // No server: start in a scope.
   assert.equal(await controller.ensureServer(), "started");
-  // Serveur dans le cgroup de Noyau : adopté sans relance.
+  // Server in Noyau's cgroup: adopted without restart.
   assert.equal(await controller.ensureServer(), "adopted");
-  // Déjà ailleurs : rien à faire.
+  // Already elsewhere: nothing to do.
   await fs.writeFile(path.join(proc, "4242", "cgroup"), "0::/app.slice/noyau-agents-x.scope\n");
   assert.equal(await controller.ensureServer(), false);
   const calls = (await fs.readFile(log, "utf8")).trim().split("\n");
@@ -240,11 +241,11 @@ test("a codex thread with no session file on disk never reaches the resume flag"
   controller.run = async (args) => { commands.push(args); return { stdout: "" }; };
   const lastCreation = () => commands.filter((args) => args.includes("new-session")).at(-1);
 
-  // Un fil connu est repris tel quel.
+  // A known thread is resumed as is.
   await controller.create({ assistant: "codex", cwd: os.tmpdir(), threadId: "11111111-2222-3333-4444-555555555555" });
   assert.ok(lastCreation().includes("resume"));
 
-  // Un fil fantome ferait sortir codex en erreur: on demarre une session neuve.
+  // A ghost thread would make codex exit with an error: start a fresh session.
   await controller.create({ assistant: "codex", cwd: os.tmpdir(), threadId: "99999999-9999-9999-9999-999999999999" });
   assert.ok(!lastCreation().includes("resume"));
 
@@ -278,18 +279,18 @@ test("clearHistory executes tmux clear-history", async () => {
   assert.deepEqual(commands[0], ["clear-history", "-H", "-t", "=noyau-codex-test:0.0"]);
 });
 
-test("la saisie litterale garde un point-virgule final que tmux prendrait pour un separateur", () => {
+test("literal input keeps a trailing semicolon that tmux would take for a separator", () => {
   assert.deepEqual(literalKeyCommands("s", "ls -la"), [["send-keys", "-t", "s", "-l", "--", "ls -la"]]);
   assert.deepEqual(literalKeyCommands("s", "a;;"), [["send-keys", "-t", "s", "-l", "--", "a"], ["send-keys", "-t", "s", "-H", "3b", "3b"]]);
   assert.deepEqual(literalKeyCommands("s", ";"), [["send-keys", "-t", "s", "-H", "3b"]]);
   assert.deepEqual(literalKeyCommands("s", ""), []);
-  assert.deepEqual(chainCommands([["a"], ["b", "c"]]), ["a", ";", "b", "c"]);
+  assert.deepEqual(chainCommands([["a"], ["b", "c"]]), ["a", TMUX_SEPARATOR, "b", "c"]);
 });
 
 
 test("long unicode prompts are split into bounded tmux batches without losing text", () => {
  const text = `${"é🍜abc".repeat(4000)};`; const commands = literalKeyCommands("test", text); const batches = batchTmuxCommands(commands);
- assert.ok(batches.length > 1); assert.ok(batches.every(batch => batch.reduce((n, part) => n + Buffer.byteLength(part) + 1, 0) <= 6000));
+ assert.ok(batches.length > 1); assert.ok(batches.every(batch => batch.reduce((n, part) => n + Buffer.byteLength(String(part)) + 1, 0) <= 6000));
  const rebuilt = commands.map(command => command.includes("-H") ? ";".repeat(command.filter(x => x === "3b").length) : command.at(-1)).join(""); assert.equal(rebuilt,text);
 });
 
@@ -305,14 +306,14 @@ test("tmux output stays tab-separated without a UTF-8 locale", async () => {
   await fs.rm(directory, { recursive: true, force: true });
 });
 
-test("prepareTmuxSocketDir : bascule sur le dossier temporaire si tmux ne peut pas créer /run/tmux, sinon ne touche à rien", async () => {
-  const { prepareTmuxSocketDir } = await import("../server/tmux.js");
+test("prepareTmuxSocketDir: falls back to the temp folder if tmux cannot create /run/tmux, otherwise touches nothing", async () => {
+  const { prepareTmuxSocketDir } = await import("../apps/server/tmux.js");
   const failing = async () => { throw Object.assign(new Error("exit 1"), { stderr: "couldn't create directory /run/tmux/0 (No such file or directory)\n" }); };
   const env = {};
   const logs = [];
   assert.equal(await prepareTmuxSocketDir("tmux", { env, exec: failing, log: (line) => logs.push(line), tmpdir: "/tmp" }), "/tmp");
   assert.equal(env.TMUX_TMPDIR, "/tmp");
-  assert.match(logs[0], /\/run\/tmux\/0 indisponible/);
+  assert.match(logs[0], /\/run\/tmux\/0 unavailable/);
   const noServer = async () => { throw Object.assign(new Error("exit 1"), { stderr: "no server running on /tmp/tmux-1000/default\n" }); };
   const untouched = {};
   assert.equal(await prepareTmuxSocketDir("tmux", { env: untouched, exec: noServer, log: () => {} }), null);
@@ -322,8 +323,8 @@ test("prepareTmuxSocketDir : bascule sur le dossier temporaire si tmux ne peut p
   assert.equal(preset.TMUX_TMPDIR, "/srv/tmux");
 });
 
-test("premier lancement : les écrans d'accueil enchaînés sont tous validés", async () => {
-  const { TmuxController } = await import("../server/tmux.js");
+test("first launch: the chained welcome screens are all accepted", async () => {
+  const { TmuxController } = await import("../apps/server/tmux.js");
   const screens = ["Choose the text style that looks best with your terminal\n ❯ ✔ Auto (match terminal)\n   Dark mode\n   Light mode\n", " Security notes:\n 1. Claude can make mistakes.\n Press Enter to continue", "Quick safety check: Is this a project you created or one you trust?\n ❯ No, exit\n   Yes, I trust this folder\n Enter to confirm · Esc to cancel", "❯ \n"];
   const controller = Object.create(TmuxController.prototype);
   let screen = 0; const sent = [];
@@ -331,4 +332,32 @@ test("premier lancement : les écrans d'accueil enchaînés sont tous validés",
   controller.run = async (args) => { sent.push(args.at(-1)); if (args.at(-1) === "C-m") screen += 1; };
   assert.equal(await controller.acceptTrustPrompt("noyau-agent-x", { attempts: 20, delay: 1 }), "Yes, I trust this folder");
   assert.deepEqual(sent, ["C-m", "C-m", "Down", "C-m"]);
+});
+
+test("a pane that printed nothing since its last capture is not captured again", async () => {
+  const id = "noyau-agent-mvqmy99s-7a5f";
+  const controller = new TmuxController({ store: { get: () => ({}), set: async () => {} }, workspaceRoot: os.tmpdir() });
+  const realNow = Date.now;
+  let clock = 1_800_000_000_000;
+  Date.now = () => clock;
+  let outputAt = Math.floor(clock / 1000) - 10;
+  let captures = 0;
+  controller.run = async (args) => {
+    if (args[0] === "list-sessions") return { stdout: `${id}\t1\t1\tclaude\t/tmp\t42\t${outputAt}\n` };
+    if (args[0] === "capture-pane") { captures += 1; return { stdout: `screen ${captures}` }; }
+    return { stdout: "" };
+  };
+  try {
+    const read = async () => { await controller.list(); return controller.capture(id); };
+    assert.equal(await read(), "screen 1");
+    clock += 5_000;
+    assert.equal(await read(), "screen 1", "no new output: reuse");
+    outputAt = Math.floor(clock / 1000); clock += 5_000;
+    assert.equal(await read(), "screen 2", "new output: capture again");
+    clock += 5_000;
+    await controller.run(["send-keys", "-t", id, "x"]).then(() => controller.invalidateReads(["send-keys", "-t", id, "x"]));
+    assert.equal(await read(), "screen 3", "input to the pane clears the copy");
+    clock += 31_000;
+    assert.equal(await read(), "screen 4", "never older than 30 s");
+  } finally { Date.now = realNow; }
 });

@@ -4,10 +4,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { BackgroundAlertService } from "../server/background-alerts.js";
-import { NotificationGateway } from "../server/native-push-service.js";
-import { staticCachePolicy } from "../server/static-cache.js";
-import { enableBackgroundAgentAlerts, backgroundAlertKey } from "../src/local-agent-alerts.js";
+import { BackgroundAlertService } from "../apps/server/background-alerts.js";
+import { NotificationGateway } from "../apps/server/native-push-service.js";
+import { staticCachePolicy } from "../apps/server/static-cache.js";
+import { enableBackgroundAgentAlerts, backgroundAlertKey } from "../apps/web/src/local-agent-alerts.js";
 
 const service = (options = {}) => new BackgroundAlertService(options);
 const device = { deviceId: "device-phone", platform: "ios" };

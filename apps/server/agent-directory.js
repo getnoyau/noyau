@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { folderName } from "../../packages/shared/project-folder.js";
+import { isInside } from "./platform/path-inside.js";
+
+export { folderName };
+
+
+// Nobody should need an absolute path to start an agent: the folder follows from the project or the name.
+export async function resolveAgentDirectory({ cwd, name, project, workspaceRoot }) {
+  const root = path.resolve(workspaceRoot);
+  const wanted = String(cwd || "").trim().replace(/^~(?=$|\/)/, os.homedir());
+  let target;
+  if (wanted) target = path.resolve(root, wanted);
+  else if (project?.rootPath) return path.resolve(project.rootPath);
+  else if (folderName(project?.name)) target = path.join(root, folderName(project.name));
+  else target = folderName(name) ? path.join(root, folderName(name)) : root;
+  const stat = await fs.stat(target).catch(() => null);
+  if (stat) {
+    if (!stat.isDirectory()) throw new Error("Invalid working folder.");
+    return target;
+  }
+  // Only ever creates under the projects folder: a typo elsewhere stays an error.
+  if (!isInside(root, target)) throw new Error("Working folder not found.");
+  await fs.mkdir(target, { recursive: true });
+  return target;
+}

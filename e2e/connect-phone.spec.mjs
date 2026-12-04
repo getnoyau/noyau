@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { shotPath } from "./helpers/shots.mjs";
 
 for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], [390, "light"]]) test(`Réglages › Connecter un téléphone : fenêtre, code et autorisation (${width}px, ${theme})`, async ({ page }) => {
   await page.setViewportSize({ width, height: 820 });
@@ -29,7 +30,7 @@ for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], 
   expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(width);
   for (const name of ["Refuser", "Autoriser"]) expect((await dialog.getByRole("button", { name }).boundingBox()).height).toBeGreaterThanOrEqual(width < 760 ? 44 : 32);
   expect(await auditUi(page, { scope: ".nycp-modal" })).toEqual([]);
-  await page.screenshot({ path: `.data/e2e-results/connect-phone-${width}-${theme}.png` });
+  await page.screenshot({ path: shotPath(`connect-phone-${width}-${theme}.png`) });
 
   await dialog.getByRole("button", { name: "Autoriser" }).click();
   await expect(dialog).toBeHidden();
@@ -38,7 +39,7 @@ for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], 
   await expect(page.getByRole("button", { name: "Connecter", exact: true })).toBeVisible();
 });
 
-test("Réglages › Connecter un téléphone : refuser ferme la demande sans connecter", async ({ page }) => {
+test("Réglages › Connecter un téléphone: declining closes the request without connecting", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto("/e2e/connect-phone.html");
   await page.getByRole("button", { name: "Connecter", exact: true }).click();
@@ -55,14 +56,14 @@ for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], 
   await expect(notice).toContainText("Noyau n'écoute que cet ordinateur");
   await expect(page.getByRole("button", { name: "Connecter", exact: true })).toHaveCount(0);
   expect(await auditUi(page, { scope: ".settings-list" })).toEqual([]);
-  await page.screenshot({ path: `.data/e2e-results/connect-phone-offlan-${width}-${theme}.png` });
+  await page.screenshot({ path: shotPath(`connect-phone-offlan-${width}-${theme}.png`) });
   await notice.getByRole("button", { name: "Ouvrir au réseau local" }).click();
   await expect(notice).toContainText("noyau service restart");
   expect(await page.evaluate(() => window.opened)).toEqual({ lan: true });
   expect(await auditUi(page, { scope: ".settings-list" })).toEqual([]);
 });
 
-test("Réglages › Connecter un téléphone : un membre est renvoyé vers un administrateur", async ({ page }) => {
+test("Réglages › Connecter un téléphone: a member is sent to an administrator", async ({ page }) => {
   await page.goto("/e2e/connect-phone.html?offlan=member");
   const notice = page.getByTestId("connect-phone-offlan");
   await expect(notice).toContainText("Demande à un administrateur d'ouvrir Noyau au réseau local.");

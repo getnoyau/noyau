@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import test from "node:test";
+import assert from "node:assert/strict";
+import { ClaudeAccountQuotas } from "./claude-account-quotas.js";
+
+test("quotas are isolated and duplicate account identity is indicated without exposing it", async () => {
+  const data = new Map([["claude", { sevenDay: { remainingPercent: 40 } }]]);
+  const store = { get: (key) => data.get(key), set: async (key, value) => data.set(key, value) };
+  const accounts = { list: () => [{ id: "one", name: "Premier" }, { id: "two", name: "Deuxième" }], inspect: async (id) => ({ connected: true, identity: id === "two" ? "private-other" : "private-same" }) };
+  const quotaFactory = (id) => ({ refresh: async () => store.set(`claude-account:${id}`, { sevenDay: { remainingPercent: id === "one" ? 20 : 90 }, token: "fake-secret" }) });
+  const service = new ClaudeAccountQuotas({ accounts, store, primaryQuota: { refresh: async () => {} }, quotaFactory, now: () => 1000 });
+  await service.refresh();
+  const view = service.view();
+  // The hidden profile no longer appears: only the accounts from settings.
+  assert.deepEqual(view.map((account) => account.id), ["one", "two"]);
+  assert.equal(view[0].duplicateOf, null);
+  assert.equal(view[1].duplicateOf, null);
+  assert.equal(view[0].quota.sevenDay.remainingPercent, 20);
+  assert.equal(view[1].quota.sevenDay.remainingPercent, 90);
+  assert.doesNotMatch(JSON.stringify(view), /private-same|private-other|fake-secret/);
+});
+
+test("failed or unavailable account never borrows another account quota", async () => {
+  const store = { get: (key) => key === "claude" ? { fiveHour: { remainingPercent: 100 } } : null };
+  const accounts = { list: () => [{ id: "other", name: "Second" }], inspect: async (id) => id ? { connected: false, identity: null } : { connected: true, identity: "private" } };
+  const service = new ClaudeAccountQuotas({ accounts, store, primaryQuota: { refresh: async () => {} }, quotaFactory: () => ({ refresh: async () => { throw new Error("redacted"); } }) });
+  await service.refresh();
+  assert.equal(service.view()[0].quota, null);
+  assert.equal(service.view()[0].connected, false);
+  assert.equal(service.view()[0].identityKnown, false);
+});
+
+test("newly added profiles remain unverified rather than being called disconnected", async () => {
+  let entries = [];
+  const accounts = { list: () => entries, inspect: async () => ({ connected: true, identity: "private" }) };
+  const service = new ClaudeAccountQuotas({ accounts, store: { get: () => null }, primaryQuota: { refresh: async () => {} }, quotaFactory: () => ({ refresh: async () => {} }) });
+  await service.refresh();
+  entries = [{ id: "new", name: "Nouveau" }];
+  assert.equal(service.view()[0].checkedAt, null);
+});
+
+test("statusline quota cannot cross from a primary account to a stale secondary binding", async () => {
+  const { claudeStatusQuotaKey } = await import("./claude-account-quotas.js");
+  const other = "claude-0123456789abcdef01234567";
+  assert.equal(claudeStatusQuotaKey({ claudeAccountId: null }, { claudeAccountId: other }), "claude");
+  assert.equal(claudeStatusQuotaKey({ claudeAccountId: other }, { claudeAccountId: null }), `claude-account:${other}`);
+  assert.equal(claudeStatusQuotaKey(null, null), null);
+  assert.equal(claudeStatusQuotaKey({ claudeAccountId: "invalid" }, null), null);
+});
+
+test("reconnection updates duplicate identity and clears the old account's quota", async () => {
+  let identity = "same";
+  const data = new Map([["claude-account:two", { sevenDay: { remainingPercent: 42 } }]]);
+  const store = { get: (key) => data.get(key), set: async (key, value) => data.set(key, value) };
+  const accounts = { list: () => [{ id: "one", name: "One" }, { id: "two", name: "Two" }], inspect: async (id) => ({ connected: true, identity: id === "two" ? identity : "same" }) };
+  const service = new ClaudeAccountQuotas({ accounts, store, primaryQuota: { refresh: async () => {} } });
+  await service.refreshIdentities();
+  assert.equal(service.view()[1].duplicateOf, "one");
+  identity = "other";
+  await service.refreshIdentities();
+  assert.equal(service.view()[1].duplicateOf, null);
+  assert.equal(service.view()[1].quota, null);
+});
+
+test("an account window whose reset has passed shows as renewed", async () => {
+  const now = Date.parse("2026-11-29T21:00:00Z");
+  const data = new Map([["claude-account:one", { sevenDay: { remainingPercent: 0, resetsAt: "2026-11-29T20:00:00Z" }, fiveHour: { remainingPercent: 50, resetsAt: "2026-11-29T23:00:00Z" } }]]);
+  const store = { get: (key) => data.get(key), set: async (key, value) => data.set(key, value) };
+  const accounts = { list: () => [{ id: "one", name: "Premier" }], inspect: async () => ({ connected: true, identity: "x" }) };
+  const service = new ClaudeAccountQuotas({ accounts, store, primaryQuota: { refresh: async () => {} }, quotaFactory: () => ({ refresh: async () => {} }), now: () => now });
+  await service.refreshIdentities();
+  const one = service.view().find((account) => account.id === "one");
+  assert.equal(one.quota.sevenDay.remainingPercent, 100);
+  assert.equal(one.quota.fiveHour.remainingPercent, 50);
+});
+
+test("an account whose token could not be renewed is flagged, and only an idle one may be renewed", async () => {
+  const services = new Map();
+  const accounts = { list: () => [{ id: "one", name: "Premier" }, { id: "two", name: "Second" }], inspect: async () => ({ connected: true, identity: null }) };
+  const quotaFactory = (id) => { const service = { refresh: async () => {}, tokenExpired: id === "two" }; services.set(id, service); return service; };
+  const service = new ClaudeAccountQuotas({ accounts, store: { get: () => null }, primaryQuota: { refresh: async () => {} }, quotaFactory });
+  await service.refresh();
+  assert.deepEqual(service.view().map((account) => account.tokenExpired), [undefined, true]);
+});
+
+test("identities are re-inspected only when credentials change or after five minutes", async () => {
+  let stamp = "a", inspections = 0, clock = 0;
+  const accounts = { list: () => [{ id: "one", name: "One" }], credentialStamp: async () => stamp, inspect: async () => { inspections += 1; return { connected: true, identity: "x" }; } };
+  const service = new ClaudeAccountQuotas({ accounts, store: { get: () => null, set: async () => {} }, primaryQuota: { refresh: async () => {} }, now: () => clock });
+  await service.refreshIdentities();
+  assert.equal(inspections, 2);
+  clock += 15_000; await service.refreshIdentities();
+  assert.equal(inspections, 2);
+  stamp = "b"; await service.refreshIdentities();
+  assert.equal(inspections, 4);
+  clock += 5 * 60_000; await service.refreshIdentities();
+  assert.equal(inspections, 6);
+});

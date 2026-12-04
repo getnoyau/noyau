@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createNativePairing, normalizeServers, pinFromScan } from "../src/wifi-pairing-native.js";
+import { createNativePairing, normalizeServers, pinFromScan } from "../apps/web/src/wifi-pairing-native.js";
 
 const PIN = "q1w2e3r4t5y6u7i8o9p0a1s2d3f4g5h6j7k8l9z0x1c=";
 
@@ -44,6 +44,6 @@ test("the transport parses JSON and keeps the natively measured key; QR pins mus
   assert.equal((await pairing.discover())[0].origin, "https://192.168.1.8:4243");
   await pairing.pinScanned("https://192.168.1.8:4243", PIN);
   assert.deepEqual(calls.at(-1), ["pin", { origin: "https://192.168.1.8:4243", spki: PIN }]);
-  await assert.rejects(pairing.pinScanned("https://192.168.1.8:4243", "A".repeat(43) + "="), /ne correspond pas/);
+  await assert.rejects(pairing.pinScanned("https://192.168.1.8:4243", "A".repeat(43) + "="), /does not match/);
   assert.equal(calls.filter(([kind]) => kind === "pin").length, 1, "a mismatching QR pin is never stored");
 });

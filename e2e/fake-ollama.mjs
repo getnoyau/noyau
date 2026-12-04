@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Faux Ollama (API HTTP minimale) pour les tests unitaires et e2e : tags, show, pull en flux, delete, clé optionnelle.
+// Fake Ollama (minimal HTTP API) for unit and e2e tests: tags, show, streamed pull, delete, optional key.
 import http from "node:http";
 
 export async function startFakeOllama({ key = null, models = null, stepMs = 40, steps = 10, port = 0 } = {}) {
@@ -34,7 +34,7 @@ export async function startFakeOllama({ key = null, models = null, stepMs = 40, 
       response.writeHead(200, { "content-type": "application/x-ndjson" });
       response.write(`${JSON.stringify({ status: "pulling manifest" })}\n`);
       const total = 1_000_000_000;
-      // Un nom en « lent… » simule un gros modèle : de quoi tester l'annulation.
+      // A name starting with « lent… » simulates a big model, to test cancellation.
       const count = /^lent/.test(body.model) ? steps * 50 : steps;
       let step = 0;
       let closed = false;
@@ -61,7 +61,7 @@ export async function startFakeOllama({ key = null, models = null, stepMs = 40, 
   return { url, state, close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(resolve); }) };
 }
 
-// Lancement direct : node e2e/fake-ollama.mjs <port> [stepMs] — utile pour le serveur isolé des e2e.
+// Direct launch: node e2e/fake-ollama.mjs <port> [stepMs] — useful for the isolated e2e server.
 if (import.meta.url === `file://${process.argv[1]}`) {
   const fake = await startFakeOllama({ port: Number(process.argv[2]) || 0, stepMs: Number(process.argv[3]) || 150 });
   process.stdout.write(`${fake.url}\n`);

@@ -1,23 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { waitForAnimations } from "./helpers/settle.mjs";
+import { shotPath } from "./helpers/shots.mjs";
 
-// iPhone à encoche : aucune fenêtre plein écran ne doit placer un bouton sous l'heure et la batterie.
+// Notched iPhone: no full-screen window may place a button under the time and battery.
 test.use({ serviceWorkers: "block", locale: "fr-FR", viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
 const SAFE = 47;
 const shots = process.env.MOBILE_CAPTURE;
 
 async function noButtonUnderStatusBar(page, name) {
-  await page.waitForTimeout(350);
-  if (shots) await page.screenshot({ path: `${shots}/safe-top-${name}.png` });
+  await waitForAnimations(page);
+  if (shots) await page.screenshot({ path: shotPath(`safe-top-${name}.png`, shots) });
   const offenders = await page.evaluate((safe) => [...document.querySelectorAll("button, a, input, [role=tab]")]
     .filter((el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && r.bottom > 0 && r.top < safe - 1 && el.contains(document.elementFromPoint(Math.min(r.left + r.width / 2, innerWidth - 1), Math.max(0, r.top + Math.min(r.height / 2, safe - 1 - r.top)))); })
     .map((el) => el.getAttribute("aria-label") || el.textContent.trim().slice(0, 30) || el.className), SAFE);
   expect(offenders, name).toEqual([]);
 }
 
-test("fenêtres plein écran sous la barre d'état de l'iPhone", async ({ page }) => {
-  test.setTimeout(90_000); // une dizaine de pages ouvertes à la suite
+test("full-screen windows below the iPhone status bar", async ({ page }) => {
+  test.setTimeout(90_000); // about ten pages opened in a row
   await page.addInitScript((safe) => {
     localStorage.setItem("noyau:demo", "1");
     document.addEventListener("DOMContentLoaded", () => { const s = document.createElement("style"); s.textContent = `html{--safe-top-fallback:${safe}px !important}`; document.head.append(s); });
@@ -41,18 +43,20 @@ test("fenêtres plein écran sous la barre d'état de l'iPhone", async ({ page }
 
   await page.goto("/?demo=1&session=demo-atlas-checkout");
   await expect(page.locator(".terminal-page .agent-chat-actions")).toBeVisible();
-  await page.locator(".terminal-toolbar").getByRole("button", { name: "Fichiers du projet", exact: true }).click();
+  // On phone the project files live in the "•••" sheet.
+  await page.getByRole("button", { name: "Actions du fil" }).click();
+  await page.locator(".ny-tmenu").getByRole("button", { name: "Fichiers du projet", exact: true }).click();
   await expect(page.locator(".agent-project-files-modal")).toBeVisible();
-  await page.waitForTimeout(350);
-  // Plein écran au téléphone : ni bande vide à droite, ni espace au-dessus.
+  await waitForAnimations(page);
+  // Full screen on phone: no empty band on the right, no space above.
   expect(await page.locator(".agent-project-files-modal").boundingBox()).toMatchObject({ x: 0, y: 0, width: 390, height: 844 });
   await noButtonUnderStatusBar(page, "fichiers");
 
-  // Pages sans barre du haut : Notes, Partages, Carte, Réglages.
+  // Pages without a top bar: Notes, Partages, Carte, Réglages.
   for (const view of ["notes", "shared", "map", "settings"]) {
     await page.goto(`/?demo=1&view=${view}`);
     await expect(page.locator(".workspace-dock")).toBeVisible();
-    await page.waitForTimeout(600);
+    await waitForAnimations(page);
     await noButtonUnderStatusBar(page, view);
   }
   const empty = page.locator(".nyn-empty");

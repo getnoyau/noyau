@@ -2,19 +2,16 @@
 // "Travailler dessus": editor, SSH or clone, reachable from the agent (terminal key, thread menu) and the project header.
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { seedDemo } from "./helpers/storage.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
+import { shotPath } from "./helpers/shots.mjs";
 
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
 
 const VIEWPORTS = [["bureau", { width: 1280, height: 800 }, false], ["téléphone", { width: 390, height: 844 }, true]];
 
 async function boot(page, theme, url) {
-  await page.addInitScript((value) => {
-    localStorage.setItem("noyau:lang", "fr");
-    localStorage.setItem("noyau:demo", "1");
-    localStorage.setItem("noyau:theme", value);
-    localStorage.setItem("noyau:demo-theme", value);
-    sessionStorage.setItem("noyau:demo-tour-seen", "1");
-  }, theme);
+  await seedDemo(page, { theme, tourSeen: true });
   await page.goto(url);
 }
 
@@ -30,8 +27,8 @@ async function checkDialog(page, { name, viewport, phone, theme }) {
     expect(small).toEqual([]);
   };
   const audit = async (step) => {
-    await page.waitForTimeout(250);
-    await page.screenshot({ path: `.data/e2e-results/remote-${name}-${step}-${phone ? "phone" : "desk"}-${theme}.png` });
+    await waitForAnimations(page);
+    await page.screenshot({ path: shotPath(`remote-${name}-${step}-${phone ? "phone" : "desk"}-${theme}.png`) });
     expect(await auditUi(page, { scope: ".nyra", touchMin: phone ? 40 : undefined })).toEqual([]);
     await fits();
   };
@@ -79,7 +76,7 @@ for (const [label, viewport, phone] of VIEWPORTS) for (const theme of ["noyau", 
     await context.close();
   });
 
-  test(`travailler dessus depuis le projet (${label}, ${theme})`, async ({ browser }) => {
+  test(`work on it from the project (${label}, ${theme})`, async ({ browser }) => {
     const context = await browser.newContext({ viewport, isMobile: phone, hasTouch: phone, locale: "fr-FR", serviceWorkers: "block", permissions: ["clipboard-read", "clipboard-write"] });
     const page = await context.newPage();
     await boot(page, theme, "/?demo=1&view=projects");
@@ -99,7 +96,7 @@ for (const [label, viewport, phone] of VIEWPORTS) for (const theme of ["noyau", 
   });
 }
 
-test("la touche VS Code du terminal ouvre le panneau (Shift+clic)", async ({ page }) => {
+test("the terminal VS Code key opens the panel (Shift+click)", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await boot(page, "noyau", "/?demo=1&session=demo-atlas-checkout");
   await page.locator(".terminal-toolbar").waitFor();

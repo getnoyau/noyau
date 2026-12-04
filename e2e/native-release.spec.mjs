@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect as baseExpect } from "@playwright/test";
-// Application complète servie par Vite : sous forte charge, premier rendu et transitions dépassent les 5 s par défaut.
+// Full app served by Vite: under heavy load, first render and transitions exceed the default 5 s.
 const expect = baseExpect.configure({ timeout: 20_000 });
 test.slow();
 test("native APK download uses in-app transport and shares the real file", async ({ page }) => {

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { shotPath } from "./helpers/shots.mjs";
 import {test,expect} from '@playwright/test';
 test.use({locale:'fr-FR'});
 test('script editor: Notion-like tables and full-width fullscreen',async ({page})=>{
@@ -23,5 +24,5 @@ test('script editor: Notion-like tables and full-width fullscreen',async ({page}
   await expect.poll(()=>page.evaluate(()=>window.saved.at(-1)||'')).toContain('<td>Plan</td><td>Voix off</td>');
   await page.getByRole('button',{name:'Plein écran'}).click();
   await expect.poll(()=>editor.evaluate((el)=>el.getBoundingClientRect().width/el.closest('.tracker-script').getBoundingClientRect().width)).toBeGreaterThan(0.9);
-  await page.screenshot({path:'.data/e2e-results/rich-script-full.png'});
+  await page.screenshot({ path: shotPath("rich-script-full.png") });
 });

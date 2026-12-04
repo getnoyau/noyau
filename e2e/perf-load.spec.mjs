@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { waitForAnimations } from "./helpers/settle.mjs";
 import { test, expect } from "@playwright/test";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { startIsolatedNoyau } from "./isolated-noyau.mjs";
 import { auditUi } from "./ui-audit.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
 
 // Long agent lists render in lazy blocks; long chats open on their tail and read older pages from the server on demand.
+// Give lazy blocks time to mount after each scroll.
+const LAZY_BLOCK_WAIT_MS = 150;
 const AGENTS = 120, CHAT = 400;
 const stored = Object.fromEntries(Array.from({ length: AGENTS }, (_, i) => [`idle-agent-${i}`, { profileId: "admin", name: `Idle agent ${i + 1}`, assistant: "claude", createdAt: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString() }]));
 Object.assign(stored["idle-agent-0"], { name: "Long chat", agentSessionId: "long-chat", cwd: "/tmp" });
@@ -35,7 +39,7 @@ async function open(browser, url, viewport = { width: 1280, height: 800 }, theme
   const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport, hasTouch: viewport.width < 760 });
   await noyau.login(context);
   await noyau.api(context, "PUT", "/api/setup", { completed: true });
-  await context.addInitScript((value) => { localStorage.setItem("noyau:lang", "fr"); localStorage.setItem("noyau:theme", value); }, theme);
+  await seedStorage(context, { theme });
   const page = await context.newPage();
   await page.goto(`${noyau.url}${url}`);
   return { context, page };
@@ -52,7 +56,10 @@ test("long agent list: lazy blocks mount on scroll and keep the active agent", a
   expect(rows).toBeLessThan(AGENTS);
   expect(await page.locator(".lazy-list-spacer").count()).toBeGreaterThan(0);
   // Scrolling to the end mounts every block.
-  for (let i = 0; i < 40 && await page.locator(".lazy-list-spacer").count(); i++) { await page.locator(".ny-thread-row").last().scrollIntoViewIfNeeded(); await page.waitForTimeout(150); }
+  for (let i = 0; i < 40 && await page.locator(".lazy-list-spacer").count(); i++) {
+    await page.locator(".ny-thread-row").last().scrollIntoViewIfNeeded();
+    await page.waitForTimeout(LAZY_BLOCK_WAIT_MS);
+  }
   expect(await page.locator(".ny-thread-row").count()).toBeGreaterThanOrEqual(AGENTS);
   await context.close();
 });
@@ -81,13 +88,13 @@ for (const [label, viewport] of [["desktop", { width: 1280, height: 800 }], ["ph
       if (viewport.width >= 760) {
         await expect(page.locator(".ny-thread-row").first()).toBeVisible({ timeout: 30_000 });
         // Let the theme and entry transitions finish: contrast is measured on settled colours.
-        await page.waitForTimeout(1000);
+        await waitForAnimations(page);
         expect(await auditUi(page)).toEqual([]);
       }
       await page.goto(`${noyau.url}/?session=idle-agent-0`);
       await expect(page.locator(".agent-chat-markdown", { hasText: `Answer ${CHAT}: done.` })).toBeVisible({ timeout: 30_000 });
       await expect(page.locator(".agent-chat-older")).toBeVisible();
-      await page.waitForTimeout(1000);
+      await waitForAnimations(page);
       expect(await auditUi(page)).toEqual([]);
       await context.close();
     });

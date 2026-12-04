@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { execFile } from "node:child_process";
+import os from "node:os";
+import path from "node:path";
+import { promisify } from "node:util";
+import { CLAUDE_ACCOUNT_PROVIDER_ENV } from "../claude-account-env.js";
+import { parseCodexLoginStatus } from "../codex-accounts.js";
+import { SETUP_AGENTS, agentsStatus, findBinary } from "../setup-status.js";
+import { readCodexHomePlan } from "../subscription-plan.js";
+import { shellQuote } from "../tmux-commands.js";
+
+const execFileAsync = promisify(execFile);
+// No browser opens on the server: the sign-in link shows in the assistant instead.
+const LOGIN_ENV = "BROWSER=true NO_BROWSER=true";
+const CLAUDE_UNSET = CLAUDE_ACCOUNT_PROVIDER_ENV.map((key) => `-u ${key}`).join(" ");
+const CODEX_STATUS_TIMEOUT_MS = 20_000;
+const CODEX_STATUS_MAX_BYTES = 256 * 1024;
+const MAIN_ACCOUNT = { id: "main", name: "Compte principal", main: true };
+
+// An engine installed after startup (the assistant's "Install" button) is looked up again at sign-in time.
+async function engineBin(known, name) {
+  if (known && path.isAbsolute(known)) return known;
+  return (await findBinary(name)) || name;
+}
+
+async function codexLoginOutput(binary) {
+  const env = { ...process.env };
+  delete env.CODEX_HOME;
+  try {
+    const { stdout, stderr } = await execFileAsync(binary, ["login", "status"], { env, timeout: CODEX_STATUS_TIMEOUT_MS, maxBuffer: CODEX_STATUS_MAX_BYTES });
+    return `${stdout}\n${stderr}`;
+  } catch (error) {
+    return `${error.stdout || ""}\n${error.stderr || ""}`;
+  }
+}
+
+// Per-engine accounts for the setup assistant: list, check, and the command a hidden tmux terminal runs to sign in.
+export function createEngineLoginAdapters({ antigravityBinary, claudeAccounts, claudeBinary, codexAccounts, codexBinary, engineProviders, providerState, store }) {
+  const singleAccount = (agent) => ({
+    multi: false,
+    list: async () => [MAIN_ACCOUNT],
+    connected: async () => {
+      const custom = engineProviders.entry(agent.id) && !engineProviders.entry(agent.id).builtin;
+      if (custom) await engineProviders.check(agent.id).catch(() => {});
+      const [state] = await agentsStatus({ providers: engineProviders, agents: [agent] });
+      const plan = state?.signedIn ? engineProviders.entry(agent.id) && engineProviders.state.get(agent.id)?.auth?.plan || null : null;
+      return { connected: Boolean(state?.signedIn), plan };
+    },
+    loginCommand: async () => {
+      if (agent.id === "antigravity") {
+        const bin = await engineBin(antigravityBinary, "agy");
+        return path.isAbsolute(bin) ? `${LOGIN_ENV} ${shellQuote(bin)}` : null;
+      }
+      const login = SETUP_AGENTS.find((item) => item.id === agent.id)?.login;
+      const bin = engineProviders.binary(agent.id);
+      if (!login || !bin) return null;
+      const [, ...args] = login.split(/\s+/);
+      return `${LOGIN_ENV} ${shellQuote(bin)} ${args.map(shellQuote).join(" ")}`.trim();
+    },
+  });
+
+  const claude = {
+    multi: true,
+    list: async () => {
+      const accounts = [MAIN_ACCOUNT];
+      for (const account of claudeAccounts.list()) {
+        if (!account.router) accounts.push({ id: account.id, name: account.name });
+      }
+      return accounts;
+    },
+    connected: async (id) => {
+      const state = await claudeAccounts.inspect(id === "main" ? null : id);
+      return { connected: state.connected, plan: state.plan };
+    },
+    loginCommand: async (id) => {
+      const bin = shellQuote(await engineBin(claudeBinary, "claude"));
+      const dir = id === "main" ? "-u CLAUDE_CONFIG_DIR" : `CLAUDE_CONFIG_DIR=${shellQuote(claudeAccounts.directory(id))}`;
+      return `${LOGIN_ENV} env ${CLAUDE_UNSET} ${dir} ${bin} auth login --claudeai`;
+    },
+    add: (name) => claudeAccounts.add(name),
+    remove: async (id) => {
+      await claudeAccounts.remove(id, store.all());
+      await providerState.remove(`claude-account:${id}`);
+    },
+  };
+
+  const codex = {
+    multi: true,
+    list: async () => [MAIN_ACCOUNT, ...codexAccounts.list().map(({ id, name }) => ({ id, name }))],
+    connected: async (id) => {
+      if (id !== "main") {
+        const state = await codexAccounts.inspect(id);
+        return { connected: state.connected, plan: state.plan || null };
+      }
+      const text = await codexLoginOutput(await engineBin(codexBinary, "codex"));
+      const connected = parseCodexLoginStatus(text).connected;
+      if (!connected) return { connected, plan: null };
+      const plan = providerState.get("codex")?.plan || await readCodexHomePlan(path.join(os.homedir(), ".codex")).catch(() => null);
+      return { connected, plan };
+    },
+    loginCommand: async (id) => {
+      const bin = shellQuote(await engineBin(codexBinary, "codex"));
+      const home = id === "main" ? "env -u CODEX_HOME" : `CODEX_HOME=${shellQuote(codexAccounts.homeFor(id))}`;
+      return `${LOGIN_ENV} ${home} ${bin} login --device-auth`;
+    },
+    add: (name) => codexAccounts.add(name),
+    remove: (id) => codexAccounts.remove(id, store.all()),
+  };
+
+  const adapters = {};
+  for (const agent of SETUP_AGENTS) {
+    if (agent.id !== "claude" && agent.id !== "codex") adapters[agent.id] = singleAccount(agent);
+  }
+  adapters.claude = claude;
+  adapters.codex = codex;
+  return adapters;
+}

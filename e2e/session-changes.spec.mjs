@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { startIsolatedNoyau } from "./isolated-noyau.mjs";
+import { shotPath } from "./helpers/shots.mjs";
 
 test.describe.configure({ mode: "serial" });
 
@@ -51,6 +52,6 @@ for (const width of [1280, 390]) for (const theme of ["dark", "light"]) test(`li
     if (theme === "light") await expect(page.locator(".pw-head button.ghost").first()).toHaveCSS("border-radius", "5px");
     expect(await auditUi(page, { scope: ".pw-head", ignore: theme === "light" ? ["button.ghost"] : [] })).toEqual([]);
     expect(await auditUi(page, { scope: ".pw-tabs" })).toEqual([]);
-    await page.screenshot({ path: `.data/e2e-results/session-changes-${width}-${theme}.png` });
+    await page.screenshot({ path: shotPath(`session-changes-${width}-${theme}.png`) });
   } finally { await context.close(); await server.stop(); }
 });

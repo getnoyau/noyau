@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ClaudeQuotaService } from "../server/claude-quota.js";
+import { ClaudeQuotaService } from "../apps/server/claude-quota.js";
 
 test("Claude 429 does not fabricate an exhausted quota", async () => {
   let saved = null;

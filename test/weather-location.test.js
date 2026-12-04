@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { requestWeatherLocation, silentWeatherPosition, weatherLocationGranted } from "../src/weather-location.js";
+import { requestWeatherLocation, silentWeatherPosition, weatherLocationGranted } from "../apps/web/src/weather-location.js";
 
 const storage = () => { const map = new Map(); return { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => map.set(k, v), removeItem: (k) => map.delete(k) }; };
 const geo = (ok = true) => { const calls = { count: 0 }; return { calls, getCurrentPosition: (resolve, reject) => { calls.count += 1; if (ok) resolve({ coords: { latitude: 48.8, longitude: 2.3 } }); else reject(new Error("denied")); } }; };

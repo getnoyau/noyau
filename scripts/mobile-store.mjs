@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Profil « store » des apps natives (App Store, Play) : sans adresse de serveur intégrée ni position en arrière-plan.
+// "Store" profile of the native apps (App Store, Play): no built-in server address and no background location.
 
-// Sans serveur intégré, la WebView charge l'interface embarquée : jamais l'adresse d'exemple du capacitor.config.json suivi.
+// Without a built-in server, the WebView loads the embedded UI: never the sample address from the tracked capacitor.config.json.
 export function bundledServerConfig(config) {
   const server = { ...(config.server || {}) };
   delete server.url;
@@ -13,24 +13,24 @@ export function bundledServerConfig(config) {
 const BACKGROUND_MODES = /\n\t<key>UIBackgroundModes<\/key>\n\t<array>[\s\S]*?<\/array>/;
 const LOCATION_MODE = "\n\t<key>UIBackgroundModes</key>\n\t<array>\n\t\t<string>location</string>\n\t</array>";
 
-// App Review 2.5.4 : la position en arrière-plan n'est admise que pour un usage de localisation. Gardée pour les builds d'instance.
+// App Review 2.5.4: background location is only allowed for a location use case. Kept for instance builds.
 export function iosInfoPlistProfile(plist, { store }) {
   const without = plist.replace(BACKGROUND_MODES, "");
   return store ? without : without.replace(/\n<\/dict>\n<\/plist>\s*$/, `${LOCATION_MODE}\n</dict>\n</plist>\n`);
 }
 
-// native-profile.json, lu par NoyauLiveUi : l'interface téléchargée du serveur connaît ainsi le profil du binaire
-// (règles des stores, Noyau Connect, fiche App Store) au lieu de le figer au build.
+// native-profile.json, read by NoyauLiveUi: the UI downloaded from the server thus knows the binary's profile
+// (store rules, Noyau Connect, App Store listing) instead of freezing it at build time.
 export function nativeProfile({ store, noyauHome, iosAppId }) {
   const profile = { store: Boolean(store), noyauHome: Boolean(store || noyauHome) };
   if (store && /^\d{6,12}$/.test(String(iosAppId || ""))) profile.iosAppId = String(iosAppId);
   return profile;
 }
 
-// Logo de l'écran de lancement : le mark de l'icône sans sa tuile, recadré sur le dessin (viewBox 88 88 336 336).
+// Launch screen logo: the icon mark without its tile, cropped to the drawing (viewBox 88 88 336 336).
 export function launchMarkSvg(iconSvg) {
   return iconSvg.replace(/<rect[^>]*\/>/, "").replace(/viewBox="[^"]*"/, 'viewBox="88 88 336 336"').replace(/ width="\d+" height="\d+"/, ' width="336" height="336"');
 }
 
-// Splash.imageset : 56 pt aux échelles 1x, 2x, 3x, posé par LaunchScreen.storyboard sur le fond #0a0d0c.
+// Splash.imageset: 56 pt at 1x, 2x, 3x scales, placed by LaunchScreen.storyboard on the #0a0d0c background.
 export const LAUNCH_MARK_SIZES = [["1x", 56], ["2x", 112], ["3x", 168]];

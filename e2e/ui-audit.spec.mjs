@@ -2,8 +2,8 @@
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 
-// L'audit d'ergonomie repère bien les défauts qu'on lui reproche de laisser passer.
-test("l'audit signale bouton brut, rangée inégale, texte qui déborde, chargement brut et cartes inégales", async ({ page }) => {
+// The ergonomics audit catches the defects it is accused of missing.
+test("the audit flags raw button, uneven row, overflowing text, raw loading and uneven cards", async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 700 });
   await page.setContent(`<style>body{font-family:Inter,sans-serif;background:#111;color:#eee} .s{background:#222;color:#eee;border:1px solid #444;border-radius:8px;font:inherit}</style>
     <div id="raw"><button>Save</button></div>

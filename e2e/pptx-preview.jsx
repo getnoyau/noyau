@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { createRoot } from "react-dom/client";
-import { PptxPreview } from "../src/pptx-preview.jsx";
+import { PptxPreview } from "../apps/web/src/pptx-preview.jsx";
 
 // One slide with a column chart: pptx-preview draws it with echarts.
 const root = createRoot(document.getElementById("root"));

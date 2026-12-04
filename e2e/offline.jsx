@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Banc d'essai du mode hors ligne : vrai client (IndexedDB, file, fusion) et vraie pastille ; le serveur est simulé
-// par page.route dans e2e/offline.spec.mjs, la coupure par context.setOffline.
+// Offline mode bench: real client (IndexedDB, queue, merge) and real badge; the server is simulated
+// by page.route in e2e/offline.spec.mjs, the cut-off by context.setOffline.
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { createOfflineClient } from "../src/offline/offline-client.js";
-import { SyncStatus, setSyncClient } from "../src/offline/sync-status.jsx";
-import { tr } from "../src/i18n.js";
-import "../src/styles.css";
-import "../src/design/theme-neutral.css";
-import "../src/design/theme-light.css";
-import "../src/design/themes.css";
-import "../src/design/tokens.css";
-import "../src/design/shell.css";
+import { createOfflineClient } from "../apps/web/src/offline/offline-client.js";
+import { SyncStatus, setSyncClient } from "../apps/web/src/offline/sync-status.jsx";
+import { tr } from "../apps/web/src/i18n.js";
+import "../apps/web/src/styles.css";
+import "../apps/web/src/design/theme-neutral.css";
+import "../apps/web/src/design/theme-light.css";
+import "../apps/web/src/design/themes.css";
+import "../apps/web/src/design/tokens.css";
+import "../apps/web/src/design/shell.css";
 
 const params = new URLSearchParams(location.search);
 if (params.get("theme") === "light") document.documentElement.dataset.theme = "light";

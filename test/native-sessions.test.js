@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { NativeSessions, importLaunch, promptTitle, usedSessionKeys } from "../server/native-sessions.js";
+import { NativeSessions, importLaunch, promptTitle, usedSessionKeys } from "../apps/server/native-sessions.js";
 
 const ids = { claude: "11111111-1111-4111-8111-111111111111", sdk: "22222222-2222-4222-8222-222222222222", codex: "33333333-3333-7333-8333-333333333333", exec: "44444444-4444-7444-8444-444444444444", old: "55555555-5555-4555-8555-555555555555" };
 const lines = (...items) => `${items.map((item) => JSON.stringify(item)).join("\n")}\n`;
@@ -73,12 +73,12 @@ test("import launch: Claude by session and transcript, Codex by thread, Pi by se
   assert.deepEqual([by.codex.assistant, by.codex.threadId, by.codex.agentSessionId], ["codex", ids.codex, undefined]);
   assert.deepEqual([by.pi.assistant, by.pi.agentSessionId.endsWith("2026-11-26_pi.jsonl")], ["pi", true]);
   assert.equal(by.claude.name, "Corrige le bouton de connexion");
-  assert.throws(() => importLaunch({ source: "autre" }), /inconnue/);
+  assert.throws(() => importLaunch({ source: "autre" }), /Unknown conversation source/);
 });
 
 test("import route resumes only a scanned conversation, for the primary profile", async () => {
   const { default: express } = await import("express");
-  const { registerNativeSessionRoutes } = await import("../server/native-session-routes.js");
+  const { registerNativeSessionRoutes } = await import("../apps/server/native-session-routes.js");
   const { home, project } = await fixture();
   const created = [];
   const app = express();
@@ -101,8 +101,8 @@ test("import route resumes only a scanned conversation, for the primary profile"
     assert.equal(list.sessions.some((row) => "file" in row), false);
     assert.equal((await fetch(`${base}/api/native-sessions`, { headers: { "x-profile": "autre" } })).status, 403);
     assert.equal((await post({ source: "codex", id: "inconnu" })).status, 404);
-    assert.match((await (await post({ source: "pi", id: "pi-session" })).json()).error, /pas installé/);
-    assert.match((await (await post({ source: "codex", id: ids.codex, projectId: "x" })).json()).error, /Projet introuvable/);
+    assert.match((await (await post({ source: "pi", id: "pi-session" })).json()).error, /is not installed/);
+    assert.match((await (await post({ source: "codex", id: ids.codex, projectId: "x" })).json()).error, /Project not found/);
     const response = await post({ source: "codex", id: ids.codex });
     assert.equal(response.status, 201);
     assert.deepEqual([created[0].assistant, created[0].threadId, created[0].cwd, created[0].profileId], ["codex", ids.codex, project, "main"]);

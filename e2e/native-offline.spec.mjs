@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect as baseExpect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
-// Application complète servie par Vite : sous forte charge, premier rendu et transitions dépassent les 5 s par défaut.
+import { shotPath } from "./helpers/shots.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
+// Full app served by Vite: under heavy load, first render and transitions exceed the default 5 s.
 const expect = baseExpect.configure({ timeout: 20_000 });
 test.slow();
 
 test.use({ serviceWorkers: "block" });
 
-// L'app native tourne sur une origine localhost (capacitor://localhost, https://localhost) ; toute autre origine
-// http(s) est prise pour le serveur lui-même depuis les mises à jour à distance (nativeServer).
+// The native app runs on a localhost origin (capacitor://localhost, https://localhost); any other
+// http(s) origin is taken for the server itself since remote updates (nativeServer).
 const openApp = (page) => page.goto(test.info().project.use.baseURL.replace("127.0.0.1", "localhost") + "/");
 
-async function mockNative(page, { cached = false, connected = false, biometric = false, slowSession = false } = {}) {
-  await page.addInitScript(({ cached, connected, biometric, slowSession }) => {
-    window.CapacitorCustomPlatform = { name: "ios" };
+async function mockNative(page, { cached = false, connected = false, biometric = false, slowSession = false, platform = "ios" } = {}) {
+  await page.addInitScript(({ cached, connected, biometric, slowSession, platform }) => {
+    window.CapacitorCustomPlatform = { name: platform };
     const headers = {
       BiometricVault: ["status", "enroll", "unlock", "clear"], CapacitorHttp: ["request"], Network: ["addListener", "removeListener", "getStatus"], App: ["addListener", "removeListener"],
       LocalNotifications: ["addListener", "removeListener", "checkPermissions", "getPending", "cancel", "schedule"],
@@ -50,7 +52,7 @@ async function mockNative(page, { cached = false, connected = false, biometric =
       open.onupgradeneeded = () => open.result.createObjectStore("kv");
       open.onsuccess = () => { const tx = open.result.transaction("kv", "readwrite"); tx.objectStore("kv").put(contributions, `${origin}:owner|snap|plugins:contributions`); tx.oncomplete = () => open.result.close(); };
     }
-  }, { cached, connected, biometric, slowSession });
+  }, { cached, connected, biometric, slowSession, platform });
   await page.route("**/native-home.json", (route) => route.fulfill({ json: { homeUrl: "https://home.example:4242", hasCertificate: true } }));
   await page.route("https://home.example:4242/**", (route) => {
     if (!biometric) return route.abort("internetdisconnected");
@@ -85,7 +87,7 @@ test("saved tasks and offline plugin pages survive offline reload without losing
   await expect(page.getByText(/Hors ligne · dernière synchro \d{2}:\d{2}/)).toBeVisible();
   await tile(page, "todos").click(); await page.getByRole("button", { name: /Toutes les tâches/ }).click();
   await expect(page.getByText("Tâche sauvegardée localement").first()).toBeVisible();
-  // Tâches modifiables hors ligne : l'ajout reste affiché, part dans la file et survit au rechargement.
+  // Tasks editable offline: the addition stays displayed, goes into the queue and survives a reload.
   await expect(page.locator("form.todo-add select")).toHaveCount(0);
   await page.locator("form.todo-add input").fill("Tâche ajoutée hors ligne"); await page.locator("form.todo-add").getByRole("button", { name: "Ajouter" }).click();
   await expect(page.getByText("Tâche ajoutée hors ligne").first()).toBeVisible(); await expect(page.locator(".todo-app .error, .todo-error")).toHaveCount(0);
@@ -122,13 +124,13 @@ test("offline home lists recent notes and pending changes, unsent edits of the f
   await expect(page.locator(".ny-offline-pending-row")).toHaveCount(3); await page.getByRole("button", { name: "Tout afficher (4)" }).click();
   await expect(page.locator(".ny-offline-pending-row")).toHaveCount(4); await expect(page.getByText("Article ajouté à la liste")).toBeVisible();
   await page.getByRole("button", { name: "Réessayer la connexion" }).click();
-  await expect(page.getByText("Noyau ne répond pas encore. Vérifiez le Wi-Fi ou WireGuard.")).toBeVisible(); expect(dialogs).toEqual([]);
+  await expect(page.getByText("Noyau ne répond pas encore. Vérifiez votre connexion réseau.")).toBeVisible(); expect(dialogs).toEqual([]);
 });
 
 
 test("signed-in iPhone whose session the server refuses goes to sign-in, not the offline home", async ({ page }) => {
   await page.setViewportSize({ width: 393, height: 852 }); await mockNative(page, { cached: true, connected: true });
-  await page.addInitScript(() => localStorage.setItem("noyau:signed-in", "1"));
+  await seedStorage(page, { lang: null, local: { "noyau:signed-in": "1" } });
   await openApp(page);
   await expect(page.getByRole("heading", { name: "Connexion" })).toBeVisible();
   await expect(home(page)).toHaveCount(0);
@@ -139,7 +141,7 @@ test("offline home keeps its main action on screen without scrolling", async ({ 
   await openApp(page); await expect(home(page)).toBeVisible();
   const box = await page.getByRole("button", { name: "Réessayer la connexion" }).boundingBox();
   expect(box.y + box.height).toBeLessThanOrEqual(844);
-  await page.screenshot({ path: ".data/e2e-results/offline-home-390.png" });
+  await page.screenshot({ path: shotPath("offline-home-390.png") });
 });
 
 test("iPhone uses native pinned read to detect reachable server and open login", async ({ page }) => {
@@ -163,7 +165,39 @@ test("after first native profile login Face ID enrollment is offered without sav
 
 
 test("native startup waits for session instead of flashing the offline home", async ({ page }) => {
-  await page.setViewportSize({ width: 393, height: 852 }); await mockNative(page, { cached: true, connected: true, slowSession: true }); await openApp(page);
+  await page.setViewportSize({ width: 393, height: 852 });
+  await mockNative(page, { cached: true, connected: true, slowSession: true });
+  await openApp(page);
   await expect(page.getByRole("heading", { name: "Sur cet appareil" })).toHaveCount(0);
-  await page.waitForTimeout(500); await expect(page.getByRole("heading", { name: "Sur cet appareil" })).toHaveCount(0);
+  // Observe the delayed session for an offline-home flash.
+  const NO_FLASH_WINDOW_MS = 500;
+  await page.waitForTimeout(NO_FLASH_WINDOW_MS);
+  await expect(page.getByRole("heading", { name: "Sur cet appareil" })).toHaveCount(0);
 });
+
+for (const [platform, width, button] of [["ios", 390, "Voir WireGuard dans l’App Store"], ["android", 1280, "Ouvrir WireGuard"]]) {
+  test(`offline WireGuard shortcut requires explicit server configuration on ${platform}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await mockNative(page, { cached: true, platform });
+    await openApp(page);
+    const shortcut = page.getByRole("button", { name: button });
+    await expect(home(page)).toBeVisible();
+    await expect(shortcut).toHaveCount(0);
+    await page.getByRole("button", { name: /Réglages de connexion|Paramètres de connexion/ }).click();
+    await page.getByRole("button", { name: "Options de connexion" }).click();
+    const wireGuard = page.getByRole("checkbox", { name: "J’utilise WireGuard pour accéder à ce serveur" });
+    await expect(wireGuard).not.toBeChecked();
+    await wireGuard.check();
+    await page.screenshot({ path: shotPath(`wireguard-settings-${platform}.png`) });
+    expect(await auditUi(page, { scope: ".native-welcome__vpn", ignore: ["input[type=checkbox]"] })).toEqual([]);
+    await page.getByRole("button", { name: "Utiliser cette adresse" }).click();
+    await page.getByRole("button", { name: "Continuer hors ligne" }).click();
+    await expect(shortcut).toBeVisible();
+    await page.reload();
+    await expect(shortcut).toBeVisible();
+    await page.evaluate(() => localStorage.setItem("noyau:wireguard-server", "https://another.example"));
+    await page.reload();
+    await expect(home(page)).toBeVisible();
+    await expect(shortcut).toHaveCount(0);
+  });
+}

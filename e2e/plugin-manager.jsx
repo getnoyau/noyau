@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React from "react";
 import { createRoot } from "react-dom/client";
-import PluginManager from "../src/plugin-manager.jsx";
-import { moduleEnabled, setModules, useModules } from "../src/app-modules.js";
-import { permissionInfo } from "../shared/plugin-manifest.js";
-import "../src/styles.css";
-import "../src/design/theme-neutral.css";
-import "../src/design/theme-light.css";
-import "../src/design/themes.css";
-import "../src/design/tokens.css";
-import "../src/design/shell.css";
-import "../src/design/settings.css";
-import "../src/admin-center.css";
-import "../src/design/touch.css";
+import PluginManager from "../apps/web/src/plugins/manager.jsx";
+import { moduleEnabled, setModules, useModules } from "../apps/web/src/app-modules.js";
+import { permissionInfo } from "../packages/shared/plugin-manifest.js";
+import "../apps/web/src/styles.css";
+import "../apps/web/src/design/theme-neutral.css";
+import "../apps/web/src/design/theme-light.css";
+import "../apps/web/src/design/themes.css";
+import "../apps/web/src/design/tokens.css";
+import "../apps/web/src/design/shell.css";
+import "../apps/web/src/design/settings.css";
+import "../apps/web/src/admin-center.css";
+import "../apps/web/src/design/touch.css";
 
-// Serveur simulé : les trois plugins intégrés, Calendrier actif, Courses et Budget coupés (nouvelle installation).
+// Simulated server: the three built-in plugins, Calendrier on, Courses and Budget off (fresh install).
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="5" width="18" height="16" rx="2"/></svg>';
 const plugin = (id, name, module, permissions, enabled) => ({ id, name, module, version: "1.0.0", description: `${name} pour Atlas.`, author: { name: "Noyau" }, license: "AGPL-3.0-only", icon: svg, kind: "bundled", verified: true, featured: false, installed: true, enabled, availability: "members", compatible: true, noyau: ">=0.228.0", permissions: permissions.map(permissionInfo) });
 let plugins = [

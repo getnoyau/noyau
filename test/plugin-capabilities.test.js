@@ -4,15 +4,15 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { validateManifest } from "../shared/plugin-manifest.js";
-import { FRAME_DOCUMENT_CSP, PluginService } from "../server/plugin-service.js";
-import { TEXT_REPLY_MAX, textReply } from "../server/plugin-routes.js";
-import { coreBridge, downloadContent, downloadName, navigationTarget, openTarget, pluginRequestPath, reminderSet, shareRequest, shareTextRequest } from "../src/plugin-bridge.js";
-import { createOfflineClient } from "../src/offline/offline-client.js";
-import { memoryStorage } from "../src/offline/sync-engine.js";
+import { validateManifest } from "../packages/shared/plugin-manifest.js";
+import { FRAME_DOCUMENT_CSP, PluginService } from "../apps/server/plugins/service.js";
+import { TEXT_REPLY_MAX, textReply } from "../apps/server/plugins/routes.js";
+import { coreBridge, downloadContent, downloadName, navigationTarget, openTarget, pluginRequestPath, reminderSet, shareRequest, shareTextRequest } from "../apps/web/src/plugins/bridge.js";
+import { createOfflineClient } from "../apps/web/src/offline/offline-client.js";
+import { memoryStorage } from "../apps/web/src/offline/sync-engine.js";
 
 const repoPlugins = path.resolve(import.meta.dirname, "..", "plugins");
-const example = path.resolve(import.meta.dirname, "..", "plugin-examples", "hello");
+const example = path.resolve(import.meta.dirname, "..", "examples", "plugins", "hello");
 const temps = [];
 const tempDir = async (prefix) => { const dir = await fs.mkdtemp(path.join(os.tmpdir(), prefix)); temps.push(dir); return dir; };
 test.after(() => Promise.all(temps.map((dir) => fs.rm(dir, { recursive: true, force: true }))));
@@ -114,7 +114,7 @@ test("frame bridge: core calls need the matching permission and go through api()
   assert.deepEqual(await coreBridge(reader, { op: "todos.list" }, api), { todos: [{ id: "t" }], folders: [], offline: false });
   await assert.rejects(coreBridge(reader, { op: "todos.create", args: { text: "x" } }, api), /todos:write/);
   await assert.rejects(coreBridge(reader, { op: "projects.list" }, api), /projects:read/);
-  await assert.rejects(coreBridge(reader, { op: "notes.list" }, api), /inconnu/);
+  await assert.rejects(coreBridge(reader, { op: "notes.list" }, api), /Unknown Noyau call/);
   const writer = { id: "agenda", permissions: ["todos:write", "projects:read"] };
   assert.deepEqual(await coreBridge(writer, { op: "todos.update", args: { id: "a/b", dueDate: "2026-12-03", projectId: "other", evil: 1 } }, api), { todo: { id: "t" }, queued: true });
   assert.deepEqual(calls.at(-1), ["/api/todos/a%2Fb", "PATCH", { dueDate: "2026-12-03" }]);
@@ -124,12 +124,12 @@ test("frame bridge: core calls need the matching permission and go through api()
 test("frame bridge: requests stay on the plugin's own routes, navigation on known screens", () => {
   assert.deepEqual(pluginRequestPath("agenda", { path: "/events?from=1" }), { path: "/api/plugins/agenda/routes/events?from=1", method: "GET" });
   assert.equal(pluginRequestPath("agenda", { path: "/x", method: "post" }).method, "POST");
-  for (const bad of ["events", "//evil", "/../../todos", "/a/%2e%2e/b", "/a%2fb", "/a\\b"]) assert.throws(() => pluginRequestPath("agenda", { path: bad }), /Chemin invalide/, bad);
-  assert.throws(() => pluginRequestPath("agenda", { path: "/x", method: "TRACE" }), /Méthode/);
+  for (const bad of ["events", "//evil", "/../../todos", "/a/%2e%2e/b", "/a%2fb", "/a\\b"]) assert.throws(() => pluginRequestPath("agenda", { path: bad }), /Invalid path/, bad);
+  assert.throws(() => pluginRequestPath("agenda", { path: "/x", method: "TRACE" }), /Invalid method/);
   assert.equal(navigationTarget("agenda", { view: "todos" }), "todos");
   assert.equal(navigationTarget("agenda", { view: "plugin:agenda/settings" }), "plugin:agenda/settings");
-  assert.throws(() => navigationTarget("agenda", { view: "plugin:other/home" }), /inconnu/);
-  assert.throws(() => navigationTarget("agenda", { view: "admin" }), /inconnu/);
+  assert.throws(() => navigationTarget("agenda", { view: "plugin:other/home" }), /Unknown screen/);
+  assert.throws(() => navigationTarget("agenda", { view: "admin" }), /Unknown screen/);
 });
 
 test("frame bridge: any plugin may open the share dialog, only with the sharing permission", () => {
@@ -178,9 +178,9 @@ test("noyau:open: https on the plugin's hosts after normalisation; network:* onl
 
 test("noyau:shareText: plain text, 10 000 characters at most", () => {
   assert.deepEqual(shareTextRequest({ id: "list", name: "Liste" }, { text: "- pain\n- lait" }), { title: "Liste", text: "- pain\n- lait" });
-  assert.throws(() => shareTextRequest({ id: "list" }, { text: "x".repeat(10_001) }), /trop long/);
-  assert.throws(() => shareTextRequest({ id: "list" }, { text: "  " }), /vide/);
-  assert.throws(() => shareTextRequest({ id: "list" }, { text: { toString: () => "x" } }), /vide/);
+  assert.throws(() => shareTextRequest({ id: "list" }, { text: "x".repeat(10_001) }), /Text too long/);
+  assert.throws(() => shareTextRequest({ id: "list" }, { text: "  " }), /Empty text/);
+  assert.throws(() => shareTextRequest({ id: "list" }, { text: { toString: () => "x" } }), /Empty text/);
 });
 
 test("noyau:download with content: the text types of plugin routes, 1 MB, a safe name", async () => {
@@ -189,10 +189,10 @@ test("noyau:download with content: the text types of plugin routes, 1 MB, a safe
   assert.equal(file.blob.type, "text/calendar;charset=utf-8");
   assert.equal(await file.blob.text(), "BEGIN:VCALENDAR");
   assert.equal(downloadContent("menus", { content: "a" }).filename, "menus.txt");
-  assert.throws(() => downloadContent("menus", { content: "<b>", mimeType: "text/html" }), /refusé/);
-  assert.throws(() => downloadContent("menus", { content: "x", mimeType: "image/svg+xml" }), /refusé/);
-  assert.throws(() => downloadContent("menus", { content: "é".repeat(600 * 1024) }), /1 Mo/);
-  assert.throws(() => downloadContent("menus", { content: 42 }), /invalide/);
+  assert.throws(() => downloadContent("menus", { content: "<b>", mimeType: "text/html" }), /File type refused/);
+  assert.throws(() => downloadContent("menus", { content: "x", mimeType: "image/svg+xml" }), /File type refused/);
+  assert.throws(() => downloadContent("menus", { content: "é".repeat(600 * 1024) }), /1 MB/);
+  assert.throws(() => downloadContent("menus", { content: 42 }), /Invalid content/);
 });
 
 test("noyau:reminders: notifications permission, 64 at most, bounded text, future dates within a year", () => {
@@ -206,7 +206,7 @@ test("noyau:reminders: notifications permission, 64 at most, bounded text, futur
   const one = (patch) => ({ reminders: [{ id: "a", title: "T", at, ...patch }] });
   for (const patch of [{ title: "" }, { title: "x".repeat(81) }, { body: "x".repeat(241) }, { at: "2026-12-02T08:00:00Z" }, { at: "2027-12-04T08:00:00Z" }, { at: "demain" }, { id: "../x" }, { id: "" }, { view: "other" }])
     assert.throws(() => reminderSet(plugin, one(patch), now), Error, JSON.stringify(patch));
-  assert.throws(() => reminderSet(plugin, { reminders: [{ id: "a", title: "T", at }, { id: "a", title: "U", at }] }, now), /Identifiant/);
+  assert.throws(() => reminderSet(plugin, { reminders: [{ id: "a", title: "T", at }, { id: "a", title: "U", at }] }, now), /Invalid reminder id/);
   assert.throws(() => reminderSet(plugin, { reminders: Array.from({ length: 65 }, (_, index) => ({ id: `r${index}`, title: "T", at })) }, now), /64/);
-  assert.throws(() => reminderSet(plugin, { reminders: "a" }, now), /Liste/);
+  assert.throws(() => reminderSet(plugin, { reminders: "a" }, now), /A list of reminders is expected/);
 });

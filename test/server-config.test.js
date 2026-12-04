@@ -5,28 +5,28 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import express from "express";
-import { hostFromMigration, migrateListenHost, parseServerValue, readServerConfig, writeServerConfig, resolveServerConfig, suggestPort } from "../server/server-config.js";
-import { runConfig } from "../server/cli-config.js";
-import { registerServerConfigRoutes } from "../server/server-config-routes.js";
-import { render as renderSystemd } from "../server/platform/service-systemd.js";
-import { render as renderLaunchd } from "../server/platform/service-launchd.js";
+import { hostFromMigration, migrateListenHost, parseServerValue, readServerConfig, writeServerConfig, resolveServerConfig, suggestPort } from "../apps/server/server-config.js";
+import { runConfig } from "../apps/server/cli-config.js";
+import { registerServerConfigRoutes } from "../apps/server/server-config-routes.js";
+import { render as renderSystemd } from "../apps/server/platform/service-systemd.js";
+import { render as renderLaunchd } from "../apps/server/platform/service-launchd.js";
 
 const tmp = () => fs.mkdtemp(path.join(os.tmpdir(), "noyau-server-config-"));
 const noService = { service: { kind: "systemd", status: async () => ({ installed: false }) } };
 
-test("parseServerValue valide ports, adresse, URL et booléens", () => {
+test("parseServerValue validates ports, address, URL and booleans", () => {
   assert.equal(parseServerValue("https-port", "8443"), 8443);
-  assert.throws(() => parseServerValue("port", "70000"), /entier/);
-  assert.throws(() => parseServerValue("port", "abc"), /entier/);
+  assert.throws(() => parseServerValue("port", "70000"), /port must be an integer/);
+  assert.throws(() => parseServerValue("port", "abc"), /port must be an integer/);
   assert.equal(parseServerValue("host", "127.0.0.1"), "127.0.0.1");
   assert.equal(parseServerValue("behind-proxy", "oui"), true);
   assert.equal(parseServerValue("behindProxy", "false"), false);
   assert.equal(parseServerValue("public-url", "https://noyau.example.com/"), "https://noyau.example.com");
   assert.throws(() => parseServerValue("public-url", "ftp://x"), /https/);
-  assert.throws(() => parseServerValue("couleur", "bleu"), /inconnu/);
+  assert.throws(() => parseServerValue("couleur", "bleu"), /Unknown setting/);
 });
 
-test("priorité : variable d'environnement > server.json > défaut ; proxy écoute sur 127.0.0.1", async () => {
+test("priority: environment variable > server.json > default; proxy listens on 127.0.0.1", async () => {
   const dir = await tmp();
   await writeServerConfig(dir, { port: 8080, behindProxy: true });
   const file = await readServerConfig(dir);
@@ -46,22 +46,22 @@ test("priorité : variable d'environnement > server.json > défaut ; proxy écou
   assert.equal((await fs.stat(path.join(dir, "server.json"))).mode & 0o777, 0o600);
 });
 
-test("suggestPort saute les ports pris et réservés", async () => {
+test("suggestPort skips taken and reserved ports", async () => {
   const busy = new Set([8081, 8082]);
   assert.equal(await suggestPort(8081, { skip: [8083], isFree: async (port) => !busy.has(port) }), 8084);
   assert.equal(await suggestPort(1, { tries: 3, isFree: async () => false }), null);
 });
 
-test("noyau config set : port pris → port libre proposé, rien n'est écrit", async () => {
+test("noyau config set: taken port → free port suggested, nothing written", async () => {
   const dir = await tmp();
   const lines = [];
   const code = await runConfig({ args: ["set", "port", "8080"], dataDir: dir, implementation: noService, env: {}, log: (line) => lines.push(line), isFree: async (port) => port !== 8080 });
   assert.equal(code, 1);
-  assert.match(lines.join("\n"), /8080 est déjà utilisé.*noyau config set port 8081/);
+  assert.match(lines.join("\n"), /8080 is already in use.*noyau config set port 8081/);
   assert.deepEqual(await readServerConfig(dir), {});
 });
 
-test("noyau config set : écrit server.json puis relance le service installé", async () => {
+test("noyau config set: writes server.json then restarts the installed service", async () => {
   const dir = await tmp();
   const unit = path.join(dir, "noyau.service");
   await fs.writeFile(unit, "[Service]\nExecStart=node noyau.mjs start\n");
@@ -78,11 +78,11 @@ test("noyau config set : écrit server.json puis relance le service installé", 
   assert.equal(restarted.length, 1);
 });
 
-test("noyau config signale une variable d'environnement qui l'emporte", async () => {
+test("noyau config flags an environment variable that wins", async () => {
   const dir = await tmp();
   const lines = [];
   await runConfig({ args: ["set", "host", "127.0.0.1"], dataDir: dir, implementation: noService, env: { HOST: "0.0.0.0" }, log: (line) => lines.push(line) });
-  assert.match(lines.join("\n"), /variable HOST l'emporte/);
+  assert.match(lines.join("\n"), /HOST takes precedence/);
 });
 
 async function serve(t, { admin = true, isFree = async () => true } = {}) {
@@ -97,18 +97,18 @@ async function serve(t, { admin = true, isFree = async () => true } = {}) {
   return { dir, base };
 }
 
-test("/api/server-config : réservé à l'admin", async (t) => {
+test("/api/server-config: admin only", async (t) => {
   const { base } = await serve(t, { admin: false });
   assert.equal((await fetch(base)).status, 403);
   assert.equal((await fetch(base, { method: "PUT", headers: { "Content-Type": "application/json" }, body: "{}" })).status, 403);
 });
 
-test("/api/server-config : enregistre, signale le redémarrage, refuse un port pris (409) ou invalide (400)", async (t) => {
+test("/api/server-config: saves, flags the restart, refuses a taken (409) or invalid (400) port", async (t) => {
   const { dir, base } = await serve(t, { isFree: async (port) => port !== 8080 });
   const put = (body) => fetch(base, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const busy = await put({ port: "8080" });
   assert.equal(busy.status, 409);
-  assert.deepEqual(await busy.json(), { error: "Le port 8080 est déjà utilisé sur cette machine.", field: "port", suggestion: 8081 });
+  assert.deepEqual(await busy.json(), { error: "Port 8080 is already in use on this machine.", field: "port", suggestion: 8081 });
   assert.equal((await put({ port: "abc" })).status, 400);
   const ok = await put({ port: "8081", behindProxy: true, publicUrl: "https://noyau.example.com" });
   assert.equal(ok.status, 200);
@@ -120,7 +120,7 @@ test("/api/server-config : enregistre, signale le redémarrage, refuse un port p
   assert.deepEqual(await readServerConfig(dir), { port: 8081, behindProxy: true, publicUrl: "https://noyau.example.com" });
 });
 
-test("services : sans port explicite, l'unité ne fige ni PORT ni HOST", () => {
+test("services: without an explicit port, the unit pins neither PORT nor HOST", () => {
   const systemd = renderSystemd({ appDir: "/opt/noyau", dataDir: "/srv/noyau-data", home: "/home/demo" });
   assert.doesNotMatch(systemd, /PORT=|HOST=/);
   assert.match(renderSystemd({ appDir: "/opt/noyau", dataDir: "/d", port: 4300, home: "/home/demo" }), /Environment=PORT=4300/);
@@ -128,7 +128,7 @@ test("services : sans port explicite, l'unité ne fige ni PORT ni HOST", () => {
   assert.doesNotMatch(launchd, /<key>PORT<\/key>|<key>HOST<\/key>/);
 });
 
-test("server-config : HOST égal au nom de la machine (openSUSE, tcsh) n'est pas une adresse d'écoute", () => {
+test("server-config: HOST equal to the machine name (openSUSE, tcsh) is not a listen address", () => {
   const file = { host: "127.0.0.1" };
   assert.equal(resolveServerConfig({ file, env: { HOST: "opensuse-root" }, hostname: "opensuse-root" }).host, "127.0.0.1");
   assert.equal(resolveServerConfig({ env: { HOST: "pc" }, hostname: "pc.lan" }).host, "127.0.0.1");
@@ -136,7 +136,7 @@ test("server-config : HOST égal au nom de la machine (openSUSE, tcsh) n'est pas
   assert.equal(resolveServerConfig({ env: { HOST: "192.168.1.5" }, hostname: "pc" }).source.host, "env:HOST");
 });
 
-test("adresse d'écoute : 127.0.0.1 par défaut pour une nouvelle installation", async (t) => {
+test("listen address: 127.0.0.1 by default for a new install", async (t) => {
   const dir = await tmp();
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   assert.equal(resolveServerConfig({ file: {}, env: {} }).host, "127.0.0.1");
@@ -144,7 +144,7 @@ test("adresse d'écoute : 127.0.0.1 par défaut pour une nouvelle installation",
   assert.equal((await readServerConfig(dir)).host, undefined);
 });
 
-test("adresse d'écoute : une installation existante garde 0.0.0.0, écrit dans server.json", async (t) => {
+test("listen address: an existing install keeps 0.0.0.0, written to server.json", async (t) => {
   for (const marker of ["instance-id", "profiles.json", "login-sessions.json", "tls"]) {
     const dir = await tmp();
     t.after(() => fs.rm(dir, { recursive: true, force: true }));
@@ -161,7 +161,7 @@ test("adresse d'écoute : une installation existante garde 0.0.0.0, écrit dans 
   }
 });
 
-test("adresse d'écoute : migration sans effet si l'adresse est déjà choisie, fixée par variable ou derrière un proxy", async (t) => {
+test("listen address: migration has no effect if the address is already chosen, set by variable or behind a proxy", async (t) => {
   const make = async (config) => {
     const dir = await tmp();
     t.after(() => fs.rm(dir, { recursive: true, force: true }));
@@ -183,7 +183,7 @@ test("adresse d'écoute : migration sans effet si l'adresse est déjà choisie, 
   assert.equal(await migrateListenHost(opensuse, { env: { HOST: "pc" }, hostname: "pc" }), true);
 });
 
-test("noyau config get host migre d'abord une installation existante (install.sh lit stdout)", async (t) => {
+test("noyau config get host migrates an existing install first (install.sh reads stdout)", async (t) => {
   const dir = await tmp();
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   await fs.writeFile(path.join(dir, "profiles.json"), "{}");

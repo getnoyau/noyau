@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readAgentConversation, liveActivity } from '../server/agent-conversation.js';
+import { readAgentConversation, liveActivity } from '../apps/server/agent-conversation.js';
 test('history lookup is strictly bound to agent ID and reports unknown history', async () => {
  let args; const handover = { codexFile: async value => { args = value; return null; } };
  assert.deepEqual(await readAgentConversation({ assistant: 'codex', cwd: '/shared', threadId: null }, { handover }), { available: false, messages: [] });
@@ -20,13 +20,13 @@ test('switched history survives unavailable transcript and new distinct prompts'
  let handover = { codexFile: async () => null };
  assert.deepEqual((await readAgentConversation({assistant:'codex',conversationHistory:prior},{handover})).messages, prior);
  handover = { codexFile: async () => '/new' };
- const agentMap = { transcriptEntries: async () => [{role:'user',text:"Tu es Codex et tu reprends le travail d'un agent",at:3},{role:'user',text:'Troisième demande',at:4},{role:'user',text:'Quatrième demande',at:5}] };
+ const agentMap = { transcriptEntries: async () => [{role:'user',text:"Tu es Codex et tu reprends le travail d'un agent",at:3},{role:'user',text:'[noyau:resume] A fresh context.',at:3.5},{role:'user',text:'Troisième demande',at:4},{role:'user',text:'Quatrième demande',at:5}] };
  const result = await readAgentConversation({assistant:'codex',conversationHistory:prior},{handover,agentMap});
  assert.deepEqual(result.messages.map(m => m.text), ['Première demande','Deuxième demande','Troisième demande','Quatrième demande']);
 });
 
 test('messages sent while the agent works stay in the conversation, in order', async () => {
-  const { parseTranscriptLine, conversationEvents } = await import('../server/agent-map.js');
+  const { parseTranscriptLine, conversationEvents } = await import('../apps/server/transcript-events.js');
   const line = (attachment, timestamp) => JSON.stringify({ type: 'attachment', timestamp, attachment });
   const entries = [
     JSON.stringify({ type: 'user', timestamp: '2026-11-01T10:00:00Z', message: { content: 'Première demande' } }),
@@ -39,7 +39,7 @@ test('messages sent while the agent works stay in the conversation, in order', a
 });
 
 test('text written between two actions reaches the conversation as progress', async () => {
-  const { parseTranscriptLine, conversationEvents } = await import('../server/agent-map.js');
+  const { parseTranscriptLine, conversationEvents } = await import('../apps/server/transcript-events.js');
   const assistant = (text, stop_reason, timestamp) => JSON.stringify({ type: 'assistant', timestamp, message: { content: [{ type: 'text', text }], stop_reason } });
   const entries = [
     JSON.stringify({ type: 'user', timestamp: '2026-11-01T10:00:00Z', message: { content: 'Demande' } }),
@@ -53,7 +53,7 @@ test('text written between two actions reaches the conversation as progress', as
 });
 
 test('clearConversationCache and cleared metadata leave conversation empty', async () => {
-  const { clearConversationCache } = await import('../server/agent-conversation.js');
+  const { clearConversationCache } = await import('../apps/server/agent-conversation.js');
   clearConversationCache();
   clearConversationCache('/some/file');
   const metadata = {

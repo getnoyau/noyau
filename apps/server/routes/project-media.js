@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import fs from "node:fs/promises";
+import path from "node:path";
+import { createRouter } from "./router.js";
+import { SVG_SANDBOX } from "../http/headers.js";
+import { IMAGE_EXTENSIONS } from "../project-logo.js";
+import { sendConfined } from "../safe-file.js";
+import { PROJECT_PATTERN } from "../projects/project-id.js";
+
+const DEFAULT_IMAGE_PAGE_SIZE = 30;
+
+export function projectMediaRoutes({ projectImages, projectLogos, projectVisible, projects }) {
+  const router = createRouter();
+  router.get("/api/projects/:id/logo", async (request, response, next) => {
+    try {
+      const project = projects.get(request.params.id);
+      if (!project || !projectVisible(request.profile.id, request.params.id)) return response.status(404).end();
+      const file = await projectImages.logoFile(request.params.id);
+      // No logo is not an error: 204, without noise in the browser console.
+      if (!file) return response.status(204).end();
+      // Revalidated each time (304 when unchanged): a logo found in the repository changes without the project changing.
+      response.setHeader("Cache-Control", "private, no-cache");
+      response.vary("Cookie"); response.vary("Authorization");
+      if (!await projectImages.sendLogo(response, file, projectImages.logoRoots(request.params.id, file))) response.status(204).end();
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get("/api/projects/:id/images", async (request, response, next) => {
+    try {
+      if (!PROJECT_PATTERN.test(request.params.id)) throw Object.assign(new Error("Project not found."), { statusCode: 404 });
+      const project = projects.get(request.params.id);
+      if (!project || !projectVisible(request.profile.id, request.params.id)) throw Object.assign(new Error("Project not found."), { statusCode: 404 });
+      const roots = projectImages.roots(request.params.id);
+      const offset = Number(request.query.offset) || 0;
+      const limit = Number(request.query.limit) || DEFAULT_IMAGE_PAGE_SIZE;
+      const search = String(request.query.search || "");
+      const result = await projectLogos.list(roots, { offset, limit, search });
+      response.json(result);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get("/api/projects/:id/image-file", async (request, response, next) => {
+    try {
+      if (!PROJECT_PATTERN.test(request.params.id)) return response.status(404).end();
+      const project = projects.get(request.params.id);
+      if (!project || !projectVisible(request.profile.id, request.params.id)) return response.status(404).end();
+      const requestedPath = String(request.query.path || "");
+      if (!requestedPath) return response.status(400).end();
+      // realpath on both sides: a symbolic link in the repository does not lead out of the project.
+      const filePath = await fs.realpath(path.resolve(requestedPath)).catch(() => null);
+      if (!filePath) return response.status(404).end();
+      const roots = await Promise.all(projectImages.roots(request.params.id).map((root) => fs.realpath(root).catch(() => root)));
+      const isAllowed = roots.some((root) => {
+        const rel = path.relative(root, filePath);
+        return rel && !rel.startsWith("..") && !path.isAbsolute(rel);
+      });
+      if (!isAllowed) return response.status(403).end();
+      const ext = path.extname(filePath).toLowerCase();
+      if (!IMAGE_EXTENSIONS.has(ext)) return response.status(403).end();
+      // Revalidated each time (304 when unchanged): a logo found in the repository changes without the project changing.
+      response.setHeader("Cache-Control", "private, no-cache");
+      if (ext === ".svg") response.setHeader("Content-Security-Policy", SVG_SANDBOX);
+      await sendConfined(request, response, filePath, roots, { type: ext });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  return router;
+}

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React from "react";
 import { createRoot } from "react-dom/client";
-import ConnectPhone from "../src/connect-phone.jsx";
-import "../src/design/settings.css";
-import "../src/design/touch.css";
+import ConnectPhone from "../apps/web/src/connect-phone.jsx";
+import "../apps/web/src/design/settings.css";
+import "../apps/web/src/design/touch.css";
 
 // Fake /api/pairing: the test makes a phone arrive with window.phoneArrives().
 const link = { url: "https://192.168.1.8:4243", qr: "https://192.168.1.8:4243/?pin=q1w2e3r4t5y6u7i8o9p0a1s2d3f4g5h6j7k8l9z0x1c%3D" };

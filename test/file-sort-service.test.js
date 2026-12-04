@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { FileSortService } from "../server/file-sort-service.js";
+import { FileSortService } from "../apps/server/file-sort-service.js";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -30,17 +30,17 @@ test("file sort trashes with reasons, protects recent and founder files, restore
     await service.markFounder("p1", "brief-copie.pdf");
 
     await service.start("p1", { agentId: "a1" });
-    await assert.rejects(service.start("p1"), /déjà en cours/);
+    await assert.rejects(service.start("p1"), /sort is already in progress/);
     const scan = await service.scan("p1");
     assert.deepEqual(scan.find((file) => file.name === "logo-copy.png").duplicates, ["logo-final.png"]);
     assert.equal(scan.find((file) => file.name === "fresh.png").protected, true);
     assert.equal(scan.find((file) => file.name === "brief.pdf").founder, true);
 
     await assert.rejects(service.trash("p1", "fresh.png", { reason: "test" }), /48 h/);
-    await assert.rejects(service.trash("p1", "brief-copie.pdf", { reason: "doublon" }), /fondateur/);
-    await assert.rejects(service.trash("p1", "logo-v1.png", { reason: "x", duplicateOf: "logo-final.png" }), /doublon exact/);
-    await assert.rejects(service.trash("p1", "../p2/x.png", { reason: "x" }), /invalide/);
-    await assert.rejects(service.trash("p1", "logo-v1.png", {}), /Raison/);
+    await assert.rejects(service.trash("p1", "brief-copie.pdf", { reason: "doublon" }), /uploaded by the founder/);
+    await assert.rejects(service.trash("p1", "logo-v1.png", { reason: "x", duplicateOf: "logo-final.png" }), /not an exact duplicate/);
+    await assert.rejects(service.trash("p1", "../p2/x.png", { reason: "x" }), /Invalid file name/);
+    await assert.rejects(service.trash("p1", "logo-v1.png", {}), /Reason required/);
 
     await service.trash("p1", "brief-copie.pdf", { reason: "doublon exact", duplicateOf: "brief.pdf" });
     const copy = await service.trash("p1", "logo-copy.png", { reason: "doublon exact", duplicateOf: "logo-final.png" });
@@ -61,7 +61,7 @@ test("file sort trashes with reasons, protects recent and founder files, restore
 
     const forever = status.trash.find((item) => item.name === "brief-copie.pdf");
     await service.deleteForever("p1", forever.id);
-    await assert.rejects(service.deleteForever("p1", forever.id), /introuvable/);
+    await assert.rejects(service.deleteForever("p1", forever.id), /Item not found in trash/);
     assert.equal((await service.status("p1")).trash.length, 1);
     await put("tmp.txt", "XY");
     await service.trash("p1", "tmp.txt", { reason: "export temporaire" });

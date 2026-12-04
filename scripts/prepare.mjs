@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// npm « prepare » : construit l'interface pour une installation depuis git (npx github:…), où rien d'autre ne la construit.
-// Sans effet quand dist existe déjà ou que l'appelant construit lui-même (installeur, Dockerfile, noyau update).
+// npm "prepare": builds the UI for an install from git (npx github:...), where nothing else builds it.
+// No effect when dist already exists or the caller builds it itself (installer, Dockerfile, noyau update).
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";

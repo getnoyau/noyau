@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
 
-test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr")); });
+test.beforeEach(async ({ page }) => {
+  await seedStorage(page);
+});
 
-test("gestionnaire de plugins : activer, restreindre, désinstaller, réinstaller avec permissions", async ({ page }) => {
+test("plugin manager: enable, restrict, uninstall, reinstall with permissions", async ({ page }) => {
   await page.goto("/e2e/plugin-manager.html");
   const manager = page.getByTestId("plugin-manager");
   const nav = page.getByTestId("nav");
@@ -42,7 +45,7 @@ test("gestionnaire de plugins : activer, restreindre, désinstaller, réinstalle
   expect((await page.evaluate(() => window.apiCalls)).find((call) => call.url.endsWith("/install")).body).toEqual({ acceptedPermissions: ["todos:read", "projects:read"] });
 });
 
-test("gestionnaire de plugins : couper l'IA d'un plugin sans le désinstaller", async ({ page }) => {
+test("plugin manager: turn off a plugin's AI without uninstalling it", async ({ page }) => {
   await page.goto("/e2e/plugin-manager.html");
   const groceries = page.getByTestId("plugin-manager").locator('[data-plugin="noyau-groceries"]');
   await groceries.locator("summary").click();
@@ -57,7 +60,7 @@ test("gestionnaire de plugins : couper l'IA d'un plugin sans le désinstaller", 
 
 for (const theme of ["noyau", "light"]) {
   for (const width of [1280, 390]) {
-    test(`gestionnaire de plugins : audit de la fiche avec IA, ${theme} ${width}px`, async ({ page }, info) => {
+    test(`plugin manager: audit of the card with AI, ${theme} ${width}px`, async ({ page }, info) => {
       await page.setViewportSize({ width, height: width < 760 ? 844 : 900 });
       await page.goto(`/e2e/plugin-manager.html?theme=${theme}`);
       const groceries = page.getByTestId("plugin-manager").locator('[data-plugin="noyau-groceries"]');

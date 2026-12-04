@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loadBundledHome, networkLabel, probeNoyau, validateNativeServer } from "../src/native-connection.js";
+import { loadBundledHome, networkLabel, probeNoyau, validateNativeServer } from "../apps/web/src/native-connection.js";
 
 test("native server accepts HTTPS origins only, without credentials, paths or fragments", () => {
   assert.equal(validateNativeServer(" https://home.example:4242/ "), "https://home.example:4242");
   for (const value of ["http://home.example", "https://user:pass@home.example", "https://home.example/path", "https://home.example/?a=b", "https://home.example/#x", "not-a-url"]) assert.throws(() => validateNativeServer(value));
 });
 test("network status reports actual transport and does not infer VPN state", () => {
-  assert.equal(networkLabel({ connected: true, connectionType: "wifi" }), "Wi-Fi connecté");
-  assert.equal(networkLabel({ connected: true, connectionType: "cellular" }), "Réseau mobile connecté");
-  assert.equal(networkLabel({ connected: false, connectionType: "wifi" }), "Aucun réseau détecté");
-  assert.equal(networkLabel({ connected: true, connectionType: "unknown" }), "Réseau connecté");
+  assert.equal(networkLabel({ connected: true, connectionType: "wifi" }), "Wi-Fi connected");
+  assert.equal(networkLabel({ connected: true, connectionType: "cellular" }), "Mobile network connected");
+  assert.equal(networkLabel({ connected: false, connectionType: "wifi" }), "No network detected");
+  assert.equal(networkLabel({ connected: true, connectionType: "unknown" }), "Network connected");
 });
 test("home configuration is optional, origin-validated and carries only public CA metadata", async () => {
   const fingerprint = Array(32).fill("AB").join(":");

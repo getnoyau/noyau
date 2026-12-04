@@ -2,6 +2,8 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { auditUi } from "./ui-audit.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
+import { openProjectFiles } from "./helpers/open-project-files.mjs";
 
 test.use({ serviceWorkers: "block" });
 
@@ -53,7 +55,7 @@ for (const vp of VIEWPORTS) {
     for (const theme of ["noyau", "light"]) {
       await page.goto(`/?demo=1&session=demo-atlas-checkout&theme=${theme}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
       await page.locator("#main-content").waitFor({ state: "visible", timeout: 30_000 });
-      await page.waitForTimeout(500);
+      await waitForAnimations(page);
       await expectNoSeriousAxeViolations(page, `thread (${vp.name}, ${theme})`);
       expect(await auditUi(page), `auditUi thread (${vp.name}, ${theme})`).toEqual([]);
     }
@@ -75,8 +77,9 @@ for (const vp of VIEWPORTS) {
     await page.setViewportSize({ width: vp.width, height: vp.height });
     for (const theme of ["noyau", "light"]) {
       await page.goto(`/?demo=1&view=admin&theme=${theme}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
-      await page.locator(".admin-page .ny-settings-title, .admin-page h1, .admin-page h2").first().waitFor({ state: "visible", timeout: 30_000 });
-      await page.waitForTimeout(300);
+      // Phone: the common view header carries the page title (the admin's own h1 is hidden under it).
+      await page.locator(":is(.admin-page .ny-settings-title, .admin-page h1, .admin-page h2, .ny-m-viewbar h1):visible").first().waitFor({ state: "visible", timeout: 30_000 });
+      await waitForAnimations(page);
       await expectNoSeriousAxeViolations(page, `admin (${vp.name}, ${theme})`);
     }
   });
@@ -86,9 +89,9 @@ for (const vp of VIEWPORTS) {
     await page.setViewportSize({ width: vp.width, height: vp.height });
     for (const theme of ["noyau", "light"]) {
       await page.goto(`/?demo=1&session=demo-atlas-checkout&theme=${theme}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
-      await page.locator('[data-tour="files"]:visible').first().click({ timeout: 30_000 });
+      await openProjectFiles(page);
       await page.locator('[role="dialog"]').first().waitFor({ state: "visible", timeout: 30_000 });
-      await page.waitForTimeout(300);
+      await waitForAnimations(page);
       await expectNoSeriousAxeViolations(page, `files (${vp.name}, ${theme})`);
     }
   });
@@ -115,7 +118,7 @@ for (const vp of VIEWPORTS) {
     for (const theme of ["noyau", "light"]) {
       await page.goto(`/?demo=1&view=todos&theme=${theme}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
       await page.locator(".todos-page").waitFor({ state: "visible", timeout: 30_000 });
-      await page.waitForTimeout(300);
+      await waitForAnimations(page);
       await expectNoSeriousAxeViolations(page, `todos (${vp.name}, ${theme})`);
       expect(await auditUi(page), `auditUi todos (${vp.name}, ${theme})`).toEqual([]);
     }
@@ -127,7 +130,7 @@ for (const vp of VIEWPORTS) {
     for (const theme of ["noyau", "light"]) {
       await page.goto(`/?demo=1&view=shared&theme=${theme}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
       await page.locator(".nysw").waitFor({ state: "visible", timeout: 30_000 });
-      await page.waitForTimeout(300);
+      await waitForAnimations(page);
       await expectNoSeriousAxeViolations(page, `shared (${vp.name}, ${theme})`);
       expect(await auditUi(page), `auditUi shared (${vp.name}, ${theme})`).toEqual([]);
     }
@@ -139,7 +142,7 @@ for (const vp of VIEWPORTS) {
     for (const theme of ["noyau", "light"]) {
       await page.goto(`/?demo=1&view=map&theme=${theme}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
       await page.locator(".amap").waitFor({ state: "visible", timeout: 30_000 });
-      await page.waitForTimeout(300);
+      await waitForAnimations(page);
       await expectNoSeriousAxeViolations(page, `map (${vp.name}, ${theme})`);
     }
   });

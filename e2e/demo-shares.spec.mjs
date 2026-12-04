@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { PHONE_VIEWPORT } from "./helpers/devices.mjs";
+import { shotPath } from "./helpers/shots.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
 
-// Démo : la page Partages montre ce qu'on reçoit et ce qu'on partage, jamais une page vide.
+// Demo: the Partages page shows what one receives and shares, never an empty page.
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
-for (const [label, viewport] of [["bureau", { width: 1280, height: 800 }], ["téléphone", { width: 390, height: 844 }]]) {
-  test(`démo : partages remplis, ${label}`, async ({ page }) => {
-    await page.addInitScript(() => { localStorage.setItem("noyau:demo", "1"); localStorage.setItem("noyau:lang", "fr"); });
+for (const [label, viewport] of [["desktop", { width: 1280, height: 800 }], ["phone", PHONE_VIEWPORT]]) {
+  test(`demo: shares filled, ${label}`, async ({ page }) => {
+    await seedStorage(page, { demo: true });
     await page.setViewportSize(viewport);
     await page.goto("/?demo=1&view=shared");
     await expect(page.getByText("Courses", { exact: true })).toBeVisible();
     await expect(page.getByText("Voyage à Lisbonne")).toBeVisible();
-    await page.screenshot({ path: `.data/e2e-results/demo-shares-${label}-avec.png` });
+    await page.screenshot({ path: shotPath(`demo-shares-${label}-avec.png`) });
     await page.getByRole("tab", { name: /Par moi|Partagés par moi/ }).click();
     await expect(page.getByText("Plan de lancement Atlas")).toBeVisible();
-    await page.screenshot({ path: `.data/e2e-results/demo-shares-${label}-par.png` });
+    await page.screenshot({ path: shotPath(`demo-shares-${label}-par.png`) });
     expect(await auditUi(page, { scope: ".nysw" })).toEqual([]);
   });
 }

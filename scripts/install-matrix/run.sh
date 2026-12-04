@@ -68,7 +68,7 @@ cleanup() {
 trap cleanup EXIT
 
 echo "=== Export public de HEAD, deux versions (installée, puis mise à jour) ==="
-[ -z "$(git -C "$ROOT" status --porcelain -- scripts bin server src shared public package.json Dockerfile docker-compose.yml)" ] || echo "Attention : modifications non commitées ignorées (le banc installe HEAD)." >&2
+[ -z "$(git -C "$ROOT" status --porcelain -- scripts apps/server apps/runner apps/web packages package.json Dockerfile docker-compose.yml)" ] || echo "Attention : modifications non commitées ignorées (le banc installe HEAD)." >&2
 node "$ROOT/scripts/publish-public.mjs" --out "$WORK/export" --fresh | sed '/^Exclus/d'
 export GIT_AUTHOR_NAME=noyau GIT_AUTHOR_EMAIL=noyau@example.invalid GIT_COMMITTER_NAME=noyau GIT_COMMITTER_EMAIL=noyau@example.invalid
 # Throwaway release key: install.sh and the in-app update only accept signed tags, and the real key never leaves the founder's machine.
@@ -247,10 +247,10 @@ run_docker() {
     jar="$(mktemp)"
     curl -sSk -c "$jar" -H 'content-type: application/json' -H "origin: https://127.0.0.1:$port" -d "{\"code\":\"$code_setup\",\"name\":\"Alice\",\"password\":\"banc-$RANDOM$RANDOM-docker\"}" "https://127.0.0.1:$port/api/setup" | grep -q '"profile"' && echo E2E_COMPTE=ok
     rm -f "$jar"
-    doctor="$(docker exec "$id" node /app/bin/noyau.mjs doctor --data /data 2>&1)"; printf '%s\n' "$doctor"
+    doctor="$(docker exec "$id" node /app/apps/server/bin/noyau.mjs doctor --data /data 2>&1)"; printf '%s\n' "$doctor"
     printf '%s\n' "$doctor" | grep -q '✓ Serveur' && echo E2E_DOCTOR=ok
     # Ce que l'interface propose pour mettre à jour une installation Docker.
-    docker exec "$id" node -e "import('/app/server/release-update.js').then(async (m) => console.log('commande de mise à jour affichée :', (await m.installKind({ appDir: '/app', repo: 'getnoyau/noyau' })).command))"
+    docker exec "$id" node -e "import('/app/apps/server/release-update.js').then(async (m) => console.log('commande de mise à jour affichée :', (await m.installKind({ appDir: '/app', repo: 'getnoyau/noyau' })).command))"
     docker stop "$id" >/dev/null && docker rm "$id" >/dev/null; RUNNING=""
     # Les données survivent à un nouveau conteneur (volumes) : le compte existe toujours.
     id=$(docker run -d -p 127.0.0.1:5346:4242 -v "noyau-matrix-data-$ID:/data" -v "noyau-matrix-home-$ID:/home/noyau" "noyau-matrix-docker:$ID"); RUNNING="$id"
@@ -285,7 +285,7 @@ run_compose() {
     curl -sSk -H 'content-type: application/json' -H 'origin: https://127.0.0.1:5341' -d "{\"code\":\"$code_setup\",\"name\":\"Alice\",\"password\":\"banc-$RANDOM$RANDOM-compose\"}" https://127.0.0.1:5341/api/setup | grep -q '"profile"' && echo E2E_COMPTE=ok
     # Nouvelle release publiée : la commande de mise à jour annoncée doit amener la nouvelle version.
     git -C "$WORK/srv/noyau.git" update-ref refs/heads/main "$NEXT_REF^{commit}"
-    upd="$(docker compose exec -T noyau node -e "import('/app/server/release-update.js').then(async (m) => console.log((await m.installKind({ appDir: '/app', repo: 'getnoyau/noyau' })).command))")"
+    upd="$(docker compose exec -T noyau node -e "import('/app/apps/server/release-update.js').then(async (m) => console.log((await m.installKind({ appDir: '/app', repo: 'getnoyau/noyau' })).command))")"
     echo "commande de mise à jour affichée : $upd"
     sh -c "$upd" 2>&1 | tail -5
     for _ in $(seq 1 120); do curl -fsSk https://127.0.0.1:5341/version.json 2>/dev/null | grep -q "\"$NEXT\"" && break; sleep 2; done
@@ -319,7 +319,7 @@ code=$(cat ~/.noyau/data/setup-code 2>/dev/null)
 curl -sSk -H 'content-type: application/json' -H 'origin: https://127.0.0.1:4242' -d "{\"code\":\"$code\",\"name\":\"Alice\",\"password\":\"banc-$RANDOM$RANDOM-npx\"}" https://127.0.0.1:4242/api/setup | grep -q '"profile"' && echo E2E_COMPTE=ok
 curl -fsSk https://127.0.0.1:4242/ | grep -qi 'id="root"' && echo E2E_UI=ok
 app=$(dirname "$(dirname "$(readlink -f "$(ls -d ~/.npm/_npx/*/node_modules/noyau/bin/noyau.mjs | head -1)")")")
-(cd "$app" && node -e "import('./server/release-update.js').then(async (m) => console.log((await m.installKind({ appDir: process.cwd(), repo: 'getnoyau/noyau' })).command))") > /tmp/npx-update-cmd
+(cd "$app" && node -e "import('./apps/server/release-update.js').then(async (m) => console.log((await m.installKind({ appDir: process.cwd(), repo: 'getnoyau/noyau' })).command))") > /tmp/npx-update-cmd
 echo "commande de mise à jour affichée : $(cat /tmp/npx-update-cmd)"
 FLOW
   cat > "$WORK/npx-2.sh" <<'FLOW'

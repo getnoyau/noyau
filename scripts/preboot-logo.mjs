@@ -1,28 +1,28 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
-// Écrit dans index.html le logo animé du pré-démarrage (sans JS) à partir de la boucle de src/noyau-souffle.js.
-// node scripts/preboot-logo.mjs : met à jour ; --check : échoue si index.html n'est plus à jour.
+// Writes into index.html the animated pre-boot logo (no JS) from the loop in src/noyau-souffle.js.
+// node scripts/preboot-logo.mjs: updates; --check: fails if index.html is no longer up to date.
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { FADE_IN, loopSpec, souffleMarkSvg } from "../src/noyau-souffle.js";
+import { FADE_IN, loopSpec, souffleMarkSvg } from "../apps/web/src/noyau-souffle.js";
 
-const INDEX = fileURLToPath(new URL("../index.html", import.meta.url));
+const INDEX = fileURLToPath(new URL("../apps/web/index.html", import.meta.url));
 const SCOPE = ".preboot svg";
 const STYLE = /<style id="ny-preboot-logo">[\s\S]*?<\/style>/;
 const MARK = /<svg data-preboot-logo[\s\S]*?<\/svg>/;
 
-const STEP = "Démarrage…";
-// L'étape du pré-démarrage, traduite sans JS : theme-boot.js pose data-boot-lang sur la racine.
+// The pre-boot step, written in English in index.html and translated without JS: theme-boot.js sets data-boot-lang on the root.
+const STEP = "app.startingBoot";
 function stepCss() {
-  return ["en", "es", "de"].map((lang) => {
-    const text = JSON.parse(readFileSync(new URL(`../src/locales/${lang}.json`, import.meta.url), "utf8"))[STEP];
+  return ["fr", "es", "de"].map((lang) => {
+    const text = JSON.parse(readFileSync(new URL(`../apps/web/src/locales/${lang}.json`, import.meta.url), "utf8"))[STEP];
     return `:root[data-boot-lang="${lang}"] .preboot small:not(.preboot-note){font-size:0;line-height:0}:root[data-boot-lang="${lang}"] .preboot small:not(.preboot-note)::after{content:${JSON.stringify(text)};display:block;font-size:11px;line-height:14px}`;
   }).join("");
 }
 
 const kebab = (name) => name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 
-// Décalages implicites répartis comme le fait la Web Animations API.
+// Implicit delays spread like the Web Animations API does.
 function offsets(frames) {
   const out = frames.map((f, i) => f.offset ?? (i === 0 ? 0 : i === frames.length - 1 ? 1 : null));
   for (let i = 1; i < out.length; i++) {
@@ -61,7 +61,7 @@ export function prebootLogo() {
   const fade = keyframesCss(FADE_IN.keyframes);
   names.set(fade, "nyp-in");
   const keyframes = [...names].map(([body, name]) => `@keyframes ${name}{${body}}`).join("");
-  // Mouvement réduit : tout s'arrête (même spécificité, règle plus loin), sauf le cœur qui pulse.
+  // Reduced motion: everything stops (same specificity, rule further down), except the pulsing heart.
   const still = [SCOPE, ...new Set(loopSpec({ detail: true }).map((l) => `${SCOPE} ${l.sel}`))].join(",");
   const style = `<style id="ny-preboot-logo">${keyframes}${SCOPE}{animation:nyp-in ${FADE_IN.duration}ms ${FADE_IN.easing} both}${motion}`
     + `@media (prefers-reduced-motion:reduce){${still}{animation:none}${reduced}}${stepCss()}</style>`;
@@ -71,7 +71,7 @@ export function prebootLogo() {
 
 function apply(html) {
   const { style, mark } = prebootLogo();
-  if (!STYLE.test(html) || !MARK.test(html)) throw new Error("index.html : repères du logo de pré-démarrage introuvables");
+  if (!STYLE.test(html) || !MARK.test(html)) throw new Error("index.html: preboot logo markers not found");
   return html.replace(STYLE, () => style).replace(MARK, () => mark);
 }
 
@@ -79,7 +79,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const html = readFileSync(INDEX, "utf8");
   const next = apply(html);
   if (process.argv.includes("--check")) {
-    if (next !== html) { console.error("index.html : logo de pré-démarrage à régénérer (node scripts/preboot-logo.mjs)"); process.exit(1); }
+    if (next !== html) { console.error("index.html: pre-boot logo to regenerate (node scripts/preboot-logo.mjs)"); process.exit(1); }
   } else if (next !== html) writeFileSync(INDEX, next);
 }
 

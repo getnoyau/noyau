@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Texts live under stable keys ("ns.camelKey"): apps/web/src/locales/en.json holds the English source, fr/es/de the same keys translated.
+// A key missing from the current table falls back to English, then to the key itself.
+import { createMessageKey } from "../../../packages/shared/message-keys.js";
+const STORAGE_KEY = "noyau:lang";
+// Native name of each language, like the getnoyau.com picker.
+export const LANGUAGES = [
+  { id: "fr", label: "Français", locale: "fr-FR" },
+  { id: "en", label: "English", locale: "en-US" },
+  { id: "es", label: "Español", locale: "es-ES" },
+  { id: "de", label: "Deutsch", locale: "de-DE" },
+];
+const IDS = LANGUAGES.map((language) => language.id);
+// One chunk per language, preloaded from the HTML by public/theme-boot.js.
+const TABLES = {
+  en: () => import("./locales/en.json"),
+  fr: () => import("./locales/fr.json"),
+  es: () => import("./locales/es.json"),
+  de: () => import("./locales/de.json"),
+};
+// Node (unit tests) needs import attributes for JSON; the Vite dev server would pass them on to the browser, which then refuses its JS module.
+const loadTable = (language) => (globalThis.process?.versions?.node
+  ? import(/* @vite-ignore */ `./locales/${language}.json`, { with: { type: "json" } })
+  : TABLES[language]()).then((module) => module.default, () => ({}));
+
+// Language from the address (?lang=, site link), else picked on this device, else the browser's first known
+// language, else English. The public demo (data-default-lang) ignores the browser.
+export function detectLanguage(stored, preferred = [], { asked = null, fallback = null } = {}) {
+  if (IDS.includes(asked)) return asked;
+  if (IDS.includes(stored)) return stored;
+  if (IDS.includes(fallback)) return fallback;
+  for (const tag of preferred) {
+    const id = String(tag || "").toLowerCase().split("-")[0];
+    if (IDS.includes(id)) return id;
+  }
+  return "en";
+}
+
+export function currentLanguage() {
+  if (typeof window === "undefined") return "fr";
+  let stored = null;
+  try { stored = localStorage.getItem(STORAGE_KEY); } catch {}
+  const asked = new URLSearchParams(location.search).get("lang");
+  // A language picked on getnoyau.com sticks for the rest of the visit.
+  if (IDS.includes(asked) && asked !== stored) try { localStorage.setItem(STORAGE_KEY, asked); } catch {}
+  return detectLanguage(stored, navigator.languages?.length ? navigator.languages : [navigator.language], { asked, fallback: document.documentElement.dataset.defaultLang || null });
+}
+
+export const LANGUAGE = currentLanguage();
+export const LOCALE = LANGUAGES.find((language) => language.id === LANGUAGE).locale;
+if (typeof document !== "undefined") document.documentElement.lang = LANGUAGE;
+
+// Modules call tr() as they load: both tables are awaited here.
+const [EN, table] = await Promise.all([loadTable("en"), LANGUAGE === "en" ? null : loadTable(LANGUAGE)]);
+let byEnglish = null;
+// English text the server still sends or stores (dynamic messages, older data) resolves to its key.
+const englishKey = (text) => {
+  if (!byEnglish) {
+    byEnglish = new Map();
+    // Same English under several keys: the shortest one is the plain sense, the others carry a context (activeFemininePlural).
+    for (const [key, value] of Object.entries(EN)) {
+      const seen = byEnglish.get(value);
+      if (!seen || key.length < seen.length || (key.length === seen.length && key.startsWith("common."))) byEnglish.set(value, key);
+    }
+  }
+  // "Text|context" was the old disambiguated form: never show the context.
+  return byEnglish.get(text) ?? (text.includes("|") ? byEnglish.get(text.split("|")[0]) ?? text.split("|")[0] : undefined);
+};
+
+const fill = (text, values) => {
+  if (!values.length) return text;
+  // tr(key, { name }) fills {name}; tr(key, a, b) fills {0}, {1}.
+  const named = values.length === 1 && values[0] && typeof values[0] === "object" ? values[0] : null;
+  return text.replace(/\{(\w+)\}/g, (match, name) => {
+    const value = named ? named[name] : /^\d+$/.test(name) ? values[name] : undefined;
+    if (value === undefined || value === null) return named || !/^\d+$/.test(name) ? match : "";
+    return String(value);
+  });
+};
+
+export function tr(key, ...values) {
+  if (typeof key !== "string") return key;
+  if (!Object.hasOwn(EN, key)) {
+    const plain = englishKey(key);
+    // English built in code (`Access ${host}`): match a catalog template and reuse its parameters.
+    const found = plain === undefined && !values.length && /\s/.test(key) ? messageKeyOf(key) : null;
+    if (found?.params) return tr(found.messageKey, found.params);
+    key = plain ?? found?.messageKey ?? key;
+  }
+  const text = table && Object.hasOwn(table, key) ? table[key] : Object.hasOwn(EN, key) ? EN[key] : key;
+  return fill(text, values);
+}
+
+let keyOfMessage = null;
+// Key and parameters of an English message (demo API errors, same matching as the server middleware).
+export function messageKeyOf(message) {
+  keyOfMessage ||= createMessageKey(EN);
+  return keyOfMessage(message);
+}
+
+// English text of a key whatever the language: default translator of modules that take tr as a parameter.
+export function trEnglish(key, ...values) {
+  if (typeof key !== "string") return key;
+  return fill(Object.hasOwn(EN, key) ? EN[key] : key, values);
+}
+
+// Marks a key translated later through tr(variable) (label tables), so i18n-check sees it.
+export const trKey = (key) => key;
+
+// Plural rule per language: French keeps the singular for 0 and 1; English, Spanish and German only for 1.
+export function isSingular(count, language = LANGUAGE) {
+  return language === "fr" ? Math.abs(Number(count)) < 2 : Number(count) === 1;
+}
+
+export function trPlural(count, one, many) {
+  return tr(isSingular(count) ? one : many);
+}
+
+// Same, with the count in {0} and the following values in {1}, {2}… (singular then plural keys).
+export function trCount(count, one, many, ...values) {
+  return tr(isSingular(count) ? one : many, count, ...values);
+}
+
+// Texts are evaluated as modules load: switching language reloads the app.
+export function setLanguage(next) {
+  if (!IDS.includes(next) || next === LANGUAGE) return;
+  try { localStorage.setItem(STORAGE_KEY, next); } catch {}
+  // A ?lang= left in the address would override the new choice on reload.
+  const url = new URL(window.location.href);
+  if (url.searchParams.has("lang")) { url.searchParams.delete("lang"); window.location.replace(url.href); return; }
+  window.location.reload();
+}

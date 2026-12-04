@@ -7,20 +7,23 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { AcpConnection, autoPermissionOption, mergeAcpUsage, parseAcpUsage } from "../server/acp-client.js";
-import { allowedPath, keys, parseBridgeArgs, sliceLines } from "../server/acp-bridge.mjs";
-import { engineEntry, genericLaunchArgs, publicEngine } from "../server/engine-registry.js";
-import { TmuxController, terminalSubmitPayload } from "../server/tmux.js";
-import { UsageService } from "../server/usage.js";
-import { paneAgentState } from "../server/agent-status.js";
-import { parsePanePrompt } from "../server/pane-prompt.js";
+import { AcpConnection, autoPermissionOption, mergeAcpUsage, parseAcpUsage } from "../apps/server/acp-client.js";
+import { allowedPath, keys, parseBridgeArgs, sliceLines } from "../apps/server/acp-bridge.mjs";
+import { engineEntry, genericLaunchArgs, publicEngine } from "../apps/server/engine-registry.js";
+import { TmuxController } from "../apps/server/tmux.js";
+import { terminalSubmitPayload } from "../apps/server/tmux-commands.js";
+import { UsageService } from "../apps/server/usage.js";
+import { paneAgentState } from "../apps/server/agent-status.js";
+import { parsePanePrompt } from "../apps/server/pane-prompt.js";
 
-const BRIDGE = fileURLToPath(new URL("../server/acp-bridge.mjs", import.meta.url));
+const BRIDGE = fileURLToPath(new URL("../apps/server/acp-bridge.mjs", import.meta.url));
 const AGENT = fileURLToPath(new URL("../e2e/fake-acp-agent.mjs", import.meta.url));
 const strip = (text) => text.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "");
 
 function launch(dir, state, extra = [], env = {}) {
   const child = spawn(process.execPath, [BRIDGE, "--state", state, ...extra, "--", process.execPath, AGENT], { cwd: dir, env: { ...process.env, ...env }, stdio: ["pipe", "pipe", "pipe"] });
+  const closed = new Promise((resolve) => child.once("close", resolve));
+  const stop = () => { child.kill("SIGTERM"); return closed; };
   let output = "";
   child.stdout.setEncoding("utf8");
   child.stdout.on("data", (chunk) => { output += chunk; });
@@ -30,9 +33,9 @@ function launch(dir, state, extra = [], env = {}) {
       if ((strip(output).match(new RegExp(pattern.source, "g")) || []).length >= count) return strip(output);
       await new Promise((resolve) => setTimeout(resolve, 30));
     }
-    throw new Error(`attendu ${pattern} ×${count}, écran :\n${strip(output)}`);
+    throw new Error(`expected ${pattern} ×${count}, screen:\n${strip(output)}`);
   };
-  return { child, until, write: (text) => child.stdin.write(text), screen: () => strip(output), stop: () => new Promise((resolve) => { child.on("close", resolve); child.kill("SIGTERM"); }) };
+  return { child, until, write: (text) => child.stdin.write(text), screen: () => strip(output), stop };
 }
 
 test("connection pairs requests, answers agent requests and reports unknown methods", async () => {
@@ -54,20 +57,20 @@ test("connection pairs requests, answers agent requests and reports unknown meth
   assert.equal(sent.find((message) => message.id === 8).error.code, -32601);
   const failing = connection.request("session/new");
   fromAgent.end();
-  await assert.rejects(failing, /fermé/);
+  await assert.rejects(failing, /closed its output stream/);
 });
 
 test("permissions, paths, keys and usage helpers", () => {
   assert.equal(autoPermissionOption([{ optionId: "r", kind: "reject_once" }, { optionId: "a", kind: "allow_always" }, { optionId: "o", kind: "allow_once" }]).optionId, "o");
   assert.equal(autoPermissionOption([{ optionId: "r", kind: "reject_once" }]), null);
   assert.equal(allowedPath("/work/a/b.txt", "/work/a", false), "/work/a/b.txt");
-  assert.throws(() => allowedPath("/work/ab/c", "/work/a", false), /hors du dossier/);
-  assert.throws(() => allowedPath("/work/a/../b", "/work/a", false), /hors du dossier/);
-  assert.throws(() => allowedPath("relatif.txt", "/work/a", true), /absolu/);
+  assert.throws(() => allowedPath("/work/ab/c", "/work/a", false), /outside agent folder/);
+  assert.throws(() => allowedPath("/work/a/../b", "/work/a", false), /outside agent folder/);
+  assert.throws(() => allowedPath("relatif.txt", "/work/a", true), /Absolute path/);
   assert.equal(allowedPath("/etc/hosts", "/work/a", true), "/etc/hosts");
   assert.equal(sliceLines("1\n2\n3\n4", 2, 2), "2\n3");
   assert.deepEqual([...keys("a\x1b[200~x\ny\x1b[201~\r\x1b[B\x1b\x03")].map((key) => key.name), ["char", "paste-start", "char", "enter", "char", "paste-end", "enter", "down", "escape", "ctrl-c"]);
-  assert.throws(() => parseBridgeArgs(["--state", "x"]), /manquante/);
+  assert.throws(() => parseBridgeArgs(["--state", "x"]), /Missing ACP agent command/);
   assert.deepEqual(parseBridgeArgs(["--yolo", "--state", "s", "--", "dsh", "--profile", "acp"]).args, ["--profile", "acp"]);
   const usage = mergeAcpUsage(mergeAcpUsage({}, { turn: { totalTokens: 50, inputTokens: 40, outputTokens: 10 } }), { update: { used: 2500, size: 10000, cost: { amount: 0.5, currency: "EUR" } } });
   assert.equal(usage.totalTokens, 50);
@@ -77,7 +80,7 @@ test("permissions, paths, keys and usage helpers", () => {
 
 test("the acp engine launches the Noyau bridge with the literal agent command", async () => {
   const engine = engineEntry("acp");
-  assert.equal(publicEngine(engine).yoloFlag, "autorise chaque demande ACP");
+  assert.equal(publicEngine(engine).yoloFlag, "approve every ACP request");
   const args = genericLaunchArgs(engine, { custom: { command: "dsh", args: ["--profile", "acp"] }, bridge: { script: "/b.mjs", state: "/s/x.json" }, yolo: true, resume: true, model: "fast", prompt: "go" });
   assert.deepEqual(args, ["/b.mjs", "--state", "/s/x.json", "--yolo", "--resume", "--model", "fast", "--prompt", "go", "--", "dsh", "--profile", "acp"]);
   assert.equal(terminalSubmitPayload("acp", "a\nb"), "\x1b[200~a\nb\x1b[201~");
@@ -88,7 +91,7 @@ test("the acp engine launches the Noyau bridge with the literal agent command", 
   const commands = [];
   controller.run = async (command) => { commands.push(command); return { stdout: "" }; };
   controller.acceptTrustPrompt = async () => {};
-  await assert.rejects(controller.create({ name: "A", assistant: "acp", cwd: os.tmpdir() }), /Commande personnalisée requise/);
+  await assert.rejects(controller.create({ name: "A", assistant: "acp", cwd: os.tmpdir() }), /Custom command required/);
   const created = await controller.create({ name: "A", assistant: "acp", cwd: os.tmpdir(), yolo: true, prompt: "Bonjour", customCommand: { command: "gemini", args: ["--experimental-acp"] } });
   assert.equal(created.yolo, true);
   const launchArgs = commands.find((command) => command[0] === "new-session");
@@ -106,14 +109,15 @@ test("the acp engine launches the Noyau bridge with the literal agent command", 
   assert.equal(usage.contextPercent, 75);
 });
 
-test("bridge runs a full turn in yolo mode, keeps usage and resumes the session", async () => {
+test("bridge runs a full turn in yolo mode, keeps usage and resumes the session", async (t) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-acp-run-"));
   const state = path.join(dir, ".state", "agent.json");
   const first = launch(dir, state, ["--yolo", "--model", "fast", "--prompt", "écris bonjour"]);
-  const screen = await first.until(/── acp · prêt/, 2);
+  t.after(first.stop);
+  const screen = await first.until(/── acp · ready/, 2);
   assert.match(screen, /Faux ACP 0\.1\.0/);
   assert.match(screen, /écho : écris bonjour/);
-  assert.match(screen, /autorisé : Écrire out\.txt/);
+  assert.match(screen, /allowed: Écrire out\.txt/);
   assert.match(screen, /lecture hors dossier permise/);
   assert.match(screen, /contexte 75 % restant · 0\.01 USD/);
   assert.equal(await fs.readFile(path.join(dir, "out.txt"), "utf8"), "écris bonjour");
@@ -126,7 +130,8 @@ test("bridge runs a full turn in yolo mode, keeps usage and resumes the session"
   await first.until(/écho : premier/);
   await first.stop();
   const second = launch(dir, state, ["--resume"]);
-  const resumed = await second.until(/── acp · prêt/);
+  t.after(second.stop);
+  const resumed = await second.until(/── acp · ready/);
   assert.match(resumed, /historique repris/);
   assert.match(resumed, new RegExp(`session ${saved.sessionId.slice(0, 8)}`));
   second.write("\x1b[200~ligne 1\nligne 2\x1b[201~\r");
@@ -134,27 +139,29 @@ test("bridge runs a full turn in yolo mode, keeps usage and resumes the session"
   await second.stop();
 });
 
-test("bridge asks before a tool without yolo and keeps reads inside the folder", async () => {
+test("bridge asks before a tool without yolo and keeps reads inside the folder", async (t) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-acp-ask-"));
   const bridge = launch(dir, path.join(dir, "state.json"));
-  await bridge.until(/── acp · prêt/);
+  t.after(bridge.stop);
+  await bridge.until(/── acp · ready/);
   bridge.write("écris non\r");
   const menu = await bridge.until(/enter to select · esc to cancel/);
   const prompt = parsePanePrompt(menu);
   assert.deepEqual(prompt.options.map((option) => option.label), ["Autoriser une fois", "Refuser"]);
   bridge.write("\x1b[B\r");
-  const done = await bridge.until(/── acp · prêt/, 2);
-  assert.match(done, /Refuser : Écrire out\.txt/);
+  const done = await bridge.until(/── acp · ready/, 2);
+  assert.match(done, /Refuser: Écrire out\.txt/);
   assert.match(done, /lecture hors dossier refusée/);
   await assert.rejects(fs.stat(path.join(dir, "out.txt")));
   await bridge.stop();
 });
 
-test("bridge explains a missing login instead of crashing", async () => {
+test("bridge explains a missing login instead of crashing", async (t) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-acp-auth-"));
   const bridge = launch(dir, path.join(dir, "state.json"), [], { FAKE_ACP_AUTH: "1" });
-  const screen = await bridge.until(/Entrée pour relancer/);
-  assert.match(screen, /Connexion requise[\s\S]*fake login/);
+  t.after(bridge.stop);
+  const screen = await bridge.until(/Press Enter to restart/);
+  assert.match(screen, /Sign-in required[\s\S]*fake login/);
   assert.equal(bridge.child.exitCode, null);
   await bridge.stop();
 });
@@ -165,7 +172,7 @@ test("acp usage is summed per announced agent", async () => {
   await fs.writeFile(path.join(root, "b.json"), JSON.stringify({ sessionId: "2", agent: "Gemini 1.0", usage: { totalTokens: 50, cost: { amount: 0.25, currency: "USD" } } }));
   await fs.writeFile(path.join(root, "c.json"), JSON.stringify({ agent: "sans session" }));
   await fs.writeFile(path.join(root, "d.json.123.tmp"), "{");
-  const { summarizeAcpUsage } = await import("../server/acp-client.js");
+  const { summarizeAcpUsage } = await import("../apps/server/acp-client.js");
   assert.deepEqual(await summarizeAcpUsage(root), [{ agent: "Gemini 1.0", agents: 2, tokens: 150, costs: { USD: 0.75 }, updatedAt: null }]);
   assert.deepEqual(await summarizeAcpUsage(path.join(root, "absent")), []);
 });

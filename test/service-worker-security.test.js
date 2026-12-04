@@ -10,7 +10,7 @@ test("the service worker does not cache account-specific responses", async () =>
   const cache = { put: async (...args) => writes.push(args) };
   const response = { ok: true, redirected: false, type: "basic", headers: { get: () => "application/json" }, clone() { return this; } };
   const context = { URL, Date, Response, self: { location: { origin: "https://noyau.test" }, addEventListener: (type, fn) => { handlers[type] = fn; } }, caches: { match: async () => null, keys: async () => [], open: async () => cache }, fetch: async () => response };
-  vm.runInNewContext(await readFile(new URL("../public/sw.js", import.meta.url), "utf8"), context);
+  vm.runInNewContext(await readFile(new URL("../apps/web/public/sw.js", import.meta.url), "utf8"), context);
   for (const path of ["/profile.png", "/private", "/assets/user.png", "/assets/image-ABCDEFGH.png?user=1", "/api/private"]) {
     let intercepted = false;
     handlers.fetch({ request: { method: "GET", url: `https://noyau.test${path}`, mode: "cors" }, respondWith() { intercepted = true; } });
@@ -34,7 +34,7 @@ test("offline activation discards legacy caches and never stores arbitrary navig
     caches: { keys: async () => ["noyau-old", "unrelated"], open: async (name) => { assert.equal(name, "noyau-v2-unknown"); return cache; }, delete: async (key) => deleted.push(key) },
     fetch: async () => { throw new Error("offline"); },
   };
-  vm.runInNewContext(await readFile(new URL("../public/sw.js", import.meta.url), "utf8"), context);
+  vm.runInNewContext(await readFile(new URL("../apps/web/public/sw.js", import.meta.url), "utf8"), context);
   let pending;
   handlers.install({ waitUntil(value) { pending = value; } });
   await pending;
@@ -56,7 +56,7 @@ test("only the public entry point is saved as the offline shell", async () => {
     caches: { keys: async () => [], open: async () => cache, delete: async () => {} },
     fetch: async (url, options) => { fetches.push([url, options]); if (url === "/version.json") throw new Error("offline"); return response; },
   };
-  vm.runInNewContext(await readFile(new URL("../public/sw.js", import.meta.url), "utf8"), context);
+  vm.runInNewContext(await readFile(new URL("../apps/web/public/sw.js", import.meta.url), "utf8"), context);
   let pending;
   handlers.install({ waitUntil(value) { pending = value; } });
   await pending;
@@ -90,7 +90,7 @@ test("a new build refreshes the offline shell from the public entry point and dr
       return htmlResponse();
     },
   };
-  vm.runInNewContext(await readFile(new URL("../public/sw.js", import.meta.url), "utf8"), context);
+  vm.runInNewContext(await readFile(new URL("../apps/web/public/sw.js", import.meta.url), "utf8"), context);
   const navigate = async (path) => {
     let pending;
     const extended = [];
@@ -132,7 +132,7 @@ async function workerWithServer({ stores = new Map(), online = () => true } = {}
       return { ok: true, redirected: false, headers: { get: () => "text/html" }, body: html, clone() { return { text: async () => html }; } };
     },
   };
-  vm.runInNewContext(await readFile(new URL("../public/sw.js", import.meta.url), "utf8"), context);
+  vm.runInNewContext(await readFile(new URL("../apps/web/public/sw.js", import.meta.url), "utf8"), context);
   const run = async (type, event = {}) => { let pending; handlers[type]({ ...event, waitUntil(value) { pending = value; } }); await pending; };
   const navigate = async (path = "/") => {
     let pending;
@@ -159,7 +159,7 @@ test("after the page purges its caches for an update, the next navigation stores
   const worker = await workerWithServer({ online: () => online });
   await worker.navigate("/");
   assert.ok(worker.stores.get("noyau-v2-new").has("/__noyau-shell"));
-  // src/main.jsx deletes every noyau-* cache before its update reload; the worker stays alive with its memory.
+  // apps/web/src/app/client-reload.js deletes every noyau-* cache before its update reload; the worker stays alive with its memory.
   worker.stores.delete("noyau-v2-new");
   await worker.navigate("/");
   assert.ok(worker.stores.get("noyau-v2-new")?.has("/__noyau-shell"), "shell stored again");

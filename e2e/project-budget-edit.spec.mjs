@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { seedStorage } from "./helpers/storage.mjs";
 
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
-for (const width of [390, 1280]) test(`modifier une ligne du budget projet à ${width}px`, async ({ page }) => {
+for (const width of [390, 1280]) test(`edit a project budget line at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 850 });
-  await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr"));
+  await seedStorage(page);
   const profile = { id: "owner", name: "Test", theme: "noyau", primary: true, hasPassword: true };
   let project = { id: "project-test", name: "Projet test", profileId: "owner", canEdit: true, budget: { items: [
     { id: "item-one", name: "Service test", amount: 20, cadence: "monthly", kind: "subscription", category: "IA", billingDay: 10, notes: "Ancienne note", active: false, createdAt: "2026-01-01T00:00:00.000Z" },
@@ -29,7 +30,7 @@ for (const width of [390, 1280]) test(`modifier une ligne du budget projet à ${
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
   });
   await page.goto("/?view=projects");
-  await page.getByRole("button", { name: "Ouvrir Projet test" }).click();
+  await page.locator(".pw-card-open", { hasText: "Projet test" }).click();
   const workspace = page.locator(".pw-workspace");
   await workspace.getByRole("button", { name: "Budget", exact: true }).click();
   const editButton = workspace.getByRole("button", { name: "Modifier Service test" });
@@ -59,7 +60,7 @@ for (const width of [390, 1280]) test(`modifier une ligne du budget projet à ${
   if (width === 1280) {
     project = { ...project, canEdit: false };
     await page.reload();
-    await page.getByRole("button", { name: "Ouvrir Projet test" }).click();
+    await page.locator(".pw-card-open", { hasText: "Projet test" }).click();
     const readonly = page.locator(".pw-workspace");
     await readonly.getByRole("button", { name: "Budget", exact: true }).click();
     await expect(readonly.getByText("Service modifié", { exact: true })).toBeVisible();

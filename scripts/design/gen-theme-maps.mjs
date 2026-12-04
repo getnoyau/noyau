@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
-// Génère les remappages des couleurs historiques --c-* (styles.css) pour la charte docs/design-brief.md :
-//  - src/design/theme-neutral.css : thème Noyau sombre, neutres sans teinte verte, canevas noir pur ;
-//  - src/design/theme-light.css   : thème clair (data-theme="light"), luminance inversée, accents assombris.
-// Relancer après tout ajout de --c-* : node scripts/design/gen-theme-maps.mjs
+// Generates the remaps of the legacy --c-* colors (styles.css) for the docs/design-brief.md charter:
+//  - apps/web/src/design/theme-neutral.css: dark Noyau theme, neutrals without a green tint, pure black canvas;
+//  - apps/web/src/design/theme-light.css:   light theme (data-theme="light"), inverted luminance, darkened accents.
+// Rerun after any --c-* addition: node scripts/design/gen-theme-maps.mjs
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
-const css = readFileSync(join(root, "src/styles.css"), "utf8");
+const css = readFileSync(join(root, "apps/web/src/styles.css"), "utf8");
 const block = css.slice(css.indexOf(":root {"), css.indexOf("}", css.indexOf(":root {")));
 const entries = [...block.matchAll(/--(c-[0-9a-f]{6}(?:-[0-9a-f]{2})?):\s*#([0-9a-f]{6})([0-9a-f]{2})?;/gi)]
   .map(([, name, hex, alpha]) => ({ name, rgb: [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16)), alpha: alpha || "" }));
@@ -31,13 +31,13 @@ function fromHsl([h, s, l]) {
   return [0, 8, 4].map((n) => 255 * (l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1))));
 }
 
-// Neutre = faible chroma : les gris verdâtres historiques (#101412, #78817b…).
+// Neutral = low chroma: the legacy greenish grays (#101412, #78817b...).
 const NEUTRAL = 22;
 
 function darkNeutral(rgb) {
   if (chroma(rgb) > NEUTRAL) return rgb;
   const v = gray(rgb);
-  // Fonds très sombres poussés vers le noir pur, surfaces gardées à +3–8 % de blanc.
+  // Very dark backgrounds pushed toward pure black, surfaces kept at +3-8% white.
   const out = v < 12 ? 0 : v < 40 ? (v - 12) * 1.15 + 4 : v;
   return [out, out, out];
 }
@@ -45,19 +45,19 @@ function darkNeutral(rgb) {
 function light(rgb) {
   if (chroma(rgb) <= NEUTRAL) {
     const v = gray(rgb);
-    // Fonds sombres -> canevas quasi blanc, textes clairs -> zinc foncé.
-    // Gris sombres (40–75, bordures et surfaces) -> filets clairs ; gris moyens (textes secondaires) -> au moins 4,5:1 sur blanc.
+    // Dark backgrounds -> near-white canvas, light text -> dark zinc.
+    // Dark grays (40-75, borders and surfaces) -> light hairlines; mid grays (secondary text) -> at least 4.5:1 on white.
     const out = v < 40 ? 250 - (v - 8) * 0.55 : v > 190 ? 24 + (255 - v) * 0.9 : v < 75 ? 226 - (v - 40) * 1.1 : Math.min(112, 255 - v);
     return [out, out, out];
   }
   const [h, s, l] = toHsl(rgb);
-  // Fonds teintés sombres -> teintes pâles ; accents vifs -> assombris pour rester lisibles sur blanc.
+  // Dark tinted backgrounds -> pale tints; vivid accents -> darkened to stay readable on white.
   return fromHsl(l < 0.3 ? [h, Math.min(s, 0.55), 0.94 - l * 0.4] : [h, Math.min(s, 0.75), Math.min(l, 0.4)]);
 }
 
 const header = "/* Généré par scripts/design/gen-theme-maps.mjs, ne pas modifier à la main. */\n";
 const decls = (fn) => entries.map(({ name, rgb, alpha }) => `  --${name}: ${hex(fn(rgb), alpha)};`).join("\n");
 
-writeFileSync(join(root, "src/design/theme-neutral.css"), `${header}:root[data-theme="noyau"] {\n${decls(darkNeutral)}\n}\n`);
-writeFileSync(join(root, "src/design/theme-light.css"), `${header}:root[data-theme="light"] {\n${decls(light)}\n}\n`);
-console.log(`${entries.length} couleurs remappées`);
+writeFileSync(join(root, "apps/web/src/design/theme-neutral.css"), `${header}:root[data-theme="noyau"] {\n${decls(darkNeutral)}\n}\n`);
+writeFileSync(join(root, "apps/web/src/design/theme-light.css"), `${header}:root[data-theme="light"] {\n${decls(light)}\n}\n`);
+console.log(`${entries.length} colors remapped`);

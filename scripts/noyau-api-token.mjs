@@ -22,16 +22,16 @@ const scope = flag("--scope") || "agents";
 const days = flag("--days") ?? "90";
 const command = (args.shift() || "help").toLowerCase();
 
-const usage = `Usage: node scripts/noyau-api-token.mjs <commande> [--profile <id>]
-- list                                   : Jetons du profil (id, client, portée, expiration, dernière utilisation).
-- create "Nom client" [--scope s] [--days n]
-                                         : Crée un jeton ; il n'est affiché qu'une fois.
-    --scope read    lecture seule (fils, tâches, projets, usage)
-            agents  + lancer et piloter des fils supervisés, gérer les tâches (défaut)
-            full    + piloter les fils autonomes, veille de la machine
-    --days  30 | 90 (défaut) | 365 | 0 (sans expiration)
-- revoke <id>                            : Révoque un jeton.
-Le profil par défaut est le profil principal. Un jeton agit comme son profil, sans accès admin, terminal, coffre ni finances.`;
+const usage = `Usage: node scripts/noyau-api-token.mjs <command> [--profile <id>]
+- list                                   : List profile tokens (ID, client, scope, expiry, last use).
+- create "Client name" [--scope s] [--days n]
+                                         : Create a token. It is shown only once.
+    --scope read    Read-only access (threads, tasks, projects, usage)
+            agents  + start and control supervised threads, manage tasks (default)
+            full    + control autonomous threads and manage machine sleep
+    --days  30 | 90 (default) | 365 | 0 (no expiry)
+- revoke <id>                            : Revoke a token.
+The primary profile is the default. A token acts on behalf of its profile, without admin, terminal, vault, or finance access.`;
 
 async function api(pathname, options = {}) {
   const token = (await fs.readFile(path.join(dataDir, "access-token"), "utf8")).trim();
@@ -42,33 +42,33 @@ async function api(pathname, options = {}) {
   });
   if (response.status === 204) return {};
   const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(payload.error || `Noyau: erreur ${response.status}`);
+  if (!response.ok) throw new Error(payload.error || `Noyau: error ${response.status}`);
   return payload;
 }
 
-const SCOPE_LABEL = { read: "lecture", agents: "agents", full: "complet" };
-const date = (ms) => (ms ? new Date(ms).toISOString().replace("T", " ").slice(0, 16) : "jamais");
+const SCOPE_LABEL = { read: "read", agents: "agents", full: "full" };
+const date = (ms) => (ms ? new Date(ms).toISOString().replace("T", " ").slice(0, 16) : "never");
 
 try {
   if (command === "list") {
     const { tokens } = await api("/api/auth/api-tokens");
-    if (!tokens.length) console.log("Aucun jeton.");
+    if (!tokens.length) console.log("No tokens.");
     for (const t of tokens) {
-      const expiry = t.expired ? "EXPIRÉ" : t.expiresAt ? `expire ${date(t.expiresAt)}` : "sans expiration";
-      console.log(`${t.id}  ${t.name.padEnd(28)} ${(SCOPE_LABEL[t.scope] || t.scope).padEnd(8)} créé ${date(t.createdAt)}  ${expiry}  utilisé ${date(t.lastUsedAt)}`);
+      const expiry = t.expired ? "EXPIRED" : t.expiresAt ? `expires ${date(t.expiresAt)}` : "no expiry";
+      console.log(`${t.id}  ${t.name.padEnd(28)} ${(SCOPE_LABEL[t.scope] || t.scope).padEnd(8)} created ${date(t.createdAt)}  ${expiry}  used ${date(t.lastUsedAt)}`);
     }
   } else if (command === "create") {
     const name = args.join(" ").trim();
-    if (!name) throw new Error("Nom du client requis.");
+    if (!name) throw new Error("Client name required.");
     const created = await api("/api/auth/api-tokens", { method: "POST", body: JSON.stringify({ name, scope, days: Number(days) }) });
-    const until = created.expiresAt ? `jusqu'au ${date(created.expiresAt)}` : "sans expiration";
-    if (process.stdout.isTTY) console.error(`Jeton « ${created.name} » (${created.id}), portée ${SCOPE_LABEL[created.scope]}, ${until}, profil ${created.profileId}. Copiez-le maintenant, il ne sera plus affiché :`);
+    const until = created.expiresAt ? `valid until ${date(created.expiresAt)}` : "no expiry";
+    if (process.stdout.isTTY) console.error(`Token "${created.name}" (${created.id}), scope ${SCOPE_LABEL[created.scope]}, ${until}, profile ${created.profileId}. Copy it now, it will not be shown again:`);
     console.log(created.token);
   } else if (command === "revoke") {
     const id = args[0];
-    if (!id) throw new Error("Identifiant requis.");
+    if (!id) throw new Error("Token ID required.");
     await api(`/api/auth/api-tokens/${encodeURIComponent(id)}`, { method: "DELETE" });
-    console.log(`Révoqué : ${id}`);
+    console.log(`Revoked: ${id}`);
   } else {
     console.log(usage);
   }

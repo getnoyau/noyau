@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { toggleMission } from "../shared/mission-text.js";
+import { toggleMission } from "../packages/shared/mission-text.js";
 
 test("suggestions accumulate, toggle off and respect the length limit", () => {
   const one = toggleMission("Ma note", "A");

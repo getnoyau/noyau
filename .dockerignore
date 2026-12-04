@@ -1,4 +1,4 @@
-# Seuls server, runner, src, public, bin, shared, scripts et les manifestes entrent dans l'image.
+# Seuls apps/server, apps/runner, apps/web, packages, scripts et les manifestes entrent dans l'image.
 **/node_modules
 dist
 .dist-next
@@ -6,9 +6,10 @@ dist
 .data
 .noyau
 .git
-android
-ios
-desktop
+apps/mobile
+apps/desktop
+apps/site
+apps/connect
 e2e
 test
 docs

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Views split out of the entry bundle (src/views/*) show a skeleton shaped like the view while their chunk downloads.
+// Views split out of the entry bundle (apps/web/src/views/*) show a skeleton shaped like the view while their chunk downloads.
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
 
 test.slow();
 
@@ -16,7 +17,7 @@ for (const { view, module, kind, loaded } of VIEWS) {
     for (const theme of ["noyau", "light"]) {
       test(`${view}: skeleton while the view loads, ${width}px, ${theme}`, async ({ page }) => {
         await page.setViewportSize({ width, height: 820 });
-        await page.addInitScript(() => { localStorage.setItem("noyau:lang", "fr"); localStorage.setItem("noyau:onboarding-dismissed", "1"); });
+        await seedStorage(page, { local: { "noyau:onboarding-dismissed": "1" } });
         let release;
         const held = new Promise((resolve) => { release = resolve; });
         await page.route(module, async (route) => { await held; await route.continue(); });

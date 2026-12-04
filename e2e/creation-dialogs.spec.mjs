@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
 
-// Fenêtres de création (Nouvel agent, Nouvelle équipe) et mode « pendant que l'agent travaille » du compositeur, en démo.
+// Creation windows (Nouvel agent, Nouvelle équipe) and the composer's « pendant que l'agent travaille » mode, in demo.
 const SHOTS = process.env.NOYAU_SHOTS_DIR;
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
 test.describe.configure({ timeout: 180_000 });
 
 async function open(page, theme, session = null) {
-  await page.addInitScript(() => { localStorage.setItem("noyau:lang", "fr"); localStorage.setItem("noyau:demo", "1"); });
+  await seedStorage(page, { demo: true });
   await page.goto(`/?demo=1${session ? `&session=${session}` : ""}${theme === "light" ? "&theme=light" : ""}`);
-  await expect(page.locator('[data-tour="new-agent"]:visible, .ny-m-new:visible, .agent-chat-compose').first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator(':is([data-tour="new-agent"], .ny-m-new, .agent-chat-compose):visible').first()).toBeVisible({ timeout: 30_000 });
 }
 
 async function openNewAgent(page) {
@@ -22,8 +23,8 @@ async function openNewAgent(page) {
   return modal;
 }
 
-for (const [width, height, tag] of [[1280, 860, "bureau"], [390, 844, "tel"]]) for (const theme of ["dark", "light"]) {
-  test(`Nouvel agent : cartes de moteur et audit (${tag}, ${theme})`, async ({ page }) => {
+for (const [width, height, tag] of [[1280, 860, "desktop"], [390, 844, "phone"]]) for (const theme of ["dark", "light"]) {
+  test(`Nouvel agent: engine cards and audit (${tag}, ${theme})`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await open(page, theme);
     const modal = await openNewAgent(page);
@@ -54,7 +55,7 @@ for (const [width, height, tag] of [[1280, 860, "bureau"], [390, 844, "tel"]]) f
     await expect(modal).toBeHidden();
   });
 
-  test(`Nouvelle équipe : moteurs en cartes et audit (${tag}, ${theme})`, async ({ page }) => {
+  test(`Nouvelle équipe: engine cards and audit (${tag}, ${theme})`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await open(page, theme);
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("noyau:team-launch", { detail: {} })));
@@ -73,7 +74,7 @@ for (const [width, height, tag] of [[1280, 860, "bureau"], [390, 844, "tel"]]) f
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/equipe-${tag}-${theme}.png`, animations: "disabled" });
   });
 
-  test(`Compositeur : Pilotage | File sans saut, « Plus tard » à l'horloge (${tag}, ${theme})`, async ({ page }) => {
+  test(`Compositeur: Pilotage | File without jump, « Plus tard » clock (${tag}, ${theme})`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await open(page, theme, "demo-atlas-checkout");
     const box = page.locator(".agent-chat-compose textarea").first();
@@ -85,9 +86,9 @@ for (const [width, height, tag] of [[1280, 860, "bureau"], [390, 844, "tel"]]) f
     const modes = page.getByRole("radiogroup", { name: "Pendant que l'agent travaille" });
     const later = page.getByRole("button", { name: "Mettre en file d'attente pour plus tard" });
     await expect(later).toBeVisible();
-    // La feuille d'outils glisse à l'ouverture au téléphone : mesurer une fois l'animation finie.
+    // The tool sheet slides in on a phone: measure once the animation is done.
     await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getComputedTiming().iterations === Infinity));
-    // L'horloge, pas les trois points réservés à « Plus d'options ».
+    // The clock, not the three dots reserved for « Plus d'options ».
     await expect(later.locator("svg circle")).toHaveCount(1);
     const before = await later.boundingBox();
     await modes.getByRole("radio", { name: /File/ }).click();
@@ -96,7 +97,7 @@ for (const [width, height, tag] of [[1280, 860, "bureau"], [390, 844, "tel"]]) f
     await expect(later).toBeVisible();
     expect(await later.boundingBox()).toEqual(before);
     expect(await page.evaluate(() => localStorage.getItem("noyau:busy-send-mode"))).toBe("queue");
-    // Le voile de la feuille d'outils couvre tout l'écran par construction : il ne compte pas comme un contrôle qui chevauche.
+    // The tool sheet backdrop covers the whole screen by design: it does not count as an overlapping control.
     expect(await auditUi(page, { scope, ignore: [".agent-chat-tools-backdrop"] })).toEqual([]);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/barre-${tag}-${theme}.png`, animations: "disabled" });
     await modes.getByRole("radio", { name: /Pilotage/ }).click();

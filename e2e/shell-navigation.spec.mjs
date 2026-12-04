@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
-import { mockApi } from "./shell-fixtures.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
+import { mockApi } from "./helpers/shell-fixtures.mjs";
 
-// Navigation de bureau : barre latérale, en-tête de page, palette Ctrl+K utile au repos, Réglages en sections.
+// Desktop navigation: sidebar, page header, useful Ctrl+K palette at rest, Settings in sections.
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
 
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr"));
+  await seedStorage(page);
   await mockApi(page);
 });
 
-test("la barre latérale mène aux vues et marque la page courante", async ({ page }) => {
+test("the sidebar leads to the views and marks the current page", async ({ page }) => {
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Vues" });
   await expect(nav.getByRole("button", { name: "Accueil" })).toHaveAttribute("aria-current", "page");
@@ -25,11 +26,11 @@ test("la barre latérale mène aux vues et marque la page courante", async ({ pa
   await expect(page.locator(".ny-foot-settings:not(.ny-foot-admin)")).toHaveAttribute("aria-current", "page");
 });
 
-test("la palette Ctrl+K propose des actions au repos et ouvre une vue", async ({ page }) => {
+test("the Ctrl+K palette offers actions at rest and opens a view", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".content")).toBeVisible();
   const palette = page.getByRole("dialog", { name: "Palette de commandes" });
-  // Le raccourci s'abonne après le premier rendu : on réessaie jusqu'à ouverture.
+  // The shortcut subscribes after the first render: retry until it opens.
   await expect(async () => { await page.keyboard.press("Control+k"); await expect(palette).toBeVisible({ timeout: 500 }); }).toPass();
   await expect(palette.getByRole("heading", { name: "Aller à" })).toBeVisible();
   expect(await palette.getByRole("option").count()).toBeGreaterThan(3);
@@ -39,7 +40,7 @@ test("la palette Ctrl+K propose des actions au repos et ouvre une vue", async ({
   await expect(page.getByRole("navigation", { name: "Vues" }).getByRole("button", { name: "Projets" })).toHaveAttribute("aria-current", "page");
 });
 
-test("le sommaire des Réglages suit les sections", async ({ page }) => {
+test("the Settings table of contents follows the sections", async ({ page }) => {
   await page.goto("/?view=settings");
   const toc = page.getByRole("navigation", { name: "Sections des réglages" });
   await expect(toc).toBeVisible();
@@ -49,11 +50,11 @@ test("le sommaire des Réglages suit les sections", async ({ page }) => {
   await expect(page.locator("#reglages-machine")).toBeInViewport();
 });
 
-test("la liste de choix des Réglages se pilote au clavier", async ({ page }) => {
+test("the Settings choice list is keyboard-driven", async ({ page }) => {
   await page.goto("/?view=settings");
   const trigger = page.getByRole("button", { name: "Confirmations" });
   await expect(trigger).toHaveText("Demander");
-  // Images en retard, comme sous charge : les touches tapées aussitôt doivent aller à la liste, pas au bouton.
+  // Late images, as under load: keys typed right away must go to the list, not the button.
   await page.evaluate(() => { const raf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (callback) => setTimeout(() => raf(callback), 200); });
   await trigger.focus();
   await page.keyboard.press("ArrowDown");
@@ -70,10 +71,10 @@ test("la liste de choix des Réglages se pilote au clavier", async ({ page }) =>
   await expect(list).toBeHidden();
 });
 
-test("le pied de la barre latérale tient sur une ligne, Administration comprise", async ({ page }) => {
+test("the sidebar footer fits on one line, Administration included", async ({ page }) => {
   await page.goto("/");
   const row = page.locator(".ny-foot-row");
   await expect(row.locator(".ny-foot-admin")).toBeVisible();
   const tops = await row.evaluate((el) => [...el.children].filter((c) => c.getBoundingClientRect().width).map((c) => Math.round(c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2)));
-  expect(new Set(tops).size, `centres verticaux : ${tops}`).toBe(1);
+  expect(new Set(tops).size, `vertical centers: ${tops}`).toBe(1);
 });

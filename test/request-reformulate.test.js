@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { reformulateRequest } from "../src/request-reformulate.js";
+import { reformulateRequest } from "../apps/web/src/request-reformulate.js";
 
 test("reformulateRequest uses linked todo text when available", () => {
   const result = reformulateRequest("n'importe quoi", { text: "Ergonomie chat : envoi sur Entrée" });
@@ -41,14 +41,14 @@ test("reformulateRequest falls back gracefully on empty text", () => {
   assert.equal(reformulateRequest("   "), "Demande utilisateur");
 });
 
-import { findMatchingTodo } from "../src/request-reformulate.js";
+import { findMatchingTodo } from "../apps/web/src/request-reformulate.js";
 
 test("findMatchingTodo does not falsely match unrelated todo like favoris et rappels", () => {
   const allTodos = [
     { id: "t1", ref: "*1234", projectId: "p1", text: "Prioriser les Favoris et Rappels en 1er" },
     { id: "t2", ref: "*5678", projectId: "p1", text: "Build de l'application mobile iOS" },
   ];
-  // Message sans rapport avec les favoris
+  // Message unrelated to favorites
   const res = findMatchingTodo("tu peux build l'ipa et l'apk stp", allTodos, "p1");
   assert.notEqual(res?.id, "t1");
 });

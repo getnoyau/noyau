@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { parseOpenWebUiExport, scanLocalToolConfigs } from "../server/tool-import.js";
+import { parseOpenWebUiExport, scanLocalToolConfigs } from "../apps/server/tool-import.js";
 
 test("scanLocalToolConfigs detects T3 Code, Paseo, Claude Code and Codex projects", async () => {
   const home = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-tool-import-"));

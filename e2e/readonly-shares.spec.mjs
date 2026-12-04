@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { shotPath } from "./helpers/shots.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
 
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
 const profile = { id: "alex", name: "Alex", theme: "noyau", primary: false, hasPassword: true };
@@ -12,11 +14,11 @@ const common = (pathname) => {
   return null;
 };
 
-// Liste reçue en lecture : ni case, ni glisser, ni édition, ni menu, ni suppression.
-for (const width of [390, 1280]) test(`liste Todo en lecture seule à ${width}px`, async ({ browser }) => {
+// List received read-only: no checkbox, swipe, edit, menu or delete.
+for (const width of [390, 1280]) test(`read-only Todo list at ${width}px`, async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width, height: 800 }, locale: "fr-FR", isMobile: width === 390, hasTouch: width === 390, serviceWorkers: "block" });
   const page = await context.newPage();
-  await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr"));
+  await seedStorage(page);
   const folders = [{ id: "kim/voyage", name: "Voyage", ownerProfileId: "kim", ownerName: "Kim", access: "read" }];
   const todos = [{ id: "todo-1", text: "Réserver le train", folderId: "kim/voyage", status: "todo", priority: "high", createdAt: "2026-11-20T10:00:00.000Z" }];
   const writes = [];
@@ -45,8 +47,8 @@ for (const width of [390, 1280]) test(`liste Todo en lecture seule à ${width}px
   } finally { await context.close(); }
 });
 
-// Dossier de Fichiers reçu en lecture : aperçu et téléchargement seulement.
-test("dossier de Fichiers en lecture seule", async ({ page }) => {
+// Files folder received read-only: preview and download only.
+test("read-only Files folder", async ({ page }) => {
   await page.setViewportSize({ width: 393, height: 852 });
   const base = "/api/projects/project-atlas-abc123/files";
   const listing = { scope: "folders", access: null, folders: ["Plans", "Maquettes"], folderAccess: { Plans: "read", Maquettes: "write" }, files: [
@@ -59,7 +61,7 @@ test("dossier de Fichiers en lecture seule", async ({ page }) => {
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
   });
   await page.goto("/");
-  await page.locator(".mobile-home-projects").getByRole("button", { name: /Atlas/ }).click();
+  { await page.locator('.ny-pill-bar [data-tab="space"]').click(); await page.locator('.ny-space [data-tile="projects"]').click(); await page.locator('.project-card').filter({ hasText: 'Atlas' }).locator('button:not([aria-label^="Déplacer"])').first().click(); }
   await page.getByRole("navigation", { name: "Sections de Atlas" }).getByRole("button", { name: "Fichiers" }).click();
   const list = page.locator(".project-files-list");
   await expect(page.getByRole("menuitem", { name: "Nouveau dossier" })).toHaveCount(0);
@@ -69,7 +71,7 @@ test("dossier de Fichiers en lecture seule", async ({ page }) => {
   await expect(readOnly).not.toHaveAttribute("draggable", "true");
   await expect(readOnly.getByLabel("Ranger dans un dossier")).toHaveCount(0);
   await expect(readOnly.getByRole("button", { name: /Supprimer|corbeille/ })).toHaveCount(0);
-  // Au téléphone, toucher la ligne ouvre l'aperçu ; reste le téléchargement.
+  // On phone, tapping the row opens the preview; download remains.
   await expect(readOnly.getByRole("button", { name: "Télécharger plan.pdf" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Ajouter des fichiers" })).toHaveCount(0);
   await expect(page.locator(".project-files .todo-readonly-badge")).toHaveText("Lecture seule");
@@ -82,12 +84,12 @@ test("dossier de Fichiers en lecture seule", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Ajouter des fichiers" })).toBeVisible();
 });
 
-// Projet reçu en lecture : pas de « Nouvel agent », ni d'ajout au budget, ni de composer de discussion (le serveur répond 403).
-for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], [390, "light"]]) test(`projet partagé en lecture seule à ${width}px, thème ${theme}`, async ({ browser }) => {
+// Project received read-only: no "Nouvel agent", no budget addition, no discussion composer (the server answers 403).
+for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], [390, "light"]]) test(`read-only shared project at ${width}px, ${theme} theme`, async ({ browser }) => {
   const { auditUi } = await import("./ui-audit.mjs");
   const context = await browser.newContext({ viewport: { width, height: 820 }, locale: "fr-FR", isMobile: width === 390, hasTouch: width === 390, serviceWorkers: "block" });
   const page = await context.newPage();
-  await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr"));
+  await seedStorage(page);
   const me = { ...profile, theme };
   const project = { id: "project-orbit-abc123", name: "Orbit", profileId: "kim", canEdit: false, access: "read", shared: true, owner: { id: "kim", name: "Kim" }, rootPath: null,
     budget: { items: [{ id: "b1", name: "Hébergement", amount: 12, cadence: "monthly", kind: "subscription", category: "SaaS / API", billingDay: 5, active: true }] } };
@@ -101,7 +103,7 @@ for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], 
   });
   try {
     await page.goto("/?view=projects");
-    if (width === 390) await page.getByRole("button", { name: "Ouvrir Orbit" }).click();
+    if (width === 390) await page.locator(".project-card").filter({ hasText: "Orbit" }).locator('button:not([aria-label^="Déplacer"])').first().click();
     else await page.locator("main").getByText("Orbit", { exact: true }).first().click();
     const tab = (name) => width === 390 ? page.getByRole("navigation", { name: "Sections de Orbit" }).getByRole("button", { name }) : page.locator("main button").filter({ hasText: new RegExp(`^${name}`) }).first();
     if (width === 1280) {
@@ -117,16 +119,16 @@ for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], 
     await expect(page.locator(".project-chat-readonly")).toBeVisible();
     await expect(page.locator(".project-chat-compose")).toHaveCount(0);
     expect(await auditUi(page, { scope: ".project-chat" })).toEqual([]);
-    await page.screenshot({ path: `.data/e2e-results/recette-projet-lecture-${width}-${theme}.png` });
+    await page.screenshot({ path: shotPath(`recette-projet-lecture-${width}-${theme}.png`) });
     expect(writes.filter((entry) => entry.includes("/api/projects") || entry.includes("/api/sessions"))).toEqual([]);
   } finally { await context.close(); }
 });
 
-for (const width of [1280, 390]) test(`projet partagé en écriture à ${width}px : agents et budget modifiables, partage réservé au propriétaire`, async ({ browser }) => {
+for (const width of [1280, 390]) test(`write-shared project at ${width}px: agents and budget editable, sharing reserved to the owner`, async ({ browser }) => {
   const { auditUi } = await import("./ui-audit.mjs");
   const context = await browser.newContext({ viewport: { width, height: 820 }, locale: "fr-FR", isMobile: width === 390, hasTouch: width === 390, serviceWorkers: "block" });
   const page = await context.newPage();
-  await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr"));
+  await seedStorage(page);
   const project = { id: "project-orbit-abc123", name: "Orbit", profileId: "kim", canEdit: false, access: "write", shared: true, owner: { id: "kim", name: "Kim" }, rootPath: null,
     budget: { items: [{ id: "b1", name: "Hébergement", amount: 12, cadence: "monthly", kind: "subscription", category: "SaaS / API", billingDay: 5, active: true }] } };
   await page.route("**/api/**", async (route) => {
@@ -137,7 +139,7 @@ for (const width of [1280, 390]) test(`projet partagé en écriture à ${width}p
   });
   try {
     await page.goto("/?view=projects");
-    if (width === 390) await page.getByRole("button", { name: "Ouvrir Orbit" }).click();
+    if (width === 390) await page.locator(".project-card").filter({ hasText: "Orbit" }).locator('button:not([aria-label^="Déplacer"])').first().click();
     else await page.locator("main").getByText("Orbit", { exact: true }).first().click();
     const tab = (name) => width === 390 ? page.getByRole("navigation", { name: "Sections de Orbit" }).getByRole("button", { name }) : page.locator("main button").filter({ hasText: new RegExp(`^${name}`) }).first();
     if (width === 1280) {
@@ -149,6 +151,6 @@ for (const width of [1280, 390]) test(`projet partagé en écriture à ${width}p
     await expect(page.locator(".project-budget-actions")).toBeVisible();
     await expect(page.locator(".budget-toggle-btn").first()).toBeEnabled();
     expect(await auditUi(page, { scope: ".project-budget-item" })).toEqual([]);
-    await page.screenshot({ path: `.data/e2e-results/recette-projet-ecriture-${width}.png` });
+    await page.screenshot({ path: shotPath(`recette-projet-ecriture-${width}.png`) });
   } finally { await context.close(); }
 });

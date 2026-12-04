@@ -56,7 +56,7 @@ id "$NOYAU_USER" >/dev/null 2>&1 || die "utilisateur $NOYAU_USER introuvable."
 NOYAU_UID="$(id -u "$NOYAU_USER")"
 NOYAU_HOME="$(getent passwd "$NOYAU_USER" | cut -d: -f6)"
 NOYAU_ROOT="$(realpath -e "$NOYAU_ROOT")"
-[ -f "$NOYAU_ROOT/server/agent-runner.mjs" ] || die "$NOYAU_ROOT ne contient pas Noyau (server/agent-runner.mjs)."
+[ -f "$NOYAU_ROOT/apps/server/agent-runner.mjs" ] || die "$NOYAU_ROOT ne contient pas Noyau (apps/server/agent-runner.mjs)."
 
 # Values Noyau's own service uses, read from its user unit when not given.
 USER_UNIT="$NOYAU_HOME/.config/systemd/user/noyau.service"
@@ -208,7 +208,7 @@ RuntimeDirectory=noyau-agent
 RuntimeDirectoryMode=0750
 RuntimeDirectoryPreserve=yes
 ExecStartPre=+/usr/bin/env setfacl -m $N:x $RUN_DIR
-ExecStart=$NODE_BIN $NOYAU_ROOT/server/agent-runner.mjs --socket $RUN_DIR/runner.sock --tmux-socket $RUN_DIR/tmux.sock --noyau-user $NOYAU_USER --tmux $TMUX_BIN --share $ACCOUNTS_BASE/claude-accounts --share $ACCOUNTS_BASE/codex-accounts --share $ACCOUNTS_BASE/engine-accounts
+ExecStart=$NODE_BIN $NOYAU_ROOT/apps/server/agent-runner.mjs --socket $RUN_DIR/runner.sock --tmux-socket $RUN_DIR/tmux.sock --noyau-user $NOYAU_USER --tmux $TMUX_BIN --share $ACCOUNTS_BASE/claude-accounts --share $ACCOUNTS_BASE/codex-accounts --share $ACCOUNTS_BASE/engine-accounts
 UMask=0007
 # Restarting the runner must not kill the agents: tmux and its panes stay.
 KillMode=process

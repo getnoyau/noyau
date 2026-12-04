@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
-test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr")); });
+import { seedStorage } from "./helpers/storage.mjs";
+
+test.beforeEach(async ({ page }) => { await seedStorage(page); });
 test("Codex accounts: add one, copy its login command, move an agent onto a signed-in account", async ({ page }) => {
   await page.goto("/e2e/codex-accounts.html");
   const settings = page.locator(".codex-accounts-settings");

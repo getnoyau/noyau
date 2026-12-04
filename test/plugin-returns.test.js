@@ -5,9 +5,9 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import express from "express";
-import { pluginReturnRoutes, pluginRoutes } from "../server/plugin-routes.js";
-import { PluginService } from "../server/plugin-service.js";
-import { permissionInfo, validateManifest } from "../shared/plugin-manifest.js";
+import { pluginReturnRoutes, pluginRoutes } from "../apps/server/plugins/routes.js";
+import { PluginService } from "../apps/server/plugins/service.js";
+import { permissionInfo, validateManifest } from "../packages/shared/plugin-manifest.js";
 
 const base = { manifestVersion: 1, id: "bank-link", name: "Bank", version: "1.0.0", author: "A", license: "MIT", noyau: ">=0.1.0", server: "server.js" };
 
@@ -16,8 +16,8 @@ test("manifest: returns needs its permission, a server and 1 to 5 fixed GET path
   const ok = validateManifest({ ...base, permissions: ["returns"], contributes: { returns: ["/oauth/callback", "/oauth/callback"] } });
   assert.deepEqual(ok.errors, []);
   assert.deepEqual(ok.manifest.contributes.returns, ["/oauth/callback"]);
-  assert.match(validateManifest({ ...base, contributes: { returns: ["/cb"] } }).errors.join(), /permission returns/);
-  assert.match(validateManifest({ ...base, server: undefined, permissions: ["returns"], contributes: { returns: ["/cb"] } }).errors.join(), /point d'entrée server/);
+  assert.match(validateManifest({ ...base, contributes: { returns: ["/cb"] } }).errors.join(), /returns permission/);
+  assert.match(validateManifest({ ...base, server: undefined, permissions: ["returns"], contributes: { returns: ["/cb"] } }).errors.join(), /server entry point/);
   for (const bad of [[], ["/a", "/b", "/c", "/d", "/e", "/f"], ["cb"], ["/a/../b"], ["/:id"], ["/a?x=1"], ["/"]]) {
     assert.ok(validateManifest({ ...base, permissions: ["returns"], contributes: { returns: bad } }).errors.length, JSON.stringify(bad));
   }

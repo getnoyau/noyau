@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import React, { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { AppIcon } from "../app-icon.jsx";
+import { tr } from "../i18n.js";
+import { openNotificationTarget } from "../notification-center.jsx";
+import { conflictChoices } from "./adapters.js";
+import { pendingChanges } from "./offline-data.js";
+import { pendingLabel, syncTime } from "./offline-home.jsx";
+import "./sync-status.css";
+
+// Pastille de synchronisation de l'en-tête : hors ligne, en attente, synchronisé ou conflit ; un clic ouvre le détail.
+let client = null;
+export function setSyncClient(value) { client = value; }
+
+const PHONE = "(max-width: 759px)";
+const EMPTY = { state: "synced", pending: 0, conflicts: 0, online: true, lastSyncAt: null, syncing: false };
+let cached = { version: -1, value: EMPTY };
+let version = 0;
+function subscribe(listener) {
+  if (!client) return () => {};
+  const onlineChange = () => { version += 1; listener(); };
+  window.addEventListener("online", onlineChange);
+  window.addEventListener("offline", onlineChange);
+  const off = client.engine.subscribe(() => { version += 1; listener(); });
+  return () => { off(); window.removeEventListener("online", onlineChange); window.removeEventListener("offline", onlineChange); };
+}
+function snapshot() {
+  if (!client) return EMPTY;
+  if (cached.version !== version) cached = { version, value: client.status() };
+  return cached.value;
+}
+
+const COLLECTION = { todos: "Task", notes: "Note", plugins: "Plugin" };
+const REASON = {
+  edit: "Edited elsewhere while you were offline.",
+  "remote-edit": "Deleted on this device, but edited elsewhere in the meantime.",
+  "plugin-record": "misc.editedElsewhereWhileWereOfflineMasculine",
+  "note-copy": "Edited elsewhere: your version is kept in a copy.",
+};
+const CHOICE = { mine: "Keep mine", theirs: "Keep the server's version", both: "Keep both" };
+
+function reason(conflict) {
+  if (conflict.kind === "deleted-remote") return conflict.collection === "notes" ? tr("offline.deletedNoLongerSharedElsewhere") : tr("offline.deletedElsewhereWhileWereEditing");
+  if (conflict.kind === "note-copy" && conflict.passages) return tr("offline.samePassageWasEditedElsewhere");
+  if (conflict.kind === "rejected") return conflict.message && !/^[a-z-]+$/.test(conflict.message) ? tr("offline.rejectedServer2", conflict.message) : tr("offline.rejectedServer");
+  return tr(REASON[conflict.kind] || "Edited elsewhere while you were offline.");
+}
+
+function choiceLabel(conflict, choice) {
+  if (conflict.kind === "rejected") return choice === "mine" ? tr("common.retry") : tr("offline.discardMyChange");
+  if (conflict.collection === "notes" && conflict.kind === "deleted-remote") return choice === "both" ? tr("offline.keepMyCopy") : tr("offline.deleteMyCopy");
+  return tr(CHOICE[choice]);
+}
+
+const short = (value) => { const text = typeof value === "string" ? value : value === null || value === undefined ? "—" : JSON.stringify(value); return text.length > 80 ? `${text.slice(0, 79)}…` : text || "—"; };
+const FIELD = { text: "Text", title: "Title", body: "Content", status: "Status", priority: "Priority", dueDate: "misc.dueDateDeadline", tags: "Tags", folder: "Folder", name: "Name", color: "Color", enabled: "Shown" };
+
+function statusLabel(status) {
+  if (status.state === "conflict") return tr(status.conflicts > 1 ? "{0} conflicts to resolve" : "{0} conflict to resolve", status.conflicts);
+  if (status.state === "offline") return status.pending ? tr(status.pending > 1 ? "Offline · {0} changes pending" : "Offline · {0} change pending", status.pending) : tr("common.offline");
+  if (status.state === "syncing") return tr("common.syncing");
+  if (status.state === "pending") return tr(status.pending > 1 ? "{0} changes pending" : "{0} change pending", status.pending);
+  return tr("offline.synced");
+}
+const ICON = { offline: "cloud-off", syncing: "refresh", pending: "refresh", conflict: "alert", synced: "cloud-check" };
+
+function usePhone() {
+  const [phone, setPhone] = useState(() => window.matchMedia?.(PHONE).matches ?? false);
+  useEffect(() => {
+    const media = window.matchMedia?.(PHONE);
+    if (!media) return undefined;
+    const sync = () => setPhone(media.matches);
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
+  return phone;
+}
+
+function ConflictCard({ conflict, onDone }) {
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const choose = async (choice) => {
+    setBusy(choice); setError("");
+    try { await client.resolve(conflict.id, choice); onDone?.(); }
+    catch (failure) { setError(failure?.network ? tr("offline.availableOnceReconnectedNoyau") : failure?.message || tr("offline.failedPleaseTryAgain")); }
+    finally { setBusy(""); }
+  };
+  const fields = Object.entries(conflict.fields || {}).filter(([field]) => FIELD[field]).slice(0, 2);
+  const copyId = conflict.copyId && !String(conflict.copyId).startsWith("local-") ? conflict.copyId : null;
+  return <li className="nys-card">
+    <div className="nys-card-head"><span className="nys-kind">{tr(COLLECTION[conflict.collection] || "share.editNoun")}</span><strong>{conflict.title || tr("common.untitled")}</strong></div>
+    <p>{reason(conflict)}</p>
+    {fields.length > 0 && <dl className="nys-fields">{fields.map(([field, value]) => <div key={field}><dt>{tr(FIELD[field])}</dt><dd><span>{tr("common.you")}</span>{short(value.mine)}</dd><dd><span>{tr("common.server")}</span>{short(value.server)}</dd></div>)}</dl>}
+    <div className="nys-actions">
+      {conflictChoices(conflict).map((choice, index) => <button key={choice} type="button" className={`nyc-btn${index === 0 ? " nyc-btn-primary" : ""}`} disabled={Boolean(busy)} onClick={() => choose(choice)}>{busy === choice ? tr("offline.oneMoment") : choiceLabel(conflict, choice)}</button>)}
+      {copyId && <button type="button" className="nys-link" onClick={() => openNotificationTarget(`/?view=notes&note=${encodeURIComponent(copyId)}`)}>{tr("offline.openCopy")}</button>}
+    </div>
+    {error && <p className="nys-error" role="alert">{error}</p>}
+  </li>;
+}
+
+export function SyncStatus({ compact = false }) {
+  const status = useSyncExternalStore(subscribe, snapshot, () => EMPTY);
+  const phone = usePhone();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const button = useRef(null);
+  const panel = useRef(null);
+  const panelId = useId();
+  const close = useCallback((focus) => { setOpen(false); if (focus) button.current?.focus(); }, []);
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (event) => { if (event.key === "Escape") { event.stopPropagation(); close(true); } };
+    const onDown = (event) => { if (![button, panel].some((ref) => ref.current?.contains(event.target))) close(false); };
+    document.addEventListener("keydown", onKey, true);
+    document.addEventListener("pointerdown", onDown, true);
+    return () => { document.removeEventListener("keydown", onKey, true); document.removeEventListener("pointerdown", onDown, true); };
+  }, [open, close]);
+  if (!client) return null;
+  const label = statusLabel(status);
+  const count = status.state === "conflict" ? status.conflicts : status.pending;
+  const pending = open ? pendingChanges(client.engine.pending()) : [];
+  const conflicts = open ? client.engine.conflicts() : [];
+  const syncNow = async () => { setBusy(true); try { await client.sync(); } catch { /* l'état affiché suffit */ } finally { setBusy(false); } };
+  const showText = !compact && !phone && (status.state === "offline" || status.state === "conflict");
+  return <div className="nyc-anchor nys-anchor">
+    <button ref={button} type="button" className={`ghost nys-button nys-${status.state}${showText ? " nys-with-text" : ""}`} aria-label={tr("offline.sync", label)} title={label} aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={() => setOpen((value) => !value)}>
+      <span className={status.state === "syncing" ? "nys-spin" : undefined}><AppIcon name={ICON[status.state] || "cloud"} size={16}/></span>
+      {showText && <span className="nys-text">{status.state === "offline" ? tr("common.offline") : tr("common.conflict")}</span>}
+      {count > 0 && <b aria-hidden="true">{count > 99 ? "99+" : count}</b>}
+    </button>
+    {open && <>
+      {phone && <div className="nyc-scrim" aria-hidden="true"/>}
+      <div ref={panel} id={panelId} className={`nyc-panel nys-panel${phone ? " nyc-sheet" : ""}`} role="dialog" aria-label={tr("common.sync")}>
+        {phone && <span className="nyc-grip" aria-hidden="true"/>}
+        <header className="nys-head">
+          <span className={`nys-dot nys-${status.state}`} aria-hidden="true"/>
+          <div><strong>{label}</strong><small>{status.state === "offline" ? tr("offline.changesStayDeviceSentSoon") : status.lastSyncAt ? tr("offline.lastSync", syncTime(status.lastSyncAt)) : tr("offline.notesTasksCalendarStayAvailable")}</small></div>
+          <button type="button" className="nyc-btn" disabled={busy || status.syncing || !status.online || !status.pending} onClick={syncNow}>{busy || status.syncing ? tr("common.sending") : tr("common.syncVerb")}</button>
+        </header>
+        <div className="nys-body">
+          {conflicts.length > 0 && <section><h3>{tr("offline.resolve")}</h3><p className="nys-hint">{tr("offline.nothingLostChooseVersionKeep")}</p><ul className="nys-list">{conflicts.map((conflict) => <ConflictCard key={conflict.id} conflict={conflict}/>)}</ul></section>}
+          {pending.length > 0 && <section><h3>{tr("offline.waitingSent")}</h3><ul className="nys-pending">{pending.slice(0, 8).map((item) => <li key={item.id}><span>{pendingLabel(item)}</span>{item.at && <time>{syncTime(item.at)}</time>}</li>)}{pending.length > 8 && <li className="nys-more">{tr("offline.more", pending.length - 8)}</li>}</ul></section>}
+          {!conflicts.length && !pending.length && <p className="nys-empty"><AppIcon name="cloud-check" size={18}/>{tr("offline.everythingUpDateDevice")}</p>}
+        </div>
+      </div>
+    </>}
+  </div>;
+}

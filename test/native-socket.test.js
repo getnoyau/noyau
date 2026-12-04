@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPinnedSocket } from "../src/native-socket.js";
+import { createPinnedSocket } from "../apps/web/src/native-socket.js";
 const states = { CONNECTING: 0, OPEN: 1, CLOSED: 3 };
 test("pinned terminal socket delivers only its own events and sends text", async () => {
   let emit, removed = 0; const sent = [];

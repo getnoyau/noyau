@@ -29,7 +29,7 @@ Auth : `Authorization: Bearer ny_…` (ou `x-api-key` pour `/v1/messages`). Jama
 - Règle effective = rôle (`admin`/`user`) puis exception du compte ; `models: null` = tous, joker `*` en fin de nom ; `rpm` et `tokensPerDay` `null` = illimité.
 - Désactivation ou suppression d'un compte : toutes ses clés `ny_` sont révoquées.
 - La clé amont ne sort que vers le fournisseur ; elle est masquée dans les erreurs relayées et n'est jamais renvoyée à l'interface (`hasApiKey` seulement).
-- Usage : coût équivalent API par `resolvePrice` (`server/usage-pricing.js`) avec les prix de la page Usage ; modèle sans tarif connu = estimation (`estimated`, `estimatedFrom`), affichée « ≈ ».
+- Usage : coût équivalent API par `resolvePrice` (`apps/server/usage-pricing.js`) avec les prix de la page Usage ; modèle sans tarif connu = estimation (`estimated`, `estimatedFrom`), affichée « ≈ ».
 
 ## Robustesse
 
@@ -37,4 +37,4 @@ Délai d'en-têtes et d'inactivité par fournisseur (5 s à 30 min), annulation 
 
 ## Tests
 
-`server/gateway.test.js`, `server/gateway.integration.test.js` (faux amont : flux, annulation, 401/403/404/413/429, fuite de clé), `e2e/gateway-settings.spec.mjs`.
+`apps/server/gateway.test.js`, `apps/server/gateway.integration.test.js` (faux amont : flux, annulation, 401/403/404/413/429, fuite de clé), `e2e/gateway-settings.spec.mjs`.

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Site statique getnoyau.com pour Cloudflare Pages : node scripts/build-site.mjs [--out dist-site] [--no-demo]
-// Anglais à la racine, français, espagnol et allemand sous /fr/, /es/, /de/ ; doc, journal et page mobile en anglais
-// et en français ; démo statique sous /demo/ (sauf --no-demo). Aucun script tiers, aucun traceur.
-// Déploiement (hors de ce script) : node scripts/deploy-site.mjs
-import { engineBrandSvg } from "../shared/engine-brands.js";
+// Static getnoyau.com site for Cloudflare Pages: node scripts/build-site.mjs [--out dist-site] [--no-demo]
+// English at the root, French, Spanish and German under /fr/, /es/, /de/; docs, changelog and mobile page in English
+// and French; static demo under /demo/ (unless --no-demo). No third-party script, no tracker.
+// Deployment (outside this script): node scripts/deploy-site.mjs
+import { engineBrandSvg } from "../packages/shared/engine-brands.js";
 import crypto from "node:crypto";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -11,12 +11,12 @@ import path from "node:path";
 import hljs from "highlight.js";
 import { Marked } from "marked";
 import sharp from "sharp";
-import { CHANGELOG } from "../site/changelog.mjs";
-import { CONTACT, DEMO, DESKTOP, DOC_LANGS, INDEXNOW_KEY, INSTALL, LANGS, REPO, SITE, desktopUrl } from "../site/constants.mjs";
-import { DOC_GROUPS, cleanDoc } from "../site/docs/manifest.mjs";
-import { COMPARISONS, FEATURES, ROUTES, USECASES } from "../site/routes.mjs";
-import { buildLlmsFullTxt, buildLlmsTxt, buildPageSchema, buildRobotsTxt, parseMarkdownFaq, safeJsonLd } from "../site/seo.mjs";
-import { SEO_COPY } from "../site/seo-pages.mjs";
+import { CHANGELOG } from "../apps/site/changelog.mjs";
+import { CONTACT, DEMO, DESKTOP, DOC_LANGS, INDEXNOW_KEY, INSTALL, LANGS, REPO, SITE, desktopUrl } from "../apps/site/constants.mjs";
+import { DOC_GROUPS, cleanDoc } from "../apps/site/docs/manifest.mjs";
+import { COMPARISONS, FEATURES, ROUTES, USECASES } from "../apps/site/routes.mjs";
+import { buildLlmsFullTxt, buildLlmsTxt, buildPageSchema, buildRobotsTxt, parseMarkdownFaq, safeJsonLd } from "../apps/site/seo.mjs";
+import { SEO_COPY } from "../apps/site/seo-pages.mjs";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const pkgVersion = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
@@ -29,7 +29,7 @@ function gitLastMod(relPath) {
   gitDateCache.set(relPath, date);
   return date;
 }
-const today = gitLastMod("site/seo-pages.mjs");
+const today = gitLastMod("apps/site/seo-pages.mjs");
 const option = (name, fallback) => { const index = process.argv.indexOf(name); return index > 0 ? process.argv[index + 1] : fallback; };
 const out = path.resolve(root, option("--out", "dist-site"));
 const withDemo = !process.argv.includes("--no-demo");
@@ -46,7 +46,7 @@ const COPY = Object.fromEntries(await Promise.all(LANGS.map(async (lang) => [lan
 
 fs.rmSync(out, { recursive: true, force: true });
 const write = (rel, content) => { const file = path.join(out, rel); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, content); };
-// Ressources nommées d'après leur contenu : mises en cache un an sans risque de version périmée.
+// Assets named after their content: cached for a year with no risk of a stale version.
 function asset(name, content) {
   const hash = crypto.createHash("sha256").update(content).digest("hex").slice(0, 10);
   const url = `/assets/${name.replace(/(\.[a-z0-9]+)$/, `.${hash}$1`)}`;
@@ -55,26 +55,26 @@ function asset(name, content) {
 }
 const file = (from, name = path.basename(from)) => asset(name, fs.readFileSync(path.join(root, from)));
 
-const fonts = { inter: file("public/fonts/inter-latin-wght-normal.woff2", "inter.woff2"), mono: file("public/fonts/jetbrains-mono-latin-wght-normal.woff2", "mono.woff2") };
-const icon = file("public/icon.svg", "icon.svg");
-const css = asset("site.css", fs.readFileSync(path.join(root, "site/site.css"), "utf8").replace("/assets/inter.woff2", fonts.inter).replace("/assets/mono.woff2", fonts.mono));
-const js = file("site/site.js");
+const fonts = { inter: file("apps/web/public/fonts/inter-latin-wght-normal.woff2", "inter.woff2"), mono: file("apps/web/public/fonts/jetbrains-mono-latin-wght-normal.woff2", "mono.woff2") };
+const icon = file("apps/web/public/icon.svg", "icon.svg");
+const css = asset("site.css", fs.readFileSync(path.join(root, "apps/site/site.css"), "utf8").replace("/assets/inter.woff2", fonts.inter).replace("/assets/mono.woff2", fonts.mono));
+const js = file("apps/site/site.js");
 const media = {};
 const size = {};
-for (const name of fs.readdirSync(path.join(root, "site/media")).sort()) {
-  media[name] = file(`site/media/${name}`, name);
-  if (name.endsWith(".webp")) { const meta = await sharp(path.join(root, "site/media", name)).metadata(); size[name] = `width="${meta.width}" height="${meta.height}"`; }
+for (const name of fs.readdirSync(path.join(root, "apps/site/media")).sort()) {
+  media[name] = file(`apps/site/media/${name}`, name);
+  if (name.endsWith(".webp")) { const meta = await sharp(path.join(root, "apps/site/media", name)).metadata(); size[name] = `width="${meta.width}" height="${meta.height}"`; }
 }
-// L'application n'existe qu'en anglais et en français : ES et DE reprennent les captures anglaises.
+// The app only exists in English and French: ES and DE reuse the English screenshots.
 const shotName = (key, lang) => (media[`shot-${key}-${lang}.webp`] ? `shot-${key}-${lang}.webp` : `shot-${key}-en.webp`);
 const og = (lang) => media[`og-${lang}.png`] || media["og-en.png"];
 
-// Thème choisi par la personne, appliqué avant le premier rendu (pas de flash) ; son empreinte entre dans la CSP.
-// Avant le premier rendu : thème choisi, et système détecté pour que Télécharger affiche le bon panneau sans décalage.
+// Theme chosen by the person, applied before first paint (no flash); its hash goes into the CSP.
+// Before first paint: chosen theme, and detected system so Download shows the right panel without a layout shift.
 const THEME = `var h=document.documentElement,u=navigator.userAgent;h.classList.add("js");h.dataset.os=/Windows/.test(u)?"windows":/Mac/.test(u)&&!/iPhone|iPad/.test(u)?"macos":"linux";try{var t=localStorage.getItem("noyau-site-theme");if(t)h.dataset.theme=t}catch(e){}`;
 const themeHash = crypto.createHash("sha256").update(THEME).digest("base64");
 
-// Route d'une page dans une langue ; à défaut, sa version anglaise (signalée par hreflang et une mention).
+// Route of a page in a language; otherwise its English version (flagged by hreflang and a notice).
 const url = (key, lang) => ROUTES[key][lang] || ROUTES[key].en;
 const fallback = (key, lang) => !ROUTES[key][lang];
 const ICON = {
@@ -85,7 +85,7 @@ const ICON = {
   search: '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
 };
 const ticks = (items) => `<ul class="ticks">${items.map((item) => `<li>${ICON.check}<span>${esc(item)}</span></li>`).join("")}</ul>`;
-// Lien vers une page qui n'existe qu'en anglais : hreflang et courte mention dans la langue de la page.
+// Link to a page that only exists in English: hreflang and a short notice in the page's language.
 const pageLink = (key, c, label, extra = "") => `<a href="${url(key, c.lang)}"${fallback(key, c.lang) ? ' hreflang="en"' : ""}${extra}>${esc(label)}${fallback(key, c.lang) && c.common.onlyEnglish ? ` <small class="en">${esc(c.common.onlyEnglish)}</small>` : ""}</a>`;
 
 function page({ c, key, title, description, body, preload = "", main = "", schema = null, noindex = false, lastmod = null }) {
@@ -185,10 +185,10 @@ const hero = (h, actions = "") => `<p class="eyebrow">${esc(h.eyebrow)}</p>
 ${h.motto ? `<p class="motto">${esc(h.motto)}</p>
 ` : ""}<p class="lead">${esc(h.lead)}</p>
 ${actions ? `<div class="actions">${actions}</div>` : ""}`;
-// Tuiles des moteurs autour du titre et du dernier appel (décor, masqué aux lecteurs d'écran).
+// Engine tiles around the title and the last call (decor, hidden from screen readers).
 const TILE_KEYS = ["claude", "codex", "gemini", "antigravity", "opencode", "cursor"];
 const tiles = (cls) => `<div class="tiles ${cls}" aria-hidden="true">${TILE_KEYS.map((key, i) => `<span class="tile t${i} eng-${key}">${engineBrandSvg(key, { size: 30 })}</span>`).join("")}</div>`;
-// Illustrations animées des cinq atouts : de vrais éléments d'interface dessinés, pas des captures.
+// Animated illustrations of the five strengths: real interface elements drawn, not screenshots.
 const ENG_DOT = ["claude", "codex", "gemini"];
 function artFor(key, a) {
   if (key === "agents") return `<div class="art art-agents"><div class="aw-head"><span class="aw-moon"></span><b>${esc(a.agents.clock)}</b></div>${a.agents.items.map((item, i) => `<div class="aw-row" style="--i:${i}"><span class="dot eng-${ENG_DOT[i]}"></span><span class="aw-name">${esc(item)}</span><span class="aw-state">${esc(a.agents.status)}</span><span class="aw-bar"><i></i></span></div>`).join("")}<div class="aw-msg"><span class="dot eng-codex"></span>${esc(a.agents.msg)}</div></div>`;
@@ -204,7 +204,7 @@ const cta = (block, actions, extra = "") => `<section class="cta${extra ? " cta-
 </div></section>`;
 const poster = (c) => media[`demo-${c.lang}.webp`] || media["demo-en.webp"];
 // Homepage showcase: one short motion clip per tab, filmed on the real demo (scripts/render-showcase.mjs), plus the real phone capture.
-const SHOWCASE_DURATIONS = JSON.parse(fs.readFileSync(path.join(root, "site/showcase.json"), "utf8"));
+const SHOWCASE_DURATIONS = JSON.parse(fs.readFileSync(path.join(root, "apps/site/showcase.json"), "utf8"));
 // Player bar of the showcase clips: back/forward 5 s, play/pause, seek, speed. Wired in site.js.
 const clipControls = (t) => `<div class="sc-ctl">
 <button type="button" data-act="back" aria-label="${esc(t.back)}"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
@@ -241,7 +241,7 @@ const player = (h, { src, cover, width, height, label, clip = false }) => clip
   ? `<div class="video clip"><video muted loop playsinline preload="metadata" poster="${cover}" data-src="${src}" width="${width}" height="${height}" aria-label="${esc(label)}"></video><button type="button" class="play" aria-pressed="false" aria-label="${esc(h.play)}" data-play="${esc(h.play)}" data-pause="${esc(h.pause)}"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22"><path class="i-play" fill="currentColor" d="M8 5v14l11-7z"/><path class="i-pause" fill="currentColor" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button><button type="button" class="play full" aria-label="${esc(h.fullscreen)}"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>`
   : `<div class="video player"><video src="${src}" poster="${cover}" width="${width}" height="${height}" controls muted loop playsinline preload="metadata" aria-label="${esc(label)}"></video></div>`;
 const video = (c, h) => player(h, { src: media[`demo-${c.lang}.mp4`] || media["demo-en.mp4"], cover: poster(c), width: 1280, height: 800, label: h.video });
-// Boucle courte d'une page fonction : clip-<clé>-<langue>.mp4, affiche = sa capture shot-<clé>-<langue>.webp.
+// Short loop of a feature page: clip-<key>-<lang>.mp4, poster = its shot-<key>-<lang>.webp screenshot.
 const clipName = (key, lang) => (media[`clip-${key}-${lang}.mp4`] ? `clip-${key}-${lang}.mp4` : `clip-${key}-en.mp4`);
 const clipVideo = (c, key, label) => { const cover = shotName(key, c.lang); const [, width, height] = /width="(\d+)" height="(\d+)"/.exec(size[cover]); return player(c.home.hero, { src: media[clipName(key, c.lang)], cover: media[cover], width, height, label, clip: true }); };
 const preloadImage = (href) => `\n<link rel="preload" href="${href}" as="image" fetchpriority="high">`;
@@ -260,7 +260,7 @@ const legalSrc = (key) => `docs/store/${LEGAL_PAGES[key]}.md`;
 const LEGAL_LANGS = ["en", "fr"];
 for (const [key, slug] of Object.entries(LEGAL_PAGES)) { const legalPath = `${slug === "legal-notice" ? "legal" : slug}/`; ROUTES[key] = { en: `/${legalPath}`, fr: `/fr/${legalPath}` }; }
 let current = null;
-// Lien relatif d'une doc : vers sa page sur le site si elle est publiée, sinon vers le fichier sur GitHub.
+// Relative link of a doc: to its page on the site if published, otherwise to the file on GitHub.
 function resolveLink(href) {
   if (/^(https?:|mailto:|#)/.test(href)) return href;
   const [target, anchor] = href.split("#");
@@ -296,7 +296,7 @@ const DOCS = {};
 for (const lang of DOC_LANGS) {
   DOCS[lang] = [];
   for (const group of DOC_GROUPS) for (const doc of group.pages) {
-    // Page pas encore traduite : la version anglaise, avec un bandeau.
+    // Page not translated yet: the English version, with a banner.
     const translated = fs.existsSync(path.join(root, doc[lang].src));
     const source = translated ? doc[lang] : doc.en;
     const text = cleanDoc(fs.readFileSync(path.join(root, source.src), "utf8"), doc.drop);
@@ -363,9 +363,9 @@ ${docSearch(c, "q-home")}
   return page({ c, key: "docs", title: `${c.docs.title} · Noyau`, description: c.docs.description, body, schema: { breadcrumbs: [["Noyau", `${SITE}${url("home", c.lang)}`], [c.docs.title, `${SITE}${url("docs", c.lang)}`]] } });
 }
 
-// ---------- Pages du site ----------
+// ---------- Site pages ----------
 const CROSS = '<svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="m6 6 8 8M14 6l-8 8"/></svg>';
-// Lignes du comparatif visibles d'emblée sur l'accueil ; les autres restent dépliables (et toutes dans llms.txt).
+// Comparison rows visible up front on the home page; the others stay expandable (and all are in llms.txt).
 const HOME_ROWS = 6;
 function home(c) {
   const h = c.home;
@@ -814,8 +814,8 @@ const routeLastMod = (key, lang) => {
   if (key.startsWith("doc-")) return DOCS[lang]?.find((d) => `doc-${d.slug}` === key)?.lastmod || today;
   if (key === "changelog") return CHANGELOG[0]?.end || today;
   if (LEGAL_PAGES[key]) return gitLastMod(legalSrc(key));
-  if (key.startsWith("compare") || key.startsWith("usecase")) return gitLastMod("site/seo-pages.mjs");
-  return gitLastMod(`site/i18n/${lang}.mjs`);
+  if (key.startsWith("compare") || key.startsWith("usecase")) return gitLastMod("apps/site/seo-pages.mjs");
+  return gitLastMod(`apps/site/i18n/${lang}.mjs`);
 };
 const urls = Object.entries(ROUTES).flatMap(([key, routes]) => {
   const realEntries = Object.entries(routes).filter(([lang]) => !key.startsWith("doc-") || DOCS[lang]?.find((d) => `doc-${d.slug}` === key)?.translated !== false);
@@ -827,7 +827,7 @@ write(`${INDEXNOW_KEY}.txt`, `${INDEXNOW_KEY}\n`);
 write("llms.txt", buildLlmsTxt({ version: pkgVersion, today, copy: COPY, changelog: CHANGELOG }));
 write("llms-full.txt", buildLlmsFullTxt({ version: pkgVersion, today, copy: COPY, docs: DOCS, changelog: CHANGELOG, extraMarkdown: extraLlmsMarkdown }));
 
-// En-têtes Cloudflare Pages : CSP stricte sur tout le site ; la démo (application Vite) la retire et garde les en-têtes communs.
+// Cloudflare Pages headers: strict CSP on the whole site; the demo (Vite app) removes it and keeps the common headers.
 const csp = `default-src 'self'; script-src 'self' 'sha256-${themeHash}'; style-src 'self'; img-src 'self' data:; media-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests`;
 write("_headers", `/*
   X-Content-Type-Options: nosniff
@@ -855,4 +855,4 @@ if (withDemo) {
   for (const rel of [".nojekyll", "404.html"]) fs.rmSync(path.join(out, "demo", rel), { force: true });
 }
 const count = (dir) => fs.readdirSync(dir, { withFileTypes: true }).reduce((total, entry) => total + (entry.isDirectory() ? (["demo", "assets"].includes(entry.name) ? 0 : count(path.join(dir, entry.name))) : entry.name === "index.html" ? 1 : 0), 0);
-console.log(`Site statique prêt dans ${path.relative(root, out)} : ${count(out)} pages${withDemo ? ", démo sous /demo/" : ""}. Rien n'est déployé.`);
+console.log(`Static site ready in ${path.relative(root, out)} : ${count(out)} pages${withDemo ? ", demo under /demo/" : ""}. Nothing is deployed.`);

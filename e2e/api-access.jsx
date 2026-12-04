@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React from "react";
 import { createRoot } from "react-dom/client";
-import ApiAccessSettings from "../src/api-access-settings.jsx";
-import "../src/styles.css";
-import "../src/design/theme-neutral.css";
-import "../src/design/theme-light.css";
-import "../src/design/themes.css";
-import "../src/design/tokens.css";
-import "../src/design/settings.css";
+import ApiAccessSettings from "../apps/web/src/api-access-settings.jsx";
+import "../apps/web/src/styles.css";
+import "../apps/web/src/design/theme-neutral.css";
+import "../apps/web/src/design/theme-light.css";
+import "../apps/web/src/design/themes.css";
+import "../apps/web/src/design/tokens.css";
+import "../apps/web/src/design/settings.css";
 
 let tokens = [{ id: "old", name: "Ancien script", scope: "read", createdAt: Date.parse("2026-01-02"), expiresAt: Date.parse("2026-02-01"), expired: true, lastUsedAt: null }];
 window.apiCalls = [];

@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { SubagentReader, summarizeSubagent } from "../server/subagents.js";
-import { agentStatus, paneAgentState, withSubagents } from "../server/agent-status.js";
+import { SubagentReader, summarizeSubagent } from "../apps/server/subagents.js";
+import { agentStatus, paneAgentState, withSubagents } from "../apps/server/agent-status.js";
 
 const line = (value) => JSON.stringify(value);
 const user = (text) => line({ type: "user", timestamp: "2026-11-01T10:00:00Z", message: { content: text } });
@@ -48,7 +48,7 @@ test("waiting for subagents keeps the agent in working state with subagent count
   const status = withSubagents({ state: "available", label: "Disponible" }, [{ running: true }, { running: true }, { running: false }]);
   assert.equal(status.state, "working");
   assert.equal(status.subagents, 2);
-  assert.equal(status.label, "Attend ses sous-agents");
+  assert.equal(status.label, "Waiting for its subagents");
   assert.equal(withSubagents({ state: "working", label: "Travail" }, [{ running: true }]).label, "Travail");
   assert.equal(withSubagents({ state: "available", label: "Disponible" }, []).label, "Disponible");
 });
@@ -57,7 +57,7 @@ test("compacting shows on the spinner line, not when the word appears in a messa
   const session = { assistant: "claude" };
   const compacting = agentStatus(session, {}, false, Date.now(), "✶ Compacting conversation… (12s · esc to interrupt)\n");
   assert.equal(compacting.state, "working");
-  assert.equal(compacting.label, "Compacte le contexte");
-  assert.notEqual(agentStatus(session, {}, false, Date.now(), "Je vais afficher Compacting dans la barre\n? for shortcuts\n").label, "Compacte le contexte");
+  assert.equal(compacting.label, "Compacting context");
+  assert.notEqual(agentStatus(session, {}, false, Date.now(), "Je vais afficher Compacting dans la barre\n? for shortcuts\n").label, "Compacting context");
   assert.equal(paneAgentState("✶ Compacting conversation…\n"), "working");
 });

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { seedStorage } from "./helpers/storage.mjs";
 
 const calls = (page) => page.evaluate(() => window.apiCalls);
 const item = (page, title) => page.locator(".nyn-item", { has: page.locator(".nyn-item-top b", { hasText: title }) });
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => { localStorage.setItem("noyau:lang", "fr"); localStorage.removeItem("noyau:notes-mode"); });
+  await seedStorage(page, { remove: ["noyau:notes-mode"] });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/e2e/notes.html");
   await expect(item(page, "Plan de lancement Atlas")).toBeVisible();

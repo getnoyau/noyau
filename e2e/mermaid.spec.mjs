@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
-import { openRich } from "./display-fixture.mjs";
+import { shotPath } from "./helpers/shots.mjs";
+import { openRich } from "./helpers/display-fixture.mjs";
 
 const diagram = ["```mermaid", "flowchart LR", "  A[Demande] --> B{Tests verts ?}", "  B -- oui --> C[Commit et push]", "  B -- non --> D[Corriger]", "  D --> B", "```"].join("\n");
 const broken = ["```mermaid", "flowchart LR", "  A --> ((", "```"].join("\n");
@@ -22,7 +23,7 @@ for (const [name, theme, width, height] of [["bureau-sombre", "noyau", 1280, 900
     await expect(invalid.locator(".ny-mermaid-error")).toContainText("Diagramme illisible");
     await expect(invalid.locator(".ny-mermaid-code")).toContainText("A --> ((");
     await block.scrollIntoViewIfNeeded();
-    await block.screenshot({ path: `.data/captures/affichage-apres-mermaid-${name}.png` });
+    await block.screenshot({ path: shotPath(`affichage-apres-mermaid-${name}.png`) });
     if (name !== "bureau-sombre") return;
     await block.getByRole("button", { name: "Code", exact: true }).click();
     await expect(block.locator(".ny-mermaid-code")).toContainText("flowchart LR");
@@ -69,11 +70,13 @@ test("SVG Mermaid assaini avant injection", async ({ page }) => {
     expect(html, name).toContain("ok");
     expect(html, name).not.toMatch(/<script|<iframe|<img|<image|<animate|<set|\son[a-z]+=|javascript:|evil\.test|srcdoc|data:/i);
   }
-  await page.waitForTimeout(300);
+  // Allow time for injected scripts to execute if sanitization fails.
+  const SCRIPT_EXECUTION_WINDOW_MS = 300;
+  await page.waitForTimeout(SCRIPT_EXECUTION_WINDOW_MS);
   expect(await page.evaluate(() => window.pwned)).toBeUndefined();
 });
 
-test("diagramme Mermaid hostile rendu sans script", async ({ page }) => {
+test("hostile Mermaid diagram renders without script", async ({ page }) => {
   const source = ["```mermaid", "flowchart LR", "  A[\"<img src=x onerror=window.pwned=1>Début\"] --> B[\"<script>window.pwned=1</script>Fin\"]", "  click A \"javascript:window.pwned=1\"", "```"].join("\n");
   await openRich(page, { messages: [{ direction: "out", kind: "reply", text: source, at: 1700000001000 }] });
   const figure = page.locator(".ny-mermaid .ny-mermaid-figure svg").first();

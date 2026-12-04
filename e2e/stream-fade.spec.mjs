@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 
-// Réponse en cours d'écriture : seuls les blocs qui arrivent apparaissent en fondu.
+// Reply being written: only the incoming blocks fade in.
 async function open(page, status) {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.addInitScript((status) => {
@@ -26,18 +26,18 @@ const grow = (page) => page.evaluate(() => {
   window.fixtureMessages = [window.fixtureMessages[0], { ...window.fixtureMessages[1], text: "Premier constat : le module est sain.\n\nDeuxième constat : les remboursements manquent de tests.\n\n- Ajouter un test\n- Relancer la suite" }];
 });
 
-test("pendant l'écriture, les nouveaux blocs arrivent en fondu, pas les anciens", async ({ page }) => {
+test("while writing, new blocks fade in, old ones do not", async ({ page }) => {
   await open(page, "working");
   await expect(page.locator(".agent-chat-markdown[data-streaming]")).toHaveCount(1);
   await grow(page);
   await expect(page.locator(".agent-chat-markdown p").filter({ hasText: "Deuxième constat" })).toBeVisible({ timeout: 15000 });
   await expect.poll(() => page.evaluate(() => window.faded)).toEqual(expect.arrayContaining([expect.stringContaining("Deuxième constat"), expect.stringContaining("Ajouter un test")]));
   expect(await page.evaluate(() => window.faded.some((text) => text.startsWith("Premier constat")))).toBe(false);
-  // La classe disparaît après l'animation : pas d'état résiduel.
+  // The class is removed after the animation: no leftover state.
   await expect(page.locator(".ny-stream-in")).toHaveCount(0);
 });
 
-test("agent au repos : aucun fondu, la réponse se met à jour directement", async ({ page }) => {
+test("idle agent: no fade, the reply updates directly", async ({ page }) => {
   await open(page, "idle");
   await expect(page.locator(".agent-chat-markdown[data-streaming]")).toHaveCount(0);
   await grow(page);

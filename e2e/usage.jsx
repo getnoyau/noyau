@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { UsageDialog } from "../src/usage.jsx";
-import { priceUsage } from "../server/usage-pricing.js";
-import "../src/styles.css";
-import "../src/design/theme-neutral.css";
-import "../src/design/theme-light.css";
-import "../src/design/themes.css";
-import "../src/design/tokens.css";
+import { UsageDialog } from "../apps/web/src/usage.jsx";
+import { priceUsage } from "../apps/server/usage-pricing.js";
+import "../apps/web/src/styles.css";
+import "../apps/web/src/design/theme-neutral.css";
+import "../apps/web/src/design/theme-light.css";
+import "../apps/web/src/design/themes.css";
+import "../apps/web/src/design/tokens.css";
 
 const M = 1_000_000;
 const row = (provider, model, input, output, cacheWrite, cacheRead, messages) => ({ provider, model, input, output, cacheWrite, cacheRead, messages });

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isReadableVideo, readVideo } from "../server/video-reader.js";
+import { isReadableVideo, readVideo } from "../apps/server/video-reader.js";
 
 test("video captions are bounded and the subprocess is restricted to supported platforms", async () => {
   assert.equal(isReadableVideo("https://www.youtube.com/watch?v=123"), true);
@@ -16,5 +16,5 @@ test("video captions are bounded and the subprocess is restricted to supported p
   assert.equal(data.transcript, "Première phrase");
   assert.ok(args.includes("--ignore-config"));
   assert.ok(args.includes("--skip-download"));
-  await assert.rejects(readVideo("https://example.com/", { run, fetchImpl }), /non prise en charge/);
+  await assert.rejects(readVideo("https://example.com/", { run, fetchImpl }), /Unsupported video platform/);
 });

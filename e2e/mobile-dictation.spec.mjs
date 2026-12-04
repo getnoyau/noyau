@@ -2,6 +2,11 @@
 // Phone dictation: the mic never opens the keyboard, the panel stays in view (keyboard, silence), "envoie" sends.
 import { test, expect, devices } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
+import { shotPath } from "./helpers/shots.mjs";
+
+// Observe that dictation remains active during silence.
+const SILENCE_OBSERVATION_MS = 8000;
 
 const { defaultBrowserType, ...iPhone } = devices["iPhone 13"];
 test.use({ ...iPhone, hasTouch: true, locale: "fr-FR", launchOptions: { args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] }, permissions: ["microphone"] });
@@ -37,7 +42,7 @@ async function open(page, theme = "noyau") {
 const dictate = (page, text, send = false) => page.evaluate(([value, sending, session]) => window.__voiceEmit({ type: "action", action: { action: "dictate", sessionId: session, text: value, ...(sending ? { send: true } : {}) } }), [text, send, SESSION]);
 const fieldFocused = (page) => page.evaluate(() => document.activeElement?.matches?.(".agent-conversation textarea") || false);
 
-test("dictée mobile : le micro et le texte dicté n'ouvrent pas le clavier", async ({ page }) => {
+test("mobile dictation: the mic and the dictated text do not open the keyboard", async ({ page }) => {
   const { mic, overlay, field } = await open(page);
   // The field had the keyboard: tapping the mic puts it away instead of keeping it.
   await field.tap();
@@ -52,7 +57,7 @@ test("dictée mobile : le micro et le texte dicté n'ouvrent pas le clavier", as
   expect(await fieldFocused(page)).toBe(false);
 });
 
-test("dictée mobile : le panneau reste visible clavier ouvert", async ({ page }) => {
+test("mobile dictation: the panel stays visible with the keyboard open", async ({ page }) => {
   const { mic, overlay } = await open(page);
   await mic.tap();
   await expect(overlay).toBeVisible();
@@ -64,14 +69,14 @@ test("dictée mobile : le panneau reste visible clavier ouvert", async ({ page }
   await expect.poll(async () => Math.round((await overlay.boundingBox()).y)).toBe(8);
 });
 
-test("dictée mobile : le silence ne ferme pas le panneau", async ({ page }) => {
+test("mobile dictation: silence does not close the panel", async ({ page }) => {
   const { mic, overlay } = await open(page);
   await mic.tap();
   await expect(overlay).toBeVisible();
   await dictate(page, "première phrase");
   // Nothing heard for a while, or only a whisper: dictation is still on, the panel still there.
   await page.evaluate(() => window.__voiceEmit({ type: "partial", partial: { text: "" } }));
-  await page.waitForTimeout(8000);
+  await page.waitForTimeout(SILENCE_OBSERVATION_MS);
   await expect(overlay).toBeVisible();
   await expect(overlay).toContainText("Dictée pour");
   await expect(mic).toHaveAttribute("aria-pressed", "true");
@@ -79,12 +84,12 @@ test("dictée mobile : le silence ne ferme pas le panneau", async ({ page }) => 
   await expect(page.locator(".agent-conversation textarea").first()).toHaveValue(/première phrase deuxième phrase/);
 });
 
-test("dictée mobile : « envoie » à la fin envoie le message", async ({ page }) => {
+test("mobile dictation: « envoie » at the end sends the message", async ({ page }) => {
   const { mic, overlay, field } = await open(page);
   await mic.tap();
   await dictate(page, "corrige le test du panier");
   await expect(field).toHaveValue(/corrige le test du panier/);
-  // The server strips the final send word and flags the sentence (server/dictation-commands.js).
+  // The server strips the final send word and flags the sentence (apps/server/dictation-commands.js).
   await dictate(page, "puis pousse la branche", true);
   await expect(field).toHaveValue("");
   await expect(page.locator(".agent-conversation")).toContainText("corrige le test du panier puis pousse la branche");
@@ -98,7 +103,7 @@ test("dictée mobile : « envoie » à la fin envoie le message", async ({ page 
   await expect(overlay).toContainText("Message envoyé");
 });
 
-test("dictée mobile : le bouton d'envoi marche après la dictée", async ({ page }) => {
+test("mobile dictation: the send button works after dictation", async ({ page }) => {
   const { mic, overlay, field } = await open(page);
   await mic.tap();
   await dictate(page, "ajoute un test de régression");
@@ -113,14 +118,14 @@ test("dictée mobile : le bouton d'envoi marche après la dictée", async ({ pag
 });
 
 for (const theme of ["noyau", "light"]) {
-  test(`dictée mobile : panneau avec consigne d'envoi et confirmation, ${theme}`, async ({ page }) => {
+  test(`mobile dictation: panel with send instruction and confirmation, ${theme}`, async ({ page }) => {
     const { mic, overlay } = await open(page, theme);
     await mic.tap();
     await expect(overlay.locator(".voice-overlay-hint")).toHaveText("Dites « envoie » à la fin pour envoyer.");
     await dictate(page, "corrige le test", true);
     await expect(overlay.locator("li.sent")).toBeVisible();
-    await page.waitForTimeout(300);
-    await page.screenshot({ path: `.data/e2e-results/voice-mobile-send-${theme}.png` });
+    await waitForAnimations(page);
+    await page.screenshot({ path: shotPath(`voice-mobile-send-${theme}.png`) });
     expect(await auditUi(page, { scope: ".voice-overlay" })).toEqual([]);
   });
 }

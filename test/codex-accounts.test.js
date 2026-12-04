@@ -4,9 +4,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { CodexAccounts, parseCodexLoginStatus } from "../server/codex-accounts.js";
-import { registerCodexAccountRoutes } from "../server/codex-account-routes.js";
-import { TmuxController } from "../server/tmux.js";
+import { CodexAccounts, parseCodexLoginStatus } from "../apps/server/codex-accounts.js";
+import { registerCodexAccountRoutes } from "../apps/server/codex-account-routes.js";
+import { TmuxController } from "../apps/server/tmux.js";
 
 const memoryStore = (initial = {}) => { const data = new Map(Object.entries(initial)); return { get: (id) => data.get(id), set: async (id, value) => { data.set(id, value); }, remove: async (id) => data.delete(id), all: () => Object.fromEntries(data) }; };
 
@@ -23,12 +23,12 @@ async function setup() {
 
 test("parseCodexLoginStatus", () => {
   assert.deepEqual(parseCodexLoginStatus("Logged in using ChatGPT"), { connected: true, method: "ChatGPT" });
-  assert.deepEqual(parseCodexLoginStatus("Logged in using an API key - sk-***"), { connected: true, method: "Clé d'API" });
+  assert.deepEqual(parseCodexLoginStatus("Logged in using an API key - sk-***"), { connected: true, method: "API key" });
   assert.deepEqual(parseCodexLoginStatus("WARNING: …\nNot logged in"), { connected: false, method: null });
   assert.deepEqual(parseCodexLoginStatus(""), { connected: false, method: null });
 });
 
-test("compte Codex : conversations partagées, identifiants séparés, état lu avec son CODEX_HOME", async () => {
+test("Codex account: shared conversations, separate credentials, state read with its CODEX_HOME", async () => {
   const { shared, accounts, calls } = await setup();
   const account = await accounts.add("Pro");
   const home = accounts.homeFor(account.id);
@@ -38,26 +38,26 @@ test("compte Codex : conversations partagées, identifiants séparés, état lu 
   await assert.rejects(fs.lstat(path.join(home, "auth.json")), { code: "ENOENT" });
   assert.match(accounts.loginCommand(account.id), /^CODEX_HOME='.*codex-[a-f0-9]{24}' codex login --device-auth$/);
 
-  // Pas d'auth.json : pas connecté, sans lancer Codex.
+  // No auth.json: not signed in, without launching Codex.
   assert.deepEqual(await accounts.inspect(account.id), { connected: false, method: null });
   assert.equal(calls.length, 0);
   await fs.writeFile(path.join(home, "auth.json"), "{\"tokens\":{}}");
   assert.deepEqual(await accounts.inspect(account.id), { connected: true, method: "ChatGPT" });
   assert.deepEqual(calls[0], { args: ["login", "status"], home });
 
-  // Une entrée ajoutée plus tard à ~/.codex est liée à la préparation suivante ; un fichier du compte n'est jamais remplacé.
+  // An entry added later to ~/.codex is linked on the next preparation; an account file is never replaced.
   await fs.writeFile(path.join(shared, "history.jsonl"), "");
   await accounts.prepare(account.id);
   assert.equal(await fs.readlink(path.join(home, "history.jsonl")), path.join(shared, "history.jsonl"));
   assert.equal(await fs.readFile(path.join(home, "auth.json"), "utf8"), "{\"tokens\":{}}");
 
-  await assert.rejects(accounts.remove(account.id, { a: { codexAccountId: account.id } }), /utilisé/);
+  await assert.rejects(accounts.remove(account.id, { a: { codexAccountId: account.id } }), /used by an agent/);
   await accounts.remove(account.id, {});
   assert.deepEqual(accounts.list(), []);
-  await assert.rejects(accounts.add(" "), /invalide/);
+  await assert.rejects(accounts.add(" "), /Invalid account name/);
 });
 
-test("tmux lance Codex avec le CODEX_HOME du compte, et retombe sur ~/.codex si le compte a disparu", async () => {
+test("tmux launches Codex with the account's CODEX_HOME, and falls back to ~/.codex if the account is gone", async () => {
   const tmux = new TmuxController({ store: memoryStore(), workspaceRoot: os.tmpdir() });
   const prepared = [];
   tmux.codexHomeForAccount = (id) => { if (id !== "codex-aaaaaaaaaaaaaaaaaaaaaaaa") throw new Error("Compte Codex introuvable."); return "/home/x/codex-a"; };
@@ -69,7 +69,7 @@ test("tmux lance Codex avec le CODEX_HOME du compte, et retombe sur ~/.codex si 
   assert.deepEqual(await tmux.launchEnvironment("claude", null, "codex-aaaaaaaaaaaaaaaaaaaaaaaa"), []);
 });
 
-test("routes : liste avec quota, changement de compte d'un agent Codex et relance", async () => {
+test("routes: list with quota, account switch of a Codex agent and restart", async () => {
   const { accounts } = await setup();
   const account = await accounts.add("Pro");
   await fs.writeFile(path.join(accounts.homeFor(account.id), "auth.json"), "{\"tokens\":{}}");

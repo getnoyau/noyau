@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { PhoneSettings } from "../src/mobile/settings-phone.jsx";
-import { backStack } from "../src/mobile/back-stack.js";
-import "../src/styles.css";
-import "../src/design/tokens.css";
-import "../src/mobile/mobile.css";
+import { PhoneSettings } from "../apps/web/src/mobile/settings-phone.jsx";
+import { backStack } from "../apps/web/src/mobile/back-stack.js";
+import "../apps/web/src/styles.css";
+import "../apps/web/src/design/tokens.css";
+import "../apps/web/src/mobile/mobile.css";
 
 const sections = [
   { id: "general", title: "Général", description: "Langue, confirmations et mise à jour.", group: "Compte" },

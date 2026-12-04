@@ -2,6 +2,7 @@
 // "Cite a pull request" sheet: same-shaped filters, short placeholder, 40 px targets, and a clear state for every failure.
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
 
 const SHOTS = process.env.PR_PICKER_SHOTS || ".data/e2e-results";
 const phone = (width) => width < 760;
@@ -46,7 +47,7 @@ for (const item of [{ width: 1280, theme: "noyau", lang: "en" }, { width: 1280, 
     expect(Math.max(...shapes.map((shape) => shape.width)) - Math.min(...shapes.map((shape) => shape.width))).toBeLessThanOrEqual(1);
     expect(shapes[0].height).toBeGreaterThanOrEqual(touch(item.width));
 
-    await page.waitForTimeout(400);
+    await waitForAnimations(page);
     await page.screenshot({ path: `${SHOTS}/pr-picker-${item.width}-${item.theme}.png` });
     const box = await picker.boundingBox();
     expect(box.x).toBeGreaterThanOrEqual(0);

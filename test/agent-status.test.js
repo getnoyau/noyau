@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { agentStatus, paneAgentState } from "../server/agent-status.js";
+import { agentStatus, paneAgentState } from "../apps/server/agent-status.js";
 
 test("agent status prioritizes prompts, then fresh hooks", () => {
   const now = Date.parse("2026-08-25T10:00:00.000Z");
@@ -9,7 +9,7 @@ test("agent status prioritizes prompts, then fresh hooks", () => {
   assert.equal(agentStatus(session, {}, true, now).state, "waiting");
   assert.equal(agentStatus(session, { agentState: "waiting", agentStateUpdatedAt: "2026-08-25T09:59:30.000Z" }, false, now).state, "waiting");
   assert.equal(agentStatus(session, { agentState: "working", agentStateUpdatedAt: "2026-08-25T09:59:30.000Z" }, false, now).state, "working");
-  // Hook de fin jamais recu: l'etat perime ne doit pas figer l'agent sur "Travail".
+  // End hook never received: the stale state must not freeze the agent on "Travail".
   assert.equal(agentStatus(session, { agentState: "working", agentStateUpdatedAt: "2026-08-25T09:50:00.000Z" }, false, now).state, "working");
   assert.equal(agentStatus({ ...session, activityAt: "2026-08-25T09:30:00.000Z" }, { agentState: "working", agentStateUpdatedAt: "2026-08-25T09:50:00.000Z" }, false, now).state, "available");
   assert.equal(agentStatus({ ...session, activityAt: "2026-08-25T09:58:00.000Z" }, { agentState: "working", agentStateUpdatedAt: "2026-08-25T09:59:30.000Z" }, false, now).state, "available");
@@ -35,7 +35,7 @@ test("a stale working state is corrected by the pane", () => {
   assert.equal(agentStatus({ ...session, activityAt: new Date(Date.now() - 5 * 60_000).toISOString() }, idle, false, Date.now(), "").state, "available");
 });
 
-test("Antigravity: le pane suffit a savoir s'il travaille", () => {
+test("Antigravity: the pane is enough to know whether it works", () => {
   const working = [
     "● Bash(node ../scripts/gen-flow-browser.mjs --inspect)",
     "⣻  Running command...",
@@ -56,7 +56,7 @@ test("Antigravity: le pane suffit a savoir s'il travaille", () => {
   assert.equal(paneAgentState(idle), "available");
 });
 
-test("prompt a moitie tape sans execution: l'agent reste disponible", () => {
+test("half-typed prompt without execution: the agent stays available", () => {
   const pane = [
     "  Compilation : npx gulp css exécuté avec succès.",
     "──────",
@@ -69,7 +69,7 @@ test("prompt a moitie tape sans execution: l'agent reste disponible", () => {
   assert.equal(agentStatus(session, {}, false, Date.now(), pane).state, "available");
 });
 
-test("fin de tour Claude: l'etoile d'un recapitulatif n'est pas du travail", () => {
+test("Claude end of turn: a recap's star is not work", () => {
   const pane = [
     "  Travail non commité en cours : certify.ts, engrave.ts, certify.test.ts",
     "✻ Worked for 17s · done 15:08",
@@ -93,12 +93,12 @@ test("a waiting hook is ignored once the screen offers no choice", () => {
   assert.equal(agentStatus(session, metadata, false, now, "Do you want to proceed?\n❯ 1. Yes\n  2. No").state, "waiting");
 });
 
-test("ecran de limite: l'agent n'est pas au travail mais limite", () => {
+test("limit screen: the agent is not working but limited", () => {
   const claude = "● Backlinks - auto travaille\n\n● Usage limit reached · continuing automatically at 5:50pm · esc to cancel\n✻ Sautéed for 2s · done 14:34\n⚠ Usage limit reached · limit resets 5:50pm\nContinuing automatically at 5:50pm · Esc to cancel · /usage-credits to continue now\n[CAVEMAN]\n⏵⏵ bypass permissions on (shift+tab to cycle)";
   assert.equal(paneAgentState(claude), "limited");
   assert.equal(agentStatus({ assistant: "claude" }, {}, false, Date.now(), claude).state, "limited");
   const codex = "■ You’ve hit your usage limit. Upgrade to Pro or try again at 6:09 PM.\n\n› Ask Codex to do anything\n  gpt-5.5 high · 40% context left";
   assert.equal(paneAgentState(codex), "limited");
-  // Nouveau tour après renouvellement: le vieux message ne masque pas le travail.
+  // New turn after renewal: the old message does not hide the work.
   assert.equal(paneAgentState(`${claude}\n✻ Doing… (3s · thinking)\n  Esc to interrupt`), "working");
 });

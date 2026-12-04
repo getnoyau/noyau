@@ -7,11 +7,11 @@ import test from "node:test";
 import express from "express";
 import sharp from "sharp";
 import { definePlugin, testPlugin } from "../packages/plugin-sdk/index.js";
-import { scheduleMs, validateManifest } from "../shared/plugin-manifest.js";
-import { DEVICE_MAX, DEVICE_TTL_MS, PluginDevices } from "../server/plugin-devices.js";
-import { THUMBNAIL_MAX_BYTES, thumbnailWebp } from "../server/plugin-media.js";
-import { PluginService, deviceRouteMatches } from "../server/plugin-service.js";
-import { pluginDeviceRoutes } from "../server/plugin-routes.js";
+import { scheduleMs, validateManifest } from "../packages/shared/plugin-manifest.js";
+import { DEVICE_MAX, DEVICE_TTL_MS, PluginDevices } from "../apps/server/plugins/devices.js";
+import { THUMBNAIL_MAX_BYTES, thumbnailWebp } from "../apps/server/plugins/capabilities.js";
+import { PluginService, deviceRouteMatches } from "../apps/server/plugins/service.js";
+import { pluginDeviceRoutes } from "../apps/server/plugins/routes.js";
 
 const repoPlugins = path.resolve(import.meta.dirname, "..", "plugins");
 const temps = [];
@@ -130,7 +130,7 @@ test("devices: paired token opens only declared routes, as its account, without 
     assert.deepEqual(reply.body, { device: { id: paired.id, profileId: "sam", label: "Téléphone" }, profile: "sam", ticks: 0 });
     assert.ok(!JSON.stringify(reply).includes(paired.token));
     assert.deepEqual(await svc.deviceRoute("pantry", paired.token, { method: "POST", path: "/sync", body: { conflict: true } }), { status: 409, body: { synced: true, by: paired.id } });
-    await assert.rejects(svc.deviceRoute("pantry", paired.token, { method: "GET", path: "/checkout" }), { statusCode: 404, message: "Route non ouverte aux appareils." });
+    await assert.rejects(svc.deviceRoute("pantry", paired.token, { method: "GET", path: "/checkout" }), { statusCode: 404, message: "This route is not available to devices." });
     await assert.rejects(svc.deviceRoute("pantry", "forged", { method: "GET", path: "/" }), { statusCode: 401, code: "device-unknown" });
     assert.equal(svc.listDevices("pantry", { profileId: "sam", admin: false }).length, 1);
     assert.deepEqual(svc.listDevices("pantry", { profileId: "alex", admin: true }), []);
@@ -167,15 +167,15 @@ test("device surface: bearer token, CORS for the apps only, rate limit, former p
   response = await fetch(`${root}/api/plugins/pantry/device/sync`, { method: "POST", headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify({ conflict: true }) });
   assert.equal(response.status, 409);
   response = await fetch(`${root}/api/plugins/pantry/device/`, { headers: { ...auth, origin: "https://evil.test" } });
-  assert.deepEqual([response.status, await response.json()], [403, { error: "Origine mobile refusée." }]);
+  assert.deepEqual([response.status, await response.json()], [403, { error: "Mobile origin refused." }]);
   assert.equal((await fetch(`${root}/api/plugins/pantry/device/`, { method: "OPTIONS", headers: { origin: "https://localhost" } })).status, 204);
   response = await fetch(`${root}/api/plugins/pantry/device/`, { headers: { authorization: "Bearer nope" } });
-  assert.deepEqual([response.status, await response.json()], [401, { error: "Appareil non associé, expiré ou révoqué.", code: "device-unknown" }]);
+  assert.deepEqual([response.status, await response.json()], [401, { error: "Device not paired, expired, or revoked.", code: "device-unknown" }]);
   response = await fetch(`${root}/api/plugins/pantry/device/`, { headers: auth });
   assert.equal(response.status, 429);
   assert.equal(response.headers.get("retry-after"), "60");
   response = await fetch(`${root}/api/mobile/pantry`, { headers: { authorization: "Bearer nope" } });
-  assert.deepEqual([response.status, await response.json()], [401, { error: "Appareil non associé, expiré ou révoqué." }]);
+  assert.deepEqual([response.status, await response.json()], [401, { error: "Device not paired, expired, or revoked." }]);
   response = await fetch(`${root}/api/mobile/pantry/sync`, { method: "POST", headers: { ...auth, "content-type": "application/json" }, body: "{}" });
   assert.deepEqual([response.status, await response.json()], [200, { synced: true, by: svc.listDevices("pantry", { profileId: "sam", admin: false })[0].id }]);
 });
@@ -192,7 +192,7 @@ test("schedules: due tasks run once at a time, without an account, and record th
     runs = svc.runDueSchedules();
     await Promise.all(runs);
     assert.equal(await svc.hostCall("shared.get", { key: "ticks" }, { pluginId: "pantry", profileId: null }), 2);
-    assert.equal(await svc.hostCall("shared.get", { key: "ownStorage" }, { pluginId: "pantry", profileId: null }), "Pas de compte dans une tâche de fond : utilisez ctx.sharedStorage.");
+    assert.equal(await svc.hostCall("shared.get", { key: "ownStorage" }, { pluginId: "pantry", profileId: null }), "No account in a background task: use ctx.sharedStorage.");
     tick(15 * 60_000);
     await svc.store.set("pantry", { ...svc.state("pantry"), granted: ["devices"] });
     assert.equal(svc.runDueSchedules().length, 0);
@@ -207,7 +207,7 @@ test("schedules.run: a plugin starts its own declared task now, never twice at o
     assert.deepEqual(svc.runScheduleNow("pantry", "tick"), { started: false });
     await Promise.all(svc.scheduleRunning.values());
     assert.equal(await svc.hostCall("shared.get", { key: "ticks" }, { pluginId: "pantry", profileId: null }), 1);
-    await assert.rejects(kick("other"), { message: "Tâche de fond inconnue." });
+    await assert.rejects(kick("other"), { message: "Unknown background task." });
     await svc.store.set("pantry", { ...svc.state("pantry"), granted: ["devices"] });
     await assert.rejects(svc.hostCall("schedules.run", { id: "tick" }, { pluginId: "pantry", profileId: "sam" }), { code: "permission-denied" });
   } finally { svc.stopAll(); }

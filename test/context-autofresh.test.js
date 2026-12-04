@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { boundSource, ContextAutoFresh } from "../server/context-autofresh.js";
-import { replaceContext, freshStartPrompt } from "../server/fresh-start.js";
-import { newAutonomy } from "../server/autonomy.js";
+import { boundSource, ContextAutoFresh } from "../apps/server/context-autofresh.js";
+import { replaceContext, freshStartPrompt } from "../apps/server/fresh-start.js";
+import { newAutonomy } from "../apps/server/autonomy.js";
 
 const START = Date.parse("2026-11-02T10:00:00Z");
 const MIN = 60_000;
@@ -29,14 +29,14 @@ function harness(entry = {}) {
   return { clock, store, state, service };
 }
 
-test("saturé et libre: une relance", async () => {
+test("saturated and idle: one restart", async () => {
   const { service, state, store } = harness();
   await service.tick();
   assert.deepEqual(state.fresh, ["noyau-a"]);
   assert.ok(store.get("noyau-a").autoFreshState.lastAt);
 });
 
-test("en dessous de saturé: rien, et aucune vérification coûteuse", async () => {
+test("below saturated: nothing, and no costly check", async () => {
   const { service, state } = harness();
   state.usage = HEALTHY;
   await service.tick();
@@ -48,7 +48,7 @@ test("en dessous de saturé: rien, et aucune vérification coûteuse", async () 
   assert.equal(state.blockerCalls, 0);
 });
 
-test("non lié à son transcript: ni mesure ni relance", async () => {
+test("not linked to its transcript: no measure and no restart", async () => {
   const claude = harness({ agentSessionId: "s1", transcriptPath: "/x/autre.jsonl" });
   await claude.service.tick();
   assert.equal(claude.state.measured, 0);
@@ -58,7 +58,7 @@ test("non lié à son transcript: ni mesure ni relance", async () => {
   assert.equal(boundSource({ assistant: "shell" }), null);
 });
 
-test("tour en cours, attente de réponse, sous-agent, brouillon: réévalué plus tard, sans consommer la relance", async () => {
+test("turn running, awaiting reply, sub-agent, draft: re-evaluated later without using up the restart", async () => {
   const { service, state, store } = harness();
   state.blocked = true;
   await service.tick();
@@ -69,7 +69,7 @@ test("tour en cours, attente de réponse, sous-agent, brouillon: réévalué plu
   assert.equal(state.fresh.length, 1);
 });
 
-test("bascule ou transition de contexte en cours: pas de relance", async () => {
+test("provider switch or context transition in progress: no restart", async () => {
   for (const entry of [{ migrationState: "summarizing" }, { contextTransition: { kind: "fresh" } }]) {
     const { service, state } = harness(entry);
     await service.tick();
@@ -77,7 +77,7 @@ test("bascule ou transition de contexte en cours: pas de relance", async () => {
   }
 });
 
-test("anti-boucle: une relance par heure, notification une seule fois, compteur persistant", async () => {
+test("loop guard: one restart per hour, one notification, persistent counter", async () => {
   const { service, state, store, clock } = harness();
   await service.tick();
   clock.now += 10 * MIN;
@@ -85,7 +85,7 @@ test("anti-boucle: une relance par heure, notification une seule fois, compteur 
   await service.tick();
   assert.equal(state.fresh.length, 1);
   assert.equal(state.notified.length, 1);
-  // Nouveau service = serveur redémarré: l'état vient du store.
+  // New service = restarted server: the state comes from the store.
   const restarted = new ContextAutoFresh({ store, now: () => clock.now, log: {}, list: service.list, measure: service.measure, blocker: service.blocker, fresh: service.fresh, notify: service.notify });
   await restarted.tick();
   assert.equal(state.fresh.length, 1);
@@ -98,14 +98,14 @@ test("anti-boucle: une relance par heure, notification une seule fois, compteur 
   assert.equal(state.notified.length, 2, "nouvelle relance, nouvelle notification possible");
 });
 
-test("réglage par agent: activé par défaut, désactivable", async () => {
+test("per-agent setting: on by default, can be turned off", async () => {
   const off = harness({ autoFresh: false });
   await off.service.tick();
   assert.equal(off.state.measured, 0);
   assert.equal(off.state.fresh.length, 0);
 });
 
-test("agent de mission: pas de relance hors plafond, le cycle suivant repart à neuf", async () => {
+test("mission agent: no restart over the cap, the next cycle starts fresh", async () => {
   const mission = harness({ autonomy: newAutonomy({ mission: { text: "M" } }) });
   await mission.service.tick();
   assert.equal(mission.state.fresh.length, 0);
@@ -114,7 +114,7 @@ test("agent de mission: pas de relance hors plafond, le cycle suivant repart à 
   assert.equal(plain.state.fresh.length, 1);
 });
 
-test("terminal et Claude Design: jamais concernés; agent tout juste relancé: attend", async () => {
+test("terminal and Claude Design: never concerned; freshly restarted agent: waits", async () => {
   for (const entry of [{ assistant: "shell" }, { assistant: "claude-design" }]) {
     const { service, state } = harness(entry);
     await service.tick();
@@ -125,9 +125,9 @@ test("terminal et Claude Design: jamais concernés; agent tout juste relancé: a
   assert.equal(started.state.fresh.length, 0);
 });
 
-test("échec de la relance: l'heure reste comptée, pas de boucle", async () => {
+test("restart failure: the hour stays counted, no loop", async () => {
   const { service, store, state, clock } = harness();
-  service.fresh = async () => { state.fresh.push("x"); throw new Error("échec"); };
+  service.fresh = async () => { state.fresh.push("x"); throw new Error("failure"); };
   await service.tick();
   clock.now += MIN;
   await service.tick();
@@ -135,7 +135,7 @@ test("échec de la relance: l'heure reste comptée, pas de boucle", async () => 
   assert.ok(store.get("noyau-a").autoFreshState.lastAt);
 });
 
-test("replaceContext: bandeau auto distinct, reprise postée une fois, sans historique dans le prompt d'un cycle", async () => {
+test("replaceContext: distinct auto banner, resume posted once, no history in a cycle prompt", async () => {
   const store = memoryStore({ "noyau-a": { name: "A", assistant: "claude", cwd: "/tmp", agentSessionId: "s1", transcriptPath: "/x/s1.jsonl", threadId: "t", contextEvents: [] } });
   const submitted = [];
   const tmux = { restartAgent: async (options) => { assert.equal(options.resume, false); }, capture: async () => "", submit: async (id, text) => { submitted.push(text); } };
@@ -150,7 +150,7 @@ test("replaceContext: bandeau auto distinct, reprise postée une fois, sans hist
   assert.equal(store.get("noyau-a").contextEvents[0].kind, "fresh");
 });
 
-test("relance manuelle: événement sans auto, même prompt de reprise", async () => {
+test("manual restart: event without auto, same resume prompt", async () => {
   const store = memoryStore({ "noyau-a": { name: "A", assistant: "codex", cwd: "/tmp" } });
   const tmux = { restartAgent: async () => {}, capture: async () => "", submit: async () => {} };
   const { delivered } = await replaceContext({ id: "noyau-a", tmux, store, messages: [], paneState: () => "available", wait: async () => {}, buildPrompt: () => freshStartPrompt({ messages: [] }) });
@@ -158,7 +158,7 @@ test("relance manuelle: événement sans auto, même prompt de reprise", async (
   assert.equal(store.get("noyau-a").contextEvents[0].auto, undefined);
 });
 
-test("un agent dormant n'est pas relancé, même saturé", async () => {
+test("a dormant agent is not restarted, even when saturated", async () => {
   const { service, state, clock } = harness();
   state.usage = { ...SATURATED, lastActivityMs: clock.now - 3 * 60 * MIN };
   await service.tick();
@@ -168,7 +168,7 @@ test("un agent dormant n'est pas relancé, même saturé", async () => {
   assert.deepEqual(state.fresh, ["noyau-a"]);
 });
 
-test("plusieurs agents saturés repartent un par un", async () => {
+test("several saturated agents restart one at a time", async () => {
   const { service, state, store, clock } = harness();
   await store.set("noyau-b", { name: "B", assistant: "claude", agentSessionId: "s2", transcriptPath: "/x/s2.jsonl" });
   service.list = async () => [{ id: "noyau-a" }, { id: "noyau-b" }];
@@ -179,7 +179,7 @@ test("plusieurs agents saturés repartent un par un", async () => {
   assert.deepEqual(state.fresh, ["noyau-a", "noyau-b"]);
 });
 
-test("une fenêtre de contexte inconnue ne déclenche jamais de relance", async () => {
+test("an unknown context window never triggers a restart", async () => {
   const { service, state } = harness();
   state.usage = { contextPercent: null, remainingTokens: null };
   await service.tick();

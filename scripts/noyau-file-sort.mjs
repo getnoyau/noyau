@@ -1,23 +1,23 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
-// Tri des fichiers partagés Noyau: scan, mise à la corbeille motivée (restaurable 30 j), rapport final.
+// Sorting of Noyau shared files: scan, justified move to trash (restorable for 30 days), final report.
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-// Noyau tourne en local avec un certificat auto-signe: l'avertissement TLS de Node ne ferait que polluer la sortie.
+// Noyau runs locally with a self-signed certificate: Node's TLS warning would only pollute the output.
 process.emitWarning = () => {};
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { agentContext } from "../server/agent-context.js";
+import { agentContext } from "../apps/server/agent-context.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dataDir = path.resolve(process.env.NOYAU_DATA_DIR || path.join(root, ".data"));
 
-const USAGE = `Usage: node scripts/noyau-file-sort.mjs <commande> --project <id|nom>
+const USAGE = `Usage: node scripts/noyau-file-sort.mjs <command> --project <id|name>
 
-  scan                                              fichiers + sha256, doublons, founder, protected (< 48 h)
-  trash <nom> --reason R [--duplicate-of <gardé>]   met à la corbeille (restaurable 30 j)
-  keep <nom> --reason R                             gardé en cas de doute (apparaît dans le rapport)
-  finish [--summary S]                              termine le tri et arrête l'agent de tri
-  status                                            état du tri et corbeille`;
+  scan                                              List files, SHA-256 hashes, duplicates, and founder/protected files (< 48 h)
+  trash <name> --reason R [--duplicate-of <kept>]   Move a file to trash (recoverable for 30 days)
+  keep <name> --reason R                             Keep a file when in doubt (included in the report)
+  finish [--summary S]                              Finish sorting and stop the sorting agent
+  status                                            Show sorting and trash status`;
 
 function parse(argv) {
   const positional = [];
@@ -42,12 +42,12 @@ try {
     print(USAGE);
     process.exit(0);
   }
-  // Jeton propre à l'agent (lié à son compte) : il ne trie que les projets où son compte peut écrire.
+  // Agent-specific token (tied to its account): it only sorts the projects where its account can write.
   const { token, projects: projectsRaw } = await agentContext({ dataDir, projects: true });
   const all = Object.entries(projectsRaw).filter(([, project]) => project?.name);
   const needle = String(options.project || process.env.NOYAU_PROJECT_ID || "").toLowerCase();
   const found = all.find(([id]) => id.toLowerCase() === needle) || all.find(([, project]) => project.name.toLowerCase() === needle);
-  if (!found) throw new Error(`--project requis (${all.map(([id, project]) => `${project.name}=${id}`).join(", ")})`);
+  if (!found) throw new Error(`--project is required (${all.map(([id, project]) => `${project.name}=${id}`).join(", ")})`);
   const [projectId, project] = found;
 
   const api = async (pathname, body) => {
@@ -57,7 +57,7 @@ try {
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
     const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(payload.error || `Noyau: erreur ${response.status}`);
+    if (!response.ok) throw new Error(payload.error || `Noyau: error ${response.status}`);
     return payload;
   };
   const name = positional.slice(1).join(" ");
@@ -65,11 +65,11 @@ try {
   if (command === "scan") print((await api("/scan")).files);
   else if (command === "status") print(await api(""));
   else if (command === "trash") {
-    if (!name || !options.reason) throw new Error(`Nom et --reason requis.\n\n${USAGE}`);
+    if (!name || !options.reason) throw new Error(`A name and --reason are required.\n\n${USAGE}`);
     const item = await api("/trash", { name, reason: String(options.reason), duplicateOf: typeof options["duplicate-of"] === "string" ? options["duplicate-of"] : null });
     print({ trashed: item.name, id: item.id, size: item.size });
   } else if (command === "keep") {
-    if (!name || !options.reason) throw new Error(`Nom et --reason requis.\n\n${USAGE}`);
+    if (!name || !options.reason) throw new Error(`A name and --reason are required.\n\n${USAGE}`);
     print(await api("/keep", { name, reason: String(options.reason) }));
   } else if (command === "finish") print(await api("/finish", { summary: typeof options.summary === "string" ? options.summary : "" }));
   else throw new Error(`Commande inconnue : ${command}\n\n${USAGE}`);

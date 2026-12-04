@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { latestSync, notesSnapshot, pendingChanges, todosSummary } from "../src/offline/offline-data.js";
+import { latestSync, notesSnapshot, pendingChanges, todosSummary } from "../apps/web/src/offline/offline-data.js";
 
 const today = "2026-11-26";
 
@@ -29,7 +29,7 @@ test("pending changes merge the request queue with Courses operations, newest fi
 });
 
 test("replayQueue sends follow-up edits of an offline task to the id the server returns", async () => {
-  const { replayQueue } = await import("../src/offline/offline-queue.js");
+  const { replayQueue } = await import("../apps/web/src/offline/offline-queue.js");
   const sent = [];
   const send = async (item) => {
     sent.push(`${item.method} ${item.path} ${item.body || ""}`);

@@ -3,6 +3,17 @@ import { test, expect, webkit, devices } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { auditUi } from "./ui-audit.mjs";
 
+// Allow the board to settle before subsequent checks.
+const BOARD_LOAD_WAIT_MS = 300;
+// Allow the overview to settle before subsequent checks.
+const OVERVIEW_LOAD_WAIT_MS = 300;
+// Hold past the drag activation threshold.
+const LONG_PRESS_HOLD_MS = 650;
+// Move before the drag activation threshold.
+const EARLY_MOVE_DELAY_MS = 100;
+// Observe whether the early move prevents dragging.
+const CANCELLED_DRAG_OBSERVATION_MS = 600;
+
 // Tasks on a phone: one toolbar row, rare actions in « Options », cards without handle or trash, clean 3-line titles.
 // ?demo=heavy: the Atlas project has long titles, priorities, unread comments and subfolders.
 test.use({ serviceWorkers: "block" });
@@ -21,7 +32,7 @@ const open = async (browser, { width, height = 844, theme = "noyau", lang = "fr"
   await page.goto("/?demo=heavy&view=todos");
   await page.locator(".todo-folder-card").filter({ hasText: "Atlas" }).first().click();
   await page.locator(".todo-board-card").first().waitFor();
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(BOARD_LOAD_WAIT_MS);
   return { context, page };
 };
 
@@ -51,7 +62,7 @@ const overview = async (browser, item) => {
   }, item.theme);
   await page.goto("/?demo=heavy&view=todos");
   await page.locator(".todo-folder-card").nth(8).waitFor();
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(OVERVIEW_LOAD_WAIT_MS);
   return { context, page };
 };
 const checkOverview = async (page) => {
@@ -161,7 +172,7 @@ test("phone: delete from the card menu, move by holding the card", async ({ brow
   const touch = (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
   const start = { x: from.x + 40, y: from.y + 8 };
   await touch("touchStart", start.x, start.y);
-  await page.waitForTimeout(650);
+  await page.waitForTimeout(LONG_PRESS_HOLD_MS);
   await expect(target).toHaveClass(/dragging/);
   const scrolled = () => page.evaluate(() => [...document.querySelectorAll("*")].reduce((sum, el) => sum + el.scrollTop, window.scrollY));
   const scroll = await scrolled();
@@ -230,16 +241,16 @@ test.describe("iPhone, WebKit", () => {
       return { select: style(node).webkitUserSelect, previewSelect: style(preview).webkitUserSelect, previewEvents: style(preview).pointerEvents, touchAction: style(swipe).touchAction };
     });
     // -webkit-touch-callout exists only in iOS Safari (desktop WebKit drops it), so its rule is checked in the source.
-    expect(readFileSync(new URL("../src/views/todos-view.css", import.meta.url), "utf8")).toMatch(/\.todo-board-card \{[^}]*-webkit-touch-callout: none/);
+    expect(readFileSync(new URL("../apps/web/src/views/todos-view.css", import.meta.url), "utf8")).toMatch(/\.todo-board-card \{[^}]*-webkit-touch-callout: none/);
     expect(styles).toEqual({ select: "none", previewSelect: "none", previewEvents: "auto", touchAction: "pan-y" });
     const f = finger(page);
     expect(await f.blocksScroll()).toBe(false);
     // A finger that moves before 450 ms is a scroll: nothing is picked up and scrolling stays free.
     const { x, y } = await grip(card);
     await f.send("pointerdown", x, y);
-    await page.waitForTimeout(100);
+    await page.waitForTimeout(EARLY_MOVE_DELAY_MS);
     await f.send("pointermove", x, y + 30);
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(CANCELLED_DRAG_OBSERVATION_MS);
     await expect(card).not.toHaveClass(/dragging/);
     expect(await f.blocksScroll()).toBe(false);
     await f.send("pointerup", x, y + 30);
@@ -263,7 +274,7 @@ test.describe("iPhone, WebKit", () => {
     const { x, y } = await grip(card);
     const f = finger(page);
     await f.send("pointerdown", x, y);
-    await page.waitForTimeout(650);
+    await page.waitForTimeout(LONG_PRESS_HOLD_MS);
     await expect(card).toHaveClass(/dragging/);
     expect(await f.blocksScroll()).toBe(true);
     expect(await f.contextMenuBlocked(x, y)).toBe(true);

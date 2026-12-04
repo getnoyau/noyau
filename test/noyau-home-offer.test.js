@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { OFFER_PAUSE_MS, dismissOffer, noteLocalConnection, offerDue, readOffer } from "../src/noyau-home-offer.js";
+import { OFFER_PAUSE_MS, dismissOffer, noteLocalConnection, offerDue, readOffer } from "../apps/web/src/noyau-home-offer.js";
 
 const memory = () => { const map = new Map(); return { getItem: (key) => map.get(key) ?? null, setItem: (key, value) => map.set(key, String(value)) }; };
 

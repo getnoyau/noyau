@@ -33,7 +33,7 @@ Les routes `/api/admin/update/*` répondent 403 à un membre, à un jeton d'API 
 
 1. Reconfirmation : mot de passe du compte ou clé d'accès (passkey). Cinq échecs bloquent un moment.
 2. Avertissement si des agents travaillent : le redémarrage coupe leur réponse en cours.
-3. Un processus détaché (`server/update-runner.mjs`) fait le travail, avec sa progression dans `.data/update/status.json`, que l'écran lit en direct.
+3. Un processus détaché (`apps/server/update-runner.mjs`) fait le travail, avec sa progression dans `.data/update/status.json`, que l'écran lit en direct.
 
 | Étape | Détail | Échec |
 |---|---|---|
@@ -67,7 +67,7 @@ Retour arrière : l'application ratée passe en `<app>.failed`, `<app>.previous`
 
 ## En ligne de commande
 
-`noyau update` suit la même logique (même code, `server/release-update.js`) : dernière release, signature ou commit, sauvegarde, construction à côté, bascule, redémarrage du service s'il est installé, contrôle de santé et retour arrière.
+`noyau update` suit la même logique (même code, `apps/server/release-update.js`) : dernière release, signature ou commit, sauvegarde, construction à côté, bascule, redémarrage du service s'il est installé, contrôle de santé et retour arrière.
 
 | Commande | Effet |
 |---|---|

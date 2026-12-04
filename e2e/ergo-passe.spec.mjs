@@ -3,8 +3,8 @@ import { test, expect, chromium, webkit } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 import { IGNORE, SCREENS, openScreen, phoneContext } from "./ergo-screens.mjs";
 
-// Passe d'ergonomie téléphone : chaque écran de la démo, Chromium et WebKit, sombre et clair, FR (390) et EN (430).
-// Zéro alerte de ui-audit (cibles 40 px, contraste, cartes orphelines, débordements…) et aucune erreur de page.
+// Phone ergonomics pass: every demo screen, Chromium and WebKit, dark and light, FR (390) and EN (430).
+// Zero ui-audit alerts (40 px targets, contrast, orphan cards, overflows…) and no page error.
 const RUNS = [
   ...["chromium", "webkit"].flatMap((engine) => ["noyau", "light"].map((theme) => ({ engine, theme, width: 390, lang: "fr", data: "1" }))),
   { engine: "chromium", theme: "light", width: 430, lang: "en", data: "1" },

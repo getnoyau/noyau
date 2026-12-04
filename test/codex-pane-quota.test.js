@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { codexPaneQuotaExhausted } from '../server/agent-conversation.js';
+import { codexPaneQuotaExhausted } from '../apps/server/agent-conversation.js';
 
 const warning = '⚠ You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more\ncredits or try again at 6:09 PM.';
 test('recognizes current Codex quota notice even when line-wrapped', () => {

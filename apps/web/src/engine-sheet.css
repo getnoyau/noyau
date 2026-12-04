@@ -1,0 +1,42 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Shared engine picker: the catalog scrolls independently of the confirmation bar. */
+.engine-sheet .ny-modal-body { gap: 16px; }
+.engine-sec-title { margin: 4px 0 -6px 4px; color: var(--ny-text-muted); font: 600 var(--ny-text-xs, 12px)/1.2 var(--ny-font-sans); letter-spacing: .08em; text-transform: uppercase; }
+
+.engine-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 94px), 1fr)); gap: 8px; }
+.engine-card { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; min-height: 112px; padding: 12px; border: 1.5px solid transparent; border-radius: var(--ny-radius-xl, 18px); background: var(--ny-surface); color: var(--ny-text); font: inherit; text-align: left; cursor: pointer; }
+.engine-card:active { background: var(--ny-surface-hover); }
+.engine-card.active { border-color: var(--ny-accent); background: color-mix(in srgb, var(--ny-accent) 8%, var(--ny-surface)); }
+.engine-card:focus-visible { outline: 2px solid var(--ny-focus, var(--ny-accent)); outline-offset: 2px; }
+.engine-card b { max-width: 100%; overflow: hidden; font: 650 var(--ny-text-sm, 14px)/1.2 var(--ny-font-sans); white-space: nowrap; text-overflow: ellipsis; }
+.engine-card small { color: var(--ny-text-muted); font-size: var(--ny-text-xs, 12px); }
+.engine-card-meter { display: block; width: 100%; height: 4px; overflow: hidden; border-radius: 2px; background: color-mix(in srgb, var(--ny-text) 12%, transparent); }
+.engine-card-meter i { display: block; height: 100%; border-radius: inherit; background: var(--ny-accent); }
+.engine-card-meter.mid i { background: var(--ny-state-waiting); }
+.engine-card-meter.high i { background: var(--ny-state-error); }
+.engine-switch-note { margin: 0; padding: 12px 14px; border-radius: var(--ny-radius-lg, 12px); background: var(--ny-surface); color: var(--ny-text-muted); font-size: var(--ny-text-sm, 13px); line-height: 1.45; }
+
+.engine-sheet .engine-models { display: flex; flex-direction: column; flex: 0 0 auto; max-height: min(42dvh, 360px); overflow: auto; touch-action: pan-y; scrollbar-width: thin; border-radius: var(--ny-radius-xl, 18px); background: var(--ny-surface); }
+.engine-sheet .engine-models button { position: relative; display: grid; flex: 0 0 auto; width: 100%; color: var(--ny-text); font: inherit; text-align: left; cursor: pointer; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-content: center; align-items: center; min-height: 60px; padding: 10px 16px; border: 0; border-radius: 0; background: transparent; font-size: var(--ny-text-md, 15px); }
+.engine-sheet .engine-models button + button { box-shadow: inset 0 1px 0 var(--ny-border-subtle); }
+.engine-sheet .engine-models button:is(:hover, .active) { background: var(--ny-surface-hover); }
+.engine-sheet .engine-models button:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: -2px; }
+.engine-sheet .engine-models button.active b { color: var(--ny-text); }
+.engine-sheet .engine-models button :is(.engine-model-head, small) { grid-column: 1; }
+.engine-sheet .engine-models button small { color: var(--ny-text-muted); font-size: var(--ny-text-sm, 13px); }
+.engine-model-check { display: grid; grid-column: 2; grid-row: 1 / span 2; place-items: center; width: 28px; height: 28px; }
+.engine-models button.active .engine-model-check { border-radius: 50%; background: var(--ny-accent); color: var(--ny-accent-contrast); }
+
+.engine-effort-options { display: flex; flex-direction: column; gap: 12px; }
+.engine-effort-seg { display: grid; grid-auto-columns: minmax(max-content, 1fr); grid-auto-flow: column; gap: 4px; padding: 4px; border-radius: var(--ny-radius-pill); background: var(--ny-surface); overflow-x: auto; }
+.engine-effort-seg.scroll { grid-auto-columns: max-content; overflow-x: auto; scrollbar-width: thin; }
+.engine-effort-seg button { min-height: 40px; padding: 0 12px; border: 0; border-radius: var(--ny-radius-pill); background: transparent; color: var(--ny-text-muted); font: 600 var(--ny-text-sm, 14px)/1 var(--ny-font-sans); white-space: nowrap; cursor: pointer; }
+.engine-effort-seg button.active { background: color-mix(in srgb, var(--ny-text) 12%, var(--ny-surface)); color: var(--ny-text); }
+
+@media (min-width: 641px) {
+  .engine-sheet .engine-card { min-height: 100px; }
+  .engine-sheet .engine-apply { min-width: 140px; min-height: 36px; border-radius: var(--ny-radius-pill); }
+}
+@media (max-width: 640px) {
+  .engine-sheet .engine-apply { width: 100%; min-height: 52px; border-radius: var(--ny-radius-pill); font-size: var(--ny-text-md, 15px); }
+}

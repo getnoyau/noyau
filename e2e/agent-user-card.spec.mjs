@@ -2,7 +2,7 @@
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 
-// Administration > Sécurité : état de l'utilisateur séparé des agents (désactivé puis actif), bureau et téléphone.
+// Administration > Sécurité: user state separate from the agents (disabled then active), desktop and phone.
 test.use({ serviceWorkers: "block" });
 const IGNORE = [".ny-switch"];
 
@@ -12,7 +12,7 @@ for (const { width, theme, lang, state } of [
   { width: 390, theme: "noyau", lang: "en", state: "off" },
   { width: 390, theme: "light", lang: "fr", state: "isolated" },
 ]) {
-  test(`carte utilisateur des agents ${width} px, ${theme}, ${lang}, ${state}`, async ({ browser }) => {
+  test(`agents user card ${width} px, ${theme}, ${lang}, ${state}`, async ({ browser }) => {
     const phone = width < 760;
     const context = await browser.newContext({ viewport: { width, height: phone ? 844 : 900 }, isMobile: phone, hasTouch: phone, serviceWorkers: "block" });
     const page = await context.newPage();

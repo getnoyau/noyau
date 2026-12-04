@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { waitForAnimations } from "./helpers/settle.mjs";
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
+import { shotPath } from "./helpers/shots.mjs";
 
-test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr")); });
+test.beforeEach(async ({ page }) => {
+  await seedStorage(page);
+});
 const open = async (page, kind, theme, width) => {
   await page.setViewportSize({ width, height: width < 600 ? 844 : 900 });
   await page.goto(`/e2e/share-sheet.html?case=${kind}&theme=${theme}`);
   await expect(page.getByRole("dialog", { name: "Envoyer à un agent" })).toBeVisible();
-  await page.waitForTimeout(250);
+  await waitForAnimations(page);
 };
 
 for (const theme of ["noyau", "light"]) for (const width of [390, 1280]) for (const kind of ["files", "empty", "long", "toobig", "link"]) {
@@ -17,7 +22,7 @@ for (const theme of ["noyau", "light"]) for (const width of [390, 1280]) for (co
     const box = await page.locator(".share-sheet").boundingBox();
     expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(width + 0.5);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await page.screenshot({ path: `.data/share-shots/share-sheet-${kind}-${theme}-${width}.png` });
+    await page.screenshot({ path: shotPath(`share-sheet-${kind}-${theme}-${width}.png`) });
   });
 }
 

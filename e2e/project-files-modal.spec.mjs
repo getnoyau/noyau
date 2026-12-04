@@ -1,25 +1,29 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { WIDE_VIEWPORT } from "./helpers/devices.mjs";
+import { openProjectFiles } from "./helpers/open-project-files.mjs";
+import { seedDemo } from "./helpers/storage.mjs";
 
-// Fenêtre « Fichiers du projet » ouverte depuis un fil (démo, projet Atlas) : taille fixe, colonnes alignées, sélection + corbeille, Échap.
+// « Fichiers du projet » window opened from a thread (demo, Atlas project): fixed size, aligned columns, selection + trash, Escape.
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
 
 async function openModal(page, { phone = false, theme = "noyau" } = {}) {
-  await page.addInitScript((value) => { localStorage.setItem("noyau:lang", "fr"); localStorage.setItem("noyau:demo", "1"); localStorage.setItem("noyau:theme", value); localStorage.setItem("noyau:demo-theme", value); }, theme);
+  await seedDemo(page, { theme });
   await page.goto("/?demo=1&session=demo-atlas-checkout");
-  const opener = phone ? page.locator(".terminal-page .ny-thread-files:not(.ny-thread-switch)") : page.getByRole("button", { name: "Fichiers du projet", exact: true });
+  // Phone: the files tile lives in the thread « ⋯ » menu.
+  const opener = page.locator(phone ? '[data-tour="thread-more"]:visible' : '[data-tour="files"]:visible');
   await expect(opener.first()).toBeVisible();
-  // La démo répond tout de suite : on retarde la liste pour voir l'état de chargement.
+  // The demo answers immediately: we delay the list to see the loading state.
   await page.evaluate(() => {
     const original = window.fetch;
     window.fetch = (input, init) => (/\/files$/.test(String(input?.url || input)) ? new Promise((resolve) => setTimeout(resolve, 600)).then(() => original(input, init)) : original(input, init));
   });
-  await opener.first().click();
+  await openProjectFiles(page);
   return page.locator(".agent-project-files-modal");
 }
 
-test("bureau : même taille avant et après chargement, colonnes alignées, sélection puis corbeille", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
+test("desktop: same size before and after loading, aligned columns, selection then trash", async ({ page }) => {
+  await page.setViewportSize(WIDE_VIEWPORT);
   const modal = await openModal(page);
   await expect(modal.locator(".project-file-skeleton").first()).toBeVisible();
   const opened = await modal.boundingBox();
@@ -28,7 +32,7 @@ test("bureau : même taille avant et après chargement, colonnes alignées, sél
   const loaded = await modal.boundingBox();
   for (const key of ["x", "y", "width", "height"]) expect(Math.abs(loaded[key] - opened[key])).toBeLessThan(1);
 
-  // En-tête et lignes sur la même grille.
+  // Header and rows on the same grid.
   const edges = (selector) => modal.locator(selector).evaluateAll((nodes) => nodes.map((node) => { const box = node.getBoundingClientRect(); return { left: Math.round(box.left), right: Math.round(box.right) }; }));
   for (const column of [".project-file-size", ".project-file-date"]) {
     const rights = new Set((await edges(column)).map((edge) => edge.right));
@@ -38,7 +42,7 @@ test("bureau : même taille avant et après chargement, colonnes alignées, sél
   expect(lefts.size).toBe(1);
 
   await modal.getByRole("checkbox", { name: "Sélectionner checkout.js" }).check();
-  // Une sélection en cours : un clic sur une ligne la coche au lieu d'ouvrir l'aperçu.
+  // A selection in progress: a click on a row ticks it instead of opening the preview.
   await modal.locator(".project-file-item", { hasText: "tarifs-2027.csv" }).locator(".project-file-name").click();
   await expect(modal.locator(".project-files-selectbar strong")).toHaveText("2 sélectionnés");
   await modal.getByRole("button", { name: "Mettre à la corbeille" }).click();
@@ -52,7 +56,7 @@ test("bureau : même taille avant et après chargement, colonnes alignées, sél
   await expect(modal).toHaveCount(0);
 });
 
-test("téléphone 375 px : feuille de taille fixe, rien ne déborde", async ({ browser }) => {
+test("phone 375 px: fixed-size sheet, nothing overflows", async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, locale: "fr-FR", serviceWorkers: "block" });
   const page = await context.newPage();
   const modal = await openModal(page, { phone: true, theme: "light" });
@@ -70,7 +74,7 @@ test("téléphone 375 px : feuille de taille fixe, rien ne déborde", async ({ b
   });
   expect(overflow.scroll).toBeLessThanOrEqual(1);
   expect(overflow.outside).toEqual([]);
-  // Les filtres défilent dans leur bande, sans pousser la feuille.
+  // The filters scroll within their band, without pushing the sheet.
   expect(await modal.locator(".pf-chips").evaluate((el) => getComputedStyle(el).overflowX)).toBe("auto");
   expect(await modal.locator(".pf-chips").evaluate((el) => { el.scrollTop = 20; return { moved: el.scrollTop, overflow: el.scrollHeight - el.clientHeight, y: getComputedStyle(el).overflowY }; })).toEqual({ moved: 0, overflow: 0, y: "hidden" });
   await modal.getByRole("button", { name: "Sélectionner", exact: true }).click();

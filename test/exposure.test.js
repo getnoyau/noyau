@@ -10,17 +10,17 @@ import os from "node:os";
 import path from "node:path";
 import express from "express";
 import { WebSocketServer } from "ws";
-import { checkAccess, pemOf, ensureInstanceId, exposureCommands, nativeUrlProblem, parseServeStatus, phoneUrl, securityAudit, vpnAddresses } from "../server/exposure.js";
-import { probeSocket, registerExposureProbe, registerExposureRoutes } from "../server/exposure-routes.js";
-import { migrateListenHost, parseServerValue, readServerConfig, resolveServerConfig, writeServerConfig } from "../server/server-config.js";
-import { runExpose, formatCheck } from "../server/cli-expose.js";
-import { runConfig } from "../server/cli-config.js";
+import { checkAccess, pemOf, ensureInstanceId, exposureCommands, nativeUrlProblem, parseServeStatus, phoneUrl, securityAudit, vpnAddresses } from "../apps/server/exposure.js";
+import { probeSocket, registerExposureProbe, registerExposureRoutes } from "../apps/server/exposure-routes.js";
+import { migrateListenHost, parseServerValue, readServerConfig, resolveServerConfig, writeServerConfig } from "../apps/server/server-config.js";
+import { runExpose, formatCheck } from "../apps/server/cli-expose.js";
+import { runConfig } from "../apps/server/cli-config.js";
 
 const tmp = () => fs.mkdtemp(path.join(os.tmpdir(), "noyau-exposure-"));
 const base = resolveServerConfig({ file: {}, env: {} });
 const INSTANCE = "0123456789abcdef0123456789abcdef";
 
-// Autorité locale de test et certificat pour 127.0.0.1 / localhost, comme server/local-tls.js.
+// Test local authority and certificate for 127.0.0.1 / localhost, like server/local-tls.js.
 async function localAuthority() {
   const dir = await tmp();
   const file = (name) => path.join(dir, name);
@@ -33,7 +33,7 @@ async function localAuthority() {
   return { ca: await read("ca.pem"), cert: await read("cert.pem"), key: await read("key.pem") };
 }
 
-// Mini Noyau : sonde HTTP et WebSocket, éventuellement derrière un proxy de confiance.
+// Mini Noyau: HTTP and WebSocket probe, possibly behind a trusted proxy.
 function noyauApp({ trustProxy = null } = {}) {
   const app = express();
   if (trustProxy) app.set("trust proxy", trustProxy);
@@ -49,7 +49,7 @@ function noyauApp({ trustProxy = null } = {}) {
 const listen = (server) => new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server.address().port)));
 const close = (server) => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); });
 
-// Reverse proxy minimal (HTTPS devant, HTTP derrière) : X-Forwarded-*, et Upgrade si `websocket`.
+// Minimal reverse proxy (HTTPS in front, HTTP behind): X-Forwarded-*, and Upgrade if `websocket`.
 function reverseProxy({ tlsOptions, target, websocket = true, forwardHeaders = true }) {
   const forwarded = (request) => forwardHeaders ? { "x-forwarded-for": "203.0.113.9", "x-forwarded-proto": "https", "x-forwarded-host": request.headers.host } : {};
   const server = https.createServer(tlsOptions, (request, response) => {
@@ -74,18 +74,18 @@ function reverseProxy({ tlsOptions, target, websocket = true, forwardHeaders = t
 
 const byId = (result) => Object.fromEntries(result.checks.map((check) => [check.id, check]));
 
-test("server-config : mode d'exposition, certificat intégré et ancienne config proxy", () => {
+test("server-config: exposure mode, built-in certificate and legacy proxy config", () => {
   assert.equal(parseServerValue("exposure", "Tunnel"), "tunnel");
-  assert.throws(() => parseServerValue("exposure", "ouvert"), /mode inconnu/);
+  assert.throws(() => parseServerValue("exposure", "ouvert"), /unknown mode/);
   assert.equal(parseServerValue("tls-cert", "/etc/noyau/../noyau/fullchain.pem"), "/etc/noyau/fullchain.pem");
   assert.equal(parseServerValue("tls-key", "~/certs/privkey.pem"), path.join(os.homedir(), "certs/privkey.pem"));
-  assert.throws(() => parseServerValue("tls-cert", "certs/fullchain.pem"), /chemin absolu/);
+  assert.throws(() => parseServerValue("tls-cert", "certs/fullchain.pem"), /absolute path is required/);
   assert.equal(base.exposure, "local");
   assert.equal(resolveServerConfig({ file: { behindProxy: true }, env: {} }).exposure, "proxy");
   assert.equal(resolveServerConfig({ file: {}, env: { NOYAU_EXPOSURE: "vpn" } }).source.exposure, "env:NOYAU_EXPOSURE");
 });
 
-test("noyau config set exposure tunnel passe aussi Noyau en mode proxy", async () => {
+test("noyau config set exposure tunnel also puts Noyau in proxy mode", async () => {
   const dir = await tmp();
   const lines = [];
   const noService = { service: { status: async () => ({ installed: false }) } };
@@ -96,7 +96,7 @@ test("noyau config set exposure tunnel passe aussi Noyau en mode proxy", async (
   assert.equal((await readServerConfig(dir)).behindProxy, false);
 });
 
-test("phoneUrl : URL publique, puis tailscale serve, adresse VPN, réseau local", () => {
+test("phoneUrl: public URL, then tailscale serve, VPN address, local network", () => {
   assert.equal(phoneUrl({ config: { ...base, publicUrl: "https://noyau.example.com" }, lan: ["192.168.1.5"] }), "https://noyau.example.com");
   assert.equal(phoneUrl({ config: base, lan: ["192.168.1.5"], securePort: 4243 }), "https://192.168.1.5:4243");
   const vpn = { ...base, exposure: "vpn" };
@@ -105,14 +105,14 @@ test("phoneUrl : URL publique, puis tailscale serve, adresse VPN, réseau local"
   assert.equal(phoneUrl({ config: base, lan: [], securePort: null }), "https://localhost:4242");
 });
 
-test("nativeUrlProblem : l'application exige une origine HTTPS sans chemin", () => {
+test("nativeUrlProblem: the app requires an HTTPS origin without a path", () => {
   assert.equal(nativeUrlProblem("https://noyau.example.com"), null);
   assert.match(nativeUrlProblem("http://noyau.example.com"), /https/);
-  assert.match(nativeUrlProblem("https://example.com/noyau"), /sans chemin/);
-  assert.match(nativeUrlProblem("pas une url"), /invalide/);
+  assert.match(nativeUrlProblem("https://example.com/noyau"), /without a path/);
+  assert.match(nativeUrlProblem("pas une url"), /Invalid/);
 });
 
-test("parseServeStatus retrouve l'URL tailnet qui relaie vers Noyau", () => {
+test("parseServeStatus finds the tailnet URL that relays to Noyau", () => {
   const status = JSON.stringify({ Web: { "poste.tailnet-test.ts.net:443": { Handlers: { "/": { Proxy: "https+insecure://127.0.0.1:4243" } } }, "poste.tailnet-test.ts.net:8443": { Handlers: { "/": { Proxy: "http://127.0.0.1:3000" } } } } });
   assert.deepEqual(parseServeStatus(status, [4243, 4242]), { serving: true, url: "https://poste.tailnet-test.ts.net", target: "https+insecure://127.0.0.1:4243" });
   assert.equal(parseServeStatus(status, [9999]).serving, false);
@@ -121,12 +121,12 @@ test("parseServeStatus retrouve l'URL tailnet qui relaie vers Noyau", () => {
   assert.equal(parseServeStatus(other, [4242]).url, "https://poste.tailnet-test.ts.net:8443");
 });
 
-test("vpnAddresses ne garde que les interfaces WireGuard et Tailscale", () => {
+test("vpnAddresses keeps only WireGuard and Tailscale interfaces", () => {
   const list = vpnAddresses({ eth0: [{ family: "IPv4", address: "192.168.1.5", internal: false }], wg0: [{ family: "IPv4", address: "10.8.0.2", internal: false }], tailscale0: [{ family: "IPv4", address: "100.64.0.7", internal: false }, { family: "IPv6", address: "fd7a::1", internal: false }] });
   assert.deepEqual(list.map((item) => [item.kind, item.address]), [["wireguard", "10.8.0.2"], ["tailscale", "100.64.0.7"]]);
 });
 
-test("vpnAddresses reconnaît les VPN courants et toute adresse 100.64/10, jamais Docker ni le réseau local", () => {
+test("vpnAddresses recognizes common VPNs and any 100.64/10 address, never Docker nor the local network", () => {
   const v4 = (address) => [{ family: "IPv4", address, internal: false }];
   const list = vpnAddresses({
     eth0: v4("192.168.1.5"), docker0: v4("172.17.0.1"), "br-1a2b": v4("100.70.0.1"), lo: [{ family: "IPv4", address: "127.0.0.1", internal: true }],
@@ -139,7 +139,7 @@ test("vpnAddresses reconnaît les VPN courants et toute adresse 100.64/10, jamai
   ]);
 });
 
-test("exposureCommands : commandes prêtes à copier avec le bon port et le domaine", () => {
+test("exposureCommands: ready-to-copy commands with the right port and domain", () => {
   const commands = exposureCommands({ config: { ...base, port: 8080, httpsPort: 8443 }, domain: "noyau.example.com" });
   assert.equal(commands.tailscaleServe, "sudo tailscale serve --bg https+insecure://127.0.0.1:8443");
   assert.equal(commands.cloudflaredQuick, "cloudflared tunnel --url http://127.0.0.1:8080");
@@ -150,7 +150,7 @@ test("exposureCommands : commandes prêtes à copier avec le bon port et le doma
   assert.match(commands.directCert.join("\n"), /tls-cert .*fullchain\.pem/);
 });
 
-test("securityAudit : avertit dès que Noyau est exposé sans VPN", () => {
+test("securityAudit: warns as soon as Noyau is exposed without a VPN", () => {
   const levels = (items) => Object.fromEntries(items.map((item) => [item.id, item.level]));
   const local = levels(securityAudit({ mode: "local", config: base, auth: { signup: "open" } }));
   assert.deepEqual(local, { scope: "ok", throttle: "ok" });
@@ -162,20 +162,20 @@ test("securityAudit : avertit dès que Noyau est exposé sans VPN", () => {
   assert.equal(map.picker, "warn");
   assert.equal(map.passkey, "warn");
   assert.equal(map.access, "warn");
-  assert.match(exposed.find((item) => item.id === "throttle").text, /adresse réelle/);
+  assert.match(exposed.find((item) => item.id === "throttle").text, /real visitor IP/);
   const safe = levels(securityAudit({ mode: "proxy", config: { ...base, publicUrl: "https://noyau.example.com" }, auth: { signup: "closed" }, admins: [{ name: "Admin", passkeys: 1 }] }));
   assert.deepEqual([safe.signup, safe.passkey, safe["public-url"]], ["ok", "ok", undefined]);
   assert.equal(levels(securityAudit({ mode: "direct", config: { ...base, publicUrl: "https://noyau.example.com" }, auth: { signup: "approval" } })).signup, "warn");
 });
 
-test("ensureInstanceId crée un identifiant stable", async () => {
+test("ensureInstanceId creates a stable identifier", async () => {
   const dir = await tmp();
   const first = await ensureInstanceId(dir);
   assert.match(first, /^[0-9a-f]{32}$/);
   assert.equal(await ensureInstanceId(dir), first);
 });
 
-test("checkAccess en HTTP simple : accès et WebSocket OK, certificat et cookie en échec", async () => {
+test("checkAccess over plain HTTP: access and WebSocket OK, certificate and cookie failing", async () => {
   const { app, attach } = noyauApp();
   const server = http.createServer(app);
   attach(server);
@@ -189,11 +189,11 @@ test("checkAccess en HTTP simple : accès et WebSocket OK, certificat et cookie 
     assert.equal(checks.websocket.ok, true);
     assert.equal(result.ok, false);
     const wrong = await checkAccess(`http://127.0.0.1:${port}`, { instanceId: "f".repeat(32), timeoutMs: 3000 });
-    assert.match(byId(wrong).reach.detail, /autre serveur Noyau/);
+    assert.match(byId(wrong).reach.detail, /different Noyau server/);
   } finally { await close(server); }
 });
 
-test("checkAccess en HTTPS local : l'autorité locale suffit en réseau local, pas exposé sur Internet", async () => {
+test("checkAccess over local HTTPS: the local authority is enough on the local network, not exposed to the Internet", async () => {
   const authority = await localAuthority();
   const { app, attach } = noyauApp();
   const server = https.createServer({ cert: authority.cert, key: authority.key }, app);
@@ -206,7 +206,7 @@ test("checkAccess en HTTPS local : l'autorité locale suffit en réseau local, p
     const checks = byId(local);
     assert.equal(checks.reach.ok, true);
     assert.equal(checks.certificate.ok, null);
-    assert.match(checks.certificate.detail, /Autorité locale/);
+    assert.match(checks.certificate.detail, /Local Noyau CA/);
     assert.equal(checks.cookie.ok, true);
     assert.equal(checks.proxy.ok, true);
     assert.equal(checks.websocket.ok, true);
@@ -216,7 +216,7 @@ test("checkAccess en HTTPS local : l'autorité locale suffit en réseau local, p
   } finally { await close(server); }
 });
 
-test("checkAccess derrière un reverse proxy : en-têtes transmis, adresse réelle, WebSocket relayée", async () => {
+test("checkAccess behind a reverse proxy: headers forwarded, real address, WebSocket relayed", async () => {
   const authority = await localAuthority();
   const { app, attach } = noyauApp({ trustProxy: ["loopback"] });
   const backend = http.createServer(app);
@@ -237,13 +237,13 @@ test("checkAccess derrière un reverse proxy : en-têtes transmis, adresse réel
     assert.equal(bad.proxy.ok, false);
     assert.match(bad.proxy.detail, /X-Forwarded-Proto/);
     assert.equal(bad.websocket.ok, false);
-    // Proxy présent mais Noyau pas en mode proxy : la vérification le dit.
+    // Proxy present but Noyau not in proxy mode: the check says so.
     const unaware = byId(await checkAccess(`https://localhost:${proxyPort}`, { instanceId: INSTANCE, localCa: authority.ca, mode: "local", behindProxy: false, timeoutMs: 3000 }));
     assert.equal(unaware.proxy.ok, true);
   } finally { await Promise.all([close(proxy), close(broken), close(backend)]); }
 });
 
-test("checkAccess : autorité locale en DER (.cer) et redirection HTTP vers HTTPS", async () => {
+test("checkAccess: local authority as DER (.cer) and HTTP to HTTPS redirect", async () => {
   const authority = await localAuthority();
   const der = Buffer.from(authority.ca.replace(/-----[^-]+-----|\s/g, ""), "base64");
   assert.match(pemOf(der), /^-----BEGIN CERTIFICATE-----\n/);
@@ -263,14 +263,14 @@ test("checkAccess : autorité locale en DER (.cer) et redirection HTTP vers HTTP
   } finally { await Promise.all([close(secure), close(redirect)]); }
 });
 
-test("checkAccess : adresse injoignable ou invalide", async () => {
+test("checkAccess: unreachable or invalid address", async () => {
   const result = await checkAccess("https://127.0.0.1:1", { instanceId: INSTANCE, timeoutMs: 1000 });
   assert.equal(result.ok, false);
   assert.equal(result.checks[0].id, "reach");
   assert.equal((await checkAccess("ftp://x", { instanceId: INSTANCE })).checks[0].ok, false);
 });
 
-test("routes /api/exposure : réservé admin, mode tunnel exige l'URL et active le proxy", async () => {
+test("/api/exposure routes: admin only, tunnel mode requires the URL and enables the proxy", async () => {
   const dir = await tmp();
   let admin = true;
   const app = express();
@@ -315,7 +315,7 @@ test("routes /api/exposure : réservé admin, mode tunnel exige l'URL et active 
   } finally { await close(server); }
 });
 
-test("sonde : derrière un proxy de confiance, Noyau voit l'adresse et le protocole du visiteur", async () => {
+test("probe: behind a trusted proxy, Noyau sees the visitor's address and protocol", async () => {
   const { app } = noyauApp({ trustProxy: ["loopback"] });
   const server = http.createServer(app);
   const port = await listen(server);
@@ -327,22 +327,22 @@ test("sonde : derrière un proxy de confiance, Noyau voit l'adresse et le protoc
   } finally { await close(server); }
 });
 
-test("noyau expose : état du mode et vérification", async () => {
+test("noyau expose: mode state and check", async () => {
   const dir = await tmp();
   await writeServerConfig(dir, { exposure: "tunnel", behindProxy: true, publicUrl: "https://noyau.example.com" });
   const lines = [];
   assert.equal(await runExpose({ args: [], dataDir: dir, env: {}, lan: () => [], log: (line) => lines.push(line) }), 0);
-  assert.match(lines.join("\n"), /Tunnel sans port ouvert[\s\S]*https:\/\/noyau\.example\.com[\s\S]*cloudflared tunnel --url http:\/\/127\.0\.0\.1:4242/);
+  assert.match(lines.join("\n"), /Tunnel without an open port[\s\S]*https:\/\/noyau\.example\.com[\s\S]*cloudflared tunnel --url http:\/\/127\.0\.0\.1:4242/);
   assert.equal(await runExpose({ args: ["check"], dataDir: dir, env: {}, lan: () => [], log: () => {} }), 1);
   await ensureInstanceId(dir);
   const output = [];
   const code = await runExpose({ args: ["check"], dataDir: dir, env: {}, lan: () => [], log: (line) => output.push(line), check: async (url, options) => ({ url, ok: options.behindProxy, checks: [{ id: "reach", ok: true, label: "Accès", detail: "mène bien à ce Noyau" }] }) });
   assert.equal(code, 0);
-  assert.match(output[0], /^Vérification de https:\/\/noyau\.example\.com\n {2}OK +Accès/);
-  assert.match(formatCheck({ url: "u", ok: false, checks: [{ ok: false, label: "Cookies", detail: "x" }] }), /ÉCHEC[\s\S]*Accès incomplet/);
+  assert.match(output[0], /^Checking https:\/\/noyau\.example\.com\n {2}OK +Accès/);
+  assert.match(formatCheck({ url: "u", ok: false, checks: [{ ok: false, label: "Cookies", detail: "x" }] }), /FAILED[\s\S]*Access incomplete/);
 });
 
-test("routes /api/exposure/listen : ouvrir au réseau local, revenir à cette machine, variable prioritaire", async (t) => {
+test("/api/exposure/listen routes: open to the local network, back to this machine, variable takes priority", async (t) => {
   const dir = await tmp();
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const make = (env) => {
@@ -380,7 +380,7 @@ test("routes /api/exposure/listen : ouvrir au réseau local, revenir à cette ma
   } finally { await close(locked); }
 });
 
-test("routes /api/exposure : choisir un mode ouvre l'écoute par défaut ; proxy annule le 0.0.0.0 hérité, jamais un choix de l'admin", async (t) => {
+test("/api/exposure routes: choosing a mode opens listening by default; proxy cancels the inherited 0.0.0.0, never an admin choice", async (t) => {
   const setup = async (config, marker) => {
     const dir = await tmp();
     t.after(() => fs.rm(dir, { recursive: true, force: true }));

@@ -1,7 +1,7 @@
 {
   "name": "noyau",
   "private": true,
-  "version": "0.290.2",
+  "version": "0.291.15",
   "description": "Self-hosted control center for AI coding agents (Claude Code, Codex, Gemini CLI, OpenCode, ACP): run agent CLIs in tmux on your machine with quota switching, cross-engine memory, Linux sandboxing and mobile steering.",
   "keywords": [
     "ai-agents",
@@ -30,21 +30,22 @@
   },
   "type": "module",
   "bin": {
-    "noyau": "bin/noyau.mjs"
+    "noyau": "apps/server/bin/noyau.mjs"
   },
   "engines": {
     "node": ">=22.13.0"
   },
   "scripts": {
-    "dev": "NODE_ENV=development node --watch server/index.js",
+    "dev": "NODE_ENV=development node --watch apps/server/index.js",
     "build": "node scripts/build-safe.mjs",
     "prepare": "node -e \"require('fs').existsSync('scripts/prepare.mjs') && import('./scripts/prepare.mjs')\"",
     "build:demo": "node scripts/build-demo.mjs",
     "build:site": "node scripts/build-site.mjs",
-    "start": "NODE_ENV=production node server/index.js",
+    "start": "NODE_ENV=production node apps/server/index.js",
     "test": "node scripts/run-tests.mjs",
-    "test:coverage": "node scripts/run-tests.mjs --experimental-test-coverage --test-coverage-include=server/**/*.js --test-coverage-exclude=server/**/*.test.js --test-coverage-lines=65 server/*.test.js",
+    "test:coverage": "node scripts/run-tests.mjs --experimental-test-coverage --test-coverage-include=apps/server/**/*.js --test-coverage-exclude=apps/server/**/*.test.js --test-coverage-lines=65 apps/server/*.test.js",
     "test:e2e": "playwright test",
+    "bench:transcript": "node scripts/bench-transcript.mjs",
     "check:colors": "node scripts/color-audit.mjs",
     "build:android": "node scripts/build-mobile.mjs android",
     "build:ios": "node scripts/build-mobile.mjs ios",

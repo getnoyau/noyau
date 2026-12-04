@@ -6,10 +6,10 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { transformWithEsbuild } from "vite";
 
-const source = (await fs.readFile(new URL("../src/channel-chat.jsx", import.meta.url), "utf8"))
+const source = (await fs.readFile(new URL("../apps/web/src/channel-chat.jsx", import.meta.url), "utf8"))
   .replace('import "./channel-chat.css";', "")
-  // Module charge hors Vite: i18n remplace par l'identite francaise.
-  .replace('import { tr, LOCALE } from "./i18n.js";', 'const tr = (key, ...values) => key.replace(/\\{(\\d+)\\}/g, (match, index) => values[index] ?? ""); const LOCALE = "fr-FR";')
+  // Module loaded outside Vite: i18n.js by absolute URL (French under Node), with a fixed locale.
+  .replace('import { tr, LOCALE } from "./i18n.js";', `import { tr } from ${JSON.stringify(new URL("../apps/web/src/i18n.js", import.meta.url).href)}; const LOCALE = "fr-FR";`)
   .replace('from "react"', `from ${JSON.stringify(import.meta.resolve("react"))}`);
 const { code } = await transformWithEsbuild(source, "channel-chat.jsx", { jsx: "transform" });
 const { default: ChannelChat, newMessageCount } = await import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ContextAutoCompact, sanitizeContextCompact, terminalDraft } from "../server/context-autocompact.js";
-import { newAutonomy } from "../server/autonomy.js";
+import { ContextAutoCompact, sanitizeContextCompact, terminalDraft } from "../apps/server/context-autocompact.js";
+import { newAutonomy } from "../apps/server/autonomy.js";
 
 const START = Date.parse("2026-11-02T10:00:00Z");
 const MIN = 60_000;
@@ -82,8 +82,8 @@ test("central setting can be off, an agent override still applies, and bounds ar
   const off = harness({}, { enabled: false, thresholdTokens: 250_000 }); await off.service.tick(); assert.deepEqual(off.state.sent, []);
   const own = harness({ autoCompactTokens: 100_000 }, { enabled: false, thresholdTokens: 250_000 }); await own.service.tick(); assert.equal(own.state.sent.length, 1);
   assert.deepEqual(sanitizeContextCompact({ enabled: true, thresholdTokens: 250000 }), { enabled: true, thresholdTokens: 250000 });
-  assert.throws(() => sanitizeContextCompact({ thresholdTokens: 10 }), /invalide/);
-  assert.throws(() => sanitizeContextCompact({ thresholdTokens: "x" }), /invalide/);
+  assert.throws(() => sanitizeContextCompact({ thresholdTokens: 10 }), { publicCode: "compact-threshold-invalid" });
+  assert.throws(() => sanitizeContextCompact({ thresholdTokens: "x" }), { publicCode: "compact-threshold-invalid" });
   assert.equal(sanitizeContextCompact({ thresholdTokens: 300000 }).enabled, false, "off on a fresh install: engines keep their own compaction");
 });
 
@@ -96,8 +96,8 @@ test("spots a draft in the terminal composer", () => {
   assert.equal(terminalDraft("  OK\n──\n> brouillon\n──\n? for shortcuts\n"), true);
 });
 
-test("brouillon: une commande déjà envoyée au-dessus du champ n'en est pas un", async () => {
-  const { terminalDraft } = await import("../server/context-autocompact.js");
+test("draft: a command already sent above the field is not one", async () => {
+  const { terminalDraft } = await import("../apps/server/context-autocompact.js");
   const rule = "─".repeat(40);
   assert.equal(terminalDraft(["❯ /usage", "  ⎿  Settings dialog dismissed", rule, "❯ ", rule, "  ⏵⏵ bypass permissions on"].join("\n")), false);
   assert.equal(terminalDraft(["● fini", rule, "❯ texte en cours", rule, "  ⏵⏵ bypass permissions on"].join("\n")), true);
@@ -106,7 +106,7 @@ test("brouillon: une commande déjà envoyée au-dessus du champ n'en est pas un
   assert.equal(terminalDraft(["› écrit"].join("\n")), true);
 });
 
-test("brouillon: la suggestion estompée de Claude n'en est pas un", () => {
+test("draft: Claude's dimmed suggestion is not one", () => {
   const rule = "─".repeat(40);
   assert.equal(terminalDraft([rule, "\x1b[39m❯ \x1b[2mok, attends les traductions\x1b[0m", rule].join("\n")), false);
   assert.equal(terminalDraft([rule, "\x1b[39m❯ vrai texte\x1b[0m", rule].join("\n")), true);

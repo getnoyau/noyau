@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { shotPath } from "./helpers/shots.mjs";
 
 const tools = [
   { id: "c1", kind: "command", name: "Bash", title: "npm test", status: "ok", exitCode: 0, at: 1700000000500, endedAt: 1700000003500, hasDiff: false },
@@ -26,13 +27,13 @@ test.beforeEach(async ({ page }) => {
   }, { tools, details, messages });
 });
 
-test("outils groupés, détail, diff et niveaux d'affichage", async ({ page }) => {
+test("grouped tools, detail, diff and display levels", async ({ page }) => {
   await page.goto("/e2e/agent-conversation.html");
   const group = page.locator(".tool-group");
   await expect(group).toHaveCount(1);
   await expect(group.locator(".tool-group-head")).toContainText("2 commandes · 1 fichier modifié");
   await expect(group.locator(".tool-group-head")).toContainText("1 échec");
-  // Un échec ouvre le groupe d'office ; un clic le replie.
+  // A failure opens the group automatically; a click collapses it.
   await expect(group.locator(".tool-row")).toHaveCount(3);
   await group.locator(".tool-group-head").click();
   await expect(group.locator(".tool-row")).toHaveCount(0);
@@ -49,7 +50,7 @@ test("outils groupés, détail, diff et niveaux d'affichage", async ({ page }) =
   expect(opened).toHaveLength(2);
   expect(opened[0]).toMatchObject({ path: "/w/src/app.js", tab: "changes" });
   expect(typeof opened[0].sessionId).toBe("string");
-  await page.screenshot({ path: ".data/e2e-results/tool-activity-all.png" });
+  await page.screenshot({ path: shotPath("tool-activity-all.png") });
 
   await page.getByRole("radio", { name: "Masquer les réussis" }).click();
   await expect(page.locator(".tool-row")).toHaveCount(1);
@@ -62,7 +63,7 @@ test("outils groupés, détail, diff et niveaux d'affichage", async ({ page }) =
   await expect(page.getByRole("radio", { name: "Zen" })).toHaveAttribute("aria-checked", "true");
 });
 
-test("Ctrl+F cherche dans le fil, navigue et révèle ce qui était masqué", async ({ page }) => {
+test("Ctrl+F searches the thread, navigates and reveals what was hidden", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("noyau:conversation-level", "zen"));
   await page.goto("/e2e/agent-conversation.html");
   await expect(page.locator(".tool-group")).toHaveCount(0);
@@ -81,13 +82,13 @@ test("Ctrl+F cherche dans le fil, navigue et révèle ce qui était masqué", as
   await field.press("Shift+Enter");
   await field.press("Shift+Enter");
   await expect(page.locator(".thread-find-count")).toHaveText(`${total} sur ${total}`);
-  await page.screenshot({ path: ".data/e2e-results/thread-find.png" });
+  await page.screenshot({ path: shotPath("thread-find.png") });
   await field.press("Escape");
   await expect(field).toHaveCount(0);
   await expect(page.locator(".tool-group")).toHaveCount(0);
 });
 
-test("pendant le travail : Entrée suit le mode, Ctrl+Entrée fait l'inverse, actions de la file", async ({ page }) => {
+test("while working: Enter follows the mode, Ctrl+Enter does the opposite, queue actions", async ({ page }) => {
   await page.addInitScript(() => { window.fixtureStatus = "working"; localStorage.setItem("noyau:busy-send-mode", "queue"); });
   await page.goto("/e2e/agent-conversation.html");
   const field = page.getByLabel("Message à l’agent");
@@ -97,8 +98,8 @@ test("pendant le travail : Entrée suit le mode, Ctrl+Entrée fait l'inverse, ac
   await field.fill("Second en file");
   await field.press("Enter");
   expect(await page.evaluate(() => window.sentCount || 0)).toBe(0);
-  await expect(page.getByRole("button", { name: "Retirer", exact: true })).toHaveCount(2);
-  await page.screenshot({ path: ".data/e2e-results/queue-steer.png" });
+  await expect(page.locator(".agent-chat-queue-actions").getByRole("button", { name: "Annuler", exact: true })).toHaveCount(2);
+  await page.screenshot({ path: shotPath("queue-steer.png") });
   await field.press("Alt+ArrowUp");
   await expect(field).toHaveValue("Second en file");
   await field.fill("Urgent");
@@ -115,7 +116,7 @@ test("pendant le travail : Entrée suit le mode, Ctrl+Entrée fait l'inverse, ac
   expect(await page.evaluate(() => localStorage.getItem("noyau:busy-send-mode"))).toBe("steer");
 });
 
-test("menu $ des compétences et puces de contexte retirables", async ({ page }) => {
+test("skills $ menu and removable context chips", async ({ page }) => {
   await page.addInitScript(() => { window.fixtureSkills = [{ name: "deploy", description: "Met en ligne le projet", token: "$deploy", scope: "user" }, { name: "review", description: "Relit le code", token: "$review", scope: "project" }]; });
   await page.goto("/e2e/agent-conversation.html");
   const field = page.getByLabel("Message à l’agent");
@@ -130,7 +131,7 @@ test("menu $ des compétences et puces de contexte retirables", async ({ page })
   const chips = page.getByLabel("Contexte joint au message");
   await expect(chips.getByText("$deploy")).toBeVisible();
   await expect(chips.getByText("Citation de Agent")).toBeVisible();
-  await page.screenshot({ path: ".data/e2e-results/skills-chips.png" });
+  await page.screenshot({ path: shotPath("skills-chips.png") });
   await chips.getByRole("button", { name: "Retirer la citation" }).click();
   await expect(field).toHaveValue("Lance $deploy ");
   await chips.getByRole("button", { name: "Retirer $deploy" }).click();
@@ -138,7 +139,7 @@ test("menu $ des compétences et puces de contexte retirables", async ({ page })
   expect(await page.evaluate(() => window.sentCount || 0)).toBe(0);
 });
 
-test("carte d'autorisation : commande isolée, tonalités et touches numériques", async ({ page }) => {
+test("permission card: isolated command, tones and number keys", async ({ page }) => {
   await page.addInitScript(() => {
     window.fixtureStatus = "waiting";
     window.fixtureExtra = { ...window.fixtureExtra, panePrompt: { question: "Bash command rm -rf build Supprime le dossier de build Do you want to proceed?", steps: [], multi: false, fingerprint: "fp1", options: [
@@ -154,14 +155,14 @@ test("carte d'autorisation : commande isolée, tonalités et touches numériques
   await expect(card.locator("button.tone-accept")).toHaveCount(1);
   await expect(card.locator("button.tone-reject")).toHaveCount(1);
   await card.scrollIntoViewIfNeeded();
-  await page.screenshot({ path: ".data/e2e-results/approval-card.png" });
+  await page.screenshot({ path: shotPath("approval-card.png") });
   await page.locator("body").click({ position: { x: 5, y: 5 } });
   await page.keyboard.press("3");
   await expect.poll(() => page.evaluate(() => window.promptAnswer?.option)).toBe(3);
 });
 
 for (const [label, width, height] of [["desktop", 1440, 900], ["mobile", 390, 844]]) {
-  test(`canevas ${label} : réponse de l'agent sans surface, message utilisateur borné`, async ({ page }) => {
+  test(`canvas ${label}: agent reply without a surface, bounded user message`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto("/e2e/agent-conversation.html");
     const reply = page.locator(".agent-chat-message.assistant .agent-chat-bubble").last();
@@ -171,6 +172,6 @@ for (const [label, width, height] of [["desktop", 1440, 900], ["mobile", 390, 84
     const user = page.locator(".agent-chat-message.user").first();
     const ratio = await user.evaluate((node) => node.getBoundingClientRect().width / node.parentElement.getBoundingClientRect().width);
     expect(ratio).toBeLessThanOrEqual(0.9);
-    await page.screenshot({ path: `.data/e2e-results/canvas-${label}.png` });
+    await page.screenshot({ path: shotPath(`canvas-${label}.png`) });
   });
 }

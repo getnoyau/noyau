@@ -4,16 +4,16 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { PluginService } from "../server/plugin-service.js";
-import { redirectTarget } from "../server/plugin-routes.js";
-import { permissionInfo } from "../shared/plugin-manifest.js";
+import { PluginService } from "../apps/server/plugins/service.js";
+import { redirectTarget } from "../apps/server/plugins/routes.js";
+import { permissionInfo } from "../packages/shared/plugin-manifest.js";
 import { testPlugin } from "../packages/plugin-sdk/index.js";
 // Built at run time so the public export scan does not mistake these fake keys for real ones.
 const PEM_BEGIN = ["-----BEGIN", "PRIVATE KEY-----"].join(" ");
 const PEM_END = ["-----END", "PRIVATE KEY-----"].join(" ");
 
 const repoPlugins = path.resolve(import.meta.dirname, "..", "plugins");
-const example = path.resolve(import.meta.dirname, "..", "plugin-examples", "hello");
+const example = path.resolve(import.meta.dirname, "..", "examples", "plugins", "hello");
 const temps = [];
 const tempDir = async (prefix) => { const dir = await fs.mkdtemp(path.join(os.tmpdir(), prefix)); temps.push(dir); return dir; };
 test.after(() => Promise.all(temps.map((dir) => fs.rm(dir, { recursive: true, force: true }))));
@@ -53,9 +53,9 @@ test("account secrets: sealed on disk, per account, outside the plugin's storage
     await call("lea", "accountSecrets.delete", { name: "bank.key" });
     assert.equal(await call("lea", "accountSecrets.get", { name: "bank.key" }), null);
 
-    await assert.rejects(call("lea", "accountSecrets.set", { name: "../x", value: "v" }), /Nom de secret invalide/);
-    await assert.rejects(call("lea", "accountSecrets.set", { name: "big", value: "x".repeat(16_001) }), /Secret invalide/);
-    await assert.rejects(call(null, "accountSecrets.get", { name: "bank.key" }), /tâche de fond/);
+    await assert.rejects(call("lea", "accountSecrets.set", { name: "../x", value: "v" }), /Invalid secret name/);
+    await assert.rejects(call("lea", "accountSecrets.set", { name: "big", value: "x".repeat(16_001) }), /Invalid secret/);
+    await assert.rejects(call(null, "accountSecrets.get", { name: "bank.key" }), /background task/);
     for (let index = 0; index < 20; index++) await call("lea", "accountSecrets.set", { name: `k${index}`, value: "v" });
     await assert.rejects(call("lea", "accountSecrets.set", { name: "k20", value: "v" }), { statusCode: 413 });
     await call("lea", "accountSecrets.set", { name: "k3", value: "w" });

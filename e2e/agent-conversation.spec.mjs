@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { shotPath } from "./helpers/shots.mjs";
 import { test, expect } from '@playwright/test';
 import { auditUi } from './ui-audit.mjs';
+
+// Allow late content growth to settle before measuring the scroll gap.
+const FEED_GROWTH_SETTLE_MS = 200;
 test.beforeEach(async ({page}) => { await page.addInitScript(() => localStorage.setItem('noyau:lang','fr')); });
 test('conversation mounts and remains usable when switching sidebar tabs', async ({ page }) => {
  const errors = [];
@@ -111,7 +115,7 @@ test('messages can be queued, displayed in conversation, edited and cancelled', 
  await expect(page.locator('.agent-chat-message.user').filter({hasText:'Message à mettre en file'})).toHaveCount(0);
  await tool(page, "Mettre en file d'attente pour plus tard");
  await expect(page.locator('.agent-chat-message.user').filter({hasText:'Message à mettre en file'})).toBeVisible();
- await page.getByRole('button',{name:'Retirer',exact:true}).click();
+ await page.locator('.agent-chat-queue-actions').getByRole('button',{name:'Annuler',exact:true}).click();
  await expect(page.locator('.agent-chat-message.user').filter({hasText:'Message à mettre en file'})).toHaveCount(0);
 });
 
@@ -124,6 +128,22 @@ test('sent message appears immediately in discussion and triggers scroll', async
   await expect(bubble).toBeVisible();
   await expect(bubble).toContainText('Message immédiat optimiste');
   await expect(bubble).toContainText(/En file/);
+});
+
+test('only the latest waiting message offers Send now, since the CLI pushes its whole queue', async ({ page }) => {
+  await page.goto('/e2e/agent-conversation.html');
+  const field = page.getByLabel('Message à l’agent');
+  for (const text of ['Premier en attente', 'Second en attente']) {
+    await field.fill(text);
+    await page.getByRole('button', { name: /Envoyer/ }).click();
+  }
+  const bubbles = page.locator('.agent-chat-message.user.pending');
+  await expect(bubbles).toHaveCount(2);
+  await expect(bubbles.filter({ hasText: 'Premier en attente' }).getByRole('button', { name: /Forcer/ })).toHaveCount(0);
+  await expect(bubbles.filter({ hasText: 'Second en attente' }).getByRole('button', { name: /Forcer/ })).toHaveAttribute('title', /tous les messages en attente/);
+  await bubbles.filter({ hasText: 'Premier en attente' }).getByRole('button', { name: 'Annuler ce message' }).click();
+  await expect(bubbles).toHaveCount(1);
+  await expect(bubbles.getByRole('button', { name: /Forcer/ })).toBeVisible();
 });
 
 test('working status indicator is blue and voir demande button is removed', async ({ page }) => {
@@ -168,12 +188,11 @@ test('up arrow recalls sent prompts in an empty composer, down returns',async({p
  await page.keyboard.press('ArrowDown'); await expect(field).toHaveValue('');
  await field.fill('Brouillon'); await page.keyboard.press('ArrowUp'); await expect(field).toHaveValue('Brouillon');
 });
-test('the cancel button stays while progress notes arrive',async({page})=>{
+test('progress notes show without a second stop button under the request',async({page})=>{
  await page.addInitScript(()=>{window.fixtureMessages=[{direction:'in',kind:'founder',text:'Travaille',at:1},{direction:'out',kind:'reply',text:'Je regarde',at:2,final:false}];});
  await page.goto('/e2e/agent-conversation.html');
  await expect(page.locator('.agent-chat-feed')).toContainText('Je regarde');
- await expect(page.getByRole('button',{name:'Annuler la réponse'})).toBeVisible();
-  await expect(page.getByRole('button',{name:'Annuler la réponse'})).toHaveText('');
+ await expect(page.locator('.agent-chat-feed').getByRole('button',{name:'Annuler la réponse'})).toHaveCount(0);
 });
 
 test('context refreshes and provider switches stay marked in the conversation',async({page})=>{
@@ -198,31 +217,50 @@ test('text blocks copy in one click and delivered files attach to the reply',asy
  await expect(page.locator('.agent-chat-file-card',{hasText:'ancien.pdf'})).toHaveCount(0);
 });
 
-test('the feed stays at the bottom across agent switches and late content, until the user scrolls up',async({page})=>{
- await page.addInitScript(()=>{window.fixtureMessages=Array.from({length:20},(_,i)=>({direction:i%2?'out':'in',kind:i%2?'reply':'founder',text:'Message '+i+'\n'+'ligne de texte '.repeat(60),at:1000+i*1000,final:true}));});
- await page.goto('/e2e/agent-conversation.html');
- await page.addStyleTag({content:'.agent-chat-feed{flex:none!important;height:400px!important}'});
- await expect.poll(()=>page.locator('.agent-chat-feed').evaluate((el)=>el.scrollHeight>el.clientHeight+500)).toBe(true);
- const gap=()=>page.locator('.agent-chat-feed').evaluate((el)=>el.scrollHeight-el.scrollTop-el.clientHeight);
- await expect.poll(gap).toBeLessThan(30);
- await page.getByRole('button',{name:'Changer de test'}).click(); await expect.poll(gap).toBeLessThan(30);
- const grow=()=>page.locator('.agent-chat-message').last().evaluate((el)=>{const d=document.createElement('div');d.style.height='400px';el.append(d);});
- await grow(); await expect.poll(gap).toBeLessThan(30);
- await page.locator('.agent-chat-feed').hover(); await page.mouse.wheel(0,-800); await expect.poll(gap).toBeGreaterThan(300);
- const before=await gap(); await grow(); await page.waitForTimeout(200); expect(await gap()).toBeGreaterThan(before);
+test('the feed stays at the bottom across agent switches and late content, until the user scrolls up', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.fixtureMessages = Array.from({ length: 20 }, (_, i) => ({
+      direction: i % 2 ? 'out' : 'in',
+      kind: i % 2 ? 'reply' : 'founder',
+      text: 'Message ' + i + '\n' + 'ligne de texte '.repeat(60),
+      at: 1000 + i * 1000,
+      final: true,
+    }));
+  });
+  await page.goto('/e2e/agent-conversation.html');
+  await page.addStyleTag({ content: '.agent-chat-feed{flex:none!important;height:400px!important}' });
+  await expect.poll(() => page.locator('.agent-chat-feed').evaluate((el) => el.scrollHeight > el.clientHeight + 500)).toBe(true);
+  const gap = () => page.locator('.agent-chat-feed').evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+  await expect.poll(gap).toBeLessThan(30);
+  await page.getByRole('button', { name: 'Changer de test' }).click();
+  await expect.poll(gap).toBeLessThan(30);
+  const grow = () => page.locator('.agent-chat-message').last().evaluate((el) => {
+    const div = document.createElement('div');
+    div.style.height = '400px';
+    el.append(div);
+  });
+  await grow();
+  await expect.poll(gap).toBeLessThan(30);
+  await page.locator('.agent-chat-feed').hover();
+  await page.mouse.wheel(0, -800);
+  await expect.poll(gap).toBeGreaterThan(300);
+  const before = await gap();
+  await grow();
+  await page.waitForTimeout(FEED_GROWTH_SETTLE_MS);
+  expect(await gap()).toBeGreaterThan(before);
 });
 
-test('model chip shows only the name and the effort slider follows each model',async({page})=>{
+test('model chip shows only the name and reasoning choices follow each model',async({page})=>{
  await page.addInitScript(()=>{window.fixtureStatus='available';window.fixtureEngine={models:[{id:'big',label:'Gros',efforts:['low','medium','ultra'],defaultEffort:'low',note:'Le plus rapide, pour les réponses simples',cost:4},{id:'small',label:'Petit',efforts:['medium'],defaultEffort:'medium'}],defaults:{label:'Gros',effort:'medium',modelId:'big'},current:{model:null,effort:null,label:'Gros',defaultEffort:'medium'}};});
  await page.goto('/e2e/agent-conversation.html');
  const chip=page.locator('.engine-chip'); await expect(chip).toHaveText('Gros');
  await chip.click(); const sheet=page.getByRole('dialog',{name:'Modèle et effort'});
  await expect(sheet.getByRole('button',{name:/Par défaut · Gros/})).toHaveAttribute('aria-pressed','true');
  await expect(sheet.getByRole('button',{name:/^Gros/})).toContainText('Le plus rapide'); await expect(sheet.getByRole('button',{name:/^Gros/})).toContainText('€€€€');
- const slider=sheet.getByRole('slider'); await expect(slider).toHaveValue('1'); await expect(sheet.locator('.engine-effort label span')).toHaveText('Moyen');
+ const efforts=sheet.getByRole('radiogroup',{name:'Effort de réflexion'}); await expect(efforts.getByRole('radio',{name:'Moyen'})).toHaveAttribute('aria-checked','true');
  await expect(sheet.getByRole('button',{name:'Appliquer',exact:true})).toBeDisabled();
- await sheet.getByRole('button',{name:'Petit'}).click(); await expect(slider).toHaveCount(0);
- await sheet.getByRole('button',{name:/^Gros/}).click(); await slider.fill('2'); await expect(sheet.locator('.engine-effort label span')).toHaveText('Ultra');
+ await sheet.getByRole('button',{name:'Petit'}).click(); await expect(efforts).toHaveCount(0);
+ await sheet.getByRole('button',{name:/^Gros/}).click(); await efforts.getByRole('radio',{name:'Ultra'}).click(); await expect(efforts.getByRole('radio',{name:'Ultra'})).toHaveAttribute('aria-checked','true');
  await expect(sheet.getByText('Changement dans la session, sans redémarrage.')).toBeVisible();
  await sheet.getByRole('button',{name:'Appliquer',exact:true}).click();
  await expect.poll(()=>page.evaluate(()=>window.engineApplied)).toEqual({model:'big',effort:'ultra'});
@@ -253,7 +291,7 @@ test('mobile manual Claude account switch requires confirmation', async ({ page 
  await expect.poll(() => page.evaluate(() => window.accountSwitch)).toEqual({ accountId: 'second' });
 });
 
-test('alerte quota quand Codex affiche sa limite seulement dans le terminal', async ({ page }) => {
+test('quota alert when Codex shows its limit only in the terminal', async ({ page }) => {
   await page.addInitScript(() => {
     window.fixtureMessages = [{ direction: 'in', text: 'Continue', at: new Date().toISOString() }];
     window.fixtureExtra = { paneQuotaExhausted: true };
@@ -266,7 +304,7 @@ test('alerte quota quand Codex affiche sa limite seulement dans le terminal', as
 
 
 // Antigravity keeps « Envoyer maintenant » on unconfirmed messages (Alt+M), so a lost Enter can be resent.
-test('Antigravity : accusé terminal retire le faux envoi en cours sans affirmer la réception, renvoi forcé possible', async ({ page }) => {
+test('Antigravity: terminal ack removes the false pending send without claiming receipt, forced resend possible', async ({ page }) => {
   await page.addInitScript(() => { window.fixtureAssistant = 'antigravity'; });
   await page.goto('/e2e/agent-conversation.html');
   await page.getByLabel('Message à l’agent').fill('Message Antigravity');
@@ -281,7 +319,7 @@ test('Antigravity : accusé terminal retire le faux envoi en cours sans affirmer
   await expect(page.locator('.agent-chat-message.user').filter({ hasText: 'Message Antigravity' })).toHaveCount(1);
 });
 
-test('Antigravity : ancien envoi sans preuve reste non confirmé et propose le renvoi forcé', async ({ page }) => {
+test('Antigravity: old send without proof stays unconfirmed and offers forced resend', async ({ page }) => {
   await page.addInitScript(() => {
     window.fixtureAssistant = 'antigravity';
     localStorage.setItem('noyau:conversations:default', JSON.stringify({ test: { savedAt: Date.now(), messages: [], pending: [{ id: 'old', direction: 'in', text: 'Ancien message', pending: true, createdAt: Date.now() - 120000 }] } }));
@@ -308,6 +346,25 @@ test('slash commands are suggested with their meaning and sent raw to the termin
  await field.press('Enter'); await expect.poll(() => page.evaluate(() => window.lastSent)).toBe('/exit');
 });
 
+test('a question card scrolls to its sentence in the reply and highlights it',async({page})=>{
+ await page.setViewportSize({width:1280,height:600});
+ const filler=Array.from({length:30},(_,i)=>`Ligne de contexte numéro ${i+1}.`).join('\n\n');
+ await page.addInitScript((text)=>{window.fixtureStatus='available';window.fixtureMessages=[{direction:'in',kind:'founder',text:'Fais le point',at:1},{direction:'out',kind:'reply',text,at:2}];},`La suite **ne m'est pas arrivée** : qu'est-ce que tu voulais ajouter ?\n\n${filler}`);
+ await page.goto('/e2e/agent-conversation.html');
+ const card=page.locator('.agent-chat-question').filter({hasText:'voulais ajouter'});
+ await expect(card).toBeVisible();
+ await expect(card.getByRole('button',{name:'Oui'})).toHaveCount(0);
+ expect(await auditUi(page,{scope:'.agent-chat-questions'})).toEqual([]);
+ await page.setViewportSize({width:390,height:800});
+ expect(await auditUi(page,{scope:'.agent-chat-questions',touchMin:44})).toEqual([]);
+ await page.setViewportSize({width:1280,height:600});
+ await card.getByRole('button',{name:'Voir cette question dans la réponse'}).click();
+ const target=page.locator('.agent-chat-bubble .agent-chat-question-target');
+ await expect(target).toContainText('voulais ajouter');
+ await expect(target).toBeInViewport();
+ await expect(target).toHaveCount(0,{timeout:5000});
+});
+
 test('a false question can be flagged so it leaves the conversation and is learned',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
  await page.addInitScript(()=>{window.fixtureStatus='available';window.notQuestions=['Pourquoi pas demain ?'];window.fixtureMessages=[{direction:'in',kind:'founder',text:'Où en est l’étude ?',at:1},{direction:'out',kind:'reply',text:'Agent 2 prépare une v4 avec un chapitre « Orbit a percé, pourquoi pas Atlas ? ».\nOn publie ça ce soir ?\nPourquoi pas demain ?\nTu valides le plan ?',at:2}];});
@@ -321,7 +378,7 @@ test('a false question can be flagged so it leaves the conversation and is learn
  expect(await page.evaluate(()=>window.notQuestions)).toContain('On publie ça ce soir ?');
 });
 
-test('un fichier joint s’affiche en pastille avec son nom, sans le chemin du serveur', async ({ page }) => {
+test('an attached file shows as a chip with its name, without the server path', async ({ page }) => {
   await page.addInitScript(() => { window.fixtureMessages = [{ direction: 'in', kind: 'founder', text: 'Voici le jeton\n\nFichier joint : /srv/noyau/.data/uploads/noyau-agent-ab12-cd34-mwzgj4qe-b18f57-jeton.txt', at: Date.now() }]; });
   await page.goto('/e2e/agent-conversation.html');
   const bubble = page.locator('.agent-chat-message.user').filter({ hasText: 'Voici le jeton' });
@@ -345,7 +402,7 @@ for (const [width, theme] of [[1280, 'noyau'], [1280, 'light'], [390, 'noyau'], 
   await expect.poll(() => page.evaluate(() => window.terminal)).toBe(true);
 });
 
-for (const [width, theme] of [[1280, 'noyau'], [1280, 'light'], [390, 'noyau'], [390, 'light']]) test(`agent Claude d'un membre : connexion de son propre compte dans le fil (${width}px, ${theme})`, async ({ page }) => {
+for (const [width, theme] of [[1280, 'noyau'], [1280, 'light'], [390, 'noyau'], [390, 'light']]) test(`member's Claude agent: signing in to their own account in the thread (${width}px, ${theme})`, async ({ page }) => {
   const { auditUi } = await import('./ui-audit.mjs');
   await page.setViewportSize({ width, height: 860 });
   await page.addInitScript(() => {
@@ -358,7 +415,7 @@ for (const [width, theme] of [[1280, 'noyau'], [1280, 'light'], [390, 'noyau'], 
   await expect(card).toContainText('Connecte ton propre compte Claude');
   await expect(card).toContainText("n'utilisent pas les comptes Claude de l'administrateur");
   expect(await auditUi(page, { scope: '.claude-sign-in' })).toEqual([]);
-  await page.screenshot({ path: `.data/e2e-results/recette-claude-connexion-${width}-${theme}.png` });
+  await page.screenshot({ path: shotPath(`recette-claude-connexion-${width}-${theme}.png`) });
   await card.getByRole('button', { name: 'Connecter mon compte Claude' }).click();
   await expect.poll(() => page.evaluate(() => window.signIn)).toEqual([{ action: 'subscription', code: '' }]);
   await page.evaluate(() => { window.fixtureExtra = { engineSetup: { engine: 'claude', step: 'code', personal: true, url: 'https://claude.ai/oauth/authorize?code=true&state=x' } }; });
@@ -366,7 +423,7 @@ for (const [width, theme] of [[1280, 'noyau'], [1280, 'light'], [390, 'noyau'], 
   await expect(link).toHaveAttribute('href', 'https://claude.ai/oauth/authorize?code=true&state=x');
   await expect(link).toHaveAttribute('rel', /noopener/);
   expect(await auditUi(page, { scope: '.claude-sign-in' })).toEqual([]);
-  await page.screenshot({ path: `.data/e2e-results/recette-claude-code-${width}-${theme}.png` });
+  await page.screenshot({ path: shotPath(`recette-claude-code-${width}-${theme}.png`) });
   await card.getByRole('textbox', { name: 'Code de connexion Claude' }).fill('abcDEF12#xyz');
   await card.getByRole('button', { name: 'Valider' }).click();
   await expect.poll(() => page.evaluate(() => window.signIn.at(-1))).toEqual({ action: 'code', code: 'abcDEF12#xyz' });
@@ -376,7 +433,7 @@ for (const [width, theme] of [[1280, 'noyau'], [1280, 'light'], [390, 'noyau'], 
   await expect(card.getByRole('alert')).toHaveText('Code de connexion invalide');
 });
 
-test('quota revenu : l’agent resté sur sa limite propose de reprendre la tâche', async ({ page }) => {
+test('quota back: the agent stuck on its limit offers to resume the task', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('noyau:lang', 'fr');
     window.fixtureAssistant = 'codex';
@@ -388,10 +445,27 @@ test('quota revenu : l’agent resté sur sa limite propose de reprendre la tâc
   const banner = page.getByRole('status').filter({ hasText: 'Quota de nouveau disponible' });
   await expect(banner).toContainText('La limite de Codex est levée');
   // The fixture page skips the app stylesheet that styles .primary buttons.
-  await page.addStyleTag({ path: 'src/styles.css' });
+  await page.addStyleTag({ path: 'apps/web/src/styles.css' });
   await expect(page.getByRole('alert').filter({ hasText: 'Limite de quota atteinte' })).toHaveCount(0);
   expect(await auditUi(page, { scope: '.agent-chat-quota-back' })).toEqual([]);
   await banner.getByRole('button', { name: 'Reprendre la tâche' }).click();
   await expect.poll(() => page.evaluate(() => window.lastSent)).toContain('Reprends la tâche interrompue');
   await expect(banner).toBeHidden();
 });
+
+for (const width of [1280, 390]) {
+  for (const theme of ["noyau", "light"]) {
+    test(`localized terminal command menu fits at ${width}px, ${theme}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 860 });
+      await page.addInitScript(() => {
+        window.fixtureAssistant = "claude";
+      });
+      await page.goto(`/e2e/agent-conversation-themed.html?lang=fr&theme=${theme}`);
+      await page.getByLabel("Message à l’agent").fill("/b");
+      const menu = page.getByRole("listbox", { name: "Commandes du terminal" });
+      await expect(menu).toContainText("Question rapide à côté");
+      expect(await auditUi(page, { scope: ".agent-slash-menu" })).toEqual([]);
+      await page.screenshot({ path: shotPath(`server-english-slash-${width}-${theme}.png`) });
+    });
+  }
+}

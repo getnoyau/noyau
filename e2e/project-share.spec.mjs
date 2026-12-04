@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { seedStorage } from "./helpers/storage.mjs";
 
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
 const me = { id: "kim", name: "Kim", theme: "noyau", primary: true, hasPassword: true };
 const profiles = [me, { id: "alex", name: "Alex" }, { id: "sam", name: "Sam" }];
 
-// Projet entier partagé depuis son en-tête, avec le même dialogue que les dossiers.
-for (const width of [390, 1280]) test(`partager un projet entier à ${width}px`, async ({ browser }) => {
+// Whole project shared from its header, with the same dialog as folders.
+for (const width of [390, 1280]) test(`share a whole project at ${width}px`, async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width, height: 820 }, locale: "fr-FR", isMobile: width === 390, hasTouch: width === 390, serviceWorkers: "block" });
   const page = await context.newPage();
-  await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr"));
+  await seedStorage(page);
   let project = { id: "project-atlas-abc123", name: "Atlas", canEdit: true, shared: false, sharing: { mode: "private", users: [] }, owner: { id: "kim", name: "Kim" } };
   const patches = [];
   await page.route("**/api/**", async (route) => {
@@ -31,8 +32,8 @@ for (const width of [390, 1280]) test(`partager un projet entier à ${width}px`,
   });
   try {
     await page.goto(width < 760 ? "/" : "/?view=projects");
-    if (width < 760) await page.locator(".mobile-home-projects").getByRole("button", { name: /Atlas/ }).click();
-    else await page.getByRole("button", { name: "Ouvrir Atlas" }).click();
+    if (width < 760) { await page.locator('.ny-pill-bar [data-tab="space"]').click(); await page.locator('.ny-space [data-tile="projects"]').click(); await page.locator('.project-card').filter({ hasText: 'Atlas' }).locator('button:not([aria-label^="Déplacer"])').first().click(); }
+    else await page.locator(".project-card").filter({ hasText: "Atlas" }).locator('button:not([aria-label^="Déplacer"])').first().click();
     // On phone, Partager lives in the header "•••" menu.
     if (width < 760) {
       await page.getByRole("button", { name: "Plus d'actions" }).click();

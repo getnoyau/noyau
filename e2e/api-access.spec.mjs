@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { PHONE_VIEWPORT } from "./helpers/devices.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
 
 test("create a scoped token, copy it once, then revoke after confirmation", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr"));
+  await seedStorage(page);
   await page.goto("/e2e/api-access.html");
   await expect(page.getByText("Ancien script")).toBeVisible();
   await expect(page.getByText(/Expiré le/)).toBeVisible();
@@ -32,8 +34,8 @@ test("create a scoped token, copy it once, then revoke after confirmation", asyn
 });
 
 test("mobile: the form fits a phone screen", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr"));
+  await page.setViewportSize(PHONE_VIEWPORT);
+  await seedStorage(page);
   await page.goto("/e2e/api-access.html");
   await page.getByRole("button", { name: "Nouveau jeton" }).click();
   await expect(page.getByRole("radio", { name: /Complet/ })).toBeVisible();

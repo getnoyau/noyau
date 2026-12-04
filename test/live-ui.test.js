@@ -6,12 +6,12 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import express from "express";
-import { UI_SIGNATURE_FILE, canonicalUiFiles, liveUiAction, uiSignedPayload, uiSnapshotName, validUiPath, validateUiManifest } from "../shared/native-ui.js";
+import { UI_SIGNATURE_FILE, canonicalUiFiles, liveUiAction, uiSignedPayload, uiSnapshotName, validUiPath, validateUiManifest } from "../packages/shared/native-ui.js";
 import { writeUiManifest } from "../scripts/ui-manifest.mjs";
 import { nativeProfile } from "../scripts/mobile-store.mjs";
-import { signUiManifest, uiBundleRoutes } from "../server/ui-bundle-routes.js";
-import { buildProfile, resolveNativeProfile } from "../src/native-profile.js";
-import { createLiveUi, nativeAppVersion, saveLiveUiReturn, takeLiveUiReturn, toBase64 } from "../src/live-ui.js";
+import { signUiManifest, uiBundleRoutes } from "../apps/server/ui-bundle-routes.js";
+import { buildProfile, resolveNativeProfile } from "../apps/web/src/native-profile.js";
+import { createLiveUi, nativeAppVersion, saveLiveUiReturn, takeLiveUiReturn, toBase64 } from "../apps/web/src/live-ui.js";
 
 const hash = (data) => crypto.createHash("sha256").update(data).digest("hex");
 const memoryStorage = () => { const map = new Map(); return { getItem: (key) => (map.has(key) ? map.get(key) : null), setItem: (key, value) => map.set(key, String(value)), removeItem: (key) => map.delete(key), map }; };
@@ -30,11 +30,11 @@ test("a manifest is refused when anything a server should not send is in it", ()
   const manifest = manifestOf({ "index.html": "<html>", "assets/index-a.js": "js" });
   assert.equal(validateUiManifest(manifest), manifest);
   assert.throws(() => validateUiManifest({ ...manifest, files: manifest.files.filter((file) => file.path !== "index.html") }), /index.html/);
-  assert.throws(() => validateUiManifest({ ...manifest, files: [...manifest.files, { path: "../evil.js", sha256: "0".repeat(64), size: 1 }] }), /chemin/);
-  assert.throws(() => validateUiManifest({ ...manifest, files: [...manifest.files, manifest.files[0]] }), /chemin/);
-  assert.throws(() => validateUiManifest({ ...manifest, entry: "/assets/other.js" }), /entrée absente/);
-  assert.throws(() => validateUiManifest({ ...manifest, minNativeApi: 0 }), /niveau natif/);
-  assert.throws(() => validateUiManifest({ ...manifest, files: [{ ...manifest.files[0], sha256: "ABC" }] }), /empreinte/);
+  assert.throws(() => validateUiManifest({ ...manifest, files: [...manifest.files, { path: "../evil.js", sha256: "0".repeat(64), size: 1 }] }), /path/);
+  assert.throws(() => validateUiManifest({ ...manifest, files: [...manifest.files, manifest.files[0]] }), /path/);
+  assert.throws(() => validateUiManifest({ ...manifest, entry: "/assets/other.js" }), /missing entry/);
+  assert.throws(() => validateUiManifest({ ...manifest, minNativeApi: 0 }), /native level/);
+  assert.throws(() => validateUiManifest({ ...manifest, files: [{ ...manifest.files[0], sha256: "ABC" }] }), /hash/);
 });
 
 test("the action follows the running entry, the native level and past failures", () => {

@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import test from "node:test";
+import { appStoreJwt, cloudflareInventory, googleAssertion, verifyAccess } from "./playbook-verify.js";
+
+const reply = (status, body) => ({ status, ok: status >= 200 && status < 300, json: async () => body });
+const fake = (routes) => {
+  const seen = [];
+  const fetchImpl = async (url, init = {}) => {
+    seen.push({ url, init });
+    for (const [pattern, response] of routes) if (url.includes(pattern)) return typeof response === "function" ? response(url, init) : response;
+    return reply(404, {});
+  };
+  return { fetchImpl, seen };
+};
+
+test("missing fields fail before any network call", async () => {
+  const { fetchImpl, seen } = fake([]);
+  const result = await verifyAccess({ verify: "cloudflare", fields: [{ name: "CF" }] }, {}, { fetchImpl });
+  assert.equal(result.ok, false);
+  assert.match(result.error, /Manquant : CF/);
+  assert.equal(seen.length, 0);
+});
+
+test("cloudflare: active token passes, the token never appears in the result", async () => {
+  const { fetchImpl, seen } = fake([["tokens/verify", reply(200, { result: { status: "active" } })]]);
+  const result = await verifyAccess({ verify: "cloudflare", fields: [{ name: "CF" }] }, { CF: "secret-value-123" }, { fetchImpl });
+  assert.deepEqual(result, { ok: true, label: "Jeton Cloudflare actif" });
+  assert.equal(seen[0].init.headers.authorization, "Bearer secret-value-123");
+  assert.doesNotMatch(JSON.stringify(result), /secret-value/);
+});
+
+test("http errors carry the provider message but no secret", async () => {
+  const { fetchImpl } = fake([["api.github.com", reply(401, { message: "Bad credentials" })]]);
+  const result = await verifyAccess({ verify: "github", fields: [{ name: "GH" }] }, { GH: "ghp_x" }, { fetchImpl });
+  assert.equal(result.ok, false);
+  assert.match(result.error, /GitHub : HTTP 401/);
+});
+
+test("appstore signs an ES256 JWT that verifies with the public key", async () => {
+  const { privateKey, publicKey } = crypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const pem = privateKey.export({ type: "pkcs8", format: "pem" });
+  const jwt = appStoreJwt({ keyId: "K1", issuerId: "I1", privateKey: pem }, 1_700_000_000_000);
+  const [header, payload, signature] = jwt.split(".");
+  assert.deepEqual(JSON.parse(Buffer.from(header, "base64url")), { alg: "ES256", kid: "K1", typ: "JWT" });
+  assert.equal(JSON.parse(Buffer.from(payload, "base64url")).aud, "appstoreconnect-v1");
+  assert.ok(crypto.verify("sha256", Buffer.from(`${header}.${payload}`), { key: publicKey, dsaEncoding: "ieee-p1363" }, Buffer.from(signature, "base64url")));
+  const { fetchImpl, seen } = fake([["appstoreconnect", reply(200, { data: [{}] })]]);
+  const item = { verify: "appstore", fields: [{ name: "P8", role: "key" }, { name: "KID", role: "keyId" }, { name: "ISS", role: "issuerId" }] };
+  const result = await verifyAccess(item, { P8: Buffer.from(pem), KID: "K1", ISS: "I1" }, { fetchImpl });
+  assert.equal(result.ok, true);
+  assert.match(seen[0].init.headers.authorization, /^Bearer ey/);
+  const broken = await verifyAccess(item, { P8: "not a key", KID: "K1", ISS: "I1" }, { fetchImpl });
+  assert.equal(broken.error, "Unreadable .p8 key.");
+});
+
+test("appstore-iap: a 404 on a fake sandbox transaction means the In-App Purchase key is accepted", async () => {
+  const { privateKey } = crypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const pem = privateKey.export({ type: "pkcs8", format: "pem" });
+  const item = { verify: "appstore-iap", fields: [{ name: "P8", role: "key" }, { name: "KID", role: "keyId" }, { name: "ISS", role: "issuerId", optional: true }, { name: "BID", role: "bundleId" }] };
+  const values = { P8: Buffer.from(pem), KID: "K2", ISS: "I1", BID: "com.example.app" };
+  const accepted = fake([["storekit-sandbox", reply(404, { errorCode: 4040010 })]]);
+  const result = await verifyAccess(item, values, { fetchImpl: accepted.fetchImpl, now: () => 1_700_000_000_000 });
+  assert.deepEqual(result, { ok: true, label: "App Store Server API · com.example.app" });
+  assert.match(accepted.seen[0].url, /^https:\/\/api\.storekit-sandbox\.itunes\.apple\.com\/inApps\/v1\/transactions\//);
+  const token = accepted.seen[0].init.headers.authorization.replace("Bearer ", "");
+  assert.equal(JSON.parse(Buffer.from(token.split(".")[1], "base64url")).bid, "com.example.app");
+  const refused = fake([["storekit-sandbox", reply(401, {})]]);
+  const denied = await verifyAccess(item, values, { fetchImpl: refused.fetchImpl, now: () => 1_700_000_000_000 });
+  assert.equal(denied.ok, false);
+  assert.match(denied.error, /App Store Server API : HTTP 401/);
+  const noIssuer = await verifyAccess(item, { ...values, ISS: "" }, { fetchImpl: accepted.fetchImpl });
+  assert.match(noIssuer.error, /Issuer ID/);
+});
+
+test("google service account exchanges a signed assertion", async () => {
+  const { privateKey, publicKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const account = { client_email: "bot@project.example", private_key: privateKey.export({ type: "pkcs8", format: "pem" }) };
+  const assertion = googleAssertion(account, "scope-a", 1_700_000_000_000);
+  const [header, payload, signature] = assertion.split(".");
+  assert.ok(crypto.verify("sha256", Buffer.from(`${header}.${payload}`), publicKey, Buffer.from(signature, "base64url")));
+  const { fetchImpl, seen } = fake([["oauth2.googleapis.com/token", reply(200, { access_token: "at" })]]);
+  const item = { verify: "google-sa", fields: [{ name: "SA", role: "json" }] };
+  const result = await verifyAccess(item, { SA: JSON.stringify(account) }, { fetchImpl });
+  assert.deepEqual(result, { ok: true, label: "Google · bot@project.example" });
+  assert.match(seen[0].init.body, /grant_type=urn/);
+  assert.equal((await verifyAccess(item, { SA: "{" }, { fetchImpl })).error, "JSON du compte de service illisible.");
+});
+
+test("shopify refuses a domain outside myshopify.com", async () => {
+  const { fetchImpl, seen } = fake([]);
+  const item = { verify: "shopify", fields: [{ name: "TOKEN" }, { name: "SHOP", role: "shop" }] };
+  const result = await verifyAccess(item, { TOKEN: "t", SHOP: "https://evil.example/x" }, { fetchImpl });
+  assert.equal(result.ok, false);
+  assert.equal(seen.length, 0);
+});
+
+test("a hanging provider becomes a readable error", async () => {
+  const fetchImpl = async () => { throw Object.assign(new Error("aborted"), { name: "AbortError" }); };
+  const result = await verifyAccess({ verify: "stripe", fields: [{ name: "SK" }] }, { SK: "sk" }, { fetchImpl });
+  assert.equal(result.error, "The service did not respond in time.");
+});
+
+test("present only checks the declared fields", async () => {
+  const item = { verify: "present", fields: [{ name: "A" }, { name: "B", optional: true }] };
+  assert.equal((await verifyAccess(item, { A: "x" })).ok, true);
+  assert.equal((await verifyAccess({ verify: "unknown", fields: [{ name: "A" }] }, { A: "x" })).formatOnly, true);
+});
+
+test("cloudflare inventory lists names only", async () => {
+  const { fetchImpl } = fake([
+    ["/zones", reply(200, { result: [{ name: "a.com" }] })],
+    ["/accounts?", reply(200, { result: [{ id: "acc" }] })],
+    ["/workers/scripts", reply(200, { result: [{ id: "relay" }] })],
+    ["/d1/database", reply(200, { result: [{ name: "db" }] })],
+  ]);
+  assert.deepEqual(await cloudflareInventory("tok", { fetchImpl }), { zones: ["a.com"], workers: ["relay"], d1: ["db"] });
+});

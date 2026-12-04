@@ -1,35 +1,35 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
-// Pages de suivi Noyau: chaque agent tient son tableau (prévu / en cours / à décider par l'utilisateur / fait, KPI, rapports).
+// Noyau tracking pages: each agent keeps its board (planned / in progress / for the user to decide / done, KPIs, reports).
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-// Noyau tourne en local avec un certificat auto-signe: l'avertissement TLS de Node ne ferait que polluer la sortie.
+// Noyau runs locally with a self-signed certificate: Node's TLS warning would only pollute the output.
 process.emitWarning = () => {};
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { agentContext } from "../server/agent-context.js";
+import { agentContext } from "../apps/server/agent-context.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dataDir = path.resolve(process.env.NOYAU_DATA_DIR || path.join(root, ".data"));
 
-const USAGE = `Usage: node scripts/noyau-board.mjs <commande> [...] [--project <nom>]
+const USAGE = `Usage: node scripts/noyau-board.mjs <command> [...] [--project <name>]
 
-  list                                   tableaux du projet + décisions en attente
-  show <tableau>                         contenu complet (ids des éléments)
-  set <tableau> [--title T] [--objective O]   crée ou met à jour l'en-tête (tu deviens propriétaire)
-  kpi <tableau> <libellé> <valeur> [--note N] | kpi <tableau> <libellé> --remove
-  add <tableau> <colonne> <titre> [--date AAAA-MM-JJ] [--detail D] [--link https://…]
-  edit <tableau> <élément> [--title T] [--date D] [--detail D] [--link L]
-  move <tableau> <élément> <colonne>
-  done <tableau> <élément>               raccourci de move … done
-  ask <tableau> <titre> [--detail D] [--link L]   raccourci de add … waiting (à décider par l'utilisateur)
-  rm <tableau> <élément>
-  report <tableau> <titre> (--url https://… | --file rapport.html|pdf|png) [--date D]
-  report-rm <tableau> <id-rapport>
-  delete-board <tableau>
+  list                                   List project boards and pending decisions
+  show <board>                         Show all board content, including item IDs
+  set <board> [--title T] [--objective O]   Create or update the board header and become its owner
+  kpi <board> <label> <value> [--note N] | kpi <board> <label> --remove
+  add <board> <column> <title> [--date YYYY-MM-DD] [--detail D] [--link https://…]
+  edit <board> <item> [--title T] [--date D] [--detail D] [--link L]
+  move <board> <item> <column>
+  done <board> <item>               Shortcut for move … done
+  ask <board> <title> [--detail D] [--link L]   Shortcut for add … waiting (requires a user decision)
+  rm <board> <item>
+  report <board> <title> (--url https://… | --file report.html|pdf|png) [--date D]
+  report-rm <board> <report-id>
+  delete-board <board>
 
-Colonnes : planned (prévu) · inProgress (en cours) · waiting (à décider par l'utilisateur) · done (fait)
-<tableau> = identifiant court en minuscules (ex: marketing-auto). <élément> = id (#a1b2c3) ou extrait unique du titre.`;
+Columns: planned · inProgress · waiting (for a user decision) · done
+<board> = short lowercase ID (e.g. marketing-auto). <item> = ID (#a1b2c3) or unique part of the title.`;
 
 function parse(argv) {
   const positional = [];
@@ -47,7 +47,7 @@ function parse(argv) {
 }
 
 async function context(projectOption) {
-  // Jeton propre à l'agent (lié à son compte) avant la clé de la machine ; en bac à sable, le contexte vient de l'API.
+  // Agent-specific token (tied to its account) before the machine key; in a sandbox, the context comes from the API.
   const { token, sessions, projects } = await agentContext({ dataDir, projects: true });
   const allProjects = Object.entries(projects).filter(([, project]) => project && typeof project === "object" && project.name);
   const cwd = path.resolve(process.cwd());
@@ -61,10 +61,10 @@ async function context(projectOption) {
     const found = allProjects.find(([id]) => id === projectOption)
       || allProjects.find(([, project]) => project.name.toLowerCase() === needle)
       || allProjects.find(([, project]) => project.name.toLowerCase().includes(needle));
-    if (!found) throw new Error(`Projet « ${projectOption} » introuvable. Projets : ${allProjects.map(([, project]) => project.name).join(", ")}`);
+    if (!found) throw new Error(`Project '${projectOption}' not found. Available projects: ${allProjects.map(([, project]) => project.name).join(", ")}`);
     projectId = found[0];
   }
-  if (!projectId) throw new Error("Projet inconnu pour cet agent : ajoute --project <nom>.");
+  if (!projectId) throw new Error("No project found for this agent. Add --project <name>.");
   const profileId = allProjects.find(([id]) => id === projectId)?.[1]?.profileId || owner?.[1]?.profileId || "";
 
   async function api(pathname, options = {}) {
@@ -73,7 +73,7 @@ async function context(projectOption) {
       headers: { authorization: token ? `Bearer ${token}` : "", "content-type": "application/json", ...(profileId ? { "x-noyau-profile": profileId } : {}) },
     });
     const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(payload.error || `Noyau: erreur ${response.status}`);
+    if (!response.ok) throw new Error(payload.error || `Noyau: error ${response.status}`);
     return payload;
   }
 
@@ -98,49 +98,49 @@ try {
   if (command === "list" || command === "ls") {
     print(await api(""));
   } else if (command === "show") {
-    print(await api(`/${seg(need(board, "Tableau requis."))}`));
+    print(await api(`/${seg(need(board, "Board required."))}`));
   } else if (command === "set") {
     const body = { agentId, agentName };
     if (options.title !== undefined) body.title = String(options.title);
     if (options.objective !== undefined) body.objective = String(options.objective);
-    const result = await api(`/${seg(need(board, "Tableau requis."))}`, send("PUT", body));
+    const result = await api(`/${seg(need(board, "Board required."))}`, send("PUT", body));
     print({ board: result.id, title: result.title, agent: result.agentName });
   } else if (command === "kpi") {
-    const label = need(positional[2], "Libellé KPI requis.");
-    const body = options.remove ? { label, remove: true } : { label, value: need(positional[3], "Valeur KPI requise."), ...(options.note !== undefined ? { note: String(options.note) } : {}) };
-    print((await api(`/${seg(need(board, "Tableau requis."))}/kpis`, send("PUT", body))).kpis);
+    const label = need(positional[2], "KPI label required.");
+    const body = options.remove ? { label, remove: true } : { label, value: need(positional[3], "KPI value required."), ...(options.note !== undefined ? { note: String(options.note) } : {}) };
+    print((await api(`/${seg(need(board, "Board required."))}/kpis`, send("PUT", body))).kpis);
   } else if (command === "add" || command === "ask") {
-    const column = command === "ask" ? "waiting" : need(positional[2], "Colonne requise.");
-    const title = need(positional.slice(command === "ask" ? 2 : 3).join(" "), "Titre requis.");
-    const item = await api(`/${seg(need(board, "Tableau requis."))}/items`, send("POST", { column, title, date: options.date, detail: options.detail, link: options.link, agentId, agentName }));
+    const column = command === "ask" ? "waiting" : need(positional[2], "Column required.");
+    const title = need(positional.slice(command === "ask" ? 2 : 3).join(" "), "Title required.");
+    const item = await api(`/${seg(need(board, "Board required."))}/items`, send("POST", { column, title, date: options.date, detail: options.detail, link: options.link, agentId, agentName }));
     print({ added: `#${item.id}`, column: item.column, title: item.title });
   } else if (command === "edit") {
     const body = {};
     for (const key of ["title", "date", "detail", "link"]) if (options[key] !== undefined) body[key] = options[key] === true ? "" : String(options[key]);
-    const item = await api(`/${seg(need(board, "Tableau requis."))}/items/${seg(need(positional[2], "Élément requis."))}`, send("PATCH", body));
+    const item = await api(`/${seg(need(board, "Board required."))}/items/${seg(need(positional[2], "Item required."))}`, send("PATCH", body));
     print({ updated: `#${item.id}`, column: item.column, title: item.title });
   } else if (command === "move" || command === "done") {
-    const column = command === "done" ? "done" : need(positional[3], "Colonne requise.");
-    const item = await api(`/${seg(need(board, "Tableau requis."))}/items/${seg(need(positional[2], "Élément requis."))}`, send("PATCH", { column }));
+    const column = command === "done" ? "done" : need(positional[3], "Column required.");
+    const item = await api(`/${seg(need(board, "Board required."))}/items/${seg(need(positional[2], "Item required."))}`, send("PATCH", { column }));
     print({ moved: `#${item.id}`, column: item.column, title: item.title });
   } else if (command === "rm") {
-    const item = await api(`/${seg(need(board, "Tableau requis."))}/items/${seg(need(positional[2], "Élément requis."))}`, { method: "DELETE" });
+    const item = await api(`/${seg(need(board, "Board required."))}/items/${seg(need(positional[2], "Item required."))}`, { method: "DELETE" });
     print({ removed: `#${item.id}`, title: item.title });
   } else if (command === "report") {
-    const title = need(positional.slice(2).join(" "), "Titre du rapport requis.");
+    const title = need(positional.slice(2).join(" "), "Report title required.");
     const body = { title, date: options.date };
     if (options.url) body.url = String(options.url);
     else if (options.file) {
       const file = path.resolve(String(options.file));
       body.fileName = path.basename(file);
       body.content = (await fs.readFile(file)).toString("base64");
-    } else throw new Error(`--url https://… ou --file <chemin> requis.\n\n${USAGE}`);
-    const report = await api(`/${seg(need(board, "Tableau requis."))}/reports`, send("POST", body));
+    } else throw new Error(`Provide --url https://… or --file <path>.\n\n${USAGE}`);
+    const report = await api(`/${seg(need(board, "Board required."))}/reports`, send("POST", body));
     print({ report: report.id, title: report.title, url: report.url, file: report.file });
   } else if (command === "report-rm") {
-    print(await api(`/${seg(need(board, "Tableau requis."))}/reports/${seg(need(positional[2], "Id du rapport requis."))}`, { method: "DELETE" }));
+    print(await api(`/${seg(need(board, "Board required."))}/reports/${seg(need(positional[2], "Report ID required."))}`, { method: "DELETE" }));
   } else if (command === "delete-board") {
-    print(await api(`/${seg(need(board, "Tableau requis."))}`, { method: "DELETE" }));
+    print(await api(`/${seg(need(board, "Board required."))}`, { method: "DELETE" }));
   } else {
     throw new Error(`Commande inconnue : ${command}\n\n${USAGE}`);
   }

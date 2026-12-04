@@ -28,7 +28,7 @@ const open = async (browser, { width, theme }) => {
 const photo = () => sharp({ create: { width: 640, height: 400, channels: 3, background: { r: 90, g: 140, b: 210 } } }).png().toBuffer();
 
 for (const item of CASES) {
-  test(`photo de profil ${item.width} px, ${item.theme} : affichage, recadrage, envoi, retrait`, async ({ browser }) => {
+  test(`profile photo ${item.width} px, ${item.theme}: display, crop, upload, removal`, async ({ browser }) => {
     const { context, page, phone } = await open(browser, item);
     const row = page.locator(".ny-avatar-row");
     const touchMin = phone ? 40 : 32;
@@ -81,7 +81,7 @@ for (const item of CASES) {
   });
 }
 
-test("un fichier SVG est refusé avant tout recadrage", async ({ browser }) => {
+test("an SVG file is refused before any cropping", async ({ browser }) => {
   const { context, page } = await open(browser, { width: 1280, theme: "noyau" });
   const row = page.locator(".ny-avatar-row");
   await row.locator('input[type=file]:not([capture])').setInputFiles({ name: "x.svg", mimeType: "image/svg+xml", buffer: Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'/>") });

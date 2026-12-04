@@ -2,14 +2,18 @@
 // Dictation overlay: the composer mic toggles dictation for this agent; the overlay is readable, tidy and easy to stop.
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { PHONE_VIEWPORT } from "./helpers/devices.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
+import { shotPath } from "./helpers/shots.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
 
 test.use({ launchOptions: { args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] }, permissions: ["microphone"] });
 
-for (const [label, viewport] of [["bureau", { width: 1280, height: 800 }], ["téléphone", { width: 390, height: 844 }]]) {
+for (const [label, viewport] of [["bureau", { width: 1280, height: 800 }], ["téléphone", PHONE_VIEWPORT]]) {
   for (const theme of ["noyau", "light"]) {
-    test(`dictée : panneau lisible, ${label}, ${theme}`, async ({ page }) => {
+    test(`dictation: readable panel, ${label}, ${theme}`, async ({ page }) => {
       await page.setViewportSize(viewport);
-      await page.addInitScript((value) => { localStorage.setItem("noyau:lang", "fr"); localStorage.setItem("noyau:theme", value); localStorage.setItem("noyau:demo-theme", value); sessionStorage.setItem("noyau:demo-tour-seen", "1"); }, theme);
+      await seedStorage(page, { theme, demoTheme: theme, tourSeen: true });
       await page.goto("/?demo=1&session=demo-atlas-checkout");
       const mic = page.locator(".agent-chat-dictate").first();
       await expect(mic).toBeVisible({ timeout: 15000 });
@@ -18,8 +22,8 @@ for (const [label, viewport] of [["bureau", { width: 1280, height: 800 }], ["té
       await expect(overlay).toBeVisible();
       await expect(overlay).toContainText("Dictée pour");
       await expect(mic).toHaveAttribute("aria-pressed", "true");
-      await page.waitForTimeout(400);
-      await page.screenshot({ path: `.data/e2e-results/voice-${label}-${theme}.png` });
+      await waitForAnimations(page);
+      await page.screenshot({ path: shotPath(`voice-${label}-${theme}.png`) });
       expect(await auditUi(page, { scope: ".voice-overlay" })).toEqual([]);
       // The overlay never covers the composer the dictation writes into.
       const [box, composer] = await Promise.all([overlay.boundingBox(), page.locator(".agent-conversation textarea").first().boundingBox()]);
@@ -36,9 +40,9 @@ for (const [label, viewport] of [["bureau", { width: 1280, height: 800 }], ["té
   }
 }
 
-test("dictée : le bouton micro arrête aussi la dictée", async ({ page }) => {
+test("dictation: the mic button also stops dictation", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.addInitScript(() => sessionStorage.setItem("noyau:demo-tour-seen", "1"));
+  await seedStorage(page, { lang: null, tourSeen: true });
   await page.goto("/?demo=1&session=demo-atlas-checkout");
   const mic = page.locator(".agent-chat-dictate").first();
   await mic.click();

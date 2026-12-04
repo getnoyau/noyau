@@ -5,16 +5,16 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-// +14 in css-split: theme-scoped rules moved from exempt theme files into src/views/*.css, no new color.
+// +14 in css-split: theme-scoped rules moved from exempt theme files into apps/web/src/views/*.css, no new color.
 const MAX_HEX_COLORS = 1066;
 
 const isThemeOrToken = (rel) =>
-  rel === "src/design/tokens.css" ||
-  rel === "src/design/themes.css" ||
+  rel === "apps/web/src/design/tokens.css" ||
+  rel === "apps/web/src/design/themes.css" ||
   /^src\/(?:design\/)?theme-/.test(rel);
 
 const files = fs
-  .globSync("src/**/*.css", { cwd: root })
+  .globSync("apps/web/src/**/*.css", { cwd: root })
   .map((f) => f.split(path.sep).join("/"))
   .sort()
   .filter((rel) => !isThemeOrToken(rel));

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Faux agent ACP pour les tests : écho, un outil soumis à permission, usage et reprise.
+// Fake ACP agent for tests: echo, one permission-gated tool, usage and resume.
 import path from "node:path";
 import readline from "node:readline";
 

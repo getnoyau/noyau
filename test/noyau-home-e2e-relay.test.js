@@ -9,10 +9,10 @@ import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { WebSocketServer } from "ws";
-import { NoyauHome, RELAY_HEADER } from "../server/noyau-home.js";
-import { relayedRequestMiddleware, transportOf } from "../server/noyau-home-routes.js";
-import { CookieJar, E2eClient } from "../shared/noyau-home-e2e-channel.js";
-import { FRAME, decodeFrame, encodeFrame, frameJson } from "../shared/noyau-home-protocol.js";
+import { NoyauHome, RELAY_HEADER } from "../apps/server/noyau-home.js";
+import { relayedRequestMiddleware, transportOf } from "../apps/server/noyau-home-routes.js";
+import { CookieJar, E2eClient } from "../packages/shared/noyau-home-e2e-channel.js";
+import { FRAME, decodeFrame, encodeFrame, frameJson } from "../packages/shared/noyau-home-protocol.js";
 
 const secret = (label) => `${label}-${crypto.randomBytes(6).toString("hex")}`;
 const MARK = { request: secret("REQUEST-SECRET"), response: secret("RESPONSE-SECRET"), cookie: secret("COOKIE-SECRET"), token: secret("TOKEN-SECRET"), path: secret("PATH-SECRET"), wsUp: secret("WS-UP-SECRET"), wsDown: secret("WS-DOWN-SECRET"), wsBinary: secret("WS-BINARY-SECRET"), big: secret("BIG-SECRET"), plain: secret("PLAIN-MARKER") };
@@ -136,13 +136,13 @@ function newClient(pins = { value: "", get() { return this.value; }, set(value) 
 }
 const nextMessage = (socket) => new Promise((resolve) => socket.addEventListener("message", (event) => resolve(event.data), { once: true }));
 
-test("relais témoin : une requête de navigateur relayée en clair est lisible", async () => {
+test("control relay: a browser request relayed in clear is readable", async () => {
   const text = await relay.state.plainRequest("/api/plain");
   assert.equal(text, MARK.plain);
   assert.ok(Buffer.concat(recorded).includes(MARK.plain), "the recorder sees plain relayed traffic");
 });
 
-test("canal chiffré : requêtes, cookies, gros téléchargement et WebSocket de bout en bout, rien de lisible pour le relais", async () => {
+test("encrypted channel: requests, cookies, big download and WebSocket end to end, nothing readable by the relay", async () => {
   const before = recorded.length;
   const { client, pins, jar, states } = newClient();
   const first = await client.fetch(`https://${PUBLIC_HOST}/api/${MARK.path}?q=1`, { method: "POST", headers: { "content-type": "text/plain", "x-noyau-home-e2e": "forged" }, body: MARK.request });
@@ -196,7 +196,7 @@ test("canal chiffré : requêtes, cookies, gros téléchargement et WebSocket de
   client.close();
 });
 
-test("canal chiffré : clé épinglée différente refusée, aucune requête ne part", async () => {
+test("encrypted channel: different pinned key refused, no request goes out", async () => {
   const before = recorded.length;
   const { client, states } = newClient({ get: () => "A".repeat(43), set() { throw new Error("must not re-pin"); } });
   await assert.rejects(client.fetch(`/api/${MARK.path}`, { method: "POST", body: MARK.request }), (error) => error.code === "key-mismatch");
@@ -204,7 +204,7 @@ test("canal chiffré : clé épinglée différente refusée, aucune requête ne 
   assert.equal(Buffer.concat(recorded.slice(before)).includes(MARK.request), false);
 });
 
-test("canal chiffré : un enregistrement altéré par le relais ferme le canal", async () => {
+test("encrypted channel: a record tampered by the relay closes the channel", async () => {
   const { client } = newClient();
   await (await client.fetch("/api/plain")).text();
   relay.state.tamper = true;
@@ -215,7 +215,7 @@ test("canal chiffré : un enregistrement altéré par le relais ferme le canal",
   client.close();
 });
 
-test("middleware : l'en-tête e2e n'est reconnu que sur une requête relayée", async () => {
+test("middleware: the e2e header is only recognized on a relayed request", async () => {
   const middleware = relayedRequestMiddleware(home);
   const forged = { headers: { "x-noyau-home-e2e": "1" }, socket: { remoteAddress: "127.0.0.1" } };
   middleware(forged, null, () => {});

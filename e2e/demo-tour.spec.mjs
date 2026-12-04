@@ -2,24 +2,27 @@
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 
-// Visite guidée de la démo publique (src/demo/demo-tour.js) : chaque étape éclaire son élément, la carte passe l'audit.
+// Let the tour card settle before the audit; waiting for every animation lets the tour auto-advance.
+const TOUR_STEP_SETTLE_MS = 400;
 
-// Étape 4 : la salle des échanges reçoit les messages simulés (question, réponse, relecture déléguée) au fil de l'étape.
+// Guided tour of the public demo (apps/web/src/demo/demo-tour.js): each step lights its element, the card passes the audit.
+
+// Step 4: the exchange room receives the simulated messages (question, answer, delegated review) as the step goes.
 async function expectAgentsTalking(page) {
   await expect(page.locator(".amap-room")).toBeVisible({ timeout: 15_000 });
   await expect(page.locator(".amap-exchange").filter({ hasText: "pagination est en ligne" })).toHaveCount(1, { timeout: 8_000 });
   await expect(page.locator(".amap-exchange").filter({ hasText: "Je te délègue la relecture" })).toHaveCount(1, { timeout: 8_000 });
 }
 
-// Étape 5 : le service en panne est centré, en erreur, puis repasse au vert une fois réparé par l'agent.
+// Step 5: the broken service is centered, in error, then turns green once repaired by the agent.
 async function expectServiceRepaired(page) {
   const node = page.locator(".amap-node.selected");
   await expect(node).toHaveClass(/\berr\b/, { timeout: 15_000 });
   await expect(node).toHaveClass(/\bok\b/, { timeout: 9_000 });
 }
-for (const [label, viewport] of [["bureau", { width: 1280, height: 800 }], ["téléphone", { width: 390, height: 844 }]]) {
+for (const [label, viewport] of [["desktop", { width: 1280, height: 800 }], ["phone", { width: 390, height: 844 }]]) {
   for (const theme of ["noyau", "light"]) {
-    test(`visite guidée, ${label}, thème ${theme}`, async ({ page }) => {
+    test(`guided tour, ${label}, ${theme} theme`, async ({ page }) => {
       test.setTimeout(180_000);
       const errors = [];
       page.on("pageerror", (error) => errors.push(String(error)));
@@ -32,8 +35,8 @@ for (const [label, viewport] of [["bureau", { width: 1280, height: 800 }], ["té
         if (step === 4) await expectAgentsTalking(page);
         else if (step === 5) await expectServiceRepaired(page);
         else if (step < 7) await expect(page.locator(".demo-tour-spot")).toHaveCount(1, { timeout: 8_000 });
-        await page.waitForTimeout(400);
-        expect(await auditUi(page, { scope: ".demo-tour" }), `étape ${step}`).toEqual([]);
+        await page.waitForTimeout(TOUR_STEP_SETTLE_MS);
+        expect(await auditUi(page, { scope: ".demo-tour" }), `step ${step}`).toEqual([]);
         if (step < 7) await card.locator(".next").click();
       }
       await card.locator(".x").click();
@@ -44,9 +47,9 @@ for (const [label, viewport] of [["bureau", { width: 1280, height: 800 }], ["té
   }
 }
 
-test.describe("en anglais", () => {
+test.describe("in English", () => {
   test.use({ locale: "en-US" });
-  test("visite guidée EN, téléphone : texte sans QR code, rien ne déborde", async ({ page }) => {
+  test("guided tour EN, phone: text without QR code, nothing overflows", async ({ page }) => {
     test.setTimeout(120_000);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/?demo=1&tour=1");
@@ -56,7 +59,7 @@ test.describe("en anglais", () => {
     expect(await auditUi(page, { scope: ".demo-tour" })).toEqual([]);
     await card.locator(".next").click();
     await card.locator(".next").click();
-    // Données de la démo en anglais aussi : l'élément éclairé est le texte EN.
+    // Demo data in English too: the lit element is the EN text.
     await expect(page.locator(".demo-tour-spot")).toContainText("Claude quota reached", { timeout: 8_000 });
     await card.locator(".next").click();
     await expect(page.locator(".amap-exchange").filter({ hasText: "Is the pagination docs page live?" })).toHaveCount(1, { timeout: 15_000 });
@@ -70,9 +73,9 @@ test.describe("en anglais", () => {
   });
 });
 
-// La bannière n'existe que dans la démo statique (VITE_NOYAU_DEMO=1) : DEMO_URL=http://127.0.0.1:<port> d'un vite lancé ainsi.
-test("la bannière de la démo lance la visite", async ({ page }) => {
-  test.skip(!process.env.DEMO_URL, "DEMO_URL absent : pas de démo statique à tester");
+// The banner exists only in the static demo (VITE_NOYAU_DEMO=1): DEMO_URL=http://127.0.0.1:<port> of a vite started that way.
+test("the demo banner starts the tour", async ({ page }) => {
+  test.skip(!process.env.DEMO_URL, "DEMO_URL missing: no static demo to test");
   test.setTimeout(120_000);
   for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport);
@@ -86,10 +89,10 @@ test("la bannière de la démo lance la visite", async ({ page }) => {
   }
 });
 
-// Mouvement réduit : la carte vivante garde les messages mais sans paquets animés ni barre de progression qui défile.
-test.describe("mouvement réduit", () => {
+// Reduced motion: the live map keeps the messages but no animated packets or scrolling progress bar.
+test.describe("reduced motion", () => {
   test.use({ reducedMotion: "reduce" });
-  test("visite guidée sans animation de la carte", async ({ page }) => {
+  test("guided tour without map animation", async ({ page }) => {
     test.setTimeout(120_000);
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/?demo=1&tour=1");

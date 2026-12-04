@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React from "react";
 import { createRoot } from "react-dom/client";
-import GatewaySettings from "../src/gateway-settings.jsx";
-import "../src/styles.css";
-import "../src/design/theme-neutral.css";
-import "../src/design/theme-light.css";
-import "../src/design/themes.css";
-import "../src/design/tokens.css";
-import "../src/design/settings.css";
+import GatewaySettings from "../apps/web/src/gateway-settings.jsx";
+import "../apps/web/src/styles.css";
+import "../apps/web/src/design/theme-neutral.css";
+import "../apps/web/src/design/theme-light.css";
+import "../apps/web/src/design/themes.css";
+import "../apps/web/src/design/tokens.css";
+import "../apps/web/src/design/settings.css";
 
 const admin = new URLSearchParams(location.search).get("admin") === "1";
 let keys = [{ id: "a1b2c3d4e5f60718", profileId: "atlas", name: "Ancien script", prefix: "ny_a1b2c3…", createdAt: Date.parse("2026-01-02"), expiresAt: Date.parse("2026-02-01"), expired: true, lastUsedAt: null }];

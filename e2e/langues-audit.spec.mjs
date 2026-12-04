@@ -2,35 +2,35 @@
 import { test, expect } from "@playwright/test";
 import fs from "node:fs";
 import { auditUi } from "./ui-audit.mjs";
+import { mockSignedOutApi, reply } from "./helpers/api-mock.mjs";
+import { newContextFor } from "./helpers/devices.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
 
-// Allemand (le plus long), espagnol sur demande : écrans principaux audités au bureau et au téléphone, sombre et clair.
-// Seules les alertes absentes en français échouent : les défauts communs relèvent de l'audit de chaque écran.
-// LANG_AUDIT=de,es choisit les langues ; LANG_AUDIT_SHOTS=<dossier> garde une capture par écran et le rapport.
+// German (the longest), Spanish on request: main screens audited on desktop and phone, dark and light.
+// Only alerts absent in French fail: common defects belong to each screen's own audit.
+// LANG_AUDIT=de,es picks the languages; LANG_AUDIT_SHOTS=<folder> keeps one screenshot per screen and the report.
 test.use({ serviceWorkers: "block" });
 const SHOTS = process.env.LANG_AUDIT_SHOTS || "";
 const LANGS = (process.env.LANG_AUDIT || "de").split(",");
 const CASES = LANGS.flatMap((lang) => [1280, 390].flatMap((width) => ["noyau", "light"].map((theme) => ({ lang, width, theme }))));
-// Même alerte quel que soit le texte traduit : on compare l'écran, le type d'alerte et l'élément.
+// Same alert whatever the translated text: compare the screen, the alert type and the element.
 const shape = (line) => line.replace(/«[^»]*»/g, "«»").replace(/\(.*?\)/g, "").trim();
-// Exception : les interrupteurs gardent un dessin de 20 px mais leur zone sensible fait 44 px (::before, design/touch.css).
+// Exception: switches keep a 20 px drawing but their hit area is 44 px (::before, design/touch.css).
 const IGNORE = [".ny-switch"];
 const SETTINGS = ["general", "compte", "accueil", "notifications", "fils", "moteurs", "machine", "aide"];
 const ADMIN = ["apercu", "comptes", "securite", "journal", "moteurs", "modules", "exterieur", "stockage"];
 
 async function open(browser, { lang, width, theme }, { demo = true } = {}) {
   const phone = width < 760;
-  const context = await browser.newContext({ viewport: { width, height: phone ? 844 : 900 }, isMobile: phone, hasTouch: phone, locale: lang, serviceWorkers: "block" });
+  const context = await newContextFor(browser, width, { locale: lang });
   const page = await context.newPage();
-  await page.addInitScript(({ lang, theme, demo }) => {
-    localStorage.setItem("noyau:lang", lang); localStorage.setItem("noyau:theme", theme); localStorage.setItem("noyau:demo-theme", theme);
-    if (demo) localStorage.setItem("noyau:demo", "1");
-    sessionStorage.setItem("noyau:demo-tour-seen", "1");
-  }, { lang, theme, demo });
+  await seedStorage(page, { lang, theme, demoTheme: theme, demo, tourSeen: true });
   return { context, page, touchMin: phone ? 40 : 36 };
 }
 
 async function check(page, item, name, scope, touchMin, report) {
-  await page.waitForTimeout(400);
+  await waitForAnimations(page);
   if (SHOTS) {
     fs.mkdirSync(SHOTS, { recursive: true });
     await page.screenshot({ path: `${SHOTS}/${item.lang}-${item.width}-${item.theme === "light" ? "clair" : "sombre"}-${name}.png` });
@@ -65,11 +65,7 @@ async function audit(browser, item) {
     await context.close();
 
     const login = await open(browser, item, { demo: false });
-    await login.page.route("**/api/**", (route) => {
-      const path = new URL(route.request().url()).pathname;
-      if (path === "/api/auth/session") return route.fulfill({ status: 401, contentType: "application/json", body: "{}" });
-      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(path === "/api/auth/profiles" ? { profiles: [], picker: false, signup: "closed", setupNeeded: false } : {}) });
-    });
+    await mockSignedOutApi(login.page, { respond: (path) => (path === "/api/auth/session" ? reply(401, {}) : undefined) });
     await login.page.goto("/");
     await login.page.locator(".nyauth-card").waitFor({ timeout: 60000 });
     await check(login.page, item, "connexion", null, touchMin, report);
@@ -81,7 +77,7 @@ async function audit(browser, item) {
 }
 
 for (const item of CASES) {
-  test(`${item.lang} ${item.width} px ${item.theme} : rien ne casse de plus qu'en français`, async ({ browser }) => {
+  test(`${item.lang} ${item.width} px ${item.theme}: nothing breaks more than in French`, async ({ browser }) => {
     test.setTimeout(400000);
     const french = (await audit(browser, { ...item, lang: "fr" })).map(shape);
     const extra = (await audit(browser, item)).filter((line) => {

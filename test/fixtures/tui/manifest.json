@@ -12,6 +12,6 @@
     "kiro": { "source": "recorded", "version": "kiro-cli 3.8.0 (placeholder API key; no model access, so sent.txt shows that notice)" },
     "copilot": { "source": "recorded", "version": "GitHub Copilot CLI 1.0.117 (no login)" },
     "pi": { "source": "recorded", "version": "Pi coding agent 1.7.0 (local OpenAI-compatible endpoint)" },
-    "acp": { "source": "representative", "version": "Drawn from server/acp-bridge.mjs" }
+    "acp": { "source": "representative", "version": "Drawn from apps/server/acp-bridge.mjs" }
   }
 }

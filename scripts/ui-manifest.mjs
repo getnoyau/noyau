@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Writes ui-manifest.json next to a web build: the files of this build only (bundle + public/), never the older chunks
+// Writes ui-manifest.json next to a web build: the files of this build only (bundle + apps/web/public/), never the older chunks
 // that scripts/build-safe.mjs keeps for open tabs, nor the precompressed .gz/.br copies.
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { NATIVE_UI_API_REQUIRED, UI_MANIFEST_FILE, canonicalUiFiles, validUiPath, validateUiManifest } from "../shared/native-ui.js";
+import { NATIVE_UI_API_REQUIRED, UI_MANIFEST_FILE, canonicalUiFiles, validUiPath, validateUiManifest } from "../packages/shared/native-ui.js";
 
 const sha256 = (data) => crypto.createHash("sha256").update(data).digest("hex");
 
@@ -27,7 +27,7 @@ export async function writeUiManifest({ outDir, bundleFiles, publicDir, version 
   for (const name of [...names].sort()) {
     // .vite/ holds Vite's own build manifest (vite build --manifest, used by scripts/perf/bundles.mjs): tooling, not UI.
     if (/\.(gz|br|map)$/.test(name) || name.startsWith(".vite/")) continue;
-    if (!validUiPath(name)) throw new Error(`ui-manifest : nom de fichier refusé (${name}).`);
+    if (!validUiPath(name)) throw new Error(`ui-manifest: filename not allowed (${name}).`);
     const data = await fs.readFile(path.join(outDir, name));
     files.push({ path: name, sha256: sha256(data), size: data.length });
   }

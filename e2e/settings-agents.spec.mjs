@@ -40,7 +40,7 @@ async function openAgents(page) {
 }
 
 for (const theme of ['noyau', 'light']) for (const width of [1280, 390]) {
-  test(`comportement des agents · ${theme} · ${width} px`, async ({ page }) => {
+  test(`agent behavior · ${theme} · ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     const state = await mock(page, { theme });
     const section = await openAgents(page);
@@ -64,7 +64,7 @@ for (const theme of ['noyau', 'light']) for (const width of [1280, 390]) {
   });
 }
 
-test('un membre voit les réglages des agents sans pouvoir les changer', async ({ page }) => {
+test('a member sees the agent settings without being able to change them', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await mock(page, { admin: false });
   const section = await openAgents(page);

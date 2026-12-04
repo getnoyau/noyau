@@ -5,8 +5,8 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { SkillsManager, setFrontmatter, skillTemplate, splitFrontmatter, validName, validRelative } from "../server/skills-manager.js";
-import { parseFrontmatter } from "../server/skills-catalog.js";
+import { SkillsManager, setFrontmatter, skillTemplate, splitFrontmatter, validName, validRelative } from "../apps/server/skills-manager.js";
+import { parseFrontmatter } from "../apps/server/skills-catalog.js";
 
 async function setup() {
   const base = await fs.mkdtemp(path.join(os.tmpdir(), "skills-manager-"));
@@ -30,14 +30,14 @@ async function setup() {
 
 const scopeOf = (list, id) => list.scopes.find((scope) => scope.id === id);
 
-test("noms et chemins validés", () => {
+test("names and paths validated", () => {
   assert.equal(validName("deploy-prod_1.2"), "deploy-prod_1.2");
-  for (const bad of ["", "..", "a..b", "../x", "a/b", ".cache", "-x", "x".repeat(65), "é"]) assert.throws(() => validName(bad), /Nom invalide/);
+  for (const bad of ["", "..", "a..b", "../x", "a/b", ".cache", "-x", "x".repeat(65), "é"]) assert.throws(() => validName(bad), /Invalid name/);
   assert.equal(validRelative("scripts/run.sh"), "scripts/run.sh");
-  for (const bad of ["../x", "a/../../x", "/etc/passwd", "a/./b", "", "a\u0000b"]) assert.throws(() => validRelative(bad), /Chemin/);
+  for (const bad of ["../x", "a/../../x", "/etc/passwd", "a/./b", "", "a\u0000b"]) assert.throws(() => validRelative(bad), /Invalid file path/);
 });
 
-test("frontmatter : champs remplacés sans perdre les autres, valeurs multilignes lues", () => {
+test("frontmatter: fields replaced without losing others, multiline values read", () => {
   const text = "---\nname: x\ndescription: >\n  ancienne\n  description\nallowed-tools: Bash\n---\n\n# Corps\n";
   assert.equal(parseFrontmatter(text).description, "ancienne description");
   const next = setFrontmatter(text, { description: "Met en ligne: prod" });
@@ -46,7 +46,7 @@ test("frontmatter : champs remplacés sans perdre les autres, valeurs multiligne
   assert.match(setFrontmatter("# sans entête", { name: "y" }), /^---\nname: y\n---\n\n# sans entête/);
 });
 
-test("créer, lire, écrire un fichier joint, catégorie", async () => {
+test("create, read, write an attached file, category", async () => {
   const { manager, cleanup } = await setup();
   try {
     await manager.create("global", 0, { name: "deploy", description: "Déploie l'app", category: "Ops" });
@@ -59,12 +59,12 @@ test("créer, lire, écrire un fichier joint, catégorie", async () => {
     const list = await manager.list();
     assert.equal(scopeOf(list, "global").skills[0].description, "Déploie l'app");
     assert.deepEqual(list.folders, ["Ops"]);
-    await assert.rejects(manager.create("global", 0, { name: "deploy" }), /déjà/);
-    await assert.rejects(manager.deleteFile("global", 0, "deploy", "SKILL.md"), /obligatoire/);
+    await assert.rejects(manager.create("global", 0, { name: "deploy" }), /already exists here/);
+    await assert.rejects(manager.deleteFile("global", 0, "deploy", "SKILL.md"), /SKILL\.md is required/);
   } finally { await cleanup(); }
 });
 
-test("aucun accès hors du skill, même par lien symbolique", async () => {
+test("no access outside the skill, even through a symlink", async () => {
   const { manager, base, dataDir, cleanup } = await setup();
   try {
     await manager.create("global", 0, { name: "s" });
@@ -72,23 +72,23 @@ test("aucun accès hors du skill, même par lien symbolique", async () => {
     await fs.writeFile(path.join(base, "secret.txt"), "secret");
     await fs.symlink(path.join(base, "secret.txt"), path.join(dir, "lien.txt"));
     await fs.symlink(base, path.join(dir, "evasion"));
-    await assert.rejects(manager.readFile("global", 0, "s", "lien.txt"), /Lien symbolique/);
-    await assert.rejects(manager.readFile("global", 0, "s", "evasion/secret.txt"), /hors du skill/);
-    await assert.rejects(manager.writeFile("global", 0, "s", "evasion/x.txt", { content: "x" }), /hors du skill/);
-    await assert.rejects(manager.readFile("global", 0, "s", "../../secret.txt"), /Chemin/);
-    await assert.rejects(manager.read("global", 0, "../data"), /Nom invalide/);
-    await assert.rejects(manager.read("project:inconnu", 0, "s"), /Portée/);
-    await assert.rejects(manager.read("global", 3, "s"), /Dossier introuvable/);
-    // Un skill d'une racine de moteur qui pointe ailleurs est refusé.
+    await assert.rejects(manager.readFile("global", 0, "s", "lien.txt"), /Symbolic link: access denied/);
+    await assert.rejects(manager.readFile("global", 0, "s", "evasion/secret.txt"), /Path outside the skill/);
+    await assert.rejects(manager.writeFile("global", 0, "s", "evasion/x.txt", { content: "x" }), /Path outside the skill/);
+    await assert.rejects(manager.readFile("global", 0, "s", "../../secret.txt"), /Invalid file path/);
+    await assert.rejects(manager.read("global", 0, "../data"), /Invalid name/);
+    await assert.rejects(manager.read("project:inconnu", 0, "s"), /Scope not found/);
+    await assert.rejects(manager.read("global", 3, "s"), /Folder not found/);
+    // A skill from an engine root that points elsewhere is refused.
     await fs.mkdir(path.join(base, "home", ".claude", "skills"), { recursive: true });
     await fs.mkdir(path.join(base, "ailleurs"));
     await fs.writeFile(path.join(base, "ailleurs", "SKILL.md"), "---\nname: ailleurs\n---\n");
     await fs.symlink(path.join(base, "ailleurs"), path.join(base, "home", ".claude", "skills", "ailleurs"));
-    await assert.rejects(manager.read("engine:claude", 0, "ailleurs"), /hors des dossiers autorisés/);
+    await assert.rejects(manager.read("engine:claude", 0, "ailleurs"), /outside the allowed folders/);
   } finally { await cleanup(); }
 });
 
-test("synchronisation : installé, absent, conflit, indisponible, interrupteurs", async () => {
+test("sync: installed, missing, conflict, unavailable, switches", async () => {
   const { manager, home, account, cleanup } = await setup();
   try {
     await manager.create("global", 0, { name: "deploy" });
@@ -98,22 +98,22 @@ test("synchronisation : installé, absent, conflit, indisponible, interrupteurs"
     const result = await manager.setTarget("deploy", "all", true);
     assert.deepEqual(result.targets, { "engine:claude": "installed", "engine:codex": "conflict", "engine:antigravity": "unavailable", "account:claude-a": "installed" });
     assert.ok((await fs.lstat(path.join(account, "skills", "deploy"))).isSymbolicLink());
-    // Vu depuis la portée du moteur : lien global en lecture seule.
+    // Seen from the engine scope: read-only global link.
     const linked = scopeOf(await manager.list(), "engine:claude").skills[0];
     assert.equal(linked.linked, "global");
-    await assert.rejects(manager.writeFile("engine:claude", 0, "deploy", "x.md", { content: "x" }), /Globaux/);
+    await assert.rejects(manager.writeFile("engine:claude", 0, "deploy", "x.md", { content: "x" }), /edit it from Global/);
     assert.equal((await manager.read("engine:claude", 0, "deploy")).linked, "global");
     await manager.setTarget("deploy", "account:claude-a", false);
     skill = scopeOf(await manager.list(), "global").skills[0];
     assert.equal(skill.targets["account:claude-a"], "absent");
-    // Le conflit n'est jamais écrasé.
+    // The conflict is never overwritten.
     await manager.setTarget("deploy", "engine:codex", true);
     assert.ok((await fs.lstat(path.join(home, ".agents", "skills", "deploy"))).isDirectory());
-    await assert.rejects(manager.setTarget("deploy", "engine:inconnu", true), /Cible/);
+    await assert.rejects(manager.setTarget("deploy", "engine:inconnu", true), /Target not found/);
   } finally { await cleanup(); }
 });
 
-test("renommer un skill global déplace ses liens ; supprimer met à la corbeille et restaurer les remet", async () => {
+test("renaming a global skill moves its links; deleting trashes it and restoring puts them back", async () => {
   const { manager, home, dataDir, cleanup } = await setup();
   try {
     await manager.create("global", 0, { name: "alpha", category: "Ops" });
@@ -134,11 +134,11 @@ test("renommer un skill global déplace ses liens ; supprimer met à la corbeill
     assert.equal((await manager.read("global", 0, "beta")).category, "Ops");
     assert.ok((await fs.lstat(link)).isSymbolicLink());
     assert.deepEqual(await manager.trash(), []);
-    await assert.rejects(manager.restore("../../etc"), /introuvable/);
+    await assert.rejects(manager.restore("../../etc"), /Item not found/);
   } finally { await cleanup(); }
 });
 
-test("retirer un lien global depuis un moteur ne supprime pas la source", async () => {
+test("removing a global link from an engine does not delete the source", async () => {
   const { manager, home, dataDir, cleanup } = await setup();
   try {
     await manager.create("global", 0, { name: "g" });
@@ -149,7 +149,7 @@ test("retirer un lien global depuis un moteur ne supprime pas la source", async 
   } finally { await cleanup(); }
 });
 
-test("dupliquer, déplacer vers un projet, vider la corbeille", async () => {
+test("duplicate, move to a project, empty the trash", async () => {
   const { manager, project, cleanup } = await setup();
   try {
     await manager.create("account:claude-a", 0, { name: "notes" });
@@ -159,8 +159,8 @@ test("dupliquer, déplacer vers un projet, vider la corbeille", async () => {
     assert.match(await fs.readFile(path.join((await manager.read("account:claude-a", 0, "notes-copie")).path, "SKILL.md"), "utf8"), /name: notes-copie/);
     await manager.move("account:claude-a", 0, "notes", { toScope: "project:p1", toRoot: 1 });
     assert.equal(await fs.readFile(path.join(project, ".agents", "skills", "notes", "ref.md"), "utf8"), "ref");
-    await assert.rejects(manager.read("account:claude-a", 0, "notes"), /introuvable/);
-    await assert.rejects(manager.move("project:p1", 1, "notes", { toScope: "account:claude-a", newName: "notes-copie" }), /existe déjà|déjà/);
+    await assert.rejects(manager.read("account:claude-a", 0, "notes"), /Skill not found/);
+    await assert.rejects(manager.move("project:p1", 1, "notes", { toScope: "account:claude-a", newName: "notes-copie" }), /already exists at the destination/);
     await manager.remove("project:p1", 1, "notes");
     await manager.remove("account:claude-a", 0, "notes-copie");
     assert.equal((await manager.trash()).length, 2);
@@ -169,7 +169,7 @@ test("dupliquer, déplacer vers un projet, vider la corbeille", async () => {
   } finally { await cleanup(); }
 });
 
-test("dossiers (catégories) : ajouter, renommer, retirer", async () => {
+test("folders (categories): add, rename, remove", async () => {
   const { manager, cleanup } = await setup();
   try {
     await manager.create("global", 0, { name: "a", category: "Ops" });
@@ -178,11 +178,11 @@ test("dossiers (catégories) : ajouter, renommer, retirer", async () => {
     assert.equal((await manager.read("global", 0, "a")).category, "Prod");
     assert.deepEqual((await manager.folders("remove", "Prod")).folders, ["Docs"]);
     assert.equal((await manager.read("global", 0, "a")).category, "");
-    await assert.rejects(manager.folders("add", "a/b"), /invalide/);
+    await assert.rejects(manager.folders("add", "a/b"), /Invalid folder name/);
   } finally { await cleanup(); }
 });
 
-test("import zip : un ou plusieurs skills, chemins dangereux refusés", async () => {
+test("zip import: one or several skills, dangerous paths refused", async () => {
   const { manager, base, dataDir, cleanup } = await setup();
   try {
     const src = path.join(base, "src");
@@ -196,21 +196,21 @@ test("import zip : un ou plusieurs skills, chemins dangereux refusés", async ()
     assert.deepEqual(result.names.sort(), ["deux", "un"]);
     assert.equal(await fs.readFile(path.join(dataDir, "skills", "un", "docs", "a.md"), "utf8"), "a");
     assert.equal((await manager.read("global", 0, "deux")).category, "Import");
-    await assert.rejects(manager.importZip("global", 0, await fs.readFile(path.join(base, "pack.zip"))), /existe déjà/);
+    await assert.rejects(manager.importZip("global", 0, await fs.readFile(path.join(base, "pack.zip"))), /already exists here/);
 
-    // Un seul skill à la racine du zip : le nom vient du fichier.
+    // A single skill at the zip root: the name comes from the file.
     await fs.mkdir(path.join(src, "solo"));
     await fs.writeFile(path.join(src, "solo", "SKILL.md"), "---\nname: solo\n---\n");
     execFileSync("zip", ["-q", path.join(base, "solo.zip"), "SKILL.md"], { cwd: path.join(src, "solo") });
     assert.deepEqual((await manager.importZip("engine:claude", 0, await fs.readFile(path.join(base, "solo.zip")), { name: "solo.zip" })).names, ["solo"]);
 
-    // Entrée « ../ » : refusée avant toute extraction.
+    // "../" entry: refused before any extraction.
     await fs.mkdir(path.join(src, "evil", "inner"), { recursive: true });
     await fs.writeFile(path.join(src, "evil", "x.md"), "x");
     execFileSync("zip", ["-q", path.join(base, "evil.zip"), "../x.md"], { cwd: path.join(src, "evil", "inner") });
-    await assert.rejects(manager.importZip("global", 0, await fs.readFile(path.join(base, "evil.zip"))), /Chemin/);
-    await assert.rejects(manager.importZip("global", 0, Buffer.from("pas un zip")), /illisible/);
-    // Liens symboliques retirés à l'extraction.
+    await assert.rejects(manager.importZip("global", 0, await fs.readFile(path.join(base, "evil.zip"))), /Invalid file path/);
+    await assert.rejects(manager.importZip("global", 0, Buffer.from("pas un zip")), /Unreadable zip archive/);
+    // Symlinks removed on extraction.
     await fs.mkdir(path.join(src, "lien"));
     await fs.writeFile(path.join(src, "lien", "SKILL.md"), "---\nname: lien\n---\n");
     await fs.symlink("/etc/hostname", path.join(src, "lien", "host"));
@@ -221,7 +221,7 @@ test("import zip : un ou plusieurs skills, chemins dangereux refusés", async ()
   } finally { await cleanup(); }
 });
 
-test("import d'un dossier du navigateur", async () => {
+test("import of a browser folder", async () => {
   const { manager, dataDir, cleanup } = await setup();
   try {
     const b64 = (text) => Buffer.from(text).toString("base64");
@@ -231,21 +231,21 @@ test("import d'un dossier du navigateur", async () => {
     ]);
     assert.deepEqual(result.names, ["mon-skill"]);
     assert.equal(await fs.readFile(path.join(dataDir, "skills", "mon-skill", "assets", "x.txt"), "utf8"), "x");
-    await assert.rejects(manager.importFiles("global", 0, [{ path: "../evil/SKILL.md", base64: "" }]), /Chemin/);
-    await assert.rejects(manager.importFiles("global", 0, [{ path: "vide/readme.md", base64: b64("x") }]), /Aucun SKILL.md/);
+    await assert.rejects(manager.importFiles("global", 0, [{ path: "../evil/SKILL.md", base64: "" }]), /Invalid file path/);
+    await assert.rejects(manager.importFiles("global", 0, [{ path: "vide/readme.md", base64: b64("x") }]), /No SKILL\.md found in the import/);
   } finally { await cleanup(); }
 });
 
-test("racine de moteur en lien symbolique : écriture refusée", async () => {
+test("symlinked engine root: write refused", async () => {
   const { manager, base, home, cleanup } = await setup();
   try {
     await fs.mkdir(path.join(base, "ailleurs"));
     await fs.symlink(path.join(base, "ailleurs"), path.join(home, ".claude", "skills"));
-    await assert.rejects(manager.create("engine:claude", 0, { name: "x" }), /lien symbolique/);
+    await assert.rejects(manager.create("engine:claude", 0, { name: "x" }), /symbolic link: write denied/);
   } finally { await cleanup(); }
 });
 
-test("modèle de SKILL.md : un seul frontmatter, frontmatter vide accepté", () => {
+test("SKILL.md template: single frontmatter, empty frontmatter accepted", () => {
   const text = skillTemplate({ name: "relecture", description: "Relit une PR." });
   assert.equal(text.match(/^---$/gm).length, 2);
   assert.equal(parseFrontmatter(text).description, "Relit une PR.");

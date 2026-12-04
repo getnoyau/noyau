@@ -2,7 +2,7 @@
 import { test, expect } from "@playwright/test";
 import { startIsolatedNoyau } from "./isolated-noyau.mjs";
 
-// Vrai serveur isolé : aucun plugin livré avec le cœur ; les anciennes routes des modules répondent « plugin-disabled ».
+// Real isolated server: no plugin shipped with the core; the old module routes answer « plugin-disabled ».
 test.describe.configure({ mode: "serial" });
 let noyau;
 test.beforeAll(async () => { noyau = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nexit 0\n" }); });
@@ -21,7 +21,7 @@ async function call(context, method, route, body) {
 
 const mcpTools = async (context) => (await call(context, "POST", "/api/mcp", { jsonrpc: "2.0", id: 1, method: "tools/list" })).body.result.tools.map((tool) => tool.name);
 
-test("anciens modules : routes coupées et outil MCP absent tant que le plugin du catalogue n'est pas installé", async ({ browser }) => {
+test("old modules: routes cut and MCP tool absent until the catalog plugin is installed", async ({ browser }) => {
   const context = await browser.newContext({ ignoreHTTPSErrors: true });
   await noyau.login(context);
   const list = await call(context, "GET", "/api/plugins");

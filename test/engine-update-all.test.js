@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { updateAll, updatePlan } from "../server/engine-update-all.js";
+import { updateAll, updatePlan } from "../apps/server/engine-update-all.js";
 
 function fakes() {
   const calls = [];
@@ -21,7 +21,7 @@ function fakes() {
       { id: "pi", label: "Pi", installed: false, version: null, latest: "3.0.0", available: false, updatable: true },
       { id: "acp", label: "Agent ACP", custom: true, installed: true },
     ],
-    install: async (id) => { calls.push(id); if (id === "grok") throw new Error("Installation de Grok impossible : réseau"); return { version: "1.1.0", changed: true }; },
+    install: async (id) => { calls.push(id); if (id === "grok") throw new Error("Grok install failed: network"); return { version: "1.1.0", changed: true }; },
   };
   return { engineUpdates, providers, calls };
 }
@@ -38,5 +38,5 @@ test("update all runs one engine at a time and keeps going after a failure", asy
   assert.deepEqual(context.calls, ["claude", "opencode", "grok"]);
   assert.deepEqual(result.updated.map((item) => [item.id, item.to]), [["claude", "2.0.2"], ["opencode", "1.1.0"]]);
   assert.equal(result.failed[0].id, "grok");
-  assert.match(result.failed[0].error, /réseau/);
+  assert.match(result.failed[0].error, /network/);
 });

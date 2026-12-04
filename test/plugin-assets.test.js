@@ -5,10 +5,10 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import express from "express";
-import { assetPath, checkAssets, sniffImage } from "../shared/plugin-manifest.js";
-import { packageImages, readAsset } from "../server/plugin-assets.js";
-import { PluginService } from "../server/plugin-service.js";
-import { pluginRoutes } from "../server/plugin-routes.js";
+import { assetPath, checkAssets, sniffImage } from "../packages/shared/plugin-manifest.js";
+import { packageImages, readAsset } from "../apps/server/plugins/assets.js";
+import { PluginService } from "../apps/server/plugins/service.js";
+import { pluginRoutes } from "../apps/server/plugins/routes.js";
 
 const repoPlugins = path.resolve(import.meta.dirname, "..", "plugins");
 const temps = [];
@@ -61,10 +61,10 @@ test("sniffImage: the type comes from the bytes", () => {
 
 test("checkAssets: size, total and content checked; other files ignored", () => {
   assert.deepEqual(checkAssets([{ path: "assets/a.png", bytes: 30, head: PNG }, { path: "lib/x.js", bytes: 9e9, head: HTML }]), []);
-  assert.match(checkAssets([{ path: "assets/a.png", bytes: 30, head: HTML }]).join(), /illisible/);
-  assert.match(checkAssets([{ path: "assets/a.png", bytes: 600 * 1024, head: PNG }]).join(), /trop lourde/);
-  assert.match(checkAssets(Array.from({ length: 25 }, (_, index) => ({ path: `assets/${index}.png`, bytes: 500 * 1024, head: PNG }))).join(), /10 Mo/);
-  assert.match(checkAssets([{ path: "assets/.x.png", bytes: 30, head: PNG }]).join(), /chemin refusé/);
+  assert.match(checkAssets([{ path: "assets/a.png", bytes: 30, head: HTML }]).join(), /Unreadable image/);
+  assert.match(checkAssets([{ path: "assets/a.png", bytes: 600 * 1024, head: PNG }]).join(), /too large/);
+  assert.match(checkAssets(Array.from({ length: 25 }, (_, index) => ({ path: `assets/${index}.png`, bytes: 500 * 1024, head: PNG }))).join(), /10 MB/);
+  assert.match(checkAssets([{ path: "assets/.x.png", bytes: 30, head: PNG }]).join(), /disallowed path/);
 });
 
 test("readAsset: links, traversal, fake extensions and oversize files are refused", async () => {
@@ -89,7 +89,7 @@ test("install refuses a package whose image is not one", async () => {
   await writePackage(src, { "assets/menu.webp": HTML });
   const svc = new PluginService({ pluginsDir: repoPlugins, dataDir: await tempDir("noyau-plugin-assets-badsvc-"), version: "0.229.1", legacyModules: () => ({}), adminIds: () => ["alex"], primaryProfileId: () => "alex" });
   await svc.load();
-  await assert.rejects(svc.stage({ kind: "folder", path: src }), (error) => error.statusCode === 422 && /illisible/.test(error.message));
+  await assert.rejects(svc.stage({ kind: "folder", path: src }), (error) => error.statusCode === 422 && /Unreadable image/.test(error.message));
 });
 
 test("routes: images of an open plugin, with the type from the bytes, nosniff and a sandbox policy", async () => {

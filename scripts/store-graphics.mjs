@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
-// Visuels de fiche store hors captures : icône Play 512 px et bannière 1024×500, sans canal alpha. Usage : node scripts/store-graphics.mjs <dossier>
+// Store listing visuals outside screenshots: 512 px Play icon and 1024x500 banner, no alpha channel. Usage: node scripts/store-graphics.mjs <folder>
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,9 +8,9 @@ import sharp from "sharp";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const out = process.argv[2];
-if (!out) throw new Error("Usage: node scripts/store-graphics.mjs <dossier>");
+if (!out) throw new Error("Usage: node scripts/store-graphics.mjs <directory>");
 await fs.mkdir(out, { recursive: true });
-const icon = (await fs.readFile(path.join(root, "public/icon.svg"), "utf8")).replace(/ rx="\d+"/, "");
+const icon = (await fs.readFile(path.join(root, "apps/web/public/icon.svg"), "utf8")).replace(/ rx="\d+"/, "");
 const mark = icon.replace(/<svg[^>]*>|<\/svg>/g, "");
 const TAGLINES = {
   fr: ["Vos agents IA, depuis le téléphone", "Auto-hébergé · open source"],
@@ -27,4 +27,4 @@ const banner = (lang) => `<svg xmlns="http://www.w3.org/2000/svg" width="1024" h
 </svg>`;
 await sharp(Buffer.from(icon)).resize(512, 512).flatten({ background: "#0a0d0c" }).removeAlpha().png().toFile(path.join(out, "play-icon-512.png"));
 for (const lang of Object.keys(TAGLINES)) await sharp(Buffer.from(banner(lang))).flatten({ background: "#0a0d0c" }).removeAlpha().png().toFile(path.join(out, `play-feature-${lang}-1024x500.png`));
-console.log(`Visuels écrits dans ${out}`);
+console.log(`Visuals written to ${out}`);

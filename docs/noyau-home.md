@@ -6,12 +6,12 @@ Offre payante, pas encore ouverte (ouverture prévue avec les apps App Store et 
 
 | Pièce | Fichiers | Rôle |
 |---|---|---|
-| Relais | `relay/` (Cloudflare Workers, Durable Objects, D1) | API compte, appairage, Stripe, push, tunnel par instance |
-| Protocole | `shared/noyau-home-protocol.js` | Trames binaires, en-têtes transmis, messages signés |
-| Instance | `server/noyau-home.js`, `server/noyau-home-routes.js` | Identité Ed25519, tunnel sortant, routes d'administration |
-| Administration | `src/noyau-home-panel.jsx` | Administration › Accès depuis l'extérieur › Noyau Connect |
-| App mobile | `src/noyau-home-finder.jsx`, `src/mobile-setup.jsx` | « Trouver mon instance » |
-| Push | `server/native-push-service.js` (`relay`) | Sans clés APNs/FCM locales, envoi par le relais |
+| Relais | `apps/connect/` (Cloudflare Workers, Durable Objects, D1) | API compte, appairage, Stripe, push, tunnel par instance |
+| Protocole | `packages/shared/noyau-home-protocol.js` | Trames binaires, en-têtes transmis, messages signés |
+| Instance | `apps/server/noyau-home.js`, `apps/server/noyau-home-routes.js` | Identité Ed25519, tunnel sortant, routes d'administration |
+| Administration | `apps/web/src/noyau-home-panel.jsx` | Administration › Accès depuis l'extérieur › Noyau Connect |
+| App mobile | `apps/web/src/noyau-home-finder.jsx`, `apps/web/src/mobile-setup.jsx` | « Trouver mon instance » |
+| Push | `apps/server/native-push-service.js` (`relay`) | Sans clés APNs/FCM locales, envoi par le relais |
 
 ## Fonctionnement
 
@@ -22,7 +22,7 @@ Offre payante, pas encore ouverte (ouverture prévue avec les apps App Store et 
 5. **Push.** Si l'instance n'a pas de clés APNs/FCM, `NativePushService` envoie par le tunnel ; le relais signe pour APNs (JWT ES256) et FCM (OAuth RS256). Jetons d'appareil invalides signalés et oubliés.
 6. **Abonnement.** Stripe Checkout (essai `TRIAL_DAYS`), portail client, webhooks signés et idempotents. Sans abonnement actif (période de grâce comprise), le tunnel est refusé avec le code `payment`.
 
-## Limites par défaut (`relay/wrangler.toml`)
+## Limites par défaut (`apps/connect/wrangler.toml`)
 
 | Variable | Défaut |
 |---|---|
@@ -60,11 +60,11 @@ Les applications mobile (Capacitor) et ordinateur (Electron) ouvrent un canal ch
 
 | Pièce | Fichier |
 |---|---|
-| Poignée de main, enregistrements | `shared/noyau-home-e2e.js` |
-| Multiplexage HTTP + WebSocket côté client, cookies | `shared/noyau-home-e2e-channel.js` |
-| Terminaison sur l'instance, renvoi vers Express et les WebSocket locaux | `server/noyau-home-e2e.js` |
-| App mobile (clés retenues, `fetch` et sockets) | `src/noyau-home-e2e.js`, `src/native-mobile.js`, `src/noyau-home-e2e-status.jsx` |
-| App ordinateur (gestionnaire `https`, pont IPC des sockets) | `desktop/app/e2e.cjs`, `src/desktop-e2e-socket.js` |
+| Poignée de main, enregistrements | `packages/shared/noyau-home-e2e.js` |
+| Multiplexage HTTP + WebSocket côté client, cookies | `packages/shared/noyau-home-e2e-channel.js` |
+| Terminaison sur l'instance, renvoi vers Express et les WebSocket locaux | `apps/server/noyau-home-e2e.js` |
+| App mobile (clés retenues, `fetch` et sockets) | `apps/web/src/noyau-home-e2e.js`, `apps/web/src/native-mobile.js`, `apps/web/src/noyau-home-e2e-status.jsx` |
+| App ordinateur (gestionnaire `https`, pont IPC des sockets) | `apps/desktop/app/e2e.cjs`, `apps/web/src/desktop-e2e-socket.js` |
 
 **Protocole** (aucun changement du relais : WebSocket visiteur ordinaire sur `/__noyau-home/e2e`, intercepté par l'instance) :
 
@@ -103,7 +103,7 @@ Les applications mobile (Capacitor) et ordinateur (Electron) ouvrent un canal ch
 export PATH=$HOME/.nvm/versions/node/v22.23.2/bin:$PATH
 cd relay && npm ci && npm test          # Miniflare : flux complet, faux Stripe/APNs/FCM
 npm run db:local && npm run dev         # relais sur http://localhost:8787, codes e-mail dans le journal
-NOYAU_HOME_RELAY=http://localhost:8787 NOYAU_DATA_DIR=$(mktemp -d) PORT=5320 node server/index.js   # instance jetable, depuis la racine
+NOYAU_HOME_RELAY=http://localhost:8787 NOYAU_DATA_DIR=$(mktemp -d) PORT=5320 node apps/server/index.js   # instance jetable, depuis la racine
 ```
 
 Les secrets locaux vont dans `relay/.dev.vars` (ignoré par git).

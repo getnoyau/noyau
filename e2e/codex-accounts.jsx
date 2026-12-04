@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { CodexAccountsSettings, CodexAccountPicker } from "../src/codex-accounts.jsx";
-import "../src/styles.css";
+import { CodexAccountsSettings, CodexAccountPicker } from "../apps/web/src/codex-accounts.jsx";
+import "../apps/web/src/styles.css";
 
 const accounts = [{ id: "codex-aaaaaaaaaaaaaaaaaaaaaaaa", name: "Perso", connected: true, method: "ChatGPT", loginCommand: "CODEX_HOME='/x/a' codex login --device-auth", quota: [{ label: "5 h", remainingPercent: 72, resetsAt: null }] }, { id: "codex-cccccccccccccccccccccccc", name: "Ancien", connected: false, loginCommand: "x", quota: null }];
 let current = null;

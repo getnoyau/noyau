@@ -5,9 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { definePlugin, testPlugin } from "../packages/plugin-sdk/index.js";
-import { permissionInfo, validateManifest } from "../shared/plugin-manifest.js";
-import { capturePage, capturePatterns } from "../server/plugin-capture.js";
-import { PluginService } from "../server/plugin-service.js";
+import { permissionInfo, validateManifest } from "../packages/shared/plugin-manifest.js";
+import { capturePage, capturePatterns } from "../apps/server/plugins/capture.js";
+import { PluginService } from "../apps/server/plugins/service.js";
 
 const repoPlugins = path.resolve(import.meta.dirname, "..", "plugins");
 const temps = [];
@@ -94,7 +94,7 @@ test("web:read: at most five redirects", async () => {
   for (let index = 0; index < 7; index += 1) pages[`https://news.test/r${index}`] = { status: 302, headers: { location: `/r${index + 1}` } };
   const { svc, call } = await cookService({ pages });
   try {
-    await assert.rejects(call("web.read", { url: "https://news.test/r0" }), /Trop de redirections \(5 au plus\)/);
+    await assert.rejects(call("web.read", { url: "https://news.test/r0" }), /Too many redirects \(at most 5\)/);
   } finally { svc.stopAll(); }
 });
 
@@ -114,7 +114,7 @@ test("media:video: fixed platform list and plugin hosts, clear error without yt-
     await assert.rejects(call("media.video", { url: "https://www.tiktok.com/@a/video/1" }), { code: "network-denied" });
     await assert.rejects(call("media.video", { url: "http://www.youtube.com/watch?v=abc" }), { code: "video-host" });
     missing = true;
-    await assert.rejects(call("media.video", { url: "https://www.youtube.com/watch?v=abc" }), { statusCode: 503, code: "video-unavailable", message: /yt-dlp n'est pas installé/ });
+    await assert.rejects(call("media.video", { url: "https://www.youtube.com/watch?v=abc" }), { statusCode: 503, code: "video-unavailable", message: /yt-dlp is not installed/ });
     assert.deepEqual(seen, ["https://www.youtube.com/watch?v=abc", "https://www.youtube.com/watch?v=abc"]);
     await svc.store.set("cook", { ...svc.state("cook"), granted: ["network:www.youtube.com"] });
     await assert.rejects(call("media.video", { url: "https://www.youtube.com/watch?v=abc" }), { code: "permission-denied" });
@@ -139,7 +139,7 @@ test("web:capture: plugin hosts only, never a private address, one capture at a 
     release();
     assert.equal((await first).patterns, 1);
     assert.deepEqual(checks, [["https://shop.test/app.js", "93.184.216.34"], ["https://evil.test/x", "network-denied"], ["https://intranet.test/", "network-denied"], ["https://tracker.test/t.js", "network-denied"]]);
-    await assert.rejects(call("web.capture", { url: "https://shop.test/", responses: ["shop.test/*"] }), /Motif invalide/);
+    await assert.rejects(call("web.capture", { url: "https://shop.test/", responses: ["shop.test/*"] }), /Invalid pattern/);
     await assert.rejects(call("web.capture", { url: "https://shop.test/", responses: Array(11).fill("https://shop.test/a") }), /10 motifs/);
   } finally { svc.stopAll(); }
 });

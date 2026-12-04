@@ -1,0 +1,30 @@
+{
+  "name": "noyau-desktop",
+  "productName": "Noyau",
+  "version": "0.291.5",
+  "description": "Noyau desktop app: a native window onto a Noyau server (this machine, WSL2 or remote).",
+  "license": "AGPL-3.0-only",
+  "author": "Noyau",
+  "homepage": "https://github.com/getnoyau/noyau#readme",
+  "private": true,
+  "type": "commonjs",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test \"test/*.test.cjs\"",
+    "icons": "node scripts/icons.mjs",
+    "dist:win": "node scripts/build.mjs win",
+    "dist:mac": "node scripts/build.mjs mac",
+    "dist:linux": "node scripts/build.mjs linux"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.0.0",
+    "resedit": "^3.1.1"
+  },
+  "overrides": {
+    "tar": "^8.1.0",
+    "minimatch": "^11.0.10",
+    "glob": "^15.0.0"
+  }
+}

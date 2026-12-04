@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from '@playwright/test';
 test.use({viewport:{width:1280,height:900},serviceWorkers:'block',locale:'fr-FR'});
-// Membres disponibles : un agent au travail part dans la voie « Au travail », hors du projet.
-// Une équipe dans un projet replié : ses membres doivent garder le style des lignes d'agent, pas celui d'un bouton brut.
+// Available members: a working agent moves to the "Au travail" lane, out of the project.
+// A team in a collapsed project: its members must keep the agent row style, not a raw button's.
 test('team members in the sidebar project list keep the agent row style', async ({page}) => {
  const profile={id:'owner',name:'Alex',theme:'noyau',primary:true,hasPassword:true};
  const projects=[{id:'project-demo-abcdef',name:'Atlas',rootPath:'/project',canEdit:true}];
@@ -25,7 +25,7 @@ test('team members in the sidebar project list keep the agent row style', async 
  }
 });
 
-// Un projet à un seul agent garde son en-tête : l'agent a exactement la ligne des agents des autres projets.
+// A single-agent project keeps its header: the agent has exactly the row of other projects' agents.
 test('a project with a single agent shows a regular project row and agent row', async ({page}) => {
  const profile={id:'owner',name:'Alex',theme:'noyau',primary:true,hasPassword:true};
  const projects=[{id:'project-solo-abcdef',name:'Orbit',rootPath:'/a',canEdit:true},{id:'project-duo-abcdef',name:'Atlas',rootPath:'/b',canEdit:true}];

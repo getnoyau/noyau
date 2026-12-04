@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readNativeClipboard } from "../src/native-clipboard.js";
+import { readNativeClipboard } from "../apps/web/src/native-clipboard.js";
 test("native clipboard reads text exactly once per request", async () => {
   let reads = 0; const clipboard = { read: async () => { reads++; return { type: "text/plain", value: "collage" }; } };
   assert.deepEqual(await readNativeClipboard(clipboard), { kind: "text", value: "collage" }); assert.equal(reads, 1);

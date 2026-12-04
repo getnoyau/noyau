@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { quotaTone } from "../src/quota-tone.js";
+import { quotaTone } from "../apps/web/src/quota-tone.js";
 
 test("quotaTone returns normal for values above 25%", () => {
   assert.equal(quotaTone(100), "normal");

@@ -3,9 +3,20 @@ import { test, expect } from "@playwright/test";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { startIsolatedNoyau } from "./isolated-noyau.mjs";
+import { auditUi } from "./ui-audit.mjs";
 
-// Faux agents : dans « plein-ecran », un TUI à écran alternatif et souris (comme Claude Code) ;
-// ailleurs, 300 lignes de texte dans l'historique tmux.
+// Let the header and terminal finish laying out before measuring them.
+const HEADER_SETTLE_MS = 600;
+
+// Allow terminal output to reach the history before checking it.
+const TERMINAL_OUTPUT_WAIT_MS = 600;
+// Space touch moves to simulate a finger gesture.
+const TOUCH_MOVE_INTERVAL_MS = 20;
+// Space wheel events to simulate repeated scrolling.
+const WHEEL_INTERVAL_MS = 60;
+
+// Fake agents: in "plein-ecran", a TUI with alternate screen and mouse (like Claude Code);
+// elsewhere, 300 lines of text in the tmux history.
 const CLAUDE = '#!/bin/sh\ncase "$PWD" in *plein-ecran*) exec node "$(dirname "$0")/fullscreen.mjs";; esac\ni=1\nwhile [ $i -le 300 ]; do printf "LIGNE %03d historique du terminal\\n" $i; i=$((i+1)); done\nprintf "READY\\n"\nexec cat\n';
 const SHOTS = process.env.NOYAU_SHOTS_DIR;
 
@@ -18,7 +29,7 @@ test.beforeAll(async ({ browser }) => {
   await fs.mkdir(fullscreenDir);
   const context = await browser.newContext({ ignoreHTTPSErrors: true });
   await noyau.login(context);
-  // Projet rattaché + plusieurs agents : l'en-tête téléphone affiche tous ses boutons (Changer d'agent, Fichiers…).
+  // Attached project + several agents: the phone header shows all its buttons (Changer d'agent, Fichiers...).
   const { project } = await noyau.api(context, "POST", "/api/projects", { name: "Projet de test au nom assez long pour tronquer", rootPath: noyau.directory });
   ids.fullscreen = await noyau.createSession(context, "Agent plein écran au nom vraiment très long qui doit se tronquer", project.id, fullscreenDir);
   ids.text = await noyau.createSession(context, "Agent texte", project.id);
@@ -48,7 +59,7 @@ async function openTerminal(page, id, phone) {
   await expect(page.locator(".xterm-rows")).toContainText(/READY|PRET/, { timeout: 20_000 });
 }
 
-// Une seule ligne : tous les éléments visibles de la barre partagent la même bande verticale.
+// A single line: all visible bar elements share the same vertical band.
 async function headerLayout(page) {
   return page.evaluate(() => {
     const bar = document.querySelector(".terminal-toolbar");
@@ -61,7 +72,7 @@ async function headerLayout(page) {
   });
 }
 
-// Glisser vers le bas = remonter dans l'historique (CDP : vrais évènements tactiles).
+// Swipe down = scroll back through the history (CDP: real touch events).
 async function swipe(context, page, distance) {
   const box = await page.locator(".terminal-frame").boundingBox();
   const cdp = await context.newCDPSession(page);
@@ -69,30 +80,37 @@ async function swipe(context, page, distance) {
   const startY = distance > 0 ? box.y + 60 : box.y + box.height - 60;
   const touch = (type, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
   await touch("touchStart", startY);
-  for (let step = 1; step <= 12; step++) { await touch("touchMove", startY + (distance * step) / 12); await page.waitForTimeout(20); }
+  for (let step = 1; step <= 12; step++) {
+    await touch("touchMove", startY + (distance * step) / 12);
+    await page.waitForTimeout(TOUCH_MOVE_INTERVAL_MS);
+  }
   await touch("touchEnd");
 }
 async function wheel(page, deltaY, times = 4) {
   const box = await page.locator(".terminal-frame").boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  for (let step = 0; step < times; step++) { await page.mouse.wheel(0, deltaY); await page.waitForTimeout(60); }
+  for (let step = 0; step < times; step++) {
+    await page.mouse.wheel(0, deltaY);
+    await page.waitForTimeout(WHEEL_INTERVAL_MS);
+  }
 }
 
 for (const viewport of [{ width: 375, height: 812, phone: true }, { width: 390, height: 844, phone: true }, { width: 1280, height: 800, phone: false }]) {
-  test(`terminal ${viewport.width}px : en-tête sur une ligne, défilement d'un agent plein écran et du texte`, async ({ browser }) => {
+  test(`terminal ${viewport.width}px: single-line header, scrolling of a fullscreen agent and of text`, async ({ browser }) => {
     const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: viewport.width, height: viewport.height }, isMobile: viewport.phone, hasTouch: viewport.phone, locale: "fr-FR" });
     await noyau.login(context);
     const page = await context.newPage();
     const scrollUp = () => viewport.phone ? swipe(context, page, 300) : wheel(page, -200);
     try {
-      // Agent plein écran avec souris (Claude Code) : la molette ou le doigt doivent lui parvenir.
+      // Fullscreen agent with mouse (Claude Code): the wheel or finger must reach it.
       await openTerminal(page, ids.fullscreen, viewport.phone);
-      await page.waitForTimeout(600);
+      await page.waitForTimeout(HEADER_SETTLE_MS);
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/terminal-${viewport.width}.png` });
       const layout = await headerLayout(page);
-      expect(layout.span, `barre du haut sur une seule ligne : ${layout.items}`).toBeLessThan(52);
+      expect(layout.span, `top bar on a single line: ${layout.items}`).toBeLessThan(52);
       expect(layout.right).toBeLessThanOrEqual(layout.width + 1);
       expect(layout.pageOverflow).toBeLessThanOrEqual(0);
+      expect(await auditUi(page, { scope: ".terminal-toolbar", touchMin: viewport.phone ? 40 : 24 }), "top bar audit").toEqual([]);
       expect(await agentPosition(page)).toBe(0);
       await scrollUp();
       await expect.poll(() => agentPosition(page), { timeout: 10_000, message: "l'agent plein écran doit défiler" }).toBeGreaterThan(0);
@@ -101,9 +119,9 @@ for (const viewport of [{ width: 375, height: 812, phone: true }, { width: 390, 
       await expect.poll(() => agentPosition(page), { timeout: 10_000 }).toBe(0);
       await expect(page.getByRole("button", { name: "Revenir en bas" })).toHaveCount(0);
 
-      // Sortie texte : l'historique tmux (copy-mode) défile, puis on revient en bas.
+      // Text output: the tmux history (copy-mode) scrolls, then we return to the bottom.
       await openTerminal(page, ids.text, viewport.phone);
-      await page.waitForTimeout(600);
+      await page.waitForTimeout(TERMINAL_OUTPUT_WAIT_MS);
       expect(await historyPosition(ids.text)).toBe(0);
       const before = await page.locator(".xterm-rows").innerText();
       await scrollUp();

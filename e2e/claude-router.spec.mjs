@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
-test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr")); });
+import { seedStorage } from "./helpers/storage.mjs";
+test.beforeEach(async ({ page }) => {
+  await seedStorage(page);
+});
 test("OpenRouter account: key sent once, never shown, editable without retyping it", async ({ page }) => {
   await page.goto("/e2e/claude-router.html");
   await page.getByRole("button", { name: "Ajouter OpenRouter ou une API compatible" }).click();

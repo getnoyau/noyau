@@ -7,15 +7,14 @@ import https from "node:https";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { authenticatePluginRequest, createPluginApiTokens, pluginLoopbackHeaders, pluginRouteAllowed } from "../server/plugin-api-token.js";
-import { assertPinnedHead, checkoutPinnedCommit } from "../server/plugin-package.js";
-import { REGISTRY_PUBLIC_KEY } from "../server/plugin-registry-key.js";
-import { fetchRegistryIndex, OFFICIAL_SOURCE, registryRelease, stageRegistryPlugin, verifyRegistryIndex } from "../server/plugin-registry.js";
-import { NOYAU_CALLS, PluginService } from "../server/plugin-service.js";
-import { pinnedHttpsRequest } from "../server/public-url-fetch.js";
+import { authenticatePluginRequest, createPluginApiTokens, pluginLoopbackHeaders, pluginRouteAllowed } from "../apps/server/plugins/api-token.js";
+import { assertPinnedHead, checkoutPinnedCommit } from "../apps/server/plugins/package.js";
+import { fetchRegistryIndex, OFFICIAL_SOURCE, REGISTRY_PUBLIC_KEY, registryRelease, stageRegistryPlugin, verifyRegistryIndex } from "../apps/server/plugins/registry.js";
+import { NOYAU_CALLS, PluginService } from "../apps/server/plugins/service.js";
+import { pinnedHttpsRequest } from "../apps/server/public-url-fetch.js";
 
 const repoPlugins = path.resolve(import.meta.dirname, "..", "plugins");
-const example = path.resolve(import.meta.dirname, "..", "plugin-examples", "hello");
+const example = path.resolve(import.meta.dirname, "..", "examples", "plugins", "hello");
 
 async function tempDir(t, prefix) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
@@ -40,7 +39,7 @@ test("plugin token: every ctx.noyau route is allowed, sensitive routes never are
   const tokens = createPluginApiTokens();
   for (const [method, apiPath] of SENSITIVE) {
     assert.equal(pluginRouteAllowed(method, apiPath), false, `${method} ${apiPath}`);
-    assert.throws(() => tokens.issue({ pluginId: "hello", profileId: "lea", method, path: apiPath }), /Route refusée/);
+    assert.throws(() => tokens.issue({ pluginId: "hello", profileId: "lea", method, path: apiPath }), /Route not allowed/);
   }
 });
 
@@ -115,7 +114,7 @@ test("ctx.fetch: a resolver that changes its answer cannot rebind the request", 
   assert.equal((await service.hostCall("fetch", { url: "https://api.orbit.test/x" }, context)).status, 200);
   assert.equal(lookups, 1);
   assert.deepEqual(sent.map(({ address }) => address), ["93.184.216.34"]);
-  await assert.rejects(service.hostCall("fetch", { url: "https://api.orbit.test/x" }, context), /adresse privée/);
+  await assert.rejects(service.hostCall("fetch", { url: "https://api.orbit.test/x" }, context), /private address/);
   assert.equal(sent.length, 1);
 });
 
@@ -143,7 +142,7 @@ test("ctx.fetch: redirects are re-checked per hop, capped at 5, credentials drop
   assert.equal(ok.sent[1].headers.authorization, "Bearer k");
   assert.equal(ok.sent[2].headers.authorization, undefined);
   const loop = await fetchService(t, { granted: ["network:*.orbit.test"], lookup: async () => [{ address: "93.184.216.34" }], responses: Array.from({ length: 10 }, () => hop("/again")) });
-  await assert.rejects(loop.service.hostCall("fetch", { url: "https://api.orbit.test/a" }, loop.context), /Trop de redirections/);
+  await assert.rejects(loop.service.hostCall("fetch", { url: "https://api.orbit.test/a" }, loop.context), /Too many redirects/);
   assert.equal(loop.sent.length, 6);
 });
 
@@ -158,7 +157,7 @@ test("pinnedHttpsRequest: the socket goes to the pinned address, never to DNS", 
   // .invalid never resolves: a reply proves the connection used the pinned address.
   const response = await pinnedHttpsRequest(`https://rebind.invalid:${server.address().port}/`, { address: "127.0.0.1", ca });
   assert.equal(await response.text(), `pinned rebind.invalid:${server.address().port}`);
-  await assert.rejects(pinnedHttpsRequest("https://rebind.invalid/", { address: "not-an-ip" }), /épinglée/);
+  await assert.rejects(pinnedHttpsRequest("https://rebind.invalid/", { address: "not-an-ip" }), /Invalid pinned address/);
 });
 
 // --- 3. Registry: Ed25519 signature and commit pin ---
@@ -175,12 +174,12 @@ test("registry: the embedded key is Ed25519 and refuses an index signed by any o
   assert.equal(crypto.createPublicKey(REGISTRY_PUBLIC_KEY).asymmetricKeyType, "ed25519");
   const { privateKey } = crypto.generateKeyPairSync("ed25519");
   const { index, signature } = signedIndex(INDEX, privateKey);
-  assert.throws(() => verifyRegistryIndex(index, signature), /Signature/);
-  assert.throws(() => verifyRegistryIndex(index, signature, { publicKey: null }), /non configurée/);
+  assert.throws(() => verifyRegistryIndex(index, signature), /signature/i);
+  assert.throws(() => verifyRegistryIndex(index, signature, { publicKey: null }), /not configured/);
 });
 
 test("registry: only getnoyau sources may use the reserved noyau- prefix", async () => {
-  const { validateManifest } = await import("../shared/plugin-manifest.js");
+  const { validateManifest } = await import("../packages/shared/plugin-manifest.js");
   const manifest = { manifestVersion: 1, id: "noyau-budget", name: "Budget", version: "1.0.0", author: { name: "Noyau" }, license: "AGPL-3.0-only", noyau: ">=0.1.0", contributes: {} };
   assert.equal(validateManifest(manifest).ok, false);
   assert.equal(validateManifest(manifest, { official: true }).ok, true);
@@ -194,9 +193,9 @@ test("registry: fetch refuses redirects, errors and oversized answers", async ()
   const got = await fetchRegistryIndex({ url: "https://example.test/index.json", fetchImpl: async (url, init) => { seen.push([url, init.redirect]); return ok(url.endsWith(".sig") ? "c2ln" : "{}"); } });
   assert.deepEqual(seen, [["https://example.test/index.json", "error"], ["https://example.test/index.json.sig", "error"]]);
   assert.equal(got.signature, "c2ln");
-  await assert.rejects(fetchRegistryIndex({ fetchImpl: async () => ({ ok: false, status: 404 }) }), /indisponible/);
+  await assert.rejects(fetchRegistryIndex({ fetchImpl: async () => ({ ok: false, status: 404 }) }), /unavailable/);
   await assert.rejects(fetchRegistryIndex({ fetchImpl: async () => { throw new Error("offline"); } }), /injoignable/);
-  await assert.rejects(fetchRegistryIndex({ fetchImpl: async () => ok(Buffer.alloc(6 * 1024 * 1024)) }), /trop grande/);
+  await assert.rejects(fetchRegistryIndex({ fetchImpl: async () => ok(Buffer.alloc(6 * 1024 * 1024)) }), /too large/);
 });
 
 test("registry: bad signature, other key, or edited index is refused", () => {
@@ -205,10 +204,10 @@ test("registry: bad signature, other key, or edited index is refused", () => {
   const pem = publicKey.export({ type: "spki", format: "pem" });
   const { index, signature } = signedIndex(INDEX, privateKey);
   assert.deepEqual(verifyRegistryIndex(index, signature, { publicKey: pem }), INDEX);
-  assert.throws(() => verifyRegistryIndex(index, signedIndex(INDEX, other.privateKey).signature, { publicKey: pem }), /Signature du registre invalide/);
+  assert.throws(() => verifyRegistryIndex(index, signedIndex(INDEX, other.privateKey).signature, { publicKey: pem }), /Invalid registry signature/);
   const edited = Buffer.from(index.toString().replace(COMMIT, "b".repeat(40)));
-  assert.throws(() => verifyRegistryIndex(edited, signature, { publicKey: pem }), /Signature du registre invalide/);
-  assert.throws(() => verifyRegistryIndex(index, "", { publicKey: pem }), /Signature du registre invalide/);
+  assert.throws(() => verifyRegistryIndex(edited, signature, { publicKey: pem }), /Invalid registry signature/);
+  assert.throws(() => verifyRegistryIndex(index, "", { publicKey: pem }), /Invalid registry signature/);
   const rsa = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 }).publicKey;
   assert.throws(() => verifyRegistryIndex(index, signature, { publicKey: rsa }), /Ed25519/);
 });
@@ -216,10 +215,10 @@ test("registry: bad signature, other key, or edited index is refused", () => {
 test("registry: entries without a full commit hash are refused", () => {
   const entry = (source) => ({ plugins: { hello: { versions: [{ version: "1.0.0", source }] } } });
   assert.equal(registryRelease(INDEX, "hello").commit, COMMIT);
-  assert.throws(() => registryRelease(entry({ git: "https://github.com/noyau/hello.git" }), "hello"), /commit épinglé/);
-  assert.throws(() => registryRelease(entry({ git: "https://github.com/noyau/hello.git", commit: "main" }), "hello"), /commit épinglé/);
-  assert.throws(() => registryRelease(entry({ git: "https://github.com/noyau/hello.git", commit: "abc1234" }), "hello"), /commit épinglé/);
-  assert.throws(() => registryRelease(entry({ git: "git://github.com/noyau/hello.git", commit: COMMIT }), "hello"), /Source Git/);
+  assert.throws(() => registryRelease(entry({ git: "https://github.com/noyau/hello.git" }), "hello"), /pinned commit/);
+  assert.throws(() => registryRelease(entry({ git: "https://github.com/noyau/hello.git", commit: "main" }), "hello"), /pinned commit/);
+  assert.throws(() => registryRelease(entry({ git: "https://github.com/noyau/hello.git", commit: "abc1234" }), "hello"), /pinned commit/);
+  assert.throws(() => registryRelease(entry({ git: "git://github.com/noyau/hello.git", commit: COMMIT }), "hello"), /Git source/);
   assert.throws(() => registryRelease(INDEX, "hello", "9.9.9"), /Version absente/);
   assert.throws(() => registryRelease(INDEX, "__proto__"), /absent du registre/);
 });
@@ -235,7 +234,7 @@ test("registry: install stages exactly the pinned commit and checks the manifest
   assert.equal(staged.registry.verified, true);
   await assert.rejects(stageRegistryPlugin({ ...signed, id: "hello" }, staging, { publicKey, stage: stage({ id: "hello", version: "1.0.1" }) }), /ne correspond pas/);
   await assert.rejects(fs.access(path.join(staging, "pkg")));
-  await assert.rejects(stageRegistryPlugin({ ...signed, signature: signedIndex(INDEX, crypto.generateKeyPairSync("ed25519").privateKey).signature, id: "hello" }, staging, { publicKey, stage: stage({ id: "hello", version: "1.0.0" }) }), /Signature/);
+  await assert.rejects(stageRegistryPlugin({ ...signed, signature: signedIndex(INDEX, crypto.generateKeyPairSync("ed25519").privateKey).signature, id: "hello" }, staging, { publicKey, stage: stage({ id: "hello", version: "1.0.0" }) }), /signature/i);
   assert.equal(asked.length, 2);
 });
 
@@ -260,8 +259,8 @@ test("registry: checkout refuses a wrong commit and a HEAD that differs from the
   await assert.rejects(fs.access(path.join(pinned, ".git")));
 
   await assert.rejects(checkoutPinnedCommit(url, "0".repeat(40), path.join(root, "missing"), options));
-  await assert.rejects(checkoutPinnedCommit(url, "main", path.join(root, "branch"), options), /Commit épinglé invalide/);
-  await assert.rejects(checkoutPinnedCommit(url, first.slice(0, 12), path.join(root, "short"), options), /Commit épinglé invalide/);
+  await assert.rejects(checkoutPinnedCommit(url, "main", path.join(root, "branch"), options), /Invalid pinned commit/);
+  await assert.rejects(checkoutPinnedCommit(url, first.slice(0, 12), path.join(root, "short"), options), /Invalid pinned commit/);
   assert.equal(await assertPinnedHead(repo, second), second);
   await assert.rejects(assertPinnedHead(repo, first), /Commit inattendu/);
 });

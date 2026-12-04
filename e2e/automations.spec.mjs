@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { shotPath } from "./helpers/shots.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr"));
+  await seedStorage(page);
   await page.goto("/e2e/automations.html");
   await expect(page.getByText("Revue des PR du matin")).toBeVisible();
 });
@@ -87,11 +89,11 @@ for (const [w, h] of [[1280, 860], [390, 844]]) for (const theme of ["dark", "li
   await page.getByRole("button", { name: "Nouvelle automatisation" }).click();
   const dialog = page.locator(".nyt-modal");
   await expect(dialog.locator(".nyt-next li")).toHaveCount(3);
-  await page.screenshot({ path: `.data/e2e-results/automation-editor-${w}-${theme}.png` });
+  await page.screenshot({ path: shotPath(`automation-editor-${w}-${theme}.png`) });
   const a = await auditUi(page, { scope: ".nyt-modal", touchMin: w < 760 ? 40 : 36 });
   await dialog.getByRole("radio", { name: /Sur appel d'un service/ }).click();
   await dialog.getByText("Options avancées").click();
-  await page.screenshot({ path: `.data/e2e-results/automation-editor-${w}-${theme}-webhook.png`, fullPage: true });
+  await page.screenshot({ path: shotPath(`automation-editor-${w}-${theme}-webhook.png`), fullPage: true });
   const b = await auditUi(page, { scope: ".nyt-modal", touchMin: w < 760 ? 40 : 36 });
   expect([...a, ...b]).toEqual([]);
 });

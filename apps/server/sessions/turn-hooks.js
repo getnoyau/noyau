@@ -1,0 +1,207 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import path from "node:path";
+import { agentAlertBody, agentAlertTitle } from "../../../packages/shared/agent-alerts.js";
+import { claudeNeedsAttention } from "../agent-notification.js";
+import { logEvent } from "../observability.js";
+import { realInside } from "../real-path.js";
+import { accountOverlay } from "../sandbox.js";
+import { validSessionId } from "../tmux.js";
+import { lastClaudeMessage } from "../usage.js";
+import { assistantLabel, usableRecap } from "./assistants.js";
+
+const NOTIFICATION_BODY_CHARS = 220;
+const CLAUDE_ACCOUNT_IN_PATH = /\/claude-accounts\/(claude-[a-f0-9]{24})\//;
+
+// Account of a Claude transcript from its folder: accounts/<id>/projects/... or ~/.claude (primary profile).
+export function claudeAccountOfPath(file) {
+  const match = String(file || "").match(CLAUDE_ACCOUNT_IN_PATH);
+  return match ? match[1] : null;
+}
+
+function sessionUrl(sessionId, profileId, { reply = false } = {}) {
+  const replyParam = reply ? "&reply=1" : "";
+  return `/?session=${encodeURIComponent(sessionId)}${replyParam}&profile=${encodeURIComponent(profileId)}`;
+}
+
+function turnKinds(source, event) {
+  const completion = (source === "codex" && event.type === "agent-turn-complete") || (source === "claude" && event.hook_event_name === "Stop");
+  const attention = source === "claude" && claudeNeedsAttention(event);
+  const idleNotice = source === "claude" && event.hook_event_name === "Notification" && event.notification_type === "idle_prompt";
+  return { completion, attention, idleNotice };
+}
+
+// Engine hooks (Claude Stop/Notification, Codex turn-complete) report a turn: update the agent, follow up, and notify.
+export class TurnHooks {
+  constructor(deps) {
+    this.deps = deps;
+  }
+
+  // An agent may not name any server file as its conversation: only one under its Claude account's folder.
+  trustedEvent(request, sessionId, event) {
+    const { claudeAccounts, sandboxAccounts, store, tmux } = this.deps;
+    if (request.masterAuthenticated || !event.transcript_path) return event;
+    const own = store.get(sessionId);
+    let accountDir = null;
+    if (own?.claudeAccountId) {
+      try {
+        accountDir = claudeAccounts.configFor(own.claudeAccountId);
+      } catch {
+        accountDir = null;
+      }
+    }
+    const file = path.resolve(String(event.transcript_path));
+    const projectsDir = `${path.resolve(accountDir || "")}${path.sep}projects${path.sep}`;
+    if (!accountDir || !file.startsWith(projectsDir) || !file.endsWith(".jsonl")) return { ...event, transcript_path: undefined };
+    // A member's agent writes into its private copy of the account: read it there, never through a link it planted.
+    if (own.profileId && tmux.sandbox?.applies(own.profileId)) {
+      const copy = accountOverlay(sandboxAccounts(own.profileId), accountDir);
+      const mapped = path.join(copy, path.relative(path.resolve(accountDir), file));
+      return { ...event, transcript_path: realInside(mapped, copy) ? mapped : undefined, reportedTranscript: file };
+    }
+    return event;
+  }
+
+  // Why this report is ignored, or null when it belongs to the agent's current engine, session and account.
+  ignoredReason(source, event, existing) {
+    if (!existing) return "unmanaged-session";
+    if (source !== existing.assistant && !(source === "claude" && existing.assistant === "claude-design")) return "previous-provider";
+    if (source === "claude" && existing.accountSessionGuard && event.session_id !== existing.agentSessionId) return "previous-session";
+    // During a switch the old Claude still reports its account's thread when it stops: keeping it froze
+    // the conversation on the old file and made the agent look limited.
+    const reported = event.reportedTranscript || event.transcript_path;
+    const staleAccount = source === "claude" && event.transcript_path && existing.claudeAccountId !== undefined && claudeAccountOfPath(reported) !== (existing.claudeAccountId || null);
+    return staleAccount ? "previous-account" : null;
+  }
+
+  async recordTurn(sessionId, source, event, existing, kinds) {
+    const { completion, attention, idleNotice } = kinds;
+    const now = new Date().toISOString();
+    let agentState = existing.agentState;
+    if (completion || idleNotice) agentState = "available";
+    else if (attention) agentState = "waiting";
+    const sameClaudeSession = event.session_id && (!existing.agentSessionId || event.session_id === existing.agentSessionId);
+    const metadata = {
+      ...existing,
+      threadId: source === "codex" ? event["thread-id"] || existing.threadId : existing.threadId,
+      transcriptPath: source === "claude" ? event.transcript_path || existing.transcriptPath : existing.transcriptPath,
+      agentSessionId: source === "claude" ? event.session_id || existing.agentSessionId : existing.agentSessionId,
+      agentState,
+      agentStateUpdatedAt: completion || attention || idleNotice ? now : existing.agentStateUpdatedAt,
+      ...(source === "claude" && completion && sameClaudeSession ? { lastClaudeTurnCompletedAt: now } : {}),
+    };
+    await this.deps.store.set(sessionId, metadata);
+    return metadata;
+  }
+
+  // Memory checkpoint, task follow-up and project scripts once a turn ends; none of them delays the reply.
+  async afterCompletion(sessionId, source, metadata, lastMessage) {
+    const { agentMemory, projectSetup, promptTriage, store } = this.deps;
+    if (lastMessage) {
+      await agentMemory.checkpoint(sessionId, { assistant: source, text: lastMessage }).catch((error) => logEvent("warn", "agent_checkpoint_failed", { sessionId, message: error.message }));
+    }
+    void promptTriage.settleTurnTodos(sessionId, store.get(sessionId) || metadata, lastMessage).catch((error) => logEvent("warn", "agent_turn_todos_failed", { sessionId, message: error.message }));
+    void projectSetup.onSettle(sessionId, store.get(sessionId) || metadata).catch((error) => logEvent("warn", "agent_turn_scripts_failed", { sessionId, message: error.message }));
+  }
+
+  alertPayload(source, event, metadata, kinds) {
+    const projectName = metadata.projectId ? this.deps.projects.get(metadata.projectId)?.name : null;
+    const title = agentAlertTitle(projectName, metadata.name);
+    if (kinds.attention) {
+      return {
+        title,
+        body: agentAlertBody("waiting", metadata.name),
+        kind: "waiting",
+        tag: `claude-${event.session_id || "attention"}-${event.notification_type || "notification"}`,
+      };
+    }
+    if (kinds.completion) {
+      return {
+        title,
+        body: agentAlertBody("done", metadata.name),
+        kind: "done",
+        tag: `${source}-${event["thread-id"] || event.session_id || "complete"}`,
+      };
+    }
+    return null;
+  }
+
+  // The engine switch waited for this turn to end: the agent moves to its new engine in place (same name, same project).
+  async finishMigration(sessionId, lastMessage) {
+    const { migrations, primaryProfileId, sessionHandover, store } = this.deps;
+    const migration = migrations.get(sessionId);
+    clearTimeout(migration.timer);
+    const sourceSession = store.get(sessionId);
+    if (!sourceSession) return null;
+    try {
+      // Quota ran out midway: start again from the conversation history instead of cancelling the switch.
+      const recap = usableRecap(lastMessage);
+      const prompt = recap
+        ? `You are taking over from another agent. Use this summary as context, verify the state of the repository before making changes, and wait for the user's next request.\n\nHANDOVER SUMMARY:\n${recap}`
+        : (await sessionHandover.prompt({ session: sourceSession, metadata: sourceSession, target: migration.target })).prompt;
+      const target = await sessionHandover.spawn({
+        sessionId,
+        session: sourceSession,
+        metadata: sourceSession,
+        target: migration.target,
+        claudeAccountId: migration.claudeAccountId,
+        prompt,
+        replace: true,
+      });
+      migrations.delete(sessionId);
+      const label = assistantLabel(migration.target);
+      const profileId = sourceSession.profileId || primaryProfileId;
+      return {
+        title: `Context handed over to ${label}`,
+        body: `${sourceSession.name} continue avec ${label}${recap ? "" : " · repris depuis l'historique"}.`,
+        tag: `migration-${target.id}`,
+        url: sessionUrl(target.id, profileId),
+        replyUrl: sessionUrl(target.id, profileId, { reply: true }),
+      };
+    } catch (error) {
+      migrations.delete(sessionId);
+      await store.set(sessionId, { ...store.get(sessionId), migrationState: "failed", migrationError: error.message });
+      throw error;
+    }
+  }
+
+  // An open screen on this agent needs no alert; otherwise only the device in use rings.
+  async deliver(payload, sessionId, metadata) {
+    const { activeDevice, notificationIcon, primaryProfileId, push, recordNotification, watchingSession } = this.deps;
+    const profileId = metadata.profileId || primaryProfileId;
+    payload.body = String(payload.body).replace(/\s+/g, " ").trim().slice(0, NOTIFICATION_BODY_CHARS);
+    payload.icon ||= await notificationIcon(sessionId);
+    payload.sessionId = sessionId;
+    payload.url ||= sessionUrl(sessionId, profileId);
+    payload.replyUrl ||= sessionUrl(sessionId, profileId, { reply: true });
+    payload.actions = [{ action: "reply", title: "Reply" }];
+    if (watchingSession(profileId, sessionId)) return 0;
+    // Push tags group OS alerts; they must not suppress distinct entries in the in-app feed.
+    await recordNotification(profileId, { kind: "agent", title: payload.title, body: payload.body, url: payload.url }).catch(() => {});
+    return push.send(payload, profileId, activeDevice(profileId));
+  }
+
+  // Returns the HTTP status and body for one hook report.
+  async handle(request) {
+    const { migrations, schedulePermissionRestart, store } = this.deps;
+    const { source, sessionId } = request.body || {};
+    const event = this.trustedEvent(request, sessionId, request.body?.event || {});
+    const kinds = turnKinds(source, event);
+    const existing = sessionId && validSessionId(sessionId) ? store.get(sessionId) : null;
+    const ignored = this.ignoredReason(source, event, existing);
+    if (ignored) return { status: 202, body: { sent: false, reason: ignored } };
+    const metadata = await this.recordTurn(sessionId, source, event, existing, kinds);
+    const migrationPending = kinds.completion && migrations.has(sessionId);
+    const permissionRestart = kinds.completion && metadata.permissionRestartPending && !migrationPending
+      ? { id: sessionId, assistant: metadata.assistant, cwd: metadata.cwd, threadId: source === "codex" ? metadata.threadId : metadata.agentSessionId }
+      : null;
+    const lastMessage = source === "claude"
+      ? event.last_assistant_message || await lastClaudeMessage(event.transcript_path)
+      : event["last-assistant-message"] || "";
+    if (kinds.completion) await this.afterCompletion(sessionId, source, metadata, lastMessage);
+    let payload = this.alertPayload(source, event, metadata, kinds);
+    if (!payload) return { status: 202, body: { sent: false } };
+    if (kinds.completion && migrations.has(sessionId)) payload = (await this.finishMigration(sessionId, lastMessage)) || payload;
+    const devices = await this.deliver(payload, sessionId, metadata);
+    return { status: 200, body: { sent: true, devices }, after: permissionRestart?.threadId ? () => schedulePermissionRestart(sessionId, permissionRestart) : null };
+  }
+}

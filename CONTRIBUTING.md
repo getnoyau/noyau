@@ -52,7 +52,7 @@ Runtime data lives in `.data/` and is never committed. Environment variables are
 |---|---|
 | `npm test` | Always. Unit tests run in an isolated temporary folder; `npm test -- server/foo.test.js` runs one file |
 | `node scripts/i18n-check.mjs` | When you add or change interface text |
-| `npm run build` | When you touch `src/` |
+| `npm run build` | When you touch `apps/web/src/` |
 | `npx playwright test e2e/<name>.spec.mjs` | When you change the interface; run the specs close to your change |
 
 CI runs the same checks on Linux and macOS for every pull request.
@@ -61,21 +61,22 @@ CI runs the same checks on Linux and macOS for every pull request.
 
 | Folder | Content |
 |---|---|
-| `server/` | Express + WebSocket API and services, with `*.test.js` next to each service |
-| `shared/` | Pure logic shared by client and server |
-| `src/` | React interface (Vite); translations in `src/locales/`; demo data in `src/demo/` |
-| `bin/` | The `noyau` CLI |
+| `apps/server/` | Express + WebSocket API and services, with `*.test.js` next to each service |
+| `packages/shared/` | Pure logic shared by client and server |
+| `apps/web/src/` | React interface (Vite); translations in `apps/web/src/locales/`; demo data in `apps/web/src/demo/` |
+| `apps/server/bin/` | The `noyau` CLI |
 | `plugins/`, `packages/plugin-sdk/` | Built-in plugins and the plugin SDK |
 | `scripts/` | Agent command-line tools, installers and builds |
-| `android/`, `ios/`, `desktop/` | Mobile and desktop apps |
-| `packaging/` | Homebrew, Winget and AUR packages |
+| `apps/mobile/android/`, `apps/mobile/ios/`, `apps/desktop/` | Mobile and desktop apps |
+| `infra/packaging/` | Homebrew, Winget and AUR packages |
 | `e2e/`, `test/` | Browser and cross-cutting tests |
 
 ## Code conventions
 
+- Follow [docs/code-conventions.md](docs/code-conventions.md) (naming, units, structure, no dead code).
 - Code, comments, commit messages and PR text are in English.
 - Match the style of the surrounding code; there is no formatter to argue with.
-- Prefer new small files over growing `server/index.js` or `src/main.jsx`.
+- Prefer new small files over growing `apps/server/index.js` or `apps/web/src/main.jsx`.
 - Comments explain a non-obvious *why*, in one line.
 - New source files start with `// SPDX-License-Identifier: AGPL-3.0-only` (`/* … */` in CSS, `#` in shell).
 - Add or update tests for behaviour you change: `node:test` next to the service, Playwright specs in `e2e/` for the interface. Tests that create temporary folders delete them.
@@ -86,7 +87,7 @@ CI runs the same checks on Linux and macOS for every pull request.
 
 - Follow the [UI guidelines](docs/ui-guidelines.md): design tokens only, light and dark themes, desktop and phone.
 - Run the layout audit in your Playwright spec: `expect(await auditUi(page, { scope: ".your-view" })).toEqual([])` (from `e2e/ui-audit.mjs`).
-- Interface strings are written in French in the code, wrapped in `tr("…")`, with translations in `src/locales/en.json`, `es.json` and `de.json`. `node scripts/i18n-check.mjs` lists what is missing. If you can't translate one language, say so in the PR and we'll help.
+- Interface strings are written in English in the code, wrapped in `tr("…")` (`trCount`/`trPlural` for plurals), with translations in `apps/web/src/locales/fr.json`, `es.json` and `de.json`; a missing translation falls back to the English text. When one English text needs two translations, add a lowercase context after `|` (`tr("Open|feminine")`); it is never shown. `node scripts/i18n-check.mjs` lists what is missing. If you can't translate one language, say so in the PR and we'll help.
 - Screenshots use the demo mode (`?demo=1`) so they show no personal data.
 
 ## Commits and pull requests

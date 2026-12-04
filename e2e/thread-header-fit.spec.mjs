@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { waitForAnimations } from "./helpers/settle.mjs";
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
+import { shotPath } from "./helpers/shots.mjs";
 
-// En-tête du fil au bureau : les actions ne recouvrent jamais le nom ; ce qui ne tient pas passe dans « ••• ».
+// Thread header on desktop: actions never cover the name; what does not fit goes into "•••".
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
 
 async function boot(page, width, theme = "noyau") {
   await page.setViewportSize({ width, height: 800 });
-  await page.addInitScript((theme) => { localStorage.setItem("noyau:lang", "fr"); localStorage.setItem("noyau:demo", "1"); localStorage.setItem("noyau:demo-theme", theme); }, theme);
+  await seedStorage(page, { demo: true, demoTheme: theme });
   await page.goto("/?demo=1&session=demo-atlas-checkout");
   await page.locator(".terminal-toolbar .terminal-actions").waitFor();
-  await page.waitForTimeout(400);
+  await waitForAnimations(page);
 }
 
-// Contrôles visibles de l'en-tête qui chevauchent le nom, ou qui sortent de la barre.
+// Visible header controls that overlap the name or overflow the bar.
 function overlaps(page) {
   return page.evaluate(() => {
     const bar = document.querySelector(".terminal-toolbar");
@@ -32,7 +35,7 @@ function overlaps(page) {
   });
 }
 
-// Gabarit commun : même hauteur pour toutes les actions, rangée calée au bord droit, avatar présent.
+// Common layout: same height for all actions, row aligned to the right edge, avatar present.
 function layout(page) {
   return page.evaluate(() => {
     const bar = document.querySelector(".terminal-toolbar").getBoundingClientRect();
@@ -43,7 +46,7 @@ function layout(page) {
 }
 
 for (const width of [768, 820, 1024, 1280, 1440, 1920]) for (const theme of ["noyau", "light"]) {
-  test(`en-tête du fil à ${width}px (${theme}) : rien sur le nom, rien hors cadre, même gabarit`, async ({ page }) => {
+  test(`thread header at ${width}px (${theme}): nothing over the name, nothing out of frame, same layout`, async ({ page }) => {
     await boot(page, width, theme);
     expect(await overlaps(page)).toEqual([]);
     const box = await layout(page);
@@ -51,12 +54,12 @@ for (const width of [768, 820, 1024, 1280, 1440, 1920]) for (const theme of ["no
     expect(box.gap).toBeLessThanOrEqual(24);
     expect(box.count).toBeLessThanOrEqual(6);
     expect(box.avatar).toBe(true);
-    if (theme === "noyau" && [1024, 1440].includes(width)) await page.locator(".terminal-toolbar").screenshot({ path: `.data/captures/entete-fil-${width}.png` });
+    if (theme === "noyau" && [1024, 1440].includes(width)) await page.locator(".terminal-toolbar").screenshot({ path: shotPath(`entete-fil-${width}.png`) });
   });
 }
 
 for (const width of [1024, 1920]) {
-  test(`menu « ••• » à ${width}px : ancré sous le bouton, dans l'écran, avec Échanges et Carte`, async ({ page }) => {
+  test(`"•••" menu at ${width}px: anchored under the button, on screen, with Échanges and Carte`, async ({ page }) => {
     await boot(page, width);
     await expect(page.locator(".terminal-actions").getByRole("button", { name: "Échanges entre agents" })).toHaveCount(0);
     const trigger = page.locator(".terminal-actions").getByRole("button", { name: "Actions de l’agent" });
@@ -76,11 +79,11 @@ for (const width of [1024, 1920]) {
   });
 }
 
-// « Navigateur intégré » vit dans « ••• » : l'en-tête garde 6 actions au plus, le menu ouvre l'aperçu.
+// "Navigateur intégré" lives in "•••": the header keeps at most 6 actions, the menu opens the preview.
 for (const width of [1280, 390]) for (const theme of ["noyau", "light"]) {
-  test(`navigateur intégré depuis « ••• » à ${width}px (${theme})`, async ({ page }) => {
+  test(`built-in browser from "•••" at ${width}px (${theme})`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
-    await page.addInitScript((theme) => { localStorage.setItem("noyau:lang", "fr"); localStorage.setItem("noyau:demo", "1"); localStorage.setItem("noyau:demo-theme", theme); }, theme);
+    await seedStorage(page, { demo: true, demoTheme: theme });
     await page.goto("/?demo=1&session=demo-atlas-checkout");
     const toolbar = page.locator(".terminal-toolbar");
     await expect(toolbar.getByRole("button", { name: "Navigateur intégré" })).toHaveCount(0);

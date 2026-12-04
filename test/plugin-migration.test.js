@@ -7,14 +7,14 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import express from "express";
-import { legacyPluginRoutes } from "../server/plugin-routes.js";
-import { stagePackage } from "../server/plugin-package.js";
-import { PluginService } from "../server/plugin-service.js";
+import { legacyPluginRoutes } from "../apps/server/plugins/routes.js";
+import { stagePackage } from "../apps/server/plugins/package.js";
+import { PluginService } from "../apps/server/plugins/service.js";
 // Built at run time so the public export scan does not mistake these fake keys for real ones.
 const PEM_BEGIN = ["-----BEGIN", "PRIVATE KEY-----"].join(" ");
 const PEM_END = ["-----END", "PRIVATE KEY-----"].join(" ");
 
-const example = path.resolve(import.meta.dirname, "..", "plugin-examples", "hello");
+const example = path.resolve(import.meta.dirname, "..", "examples", "plugins", "hello");
 const admin = { admin: true }, member = { admin: false };
 
 async function tempDir(t, prefix) {

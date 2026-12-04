@@ -56,7 +56,7 @@ test.afterAll(async () => {
   if (source) await fs.rm(source, { recursive: true, force: true });
 });
 
-test("une page en iframe affiche ses images, ouvre ses liens, partage, exporte et programme ses rappels", async ({ browser }) => {
+test("an iframe page shows its images, opens its links, shares, exports and schedules its reminders", async ({ browser }) => {
   const context = await browser.newContext({ ignoreHTTPSErrors: true, acceptDownloads: true });
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: noyau.url });
   // No system share sheet in the test browser: the bridge falls back to the clipboard.

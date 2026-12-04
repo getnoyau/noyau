@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Vrai serveur Noyau isolé (dossier, tmux, jeton et faux CLI temporaires) pour les e2e du terminal.
-// Exige un dist/ construit dans le dépôt : le serveur tourne en NODE_ENV=production.
+// Real isolated Noyau server (temporary folder, tmux, token and fake CLIs) for the terminal e2e.
+// Requires a built dist/ in the repo: the server runs with NODE_ENV=production.
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -28,8 +28,8 @@ function ready(port) {
   });
 }
 
-// ports : [http, https] fixes (plage réservée à l'agent) ; sinon ports libres au hasard.
-// isolateNode : le serveur tourne sur un lien dur de node dans le dossier temporaire, car la détection des moteurs regarde aussi à côté de node (outils npm -g de la machine).
+// ports : fixed [http, https] (range reserved for the agent); otherwise random free ports.
+// isolateNode : the server runs on a hard link of node in the temporary folder, because engine detection also looks next to node (the machine's npm -g tools).
 export async function startIsolatedNoyau({ claudeScript, files = {}, env: extraEnv = {}, ports = null, isolateNode = false }) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-term-"));
   const binary = path.join(directory, "fake-claude");
@@ -45,20 +45,20 @@ export async function startIsolatedNoyau({ claudeScript, files = {}, env: extraE
   const port = ports?.[0] || await freePort();
   let securePort = ports?.[1] || await freePort();
   while (securePort === port) securePort = await freePort();
-  // Aucune variable NOYAU_* héritée : NOYAU_TODO_FILE ferait écrire les tests dans la vraie liste de tâches.
+  // No inherited NOYAU_* variable: NOYAU_TODO_FILE would make the tests write to the real task list.
   const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("NOYAU_")));
   const env = { ...inherited, PATH: `${bin}:/usr/bin:/bin`, HOME: directory, TMUX_TMPDIR: directory, NOYAU_WORKSPACE_ROOT: directory, NOYAU_DATA_DIR: directory, NOYAU_TOKEN: TOKEN, NOYAU_URL: `https://127.0.0.1:${port}`, PORT: String(port), HOST: "127.0.0.1", NOYAU_HTTPS_PORT: String(securePort), CLAUDE_BIN: binary, CODEX_BIN: binary, NODE_ENV: "production", NOYAU_MEMORY_GUARD: "off", NOYAU_STORAGE_MAINTENANCE: "off" };
-  // null retire la variable (ex. CLAUDE_BIN pour une machine sans moteur).
+  // null removes the variable (e.g. CLAUDE_BIN for a machine without an engine).
   for (const [key, value] of Object.entries(extraEnv)) { if (value === null) delete env[key]; else env[key] = value; }
   for (const key of ["TMUX", "TMUX_PANE", "NOYAU_TLS_CERT", "NOYAU_TLS_KEY", "CLAUDE_CONFIG_DIR", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"]) delete env[key];
-  const server = spawn(isolateNode ? nodeBin : process.execPath, ["server/index.js"], { cwd: process.cwd(), env, stdio: ["ignore", "ignore", "pipe"] });
+  const server = spawn(isolateNode ? nodeBin : process.execPath, ["apps/server/index.js"], { cwd: process.cwd(), env, stdio: ["ignore", "ignore", "pipe"] });
   let errors = "";
   server.stderr.on("data", (chunk) => { errors = (errors + chunk).slice(-4000); });
   for (let attempt = 0; attempt < 120 && !(await ready(port)); attempt++) {
-    if (server.exitCode !== null) throw new Error(`Serveur isolé arrêté : ${errors}`);
+    if (server.exitCode !== null) throw new Error(`Isolated server stopped: ${errors}`);
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
-  if (!(await ready(port))) throw new Error(`Serveur isolé injoignable : ${errors}`);
+  if (!(await ready(port))) throw new Error(`Isolated server unreachable: ${errors}`);
   const url = `https://127.0.0.1:${port}`;
   const tmux = async (...args) => (await exec("tmux", args, { env })).stdout;
   return {
@@ -72,10 +72,10 @@ export async function startIsolatedNoyau({ claudeScript, files = {}, env: extraE
         return response.ok;
       }, TOKEN);
       await page.close();
-      if (!ok) throw new Error(`Connexion isolée refusée\n--- serveur isolé ---\n${errors}`);
+      if (!ok) throw new Error(`Isolated login refused\n--- isolated server ---\n${errors}`);
       await context.addInitScript(() => { localStorage.setItem("noyau:lang", "fr"); });
     },
-    // Appel d'API authentifié depuis le navigateur (même origine, même cookie de session que l'interface).
+    // Authenticated API call from the browser (same origin, same session cookie as the UI).
     async api(context, method, route, body) {
       const page = await context.newPage();
       await page.goto(`${url}/version.json`);
@@ -83,7 +83,7 @@ export async function startIsolatedNoyau({ claudeScript, files = {}, env: extraE
         const response = await fetch(route, { method, headers: { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
         if (!response.ok) throw new Error(`${method} ${route} ${response.status}`);
         return response.json();
-      }, { method, route, body }).catch((error) => { throw new Error(`${error.message}\n--- serveur isolé ---\n${errors}`); });
+      }, { method, route, body }).catch((error) => { throw new Error(`${error.message}\n--- isolated server ---\n${errors}`); });
       await page.close();
       return result;
     },

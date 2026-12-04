@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { waitForAnimations } from "./helpers/settle.mjs";
 import { test, expect } from "@playwright/test";
+import { seedDemo } from "./helpers/storage.mjs";
 
-// Vue Notes au téléphone (375 px, mode démo, CSS réelle de l'app) : aucun écran ne doit déborder à droite.
-// NOTES_SHOTS=<dossier> enregistre aussi une capture par écran ; NOTES_SHOTS_TAG, NOTES_SHOTS_THEMES, NOTES_SHOTS_WIDTHS.
+// Notes view on phone (375 px, demo mode, real app CSS): no screen may overflow on the right.
+// NOTES_SHOTS=<folder> also saves a capture per screen; NOTES_SHOTS_TAG, NOTES_SHOTS_THEMES, NOTES_SHOTS_WIDTHS.
 const SHOTS = process.env.NOTES_SHOTS || "";
 const TAG = process.env.NOTES_SHOTS_TAG || "apres";
 const THEMES = SHOTS ? (process.env.NOTES_SHOTS_THEMES || "noyau,light").split(",") : ["noyau"];
@@ -30,10 +32,10 @@ const RISKY = [
 ].join("\n");
 const WIDE_IMAGE = `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="500"><rect width="1600" height="500" fill="#5b6b8c"/><text x="40" y="260" font-size="80" fill="#fff">Image de 1600 px</text></svg>`;
 
-// Défilements horizontaux voulus : tableaux et blocs de code de l'aperçu, onglets de la liste, barre de mise en forme.
+// Intended horizontal scrolls: tables and code blocks of the preview, list tabs, formatting bar.
 const SCROLLERS = ".nyn-markdown pre, .nyn-markdown table, .nyn-rich-doc .tableWrapper, .nyn-scopes, .nyn-toolbar";
 
-// Éléments visibles qui sortent de l'écran ou font défiler à l'horizontale un conteneur qui ne devrait pas (dialogue trop large, barre coupée).
+// Visible elements that leave the screen or make a container scroll horizontally when it should not (dialog too wide, cut-off bar).
 function overflow(allowed) {
   const width = window.innerWidth;
   const scrollWidth = document.scrollingElement.scrollWidth;
@@ -58,15 +60,15 @@ function overflow(allowed) {
 
 for (const theme of THEMES) {
   for (const width of WIDTHS) {
-    test(`Notes au téléphone sans débordement horizontal · ${theme} · ${width} px`, async ({ page }) => {
+    test(`Notes on phone without horizontal overflow · ${theme} · ${width} px`, async ({ page }) => {
       test.setTimeout(120_000);
       const failures = [];
       page.on("dialog", (dialog) => dialog.dismiss());
-      await page.addInitScript((value) => { localStorage.setItem("noyau:demo", "1"); localStorage.setItem("noyau:demo-theme", value); localStorage.setItem("noyau:theme", value); localStorage.setItem("noyau:lang", "fr"); }, theme);
+      await seedDemo(page, { theme });
       await page.setViewportSize({ width, height: 812 });
       await page.goto("/?view=notes");
       await expect(page.locator(".nyn-item").first()).toBeVisible();
-      // Le mode démo répond lui-même aux appels /api/notes* : on sert l'image large et le PDF avant lui.
+      // Demo mode answers /api/notes* calls itself: we serve the wide image and the PDF before it.
       await page.evaluate(([prefix, svg]) => {
         const original = window.fetch;
         window.fetch = (input, init) => {
@@ -76,10 +78,10 @@ for (const theme of THEMES) {
         };
       }, [FILE, WIDE_IMAGE]);
 
-      // Au téléphone, c'est la page qui défile dans l'éditeur (« page »), pas .nyn-editor-scroll.
+      // On phone, the page scrolls in the editor (« page »), not .nyn-editor-scroll.
       const scrollNode = (scroller) => page.locator(scroller === "page" ? "html" : scroller);
       const check = async (name, scroller) => {
-        await page.waitForTimeout(250);
+        await waitForAnimations(page);
         const steps = scroller ? [0, 0.5, 1] : [0];
         for (const [index, step] of steps.entries()) {
           if (scroller) await scrollNode(scroller).evaluate((node, ratio) => { node.scrollTop = (node.scrollHeight - node.clientHeight) * ratio; }, step);
@@ -101,7 +103,7 @@ for (const theme of THEMES) {
       await page.getByRole("textbox", { name: "Titre" }).fill("Cas à risque avec un titre assez long pour la barre");
       await page.locator(".nyn-details-toggle").click();
       await page.getByRole("textbox", { name: "Étiquettes" }).fill("lancement, revue-client, très-long-mot-d-étiquette");
-      // Le cas à risque se colle en Markdown, puis se relit dans l'éditeur visuel.
+      // The risky case is pasted as Markdown, then re-read in the visual editor.
       const menu = async (name) => { await page.getByRole("button", { name: "Plus d'actions" }).click(); await page.getByRole("menuitem", { name }).click(); };
       await menu("Afficher le Markdown");
       await page.getByRole("textbox", { name: "Contenu" }).fill(RISKY);
@@ -113,11 +115,11 @@ for (const theme of THEMES) {
       await page.getByRole("button", { name: "Lier un fil, une tâche…" }).click();
       await check("lier-un-fil");
       await page.keyboard.press("Escape");
-      // L'éditeur visuel est le rendu au téléphone : le tableau plus large que l'écran montre un fondu à droite.
+      // The visual editor is the phone rendering: a table wider than the screen shows a fade on the right.
       const wrapper = page.locator(".nyn-rich-doc .tableWrapper").first();
       await expect.poll(() => wrapper.evaluate((node) => getComputedStyle(node).getPropertyValue("--nyn-fr").trim())).toBe("40px");
       await page.evaluate(() => document.activeElement?.blur());
-      // En fin de défilement, le pied « Modifiée … » suit la note et reste au-dessus de la barre du bas.
+      // At the end of scrolling, the « Modifiée … » footer follows the note and stays above the bottom bar.
       await page.evaluate(() => { document.scrollingElement.scrollTop = document.scrollingElement.scrollHeight; });
       const layout = await page.evaluate(() => ({ body: document.querySelector(".nyn-rich-doc").getBoundingClientRect().bottom, meta: document.querySelector(".nyn-meta").getBoundingClientRect().toJSON(), dock: document.querySelector(".ny-dock")?.getBoundingClientRect().top ?? innerHeight }));
       expect(layout.meta.top).toBeGreaterThanOrEqual(layout.body);

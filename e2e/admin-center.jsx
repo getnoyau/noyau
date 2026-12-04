@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React from "react";
 import { createRoot } from "react-dom/client";
-import AdminCenter from "../src/admin-center.jsx";
-import AppearanceSettings from "../src/appearance-settings.jsx";
-import { applyAppearance } from "../src/appearance.js";
-import "../src/styles.css";
-import "../src/design/theme-neutral.css";
-import "../src/design/theme-light.css";
-import "../src/theme-castle.css";
-import "../src/design/themes.css";
-import "../src/design/tokens.css";
-import "../src/design/shell.css";
-import "../src/appearance.css";
-import "../src/design/settings.css";
+import AdminCenter from "../apps/web/src/admin-center.jsx";
+import AppearanceSettings from "../apps/web/src/appearance-settings.jsx";
+import { applyAppearance } from "../apps/web/src/appearance.js";
+import "../apps/web/src/styles.css";
+import "../apps/web/src/design/theme-neutral.css";
+import "../apps/web/src/design/theme-light.css";
+import "../apps/web/src/theme-castle.css";
+import "../apps/web/src/design/themes.css";
+import "../apps/web/src/design/tokens.css";
+import "../apps/web/src/design/shell.css";
+import "../apps/web/src/appearance.css";
+import "../apps/web/src/design/settings.css";
 
-// Données fictives : Alex (principal), Sam, Lou désactivé ; Kim est invitée pendant le test.
+// Mock data: Alex (primary), Sam, Lou disabled; Kim is invited during the test.
 const day = 86_400_000;
 const now = Date.now();
 const usage = (projects, agents, mb) => ({ projects, agents, disk: { total: mb * 1048576, profile: mb * 262144, files: mb * 786432, todo: 2048 } });
@@ -30,7 +30,7 @@ let sessions = [
   { id: "s-alex-2", profileId: "alex", name: "Alex", device: "Safari · iOS", address: "192.168.1.x", lastSeenAt: now - 2 * 3600_000, remember: true, current: false },
   { id: "s-sam-1", profileId: "sam", name: "Sam", device: "Chrome · Android", address: "10.0.0.x", lastSeenAt: now - 3 * 3600_000, remember: false, current: false },
 ];
-// ?sandbox=0 : serveur sans bwrap ; ouvrir l'exécution à un membre exige confirmUnsandboxed, comme côté serveur.
+// ?sandbox=0 : server without bwrap; opening execution to a member requires confirmUnsandboxed, like on the server.
 const sandboxParam = new URLSearchParams(location.search).get("sandbox");
 const noSandbox = sandboxParam === "0";
 let settings = { picker: false, signup: "approval", sandbox: sandboxParam === "1", memberAccess: "subscription", memberAccessOverrides: {}, apiKey: { configured: false, hint: null }, shareSubscriptions: true };

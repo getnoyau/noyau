@@ -11,7 +11,7 @@ on:
   schedule:
     - cron: "17 4 * * 1"
   push:
-    paths: [scripts/install.sh, scripts/install.ps1, scripts/install-matrix/**, bin/**, server/cli-*.js, server/release-update.js, Dockerfile, docker-compose.yml, test/install-e2e/**, .github/workflows/install.yml]
+    paths: [scripts/install.sh, scripts/install.ps1, scripts/install-matrix/**, apps/server/bin/**, apps/server/cli-*.js, apps/server/release-update.js, Dockerfile, docker-compose.yml, test/install-e2e/**, .github/workflows/install.yml]
 
 permissions:
   contents: read
@@ -110,4 +110,4 @@ jobs:
         shell: pwsh
         run: |
           npm ci --include=dev --ignore-scripts
-          node bin/noyau.mjs --help
+          node apps/server/bin/noyau.mjs --help

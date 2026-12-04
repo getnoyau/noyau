@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { ClaudeAccounts, routerBaseUrl } from "../server/claude-accounts.js";
-import { ClaudeAccountQuotas } from "../server/claude-account-quotas.js";
+import { ClaudeAccounts, routerBaseUrl } from "../apps/server/claude-accounts.js";
+import { ClaudeAccountQuotas } from "../apps/server/claude-account-quotas.js";
 
 const memoryStore = () => { const data = new Map(); return { get: (id) => data.get(id), set: async (id, value) => { if (value === null) data.delete(id); else data.set(id, value); }, remove: async (id) => data.delete(id), all: () => Object.fromEntries(data) }; };
 const TOKEN = "sk-or-v1-test-token";
@@ -13,20 +13,20 @@ const TOKEN = "sk-or-v1-test-token";
 async function setup() {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-router-"));
   const store = memoryStore();
-  const accounts = new ClaudeAccounts({ store, root: path.join(root, "accounts"), sharedRoot: path.join(root, "shared"), run: async () => { throw new Error("claude ne doit pas être lancé"); } });
+  const accounts = new ClaudeAccounts({ store, root: path.join(root, "accounts"), sharedRoot: path.join(root, "shared"), run: async () => { throw new Error("claude must not be launched"); } });
   return { root, store, accounts };
 }
 
-test("routerBaseUrl accepte OpenRouter, https et http local seulement", () => {
+test("routerBaseUrl accepts OpenRouter, https and local http only", () => {
   assert.equal(routerBaseUrl("openrouter", "https://ailleurs.example"), "https://openrouter.ai/api");
   assert.equal(routerBaseUrl("custom", "https://api.example.com/anthropic/"), "https://api.example.com/anthropic");
   assert.equal(routerBaseUrl("custom", "http://127.0.0.1:3456"), "http://127.0.0.1:3456");
   assert.throws(() => routerBaseUrl("custom", "http://api.example.com"), /https/);
-  assert.throws(() => routerBaseUrl("custom", "https://user:pw@api.example.com"), /invalide/);
-  assert.throws(() => routerBaseUrl("inconnu", "https://x.example"), /inconnu/);
+  assert.throws(() => routerBaseUrl("custom", "https://user:pw@api.example.com"), /Invalid provider address/);
+  assert.throws(() => routerBaseUrl("inconnu", "https://x.example"), /Unknown provider/);
 });
 
-test("compte fournisseur : clé écrite en 0600, jamais listée, effacée à la suppression", async () => {
+test("provider account: key written as 0600, never listed, erased on deletion", async () => {
   const { store, accounts } = await setup();
   const account = await accounts.addRouter({ name: "OpenRouter", preset: "openrouter", token: TOKEN, model: "anthropic/claude-sonnet-4.5" });
   const file = path.join(accounts.directory(account.id), "settings.json");
@@ -39,7 +39,7 @@ test("compte fournisseur : clé écrite en 0600, jamais listée, effacée à la 
   assert.equal(accounts.loginCommand(account.id), null);
   assert.deepEqual(await accounts.inspect(account.id), { connected: true, identity: null, plan: null });
 
-  // Modification sans nouvelle clé : la clé reste, le modèle change ; préparation sans effacer l'env.
+  // Edit without a new key: the key stays, the model changes; preparation without wiping the env.
   await accounts.updateRouter(account.id, { model: "" });
   await accounts.prepare(account.id);
   const updated = JSON.parse(await fs.readFile(file, "utf8"));
@@ -51,14 +51,14 @@ test("compte fournisseur : clé écrite en 0600, jamais listée, effacée à la 
   assert.ok(!(await fs.readFile(file, "utf8")).includes(TOKEN));
 });
 
-test("clé invalide refusée sans laisser de compte", async () => {
+test("invalid key refused without leaving an account", async () => {
   const { store, accounts } = await setup();
-  await assert.rejects(accounts.addRouter({ name: "X", preset: "openrouter", token: "court" }), /Clé/);
+  await assert.rejects(accounts.addRouter({ name: "X", preset: "openrouter", token: "court" }), /Invalid API key/);
   await assert.rejects(accounts.addRouter({ name: "X", preset: "custom", baseUrl: "http://example.com", token: TOKEN }), /https/);
   assert.deepEqual(store.all(), {});
 });
 
-test("quotas : un fournisseur n'a ni lecture de quota ni identité", async () => {
+test("quotas: a provider has neither quota reading nor identity", async () => {
   const { store, accounts } = await setup();
   const account = await accounts.addRouter({ name: "Routeur", preset: "custom", baseUrl: "http://localhost:3456", token: TOKEN });
   let quotaReads = 0;

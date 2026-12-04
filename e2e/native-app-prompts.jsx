@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React from "react";
 import { createRoot } from "react-dom/client";
-import "../src/styles.css";
-import "../src/design/theme-light.css";
-import "../src/design/tokens.css";
-import "../src/design/themes.css";
-import { NativeAppPrompts, NativeAppSettings } from "../src/native-app-prompts.jsx";
-import { NoyauHomeSettings } from "../src/noyau-home-finder.jsx";
+import "../apps/web/src/styles.css";
+import "../apps/web/src/design/theme-light.css";
+import "../apps/web/src/design/tokens.css";
+import "../apps/web/src/design/themes.css";
+import { NativeAppPrompts, NativeAppSettings } from "../apps/web/src/native-app-prompts.jsx";
+import { NoyauHomeSettings } from "../apps/web/src/noyau-home-finder.jsx";
 
 // ?mode=rating|app|server|update|live-ui|settings|home-offer (&home=active|trial|ios|none|out), ?platform=ios|android, ?store=0 (iOS build without App Store id).
 const query = new URLSearchParams(location.search); const mode = query.get("mode") || "rating";

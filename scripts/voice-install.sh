@@ -30,7 +30,7 @@ if [ ! -d "$MODEL" ]; then
   rm -f model.zip
 fi
 
-# Dictation in other interface languages: NOYAU_VOICE_LANGS="en es de" (names match server/voice-service.js VOICE_MODELS).
+# Dictation in other interface languages: NOYAU_VOICE_LANGS="en es de" (names match apps/server/voice-service.js VOICE_MODELS).
 for LANG_CODE in ${NOYAU_VOICE_LANGS:-}; do
   case "$LANG_CODE" in
     en) EXTRA="vosk-model-small-en-us-0.15" ;;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { robotsAllows } from "../server/robots.js";
+import { robotsAllows } from "../apps/server/robots.js";
 
 test("robots denies protected routes and honors longest allowed rule and end marker", () => {
   const robots = "User-agent: *\nDisallow: /private/*\nAllow: /private/public\nDisallow: /exact$\n";

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { BiometricBoundary } from "../src/native-biometric.jsx";
+import { BiometricBoundary } from "../apps/web/src/native-biometric.jsx";
 localStorage.setItem("noyau:profile", "owner");
 let stateListener; window.unlockCount = 0; window.testNow = 1000000;
 const runtime = {

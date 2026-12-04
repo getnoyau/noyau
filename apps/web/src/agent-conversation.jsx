@@ -1,0 +1,1200 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { UnstickBar } from "./unstick-bar.jsx";
+import { DisplayLevelPicker, useDisplayLevel } from "./tool-activity.jsx";
+import { ThreadFind } from "./thread-find.jsx";
+import { ResyncIndicator } from "./resync-indicator.jsx";
+import { BUSY_MODES, composeIntent } from "../../../packages/shared/compose-intent.js";
+import { mergeToolGroups, visibleCalls, visibleMessages } from "../../../packages/shared/tool-feed.js";
+import { quoteReply } from "../../../packages/shared/conversation-timeline.js";
+import { oneLine, splitInterAgent } from "../../../packages/shared/inter-agent-thread.js";
+import { usePhone } from "./use-phone.js";
+import { AppIcon } from "./app-icon.jsx";
+import { Modal } from "./ui/modal.jsx";
+import { SubagentPromote } from "./subagent-promote.jsx";
+import { NoyauLoading } from "./noyau-loader.jsx";
+import { noyauConfirm } from "./dialog-host.jsx";
+import { EnginePicker } from "./engine-controls.jsx";
+import { PermissionChip } from "./permission-modes.jsx";
+import { COMPOSER_LIMIT, pasteDecision, pasteFileName, pasteSummary } from "../../../packages/shared/paste-attachment.js";
+import { attachFileDeliveries, mergeFiles } from "./project-file-utils.js";
+import { AutonomyBanner } from "./autonomy-banner.jsx";
+import { ProjectFilePreviewModal, downloadProjectFile } from "./project-file-preview.jsx";
+import { reformulateRequest, fallbackRecap, findMatchingTodo } from "./request-reformulate.js";
+import { tr, LOCALE } from "./i18n.js";
+import { conversationQuotaExhausted } from "./conversation-quota.js";
+import { delegateMessage, parseDelegate } from "../../../packages/shared/delegate.js";
+import { tagAtCaret, tagMatches, replaceTag } from "../../../packages/shared/tag-autocomplete.js";
+import { fileReference, modelReference, rankFiles } from "../../../packages/shared/file-mention.js";
+import { useMentionSources } from "./use-mention-sources.js";
+import { PromptStash } from "./prompt-stash.jsx";
+import { useNextPrompt } from "./use-next-prompt.js";
+import { useFitRow } from "./use-fit-row.js";
+import { hideMarkedCommands } from "../../../packages/shared/context-markers.js";
+import { messageTime } from "../../../packages/shared/message-time.js";
+import { draftChips, prReference, removeChip } from "../../../packages/shared/draft-chips.js";
+import { usePrMentions } from "./use-pr-mentions.js";
+import { ComposerPrPicker } from "./composer-pr-picker.jsx";
+import { mergePendingTimeline } from "../../../packages/shared/pending-prompts.js";
+import { isSlashCommand, slashSuggestions } from "../../../packages/shared/slash-commands.js";
+import { PLAN_APPROVED, planAwaiting, planRequest, stripPlanInstruction } from "../../../packages/shared/plan-mode.js";
+import { JumpToLatest } from "./jump-to-latest.jsx";
+import { ImageLightbox } from "./image-lightbox.jsx";
+import { foldTurns } from "../../../packages/shared/turn-fold.js";
+import { ThreadMinimap } from "./thread-minimap.jsx";
+import { uploadPreview } from "./message-attachments.js";
+import { AttachmentChip } from "./attachment-chip.jsx";
+import { useSortable } from "./ui/use-sortable.js";
+import {
+  CHIP_ICONS,
+  COMPOSER_ORDER_KEY,
+  COMPOSER_TOOLS_KEY,
+  COMPOSER_TOOL_LABELS,
+  MENTION_GROUPS,
+  readComposerOrder,
+  readComposerTools,
+} from "./conversation/composer-tools-config.js";
+import { ComposerToolsSheet } from "./conversation/composer-tools-sheet.jsx";
+import {
+  USER_SCROLL_MS,
+  downloadUpload,
+  keepPending,
+  mergeContextEvents,
+  stamp,
+} from "./conversation/conversation-cache.js";
+import { ConversationFeedItem } from "./conversation/conversation-message.jsx";
+import { ConversationSidePanel } from "./conversation/conversation-side-panel.jsx";
+import { ConversationStatusBanners } from "./conversation/conversation-status-banners.jsx";
+import { useConversationFeed } from "./conversation/use-conversation-feed.js";
+import { useConversationSideData } from "./conversation/use-conversation-side-data.js";
+// Keep conversation stylesheets after component imports so they override shared UI rules in the same cascade order.
+import "./agent-conversation.css";
+import "./conversation-phone.css";
+import "./conversation-canvas.css";
+import "./composer-mentions.css";
+import "./working-elapsed.css";
+import "./composer-sheet-phone.css";
+
+export { reformulateRequest, fallbackRecap, findMatchingTodo };
+
+const MAX_UPLOAD_BYTES = 500 * 1024 * 1024;
+
+export function AgentConversation({ session, connected, api, dictating = false, quotaAlternatives = [], onQuotaMigrate, engineCards = [], onSubmit, onForceSubmit, onAutoUnstick, onStop, onTerminal, onOpenChanges, agents = [], renderAgentIcon, onTagTodo, onCreateNote, onDictation, insertRequest, onInsertConsumed, draftStore, held = 0, queued = 0, onClear, gitRepo = false, onOpenTodoRef }) {
+  const [accountSwitch, setAccountSwitch] = useState({ busy: false, error: "" });
+  const [dismissedWait, setDismissedWait] = useState(false);
+  const [panePromptBusy, setPanePromptBusy] = useState(false);
+  const [panePromptError, setPanePromptError] = useState("");
+  const [panePromptSent, setPanePromptSent] = useState("");
+  const [submitError, setSubmitError] = useState("");
+  const [draft, setDraft] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
+  const [attachments, setAttachments] = useState([]);
+  const [queue, setQueue] = useState([]);
+  const [queuePaused, setQueuePaused] = useState(false);
+  const [markdownPreview, setMarkdownPreview] = useState(false);
+  const [visibleTools, setVisibleTools] = useState(() => readComposerTools());
+  const [toolOrder, setToolOrder] = useState(() => readComposerOrder());
+  const [manageToolsOpen, setManageToolsOpen] = useState(false);
+  const [queueTick, setQueueTick] = useState(0);
+  const [agentPicker, setAgentPicker] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [agentQuery, setAgentQuery] = useState("");
+  const [chosenLevel, setDisplayLevel] = useDisplayLevel();
+  const [findOpen, setFindOpen] = useState(false);
+  // Device setting: while the agent works, Enter either steers right away or queues for later.
+  const [busyMode, setBusyModeState] = useState(() => { try { const saved = localStorage.getItem("noyau:busy-send-mode"); return BUSY_MODES.includes(saved) ? saved : "steer"; } catch { return "steer"; } });
+  const [previewingFile, setPreviewingFile] = useState(null);
+  const [forcedIds, setForcedIds] = useState(new Set());
+  const [expandedId, setExpandedId] = useState(null);
+  const [showRawText, setShowRawText] = useState({});
+  const [timelineOpen, setTimelineOpen] = useState(() => (typeof window !== "undefined" ? window.innerWidth > 900 : true));
+  const [narrowSide, setNarrowSide] = useState(() => typeof window !== "undefined" && Boolean(window.matchMedia?.("(max-width: 900px)").matches));
+  const [sidePane, setSidePane] = useState("requests");
+  const [tagCaret, setTagCaret] = useState(null);
+  const [tagAgents, setTagAgents] = useState([]);
+  const [tagIndex, setTagIndex] = useState(0);
+  const [tagSkills, setTagSkills] = useState(null);
+  const [addedSkills, setAddedSkills] = useState([]);
+  const [prPicker, setPrPicker] = useState(false);
+  const [dictatedSubmit, setDictatedSubmit] = useState(0);
+  const [slashIndex, setSlashIndex] = useState(0);
+  const [slashClosed, setSlashClosed] = useState("");
+  const [commandNotice, setCommandNotice] = useState("");
+  const [fallback, setFallback] = useState(null);
+  const [localTransition, setLocalTransition] = useState(null);
+  const [openTurns, setOpenTurns] = useState(() => new Set());
+  const [stopping, setStopping] = useState(false);
+  const [freshBusy, setFreshBusy] = useState(false);
+  const [delegating, setDelegating] = useState(false);
+  const [replyTo, setReplyTo] = useState(null);
+  const [rewinding, setRewinding] = useState(null);
+  const [rewindBusy, setRewindBusy] = useState(false);
+  const [composerFocused, setComposerFocused] = useState(false);
+  const [hasCamera, setHasCamera] = useState(false);
+
+  const planKey = `noyau:plan-first:${session.id}`;
+  const [planFirst, setPlanFirstState] = useState(() => { try { return localStorage.getItem(planKey) === "1"; } catch { return false; } });
+  useEffect(() => { try { setPlanFirstState(localStorage.getItem(planKey) === "1"); } catch { setPlanFirstState(false); } }, [planKey]);
+  const setPlanFirst = (on) => { setPlanFirstState(on); try { if (on) localStorage.setItem(planKey, "1"); else localStorage.removeItem(planKey); } catch {} };
+
+  const answeredPromptRef = useRef(null);
+  const dragDepth = useRef(0);
+  const input = useRef(null);
+  const inlinePaste = useRef(false);
+  const sendTouch = useRef(null);
+  const scroll = useRef(null);
+  const bottomAnchor = useRef(null);
+  const stick = useRef(true);
+  const drainingRef = useRef(false);
+  const timelineListRef = useRef(null);
+  const timelineStick = useRef(true);
+  const currentSession = useRef(session.id);
+  currentSession.current = session.id;
+  const savedDrafts = useRef(new Map());
+  const lastInsert = useRef(null);
+  const lastInsertSeq = useRef(0);
+  const sectionRef = useRef(null);
+  const composeForm = useRef(null);
+  const lastUserScroll = useRef(0);
+  const touching = useRef(false);
+  const composerBlurTimer = useRef(0);
+  const actionsRow = useRef(null);
+  const recall = useRef({ index: -1, shown: "", original: "" });
+
+  const store = draftStore || savedDrafts.current;
+  const projectId = session.projectId || session.project?.id || "";
+  // During a find session, show the whole thread so nothing is hidden from matches.
+  const displayLevel = findOpen ? "all" : chosenLevel;
+  const phone = usePhone();
+
+  const feed = useConversationFeed({
+    session, api, scrollRef: scroll, stickRef: stick, answeredPromptRef, setLocalTransition, setAddedSkills,
+  });
+
+  const setBusyMode = (mode) => { setBusyModeState(mode); try { localStorage.setItem("noyau:busy-send-mode", mode); } catch {} };
+  const closePrPicker = useCallback(() => setPrPicker(false), []);
+  const noteUserScroll = () => { lastUserScroll.current = Date.now(); };
+
+  const switchToOtherAccount = async () => {
+    setAccountSwitch({ busy: true, error: "" });
+    try {
+      await api(`/api/sessions/${encodeURIComponent(session.id)}/claude-account`, { method: "POST", body: JSON.stringify({ accountId: "auto" }) });
+      setAccountSwitch({ busy: false, error: "" });
+    } catch (reason) {
+      setAccountSwitch({ busy: false, error: reason.message });
+    }
+  };
+
+  async function answerPanePrompt(option, text = "") {
+    setPanePromptBusy(true);
+    setPanePromptError("");
+    try {
+      await api(`/api/sessions/${encodeURIComponent(session.id)}/prompt-answer`, {
+        method: "POST",
+        body: JSON.stringify({ fingerprint: feed.panePrompt.fingerprint, option: option.index, text, labels: feed.panePrompt.options.map((item) => item.label) }),
+      });
+      setPanePromptSent(text || option.label);
+      if (!feed.panePrompt.multi) answeredPromptRef.current = { fingerprint: feed.panePrompt.fingerprint, at: Date.now() };
+      feed.setPanePrompt(null);
+    } catch (reason) {
+      setPanePromptError(reason.message);
+      feed.refreshNow.current?.();
+    } finally {
+      setPanePromptBusy(false);
+    }
+  }
+
+  function toggleVisibleTool(key) {
+    setVisibleTools((old) => {
+      const next = { ...old, [key]: !old[key] };
+      try { localStorage.setItem(COMPOSER_TOOLS_KEY, JSON.stringify(next)); } catch {}
+      return next;
+    });
+  }
+
+  const toolSort = useSortable({
+    order: toolOrder,
+    grip: ".agent-chat-tool-grip",
+    actions: null,
+    label: (key) => tr(COMPOSER_TOOL_LABELS[key] || key),
+    onCommit: (next) => { setToolOrder(next); try { localStorage.setItem(COMPOSER_ORDER_KEY, JSON.stringify(next)); } catch {} },
+  });
+
+  function updateDraft(value) { setDraft(value); store.set(session.id, { ...(store.get(session.id) || {}), draft: value }); }
+  function updateAttachments(value) { setAttachments((old) => { const next = typeof value === "function" ? value(old) : value; store.set(session.id, { ...(store.get(session.id) || {}), attachments: next }); return next; }); }
+  function updateQueue(value) { setQueue((old) => { const next = typeof value === "function" ? value(old) : value; store.set(session.id, { ...(store.get(session.id) || {}), queue: next }); return next; }); }
+  function updateQueuePaused(value) { setQueuePaused((old) => { const next = typeof value === "function" ? value(old) : Boolean(value); store.set(session.id, { ...(store.get(session.id) || {}), queuePaused: next }); return next; }); }
+
+  function scrollToBottom(smooth = false) {
+    stick.current = true;
+    if (scroll.current) {
+      if (smooth && typeof scroll.current.scrollTo === "function") scroll.current.scrollTo({ top: scroll.current.scrollHeight, behavior: "smooth" });
+      else scroll.current.scrollTop = scroll.current.scrollHeight;
+    }
+    if (bottomAnchor.current?.scrollIntoView) {
+      try { bottomAnchor.current.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "end" }); } catch {}
+    }
+  }
+
+  function registerPendingPrompt(rawText, { force = false } = {}) {
+    feed.setPaneQuotaExhausted(false);
+    feed.setMcpSignIn(false);
+    const text = parseDelegate(rawText).text;
+    const existingCount = feed.messages.filter((m) => m.direction === "in" && m.text?.trim() === text.trim()).length;
+    const newMsg = {
+      id: `pending-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      direction: "in",
+      from: tr("common.you"),
+      text,
+      at: new Date().toISOString(),
+      pending: true,
+      createdAt: Date.now(),
+      existingCount,
+      // Exact text typed into the CLI (delegation wrapper included): "send now" and automatic resend must retype this.
+      ...(rawText !== text ? { sent: rawText } : {}),
+    };
+    feed.setPendingMessages((old) => keepPending(session.id, [...old, { ...newMsg, existingCount: existingCount + old.filter((item) => item.text?.trim() === text.trim()).length }]));
+    if (force && onForceSubmit) {
+      setForcedIds((prev) => new Set([...prev, newMsg.id]));
+      onForceSubmit(rawText);
+    } else {
+      onSubmit(rawText, newMsg.id);
+    }
+    scrollToBottom(false);
+    requestAnimationFrame(() => {
+      scrollToBottom(false);
+      setTimeout(() => scrollToBottom(false), 50);
+      setTimeout(() => scrollToBottom(false), 220);
+    });
+  }
+
+  // Reset per-session composer and UI state when switching agents.
+  useEffect(() => {
+    const saved = store.get(session.id);
+    setDraft(saved?.draft || "");
+    setAttachments(saved?.attachments || []);
+    setQueue(saved?.queue || []);
+    setQueuePaused(Boolean(saved?.queuePaused));
+    setMarkdownPreview(false);
+    setSubmitError("");
+    setAgentPicker(false);
+    setAgentQuery("");
+    setTagSkills(null);
+    setAddedSkills([]);
+    setOpenTurns(new Set());
+    setDelegating(false);
+    setReplyTo(null);
+    setRewinding(null);
+    setLocalTransition(null);
+    setDismissedWait(false);
+    setSidePane("requests");
+    feed.setPanePrompt(null);
+    setPanePromptSent("");
+    setPanePromptError("");
+    recall.current = { index: -1, shown: "", original: "" };
+    stick.current = true;
+  }, [session.id, store]);
+
+  useEffect(() => {
+    const open = (event) => { setSidePane(event.detail?.pane || "requests"); setTimelineOpen(true); };
+    window.addEventListener("noyau:open-timeline", open);
+    return () => window.removeEventListener("noyau:open-timeline", open);
+  }, []);
+
+  useEffect(() => { if (!panePromptSent) return undefined; const timer = setTimeout(() => setPanePromptSent(""), 15_000); return () => clearTimeout(timer); }, [panePromptSent]);
+  useEffect(() => {
+    if (!toolsOpen) return undefined;
+    const onKey = (event) => { if (event.key !== "Escape" || event.defaultPrevented) return; event.preventDefault(); setToolsOpen(false); setManageToolsOpen(false); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [toolsOpen]);
+
+  useEffect(() => {
+    const query = window.matchMedia?.("(max-width: 900px)");
+    if (!query) return undefined;
+    const sync = () => setNarrowSide(query.matches);
+    query.addEventListener("change", sync);
+    return () => query.removeEventListener("change", sync);
+  }, []);
+  useEffect(() => { if (narrowSide) setTimelineOpen(false); }, [narrowSide]);
+
+  useEffect(() => {
+    const onSkillAdded = (event) => {
+      const detail = event.detail;
+      if (!detail || detail.sessionId !== session.id || !detail.skill?.name) return;
+      setAddedSkills((old) => [...old.filter((item) => item.name !== detail.skill.name), detail.skill].slice(-10));
+      setTagSkills(null);
+    };
+    window.addEventListener("noyau:skill-added", onSkillAdded);
+    return () => window.removeEventListener("noyau:skill-added", onSkillAdded);
+  }, [session.id]);
+
+  useEffect(() => {
+    const failed = (event) => {
+      const detail = event.detail || {};
+      if (detail.sessionId !== session.id) return;
+      if (detail.text) {
+        setDraft((old) => { const next = old ? `${detail.text}\n\n${old}` : detail.text; store.set(session.id, { ...(store.get(session.id) || {}), draft: next }); return next; });
+        feed.setPendingMessages((old) => keepPending(session.id, old.filter((item) => item.text !== detail.text)));
+      }
+      setSubmitError(tr("agent.sendingTerminalFailedCheckTerminal"));
+    };
+    const written = (event) => {
+      const detail = event.detail || {};
+      if (session.assistant !== "antigravity" || detail.sessionId !== session.id || !detail.id) return;
+      feed.setPendingMessages((old) => keepPending(session.id, old.map((item) => (item.id === detail.id ? { ...item, terminalSent: true } : item))));
+    };
+    const queuedEvent = (event) => { if (event.detail?.sessionId === session.id) setQueue(store.get(session.id)?.queue || []); };
+    window.addEventListener("noyau:submit-failed", failed);
+    window.addEventListener("noyau:submit-written", written);
+    window.addEventListener("noyau:conversation-queue-changed", queuedEvent);
+    return () => {
+      window.removeEventListener("noyau:submit-failed", failed);
+      window.removeEventListener("noyau:submit-written", written);
+      window.removeEventListener("noyau:conversation-queue-changed", queuedEvent);
+    };
+  }, [session.id, session.assistant, store]);
+
+  useEffect(() => {
+    if (!insertRequest || insertRequest.sessionId !== session.id || lastInsert.current === insertRequest.id) return;
+    lastInsert.current = insertRequest.id;
+    const chunks = insertRequest.chunks ? insertRequest.chunks.filter((chunk) => chunk.seq > lastInsertSeq.current) : [insertRequest];
+    if (insertRequest.chunks?.length) lastInsertSeq.current = Math.max(lastInsertSeq.current, ...insertRequest.chunks.map((chunk) => chunk.seq));
+    const text = chunks.map((chunk) => chunk.text || "").join("");
+    if (text) setDraft((old) => { const next = `${old}${old && !/\s$/.test(old) ? " " : ""}${text}`; store.set(session.id, { ...(store.get(session.id) || {}), draft: next }); return next; });
+    if (insertRequest.attachments?.length) updateAttachments((old) => [...old, ...insertRequest.attachments]);
+    if (chunks.some((chunk) => chunk.focus !== false)) input.current?.focus();
+    if (chunks.some((chunk) => chunk.submit)) setDictatedSubmit((tick) => tick + 1);
+    onInsertConsumed?.(insertRequest.id);
+  }, [insertRequest, session.id, store, onInsertConsumed]);
+
+  useEffect(() => {
+    if (!dictatedSubmit) return;
+    const form = composeForm.current;
+    if (form?.requestSubmit) form.requestSubmit();
+    else send();
+  }, [dictatedSubmit]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => () => clearTimeout(composerBlurTimer.current), []);
+  useEffect(() => { if (!stopping) return undefined; const timer = setTimeout(() => setStopping(false), 8_000); return () => clearTimeout(timer); }, [stopping]);
+  useEffect(() => { if (session.agentStatus?.state !== "working") setStopping(false); }, [session.agentStatus?.state]);
+  useEffect(() => { setDismissedWait(false); }, [session.id, session.agentStatus?.state]);
+  useEffect(() => {
+    const started = (event) => { if (event.detail?.sessionId === session.id) { setLocalTransition({ ...event.detail, startedAt: new Date().toISOString() }); stick.current = true; } };
+    window.addEventListener("noyau:context-transition", started);
+    return () => window.removeEventListener("noyau:context-transition", started);
+  }, [session.id]);
+  useEffect(() => { if (!localTransition) return undefined; const timer = setTimeout(() => setLocalTransition(null), 12_000); return () => clearTimeout(timer); }, [localTransition]);
+  useEffect(() => {
+    if (!phone || !toolsOpen) return undefined;
+    let live = true;
+    navigator.mediaDevices?.enumerateDevices?.().then((devices) => { if (live) setHasCamera(devices.some((device) => device.kind === "videoinput")); }).catch(() => {});
+    return () => { live = false; };
+  }, [phone, toolsOpen]);
+
+  useLayoutEffect(() => { stick.current = true; if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight; }, [session.id]);
+  // Follow the bottom as images, file cards or agent output resize the feed.
+  useEffect(() => {
+    const feedEl = scroll.current;
+    if (!feedEl) return undefined;
+    let frame = 0;
+    const follow = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; if (stick.current && !touching.current) feedEl.scrollTop = feedEl.scrollHeight; }); };
+    const mutations = new MutationObserver(follow);
+    mutations.observe(feedEl, { childList: true, subtree: true, characterData: true });
+    const resize = typeof ResizeObserver === "function" ? new ResizeObserver(follow) : null;
+    resize?.observe(feedEl);
+    feedEl.addEventListener("load", follow, true);
+    return () => { cancelAnimationFrame(frame); mutations.disconnect(); resize?.disconnect(); feedEl.removeEventListener("load", follow, true); };
+  }, []);
+
+  const displayMessages = useMemo(() => {
+    const offset = Math.max(0, feed.messagesTotal - feed.messages.length);
+    return mergePendingTimeline(feed.messages, [
+      ...feed.pendingMessages,
+      ...queue.map((item, index) => ({ id: item.id || `queued-${index}`, direction: "in", from: tr("common.you"), text: parseDelegate(item.text).text, at: item.createdAt, queuedItem: true, queueIndex: index })),
+    ]).map((message, idx) => ({
+      ...message,
+      ...(message.direction === "in" && typeof message.text === "string" ? stripPlanInstruction(message.text) : {}),
+      stableId: message.id || `msg-${message.direction || "u"}-${idx + offset}-${String(message.at ?? "").replace(/[^a-zA-Z0-9]/g, "_")}`,
+    }));
+  }, [feed.messages, feed.pendingMessages, feed.messagesTotal, queue]);
+
+  const transitionCandidate = feed.contextTransition || localTransition;
+  const transition = transitionCandidate && !feed.contextEvents.some((event) => (
+    event.kind === transitionCandidate.kind
+    && (event.kind !== "switch" || (event.from === transitionCandidate.from && event.to === transitionCandidate.to))
+    && stamp(event.at) >= Date.parse(transitionCandidate.startedAt || "")
+  )) ? transitionCandidate : null;
+
+  const { main: splitMessages, exchanges: receivedExchanges, founderMessages } = useMemo(
+    () => splitInterAgent(hideMarkedCommands(displayMessages, feed.contextEvents)),
+    [displayMessages, feed.contextEvents],
+  );
+  const contextFeed = useMemo(
+    () => mergeContextEvents(splitMessages, transition ? [...feed.contextEvents, { ...transition, at: transition.startedAt, loading: true }] : feed.contextEvents),
+    [splitMessages, feed.contextEvents, transition],
+  );
+  const shownTools = useMemo(() => visibleCalls(feed.tools, displayLevel), [feed.tools, displayLevel]);
+  const toggleTurn = useCallback((id) => setOpenTurns((old) => { const next = new Set(old); if (next.has(id)) next.delete(id); else next.add(id); return next; }), []);
+  const feedMessages = useMemo(
+    () => foldTurns(visibleMessages(mergeToolGroups(contextFeed, shownTools), displayLevel), { open: openTurns, disabled: findOpen || displayLevel === "zen" }),
+    [contextFeed, shownTools, displayLevel, openTurns, findOpen],
+  );
+  const pendingIds = useMemo(() => feedMessages.filter((message) => message.pending && !message.queuedItem && message.id).map((message) => message.id), [feedMessages]);
+  const lastPendingId = pendingIds.at(-1) ?? null;
+
+  const side = useConversationSideData({
+    session,
+    api,
+    projectId,
+    fileDeliveries: feed.fileDeliveries,
+    founderMessages,
+    receivedExchanges,
+    timelineOpen,
+    sidePane,
+    onOpenTodoRef,
+    showOlder: feed.showOlder,
+  });
+
+  const messageFiles = useMemo(() => {
+    const delivered = attachFileDeliveries(splitMessages, feed.fileDeliveries, side.projectFiles);
+    return new Map(splitMessages.filter((message) => message.direction === "out").map((message) => [message.stableId, mergeFiles([], delivered.get(message.stableId))]));
+  }, [splitMessages, feed.fileDeliveries, side.projectFiles]);
+
+  useEffect(() => { if (stick.current) scrollToBottom(); }, [displayMessages.length, session.agentStatus?.state, queue.length, feed.activity, feed.panePrompt?.fingerprint]);
+
+  const scrollTimelineToBottom = useCallback(() => { if (timelineListRef.current) timelineListRef.current.scrollTop = timelineListRef.current.scrollHeight; }, []);
+  useEffect(() => {
+    timelineStick.current = true;
+    const raf = requestAnimationFrame(() => { scrollTimelineToBottom(); setTimeout(scrollTimelineToBottom, 80); });
+    return () => cancelAnimationFrame(raf);
+  }, [session.id, scrollTimelineToBottom]);
+  useEffect(() => {
+    if (!timelineStick.current) return undefined;
+    const raf = requestAnimationFrame(scrollTimelineToBottom);
+    return () => cancelAnimationFrame(raf);
+  }, [displayMessages.length, timelineOpen, scrollTimelineToBottom]);
+
+  // Automatically drain queued messages as soon as the agent becomes idle.
+  useEffect(() => {
+    if (!queuePaused && !["working", "limited"].includes(session.agentStatus?.state) && !session.agentStatus?.blocked && connected && queue.length > 0 && !feed.pendingMessages.length && !drainingRef.current) {
+      drainingRef.current = true;
+      const nextItem = queue[0];
+      updateQueue((old) => old.slice(1));
+      registerPendingPrompt(nextItem.text);
+      setTimeout(() => { drainingRef.current = false; setQueueTick((tick) => tick + 1); }, 1200);
+    }
+  }, [queuePaused, session.agentStatus?.state, session.agentStatus?.blocked, connected, queue.length, onSubmit, feed.messages, feed.pendingMessages.length, queueTick]);
+
+  // Tag & slash autocomplete.
+  const tag = tagCaret === null ? null : tagAtCaret(draft, tagCaret);
+  useEffect(() => {
+    if (tag?.kind !== "agent") return undefined;
+    let active = true;
+    api("/api/agent-tools/agents").then((result) => { if (active) setTagAgents(result.agents || []); }).catch(() => { if (active) setTagAgents([]); });
+    return () => { active = false; };
+  }, [api, tag?.kind]);
+  useEffect(() => {
+    if (tag?.kind !== "skill" || tagSkills) return undefined;
+    let active = true;
+    api(`/api/sessions/${encodeURIComponent(session.id)}/skills`).then((result) => { if (active) setTagSkills(result.skills || []); }).catch(() => { if (active) setTagSkills([]); });
+    return () => { active = false; };
+  }, [api, tag?.kind, tagSkills, session.id]);
+  useEffect(() => { setTagIndex(0); }, [tag?.kind, tag?.query]);
+
+  const prMentions = usePrMentions({ api, sessionId: session.id, active: gitRepo && tag?.kind === "pr", query: tag?.kind === "pr" ? tag.query : "" });
+  const mentionSources = useMentionSources({ api, sessionId: session.id, active: tag?.kind === "agent", query: tag?.query || "" });
+  const draftChipList = useMemo(() => draftChips(draft, { skillTokens: (tagSkills || []).map((item) => item.token) }), [draft, tagSkills]);
+  const slashCommandsFor = useMemo(() => slashSuggestions(session.assistant, "/"), [session.assistant]);
+  const slashResults = useMemo(() => slashSuggestions(session.assistant, draft), [session.assistant, draft]);
+  useEffect(() => { setSlashIndex(0); }, [draft]);
+  useEffect(() => { if (!commandNotice) return undefined; const timer = setTimeout(() => setCommandNotice(""), 6_000); return () => clearTimeout(timer); }, [commandNotice]);
+  const slashOpen = slashResults.length > 0 && slashClosed !== draft;
+
+  function mentionResults(query) {
+    const agentItems = tagAgents.filter((item) => item.sessionId !== session.id && item.assistant !== "shell" && tagMatches(`${item.name} ${item.projectName || ""} ${item.projectName || ""}.${item.name} ${item.id}`, query)).slice(0, 5).map((item) => ({ id: item.id, group: "agent", agent: item, label: item.name, detail: item.projectName || tr("common.noProject"), reference: `@${item.name} (agent Noyau : ${item.id})` }));
+    const fileItems = rankFiles(mentionSources.files, query, 6).map((file) => ({ id: `file-${file}`, group: "file", icon: "file", label: file.slice(file.lastIndexOf("/") + 1), detail: file.includes("/") ? file.slice(0, file.lastIndexOf("/")) : tr("agent.projectRoot"), reference: fileReference(file) }));
+    const modelItems = !query ? [] : mentionSources.models.filter((model) => tagMatches(`${model.id} ${model.label} ${model.engineLabel} ${model.label}:${model.engine}`, query)).slice(0, 4).map((model) => ({ id: `model-${model.engine}-${model.id}`, group: "model", icon: "memory", label: model.label, detail: tr("agent.modelMentionedAgentsModelStays", model.engineLabel), reference: modelReference(model) }));
+    return /[/.]/u.test(query) ? [...fileItems, ...agentItems, ...modelItems] : [...agentItems, ...fileItems, ...modelItems];
+  }
+
+  const tagResults = !tag ? [] : tag.kind === "skill"
+    ? (tagSkills || []).filter((item) => tagMatches(`${item.name} ${item.description}`, tag.query)).slice(0, 8).map((item) => ({ id: `skill-${item.name}`, label: `$${item.name}`, detail: item.description || (item.scope === "project" ? tr("agent.projectSkill") : tr("agent.installedSkill")), reference: item.token }))
+    : tag.kind === "agent"
+      ? mentionResults(tag.query)
+      : tag.kind === "pr"
+        ? prMentions.map((pr) => ({ id: `pr-${pr.number}`, icon: "swap", label: `#${pr.number}`, detail: [pr.title, pr.state === "MERGED" ? tr("agent.merged") : pr.state === "CLOSED" ? tr("agent.closed") : pr.draft ? tr("common.draft") : ""].filter(Boolean).join(" · "), reference: prReference(pr) }))
+        : side.todos.filter((item) => tagMatches(`*${String(item.id || "").split("-").pop().slice(-4).toUpperCase()} ${item.text}`, tag.query)).slice(0, 8).map((item) => ({ id: item.id, label: `*${String(item.id || "").split("-").pop().slice(-4).toUpperCase()}`, detail: item.text, reference: `*${String(item.id || "").split("-").pop().slice(-4).toUpperCase()} « ${item.text} »` }));
+
+  function selectTag(item) {
+    if (!tag || !item) return;
+    const next = replaceTag(draft, tag, item.reference);
+    const position = tag.start + item.reference.length + 1;
+    updateDraft(next);
+    setTagCaret(null);
+    requestAnimationFrame(() => { input.current?.focus(); input.current?.setSelectionRange(position, position); });
+  }
+
+  function insertPr(pr) {
+    const reference = prReference(pr);
+    updateDraft(`${draft}${draft && !/\s$/.test(draft) ? " " : ""}${reference} `);
+    setPrPicker(false);
+    requestAnimationFrame(() => input.current?.focus());
+  }
+
+  function selectSlash(item) { updateDraft(`${item.name}${item.args ? " " : ""}`); input.current?.focus(); }
+
+  const quotaExhausted = conversationQuotaExhausted({ session, messages: feed.messages, activity: feed.activity, quota: feed.quota, paneQuotaExhausted: feed.paneQuotaExhausted, paneLimitedAt: feed.paneLimitedAt, pending: feed.pendingMessages.length > 0 });
+  const quotaBack = !quotaExhausted && (session.canEdit !== false || session.canDrive) && !feed.pendingMessages.length && (session.agentStatus?.state === "limited" || feed.paneQuotaExhausted);
+  useEffect(() => {
+    let active = true;
+    setFallback(null);
+    if (!quotaExhausted || session.assistant !== "claude") return () => { active = false; };
+    const check = () => api(`/api/sessions/${encodeURIComponent(session.id)}/claude-account-fallback`).then((result) => { if (active) setFallback((current) => (current?.available === result?.available && current?.autoSwitch === result?.autoSwitch ? current : result)); }).catch(() => {});
+    check();
+    const timer = setInterval(check, 30_000);
+    return () => { active = false; clearInterval(timer); };
+  }, [quotaExhausted, session.id, session.assistant, api]);
+
+  const agentBusy = ["working", "limited"].includes(session.agentStatus?.state);
+  const toolRunning = shownTools.some((call) => call.status === "running");
+  const streamingId = agentBusy ? feedMessages.findLast((message) => message.direction === "out" && typeof message.text === "string")?.stableId ?? null : null;
+  const lastUserMsgIndex = feedMessages.map((m) => (m.queuedItem ? null : m.direction)).lastIndexOf("in");
+  const isWorkingOnLastMsg = session.agentStatus?.state === "working" && lastUserMsgIndex !== -1 && lastUserMsgIndex > feedMessages.map((m) => (m.final === false ? "note" : m.direction)).lastIndexOf("out");
+  const awaitingPlan = session.agentStatus?.state !== "working" && !feed.pendingMessages.length && !queue.length && planAwaiting(displayMessages);
+  const rewindCut = rewinding ? stamp(rewinding.at) : null;
+  const roundStop = phone && session.agentStatus?.state === "working" && !draft.trim() && !attachments.length;
+  const runningSubagents = feed.subagents.filter((item) => item.running).length;
+  const shownSubagents = runningSubagents ? feed.subagents.filter((item) => item.running || Date.now() - Date.parse(item.updatedAt) < 3_600_000) : [];
+
+  const lastMain = splitMessages.filter((message) => !(message.direction === "in" && message.kind === "incident")).at(-1);
+  const answerKey = lastMain?.direction === "out" && lastMain.final !== false && !lastMain.pending ? `${lastMain.at}:${String(lastMain.text || "").length}` : null;
+  const { suggestion: nextPrompt, dismiss: dismissNextPrompt } = useNextPrompt({
+    api, sessionId: session.id, answerKey,
+    enabled: !draft && !attachments.length && !agentBusy && !queue.length && !rewinding && !replyTo && !delegating && session.assistant !== "shell",
+  });
+  const compactActions = useFitRow(actionsRow, [Boolean(draft.trim() || attachments.length), agentBusy, busyMode, Boolean(nextPrompt && !draft), queue.length > 0, planFirst, delegating, Boolean(gitRepo), agents.length > 1, draft.length > COMPOSER_LIMIT * 0.8, Object.entries(visibleTools).filter(([, v]) => v).map(([k]) => k).join(",")].join("|"));
+
+  const skillAnchorMap = useMemo(() => {
+    const map = new Map();
+    if (!addedSkills.length || !feedMessages.length) return map;
+    const toMs = (value) => (typeof value === "number" && Number.isFinite(value) ? value : Date.parse(value) || 0);
+    const dated = feedMessages.map((message, idx) => ({ idx, at: toMs(message.at) })).filter((item) => item.at > 0);
+    for (const skill of addedSkills) {
+      const skillAt = toMs(skill.at);
+      let targetIdx = feedMessages.length - 1;
+      if (skillAt > 0 && dated.length) {
+        const match = [...dated].reverse().find((item) => item.at <= skillAt + 2000);
+        targetIdx = match ? match.idx : (!feed.olderMessages ? dated[0].idx : -1);
+      }
+      if (targetIdx >= 0) map.set(targetIdx, [...(map.get(targetIdx) || []), skill]);
+    }
+    return map;
+  }, [addedSkills, feedMessages, feed.olderMessages]);
+
+  function removeAttachment(index) {
+    updateAttachments((old) => { const gone = old[index]; if (gone?.preview) URL.revokeObjectURL(gone.preview); return old.filter((_, n) => n !== index); });
+  }
+
+  async function addFiles(files, meta = {}) {
+    if (!files.length || uploading) return;
+    const uploadSession = session.id;
+    setUploading(true);
+    feed.setError("");
+    try {
+      for (const file of files) {
+        if (file.size > MAX_UPLOAD_BYTES) throw new Error(tr("common.fileTooLarge500Mb"));
+        const form = new FormData();
+        form.append("file", file);
+        form.append("sessionId", session.id);
+        const result = await api("/api/uploads/file", { method: "POST", body: form });
+        if (currentSession.current !== uploadSession) break;
+        const preview = /^image\//.test(file.type) && typeof URL.createObjectURL === "function" ? URL.createObjectURL(file) : null;
+        updateAttachments((old) => [...old, { name: file.name, path: result.path, ...(preview ? { preview } : {}), ...(meta.pasted ? { pasted: meta.pasted } : {}) }]);
+      }
+    } catch (reason) {
+      feed.setError(reason.message);
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  function editQueueItem(index) {
+    const item = queue[index];
+    if (!item) return;
+    updateQueue((old) => old.filter((_, i) => i !== index));
+    const parsed = parseDelegate(item.text);
+    updateDraft(parsed.text);
+    setDelegating(parsed.delegated);
+    input.current?.focus();
+  }
+
+  function cancelQueueItem(index) { updateQueue((old) => old.filter((_, i) => i !== index)); }
+
+  function sendQueueItemNow(index) {
+    const item = queue[index];
+    if (!item) return;
+    updateQueue((old) => old.filter((_, i) => i !== index));
+    registerPendingPrompt(item.text, { force: agentBusy });
+  }
+
+  function enqueueDraft() {
+    const attachmentText = attachments.map((file) => tr("common.attachedFile", file.path)).join("\n");
+    const request = [draft.trim(), attachmentText].filter(Boolean).join("\n\n");
+    const quoted = replyTo && request ? quoteReply(replyTo, request) : request;
+    const text = delegating && quoted ? delegateMessage(quoted) : quoted;
+    if (!text || text.length > COMPOSER_LIMIT) return;
+    setDelegating(false);
+    setReplyTo(null);
+    updateQueue((old) => [...old, { id: crypto.randomUUID(), text, createdAt: new Date().toISOString() }]);
+    updateDraft("");
+    updateAttachments([]);
+    input.current?.blur();
+    stick.current = true;
+  }
+
+  function send(event) {
+    event?.preventDefault?.();
+    const attachmentText = attachments.map((file) => tr("common.attachedFile", file.path)).join("\n");
+    const request = [draft.trim(), attachmentText].filter(Boolean).join("\n\n");
+    const quoted = replyTo && request ? quoteReply(replyTo, request) : request;
+    const planned = planFirst && !delegating && quoted ? planRequest(quoted) : quoted;
+    const text = delegating && quoted ? delegateMessage(quoted) : planned;
+    if (!text || text.length > COMPOSER_LIMIT || !connected || uploading) return;
+    if (isSlashCommand(draft) && !attachments.length && slashCommandsFor.length) {
+      setSubmitError("");
+      setReplyTo(null);
+      setDelegating(false);
+      onSubmit(draft.trim(), `command-${Date.now()}`);
+      setCommandNotice(draft.trim().split(/\s/)[0]);
+      updateDraft("");
+      return;
+    }
+    const freeOption = feed.panePrompt?.options.find((option) => option.freeText);
+    if (freeOption && request && !delegating) {
+      void answerPanePrompt(freeOption, request);
+      updateDraft("");
+      return;
+    }
+    input.current?.blur();
+    setSubmitError("");
+    setDelegating(false);
+    setReplyTo(null);
+    registerPendingPrompt(text);
+    updateDraft("");
+    updateAttachments([]);
+  }
+
+  async function submitRewind() {
+    const attachmentText = attachments.map((file) => tr("common.attachedFile", file.path)).join("\n");
+    const text = [draft.trim(), attachmentText].filter(Boolean).join("\n\n");
+    if (!text || text.length > COMPOSER_LIMIT || uploading || rewindBusy || !rewinding) return;
+    setRewindBusy(true);
+    setSubmitError("");
+    try {
+      await api(`/api/sessions/${encodeURIComponent(session.id)}/rewind`, { method: "POST", body: JSON.stringify({ at: rewinding.at, original: rewinding.text, text }) });
+      setRewinding(null);
+      updateDraft("");
+      updateAttachments([]);
+      input.current?.blur();
+      stick.current = true;
+      void feed.refreshNow.current?.();
+    } catch (reason) {
+      setSubmitError(reason?.message || tr("agent.couldNotRestartConversationMessage"));
+    } finally {
+      setRewindBusy(false);
+    }
+  }
+
+  function startRewind(message) {
+    setReplyTo(null);
+    setDelegating(false);
+    setSubmitError("");
+    setRewinding({ at: message.at, text: message.text });
+    updateDraft(message.text);
+    requestAnimationFrame(() => { const field = input.current; if (field) { field.focus(); field.setSelectionRange(field.value.length, field.value.length); } });
+  }
+
+  async function startFresh() {
+    if (!(await noyauConfirm(tr("common.restartCleanContextResumesOwn", session.name), { confirmLabel: tr("common.restart") }))) return;
+    setFreshBusy(true);
+    setLocalTransition({ kind: "fresh", sessionId: session.id });
+    try { await api(`/api/sessions/${encodeURIComponent(session.id)}/fresh`, { method: "POST" }); } catch (reason) { setSubmitError(reason.message); } finally { setFreshBusy(false); }
+  }
+
+  function quoteMessage(message) {
+    const selected = String(window.getSelection?.()?.toString() || "").trim();
+    const body = selected && String(message.text).includes(selected.slice(0, 40)) ? selected : String(message.text || "").trim();
+    const short = body.length > 600 ? `${body.slice(0, 597)}…` : body;
+    const author = message.direction === "in" ? tr("common.me") : session.name;
+    const quote = `> **${author}** :\n${short.split("\n").map((line) => `> ${line}`).join("\n")}\n\n`;
+    setDraft((old) => { const next = `${quote}${old || ""}`; store.set(session.id, { ...(store.get(session.id) || {}), draft: next }); return next; });
+    requestAnimationFrame(() => { const node = input.current; if (node) { node.focus(); node.selectionStart = node.selectionEnd = node.value.length; } });
+  }
+
+  function restoreStashed(entry) {
+    const text = draft.trim() ? `${draft.replace(/\s+$/u, "")}\n\n${entry.text}` : entry.text;
+    updateDraft(text);
+    updateAttachments((old) => [...old, ...(entry.attachments || []).filter((file) => !old.some((item) => item.path === file.path))]);
+    requestAnimationFrame(() => { input.current?.focus(); input.current?.setSelectionRange(text.length, text.length); });
+  }
+
+  function recallPrompt(event) {
+    const state = recall.current;
+    const browsing = state.index >= 0 && draft === state.shown;
+    if (!browsing && draft) return;
+    const up = event.key === "ArrowUp";
+    if (!browsing && !up) return;
+    const history = founderMessages.filter((message) => message.direction === "in" && !message.pending && !message.queuedItem).map((message) => message.text).reverse();
+    const index = browsing ? state.index + (up ? 1 : -1) : 0;
+    if (index >= history.length) return;
+    event.preventDefault();
+    if (index < 0) { recall.current = { index: -1, shown: "", original: "" }; updateDraft(""); return; }
+    recall.current = { index, shown: history[index], original: "" };
+    updateDraft(history[index]);
+  }
+
+  function openExchange(id) {
+    side.setPeerFilter(null);
+    setSidePane("agents");
+    setTimelineOpen(true);
+    side.setFocusedExchange(id);
+    side.setThreadLimit((value) => Math.max(value, side.filteredThread.findIndex((item) => item.id === id) + 1));
+    requestAnimationFrame(() => document.querySelector(`[data-exchange-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" }));
+  }
+
+  function reactToExchange(item) {
+    const quote = `À propos ${item.incoming ? "du message reçu de" : "de ton message à"} ${item.peer} (« ${oneLine(item.text, 90)} ») : `;
+    updateDraft(`${draft}${draft && !/\s$/.test(draft) ? "\n" : ""}${quote}`);
+    if (window.innerWidth <= 900) setTimelineOpen(false);
+    requestAnimationFrame(() => document.querySelector(".agent-conversation textarea")?.focus());
+  }
+
+  const scrollToMessage = useCallback((id) => {
+    if (!scroll.current || !id) return;
+    stick.current = false;
+    const target = [...scroll.current.querySelectorAll("article[data-chat-id]")].find((art) => art.getAttribute("data-chat-id") === String(id));
+    if (!target) return;
+    target.scrollIntoView({ behavior: "smooth", block: "center" });
+    target.classList.remove("highlight-targeted");
+    void target.offsetWidth;
+    target.classList.add("highlight-targeted");
+    setTimeout(() => target.classList.remove("highlight-targeted"), 1000);
+  }, []);
+
+  const stopAgent = () => { setStopping(true); onStop?.(); };
+  const handleForceSend = (msg) => { if (!msg?.id || forcedIds.has(msg.id)) return; setForcedIds((prev) => new Set([...prev, msg.id])); onForceSubmit?.(msg.sent || msg.text); };
+  const replyToQuestion = (question) => { setReplyTo(question); if (window.innerWidth <= 800) setTimelineOpen(false); input.current?.focus(); };
+  const answerQuestion = (question, answer) => { if (!connected) return; stick.current = true; registerPendingPrompt(quoteReply(question, answer)); };
+  const approvePlan = () => { if (!connected) return; stick.current = true; registerPendingPrompt(PLAN_APPROVED); };
+  const composerFocus = (event) => { clearTimeout(composerBlurTimer.current); if (event.target.tagName === "TEXTAREA") setComposerFocused(true); };
+  const composerBlur = (event) => { if (event.currentTarget.contains(event.relatedTarget)) return; clearTimeout(composerBlurTimer.current); composerBlurTimer.current = setTimeout(() => setComposerFocused(false), 250); };
+  const hasDroppedFiles = (event) => Array.from(event.dataTransfer?.types || []).includes("Files");
+
+  const sidePanel = (
+    <ConversationSidePanel
+      sessionName={session.name}
+      timelineOpen={timelineOpen}
+      setTimelineOpen={setTimelineOpen}
+      sidePane={sidePane}
+      setSidePane={setSidePane}
+      gitRepo={gitRepo}
+      onOpenChanges={onOpenChanges}
+      timelineItems={side.timelineItems}
+      founderMessagesCount={founderMessages.length}
+      olderMessages={feed.olderMessages}
+      setTimelineLimit={side.setTimelineLimit}
+      showOlder={feed.showOlder}
+      timelineListRef={timelineListRef}
+      timelineStick={timelineStick}
+      expandedId={expandedId}
+      setExpandedId={setExpandedId}
+      recaps={side.recaps}
+      loadRecap={side.loadRecap}
+      showRawText={showRawText}
+      setShowRawText={setShowRawText}
+      scrollToMessage={scrollToMessage}
+      replyToQuestion={replyToQuestion}
+      openTodoInView={side.openTodoInView}
+      onTagTodo={onTagTodo}
+      threadItems={side.threadItems}
+      threadPeers={side.threadPeers}
+      peerFilter={side.peerFilter}
+      setPeerFilter={side.setPeerFilter}
+      shownThread={side.shownThread}
+      focusedExchange={side.focusedExchange}
+      showMoreThread={side.showMoreThread}
+      reactToExchange={reactToExchange}
+    />
+  );
+
+  return (
+    <section
+      ref={sectionRef}
+      className={`agent-conversation${dragOver ? " is-drag-over" : ""}`}
+      aria-label={tr("agent.conversation2", session.name)}
+      onDragEnter={(event) => { if (!hasDroppedFiles(event) || session.canEdit === false) return; event.preventDefault(); dragDepth.current += 1; setDragOver(true); }}
+      onDragOver={(event) => { if (!hasDroppedFiles(event) || session.canEdit === false) return; event.preventDefault(); if (event.dataTransfer) event.dataTransfer.dropEffect = "copy"; }}
+      onDragLeave={(event) => { if (!hasDroppedFiles(event)) return; dragDepth.current = Math.max(0, dragDepth.current - 1); if (dragDepth.current === 0) setDragOver(false); }}
+      onDrop={(event) => { if (!hasDroppedFiles(event)) return; event.preventDefault(); dragDepth.current = 0; setDragOver(false); if (session.canEdit === false) return; const files = [...(event.dataTransfer?.files || [])]; if (files.length) void addFiles(files); }}
+    >
+      {dragOver && <div className="agent-chat-dropzone" aria-live="polite"><div className="agent-chat-dropzone-card"><AppIcon name="paperclip" size={26} /><strong>{tr("agent.dropFilesHere")}</strong><span>{tr("agent.theyWillAttachedNextMessage", session.name)}</span></div></div>}
+      {feed.autonomy && <AutonomyBanner session={session} autonomy={feed.autonomy} api={api} onChange={feed.setAutonomy} />}
+      <div className="agent-chat-layout">
+        <NoyauLoading overlay size={48} loading={feed.available === null && displayMessages.length === 0 && !feed.error} label={tr("agent.loadingConversation")} />
+        <div
+          className="agent-chat-feed"
+          ref={scroll}
+          onWheel={noteUserScroll}
+          onPointerDown={noteUserScroll}
+          onKeyDown={noteUserScroll}
+          onTouchStart={() => { touching.current = true; noteUserScroll(); }}
+          onTouchMove={noteUserScroll}
+          onTouchEnd={() => { touching.current = false; noteUserScroll(); }}
+          onTouchCancel={() => { touching.current = false; }}
+          onScroll={(event) => {
+            const el = event.currentTarget;
+            const byUser = Date.now() - lastUserScroll.current < USER_SCROLL_MS;
+            if (el.scrollHeight - el.scrollTop - el.clientHeight < 120) stick.current = true;
+            else if (byUser) stick.current = false;
+            if (byUser && el.scrollTop < 300) feed.showOlder();
+          }}
+        >
+          <ResyncIndicator state={feed.resync} onJump={() => { feed.setResync(null); scrollToBottom(true); }} />
+          <ThreadFind scope={sectionRef} feed={scroll} open={findOpen} onOpenChange={setFindOpen} />
+          {feed.available && displayMessages.length > 0 && (
+            <div className="agent-chat-history-note">
+              {feed.partial && <span>{tr("agent.recentHistoryOlderMessagesMay")}</span>}
+              <DisplayLevelPicker level={chosenLevel} onChange={setDisplayLevel} />
+              <button type="button" className="agent-chat-clear-btn" onClick={() => setFindOpen(true)} title={tr("agent.searchConversationCtrlF")} aria-label={tr("common.searchConversation")}><AppIcon name="search" size={13} /></button>
+              {onClear && <button type="button" className="agent-chat-clear-btn" onClick={onClear} title={tr("agent.clearConversationResetTerminalZero")}><AppIcon name="trash" size={13} /> <span>{tr("common.clearConversation")}</span></button>}
+            </div>
+          )}
+          {feed.available !== null && displayMessages.length === 0 && <div className="agent-chat-empty"><b>{tr("agent.conversation")}{" "}{session.name}</b><p>{tr("agent.sendMessageGetStarted")}</p></div>}
+          {feed.olderMessages > 0 && <button type="button" className="agent-chat-older" onClick={feed.showOlder}>{tr("agent.show20MoreMessages")}</button>}
+          {feedMessages.map((message, index) => (
+            <ConversationFeedItem
+              key={message.stableId}
+              message={message}
+              session={session}
+              api={api}
+              connected={connected}
+              agentBusy={agentBusy}
+              activity={feed.activity}
+              findOpen={findOpen}
+              isCurrentExecutingPrompt={isWorkingOnLastMsg && index === lastUserMsgIndex}
+              skillsAfterHere={skillAnchorMap.get(index) || []}
+              streamingId={streamingId}
+              rewindCut={rewindCut}
+              rewinding={rewinding}
+              focusedExchange={side.focusedExchange}
+              sidePane={sidePane}
+              timelineOpen={timelineOpen}
+              projectId={projectId}
+              projectFiles={side.projectFiles}
+              mentionedFiles={messageFiles.get(message.stableId) || []}
+              todoRefs={side.todoRefs}
+              questions={side.questionsByMessage.get(message.stableId)}
+              forcedIds={forcedIds}
+              lastPendingId={lastPendingId}
+              pendingCount={pendingIds.length}
+              onToggleTurn={toggleTurn}
+              onOpenExchange={openExchange}
+              onPreviewFile={setPreviewingFile}
+              onOpenTodoRef={side.openTodoRef}
+              onAnswerQuestion={answerQuestion}
+              onReplyToQuestion={replyToQuestion}
+              onFlagNotQuestion={side.flagNotQuestion}
+              onQuoteMessage={quoteMessage}
+              onForceSend={handleForceSend}
+              onRemovePending={(id) => feed.setPendingMessages((old) => keepPending(session.id, old.filter((item) => item.id !== id)))}
+              onSendQueueItemNow={sendQueueItemNow}
+              onEditQueueItem={editQueueItem}
+              onCancelQueueItem={cancelQueueItem}
+              onStartRewind={startRewind}
+              onReuseMessage={(text) => { updateDraft(text); input.current?.focus(); }}
+            />
+          ))}
+          <ConversationStatusBanners
+            session={session}
+            api={api}
+            connected={connected}
+            quotaExhausted={quotaExhausted}
+            quotaBack={quotaBack}
+            fallback={fallback}
+            quotaAlternatives={quotaAlternatives}
+            onQuotaMigrate={onQuotaMigrate}
+            accountSwitch={accountSwitch}
+            onSwitchToOtherAccount={switchToOtherAccount}
+            onResumeAfterQuota={() => registerPendingPrompt(tr("agent.quotaAvailableAgainResumeInterrupted"))}
+            paneError={feed.paneError}
+            onTerminal={onTerminal}
+            stopping={stopping}
+            roundStop={roundStop}
+            onStopAgent={stopAgent}
+            lastPromptAt={lastUserMsgIndex >= 0 ? feedMessages[lastUserMsgIndex]?.at : null}
+            activity={feed.activity}
+            toolRunning={toolRunning}
+            displayLevel={displayLevel}
+            awaitingPlan={awaitingPlan}
+            onCorrectPlan={() => { updateDraft(tr("agent.planCorrections")); input.current?.focus(); }}
+            onApprovePlan={approvePlan}
+            mcpSignIn={feed.mcpSignIn}
+            engineSetup={feed.engineSetup}
+            onRefreshNow={() => feed.refreshNow.current?.()}
+            panePrompt={feed.panePrompt}
+            panePromptBusy={panePromptBusy}
+            panePromptError={panePromptError}
+            panePromptSent={panePromptSent}
+            onAnswerPanePrompt={answerPanePrompt}
+            dismissedWait={dismissedWait}
+            onDismissWait={async () => {
+              setDismissedWait(true);
+              try { await api(`/api/sessions/${encodeURIComponent(session.id)}/dismiss-waiting`, { method: "POST", body: "{}" }); }
+              catch (err) { setDismissedWait(false); feed.setError(err.message); }
+            }}
+          />
+          <div ref={bottomAnchor} className="agent-chat-anchor" aria-hidden="true" />
+          <ImageLightbox />
+          <JumpToLatest feed={scroll} count={feedMessages.length} working={session.agentStatus?.state === "working"} onJump={() => scrollToBottom(true)} />
+        </div>
+        <ThreadMinimap feed={scroll} count={feedMessages.length} />
+        {narrowSide && timelineOpen
+          ? <Modal variant="drawer" size="sm" phone="full" noBody as="aside" icon="task" title={tr("common.requestSummary")} className="agent-chat-timeline-sidebar open agent-chat-timeline-drawer" onClose={() => setTimelineOpen(false)}>{sidePanel}</Modal>
+          : <aside className={`agent-chat-timeline-sidebar ${timelineOpen ? "open" : "collapsed"}`} aria-label={tr("agent.summaryLast10Requests")}>{sidePanel}</aside>}
+      </div>
+
+      <div className="agent-chat-bottom">
+        {session.contextAdvice?.level === "saturated" && <div className="agent-chat-saturated" role="status"><i aria-hidden="true" /><span>{tr("agent.contextFullAgentHasNo")}</span><button type="button" disabled={freshBusy} onClick={startFresh}>{freshBusy ? tr("agent.restartingRelaunch") : tr("common.restartWithoutLosingAnything")}</button></div>}
+        {shownSubagents.length > 0 && (
+          <details className={`agent-chat-subagents${runningSubagents ? " running" : ""}`}>
+            <summary>
+              {runningSubagents > 0 ? <i className="agent-chat-exchange-working" aria-hidden="true" /> : <AppIcon name="check" size={14} />}
+              <b>{tr(runningSubagents > 1 ? "{0} subagents running" : "{0} subagent running", runningSubagents)}</b>
+              {runningSubagents > 0 && shownSubagents.length > runningSubagents && <small>{tr(shownSubagents.length - runningSubagents > 1 ? "misc.finishedPlural" : "{0} finished", shownSubagents.length - runningSubagents)}</small>}
+              <span className="agent-chat-subagents-chevron" aria-hidden="true"><AppIcon name="chevron-down" size={14} /></span>
+            </summary>
+            <ul>
+              {shownSubagents.map((item) => (
+                <li key={item.id} className={item.running ? "running" : item.interrupted ? "interrupted" : "done"}>
+                  <span className="agent-chat-subagent-state" aria-hidden="true">{item.running ? <i className="agent-chat-exchange-working" /> : <AppIcon name={item.interrupted ? "stop" : "check"} size={12} />}</span>
+                  <div className="agent-chat-subagent-body">
+                    <strong title={item.description || item.type || item.id}>{item.description || item.type || item.id}</strong>
+                    <small>{item.running ? (item.lastTool ? tr("agent.running", item.lastTool) : tr("common.progress")) : item.interrupted ? tr("agent.interrupted") : tr("common.done")} · {messageTime(item.updatedAt, LOCALE)}</small>
+                    {item.lastText && <p>{oneLine(item.lastText, 220)}</p>}
+                  </div>
+                  {(session.canEdit !== false || session.canDrive) && <SubagentPromote api={api} session={session} item={item} />}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+        {held > 0 && <div className="agent-chat-held-notice"><AppIcon name="chat" size={14} /> {held} {tr(held > 1 ? "messages" : "message")}{" "}{tr("agent.pendingInterAgent")}</div>}
+        {(session.canEdit !== false || session.canDrive) && <UnstickBar sessionId={session.id} pending={feed.pendingMessages} queued={queued} working={session.agentStatus?.state === "working"} onUnstick={(text) => onForceSubmit?.(text)} onAutoUnstick={onAutoUnstick} />}
+        {queued > 0 && <div className="agent-chat-held-notice"><AppIcon name="refresh" size={14} /> {queued} {tr(queued > 1 ? "messages" : "message")}{" "}{tr("agent.waitingSent")}</div>}
+        {(submitError || feed.error) && <p className="agent-chat-error" role="status">{submitError || feed.error}</p>}
+        {draftChipList.length > 0 && (
+          <div className="agent-chat-context-chips" aria-label={tr("agent.contextAttachedMessage")}>
+            {draftChipList.map((chip) => (
+              <span key={`${chip.kind}-${chip.start}`} className={`agent-chat-chip ${chip.kind}`} title={chip.title || undefined}>
+                <AppIcon name={CHIP_ICONS[chip.kind]} size={12} />
+                <span>{chip.kind === "quote" ? (chip.label ? tr("agent.quote", chip.label) : tr("common.quote")) : chip.label}</span>
+                <button type="button" aria-label={tr("common.remove2", chip.kind === "quote" ? tr("agent.quote2") : chip.label)} onClick={() => { updateDraft(removeChip(draft, chip)); input.current?.focus(); }}>×</button>
+              </span>
+            ))}
+          </div>
+        )}
+        {attachments.length > 0 && (
+          <div className={`agent-chat-attachments${attachments.length > 1 ? " many" : ""}`}>
+            {attachments.map((file, i) => {
+              const preview = uploadPreview(file.path);
+              return <AttachmentChip key={`${file.path}-${i}`} className={`agent-chat-attachment${file.pasted ? " pasted" : ""}`} name={file.name} path={file.path} local={file.preview} preview={preview && { ...preview, name: file.name }} detail={file.pasted ? tr("agent.lines", file.pasted.lines.toLocaleString(LOCALE)) : null} title={file.pasted ? tr("agent.longPasteAttachedFileLines", file.pasted.lines.toLocaleString(LOCALE), file.pasted.characters.toLocaleString(LOCALE)) : undefined} onOpen={setPreviewingFile} onRemove={() => removeAttachment(i)} />;
+            })}
+          </div>
+        )}
+        {tag && tagResults.length > 0 && (
+          <div className="agent-tag-panel agent-tag-autocomplete" role="listbox" aria-label={tag.kind === "agent" ? tr("agent.agentsFilesModels") : tag.kind === "pr" ? tr("common.pullRequests") : tag.kind === "skill" ? tr("agent.agentSkills") : tr("agent.taskSuggestions")}>
+            <div className="agent-tag-list">
+              {tagResults.map((item, index) => (
+                <React.Fragment key={item.id}>
+                  {item.group && item.group !== tagResults[index - 1]?.group && <div className="agent-tag-group" role="presentation">{tr(MENTION_GROUPS[item.group])}</div>}
+                  <button type="button" role="option" aria-selected={index === tagIndex} className={item.group ? `mention-${item.group}` : undefined} onMouseDown={(event) => event.preventDefault()} onClick={() => selectTag(item)}>
+                    {item.agent ? renderAgentIcon?.(item.agent) : item.icon && <AppIcon name={item.icon} size={14} />}
+                    <strong>{item.label}</strong>
+                    <small>{item.detail}</small>
+                  </button>
+                </React.Fragment>
+              ))}
+            </div>
+          </div>
+        )}
+        {slashOpen && (
+          <div className="agent-tag-panel agent-tag-autocomplete agent-slash-menu" role="listbox" aria-label={tr("agent.terminalCommands")}>
+            <div className="agent-tag-list">
+              {slashResults.map((item, index) => (
+                <button type="button" role="option" aria-selected={index === Math.min(slashIndex, slashResults.length - 1)} key={item.name} onMouseDown={(event) => event.preventDefault()} onClick={() => selectSlash(item)}>
+                  <strong>{item.name}{item.args && <em> {tr(item.args)}</em>}</strong>
+                  <small>{tr(item.description)}</small>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {commandNotice && <div className="agent-chat-held-notice" role="status"><AppIcon name="terminal" size={14} /> {tr("agent.commandSentTerminalReplyAppears", commandNotice)}</div>}
+        {nextPrompt && !draft && <div className="agent-chat-next-chip"><button type="button" className="agent-chat-next-use" aria-label={tr("agent.useSuggestion", nextPrompt.text)} onClick={() => { updateDraft(nextPrompt.text); input.current?.focus(); }}><AppIcon name="edit" size={14} /><span>{nextPrompt.text}</span></button><button type="button" className="agent-chat-next-dismiss" aria-label={tr("agent.dismissSuggestion")} onClick={dismissNextPrompt}>×</button></div>}
+        {prPicker && <ComposerPrPicker api={api} sessionId={session.id} onPick={insertPr} onClose={closePrPicker} />}
+        {agentPicker && (
+          <div className="agent-tag-panel" role="dialog" aria-label={tr("common.mentionAgent")}>
+            <header><strong>{tr("common.mentionAgent")}</strong><button type="button" aria-label={tr("common.close")} onClick={() => setAgentPicker(false)}>×</button></header>
+            <input aria-label={tr("agent.searchAgentMention")} placeholder={tr("agent.searchAgent")} value={agentQuery} onChange={(event) => setAgentQuery(event.target.value)} />
+            <small>{tr("agent.addsReferenceMessageWithoutAutomatically")}</small>
+            <div className="agent-tag-list">
+              {agents.filter((item) => item.id !== session.id && `${item.name} ${item.project?.name || ""}`.toLocaleLowerCase("fr").includes(agentQuery.trim().toLocaleLowerCase("fr"))).slice(0, 30).map((item) => (
+                <button key={item.id} type="button" onClick={() => { const reference = `@${item.name} (agent Noyau : ${item.agentId || item.id})`; updateDraft(`${draft}${draft && !/\s$/.test(draft) ? " " : ""}${reference} `); setAgentPicker(false); setAgentQuery(""); input.current?.focus(); }}>
+                  {renderAgentIcon?.(item)}<strong>{item.name}</strong><small>{item.project?.name || tr("common.noProject")}</small>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {replyTo && <div className="agent-chat-replying"><AppIcon name="edit" size={13} /><span><strong>{tr("agent.replying")}</strong> {replyTo}</span><button type="button" aria-label={tr("agent.cancelReplyingQuestion")} onClick={() => setReplyTo(null)}>×</button></div>}
+        {rewinding && <div className="agent-chat-replying agent-chat-rewinding" role="status"><AppIcon name="rewind" size={13} /><span><strong>{tr("agent.editHere")}</strong> {tr("agent.whenSentAgentStartsAgain")}</span><button type="button" aria-label={tr("common.cancelEdit")} title={`${tr("common.cancelEdit")} (Échap)`} onClick={() => { setRewinding(null); updateDraft(""); }}>×</button></div>}
+        {queue.length > 0 && <div className={`agent-chat-queue-bar${queuePaused ? " paused" : ""}`} role="status"><AppIcon name={queuePaused ? "pause" : "refresh"} size={14} /><span>{queuePaused ? tr("agent.queuePausedWaiting", queue.length) : tr("agent.queued", queue.length)}</span><button type="button" onClick={() => updateQueuePaused((paused) => !paused)}><AppIcon name={queuePaused ? "play" : "pause"} size={13} />{queuePaused ? tr("agent.resumeQueue") : tr("common.snooze")}</button></div>}
+
+        <form ref={composeForm} data-tour="composer" className={`agent-chat-compose${!composerFocused && !draft.trim() && !attachments.length && !toolsOpen && !rewinding && !delegating ? " idle" : ""}`} onFocus={composerFocus} onBlur={composerBlur} onSubmit={(event) => { if (rewinding) { event.preventDefault(); void submitRewind(); } else if (agentBusy && busyMode === "queue") { event.preventDefault(); enqueueDraft(); } else send(event); }}>
+          {markdownPreview && <div className="agent-chat-markdown-preview" aria-label={tr("common.markdownPreview")}><div className="agent-chat-markdown-preview-head"><span>{tr("common.markdownPreview")}</span><button type="button" aria-label={tr("agent.closeMarkdownPreview")} onClick={() => setMarkdownPreview(false)}>×</button></div><div className="agent-chat-markdown-preview-body">{draft.trim() ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{draft}</ReactMarkdown> : <small style={{ color: "var(--ny-text-muted)" }}>{tr("agent.typeMarkdownBelowPreviewLive")}</small>}</div></div>}
+          <textarea
+            ref={input}
+            writingsuggestions="false"
+            value={draft}
+            onChange={(event) => { updateDraft(event.target.value); setTagCaret(event.target.selectionStart); }}
+            onSelect={(event) => setTagCaret(event.currentTarget.selectionStart)}
+            onKeyDown={(event) => {
+              if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "v") { inlinePaste.current = true; setTimeout(() => { inlinePaste.current = false; }, 1000); }
+              if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "m") { event.preventDefault(); setMarkdownPreview((on) => !on); return; }
+              if (slashOpen) {
+                if (event.key === "Escape") { event.preventDefault(); setSlashClosed(draft); return; }
+                if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setSlashIndex((i) => (i + (event.key === "ArrowDown" ? 1 : -1) + slashResults.length) % slashResults.length); return; }
+                const chosen = slashResults[Math.min(slashIndex, slashResults.length - 1)];
+                if (event.key === "Tab" || (event.key === "Enter" && !event.shiftKey && !event.nativeEvent?.isComposing && (chosen.args || chosen.name !== draft))) { event.preventDefault(); if (chosen.args || chosen.name !== draft) { selectSlash(chosen); return; } }
+              }
+              if (tag && tagResults.length) {
+                if (event.key === "Escape") { event.preventDefault(); setTagCaret(null); return; }
+                if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setTagIndex((i) => (i + (event.key === "ArrowDown" ? 1 : -1) + tagResults.length) % tagResults.length); return; }
+                if ((event.key === "Enter" || event.key === "Tab") && !event.shiftKey && !event.nativeEvent?.isComposing) { event.preventDefault(); selectTag(tagResults[Math.min(tagIndex, tagResults.length - 1)]); return; }
+              }
+              if (nextPrompt && !draft && event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) { event.preventDefault(); updateDraft(nextPrompt.text); return; }
+              if (nextPrompt && !draft && event.key === "Escape") { event.preventDefault(); dismissNextPrompt(); return; }
+              if (event.key === "Escape" && rewinding && !event.defaultPrevented) { event.preventDefault(); setRewinding(null); updateDraft(""); return; }
+              if (event.key === "Enter" && (!event.shiftKey || event.ctrlKey || event.metaKey) && !event.nativeEvent?.isComposing) {
+                event.preventDefault();
+                if (rewinding) { void submitRewind(); return; }
+                const intent = composeIntent({ working: agentBusy, mode: busyMode, ctrl: event.ctrlKey || event.metaKey, shift: event.shiftKey, queued: queue.length });
+                if (intent === "steer-oldest") sendQueueItemNow(0);
+                else if (intent === "queue") enqueueDraft();
+                else if (intent === "send") send(event);
+                return;
+              }
+              if (event.key === "ArrowUp" && event.altKey && queue.length && !draft.trim()) { event.preventDefault(); editQueueItem(queue.length - 1); return; }
+              if (event.key === "ArrowUp" || event.key === "ArrowDown") recallPrompt(event);
+            }}
+            onPaste={(event) => {
+              const files = [...(event.clipboardData?.files || [])];
+              if (files.length) { event.preventDefault(); addFiles(files); return; }
+              const text = event.clipboardData?.getData("text/plain") || "";
+              const field = event.currentTarget;
+              const decision = pasteDecision(text, { draftLength: field.value.length, selectionLength: Math.abs(field.selectionEnd - field.selectionStart), inline: inlinePaste.current });
+              inlinePaste.current = false;
+              if (decision !== "attach") return;
+              event.preventDefault();
+              addFiles([new File([text], pasteFileName(text, new Date(), tr("common.paste2")), { type: "text/plain" })], { pasted: pasteSummary(text) });
+            }}
+            placeholder={delegating ? tr("agent.requestNewAgentCreated", session.name) : nextPrompt ? nextPrompt.text : tr("agent.write", session.name)}
+            aria-label={tr("agent.messageAgent")}
+            rows={2}
+            maxLength={COMPOSER_LIMIT}
+          />
+          <div ref={actionsRow} className={`agent-chat-actions${toolsOpen ? " tools-open" : ""}${compactActions ? " compact" : ""}`}>
+            {!visibleTools.stash && <PromptStash formRef={composeForm} draft={draft} attachments={attachments} uploading={uploading} origin={session.name} onRestore={restoreStashed} onStashed={() => { updateDraft(""); updateAttachments([]); }} button={false} />}
+            {toolOrder.map((key) => {
+              if (!visibleTools[key]) return null;
+              if (key === "dictate") return onDictation ? <button key={key} type="button" className={`agent-chat-tool agent-chat-dictate${dictating ? " on" : ""}`} aria-pressed={Boolean(dictating)} aria-label={dictating ? tr("common.stopDictation") : tr("agent.dictateMessage")} title={dictating ? tr("common.stopDictation") : tr("agent.dictateMessage")} onPointerDown={(event) => { if (event.pointerType === "touch") event.preventDefault(); }} onClick={() => { if (window.matchMedia?.("(pointer: coarse)").matches) input.current?.blur(); onDictation(); }}><AppIcon name={dictating ? "stop" : "microphone"} size={18} /></button> : null;
+              if (key === "attach") return <label key={key} className="agent-chat-attach" title={tr("common.attachFileImageMessage")} aria-label={tr("agent.attachFiles")}><input type="file" multiple disabled={uploading} onChange={(event) => { addFiles([...event.target.files]); event.target.value = ""; }} /><span>{uploading ? "…" : <AppIcon name="paperclip" size={18} />}</span></label>;
+              if (key === "engine") return <EnginePicker key={key} session={session} api={api} engines={engineCards} onEngineSwitch={onQuotaMigrate} />;
+              if (key === "permissions") return <PermissionChip key={key} session={session} api={api} />;
+              if (key === "task") return onTagTodo ? <button key={key} type="button" className="agent-chat-tool" aria-label={tr("common.tagTask")} title={tr("common.tagTask")} onClick={onTagTodo}><AppIcon name="task" size={18} /></button> : null;
+              if (key === "note") return onCreateNote ? <button key={key} type="button" className="agent-chat-tool" aria-label={tr("common.attachText")} title={tr("common.writePasteTextTokenConfig")} onClick={onCreateNote}><AppIcon name="edit" size={18} /></button> : null;
+              if (key === "mention") return agents.length > 1 ? <button key={key} type="button" className="agent-chat-tool" aria-label={tr("common.mentionAgent")} title={tr("common.mentionAgent")} onClick={() => setAgentPicker((open) => !open)}><span className="agent-chat-at">@</span></button> : null;
+              if (key === "pr") return gitRepo ? <button key={key} type="button" className={`agent-chat-tool agent-chat-pr-tool${prPicker ? " active" : ""}`} aria-expanded={prPicker} aria-label={tr("common.citePullRequest")} title={tr("common.citePullRequestType")} onClick={() => setPrPicker((open) => !open)}><span className="agent-chat-at">#</span></button> : null;
+              if (key === "stash") return <PromptStash key={key} formRef={composeForm} draft={draft} attachments={attachments} uploading={uploading} origin={session.name} onRestore={restoreStashed} onStashed={() => { updateDraft(""); updateAttachments([]); }} />;
+              if (key === "markdown") return <button key={key} type="button" className={`agent-chat-tool${markdownPreview ? " active" : ""}`} aria-pressed={markdownPreview} aria-label={tr("common.markdownPreview")} title={tr("common.liveMarkdownPreviewCtrlShift")} onClick={() => setMarkdownPreview((on) => !on)}><AppIcon name="eye" size={18} /></button>;
+              if (key === "later") return <button key={key} type="button" className="agent-chat-tool agent-chat-later" disabled={!draft.trim() && attachments.length === 0} aria-label={tr("common.queueLater")} title={tr("common.laterMessageWaitsUntilAgent")} onClick={enqueueDraft}><AppIcon name="clock" size={18} /></button>;
+              if (key === "plan") return <button key={key} type="button" className={`agent-chat-tool agent-chat-plan-toggle${planFirst ? " active" : ""}`} aria-pressed={planFirst} aria-label={tr("common.planFirst")} title={planFirst ? tr("common.planFirstWillProposePlan", session.name) : tr("common.planFirstWillProposePlanApprove", session.name)} onClick={() => setPlanFirst(!planFirst)}><AppIcon name="list" size={18} /></button>;
+              if (key === "delegate") return <button key={key} type="button" className={`agent-chat-tool agent-chat-delegate${delegating ? " active" : ""}`} aria-pressed={delegating} aria-label={tr("common.handOffNewAgent")} title={delegating ? tr("common.willCreateDedicatedAgentMessage", session.name) : tr("common.handMessageNewDedicatedAgent", session.name)} onClick={() => { setDelegating((on) => !on); input.current?.focus(); }}><AppIcon name="robot" size={18} /></button>;
+              return null;
+            })}
+            <button type="button" className={`agent-chat-tool agent-chat-more-tools${toolsOpen ? " active" : ""}`} aria-expanded={toolsOpen} aria-label={toolsOpen ? tr("agent.hideTools") : tr("agent.moreTools")} title={toolsOpen ? tr("agent.hideTools") : tr("agent.moreTools")} onClick={() => { if (!toolsOpen) input.current?.blur(); setManageToolsOpen(false); setToolsOpen((open) => !open); }}>
+              <AppIcon name={phone ? (toolsOpen ? "close" : "plus") : "more"} size={phone ? 22 : 20} />
+            </button>
+            {toolsOpen && (
+              <ComposerToolsSheet
+                composeForm={composeForm}
+                sessionName={session.name}
+                phone={phone}
+                hasCamera={hasCamera}
+                manageToolsOpen={manageToolsOpen}
+                setManageToolsOpen={setManageToolsOpen}
+                setToolsOpen={setToolsOpen}
+                toolSort={toolSort}
+                visibleTools={visibleTools}
+                toggleVisibleTool={toggleVisibleTool}
+                uploading={uploading}
+                addFiles={addFiles}
+                onTagTodo={onTagTodo}
+                onCreateNote={onCreateNote}
+                agentsCount={agents.length}
+                setAgentPicker={setAgentPicker}
+                gitRepo={gitRepo}
+                prPicker={prPicker}
+                setPrPicker={setPrPicker}
+                draft={draft}
+                attachments={attachments}
+                restoreStashed={restoreStashed}
+                onStashed={() => { updateDraft(""); updateAttachments([]); }}
+                markdownPreview={markdownPreview}
+                setMarkdownPreview={setMarkdownPreview}
+                enqueueDraft={enqueueDraft}
+                planFirst={planFirst}
+                setPlanFirst={setPlanFirst}
+                delegating={delegating}
+                onToggleDelegate={() => { setDelegating((on) => !on); input.current?.focus(); }}
+                agentBusy={agentBusy}
+                busyMode={busyMode}
+                setBusyMode={setBusyMode}
+              />
+            )}
+            {nextPrompt && !draft && <span className={`agent-chat-next-prompt source-${nextPrompt.source}`} title={nextPrompt.source === "ai" ? tr("agent.suggestedLocalModelLastAnswer") : tr("agent.suggestedEndLastAnswer")}><kbd>Tab</kbd><span className="agent-chat-next-label">{tr("agent.useSuggestion2")}</span><button type="button" aria-label={tr("agent.dismissSuggestion")} title={`${tr("agent.dismissSuggestion")} (Échap)`} onClick={() => { dismissNextPrompt(); input.current?.focus(); }}>×</button></span>}
+            {draft.length > COMPOSER_LIMIT * 0.8 && <span className={`agent-chat-counter${draft.length >= COMPOSER_LIMIT ? " full" : ""}`} aria-live="polite" title={tr("agent.pastPasteTextWillAttached")}>{tr("agent.characters2", draft.length.toLocaleString(LOCALE), COMPOSER_LIMIT.toLocaleString(LOCALE))}</span>}
+            {roundStop && <button type="button" className="agent-chat-stop-round" aria-label={tr("common.stopReply")} title={tr("common.stopReply")} disabled={stopping} onClick={stopAgent}><i aria-hidden="true" /></button>}
+            <button className="agent-chat-send" type="submit" aria-label={tr("common.send")} title={tr("common.send")} onPointerDown={(event) => { event.preventDefault(); }} onTouchStart={(event) => { const touch = event.changedTouches[0]; sendTouch.current = touch ? { x: touch.clientX, y: touch.clientY } : null; }} onTouchCancel={() => { sendTouch.current = null; }} onTouchEnd={(event) => { const start = sendTouch.current; const touch = event.changedTouches[0]; sendTouch.current = null; if (!start || !touch || Math.abs(touch.clientX - start.x) > 12 || Math.abs(touch.clientY - start.y) > 12 || event.currentTarget.disabled) return; event.preventDefault(); send(); }} disabled={!connected || uploading || (!draft.trim() && !attachments.length)}><AppIcon name="arrowUp" size={19} /></button>
+          </div>
+        </form>
+        <small>{!connected ? tr("agent.connectionLostMessageKeptHere") : agentBusy ? (busyMode === "queue" ? tr("agent.enterQueueCtrlEnterSend") : tr("agent.enterSendNowCtrlEnter")) : tr("agent.enterSendShiftEnterNew")}</small>
+      </div>
+
+      {previewingFile && (
+        <ProjectFilePreviewModal
+          file={previewingFile}
+          files={previewingFile.src ? [] : side.projectFiles.filter((file) => (file.projectId || projectId) === (previewingFile.projectId || projectId))}
+          project={previewingFile.projectId || projectId}
+          onClose={() => setPreviewingFile(null)}
+          onSelectFile={setPreviewingFile}
+          onDownload={(filename) => (previewingFile.src ? downloadUpload(previewingFile) : downloadProjectFile(previewingFile.projectId || projectId, filename))}
+        />
+      )}
+    </section>
+  );
+}

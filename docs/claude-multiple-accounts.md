@@ -1,8 +1,8 @@
 # Plusieurs comptes Claude : préparation
 
-La sélection dans `server/claude-account-selection.js` est une première brique isolée. Elle ne connecte aucun compte et ne déclenche aucun changement automatique. Elle ne retient que les comptes connectés avec des relevés 5 h et 7 j récents et positifs ; elle privilégie le quota hebdomadaire disponible.
+La sélection dans `apps/server/claude-account-selection.js` est une première brique isolée. Elle ne connecte aucun compte et ne déclenche aucun changement automatique. Elle ne retient que les comptes connectés avec des relevés 5 h et 7 j récents et positifs ; elle privilégie le quota hebdomadaire disponible.
 
-`server/claude-accounts.js` prépare des répertoires privés séparés et vérifie le statut avec la commande officielle `claude auth status`, sans exposer sa sortie. Les réglages permettent de créer un emplacement et de copier la commande de connexion officielle à exécuter dans un terminal privé sur le serveur.
+`apps/server/claude-accounts.js` prépare des répertoires privés séparés et vérifie le statut avec la commande officielle `claude auth status`, sans exposer sa sortie. Les réglages permettent de créer un emplacement et de copier la commande de connexion officielle à exécuter dans un terminal privé sur le serveur.
 
 La bascule manuelle est reliée au sélecteur de modèle : elle crée une nouvelle session et refuse notamment une session occupée, un compte déconnecté ou un historique absent. Les transcriptions et relevés reçus sont isolés par compte ; le relevé du compte supplémentaire n'est pas garanti. Autonomie et bascule automatique restent désactivées sur ce compte tant que son quota n'est pas suivi de façon fiable. **La connexion Google mobile et la reprise avec un vrai second compte restent à tester avant déploiement.**
 

@@ -1,0 +1,308 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Téléphone (< 760 px) : barre du bas, feuilles, liste des fils, fil plein écran. Jetons : src/design/tokens.css. */
+.ny-dock, .terminal-toolbar .ny-thread-more, .ny-thread-files, .ny-phone-only, .ny-sub-project { display: none; }
+
+@media (max-width: 759px) {
+  /* La coquille de bureau s'efface : la barre du bas la remplace. */
+  body:has(.ny-dock) .sidebar, body:has(.ny-dock) .menu-backdrop, body:has(.ny-dock) .touch-system-bar, body:has(.ny-dock) .topbar .menu-button { display: none !important; }
+  body:has(.ny-dock) .content { margin-left: 0; width: 100%; }
+  body:has(.ny-dock:not(.in-thread)) .page { padding-bottom: calc(88px + var(--ny-safe-bottom, env(safe-area-inset-bottom))); }
+  /* Toasts sit above the bottom bar, never on it. */
+  body:has(.ny-dock:not(.in-thread):not(.keyboard-hidden)) .ny-undo-toast { bottom: calc(76px + var(--ny-safe-bottom, env(safe-area-inset-bottom))); }
+
+  /* Barre du bas */
+  .ny-dock {
+    position: fixed; z-index: 95; left: 0; right: 0; bottom: 0;
+    display: grid; grid-template-columns: repeat(var(--ny-dock-count, 5), minmax(0, 1fr));
+    padding: 6px max(8px, var(--ny-safe-left, 0px)) calc(6px + var(--ny-safe-bottom, env(safe-area-inset-bottom))) max(8px, var(--ny-safe-right, 0px));
+    background: color-mix(in srgb, var(--ny-canvas) 82%, transparent);
+    backdrop-filter: saturate(160%) blur(18px); -webkit-backdrop-filter: saturate(160%) blur(18px);
+    border-top: 1px solid var(--ny-border-subtle);
+    transition: transform var(--ny-duration) var(--ny-ease), opacity var(--ny-duration) var(--ny-ease);
+  }
+  .ny-dock.keyboard-hidden, .ny-dock.in-thread, body:has(.ny-modal-layer, .palette-backdrop) .ny-dock, body:has(.nyc-sheet) .ny-dock, html.ny-keyboard-open .ny-dock { transform: translateY(110%); opacity: 0; pointer-events: none; }
+  .ny-dock button {
+    min-height: var(--ny-touch-target, 44px); display: grid; justify-items: center; align-content: center; gap: 3px;
+    border: 0; background: transparent; color: var(--ny-text-faint); font: 500 var(--ny-text-2xs)/1 var(--ny-font-sans);
+    -webkit-tap-highlight-color: transparent; cursor: pointer;
+  }
+  .ny-dock button small { font-size: var(--ny-text-2xs); letter-spacing: .01em; }
+  .ny-dock button[aria-current] { color: var(--ny-text); }
+  .ny-dock button:active .workspace-dock-icon { transform: scale(.92); }
+  .workspace-dock-icon { position: relative; display: grid; place-items: center; width: 44px; height: 26px; border-radius: var(--ny-radius-pill); transition: background var(--ny-duration) var(--ny-ease), transform 90ms var(--ny-ease); }
+  .ny-dock button[aria-current] .workspace-dock-icon { background: var(--ny-surface-active); }
+  .ny-dock-icon { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .ny-dock-icon circle { fill: currentColor; stroke: none; }
+  .ny-dock-badge { position: absolute; top: -3px; right: 4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--ny-radius-pill); background: var(--ny-state-waiting); color: var(--ny-canvas); font: 700 10px/16px var(--ny-font-sans); text-align: center; box-shadow: 0 0 0 2px var(--ny-canvas); }
+
+  /* Écran plein (liste des fils) sous la barre du bas. */
+  .ny-m-screen {
+    position: fixed; z-index: 90; inset: 0; overflow-y: auto; overscroll-behavior: contain;
+    padding: calc(12px + var(--ny-safe-top, env(safe-area-inset-top))) 0 calc(88px + var(--ny-safe-bottom, env(safe-area-inset-bottom)));
+    background: var(--ny-canvas); color: var(--ny-text); font-family: var(--ny-font-sans);
+    animation: ny-fade-in var(--ny-duration) var(--ny-ease);
+  }
+  html.ny-phone-screen body { overflow: hidden; }
+  .ny-m-screen-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 16px 10px; }
+  .ny-m-screen-head h1 { margin: 0; font-size: var(--ny-text-2xl); font-weight: 650; letter-spacing: -.02em; }
+  .ny-m-new svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+  .ny-m-new { display: inline-flex; align-items: center; gap: 6px; flex: none; width: auto; min-width: 0; min-height: 40px; padding: 0 14px; border: 0; border-radius: var(--ny-radius-pill); background: var(--ny-accent); color: var(--ny-accent-contrast); font: 600 var(--ny-text-sm)/1 var(--ny-font-sans); }
+  /* Collée sous l'heure ; l'ombre pleine masque la liste qui défile derrière la barre d'état. */
+  .ny-m-toolbar { position: sticky; top: -12px; z-index: 1; display: grid; gap: 10px; padding: 6px 16px 10px; background: var(--ny-canvas); box-shadow: 0 calc(-1 * var(--ny-safe-top, 0px)) 0 var(--ny-canvas); }
+  .ny-m-search-row { display: flex; align-items: center; gap: 8px; }
+  .ny-m-search-row .ny-m-search { flex: 1; min-width: 0; }
+  .ny-m-search-cancel { flex: none; min-height: 40px; padding: 0 4px; border: 0; background: transparent; color: var(--ny-text); font: 600 15px/1 var(--ny-font-sans); }
+  .ny-m-search { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-radius: var(--ny-radius-md); background: var(--ny-surface); color: var(--ny-text-faint); }
+  .ny-m-search svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; }
+  .ny-m-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ny-text); font: 400 16px/1 var(--ny-font-sans); }
+  .ny-m-search input::placeholder { color: var(--ny-text-faint); }
+  .ny-m-segments { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+  .ny-m-sort { flex: none; margin-left: auto; }
+  .ny-m-threads > .ny-m-screen-head { position: relative; z-index: 2; }
+  .ny-m-sort .ny-menu-select-trigger { min-width: 0; min-height: 32px; padding: 0 10px 0 12px; border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-pill); background: transparent; color: var(--ny-text-muted); font: 500 var(--ny-text-sm)/1 var(--ny-font-sans); white-space: nowrap; }
+  .ny-m-sort .ny-menu-select-list { min-width: 180px; }
+  .ny-m-sort .ny-menu-select-list li { min-height: 40px; }
+  .ny-m-segments button, .ny-m-filter-pill { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-pill); background: transparent; color: var(--ny-text-muted); font: 500 var(--ny-text-sm)/1 var(--ny-font-sans); }
+  .ny-m-segments button[aria-pressed="true"] { background: var(--ny-text); border-color: var(--ny-text); color: var(--ny-canvas); }
+  .ny-m-segments b { font-weight: 600; opacity: .7; font-variant-numeric: tabular-nums; }
+  .ny-m-filter-pill { background: var(--ny-accent-soft); border-color: transparent; color: var(--ny-text); }
+  .ny-m-list { padding: 0 8px; }
+  .ny-m-group { margin-top: 14px; }
+  .ny-m-group h2 { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 0 8px 6px; color: var(--ny-text-muted); font: 600 var(--ny-text-sm)/1.2 var(--ny-font-sans); }
+  .ny-m-group h2 span { color: var(--ny-text-faint); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .ny-m-thread { width: 100%; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 60px; padding: 8px; border: 0; border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text); text-align: left; -webkit-tap-highlight-color: transparent; }
+  .ny-m-thread:active { background: var(--ny-surface-hover); }
+  .ny-m-thread[aria-current="true"] { background: var(--ny-surface); }
+  .ny-m-thread-icon { position: relative; display: grid; place-items: center; width: 36px; height: 36px; }
+  .ny-m-thread-icon > .agent-icon, .ny-m-thread-icon > span > .agent-icon { width: 36px; height: 36px; border-radius: var(--ny-radius-md); font-size: 13px; }
+  .ny-m-thread-icon .ny-state-dot { position: absolute; right: -2px; bottom: -2px; box-shadow: 0 0 0 2px var(--ny-canvas); }
+  .ny-m-thread-icon:has(.agent-icon-autonomous) .ny-state-dot { top: -2px; bottom: auto; }
+  .ny-m-thread-text { min-width: 0; display: grid; gap: 3px; }
+  .ny-m-thread-text strong, .ny-m-thread-text small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  /* The avatar shows the project logo: the engine (Claude, Codex…) is named by a small logo before the status line. */
+  .ny-m-thread-text small { display: flex; align-items: center; gap: 5px; min-width: 0; }
+  .ny-m-thread-text small > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .ny-m-thread-engine { flex: none; }
+  .ny-m-thread-text strong { font: 550 var(--ny-text-md, 15px)/1.25 var(--ny-font-sans); }
+  .ny-m-pin { display: inline-flex; margin-right: 4px; vertical-align: -2px; color: var(--ny-text-muted); }
+  .ny-m-thread { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .ny-m-thread-text small { color: var(--ny-text-muted); font: 400 var(--ny-text-sm)/1.3 var(--ny-font-sans); }
+  .ny-m-thread-time { align-self: start; padding-top: 4px; color: var(--ny-text-faint); font: 400 var(--ny-text-xs)/1 var(--ny-font-sans); font-variant-numeric: tabular-nums; }
+  .ny-m-empty { margin: 32px 16px; color: var(--ny-text-faint); text-align: center; font: 400 var(--ny-text-sm)/1.5 var(--ny-font-sans); }
+
+  /* Feuilles du bas */
+  .ny-icon-button { display: grid; place-items: center; width: var(--ny-touch-target, 44px); height: var(--ny-touch-target, 44px); border: 0; border-radius: var(--ny-radius-pill); background: transparent; color: var(--ny-text-muted); }
+  .ny-icon-button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+  .ny-modal-body.ny-sheet-body { padding: 4px 8px max(12px, env(safe-area-inset-bottom)); }
+  .ny-sheet-list { display: grid; gap: 2px; }
+  .ny-sheet-row { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 52px; padding: 6px 12px; border: 0; border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text); text-align: left; }
+  .ny-sheet-row:active, .ny-sheet-row[aria-current] { background: var(--ny-surface-hover); }
+  .ny-sheet-row-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--ny-radius-md); background: var(--ny-surface); color: var(--ny-text-muted); overflow: hidden; }
+  .ny-sheet-row-icon.accent { background: var(--ny-accent-soft); color: var(--ny-accent); }
+  .ny-sheet-row-icon > .agent-icon, .ny-sheet-row-icon > img { width: 100%; height: 100%; border-radius: inherit; }
+  .ny-sheet-row-text { min-width: 0; display: grid; gap: 2px; }
+  .ny-sheet-row-text b { font: 550 var(--ny-text-md, 15px)/1.25 var(--ny-font-sans); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .ny-sheet-row-text small { color: var(--ny-text-muted); font: 400 var(--ny-text-sm)/1.2 var(--ny-font-sans); }
+  .ny-chevron { width: 16px; height: 16px; fill: none; stroke: var(--ny-text-faint); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .ny-sheet-secondary { display: block; width: calc(100% - 16px); min-height: 48px; margin: 10px 8px 4px; border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text); font: 550 var(--ny-text-sm)/1 var(--ny-font-sans); }
+  .ny-sheet-secondary.danger { color: var(--ny-state-error); }
+
+  /* Fil plein écran : une ligne d'en-tête, actions dans une feuille. */
+  /* Changement d'agent rapide : une bande de puces sous l'en-tête, gardée clavier ouvert (le fil se raccourcit). */
+  /* Point d'état détaché du nom (le bloc ellipsé perd le gap du flex). */
+  /* Languettes flottantes du sommaire et du fil inter-agents : elles chevauchaient le texte ; ouvertes depuis « ••• ». */
+  /* Sous-titre court : état · projet (le chemin complet et « Connecté » restent au bureau ; « Déconnecté » reste visible). */
+  /* Puce PR : colonne à droite du nom et du sous-titre, centrée sur les deux lignes. Le bouton fait 40 px (cible tactile),
+     la pastille visible 24 px ; une seule puce, les suivantes en « +N », pour laisser la place au nom. */
+
+  /* Actions du fil : la barre est masquée, « ••• » ouvre le menu en feuille (threads/thread-menu.css). */
+
+  /* Saisie collée au clavier : la page du fil suit la zone visible (visualViewport). */
+  /* La barre d'état d'iOS reste affichée clavier ouvert : l'en-tête garde la zone de sécurité et les mêmes rangées. */
+  /* Composeur compact au repos : [outils] [champ sur une ligne] [micro] [envoyer] ; tout revient au focus ou avec un brouillon. */
+  /* Rangée d'actions du compositeur : une seule ligne de cibles tactiles sans renvoi du bouton Envoyer à la ligne suivante. */
+  /* .agent-chat-compose raises specificity: agent-conversation.css loads on demand, after this file, and its 1px gap would win. */
+  .terminal-page .agent-chat-compose .agent-chat-actions { flex-wrap: nowrap; align-items: center; gap: 2px; min-height: 44px; overflow: hidden; }
+  .terminal-page .agent-chat-actions :is(.agent-chat-tool, .agent-chat-attach, .permission-chip-wrap, .permission-chip, .agent-chat-send) { height: 40px; min-height: 40px; }
+  /* :not(.engine-chip) outranks agent-conversation.css's :has(.engine-chip) 40px rule, so the mic keeps 38px once that file loads. */
+  /* Same places idle and focused: "…" on the left, mic next to Send, so nothing jumps when the field is tapped. */
+  /* Fond au toucher : iOS garde :hover après un tap, d'où le carré sombre sous ⚠. */
+
+  /* Tableau de bord mobile sur les jetons : sobre en sombre comme en clair. */
+  .mobile-dashboard { gap: 28px; color: var(--ny-text); font-family: var(--ny-font-sans); }
+  .mobile-dashboard .mobile-home-eyebrow, .mobile-dashboard .mobile-home-section-head span { display: none; }
+  .mobile-dashboard .mobile-home-welcome h1 { margin: 0 0 6px; font: 650 var(--ny-text-2xl)/1.15 var(--ny-font-sans); letter-spacing: -.02em; color: var(--ny-text);; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+  .mobile-dashboard .mobile-home-welcome p { font-size: var(--ny-text-sm); color: var(--ny-text-muted); }
+  .mobile-dashboard .mobile-home-welcome { align-items: center; }
+  .mobile-dashboard .mobile-home-welcome > button { display: inline-grid; place-items: center; padding: 0; line-height: 0; border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-pill); background: var(--ny-surface); color: var(--ny-text); }
+  .mobile-dashboard .mobile-home-section-head { align-items: center; margin-bottom: 10px; }
+  .mobile-dashboard .mobile-home-section-head h2 { margin: 0; font: 600 var(--ny-text-lg)/1.2 var(--ny-font-sans); color: var(--ny-text); }
+  .mobile-dashboard .mobile-home-section-head button { color: var(--ny-text-muted); font: 500 var(--ny-text-sm)/1 var(--ny-font-sans); }
+  .mobile-dashboard .mobile-home-quick > :not(.nyc-anchor), .mobile-dashboard .mobile-home-quick button { border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-pill); background: var(--ny-surface); color: var(--ny-text); }
+  /* Raccourcis sur une ligne, libellés jamais coupés (« To handle », « À traiter »). */
+  .mobile-dashboard .mobile-home-quick { display: flex; flex-wrap: nowrap; gap: var(--ny-space-2); }
+  /* La cloche est enveloppée pour son panneau : seul le bouton porte la pastille. */
+  .mobile-dashboard .mobile-home-quick { width: 100%; min-width: 0; box-sizing: border-box; }
+  .mobile-dashboard .mobile-home-quick > .nyc-anchor { display: flex; flex: 0 0 auto; }
+  /* Icon-only round buttons (sync, bell, search, team) leave « À traiter » its full label next to the sync badge. */
+  .mobile-dashboard .mobile-home-quick > .nyc-anchor > :is(.nyc-bell, .nys-button), .mobile-dashboard .mobile-home-quick > button:is(.mobile-home-search, .mobile-home-team) { flex: 0 0 44px; width: 44px; padding-inline: 0; }
+  .mobile-dashboard .mobile-home-quick > :not(.nyc-anchor), .mobile-dashboard .mobile-home-quick button { flex: 1 1 auto; min-width: 0; max-width: none; padding-inline: 10px; gap: 5px; white-space: nowrap; justify-content: center; overflow: hidden; }
+  /* La cloche n'a pas de libellé à couper : sa pastille doit pouvoir déborder du rond. */
+  .mobile-dashboard .mobile-home-quick .nyc-bell { overflow: visible; }
+  .mobile-dashboard .mobile-home-quick :is(span, strong) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mobile-dashboard .mobile-home-quotas small:empty { display: none; }
+  .mobile-dashboard .mobile-home-quotas .mobile-home-quota-reconnect { justify-self: start; align-self: start; min-height: 44px; margin-top: var(--ny-space-1, 4px); padding: 0 var(--ny-space-4, 16px); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-pill); background: var(--ny-surface-raised, var(--ny-surface)); color: var(--ny-text); font: 600 var(--ny-text-sm)/1 var(--ny-font-sans); }
+  .mobile-dashboard :is(.mobile-home-agents, .mobile-home-quotas article, .mobile-home-projects > button, .mobile-home-shortcuts button, .mobile-home-system > div, .mobile-home-extra) {
+    border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-lg); background: var(--ny-surface); color: var(--ny-text); box-shadow: none;
+  }
+  .mobile-dashboard .mobile-home-quotas article :is(span, small) { color: var(--ny-text-muted); }
+  .mobile-dashboard .mobile-home-quotas article strong { color: var(--ny-text); }
+  .mobile-dashboard .mobile-home-agent { border-bottom: 1px solid var(--ny-border-subtle); color: var(--ny-text); }
+  .mobile-dashboard .mobile-home-agent:active { background: var(--ny-surface-hover); }
+  .mobile-dashboard .mobile-home-agent-icon, .mobile-dashboard .mobile-home-agent-icon .agent-icon { width: 36px; height: 36px; border-radius: var(--ny-radius-md); }
+  .mobile-dashboard .mobile-home-agent-text strong { color: var(--ny-text); font-size: var(--ny-text-md, 15px); font-weight: 550; }
+  .mobile-dashboard .mobile-home-agent-text small, .mobile-dashboard .mobile-home-agent > b, .mobile-dashboard .mobile-home-shortcuts button b { color: var(--ny-text-faint); }
+  .mobile-dashboard .mobile-home-state { padding: 0; border: 0 !important; background: none !important; color: var(--ny-text-muted) !important; font: 500 var(--ny-text-xs)/1 var(--ny-font-sans); }
+  .mobile-dashboard .mobile-home-state i { width: 7px; height: 7px; border-radius: 50%; box-shadow: none !important; background: var(--ny-state-available) !important; }
+  .mobile-dashboard .mobile-home-state.working i { background: var(--ny-state-working) !important; }
+  .mobile-dashboard .mobile-home-state.waiting { color: var(--ny-state-waiting) !important; }
+  .mobile-dashboard .mobile-home-state.waiting i { background: var(--ny-state-waiting) !important; }
+  .mobile-dashboard .mobile-home-state:is(.limited, .error) i { background: var(--ny-state-error) !important; }
+  .mobile-dashboard .mobile-home-state.asleep i { background: var(--ny-state-asleep) !important; }
+  .mobile-dashboard .mobile-home-shortcuts button { color: var(--ny-text-muted); }
+  .mobile-dashboard .mobile-home-shortcuts button strong, .mobile-dashboard .mobile-home-projects strong, .mobile-dashboard .mobile-home-system strong { color: var(--ny-text); }
+  .mobile-dashboard .mobile-home-projects small, .mobile-dashboard .mobile-home-system :is(small, span) { color: var(--ny-text-muted); }
+}
+
+/* Tiroir et en-tête téléphone (anciennement dans src/design/shell.css), utiles quand la barre du bas est absente (mode hors ligne). */
+@media (max-width: 759px) {
+  .sidebar.ny-sidebar { width: min(300px, 86vw); padding-top: max(var(--ny-space-3), var(--ny-safe-top)); padding-left: max(var(--ny-space-2), var(--ny-safe-left)); box-shadow: var(--ny-shadow-pop); }
+  .ny-sidebar .ny-thread { min-height: var(--ny-touch-target); }
+  .ny-sidebar .ny-group-head, .ny-sidebar .main-nav.ny-nav button, .ny-sidebar .ny-new-button, .ny-sidebar .ny-search { min-height: var(--ny-touch-target); height: auto; }
+  .ny-sidebar .sidebar-agent-group > .sidebar-map-actions, .ny-sidebar .ny-group-head .sidebar-map-actions { opacity: 1; }
+  .ny-sidebar .ny-group-head:hover .sidebar-group-count { display: inline; }
+  .topbar.ny-topbar { padding: var(--ny-safe-top) max(var(--ny-space-3), var(--ny-safe-right)) 0 max(var(--ny-space-2), var(--ny-safe-left)); position: sticky; top: 0; z-index: 20; }
+  .ny-topbar .menu-button { display: grid; width: var(--ny-touch-target); height: var(--ny-touch-target); margin: 0; }
+  .ny-topbar .ny-topbar-title p { display: none; }
+  .ny-topbar .ny-topbar-actions > button, .ny-topbar .ny-topbar-actions .inbox-button { min-height: 40px; height: 40px; }
+  .ny-topbar .ny-topbar-primary span { display: none; }
+  .ny-topbar .ny-topbar-back { width: var(--ny-touch-target); height: var(--ny-touch-target); min-height: var(--ny-touch-target); padding: 0; justify-content: center; }
+  .ny-topbar .ny-topbar-back span { display: none; }
+  .ny-topbar .ny-topbar-primary { width: 40px; padding: 0; justify-content: center; }
+}
+
+@keyframes ny-fade-in { from { opacity: 0; } }
+@keyframes ny-sheet-in { from { transform: translateY(100%); } }
+@keyframes ny-push-in { from { opacity: .4; transform: translateX(28px); } }
+@media (prefers-reduced-motion: reduce) { .ny-dock, .ny-m-screen, .terminal-actions, .ny-m-settings-list, .ny-m-settings-page { animation: none !important; transition: none !important; } }
+
+/* Fenêtres plein écran sur iPhone : le contenu commence sous l'heure et la batterie. */
+@media (max-width: 759px) {
+  .todo-detail-overlay, .palette-backdrop, .agent-desc-backdrop { padding-top: var(--ny-safe-top, env(safe-area-inset-top)) !important; box-sizing: border-box; }
+}
+
+/* Réglages téléphone : liste plein écran des sections, puis sous-page (src/mobile/settings-phone.jsx). */
+@media (max-width: 759px) {
+  .ny-m-settings { display: flex; flex-direction: column; gap: var(--ny-space-4); }
+  /* One motion only: the list fades in, a section slides in from the right like a native push. */
+  .ny-m-settings-list { animation: ny-fade-in 140ms var(--ny-ease) backwards; }
+  .ny-m-settings-page { animation: ny-push-in 220ms cubic-bezier(.2, .8, .2, 1) backwards; }
+  .ny-m-settings-group h3 { margin: 0 4px var(--ny-space-2); font-size: 13px; font-weight: 600; color: var(--ny-text-muted); }
+  .ny-m-settings-rows { display: flex; flex-direction: column; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface); overflow: hidden; }
+  .ny-m-settings-row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 14px; border: 0; border-top: 1px solid var(--ny-border); background: transparent; color: var(--ny-text); text-align: left; font: inherit; }
+  .ny-m-settings-row:first-child { border-top: 0; }
+  .ny-m-settings-row:active { background: var(--ny-surface-hover); }
+  .ny-m-settings-icon { display: grid; place-items: center; width: 28px; height: 28px; flex: none; color: var(--ny-text-muted); }
+  .ny-m-settings-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+  .ny-m-settings-text strong { font-size: 15px; font-weight: 600; }
+  .ny-m-settings-text small { color: var(--ny-text-muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ny-m-settings-row .ny-m-chevron { flex: none; color: var(--ny-text-faint, var(--ny-text-muted)); }
+  .ny-m-settings-head { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: 4px; margin-left: -8px; }
+  .ny-m-settings-head h2 { margin: 0; font-size: 20px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ny-m-settings-back { display: grid; place-items: center; width: 40px; height: 44px; border: 0; border-radius: var(--ny-radius-pill); background: transparent; color: var(--ny-text); }
+  .ny-m-settings-back:active { background: var(--ny-surface-hover); }
+  .ny-m-settings-intro { margin: calc(-1 * var(--ny-space-2)) 0 0; color: var(--ny-text-muted); font-size: 14px; }
+  /* Maquette 07 : en-tête rond, cartes groupées sans description, valeur à droite. */
+  .ny-settings.phone > .ny-settings-side:has(.ny-m-settings-top) { padding-top: var(--ny-space-3); }
+  .ny-m-settings-top { display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px; align-items: center; margin-bottom: var(--ny-space-3); }
+  .ny-m-settings-top .ny-settings-title { margin: 0; text-align: center; font-size: 19px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ny-m-settings-round { display: grid; place-items: center; width: 48px; height: 48px; min-height: 48px; padding: 0; border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-pill); background: var(--ny-surface-raised); color: var(--ny-text); }
+  .ny-m-settings-round:active { background: var(--ny-surface-active); }
+  .ny-m-settings-list.compact { gap: var(--ny-space-3); padding-bottom: calc(88px + var(--ny-safe-bottom, env(safe-area-inset-bottom))); }
+  .ny-m-settings-list.compact .ny-m-settings-group h3 { margin: var(--ny-space-2) 6px var(--ny-space-2); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--ny-text-faint, var(--ny-text-muted)); }
+  .ny-m-settings-list.compact .ny-m-settings-rows { border-color: var(--ny-border-subtle); border-radius: 22px; background: var(--ny-surface-raised); }
+  .ny-m-settings-list.compact .ny-m-settings-row { position: relative; gap: 14px; min-height: 52px; padding: 6px 14px 6px 16px; border-top: 0; }
+  .ny-m-settings-list.compact .ny-m-settings-row + .ny-m-settings-row::before { content: ""; position: absolute; top: 0; left: 54px; right: 0; border-top: 1px solid var(--ny-border); }
+  .ny-m-settings-list.compact .ny-m-settings-icon { width: 24px; height: 24px; color: var(--ny-text); }
+  .ny-m-settings-list.compact .ny-m-settings-icon .ny-settings-icon { width: 21px; height: 21px; color: inherit; stroke-width: 1.8; }
+  .ny-m-settings-list.compact .ny-m-settings-text strong { font-size: 16.5px; font-weight: 450; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ny-m-settings-value { flex: none; max-width: 45%; overflow: hidden; color: var(--ny-text-muted); font-size: 15.5px; font-variant-numeric: tabular-nums; white-space: nowrap; text-overflow: ellipsis; }
+  .ny-m-settings-row[data-section="apropos"] .ny-m-settings-icon { color: var(--ny-accent); }
+  .ny-m-profile-avatar { display: grid; place-items: center; width: 30px; height: 30px; flex: none; overflow: hidden; border-radius: 50%; background: var(--ny-state-working); color: var(--ny-accent-contrast); font-size: 14px; font-weight: 650; }
+  .ny-m-profile-avatar[data-tone="accent"] { background: var(--ny-accent); }
+  .ny-m-profile-avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .ny-m-settings-list.compact .ny-m-profile-row + .ny-m-settings-row::before, .ny-m-settings-list.compact .ny-m-profile-row + .ny-m-profile-row::before { left: 60px; }
+  .ny-m-settings-list .ny-m-profile-add { color: var(--ny-accent); }
+  .ny-m-settings-list.compact .ny-m-profile-add .ny-m-settings-icon { width: 30px; color: var(--ny-accent); }
+  .ny-m-connect { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 14px; width: 100%; min-height: 84px; padding: 14px 14px 14px 16px; border: 1px solid var(--ny-border-subtle); border-radius: 22px; background: var(--ny-surface-raised); color: var(--ny-text); text-align: left; font: inherit; }
+  .ny-m-connect:active { background: var(--ny-surface-active); }
+  .ny-m-connect-wait .ny-m-settings-text { display: grid; gap: var(--ny-space-2); }
+  .ny-m-connect .ny-m-connect-mark { width: 26px; height: 26px; color: var(--ny-accent); }
+  .ny-m-connect .ny-m-settings-text strong { font-size: 16.5px; font-weight: 650; }
+  .ny-m-connect .ny-m-settings-text small { white-space: normal; font-size: 14px; line-height: 1.3; }
+  .ny-m-connect-pill { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: var(--ny-radius-pill); background: var(--ny-text); color: var(--ny-canvas); font-size: 15px; font-weight: 650; }
+  .ny-m-connect[data-on="true"] .ny-m-connect-pill { background: var(--ny-surface-active); color: var(--ny-text); }
+  .ny-m-settings-footer { align-self: center; display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--ny-space-3); color: var(--ny-text-faint, var(--ny-text-muted)); font-size: 13.5px; text-decoration: none; }
+  /* Cibles tactiles de 40 px dans Mon compte (boutons, sélecteur de thème, interrupteurs). */
+  #reglages-compte button:not(.ny-m-settings-back) { min-height: 40px; }
+}
+
+/* Pages sans barre du haut sur téléphone : contenu sous l'heure et la batterie, fin au-dessus de la barre du bas. */
+@media (max-width: 759px) {
+  body:has(.workspace-dock) .nyn-phone, body:has(.workspace-dock) .amap, body:has(.workspace-dock) .settings-page { padding-top: var(--safe-top) !important; }
+  body:has(.workspace-dock) .nyn-phone { min-height: 0; height: calc(100dvh - 64px - var(--ny-safe-bottom, env(safe-area-inset-bottom))); box-sizing: border-box; }
+  body:has(.workspace-dock) .nysw { padding-bottom: calc(95px + var(--ny-safe-bottom, env(safe-area-inset-bottom))) !important; }
+  .nyn-phone .nyn-list { min-height: 0; }
+  .nyn-phone .nyn-items:empty { display: none; }
+  .nyn-phone .nyn-empty { padding-top: var(--ny-space-6); }
+}
+
+/* Filtres de la liste des fils : pastilles compactes, zone sensible de 40 px. */
+@media (max-width: 759px) {
+  .ny-m-segments button, .ny-m-filter-pill, .ny-m-sort .ny-menu-select-trigger { position: relative; }
+  .ny-m-segments button::before, .ny-m-filter-pill::before, .ny-m-sort .ny-menu-select-trigger::before { content: ""; position: absolute; inset: -5px 0; }
+  .ny-m-segments { padding-block: 4px; }
+}
+
+/* Accueil sans projet : « Créer un projet » sur toute la largeur, en ligne, plutôt qu'une demi-carte vide. */
+@media (max-width: 759px) {
+  .mobile-dashboard .mobile-home-projects > .mobile-home-project-new { flex: 1 1 100%; width: 100%; display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px; min-height: 56px; }
+  .mobile-dashboard .mobile-home-projects > .mobile-home-project-new > strong { margin: 0; }
+  .mobile-dashboard .mobile-home-projects > .mobile-home-project-new > span { display: grid; place-items: center; }
+}
+
+/* Phone header of the views (src/mobile/view-bar.jsx): only with the pill bar; offline mode keeps the topbar. */
+.ny-m-viewbar { display: none; }
+@media (max-width: 759px) {
+  body:has(.ny-pill-bar) .ny-m-viewbar {
+    position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: var(--ny-space-3);
+    box-sizing: border-box; min-height: calc(64px + var(--ny-safe-top, env(safe-area-inset-top)));
+    padding: var(--ny-safe-top, env(safe-area-inset-top)) max(var(--ny-space-4), var(--ny-safe-right, 0px)) 0 max(var(--ny-space-4), var(--ny-safe-left, 0px));
+    background: var(--ny-canvas);
+  }
+  .ny-m-viewbar h1 { flex: 1; min-width: 0; margin: 0; overflow: hidden; color: var(--ny-text); font: 600 22px/1.2 var(--ny-font-sans); letter-spacing: -.02em; text-overflow: ellipsis; white-space: nowrap; }
+  .ny-m-viewbar .ny-m-viewbar-back { width: 44px; height: 44px; min-height: 44px; }
+  /* A settings sub-page (Administration › Noyau Connect…) brings its own back header: the bar keeps only the safe area. */
+  body:has(.ny-pill-bar) main.content:has(.ny-m-settings-page) > .ny-m-viewbar { min-height: var(--ny-safe-top, env(safe-area-inset-top)); }
+  body:has(.ny-pill-bar) main.content:has(.ny-m-settings-page) > .ny-m-viewbar > * { display: none; }
+  /* The bar already clears the status bar: the view and its skeleton start right under it. */
+  body:has(.ny-pill-bar) .ny-m-viewbar ~ .page, body:has(.ny-pill-bar) .ny-m-viewbar ~ * > .page:first-child, body:has(.ny-pill-bar) .ny-m-viewbar ~ .view-skeleton { padding-top: var(--ny-space-2) !important; }
+  /* One bottom margin for every view: bar height plus the safe area, held by main instead of each page. */
+  /* The header already clears the status bar: pages that pad for it themselves drop that padding. */
+  body:has(.ny-pill-bar) .ny-m-viewbar ~ :is(.nyn-phone, .amap) { padding-top: 0 !important; }
+  body:has(.ny-pill-bar) .ny-m-viewbar ~ .nyn-phone { height: calc(100dvh - 128px - var(--ny-safe-top, env(safe-area-inset-top)) - var(--ny-safe-bottom, env(safe-area-inset-bottom))); }
+  body:has(.ny-pill-bar:not(.in-thread)) main.content:has(> .ny-m-viewbar) { padding-bottom: calc(96px + var(--ny-safe-bottom, env(safe-area-inset-bottom))); }
+  body:has(.ny-pill-bar:not(.in-thread)) main.content:has(> .ny-m-viewbar) :is(.page, .pb-view) { padding-bottom: var(--ny-space-4) !important; }
+  /* The bar carries the title: the views' own big titles would repeat it. */
+  body:has(.ny-pill-bar) main.content:has(> .ny-m-viewbar) :is(.todos-hero h1, .nysw-title, .pw-list-head > h1, .skills-mobile-title-row, .pb-head > div > h2, .ny-admin > .ny-settings-side > h1.ny-settings-title) { display: none; }
+}

@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { claudeSignInKeys, engineSetupPending } from "../engine-setup.js";
+import { answerKeys, parsePanePrompt } from "../pane-prompt.js";
+import { validSessionId } from "../tmux.js";
+import { createRouter } from "./router.js";
+
+// Lines of scrollback read to find the question the agent asks.
+const PROMPT_CAPTURE_LINES = 200;
+const NOT_FOUND = "Agent not found.";
+const READ_ONLY = "This agent is shared with you as read-only.";
+
+// Choice labels compared without case, spaces or punctuation: a re-wrapped question keeps the same choices.
+const promptChoiceKey = (label) => String(label || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+
+function sameChoices(candidate, labels) {
+  if (!Array.isArray(labels) || candidate.options.length !== labels.length) return false;
+  return candidate.options.every((option, index) => promptChoiceKey(option.label) === promptChoiceKey(labels[index]));
+}
+
+// Answers typed into an agent's terminal from the interface: menu choices, Claude sign-in, dismissing a wait.
+export function sessionPromptRoutes({ promptWatcher, sessionOwned, sessionVisible, sessionWritable, store, tmux }) {
+  const router = createRouter();
+  // Refuses unless the caller may drive the agent; returns true when the response was sent.
+  const refuseUnlessWritable = (request, response) => {
+    const id = request.params.id;
+    if (validSessionId(id) && sessionWritable(request.profile.id, id)) return false;
+    const seen = validSessionId(id) && sessionVisible(request.profile.id, id);
+    response.status(seen ? 403 : 404).json({ error: seen ? READ_ONLY : NOT_FOUND });
+    return true;
+  };
+
+  // The screen is read again here: if the question changed since it was shown, nothing is sent.
+  router.post("/api/sessions/:id/prompt-answer", async (request, response, next) => {
+    try {
+      if (refuseUnlessWritable(request, response)) return;
+      const id = request.params.id;
+      // A fresh capture (no cache), the visible screen as fallback: a resize or a late read must not miss the answer.
+      tmux.invalidateReads(["capture-pane", "-t", id]);
+      const prompt = parsePanePrompt(await tmux.capture(id, PROMPT_CAPTURE_LINES)) || parsePanePrompt(await tmux.captureVisible(id));
+      if (!prompt) return response.status(409).json({ error: "There is no open question in the terminal. The agent may have already continued." });
+      if (prompt.fingerprint !== request.body?.fingerprint && !sameChoices(prompt, request.body?.labels)) {
+        return response.status(409).json({ error: "The question changed in the terminal. Check it, then answer again." });
+      }
+      const keys = answerKeys(prompt, Number(request.body?.option), request.body?.text);
+      if (!keys) return response.status(400).json({ error: "Invalid answer." });
+      await tmux.sendKeys(id, keys);
+      response.json({ ok: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Claude sign-in from the thread: only the agent's owner types there, never someone it is shared with.
+  router.post("/api/sessions/:id/claude-sign-in", async (request, response, next) => {
+    try {
+      const id = request.params.id;
+      if (!validSessionId(id) || !sessionOwned(request.profile.id, id)) return response.status(404).json({ error: NOT_FOUND });
+      tmux.invalidateReads(["capture-pane", "-t", id]);
+      const setup = engineSetupPending(await tmux.captureVisible(id), store.get(id)?.assistant);
+      const keys = claudeSignInKeys(setup, request.body?.action, request.body?.code);
+      if (!keys) {
+        const badCode = setup?.engine === "claude" && request.body?.action === "code";
+        const error = badCode
+          ? "Invalid sign-in code. Paste the code Claude displays after you sign in."
+          : "The Claude sign-in step changed in the terminal. Check it and try again.";
+        return response.status(409).json({ error });
+      }
+      await tmux.sendKeys(id, keys);
+      response.json({ ok: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post("/api/sessions/:id/dismiss-waiting", async (request, response, next) => {
+    try {
+      if (refuseUnlessWritable(request, response)) return;
+      const id = request.params.id;
+      const current = store.get(id);
+      if (!current) return response.status(404).json({ error: NOT_FOUND });
+      promptWatcher.dismiss(id);
+      if (current.agentState === "waiting") await store.set(id, { ...current, agentState: "available", agentStateUpdatedAt: new Date().toISOString() });
+      response.json({ ok: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+  return router;
+}

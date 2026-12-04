@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
 
 const shots = process.env.RUNNERS_CAPTURE;
 
-test("runners: appairage, assistant de partage, clés copiées sans affichage, accès et journal", async ({ page, context }) => {
+test("runners: pairing, share wizard, keys copied without display, access and log", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr"));
+  await seedStorage(page);
   await page.goto("/e2e/runners.html");
   const atlas = page.locator(".nyr-runner", { hasText: "Atlas" });
   await expect(atlas).toContainText("En ligne");
@@ -47,9 +48,9 @@ test("runners: appairage, assistant de partage, clés copiées sans affichage, a
 
 for (const theme of ["noyau", "light"]) {
   for (const [device, viewport] of [["bureau", { width: 1280, height: 900 }], ["telephone", { width: 390, height: 844 }]]) {
-    test(`runners ${device} ${theme} : tient dans l'écran`, async ({ page }) => {
+    test(`runners ${device} ${theme}: fits on screen`, async ({ page }) => {
       await page.setViewportSize(viewport);
-      await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr"));
+      await seedStorage(page);
       await page.goto(`/e2e/runners.html?theme=${theme}`);
       const atlas = page.locator(".nyr-runner", { hasText: "Atlas" });
       await atlas.getByRole("tab", { name: "Partager un logiciel" }).click();

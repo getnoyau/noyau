@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { startIsolatedNoyau } from "./isolated-noyau.mjs";
 import { auditUi } from "./ui-audit.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
 
 // Settings > Stockage on an isolated server: HOME, data and TMPDIR are throwaway folders, so a cleanup never reaches real files.
 let noyau;
@@ -20,7 +21,7 @@ async function seed(file, content, ageDays) {
 }
 
 test.describe.configure({ mode: "serial", timeout: 180_000 });
-test.beforeAll(async () => {
+test.beforeAll(async ({ browser }) => {
   test.setTimeout(120_000);
   scratch = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-storage-e2e-"));
   noyau = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nexec cat\n", env: { TMPDIR: scratch }, ports: [5342, 5343] });
@@ -31,6 +32,11 @@ test.beforeAll(async () => {
   for (const [version, age] of [["0.1.0", 90], ["0.2.0", 60], ["0.3.0", 1]]) await seed(path.join(noyau.directory, "mobile-builds", `noyau-${version}-android-debug.apk`), "x".repeat(20_000), age);
   // A folder's own mtime counts as activity: age it like its content.
   for (const [dir, age] of [[path.join(scratch, `claude-${process.getuid()}`, "-work", "stale-session"), 20], [path.join(noyau.directory, "e2e-results", "old-run"), 30]]) await fs.utimes(dir, new Date(Date.now() - age * DAY), new Date(Date.now() - age * DAY));
+  const setupContext = await browser.newContext({ ignoreHTTPSErrors: true });
+  try {
+    await noyau.login(setupContext);
+    await noyau.api(setupContext, "PUT", "/api/storage/maintenance", { key: "orphanTranscripts", enabled: true });
+  } finally { await setupContext.close(); }
 });
 test.afterAll(async () => {
   await noyau?.stop();
@@ -41,7 +47,7 @@ async function open(browser, viewport = { width: 1280, height: 800 }, theme = "n
   const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport, hasTouch: viewport.width < 760 });
   await noyau.login(context);
   await noyau.api(context, "PATCH", "/api/profiles/admin", { theme }); // the profile theme wins over local storage
-  await context.addInitScript((value) => { localStorage.setItem("noyau:lang", "fr"); localStorage.setItem("noyau:theme", value); }, theme);
+  await seedStorage(context, { theme });
   const page = await context.newPage();
   await page.goto(`${noyau.url}/?view=settings&section=stockage`);
   const section = page.locator("#reglages-stockage");
@@ -51,13 +57,15 @@ async function open(browser, viewport = { width: 1280, height: 800 }, theme = "n
 
 for (const [label, viewport] of [["bureau", { width: 1280, height: 800 }], ["téléphone", { width: 390, height: 844 }]]) {
   for (const theme of ["noyau", "light"]) {
-    test(`stockage : usage par catégorie et aperçu du nettoyage, ${label}, ${theme}`, async ({ browser }) => {
+    test(`storage: usage by category and cleanup preview, ${label}, ${theme}`, async ({ browser }) => {
       const { context, page, section } = await open(browser, viewport, theme);
       const orphan = section.locator('[data-category="orphanTranscripts"]');
       await expect(orphan).toContainText("1 à compresser");
       await expect(section.locator('[data-category="uploads"]').getByRole("switch")).toHaveAttribute("aria-checked", "false");
       await expect(section.locator('[data-category="agentMemory"]').getByRole("switch")).toHaveCount(0);
       await expect(section.locator(".storage-maint-head")).toContainText("Prochain passage");
+      await expect(section.getByRole("button", { name: "Libérer de l’espace" })).toBeVisible();
+      await test.info().attach("storage-settings", { body: await section.screenshot(), contentType: "image/png" });
       expect(await auditUi(page, { scope: "#reglages-stockage" })).toEqual([]);
 
       await section.getByRole("button", { name: "Nettoyer maintenant" }).click();
@@ -72,7 +80,7 @@ for (const [label, viewport] of [["bureau", { width: 1280, height: 800 }], ["té
   }
 }
 
-test("stockage : réglage par catégorie, puis nettoyage réversible des conversations", async ({ browser }) => {
+test("storage: per-category setting, then reversible conversation cleanup", async ({ browser }) => {
   const { context, page, section } = await open(browser);
   const builds = section.locator('[data-category="mobileBuilds"]');
   await builds.getByRole("button", { name: /Délai pour Anciennes versions mobiles/ }).click();

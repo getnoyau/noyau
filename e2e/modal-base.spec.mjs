@@ -3,10 +3,13 @@ import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 import { CASES } from "./overlay-cases.mjs";
 
-// The shared window (src/ui/modal.jsx): structure, aria, focus, Escape, stacking, scroll lock, phone sheet,
+// The shared window (apps/web/src/ui/modal.jsx): structure, aria, focus, Escape, stacking, scroll lock, phone sheet,
 // iOS keyboard and reduced motion. Each window family is covered by ergo-dialogues.spec.mjs; this checks the base once.
 test.use({ serviceWorkers: "block" });
 test.describe.configure({ mode: "parallel", timeout: 90_000 });
+
+// Allow the mounted demo to finish its initial setup before opening controls.
+const DEMO_BOOT_WAIT_MS = 800;
 
 const prepare = (page, { theme = "noyau", lang = "fr", keyboard = false } = {}) => page.addInitScript(({ theme, lang, keyboard }) => {
   localStorage.setItem("noyau:lang", lang); localStorage.setItem("noyau:theme", theme); localStorage.setItem("noyau:demo-theme", theme);
@@ -22,15 +25,16 @@ const prepare = (page, { theme = "noyau", lang = "fr", keyboard = false } = {}) 
 async function boot(page, query = "") {
   await page.goto(`/?demo=1${query}`);
   await page.waitForFunction(() => window.__noyauMounted, null, { timeout: 30_000 });
-  await page.waitForTimeout(800);
+  await page.waitForTimeout(DEMO_BOOT_WAIT_MS);
 }
 
 // Opens « Nouvel agent » from the visible + button.
 async function openNewAgent(page) {
   const trigger = page.locator('[data-tour="new-agent"]:visible, .ny-m-new:visible').first();
   await trigger.click();
-  const item = page.locator('[role="menuitem"][data-new="agent"]:visible').first();
-  if (await item.isVisible().catch(() => false)) await item.click();
+  // Desktop: a menu item; phone: the « Agent » tile of the New sheet, once it has slid in.
+  const item = page.locator('[role="menuitem"][data-new="agent"]:visible, .ny-new-sheet [data-new="agent"]:visible').first();
+  if (await item.waitFor({ timeout: 3000 }).then(() => true, () => false)) await item.click();
   const dialog = page.locator(".ny-modal.new-agent-modal");
   await expect(dialog).toBeVisible();
   return dialog;
@@ -40,7 +44,7 @@ const browserCase = CASES.find((item) => item.name === "browser");
 async function openDrawer(page) {
   await page.goto(`/?demo=1${browserCase.url}`);
   await page.waitForFunction(() => window.__noyauMounted, null, { timeout: 30_000 });
-  await page.waitForTimeout(800);
+  await page.waitForTimeout(DEMO_BOOT_WAIT_MS);
   await browserCase.open(page);
   await browserCase.then(page);
   return page.locator(".ny-modal.browser-drawer");
@@ -229,6 +233,8 @@ test.describe("phone", () => {
     await confirm(page, "Archiver cet agent ?", { title: "Archiver" });
     const sheet = page.locator(".ny-modal.ny-dialog");
     await expect(sheet).toBeVisible();
+    // Grab the handle where it rests, once the entry slide is over.
+    await expect.poll(async () => { const b = await sheet.boundingBox(); return Math.round(b.y + b.height); }).toBe(844);
     const handle = await sheet.locator(".ny-modal-handle").boundingBox();
     const x = handle.x + handle.width / 2, y = handle.y + handle.height / 2;
     await page.mouse.move(x, y); await page.mouse.down();
@@ -268,7 +274,8 @@ test.describe("phone", () => {
     await input.focus();
     await page.evaluate(() => window.__keyboard(320));
     await expect(page.locator(".ny-modal-layer")).toHaveAttribute("data-kb", "");
-    await expect.poll(async () => Math.round((await sheet.boundingBox()).y + (await sheet.boundingBox()).height)).toBeLessThanOrEqual(844 - 320 + 1);
+    // The sheet still ends at the screen bottom, its opaque background under the keys; its footer sits above them.
+    await expect.poll(async () => { const foot = await sheet.locator(".ny-modal-foot").boundingBox(); return Math.round(foot.y + foot.height); }).toBeLessThanOrEqual(844 - 320 + 1);
     const field = await input.boundingBox();
     expect(field.y + field.height).toBeLessThanOrEqual(844 - 320);
     expect(field.y).toBeGreaterThanOrEqual(0);

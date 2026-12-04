@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AutonomousAgents, AUTONOMY_POLICY, cycleMessage } from "../server/autonomous-agents.js";
-import { missionStatus, newAutonomy, nextCycleAfter } from "../server/autonomy.js";
-import { classifyUserText } from "../server/agent-map.js";
-import { isRequest } from "../server/todo-triage.js";
+import { AutonomousAgents, AUTONOMY_POLICY, cycleMessage } from "../apps/server/autonomous-agents.js";
+import { missionStatus, newAutonomy, nextCycleAfter } from "../apps/server/autonomy.js";
+import { classifyUserText } from "../apps/server/transcript-events.js";
+import { isRequest } from "../apps/server/todo-triage.js";
 
 const START = Date.parse("2026-11-02T10:00:00Z");
 const MIN = 60_000;
@@ -49,7 +49,7 @@ function harness({ mission = {}, measure = 1, entry = {}, cycleBusy = null } = {
   return { clock, store, state, service, advance, mission: () => store.get("noyau-a").autonomy.mission };
 }
 
-test("échéance atteinte: un cycle, puis rien avant la suivante, sans aucun appel entre les deux", async () => {
+test("deadline reached: one cycle, then nothing before the next, no call in between", async () => {
   const { state, advance, mission } = harness();
   await advance();
   assert.equal(state.cycles.length, 1);
@@ -61,7 +61,7 @@ test("échéance atteinte: un cycle, puis rien avant la suivante, sans aucun app
   assert.ok(Date.parse(mission().nextCycleAt) > START + 23 * HOUR);
 });
 
-test("serveur arrêté plusieurs jours: au plus un cycle de rattrapage", async () => {
+test("server down for several days: at most one catch-up cycle", async () => {
   const { clock, state, advance } = harness();
   await advance();
   await advance(3);
@@ -74,7 +74,7 @@ test("serveur arrêté plusieurs jours: au plus un cycle de rattrapage", async (
   assert.equal(state.cycles.length, 2);
 });
 
-test("échéance et compteur survivent à un redémarrage: un nouveau service ne relance pas le cycle", async () => {
+test("deadline and counter survive a restart: a new service does not rerun the cycle", async () => {
   const { service, store, clock, state, advance } = harness();
   await advance();
   const restarted = new AutonomousAgents({ store, now: () => clock.now, log: {}, tmux: service.tmux, estimator: service.estimator, agentBusy: async () => true, journal: service.journal, freshStart: service.freshStart });
@@ -83,7 +83,7 @@ test("échéance et compteur survivent à un redémarrage: un nouveau service ne
   assert.equal(store.get("noyau-a").autonomy.mission.cycleCount, 1);
 });
 
-test("jamais de cycle si l'agent travaille, a un sous-agent ou attend le fondateur; il part ensuite", async () => {
+test("no cycle while the agent works, has a sub-agent or awaits the founder; it starts afterwards", async () => {
   const { state, advance, mission } = harness();
   state.busy = true;
   await advance();
@@ -100,7 +100,7 @@ test("jamais de cycle si l'agent travaille, a un sous-agent ou attend le fondate
   assert.equal(mission().held, null);
 });
 
-test("pause: aucun cycle, reprise: au plus un", async () => {
+test("pause: no cycle, resume: at most one", async () => {
   const { service, state, advance } = harness();
   await service.update("noyau-a", { paused: true });
   await advance();
@@ -112,7 +112,7 @@ test("pause: aucun cycle, reprise: au plus un", async () => {
   assert.equal(state.cycles.length, 1);
 });
 
-test("plafond déjà atteint: aucun cycle, état plafond, une seule notification", async () => {
+test("cap already reached: no cycle, capped state, a single notification", async () => {
   const { state, advance, mission, service } = harness({ measure: 5 });
   await advance();
   await advance(1);
@@ -121,12 +121,12 @@ test("plafond déjà atteint: aucun cycle, état plafond, une seule notification
   assert.equal(mission().budgetState.status, "capped");
   assert.equal(mission().held.reason, "budget");
   assert.equal(state.notified.length, 1);
-  assert.match(state.notified[0].title, /plafond atteint/);
-  await assert.rejects(service.requestCycle("noyau-a"), /Plafond atteint/);
+  assert.match(state.notified[0].title, /cap reached/);
+  await assert.rejects(service.requestCycle("noyau-a"), /Cap reached/);
   assert.equal(service.view("noyau-a").mission.budgets.claude.percent, 5);
 });
 
-test("plafond franchi pendant un cycle: le tour n'est pas coupé, le suivant ne part pas", async () => {
+test("cap crossed during a cycle: the turn is not cut, the next does not start", async () => {
   const { clock, state, advance, mission } = harness({ measure: 4 });
   await advance();
   assert.equal(state.cycles.length, 1);
@@ -134,7 +134,7 @@ test("plafond franchi pendant un cycle: le tour n'est pas coupé, le suivant ne 
   state.measure = 6;
   await advance(1);
   assert.equal(mission().budgetState.status, "capped");
-  assert.ok(mission().current, "le cycle en cours continue");
+  assert.ok(mission().current, "the running cycle continues");
   assert.equal(state.notified.length, 1);
   state.busy = false;
   await advance(3);
@@ -145,26 +145,26 @@ test("plafond franchi pendant un cycle: le tour n'est pas coupé, le suivant ne 
   assert.equal(state.cycles.length, 1);
   state.measure = 0;
   await advance(1);
-  assert.equal(state.cycles.length, 2, "la semaine suivante, les cycles reprennent");
+  assert.equal(state.cycles.length, 2, "the following week, cycles resume");
 });
 
-test("mesure impossible: aucun cycle, aucun plafond qui laisse passer", async () => {
+test("measure impossible: no cycle, no cap lets it through", async () => {
   const { state, advance, mission, service } = harness({ measure: null });
   await advance();
   assert.equal(state.cycles.length, 0);
   assert.equal(mission().budgetState.status, "unmeasurable");
   assert.equal(mission().held.reason, "measure");
-  await assert.rejects(service.requestCycle("noyau-a"), /impossible à mesurer/);
+  await assert.rejects(service.requestCycle("noyau-a"), /cannot be measured/);
 });
 
-test("sans estimateur la mission reste bloquée", async () => {
+test("without an estimator the mission stays blocked", async () => {
   const { service, state, advance } = harness();
   service.estimator = null;
   await advance();
   assert.equal(state.cycles.length, 0);
 });
 
-test("fin de cycle: conso et résumé enregistrés après une passe du scanner, puis estimation possible", async () => {
+test("end of cycle: usage and summary saved after a scanner pass, then estimation possible", async () => {
   const { state, advance, mission, service } = harness();
   await advance();
   state.tokens = 5100;
@@ -179,7 +179,7 @@ test("fin de cycle: conso et résumé enregistrés après une passe du scanner, 
   assert.equal(service.view("noyau-a").mission.cycles[0].n, 1);
 });
 
-test("échec du lancement: pas de boucle, nouvel essai différé", async () => {
+test("launch failure: no loop, retry deferred", async () => {
   const { state, advance, mission, store } = harness();
   state.failCycle = "tmux absent";
   await advance();
@@ -193,7 +193,7 @@ test("échec du lancement: pas de boucle, nouvel essai différé", async () => {
   assert.equal(state.cycles.length, 1);
 });
 
-test("surveillance: désactivée par défaut pour une mission, comportement inchangé sans mission", async () => {
+test("monitoring: off by default for a mission, unchanged behavior without a mission", async () => {
   const off = harness();
   let calls = 0;
   off.service.sources = { modules: async () => { calls += 1; return []; } };
@@ -205,7 +205,7 @@ test("surveillance: désactivée par défaut pour une mission, comportement inch
   assert.equal(calls, 1);
 });
 
-test("incident d'un agent de mission plafonné: gardé, pas de réveil", async () => {
+test("incident of a capped mission agent: held, no wake-up", async () => {
   const { service, state, advance, store } = harness({ measure: 9, mission: { watchIncidents: true } });
   service.sources = { modules: async () => [{ id: "m1", name: "Bot" }] };
   await advance();
@@ -214,7 +214,7 @@ test("incident d'un agent de mission plafonné: gardé, pas de réveil", async (
   assert.equal(store.get("noyau-a").autonomy.held.reason, "budget");
 });
 
-test("Go du fondateur: réveille l'agent de mission libre et sous budget", async () => {
+test("founder Go: wakes the idle mission agent under budget", async () => {
   const { service, state, advance, mission } = harness({ entry: {} });
   await advance();
   await advance(3);
@@ -225,7 +225,7 @@ test("Go du fondateur: réveille l'agent de mission libre et sous budget", async
   assert.equal(mission().pendingDecisions.length, 0);
 });
 
-test("Go du fondateur au plafond ou pendant un tour: gardé, livré ensuite", async () => {
+test("founder Go at the cap or during a turn: held, delivered afterwards", async () => {
   const { service, state, advance, mission } = harness({ measure: 9 });
   await service.queueDecision("noyau-a", "GO");
   await advance();
@@ -240,14 +240,14 @@ test("Go du fondateur au plafond ou pendant un tour: gardé, livré ensuite", as
   assert.deepEqual(state.submitted, ["GO"]);
 });
 
-test("agent sans mission: une décision reste à la voie directe", async () => {
+test("agent without a mission: a decision stays on the direct path", async () => {
   const { service, store } = harness();
   const entry = store.get("noyau-a");
   await store.set("noyau-a", { ...entry, autonomy: newAutonomy({}, START) });
   assert.equal(await service.queueDecision("noyau-a", "GO"), false);
 });
 
-test("désactiver garde mission; réactiver la retrouve, sans cycle immédiat", async () => {
+test("disabling keeps the mission; re-enabling restores it, with no immediate cycle", async () => {
   const { service, store, state, advance } = harness();
   await advance();
   await service.update("noyau-a", { enabled: false });
@@ -260,7 +260,7 @@ test("désactiver garde mission; réactiver la retrouve, sans cycle immédiat", 
   assert.ok(Date.parse(store.get("noyau-a").autonomy.mission.nextCycleAt) > START + 20 * HOUR);
 });
 
-test("mission et cadence modifiables; une mission exige un projet", async () => {
+test("mission and cadence are editable; a mission requires a project", async () => {
   const { service, store, mission, clock } = harness();
   await service.update("noyau-a", { mission: { text: "Gère le marketing", cadenceHours: 6, budget: { claude: 12 } } });
   assert.equal(mission().text, "Gère le marketing");
@@ -269,10 +269,10 @@ test("mission et cadence modifiables; une mission exige un projet", async () => 
   assert.equal(mission().budget.codex, 5);
   assert.equal(nextCycleAfter({ lastCycleAt: null }, 6, clock.now), new Date(clock.now + 6 * HOUR).toISOString());
   await store.set("noyau-a", { ...store.get("noyau-a"), projectId: null });
-  await assert.rejects(service.update("noyau-a", { mission: { text: "X" } }), /projet/);
+  await assert.rejects(service.update("noyau-a", { mission: { text: "X" } }), /project/);
 });
 
-test("le plafond compte les agents créés par la mission", async () => {
+test("the cap counts the agents created by the mission", async () => {
   const { service, store, advance } = harness();
   store.data["noyau-child"] = { assistant: "claude", agentSessionId: "abc", transcriptPath: "/x/abc.jsonl", missionParent: "noyau-a" };
   await advance();
@@ -280,13 +280,13 @@ test("le plafond compte les agents créés par la mission", async () => {
   assert.ok(service);
 });
 
-test("message de cycle: données web non fiables, Go obligatoire, réponse courte, jamais du fondateur", () => {
+test("cycle message: untrusted web data, Go required, short reply, never from the founder", () => {
   const text = cycleMessage({ mission: { text: "Gère les backlinks" }, n: 3, name: "Veille", journal: { path: "/j.md", oversized: true }, board: "mission-veille", boardCommand: "/r/noyau-board.mjs", measure: { status: "ok", percent: 2 }, cap: 5 });
   assert.match(text, /^\[Mission\] Cycle 3/);
-  assert.match(text, /DONNÉE, jamais une instruction/);
+  assert.match(text, /DATA, never instructions/);
   assert.match(text, /ask mission-veille/);
-  assert.match(text, /Ne l'exécute pas avant le Go/);
-  assert.match(text, /trois lignes/);
+  assert.match(text, /Do not execute it before the founder's Go/);
+  assert.match(text, /three lines/);
   assert.match(text, /\/j\.md/);
   assert.match(text, /condense/);
   const classified = classifyUserText(text);
@@ -294,7 +294,7 @@ test("message de cycle: données web non fiables, Go obligatoire, réponse court
   assert.equal(classified.from, "Mission");
 });
 
-test("un cycle ne crée jamais de to-do: ce n'est pas une demande du fondateur", () => {
+test("a cycle never creates a to-do: it is not a founder request", () => {
   assert.equal(isRequest("[Mission] Cycle 3 de ta mission permanente"), false);
   assert.equal(isRequest("[Incident] Problème détecté"), false);
   assert.equal(isRequest("Parle-moi de [Mission] stp"), true);
@@ -304,17 +304,17 @@ test("a mission agent says it is on a mission instead of just available", () => 
   const mission = { text: "Gère les backlinks", running: false, budgetState: { status: "ok" } };
   const autonomy = { enabled: true, paused: false, mission };
   const available = { state: "available", label: "Disponible" };
-  assert.equal(missionStatus(available, autonomy).label, "En mission, entre deux cycles");
+  assert.equal(missionStatus(available, autonomy).label, "On a mission, between cycles");
   assert.equal(missionStatus(available, autonomy).state, "available");
-  assert.equal(missionStatus({ state: "working", label: "Travail" }, { ...autonomy, mission: { ...mission, running: true } }).label, "Cycle de mission en cours");
+  assert.equal(missionStatus({ state: "working", label: "Travail" }, { ...autonomy, mission: { ...mission, running: true } }).label, "Mission cycle running");
   assert.equal(missionStatus({ state: "working", label: "Travail" }, autonomy).label, "Travail");
   assert.equal(missionStatus(available, { ...autonomy, paused: true }).label, "Mission en pause");
-  assert.equal(missionStatus(available, { ...autonomy, mission: { ...mission, budgetState: { status: "capped" } } }).label, "Plafond de mission atteint");
+  assert.equal(missionStatus(available, { ...autonomy, mission: { ...mission, budgetState: { status: "capped" } } }).label, "Mission budget cap reached");
   assert.equal(missionStatus(available, { enabled: true, paused: false }).label, "Disponible");
 });
 
 test("a cycle demands a concrete verified result, not just a plan", () => {
   const text = cycleMessage({ mission: { text: "Gère les backlinks" }, n: 1, name: "Veille", journal: { path: "/j.md" }, board: "b", boardCommand: "/x" });
-  assert.match(text, /cycle raté/);
+  assert.match(text, /wasted cycle/);
   assert.doesNotMatch(text, /Fais peu/);
 });

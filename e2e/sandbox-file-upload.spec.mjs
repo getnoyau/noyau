@@ -7,7 +7,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { startIsolatedNoyau, TOKEN } from "./isolated-noyau.mjs";
-import { agentToken } from "../server/agent-tokens.js";
+import { agentToken } from "../apps/server/agent-tokens.js";
 
 const run = promisify(execFile);
 // A short master key (the isolated one) no longer signs agent tokens: the server keeps a separate key in .data/signing-key.
@@ -17,7 +17,7 @@ test.describe.configure({ mode: "serial", timeout: 180_000 });
 test.beforeAll(async () => { test.setTimeout(120_000); noyau = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nexec cat\n" }); });
 test.afterAll(async () => { await noyau?.stop(); });
 
-test("dépôt de fichier depuis le bac à sable : put, list, get, delete par l'API", async ({ browser }) => {
+test("file drop from the sandbox: put, list, get, delete through the API", async ({ browser }) => {
   const context = await browser.newContext({ ignoreHTTPSErrors: true });
   await noyau.login(context);
   const project = await noyau.api(context, "POST", "/api/projects", { name: "Acme", cwd: noyau.directory });

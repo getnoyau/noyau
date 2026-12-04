@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { SessionReaper } from "../server/session-reaper.js";
+import { SessionReaper } from "../apps/server/session-reaper.js";
 
 function harness({ entries, live, migrating = () => false }) {
   const state = new Map(Object.entries(entries));

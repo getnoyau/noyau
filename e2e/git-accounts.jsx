@@ -2,16 +2,16 @@
 // Bench for connected Git accounts: settings section, "Depuis un dépôt" picker and the git panel on a GitLab project.
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
-import "../src/styles.css";
-import "../src/design/theme-neutral.css";
-import "../src/design/theme-light.css";
-import "../src/design/themes.css";
-import "../src/design/tokens.css";
-import "../src/design/settings.css";
-import GitAccountsSettings, { RepoPicker } from "../src/git-accounts.jsx";
-import { GitPanel } from "../src/git-panel.jsx";
-import { Modal } from "../src/ui/modal.jsx";
-import { createGitDemo } from "../src/demo/git-demo.js";
+import "../apps/web/src/styles.css";
+import "../apps/web/src/design/theme-neutral.css";
+import "../apps/web/src/design/theme-light.css";
+import "../apps/web/src/design/themes.css";
+import "../apps/web/src/design/tokens.css";
+import "../apps/web/src/design/settings.css";
+import GitAccountsSettings, { RepoPicker } from "../apps/web/src/git-accounts.jsx";
+import { GitPanel } from "../apps/web/src/git-panel.jsx";
+import { Modal } from "../apps/web/src/ui/modal.jsx";
+import { createGitDemo } from "../apps/web/src/demo/git-demo.js";
 
 const params = new URLSearchParams(location.search);
 document.documentElement.dataset.theme = params.get("theme") === "light" ? "light" : "noyau";

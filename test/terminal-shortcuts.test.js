@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { shouldCopyTerminal } from "../src/terminal-shortcuts.js";
+import { shouldCopyTerminal } from "../apps/web/src/terminal-shortcuts.js";
 
-test("Ctrl+C copie sélection terminal au lieu d'envoyer SIGINT", () => {
+test("Ctrl+C copies the terminal selection instead of sending SIGINT", () => {
   assert.equal(shouldCopyTerminal({
     event: { key: "c", ctrlKey: true },
     targetInField: false,
@@ -12,7 +12,7 @@ test("Ctrl+C copie sélection terminal au lieu d'envoyer SIGINT", () => {
   }), true);
 });
 
-test("Ctrl+C sans sélection sur shell reste disponible pour interrompre commande", () => {
+test("Ctrl+C without a selection on a shell still interrupts the command", () => {
   assert.equal(shouldCopyTerminal({
     event: { key: "c", ctrlKey: true },
     targetInField: false,
@@ -22,7 +22,7 @@ test("Ctrl+C sans sélection sur shell reste disponible pour interrompre command
   }), false);
 });
 
-test("Ctrl+C sans sélection sur agent est intercepté pour empêcher sa fermeture", () => {
+test("Ctrl+C without a selection on an agent is intercepted so it does not close", () => {
   assert.equal(shouldCopyTerminal({
     event: { key: "c", ctrlKey: true },
     targetInField: false,
@@ -32,7 +32,7 @@ test("Ctrl+C sans sélection sur agent est intercepté pour empêcher sa fermetu
   }), true);
 });
 
-test("copie navigateur et champs ne sont pas détournés", () => {
+test("browser copy and input fields are not hijacked", () => {
   assert.equal(shouldCopyTerminal({
     event: { key: "c", metaKey: true },
     targetInField: true,
@@ -47,6 +47,6 @@ test("copie navigateur et champs ne sont pas détournés", () => {
   }), false);
 });
 
-test("Ctrl+C copie la sélection conversation même quand un agent est ouvert", () => {
+test("Ctrl+C copies the conversation selection even when an agent is open", () => {
   assert.equal(shouldCopyTerminal({ event: { key: "c", ctrlKey: true }, targetInField: false, browserSelectionCollapsed: false, terminalSelection: "", assistant: "codex" }), false);
 });

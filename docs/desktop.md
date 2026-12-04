@@ -1,6 +1,6 @@
 # App de bureau (macOS, Windows, Linux)
 
-Client Electron dans `desktop/app`. Il **n'embarque pas le serveur** : le serveur a besoin de tmux et de modules natifs (node-pty, sharp) et tourne sous macOS, Linux ou WSL2. L'app se connecte à une instance locale ou distante.
+Client Electron dans `apps/desktop/app`. Il **n'embarque pas le serveur** : le serveur a besoin de tmux et de modules natifs (node-pty, sharp) et tourne sous macOS, Linux ou WSL2. L'app se connecte à une instance locale ou distante.
 
 ## Ce que fait l'app
 
@@ -15,21 +15,21 @@ Client Electron dans `desktop/app`. Il **n'embarque pas le serveur** : le serveu
 
 ## Construire
 
-| Cible | Commande | Sortie (`desktop/app/dist/`) |
+| Cible | Commande | Sortie (`apps/desktop/app/dist/`) |
 |---|---|---|
-| Windows, depuis Linux ou macOS | `desktop/app/scripts/build-win-docker.sh` (Docker, image `electronuserland/builder:wine`) | `Noyau-<v>-setup-x64.exe`, `-setup-arm64.exe`, `-portable.exe` |
-| Windows, sur Windows | `cd desktop/app && npm ci --include=dev && npm run dist:win` | idem |
-| macOS (sur un Mac) | `desktop/app/scripts/build-mac.sh` | `Noyau-<v>-mac-universal.dmg` et `.zip` |
-| Linux | `cd desktop/app && npm ci --include=dev && npm run dist:linux` | `.AppImage` |
+| Windows, depuis Linux ou macOS | `apps/desktop/app/scripts/build-win-docker.sh` (Docker, image `electronuserland/builder:wine`) | `Noyau-<v>-setup-x64.exe`, `-setup-arm64.exe`, `-portable.exe` |
+| Windows, sur Windows | `cd apps/desktop/app && npm ci --include=dev && npm run dist:win` | idem |
+| macOS (sur un Mac) | `apps/desktop/app/scripts/build-mac.sh` | `Noyau-<v>-mac-universal.dmg` et `.zip` |
+| Linux | `cd apps/desktop/app && npm ci --include=dev && npm run dist:linux` | `.AppImage` |
 | CI | Actions → « App de bureau » → Run workflow (ou tag `v*`) | artefacts `noyau-mac`, `noyau-windows` |
 
-La version des paquets desktop vient toujours du `package.json` racine (injectée par `desktop/app/scripts/build.mjs` via `-c.extraMetadata.version`) ; `desktop/app/package.json` est gardé synchronisé pour la lecture directe. Icônes régénérables : `npm run icons` (depuis `public/icon.svg`).
+La version des paquets desktop vient toujours du `package.json` racine (injectée par `apps/desktop/app/scripts/build.mjs` via `-c.extraMetadata.version`) ; `apps/desktop/app/package.json` est gardé synchronisé pour la lecture directe. Icônes régénérables : `npm run icons` (depuis `apps/web/public/icon.svg`).
 
 ## Installer
 
 **Prérequis : le serveur Noyau** (`docs/install.md`) sur la même machine, ou une adresse de serveur joignable.
 
-Installeurs : [getnoyau.com/fr/telecharger](https://getnoyau.com/fr/telecharger/) (onglet de votre système) ou les [releases GitHub](https://github.com/getnoyau/noyau/releases), avec `SHA256SUMS-desktop.txt`. Publier une nouvelle version : construire, `gh release upload vX.Y.Z …`, puis `DESKTOP` dans `site/constants.mjs`.
+Installeurs : [getnoyau.com/fr/telecharger](https://getnoyau.com/fr/telecharger/) (onglet de votre système) ou les [releases GitHub](https://github.com/getnoyau/noyau/releases), avec `SHA256SUMS-desktop.txt`. Publier une nouvelle version : construire, `gh release upload vX.Y.Z …`, puis `DESKTOP` dans `apps/site/constants.mjs`.
 
 ### Linux
 1. Installer le serveur avec `install.sh`.

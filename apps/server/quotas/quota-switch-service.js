@@ -1,0 +1,389 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { quotaFallbacks, subscriptionKey } from "../../../packages/shared/quota-fallback.js";
+import { assertEngineAllowed } from "../agent-restrictions.js";
+import { paneAgentState } from "../agent-status.js";
+import { selectClaudeAccount, selectClaudeFallback } from "../claude-account-selection.js";
+import { accountEngines, effectivePlan, manualPlan as manualPlanBadge, planChoices } from "../engine-accounts.js";
+import { HOURLY, logEvent, swallow } from "../observability.js";
+import { agentNotificationTitle } from "../prompt-watcher.js";
+import { AccountAutoSwitch, CodexAutoSwitch, EngineAutoSwitch, pickAccount } from "../quota-switch.js";
+import { assistantLabel } from "../sessions/assistants.js";
+import { planBadge } from "../subscription-plan.js";
+import { refreshExpiredQuota } from "../usage.js";
+import { currentGoal, resumeWithGoal } from "../agent-goal.js";
+import os from "node:os";
+import path from "node:path";
+
+const RESUME_AFTER_SWITCH_DELAY_MS = 12_000;
+const CLAUDE_SWITCH_COOLDOWN_MS = 90_000;
+const MAX_CONTEXT_EVENTS = 30;
+const CLAUDE_LIVE_SOURCES = new Set(["usage-live", "statusline-live"]);
+const BUILTIN_QUOTA_ENGINES = new Set(["claude", "codex", "antigravity"]);
+
+const claudeQuotaTrusted = (account) => CLAUDE_LIVE_SOURCES.has(account.quota?.source);
+
+// Manages automatic account/engine failover when quotas run out, plus host quota and subscription views.
+export function createQuotaSwitchService({
+  adminDisabledEngines,
+  claudeAccountQuotas,
+  claudeAccountSwitching,
+  claudeAccounts,
+  codexAccountRoutes,
+  codexAccounts,
+  engineAccountRoutes,
+  engineProviders,
+  inputGate,
+  installedAssistants,
+  migrations,
+  primaryProfileId,
+  projects,
+  providerState,
+  push,
+  relaunchAgent,
+  sessionHandover,
+  store,
+  subscriptions,
+  tmux,
+}) {
+  // Only live quota readings count: session-derived readings mix multiple accounts.
+  const liveCodexQuota = () => {
+    const quota = providerState.get("codex");
+    return quota?.source === "live" ? quota : null;
+  };
+
+  async function codexAccountCandidates() {
+    const quota = liveCodexQuota();
+    return [
+      { id: "primary", name: null, connected: Boolean(quota), enabled: subscriptions.enabled("codex"), quota },
+      ...await codexAccountRoutes.snapshot(),
+    ];
+  }
+
+  function claudeEngineAccount() {
+    const eligible = claudeAccountQuotas
+      .snapshot()
+      .filter((account) => account.id !== "primary" && !account.router && account.enabled !== false && claudeQuotaTrusted(account));
+    return selectClaudeAccount(eligible, { currentId: null });
+  }
+
+  const engineAllowedFor = (metadata, id) => (
+    installedAssistants[id] !== false
+    && !adminDisabledEngines().includes(id)
+    && (!metadata.restrictions || metadata.restrictions.engines?.includes(id))
+  );
+
+  async function quotaEngineTarget(session, metadata) {
+    const assistants = {
+      ...installedAssistants,
+      adminDisabled: adminDisabledEngines(),
+      disabledSubscriptions: subscriptions.disabledKeys(),
+    };
+    const [target] = quotaFallbacks({
+      assistant: session.assistant,
+      assistants,
+      restrictions: metadata.restrictions,
+      quotas: { codex: liveCodexQuota(), antigravity: providerState.get("antigravity") },
+    });
+    if (target) return { target };
+    // Falling back to Claude: pick an enabled settings account with a live quota (primary profile only).
+    if (session.assistant !== "claude" && (metadata.profileId || primaryProfileId) === primaryProfileId && engineAllowedFor(metadata, "claude")) {
+      const account = claudeEngineAccount();
+      if (account) return { target: "claude", claudeAccountId: account.id };
+    }
+    return null;
+  }
+
+  async function sameEngineReady(session, metadata) {
+    if (metadata.profileId !== primaryProfileId || subscriptions.mode(primaryProfileId) === "off") return false;
+    if (session.assistant === "claude") {
+      return Boolean(selectClaudeFallback(claudeAccountQuotas.snapshot(), { currentId: metadata.claudeAccountId || "primary" }));
+    }
+    if (session.assistant === "codex") {
+      return Boolean(pickAccount(await codexAccountCandidates(), { currentId: metadata.codexAccountId }));
+    }
+    return false;
+  }
+
+  // Other engines: the owner's own accounts; the machine's sign-in counts for the primary profile only.
+  async function engineAccountCandidates(metadata) {
+    const own = await engineAccountRoutes.candidates(metadata);
+    if ((metadata.profileId || primaryProfileId) !== primaryProfileId || metadata.assistant !== "antigravity") return own;
+    const quota = providerState.get("antigravity");
+    return [
+      { id: "primary", name: null, connected: Boolean(quota), enabled: subscriptions.enabled("antigravity"), quota },
+      ...own,
+    ];
+  }
+
+  async function otherEngineAccountReady(session, metadata) {
+    if (!accountEngines().includes(session.assistant) || subscriptions.mode(metadata.profileId || primaryProfileId) === "off") {
+      return false;
+    }
+    return Boolean(pickAccount(await engineAccountCandidates(metadata), { currentId: metadata.engineAccountId }));
+  }
+
+  async function notifyQuotaSwitch(id, target) {
+    const latest = store.get(id);
+    if (!latest) return;
+    await push.send({
+      title: agentNotificationTitle(latest.projectId ? projects.get(latest.projectId)?.name : latest.name, "Bascule automatique"),
+      body: `Quota atteint : l'agent continue sur ${target}.`,
+      tag: `quota-switch-${id}`,
+      url: `/?session=${encodeURIComponent(id)}&profile=${encodeURIComponent(latest.profileId || primaryProfileId)}`,
+    }, latest.profileId || primaryProfileId).catch(swallow("quota-switch.push", { repeatMs: HOURLY }));
+  }
+
+  // Records a marker in the thread and notifies the owner.
+  async function noteQuotaSwitch(id, event) {
+    const latest = store.get(id);
+    if (!latest) return;
+    const events = [...(latest.contextEvents || []), { ...event, reason: "quota", at: new Date().toISOString() }].slice(-MAX_CONTEXT_EVENTS);
+    await store.set(id, { ...latest, contextEvents: events });
+    await notifyQuotaSwitch(id, event.toName || (event.engine !== "claude" ? "le compte habituel" : "le compte principal"));
+  }
+
+  // The goal set before the switch (/goal) goes along: the engine's own command when it has one, else in the resume text.
+  const resumeAfterSwitch = (id, text, goal = null) => {
+    const timer = setTimeout(async () => {
+      try {
+        for (const message of resumeWithGoal(store.get(id)?.assistant, text, goal)) await tmux.submit(id, message);
+      } catch (error) { logEvent("warn", "agent_switch_resume_failed", { sessionId: id, message: error.message }); }
+    }, RESUME_AFTER_SWITCH_DELAY_MS);
+    timer.unref?.();
+  };
+
+  const codexHome = (accountId) => {
+    try { return accountId ? codexAccounts.homeFor(accountId) : process.env.CODEX_HOME || path.join(os.homedir(), ".codex"); }
+    catch { return null; }
+  };
+
+  const quotaSwitchCommon = {
+    listSessions: () => tmux.list(),
+    metadata: (id) => store.get(id),
+    primaryProfileId,
+    mode: (profileId) => subscriptions.mode(profileId || primaryProfileId),
+    paneLimited: async (id) => paneAgentState(await tmux.captureVisible(id)) === "limited",
+    hasPending: (id) => Boolean(inputGate.busy(id) || tmux.submitQueues?.has(id)),
+    busy: (id) => (
+      migrations.has(id)
+      || Boolean(store.get(id)?.contextTransition)
+      || Date.now() - (claudeAccountSwitching.get(id) || 0) < CLAUDE_SWITCH_COOLDOWN_MS
+    ),
+  };
+
+  const codexAutoSwitch = new CodexAutoSwitch({
+    ...quotaSwitchCommon,
+    accounts: codexAccountCandidates,
+    switchAccount: async ({ id, metadata, target }) => {
+      const previous = metadata.codexAccountId || null;
+      const next = target.id === "primary" ? null : target.id;
+      const goal = await currentGoal(metadata, { codexHome: codexHome(previous) });
+      await store.set(id, { ...store.get(id), codexAccountId: next });
+      try {
+        await relaunchAgent(id);
+      } catch (error) {
+        await store.set(id, { ...store.get(id), codexAccountId: previous });
+        throw error;
+      }
+      await noteQuotaSwitch(id, { kind: "account", engine: "codex", from: previous, to: next, toName: target.name || null });
+      resumeAfterSwitch(id, "Noyau: You reached the quota limit and were automatically switched to another Codex account. Resume the interrupted task where you left off.", goal);
+    },
+  });
+
+  const engineAccountAutoSwitch = new AccountAutoSwitch({
+    ...quotaSwitchCommon,
+    label: "bascule de compte moteur",
+    engines: accountEngines(),
+    accountKey: "engineAccountId",
+    accounts: (metadata) => engineAccountCandidates(metadata),
+    switchAccount: async ({ id, metadata, target }) => {
+      const previous = metadata.engineAccountId || null;
+      const next = target.id === "primary" ? null : target.id;
+      await store.set(id, { ...store.get(id), engineAccountId: next });
+      try {
+        await relaunchAgent(id);
+      } catch (error) {
+        await store.set(id, { ...store.get(id), engineAccountId: previous });
+        throw error;
+      }
+      await noteQuotaSwitch(id, { kind: "account", engine: metadata.assistant, from: previous, to: next, toName: target.name || null });
+      resumeAfterSwitch(id, "Noyau: You reached the quota limit and were automatically switched to another account. Resume the interrupted task where you left off.", await currentGoal(metadata));
+    },
+  });
+
+  const engineAutoSwitch = new EngineAutoSwitch({
+    ...quotaSwitchCommon,
+    sameEngineReady: async (session, metadata) => await sameEngineReady(session, metadata) || await otherEngineAccountReady(session, metadata),
+    target: quotaEngineTarget,
+    migrate: async ({ session, metadata, target, claudeAccountId = null }) => {
+      assertEngineAllowed(metadata.restrictions, target);
+      if (claudeAccountId) {
+        await claudeAccounts.assertCompatible(claudeAccountId, session.cwd);
+        await claudeAccounts.prepare(claudeAccountId);
+      }
+      await store.set(session.id, {
+        ...store.get(session.id),
+        contextTransition: { kind: "switch", from: session.assistant, to: target, startedAt: new Date().toISOString() },
+      });
+      try {
+        const { prompt } = await sessionHandover.prompt({ session, metadata, target });
+        const created = await sessionHandover.spawn({
+          sessionId: session.id,
+          session,
+          metadata,
+          target,
+          prompt,
+          replace: true,
+          claudeAccountId: target === "claude" ? claudeAccountId : undefined,
+        });
+        const latest = store.get(created.id) || {};
+        const events = [...(latest.contextEvents || [])];
+        const last = events.at(-1);
+        if (last?.kind === "switch") {
+          events[events.length - 1] = { ...last, reason: "quota" };
+        }
+        await store.set(created.id, { ...latest, contextEvents: events });
+        await notifyQuotaSwitch(created.id, assistantLabel(target)).catch(swallow("quota-switch.notify"));
+        return created;
+      } catch (error) {
+        if (store.get(session.id)?.contextTransition) {
+          await store.set(session.id, { ...store.get(session.id), contextTransition: null });
+        }
+        throw error;
+      }
+    },
+  });
+
+  // Codex reports several windows; the first one is the headline quota.
+  function codexQuotaView(state) {
+    if (!state?.windows?.length) return null;
+    const [first] = state.windows;
+    return refreshExpiredQuota({
+      remainingPercent: first.remainingPercent,
+      resetsAt: first.resetsAt,
+      windowMinutes: first.windowMinutes,
+      windows: state.windows,
+      plan: state.plan || null,
+      updatedAt: state.updatedAt,
+      source: state.source,
+    });
+  }
+
+  function withHostManualPlan(engine, quota) {
+    if (!quota || quota.plan) return quota;
+    const plan = manualPlanBadge(engine, subscriptions.manualPlan(subscriptionKey(engine)));
+    return plan ? { ...quota, plan } : quota;
+  }
+
+  function hostQuotas(profileId, codexState) {
+    return {
+      codex: codexQuotaView(codexState),
+      claude: refreshExpiredQuota(providerState.get("claude")) || null,
+      claudeAccounts: profileId === primaryProfileId ? claudeAccountQuotas.view() : [],
+      codexAccounts: profileId === primaryProfileId ? codexAccountRoutes.knownQuotas?.() || [] : [],
+      engineAccounts: engineAccountRoutes.knownQuotas?.(profileId) || [],
+      antigravity: withHostManualPlan("antigravity", refreshExpiredQuota(providerState.get("antigravity")) || null),
+    };
+  }
+
+  function withManualPlan(item) {
+    const manual = item.manual !== undefined ? item.manual : subscriptions.manualPlan(item.key);
+    const detected = item.plan && !item.plan.manual ? item.plan : null;
+    const { manual: _drop, ...rest } = item;
+    return {
+      ...rest,
+      plan: effectivePlan(detected, item.engine, manual),
+      planDetected: Boolean(detected),
+      manualPlan: manual || null,
+      plans: planChoices(item.engine),
+    };
+  }
+
+  function subscriptionItems(profileId = primaryProfileId) {
+    const items = [];
+    const disabledEngines = adminDisabledEngines();
+    const offered = (id) => installedAssistants[id] !== false && !disabledEngines.includes(id);
+    if (profileId === primaryProfileId) {
+      const claudePlans = new Map(claudeAccountQuotas.snapshot().map((entry) => [entry.id, entry.connected ? entry.plan || null : null]));
+      if (offered("claude")) {
+        for (const account of claudeAccounts.list()) {
+          items.push({
+            key: subscriptionKey("claude", account.id),
+            engine: "claude",
+            accountId: account.id,
+            name: account.name,
+            plan: account.router ? planBadge(account.router.preset || "api", account.router.label) : claudePlans.get(account.id) || null,
+            enabled: account.enabled !== false,
+            ...(account.router ? { manual: null } : {}),
+          });
+        }
+      }
+      if (offered("codex")) {
+        items.push({
+          key: subscriptionKey("codex"),
+          engine: "codex",
+          accountId: null,
+          name: null,
+          plan: providerState.get("codex")?.plan || null,
+          enabled: subscriptions.enabled("codex"),
+        });
+        for (const account of codexAccounts.list()) {
+          items.push({
+            key: subscriptionKey("codex", account.id),
+            engine: "codex",
+            accountId: account.id,
+            name: account.name,
+            plan: codexAccountRoutes.plan(account.id),
+            enabled: account.enabled !== false,
+          });
+        }
+      }
+      // Engines signed in on the machine itself (Gemini CLI...): only a hand-picked plan can show their badge.
+      for (const engine of engineProviders.list()) {
+        if (!engine || BUILTIN_QUOTA_ENGINES.has(engine.id) || !offered(engine.id) || engine.auth?.state !== "connected") continue;
+        items.push({
+          key: subscriptionKey(engine.id),
+          engine: engine.id,
+          accountId: null,
+          name: null,
+          plan: engine.auth.plan?.manual ? null : engine.auth.plan || null,
+          enabled: subscriptions.enabled(engine.id),
+        });
+      }
+      if (offered("antigravity")) {
+        items.push({
+          key: subscriptionKey("antigravity"),
+          engine: "antigravity",
+          accountId: null,
+          name: null,
+          plan: providerState.get("antigravity")?.plan || null,
+          enabled: subscriptions.enabled("antigravity"),
+        });
+      }
+    }
+    for (const account of engineAccountRoutes.items(profileId)) {
+      if (account.engine === "antigravity" ? !offered("antigravity") : disabledEngines.includes(account.engine)) continue;
+      items.push({
+        key: subscriptionKey(account.engine, account.accountId),
+        ...account,
+        plan: account.detectedPlan,
+        manual: account.manualPlan,
+      });
+    }
+    return items.map(withManualPlan);
+  }
+
+  function start() {
+    codexAutoSwitch.start();
+    engineAccountAutoSwitch.start();
+    engineAutoSwitch.start();
+  }
+
+  return {
+    codexQuotaView,
+    hostQuotas,
+    noteQuotaSwitch,
+    start,
+    subscriptionItems,
+  };
+}

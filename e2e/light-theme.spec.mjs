@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { shotPath } from "./helpers/shots.mjs";
 
-// Rendu du lot C en thème clair : outils, séparateurs, rewind, suggestion, PR, réserve.
+// Batch C rendering in light theme: tools, separators, rewind, suggestion, PR, stash.
 const tools = [
   { id: "c1", kind: "command", name: "Bash", title: "npm test", status: "ok", exitCode: 0, at: 1700000000500, endedAt: 1700000003500, hasDiff: false },
   { id: "c2", kind: "edit", name: "Edit", title: "app.js", detail: "/w/src/app.js", status: "ok", exitCode: null, at: 1700000000600, endedAt: 1700000000700, hasDiff: true, changes: [{ path: "/w/src/app.js", added: 2, removed: 1 }] },
@@ -13,7 +14,7 @@ const details = {
 };
 
 for (const theme of ["light", "noyau"]) {
-  test(`fil et compositeur en thème ${theme}`, async ({ page }) => {
+  test(`thread and composer in ${theme} theme`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 860 });
     await page.addInitScript(({ tools, details }) => {
       localStorage.setItem("noyau:lang", "fr");
@@ -44,13 +45,13 @@ for (const theme of ["light", "noyau"]) {
       expect(light(background)).toBeGreaterThan(200);
       expect(light(color)).toBeLessThan(90);
     }
-    await page.screenshot({ path: `.data/e2e-results/lot-c-${theme}-thread.png` });
+    await page.screenshot({ path: shotPath(`lot-c-${theme}-thread.png`) });
     await box.press("Enter");
     await expect(page.locator(".agent-chat-chip.pr")).toBeVisible();
     const founder = page.locator(".agent-chat-message").filter({ hasText: "Corrige le build" }).first();
     await founder.hover();
     await founder.getByRole("button", { name: "Modifier à partir d’ici" }).click();
     await expect(page.locator(".agent-chat-rewinding")).toBeVisible();
-    await page.screenshot({ path: `.data/e2e-results/lot-c-${theme}-rewind.png` });
+    await page.screenshot({ path: shotPath(`lot-c-${theme}-rewind.png`) });
   });
 }

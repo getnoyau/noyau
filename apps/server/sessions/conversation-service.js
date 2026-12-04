@@ -1,0 +1,222 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { readAgentConversation, liveActivity, codexPaneQuotaExhausted, paneEngineError } from "../agent-conversation.js";
+import { agentStatus, paneAgentState } from "../agent-status.js";
+import { phaseTimer, slowSummary } from "../conversation-timing.js";
+import { engineSetupPending } from "../engine-setup.js";
+import { deliveriesFromCalls, readFileDeliveries } from "../file-deliveries.js";
+import { parsePanePrompt } from "../pane-prompt.js";
+import { toolsForWindow } from "../tool-activity.js";
+
+const CONVERSATION_PENDING_MAX_MS = 10_000;
+const CONVERSATION_FRESH_MS = 1_500;
+const MAX_CONVERSATION_CACHE_ENTRIES = 200;
+const MAX_ANTIGRAVITY_MEMO_ENTRIES = 128;
+const SLOW_CONVERSATION_MS = 3_000;
+const SUBAGENTS_WAIT_MS = 300;
+const TMUX_LIST_WAIT_MS = 500;
+const ANTIGRAVITY_CACHE_MS = 20_000;
+const ANTIGRAVITY_WAIT_MS = 3_000;
+const PANE_WAIT_MS = 2_500;
+const PANE_ERROR_TAIL_LINES = 20;
+const SUBAGENT_TEXT_MAX_CHARS = 300;
+const QUOTA_PROVIDERS = new Set(["codex", "claude", "antigravity"]);
+
+function rememberBounded(map, key, value, maxSize) {
+  map.delete(key);
+  map.set(key, value);
+  if (map.size > maxSize) {
+    map.delete(map.keys().next().value);
+  }
+}
+
+// Builds and memoizes the live conversation view for an agent session.
+export class ConversationService {
+  constructor({
+    CONTEXT_TRANSITION_MAX_MS,
+    agentMap,
+    autonomousAgents,
+    dataDir,
+    handover,
+    mcpSignInPending,
+    personalClaude,
+    projectVisible,
+    projects,
+    promptWatcher,
+    providerState,
+    store,
+    subagentReader,
+    tmux,
+    usage,
+  }) {
+    this.contextTransitionMaxMs = CONTEXT_TRANSITION_MAX_MS;
+    this.agentMap = agentMap;
+    this.autonomousAgents = autonomousAgents;
+    this.dataDir = dataDir;
+    this.handover = handover;
+    this.mcpSignInPending = mcpSignInPending;
+    this.personalClaude = personalClaude;
+    this.projectVisible = projectVisible;
+    this.projects = projects;
+    this.promptWatcher = promptWatcher;
+    this.providerState = providerState;
+    this.store = store;
+    this.subagentReader = subagentReader;
+    this.tmux = tmux;
+    this.usage = usage;
+    this.responses = new Map();
+    this.antigravityMemo = new Map();
+    this.knownTmuxList = null;
+  }
+
+  engineSetupView(setup, metadata) {
+    if (setup?.engine !== "claude") return setup;
+    return { ...setup, personal: this.personalClaude(metadata?.profileId, metadata) };
+  }
+
+  // Multiple screens watching the same agent share one in-flight or <1.5 s computation.
+  // A stuck read never freezes the thread for all clients: past 10 s a fresh read starts.
+  getMemoized({ profileId, sessionId, limit }) {
+    const memoKey = `${profileId}|${sessionId}|${limit || ""}`;
+    const memo = this.responses.get(memoKey);
+    const now = Date.now();
+    const reusable = memo && (
+      (memo.pending && now - memo.at < CONVERSATION_PENDING_MAX_MS)
+      || (!memo.pending && now - memo.at < CONVERSATION_FRESH_MS)
+    );
+    if (reusable) {
+      return { promise: memo.promise, waited: performance.now() };
+    }
+    const promise = this.build({ profileId, sessionId, limit });
+    rememberBounded(this.responses, memoKey, { promise, pending: true, at: now }, MAX_CONVERSATION_CACHE_ENTRIES);
+    promise.then(() => {
+      const item = this.responses.get(memoKey);
+      if (item?.promise === promise) {
+        Object.assign(item, { pending: false, at: Date.now() });
+      }
+    }, () => {
+      this.responses.delete(memoKey);
+    });
+    return { promise, waited: 0 };
+  }
+
+  async resolveAntigravityConversation(timer, session, metadata) {
+    if (session?.assistant !== "antigravity" || !session.panePid) return metadata;
+    // Scanning agy processes is expensive: once per 20 s per pane is enough.
+    const seen = this.antigravityMemo.get(session.panePid);
+    const now = Date.now();
+    const activeConv = seen && now - seen.at < ANTIGRAVITY_CACHE_MS
+      ? seen.id
+      : await timer.bounded(
+        "antigravity",
+        this.usage.discoverAntigravityConversation(session.panePid, session.cwd),
+        ANTIGRAVITY_WAIT_MS,
+        seen?.id || metadata?.conversationId || null,
+      );
+    if (!seen || now - seen.at >= ANTIGRAVITY_CACHE_MS) {
+      rememberBounded(this.antigravityMemo, session.panePid, { id: activeConv, at: Date.now() }, MAX_ANTIGRAVITY_MEMO_ENTRIES);
+    }
+    if (!activeConv || activeConv === metadata?.conversationId) return metadata;
+    const updated = { ...metadata, conversationId: activeConv };
+    await this.store.set(session.id, updated);
+    return updated;
+  }
+
+  quotaFor(session, metadata) {
+    if (metadata?.claudeAccountId) {
+      return this.providerState.get(`claude-account:${metadata.claudeAccountId}`) || null;
+    }
+    const provider = session?.assistant === "claude-design" ? "claude" : session?.assistant;
+    if (!QUOTA_PROVIDERS.has(provider)) return null;
+    return this.providerState.get(provider) || null;
+  }
+
+  async build({ profileId, sessionId, limit: rawLimit }) {
+    const timer = phaseTimer();
+    let metadata = this.store.get(sessionId);
+    // tmux answers late under load: the last list still holding this agent stands in past 500 ms, never a list without it.
+    const listed = this.tmux.list().then((list) => {
+      this.knownTmuxList = list;
+      return list;
+    });
+    const stale = this.knownTmuxList?.find((item) => item.id === sessionId);
+    const sessions = stale
+      ? await timer.bounded("tmux-list", listed, TMUX_LIST_WAIT_MS, this.knownTmuxList)
+      : await timer.step("tmux-list", listed);
+    const session = sessions.find((item) => item.id === sessionId);
+
+    metadata = await this.resolveAntigravityConversation(timer, session, metadata);
+
+    // Independent reads in parallel: bounded captures and subagent lists never hold up the thread.
+    const reads = Promise.all([
+      timer.bounded("pane", this.tmux.capture(sessionId).catch(() => ""), PANE_WAIT_MS, ""),
+      session?.assistant === "codex"
+        ? timer.bounded("pane-visible", this.tmux.captureVisible(sessionId).catch(() => ""), PANE_WAIT_MS, "")
+        : "",
+      metadata?.transcriptPath
+        ? timer.bounded(
+          "subagents",
+          this.subagentReader.list(metadata.transcriptPath).catch(() => []),
+          SUBAGENTS_WAIT_MS,
+          this.subagentReader.known(metadata.transcriptPath) || [],
+        )
+        : [],
+    ]);
+    const statePromise = reads.then(([pane]) => agentStatus(metadata, metadata, this.promptWatcher.isWaiting(sessionId), Date.now(), pane).state);
+    const parsedLimit = Number.parseInt(rawLimit, 10);
+    const transcriptPromise = timer.step(
+      "transcript",
+      readAgentConversation(metadata, {
+        handover: this.handover,
+        agentMap: this.agentMap,
+        tools: true,
+        depth: parsedLimit || undefined,
+      }),
+    );
+
+    const [[pane, visiblePane, subagentList], state, { calls, ...result }] = await Promise.all([reads, statePromise, transcriptPromise]);
+    if (timer.total() > SLOW_CONVERSATION_MS) {
+      console.warn(`[conversation lente] ${sessionId} ${slowSummary(timer.phases(), timer.total())}`);
+    }
+
+    const paneQuotaExhausted = paneAgentState(visiblePane) !== "working" && codexPaneQuotaExhausted(visiblePane);
+    const paneError = state !== "working"
+      ? paneEngineError(visiblePane || pane.split("\n").slice(-PANE_ERROR_TAIL_LINES).join("\n"))
+      : null;
+    const total = result.messages.length;
+    const messages = parsedLimit > 0 ? result.messages.slice(-parsedLimit) : result.messages;
+    const subagents = subagentList.map(({ prompt, ...item }) => ({
+      ...item,
+      lastText: String(item.lastText || "").slice(0, SUBAGENT_TEXT_MAX_CHARS),
+    }));
+    const fileDeliveries = await readFileDeliveries(this.dataDir, metadata?.agentId || sessionId, {
+      allowProject: (projectId) => this.projectVisible(profileId, projectId),
+      extra: deliveriesFromCalls(calls, {
+        projects: this.projects.all(),
+        defaultProjectId: session?.projectId || metadata?.projectId || null,
+      }),
+    });
+    const transitionAgeMs = Date.now() - Date.parse(metadata.contextTransition?.startedAt || 0);
+    const contextTransition = transitionAgeMs < this.contextTransitionMaxMs ? metadata.contextTransition : null;
+
+    return {
+      ...result,
+      messages,
+      total,
+      tools: calls ? toolsForWindow(calls, messages) : [],
+      quota: this.quotaFor(session, metadata),
+      paneQuotaExhausted,
+      paneError,
+      subagents,
+      autonomy: this.autonomousAgents.view(sessionId),
+      panePrompt: parsePanePrompt(pane),
+      mcpSignIn: this.mcpSignInPending(pane),
+      engineSetup: this.engineSetupView(engineSetupPending(pane, session?.assistant || metadata?.assistant), metadata),
+      addedSkills: Array.isArray(metadata?.addedSkills) ? metadata.addedSkills : [],
+      fileDeliveries,
+      contextEvents: metadata.contextEvents || [],
+      contextTransition,
+      activity: state === "working" ? liveActivity(pane) : "",
+      timing: timer.header(),
+    };
+  }
+}

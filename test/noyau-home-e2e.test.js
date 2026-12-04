@@ -2,9 +2,9 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { test } from "node:test";
-import { CookieJar } from "../shared/noyau-home-e2e-channel.js";
-import { E2E_PATH, createClientHello, e2eSupported, finishClientHandshake, isE2ePath, respondToClientHello } from "../shared/noyau-home-e2e.js";
-import { base64url } from "../shared/noyau-home-protocol.js";
+import { CookieJar } from "../packages/shared/noyau-home-e2e-channel.js";
+import { E2E_PATH, createClientHello, e2eSupported, finishClientHandshake, isE2ePath, respondToClientHello } from "../packages/shared/noyau-home-e2e.js";
+import { base64url } from "../packages/shared/noyau-home-protocol.js";
 
 function identity() {
   const { publicKey, privateKey } = crypto.generateKeyPairSync("ed25519");
@@ -20,7 +20,7 @@ async function handshake(server = identity(), { pinnedKey = server.publicKey, ta
 const text = (value) => new TextEncoder().encode(value);
 const read = (bytes) => new TextDecoder().decode(bytes);
 
-test("e2e : poignée de main, chiffrement dans les deux sens, empreinte de l'identité", async () => {
+test("e2e: handshake, encryption both ways, identity fingerprint", async () => {
   assert.equal(await e2eSupported(), true);
   const server = identity();
   const { client, server: peer, finished } = await handshake(server);
@@ -35,7 +35,7 @@ test("e2e : poignée de main, chiffrement dans les deux sens, empreinte de l'ide
   assert.notDeepEqual(await client.seal(text("x")), await client.seal(text("x")));
 });
 
-test("e2e : premier usage sans clé épinglée, puis clé différente refusée", async () => {
+test("e2e: first use without a pinned key, then a different key refused", async () => {
   const { finished } = await handshake(identity(), { pinnedKey: "" });
   assert.match(finished.identity, /^[A-Za-z0-9_-]{43}$/);
   await assert.rejects(handshake(identity(), { pinnedKey: identity().publicKey }), (error) => error.code === "key-mismatch");
@@ -44,7 +44,7 @@ test("e2e : premier usage sans clé épinglée, puis clé différente refusée",
   await assert.rejects(handshake(machine, { pinnedKey: identity().publicKey }), (error) => error.presentedKey === machine.publicKey);
 });
 
-test("e2e : signature invalide ou clé éphémère substituée par le relais", async () => {
+test("e2e: invalid signature or ephemeral key swapped by the relay", async () => {
   // The relay swaps the server ephemeral key for its own: the signature no longer matches the transcript.
   await assert.rejects(handshake(identity(), { tamperReply: (reply) => { reply.set(crypto.randomBytes(32), 2); return reply; } }), (error) => error.code === "bad-signature");
   await assert.rejects(handshake(identity(), { tamperReply: (reply) => { reply[100] ^= 1; return reply; } }), (error) => error.code === "bad-signature");
@@ -59,7 +59,7 @@ test("e2e : signature invalide ou clé éphémère substituée par le relais", a
   await assert.rejects(finishClientHandshake(state2, forged, { pinnedKey: real.publicKey }), (error) => error.code === "bad-signature");
 });
 
-test("e2e : messages de poignée de main malformés, version inconnue, point de petit ordre", async () => {
+test("e2e: malformed handshake messages, unknown version, small-order point", async () => {
   const server = identity();
   await assert.rejects(respondToClientHello(new Uint8Array(10), { identityKey: server.publicKey, sign: server.sign }), (error) => error.code === "protocol");
   const { hello, state } = await createClientHello();
@@ -70,7 +70,7 @@ test("e2e : messages de poignée de main malformés, version inconnue, point de 
   await assert.rejects(finishClientHandshake(state, new Uint8Array(130), { pinnedKey: "" }), (error) => error.code === "protocol");
 });
 
-test("e2e : enregistrement altéré, rejoué, réordonné ou supprimé : le canal se ferme", async () => {
+test("e2e: record tampered, replayed, reordered or dropped: the channel closes", async () => {
   const tampered = await handshake();
   const record = await tampered.client.seal(text("a"));
   record[record.length - 1] ^= 1;
@@ -98,7 +98,7 @@ test("e2e : enregistrement altéré, rejoué, réordonné ou supprimé : le cana
   await assert.rejects(right.server.open(await left.client.seal(text("x"))), (error) => error.code === "decrypt");
 });
 
-test("e2e : chemin réservé et pot de cookies hôte-seul", () => {
+test("e2e: reserved path and host-only cookie jar", () => {
   assert.equal(isE2ePath(E2E_PATH), true); assert.equal(isE2ePath(`${E2E_PATH}?x=1`), true); assert.equal(isE2ePath("/ws/terminal/a"), false);
   let saved = null;
   const jar = new CookieJar({ save: (cookies) => { saved = cookies; } });

@@ -1,0 +1,17 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.view-skeleton { display: grid; align-content: start; gap: var(--ny-space-4, 16px); flex: 1 1 auto; width: 100%; min-width: 0; box-sizing: border-box; }
+.vsk-toolbar { display: flex; justify-content: space-between; align-items: center; gap: var(--ny-space-3, 12px); }
+.vsk-board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ny-space-3, 12px); align-items: stretch; }
+.vsk-column { display: grid; gap: var(--ny-space-3, 12px); padding: var(--ny-space-3, 12px); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg, 12px); background: var(--ny-surface); }
+.vsk-column .nysk-card { min-height: 72px; }
+@media (max-width: 759px) {
+  .vsk-board { grid-template-columns: minmax(0, 1fr); }
+  .vsk-board .vsk-column:not(:first-child) { display: none; }
+}
+.view-load-error { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--ny-space-3, 12px); min-height: 280px; padding: var(--ny-space-6, 24px); box-sizing: border-box; text-align: center; color: var(--ny-text); }
+.view-load-error-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--ny-surface-raised); border: 1px solid var(--ny-border); color: var(--ny-text-muted); }
+.view-load-error b { font-size: 16px; font-weight: 600; }
+.view-load-error p { margin: 0; max-width: 340px; color: var(--ny-text-muted); font-size: 14px; line-height: 1.45; }
+.view-load-error-actions { display: flex; gap: var(--ny-space-2, 8px); margin-top: var(--ny-space-1, 4px); }
+.view-load-error-actions button { min-height: 36px; padding: 0 16px; }
+@media (max-width: 759px) { .view-load-error-actions button { min-height: 44px; } }

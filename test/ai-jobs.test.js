@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { AiJobs } from "../server/ai-jobs.js";
+import { AiJobs } from "../apps/server/ai-jobs.js";
 
 const deferred = () => { let resolve; const promise = new Promise((r) => { resolve = r; }); return { promise, resolve }; };
 const tick = () => new Promise((resolve) => { setTimeout(resolve, 5); });

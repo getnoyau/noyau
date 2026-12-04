@@ -33,7 +33,7 @@ export const COPY = {
   },
 };
 export const LOGO = `<svg viewBox="0 0 512 512"><circle cx="256" cy="256" r="64" fill="#b8ff5e"/><g fill="none" stroke="#b8ff5e" stroke-width="32" stroke-linecap="round" transform="rotate(-35 256 256)"><path d="M256 108a148 148 0 0 1 128 222"/><path d="M256 404a148 148 0 0 1 -128 -222"/></g></svg>`;
-const FONT_DIR = new URL("../../public/fonts/", import.meta.url).href;
+const FONT_DIR = new URL("../../apps/web/public/fonts/", import.meta.url).href;
 export const FONTS = `@font-face{font-family:Inter;src:url(${FONT_DIR}inter-latin-wght-normal.woff2) format("woff2");font-weight:100 900}
 @font-face{font-family:Inter;src:url(${FONT_DIR}inter-latin-ext-wght-normal.woff2) format("woff2");font-weight:100 900;unicode-range:U+0100-024F,U+1E00-1EFF}`;
 export const hl = (s) => s.replace(/\*(.+?)\*/g, '<em>$1</em>');

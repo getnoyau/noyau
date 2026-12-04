@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { shotPath } from "./helpers/shots.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
 
-test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr")); });
+test.beforeEach(async ({ page }) => { await seedStorage(page); });
 
 const open = async (page, query, { width = 390, theme = "noyau" } = {}) => {
   await page.setViewportSize({ width, height: 844 });
@@ -90,6 +92,9 @@ for (const theme of ["noyau", "light"]) for (const width of [390, 1280]) test(`p
     expect(await auditUi(page, { scope: ".native-app-banner" })).toEqual([]);
   }
   await open(page, "mode=settings", { width, theme });
+  // Wait for the version check to settle so the audit sees the final rows, not the loading placeholder.
+  await expect(page.locator(".settings-list")).toBeVisible();
+  await expect(page.locator(".settings-list").getByText("Chargement…")).toHaveCount(0);
   expect(await auditUi(page, { scope: ".settings-list" })).toEqual([]);
 });
 
@@ -99,7 +104,7 @@ test("after a home-only connection, a banner offers Noyau Connect and can be put
     const banner = page.getByRole("status", { name: "Accéder à Noyau hors de chez vous ?" });
     await expect(banner).toContainText("sans VPN");
     expect(await auditUi(page, { scope: ".native-app-banner" })).toEqual([]);
-    await page.screenshot({ path: `test-results/native-home-offer-${width}.png` });
+    await page.screenshot({ path: shotPath(`native-home-offer-${width}.png`) });
   }
   await page.getByRole("button", { name: "Essayer Noyau Connect" }).click();
   await expect(page.locator(".native-app-banner")).toHaveCount(0);
@@ -118,6 +123,6 @@ test("settings show the Noyau Connect subscription with the right action", async
     await expect(row).toContainText(state);
     await row.getByRole("button", { name: action }).click();
     expect(await page.evaluate(() => window.__calls)).toContain(call);
-    if (home === "none") { expect(await auditUi(page, { scope: ".nhs-row" })).toEqual([]); await page.screenshot({ path: "test-results/native-home-settings.png" }); }
+    if (home === "none") { expect(await auditUi(page, { scope: ".nhs-row" })).toEqual([]); await page.screenshot({ path: shotPath("native-home-settings.png") }); }
   }
 });

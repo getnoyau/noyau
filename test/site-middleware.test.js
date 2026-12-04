@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { onRequest } from "../site/functions/_middleware.js";
+import { onRequest } from "../apps/site/functions/_middleware.js";
 
 const call = (path, ip = "203.0.113.9", allowed = "198.51.100.1") => onRequest({
   request: new Request(`https://getnoyau.com${path}`, { headers: { "CF-Connecting-IP": ip } }),

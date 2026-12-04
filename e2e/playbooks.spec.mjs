@@ -3,6 +3,9 @@ import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 import fs from "node:fs";
 
+// Allow the exit event to take effect before retrying.
+const EXIT_RETRY_INTERVAL_MS = 150;
+
 // Playbooks in the demo: catalog, detail, quiz, prerequisites, access session, manual session and plan, audited on desktop and phone.
 const SHOTS = process.env.NOYAU_SHOTS_DIR;
 test.use({ serviceWorkers: "block" });
@@ -166,7 +169,7 @@ for (const run of RUNS) {
     await expect(page.locator(".skills-editor-title h2")).toHaveText("code-review");
     for (let tries = 0; tries < 4 && !(await page.locator(".pb-detail").isVisible()); tries += 1) {
       await page.evaluate(() => window.dispatchEvent(new Event("noyau:skills-exit")));
-      await page.waitForTimeout(150);
+      await page.waitForTimeout(EXIT_RETRY_INTERVAL_MS);
     }
     await expect(page.locator(".pb-detail-hero h2")).toHaveText(SECURITY[run.lang]);
     expect(errors).toEqual([]);

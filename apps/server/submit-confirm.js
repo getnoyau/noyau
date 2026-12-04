@@ -1,0 +1,214 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// After Enter, the message must have left the CLI's input area. Under load, or after a long paste
+// the CLI is still absorbing, Enter can be swallowed: the text stays typed and nothing is sent.
+// Terminal websocket messages that write into the CLI (ordered queue, numbered acknowledgements).
+export const TERMINAL_WRITE_TYPES = Object.freeze(["input", "submit", "force-submit", "key", "unstick-auto"]);
+
+const ANSI = /\x1b\[[0-?]*[ -/]*[@-~]/g;
+// Prompt glyphs: Claude/Grok ❯, Codex ›, Antigravity/Gemini/Copilot/Kiro >, Cursor →; Gemini and Cursor draw them inside a │ box.
+const PROMPT = /^\s*(?:[│┃]\s*)?[❯›>→](?:\s|$)/;
+const GLYPH_PROMPT = /^\s*(?:[│┃]\s*)?[❯›→](?:\s|$)/;
+// The real input line starts at column 0 (or right after the box edge); continuation lines are indented.
+const INPUT_PROMPT = /^(?:\s*[│┃] ?)?[❯›>→](?:\s|$)/;
+// Shell mode (leading "!"): Claude "! for shell mode", Codex "Shell mode", Antigravity "activated bash mode".
+const SHELL_PROMPT = /^(?:\s*[│┃] ?)?!(?:\s|$)/;
+const SHELL_FOOTER = /! for shell mode|\bshell mode\b|\bbash mode\b/i;
+const PROMPT_START = /^\s*(?:[│┃]\s*)?[❯›>→!](?:\s|$)/;
+const SPINNER_LINE = /^\s*[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏⣾⣽⣻⢿⡿⣟⣯⣷]\s+\S/;
+const BORDER = /^\s*[─━╭╰╹▀]{6,}/;
+const BOX_EDGE = /^\s*[│┃]\s?/;
+// Long paste placeholders: Claude "[Pasted text #1 +42 lines]", Codex "[Pasted Content 1221 chars]", OpenCode "[Pasted ~3 lines]",
+// Noyau ACP bridge "[+3 lignes]".
+const PASTED = /\[Pasted (?:text|Content)\b|\[Pasted ~\d+ lines?\]|\[\+\d+ lignes?\]/i;
+// Invisible characters (Unicode tags, bidi marks, zero-width, variation selectors) that Claude Code strips from a paste:
+// it then holds the message ("Removed 1 invisible character · review and press Enter to send") and ignores our Enter.
+// Joiners and selectors right after an emoji, keycap base or another selector stay: they build composed emojis.
+const INVISIBLE = /[\u{E0000}-\u{E007F}\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069\u200B\u200C\u2060\uFEFF\u180B-\u180D\u180F\u{E0100}-\u{E01EF}]/gu;
+const LOOSE_JOINER = /(?<![\p{Extended_Pictographic}\p{Emoji_Modifier}0-9#*\uFE0F])[\u200D\uFE00-\uFE0F]/gu;
+export const stripInvisible = (value) => String(value ?? "").replace(INVISIBLE, "").replace(LOOSE_JOINER, "");
+// Claude Code's hold notice after it removed invisible characters: the message waits in the input for Enter.
+const HELD_FOR_REVIEW = /invisible characters? · .*press \S+ to send/i;
+const squash = (value) => stripInvisible(String(value || "").replace(ANSI, "")).replace(/\s+/g, "");
+
+function lastIndex(lines, pattern) {
+  for (let index = lines.length - 1; index >= 0; index -= 1) if (pattern.test(lines[index])) return index;
+  return -1;
+}
+
+const lastFilled = (lines) => { let end = lines.length - 1; while (end >= 0 && !lines[end].trim()) end -= 1; return end; };
+
+// OpenCode draws no prompt glyph: its input is the ┃ block closed by the ╹▀▀ bar. On the home screen tips and the
+// folder sit up to a dozen lines below the bar. The block's last line is the agent and model ("Build · Big Pickle …").
+function openCodeRegion(lines) {
+  const end = lastFilled(lines);
+  const from = Math.max(0, end - 16);
+  const bar = lastIndex(lines.slice(from, end + 1), /^\s*╹▀{3,}/);
+  if (bar < 0) return null;
+  const stop = from + bar;
+  let start = stop;
+  while (start > 0 && /^\s*┃/.test(lines[start - 1])) start -= 1;
+  const block = lines.slice(start, stop).map((line) => line.replace(BOX_EDGE, ""));
+  const status = lastIndex(block, /\S/);
+  if (status > 0 && /^\s*\S+ · \S/.test(block[status]) && !block[status - 1].trim()) block.splice(status);
+  return block.join("\n").trim();
+}
+
+// Gemini CLI frames its input (and each sent message) between a ▄▄▄ bar and a ▀▀▀ bar; the input is the frame just
+// above the footer, its first line starts with " > ".
+function barredRegion(lines) {
+  const end = lastFilled(lines);
+  const bottom = lastIndex(lines.slice(Math.max(0, end - 5), end + 1), /^\s*▀{6,}\s*$/);
+  if (bottom < 0) return null;
+  const stop = Math.max(0, end - 5) + bottom;
+  const top = lastIndex(lines.slice(Math.max(0, stop - 40), stop), /^\s*▄{6,}\s*$/);
+  if (top < 0) return null;
+  return lines.slice(Math.max(0, stop - 40) + top + 1, stop).join("\n").replace(/^\s*>\s/, "").replace(/^ {3}/gm, "").trim();
+}
+
+// Pi draws no prompt glyph either: its editor is the text between the last two ─ rules near the bottom. During a turn
+// the upper rule carries the spinner ("── ⠹ Working ───").
+function ruledRegion(lines) {
+  const end = lastFilled(lines);
+  const rules = [];
+  for (let index = end; index >= Math.max(0, end - 14) && rules.length < 2; index -= 1) if (rules.length ? /^\s*─{2,}(?:\s.*?\s)?─{6,}\s*$/.test(lines[index]) : /^\s*─{6,}\s*$/.test(lines[index])) rules.push(index);
+  if (rules.length < 2) return null;
+  return lines.slice(rules[1] + 1, rules[0]).join("\n").trim();
+}
+
+// Text of the input area: from the prompt line down to the frame or the first blank line.
+export function inputRegion(screen) {
+  const lines = String(screen || "").replace(ANSI, "").replace(/\r/g, "").split("\n");
+  const openCode = openCodeRegion(lines);
+  if (openCode !== null) return openCode;
+  const barred = barredRegion(lines);
+  if (barred !== null) return barred;
+  // A quoted line ("> …") inside a multi-line message also looks like a prompt: it is indented, the real prompt is not.
+  const tail = lines.filter((line) => line.trim()).slice(-4).join("\n");
+  const ruled = ruledRegion(lines);
+  if (ruled !== null && !PROMPT_START.test(ruled)) return ruled;
+  let start = SHELL_FOOTER.test(tail) ? lastIndex(lines, SHELL_PROMPT) : -1;
+  if (start < 0) start = lastIndex(lines, INPUT_PROMPT);
+  if (start < 0 && ruled !== null) return ruled.replace(PROMPT, "");
+  if (start < 0) start = lastIndex(lines, GLYPH_PROMPT);
+  if (start < 0) start = lastIndex(lines, PROMPT);
+  if (start < 0) return "";
+  // Line CLIs (Kiro, Noyau's ACP bridge) hide their prompt during a turn: the last prompt line is then the sent
+  // message itself, followed by the spinner. That is history, not input.
+  if (lines.slice(start + 1).some((line) => SPINNER_LINE.test(line))) return "";
+  const region = [lines[start].replace(SHELL_PROMPT, "").replace(PROMPT, "")];
+  for (const line of lines.slice(start + 1)) { if (!line.trim() || BORDER.test(line) || /^\s*[╰└]/.test(line)) break; region.push(line.replace(BOX_EDGE, "")); }
+  return region.join("\n").replace(/\s*[│┃]\s*$/gm, "");
+}
+
+// Sign-in, folder-trust and missing-key screens (recorded on the real CLIs): no input box, keystrokes pick menu entries
+// or become an authorization code, and a message sent there never reaches the model.
+const BLOCKED_SCREEN = [
+  /do you trust the files in this folder\?|confirm folder trust|trusting lets kiro use this workspace/i, // Gemini, Copilot, Kiro
+  /how would you like to authenticate|enter the authorization code:|please visit the following url to authorize|logging in with google\.\.\./i, // Gemini
+  /you are not logged in\. login now\?|confirm the following code in the browser/i, // Kiro
+  /press any key to log in|signing in with the browser|the provided api key is invalid|check you have the right key, create a new one/i, // Cursor
+  /approve in your browser to finish signing in/i, // Grok
+  /no api key found for the selected model/i, // Pi: the message is dropped
+];
+
+// Claude, Codex, Antigravity and the ACP bridge have their own launch handling; their transcripts may quote these lines.
+export const OWN_LAUNCH_HANDLING = new Set(["claude", "codex", "antigravity", "acp", "shell"]);
+
+// The deepest recorded match sits 15 non-empty lines above the bottom (Gemini's auth menu).
+export function blockedScreen(screen, assistant = "") {
+  if (OWN_LAUNCH_HANDLING.has(assistant)) return false;
+  const bottom = String(screen || "").replace(ANSI, "").split("\n").filter((line) => line.trim()).slice(-16).join("\n");
+  return BLOCKED_SCREEN.some((pattern) => pattern.test(bottom));
+}
+
+// True if the sent message is still in the input (text, or "[Pasted text #1]" for a long paste).
+export function stillInInput(screen, text) {
+  // A long paste scrolls the prompt line out of the input box; the notice alone says the message is waiting.
+  if (HELD_FOR_REVIEW.test(String(screen || "").replace(ANSI, "").split("\n").filter((line) => line.trim()).slice(-40).join("\n"))) return true;
+  const region = inputRegion(screen);
+  if (!region.trim()) return false;
+  if (PASTED.test(region)) return true;
+  // A leading "!" switches Claude, Codex and Antigravity to shell mode: the CLI shows it as the prompt, not as text.
+  const needle = squash(String(text || "").replace(/^\s*!/, "")).slice(0, 40);
+  return needle.length >= 2 && squash(region).includes(needle);
+}
+
+// Sends Enter again while the message stays in the input; touches nothing otherwise (menu, empty input, CLI queue).
+export async function confirmSubmitted({ capture, pressEnter, text, assistant = "", attempts = 2, delayMs = 1200, wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }) }) {
+  for (let attempt = 0; attempt <= attempts; attempt += 1) {
+    await wait(delayMs);
+    const screen = await capture().catch(() => null);
+    // A sign-in or trust screen swallowed the text: not sent, and Enter again would answer the CLI's question.
+    if (screen !== null && blockedScreen(screen, assistant)) return { confirmed: false, retries: attempt, blocked: true };
+    if (screen === null || !stillInInput(screen, text)) return { confirmed: screen !== null, retries: attempt };
+    if (attempt < attempts) await pressEnter();
+  }
+  return { confirmed: false, retries: attempts };
+}
+
+// Text already visible in the terminal (outside the input): the CLI received it, even if the transcript does not show it yet.
+function shownOnScreen(screen, text) {
+  const needle = squash(text).slice(0, 40);
+  return needle.length >= 2 && squash(screen).includes(needle);
+}
+
+/**
+ * Automatic retry of a message the thread did not see arrive (the client already found it missing from two transcript
+ * readings, agent idle). Picks the safest action, never typing the same message twice:
+ * - enter: the text stayed in the input (Enter swallowed), Enter is enough;
+ * - delivered: the text is on screen outside the input, the CLI received it, retype nothing;
+ * - busy: menu open, agent working, send in progress or unreadable screen, touch nothing;
+ * - resend: the text never reached the CLI (keystrokes lost at startup or during sleep), it is typed again.
+ */
+/**
+ * Messages being typed into a CLI, per agent. An automatic resend must not double a message still in flight, but the old
+ * fixed 15 s window from the start of typing also covered the client's first automatic attempt (8 s after sending):
+ * a lost message got "busy", waited 8 s more and burned one of its two attempts. In flight now means: typing, Enter and
+ * the submit check are still running, or they ended less than `settleMs` ago (the CLI may still be drawing it).
+ */
+export class SendLedger {
+  constructor({ settleMs = 2500, maxMs = 120_000, now = () => Date.now() } = {}) {
+    Object.assign(this, { settleMs, maxMs, now, entries: new Map() });
+  }
+
+  start(id, text) {
+    this.entries.set(id, { text: String(text || "").trim(), startedAt: this.now(), settledAt: 0 });
+    if (this.entries.size > 500) this.entries.delete(this.entries.keys().next().value);
+  }
+
+  settle(id) {
+    const entry = this.entries.get(id);
+    if (entry && !entry.settledAt) entry.settledAt = this.now();
+  }
+
+  inFlight(id, text) {
+    const entry = this.entries.get(id);
+    if (!entry || entry.text !== String(text || "").trim()) return false;
+    const now = this.now();
+    // maxMs: a drain that never settled (crashed socket) must not block recovery forever.
+    return entry.settledAt ? now - entry.settledAt < this.settleMs : now - entry.startedAt < this.maxMs;
+  }
+}
+
+/**
+ * "Send now" after the interrupt key (Escape) on engines without a dedicated shortcut: the CLI may have put its queued
+ * message back into the input (Codex), kept it queued on screen, or dropped it. Enter for the first two, retype if gone.
+ * "blocked": sign-in or trust screen, send no key at all.
+ */
+export function sendNowPlan({ screen, text, assistant = "" }) {
+  if (typeof screen !== "string" || !String(text || "").trim()) return "enter";
+  if (blockedScreen(screen, assistant)) return "blocked";
+  if (stillInInput(screen, text) || shownOnScreen(screen, text)) return "enter";
+  return "retype";
+}
+
+export function unstickPlan({ screen, history = "", text, working = false, menu = false, typedRecently = false, assistant = "" }) {
+  if (typeof screen !== "string" || !String(text || "").trim()) return "busy";
+  // Sign-in or trust screen: typing there answers the CLI's own question; wait for the person.
+  if (menu || blockedScreen(screen, assistant)) return "busy";
+  if (stillInInput(screen, text)) return "enter";
+  if (working || typedRecently) return "busy";
+  // history: the screen plus the terminal's recent history, for a message already received then pushed off screen by the reply.
+  if (shownOnScreen(screen, text) || shownOnScreen(history, text)) return "delivered";
+  return "resend";
+}

@@ -7,8 +7,8 @@ import os from "node:os";
 import path from "node:path";
 import express from "express";
 import { isoBase64URL, isoCBOR } from "@simplewebauthn/server/helpers";
-import { PasskeyService, passkeyManageRoutes, passkeySessionRoutes, PASSKEY_LIMIT } from "../server/passkey-auth.js";
-import { createLoginThrottle, createSessionToken, verifySessionToken } from "../server/security.js";
+import { PasskeyService, passkeyManageRoutes, passkeySessionRoutes, PASSKEY_LIMIT } from "../apps/server/passkey-auth.js";
+import { createLoginThrottle, createSessionToken, verifySessionToken } from "../apps/server/security.js";
 
 const RP_ID = "noyau.example";
 const ORIGIN = `https://${RP_ID}`;
@@ -16,7 +16,7 @@ const SECRET = "unit-test-secret";
 const b64 = (buffer) => isoBase64URL.fromBuffer(new Uint8Array(buffer));
 const sha256 = (value) => crypto.createHash("sha256").update(value).digest();
 
-// Authentificateur logiciel : vraie clé P-256, vraies signatures, drapeaux et compteur pilotables.
+// Software authenticator: real P-256 key, real signatures, controllable flags and counter.
 function softAuthenticator({ origin = ORIGIN, rpID = RP_ID } = {}) {
   const { privateKey, publicKey } = crypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
   const jwk = publicKey.export({ format: "jwk" });
@@ -97,7 +97,7 @@ test("passkey registration requires user verification options and stores only pu
   const stored = JSON.parse(await fs.readFile(b.options.file, "utf8"));
   const [record] = Object.values(stored);
   assert.deepEqual(Object.keys(record).sort(), ["backedUp", "counter", "createdAt", "credentialId", "deviceType", "lastUsedAt", "name", "profileId", "publicKey", "stamp", "transports"]);
-  assert.equal((await b.call("GET", "/passkeys", null, b.passwordSession("orbit"))).body.passkeys.length, 0, "isolée par profil");
+  assert.equal((await b.call("GET", "/passkeys", null, b.passwordSession("orbit"))).body.passkeys.length, 0, "isolated per profile");
 });
 
 test("passkey login opens a secure HttpOnly SameSite=Strict session bound to the key", async (t) => {
@@ -119,22 +119,22 @@ test("passkey assertion rejects a replayed or lower signature counter", async (t
   assert.equal((await b.login(authenticator)).status, 200);
   authenticator.state.counter = 0;
   const replay = await b.login(authenticator);
-  assert.equal(replay.status, 401); assert.match(replay.body.error, /refusée/);
+  assert.equal(replay.status, 401); assert.match(replay.body.error, /failed/);
 });
 
 test("revoked keys, password changes and other profiles cannot log in", async (t) => {
   const b = await backend(t); const { authenticator } = await b.enroll();
   const ok = await b.login(authenticator); const session = verifySessionToken(ok.body.token, SECRET);
-  assert.equal((await b.login(authenticator, { profileId: "orbit" })).status, 404, "aucune clé pour l'autre profil");
+  assert.equal((await b.login(authenticator, { profileId: "orbit" })).status, 404, "no key for the other profile");
   const [key] = b.service.list("atlas");
   assert.equal((await b.call("DELETE", `/passkeys/${key.id}`, null, b.passwordSession("orbit"))).status, 204);
-  assert.equal(b.service.list("atlas").length, 1, "un autre profil ne révoque pas");
+  assert.equal(b.service.list("atlas").length, 1, "another profile does not revoke");
   assert.equal((await b.call("DELETE", `/passkeys/${key.id}`, null, b.passwordSession())).status, 204);
-  assert.equal(b.service.active(session.passkeyId, "atlas"), false, "la session de la clé révoquée tombe");
-  const revoked = await b.login(authenticator); assert.equal(revoked.status, 401); assert.match(revoked.body.error, /inconnue ou révoquée/);
+  assert.equal(b.service.active(session.passkeyId, "atlas"), false, "the revoked key's session drops");
+  const revoked = await b.login(authenticator); assert.equal(revoked.status, 401); assert.match(revoked.body.error, /Unknown or revoked/);
   const second = await b.enroll(softAuthenticator());
   b.records.atlas.passwordUpdatedAt = "changed";
-  assert.equal((await b.login(second.authenticator)).status, 401, "mot de passe changé");
+  assert.equal((await b.login(second.authenticator)).status, 401, "password changed");
   assert.equal(b.service.list("atlas").length, 0);
 });
 
@@ -160,12 +160,12 @@ test("challenges are single use, expire and are bound to their purpose", async (
   const start = await b.call("POST", "/passkey/options", {});
   const response = authenticator.get(start.body.options);
   assert.equal((await b.call("POST", "/passkey/session", { challengeId: start.body.challengeId, response })).status, 200);
-  assert.equal((await b.call("POST", "/passkey/session", { challengeId: start.body.challengeId, response })).status, 401, "défi déjà utilisé");
+  assert.equal((await b.call("POST", "/passkey/session", { challengeId: start.body.challengeId, response })).status, 401, "challenge already used");
   const late = await b.call("POST", "/passkey/options", {});
   b.advance(6 * 60 * 1000);
-  assert.equal((await b.call("POST", "/passkey/session", { challengeId: late.body.challengeId, response: authenticator.get(late.body.options) })).status, 401, "défi expiré");
+  assert.equal((await b.call("POST", "/passkey/session", { challengeId: late.body.challengeId, response: authenticator.get(late.body.options) })).status, 401, "challenge expired");
   const register = await b.call("POST", "/passkeys/options", {}, b.passwordSession());
-  assert.equal((await b.call("POST", "/passkey/session", { challengeId: register.body.challengeId, response: authenticator.get(register.body.options) })).status, 401, "défi d'ajout refusé à la connexion");
+  assert.equal((await b.call("POST", "/passkey/session", { challengeId: register.body.challengeId, response: authenticator.get(register.body.options) })).status, 401, "registration challenge refused at sign-in");
 });
 
 test("adding a key needs a recent password login or the password; failures are rate limited", async (t) => {
@@ -173,10 +173,10 @@ test("adding a key needs a recent password login or the password; failures are r
   const old = b.passwordSession(); b.advance(20 * 60 * 1000);
   const stale = await b.call("POST", "/passkeys/options", {}, old);
   assert.equal(stale.status, 401); assert.equal(stale.body.passwordRequired, true);
-  assert.equal((await b.call("POST", "/passkeys/options", {}, old)).status, 401, "demander le mot de passe ne compte pas comme un échec");
+  assert.equal((await b.call("POST", "/passkeys/options", {}, old)).status, 401, "asking for the password does not count as a failure");
   assert.equal((await b.call("POST", "/passkeys/options", { password: "test-password" }, old)).status, 200);
   const viaPasskey = createSessionToken({ profileId: "atlas", passkeyId: crypto.randomUUID() }, SECRET);
-  assert.equal((await b.call("POST", "/passkeys/options", {}, viaPasskey)).body.passwordRequired, true, "une session par clé ne suffit pas");
+  assert.equal((await b.call("POST", "/passkeys/options", {}, viaPasskey)).body.passwordRequired, true, "a passkey session is not enough");
   assert.equal((await b.call("POST", "/passkeys/options", { password: "wrong" }, old)).status, 401);
   assert.equal((await b.call("POST", "/passkeys/options", { password: "wrong" }, old)).status, 401);
   assert.equal((await b.call("POST", "/passkeys/options", { password: "test-password" }, old)).status, 429);

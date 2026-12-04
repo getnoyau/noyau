@@ -2,6 +2,7 @@
 import { test, expect } from "@playwright/test";
 import { startIsolatedNoyau } from "./isolated-noyau.mjs";
 import { auditUi } from "./ui-audit.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
 
 // Long task lists render 60 cards at a time; a linked task past that step is still rendered.
 const COUNT = 150;
@@ -13,7 +14,7 @@ test.afterAll(async () => { await noyau?.stop(); });
 async function open(browser, url, viewport, theme) {
   const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport, hasTouch: viewport.width < 760 });
   await noyau.login(context);
-  await context.addInitScript((value) => { localStorage.setItem("noyau:lang", "fr"); localStorage.setItem("noyau:theme", value); }, theme);
+  await seedStorage(context, { theme });
   const page = await context.newPage();
   await page.goto(`${noyau.url}${url}`);
   return { context, page };
@@ -29,7 +30,7 @@ test("seed", async ({ browser }) => {
 
 for (const [label, viewport] of [["bureau", { width: 1280, height: 800 }], ["téléphone", { width: 390, height: 844 }]]) {
   for (const theme of ["noyau", "light"]) {
-    test(`tâches par paliers, ${label}, ${theme}`, async ({ browser }) => {
+    test(`tasks rendered in steps, ${label}, ${theme}`, async ({ browser }) => {
       const { context, page } = await open(browser, "/?view=todos", viewport, theme);
       await page.getByText("Toutes les tâches").first().click({ timeout: 30_000 });
       const cards = page.locator("[data-todo-id]").filter({ hasText: "Step task" });
@@ -51,7 +52,7 @@ for (const [label, viewport] of [["bureau", { width: 1280, height: 800 }], ["té
   }
 }
 
-test("une tâche ouverte depuis une notification au-delà du premier palier est affichée", async ({ browser }) => {
+test("a task opened from a notification beyond the first step is displayed", async ({ browser }) => {
   const { context, page } = await open(browser, "/?view=todos", { width: 1280, height: 800 }, "noyau");
   const data = await noyau.api(context, "GET", "/api/todos");
   const target = (Array.isArray(data) ? data : data.todos).find((todo) => todo.text === "Step task 140");

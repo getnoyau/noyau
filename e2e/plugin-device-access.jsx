@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { PluginDeviceAccess } from "../src/plugin-device-access.jsx";
-import "../src/styles.css";
-import "../src/design/theme-neutral.css";
-import "../src/design/theme-light.css";
-import "../src/design/themes.css";
-import "../src/design/tokens.css";
-import "../src/design/settings.css";
-import "../src/auth-screens.css";
-import "../src/design/touch.css";
+import { PluginDeviceAccess } from "../apps/web/src/plugins/device-access.jsx";
+import "../apps/web/src/styles.css";
+import "../apps/web/src/design/theme-neutral.css";
+import "../apps/web/src/design/theme-light.css";
+import "../apps/web/src/design/themes.css";
+import "../apps/web/src/design/tokens.css";
+import "../apps/web/src/design/settings.css";
+import "../apps/web/src/auth-screens.css";
+import "../apps/web/src/design/touch.css";
 
 // Simulated server: one plugin with device access, one without; the token comes back once from POST.
 const params = new URLSearchParams(window.location.search);

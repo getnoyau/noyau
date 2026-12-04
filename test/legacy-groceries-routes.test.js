@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import express from "express";
-import { legacyGroceriesRoutes } from "../server/legacy-groceries-routes.js";
+import { legacyGroceriesRoutes } from "../apps/server/legacy-groceries-routes.js";
 
 function fakeService() {
   const devices = [];

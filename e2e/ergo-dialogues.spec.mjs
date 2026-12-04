@@ -3,6 +3,12 @@ import { test, expect } from "@playwright/test";
 import { CASES } from "./overlay-cases.mjs";
 import { watchOverlays, findOverlay, overlayIssues, isOverlayOpen, clickOutside, auditOverlay } from "./overlay-probe.mjs";
 
+// Let the overlay finish opening (some are positioned by script, not by CSS animations).
+const OVERLAY_SETTLE_MS = 400;
+
+// Allow the demo shell to settle before installing overlay observers.
+const APP_SETTLE_MS = 1200;
+
 // Every popup of the demo (dialogs, sheets, menus, popovers, palette): on screen, never under the bottom bar,
 // scrolls inside, focus inside, primary action placed right, closes on Escape and on a click outside. Audit docs/audits/ergo-dialogues.md.
 const SHOTS = process.env.NOYAU_SHOTS_DIR;
@@ -28,11 +34,11 @@ const IGNORE = [".ny-guide-sr"];
 async function openCase(page, c, phone) {
   await page.goto(`/?demo=1${c.url}`);
   await page.waitForFunction(() => window.__noyauMounted, null, { timeout: 30_000 });
-  await page.waitForTimeout(1200);
+  await page.waitForTimeout(APP_SETTLE_MS);
   await watchOverlays(page);
   await c.open(page, phone);
   if (c.then) await c.then(page, phone);
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(OVERLAY_SETTLE_MS);
   return findOverlay(page, c.selector);
 }
 

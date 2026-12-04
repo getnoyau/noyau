@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { AgentCommunicationService } from "../server/agent-tools.js";
+import { AgentCommunicationService } from "../apps/server/agent-tools.js";
 
 test("AgentCommunicationService.create resumes a rewritten Claude thread on the parent's account, without a worktree", async () => {
   let createdParams = null;
@@ -18,7 +18,7 @@ test("AgentCommunicationService.create resumes a rewritten Claude thread on the 
   assert.equal(createdParams.claudeAccountId, "acc-1");
   assert.equal(createdParams.permissionMode, "auto");
   assert.equal(res.agent.forkedFrom, undefined);
-  await assert.rejects(service.create({ resumeFrom: { sessionId: "../../etc" }, profileId: "me" }), /identifiant de fil invalide/);
+  await assert.rejects(service.create({ resumeFrom: { sessionId: "../../etc" }, profileId: "me" }), /invalid thread ID/);
 });
 
 test("AgentCommunicationService.create creates agent inheriting caller project and yolo permission", async () => {

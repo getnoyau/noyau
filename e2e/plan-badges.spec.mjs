@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { shotPath } from "./helpers/shots.mjs";
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
 
 // One plan badge per subscription, read by the server; unknown plan (Antigravity, "Perso") = no badge.
@@ -42,7 +43,7 @@ async function mockApi(page, theme) {
 const badges = (locator) => locator.locator(".quota-plan-badge");
 
 for (const theme of ["noyau", "light"]) for (const width of [1280, 390]) {
-  test(`badges d'offre de chaque abonnement, ${theme}, ${width}px`, async ({ page }) => {
+  test(`plan badges for each subscription, ${theme}, ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.addInitScript((value) => { localStorage.setItem("noyau:lang", "fr"); localStorage.setItem("noyau:theme", value); sessionStorage.setItem("noyau:demo-tour-seen", "1"); }, theme);
     await mockApi(page, theme);
@@ -58,7 +59,7 @@ for (const theme of ["noyau", "light"]) for (const width of [1280, 390]) {
     }
     await expect(badges(row("Antigravity"))).toHaveCount(0);
     await expect(scope).not.toContainText("Inconnu");
-    await page.screenshot({ path: `.data/e2e-results/plan-badges-home-${theme}-${width}.png` });
+    await page.screenshot({ path: shotPath(`plan-badges-home-${theme}-${width}.png`) });
     expect(await auditUi(page, { scope: mobile ? ".mobile-home-quotas" : ".quota-board" })).toEqual([]);
 
     await page.goto("/?view=settings&section=moteurs");
@@ -82,7 +83,7 @@ for (const theme of ["noyau", "light"]) for (const width of [1280, 390]) {
       expect(box.y).toBeGreaterThanOrEqual(parent.y - 2);
       expect(box.y + box.height).toBeLessThanOrEqual(parent.y + parent.height + 2);
     }
-    await section.screenshot({ path: `.data/e2e-results/plan-badges-settings-${theme}-${width}.png` });
+    await section.screenshot({ path: shotPath(`plan-badges-settings-${theme}-${width}.png`) });
     expect(await auditUi(page, { scope: "#reglages-moteurs" })).toEqual([]);
   });
 }

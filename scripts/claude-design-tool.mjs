@@ -3,7 +3,7 @@
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { agentContext } from "../server/agent-context.js";
+import { agentContext } from "../apps/server/agent-context.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dataDir = path.resolve(process.env.NOYAU_DATA_DIR || path.join(root, ".data"));
@@ -12,9 +12,9 @@ const prompt = process.argv.slice(2).join(" ").trim();
 
 try {
   if (!prompt) throw new Error("Usage: node scripts/claude-design-tool.mjs DEMANDE");
-  // Jeton propre à l'agent (lié à son compte) avant la clé de la machine ; en bac à sable, le contexte vient de l'API.
+  // Agent-specific token (tied to its account) before the machine key; in a sandbox, the context comes from the API.
   const { token, sessions } = await agentContext({ dataDir });
-  if (!token) throw new Error("Jeton Noyau introuvable.");
+  if (!token) throw new Error("Noyau token not found.");
 
   const cwd = path.resolve(process.cwd());
   if (!callerSessionId) {
@@ -41,7 +41,7 @@ try {
     body: JSON.stringify({ callerSessionId, cwd, prompt }),
   });
   const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(payload.error || `Noyau: erreur ${response.status}`);
+  if (!response.ok) throw new Error(payload.error || `Noyau: error ${response.status}`);
   process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
 } catch (error) {
   process.stderr.write(`${error.message}\n`);

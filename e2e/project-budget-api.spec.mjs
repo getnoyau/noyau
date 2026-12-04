@@ -25,13 +25,13 @@ test("budget API preserves unrelated fields and rejects an invalid edit", async 
   test.setTimeout(90_000);
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-budget-e2e-"));
   await fs.writeFile(path.join(directory, "profiles.json"), JSON.stringify({ admin: { name: "Test", primary: true, theme: "noyau", setupPending: false } }));
-  // PATH réduit à node : sinon le serveur lance les vrais agy/claude/codex, qui écrivent dans HOME après sa sortie.
+  // PATH reduced to node: otherwise the server launches the real agy/claude/codex, which write to HOME after it exits.
   const bin = path.join(directory, "bin");
   await fs.mkdir(bin);
   await fs.symlink(process.execPath, path.join(bin, "node"));
   const port = await freePort(); let secure = await freePort(); while (secure === port) secure = await freePort();
   const env = { PATH: `${bin}:/usr/bin:/bin`, HOME: directory, LANG: "C.UTF-8", TMUX_TMPDIR: directory, NOYAU_WORKSPACE_ROOT: directory, NOYAU_DATA_DIR: directory, NOYAU_TOKEN: "isolated-budget-test", NOYAU_URL: `https://127.0.0.1:${port}`, PORT: String(port), HOST: "127.0.0.1", NOYAU_HTTPS_PORT: String(secure), NODE_ENV: "production" };
-  const server = spawn(process.execPath, ["server/index.js"], { cwd: process.cwd(), env, stdio: "ignore" });
+  const server = spawn(process.execPath, ["apps/server/index.js"], { cwd: process.cwd(), env, stdio: "ignore" });
   const http = await playwrightRequest.newContext({ ignoreHTTPSErrors: true });
   try {
     await expect.poll(() => ready(port), { timeout: 30_000 }).toBe(true);

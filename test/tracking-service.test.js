@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { TrackingService, columnId } from "../server/tracking-service.js";
+import { TrackingService, columnId } from "../apps/server/tracking-service.js";
 
 test("tracking boards keep columns, KPIs, decisions and confined report files", async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-tracking-"));
@@ -32,13 +32,13 @@ test("tracking boards keep columns, KPIs, decisions and confined report files", 
     const moved = await service.updateItem("p1", "marketing-auto", "post x", { column: "en cours" });
     assert.equal(moved.id, planned.id);
     assert.equal(moved.column, "inProgress");
-    await assert.rejects(service.updateItem("p1", "marketing-auto", "fait", { column: "done" }), /Plusieurs/);
+    await assert.rejects(service.updateItem("p1", "marketing-auto", "fait", { column: "done" }), /Multiple items match/);
 
     const { item, board } = await service.decide("p1", "marketing-auto", ask.id, { decision: "go", note: "ok", by: "Alex" });
     assert.equal(item.column, "inProgress");
     assert.equal(item.decision.value, "go");
     assert.equal(board.agentId, "a1");
-    await assert.rejects(service.decide("p1", "marketing-auto", ask.id, { decision: "go" }), /n'attend pas/);
+    await assert.rejects(service.decide("p1", "marketing-auto", ask.id, { decision: "go" }), /not awaiting a decision/);
     ({ waiting } = await service.list("p1"));
     assert.equal(waiting.length, 0);
 
@@ -49,13 +49,30 @@ test("tracking boards keep columns, KPIs, decisions and confined report files", 
     await assert.rejects(service.reportFile("p1", "marketing-auto", "../marketing-auto.json"));
     await assert.rejects(service.addReport("p1", "marketing-auto", { title: "x", fileName: "run.sh", content: "aGk=" }), /html, pdf/);
     await assert.rejects(service.addReport("p1", "marketing-auto", { title: "x", url: "http://a.b" }), /https/);
-    await assert.rejects(service.set("p1", "../evil", {}), /invalide/);
-    await assert.rejects(service.list("../p1"), /invalide/);
+    await assert.rejects(service.set("p1", "../evil", {}), /Invalid/i);
+    await assert.rejects(service.list("../p1"), /Invalid/i);
 
     await service.removeReport("p1", "marketing-auto", report.id);
     await assert.rejects(fs.stat(served.file));
     await service.remove("p1", "marketing-auto");
     assert.deepEqual((await service.list("p1")).boards, []);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("tracking counts follow every board change", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-tracking-counts-"));
+  const service = new TrackingService({ dir });
+  try {
+    assert.deepEqual(await service.counts("p1"), { boards: 0, waiting: 0 });
+    await service.set("p1", "launch", { title: "Launch" });
+    const item = await service.addItem("p1", "launch", { column: "waiting", title: "Pick a price" });
+    assert.deepEqual(await service.counts("p1"), { boards: 1, waiting: 1 });
+    await service.removeItem("p1", "launch", item.id);
+    assert.deepEqual(await service.counts("p1"), { boards: 1, waiting: 0 });
+    await service.remove("p1", "launch");
+    assert.deepEqual(await service.counts("p1"), { boards: 0, waiting: 0 });
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }

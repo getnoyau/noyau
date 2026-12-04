@@ -4,11 +4,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { SendLedger, blockedScreen, inputRegion, sendNowPlan, stillInInput, unstickPlan } from "../server/submit-confirm.js";
-import { agentStatus, paneAgentState } from "../server/agent-status.js";
-import { resolveTrustPrompt } from "../server/trust-prompt.js";
-import { SUBMIT_WATCH } from "../shared/submit-watch.js";
-import { literalKeyCommands, submitTextCommands, terminalSubmitPayload } from "../server/tmux.js";
+import { SendLedger, blockedScreen, inputRegion, sendNowPlan, stillInInput, unstickPlan } from "../apps/server/submit-confirm.js";
+import { agentStatus, paneAgentState } from "../apps/server/agent-status.js";
+import { resolveTrustPrompt } from "../apps/server/trust-prompt.js";
+import { SUBMIT_WATCH } from "../packages/shared/submit-watch.js";
+import { literalKeyCommands, submitTextCommands, terminalSubmitPayload } from "../apps/server/tmux-commands.js";
 
 const root = new URL("./fixtures/tui/", import.meta.url);
 const manifest = JSON.parse(fs.readFileSync(new URL("manifest.json", root), "utf8"));
@@ -168,7 +168,7 @@ test("submitTextCommands: generic engines paste multi-line text in one bracketed
   const [set, paste, ...rest] = submitTextCommands("t", "gemini", "a\nb;");
   assert.equal(rest.length, 0);
   assert.deepEqual(set.slice(0, 2), ["set-buffer", "-b"]);
-  assert.equal(set.at(-1), "a\nb\\;");
+  assert.equal(set.at(-1), "a\nb;", "run() escapes the trailing ';' for tmux");
   assert.deepEqual(paste, ["paste-buffer", "-p", "-r", "-d", "-b", set[2], "-t", "t"]);
   const long = submitTextCommands("t", "opencode", `${"x".repeat(7000)}\nend`);
   assert.equal(long.length, 4);

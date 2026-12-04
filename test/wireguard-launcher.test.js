@@ -3,14 +3,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 test('Android launcher targets only WireGuard and declares package visibility', async () => {
- const java = await readFile('android/app/src/main/java/com/getnoyau/app/WireGuardLauncherPlugin.java', 'utf8');
- const manifest = await readFile('android/app/src/main/AndroidManifest.xml', 'utf8');
- const main = await readFile('android/app/src/main/java/com/getnoyau/app/MainActivity.java', 'utf8');
+ const java = await readFile('apps/mobile/android/app/src/main/java/com/getnoyau/app/WireGuardLauncherPlugin.java', 'utf8');
+ const manifest = await readFile('apps/mobile/android/app/src/main/AndroidManifest.xml', 'utf8');
+ const main = await readFile('apps/mobile/android/app/src/main/java/com/getnoyau/app/MainActivity.java', 'utf8');
  assert.match(java, /getLaunchIntentForPackage\("com\.wireguard\.android"\)/); assert.match(java, /intent == null/);
  assert.match(manifest, /<package android:name="com\.wireguard\.android"/); assert.match(main, /registerPlugin\(WireGuardLauncherPlugin\.class\)/);
 });
 test('iOS bridge opens the WireGuard App Store page (no URL scheme exists)', async () => {
- const swift = await readFile('ios/App/App/NoyauBridgeViewController.swift', 'utf8');
+ const swift = await readFile('apps/mobile/ios/App/App/NoyauBridgeViewController.swift', 'utf8');
  assert.match(swift, /registerPluginInstance\(WireGuardLauncherPlugin\(\)\)/);
  assert.match(swift, /itms-apps:\/\/apps\.apple\.com\/app\/id1441195209/); assert.doesNotMatch(swift, /shortcuts:\/\//);
  assert.match(swift, /UIApplication\.shared\.open\(url/);

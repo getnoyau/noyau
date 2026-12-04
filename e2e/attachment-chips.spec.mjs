@@ -3,6 +3,7 @@
 import { test, expect } from "@playwright/test";
 import sharp from "sharp";
 import { auditUi } from "./ui-audit.mjs";
+import { shotPath } from "./helpers/shots.mjs";
 
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
 test.describe.configure({ timeout: 120_000 });
@@ -40,17 +41,21 @@ const rows = async (chips) => {
 
 const expectTwoColumns = (grid) => {
   expect(grid.map((row) => row.length)).toEqual([2, 2]);
-  for (const column of [0, 1]) expect(new Set(grid.map((row) => row[column].left)).size, "colonnes alignées").toBe(1);
-  expect(new Set(grid.flat().map((box) => box.width)).size, "même largeur").toBe(1);
-  expect(Math.max(...grid.flat().map((box) => box.height)), "puce compacte").toBeLessThanOrEqual(44);
+  for (const column of [0, 1]) expect(new Set(grid.map((row) => row[column].left)).size, "aligned columns").toBe(1);
+  expect(new Set(grid.flat().map((box) => box.width)).size, "same width").toBe(1);
+  expect(Math.max(...grid.flat().map((box) => box.height)), "compact chip").toBeLessThanOrEqual(44);
 };
 
 for (const width of [1280, 390]) for (const theme of ["noyau", "light"]) test.describe(`${width} px, ${theme}`, () => {
   const phone = width === 390;
   test.use({ viewport: { width, height: phone ? 844 : 860 }, hasTouch: phone, isMobile: phone });
 
-  test("puces de fichiers du composeur puis du message en file", async ({ page }) => {
-    const shot = async (name) => { if (shots) await page.screenshot({ path: `${shots}/${width}-${theme}-${name}.png` }); };
+  test("file chips in the composer then in the queued message", async ({ page }) => {
+    const shot = async (name) => {
+      if (shots) {
+        await page.screenshot({ path: shotPath(`${width}-${theme}-${name}.png`, shots) });
+      }
+    };
     await open(page, theme);
     const chips = page.locator(".agent-chat-attachments .agent-chat-attachment");
     await expect(chips.locator(".ny-attachment-thumb img")).toHaveCount(3);
@@ -85,19 +90,19 @@ for (const width of [1280, 390]) for (const theme of ["noyau", "light"]) test.de
       const range = document.createRange(); range.setStart(bubble, 0); range.setEndBefore(files);
       return files.getBoundingClientRect().top - range.getBoundingClientRect().bottom;
     });
-    expect(gap, "espace sous le texte").toBeGreaterThanOrEqual(8);
-    expect(gap, "espace sous le texte").toBeLessThanOrEqual(14);
+    expect(gap, "space below the text").toBeGreaterThanOrEqual(8);
+    expect(gap, "space below the text").toBeLessThanOrEqual(14);
     if (phone) expectTwoColumns(await rows(sent));
     await message.scrollIntoViewIfNeeded();
     await shot("3-en-file");
     const buttons = await actions.locator("button").evaluateAll((nodes) => nodes.map((node) => { const box = node.getBoundingClientRect(); return { top: box.top, height: box.height, border: getComputedStyle(node).borderTopWidth }; }));
     for (const button of buttons) { expect(button.height).toBeLessThanOrEqual(32); expect(button.border).toBe("0px"); }
-    expect(new Set(buttons.map((button) => Math.round(button.top))).size, "boutons sur une ligne").toBe(1);
+    expect(new Set(buttons.map((button) => Math.round(button.top))).size, "buttons on one line").toBe(1);
     expect(await auditUi(page, { scope: ".agent-chat-message.user:has(.agent-chat-queue-actions)" })).toEqual([]);
     await sent.first().getByRole("button", { name: "Aperçu de photo.png" }).click();
     await expect(modal.locator(".ny-modal-head")).toContainText("photo.png");
     await page.keyboard.press("Escape");
-    await actions.getByRole("button", { name: "Retirer" }).click();
+    await actions.getByRole("button", { name: /^Annuler/ }).click();
     await expect(message).toHaveCount(0);
   });
 });

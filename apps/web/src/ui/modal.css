@@ -1,0 +1,278 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Single modal system (src/ui/modal.jsx). Desktop: centred window. Phone (< 760 px): bottom sheet or full screen. */
+:root {
+  --ny-z-modal: 1000;
+  --ny-z-alert: 1100;
+  --ny-modal-pad: 20px;
+  --ny-modal-radius: var(--ny-radius-xl, 12px);
+}
+html.ny-modal-open, html.ny-modal-open body { overflow: hidden; }
+
+.ny-modal-layer {
+  --ny-kb: 0px;
+  position: fixed;
+  inset: 0;
+  z-index: var(--ny-z-modal);
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--ny-overlay);
+  overscroll-behavior: contain;
+  animation: ny-modal-fade var(--ny-duration, 160ms) ease-out;
+}
+.ny-modal-layer--alert { z-index: var(--ny-z-alert); }
+
+.ny-modal {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: var(--ny-modal-w, 560px);
+  max-height: min(calc(100dvh - 48px), 900px);
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  color: var(--ny-text);
+  background: var(--ny-surface-raised);
+  border: 1px solid var(--ny-border);
+  border-radius: var(--ny-modal-radius);
+  box-shadow: var(--ny-shadow-pop);
+  font-family: var(--ny-font-sans, inherit);
+  font-size: var(--ny-text-sm, 13px);
+  line-height: 1.45;
+  text-align: left;
+  outline: none;
+  animation: ny-modal-in var(--ny-duration, 160ms) var(--ny-ease, ease-out);
+}
+.ny-modal--sm { --ny-modal-w: 420px; }
+.ny-modal--md { --ny-modal-w: 560px; }
+.ny-modal--lg { --ny-modal-w: 760px; }
+.ny-modal--xl { --ny-modal-w: 960px; }
+.ny-modal--lg, .ny-modal--xl { height: min(calc(100dvh - 48px), 760px); }
+
+.ny-modal-handle { display: none; }
+
+.ny-modal-head {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px var(--ny-modal-pad) 12px;
+  border-bottom: 1px solid transparent;
+  transition: border-color var(--ny-duration, 160ms);
+}
+.ny-modal[data-scrolled] > .ny-modal-head { border-bottom-color: var(--ny-border-subtle, var(--ny-border)); }
+.ny-modal-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--ny-radius-lg, 8px);
+  color: var(--ny-accent);
+  background: var(--ny-accent-soft);
+}
+.ny-modal.tone-danger .ny-modal-icon { color: var(--ny-state-error); background: var(--ny-error-surface, color-mix(in srgb, var(--ny-state-error) 14%, transparent)); }
+/* minmax(0, 1fr): iOS sizes the column to the longest unbreakable chunk of a long name, which then slid under the header buttons. */
+.ny-modal-titles { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding-top: 5px; }
+.ny-modal-eyebrow { margin: 0; color: var(--ny-text-muted); font-size: var(--ny-text-2xs, 11px); font-weight: var(--ny-weight-medium, 500); letter-spacing: .02em; text-transform: uppercase; }
+.ny-modal-title { min-width: 0; max-width: 100%; margin: 0; color: var(--ny-text); font-size: var(--ny-text-md, 15px); font-weight: var(--ny-weight-strong, 600); line-height: 1.35; overflow-wrap: anywhere; }
+.ny-modal-desc { margin: 2px 0 0; color: var(--ny-text-muted); font-size: var(--ny-text-sm, 13px); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ny-modal-close {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: 0 -6px 0 0;
+  padding: 0;
+  color: var(--ny-text-muted);
+  background: transparent;
+  border: 0;
+  border-radius: var(--ny-radius-md, 6px);
+  cursor: pointer;
+}
+.ny-modal-close:hover:not(:disabled) { color: var(--ny-text); background: var(--ny-surface-hover); }
+.ny-modal-close:disabled { opacity: .4; cursor: default; }
+.ny-modal-close:focus-visible, .ny-btn:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 2px; }
+
+.ny-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px var(--ny-modal-pad) var(--ny-modal-pad);
+}
+.ny-modal-head + .ny-modal-body { padding-top: 4px; }
+.ny-modal-body > :first-child { margin-top: 0; }
+.ny-modal-body > :last-child { margin-bottom: 0; }
+.ny-modal-body > p { margin: 0 0 12px; color: var(--ny-text-muted); }
+
+.ny-modal-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px var(--ny-modal-pad) 16px;
+  border-top: 1px solid transparent;
+  transition: border-color var(--ny-duration, 160ms);
+}
+.ny-modal[data-more] > .ny-modal-foot { border-top-color: var(--ny-border-subtle, var(--ny-border)); }
+.ny-modal-foot-start { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; color: var(--ny-text-muted); font-size: var(--ny-text-xs, 12px); }
+.ny-modal-actions { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-left: auto; }
+
+/* Buttons of the modal system (also usable inside bodies). */
+.ny-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--ny-border);
+  border-radius: var(--ny-radius-md, 6px);
+  background: transparent;
+  color: var(--ny-text);
+  font: var(--ny-weight-medium, 500) var(--ny-text-sm, 13px)/1 var(--ny-font-sans, inherit);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--ny-duration, 160ms), border-color var(--ny-duration, 160ms), color var(--ny-duration, 160ms);
+}
+.ny-btn:hover:not(:disabled) { background: var(--ny-surface-hover); }
+.ny-btn:disabled { opacity: .5; cursor: default; }
+.ny-btn[aria-busy=true] { cursor: progress; }
+.ny-btn--primary { border-color: transparent; background: var(--ny-accent); color: var(--ny-accent-contrast); }
+.ny-btn--primary:hover:not(:disabled) { background: color-mix(in srgb, var(--ny-accent) 88%, var(--ny-text)); }
+/* Fixed deep red: the theme's error red is a light text tone, too pale under white text (2.8:1). */
+.ny-btn--danger { border-color: transparent; background: #c4373d; color: #fff; }
+.ny-btn--danger:hover:not(:disabled) { background: #a92d33; }
+.ny-btn--ghost { border-color: transparent; color: var(--ny-text-muted); }
+.ny-btn--ghost:hover:not(:disabled) { color: var(--ny-text); }
+
+/* Plain form markup inside a modal body (zero-specificity element part: component classes still win). */
+.ny-modal-body :where(label:not(.checkbox-option, .ny-modal-check)) { display: block; margin: 0 0 6px; color: var(--ny-text); font-size: var(--ny-text-xs, 12px); font-weight: var(--ny-weight-medium, 500); }
+.ny-modal-body :where(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file], [type=hidden]), select, textarea) {
+  display: block; box-sizing: border-box; width: 100%; min-width: 0; height: 36px; margin: 0 0 16px; padding: 0 12px;
+  color: var(--ny-text); background: var(--ny-canvas); border: 1px solid var(--ny-input-border, var(--ny-border)); border-radius: var(--ny-radius-md, 6px);
+  font: var(--ny-weight-regular, 400) var(--ny-text-sm, 13px)/1.4 var(--ny-font-sans, inherit);
+}
+.ny-modal-body :where(textarea) { height: auto; min-height: 72px; padding: 8px 12px; resize: vertical; }
+.ny-modal-body :where(input, select, textarea)::placeholder { color: var(--ny-text-faint, var(--ny-text-muted)); opacity: 1; }
+.ny-modal-body :where(input, select, textarea):focus { outline: none; border-color: var(--ny-focus); box-shadow: 0 0 0 3px var(--ny-accent-soft); }
+.ny-modal-body :where(.form-hint) { margin: -8px 0 16px; color: var(--ny-text-muted); font-size: var(--ny-text-xs, 12px); line-height: 1.45; }
+.ny-modal-body :where(.form-error) { margin: 0 0 12px; padding: 8px 12px; color: var(--ny-state-error); background: var(--ny-error-surface, color-mix(in srgb, var(--ny-state-error) 10%, transparent)); border-radius: var(--ny-radius-md, 6px); }
+.ny-modal-body :where(.checkbox-option) { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 16px; padding: 12px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg, 8px); color: var(--ny-text); cursor: pointer; }
+.ny-modal-body :where(.checkbox-option input) { flex: none; width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--ny-accent); }
+.ny-modal-body :where(.checkbox-option small) { display: block; margin-top: 2px; color: var(--ny-text-muted); font-size: var(--ny-text-xs, 12px); }
+
+/* Fields inside a modal body. */
+.ny-modal-field { display: grid; gap: 6px; margin: 0 0 16px; }
+.ny-modal-field > label { color: var(--ny-text); font-size: var(--ny-text-xs, 12px); font-weight: var(--ny-weight-medium, 500); }
+.ny-modal-optional, .ny-modal-hint { color: var(--ny-text-muted); font-weight: var(--ny-weight-regular, 400); }
+.ny-modal-hint { margin: 0; font-size: var(--ny-text-xs, 12px); line-height: 1.45; }
+.ny-modal :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), select, textarea).ny-input,
+.ny-modal-field > :is(input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea) {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  margin: 0;
+  padding: 0 12px;
+  color: var(--ny-text);
+  background: var(--ny-canvas);
+  border: 1px solid var(--ny-input-border, var(--ny-border));
+  border-radius: var(--ny-radius-md, 6px);
+  font: var(--ny-weight-regular, 400) var(--ny-text-sm, 13px)/1.4 var(--ny-font-sans, inherit);
+}
+.ny-modal :is(textarea.ny-input), .ny-modal-field > textarea { height: auto; min-height: 72px; padding: 8px 12px; resize: vertical; }
+.ny-modal :is(.ny-input, .ny-modal-field > :is(input, select, textarea)):focus { outline: none; border-color: var(--ny-focus); box-shadow: 0 0 0 3px var(--ny-accent-soft); }
+.ny-modal-check { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 12px; color: var(--ny-text); cursor: pointer; }
+.ny-modal-check input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--ny-accent); }
+
+/* Confirmation / prompt / alert (src/dialog-host.jsx): text aligned under the title, next to the icon. */
+.ny-dialog .ny-modal-body { padding-left: calc(var(--ny-modal-pad) + 44px); }
+.ny-dialog-message { margin: 0 0 12px; color: var(--ny-text-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ny-dialog-message:last-child { margin-bottom: 0; }
+
+/* « Abandonner les modifications ? » inside the window it guards (dirty prop). */
+.ny-discard { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; padding: var(--ny-modal-pad); background: color-mix(in srgb, var(--ny-surface-raised) 72%, transparent); animation: ny-modal-fade var(--ny-duration, 160ms) ease-out; }
+.ny-discard-card { width: min(100%, 340px); padding: 16px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg, 8px); background: var(--ny-surface-raised); box-shadow: var(--ny-shadow-pop); animation: ny-modal-in var(--ny-duration, 160ms) var(--ny-ease, ease-out); }
+.ny-discard-title { margin: 0 0 4px; color: var(--ny-text); font-size: var(--ny-text-md, 15px); font-weight: var(--ny-weight-strong, 600); }
+.ny-discard-text { margin: 0 0 16px; color: var(--ny-text-muted); }
+.ny-discard-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* Drawer: full height, docked on the right; sizes are widths. */
+.ny-modal-layer--drawer { place-items: stretch end; padding: 0; }
+.ny-modal--drawer { height: 100dvh; max-height: none; border-width: 0 0 0 1px; border-radius: 0; animation-name: ny-drawer-in; animation-duration: 220ms; }
+.ny-modal--drawer.ny-modal--sm { --ny-modal-w: 380px; }
+.ny-modal--drawer.ny-modal--md { --ny-modal-w: 480px; }
+.ny-modal--drawer.ny-modal--lg { --ny-modal-w: min(720px, 92vw); }
+.ny-modal--drawer.ny-modal--xl { --ny-modal-w: min(1100px, 94vw); }
+
+@keyframes ny-drawer-in { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes ny-modal-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ny-modal-in { from { opacity: 0; transform: translateY(4px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes ny-sheet-in { from { transform: translateY(100%); } to { transform: none; } }
+
+@media (max-width: 759px) {
+  :root { --ny-modal-pad: 16px; }
+  .ny-modal-layer { place-items: end stretch; padding: 0; padding-top: max(8px, var(--ny-safe-top, env(safe-area-inset-top))); }
+  .ny-modal {
+    max-width: none;
+    height: auto;
+    /* Ends at the screen bottom: the keyboard (translucent on iOS) sits over the window's own opaque background. */
+    box-sizing: border-box;
+    max-height: calc(var(--ny-vvh, 100dvh) - max(8px, var(--ny-safe-top, env(safe-area-inset-top))) + var(--ny-kb));
+    padding-bottom: var(--ny-kb);
+    border-width: 1px 0 0;
+    border-radius: 16px 16px 0 0;
+    font-size: var(--ny-text-md, 15px);
+    animation: ny-sheet-in 240ms var(--ny-ease, ease-out);
+    transition: transform 200ms var(--ny-ease, ease-out);
+  }
+  .ny-modal--lg, .ny-modal--xl { height: auto; }
+  .ny-modal-handle { display: flex; justify-content: center; flex: none; padding: 8px 0 0; touch-action: none; cursor: grab; }
+  .ny-modal-handle > span { width: 36px; height: 4px; border-radius: 2px; background: var(--ny-border); }
+  .ny-modal--phone-sheet > .ny-modal-head { padding-top: 8px; touch-action: none; }
+  .ny-modal-titles { padding-top: 9px; }
+  .ny-modal-title { font-size: var(--ny-text-lg, 17px); }
+  .ny-modal-desc { font-size: var(--ny-text-sm, 14px); }
+  .ny-modal-close { width: 40px; height: 40px; margin-right: -8px; }
+
+  .ny-modal-layer--full { padding-top: 0; }
+  .ny-modal--phone-full { height: calc(var(--ny-vvh, 100dvh) + var(--ny-kb)); max-height: none; border: 0; border-radius: 0; animation-name: ny-sheet-in; }
+  .ny-modal--phone-full > .ny-modal-head { padding-top: max(12px, var(--ny-safe-top, env(safe-area-inset-top))); }
+
+  .ny-modal-foot { flex-wrap: wrap; padding: 12px var(--ny-modal-pad) max(16px, var(--ny-safe-bottom, env(safe-area-inset-bottom))); }
+  .ny-modal-layer[data-kb] .ny-modal-foot { padding-bottom: 12px; }
+  /* Keyboard open: one short foot, the main button right above the keys; × still closes, hints belong under their field. */
+  .ny-modal-layer[data-kb] .ny-modal-foot-start,
+  .ny-modal-layer[data-kb] .ny-modal:has(.ny-modal-close:not(:disabled)) .ny-modal-actions > [data-dismiss]:not(:only-child) { display: none; }
+  .ny-modal-layer[data-kb] .ny-modal-actions { flex-wrap: nowrap; }
+  .ny-modal-layer[data-kb] .ny-modal-actions > .ny-btn { flex: 1 1 0; min-width: 0; order: 0; }
+  .ny-modal-layer[data-kb] .ny-modal-actions > :is(.ny-btn--primary, .ny-btn--danger) { order: 1; }
+  .ny-modal-foot-start { flex: 1 1 100%; justify-content: center; text-align: center; }
+  .ny-modal-actions { flex: 1 1 100%; flex-wrap: wrap; margin: 0; }
+  .ny-modal-actions > .ny-btn { flex: 1 1 0; }
+  .ny-modal-actions > :is(.ny-btn--primary, .ny-btn--danger) { flex: 1 1 100%; order: 1; }
+  .ny-btn { height: 44px; min-height: 44px; font-size: var(--ny-text-md, 15px); }
+  .ny-modal-field > :is(input:not([type=checkbox]):not([type=radio]):not([type=range]), select), .ny-modal .ny-input:not(textarea) { height: 44px; font-size: 16px; }
+  .ny-modal-body :where(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file], [type=hidden]), select) { height: 44px; font-size: 16px; }
+  .ny-modal-body :where(textarea) { font-size: 16px; }
+  .ny-modal-field > textarea, .ny-modal textarea.ny-input { font-size: 16px; }
+  .ny-modal-check { min-height: 40px; align-items: center; }
+  .ny-modal-check input { width: 20px; height: 20px; margin: 0; }
+  .ny-dialog .ny-modal-body { padding-left: var(--ny-modal-pad); }
+  .ny-modal-layer--drawer { place-items: end stretch; }
+  .ny-modal--drawer { height: auto; border-width: 1px 0 0; border-radius: 16px 16px 0 0; animation-name: ny-sheet-in; animation-duration: 240ms; }
+  .ny-modal--drawer.ny-modal--phone-full { height: calc(var(--ny-vvh, 100dvh) + var(--ny-kb)); border: 0; border-radius: 0; }
+  .ny-discard { align-items: end; padding: 0; }
+  .ny-discard-card { width: 100%; border-width: 1px 0 0; border-radius: 16px 16px 0 0; padding: 20px var(--ny-modal-pad) max(16px, var(--ny-safe-bottom, env(safe-area-inset-bottom))); }
+  .ny-discard-actions { flex-direction: column; }
+  .ny-discard-actions > .ny-btn { width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ny-modal-layer, .ny-modal, .ny-discard, .ny-discard-card { animation: none; transition: none; }
+}

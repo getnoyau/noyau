@@ -26,4 +26,4 @@ WORKDIR /workspace
 VOLUME ["/data", "/home/noyau"]
 EXPOSE 4242 4243
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s CMD curl -fsS -o /dev/null http://127.0.0.1:4242/api/auth/profiles || exit 1
-CMD ["node", "/app/bin/noyau.mjs", "start", "--host", "0.0.0.0", "--port", "4242", "--data", "/data"]
+CMD ["node", "/app/apps/server/bin/noyau.mjs", "start", "--host", "0.0.0.0", "--port", "4242", "--data", "/data"]

@@ -8,9 +8,9 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
-import { UI_SIGNATURE_FILE, uiSignatureFile, uiSignedPayload, validateUiManifest } from "../shared/native-ui.js";
+import { UI_SIGNATURE_FILE, uiSignatureFile, uiSignedPayload, validateUiManifest } from "../packages/shared/native-ui.js";
 import { writeUiManifest } from "../scripts/ui-manifest.mjs";
-import { loadUiSigningKey, signUiManifest, uiBundleRoutes } from "../server/ui-bundle-routes.js";
+import { loadUiSigningKey, signUiManifest, uiBundleRoutes } from "../apps/server/ui-bundle-routes.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const hash = (data) => crypto.createHash("sha256").update(data).digest("hex");
@@ -21,7 +21,7 @@ async function tempDir(t, prefix) {
   return dir;
 }
 
-// A downloaded UI folder as src/live-ui.js leaves it: the files, then the signature file.
+// A downloaded UI folder as apps/web/src/live-ui.js leaves it: the files, then the signature file.
 async function signedFolder(dir, files, privateKey) {
   const list = Object.entries(files).map(([name, text]) => ({ path: name, sha256: hash(text), size: Buffer.byteLength(text) }));
   const manifest = signUiManifest({ files: list }, privateKey);
@@ -63,7 +63,7 @@ public class Check { public static void main(String[] args) {
   byte[] key = java.util.Base64.getDecoder().decode(args[1]);
   System.out.print(LiveUiSignature.verify(new java.io.File(args[0]), key) ? "ok" : "refused");
 } }`);
-  execFileSync("javac", ["-d", classes, path.join(root, "android/app/src/main/java/com/getnoyau/app/LiveUiSignature.java"), harness]);
+  execFileSync("javac", ["-d", classes, path.join(root, "apps/mobile/android/app/src/main/java/com/getnoyau/app/LiveUiSignature.java"), harness]);
   const check = (folder, publicKey) => execFileSync("java", ["-cp", classes, "com.getnoyau.app.Check", folder, publicKey], { encoding: "utf8" });
 
   const { privateKey } = crypto.generateKeyPairSync("ec", { namedCurve: "P-256" });

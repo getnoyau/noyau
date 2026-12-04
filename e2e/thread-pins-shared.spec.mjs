@@ -3,6 +3,8 @@
 import { test, expect, request as playwrightRequest } from "@playwright/test";
 import { startIsolatedNoyau, TOKEN } from "./isolated-noyau.mjs";
 import { auditUi } from "./ui-audit.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
+import { longPress } from "./helpers/touch.mjs";
 
 test.use({ ignoreHTTPSErrors: true, serviceWorkers: "block" });
 const PASSWORD = "Kim-lit-seulement-42";
@@ -38,22 +40,13 @@ async function openAsKim(page, { width, height, theme }) {
   await page.emulateMedia({ colorScheme: theme === "light" ? "light" : "dark" });
   await page.goto(`${noyau.url}/version.json`);
   await page.evaluate(async (password) => { await fetch("/api/auth", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ identifier: "kim", password }) }); }, PASSWORD);
-  await page.addInitScript((look) => { localStorage.setItem("noyau:lang", "fr"); localStorage.setItem("noyau:theme", look); }, theme);
+  await seedStorage(page, { theme });
   await page.goto(noyau.url);
-}
-
-async function longPress(row) {
-  const box = await row.boundingBox();
-  const point = { pointerType: "touch", isPrimary: true, clientX: box.x + 60, clientY: box.y + box.height / 2 };
-  await row.dispatchEvent("pointerdown", point);
-  await row.page().waitForTimeout(650);
-  await row.dispatchEvent("pointerup", point);
-  await row.dispatchEvent("click", point);
 }
 
 for (const [label, width, height] of [["bureau", 1280, 800], ["telephone", 390, 844]]) {
   for (const theme of ["noyau", "light"]) {
-    test(`lecteur d'un fil partagé : épingle pour lui seul, ${label}, ${theme}`, async ({ page }) => {
+    test(`reader of a shared thread: pins for themselves only, ${label}, ${theme}`, async ({ page }) => {
       const phone = width < 800;
       await openAsKim(page, { width, height, theme });
       if (phone) await page.locator('.workspace-dock button[aria-label^="Agents"]').click();

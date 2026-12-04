@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { auditUi } from "./ui-audit.mjs";
+import { PHONE } from "./helpers/devices.mjs";
+import { shotPath } from "./helpers/shots.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
 
-// Téléphone : la recherche du tableau de bord et « À traiter » se referment par « Annuler ».
-test.use({ serviceWorkers: "block", locale: "fr-FR", viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+// Phone: dashboard search and « À traiter » close with « Annuler ».
+test.use({ serviceWorkers: "block", locale: "fr-FR", ...PHONE });
 
-test("recherche et À traiter annulables au téléphone", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("noyau:demo", "1"));
+test("search and À traiter can be cancelled on phone", async ({ page }) => {
+  await seedStorage(page, { lang: null, demo: true });
   await page.goto("/?demo=1");
   await expect(page.locator(".workspace-dock")).toBeVisible();
   await page.locator(".mobile-home-search").click();
@@ -20,12 +24,10 @@ test("recherche et À traiter annulables au téléphone", async ({ page }) => {
   await expect(page.locator(".palette")).toHaveCount(0);
 });
 
-import { auditUi } from "./ui-audit.mjs";
-
-// Lignes « À traiter » : le nom garde la place, cloche et croix en cibles tactiles, rien ne déborde.
-for (const scheme of ["dark", "light"]) test(`lignes À traiter lisibles au téléphone (${scheme})`, async ({ page }) => {
+// « À traiter » rows: the name keeps its space, bell and cross are touch targets, nothing overflows.
+for (const scheme of ["dark", "light"]) test(`À traiter rows readable on phone (${scheme})`, async ({ page }) => {
   await page.emulateMedia({ colorScheme: scheme });
-  await page.addInitScript(() => localStorage.setItem("noyau:demo", "1"));
+  await seedStorage(page, { lang: null, demo: true });
   await page.goto("/?demo=1");
   await expect(page.locator(".workspace-dock")).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("noyau:palette", { detail: { inbox: true } })));
@@ -35,7 +37,7 @@ for (const scheme of ["dark", "light"]) test(`lignes À traiter lisibles au tél
     const box = (q) => n.querySelector(q)?.getBoundingClientRect();
     return { row: n.getBoundingClientRect().width, title: box("strong").width, bell: box(".palette-rule-wrap"), close: box(".palette-dismiss") };
   });
-  await page.screenshot({ path: `.data/e2e-results/palette-inbox-${scheme}.png` });
+  await page.screenshot({ path: shotPath(`palette-inbox-${scheme}.png`) });
   expect(m.title).toBeGreaterThan(m.row * 0.35);
   expect(m.bell.width).toBeGreaterThanOrEqual(36);
   expect(m.close.width).toBeGreaterThanOrEqual(36);

@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Demo playbooks: the shipped catalog and in-memory runs, shaped by the same pure plan as the server.
+import { catalogCard, catalogOrder, defaultSettings, plan, runView } from "../../../../packages/shared/playbook-plan.js";
+
+// Vite rewrites the glob call at build time (import.meta.glob is not a runtime function); under node it throws and tests pass their own books.
+const SHIPPED = (() => { try { return Object.values(import.meta.glob("../../../../playbooks/*.json", { eager: true, import: "default" })); } catch { return []; } })();
+// The demo project already has its code and legal pages; the paid store accounts are still to confirm.
+const DEMO_MET = new Set(["app", "legal-pages"]);
+const COVER = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1f2a44"/><stop offset="1" stop-color="#6d5dfc"/></linearGradient></defs><rect width="1080" height="1350" fill="url(#g)"/><text x="90" y="1120" fill="#fff" font-family="Inter, Arial, sans-serif" font-size="92" font-weight="700">3 tâches que Noyau</text><text x="90" y="1230" fill="#fff" font-family="Inter, Arial, sans-serif" font-size="92" font-weight="700">fait pendant ton café</text></svg>')}`;
+
+// Seeded "À valider" queue of a demo project: a post with feedback, a newsletter, and one already approved.
+function seedReviews(projectId, at) {
+  const by = { agentId: "demo-content", name: "Atlas · Contenu" };
+  return [
+    { id: "rv-demo-post", projectId, runId: null, stepId: null, kind: "image", title: "Post Instagram : la routine du matin", text: "Pendant que tu prends ton café, Noyau trie tes fichiers, prépare ta newsletter et relance les agents bloqués.", caption: "Ton équipe d'agents commence avant toi. #productivité #ia", media: { url: COVER }, scheduledAt: at + 2 * 86_400_000, status: "pending",
+      comments: [{ id: "c-demo-1", at: at - 3_600_000, author: { kind: "founder", name: "" }, text: "Plus court sur la deuxième phrase.", appliedAt: at - 1_800_000 }], revisions: [{ at: at - 1_800_000, text: "Pendant que tu prends ton café, Noyau trie tes fichiers, rédige le brouillon de ta newsletter de la semaine et relance chacun des agents restés bloqués.", caption: "", by: "Atlas · Contenu" }], createdBy: by, createdAt: at - 7_200_000, updatedAt: at - 1_800_000, decidedAt: null },
+    { id: "rv-demo-news", projectId, runId: null, stepId: null, kind: "text", title: "Newsletter de décembre", text: "Bonjour,\n\nCe mois-ci : les playbooks arrivent dans Noyau. Un objectif complet, appliqué à ton projet, avec les accès, les étapes et tes validations au même endroit.\n\nÀ très vite,\nL'équipe", caption: "", media: {}, scheduledAt: null, status: "pending", comments: [], revisions: [], createdBy: by, createdAt: at - 600_000, updatedAt: at - 600_000, decidedAt: null },
+    { id: "rv-demo-old", projectId, runId: null, stepId: null, kind: "text", title: "Annonce de la bêta", text: "La bêta de Noyau est ouverte.", caption: "", media: {}, scheduledAt: null, status: "approved", comments: [], revisions: [], createdBy: by, createdAt: at - 5 * 86_400_000, updatedAt: at - 4 * 86_400_000, decidedAt: at - 4 * 86_400_000 },
+  ];
+}
+
+export function createPlaybooksDemo({ books = SHIPPED, now = () => Date.now() } = {}) {
+  const byId = new Map(books.map((book) => [book.id, book]));
+  const runs = new Map();
+  let seq = 0;
+  let vaultOpen = false;
+  const reviews = new Map();
+  const reviewsOf = (projectId) => { if (!reviews.has(projectId)) reviews.set(projectId, seedReviews(projectId, now())); return reviews.get(projectId); };
+  const fail = (message, status = 400) => Object.assign(new Error(message), { status });
+  const refresh = (run) => {
+    const book = byId.get(run.playbookId);
+    for (const item of plan(book, run.settings).access) {
+      if (!run.access[item.id]?.present) continue;
+      for (const step of book.steps.filter((entry) => entry.access === item.id)) if (run.access[item.id].ok !== false) run.steps[step.id] = { state: "done", by: "inventory", at: now(), note: "" };
+    }
+    for (const item of book.prerequisites || []) run.prereqs[item.id] = Boolean(run.confirmed[item.id] || DEMO_MET.has(item.id));
+    const shaped = plan(book, run.settings).steps;
+    if (run.status === "active" && shaped.length && shaped.every((step) => ["done", "skipped"].includes(run.steps[step.id]?.state))) run.status = "done";
+    run.updatedAt = now();
+    return run;
+  };
+  const view = (run) => runView(byId.get(run.playbookId), refresh(run));
+  const owned = (projectId, id) => {
+    const run = runs.get(id);
+    if (!run || run.projectId !== projectId || run.status === "removed") throw fail("Run not found.", 404);
+    return run;
+  };
+  const ofProject = (projectId) => [...runs.values()].filter((run) => run.projectId === projectId && run.status !== "removed");
+
+  function todo(projectId) {
+    const items = [];
+    for (const run of ofProject(projectId).filter((entry) => entry.status !== "done")) {
+      const shaped = view(run);
+      for (const item of shaped.access) if (!(item.present && item.ok !== false)) items.push({ kind: "access", runId: run.id, playbook: shaped.playbook.title, id: item.id, title: item.title, blocking: shaped.steps.filter((step) => step.access === item.id).reduce((sum, step) => sum + 1 + step.blocking, 0), ready: true, order: -1 });
+      shaped.steps.forEach((step, order) => {
+        if (step.kind === "access" || ["done", "skipped"].includes(step.state)) return;
+        const approve = step.state === "waiting" && step.gate === "approve";
+        if (step.owner !== "founder" && !approve) return;
+        items.push({ kind: approve ? "approve" : step.kind, runId: run.id, playbook: shaped.playbook.title, id: step.id, title: step.title, blocking: step.blocking, ready: step.ready, order });
+      });
+    }
+    for (const review of reviewsOf(projectId).filter((entry) => entry.status === "pending")) items.push({ kind: "review", id: review.id, runId: null, stepId: null, title: { fr: review.title, en: review.title }, blocking: 0, ready: true, order: 0 });
+    return items.sort((a, b) => Number(b.ready) - Number(a.ready) || b.blocking - a.blocking || a.order - b.order);
+  }
+
+  return function route(method, url, body = {}) {
+    const { pathname } = new URL(url, "http://demo.local");
+    if (method === "GET" && pathname === "/api/playbooks") return { playbooks: catalogOrder(books).map(catalogCard) };
+    // Minimal project vault so the access session can be unlocked in the demo: any password opens it.
+    const vaultPath = pathname.match(/^\/api\/projects\/[^/]+\/vault\/(status|unlock|setup|entries|log)$/);
+    if (vaultPath) {
+      const idleMs = 15 * 60_000;
+      if (vaultPath[1] === "status") return { initialized: true, unlocked: vaultOpen, idleMs, lockAt: new Date(now() + idleMs).toISOString() };
+      if (method === "POST" && (vaultPath[1] === "unlock" || vaultPath[1] === "setup")) { vaultOpen = true; return { token: "demo-vault", idleMs, lockAt: new Date(now() + idleMs).toISOString() }; }
+      return vaultPath[1] === "log" ? { events: [] } : { entries: [] };
+    }
+    const review = pathname.match(/^\/api\/projects\/([^/]+)\/reviews(?:\/([^/]+))?(?:\/(comments|decision))?$/);
+    if (review) {
+      const queue = reviewsOf(decodeURIComponent(review[1]));
+      if (!review[2]) return method === "GET" ? { items: queue.slice().sort((a, b) => Number(b.status === "pending") - Number(a.status === "pending") || b.updatedAt - a.updatedAt) } : undefined;
+      const item = queue.find((entry) => entry.id === decodeURIComponent(review[2]));
+      if (!item) throw fail("Item not found.", 404);
+      if (method === "GET" && !review[3]) return item;
+      if (item.status !== "pending") throw fail("This item has already been decided.", 409);
+      if (method === "PATCH") {
+        if ((body.text ?? item.text) !== item.text || (body.caption ?? item.caption) !== item.caption) item.revisions.push({ at: now(), text: item.text, caption: item.caption, by: "" });
+        Object.assign(item, { text: body.text ?? item.text, caption: body.caption ?? item.caption, updatedAt: now() });
+        return item;
+      }
+      const note = String(body.text ?? body.note ?? "").trim();
+      if (review[3] === "comments" && !note) throw fail("Commentaire vide.");
+      if (note) item.comments.push({ id: `c-demo-${item.comments.length + 2}`, at: now(), author: { kind: "founder", name: "" }, text: note, appliedAt: null });
+      if (review[3] === "decision") Object.assign(item, { status: body.decision === "approve" ? "approved" : "rejected", decidedAt: now() });
+      item.updatedAt = now();
+      return item;
+    }
+    const match = pathname.match(/^\/api\/projects\/([^/]+)\/(playbooks|todo-founder)(?:\/([^/]+))?(?:\/(steps|access|inventory|launch))?(?:\/([^/]+))?$/);
+    if (!match) return undefined;
+    const projectId = decodeURIComponent(match[1]);
+    const [, , kind, runId, action, target] = match;
+    if (kind === "todo-founder") return { items: todo(projectId) };
+    if (!runId) {
+      if (method === "GET") return { runs: ofProject(projectId).map(view) };
+      if (method !== "POST") return undefined;
+      const book = byId.get(body.playbookId);
+      if (!book) throw fail("Playbook not found.", 404);
+      const existing = ofProject(projectId).find((run) => run.playbookId === book.id);
+      if (existing) return { run: view(existing), resumed: true };
+      const run = { id: `demo-run-${++seq}`, playbookId: book.id, projectId, status: "active", settings: defaultSettings(book), quizAt: null, steps: {}, access: {}, gates: {}, prereqs: {}, confirmed: {}, created: [], agentIds: {}, startedAt: now(), updatedAt: now(), launchedAt: null };
+      runs.set(run.id, run);
+      return { run: view(run), resumed: false };
+    }
+    const run = owned(projectId, decodeURIComponent(runId));
+    const book = byId.get(run.playbookId);
+    if (!action) {
+      if (method === "GET") return view(run);
+      if (method === "DELETE") { run.status = "removed"; return { ok: true, removed: [], revoke: [], dropped: 0 }; }
+      if (method !== "PATCH") return undefined;
+      for (const [stepId, gate] of Object.entries(body.gates || {})) run.gates[stepId] = gate;
+      if (body.settings) { run.settings = { ...run.settings, ...body.settings }; run.quizAt = now(); }
+      for (const [id, met] of Object.entries(body.prerequisites || {})) run.confirmed[id] = Boolean(met);
+      if (body.status === "paused" || body.status === "active") run.status = body.status;
+      if (run.status === "done" && plan(book, run.settings).steps.some((step) => !["done", "skipped"].includes(run.steps[step.id]?.state))) run.status = "active";
+      return view(run);
+    }
+    if (action === "inventory") return view(run);
+    if (action === "launch") {
+      run.launchedAt = now();
+      for (const step of plan(book, run.settings).steps) if (step.kind === "auto" && !run.steps[step.id]) { run.steps[step.id] = { state: "doing", by: "agent", at: now(), note: "" }; break; }
+      return { run: view(run), briefed: [{ role: "release", name: "Atlas · Publication", reused: false }] };
+    }
+    if (action === "steps") {
+      const state = ["doing", "waiting", "done", "skipped"].includes(body.state) ? body.state : "doing";
+      run.steps[decodeURIComponent(target)] = { state, by: "founder", at: now(), note: "" };
+      return view(run);
+    }
+    if (action === "access") {
+      const item = (book.access || []).find((entry) => entry.id === decodeURIComponent(target));
+      if (!item) throw fail("Access not found.", 404);
+      const pasted = Object.values(body.values || {}).some((value) => String(value).trim()) || (body.files || []).length > 0;
+      if (!pasted && !run.access[item.id]?.present) return { result: { ok: false, error: "Nothing was pasted." }, run: view(run) };
+      const result = { ok: true, label: `${item.service} · compte démo` };
+      run.access[item.id] = { present: true, ok: true, label: result.label, error: null, checkedAt: now() };
+      return { result, run: view(run) };
+    }
+    return undefined;
+  };
+}

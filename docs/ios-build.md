@@ -1,6 +1,6 @@
 # Compiler l'app iPhone sur un Mac
 
-Le projet `ios/` est préparé et vérifié sous Linux (`test/ios-project.test.js`) mais n'a jamais été compilé ici : la première compilation se fait sur un Mac.
+Le projet `apps/mobile/ios/` est préparé et vérifié sous Linux (`test/ios-project.test.js`) mais n'a jamais été compilé ici : la première compilation se fait sur un Mac.
 
 ## Prérequis
 
@@ -19,7 +19,7 @@ Aucun certificat, profil, identifiant d'équipe ni clé APNs ne va dans le dép�
 git clone <dépôt> noyau && cd noyau
 npm ci --include=dev                               # suit package-lock.json
 node scripts/build-mobile.mjs ios --prepare-only   # build web, version, icône, cap sync
-open ios/App/App.xcodeproj
+open apps/mobile/ios/App/App.xcodeproj
 ```
 
 Dans Xcode : cible **App** > Signing & Capabilities > choisir l'équipe, garder « Automatically manage signing ». Choisir l'iPhone puis Run.
@@ -30,7 +30,7 @@ En ligne de commande (archive signée + IPA « development » pour les iPhone en
 APPLE_TEAM_ID=ABCDE12345 node scripts/build-mobile.mjs ios --share
 ```
 
-- `ios/ExportOptions.example.plist` sert par défaut. Pour TestFlight, copier ce fichier hors du dépôt avec `method` = `app-store-connect` et le passer dans `NOYAU_IOS_EXPORT_OPTIONS`.
+- `apps/mobile/ios/ExportOptions.example.plist` sert par défaut. Pour TestFlight, copier ce fichier hors du dépôt avec `method` = `app-store-connect` et le passer dans `NOYAU_IOS_EXPORT_OPTIONS`.
 - `--share` dépose l'IPA dans les Fichiers partagés et l'affiche dans Réglages > Application mobile.
 - Adresse du serveur et autorité de certification privée : `.data/native-connection.json` (hors Git), lu au moment de `--prepare-only`.
 

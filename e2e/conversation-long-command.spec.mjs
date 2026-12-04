@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { PHONE } from "./helpers/devices.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
 
-// Une commande très longue (outil, message, code) ne doit jamais faire défiler la conversation à l'horizontale.
+// A very long command (tool, message, code) must never scroll the conversation horizontally.
 const long = "cd /home/alex/projects/atlas && " + "PW_PORT=4387 npx playwright test e2e/very-long-spec-name-without-any-break-whatsoever.spec.mjs --reporter=line --grep=checkout ".repeat(4) + "/" + "x".repeat(300);
 const tools = [
   { id: "c1", kind: "command", name: "Bash", title: long, status: "ok", exitCode: 0, at: 1700000000500, endedAt: 1700000003500, hasDiff: false },
@@ -13,9 +15,10 @@ const messages = [
   { direction: "out", kind: "reply", final: false, text: "Je lance `" + long + "`", at: 1700000000400 },
   { direction: "out", kind: "reply", text: "Fait :\n\n```bash\n" + long + "\n```\n\nEt " + "w".repeat(200), at: 1700000001000 },
 ];
-test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-test("commande très longue : pas de défilement horizontal de la conversation au téléphone", async ({ page }) => {
-  await page.addInitScript(({ tools, details, messages }) => { localStorage.setItem("noyau:lang", "fr"); window.fixtureStatus = "idle"; window.fixtureMessages = messages; window.fixtureExtra = { tools }; window.fixtureToolDetails = details; }, { tools, details, messages });
+test.use(PHONE);
+test("very long command: no horizontal scroll of the conversation on a phone", async ({ page }) => {
+  await seedStorage(page);
+  await page.addInitScript(({ tools, details, messages }) => { window.fixtureStatus = "idle"; window.fixtureMessages = messages; window.fixtureExtra = { tools }; window.fixtureToolDetails = details; }, { tools, details, messages });
   await page.goto("/e2e/agent-conversation.html");
   await expect(page.locator(".tool-row")).toHaveCount(2);
   for (const row of await page.locator(".tool-row-main").all()) await row.click();

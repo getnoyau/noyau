@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
 
 const UNCONFIRMED = "Le dernier envoi n'a pas été pris en compte par l'agent : le texte est resté dans sa saisie.";
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr"));
+  await seedStorage(page);
   await page.clock.install();
 });
 const open = async (page, query = "") => { await page.goto(`/e2e/unstick-bar.html${query}`); await page.waitForFunction(() => typeof window.block === "function"); };
 const advance = async (page, ms) => { for (let left = ms; left > 0; left -= 1000) await page.clock.runFor(Math.min(1000, left)); };
 
-test("message bloqué, reprise automatique réussie : trace discrète, aucun bandeau ni bouton", async ({ page }) => {
+test("stuck message, automatic resume succeeded: discreet trace, no banner or button", async ({ page }) => {
   await open(page);
   await page.evaluate(() => { window.useAuto("enter-ok"); window.block(); });
   await advance(page, 5000);
@@ -22,7 +23,7 @@ test("message bloqué, reprise automatique réussie : trace discrète, aucun ban
   await expect(page.locator(".agent-chat-unstick-trace")).toHaveCount(0);
 });
 
-test("reprise automatique sans effet : bandeau avec bouton manuel, une seule reprise auto", async ({ page }) => {
+test("automatic resume without effect: banner with manual button, a single auto resume", async ({ page }) => {
   await open(page);
   await page.evaluate(() => { window.useAuto("enter"); window.block(); });
   await advance(page, 5000);
@@ -39,13 +40,13 @@ test("reprise automatique sans effet : bandeau avec bouton manuel, une seule rep
   await expect(page.locator(".agent-chat-unstick")).toHaveCount(0);
 });
 
-test("faux positif bref : message vu aussitôt, ou agent qui reprend le travail, jamais de bandeau", async ({ page }) => {
+test("brief false positive: message seen right away, or agent resuming work, never a banner", async ({ page }) => {
   await open(page);
   await page.evaluate(() => { window.useAuto("enter"); window.block({ ageMs: 0, checks: 0 }); });
   await advance(page, 2500);
   await page.evaluate(() => window.clearPending());
   await advance(page, 3000);
-  // Ancien comportement : bandeau dès 8 s d'âge, puis disparition au relevé suivant (clignotement).
+  // Old behavior: banner from 8 s of age, then it disappears at the next poll (flicker).
   await page.evaluate(() => window.block({ ageMs: 9000, checks: 1 }));
   for (let flap = 0; flap < 4; flap += 1) {
     await advance(page, 2000);
@@ -57,7 +58,7 @@ test("faux positif bref : message vu aussitôt, ou agent qui reprend le travail,
   expect(await page.evaluate(() => window.autos)).toEqual([]);
 });
 
-test("sans reprise auto possible, et sur saisie non validée signalée par le serveur : bandeau", async ({ page }) => {
+test("no auto resume possible, and on unsubmitted input reported by the server: banner", async ({ page }) => {
   await open(page);
   await page.evaluate(() => window.makeOld());
   await advance(page, 7000);
@@ -73,7 +74,7 @@ test("sans reprise auto possible, et sur saisie non validée signalée par le se
 });
 
 for (const theme of ["noyau", "light"]) for (const [device, viewport] of [["bureau", { width: 1280, height: 800 }], ["telephone", { width: 390, height: 844 }]]) {
-  test(`ergonomie bandeau et trace (${device}, ${theme})`, async ({ page }) => {
+  test(`banner and trace ergonomics (${device}, ${theme})`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await open(page, `?theme=${theme}`);
     await page.evaluate(() => { window.useAuto("enter"); window.block(); });

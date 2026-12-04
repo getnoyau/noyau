@@ -5,11 +5,11 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { commandHash, parseConfigFile, resolveConfig, approvalState, semanticPrefix, normalizeOverrides, readConfigFile, starterConfig } from "../server/project-config.js";
-import { createProjectWorktree, discoverRepositories, layoutEnv, removeProjectWorktree } from "../server/project-worktrees.js";
+import { commandHash, parseConfigFile, resolveConfig, approvalState, semanticPrefix, normalizeOverrides, readConfigFile, starterConfig } from "../apps/server/project-config.js";
+import { createProjectWorktree, discoverRepositories, layoutEnv, removeProjectWorktree } from "../apps/server/project-worktrees.js";
 
 const gitEnv = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t", GIT_CONFIG_NOSYSTEM: "1" };
-// Sous-modules en chemin local : autorisés pour le test, y compris pour les git lancés par le module.
+// Local-path submodules: allowed for the test, including for the git calls made by the module.
 Object.assign(process.env, { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "protocol.file.allow", GIT_CONFIG_VALUE_0: "always" });
 const git = (cwd, ...args) => execFileSync("git", ["-c", "protocol.file.allow=always", ...args], { cwd, env: gitEnv, stdio: "pipe" }).toString().trim();
 
@@ -31,7 +31,7 @@ async function repo(dir, files = { "README.md": "x\n" }) {
 
 const config = (fields = {}, extra = {}) => ({ ...resolveConfig({ project: { fields } }), ...extra });
 
-test("noyau.json : forme Noyau et clés T3, sources de chaque valeur", () => {
+test("noyau.json: Noyau shape and T3 keys, source of each value", () => {
   const t3 = parseConfigFile(JSON.stringify({ defaultThreadEnvMode: "worktree", worktreeSubmodules: "none", ignoreRepositories: ["old"], worktreeLayout: { create: "./mk.sh" }, scripts: [{ name: "Dev", command: "npm run dev", runOnSettle: true }] }), { name: "t3.json" });
   assert.deepEqual(t3.errors, []);
   assert.equal(t3.config.fields.defaultWorktree, true);
@@ -54,7 +54,7 @@ test("noyau.json : forme Noyau et clés T3, sources de chaque valeur", () => {
   assert.equal(resolved.scripts[0].origin, "local");
 });
 
-test("approbations : liées à la commande exacte", () => {
+test("approvals: bound to the exact command", () => {
   const { config: file } = parseConfigFile(JSON.stringify({ worktrees: { layout: { create: "a" } }, scripts: [{ name: "Setup", command: "npm ci", runOnWorktreeCreate: true }, { name: "Manuel", command: "make" }] }));
   const resolved = resolveConfig({ file });
   const approvals = { "layout.create": commandHash("a"), "script.setup": commandHash("npm ci --old") };
@@ -62,7 +62,7 @@ test("approbations : liées à la commande exacte", () => {
   assert.deepEqual(state.map((item) => [item.key, item.approved]), [["layout.create", true], ["script.setup", false]]);
 });
 
-test("préfixe sémantique et squelette", () => {
+test("semantic prefix and skeleton", () => {
   assert.equal(semanticPrefix("Corrige le crash au démarrage"), "fix/");
   assert.equal(semanticPrefix("Ajoute un bouton export"), "feat/");
   assert.equal(semanticPrefix("Mets à jour la documentation"), "docs/");
@@ -70,7 +70,7 @@ test("préfixe sémantique et squelette", () => {
   assert.deepEqual(starter.scripts.map((s) => s.name), ["Dev", "Tests"]);
 });
 
-test("readConfigFile préfère noyau.json à t3.json", async () => {
+test("readConfigFile prefers noyau.json over t3.json", async () => {
   const dir = await tmp();
   await fs.writeFile(path.join(dir, "t3.json"), JSON.stringify({ worktreeSubmodules: "none" }));
   assert.equal((await readConfigFile(dir)).name, "t3.json");
@@ -81,7 +81,7 @@ test("readConfigFile préfère noyau.json à t3.json", async () => {
   await fs.rm(dir, { recursive: true, force: true });
 });
 
-test("dépôt unique : nommage, emplacement, fichiers copiés et liés, suffixe, retrait", async () => {
+test("single repo: naming, location, copied and linked files, suffix, removal", async () => {
   const dir = await tmp();
   const main = await repo(path.join(dir, "app"), { "README.md": "x\n", "src/a.js": "1\n" });
   await fs.writeFile(path.join(main, ".env"), "A=1\n");
@@ -98,14 +98,14 @@ test("dépôt unique : nommage, emplacement, fichiers copiés et liés, suffixe,
   const second = await createProjectWorktree({ root: main, name: "Écran d'accueil", config: cfg, projectName: "Mon App" });
   assert.equal(second.branch, "bot/ecran-d-accueil-2");
   await fs.writeFile(path.join(second.path, "README.md"), "modifié\n");
-  await assert.rejects(removeProjectWorktree({ path: second.path }), /non commitées/);
+  await assert.rejects(removeProjectWorktree({ path: second.path }), /Uncommitted changes/);
   await removeProjectWorktree({ path: second.path, force: true });
   assert.equal(await fs.stat(second.path).catch(() => null), null);
   assert.ok(!git(main, "worktree", "list").includes("ecran-d-accueil-2"));
   await fs.rm(dir, { recursive: true, force: true });
 });
 
-test("nommage sémantique", async () => {
+test("semantic naming", async () => {
   const dir = await tmp();
   const main = await repo(path.join(dir, "app"));
   const result = await createProjectWorktree({ root: main, name: "crash", prompt: "Corrige le bug du login", config: config({ branchNaming: "semantic" }) });
@@ -114,7 +114,7 @@ test("nommage sémantique", async () => {
   await fs.rm(dir, { recursive: true, force: true });
 });
 
-test("sparse checkout : le worktree ne contient que les motifs, le dossier principal reste complet", async () => {
+test("sparse checkout: the worktree only holds the patterns, the main folder stays complete", async () => {
   const dir = await tmp();
   const main = await repo(path.join(dir, "mono"), { "apps/web/index.js": "w\n", "apps/api/index.js": "a\n", "sparse.txt": "/apps/web/\n/sparse.txt\n" });
   const result = await createProjectWorktree({ root: main, name: "web", config: config({ sparsePatternsPath: "sparse.txt" }) });
@@ -124,7 +124,7 @@ test("sparse checkout : le worktree ne contient que les motifs, le dossier princ
   await fs.rm(dir, { recursive: true, force: true });
 });
 
-test("sous-modules : récursif par défaut, aucun sur demande", async () => {
+test("submodules: recursive by default, none on request", async () => {
   const dir = await tmp();
   const lib = await repo(path.join(dir, "lib"), { "lib.js": "l\n" });
   const main = await repo(path.join(dir, "app"));
@@ -137,7 +137,7 @@ test("sous-modules : récursif par défaut, aucun sur demande", async () => {
   await fs.rm(dir, { recursive: true, force: true });
 });
 
-test("multi-dépôts : découverte, ignorés, miroir avec fichiers liés, dépôt externe", async () => {
+test("multi-repo: discovery, ignored, mirror with linked files, external repo", async () => {
   const dir = await tmp();
   const project = path.join(dir, "projet");
   await repo(path.join(project, "web"));
@@ -163,7 +163,7 @@ test("multi-dépôts : découverte, ignorés, miroir avec fichiers liés, dépô
   await fs.rm(dir, { recursive: true, force: true });
 });
 
-test("script de mise en page : refusé sans approbation, variables Noyau et T3, annulation si échec", async () => {
+test("layout script: refused without approval, Noyau and T3 variables, rollback on failure", async () => {
   const dir = await tmp();
   const main = await repo(path.join(dir, "app"));
   const create = 'git worktree add -q -b "$T3_WORKTREE_BRANCH" "$NOYAU_WORKTREE_PROJECT_PATH" && echo ok > "$NOYAU_WORKTREE_PROJECT_PATH/layout.txt"';
@@ -182,8 +182,8 @@ test("script de mise en page : refusé sans approbation, variables Noyau et T3, 
   await fs.rm(dir, { recursive: true, force: true });
 });
 
-test("refus hors dépôt git", async () => {
+test("refusal outside a git repo", async () => {
   const dir = await tmp();
-  await assert.rejects(createProjectWorktree({ root: dir, name: "x", config: config() }), /aucun dépôt/);
+  await assert.rejects(createProjectWorktree({ root: dir, name: "x", config: config() }), /no git repository/);
   await fs.rm(dir, { recursive: true, force: true });
 });

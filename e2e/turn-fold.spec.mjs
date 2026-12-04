@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { shotPath } from "./helpers/shots.mjs";
 
 const T = 1700000000000;
 const call = (id, kind, title, at, extra = {}) => ({ id, kind, name: kind === "command" ? "Bash" : "Edit", title, status: "ok", exitCode: kind === "command" ? 0 : null, at, endedAt: at + 2000, hasDiff: false, ...extra });
@@ -21,7 +22,7 @@ export const turnMessages = [
 ];
 
 for (const [name, width, height] of [["bureau", 1280, 900], ["telephone", 390, 844]]) {
-  test(`tour terminé replié en une ligne (${name})`, async ({ page }) => {
+  test(`finished turn folded into one line (${name})`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.addInitScript(({ tools, messages }) => {
       localStorage.setItem("noyau:lang", "fr");
@@ -39,9 +40,9 @@ for (const [name, width, height] of [["bureau", 1280, 900], ["telephone", 390, 8
     await expect(toggle).toContainText("1 échec");
     await expect(page.locator(".agent-chat-feed").getByText("Je lance d'abord les tests.")).toHaveCount(0);
     await expect(page.locator(".agent-chat-feed").getByText("Corrigé : le total ignore maintenant les lignes vides.")).toBeVisible();
-    // Le dernier tour reste déplié.
+    // The last turn stays unfolded.
     await expect(page.locator(".tool-group")).toHaveCount(1);
-    await page.locator(".agent-chat-layout").screenshot({ path: `.data/captures/affichage-apres-tours-${name}.png` });
+    await page.locator(".agent-chat-layout").screenshot({ path: shotPath(`affichage-apres-tours-${name}.png`) });
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await expect(page.locator(".agent-chat-feed").getByText("Je lance d'abord les tests.")).toBeVisible();
@@ -51,7 +52,7 @@ for (const [name, width, height] of [["bureau", 1280, 900], ["telephone", 390, 8
   });
 }
 
-test("la recherche dans le fil déplie les tours", async ({ page }) => {
+test("searching the thread unfolds the turns", async ({ page }) => {
   await page.addInitScript(({ tools, messages }) => { localStorage.setItem("noyau:lang", "fr"); window.fixtureStatus = "idle"; window.fixtureMessages = messages; window.fixtureExtra = { tools }; }, { tools: turnTools, messages: turnMessages });
   await page.goto("/e2e/agent-conversation-themed.html?theme=noyau");
   await expect(page.locator(".ny-turn-fold")).toHaveCount(1);

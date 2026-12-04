@@ -11,7 +11,7 @@ test("settings show real APK link, unavailable IPA and no fake web biometrics", 
   await expect(page.locator(".mobile-release-row").filter({ hasText: "IPA" }).getByText("Non publiée")).toBeVisible();
   await expect(page.getByRole("button", { name: /IPA indisponible/ })).toHaveCount(0);
   await expect(page.getByText(/signature Apple et une archive Xcode/)).toBeVisible();
-  // Navigateur : pas de faux bouton biométrique natif, mais les clés d'accès, indisponibles sur une adresse IP.
+  // Browser: no fake native biometric button, but passkeys, unavailable on an IP address.
   await expect(page.getByRole("button", { name: "Activer", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Ajouter cet appareil" })).toBeDisabled();
   await expect(page.getByText(/ouvrez Noyau en HTTPS avec son nom de domaine/)).toBeVisible(); expect(errors).toEqual([]);

@@ -3,8 +3,8 @@ import { test, expect } from "@playwright/test";
 import { startIsolatedNoyau } from "./isolated-noyau.mjs";
 import { auditUi } from "./ui-audit.mjs";
 
-// Synchro d'un coffre Obsidian en mode navigateur sur un vrai serveur isolé : le sélecteur de dossier
-// renvoie un dossier de l'OPFS de Chromium, qui offre la même API (createWritable, move, removeEntry).
+// Obsidian vault sync in browser mode on a real isolated server: the folder picker
+// returns a folder of Chromium's OPFS, which offers the same API (createWritable, move, removeEntry).
 const SHOTS = process.env.NOYAU_SHOTS_DIR || ".data/e2e-results";
 let noyau;
 test.describe.configure({ mode: "serial", timeout: 180_000 });
@@ -45,7 +45,7 @@ const seed = (page, files) => page.evaluate(async (entries) => {
   }
 }, files);
 
-// Contenu du coffre : { chemin: texte }, dossiers cachés compris (.trash).
+// Vault contents: { path: text }, hidden folders included (.trash).
 const readVault = (page) => page.evaluate(async () => {
   const out = {};
   const walk = async (dir, prefix) => {
@@ -61,7 +61,7 @@ const readVault = (page) => page.evaluate(async () => {
 
 const dialog = (page) => page.getByRole("dialog", { name: "Importer et exporter" });
 
-test("coffre sur l'ordinateur : liaison, aller-retour, renommage, suppression et conflit", async ({ browser }) => {
+test("vault on the computer: linking, round trip, rename, deletion and conflict", async ({ browser }) => {
   const { context, page } = await open(browser);
   await seed(page, VAULT);
   const { notebook } = await noyau.api(context, "POST", "/api/notes/notebooks", { name: "Coffre perso" });
@@ -78,7 +78,7 @@ test("coffre sur l'ordinateur : liaison, aller-retour, renommage, suppression et
   await expect(vaults.getByRole("list", { name: "Coffres reliés" })).toContainText("Sur un ordinateur");
   await page.screenshot({ path: `${SHOTS}/obsidian-sync-desktop.png` });
 
-  // Notes créées : liens convertis, étiquette inline, pièce jointe reprise.
+  // Notes created: links converted, inline tag, attachment picked up.
   const listed = await noyau.api(context, "GET", `/api/notes?notebook=${notebook.id}`);
   const byTitle = Object.fromEntries(listed.notes.map((note) => [note.title, note]));
   expect(Object.keys(byTitle).sort()).toEqual(["Accueil", "Plan Atlas"]);
@@ -89,7 +89,7 @@ test("coffre sur l'ordinateur : liaison, aller-retour, renommage, suppression et
   expect(plan.folder).toBe("Projets");
   expect(plan.body).toMatch(/\/api\/notes\/files\/[a-f0-9]{32}\//);
 
-  // Noyau → coffre : modification écrite en place, champ inconnu du front matter gardé, lien [[ ]] rétabli.
+  // Noyau → vault: edit written in place, unknown front matter field kept, [[ ]] link restored.
   await noyau.api(context, "PATCH", `/api/notes/${home.id}`, { body: `${home.body}\nAjout depuis Noyau.` });
   // Coffre → Noyau : nouveau fichier.
   await seed(page, { "Idées.md": "Une idée du coffre." });
@@ -98,10 +98,10 @@ test("coffre sur l'ordinateur : liaison, aller-retour, renommage, suppression et
   let files = await readVault(page);
   expect(files["Accueil.md"]).toContain("Ajout depuis Noyau.");
   expect(files["Accueil.md"]).toContain("cssclasses: large");
-  expect(files["Accueil.md"]).toContain("[[Plan Atlas|le plan]]"); // chemin le plus court, comme Obsidian par défaut
+  expect(files["Accueil.md"]).toContain("[[Plan Atlas|le plan]]"); // shortest path, like Obsidian by default
   expect(files["Fichiers/schema.png"]).toBe("PNGDATA");
 
-  // Renommage dans Noyau = renommage du fichier ; suppression = .trash du coffre.
+  // Rename in Noyau = file rename; deletion = vault .trash.
   await noyau.api(context, "PATCH", `/api/notes/${plan.id}`, { title: "Plan Atlas v2" });
   const idea = (await noyau.api(context, "GET", `/api/notes?notebook=${notebook.id}`)).notes.find((note) => note.title === "Idées");
   await noyau.api(context, "DELETE", `/api/notes/${idea.id}`);
@@ -113,7 +113,7 @@ test("coffre sur l'ordinateur : liaison, aller-retour, renommage, suppression et
   expect(files["Idées.md"]).toBeUndefined();
   expect(files[".trash/Idées.md"]).toBe("Une idée du coffre.");
 
-  // Conflit : modifiée des deux côtés.
+  // Conflict: modified on both sides.
   const current = (await noyau.api(context, "GET", `/api/notes/${home.id}`)).note;
   await noyau.api(context, "PATCH", `/api/notes/${home.id}`, { body: `${current.body}\nVersion Noyau.` });
   await seed(page, { "Accueil.md": "# Accueil\n\nVersion coffre.\n" });
@@ -122,18 +122,18 @@ test("coffre sur l'ordinateur : liaison, aller-retour, renommage, suppression et
   files = await readVault(page);
   const copy = Object.keys(files).find((rel) => /^Accueil \(conflit Noyau \d{4}-\d{2}-\d{2}\)\.md$/.test(rel));
   expect(copy).toBeTruthy();
-  // Rien d'écrasé : chaque côté garde sa version, la copie datée porte celle de Noyau.
+  // Nothing overwritten: each side keeps its version, the dated copy carries Noyau's.
   expect(files["Accueil.md"]).toContain("Version coffre.");
   expect(files[copy]).toContain("Version Noyau.");
   expect((await noyau.api(context, "GET", `/api/notes/${home.id}`)).note.body).toContain("Version Noyau.");
 
-  // Ouverture des Notes : synchro automatique sans geste (autorisation déjà accordée).
+  // Opening Notes: automatic sync without a gesture (permission already granted).
   await seed(page, { "Auto.md": "Créée pendant que Noyau était fermé." });
   await page.keyboard.press("Escape");
   await page.reload();
   await expect.poll(async () => (await noyau.api(context, "GET", `/api/notes?notebook=${notebook.id}`)).notes.map((note) => note.title), { timeout: 30_000 }).toContain("Auto");
 
-  // Délier : notes et coffre intacts.
+  // Unlink: notes and vault intact.
   await page.getByRole("button", { name: "Importer et exporter" }).first().click();
   await box.getByRole("tab", { name: "Obsidian" }).click();
   await vaults.getByRole("button", { name: "Délier Coffre" }).click();
@@ -142,7 +142,7 @@ test("coffre sur l'ordinateur : liaison, aller-retour, renommage, suppression et
   await context.close();
 });
 
-test("navigateur sans accès aux dossiers : message clair vers l'import .zip", async ({ browser }) => {
+test("browser without folder access: clear message pointing to the .zip import", async ({ browser }) => {
   const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 }, hasTouch: true });
   await noyau.login(context);
   await context.addInitScript(() => { delete window.showDirectoryPicker; delete Window.prototype.showDirectoryPicker; });
@@ -158,7 +158,7 @@ test("navigateur sans accès aux dossiers : message clair vers l'import .zip", a
   await context.close();
 });
 
-// Ergonomie de la carte « Synchroniser un coffre » : bureau et téléphone, sombre et clair, liaison existante et panneau administrateur ouvert.
+// Ergonomics of the « Synchroniser un coffre » card: desktop and phone, dark and light, existing link and admin panel open.
 for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], [390, "light"]]) test(`audit ${width}px ${theme}`, async ({ browser }) => {
   const phone = width < 760;
   const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width, height: 860 }, hasTouch: phone });

@@ -34,5 +34,5 @@ test("workflows install dependencies without lifecycle scripts, rebuilding only 
 
 test("CI audits both lockfiles", async () => {
   const text = await readFile(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
-  assert.match(text, /run: npm audit --audit-level=high --omit=dev\n\s*- working-directory: desktop\/app\n\s*run: npm audit --audit-level=high --omit=dev/);
+  assert.match(text, /run: npm audit --audit-level=high --omit=dev\n\s*- working-directory: apps\/desktop\/app\n\s*run: npm audit --audit-level=high --omit=dev/);
 });

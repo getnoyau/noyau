@@ -5,8 +5,8 @@ Release key: `noyau-release`, ed25519, fingerprint `SHA256:AHeYuMSl7xmHdPCulSeeU
 | Signed object | Namespace | Checked by |
 |---|---|---|
 | Tag `vX.Y.Z` | `git` | `noyau update` and Administration > Update (`git tag -v` against this folder of the installed version), `install.sh` (key embedded in the script) |
-| `runner/bundle.sig` (SHA-256 of the runner files) | `noyau-runner` | Runners with auto-update on (key pinned in `runner/protocol.mjs`) |
-| `scripts/install.sh.sig`, `scripts/install.sh.sha256` | `file` | Users who check the installer before running it (`site/docs/en/install.md`) |
+| `apps/runner/bundle.sig` (SHA-256 of the runner files) | `noyau-runner` | Runners with auto-update on (key pinned in `apps/runner/protocol.mjs`) |
+| `scripts/install.sh.sig`, `scripts/install.sh.sha256` | `file` | Users who check the installer before running it (`apps/site/docs/en/install.md`) |
 
 An unsigned tag or a tag signed by another key is refused. The keys read are those of the version already installed: a release cannot bring its own keys to get accepted. `*.asc` / `*.gpg` files (OpenPGP public keys) are also accepted for tags.
 
@@ -24,6 +24,6 @@ node scripts/sign-release-tag.mjs tag vX.Y.Z --repo <clone>  # signed annotated 
 ## Rotate the key
 
 1. `ssh-keygen -t ed25519 -C noyau-release -f ~/.ssh/noyau_release_signing_new`.
-2. Add its line to `allowed_signers` (keep the old one), set `RELEASE_SIGNING_KEY` in `runner/protocol.mjs` and `RELEASE_SIGNER` in `scripts/install.sh` to the new key, update the fingerprint here and in `site/docs/en/install.md`.
+2. Add its line to `allowed_signers` (keep the old one), set `RELEASE_SIGNING_KEY` in `apps/runner/protocol.mjs` and `RELEASE_SIGNER` in `scripts/install.sh` to the new key, update the fingerprint here and in `apps/site/docs/en/install.md`.
 3. Release that version signed with the **old** key: installs and runners on the old key accept it and receive the new key.
 4. From the next release, sign with the new key; remove the old line once installs have moved on. If the old key is compromised, remove it at once: existing installs then need `install.sh` again.

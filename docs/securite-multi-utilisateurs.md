@@ -70,7 +70,7 @@ Un nouveau compte n'a aucun des droits suivants. Ils s'ouvrent dans Administrati
 
 ### Preuves automatisées
 
-- `server/security-attack.test.js` lance le vrai serveur isolé. Les essais suivants y sont tous refusés :
+- `apps/server/security-attack.test.js` lance le vrai serveur isolé. Les essais suivants y sont tous refusés :
   - membre B contre A : sessions, chat, fichiers, terminal websocket, saisie et suppression d'agent ;
   - usurpation par `X-Noyau-Profile` et `X-Noyau-Caller` ;
   - jetons d'agent forgés, déplacés ou orphelins ;
@@ -79,11 +79,11 @@ Un nouveau compte n'a aucun des droits suivants. Ils s'ouvrent dans Administrati
   - nouveau compte sans agents, sans yolo, sans terminal, sans coffre et sans Chrome ;
   - droit retiré ou partage retiré, qui coupe l'agent en cours ;
   - cas de la revue indépendante : casse et slash final sur les routes à droits, mémoire d'un autre agent, commande libre et ACP sans droit terminal, reprise d'un agent par `replaceId`, jeton dans l'adresse ou d'un agent archivé, terminal ouvert fermé au retrait du partage.
-- `server/access-routes.test.js` vérifie les refus par famille de routes : projets, agents, fichiers, todo, automatisations, administration, connexion.
+- `apps/server/access-routes.test.js` vérifie les refus par famille de routes : projets, agents, fichiers, todo, automatisations, administration, connexion.
 
 ## Bac à sable des membres (U3, étape 1)
 
-Les agents et terminaux d'un compte non administrateur tournent dans `bwrap` (`server/sandbox.js`), sans root, dès que bwrap est utilisable (espaces de noms utilisateur autorisés). `NOYAU_SANDBOX=0` le coupe, `NOYAU_SANDBOX=1` refuse de démarrer sans lui ; par défaut (`auto`), un avertissement est écrit au démarrage s'il manque.
+Les agents et terminaux d'un compte non administrateur tournent dans `bwrap` (`apps/server/sandbox.js`), sans root, dès que bwrap est utilisable (espaces de noms utilisateur autorisés). `NOYAU_SANDBOX=0` le coupe, `NOYAU_SANDBOX=1` refuse de démarrer sans lui ; par défaut (`auto`), un avertissement est écrit au démarrage s'il manque.
 
 | Élément | Dans le bac à sable |
 |---|---|
@@ -95,7 +95,7 @@ Les agents et terminaux d'un compte non administrateur tournent dans `bwrap` (`s
 | Compte moteur choisi (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`) | écriture, seulement sous les dossiers de comptes de Noyau |
 | `/tmp`, `/run/user/<uid>` | vides : ni socket tmux, ni bus systemd, ni agent SSH |
 | Processus | `--unshare-pid` : ceux de Noyau sont invisibles |
-| Sockets abstraites (écran X11, ICE), signaux | coupées par Landlock (`server/sandbox-scope.py`, noyau Linux 6.12+) : un agent ne peut pas taper dans la session graphique ; avertissement au démarrage si indisponible |
+| Sockets abstraites (écran X11, ICE), signaux | coupées par Landlock (`apps/server/sandbox-scope.py`, noyau Linux 6.12+) : un agent ne peut pas taper dans la session graphique ; avertissement au démarrage si indisponible |
 | API | jeton `NOYAU_AGENT_TOKEN` seulement ; le hook de fin de tour l'utilise pour sa propre session, et le chemin de conversation qu'il donne n'est retenu que sous le dossier de son compte Claude |
 
 Le terminal web passe par `tmux send-keys` : les touches tmux du membre n'ouvrent pas de fenêtre hors du bac à sable.
@@ -104,14 +104,14 @@ Le terminal web passe par `tmux send-keys` : les touches tmux du membre n'ouvren
 
 Le serveur lance lui-même des commandes dans les dossiers de projet : git (état, diff, instantané de chaque tour), aperçu (`npm`, `sh -c`), scripts `noyau.json`, actions de modules. Un `.git/config` (`core.fsmonitor`, `hooksPath`, filtres), un `package.json` ou un `noyau.json` écrit par l'agent d'un membre s'exécuterait sinon hors de bwrap, avec les droits de Noyau.
 
-- `server/host-exec-guard.js`, importé en premier par `index.js`, enveloppe `child_process` (`execFile`, `spawn`, `exec`, variantes synchrones).
+- `apps/server/host-exec-guard.js`, importé en premier par `index.js`, enveloppe `child_process` (`execFile`, `spawn`, `exec`, variantes synchrones).
 - Toute commande dont le dossier (`cwd`, ou `git -C`) est dans une zone qu'un membre contrôle part dans son bac à sable. Ces zones sont : son brouillon, la racine d'un projet qu'il peut écrire, le dossier d'un de ses agents.
 - La zone est montée en écriture, la commande démarre dans le sous-dossier visé, l'environnement est réduit (ni clé, ni jeton, ni `SSH_AUTH_SOCK`), et l'identité git par défaut est `<compte>@noyau.local`.
 - Dans le bac à sable, `gh` et `git push` n'ont pas les identifiants de la machine : ils échouent.
 
 ## Campagne avant la sortie publique (28/11)
 
-`server/security-recette.test.js` attaque le vrai serveur avec un admin (alex), un membre en écriture (sam) et un membre en lecture (kim).
+`apps/server/security-recette.test.js` attaque le vrai serveur avec un admin (alex), un membre en écriture (sam) et un membre en lecture (kim).
 
 | Faille trouvée | Correction |
 |---|---|
@@ -125,7 +125,7 @@ Le serveur lance lui-même des commandes dans les dossiers de projet : git (éta
 | Une révision commençant par `-` devenait une option de `git show` (`--output=` écrivait un fichier sur l'hôte) | Révision refusée si elle commence par `-` |
 | Un membre en lecture seule lançait les scripts `noyau.json` du projet | Lancer et arrêter un script exige l'écriture |
 | Un jeton d'agent changeait le mot de passe ou l'e-mail de son compte (et déconnectait la personne), se créait un jeton API, une clé de passerelle, un code de runner ou une passkey, qui survivaient à sa suppression | Routes d'identité et d'identifiants réservées à une personne connectée (`person-only`) |
-| Écritures par cookie depuis un autre site ou un autre port (CSRF) | `server/csrf.js` : `Sec-Fetch-Site` et `Origin`, 403 `cross-site` |
+| Écritures par cookie depuis un autre site ou un autre port (CSRF) | `apps/server/csrf.js` : `Sec-Fetch-Site` et `Origin`, 403 `cross-site` |
 | `GET /api/auth/invitation` sans limite de débit | Même limite que l'activation |
 | Erreurs système (ENOENT…) renvoyées avec les chemins de la machine | Message générique ; la clé maître est masquée dans toute erreur |
 
@@ -133,7 +133,7 @@ Vérifié sans faille : jetons API (liste blanche par portée, pas de gestion de
 
 ## Deuxième campagne (28/11, `agent/securite-2`)
 
-### DNS rebinding (`server/host-guard.js`)
+### DNS rebinding (`apps/server/host-guard.js`)
 
 Une page externe peut faire pointer son propre nom vers l'IP de Noyau et lire ses réponses comme si elles venaient d'elle. Le navigateur envoie alors ce nom dans `Host`. Noyau ne sert plus que les noms attendus de l'instance ; le reste reçoit 421 (HTTP comme WebSocket).
 
@@ -149,12 +149,12 @@ Une page externe peut faire pointer son propre nom vers l'IP de Noyau et lire se
 
 Aperçus et scripts `noyau.json` avec `{port}` : le serveur de dev écoute un port interne sur `127.0.0.1`, et une passerelle sur le port public vérifie `Host` à chaque requête et à chaque WebSocket avant de relayer.
 
-Limites : un script qui ignore `PORT`/`HOST` et écoute lui-même `0.0.0.0` reste exposé sur son port ; la passerelle écoute `0.0.0.0` ; un nom DNS personnel (reverse proxy, NAS) doit être ajouté par l'admin ; `/api/webhooks/` reste joignable par tout nom (appels de serveurs externes, authentifiés par leur secret). Tests : `server/host-guard.test.js`, `server/project-scripts.test.js`.
+Limites : un script qui ignore `PORT`/`HOST` et écoute lui-même `0.0.0.0` reste exposé sur son port ; la passerelle écoute `0.0.0.0` ; un nom DNS personnel (reverse proxy, NAS) doit être ajouté par l'admin ; `/api/webhooks/` reste joignable par tout nom (appels de serveurs externes, authentifiés par leur secret). Tests : `apps/server/host-guard.test.js`, `apps/server/project-scripts.test.js`.
 
 ### Sans bwrap
 
 - Administration › Utilisateurs affiche l'alerte « Multi-utilisateurs non isolé » avec la commande d'installation.
-- Ouvrir « Agents » ou « Terminal » à un membre non admin (création, modification, réactivation, approbation, rétrogradation d'un admin) est refusé (409 `sandbox-missing`) sans `confirmUnsandboxed: true`. L'interface demande « Activer sans isolation » ; chaque confirmation est inscrite au journal (`user.unsandboxed`). Tests : `server/admin-sandbox.test.js`, `e2e/admin-center.spec.mjs`.
+- Ouvrir « Agents » ou « Terminal » à un membre non admin (création, modification, réactivation, approbation, rétrogradation d'un admin) est refusé (409 `sandbox-missing`) sans `confirmUnsandboxed: true`. L'interface demande « Activer sans isolation » ; chaque confirmation est inscrite au journal (`user.unsandboxed`). Tests : `apps/server/admin-sandbox.test.js`, `e2e/admin-center.spec.mjs`.
 
 ### Sessions et connexion
 
@@ -167,7 +167,7 @@ Dépendances : 8 alertes à 2 moyennes non atteignables (echarts via pptx-previe
 
 ### Charge
 
-`node scripts/load-soak.mjs [--minutes 10]` sur un serveur isolé (dossier temporaire, ports libres) ; version rapide dans `npm test` : `server/load-light.test.js`. Mesure du 28/11, 10 min, 115 cycles (20 connexions, envoi de 20 Mo, 50 WebSocket terminal chacun) :
+`node scripts/load-soak.mjs [--minutes 10]` sur un serveur isolé (dossier temporaire, ports libres) ; version rapide dans `npm test` : `apps/server/load-light.test.js`. Mesure du 28/11, 10 min, 115 cycles (20 connexions, envoi de 20 Mo, 50 WebSocket terminal chacun) :
 
 | Mesure | Résultat |
 |---|---|
@@ -186,10 +186,10 @@ Aucune fuite mesurée. Limites : un envoi est gardé entier en mémoire (500 Mo 
 
 | Faille | Correctif | Preuve |
 |---|---|---|
-| Un membre créait, modifiait ou supprimait les skills globaux et ceux des moteurs (`~/.claude/skills`…), chargés par les agents de tous les comptes. | `server/skills-routes.js` : global en lecture seule, moteurs et comptes Claude réservés au profil principal, cibles de synchronisation masquées. | `server/skills-routes.test.js` |
-| Corbeille et dossiers de skills communs : un membre listait, restaurait ou purgeait les éléments des autres. | Corbeille filtrée sur les portées qu'il peut écrire ; dossiers réservés au profil principal. | `server/skills-routes.test.js` |
-| L'import de skill depuis le chat retombait sur les portées projet, compte, moteur et global, et acceptait un fichier du dossier d'envoi commun. | `server/chat-skill-import.js` : membre limité à l'agent ; fichiers lus dans son propre dossier d'envoi. | `server/chat-skill-import.test.js` |
-| Une notification push sans destinataire partait sur les téléphones de tous les comptes. | `server/push-service.js` : repli sur le profil principal seulement. | `server/push-service.test.js` |
+| Un membre créait, modifiait ou supprimait les skills globaux et ceux des moteurs (`~/.claude/skills`…), chargés par les agents de tous les comptes. | `apps/server/skills-routes.js` : global en lecture seule, moteurs et comptes Claude réservés au profil principal, cibles de synchronisation masquées. | `apps/server/skills-routes.test.js` |
+| Corbeille et dossiers de skills communs : un membre listait, restaurait ou purgeait les éléments des autres. | Corbeille filtrée sur les portées qu'il peut écrire ; dossiers réservés au profil principal. | `apps/server/skills-routes.test.js` |
+| L'import de skill depuis le chat retombait sur les portées projet, compte, moteur et global, et acceptait un fichier du dossier d'envoi commun. | `apps/server/chat-skill-import.js` : membre limité à l'agent ; fichiers lus dans son propre dossier d'envoi. | `apps/server/chat-skill-import.test.js` |
+| Une notification push sans destinataire partait sur les téléphones de tous les comptes. | `apps/server/push-service.js` : repli sur le profil principal seulement. | `apps/server/push-service.test.js` |
 | `/api/sessions/suggest-description` donnait le nom d'un projet non visible. | Nom transmis seulement si le projet est visible. | Relecture |
 
 Routes relues sans faille : changements Git et retour arrière (`sessionOwned`), corbeille de fichiers et suivi (écriture exigée hors GET), Coffre (propriétaire du projet), création d'agent et d'équipe (projet en écriture, dossier autorisé, appelant du même compte), flux voix et WebSocket (filtrés par compte), Obsidian (racines admin), import d'outils (admin).

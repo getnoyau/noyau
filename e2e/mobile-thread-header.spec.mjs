@@ -1,27 +1,32 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { waitForAnimations } from "./helpers/settle.mjs";
+import { shotPath } from "./helpers/shots.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
 
-// Fil sur téléphone : la ligne d'outils tient à 375 px, Envoyer n'est jamais recouvert, changement d'agent et Fichiers en haut.
+// Thread on phone: the tool row fits at 375 px, Envoyer is never covered, agent switch and Fichiers at the top.
 test.use({ serviceWorkers: "block", locale: "fr-FR", viewport: { width: 375, height: 760 }, hasTouch: true, isMobile: true });
 
 const shots = process.env.MOBILE_CAPTURE;
 
-test("fil téléphone : zone de saisie sans débordement, actions rapides en haut", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("noyau:demo", "1"));
+test("phone thread: input area without overflow, quick actions at the top", async ({ page }) => {
+  await seedStorage(page, { lang: null, demo: true });
   await page.goto("/?demo=1&session=demo-atlas-checkout");
   const actions = page.locator(".terminal-page .agent-chat-actions");
   await expect(actions).toBeVisible();
-  const send = actions.locator(".agent-chat-send");
+  // While the agent works and the field is empty, a round Stop takes Send's place.
+  const send = actions.locator(":is(.agent-chat-send, .agent-chat-stop-round):visible").first();
   const fits = async () => {
     const box = await actions.boundingBox();
     const sendBox = await send.boundingBox();
     expect(await actions.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     expect(sendBox.x + sendBox.width).toBeLessThanOrEqual(box.x + box.width + 1);
     expect(sendBox.x + sendBox.width).toBeLessThanOrEqual(375);
-    // Aucun autre bouton ne passe sous Envoyer.
+    // No other button goes under Envoyer.
     const overlaps = await actions.evaluate((el) => {
-      const s = el.querySelector(".agent-chat-send").getBoundingClientRect();
-      return [...el.querySelectorAll("button, label")].filter((b) => b.offsetParent && !b.classList.contains("agent-chat-send")).filter((b) => { const r = b.getBoundingClientRect(); return r.right > s.left + 1 && r.left < s.right - 1 && r.bottom > s.top + 1 && r.top < s.bottom - 1; }).length;
+      const end = [...el.querySelectorAll(".agent-chat-send, .agent-chat-stop-round")].find((b) => b.offsetParent);
+      const s = end.getBoundingClientRect();
+      return [...el.querySelectorAll("button, label")].filter((b) => b.offsetParent && b !== end).filter((b) => { const r = b.getBoundingClientRect(); return r.right > s.left + 1 && r.left < s.right - 1 && r.bottom > s.top + 1 && r.top < s.bottom - 1; }).length;
     });
     expect(overlaps).toBe(0);
     for (const item of await actions.locator("button:visible, label:visible").all()) {
@@ -30,12 +35,12 @@ test("fil téléphone : zone de saisie sans débordement, actions rapides en hau
       expect(b.x + b.width).toBeLessThanOrEqual(375);
     }
   };
-  // Au repos le composeur tient sur une ligne : la rangée d'actions se fond dans le formulaire.
+  // At rest the composer fits on one line: the action row blends into the form.
   const form = page.locator(".terminal-page .agent-chat-compose");
   await expect(form).toHaveClass(/\bidle\b/);
   const formBox = await form.boundingBox(); const restSend = await send.boundingBox();
   expect(restSend.x + restSend.width).toBeLessThanOrEqual(Math.min(375, formBox.x + formBox.width) + 1);
-  if (shots) await page.screenshot({ path: `${shots}/fil-375-repos.png` });
+  if (shots) await page.screenshot({ path: shotPath(`fil-375-repos.png`, shots) });
   await page.getByRole("textbox", { name: "Message à l’agent" }).tap();
   await expect(form).not.toHaveClass(/\bidle\b/);
   await fits();
@@ -44,8 +49,8 @@ test("fil téléphone : zone de saisie sans débordement, actions rapides en hau
   await page.getByRole("button", { name: "Plus d’outils" }).click();
   await expect(page.locator(".agent-chat-tools-panel.open").getByRole("button", { name: "Plan d'abord" })).toBeVisible();
   const sheet = page.locator(".agent-chat-tools-panel.open");
-  await page.waitForTimeout(400);
-  if (shots) await page.screenshot({ path: `${shots}/fil-375-outils.png` });
+  await waitForAnimations(page);
+  if (shots) await page.screenshot({ path: shotPath(`fil-375-outils.png`, shots) });
   const sb = await sheet.boundingBox();
   expect(sb.y + sb.height).toBeLessThanOrEqual(761);
   expect(sb.width).toBeGreaterThanOrEqual(370);
@@ -56,7 +61,10 @@ test("fil téléphone : zone de saisie sans débordement, actions rapides en hau
   await page.getByRole("button", { name: "Fermer les outils" }).click({ position: { x: 20, y: 20 } });
   await expect(page.locator(".agent-chat-tools-panel.open")).toHaveCount(0);
 
-  await expect(page.locator(".terminal-page").getByRole("button", { name: "Fichiers du projet", exact: true })).toBeVisible();
+  // Phone header keeps back, terminal and "•••"; files and agent switch are tiles of the sheet.
+  await page.getByRole("button", { name: "Actions du fil" }).click();
+  await expect(page.getByRole("dialog", { name: "Actions du fil" }).getByRole("button", { name: "Fichiers du projet", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
   const switcher = page.locator(".terminal-page .terminal-agent-switcher");
   if (await switcher.count()) {
     await expect(switcher).toBeVisible();
@@ -65,17 +73,19 @@ test("fil téléphone : zone de saisie sans débordement, actions rapides en hau
     await other.click();
     await expect(page.locator(".terminal-identity strong")).toContainText(name);
   }
-  await page.getByRole("button", { name: "Changer d’agent" }).click();
+  await page.getByRole("button", { name: "Actions du fil" }).click();
+  await page.getByRole("dialog", { name: "Actions du fil" }).getByRole("button", { name: "Changer d’agent" }).click();
   await expect(page.locator(".ny-m-search input")).toBeFocused();
-  if (shots) await page.screenshot({ path: `${shots}/fil-375-recherche-agent.png` });
-  // « Annuler » ramène à la conversation ouverte.
+  if (shots) await page.screenshot({ path: shotPath(`fil-375-recherche-agent.png`, shots) });
+  // « Annuler » returns to the open conversation.
   await page.locator(".ny-m-search-cancel").click();
   await expect(page.locator(".ny-m-threads")).toHaveCount(0);
   await expect(page.locator(".terminal-page .agent-chat-actions")).toBeVisible();
-  await page.locator(".terminal-page").getByRole("button", { name: "Fichiers du projet", exact: true }).click();
+  await page.getByRole("button", { name: "Actions du fil" }).click();
+  await page.getByRole("dialog", { name: "Actions du fil" }).getByRole("button", { name: "Fichiers du projet", exact: true }).click();
   await expect(page.locator(".agent-project-files-modal")).toBeVisible();
 
-  // Recherche dans la conversation : « Annuler » visible au doigt et referme la barre.
+  // Search in the conversation: « Annuler » is touchable and closes the bar.
   await page.keyboard.press("Escape");
   await page.goto("/?demo=1&session=demo-atlas-checkout");
   await page.getByRole("button", { name: "Rechercher dans la conversation" }).first().click();
@@ -86,7 +96,7 @@ test("fil téléphone : zone de saisie sans débordement, actions rapides en hau
   await cancel.click();
   await expect(page.locator(".thread-find")).toHaveCount(0);
 
-  // Vue terminal : un bouton en haut ramène à la conversation sans passer par « … ».
+  // Terminal view: a button at the top returns to the conversation without going through « … ».
   await page.getByRole("button", { name: "Actions du fil" }).click();
   await page.getByRole("dialog", { name: "Actions du fil" }).getByRole("button", { name: "Afficher le terminal" }).click();
   await expect(page.locator(".terminal-page.conversation-mode")).toHaveCount(0);

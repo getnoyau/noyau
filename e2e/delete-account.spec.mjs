@@ -2,7 +2,7 @@
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 
-// Réglages > Mon compte : « Supprimer mon compte » (App Store 5.1.1(v)), en démo, bureau et téléphone, thème sombre et clair.
+// Réglages > Mon compte: « Supprimer mon compte » (App Store 5.1.1(v)), in demo, desktop and phone, dark and light theme.
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
 test.setTimeout(90_000);
 
@@ -13,7 +13,7 @@ const prepare = (page, theme, lang) => page.addInitScript(([value, language]) =>
 }, [theme, lang]);
 
 for (const [width, theme, lang] of [[1280, "noyau", "fr"], [1280, "light", "fr"], [390, "light", "fr"], [390, "noyau", "en"]]) {
-  test(`${width} px, ${theme}, ${lang} : ligne, confirmation, retour à la connexion`, async ({ browser }) => {
+  test(`${width} px, ${theme}, ${lang}: row, confirmation, back to sign-in`, async ({ browser }) => {
     const phone = width < 720;
     const context = await browser.newContext({ viewport: { width, height: phone ? 844 : 900 }, isMobile: phone, hasTouch: phone, locale: lang === "en" ? "en-US" : "fr-FR", serviceWorkers: "block" });
     const page = await context.newPage();

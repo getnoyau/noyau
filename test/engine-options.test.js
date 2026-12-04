@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { composeModel, currentSelection, defaultModelEntry, parseAntigravityModels, parseCodexModels, transcriptModel } from "../server/engine-catalog.js";
-import { compareVersions, EngineUpdates, parseVersion, processStartMs } from "../server/engine-updates.js";
-import { launchPlan } from "../server/agent-restrictions.js";
+import { composeModel, currentSelection, defaultModelEntry, parseAntigravityModels, parseCodexModels, transcriptModel } from "../apps/server/engine-catalog.js";
+import { compareVersions, EngineUpdates, parseVersion, processStartMs } from "../apps/server/engine-updates.js";
+import { launchPlan } from "../apps/server/agent-restrictions.js";
 
 test("groups Antigravity models by effort encoded in their id", () => {
   const models = parseAntigravityModels("Fetching available models...\ngemini-4-argon-high\tGemini 4 Argon (High)\ngemini-4-argon-low\tGemini 4 Argon (Low)\ngemini-4-argon-medium\tGemini 4 Argon (Medium)\ngpt-oss-120b-medium\tGPT-OSS 120B (Medium)\n");
@@ -71,11 +71,11 @@ test("Codex models carry their characteristics", () => {
   const [model] = parseCodexModels(JSON.stringify({ models: [{ slug: "gpt-5.6-luna", visibility: "list", description: "Older fast and efficient model.", context_window: 272000 }] }));
   assert.equal(model.cost, 1);
   assert.equal(model.contextTokens, 272000);
-  assert.match(model.note, /économique.*ancienne génération/);
+  assert.match(model.note, /economical.*previous generation/);
 });
 
 test("Claude model list follows the installed CLI catalog", async () => {
-  const { claudeModelsFrom, currentSelection } = await import("../server/engine-catalog.js");
+  const { claudeModelsFrom, currentSelection } = await import("../apps/server/engine-catalog.js");
   const models = claudeModelsFrom("claude-fable-5-1\"x claude-fable-5-2\" claude-opus-4-20250514\" claude-opus-5-5\"");
   assert.deepEqual(models.slice(0, 2).map((m) => [m.id, m.label]), [["claude-fable-5-2", "Fable 5.2"], ["claude-opus-5-5", "Opus 5.5"]]);
   assert.equal(currentSelection(models, { model: "fable" }, "claude", {}).label, "Fable 5.2");

@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { waitForAnimations } from "./helpers/settle.mjs";
 import { test, expect } from "@playwright/test";
+import { seedStorage } from "./helpers/storage.mjs";
 
-// Organisation des fils en mode démonstration ; THREADS_CAPTURE=<dossier> enregistre aussi les captures.
+// Thread organization in demo mode; THREADS_CAPTURE=<folder> also saves screenshots.
 const dir = process.env.THREADS_CAPTURE;
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
 
 async function openDemo(page, { theme = "noyau", width = 1440, height = 900 } = {}) {
   await page.setViewportSize({ width, height });
-  await page.addInitScript((value) => { localStorage.setItem("noyau:theme", value); localStorage.setItem("noyau:demo", "1"); }, theme);
+  await seedStorage(page, { lang: null, theme, demo: true });
   await page.goto("/");
   await expect(page.locator(".content")).toBeVisible();
   if (width >= 800) await expect(page.locator(".ny-sidebar")).toBeVisible();
@@ -41,40 +43,43 @@ test("lanes, menu, settle with undo, snooze presets", async ({ page }) => {
 });
 
 test.describe("captures", () => {
-  test.skip(!dir, "captures seulement sur demande");
+  test.skip(!dir, "captures only on demand");
   for (const [label, width, height] of [["bureau", 1440, 900], ["telephone", 390, 844]]) {
     for (const theme of ["noyau", "moving-castle"]) test(`fils ${label} ${theme}`, async ({ page }) => {
       const phone = width < 800;
       await openDemo(page, { theme, width, height });
       const shot = (name) => page.screenshot({ path: `${dir}/fils-${label}-${theme}-${name}.png` });
-      // Téléphone : la liste est l'écran « Fils » du dock ; appui long = menu contextuel.
+      // Phone: the list is the dock "Fils" screen; long press = context menu.
       const list = phone ? page.locator(".ny-m-threads") : page.locator(".ny-sidebar");
-      if (phone) { await page.locator('.workspace-dock button[aria-label^="Agents"]').click(); await page.waitForTimeout(400); }
-      else { await list.locator('[data-thread-lane="settled"] > summary').click(); await page.waitForTimeout(300); }
+      if (phone) {
+        await page.locator('.workspace-dock button[aria-label^="Agents"]').click();
+      } else {
+        await list.locator('[data-thread-lane="settled"] > summary').click();
+      }
+      await waitForAnimations(page);
       await shot("barre");
       await list.locator('[data-thread-id="demo-helix-ingest"]').last().click({ button: "right" });
       await page.locator(".ny-thread-menu").getByRole("menuitem", { name: /Mettre en pause/ }).click();
-      await page.waitForTimeout(250);
+      await waitForAnimations(page);
       await shot("menu");
       await page.locator(".ny-thread-menu").getByRole("menuitem", { name: /^Régler/ }).click();
-      await page.waitForTimeout(250);
+      await waitForAnimations(page);
       await shot("annuler");
       await page.keyboard.press("Control+Alt+n");
-      await page.waitForTimeout(400);
+      await waitForAnimations(page);
       await shot("nouveau");
       await page.keyboard.press("Escape");
       await page.goto("/?view=settings&section=fils");
-      await page.waitForTimeout(600);
       await page.locator("#reglages-fils").scrollIntoViewIfNeeded();
       await shot("reglages");
     });
   }
 });
 
-test("an opened agent that keeps working stays in Récents, without a duplicate under Au travail", async ({ page }) => {
+test("an opened agent that keeps working is listed once in the sidebar", async ({ page }) => {
   await openDemo(page);
   const sidebar = page.locator(".ny-sidebar");
   await sidebar.locator('[data-thread-id="demo-orbit-billing"]').first().click();
-  await expect(sidebar.locator('[data-thread-lane="recent"] [data-thread-id="demo-orbit-billing"]')).toHaveCount(1);
-  await expect(sidebar.locator('[data-thread-lane="working"] [data-thread-id="demo-orbit-billing"]')).toHaveCount(0);
+  await expect(sidebar.locator('[data-thread-id="demo-orbit-billing"]')).toHaveCount(1);
+  await expect(sidebar.locator('[data-thread-lane="recent"]')).toHaveCount(0);
 });

@@ -82,7 +82,7 @@ Synchro automatique toutes les heures (vérification toutes les 5 minutes), dés
 
 ## Obsidian : synchro bidirectionnelle d'un coffre
 
-Un coffre est relié à un carnet Noyau (un carnet par coffre). Moteur commun : `server/obsidian-sync.js` (`planVaultSync`), routes `/api/notes-sync/obsidian/*`, données dans `.data/obsidian-sync.json`. L'import ponctuel (dossier ou zip, onglet Obsidian) reste disponible.
+Un coffre est relié à un carnet Noyau (un carnet par coffre). Moteur commun : `apps/server/obsidian-plan.js` (`planVaultSync`), service `apps/server/obsidian-sync.js`, routes `/api/notes-sync/obsidian/*`, données dans `.data/obsidian-sync.json`. L'import ponctuel (dossier ou zip, onglet Obsidian) reste disponible.
 
 | Mode | Qui | Déclenchement |
 | --- | --- | --- |

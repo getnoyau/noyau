@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { seedStorage } from "./helpers/storage.mjs";
 
 const calls = (page) => page.evaluate(() => window.apiCalls);
 const item = (page, title) => page.locator(".nyn-item", { has: page.locator(".nyn-item-top b", { hasText: title }) });
 const dialog = (page) => page.getByRole("dialog", { name: "Importer et exporter" });
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => { localStorage.setItem("noyau:lang", "fr"); localStorage.removeItem("noyau:notes-mode"); });
+  await seedStorage(page, { remove: ["noyau:notes-mode"] });
   await page.setViewportSize({ width: 1440, height: 900 });
 });
 
@@ -69,7 +70,7 @@ test("OneNote: configure the app, connect, link a section, sync and toggle optio
   await box.getByRole("button", { name: "Se connecter à Microsoft" }).click();
   await expect.poll(() => page.evaluate(() => window.oneNoteConnect)).toBe(true);
 
-  // Retour de Microsoft : la page revient avec ?onenote=connected et rouvre l'onglet.
+  // Back from Microsoft: the page returns with ?onenote=connected and reopens the tab.
   await page.goto("/e2e/notes.html?onenote=connected");
   await expect(box.getByRole("tab", { name: "OneNote" })).toHaveAttribute("aria-selected", "true");
   expect(new URL(page.url()).search).toBe("");
@@ -130,13 +131,13 @@ test("imported images and attachments render in the preview, open in a lightbox,
   await item(page, "Croquis Orbit").click();
   await page.getByRole("tab", { name: "Aperçu" }).click();
   const preview = page.locator(".nyn-markdown");
-  // La vraie balise <img>, pas l'emplacement de chargement qui porte le même nom (role="img").
+  // The real <img> tag, not the loading placeholder that has the same name (role="img").
   const image = preview.locator('img[alt="Maquette Orbit"]');
   await expect(image).toBeVisible();
   await expect.poll(() => image.evaluate((node) => node.naturalWidth)).toBeGreaterThan(0);
   await expect(preview.getByText("Image indisponible · Ancien schéma")).toBeVisible();
   await expect(preview.getByRole("button", { name: /Devis Orbit\.pdf/ })).toBeVisible();
-  // L'éditeur visuel affiche déjà ces images : on vérifie l'ensemble des fichiers lus, pas leur nombre.
+  // The visual editor already shows these images: we check the set of files read, not their count.
   expect([...new Set(requested.map((entry) => entry.path))].sort()).toEqual([`/api/notes/files/${"a".repeat(32)}/maquette.png`, `/api/notes/files/${"c".repeat(32)}/schema.png`]);
 
   await preview.getByRole("button", { name: "Agrandir l'image" }).click();

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loginNavigation } from "../src/login-navigation.js";
+import { loginNavigation } from "../apps/web/src/login-navigation.js";
 
 test("ordinary password login clears stale Budget view, preserving profile and touch mode", () => {
   assert.deepEqual(loginNavigation("?view=finances&touch=1&profile=owner"), { explicit: false, search: "touch=1&profile=owner" });

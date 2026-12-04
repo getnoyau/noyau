@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
 
-test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr")); });
+test.beforeEach(async ({ page }) => {
+  await seedStorage(page);
+});
 
 test("engine accounts: add a Gemini CLI account, guided sign-in, manual plan badge, move an agent", async ({ page }) => {
   await page.goto("/e2e/engine-accounts.html");

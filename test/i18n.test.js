@@ -4,26 +4,37 @@ import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import test from "node:test";
 import { promisify } from "node:util";
-import { LANGUAGES, detectLanguage, isSingular } from "../src/i18n.js";
+import { LANGUAGES, detectLanguage, isSingular, tr } from "../apps/web/src/i18n.js";
 
-const table = async (lang) => JSON.parse(await fs.readFile(new URL(`../src/locales/${lang}.json`, import.meta.url), "utf8"));
+const table = async (lang) => JSON.parse(await fs.readFile(new URL(`../apps/web/src/locales/${lang}.json`, import.meta.url), "utf8"));
 
-test("every tr() text has an English, Spanish and German translation", async () => {
+test("every tr() key exists in English, French, Spanish and German", async () => {
   const { stdout } = await promisify(execFile)(process.execPath, ["scripts/i18n-check.mjs"]).catch((error) => error);
   assert.equal(stdout.trim(), "");
 });
 
-test("translations never invent placeholders", async () => {
-  for (const lang of ["en", "es", "de"]) {
+test("translations use only the placeholders of the English text", async () => {
+  const en = await table("en");
+  for (const lang of ["fr", "es", "de"]) {
     for (const [key, value] of Object.entries(await table(lang))) {
-      for (const placeholder of value.match(/\{\d+\}/g) || []) assert.ok(key.includes(placeholder), `${lang}: ${key} -> ${value}`);
+      for (const placeholder of value.match(/\{\w+\}/g) || []) assert.ok(en[key].includes(placeholder), `${lang}: ${key} -> ${value}`);
     }
   }
 });
 
-test("Spanish and German tables cover exactly the English keys", async () => {
+test("French, Spanish and German tables carry exactly the English keys", async () => {
   const en = Object.keys(await table("en")).sort();
-  for (const lang of ["es", "de"]) assert.deepEqual(Object.keys(await table(lang)).sort(), en, lang);
+  for (const lang of ["fr", "es", "de"]) assert.deepEqual(Object.keys(await table(lang)).sort(), en, lang);
+});
+
+test("tr: French table under Node, English text from the server, then the key itself", async () => {
+  const [en, fr] = [await table("en"), await table("fr")];
+  assert.equal(tr("app.startingBoot"), fr["app.startingBoot"]);
+  assert.equal(tr(en["api.agentNotFound"]), fr["api.agentNotFound"]);
+  assert.equal(tr("api.agentNotFound"), fr["api.agentNotFound"]);
+  assert.equal(tr("Not a known key"), "Not a known key");
+  assert.equal(tr("Missing {0}", "x"), "Missing x");
+  assert.equal(tr("Hello {name}, {0}", { name: "Ada" }), "Hello Ada, {0}");
 });
 
 test("four languages under their native names", () => {

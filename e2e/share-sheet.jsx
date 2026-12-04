@@ -2,9 +2,9 @@
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./theme-fixture.js";
-import { ShareSheet } from "../src/share-sheet.jsx";
-import { EngineLogo } from "../src/engine-logo.jsx";
-import { normalizeShare } from "../src/share-intake.js";
+import { ShareSheet } from "../apps/web/src/share-sheet.jsx";
+import { EngineLogo } from "../apps/web/src/engine-logo.jsx";
+import { normalizeShare } from "../apps/web/src/share-intake.js";
 
 // ?case=files|empty|long|toobig|link|fail
 const params = new URLSearchParams(location.search);

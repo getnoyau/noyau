@@ -6,7 +6,7 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
-import { projectServers, stopProjectServers } from "../server/project-servers.js";
+import { projectServers, stopProjectServers } from "../apps/server/project-servers.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = process.env.NOYAU_DATA_DIR || path.resolve(here, "../.data");
@@ -20,9 +20,9 @@ const aliases = await fs.readFile(path.join(dataDir, "project-servers.json"), "u
 const alias = aliases[project] || {};
 stopUnit ||= alias.stopUnit || null;
 const root = path.resolve(workspace, alias.dir || project);
-if (path.dirname(root) !== path.resolve(workspace)) throw new Error("Dossier de projet invalide.");
+if (path.dirname(root) !== path.resolve(workspace)) throw new Error("Invalid project directory.");
 if (stopUnit && action === "stop") {
-  if (!/^[\w@.-]+\.service$/.test(stopUnit)) throw new Error("Unité systemd invalide.");
+  if (!/^[\w@.-]+\.service$/.test(stopUnit)) throw new Error("Invalid systemd unit.");
   await promisify(execFile)("systemctl", ["--user", "stop", stopUnit], { timeout: 20000 });
 }
 const result = await (action === "stop" ? stopProjectServers(root) : projectServers(root));

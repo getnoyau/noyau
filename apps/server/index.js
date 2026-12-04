@@ -1,0 +1,2829 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import "./threadpool.js";
+import { setHostExecPolicy } from "./host-exec-guard.js";
+import { httpErrorStatus, logHttpError, publicErrorMessage } from "./http-error.js";
+import { errorKeys } from "./error-keys.js";
+import { NotQuestionsStore } from "./not-questions.js";
+import { PromptTriage } from "./todos/prompt-triage.js";
+import { ensureLocalTls, refreshLocalTls } from "./local-tls.js";
+import { DevicePresence } from "./device-presence.js";
+import { geminiPrivacySettings } from "./engine-privacy.js";
+import crypto from "node:crypto";
+import fs from "node:fs/promises";
+import { existsSync, mkdirSync, realpathSync } from "node:fs";
+import http from "node:http";
+import https from "node:https";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import express from "express";
+import multer from "multer";
+import { SessionStore, flushAllStores } from "./session-store.js";
+import { SessionsStore } from "./conversation-history.js";
+import { BackgroundTasks, ClientErrorLog, HOURLY, HealthMonitor, TMUX_GONE, logEvent, logSwallowed, recordCrash, requestIdMiddleware, swallow } from "./observability.js";
+import { InputGate } from "./input-gate.js";
+import { resolveModules, migratedModules, applyModuleRoles } from "./app-modules.js";
+import { LoginAttempts } from "./login-attempts.js";
+import { PluginService } from "./plugins/service.js";
+import { legacyPluginRoutes, pluginDeviceRoutes, pluginFrameRoute, pluginReturnRoutes, pluginRoutes } from "./plugins/routes.js";
+import { agentsStatus, remoteStatus, reachableLanAddresses, systemStatus, findBinary } from "./setup-status.js";
+import { registerEngineInstallRoutes } from "./engine-install.js";
+import { migrateListenHost, readServerConfig, resolveServerConfig } from "./server-config.js";
+import { registerServerConfigRoutes } from "./server-config-routes.js";
+import { createHostPolicy, hostName, loopbackPort, refuseHttp, gateHosts, startHostGate } from "./host-guard.js";
+import { listenState, registerExposureProbe, registerExposureRoutes } from "./exposure-routes.js";
+import { NoyauHome } from "./noyau-home.js";
+import { registerNoyauHomeRoutes, relayedRequestMiddleware } from "./noyau-home-routes.js";
+import { ensureInstanceId, phoneUrl as exposurePhoneUrl } from "./exposure.js";
+import { WifiPairing } from "./wifi-pairing.js";
+import { isPrivateLanAddress, registerWifiPairingPublicRoutes, registerWifiPairingRoutes } from "./wifi-pairing-routes.js";
+import { WifiDiscovery } from "./wifi-discovery.js";
+import { CredentialMirror } from "./credential-mirror.js";
+import { BrokerKeyStore, CredentialBroker } from "./credential-broker.js";
+import { accessOverrides, instanceAccess, memberAccess, migrateMemberAccess, setMemberAccess, subscriptionShared } from "./member-engine-access.js";
+import { bwrapAvailable, memberCredentials, referencedFiles, sandboxCommand, SCOPE_SCRIPT, scopePrefix, seedCommand, sharedCredentialEngine, sharedCredentialConfigDirectory } from "./sandbox.js";
+import { configureProjectExec, projectExecFile } from "./project-exec.js";
+import { migrateTrustedProjects, probeBwrap } from "./project-sandbox.js";
+import { resolveAgentUser } from "./agent-user.js";
+import { shareOwnFiles } from "./agent-runner.mjs";
+import { TmuxController, validSessionId } from "./tmux.js";
+import { PushService } from "./push-service.js";
+import { UsageService, refreshExpiredQuota } from "./usage.js";
+import { ProjectLogoService } from "./project-logo.js";
+import { ProjectImages } from "./projects/project-images.js";
+import { ProjectFileAccess } from "./projects/project-file-access.js";
+import { PROJECT_PATTERN } from "./projects/project-id.js";
+import { assistantIcon, assistantLabel } from "./sessions/assistants.js";
+import { SessionHandover } from "./sessions/session-handover.js";
+import { SVG_SANDBOX } from "./http/headers.js";
+import { sendStoredFile } from "./http/send-stored-file.js";
+import { projectFileDownload } from "./routes/project-file-download.js";
+import { ProjectFilesService } from "./project-files-service.js";
+import { FileSortService } from "./file-sort-service.js";
+import { agentNotificationTitle, PromptWatcher } from "./prompt-watcher.js";
+import { agentAlertTitle } from "../../packages/shared/agent-alerts.js";
+import { loadUiSigningKey, uiBundleRoutes } from "./ui-bundle-routes.js";
+import { HandoverService } from "./handover.js";
+import { SessionReaper } from "./session-reaper.js";
+import { AgentArchiveService } from "./agent-archive-service.js";
+import { BoardService, TASK_MODES } from "./board-service.js";
+import { TaskLifecycle, gitTurnChanges } from "./task-lifecycle.js";
+import { TrackingService, MAX_REPORT_BYTES } from "./tracking-service.js";
+import { TodoSeenService } from "./todo-seen-service.js";
+import { VoiceService } from "./voice-service.js";
+import { LocalLlm } from "./local-llm.js";
+import { reapTmuxClients, TerminalRegistry } from "./process-reaper.js";
+import { TodoTriage } from "./todo-triage.js";
+import { AntigravityQuotaService, parseAntigravityUsage } from "./antigravity-quota.js";
+import { ClaudeQuotaService } from "./claude-quota.js";
+import { ClaudeAccountQuotas } from "./claude-account-quotas.js";
+import { Subscriptions } from "./quota-switch.js";
+import { subscriptionKey } from "../../packages/shared/quota-fallback.js";
+import { ClaudeAccounts } from "./claude-accounts.js";
+import { CodexQuotaService } from "./codex-quota.js";
+import { optimizeCommand } from "./context-advice.js";
+import { ContextAudit } from "./context-audit.js";
+import { ModuleService } from "./module-service.js";
+import { KnowledgeService } from "./knowledge-service.js";
+import { agentStatus, paneAgentState } from "./agent-status.js";
+import { newestBinary } from "./command-path.js";
+import { TodoService } from "./todo-service.js";
+import { TextCorrector } from "./text-corrector.js";
+import { ProfileService } from "./profile-service.js";
+import { ProfileAvatarService } from "./profile-avatar.js";
+import { AdminAudit } from "./admin-audit.js";
+import { adminRoutes } from "./admin-routes.js";
+import { toolImportRoutes } from "./tool-import-routes.js";
+import { listShares, listNoteShares, withoutUser } from "./admin-shares.js";
+import { cachedSizes } from "./disk-usage.js";
+import { Invitations } from "./invitations.js";
+import { ProfileActivity } from "./profile-activity.js";
+import { isShared, normalizeSharing } from "./access-control.js";
+import { newGrants, sharingAsShare, shareNotice } from "./share-notify.js";
+import { createProjectAccess } from "./project-access.js";
+import { accessError } from "./todo-access.js";
+import { QuotaNotifier } from "./quota-notifier.js";
+import { CodexCapacityRetry } from "./codex-capacity-retry.js";
+import { ClaudeDesignTool } from "./claude-design-tool.js";
+import { canonicalPath, insidePath, realInside } from "./real-path.js";
+import { AgentCommunicationService, resolveProjectId } from "./agent-tools.js";
+import platform from "./platform/index.js";
+import { VaultService } from "./vault.js";
+import { PlaybookService } from "./playbooks.js";
+import { agentPlaybookRoutes, playbookRoutes } from "./playbook-routes.js";
+import { ReviewService } from "./reviews.js";
+import { agentReviewRoutes, reviewRoutes } from "./review-routes.js";
+import { AiWorkers } from "./ai-workers.js";
+import { initializeAgentIdentities } from "./agent-identity.js";
+import { AgentMemoryService } from "./agent-memory.js";
+import { ProjectChatService, projectChatSystemPrompt } from "./project-chat.js";
+import { legacyGroceriesRoutes } from "./legacy-groceries-routes.js";
+import { NativeWebSocketTickets } from "./native-websocket.js";
+import { SAFE_METHODS, crossSiteWrite } from "./csrf.js";
+import { redirectTarget } from "./session-exposure.js";
+import { NativePushService, NotificationGateway } from "./native-push-service.js";
+import { BackgroundAlertService } from "./background-alerts.js";
+import { staticCacheHeaders } from "./static-cache.js";
+import { compressJson, precompressedStatic } from "./http-compression.js";
+import { BiometricAuthService, biometricSessionRoutes } from "./biometric-auth.js";
+import { PasskeyService, passkeyManageRoutes, passkeySessionRoutes, relyingParty } from "./passkey-auth.js";
+import { UpdateChecker } from "./update-check.js";
+import { updateRoutes } from "./update-routes.js";
+import { ApiTokenService } from "./api-tokens.js";
+import { createPluginApiTokens, pluginLoopbackHeaders } from "./plugins/api-token.js";
+import { createGateway } from "./gateway-routes.js";
+import { createMcpService, mcpRoute } from "./mcp-server.js";
+import { ThreadService } from "./threads.js";
+import { threadRoutes } from "./thread-routes.js";
+import { AutomationService, automationSecretKey } from "./automations.js";
+import { automationRoutes, webhookReceiver } from "./automation-routes.js";
+import { WorkflowEngine } from "./workflows.js";
+import { registerWorkflowRoutes } from "./workflow-routes.js";
+import { registerCopilotRoutes } from "./copilot-routes.js";
+import { NotesService } from "./notes.js";
+import { notesRoutes } from "./notes-routes.js";
+import { noteFileRoutes, noteSyncRoutes, oneNoteCallback } from "./note-sync-routes.js";
+import { NoteFiles } from "./note-files.js";
+import { CALLBACK_PATH as ONENOTE_CALLBACK, OneNoteSync, oneNoteSecretKey } from "./onenote.js";
+import { ObsidianSync } from "./obsidian-sync.js";
+import { RemindersService } from "./reminders.js";
+import { remindersRoutes } from "./reminders-routes.js";
+import { aiWorkerRoutes } from "./routes/ai-workers.js";
+import { storageRoutes } from "./routes/storage.js";
+import { powerRoutes } from "./routes/power.js";
+import { voiceRoutes } from "./routes/voice.js";
+import { mapRoutes } from "./routes/map.js";
+import { claudeAccountRoutes } from "./routes/claude-accounts.js";
+import { engineRoutes } from "./routes/engines.js";
+import { notificationRoutes } from "./routes/notifications.js";
+import { subscriptionRoutes } from "./routes/subscriptions.js";
+import { profileRoutes } from "./routes/profiles.js";
+import { shareRoutes } from "./routes/shares.js";
+import { uploadRoutes } from "./routes/uploads.js";
+import { inboxRoutes } from "./routes/inbox.js";
+import { todoRoutes } from "./routes/todos.js";
+import { moduleRoutes } from "./routes/modules.js";
+import { projectTrackingRoutes } from "./routes/project-tracking.js";
+import { projectRoutes } from "./routes/projects.js";
+import { projectMediaRoutes } from "./routes/project-media.js";
+import { fileSortRoutes } from "./routes/file-sort.js";
+import { projectFileRoutes } from "./routes/project-files.js";
+import { agentToolRoutes } from "./routes/agent-tools.js";
+import { agentSelfRoutes } from "./routes/agent-self.js";
+import { sessionChangeRoutes } from "./routes/session-changes.js";
+import { sessionClaudeAccountRoutes } from "./routes/session-claude-account.js";
+import { sessionEngineRoutes } from "./routes/session-engine.js";
+import { sessionPreviewRoutes } from "./routes/session-preview.js";
+import { sessionMigrateRoutes } from "./routes/session-migrate.js";
+import { startAgentMemoryGuard } from "./system/agent-memory-guard.js";
+import { FULL_ACCESS_REFUSAL, createWorkspacePolicy, refusal } from "./projects/workspace-policy.js";
+import { createHttpAuthService, httpsOrigin, loopbackRequest, requestAddress, throttled } from "./http/auth-service.js";
+import { createClaudeAccountSwitchService } from "./sessions/claude-account-switch.js";
+import { createQuotaSwitchService } from "./quotas/quota-switch-service.js";
+import { metadataWithGoal } from "./agent-goal.js";
+import { createRealtimeSockets } from "./ws/realtime-sockets.js";
+import { startBackgroundSchedulers } from "./system/background-schedulers.js";
+import { createProjectPayloadService, forbidden, normalizeBudgetItem } from "./projects/project-payload.js";
+import { createTodoRuntimeService } from "./todos/todo-runtime-service.js";
+import { authRoutes } from "./routes/auth.js";
+import { accountRoutes } from "./routes/account.js";
+import { publicAssetRoutes } from "./routes/public-assets.js";
+import { healthRoutes } from "./routes/health.js";
+import { sessionRoutes } from "./routes/sessions.js";
+import { ConversationService } from "./sessions/conversation-service.js";
+import { createSessionsView } from "./sessions/session-list-service.js";
+import { sessionHistoryRoutes } from "./routes/session-history.js";
+import { sessionContextRoutes } from "./routes/session-context.js";
+import { SessionReset } from "./sessions/session-reset.js";
+import { startEngineMaintenance } from "./system/engine-auto-updater.js";
+import { vaultRoutes, vaultScope, vaultToken } from "./routes/vault.js";
+import { authDeviceRoutes } from "./routes/auth-devices.js";
+import { noApiToken } from "./http/no-api-token.js";
+import { mobileRoutes } from "./routes/mobile.js";
+import { configRoutes } from "./routes/config.js";
+import { setupProgressRoutes, setupRoutes } from "./routes/setup.js";
+import { systemRoutes } from "./routes/system.js";
+import { weatherRoutes } from "./routes/weather.js";
+import { hookRoutes } from "./routes/hooks.js";
+import { sessionPromptRoutes } from "./routes/session-prompts.js";
+import { autonomyRoutes } from "./routes/autonomy.js";
+import { TurnHooks, claudeAccountOfPath } from "./sessions/turn-hooks.js";
+import { quotaRoutes } from "./routes/quotas.js";
+import { listPanePids } from "./system/process-control.js";
+import { createEngineLoginAdapters } from "./setup/engine-login-adapters.js";
+import { ProjectOwnerAccess } from "./projects/project-owner-access.js";
+import { ModuleTrackerStore } from "./module-tracker.js";
+import { AgentMapService, redact } from "./agent-map.js";
+import { AutonomousAgents } from "./autonomous-agents.js";
+import { AutonomyEstimator, usagePercent } from "./autonomy-estimate.js";
+import { TeamBudgetService, combineMeasures } from "./team-budget.js";
+import { SwrCache } from "./swr-cache.js";
+import { HOST_GITHUB_REFUSAL, gitRoutes } from "./git-routes.js";
+import { RunnerService } from "./runner-service.js";
+import { RunnerHub } from "./runner-hub.js";
+import { RunnerMcp } from "./runner-mcp.js";
+import { certificatePin, runnerBundle, runnerPublicRoutes, runnerRoutes } from "./runner-routes.js";
+import { git as projectGit, snapshotTurn } from "./git-review.js";
+import { GitAccountStore } from "./git-accounts.js";
+import { JiraAccountStore } from "./jira-accounts.js";
+import { jiraRoutes } from "./jira-routes.js";
+import { gitAccountRoutes, providerContextResolver, providerWatchResolver } from "./git-provider-routes.js";
+import { createGitRemote } from "./git-remote.js";
+import { PrLinks, PrWatcher, watchSnapshot } from "./pr-watch.js";
+import { ghRunner, pullRequestForBranch } from "./git-hosting.js";
+import { withGitScope } from "./agent-changes.js";
+import { PreviewService } from "./agent-preview.js";
+import { QuotaLinks, QuotaStatsService } from "./quota-stats-service.js";
+import { UsagePrices } from "./usage-prices.js";
+import { usageRoutes } from "./usage-routes.js";
+import { missionActive } from "./autonomy.js";
+import { permissionModeOf, validPermissionMode } from "../../packages/shared/permission-modes.js";
+import { agentToken } from "./agent-tokens.js";
+import { agentRouteAllowed } from "./agent-route-policy.js";
+import { assertEngineAllowed, engineOf } from "./agent-restrictions.js";
+import { SubagentReader } from "./subagents.js";
+import { AiJobs } from "./ai-jobs.js";
+import { replaceContext } from "./fresh-start.js";
+import { boundSource, ContextAutoFresh } from "./context-autofresh.js";
+import { CONTEXT_COMPACT_DEFAULTS, ContextAutoCompact } from "./context-autocompact.js";
+import { readAgentConversation, setConversationHistoryReader, storedHistory, agentTranscriptFile } from "./agent-conversation.js";
+import { toolActivityRoutes } from "./tool-activity-routes.js";
+import { WorkspaceFiles, mentionModels } from "./composer-mentions.js";
+import { appendContextEvent, contextMarker } from "../../packages/shared/context-markers.js";
+import { MapScanStore } from "./map-scanner.js";
+import { rewriteNote } from "./note-ai.js";
+import { parsePanePrompt } from "./pane-prompt.js";
+import { ChromeLock, ChromeProfiles, claudeAccountEmail } from "./chrome-profiles.js";
+import { EngineCatalog } from "./engine-catalog.js";
+import { EngineUpdates } from "./engine-updates.js";
+import { NativeSessions } from "./native-sessions.js";
+import { registerNativeSessionRoutes } from "./native-session-routes.js";
+import { SkillsManager } from "./skills-manager.js";
+import { clearSkillsCache } from "./skills-catalog.js";
+import { registerSkillsRoutes } from "./skills-routes.js";
+import { CodexAccounts } from "./codex-accounts.js";
+import { LoginJobs } from "./setup-login.js";
+import { registerSetupAccountRoutes } from "./setup-accounts.js";
+import { registerCodexAccountRoutes } from "./codex-account-routes.js";
+import { EngineAccounts, manualPlan as manualPlanBadge } from "./engine-accounts.js";
+import { registerEngineAccountRoutes } from "./engine-account-routes.js";
+import { registerMcpOAuthRoutes } from "./mcp-oauth-routes.js";
+import { mcpSignInPending } from "./mcp-oauth.js";
+import { OWN_LAUNCH_HANDLING, SendLedger, TERMINAL_WRITE_TYPES, blockedScreen } from "./submit-confirm.js";
+import { EngineProviders } from "./engine-providers.js";
+import { registerEngineProviderRoutes } from "./engine-provider-routes.js";
+import { EngineEnablement } from "./engine-enablement.js";
+import { OllamaService } from "./ollama.js";
+import { engineAdminRoutes } from "./engine-admin-routes.js";
+import { registerThreadRoutes, ThreadSettingsStore, scratchDirectory, scratchOwner } from "./thread-organization.js";
+import { ThreadPinStore } from "./thread-pins.js";
+import { ProjectSetupService } from "./project-setup.js";
+import { ProjectScriptsService } from "./project-scripts.js";
+import { AutoPullService } from "./auto-pull.js";
+import { engineEntry, GENERIC_ENGINES } from "./engine-registry.js";
+import { StorageUsage } from "./storage-usage.js";
+import { StorageMaintenance, CATEGORIES as STORAGE_CATEGORIES } from "./storage-maintenance.js";
+import { PowerService } from "./power-service.js";
+import { HardwareService } from "./hardware-service.js";
+import { SystemResourcesService } from "./system-resources.js";
+import { LoginSessions } from "./login-sessions.js";
+import { createVoiceBroadcast } from "./voice-broadcast.js";
+import { identifierThrottleKey, rememberKnownDevice } from "./known-device.js";
+import { createLoginThrottle, createSessionToken, loadAccessToken, loadSigningSecret, SESSION_MAX_AGE_MS, verifyPasswordAsync } from "./security.js";
+
+const execFileAsync = promisify(execFile);
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, "..", "..");
+const packageMetadata = JSON.parse(await fs.readFile(path.join(root, "package.json"), "utf8"));
+const appVersion = String(packageMetadata.version || "0.0.0");
+const dataDir = path.resolve(process.env.NOYAU_DATA_DIR || path.join(root, ".data"));
+const crashFile = path.join(dataDir, "last-crash.json");
+// Monitor only: Node's default handler still prints the stack and exits, systemd restarts the service.
+process.on("uncaughtExceptionMonitor", (error, origin) => {
+  logEvent("error", "uncaught_exception", { origin, message: String(error?.message || error), stack: String(error?.stack || "") });
+  recordCrash(crashFile, error);
+});
+const backgroundTasks = new BackgroundTasks();
+await migrateListenHost(dataDir, { log: (line) => console.log(line) });
+const serverConfig = resolveServerConfig({ file: await readServerConfig(dataDir) });
+// Reload administrator-added hostnames and the public URL after each save without restarting.
+let extraHosts = [];
+async function reloadAllowedHosts() {
+  const saved = resolveServerConfig({ file: await readServerConfig(dataDir) });
+  let publicName = "";
+  try { publicName = saved.publicUrl ? hostName(new URL(saved.publicUrl).host) : ""; } catch { /* invalid URL ignored */ }
+  extraHosts = [...saved.allowedHosts, ...(publicName ? [publicName] : [])];
+}
+await reloadAllowedHosts();
+const hostAllowed = createHostPolicy({ publicUrl: serverConfig.publicUrl, extra: () => extraHosts });
+// Project previews and scripts use a loopback dev server; the public port uses the same access check.
+const devServerGate = { gate: ({ port: publicPort, target }) => startHostGate({ port: publicPort, target, host: gateHosts(serverConfig.host), allowed: hostAllowed }), innerPort: loopbackPort };
+const refusedHosts = new Set();
+function noteRefusedHost(header) {
+  const name = hostName(header).slice(0, 120);
+  if (refusedHosts.has(name) || refusedHosts.size > 200) return;
+  refusedHosts.add(name);
+  logEvent("warn", "host_rejected", { host: name });
+}
+// The reverse proxy terminates HTTPS; no local certificate or second port is needed.
+// A trusted certificate, such as Let's Encrypt, replaces the local certificate for built-in HTTPS.
+if (!serverConfig.behindProxy && serverConfig.tlsCert && serverConfig.tlsKey) { process.env.NOYAU_TLS_CERT = serverConfig.tlsCert; process.env.NOYAU_TLS_KEY = serverConfig.tlsKey; }
+const instanceId = await ensureInstanceId(dataDir);
+// A new local authority also covers the public name and accepted hosts set by the admin.
+const tlsExtraNames = [serverConfig.publicUrl ? new URL(serverConfig.publicUrl).hostname : "", ...(serverConfig.allowedHosts || [])].filter(Boolean);
+if (!serverConfig.behindProxy) await ensureLocalTls(dataDir, process.env, { extraNames: tlsExtraNames }).catch((error) => logEvent("warn", "local_tls_generation_failed", { message: error.message }));
+const workspaceRoot = path.resolve(process.env.NOYAU_WORKSPACE_ROOT || path.join(os.homedir(), "projects"));
+const { port, host, httpsPort } = serverConfig;
+// Hooks and agent tools use this server address, including any custom port.
+const localApiHost = !host || ["0.0.0.0", "::"].includes(host) ? "127.0.0.1" : host;
+const localApiUrl = `${serverConfig.behindProxy ? "http" : "https"}://${localApiHost.includes(":") ? `[${localApiHost}]` : localApiHost}:${port}`;
+// The build fingerprint changes on every build so clients can invalidate their cache.
+let clientVersionCache = { key: "", value: "dev", entry: null };
+async function clientVersion() {
+  if (process.env.NODE_ENV !== "production") return "dev";
+  try {
+    const file = path.join(root, "dist", "index.html");
+    const stat = await fs.stat(file);
+    const key = `${stat.mtimeMs}:${stat.size}`;
+    if (key !== clientVersionCache.key) {
+      const html = await fs.readFile(file);
+      // The build entry lets an up-to-date page avoid prompting for a reload.
+      clientVersionCache = { key, value: crypto.createHash("sha1").update(html).digest("hex").slice(0, 12), entry: String(html).match(/<script type="module"[^>]*\ssrc="([^"]+)"/)?.[1] || null };
+    }
+    return clientVersionCache.value;
+  } catch {
+    return "dev";
+  }
+}
+
+await fs.mkdir(dataDir, { recursive: true, mode: 0o700 });
+const uploadsDir = path.join(dataDir, "uploads");
+await fs.mkdir(uploadsDir, { recursive: true, mode: 0o700 });
+const profileUploadDir = (profileId) => path.join(uploadsDir, "profiles", String(profileId || "default").replace(/[^\w-]/g, "_"));
+const agentSkillsDirFor = (agentId) => path.join(dataDir, "agent-skills", String(agentId || "default").replace(/[^\w.-]/g, "_"));
+// Context compaction settings belong to an agent, not its workspace.
+const agentSettingsRoot = path.join(dataDir, "agent-settings");
+await fs.mkdir(agentSettingsRoot, { recursive: true, mode: 0o700 });
+const agentSettingsFile = (id) => path.join(agentSettingsRoot, `${id}.json`);
+
+async function commandPath(name) {
+  try {
+    return (await execFileAsync("which", [name])).stdout.trim() || name;
+  } catch {
+    return name;
+  }
+}
+
+// An installed tool can have several binary names; use the first one found.
+async function firstCommandPath(names) {
+  for (const name of names) {
+    const found = await commandPath(name);
+    if (path.isAbsolute(found)) return found;
+  }
+  return names[0];
+}
+
+const accessTokenState = await loadAccessToken(path.join(dataDir, "access-token"), process.env.NOYAU_TOKEN);
+const accessToken = accessTokenState.token;
+const signingSecret = await loadSigningSecret(path.join(dataDir, "signing-key"), accessToken);
+if (signingSecret !== accessToken) console.warn("Short Noyau access key: sessions and agent tokens are signed with a separate key (.data/signing-key). Choose a key of at least 32 characters.");
+if (accessTokenState.rotated) console.warn("Weak Noyau access key replaced. Sign in again with .data/access-token.");
+const buildGrantSecret = crypto.randomBytes(32);
+const store = new SessionsStore(path.join(dataDir, "sessions.json"));
+await store.load();
+setConversationHistoryReader((metadata) => store.conversationHistory(metadata));
+await initializeAgentIdentities(store);
+const projects = new SessionStore(path.join(dataDir, "projects.json"));
+await projects.load();
+const moduleStore = new SessionStore(path.join(dataDir, "modules.json"));
+await moduleStore.load();
+const knowledgeConfigStore = new SessionStore(path.join(dataDir, "knowledge-config.json"));
+await knowledgeConfigStore.load();
+const projectOrderStore = new SessionStore(path.join(dataDir, "project-order.json"));
+const featureStore = new SessionStore(path.join(dataDir, "features.json"));
+// Reload saved settings so restarting does not reset compaction or show hidden modules.
+await featureStore.load();
+{
+  // Keep all modules visible for existing installations; expose only essentials on a new install.
+  const migrated = migratedModules(featureStore.get("modules"), Object.keys(projects.all()).length > 0 || Object.keys(featureStore.all()).length > 0);
+  if (migrated) await featureStore.set("modules", migrated);
+  if (!featureStore.get("setup")) await featureStore.set("setup", { completed: Object.keys(projects.all()).length > 0 });
+}
+// The built-in shopping, budget, and calendar plugins inherit features.json on first boot.
+const plugins = new PluginService({
+  pluginsDir: path.join(root, "plugins"),
+  dataDir,
+  version: appVersion,
+  legacyModules: () => resolveModules(featureStore.get("modules")),
+  onLegacyChange: (module, enabled) => featureStore.set("modules", { ...resolveModules(featureStore.get("modules")), [module]: enabled }),
+  // Third-party plugins call the API only on behalf of the calling profile.
+  noyauApi: (caller) => (method, apiPath, body) => pluginLoopback(caller, method, apiPath, body),
+  notify: (profileId, entry) => reminders.notify(profileId, entry),
+  adminIds: () => profileService.list().filter((profile) => profileService.isAdmin(profile.id) && profileService.isActive(profile.id)).map((profile) => profile.id),
+  // Called only after startup (legacy data import on reinstall), once profileService exists.
+  primaryProfileId: () => profileService.primaryId(),
+  // ai:complete: Noyau's model proxy, tagged with the account the call is charged to. Text only, no tools.
+  aiComplete: async ({ profileId, system, prompt, json, maxTokens, signal }) => {
+    const response = await fetch(process.env.NOYAU_LLM_PROXY_URL || "http://127.0.0.1:3001/v1/chat/completions", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-noyau-profile": profileId },
+      body: JSON.stringify({ model: "auto", max_tokens: maxTokens, ...(json ? { response_format: { type: "json_object" } } : {}), messages: [...(system ? [{ role: "system", content: system }] : []), { role: "user", content: prompt }] }),
+      signal,
+    });
+    if (!response.ok) throw new Error(`llm-proxy ${response.status}`);
+    return { text: (await response.json())?.choices?.[0]?.message?.content || "" };
+  },
+  // Sizes and duration only, never the text (adminAudit is created further down, called at run time).
+  audit: async ({ action, pluginId, profileId, ...details }) => adminAudit.record({ actorId: profileId, action, targetId: pluginId, details }),
+});
+await plugins.load();
+plugins.startSchedules();
+for (const problem of plugins.problems) logEvent("warn", "plugin_skipped", { directory: problem.dir, message: problem.error });
+await projectOrderStore.load();
+const providerState = new SessionStore(path.join(dataDir, "provider-state.json"));
+await providerState.load();
+const claudeAccountsStore = new SessionStore(path.join(dataDir, "claude-accounts.json"));
+await claudeAccountsStore.load();
+const claudeAccounts = new ClaudeAccounts({ store: claudeAccountsStore });
+const codexAccountsStore = new SessionStore(path.join(dataDir, "codex-accounts.json"));
+await codexAccountsStore.load();
+// Disabled subscriptions are neither offered nor auto-selected; switch mode is per profile.
+const subscriptionStore = new SessionStore(path.join(dataDir, "subscriptions.json"));
+await subscriptionStore.load();
+const subscriptions = new Subscriptions({ store: subscriptionStore });
+claudeAccounts.isEnabled = (id) => subscriptions.enabled("claude", id);
+// Shared folders use keys shaped like todo:<owner>/<folder> or files:<project>/<path>.
+const folderSharing = new SessionStore(path.join(dataDir, "folder-sharing.json"));
+await folderSharing.load();
+const invitationStore = new SessionStore(path.join(dataDir, "invitations.json"));
+await invitationStore.load();
+const invitations = new Invitations({ store: invitationStore });
+const loginSessionStore = new SessionStore(path.join(dataDir, "login-sessions.json"));
+await loginSessionStore.load();
+const loginSessions = new LoginSessions({ store: loginSessionStore });
+// The account picker is for local shared instances; signup may be closed, open, or approval-based.
+const authSettingsStore = new SessionStore(path.join(dataDir, "auth-settings.json"));
+await authSettingsStore.load();
+const SIGNUP_MODES = new Set(["closed", "open", "approval"]);
+const authSettings = () => ({
+  picker: authSettingsStore.get("picker") === true,
+  signup: SIGNUP_MODES.has(authSettingsStore.get("signup")) ? authSettingsStore.get("signup") : "closed",
+  shareSubscriptions: instanceAccess(authSettingsStore) === "subscription",
+  memberAccess: instanceAccess(authSettingsStore),
+  memberAccessOverrides: accessOverrides(authSettingsStore),
+  apiKey: brokerKeys.status("claude"),
+});
+// SEC-05: the instance's Console API key, handed to member agents only through the loopback broker.
+const brokerKeys = new BrokerKeyStore(path.join(dataDir, "credential-broker"));
+await brokerKeys.load();
+let credentialBroker = null;
+const activityStore = new SessionStore(path.join(dataDir, "profile-activity.json"));
+await activityStore.load();
+// Connected GitHub/GitLab accounts. Private or loopback Git servers only when the admin opts in at the service level.
+const gitAllowPrivate = () => process.env.NOYAU_GIT_ALLOW_PRIVATE_HOSTS === "1";
+const gitAccounts = await new GitAccountStore({ dir: path.join(dataDir, "git-accounts"), allowPrivate: gitAllowPrivate }).load();
+// Same address rules as self-hosted Git servers: https, no internal host unless the admin allows it.
+const jiraAccounts = await new JiraAccountStore({ dir: path.join(dataDir, "jira-accounts"), allowPrivate: gitAllowPrivate }).load();
+const gitRemote = createGitRemote({ mirrorsDir: path.join(dataDir, "git-providers", "mirrors"), allowPrivate: gitAllowPrivate });
+const profileActivity = new ProfileActivity({ store: activityStore });
+const adminAudit = new AdminAudit({ file: path.join(dataDir, "admin-audit.jsonl") });
+const profileStore = new SessionStore(path.join(dataDir, "profiles.json"));
+await profileStore.load();
+const profileService = new ProfileService({
+  store: profileStore,
+  dataDir,
+  primaryTodoFile: process.env.NOYAU_TODO_FILE || path.join(dataDir, "TO DO.md"),
+  primaryTodoMountUri: process.env.NOYAU_TODO_MOUNT_URI || null,
+  primaryName: os.userInfo().username,
+});
+await profileService.initialize();
+await migrateMemberAccess(authSettingsStore, { hasMembers: () => profileService.list().some((profile) => !profile.primary && profile.role !== "admin") });
+const profileAvatars = new ProfileAvatarService({ dir: path.join(dataDir, "avatars") });
+// The one-time setup code is separate from the access key and can safely travel in a URL fragment.
+const setupCodeFile = path.join(dataDir, "setup-code");
+let setupCode = null;
+if (profileService.setupNeeded()) {
+  setupCode = (await fs.readFile(setupCodeFile, "utf8").catch(() => "")).trim();
+  if (!/^[a-f0-9]{32}$/.test(setupCode)) {
+    setupCode = crypto.randomBytes(16).toString("hex");
+    await fs.writeFile(setupCodeFile, `${setupCode}\n`, { mode: 0o600 });
+  }
+  await fs.chmod(setupCodeFile, 0o600).catch(swallow("setup-code.chmod"));
+  console.log(`\nSetup: open Noyau and enter this setup code to create the administrator account:\n\n    ${setupCode}\n\n(It also stays in ${setupCodeFile} until setup is complete.)\n`);
+} else await fs.rm(setupCodeFile, { force: true }).catch(() => {});
+const setupCodeMatches = (value) => {
+  const given = Buffer.from(String(value || "").trim());
+  return Boolean(setupCode) && given.length === setupCode.length && crypto.timingSafeEqual(given, Buffer.from(setupCode));
+};
+const biometricAuth = new BiometricAuthService({ file: path.join(dataDir, "biometric-devices.json"), profiles: profileService, secret: accessToken });
+await biometricAuth.load();
+const passkeyAuth = new PasskeyService({ file: path.join(dataDir, "passkeys.json"), profiles: profileService, secret: accessToken });
+await passkeyAuth.load();
+const apiTokens = new ApiTokenService({ file: path.join(dataDir, "api-tokens.json"), profiles: profileService });
+await apiTokens.load();
+const runnerService = new RunnerService({ dataDir });
+await runnerService.load();
+let runnerFiles = null;
+const loadRunnerBundle = async () => (runnerFiles ||= await runnerBundle());
+const runnerHub = new RunnerHub({ service: runnerService, bundle: () => runnerFiles && { hash: runnerFiles.hash } });
+void loadRunnerBundle().catch(swallow("runner.bundle"));
+const runnerMcp = new RunnerMcp({ service: runnerService, hub: runnerHub });
+let runnerPinValue;
+const runnerPin = () => runnerPinValue;
+const primaryProfileId = profileService.primaryId();
+const legacySessions = Object.entries(store.all()).filter(([, session]) => !session.profileId).map(([id, session]) => [id, { ...session, profileId: primaryProfileId, shared: false }]);
+if (legacySessions.length) await store.setMany(legacySessions);
+const legacyProjects = Object.entries(projects.all()).filter(([, project]) => !project.profileId).map(([id, project]) => [id, { ...project, profileId: primaryProfileId }]);
+if (legacyProjects.length) await projects.setMany(legacyProjects);
+// SEC-04: projects from before command isolation stay trusted (no regression); later ones run their commands under bwrap.
+{
+  const marker = featureStore.get("command-sandbox");
+  const trusted = migrateTrustedProjects(projects.all(), { migrated: Boolean(marker?.migratedAt) });
+  if (trusted.length) await projects.setMany(trusted);
+  if (!marker?.migratedAt) await featureStore.set("command-sandbox", { migratedAt: new Date().toISOString(), trusted: trusted.length });
+}
+const { projectAccessLevel, projectVisible, projectWritable, projectOwned, scopedProjects, ownedProjects, foreignSharedProjects, sessionVisible, sessionWritable, sessionOwned, migrateLegacySharing } = createProjectAccess({ projects, sessions: store, profiles: profileService, primaryProfileId: () => primaryProfileId, sandboxed: (profileId) => Boolean(tmux.sandbox?.applies(profileId)) });
+await migrateLegacySharing();
+// Protect the core agent from deletion because it works on the Noyau repository itself.
+// Permanent unless an admin turns it off in Settings: then it becomes an ordinary agent (archivable, movable).
+const coreAgentEnabled = () => featureStore.get("core-agent")?.enabled !== false;
+async function applyCoreAgent() {
+  const all = Object.entries(store.all());
+  if (!coreAgentEnabled()) {
+    const flagged = all.filter(([, session]) => session.core).map(([id, session]) => [id, { ...session, core: false }]);
+    if (flagged.length) await store.setMany(flagged);
+    return;
+  }
+  if (all.some(([, session]) => session.core)) return;
+  const [coreId, coreSession] = all
+    .filter(([, session]) => !session.archived && path.resolve(session.cwd || "/") === root)
+    .sort(([, a], [, b]) => String(a.createdAt).localeCompare(String(b.createdAt)))[0] || [];
+  if (coreId) await store.set(coreId, { ...coreSession, core: true, autoRestore: true });
+}
+await applyCoreAgent();
+// Both are only refreshed once the server has started, after engineUpdates and quotaNotifier exist.
+const claudeCliVersion = () => engineUpdates.view("claude")?.installed;
+const notifyLimitResets = (name, left) => quotaNotifier.notifyLimitResets({ name, left });
+const claudeQuota = new ClaudeQuotaService({ store: providerState, cliVersion: claudeCliVersion, onLimitResetsGained: (left) => notifyLimitResets("Primary account", left) });
+const claudeAccountQuotas = new ClaudeAccountQuotas({ accounts: claudeAccounts, store: providerState, primaryQuota: claudeQuota, accountInUse: claudeAccountInUse, cliVersion: claudeCliVersion, onLimitResetsGained: notifyLimitResets });
+// Token renewal leaves alone an account an agent runs on, or one a switch is moving to; unknown counts as in use.
+async function claudeAccountInUse(accountId) {
+  try {
+    if ([...migrations.values()].some((migration) => migration.claudeAccountId === accountId)) return true;
+    const live = new Set((await tmux.list()).map((session) => session.id));
+    return Object.entries(store.all()).some(([id, entry]) => entry?.assistant === "claude" && entry.claudeAccountId === accountId && live.has(id));
+  } catch {
+    return true;
+  }
+}
+const webPush = new PushService({ dataDir, defaultProfileId: primaryProfileId });
+await webPush.load();
+// Start the outbound Noyau Connect tunnel when the local port is listening.
+const noyauHome = new NoyauHome({ dataDir, localPort: port, localHost: localApiHost, name: os.hostname() });
+const nativePush = new NativePushService({ file: path.join(dataDir, "native-push-devices.json"), relay: noyauHome });
+await nativePush.load();
+const backgroundAlerts = new BackgroundAlertService({ file: path.join(dataDir, "background-alerts.json") });
+await backgroundAlerts.load();
+const push = new NotificationGateway(webPush, nativePush, backgroundAlerts, { contentFree: (profileId) => Boolean(profileService.get(profileId || primaryProfileId)?.privateNotifications) });
+const todoService = new TodoService({
+  file: process.env.NOYAU_TODO_FILE || path.join(dataDir, "TO DO.md"),
+  mountUri: process.env.NOYAU_TODO_MOUNT_URI || null,
+});
+const agentArchiveService = new AgentArchiveService({ file: path.join(dataDir, "agent-archives.json") });
+const boardService = new BoardService({ file: path.join(dataDir, "todo-boards.json") });
+const trackingService = new TrackingService({ dir: path.join(dataDir, "tracking") });
+const todoSeenService = new TodoSeenService({ file: path.join(dataDir, "todo-seen.json") });
+// Send voice responses over SSE to the listening account.
+const voiceClients = new Map();
+// The machine has one microphone; its current account sees and controls only its own agents and projects.
+let voiceOwner = null;
+
+const voiceEvents = createVoiceBroadcast({ owner: () => voiceOwner, sseClients: voiceClients });
+function broadcastVoice(payload) {
+  return voiceEvents.broadcast(payload);
+}
+
+function voiceBusy() {
+  const state = voiceService.state();
+  return Boolean(state.listening || state.dictation);
+}
+
+// Acquire voice for this account unless another account already holds it.
+function claimVoice(profileId) {
+  if (voiceOwner && voiceOwner !== profileId && voiceBusy()) throw Object.assign(new Error("Voice control is already in use by another account on this machine."), { statusCode: 409 });
+  voiceOwner = profileId;
+}
+
+function voiceAllowed(sessionId) {
+  return Boolean(voiceOwner) && sessionWritable(voiceOwner, sessionId);
+}
+
+const voiceService = new VoiceService({
+  root,
+  dataDir,
+  profileId: () => voiceOwner,
+  defaultProfileId: () => primaryProfileId,
+  listAgents: async () => {
+    // Only live sessions can receive voice commands.
+    const live = await tmux.list().catch(() => []);
+    return live
+      .filter((session) => session.managed && session.name && voiceOwner && sessionVisible(voiceOwner, session.id))
+      .map((session) => ({ id: session.id, name: session.name }));
+  },
+  listProjects: () => Object.entries(projects.all()).filter(([id]) => voiceOwner && projectVisible(voiceOwner, id)).map(([id, project]) => ({ id, name: project.name })),
+  // Dictation fills the open terminal without submitting so the user can review it first.
+  onDictation: async (dictated) => {
+    broadcastVoice({ type: "action", action: dictated });
+  },
+  // Show the live transcript so users can see an action before it is sent.
+  onPartial: (partial) => {
+    broadcastVoice({ type: "partial", partial });
+  },
+  onAction: async (action) => {
+    broadcastVoice({ type: "action", action });
+    // Read access can open the agent; actions require write access.
+    if (["send-agent", "optimize", "restart", "interrupt"].includes(action.action) && action.id && !voiceAllowed(action.id)) {
+      await voiceService.say(`Je ne peux pas agir sur ${action.name}.`);
+      return;
+    }
+    if (action.action === "open-agent") await voiceService.say(`J'ouvre ${action.name}.`);
+    else if (action.action === "open-project") await voiceService.say(`J'ouvre le projet ${action.name}.`);
+    else if (action.action === "unknown") await voiceService.say("Je n'ai pas compris.");
+    // Dispatch to the target agent without requiring the user to open its view.
+    else if (action.action === "send-agent") {
+      try {
+        await tmux.submit(action.id, action.text, { force: true });
+        promptTriage.trackComposerPrompt(action.id, store.get(action.id)?.profileId || null, action.text);
+        await voiceService.say(`C'est passé à ${action.name}.`);
+      } catch {
+        await voiceService.say(`Je n'ai pas pu écrire à ${action.name}.`);
+      }
+    } else if (action.action === "optimize") {
+      try {
+        const command = optimizeCommand(store.get(action.id)?.assistant, action.mode);
+        await tmux.submit(action.id, command, { force: true });
+        recordContextMarker(action.id, command);
+        await voiceService.say(action.mode === "clear" ? `${action.name} repart propre.` : `Je compacte ${action.name}.`);
+      } catch {
+        await voiceService.say(`Je n'ai pas pu alléger ${action.name}.`);
+      }
+    } else if (action.action === "restart") {
+      const current = store.get(action.id);
+      if (current && await restartWithSettings(action.id, current)) await voiceService.say(`Je relance ${action.name}.`);
+      else await voiceService.say(`Je n'ai pas pu relancer ${action.name}.`);
+    } else if (action.action === "interrupt" && action.id) {
+      try {
+        await interruptSession(action.id);
+        await voiceService.say(`J'arrête ${action.name}.`);
+      } catch {
+        await voiceService.say(`Je n'ai pas pu arrêter ${action.name}.`);
+      }
+    }
+  },
+});
+const claudeRootForAccount = (id) => path.join(claudeAccounts.configFor(id), "projects");
+const acpStateRoot = path.join(dataDir, "acp");
+const usage = new UsageService({ providerState, claudeRootForAccount, acpRoot: acpStateRoot });
+const projectLogos = new ProjectLogoService();
+const projectImages = new ProjectImages({ projects, store, profileService, projectLogos, dataDir, workspaceRoot });
+const migrations = new Map();
+// Presence tracks the active device and which agent it is viewing.
+const presence = new DevicePresence();
+function watchingSession(profileId, sessionId) { return presence.watching(profileId, sessionId); }
+function activeDevice(profileId) { return presence.active(profileId); }
+const moduleService = new ModuleService({
+  workspaceRoot,
+  store: moduleStore,
+  resolveProject: (projectId) => {
+    const project = projects.get(projectId);
+    return project ? { root: projectRootOf(project), trusted: profileService.isAdmin(project.profileId || primaryProfileId) } : null;
+  },
+  folderTrusted: (dir) => {
+    let owner = null, depth = -1;
+    for (const project of Object.values(projects.all())) {
+      const base = projectRootOf(project);
+      if (base && realInside(dir, base) && base.length > depth) { owner = project.profileId || primaryProfileId; depth = base.length; }
+    }
+    return owner === null || profileService.isAdmin(owner);
+  },
+  listProjectAgents: async (projectId) => {
+    const sessions = (await tmux.list()).filter((session) => session.projectId === projectId);
+    return Promise.all(sessions.map(async (session) => {
+      const metadata = store.get(session.id) || {};
+      const pane = await tmux.capture(session.id);
+      const status = agentStatus(session, metadata, promptWatcher.isWaiting(session.id), Date.now(), pane);
+      return {
+        id: session.id,
+        name: session.name || session.id,
+        state: status?.state || "unknown",
+      };
+    }));
+  },
+  submitAgent: async (sessionId, message) => {
+    await tmux.submit(sessionId, message);
+  },
+  onActionComplete: async ({ module, action, result }) => {
+    const profileId = projects.get(module.projectId)?.profileId || primaryProfileId;
+    await push.send({
+      title: `${module.name} · ${result.state === "success" ? "Done" : "Error"}`,
+      body: result.state === "success" ? `${action.label} done.` : `${action.label}: ${result.output || "failed"}`,
+      tag: `module-${module.id}-${action.id}`,
+      url: `/?view=projects&profile=${encodeURIComponent(profileId)}`,
+    }, profileId);
+  },
+  onBuildComplete: async ({ module, run }) => {
+    const profileId = projects.get(module.projectId)?.profileId || primaryProfileId;
+    const platformLabel = run.platform === "android" ? "APK" : "IPA";
+    let title = `${module.name} · Build ${platformLabel}`;
+    let body = "";
+    if (run.state === "installed") {
+      title = `${module.name} · Installed on device`;
+      body = run.output || `Build installed on ${run.device?.serial || "the device"}.`;
+    } else if (run.state === "download-ready") {
+      title = `${module.name} · APK ready`;
+      body = run.output || "APK ready to download.";
+    } else if (run.state === "installation-requested") {
+      title = `${module.name} · IPA ready`;
+      body = run.output || "IPA ready. Request sent to the agent.";
+    } else if (run.state === "error") {
+      title = `${module.name} · ${platformLabel} build failed`;
+      body = run.output || "The build failed.";
+    } else {
+      body = run.output || "Build finished.";
+    }
+    await push.send({
+      title,
+      body,
+      tag: `module-${module.id}-build`,
+      url: `/?view=projects&profile=${encodeURIComponent(profileId)}`,
+    }, profileId);
+  },
+});
+const knowledgeService = new KnowledgeService({ configStore: knowledgeConfigStore });
+const codexBinary = process.env.CODEX_BIN || (await newestBinary("codex"));
+const claudeBinary = process.env.CLAUDE_BIN || (await newestBinary("claude"));
+claudeAccounts.binary = claudeBinary;
+const antigravityBinary = process.env.ANTIGRAVITY_BIN || (await firstCommandPath(["antigravity", "agy"]));
+const handover = new HandoverService({ claudeRootForAccount });
+// Summarize oversized shared memory via llm-proxy and preserve the original in history.
+async function compactMemoryText(notes, { target }) {
+  const prompt = [
+    `Here are the durable notes of an AI agent (Noyau shared memory). Rewrite them in at most ${target} characters.`,
+    "Keep: decisions, constraints, founder preferences, current state, next steps, paths, commands and useful identifiers.",
+    "Merge duplicates. Notes further down are the most recent: on a contradiction, keep the most recent. For a version history, keep only the essentials and the latest state.",
+    "Remove what is obsolete or finished without consequence. Invent nothing. No secrets.",
+    "Format: short bullets grouped by topic, in the language of the notes. Reply only with the rewritten notes, without an introduction.",
+    "",
+    "<notes>",
+    notes,
+    "</notes>",
+  ].join("\n");
+  const response = await fetch(LLM_PROXY_URL, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: "auto", messages: [{ role: "user", content: prompt }] }), signal: AbortSignal.timeout(300_000) });
+  if (!response.ok) throw new Error(`llm-proxy ${response.status}`);
+  return String((await response.json())?.choices?.[0]?.message?.content || "").replace(/^\s*<notes>\s*|\s*<\/notes>\s*$/g, "");
+}
+const agentMemory = new AgentMemoryService({ root: path.join(dataDir, "agent-memory"), store, handover, script: path.join(root, "scripts/noyau-agent.mjs"), compactor: compactMemoryText, terse: () => featureStore.get("terseReplies")?.enabled === true });
+setInterval(() => { void agentMemory.autoCompact().catch(swallow("agent-memory.auto-compact", { repeatMs: HOURLY })); }, 30 * 60_000).unref();
+// Daily snapshots cover persisted agent memories, including agents currently stopped.
+const backupMemories = () => backgroundTasks.run("memory-backup", () => agentMemory.backupDailyAll(), { label: "Memory backup" });
+void backupMemories();
+const memoryBackupTimer = setInterval(backupMemories, 60 * 60 * 1000);
+memoryBackupTimer.unref();
+// Isolated agent user (opt-in, scripts/enable-agent-user.sh). A configuration that exists but cannot be used blocks agents
+// and project commands (unreachable sockets) rather than silently running them as Noyau again.
+const agentUser = await resolveAgentUser();
+const BLOCKED_SOCKET = "/nonexistent/noyau-agent-user-unusable";
+const agentIsolation = agentUser.mode === "isolated"
+  ? { tmuxSocket: agentUser.config.tmuxSocket, runnerSocket: agentUser.config.runnerSocket, prepare: () => shareOwnFiles(sharedAccountRoots()) }
+  : agentUser.mode === "error" ? { tmuxSocket: BLOCKED_SOCKET, runnerSocket: BLOCKED_SOCKET, blocked: true } : null;
+// Without the agent user, commands of untrusted projects run under bubblewrap; missing bwrap keeps today's behaviour.
+const commandSandbox = agentIsolation ? { available: false, reason: "agent-user" }
+  : process.env.NOYAU_COMMAND_SANDBOX === "0" ? { available: false, reason: "forced-off" } : await probeBwrap();
+configureProjectExec({ socket: agentIsolation?.runnerSocket || null, sandbox: commandSandbox.available ? { bwrap: commandSandbox, policyFor: (dir) => workspacePolicy.commandPolicy(dir), dataDir, home: os.homedir() } : null });
+if (!agentIsolation && !commandSandbox.available && commandSandbox.reason !== "forced-off") logEvent("warn", "project_sandbox_unavailable", { reason: commandSandbox.reason, message: "Project commands run without isolation" });
+if (agentUser.mode === "isolated") logEvent("info", "agent_user_isolated", { user: agentUser.config.user });
+if (agentUser.mode === "error") logEvent("warn", "agent_user_unavailable", { reason: agentUser.reason, message: "Agent startup blocked" });
+const sharedAccountRoots = () => [claudeAccounts.root, codexAccounts.root, engineAccounts.root].filter(Boolean);
+if (agentUser.mode === "isolated") setInterval(() => { try { shareOwnFiles(sharedAccountRoots()); } catch { /* next round */ } }, 15_000).unref();
+const privateDirMode = agentIsolation ? 0o770 : 0o700;
+const pendingCredentialAlerts = [];
+let credentialNotify = (entry) => new Promise((resolve, reject) => pendingCredentialAlerts.push({ entry, resolve, reject }));
+
+const tmux = new TmuxController({
+  isolation: agentIsolation,
+  store,
+  workspaceRoot,
+  codexBinary,
+  claudeBinary,
+  claudeConfigForAccount: (id) => claudeAccounts.configFor(id),
+  antigravityBinary,
+  antigravityArgs: (process.env.NOYAU_ANTIGRAVITY_ARGS || "").split(" ").filter(Boolean),
+  agentSettingsRoot,
+  launchRoot: dataDir,
+  acpStateRoot,
+  memory: agentMemory,
+  // Issue a profile-bound token for each agent and read the full-access permission anew at launch.
+  agentToken: (id) => agentToken(signingSecret, id),
+  // Zero telemetry: the documented opt-outs of each engine CLI (Claude Code usage and error reports, Gemini CLI OpenTelemetry and usage statistics, generic DO_NOT_TRACK).
+  agentEnv: { NOYAU_API_URL: localApiUrl, NOYAU_DATA_DIR: dataDir, DISABLE_TELEMETRY: "1", DISABLE_ERROR_REPORTING: "1", DISABLE_BUG_COMMAND: "1", GEMINI_TELEMETRY_ENABLED: "false", GEMINI_CLI_SYSTEM_SETTINGS_PATH: geminiPrivacySettings(dataDir), DO_NOT_TRACK: "1", ...(agentIsolation ? { NOYAU_AGENT_ISOLATED: "1" } : {}) },
+  fullAccessAllowed: (profileId) => profileService.can(profileId, "fullAccess"),
+  agentsAllowed: (profileId) => profileService.can(profileId, "agents"),
+  terminalAllowed: (profileId) => profileService.can(profileId, "terminal"),
+  launchAllowed: (profileId, target) => launchAllowed(profileId, target),
+  // Keep the tmux server outside noyau.service so a crash or OOM kill does not terminate the agents.
+  serverScope: process.platform === "linux" && process.env.NOYAU_AGENTS_SCOPE !== "0" ? { unit: "noyau-agents" } : null,
+  sandbox: agentSandbox(),
+});
+const sandboxHome = (profileId) => path.join(dataDir, "sandbox-homes", String(profileId).replace(/[^\w-]/g, "_"));
+// A member's private copies of the owner's Claude/Codex accounts: outside its HOME so it cannot redirect where they are created.
+const sandboxAccounts = (profileId) => path.join(dataDir, "sandbox-accounts", String(profileId).replace(/[^\w-]/g, "_"));
+// A member without an instance Claude account uses their own account in their isolated home.
+const personalClaude = (profileId, metadata) => Boolean(tmux.sandbox?.applies(profileId)) && !metadata?.claudeAccountId;
+const personalClaudeConnected = (profileId) => fs.access(path.join(sandboxHome(profileId), ".claude", ".credentials.json")).then(() => true, () => false);
+// Sandbox member agents and terminals with bwrap; NOYAU_SANDBOX=0 disables it and 1 requires it.
+function agentSandbox() {
+  const mode = process.env.NOYAU_SANDBOX ?? "auto";
+  if (mode === "0" || process.platform !== "linux") return null;
+  if (!bwrapAvailable()) {
+    if (mode === "1") throw new Error("NOYAU_SANDBOX=1 but bwrap is missing or denied (user namespaces).");
+    logEvent("warn", "member_sandbox_unavailable", { message: "Member agents are not isolated" });
+    return null;
+  }
+  const credentialMirror = new CredentialMirror(path.join(dataDir, "credential-mirrors"), { enabled: () => subscriptionShared(authSettingsStore), onExpiring: (engine, expiry, source) => {
+    const name = { claude: "Claude", codex: "Codex", antigravity: "Antigravity" }[engine] || engine;
+    return credentialNotify({ kind: "info", title: "Shared account to renew", body: `The shared account ${name} is expiring. Open an agent with this account to renew it.`, tag: `shared-credential-${crypto.createHash("sha256").update(`${source}:${expiry}`).digest("hex").slice(0, 16)}`, url: "/" });
+  } });
+  for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => credentialMirror.close());
+  credentialBroker = new CredentialBroker({ apiKey: (engine) => brokerKeys.get(engine), enabled: (grant) => memberAccess(authSettingsStore, grant.profileId) === "apiKey" && !profileService.get(grant.profileId)?.disabled, stateFile: path.join(dataDir, "credential-broker", "grants.json") });
+  const realDir = (binary) => { try { return path.dirname(realpathSync(binary)); } catch { return null; } };
+  const prefix = scopePrefix();
+  if (!prefix) logEvent("warn", "landlock_unavailable", { message: "Host display remains reachable from the sandbox" });
+  const options = (cwd, home, command) => ({
+    cwd, home, hostHome: os.homedir(), root, dataDir,
+    masked: agentUser.mode === "isolated" ? [agentUser.config.home, agentUser.config.runDir] : [],
+    accountRoots: [claudeAccounts.root, codexAccounts.root, engineAccounts.root],
+    tools: [...[claudeBinary, codexBinary, antigravityBinary].filter((binary) => binary && path.isAbsolute(binary)).map(realDir).filter(Boolean), ...(prefix ? [path.dirname(SCOPE_SCRIPT)] : [])],
+    prefix: prefix || [],
+    readable: [...referencedFiles(command, [agentSettingsRoot]), opencodeOllamaConfig],
+    launchers: [claudeBinary, codexBinary, antigravityBinary].filter((binary) => binary && path.isAbsolute(binary)),
+  });
+  return {
+    applies: (profileId) => Boolean(profileId) && !profileService.isAdmin(profileId),
+    async wrap(command, { cwd, profileId, id, env = {} }) {
+      const home = sandboxHome(profileId);
+      const uploadDir = profileUploadDir(profileId);
+      const agentKey = (id && store.get(id)?.agentId) || id;
+      const skillsDir = agentKey ? agentSkillsDirFor(agentKey) : null;
+      await Promise.all([
+        fs.mkdir(home, { recursive: true, mode: privateDirMode }),
+        fs.mkdir(uploadDir, { recursive: true, mode: privateDirMode }),
+        ...(skillsDir ? [fs.mkdir(skillsDir, { recursive: true, mode: privateDirMode })] : []),
+      ]);
+      const access = memberAccess(authSettingsStore, profileId);
+      const share = access === "subscription";
+      await fs.mkdir(sandboxAccounts(profileId), { recursive: true, mode: privateDirMode });
+      const engine = sharedCredentialEngine(command, { claude: claudeBinary, codex: codexBinary, antigravity: antigravityBinary });
+      const accountDir = sharedCredentialConfigDirectory(command, engine);
+      const base = { ...options(cwd, home, command), credentialMirror, credentialEngine: engine, mountCredentialMirror: !agentIsolation, ...memberCredentials({ hostHome: os.homedir(), share, engine, accountDir, overlayRoot: sandboxAccounts(profileId), accountRoots: [claudeAccounts.root, codexAccounts.root] }) };
+      // Instance API key: a revocable capability for this agent; the key itself stays in the broker.
+      const brokered = access === "apiKey" && engine === "claude" && id ? (await credentialBroker.issue({ engine, profileId, key: id })).env : {};
+      const seed = seedCommand(command, base, brokered.ANTHROPIC_AUTH_TOKEN ? { share: true, omit: ["oauthAccount"] } : { share });
+      if (seed) await execFileAsync(seed[0], seed.slice(1), { timeout: 10_000 }).catch(swallow("credentials.seed"));
+      return sandboxCommand(command, { ...base, readable: [...base.readable, uploadDir, ...(skillsDir ? [skillsDir] : [])], env: { ...env, ...brokered } });
+    },
+    // Run one-off server commands in the member's mounted workspace, starting in the target subfolder.
+    wrapSync(command, { cwd, profileId, chdir }) {
+      const home = sandboxHome(profileId);
+      mkdirSync(home, { recursive: true, mode: privateDirMode });
+      return sandboxCommand(command, { ...options(cwd, home, command), ...memberCredentials({ hostHome: os.homedir(), share: false, overlayRoot: sandboxAccounts(profileId), accountRoots: [claudeAccounts.root, codexAccounts.root] }), readable: [], chdir });
+    },
+  };
+}
+
+// Use the broadest member-controlled workspace containing the directory.
+function memberArea(dir) {
+  const target = canonicalPath(dir);
+  let best = null;
+  const consider = (base, profileId) => {
+    if (!base) return;
+    const zone = canonicalPath(base);
+    if (insidePath(target, zone) && (!best || zone.length < best.root.length)) best = { root: zone, profileId };
+  };
+  const members = profileService.list().filter((profile) => !profileService.isAdmin(profile.id));
+  for (const profile of members) {
+    consider(path.join(dataDir, "scratch", scratchOwner(profile.id)), profile.id);
+    for (const [id, project] of Object.entries(projects.all())) if (projectWritable(profile.id, id)) consider(projectRootOf(project), profile.id);
+  }
+  for (const session of Object.values(store.all())) {
+    if (session.cwd && session.profileId && !profileService.isAdmin(session.profileId)) consider(session.cwd, session.profileId);
+  }
+  return best;
+}
+
+// Reject the command before launch and return the reason.
+const refusedCommand = (message) => ({ command: [process.execPath, "-e", `process.stderr.write(${JSON.stringify(message + "\n")}); process.exit(126)`] });
+
+setHostExecPolicy((dir, command) => {
+  let area;
+  try { area = memberArea(dir); } catch { return null; } // startup: stores not ready yet, no member acts yet
+  // Block member agents in the Noyau directory and keep update commands on the host.
+  if (!area || insidePath(root, area.root)) return null;
+  if (!tmux.sandbox) return null; // without bwrap there is no sandbox (documented limit)
+  try {
+    return { command: tmux.sandbox.wrapSync(command, { cwd: area.root, profileId: area.profileId, chdir: dir }), env: { EMAIL: `${area.profileId}@noyau.local`, GIT_TERMINAL_PROMPT: "0" } };
+  } catch (error) {
+    return refusedCommand(`Noyau: command refused in this folder (${error.message}).`);
+  }
+});
+// Prefer a configured account, not the home Claude profile whose identity can change after login.
+function bestClaudeAccount({ exclude = null } = {}) {
+  const remaining = (quota) => { const values = [quota?.fiveHour?.remainingPercent, quota?.sevenDay?.remainingPercent].filter(Number.isFinite); return values.length ? Math.min(...values) : 50; };
+  const candidates = claudeAccountQuotas.snapshot().filter((account) => account.id !== "primary" && !account.router && account.enabled !== false && account.id !== exclude && (account.connected || !claudeAccountQuotas.checkedAt));
+  return candidates.sort((a, b) => remaining(b.quota) - remaining(a.quota) || a.id.localeCompare(b.id))[0]?.id || null;
+}
+// Member agent (sandboxed): inherits the shared Claude account when subscription sharing is enabled (default).
+tmux.defaultClaudeAccount = async (entry) => (entry?.profileId && tmux.sandbox?.applies(entry.profileId) && memberAccess(authSettingsStore, entry.profileId) !== "subscription" ? null : bestClaudeAccount());
+// A stopped agent's broker capability dies with it.
+tmux.onStopped = (id) => credentialBroker?.revoke({ key: id });
+// Align native engine compaction with Noyau's global auto-compaction setting.
+const nativeCompactTokens = () => { const value = { ...CONTEXT_COMPACT_DEFAULTS, ...(featureStore.get("contextCompact") || {}) }; return value.enabled ? value.thresholdTokens : null; };
+tmux.prepareClaudeAccount = (accountId) => claudeAccounts.prepare(accountId, { autoCompactWindow: nativeCompactTokens() });
+tmux.autoCompactTokens = nativeCompactTokens;
+const codexAccounts = new CodexAccounts({ store: codexAccountsStore, binary: () => (installedAssistants.codex ? codexBinary : null) });
+codexAccounts.isEnabled = (id) => subscriptions.enabled("codex", id);
+tmux.codexHomeForAccount = (accountId) => codexAccounts.homeFor(accountId);
+tmux.prepareCodexAccount = (accountId) => codexAccounts.prepare(accountId);
+// Other engines' accounts: each in its own directory, owned by the profile that added it.
+const engineAccountsStore = new SessionStore(path.join(dataDir, "engine-accounts.json"));
+await engineAccountsStore.load();
+// Only the primary profile's accounts share the machine's folders: a member's sign-in runs outside its sandbox,
+// where links would reach the host home, so its account directory stays fully private.
+const engineAccounts = new EngineAccounts({ store: engineAccountsStore, primaryProfileId, homeOf: (profileId) => (profileId === primaryProfileId ? os.homedir() : null) });
+engineAccounts.isEnabled = (engine, id) => subscriptions.enabled(engine, id);
+tmux.engineAccountEnvironment = async (accountId, assistant) => {
+  const account = engineAccounts.get(accountId);
+  if (!account || account.engine !== assistant) return null;
+  await engineAccounts.prepare(accountId);
+  return engineAccounts.environment(accountId);
+};
+const chromeProfiles = new ChromeProfiles();
+const chromeLock = new ChromeLock({ alive: (id) => Boolean(store.get(id)) });
+async function ensureChromeForAccount(accountId, options) {
+  const email = await claudeAccountEmail(accountId && accountId !== "primary" ? claudeAccounts.configFor(accountId) : null);
+  return chromeProfiles.ensure(email, options);
+}
+tmux.ensureChromeForAccount = (accountId) => ensureChromeForAccount(accountId);
+// Notify connected terminal clients of saved automatic messages for their agent.
+const terminalClients = new Map();
+const inputGate = new InputGate({
+  onChange: (id, pending) => {
+    for (const client of terminalClients.get(id) || []) {
+      if (client.readyState === client.OPEN) client.send(JSON.stringify({ type: "held", pending }));
+    }
+  },
+});
+tmux.inputGate = inputGate;
+// which returns an absolute executable path when found; otherwise keep the original name.
+const installedAssistants = {
+  codex: path.isAbsolute(codexBinary),
+  claude: path.isAbsolute(claudeBinary),
+  "claude-design": path.isAbsolute(claudeBinary),
+  antigravity: path.isAbsolute(antigravityBinary),
+  shell: true,
+};
+const engineBinaries = Object.fromEntries([["claude", claudeBinary], ["codex", codexBinary], ["antigravity", antigravityBinary]].filter(([, binary]) => path.isAbsolute(binary)));
+const engineUpdates = new EngineUpdates({ binaries: engineBinaries });
+// Detect configured registry engines before restoring agents that use them.
+const engineProviders = new EngineProviders({ manualPlan: (id) => manualPlanBadge(id, subscriptions.manualPlan(subscriptionKey(id))) });
+await engineProviders.detectInstalled();
+for (const id of GENERIC_ENGINES) Object.defineProperty(installedAssistants, id, { enumerable: true, get: () => engineProviders.installed(id) });
+tmux.engineBinary = (id) => engineProviders.binary(id);
+// With no administrator setting, enable engines that are detected or configured.
+const ollama = await new OllamaService({ file: path.join(dataDir, "ollama.json") }).load();
+let ollamaDetected = false;
+const engineEnablement = await new EngineEnablement({
+  file: path.join(dataDir, "engine-enablement.json"),
+  detected: (id) => (id === "ollama" ? ollamaDetected : id === "claude-design" ? installedAssistants.claude === true : installedAssistants[id] === true),
+}).load();
+const engineEnabled = (id) => engineEnablement.enabled(id === "claude-design" ? "claude" : id);
+// The OpenAI-compatible gateway serves per-user keys and admin-configured providers, including enabled Ollama.
+// usagePrices is initialized later and read only when handling requests.
+const gateway = await createGateway({ dataDir, profiles: profileService, ollama, engineEnabled, priceOverrides: () => usagePrices.overrides });
+// Hide explicitly disabled engines from selectors; undetected engines remain unavailable.
+const adminDisabledEngines = () => Object.entries(engineEnablement.choices).filter(([, on]) => on === false).map(([id]) => id);
+const opencodeOllamaConfig = path.join(dataDir, "opencode", "ollama.json");
+let opencodeOllamaReady = false;
+async function refreshOllama() {
+  const status = await ollama.status();
+  ollamaDetected = status.reachable;
+  let ready = false;
+  if (status.reachable && engineEnabled("ollama")) {
+    try {
+      const models = await ollama.listModels();
+      await ollama.writeOpencodeConfig(opencodeOllamaConfig, models);
+      ready = models.length > 0;
+    } catch { ready = false; }
+  }
+  // Reload the file on the next display because OpenCode's model list depends on it.
+  if (ready || ready !== opencodeOllamaReady) engineProviders.modelCache?.delete("opencode");
+  opencodeOllamaReady = ready;
+}
+if (process.env.NODE_ENV !== "test" || process.env.NOYAU_OLLAMA_PROBE === "1") void refreshOllama().catch(() => {});
+// OpenCode reads OPENCODE_CONFIG alongside its own configuration; Ollama model names use the ollama/ prefix.
+const opencodeEnvironment = () => (opencodeOllamaReady ? { OPENCODE_CONFIG: opencodeOllamaConfig } : {});
+tmux.engineEnvironment = (id) => (id === "opencode" ? opencodeEnvironment() : {});
+engineProviders.extraEnvironment = (id) => (id === "opencode" ? opencodeEnvironment() : {});
+const engineCatalog = new EngineCatalog({ antigravityBinary, providers: engineProviders });
+if (process.env.NODE_ENV !== "test") { engineUpdates.start(); engineProviders.start(); }
+const antigravityQuota = new AntigravityQuotaService({
+  store: providerState,
+  binary: installedAssistants.antigravity ? antigravityBinary : null,
+  cwd: workspaceRoot,
+});
+const codexQuota = new CodexQuotaService({
+  store: providerState,
+  binary: installedAssistants.codex ? codexBinary : null,
+  fallback: () => usage.latestCodexRateWindows(),
+});
+await tmux.applyScrollDefaults();
+const restorePlan = await tmux.initializeRestorePlan();
+// Suspend agents after 30 minutes idle if no autonomous task is running; wake them on the next message.
+tmux.restoreAsleep = (id, entry) => !neverHibernate(entry) && entry.agentState === "available" && Date.now() - Date.parse(entry.agentStateUpdatedAt || 0) > 30 * 60_000
+  && !(entry.autonomy?.enabled && missionActive(entry.autonomy) && !entry.autonomy.paused);
+const restoreResult = await tmux.restorePersisted();
+// Sessions that outlived the server (tmux kept them) still carry the token issued by the previous run.
+void tmux.refreshSessionEnvs().then(({ refreshed, failed }) => { if (refreshed || failed) logEvent("info", "agent_environment_refreshed", { refreshed, failed }); });
+if (restorePlan.migrated || restoreResult.restored.length || restoreResult.failed.length) {
+  logEvent("info", "agents_restored", { restored: restoreResult.restored.length, failed: restoreResult.failed.length, migrated: restorePlan.migrated });
+}
+const localLlm = new LocalLlm({ dataDir });
+void localLlm.reapOrphans().then((count) => { if (count) logEvent("info", "orphan_models_reaped", { count }); });
+void reapTmuxClients({ socketArgs: tmux.socketArgs() }).then((count) => { if (count) logEvent("info", "orphan_terminals_reaped", { count }); });
+const terminalPtys = new TerminalRegistry();
+// KillMode=process keeps the agents' tmux servers alive: our own children (model, attach clients) are stopped here and waited for.
+for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, async () => {
+  try { previews.stopAll(); projectScripts.stopAll(); } catch { /* not created yet */ }
+  const [, , flushed] = await Promise.all([localLlm.stopAndWait(4000), terminalPtys.closeAll(2000), flushAllStores(3000)]);
+  if (!flushed) logEvent("warn", "shutdown_writes_pending", { timeoutMs: 3000 });
+  process.exit(0);
+});
+const contextAudit = new ContextAudit({ localLlm });
+const todoTriage = new TodoTriage({ localLlm });
+backgroundTasks.define("todo-triage", { label: "Task sorting", baseMs: 60_000, maxMs: 30 * 60_000 }).define("memory-backup", { label: "Memory backup" });
+const textCorrector = new TextCorrector({ localLlm });
+const profileRuntimes = new Map();
+
+const primaryRuntime = { profileId: primaryProfileId, todoService };
+profileRuntimes.set(primaryProfileId, primaryRuntime);
+
+async function ensureProfileRuntime(profileId) {
+  const known = profileRuntimes.get(profileId);
+  if (known) return known;
+  const profile = profileService.get(profileId);
+  if (!profile) throw new Error("Profile not found.");
+  const profileDir = path.join(dataDir, "profiles", profileId);
+  await fs.mkdir(profileDir, { recursive: true, mode: 0o700 });
+  const runtime = {
+    profileId,
+    todoService: new TodoService({ file: profile.todoFile, mountUri: profile.todoMountUri }),
+  };
+  profileRuntimes.set(profileId, runtime);
+  return runtime;
+}
+
+function resetProfileTodo(profileId) {
+  const runtime = profileRuntimes.get(profileId);
+  const profile = profileService.get(profileId);
+  if (runtime && profile) runtime.todoService = new TodoService({ file: profile.todoFile, mountUri: profile.todoMountUri });
+}
+const promptWatcher = new PromptWatcher({
+  shouldNotify: (sessionId, profileId) => !watchingSession(profileId || primaryProfileId, sessionId),
+  sessionDevice: (session) => activeDevice(session.profileId || primaryProfileId),
+  tmux,
+  push,
+  sessionLabel: (session) => agentAlertTitle(session.projectId ? projects.get(session.projectId)?.name : null, session.name),
+  sessionIcon: (sessionId) => notificationIcon(sessionId),
+});
+const quotaNotifier = new QuotaNotifier({
+  push,
+  providerState,
+  profileService,
+});
+const codexCapacityRetry = new CodexCapacityRetry({ tmux, providerState });
+const claudeDesignTool = new ClaudeDesignTool({ claudeBinary, store, projects, workspaceRoot: root });
+const projectFilesService = new ProjectFilesService({ dataDir });
+const fileAccess = new ProjectFileAccess({ projects, profileService, folderSharing, projectAccessLevel, projectFilesService, primaryProfileId });
+const fileSortService = new FileSortService({ dataDir });
+const sweepSharedFiles = () => fileSortService.purgeAll({ expire: process.env.NOYAU_FILES_AUTO_EXPIRE !== "0" }).catch(swallow("shared-files.sweep", { repeatMs: HOURLY }));
+setTimeout(sweepSharedFiles, 5 * 60 * 1000).unref();
+setInterval(sweepSharedFiles, 6 * 60 * 60 * 1000).unref();
+// Storage retention: hourly delay after start, first automatic pass is a dry run. NOYAU_STORAGE_MAINTENANCE=off for isolated servers.
+const storageMaintenance = new StorageMaintenance({
+  dataDir,
+  claudeRoots: async () => claudeAccounts.list().map((account) => claudeAccounts.directory(account.id)),
+  activeEntries: () => store.all(),
+  archives: () => agentArchiveService.list(),
+  profiles: () => profileService.list().filter((profile) => !profile.disabled),
+  primaryProfileId,
+  sweepSharedTrash: () => fileSortService.purgeAll({ expire: false }),
+  log: (message) => console.log(`[stockage] ${message}`),
+});
+agentArchiveService.beforeRestore = (entry) => storageMaintenance.inflate(entry);
+if (process.env.NOYAU_STORAGE_MAINTENANCE !== "off") storageMaintenance.start();
+// Use the same status calculation as the UI so the agent list does not always report availability.
+// noyau.json configures separate directories, project scripts, and automatic pulls.
+const projectScripts = new ProjectScriptsService(devServerGate);
+const projectSetup = new ProjectSetupService({
+  projects, featureStore, scripts: projectScripts,
+  pathAllowed: (projectId, dir) => { const owner = projects.get(projectId)?.profileId || primaryProfileId; return profileService.isAdmin(owner) || directoryAllowed(owner, dir); },
+});
+projectSetup.autoPull = new AutoPullService({ projects: () => projectSetup.autoPullTargets(), onPulled: ({ projectId, results }) => console.log(`[pull auto] ${projects.get(projectId)?.name || projectId} : ${results.filter((item) => item.status === "pulled").map((item) => `${path.basename(item.path)} +${item.commits}`).join(", ")}`) });
+projectSetup.autoPull.start();
+const { memoryGuard } = startAgentMemoryGuard({ promptWatcher, relaunchAgent, store, tmux });
+
+const agentToolsStatus = { status: (id, pane, session, metadata) => agentStatus(session, metadata, promptWatcher.isWaiting(id), Date.now(), pane) };
+const threadPins = await new ThreadPinStore(path.join(dataDir, "thread-pins.json")).load();
+const agentCommunication = new AgentCommunicationService({ tmux, store, projects, handover, agentStatus: agentToolsStatus, workspaceRoot: root, projectFiles: projectFilesService, memory: agentMemory, projectSetup, access: { pinned: (profileId, id, metadata) => threadPins.view(profileId, id, metadata).favorite, sessionVisible: (...args) => sessionVisible(...args), sessionWritable: (...args) => sessionWritable(...args), projectVisible: (...args) => projectVisible(...args), projectWritable: (...args) => projectWritable(...args), assertLimits: (profileId, assistant) => assertProfileLimits(profileId, assistant), assertDirectory: (profileId, directory) => assertDirectoryAllowed(profileId, directory), defaultDirectory: (profileId, name) => (profileService.isAdmin(profileId) ? null : scratchDirectory(dataDir, name || "agent", undefined, undefined, profileId)) } });
+const threadService = new ThreadService({
+  agents: agentCommunication, store, tmux, agentStatus: agentToolsStatus,
+  resolveProject: (profileId, raw) => { const id = resolveProjectId(raw, projects); return id && projectVisible(profileId, id) ? id : null; },
+});
+const automations = new AutomationService({ file: path.join(dataDir, "automations.json"), threads: threadService, secretKey: automationSecretKey(accessToken) });
+await automations.load();
+automations.start();
+// Playbooks: Cloudflare names are cached per project once a token verified, so the inventory never re-reads the vault.
+const playbookCloudflare = new Map();
+const reviews = new ReviewService({ file: path.join(dataDir, "reviews.json") });
+await reviews.load();
+const playbooks = new PlaybookService({
+  file: path.join(dataDir, "playbooks.json"), catalogDir: path.join(root, "playbooks"), scriptPath: path.join(root, "scripts", "noyau-playbook.mjs"),
+  deps: {
+    project: (id) => { const project = projects.get(id); return project ? { id, ...project } : null; },
+    vaultNames: (projectId) => vault.names(`project-${projectId}`),
+    agents: (projectId) => Object.entries(store.all()).filter(([, meta]) => meta?.projectId === projectId).map(([id, meta]) => ({ id, name: meta.name || id, description: meta.description || "" })),
+    automations: (profileId) => automations.list(profileId),
+    createAutomation: (profileId, input) => automations.create(profileId, input),
+    setAutomationEnabled: (profileId, id, enabled) => automations.update(profileId, id, { enabled }),
+    removeAutomation: (profileId, id) => automations.remove(profileId, id),
+    startAgent: (profileId, input) => threadService.start(profileId, { ...input, full: true, callerName: "Playbook" }),
+    sendAgent: (profileId, id, message) => threadService.send(profileId, id, { message, full: true, callerName: "Playbook" }),
+    stopAgent: (profileId, id) => threadService.stop(profileId, id, { full: true }),
+    cloudflare: (projectId) => playbookCloudflare.get(projectId) || null,
+    pendingReviews: (projectId) => reviews.pending(projectId),
+  },
+});
+await playbooks.load();
+// Project notebook permissions follow project access.
+const notes = new NotesService({
+  dir: dataDir,
+  projectAccess: (profileId, projectId) => projectAccessLevel(profileId, projectId),
+  projectInfo: (projectId) => { const project = projects.get(projectId); return project ? { name: project.name, ownerId: project.profileId || primaryProfileId } : null; },
+  knownProfile: (id) => Boolean(profileService.get(id)),
+  remindAt: (profileId, id) => reminders.nextFor(profileId, "note", id),
+});
+await notes.load();
+// Encrypt the Microsoft token with a key derived from the master secret and sync linked sections hourly.
+const noteFiles = new NoteFiles({ dir: dataDir, notes });
+notes.attachmentTexts = (body) => noteFiles.attachmentTexts(body);
+notes.citable = (profileId, body, previous) => noteFiles.citable(profileId, body, previous);
+await noteFiles.load();
+noteFiles.start();
+const onenote = new OneNoteSync({ dir: dataDir, notes, files: noteFiles, secretKey: oneNoteSecretKey(accessToken) });
+await onenote.load();
+onenote.start();
+const obsidian = new ObsidianSync({ dir: dataDir, notes, files: noteFiles, isAdmin: (id) => profileService.isAdmin(id), dataDir, appRoot: root });
+await obsidian.load();
+obsidian.start();
+// Send note and task reminders to each profile's inbox, then via Web Push and APNs.
+async function reminderTarget(profileId, { kind, id }) {
+  if (kind === "note") {
+    const note = notes.notes.get(id);
+    if (!note || note.trashedAt || !notes.readableNote(note, profileId)) return null;
+    return { title: note.title || "Note sans titre", detail: notes.notebooks.get(note.notebookId)?.name || "", url: `/?view=notes&note=${encodeURIComponent(id)}` };
+  }
+  const profile = profileService.get(profileId);
+  if (!profile) return null;
+  const todo = (await todosView(profile)).todos.find((item) => item.id === id);
+  if (!todo || todo.status === "done") return null;
+  const project = todo.projectId && projectVisible(profileId, todo.projectId) ? projects.get(todo.projectId) : null;
+  return { title: todo.text, detail: project?.name || "", url: `/?view=todos&todo=${encodeURIComponent(id)}` };
+}
+const reminders = new RemindersService({
+  dir: dataDir,
+  resolveTarget: reminderTarget,
+  deliver: (payload, profileId) => push.send({ ...payload, actions: [{ action: "open", title: "Ouvrir" }] }, profileId),
+});
+await reminders.load();
+reminders.start();
+credentialNotify = (entry) => reminders.notify(primaryProfileId, entry);
+for (const pending of pendingCredentialAlerts.splice(0)) credentialNotify(pending.entry).then(pending.resolve, pending.reject);
+const mapScanStore = new MapScanStore({ file: path.join(dataDir, "map-scan.json"), overridesFile: path.join(dataDir, "map-overrides.json"), providersFile: path.join(dataDir, "map-providers.json") });
+await mapScanStore.load();
+const LLM_PROXY_URL = process.env.NOYAU_LLM_PROXY_URL || "http://127.0.0.1:3001/v1/chat/completions";
+// Draft board cards via loopback llm-proxy and include only evidence names.
+async function mapSheetLlm(prompt) {
+  const response = await fetch(LLM_PROXY_URL, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ model: "auto", messages: [{ role: "user", content: prompt }], response_format: { type: "json_object" } }),
+    signal: AbortSignal.timeout(240_000),
+  });
+  if (!response.ok) throw new Error(`llm-proxy ${response.status}`);
+  const text = (await response.json())?.choices?.[0]?.message?.content || "";
+  return JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
+}
+const projectChat = new ProjectChatService({
+  dir: path.join(dataDir, "project-chats"),
+  llm: async ({ messages, backend }) => {
+    const response = await fetch(LLM_PROXY_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...(backend && backend !== "auto" ? { "x-llm-backend": backend } : {}) },
+      body: JSON.stringify({ model: "auto", messages }),
+      signal: AbortSignal.timeout(300_000),
+    });
+    if (!response.ok) throw new Error(`llm-proxy ${response.status}`);
+    const json = await response.json();
+    return { text: json?.choices?.[0]?.message?.content || "", backend: response.headers.get("x-llm-backend") || json?.model || null };
+  },
+  context: async (projectId) => {
+    const project = projects.get(projectId);
+    const agents = Object.values(store.all()).filter((session) => session?.projectId === projectId && session.name).map((session) => ({ name: session.name, assistant: session.assistant, status: session.agentState || "disponible" }));
+    const knowledge = await agentMemory.projectKnowledge({ projectId, cwd: project?.rootPath || null }, null, { limit: 3000 }).catch(() => "");
+    return projectChatSystemPrompt({ project, agents, knowledge });
+  },
+});
+const subagentReader = new SubagentReader();
+const aiJobs = new AiJobs();
+const CONTEXT_TRANSITION_MAX_MS = 3 * 60_000;
+const agentMap = new AgentMapService({
+  scanStore: mapScanStore,
+  llm: mapSheetLlm,
+  store,
+  projects,
+  tmux,
+  archives: agentArchiveService,
+  handover,
+  moduleService,
+  workspaceRoot,
+  noyauRoot: root,
+  run: (file, args, options = {}) => execFileAsync(file, args, { maxBuffer: 4 * 1024 * 1024, ...options }),
+  agentState: async (session, metadata) => {
+    const status = agentStatus(session, metadata, promptWatcher.isWaiting(session.id), Date.now(), await tmux.capture(session.id));
+    return (metadata.transcriptPath && (await subagentReader.list(metadata.transcriptPath)).some((item) => item.running)) ? "working" : status?.state || null;
+  },
+  subagents: (metadata) => subagentReader.list(metadata.transcriptPath),
+});
+const sessionHandover = new SessionHandover({
+  store, tmux, handover, agentMap, agentMemory, usage, providerState, primaryProfileId,
+  codexHome: (accountId) => { try { return accountId ? codexAccounts.homeFor(accountId) : process.env.CODEX_HOME || path.join(os.homedir(), ".codex"); } catch { return null; } },
+});
+
+const quotaExhausted = (entry) => {
+  // Read quota for the specific Claude account, not the primary profile.
+  const key = entry.assistant === "claude" && entry.claudeAccountId ? `claude-account:${entry.claudeAccountId}` : entry.assistant;
+  const quota = refreshExpiredQuota(providerState.get(key));
+  const windows = entry.assistant === "claude" ? [quota?.fiveHour, quota?.sevenDay] : quota?.windows || [];
+  return windows.some((window) => window && window.remainingPercent === 0);
+};
+const autonomyEstimator = new AutonomyEstimator({ quota: (provider) => providerState.get(provider), yieldFile: path.join(dataDir, "autonomy-yields.json") });
+const quotaLinks = new QuotaLinks({ file: path.join(dataDir, "quota-links.json") });
+const quotaStats = new QuotaStatsService({
+  links: quotaLinks,
+  scanner: { stateDir: path.join(dataDir, "quota-stats") },
+  onScan: () => void agentArchiveService.list().then((archives) => quotaLinks.sync(store.all(), archives)).catch(swallow("quota-links.sync", { repeatMs: HOURLY })),
+});
+// Persist transcript links before a clean restart can erase them.
+await quotaLinks.load();
+quotaLinks.sync(store.all(), await agentArchiveService.list());
+void quotaLinks.importMemory(path.join(dataDir, "agent-memory"));
+store.onChange = (id, value) => quotaLinks.observe(id, value);
+const missionJournalDir = path.join(dataDir, "mission-journals");
+const MISSION_JOURNAL_MAX_BYTES = 32 * 1024;
+const MISSION_JOURNAL_TEMPLATE = "# Mission log\n\nObservations, tests run, results, next steps. Kept by the agent and reread at the start of each cycle.\n";
+const FAILED_NODE_TYPES = new Set(["service", "timer", "cron", "module"]);
+async function agentBusyNow(id, metadata) {
+  const session = (await tmux.list()).find((item) => item.id === id);
+  if (!session) return true;
+  const pane = await tmux.capture(id).catch(() => "");
+  if (agentStatus(session, metadata, promptWatcher.isWaiting(id), Date.now(), pane).state !== "available") return true;
+  const subagents = metadata.transcriptPath ? await subagentReader.list(metadata.transcriptPath).catch(() => []) : [];
+  return subagents.some((item) => item.running);
+}
+// Restarting could lose a draft or queued message, or mix it into the resume prompt.
+const sendPending = async (id) => Boolean(tmux.inputGate?.busy(id) || tmux.submitQueues?.has(id));
+const autonomousAgents = new AutonomousAgents({
+  store,
+  tmux,
+  estimator: autonomyEstimator,
+  isMigrating: (id) => migrations.has(id),
+  sources: {
+    modules: async (projectId, entry) => (scopedProjects(entry.profileId)[projectId] ? moduleService.failedModules([projectId]) : []),
+    map: async (projectId, entry) => {
+      const visibleProjects = scopedProjects(entry.profileId);
+      if (!visibleProjects[projectId]) return [];
+      const snapshot = await agentMap.snapshot({ projectId, window: "24h", visibleProjects, sessionVisible: (id) => sessionVisible(entry.profileId, id) });
+      const foreign = projectId !== entry.projectId ? visibleProjects[projectId].name : null;
+      return snapshot.nodes.filter((node) => node.status === "err" && FAILED_NODE_TYPES.has(node.type) && !node.archived).map((node) => ({ id: node.id, type: node.type, label: node.label, project: foreign }));
+    },
+    units: async (units) => {
+      const failed = [];
+      if (!platform.capabilities.systemd) return failed;
+      for (const scope of [["--user"], []]) {
+        const { stdout } = await execFileAsync("/usr/bin/systemctl", [...scope, "show", ...units, "--no-pager", "--property=Id,ActiveState,Result"], { timeout: 15_000, maxBuffer: 1024 * 1024 });
+        for (const block of stdout.split(/\n\s*\n/)) {
+          const fields = Object.fromEntries(block.split("\n").filter(Boolean).map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]));
+          if (fields.Id && fields.ActiveState === "failed") failed.push({ id: fields.Id, result: fields.Result && fields.Result !== "success" ? fields.Result : null });
+        }
+      }
+      return failed;
+    },
+  },
+  agentBusy: agentBusyNow,
+  // Block submission at the quota limit rather than sending a message that cannot be handled.
+  quotaBlocked: (entry) => quotaExhausted(entry),
+  currentThread: async (id) => {
+    const session = (await tmux.list()).find((item) => item.id === id);
+    return session?.panePid ? usage.discoverCodexThread(session.panePid) : null;
+  },
+  notify: (entry, title, body) => push.send({ title, body, tag: `autonomy-${entry.agentId || "agent"}`, url: "/" }, entry.profileId),
+  boardCommand: path.join(root, "scripts/noyau-board.mjs"),
+  // Defer a cycle if a draft, unanswered founder message, or queued submission still needs its context.
+  cycleBusy: async (id, metadata) => {
+    if (await sendPending(id)) return "busy";
+    const { messages = [] } = await readAgentConversation(metadata, { handover, agentMap, working: false });
+    const last = messages.filter((message) => !(message.direction === "in" && message.kind === "incident")).at(-1);
+    return last?.direction === "in" && last.kind === "founder" ? "founder" : null;
+  },
+  freshStart: async (id, text) => {
+    const current = store.get(id);
+    const { messages = [] } = await readAgentConversation(current, { handover, agentMap, working: false }).catch(async () => ({ messages: await storedHistory(current) }));
+    const { delivered } = await replaceContext({ id, tmux, store, messages, paneState: paneAgentState, buildPrompt: () => text });
+    await delivered;
+  },
+  // Key the journal by agent identity so it survives engine switches and disabling.
+  journal: async (entry) => {
+    await fs.mkdir(missionJournalDir, { recursive: true });
+    const file = path.join(missionJournalDir, `${String(entry.agentId || "agent").replace(/[^a-zA-Z0-9_-]/g, "-")}.md`);
+    await fs.writeFile(file, MISSION_JOURNAL_TEMPLATE, { flag: "wx" }).catch((error) => { if (error.code !== "EEXIST") throw error; });
+    const { size } = await fs.stat(file);
+    return { path: file, oversized: size > MISSION_JOURNAL_MAX_BYTES };
+  },
+  ensureBoard: async (entry, boardId, text) => {
+    await trackingService.set(entry.projectId, boardId, { title: `Mission · ${entry.name || "agent"}`, objective: text, agentId: entry.agentId, agentName: entry.name });
+  },
+  lastAnswer: async (id, entry) => (await readAgentConversation(entry, { handover, agentMap, working: false })).messages?.filter((message) => message.direction === "out" && message.final !== false).at(-1)?.text || null,
+});
+// Skip reading the transcript tail again when the file has not changed since the last poll.
+const autoFreshUsage = new Map();
+// Without a pane or PID, use only the linked transcript measurement, never an estimate.
+const measureBoundContext = async (session, entry) => {
+    const source = boundSource(entry);
+    const file = entry.assistant === "claude" ? source : entry.assistant === "codex" ? await usage.codexFile(source).catch(() => null) : path.join(usage.antigravityRoot, "conversations", `${source}.db`);
+    const stat = file ? await fs.stat(file).catch(() => null) : null;
+    if (!stat) return null;
+    const key = `${source}:${stat.size}:${stat.mtimeMs}:${entry.claudeContextWindow || ""}`;
+    const cached = autoFreshUsage.get(session.id);
+    if (cached?.key === key) return cached.value;
+    const value = { ...await usage.get({ ...session, ...entry, panePid: null }, ""), lastActivityMs: stat.mtimeMs };
+    autoFreshUsage.set(session.id, { key, value });
+    return value;
+};
+const contextCompactConfig = () => ({ ...CONTEXT_COMPACT_DEFAULTS, ...(featureStore.get("contextCompact") || {}) });
+const contextAutoCompact = new ContextAutoCompact({
+  store,
+  list: async () => (await tmux.list()).filter((session) => session.managed),
+  config: contextCompactConfig,
+  measure: measureBoundContext,
+  blocker: async (id, entry) => migrations.has(id) || quotaExhausted(entry) || await sendPending(id) || await agentBusyNow(id, entry),
+  pane: (id) => tmux.captureStyled(id).catch(() => ""),
+  submit: (id, command) => tmux.submit(id, command, { force: true }),
+});
+const contextAutoFresh = new ContextAutoFresh({
+  store,
+  list: async () => (await tmux.list()).filter((session) => session.managed),
+  measure: measureBoundContext,
+  blocker: async (id, entry) => migrations.has(id) || quotaExhausted(entry) || await sendPending(id) || await agentBusyNow(id, entry),
+  fresh: (id) => sessionReset.startFresh(id, { profile: profileService.resolve(store.get(id)?.profileId), auto: true }),
+  notify: (entry, title, body) => push.send({ title, body, tag: `autofresh-${entry.agentId || "agent"}`, url: `/?session=${encodeURIComponent(entry.agentId || "")}` }, entry.profileId),
+});
+let powerAgentSnapshot = null; let powerAgentSnapshotAt = 0;
+const powerService = new PowerService({
+  file: path.join(dataDir, "power-state.json"),
+  agentWorkingChecker: async ({ fresh = false } = {}) => {
+    if (!fresh && powerAgentSnapshot && Date.now() - powerAgentSnapshotAt < 20000) return powerAgentSnapshot;
+    const sessions = await tmux.list();
+    const states = await Promise.all(sessions.filter((session) => session.managed && session.assistant !== "shell").map(async (session) => {
+      const metadata = store.get(session.id) || {};
+      const pane = await tmux.captureVisible(session.id);
+      if (!pane.trim()) return { id: session.id, name: session.name || session.assistant, state: "unknown" };
+      return { id: session.id, name: session.name || session.assistant, state: agentStatus(session, metadata, promptWatcher.isWaiting(session.id), Date.now(), pane).state };
+    }));
+    powerAgentSnapshot = states.filter((item) => !["available", "limited"].includes(item.state)); powerAgentSnapshotAt = Date.now();
+    return powerAgentSnapshot;
+  },
+});
+setInterval(() => {
+  powerService.tick().catch(swallow("power.tick", { repeatMs: HOURLY }));
+}, 60_000);
+const hardwareService = new HardwareService();
+const heavyReads = new SwrCache();
+const storageUsage = new StorageUsage({ file: path.join(dataDir, "storage-usage.json") });
+void storageUsage.load();
+const systemResources = new SystemResourcesService({
+  listPanes: async () => {
+    const { stdout } = await tmux.run(["list-panes", "-a", "-F", "#{session_name} #{pane_pid}"]);
+    return stdout.trim().split("\n").filter(Boolean).map((line) => {
+      const [sessionId, pid] = line.split(" ");
+      return { sessionId, pid: Number(pid) };
+    });
+  },
+});
+const MAX_UPLOAD_MB = Number(process.env.MAX_UPLOAD_SIZE_MB || 500);
+const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024;
+const fileUpload = multer({
+  limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 },
+});
+
+function logoUrl(session, profileId = session.profileId || primaryProfileId) {
+  if (!session.projectLogo) return null;
+  const project = session.projectId ? projects.get(session.projectId) : null;
+  const v = project?.updatedAt ? `&v=${encodeURIComponent(project.updatedAt)}` : "";
+  return `/api/sessions/${encodeURIComponent(session.id)}/logo?profile=${encodeURIComponent(profileId)}&s=192${v}`;
+}
+
+async function setAgentState(sessionId, agentState) {
+  const current = store.get(sessionId);
+  if (!current || !["working", "available", "waiting"].includes(agentState)) return;
+  await store.set(sessionId, { ...current, agentState, agentStateUpdatedAt: new Date().toISOString() });
+}
+
+const { memberProjectRoot, projectInput, projectPayload } = createProjectPayloadService({ primaryProfileId, profileService, projectAccessLevel, projectImages, workspaceRoot });
+const todoRuntimeService = createTodoRuntimeService({ boardService, ensureProfileRuntime, folderSharing, foreignSharedProjects, jiraAccounts, ownedProjects, profileService, projectAccessLevel, projectPayload, projectWritable, projects, store, todoSeenService });
+const { assignTicketKeys, assertProjectWritable, projectTaskSettings, resolveFolderProjectId, saveTaskBackend, syncAllJira, syncJiraTasks, ticketToStart, todoAccessContext, todoRuntime, todoUnreadCount, todosView } = todoRuntimeService;
+
+const workspacePolicy = createWorkspacePolicy({
+  adminDisabledEngines, dataDir, getGitRemote: () => gitRemote, moduleStore, profileService,
+  projectOwned, projectSetup, projectVisible, projectWritable, projects, scopedProjects,
+  scratchOwner, sessionOwned, sessionVisible, sessionWritable, store, workspaceRoot,
+});
+const {
+  assertDirectoryAllowed, assertLaunchAllowed, assertModuleWritable, assertProfileLimits,
+  assertProjectOwned, assertSessionOwned, assertSessionWritable, directoryAllowed,
+  launchAllowed, moduleOwned, moduleWritable, pendingClones, projectRootOf, writableProjects,
+} = workspacePolicy;
+
+
+// Recover switches interrupted by a restart instead of leaving agents stuck on the recap.
+for (const [id, entry] of Object.entries(store.all())) {
+  if (entry.migrationState === "summarizing") await store.set(id, { ...entry, migrationState: null, migrationTarget: null });
+}
+
+const sessionReaper = new SessionReaper({
+  tmux,
+  store,
+  archiveService: agentArchiveService,
+  isMigrating: (id) => migrations.has(id),
+  onReap: (id) => logEvent("info", "agent_reaped", { sessionId: id }),
+  onMassLoss: async (ids) => {
+    logEvent("warn", "agents_lost", { count: ids.length, message: "Automatic restoration scheduled" });
+    const { restored, failed } = await tmux.restorePersisted();
+    logEvent("info", "tmux_agents_restored", { restored: restored.length, failed: failed.length });
+  },
+});
+sessionReaper.start();
+
+function schedulePermissionRestart(sessionId, details) {
+  setTimeout(async () => {
+    try {
+      const current = store.get(sessionId);
+      if (!current?.permissionRestartPending) return;
+      await tmux.restartAgent({ ...details, yolo: Boolean(current.yolo) });
+      await store.set(sessionId, { ...store.get(sessionId), runningYolo: Boolean(current.yolo), runningPermissionMode: permissionModeOf(current), permissionRestartPending: false, permissionRestartError: null });
+    } catch (error) {
+      const current = store.get(sessionId);
+      if (current) await store.set(sessionId, { ...current, permissionRestartPending: true, permissionRestartError: error.message });
+      logEvent("error", "agent_permission_restart_failed", { sessionId, message: error.message });
+    }
+  }, 800);
+}
+
+const loginAttempts = new LoginAttempts();
+const serverStartedAt = Date.now();
+const healthMonitor = new HealthMonitor({ startedAt: serverStartedAt });
+const clientErrors = new ClientErrorLog();
+const httpAuth = createHttpAuthService({
+  accessToken, apiTokens, biometricAuth, buildGrantSecret,
+  getSocketServers: () => [sockets, voiceSockets, sessionChangeSockets],
+  loginSessions, moduleOwned, moduleService, passkeyAuth, getPluginApiTokens: () => pluginApiTokens, plugins,
+  primaryProfileId, profileActivity, profileService, signingSecret, store,
+});
+const { authenticated, grantedBuild, isAdminRequest, issueSession, signOutEverywhere, tokenMatches, verifyLoginToken } = httpAuth;
+
+
+const app = express();
+// Prevent case variants and trailing slashes from bypassing exact-path vault checks.
+app.set("case sensitive routing", true);
+app.set("strict routing", true);
+// Allow more attempts per address, which families or offices can share, than per identity.
+const loginThrottle = createLoginThrottle({ limit: 20 });
+const identifierThrottle = createLoginThrottle({ limit: 5 });
+const signupThrottle = createLoginThrottle({ limit: 5, windowMs: 60 * 60 * 1000 });
+const nativeWebSocketTickets = new NativeWebSocketTickets();
+app.disable("x-powered-by");
+app.use(requestIdMiddleware);
+app.use(compressJson());
+// Error bodies carry their catalog key and parameters: the interface shows them in the user's language.
+app.use(errorKeys);
+// Authenticate Noyau Connect requests with their local secret before checking the relay's public Host.
+app.use(relayedRequestMiddleware(noyauHome));
+// Check for DNS rebinding before handling any route; upgradeTerminal handles WebSockets separately.
+app.use((request, response, next) => {
+  if (request.noyauHome || hostAllowed(request.headers.host) || request.path.startsWith("/api/webhooks/")) return next();
+  noteRefusedHost(request.headers.host);
+  refuseHttp(response);
+});
+// Trust forwarded protocol, host, and address headers only from configured proxies.
+if (serverConfig.behindProxy) app.set("trust proxy", serverConfig.trustProxy.split(",").map((item) => item.trim()).filter(Boolean));
+// Invalidate cached reads after an action by a user or an agent.
+app.use((request, response, next) => {
+  if (request.method !== "GET" && request.method !== "HEAD" && request.path.startsWith("/api/") && !/^\/api\/(?:hooks|presence|voice\/events|client-log)/.test(request.path)) {
+    heavyReads.clear();
+    response.on("finish", () => heavyReads.clear());
+  }
+  next();
+});
+app.use((request, response, next) => {
+  response.setHeader("X-Content-Type-Options", "nosniff");
+  response.setHeader("X-Frame-Options", "DENY");
+  response.setHeader("Referrer-Policy", "no-referrer");
+  response.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=(self)");
+  response.setHeader(
+    "Content-Security-Policy",
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; font-src 'self'; frame-ancestors 'none'",
+  );
+  if (request.secure) response.setHeader("Strict-Transport-Security", "max-age=31536000");
+  next();
+});
+// A signed path token opens the iframe without a session; a separate CSP blocks network access.
+app.get("/plugin-frame/:token/*file", pluginFrameRoute({ service: plugins }));
+app.use((request, response, next) => {
+  if (request.secure || serverConfig.behindProxy || !process.env.NOYAU_TLS_CERT || request.path === "/noyau-ca.cer" || request.path.startsWith("/api/hooks/") || request.path.startsWith("/api/webhooks/")) return next();
+  // Allow plaintext gateway access only locally; a redirect would already expose the key.
+  if (request.path === "/v1" || request.path.startsWith("/v1/")) {
+    if (loopbackRequest(request)) return next();
+    return response.status(403).json({ error: { message: "HTTPS is required for the Noyau model gateway: use https://<server>/v1.", type: "invalid_request_error", param: null, code: "https_required" } });
+  }
+  const host = String(request.headers.host || "");
+  if (!/^(?:[a-zA-Z0-9.-]+|\[[0-9a-fA-F:]+\])(?::\d{1,5})?$/.test(host)) return response.status(400).end();
+  response.redirect(308, `https://${host}${redirectTarget(request.originalUrl)}`);
+});
+const BACKGROUND_AUTOMATED_PATHS = new Set([
+  "/api/presence",
+  "/api/system/hardware",
+  "/api/system/resources",
+  "/api/system/power",
+  "/api/system/power/sleep",
+  "/api/system/power/wake",
+  "/api/system/power/schedule",
+  "/api/system/activity",
+  "/api/quotas",
+  "/api/sessions",
+  "/api/map",
+  "/api/todos",
+  "/api/todos/unread",
+  "/api/weather",
+  "/api/voice/status",
+  "/api/agent-settings",
+  "/api/version",
+  "/version.json",
+  "/sw.js",
+]);
+
+function isHumanActivity(request) {
+  if (BACKGROUND_AUTOMATED_PATHS.has(request.path)) return false;
+  if (request.path.startsWith("/api/system/power") || request.path.startsWith("/api/system/activity")) return false;
+  if (request.path.startsWith("/assets/") || request.path.startsWith("/fonts/") || request.path.startsWith("/icons/") || request.path.startsWith("/backgrounds/")) {
+    return false;
+  }
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(request.method)) {
+    return true;
+  }
+  return false;
+}
+
+app.use((request, response, next) => {
+  if (isHumanActivity(request)) {
+    powerService.touchActivity();
+    if (powerService.canWakeOnActivity()) {
+      powerService.wakeUp().catch((error) => console.warn(`Automatic wake on activity failed: ${error.message}`));
+    }
+  }
+  if (request.path === "/sw.js" || request.headers.accept?.includes("text/html")) {
+    response.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+  }
+  next();
+});
+// Raw todo Markdown can exceed 32 KB, so only this route accepts the larger body.
+const jsonBody = express.json({ limit: "32kb" });
+const rawTodoBody = express.json({ limit: "4mb" });
+const groceryBody = express.json({ limit: "512kb" });
+// Notes can reach MAX_BODY (200,000 characters), so the default body limit is too small.
+const notesBody = express.json({ limit: "1mb" });
+const questionBody = express.json({ limit: "256kb" });
+const vaultBody = express.json({ limit: "4mb" });
+// Tracking reports carry base64 file data in JSON, capped at 10 MB after decoding.
+const trackingReportBody = express.json({ limit: `${Math.ceil(MAX_REPORT_BYTES * 1.4 / 1024 / 1024)}mb` });
+// Image jobs allow up to eight 20 MB images encoded in base64.
+const aiJobBody = express.json({ limit: "180mb" });
+// Plugin archives may decode to 20 MB; plugin-specific routes use a 1 MB limit.
+const pluginInstallBody = express.json({ limit: "28mb" });
+const pluginRouteBody = express.json({ limit: "1mb" });
+app.use((request, response, next) => {
+  if (["GET", "HEAD", "OPTIONS"].includes(request.method)) return next();
+  // Bumped at start and end so a count computed while the write runs is not kept.
+  todoRuntimeService.bumpStateGeneration();
+  response.once("finish", () => { todoRuntimeService.bumpStateGeneration(); });
+  response.once("close", () => { todoRuntimeService.bumpStateGeneration(); });
+  return next();
+});
+app.use((request, response, next) => (request.path.startsWith("/api/webhooks/") || request.path === "/v1" || request.path.startsWith("/v1/") || /^\/api\/skills(?:\/|$)/.test(request.path) ? (_request, _response, pass) => pass() : /^\/api\/(?:mobile\/)?groceries(?:\/|$)/.test(request.path) ? groceryBody : /^\/api\/notes(?:\/|$)/.test(request.path) ? notesBody : /^\/api\/projects\/[^/]+\/vault\/entries$/.test(request.path) && request.method === "POST" ? vaultBody : request.path === "/api/agent/question-status" ? questionBody : request.path === "/api/todos/raw" ? rawTodoBody : request.path === "/api/plugins/install/preview" ? pluginInstallBody : /^\/api\/plugins\/[^/]+\/(?:routes|device)(?:\/|$)/.test(request.path) ? pluginRouteBody : request.path === "/api/ai/jobs" && request.method === "POST" ? aiJobBody : /^\/api\/projects\/[^/]+\/tracking\/[^/]+\/reports$/.test(request.path) && request.method === "POST" ? trackingReportBody : jsonBody)(request, response, next));
+// Remove built-in plugin routes when disabled or uninstalled, including public routes and callbacks.
+app.use("/api", (request, response, next) => (plugins.routeAllowed(request.originalUrl.split("?")[0], { admin: true }) ? next() : response.status(404).json({ error: "Plugin disabled.", code: "plugin-disabled" })));
+app.use("/v1", gateway.relay);
+// Former phone surface of Courses, now the devices of noyau-groceries: same path and replies (TODO remove after store review 0.285).
+app.use("/api/mobile/groceries", pluginDeviceRoutes({ service: plugins, pluginId: "noyau-groceries" }));
+// Paired devices of plugins (permission devices): bearer token, only the routes each plugin opened to devices.
+app.use("/api/plugins/:id/device", pluginDeviceRoutes({ service: plugins }));
+// A bank's or an OAuth provider's return to a plugin (contributes.returns), and the former Budget callback path.
+const pluginReturns = pluginReturnRoutes({ service: plugins });
+app.get("/api/plugins/:id/return/*path", pluginReturns);
+app.get("/api/finance/banking/callback", pluginReturns);
+// Incoming webhooks authenticate by secret URL and, when required, an HMAC signature.
+app.use("/api/webhooks", webhookReceiver({ automations }));
+app.get(ONENOTE_CALLBACK, oneNoteCallback({ onenote }));
+// Before session checks, allow background apps to fetch alerts using just their device token.
+// Login, passkey/biometric, signup, invitation, switch, setup and logout answer before the session check, so its CSRF filter
+// never sees them: a page on another localhost port could sign the user out or into an attacker's account.
+const AUTH_WRITE_ROUTES = /^\/api\/(?:auth(?:\/|$)|logout$|setup$)/;
+app.use((request, response, next) => {
+  if (SAFE_METHODS.has(request.method) || !AUTH_WRITE_ROUTES.test(request.path) || !crossSiteWrite(request)) return next();
+  response.status(403).json({ error: "Request refused: it does not come from the Noyau interface.", code: "cross-site" });
+});
+// Same short lifetime as before, but each device now has its own revocable entry in loginSessions.
+const openDeviceSession = async (request, profileId, method) => {
+  const session = await loginSessions.create(profileId, { userAgent: request.headers["user-agent"], address: requestAddress(request), method, ttlMs: SESSION_MAX_AGE_MS });
+  profileActivity.touch(profileId, "login");
+  return session;
+};
+app.use("/api/auth/passkey", passkeySessionRoutes({ service: passkeyAuth, profiles: profileService, secret: signingSecret, throttle: createLoginThrottle(), openSession: openDeviceSession }));
+app.use("/api/auth/biometric", biometricSessionRoutes({ service: biometricAuth, profiles: profileService, secret: signingSecret, throttle: createLoginThrottle(), openSession: openDeviceSession }));
+
+app.use(authRoutes({ adminAudit, authSettings, authenticated, clearSetupCode: async () => { setupCode = null; await fs.rm(setupCodeFile, { force: true }).catch(() => {}); }, createSessionToken, ensureProfileRuntime, identifierThrottle, identifierThrottleKey, invitations, issueSession, loginAttempts, loginSessions, loginThrottle, primaryProfileId, profileService, rememberKnownDevice, requestAddress, sendAvatar, setupCodeMatches, signOutEverywhere, signingSecret, signupThrottle, throttled, tokenMatches }));
+app.use(publicAssetRoutes({ appVersion, backgroundAlerts, buildGrantSecret, clientVersion, clientVersionEntry: () => clientVersionCache.entry, fileAccess, grantedBuild, httpsOrigin, primaryProfileId, profileService, projectFilesService, projectImages, projectLogos, root, store }));
+
+registerExposureProbe(app, { instanceId });
+// Wi-Fi pairing (docs/audits/wifi-pairing.md): the admin switches live with the other sign-in settings.
+const wifiSettings = () => ({ visible: authSettingsStore.get("wifiVisible")?.on !== false, pairing: authSettingsStore.get("wifiPairing")?.on !== false });
+const wifiSecureHost = () => process.env.NOYAU_HTTPS_HOST || host;
+const wifiOnLan = () => Boolean(secureServer) && reachableLanAddresses(wifiSecureHost()).length > 0;
+const serverKeyPin = async () => certificatePin(await fs.readFile(process.env.NOYAU_TLS_CERT || "", "utf8").catch(() => ""))?.replace(/^sha256\/\//, "") || null;
+const wifiPairing = new WifiPairing({
+  spki: serverKeyPin,
+  enabled: () => wifiSettings().pairing,
+  audit: (action, details) => { void adminAudit.record({ actorId: details?.profileId || null, action, targetId: details?.profileId || null, details }); },
+  // Same kind of entry as a remembered sign-in: listed and revocable in the account's devices and in Administration.
+  issue: async (profileId, { device, ip }) => {
+    const session = await loginSessions.create(profileId, { remember: true, address: ip, method: "wifi-pairing", device });
+    profileActivity.touch(profileId, "login");
+    const token = createSessionToken({ profileId, issuedAt: session.createdAt, sessionId: session.id }, signingSecret);
+    return { token, profile: { ...profileService.getPublic(profileId), id: profileId }, expiresAt: session.expiresAt, sessionId: session.id };
+  },
+});
+const wifiDiscovery = new WifiDiscovery({ instanceId });
+// Advertise only if HTTPS listens on the LAN and the administrator enables Wi-Fi visibility.
+const syncWifiDiscovery = () => (wifiSettings().visible && wifiOnLan() ? wifiDiscovery.start({ port: httpsPort }) : wifiDiscovery.stop());
+// A Wi-Fi joined after startup starts the announce; a quiet failure (no multicast) is retried at the same pace.
+setInterval(syncWifiDiscovery, 60_000).unref();
+for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => wifiDiscovery.stop());
+registerWifiPairingPublicRoutes(app, { pairing: wifiPairing, address: requestAddress, available: () => Boolean(secureServer) && !serverConfig.behindProxy });
+app.use("/api/runners", runnerPublicRoutes({ service: runnerService, bundle: loadRunnerBundle, pin: runnerPin }));
+
+app.use("/api", async (request, response, next) => {
+  if (!authenticated(request)) return request.apiTokenDenied ? response.status(403).json({ error: "This API token cannot access this action." }) : response.status(401).json({ error: "Unauthorized." });
+  // SameSite=Strict cookies can cross ports on one host, so cookie-authenticated writes must originate in the UI.
+  if (request.cookieAuthenticated && !SAFE_METHODS.has(request.method) && crossSiteWrite(request)) return response.status(403).json({ error: "Request refused: it does not come from the Noyau interface.", code: "cross-site" });
+  try {
+    const requestedId = request.headers["x-noyau-profile"] || request.query.profile;
+    const profileId = request.masterAuthenticated ? (requestedId || request.sessionProfileId) : request.sessionProfileId;
+    request.profile = profileService.resolve(profileId);
+    if (request.profile.disabled) return response.status(403).json({ error: "Account disabled. Contact an administrator.", code: "profile-disabled" });
+    if (request.profile.pending) return response.status(403).json({ error: "Your account is awaiting an administrator's approval.", code: "profile-pending" });
+    if (!request.masterAuthenticated || !requestedId) profileActivity.touch(request.profile.id);
+    request.profileRuntime = await ensureProfileRuntime(request.profile.id);
+    if (!plugins.routeAllowed(request.originalUrl.split("?")[0], { admin: isAdminRequest(request) })) return response.status(404).json({ error: "Plugin disabled.", code: "plugin-disabled" });
+    next();
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.use(healthRoutes({ appVersion, backgroundTasks, clientErrors, crashFile, dataDir, engineUpdates, healthMonitor, isAdminRequest, root }));
+
+// Agent tokens are deny-by-default (agent-route-policy.js): a prompt-injected agent never reaches admin, SSH keys, plugins,
+// automations, server/exposure config, file grants or its account's credentials, even for an admin's agent.
+app.use("/api", (request, response, next) => {
+  if (!request.agentSessionId || agentRouteAllowed(request.method, request.originalUrl.split("?")[0])) return next();
+  response.status(403).json({ error: "This action requires a signed-in person and is not available to agents.", code: "person-only" });
+});
+
+const serveProjectFile = projectFileDownload({ dataDir, fileAccess, primaryProfileId, projectFilesService, projectVisible });
+// A file grant is honoured by the download handler alone: GET /files/sort and any later route of the same shape never see it.
+app.get("/api/projects/:id/files/:filename", (request, response, next) => (request.fileGrant ? serveProjectFile(request, response, next) : next()));
+
+// Enforce administrator-granted access on mounted prefixes with strict, case-sensitive routing:
+// This applies to vault, Chrome, Claude Design, and inter-agent tool calls from agents.
+const GRANT_REFUSALS = {
+  vault: "The vault is for administrators or accounts they allow.",
+  chrome: "Chrome is for administrators or accounts they allow.",
+  agentTools: "Inter-agent tools are for administrators or accounts they allow.",
+};
+const grantGate = (grant, applies = () => true) => (request, response, next) => {
+  if (!request.profile || !applies(request) || profileService.can(request.profile.id, grant)) return next();
+  response.status(403).json({ error: GRANT_REFUSALS[grant], code: "grant-required", grant });
+};
+const agentCaller = (request) => Boolean(request.agentSessionId || request.body?.callerSessionId || request.query?.callerSessionId);
+// Agents retain their own memory even without access to inter-agent tools.
+const ownMemory = (request) => {
+  const match = /^\/([^/]+)\/memory(?:\/|$)/.exec(request.path);
+  const self = request.agentSessionId ? store.get(request.agentSessionId) : null;
+  if (!match || !self) return false;
+  let target;
+  try { target = decodeURIComponent(match[1]); } catch { return false; }
+  return target === request.agentSessionId || target === self.agentId || Boolean(self.agentAliases?.includes(target));
+};
+app.use("/api/vault", grantGate("vault"));
+app.use("/api/projects/:id/vault", grantGate("vault"));
+app.use("/api/agent-tools/chrome", grantGate("chrome"));
+app.use("/api/agent-tools/claude-design", grantGate("agentTools"));
+app.use("/api/agent-tools/agents", grantGate("agentTools", (request) => agentCaller(request) && !ownMemory(request)));
+app.use("/api/agent-tools/team", grantGate("agentTools", agentCaller));
+
+// Engine hooks are called by local agents with the access key, not by account sessions.
+// Account sessions could otherwise rewrite another agent's state or transcript.
+// An isolated agent may use its own token to report the end of its turn; other calls require the master key.
+app.use("/api/hooks", (request, response, next) => {
+  if (request.masterAuthenticated) return next();
+  if (request.path === "/notify" && request.method === "POST" && request.agentSessionId && request.body?.sessionId === request.agentSessionId) return next();
+  // Its own context window only: the handler ignores rate limits from an agent token (they drive the machine's account switching).
+  if (request.path === "/claude-statusline" && request.method === "POST" && request.agentSessionId && request.get("x-noyau-session-id") === request.agentSessionId) return next();
+  response.status(403).json({ error: "Only agents on this machine can use this." });
+});
+
+app.use(accountRoutes({ loginSessions, loginThrottle, loopbackApi, profileService, removeProfileEverywhere, requestAddress, signOutEverywhere, throttled, verifyPasswordAsync }));
+
+// Owner-only: settings and sharing (PATCH /), deletion, archiving, guardrails and account bindings. Everything else is open to teammates with write access.
+const OWNER_ONLY_ACTIONS = new Set(["", "archive", "restrictions", "autonomy", "claude-account", "claude-auto-switch", "codex-account", "engine-account", "claude-sign-in"]);
+// Only owners can write: return 404 for hidden agents and 403 for visible agents owned by someone else.
+app.use("/api/sessions/:id", (request, response, next) => {
+  const id = request.params.id;
+  if (["GET", "HEAD", "OPTIONS"].includes(request.method) || !validSessionId(id) || !store.get(id) || sessionOwned(request.profile.id, id)) return next();
+  // Driving a shared agent (answer, stop, restart, change engine) only needs write access; settings, sharing and deletion stay with the owner.
+  if (!OWNER_ONLY_ACTIONS.has(request.path.split("/")[1] || "") && sessionWritable(request.profile.id, id)) return next();
+  // Pins are personal, so a reader may organize the thread; the thread route refuses the shared fields itself.
+  if (request.path === "/thread" && sessionVisible(request.profile.id, id)) return next();
+  const visible = sessionVisible(request.profile.id, id);
+  response.status(visible ? 403 : 404).json({ error: visible ? "Only the agent owner can modify it." : "Agent not found." });
+});
+app.use("/api/sessions", toolActivityRoutes({ visible: (request, id) => validSessionId(id) && sessionVisible(request.profile.id, id), metadata: (id) => store.get(id), transcriptFile: (metadata) => agentTranscriptFile(metadata, handover), session: async (id) => (await tmux.list()).find((item) => item.id === id), claudeConfigDir: (accountId) => claudeAccounts.configFor(accountId), agentSkillsDir: (meta, id) => agentSkillsDirFor(meta?.agentId || id), files: new WorkspaceFiles(), models: () => mentionModels({ catalog: engineCatalog, providers: engineProviders }) }));
+
+const vault = new VaultService({ dataDir });
+const ownerAccess = new ProjectOwnerAccess({ projects, projectVisible, primaryProfileId, store });
+app.use(vaultRoutes({ vault, ownerAccess }));
+
+// Playbooks: the founder drives runs from the interface; agents only read their project's runs and move their own steps.
+const playbookCaller = (request) => {
+  const { id, meta } = ownerAccess.agentCaller(request);
+  ownerAccess.callerProject(request, meta, "This agent is not attached to any project: each project has its own playbooks.");
+  return { projectId: meta.projectId, agentId: id, name: meta.name || id };
+};
+app.use("/api/agent/playbooks", agentPlaybookRoutes({ playbooks, callerProject: playbookCaller }));
+// "À valider" queue: approving closes the linked step; a refusal or a comment goes back to the agent that submitted.
+const tellReviewer = (profileId, item, message) => item.createdBy?.agentId && store.get(item.createdBy.agentId)
+  ? threadService.send(profileId, item.createdBy.agentId, { message: `${message}\nFeedback: node ${playbooks.scriptPath} comments ${item.id}; then applied ${item.id} once addressed.`, full: true, callerName: "Review queue" })
+  : null;
+app.use("/api/agent/reviews", agentReviewRoutes({
+  reviews, callerProject: playbookCaller,
+  linkStep: ({ projectId, runId, stepId }) => playbooks.setStep(projectId, runId, stepId, { state: "waiting", by: "agent" }),
+}));
+app.use("/api", reviewRoutes({
+  reviews,
+  readProject: (request) => requireProject(request, "read"),
+  ownerProject: (request) => ownerAccess.requireOwner(request),
+  onComment: ({ profileId, item, comment }) => item.status === "pending" && tellReviewer(profileId, item, `Commentaire du fondateur sur « ${item.title} » (${item.id}) : ${comment.text}`),
+  onDecided: async ({ profileId, projectId, item }) => {
+    const approved = item.status === "approved";
+    if (item.runId && item.stepId) await playbooks.setStep(projectId, item.runId, item.stepId, { state: approved ? "done" : "doing", by: "founder", note: approved ? `Approved: ${item.title}` : `Rejected: ${item.title}` }).catch(swallow("playbooks.setStep"));
+    if (!approved) await tellReviewer(profileId, item, `The founder rejected "${item.title}" (${item.id}). Rework it according to the comments, then submit it again with review --id ${item.id}.`);
+  },
+}));
+app.use("/api", playbookRoutes({
+  playbooks, vault, vaultToken, vaultScope, cloudflareCache: playbookCloudflare,
+  readProject: (request) => requireProject(request, "read"),
+  ownerProject: (request) => ownerAccess.requireOwner(request),
+}));
+
+// Shared AI workers: agents drop jobs, Noyau picks the worker (GPU PC, local, agy as fallback).
+const aiWorkers = new AiWorkers({ dataDir, defaultProfileId: () => primaryProfileId });
+aiWorkers.start();
+for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => aiWorkers.stop());
+app.use(aiWorkerRoutes({ aiWorkers, sessions: store, projects, isAdmin: (profileId) => profileService.isAdmin(profileId), validSessionId, sessionOwned, svgSandbox: SVG_SANDBOX }));
+app.use("/api/auth/passkeys", noApiToken, passkeyManageRoutes({ service: passkeyAuth, profiles: profileService, secret: accessToken, signingSecret, throttle: createLoginThrottle() }));
+app.use(authDeviceRoutes({ apiTokens, biometricAuth, enrollThrottle: createLoginThrottle(), requestAddress }));
+app.use("/api/gateway", noApiToken, gateway.api);
+
+// MCP tools call back into this API over loopback with the caller's own credentials.
+// Modules vus par ce compte : Projets, Tâches, Notes au cœur ; Calendrier, Courses, Budget selon leur plugin.
+function profileModules(request) {
+  const admin = isAdminRequest(request);
+  return { ...applyModuleRoles(resolveModules(featureStore.get("modules")), featureStore.get("moduleRoles"), admin), ...plugins.legacyFlags({ admin }) };
+}
+
+// Former module paths (/api/calendar/…) now answered by the catalogue plugin (TODO remove after store review 0.285).
+app.use("/api/groceries", legacyGroceriesRoutes({ service: plugins, isAdmin: isAdminRequest }));
+app.use("/api", legacyPluginRoutes({ service: plugins, isAdmin: isAdminRequest }));
+app.use("/api/plugins", pluginRoutes({ service: plugins, isAdmin: isAdminRequest, audit: (request, action, targetId, details) => adminAudit.record({ actorId: request.profile.id, action, targetId, details }) }));
+
+function loopbackApi(request) {
+  const label = request.apiTokenName ? `MCP · ${request.apiTokenName}` : "MCP";
+  const headers = { "content-type": "application/json", "x-noyau-caller": label, "x-noyau-caller-name": label };
+  if (request.headers.authorization) headers.authorization = request.headers.authorization;
+  else if (request.headers.cookie) headers.cookie = request.headers.cookie;
+  if (request.masterAuthenticated && request.profile?.id) headers["x-noyau-profile"] = request.profile.id;
+  return (method, apiPath, body) => new Promise((resolve, reject) => {
+    const payload = method === "GET" || body === undefined ? null : JSON.stringify(body);
+    // Same front door as the caller: HTTPS when Noyau has its certificate, plain HTTP otherwise (fresh installs).
+    const outgoing = (secureServer ? https : http).request({
+      host: "127.0.0.1", port, path: apiPath, method, rejectUnauthorized: false, timeout: 60_000,
+      headers: payload ? { ...headers, "content-length": Buffer.byteLength(payload) } : headers,
+    }, (incoming) => {
+      const chunks = [];
+      incoming.on("data", (chunk) => chunks.push(chunk));
+      incoming.on("end", () => {
+        const text = Buffer.concat(chunks).toString("utf8");
+        let json = {};
+        try { json = text ? JSON.parse(text) : {}; } catch { json = { error: text.slice(0, 200) }; }
+        if (incoming.statusCode >= 400) reject(new Error(json.error || `Noyau: error ${incoming.statusCode}`));
+        else resolve(json);
+      });
+    });
+    outgoing.on("timeout", () => outgoing.destroy(new Error("Noyau: timed out")));
+    outgoing.on("error", reject);
+    if (payload) outgoing.write(payload);
+    outgoing.end();
+  });
+}
+// Internal ctx.noyau calls use a signed plugin, profile, and route token, not the master key or X-Noyau-Profile.
+const pluginApiTokens = createPluginApiTokens();
+function pluginLoopback({ pluginId, profileId, name }, method, apiPath, body) {
+  const headers = pluginLoopbackHeaders(pluginApiTokens, { pluginId, profileId, pluginName: name, method, path: apiPath });
+  return new Promise((resolve, reject) => {
+    const payload = method === "GET" || body === undefined ? null : JSON.stringify(body);
+    const outgoing = (secureServer ? https : http).request({
+      host: "127.0.0.1", port, path: apiPath, method, rejectUnauthorized: false, timeout: 20_000,
+      headers: payload ? { ...headers, "content-length": Buffer.byteLength(payload) } : headers,
+    }, (incoming) => {
+      const chunks = [];
+      incoming.on("data", (chunk) => chunks.push(chunk));
+      incoming.on("end", () => {
+        let json = {};
+        try { json = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"); } catch { json = {}; }
+        if (incoming.statusCode >= 400) reject(Object.assign(new Error(json.error || `Noyau: error ${incoming.statusCode}`), { statusCode: incoming.statusCode }));
+        else resolve(json);
+      });
+    });
+    outgoing.on("timeout", () => outgoing.destroy(new Error("Noyau: timed out")));
+    outgoing.on("error", reject);
+    if (payload) outgoing.write(payload);
+    outgoing.end();
+  });
+}
+const mcpService = createMcpService({ version: appVersion, toolAllowed: (name, context) => plugins.toolAllowed(name, context), pluginTools: plugins });
+for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => plugins.stopAll());
+app.use("/api/threads", threadRoutes({ threads: threadService }));
+app.use("/api/automations", automationRoutes({ automations }));
+const workflowEngine = new WorkflowEngine({ dataDir });
+void workflowEngine.init().then(() => workflowEngine.resumeInterrupted()).catch(swallow("workflows.resume"));
+registerWorkflowRoutes(app, { engine: workflowEngine, isPrimary: (request) => request.profile?.id === primaryProfileId });
+registerCopilotRoutes(app, {
+  agentCommunication,
+  // Same checks as closing an agent by hand: owned, not core, real metadata kept in the archive.
+  archiveSession: async (profileId, id) => {
+    if (!validSessionId(id)) throw new Error("Agent not found.");
+    assertSessionOwned(profileId, id);
+    if (store.get(id)?.core) throw new Error("Noyau base agent: cannot be deleted.");
+    await agentArchiveService.archive(id, store.get(id) || {}, { reason: "closed" });
+    await tmux.kill(id);
+  },
+  localLlm,
+  restartSession: async (profileId, id) => {
+    assertSessionOwned(profileId, id);
+    return relaunchAgent(id);
+  },
+  migrateSession: async (profileId, id, target) => {
+    assertSessionOwned(profileId, id);
+    const session = (await tmux.list()).find((item) => item.id === id);
+    if (!session || session.assistant === target || !["codex", "claude", "antigravity"].includes(session.assistant) || !["codex", "claude", "antigravity"].includes(target)) throw new Error("Invalid switch for this agent.");
+    if (installedAssistants[target] === false) throw new Error(`${assistantLabel(target)} is not installed on this computer.`);
+    assertEngineAllowed((store.get(id) || {}).restrictions, target);
+    return migrateByTranscript(session, target, undefined);
+  },
+});
+app.use("/api/notes-sync", noteSyncRoutes({ notes, onenote, obsidian, files: noteFiles }));
+app.use("/api/notes/files", noteFileRoutes({ files: noteFiles, notes }));
+app.use("/api/notes", notesRoutes({ notes, onShared: announceSharing, rewrite: (input) => rewriteNote({ ...input, url: LLM_PROXY_URL }) }));
+const reminderRouters = remindersRoutes({ reminders });
+app.use("/api/reminders", reminderRouters.reminders);
+app.use("/api/notifications/feed", reminderRouters.feed);
+app.all("/api/mcp", mcpRoute({ service: mcpService, apiFor: loopbackApi, allowedOrigins: (request) => [`https://${request.headers.host}`], isAdmin: isAdminRequest }));
+
+app.use("/api/mobile/ui", uiBundleRoutes({ distDir: path.join(root, "dist"), signingKey: await loadUiSigningKey(path.join(dataDir, "ui-signing-key.pem")) }));
+app.use(mobileRoutes({ backgroundAlerts, dataDir, nativePush, nativeWebSocketTickets, sessionVisible }));
+
+app.use(configRoutes({ applyCoreAgent, claudeAccounts, contextAutoCompact, contextCompactConfig, coreAgentEnabled, featureStore, isAdminRequest, plugins, profileModules, store, workspaceRoot }));
+
+// LAN addresses, HTTPS port and VPN addresses make the link a phone opens; secureServer is only known once listening.
+const lanAddresses = () => reachableLanAddresses(host);
+const securePort = () => (secureServer ? httpsPort : null);
+function phoneUrlFor(remote) {
+  const vpn = (remote.tailscale?.ips || []).filter((ip) => !ip.includes(":"));
+  return exposurePhoneUrl({ config: serverConfig, lan: lanAddresses(), securePort: securePort(), vpn });
+}
+app.use(setupRoutes({ adminDisabledEngines, agentsStatus, engineProviders, featureStore, isAdminRequest, lanAddresses, noyauHome, phoneUrlFor, port, profileModules, remoteStatus, securePort, serverConfig, systemStatus }));
+registerEngineInstallRoutes(app, { isAdmin: isAdminRequest });
+// Setup assistant: each engine's accounts and a guided sign-in in a hidden tmux terminal (apps/server/setup-login.js).
+const setupTmux = await findBinary("tmux");
+const setupLogins = new LoginJobs({ tmux: setupTmux || "tmux" });
+setupLogins.available = Boolean(setupTmux) && process.platform !== "win32";
+const setupAdapters = createEngineLoginAdapters({ antigravityBinary, claudeAccounts, claudeBinary, codexAccounts, codexBinary, engineProviders, providerState, store });
+registerSetupAccountRoutes(app, {
+  isPrimary: (request) => request.profile?.id === primaryProfileId,
+  logins: setupLogins,
+  adapters: setupAdapters,
+  engines: async () => {
+    const hidden = adminDisabledEngines();
+    return (await agentsStatus({ providers: engineProviders })).filter((agent) => !hidden.includes(agent.id)).map(({ id, label, installed, version, install, docs }) => ({ id, label, installed, version, install, docs }));
+  },
+});
+registerServerConfigRoutes(app, { isAdmin: isAdminRequest, dataDir, running: serverConfig, onSaved: reloadAllowedHosts });
+registerNoyauHomeRoutes(app, { isAdmin: isAdminRequest, home: noyauHome });
+registerExposureRoutes(app, {
+  isAdmin: isAdminRequest, dataDir, running: serverConfig, instanceId,
+  onSaved: reloadAllowedHosts, automaticHosts: () => hostAllowed.automatic(),
+  remote: () => remoteStatus(), lan: () => reachableLanAddresses(host),
+  run: (file, args, options) => execFileAsync(file, args, options),
+  tailscaleBin: async () => (await remoteStatus()).tailscale?.installed ? findBinary("tailscale") : null,
+  localCa: () => (process.env.NOYAU_CA_CERT ? fs.readFile(process.env.NOYAU_CA_CERT).catch(() => null) : null),
+  security: () => ({ auth: authSettings(), admins: profileService.activeAdminIds().map((id) => ({ name: profileService.get(id)?.name || id, passkeys: passkeyAuth.list(id).length })) }),
+});
+registerWifiPairingRoutes(app, {
+  pairing: wifiPairing, isAdmin: isAdminRequest,
+  settings: {
+    get: wifiSettings,
+    set: async (changes, request) => {
+      if ("visible" in changes) await authSettingsStore.set("wifiVisible", { on: changes.visible });
+      if ("pairing" in changes) await authSettingsStore.set("wifiPairing", { on: changes.pairing });
+      void adminAudit.record({ actorId: request.profile.id, action: "wifi-pairing.settings", details: changes });
+      syncWifiDiscovery();
+    },
+  },
+  discoveryState: () => ({ lan: wifiOnLan(), announcing: wifiDiscovery.running }),
+  listen: () => listenState({ dataDir, running: serverConfig }),
+  // The QR any account can show from its own settings; a LAN address also carries the server key pin.
+  phoneLink: async () => {
+    const remote = await remoteStatus().catch(() => ({}));
+    const url = phoneUrlFor(remote);
+    const pin = secureServer && isPrivateLanAddress(new URL(url).hostname) ? await serverKeyPin() : null;
+    return { url, qr: pin ? `${url}/?pin=${encodeURIComponent(pin)}` : url };
+  },
+});
+app.use(setupProgressRoutes({ featureStore, isAdminRequest }));
+
+
+
+app.post("/api/presence", (request, response) => {
+  const deviceId = String(request.body?.deviceId || "").slice(0, 64);
+  const sessionId = validSessionId(String(request.body?.sessionId || "")) ? request.body.sessionId : null;
+  presence.update(request.profile.id, deviceId, sessionId, request.body?.visible !== false);
+  // An open remote screen indicates a reader; an unattended local kiosk does not count.
+  if (request.body?.visible !== false && !loopbackRequest(request)) powerService.touchClient();
+  response.status(204).end();
+});
+
+// Remove account access, tokens, automations, and linked data, but leave the profile directory on disk.
+async function removeProfileEverywhere(id, { actorId, action }) {
+  const removed = profileService.getPublic(id);
+  await profileService.remove(id);
+  await apiTokens.revokeProfile(id);
+  await gateway.keys.revokeProfile(id);
+  await gateway.policy.forgetProfile(id);
+  await automations.removeProfile(id);
+  await notes.removeProfile(id);
+  await onenote.removeProfile(id);
+  await obsidian.removeProfile(id);
+  await reminders.removeProfile(id);
+  await gitAccounts.removeProfile(id);
+  await jiraAccounts.removeProfile(id);
+  await invitations.revoke(id);
+  await profileActivity.forget(id);
+  await profileAvatars.remove(id);
+  await adminAudit.record({ actorId, action, targetId: id, details: { name: removed?.name } });
+}
+
+// Profile photo: same rights as editing the profile (oneself, or an admin for another account); any signed-in account sees it, as it sees the name.
+async function sendAvatar(request, response, profile) {
+  const file = profile.avatarVersion ? await profileAvatars.thumbnail(profile.id, request.query.s) : null;
+  if (!file) return response.status(404).end();
+  response.setHeader("Cache-Control", request.query.v === profile.avatarVersion ? "private, max-age=31536000, immutable" : "private, no-cache");
+  response.setHeader("X-Content-Type-Options", "nosniff");
+  response.vary("Cookie"); response.vary("Authorization");
+  response.sendFile(file, { dotfiles: "allow", headers: { "Content-Type": "image/webp" } });
+}
+
+app.use(profileRoutes({ profileService, profileAvatars, primaryProfileId, isAdminRequest, ensureProfileRuntime, adminAudit, signOutEverywhere, resetProfileTodo, removeProfileEverywhere, sendAvatar }));
+
+app.use(systemRoutes({ adminOnly: primaryProfileOnly, agentCommunication, agentIsolation, agentUser, archiveSession: (id, current) => sessionReset.archive(id, current), assertSessionOwned, commandSandbox, hardwareService, heavyReads, isAdminRequest, loopbackRequest, powerService, projects, root, sessionOwned, sessionVisible, store, systemResources, tmux }));
+app.use(storageRoutes({ storageUsage, storageMaintenance, categories: STORAGE_CATEGORIES, isAdminRequest, adminAudit }));
+
+function primaryProfileOnly(request, response, next) {
+  if (!isAdminRequest(request)) return response.status(403).json({ error: "Only administrators can run this command." });
+  next();
+}
+app.use(powerRoutes({ powerService, adminOnly: primaryProfileOnly }));
+
+app.use(weatherRoutes({ primaryProfileId, providerState }));
+
+app.use(quotaRoutes({ antigravityQuota, claudeAccountQuotas, claudeQuota, codexQuota, dataDir, hostQuotas: (profileId, codexState) => quotaSwitchService.hostQuotas(profileId, codexState), primaryProfileId, projectVisible, projects, providerState, quotaNotifier, quotaStats, sessionVisible, store }));
+
+app.use(voiceRoutes({ voiceService, voiceOwner: () => voiceOwner, voiceBusy, claimVoice, broadcastVoice, voiceClients, assertSessionWritable }));
+
+
+// Task lifecycle (apps/server/task-lifecycle.js): git evidence of the session, PR state and reported commits drive task status.
+const taskProjectProvider = (projectId) => providerWatchResolver({ accounts: gitAccounts, projectOf: (id) => projects.get(id), sessionOf: () => ({ projectId }) })(null);
+async function taskRepo({ sessionId, projectId }) {
+  const session = sessionId ? store.get(sessionId) : null;
+  const cwd = session?.cwd || (projectId ? projects.get(projectId)?.rootPath : null) || null;
+  return { cwd, projectId: session?.projectId || projectId || null, roots: memberGitRoots(session) };
+}
+async function taskPrRemote(projectId) {
+  const remote = projectId ? await taskProjectProvider(projectId).catch(() => null) : null;
+  return remote?.denied ? null : remote;
+}
+const taskLifecycle = new TaskLifecycle({
+  lists: async () => Promise.all(profileService.list().filter((profile) => !profile.disabled).map(async (profile) => ({ profileId: profile.id, service: (await ensureProfileRuntime(profile.id)).todoService }))),
+  settings: (profileId) => boardService.settings(profileId),
+  // Changed since the turn began = the working tree differs from the snapshot taken when the prompt was sent.
+  turnChanges: async (sessionId, session) => {
+    if (!session?.cwd || session.assistant === "shell") return null;
+    return withGitScope(memberGitRoots(session), () => gitTurnChanges(session.cwd, sessionId));
+  },
+  // The commit reached the remote default branch (as last fetched): strong evidence the work shipped.
+  landed: async (where) => {
+    const { cwd, roots } = await taskRepo(where);
+    if (!cwd) return false;
+    return withGitScope(roots, async () => {
+      const base = (await projectGit(cwd, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"], { allowFail: true, discover: true }))?.trim() || "origin/main";
+      return (await projectGit(cwd, ["merge-base", "--is-ancestor", where.commit, base], { allowFail: true, discover: true })) !== null;
+    });
+  },
+  prState: async (where) => {
+    const { cwd, projectId, roots } = await taskRepo(where);
+    const remote = await taskPrRemote(projectId);
+    if (remote) return (await remote.api.watchSnapshot(remote.repo, where.pr.number))?.state || null;
+    if (!cwd) return null;
+    return withGitScope(roots, async () => (await watchSnapshot(cwd, where.pr.number, { gh: ghRunner() }))?.state || null);
+  },
+  prForBranch: async (where) => {
+    const { cwd, projectId, roots } = await taskRepo(where);
+    const remote = await taskPrRemote(projectId);
+    const pr = remote ? await remote.api.prForBranch(remote.repo, where.branch) : cwd ? await withGitScope(roots, () => pullRequestForBranch(cwd, where.branch, { gh: ghRunner() })) : null;
+    return pr?.number ? { number: pr.number, url: pr.url, state: pr.state || "OPEN", provider: remote?.kind || "github" } : null;
+  },
+  log: (message) => console.warn(message),
+});
+// /clear, /new or /compact sent from Noyau: dated separator in the agent's thread.
+function recordContextMarker(sessionId, text) {
+  const latest = store.get(sessionId);
+  const marker = latest && contextMarker(latest.assistant, text);
+  // A /goal sent through Noyau is kept so a quota switch can restore it on the next account or engine.
+  const withGoal = metadataWithGoal(latest, text);
+  if (!marker && !withGoal) return;
+  const next = withGoal || latest;
+  Promise.resolve(store.set(sessionId, marker ? { ...next, contextEvents: appendContextEvent(latest.contextEvents, marker) } : next)).catch(swallow("store.contextEvents"));
+}
+
+const promptTriage = new PromptTriage({ store, projects, profileService, todoTriage, backgroundTasks, boardService, todosView, todoRuntime, taskLifecycle, projectTaskSettings, primaryProfileId });
+
+app.use(todoRoutes({ adminShareList, announceShares, assertProjectWritable, boardService, ensureProfileRuntime, folderSharing, localLlm, profileService, projectVisible, projects, promptTriage, store, taskLifecycle, textCorrector, todoAccessContext, todoRuntime, todoSeenService, todoUnreadCount, todosView }));
+
+function moduleKnowledgePayload(payload) {
+  if (!payload.knowledge) return payload;
+  const status = knowledgeService.status(moduleService.get(payload.id));
+  const setup = payload.knowledge.provider === "notion"
+    ? { status: status.scoped ? "ready" : "required", label: status.label, description: status.scoped ? "Notion content is available in Noyau and to agents." : "In Notion: root page > ••• > Add connections > choose the integration." }
+    : payload.setup;
+  return { ...payload, setup, enabled: status.configured, state: status.scoped ? "ready" : "setup-required", knowledge: { ...payload.knowledge, status } };
+}
+// Module lists are heavy (project scans): served from a short cache shared by the route and the change stream.
+const MODULE_LIST_FRESH_MS = 10_000;
+const MODULE_LIST_MAX_STALE_MS = 120_000;
+const listModules = (profileId) => heavyReads.get(`modules|${profileId}`, async () => {
+  const result = await moduleService.list(scopedProjects(profileId));
+  return { ...result, modules: result.modules.map(moduleKnowledgePayload) };
+}, { fresh: MODULE_LIST_FRESH_MS, maxStale: MODULE_LIST_MAX_STALE_MS });
+
+app.use(mapRoutes({ agentMap, tmux, scopedProjects, projectWritable, sessionVisible, sessionWritable }));
+
+const moduleTrackers = new ModuleTrackerStore(path.join(dataDir, "module-trackers"));
+app.use(moduleRoutes({ assertModuleWritable, buildGrantSecret, httpsOrigin, knowledgeService, listModules, moduleKnowledgePayload, moduleOwned, moduleService, moduleTrackers, moduleWritable, writableProjects }));
+// 404 without access to the project, 403 when writing is needed and the access is read-only.
+function requireProject(request, need = "read") {
+  const level = PROJECT_PATTERN.test(request.params.id) ? projectAccessLevel(request.profile.id, request.params.id) : null;
+  const denied = accessError(level, need, "Project not found.");
+  if (denied) throw denied;
+  return request.params.id;
+}
+
+app.use(projectTrackingRoutes({ agentCommunication, autonomousAgents, moduleOwned, moduleService, projectChat, projectVisible, projectWritable, requireProject, root, scopedProjects, sessionWritable, trackingService }));
+
+app.use(projectRoutes({ adminShareList, announceShares, assertProjectOwned, forbidden, gitRemote, isAdminRequest, normalizeBudgetItem, primaryProfileId, projectInput, projectOrderStore, projectPayload, projectVisible, projectWritable, projects, scopedProjects, store, trackingService }));
+
+app.use(projectMediaRoutes({ projectImages, projectLogos, projectVisible, projects }));
+app.use(fileSortRoutes({ agentArchiveService, agentCommunication, fileSortService, projectFilesService, projects, requireProject, root, store, tmux }));
+app.use(projectFileRoutes({ adminShareList, agentCommunication, announceShares, buildGrantSecret, dataDir, fileAccess, fileSortService, fileUpload, folderSharing, primaryProfileId, profileService, projectFilesService, projectVisible, projects, requireProject, serveProjectFile, store }));
+app.use(uploadRoutes({ fileUpload, store, tmux, primaryProfileId, profileUploadDir, sessionVisible, sessionWritable, sendStoredFile }));
+
+app.use(notificationRoutes({ push, tmux, projects, sessionVisible, notificationIcon }));
+
+const turnHooks = new TurnHooks({ activeDevice, agentMemory, claudeAccounts, migrations, notificationIcon, primaryProfileId, projectSetup, projects, promptTriage, push, recordNotification: (profileId, entry) => reminders.notify(profileId, entry, { push: false }), sandboxAccounts, schedulePermissionRestart, sessionHandover, store, tmux, watchingSession });
+app.use(hookRoutes({ turnHooks }));
+
+app.use(sessionPromptRoutes({ promptWatcher, sessionOwned, sessionVisible, sessionWritable, store, tmux }));
+app.use(autonomyRoutes({ autonomousAgents, autonomyEstimator, engineEnabled, installedAssistants, projectVisible, sessionOwned, sessionVisible, store }));
+
+const usagePrices = new UsagePrices({ file: path.join(dataDir, "usage-prices.json") });
+await usagePrices.load();
+
+const userDiskSizes = cachedSizes();
+async function userUsage(profileId) {
+  const owned = Object.entries(projects.all()).filter(([, project]) => (project.profileId || primaryProfileId) === profileId).map(([id]) => id);
+  const agents = Object.values(store.all()).filter((session) => (session.profileId || primaryProfileId) === profileId).length;
+  const profile = profileService.get(profileId);
+  const disk = await userDiskSizes(profileId, [
+    ["profile", path.join(dataDir, "profiles", profileId)],
+    ...owned.map((id) => [`files:${id}`, path.join(projectFilesService.rootFilesDir, id)]),
+    ...(profile?.todoFile && !profile.todoFile.startsWith(path.join(dataDir, "profiles", profileId)) ? [["todo", profile.todoFile]] : []),
+  ].filter(Boolean));
+  const files = Object.entries(disk.parts).filter(([key]) => key.startsWith("files:")).reduce((sum, [, size]) => sum + size, 0);
+  return { projects: owned.length, agents, disk: { total: disk.total, profile: disk.parts.profile || 0, files, todo: disk.parts.todo || 0 } };
+}
+
+async function adminShareList() {
+  const folderEntries = Object.entries(folderSharing.all());
+  const names = new Map();
+  for (const [key] of folderEntries) {
+    const match = /^todo:([^/]+)\/(.+)$/.exec(key);
+    if (!match || !profileService.get(match[1])) continue;
+    const runtime = await ensureProfileRuntime(match[1]).catch(() => null);
+    const folder = await runtime?.todoService.folder(match[2]).catch(() => null);
+    if (folder?.name) names.set(key, folder.name);
+  }
+  return listShares({
+    projects: Object.entries(projects.all()),
+    folders: folderEntries,
+    ownerOf: (project) => project.profileId || primaryProfileId,
+    projectName: (id) => projects.get(id)?.name,
+    todoFolderName: (owner, folderId) => names.get(`todo:${owner}/${folderId}`),
+  });
+}
+
+// Filter the global share view down to shares for the requesting user.
+async function adminAllShares() {
+  return [...await adminShareList(), ...listNoteShares({ notes: Object.values(notes.notes.all()), notebooks: Object.values(notes.notebooks.all()) })];
+}
+
+async function adminRevokeShare({ kind, key, userId }) {
+  if (kind === "note" || kind === "notebook") {
+    const store = kind === "note" ? notes.notes : notes.notebooks;
+    const item = store.get(key);
+    const sharing = item && withoutUser(item.sharing, userId);
+    if (!sharing) return false;
+    await store.set(key, { ...item, sharing });
+    return true;
+  }
+  if (kind === "project") {
+    const project = PROJECT_PATTERN.test(key) ? projects.get(key) : null;
+    const sharing = project && withoutUser(project.sharing, userId);
+    if (!sharing) return false;
+    const shared = sharing.mode !== "private";
+    await projects.set(key, { ...project, sharing, shared, updatedAt: new Date().toISOString() });
+    if (Boolean(project.shared) !== shared) {
+      const agents = Object.entries(store.all()).filter(([, session]) => session.projectId === key && (session.profileId || primaryProfileId) === (project.profileId || primaryProfileId));
+      if (agents.length) await store.setMany(agents.map(([id, session]) => [id, { ...session, shared }]));
+    }
+    return true;
+  }
+  const expected = kind === "todo-folder" ? "todo:" : "files:";
+  if (!key.startsWith(expected)) return false;
+  const sharing = withoutUser(folderSharing.get(key), userId);
+  if (!sharing) return false;
+  if (sharing.mode === "private") await folderSharing.remove(key);
+  else await folderSharing.set(key, sharing);
+  return true;
+}
+
+// Apply revocation immediately: stop profile agents, keep conversations, and downgrade full access to supervised.
+async function applyGrantChange(profileId, before, after) {
+  const owned = Object.entries(store.all()).filter(([, entry]) => entry?.profileId === profileId && !entry.archived);
+  for (const [id, entry] of owned) {
+    if (before.agents && !after.agents) { await tmux.suspend(id).catch((error) => logEvent("warn", "agent_permission_suspend_failed", { sessionId: id, message: error.message })); continue; }
+    if (!before.agents && after.agents && entry.suspendedAt) {
+      await store.set(id, { ...store.get(id), suspendedAt: null });
+      await tmux.restartAgent({ id, assistant: entry.assistant, model: entry.model, cwd: entry.cwd, threadId: entry.agentSessionId || entry.threadId || null, yolo: Boolean(entry.yolo) && after.fullAccess }).catch((error) => logEvent("warn", "agent_permission_resume_failed", { sessionId: id, message: error.message }));
+      continue;
+    }
+    if (before.fullAccess && !after.fullAccess && (entry.yolo || entry.permissionMode === "full")) {
+      await store.set(id, { ...store.get(id), yolo: false, permissionMode: "supervised" });
+      if (await tmux.exists(id).catch(() => false)) await tmux.restartAgent({ id, assistant: entry.assistant, model: entry.model, cwd: entry.cwd, threadId: entry.agentSessionId || entry.threadId || null, yolo: false }).catch((error) => logEvent("warn", "agent_permission_restart_failed", { sessionId: id, message: error.message }));
+      await store.set(id, { ...store.get(id), runningYolo: false, runningPermissionMode: "supervised" });
+    }
+  }
+}
+
+// Check for updates at startup and every six hours, and show them only to the administrator.
+const updateChecker = new UpdateChecker({ file: path.join(dataDir, "update", "check.json"), currentVersion: appVersion, log: (line) => console.warn(line) });
+if (!process.env.NOYAU_UPDATE_RUNNER) updateChecker.start();
+app.use("/api/admin/update", updateRoutes({
+  checker: updateChecker, profiles: profileService, passkeys: passkeyAuth, secret: accessToken, throttle: createLoginThrottle({ limit: 5 }),
+  audit: adminAudit, appDir: root, dataDir, implementation: platform, port, host, rp: relyingParty,
+}));
+
+app.use("/api/admin", engineAdminRoutes({
+  profiles: profileService,
+  audit: adminAudit,
+  enablement: engineEnablement,
+  ollama,
+  detected: (id) => (id === "ollama" ? ollamaDetected : installedAssistants[id] === true),
+  onOllamaChanged: refreshOllama,
+}));
+
+app.use("/api/admin/import", toolImportRoutes({
+  adminOnly: (req, res, next) => (isAdminRequest(req) ? next() : res.status(403).json({ error: "Only the administrator can access this." })),
+  projects, projectInput, gateway, notes, log: console,
+}));
+app.use("/api/admin", adminRoutes({
+  onGrantsChanged: applyGrantChange,
+  sandboxed: () => Boolean(tmux.sandbox),
+  profiles: profileService,
+  audit: adminAudit,
+  invitations,
+  activity: profileActivity,
+  usage: userUsage,
+  shares: adminAllShares,
+  revokeShare: adminRevokeShare,
+  sessions: loginSessions,
+  signOut: signOutEverywhere,
+  loginAttempts,
+  system: () => ({ dataDir, startedAt: serverStartedAt, node: process.version, platform: `${os.type()} ${os.release()}`, hostname: os.hostname() }),
+  settings: {
+    // Show the bwrap member-agent sandbox option next to the Agents permission.
+    get: () => ({ ...authSettings(), sandbox: Boolean(tmux.sandbox) }),
+    set: async (input) => {
+      if (typeof input.picker === "boolean") await authSettingsStore.set("picker", input.picker);
+      if (SIGNUP_MODES.has(input.signup)) await authSettingsStore.set("signup", input.signup);
+      if (typeof input.apiKey === "string") await brokerKeys.set("claude", input.apiKey);
+      if (input.apiKey === null) {
+        if ([instanceAccess(authSettingsStore), ...Object.values(accessOverrides(authSettingsStore))].includes("apiKey")) throw Object.assign(new Error("First choose another mode for the members who use the API key."), { statusCode: 400 });
+        await brokerKeys.clear("claude");
+        credentialBroker?.revoke({ all: true });
+      }
+      const apiKeyConfigured = () => brokerKeys.status("claude").configured;
+      if (typeof input.shareSubscriptions === "boolean") await setMemberAccess(authSettingsStore, { mode: input.shareSubscriptions ? "subscription" : "own" });
+      if (typeof input.memberAccess === "string") await setMemberAccess(authSettingsStore, { mode: input.memberAccess, apiKeyConfigured });
+      if (input.memberAccessOverride && typeof input.memberAccessOverride.profileId === "string") {
+        const { profileId, mode = null } = input.memberAccessOverride;
+        if (!profileService.get(profileId) || profileService.isAdmin(profileId)) throw Object.assign(new Error("Unknown member."), { statusCode: 400 });
+        await setMemberAccess(authSettingsStore, { mode, profileId, apiKeyConfigured });
+      }
+      return { ...authSettings(), sandbox: Boolean(tmux.sandbox) };
+    },
+  },
+  onCreated: (profile) => ensureProfileRuntime(profile.id),
+  onDisabled: (id) => { credentialBroker?.revoke({ profileId: id }); return gateway.keys.revokeProfile(id); },
+  onRemoved: async (id) => {
+    credentialBroker?.revoke({ profileId: id });
+    if (accessOverrides(authSettingsStore)[id]) await setMemberAccess(authSettingsStore, { mode: null, profileId: id });
+    await apiTokens.revokeProfile(id);
+    await gateway.keys.revokeProfile(id);
+    await gateway.policy.forgetProfile(id);
+    await automations.removeProfile(id);
+    await notes.removeProfile(id);
+    for (const key of Object.keys(folderSharing.all())) if (key.startsWith(`todo:${id}/`)) await folderSharing.remove(key);
+  },
+}));
+
+app.use(shareRoutes({ profileService, projects, ownedProjects, projectFilesService, folderSharing, todosView, notes, adminAllShares, adminRevokeShare }));
+
+// Notify each new recipient in chat and push without delaying the response.
+const activeProfileIds = () => profileService.list().map((profile) => profile.id).filter((id) => profileService.isActive(id));
+async function notifyGrants(grants) {
+  for (const grant of grants) {
+    const ownerName = profileService.get(grant.share.ownerId)?.name || "Quelqu'un";
+    await reminders.notify(grant.userId, shareNotice(grant, ownerName)).catch((error) => console.error(`Notification de partage : ${error.message}`));
+  }
+}
+function announceShares(before) {
+  adminShareList().then((after) => notifyGrants(newGrants(before, after, { activeIds: activeProfileIds() }))).catch((error) => console.error(`Notification de partage : ${error.message}`));
+}
+function announceSharing({ kind, key, label, ownerId, before, after }) {
+  const activeIds = activeProfileIds();
+  const grants = newGrants([{ kind, key, ...sharingAsShare(before, ownerId) }], [{ kind, key, label, ...sharingAsShare(after, ownerId) }], { activeIds });
+  notifyGrants(grants).catch(swallow("sharing.notify"));
+}
+
+app.use("/api/usage", usageRoutes({ quotaStats, usagePrices, primaryProfileId, isAdmin: (id) => profileService.isAdmin(id) }));
+
+
+const conversationService = new ConversationService({ CONTEXT_TRANSITION_MAX_MS, agentMap, autonomousAgents, dataDir, handover, mcpSignInPending, personalClaude, projectVisible, projects, promptWatcher, providerState, store, subagentReader, tmux, usage });
+const buildSessionsResponse = createSessionsView({ adminDisabledEngines, engineUpdates, hostQuotas: (profileId, codexState) => quotaSwitchService.hostQuotas(profileId, codexState), installedAssistants, logoUrl, primaryProfileId, profileService, projects, promptWatcher, providerState, sessionVisible, sessionWritable, store, subagentReader, subscriptions, threadPins, tmux, usage });
+app.use(sessionRoutes({ FULL_ACCESS_REFUSAL, assertDirectoryAllowed, assertProfileLimits, assertSessionOwned, assertSessionWritable, buildSessionsResponse, conversationService, dataDir, engineEntry, heavyReads, installedAssistants, interruptSession, localLlm, logoUrl, profileService, projectImages, projectLogos, projectSetup, projectVisible, projectWritable, projects, refusal, scratchDirectory, sessionHandover, sessionOwned, sessionVisible, store, taskLifecycle, ticketToStart, tmux, usage, workspaceRoot }));
+
+// One person's "not a question" choices: the primary keeps the legacy file, others their profile folder.
+const notQuestionStores = new Map();
+const notQuestionsFor = (profileId) => {
+  const dir = profileId === primaryProfileId ? dataDir : path.join(dataDir, "profiles", profileId);
+  if (!notQuestionStores.has(dir)) notQuestionStores.set(dir, new NotQuestionsStore({ dataDir: dir }));
+  return notQuestionStores.get(dir);
+};
+app.use(agentSelfRoutes({ LLM_PROXY_URL, agentMap, aiJobs, assertSessionOwned, dataDir, handover, notQuestionsFor, projectAccessLevel, projectVisible, projects, scopedProjects, store, trackingService }));
+// Team caps: each Claude account has its own weekly limit, hence its own tokens-per-percent yield.
+const teamEstimators = new Map();
+function teamEstimator(provider, accountId) {
+  if (provider !== "claude" || !accountId) return autonomyEstimator;
+  if (!teamEstimators.has(accountId)) teamEstimators.set(accountId, new AutonomyEstimator({
+    claudeRoot: path.join(claudeAccounts.directory(accountId), "projects"),
+    codexRoot: path.join(dataDir, "no-codex"),
+    quota: (name) => name === "claude" ? providerState.get(`claude-account:${accountId}`) : null,
+    yieldFile: path.join(dataDir, `team-yields-${accountId}.json`),
+  }));
+  return teamEstimators.get(accountId);
+}
+async function measureTeam(sources, since) {
+  const groups = [];
+  const byAccount = new Map();
+  for (const transcript of sources.claude || []) {
+    const account = claudeAccountOfPath(transcript);
+    if (!byAccount.has(account)) byAccount.set(account, []);
+    byAccount.get(account).push(transcript);
+  }
+  for (const [account, list] of byAccount) groups.push({ provider: "claude", account, sources: { claude: list, codex: [] } });
+  if (sources.codex?.length) groups.push({ provider: "codex", account: null, sources: { claude: [], codex: sources.codex } });
+  const parts = [];
+  for (const group of groups) {
+    const estimator = teamEstimator(group.provider, group.account);
+    await estimator.refresh({ agents: [{ sources: group.sources }] });
+    const window = estimator.windows()[group.provider];
+    const value = estimator.budgetYield(group.provider);
+    if (!estimator.lastScan || !window || value.reason) { parts.push({ status: "unmeasurable", reason: value.reason || (window ? "pending" : "no-quota"), provider: group.provider, account: group.account }); continue; }
+    const usage = estimator.agentUsage({ sources: group.sources }, Math.max(window.start, since), group.provider);
+    parts.push({ status: "ok", provider: group.provider, account: group.account, percent: Math.ceil(usagePercent(usage, value) * 10) / 10, tokens: usage.fresh + usage.cached });
+  }
+  return combineMeasures(parts);
+}
+const teamBudget = new TeamBudgetService({
+  file: path.join(dataDir, "teams.json"),
+  store,
+  measure: measureTeam,
+  interrupt: (id) => interruptSession(id),
+  submit: (id, text) => tmux.submit(id, text, { force: true }),
+  isWorking: async (id) => { const metadata = store.get(id); return Boolean(metadata) && await agentBusyNow(id, metadata); },
+  notify: (team, title, body) => push.send({ title, body, tag: `team-${team.id}`, url: team.projectId ? `/?project=${encodeURIComponent(team.projectId)}` : "/" }, team.profileId),
+});
+await teamBudget.load();
+teamBudget.start();
+agentCommunication.teams = teamBudget;
+app.use(agentToolRoutes({ agentCommunication, chromeLock, chromeProfiles, claudeAccounts, claudeDesignTool, ensureChromeForAccount, primaryProfileId, profileService, projectWritable, relaunchAgent, root, sessionOwned, sessionVisible, sessionWritable, store, subagentReader, teamBudget, tmux, usage, workspaceRoot }));
+// Notification icon: the project's logo when one is found, otherwise the agent's own icon.
+async function notificationIcon(sessionId) {
+  if (!sessionId || !validSessionId(sessionId)) return null;
+  const entry = store.get(sessionId);
+  if (!entry) return null;
+  if (!entry.projectLogo) return assistantIcon(entry.assistant);
+  const file = (entry.projectId ? await projectImages.logoFile(entry.projectId) : null) || await projectLogos.find(entry.cwd).catch(() => null);
+  return file ? `/notification-icon/${encodeURIComponent(sessionId)}.png` : assistantIcon(entry.assistant);
+}
+
+app.use(sessionMigrateRoutes({ assertSessionWritable, claudeAccounts, claudeAccountsStore, installedAssistants, logoUrl, migrations, primaryProfileId, projects, push, sessionHandover, store, subscriptions, tmux }));
+// Use Escape to interrupt an agent task from any screen.
+async function interruptSession(id) {
+  const current = store.get(id);
+  if (!current) throw new Error("Noyau session not found.");
+  await tmux.run(["send-keys", "-t", id, current.assistant === "shell" ? "C-c" : "Escape"]);
+  return true;
+}
+
+
+// A manual restart reuses the same pane and resumes the current conversation.
+async function relaunchAgent(id) {
+  const current = store.get(id);
+  const threadId = current.assistant === "codex" ? current.threadId : current.agentSessionId;
+  await tmux.restartAgent({ id, assistant: current.assistant, model: current.model, cwd: current.cwd, threadId, yolo: Boolean(current.yolo) });
+  await store.set(id, {
+    ...store.get(id),
+    runningYolo: Boolean(current.yolo), runningPermissionMode: permissionModeOf(current),
+    permissionRestartPending: false,
+    permissionRestartError: null,
+    agentState: "available",
+    agentStateUpdatedAt: new Date().toISOString(),
+  });
+  return { resumed: Boolean(threadId || current.conversationId) };
+}
+
+// Ignore whitespace when looking for text in the CLI input or queue because the CLI wraps long lines.
+// Track the last submission per session so automatic resume does not duplicate an in-flight message.
+const sendLedger = new SendLedger();
+
+// CLI stuck on a sign-in or folder-trust screen: typed text would answer it. No capture for engines that never show one.
+async function signInScreen(id) {
+  const assistant = store.get(id)?.assistant;
+  if (OWN_LAUNCH_HANDLING.has(assistant)) return false;
+  return blockedScreen(await tmux.captureVisible(id).catch(() => ""), assistant);
+}
+
+async function textOnScreen(id, text) {
+  const squash = (value) => String(value || "").replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "").replace(/\s+/g, "");
+  const needle = squash(text).slice(0, 40);
+  if (!needle) return false;
+  return squash(await tmux.captureVisible(id).catch(() => "")).includes(needle);
+}
+
+// Restarting mid-turn or with a menu open would lose work or an unanswered question.
+async function liveModelBlocker(id) {
+  const pane = await tmux.capture(id).catch(() => "");
+  if (parsePanePrompt(pane)) return "The agent is waiting for an answer. Reply to its question first.";
+  return null;
+}
+
+async function relaunchBlocker(id) {
+  const metadata = store.get(id);
+  const pane = await tmux.capture(id).catch(() => "");
+  if (parsePanePrompt(pane)) return "The agent is waiting for an answer. Reply to its question first.";
+  if (agentStatus(metadata, metadata, promptWatcher.isWaiting(id), Date.now(), pane).state === "working") return "The agent is working. Try again when it finishes.";
+  return null;
+}
+
+const claudeAccountSwitchService = createClaudeAccountSwitchService({
+  bestClaudeAccount, claudeAccountQuotas, claudeAccounts, claudeAccountsStore, inputGate, migrations,
+  noteQuotaSwitch: (id, event) => quotaSwitchService.noteQuotaSwitch(id, event),
+  primaryProfileId, relaunchAgent, relaunchBlocker, sessionHandover, store, subagentReader, subscriptions, terminalClients, tmux, usage,
+});
+const { claudeAccountHandover, claudeAccountSwitching, switchClaudeAccountInPlace } = claudeAccountSwitchService;
+claudeAccountSwitchService.start();
+
+app.use(sessionClaudeAccountRoutes({ claudeAccountQuotas, claudeAccounts, claudeAccountsStore, primaryProfileId, sessionOwned, store, subscriptions, switchClaudeAccountInPlace, tmux }));
+app.use(inboxRoutes({ tmux, store, handover, agentMap, promptWatcher, heavyReads, sessionVisible, notQuestionsFor }));
+
+// Review an agent's work by showing a diff, merging into its source branch, or opening a PR.
+function changesSession(request) {
+  const id = request.params.id;
+  if (!validSessionId(id)) throw Object.assign(new Error("Agent not found."), { statusCode: 404 });
+  assertSessionWritable(request.profile.id, id);
+  const current = store.get(id);
+  if (!current?.cwd) throw Object.assign(new Error("Agent not found."), { statusCode: 404 });
+  return current;
+}
+// Folders a session's agent can write: its git dirs and merge target must stay there, never in a host repository.
+const sessionGitRoots = (current) => [current?.projectId ? projects.get(current.projectId)?.rootPath : null, current?.cwd].filter(Boolean);
+const memberGitRoots = (current) => (current && tmux.sandbox?.applies(current.profileId) ? sessionGitRoots(current) : null);
+const gitScoped = (request, response, next) => withGitScope(validSessionId(request.params.id) ? memberGitRoots(store.get(request.params.id)) : null, () => next());
+// The machine's gh login, git credentials and shell act as its owner: an admin person's call only (no agent, no API token).
+const hostOwnerRequest = (request) => isAdminRequest(request) && !request.agentSessionId && !request.apiTokenId;
+const refuseHostGitHub = (response) => response.status(403).json({ error: HOST_GITHUB_REFUSAL, code: "host-github" });
+app.use("/api/sessions/:id/changes", gitScoped);
+app.use("/api/sessions/:id/git", gitScoped);
+app.use(sessionChangeRoutes({ changesSession, hostOwnerRequest, memberGitRoots, projectRootOf, projectVisible, projects, refuseHostGitHub, sessionVisible, sessionWritable, store, tmux }));
+
+// Git and pull request wiring: diff sources, viewer, publishing, review, and status monitoring.
+const prLinks = new PrLinks({ file: path.join(dataDir, "git-links.json") });
+// Shorter polling only for the integration tests.
+const prWatchInterval = process.env.NODE_ENV === "test" && Number(process.env.NOYAU_PR_WATCH_INTERVAL_MS) > 0 ? Number(process.env.NOYAU_PR_WATCH_INTERVAL_MS) : undefined;
+const prWatcher = new PrWatcher({
+  links: prLinks, cwdOf: (id) => store.get(id)?.cwd || null, notify: (id, text) => tmux.submit(id, text), intervalMs: prWatchInterval,
+  providerOf: providerWatchResolver({ accounts: gitAccounts, projectOf: (id) => projects.get(id), sessionOf: (id) => store.get(id) }),
+});
+prWatcher.start();
+// A PR opened or linked on a session carries its tasks; the watcher's MERGED/CLOSED reaches them right away.
+const linkPr = prLinks.link.bind(prLinks);
+prLinks.link = async (sessionId, pr) => {
+  const entry = await linkPr(sessionId, pr);
+  const provider = (await taskPrRemote(store.get(sessionId)?.projectId))?.kind || "github";
+  void taskLifecycle.onPrLinked(sessionId, { ...entry, provider }).catch((error) => console.warn(`PR tasks ${sessionId}: ${error.message}`));
+  return entry;
+};
+const updatePr = prLinks.update.bind(prLinks);
+prLinks.update = async (sessionId, prNumber, patch) => {
+  const entry = await updatePr(sessionId, prNumber, patch);
+  if (["MERGED", "CLOSED"].includes(patch?.state)) void taskLifecycle.onPrState(sessionId, prNumber, patch.state).catch((error) => console.warn(`PR tasks ${sessionId}: ${error.message}`));
+  return entry;
+};
+const taskReconcileMs = process.env.NODE_ENV === "test" && Number(process.env.NOYAU_TASK_RECONCILE_MS) > 0 ? Number(process.env.NOYAU_TASK_RECONCILE_MS) : 10 * 60_000;
+setInterval(() => {
+  void taskLifecycle.reconcile().catch((error) => console.warn(`Task lifecycle: ${error.message}`)).then(syncAllJira);
+}, taskReconcileMs).unref?.();
+const turnSnapshots = new Map();
+// Queue a directory snapshot per submission to build per-turn diffs without blocking.
+function snapshotSessionTurn(id, cwd, prompt) {
+  if (!cwd) return Promise.resolve(null);
+  const next = (turnSnapshots.get(cwd) || Promise.resolve()).then(() => withGitScope(memberGitRoots(store.get(id)), () => snapshotTurn(cwd, id, prompt))).catch(() => null);
+  turnSnapshots.set(cwd, next);
+  void next.finally(() => { if (turnSnapshots.get(cwd) === next) turnSnapshots.delete(cwd); });
+  return next;
+}
+app.use("/api/runners", runnerRoutes({ service: runnerService, hub: runnerHub, mcp: runnerMcp, pin: runnerPin }));
+// A session's folder may use the project's account only if it is a checkout of the project's own repository.
+async function sameProjectRepo(top, project) {
+  if (!project?.rootPath) return false;
+  if (insidePath(top, project.rootPath)) return true;
+  const common = async (dir) => { const out = (await projectGit(dir, ["rev-parse", "--path-format=absolute", "--git-common-dir"], { allowFail: true, discover: true }))?.trim(); return out ? path.resolve(out) : null; };
+  const [mine, theirs] = await Promise.all([common(top), common(project.rootPath)]);
+  return Boolean(mine && theirs && mine === theirs);
+}
+const gitProvider = providerContextResolver({ accounts: gitAccounts, remote: gitRemote, projectOf: (id) => projects.get(id), sameRepo: sameProjectRepo });
+app.use("/api/sessions", gitRoutes({ session: changesSession, llm: localLlm, links: prLinks, watcher: prWatcher, snapshot: snapshotSessionTurn, hostGitHub: hostOwnerRequest, provider: gitProvider }));
+
+// New project from a connected account's repo: a fresh folder under the projects root, cloned through the Noyau mirror.
+async function cloneProject({ request, account, token, info, branch, name }) {
+  const profileId = request.profile.id;
+  const id = `project-${Date.now().toString(36)}-${crypto.randomBytes(3).toString("hex")}`;
+  const admin = profileService.isAdmin(profileId);
+  // Admins otherwise may point a project at any folder: a clone always gets a new empty one, like a member's project.
+  const rootPath = admin ? await memberProjectRoot(null, {}, name) : null;
+  const project = await projectInput({ name, ...(rootPath ? { rootPath } : {}) }, { profileId, createdAt: new Date().toISOString() });
+  try {
+    if ((await fs.readdir(project.rootPath)).length) throw new Error("Le dossier du projet n'est pas vide.");
+    pendingClones.set(path.resolve(project.rootPath), id);
+    await gitRemote.clone({ projectId: id, provider: account.provider, cloneUrl: info.cloneUrl, token, branch, target: project.rootPath });
+  } catch (error) {
+    await fs.rm(project.rootPath, { recursive: true, force: true }).catch(swallow("gitRemote.cloneCleanup"));
+    throw error;
+  } finally {
+    pendingClones.delete(path.resolve(project.rootPath));
+  }
+  await boardService.settings(profileId);
+  // A cloned repository starts in Tickets mode unless the owner picked a default style of their own.
+  const explicitDefault = TASK_MODES.includes(boardService.cache?.[profileId]?.defaultTaskMode);
+  const saved = {
+    ...project,
+    ...(explicitDefault || project.taskMode ? {} : { taskMode: "tickets" }),
+    gitRemote: { provider: account.provider, accountId: account.id, profileId, host: account.host, login: account.login, repo: info.path, repoId: info.id ?? null, defaultBranch: info.defaultBranch || branch, webUrl: info.webUrl, cloneUrl: info.cloneUrl, branch, clonedAt: new Date().toISOString() },
+  };
+  await projects.set(id, saved);
+  return projectPayload(id, saved, profileId);
+}
+app.use("/api/git-accounts", gitAccountRoutes({ accounts: gitAccounts, cloneProject }));
+app.use("/api/jira", jiraRoutes({ accounts: jiraAccounts, projectOf: (id) => projects.get(id), assertOwned: assertProjectOwned, saveBackend: saveTaskBackend, syncProject: syncJiraTasks }));
+
+// Live preview: the project's dev server started in the agent's folder.
+const previews = new PreviewService(devServerGate);
+setInterval(async () => { if (previews.items.size) previews.forget(new Set((await tmux.list().catch(() => [])).map((session) => session.id))); }, 60_000).unref();
+setInterval(async () => {
+  if (!projectScripts.runs.size) return;
+  const live = new Set((await tmux.list().catch(() => [])).map((session) => session.id));
+  projectScripts.forget((scope) => live.has(scope) || scope.startsWith("project:") || scope.startsWith("wt:"));
+}, 60_000).unref();
+app.use(sessionPreviewRoutes({ assertSessionWritable, changesSession, httpsPort, port, previews, primaryProfileId, projectSetup, projectVisible, projects, relaunchAgent, root, sessionVisible, store }));
+app.use(sessionEngineRoutes({ engineCatalog, engineUpdates, inputGate, liveModelBlocker, primaryProfileId, relaunchAgent, relaunchBlocker, sessionVisible, sessionWritable, store, tmux }));
+async function outdatedAgents(engine) {
+  const sessions = (await tmux.list()).filter((session) => engineOf(session.assistant) === engine && store.get(session.id));
+  const flags = await Promise.all(sessions.map((session) => engineUpdates.outdated(engine, session.panePid)));
+  return sessions.filter((_, index) => flags[index]);
+}
+
+app.use(claudeAccountRoutes({ store, tmux, migrations, providerState, claudeAccounts, claudeAccountsStore, claudeAccountQuotas, primaryProfileId, personalClaude, personalClaudeConnected }));
+
+registerEngineProviderRoutes(app, { providers: engineProviders, installedAssistants, adminDisabled: adminDisabledEngines, builtinVersions: () => engineUpdates.list(), isPrimary: (request) => request.profile?.id === primaryProfileId, acpStateRoot, engineUpdates });
+const skillsManager = new SkillsManager({
+  dataDir,
+  accounts: () => claudeAccounts.list().map((account) => ({ id: account.id, name: account.name, dir: claudeAccounts.directory(account.id) })),
+  agents: () => {
+    const byAgent = new Map();
+    const allProjects = projects.all();
+    const stamp = (entry) => Math.max(0, ...["agentStateUpdatedAt", "lastClaudeTurnCompletedAt", "switchedAt", "restoredAt", "createdAt"].map((key) => Date.parse(entry[key] || "") || 0));
+    for (const [id, entry] of Object.entries(store.all())) {
+      if (!entry || entry.assistant === "shell") continue;
+      const agentId = entry.agentId || id;
+      const dir = agentSkillsDirFor(agentId);
+      // Archived agents stay listed only while they still hold skills, so those remain reachable.
+      if (entry.archived && !existsSync(dir)) continue;
+      const recent = stamp(entry);
+      const known = byAgent.get(agentId);
+      if (known && known.recent >= recent) continue;
+      byAgent.set(agentId, { id: agentId, name: entry.name || id, projectId: entry.projectId || null, projectName: (entry.projectId && allProjects[entry.projectId]?.name) || "", dir, recent, assistant: entry.assistant || "claude" });
+    }
+    return [...byAgent.values()];
+  },
+  projects: () => Object.entries(projects.all())
+    .map(([id, project]) => ({ id, name: project?.name, root: project ? projectRootOf(project) : null }))
+    .filter((project) => project.root),
+});
+const agentSkillAccess = (profileId, agentId, { write = false } = {}) => {
+  for (const [id, entry] of Object.entries(store.all())) {
+    if ((entry?.agentId || id) !== agentId) continue;
+    if (write ? sessionOwned(profileId, id) : sessionVisible(profileId, id)) return true;
+  }
+  return false;
+};
+registerSkillsRoutes(app, {
+  isPrimary: (request) => request.profile?.id === primaryProfileId,
+  canAccess: (request) => request.profile?.id === primaryProfileId || profileService.can(request.profile?.id, "agents"),
+  projectVisible,
+  projectWritable,
+  agentVisible: (profileId, agentId) => agentSkillAccess(profileId, agentId),
+  agentWritable: (profileId, agentId) => agentSkillAccess(profileId, agentId, { write: true }),
+  manager: skillsManager,
+});
+registerNativeSessionRoutes(app, {
+  nativeSessions: new NativeSessions({ claudeRoots: () => claudeAccounts.list().map((account) => claudeAccounts.directory(account.id)) }),
+  store, tmux, projectVisible,
+  isPrimary: (request) => request.profile?.id === primaryProfileId,
+  engineInstalled: (assistant) => installedAssistants[assistant] ?? engineProviders.installed(assistant),
+});
+const codexAccountRoutes = registerCodexAccountRoutes(app, {
+  codexAccounts, store, tmux, sessionOwned, relaunchAgent,
+  isPrimary: (request) => request.profile?.id === primaryProfileId,
+  agentWorking: async (id) => paneAgentState(await tmux.captureVisible(id)) === "working",
+  codexBinary: () => (installedAssistants.codex ? codexBinary : null),
+});
+
+const engineAccountBinary = (engine) => {
+  const bin = engine === "antigravity" ? (installedAssistants.antigravity ? antigravityBinary : null) : engineProviders.binary(engine);
+  return bin && path.isAbsolute(bin) ? bin : null;
+};
+const engineAccountRoutes = registerEngineAccountRoutes(app, {
+  accounts: engineAccounts, logins: setupLogins, store, tmux, primaryProfileId, sessionOwned, relaunchAgent,
+  binary: engineAccountBinary,
+  labels: assistantLabel,
+  // Same sign-in as the machine's own account (engine registry), Antigravity's being its TUI.
+  loginArgs: (engine) => (engine === "antigravity" ? [] : String(engineEntry(engine)?.login?.command || "").trim().split(/\s+/).slice(1).filter((arg) => arg && !arg.startsWith("#"))),
+  agentWorking: async (id) => paneAgentState(await tmux.captureVisible(id)) === "working",
+  readQuota: async (engine, env) => {
+    if (engine !== "antigravity" || !engineAccountBinary("antigravity")) throw new Error("Quota non relevable.");
+    const { stdout } = await execFileAsync(engineAccountBinary("antigravity"), ["-p", "/usage"], { cwd: workspaceRoot, env: { ...process.env, ...env }, timeout: 60_000, maxBuffer: 256 * 1024 });
+    const quota = parseAntigravityUsage(stdout);
+    if (!quota) throw new Error("Antigravity reading unreadable.");
+    return quota;
+  },
+  // No detectPlan: Code Assist's loadCodeAssist gives no currentTier/paidTier for an Antigravity sign-in
+  // (checked on 2026-11-30, docs/audits/comptes-multi-moteurs.md), so the owner picks the plan by hand.
+  onChanged: () => {},
+});
+
+// On quota exhaustion, prefer accounts on the same engine before switching engines if allowed.
+const quotaSwitchService = createQuotaSwitchService({ adminDisabledEngines, claudeAccountQuotas, claudeAccountSwitching, claudeAccounts, codexAccountRoutes, codexAccounts, engineAccountRoutes, engineProviders, inputGate, installedAssistants, migrations, primaryProfileId, projects, providerState, push, relaunchAgent, sessionHandover, store, subscriptions, tmux });
+const { subscriptionItems } = quotaSwitchService;
+quotaSwitchService.start();
+
+app.use(subscriptionRoutes({ subscriptions, subscriptionItems, primaryProfileId, claudeAccounts, engineAccounts }));
+registerMcpOAuthRoutes(app, { store, tmux, sessionOwned, panePids: (sessionId) => listPanePids(tmux, sessionId), processTree: (pid) => usage.processTree(pid) });
+const threadSettings = new ThreadSettingsStore(path.join(dataDir, "thread-settings.json"));
+await threadSettings.load().catch((error) => console.warn(`[threads] unreadable settings: ${error.message}`));
+const threads = registerThreadRoutes(app, { store, tmux, owned: sessionWritable, visible: sessionVisible, settings: threadSettings, pins: threadPins, canConfigure: (request) => profileService.isAdmin(request.profile.id), statusOf: async (session) => agentToolsStatus.status(session.id, await tmux.capture(session.id), session, store.get(session.id) || {}) });
+setInterval(() => { threads.sweep().catch((error) => console.warn(`[fils] balayage: ${error.message}`)); }, 5 * 60_000).unref();
+
+app.use(engineRoutes({ engineUpdates, isAdminRequest, outdatedAgents, relaunchBlocker, relaunchAgent }));
+
+startEngineMaintenance({ agentCommunication, claudeAccountHandover, engineUpdates, featureStore, outdatedAgents, promptWatcher, relaunchAgent, store, tmux });
+
+const sessionReset = new SessionReset({ agentArchiveService, agentMap, agentMemory, conversationResponses: conversationService.responses, handover, interruptSession, store, subagentReader, tmux, todosView, usage });
+app.use(sessionHistoryRoutes({ LLM_PROXY_URL, accessToken, activeProfileIds, agentArchiveService, agentMap, aiJobs, assertLaunchAllowed, assertSessionOwned, assertSessionWritable, handover, profileService, sessionOwned, sessionReset, store, tmux }));
+app.use(sessionContextRoutes({ agentSettingsFile, assertSessionWritable, contextAudit, recordContextMarker, sessionReset, store, tmux }));
+
+// Return a JSON 404 for unknown API routes so newer clients do not receive Express's HTML page.
+app.use("/api", (_request, response) => {
+  response.status(404).json({ error: "This feature does not exist on this server: update Noyau.", code: "unknown-route" });
+});
+
+app.use((error, request, response, _next) => {
+  logHttpError(error, request);
+  if (error.code === "LIMIT_FILE_SIZE") {
+    return response.status(413).json({ error: `File too large (maximum size: ${MAX_UPLOAD_MB} MB).` });
+  }
+  const status = httpErrorStatus(error);
+  if (error.retryAfter) response.setHeader("Retry-After", String(error.retryAfter));
+  response.status(status).json({ error: publicErrorMessage(error, { secrets: [accessToken] }), ...(error.retryAfter ? { retryAfter: error.retryAfter } : {}), ...(typeof error.publicCode === "string" ? { code: error.publicCode } : {}) });
+});
+
+if (process.env.NODE_ENV === "production") {
+  app.use(precompressedStatic(path.join(root, "dist")));
+  app.use(express.static(path.join(root, "dist"), { index: false, setHeaders: staticCacheHeaders }));
+  app.use((request, response, next) => {
+    if (!["GET", "HEAD"].includes(request.method) || request.path.startsWith("/api/")) return next();
+    // Return 404 for missing hashed assets; serving HTML as a JS module would leave a blank app.
+    if (request.path.startsWith("/assets/") || path.extname(request.path)) return response.status(404).type("text/plain").send("Not found");
+    // Set the send root explicitly because hidden worktree directories otherwise produce a 404.
+    response.sendFile("index.html", { root: path.join(root, "dist") });
+  });
+} else if (process.env.NODE_ENV !== "test") {
+  const { createServer: createViteServer } = await import("vite");
+  const vite = await createViteServer({ configFile: path.join(root, "vite.config.js"), server: { middlewareMode: true }, appType: "spa" });
+  app.use(vite.middlewares);
+}
+
+const server = http.createServer(app);
+const secureServer = !serverConfig.behindProxy && process.env.NOYAU_TLS_CERT && process.env.NOYAU_TLS_KEY
+  ? https.createServer({
+      cert: await fs.readFile(process.env.NOYAU_TLS_CERT),
+      key: await fs.readFile(process.env.NOYAU_TLS_KEY),
+      minVersion: "TLSv1.2",
+    }, app)
+  : null;
+if (process.env.NOYAU_TLS_CERT) runnerPinValue = certificatePin(await fs.readFile(process.env.NOYAU_TLS_CERT, "utf8").catch(() => ""));
+// A VPN or network joined after startup gets an address the local certificate must name, or phones refuse wss:// on it.
+if (secureServer) setInterval(() => {
+  void refreshLocalTls(dataDir).then(async (reissued) => {
+    if (!reissued) return;
+    secureServer.setSecureContext({ cert: await fs.readFile(process.env.NOYAU_TLS_CERT), key: await fs.readFile(process.env.NOYAU_TLS_KEY), minVersion: "TLSv1.2" });
+    console.log("Local HTTPS certificate reissued for the machine's new addresses.");
+  }).catch((error) => console.warn(`Local HTTPS certificate not reissued: ${error.message}`));
+}, 5 * 60_000).unref();
+const realtimeSockets = createRealtimeSockets({
+  TERMINAL_WRITE_TYPES, app, authenticated, broadcastVoice, buildSessionsResponse, claimVoice, clearSkillsCache,
+  heavyReads, hostAllowed, inputGate, instanceId, listModules, nativeWebSocketTickets, noteRefusedHost, noyauHome,
+  primaryProfileId, profileService, profileUploadDir, projectOrderStore, promptTriage, promptWatcher,
+  recordContextMarker, runnerHub, scopedProjects, sendLedger, serverConfig, sessionVisible, sessionWritable,
+  setAgentState, signInScreen, skillsManager, snapshotSessionTurn, store, terminalClients, terminalPtys,
+  textOnScreen, tmux, uploadsDir, voiceEvents, voiceService, workspaceRoot,
+});
+const { sockets, voiceSockets, sessionChangeSockets } = realtimeSockets;
+realtimeSockets.attach(server, secureServer);
+// Last resort: one failed request must not take the whole server down (Node exits on an unhandled rejection by default).
+process.on("unhandledRejection", (reason) => logEvent("error", "unhandled_rejection", { message: String(reason?.message || reason), stack: String(reason?.stack || "") }));
+
+// Serve both protocols on one port: the first byte 0x16 indicates a TLS handshake.
+// Forward everything else to HTTP so clients do not need to choose a port by protocol.
+const frontDoor = secureServer
+  ? net.createServer((socket) => {
+      socket.setTimeout(15_000);
+      socket.once("timeout", () => socket.destroy());
+      socket.once("error", () => socket.destroy());
+      // Peek at the first byte without starting flowing mode so TLS receives the remaining bytes intact.
+      socket.once("readable", () => {
+        const first = socket.read(1);
+        if (!first) return socket.destroy();
+        socket.setTimeout(0);
+        socket.unshift(first);
+        (first[0] === 0x16 ? secureServer : server).emit("connection", socket);
+      });
+    })
+  : server;
+
+// apps/server/start.js waits on this promise when another process starts the server.
+export const ready = new Promise((resolve, reject) => {
+  frontDoor.once("error", reject);
+  frontDoor.once("listening", () => resolve({ port: frontDoor.address()?.port ?? port, host, secure: Boolean(secureServer) }));
+});
+
+frontDoor.listen(port, host, () => {
+  noyauHome.localPort = frontDoor.address()?.port ?? port;
+  void noyauHome.load().catch((error) => console.warn(`Noyau Connect not started: ${error.message}`));
+  const addresses = reachableLanAddresses(host);
+  console.log(`Noyau actif: ${secureServer ? "https" : "http"}://localhost:${port}`);
+  for (const address of addresses) console.log(`Network/VPN: ${secureServer ? "https" : "http"}://${address}:${port}`);
+  syncWifiDiscovery();
+  // Former modules that left the core come back from the signed catalogue, in the background; a failure shows the admin banner.
+  setTimeout(() => { void plugins.reinstallPending().catch((error) => console.warn(`Plugin reinstall: ${error.message}`)); }, 5000).unref();
+});
+
+if (secureServer) {
+  const securePort = httpsPort;
+  const secureHost = process.env.NOYAU_HTTPS_HOST || host;
+  secureServer.listen(securePort, secureHost, () => console.log(`Noyau HTTPS VPN: https://${secureHost}:${securePort}`));
+}
+
+promptWatcher.start();
+claudeQuota.start();
+claudeAccountQuotas.start();
+void claudeAccounts.applyAutoCompactAll(nativeCompactTokens()).catch(swallow("claude-accounts.auto-compact"));
+// Reconcile Claude accounts with the running process instead of rebinding on restart.
+void claudeAccountQuotas.refresh().catch(swallow("claude-quotas.refresh"));
+antigravityQuota.start();
+codexQuota.start();
+quotaNotifier.start();
+codexCapacityRetry.start();
+autonomousAgents.start();
+quotaStats.start();
+contextAutoFresh.start();
+contextAutoCompact.start();
+startBackgroundSchedulers({ agentMap, ensureProfileRuntime, profileService, projectVisible, projects, push, remindersService: reminders });

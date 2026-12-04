@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { seedStorage } from "./helpers/storage.mjs";
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
 for (const width of [320, 390, 1280]) test(`quotas Claude par profil visibles à ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 850 });
-  await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr"));
+  await seedStorage(page);
   const profile = { id: "owner", name: "Test", theme: "noyau", primary: true, hasPassword: true };
   const now = Date.now(), checkedAt = new Date(now).toISOString(), resetsAt = new Date(now + 3600000).toISOString();
   const quota = (n) => ({ source: "usage-live", updatedAt: checkedAt, fiveHour: { remainingPercent: n, resetsAt }, sevenDay: { remainingPercent: n + 5, resetsAt } });
@@ -41,7 +42,7 @@ for (const width of [320, 390, 1280]) test(`quotas Claude par profil visibles à
   await expect(first).not.toContainText("restant");
 
   if (width > 390) {
-    // Bureau : une ligne par abonnement, empilées, barres alignées en colonne.
+    // Desktop: one row per subscription, stacked, bars aligned in a column.
     const a = await first.locator(".quota-board-window b").first().boundingBox(), b = await second.locator(".quota-board-window b").first().boundingBox();
     expect(Math.abs(a.x - b.x)).toBeLessThan(2);
     expect(b.y).toBeGreaterThan(a.y);
@@ -58,7 +59,7 @@ for (const width of [320, 390, 1280]) test(`quotas Claude par profil visibles à
   if (width > 390) {
     const breakdown = page.locator(".agent-breakdown span");
     const boxes = await breakdown.evaluateAll((items) => items.map((item) => { const r = item.getBoundingClientRect(); return { x: r.x, y: r.y }; }));
-    // Répartition en liste : une ligne par moteur, alignées à gauche, dans l'ordre.
+    // List breakdown: one row per engine, left-aligned, in order.
     expect(boxes).toHaveLength(4);
     for (let index = 1; index < boxes.length; index++) {
       expect(boxes[index].x).toBe(boxes[0].x);
@@ -70,7 +71,7 @@ for (const width of [320, 390, 1280]) test(`quotas Claude par profil visibles à
 
 for (const width of [390, 1280]) test(`depuis Codex, choisir le compte Claude au-dessus des demandes à ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 850 });
-  await page.addInitScript(() => localStorage.setItem('noyau:lang', 'fr'));
+  await seedStorage(page);
   const profile = { id: 'owner', name: 'Test', theme: 'noyau', primary: true, hasPassword: true };
   const accountId = 'claude-0123456789abcdef01234567';
   let migration;
@@ -87,12 +88,12 @@ for (const width of [390, 1280]) test(`depuis Codex, choisir le compte Claude au
   });
   await page.goto('/?session=test-agent');
   await page.locator('.terminal-toolbar').waitFor();
-  if (width < 760) { await page.getByRole('button', { name: 'Actions du fil', exact: true }).click(); await page.getByRole('button', { name: 'Sommaire des demandes' }).click(); } // téléphone : sommaire dans la feuille « ••• »
+  if (width < 760) { await page.getByRole('button', { name: 'Actions du fil', exact: true }).click(); await page.getByRole('button', { name: 'Sommaire des demandes' }).click(); } // phone: summary in the sheet « ••• »
   else if (width <= 900) await page.getByLabel('Basculer sommaire').click();
   await expect(page.locator('.agent-chat-timeline-sidebar')).toHaveClass(/open/);
-  // Téléphone : le sommaire est un tiroir modal ; on le ferme avant de revenir à l'en-tête.
+  // Phone: the summary is a modal drawer; close it before going back to the header.
   if (width < 760) { await page.locator('.agent-chat-timeline-drawer').getByRole('button', { name: 'Fermer' }).click(); await expect(page.locator('.agent-chat-timeline-drawer')).toBeHidden(); }
-  // Menu « ••• » : liste native du système au téléphone, sous-page « Moteur » au bureau.
+  // « ••• » menu: native system list on a phone, « Moteur » sub-page on desktop.
   await page.locator('.terminal-toolbar').waitFor();
   if (width < 760) {
     await page.getByRole('button', { name: 'Actions du fil', exact: true }).click();
@@ -116,9 +117,9 @@ for (const width of [390, 1280]) test(`depuis Codex, choisir le compte Claude au
   await expect.poll(() => migration).toEqual({ target: 'claude', claudeAccountId: accountId });
 });
 
-test('le compte Claude principal actif correspond automatiquement au premier compte nommé', async ({ page }) => {
+test('the active main Claude account automatically matches the first named account', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 850 });
-  await page.addInitScript(() => localStorage.setItem('noyau:lang', 'fr'));
+  await seedStorage(page);
   const profile = { id: 'owner', name: 'Test', theme: 'noyau', primary: true, hasPassword: true };
   const first = 'claude-aaaaaaaaaaaaaaaaaaaaaaaa', second = 'claude-bbbbbbbbbbbbbbbbbbbbbbbb';
   let switched;
@@ -151,7 +152,7 @@ test('le compte Claude principal actif correspond automatiquement au premier com
 // A lapsed token Noyau could not renew: its own notice and a way to reconnect, instead of « Quota indisponible ou ancien ».
 for (const width of [390, 1280]) for (const theme of ["noyau", "light"]) test(`jeton Claude expiré : notice et Reconnecter à ${width}px (${theme})`, async ({ page }) => {
   await page.setViewportSize({ width, height: 850 });
-  await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr"));
+  await seedStorage(page);
   const profile = { id: "owner", name: "Test", theme, primary: true, hasPassword: true };
   const now = Date.now(), checkedAt = new Date(now).toISOString(), resetsAt = new Date(now + 3600000).toISOString();
   const claudeAccounts = [

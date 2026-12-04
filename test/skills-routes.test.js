@@ -6,8 +6,8 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import express from "express";
-import { SkillsManager } from "../server/skills-manager.js";
-import { registerSkillsRoutes } from "../server/skills-routes.js";
+import { SkillsManager } from "../apps/server/skills-manager.js";
+import { registerSkillsRoutes } from "../apps/server/skills-routes.js";
 
 async function server() {
   const base = await fs.mkdtemp(path.join(os.tmpdir(), "skills-routes-"));
@@ -33,7 +33,7 @@ test("routes skills : profil principal seulement, cycle complet", async () => {
     assert.equal((await call("/api/skills/global/0", { method: "POST", body: { name: "../x" } })).status, 400);
     const read = await call("/api/skills/global/0/deploy");
     assert.match(read.body.content, /Met en ligne/);
-    // SKILL.md plus gros que la limite JSON générale de Noyau (32 Ko).
+    // SKILL.md larger than Noyau's general JSON limit (32 KB).
     const big = `---\nname: deploy\n---\n${"x".repeat(100_000)}`;
     assert.equal((await call("/api/skills/global/0/deploy", { method: "PUT", body: { content: big } })).status, 200);
     assert.equal((await call(`/api/skills/global/0/deploy/file?path=${encodeURIComponent("../../secret")}`)).status, 400);

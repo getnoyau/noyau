@@ -1,0 +1,353 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import test from "node:test";
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { VoiceService } from "./voice-service.js";
+
+function fakeChild() {
+  const child = new EventEmitter();
+  child.stdout = new EventEmitter();
+  child.stdout.pipe = () => {};
+  child.stdin = { end: () => {}, write: () => {} };
+  child.stderr = new EventEmitter();
+  child.kill = () => { child.killed = true; setImmediate(() => child.emit("exit", 0)); };
+  return child;
+}
+
+test("a heard sentence becomes an action, a sentence without wake word is ignored", async () => {
+  const actions = [];
+  const service = new VoiceService({
+    root: "/tmp/noyau",
+    dataDir: "/tmp/noyau/.data",
+    onAction: (action) => actions.push(action),
+    listAgents: () => [{ id: "noyau-codex-1", name: "Orbit" }],
+    spawnFn: () => fakeChild(),
+  });
+
+  await service.handle("noyau ouvre l'agent orbite");
+  assert.equal(actions.length, 1);
+  assert.equal(actions[0].action, "open-agent");
+  assert.equal(actions[0].id, "noyau-codex-1");
+  assert.equal(service.state().lastHeard.text, "noyau ouvre l'agent orbite");
+
+  await service.handle("il faudrait ouvrir orbit demain");
+  assert.equal(actions.length, 1);
+});
+
+test("Noyau does not react to its own voice while speaking", async () => {
+  const actions = [];
+  const service = new VoiceService({
+    root: "/tmp/noyau",
+    dataDir: "/tmp/noyau/.data",
+    onAction: (action) => actions.push(action),
+    listAgents: () => [{ id: "noyau-codex-1", name: "Orbit" }],
+    spawnFn: () => fakeChild(),
+  });
+  service.speaking = true;
+  await service.handle("noyau va sur les todos");
+  assert.equal(actions.length, 0);
+});
+
+test("transcriber lines are read even when they arrive in pieces", async () => {
+  const actions = [];
+  const service = new VoiceService({
+    root: "/tmp/noyau",
+    dataDir: "/tmp/noyau/.data",
+    onAction: (action) => actions.push(action),
+    spawnFn: () => fakeChild(),
+  });
+
+  service.consume(Buffer.from('{"type":"partial","text":"noyau va"}\n{"type":"fin'));
+  service.consume(Buffer.from('al","text":"noyau va sur le budget"}\n'));
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(actions.length, 1);
+  assert.equal(actions[0].view, "finances");
+});
+
+test("without installed engines the mic refuses to start and says so", async () => {
+  const service = new VoiceService({
+    root: "/tmp/noyau-absent",
+    dataDir: "/tmp/noyau-absent/.data",
+    spawnFn: () => fakeChild(),
+  });
+  const state = await service.start();
+  assert.equal(state.enabled, false);
+  assert.equal(state.listening, false);
+  assert.match(state.error, /voice-install/);
+});
+
+test("a learned alias catches a badly transcribed proper name", async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-voice-alias-"));
+  const actions = [];
+  const service = new VoiceService({
+    root: "/tmp/noyau",
+    dataDir: directory,
+    onAction: (action) => actions.push(action),
+    // Plusieurs noms voisins: sans alias, rien ne se detache.
+    listAgents: () => [
+      { id: "noyau-codex-1", name: "Orbit" },
+      { id: "noyau-codex-2", name: "Orbit Scraper" },
+      { id: "noyau-codex-3", name: "Orbit Faker" },
+    ],
+    spawnFn: () => fakeChild(),
+  });
+
+  await service.loadAliases();
+  await service.handle("noyau ouvre l'agent obtenez");
+  assert.equal(actions.at(-1).action, "unknown");
+
+  await service.addAlias("Orbit", "obtenez");
+  await service.handle("noyau ouvre l'agent obtenez");
+  assert.equal(actions.at(-1).action, "open-agent");
+  assert.equal(actions.at(-1).id, "noyau-codex-1");
+
+  await fs.rm(directory, { recursive: true, force: true });
+});
+
+test("in dictation, the sentence goes as is to the targeted agent", async () => {
+  const dictated = [];
+  const actions = [];
+  const service = new VoiceService({
+    root: "/tmp/noyau",
+    dataDir: "/tmp/noyau/.data",
+    onAction: (action) => actions.push(action),
+    onDictation: (entry) => dictated.push(entry),
+    listAgents: () => [{ id: "noyau-codex-1", name: "Orbit" }],
+    spawnFn: () => fakeChild(),
+  });
+
+  service.dictation = "noyau-codex-1";
+  await service.handle("ouvre le fichier serveur et corrige la route");
+  assert.equal(actions.length, 0);
+  assert.equal(dictated.length, 1);
+  assert.equal(dictated[0].sessionId, "noyau-codex-1");
+  assert.equal(dictated[0].text, "ouvre le fichier serveur et corrige la route");
+  assert.equal(service.state().dictation, "noyau-codex-1");
+
+  // Without a mic turned on by dictation, stopping just gives speech back to commands.
+  service.stopDictation();
+  assert.equal(service.state().dictation, null);
+  await service.handle("ouvre le fichier serveur");
+  assert.equal(dictated.length, 1);
+});
+
+test("turning the mic off also stops dictation", async () => {
+  const service = new VoiceService({ root: "/tmp/noyau", dataDir: "/tmp/noyau/.data", spawnFn: () => fakeChild() });
+  service.dictation = "noyau-claude-1";
+  service.dictationStartedMic = true;
+  assert.equal(service.stop().dictation, null);
+  assert.equal(service.dictationStartedMic, false);
+});
+
+test("the sentence being recognized is reported before any action", () => {
+  const partials = [];
+  const service = new VoiceService({
+    root: "/tmp/noyau",
+    dataDir: "/tmp/noyau/.data",
+    onPartial: (entry) => partials.push(entry.text),
+    spawnFn: () => fakeChild(),
+  });
+
+  service.consume(Buffer.from('{"type":"partial","text":"noyau ouvre"}\n'));
+  assert.deepEqual(partials, ["noyau ouvre"]);
+  assert.equal(service.state().partial, "noyau ouvre");
+
+  // The final sentence replaces the preview: the display does not keep a dead piece of text.
+  service.consume(Buffer.from('{"type":"final","text":"noyau ouvre orbit"}\n'));
+  assert.equal(service.state().partial, "");
+});
+
+test("the chosen mic is the one that really hears something", async () => {
+  const listing = "carte 0 : sofhdadsp [sof-hda-dsp], périphérique 0 : HDA Analog\ncarte 0 : sofhdadsp [sof-hda-dsp], périphérique 7 : DMIC16kHz\n";
+  const levels = { "plughw:0,0": 3, "plughw:0,7": 900 };
+  const unmuted = [];
+  const service = new VoiceService({
+    root: "/tmp/noyau",
+    dataDir: "/tmp/noyau/.data",
+    recordDevice: "auto",
+    spawnFn: (binary, args) => {
+      const child = fakeChild();
+      if (binary === "amixer") {
+        const dump = "Simple mixer control 'Dmic0',0\n  Capabilities: cvolume cswitch\n  Front Left: Capture 70 [100%] [off]\n";
+        setTimeout(() => { child.stdout.emit("data", Buffer.from(args[2] === "sset" ? "" : dump)); child.emit("exit", 0); }, 1);
+        if (args[2] === "sset") unmuted.push(args[3]);
+        return child;
+      }
+      if (args[0] === "-l") {
+        setTimeout(() => { child.stdout.emit("data", Buffer.from(listing)); child.emit("exit", 0); }, 1);
+        return child;
+      }
+      const amplitude = levels[args[1]] || 0;
+      const audio = Buffer.alloc(3200);
+      for (let index = 0; index + 1 < audio.length; index += 2) audio.writeInt16LE(amplitude, index);
+      setTimeout(() => child.stdout.emit("data", audio), 1);
+      return child;
+    },
+  });
+
+  assert.deepEqual(await service.captureDevices(), ["plughw:0,0", "plughw:0,7"]);
+  assert.equal(await service.pickDevice(), "plughw:0,7");
+  // A mic muted in the mixer returns only silence: Noyau switches it back on before choosing.
+  assert.deepEqual(unmuted, ["Dmic0"]);
+});
+
+test("browser sound feeds transcription without a local mic", async () => {
+  const spawned = [];
+  const service = new VoiceService({
+    root: "/tmp/noyau",
+    dataDir: "/tmp/noyau/.data",
+    spawnFn: (binary, args) => { spawned.push(binary); const child = fakeChild(); child.stdin = { writable: true, chunks: [], write(data) { this.chunks.push(data); }, end() {} }; return child; },
+  });
+  service.installed = async () => true;
+
+  const state = await service.startStream();
+  assert.equal(state.source, "browser");
+  assert.equal(state.listening, true);
+  // No arecord: the sound comes from the network.
+  assert.deepEqual(spawned, ["python3"]);
+
+  assert.equal(service.pushAudio(Buffer.from([1, 0, 2, 0])), true);
+  assert.equal(service.transcriber.stdin.chunks.length, 1);
+  service.stop();
+  assert.equal(service.state().source, null);
+  assert.equal(service.pushAudio(Buffer.from([1, 0])), false);
+});
+
+test("dictation requested while the browser stream opens does not turn on the host mic", async () => {
+  const spawned = [];
+  const service = new VoiceService({
+    root: "/tmp/noyau",
+    dataDir: "/tmp/noyau/.data",
+    spawnFn: (binary) => { spawned.push(binary); return fakeChild(); },
+  });
+  service.installed = async () => true;
+
+  const opening = service.startStream();
+  const state = await service.startDictation("noyau-claude-1");
+  await opening;
+  assert.equal(state.source, "browser");
+  assert.equal(state.listening, true);
+  assert.equal(state.dictation, "noyau-claude-1");
+  assert.deepEqual(spawned, ["python3"]);
+});
+
+test("voice aliases belong to the person who taught them; legacy ones go to the primary profile", async (t) => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-voice-alias-"));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  await fs.writeFile(path.join(directory, "voice-aliases.json"), JSON.stringify({ Orbit: ["obtenez"] }));
+  let owner = "sam";
+  const actions = [];
+  const service = new VoiceService({
+    root: "/tmp/noyau", dataDir: directory, profileId: () => owner, defaultProfileId: () => "alex",
+    onAction: (action) => actions.push(action),
+    listAgents: () => [{ id: "noyau-codex-1", name: "Orbit" }, { id: "noyau-codex-2", name: "Orbit Scraper" }, { id: "noyau-codex-3", name: "Orbit Faker" }],
+    spawnFn: () => fakeChild(),
+  });
+  await service.loadAliases();
+  assert.deepEqual(service.aliasesFor("alex"), { Orbit: ["obtenez"] });
+  await service.handle("noyau ouvre l'agent obtenez");
+  assert.equal(actions.at(-1).action, "unknown", "Sam does not inherit Alex's aliases");
+
+  await service.addAlias("Orbit Faker", "au bide", "sam");
+  owner = "alex";
+  await service.handle("noyau ouvre l'agent obtenez");
+  assert.equal(actions.at(-1).id, "noyau-codex-1");
+  await service.handle("noyau ouvre l'agent au bide");
+  assert.equal(actions.at(-1).action, "unknown", "Alex does not inherit Sam's aliases");
+
+  const saved = JSON.parse(await fs.readFile(path.join(directory, "voice-aliases.json"), "utf8"));
+  assert.deepEqual(saved, { profiles: { alex: { Orbit: ["obtenez"] }, sam: { "Orbit Faker": ["au bide"] } } });
+});
+
+test("dictation: a final send word sends the message instead of being written", async () => {
+  const dictated = [];
+  const service = new VoiceService({ root: "/tmp/noyau", dataDir: "/tmp/noyau/.data", onDictation: (entry) => dictated.push(entry), spawnFn: () => fakeChild() });
+  service.dictation = "noyau-claude-1";
+  await service.handle("corrige le test du panier envoie");
+  await service.handle("je vais envoyer un mail à Paul");
+  await service.handle("envoie");
+  assert.deepEqual(dictated.map(({ text, send }) => ({ text, send })), [
+    { text: "corrige le test du panier", send: true },
+    { text: "je vais envoyer un mail à Paul", send: undefined },
+    { text: "", send: true },
+  ]);
+  service.language = "en";
+  await service.handle("fix the build send");
+  assert.deepEqual({ text: dictated.at(-1).text, send: dictated.at(-1).send }, { text: "fix the build", send: true });
+});
+
+test("recognition follows the asked language, French when its model is missing", async (t) => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-voice-lang-"));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  await fs.mkdir(path.join(directory, "voice", "vosk-model-small-en-us-0.15"), { recursive: true });
+  const models = [];
+  const service = new VoiceService({
+    root: "/tmp/noyau",
+    dataDir: directory,
+    spawnFn: (binary, args, options) => { models.push(path.basename(options.env.NOYAU_VOICE_MODEL)); return fakeChild(); },
+  });
+  service.installed = async () => true;
+  let state = await service.startStream("en");
+  assert.equal(state.language, "en");
+  assert.deepEqual(models, ["vosk-model-small-en-us-0.15"]);
+  // German asked but not installed: the French model takes over and the state says so.
+  state = await service.startDictation("noyau-claude-1", { language: "de" });
+  assert.equal(state.language, "fr");
+  assert.equal(state.requestedLanguage, "de");
+  assert.deepEqual(models, ["vosk-model-small-en-us-0.15", "vosk-model-small-fr-0.22"]);
+  service.stop();
+});
+
+test("a replaced transcriber exiting does not stop the dictation, and stderr is drained", async () => {
+  const children = [];
+  const service = new VoiceService({ root: "/tmp/noyau", dataDir: "/tmp/noyau/.data", spawnFn: () => { const child = fakeChild(); children.push(child); return child; } });
+  service.installed = async () => true;
+  service.resolveLanguage = async (language) => language || "fr";
+  await service.startStream("fr");
+  service.dictation = "noyau-claude-1";
+  service.switchLanguage("en");
+  assert.equal(children[0].stderr.listenerCount("data"), 1);
+  children[0].emit("exit", 0);
+  assert.equal(service.state().listening, true);
+  assert.equal(service.state().dictation, "noyau-claude-1");
+  service.stop();
+});
+
+test("a dropped browser mic keeps the dictation for a grace period, then stops it", async () => {
+  const stopped = [];
+  const service = new VoiceService({ root: "/tmp/noyau", dataDir: "/tmp/noyau/.data", streamGraceMs: 30, spawnFn: () => fakeChild() });
+  service.installed = async () => true;
+  service.streamOpened();
+  await service.startStream();
+  service.dictation = "noyau-claude-1";
+
+  // The phone reconnects in time: nothing stops.
+  service.streamClosed((state) => stopped.push(state));
+  service.streamOpened();
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.equal(stopped.length, 0);
+  assert.equal(service.state().dictation, "noyau-claude-1");
+
+  // It never comes back: the dictation ends and says why.
+  service.streamClosed((state) => stopped.push(state));
+  assert.equal(service.state().listening, true);
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.equal(stopped.length, 1);
+  assert.equal(service.state().listening, false);
+  assert.equal(service.state().error, "Browser microphone disconnected. Dictation stopped.");
+});
+
+test("without dictation, a closed browser mic stops right away", async () => {
+  const stopped = [];
+  const service = new VoiceService({ root: "/tmp/noyau", dataDir: "/tmp/noyau/.data", spawnFn: () => fakeChild() });
+  service.installed = async () => true;
+  service.streamOpened();
+  await service.startStream();
+  service.streamClosed((state) => stopped.push(state));
+  assert.equal(stopped.length, 1);
+  assert.equal(service.state().listening, false);
+});

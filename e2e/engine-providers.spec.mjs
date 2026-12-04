@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
-test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr")); });
+import { seedStorage } from "./helpers/storage.mjs";
+test.beforeEach(async ({ page }) => {
+  await seedStorage(page);
+});
 test("extra engines: pick an installed one, install a missing one, honest yolo flag", async ({ page }) => {
   await page.setViewportSize({ width: 560, height: 1100 }); await page.goto("/e2e/engine-providers.html");
   const modal = page.getByRole("region", { name: "Lancer agent" });

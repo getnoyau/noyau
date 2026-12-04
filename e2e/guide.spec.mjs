@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { seedStorage } from "./helpers/storage.mjs";
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
-test.beforeEach(async ({ page }) => { await page.addInitScript(() => { localStorage.setItem("noyau:lang", "fr"); localStorage.setItem("noyau:demo", "1"); }); });
+test.beforeEach(async ({ page }) => {
+  await seedStorage(page, { demo: true });
+});
 
 const bubble = (page) => page.locator(".ny-tour-bubble");
 const STEPS = ["new-agent", "conversation", "terminal", "files", "quotas", "projects", "search", "settings", "help"];
 
-// La bulle est entière à l'écran et le projecteur entoure une ancre visible de l'étape.
+// The bubble is entirely on screen and the spotlight surrounds a visible anchor of the step.
 async function expectAnchored(page, step) {
   await expect(page.locator(".ny-tour")).toHaveAttribute("data-step", step);
   await expect(page.locator(".ny-tour")).not.toHaveClass(/waiting/);
@@ -36,7 +39,7 @@ async function walkTour(page) {
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("noyau:guide")))).toMatchObject({ tourSeen: true, tourDone: true });
 }
 
-test("bureau : la visite d'accueil se pose sur chaque vrai élément, clavier compris", async ({ page }) => {
+test("desktop: the welcome tour lands on each real element, keyboard included", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?tour=welcome");
   await expect(bubble(page)).toBeVisible();
@@ -50,7 +53,7 @@ test("bureau : la visite d'accueil se pose sur chaque vrai élément, clavier co
   await walkTour(page);
 });
 
-test("bureau : Passer ferme la visite et ne la relance pas ; relance depuis la palette et les Réglages", async ({ page }) => {
+test("desktop: Passer closes the tour and does not restart it; restart from the palette and the Réglages", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?tour=welcome");
   await bubble(page).getByRole("button", { name: "Passer la visite" }).click();
@@ -68,7 +71,7 @@ test("bureau : Passer ferme la visite et ne la relance pas ; relance depuis la p
   await page.goto("/?view=settings&section=aide");
   const section = page.locator("#reglages-aide");
   await expect(section.getByRole("heading", { name: "Prise en main", exact: true })).toBeVisible();
-  // Démo : Claude Code et Codex connectés, un projet et des agents existent déjà.
+  // Demo: Claude Code and Codex connected, a project and agents already exist.
   await expect(section.locator('[data-check="engine"]')).toHaveClass(/done/);
   await expect(section.locator('[data-check="agent"]')).toHaveClass(/done/);
   await expect(section.locator('[data-check="tour"]')).not.toHaveClass(/done/);
@@ -81,7 +84,7 @@ test("bureau : Passer ferme la visite et ne la relance pas ; relance depuis la p
   await expect(page.locator("#reglages-aide").getByRole("button", { name: "Revoir la visite" })).toBeVisible();
 });
 
-test("bureau : centre d'aide par la touche ?, recherche et « Montre-moi »", async ({ page }) => {
+test("desktop: help center via the ? key, search and « Montre-moi »", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   await expect(page.locator(".ny-sidebar, .sidebar").first()).toBeVisible();
@@ -113,7 +116,7 @@ test("bureau : centre d'aide par la touche ?, recherche et « Montre-moi »", as
   await expect(page.locator(".setup-guide")).toBeVisible();
 });
 
-test("bureau : l'assistant d'installation montre l'état de chaque compte et ce qui reste à faire", async ({ page }) => {
+test("desktop: the setup wizard shows each account's state and what is left to do", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?view=setup");
   const steps = page.getByRole("navigation", { name: "Étapes" });
@@ -125,7 +128,7 @@ test("bureau : l'assistant d'installation montre l'état de chaque compte et ce 
   await expect(antigravity.getByRole("link", { name: "Instructions d'installation" })).toBeVisible();
   await expect(page.locator('[data-engine="claude"]')).toHaveClass(/ready/);
   await expect(page.locator('[data-engine="codex"]').getByRole("button", { name: "Se connecter" })).toBeVisible();
-  // Étapes faites cochées d'après l'état réel.
+  // Completed steps are checked from the real state.
   await expect(steps.getByRole("button", { name: /Projet/ })).toHaveClass(/done/);
   await steps.getByRole("button", { name: /Projet/ }).click();
   await expect(page.getByRole("button", { name: "Créer un autre projet" })).toBeVisible();
@@ -136,10 +139,10 @@ test("bureau : l'assistant d'installation montre l'état de chaque compte et ce 
 });
 
 for (const width of [375, 390]) {
-  test(`téléphone ${width} : visite dans l'écran, aide dans l'onglet Plus, cibles de 44 px`, async ({ browser }) => {
+  test(`phone ${width}: tour on screen, help in Espace then Menu, 44 px targets`, async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width, height: 812 }, isMobile: true, hasTouch: true, locale: "fr-FR", serviceWorkers: "block" });
     const page = await context.newPage();
-    await page.addInitScript(() => { localStorage.setItem("noyau:lang", "fr"); localStorage.setItem("noyau:demo", "1"); });
+    await seedStorage(page, { demo: true });
     await page.goto("/?tour=welcome");
     await expect(bubble(page)).toBeVisible();
     for (const [index, step] of STEPS.entries()) {
@@ -151,6 +154,7 @@ for (const width of [375, 390]) {
 
     await page.goto("/");
     await page.locator('[data-tour="more"]').tap();
+    await page.locator(".ny-space").getByRole("button", { name: "Menu" }).tap();
     await page.getByRole("button", { name: "Aide et prise en main" }).last().tap();
     const help = page.getByRole("dialog", { name: "Aide et prise en main" });
     await expect(help).toBeVisible();

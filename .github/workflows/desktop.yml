@@ -21,13 +21,13 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: desktop/app/package-lock.json
+          cache-dependency-path: apps/desktop/app/package-lock.json
       # No install scripts: the app has no native module and electron-builder fetches Electron itself.
-      - working-directory: desktop/app
+      - working-directory: apps/desktop/app
         run: npm ci --include=dev --no-audit --no-fund --ignore-scripts
-      - working-directory: desktop/app
+      - working-directory: apps/desktop/app
         run: npm test
-      - working-directory: desktop/app
+      - working-directory: apps/desktop/app
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: node scripts/build.mjs mac
@@ -35,8 +35,8 @@ jobs:
         with:
           name: noyau-mac
           path: |
-            desktop/app/dist/*.dmg
-            desktop/app/dist/*.zip
+            apps/desktop/app/dist/*.dmg
+            apps/desktop/app/dist/*.zip
           retention-days: 30
 
   windows:
@@ -48,18 +48,18 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: desktop/app/package-lock.json
+          cache-dependency-path: apps/desktop/app/package-lock.json
       # No install scripts: the app has no native module and electron-builder fetches Electron itself.
-      - working-directory: desktop/app
+      - working-directory: apps/desktop/app
         run: npm ci --include=dev --no-audit --no-fund --ignore-scripts
-      - working-directory: desktop/app
+      - working-directory: apps/desktop/app
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: node scripts/build.mjs win
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: noyau-windows
-          path: desktop/app/dist/*.exe
+          path: apps/desktop/app/dist/*.exe
           retention-days: 30
 
   linux:
@@ -73,17 +73,17 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: desktop/app/package-lock.json
-      - working-directory: desktop/app
+          cache-dependency-path: apps/desktop/app/package-lock.json
+      - working-directory: apps/desktop/app
         run: npm ci --include=dev --no-audit --no-fund --ignore-scripts
-      - working-directory: desktop/app
+      - working-directory: apps/desktop/app
         run: npm test
-      - working-directory: desktop/app
+      - working-directory: apps/desktop/app
         run: node scripts/build.mjs linux
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: noyau-linux
-          path: desktop/app/dist/*.AppImage
+          path: apps/desktop/app/dist/*.AppImage
           if-no-files-found: error
           retention-days: 30
       - name: Attach AppImage to release
@@ -94,7 +94,7 @@ jobs:
         run: |
           for attempt in {1..30}; do
             if gh release view "$TAG" >/dev/null 2>&1; then
-              gh release upload "$TAG" desktop/app/dist/*.AppImage
+              gh release upload "$TAG" apps/desktop/app/dist/*.AppImage
               exit
             fi
             sleep 10

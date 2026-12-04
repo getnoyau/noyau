@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { startIsolatedNoyau } from "./isolated-noyau.mjs";
 import { auditUi } from "./ui-audit.mjs";
+import { DESKTOP_VIEWPORT } from "./helpers/devices.mjs";
 
 // Gemini CLI signed in on the machine itself: its plan is picked by hand and shows as a badge on the engine card.
 let noyau, tools;
@@ -18,8 +19,8 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => { await noyau?.stop(); if (tools) await fs.rm(tools, { recursive: true, force: true }); });
 
-test("Gemini du PC : offre choisie à la main, badge sur la carte du moteur", async ({ browser }) => {
-  const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 900 } });
+test("PC Gemini: plan picked by hand, badge on the engine card", async ({ browser }) => {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: DESKTOP_VIEWPORT });
   await noyau.login(context);
   await expect.poll(async () => (await noyau.api(context, "GET", "/api/subscriptions")).items.some((item) => item.key === "gemini:primary"), { timeout: 30_000 }).toBe(true);
   const page = await context.newPage();

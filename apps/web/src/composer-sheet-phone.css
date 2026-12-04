@@ -1,0 +1,44 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Phone composer "+" sheet: three main tiles, a grouped 44 px list, one-line Steer/Queue, discreet footer. */
+.agent-chat-tools-layer .agent-chat-tools-panel.open.ny-cs-panel {
+  display: flex; flex-direction: column; align-items: stretch; gap: 12px; max-height: 70dvh; overscroll-behavior: contain;
+  padding: 26px 16px calc(12px + var(--ny-safe-bottom, env(safe-area-inset-bottom)));
+  background: var(--ny-surface-raised, var(--ny-surface));
+}
+.ny-cs-panel .ny-cs-top { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; flex: none; }
+.ny-cs-panel .ny-cs-tile {
+  position: relative; display: grid; justify-items: center; align-content: center; gap: 8px; min-height: 84px; margin: 0; padding: 12px 4px;
+  border: 0; border-radius: 16px; background: var(--ny-surface); color: var(--ny-text);
+  font: 500 var(--ny-text-sm, 13px)/1.2 var(--ny-font-sans, inherit); text-align: center; cursor: pointer;
+}
+.ny-cs-panel .ny-cs-tile:active { background: color-mix(in srgb, var(--ny-text) 9%, transparent); }
+.ny-cs-panel .ny-cs-tile.is-disabled { opacity: .45; pointer-events: none; }
+.ny-cs-panel .ny-cs-tile input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.ny-cs-panel .ny-cs-tile-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: color-mix(in srgb, var(--ny-accent) 14%, transparent); color: var(--ny-accent-text, var(--ny-accent)); }
+.ny-cs-panel .ny-cs-tile-icon .agent-chat-at { font-size: 20px; font-weight: 600; }
+.ny-cs-panel .ny-cs-list { display: grid; flex: none; overflow: hidden; border-radius: 14px; background: var(--ny-surface); }
+.ny-cs-panel .ny-cs-list > :is(.ny-cs-row, .prompt-stash-button) {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; height: auto; margin: 0; padding: 6px 14px;
+  border: 0; border-radius: 0; background: transparent; color: var(--ny-text);
+  font: 500 var(--ny-text-md, 15px)/1.25 var(--ny-font-sans, inherit); text-align: left; cursor: pointer;
+}
+.ny-cs-panel .ny-cs-list > :is(.ny-cs-row, .prompt-stash-button) + :is(.ny-cs-row, .prompt-stash-button) { box-shadow: inset 0 1px 0 var(--ny-border-subtle); }
+.ny-cs-panel .ny-cs-list > :is(.ny-cs-row, .prompt-stash-button):active { background: color-mix(in srgb, var(--ny-text) 9%, transparent); }
+.ny-cs-panel .ny-cs-list > :is(.ny-cs-row, .prompt-stash-button):disabled { opacity: .45; }
+.ny-cs-panel .ny-cs-list > .prompt-stash-button > svg { flex: none; width: 18px; height: 18px; margin: 0 9px 0 1px; color: var(--ny-text-muted); }
+.ny-cs-panel .ny-cs-list > .prompt-stash-button .agent-chat-tool-label { flex: 1; }
+.ny-cs-panel .ny-cs-row-icon { display: grid; flex: none; place-items: center; width: 28px; height: 28px; color: var(--ny-text-muted); }
+.ny-cs-panel .ny-cs-row-icon .agent-chat-at { font-size: 17px; font-weight: 600; }
+.ny-cs-panel .ny-cs-row-text { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.ny-cs-panel .ny-cs-row-text small { overflow: hidden; color: var(--ny-text-muted); font-size: var(--ny-text-xs, 12px); font-weight: 400; white-space: nowrap; text-overflow: ellipsis; }
+.ny-cs-panel .ny-cs-row-check { display: grid; flex: none; place-items: center; width: 20px; color: var(--ny-accent-text, var(--ny-accent)); }
+.ny-cs-panel .ny-cs-row.on .ny-cs-row-icon { color: var(--ny-accent-text, var(--ny-accent)); }
+.agent-chat-tools-layer .agent-chat-tools-panel.open.ny-cs-panel > .ny-cs-busy { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 0 4px 0 14px; border-radius: 14px; background: var(--ny-surface); }
+.ny-cs-panel .ny-cs-busy-title { color: var(--ny-text-muted); font-size: var(--ny-text-sm, 13px); }
+.ny-cs-panel .ny-cs-seg { display: inline-flex; flex: none; padding: 2px; border-radius: 10px; background: color-mix(in srgb, var(--ny-text) 9%, transparent); }
+.ny-cs-panel .ny-cs-seg button { min-width: 80px; height: 40px; min-height: 40px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--ny-text-muted); font: 600 var(--ny-text-sm, 13px)/1 var(--ny-font-sans, inherit); cursor: pointer; }
+.ny-cs-panel .ny-cs-seg button.on { background: color-mix(in srgb, var(--ny-accent) 18%, var(--ny-surface-raised, var(--ny-surface))); color: var(--ny-accent-text, var(--ny-accent)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ny-accent) 45%, transparent); }
+.agent-chat-tools-layer .agent-chat-tools-panel.open.ny-cs-panel > .ny-cs-manage {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; align-self: center; flex: none; min-height: 40px; padding: 0 14px;
+  border: 0; border-radius: var(--ny-radius-pill, 999px); background: transparent; color: var(--ny-text-muted); font: 500 var(--ny-text-sm, 13px)/1 var(--ny-font-sans, inherit);
+}

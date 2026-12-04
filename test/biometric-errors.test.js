@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BIOMETRIC_ERROR_CODES, biometricErrorCode, biometricSensor, biometricUnavailableReason, describeBiometricError, sensorKind } from "../src/biometric-errors.js";
+import { BIOMETRIC_ERROR_CODES, biometricErrorCode, biometricSensor, biometricUnavailableReason, describeBiometricError, sensorKind } from "../apps/web/src/biometric-errors.js";
 
 const native = (code, message = `raw ${code} NSOSStatusErrorDomain`) => Object.assign(new Error(message), { code });
 
-test("chaque code natif partagé iOS/Android garde son sens", () => {
+test("each shared iOS/Android native code keeps its meaning", () => {
   for (const code of ["CANCELLED", "BUSY", "FAILED", "LOCKOUT", "LOCKOUT_PERMANENT", "INVALIDATED", "NOT_ENROLLED", "NO_PASSCODE", "UNAVAILABLE", "VAULT", "EXPIRED", "REVOKED"]) assert.equal(biometricErrorCode(native(code)), code);
   assert.equal(biometricErrorCode(native("INVALID")), "VAULT");
   assert.equal(biometricErrorCode(native("STORAGE")), "VAULT");
@@ -13,7 +13,7 @@ test("chaque code natif partagé iOS/Android garde son sens", () => {
   assert.equal(biometricErrorCode("NOT_ENABLED"), "VAULT");
 });
 
-test("serveur et réseau : statut HTTP, code public, hors ligne", () => {
+test("server and network: HTTP status, public code, offline", () => {
   assert.equal(biometricErrorCode(new TypeError("Failed to fetch")), "OFFLINE");
   assert.equal(biometricErrorCode(Object.assign(new Error("t"), { name: "TimeoutError" })), "OFFLINE");
   assert.equal(biometricErrorCode({ status: 429 }), "RATE_LIMITED");
@@ -27,7 +27,7 @@ test("serveur et réseau : statut HTTP, code public, hors ligne", () => {
   assert.equal(biometricErrorCode(null), "UNKNOWN");
 });
 
-test("annulation discrète, accès cassé = reconnexion, jamais de texte technique", () => {
+test("silent cancel, broken access = reconnect, never technical text", () => {
   assert.deepEqual(describeBiometricError(native("CANCELLED")).tone, "quiet");
   assert.equal(describeBiometricError(native("CANCELLED")).title, "");
   for (const code of ["INVALIDATED", "EXPIRED", "REVOKED"]) assert.equal(describeBiometricError(native(code)).action, "relogin", code);
@@ -43,13 +43,13 @@ test("annulation discrète, accès cassé = reconnexion, jamais de texte techniq
   assert.match(describeBiometricError(native("FAILED"), { sensor: biometricSensor("fingerprint") }).detail, /ton empreinte/);
 });
 
-test("activation : messages adaptés", () => {
+test("activation: adapted messages", () => {
   assert.match(describeBiometricError(native("CANCELLED"), { context: "enroll" }).detail, /Activation annulée/);
   assert.match(describeBiometricError(native("VAULT"), { context: "enroll" }).detail, /activation/i);
   assert.equal(describeBiometricError({ status: 401 }, { context: "enroll" }).title, "Mot de passe incorrect");
 });
 
-test("capteur réel et anciens libellés", () => {
+test("real sensor and legacy labels", () => {
   assert.equal(sensorKind({ kind: "touchid" }), "touchid");
   assert.equal(sensorKind({ label: "Face ID · ios" }), "faceid");
   assert.equal(sensorKind({ label: "Empreinte / visage · android" }), "biometric");
@@ -63,7 +63,7 @@ test("capteur réel et anciens libellés", () => {
   assert.equal(biometricSensor("biometric").unlock, "Déverrouiller avec la biométrie");
 });
 
-test("raison d'indisponibilité affichée dans Réglages", () => {
+test("unavailability reason shown in Réglages", () => {
   assert.match(biometricUnavailableReason({ reason: "NOT_ENROLLED" }), /Ajoute un visage/);
   assert.match(biometricUnavailableReason({ reason: "NO_PASSCODE" }), /code de verrouillage/);
   assert.match(biometricUnavailableReason({ reason: "LOCKOUT_PERMANENT" }), /bloquée/);

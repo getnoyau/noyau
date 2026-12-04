@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { DESKTOP_VIEWPORT } from "./helpers/devices.mjs";
+import { shotPath } from "./helpers/shots.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
 
 const corpus = "# Test\n\n==important== et [[Plan|projet]] ![[image.png]] [^1] $x^2$\n\n> [!note]- À retenir\n> Texte\n\n[^1]: Référence\n\n<div>HTML</div>";
 for (const width of [1280, 390]) for (const theme of ["dark", "light"]) {
-  test(`éditeur Obsidian : fidélité et ergonomie ${width} ${theme}`, async ({ page }) => {
+  test(`Obsidian editor: fidelity and ergonomics ${width} ${theme}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.addInitScript(() => { localStorage.setItem("noyau:lang", "fr"); localStorage.removeItem("noyau:notes-format"); });
+    await seedStorage(page, { remove: ["noyau:notes-format"] });
     await page.goto(`/e2e/notes.html?theme=${theme}`);
     await page.locator(".nyn-item", { has: page.locator(".nyn-item-top b", { hasText: "Idées en vrac" }) }).click();
     if (width < 760) {
@@ -27,7 +30,7 @@ for (const width of [1280, 390]) for (const theme of ["dark", "light"]) {
     await expect(doc.locator(".nyn-callout-content")).toBeVisible();
     expect(await auditUi(page, { scope: ".nyn-rich-doc" })).toEqual([]);
     expect(await auditUi(page, { scope: ".nyn-rtoolbar" })).toEqual([]);
-    await page.screenshot({ path: `.data/e2e-results/obsidian-editor-${width}-${theme}.png` });
+    await page.screenshot({ path: shotPath(`obsidian-editor-${width}-${theme}.png`) });
     if (width >= 760) await page.getByRole("tab", { name: "Markdown" }).click();
     else { await page.getByRole("button", { name: "Plus d'actions" }).click(); await page.getByRole("menuitem", { name: "Afficher le Markdown" }).click(); }
     await expect(page.getByRole("textbox", { name: "Contenu" })).toHaveValue(corpus);
@@ -43,16 +46,16 @@ for (const width of [1280, 390]) for (const theme of ["dark", "light"]) {
   });
 }
 
-test("le frontmatter reste intact et les menus de formatage sont accessibles", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.addInitScript(() => { localStorage.setItem("noyau:lang", "fr"); localStorage.removeItem("noyau:notes-format"); });
+test("the frontmatter stays intact and the formatting menus are accessible", async ({ page }) => {
+  await page.setViewportSize(DESKTOP_VIEWPORT);
+  await seedStorage(page, { remove: ["noyau:notes-format"] });
   await page.goto("/e2e/notes.html");
   await page.locator(".nyn-item", { has: page.locator(".nyn-item-top b", { hasText: "Idées en vrac" }) }).click();
   await page.getByRole("button", { name: "Plus de mise en forme" }).click();
   const menu = page.getByRole("menu", { name: "Plus de mise en forme" });
   await expect(menu.getByRole("menuitem", { name: "Encadré" })).toBeVisible();
   expect(await auditUi(page, { scope: ".nyn-format-menu" })).toEqual([]);
-  await page.screenshot({ path: ".data/e2e-results/obsidian-editor-menu.png" });
+  await page.screenshot({ path: shotPath("obsidian-editor-menu.png") });
   await page.keyboard.press("Escape");
   await page.getByRole("tab", { name: "Markdown" }).click();
   const source = "---\ntags: [atlas]\n---\n\n# Note";
@@ -63,9 +66,9 @@ test("le frontmatter reste intact et les menus de formatage sont accessibles", a
 });
 
 
-test("les menus / et # proposent respectivement blocs et étiquettes", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.addInitScript(() => { localStorage.setItem("noyau:lang", "fr"); localStorage.removeItem("noyau:notes-format"); });
+test("the / and # menus offer blocks and tags respectively", async ({ page }) => {
+  await page.setViewportSize(DESKTOP_VIEWPORT);
+  await seedStorage(page, { remove: ["noyau:notes-format"] });
   await page.goto("/e2e/notes.html");
   await page.locator(".nyn-item", { has: page.locator(".nyn-item-top b", { hasText: "Idées en vrac" }) }).click();
   const doc = page.locator(".nyn-rich-doc");

@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
-import "../src/styles.css";
-import "../src/design/theme-neutral.css";
-import "../src/design/theme-light.css";
-import "../src/design/themes.css";
-import "../src/design/tokens.css";
-import NoyauHomePanel from "../src/noyau-home-panel.jsx";
-import { NativeServerSetup } from "../src/mobile-setup.jsx";
-import { validateNativeServer } from "../src/native-connection.js";
+import "../apps/web/src/styles.css";
+import "../apps/web/src/design/theme-neutral.css";
+import "../apps/web/src/design/theme-light.css";
+import "../apps/web/src/design/themes.css";
+import "../apps/web/src/design/tokens.css";
+import NoyauHomePanel from "../apps/web/src/noyau-home-panel.jsx";
+import { NativeServerSetup } from "../apps/web/src/mobile-setup.jsx";
+import { validateNativeServer } from "../apps/web/src/native-connection.js";
 
-// Harnais : panneau d'administration Noyau Connect (?view=panel) ou écran « Trouver mon instance » de l'app (?view=app[&store=1]).
+// Harness: Noyau Connect admin panel (?view=panel) or the app's « Trouver mon instance » screen (?view=app[&store=1]).
 const query = new URLSearchParams(location.search);
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let state = { relay: "https://relay.getnoyau.com", paired: false, enabled: false, phase: "unpaired", name: "Maison", url: "", fingerprint: "", pairing: null, error: "" };
@@ -26,9 +26,9 @@ async function api(path, options = {}) {
   else throw error("inconnu", 404);
   return state;
 }
-// Approbation simulée côté compte : le harnais passe de l'appairage à « en ligne ».
+// Simulated approval on the account side: the harness goes from pairing to « online ».
 window.approvePairing = () => { state = { ...state, paired: true, enabled: true, phase: "online", pairing: null, url: "https://n4k2p9q7r1.noyau-home.example", fingerprint: "3F9A-1C22-77B0-E4D1", publicKey: "Q".repeat(43), transport: query.get("transport") || "direct" }; };
-// État du canal chiffré de bout en bout, tel que l'application le diffuse.
+// End-to-end encrypted channel state, as the app broadcasts it.
 window.homeE2e = (detail) => window.dispatchEvent(new CustomEvent("noyau:home-e2e", { detail: { origin: selected, code: "", fingerprint: "", plainAllowed: false, ...detail } }));
 
 const instances = [
@@ -36,7 +36,7 @@ const instances = [
   { id: "ins_2", name: "Maison", url: "https://nm4150n0002.noyau-home.example", online: true },
 ];
 let token = "";
-// ?iap=1 : app des stores avec achats intégrés, compte sans abonnement jusqu'à l'achat simulé.
+// ?iap=1 : store app with in-app purchases, account without subscription until the simulated purchase.
 let bought = query.has("iap") ? null : "stripe";
 const subscription = () => (bought ? { active: true, status: "active", source: bought } : { active: false, status: "none", source: null });
 const billing = {

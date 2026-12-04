@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { shotPath } from "./helpers/shots.mjs";
 import {test,expect} from '@playwright/test';
 import { auditUi } from './ui-audit.mjs';
 test.use({locale:'fr-FR'});
-test('assistant d\'installation : pour qui, comptes, accès, projet laissé pour plus tard, outils, fin', async ({ page }) => {
+test('setup wizard: audience, accounts, access, project left for later, tools, end', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/e2e/setup-guide.html');
   await expect(page.getByRole('heading', { name: 'Bienvenue dans Noyau' })).toBeVisible();
   await page.getByRole('button', { name: 'Commencer' }).click();
 
-  // Une décision : « Juste moi » recommandé et coché par défaut.
+  // One decision: "Juste moi" recommended and checked by default.
   const audience = page.getByRole('radiogroup', { name: 'Pour qui' });
   await expect(audience.getByRole('radio', { name: /Juste moi/ })).toHaveAttribute('aria-checked', 'true');
   await expect(audience.getByRole('radio', { name: /Juste moi/ })).toContainText('Recommandé');
@@ -16,7 +17,7 @@ test('assistant d\'installation : pour qui, comptes, accès, projet laissé pour
   await expect(audience.getByRole('radio', { name: /Équipe \/ famille/ })).toHaveAttribute('aria-checked', 'true');
   await page.getByRole('button', { name: 'Continuer' }).click();
 
-  // Comptes : état par compte, deuxième compte Claude ajouté et connecté par code collé.
+  // Accounts: status per account, second Claude account added and connected by pasted code.
   await expect(page.getByRole("note").filter({ hasText: "peut enfreindre les conditions" })).toBeVisible();
   const claude = page.locator('.setup-engine[data-engine="claude"]');
   await expect(claude).toHaveClass(/ready/);
@@ -35,14 +36,14 @@ test('assistant d\'installation : pour qui, comptes, accès, projet laissé pour
   await work.getByRole('button', { name: 'Valider' }).click();
   await expect(work.getByText('Connecté · Pro')).toBeVisible();
   await expect(claude.getByText('2 comptes connectés')).toBeVisible();
-  // Codex : lien et code à usage unique, sans terminal.
+  // Codex: single-use link and code, no terminal.
   await codex.getByRole('button', { name: 'Se connecter' }).click();
   await expect(codex.locator('.setup-login-code')).toHaveText('7P0K-M9U5');
   await expect(codex.getByText('Connexion en cours')).toBeVisible();
-  await page.screenshot({ path: 'test-results/setup-accounts.png' });
+  await page.screenshot({ path: shotPath("setup-accounts.png") });
   await page.getByRole('button', { name: 'Continuer' }).click();
 
-  // Accès : la maison par défaut (QR) ; Noyau Connect en tête, recommandé, ouvre l'appairage ; « mon propre VPN » ouvre le panneau d'exposition.
+  // Access: the home option by default (QR); Noyau Connect first, recommended, opens pairing; "mon propre VPN" opens the exposure panel.
   const access = page.getByRole('radiogroup', { name: 'Depuis où ouvrir Noyau' });
   await expect(access.getByRole('radio', { name: /Seulement à la maison/ })).toHaveAttribute('aria-checked', 'true');
   await expect(page.locator('.setup-phone').getByText('https://192.168.1.50:4243')).toBeVisible();
@@ -52,9 +53,9 @@ test('assistant d\'installation : pour qui, comptes, accès, projet laissé pour
   await expect(home).toContainText('14 jours gratuits sans carte bancaire');
   await expect(access.getByRole('radio').first()).toHaveAccessibleName(/Noyau Connect/);
   await home.click();
-  await page.getByRole('button', { name: 'Appairer avec Noyau Connect' }).click();
+  await page.getByRole('button', { name: 'Appairer avec le code' }).click();
   await expect(page.getByLabel("Code d'appairage")).toHaveText('K7QM-4XPA');
-  await page.screenshot({ path: 'test-results/setup-noyau-home.png' });
+  await page.screenshot({ path: shotPath("setup-noyau-home.png") });
   await access.getByRole('radio', { name: /Mon propre VPN ou tunnel/ }).click();
   const modes = page.getByRole('radiogroup', { name: "Mode d'accès" });
   await expect(modes.getByText('Recommandé')).toBeVisible();
@@ -68,7 +69,7 @@ test('assistant d\'installation : pour qui, comptes, accès, projet laissé pour
   await expect(modes.getByRole('radio', { name: /Tunnel sans ouvrir de port/ })).toContainText('Actif');
   await page.getByRole('button', { name: 'Continuer' }).click();
 
-  // Projet laissé pour plus tard : l'onglet le signale.
+  // Project left for later: the tab flags it.
   await expect(page.getByRole('heading', { name: 'Projet' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Créer mon premier projet' })).toBeVisible();
   await page.getByRole('button', { name: 'Plus tard' }).click();
@@ -84,7 +85,7 @@ test('assistant d\'installation : pour qui, comptes, accès, projet laissé pour
   const project = page.locator('.setup-summary li', { hasText: 'Projet' });
   await expect(project.getByRole('button', { name: 'Faire maintenant : Projet' })).toBeVisible();
   await expect(page.getByText('Inviter ton équipe ou ta famille')).toBeVisible();
-  await page.screenshot({ path: 'test-results/setup-end.png' });
+  await page.screenshot({ path: shotPath("setup-end.png") });
   await page.getByRole('button', { name: 'Lancer mon premier agent' }).click();
   await expect.poll(() => page.evaluate(() => window.newAgent)).toBe(1);
   const calls = await page.evaluate(() => window.calls);
@@ -93,12 +94,12 @@ test('assistant d\'installation : pour qui, comptes, accès, projet laissé pour
   expect(calls).toContainEqual(['/api/setup', 'PUT', { completed: true, remote: 'tunnel', audience: 'team', skipped: ['project'] }]);
 });
 
-// Pied d'assistant collant au téléphone : on audite en bas de page, là où il ne recouvre plus le contenu.
+// Sticky wizard footer on phone: audit at the bottom of the page, where it no longer covers the content.
 const auditSetup = async (page) => { await page.evaluate(() => window.scrollTo(0, document.scrollingElement.scrollHeight)); return auditUi(page, { scope: '.setup-guide' }); };
 
-// Connexion qui échoue : nouvel essai automatique, message compréhensible, Réessayer ; audit bureau et téléphone, sombre et clair.
+// Failing login: automatic retry, understandable message, Réessayer; desktop and phone audit, dark and light.
 for (const [width, theme] of [[1280, 'noyau'], [1280, 'light'], [390, 'noyau'], [390, 'light']]) {
-  test(`comptes : connexion sans réseau, nouvel essai, Réessayer à ${width} px (${theme})`, async ({ page }) => {
+  test(`accounts: login without network, retry, Réessayer at ${width} px (${theme})`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`/e2e/setup-guide.html?theme=${theme}&login=network`);
     await page.getByRole('button', { name: 'Commencer' }).click();
@@ -113,11 +114,11 @@ for (const [width, theme] of [[1280, 'noyau'], [1280, 'light'], [390, 'noyau'], 
     await expect(failure).toContainText('getaddrinfo ENOTFOUND');
     await expect(codex.getByText('Échec de connexion')).toBeVisible();
     expect(await auditSetup(page)).toEqual([]);
-    await page.screenshot({ path: `test-results/setup-login-failed-${width}-${theme}.png`, fullPage: true });
+    await page.screenshot({ path: shotPath(`setup-login-failed-${width}-${theme}.png`), fullPage: true });
     await failure.getByRole('button', { name: 'Réessayer' }).click();
     await expect(codex.locator('.setup-login-code')).toHaveText('7P0K-M9U5', { timeout: 10_000 });
     expect(await auditSetup(page)).toEqual([]);
-    // « Plus tard » sur l'écran : l'étape est notée, rien n'est bloqué.
+    // "Plus tard" on the screen: the step is noted, nothing is blocked.
     await page.getByRole('button', { name: 'Plus tard' }).click();
     await expect(page.getByRole('radiogroup', { name: 'Depuis où ouvrir Noyau' })).toBeVisible();
     expect(await auditSetup(page)).toEqual([]);
@@ -127,7 +128,7 @@ for (const [width, theme] of [[1280, 'noyau'], [1280, 'light'], [390, 'noyau'], 
 }
 
 for (const width of [390, 768]) {
-  test(`assistant ${width} px : vérification sans réponse, message clair, Réessayer puis Continuer sans vérifier`, async ({ page }) => {
+  test(`wizard ${width} px: check without response, clear message, Réessayer then Continuer sans vérifier`, async ({ page }) => {
     await page.clock.install();
     await page.setViewportSize({ width, height: 844 });
     await page.goto('/e2e/setup-guide.html?status=hang');
@@ -138,13 +139,13 @@ for (const width of [390, 768]) {
     const alert = page.getByRole('alert');
     await expect(alert).toContainText('Impossible de vérifier la machine');
     await expect(alert).toContainText('La machine n\'a pas répondu en 15 secondes.');
-    // Réessayer relance la vérification ; elle aboutit cette fois.
+    // Réessayer reruns the check; it succeeds this time.
     await page.evaluate(() => { window.statusMode = 'ok'; });
     await alert.getByRole('button', { name: 'Réessayer' }).click();
     await expect(page.locator('.setup-machine, .setup-lead').first()).toBeVisible();
     await expect(page.getByRole('alert')).toHaveCount(0);
 
-    // Toujours bloqué : on peut avancer sans vérification.
+    // Still blocked: you can move on without the check.
     await page.evaluate(() => { window.statusMode = 'hang'; });
     await page.reload();
     await page.clock.runFor(16000);
@@ -158,9 +159,9 @@ for (const width of [390, 768]) {
   });
 }
 
-// Noms acceptés (anti DNS rebinding) : ajout, retrait, nom invalide refusé ; audit bureau et téléphone, thèmes sombre et clair.
+// Accepted names (anti DNS rebinding): add, remove, invalid name rejected; desktop and phone audit, dark and light themes.
 for (const [width, theme] of [[1280, 'noyau'], [1280, 'light'], [390, 'noyau'], [390, 'light']]) {
-  test(`accès extérieur : noms acceptés à ${width} px (${theme})`, async ({ page }) => {
+  test(`external access: accepted names at ${width} px (${theme})`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`/e2e/setup-guide.html?theme=${theme}`);
     await page.getByRole('button', { name: 'Commencer' }).click();
@@ -180,7 +181,7 @@ for (const [width, theme] of [[1280, 'noyau'], [1280, 'light'], [390, 'noyau'], 
     await expect(hosts.locator('.xp-host-list code')).toHaveText(['noyau.maison.example', '*.vpn.example']);
     await expect(hosts.getByRole('alert')).toHaveCount(0);
     expect(await auditUi(page, { scope: '.xp-hosts' })).toEqual([]);
-    await hosts.screenshot({ path: `test-results/xp-hosts-${width}-${theme}.png` });
+    await hosts.screenshot({ path: shotPath(`xp-hosts-${width}-${theme}.png`) });
     await hosts.getByRole('button', { name: 'Retirer noyau.maison.example' }).click();
     await expect(hosts.locator('.xp-host-list code')).toHaveText(['*.vpn.example']);
     const calls = await page.evaluate(() => window.calls);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PushService } from "../server/push-service.js";
+import { PushService } from "../apps/server/push-service.js";
 
 test("push subscriptions require HTTPS endpoint and keys", () => {
   const push = new PushService({ dataDir: "/tmp/noyau-test-unused" });

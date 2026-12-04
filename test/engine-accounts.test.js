@@ -4,9 +4,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { ACCOUNT_SPECS, EngineAccounts, effectivePlan, engineOfAccount, manualPlan, planChoices, supportsAccounts, validManualPlan } from "../server/engine-accounts.js";
-import { registerEngineAccountRoutes } from "../server/engine-account-routes.js";
-import { TmuxController } from "../server/tmux.js";
+import { ACCOUNT_SPECS, EngineAccounts, effectivePlan, engineOfAccount, manualPlan, planChoices, supportsAccounts, validManualPlan } from "../apps/server/engine-accounts.js";
+import { registerEngineAccountRoutes } from "../apps/server/engine-account-routes.js";
+import { TmuxController } from "../apps/server/tmux.js";
 
 const memoryStore = (initial = {}) => { const data = new Map(Object.entries(initial)); return { get: (id) => data.get(id), set: async (id, value) => { data.set(id, value); }, remove: async (id) => data.delete(id), all: () => Object.fromEntries(data) }; };
 const signIn = async (accounts, id, engine) => {
@@ -15,7 +15,7 @@ const signIn = async (accounts, id, engine) => {
   await fs.writeFile(file, "{\"signed\":true}");
 };
 
-test("plans : choix manuels par moteur, l'offre détectée l'emporte toujours", () => {
+test("plans: manual choices per engine, the detected offer always wins", () => {
   assert.deepEqual(planChoices("antigravity").map((plan) => plan.label), ["Gratuit", "Google AI Pro", "Google AI Ultra", "Workspace / Code Assist Standard", "Enterprise"]);
   assert.deepEqual(planChoices("gemini"), planChoices("antigravity"));
   assert.ok(planChoices("opencode").length > 0);
@@ -29,13 +29,13 @@ test("plans : choix manuels par moteur, l'offre détectée l'emporte toujours", 
   assert.equal(effectivePlan(null, "antigravity", null), null);
 });
 
-test("comptes moteur : dossier privé, propriétaire, nom, offre, retrait refusé s'il sert", async () => {
+test("engine accounts: private folder, owner, name, offer, removal refused while in use", async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-engine-accounts-"));
   try {
     const accounts = new EngineAccounts({ store: memoryStore(), root });
     assert.equal(supportsAccounts("claude"), false);
-    await assert.rejects(accounts.add({ engine: "claude", name: "X", profileId: "main" }), /plusieurs comptes/);
-    await assert.rejects(accounts.add({ engine: "gemini", name: " ", profileId: "main" }), /invalide/);
+    await assert.rejects(accounts.add({ engine: "claude", name: "X", profileId: "main" }), /does not support multiple accounts/);
+    await assert.rejects(accounts.add({ engine: "gemini", name: " ", profileId: "main" }), /Invalid account name/);
     const account = await accounts.add({ engine: "gemini", name: "Travail", profileId: "main" });
     assert.equal(engineOfAccount(account.id), "gemini");
     assert.equal((await fs.stat(accounts.directory(account.id))).mode & 0o777, 0o700);
@@ -52,18 +52,18 @@ test("comptes moteur : dossier privé, propriétaire, nom, offre, retrait refus�
 
     await accounts.update(account.id, { name: "Pro", manualPlan: "google_ai_pro" });
     assert.equal(accounts.get(account.id).manualPlan, "google_ai_pro");
-    await assert.rejects(accounts.update(account.id, { manualPlan: "max_5x" }), /Offre inconnue/);
+    await assert.rejects(accounts.update(account.id, { manualPlan: "max_5x" }), /Unknown plan for this engine/);
     await accounts.update(account.id, { manualPlan: null });
     assert.equal(accounts.get(account.id).manualPlan, undefined);
 
-    await assert.rejects(accounts.remove(account.id, { a: { engineAccountId: account.id } }), /utilisé/);
+    await assert.rejects(accounts.remove(account.id, { a: { engineAccountId: account.id } }), /used by an agent/);
     await accounts.remove(account.id, {});
     assert.equal(accounts.get(account.id), null);
     assert.equal(accounts.environment(account.id), null);
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
-test("tmux lance le moteur avec le dossier du compte, et retombe sur la connexion du PC sans compte", async () => {
+test("tmux launches the engine with the account folder, and falls back to the PC's login without an account", async () => {
   const tmux = new TmuxController({ store: memoryStore(), workspaceRoot: os.tmpdir() });
   tmux.engineAccountEnvironment = (id) => (id === "gemini-aaaaaaaaaaaaaaaaaaaaaaaa" ? { GEMINI_CLI_HOME: "/x/gemini-a" } : null);
   assert.deepEqual(await tmux.launchEnvironment("gemini", null, null, "gemini-aaaaaaaaaaaaaaaaaaaaaaaa"), ["env", "GEMINI_CLI_HOME=/x/gemini-a"]);
@@ -71,7 +71,7 @@ test("tmux lance le moteur avec le dossier du compte, et retombe sur la connexio
   assert.deepEqual(await tmux.launchEnvironment("codex", null, null, "gemini-aaaaaaaaaaaaaaaaaaaaaaaa"), []);
 });
 
-test("routes : chaque profil ne voit et n'utilise que ses comptes ; offre manuelle ; changement de compte d'un agent", async () => {
+test("routes: each profile only sees and uses its accounts; manual offer; account switch of an agent", async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-engine-routes-"));
   const { default: express } = await import("express");
   const app = express();
@@ -106,27 +106,27 @@ test("routes : chaque profil ne voit et n'utilise que ses comptes ; offre manuel
     assert.equal(account.connected, false);
     assert.equal((await send("/api/engine-accounts", "POST", { engine: "codex", name: "X" })).status, 400);
 
-    // Un autre profil ne voit pas ce compte et ne peut ni le modifier, ni le connecter, ni le choisir pour son agent.
+    // Another profile does not see this account and can neither edit it, sign it in, nor pick it for their agent.
     assert.deepEqual((await (await send("/api/engine-accounts", "GET", null, "member")).json()).accounts, []);
     assert.equal((await send(`/api/engine-accounts/${account.id}`, "PATCH", { name: "Volé" }, "member")).status, 404);
     assert.equal((await send(`/api/engine-accounts/${account.id}/login`, "POST", null, "member")).status, 404);
     assert.equal((await send("/api/sessions/noyau-1/engine-account", "GET", null, "member")).status, 404);
     assert.equal((await send("/api/sessions/noyau-2/engine-account", "POST", { accountId: account.id }, "member")).status, 404);
 
-    // Connexion guidée : commande lancée avec le dossier du compte, sans navigateur.
+    // Guided sign-in: command run with the account folder, no browser.
     const login = await send(`/api/engine-accounts/${account.id}/login`, "POST");
     assert.equal(login.status, 202);
     assert.match(started[0].command, /^env BROWSER=true NO_BROWSER=true HOME=/);
     assert.ok(started[0].command.includes(accounts.directory(account.id)));
 
-    // Offre choisie à la main, marquée comme telle.
+    // Offer picked by hand, marked as such.
     const patched = await (await send(`/api/engine-accounts/${account.id}`, "PATCH", { manualPlan: "google_ai_ultra" })).json();
     assert.deepEqual(patched.account.plan, { id: "google_ai_ultra", label: "Google AI Ultra", manual: true });
     assert.equal((await send(`/api/engine-accounts/${account.id}`, "PATCH", { manualPlan: "max_5x" })).status, 400);
     assert.deepEqual(routes.items("main").map((item) => [item.accountId, item.manualPlan]), [[account.id, "google_ai_ultra"]]);
     assert.deepEqual(routes.items("member"), []);
 
-    // Pas encore connecté : refus ; connecté : relance sur ce compte, puis quota relevé avec son environnement.
+    // Not signed in yet: refused; signed in: restart on this account, then quota read with its environment.
     assert.equal((await send("/api/sessions/noyau-1/engine-account", "POST", { accountId: account.id })).status, 409);
     await signIn(accounts, account.id, "antigravity");
     assert.equal(await started[0].connected(), true);
@@ -142,7 +142,7 @@ test("routes : chaque profil ne voit et n'utilise que ses comptes ; offre manuel
     const candidates = await routes.candidates(store.get("noyau-1"));
     assert.equal(candidates[0].quota.windows[0].remainingPercent, 60);
 
-    // Retrait refusé tant qu'un agent l'utilise.
+    // Removal refused while an agent uses it.
     assert.equal((await send(`/api/engine-accounts/${account.id}`, "DELETE")).status, 409);
     await send("/api/sessions/noyau-1/engine-account", "POST", { accountId: null });
     assert.deepEqual(relaunched[1], ["noyau-1", null]);

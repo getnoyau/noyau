@@ -6,7 +6,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { RUNNER_FILES } from "../runner/protocol.mjs";
+import { RUNNER_FILES } from "../apps/runner/protocol.mjs";
 import { checkArtifacts, signArtifacts, signTag } from "./sign-release-tag.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -17,8 +17,8 @@ async function releaseRepo(t) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-sign-test-"));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const repo = path.join(dir, "repo");
-  for (const sub of ["runner", "scripts", "release-keys"]) await fs.mkdir(path.join(repo, sub), { recursive: true });
-  for (const name of RUNNER_FILES) await fs.copyFile(path.join(ROOT, "runner", name), path.join(repo, "runner", name));
+  for (const sub of ["apps/runner", "scripts", "release-keys"]) await fs.mkdir(path.join(repo, sub), { recursive: true });
+  for (const name of RUNNER_FILES) await fs.copyFile(path.join(ROOT, "apps", "runner", name), path.join(repo, "apps", "runner", name));
   await fs.copyFile(path.join(ROOT, "scripts", "install.sh"), path.join(repo, "scripts", "install.sh"));
   await fs.writeFile(path.join(repo, "package.json"), JSON.stringify({ name: "noyau", version: "1.2.3" }));
   const key = path.join(dir, "release");
@@ -33,18 +33,18 @@ async function releaseRepo(t) {
 
 test("sign then check: runner package, install.sh and its checksum; a changed file is caught", async (t) => {
   const { repo, key, signers } = await releaseRepo(t);
-  await assert.rejects(checkArtifacts({ repo, signers }), /bundle\.sig absent ou périmé/);
+  await assert.rejects(checkArtifacts({ repo, signers }), /bundle\.sig is missing or outdated/);
   const { files, digest } = await signArtifacts({ repo, key });
-  assert.deepEqual(files, ["runner/bundle.sig", "scripts/install.sh.sig", "scripts/install.sh.sha256"]);
+  assert.deepEqual(files, ["apps/runner/bundle.sig", "scripts/install.sh.sig", "scripts/install.sh.sha256"]);
   assert.equal((await checkArtifacts({ repo, signers })).digest, digest);
   // Deterministic signatures: re-signing unchanged files leaves them byte-identical.
-  const before = await fs.readFile(path.join(repo, "runner", "bundle.sig"), "utf8");
+  const before = await fs.readFile(path.join(repo, "apps", "runner", "bundle.sig"), "utf8");
   await signArtifacts({ repo, key });
-  assert.equal(await fs.readFile(path.join(repo, "runner", "bundle.sig"), "utf8"), before);
+  assert.equal(await fs.readFile(path.join(repo, "apps", "runner", "bundle.sig"), "utf8"), before);
   await fs.appendFile(path.join(repo, "scripts", "install.sh"), "\n# changed\n");
-  await assert.rejects(checkArtifacts({ repo, signers }), /install\.sh\.sig absent ou périmé/);
+  await assert.rejects(checkArtifacts({ repo, signers }), /install\.sh\.sig is missing or outdated/);
   await signArtifacts({ repo, key });
-  await fs.appendFile(path.join(repo, "runner", "noyau-runner.mjs"), "\n// changed\n");
+  await fs.appendFile(path.join(repo, "apps", "runner", "noyau-runner.mjs"), "\n// changed\n");
   await assert.rejects(checkArtifacts({ repo, signers }), /bundle\.sig/);
 });
 
@@ -52,18 +52,18 @@ test("tag: signed annotated tag verified with the allowed signers, refusals befo
   const { repo, key, signers } = await releaseRepo(t);
   git(repo, "add", "-A");
   git(repo, "commit", "-q", "-m", "unsigned artifacts");
-  await assert.rejects(signTag({ repo, tag: "v1.2.3", key, signers }), /absent ou périmé/);
+  await assert.rejects(signTag({ repo, tag: "v1.2.3", key, signers }), /is missing or outdated/);
   await signArtifacts({ repo, key });
-  await assert.rejects(signTag({ repo, tag: "v1.2.3", key, signers }), /non commitées/);
+  await assert.rejects(signTag({ repo, tag: "v1.2.3", key, signers }), /uncommitted changes/);
   git(repo, "add", "-A");
   git(repo, "commit", "-q", "-m", "release 1.2.3");
-  await assert.rejects(signTag({ repo, tag: "v9.9.9", key, signers }), /package\.json annonce 1\.2\.3/);
-  await assert.rejects(signTag({ repo, tag: "1.2.3", key, signers }), /Étiquette invalide/);
+  await assert.rejects(signTag({ repo, tag: "v9.9.9", key, signers }), /package\.json specifies 1\.2\.3/);
+  await assert.rejects(signTag({ repo, tag: "1.2.3", key, signers }), /Invalid tag/);
   await assert.rejects(signTag({ repo, tag: "v1.2.3", key, signers }), /noreply/);
   git(repo, "config", "user.email", "test@users.noreply.github.com");
   const result = await signTag({ repo, tag: "v1.2.3", key, signers });
   assert.equal(result.commit, git(repo, "rev-parse", "HEAD"));
   assert.equal(git(repo, "cat-file", "-t", "v1.2.3"), "tag");
   git(repo, "-c", "gpg.format=ssh", "-c", `gpg.ssh.allowedSignersFile=${signers}`, "tag", "-v", "v1.2.3");
-  await assert.rejects(signTag({ repo, tag: "v1.2.3", key, signers }), /existe déjà/);
+  await assert.rejects(signTag({ repo, tag: "v1.2.3", key, signers }), /already exists/);
 });

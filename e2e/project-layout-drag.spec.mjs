@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { shotPath } from "./helpers/shots.mjs";
+import { seedDemo } from "./helpers/storage.mjs";
+import { touchDrag } from "./helpers/touch.mjs";
+
+// Space touch moves to simulate a real drag.
+const TOUCH_MOVE_INTERVAL_MS = 16;
 
 // Tab layout editor: grip drag (mouse on desktop, press-and-hold on touch), keyboard lift, organizing as its own mode.
 const VIEWPORTS = [["bureau", { width: 1280, height: 900 }, false], ["téléphone", { width: 390, height: 844 }, true]];
@@ -8,26 +14,18 @@ const rows = (page) => page.locator(".pw-layout-editor li[data-tab]").evaluateAl
 const tabNames = async (page) => (await page.locator(".pw-tabs > button:not(.pw-tabs-organize)").allInnerTexts()).map((text) => text.split("\n")[0].trim());
 
 async function open(page, theme) {
-  await page.addInitScript((theme) => { localStorage.setItem("noyau:demo", "1"); localStorage.setItem("noyau:theme", theme); localStorage.setItem("noyau:demo-theme", theme); }, theme);
+  await seedDemo(page, { lang: null, theme });
   await page.goto("/?demo=1&view=projects");
   await page.locator(".pw-card-open", { hasText: "Atlas" }).first().click();
   await expect(page.locator(".pw-tabs")).toBeVisible();
 }
 
-async function touchDrag(page, from, to, { hold = 450, iosCancel = false } = {}) {
-  const cdp = await page.context().newCDPSession(page);
-  const point = (x, y) => [{ x, y, id: 1, radiusX: 4, radiusY: 4, force: 1 }];
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: point(from.x, from.y) });
-  await page.waitForTimeout(hold);
-  // iPhone Safari sends pointercancel once a still press turns into its own long-press gesture.
-  if (iosCancel) await page.evaluate(() => document.querySelector(".pw-layout-grip").dispatchEvent(new PointerEvent("pointercancel", { bubbles: true, pointerId: 1, pointerType: "touch" })));
-  for (let step = 1; step <= 12; step++) {
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: point(from.x, from.y + ((to.y - from.y) * step) / 12) });
-    await page.waitForTimeout(16);
-  }
-  // iOS can also cancel the touch itself at the end of a long hold: the row stays where it was dragged.
-  await cdp.send("Input.dispatchTouchEvent", { type: iosCancel ? "touchCancel" : "touchEnd", touchPoints: [] });
-  await cdp.detach();
+// iPhone Safari sends pointercancel once a still press turns into its own long-press gesture.
+function sendPointerCancel(page) {
+  return page.evaluate(() => {
+    const grip = document.querySelector(".pw-layout-grip");
+    grip.dispatchEvent(new PointerEvent("pointercancel", { bubbles: true, pointerId: 1, pointerType: "touch" }));
+  });
 }
 
 const center = async (locator) => { const box = await locator.boundingBox(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; };
@@ -35,7 +33,7 @@ const center = async (locator) => { const box = await locator.boundingBox(); ret
 for (const theme of ["noyau", "light"]) for (const [name, viewport, touch] of VIEWPORTS) {
   test.describe(`${name} ${theme}`, () => {
     test.use({ viewport, hasTouch: touch, isMobile: touch });
-    test(`organiser les onglets par glisser (${name}, ${theme})`, async ({ page }) => {
+    test(`reorder tabs by dragging (${name}, ${theme})`, async ({ page }) => {
       await open(page, theme);
       const tabs = page.locator(".pw-tabs");
       const organize = page.locator(".pw-tabs-organize");
@@ -66,7 +64,7 @@ for (const theme of ["noyau", "light"]) for (const [name, viewport, touch] of VI
         expect(await rows(page)).toEqual(before);
         // By finger the whole row lifts, not only the small grip: press the tab name.
         const name = await center(editor.locator(`li[data-tab="${first}"] strong`));
-        await touchDrag(page, name, { x: name.x, y: goal.y }, { iosCancel: true });
+        await touchDrag(page, name, { x: name.x, y: goal.y }, { afterHold: () => sendPointerCancel(page), cancel: true });
       } else {
         await page.mouse.move(start.x, start.y);
         await page.mouse.down();
@@ -77,7 +75,7 @@ for (const theme of ["noyau", "light"]) for (const [name, viewport, touch] of VI
         // The DOM keeps its order mid-drag; the placeholder slides to its target slot.
         expect(await rows(page)).toEqual(before);
         await expect.poll(() => editor.locator("li.is-placeholder").evaluate((li) => getComputedStyle(li).transform)).not.toBe("none");
-        await page.screenshot({ path: `.data/e2e-results/layout-drag-${name}-${theme}.png` });
+        await page.screenshot({ path: shotPath(`layout-drag-${name}-${theme}.png`) });
         await page.mouse.up();
       }
       await expect(page.locator(".pw-layout-ghost")).toHaveCount(0);
@@ -90,7 +88,7 @@ for (const theme of ["noyau", "light"]) for (const [name, viewport, touch] of VI
       expect(labels).toEqual(shownRows);
       expect(labels[0]).not.toMatch(/Vue d.ensemble/);
 
-      await page.screenshot({ path: `.data/e2e-results/layout-editor-${name}-${theme}.png` });
+      await page.screenshot({ path: shotPath(`layout-editor-${name}-${theme}.png`) });
       // .pw-head-actions: light ghost buttons share the UA grey (240,240,240), flagged "sans style" since before this change.
       // The dropped row settles with a short transform transition; measure after it ends.
       await page.waitForFunction(() => (document.querySelector(".pw-layout-editor")?.getAnimations({ subtree: true }) || []).every((animation) => animation.playState !== "running"));
@@ -109,7 +107,7 @@ for (const theme of ["noyau", "light"]) for (const [name, viewport, touch] of VI
   });
 }
 
-test("au doigt, la poignée soulève la ligne tout de suite", async ({ browser }) => {
+test("by finger, the handle lifts the row immediately", async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const page = await context.newPage();
   await open(page, "noyau");
@@ -123,19 +121,19 @@ test("au doigt, la poignée soulève la ligne tout de suite", async ({ browser }
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: point(start.y) });
   for (let step = 1; step <= 10; step++) {
     await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: point(start.y + ((target.y + 6 - start.y) * step) / 10) });
-    await page.waitForTimeout(16);
+    await page.waitForTimeout(TOUCH_MOVE_INTERVAL_MS);
   }
   // While the finger moves, the list keeps its DOM order: the rows slide, the touched node never moves.
   expect(await rows(page)).toEqual(before);
   await expect(editor.locator("li.is-placeholder")).toHaveAttribute("data-tab", before[0]);
   await expect.poll(() => editor.locator("li.is-placeholder").evaluate((li) => getComputedStyle(li).transform)).not.toBe("none");
-  await page.screenshot({ path: ".data/e2e-results/layout-drag-grip-touch.png" });
+  await page.screenshot({ path: shotPath("layout-drag-grip-touch.png") });
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await expect.poll(async () => (await rows(page)).indexOf(before[0])).toBe(2);
   await context.close();
 });
 
-test("organiser les onglets au clavier", async ({ page }) => {
+test("reorder tabs with the keyboard", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await open(page, "noyau");
   await page.locator(".pw-tabs-organize").click();

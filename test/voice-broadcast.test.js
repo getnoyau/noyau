@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { createVoiceBroadcast } from "../server/voice-broadcast.js";
+import { createVoiceBroadcast } from "../apps/server/voice-broadcast.js";
 
 const socket = () => Object.assign(new EventEmitter(), { readyState: 1, sent: [], send(text) { this.sent.push(text); } });
 const silentLog = () => { const lines = []; return { lines, log: (line) => lines.push(["log", line]), warn: (line) => lines.push(["warn", line]) }; };

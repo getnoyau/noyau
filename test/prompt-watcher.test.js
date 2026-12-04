@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { agentNotificationTitle, detectCodexApproval, PromptWatcher } from "../server/prompt-watcher.js";
+import { agentNotificationTitle, detectCodexApproval, PromptWatcher } from "../apps/server/prompt-watcher.js";
 
 test("Codex approval prompts are detected in visible pane tail", () => {
   assert.equal(detectCodexApproval("work\nWould you like to run the following command?\n› 1. Yes\n  2. No"), true);
@@ -39,7 +39,7 @@ test("prompt watcher sends once until prompt disappears", async () => {
   await watcher.tick();
   assert.equal(payloads.length, 2);
   assert.equal(payloads[0].title, "Orbit");
-  assert.equal(payloads[0].body, "Test attend votre validation.");
+  assert.equal(payloads[0].body, "Test is waiting for your approval.");
   assert.equal(payloads[0].url, "/?session=noyau-codex-test");
 });
 

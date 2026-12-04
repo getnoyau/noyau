@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { PHONE_VIEWPORT, WIDE_VIEWPORT } from "./helpers/devices.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
 
 const calls = (page) => page.evaluate(() => window.apiCalls);
 const item = (page, title) => page.locator(".nyn-item", { has: page.locator(".nyn-item-top b", { hasText: title }) });
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => { localStorage.setItem("noyau:lang", "fr"); localStorage.removeItem("noyau:notes-mode"); });
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await seedStorage(page, { remove: ["noyau:notes-mode"] });
+  await page.setViewportSize(WIDE_VIEWPORT);
 });
 
 test("bell shows unread count, opens the target and marks it read", async ({ page }) => {
@@ -90,7 +92,7 @@ test("push invite enables notifications; a fired reminder shows a toast only wit
 });
 
 test("phone: bell opens a bottom sheet and the reminder picker is a sheet", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize(PHONE_VIEWPORT);
   await page.goto("/e2e/notes.html");
   await page.getByRole("button", { name: /Notifications : 2/ }).click();
   const sheet = page.locator(".nyc-panel.nyc-sheet");
@@ -102,7 +104,7 @@ test("phone: bell opens a bottom sheet and the reminder picker is a sheet", asyn
   await sheet.getByRole("button", { name: "Fermer" }).click();
   await expect(sheet).toBeHidden();
   await item(page, "Idées en vrac").click();
-  // Au téléphone, le rappel est rangé dans le menu « ••• » de l'éditeur.
+  // On phone, the reminder is stored in the editor's « ••• » menu.
   await page.getByRole("button", { name: "Plus d'actions" }).click();
   await page.getByRole("menuitem", { name: "Ajouter un rappel" }).click();
   await expect(page.locator(".nyc-remind-panel.nyc-sheet")).toBeVisible();

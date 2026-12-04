@@ -1,0 +1,193 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { bwrapArgs, commandDir, gitDirs, hiddenPaths, matchProject, migrateTrustedProjects, probeBwrap, sandboxCommand, writableDirs } from "./project-sandbox.js";
+import { configureProjectExec, projectExecFile } from "./project-exec.js";
+
+async function tempDir(t, prefix = "noyau-sandbox-") {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), prefix)));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+const pairs = (args, flag) => args.flatMap((arg, index) => (arg === flag ? [args[index + 1]] : []));
+
+test("bwrap argv: read-only system, secrets masked, project writable, network unchanged", () => {
+  const exists = () => true;
+  const isDir = (item) => !item.endsWith(".json");
+  const args = bwrapArgs({ writable: ["/work/app", "/work/app/.git"], hidden: ["/srv/noyau-data", "/home/u/.ssh", "/home/u/.claude.json"], cwd: "/work/app/src", exists, isDir });
+  assert.deepEqual(args.slice(0, 12), ["--die-with-parent", "--unshare-pid", "--unshare-ipc", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp"]);
+  assert.ok(!args.includes("--unshare-net") && !args.includes("--unshare-all"), "network stays open");
+  assert.deepEqual(pairs(args, "--tmpfs"), ["/tmp", "/srv/noyau-data", "/home/u/.ssh"]);
+  assert.deepEqual(pairs(args, "--ro-bind").slice(1), ["/dev/null"]);
+  assert.equal(args[args.indexOf("/dev/null") + 1], "/home/u/.claude.json");
+  assert.deepEqual(pairs(args, "--bind"), ["/work/app", "/work/app/.git"]);
+  assert.deepEqual(args.slice(-2), ["--chdir", "/work/app/src"]);
+});
+
+test("bwrap argv: a project inside a masked folder stays accessible, a secret inside the project stays masked", () => {
+  const args = bwrapArgs({ writable: ["/data/scratch/a", "/home/u"], hidden: ["/data", "/home/u/.ssh", "/missing"], readable: ["/data/mirrors/p.git"], exists: (item) => item !== "/missing", isDir: () => true });
+  const at = (flag, value) => args.findIndex((arg, index) => arg === flag && args[index + 1] === value);
+  // Masks come after the home-folder bind (so .ssh stays hidden) and are followed by the project inside the data folder.
+  assert.ok(at("--bind", "/home/u") < at("--tmpfs", "/home/u/.ssh"));
+  assert.ok(at("--tmpfs", "/data") < args.lastIndexOf("/data/scratch/a") - 1);
+  assert.equal(pairs(args, "--bind").filter((item) => item === "/data/scratch/a").length, 2);
+  assert.ok(at("--ro-bind", "/data/mirrors/p.git") > at("--tmpfs", "/data"));
+  assert.ok(!args.includes("/missing"));
+});
+
+test("masked: Noyau data folder, ~/.ssh and claude/codex/gh/cloud credentials", () => {
+  const hidden = hiddenPaths({ dataDir: "/srv/noyau/.data", home: "/home/u" });
+  for (const item of ["/srv/noyau/.data", "/home/u/.ssh", "/home/u/.claude", "/home/u/.claude.json", "/home/u/.codex", "/home/u/.config/gh", "/home/u/.aws", "/home/u/.config/gcloud", "/home/u/.git-credentials", "/home/u/.local/share/noyau"]) {
+    assert.ok(hidden.includes(item), item);
+  }
+});
+
+test("target folder: cwd, or git -C before the subcommand (not git log -C)", () => {
+  assert.equal(commandDir("git", ["-C", "/a/b", "status"]), "/a/b");
+  assert.equal(commandDir("git", ["-c", "x=y", "-C", "rel", "status"], { cwd: "/base" }), "/base/rel");
+  assert.equal(commandDir("git", ["log", "-C", "/nope"], { cwd: "/repo" }), "/repo");
+  assert.equal(commandDir("npm", ["run", "dev"], { cwd: "/p" }), "/p");
+  assert.equal(commandDir("git", ["clone", "src", "dst"]), null);
+});
+
+test("git common dir and worktrees found on disk, without running git", async (t) => {
+  const root = await tempDir(t);
+  const repo = path.join(root, "app");
+  execFileSync("git", ["init", "-q", repo]);
+  execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init"]);
+  const linked = path.join(root, ".noyau-worktrees", "app-x");
+  execFileSync("git", ["-C", repo, "worktree", "add", "-q", "-b", "x", linked]);
+  const found = gitDirs(path.join(linked));
+  assert.equal(found.top, linked);
+  assert.equal(found.common, path.join(repo, ".git"));
+  const writable = writableDirs({ dir: linked, rootPath: repo });
+  for (const item of [repo, path.join(repo, ".git"), linked, path.join(root, ".noyau-worktrees")]) assert.ok(writable.includes(item), item);
+  assert.ok(!writable.includes(root));
+});
+
+test("trusted project, outside a project or bwrap missing: command unchanged", () => {
+  const base = { bwrap: { available: true, binary: "bwrap" }, dataDir: "/data", home: "/home/u" };
+  const options = { cwd: "/p", env: { A: "1" } };
+  assert.equal(sandboxCommand("npm", ["test"], options, { ...base, policyFor: () => ({ trusted: true }) }).sandboxed, false);
+  assert.equal(sandboxCommand("npm", ["test"], options, { ...base, policyFor: () => null }).sandboxed, false);
+  const missing = sandboxCommand("npm", ["test"], options, { ...base, bwrap: { available: false, reason: "missing" }, policyFor: () => ({ trusted: false }) });
+  assert.deepEqual(missing, { file: "npm", args: ["test"], options, sandboxed: false });
+  const wrapped = sandboxCommand("npm", ["test"], options, { ...base, policyFor: () => ({ trusted: false, rootPath: null }) });
+  assert.equal(wrapped.file, "bwrap");
+  assert.deepEqual(wrapped.args.slice(-3), ["--", "npm", "test"]);
+  assert.equal(wrapped.options.env.A, "1");
+  assert.equal(wrapped.options.env.npm_config_cache, "/tmp/.npm");
+  const shell = sandboxCommand("echo", ["hi"], { cwd: "/p", shell: true }, { ...base, policyFor: () => ({ trusted: false }) });
+  assert.deepEqual(shell.args.slice(-4), ["--", "/bin/sh", "-c", "echo hi"]);
+  assert.equal(shell.options.shell, false);
+});
+
+test("bwrap missing or refused: negative probe with the reason", async () => {
+  const missing = await probeBwrap({ run: async () => { throw Object.assign(new Error("spawn bwrap ENOENT"), { code: "ENOENT" }); } });
+  assert.equal(missing.available, false);
+  if (process.platform === "linux") assert.equal(missing.reason, "missing");
+  const refused = await probeBwrap({ run: async () => { throw Object.assign(new Error("failed"), { code: 1, stderr: "bwrap: setting up uid map: Permission denied" }); } });
+  if (process.platform === "linux") assert.equal(refused.reason, "refused");
+  const ok = await probeBwrap({ run: async () => ({ stdout: "" }) });
+  assert.equal(ok.available, process.platform === "linux");
+});
+
+test("target project: the most specific folder wins", () => {
+  const a = { id: "a", dirs: ["/w/app"] };
+  const b = { id: "b", dirs: ["/w/app/packages/b", "/w/other"] };
+  assert.equal(matchProject([a, b], "/w/app/src").entry.id, "a");
+  assert.equal(matchProject([a, b], "/w/app/packages/b/src").entry.id, "b");
+  assert.equal(matchProject([a, b], "/w/app/packages/b/src").base, "/w/app/packages/b");
+  assert.equal(matchProject([a, b], "/w/apple"), null);
+});
+
+test("migration: existing projects become trusted only once, new ones stay isolated", () => {
+  const before = { p1: { name: "a" }, p2: { name: "b", trustedCommands: false } };
+  assert.deepEqual(migrateTrustedProjects(before, { migrated: false }), [["p1", { name: "a", trustedCommands: true }]]);
+  assert.deepEqual(migrateTrustedProjects({ p3: { name: "new" } }, { migrated: true }), []);
+});
+
+test("real sandbox: writes in the project, sees neither Noyau data nor ~/.ssh", async (t) => {
+  if (!(await probeBwrap()).available) return t.skip("bwrap unavailable");
+  const root = await tempDir(t);
+  const project = path.join(root, "project");
+  const dataDir = path.join(root, "data");
+  const home = path.join(root, "home");
+  await fs.mkdir(project); await fs.mkdir(dataDir); await fs.mkdir(path.join(home, ".ssh"), { recursive: true });
+  await fs.writeFile(path.join(dataDir, "secret"), "s");
+  await fs.writeFile(path.join(home, ".ssh", "id_ed25519"), "k");
+  await fs.writeFile(path.join(root, "outside"), "o");
+  configureProjectExec({ sandbox: { bwrap: { available: true, binary: "bwrap" }, dataDir, home, policyFor: (dir) => (dir.startsWith(project) ? { trusted: false, rootPath: project } : null) } });
+  t.after(() => configureProjectExec({}));
+  // The test folder sits in /tmp, which is private in the sandbox: the host file is neither visible nor changed.
+  const script = `echo ok > written; ls "${dataDir}"; ls "${home}/.ssh"; cat "${root}/outside" 2>/dev/null || echo hidden; echo x > "${root}/outside" 2>/dev/null`;
+  const { stdout } = await projectExecFile("/bin/sh", ["-c", script], { cwd: project });
+  assert.equal(await fs.readFile(path.join(project, "written"), "utf8"), "ok\n");
+  assert.equal(stdout.trim(), "hidden");
+  assert.equal(await fs.readFile(path.join(root, "outside"), "utf8"), "o");
+  // Outside any project the command runs as before.
+  await projectExecFile("/bin/sh", ["-c", `echo free > "${root}/outside"`], { cwd: root });
+  assert.equal(await fs.readFile(path.join(root, "outside"), "utf8"), "free\n");
+});
+
+test("real sandbox: git commit from a worktree writes to the common repository", async (t) => {
+  if (!(await probeBwrap()).available) return t.skip("bwrap unavailable");
+  const root = await tempDir(t);
+  const repo = path.join(root, "app");
+  execFileSync("git", ["init", "-q", repo]);
+  const id = ["-c", "user.name=t", "-c", "user.email=t@t"];
+  execFileSync("git", ["-C", repo, ...id, "commit", "-q", "--allow-empty", "-m", "init"]);
+  const linked = path.join(root, ".noyau-worktrees", "app-x");
+  execFileSync("git", ["-C", repo, "worktree", "add", "-q", "-b", "x", linked]);
+  configureProjectExec({ sandbox: { bwrap: { available: true, binary: "bwrap" }, dataDir: path.join(root, "data"), home: path.join(root, "home"), policyFor: () => ({ trusted: false, rootPath: repo }) } });
+  t.after(() => configureProjectExec({}));
+  await fs.writeFile(path.join(linked, "a.txt"), "a");
+  await projectExecFile("git", ["-C", linked, "add", "a.txt"]);
+  await projectExecFile("git", ["-C", linked, ...id, "commit", "-q", "-m", "from sandbox"]);
+  assert.equal(execFileSync("git", ["-C", repo, "log", "-1", "--format=%s", "x"], { encoding: "utf8" }).trim(), "from sandbox");
+});
+
+test("real sandbox: separate folder created in the location chosen by the project", async (t) => {
+  if (!(await probeBwrap()).available) return t.skip("bwrap unavailable");
+  const root = await tempDir(t);
+  const repo = path.join(root, "app");
+  const location = path.join(root, "elsewhere", "wt");
+  execFileSync("git", ["init", "-q", repo]);
+  execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init"]);
+  await fs.mkdir(location, { recursive: true });
+  configureProjectExec({ sandbox: { bwrap: { available: true, binary: "bwrap" }, dataDir: path.join(root, "data"), home: path.join(root, "home"), policyFor: () => ({ trusted: false, rootPath: repo, extra: [location] }) } });
+  t.after(() => configureProjectExec({}));
+  await projectExecFile("git", ["-C", repo, "worktree", "add", "-q", "-b", "y", path.join(location, "app-y")]);
+  assert.ok((await fs.stat(path.join(location, "app-y", ".git"))).isFile());
+  // Without the location, nothing reaches the host folder (the test root sits in the sandbox's private /tmp).
+  configureProjectExec({ sandbox: { bwrap: { available: true, binary: "bwrap" }, dataDir: path.join(root, "data"), home: path.join(root, "home"), policyFor: () => ({ trusted: false, rootPath: repo }) } });
+  await projectExecFile("git", ["-C", repo, "worktree", "add", "-q", "-b", "z", path.join(location, "app-z")]).catch(() => {});
+  await assert.rejects(fs.stat(path.join(location, "app-z")));
+});
+
+test("real sandbox: a new project's clone reads the masked mirror and writes only in its folder", async (t) => {
+  if (!(await probeBwrap()).available) return t.skip("bwrap unavailable");
+  const root = await tempDir(t);
+  const dataDir = path.join(root, "data");
+  const seed = path.join(root, "seed");
+  const mirror = path.join(dataDir, "git-mirrors", "project-x.git");
+  const target = path.join(root, "new-project");
+  execFileSync("git", ["init", "-q", "-b", "main", seed]);
+  await fs.writeFile(path.join(seed, "README"), "hi");
+  execFileSync("git", ["-C", seed, "add", "README"]);
+  execFileSync("git", ["-C", seed, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "init"]);
+  execFileSync("git", ["clone", "-q", "--bare", seed, mirror]);
+  await fs.writeFile(path.join(dataDir, "secret"), "s");
+  await fs.mkdir(target);
+  configureProjectExec({ sandbox: { bwrap: { available: true, binary: "bwrap" }, dataDir, home: path.join(root, "home"), policyFor: (dir) => (dir === target ? { trusted: false, rootPath: target, readable: [mirror] } : null) } });
+  t.after(() => configureProjectExec({}));
+  await projectExecFile("git", ["clone", "--quiet", "--branch", "main", "--", mirror, target], { cwd: target });
+  assert.equal(await fs.readFile(path.join(target, "README"), "utf8"), "hi");
+  const { stdout } = await projectExecFile("/bin/sh", ["-c", `cat "${dataDir}/secret" 2>/dev/null || echo hidden; touch "${mirror}/HACK" 2>/dev/null || echo readonly`], { cwd: target });
+  assert.deepEqual(stdout.trim().split("\n"), ["hidden", "readonly"]);
+});

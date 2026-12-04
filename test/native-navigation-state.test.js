@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readNativeNavigation, saveNativeNavigation, clearNativeNavigation } from '../src/native-navigation-state.js';
+import { readNativeNavigation, saveNativeNavigation, clearNativeNavigation } from '../apps/web/src/native-navigation-state.js';
 test('restore navigation per profile and clear it at logout', () => {
  const data = new Map(); const storage = { getItem: k => data.get(k) ?? null, setItem: (k,v) => data.set(k,v), removeItem: k => data.delete(k) };
  saveNativeNavigation(storage, 'one', 'agent-1', 'projects');

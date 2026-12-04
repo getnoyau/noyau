@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { CustomCommandFields, EngineProvidersSettings, GENERIC_ASSISTANT_META, MoreEnginesChoice, useEngineRegistry, yoloFlagFor } from "../src/engine-providers.jsx";
-import "../src/styles.css";
-import "../src/agent-conversation.css";
+import { CustomCommandFields, EngineProvidersSettings, GENERIC_ASSISTANT_META, MoreEnginesChoice, useEngineRegistry, yoloFlagFor } from "../apps/web/src/engine-providers.jsx";
+import "../apps/web/src/styles.css";
+import "../apps/web/src/agent-conversation.css";
 
 const engine = (id, extra) => ({ id, label: GENERIC_ASSISTANT_META[id].label, builtin: false, custom: false, installable: true, installLabel: `npm install -g ${id}`, loginCommand: `${id} login`, capabilities: { resume: "latest-in-folder", yolo: false, prompt: true }, auth: { state: "unknown", via: null }, installed: false, updatable: true, ...extra });
 const engines = [

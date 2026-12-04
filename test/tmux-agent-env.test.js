@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { TmuxController } from "../server/tmux.js";
+import { TmuxController } from "../apps/server/tmux.js";
 
 const id = "noyau-jeton1";
 
@@ -66,7 +66,7 @@ test("startup: every live Noyau session gets the fresh token, foreign sessions a
 
 test("a failed session update is counted and logged without the token", async (t) => {
   const { controller } = await fixture(t, {}, { live: [{ id }] });
-  controller.run = async () => { throw new Error("tmux set-environment a échoué : no such session"); };
+  controller.run = async () => { throw new Error("tmux set-environment failed: no such session"); };
   const warnings = [];
   t.mock.method(console, "warn", (line) => warnings.push(line));
   assert.deepEqual(await controller.refreshSessionEnvs(), { refreshed: 0, failed: 1 });

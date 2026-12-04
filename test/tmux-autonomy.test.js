@@ -4,8 +4,8 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { TmuxController } from "../server/tmux.js";
-import { newAutonomy } from "../server/autonomy.js";
+import { TmuxController } from "../apps/server/tmux.js";
+import { newAutonomy } from "../apps/server/autonomy.js";
 
 const id = "noyau-autonome1";
 
@@ -25,7 +25,7 @@ async function fixture(t, entry) {
 const launch = (commands, verb) => commands.filter((args) => args[0] === verb).at(-1);
 const hasPair = (args, first, second) => args.some((value, index) => value === first && args[index + 1] === second);
 
-test("create: le niveau choisit le modèle Claude et est mémorisé", async (t) => {
+test("create: the level picks the Claude model and is remembered", async (t) => {
   const { controller, commands, store, directory } = await fixture(t);
   const { id: created } = await controller.create({ name: "A", assistant: "claude", cwd: directory, model: "ignored", autonomy: newAutonomy({ level: "eco" }) });
   assert.ok(hasPair(launch(commands, "new-session"), "--model", "haiku"));
@@ -33,7 +33,7 @@ test("create: le niveau choisit le modèle Claude et est mémorisé", async (t) 
   assert.equal(store.get(created).autonomy.appliedLevel, "eco");
 });
 
-test("create: effort Codex placé avant le sous-commande de reprise", async (t) => {
+test("create: Codex effort placed before the resume subcommand", async (t) => {
   const { controller, commands, directory } = await fixture(t);
   await controller.create({ name: "A", assistant: "codex", cwd: directory, threadId: "thread-1", autonomy: newAutonomy({ level: "max" }) });
   const args = launch(commands, "new-session");
@@ -41,7 +41,7 @@ test("create: effort Codex placé avant le sous-commande de reprise", async (t) 
   assert.ok(args.indexOf("-c") < args.indexOf("resume"));
 });
 
-test("restartAgent: le niveau courant prime et la conversation est reprise", async (t) => {
+test("restartAgent: the current level wins and the conversation is resumed", async (t) => {
   const { controller, commands, store } = await fixture(t, { assistant: "claude", autonomy: { ...newAutonomy({ level: "max" }), appliedLevel: "eco" } });
   await controller.restartAgent({ id, assistant: "claude", model: "old", cwd: store.get(id).cwd, threadId: "conv-9" });
   const args = launch(commands, "respawn-pane");
@@ -50,7 +50,7 @@ test("restartAgent: le niveau courant prime et la conversation est reprise", asy
   assert.equal(store.get(id).autonomy.appliedLevel, "max");
 });
 
-test("restartAgent Codex: effort appliqué, reprise conservée", async (t) => {
+test("restartAgent Codex: effort applied, resume kept", async (t) => {
   const { controller, commands, store } = await fixture(t, { assistant: "codex", autonomy: newAutonomy({ level: "eco" }) });
   await controller.restartAgent({ id, assistant: "codex", cwd: store.get(id).cwd, threadId: "thread-7" });
   const args = launch(commands, "respawn-pane");
@@ -58,14 +58,14 @@ test("restartAgent Codex: effort appliqué, reprise conservée", async (t) => {
   assert.ok(hasPair(args, "resume", "thread-7"));
 });
 
-test("sans autonomie, les lancements restent inchangés", async (t) => {
+test("without autonomy, launches stay unchanged", async (t) => {
   const { controller, commands, store } = await fixture(t, { assistant: "claude" });
   await controller.restartAgent({ id, assistant: "claude", model: "sonnet", cwd: store.get(id).cwd, threadId: "c" });
   assert.ok(hasPair(launch(commands, "respawn-pane"), "--model", "sonnet"));
   assert.ok(!launch(commands, "respawn-pane").join(" ").includes("model_reasoning_effort"));
 });
 
-test("restorePersisted: le niveau survit à un redémarrage du serveur, Claude et Codex", async (t) => {
+test("restorePersisted: the level survives a server restart, Claude and Codex", async (t) => {
   const { controller, commands, store, directory } = await fixture(t, { assistant: "claude", autoRestore: true, agentSessionId: "conv-2", autonomy: newAutonomy({ level: "normal" }) });
   await store.set("noyau-autonome2", { assistant: "codex", cwd: directory, autoRestore: true, threadId: "t-2", autonomy: newAutonomy({ level: "eco" }) });
   const result = await controller.restorePersisted();
@@ -77,13 +77,13 @@ test("restorePersisted: le niveau survit à un redémarrage du serveur, Claude e
   assert.ok(hasPair(codex, "resume", "t-2"));
 });
 
-test("restoreOne: l'échec est mémorisé et remonté", async (t) => {
+test("restoreOne: the failure is remembered and surfaced", async (t) => {
   const { controller, store } = await fixture(t, { assistant: "claude", cwd: "/n-existe-pas-autonomy" });
   await assert.rejects(() => controller.restoreOne(id));
   assert.ok(store.get(id).restoreError);
 });
 
-test("bascule de fournisseur: l'autonomie suit et le niveau est traduit", async (t) => {
+test("provider switch: autonomy follows and the level is translated", async (t) => {
   const { controller, commands, store, directory } = await fixture(t, { assistant: "claude", name: "A", autonomy: newAutonomy({ level: "max" }) });
   await controller.create({ name: "A", assistant: "codex", cwd: directory, replaceId: id });
   assert.ok(hasPair(launch(commands, "respawn-pane"), "-c", "model_reasoning_effort=high"));

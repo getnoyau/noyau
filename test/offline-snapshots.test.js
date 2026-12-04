@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sameSnapshotScope } from "../src/offline-snapshots.js";
+import { sameSnapshotScope } from "../apps/web/src/offline-snapshots.js";
 
 test("late cached responses cannot cross profiles or server origins", () => {
   const expected = { profile: "owner", server: "https://home" };

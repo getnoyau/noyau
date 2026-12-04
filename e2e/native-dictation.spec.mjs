@@ -3,6 +3,8 @@
 // back on the mic socket (?events=1) and land in the composer, from the composer mic and from the widget action.
 import { test, expect, devices } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
+import { shotPath } from "./helpers/shots.mjs";
 
 const { defaultBrowserType, ...iPhone } = devices["iPhone 13"];
 test.use({ ...iPhone, hasTouch: true, locale: "fr-FR", launchOptions: { args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] }, permissions: ["microphone"] });
@@ -49,7 +51,7 @@ async function open(page, theme = "noyau") {
 const dictate = (page, text, send = false) => page.evaluate(([value, sending, session]) => window.__voiceEmit({ type: "action", action: { action: "dictate", sessionId: session, text: value, ...(sending ? { send: true } : {}) } }), [text, send, SESSION]);
 const openSocket = (page) => expect.poll(() => page.evaluate(() => window.__voiceSockets.filter((socket) => socket.readyState === 1).map((socket) => new URL(socket.url, location.href).searchParams.get("events")))).toEqual(["1"]);
 
-test("app iPhone : le texte dicté arrive par le socket du micro et s'écrit dans le composeur", async ({ page }) => {
+test("iPhone app: dictated text arrives through the mic socket and is written in the composer", async ({ page }) => {
   const { mic, overlay, field } = await open(page);
   await mic.tap();
   await expect(overlay).toBeVisible();
@@ -65,7 +67,7 @@ test("app iPhone : le texte dicté arrive par le socket du micro et s'écrit dan
   await expect(page.locator(".agent-conversation")).toContainText("corrige le test du panier et relance la compilation");
 });
 
-test("app iPhone : l'action widget « dicter » ouvre l'agent et le texte s'écrit", async ({ page }) => {
+test("iPhone app: the « dicter » widget action opens the agent and the text is written", async ({ page }) => {
   const { field } = await open(page);
   await page.evaluate((session) => {
     window.__noyauWidgetActions = [...(window.__noyauWidgetActions || []), { action: "dictate", session }];
@@ -78,7 +80,7 @@ test("app iPhone : l'action widget « dicter » ouvre l'agent et le texte s'écr
 });
 
 for (const theme of ["noyau", "light"]) for (const [device, viewport] of [["telephone", { width: 390, height: 844 }], ["bureau", { width: 1280, height: 800 }]]) {
-  test(`app iPhone : panneau de dictée alimenté par le socket (${device}, ${theme})`, async ({ page }) => {
+  test(`iPhone app: dictation panel fed by the socket (${device}, ${theme})`, async ({ page }) => {
     await page.setViewportSize(viewport);
     const { mic, overlay, field } = await open(page, theme);
     await mic.tap();
@@ -86,8 +88,8 @@ for (const theme of ["noyau", "light"]) for (const [device, viewport] of [["tele
     await dictate(page, "corrige le test", true);
     await expect(overlay.locator("li.sent")).toBeVisible();
     await expect(field).toHaveValue("");
-    await page.waitForTimeout(300);
-    await page.screenshot({ path: `.data/e2e-results/native-dictation-${device}-${theme}.png` });
+    await waitForAnimations(page);
+    await page.screenshot({ path: shotPath(`native-dictation-${device}-${theme}.png`) });
     expect(await auditUi(page, { scope: ".voice-overlay" })).toEqual([]);
   });
 }

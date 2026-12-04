@@ -2,9 +2,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
-import { buildWidgetSnapshot, widgetAgentState, widgetAgentTask, widgetQuotas, widgetSnapshotKey, widgetTasks, widgetText, widgetToolKind } from "../src/widget-snapshot.js";
-import { paneCurrentTool, statusDetails } from "../server/agent-status.js";
-import { parseWidgetUrl } from "../src/widget-links.js";
+import { buildWidgetSnapshot, widgetAgentState, widgetAgentTask, widgetQuotas, widgetSnapshotKey, widgetTasks, widgetText, widgetToolKind } from "../apps/web/src/widget-snapshot.js";
+import { paneCurrentTool, statusDetails } from "../apps/server/agent-status.js";
+import { parseWidgetUrl } from "../apps/web/src/widget-links.js";
 
 const now = Date.parse("2026-12-03T10:00:00Z");
 const minutesAgo = (minutes) => new Date(now - minutes * 60000).toISOString();
@@ -119,14 +119,14 @@ test("widget links route to agents, tasks and actions and reject anything else",
 });
 
 test("the Android widget is declared, registered and resizable", async () => {
-  const manifest = await fs.readFile("android/app/src/main/AndroidManifest.xml", "utf8");
+  const manifest = await fs.readFile("apps/mobile/android/app/src/main/AndroidManifest.xml", "utf8");
   assert.match(manifest, /android:name="\.NoyauWidgetProvider"[\s\S]*?android:exported="false"[\s\S]*?android\.appwidget\.action\.APPWIDGET_UPDATE[\s\S]*?@xml\/noyau_widget_info/);
-  const info = await fs.readFile("android/app/src/main/res/xml/noyau_widget_info.xml", "utf8");
+  const info = await fs.readFile("apps/mobile/android/app/src/main/res/xml/noyau_widget_info.xml", "utf8");
   assert.match(info, /android:resizeMode="horizontal\|vertical"/);
-  const main = await fs.readFile("android/app/src/main/java/com/getnoyau/app/MainActivity.java", "utf8");
+  const main = await fs.readFile("apps/mobile/android/app/src/main/java/com/getnoyau/app/MainActivity.java", "utf8");
   assert.match(main, /registerPlugin\(NoyauLiveWidgetPlugin\.class\)/);
-  const plugin = await fs.readFile("android/app/src/main/java/com/getnoyau/app/NoyauLiveWidgetPlugin.java", "utf8");
+  const plugin = await fs.readFile("apps/mobile/android/app/src/main/java/com/getnoyau/app/NoyauLiveWidgetPlugin.java", "utf8");
   assert.match(plugin, /@CapacitorPlugin\(name = "NoyauLiveWidget"\)/);
-  for (const lang of ["values", "values-fr", "values-de", "values-es"]) assert.match(await fs.readFile(`android/app/src/main/res/${lang}/widget_strings.xml`, "utf8"), /name="widget_empty"/);
-  for (const layout of ["widget_small", "widget_medium", "widget_large"]) await fs.access(`android/app/src/main/res/layout/${layout}.xml`);
+  for (const lang of ["values", "values-fr", "values-de", "values-es"]) assert.match(await fs.readFile(`apps/mobile/android/app/src/main/res/${lang}/widget_strings.xml`, "utf8"), /name="widget_empty"/);
+  for (const layout of ["widget_small", "widget_medium", "widget_large"]) await fs.access(`apps/mobile/android/app/src/main/res/layout/${layout}.xml`);
 });

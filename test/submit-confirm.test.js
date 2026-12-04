@@ -6,8 +6,8 @@ import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { TERMINAL_WRITE_TYPES, confirmSubmitted, inputRegion, stillInInput } from "../server/submit-confirm.js";
-import { TmuxController } from "../server/tmux.js";
+import { TERMINAL_WRITE_TYPES, confirmSubmitted, inputRegion, stillInInput } from "../apps/server/submit-confirm.js";
+import { TmuxController } from "../apps/server/tmux.js";
 
 const run = promisify(execFile);
 
@@ -16,16 +16,16 @@ const claudeEmpty = "● Réponse\n\n> corrige le bouton de la page\n\n✻ Worki
 const codexTyped = "• Ran tests\n\n› fais la revue\n\n  ? for shortcuts            98% context left\n";
 const codexEmpty = "› fais la revue\n\n• Working (2s • esc to interrupt)\n\n› Ask Codex to do anything\n\n  ? for shortcuts\n";
 
-test("« Envoyer maintenant » (force-submit) passe par la file de la websocket au lieu d'être ignoré", async () => {
+test("\"Send now\" (force-submit) goes through the websocket queue instead of being ignored", async () => {
   assert.ok(TERMINAL_WRITE_TYPES.includes("force-submit"));
-  const source = await fs.readFile(new URL("../server/index.js", import.meta.url), "utf8");
+  const source = await fs.readFile(new URL("../apps/server/ws/realtime-sockets.js", import.meta.url), "utf8");
   assert.match(source, /if \(TERMINAL_WRITE_TYPES\.includes\(message\.type\)\) \{\n\s*pendingTyping\.push\(message\)/);
 });
 
 test("zone de saisie : Claude, Codex, collage long, menu", () => {
   assert.equal(inputRegion(claudeTyped).replace(/\s+/g, " ").trim(), "corrige le bouton de la page");
   assert.equal(stillInInput(claudeTyped, "corrige le bouton de la page"), true);
-  // Envoyé : il n'apparaît plus qu'au-dessus du cadre, la saisie est vide.
+  // Sent: it only appears above the frame, the input is empty.
   assert.equal(stillInInput(claudeEmpty, "corrige le bouton de la page"), false);
   assert.equal(stillInInput(codexTyped, "fais la revue"), true);
   assert.equal(stillInInput(codexEmpty, "fais la revue"), false);
@@ -34,7 +34,7 @@ test("zone de saisie : Claude, Codex, collage long, menu", () => {
   assert.equal(stillInInput("", "abc"), false);
 });
 
-test("confirmSubmitted renvoie Entrée tant que le texte reste dans la saisie, jamais sinon", async () => {
+test("confirmSubmitted resends Enter while the text stays in the input, never otherwise", async () => {
   const screens = [claudeTyped, claudeTyped, claudeEmpty];
   let presses = 0;
   const result = await confirmSubmitted({ capture: async () => screens.shift(), pressEnter: async () => { presses += 1; }, text: "corrige le bouton de la page", wait: async () => {} });
@@ -47,8 +47,8 @@ test("confirmSubmitted renvoie Entrée tant que le texte reste dans la saisie, j
   assert.equal(presses, 2);
 });
 
-// Reproduction : un CLI qui avale l'Entrée arrivant moins d'une seconde après le texte (collage encore absorbé).
-test("vrai tmux : une Entrée avalée est renvoyée et le message part", async (t) => {
+// Reproduction: a CLI that swallows an Enter arriving less than a second after the text (paste still being absorbed).
+test("real tmux: a swallowed Enter is resent and the message goes out", async (t) => {
   try { await run("tmux", ["-V"]); } catch { t.skip("tmux indisponible"); return; }
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-submit-test-"));
   const socket = path.join(directory, "tmux.sock");

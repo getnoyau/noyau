@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { waitForAnimations } from "./helpers/settle.mjs";
 import { test, expect } from "@playwright/test";
+import { seedStorage } from "./helpers/storage.mjs";
 
 test.beforeEach(async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr"));
+  await seedStorage(page);
 });
 
 test("a user creates a ny_ key shown once, with ready-to-paste configs, then revokes it", async ({ page }) => {
@@ -82,7 +84,7 @@ test("phone width: every tab fits without horizontal scroll", async ({ page }) =
   await page.goto("/e2e/gateway-settings.html?admin=1");
   for (const tab of ["Mes clés", "Usage", "Brancher un outil", "Fournisseurs", "Règles et limites"]) {
     await page.getByRole("tab", { name: tab }).click();
-    await page.waitForTimeout(100);
+    await waitForAnimations(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth), tab).toBeLessThanOrEqual(390);
   }
 });

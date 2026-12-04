@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { waitForAnimations } from "./helpers/settle.mjs";
 import { test, expect } from "@playwright/test";
 
-// Captures des fiches App Store et Play, app native simulée en démo : STORE_CAPTURE=<dossier> npx playwright test store-capture --workers=1
+// App Store and Play listing screenshots, native app simulated in demo: STORE_CAPTURE=<dossier> npx playwright test store-capture --workers=1
 const dir = process.env.STORE_CAPTURE;
-test.skip(!dir, "captures seulement sur demande");
+test.skip(!dir, "captures only on demand");
 test.setTimeout(120000);
 
-// Tailles exigées : iPhone 6,9" (1320×2868), 6,5" (1242×2688), iPad 13" (2064×2752), Play téléphone (1080×2160, ratio ≤ 2:1).
+// Required sizes: iPhone 6.9" (1320×2868), 6.5" (1242×2688), iPad 13" (2064×2752), Play phone (1080×2160, ratio ≤ 2:1).
 const devices = [
   { name: "iphone-6.9", width: 440, height: 956, scale: 3, mobile: true },
   { name: "iphone-6.5", width: 414, height: 896, scale: 3, mobile: true },
@@ -25,11 +26,11 @@ for (const device of devices.filter((item) => !only.length || only.includes(item
       // Bonjour answers with one computer, as on a home Wi-Fi (a browser cannot browse mDNS).
       window.Capacitor = { PluginHeaders: [{ name: "NoyauPairing", methods: [{ name: "browse", rtype: "promise" }] }], nativePromise: async () => ({ servers: [{ id: "a1b2c3d4e5f6", name: "MacBook Pro", host: "192.168.1.8", port: 4243 }] }) };
     });
-    // Interface embarquée (origine localhost), comme l'app installée depuis le store.
+    // Embedded UI (localhost origin), like the app installed from the store.
     const base = test.info().project.use.baseURL.replace("127.0.0.1", "localhost");
     const shot = async (name) => {
       await page.addStyleTag({ content: ".native-demo-bar { display: none !important; }" }).catch(() => {});
-      await page.waitForTimeout(600);
+      await waitForAnimations(page);
       await page.screenshot({ path: `${dir}/${device.name}-${lang}-${name}.png` });
     };
     await page.goto(`${base}/`);
@@ -44,17 +45,17 @@ for (const device of devices.filter((item) => !only.length || only.includes(item
     await shot("2-fil");
     await page.goto(`${base}/?view=projects`);
     await shot("3-projets");
-    // Tâches : le Kanban de toutes les tâches avec ses cartes, plutôt que la liste des dossiers.
+    // Tâches: the Kanban of all tasks with its cards, rather than the folder list.
     await page.goto(`${base}/?view=todos`);
     await page.getByRole("button", { name: /^(All tasks|Toutes les tâches|Todas las tareas|Alle Aufgaben)/ }).first().click();
-    await page.waitForTimeout(800);
+    await waitForAnimations(page);
     await shot("4-taches");
   });
 });
 
-// Capture de l'écran d'abonnement pour la relecture des achats intégrés (STORE_CAPTURE_SUBSCRIPTION=1, serveur lancé avec VITE_NOYAU_HOME=1 VITE_NOYAU_STORE=1).
+// Subscription screen screenshot for the in-app purchase review (STORE_CAPTURE_SUBSCRIPTION=1, server started with VITE_NOYAU_HOME=1 VITE_NOYAU_STORE=1).
 test.describe("subscription review", () => {
-  test.skip(process.env.STORE_CAPTURE_SUBSCRIPTION !== "1", "serveur de build store requis");
+  test.skip(process.env.STORE_CAPTURE_SUBSCRIPTION !== "1", "store build server required");
   for (const lang of langs) test(`store subscription ${lang}`, async ({ browser }) => {
     const context = await browser.newContext({ serviceWorkers: "block", locale: locales[lang], viewport: { width: 440, height: 956 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });
     const page = await context.newPage();
@@ -69,7 +70,7 @@ test.describe("subscription review", () => {
     await page.goto(test.info().project.use.baseURL.replace("127.0.0.1", "localhost") + "/");
     await page.getByRole("button", { name: /Noyau Connect/ }).first().click();
     await expect(page.locator(".nhf-plans button").first()).toBeVisible();
-    await page.waitForTimeout(600);
+    await waitForAnimations(page);
     await page.screenshot({ path: `${dir}/subscription-${lang}.png` });
     await context.close();
   });

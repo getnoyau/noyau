@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
 
 const SECRET = "glpat-never-shown-again-123";
 const open = async (page, query, { width = 1280, lang = "fr" } = {}) => {
   await page.setViewportSize({ width, height: width < 760 ? 844 : 900 });
-  await page.addInitScript((value) => localStorage.setItem("noyau:lang", value), lang);
+  await seedStorage(page, { lang });
   await page.goto(`/e2e/git-accounts.html?${query}`);
 };
 

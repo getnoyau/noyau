@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
+
+// Allow the account view to settle before subsequent checks.
+const ACCOUNT_VIEW_WAIT_MS = 400;
 
 // Settings > My account on a phone: full-width fields, aligned buttons, nothing overflows, Save stays above the dock.
 const IGNORE = [".ny-switch"];
@@ -13,7 +17,7 @@ async function open(page, { width, theme }) {
   const phone = width < 760;
   await page.setViewportSize({ width, height: phone ? 844 : 900 });
   const profile = { id: "owner", name: "Alexandra Martin-Lefèvre", theme, primary: true, role: "admin", hasPassword: true, todoFile: "/home/alexandra/Documents/Obsidian/Coffre personnel/Projets/taches-quotidiennes.md", todoMountUri: "" };
-  await page.addInitScript((value) => { localStorage.setItem("noyau:lang", "en"); localStorage.setItem("noyau:theme", value); }, theme);
+  await seedStorage(page, { lang: "en", theme });
   await page.route("**/api/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     let body = {};
@@ -26,7 +30,7 @@ async function open(page, { width, theme }) {
   });
   await page.goto("/?view=settings&section=compte");
   await expect(page.locator("#account-password")).toBeVisible({ timeout: 30_000 });
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(ACCOUNT_VIEW_WAIT_MS);
   return phone ? ".ny-m-settings-page" : "#reglages-compte";
 }
 

@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { seedStorage } from "./helpers/storage.mjs";
 
-// Accueil : météo, capteurs du PC et ressources se règlent par profil (Réglages > Accueil) ; un administrateur peut en masquer pour tous.
+// Home: weather, PC sensors and resources are set per profile (Réglages > Accueil); an administrator can hide some for everyone.
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
-test.beforeEach(async ({ page }) => { await page.addInitScript(() => { localStorage.setItem("noyau:lang", "fr"); localStorage.setItem("noyau:demo", "1"); }); });
+test.beforeEach(async ({ page }) => {
+  await seedStorage(page, { demo: true });
+});
 
 const home = (page) => page.getByRole("navigation").getByRole("button", { name: "Accueil", exact: true }).first();
 
-test("bureau : chaque widget se coupe depuis Réglages, l'administrateur peut le masquer pour tous", async ({ page }) => {
+test("desktop: each widget can be turned off from Réglages, the administrator can hide it for everyone", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?demo=1");
   const hero = page.locator(".dashboard-desktop-details .hero-title");
@@ -24,7 +27,7 @@ test("bureau : chaque widget se coupe depuis Réglages, l'administrateur peut le
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-checked", "false");
   }
-  // Administrateur : les capteurs disparaissent pour tous, l'interrupteur personnel se grise avec la raison.
+  // Administrator: sensors disappear for everyone, the personal switch greys out with the reason.
   const forAll = section.locator(".home-widgets-admin").getByRole("checkbox", { name: "Capteurs du PC" });
   await forAll.click();
   await expect(forAll).not.toBeChecked();
@@ -41,10 +44,10 @@ test("bureau : chaque widget se coupe depuis Réglages, l'administrateur peut le
 });
 
 for (const width of [375, 390]) {
-  test(`téléphone ${width} px : section Système réduite aux contrôles quand les capteurs et la météo sont coupés`, async ({ browser }) => {
+  test(`phone ${width} px: Système section reduced to controls when sensors and weather are off`, async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true, locale: "fr-FR", serviceWorkers: "block" });
     const page = await context.newPage();
-    await page.addInitScript(() => { localStorage.setItem("noyau:lang", "fr"); localStorage.setItem("noyau:demo", "1"); });
+    await seedStorage(page, { demo: true });
     await page.goto("/?demo=1&view=settings&section=accueil");
     for (const name of ["Météo", "Capteurs du PC", "Ressources"]) {
       const toggle = page.getByRole("switch", { name: `Afficher : ${name}` });
@@ -53,7 +56,7 @@ for (const width of [375, 390]) {
     }
     await page.evaluate(() => { history.pushState({}, "", "/?demo=1"); window.dispatchEvent(new PopStateEvent("popstate")); });
     const dashboard = page.locator(".mobile-dashboard");
-    if (!(await dashboard.isVisible())) await page.getByRole("button", { name: "Accueil", exact: true }).first().click();
+    if (!(await dashboard.isVisible())) await page.getByRole("navigation", { name: "Navigation principale" }).getByRole("button", { name: "Accueil", exact: true }).click();
     await expect(dashboard).toBeVisible();
     await expect(dashboard.locator(".mobile-home-system")).toHaveCount(0);
     await expect(dashboard.getByRole("heading", { name: "Machine" })).toBeVisible();

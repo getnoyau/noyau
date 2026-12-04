@@ -5,16 +5,16 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { ProjectScriptsService, canAutoRun } from "../server/project-scripts.js";
-import { normalizeScript, commandHash } from "../server/project-config.js";
-import { pullRepository, AutoPullService } from "../server/auto-pull.js";
+import { ProjectScriptsService, canAutoRun } from "../apps/server/project-scripts.js";
+import { normalizeScript, commandHash } from "../apps/server/project-config.js";
+import { pullRepository, AutoPullService } from "../apps/server/auto-pull.js";
 
 const gitEnv = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, env: gitEnv, stdio: "pipe" }).toString().trim();
 const tmp = async () => fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "noyau-scripts-")));
 const script = (raw, origin = "local") => normalizeScript(raw, 0, origin);
 
-test("script : variables, port, logs et code de sortie", async () => {
+test("script: variables, port, logs and exit code", async () => {
   const dir = await tmp();
   const service = new ProjectScriptsService({ ports: [5490, 5499], isOpen: async () => false });
   const done = await service.runToEnd({ scope: "a", script: script({ name: "Echo", command: 'echo "p={port} b={branch} env=$PORT $GREETING"', previewUrl: "http://localhost:{port}/", env: { GREETING: "salut" } }), cwd: dir, vars: { branch: "agent/x" } });
@@ -29,14 +29,14 @@ test("script : variables, port, logs et code de sortie", async () => {
   await fs.rm(dir, { recursive: true, force: true });
 });
 
-test("approbation : script du fichier refusé sans empreinte, local accepté", () => {
+test("approval: file script refused without fingerprint, local one accepted", () => {
   const fromFile = script({ name: "Setup", command: "npm ci" }, "file");
   assert.equal(canAutoRun(fromFile, {}), false);
   assert.equal(canAutoRun(fromFile, { "script.setup": commandHash("npm ci") }), true);
   assert.equal(canAutoRun(script({ name: "Setup", command: "npm ci" }), {}), true);
 });
 
-test("création du dossier séparé : synchrones dans l'ordre, arrêt au premier échec, non approuvés sautés", async () => {
+test("separate folder creation: synchronous in order, stops at first failure, unapproved skipped", async () => {
   const dir = await tmp();
   const service = new ProjectScriptsService({ isOpen: async () => false });
   const scripts = [
@@ -53,7 +53,7 @@ test("création du dossier séparé : synchrones dans l'ordre, arrêt au premier
   await fs.rm(dir, { recursive: true, force: true });
 });
 
-test("fin de tour : stopOnSettle arrête, runOnSettle ne tourne que dans un dossier séparé", async () => {
+test("end of turn: stopOnSettle stops, runOnSettle only runs in a separate folder", async () => {
   const dir = await tmp();
   const service = new ProjectScriptsService({ isOpen: async () => false });
   const server = script({ name: "Serveur", command: "sleep 30", stopOnSettle: true });
@@ -69,7 +69,7 @@ test("fin de tour : stopOnSettle arrête, runOnSettle ne tourne que dans un doss
   await fs.rm(dir, { recursive: true, force: true });
 });
 
-test("pull automatique : fast-forward seulement quand c'est sans risque", async () => {
+test("automatic pull: fast-forward only when safe", async () => {
   const dir = await tmp();
   const origin = path.join(dir, "origin.git");
   git(dir, "init", "-q", "--bare", "-b", "main", origin);

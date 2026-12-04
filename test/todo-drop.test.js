@@ -1,3 +1,3 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import test from 'node:test';import assert from 'node:assert/strict';import {todoDropChange} from '../shared/todo-drop.js';
+import test from 'node:test';import assert from 'node:assert/strict';import {todoDropChange} from '../packages/shared/todo-drop.js';
 test('task can move across statuses and into or out of subfolders',()=>{const todo={id:'a',status:'todo',folderId:null};assert.deepEqual(todoDropChange(todo,{status:'review'}),{status:'review'});assert.deepEqual(todoDropChange(todo,{status:'done'}),{status:'done'});assert.deepEqual(todoDropChange(todo,{folderId:'v3'}),{folderId:'v3'});assert.deepEqual(todoDropChange({...todo,folderId:'v3'},{folderId:'design'}),{folderId:'design'});assert.equal(todoDropChange({...todo,folderId:'v3'},{folderId:'v3'}),null);});

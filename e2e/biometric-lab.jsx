@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Banc de l'écran de déverrouillage et du réglage biométrique : runtime natif simulé, erreur choisie par ?error=CODE.
+// Bench for the unlock screen and the biometric setting: simulated native runtime, error chosen by ?error=CODE.
 import React from "react";
 import { createRoot } from "react-dom/client";
-import "../src/styles.css";
-import "../src/design/theme-neutral.css";
-import "../src/design/theme-light.css";
-import "../src/design/themes.css";
-import "../src/design/tokens.css";
-import "../src/auth-screens.css";
-import "../src/design/settings.css";
-import "../src/design/touch.css";
-import { BiometricBoundary, BiometricSettings } from "../src/native-biometric.jsx";
+import "../apps/web/src/styles.css";
+import "../apps/web/src/design/theme-neutral.css";
+import "../apps/web/src/design/theme-light.css";
+import "../apps/web/src/design/themes.css";
+import "../apps/web/src/design/tokens.css";
+import "../apps/web/src/auth-screens.css";
+import "../apps/web/src/design/settings.css";
+import "../apps/web/src/design/touch.css";
+import { BiometricBoundary, BiometricSettings } from "../apps/web/src/native-biometric.jsx";
 
 const params = new URLSearchParams(location.search);
 document.documentElement.dataset.theme = params.get("theme") === "light" ? "light" : "noyau";

@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import test from "node:test";
+import { createPlaybooksDemo } from "./playbooks-demo.js";
+
+const appStore = JSON.parse(fs.readFileSync(new URL("../../../../playbooks/app-store.json", import.meta.url), "utf8"));
+
+test("demo playbooks follow the shared plan: quiz trims steps, access and steps move the counter", () => {
+  const route = createPlaybooksDemo({ books: [appStore], now: () => 1_000 });
+  const [card] = route("GET", "/api/playbooks").playbooks;
+  assert.equal(card.id, "app-store");
+  const { run } = route("POST", "/api/projects/atlas/playbooks", { playbookId: "app-store" });
+  assert.equal(route("POST", "/api/projects/atlas/playbooks", { playbookId: "app-store" }).resumed, true);
+  assert.equal(run.quizAt, null);
+  assert.deepEqual(run.prerequisites.filter((item) => item.met).map((item) => item.id), ["app", "legal-pages"]);
+  const free = route("PATCH", `/api/projects/atlas/playbooks/${run.id}`, { settings: { billing: "none" } });
+  assert.ok(free.steps.length < run.steps.length && free.hidden > 0);
+  assert.ok(free.founder.total < run.founder.total);
+  assert.ok(!free.steps.some((step) => step.id === "iap-key"));
+  const before = free.founder.left;
+  const access = route("POST", `/api/projects/atlas/playbooks/${run.id}/access/asc`, { values: { ASC_KEY_ID: "x" } });
+  assert.equal(access.result.ok, true);
+  assert.equal(access.run.founder.left, before - 1);
+  assert.equal(access.run.steps.find((step) => step.id === "asc-key").state, "done");
+  const todo = route("GET", "/api/projects/atlas/todo-founder").items;
+  assert.ok(todo.length > 0 && !todo.some((item) => item.id === "asc"));
+  // Replaying the quiz keeps the progress of steps that come back.
+  const both = route("PATCH", `/api/projects/atlas/playbooks/${run.id}`, { settings: { billing: "store" } });
+  assert.equal(both.steps.find((step) => step.id === "asc-key").state, "done");
+  assert.equal(route("DELETE", `/api/projects/atlas/playbooks/${run.id}`, {}).ok, true);
+  assert.equal(route("GET", "/api/projects/atlas/playbooks").runs.length, 0);
+});
+
+test("demo review queue: edit keeps a revision, comments and decisions leave the founder's list", () => {
+  const route = createPlaybooksDemo({ books: [appStore], now: () => 10_000_000 });
+  const { items } = route("GET", "/api/projects/atlas/reviews");
+  assert.deepEqual(items.map((item) => item.status), ["pending", "pending", "approved"]);
+  assert.equal(route("GET", "/api/projects/atlas/todo-founder").items.filter((item) => item.kind === "review").length, 2);
+  const edited = route("PATCH", "/api/projects/atlas/reviews/rv-demo-news", { text: "Bonjour !" });
+  assert.equal(edited.text, "Bonjour !");
+  assert.equal(edited.revisions.length, 1);
+  assert.equal(route("POST", "/api/projects/atlas/reviews/rv-demo-news/comments", { text: "Ajoute le lien" }).comments.length, 1);
+  assert.throws(() => route("POST", "/api/projects/atlas/reviews/rv-demo-news/comments", { text: " " }), /vide/);
+  assert.equal(route("POST", "/api/projects/atlas/reviews/rv-demo-news/decision", { decision: "approve" }).status, "approved");
+  assert.throws(() => route("POST", "/api/projects/atlas/reviews/rv-demo-news/decision", { decision: "reject" }), /already been decided/);
+  assert.equal(route("GET", "/api/projects/atlas/todo-founder").items.filter((item) => item.kind === "review").length, 1);
+});

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { McpSignInCard } from "../src/mcp-sign-in.jsx";
-import "../src/styles.css";
+import { McpSignInCard } from "../apps/web/src/mcp-sign-in.jsx";
+import "../apps/web/src/styles.css";
 
 window.calls = [];
 async function api(url, options = {}) {

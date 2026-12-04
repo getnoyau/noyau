@@ -11,7 +11,7 @@ Please **do not** open a public issue, discussion or pull request for a vulnerab
 - Preferred: a [private security advisory](https://github.com/getnoyau/noyau/security/advisories/new) on GitHub.
 - Or e-mail **contact@getnoyau.com** (subject: "Security").
 
-Include the affected component (`server/`, `src/`, `bin/`, plugins, mobile or desktop app), the version, and minimal steps or a proof of concept.
+Include the affected component (`apps/server/`, `apps/web/src/`, `apps/server/bin/`, plugins, mobile or desktop app), the version, and minimal steps or a proof of concept.
 
 We acknowledge reports within 48 hours, agree on a fix and a disclosure date with you, and credit you in the advisory unless you prefer otherwise. Please give us a reasonable time to ship a fix before any public disclosure.
 

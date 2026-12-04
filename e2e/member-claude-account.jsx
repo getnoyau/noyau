@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { MemberClaudeAccount } from "../src/claude-sign-in.jsx";
-import "../src/design/settings.css";
-import "../src/design/touch.css";
+import { MemberClaudeAccount } from "../apps/web/src/claude-sign-in.jsx";
+import "../apps/web/src/design/settings.css";
+import "../apps/web/src/design/touch.css";
 
 const state = () => window.fixtureMine || { sandboxed: true, connected: false, agents: [] };
 const api = async () => state();

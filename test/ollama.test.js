@@ -4,34 +4,34 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { OllamaService, DEFAULT_OLLAMA_URL, OLLAMA_SETUP, detectGpu, detectVram, normalizeBaseUrl, pullCommand, suggestModels, validModelName } from "../server/ollama.js";
-import { EngineEnablement } from "../server/engine-enablement.js";
+import { OllamaService, DEFAULT_OLLAMA_URL, OLLAMA_SETUP, detectGpu, detectVram, normalizeBaseUrl, pullCommand, suggestModels, validModelName } from "../apps/server/ollama.js";
+import { EngineEnablement } from "../apps/server/engine-enablement.js";
 import { startFakeOllama } from "../e2e/fake-ollama.mjs";
 
 const tempDir = () => fs.mkdtemp(path.join(os.tmpdir(), "noyau-ollama-"));
 const waitFor = async (check, ms = 3000) => {
   const end = Date.now() + ms;
   while (Date.now() < end) { if (check()) return; await new Promise((resolve) => setTimeout(resolve, 10)); }
-  throw new Error("délai dépassé");
+  throw new Error("timed out");
 };
 
-test("adresse et nom de modèle validés", () => {
+test("address and model name validated", () => {
   assert.equal(normalizeBaseUrl(""), DEFAULT_OLLAMA_URL);
   assert.equal(normalizeBaseUrl("gpu.lan:11434/"), "http://gpu.lan:11434");
   assert.equal(normalizeBaseUrl("https://orch.example/ollama/"), "https://orch.example/ollama");
   assert.throws(() => normalizeBaseUrl("ftp://x"), /http ou https/);
-  assert.throws(() => normalizeBaseUrl("http://u:p@x"), /Clé/);
+  assert.throws(() => normalizeBaseUrl("http://u:p@x"), /Put the key in the Key field/);
   assert.equal(validModelName(" qwen2.5-coder:7b "), "qwen2.5-coder:7b");
   assert.equal(validModelName("hf.co/user/model:Q4_K_M"), "hf.co/user/model:Q4_K_M");
-  for (const bad of ["", "-x", "a b", "a;rm", "../x", "x".repeat(300)]) assert.throws(() => validModelName(bad), /invalide/);
+  for (const bad of ["", "-x", "a b", "a;rm", "../x", "x".repeat(300)]) assert.throws(() => validModelName(bad), /Invalid model name/);
 });
 
-test("commande équivalente, avec OLLAMA_HOST si l'adresse n'est pas locale", () => {
+test("equivalent command, with OLLAMA_HOST if the address is not local", () => {
   assert.equal(pullCommand("qwen2.5-coder:7b", DEFAULT_OLLAMA_URL), "ollama pull qwen2.5-coder:7b");
   assert.equal(pullCommand("m", "http://gpu.lan:11434"), "OLLAMA_HOST=http://gpu.lan:11434 ollama pull m");
 });
 
-test("suggestions selon la VRAM : ce qui tient d'abord, du plus capable au plus léger", () => {
+test("suggestions by VRAM: what fits first, from most capable to lightest", () => {
   const twelve = suggestModels(12, ["qwen2.5-coder:7b"]);
   assert.equal(twelve[0].vram, 12);
   assert.ok(twelve.filter((model) => model.fits).every((model) => model.vram <= 12));
@@ -43,18 +43,20 @@ test("suggestions selon la VRAM : ce qui tient d'abord, du plus capable au plus 
   assert.equal(unknown[0].fits, null);
 });
 
-test("VRAM lue par nvidia-smi, null sans carte", async () => {
+test("VRAM read by nvidia-smi, null without a card", async () => {
   assert.equal(await detectVram(async () => ({ stdout: "12288\n8192\n" })), 12);
-  assert.equal(await detectVram(async () => { throw new Error("ENOENT"); }), null);
+  // No sysfs either: a host with an AMD card would otherwise answer through /sys/class/drm.
+  const none = async () => { throw new Error("ENOENT"); };
+  assert.equal(await detectVram(none, { platform: "linux", readFile: none, readdir: none }), null);
 });
 
-test("modèles installés : taille, famille, quantification, contexte ; clé envoyée", async (t) => {
+test("installed models: size, family, quantization, context; key sent", async (t) => {
   const fake = await startFakeOllama({ key: "secret-k" });
   t.after(fake.close);
   const dir = await tempDir();
   const ollama = await new OllamaService({ file: path.join(dir, "ollama.json"), env: {}, run: async () => { throw new Error("no gpu"); } }).load();
   await ollama.configure({ baseUrl: fake.url });
-  assert.equal((await ollama.status()).reachable, false, "sans clé, refusé");
+  assert.equal((await ollama.status()).reachable, false, "without a key, refused");
   await ollama.configure({ apiKey: "secret-k" });
   assert.deepEqual(ollama.config(), { baseUrl: fake.url, custom: true, hasKey: true });
   assert.equal((await ollama.status()).version, "0.12.0");
@@ -70,7 +72,7 @@ test("modèles installés : taille, famille, quantification, contexte ; clé env
   assert.equal(ollama.config().hasKey, false);
 });
 
-test("request rend la Response brute et transmet le signal", async (t) => {
+test("request returns the raw Response and forwards the signal", async (t) => {
   const fake = await startFakeOllama();
   t.after(fake.close);
   const ollama = new OllamaService({ env: { OLLAMA_HOST: fake.url } });
@@ -82,13 +84,13 @@ test("request rend la Response brute et transmet le signal", async (t) => {
   await assert.rejects(ollama.request("/api/tags", { signal: controller.signal }), /abort/i);
 });
 
-test("téléchargement suivi jusqu'au bout, puis suppression", async (t) => {
+test("download followed to the end, then deletion", async (t) => {
   const fake = await startFakeOllama({ stepMs: 5 });
   t.after(fake.close);
   const ollama = new OllamaService({ env: { OLLAMA_HOST: fake.url } });
   const started = ollama.startPull("qwen2.5-coder:1.5b");
   assert.equal(started.state, "running");
-  assert.equal(started.controller, undefined, "la vue n'expose pas l'état interne");
+  assert.equal(started.controller, undefined, "the view does not expose the internal state");
   await ollama.pulls.get("qwen2.5-coder:1.5b").promise;
   const [done] = ollama.pullsView();
   assert.equal(done.state, "done");
@@ -99,7 +101,7 @@ test("téléchargement suivi jusqu'au bout, puis suppression", async (t) => {
   await assert.rejects(ollama.removeModel("inconnu:1b"), /not found/);
 });
 
-test("téléchargement annulé et erreur d'Ollama remontée", async (t) => {
+test("download canceled and Ollama error surfaced", async (t) => {
   const fake = await startFakeOllama({ stepMs: 50, steps: 100 });
   t.after(fake.close);
   const ollama = new OllamaService({ env: { OLLAMA_HOST: fake.url } });
@@ -108,7 +110,7 @@ test("téléchargement annulé et erreur d'Ollama remontée", async (t) => {
   assert.equal(ollama.cancelPull("gros:70b").state, "running");
   await ollama.pulls.get("gros:70b").promise;
   assert.equal(ollama.pullsView()[0].state, "cancelled");
-  assert.throws(() => ollama.cancelPull("gros:70b"), /Aucun téléchargement/);
+  assert.throws(() => ollama.cancelPull("gros:70b"), /No download in progress/);
   ollama.dismissPull("gros:70b");
   assert.equal(ollama.pullsView().length, 0);
   ollama.startPull("absent:1b");
@@ -122,10 +124,10 @@ test("Ollama injoignable : statut clair", async () => {
   const ollama = new OllamaService({ env: { OLLAMA_HOST: "http://127.0.0.1:9" } });
   const status = await ollama.status();
   assert.equal(status.reachable, false);
-  assert.match(status.error, /injoignable|ne répond pas/);
+  assert.match(status.error, /Ollama unreachable/);
 });
 
-test("config OpenCode : fournisseur Ollama avec les modèles installés", async () => {
+test("OpenCode config: Ollama provider with the installed models", async () => {
   const dir = await tempDir();
   const ollama = new OllamaService({ env: { OLLAMA_HOST: "http://127.0.0.1:11434" } });
   const file = await ollama.writeOpencodeConfig(path.join(dir, "opencode", "ollama.json"), [{ name: "qwen2.5-coder:7b" }]);
@@ -134,7 +136,7 @@ test("config OpenCode : fournisseur Ollama avec les modèles installés", async 
   assert.deepEqual(Object.keys(config.provider.ollama.models), ["qwen2.5-coder:7b"]);
 });
 
-test("moteurs : actifs par défaut s'ils sont détectés, choix de l'admin conservé", async () => {
+test("engines: on by default if detected, admin choice kept", async () => {
   const dir = await tempDir();
   const file = path.join(dir, "engines.json");
   const detected = new Set(["claude", "codex"]);
@@ -149,13 +151,13 @@ test("moteurs : actifs par défaut s'ils sont détectés, choix de l'admin conse
   assert.equal(reloaded.enabled("codex"), false);
   assert.equal(reloaded.enabled("opencode"), true);
   await reloaded.set("codex", null);
-  assert.equal(reloaded.enabled("codex"), true, "null rend le choix automatique");
-  await assert.rejects(reloaded.set("../x", true), /invalide/);
+  assert.equal(reloaded.enabled("codex"), true, "null makes the choice automatic");
+  await assert.rejects(reloaded.set("../x", true), /Invalid engine/);
 });
 
-test("routes Administration > Moteurs : admins seulement, bascule journalisée, clé jamais renvoyée", async (t) => {
+test("Administration > Engines routes: admins only, toggle logged, key never returned", async (t) => {
   const express = (await import("express")).default;
-  const { engineAdminRoutes } = await import("../server/engine-admin-routes.js");
+  const { engineAdminRoutes } = await import("../apps/server/engine-admin-routes.js");
   const fake = await startFakeOllama({ key: "k-secret" });
   t.after(fake.close);
   const dir = await tempDir();
@@ -203,7 +205,7 @@ test("carte graphique : NVIDIA, AMD (rocm-smi puis sysfs), Apple, Intel, aucune"
   assert.deepEqual(await detectGpu({ platform: "linux", ...noFiles, run: fail }), { kind: null, name: null, vramGb: null, unified: false });
 });
 
-test("Ollama absent : raison claire et commandes d'installation par système", async () => {
+test("Ollama missing: clear reason and install commands per system", async () => {
   const missing = new OllamaService({ env: { OLLAMA_HOST: "http://127.0.0.1:9" }, platform: "linux", run: async () => { throw Object.assign(new Error("spawn ollama ENOENT"), { code: "ENOENT" }); } });
   assert.equal((await missing.status()).reason, "unreachable");
   assert.deepEqual(await missing.installation(), { local: true, installed: false, platform: "linux", install: OLLAMA_SETUP.linux.install, start: OLLAMA_SETUP.linux.start, download: "https://ollama.com/download" });
@@ -212,11 +214,11 @@ test("Ollama absent : raison claire et commandes d'installation par système", a
   assert.equal(install.installed, true);
   assert.match(install.start, /brew services start ollama/);
   assert.match(OLLAMA_SETUP.win32.install, /winget/);
-  const remote = new OllamaService({ env: { OLLAMA_HOST: "http://gpu.example.net:11434" }, run: async () => { throw new Error("ne doit pas être appelé"); } });
+  const remote = new OllamaService({ env: { OLLAMA_HOST: "http://gpu.example.net:11434" }, run: async () => { throw new Error("must not be called"); } });
   assert.equal((await remote.installation()).local, false);
 });
 
-test("clé refusée : raison auth", async (t) => {
+test("key refused: auth reason", async (t) => {
   const fake = await startFakeOllama({ key: "bonne" });
   t.after(fake.close);
   const ollama = new OllamaService({ env: { OLLAMA_HOST: fake.url } });
@@ -225,9 +227,9 @@ test("clé refusée : raison auth", async (t) => {
   assert.equal(status.reason, "auth");
 });
 
-test("vue Ollama : mode processeur sans carte, préfixe de commande, installation si injoignable", async (t) => {
+test("Ollama view: CPU mode without a card, command prefix, install if unreachable", async (t) => {
   const express = (await import("express")).default;
-  const { engineAdminRoutes } = await import("../server/engine-admin-routes.js");
+  const { engineAdminRoutes } = await import("../apps/server/engine-admin-routes.js");
   const ollama = new OllamaService({ env: { OLLAMA_HOST: "http://127.0.0.1:9" }, platform: "linux", gpuDetector: async () => ({ kind: "intel", name: null, vramGb: null, unified: false }), run: async () => { throw Object.assign(new Error("absent"), { code: "ENOENT" }); } });
   const app = express();
   app.use(express.json());

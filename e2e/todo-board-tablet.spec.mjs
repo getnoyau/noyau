@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { seedDemo } from "./helpers/storage.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
 
-// Kanban des tâches de la tablette au bureau : colonnes lisibles, « Terminé » ouvert, barre latérale repliable.
+// Task kanban from tablet to desktop: readable columns, "Terminé" open, collapsible sidebar.
 test.use({ serviceWorkers: "block" });
 const CASES = [
   { width: 768, height: 1024, theme: "noyau", lang: "fr" },
@@ -18,18 +20,15 @@ const open = async (browser, { width, height, theme, lang }) => {
   const phone = width < 760;
   const context = await browser.newContext({ viewport: { width, height }, isMobile: phone, hasTouch: width < 1200, locale: lang === "en" ? "en-US" : "fr-FR", serviceWorkers: "block" });
   const page = await context.newPage();
-  await page.addInitScript(({ theme, lang }) => {
-    localStorage.setItem("noyau:lang", lang); localStorage.setItem("noyau:demo", "1");
-    localStorage.setItem("noyau:theme", theme); localStorage.setItem("noyau:demo-theme", theme);
-  }, { theme, lang });
+  await seedDemo(page, { theme, lang });
   await page.goto("/?demo=1&view=todos");
   await page.getByRole("button", { name: /^(All tasks|Toutes les tâches)/ }).first().click();
   await page.locator(".todo-board-card").first().waitFor();
-  await page.waitForTimeout(300);
+  await waitForAnimations(page);
   return { context, page };
 };
 
-// Exception : le renvoi *N garde un dessin de 22 px, sa zone sensible fait 40 px (::before, design/todo-board.css).
+// Exception: the *N reference keeps a 22 px glyph, its hit area is 40 px (::before, design/todo-board.css).
 const IGNORE = [".todo-ref-pill"];
 
 for (const item of CASES) {
@@ -46,7 +45,7 @@ for (const item of CASES) {
       };
     });
     expect(board.collapsed).toBe(0);
-    // Assez large pour qu'un titre de carte tienne en quelques mots par ligne, pas deux.
+    // Wide enough for a card title to fit a few words per line, not two.
     expect(board.text).toBeGreaterThanOrEqual(150);
     if (item.width >= 760) {
       for (const width of board.widths) expect(width).toBeGreaterThanOrEqual(280);
@@ -57,7 +56,7 @@ for (const item of CASES) {
   });
 }
 
-test("barre latérale repliée à 1032 px : le tableau prend la largeur, Menu la rouvre", async ({ browser }) => {
+test("sidebar collapsed at 1032 px: the board takes the width, Menu reopens it", async ({ browser }) => {
   const { context, page } = await open(browser, CASES[1]);
   const before = await page.locator(".todo-board").evaluate((el) => el.clientWidth);
   await page.getByRole("button", { name: "Replier la barre latérale" }).click();
@@ -71,7 +70,7 @@ test("barre latérale repliée à 1032 px : le tableau prend la largeur, Menu la
   await page.locator(".menu-backdrop").click({ position: { x: 900, y: 600 } });
   await expect(page.locator(".ny-sidebar")).toBeHidden();
 
-  // Le repli ne survit pas au rechargement : la barre ne disparaît jamais d'elle-même.
+  // The collapse does not survive a reload: the sidebar never disappears by itself.
   await page.reload();
   await expect(page.locator(".app-shell")).not.toHaveClass(/sidebar-folded/);
   await page.getByRole("button", { name: "Replier la barre latérale" }).click();
@@ -82,14 +81,14 @@ test("barre latérale repliée à 1032 px : le tableau prend la largeur, Menu la
   await context.close();
 });
 
-test("dans une conversation, la barre latérale reste visible même repliée ailleurs", async ({ browser }) => {
+test("in a conversation, the sidebar stays visible even if collapsed elsewhere", async ({ browser }) => {
   const { context, page } = await open(browser, CASES[1]);
   await page.getByRole("button", { name: "Replier la barre latérale" }).click();
   await page.goto("/?demo=1&session=demo-atlas-checkout");
   await expect(page.locator(".app-shell")).not.toHaveClass(/sidebar-folded/);
   await expect(page.locator(".ny-sidebar")).toBeVisible();
   await expect(page.locator(".ny-sidebar-fold")).toHaveCount(0);
-  // Revenir aux tâches retrouve la barre ouverte.
+  // Going back to tasks finds the sidebar open.
   await page.goto("/?demo=1&view=todos");
   await expect(page.locator(".ny-sidebar")).toBeVisible();
   await context.close();

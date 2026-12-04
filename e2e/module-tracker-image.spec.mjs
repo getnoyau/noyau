@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
+import { shotPath } from "./helpers/shots.mjs";
 
 // Image-post ideas tracker: thumbnail on the line, preview and composition in the detail, full-screen viewer.
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
-for (const width of [390, 1280]) test(`suivi : idées de posts image avec aperçu à ${width}px`, async ({ page }) => {
+for (const width of [390, 1280]) test(`tracker: image post ideas with preview at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 900 });
-  await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr"));
+  await seedStorage(page);
   const profile = { id: "owner", name: "Test", theme: "noyau", primary: true, hasPassword: true };
   const project = { id: "project-test", name: "Acme", profileId: "owner", canEdit: true };
   const tracker = { label: "Posts image", itemLabel: "idée de post", titleField: "title", archive: { field: "status", value: "Publié" }, fields: [
@@ -42,7 +44,7 @@ for (const width of [390, 1280]) test(`suivi : idées de posts image avec aperç
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
   });
   await page.goto("/?view=projects");
-  await page.getByRole("button", { name: "Ouvrir Acme" }).click();
+  await page.locator(".pw-card-open", { hasText: "Acme" }).click();
   const workspace = page.locator(".pw-workspace");
   await workspace.getByRole("button", { name: /^Modules/ }).first().click();
   const list = workspace.locator(".module-tracker");
@@ -59,7 +61,7 @@ for (const width of [390, 1280]) test(`suivi : idées de posts image avec aperç
   await expect(detail.locator(".tracker-image-preview img")).toBeVisible();
   expect(uploads).toBe(1);
   await expect(detail.getByRole("textbox", { name: "Composition" })).toBeVisible();
-  await page.screenshot({ path: `.data/e2e-results/tracker-image-${width}.png` });
+  await page.screenshot({ path: shotPath(`tracker-image-${width}.png`) });
   // The rich-text format buttons use a serif face on purpose (B, I, U glyphs); they are styled by rich-script.
   expect(await auditUi(page, { scope: ".module-tracker", ignore: [".rs-tool"] })).toEqual([]);
 });

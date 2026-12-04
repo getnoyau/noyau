@@ -4,10 +4,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { ENGINE_REGISTRY, GENERIC_ENGINES, engineEntry, fillTemplate, genericLaunchArgs, normalizeCustomCommand, parseModelList, publicEngine } from "../server/engine-registry.js";
-import { EngineProviders } from "../server/engine-providers.js";
-import { RESTRICTABLE_ENGINES, normalizeRestrictions } from "../server/agent-restrictions.js";
-import { TmuxController } from "../server/tmux.js";
+import { ENGINE_REGISTRY, GENERIC_ENGINES, engineEntry, fillTemplate, genericLaunchArgs, normalizeCustomCommand, parseModelList, publicEngine } from "../apps/server/engine-registry.js";
+import { EngineProviders } from "../apps/server/engine-providers.js";
+import { RESTRICTABLE_ENGINES, normalizeRestrictions } from "../apps/server/agent-restrictions.js";
+import { TmuxController } from "../apps/server/tmux.js";
 
 test("every generic engine declares binary, launch and honest capabilities", () => {
   assert.deepEqual(GENERIC_ENGINES, ["opencode", "cursor", "grok", "kiro", "gemini", "copilot", "pi", "acp", "custom"]);
@@ -33,7 +33,7 @@ test("templates drop a flag whose value is missing", () => {
 test("launch arguments follow the registry order and capabilities", () => {
   assert.deepEqual(genericLaunchArgs(engineEntry("kiro"), { model: "auto", yolo: true, resume: true, prompt: "salut" }), ["chat", "--model", "auto", "--trust-all-tools", "--resume", "salut"]);
   assert.deepEqual(genericLaunchArgs(engineEntry("gemini"), { yolo: true, prompt: "go" }), ["--yolo", "--prompt-interactive", "go"]);
-  // Pas de mode toutes permissions : rien n'est inventé.
+  // No all-permissions mode: nothing is invented.
   assert.deepEqual(genericLaunchArgs(engineEntry("opencode"), { yolo: true, resume: true, sessionId: "ses_1" }), ["--session", "ses_1"]);
   assert.deepEqual(genericLaunchArgs(engineEntry("grok"), { prompt: "bonjour", resume: true }), []);
   assert.deepEqual(genericLaunchArgs(engineEntry("custom"), { custom: { args: ["--profile", "acp"] }, yolo: true }), ["--profile", "acp"]);
@@ -41,9 +41,9 @@ test("launch arguments follow the registry order and capabilities", () => {
 
 test("custom commands refuse shell syntax", () => {
   assert.deepEqual(normalizeCustomCommand({ command: "dsh", args: "--profile\nwork\n" }), { command: "dsh", args: ["--profile", "work"], label: "dsh" });
-  assert.throws(() => normalizeCustomCommand({ command: "rm -rf /" }), /Exécutable invalide/);
-  assert.throws(() => normalizeCustomCommand({ command: "a;b" }), /Exécutable invalide/);
-  assert.throws(() => normalizeCustomCommand({ command: "ok", args: ["a\nb"] }), /Arguments invalides/);
+  assert.throws(() => normalizeCustomCommand({ command: "rm -rf /" }), /Invalid executable/);
+  assert.throws(() => normalizeCustomCommand({ command: "a;b" }), /Invalid executable/);
+  assert.throws(() => normalizeCustomCommand({ command: "ok", args: ["a\nb"] }), /Invalid arguments/);
 });
 
 test("model lists parse lines, bullets and JSON", () => {
@@ -88,7 +88,7 @@ test("detection skips installer shims and reads the login state passively", asyn
   const env = { PATH: `${shims}:${real}`, GH_TOKEN: "secret-value" };
   const withToken = new EngineProviders({ home, env, fetchLatest: async () => null });
   await withToken.check("copilot");
-  // Le nom de la variable seulement, jamais sa valeur.
+  // The variable name only, never its value.
   assert.equal(withToken.view("copilot").auth.via, "variable GH_TOKEN");
   assert.equal(JSON.stringify(withToken.list()).includes("secret-value"), false);
 });
@@ -107,9 +107,9 @@ test("models needing a login are never listed before it", async () => {
 test("install runs the registry command, never request text", async () => {
   const calls = [];
   const providers = new EngineProviders({ home: os.tmpdir(), env: { PATH: "/nonexistent" }, fetchLatest: async () => null, run: async (file, args) => { calls.push([path.basename(file), ...args]); return { stdout: "", stderr: "" }; } });
-  await assert.rejects(providers.install("opencode"), /binaire introuvable/);
+  await assert.rejects(providers.install("opencode"), /executable was not found on PATH/);
   assert.deepEqual(calls[0], ["npm", "install", "-g", "opencode-ai@latest"]);
-  await assert.rejects(providers.install("custom"), /Moteur inconnu/);
+  await assert.rejects(providers.install("custom"), /Unknown engine/);
 });
 
 test("tmux launches a registry engine with its detected binary, memory prompt and resume", async () => {
@@ -128,8 +128,8 @@ test("tmux launches a registry engine with its detected binary, memory prompt an
   await controller.restartAgent({ id: created.id, assistant: "gemini", model: null, cwd: os.tmpdir(), yolo: false });
   const respawn = commands.find((args) => args[0] === "respawn-pane");
   assert.deepEqual(respawn.slice(respawn.indexOf("/opt/bin/gemini")), ["/opt/bin/gemini", "--resume", "latest"]);
-  await assert.rejects(controller.create({ name: "O", assistant: "opencode", cwd: os.tmpdir() }), /OpenCode n'est pas installé/);
-  // Pas de mode toutes permissions chez OpenCode : l'agent n'est pas marqué yolo.
+  await assert.rejects(controller.create({ name: "O", assistant: "opencode", cwd: os.tmpdir() }), /OpenCode is not installed/);
+  // No all-permissions mode in OpenCode: the agent is not marked yolo.
   controller.engineBinary = () => "/opt/bin/opencode";
   assert.equal((await controller.create({ name: "O", assistant: "opencode", cwd: os.tmpdir(), yolo: true })).yolo, false);
 });
@@ -141,7 +141,7 @@ test("custom command agents keep their command for restarts", async () => {
   const commands = [];
   controller.run = async (args) => { commands.push(args); return { stdout: "" }; };
   controller.acceptTrustPrompt = async () => {};
-  await assert.rejects(controller.create({ name: "C", assistant: "custom", cwd: os.tmpdir() }), /Commande personnalisée requise/);
+  await assert.rejects(controller.create({ name: "C", assistant: "custom", cwd: os.tmpdir() }), /Custom command required/);
   const created = await controller.create({ name: "C", assistant: "custom", cwd: os.tmpdir(), customCommand: { command: "/usr/local/bin/dsh", args: ["--profile", "acp"] }, prompt: "ignored" });
   assert.deepEqual(entries[created.id].customCommand, { command: "/usr/local/bin/dsh", args: ["--profile", "acp"], label: "dsh" });
   commands.length = 0;
@@ -159,10 +159,10 @@ test("curl install scripts are offered only where a POSIX shell exists", async (
   assert.equal(windows.view("kiro").updatable, false);
   await assert.rejects(windows.install("kiro"), /installation manuelle uniquement/);
   assert.equal(windows.view("opencode").installable, true);
-  await assert.rejects(windows.install("opencode"), /binaire introuvable/);
+  await assert.rejects(windows.install("opencode"), /executable was not found on PATH/);
   assert.deepEqual(calls.at(-1), ["npm.cmd", ["install", "-g", "opencode-ai@latest"], true]);
   const linux = new EngineProviders({ home: os.tmpdir(), env: { PATH: "/nonexistent" }, fetchLatest: async () => null, run, platformName: "linux" });
   assert.equal(linux.view("kiro").installable, true);
-  await assert.rejects(linux.install("kiro"), /binaire introuvable/);
+  await assert.rejects(linux.install("kiro"), /executable was not found on PATH/);
   assert.deepEqual(calls.at(-1).slice(0, 2), ["sh", ["-c", "curl -fsSL https://cli.kiro.dev/install | bash"]]);
 });

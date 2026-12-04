@@ -3,9 +3,9 @@ import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 
 // Changing one's own password asks for the current one, right under the new password.
-for (const [label, viewport] of [["bureau", { width: 1280, height: 900 }], ["téléphone", { width: 390, height: 844 }]]) {
+for (const [label, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]]) {
   for (const theme of ["noyau", "light"]) {
-    test(`mot de passe actuel demandé (${label}, ${theme})`, async ({ page }) => {
+    test(`asks for the current password (${label}, ${theme})`, async ({ page }) => {
       await page.setViewportSize(viewport);
       const profile = { id: "owner", name: "Test", theme, primary: true, role: "admin", hasPassword: true };
       await page.route("**/api/**", async (route) => {

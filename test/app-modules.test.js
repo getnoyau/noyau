@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { defaultModules, resolveModules, sanitizeModules } from "../server/app-modules.js";
+import { defaultModules, resolveModules, sanitizeModules } from "../apps/server/app-modules.js";
 
 test("a fresh install shows only the essentials and the env lists adjust them", () => {
   assert.deepEqual(defaultModules("", ""), { projects: true, todos: true, calendar: false, groceries: false, budget: false, notes: true });

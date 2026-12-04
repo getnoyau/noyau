@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Comptes Claude « fournisseur » : Claude Code passe par OpenRouter ou une API compatible Anthropic.
+// La clé part une seule fois vers le serveur ; elle n'est jamais relue ni affichée.
+import React, { useState } from "react";
+import { tr } from "./i18n.js";
+
+const PRESETS = [["openrouter", "OpenRouter"], ["custom", "Compatible API"]];
+
+function RouterFields({ value, onChange, keyRequired }) {
+  const set = (key) => (event) => onChange({ ...value, [key]: event.target.value });
+  return <>
+    <select aria-label={tr("common.provider")} value={value.preset} onChange={set("preset")}>{PRESETS.map(([id, label]) => <option key={id} value={id}>{tr(label)}</option>)}</select>
+    {value.preset === "custom" && <input aria-label={tr("claude.apiAddress")} placeholder="https://… ou http://localhost:3456" value={value.baseUrl} onChange={set("baseUrl")}/>}
+    <input aria-label={tr("claude.apiKey")} type="password" autoComplete="off" placeholder={keyRequired ? tr("claude.apiKey") : tr("claude.newKeyEmptyUnchanged")} value={value.token} onChange={set("token")}/>
+    <input aria-label={tr("claude.modelOptional")} placeholder={tr("claude.modelOptional")} maxLength={120} value={value.model} onChange={set("model")}/>
+  </>;
+}
+
+const empty = { preset: "openrouter", baseUrl: "", token: "", model: "" };
+
+export function AddClaudeRouterAccount({ api, onDone }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [value, setValue] = useState(empty);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  async function submit(event) {
+    event.preventDefault(); setBusy(true); setNote("");
+    try {
+      await api("/api/claude-accounts", { method: "POST", body: JSON.stringify({ name, router: value }) });
+      setName(""); setValue(empty); setOpen(false); onDone?.();
+    } catch (error) { setNote(error.message); } finally { setBusy(false); }
+  }
+  if (!open) return <button type="button" className="ghost" onClick={() => setOpen(true)}>{tr("claude.addOpenrouterCompatibleApi")}</button>;
+  return <form className="engine-row-actions claude-router-form" onSubmit={submit}>
+    <input aria-label={tr("common.claudeAccountName")} placeholder={tr("common.claudeAccountName")} maxLength={60} value={name} onChange={(event) => setName(event.target.value)}/>
+    <RouterFields value={value} onChange={setValue} keyRequired/>
+    <button className="primary" disabled={busy || !name.trim() || !value.token || (value.preset === "custom" && !value.baseUrl.trim())}>{tr("common.add")}</button>
+    <button type="button" className="ghost" disabled={busy} onClick={() => { setOpen(false); setValue(empty); }}>{tr("common.cancel")}</button>
+    <small>{tr("claude.claudeCodeWillSendRequests")}</small>
+    {note && <small role="status">{note}</small>}
+  </form>;
+}
+
+export function ClaudeRouterSummary({ router }) {
+  return <small>{[router.label, router.preset === "custom" ? router.baseUrl : null, router.model || tr("claude.defaultModel")].filter(Boolean).join(" · ")}</small>;
+}
+
+export function EditClaudeRouter({ api, account, onDone, onCancel }) {
+  const [value, setValue] = useState({ preset: account.router.preset, baseUrl: account.router.preset === "custom" ? account.router.baseUrl : "", token: "", model: account.router.model || "" });
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  async function submit(event) {
+    event.preventDefault(); setBusy(true); setNote("");
+    try {
+      await api(`/api/claude-accounts/${encodeURIComponent(account.id)}`, { method: "PATCH", body: JSON.stringify({ router: value }) });
+      onDone?.();
+    } catch (error) { setNote(error.message); } finally { setBusy(false); }
+  }
+  return <form className="engine-row-actions claude-router-form" onSubmit={submit}>
+    <RouterFields value={value} onChange={setValue}/>
+    <button className="primary" disabled={busy}>{tr("common.save")}</button>
+    <button type="button" className="ghost" disabled={busy} onClick={onCancel}>{tr("common.cancel")}</button>
+    {note && <small role="status">{note}</small>}
+  </form>;
+}

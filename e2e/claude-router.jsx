@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { ClaudeAccountsSettings } from "../src/engine-controls.jsx";
-import "../src/styles.css";
+import { ClaudeAccountsSettings } from "../apps/web/src/engine-controls.jsx";
+import "../apps/web/src/styles.css";
 
 const accounts = [{ id: "claude-aaaaaaaaaaaaaaaaaaaaaaaa", name: "Perso", connected: true, loginCommand: "CLAUDE_CONFIG_DIR=… claude" }];
 window.calls = [];

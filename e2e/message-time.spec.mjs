@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { shotPath } from "./helpers/shots.mjs";
 
 test.use({ locale: "en-US" });
 
@@ -22,5 +23,5 @@ test("thread timestamps stay short in English, full date on hover", async ({ pag
   expect(texts[1]).toMatch(/^[A-Z][a-z]{2} 9:05\sAM$/);
   expect(texts[2]).toMatch(/^9:05\sAM$/);
   await expect(times.last()).toHaveAttribute("title", /at 9:05\sAM/);
-  await page.screenshot({ path: ".data/e2e-results/thread-times-en.png" });
+  await page.screenshot({ path: shotPath("thread-times-en.png") });
 });

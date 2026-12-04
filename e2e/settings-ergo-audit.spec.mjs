@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { waitForAnimations } from "./helpers/settle.mjs";
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 import { startIsolatedNoyau } from "./isolated-noyau.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
 
 // Settings and Administration ergonomics audit: every section, desktop and phone, dark and light, FR and EN.
 test.use({ serviceWorkers: "block" });
@@ -38,7 +40,7 @@ for (const item of CASES) {
       await page.goto(`/?demo=1&view=settings&section=${id}`);
       await expect(page.locator(phone(item.width) ? ".ny-m-settings-page" : `#reglages-${id}`)).toBeVisible({ timeout: 15_000 });
       await expect(page.locator(`${scopeOf(item.width, id)} .nysk`)).toHaveCount(0, { timeout: 8000 });
-      await page.waitForTimeout(250);
+      await waitForAnimations(page);
       const issues = await auditUi(page, { scope: scopeOf(item.width, id), touchMin: phone(item.width) ? 40 : 36, ignore: IGNORE });
       report.push(...issues.map((line) => `${id} · ${line}`));
     }
@@ -95,7 +97,7 @@ for (const width of [1280, 390]) {
 
 test("agent behaviour: rows hold their place while loading and say when a setting failed to load", async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "en-US", serviceWorkers: "block" });
-  await context.addInitScript(() => localStorage.setItem("noyau:lang", "en"));
+  await seedStorage(context, { lang: "en" });
   const page = await context.newPage();
   const profile = { id: "owner", name: "Test", theme: "light", primary: true, hasPassword: true };
   let release;
@@ -149,7 +151,7 @@ test.describe("real server", () => {
         const scope = phone(item.width) ? ".ny-m-settings-page" : `#reglages-${id}`;
         await expect(page.locator(scope)).toBeVisible({ timeout: 30_000 });
         await expect(page.locator(`${scope} .nysk`)).toHaveCount(0, { timeout: 15_000 });
-        await page.waitForTimeout(300);
+        await waitForAnimations(page);
         if (id === "comptes") await expect(page.locator(scope)).toContainText("Maximilienne-Alexandra");
         const issues = await auditUi(page, { scope, touchMin: phone(item.width) ? 40 : 36, ignore: IGNORE });
         report.push(...issues.map((line) => `${id} · ${line}`));
@@ -163,7 +165,7 @@ test.describe("real server", () => {
   test("security: the failures filter is a switch and attempts are translated", async ({ browser }) => {
     const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
     await noyau.login(context);
-    await context.addInitScript(() => localStorage.setItem("noyau:lang", "en"));
+    await seedStorage(context, { lang: "en" });
     const page = await context.newPage();
     // One refused sign-in, so the list is not empty.
     await page.goto(`${noyau.url}/version.json`);
@@ -178,3 +180,29 @@ test.describe("real server", () => {
     await context.close();
   });
 });
+
+for (const width of [1280, 390]) {
+  test(`accounts and engines ${width} px: short help, details behind an on-screen tip`, async ({ browser }) => {
+    const { context, page } = await demoPage(browser, { width, theme: "light", lang: "en" });
+    await page.goto("/?demo=1&view=settings&section=moteurs");
+    const card = page.locator("#abonnements");
+    await expect(card.getByText("Switch at the quota limit")).toBeVisible({ timeout: 15_000 });
+    await expect(card.getByText("To another available account or engine.")).toBeVisible();
+    await expect(card.getByRole("radio")).toHaveCount(3);
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+    await card.getByRole("button", { name: "Details" }).first().click();
+    const tip = page.getByRole("tooltip");
+    await expect(tip).toContainText("never switches to an account or engine");
+    await expect(tip).toBeVisible();
+    const box = await tip.boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    await page.keyboard.press("Escape");
+    await expect(tip).toHaveCount(0);
+    await card.getByRole("button", { name: "Terms of use" }).click();
+    await expect(page.getByRole("tooltip")).toContainText("Anthropic");
+    await card.getByText("To another available account or engine.").click();
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+    await context.close();
+  });
+}

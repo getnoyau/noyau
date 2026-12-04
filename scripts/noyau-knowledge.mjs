@@ -5,7 +5,7 @@ process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
 // Goes through the API with the agent's own token: it sees only the modules its account reaches, sandboxed or not.
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { agentContext } from "../server/agent-context.js";
+import { agentContext } from "../apps/server/agent-context.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dataDir = process.env.NOYAU_DATA_DIR || path.join(root, ".data");
@@ -18,12 +18,12 @@ const print = (value) => process.stdout.write(`${JSON.stringify(value, null, 2)}
 
 try {
   const { token } = await agentContext({ dataDir });
-  if (!token) throw new Error("Jeton Noyau absent (NOYAU_AGENT_TOKEN).");
+  if (!token) throw new Error("Noyau token missing (NOYAU_AGENT_TOKEN).");
   const get = async (pathname, query = {}) => {
     const search = new URLSearchParams(Object.entries(query).filter(([, value]) => value)).toString();
     const response = await fetch(`${apiUrl}${pathname}${search ? `?${search}` : ""}`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(60_000) });
     const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(payload.error || `Noyau : erreur ${response.status}`);
+    if (!response.ok) throw new Error(payload.error || `Noyau: error ${response.status}`);
     return payload;
   };
   const [{ modules = [] }, { projects = [] }] = await Promise.all([get("/api/modules"), get("/api/projects")]);
@@ -39,7 +39,7 @@ try {
   const offset = provider === "all" && !["drive", "notion", "all"].includes(args[1]) ? 1 : 2;
   const selected = () => (provider === "all" ? installed : byKind(provider));
 
-  if (!installed.length) throw new Error("Aucune source de connaissances installée (module Google Drive ou Notion).");
+  if (!installed.length) throw new Error("No knowledge source installed (Google Drive or Notion module).");
   if (command === "status") {
     print(selected().map((module) => ({ ...label(module), ...module.knowledge.status })));
   } else if (command === "list") {
@@ -56,10 +56,10 @@ try {
     print(results);
   } else if (command === "read") {
     const module = byKind(provider === "notion" ? "notion" : "drive")[0];
-    if (!module) throw new Error("Module demandé absent.");
+    if (!module) throw new Error("The requested module is not installed.");
     print(await knowledge(module, "/content", { itemId: args[offset], kind: args[offset + 1] || (provider === "notion" ? "page" : "document") }));
   } else {
-    throw new Error("Commande: [--project NOM] status | list [drive|notion] | search [drive|notion|all] MOTS | read drive ID TYPE | read notion ID");
+    throw new Error("Usage: [--project NAME] status | list [drive|notion] | search [drive|notion|all] KEYWORDS | read drive ID TYPE | read notion ID");
   }
 } catch (error) {
   process.stderr.write(`${error.message}\n`);

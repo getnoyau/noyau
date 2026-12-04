@@ -1,38 +1,48 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Liste les textes tr("..."), trKey("...") et trCount(n, "...", "...") sans traduction en anglais, espagnol ou allemand,
-// puis les écarts entre les tables (clé absente ou en trop, placeholder inventé) : node scripts/i18n-check.mjs
+// Checks the keyed translations: node scripts/i18n-check.mjs
+// en.json is the reference; fr, es and de carry exactly its keys, with no invented placeholder,
+// and every literal key passed to tr(), trKey(), trCount() or trPlural() in apps/web/src/ and packages/shared/ exists.
 import fs from "node:fs";
 import path from "node:path";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
-const LANGS = ["en", "es", "de"];
-const tables = Object.fromEntries(LANGS.map((lang) => [lang, JSON.parse(fs.readFileSync(path.join(root, `src/locales/${lang}.json`), "utf8"))]));
+const LANGS = ["fr", "es", "de"];
+const read = (name) => JSON.parse(fs.readFileSync(path.join(root, `apps/web/src/locales/${name}.json`), "utf8"));
+const en = read("en");
+const tables = Object.fromEntries(LANGS.map((lang) => [lang, read(lang)]));
 const problems = new Set();
-const check = (file, key) => {
-  const absent = LANGS.filter((lang) => !(key in tables[lang]));
-  if (absent.length) problems.add(`${file}: ${key} [${absent.join(", ")}]`);
-};
-// Tous les sous-dossiers de src (shell, guide, threads…), sauf les traductions et les tests.
-// shared/ aussi : certains modules (git-feedback) y sont traduits par le client.
-const files = ["src", "shared"].flatMap((dir) => fs.readdirSync(path.join(root, dir), { recursive: true })
+const KEY = /^[a-z][a-zA-Z0-9]*(?:\.[a-zA-Z0-9]+)+$/;
+const placeholders = (text) => new Set(text.match(/\{\w+\}/g) || []);
+
+for (const [key, value] of Object.entries(en)) {
+  if (!KEY.test(key)) problems.add(`en.json: ${key} is not a namespaced key`);
+  if (typeof value !== "string" || !value) problems.add(`en.json: ${key} has no text`);
+}
+for (const lang of LANGS) {
+  for (const [key, value] of Object.entries(tables[lang])) {
+    if (!Object.hasOwn(en, key)) { problems.add(`${lang}.json: ${key} missing from en.json`); continue; }
+    if (typeof value !== "string" || !value) { problems.add(`${lang}.json: ${key} has no text`); continue; }
+    const known = placeholders(en[key]);
+    for (const placeholder of placeholders(value)) if (!known.has(placeholder)) problems.add(`${lang}.json: ${key} invents ${placeholder}`);
+  }
+  for (const key of Object.keys(en)) if (!Object.hasOwn(tables[lang], key)) problems.add(`${lang}.json: ${key} missing`);
+}
+
+const QUOTED = String.raw`"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'`;
+const SINGLE = new RegExp(String.raw`\b(?:tr|trKey)\(\s*(${QUOTED})`, "g");
+const PAIR = new RegExp(String.raw`\btr(?:Count|Plural)\((?:[^"'()]|\((?:[^()]|\([^()]*\))*\))*?,\s*(${QUOTED})\s*,\s*(${QUOTED})`, "g");
+const unquote = (raw) => JSON.parse(raw[0] === '"' ? raw : `"${raw.slice(1, -1).replace(/\\'/g, "'").replace(/"/g, '\\"')}"`);
+const files = ["apps/web/src", "packages/shared"].flatMap((dir) => fs.readdirSync(path.join(root, dir), { recursive: true })
   .filter((file) => /\.(jsx?|mjs)$/.test(file) && !/\.test\./.test(file) && !file.startsWith("locales")).map((file) => path.join(dir, file)));
 for (const file of files) {
   const source = fs.readFileSync(path.join(root, file), "utf8");
-  for (const match of source.matchAll(/\b(?:tr|trKey)\(("(?:[^"\\]|\\.)*")/g)) check(file, JSON.parse(match[1]));
-  // trCount(n, "singulier", "pluriel", …) et trPlural : les deux formes.
-  const quoted = '"(?:[^"\\\\]|\\\\.)*"';
-  for (const match of source.matchAll(new RegExp(`\\btr(?:Count|Plural)\\((?:[^"()]|\\([^()]*\\))*?,\\s*(${quoted})\\s*,\\s*(${quoted})`, "g"))) {
-    for (const raw of [match[1], match[2]]) check(file, JSON.parse(raw));
+  const keys = [...source.matchAll(SINGLE)].map((match) => match[1]).concat([...source.matchAll(PAIR)].flatMap((match) => [match[1], match[2]]));
+  for (const raw of keys) {
+    const key = unquote(raw);
+    if (!Object.hasOwn(en, key)) problems.add(`${file}: ${key} missing from en.json`);
   }
 }
-// L'anglais sert de référence : espagnol et allemand ont exactement ses clés, et aucune traduction n'invente de placeholder.
-for (const lang of LANGS) {
-  for (const [key, value] of Object.entries(tables[lang])) {
-    if (typeof value !== "string") problems.add(`${lang}.json: ${key} n'est pas un texte`);
-    else for (const placeholder of value.match(/\{\d+\}/g) || []) if (!key.includes(placeholder)) problems.add(`${lang}.json: ${key} invente ${placeholder}`);
-    if (lang !== "en" && !(key in tables.en)) problems.add(`${lang}.json: ${key} absent de en.json`);
-  }
-  if (lang !== "en") for (const key of Object.keys(tables.en)) if (!(key in tables[lang])) problems.add(`${lang}.json: ${key} manquant`);
-}
+if (fs.existsSync(path.join(root, "apps/web/src/locales/legacy-french.json"))) problems.add("apps/web/src/locales/legacy-french.json must not come back: send keys instead");
+
 for (const line of problems) console.log(line);
 process.exitCode = problems.size ? 1 : 0;

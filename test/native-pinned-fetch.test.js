@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { pinnedRead } from "../src/native-pinned-fetch.js";
+import { pinnedRead } from "../apps/web/src/native-pinned-fetch.js";
 const origin = "https://home.example:4242";
 test("iOS first-party GET uses native HTTP and preserves JSON and 401 status", async () => {
   const response = await pinnedRead(origin + "/api/auth/session", {}, { origin, originalFetch: () => { throw Error("proxy used"); }, request: async (input) => { assert.equal(input.method, "GET"); return { status: 401, headers: { "content-type": "application/json" }, data: { authenticated: false } }; } });
@@ -38,12 +38,12 @@ test("iOS first-party POST routes through native HTTP with JSON body and Bearer 
   assert.deepEqual(await response.json(), { ticket: "t1" });
 });
 test("mobile app never renders blank black screen on root crash or pending setup", async () => {
-  const main = await fs.readFile(path.resolve("src/main.jsx"), "utf8");
+  const main = await fs.readFile(path.resolve("apps/web/src/main.jsx"), "utf8");
   assert.match(main, /<RootBoundary><BiometricBoundary><App \/><\/BiometricBoundary><\/RootBoundary>/);
-  assert.match(main, /setupCompleted !== null \? .* : .*<LazyViewLoading \/>/);
-  const appStart = main.indexOf("function App()");
-  const firstEarlyReturn = main.indexOf("if (isNative && (nativeSetupOpen || !nativeSetupSkipped))", appStart);
-  const appEnd = main.indexOf("class RootBoundary", firstEarlyReturn);
-  const afterEarlyReturn = main.slice(firstEarlyReturn, appEnd);
+  const app = await fs.readFile(path.resolve("apps/web/src/app/app.jsx"), "utf8");
+  assert.match(app, /setupCompleted !== null \? .* : .*<LazyViewLoading \/>/);
+  const appStart = app.indexOf("function App()");
+  const firstEarlyReturn = app.indexOf("if (isNative && (nativeSetupOpen || !nativeSetupSkipped))", appStart);
+  const afterEarlyReturn = app.slice(firstEarlyReturn);
   assert.equal(/\buse(?:Effect|State|Ref|Memo|Callback|LayoutEffect|Context|Id)\s*\(/.test(afterEarlyReturn), false, "No React hook may run after App() early returns (React #310)");
 });

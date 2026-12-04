@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { shotPath } from "./helpers/shots.mjs";
 
 // Project screen on phone: one compact header row with a "•••" menu, tabs never cut mid-word,
 // team members laid out like other agents, tight decision cards, aligned chat composer.
@@ -41,7 +42,7 @@ for (const [device, viewport] of sizes) {
     test(`project header and tabs (${device}, ${theme})`, async ({ page }) => {
       await openProject(page, viewport, theme, "Atlas");
       const head = page.locator(".pw-head");
-      await page.screenshot({ path: `${shots}/project-head-${device}-${theme}.png` });
+      await page.screenshot({ path: shotPath(`project-head-${device}-${theme}.png`, shots) });
       expect(await auditUi(page, { scope: ".pw-head" })).toEqual([]);
       expect(await auditUi(page, { scope: ".pw-tabs" })).toEqual([]);
 
@@ -60,7 +61,7 @@ for (const [device, viewport] of sizes) {
       expect(menuBox.x).toBeGreaterThanOrEqual(0);
       expect(menuBox.x + menuBox.width).toBeLessThanOrEqual(viewport.width);
       expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(viewport.height);
-      await page.screenshot({ path: `${shots}/project-head-menu-${device}-${theme}.png` });
+      await page.screenshot({ path: shotPath(`project-head-menu-${device}-${theme}.png`, shots) });
       expect(await auditUi(page, { scope: ".ny-tmenu" })).toEqual([]);
       await page.keyboard.press("Escape");
       await expect(menu).toHaveCount(0);
@@ -71,7 +72,7 @@ for (const [device, viewport] of sizes) {
       // Team members use the same compact row as the other agents.
       const heights = await page.locator(".project-agents button").evaluateAll((list) => list.map((item) => Math.round(item.getBoundingClientRect().height)));
       expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(2);
-      await page.screenshot({ path: `${shots}/project-agents-${device}-${theme}.png`, fullPage: true });
+      await page.screenshot({ path: shotPath(`project-agents-${device}-${theme}.png`, shots), fullPage: true });
       expect(await auditUi(page, { scope: ".project-agents" })).toEqual([]);
     });
   }
@@ -89,7 +90,7 @@ for (const [device, viewport] of sizes) {
       // Meta line starts on the card's 12 px inner padding, not lower (desktop panel is zoomed 1.14).
       const gap = await page.locator(".tracking-waiting-item").first().evaluate((card) => Math.round(card.querySelector(".tracking-waiting-board").getBoundingClientRect().top - card.getBoundingClientRect().top));
       expect(gap).toBeLessThanOrEqual(device === "phone" ? 13 : 15);
-      await page.screenshot({ path: `${shots}/project-planning-${device}-${theme}.png` });
+      await page.screenshot({ path: shotPath(`project-planning-${device}-${theme}.png`, shots) });
       expect(await auditUi(page, { scope: ".tracking-waiting" })).toEqual([]);
 
       await tab(page, "Discussion").click();
@@ -99,7 +100,7 @@ for (const [device, viewport] of sizes) {
       const send = await page.locator(".project-chat-compose button[type=submit]").boundingBox();
       expect(Math.abs(field.height - send.height)).toBeLessThanOrEqual(1);
       expect(Math.abs(field.y + field.height - (send.y + send.height))).toBeLessThanOrEqual(1);
-      await page.screenshot({ path: `${shots}/project-chat-${device}-${theme}.png` });
+      await page.screenshot({ path: shotPath(`project-chat-${device}-${theme}.png`, shots) });
       expect(await auditUi(page, { scope: ".project-chat-compose" })).toEqual([]);
     });
   }

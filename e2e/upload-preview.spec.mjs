@@ -6,7 +6,7 @@ import { auditUi } from "./ui-audit.mjs";
 
 test.describe.configure({ timeout: 180_000 });
 
-test("serveur : un envoi se relit en aperçu, sans sortir du dossier du profil", async ({ browser }) => {
+test("server: an upload is read back as a preview, without leaving the profile folder", async ({ browser }) => {
   const noyau = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nexec cat\n" });
   try {
     const context = await browser.newContext({ ignoreHTTPSErrors: true });
@@ -31,13 +31,13 @@ test("serveur : un envoi se relit en aperçu, sans sortir du dossier du profil",
 });
 
 for (const theme of ["noyau", "light"]) {
-  test(`conversation : cliquer la pièce jointe envoyée ouvre l’aperçu, ${theme}`, async ({ page }) => {
+  test(`conversation: clicking the sent attachment opens the preview, ${theme}`, async ({ page }) => {
     await page.addInitScript((value) => {
       localStorage.setItem("noyau:profile", "alice"); localStorage.setItem("noyau:theme", value);
       window.fixtureMessages = [{ direction: "in", kind: "founder", text: "Regarde ça\nFichier joint : /home/u/.data/uploads/profiles/alice/noyau-agent-m1a2b3c4-d5e6-mx2anitu-e2e364-photo.png", at: Date.now() }];
     }, theme);
     await page.goto("/e2e/agent-conversation.html");
-    await page.addStyleTag({ path: "src/styles.css" });
+    await page.addStyleTag({ path: "apps/web/src/styles.css" });
     const chip = page.locator(".agent-chat-sent-file button", { hasText: "photo.png" });
     await expect(chip).toBeVisible();
     expect(await auditUi(page, { scope: ".agent-chat-sent-files" })).toEqual([]);

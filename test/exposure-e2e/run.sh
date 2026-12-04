@@ -42,7 +42,7 @@ cat "$WORK/caddy-root.crt" "$WORK/caddy-broken-root.crt" > "$WORK/roots.crt"
 docker exec -i "$APP" sh -c 'cat > /tmp/caddy-roots.crt' < "$WORK/roots.crt"
 for _ in $(seq 1 60); do docker exec "$APP" curl -fsS -o /dev/null http://127.0.0.1:4242/api/exposure/probe 2>/dev/null && break; sleep 1; done
 
-check() { docker exec -e NODE_EXTRA_CA_CERTS=/tmp/caddy-roots.crt "$APP" node /app/bin/noyau.mjs expose check "$@" --data /data; }
+check() { docker exec -e NODE_EXTRA_CA_CERTS=/tmp/caddy-roots.crt "$APP" node /app/apps/server/bin/noyau.mjs expose check "$@" --data /data; }
 
 echo "=== Proxy correct : https://noyau.test ==="
 set +e

@@ -104,7 +104,9 @@ test("text being typed holds the reload until it is cleared", async ({ browser }
     });
     await context.setOffline(false);
     // Two version checks (every 10 s) with the server reachable: still the same page, the draft is intact.
-    await page.waitForTimeout(22_000);
+    // Cover two scheduled version checks while online.
+    const VERSION_CHECK_WINDOW_MS = 22_000;
+    await page.waitForTimeout(VERSION_CHECK_WINDOW_MS);
     expect(await runningEntry(page)).toBe(STALE_ENTRY);
     await expect(page.locator("#e2e-draft")).toHaveValue("liste en cours");
     await page.locator("#e2e-draft").evaluate((node) => node.remove());

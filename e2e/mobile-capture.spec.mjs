@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { waitForAnimations } from "./helpers/settle.mjs";
 import { test, expect } from "@playwright/test";
+import { seedStorage } from "./helpers/storage.mjs";
 
-// Captures téléphone (390 px) en mode démonstration : MOBILE_CAPTURE=<dossier> MOBILE_CAPTURE_TAG=avant npx playwright test mobile-capture
+// Phone captures (390 px) in demo mode: MOBILE_CAPTURE=<folder> MOBILE_CAPTURE_TAG=before npx playwright test mobile-capture
 const dir = process.env.MOBILE_CAPTURE;
 const tag = process.env.MOBILE_CAPTURE_TAG || "capture";
 const themes = (process.env.MOBILE_CAPTURE_THEMES || "noyau,light").split(",");
@@ -12,10 +14,13 @@ test.setTimeout(90000);
 
 for (const width of widths) for (const lang of langs) test.describe(`${width} ${lang}`, () => {
 test.use({ serviceWorkers: "block", locale: lang === "en" ? "en-US" : "fr-FR", viewport: { width, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
-for (const theme of themes) test(`téléphone ${width} ${lang} ${theme}`, async ({ page }) => {
-  await page.addInitScript((value) => { localStorage.setItem("noyau:theme", value); localStorage.setItem("noyau:demo", "1"); }, theme);
+for (const theme of themes) test(`phone ${width} ${lang} ${theme}`, async ({ page }) => {
+  await seedStorage(page, { lang: null, theme, demo: true });
   const suffix = lang === "fr" ? "" : `-${lang}`;
-  const shot = async (name) => { await page.waitForTimeout(450); await page.screenshot({ path: `${dir}/${tag}-${width}${suffix}-${theme}-${name}.png` }); };
+  const shot = async (name) => {
+    await waitForAnimations(page);
+    await page.screenshot({ path: `${dir}/${tag}-${width}${suffix}-${theme}-${name}.png` });
+  };
   await page.goto(`/?demo=1&theme=${theme}`);
   await expect(page.locator(".content")).toBeVisible();
   await shot("1-accueil");
@@ -35,8 +40,8 @@ for (const theme of themes) test(`téléphone ${width} ${lang} ${theme}`, async 
   await page.getByRole("button", { name: /^(Fils|Agents|Threads)( ·.*)?$/ }).first().click();
   await shot("7-liste-fils");
   await page.goto(`/?demo=1&theme=${theme}`);
-  await page.getByRole("button", { name: /^(Plus|More)$/ }).first().click();
-  await shot("8-plus");
+  await page.locator('.ny-dock [data-tab="space"]').click();
+  await shot("8-espace");
   await page.goto(`/?demo=1&session=demo-atlas-checkout&theme=${theme}`);
   const more = page.getByRole("button", { name: /^(Actions du fil|Thread actions)$/ });
   if (await more.isVisible().catch(() => false)) { await more.click(); await shot("9-fil-actions"); await page.keyboard.press("Escape").catch(() => {}); }

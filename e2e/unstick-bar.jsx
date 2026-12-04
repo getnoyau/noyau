@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { UnstickBar } from "../src/unstick-bar.jsx";
-import "../src/styles.css";
-import "../src/agent-conversation.css";
+import { UnstickBar } from "../apps/web/src/unstick-bar.jsx";
+import "../apps/web/src/styles.css";
+import "../apps/web/src/agent-conversation.css";
 
 if (new URLSearchParams(location.search).get("theme") === "light") { document.documentElement.dataset.theme = "light"; document.body.style.background = "#f7f8f6"; document.body.style.color = "#1d2420"; }
 window.unstuck = [];
 window.autos = [];
-window.autoMode = "none"; // none : pas de reprise auto possible ; enter-ok : Entrée suffit ; enter : Entrée sans effet ; silent : pas de réponse
+window.autoMode = "none"; // none: no auto resume possible; enter-ok: Enter is enough; enter: Enter has no effect; silent: no answer
 window.everShown = false;
 new MutationObserver(() => { if (document.querySelector(".agent-chat-unstick")) window.everShown = true; }).observe(document.body, { childList: true, subtree: true });
 function Harness() {

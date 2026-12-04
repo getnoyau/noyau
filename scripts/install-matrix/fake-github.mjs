@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Faux GitHub pour le banc d'installation : sert le dépôt d'essai sous les vrais noms (github.com, raw.githubusercontent.com,
-// codeload.github.com, api.github.com) en HTTPS avec une autorité locale, pour rejouer les commandes publiques à l'identique.
-// Tout autre chemin (nvm, autres dépôts) est relayé vers le vrai GitHub, résolu par un DNS public.
-// Usage : node fake-github.mjs <dossier contenant noyau.git> <cert.pem> <key.pem>   (variable REPO, défaut getnoyau/noyau)
+// Fake GitHub for the install bench: serves the test repo under the real names (github.com, raw.githubusercontent.com,
+// codeload.github.com, api.github.com) over HTTPS with a local authority, to replay the public commands identically.
+// Any other path (nvm, other repos) is relayed to the real GitHub, resolved through a public DNS.
+// Usage: node fake-github.mjs <folder containing noyau.git> <cert.pem> <key.pem>   (REPO variable, default getnoyau/noyau)
 import { execFile, spawn } from "node:child_process";
 import dns from "node:dns";
 import fs from "node:fs";
@@ -72,7 +72,7 @@ async function handle(request, response) {
     if (host === "raw.githubusercontent.com" && url.pathname.startsWith(`${own}/`)) {
       const [ref, ...file] = url.pathname.slice(own.length + 1).split("/");
       const body = await git(["show", `${ref}:${file.join("/")}`], "buffer").catch(() => null);
-      log(body ? "dépôt" : "404");
+      log(body ? "repo" : "404");
       return body ? send(response, 200, body, "text/plain; charset=utf-8") : send(response, 404, "404: Not Found", "text/plain");
     }
     if (host === "github.com" && (url.pathname === own || url.pathname.startsWith(`${own}/`) || url.pathname.startsWith(`${own}.git`))) {
@@ -107,5 +107,5 @@ async function handle(request, response) {
   }
 }
 
-https.createServer({ cert: fs.readFileSync(certFile), key: fs.readFileSync(keyFile) }, handle).listen(443, () => console.log(`faux GitHub : ${GIT_DIR} (${REPO}) sur 443`));
+https.createServer({ cert: fs.readFileSync(certFile), key: fs.readFileSync(keyFile) }, handle).listen(443, () => console.log(`fake GitHub: ${GIT_DIR} (${REPO}) sur 443`));
 http.createServer(handle).listen(80);

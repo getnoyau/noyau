@@ -4,10 +4,10 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import express from "express";
-import { PasskeyService, passkeyManageRoutes, passkeySessionRoutes } from "../server/passkey-auth.js";
-import { createLoginThrottle, createSessionToken, verifySessionToken } from "../server/security.js";
+import { PasskeyService, passkeyManageRoutes, passkeySessionRoutes } from "../apps/server/passkey-auth.js";
+import { createLoginThrottle, createSessionToken, verifySessionToken } from "../apps/server/security.js";
 
-// Vraie vérification WebAuthn : les routes clés d'accès partent vers un serveur réel, l'authentificateur est celui de Chromium (CDP).
+// Real WebAuthn verification: the passkey routes go to a real server, the authenticator is Chromium's (CDP).
 const port = Number(process.env.PW_PORT) || 4178;
 const origin = `http://localhost:${port}`;
 const SECRET = "e2e-passkey-secret";
@@ -74,7 +74,7 @@ test("passkey: offer after password login, one-gesture login, revoked key refuse
     const { credentials } = await cdp.send("WebAuthn.getCredentials", { authenticatorId });
     expect(credentials).toHaveLength(1); expect(credentials[0].isResidentCredential).toBe(true);
 
-    // Retour sur l'écran de connexion : un seul geste, sans mot de passe.
+    // Back on the login screen: a single gesture, no password.
     session = null; await page.context().clearCookies(); await page.reload();
     const passkeyButton = page.getByRole("button", { name: "Se connecter avec Touch ID" });
     await expect(passkeyButton).toBeVisible(); await passkeyButton.click();
@@ -85,7 +85,7 @@ test("passkey: offer after password login, one-gesture login, revoked key refuse
     expect(verifySessionToken(token, SECRET).passkeyId).toBe(key.id);
     expect(backend.service.list("atlas")[0].lastUsedAt).toBeTruthy();
 
-    // Clé révoquée : le geste est refusé, le mot de passe reste possible.
+    // Revoked key: the gesture is refused, the password remains possible.
     await backend.service.revoke("atlas", key.id);
     session = null; await page.context().clearCookies(); await page.reload();
     await page.getByRole("button", { name: "Se connecter avec Touch ID" }).click();

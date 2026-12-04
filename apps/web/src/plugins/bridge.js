@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { NETWORK_PREFIX, TEXT_FILE_TYPES } from "../../../../packages/shared/plugin-manifest.js";
+
+// Checks behind the postMessage bridge of plugin frame pages (plugin-views.jsx). Kept free of React so tests can load it.
+import { trEnglish as plain } from "../i18n.js";
+
+// Core views a frame page may open (noyau:navigate); a plugin may also open its own views.
+export const NAVIGABLE = ["dashboard", "projects", "todos", "notes", "settings"];
+
+export const CORE_CALLS = {
+  "todos.list": "todos:read",
+  "todos.create": "todos:write",
+  "todos.update": "todos:write",
+  "projects.list": "projects:read",
+};
+
+const TODO_FIELDS = ["text", "status", "dueDate", "completed", "priority", "folderId", "projectId", "assignee"];
+const pick = (input, keys) => Object.fromEntries(keys.filter((key) => input?.[key] !== undefined).map((key) => [key, input[key]]));
+const granted = (plugin, permission) => (plugin?.permissions || []).includes(permission);
+
+// noyau:core : core data read and written on the plugin's behalf, checked against granted permissions; goes through
+// api(), so the device copy answers while offline and writes are queued.
+export async function coreBridge(plugin, data, api, tr = plain) {
+  const op = String(data?.op || "");
+  const permission = CORE_CALLS[op];
+  if (!permission) throw new Error(tr("plugins.unknownNoyauCall"));
+  if (!granted(plugin, permission)) throw new Error(tr("plugins.permissionNotGranted", permission));
+  const args = data.args && typeof data.args === "object" ? data.args : {};
+  if (op === "todos.list") {
+    const view = await api("/api/todos");
+    return { todos: view?.todos || [], folders: view?.folders || [], offline: Boolean(view?.offline) };
+  }
+  if (op === "todos.create") {
+    const reply = await api("/api/todos", { method: "POST", body: JSON.stringify(pick(args, TODO_FIELDS)) });
+    return { todo: reply?.todo || null, queued: Boolean(reply?.offlineQueued) };
+  }
+  if (op === "todos.update") {
+    const id = String(args.id || "");
+    if (!id) throw new Error(tr("plugins.missingIdentifier"));
+    const reply = await api(`/api/todos/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(pick(args, TODO_FIELDS.filter((key) => key !== "folderId" && key !== "projectId"))) });
+    return { todo: reply?.todo || null, queued: Boolean(reply?.offlineQueued) };
+  }
+  const reply = await api("/api/projects");
+  const projects = Array.isArray(reply) ? reply : reply?.projects || [];
+  return { projects: projects.map(({ id, name, color, icon }) => ({ id, name, color: color || null, icon: icon || null })) };
+}
+
+// noyau:request : the plugin's own routes only (/api/plugins/<id>/routes/…), on behalf of the signed-in account.
+export function pluginRequestPath(pluginId, data, tr = plain) {
+  const path = String(data?.path || "/");
+  if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\") || path.split(/[/?#]/).some((part) => part === ".." || /%2e%2e|%2f/i.test(part)) || path.length > 500) throw new Error(tr("plugins.invalidPath"));
+  const method = String(data?.method || "GET").toUpperCase();
+  if (!["GET", "POST", "PUT", "PATCH", "DELETE"].includes(method)) throw new Error(tr("plugins.invalidMethod"));
+  return { path: `/api/plugins/${encodeURIComponent(pluginId)}/routes${path}`, method };
+}
+
+export function downloadName(value, fallback) {
+  const name = String(value || "").replace(/[^A-Za-z0-9._ -]/g, "").replace(/^[.\s]+/, "").trim().slice(0, 80);
+  return name || `${fallback}.txt`;
+}
+
+export function navigationTarget(pluginId, data, tr = plain) {
+  const view = String(data?.view || "");
+  const own = /^plugin:([a-z0-9-]+)\/[a-z0-9-]+$/.exec(view)?.[1] === pluginId;
+  if (!NAVIGABLE.includes(view) && !own) throw new Error(tr("plugins.unknownScreen"));
+  return view;
+}
+
+// noyau:share : any plugin granted « sharing » may open the core share dialog; it only gets back the setting chosen.
+export function shareRequest(plugin, data, tr = plain) {
+  if (!granted(plugin, "sharing")) throw new Error(tr("plugins.permissionNotGranted", "sharing"));
+  const sharing = data?.sharing && typeof data.sharing === "object" && !Array.isArray(data.sharing) ? data.sharing : { mode: "private" };
+  return { title: String(data?.title || plugin.name || plugin.id).slice(0, 120), kindLabel: String(data?.kindLabel || plugin.name || plugin.id).slice(0, 60), sharing };
+}
+
+// noyau:open : an https page on one of the plugin's network hosts, checked after URL normalisation (punycode, no
+// credentials). A plugin granted network:* only gets there once the user confirmed the domain shown.
+export function openTarget(plugin, data, tr = plain) {
+  let url;
+  try { url = new URL(String(data?.url || "")); } catch { throw new Error(tr("plugins.invalidAddress")); }
+  if (url.protocol !== "https:") throw new Error(tr("plugins.onlyHttpsAllowed"));
+  if (url.username || url.password) throw new Error(tr("plugins.credentialsAddressRefused"));
+  const host = url.hostname.toLowerCase();
+  if (!host || host.length > 253) throw new Error(tr("plugins.invalidAddress"));
+  const hosts = (plugin?.permissions || []).filter((permission) => permission.startsWith(NETWORK_PREFIX)).map((permission) => permission.slice(NETWORK_PREFIX.length));
+  const named = hosts.some((pattern) => pattern === host || (pattern.startsWith("*.") && host.endsWith(pattern.slice(1))));
+  if (!named && !hosts.includes("*")) throw new Error(tr("plugins.linkRefusedNotPluginsPermissions", host));
+  return { url: url.href, host, confirm: !named };
+}
+
+export const SHARE_TEXT_MAX = 10_000;
+// noyau:shareText : plain text handed to the system share sheet (or copied), right after a gesture in the frame.
+export function shareTextRequest(plugin, data, tr = plain) {
+  const text = typeof data?.text === "string" ? data.text : "";
+  if (!text.trim()) throw new Error(tr("plugins.emptyText"));
+  if (text.length > SHARE_TEXT_MAX) throw new Error(tr("plugins.textTooLongCharactersMost", SHARE_TEXT_MAX));
+  return { title: String(data?.title || plugin?.name || plugin?.id || "").slice(0, 120), text };
+}
+
+export const DOWNLOAD_CONTENT_MAX = 1024 * 1024;
+// noyau:download with content: a text file built by the page itself (calendar, list), 1 MB at most.
+export function downloadContent(pluginId, data, tr = plain) {
+  if (typeof data?.content !== "string") throw new Error(tr("plugins.invalidContent"));
+  const type = String(data.mimeType || "text/plain").split(";")[0].trim().toLowerCase();
+  if (!TEXT_FILE_TYPES.includes(type)) throw new Error(tr("plugins.fileTypeRefused", type));
+  if (new TextEncoder().encode(data.content).length > DOWNLOAD_CONTENT_MAX) throw new Error(tr("plugins.fileTooLarge1Mb"));
+  return { blob: new Blob([data.content], { type: `${type};charset=utf-8` }), filename: downloadName(data.filename, pluginId) };
+}
+
+export const REMINDERS_MAX = 64;
+const REMINDER_HORIZON_MS = 365 * 24 * 3600 * 1000;
+// noyau:reminders : the whole set of local reminders of one plugin on this device (the app only), replaced at each call.
+// Keys are the plugin's own; the device namespaces them by plugin, so a plugin never reaches another one's reminders.
+export function reminderSet(plugin, data, now = Date.now(), tr = plain) {
+  if (!granted(plugin, "notifications")) throw new Error(tr("plugins.permissionNotGranted", "notifications"));
+  const list = data?.reminders;
+  if (!Array.isArray(list)) throw new Error(tr("plugins.listRemindersExpected"));
+  if (list.length > REMINDERS_MAX) throw new Error(tr("plugins.remindersMost", REMINDERS_MAX));
+  const views = new Set((plugin?.views || []).map((view) => view.id));
+  const seen = new Set();
+  return list.map((item) => {
+    const key = String(item?.id ?? "");
+    if (!/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,59}$/.test(key) || seen.has(key)) throw new Error(tr("plugins.invalidReminderId", key.slice(0, 60)));
+    seen.add(key);
+    const title = String(item.title ?? "").trim();
+    const body = String(item.body ?? "").trim();
+    if (!title || title.length > 80) throw new Error(tr("plugins.reminderTitleRequired80Characters"));
+    if (body.length > 240) throw new Error(tr("plugins.reminderText240CharactersMost"));
+    const at = new Date(item.at);
+    if (Number.isNaN(at.getTime()) || at.getTime() <= now || at.getTime() - now > REMINDER_HORIZON_MS) throw new Error(tr("plugins.invalidReminderDateMustFuture"));
+    const view = item.view === undefined ? null : String(item.view);
+    if (view !== null && !views.has(view)) throw new Error(tr("plugins.unknownScreen"));
+    return { key, title, body, at: at.toISOString(), view };
+  });
+}
+
+// Notification permission behind noyau:reminders: "granted", "denied" or "prompt" (never asked). A refusal is final
+// for the page: it is reported, never asked again; the first ask happens only when the page call allows it.
+export async function reminderPermission({ check, request, ask = true }) {
+  const known = (await check())?.display;
+  if (known === "granted" || known === "denied") return known;
+  if (!ask) return "prompt";
+  const answer = (await request())?.display;
+  return answer === "granted" || answer === "denied" ? answer : "prompt";
+}
+
+export const SHARE_MEMBERS_MAX = 50;
+// Accounts reached by a sharing setting, for a page that asked noyau:share with members: true. Only what the page may
+// show: display name and avatar link (turned into a Blob by the caller). Never an e-mail or an account id.
+export function shareMembers(sharing, profiles = [], ownerId = null) {
+  const others = profiles.filter((profile) => profile?.id && profile.id !== ownerId && !profile.disabled);
+  let chosen = [];
+  if (sharing?.mode === "users") { const ids = new Set((sharing.users || []).map((user) => user?.id)); chosen = others.filter((profile) => ids.has(profile.id)); }
+  else if (sharing?.mode === "everyone") { const excluded = new Set(sharing.excluded || []); chosen = others.filter((profile) => !excluded.has(profile.id)); }
+  return chosen.slice(0, SHARE_MEMBERS_MAX).map((profile) => ({ name: String(profile.name || "").slice(0, 80), avatarUrl: typeof profile.avatarUrl === "string" && profile.avatarUrl.startsWith("/") ? profile.avatarUrl : null }));
+}

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
-// noyau-plugin validate|pack|dev [dossier] : vérifier un plugin, en faire une archive .tgz, l'essayer sans Noyau.
+// CLI for Noyau plugins: noyau-plugin validate | pack | dev [dir].
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -12,7 +12,7 @@ const [command, ...rest] = process.argv.slice(2);
 const flags = Object.fromEntries(rest.filter((arg) => arg.startsWith("--")).map((arg) => { const [key, ...value] = arg.slice(2).split("="); return [key, value.join("=") || true]; }));
 const dir = path.resolve(rest.find((arg) => !arg.startsWith("--")) || ".");
 
-// Images under ui/ and assets/, checked like Noyau does at install (noyau:asset).
+// Read images under ui/ and assets/ using the same limits and header sniffing as Noyau's installer.
 function packageImages() {
   const found = [];
   const walk = (folder, rel) => {

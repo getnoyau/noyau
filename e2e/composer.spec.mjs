@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { waitForAnimations } from "./helpers/settle.mjs";
+import { shotPath } from "./helpers/shots.mjs";
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -10,7 +12,7 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test("modes d'autorisation : puce, menu clavier et bascule", async ({ page }) => {
+test("permission modes: chip, keyboard menu and toggle", async ({ page }) => {
   await page.goto("/e2e/agent-conversation.html");
   const chip = page.getByRole("button", { name: "Autorisations : Supervisé" });
   await expect(chip).toBeVisible();
@@ -20,7 +22,7 @@ test("modes d'autorisation : puce, menu clavier et bascule", async ({ page }) =>
   await expect(menu).toBeVisible();
   await expect(menu.getByRole("menuitemradio")).toHaveCount(4);
   await expect(menu.getByRole("menuitemradio", { name: /Supervisé/ })).toHaveAttribute("aria-checked", "true");
-  await page.screenshot({ path: ".data/e2e-results/permission-menu.png" });
+  await page.screenshot({ path: shotPath("permission-menu.png") });
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
@@ -38,7 +40,7 @@ const paste = (page, text) => page.locator("textarea").first().evaluate((field, 
   field.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
 }, text);
 
-test("collage long : joint en fichier, compteur près de la limite", async ({ page }) => {
+test("long paste: attached as a file, counter near the limit", async ({ page }) => {
   await page.goto("/e2e/agent-conversation.html");
   const log = Array.from({ length: 400 }, (_, i) => `2026-11-26 10:00:${String(i % 60).padStart(2, "0")} INFO ligne ${i}`).join("\n");
   await paste(page, log);
@@ -51,12 +53,12 @@ test("collage long : joint en fichier, compteur près de la limite", async ({ pa
   await expect(page.locator(".agent-chat-attachments .agent-chat-attachment")).toHaveCount(1);
   await page.locator("textarea").first().fill("x".repeat(14000));
   await expect(page.locator(".agent-chat-counter")).toContainText("14");
-  await page.screenshot({ path: ".data/e2e-results/composer-long-paste.png" });
+  await page.screenshot({ path: shotPath("composer-long-paste.png") });
   await page.getByRole("button", { name: "Envoyer", exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.lastSent || "")).toContain("collage-");
 });
 
-test("@ : fichiers du projet et modèles, insérés en puces", async ({ page }) => {
+test("@: project files and templates, inserted as chips", async ({ page }) => {
   await page.addInitScript(() => {
     window.fixtureFiles = ["src/main.jsx", "src/agent-conversation.jsx", "server/index.js", "README.md"];
     window.fixtureModels = [{ engine: "claude", engineLabel: "Claude", id: "claude-opus-5-5", label: "Opus 5.5" }, { engine: "codex", engineLabel: "Codex", id: "gpt-5.5-codex", label: "GPT-5.5 Codex" }];
@@ -72,18 +74,18 @@ test("@ : fichiers du projet et modèles, insérés en puces", async ({ page }) 
   await expect(field).toHaveValue("Relis @src/agent-conversation.jsx ");
   await field.pressSequentially("avec @opus");
   await expect(menu.getByText("Modèles", { exact: true })).toBeVisible();
-  await page.screenshot({ path: ".data/e2e-results/composer-mention-model.png" });
+  await page.screenshot({ path: shotPath("composer-mention-model.png") });
   await page.keyboard.press("Tab");
-  await expect(field).toHaveValue("Relis @src/agent-conversation.jsx avec @claude-opus-5-5 (modèle Claude) ");
+  await expect(field).toHaveValue("Relis @src/agent-conversation.jsx avec @claude-opus-5-5 (model Claude) ");
   const chips = page.locator(".agent-chat-context-chips");
   await expect(chips.locator(".agent-chat-chip.file")).toContainText("agent-conversation.jsx");
   await expect(chips.locator(".agent-chat-chip.model")).toContainText("@claude-opus-5-5");
-  await page.screenshot({ path: ".data/e2e-results/composer-mention-chips.png" });
+  await page.screenshot({ path: shotPath("composer-mention-chips.png") });
   await chips.getByRole("button", { name: "Retirer agent-conversation.jsx" }).click();
-  await expect(field).toHaveValue("Relis avec @claude-opus-5-5 (modèle Claude) ");
+  await expect(field).toHaveValue("Relis avec @claude-opus-5-5 (model Claude) ");
 });
 
-test("réserve de prompts : Ctrl+S met de côté, reprend, menu quand plusieurs", async ({ page }) => {
+test("prompt stash: Ctrl+S sets aside, restores, menu when several", async ({ page }) => {
   await page.goto("/e2e/agent-conversation.html");
   const field = page.locator("textarea").first();
   await field.fill("Premier brouillon à garder");
@@ -100,8 +102,8 @@ test("réserve de prompts : Ctrl+S met de côté, reprend, menu quand plusieurs"
   const menu = page.getByRole("dialog", { name: "Réserve de prompts" });
   await expect(menu.getByRole("option")).toHaveCount(2);
   await expect(menu.getByRole("searchbox")).toBeFocused();
-  await page.waitForTimeout(300);
-  await page.screenshot({ path: ".data/e2e-results/composer-prompt-stash.png" });
+  await waitForAnimations(page);
+  await page.screenshot({ path: shotPath("composer-prompt-stash.png") });
   await page.keyboard.type("premier");
   await expect(menu.getByRole("option")).toHaveCount(1);
   await page.keyboard.press("Enter");
@@ -118,7 +120,7 @@ test("réserve de prompts : Ctrl+S met de côté, reprend, menu quand plusieurs"
   await expect(menu).toBeHidden();
 });
 
-test("séparateurs /clear et /compact dans le fil", async ({ page }) => {
+test("/clear and /compact separators in the thread", async ({ page }) => {
   await page.addInitScript(() => {
     window.fixtureMessages = [
       { direction: "in", kind: "founder", text: "Avant", at: 1700000000000 },
@@ -140,10 +142,10 @@ test("séparateurs /clear et /compact dans le fil", async ({ page }) => {
   await expect(page.getByText("/compact", { exact: true })).toHaveCount(0);
   const order = await feed.locator(".agent-chat-context-marker, .agent-chat-message").evaluateAll((nodes) => nodes.map((node) => node.textContent.includes("Nouvelle session") ? "clear" : node.textContent.includes("à la demande") ? "compact" : node.textContent.includes("Après la nouvelle") ? "after" : node.textContent.includes("Avant") ? "before" : ""));
   expect(order.filter(Boolean).slice(0, 4)).toEqual(["before", "compact", "clear", "after"]);
-  await page.screenshot({ path: ".data/e2e-results/thread-context-separators.png" });
+  await page.screenshot({ path: shotPath("thread-context-separators.png") });
 });
 
-test("modifier à partir d'ici renvoie l'agent avant le message", async ({ page }) => {
+test("editing from here sends the agent back before the message", async ({ page }) => {
   await page.addInitScript(() => {
     window.fixtureMessages = [
       { direction: "in", kind: "founder", text: "Première demande", at: 1700000000000 },
@@ -170,15 +172,15 @@ test("modifier à partir d'ici renvoie l'agent avant le message", async ({ page 
   await field.fill("Refais le menu en bleu");
   await expect(page.locator(".agent-chat-message.rewind-dropped")).toHaveText(/Menu refait/);
   await expect(page.locator(".agent-chat-message.rewind-dropped")).toHaveCount(1);
-  await page.waitForTimeout(250);
-  await page.screenshot({ path: ".data/e2e-results/thread-rewind.png" });
+  await waitForAnimations(page);
+  await page.screenshot({ path: shotPath("thread-rewind.png") });
   await field.press("Enter");
   await expect.poll(() => page.evaluate(() => window.rewound)).toEqual({ at: 1700000002000, original: "Refais le menu", text: "Refais le menu en bleu" });
   await expect(field).toHaveValue("");
   expect(await page.evaluate(() => window.lastSent)).toBeUndefined();
 });
 
-test("prochain prompt suggéré : Tab reprend, Échap écarte", async ({ page }) => {
+test("suggested next prompt: Tab accepts, Escape dismisses", async ({ page }) => {
   await page.addInitScript(() => {
     window.fixtureMessages = [
       { direction: "in", kind: "founder", text: "Corrige le menu", at: 1700000000000 },
@@ -194,8 +196,8 @@ test("prochain prompt suggéré : Tab reprend, Échap écarte", async ({ page })
   await expect(field).toHaveAttribute("placeholder", "Oui, vas-y.");
   await expect(field).toHaveAttribute("placeholder", "Lance les tests e2e puis pousse la branche.", { timeout: 8000 });
   await expect(page.locator(".agent-chat-next-prompt.source-ai")).toBeVisible();
-  await page.waitForTimeout(250);
-  await page.screenshot({ path: ".data/e2e-results/composer-next-prompt.png" });
+  await waitForAnimations(page);
+  await page.screenshot({ path: shotPath("composer-next-prompt.png") });
   await field.focus();
   await field.press("Tab");
   await expect(field).toHaveValue("Lance les tests e2e puis pousse la branche.");
@@ -209,7 +211,7 @@ test("prochain prompt suggéré : Tab reprend, Échap écarte", async ({ page })
   await expect(field).toHaveValue("");
 });
 
-test("« # » cite une PR en puce, l'agent reçoit le titre ; puce PR de l'en-tête", async ({ page }) => {
+test("« # » cites a PR as a chip, the agent receives the title; header PR chip", async ({ page }) => {
   await page.addInitScript(() => {
     window.fixtureStatus = "idle";
     window.fixturePrs = [
@@ -227,29 +229,29 @@ test("« # » cite une PR en puce, l'agent reçoit le titre ; puce PR de l'en-t�
   await expect(list.getByRole("option")).toHaveCount(1);
   await expect(list.getByRole("option").first()).toContainText("Corriger le build");
   await box.press("Enter");
-  await expect(box).toHaveValue("Relis #42 (PR : Corriger le build CI) ");
+  await expect(box).toHaveValue("Relis #42 (PR: Corriger le build CI) ");
   await expect(page.locator(".agent-chat-chip.pr")).toHaveText(/#42/);
-  await page.screenshot({ path: ".data/e2e-results/composer-pr-mention.png" });
+  await page.screenshot({ path: shotPath("composer-pr-mention.png") });
 
   // The configurable bar keeps « # » in « Plus d’outils » by default.
   await page.getByRole("button", { name: "Plus d’outils" }).click();
   await page.getByRole("dialog", { name: "Outils du message" }).getByRole("button", { name: "Citer une pull request" }).click();
   const picker = page.getByRole("dialog", { name: "Citer une pull request" });
   await expect(picker.getByRole("option")).toHaveCount(2);
-  await page.screenshot({ path: ".data/e2e-results/composer-pr-picker.png" });
+  await page.screenshot({ path: shotPath("composer-pr-picker.png") });
   await picker.getByRole("option").filter({ hasText: "Refonte du menu" }).click();
   await expect(picker).toHaveCount(0);
-  await expect(box).toHaveValue("Relis #42 (PR : Corriger le build CI) #7 (PR : Refonte du menu) ");
+  await expect(box).toHaveValue("Relis #42 (PR: Corriger le build CI) #7 (PR: Refonte du menu) ");
   await box.press("Enter");
-  await expect.poll(() => page.evaluate(() => window.lastSent)).toBe("Relis #42 (PR : Corriger le build CI) #7 (PR : Refonte du menu)");
+  await expect.poll(() => page.evaluate(() => window.lastSent)).toBe("Relis #42 (PR: Corriger le build CI) #7 (PR: Refonte du menu)");
 
   await page.getByRole("button", { name: "Ouvrir la PR #42 dans le panneau Git" }).click();
   expect(await page.evaluate(() => window.openedDiff)).toEqual({ sessionId: "test", tab: "prs", pr: 42 });
 });
 
-test.describe("téléphone", () => {
+test.describe("phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-  test("prochain prompt suggéré : une pastille à toucher remplit la saisie", async ({ page }) => {
+  test("suggested next prompt: a tappable pill fills the input", async ({ page }) => {
     await page.addInitScript(() => {
       window.fixtureMessages = [
         { direction: "in", kind: "founder", text: "Corrige le menu", at: 1700000000000 },
@@ -266,7 +268,7 @@ test.describe("téléphone", () => {
     await expect(chip).toHaveCount(0);
   });
 
-  test("champ vide avec suggestion masquée : Envoyer reste collé à droite", async ({ page }) => {
+  test("empty field with hidden suggestion: Envoyer stays stuck to the right", async ({ page }) => {
     await page.addInitScript(() => {
       window.fixtureMessages = [{ direction: "out", kind: "reply", text: "Fini. Je pousse ?", at: 1700000001000 }];
       window.fixtureNextPrompt = [{ suggestion: "Oui, pousse.", source: "ai" }];

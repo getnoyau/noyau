@@ -4,7 +4,7 @@ import { auditUi } from "./ui-audit.mjs";
 
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
 
-test("drag & drop de fichier sur toute la conversation affiche la zone de dépôt et joint le fichier", async ({ page }) => {
+test("dropping a file on the whole conversation shows the drop zone and attaches the file", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   const profile = { id: "owner", name: "Test", theme: "noyau", primary: true, hasPassword: true };
   const agents = [

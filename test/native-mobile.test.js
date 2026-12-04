@@ -5,8 +5,8 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
-import { NativeWebSocketTickets } from "../server/native-websocket.js";
-import { NativePushService, NotificationGateway, scrubPushMessage, deviceRef } from "../server/native-push-service.js";
+import { NativeWebSocketTickets } from "../apps/server/native-websocket.js";
+import { NativePushService, NotificationGateway, scrubPushMessage, deviceRef } from "../apps/server/native-push-service.js";
 
 test("native socket tickets expire, are single-use and bind a profile to one exact path", () => {
   let now = 1000; const tickets = new NativeWebSocketTickets({ now: () => now }); const first = tickets.issue("owner", "/ws/terminal/agent-a");
@@ -17,7 +17,7 @@ test("native socket tickets expire, are single-use and bind a profile to one exa
 test("native push remains explicitly unconfigured without credentials and never claims registration", async (t) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-native-push-")); t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const push = new NativePushService({ file: path.join(dir, "devices.json"), fcmFile: "", apnsFile: "" }); await push.load(); assert.deepEqual(push.status(), { android: false, ios: false });
-  await assert.rejects(push.subscribe("owner", { platform: "android", token: "fake-token-for-local-test", deviceId: "test-device" }), /non configuré/); assert.equal(await push.send({ title: "test" }, "owner"), 0);
+  await assert.rejects(push.subscribe("owner", { platform: "android", token: "fake-token-for-local-test", deviceId: "test-device" }), /not configured/); assert.equal(await push.send({ title: "test" }, "owner"), 0);
 });
 test("notification gateway preserves web delivery when native is absent or unavailable", async () => {
   const web = { send: async () => 1 }; const native = { send: async () => { throw new Error("native unavailable"); } }; assert.equal(await new NotificationGateway(web, native).send({}, "owner"), 1);
@@ -28,7 +28,7 @@ test("notifications without content: Apple, Google and the relay get a generic l
   const gate = new NotificationGateway(channel, channel, null, { contentFree: (profileId) => profileId === "private" });
   const payload = { title: "Projet secret · Claude", body: "Le contrat de Dupont est prêt", image: "/x.png", icon: "/api/icon", sessionId: "s1", url: "/?session=s1", tag: "t", kind: "done" };
   await gate.send(payload, "private");
-  for (const [sent] of seen) { assert.equal(sent.title, "Noyau"); assert.equal(sent.body, "Nouvelle activité"); assert.equal(sent.image, undefined); assert.equal(sent.icon, undefined); assert.equal(sent.url, "/?session=s1"); assert.equal(sent.kind, "done"); assert.doesNotMatch(JSON.stringify(sent), /secret|Dupont/); }
+  for (const [sent] of seen) { assert.equal(sent.title, "Noyau"); assert.equal(sent.body, "New activity"); assert.equal(sent.image, undefined); assert.equal(sent.icon, undefined); assert.equal(sent.url, "/?session=s1"); assert.equal(sent.kind, "done"); assert.doesNotMatch(JSON.stringify(sent), /secret|Dupont/); }
   seen.length = 0; await gate.send(payload, "open");
   assert.equal(seen[0][0].body, "Le contrat de Dupont est prêt");
 });
@@ -63,7 +63,7 @@ test("native push explains each platform's source and logs registration, removal
   assert.deepEqual(new NativePushService({ file: path.join(dir, "other.json"), fcmFile: "", apnsFile: "" }).sources(), { android: "none", ios: "none" });
   assert.deepEqual(push.sources(), { android: "unpaired", ios: "unpaired" });
   const token = "a".repeat(64); const device = { platform: "ios", token, deviceId: "phone-123456" };
-  await assert.rejects(push.subscribe("sam", device), /non configuré/);
+  await assert.rejects(push.subscribe("sam", device), /not configured/);
   relay.phase = "offline"; assert.equal(push.sources().ios, "offline");
   relay.phase = "online"; assert.equal(push.sources().ios, "offline", "relay online without APNs cannot send");
   relay.push.ios = true; assert.deepEqual(push.sources(), { android: "offline", ios: "relay" });
@@ -75,7 +75,7 @@ test("native push explains each platform's source and logs registration, removal
   assert.doesNotMatch(log, new RegExp(token)); assert.doesNotMatch(log, /phone-123456/);
   assert.match(log, new RegExp(`registration refused for ios device ${ref} \\(profile sam\\): unpaired`));
   assert.match(log, new RegExp(`ios device ${ref} registered for profile sam via relay`));
-  assert.match(log, new RegExp(`send to ios device ${ref} \\(profile sam\\) failed: Noyau Connect : relay busy`));
+  assert.match(log, new RegExp(`send to ios device ${ref} \\(profile sam\\) failed: Noyau Connect: relay busy`));
   assert.match(log, new RegExp(`ios device ${ref} removed for profile sam: unregistered by Apple/Google`));
   assert.match(log, new RegExp(`device ${ref} unregistered for profile sam \\(1 removed\\)`));
 });

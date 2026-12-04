@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
-import { DESKTOP, desktopUrl } from "../site/constants.mjs";
+import { DESKTOP, desktopUrl } from "../apps/site/constants.mjs";
+import { shotPath } from "./helpers/shots.mjs";
 
-// Site getnoyau.com (scripts/build-site.mjs) : SITE_URL=http://127.0.0.1:<port> d'un serveur statique sur dist-site.
+// getnoyau.com site (scripts/build-site.mjs): SITE_URL=http://127.0.0.1:<port> of a static server on dist-site.
 const site = process.env.SITE_URL;
-test.skip(!site, "SITE_URL absent : pas de site statique à tester");
+test.skip(!site, "SITE_URL missing: no static site to test");
 
-// .sr : texte réservé aux lecteurs d'écran, découpé exprès à 1 px.
+// .sr: text reserved for screen readers, deliberately clipped to 1 px.
 const audit = (page, scope) => auditUi(page, { scope, ignore: [".sr"] });
 
-// Titre attendu : texte exact, expression, ou null (titre seulement non vide).
+// Expected title: exact text, regex, or null (title only needs to be non-empty).
 const pages = [
   ["accueil en", "/", "The command center for your AI agents."],
   ["accueil fr", "/fr/", "Le centre de commande de vos agents IA."],
@@ -59,7 +60,7 @@ for (const [label, viewport] of [["bureau", { width: 1280, height: 800 }], ["té
         await page.goto(`${site}${url}`);
         if (title) await expect(page.locator("h1")).toHaveText(title);
         else await expect(page.locator("h1")).not.toBeEmpty();
-        // Le site applique le thème du système tant qu'on ne l'a pas changé.
+        // The site applies the system theme until it is changed.
         expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(scheme === "dark" ? "rgb(10, 13, 12)" : "rgb(246, 247, 244)");
         expect(await audit(page, "body")).toEqual([]);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -86,7 +87,7 @@ for (const [label, viewport] of [["bureau", { width: 1280, height: 800 }], ["té
   }
 }
 
-test("bascule du thème, mémorisée d'une page à l'autre", async ({ page }) => {
+test("theme toggle, remembered from page to page", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto(`${site}/`);
   await page.locator("header button.theme").click();
@@ -96,7 +97,7 @@ test("bascule du thème, mémorisée d'une page à l'autre", async ({ page }) =>
   expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(246, 247, 244)");
 });
 
-test("sélecteur de langue vers la page équivalente, en-tête et pied de page", async ({ page }) => {
+test("language selector to the equivalent page, header and footer", async ({ page }) => {
   await page.goto(`${site}/pricing/`);
   await page.locator("details.langs summary").click();
   expect(await audit(page, ".langs-list")).toEqual([]);
@@ -107,12 +108,12 @@ test("sélecteur de langue vers la page équivalente, en-tête et pied de page",
   await expect(page.locator("html")).toHaveAttribute("lang", "de");
 });
 
-test("page en anglais seulement : signalée depuis l'allemand", async ({ page }) => {
+test("English-only page: flagged from German", async ({ page }) => {
   await page.goto(`${site}/de/`);
   await expect(page.locator("footer a[href='/changelog/'] small.en")).toHaveCount(1);
 });
 
-test("télécharger : système détecté, un seul panneau, onglets", async ({ browser }) => {
+test("download: detected system, a single panel, tabs", async ({ browser }) => {
   const context = await browser.newContext({ userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130 Safari/537.36" });
   const page = await context.newPage();
   await page.goto(`${site}/download/`);
@@ -125,7 +126,7 @@ test("télécharger : système détecté, un seul panneau, onglets", async ({ br
   await context.close();
 });
 
-test("doc : recherche locale, navigation au clavier, sommaire et pages voisines", async ({ page }) => {
+test("docs: local search, keyboard navigation, table of contents and neighboring pages", async ({ page }) => {
   const external = [];
   page.on("request", (request) => { if (!request.url().startsWith(site)) external.push(request.url()); });
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -144,21 +145,21 @@ test("doc : recherche locale, navigation au clavier, sommaire et pages voisines"
   expect(external).toEqual([]);
 });
 
-test("doc : page non traduite affichée en anglais avec bandeau", async ({ page }) => {
+test("docs: untranslated page shown in English with a banner", async ({ page }) => {
   await page.goto(`${site}/fr/docs/contributing/`);
   await expect(page.locator(".doc")).toBeVisible();
   const banner = page.locator(".doc .banner");
   if (await banner.count()) await expect(banner).toContainText("anglais");
 });
 
-test("journal : périodes datées, phrases lisibles", async ({ page }) => {
+test("changelog: dated periods, readable sentences", async ({ page }) => {
   await page.goto(`${site}/changelog/`);
   expect(await page.locator(".release").count()).toBeGreaterThan(5);
   await expect(page.locator(".release").first().locator("time").first()).toBeVisible();
   await expect(page.locator("main")).not.toContainText(/\b(feat|fix|chore)\(/);
 });
 
-test("tarifs : Maison marqué bientôt, liste d'attente par e-mail, FAQ dépliable", async ({ page }) => {
+test("pricing: Maison marked coming soon, e-mail waiting list, expandable FAQ", async ({ page }) => {
   await page.goto(`${site}/fr/tarifs/`);
   const maison = page.locator(".plan").filter({ hasText: "Noyau Connect" });
   await expect(maison).toContainText("Bientôt");
@@ -169,7 +170,7 @@ test("tarifs : Maison marqué bientôt, liste d'attente par e-mail, FAQ dépliab
   await expect(first.locator("p")).toBeVisible();
 });
 
-test("référencement : canonique, hreflang, image de partage, sitemap, robots, llms et JSON-LD", async ({ page, request }) => {
+test("SEO: canonical, hreflang, share image, sitemap, robots, llms and JSON-LD", async ({ page, request }) => {
   await page.goto(`${site}/fr/particuliers/`);
   await expect(page.locator("link[rel=canonical]")).toHaveAttribute("href", "https://getnoyau.com/fr/particuliers/");
   await expect(page.locator("link[hreflang=en]")).toHaveAttribute("href", "https://getnoyau.com/personal/");
@@ -215,7 +216,7 @@ test("référencement : canonique, hreflang, image de partage, sitemap, robots, 
   expect(llmsFull).toContain("Source: https://getnoyau.com/docs/why-noyau/");
 });
 
-test("politique de confidentialité, sans la consigne interne", async ({ page }) => {
+test("privacy policy, without the internal instruction", async ({ page }) => {
   await page.goto(`${site}/privacy/`);
   await expect(page.locator("h1")).toContainText("Privacy policy");
   await expect(page.locator("main")).toContainText("The Noyau software (free, self-hosted)");
@@ -223,13 +224,13 @@ test("politique de confidentialité, sans la consigne interne", async ({ page })
   expect(await audit(page, "main")).toEqual([]);
 });
 
-test("cartes : boucles lancées une fois visibles, rien sous réduction des animations", async ({ page }) => {
+test("cards: loops started once visible, nothing under reduced motion", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`${site}/fr/fonctions/cartes/`);
   const clips = page.locator(".video.clip video");
   await expect(clips).toHaveCount(2);
   await expect.poll(() => clips.nth(0).evaluate((video) => !video.paused && video.currentSrc.endsWith(".mp4"))).toBe(true);
-  // La seconde boucle ne charge rien tant qu'elle n'est pas à l'écran.
+  // The second loop loads nothing until it is on screen.
   expect(await clips.nth(1).evaluate((video) => video.getAttribute("src"))).toBeNull();
   await clips.nth(1).scrollIntoViewIfNeeded();
   await expect.poll(() => clips.nth(1).evaluate((video) => !video.paused)).toBe(true);
@@ -253,7 +254,7 @@ test("page introuvable", async ({ page }) => {
 });
 
 // Homepage showcase: each tab plays its short motion clip from the start, on desktop and on phones, with a player bar.
-test("vitrine : clips animés au bureau", async ({ page }) => {
+test("showcase: animated clips on desktop", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 860 });
   await page.goto(`${site}/fr/`);
   await expect(page.locator("#sc-tab-home")).toHaveAttribute("aria-selected", "true");
@@ -268,7 +269,9 @@ test("vitrine : clips animés au bureau", async ({ page }) => {
   await ctl.getByRole("button", { name: "Pause" }).click();
   await expect.poll(() => home.evaluate((v) => v.paused)).toBe(true);
   const at = await home.evaluate((v) => v.currentTime);
-  await page.waitForTimeout(500);
+  // Observe that paused playback stays still over time.
+  const PAUSE_OBSERVATION_MS = 500;
+  await page.waitForTimeout(PAUSE_OBSERVATION_MS);
   expect(await home.evaluate((v) => v.currentTime)).toBe(at);
   await ctl.getByRole("button", { name: "Reculer de 5 secondes" }).click();
   expect(await home.evaluate((v) => v.currentTime)).toBeLessThan(at);
@@ -304,7 +307,7 @@ test("vitrine : clips animés au bureau", async ({ page }) => {
   await expect.poll(() => seek.evaluate((input) => Number(input.value)), { timeout: 3000 }).toBeLessThan(150);
 });
 
-test("vitrine : en plein écran, la fin d'un clip lance le suivant", async ({ page }) => {
+test("showcase: in fullscreen, the end of a clip starts the next one", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 860 });
   await page.goto(`${site}/fr/`);
   const box = page.locator(".showcase"), ctl = page.locator(".sc-ctl");
@@ -333,7 +336,7 @@ test("vitrine : en plein écran, la fin d'un clip lance le suivant", async ({ pa
   await expect.poll(() => chat.evaluate((v) => !v.paused), { timeout: 8000 }).toBe(true);
 });
 
-test("vitrine : clips aussi au téléphone, cinq onglets", async ({ page }) => {
+test("showcase: clips on phone too, five tabs", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 860 });
   await page.goto(`${site}/fr/`);
   await expect(page.locator('.showcase [role="tab"]')).toHaveCount(5);
@@ -348,7 +351,7 @@ test("vitrine : clips aussi au téléphone, cinq onglets", async ({ page }) => {
 
 // Each engine in the "works with" strip shows its official mark; the ACP wordmark keeps its width.
 for (const scheme of ["dark", "light"]) {
-  test(`logos officiels des moteurs, ${scheme}`, async ({ page }) => {
+  test(`official engine logos, ${scheme}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.goto(`${site}/`);
     const badges = page.locator(".engines b");
@@ -357,7 +360,7 @@ for (const scheme of ["dark", "light"]) {
     for (const mark of marks) expect(mark.paths, mark.name).toBeGreaterThan(0);
     expect(marks.at(-1).ratio).toBeGreaterThan(2);
     expect(await audit(page, ".engines")).toEqual([]);
-    await page.locator(".engines").screenshot({ path: `.data/e2e-results/engines-${scheme}.png` });
+    await page.locator(".engines").screenshot({ path: shotPath(`engines-${scheme}.png`) });
   });
 }
 
@@ -384,7 +387,7 @@ test("Linux download is detected and links to the published AppImage", async ({ 
       await expect(panel.locator(".app-dl a")).toHaveAttribute("href", desktopUrl("linux", DESKTOP.files.linux[0][0]));
       expect(await audit(page, ".app-dl")).toEqual([]);
       await panel.locator(".app-dl").scrollIntoViewIfNeeded();
-      await page.screenshot({ path: `test-results/linux-download-${width}-${colorScheme}.png` });
+      await page.screenshot({ path: shotPath(`linux-download-${width}-${colorScheme}.png`) });
       await context.close();
     }
   }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fallbackRecap, summarizeRequestPrompt } from "../server/prompt-recap.js";
+import { fallbackRecap, summarizeRequestPrompt } from "../apps/server/prompt-recap.js";
 
 test("fallbackRecap decomposes multi-clause requests into clean bullets", () => {
   const prompt = "faudrait que le sommaire reformule les demandes ; et aussi ajouter un bouton pour lire ; pareil sur desktop enlever le bandeau";

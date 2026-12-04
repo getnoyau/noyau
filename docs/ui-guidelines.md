@@ -4,7 +4,7 @@ Noyau aims for a calm, dense, professional interface. Every visible change follo
 
 ## Tokens only
 
-- Colours, spacing, radii, fonts, shadows and durations come from the `--ny-*` tokens in `src/design/tokens.css` (`--ny-space-*`, `--ny-radius-*`, `--ny-text-*`, `--ny-accent`, `--ny-border`, …). No hard-coded values; reviewers grep for them.
+- Colours, spacing, radii, fonts, shadows and durations come from the `--ny-*` tokens in `apps/web/src/design/tokens.css` (`--ny-space-*`, `--ny-radius-*`, `--ny-text-*`, `--ny-accent`, `--ny-border`, …). No hard-coded values; reviewers grep for them.
 - One accent colour (the Noyau green) for actions and focus. No decorative gradients, multicolour badges or animated backgrounds.
 - At most three surface levels; separate areas with thin borders rather than grey fills.
 - Errors and warnings use tinted surfaces (`--ny-error-surface`, …) with text in the semantic colour, never solid red blocks.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { groupProjectModules, projectStats } from "../shared/project-modules.js";
+import { groupProjectModules, projectStats } from "../packages/shared/project-modules.js";
 
 test("modules form one list with problems first, whatever their environment", () => {
   const groups = groupProjectModules([

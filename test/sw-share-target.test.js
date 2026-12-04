@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import vm from "node:vm";
 
-// Runs public/sw.js against an in-memory Cache Storage to check the PWA share target.
+// Runs apps/web/public/sw.js against an in-memory Cache Storage to check the PWA share target.
 async function worker() {
   const stores = new Map();
   const open = async (name) => {
@@ -15,7 +15,7 @@ async function worker() {
   const listeners = {};
   const self = { location: { origin: "https://noyau.test" }, crypto: globalThis.crypto, addEventListener: (type, handler) => { listeners[type] = handler; } };
   const context = { self, caches: { open, keys: async () => [...stores.keys()], delete: async (name) => stores.delete(name) }, clients: {}, fetch: () => Promise.reject(new Error("offline")), Response, Request, URL, FormData, Blob, Date, Math, String, JSON, Promise };
-  vm.runInNewContext(await fs.readFile("public/sw.js", "utf8"), context);
+  vm.runInNewContext(await fs.readFile("apps/web/public/sw.js", "utf8"), context);
   const fetch = (request) => new Promise((resolve) => {
     let answered = false;
     listeners.fetch({ request, respondWith: (promise) => { answered = true; resolve(promise); } });
@@ -62,8 +62,8 @@ test("a cache purge keeps pending shares", async () => {
 });
 
 test("both manifests declare the share target", async () => {
-  const manifest = JSON.parse(await fs.readFile("public/manifest.webmanifest", "utf8"));
+  const manifest = JSON.parse(await fs.readFile("apps/web/public/manifest.webmanifest", "utf8"));
   assert.equal(manifest.share_target.action, "/share-target");
   assert.equal(manifest.share_target.enctype, "multipart/form-data");
-  assert.match(await fs.readFile("server/index.js", "utf8"), /share_target: SHARE_TARGET/);
+  assert.match(await fs.readFile("apps/server/routes/public-assets.js", "utf8"), /share_target: SHARE_TARGET/);
 });

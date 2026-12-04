@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Deny-by-default surface of agent tokens (nya_…): only what the agent CLIs and hooks call.
+// Anything else (admin, SSH keys, plugins, automations, server/exposure config, file grants, credentials) is refused.
+const ID = "[^/]+";
+// Express routes these words to their own handlers before /files/:filename.
+const FILE_NAME = "(?!(?:sort|trash|folders|move|tell-agent|grant)$)[^/]+";
+
+const rule = (methods, pattern) => ({ methods: new Set(methods.split(" ")), pattern: new RegExp(`^${pattern}$`) });
+
+export const AGENT_ROUTES = [
+  // Identity and context (server/agent-context.js, scripts/noyau-file.mjs).
+  rule("GET", "/api/agent/self"),
+  rule("GET", "/api/profiles"),
+  rule("GET", "/api/projects"),
+  rule("GET", "/api/sessions"),
+  // Turn and context-window hooks of a sandboxed agent; /api/hooks checks the caller is the agent itself.
+  rule("POST", "/api/hooks/notify"),
+  rule("POST", "/api/hooks/claude-statusline"),
+  // scripts/noyau-agent.mjs: list, read, send, create, team, assign, stop, alias, rename, memory, chrome.
+  rule("GET", "/api/agent-tools/agents"),
+  rule("POST", "/api/agent-tools/agents/create"),
+  rule("GET", `/api/agent-tools/agents/${ID}/context`),
+  rule("POST", `/api/agent-tools/agents/${ID}/(?:send|assign-project|stop|aliases|name)`),
+  rule("GET PUT", `/api/agent-tools/agents/${ID}/memory`),
+  rule("GET POST DELETE", `/api/agent-tools/agents/${ID}/memory/(?:notes|usage|compact|history)(?:/${ID})?(?:/restore)?`),
+  rule("POST", "/api/agent-tools/team"),
+  rule("POST", "/api/agent-tools/chrome"),
+  rule("POST", "/api/agent-tools/claude-design"),
+  // Vault: names and injection only, never a value.
+  rule("GET", "/api/vault/names"),
+  rule("POST", "/api/vault/(?:requests|inject)"),
+  // scripts/noyau-playbook.mjs: its project's runs and its own steps; never the access session.
+  rule("GET", "/api/agent/playbooks"),
+  rule("POST", `/api/agent/playbooks/${ID}/steps/${ID}`),
+  // Its project's "To validate" queue: submit, read comments, mark them applied; deciding stays with the founder.
+  rule("GET POST", "/api/agent/reviews"),
+  rule("POST", `/api/agent/reviews/${ID}/applied`),
+  // Shared AI jobs.
+  rule("GET", "/api/ai/workers"),
+  rule("GET POST", "/api/ai/jobs"),
+  rule("GET", `/api/ai/jobs/${ID}`),
+  rule("POST", `/api/ai/jobs/${ID}/cancel`),
+  rule("GET", `/api/ai/jobs/${ID}/outputs/${ID}`),
+  // scripts/noyau-todo.mjs and the todo tracking hook.
+  rule("GET POST", "/api/todos"),
+  rule("POST", "/api/todos/triage"),
+  rule("PATCH", `/api/todos/${ID}`),
+  rule("POST", `/api/todos/${ID}/comments`),
+  // Project notebooks (the notes routes already hide personal notes from agents).
+  rule("GET POST", "/api/notes"),
+  rule("GET PATCH", `/api/notes/${ID}`),
+  // scripts/noyau-knowledge.mjs.
+  rule("GET", "/api/modules"),
+  rule("GET", `/api/modules/${ID}/knowledge(?:/(?:content|search|pages))?`),
+  // Module trackers (image post ideas…): agents read, add and edit entries and their images; deleting stays with a person.
+  rule("GET", `/api/modules/${ID}/tracker`),
+  rule("POST", `/api/modules/${ID}/tracker/items`),
+  rule("PATCH", `/api/modules/${ID}/tracker/items/${ID}`),
+  rule("PUT", `/api/modules/${ID}/tracker/(?:order|tags/${ID})`),
+  rule("GET POST", `/api/modules/${ID}/tracker/items/${ID}/image/${ID}`),
+  // scripts/noyau-file.mjs (put/get/list/delete) and noyau-agent.mjs files/putfile; never /grant.
+  rule("GET POST", `/api/projects/${ID}/files`),
+  rule("POST", `/api/projects/${ID}/files/folders`),
+  rule("GET DELETE", `/api/projects/${ID}/files/${FILE_NAME}`),
+  // scripts/noyau-file-sort.mjs.
+  rule("GET POST", `/api/projects/${ID}/files/sort`),
+  rule("GET", `/api/projects/${ID}/files/sort/scan`),
+  rule("POST", `/api/projects/${ID}/files/sort/(?:trash|keep|finish)`),
+  // scripts/noyau-board.mjs.
+  rule("GET", `/api/projects/${ID}/tracking`),
+  rule("GET PUT DELETE", `/api/projects/${ID}/tracking/${ID}`),
+  rule("PUT", `/api/projects/${ID}/tracking/${ID}/kpis`),
+  rule("POST", `/api/projects/${ID}/tracking/${ID}/(?:items|reports)`),
+  rule("PATCH DELETE", `/api/projects/${ID}/tracking/${ID}/items/${ID}`),
+  rule("DELETE", `/api/projects/${ID}/tracking/${ID}/reports/${ID}`),
+  rule("GET", `/api/projects/${ID}/tracking/${ID}/files/${ID}`),
+];
+
+export function agentRouteAllowed(method, pathname) {
+  const verb = method === "HEAD" ? "GET" : String(method || "").toUpperCase();
+  const route = String(pathname || "");
+  return AGENT_ROUTES.some((entry) => entry.methods.has(verb) && entry.pattern.test(route));
+}

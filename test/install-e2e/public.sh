@@ -149,7 +149,7 @@ if [ "${NOYAU_E2E_EXTRA:-1}" = 1 ]; then
   done
   doctor=""
   if [ $ok = 1 ]; then
-    out=$(docker exec "$COMPOSE" node /app/bin/noyau.mjs doctor --data /data 2>&1 || true); printf '%s\n' "$out" >> "$LOGS/compose.log"
+    out=$(docker exec "$COMPOSE" node /app/apps/server/bin/noyau.mjs doctor --data /data 2>&1 || true); printf '%s\n' "$out" >> "$LOGS/compose.log"
     # Même critère que les distributions : serveur vu, aucun ✗ hormis l'absence de moteur connecté.
     printf '%s\n' "$out" | grep -q '✓ Serveur' && ! printf '%s\n' "$out" | grep '✗' | grep -qv 'moteur' && doctor="DOCTOR"
   fi

@@ -155,7 +155,7 @@ Les clés de Noyau sont dans son dossier de données. Chiffrez le disque de la m
 ```bash
 git clone https://github.com/getnoyau/noyau.git && cd noyau
 npm ci --include=dev && npm run build
-node bin/noyau.mjs start
+node apps/server/bin/noyau.mjs start
 ```
 
 ## Par système

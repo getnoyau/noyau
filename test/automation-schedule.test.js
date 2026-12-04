@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cronToSchedule, joinInterval, scheduleToCron, splitInterval } from "../src/automation-schedule.js";
+import { cronToSchedule, joinInterval, scheduleToCron, splitInterval } from "../apps/web/src/automation-schedule.js";
 
 test("plain schedules round-trip through cron", () => {
   for (const cron of ["0 9 * * *", "30 8 * * 1-5", "0 18 * * 1,3,5", "15 7 1 * *", "5 * * * *"]) {

@@ -4,6 +4,12 @@
   "webDir": ".data/mobile-web",
   "bundledWebRuntime": false,
   "backgroundColor": "#0a0d0c",
+  "android": {
+    "path": "apps/mobile/android"
+  },
+  "ios": {
+    "path": "apps/mobile/ios"
+  },
   "server": {
     "url": "https://localhost:4242",
     "cleartext": false,

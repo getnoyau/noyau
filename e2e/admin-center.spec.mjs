@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
 
-test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr")); });
+test.beforeEach(async ({ page }) => {
+  await seedStorage(page);
+});
 
 test("admin centre: invite a user, manage an account, revoke a share, read the log", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -80,7 +83,7 @@ test("admin centre: approve a sign-up, reset link, limits, sessions and sign-in 
   await orbit.getByRole("button", { name: "Enregistrer", exact: true }).click();
   expect((await calls("/users/orbit$")).at(-1).body).toEqual({ limits: { engines: ["claude", "antigravity"], maxAgents: 2 } });
 
-  // Droits : rien pour un nouveau compte ; les droits liés aux agents restent grisés tant que Agents est fermé.
+  // Rights: none for a new account; agent-related rights stay greyed out while Agents is off.
   await expect(orbit.locator(".nyadm-chip.trusted")).toHaveCount(0);
   await expect(orbit.getByRole("switch", { name: "Accès complet pour Orbit" })).toBeDisabled();
   await expect(orbit.getByRole("switch", { name: "Coffre pour Orbit" })).toBeEnabled();
@@ -118,7 +121,7 @@ test("appearance: choices preview live and are saved only on Apply", async ({ pa
   const bar = page.locator(".nyap-draft");
   await expect(bar).toContainText("Pas encore enregistré");
   expect(await patches()).toEqual([]);
-  // Annuler rend l'apparence enregistrée, sans rien envoyer.
+  // Cancel restores the saved appearance, sending nothing.
   await bar.getByRole("button", { name: "Annuler" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "noyau");
   await expect(page.locator("html")).toHaveAttribute("data-density", "comfortable");
@@ -174,7 +177,7 @@ test("mobile: the admin centre fits a phone screen", async ({ page }) => {
 });
 
 for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], [390, "light"]]) {
-  test(`sans bwrap (${width} px, ${theme}) : alerte claire et réactivation d'un membre confirmée explicitement`, async ({ page }) => {
+  test(`without bwrap (${width} px, ${theme}): clear alert and member reactivation explicitly confirmed`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`/e2e/admin-center.html?sandbox=0&theme=${theme}`);
     const alert = page.locator(".nyadm-unisolated");
@@ -201,7 +204,7 @@ for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], 
   });
 }
 
-test("avec bac à sable : pas d'alerte d'isolation", async ({ page }) => {
+test("with sandbox: no isolation alert", async ({ page }) => {
   await page.goto("/e2e/admin-center.html?sandbox=1");
   await expect(page.locator(".nyadm-user").first()).toBeVisible();
   await expect(page.locator(".nyadm-unisolated")).toHaveCount(0);

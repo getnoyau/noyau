@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import crypto from "node:crypto";
+import { readAgentConversation, storedHistory } from "../agent-conversation.js";
+import { permissionModeOf } from "../../../packages/shared/permission-modes.js";
+import { assistantLabel } from "./assistants.js";
+import { currentGoal, handoverGoalLine } from "../agent-goal.js";
+
+const MAX_CONTEXT_EVENTS = 30;
+
+// Moving an agent to another engine or account: the new session starts from the old one's transcript.
+export class SessionHandover {
+  constructor({ store, tmux, handover, agentMap, agentMemory, usage, providerState, primaryProfileId, codexHome = () => null }) {
+    this.codexHome = codexHome;
+    this.store = store;
+    this.tmux = tmux;
+    this.handover = handover;
+    this.agentMap = agentMap;
+    this.agentMemory = agentMemory;
+    this.usage = usage;
+    this.providerState = providerState;
+    this.primaryProfileId = primaryProfileId;
+  }
+
+  // Lowest remaining quota of the session's engine, or null when it cannot be told.
+  async sourceQuotaRemaining(session, metadata) {
+    if (session.assistant === "claude" && metadata.claudeAccountId) return null;
+    if (session.assistant === "codex") {
+      const info = await this.usage.get({ ...session, ...metadata }, await this.tmux.capture(session.id));
+      return Number.isFinite(info?.rateRemainingPercent) ? info.rateRemainingPercent : null;
+    }
+    const provider = this.providerState.get(session.assistant === "claude-design" ? "claude" : session.assistant);
+    const windows = session.assistant === "antigravity"
+      ? (provider?.windows || []).map((window) => window.remainingPercent)
+      : [provider?.fiveHour?.remainingPercent, provider?.sevenDay?.remainingPercent];
+    const values = windows.filter((value) => Number.isFinite(value));
+    return values.length ? Math.min(...values) : null;
+  }
+
+  async prompt({ session, metadata, target }) {
+    const transcript = await this.handover.prompt({
+      assistant: session.assistant,
+      target,
+      threadId: metadata.threadId,
+      agentSessionId: metadata.agentSessionId,
+      claudeAccountId: metadata.claudeAccountId,
+      conversationId: metadata.conversationId,
+      cwd: session.cwd,
+      strict: true,
+    });
+    // The goal set with /goal survives the change of engine: the next agent is told to keep pursuing it.
+    const goalLine = handoverGoalLine(await this.goal(metadata));
+    if (transcript) return { prompt: `${transcript}${goalLine}`, history: true };
+    return {
+      prompt: `You are taking over from a ${assistantLabel(session.assistant)} agent in ${session.cwd}. No readable history was found. Inspect the repository, git log, and changed files to understand the current state, then wait for the user's next request.${goalLine}`,
+      history: false,
+    };
+  }
+
+  goal(metadata) {
+    return currentGoal(metadata, { codexHome: metadata?.assistant === "codex" ? this.codexHome(metadata.codexAccountId || null) : null });
+  }
+
+  // replace: the new session takes the old one's id and displayed history; otherwise both stay, linked.
+  async spawn({ sessionId, session, metadata, target, prompt, replace = false, claudeAccountId = undefined, preSpawn = null }) {
+    const conversationHistory = replace ? await this.capturedHistory(sessionId, metadata) : [];
+    const goal = await this.goal(metadata);
+    const switchesAccount = claudeAccountId !== undefined;
+    const created = await this.tmux.create({
+      name: replace ? metadata.name || session.name : `${metadata.name || session.name} · ${assistantLabel(target)}`,
+      assistant: target,
+      ...(switchesAccount ? { claudeAccountId, model: session.assistant === target ? metadata.model || null : null, newClaudeSessionId: crypto.randomUUID() } : {}),
+      cwd: session.cwd,
+      replaceId: replace ? sessionId : null,
+      migratedFrom: replace ? metadata.migratedFrom : sessionId,
+      description: metadata.description,
+      yolo: Boolean(metadata.yolo),
+      permissionMode: permissionModeOf(metadata),
+      projectLogo: Boolean(metadata.projectLogo),
+      projectId: metadata.projectId || null,
+      profileId: metadata.profileId || this.primaryProfileId,
+      shared: Boolean(metadata.shared),
+      favorite: Boolean(metadata.favorite),
+      prompt,
+      preSpawn,
+    });
+    const switchedAt = new Date().toISOString();
+    const update = { ...this.store.get(created.id), contextTransition: null, switchedFrom: session.assistant, switchedAt, goal: goal ? { objective: goal.objective, at: goal.at } : null };
+    if (replace) {
+      update.conversationHistory = conversationHistory;
+      update.contextEvents = [...(metadata.contextEvents || []), { kind: "switch", from: session.assistant, to: target, at: switchedAt }].slice(-MAX_CONTEXT_EVENTS);
+    }
+    if (switchesAccount) {
+      update.accountHandoverSource = { accountId: metadata.claudeAccountId || null, agentSessionId: metadata.agentSessionId || null, transcriptPath: metadata.transcriptPath || null };
+    }
+    await this.store.set(created.id, update);
+    if (!replace) await this.store.set(sessionId, { ...this.store.get(sessionId), migrationState: "complete", migrationTarget: target, migratedTo: created.id });
+    return { ...this.store.get(created.id), id: created.id, managed: true };
+  }
+
+  async capturedHistory(sessionId, metadata) {
+    await this.agentMemory.capture(sessionId, metadata);
+    const conversation = await readAgentConversation(metadata, { handover: this.handover, agentMap: this.agentMap })
+      .catch(async () => ({ messages: await storedHistory(metadata) }));
+    return conversation.messages;
+  }
+}

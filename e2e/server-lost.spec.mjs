@@ -2,6 +2,8 @@
 import { test, expect } from "@playwright/test";
 import { startIsolatedNoyau } from "./isolated-noyau.mjs";
 import { auditUi } from "./ui-audit.mjs";
+import { PHONE_VIEWPORT } from "./helpers/devices.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
 
 // Server unreachable while the device is online (e.g. a reissued local certificate): a reload offer that bypasses the
 // service worker, so the browser can show its own warning instead of a silently cached shell.
@@ -10,12 +12,12 @@ test.describe.configure({ mode: "serial", timeout: 180_000 });
 test.beforeAll(async () => { test.setTimeout(120_000); noyau = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nexec cat\n" }); });
 test.afterAll(async () => { await noyau?.stop(); });
 
-for (const [label, viewport] of [["bureau", { width: 1280, height: 800 }], ["téléphone", { width: 390, height: 844 }]]) {
+for (const [label, viewport] of [["bureau", { width: 1280, height: 800 }], ["téléphone", PHONE_VIEWPORT]]) {
   for (const theme of ["noyau", "light"]) {
     test(`serveur injoignable : proposition de rechargement, ${label}, ${theme}`, async ({ browser }) => {
       const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport, hasTouch: viewport.width < 760 });
       await noyau.login(context);
-      await context.addInitScript((value) => { localStorage.setItem("noyau:lang", "fr"); localStorage.setItem("noyau:theme", value); }, theme);
+      await seedStorage(context, { theme });
       const page = await context.newPage();
       await page.goto(`${noyau.url}/`);
       await expect(page.locator(".app-shell, main").first()).toBeVisible({ timeout: 30_000 });

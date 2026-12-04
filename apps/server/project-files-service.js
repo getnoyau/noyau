@@ -1,0 +1,179 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import fs from "node:fs/promises";
+import path from "node:path";
+import { swallow } from "./observability.js";
+import { readJsonFile, writeJsonAtomic } from "./json-file.js";
+
+function sanitizeFilename(name) {
+  const base = path.basename(String(name || "")).replace(/[/\\?%*:|"<>]/g, "_").trim();
+  return base.slice(0, 150) || "fichier";
+}
+
+export class ProjectFilesService {
+  constructor({ dataDir } = {}) {
+    this.dataDir = path.resolve(dataDir || path.join(process.cwd(), ".data"));
+    this.rootFilesDir = path.join(this.dataDir, "project-files");
+    this.foldersDir = path.join(this.dataDir, "project-files-folders");
+  }
+
+  // Virtual folders: files stay flat on disk (preview, sharing, trash unchanged),
+  // a per-project index only says which folder each one is filed in.
+  foldersFile(projectId) {
+    if (!projectId || !/^[a-z0-9_-]+$/i.test(projectId)) throw new Error("Invalid project ID.");
+    return path.join(this.foldersDir, `${projectId}.json`);
+  }
+
+  async readFolders(projectId) {
+    const read = await readJsonFile(this.foldersFile(projectId), {}).catch(() => ({}));
+    const value = read && typeof read === "object" ? read : {};
+    return { folders: Array.isArray(value.folders) ? value.folders.filter((name) => typeof name === "string") : [], assign: value.assign && typeof value.assign === "object" ? value.assign : {} };
+  }
+
+  async writeFolders(projectId, value) {
+    const file = this.foldersFile(projectId);
+    await writeJsonAtomic(file, value, { newline: false, dirMode: 0o700 });
+  }
+
+  static folderName(name) {
+    const value = String(name || "").replace(/[\/\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+    if (!value) throw new Error("Folder name is empty.");
+    return value;
+  }
+
+  async createFolder(projectId, name) {
+    const folder = ProjectFilesService.folderName(name);
+    const state = await this.readFolders(projectId);
+    if (!state.folders.some((item) => item.toLowerCase() === folder.toLowerCase())) state.folders.push(folder);
+    await this.writeFolders(projectId, state);
+    return state.folders.find((item) => item.toLowerCase() === folder.toLowerCase());
+  }
+
+  // Deleting a folder deletes no file: they go back to the root.
+  async deleteFolder(projectId, name) {
+    const state = await this.readFolders(projectId);
+    state.folders = state.folders.filter((item) => item !== name);
+    for (const [file, folder] of Object.entries(state.assign)) if (folder === name) delete state.assign[file];
+    await this.writeFolders(projectId, state);
+    return true;
+  }
+
+  async moveFile(projectId, filename, folder) {
+    await this.getFilePath(projectId, filename);
+    const state = await this.readFolders(projectId);
+    if (folder && !state.folders.includes(folder)) throw new Error("Folder not found.");
+    if (folder) state.assign[filename] = folder; else delete state.assign[filename];
+    await this.writeFolders(projectId, state);
+    return true;
+  }
+
+  async folderOf(projectId, filename) {
+    const state = await this.readFolders(projectId);
+    const folder = state.assign[sanitizeFilename(filename)];
+    return folder && state.folders.includes(folder) ? folder : null;
+  }
+
+  async listWithFolders(projectId) {
+    const [files, state] = await Promise.all([this.list(projectId), this.readFolders(projectId)]);
+    const names = new Set(files.map((file) => file.name));
+    if (Object.keys(state.assign).some((file) => !names.has(file))) {
+      for (const file of Object.keys(state.assign)) if (!names.has(file)) delete state.assign[file];
+      await this.writeFolders(projectId, state).catch(swallow("project-files.folders.prune"));
+    }
+    const known = new Set(state.folders);
+    return { files: files.map((file) => ({ ...file, folder: known.has(state.assign[file.name]) ? state.assign[file.name] : null })), folders: state.folders };
+  }
+
+  async ensureProjectDir(projectId) {
+    if (!projectId || !/^[a-z0-9_-]+$/i.test(projectId)) {
+      throw new Error("Invalid project ID.");
+    }
+    const dir = path.join(this.rootFilesDir, projectId);
+    await fs.mkdir(dir, { recursive: true, mode: 0o700 });
+    return dir;
+  }
+
+  async list(projectId) {
+    const dir = await this.ensureProjectDir(projectId);
+    // Per-folder cache: an add, rename or delete changes the folder's mtime.
+    const dirStat = await fs.stat(dir).catch(() => null);
+    if (!dirStat) return [];
+    this.listCache ||= new Map();
+    const cached = this.listCache.get(projectId);
+    if (cached && cached.mtimeMs === dirStat.mtimeMs && Date.now() - cached.at < 15_000) return cached.files;
+    let entries = [];
+    try {
+      entries = await fs.readdir(dir, { withFileTypes: true });
+    } catch {
+      return [];
+    }
+    const stats = await Promise.all(entries.filter((entry) => entry.isFile()).map(async (entry) => {
+      const stat = await fs.lstat(path.join(dir, entry.name)).catch(() => null);
+      return stat && { name: entry.name, size: stat.size, updatedAt: stat.mtime.toISOString(), extension: path.extname(entry.name).toLowerCase() };
+    }));
+    const files = stats.filter(Boolean).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    this.listCache.set(projectId, { mtimeMs: dirStat.mtimeMs, at: Date.now(), files });
+    return files;
+  }
+
+  async saveFile(projectId, { originalname, buffer }) {
+    if (!buffer || !Buffer.isBuffer(buffer)) {
+      throw new Error("Missing file content.");
+    }
+    const dir = await this.ensureProjectDir(projectId);
+    let safeName = sanitizeFilename(originalname);
+    let target = path.join(dir, safeName);
+
+    // If the file already exists, generate a unique name by suffixing
+    let counter = 1;
+    const ext = path.extname(safeName);
+    const stem = path.basename(safeName, ext);
+    while (true) {
+      try {
+        await fs.lstat(target);
+        // Already exists (including a broken symlink)
+        safeName = `${stem}_${counter}${ext}`;
+        target = path.join(dir, safeName);
+        counter++;
+      } catch {
+        // Libre
+        break;
+      }
+    }
+
+    // "wx": never write through a link that appeared in the meantime.
+    await fs.writeFile(target, buffer, { mode: 0o600, flag: "wx" });
+    const stat = await fs.lstat(target);
+    return {
+      name: safeName,
+      size: stat.size,
+      updatedAt: stat.mtime.toISOString(),
+      extension: path.extname(safeName).toLowerCase(),
+      path: target,
+    };
+  }
+
+  async getFilePath(projectId, filename) {
+    const dir = await this.ensureProjectDir(projectId);
+    const safeName = sanitizeFilename(filename);
+    const target = path.join(dir, safeName);
+    const rel = path.relative(dir, target);
+    if (rel.startsWith("..") || path.isAbsolute(rel)) {
+      throw new Error("Access denied.");
+    }
+    let stat;
+    try {
+      // lstat: a symlink placed in the folder (by an agent) never leads outside the project.
+      stat = await fs.lstat(target);
+    } catch {
+      throw new Error("File not found.");
+    }
+    if (!stat.isFile()) throw new Error("File not found.");
+    return target;
+  }
+
+  async deleteFile(projectId, filename) {
+    const target = await this.getFilePath(projectId, filename);
+    await fs.unlink(target);
+    return true;
+  }
+}

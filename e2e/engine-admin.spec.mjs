@@ -2,8 +2,9 @@
 import { test, expect } from "@playwright/test";
 import { startIsolatedNoyau } from "./isolated-noyau.mjs";
 import { startFakeOllama } from "./fake-ollama.mjs";
+import { shotPath } from "./helpers/shots.mjs";
 
-// Administration > Moteurs sur un serveur isolé, avec un faux Ollama (OLLAMA_HOST) : rien ne touche au vrai Ollama.
+// Administration > Moteurs on an isolated server, with a fake Ollama (OLLAMA_HOST): nothing touches the real Ollama.
 const SHOTS = process.env.NOYAU_SHOTS_DIR;
 let noyau;
 let fake;
@@ -17,7 +18,7 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => { await noyau?.stop(); await fake?.close(); delete process.env.OLLAMA_HOST; });
 
-// Administration : une section à la fois, Moteurs (#admin-moteurs) ou Ollama (#admin-ollama).
+// Administration: one section at a time, Moteurs (#admin-moteurs) or Ollama (#admin-ollama).
 async function openPanel(browser, viewport = { width: 1440, height: 900 }, lang = "fr", section = "moteurs") {
   const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport, hasTouch: viewport.width < 760 });
   await noyau.login(context);
@@ -30,7 +31,7 @@ async function openPanel(browser, viewport = { width: 1440, height: 900 }, lang 
   return { context, page, panel, ollama };
 }
 
-test("moteurs : détectés actifs par défaut, un moteur éteint n'est plus proposé", async ({ browser }) => {
+test("engines: detected active by default, a switched-off engine is no longer offered", async ({ browser }) => {
   const { context, page, panel } = await openPanel(browser);
   const claude = panel.getByRole("switch", { name: "Activer Claude Code" });
   const codex = panel.getByRole("switch", { name: "Activer Codex" });
@@ -58,7 +59,7 @@ test("moteurs : détectés actifs par défaut, un moteur éteint n'est plus prop
   await expect(modal).toBeVisible();
   await expect(modal.locator(".assistant-choice")).toContainText("Claude");
   await expect(modal.locator(".assistant-choice")).not.toContainText("Codex");
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/moteurs-creation-sans-codex.png` });
+  if (SHOTS) await page.screenshot({ path: shotPath(`moteurs-creation-sans-codex.png`, SHOTS) });
   await page.keyboard.press("Escape");
 
   await noyau.api(context, "PUT", "/api/admin/engines/codex", { enabled: true });
@@ -66,7 +67,7 @@ test("moteurs : détectés actifs par défaut, un moteur éteint n'est plus prop
   await context.close();
 });
 
-test("Ollama absent : un état clair, la commande d'installation, puis Revérifier", async ({ browser }) => {
+test("Ollama missing: a clear state, the install command, then Revérifier", async ({ browser }) => {
   const port = Number(new URL(fake.url).port);
   await fake.close();
   const { context, page, ollama } = await openPanel(browser, undefined, "fr", "ollama");
@@ -76,7 +77,7 @@ test("Ollama absent : un état clair, la commande d'installation, puis Revérifi
   await expect(ollama.getByRole("link", { name: "ollama.com/download" })).toBeVisible();
   await expect(ollama.getByRole("heading", { name: /Modèles installés/ })).toHaveCount(0);
   await expect(ollama.getByRole("heading", { name: "Installer un modèle" })).toHaveCount(0);
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/ollama-absent-1440.png`, fullPage: true });
+  if (SHOTS) await page.screenshot({ path: shotPath(`ollama-absent-1440.png`, SHOTS), fullPage: true });
   fake = await startFakeOllama({ stepMs: 120, steps: 12, port });
   await ollama.getByRole("button", { name: "Revérifier" }).click();
   await expect(ollama.getByRole("status").first()).toContainText("Ollama est prêt", { timeout: 15_000 });
@@ -84,7 +85,7 @@ test("Ollama absent : un état clair, la commande d'installation, puis Revérifi
   await context.close();
 });
 
-test("Ollama : modèles installés, suggestions, téléchargement suivi, annulation, suppression", async ({ browser }) => {
+test("Ollama: installed models, suggestions, tracked download, cancel, delete", async ({ browser }) => {
   const { context, page, ollama: panel } = await openPanel(browser, undefined, "fr", "ollama");
   await expect(panel.getByRole("status").first()).toContainText(`Version 0.12.0 · ${fake.url}`);
   const row = panel.getByRole("row").filter({ hasText: "qwen2.5-coder:7b" });
@@ -94,9 +95,12 @@ test("Ollama : modèles installés, suggestions, téléchargement suivi, annulat
   await expect(row).toContainText("32 k jetons");
   await expect(panel.getByRole("row").filter({ hasText: "llama3.2:3b" })).toContainText("128 k jetons");
   const suggestion = panel.getByRole("button", { name: "Choisir qwen2.5-coder:1.5b" });
+  // A machine with a big GPU (CI host) ranks larger models first: open the full list when needed.
+  await expect(panel.getByRole("list", { name: "Modèles de code conseillés" }).getByRole("button").first()).toBeVisible();
+  if (!(await suggestion.count())) await panel.getByRole("button", { name: /^Voir les \d+ modèles$/ }).click();
   await expect(suggestion).toContainText("1 Go à télécharger");
   await expect(suggestion).toContainText(/2 Go de (VRAM|mémoire) conseillés/);
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/ollama-pret-1440.png`, fullPage: true });
+  if (SHOTS) await page.screenshot({ path: shotPath(`ollama-pret-1440.png`, SHOTS), fullPage: true });
 
   await suggestion.click();
   const input = panel.getByLabel("Nom du modèle");
@@ -106,7 +110,7 @@ test("Ollama : modèles installés, suggestions, téléchargement suivi, annulat
   const pull = panel.getByRole("status", { name: "Téléchargement de qwen2.5-coder:1.5b" });
   await expect(pull.locator("progress")).toBeVisible();
   await expect(pull).toContainText("%");
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/ollama-telechargement.png` });
+  if (SHOTS) await page.screenshot({ path: shotPath(`ollama-telechargement.png`, SHOTS) });
   await expect(pull).toContainText("Installé", { timeout: 20_000 });
   await expect(panel.getByRole("row").filter({ hasText: "qwen2.5-coder:1.5b" })).toBeVisible({ timeout: 10_000 });
 
@@ -125,7 +129,7 @@ test("Ollama : modèles installés, suggestions, téléchargement suivi, annulat
   await context.close();
 });
 
-test("Ollama : adresse et clé dans Avancé, la clé ne revient jamais au navigateur", async ({ browser }) => {
+test("Ollama: address and key in Avancé, the key never comes back to the browser", async ({ browser }) => {
   const { context, ollama: panel } = await openPanel(browser, undefined, "fr", "ollama");
   await panel.getByText("Avancé : adresse et clé d'accès").click();
   const key = panel.getByLabel("Clé d'accès (si ton Ollama est derrière un proxy)");
@@ -142,7 +146,7 @@ test("Ollama : adresse et clé dans Avancé, la clé ne revient jamais au naviga
   await context.close();
 });
 
-test("téléphone 390 px : lisible, sans débordement, cibles de 44 px", async ({ browser }) => {
+test("phone 390 px: readable, no overflow, 44 px targets", async ({ browser }) => {
   const { context, page, panel, ollama } = await openPanel(browser, { width: 390, height: 844 }, "fr", "ollama");
   await expect(ollama.getByRole("row").filter({ hasText: "qwen2.5-coder:7b" })).toBeVisible();
   expect(await page.evaluate(() => document.scrollingElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
@@ -154,11 +158,14 @@ test("téléphone 390 px : lisible, sans débordement, cibles de 44 px", async (
   await page.goto(`${noyau.url}/?view=admin&section=moteurs`);
   const sw = (await panel.getByRole("switch", { name: "Activer Claude Code" }).boundingBox());
   expect(sw.height).toBeLessThan(32);
-  if (SHOTS) { await ollama.scrollIntoViewIfNeeded(); await page.screenshot({ path: `${SHOTS}/ollama-390.png`, fullPage: true }); }
+  if (SHOTS) {
+    await ollama.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: shotPath("ollama-390.png", SHOTS), fullPage: true });
+  }
   await context.close();
 });
 
-test("anglais : panneau Ollama sans français", async ({ browser }) => {
+test("English: Ollama panel without French", async ({ browser }) => {
   const { context, page, ollama } = await openPanel(browser, { width: 1440, height: 900 }, "en", "ollama");
   await expect(ollama.getByRole("status").first()).toContainText("Ollama is ready");
   await expect(ollama.locator(".nyol-command-block code")).toHaveText(`OLLAMA_HOST=${fake.url} ollama pull <model>`);
@@ -167,6 +174,6 @@ test("anglais : panneau Ollama sans français", async ({ browser }) => {
   expect(text).toContain("4.4 GB");
   expect(text).not.toMatch(/\b(Go|Mo)\b/);
   expect(text).not.toMatch(/[àâçéèêîôûù]|\b(de|le|la|les|des|une|pour|modèle|jetons)\b/i);
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/ollama-en-1440.png`, fullPage: true });
+  if (SHOTS) await page.screenshot({ path: shotPath(`ollama-en-1440.png`, SHOTS), fullPage: true });
   await context.close();
 });

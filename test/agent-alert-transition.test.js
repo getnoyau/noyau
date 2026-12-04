@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { advanceAgentAlert } from '../src/agent-alert-transition.js';
+import { advanceAgentAlert } from '../apps/web/src/agent-alert-transition.js';
 test('transient idle does not announce completion and stable idle announces once', () => {
  let s = advanceAgentAlert(null, 'working', 0);
  s = advanceAgentAlert(s, 'available', 5000); assert.equal(s.alert, null);

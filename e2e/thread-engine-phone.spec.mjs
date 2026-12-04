@@ -2,13 +2,16 @@
 // Phone thread list: the engine logo (Claude, Codex…) stays visible when the avatar shows the project logo.
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
-test.use({ serviceWorkers: "block", viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-for (const theme of ["noyau", "light"]) test(`logo moteur téléphone ${theme}`, async ({ page }) => {
-  await page.addInitScript((t) => { localStorage.setItem("noyau:lang", "fr"); localStorage.setItem("noyau:demo", "1"); localStorage.setItem("noyau:theme", t); localStorage.setItem("noyau:demo-theme", t); }, theme);
+import { PHONE } from "./helpers/devices.mjs";
+import { seedDemo } from "./helpers/storage.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
+test.use({ serviceWorkers: "block", ...PHONE });
+for (const theme of ["noyau", "light"]) test(`engine logo phone ${theme}`, async ({ page }) => {
+  await seedDemo(page, { theme });
   await page.goto("/?demo=1");
   await page.locator('.workspace-dock button[aria-label^="Agents"]').click();
   await expect(page.locator(".ny-m-threads")).toBeVisible();
-  await page.waitForTimeout(800);
-  expect(await page.locator(".ny-m-thread-engine").count()).toBeGreaterThan(0);
+  await expect.poll(() => page.locator(".ny-m-thread-engine").count()).toBeGreaterThan(0);
+  await waitForAnimations(page);
   expect(await auditUi(page, { scope: ".ny-m-threads", touchMin: 40 })).toEqual([]);
 });

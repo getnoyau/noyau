@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { extractAntigravityMessages, extractClaudeMessages, extractCodexMessages, formatHandover, HandoverService } from "../server/handover.js";
+import { extractAntigravityMessages, extractClaudeMessages, extractCodexMessages, formatHandover, HandoverService } from "../apps/server/handover.js";
 
 const antigravityConversationId = "6f9dcc27-364b-4ee4-8d8a-9e3cc4cb1c47";
 
@@ -49,9 +49,9 @@ test("Antigravity transcript drops failed handover noise", () => {
 
 test("handover prompt names both agents and lists history", () => {
   const prompt = formatHandover({ source: "codex", target: "claude", cwd: "/home/user/app", messages: [{ role: "user", text: "fais X" }] });
-  assert.match(prompt, /Tu es Claude et tu reprends le travail d'un agent Codex dans \/home\/user\/app\./);
-  assert.match(prompt, /fichiers locaux/);
-  assert.match(prompt, /\[utilisateur\] fais X/);
+  assert.match(prompt, /You are Claude, taking over from a Codex agent in \/home\/user\/app\./);
+  assert.match(prompt, /local files/);
+  assert.match(prompt, /\[user\] fais X/);
 });
 
 test("handover service reads the latest conversation of a workspace", async () => {

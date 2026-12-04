@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
-// Worker IA Noyau : à lancer sur un PC de calcul (GPU). Expose /health, /run (asynchrone), /jobs/<id>.
-// Usage : node noyau-ai-worker.mjs [--config ~/.config/noyau-ai-worker.json]
-// Jeton : variable NOYAU_AI_WORKER_TOKEN ou fichier "tokenFile" de la config (jamais dans la config elle-même).
+// Noyau AI worker: to run on a compute PC (GPU). Exposes /health, /run (asynchronous), /jobs/<id>.
+// Usage: node noyau-ai-worker.mjs [--config ~/.config/noyau-ai-worker.json]
+// Token: NOYAU_AI_WORKER_TOKEN variable or config "tokenFile" file (never in the config itself).
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import http from "node:http";
@@ -15,7 +15,7 @@ const argIndex = process.argv.indexOf("--config");
 const configPath = home(argIndex > 0 ? process.argv[argIndex + 1] : "~/.config/noyau-ai-worker.json");
 const config = JSON.parse(await fs.readFile(configPath, "utf8"));
 const token = (process.env.NOYAU_AI_WORKER_TOKEN || (config.tokenFile ? await fs.readFile(home(config.tokenFile), "utf8") : "")).trim();
-if (!token) { console.error("Jeton manquant : NOYAU_AI_WORKER_TOKEN ou tokenFile."); process.exit(1); }
+if (!token) { console.error("Token missing: NOYAU_AI_WORKER_TOKEN or tokenFile."); process.exit(1); }
 const MAX_BODY = 180 * 1024 * 1024;
 const MAX_INPUT = 20 * 1024 * 1024;
 const KEEP_MS = 60 * 60_000;
@@ -35,12 +35,12 @@ const sameToken = (header) => {
 const send = (response, status, body) => { response.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" }); response.end(JSON.stringify(body)); };
 const readBody = (request) => new Promise((resolve, reject) => {
   const chunks = []; let size = 0;
-  request.on("data", (chunk) => { size += chunk.length; if (size > MAX_BODY) { reject(Object.assign(new Error("Requête trop lourde."), { status: 413 })); request.destroy(); } else chunks.push(chunk); });
-  request.on("end", () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}")); } catch { reject(Object.assign(new Error("JSON invalide."), { status: 400 })); } });
+  request.on("data", (chunk) => { size += chunk.length; if (size > MAX_BODY) { reject(Object.assign(new Error("Request body is too large."), { status: 413 })); request.destroy(); } else chunks.push(chunk); });
+  request.on("end", () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}")); } catch { reject(Object.assign(new Error("Invalid JSON."), { status: 400 })); } });
   request.on("error", reject);
 });
-// Paramètres passés en argv (sans shell) : on refuse quand même les caractères exotiques.
-const paramValue = (value) => { const text = String(value); if (!/^[\w .,:@%+\-/'"!?()éèêàâîôûçÉÈÀ]{0,2000}$/u.test(text)) throw new Error(`Paramètre refusé : ${text.slice(0, 40)}`); return text; };
+// Parameters passed in argv (no shell): exotic characters are still refused.
+const paramValue = (value) => { const text = String(value); if (!/^[\w .,:@%+\-/'"!?()éèêàâîôûçÉÈÀ]{0,2000}$/u.test(text)) throw new Error(`Parameter rejected: ${text.slice(0, 40)}`); return text; };
 
 async function runCommand(spec, job, dir) {
   const inputs = job.inputs;
@@ -52,7 +52,7 @@ async function runCommand(spec, job, dir) {
     if (key === "mask") return inputs.find((input) => input.role === "mask")?.path || "";
     if (key === "output") return output;
     if (key === "outdir") return outDir;
-    if (values[key] === undefined) throw new Error(`Paramètre manquant : ${key}`);
+    if (values[key] === undefined) throw new Error(`Missing parameter: ${key}`);
     return paramValue(values[key]);
   }));
   await new Promise((resolve, reject) => {
@@ -61,7 +61,7 @@ async function runCommand(spec, job, dir) {
     let tail = ""; const keep = (chunk) => { tail = (tail + chunk).slice(-800); };
     child.stdout.on("data", keep); child.stderr.on("data", keep);
     child.on("error", reject);
-    child.on("exit", (code) => code === 0 ? resolve() : reject(new Error(`Commande en échec (${code}) : ${tail.trim().split("\n").pop() || ""}`)));
+    child.on("exit", (code) => code === 0 ? resolve() : reject(new Error(`Command failed (${code}): ${tail.trim().split("\n").pop() || ""}`)));
   });
   const names = (await fs.readdir(outDir)).filter((name) => IMAGE.test(name));
   return Promise.all(names.map(async (name) => ({ name, base64: (await fs.readFile(path.join(outDir, name))).toString("base64") })));
@@ -73,7 +73,7 @@ async function comfyFetch(pathname, options = {}) {
   return response;
 }
 
-// Workflow ComfyUI au format API ; les chaînes "{{prompt}}", "{{image}}", "{{mask}}", "{{seed}}"… sont remplacées.
+// ComfyUI workflow in API format; the "{{prompt}}", "{{image}}", "{{mask}}", "{{seed}}"... strings are replaced.
 async function runComfy(spec, job) {
   const values = { seed: crypto.randomInt(0, 2 ** 31), ...(spec.defaults || {}), ...job.params };
   let images = 0;
@@ -88,8 +88,8 @@ async function runComfy(spec, job) {
   const fill = (node) => {
     if (typeof node === "string") {
       const whole = node.match(/^\{\{(\w+)\}\}$/);
-      if (whole) { if (values[whole[1]] === undefined) throw new Error(`Paramètre manquant : ${whole[1]}`); const value = values[whole[1]]; return typeof value === "string" && /^-?\d+(\.\d+)?$/.test(value) && whole[1] !== "prompt" ? Number(value) : value; }
-      return node.replace(/\{\{(\w+)\}\}/g, (_, key) => { if (values[key] === undefined) throw new Error(`Paramètre manquant : ${key}`); return String(values[key]); });
+      if (whole) { if (values[whole[1]] === undefined) throw new Error(`Missing parameter: ${whole[1]}`); const value = values[whole[1]]; return typeof value === "string" && /^-?\d+(\.\d+)?$/.test(value) && whole[1] !== "prompt" ? Number(value) : value; }
+      return node.replace(/\{\{(\w+)\}\}/g, (_, key) => { if (values[key] === undefined) throw new Error(`Missing parameter: ${key}`); return String(values[key]); });
     }
     if (Array.isArray(node)) return node.map(fill);
     if (node && typeof node === "object") return Object.fromEntries(Object.entries(node).map(([key, value]) => [key, fill(value)]));
@@ -100,12 +100,12 @@ async function runComfy(spec, job) {
   job.kill = () => { void fetch(`${comfy}/interrupt`, { method: "POST" }).catch(() => {}); };
   const deadline = Date.now() + (spec.timeoutSec || 900) * 1000;
   for (;;) {
-    if (job.canceled) throw new Error("Annulé.");
-    if (Date.now() > deadline) throw new Error("ComfyUI n'a pas fini à temps.");
+    if (job.canceled) throw new Error("Canceled.");
+    if (Date.now() > deadline) throw new Error("ComfyUI did not finish in time.");
     await new Promise((resolve) => { setTimeout(resolve, 1500); });
     const history = (await (await comfyFetch(`/history/${promptId}`)).json())[promptId];
     if (!history) continue;
-    if (history.status?.status_str === "error") throw new Error(`ComfyUI : ${JSON.stringify(history.status.messages?.at(-1) || "erreur").slice(0, 300)}`);
+    if (history.status?.status_str === "error") throw new Error(`ComfyUI : ${JSON.stringify(history.status.messages?.at(-1) || "error").slice(0, 300)}`);
     const files = Object.values(history.outputs || {}).flatMap((output) => [...(output.images || []), ...(output.audio || [])]).filter((file) => file.type === "output");
     if (!history.status?.completed && !files.length) continue;
     return Promise.all(files.map(async (file) => {
@@ -125,14 +125,14 @@ async function pump() {
     for (const [index, input] of job.rawInputs.entries()) {
       const name = String(input.name || `input-${index + 1}.png`).replace(/[^\w.-]+/g, "_").replace(/^\.+/, "") || `input-${index + 1}`;
       const data = Buffer.from(String(input.base64 || ""), "base64");
-      if (data.length > MAX_INPUT) throw new Error("Fichier d'entrée trop lourd (20 Mo maximum).");
+      if (data.length > MAX_INPUT) throw new Error("Input file is too large (20 MB maximum).");
       const file = path.join(dir, name); await fs.writeFile(file, data);
       job.inputs.push({ name, role: input.role || "image", path: file });
     }
     delete job.rawInputs;
     const spec = capabilities[job.capability];
     job.outputs = spec.type === "comfyui" ? await runComfy(spec, job) : await runCommand(spec, job, dir);
-    if (!job.outputs.length) throw new Error("Aucun fichier produit.");
+    if (!job.outputs.length) throw new Error("No files produced.");
     job.status = "done";
   } catch (error) {
     job.status = job.canceled ? "canceled" : "failed"; job.error = String(error.message || error).slice(0, 500);
@@ -147,19 +147,19 @@ setInterval(() => { for (const [id, job] of jobs) if (job.finishedAt && Date.now
 
 const server = http.createServer(async (request, response) => {
   try {
-    if (!sameToken(request.headers.authorization)) return send(response, 401, { error: "Jeton invalide." });
+    if (!sameToken(request.headers.authorization)) return send(response, 401, { error: "Invalid token." });
     const url = new URL(request.url, "http://worker");
     if (request.method === "GET" && url.pathname === "/health") return send(response, 200, { name: config.name || os.hostname(), capabilities: Object.keys(capabilities), busy: Boolean(current), queued: queue.length });
     if (request.method === "POST" && url.pathname === "/run") {
       const body = await readBody(request);
-      if (!capabilities[body.capability]) return send(response, 422, { error: `Capacité inconnue : ${body.capability}` });
+      if (!capabilities[body.capability]) return send(response, 422, { error: `Unknown capability: ${body.capability}` });
       const job = { id: crypto.randomUUID(), capability: body.capability, params: body.params || {}, rawInputs: Array.isArray(body.inputs) ? body.inputs.slice(0, 8) : [], inputs: [], status: "queued", createdAt: Date.now() };
       jobs.set(job.id, job); queue.push(job); void pump();
       return send(response, 202, { job_id: job.id });
     }
     const match = url.pathname.match(/^\/jobs\/([\w-]+)$/);
     const job = match && jobs.get(match[1]);
-    if (match && !job) return send(response, 404, { error: "Travail inconnu." });
+    if (match && !job) return send(response, 404, { error: "Unknown job." });
     if (job && request.method === "GET") {
       const body = { status: job.status, error: job.error || null, position: job.status === "queued" ? queue.indexOf(job) + 1 : null };
       if (job.status === "done") body.outputs = job.outputs;
@@ -172,9 +172,9 @@ const server = http.createServer(async (request, response) => {
       job.kill?.();
       return send(response, 200, { ok: true });
     }
-    send(response, 404, { error: "Route inconnue." });
+    send(response, 404, { error: "Unknown route." });
   } catch (error) {
     send(response, error.status || 500, { error: error.message });
   }
 });
-server.listen(Number(config.port) || 8790, config.listen || "127.0.0.1", () => console.log(`[noyau-ai-worker] ${config.name || os.hostname()} sur ${config.listen || "127.0.0.1"}:${config.port || 8790} — ${Object.keys(capabilities).join(", ")}`));
+server.listen(Number(config.port) || 8790, config.listen || "127.0.0.1", () => console.log(`[noyau-ai-worker] ${config.name || os.hostname()} on ${config.listen || "127.0.0.1"}:${config.port || 8790} — ${Object.keys(capabilities).join(", ")}`));

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { PHONE_VIEWPORT } from "./helpers/devices.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
 
 test("mobile: add a Claude account and explain manual switching", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr"));
+  await page.setViewportSize(PHONE_VIEWPORT);
+  await seedStorage(page);
   await page.goto("/e2e/claude-accounts.html");
   await expect(page.getByText("Comptes Claude supplémentaires")).toBeVisible();
   await page.getByRole("textbox", { name: "Nom du compte Claude" }).fill("Deuxième compte");
@@ -15,9 +17,9 @@ test("mobile: add a Claude account and explain manual switching", async ({ page 
 });
 
 
-test("compte utilisé : reconnexion proposée sans suppression", async ({ page, context }) => {
+test("used account: reconnection offered without deletion", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr"));
+  await seedStorage(page);
   await page.goto("/e2e/claude-accounts.html?duplicate");
   await expect(page.getByText("Reconnexion nécessaire", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Reconnecter" }).click();
@@ -27,9 +29,9 @@ test("compte utilisé : reconnexion proposée sans suppression", async ({ page, 
 });
 
 
-test("reconnexion détectée automatiquement dans les réglages", async ({ page }) => {
+test("reconnection detected automatically in settings", async ({ page }) => {
   await page.clock.install();
-  await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr"));
+  await seedStorage(page);
   await page.goto("/e2e/claude-accounts.html?duplicate");
   await expect(page.getByText("Reconnexion nécessaire", { exact: true })).toBeVisible();
   await page.evaluate(() => window.finishTestReconnection());

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { TmuxController } from "../server/tmux.js";
+import { TmuxController } from "../apps/server/tmux.js";
 
 function service() {
   const data = {};
@@ -21,7 +21,7 @@ function service() {
 
 const program = (args) => args.slice(args.indexOf("bwrap") >= 0 ? args.indexOf("bwrap") : args.length);
 
-test("un membre : agent et terminal lancés dans le bac à sable, avec son dossier", async () => {
+test("a member: agent and terminal run in the sandbox, with their folder", async () => {
   const tmux = service();
   await tmux.create({ name: "m", assistant: "shell", cwd: "/tmp", profileId: "membre" });
   const [args] = tmux.spawned;
@@ -33,14 +33,14 @@ test("un membre : agent et terminal lancés dans le bac à sable, avec son dossi
   assert.equal(env.NOYAU_SESSION_ID, Object.keys(tmux.store.data)[0]);
   assert.ok(program(args).includes("--profil=membre"));
   assert.deepEqual(args.slice(-2), ["/bin/bash", "-l"]);
-  // Redémarrer le terminal relit le propriétaire dans le registre.
+  // Restarting the terminal rereads the owner from the registry.
   const id = Object.keys(tmux.store.data)[0];
   tmux.spawned = [];
   await tmux.spawn(["respawn-pane", "-k", "-t", `=${id}:0.0`, "-c", "/tmp"]);
   assert.ok(program(tmux.spawned[0]).includes(`--id=${id}`));
 });
 
-test("un administrateur ou un agent sans compte : pas de bac à sable", async () => {
+test("an admin or an agent without an account: no sandbox", async () => {
   for (const profileId of ["admin", null]) {
     const tmux = service();
     await tmux.create({ name: "a", assistant: "shell", cwd: "/tmp", profileId });

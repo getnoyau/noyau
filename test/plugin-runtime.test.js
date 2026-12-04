@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { hostArgs, permissionFlag, PluginRuntime } from "../server/plugin-runtime.js";
+import { hostArgs, permissionFlag, PluginRuntime } from "../apps/server/plugins/runtime.js";
 
 const PROBE = `
 import fs from "node:fs";
@@ -48,7 +48,7 @@ function runtime(options = {}) {
   return new PluginRuntime({ handle, ...options });
 }
 
-test("drapeau de permissions choisi selon la version de Node", () => {
+test("permission flag chosen by Node version", () => {
   assert.equal(permissionFlag("20.20.2"), "--experimental-permission");
   assert.equal(permissionFlag("21.7.0"), "--experimental-permission");
   assert.equal(permissionFlag("22.12.0"), "--permission");
@@ -59,7 +59,7 @@ test("drapeau de permissions choisi selon la version de Node", () => {
   assert.ok(!args.some((arg) => arg.startsWith("--allow-fs-write") || arg.startsWith("--allow-child-process") || arg.startsWith("--allow-worker")));
 });
 
-test("le plugin ne lit que son dossier, n'écrit pas, ne lance rien, n'ouvre pas le réseau, environnement vide", async () => {
+test("the plugin only reads its folder, does not write, spawn or open the network, empty environment", async () => {
   const rt = runtime();
   try {
     const result = await rt.invoke(await plugin(), "tool", "probe", {}, { profileId: "alex" });
@@ -67,7 +67,7 @@ test("le plugin ne lit que son dossier, n'écrit pas, ne lance rien, n'ouvre pas
   } finally { rt.stopAll(); }
 });
 
-test("le stockage passe par le serveur, rangé par compte appelant", async () => {
+test("storage goes through the server, keyed by calling account", async () => {
   const rt = runtime();
   const probe = await plugin();
   try {
@@ -77,7 +77,7 @@ test("le stockage passe par le serveur, rangé par compte appelant", async () =>
   } finally { rt.stopAll(); }
 });
 
-test("délai dépassé : l'appel échoue et le processus bloqué est arrêté", async () => {
+test("timeout: the call fails and the stuck process is stopped", async () => {
   const rt = runtime({ timeouts: { tool: 800, init: 5000 } });
   const probe = await plugin();
   try {
@@ -88,7 +88,7 @@ test("délai dépassé : l'appel échoue et le processus bloqué est arrêté", 
   } finally { rt.stopAll(); }
 });
 
-test("plantages : attente avant relance, coupure au cinquième", async () => {
+test("crashes: wait before restart, cut off at the fifth", async () => {
   let clock = 0;
   const disabled = [];
   const rt = runtime({ now: () => clock, onDisable: (id) => disabled.push(id) });
@@ -104,11 +104,15 @@ test("plantages : attente avant relance, coupure au cinquième", async () => {
       }
     }
     assert.deepEqual(disabled, ["probe"]);
+    rt.stop("probe");
+    assert.match(rt.status("probe").logs.at(-1), /^Worker exited \(/);
     await assert.rejects(rt.invoke(probe, "tool", "probe", {}, { profileId: "alex" }), { code: "plugin-disabled" });
+    rt.reset("probe");
+    assert.deepEqual(rt.status("probe").logs, []);
   } finally { rt.stopAll(); }
 });
 
-test("arrêt après inactivité, relance au prochain appel", async () => {
+test("stops after inactivity, restarts on the next call", async () => {
   const rt = runtime({ idleMs: 100 });
   const probe = await plugin();
   try {

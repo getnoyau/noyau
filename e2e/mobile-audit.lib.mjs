@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Contrôles de mise en page téléphone, exécutés dans la page : renvoie une liste de défauts lisibles.
+// Allow late list updates or scrolling to settle between passes.
+const SCROLL_SETTLE_MS = 300;
+
+// Phone layout checks, run in the page: returns a list of readable defects.
 export function auditLayout({ safe, phase = "top" }) {
   const W = innerWidth, H = innerHeight, out = [];
   const label = (el) => (el.getAttribute("aria-label") || el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 28) || el.className?.toString().split(" ")[0] || el.tagName;
@@ -9,7 +12,7 @@ export function auditLayout({ safe, phase = "top" }) {
   const inHScroller = (el) => { for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const ox = getComputedStyle(p).overflowX; if ((ox === "auto" || ox === "scroll" || ox === "hidden" || ox === "clip") && p.getBoundingClientRect().right <= W + 1) return true; } return false; };
   if (document.scrollingElement.scrollWidth > W + 1) out.push(`débordement page : ${document.scrollingElement.scrollWidth} px pour ${W}`);
   const controls = [...document.querySelectorAll("button, a[href], input:not([type=hidden]), select, textarea, [role=tab], [role=button]")].filter(visible)
-    // Un fond cliquable plein écran (fermer une feuille) n'est pas un bouton mal placé.
+    // A full-screen clickable backdrop (closing a sheet) is not a misplaced button.
     .filter((el) => { const r = el.getBoundingClientRect(); return r.width * r.height < W * H * 0.6; });
   if (phase === "bottom") return dockCheck();
   for (const el of controls) {
@@ -18,7 +21,7 @@ export function auditLayout({ safe, phase = "top" }) {
     if ((r.right > W + 1 || r.left < -1) && !inHScroller(el) && onTop(el, r)) out.push(`hors écran : ${id(el)} (${Math.round(r.left)}→${Math.round(r.right)})`);
     if (r.top < safe - 1 && r.bottom > 0 && onTop(el, { left: r.left, width: r.width, top: r.top, height: Math.min(r.height, safe - 1 - r.top) })) out.push(`sous l'heure : ${id(el)} (haut ${Math.round(r.top)})`);
   }
-  // Libellés coupés sans points de suspension (texte rogné net).
+  // Labels cut off without an ellipsis (text clipped hard).
   for (const el of document.querySelectorAll("button, a, label, h1, h2, h3, h4, span, b, strong, small, p, div")) {
     if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
     if (!visible(el)) continue;
@@ -28,7 +31,7 @@ export function auditLayout({ safe, phase = "top" }) {
     const clipY = el.scrollHeight > el.clientHeight + 2 && (s.overflowY === "hidden" || s.overflowY === "clip") && !s.webkitLineClamp?.match(/\d/) && el.clientHeight > 0;
     if (clipX || clipY) out.push(`libellé coupé : ${id(el)} (${el.scrollWidth}×${el.scrollHeight} dans ${el.clientWidth}×${el.clientHeight})`);
   }
-  // Double contour : un contrôle bordé dans un parent bordé de presque même taille.
+  // Double outline: a bordered control inside a bordered parent of almost the same size.
   const ring = (el) => { const s = getComputedStyle(el); return (parseFloat(s.borderTopWidth) > 0 && s.borderTopStyle !== "none" && !/rgba\(.*, 0\)|transparent/.test(s.borderTopColor)) || /inset 0px 0px 0px [1-9]/.test(s.boxShadow) || /0px 0px 0px [1-9]px/.test(s.boxShadow) || (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0 && document.activeElement !== el); };
   for (const el of controls) {
     if (!ring(el)) continue;
@@ -40,9 +43,9 @@ export function auditLayout({ safe, phase = "top" }) {
     }
   }
   return [...new Set(out)];
-  // Barre du bas : un contrôle caché sous le dock même une fois la page défilée jusqu'en bas.
+  // Bottom bar: a control hidden under the dock even once the page is scrolled to the bottom.
   function dockCheck() {
-    // Une barre collante ou fixe doit rester sous l'heure une fois la page défilée.
+    // A sticky or fixed bar must stay below the clock once the page is scrolled.
     const pinned = (el) => { for (let p = el; p && p !== document.body; p = p.parentElement) { const st = getComputedStyle(p); if (st.position === "sticky") return true; if (/auto|scroll/.test(st.overflowY) && p.scrollHeight > p.clientHeight + 4) return false; if (st.position === "fixed") return true; } return false; };
     for (const el of controls) {
       const r = el.getBoundingClientRect();
@@ -63,6 +66,10 @@ export function auditLayout({ safe, phase = "top" }) {
 }
 
 export async function scrollAllToBottom(page) {
-  await page.evaluate(() => { for (const el of [document.scrollingElement, ...document.querySelectorAll("*")]) { if (el.scrollHeight > el.clientHeight + 4) { const o = getComputedStyle(el).overflowY; if (el === document.scrollingElement || o === "auto" || o === "scroll") el.scrollTop = el.scrollHeight; } } });
-  await page.waitForTimeout(300);
+  // Lists still loading or a smooth scroll can leave the page short of its end: repeat until it holds still.
+  for (let pass = 0; pass < 4; pass += 1) {
+    const moved = await page.evaluate(() => { let moved = false; for (const el of [document.scrollingElement, ...document.querySelectorAll("*")]) { if (el.scrollHeight > el.clientHeight + 4) { const o = getComputedStyle(el).overflowY; if ((el === document.scrollingElement || o === "auto" || o === "scroll") && el.scrollTop < el.scrollHeight - el.clientHeight - 1) { el.scrollTo({ top: el.scrollHeight, behavior: "instant" }); moved = true; } } } return moved; });
+    await page.waitForTimeout(SCROLL_SETTLE_MS);
+    if (!moved && pass > 0) break;
+  }
 }

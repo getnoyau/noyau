@@ -1,0 +1,11 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.ny-tip { display: inline-flex; vertical-align: -3px; margin-left: 6px; }
+/* Specificity beats the phone rule .settings-list article button (full-width, own grid column). */
+.ny-tip .ny-tip-btn, .settings-list article .ny-tip .ny-tip-btn { position: relative; display: inline-grid; place-items: center; grid-column: auto; width: 20px; height: 20px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: var(--ny-radius-pill); background: transparent; color: var(--ny-text-muted); cursor: help; }
+.ny-tip .ny-tip-btn:hover, .ny-tip .ny-tip-btn[aria-expanded="true"] { color: var(--ny-text); background: var(--ny-surface-hover); }
+.ny-tip .ny-tip-btn:focus-visible { outline: 2px solid var(--ny-focus, var(--ny-accent)); outline-offset: 1px; }
+/* Phone: 20 px drawn, 44 px under the finger (desktop keeps the box, so no line measures wider than it is). */
+@media (max-width: 720px) { .ny-tip .ny-tip-btn::before { content: ""; position: absolute; inset: 50% auto auto 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); } }
+.ny-tip-pop { position: fixed; z-index: 80; width: max-content; max-width: min(320px, calc(100vw - 24px)); padding: 8px 12px; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: var(--ny-radius-lg); background: var(--ny-surface-raised); box-shadow: var(--ny-shadow-pop); color: var(--ny-text); font-size: var(--ny-text-sm, 13px); font-weight: var(--ny-weight-regular, 400); line-height: 1.45; text-align: left; white-space: normal; }
+.ny-tip-pop p { margin: 0; }
+.ny-tip-pop p + p { margin-top: 6px; }

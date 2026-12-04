@@ -1,0 +1,100 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Téléphone : accueil (maquettes 01, 02, 09). Jetons : src/design/tokens.css. */
+@media (max-width: 759px) {
+  /* Gap between the screen bottom and the request field: above the pill bar, and above the demo strip when it shows. */
+  :root { --ny-home-dock: calc(80px + max(var(--ny-space-3), calc(var(--ny-safe-bottom, env(safe-area-inset-bottom)) - 4px))); }
+  body:has(.native-demo-bar) { --ny-home-dock: calc(56px + 48px + var(--ny-space-2) + var(--ny-safe-bottom, env(safe-area-inset-bottom))); }
+  /* The last section scrolls clear of the field (56px) and the bar under it. */
+  .mobile-dashboard.ny-home { gap: var(--ny-space-5); padding-bottom: calc(var(--ny-home-dock) + 56px + var(--ny-space-5)); }
+  .page:has(> .mobile-dashboard.ny-home) { padding-bottom: 0 !important; }
+  .ny-home-top { display: grid; grid-template-columns: 48px 1fr 48px; align-items: center; }
+  .ny-home-brand { display: inline-flex; align-items: center; justify-content: center; gap: var(--ny-space-2); color: var(--ny-text); font: 650 17px/1 var(--ny-font-sans); letter-spacing: -.01em; }
+  .ny-home-brand .ny-mark-glyph { width: 22px; height: 22px; color: var(--ny-accent); }
+  .ny-home-top .ny-home-new { justify-self: end; }
+
+  .ny-home-hello h1 { margin: 0; color: var(--ny-text); font: 700 34px/1.1 var(--ny-font-sans); letter-spacing: -.03em; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .ny-home-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ny-space-1) var(--ny-space-3); margin: var(--ny-space-3) 0 0; color: var(--ny-text-muted); font: 400 15px/1.35 var(--ny-font-sans); }
+  .ny-home-status > span { display: inline-flex; align-items: center; gap: var(--ny-space-2); }
+  .ny-home-status i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .ny-home-status .working { color: var(--ny-text); font-weight: 560; }
+  .ny-home-status .working i { background: var(--ny-state-working); }
+  .ny-home-status .waiting { color: var(--ny-state-waiting); font-weight: 560; }
+
+  .ny-home-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ny-space-3); margin: 0 var(--ny-space-1) var(--ny-space-3); }
+  .ny-home-section-head h2 { margin: 0; color: var(--ny-text-muted); font: 600 13px/1.2 var(--ny-font-sans); letter-spacing: .06em; text-transform: uppercase; }
+  .ny-home-section-head button { min-height: 44px; margin: -12px -8px; padding: 0 var(--ny-space-2); border: 0; background: transparent; color: var(--ny-accent); font: 560 15px/1 var(--ny-font-sans); }
+  /* Un seul niveau de carte : la liste ne porte ni fond ni bordure (mobile.css en donne aux anciens blocs). */
+  .mobile-dashboard.ny-home .ny-home-agents { display: grid; gap: 10px; overflow: visible; border: 0; border-radius: 0; background: transparent; box-shadow: none; padding: 0; }
+  .ny-home-empty { margin: 0; padding: var(--ny-space-4); border: 1px dashed var(--ny-border); border-radius: var(--ny-radius-card); color: var(--ny-text-muted); font-size: 15px; }
+
+  .ny-home-card { border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-card); background: var(--ny-surface-raised); overflow: hidden; }
+  .ny-home-card.waiting { border-color: color-mix(in srgb, var(--ny-state-waiting) 38%, transparent); background: color-mix(in srgb, var(--ny-state-waiting) 7%, var(--ny-surface-raised)); }
+  .ny-home-card:has(.ny-home-card-main:active) { background: var(--ny-surface-active); }
+  .ny-home-card.waiting:has(.ny-home-card-main:active) { background: color-mix(in srgb, var(--ny-state-waiting) 12%, var(--ny-surface-active)); }
+  .ny-home-card-main { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; width: 100%; min-height: 84px; padding: 14px 16px; border: 0; border-radius: 0; background: transparent; color: var(--ny-text); text-align: left; font-family: var(--ny-font-sans); -webkit-tap-highlight-color: transparent; }
+  .ny-home-card-icon { display: grid; place-items: center; width: 28px; height: 28px; grid-row: 1; }
+  .ny-home-card-title { min-width: 0; overflow: hidden; font-size: 16.5px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+  .ny-home-card-time { color: var(--ny-text-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .ny-home-card-meta, .ny-home-card-line { grid-column: 2 / 4; min-width: 0; }
+  .ny-home-card-meta { display: flex; align-items: center; gap: 6px; color: var(--ny-text-muted); font-size: 13.5px; }
+  .ny-home-card-meta > span, .ny-home-card-line { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .ny-home-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ny-state-available); }
+  .ny-home-card[data-state="working"] .ny-home-dot { background: var(--ny-state-working); }
+  .ny-home-card.waiting .ny-home-dot { background: var(--ny-state-waiting); }
+  .ny-home-card[data-state="asleep"] .ny-home-dot { background: var(--ny-state-asleep); }
+  .ny-home-card-line { color: var(--ny-text); font-size: 14.5px; opacity: .86; }
+  .ny-home-card-actions { display: flex; gap: var(--ny-space-2); padding: 0 16px 14px 56px; }
+  .ny-home-card.waiting .ny-home-card-main { padding-bottom: 10px; }
+  .ny-home-card-actions button { height: 44px; min-height: 44px; padding: 0 18px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-pill); background: var(--ny-surface-active); color: var(--ny-text); font: 600 14.5px/1 var(--ny-font-sans); }
+  .ny-home-card-actions .reply { border-color: transparent; background: var(--ny-state-waiting); color: var(--ny-accent-contrast); }
+
+  /* Saisie : une ligne au-dessus de la barre ; en saisie, la liste s'efface et la zone grandit. */
+  .ny-home-composer {
+    position: fixed; z-index: 96; left: var(--ny-space-4); right: var(--ny-space-4); bottom: var(--ny-home-dock);
+    display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; grid-template-areas: "plus text action"; align-items: center; gap: 2px var(--ny-space-1);
+    min-height: 56px; padding: 5px 6px; border: 1px solid var(--ny-input-border); border-radius: 28px; background: var(--ny-surface-raised);
+    box-shadow: 0 10px 30px color-mix(in srgb, var(--ny-canvas) 60%, transparent);
+  }
+  /* Clavier ouvert : posé sur le bas de la zone visible (visualViewport), que la WebView iOS rétrécisse ou défile. */
+  html.ny-keyboard-open .ny-home-composer { top: calc(var(--ny-vv-top, 0px) + var(--ny-vv-height, 100dvh) - var(--ny-space-2)); bottom: auto; transform: translateY(-100%); }
+  .ny-home-composer.open { grid-template-columns: 40px minmax(0, 1fr) 44px; grid-template-areas: "head head head" "text text text" "plus chips action" "error error error"; padding: 4px 8px 8px 4px; }
+  .ny-home-composer-head { grid-area: head; display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-2); min-width: 0; padding-left: var(--ny-space-3); }
+  .ny-home-composer-head > span { min-width: 0; overflow: hidden; color: var(--ny-text-muted); font: 560 13px/1.2 var(--ny-font-sans); white-space: nowrap; text-overflow: ellipsis; }
+  .ny-home-composer > .ny-home-composer-head > .ny-home-cancel { flex: none; min-width: 44px; height: 44px; min-height: 44px; padding: 0 var(--ny-space-3); border: 0; border-radius: var(--ny-radius-pill); background: transparent; color: var(--ny-accent); font: 600 15px/1 var(--ny-font-sans); }
+  /* Toucher en dehors replie le champ ; la page reste visible, atténuée. */
+  .ny-home-scrim { position: fixed; z-index: 95; inset: 0; background: color-mix(in srgb, var(--ny-canvas) 62%, transparent); animation: ny-fade-in var(--ny-duration) var(--ny-ease); -webkit-tap-highlight-color: transparent; }
+  .ny-home-composer > textarea { grid-area: text; min-width: 0; max-height: 40vh; min-height: 44px; padding: 11px var(--ny-space-1); border: 0; outline: 0; resize: none; background: transparent; color: var(--ny-text); font: 400 17px/1.35 var(--ny-font-sans); box-shadow: none; }
+  .ny-home-composer.open > textarea { min-height: 64px; padding: var(--ny-space-1) var(--ny-space-3); }
+  .ny-home-composer > textarea::placeholder { color: var(--ny-text-muted); }
+  .ny-home-composer > button { display: grid; place-items: center; width: 44px; height: 44px; min-height: 44px; padding: 0; border: 0; border-radius: var(--ny-radius-pill); background: transparent; color: var(--ny-text-muted); }
+  .ny-home-plus { grid-area: plus; }
+  .ny-home-mic, .ny-home-send { grid-area: action; }
+  .ny-home-mic.live { color: var(--ny-state-waiting); }
+  .ny-home-composer > .ny-home-send { background: var(--ny-accent); color: var(--ny-accent-contrast); }
+  .ny-home-composer > .ny-home-send:disabled { background: var(--ny-surface-active); color: var(--ny-text-faint); }
+  .ny-home-chips { grid-area: chips; display: flex; gap: 6px; min-width: 0; overflow: hidden; }
+  .ny-home-chip { display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 44px; min-height: 44px; padding: 0 10px 0 8px; border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-pill); background: var(--ny-surface); color: var(--ny-text); font: 560 14px/1 var(--ny-font-sans); }
+  .ny-home-chip > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .ny-home-chip:first-child { flex: none; }
+  .ny-home-caret { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; color: var(--ny-text-muted); }
+  .ny-home-error { grid-area: error; margin: var(--ny-space-1) var(--ny-space-2) 0; color: var(--ny-state-error); font-size: 14px; }
+  .ny-home-composer .ny-launch-progress { position: absolute; left: 24px; right: 24px; bottom: 0; }
+  .ny-home-check { flex: none; width: 20px; height: 20px; fill: none; stroke: var(--ny-accent); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* Le champ n'appartient qu'à l'accueil : masqué sous les écrans Agents et Espace, qui rendent la page inerte. */
+  html.ny-phone-screen .ny-home-composer, html.ny-phone-screen .ny-home-scrim { display: none; }
+  /* Pendant la saisie, la barre du bas laisse la place au champ. */
+  body:has(.ny-home.is-composing) .ny-pill-bar { display: none; }
+  html:not(.ny-keyboard-open) body:has(.ny-home.is-composing) .ny-home-composer { bottom: max(var(--ny-space-3), var(--ny-safe-bottom, env(safe-area-inset-bottom))); }
+}
+
+/* Feuille « Nouveau » : Agent et Équipe en grandes tuiles, le reste sur une ligne. */
+@media (max-width: 759px) {
+  .ny-new-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: var(--ny-space-2); padding: 0 var(--ny-space-1) var(--ny-space-3); }
+  .ny-new-tile { display: grid; justify-items: start; align-content: start; gap: var(--ny-space-1); min-width: 0; min-height: 112px; padding: var(--ny-space-4); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-card); background: var(--ny-surface); color: var(--ny-text); text-align: left; font-family: var(--ny-font-sans); -webkit-tap-highlight-color: transparent; }
+  .ny-new-tile:active { background: var(--ny-surface-active); }
+  .ny-new-tile-icon { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: var(--ny-space-1); border-radius: var(--ny-radius-md); background: var(--ny-accent-soft); color: var(--ny-accent); }
+  .ny-new-tile b { max-width: 100%; overflow: hidden; font: 600 17px/1.2 var(--ny-font-sans); white-space: nowrap; text-overflow: ellipsis; }
+  .ny-new-tile small { max-width: 100%; overflow: hidden; color: var(--ny-text-muted); font: 400 13.5px/1.25 var(--ny-font-sans); white-space: nowrap; text-overflow: ellipsis; }
+  .ny-new-list .ny-sheet-row { min-height: 48px; }
+}

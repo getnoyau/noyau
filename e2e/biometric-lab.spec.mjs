@@ -37,8 +37,10 @@ for (const [code, tone, text] of CASES) test(`déverrouillage : ${code} donne un
   }
 });
 
-test("déverrouillage : nouvel essai réussi, mot de passe sans désactiver, désactivation confirmée", async ({ page }) => {
+test("unlock: new attempt succeeds, password without disabling, disabling confirmed", async ({ page }) => {
   await page.goto(lab({ error: "FAILED" }));
+  // The lab mounts (and makes its first, failing attempt) once i18n.js has loaded its table, possibly after the load event.
+  await expect(page.getByRole("button", { name: "Déverrouiller avec Face ID" })).toBeEnabled();
   await page.evaluate(() => { window.nextError = ""; });
   await page.getByRole("button", { name: "Déverrouiller avec Face ID" }).click();
   await expect(page.getByText("Contenu déverrouillé")).toBeVisible();
@@ -59,14 +61,14 @@ test("déverrouillage : nouvel essai réussi, mot de passe sans désactiver, dé
   expect(await page.evaluate(() => window.calls)).toEqual(["unlock", "passwordFallback"]);
 });
 
-test("le libellé suit le capteur réel", async ({ page }) => {
+test("the label follows the real sensor", async ({ page }) => {
   for (const [kind, label] of [["touchid", "Déverrouiller avec Touch ID"], ["fingerprint", "Déverrouiller avec ton empreinte"], ["face", "Déverrouiller avec ton visage"], ["biometric", "Déverrouiller avec la biométrie"]]) {
     await page.goto(lab({ error: "CANCELLED", kind }));
     await expect(page.getByRole("button", { name: label })).toBeVisible();
   }
 });
 
-test("réglage : interrupteur, mot de passe demandé, erreur claire, désactivation confirmée", async ({ page }) => {
+test("setting: switch, password asked, clear error, disabling confirmed", async ({ page }) => {
   await page.goto(lab({ view: "settings", error: "HTTP401_ENROLL" }));
   const toggle = page.getByRole("switch", { name: "Déverrouiller avec Face ID" });
   await expect(toggle).toHaveAttribute("aria-checked", "false");

@@ -7,8 +7,12 @@ import net from "node:net";
 import https from "node:https";
 import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { PHONE } from "./helpers/devices.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
 
 const exec = promisify(execFile);
+// A terminal remount right after the tap must not steal the focus during this window.
+const FOCUS_HOLD_MS = 1000;
 async function port() {
   const server = net.createServer();
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -25,7 +29,7 @@ async function ready(portNumber) {
 }
 
 test("agent terminal accepts typing after switching views on desktop and touch", async ({ browser }) => {
-  // Serveur dédié + deux navigateurs : ~45 s seul, davantage quand la suite complète charge la machine.
+  // Dedicated server + two browsers: ~45 s alone, more when the full suite loads the machine.
   test.setTimeout(150_000);
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-terminal-e2e-"));
   const binary = path.join(directory, "fake-claude");
@@ -34,7 +38,7 @@ test("agent terminal accepts typing after switching views on desktop and touch",
   await fs.writeFile(codexBinary, `#!/bin/sh\nprintf '%s\\n' "You've hit your usage limit. Upgrade to Pro or try again at 6:09 PM." "? for shortcuts"\nexec cat\n`, { mode: 0o700 });
   await fs.writeFile(path.join(directory, "access-token"), "isolated-test-only");
   await fs.writeFile(path.join(directory, "profiles.json"), JSON.stringify({ admin: { name: "Test", primary: true, theme: "noyau", setupPending: false } }));
-  // PATH réduit à node : sinon le serveur lance le vrai agy, qui écrit dans HOME après sa sortie.
+  // PATH reduced to node: otherwise the server launches the real agy, which writes to HOME after it exits.
   const bin = path.join(directory, "bin");
   await fs.mkdir(bin);
   await fs.symlink(process.execPath, path.join(bin, "node"));
@@ -43,7 +47,7 @@ test("agent terminal accepts typing after switching views on desktop and touch",
   while (securePort === mainPort) securePort = await port();
   const env = { ...process.env, PATH: `${bin}:/usr/bin:/bin`, HOME: directory, TMUX_TMPDIR: directory, NOYAU_WORKSPACE_ROOT: directory, NOYAU_DATA_DIR: directory, NOYAU_TOKEN: "isolated-test-only", NOYAU_URL: `https://127.0.0.1:${mainPort}`, PORT: String(mainPort), HOST: "127.0.0.1", NOYAU_HTTPS_PORT: String(securePort), CLAUDE_BIN: binary, CODEX_BIN: codexBinary, NODE_ENV: "production" };
   for (const key of ["TMUX", "TMUX_PANE", "NOYAU_TLS_CERT", "NOYAU_TLS_KEY", "CLAUDE_CONFIG_DIR", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"]) delete env[key];
-  const server = spawn(process.execPath, ["server/index.js"], { cwd: process.cwd(), env, stdio: "ignore" });
+  const server = spawn(process.execPath, ["apps/server/index.js"], { cwd: process.cwd(), env, stdio: "ignore" });
   const contexts = [];
   try {
     await expect.poll(() => ready(mainPort), { timeout: 15_000 }).toBe(true);
@@ -69,10 +73,11 @@ test("agent terminal accepts typing after switching views on desktop and touch",
       const response = await fetch(`/api/sessions/${id}/conversation`, {});
       return response.ok ? (await response.json()).paneQuotaExhausted : false;
     }, codexId), { timeout: 15_000 }).toBe(true);
-    const seen = async (marker) => {
-      try { return (await exec("tmux", ["capture-pane", "-p", "-t", sessionId], { env })).stdout.includes(marker); }
-      catch { return false; }
+    const capturePane = async () => {
+      try { return (await exec("tmux", ["capture-pane", "-p", "-t", sessionId], { env })).stdout; }
+      catch { return ""; }
     };
+    const seen = async (marker) => (await capturePane()).includes(marker);
     await expect.poll(() => seen("READY"), { timeout: 15_000 }).toBe(true);
     await expect.poll(async () => page.evaluate(async () => {
       const response = await fetch("/api/sessions", {});
@@ -96,7 +101,7 @@ test("agent terminal accepts typing after switching views on desktop and touch",
       return (await restored.json()).notes === "ancienne note fictive" ? "ok" : "incorrect-restore";
     }, sessionId);
     expect(memoryResult).toBe("ok");
-    const { NOYAU_AGENT_TOKEN: _token, NOYAU_SESSION_ID: _session, ...isolatedEnv } = env; // jeton et session de l'agent qui lance les tests : étrangers au serveur isolé
+    const { NOYAU_AGENT_TOKEN: _token, NOYAU_SESSION_ID: _session, ...isolatedEnv } = env; // token and session of the agent running the tests: foreign to the isolated server
     const cliEnv = { ...isolatedEnv, NOYAU_API_URL: `https://127.0.0.1:${mainPort}` };
     const memoryCli = async (...args) => (await exec(process.execPath, ["scripts/noyau-agent.mjs", "memory", sessionId, ...args], { env: cliEnv })).stdout;
     const firstListText = await memoryCli("list");
@@ -118,7 +123,7 @@ test("agent terminal accepts typing after switching views on desktop and touch",
       if (!sessions.ok) return "sessions-failed";
       const data = await sessions.json();
       const accounts = data.quotas?.claudeAccounts;
-      // Le compte caché « primary » ne s'affiche plus dès qu'un compte des réglages existe.
+      // The hidden "primary" account is no longer shown once a settings account exists.
       if (!Array.isArray(accounts) || accounts.length !== 1 || accounts[0].name !== "Compte fictif") return "account-quotas-missing";
       if (accounts.some((entry) => Object.hasOwn(entry, "identity"))) return "identity-exposed";
       const extra = accounts.find((entry) => entry.id !== "primary");
@@ -138,7 +143,7 @@ test("agent terminal accepts typing after switching views on desktop and touch",
     await page.route("**/memory/usage", (route) => route.fulfill({ json: { used: 32000, limit: 32000 } }));
     await page.goto(`https://127.0.0.1:${mainPort}/?session=${sessionId}`);
     await expect(page.locator(".agent-chat-timeline-sidebar")).toHaveClass(/open/, { timeout: 20000 });
-    // Sous charge, un nouveau rendu peut refermer le panneau juste après le clic : on rouvre jusqu'à ce qu'il tienne.
+    // Under load, a re-render can close the panel right after the click: reopen until it holds.
     await expect(async () => {
       if (!(await page.locator(".ny-tmenu").isVisible())) await page.getByLabel("Actions de l’agent").click();
       await expect(page.getByRole("button", { name: /^Moteur/ })).toBeVisible({ timeout: 2000 });
@@ -158,26 +163,27 @@ test("agent terminal accepts typing after switching views on desktop and touch",
     await page.keyboard.type("DesktopTerminalMarker");
     await expect.poll(() => seen("DesktopTerminalMarker"), { timeout: 15_000 }).toBe(true);
     await page.keyboard.press("Enter");
-    await page.waitForTimeout(400);
+    // Echoed while typing, then printed again by `cat` once Enter reached the pane.
+    await expect.poll(async () => (await capturePane()).split("DesktopTerminalMarker").length - 1, { timeout: 15_000 }).toBeGreaterThanOrEqual(2);
 
-    const mobile = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 }, locale: "fr-FR", isMobile: true, hasTouch: true });
+    const mobile = await browser.newContext({ ignoreHTTPSErrors: true, ...PHONE, locale: "fr-FR" });
     contexts.push(mobile);
     await mobile.addCookies(await desktop.cookies());
-    await mobile.addInitScript(() => { localStorage.setItem("noyau:lang", "fr"); localStorage.setItem("noyau:physical-keyboard", "1"); });
+    await seedStorage(mobile, { local: { "noyau:physical-keyboard": "1" } });
     const phone = await mobile.newPage();
     await phone.goto(`https://127.0.0.1:${mainPort}/?session=${sessionId}`);
-    // Téléphone : sommaire et actions de l'agent passent par la feuille « ••• » (Actions du fil).
+    // Phone: the agent's table of contents and actions go through the "•••" sheet (Actions du fil).
     await phone.getByRole("button", { name: "Actions du fil" }).tap();
     await phone.getByRole("button", { name: /Sommaire des demandes/ }).tap();
     await expect(phone.locator(".agent-chat-timeline-sidebar")).toHaveClass(/open/);
     await phone.locator(".agent-chat-timeline-drawer").getByRole("button", { name: "Fermer" }).tap();
     await expect(phone.locator(".agent-chat-timeline-sidebar")).not.toHaveClass(/open/);
-    // Dans la feuille, le moteur est une liste native du système, ligne entière.
+    // In the sheet, the engine is a native system list, full row.
     await phone.getByRole("button", { name: "Actions du fil" }).tap();
     await expect(phone.getByLabel("Fournisseur")).toBeVisible({ timeout: 20000 });
     await phone.getByLabel("Fournisseur").tap();
     await phone.keyboard.press("Escape");
-    // Téléphone : la barre d'actions est masquée, la bascule terminal est dans la feuille « ••• ».
+    // Phone: the action bar is hidden, the terminal toggle is in the "•••" sheet.
     // The header also carries the toggle; use the sheet's « Raccourcis » entry.
     await expect(async () => {
       const item = phone.getByRole("group", { name: "Raccourcis" }).getByRole("button", { name: "Afficher le terminal" });
@@ -191,7 +197,7 @@ test("agent terminal accepts typing after switching views on desktop and touch",
     const field = phone.getByLabel("Clavier terminal");
     await expect(field).toBeFocused();
     // Do not let a terminal remount steal focus immediately after the tap.
-    await phone.waitForTimeout(1000);
+    await phone.waitForTimeout(FOCUS_HOLD_MS);
     await expect(field).toBeFocused();
     await field.fill("MobileTerminalMarker");
     await expect.poll(() => seen("MobileTerminalMarker"), { timeout: 15_000 }).toBe(true);

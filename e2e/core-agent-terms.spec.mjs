@@ -3,6 +3,7 @@ import { test, expect } from "@playwright/test";
 import path from "node:path";
 import { startIsolatedNoyau } from "./isolated-noyau.mjs";
 import { auditUi } from "./ui-audit.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
 
 // Permanent Noyau agent (Settings switch) and the terms-of-service warning for automatic switching, on an isolated server.
 let noyau;
@@ -13,13 +14,13 @@ test.afterAll(async () => { await noyau?.stop(); });
 async function open(browser, url, viewport = { width: 1280, height: 800 }, theme = "noyau") {
   const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport, hasTouch: viewport.width < 760 });
   await noyau.login(context);
-  await context.addInitScript((value) => { localStorage.setItem("noyau:lang", "fr"); localStorage.setItem("noyau:theme", value); }, theme);
+  await seedStorage(context, { theme });
   const page = await context.newPage();
   await page.goto(`${noyau.url}${url}`);
   return { context, page };
 }
 
-test("agent Noyau : permanent par défaut, désactivable", async ({ browser }) => {
+test("Noyau agent: permanent by default, can be disabled", async ({ browser }) => {
   const { context } = await open(browser, "/");
   const repo = path.resolve(".");
   const created = await noyau.api(context, "POST", "/api/sessions", { name: "Noyau", assistant: "claude", cwd: repo });
@@ -39,9 +40,9 @@ test("agent Noyau : permanent par défaut, désactivable", async ({ browser }) =
   await context.close();
 });
 
-for (const [label, viewport] of [["bureau", { width: 1280, height: 800 }], ["téléphone", { width: 390, height: 844 }]]) {
+for (const [label, viewport] of [["desktop", { width: 1280, height: 800 }], ["phone", { width: 390, height: 844 }]]) {
   for (const theme of ["noyau", "light"]) {
-    test(`réglages et installation : avertissement des conditions, ${label}, ${theme}`, async ({ browser }) => {
+    test(`settings and install: terms warning, ${label}, ${theme}`, async ({ browser }) => {
       const { context, page } = await open(browser, "/?view=settings&section=agents", viewport, theme);
       const core = page.locator("article", { hasText: "Agent Noyau permanent" });
       await expect(core).toBeVisible({ timeout: 30_000 });
@@ -50,8 +51,11 @@ for (const [label, viewport] of [["bureau", { width: 1280, height: 800 }], ["té
 
       await page.goto(`${noyau.url}/?view=settings&section=moteurs`);
       const terms = page.locator("#abonnements .nysub-terms");
-      await expect(terms).toContainText("conditions d'utilisation");
+      await expect(terms).toContainText("Peut enfreindre les conditions des fournisseurs");
       expect(await auditUi(page, { scope: "#abonnements" })).toEqual([]);
+      // Full warning one tap away, behind the line's "i".
+      await terms.getByRole("button", { name: "Conditions d'utilisation" }).click();
+      await expect(page.getByRole("tooltip")).toContainText("ta seule responsabilité");
 
       await page.goto(`${noyau.url}/?view=setup`);
       await page.locator(".setup-guide nav button, nav.setup-steps button").filter({ hasText: "Comptes" }).first().click({ timeout: 30_000 });

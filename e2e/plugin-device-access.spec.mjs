@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
 
 const TOKEN = "npd_once-only-token-0123456789";
 const open = async (page, { width = 1280, lang = "fr", theme = "noyau", query = "" } = {}) => {
   await page.setViewportSize({ width, height: width < 760 ? 844 : 900 });
-  await page.addInitScript((value) => localStorage.setItem("noyau:lang", value), lang);
+  await seedStorage(page, { lang });
   await page.goto(`/e2e/plugin-device-access.html?theme=${theme}${query}`);
 };
 

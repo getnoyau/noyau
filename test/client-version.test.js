@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clientUpdateDecision, editingDraft, reloadNow } from '../src/client-version.js';
+import { clientUpdateDecision, editingDraft, reloadNow } from '../apps/web/src/client-version.js';
 
 test('a cached offline shell running an older build reloads even when the stored release already matches', () => {
  const input = {runningVersion:'1.0.0',serverVersion:'1.0.0',knownRelease:'1.0.0+new',serverRelease:'1.0.0+new',runningEntry:'/assets/index-OLD.js',serverEntry:'/assets/index-NEW.js'};

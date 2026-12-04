@@ -4,7 +4,7 @@
 // Usage: node scripts/indexnow.mjs [--sitemap dist-site/sitemap.xml] [--submit] [--force] [url...]
 import fs from "node:fs";
 import path from "node:path";
-import { INDEXNOW_KEY, SITE } from "../site/constants.mjs";
+import { INDEXNOW_KEY, SITE } from "../apps/site/constants.mjs";
 
 const ENDPOINT = "https://api.indexnow.org/IndexNow";
 const BATCH = 10000;

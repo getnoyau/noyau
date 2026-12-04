@@ -1,6 +1,6 @@
 # Réponses aux questionnaires de confidentialité
 
-Build des stores : `VITE_NOYAU_HOME=1` (compte Noyau Connect chez nous). Une même liste vaut pour App Store Connect, Play Console et `ios/App/App/PrivacyInfo.xcprivacy` ; `test/store-readiness.test.js` vérifie que le manifeste et ce fichier restent alignés.
+Build des stores : `VITE_NOYAU_HOME=1` (compte Noyau Connect chez nous). Une même liste vaut pour App Store Connect, Play Console et `apps/mobile/ios/App/App/PrivacyInfo.xcprivacy` ; `test/store-readiness.test.js` vérifie que le manifeste et ce fichier restent alignés.
 
 Règle de tri : une donnée est « collectée » si elle quitte l'appareil vers nous ou vers un tiers qui la garde au-delà de la requête. Ce qui va au serveur de l'utilisateur, qu'il administre, n'est pas collecté : nous n'y avons pas accès.
 

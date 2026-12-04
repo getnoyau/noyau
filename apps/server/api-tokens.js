@@ -1,0 +1,162 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import crypto from "node:crypto";
+import { SessionStore } from "./session-store.js";
+
+// Long-lived, revocable bearer tokens for outside clients (MCP, scripts, webhooks tooling).
+// Format: nyk_<id>_<secret>. Only a SHA-256 of the 256-bit secret is stored, the token is shown once.
+// A token acts as its profile, never as the master token, and only within its scope.
+const PREFIX = "nyk_";
+const TOKEN_RE = /^nyk_([a-f0-9]{16})_([A-Za-z0-9_-]{43})$/;
+const MAX_PER_PROFILE = 20;
+const TOUCH_INTERVAL_MS = 60_000;
+const DAY_MS = 86_400_000;
+
+const API_TOKEN_SCOPES = ["read", "agents", "full"];
+const API_TOKEN_LIFETIMES = [30, 90, 365, 0];
+const DEFAULT_LIFETIME_DAYS = 90;
+// Tokens created before scopes existed get the middle scope: they keep working without full rights.
+const LEGACY_SCOPE = "agents";
+
+const digest = (value) => crypto.createHash("sha256").update(value).digest();
+const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
+
+export class ApiTokenService {
+  constructor({ file, profiles, now = () => Date.now() }) {
+    this.store = new SessionStore(file);
+    Object.assign(this, { profiles, now });
+    this.queue = Promise.resolve();
+  }
+
+  async load() {
+    await this.store.load();
+  }
+
+  list(profileId) {
+    const now = this.now();
+    return Object.entries(this.store.all())
+      .filter(([, token]) => token.profileId === profileId)
+      .map(([id, token]) => ({
+        id,
+        name: token.name,
+        scope: token.scope || LEGACY_SCOPE,
+        createdAt: token.createdAt,
+        expiresAt: token.expiresAt ?? null,
+        expired: Boolean(token.expiresAt && token.expiresAt <= now),
+        lastUsedAt: token.lastUsedAt ?? null,
+      }))
+      .sort((a, b) => b.createdAt - a.createdAt);
+  }
+
+  enqueue(work) {
+    const write = this.queue.catch(() => {}).then(work);
+    this.queue = write.catch(() => {});
+    return write;
+  }
+
+  async create(profileId, { name, scope = "agents", days = DEFAULT_LIFETIME_DAYS } = {}) {
+    if (!this.profiles.get(profileId)) throw fail("Unknown profile.", 404);
+    const label = String(name || "").trim().replace(/\s+/g, " ").slice(0, 80);
+    if (!label) throw fail("Token name is required.");
+    if (!API_TOKEN_SCOPES.includes(scope)) throw fail("Unknown scope.");
+    const lifetime = Number(days);
+    if (!API_TOKEN_LIFETIMES.includes(lifetime)) throw fail("Unknown token lifetime.");
+    return this.enqueue(async () => {
+      if (this.list(profileId).length >= MAX_PER_PROFILE) throw fail("You can have up to 20 tokens. Revoke one first.");
+      const id = crypto.randomBytes(8).toString("hex");
+      const secret = crypto.randomBytes(32).toString("base64url");
+      const createdAt = this.now();
+      const expiresAt = lifetime ? createdAt + lifetime * DAY_MS : null;
+      await this.store.set(id, { profileId, name: label, scope, createdAt, expiresAt, hash: digest(secret).toString("hex") });
+      return { id, name: label, profileId, scope, createdAt, expiresAt, token: `${PREFIX}${id}_${secret}` };
+    });
+  }
+
+  authenticate(bearer) {
+    if (typeof bearer !== "string" || !bearer.startsWith(PREFIX)) return null;
+    const match = TOKEN_RE.exec(bearer);
+    if (!match) return null;
+    const [, id, secret] = match;
+    const entry = this.store.get(id);
+    if (!entry || !this.profiles.get(entry.profileId)) return null;
+    const expected = Buffer.from(String(entry.hash || ""), "hex");
+    if (expected.length !== 32 || !crypto.timingSafeEqual(expected, digest(secret))) return null;
+    if (entry.expiresAt && entry.expiresAt <= this.now()) return null;
+    this.touch(id, entry);
+    return { tokenId: id, profileId: entry.profileId, name: entry.name, scope: entry.scope || LEGACY_SCOPE };
+  }
+
+  touch(id, entry) {
+    const now = this.now();
+    if (entry.lastUsedAt && now - entry.lastUsedAt < TOUCH_INTERVAL_MS) return;
+    entry.lastUsedAt = now;
+    this.enqueue(() => {
+      const current = this.store.get(id);
+      return current ? this.store.set(id, { ...current, lastUsedAt: now }) : undefined;
+    }).catch(() => {});
+  }
+
+  async revoke(profileId, id) {
+    return this.enqueue(async () => {
+      if (this.store.get(id)?.profileId !== profileId) return false;
+      await this.store.remove(id);
+      return true;
+    });
+  }
+
+  // Profile deleted: its tokens go with it rather than lingering as dead hashes.
+  async revokeProfile(profileId) {
+    return this.enqueue(async () => {
+      const ids = Object.entries(this.store.all()).filter(([, token]) => token.profileId === profileId).map(([id]) => id);
+      for (const id of ids) await this.store.remove(id);
+      return ids.length;
+    });
+  }
+}
+
+// Allowlist, not denylist: a new route stays closed to tokens until it is listed here.
+// Each rule: [methods, pattern, minimum scope]. Paths are normalised before matching.
+const RANK = { read: 0, agents: 1, full: 2 };
+const READ = ["GET", "HEAD"];
+const RULES = [
+  [["POST"], /^\/api\/mcp$/, "read"],
+  [READ, /^\/api\/(?:projects|inbox|sessions|engines|quotas|quota-stats)$/, "read"],
+  [READ, /^\/api\/sessions\/[^/]+\/(?:conversation|changes)$/, "read"],
+  [READ, /^\/api\/agent-tools\/agents(?:\/[^/]+\/context)?$/, "read"],
+  [READ, /^\/api\/threads(?:\/[^/]+(?:\/wait)?)?$/, "read"],
+  [READ, /^\/api\/todos$/, "read"],
+  [READ, /^\/api\/calendar\/events$/, "read"],
+  [READ, /^\/api\/system\/(?:hardware|resources|power|storage)$/, "read"],
+  [READ, /^\/api\/usage(?:\/[a-z-]+)?$/, "read"],
+  [READ, /^\/api\/search\/conversations$/, "read"],
+  [READ, /^\/api\/notes(?:\/[^/]+)?$/, "read"],
+  [["POST"], /^\/api\/threads(?:\/[^/]+\/(?:messages|stop))?$/, "agents"],
+  [["POST"], /^\/api\/todos$/, "agents"],
+  [["POST"], /^\/api\/notes$/, "agents"],
+  [["PATCH"], /^\/api\/notes\/[^/]+$/, "agents"],
+  [["PATCH"], /^\/api\/todos\/[^/]+$/, "agents"],
+  [["POST"], /^\/api\/todos\/[^/]+\/comments$/, "agents"],
+  [["POST"], /^\/api\/voice\/say$/, "agents"],
+  [READ, /^\/api\/runners(?:\/mcp\/tools)?$/, "read"],
+  [["POST"], /^\/api\/runners\/(?:mcp\/call|[a-f0-9]{16}\/mcp\/[a-z0-9-]+)$/, "agents"],
+  [["POST"], /^\/api\/system\/power\/(?:sleep|wake)$/, "full"],
+  // Third-party plugins' own routes: called on behalf of the token's account, in the plugin's isolated process.
+  [["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"], /^\/api\/plugins\/[a-z0-9][a-z0-9-]*\/routes(?:\/.*)?$/, "agents"],
+];
+
+function normalizeApiPath(url = "") {
+  try {
+    return decodeURIComponent(new URL(url, "http://noyau.local").pathname).replace(/\/{2,}/g, "/").replace(/\/+$/, "") || "/";
+  } catch {
+    return null;
+  }
+}
+
+export function apiTokenAllows({ method = "GET", url = "", scope = LEGACY_SCOPE } = {}) {
+  const pathname = normalizeApiPath(url);
+  if (!pathname || pathname.includes("/../") || pathname.endsWith("/..")) return false;
+  const verb = String(method).toUpperCase();
+  const rank = RANK[scope] ?? -1;
+  return RULES.some(([methods, pattern, needed]) => methods.includes(verb) && pattern.test(pathname) && rank >= RANK[needed]);
+}
+
+export const apiTokenScopeAtLeast = (scope, needed) => (RANK[scope] ?? -1) >= RANK[needed];

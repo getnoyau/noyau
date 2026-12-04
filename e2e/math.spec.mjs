@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
-import { openRich } from "./display-fixture.mjs";
+import { shotPath } from "./helpers/shots.mjs";
+import { openRich } from "./helpers/display-fixture.mjs";
 
 const reply = [
   "La variance vaut $\\sigma^2 = \\frac{1}{n}\\sum_{i=1}^{n}(x_i - \\bar{x})^2$ sur l'échantillon.",
@@ -29,22 +30,24 @@ for (const [name, theme, width, height] of [["bureau-sombre", "noyau", 1280, 900
     await expect(message.locator(".katex").first()).toBeVisible({ timeout: 15000 });
     await expect(message.locator(".katex-display")).toHaveCount(1);
     await expect(message.locator(".katex-display annotation")).toContainText("\\int_0^1");
-    // Montants et code restent du texte.
+    // Amounts and code stay plain text.
     await expect(message).toContainText("coûte $5 et l'option $10 par mois");
     await expect(message.locator("pre")).toContainText("echo $HOME $PATH");
     await expect(message.locator(".katex-error")).toHaveCount(1);
     const display = await message.locator(".katex-display").boundingBox();
     expect(display.width).toBeLessThanOrEqual(width);
     await message.scrollIntoViewIfNeeded();
-    await message.screenshot({ path: `.data/captures/affichage-apres-katex-${name}.png` });
+    await message.screenshot({ path: shotPath(`affichage-apres-katex-${name}.png`) });
   });
 }
 
-test("sans formule, KaTeX n'est pas chargé", async ({ page }) => {
+test("KaTeX is not loaded without a formula", async ({ page }) => {
   const requested = [];
   page.on("request", (request) => { if (/katex|rehype-katex|remark-math/.test(request.url())) requested.push(request.url()); });
   await openRich(page, { theme: "noyau", width: 1280, height: 900, messages: [{ direction: "out", kind: "reply", text: "Total : $20 pour **deux** licences.", at: 1700000001000 }] });
   await expect(page.locator(".agent-chat-markdown").first()).toContainText("Total : $20 pour deux licences.");
-  await page.waitForTimeout(500);
+  // Allow time for an unwanted math dependency request.
+  const NO_MATH_REQUEST_WINDOW_MS = 500;
+  await page.waitForTimeout(NO_MATH_REQUEST_WINDOW_MS);
   expect(requested).toEqual([]);
 });

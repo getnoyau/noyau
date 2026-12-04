@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
-import { openRich } from "./display-fixture.mjs";
+import { shotPath } from "./helpers/shots.mjs";
+import { openRich } from "./helpers/display-fixture.mjs";
 
 const longPaste = Array.from({ length: 40 }, (_, index) => `ligne ${index + 1} du journal collé`).join("\n");
 const messages = [
@@ -10,7 +11,7 @@ const messages = [
 ];
 
 for (const [name, width, height] of [["bureau", 1280, 900], ["telephone", 390, 844]]) {
-  test(`long message replié puis déplié (${name})`, async ({ page }) => {
+  test(`long message folded then unfolded (${name})`, async ({ page }) => {
     await openRich(page, { width, height, messages });
     const folded = page.locator(".ny-folded");
     await expect(folded).toHaveCount(1);
@@ -18,7 +19,7 @@ for (const [name, width, height] of [["bureau", 1280, 900], ["telephone", 390, 8
     await expect(toggle).toBeVisible();
     const before = await folded.locator(".ny-folded-body").evaluate((node) => node.clientHeight);
     await folded.scrollIntoViewIfNeeded();
-    await folded.locator("xpath=ancestor::*[contains(@class,'agent-chat-message')][1]").screenshot({ path: `.data/captures/affichage-apres-repli-${name}.png` });
+    await folded.locator("xpath=ancestor::*[contains(@class,'agent-chat-message')][1]").screenshot({ path: shotPath(`affichage-apres-repli-${name}.png`) });
     await toggle.click();
     await expect(folded.getByRole("button", { name: "Réduire" })).toHaveAttribute("aria-expanded", "true");
     const after = await folded.locator(".ny-folded-body").evaluate((node) => node.clientHeight);
@@ -27,7 +28,7 @@ for (const [name, width, height] of [["bureau", 1280, 900], ["telephone", 390, 8
   });
 }
 
-test("menu Copier d'un tableau : Markdown, tableur et CSV", async ({ page, context }) => {
+test("table Copier menu: Markdown, spreadsheet and CSV", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await openRich(page, { messages });
   const table = page.locator(".ny-table");
@@ -35,7 +36,7 @@ test("menu Copier d'un tableau : Markdown, tableur et CSV", async ({ page, conte
   await table.getByRole("button", { name: "Copier le tableau" }).click();
   await expect(page.getByRole("menu")).toBeVisible();
   const box = await table.boundingBox();
-  await page.screenshot({ path: ".data/captures/affichage-apres-tableau.png", clip: { x: box.x - 8, y: box.y - 8, width: box.width + 16, height: box.height + 90 } });
+  await page.screenshot({ path: shotPath("affichage-apres-tableau.png"), clip: { x: box.x - 8, y: box.y - 8, width: box.width + 16, height: box.height + 90 } });
   await page.getByRole("menuitem", { name: "Pour un tableur" }).click();
   await expect(table.getByRole("button", { name: "Tableau copié" })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("Fichier\tNote\nsrc/a.js\tok, \"testé\"\nsrc/b.js\tà revoir");
@@ -48,7 +49,7 @@ test("menu Copier d'un tableau : Markdown, tableur et CSV", async ({ page, conte
   await page.keyboard.press("Escape");
 });
 
-test("téléphone 390 : un large tableau garde des colonnes lisibles et défile", async ({ page }) => {
+test("phone 390: a wide table keeps readable columns and scrolls", async ({ page }) => {
   const wide = "| | Copier Open WebUI | AGPL seule | AGPL + mention |\n|---|---|---|---|\n| Marque blanche vendable | Oui | Moyennement : on vend surtout la dispense de publier le code | **Oui** |\n| Accueil par les développeurs | **Critiqué** : Open WebUI a reçu beaucoup de reproches | Excellent | Bon : usage classique |";
   await openRich(page, { width: 390, height: 844, messages: [{ direction: "out", kind: "reply", text: wide, at: 1700000001000 }] });
   const table = page.locator(".ny-table table");

@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { useEffect, useState } from "react";
+import { AppIcon } from "../app-icon.jsx";
+import { noyauAlert } from "../dialog-host.jsx";
+import { tr } from "../i18n.js";
+import { api } from "./api.js";
+import { voiceCapture } from "./voice-capture.js";
+
+// Une action vocale se raconte en une ligne: on doit la reconnaitre du coin de l'oeil.
+export function describeVoiceAction(action) {
+  if (action.action === "open-agent") return `Ouvre l'agent ${action.name || ""}`.trim();
+  if (action.action === "open-project") return tr("app.openProject", action.name || "").trim();
+  if (action.action === "view") return `Ouvre ${action.view}`;
+  if (action.action === "send-agent") return `À ${action.name}: « ${action.text} »`;
+  if (action.action === "interrupt") return action.name ? tr("app.stop", action.name) : tr("app.stopCurrentTask");
+  if (action.action === "optimize") return `${action.mode === "clear" ? tr("app.startsFresh") : tr("common.compact")} ${action.name}`;
+  if (action.action === "restart") return `Relance ${action.name}`;
+  if (action.action === "dictate" && action.send) return action.text ? tr("app.sent", action.text) : tr("app.messageSent");
+  if (action.action === "dictate") return tr("app.dictated", action.text);
+  if (action.action === "mute") return tr("app.mute");
+  if (action.action === "unmute") return tr("app.unmute");
+  if (action.action === "stop-listening") return tr("app.stopListening");
+  if (action.action === "unknown") return tr("app.notUnderstood", action.target || "");
+  return action.action;
+}
+
+// Mic overlay: what Noyau hears, what it does with it, and how to stop, without leaving the current screen.
+function VoiceMeter({ live }) {
+  const [level, setLevel] = useState(0);
+  useEffect(() => voiceCapture.onLevel(setLevel), []);
+  // Server mic (no browser capture): no level, the bars just breathe.
+  const idle = !voiceCapture.active;
+  return (
+    <span className={`voice-meter${idle ? " idle" : ""}${live ? " live" : ""}`} aria-hidden="true">
+      {[0.55, 0.85, 1, 0.75, 0.5].map((weight, index) => <i key={index} style={idle ? { "--i": index } : { transform: `scaleY(${Math.max(0.18, Math.min(1, level * weight * 1.6))})` }} />)}
+    </span>
+  );
+}
+
+export function VoiceOverlay({ voice, feed, sessions, onVoice, onOpenAgent }) {
+  const [folded, setFolded] = useState(false);
+  const [busy, setBusy] = useState("");
+  const [link, setLink] = useState("live");
+  const [viewportTop, setViewportTop] = useState(0);
+  useEffect(() => voiceCapture.onStatus(setLink), []);
+  // iOS pans the page up when the keyboard opens: a fixed top sheet would slide out of sight, so it follows the visible area.
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport || !voice?.listening) return undefined;
+    const follow = () => setViewportTop(Math.max(0, Math.round(viewport.offsetTop)));
+    follow();
+    viewport.addEventListener("resize", follow);
+    viewport.addEventListener("scroll", follow);
+    return () => { viewport.removeEventListener("resize", follow); viewport.removeEventListener("scroll", follow); };
+  }, [voice?.listening]);
+  if (!voice?.listening) return null;
+  const fallback = voice.requestedLanguage && voice.language && voice.requestedLanguage !== voice.language;
+  const target = sessions.find((session) => session.id === voice.dictation) || null;
+  const working = target ? [] : sessions.filter((session) => session.agentStatus?.state === "working").slice(0, 3);
+  const heard = feed.partial || "";
+
+  async function interrupt(id) {
+    setBusy(id);
+    try {
+      await api(`/api/sessions/${id}/interrupt`, { method: "POST" });
+    } catch (error) {
+      noyauAlert(error.message);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  return (
+    <aside className={`voice-overlay${folded ? " folded" : ""}${target ? " dictation" : ""}`} style={viewportTop ? { "--voice-overlay-shift": `${viewportTop}px` } : undefined} role="status" aria-live="polite" aria-label={target ? tr("app.dictating", target.name) : tr("app.voiceControl")}>
+      <header>
+        <VoiceMeter live={Boolean(feed.partial)} />
+        <div className="voice-overlay-title">
+          <strong>{target ? tr("app.dictating", target.name) : tr("app.voiceControl")}</strong>
+          {!folded && <small>{target ? tr("app.speakTextGoesIntoMessage") : tr("app.sayNoyauOpenAtlasStop")}</small>}
+        </div>
+        <button type="button" className="voice-overlay-icon" onClick={() => setFolded((value) => !value)} aria-label={folded ? tr("app.expand") : tr("app.collapseFold")} title={folded ? tr("app.expand") : tr("app.collapseFold")}><AppIcon name={folded ? "expand" : "minimize"} size={15}/></button>
+        <button type="button" className="voice-overlay-off" onClick={() => onVoice(false)}><AppIcon name="stop" size={13}/>{tr("common.muteMic")}</button>
+      </header>
+      {!folded && (
+        <div className="voice-overlay-body">
+          <p className={`voice-overlay-heard${heard ? " live" : ""}`}>{link === "reconnecting" ? tr("app.micLinkLostReconnecting") : heard || tr("app.listening")}</p>
+          {target && <small className="voice-overlay-hint">{fallback ? tr("app.recognisingFrenchModelLanguageNot") : tr("app.sayEndSend", tr("app.send"))}</small>}
+          {feed.events.length > 0 && (
+            <ul className="voice-overlay-events">
+              {feed.events.slice(0, 3).map((event) => <li key={event.key} className={event.sent ? "sent" : undefined}><AppIcon name="check" size={13}/><span>{event.label}</span></li>)}
+            </ul>
+          )}
+          {working.length > 0 && (
+            <div className="voice-overlay-tasks">
+              {working.map((session) => (
+                <div key={session.id} className="voice-overlay-task">
+                  <button type="button" className="voice-overlay-agent" onClick={() => onOpenAgent(session.id)}>
+                    <i aria-hidden="true" /><strong>{session.name}</strong><small>{tr("common.working2")}</small>
+                  </button>
+                  <button type="button" className="voice-overlay-stop" disabled={busy === session.id} onClick={() => interrupt(session.id)}>{busy === session.id ? "…" : tr("common.stopVerb")}</button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </aside>
+  );
+}

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
 
-// Réorganiser le menu latéral : petit bouton à côté de la recherche, ordre et rubriques masquées gardés après rechargement.
+// Reorder the side menu: small button next to the search, order and hidden sections kept after reload.
 test.use({ serviceWorkers: "block" });
 const CASES = [
   { width: 1280, height: 900, theme: "noyau", lang: "fr" },
@@ -10,7 +11,7 @@ const CASES = [
 ];
 
 for (const item of CASES) {
-  test(`menu réorganisable ${item.width}px ${item.theme} ${item.lang}`, async ({ browser }) => {
+  test(`reorderable menu ${item.width}px ${item.theme} ${item.lang}`, async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: item.width, height: item.height }, locale: item.lang === "en" ? "en-US" : "fr-FR", serviceWorkers: "block" });
     const page = await context.newPage();
     await page.addInitScript(({ theme, lang }) => {
@@ -24,7 +25,7 @@ for (const item of CASES) {
     const nav = page.locator(".ny-sidebar .main-nav");
     await nav.locator("button").first().waitFor();
     await page.waitForLoadState("networkidle");
-    await page.waitForTimeout(500);
+    await waitForAnimations(page);
     const labels = () => nav.locator(":scope > button").allInnerTexts();
     const before = await labels();
     const actionsHeight = await page.locator(".ny-sidebar-actions").evaluate((el) => el.getBoundingClientRect().height);
@@ -32,18 +33,18 @@ for (const item of CASES) {
     const toggle = page.locator(".ny-nav-customize");
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-pressed", "true");
-    // Le bouton tient dans la rangée existante : pas de ligne en plus.
+    // The button fits in the existing row: no extra line.
     expect(await page.locator(".ny-sidebar-actions").evaluate((el) => el.getBoundingClientRect().height)).toBe(actionsHeight);
     const rows = page.locator(".ny-nav-edit li");
     await expect(rows).toHaveCount(before.length);
-    // Chaque rubrique garde son icône visible (les icônes en trait seul n'ont pas de remplissage).
+    // Each section keeps its icon visible (stroke-only icons have no fill).
     const strokes = await rows.evaluateAll((items) => items.map((li) => { const svg = li.querySelector(":scope > span svg"); const style = svg && getComputedStyle(svg.querySelector("path, rect, circle") || svg); return style ? style.stroke !== "none" || style.fill !== "none" : false; }));
     expect(strokes.every(Boolean)).toBe(true);
     expect(await auditUi(page, { scope: ".ny-sidebar .main-nav", touchMin: 24 })).toEqual([]);
 
-    // Clavier : la deuxième rubrique monte en tête.
+    // Keyboard: the second section moves to the top.
     await rows.nth(1).locator(".ny-nav-grip").press("ArrowUp");
-    // Souris : la première (Accueil, désormais 2e) glisse tout en bas.
+    // Mouse: the first (Accueil, now 2nd) drags all the way down.
     const grip = rows.nth(1).locator(".ny-nav-grip");
     const from = await grip.boundingBox();
     const to = await rows.last().boundingBox();
@@ -51,7 +52,7 @@ for (const item of CASES) {
     await page.mouse.down();
     await page.mouse.move(from.x + from.width / 2, to.y + to.height / 2, { steps: 8 });
     await page.mouse.up();
-    // Masquer la nouvelle première rubrique.
+    // Hide the new first section.
     await rows.first().locator(".ny-nav-eye").click();
     await expect(rows.first()).toHaveClass(/is-hidden/);
     await page.keyboard.press("Escape");
@@ -63,7 +64,7 @@ for (const item of CASES) {
     await nav.locator("button").first().waitFor();
     expect(await labels()).toEqual(expected);
 
-    // Réinitialiser rend l'ordre d'origine.
+    // Reset restores the original order.
     await toggle.click();
     await page.locator(".ny-nav-reset").click();
     await page.locator(".ny-nav-done").click();

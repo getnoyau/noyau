@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { parsePanePrompt } from "./pane-prompt.js";
+import { blockedScreen } from "./submit-confirm.js";
+
+const STATES = {
+  working: { state: "working", label: "Working" },
+  available: { state: "available", label: "Available" },
+  waiting: { state: "waiting", label: "Waiting for reply" },
+  limited: { state: "limited", label: "Limit reached" },
+};
+
+// Engine limit screen: its "esc to cancel" is not work, the agent is just waiting for the renewal.
+const LIMIT_HINT = /usage limit reached|you(?:'|’)ve hit your (?:usage |session |weekly )?limit|limit resets (?:at|in)|continu(?:e|ing) automatically at|stop and wait for limit to reset|individual quota reached|resource_exhausted/i;
+
+// Working indicators: TUI duration counter, running tool output, interrupt hint, or Antigravity background/command status.
+// Copilot "Working ctrl+c interrupt", Pi "── ⠹ Working ───" (spinner inside the editor's top rule).
+const WORKING_HINT = /((esc|échap|ctrl[-+]c)[^\n]{0,24}(to )?(interrupt|interrompre|cancel|annuler)|ctrl\+c to stop|tab to queue message|⎿\s*(running|exécution)|\(\s*\d+\s*(h|m|s)[^)\n]{0,24}·|^\s*(?:─+\s*)?[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏⣾⣽⣻⢿⡿⣟⣯⣷]\s+\S+|^\s*[✻✽✢✳✶*]\s+\S+…|^\s*○\s+Running\b|^\s*[●•○]\s+\[\d{2}:\d{2}:\d{2}\]\s+\S[^\n]*\s+running(?:\.{0,3}|…)?\s*$|\b[1-9]\d*\s+task\(s\)\s*·\s*\/tasks\b|\bbackground\s+(?:task|command|shell)s?\s+running\b|^\s*(?:npm|pnpm|yarn|bun|node|cargo|pytest|vitest|playwright|make|docker|git)\b[^\n]{0,50}\s+running(?:\.{0,3}|…)?\s*$|running command\.{0,3}$|thinking…)/im;
+// Footers that name the interrupt key with no turn running: Antigravity shell mode, Pi's startup key list.
+const SHELL_MODE_FOOTER = /activated bash mode|escape interrupt · ctrl\+c\/ctrl\+d clear\/exit/i;
+// Idle indicators: empty composer, finished turn, inactive footer.
+const IDLE_HINT = /(ask codex to do anything|worked for \d|\b(gpt|claude|o\d)[\w.-]*\s+(minimal|low|medium|high|xhigh)\s*·|\? for shortcuts|── acp · (?:ready|prêt))/i;
+
+// Spinner line only: the word alone may appear in displayed prose.
+const COMPACTING = /^\s*[^\s\w]{0,2}\s*Compacting\b[^\n]*(…|\.\.\.|\()/im;
+
+const PROMPT_CHOICE = /^\s*[❯›>]\s*1[.)]\s|do you want|would you like|enter to select|esc to cancel/im;
+const FOOTER_OR_CHROME = /^\s*(?:[─━═\-]{3,}|[❯›>]\s*(?:$|Ask Codex)|⚠\s*Heads up|←\s*for agents|\?\s*for shortcuts|worked for \d|── acp · (?:ready|prêt)|shift\+tab|ctrl\+|esc to |enter to |.*\b(?:minimal|low|medium|high|xhigh)\s*·)/i;
+
+function paneEndsWithQuestion(screen) {
+  const clean = String(screen || "").replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "");
+  const lines = clean.split("\n").map((l) => l.trim()).filter(Boolean);
+  while (lines.length && FOOTER_OR_CHROME.test(lines[lines.length - 1])) lines.pop();
+  const last = lines[lines.length - 1] || "";
+  return last.length >= 8 && /\?\s*$/.test(last) && !/^https?:\/\//i.test(last);
+}
+
+// The pane tells the truth: stored state stays stale if an end-of-turn hook never fired.
+// Text typed or pasted into Claude's input box (between its last two ─ rules) is not the agent's output: a pasted log
+// line such as "(3 m · …" or "✻ Done…" made a held message look like a running turn.
+const INPUT_RULE = /^\s*─{3,}/;
+function withoutInputBox(lines) {
+  const rules = [];
+  for (let index = lines.length - 1; index >= 0 && rules.length < 2; index -= 1) if (INPUT_RULE.test(lines[index])) rules.push(index);
+  if (rules.length < 2 || rules[0] - rules[1] < 2) return lines;
+  // Only Claude's (❯) or Antigravity's (>) input box, or a scrolled input rule ("─── ↑ 66 more ───").
+  // Kiro draws its "Thinking…" line between rules too, and that one is the agent's own.
+  if (!/↑ \d+ more/.test(lines[rules[1]]) && !/^[❯>](?:\s|$)/.test(lines[rules[1] + 1])) return lines;
+  return [...lines.slice(0, rules[1] + 1), ...lines.slice(rules[0])];
+}
+
+export function paneAgentState(screen) {
+  const clean = String(screen || "").replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "").replace(/\n+$/, "");
+  const tail = clean.split("\n").slice(-18).join("\n");
+  if (!tail.trim()) return null;
+  const lines = withoutInputBox(tail.split("\n"));
+  const limited = lines.filter((line) => line.trim()).slice(-14).some((line) => LIMIT_HINT.test(line));
+  // Antigravity's shell mode footer ("activated bash mode · esc to cancel") is a typed "!", not a running turn.
+  const rest = lines.filter((line) => !LIMIT_HINT.test(line) && !SHELL_MODE_FOOTER.test(line) && !(limited && /enter to (?:select|confirm)|esc to cancel/i.test(line))).join("\n");
+  if (COMPACTING.test(rest) || WORKING_HINT.test(rest)) return "working";
+  if (limited) return "limited";
+  if (IDLE_HINT.test(tail)) return "available";
+  return null;
+}
+
+export function agentStatus(session, metadata = {}, promptWaiting = false, now = Date.now(), pane = "") {
+  if (promptWaiting) return STATES.waiting;
+  if (session.assistant === "shell") return STATES.available;
+  // Sign-in or folder-trust screen: the person must answer it; the client's queue must not type into it.
+  if (blockedScreen(pane, session.assistant)) return { state: "waiting", label: "Sign-in required", blocked: true };
+  // Menu open on screen: no Claude hook reliably reports it, the agent is blocked until it is answered.
+  if (parsePanePrompt(pane)) return STATES.waiting;
+  if (COMPACTING.test(String(pane || "").replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "").split("\n").slice(-18).join("\n"))) return { state: "working", label: "Compacting context", compacting: true };
+  const observed = paneAgentState(pane);
+  const activityAt = Date.parse(session.activityAt || "");
+  const dismissedAt = Date.parse(metadata.waitingDismissedAt || "");
+  const waitingDismissed = Number.isFinite(dismissedAt) && (!Number.isFinite(activityAt) || dismissedAt >= activityAt);
+  if (observed === "available" && !waitingDismissed && paneEndsWithQuestion(pane)) return STATES.waiting;
+  if (observed) return STATES[observed];
+  const storedState = STATES[metadata.agentState] ? metadata.agentState : null;
+  // A hook said "waiting" but the visible screen offers no choice: the prompt is gone.
+  if (storedState === "waiting" && String(pane || "").trim() && !PROMPT_CHOICE.test(pane) && !paneEndsWithQuestion(pane)) return STATES.available;
+  const stateAt = Date.parse(metadata.agentStateUpdatedAt || "");
+  // The stored state is only valid while fresh: a missed end hook would leave the agent "Travail" forever.
+  if (storedState && Number.isFinite(stateAt) && now - stateAt < 90_000) {
+    if (storedState === "working" && Number.isFinite(activityAt) && now - activityAt > 30_000) return STATES.available;
+    return STATES[storedState];
+  }
+  // Readable screen with no work marker: the agent is waiting, even if a sentence is being typed.
+  if (String(pane || "").trim()) return STATES.available;
+  return Number.isFinite(activityAt) && now - activityAt < 15_000 ? STATES.working : STATES.available;
+}
+
+// Sub-agents are running in the background: the agent stays "working" while they work.
+export function withSubagents(status, subagents = []) {
+  const running = subagents.filter((item) => item.running).length;
+  if (!running || status.state !== "available") return running ? { ...status, subagents: running } : status;
+  return { ...status, state: "working", label: "Waiting for its subagents", subagents: running };
+}
+
+// Claude prints each tool call as "⏺ Bash(…)": only the tool's name is kept, never its arguments (commands may hold secrets).
+const TOOL_CALL = /^\s*[⏺●]\s+([A-Z][A-Za-z]{1,30})\(/;
+export function paneCurrentTool(screen) {
+  const lines = String(screen || "").replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "").split("\n").slice(-40);
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    const match = TOOL_CALL.exec(lines[index]);
+    if (match) return match[1];
+  }
+  return null;
+}
+
+// What the phone shows on the lock screen: since when the agent works or waits, and the tool it runs.
+export function statusDetails(status, metadata = {}, pane = "") {
+  if (!status || !["working", "waiting"].includes(status.state)) return status;
+  const at = metadata?.agentState === status.state ? Date.parse(metadata.agentStateUpdatedAt || "") : NaN;
+  const tool = status.state === "working" ? paneCurrentTool(pane) : null;
+  return { ...status, ...(Number.isFinite(at) ? { since: new Date(at).toISOString() } : {}), ...(tool ? { tool } : {}) };
+}

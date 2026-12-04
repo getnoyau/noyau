@@ -2,8 +2,13 @@
 import { test, expect, devices } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 
-// Fil sur iPhone (WebKit, coque native simulée) : encoche, clavier ouvert (visualViewport réduit seul, comme iOS),
-// rangée du compositeur et pièce jointe.
+// The layout follows the fake keyboard through script, not CSS animations.
+const KEYBOARD_SETTLE_MS = 300;
+// Let the attachment chip reach its final size.
+const ATTACHMENT_SETTLE_MS = 300;
+
+// Thread on iPhone (WebKit, simulated native shell): notch, open keyboard (only visualViewport shrinks, like iOS),
+// composer row and attachment.
 const { defaultBrowserType, ...iphone } = devices["iPhone 15"];
 test.use({ ...iphone, browserName: "webkit", serviceWorkers: "block", locale: "fr-FR" });
 
@@ -17,7 +22,7 @@ async function open(page, { width, height, theme }) {
   await page.addInitScript(({ safe }) => {
     window.CapacitorCustomPlatform = { name: "ios", plugins: {} };
     localStorage.setItem("noyau:demo", "1");
-    // visualViewport factice : iOS ne réduit que lui à l'ouverture du clavier (innerHeight ne bouge pas).
+    // Fake visualViewport: iOS only shrinks it when the keyboard opens (innerHeight does not move).
     const fake = new EventTarget();
     Object.assign(fake, { offsetTop: 0, offsetLeft: 0, pageTop: 0, pageLeft: 0, scale: 1 });
     Object.defineProperty(fake, "width", { get: () => window.innerWidth });
@@ -37,7 +42,7 @@ async function openKeyboard(page) {
   await page.locator(".terminal-page .agent-chat-compose textarea").focus();
   await page.evaluate((px) => window.__keyboard(px), KEYBOARD);
   await expect(page.locator("html.ny-keyboard-open")).toHaveCount(1);
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(KEYBOARD_SETTLE_MS);
 }
 
 async function geometry(page) {
@@ -59,12 +64,12 @@ async function geometry(page) {
 
 for (const width of [390, 430]) {
   for (const theme of ["noyau", "light"]) {
-    test(`fil iPhone ${width} ${theme} : encoche, clavier, compositeur, pièce jointe`, async ({ page }) => {
+    test(`iPhone thread ${width} ${theme}: notch, keyboard, composer, attachment`, async ({ page }) => {
       const height = width === 430 ? 932 : 844;
       await open(page, { width, height, theme });
       const shot = (name) => shots && page.screenshot({ path: `${shots}/clavier-${width}-${theme}-${name}-${tag}.png` });
 
-      // 1) En-tête sous la barre d'état, clavier fermé puis ouvert.
+      // 1) Header below the status bar, keyboard closed then open.
       let g = await geometry(page);
       expect(g.title.top).toBeGreaterThanOrEqual(SAFE);
       await shot("1-ferme");
@@ -72,18 +77,18 @@ for (const width of [390, 430]) {
       await shot("2-clavier");
       g = await geometry(page);
       expect(g.title.top, "titre sous l'heure").toBeGreaterThanOrEqual(SAFE);
-      // 2) Barre d'agents visible, fil raccourci jusqu'au compositeur, compositeur collé au clavier, pas de défilement.
+      // 2) Agent bar visible, thread shortened down to the composer, composer stuck to the keyboard, no scrolling.
       expect(g.switcher, "barre d'agents visible").not.toBeNull();
       expect(g.switcher.top).toBeGreaterThanOrEqual(g.toolbar.bottom - 1);
       expect(g.page.bottom).toBeLessThanOrEqual(height - KEYBOARD + 1);
-      expect(Math.abs(g.bottom.bottom - (height - KEYBOARD)), "compositeur collé au clavier").toBeLessThanOrEqual(2);
-      expect(g.messages.top, "pas de bande vide sous la barre d'agents").toBeLessThanOrEqual(g.switcher.bottom + 1);
-      expect(g.messages.bottom, "fil jusqu'au compositeur").toBeGreaterThanOrEqual(g.bottom.top - 1);
+      expect(Math.abs(g.bottom.bottom - (height - KEYBOARD)), "composer stuck to the keyboard").toBeLessThanOrEqual(2);
+      expect(g.messages.top, "no empty band under the agent bar").toBeLessThanOrEqual(g.switcher.bottom + 1);
+      expect(g.messages.bottom, "thread down to the composer").toBeGreaterThanOrEqual(g.bottom.top - 1);
       expect(g.scrollY).toBe(0);
 
-      // 3) Rangée du compositeur déplié, en accès complet (cas du fondateur) : alignée, cibles 40 px (règle du design téléphone, f941345), modèle lisible.
+      // 3) Expanded composer row, full access (founder's case): aligned, 40 px targets (phone design rule, f941345), readable model.
       await page.locator(".terminal-page .agent-chat-compose textarea").fill("Ajoute un test");
-      // Le clic referme le clavier (la mise en page bouge) : réessayer jusqu'à ce que le menu reste ouvert.
+      // The click closes the keyboard (the layout moves): retry until the menu stays open.
       await expect(async () => {
         if (!(await page.locator(".permission-menu").count())) await page.locator(".terminal-page .permission-chip").click();
         await expect(page.locator(".permission-menu .mode-full")).toBeVisible({ timeout: 1000 });
@@ -100,29 +105,29 @@ for (const width of [390, 430]) {
       const centers = row.map((item) => item.top + item.height / 2);
       expect(Math.max(...centers) - Math.min(...centers)).toBeLessThanOrEqual(1);
       const engine = row.find((item) => /engine-chip/.test(item.cls));
-      if (engine) expect(engine.text, "nom du modèle lisible").not.toMatch(/…/);
+      if (engine) expect(engine.text, "readable model name").not.toMatch(/…/);
       const engineSpan = await page.locator(".terminal-page .agent-chat-actions .engine-chip > span").first();
-      if (await engineSpan.count()) expect(await engineSpan.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), "modèle non tronqué").toBe(true);
+      if (await engineSpan.count()) expect(await engineSpan.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), "model not truncated").toBe(true);
       const permission = page.locator(".terminal-page .agent-chat-actions .permission-chip");
-      if (await permission.count()) expect(await permission.evaluate((el) => getComputedStyle(el).backgroundColor), "sans fond carré").toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+      if (await permission.count()) expect(await permission.evaluate((el) => getComputedStyle(el).backgroundColor), "no square background").toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
       expect(await auditUi(page, { scope: ".terminal-page .agent-chat-bottom" })).toEqual([]);
-      // Puce PR du sous-titre : 14 px voulus (sinon elle rogne le nom) ; tout l'en-tête s'ouvre au toucher.
+      // Subtitle PR chip: 14 px on purpose (otherwise it crops the name); the whole header opens on touch.
       expect(await auditUi(page, { scope: ".terminal-page .terminal-toolbar", ignore: [".ny-pr-chip"] })).toEqual([]);
 
-      // 4) Pièce jointe image : puce compacte.
+      // 4) Image attachment: compact chip.
       const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
       await page.locator(".terminal-page .agent-chat-attach input[type=file]").setInputFiles({ name: "capture-ecran-du-tableau-de-bord-des-paiements-du-mois-de-novembre-version-finale.png", mimeType: "image/png", buffer: png });
       const chip = page.locator(".terminal-page .agent-chat-attachments > .agent-chat-attachment").first();
       await expect(chip).toBeVisible();
-      await page.waitForTimeout(300);
+      await page.waitForTimeout(ATTACHMENT_SETTLE_MS);
       await shot("4-piece-jointe");
       const chipBox = await chip.boundingBox();
-      expect(chipBox.height, "puce de pièce jointe ≤ 56 px").toBeLessThanOrEqual(56);
+      expect(chipBox.height, "attachment chip ≤ 56 px").toBeLessThanOrEqual(56);
       expect(chipBox.x + chipBox.width).toBeLessThanOrEqual(width);
       await expect(chip.locator(".ny-attachment-thumb img")).toBeVisible();
-      expect(await chip.locator(".ny-attachment-name").evaluate((el) => el.scrollWidth > el.clientWidth), "nom tronqué").toBe(true);
+      expect(await chip.locator(".ny-attachment-name").evaluate((el) => el.scrollWidth > el.clientWidth), "truncated name").toBe(true);
       expect(await auditUi(page, { scope: ".terminal-page .agent-chat-attachments" })).toEqual([]);
-      // Retirer garde le clavier ouvert : la mise en page ne bouge pas sous le doigt.
+      // Removing keeps the keyboard open: the layout does not move under the finger.
       await chip.getByRole("button", { name: /^Retirer / }).tap();
       await expect(chip).toHaveCount(0);
       await expect(page.locator("html.ny-keyboard-open")).toHaveCount(1);

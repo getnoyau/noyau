@@ -1,0 +1,114 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Desktop agent navigator (>= 760 px): one 30 px line per agent, flat project headers. Phone layouts live in src/mobile. */
+@media (min-width: 760px) {
+  /* Header: label left, three quiet tools right. */
+  .ny-sidebar .sidebar-title.ny-agents-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-2); padding: var(--ny-space-3) var(--ny-space-1) var(--ny-space-1) var(--ny-space-2); }
+  .ny-sidebar .sidebar-title.ny-agents-head > span:first-child { text-transform: uppercase; }
+  .ny-agents-tools { display: inline-flex; align-items: center; gap: 2px; }
+  .ny-sidebar .ny-agents-head .ny-agents-tool { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 24px; height: 24px !important; padding: 0 5px !important; border: 0 !important; border-radius: var(--ny-radius-sm) !important; background: transparent !important; color: var(--ny-text-faint) !important; cursor: pointer; transition: color var(--ny-duration) var(--ny-ease), background var(--ny-duration) var(--ny-ease); }
+  .ny-sidebar .ny-agents-head .ny-agents-tool:hover, .ny-sidebar .ny-agents-head .ny-agents-tool[aria-pressed="true"] { color: var(--ny-text) !important; background: var(--ny-surface-hover) !important; }
+  .ny-sidebar .ny-agents-head .ny-agents-tool:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: -2px; }
+  .ny-sidebar .ny-agents-head .ny-sort .ny-sort-label { font: var(--ny-weight-medium) var(--ny-text-2xs)/1 var(--ny-font-sans) !important; letter-spacing: 0 !important; text-transform: none; }
+
+  .ny-agents-query { display: flex; align-items: center; gap: var(--ny-space-2); height: 30px; margin: 2px var(--ny-space-1) var(--ny-space-1); padding: 0 var(--ny-space-2); border: 1px solid var(--ny-input-border); border-radius: var(--ny-radius-sm); background: var(--ny-surface); color: var(--ny-text-faint); }
+  .ny-agents-query:focus-within { border-color: var(--ny-focus); }
+  .ny-agents-query input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: var(--ny-text); font: var(--ny-weight-regular) var(--ny-text-xs)/1 var(--ny-font-sans); }
+  .ny-agents-query input::-webkit-search-cancel-button { display: none; }
+
+  /* Filter chips. */
+  .ny-agent-chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px var(--ny-space-1) var(--ny-space-2); }
+  .ny-sidebar .ny-agent-chip { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 var(--ny-space-2); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-pill); background: transparent; color: var(--ny-text-muted); font: var(--ny-weight-medium) var(--ny-text-2xs)/1 var(--ny-font-sans); cursor: pointer; transition: color var(--ny-duration) var(--ny-ease), background var(--ny-duration) var(--ny-ease), border-color var(--ny-duration) var(--ny-ease); }
+  .ny-sidebar .ny-agent-chip:hover { color: var(--ny-text); border-color: var(--ny-border); }
+  .ny-sidebar .ny-agent-chip.active { color: var(--ny-text); border-color: var(--ny-border); background: var(--ny-surface-active); }
+  .ny-sidebar .ny-agent-chip:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 1px; }
+  .ny-agent-chip small { font: var(--ny-weight-regular) var(--ny-text-2xs)/1 var(--ny-font-sans); font-variant-numeric: tabular-nums; color: var(--ny-text-faint); }
+  .ny-agent-chip .ny-state-dot { width: 6px; height: 6px; }
+
+  /* List: room under the last row so the fade and the quota gauge never hide its text. */
+  .ny-sidebar .session-list.ny-agent-nav { gap: 1px; padding: 0 var(--ny-space-1) calc(var(--ny-space-8) + var(--ny-space-4)); scroll-padding-bottom: calc(var(--ny-space-8) + var(--ny-space-4)); }
+
+  .ny-sidebar .session-list.ny-agent-nav, .ny-sidebar .ny-agent-nav .ny-lane, .ny-sidebar .ny-agent-nav .sidebar-group-items, .ny-sidebar .ny-agent-nav .sidebar-team-members { grid-template-columns: minmax(0, 1fr); }
+  .ny-sidebar .ny-agent-nav * { min-width: 0; }
+  .ny-sidebar .ny-agent-nav .ny-lane { margin: var(--ny-space-2) 0 0; display: grid; gap: 1px; }
+  .ny-sidebar .ny-agent-nav > .ny-lane:first-child { margin-top: 0; }
+  .ny-sidebar .ny-agent-nav .ny-lane-head { min-height: 24px; padding: 0 var(--ny-space-2); font: var(--ny-weight-medium) var(--ny-text-2xs)/1 var(--ny-font-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--ny-text-faint); }
+  .ny-sidebar .ny-agent-nav .ny-lane-head b { margin-left: 2px; letter-spacing: 0; }
+  .ny-sidebar .ny-agent-nav .lane-attention > .ny-lane-head { color: var(--ny-state-waiting); }
+  .ny-sidebar .ny-agent-nav .lane-attention > .ny-lane-head b { min-width: 16px; height: 16px; padding: 0 4px; display: inline-grid; place-items: center; border-radius: var(--ny-radius-pill); background: color-mix(in srgb, var(--ny-state-waiting) var(--ny-tint), transparent); color: var(--ny-state-waiting); font-size: 10px; }
+  .ny-sidebar .ny-agent-nav .ny-projects-head { margin-top: var(--ny-space-3); }
+
+  /* Agent row: dot, optional project mark, name, unread dot, engine, time or pill. */
+  .ny-sidebar .ny-agent-nav .ny-thread { display: flex; align-items: center; gap: var(--ny-space-2); height: 30px; min-height: 30px; padding: 0 var(--ny-space-2); border-radius: var(--ny-radius-sm); color: var(--ny-text-muted); }
+  .ny-sidebar .ny-agent-nav .ny-thread:hover { background: var(--ny-surface-hover); color: var(--ny-text); }
+  .ny-sidebar .ny-agent-nav .ny-thread.active { background: var(--ny-surface-active); color: var(--ny-text); box-shadow: inset 2px 0 0 var(--ny-accent); }
+  .ny-sidebar .ny-agent-nav .ny-thread:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: -2px; }
+  .ny-sidebar .ny-agent-nav .ny-thread .ny-state-dot { width: 7px; height: 7px; }
+  .ny-sidebar .ny-agent-nav .ny-thread.available:not(.active) .ny-state-dot { background: color-mix(in srgb, var(--ny-state-available) 60%, transparent); }
+  .ny-row-project { display: inline-grid; place-items: center; flex: none; width: 16px; height: 16px; color: var(--ny-text-faint); }
+  .ny-sidebar .ny-row-project .agent-icon.small { width: 16px; height: 16px; border-radius: 4px; font-size: 9px; }
+  /* 16 px mark: no frame or padding, the logo fills it instead of floating in a white square. */
+  .ny-sidebar .ny-row-project .agent-icon.project-logo, .ny-sidebar .ny-agent-nav .ny-group-head .agent-icon.project-logo { padding: 0; border: 0; background: transparent; }
+  .ny-sidebar .ny-row-project .agent-icon.project-logo img, .ny-sidebar .ny-agent-nav .ny-group-head .agent-icon.project-logo img { border-radius: 4px; object-fit: cover; }
+  .ny-row-name { display: flex; align-items: center; gap: 5px; flex: 1; min-width: 0; }
+  .ny-sidebar .ny-agent-nav .ny-thread strong { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: var(--ny-weight-regular) var(--ny-text-sm)/30px var(--ny-font-sans); color: inherit; }
+  .ny-sidebar .ny-agent-nav .ny-thread.unread strong, .ny-sidebar .ny-agent-nav .ny-thread.active strong { font-weight: var(--ny-weight-medium); color: var(--ny-text); }
+  .ny-sidebar .ny-agent-nav .ny-thread strong .favorite-star { margin-right: 4px; }
+  .ny-sidebar .ny-agent-nav .ny-row-name .shared-star { flex: none; max-width: 72px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ny-text-faint); font: var(--ny-weight-regular) 10px/1 var(--ny-font-sans); }
+  .ny-unread-dot { display: inline-block; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--ny-accent); }
+  .ny-sidebar .ny-agent-nav .ny-thread-engine { flex: none; margin: 0; color: var(--ny-text-faint); opacity: .8; }
+  .ny-sidebar .ny-agent-nav .ny-thread-time { flex: none; align-self: center; min-width: 24px; padding: 0; text-align: right; font: var(--ny-weight-medium) 10.5px/1 var(--ny-font-sans); font-variant-numeric: tabular-nums; color: var(--ny-text-faint); }
+  .ny-row-pill { flex: none; height: 18px; padding: 0 6px; display: inline-flex; align-items: center; border-radius: var(--ny-radius-pill); font: var(--ny-weight-medium) 10.5px/1 var(--ny-font-sans); }
+  .ny-row-pill.waiting { color: var(--ny-state-waiting); background: color-mix(in srgb, var(--ny-state-waiting) var(--ny-tint), transparent); }
+  .ny-row-pill.limited, .ny-row-pill.error { color: var(--ny-state-error); background: color-mix(in srgb, var(--ny-state-error) var(--ny-tint), transparent); }
+  .ny-sidebar .ny-agent-nav .ny-thread-row:hover .ny-row-pill, .ny-sidebar .ny-agent-nav .ny-thread-row:has(:focus-visible) .ny-row-pill, .ny-sidebar .ny-agent-nav .ny-thread-row:has(.ny-thread-actions:focus-within) .ny-row-pill { opacity: 0; }
+  .ny-sidebar .ny-agent-nav .ny-thread-actions { right: var(--ny-space-1); }
+  .ny-sidebar .ny-agent-nav .ny-thread[draggable="true"] { -webkit-user-drag: element; }
+  .ny-agent-nav.is-dragging .ny-thread-actions { display: none; }
+
+  /* Pinned drop zone. */
+  .ny-sidebar .ny-agent-nav .lane-pinned.is-drop { border-radius: var(--ny-radius-sm); box-shadow: inset 0 0 0 1px var(--ny-accent); background: var(--ny-accent-soft); }
+  .ny-pin-drop { display: flex; align-items: center; gap: var(--ny-space-2); height: 30px; margin: var(--ny-space-2) 0 0; padding: 0 var(--ny-space-2); border: 1px dashed var(--ny-accent); border-radius: var(--ny-radius-sm); background: var(--ny-accent-soft); color: var(--ny-text); font: var(--ny-weight-medium) var(--ny-text-2xs)/1 var(--ny-font-sans); }
+
+  /* Project headers: flat 30 px lines; chevron turns when closed; map actions replace the count on hover. */
+  .ny-sidebar .ny-agent-nav .sidebar-agent-group { margin: 0; }
+  .ny-sidebar .ny-agent-nav .ny-group-head { display: flex; align-items: center; gap: var(--ny-space-2); height: 30px; min-height: 30px; padding: 0 var(--ny-space-2); border-radius: var(--ny-radius-sm); background: transparent; color: var(--ny-text-muted); cursor: pointer; list-style: none; }
+  .ny-sidebar .ny-agent-nav .ny-group-head::-webkit-details-marker { display: none; }
+  .ny-sidebar .ny-agent-nav .ny-group-head:hover { background: var(--ny-surface-hover); }
+  .ny-sidebar .ny-agent-nav .ny-group-head:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: -2px; }
+  .ny-sidebar .ny-agent-nav .sidebar-group-chevron { flex: none; width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; color: var(--ny-text-faint); transform: rotate(-90deg); transition: transform var(--ny-duration) var(--ny-ease); }
+  .ny-sidebar .ny-agent-nav details[open] > summary .sidebar-group-chevron { transform: none; }
+  .ny-sidebar .ny-agent-nav .ny-group-head .agent-icon.small { flex: none; width: 16px; height: 16px; border-radius: 4px; font-size: 9px; }
+  .ny-sidebar .ny-agent-nav .ny-group-folder { flex: none; width: 16px; }
+  .ny-sidebar .ny-agent-nav .ny-group-head .sidebar-group-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: var(--ny-weight-medium) var(--ny-text-xs)/1 var(--ny-font-sans); color: var(--ny-text); }
+  .ny-sidebar .ny-agent-nav .sidebar-group-meta { display: inline-flex; align-items: center; gap: 5px; min-width: 44px; justify-content: flex-end; }
+  .ny-sidebar .ny-agent-nav .sidebar-group-meta .ny-state-dot { width: 6px; height: 6px; }
+  .ny-sidebar .ny-agent-nav .ny-group-head .sidebar-group-count { min-width: 14px; padding: 0; text-align: right; background: transparent; font: var(--ny-weight-regular) var(--ny-text-2xs)/1 var(--ny-font-sans); font-variant-numeric: tabular-nums; color: var(--ny-text-faint); }
+  .ny-sidebar .ny-agent-nav .sidebar-agent-group > .sidebar-map-actions { top: 5px; right: var(--ny-space-1); }
+  .ny-sidebar .ny-agent-nav .sidebar-agent-group:has(> .sidebar-group-summary:hover) > .sidebar-map-actions,
+  .ny-sidebar .ny-agent-nav .sidebar-agent-group > .sidebar-map-actions:hover,
+  .ny-sidebar .ny-agent-nav .sidebar-agent-group > .sidebar-map-actions:focus-within { opacity: 1; }
+  /* The count and status stay visible on hover; they slide left of the two 20 px action buttons. */
+  .ny-sidebar .ny-agent-nav .ny-group-head:hover .sidebar-group-count { display: inline; }
+  .ny-sidebar .ny-agent-nav .sidebar-group-meta { transition: margin-right var(--ny-duration) var(--ny-ease); }
+  .ny-sidebar .ny-agent-nav .sidebar-agent-group:has(> .sidebar-map-actions) > .sidebar-group-summary:hover .sidebar-group-meta,
+  .ny-sidebar .ny-agent-nav .sidebar-agent-group:has(> .sidebar-map-actions:hover, > .sidebar-map-actions:focus-within) > .sidebar-group-summary .sidebar-group-meta { margin-right: 42px; }
+  .ny-sidebar .ny-agent-nav .sidebar-map-btn { width: 20px; height: 20px; border: 0; border-radius: var(--ny-radius-sm); color: var(--ny-text-faint); }
+  .ny-sidebar .ny-agent-nav .sidebar-map-btn:hover, .ny-sidebar .ny-agent-nav .sidebar-map-btn:focus-visible { color: var(--ny-text); background: var(--ny-surface-active); }
+  /* Rows under a project start where the project name starts. */
+  .ny-sidebar .ny-agent-nav .ny-group .sidebar-group-items { display: grid; gap: 1px; margin: 0 0 var(--ny-space-1); padding: 0 0 0 var(--ny-space-5); border: 0; }
+
+  /* Team: a plain 30 px line with the people icon; members share the project indent. */
+  .ny-sidebar .ny-agent-nav .sidebar-team { margin: 0; padding: 0; border: 0; border-radius: 0; }
+  .ny-sidebar .ny-agent-nav .sidebar-team-head { display: flex; align-items: center; gap: var(--ny-space-2); height: 30px; padding: 0 var(--ny-space-2); font: var(--ny-weight-medium) var(--ny-text-xs)/1 var(--ny-font-sans); color: var(--ny-text-muted); }
+  .ny-sidebar .ny-agent-nav .sidebar-team-head > svg { flex: none; color: var(--ny-text-faint); }
+  .ny-sidebar .ny-agent-nav .sidebar-team-head > small { font: var(--ny-weight-regular) var(--ny-text-2xs)/1 var(--ny-font-sans); opacity: 1; color: var(--ny-text-faint); }
+  .ny-sidebar .ny-agent-nav .sidebar-team-members { gap: 1px; padding-left: var(--ny-space-3); }
+
+  /* Paused and settled folds. */
+  .ny-sidebar .ny-agent-nav .ny-lane-fold { display: block; margin-top: var(--ny-space-3); }
+  .ny-sidebar .ny-agent-nav .ny-lane-fold > summary { cursor: pointer; }
+  .ny-sidebar .ny-agent-nav .ny-lane-fold > summary::-webkit-details-marker { display: none; }
+  .ny-sidebar .ny-agent-nav .ny-lane-fold > summary .sidebar-group-chevron { order: 0; margin: 0 2px 0 -2px; }
+
+  .ny-agents-none { margin: 0; padding: var(--ny-space-3) var(--ny-space-2); color: var(--ny-text-faint); font-size: var(--ny-text-xs); }
+}

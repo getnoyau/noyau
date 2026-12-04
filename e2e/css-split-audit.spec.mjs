@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { waitForAnimations } from "./helpers/settle.mjs";
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 
@@ -23,7 +24,7 @@ const hasRule = (page, selector) => page.evaluate((wanted) => [...document.style
 }), selector);
 
 for (const item of CASES) {
-  test(`vues principales ${item.width} px, ${item.theme} : styles de la vue chargés, audit vide`, async ({ browser }) => {
+  test(`main views ${item.width} px, ${item.theme}: view styles loaded, empty audit`, async ({ browser }) => {
     const phone = item.width < 760;
     const context = await browser.newContext({ viewport: { width: item.width, height: phone ? 844 : 900 }, isMobile: phone, hasTouch: phone, serviceWorkers: "block" });
     const page = await context.newPage();
@@ -37,7 +38,7 @@ for (const item of CASES) {
       await page.locator(view.root).first().waitFor();
       await expect(page.locator(".nysk")).toHaveCount(0, { timeout: 8000 });
       if (view.rule) expect(await hasRule(page, view.rule), `${view.name} : ${view.rule}`).toBe(true);
-      await page.waitForTimeout(300);
+      await waitForAnimations(page);
       const issues = await auditUi(page, { scope: view.root, touchMin: phone ? 40 : 36, ignore: view.ignore || [] });
       report.push(...issues.map((line) => `${view.name} · ${line}`));
     }

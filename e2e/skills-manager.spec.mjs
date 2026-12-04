@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { startIsolatedNoyau } from "./isolated-noyau.mjs";
 
-// Gestionnaire de skills sur un vrai serveur isolé : HOME temporaire, donc les dossiers des moteurs sont jetables.
+// Skills manager on a real isolated server: temporary HOME, so the engine folders are disposable.
 const SHOTS = process.env.NOYAU_SHOTS_DIR;
 let noyau;
 test.describe.configure({ mode: "serial", timeout: 120_000 });
@@ -34,7 +34,7 @@ async function open(browser, viewport) {
 }
 const overflow = (page) => page.evaluate(() => document.scrollingElement.scrollWidth - innerWidth);
 
-test("bureau : synchroniser, éditer, renommer, corbeille", async ({ browser }) => {
+test("desktop: sync, edit, rename, trash", async ({ browser }) => {
   const { context, page } = await open(browser, { width: 1280, height: 820 });
   await expect(page.locator(".skills-scopes")).toContainText("Comptes Claude", { timeout: 30_000 }).catch(() => {});
   await expect(page.getByRole("button", { name: /Globaux/ }).first()).toBeVisible({ timeout: 30_000 });
@@ -51,7 +51,7 @@ test("bureau : synchroniser, éditer, renommer, corbeille", async ({ browser }) 
   await expect(page.locator(".skills-target.is-absent")).toHaveCount(0);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/skills-bureau-sync.png` });
 
-  // Description modifiée dans le champ : le frontmatter suit, Ctrl+S enregistre.
+  // Description edited in the field: the frontmatter follows, Ctrl+S saves.
   await page.getByLabel("Description").fill("Met en ligne après tests et build.");
   await expect(page.locator(".skills-dirty")).toBeVisible();
   await page.keyboard.press("Control+s");
@@ -61,7 +61,7 @@ test("bureau : synchroniser, éditer, renommer, corbeille", async ({ browser }) 
   await expect(page.locator(".skills-preview strong")).toHaveText("Vérifier");
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/skills-bureau-apercu.png` });
 
-  // Le lien apparaît dans la portée Claude, en lecture seule.
+  // The link appears in the Claude scope, read-only.
   // Engine scopes are folded under « Moteurs et comptes » by default.
   const advanced = page.locator(".skills-scope-group-toggle");
   if (await advanced.getAttribute("aria-expanded") !== "true") await advanced.click();
@@ -71,7 +71,7 @@ test("bureau : synchroniser, éditer, renommer, corbeille", async ({ browser }) 
   await page.getByRole("button", { name: "Ouvrir dans Globaux" }).click();
   await expect(page.locator(".skills-list-head h2")).toHaveText("Globaux");
 
-  // Nouveau skill, fichier joint, renommage : les liens suivent.
+  // New skill, attached file, rename: the links follow.
   // The top bar has its own « Nouveau » (agent, team, task): aim at the skills page.
   await page.locator("#main-content").getByRole("button", { name: "Nouveau", exact: true }).click();
   await page.getByLabel("Nom du dossier du skill").fill("../evasion");
@@ -97,7 +97,7 @@ test("bureau : synchroniser, éditer, renommer, corbeille", async ({ browser }) 
   expect((await fs.lstat(path.join(noyau.directory, ".claude", "skills", "mise-en-ligne"))).isSymbolicLink()).toBe(true);
   await expect(fs.lstat(link)).rejects.toThrow();
 
-  // Suppression avec confirmation, puis restauration depuis la corbeille.
+  // Deletion with confirmation, then restore from the trash.
   await page.getByRole("button", { name: "Actions du skill" }).click();
   await page.getByRole("menuitem", { name: "Supprimer", exact: true }).click();
   await page.getByRole("button", { name: "Mettre à la corbeille" }).click();
@@ -112,7 +112,7 @@ test("bureau : synchroniser, éditer, renommer, corbeille", async ({ browser }) 
   await context.close();
 });
 
-test("les Réglages ouvrent l'écran Skills", async ({ browser }) => {
+test("Settings opens the Skills screen", async ({ browser }) => {
   const { context, page } = await open(browser, { width: 1280, height: 820 });
   await page.goto(`${noyau.url}/?view=settings`);
   await page.getByRole("button", { name: "Skills", exact: true }).click({ timeout: 30_000 });
@@ -126,7 +126,7 @@ test("les Réglages ouvrent l'écran Skills", async ({ browser }) => {
 });
 
 for (const width of [375, 390]) {
-  test(`téléphone ${width} px : portées → liste → éditeur`, async ({ browser }) => {
+  test(`phone ${width} px: scopes → list → editor`, async ({ browser }) => {
     const { context, page } = await open(browser, { width, height: 780 });
     const scope = page.locator(".skills-scope", { hasText: "Globaux" });
     await expect(scope).toBeVisible({ timeout: 30_000 });
@@ -153,9 +153,9 @@ for (const width of [375, 390]) {
   });
 }
 
-test("bureau : retour par l'en-tête, Échap et le navigateur", async ({ browser }) => {
+test("desktop: back through the header, Escape and the browser", async ({ browser }) => {
   const { context, page } = await open(browser, { width: 1280, height: 820 });
-  // Arrivée depuis les Réglages : le retour y ramène.
+  // Arrived from Settings: back returns there.
   await page.goto(`${noyau.url}/?view=settings`);
   await page.getByRole("button", { name: "Skills", exact: true }).click({ timeout: 30_000 });
   await page.locator("#reglages-skills").getByRole("button", { name: "Ouvrir" }).click();
@@ -164,7 +164,7 @@ test("bureau : retour par l'en-tête, Échap et le navigateur", async ({ browser
   await expect(back).toBeVisible();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/skills-bureau-retour.png` });
 
-  // Échap : skill ouvert → fermé, puis Échap encore → Réglages.
+  // Escape: open skill → closed, then Escape again → Settings.
   await page.locator(".skills-item", { hasText: "relecture" }).click();
   await expect(page.locator(".skills-editor-title h2")).toHaveText("relecture");
   await page.locator(".skills-editor-title h2").click();
@@ -176,7 +176,7 @@ test("bureau : retour par l'en-tête, Échap et le navigateur", async ({ browser
   await expect(page.locator("#reglages-skills")).toBeVisible();
   expect(new URL(page.url()).searchParams.get("view")).toBe("settings");
 
-  // Bouton retour du navigateur : même ordre.
+  // Browser back button: same order.
   await page.locator("#reglages-skills").getByRole("button", { name: "Ouvrir" }).click();
   await page.locator(".skills-item", { hasText: "relecture" }).click();
   await expect(page.locator(".skills-editor-title h2")).toHaveText("relecture");
@@ -185,7 +185,7 @@ test("bureau : retour par l'en-tête, Échap et le navigateur", async ({ browser
   await page.goBack();
   await expect(page.locator("#reglages-skills")).toBeVisible();
 
-  // En-tête : quitte directement, même avec un skill ouvert ; une modification non enregistrée est confirmée.
+  // Header: leaves directly, even with a skill open; an unsaved change is confirmed.
   await page.locator("#reglages-skills").getByRole("button", { name: "Ouvrir" }).click();
   await page.locator(".skills-item", { hasText: "relecture" }).click();
   await page.getByLabel("Description").fill("Brouillon");
@@ -201,7 +201,7 @@ test("bureau : retour par l'en-tête, Échap et le navigateur", async ({ browser
   await context.close();
 });
 
-test("téléphone : retour du navigateur et bouton Retour remontent la pile", async ({ browser }) => {
+test("phone: browser back and Back button go up the stack", async ({ browser }) => {
   const { context, page } = await open(browser, { width: 390, height: 780 });
   await page.locator(".skills-scope", { hasText: "Globaux" }).tap({ timeout: 30_000 });
   await page.locator(".skills-item", { hasText: "relecture" }).tap();
@@ -223,8 +223,8 @@ test("téléphone : retour du navigateur et bouton Retour remontent la pile", as
   await context.close();
 });
 
-test("portée vide : créer ou importer, menu lisible", async ({ browser }) => {
-  // Une portée encore vide propose de créer ou d'importer, sans recouvrement par le menu d'import.
+test("empty scope: create or import, readable menu", async ({ browser }) => {
+  // A still-empty scope offers to create or import, without the import menu overlapping.
   const root = path.join(noyau.directory, "projet-vide");
   await fs.mkdir(root, { recursive: true });
   const { context, page } = await open(browser, { width: 1440, height: 900 });
@@ -243,7 +243,7 @@ test("portée vide : créer ou importer, menu lisible", async ({ browser }) => {
   await context.close();
 });
 
-test("moteurs et comptes : logos à leur taille, centrés", async ({ browser }) => {
+test("engines and accounts: logos at their size, centered", async ({ browser }) => {
   const { context, page } = await open(browser, { width: 1280, height: 820 });
   await expect(page.getByRole("button", { name: /Globaux/ }).first()).toBeVisible({ timeout: 30_000 });
   const toggle = page.locator(".skills-scopes").getByRole("button", { name: /Moteurs et comptes/ }).first();

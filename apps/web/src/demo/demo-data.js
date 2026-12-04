@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Données fictives du mode démonstration (captures, vidéo du README). Aucun nom réel : projets Atlas, Orbit, Helix, Lumen.
+import { demoEnglish, inEnglish } from "./demo-english.js";
+
+const MIN = 60000;
+
+const demoLogo = (bg, fg, svgBody) => `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="${bg}"/><g fill="none" stroke="${fg}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">${svgBody}</g></svg>`)}`;
+
+// Neutral stand-in for a profile photo: a soft landscape, no face, nothing that could be a real person.
+export const DEMO_AVATAR = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6c38b"/><stop offset="1" stop-color="#e07a5f"/></linearGradient></defs><rect width="128" height="128" fill="url(#s)"/><circle cx="84" cy="50" r="16" fill="#fff3d6"/><path d="M0 92 34 62l24 20 22-16 48 34v28H0z" fill="#3d405b"/><path d="M0 108 40 84l30 18 22-10 36 18v18H0z" fill="#2b2d42"/></svg>')}`;
+
+export function demoData(now = Date.now()) {
+  const ago = (minutes) => new Date(now - minutes * MIN).toISOString();
+  const at = (minutes) => now - minutes * MIN;
+  const profile = { id: "demo", name: "Alex", theme: "noyau", primary: true, role: "admin", hasPassword: false, avatarUrl: DEMO_AVATAR, homeWidgets: { weather: true, sensors: true, resources: true } };
+  const projects = [
+    { id: "atlas", name: "Atlas", description: "Application mobile de réservation", rootPath: "~/code/atlas", canEdit: true, color: "violet", logoUrl: demoLogo("#231c3d", "#b79cff", '<path d="M18 46 32 16l14 30M23 36h18"/>') },
+    { id: "orbit", name: "Orbit", description: "Site et tableau de bord SaaS", rootPath: "~/code/orbit", canEdit: true, color: "blue", logoUrl: demoLogo("#152538", "#6fb8ff", '<circle cx="32" cy="32" r="10"/><ellipse cx="32" cy="32" rx="22" ry="9" transform="rotate(-25 32 32)"/>') },
+    { id: "helix", name: "Helix", description: "Pipeline de données et API", rootPath: "~/code/helix", canEdit: true, color: "emerald", logoUrl: demoLogo("#132a20", "#5ee6a0", '<path d="M20 18c16 0 8 28 24 28M44 18c-16 0-8 28-24 28"/>') },
+    { id: "lumen", name: "Lumen", description: "Marketing et contenus", rootPath: "~/code/lumen", canEdit: true, color: "amber", logoUrl: demoLogo("#2e2412", "#ffd166", '<circle cx="32" cy="32" r="9"/><path d="M32 14v5M32 45v5M14 32h5M45 32h5M19 19l4 4M41 41l4 4M45 19l-4 4M23 41l-4 4"/>') },
+  ];
+  const byId = Object.fromEntries(projects.map((project) => [project.id, project]));
+  const agent = (id, name, projectId, assistant, state, label, minutes, extra = {}) => ({
+    id: `demo-${id}`, name, assistant, projectId, project: projectId ? { name: byId[projectId].name, logoUrl: byId[projectId].logoUrl } : null, logoUrl: projectId ? byId[projectId].logoUrl : null, managed: true, canEdit: true,
+    agentStatus: { state, label }, activityAt: ago(minutes), createdAt: ago(minutes + 900), description: extra.description || "",
+    usage: { contextPercent: 38 + ((name.length * 7) % 55) }, ...extra,
+  });
+  const sessions = [
+    agent("atlas-checkout", "Paiement en un geste", "atlas", "claude", "working", "Travaille", 1, { description: "Apple Pay et Google Pay dans le tunnel de réservation", favorite: true }),
+    agent("atlas-tests", "Tests de bout en bout", "atlas", "codex", "waiting", "Attend ta réponse", 3, { description: "Couvrir l'annulation et le remboursement" }),
+    agent("atlas-a11y", "Accessibilité", "atlas", "gemini", "available", "Disponible", 48, { description: "Contraste, lecteur d'écran, tailles tactiles" }),
+    agent("orbit-billing", "Facturation Stripe", "orbit", "claude", "working", "Travaille", 6, { description: "Plans annuels, avoirs et factures PDF" }),
+    agent("orbit-perf", "Performance", "orbit", "codex", "limited", "Limite atteinte", 140, { description: "Temps de chargement du tableau de bord" }),
+    agent("helix-ingest", "Ingestion temps réel", "helix", "claude", "available", "Disponible", 22, { description: "Kafka vers Postgres, reprise sur erreur" }),
+    agent("helix-api", "API publique v2", "helix", "codex", "working", "Travaille", 9, { description: "Pagination, limites de débit, documentation" }),
+    agent("lumen-blog", "Articles de lancement", "lumen", "claude", "available", "Disponible", 260, { favorite: true, threadRank: 1 }),
+    agent("lumen-newsletter", "Newsletter de mars", "lumen", "gemini", "available", "Disponible", 30, { snoozedUntil: ago(-14 * 60), snoozedAt: ago(30) }),
+    agent("orbit-seo", "Audit SEO", "orbit", "claude", "available", "Disponible", 1500, { settledAt: ago(400), settledBy: "founder" }),
+    agent("scratch-idee", "Idée d'extension navigateur", null, "codex", "available", "Disponible", 70, { scratch: true, cwd: "~/.noyau/scratch/idee-extension" }),
+    agent("shell", "Terminal", null, "shell", "available", "Disponible", 600),
+  ];
+  const conversations = {
+    "demo-atlas-checkout": [
+      { direction: "in", kind: "founder", text: "Ajoute Apple Pay et Google Pay au tunnel de réservation. Garde le paiement par carte en secours.", at: at(42) },
+      { direction: "out", kind: "reply", text: "Je commence par l'état actuel du tunnel.\n\n- `CheckoutScreen.tsx` appelle directement l'API carte\n- aucun service de paiement abstrait\n\nJe propose d'introduire un `PaymentSheet` commun, puis de brancher les deux portefeuilles dessus.", at: at(40) },
+      { direction: "in", kind: "founder", text: "Ok, vas-y. Pense au mode sombre.", at: at(35) },
+      { direction: "out", kind: "reply", text: "**Fait :**\n\n1. `PaymentSheet` avec trois méthodes : Apple Pay, Google Pay, carte\n2. Bouton natif selon la plateforme, carte en repli\n3. Thème sombre testé sur iPhone 15 et Pixel 8\n\nTests : 48 réussis, 0 échec. Je prépare la capture du parcours.", at: at(1) },
+    ],
+    "demo-atlas-tests": [
+      { direction: "in", kind: "founder", text: "Écris les tests de bout en bout pour l'annulation d'une réservation.", at: at(30) },
+      { direction: "out", kind: "reply", text: "Trois scénarios couverts : annulation gratuite, annulation tardive avec frais, remboursement partiel.\n\nQuestion : l'annulation tardive doit-elle rembourser les frais de service ?", at: at(3) },
+    ],
+    "demo-orbit-billing": [
+      { direction: "in", kind: "founder", text: "Passe les plans annuels en facturation Stripe, avec avoir au prorata.", at: at(80) },
+      { direction: "out", kind: "reply", text: "Migration prête. Les abonnements mensuels existants restent intacts ; le passage à l'annuel crée un avoir au prorata.\n\n| Plan | Mensuel | Annuel |\n|---|---|---|\n| Équipe | 29 € | 290 € |\n| Pro | 79 € | 790 € |\n\nJe génère maintenant les factures PDF.", at: at(6) },
+    ],
+    "demo-helix-api": [
+      { direction: "in", kind: "founder", text: "Ajoute la pagination par curseur à l'API v2 et documente-la.", at: at(55) },
+      { direction: "out", kind: "reply", text: "Pagination par curseur ajoutée sur `/v2/events` et `/v2/sources`. Je rédige la page de documentation avec des exemples `curl`.", at: at(9) },
+    ],
+  };
+  const inbox = [
+    { sessionId: "demo-atlas-tests", kind: "prompt", text: "L'annulation tardive doit-elle rembourser les frais de service ?", at: ago(3) },
+    { sessionId: "demo-orbit-perf", kind: "limit", text: "Limite d'usage atteinte, reprise à 14 h", at: ago(140) },
+    { sessionId: "demo-atlas-checkout", kind: "reply", text: "Paiement en un geste : 48 tests réussis.", at: ago(1) },
+  ];
+  const todo = (id, text, status, projectId, minutes, extra = {}) => ({ id: `demo-todo-${id}`, text, status, projectId, createdAt: ago(minutes), updatedAt: ago(minutes), comments: [], ...extra });
+  const todos = [
+    todo("1", "Valider le parcours Apple Pay sur iPhone", "review", "atlas", 20),
+    todo("2", "Relire la grille tarifaire annuelle", "todo", "orbit", 70),
+    todo("3", "Publier la doc de l'API v2", "todo", "helix", 120),
+    todo("4", "Article : « Pourquoi nous avons réécrit Helix »", "todo", "lumen", 400),
+    todo("5", "Corriger le contraste des boutons secondaires", "done", "atlas", 900, { completedAt: ago(300) }),
+  ];
+  for (const item of inbox) { const session = sessions.find((entry) => entry.id === item.sessionId); Object.assign(item, { name: session.name, projectId: session.projectId }); }
+  const later = (minutes) => new Date(now + minutes * MIN).toISOString();
+  const quotas = {
+    codex: { windows: [{ label: "5 h", windowMinutes: 300, remainingPercent: 72, resetsAt: later(140) }, { label: "7 j", windowMinutes: 10080, remainingPercent: 58, resetsAt: later(4000) }] },
+    claude: { fiveHour: { remainingPercent: 64, resetsAt: later(95) }, sevenDay: { remainingPercent: 81, resetsAt: later(5200) } },
+    antigravity: { windows: [{ label: "5 h", windowMinutes: 300, remainingPercent: 90, resetsAt: later(200) }] },
+  };
+  // Un dossier par projet, comme le fichier Obsidian réel : la vue Todo regroupe par dossier.
+  const todoFolders = projects.map((project) => ({ id: `demo-folder-${project.id}`, name: project.name, projectId: project.id, parentId: null }));
+  // Machine fictive : température et ressources plausibles, rien de mesuré.
+  const hardware = { cpuTemp: 54, state: "normal", alertLabel: "Température normale" };
+  const proc = (id, name, cpuPercent, rssMb) => ({ id, name, pid: 4000 + id.length * 17, processes: 3, cpuPercent, rssMb, swapMb: 0 });
+  const resources = {
+    cpu: { percent: 23, loadAvg: [1.4, 1.2, 1.1], cores: 16 },
+    memory: { percent: 46, usedMb: 14800, totalMb: 32000, availableMb: 17200, swapTotalMb: 0, swapUsedMb: 0, swapPercent: 0 },
+    disk: { percent: 58, usedKb: 541e6, totalKb: 933e6, availableKb: 392e6 },
+    gpus: [], hints: [],
+    topCpu: [proc("node", "node", 18, 820), proc("postgres", "postgres", 6, 410)],
+    topMemory: [proc("node", "node", 18, 820), proc("postgres", "postgres", 6, 410)],
+    topSwap: [], agents: [],
+  };
+  const english = demoEnglish();
+  const data = { profile, projects, sessions, conversations, inbox, todos, todoFolders, quotas, hardware, resources };
+  return { ...(english ? inEnglish(data) : data), map: (projectId) => { const map = demoMap(projectId, projects, sessions); return english ? inEnglish(map) : map; } };
+}
+
+// Carte d'un projet fictif : agents du projet, services, timers et APIs (même forme que apps/server/agent-map.js).
+function demoMap(projectId, projects, sessions) {
+  const project = projects.find((entry) => entry.id === projectId) || projects[0];
+  const iso = (minutes) => new Date(Date.now() - minutes * 60000).toISOString();
+  const nodes = [{ id: "founder", type: "founder", label: "Fondateur", zone: "agents", status: "ok", activity: 6, meta: {} }];
+  const links = [];
+  const link = (source, target, kind, count = 1, minutes = 10) => links.push({ id: `${source}>${target}>${kind}`, source, target, kind, count, lastAt: iso(minutes), label: null });
+  const agents = sessions.filter((session) => session.projectId === project.id);
+  for (const session of agents) {
+    const state = session.agentStatus?.state;
+    nodes.push({ id: `agent:${session.id}`, type: "agent", label: session.name, zone: "agents", status: state === "working" ? "run" : "ok", activity: 3, sessionId: session.id,
+      meta: { assistant: session.assistant, state, what: session.description || null, cost: "subscription", canMessage: true } });
+    link("founder", `agent:${session.id}`, "founder", 4);
+  }
+  for (let index = 1; index < agents.length; index++) link(`agent:${agents[0].id}`, `agent:${agents[index].id}`, "message", 2, 20 + index * 7);
+  const infra = [
+    ["service", "api", "API de réservation", "prod", { host: "prod-1", what: "Réservations, paiements et annulations" }],
+    ["service", "worker", "File d'envoi des e-mails", "prod", { host: "prod-1", what: "Confirmations et rappels" }],
+    ["service", "db", "Base Postgres", "infra", { host: "ce PC", what: "Réservations et comptes clients" }],
+    ["timer", "backup", "Sauvegarde nocturne", "infra", { scheduleText: "chaque nuit à 03:00", host: "nas" }],
+    ["timer", "certs", "Renouvellement des certificats", "infra", { scheduleText: "chaque lundi à 04:00", host: "prod-1" }],
+    ["cron", "report", "Rapport hebdomadaire", "infra", { scheduleText: "lundi 08:00", host: "prod-1" }],
+    ["module", "site", "Site vitrine", "diffusion", { environment: "production", host: "vercel" }],
+    ["module", "ops", "Exploitation", "prod", { host: "prod-1", what: "Démarre, arrête et surveille les services de production" }],
+  ];
+  for (const [type, id, label, zone, meta] of infra) nodes.push({ id: `ext:${id}`, type, label, zone, status: "ok", activity: 1, meta });
+  const apis = [["stripe", "Stripe", "payant à l'usage"], ["postmark", "Postmark", "abonnement"], ["s3", "Stockage S3", "payant à l'usage"]];
+  for (const [id, label, costLabel] of apis) nodes.push({ id: `api:${id}`, type: "api", label, zone: "external", status: "ok", activity: 1, meta: { costLabel, cost: "paid", lifecycle: "actif" } });
+  link("ext:api", "api:stripe", "calls", 12); link("ext:worker", "api:postmark", "calls", 8); link("ext:backup", "api:s3", "calls", 1);
+  link("ext:report", "ext:worker", "calls", 1); link("ext:site", "ext:api", "calls", 5); link("ext:api", "ext:db", "calls", 30); link("ext:worker", "ext:db", "calls", 6);
+  // Comme le vrai produit : un module pilote ses unités systemd ; un agent n'est jamais relié à un service.
+  link("ext:ops", "ext:api", "controls", 1); link("ext:ops", "ext:worker", "controls", 1, 50);
+  return {
+    generatedAt: new Date().toISOString(), scan: null, project: { id: project.id, name: project.name }, window: "24h",
+    zones: ["agents", "diffusion", "prod", "infra", "external"], nodes, links,
+    kpis: { agents: agents.length, working: agents.filter((session) => session.agentStatus?.state === "working").length, services: nodes.filter((node) => ["service", "timer", "cron"].includes(node.type)).length, errors: 0, nextRun: { at: iso(-180), label: "Sauvegarde nocturne" }, messages: links.filter((item) => item.kind === "message" || item.kind === "founder").reduce((sum, item) => sum + item.count, 0) },
+    chats: [],
+  };
+}

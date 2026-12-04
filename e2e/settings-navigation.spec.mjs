@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { seedStorage } from "./helpers/storage.mjs";
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
-test.beforeEach(async ({ page }) => { await page.addInitScript(() => { localStorage.setItem("noyau:lang", "fr"); localStorage.setItem("noyau:demo", "1"); }); });
+test.beforeEach(async ({ page }) => {
+  await seedStorage(page, { demo: true });
+});
 
-test("bureau : une section par page, adresse et recherche", async ({ page }) => {
+test("desktop: one section per page, address and search", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?view=settings");
   const nav = page.getByRole("navigation", { name: "Sections des réglages" });
@@ -31,7 +34,7 @@ test("bureau : une section par page, adresse et recherche", async ({ page }) => 
   await expect(page.getByText("Aucun réglage ne correspond.")).toBeVisible();
 });
 
-test("bureau : un interrupteur enregistre et l'annonce", async ({ page }) => {
+test("desktop: a switch saves and announces it", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/?view=settings&section=notifications");
   const sound = page.getByRole("switch", { name: "Sons de notification" });
@@ -41,7 +44,7 @@ test("bureau : un interrupteur enregistre et l'annonce", async ({ page }) => {
   await expect(page.getByRole("status").filter({ hasText: "Enregistré" })).toBeVisible();
 });
 
-test("téléphone : liste des sections puis sous-page avec retour", async ({ page }) => {
+test("phone: section list then sub-page with back", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/?view=settings");
   const list = page.getByRole("navigation", { name: "Sections des réglages" });
@@ -56,7 +59,7 @@ test("téléphone : liste des sections puis sous-page avec retour", async ({ pag
   await expect(page.locator("#reglages-machine")).toBeVisible();
 });
 
-test("bureau : la palette Ctrl+K ouvre une section des réglages", async ({ page }) => {
+test("desktop: the Ctrl+K palette opens a settings section", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   await expect(page.locator(".content")).toBeVisible();
@@ -71,7 +74,7 @@ test("bureau : la palette Ctrl+K ouvre une section des réglages", async ({ page
   await openSection("automat", "Automatisations");
   await expect(page.locator("#reglages-automations")).toBeVisible();
   await expect(nav.getByRole("button", { name: "Automatisations" })).toHaveAttribute("aria-current", "true");
-  // Réglages déjà ouverts : la palette change de section sans recharger la page.
+  // Settings already open: the palette switches section without reloading the page.
   await openSection("notif", "Notifications");
   await expect(page.locator("#reglages-notifications")).toBeVisible();
   await expect(page).toHaveURL(/section=notifications/);

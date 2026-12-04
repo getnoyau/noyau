@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { freshStartPrompt } from "../server/fresh-start.js";
-import { contextAdvice } from "../server/context-advice.js";
+import { freshStartPrompt } from "../apps/server/fresh-start.js";
+import { contextAdvice } from "../apps/server/context-advice.js";
 
 test("a fresh start carries every recent request and the last answer", () => {
   const prompt = freshStartPrompt({ name: "Noyau", messages: [
@@ -12,10 +12,10 @@ test("a fresh start carries every recent request and the last answer", () => {
     { direction: "out", text: "Panier corrigé", final: true },
     { direction: "in", kind: "founder", text: "Et le thème" },
   ] });
-  assert.match(prompt, /^Tu reprends le travail d'un autre agent/);
+  assert.match(prompt, /^\[noyau:resume\]/);
   assert.match(prompt, /1\. Corrige le panier/);
   assert.match(prompt, /2\. Et le thème/);
-  assert.match(prompt, /Finance : Budget ok/);
+  assert.match(prompt, /Finance: Budget ok/);
   assert.match(prompt, /Panier corrigé/);
   assert.doesNotMatch(prompt, /note/);
 });
@@ -28,8 +28,8 @@ test("work in progress is resumed with what remains and where to look", () => {
     { direction: "out", text: "Je modifie le CSS", final: false },
     { direction: "in", kind: "founder", text: "Et aussi le menu" },
   ] });
-  assert.match(prompt, /REPRENDS-LE immédiatement/);
-  assert.match(prompt, /sans réponse :\n- Refais le thème\n- Et aussi le menu/);
+  assert.match(prompt, /Resume immediately/);
+  assert.match(prompt, /unanswered requests:\n- Refais le thème\n- Et aussi le menu/);
   assert.match(prompt, /Je modifie le CSS/);
   assert.match(prompt, /\*A1B2 Finir le panier/);
   assert.match(prompt, /M src\/a\.js/);
@@ -41,8 +41,8 @@ test("background subagents killed by the restart hand over their full brief", ()
     { id: "a1", running: true, description: "Construire X", worktreePath: "/w/a1", prompt: "Consigne détaillée de X", lastText: "Je lis tmux.js" },
     { id: "a2", running: false, description: "Déjà fini", prompt: "Autre consigne" },
   ] });
-  assert.match(prompt, /REPRENDS-LE/);
-  assert.match(prompt, /Construire X \(worktree : \/w\/a1\)/);
+  assert.match(prompt, /Resume immediately/);
+  assert.match(prompt, /Construire X \(worktree: \/w\/a1\)/);
   assert.match(prompt, /Consigne détaillée de X/);
   assert.match(prompt, /Je lis tmux\.js/);
   assert.doesNotMatch(prompt, /Déjà fini/);
@@ -50,8 +50,8 @@ test("background subagents killed by the restart hand over their full brief", ()
 
 test("an idle agent is not told to invent work", () => {
   const prompt = freshStartPrompt({ messages: [{ direction: "in", kind: "founder", text: "A" }, { direction: "out", text: "Fini", final: true }] });
-  assert.doesNotMatch(prompt, /REPRENDS-LE/);
-  assert.match(prompt, /où tu en es/);
+  assert.doesNotMatch(prompt, /Resume immediately/);
+  assert.match(prompt, /summarize your status/);
 });
 
 test("a full context is reported as saturated, distinct from low", () => {

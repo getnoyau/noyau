@@ -5,8 +5,8 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { ProjectSetupService, registerProjectSetupRoutes } from "../server/project-setup.js";
-import { ProjectScriptsService } from "../server/project-scripts.js";
+import { ProjectSetupService, registerProjectSetupRoutes } from "../apps/server/project-setup.js";
+import { ProjectScriptsService } from "../apps/server/project-scripts.js";
 
 const gitEnv = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, env: gitEnv, stdio: "pipe" }).toString().trim();
@@ -31,7 +31,7 @@ async function fixture(noyauJson) {
   return { dir, root, projects, scripts, setup };
 }
 
-test("création d'agent : réglage par défaut, script approuvé lancé, non approuvé sauté, rattachement à l'agent", async () => {
+test("agent creation: default setting, approved script run, unapproved skipped, attached to the agent", async () => {
   const { dir, setup, scripts } = await fixture({
     defaultWorktree: true,
     scripts: [
@@ -42,7 +42,7 @@ test("création d'agent : réglage par défaut, script approuvé lancé, non app
   assert.equal(await setup.defaultWorktree({ projectId: "project-a" }), true);
   const view = await setup.view("project-a");
   assert.deepEqual(view.approvals.map((item) => [item.key, item.approved]), [["script.prepare", false], ["script.autre", false]]);
-  await assert.rejects(setup.approve("project-a", "script.prepare", "echo autre chose"), /a changé/);
+  await assert.rejects(setup.approve("project-a", "script.prepare", "echo autre chose"), /changed/);
   await setup.approve("project-a", "script.prepare", view.approvals[0].command);
   const isolated = await setup.createWorktree({ projectId: "project-a", cwd: view.root, name: "Bot" });
   assert.equal(isolated.scripts.ran[0].state, "succeeded");
@@ -53,7 +53,7 @@ test("création d'agent : réglage par défaut, script approuvé lancé, non app
   await fs.rm(dir, { recursive: true, force: true });
 });
 
-test("réglages du projet : priorité sur noyau.json, scripts locaux, squelette proposé", async () => {
+test("project settings: priority over noyau.json, local scripts, suggested skeleton", async () => {
   const { dir, root, setup } = await fixture(null);
   let view = await setup.view("project-a");
   assert.equal(view.file.name, null);
@@ -62,7 +62,7 @@ test("réglages du projet : priorité sur noyau.json, scripts locaux, squelette 
   view = await setup.view("project-a");
   assert.equal(view.file.name, "noyau.json");
   assert.equal(view.effective.sources.defaultWorktree, "file");
-  await assert.rejects(setup.writeStarter("project-a"), /existe déjà/);
+  await assert.rejects(setup.writeStarter("project-a"), /already exists/);
   view = await setup.saveOverrides("project-a", { fields: { defaultWorktree: false, location: "~/wt" }, scripts: [{ name: "Lint", command: "npm run lint", runOnSettle: true }] });
   assert.equal(view.effective.defaultWorktree, false);
   assert.equal(view.effective.sources.defaultWorktree, "project");
@@ -117,7 +117,7 @@ test("member project: the default worktree folder moves inside the project when 
   await fs.rm(dir, { recursive: true, force: true });
 });
 
-test("fin de tour : runOnSettle dans un dossier séparé seulement", async () => {
+test("end of turn: runOnSettle only in a separate folder", async () => {
   const { dir, root, setup, scripts } = await fixture({ scripts: [{ name: "Vérif", command: "echo ok", runOnSettle: true }] });
   await setup.saveOverrides("project-a", {});
   const view = await setup.view("project-a");
@@ -130,7 +130,7 @@ test("fin de tour : runOnSettle dans un dossier séparé seulement", async () =>
   await fs.rm(dir, { recursive: true, force: true });
 });
 
-test("routes : un agent (jeton maître) ne peut pas approuver", async () => {
+test("routes: an agent (master token) cannot approve", async () => {
   const handlers = {};
   const app = new Proxy({}, { get: (_, method) => (route, ...chain) => { handlers[`${method.toUpperCase()} ${route}`] = chain; } });
   const setup = { approve: async () => ({ ok: true }) };
@@ -149,7 +149,7 @@ test("routes : un agent (jeton maître) ne peut pas approuver", async () => {
   assert.deepEqual((await call("POST /api/projects/:id/setup/approve", base)).result, { ok: true });
 });
 
-test("catalogue : scripts des projets visibles, raccourci validé", async () => {
+test("catalog: project scripts visible, shortcut validated", async () => {
   const { dir, setup } = await fixture({ scripts: [{ name: "Dev", command: "vite --port {port}", previewUrl: "http://localhost:{port}/", autoOpenPreview: true, shortcut: "Mod+Shift+D" }, { name: "Lint", command: "eslint .", shortcut: "n'importe quoi" }] });
   const [entry] = await setup.catalog(["project-a", "absent"]);
   assert.equal(entry.projectName, "App");

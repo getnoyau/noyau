@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { seedDemo } from "./helpers/storage.mjs";
+import { openProjectFiles } from "./helpers/open-project-files.mjs";
 
-// Fichiers partagés refaits (démo, projet Atlas) : filtres comptés, recherche, tri, vue mémorisée, ajout, collage, corbeille.
+// Redesigned shared files (demo, Atlas project): counted filters, search, sort, remembered view, add, paste, trash.
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
 
 async function openFiles(page, { phone = false, theme = "noyau" } = {}) {
-  await page.addInitScript((value) => { localStorage.setItem("noyau:lang", "fr"); localStorage.setItem("noyau:demo", "1"); localStorage.setItem("noyau:theme", value); localStorage.setItem("noyau:demo-theme", value); }, theme);
+  await seedDemo(page, { theme });
   await page.goto("/?demo=1&session=demo-atlas-checkout");
-  const opener = phone ? page.locator(".terminal-page .ny-thread-files:not(.ny-thread-switch)") : page.getByRole("button", { name: "Fichiers du projet", exact: true });
-  await opener.first().click();
+  await openProjectFiles(page);
   const modal = page.locator(".agent-project-files-modal");
   await expect(modal.locator(".project-file-item:not(.project-folder-item):not(.project-file-skeleton)")).toHaveCount(8);
   return modal;
@@ -16,7 +17,7 @@ async function openFiles(page, { phone = false, theme = "noyau" } = {}) {
 
 const names = (modal) => modal.locator(".project-file-item:not(.project-folder-item) .project-file-name").allInnerTexts();
 
-test("bureau : en-tête, filtres comptés, recherche sans accents, tri, vue grille mémorisée", async ({ page }) => {
+test("desktop: header, counted filters, accent-insensitive search, sort, remembered grid view", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const modal = await openFiles(page);
   await expect(modal.locator(".pf-title")).toContainText(/10 fichiers · [\d.]+ Mo · 1 dossier/);
@@ -24,7 +25,7 @@ test("bureau : en-tête, filtres comptés, recherche sans accents, tri, vue gril
   const chips = modal.getByRole("group", { name: "Filtrer par type" });
   await expect(chips.getByRole("button", { name: /Tout\s*10/ })).toHaveAttribute("aria-pressed", "true");
   await chips.getByRole("button", { name: /Images\s*3/ }).click();
-  // Un filtre cherche dans tout le projet, dossiers compris.
+  // A filter searches the whole project, folders included.
   expect((await names(modal)).sort()).toEqual(["capture-accueil.svg", "logo-atlas.svg", "maquette-paiement.svg"].sort());
   await chips.getByRole("button", { name: /Archives\s*1/ }).click();
   await expect(modal.locator(".project-file-item:not(.project-folder-item)")).toHaveCount(1);
@@ -42,11 +43,11 @@ test("bureau : en-tête, filtres comptés, recherche sans accents, tri, vue gril
   await page.getByRole("menuitemradio", { name: /Taille/ }).click();
   await expect(modal.getByRole("button", { name: /^Trier par taille/ })).toBeVisible();
   expect((await names(modal))[0]).toBe("build-ios-2.0.zip");
-  // Échap ferme le menu, pas la fenêtre.
+  // Escape closes the menu, not the window.
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menuitemradio", { name: /Taille/ })).toHaveCount(0);
   await expect(modal).toBeVisible();
-  // En-tête de colonne : un clic inverse le sens.
+  // Column header: a click reverses the order.
   await modal.locator(".pf-columns").getByRole("button", { name: /Taille/ }).click();
   expect((await names(modal)).at(-1)).toBe("build-ios-2.0.zip");
 
@@ -60,7 +61,7 @@ test("bureau : en-tête, filtres comptés, recherche sans accents, tri, vue gril
   await expect(page.getByRole("button", { name: /^Trier par taille, plus petits d.abord/i })).toBeVisible();
 });
 
-test("bureau : ajout par le bouton, collage vide expliqué, corbeille puis restauration", async ({ page }) => {
+test("desktop: add through the button, empty paste explained, trash then restore", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const modal = await openFiles(page);
   await expect(modal.getByRole("button", { name: "Glisse des fichiers ici ou clique pour les choisir" })).toBeVisible();
@@ -70,7 +71,7 @@ test("bureau : ajout par le bouton, collage vide expliqué, corbeille puis resta
   await expect(modal.locator(".project-file-item", { hasText: "devis-final.pdf" })).toBeVisible();
   await expect(modal.locator(".pf-title")).toContainText("11 fichiers");
 
-  // Collage sans image ni fichier : message qui dit quoi faire, avec un bouton.
+  // Paste without image or file: message that says what to do, with a button.
   await modal.locator(".project-files").evaluate((el) => { el.focus(); const data = new DataTransfer(); data.setData("text/plain", "bonjour"); el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true })); });
   await expect(modal.locator(".pf-notice")).toContainText("Rien à coller");
   await expect(modal.locator(".pf-notice").getByRole("button", { name: "Choisir des fichiers" })).toBeVisible();
@@ -90,7 +91,7 @@ test("bureau : ajout par le bouton, collage vide expliqué, corbeille puis resta
 });
 
 for (const width of [375, 390]) {
-  test(`téléphone ${width} px : ajout depuis Photos ou Fichiers, sélection, rien ne déborde`, async ({ browser }) => {
+  test(`phone ${width} px: add from Photos or Fichiers, selection, nothing overflows`, async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true, locale: "fr-FR", serviceWorkers: "block" });
     const page = await context.newPage();
     const modal = await openFiles(page, { phone: true, theme: "light" });
@@ -105,7 +106,7 @@ for (const width of [375, 390]) {
     await modal.locator(".project-file-item", { hasText: "checkout.js" }).locator(".project-file-name").click();
     await modal.locator(".project-file-item", { hasText: "tarifs-2027.csv" }).locator(".project-file-name").click();
     await expect(modal.locator(".project-files-selectbar strong")).toHaveText("2 sélectionnés");
-    // En mode sélection, chaque ligne garde une seule hauteur.
+    // In selection mode, each row keeps a single height.
     const heights = await modal.locator(".project-file-item:not(.project-folder-item)").evaluateAll((rows) => rows.slice(0, 4).map((row) => Math.round(row.getBoundingClientRect().height)));
     expect(Math.max(...heights)).toBeLessThan(70);
     const overflow = await modal.evaluate((el) => {

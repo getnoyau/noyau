@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { shotPath } from "./helpers/shots.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
 
 // "Ask AI" bar over a note: suggestion chips, free prompt, undo, clear error, desktop and phone.
 const SHOTS = ".data/e2e-results";
@@ -23,7 +25,7 @@ for (const theme of ["noyau", "light"]) {
       }
       const bar = page.locator(".nyn-ai");
       await expect(bar).toBeVisible();
-      await bar.screenshot({ path: `${SHOTS}/notes-ai-${theme}-${width}.png` });
+      await bar.screenshot({ path: shotPath(`notes-ai-${theme}-${width}.png`, SHOTS) });
       expect(await auditUi(page, { scope: ".nyn-ai" })).toEqual([]);
 
       await bar.getByRole("button", { name: "En checklist" }).click();
@@ -47,7 +49,7 @@ for (const theme of ["noyau", "light"]) {
 }
 
 test("a read-only shared note offers no AI", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr"));
+  await seedStorage(page);
   await page.setViewportSize({ width: 1280, height: 860 });
   await page.goto("/e2e/notes.html");
   await item(page, "Lectures de la semaine").click();

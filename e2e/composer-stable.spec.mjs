@@ -2,11 +2,15 @@
 // Phone composer: tapping the field must not move the mic, "…" or Send, and the model chip must not stretch.
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { PHONE_VIEWPORT } from "./helpers/devices.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
+import { shotPath } from "./helpers/shots.mjs";
+import { seedDemo } from "./helpers/storage.mjs";
 
 for (const theme of ["noyau", "light"]) {
-  test(`téléphone : le micro ne bouge pas quand on touche le champ, ${theme}`, async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.addInitScript((value) => { localStorage.setItem("noyau:lang", "fr"); localStorage.setItem("noyau:theme", value); localStorage.setItem("noyau:demo", "1"); localStorage.setItem("noyau:demo-theme", value); sessionStorage.setItem("noyau:demo-tour-seen", "1"); }, theme);
+  test(`phone: the mic does not move when the field is touched, ${theme}`, async ({ page }) => {
+    await page.setViewportSize(PHONE_VIEWPORT);
+    await seedDemo(page, { theme, tourSeen: true });
     await page.goto("/?demo=1&session=demo-atlas-checkout");
     const mic = page.locator(".agent-chat-dictate").first();
     await expect(mic).toBeVisible({ timeout: 15000 });
@@ -22,9 +26,9 @@ for (const theme of ["noyau", "light"]) {
 }
 
 for (const theme of ["noyau", "light"]) {
-  test(`bureau 1280×720 : le panneau « Plus d’outils » tient dans l'écran, ${theme}`, async ({ page }) => {
+  test(`desktop 1280×720: the « Plus d’outils » panel fits the screen, ${theme}`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
-    await page.addInitScript((value) => { localStorage.setItem("noyau:lang", "fr"); localStorage.setItem("noyau:theme", value); localStorage.setItem("noyau:demo", "1"); localStorage.setItem("noyau:demo-theme", value); sessionStorage.setItem("noyau:demo-tour-seen", "1"); }, theme);
+    await seedDemo(page, { theme, tourSeen: true });
     await page.goto("/?demo=1&session=demo-atlas-checkout");
     await page.getByRole("button", { name: "Plus d’outils" }).click();
     const panel = page.getByRole("dialog", { name: "Outils du message" });
@@ -32,8 +36,8 @@ for (const theme of ["noyau", "light"]) {
     const box = await panel.boundingBox();
     expect(box.y).toBeGreaterThanOrEqual(0);
     expect(box.y + box.height).toBeLessThanOrEqual(720);
-    await page.waitForTimeout(600);
-    await page.screenshot({ path: `.data/e2e-results/tools-sheet-1280-${theme}.png` });
+    await waitForAnimations(page);
+    await page.screenshot({ path: shotPath(`tools-sheet-1280-${theme}.png`) });
     expect(await auditUi(page, { scope: ".agent-chat-tools-panel" })).toEqual([]);
   });
 }

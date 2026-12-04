@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { autoCloseCandidates, finishedTodos } from "../server/todo-autoclose.js";
+import { autoCloseCandidates, finishedTodos } from "../apps/server/todo-autoclose.js";
 
 const now = Date.parse("2026-11-01T12:00:00Z");
 const fresh = "2026-10-30T12:00:00Z";

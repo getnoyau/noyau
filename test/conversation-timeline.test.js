@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import test from 'node:test';import assert from 'node:assert/strict';import {extractQuestions,conversationQuestions,buildConversationTimeline,obviouslyAnsweredIds,quoteReply,splitQuote,isYesNoQuestion} from '../shared/conversation-timeline.js';import {pendingAfterRefresh} from '../shared/pending-prompts.js';import {answeredQuestions} from '../server/question-status.js';
+import test from 'node:test';import assert from 'node:assert/strict';import {extractQuestions,conversationQuestions,buildConversationTimeline,obviouslyAnsweredIds,quoteReply,splitQuote,isYesNoQuestion} from '../packages/shared/conversation-timeline.js';import {pendingAfterRefresh} from '../packages/shared/pending-prompts.js';import {answeredQuestions} from '../apps/server/question-status.js';
 const m=(id,direction,text)=>({stableId:id,direction,text});
 test('requests stay working while the agent works, a finished reply closing every request before it',()=>{
   const statuses=(messages,options)=>buildConversationTimeline(messages,options).map(x=>x.status);
@@ -49,6 +49,9 @@ test('a quoted reply settles only the question it quotes',()=>{
 test('yes and no are offered only for closed questions',()=>{
   assert.equal(isYesNoQuestion('Est-ce que je répare la sauvegarde ?'),true);
   assert.equal(isYesNoQuestion('Sur quel projet ?'),false);
+  assert.equal(isYesNoQuestion("qu'est-ce que tu voulais ajouter ?"),false);
+  assert.equal(isYesNoQuestion('Que veux-tu garder ?'),false);
+  assert.equal(isYesNoQuestion('Est-ce que je pousse ?'),true);
   assert.equal(isYesNoQuestion('Backlinks ou marketing ?'),false);
 });
 test('an idle agent never leaves a recent committed request spinning',()=>{

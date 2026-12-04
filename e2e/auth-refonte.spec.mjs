@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { waitForStableBox } from "./helpers/settle.mjs";
 import { test, expect } from "@playwright/test";
+import { seedStorage } from "./helpers/storage.mjs";
 
-// Refonte des écrans d'accès : carte centrée à toute largeur (clavier, encoche), erreurs explicites, pied langue/thème, pages hors ligne.
+// Access screens redesign: card centered at any width (keyboard, notch), explicit errors, language/theme footer, offline pages.
 test.use({ serviceWorkers: "block" });
 
 async function mockAuth(page, { refuse = "", down = false } = {}) {
@@ -21,8 +23,8 @@ async function mockAuth(page, { refuse = "", down = false } = {}) {
 async function expectCentered(page) {
   const card = page.locator(".nyauth-card");
   await expect(card).toBeVisible();
-  // L'animation d'entrée décale de 4 px : on attend sa fin.
-  await page.waitForTimeout(300);
+  // The entrance animation shifts by 4 px: wait for it to end.
+  await waitForStableBox(card);
   const box = await card.boundingBox();
   const view = await page.evaluate(() => ({ width: document.documentElement.clientWidth, height: window.visualViewport?.height || innerHeight }));
   expect(Math.abs(box.x + box.width / 2 - view.width / 2)).toBeLessThanOrEqual(2);
@@ -50,7 +52,7 @@ test("login card stays centered with the phone keyboard open and with a notch", 
   await expectCentered(page);
   const card = await page.locator(".nyauth-card").boundingBox();
   expect(card.y).toBeGreaterThanOrEqual(47);
-  // Clavier ouvert : la hauteur visible tombe à ~500 px ; le logo et le pied s'effacent, la carte reste centrée et entière.
+  // Keyboard open: the visible height drops to ~500 px; the logo and footer fade out, the card stays centered and whole.
   await page.locator("#login-password").focus();
   await page.setViewportSize({ width: 390, height: 500 });
   await expect(page.locator(".nyauth.nyauth-tight")).toHaveCount(1);
@@ -132,10 +134,10 @@ test("static offline page: explicit state, address, countdown and reload when th
   const reload = page.waitForEvent("load");
   await page.getByRole("button", { name: "Réessayer maintenant" }).click();
   await reload;
-  // Serveur de nouveau « absent » et navigation directe : le retour « online » et le clic peuvent chacun recharger la page,
-  // un evaluate() tombait alors sur un document détruit.
+  // Server « absent » again and direct navigation: the « online » return and the click may each reload the page,
+  // an evaluate() would then hit a destroyed document.
   up = false;
-  await page.context().addInitScript(() => localStorage.setItem("noyau:lang", "en"));
+  await seedStorage(page.context(), { lang: "en" });
   await page.goto("/offline.html");
   await expect(page.getByRole("button", { name: "Retry now" })).toBeVisible();
 });

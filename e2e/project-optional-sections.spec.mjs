@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { DESKTOP_VIEWPORT, PHONE_VIEWPORT } from "./helpers/devices.mjs";
+import { shotPath } from "./helpers/shots.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
 
-// Un projet sans planification, budget ni module n'affiche pas ces onglets ; on peut les ajouter puis les retirer.
-for (const [name, viewport] of [["bureau", { width: 1280, height: 900 }], ["téléphone", { width: 390, height: 844 }]]) {
-  test(`sections facultatives d'un projet (${name})`, async ({ page }) => {
+// A project without planning, budget or module does not show these tabs; they can be added then removed.
+for (const [name, viewport] of [["bureau", DESKTOP_VIEWPORT], ["téléphone", PHONE_VIEWPORT]]) {
+  test(`optional sections of a project (${name})`, async ({ page }) => {
     await page.setViewportSize(viewport);
-    await page.addInitScript(() => localStorage.setItem("noyau:demo", "1"));
+    await seedStorage(page, { lang: null, demo: true });
     await page.goto("/?demo=1&view=projects");
     await page.locator(".pw-card-open", { hasText: "Atlas" }).first().click();
     const tabs = page.locator(".pw-tabs");
@@ -23,9 +26,9 @@ for (const [name, viewport] of [["bureau", { width: 1280, height: 900 }], ["tél
     await editor.getByRole("button", { name: "Terminé" }).click();
     await tabs.getByRole("button", { name: "Planification", exact: true }).click();
     await expect(page.locator(".pw-section-empty")).toContainText("Aucun tableau de suivi");
-    // Barre d'onglets défilante au téléphone : l'onglet actif amené à l'écran décale son contenu volontairement.
+    // Scrolling tab bar on phone: bringing the active tab on screen shifts its content on purpose.
     expect(await auditUi(page, { scope: ".pw-workspace", ignore: [".pw-tabs"] })).toEqual([]);
-    await page.screenshot({ path: `.data/e2e-results/project-sections-${name}.png` });
+    await page.screenshot({ path: shotPath(`project-sections-${name}.png`) });
 
     await page.locator(".pw-tabs-organize").click();
     await editor.getByRole("button", { name: "Masquer Planification" }).click();

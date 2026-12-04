@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { isNative, nativeSocketUrl, openAppSocket } from "../native-mobile.js";
+import { tr, currentLanguage } from "../i18n.js";
+
+// In the native app the page origin is local (capacitor://, https://localhost): a relative EventSource never reaches Noyau.
+export const voiceEventsOverSocket = () => isNative || (typeof window !== "undefined" && window.__noyauVoiceOverSocket === true);
+
+// Micro du navigateur: le poste qui pilote envoie son son a Noyau, qui transcrit chez lui.
+// Sans cela, piloter depuis un autre ordinateur ecouterait le micro de la machine hote.
+export const voiceCapture = (() => {
+  let socket = null;
+  let context = null;
+  let stream = null;
+  let processor = null;
+  let source = null;
+  let mute = null;
+  let wanted = false;
+  let reconnecting = null;
+  const levelListeners = new Set();
+  const statusListeners = new Set();
+  const eventListeners = new Set();
+  const emitLevel = (value) => { for (const listener of levelListeners) listener(value); };
+  // "live" | "reconnecting" | "lost": the overlay tells the person when their mic link wavers.
+  const emitStatus = (value) => { for (const listener of statusListeners) listener(value); };
+
+  function release() {
+    wanted = false;
+    clearTimeout(reconnecting);
+    reconnecting = null;
+    try { processor?.disconnect(); } catch { /* deja detache */ }
+    try { source?.disconnect(); } catch { /* deja detache */ }
+    try { mute?.disconnect(); } catch { /* deja detache */ }
+    for (const track of stream?.getTracks() || []) track.stop();
+    try { context?.close(); } catch { /* deja ferme */ }
+    const previous = socket;
+    socket = null; context = null; stream = null; processor = null; source = null; mute = null;
+    try { previous?.close(); } catch { /* deja ferme */ }
+    emitLevel(0);
+  }
+
+  async function openSocket() {
+    const query = new URLSearchParams({ lang: currentLanguage() });
+    // The app's WebView cannot open the server's voice SSE stream: what was heard comes back on this socket.
+    if (voiceEventsOverSocket()) query.set("events", "1");
+    const next = openAppSocket(await nativeSocketUrl("/ws/voice", query.toString()), { pinned: false });
+    next.binaryType = "arraybuffer";
+    next.addEventListener("message", (event) => {
+      if (typeof event.data !== "string") return;
+      let payload = null;
+      try { payload = JSON.parse(event.data); } catch { return; }
+      for (const listener of eventListeners) listener(payload);
+    });
+    await new Promise((resolve, reject) => {
+      next.addEventListener("open", resolve, { once: true });
+      next.addEventListener("error", () => reject(new Error(tr("app.microphoneLinkRefused"))), { once: true });
+    });
+    // A dropped link (network switch, app in the background) is reopened: the mic itself stays on.
+    next.addEventListener("close", () => { if (socket === next && wanted) reconnect(0); });
+    socket = next;
+    emitStatus("live");
+    return next;
+  }
+
+  function reconnect(attempt) {
+    socket = null;
+    emitStatus("reconnecting");
+    clearTimeout(reconnecting);
+    // The server keeps the dictation 15 s for us: 1 s, 2 s, 4 s, 6 s fits inside it.
+    reconnecting = setTimeout(() => {
+      reconnecting = null;
+      if (!wanted) return;
+      openSocket().catch(() => {
+        if (!wanted) return;
+        if (attempt < 3) reconnect(attempt + 1);
+        else { release(); emitStatus("lost"); }
+      });
+    }, [1000, 2000, 4000, 6000][attempt] || 6000);
+  }
+
+  // iOS pauses the audio session for a call, Siri or the app going to the background: resume it when allowed.
+  function keepAudioAlive() {
+    if (!wanted || !context || context.state === "running" || context.state === "closed") return;
+    context.resume().catch(() => {});
+  }
+  if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") keepAudioAlive(); });
+
+  return {
+    get active() { return Boolean(wanted && socket?.readyState === WebSocket.OPEN); },
+    get on() { return wanted; },
+    onLevel(listener) { levelListeners.add(listener); return () => levelListeners.delete(listener); },
+    onStatus(listener) { statusListeners.add(listener); return () => statusListeners.delete(listener); },
+    onEvent(listener) { eventListeners.add(listener); return () => eventListeners.delete(listener); },
+    async start() {
+      if (this.active) return true;
+      if (!navigator.mediaDevices?.getUserMedia || !window.isSecureContext) throw new Error(tr("app.browserMicrophoneUnavailableHere"));
+      release();
+      wanted = true;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+        // The device's own rate: forcing 16 kHz makes iOS resample badly or stall the input when another sound plays.
+        context = new (window.AudioContext || window.webkitAudioContext)();
+        context.onstatechange = keepAudioAlive;
+        await context.resume();
+        await openSocket();
+      } catch (error) {
+        release();
+        throw error;
+      }
+      for (const track of stream.getAudioTracks()) track.addEventListener("ended", () => { if (wanted) { release(); emitStatus("lost"); } });
+      source = context.createMediaStreamSource(stream);
+      processor = context.createScriptProcessor(4096, 1, 1);
+      const ratio = context.sampleRate / 16000;
+      processor.onaudioprocess = (event) => {
+        const input = event.inputBuffer.getChannelData(0);
+        let energy = 0;
+        for (let index = 0; index < input.length; index += 4) energy += input[index] * input[index];
+        emitLevel(Math.min(1, Math.sqrt(energy / (input.length / 4)) * 6));
+        if (socket?.readyState !== WebSocket.OPEN) return;
+        // Averaging each window down to 16 kHz keeps quiet speech readable for the recogniser.
+        const length = Math.floor(input.length / ratio);
+        const pcm = new Int16Array(length);
+        for (let index = 0; index < length; index += 1) {
+          const from = Math.floor(index * ratio);
+          const to = Math.max(from + 1, Math.min(input.length, Math.floor((index + 1) * ratio)));
+          let sum = 0;
+          for (let at = from; at < to; at += 1) sum += input[at];
+          const sample = Math.max(-1, Math.min(1, sum / (to - from)));
+          pcm[index] = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
+        }
+        socket.send(pcm.buffer);
+      };
+      // Un gain nul garde le traitement vivant sans renvoyer la voix dans les haut-parleurs.
+      mute = context.createGain();
+      mute.gain.value = 0;
+      source.connect(processor);
+      processor.connect(mute);
+      mute.connect(context.destination);
+      return true;
+    },
+    stop() {
+      release();
+    },
+  };
+})();

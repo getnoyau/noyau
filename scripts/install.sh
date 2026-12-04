@@ -289,14 +289,14 @@ run npm --prefix "$APP" run build
 say "Commande noyau dans $BIN_DIR"
 run mkdir -p "$BIN_DIR"
 # Lanceur plutôt qu'un lien : Node installé par nvm n'est dans le PATH que des shells bash interactifs (pas zsh, fish, cron, scripts).
-if [ "$DRY_RUN" = 1 ]; then printf '+ lanceur %s -> %s\n' "$BIN_DIR/noyau" "$APP/bin/noyau.mjs"
+if [ "$DRY_RUN" = 1 ]; then printf '+ lanceur %s -> %s\n' "$BIN_DIR/noyau" "$APP/apps/server/bin/noyau.mjs"
 else
   rm -f "$BIN_DIR/noyau"
   cat > "$BIN_DIR/noyau" <<LAUNCHER
 #!/bin/sh
 # noyau: lanceur de l'installeur
 NODE="$NODE_BIN"; [ -x "\$NODE" ] || NODE=node
-exec "\$NODE" "$APP/bin/noyau.mjs" "\$@"
+exec "\$NODE" "$APP/apps/server/bin/noyau.mjs" "\$@"
 LAUNCHER
   chmod 755 "$BIN_DIR/noyau"
 fi
@@ -343,7 +343,7 @@ if [ "$ENGINES" != none ]; then
 fi
 
 # Réglages réseau : questions en mode avancé, ports déjà pris détectés, écrits dans <data>/server.json.
-noyau_cli() { "$NODE_BIN" "$APP/bin/noyau.mjs" "$@" --data "$DATA"; }
+noyau_cli() { "$NODE_BIN" "$APP/apps/server/bin/noyau.mjs" "$@" --data "$DATA"; }
 tty_ok() { [ -r /dev/tty ] && (exec </dev/tty) 2>/dev/null; }
 ask() { # ask <question> <défaut> -> réponse
   local answer
@@ -415,7 +415,7 @@ if [ "$WITH_SERVICE" = 1 ]; then
 fi
 if [ "$WITH_SERVICE" = 1 ]; then
   say "Service ($([ "$OS" = Darwin ] && echo 'LaunchAgent' || echo 'systemd --user'))"
-  run "$NODE_BIN" "$APP/bin/noyau.mjs" service install --data "$DATA"
+  run "$NODE_BIN" "$APP/apps/server/bin/noyau.mjs" service install --data "$DATA"
   # Sans « linger », systemd --user ne démarre Noyau qu'à l'ouverture d'une session.
   if [ "$OS" = Linux ] && [ "$DRY_RUN" = 0 ] && [ "$(loginctl show-user "$USER" -p Linger --value 2>/dev/null)" != yes ]; then
     $SUDO loginctl enable-linger "$USER" || warn "linger non activé : Noyau démarrera à ta prochaine connexion."
@@ -432,7 +432,7 @@ fi
 URL="http://localhost:$PORT"
 case "${HOST_ADDR:-0.0.0.0}" in 0.0.0.0|127.0.0.1|localhost|::) PROBE_HOST=127.0.0.1 ;; *) PROBE_HOST="$HOST_ADDR" ;; esac
 if [ "$DRY_RUN" = 0 ] && [ "${DETACHED:-0}" = 1 ]; then
-  nohup "$NODE_BIN" "$APP/bin/noyau.mjs" start --data "$DATA" >> "$DATA/noyau.log" 2>&1 &
+  nohup "$NODE_BIN" "$APP/apps/server/bin/noyau.mjs" start --data "$DATA" >> "$DATA/noyau.log" 2>&1 &
 fi
 UP=0
 if [ "$DRY_RUN" = 0 ] && { [ "$WITH_SERVICE" = 1 ] || [ "${DETACHED:-0}" = 1 ]; }; then
@@ -449,13 +449,13 @@ say "Noyau est installé en $((ELAPSED / 60)) min $((ELAPSED % 60)) s : $URL"
 if [ "$UP" = 1 ]; then
   # Premier lancement : affiche le code d'installation et ouvre le navigateur sur la création du compte administrateur.
   if [ "$WITH_OPEN" = 1 ] && { [ "$OS" = Darwin ] || [ "$WSL" = 1 ] || [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; }; then
-    "$NODE_BIN" "$APP/bin/noyau.mjs" open --setup --port "$PORT" --data "$DATA" || true
+    "$NODE_BIN" "$APP/apps/server/bin/noyau.mjs" open --setup --port "$PORT" --data "$DATA" || true
   else
-    "$NODE_BIN" "$APP/bin/noyau.mjs" open --setup --port "$PORT" --data "$DATA" --print || true
+    "$NODE_BIN" "$APP/apps/server/bin/noyau.mjs" open --setup --port "$PORT" --data "$DATA" --print || true
   fi
   echo
   echo "Sur ton téléphone (même Wi-Fi) :"
-  "$NODE_BIN" "$APP/bin/noyau.mjs" qr --port "$PORT" --data "$DATA" || true
+  "$NODE_BIN" "$APP/apps/server/bin/noyau.mjs" qr --port "$PORT" --data "$DATA" || true
   echo
   echo "En cas de souci : noyau doctor · mise à jour : noyau update · désinstallation : noyau uninstall"
 fi

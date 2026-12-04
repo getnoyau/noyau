@@ -17,12 +17,12 @@ GoogleService-Info.plist
 test-results/
 playwright-report/
 **/.build/
-android/
-ios/
-desktop/
+apps/mobile/android/
+apps/mobile/ios/
+apps/desktop/
 e2e/
 test/
 docs/screenshots/
-public/
-src/
+apps/web/public/
+apps/web/src/
 docs/

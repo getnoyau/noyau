@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { AlertSoundSettings } from "../src/alert-sound-settings.jsx";
-import { collectAgentAlerts, createAlertMemory, pickAlertSound, playAlertSound, soundKindEnabled } from "../src/agent-sounds.js";
-import "../src/styles.css";
-import "../src/design/settings.css";
+import { AlertSoundSettings } from "../apps/web/src/alert-sound-settings.jsx";
+import { collectAgentAlerts, createAlertMemory, pickAlertSound, playAlertSound, soundKindEnabled } from "../apps/web/src/agent-sounds.js";
+import "../apps/web/src/styles.css";
+import "../apps/web/src/design/settings.css";
 
 // Audio stub: records every oscillator so the spec can tell which chime actually reached WebAudio.
 window.audioLog = [];

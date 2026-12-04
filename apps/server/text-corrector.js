@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { editDistance } from "./voice-commands.js";
+
+export function cleanCorrectedText(raw, fallback = "") {
+  if (!raw || typeof raw !== "string") return fallback;
+  let text = raw.trim();
+  const fenced = text.match(/^```(?:text|markdown)?\s*([\s\S]*?)\s*```$/i);
+  if (fenced) text = fenced[1].trim();
+  text = text.replace(/^(?:voici le texte corrigé\s*:\s*|texte corrigé\s*:\s*|(?:here is the corrected text|corrected text)\s*:\s*|correction\s*:\s*)/i, "").trim();
+  if (
+    (text.startsWith('"') && text.endsWith('"')) ||
+    (text.startsWith("«") && text.endsWith("»")) ||
+    (text.startsWith("'") && text.endsWith("'"))
+  ) {
+    text = text.slice(1, -1).trim();
+  }
+  return text || fallback;
+}
+
+// Safety margin: a small model can answer beside the point (explanation, rewording).
+// The edit distance is measured: a correction stays close, a rewrite drifts away.
+function tooDifferent(original, corrected) {
+  const a = String(original || "").trim();
+  const b = String(corrected || "").trim();
+  if (!b) return true;
+  if (b.length > a.length * 1.5 + 20 || b.length < a.length * 0.6) return true;
+  return editDistance(a, b) / Math.max(a.length, b.length) > 0.35;
+}
+
+export class TextCorrector {
+  constructor({ localLlm = null } = {}) {
+    this.localLlm = localLlm;
+    this.lastProvider = null;
+  }
+
+  async run(text) {
+    if (!this.localLlm) throw new Error("Local correction model unavailable.");
+    const reply = await this.localLlm.chat([
+      { role: "system", content: "Fix spelling, grammar, and punctuation in the input language. Return only the corrected text. Preserve meaning, names, technical terms, URLs, and identifiers." },
+      { role: "user", content: "rajouter un bouton pour suprimer une liste avec confirmation" },
+      { role: "assistant", content: "Rajouter un bouton pour supprimer une liste avec confirmation" },
+      { role: "user", content: text },
+    ], { maxTokens: 220 });
+    this.lastProvider = "local";
+    return reply;
+  }
+
+  async correct(text) {
+    const raw = String(text || "").trim();
+    if (!raw) return text;
+    try {
+      const reply = await this.run(raw);
+      const corrected = cleanCorrectedText(reply, raw);
+      // A light model can reword instead of correcting: when in doubt the original is kept.
+      return tooDifferent(raw, corrected) ? raw : corrected;
+    } catch {
+      return text;
+    }
+  }
+}

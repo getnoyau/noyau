@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
-import { openRich } from "./display-fixture.mjs";
+import { openRich } from "./helpers/display-fixture.mjs";
 
-test("bloc de code : coloration, nom de fichier, numéros, retour à la ligne, copie", async ({ page }) => {
+test("code block: highlighting, file name, line numbers, wrapping, copy", async ({ page }) => {
   await openRich(page);
   const block = page.locator(".agent-chat-copy-block.code").first();
   await expect(block.locator(".agent-chat-code-label")).toContainText("src/app.js");
@@ -24,7 +24,7 @@ test("bloc de code : coloration, nom de fichier, numéros, retour à la ligne, c
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("items.reduce((sum, item) => sum + item.amount, 0);");
 });
 
-test("bloc de code sur téléphone : pas de débordement de page", async ({ page }) => {
+test("code block on a phone: no page overflow", async ({ page }) => {
   await openRich(page, { width: 375, height: 812, messages: [{ direction: "out", kind: "reply", text: "```ts\nconst veryLongIdentifierName = someFunction(argumentNumberOne, argumentNumberTwo, argumentNumberThree);\n```", at: 1700000001000 }] });
   await expect(page.locator("code.hljs")).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

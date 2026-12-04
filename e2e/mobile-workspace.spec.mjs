@@ -13,13 +13,14 @@ test('mobile home, project modules and task zones use the bottom navigation', as
  await page.goto('/'); await expect(page.getByRole('heading',{name:/Bonjour|Bonsoir|Bon après-midi/}).first()).toBeVisible();
  await expect(page.locator('.sidebar')).toBeHidden(); await expect(page.locator('.topbar')).toBeHidden();
  await expect(page.locator('.mobile-home-agents').getByText('Marketing')).toBeVisible();
- await page.locator('.mobile-home-projects').getByRole('button',{name:/Atlas/}).click();
+ await page.locator('.ny-pill-bar [data-tab="space"]').click(); await page.locator('.ny-space [data-tile="projects"]').click();
  await expect(page.locator('.project-card')).toHaveCount(1); await expect(page.locator('.project-card').getByText('Atlas').first()).toBeVisible();
+ await page.getByRole('button',{name:/^A Atlas/}).click();
  const tabs=page.getByRole('navigation',{name:'Sections de Atlas'}); await tabs.getByRole('button',{name:'Modules'}).click(); await expect(page.getByText('Module test')).toBeVisible();
  await tabs.getByRole('button',{name:'Agents'}).click(); await expect(page.locator('.project-agents').getByText('Marketing')).toBeVisible();
  await tabs.getByRole('button',{name:'Fichiers'}).click(); await expect(page.locator('.project-files')).toBeVisible();
  await page.getByRole('button',{name:'Changer de projet'}).click(); await expect(page.getByRole('dialog',{name:'Projets'})).toBeVisible(); await page.getByRole('dialog',{name:'Projets'}).getByRole('button',{name:'Fermer'}).click();
- await page.getByRole('button',{name:'Tâches',exact:true}).click(); await page.getByRole('button',{name:/Toutes les tâches/}).first().click();
+ await page.locator('.ny-pill-bar [data-tab="space"]').click(); await page.locator('.ny-space [data-tile="todos"]').click(); await page.getByRole('button',{name:/Toutes les tâches/}).first().click();
  await expect(page.getByRole('navigation',{name:'Zones des tâches'})).toBeVisible(); await expect(page.locator('.todo-text-preview',{hasText:'Préparer le planning'})).toBeVisible();
  await page.getByRole('navigation',{name:'Zones des tâches'}).getByRole('button',{name:/À tester/}).click(); await expect(page.locator('.todo-text-preview',{hasText:'Vérifier le module'})).toBeVisible(); await expect(page.locator('.todo-text-preview',{hasText:'Préparer le planning'})).toBeHidden();
 });

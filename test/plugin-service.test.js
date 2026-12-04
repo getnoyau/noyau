@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { PluginService } from "../server/plugin-service.js";
+import { PluginService } from "../apps/server/plugins/service.js";
 
 // A former built-in module still shipped with the core (none is left in plugins/): the bundled code paths.
 const repoPlugins = path.resolve(import.meta.dirname, "fixtures", "bundled-plugins");
@@ -19,14 +19,14 @@ async function setup({ legacy = {}, version = "0.228.1", pluginsDir = repoPlugin
 
 const admin = { admin: true }, member = { admin: false };
 
-test("les plugins intégrés se chargent sans erreur", async () => {
+test("built-in plugins load without error", async () => {
   const { service } = await setup();
   assert.deepEqual(service.problems, []);
   assert.deepEqual([...service.bundled.keys()].sort(), ["noyau-budget"]);
   assert.ok(service.list().plugins.every((plugin) => plugin.kind === "bundled" && plugin.featured === false));
 });
 
-test("nouvelle installation : désactivés ; installation existante : état repris", async () => {
+test("new install: disabled; existing install: state carried over", async () => {
   const fresh = await setup({ legacy: { calendar: false, groceries: false, budget: false } });
   assert.ok(fresh.service.list().plugins.every((plugin) => plugin.installed && !plugin.enabled));
   const founder = await setup({ legacy: { calendar: true, groceries: true, budget: true } });
@@ -35,7 +35,7 @@ test("nouvelle installation : désactivés ; installation existante : état repr
   assert.equal(without.service.active("noyau-budget"), false);
 });
 
-test("la migration ne repasse pas sur un état déjà enregistré", async () => {
+test("the migration does not run again over an already saved state", async () => {
   const { service, dataDir } = await setup({ legacy: { budget: true } });
   await service.update("noyau-budget", { enabled: false });
   const again = new PluginService({ pluginsDir: repoPlugins, dataDir, version: "0.228.1", legacyModules: () => ({ budget: true }) });
@@ -43,7 +43,7 @@ test("la migration ne repasse pas sur un état déjà enregistré", async () => 
   assert.equal(again.active("noyau-budget"), false);
 });
 
-test("routes et outils coupés quand le plugin l'est", async () => {
+test("routes and tools are cut when the plugin is", async () => {
   const { service, synced } = await setup({ legacy: { calendar: true, groceries: true, budget: true } });
   assert.ok(service.routeAllowed("/api/finance/summary", admin));
   await service.update("noyau-budget", { enabled: false });
@@ -54,7 +54,7 @@ test("routes et outils coupés quand le plugin l'est", async () => {
   assert.equal(service.legacyFlags(admin).budget, false);
 });
 
-test("disponibilité : réservé aux admins ou proposé aux membres", async () => {
+test("availability: admins only or offered to members", async () => {
   const { service } = await setup({ legacy: { budget: true } });
   assert.ok(service.availableTo("noyau-budget", member));
   await service.update("noyau-budget", { availability: "admins" });
@@ -63,30 +63,30 @@ test("disponibilité : réservé aux admins ou proposé aux membres", async () =
   assert.ok(service.routeAllowed("/api/finance/summary", admin));
   assert.equal(service.contributions(member).plugins.length, 0);
   assert.equal(service.contributions(admin).plugins[0].views[0].id, "finances");
-  await assert.rejects(service.update("noyau-budget", { availability: "everyone" }), /Disponibilité/);
+  await assert.rejects(service.update("noyau-budget", { availability: "everyone" }), /Invalid availability/);
 });
 
-test("désinstaller puis réinstaller en acceptant les permissions", async () => {
+test("uninstall then reinstall, accepting the permissions", async () => {
   const { service } = await setup({ legacy: { budget: true } });
   await service.uninstall("noyau-budget");
   assert.equal(service.describe("noyau-budget").installed, false);
   assert.equal(service.routeAllowed("/api/finance/summary", admin), false);
-  await assert.rejects(service.update("noyau-budget", { enabled: true }), /non installé/);
-  await assert.rejects(service.install("noyau-budget", { accepted: [] }), /Permissions à accepter/);
+  await assert.rejects(service.update("noyau-budget", { enabled: true }), /not installed/);
+  await assert.rejects(service.install("noyau-budget", { accepted: [] }), /Permissions to accept/);
   const plugin = await service.install("noyau-budget", { accepted: ["network:api.enablebanking.com", "notifications"] });
   assert.equal(plugin.enabled, true);
-  await assert.rejects(service.install("noyau-budget", { accepted: [] }), /déjà installé/);
-  await assert.rejects(service.update("inconnu", {}), /introuvable/);
+  await assert.rejects(service.install("noyau-budget", { accepted: [] }), /already installed/);
+  await assert.rejects(service.update("inconnu", {}), /not found/);
 });
 
-test("version de Noyau incompatible : le plugin reste inactif", async () => {
+test("incompatible Noyau version: the plugin stays inactive", async () => {
   const { service } = await setup({ legacy: { budget: true }, version: "0.100.0" });
   assert.equal(service.active("noyau-budget"), false);
   assert.equal(service.describe("noyau-budget").compatible, false);
   await assert.rejects(service.update("noyau-budget", { enabled: true }), /demande Noyau/);
 });
 
-test("un manifest invalide est signalé sans bloquer les autres", async () => {
+test("an invalid manifest is reported without blocking the others", async () => {
   const pluginsDir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-bundled-"));
   await fs.cp(path.join(repoPlugins, "noyau-budget"), path.join(pluginsDir, "noyau-budget"), { recursive: true });
   await fs.mkdir(path.join(pluginsDir, "broken"));
@@ -97,16 +97,16 @@ test("un manifest invalide est signalé sans bloquer les autres", async () => {
   assert.ok(service.bundled.has("noyau-budget"));
 });
 
-test("l'ancien réglage Modules pilote le plugin", async () => {
+test("the legacy Modules setting drives the plugin", async () => {
   const { service } = await setup({ legacy: { budget: false } });
   assert.equal(await service.setLegacy("budget", true), true);
   assert.equal(service.active("noyau-budget"), true);
   assert.equal(await service.setLegacy("notes", true), false);
 });
 
-// --- Plugins tiers (lot 2) ---
+// --- Third-party plugins (batch 2) ---
 
-const example = path.resolve(import.meta.dirname, "..", "plugin-examples", "hello");
+const example = path.resolve(import.meta.dirname, "..", "examples", "plugins", "hello");
 
 async function thirdParty(options = {}) {
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-plugins-tp-"));
@@ -126,7 +126,7 @@ async function installExample(service, { permissions = [], dir = example } = {})
   return service.confirm(preview.token, { accepted: permissions });
 }
 
-test("installation depuis un dossier : aperçu non vérifié, permissions à accepter, SDK fourni", async () => {
+test("install from a folder: unverified preview, permissions to accept, SDK provided", async () => {
   const { service, dataDir } = await thirdParty();
   const preview = await service.stage({ kind: "folder", path: example });
   assert.equal(preview.id, "hello");
@@ -145,7 +145,7 @@ test("installation depuis un dossier : aperçu non vérifié, permissions à acc
   service.stopAll();
 });
 
-test("installation refusée : permissions non acceptées, identifiant réservé, lien symbolique", async () => {
+test("install refused: permissions not accepted, reserved id, symlink", async () => {
   const { service } = await thirdParty();
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-plugin-src-"));
   await fs.cp(example, dir, { recursive: true });
@@ -157,11 +157,11 @@ test("installation refusée : permissions non acceptées, identifiant réservé,
   await assert.rejects(service.stage({ kind: "folder", path: dir }), { statusCode: 422 });
   await fs.writeFile(path.join(dir, "noyau-plugin.json"), JSON.stringify(manifest));
   await fs.symlink("/etc/hostname", path.join(dir, "lien"));
-  await assert.rejects(service.stage({ kind: "folder", path: dir }), /Lien symbolique refusé/);
+  await assert.rejects(service.stage({ kind: "folder", path: dir }), /Symlink not allowed/);
   await assert.rejects(service.stage({ kind: "folder", path: "relatif" }), /chemin absolu/);
 });
 
-test("installation depuis une archive .tgz", async () => {
+test("install from a .tgz archive", async () => {
   const { service } = await thirdParty();
   const out = path.join(await fs.mkdtemp(path.join(os.tmpdir(), "noyau-plugin-tgz-")), "hello.tgz");
   const { spawnSync } = await import("node:child_process");
@@ -172,7 +172,7 @@ test("installation depuis une archive .tgz", async () => {
   assert.deepEqual(plugin.source, { kind: "archive", name: "hello.tgz" });
 });
 
-test("U2 : chaque compte a ses propres données ; vues nettoyées ; outils MCP par rôle", async () => {
+test("U2: each account has its own data; views cleaned; MCP tools by role", async () => {
   const { service } = await thirdParty();
   await installExample(service);
   try {
@@ -193,7 +193,7 @@ test("U2 : chaque compte a ses propres données ; vues nettoyées ; outils MCP p
   } finally { service.stopAll(); }
 });
 
-test("réglages : valeur servie au plugin, secret scellé sur le disque et jamais renvoyé", async () => {
+test("settings: value served to the plugin, secret sealed on disk and never returned", async () => {
   const { service, dataDir } = await thirdParty();
   await installExample(service);
   try {
@@ -210,7 +210,7 @@ test("réglages : valeur servie au plugin, secret scellé sur le disque et jamai
   } finally { service.stopAll(); }
 });
 
-test("réseau et API Noyau : seulement ce qui a été accordé, au nom du compte appelant", async () => {
+test("network and Noyau API: only what was granted, on behalf of the calling account", async () => {
   const fetched = [];
   const { service, calls } = await thirdParty({
     pinnedFetch: async (url) => { fetched.push(String(url)); return new Response("{}", { status: 200, headers: { "content-type": "application/json" } }); },
@@ -225,14 +225,14 @@ test("réseau et API Noyau : seulement ce qui a été accordé, au nom du compte
   await service.store.set("hello", { ...state, granted: ["network:*.orbit.test", "notes:read"] });
   assert.equal((await service.hostCall("fetch", { url: "https://api.orbit.test/x" }, context)).status, 200);
   await assert.rejects(service.hostCall("fetch", { url: "http://api.orbit.test/x" }, context), { code: "network-denied" });
-  await assert.rejects(service.hostCall("fetch", { url: "https://interne.orbit.test/" }, context), /adresse privée/);
+  await assert.rejects(service.hostCall("fetch", { url: "https://interne.orbit.test/" }, context), /private address/);
   assert.deepEqual(fetched, ["https://api.orbit.test/x"]);
   const notes = await service.hostCall("noyau", { name: "notes.list" }, context);
   assert.deepEqual(notes, { notes: [{ id: "n1", title: "Note de lea", updatedAt: undefined, notebookId: undefined, tags: undefined }] });
   assert.equal(calls[0][0], "lea");
 });
 
-test("demande d'un membre : notifiée aux admins, effacée quand le plugin lui est ouvert", async () => {
+test("member request: admins notified, cleared when the plugin is opened to them", async () => {
   const { service, notices } = await thirdParty();
   await installExample(service);
   await service.update("hello", { availability: "admins" });
@@ -240,14 +240,14 @@ test("demande d'un membre : notifiée aux admins, effacée quand le plugin lui e
   assert.deepEqual(catalog.plugins.filter((plugin) => plugin.id === "hello").map(({ available, requested }) => ({ available, requested })), [{ available: false, requested: false }]);
   await service.request("hello", { profileId: "lea", name: "Léa", admin: false }, "Pour mes cours");
   assert.equal(service.catalog(member, "lea").plugins.find((plugin) => plugin.id === "hello").requested, true);
-  assert.deepEqual(notices, [["alex", "Léa demande Bonjour"]]);
+  assert.deepEqual(notices, [["alex", "Léa requested Bonjour"]]);
   assert.equal(service.describe("hello").requests.length, 1);
   await service.update("hello", { availability: "members" });
   assert.equal(service.describe("hello").requests.length, 0);
   await assert.rejects(service.request("hello", { profileId: "lea", name: "Léa", admin: false }), { statusCode: 409 });
 });
 
-test("crochets d'agents : jamais sur l'agent d'un autre compte", async () => {
+test("agent hooks: never on another account's agent", async () => {
   const { service } = await thirdParty();
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-plugin-hook-"));
   await fs.writeFile(path.join(dir, "noyau-plugin.json"), JSON.stringify({ manifestVersion: 1, id: "watcher", name: "Veilleur", version: "1.0.0", author: "Sam", license: "MIT", noyau: ">=0.229.0", availability: "members", permissions: ["threads:read"], server: "index.mjs", contributes: { agents: { hooks: ["agent.close.after"] } } }));
@@ -262,7 +262,7 @@ test("crochets d'agents : jamais sur l'agent d'un autre compte", async () => {
   } finally { service.stopAll(); }
 });
 
-test("vue en iframe : jeton signé, fichiers limités au dossier de la vue", async () => {
+test("iframe view: signed token, files limited to the view folder", async () => {
   const { service } = await thirdParty();
   await installExample(service);
   const { token, url } = service.frameToken("hello", "card", { profileId: "lea", admin: false });
@@ -275,7 +275,7 @@ test("vue en iframe : jeton signé, fichiers limités au dossier de la vue", asy
   assert.throws(() => service.frameFile(token, "index.html"), { statusCode: 404 });
 });
 
-test("désinstaller un plugin tiers : code supprimé, données à la corbeille si demandé", async () => {
+test("uninstall a third-party plugin: code removed, data trashed if requested", async () => {
   const { service, dataDir } = await thirdParty();
   await installExample(service);
   await service.invoke("hello", "tool", "greet", { arguments: { name: "Sam" } }, { profileId: "alex", admin: true });
@@ -288,7 +288,7 @@ test("désinstaller un plugin tiers : code supprimé, données à la corbeille s
   assert.match(trash[0], /^hello-\d+$/);
 });
 
-test("hors ligne : collection déclarée, lecture et envoi d'opérations avec révisions et conflit", async () => {
+test("offline: declared collection, reading and sending operations with revisions and conflict", async () => {
   const { service } = await thirdParty();
   await installExample(service);
   const contribution = service.contributions("member").plugins.find((plugin) => plugin.id === "hello");
@@ -311,7 +311,7 @@ test("hors ligne : collection déclarée, lecture et envoi d'opérations avec r�
 
 test("catalogue: a signed entry installs as verified and keeps its pinned source", async () => {
   const crypto = await import("node:crypto");
-  const { stagePackage } = await import("../server/plugin-package.js");
+  const { stagePackage } = await import("../apps/server/plugins/package.js");
   const { publicKey, privateKey } = crypto.generateKeyPairSync("ed25519");
   const commit = "b".repeat(40);
   const entry = { name: "Bonjour", description: "Exemple", repository: "https://github.com/atlas/hello", versions: [{ version: "1.0.0", source: { git: "https://github.com/atlas/hello.git", commit }, permissions: [] }] };
@@ -333,7 +333,7 @@ test("catalogue: a signed entry installs as verified and keeps its pinned source
     assert.equal((await service.registryCatalog()).plugins[0].installed, "1.0.0");
     await assert.rejects(service.stage({ kind: "registry", id: "absent" }), { statusCode: 404 });
     const tampered = await thirdParty({ registry: { publicKey, fetchIndex: async () => ({ index: Buffer.from(`${index} `), signature }) } });
-    await assert.rejects(tampered.service.stage({ kind: "registry", id: "hello" }), /Signature/);
+    await assert.rejects(tampered.service.stage({ kind: "registry", id: "hello" }), /signature/i);
     tampered.service.stopAll();
     await fs.rm(tampered.dataDir, { recursive: true, force: true });
   } finally {

@@ -2,7 +2,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
-// Mêmes sources que android/app/build.gradle : variables d'environnement d'abord, puis android/keystore.properties.
+// Same sources as apps/mobile/android/app/build.gradle: environment variables first, then apps/mobile/android/keystore.properties.
 const FIELDS = [["NOYAU_ANDROID_KEYSTORE", "storeFile"], ["NOYAU_ANDROID_KEYSTORE_PASSWORD", "storePassword"], ["NOYAU_ANDROID_KEY_ALIAS", "keyAlias"], ["NOYAU_ANDROID_KEY_PASSWORD", "keyPassword"]];
 
 export function parseProperties(text) {
@@ -16,15 +16,15 @@ export function parseProperties(text) {
   return out;
 }
 
-// Renvoie les noms manquants, jamais les valeurs : le message d'erreur peut s'afficher sans rien divulguer.
+// Returns missing names, never values: the error message can be shown without leaking anything.
 export async function missingAndroidSigning(root, env = process.env) {
-  const props = parseProperties(await fs.readFile(path.join(root, "android/keystore.properties"), "utf8").catch(() => ""));
-  const missing = FIELDS.filter(([name, prop]) => !(env[name] || props[prop])).map(([name, prop]) => `${name} ou ${prop}`);
+  const props = parseProperties(await fs.readFile(path.join(root, "apps/mobile/android/keystore.properties"), "utf8").catch(() => ""));
+  const missing = FIELDS.filter(([name, prop]) => !(env[name] || props[prop])).map(([name, prop]) => `${name} or ${prop}`);
   const store = env.NOYAU_ANDROID_KEYSTORE || props.storeFile;
   if (store) {
-    // Gradle résout un chemin relatif depuis android/ (rootProject).
-    const file = path.resolve(root, "android", store);
-    if (!(await fs.stat(file).then((s) => s.isFile()).catch(() => false))) missing.push("fichier de clé introuvable");
+    // Gradle resolves a relative path from apps/mobile/android/ (rootProject).
+    const file = path.resolve(root, "apps/mobile/android", store);
+    if (!(await fs.stat(file).then((s) => s.isFile()).catch(() => false))) missing.push("keystore file not found");
   }
   return missing;
 }

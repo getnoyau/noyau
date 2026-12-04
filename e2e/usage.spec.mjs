@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { seedStorage } from "./helpers/storage.mjs";
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => { localStorage.setItem("noyau:lang", "fr"); localStorage.removeItem("noyau:usage-period"); });
+  await seedStorage(page, { remove: ["noyau:usage-period"] });
   await page.goto("/e2e/usage.html");
   await expect(page.getByRole("dialog", { name: "Coûts, jetons et limites" })).toBeVisible();
   await expect(page.getByRole("row", { name: /claude-opus-5-5/ })).toBeVisible();
@@ -10,7 +11,7 @@ test.beforeEach(async ({ page }) => {
 
 test("cost view: public prices, estimated model, custom price and reset", async ({ page }) => {
   const gpt = page.getByRole("row", { name: /gpt-5\.5/ });
-  // Sans tarif connu : estimation marquée « ≈ », base visible et en infobulle, jamais « sans prix ».
+  // Without a known price: estimate marked "≈", basis visible and in a tooltip, never "sans prix".
   await expect(gpt.locator(".nyu-estimate")).toContainText("≈");
   await expect(gpt.locator(".nyu-estimate")).toHaveAttribute("title", "Estimation : tarif médian OpenAI");
   await expect(gpt).toContainText("Estimation : tarif médian OpenAI");

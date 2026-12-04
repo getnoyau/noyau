@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
-import "../src/styles.css";
-import "../src/design/theme-light.css";
-import "../src/design/tokens.css";
-import "../src/design/themes.css";
-import { NativeServerSetup } from "../src/mobile-setup.jsx";
-import { validateNativeServer } from "../src/native-connection.js";
-import { commitment, comparisonCode, envelopeKey, generateKeyPair, randomNonce, seal, transcriptHash } from "../shared/wifi-pairing-protocol.js";
+import "../apps/web/src/styles.css";
+import "../apps/web/src/design/theme-light.css";
+import "../apps/web/src/design/tokens.css";
+import "../apps/web/src/design/themes.css";
+import { NativeServerSetup } from "../apps/web/src/mobile-setup.jsx";
+import { validateNativeServer } from "../apps/web/src/native-connection.js";
+import { commitment, comparisonCode, envelopeKey, generateKeyPair, randomNonce, seal, transcriptHash } from "../packages/shared/wifi-pairing-protocol.js";
 
 // ?wifi=1: two computers on the Wi-Fi and a fake server running the real protocol; the test approves with window.approve().
 // &closed=1: no pairing window open yet; window.openWindow() opens it as the computer's Connect button would.

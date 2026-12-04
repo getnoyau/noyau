@@ -2,9 +2,9 @@
 import { test, expect } from "@playwright/test";
 import crypto from "node:crypto";
 import { startIsolatedNoyau, TOKEN } from "./isolated-noyau.mjs";
-import { uiSignedPayload } from "../shared/native-ui.js";
+import { uiSignedPayload } from "../packages/shared/native-ui.js";
 
-// Vrai serveur (dist/ construit) : l'interface de l'app passe par l'API authentifiée, jamais en accès libre.
+// Real server (dist/ built): the app UI goes through the authenticated API, never open access.
 test("the server UI manifest and files are served behind the API session only", async ({ browser }) => {
   test.setTimeout(120_000);
   const noyau = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nexit 0\n", ports: [5343, 5344] });

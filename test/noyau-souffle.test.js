@@ -2,15 +2,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { loopSpec, souffleMarkSvg, springEasing, ORBIT_PERIOD } from "../src/noyau-souffle.js";
+import { loopSpec, souffleMarkSvg, springEasing, ORBIT_PERIOD } from "../apps/web/src/noyau-souffle.js";
 import { apply } from "../scripts/preboot-logo.mjs";
 
-test("le pré-démarrage d'index.html joue la boucle actuelle du logo (node scripts/preboot-logo.mjs)", () => {
-  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+test("the index.html preboot plays the current logo loop (node scripts/preboot-logo.mjs)", () => {
+  const html = readFileSync(new URL("../apps/web/index.html", import.meta.url), "utf8");
   assert.equal(apply(html), html);
 });
 
-test("boucle sans raccord : chaque animation revient à son image de départ ou finit invisible", () => {
+test("seamless loop: each animation returns to its start frame or ends invisible", () => {
   for (const l of loopSpec()) {
     const [first, last] = [l.keyframes[0], l.keyframes.at(-1)];
     const drawn = "strokeDashoffset" in first;
@@ -22,14 +22,14 @@ test("boucle sans raccord : chaque animation revient à son image de départ ou 
   }
 });
 
-test("sous 32 px : ni traînée ni halo ; mouvement réduit : seul le cœur pulse", () => {
+test("below 32 px: no trail or halo; reduced motion: only the core pulses", () => {
   const small = loopSpec({ detail: false });
   assert.ok(small.every((l) => !/data-lag="/.test(l.sel) && !l.sel.includes("halo")));
   assert.ok(!souffleMarkSvg({ detail: false }).includes("data-lag"));
   assert.deepEqual(loopSpec({ reducedMotion: true }).map((l) => l.sel), ['[data-part="core"]']);
 });
 
-test("le ressort de la fin se pose exactement sur 1", () => {
+test("the end spring settles exactly on 1", () => {
   const easing = springEasing(.62);
   if (easing.startsWith("linear(")) assert.match(easing, /, 1\)$/);
 });

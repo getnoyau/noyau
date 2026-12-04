@@ -1,0 +1,133 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.project-chat { display: flex; flex-direction: column; gap: 10px; min-height: 320px; height: min(70vh, 720px); }
+.project-chat-head { display: flex; align-items: center; gap: 10px; }
+.project-chat-head > span { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.project-chat-head small { color: var(--muted); font-size: 12px; }
+.project-chat-head select { max-width: 130px; }
+.project-chat-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 4px 2px; overscroll-behavior: contain; }
+.project-chat-message { display: flex; flex-direction: column; max-width: 88%; gap: 3px; }
+.project-chat-message.user { align-self: flex-end; align-items: flex-end; }
+.project-chat-message.assistant { align-self: flex-start; }
+.project-chat-message small { color: var(--muted); font-size: 11px; }
+.project-chat-bubble { padding: 9px 12px; border-radius: 14px; border: 1px solid var(--line); line-height: 1.45; overflow-wrap: anywhere; white-space: pre-wrap; }
+.project-chat-message.assistant .project-chat-bubble { white-space: normal; }
+.project-chat-message.user .project-chat-bubble { background: color-mix(in srgb, var(--green) 16%, transparent); border-color: color-mix(in srgb, var(--green) 40%, transparent); }
+.project-chat-message.error .project-chat-bubble { border-color: var(--ny-state-error); color: var(--ny-state-error); }
+.project-chat-message.pending .project-chat-bubble { color: var(--muted); font-style: italic; }
+.project-chat-bubble p { margin: 0 0 6px; }
+.project-chat-bubble p:last-child { margin-bottom: 0; }
+.project-chat-bubble pre { overflow-x: auto; max-width: 100%; }
+.project-chat-readonly { margin: 0; padding: 12px 14px; border: 1px dashed var(--line); border-radius: 8px; color: var(--muted); font-size: 13px; line-height: 1.45; }
+/* Field and button share one 44 px height and bottom edge; the field grows upward with the text. */
+.project-chat-compose { display: flex; gap: var(--ny-space-2); align-items: flex-end; }
+.project-chat-compose textarea { flex: 1; min-width: 0; box-sizing: border-box; resize: none; min-height: 44px; max-height: 200px; margin: 0; overflow-y: auto; font: inherit; }
+.project-chat-compose button[type="submit"] { flex: none; box-sizing: border-box; height: 44px; min-height: 44px; margin: 0; padding: 0 var(--ny-space-4); border-radius: var(--ny-radius-lg); }
+@media (max-width: 560px) {
+  .project-chat-head small { display: none; }
+}
+.project-chat-compose textarea, .project-chat-head select { background: var(--ny-surface, var(--c-090d0b)); border: 1px solid var(--ny-border, var(--c-2b332e)); color: var(--text); border-radius: var(--ny-radius-lg, 8px); font-family: inherit; }
+.project-chat-compose textarea { padding: 11px 12px; font-size: 14px; line-height: 20px; }
+.project-chat-head select { height: 34px; padding: 0 10px; font-size: 13px; }
+.project-chat-compose textarea:focus, .project-chat-head select:focus { border-color: var(--green); outline: none; }
+.project-chat-compose textarea::placeholder { color: var(--c-68756d); opacity: 1; }
+.team-cap-hint { display: block; color: var(--muted); font-size: 12px; margin-bottom: 12px; }
+.project-teams { margin-top: 12px; }
+.project-team { display: flex; flex-direction: column; gap: 5px; padding: 10px 0; border-top: 1px solid var(--line); }
+.project-team:first-of-type { border-top: 0; }
+.project-team-head { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.project-team-head b.bad { color: var(--ny-state-error); font-size: 12px; }
+.project-team small { color: var(--muted); font-size: 12px; }
+.project-team-bar { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--muted) 25%, transparent); overflow: hidden; }
+.project-team-bar i { display: block; height: 100%; background: var(--green); }
+.project-team.capped .project-team-bar i { background: var(--ny-state-error); }
+.project-team-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.project-team-actions input { width: 64px; height: 30px; padding: 0 8px; background: var(--c-090d0b); border: 1px solid var(--c-2b332e); color: var(--text); border-radius: 6px; }
+/* Lancement d'équipe: étapes, rôles à glisser, cartes d'agents. */
+.team-step { margin-bottom: 14px; }
+.team-step-label { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.team-step-label small { font-size: 11px; font-weight: 400; letter-spacing: 0; text-transform: none; }
+.team-projects { display: flex; flex-wrap: wrap; gap: 6px; }
+.team-project { display: inline-flex; align-items: center; gap: 7px; padding: 4px 10px 4px 4px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--text); font-size: 13px; cursor: pointer; }
+.team-project .agent-icon.small { width: 22px; height: 22px; border-radius: 50%; font-size: 9px; }
+.team-project.on { border-color: var(--green); background: color-mix(in srgb, var(--green) 12%, transparent); }
+.team-roles { display: flex; flex-wrap: wrap; gap: 6px; }
+.team-role { padding: 5px 11px; border: 1px dashed var(--c-343b36); border-radius: 999px; background: transparent; color: var(--text); font-size: 12.5px; cursor: grab; }
+.team-role:hover:not(:disabled) { border-color: var(--green); color: var(--green); }
+.team-role:disabled { opacity: .4; cursor: not-allowed; }
+.team-role.free { color: var(--muted); }
+.team-board { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; padding: 4px 8px; min-height: 64px; background: color-mix(in srgb, var(--text) 2%, transparent); }
+.team-board.empty { justify-content: center; align-items: center; border-style: dashed; }
+.team-board.empty.over { border-color: var(--green); background: color-mix(in srgb, var(--green) 8%, transparent); }
+.team-board > p { margin: 0; color: var(--muted); font-size: 13px; }
+.team-slot { height: 6px; border-radius: 3px; transition: height .1s ease, background .1s ease; }
+.team-slot.over { height: 26px; background: color-mix(in srgb, var(--green) 18%, transparent); outline: 1px dashed var(--green); }
+.team-card { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto auto; grid-template-areas: "grip name engines remove" "grip task task task"; gap: 4px 8px; align-items: center; padding: 8px 8px 8px 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--ny-surface); cursor: grab; }
+.team-card:active { cursor: grabbing; }
+.team-card-grip { grid-area: grip; color: var(--muted); font-size: 14px; align-self: center; }
+.team-card-name { grid-area: name; font-weight: 600; }
+.team-card-task { grid-area: task; font-size: 12.5px; }
+.team-card input { margin: 0 !important; height: 30px; padding: 0 8px; background: transparent; border: 1px solid transparent; border-radius: 6px; color: var(--text); font-family: inherit; }
+.team-card input:hover, .team-card input:focus { border-color: var(--line); outline: none; background: var(--c-090d0b); }
+.team-card-remove { grid-area: remove; width: 26px; height: 26px; padding: 0; }
+.team-engines { grid-area: engines; display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; }
+.team-engines button { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 1px solid transparent; border-radius: var(--ny-radius-sm, 6px); background: transparent; cursor: pointer; }
+/* Moteur d'un membre : pictogramme estompé, en couleur quand il est choisi. */
+.team-engines button .ny-engine-mark { background: transparent; color: var(--ny-text-faint); }
+.team-engines button:hover .ny-engine-mark { color: var(--ny-text-muted); }
+.team-engines button.on { border-color: var(--ny-border); background: var(--ny-surface-active); }
+.team-engines button.on .ny-engine-mark.green { color: var(--green); }
+.team-engines button.on .ny-engine-mark.orange { color: var(--orange); }
+.team-engines button.on .ny-engine-mark.violet { color: var(--violet); }
+.team-segment { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 9px; }
+.team-segment button { padding: 5px 12px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 12.5px; cursor: pointer; }
+.team-segment button.on { background: color-mix(in srgb, var(--green) 16%, transparent); color: var(--text); }
+.team-advanced { margin: 4px 0 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+.team-advanced summary { cursor: pointer; font-size: 13px; font-weight: 600; list-style: none; display: flex; gap: 8px; align-items: baseline; }
+.team-advanced summary::before { content: "›"; color: var(--green); transition: transform .15s ease; display: inline-block; }
+.team-advanced[open] summary::before { transform: rotate(90deg); }
+.team-advanced summary small { color: var(--muted); font-weight: 400; }
+.team-advanced > label { display: flex; gap: 8px; align-items: center; margin: 10px 0 0; font-size: 13px; }
+.team-advanced > label input { width: auto; margin: 0 !important; }
+.team-cap-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; }
+.team-cap-row input { width: 80px !important; height: 30px; margin: 0 !important; }
+@media (max-width: 560px) {
+  .team-card { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "name engines remove" "task task task"; }
+  .team-card-grip { display: none; }
+}
+/* Choix agent ou équipe depuis le + de la barre latérale. */
+.sidebar-new { position: relative; }
+.team-card { gap: 0 6px; }
+.team-card input.team-card-task { color: var(--muted); font-size: var(--ny-text-xs, 12px); }
+.team-advanced .checkbox-option { border: 0 !important; background: none !important; padding: 0 !important; min-height: 0 !important; font-weight: 400 !important; }
+.team-roles .team-role { min-height: 0; height: auto; }
+
+/* Nouvelle équipe dans la coquille des fenêtres de création. */
+.ny-create-modal .team-step { margin-bottom: var(--ny-space-5, 20px); }
+.ny-create-modal .team-step-label { display: flex; align-items: baseline; gap: var(--ny-space-2, 8px); letter-spacing: 0; text-transform: none; }
+.ny-create-modal .team-step > textarea { margin-bottom: 0; }
+.team-engine-tiles { margin-bottom: 0; }
+.ny-create-modal .team-project { min-height: 32px; padding: 0 var(--ny-space-3, 12px) 0 var(--ny-space-1, 4px); }
+.ny-create-modal .team-role { min-height: 32px; padding: 0 var(--ny-space-3, 12px); font-size: var(--ny-text-sm, 13px); border-color: var(--ny-border); }
+.ny-create-modal .team-board { padding: var(--ny-space-1, 4px) var(--ny-space-2, 8px); border-color: var(--ny-border); border-radius: var(--ny-radius-lg, 10px); }
+.ny-create-modal .team-board.empty { min-height: 72px; padding: var(--ny-space-3, 12px); }
+.ny-create-modal .team-card { gap: var(--ny-space-1, 4px) var(--ny-space-2, 8px); padding: var(--ny-space-2, 8px); border-color: var(--ny-border-subtle); border-radius: var(--ny-radius-md, 8px); background: var(--ny-surface); }
+.ny-create-modal .team-card input:not([type=checkbox]):not([type=radio]) { height: 32px; margin: 0; padding: 0 var(--ny-space-2, 8px); background: transparent; border-color: transparent; box-shadow: none; }
+.ny-create-modal .team-card input:not([type=checkbox]):not([type=radio]):hover, .ny-create-modal .team-card input:not([type=checkbox]):not([type=radio]):focus { border-color: var(--ny-input-border); background: var(--ny-canvas); }
+.ny-create-modal .team-card-remove { min-height: 0; font-size: inherit; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; color: var(--ny-text-muted); }
+.ny-create-modal .team-advanced { margin: 0 0 var(--ny-space-4, 16px); padding-top: var(--ny-space-3, 12px); border-top-color: var(--ny-border-subtle); }
+.ny-create-modal .team-advanced summary { align-items: center; min-height: 32px; font-weight: var(--ny-weight-medium, 500); }
+.ny-create-modal .team-advanced summary::before { color: var(--ny-text-muted); }
+.ny-create-modal .team-advanced > label.checkbox-option { margin: var(--ny-space-2, 8px) 0 0; }
+.ny-create-modal .team-cap-row input:not([type=checkbox]):not([type=radio]) { width: 96px; height: 32px; margin: 0; }
+.ny-create-modal .team-segment button { min-height: 28px; }
+.ny-create-modal .team-cap-hint { margin: var(--ny-space-2, 8px) 0 0; color: var(--ny-text-muted); }
+.ny-create-modal .team-missing { color: var(--ny-text-muted); font-size: var(--ny-text-xs, 12px); }
+.ny-create-modal .team-field-hint { display: block; margin-top: 6px; color: var(--ny-text-muted); font-size: var(--ny-text-xs, 12px); }
+@media (max-width: 759px) {
+  .ny-create-modal .team-project, .ny-create-modal .team-role { min-height: 40px; }
+  .ny-create-modal .team-engines button, .ny-create-modal .team-card-remove { width: 40px; height: 40px; }
+  .ny-create-modal .team-card input:not([type=checkbox]):not([type=radio]) { height: 40px; font-size: 16px; }
+  .ny-create-modal .team-advanced summary { min-height: 44px; }
+  .ny-create-modal .team-segment button { min-height: 40px; }
+  .ny-create-modal .team-cap-row input:not([type=checkbox]):not([type=radio]) { height: 40px; }
+}

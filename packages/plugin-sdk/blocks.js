@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Constructeurs de blocs déclaratifs (vues et widgets) : Noyau les nettoie et les rend, jamais de HTML.
+// Declarative UI block builders for plugin views and widgets (sanitized and rendered natively by Noyau).
 export const heading = (text, level = 2) => ({ type: "heading", text, level });
 export const text = (value, tone = "default") => ({ type: "text", text: value, tone });
 export const notice = (value, tone = "default") => ({ type: "notice", text: value, tone });

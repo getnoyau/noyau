@@ -5,9 +5,10 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import express from "express";
-import { BiometricAuthService, biometricSessionRoutes } from "../server/biometric-auth.js";
-import { createLoginThrottle, createSessionToken, verifySessionToken } from "../server/security.js";
-import { BiometricClient } from "../src/biometric-client.js";
+import { BiometricAuthService, biometricSessionRoutes } from "../apps/server/biometric-auth.js";
+import { createHttpAuthService } from "../apps/server/http/auth-service.js";
+import { createLoginThrottle, createSessionToken, verifySessionToken } from "../apps/server/security.js";
+import { BiometricClient } from "../apps/web/src/biometric-client.js";
 
 async function backend(t) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-biometric-")); t.after(() => fs.rm(dir, { force: true, recursive: true }));
@@ -19,7 +20,7 @@ async function backend(t) {
 }
 
 test("biometric enrollment requires current password, stores only a digest and binds one profile", async (t) => {
-  const b = await backend(t); await assert.rejects(b.service.enroll("owner", { password: "wrong", platform: "android" }), /mot de passe/);
+  const b = await backend(t); await assert.rejects(b.service.enroll("owner", { password: "wrong", platform: "android" }), /Confirm this account's password/);
   const d = await b.device(); assert.equal(b.service.authenticate(d).profileId, "owner"); assert.equal(b.service.authenticate({ ...d, token: "x".repeat(43) }), null);
   assert.equal(b.service.authenticate({ ...d, id: "unknown" }), null); assert.equal(b.service.active(d.id, "other"), false);
   assert.equal(b.service.list("other").length, 0); assert.equal(JSON.stringify(b.service.list("owner")).includes(d.token), false);
@@ -45,11 +46,11 @@ test("biometric session is rate limited and returns a secure profile-bound, devi
   assert.equal((await send(d)).status, 401); assert.equal((await send(d)).status, 401); const limited = await send(d); assert.equal(limited.status, 429); assert.ok(Number(limited.headers.get("retry-after")) > 0);
   assert.deepEqual(verifySessionToken(createSessionToken({ profileId: "owner", issuedAt: 1000 }, "secret"), "secret", 2000, 2000), { profileId: "owner", issuedAt: 1000 });
 });
-test("no more than ten active biometric devices per profile", async (t) => { const b = await backend(t); for (let i = 0; i < 10; i++) await b.device(); await assert.rejects(b.device(), /Dix appareils/); });
+test("no more than ten active biometric devices per profile", async (t) => { const b = await backend(t); for (let i = 0; i < 10; i++) await b.device(); await assert.rejects(b.device(), /up to 10 devices/); });
 test("password changes while enrollment is queued never authorize a new persistent device", async (t) => {
   const b = await backend(t); let release; b.service.queue = new Promise((resolve) => { release = resolve; });
   const pending = b.device(); b.records.owner.passwordUpdatedAt = "new-password"; release();
-  await assert.rejects(pending, /modifié/); assert.equal(b.service.list("owner").length, 0);
+  await assert.rejects(pending, /password changed during setup/); assert.equal(b.service.list("owner").length, 0);
 });
 
 function clientFixture() {
@@ -80,10 +81,28 @@ test("local disable remains possible offline or with malformed metadata", async 
   f.metadata.get = async () => { throw new Error("invalid JSON"); }; assert.deepEqual(await f.client.disable(), { revoked: false });
 });
 test("native vault implementations bind secret access to OS biometric cryptography", async () => {
-  const java = await fs.readFile(new URL("../android/app/src/main/java/com/getnoyau/app/BiometricVaultPlugin.java", import.meta.url), "utf8");
-  const swift = await fs.readFile(new URL("../ios/App/App/BiometricVaultPlugin.swift", import.meta.url), "utf8");
+  const java = await fs.readFile(new URL("../apps/mobile/android/app/src/main/java/com/getnoyau/app/BiometricVaultPlugin.java", import.meta.url), "utf8");
+  const swift = await fs.readFile(new URL("../apps/mobile/ios/App/App/BiometricVaultPlugin.swift", import.meta.url), "utf8");
   for (const code of ["AndroidKeyStore", "setUserAuthenticationRequired(true)", "AUTH_BIOMETRIC_STRONG", "new BiometricPrompt.CryptoObject(cipher)", "setInvalidatedByBiometricEnrollment(true)", "getCryptoObject()", "AES/GCM/NoPadding"]) assert.ok(java.includes(code));
   for (const code of [".biometryCurrentSet", "kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly", "SecItemCopyMatching", "deviceOwnerAuthenticationWithBiometrics"]) assert.ok(swift.includes(code));
-  const index = await fs.readFile(new URL("../server/index.js", import.meta.url), "utf8");
-  assert.equal(index.split("!verified.biometricDeviceId || biometricAuth.active(verified.biometricDeviceId, verified.profileId)").length - 1, 2);
+});
+
+test("revoked biometric devices invalidate both cookie and bearer authentication", async (t) => {
+  const b = await backend(t);
+  const device = await b.device();
+  const token = createSessionToken({ profileId: "owner", biometricDeviceId: device.id }, b.options.secret);
+  const { authenticated } = createHttpAuthService({
+    accessToken: "test-master-key",
+    apiTokens: { authenticate: () => null },
+    biometricAuth: b.service,
+    profileService: { ...b.profiles, tokenValid: () => true },
+    signingSecret: b.options.secret,
+  });
+  const authenticateCookie = () => authenticated({ headers: { cookie: `noyau_session=${encodeURIComponent(token)}` } });
+  const authenticateBearer = () => authenticated({ headers: { authorization: `Bearer ${token}` } });
+  assert.equal(authenticateCookie(), true);
+  assert.equal(authenticateBearer(), true);
+  await b.service.revoke("owner", device.id);
+  assert.equal(authenticateCookie(), false);
+  assert.equal(authenticateBearer(), false);
 });

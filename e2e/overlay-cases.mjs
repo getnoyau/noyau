@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Every popup of the demo with how to open it, shared by ergo-dialogues.spec.mjs and the capture script.
 // menu: a menu or popover (focus may stay on its button). only: "desktop" | "phone". noOpener: opened by a shortcut or event, no control to hand focus back to.
-const vis = (page, sel) => page.locator(`${sel}:visible`).first();
+// :visible applies to each alternative of a selector list, not only the last one.
+import { openProjectFiles } from "./helpers/open-project-files.mjs";
+const vis = (page, sel) => page.locator(sel.split(",").map((s) => `${s.trim()}:visible`).join(", ")).first();
 const click = (sel) => (page) => vis(page, sel).click();
 const thread = "&session=demo-atlas-checkout";
 // Composer chips sit behind « More tools » when the bar is narrow.
@@ -16,7 +18,8 @@ const tmenu = (name) => async (page) => { await vis(page, '.ny-tmenu-trigger, [d
 
 export const CASES = [
   // Dialogs
-  { name: "new-agent", url: "", open: click('[data-tour="new-agent"]'), then: async (page) => { const item = page.locator('[role="menuitem"][data-new="agent"]:visible').first(); if (await item.isVisible().catch(() => false)) await item.click(); }, selector: ".new-agent-modal" },
+  // Phone: through the New sheet; wait for the modal's slide-in to end before measuring.
+  { name: "new-agent", url: "", open: click('[data-tour="new-agent"]'), then: async (page) => { const item = page.locator('[role="menuitem"][data-new="agent"]:visible, .ny-new-sheet [data-new="agent"]:visible').first(); if (await item.waitFor({ timeout: 3000 }).then(() => true, () => false)) await item.click(); await page.locator(".new-agent-modal").waitFor({ timeout: 10_000 }); await page.waitForFunction(() => document.querySelector(".new-agent-modal").closest(".ny-modal-layer, body").getAnimations({ subtree: true }).every((a) => a.playState !== "running" || a.effect?.getComputedTiming().iterations === Infinity)); }, selector: ".new-agent-modal" },
   { name: "new-menu", url: "", only: "desktop", menu: true, open: click(".ny-new-button") },
   // Opened from the New menu so focus has a control to come back to; wait for the phone slide-in to end before measuring.
   { name: "team", url: "", open: click('[data-tour="new-agent"]'), then: async (page) => { const item = page.locator('[role="menuitem"][data-new="team"]:visible').first(); if (await item.isVisible().catch(() => false)) await item.click(); else await page.evaluate(() => window.dispatchEvent(new CustomEvent("noyau:team-launch", { detail: {} }))); await page.locator(".team-launch").waitFor(); await page.waitForFunction(() => document.querySelector(".team-launch").getAnimations({ subtree: true }).every((a) => a.playState !== "running" || a.effect?.getComputedTiming().iterations === Infinity)); }, selector: ".team-launch" },
@@ -44,8 +47,9 @@ export const CASES = [
   { name: "more-tools", url: thread, menu: true, only: "phone", open: click(".agent-chat-more-tools"), selector: ".agent-chat-tools-panel" },
   // Projects
   { name: "new-project", url: "&view=projects", only: "desktop", open: async (page) => { await vis(page, ".ny-newmenu-trigger").click(); await vis(page, '[data-new="project"]').click(); } },
-  { name: "header-new", url: "", menu: true, open: click(".ny-newmenu-trigger"), selector: ".ny-newmenu-pop" },
-  { name: "new-task", url: "", open: async (page) => { await vis(page, ".ny-newmenu-trigger").click(); await vis(page, '[data-new="task"]').click(); }, selector: ".ny-newtask-modal" },
+  { name: "header-new", url: "", menu: true, only: "desktop", open: click(".ny-newmenu-trigger"), selector: ".ny-newmenu-pop" },
+  { name: "phone-new", url: "", only: "phone", open: click(".ny-home-new"), then: settle(".ny-new-sheet"), selector: ".ny-new-sheet" },
+  { name: "new-task", url: "", open: async (page) => { await vis(page, ".ny-newmenu-trigger, .ny-home-new").click(); await vis(page, '[data-new="task"]').click(); }, selector: ".ny-newtask-modal" },
   // Phone keeps Partager in the header "•••" menu; Supprimer lives there on every width.
   { name: "project-share", url: "&view=projects", open: async (page, phone) => { await vis(page, ".pw-card-open").click(); if (!phone) return vis(page, ".pw-share").click(); await vis(page, ".pw-head-more").click(); await page.locator(".ny-tmenu").getByRole("button", { name: /^(Partager|Share)$/ }).click(); }, then: (page) => page.locator(".nysh-dialog").waitFor() },
   { name: "project-edit", url: "&view=projects", only: "desktop", open: async (page) => { await vis(page, ".pw-card-open").click(); await page.getByRole("button", { name: /^(Éditer|Edit)$/ }).first().click(); } },
@@ -58,7 +62,7 @@ export const CASES = [
   // Confirmation (shared dialog host)
   { name: "confirm-clear", url: thread, only: "desktop", open: (page) => page.getByRole("button", { name: /^(Vider la conversation|Clear conversation)$/ }).first().click(), selector: ".ny-dialog" },
   // Audited once loaded: the header reads « Chargement… » beside the list skeleton for a moment.
-  { name: "files", url: thread, open: click('[data-tour="files"]'), then: (page) => page.waitForFunction(() => document.querySelector(".agent-project-files-modal .project-file-item:not(.project-file-skeleton)") && !document.querySelector(".agent-project-files-modal .project-file-skeleton")) },
+  { name: "files", url: thread, open: (page) => openProjectFiles(page), then: (page) => page.waitForFunction(() => document.querySelector(".agent-project-files-modal .project-file-item:not(.project-file-skeleton)") && !document.querySelector(".agent-project-files-modal .project-file-skeleton")) },
   // Windows opened from the agent's « ⋯ » menu (a sheet on the phone).
   { name: "agent-memory", url: thread, open: tmenu(/^(Mémoire de l’agent|Agent memory)/), selector: ".ny-mem-modal" },
   { name: "agent-share", url: thread, open: tmenu(/^(Partager l'agent|Share agent)/), then: settle(".nysh-dialog"), selector: ".nysh-dialog" },

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { NotesView } from "../src/notes.jsx";
-import { NotificationBell, NotificationToasts, setPushState } from "../src/notification-center.jsx";
-import "../src/styles.css";
-import "../src/design/theme-neutral.css";
-import "../src/design/theme-light.css";
-import "../src/design/themes.css";
-import "../src/design/tokens.css";
-import "../src/design/shell.css";
+import { NotesView } from "../apps/web/src/notes.jsx";
+import { NotificationBell, NotificationToasts, setPushState } from "../apps/web/src/notification-center.jsx";
+import "../apps/web/src/styles.css";
+import "../apps/web/src/design/theme-neutral.css";
+import "../apps/web/src/design/theme-light.css";
+import "../apps/web/src/design/themes.css";
+import "../apps/web/src/design/tokens.css";
+import "../apps/web/src/design/shell.css";
 
 const params = new URLSearchParams(location.search);
 if (params.get("theme") === "light") document.documentElement.dataset.theme = "light";
@@ -35,7 +35,7 @@ let notes = [
   { ...base, id: "n-5", notebookId: "nb-atlas", projectId: "proj-atlas", title: "Notes de l'agent", ownerId: ME, updatedBy: ME, via: "Agent · Atlas", createdAt: now - 40 * min, updatedAt: now - 40 * min, tags: ["api"], folder: "Produit/API", body: "Les routes `/v2/export` renvoient maintenant du CSV en flux." },
   { ...base, id: "n-6", notebookId: "nb-me", title: "Brouillon supprimé", ownerId: ME, updatedBy: ME, createdAt: now - 8 * 86_400_000, updatedAt: now - 7 * 86_400_000, trashedAt: now - 2 * 86_400_000, body: "À jeter." },
 ];
-// ?files=1 : note importée avec image et pièce jointe (servies par page.route dans le test).
+// ?files=1 : imported note with image and attachment (served by page.route in the test).
 if (params.has("files")) notes.unshift({ ...base, id: "n-7", notebookId: "nb-me", title: "Croquis Orbit", ownerId: ME, updatedBy: ME, createdAt: now - 20 * min, updatedAt: now - 20 * min, tags: ["design"], origin: "obsidian",
   body: `Première maquette de l'écran d'accueil.\n\n![Maquette Orbit](/api/notes/files/${"a".repeat(32)}/maquette.png)\n\nDevis joint : [Devis Orbit.pdf](/api/notes/files/${"b".repeat(32)}/Devis%20Orbit.pdf)\n\n![Ancien schéma](/api/notes/files/${"c".repeat(32)}/schema.png)` });
 const sessions = [{ id: "s-1", name: "Revue API Atlas", project: { name: "Atlas" } }, { id: "s-2", name: "Refonte des réglages", project: { name: "Orbit" } }];
@@ -46,7 +46,7 @@ const level = (notebook) => (notebook.ownerId === ME ? "owner" : notebook.sharin
 const noteAccess = (note) => (note.ownerId === ME ? "owner" : level(notebooks.find((nb) => nb.id === note.notebookId)) || "read");
 const snippet = (body) => body.replace(/```[\s\S]*?```/g, " ").replace(/!\[([^\]]*)\]\([^)]*\)/g, " ").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^\s*(#{1,6}|>|[-*+]\s+\[[ xX]\]|[-*+]|\d+\.)\s+/gm, "").replace(/[*_`~|]+/g, "").replace(/\s+/g, " ").trim().slice(0, 180);
 const remindAt = (id) => reminders.filter((item) => item.target.kind === "note" && item.target.id === id).reduce((best, item) => (best === null || item.at < best ? item.at : best), null);
-// Texte extrait des PDF joints (côté serveur : note-files.js), pour la recherche.
+// Text extracted from attached PDFs (server side: note-files.js), for search.
 const pdfTexts = { ["b".repeat(32)]: { name: "Devis Orbit.pdf", text: "Devis Orbit n° 4521. Montant total : 1 200 euros, échéance au 15 janvier." } };
 const pdfMatch = (note, text) => {
   if (!text || `${note.title} ${note.body}`.toLowerCase().includes(text)) return null;
@@ -61,7 +61,7 @@ window.openedSessions = [];
 window.conflictOnce = false;
 let clock = now;
 const hour = 3_600_000;
-// Après-demain 10 h : toujours après « demain matin » (9 h), quelle que soit l'heure du test (now + 26 h passait avant entre minuit et 7 h).
+// Day after tomorrow 10 am: always after « demain matin » (9 am), whatever the test time (now + 26 h came first between midnight and 7 am).
 const dayAfterTomorrowAt10 = new Date(new Date().setHours(10, 0, 0, 0) + 2 * 24 * hour).getTime();
 let reminders = [{ id: "rem-1", target: { kind: "todo", id: "t-2" }, title: "", label: "Relire la page tarifs", at: dayAfterTomorrowAt10, repeat: "weekdays" }];
 let feedItems = [
@@ -78,7 +78,7 @@ window.fireReminder = () => {
 };
 const feedView = () => ({ items: feedItems, unread: feedItems.filter((item) => !item.readAt).length, total: feedItems.length });
 
-// Faux import et OneNote : un import Obsidian crée des notes « obsidian », OneNote passe par les états réels.
+// Fake import and OneNote: an Obsidian import creates « obsidian » notes, OneNote goes through the real states.
 const oneNote = { configured: false, clientId: "", tenant: "common", connected: false, account: null, connectedAt: null, lastError: null, links: [], redirectUri: "https://noyau.exemple/api/oauth/onenote/callback" };
 window.oneNote = oneNote;
 async function noteSync(pathname, method, body, form) {
@@ -129,7 +129,7 @@ async function api(url, options = {}) {
   const method = options.method || "GET";
   const form = options.body instanceof FormData ? options.body : null;
   const body = options.body && !form ? JSON.parse(options.body) : null;
-  // Un test peut ralentir une réponse : window.apiDelay(url, method) renvoie un délai en ms.
+  // A test can slow down a reply: window.apiDelay(url, method) returns a delay in ms.
   const delay = window.apiDelay?.(url, method);
   if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
   window.apiCalls.push({ url, method, body: form ? { format: form.get("format"), notebookId: form.get("notebookId"), files: form.getAll("files").map((file) => file.name) } : body });

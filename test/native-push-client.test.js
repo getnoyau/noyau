@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { restorePush, pushActiveKey } from "../src/native-push-client.js";
+import { restorePush, pushActiveKey } from "../apps/web/src/native-push-client.js";
 
 const memoryStorage = (entries = {}) => { const map = new Map(Object.entries(entries)); return { getItem: (key) => map.has(key) ? map.get(key) : null, setItem: (key, value) => map.set(key, String(value)), removeItem: (key) => map.delete(key), map }; };
 function fakePlugin({ receive = "granted", fail = null } = {}) {
@@ -38,4 +38,10 @@ test("an APNs refusal is reported to the server with its stage and the phone is 
   await assert.rejects(restorePush({ api, platform: "ios", deviceId: "phone-123456", plugin: fakePlugin({ fail: "no valid aps-environment entitlement" }), storage, server: "s" }), /Enregistrement push refusé/);
   assert.deepEqual(api.calls.at(-1), ["/api/mobile/push-report", "POST", { stage: "registration", platform: "ios", deviceId: "phone-123456", message: "no valid aps-environment entitlement" }]);
   assert.equal(storage.getItem(pushActiveKey("s", "sam")), null);
+});
+
+test("a full storage after the server stored the token is not reported as a failure", async () => {
+  const api = fakeApi({ configured: { ios: true }, sources: { ios: "local" } }); const plugin = fakePlugin(); const storage = memoryStorage({ "noyau:profile": "sam" });
+  storage.setItem = () => { throw Object.assign(new Error("The quota has been exceeded."), { name: "QuotaExceededError" }); };
+  assert.deepEqual(await restorePush({ api, platform: "ios", deviceId: "phone-123456", plugin, storage, server: "https://home" }), { state: "registered", source: "local" });
 });

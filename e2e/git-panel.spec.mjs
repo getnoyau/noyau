@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
-const shot = (page, name) => process.env.SHOT_DIR ? page.screenshot({ path: `${process.env.SHOT_DIR}/${name}.png` }) : null;
-test.beforeEach(async ({ page }) => { await page.addInitScript(() => { localStorage.setItem("noyau:lang", "fr"); localStorage.removeItem("noyau:git-panel-settings"); }); });
+import { seedStorage } from "./helpers/storage.mjs";
+import { shotPath } from "./helpers/shots.mjs";
+const shot = (page, name) => {
+  if (!process.env.SHOT_DIR) return null;
+  return page.screenshot({ path: shotPath(`${name}.png`, process.env.SHOT_DIR) });
+};
+test.beforeEach(async ({ page }) => {
+  await seedStorage(page, { remove: ["noyau:git-panel-settings"] });
+});
 
-test("diff par tour, tous les tours, branche, commits et réglages", async ({ page }) => {
+test("diff per turn, all turns, branch, commits and settings", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/e2e/git-panel.html");
   const panel = page.getByRole("dialog", { name: "Git de Atelier" });
@@ -32,7 +39,7 @@ test("diff par tour, tous les tours, branche, commits et réglages", async ({ pa
   await expect(panel.locator(".git-context")).toContainText("codes promo de base");
 });
 
-test("remarques de ligne vers le composeur, recherche et fichier vu", async ({ page }) => {
+test("line remarks to the composer, search and seen file", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/e2e/git-panel.html");
   const panel = page.getByRole("dialog", { name: "Git de Atelier" });
@@ -58,7 +65,7 @@ test("remarques de ligne vers le composeur, recherche et fichier vu", async ({ p
   await expect(readme).toHaveClass(/collapsed/);
 });
 
-test("tiroir de la base commune : bord droit, Échap ferme d'abord la recherche puis le panneau, Tab reste dedans", async ({ page }) => {
+test("common-base drawer: right edge, Escape closes the search first then the panel, Tab stays inside", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/e2e/git-panel.html");
   const panel = page.getByRole("dialog", { name: "Git de Atelier" });
@@ -83,7 +90,7 @@ test("tiroir de la base commune : bord droit, Échap ferme d'abord la recherche 
   await expect(panel).toHaveCount(0);
 });
 
-test("commiter, pousser et ouvrir la PR en un clic", async ({ page }) => {
+test("commit, push and open the PR in one click", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/e2e/git-panel.html");
   const panel = page.getByRole("dialog", { name: "Git de Atelier" });
@@ -100,7 +107,7 @@ test("commiter, pousser et ouvrir la PR en un clic", async ({ page }) => {
   expect(ship).toMatchObject({ push: true, stripCredits: true, watch: true, pr: { title: "Code promo au paiement", base: "main" } });
 });
 
-test("PR liée, contrôles, revue et fusion protégée", async ({ page }) => {
+test("linked PR, checks, review and protected merge", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/e2e/git-panel.html?tab=prs");
   const panel = page.getByRole("dialog", { name: "Git de Atelier" });
@@ -119,7 +126,7 @@ test("PR liée, contrôles, revue et fusion protégée", async ({ page }) => {
   await expect.poll(() => page.evaluate(() => window.calls.find(([, url]) => url.endsWith("/merge"))?.[2]?.expectedHead)).toBe("abc123");
 });
 
-test("téléphone : panneau plein écran, sélecteur de fichier", async ({ page }) => {
+test("phone: full-screen panel, file picker", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/e2e/git-panel.html");
   const panel = page.getByRole("dialog", { name: "Git de Atelier" });
@@ -132,13 +139,13 @@ test("téléphone : panneau plein écran, sélecteur de fichier", async ({ page 
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
-test("gh absent : explication claire", async ({ page }) => {
+test("gh missing: clear explanation", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/e2e/git-panel.html?tab=prs&gh=missing");
   await expect(page.getByText("GitHub CLI absent")).toBeVisible();
 });
 
-test("chemins absolus venus du fil (noyau:open-diff)", async ({ page }) => {
+test("absolute paths coming from the thread (noyau:open-diff)", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/e2e/git-panel.html?path=/home/demo/atelier/test/discount.test.js");
   const panel = page.getByRole("dialog", { name: "Git de Atelier" });
@@ -149,7 +156,7 @@ test("chemins absolus venus du fil (noyau:open-diff)", async ({ page }) => {
   await expect(panel.locator(".git-viewer-bar")).toContainText("cart.js");
   await open("/etc/hosts");
   await expect(panel).toContainText("Ce fichier est hors du dépôt.");
-  // Même demande deux fois, panneau ouvert : on revient chaque fois sur la PR.
+  // Same request twice, panel open: it goes back to the PR each time.
   const openPr = () => page.evaluate(() => window.dispatchEvent(new CustomEvent("noyau:open-diff", { detail: { sessionId: "demo", tab: "prs", pr: 42 } })));
   for (let round = 0; round < 2; round += 1) {
     await openPr();

@@ -2,11 +2,13 @@
 // Phone dashboard shortcut row: every icon sits on its button's vertical centre (the sync cloud used to ride high).
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { PHONE_VIEWPORT } from "./helpers/devices.mjs";
+import { seedDemo } from "./helpers/storage.mjs";
 
 for (const theme of ["noyau", "light"]) {
-  test(`tableau de bord téléphone : icônes de la rangée centrées, ${theme}`, async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.addInitScript((value) => { localStorage.setItem("noyau:lang", "fr"); localStorage.setItem("noyau:theme", value); localStorage.setItem("noyau:demo", "1"); localStorage.setItem("noyau:demo-theme", value); sessionStorage.setItem("noyau:demo-tour-seen", "1"); }, theme);
+  test(`phone dashboard: row icons centered, ${theme}`, async ({ page }) => {
+    await page.setViewportSize(PHONE_VIEWPORT);
+    await seedDemo(page, { theme, tourSeen: true });
     await page.goto("/?demo=1");
     const row = page.locator(".mobile-home-quick");
     await expect(row.locator(".nys-button")).toBeVisible({ timeout: 20_000 });

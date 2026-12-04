@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { ProjectLogoService } from "../server/project-logo.js";
+import { ProjectLogoService } from "../apps/server/project-logo.js";
 
 test("project logo prefers explicit logo and ignores build output", async (context) => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-logo-"));

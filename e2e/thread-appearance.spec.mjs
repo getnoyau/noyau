@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
-import { richReply } from "./display-fixture.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
+import { shotPath } from "./helpers/shots.mjs";
+import { richReply } from "./helpers/display-fixture.mjs";
 
 const prose = "Le total ignorait les lignes vides parce que la fonction de somme recevait des montants indéfinis ; je filtre maintenant les lignes sans montant avant l'addition, et un test couvre le cas d'une facture entièrement vide.";
 
@@ -25,25 +27,25 @@ async function open(page, { width = 1600, threadWidth, threadText } = {}) {
 const width = (locator) => locator.evaluate((el) => el.getBoundingClientRect().width);
 const fontSize = (locator) => locator.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
 
-test("la largeur du fil suit le réglage Standard, Large ou Pleine largeur", async ({ page }) => {
+test("the thread width follows the Standard, Large or Full width setting", async ({ page }) => {
   const standard = await width(await open(page));
   expect(standard).toBeLessThanOrEqual(820);
-  await page.locator(".agent-chat-layout").screenshot({ path: ".data/captures/affichage-apres-largeur-standard.png" });
+  await page.locator(".agent-chat-layout").screenshot({ path: shotPath("affichage-apres-largeur-standard.png") });
   await page.evaluate(() => { document.documentElement.dataset.threadWidth = "wide"; });
-  await page.waitForTimeout(300);
+  await waitForAnimations(page);
   const wide = await width(page.locator(".agent-chat-message.assistant .agent-chat-bubble").last());
   expect(wide).toBeGreaterThan(standard + 200);
   expect(wide).toBeLessThanOrEqual(1120);
-  await page.locator(".agent-chat-layout").screenshot({ path: ".data/captures/affichage-apres-largeur-large.png" });
+  await page.locator(".agent-chat-layout").screenshot({ path: shotPath("affichage-apres-largeur-large.png") });
   await page.evaluate(() => { document.documentElement.dataset.threadWidth = "full"; });
   const full = await width(page.locator(".agent-chat-message.assistant .agent-chat-bubble").last());
   expect(full).toBeGreaterThan(wide);
-  // Le compositeur suit la même colonne que le fil.
+  // The composer follows the same column as the thread.
   await expect.poll(() => page.locator(".agent-chat-bottom").evaluate((el) => parseFloat(getComputedStyle(el).paddingLeft))).toBeLessThan(40);
-  await page.locator(".agent-chat-layout").screenshot({ path: ".data/captures/affichage-apres-largeur-pleine.png" });
+  await page.locator(".agent-chat-layout").screenshot({ path: shotPath("affichage-apres-largeur-pleine.png") });
 });
 
-test("la taille du texte du fil change les messages, pas le reste", async ({ page }) => {
+test("the thread text size changes the messages, not the rest", async ({ page }) => {
   const normal = await fontSize(await open(page, { width: 1280 }));
   await page.evaluate(() => { document.documentElement.dataset.threadText = "large"; });
   const reply = page.locator(".agent-chat-message.assistant .agent-chat-bubble").last();
@@ -51,12 +53,12 @@ test("la taille du texte du fil change les messages, pas le reste", async ({ pag
   expect(await fontSize(page.locator(".agent-chat-message.user .agent-chat-bubble"))).toBe(16);
   expect(await fontSize(page.locator(".agent-chat-code-body").first())).toBe(14);
   expect(await fontSize(page.locator(".tool-level"))).toBe(11);
-  await page.locator(".agent-chat-layout").screenshot({ path: ".data/captures/affichage-apres-texte-grand.png" });
+  await page.locator(".agent-chat-layout").screenshot({ path: shotPath("affichage-apres-texte-grand.png") });
   await page.evaluate(() => { document.documentElement.dataset.threadText = "small"; });
   expect(await fontSize(reply)).toBe(13);
 });
 
-test("sur téléphone la largeur ne change rien", async ({ page }) => {
+test("on phone the width changes nothing", async ({ page }) => {
   const narrow = await width(await open(page, { width: 390, threadWidth: "full" }));
   await page.evaluate(() => { document.documentElement.dataset.threadWidth = "comfort"; });
   expect(await width(page.locator(".agent-chat-message.assistant .agent-chat-bubble").last())).toBe(narrow);

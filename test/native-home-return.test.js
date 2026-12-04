@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { HOME_RETURN_RETRY_MS, homeReturnUrl, runningBundledShell, shouldReturnHome } from "../src/native-home-return.js";
+import { HOME_RETURN_RETRY_MS, homeReturnUrl, runningBundledShell, shouldReturnHome } from "../apps/web/src/native-home-return.js";
 
 test("only the UI bundled in the native app counts as the bundled shell", () => {
   assert.equal(runningBundledShell({ native: true, location: { protocol: "capacitor:", hostname: "localhost" } }), true);

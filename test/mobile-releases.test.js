@@ -5,7 +5,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import express from "express";
-import { resolveMobileRelease, sendMobileRelease } from "../server/mobile-releases.js";
+import { resolveMobileRelease, sendMobileRelease } from "../apps/server/mobile-releases.js";
 test("release endpoint resolves only declared app files and supports shared fallback", async (t) => {
  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-releases-")); t.after(() => fs.rm(dir, { recursive: true, force: true }));
  const filename = "noyau-1.0.0-android-debug.apk", project = "project-1234-abcdef"; await fs.mkdir(path.join(dir, "project-files", project), { recursive: true });

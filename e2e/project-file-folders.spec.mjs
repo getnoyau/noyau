@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from '@playwright/test';
 test.use({viewport:{width:393,height:852},serviceWorkers:'block',locale:'fr-FR'});
-// Dossiers virtuels des fichiers partagés : création, ouverture, rangement d'un fichier, retour à la racine.
+// Virtual folders of shared files: creation, opening, filing a file, back to the root.
 test('shared files can be grouped into folders', async ({page}) => {
  const profile={id:'owner',name:'Alex',theme:'noyau',primary:true,hasPassword:true};
  const projects=[{id:'project-demo-abcdef',name:'Orbit',rootPath:'/project',canEdit:true}];
@@ -14,7 +14,7 @@ test('shared files can be grouped into folders', async ({page}) => {
   else if(path===`${base}/move`){const {filename,folder}=request.postDataJSON();state.files.find((f)=>f.name===filename).folder=folder;body={ok:true};}
   await route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});});
  await page.goto('/');
- await page.locator('.mobile-home-projects').getByRole('button',{name:/Orbit/}).click();
+ { await page.locator('.ny-pill-bar [data-tab="space"]').click(); await page.locator('.ny-space [data-tile="projects"]').click(); await page.locator('.project-card').filter({ hasText: 'Orbit' }).locator('button:not([aria-label^="Déplacer"])').first().click(); }
  await page.getByRole('navigation',{name:'Sections de Orbit'}).getByRole('button',{name:'Fichiers'}).click();
  const list=page.locator('.project-files-list');
  await expect(list.locator('.project-file-item')).toHaveCount(2);
@@ -26,7 +26,7 @@ test('shared files can be grouped into folders', async ({page}) => {
  const folder=list.locator('.project-folder-item');
  await expect(folder).toContainText('Screenshots & vidéos');
  await expect(folder).toContainText('0 fichier');
- // Rangement par la sélection : la ligne n'a plus de liste déroulante qui casse l'alignement.
+ // Filing through the selection: the row no longer has a dropdown that breaks the alignment.
  await page.getByRole('button',{name:'Sélectionner',exact:true}).click();
  await list.locator('.project-file-item',{hasText:'demo.mp4'}).locator('.project-file-name').click();
  await page.getByRole('button',{name:'Ranger dans un dossier'}).click();

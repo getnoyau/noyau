@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Écrans du téléphone pour la passe d'ergonomie (démo) : partagés par ergo-capture.mjs et ergo-passe.spec.mjs.
-// Exceptions documentées : texte pour lecteur d'écran, interrupteurs (zone sensible élargie par ::before),
-// en-tête du fil et bande d'agents (traités par Parité·mobile).
+// Phone screens for the ergonomics pass (demo): shared by ergo-capture.mjs and ergo-passe.spec.mjs.
+// Documented exceptions: screen-reader text, switches (hit area enlarged by ::before),
+// thread header and agent strip (handled by Parité·mobile).
+import { openProjectFiles } from "./helpers/open-project-files.mjs";
+// Allow the demo screen to initialize after navigation.
+const SCREEN_BOOT_WAIT_MS = 900;
+// Allow the screen-specific action to finish before inspection.
+const SCREEN_ACTION_WAIT_MS = 500;
+
 export const IGNORE = [".ny-guide-sr", ".ny-switch", ".sr-only", ".terminal-toolbar", ".terminal-agent-switcher"];
 const dock = async (page, label) => page.locator(".workspace-dock").getByRole("button", { name: new RegExp(`^${label}`) }).click();
 
-// needsData : écran qui suppose un projet ou un fil, absent de la démo vide.
+// needsData : screen that needs a project or a thread, absent from the empty demo.
 export const SCREENS = [
   { name: "accueil", url: "" },
   { name: "accueil-bas", url: "", run: (page) => page.evaluate(() => { for (const el of document.querySelectorAll("*")) if (el.scrollHeight > el.clientHeight + 20 && /auto|scroll/.test(getComputedStyle(el).overflowY)) el.scrollTop = el.scrollHeight; window.scrollTo(0, 1e6); }) },
   { name: "fils", url: "", run: (page) => dock(page, "Agents") },
-  { name: "fils-projets", url: "", run: (page) => dock(page, "Projets|Projects").then(() => page.waitForTimeout(200)) },
-  { name: "plus", url: "", run: (page) => dock(page, "Plus|More") },
+  { name: "plus", url: "", run: (page) => dock(page, "Espace|Space") },
   { name: "fil", url: "&session=demo-atlas-checkout" },
   { name: "fil-attente", url: "&session=demo-atlas-tests" },
   { name: "fil-menu", needsData: true, url: "&session=demo-atlas-checkout", run: (page) => page.locator('[data-tour="thread-more"]:visible').first().click() },
@@ -19,7 +24,7 @@ export const SCREENS = [
   { name: "projet", needsData: true, url: "&view=projects", run: (page) => page.locator(".content").getByText(/^Atlas/).first().click() },
   { name: "notes", url: "&view=notes" },
   { name: "taches", url: "&view=todos" },
-  { name: "fichiers", needsData: true, url: "&session=demo-atlas-checkout", run: (page) => page.locator('[data-tour="files"]:visible').first().click() },
+  { name: "fichiers", needsData: true, url: "&session=demo-atlas-checkout", run: (page) => openProjectFiles(page) },
   { name: "reglages", url: "&view=settings" },
   ...["general", "aide", "apparence", "notifications", "moteurs", "agents", "fils", "workers", "automations", "skills", "api", "passerelle", "runners", "appareil", "compte", "machine"].map((id) => ({ name: `reglages-${id}`, url: `&view=settings&section=${id}` })),
   { name: "admin", url: "&view=admin" },
@@ -37,7 +42,7 @@ export const SCREENS = [
   { name: "connexion", url: null, login: true },
 ];
 
-export async function mockLogin(page) {
+async function mockLogin(page) {
   await page.route("**/api/**", (route) => {
     const { pathname } = new URL(route.request().url());
     if (pathname === "/api/auth/session") return route.fulfill({ status: 401, contentType: "application/json", body: "{\"error\":\"Non autorisé\"}" });
@@ -46,28 +51,33 @@ export async function mockLogin(page) {
   });
 }
 
-// Contexte téléphone : thème, langue et jeu de données de démo fixés avant le chargement.
+// Phone context: theme, language and demo dataset fixed before loading.
 export async function phoneContext(browser, { engine, width, theme, lang, data }) {
   const context = await browser.newContext({ viewport: { width, height: width === 430 ? 932 : 844 }, isMobile: engine === "chromium", hasTouch: true, deviceScaleFactor: 2, locale: lang === "en" ? "en-US" : "fr-FR", serviceWorkers: "block" });
   await context.addInitScript(({ theme, lang, data }) => {
     localStorage.setItem("noyau:lang", lang); localStorage.setItem("noyau:theme", theme); localStorage.setItem("noyau:demo-theme", theme);
     localStorage.setItem("noyau:demo", data);
-    // Écran de connexion : sans ?demo, pas de démo mémorisée.
+    // Login screen: without ?demo, no remembered demo.
     if (location.search === "") localStorage.removeItem("noyau:demo");
     localStorage.setItem("noyau:guide", JSON.stringify({ tourDone: true, tourSeen: true }));
   }, { theme, lang, data });
   return context;
 }
 
-// Ouvre un écran ; renvoie les erreurs de page ou de parcours.
+// Opens a screen; returns page or navigation errors.
 export async function openScreen(page, base, screen, data) {
   const errors = [];
+  // A missing control is reported as a route error instead of hanging the whole pass until its timeout.
+  page.setDefaultTimeout(15000);
   page.on("pageerror", (error) => errors.push(`exception : ${error.message.slice(0, 140)}`));
   try {
     if (screen.login) { await mockLogin(page); await page.goto(`${base}/`); }
     else await page.goto(`${base}/?demo=${data}${screen.url}`);
-    await page.waitForTimeout(900);
-    if (screen.run) { await screen.run(page); await page.waitForTimeout(500); }
+    await page.waitForTimeout(SCREEN_BOOT_WAIT_MS);
+    if (screen.run) {
+      await screen.run(page);
+      await page.waitForTimeout(SCREEN_ACTION_WAIT_MS);
+    }
   } catch (error) { errors.push(`parcours : ${error.message.split("\n")[0].slice(0, 160)}`); }
   return errors;
 }

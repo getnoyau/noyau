@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { hasModuleTab, moduleTab, moveItem, normalizeProjectLayout, PROJECT_TABS, toggleModuleTab } from "../shared/project-layout.js";
+import { hasModuleTab, moduleTab, moveItem, normalizeProjectLayout, PROJECT_TABS, toggleModuleTab } from "../packages/shared/project-layout.js";
 
-test("disposition: ordre complété, onglets inconnus ignorés, modules en onglets gardés", () => {
+test("layout: order completed, unknown tabs ignored, tabbed modules kept", () => {
   const layout = normalizeProjectLayout({ order: ["chat", "evil", "chat", "module:m1", "overview", "module:m1"] });
   assert.deepEqual(layout.order, ["chat", "module:m1", "overview", ...PROJECT_TABS.filter((tab) => !["chat", "overview"].includes(tab))]);
   assert.deepEqual(normalizeProjectLayout(null).order, PROJECT_TABS);
 });
 
-test("ancien format épingles: chaque module devient un onglet après sa fenêtre", () => {
+test("legacy pins format: each module becomes a tab after its window", () => {
   const layout = normalizeProjectLayout({ order: ["overview", "chat"], pins: { overview: ["m1", "m2"], chat: ["m3"] } });
   assert.deepEqual(layout.order.slice(0, 5), ["overview", "module:m1", "module:m2", "chat", "module:m3"]);
 });
 
-test("ajouter, retirer un module en onglet; l'ordre se change", () => {
+test("add, remove a tabbed module; the order can change", () => {
   let layout = toggleModuleTab({}, "m1", true);
   assert.equal(layout.order.at(-1), moduleTab("m1"));
   assert.ok(hasModuleTab(layout, "m1"));

@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Collection hors ligne prête à l'emploi, rangée dans ctx.storage (donc par compte) : chaque
-// enregistrement porte un numéro de révision ; une écriture faite sur une révision dépassée
-// devient un conflit que l'appareil garde et montre, sauf choix explicite « garder ma version ».
+// Ready-to-use per-account offline collection backed by ctx.storage with revision conflict detection.
 export function storedCollection(key, { validate = (data) => data } = {}) {
   const read = async (ctx) => (await ctx.storage.get(key)) || {};
   return {

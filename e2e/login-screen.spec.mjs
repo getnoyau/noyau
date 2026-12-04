@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { shotPath } from "./helpers/shots.mjs";
 
-// Écran de connexion multi-comptes : aucun compte listé par défaut, identifiant ou e-mail, limitation, inscription, clé de secours.
+// Multi-account sign-in screen: no account listed by default, identifier or e-mail, rate limiting, sign-up, recovery key.
 test.use({ serviceWorkers: "block" });
 const alex = { id: "alex", name: "Alex", theme: "noyau", primary: true, hasPassword: true };
 
@@ -122,5 +123,5 @@ test("the sign-in screen shows the required attribution, linked to the source co
   await expect(link).toBeVisible();
   await expect(link).toHaveText(/Propulsé par Noyau|Powered by Noyau/);
   await expect(link).toHaveAttribute("href", /^https?:\/\//);
-  await page.screenshot({ path: ".data/captures/connexion-mention.png" });
+  await page.screenshot({ path: shotPath("connexion-mention.png") });
 });

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { seedStorage } from "./helpers/storage.mjs";
 
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
-for (const width of [390, 1280]) test(`barre dossiers fixe et dépôt après défilement à ${width}px`, async ({ browser }) => {
+for (const width of [390, 1280]) test(`sticky folder bar and drop after scrolling at ${width}px`, async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width, height: 760 }, locale: "fr-FR", isMobile: width === 390, hasTouch: width === 390, serviceWorkers: "block" });
   const page = await context.newPage();
-  await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr"));
+  await seedStorage(page);
   const profile = { id: "owner", name: "Test", theme: "noyau", primary: true, hasPassword: true };
   const folders = [{ id: "folder-root", name: "Projet test", projectId: "project-test" }, { id: "folder-target", name: "Développement", parentId: "folder-root", projectId: "project-test" }];
   let todos = Array.from({ length: 50 }, (_, i) => ({ id: `todo-${String(i).padStart(4, "0")}`, text: `Tâche fictive ${i}`, folderId: "folder-root", projectId: "project-test", status: "todo", createdAt: new Date(1700000000000 + i * 1000).toISOString() }));
@@ -28,7 +29,7 @@ for (const width of [390, 1280]) test(`barre dossiers fixe et dépôt après dé
   });
   try {
     await page.goto("/?view=todos");
-    await page.getByRole("button", { name: /Projet test/ }).first().click();
+    await page.getByRole("button", { name: "Projet test", exact: true }).first().click();
     const bar = page.getByRole("group", { name: "Sous-dossiers" });
     await expect(bar).toBeVisible();
     await page.evaluate(() => window.scrollTo(0, 1200));

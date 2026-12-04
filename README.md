@@ -99,7 +99,7 @@ Your code and transcripts stay on your machines. Prompts go only to the AI provi
 
 ## Plugins
 
-Plugins add tabs, widgets and agent tools. Write your own with the [plugin SDK](packages/plugin-sdk) and the [plugin guide](docs/plugins-guide.md), starting from [`plugin-examples/hello`](plugin-examples/hello). Optional plugins ship in [`plugins/`](plugins/) and are off by default.
+Plugins add tabs, widgets and agent tools. Write your own with the [plugin SDK](packages/plugin-sdk) and the [plugin guide](docs/plugins-guide.md), starting from [`examples/plugins/hello`](examples/plugins/hello). Optional plugins ship in [`plugins/`](plugins/) and are off by default.
 
 ## Pricing
 

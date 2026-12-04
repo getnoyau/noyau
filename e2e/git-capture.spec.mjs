@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { waitForAnimations } from "./helpers/settle.mjs";
 import { test, expect } from "@playwright/test";
 
-// Captures du panneau Git dans l'application en démonstration : GIT_CAPTURE=<dossier> npx playwright test git-capture
+// Git panel screenshots in the demo app: GIT_CAPTURE=<dossier> npx playwright test git-capture
 const dir = process.env.GIT_CAPTURE;
-test.skip(!dir, "captures seulement sur demande");
+test.skip(!dir, "screenshots only on request");
 test.setTimeout(120000);
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
 
-for (const width of [1440, 390]) for (const theme of ["noyau", "light"]) test(`panneau Git ${width} ${theme}`, async ({ page }) => {
+for (const width of [1440, 390]) for (const theme of ["noyau", "light"]) test(`Git panel ${width} ${theme}`, async ({ page }) => {
   await page.setViewportSize({ width, height: width > 500 ? 900 : 844 });
   await page.addInitScript((value) => { localStorage.setItem("noyau:theme", value); localStorage.setItem("noyau:demo", "1"); localStorage.removeItem("noyau:git-panel-settings"); }, theme);
-  const shot = async (name) => { await page.waitForTimeout(450); await page.screenshot({ path: `${dir}/git-${width}-${theme}-${name}.png` }); };
+  const shot = async (name) => {
+    await waitForAnimations(page);
+    await page.screenshot({ path: `${dir}/git-${width}-${theme}-${name}.png` });
+  };
   await page.goto(`/?demo=1&session=demo-atlas-checkout&theme=${theme}`);
   const more = page.getByRole("button", { name: "Actions du fil" });
   const changes = page.getByRole("button", { name: "Changements de l'agent" }).first();

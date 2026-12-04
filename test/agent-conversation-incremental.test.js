@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { transcriptEntries, clearConversationCache } from "../server/agent-conversation.js";
+import { transcriptEntries, clearConversationCache } from "../apps/server/agent-conversation.js";
 
 const line = (role, text) => `${JSON.stringify({ type: role, timestamp: new Date().toISOString(), message: { role, content: [{ type: "text", text }] } })}\n`;
 

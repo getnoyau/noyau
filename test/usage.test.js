@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { codexRateWindows, parseClaudeRateLimits, parseClaudeUsage, parseCodexUsage, parsePaneUsage } from "../server/usage.js";
+import { codexRateWindows, parseClaudeRateLimits, parseClaudeUsage, parseCodexUsage, parsePaneUsage } from "../apps/server/usage.js";
 
 test("Codex usage exposes remaining context and rate limit", () => {
   const usage = parseCodexUsage(JSON.stringify({

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Homepage showcase clips: the real demo app filmed live (short title, then camera, cursor and real clicks/typing).
 // Usage: npm run build:site && FFMPEG=/path/ffmpeg node scripts/render-showcase.mjs [fr en es de] [home note chat phone more]
-// Output: site/media/sc-<clip>-<lang>.mp4 + .webp poster, durations in site/showcase.json.
+// Output: apps/site/media/sc-<clip>-<lang>.mp4 + .webp poster, durations in site/showcase.json.
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -13,7 +13,7 @@ import sharp from "sharp";
 import { SHOWCASE } from "./showcase/texts.mjs";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
-const media = path.join(root, "site/media");
+const media = path.join(root, "apps/site/media");
 const siteDir = path.join(root, "dist-site");
 const ffmpeg = process.env.FFMPEG || "ffmpeg";
 // SLOW: the page runs SLOW times slower and frames are retimed, so a busy machine still yields smooth 30 fps.
@@ -289,7 +289,7 @@ const SCENES = {
 
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-showcase-"));
 // Keep durations of clips not rendered in this run.
-const durationsFile = path.join(root, "site/showcase.json");
+const durationsFile = path.join(root, "apps/site/showcase.json");
 const durations = fs.existsSync(durationsFile) ? JSON.parse(fs.readFileSync(durationsFile, "utf8")) : {};
 const renderedKeys = new Set();
 const browser = await chromium.launch();

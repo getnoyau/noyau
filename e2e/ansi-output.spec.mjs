@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { shotPath } from "./helpers/shots.mjs";
 
 const E = "\x1b";
 const output = [
@@ -19,7 +20,7 @@ const messages = [
 ];
 
 for (const [name, theme, width, height] of [["bureau-sombre", "noyau", 1280, 900], ["bureau-clair", "light", 1280, 900], ["telephone", "noyau", 390, 844]]) {
-  test(`sortie de commande colorée (${name})`, async ({ page }) => {
+  test(`colored command output (${name})`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.addInitScript(({ tools, details, messages }) => {
       localStorage.setItem("noyau:lang", "fr");
@@ -45,6 +46,6 @@ for (const [name, theme, width, height] of [["bureau-sombre", "noyau", 1280, 900
     expect(await out.locator("span", { hasText: "positive" }).evaluate((node) => node.style.color)).toBe("rgb(255, 135, 0)");
     const green = await check.evaluate((node) => getComputedStyle(node).color);
     expect(green).toBe(theme === "light" ? "rgb(21, 128, 61)" : "rgb(74, 222, 128)");
-    await row.locator("xpath=ancestor::*[contains(@class,'tool-group')][1]").screenshot({ path: `.data/captures/affichage-apres-ansi-${name}.png` });
+    await row.locator("xpath=ancestor::*[contains(@class,'tool-group')][1]").screenshot({ path: shotPath(`affichage-apres-ansi-${name}.png`) });
   });
 }

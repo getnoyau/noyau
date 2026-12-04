@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Full-height loaders: opening an agent shows the Noyau logo in the middle of the free area, not stuck to the top.
 import { test, expect } from "@playwright/test";
-import { mockApi } from "./shell-fixtures.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
+import { mockApi } from "./helpers/shell-fixtures.mjs";
 import { auditUi } from "./ui-audit.mjs";
+
+// Allow the shell to select the agent before measuring its loader.
+const AGENT_SELECTION_SETTLE_MS = 1500;
 
 const hold = (ms) => async (route) => { await new Promise((resolve) => setTimeout(resolve, ms)); await route.continue(); };
 
@@ -19,9 +23,9 @@ const offCentre = (page, selector) => page.evaluate((target) => {
 }, selector);
 
 for (const width of [390, 1280]) {
-  test(`chargement d'un agent : logo centré verticalement, ${width}px`, async ({ page }) => {
+  test(`agent loading: logo vertically centered, ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 820 });
-    await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr"));
+    await seedStorage(page);
     await mockApi(page);
     // The agent view module arrives late, as on a slow phone link.
     await page.route(/\/src\/agent-conversation\.jsx/, hold(20000));
@@ -29,7 +33,7 @@ for (const width of [390, 1280]) {
     const loading = page.locator("main > .ny-loading .ny-loader");
     await expect(loading).toBeVisible({ timeout: 15000 });
     // The shell shows the home view for a moment before it selects the agent: measure once that has settled.
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(AGENT_SELECTION_SETTLE_MS);
     await expect(loading).toBeVisible();
     await expect.poll(async () => (await offCentre(page, "main > .ny-loading")).delta, { timeout: 5000 }).toBeLessThan(12);
     const { delta, height } = await offCentre(page, "main > .ny-loading");
@@ -38,9 +42,9 @@ for (const width of [390, 1280]) {
     expect(await auditUi(page, { scope: "main > .ny-loading" })).toEqual([]);
   });
 
-  test(`chargement d'une conversation : logo centré verticalement, ${width}px`, async ({ page }) => {
+  test(`conversation loading: logo vertically centered, ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 820 });
-    await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr"));
+    await seedStorage(page);
     await mockApi(page);
     await page.route(/\/api\/sessions\/[^/]+\/conversation/, async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 20000));

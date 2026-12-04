@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
 
 // Task cards tied to work (key, type, agent, branch, PR, idle flag, « Semble terminée » proposal) and the task rules panel.
-// ?demo=heavy: the first Atlas tasks carry those fields (src/demo/demo-mode.js).
+// ?demo=heavy: the first Atlas tasks carry those fields (apps/web/src/demo/demo-mode.js).
 test.use({ serviceWorkers: "block" });
 
 const open = async (browser, { width, theme, lang }) => {
@@ -17,7 +18,7 @@ const open = async (browser, { width, theme, lang }) => {
   await page.goto("/?demo=heavy&view=todos");
   await page.locator(".todo-folder-card").filter({ hasText: "Atlas" }).first().click();
   await page.locator(".task-proposal").first().waitFor();
-  await page.waitForTimeout(300);
+  await waitForAnimations(page);
   return { context, page };
 };
 

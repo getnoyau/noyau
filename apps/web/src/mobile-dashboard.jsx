@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { LimitResetChip } from "./limit-reset-chip.jsx";
+import React, { useEffect, useState } from "react";
+import { EngineLogo, hasEngineLogo } from "./engine-logo.jsx";
+import { AppIcon } from "./app-icon.jsx";
+import { quotaTone } from "./quota-tone.js";
+import { quotaResetShort, quotaWindowLabel } from "./mobile/quota-format.js";
+import { LOCALE, currentLanguage, tr } from "./i18n.js";
+import { InboxButton } from "./command-palette.jsx";
+import { SyncStatus } from "./offline/sync-status.jsx";
+import { NotificationBell } from "./notification-center.jsx";
+import { PlanBadge } from "./plan-badge.jsx";
+import { NyMark, SpaceGlyph } from "./mobile/space-screen.jsx";
+import { HomeComposer, ENGINE_LABEL } from "./mobile/home-composer.jsx";
+import { homeAgents, homeCounts, homeLine, homeState, homeTime } from "./mobile/home-logic.js";
+import { ATTENTION_STATES, compactRelativeTime } from "./shell/relative-time.js";
+import "./mobile/home.css";
+
+const STATE_LABEL = { working: "api.workingAgentState", waiting: "Waiting for you", limited: "Limit reached", error: "Error", asleep: "Asleep", available: "Available" };
+const UNITS = () => ({ now: tr("common.now"), minute: tr("common.min"), hour: tr("common.h"), day: tr("common.d") });
+const focusComposer = () => setTimeout(() => document.querySelector('form[data-tour="composer"] textarea')?.focus(), 450);
+
+function useMinute() {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(timer); }, []);
+  return now;
+}
+
+// Mockup 01: one card per agent; one waiting for an answer is tinted and offers Répondre / Ouvrir right there.
+function HomeAgentCard({ session, project, now, agentIcon, projectIcon, onOpen }) {
+  const state = homeState(session);
+  const waiting = ATTENTION_STATES.includes(state);
+  const engine = session.model || ENGINE_LABEL[session.assistant] || session.assistant;
+  const line = homeLine(session, state);
+  return <article className={`ny-home-card${waiting ? " waiting" : ""}`} data-state={state}>
+    <button type="button" className="ny-home-card-main" onClick={() => onOpen(session.id)}>
+      <span className="ny-home-card-icon">{agentIcon ? agentIcon(session) : projectIcon?.(project)}</span>
+      <strong className="ny-home-card-title">{session.name}</strong>
+      <time className="ny-home-card-time">{compactRelativeTime(homeTime(session), now, LOCALE, UNITS())}</time>
+      <span className="ny-home-card-meta"><i className="ny-home-dot" aria-hidden="true" /><span>{[tr(STATE_LABEL[state] || "Available"), project?.name || tr("common.noProject"), engine].filter(Boolean).join(" · ")}</span></span>
+      {line && <span className="ny-home-card-line">{line}</span>}
+    </button>
+    {waiting && <div className="ny-home-card-actions">
+      <button type="button" className="reply" onClick={() => { onOpen(session.id); focusComposer(); }}>{tr("common.reply")}</button>
+      <button type="button" onClick={() => onOpen(session.id)}>{tr("common.open")}</button>
+    </div>}
+  </article>;
+}
+
+export function MobileDashboard({ onConnectEngine, sessions, projects, greeting, profileName, onOpenAgent, onNew, onCreate, projectIcon, agentIcon, hardware, weather, power, powerBusy, onTogglePower, quotas, onRefreshQuotas, onQuotaStats, onUsage, voice, onVoice, resources, api, engines, onLaunched, widgets = { weather: true, sensors: true, resources: true } }) {
+  const [showResources, setShowResources] = useState(false);
+  const [composing, setComposing] = useState(false);
+  const now = useMinute();
+  const lang = currentLanguage();
+  const { working, waiting } = homeCounts(sessions);
+  const { active, items } = homeAgents(sessions);
+  const live = widgets.sensors || widgets.weather;
+  const first = profileName ? String(profileName).trim().split(/\s+/)[0] : "";
+  return <div className={`mobile-dashboard ny-home${composing ? " is-composing" : ""}`}>
+    <header className="ny-home-top">
+      <button type="button" className="ny-round-button" aria-label={tr("common.menu")} onClick={() => window.dispatchEvent(new CustomEvent("noyau:mobile-menu"))}><SpaceGlyph name="menu" /></button>
+      <span className="ny-home-brand" aria-hidden="true"><NyMark />Noyau</span>
+      {onCreate ? <button type="button" className="ny-round-button ny-home-new" data-tour="new-agent" aria-haspopup="dialog" aria-label={tr("common.new")} onClick={() => window.dispatchEvent(new CustomEvent("noyau:mobile-menu", { detail: { sheet: "new" } }))}><AppIcon name="plus" size={22} /></button> : <button type="button" className="ny-round-button" data-tour="new-agent" onClick={onNew} aria-label={tr("common.newAgent")}><AppIcon name="edit" size={20} /></button>}
+    </header>
+    <section className="ny-home-hello">
+      <h1 title={profileName || undefined}>{greeting}{first ? `, ${first}` : ""}</h1>
+      <p className="ny-home-status">
+        {working > 0 && <span className="working"><i aria-hidden="true" />{tr(working > 1 ? "{0} agents travaillent" : "{0} agent travaille", working)}</span>}
+        {waiting > 0 && <span className="waiting"><i aria-hidden="true" />{tr(waiting > 1 ? "{0} waiting for you" : "{0} is waiting for your reply", waiting)}</span>}
+        {!working && !waiting && <span>{tr("mobile.noAgentWorkRightNow")}</span>}
+      </p>
+    </section>
+    <nav className="mobile-home-quick" aria-label={tr("common.shortcuts")}>
+      <SyncStatus compact />
+      {api && <NotificationBell api={api} />}
+      {api && <InboxButton api={api} />}
+      <button type="button" data-tour="search" className="ghost mobile-home-search" aria-label={tr("common.search")} title={tr("common.searchControlNoyauAiCtrl")} onClick={() => window.dispatchEvent(new Event("noyau:palette"))}><AppIcon name="search" size={16}/></button>
+      <button type="button" className="ghost mobile-home-team" aria-label={tr("common.team")} title={tr("common.team")} onClick={() => window.dispatchEvent(new CustomEvent("noyau:team-launch"))}><AppIcon name="people" size={16}/></button>
+    </nav>
+    <section className="ny-home-section">
+      <div className="ny-home-section-head"><h2>{active ? tr("common.activeAgents") : tr("mobile.recentAgents")}</h2>{sessions.length > 0 && <button type="button" onClick={() => window.dispatchEvent(new Event("noyau:mobile-threads"))}>{tr("common.seeAll")}</button>}</div>
+      <div className="mobile-home-agents ny-home-agents">
+        {items.map((session) => <HomeAgentCard key={session.id} session={session} project={projects.find((item) => item.id === session.projectId)} now={now} agentIcon={agentIcon} projectIcon={projectIcon} onOpen={onOpenAgent} />)}
+        {!items.length && <p className="ny-home-empty">{tr("mobile.typeRequestBelowAgentTakes")}</p>}
+      </div>
+    </section>
+    <section className="mobile-home-section" data-tour="quotas"><div className="mobile-home-section-head"><div><span>{tr("mobile.usage")}</span><h2>{tr("mobile.aiQuotas")}</h2></div><div className="mobile-home-quota-actions"><button type="button" className="mobile-home-quota-info" onClick={onQuotaStats} aria-label={tr("common.seeDetailedStats")} title={tr("common.seeDetailedStats")}>i</button>{onUsage && <button type="button" className="mobile-home-quota-info" onClick={onUsage} aria-label={tr("common.usageCosts")} title={tr("common.usageCosts")}>$</button>}<button type="button" onClick={onRefreshQuotas}>{tr("common.refresh")}</button></div></div>{!quotas.length && <div className="quota-board-none"><span>{tr("common.noEngineConnectedYet")}</span>{onConnectEngine && <button type="button" onClick={onConnectEngine}>{tr("common.connectEngine")}</button>}</div>}<div className="mobile-home-quotas">{quotas.map((quota) => <article key={quota.name} className={onQuotaStats ? "is-clickable" : undefined} role={onQuotaStats ? "button" : undefined} tabIndex={onQuotaStats ? 0 : undefined} title={onQuotaStats ? tr("common.usageDetails", quota.name) : undefined} onClick={onQuotaStats} onKeyDown={onQuotaStats ? (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onQuotaStats(); } } : undefined}><div className="quota-account-heading">{hasEngineLogo(quota.provider) && <EngineLogo id={quota.provider} size={14} className="quota-board-logo"/>}<strong title={quota.name}>{quota.name}</strong><PlanBadge plan={quota.plan} provider={quota.provider}/></div>{quota.windows.length ? quota.windows.map((window, index) => <div key={index}><span>{quotaWindowLabel(window.label, lang) || tr("mobile.quota")}</span><b className={quotaTone(window.remainingPercent)}>{Number.isFinite(window.remainingPercent) ? `${window.remainingPercent}%` : "—"}</b><small>{window.disabled ? tr("common.disabled") : quotaResetShort(window.resetsAt, { locale: LOCALE, t: tr })}</small></div>) : <small title={tr("common.readingAppearsOnceAgentEngine")}>{tr("common.noReadingYet")}</small>}{quota.notice && <small>{quota.notice}</small>}<LimitResetChip resets={quota.limitResets}/>{quota.reconnect && onConnectEngine && <button type="button" className="mobile-home-quota-reconnect" onClick={(event) => { event.stopPropagation(); onConnectEngine(); }} onKeyDown={(event) => event.stopPropagation()}>{tr("common.reconnect")}</button>}</article>)}</div></section>
+    <section className="mobile-home-section"><div className="mobile-home-section-head"><div><span>{live ? tr("mobile.realTime") : tr("mobile.pc")}</span><h2>{live ? tr("common.system") : tr("common.machine")}</h2></div></div>{live && <div className="mobile-home-system">{widgets.sensors && <div><small>{tr("mobile.cpuTemperature")}</small><strong>{hardware?.cpuTemp != null ? `${hardware.cpuTemp} °C` : "—"}</strong><span>{hardware ? (hardware.alertLabel ? tr(hardware.alertLabel) : tr("mobile.currentReading")) : tr("mobile.informationUnavailable")}</span></div>}{widgets.weather && <div><small>{tr("common.weather")}</small><strong>{weather?.temperature != null ? `${Math.round(weather.temperature)} °C` : "—"}</strong><span>{weather?.temperature != null ? tr("mobile.nearby") : tr("mobile.informationUnavailable")}</span></div>}</div>}{widgets.sensors && hardware && (hardware.skinTemp != null || hardware.fanRpm != null) && <p className="mobile-home-hardware">{hardware.skinTemp != null ? tr("mobile.caseC", hardware.skinTemp) : ""}{hardware.skinTemp != null && hardware.fanRpm != null ? " · " : ""}{hardware.fanRpm != null ? tr("mobile.fanRpm", hardware.fanRpm) : ""}</p>}<div className="mobile-home-system-actions">{onTogglePower && power?.featureEnabled !== false && <button type="button" disabled={powerBusy || (!power?.sleeping && !power?.canSleep)} onClick={onTogglePower}>{powerBusy ? tr("common.working") : power?.sleeping ? tr("common.wakeUp") : tr("common.ecoSleep")}</button>}<button type="button" disabled={voice?.installed === false} onClick={() => onVoice(!voice?.listening)}>{voice?.listening ? tr("common.muteMic") : tr("common.enableMic")}</button></div></section>
+    {resources && <details className="mobile-home-extra" onToggle={(event) => setShowResources(event.currentTarget.open)}><summary>{widgets.resources ? tr("mobile.resourcesArchives") : tr("mobile.agentArchives")}{" "}<span>›</span></summary>{showResources && resources()}</details>}
+    <HomeComposer api={api} engines={engines} quotas={quotas} projects={projects} projectIcon={projectIcon} onLaunched={onLaunched} onOpenChange={setComposing} />
+  </div>;
+}

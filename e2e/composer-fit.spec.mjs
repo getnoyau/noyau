@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { waitForAnimations } from "./helpers/settle.mjs";
+import { shotPath } from "./helpers/shots.mjs";
 
-// Rangée d'actions du compositeur : aucun élément ne doit passer sous le bouton Envoyer ni sortir du cadre, à toute largeur.
+// Composer action row: no element may pass under the Envoyer button or leave the frame, at any width.
 const WIDTHS = [320, 375, 390, 768, 820, 1024, 1440];
 const THREADS = ["comfort", "wide", "full"];
 
@@ -20,11 +22,11 @@ async function setup(page, { width, thread = "comfort", status = "idle" }) {
   }, { status });
   await page.goto("/e2e/agent-conversation-themed.html");
   await page.evaluate((thread) => { document.documentElement.dataset.threadWidth = thread; }, thread);
-  await expect(page.locator(".agent-chat-send")).toBeVisible();
-  await page.waitForTimeout(300);
+  await expect(page.locator(".agent-chat-send, .agent-chat-stop-round").first()).toBeVisible();
+  await waitForAnimations(page);
 }
 
-// Renvoie les éléments visibles de la rangée qui chevauchent Envoyer ou dépassent du compositeur.
+// Returns the visible row elements that overlap Envoyer or overflow the composer.
 async function collisions(page) {
   return page.evaluate(() => {
     const row = document.querySelector(".agent-chat-actions");
@@ -38,7 +40,7 @@ async function collisions(page) {
       if (style.display === "contents" || style.visibility === "hidden") continue;
       const r = el.getBoundingClientRect();
       if (!r.width || !r.height) continue;
-      // Partie réellement visible (une étiquette tronquée par son parent ne compte que pour sa partie affichée).
+      // Really visible part (a label truncated by its parent counts only for its displayed part).
       let left = r.left, right = r.right;
       for (let p = el.parentElement; p && p !== row.parentElement; p = p.parentElement) {
         const ps = getComputedStyle(p);
@@ -66,20 +68,20 @@ for (const width of [390, 768]) test(`commandes visibles du compositeur accessib
 
 for (const width of WIDTHS) {
   for (const thread of width >= 768 ? THREADS : ["comfort"]) {
-    test(`rien sous Envoyer ni hors cadre à ${width}px (fil ${thread})`, async ({ page }) => {
+    test(`nothing under Envoyer or outside the frame at ${width}px (thread ${thread})`, async ({ page }) => {
       await setup(page, { width, thread });
       await expect(page.getByLabel("Message à l’agent")).toHaveAttribute("placeholder", /Lance les tests/, { timeout: 8000 });
       expect(await collisions(page)).toEqual([]);
-      if (width === 390 || width === 1024 || width === 1440) await page.locator(".agent-chat-bottom").screenshot({ path: `.data/captures/compositeur-${width}-${thread}-suggestion.png` });
-      // Avec un brouillon (bouton « Mettre en file » en plus) et en mode pilotage.
+      if (width === 390 || width === 1024 || width === 1440) await page.locator(".agent-chat-bottom").screenshot({ path: shotPath(`compositeur-${width}-${thread}-suggestion.png`) });
+      // With a draft (extra « Mettre en file » button) and in steering mode.
       await page.getByLabel("Message à l’agent").fill("Un message en cours d'écriture");
       expect(await collisions(page)).toEqual([]);
-      if (width === 390 || width === 1024 || width === 1440) await page.locator(".agent-chat-bottom").screenshot({ path: `.data/captures/compositeur-${width}-${thread}-brouillon.png` });
+      if (width === 390 || width === 1024 || width === 1440) await page.locator(".agent-chat-bottom").screenshot({ path: shotPath(`compositeur-${width}-${thread}-brouillon.png`) });
     });
   }
 }
 
-test("agent au travail, file d'attente non vide : rangée intacte", async ({ page }) => {
+test("working agent, non-empty queue: row intact", async ({ page }) => {
   for (const width of [375, 820, 1024]) {
     await setup(page, { width, status: "working" });
     const field = page.getByLabel("Message à l’agent");
@@ -90,7 +92,7 @@ test("agent au travail, file d'attente non vide : rangée intacte", async ({ pag
   }
 });
 
-test("le compositeur occupe toute la largeur de la colonne du fil", async ({ page }) => {
+test("the composer fills the full width of the thread column", async ({ page }) => {
   for (const [width, thread] of [[1440, "comfort"], [1440, "wide"], [1440, "full"], [1024, "comfort"], [390, "comfort"]]) {
     await setup(page, { width, thread });
     const gap = await page.evaluate(() => {
@@ -105,7 +107,7 @@ test("le compositeur occupe toute la largeur de la colonne du fil", async ({ pag
   }
 });
 
-test("bureau étroit : les outils repliés s'ouvrent dans « Plus d'outils »", async ({ page }) => {
+test("narrow desktop: folded tools open in « Plus d'outils »", async ({ page }) => {
   await setup(page, { width: 1024 });
   await page.getByLabel("Message à l’agent").fill("Brouillon");
   const more = page.getByRole("button", { name: "Plus d’outils" });
@@ -114,15 +116,15 @@ test("bureau étroit : les outils repliés s'ouvrent dans « Plus d'outils »", 
   const sheet = page.getByRole("dialog", { name: "Outils du message" });
   await expect(sheet).toBeVisible();
   await expect(sheet.getByRole("button", { name: "Confier à un nouvel agent" })).toBeVisible();
-  await page.waitForTimeout(250);
-  await page.screenshot({ path: ".data/captures/compositeur-1024-plus-outils.png" });
+  await waitForAnimations(page);
+  await page.screenshot({ path: shotPath("compositeur-1024-plus-outils.png") });
   await sheet.getByRole("button", { name: "Plan d'abord" }).click();
   await expect(sheet).toHaveCount(0);
   await more.click();
   await expect(page.getByRole("dialog", { name: "Outils du message" }).getByRole("button", { name: "Plan d'abord" })).toHaveAttribute("aria-pressed", "true");
 });
 
-test("largeur suffisante : tous les outils restent en ligne", async ({ page }) => {
+test("enough width: all tools stay inline", async ({ page }) => {
   // Every tool pinned to the bar; « Plus d’outils » stays as the entry to the full sheet.
   await page.addInitScript(() => localStorage.setItem("noyau:composer-tools-v2", JSON.stringify(Object.fromEntries(["dictate", "attach", "engine", "permissions", "task", "note", "mention", "pr", "stash", "markdown", "later", "plan", "delegate"].map((key) => [key, true])))));
   await setup(page, { width: 1440, thread: "full" });

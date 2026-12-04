@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { shotPath } from "./helpers/shots.mjs";
 
 test("iPhone welcome is centered inside safe margins and proposes both modes", async ({ page }) => {
   await page.setViewportSize({ width: 393, height: 852 }); await page.goto("/e2e/native-welcome.html");
@@ -51,7 +52,7 @@ for (const theme of ["dark", "light"]) test(`store first screen audit, ${theme},
     expect(await auditUi(page, { scope: ".native-welcome" })).toEqual([]);
     const card = await page.locator(".native-welcome__card").boundingBox(); expect(card.x).toBeGreaterThanOrEqual(16); expect(card.x + card.width).toBeLessThanOrEqual(width - 16);
     for (const box of await page.locator(".native-welcome__card button:visible, .native-welcome__card input:visible").evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().right))) expect(box).toBeLessThanOrEqual(card.x + card.width - 12);
-    if (process.env.WELCOME_SHOTS) await page.screenshot({ path: `${process.env.WELCOME_SHOTS}/welcome-${theme}-${width}.png` });
+    if (process.env.WELCOME_SHOTS) await page.screenshot({ path: shotPath(`welcome-${theme}-${width}.png`, process.env.WELCOME_SHOTS) });
   }
 });
 for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], [390, "light"]]) test(`Wi-Fi first: computers found on the Wi-Fi, same code on both sides, then Noyau opens (${width}px, ${theme})`, async ({ page }) => {
@@ -71,7 +72,7 @@ for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], 
   const serverCode = await page.evaluate(() => window.serverCode);
   await expect(code).toHaveText(`${serverCode.slice(0, 3)} ${serverCode.slice(3)}`);
   expect(await auditUi(page, { scope: ".native-welcome" })).toEqual([]);
-  if (process.env.WELCOME_SHOTS) await page.screenshot({ path: `${process.env.WELCOME_SHOTS}/wifi-pair-${theme}-${width}.png` });
+  if (process.env.WELCOME_SHOTS) await page.screenshot({ path: shotPath(`wifi-pair-${theme}-${width}.png`, process.env.WELCOME_SHOTS) });
   await page.evaluate(() => window.approve());
   await expect(page.getByRole("heading", { name: "Connexion demandée" })).toBeVisible();
   expect(await page.evaluate(() => [window.pinned, window.token])).toEqual([["https://192.168.1.8:4243", "q1w2e3r4t5y6u7i8o9p0a1s2d3f4g5h6j7k8l9z0x1c="], "device-token"]);
@@ -85,7 +86,7 @@ for (const [width, theme] of [[390, "noyau"], [390, "light"], [1280, "noyau"]]) 
   await expect(page.getByText("En attente de l'ordinateur…")).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
   expect(await auditUi(page, { scope: ".native-welcome" })).toEqual([]);
-  if (process.env.WELCOME_SHOTS) await page.screenshot({ path: `${process.env.WELCOME_SHOTS}/wifi-wait-${theme}-${width}.png` });
+  if (process.env.WELCOME_SHOTS) await page.screenshot({ path: shotPath(`wifi-wait-${theme}-${width}.png`, process.env.WELCOME_SHOTS) });
   // The phone checks the cheap ready endpoint while waiting, not the rate-limited start.
   await expect.poll(() => page.evaluate(() => window.pairingCalls.filter((path) => path === "/api/pairing/ready").length)).toBeGreaterThanOrEqual(2);
   expect(await page.evaluate(() => window.pairingCalls.filter((path) => path === "/api/pairing/start").length)).toBe(1);
@@ -116,15 +117,17 @@ for (const [width, theme] of [[390, "noyau"], [390, "light"], [1280, "noyau"]]) 
   const form = await page.locator(".native-welcome__advanced").boundingBox(); const wifiBox = await wifi.boundingBox();
   expect(title.y - (links.y + links.height)).toBeGreaterThanOrEqual(16);
   expect(form.y - (wifiBox.y + wifiBox.height)).toBeGreaterThanOrEqual(16);
+  // The connect button fades from disabled to the accent once the Wi-Fi check answers: audit its final colors.
+  await page.waitForFunction(() => !document.querySelector(".native-welcome__online")?.getAnimations().length);
   expect(await auditUi(page, { scope: ".native-welcome" })).toEqual([]);
-  if (process.env.WELCOME_SHOTS) await page.screenshot({ path: `${process.env.WELCOME_SHOTS}/options-${theme}-${width}.png`, fullPage: true });
+  if (process.env.WELCOME_SHOTS) await page.screenshot({ path: shotPath(`options-${theme}-${width}.png`, process.env.WELCOME_SHOTS), fullPage: true });
 });
 
 test("away from home, the offline screen offers Noyau Connect", async ({ page }) => {
   await page.setViewportSize({ width: 393, height: 852 }); await page.goto("/e2e/native-welcome.html?offline=1&home=1");
   const offer = page.getByRole("button", { name: /Hors de chez vous \? Essayez Noyau Connect/ });
   await expect(offer).toBeVisible();
-  await page.screenshot({ path: "test-results/native-welcome-home-offer.png" });
+  await page.screenshot({ path: shotPath("native-welcome-home-offer.png") });
   await offer.click();
   await expect(page.getByRole("heading", { name: "Trouver mon instance" })).toBeVisible();
   await page.goto("/e2e/native-welcome.html?offline=1");

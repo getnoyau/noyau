@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { seedStorage } from "./helpers/storage.mjs";
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
-test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr")); });
+test.beforeEach(async ({ page }) => {
+  await seedStorage(page);
+});
 
-test("partagés avec moi : grouper par type, ouvrir projet, liste et dossier de fichiers", async ({ page }) => {
+test("shared with me: group by type, open project, file list and folder", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/e2e/sharing.html");
   await expect(page.getByRole("tab", { name: /Avec moi/ })).toHaveAttribute("aria-selected", "true");
@@ -19,7 +22,7 @@ test("partagés avec moi : grouper par type, ouvrir projet, liste et dossier de 
   await expect(page.getByText("Fichiers de Atlas / Plans")).toHaveCount(0);
 });
 
-test("partagés par moi : retirer une personne en deux temps", async ({ page }) => {
+test("shared by me: remove a person in two steps", async ({ page }) => {
   await page.goto("/e2e/sharing.html");
   await page.getByRole("tab", { name: /Par moi/ }).click();
   await page.getByRole("button", { name: "Retirer Kim de Voyage" }).click();
@@ -33,7 +36,7 @@ test("partagés par moi : retirer une personne en deux temps", async ({ page }) 
   expect(calls).toEqual(["kim", "*"]);
 });
 
-test("dialogue de partage : personnes précises, droits, comptes désactivés exclus", async ({ page }) => {
+test("share dialog: specific people, rights, disabled accounts excluded", async ({ page }) => {
   await page.goto("/e2e/sharing.html");
   await page.locator("#open-dialog").click();
   const dialog = page.getByRole("dialog", { name: "Partager « Voyage »" });
@@ -53,7 +56,7 @@ test("dialogue de partage : personnes précises, droits, comptes désactivés ex
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
-test("téléphone : onglets pleine largeur, rien ne déborde", async ({ page }) => {
+test("phone: full-width tabs, nothing overflows", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/e2e/sharing.html?theme=light");
   await page.getByRole("tab", { name: /Par moi/ }).click();
@@ -65,7 +68,7 @@ test("téléphone : onglets pleine largeur, rien ne déborde", async ({ page }) 
   expect(box.width).toBeGreaterThan(380);
 });
 
-test("ne plus voir un partage reçu, en deux temps", async ({ page }) => {
+test("hide a received share, in two steps", async ({ page }) => {
   await page.goto("/e2e/sharing.html");
   const todo = page.getByRole("region", { name: "Listes Todo" });
   await todo.getByRole("button", { name: "Ne plus voir Courses" }).click();
@@ -79,7 +82,7 @@ test("ne plus voir un partage reçu, en deux temps", async ({ page }) => {
   expect(await page.evaluate(() => window.__calls.filter((call) => call.url === "/api/shares/leave").map((call) => call.body))).toEqual([{ kind: "todo-folder", key: "todo:sam/f1" }]);
 });
 
-test("lien de notification : ouvre directement l'élément partagé", async ({ page }) => {
+test("notification link: opens the shared item directly", async ({ page }) => {
   await page.goto("/e2e/sharing.html?share=" + encodeURIComponent("files:project-atlas/Plans"));
   await expect(page.getByText("Fichiers de Atlas / Plans")).toBeVisible();
   await expect(page).toHaveURL(/view=shared$/);
@@ -88,7 +91,7 @@ test("lien de notification : ouvre directement l'élément partagé", async ({ p
 });
 
 for (const width of [1440, 390]) {
-  test(`modifier un partage personnel et ses droits (${width}px)`, async ({ page }) => {
+  test(`edit a personal share and its rights (${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/e2e/sharing.html');
     await page.getByRole('tab', { name: /Par moi/ }).click();
@@ -99,7 +102,7 @@ for (const width of [1440, 390]) {
     await dialog.getByRole('checkbox', { name: 'Noa' }).check();
     await dialog.getByRole('radiogroup', { name: 'Droits de Kim' }).getByRole('radio', { name: 'Modification' }).click();
     await dialog.getByRole('checkbox', { name: 'Alex' }).count().then((n) => expect(n).toBe(0));
-    await page.screenshot({ path: `/tmp/noyau-partage-${width}.png`, fullPage: true });
+    await page.screenshot({ path: test.info().outputPath(`partage-${width}.png`), fullPage: true });
     await dialog.getByRole('button', { name: 'Enregistrer' }).click();
     await expect(section.getByRole('button', { name: 'Retirer Sam de Voyage' })).toHaveCount(0);
     await expect(section.getByRole('button', { name: 'Retirer Kim de Voyage' })).toBeVisible();
@@ -109,7 +112,7 @@ for (const width of [1440, 390]) {
 }
 
 
-test("créer un partage depuis la page personnelle", async ({ page }) => {
+test("create a share from the personal page", async ({ page }) => {
   await page.goto("/e2e/sharing.html");
   await page.getByRole("tab", { name: /Par moi/ }).click();
   await page.getByRole("button", { name: "Partager un élément" }).click();

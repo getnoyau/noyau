@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { conversationQuotaExhausted as exhausted } from '../src/conversation-quota.js';
+import { conversationQuotaExhausted as exhausted } from '../apps/web/src/conversation-quota.js';
 const session = { agentStatus: { state: 'idle' } };
 const messages = [{ direction: 'out', text: 'Usage limit reached', at: '2026-11-01T10:00:00Z' }];
 test('quota warning follows resets and newer successful quota readings', () => {
@@ -35,4 +35,14 @@ test('a fresh reading of the current account clears a stale limit banner', () =>
   assert.equal(exhausted({ session, messages:[], quota, paneQuotaExhausted:true, now }), false);
   assert.equal(exhausted({ session, messages:[], quota:{ ...quota, updatedAt:'2026-11-29T18:40:00Z' }, paneQuotaExhausted:true, now }), true);
   assert.equal(exhausted({ session, messages:[], quota:{ ...quota, sevenDay:{ remainingPercent:0 } }, paneQuotaExhausted:true, now }), true);
+  // Codex can report <= 5% remaining while already limited: must stay exhausted, never claim quota is available again.
+  assert.equal(exhausted({ session: { id:'c', assistant:'codex', agentStatus:{ state:'limited' } }, messages:[], quota:{ fiveHour:{ remainingPercent:5 }, sevenDay:{ remainingPercent:60 }, updatedAt:'2026-11-29T18:59:00Z' }, paneQuotaExhausted:true, now }), true);
+});
+
+test('a quota reading taken before the limit appeared does not claim the quota is back', () => {
+  const now = Date.parse('2026-12-04T10:00:10Z');
+  const quota = { fiveHour:{ remainingPercent:12 }, sevenDay:{ remainingPercent:70 }, updatedAt:'2026-12-04T09:59:00Z' };
+  const codex = { id:'c', assistant:'codex', agentStatus:{ state:'limited' } };
+  assert.equal(exhausted({ session: codex, messages:[], quota, paneQuotaExhausted:true, paneLimitedAt: Date.parse('2026-12-04T10:00:00Z'), now }), true);
+  assert.equal(exhausted({ session: codex, messages:[], quota:{ ...quota, updatedAt:'2026-12-04T10:00:05Z' }, paneQuotaExhausted:true, paneLimitedAt: Date.parse('2026-12-04T10:00:00Z'), now }), false);
 });

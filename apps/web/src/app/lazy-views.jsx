@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import React, { useEffect, useState } from "react";
+import { tr } from "../i18n.js";
+import { lazyView, reloadForStaleChunk, ViewLoadError } from "../view-skeleton.jsx";
+import { SettingsView } from "../views/settings-view-lazy.js";
+import { LazyViewLoading } from "./boot-screens.jsx";
+
+// xterm and the conversation view load when an agent opens, or at idle after the first paint.
+let LoadedTerminalView = null;
+let agentViewLoading = null;
+function loadAgentView() {
+  agentViewLoading ??= import("../views/terminal-view.jsx").then((module) => {
+    LoadedTerminalView = module.LoadedTerminalView;
+  }, (error) => { agentViewLoading = null; throw error; });
+  return agentViewLoading;
+}
+// Not before the agent list has arrived: on a slow link these 170 KB would delay it.
+export let markAgentListLoaded = () => {};
+const agentListLoaded = new Promise((resolve) => { markAgentListLoaded = resolve; });
+export function preloadAgentViewWhenIdle() {
+  const start = () => { loadAgentView().catch(() => {}).finally(() => { for (const load of [...OFFLINE_VIEW_LOADERS, loadSessionModals, SettingsView.preload]) load().catch(() => {}); }); };
+  const idle = () => { if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(start, { timeout: 8000 }); else setTimeout(start, 3000); };
+  Promise.race([agentListLoaded, new Promise((resolve) => setTimeout(resolve, 15_000))]).then(idle);
+}
+
+export const ProjectFiles = React.lazy(() => import("../project-files/project-files.jsx").then((module) => ({ default: module.ProjectFiles })));
+
+// Vues lourdes chargees a la demande: le bundle initial reste leger.
+export const NotesView = React.lazy(() => import("../notes.jsx").then((module) => ({ default: module.NotesView })));
+export const AdminPanel = React.lazy(() => import("../admin/admin-panel.jsx"));
+export const AgentMapView = React.lazy(() => import("../agent-map.jsx"));
+
+export const ShareDialog = React.lazy(() => import("../share-dialog.jsx"));
+export const SharedView = React.lazy(() => import("../shared-view.jsx"));
+export const SkillsManagerView = React.lazy(() => import("../skills-manager.jsx"));
+export const PlaybooksView = React.lazy(() => import("../playbooks-view.jsx"));
+export const SetupGuide = React.lazy(() => import("../setup-guide.jsx"));
+
+// Views that also work offline: fetched at idle so the service worker has them before the network drops.
+const loadTodosView = () => import("../views/todos-view.jsx");
+export const TodosView = lazyView(loadTodosView, "TodosView", "board");
+export const ProjectsView = lazyView(() => import("../views/projects-view.jsx"), "ProjectsView", "list");
+export const ProjectModal = lazyView(() => import("../views/project-modal.jsx"), "ProjectModal", null);
+const OFFLINE_VIEW_LOADERS = [loadTodosView, () => import("../notes.jsx")];
+// Session dialogs open on a click: fetched at idle so they show without a wait.
+const loadSessionModals = () => import("../views/session-modals.jsx");
+export const NewSessionModal = lazyView(loadSessionModals, "NewSessionModal", null);
+export const EditSessionModal = lazyView(loadSessionModals, "EditSessionModal", null);
+
+export function TerminalView(props) {
+  const [ready, setReady] = useState(() => Boolean(LoadedTerminalView));
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (ready || failed) return undefined;
+    let alive = true;
+    loadAgentView().then(() => { if (alive) setReady(true); }, (error) => { if (alive && !reloadForStaleChunk(error)) setFailed(true); });
+    return () => { alive = false; };
+  }, [ready, failed]);
+  if (failed) return <ViewLoadError title={tr("app.terminalCouldNotLoad")} onRetry={() => setFailed(false)} />;
+  return ready ? <LoadedTerminalView {...props} /> : <LazyViewLoading />;
+}

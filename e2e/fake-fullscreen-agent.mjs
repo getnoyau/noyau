@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Faux agent plein écran comme Claude Code : écran alternatif + suivi souris SGR, historique tenu par l'agent.
-// La molette (ESC[<64/65;x;yM) et Page préc./suiv. déplacent la fenêtre ; la position est affichée en bas.
+// Fake full-screen agent like Claude Code: alternate screen + SGR mouse tracking, history kept by the agent.
+// The wheel (ESC[<64/65;x;yM) and Page Up/Down move the window; the position is shown at the bottom.
 const lines = Array.from({ length: 300 }, (_, index) => `TUI ${String(index + 1).padStart(3, "0")} conversation de l'agent`);
 let offset = 0;
 const rows = () => Math.max(3, (process.stdout.rows || 24) - 1);

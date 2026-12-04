@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
-import SharedView from "../src/shared-view.jsx";
-import ShareDialog from "../src/share-dialog.jsx";
-import { applyAppearance } from "../src/appearance.js";
-import "../src/styles.css";
-import "../src/design/theme-neutral.css";
-import "../src/design/theme-light.css";
-import "../src/theme-castle.css";
-import "../src/design/themes.css";
-import "../src/design/tokens.css";
-import "../src/design/shell.css";
-import "../src/sharing.css";
+import SharedView from "../apps/web/src/shared-view.jsx";
+import ShareDialog from "../apps/web/src/share-dialog.jsx";
+import { applyAppearance } from "../apps/web/src/appearance.js";
+import "../apps/web/src/styles.css";
+import "../apps/web/src/design/theme-neutral.css";
+import "../apps/web/src/design/theme-light.css";
+import "../apps/web/src/theme-castle.css";
+import "../apps/web/src/design/themes.css";
+import "../apps/web/src/design/tokens.css";
+import "../apps/web/src/design/shell.css";
+import "../apps/web/src/sharing.css";
 
-// Données fictives : Alex regarde ce que Sam lui ouvre et ce qu'il ouvre à Sam, Kim et à tous.
+// Mock data: Alex looks at what Sam opens to him and what he opens to Sam, Kim and everyone.
 let withMe = [
   { kind: "project", key: "project-orbit", projectId: "project-orbit", folder: null, label: "Orbit", access: "write", ownerId: "sam", ownerName: "Sam" },
   { kind: "todo-folder", key: "todo:sam/f1", projectId: null, folder: "f1", label: "Courses", access: "write", ownerId: "sam", ownerName: "Sam" },

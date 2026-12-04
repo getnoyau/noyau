@@ -4,8 +4,8 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { delayMinutes, parseCalendarIterations, parseEnvironment, parseJournalRuns, parseTimerShow, planningConfig, slotFor } from "../server/module-planning.js";
-import { ModuleService } from "../server/module-service.js";
+import { delayMinutes, parseCalendarIterations, parseEnvironment, parseJournalRuns, parseTimerShow, planningConfig, slotFor } from "../apps/server/module-planning.js";
+import { ModuleService } from "../apps/server/module-service.js";
 
 class MemoryStore {
   constructor() { this.data = {}; }
@@ -112,7 +112,7 @@ test("environment override survives refresh, removal hides the proposal, plannin
       ["Post image", "2026-10-13T13:00:00.000Z", "next"],
     ]);
     assert.equal(planning.items[3].preview, "Short A");
-    assert.deepEqual(planning.unscheduled.map((item) => [item.label, item.reason, item.preview]), [["Digest", "timer non installé", "Édition 4"]]);
+    assert.deepEqual(planning.unscheduled.map((item) => [item.label, item.reason, item.preview]), [["Digest", "timer not installed", "Édition 4"]]);
     assert.ok(!calls.some(([, ...args]) => args.some((arg) => ["start", "restart", "try-restart"].includes(arg))));
 
     await service.remove("p1--social");
@@ -136,7 +136,7 @@ test("slotFor picks per-slot channels by Paris time, tolerating late runs", () =
 });
 
 test("writeBoost sets one occurrence, keeps other keys, purges old ones and refuses unreadable files", async () => {
-  const { writeBoost, readBoosts, nearTime, parisDate } = await import("../server/module-planning.js");
+  const { writeBoost, readBoosts, nearTime, parisDate } = await import("../apps/server/module-planning.js");
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-boost-"));
   const file = path.join(dir, "boosts.json");
   const now = new Date("2026-10-12T10:00:00Z");

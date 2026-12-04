@@ -1,0 +1,310 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Sandboxed iframe view host, postMessage bridge handlers, offline frame cache and package asset loader.
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { assetPath, withFrameImages } from "../../../../packages/shared/plugin-manifest.js";
+import { noyauConfirm } from "../dialog-host.jsx";
+import { LANGUAGE, tr } from "../i18n.js";
+import { saveBlob } from "../project-file-utils.js";
+import { sessionAuthHeaders } from "../session-token.js";
+import {
+  coreBridge, downloadContent, downloadName, navigationTarget, openTarget,
+  pluginRequestPath, reminderSet, shareMembers, shareRequest, shareTextRequest,
+} from "./bridge.js";
+
+const ShareDialog = React.lazy(() => import("../share-dialog.jsx"));
+
+const ASSET_CACHE = "plugin-assets";
+const ASSET_MEMORY_MAX = 64;
+const AVATAR_MAX_BYTES = 256 * 1024;
+const FRAME_CACHE = "plugin-frames";
+const FRAME_POLICY = "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; frame-ancestors 'self'; base-uri 'none'";
+
+// Design tokens passed to frame pages via noyau:context so plugins match Noyau's active theme.
+const THEME_TOKENS = [
+  "--ny-canvas", "--ny-surface", "--ny-surface-raised", "--ny-surface-hover", "--ny-surface-active", "--ny-sidebar",
+  "--ny-border", "--ny-border-subtle", "--ny-input-border", "--ny-text", "--ny-text-muted", "--ny-text-faint",
+  "--ny-accent", "--ny-accent-contrast", "--ny-accent-soft", "--ny-focus", "--ny-tint", "--ny-overlay", "--ny-shadow-pop",
+  "--ny-error-surface", "--ny-warning-surface", "--ny-info-surface", "--ny-state-error", "--ny-state-waiting", "--ny-state-working", "--ny-state-available",
+  "--ny-font-sans", "--ny-font-mono", "--ny-radius-sm", "--ny-radius-md", "--ny-radius", "--ny-radius-lg", "--ny-radius-xl", "--ny-radius-pill",
+  "--ny-space-1", "--ny-space-2", "--ny-space-3", "--ny-space-4", "--ny-space-5", "--ny-space-6", "--ny-space-8",
+  "--ny-text-2xs", "--ny-text-xs", "--ny-text-sm", "--ny-text-md", "--ny-text-lg", "--ny-text-xl", "--ny-text-2xl",
+  "--ny-weight-regular", "--ny-weight-medium", "--ny-weight-strong", "--ny-row-height", "--ny-touch-target", "--ny-duration", "--ny-ease",
+];
+
+const assetMemory = new Map();
+const assetKey = (pluginId, version, name) => `/plugin-asset/local/${pluginId}/${encodeURIComponent(version || "0")}/${name}`;
+export const clearAssetMemory = () => assetMemory.clear();
+
+const userGesture = () => typeof navigator === "undefined" || !navigator.userActivation || navigator.userActivation.isActive;
+
+function authHeaders(host) {
+  const headers = sessionAuthHeaders(undefined, host.native);
+  const profile = host.profileId?.();
+  if (profile) headers["x-noyau-profile"] = profile;
+  return headers;
+}
+
+export function frameContext({ host, offlineStore } = {}) {
+  const root = typeof document !== "undefined" ? document.documentElement : null;
+  const style = root ? getComputedStyle(root) : null;
+  const tokens = style ? Object.fromEntries(THEME_TOKENS.map((name) => [name, style.getPropertyValue(name).trim()]).filter(([, value]) => value)) : {};
+  const status = offlineStore?.status?.() || { online: true };
+  return {
+    theme: root?.dataset.theme === "light" ? "light" : "dark",
+    language: LANGUAGE,
+    tokens,
+    profileId: host?.profileId?.() || null,
+    online: status.online !== false,
+    native: host?.native === true,
+  };
+}
+
+async function offlineBridge(offlineStore, pluginId, data) {
+  if (!offlineStore) throw new Error(tr("plugins.offlineStorageUnavailable"));
+  const op = String(data.op || "");
+  if (op === "status") {
+    const status = offlineStore.status();
+    return { state: status.state, online: status.online, pending: status.pending, conflicts: status.conflicts };
+  }
+  const name = String(data.collection || "");
+  if (!/^[a-z][a-z0-9-]{0,39}$/.test(name)) throw new Error(tr("plugins.invalidCollection"));
+  const collection = offlineStore.pluginCollection(pluginId, name);
+  const id = data.recordId === undefined ? undefined : String(data.recordId).slice(0, 120);
+  if (op === "list") return collection.list();
+  if (op === "get") return collection.get(id);
+  if (op === "put") { if (!id) throw new Error(tr("plugins.missingIdentifier")); return collection.put(id, data.data ?? null); }
+  if (op === "delete") { if (!id) throw new Error(tr("plugins.missingIdentifier")); return collection.remove(id); }
+  if (op === "pull") return collection.pull();
+  throw new Error(tr("plugins.unknownOfflineOperation"));
+}
+
+async function downloadPluginFile(host, routePath, filename) {
+  const response = await fetch(routePath, { credentials: "include", headers: authHeaders(host) });
+  if (!response.ok) throw new Error(tr("common.downloadFailed", response.status));
+  await saveBlob(await response.blob(), filename);
+  return true;
+}
+
+// Loads a package image as a Blob (frames lack network access) using a bounded memory cache + CacheStorage.
+export async function pluginAsset(host, pluginId, version, value) {
+  const name = assetPath(value);
+  if (!name) throw new Error(tr("plugins.invalidImage"));
+  const key = assetKey(pluginId, version, name);
+  if (assetMemory.has(key)) return assetMemory.get(key);
+  const cache = typeof caches !== "undefined" ? await caches.open(ASSET_CACHE).catch(() => null) : null;
+  let response = await cache?.match(key).catch(() => null);
+  if (!response) {
+    const fetched = await fetch(`/api/plugins/${encodeURIComponent(pluginId)}/assets/${name}`, { credentials: "include", headers: authHeaders(host) });
+    if (!fetched.ok) throw Object.assign(new Error(tr("plugins.imageUnavailable", fetched.status)), { status: fetched.status });
+    response = fetched;
+    if (cache) {
+      for (const old of await cache.keys()) {
+        const pathname = new URL(old.url).pathname;
+        if (pathname.startsWith(`/plugin-asset/local/${pluginId}/`) && pathname.endsWith(`/${name}`) && pathname !== key) {
+          await cache.delete(old);
+        }
+      }
+      await cache.put(key, response.clone()).catch(() => {});
+    }
+  }
+  const blob = await response.blob();
+  if (assetMemory.size >= ASSET_MEMORY_MAX) assetMemory.delete(assetMemory.keys().next().value);
+  assetMemory.set(key, blob);
+  return blob;
+}
+
+async function memberCards(api, host, sharing) {
+  const reply = await api("/api/profiles").catch(() => null);
+  const members = shareMembers(sharing, reply?.profiles || [], host.profileId?.() || reply?.activeProfileId || null);
+  return Promise.all(members.map(async ({ name, avatarUrl }) => {
+    let avatar = null;
+    if (avatarUrl) {
+      const response = await fetch(avatarUrl, { credentials: "include", headers: authHeaders(host) }).catch(() => null);
+      const blob = response?.ok ? await response.blob().catch(() => null) : null;
+      avatar = blob && blob.size <= AVATAR_MAX_BYTES && blob.type.startsWith("image/") ? new Blob([blob], { type: blob.type }) : null;
+    }
+    return { name, avatar };
+  }));
+}
+
+// Resolves frame HTML source: srcdoc in native app, service worker cache on web (offline-ready), else signed link.
+async function frameSource(api, host, pluginId, viewId, permissions = []) {
+  const doc = await api(`/api/plugins/${encodeURIComponent(pluginId)}/frame/${encodeURIComponent(viewId)}/document`)
+    .catch((error) => { if (host.native || (typeof navigator !== "undefined" && navigator.serviceWorker?.controller)) throw error; return null; });
+  if (doc?.html && host.native) return { srcdoc: doc.html };
+  if (doc?.html && typeof caches !== "undefined" && typeof navigator !== "undefined" && navigator.serviceWorker?.controller) {
+    const prefix = `/plugin-frame/local/${pluginId}/${viewId}/`;
+    const cache = await caches.open(FRAME_CACHE);
+    for (const old of await cache.keys()) if (new URL(old.url).pathname.startsWith(prefix)) await cache.delete(old);
+    const url = `${prefix}${doc.hash || "page"}`;
+    await cache.put(url, new Response(doc.html, {
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Content-Security-Policy": withFrameImages(FRAME_POLICY, permissions),
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store",
+      },
+    }));
+    // Omit sandbox attribute here because the service worker will not intercept sandboxed navigations; CSP enforces sandbox.
+    return { src: url, sandboxedByPolicy: true };
+  }
+  const reply = await api(`/api/plugins/${encodeURIComponent(pluginId)}/frame/${encodeURIComponent(viewId)}`);
+  return { src: reply.url };
+}
+
+export async function prefetchPluginOffline(api, host, plugins) {
+  if (!api) return;
+  for (const plugin of plugins) {
+    const offline = plugin.offline;
+    if (!offline || plugin.kind === "bundled") continue;
+    for (const view of plugin.views || []) {
+      if (view.kind === "frame" && offline.views?.includes(view.id)) {
+        await api(`/api/plugins/${encodeURIComponent(plugin.id)}/frame/${encodeURIComponent(view.id)}/document`).catch(() => {});
+      }
+    }
+    for (const route of offline.routes || []) await api(`/api/plugins/${encodeURIComponent(plugin.id)}/routes${route}`).catch(() => {});
+    if (offline.views?.length) {
+      const list = await api(`/api/plugins/${encodeURIComponent(plugin.id)}/assets`).catch(() => null);
+      for (const asset of list?.assets || []) await pluginAsset(host, plugin.id, plugin.version, asset.path).catch(() => {});
+    }
+  }
+}
+
+export function PluginFrame({ plugin, viewId, title, api, onView, host, offlineStore, pluginCache }) {
+  const pluginId = plugin.id;
+  const [source, setSource] = useState(null);
+  const [error, setError] = useState("");
+  const [sharing, setSharing] = useState(null);
+  const frame = useRef(null);
+
+  useEffect(() => {
+    let alive = true;
+    setSource(null);
+    setError("");
+    frameSource(api, host, pluginId, viewId, plugin.permissions || [])
+      .then((next) => { if (alive) setSource(next); }, (failure) => { if (alive) setError(failure.message); });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- compare permissions by value so re-renders do not reload the iframe
+  }, [api, host, pluginId, viewId, plugin.version, (plugin.permissions || []).join(" ")]);
+
+  const post = useCallback((message) => { frame.current?.contentWindow?.postMessage(message, "*"); }, []);
+
+  useEffect(() => {
+    const push = () => post({ type: "noyau:context", context: frameContext({ host, offlineStore }) });
+    const observer = typeof MutationObserver !== "undefined" ? new MutationObserver(push) : null;
+    observer?.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-density", "data-font", "lang", "style"] });
+    const synced = (event) => post({ type: "noyau:synced", collections: event.detail?.collections || [] });
+    window.addEventListener("online", push);
+    window.addEventListener("offline", push);
+    window.addEventListener("noyau:offline-synced", synced);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("online", push);
+      window.removeEventListener("offline", push);
+      window.removeEventListener("noyau:offline-synced", synced);
+    };
+  }, [host, offlineStore, post]);
+
+  useEffect(() => {
+    const onMessage = async (event) => {
+      const data = event.data;
+      if (!frame.current || event.source !== frame.current.contentWindow || typeof data?.type !== "string" || !data.type.startsWith("noyau:")) return;
+      if (data.type === "noyau:result" || data.type === "noyau:synced") return;
+      const reply = { type: "noyau:result", id: data.id };
+      try {
+        if (data.type === "noyau:context") reply.result = frameContext({ host, offlineStore });
+        else if (data.type === "noyau:offline") reply.result = await offlineBridge(offlineStore, pluginId, data);
+        else if (data.type === "noyau:core") reply.result = await coreBridge(plugin, data, api, tr);
+        else if (data.type === "noyau:request") {
+          const { path, method } = pluginRequestPath(pluginId, data, tr);
+          reply.result = await api(path, { method, ...(method === "GET" ? {} : { body: JSON.stringify(data.body ?? null) }) });
+        } else if (data.type === "noyau:download") {
+          if (data.content !== undefined) {
+            const file = downloadContent(pluginId, data, tr);
+            await saveBlob(file.blob, file.filename);
+            reply.result = true;
+          } else {
+            const { path } = pluginRequestPath(pluginId, { path: data.path }, tr);
+            reply.result = await downloadPluginFile(host, path, downloadName(data.filename, pluginId));
+          }
+        } else if (data.type === "noyau:open") {
+          const target = openTarget(plugin, data, tr);
+          if (!userGesture()) throw new Error(tr("plugins.openingRefusedUserGestureExpected"));
+          if (target.confirm && !(await noyauConfirm(tr("plugins.wantsOpenPage", plugin.name || pluginId, target.host), { title: tr("plugins.open", target.host), confirmLabel: tr("common.open") }))) {
+            reply.result = { opened: false };
+          } else {
+            await host.openUrl(target.url);
+            reply.result = { opened: true };
+          }
+        } else if (data.type === "noyau:shareText") {
+          const share = shareTextRequest(plugin, data, tr);
+          if (!userGesture()) throw new Error(tr("plugins.sharingRefusedUserGestureExpected"));
+          reply.result = await host.shareText(share);
+        } else if (data.type === "noyau:reminders") {
+          const reminders = reminderSet(plugin, data, Date.now(), tr);
+          const profile = host.profileId?.();
+          reply.result = profile ? await host.setReminders(pluginId, profile, reminders, { requestPermission: data.ask !== false }) : { native: false };
+        } else if (data.type === "noyau:cache") {
+          if (!plugin.permissions?.includes("storage:device")) throw new Error(tr("plugins.permissionNotGranted", "storage:device"));
+          const cache = pluginCache();
+          if (!cache) throw new Error(tr("plugins.cacheUnavailableDevice"));
+          reply.result = await cache.call(pluginId, host.profileId?.(), data, tr);
+        } else if (data.type === "noyau:asset") {
+          reply.result = await pluginAsset(host, pluginId, plugin.version, data.path);
+        } else if (data.type === "noyau:navigate") {
+          onView?.(navigationTarget(pluginId, data, tr));
+          reply.result = true;
+        } else if (data.type === "noyau:share") {
+          const ask = shareRequest(plugin, data, tr);
+          const chosen = await new Promise((resolve) => setSharing({ ...ask, resolve }));
+          reply.result = data.members === true ? { sharing: chosen, members: chosen ? await memberCards(api, host, chosen) : [] } : chosen;
+        } else if (data.type === "noyau:action") {
+          const action = String(data.action || "");
+          if (!/^[a-zA-Z][a-zA-Z0-9_-]{0,47}$/.test(action)) throw new Error(tr("plugins.invalidAction"));
+          const response = await api(`/api/plugins/${encodeURIComponent(pluginId)}/actions/${encodeURIComponent(action)}`, { method: "POST", body: JSON.stringify({ payload: data.payload ?? null }) });
+          reply.result = response.result;
+          if (response.offlineQueued) reply.queued = true;
+        } else {
+          throw new Error(tr("plugins.unknownMessage"));
+        }
+      } catch (failure) {
+        reply.error = failure.message;
+        if (failure.status) reply.status = failure.status;
+        if (failure.retryAfter > 0) reply.retryAfter = Math.ceil(failure.retryAfter);
+      }
+      // Opaque sandboxed origin requires "*" targetOrigin; event.source limits delivery to this iframe.
+      event.source.postMessage(reply, "*");
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [api, host, offlineStore, onView, plugin, pluginCache, pluginId]);
+
+  if (error) return <p className="nyplug-notice tone-danger" role="alert">{error}</p>;
+  if (!source) return <p className="nyplug-text tone-muted">{tr("common.loading")}</p>;
+  const closeShare = (value) => { sharing?.resolve(value); setSharing(null); };
+  return <>
+    <iframe
+      ref={frame}
+      className="nyplug-frame"
+      title={title}
+      referrerPolicy="no-referrer"
+      data-plugin-frame={pluginId}
+      {...(source.srcdoc !== undefined ? { srcDoc: source.srcdoc } : { src: source.src })}
+      {...(source.sandboxedByPolicy ? {} : { sandbox: "allow-scripts allow-forms" })}
+      onLoad={() => post({ type: "noyau:context", context: frameContext({ host, offlineStore }) })}
+    />
+    {sharing && (
+      <React.Suspense fallback={null}>
+        <ShareDialog
+          api={api}
+          title={sharing.title}
+          kindLabel={sharing.kindLabel}
+          sharing={sharing.sharing}
+          ownerId={host.profileId?.() || null}
+          onSave={async (value) => closeShare(value)}
+          onClose={() => closeShare(null)}
+        />
+      </React.Suspense>
+    )}
+  </>;
+}

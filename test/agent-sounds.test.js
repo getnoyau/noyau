@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ALERT_TONES, collectAgentAlerts, createAlertMemory, pickAlertSound, setSoundKindEnabled, soundKindEnabled, soundMuted, setSoundMuted } from "../src/agent-sounds.js";
+import { ALERT_TONES, collectAgentAlerts, createAlertMemory, pickAlertSound, setSoundKindEnabled, soundKindEnabled, soundMuted, setSoundMuted } from "../apps/web/src/agent-sounds.js";
 
 const memoryStorage = () => { const data = new Map(); return { getItem: (key) => data.has(key) ? data.get(key) : null, setItem: (key, value) => data.set(key, String(value)) }; };
 const session = (id, state) => ({ id, agentStatus: { state } });

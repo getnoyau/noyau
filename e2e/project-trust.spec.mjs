@@ -6,8 +6,10 @@ import path from "node:path";
 import { test, expect } from "@playwright/test";
 import { startIsolatedNoyau } from "./isolated-noyau.mjs";
 import { auditUi } from "./ui-audit.mjs";
+import { shotPath } from "./helpers/shots.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
 
-const SHOTS = ".data/e2e-results";
 let noyau;
 test.describe.configure({ mode: "serial", timeout: 180_000 });
 test.beforeAll(async () => { test.setTimeout(120_000); noyau = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nexec cat\n" }); });
@@ -16,11 +18,11 @@ test.afterAll(async () => { await noyau?.stop(); });
 async function context(browser, width, theme) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width, height: width < 760 ? 844 : 860 }, hasTouch: width < 760, colorScheme: theme });
   await noyau.login(ctx);
-  await ctx.addInitScript((value) => localStorage.setItem("noyau:theme", value), theme === "light" ? "light" : "noyau");
+  await seedStorage(ctx, { lang: null, theme: theme === "light" ? "light" : "noyau" });
   return ctx;
 }
 
-for (const width of [1280, 390]) for (const theme of ["dark", "light"]) test(`projet de confiance ${width} ${theme}`, async ({ browser }) => {
+for (const width of [1280, 390]) for (const theme of ["dark", "light"]) test(`trusted project ${width} ${theme}`, async ({ browser }) => {
   const ctx = await context(browser, width, theme);
   const name = `Isolé ${width} ${theme}`;
   const folder = path.join(noyau.directory, `trust-${width}-${theme}`);
@@ -45,8 +47,8 @@ for (const width of [1280, 390]) for (const theme of ["dark", "light"]) test(`pr
   await expect(toggle).not.toBeChecked();
   await expect(modal.locator(".project-trust-row small")).toContainText(/isolés|sans isolation/);
   await toggle.scrollIntoViewIfNeeded();
-  await page.waitForTimeout(300);
-  await page.screenshot({ path: `${SHOTS}/project-trust-${width}-${theme}.png` });
+  await waitForAnimations(page);
+  await page.screenshot({ path: shotPath(`project-trust-${width}-${theme}.png`) });
   const touchMin = width < 760 ? 40 : 36;
   const before = await auditUi(page, { scope: ".project-modal", touchMin });
   await toggle.click();
@@ -60,8 +62,8 @@ for (const width of [1280, 390]) for (const theme of ["dark", "light"]) test(`pr
   await expect(card).toBeVisible({ timeout: 30_000 });
   await expect(card.locator(".nyadm-badge")).toBeVisible();
   await card.scrollIntoViewIfNeeded();
-  await page.waitForTimeout(300);
-  await page.screenshot({ path: `${SHOTS}/command-sandbox-card-${width}-${theme}.png` });
+  await waitForAnimations(page);
+  await page.screenshot({ path: shotPath(`command-sandbox-card-${width}-${theme}.png`) });
   expect(await auditUi(page, { scope: ".command-sandbox-card", touchMin })).toEqual([]);
   await ctx.close();
 });

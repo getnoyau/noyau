@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { EngineAccountsSettings, EngineAccountPicker } from "../src/engine-accounts.jsx";
-import { applyAppearance } from "../src/appearance.js";
-import "../src/styles.css";
-import "../src/design/theme-neutral.css";
-import "../src/design/theme-light.css";
-import "../src/design/themes.css";
-import "../src/design/tokens.css";
-import "../src/design/shell.css";
+import { EngineAccountsSettings, EngineAccountPicker } from "../apps/web/src/engine-accounts.jsx";
+import { applyAppearance } from "../apps/web/src/appearance.js";
+import "../apps/web/src/styles.css";
+import "../apps/web/src/design/theme-neutral.css";
+import "../apps/web/src/design/theme-light.css";
+import "../apps/web/src/design/themes.css";
+import "../apps/web/src/design/tokens.css";
+import "../apps/web/src/design/shell.css";
 
 const google = [["free", "Gratuit"], ["google_ai_pro", "Google AI Pro"], ["google_ai_ultra", "Google AI Ultra"], ["code_assist_standard", "Workspace / Code Assist Standard"], ["enterprise", "Enterprise"]].map(([id, label]) => ({ id, label }));
 const engines = [

@@ -1,0 +1,252 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { startSessionUpdates } from "../../session-updates.js";
+import { setAssigneeProfiles } from "../../assignees.jsx";
+import { clearNativeLiveWidget, syncNativeLiveWidget } from "../../native-live-widget.js";
+import { shareStructure } from "../../structural-share.js";
+import { createConversationDraftStore } from "../../conversation-drafts.js";
+import { desktopAgentAlert, desktopBadge } from "../../desktop-bridge.js";
+import { isNative, nativeServer, nativeSocketUrl, openAppSocket, scheduleNativeAgentAlert } from "../../native-mobile.js";
+import { collectAgentAlerts, createAlertMemory, pickAlertSound, playAlertSound, soundKindEnabled } from "../../agent-sounds.js";
+import { sameSnapshotScope } from "../../offline-snapshots.js";
+import { flushLegacyGroceries } from "../../offline/legacy-groceries.js";
+import { api, apiOnline } from "../api.js";
+import { takeBootSessions } from "../boot-sessions.js";
+import { markAgentListLoaded } from "../lazy-views.jsx";
+import { PROFILE_KEY, activeProfileId, deviceId } from "../profile.js";
+import { preloadProjectImage } from "../project-icons.jsx";
+import { applyInstallIdentity, applyTheme } from "../theme.js";
+import { cachedView, storeView } from "../view-cache.js";
+
+const PRESENCE_PING_MS = 30_000;
+
+function readInitialProfiles() {
+  const saved = cachedView("profiles");
+  if (Array.isArray(saved)) setAssigneeProfiles(saved);
+  return saved || [];
+}
+
+function readLastAgentId(profileId) {
+  try { return sessionStorage.getItem(`noyau:last-agent:${profileId}`) || ""; } catch { return ""; }
+}
+
+// Holds sessions, projects, modules, quotas and profiles, and keeps them in sync with the server.
+export function useAppData({ auth, setAuth, offlineMode, profileId, setProfileId, activeId, setSelectedProjectId }) {
+  const [sessions, setSessions] = useState(() => cachedView("sessions") || []);
+  const [projects, setProjects] = useState(() => cachedView("projects") || []);
+  const [modules, setModules] = useState(() => cachedView("modules") || []);
+  const [moduleProposals, setModuleProposals] = useState([]);
+  const [quotas, setQuotas] = useState(() => cachedView("quotas") || { codex: null, claude: null });
+  const [assistants, setAssistants] = useState(() => cachedView("assistants"));
+  // Show the last known profile name immediately instead of "Local session" while loading.
+  const [profiles, setProfiles] = useState(readInitialProfiles);
+  const [lastAgentId, setLastAgentId] = useState(() => readLastAgentId(activeProfileId()));
+
+  const agentStatesRef = useRef(new Map());
+  const alertMemoryRef = useRef(createAlertMemory());
+
+  // First profile learned late (fresh browser, slow server): not a profile switch, keep the open agent.
+  // After a sign-out, reset as usual.
+  const profileSeenRef = useRef({ previous: undefined, hadProfile: false });
+  useEffect(() => {
+    const seen = profileSeenRef.current;
+    const isFirstDiscovery = seen.previous === "" && profileId && !seen.hadProfile;
+    seen.previous = profileId;
+    if (profileId) seen.hadProfile = true;
+    if (isFirstDiscovery) return;
+    setLastAgentId(readLastAgentId(profileId));
+    setSelectedProjectId(null);
+    setProjects(cachedView("projects") || []);
+    setSessions(cachedView("sessions") || []);
+    setQuotas(cachedView("quotas") || { codex: null, claude: null });
+    setModules(cachedView("modules") || []);
+  }, [profileId]);
+
+  useEffect(() => {
+    if (!activeId || !profileId) return;
+    setLastAgentId(activeId);
+    try { sessionStorage.setItem(`noyau:last-agent:${profileId}`, activeId); } catch {}
+  }, [activeId, profileId]);
+
+  const draftServer = isNative ? nativeServer() : location.origin;
+  const conversationDrafts = useMemo(
+    () => createConversationDraftStore({ storage: localStorage, server: draftServer, profile: profileId }),
+    [profileId, draftServer],
+  );
+
+  const refresh = useCallback(async () => {
+    const expectedProfile = activeProfileId();
+    try {
+      const early = takeBootSessions();
+      const [
+        { sessions: nextSessions, quotas: nextQuotas, assistants: rawAssistants, disabledEngines, disabledSubscriptions },
+        { projects: nextProjects },
+        nextModules,
+      ] = await Promise.all([
+        early ? early.then((value) => value || api("/api/sessions")) : api("/api/sessions"),
+        api("/api/projects"),
+        api("/api/modules"),
+      ]);
+      // Request started before the profile was known: it belongs to the open session, keep it.
+      if (expectedProfile && expectedProfile !== activeProfileId()) return;
+      // Waiting and done each have their own sound; one chime per poll, no repeat when a state flickers.
+      const now = Date.now();
+      const { kind: soundKind, notify } = pickAlertSound(
+        collectAgentAlerts(nextSessions, agentStatesRef.current, now),
+        alertMemoryRef.current,
+        now,
+        { enabled: soundKindEnabled },
+      );
+      if (soundKind) playAlertSound(soundKind);
+      for (const { session, kind } of notify) {
+        const projectName = session.project?.name || nextProjects.find((project) => project.id === session.projectId)?.name;
+        desktopAgentAlert(kind, session, projectName);
+        if (kind === "done" && isNative) {
+          scheduleNativeAgentAlert(activeProfileId(), session.id, "done", session.name, projectName).catch(() => {});
+        }
+      }
+      // adminDisabled: engines turned off in Administration > Engines, hidden from pickers.
+      const nextAssistants = rawAssistants
+        ? {
+          ...rawAssistants,
+          adminDisabled: Array.isArray(disabledEngines) ? disabledEngines : [],
+          disabledSubscriptions: Array.isArray(disabledSubscriptions) ? disabledSubscriptions : [],
+        }
+        : null;
+      // Unchanged sessions keep their object: with 500 agents most rows stay as they were between two polls.
+      setSessions((current) => shareStructure(current, nextSessions));
+      desktopBadge(nextSessions);
+      setAssistants((current) => shareStructure(current, nextAssistants || null));
+      setQuotas((current) => shareStructure(current, nextQuotas || { codex: null, claude: null }));
+      setProjects((current) => shareStructure(current, nextProjects));
+      storeView("projects", nextProjects);
+      storeView("sessions", nextSessions);
+      storeView("quotas", nextQuotas || null);
+      storeView("assistants", nextAssistants || null);
+      storeView("modules", nextModules.modules || []);
+      if (isNative) {
+        for (const project of nextProjects || []) { if (project?.logoUrl) preloadProjectImage(project.logoUrl); }
+        for (const session of nextSessions || []) { if (session?.logoUrl) preloadProjectImage(session.logoUrl); }
+      }
+      setModules((current) => shareStructure(current, nextModules.modules || []));
+      setModuleProposals((current) => shareStructure(current, nextModules.proposals || []));
+      markAgentListLoaded();
+    } catch (error) {
+      // The server answered: a refused session means signing in again, not the offline home (edits queued offline are kept).
+      if (/autorisé|401/i.test(error.message)) setAuth(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    window.addEventListener("noyau:claude-accounts-changed", refresh);
+    return () => window.removeEventListener("noyau:claude-accounts-changed", refresh);
+  }, [refresh]);
+
+  const refreshQuotas = useCallback(async () => {
+    const result = await api(`/api/quotas/refresh?refresh=${Date.now()}`, { method: "POST", cache: "no-store" });
+    if (result?.quotas) setQuotas(result.quotas);
+    return result;
+  }, []);
+
+  // The active profile drives the theme and data isolation: align it as soon as the session opens.
+  const refreshProfiles = useCallback(async () => {
+    const { profiles: list, activeProfileId: current } = await api("/api/profiles");
+    setAssigneeProfiles(list);
+    setProfiles(list);
+    if (Array.isArray(list)) storeView("profiles", list);
+    setProfileId(current);
+    try { localStorage.setItem(PROFILE_KEY, current); } catch { /* optional storage */ }
+    const activeProfile = list.find((item) => item.id === current);
+    applyTheme(activeProfile?.theme || "noyau", activeProfile?.appearance);
+    applyInstallIdentity(activeProfile);
+    return list;
+  }, []);
+
+  useEffect(() => {
+    if (!auth) return;
+    refreshProfiles().catch(() => { /* profiles unavailable: keep current theme */ });
+  }, [auth, refreshProfiles]);
+
+  // While this screen is in the foreground, alerts belong to this device.
+  useEffect(() => {
+    if (!auth) return undefined;
+    const sendPresence = (visible) => api("/api/presence", {
+      method: "POST",
+      quiet: true,
+      body: JSON.stringify({ sessionId: activeId, deviceId: deviceId(), visible }),
+    }).catch(() => {});
+    const ping = () => sendPresence(document.visibilityState === "visible");
+    const onNativeState = (event) => sendPresence(event.detail?.isActive === true);
+    ping();
+    const timer = setInterval(ping, PRESENCE_PING_MS);
+    document.addEventListener("visibilitychange", ping);
+    window.addEventListener("noyau:app-state", onNativeState);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", ping);
+      window.removeEventListener("noyau:app-state", onNativeState);
+    };
+  }, [auth, activeId]);
+
+  useEffect(() => {
+    if (!auth || offlineMode) return undefined;
+    return startSessionUpdates({
+      refresh,
+      open: async () => openAppSocket(await nativeSocketUrl("/ws/session-changes", new URLSearchParams({ profile: activeProfileId() || "" }).toString())),
+    });
+  }, [auth, refresh, offlineMode, profileId]);
+
+  // Warm the last authenticated profile's offline snapshots even if its tabs were
+  // never opened. Never write a late response into another profile/server scope.
+  useEffect(() => {
+    if (!isNative || !auth || offlineMode || !profileId) return undefined;
+    const expected = { profile: activeProfileId(), server: nativeServer() };
+    let isDisposed = false;
+    if (!expected.profile) return undefined;
+    const save = (key, value) => {
+      if (!isDisposed && sameSnapshotScope(expected, { profile: activeProfileId(), server: nativeServer() }) && value) {
+        storeView(key, value);
+      }
+    };
+    api("/api/todos").then((value) => save("todos", value)).catch(() => {});
+    return () => { isDisposed = true; };
+  }, [auth, offlineMode, profileId]);
+
+  // Groceries edits left unsent by the former built-in page go to the Groceries plugin once the server answers.
+  useEffect(() => {
+    if (!auth || offlineMode || !profileId) return;
+    const send = (body) => apiOnline("/api/groceries/sync", { method: "POST", body: JSON.stringify(body) })
+      .then((result) => ({ status: 200, body: result }), (error) => {
+        if (!error.status) throw error;
+        return { status: error.status, body: error.body };
+      });
+    flushLegacyGroceries({ storageId: `${nativeServer() || "unpaired"}:${profileId}`, send })
+      .catch(() => { /* retried on the next connection */ });
+  }, [auth, offlineMode, profileId]);
+
+  return {
+    sessions,
+    setSessions,
+    projects,
+    setProjects,
+    modules,
+    moduleProposals,
+    quotas,
+    assistants,
+    profiles,
+    lastAgentId,
+    conversationDrafts,
+    refresh,
+    refreshQuotas,
+    refreshProfiles,
+  };
+}
+
+// Keeps the iOS Live Activity / home widget aligned with the ordered sessions, quotas and tasks.
+export function useNativeLiveWidgetSync({ auth, offlineMode, orderedSessions, quotas, projects }) {
+  useEffect(() => {
+    if (!auth || offlineMode) return;
+    void syncNativeLiveWidget({ sessions: orderedSessions, quotas, projects, loadTodos: () => api("/api/todos") });
+  }, [auth, offlineMode, orderedSessions, quotas, projects]);
+  useEffect(() => { if (auth === false) void clearNativeLiveWidget(); }, [auth]);
+}

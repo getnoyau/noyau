@@ -1,0 +1,46 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Réglages > Comptes et moteurs : bascule automatique et abonnements. */
+.nysub-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ny-space-2, 8px); margin: var(--ny-space-3, 12px) 0; }
+/* grid-column et margin : annule la règle téléphone .settings-list article button (styles.css). */
+.settings-list .nysub .nysub-mode, .nysub-mode { display: grid; grid-column: auto; margin: 0; align-content: start; gap: 4px; width: 100%; height: auto; min-height: 0; padding: var(--ny-space-3, 12px); border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: var(--ny-radius-lg, 10px); background: var(--ny-surface, transparent); color: var(--ny-text, inherit); font: inherit; text-align: left; cursor: pointer; }
+.nysub-mode b { font-size: var(--ny-text-md, 14px); font-weight: var(--ny-weight-medium, 500); line-height: 1.3; }
+.nysub-mode small { color: var(--ny-text-muted); font-size: var(--ny-text-xs, 12px); line-height: 1.35; }
+.nysub-mode:not(:disabled):hover { border-color: var(--ny-border-strong, var(--ny-accent)); }
+.nysub-mode.on { border-color: var(--ny-accent); box-shadow: inset 0 0 0 1px var(--ny-accent); }
+.nysub-mode:focus-visible { outline: 2px solid var(--ny-focus, var(--ny-accent)); outline-offset: 1px; }
+.nysub-hint { display: block; color: var(--ny-text-muted); }
+.nysub .nysub-title { display: block; margin-top: var(--ny-space-4, 16px); }
+.nysub-group { display: grid; gap: 0; margin: var(--ny-space-2, 8px) 0; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: var(--ny-radius-lg, 10px); overflow: hidden; }
+.nysub-engine { padding: 6px var(--ny-space-3, 12px); background: var(--ny-surface-raised); color: var(--ny-text-muted); font-size: var(--ny-text-xs, 12px); font-weight: var(--ny-weight-strong, 600); }
+.nysub-item { display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-3, 12px); padding: var(--ny-space-2, 8px) var(--ny-space-3, 12px); border-top: 1px solid var(--ny-border-subtle, var(--line)); }
+.nysub-item > div { display: grid; gap: 2px; min-width: 0; }
+.nysub-item b { font-size: var(--ny-text-md, 14px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--ny-weight-medium, 500); }
+.nysub-item small { color: var(--ny-text-muted); }
+.nysub-item.off b { color: var(--ny-text-muted); }
+.nysub-item > .ny-switch { flex: none; }
+@media (max-width: 720px) {
+  .nysub-modes { grid-template-columns: minmax(0, 1fr); }
+  .settings-list .nysub .nysub-mode, .nysub-mode { min-height: 44px; }
+}
+.nysub-terms { display: flex; align-items: flex-start; gap: var(--ny-space-2); margin: var(--ny-space-2) 0; padding: 10px 12px; border-radius: var(--ny-radius-md); background: var(--ny-warning-surface, color-mix(in srgb, var(--orange) 12%, transparent)); color: var(--ny-text); font-size: var(--ny-text-xs); line-height: 1.45; }
+.nysub-terms svg { flex: none; margin-top: 1px; color: var(--ny-state-warning, var(--orange)); }
+.nysub-setup { display: grid; gap: var(--ny-space-2); margin-top: var(--ny-space-4); }
+.nysub-setup .nysub-terms { margin: 0; }
+/* Plan picked by hand (engine does not tell it): shared by the subscriptions list and the engine accounts. */
+.nyacc-plan { justify-self: start; min-width: 0; max-width: 100%; height: 32px; margin-top: 4px; padding: 0 var(--ny-space-2, 8px); border: 1px solid var(--ny-input-border); border-radius: var(--ny-radius-lg); background: var(--ny-canvas); color: var(--ny-text); font-size: var(--ny-text-sm); }
+.quota-plan-badge .quota-plan-manual { margin-left: 1px; opacity: .75; }
+@media (max-width: 700px) { .nyacc-plan { height: 40px; font-size: 16px; } }
+/* Settings: labels only, one line; what each mode does sits behind the title's "i". */
+.nysub-modes.compact { margin: var(--ny-space-2) 0; }
+.settings-list .nysub .nysub-modes.compact .nysub-mode, .nysub-modes.compact .nysub-mode { place-content: center; min-height: 36px; padding: 6px var(--ny-space-3); text-align: center; }
+.nysub-terms.compact { align-items: center; margin: 0; padding: 6px 10px; }
+.nysub-terms.compact svg { margin-top: 0; }
+.nysub-terms.compact .ny-tip { vertical-align: -4px; }
+/* The warning wraps inside its row: settings rows otherwise keep their text on one line. */
+.settings-list .nysub-terms > span, .nysub-terms > span { flex: 1 1 auto; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 720px) {
+  .settings-list .nysub .nysub-modes.compact .nysub-mode, .nysub-modes.compact .nysub-mode { min-height: 44px; }
+  .nysub-terms.compact { align-items: flex-start; }
+  /* Room for the 44 px touch area of the trailing "i", which reaches 12 px past the icon. */
+  .nysub-terms.compact > span { padding-right: 12px; }
+}

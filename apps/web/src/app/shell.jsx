@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { refreshUpdateAvailability, setUpdateAvailability, useUpdateAvailability } from "../admin/update-store.js";
+import { AvatarFace } from "../user-avatar.jsx";
+import { useEffect, useRef, useState } from "react";
+import { ShellSidebar } from "../shell/sidebar.jsx";
+import { PageHeader } from "../shell/page-header.jsx";
+import { openSettingsSection, openAdminSection } from "../shell/settings-sections.jsx";
+import { NewMenuButton } from "../new-menu.jsx";
+import { Mark } from "../noyau-mark.jsx";
+import { InboxButton } from "../command-palette.jsx";
+import { NotificationBell } from "../notification-center.jsx";
+import { noyauAlert } from "../dialog-host.jsx";
+import { useDismiss } from "../use-dismiss.js";
+import { isNative, nativeNetworkStatus } from "../native-mobile.js";
+import { networkLabel } from "../native-connection.js";
+import { SyncStatus } from "../offline/sync-status.jsx";
+import { tr, LOCALE } from "../i18n.js";
+import { PhoneViewBar } from "../mobile/view-bar.jsx";
+import { assistantMeta } from "./engines.js";
+import { profileCacheKey, isAdminProfile } from "./profile.js";
+import { api } from "./api.js";
+import { AgentIcon, ProjectIcon } from "./project-icons.jsx";
+import { AgentArchives } from "./dashboard-cards.jsx";
+import { AGENT_SORT_TOOLTIPS, renderTeamGroups } from "./agent-list.jsx";
+
+// Pastille « nouvelle version » : lue pour un admin seulement, jamais pour un membre.
+export function UpdateAvailabilityWatch({ admin, profileId }) {
+  useEffect(() => {
+    if (!admin) { setUpdateAvailability(null); return undefined; }
+    void refreshUpdateAvailability(api);
+    const timer = setInterval(() => refreshUpdateAvailability(api), 30 * 60 * 1000);
+    return () => clearInterval(timer);
+  }, [admin, profileId]);
+  return null;
+}
+
+function AdminMenuEntry({ onClick }) {
+  const update = useUpdateAvailability();
+  return <button type="button" className={update.available ? "has-update-pin" : undefined} onClick={onClick} aria-label={update.available ? tr("common.administrationNoyauAvailable", update.version) : undefined}>
+    {tr("common.administration")}{update.available && <i className="ny-update-pin" aria-hidden="true" />}
+  </button>;
+}
+
+function AccountMenu({ profile, onView, onLogout }) {
+  const [open, setOpen] = useState(false);
+  const label = profile?.name || tr("common.myAccount");
+  const ref = useRef(null);
+  useDismiss(open, () => setOpen(false), ref);
+  const go = (view, section) => { setOpen(false); if (section) (view === "admin" ? openAdminSection : openSettingsSection)(section); onView(view); };
+  return (
+    <div className="profile-switcher" ref={ref}>
+      {open && (
+        <>
+          <button className="profile-menu-backdrop" onClick={() => setOpen(false)} aria-label={tr("app.closeAccountMenu")} />
+          <nav className="profile-menu" aria-label={tr("common.myAccount")}>
+            <div className="profile-menu-who"><span><AvatarFace url={profile?.avatarUrl} name={label} size={64} /></span><strong>{label}<small>{isAdminProfile(profile) ? tr("common.administrator") : tr("common.user")}</small></strong></div>
+            <button type="button" onClick={() => go("settings", "compte")}>{tr("common.myAccount")}</button>
+            {isAdminProfile(profile) && <AdminMenuEntry onClick={() => go("admin")} />}
+            <button type="button" className="profile-logout" onClick={() => { setOpen(false); onLogout(); }}>{tr("common.signOut")}</button>
+          </nav>
+        </>
+      )}
+      <button className="profile-chip" onClick={() => setOpen((value) => !value)} aria-label={tr("app.sAccount", label)} aria-expanded={open}>
+        <span><AvatarFace url={profile?.avatarUrl} name={label} size={64} /></span>
+        <strong>{label}</strong>
+        <i aria-hidden="true">▾</i>
+      </button>
+    </div>
+  );
+}
+
+export function Sidebar({ sessions, projects = [], activeId, view, onOpen, onView, onOpenMap, onNew, onLogout, open, onClose, profiles, profileId, todoUnread = 0, shareCount = 0, sortMode = "recent", onCycleSort, lastInteractedMap = {}, folded = false, onToggleFold }) {
+  return <ShellSidebar folded={folded} onToggleFold={onToggleFold} sessions={sessions} projects={projects} activeId={activeId} view={view} onOpen={onOpen} onView={onView} onOpenMap={onOpenMap} onNew={onNew} open={open} onClose={onClose} storageKey={profileCacheKey("agents-collapsed-projects")} todoUnread={todoUnread} shareCount={shareCount} sortMode={sortMode} onCycleSort={onCycleSort} sortLabel={AGENT_SORT_TOOLTIPS[sortMode] || tr("common.sortAgents")} lastInteractedMap={lastInteractedMap}
+    brand={<Mark />} isAdmin={isAdminProfile(profiles.find((item) => item.id === profileId))} profileSlot={<AccountMenu profile={profiles.find((item) => item.id === profileId)} onView={(next) => { onView(next); onClose?.(); }} onLogout={onLogout} />} footerSlot={<AgentArchives onOpen={(id) => { onOpen(id); onClose(); }} compact />}
+    renderAgentIcon={(session) => <AgentIcon autonomous={session.autonomous} assistant={session.assistant} logoUrl={session.logoUrl} small />} renderProjectIcon={(project) => <ProjectIcon project={project} small />} renderTeamGroups={renderTeamGroups} agentLabel={(session) => assistantMeta[session.assistant]?.label || session.assistant || ""} />;
+}
+
+export function Header({ title, subtitle, onMenu, actionLabel = tr("common.newAgent"), onAction, onCreate, onBack, backLabel, phoneBar = true }) {
+  const [network, setNetwork] = useState(null);
+  useEffect(() => { if (!isNative) return; let disposed = false; const update = () => nativeNetworkStatus().then((value) => { if (!disposed) setNetwork(value); }).catch(() => {}); update(); window.addEventListener("noyau:network-return", update); return () => { disposed = true; window.removeEventListener("noyau:network-return", update); }; }, []);
+  return <>{phoneBar && <PhoneViewBar title={title} onBack={onBack} backLabel={backLabel} />}<PageHeader title={title} subtitle={subtitle} note={isNative && network ? `${tr(networkLabel(network))} ${tr("app.vpnCantVerified")}` : null} onMenu={onMenu} actionLabel={actionLabel} onAction={onAction} actionSlot={onCreate ? <NewMenuButton onSelect={onCreate} /> : null} onBack={onBack} backLabel={backLabel} inboxSlot={<><SyncStatus /><NotificationBell api={api} /><InboxButton api={api} /></>} /></>;
+}
+
+// Plein ecran natif: dispo sur le PC (Firefox, Chrome), absent sur iOS ou l'API n'existe pas.
+function FullscreenToggle({ className = "" }) {
+  const [full, setFull] = useState(() => Boolean(document.fullscreenElement));
+  useEffect(() => {
+    const sync = () => setFull(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, []);
+  if (isNative || !document.fullscreenEnabled) return null;
+  const toggle = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen({ navigationUI: "hide" });
+    } catch (error) {
+      noyauAlert(tr("app.fullscreenDenied", error.message));
+    }
+  };
+  return (
+    <button className={`fullscreen-toggle ${className}`} onClick={toggle} title={full ? tr("app.exitFullscreenF11") : tr("app.enterFullscreenF11")} aria-label={full ? tr("common.exitFullscreen") : tr("app.enterFullscreen")}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        {full
+          ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
+          : <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />}
+      </svg>
+    </button>
+  );
+}
+
+export function TouchSystemBar({ sessions, onHome, onNew }) {
+  const [now, setNow] = useState(new Date());
+  const [online, setOnline] = useState(navigator.onLine);
+  const [sleeping, setSleeping] = useState(false);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 1000);
+    const updateNetwork = () => setOnline(navigator.onLine);
+    window.addEventListener("online", updateNetwork);
+    window.addEventListener("offline", updateNetwork);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("online", updateNetwork);
+      window.removeEventListener("offline", updateNetwork);
+    };
+  }, []);
+  const working = sessions.filter(({ agentStatus }) => agentStatus?.state === "working").length;
+  const waiting = sessions.filter(({ agentStatus }) => agentStatus?.state === "waiting").length;
+  const time = new Intl.DateTimeFormat(LOCALE, { hour: "2-digit", minute: "2-digit" }).format(now);
+  const date = new Intl.DateTimeFormat(LOCALE, { weekday: "short", day: "2-digit", month: "short" }).format(now);
+  async function sleepDisplay() {
+    setSleeping(true);
+    try {
+      await api("/api/system/display/sleep", { method: "POST" });
+    } catch (error) {
+      noyauAlert(error.message);
+    } finally {
+      setSleeping(false);
+    }
+  }
+  return (
+    <header className="touch-system-bar">
+      <button className="touch-system-home" onClick={onHome}><Mark /><span><strong>{tr("app.noyau")}</strong><small>{tr("app.deskOs")}</small></span></button>
+      <div className="touch-system-stats">
+        <span><i className="available" /><b>{sessions.length}</b> agents</span>
+        <span><i className="working" /><b>{working}</b> travail</span>
+        <span><i className="waiting" /><b>{waiting}</b> attente</span>
+        <span><i className={online ? "available" : "offline"} />{online ? "PC local" : tr("common.offline")}</span>
+      </div>
+      <button className="touch-system-new" onClick={onNew}>{tr("app.agent")}</button>
+      <FullscreenToggle className="touch-system-fullscreen" />
+      <button className="touch-system-sleep" onClick={sleepDisplay} disabled={sleeping} title={tr("app.turnScreenOffUntilNext")}>{tr("app.screen")}</button>
+      <time dateTime={now.toISOString()}><strong>{time}</strong><small>{date}</small></time>
+    </header>
+  );
+}

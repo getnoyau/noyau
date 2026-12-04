@@ -6,11 +6,11 @@ Notes et tâches se lisent et se modifient sans réseau, dans la PWA comme dans 
 
 | Pièce | Fichier | Rôle |
 |---|---|---|
-| Moteur | `src/offline/sync-engine.js` | Instantanés serveur, file d'opérations ordonnée, conflits, correspondance id local → id réel. Sans dépendance au navigateur (testé sous Node). |
-| Adaptateurs | `src/offline/adapters.js` | Par collection : vue locale, rejeu vers l'API, fusion, résolution (`todos`, `notes`, `plugins`, `calendar`). |
-| Fusion de texte | `src/offline/text-merge.js` | diff3 par lignes du corps des notes, fusion des étiquettes. |
-| Client | `src/offline/offline-client.js` | Branché dans `api()` de `src/main.jsx` : classe chaque requête, sert la vue locale hors ligne, met en file, déclenche la synchro. |
-| Indicateur | `src/offline/sync-status.jsx` | Pastille de l'en-tête (bureau et téléphone) et panneau des conflits. |
+| Moteur | `apps/web/src/offline/sync-engine.js` | Instantanés serveur, file d'opérations ordonnée, conflits, correspondance id local → id réel. Sans dépendance au navigateur (testé sous Node). |
+| Adaptateurs | `apps/web/src/offline/adapters.js` | Par collection : vue locale, rejeu vers l'API, fusion, résolution (`todos`, `notes`, `plugins`, `calendar`). |
+| Fusion de texte | `apps/web/src/offline/text-merge.js` | diff3 par lignes du corps des notes, fusion des étiquettes. |
+| Client | `apps/web/src/offline/offline-client.js` | Branché dans `api()` de `apps/web/src/main.jsx` : classe chaque requête, sert la vue locale hors ligne, met en file, déclenche la synchro. |
+| Indicateur | `apps/web/src/offline/sync-status.jsx` | Pastille de l'en-tête (bureau et téléphone) et panneau des conflits. |
 | Serveur | `GET /api/notes/offline?since=` | Paquet des notes lisibles (corps compris) pour les garder sur l'appareil, au plus toutes les 5 min. |
 
 Stockage : IndexedDB `noyau-offline`, clés `<portée>|snap|<nom>`, `<portée>|ops`, `<portée>|conflicts`, `<portée>|meta`. La portée est le compte (et le serveur appairé dans l'app). Sans IndexedDB, mémoire de session.
@@ -28,8 +28,8 @@ Saisie continue : deux modifications successives de la même cible fusionnent en
 
 Jamais de « dernière écriture gagne » silencieuse. Chaque opération garde la version de base (dernière version synchronisée commune, conservée sur l'appareil) des champs qu'elle modifie. Au retour en ligne : fusion à trois voies (base, version actuelle du serveur, ma version).
 
-- Champs (`threeWay`, `src/offline/sync-engine.js`) : un champ que le serveur n'a pas touché passe ; un champ modifié des deux côtés est un conflit.
-- Corps des notes (`mergeText`, `src/offline/text-merge.js`) : diff3 par lignes. Les passages (lignes, paragraphes) changés d'un seul côté se combinent ; le même passage changé des deux côtés, ou deux insertions au même endroit, est un vrai conflit.
+- Champs (`threeWay`, `apps/web/src/offline/sync-engine.js`) : un champ que le serveur n'a pas touché passe ; un champ modifié des deux côtés est un conflit.
+- Corps des notes (`mergeText`, `apps/web/src/offline/text-merge.js`) : diff3 par lignes. Les passages (lignes, paragraphes) changés d'un seul côté se combinent ; le même passage changé des deux côtés, ou deux insertions au même endroit, est un vrai conflit.
 - Étiquettes (`mergeSet`) : ajouts et retraits des deux côtés appliqués, sans conflit.
 
 | Cas | Ce qui se passe | Choix proposés |
@@ -49,7 +49,7 @@ Les évènements du calendrier modifiables dans Noyau sont les tâches datées :
 
 ### Notes synchronisées avec Obsidian
 
-Le moteur écrit par la même route que l'éditeur (`PATCH /api/notes/:id` avec `baseUpdatedAt`). Si Obsidian a changé le fichier pendant la coupure, la synchro du coffre (`server/obsidian-sync.js`, `src/obsidian-local.js`) l'a déjà importé dans la note : mon envoi reçoit un 409 avec la version actuelle, le moteur fusionne et renvoie le résultat une seule fois. La synchro du coffre voit alors un changement Noyau seul et réécrit le fichier une fois ; au tour suivant rien ne change, donc pas de boucle d'écritures. En cas de vrai conflit, la copie « (version hors ligne) » est une note du même carnet : elle apparaît aussi comme fichier dans le coffre.
+Le moteur écrit par la même route que l'éditeur (`PATCH /api/notes/:id` avec `baseUpdatedAt`). Si Obsidian a changé le fichier pendant la coupure, la synchro du coffre (`apps/server/obsidian-sync.js`, `apps/web/src/obsidian-local.js`) l'a déjà importé dans la note : mon envoi reçoit un 409 avec la version actuelle, le moteur fusionne et renvoie le résultat une seule fois. La synchro du coffre voit alors un changement Noyau seul et réécrit le fichier une fois ; au tour suivant rien ne change, donc pas de boucle d'écritures. En cas de vrai conflit, la copie « (version hors ligne) » est une note du même carnet : elle apparaît aussi comme fichier dans le coffre.
 
 « Supprimer » passe toujours par la corbeille (30 jours). Un conflit réglé reste 7 jours en trace.
 
@@ -126,10 +126,10 @@ window.parent.postMessage({ type: "noyau:offline", id: 1, op: "put", collection:
 | `pull` | Relit le serveur et remplace l'instantané (en ligne) |
 | `status` | `{ state, online, pending, conflicts }` |
 
-Seules les collections déclarées par le plugin sont accessibles. La page elle-même est servie par le serveur : elle s'ouvre hors ligne seulement si elle a déjà été chargée (cache du navigateur). Exemple complet : `plugin-examples/hello`.
+Seules les collections déclarées par le plugin sont accessibles. La page elle-même est servie par le serveur : elle s'ouvre hors ligne seulement si elle a déjà été chargée (cache du navigateur). Exemple complet : `examples/plugins/hello`.
 
 ## Tests
 
-- `node --test src/offline/sync-engine.test.js` : moteur, adaptateurs, conflits, rechargement de la file.
-- `node --test src/offline/sync-merge.test.js` : fusion du texte, note partagée modifiée en direct par un autre compte, fichier modifié dans Obsidian pendant la coupure (vrai `NotesService` et vraie synchro du coffre, sans boucle), tâches et abonnements du calendrier.
+- `node --test apps/web/src/offline/sync-engine.test.js` : moteur, adaptateurs, conflits, rechargement de la file.
+- `node --test apps/web/src/offline/sync-merge.test.js` : fusion du texte, note partagée modifiée en direct par un autre compte, fichier modifié dans Obsidian pendant la coupure (vrai `NotesService` et vraie synchro du coffre, sans boucle), tâches et abonnements du calendrier.
 - `e2e/offline.spec.mjs` : coupure réseau simulée dans le navigateur (`context.setOffline`), modification puis synchro.

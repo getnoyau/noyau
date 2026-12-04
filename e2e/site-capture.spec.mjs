@@ -1,14 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { waitForAnimations, waitForStableBox } from "./helpers/settle.mjs";
 import { test, expect } from "@playwright/test";
 import fs from "node:fs";
 import sharp from "sharp";
+import { seedStorage } from "./helpers/storage.mjs";
 
-// Captures réelles de l'app (données de démo) pour getnoyau.com : SITE_CAPTURE=site/media npx playwright test site-capture
+// Allow thread content to settle before framing.
+const THREAD_SETTLE_MS = 1500;
+// Allow demo story content to finish loading before capture.
+const STORY_SETTLE_MS = 2500;
+// Allow each demo view to load its capture content.
+const VIEW_LOAD_SETTLE_MS = 1800;
+
+// Real app screenshots (demo data) for getnoyau.com: SITE_CAPTURE=apps/site/media npx playwright test site-capture
 const dir = process.env.SITE_CAPTURE;
-test.skip(!dir, "captures seulement sur demande");
+test.skip(!dir, "captures only on demand");
 test.use({ serviceWorkers: "block", deviceScaleFactor: 2 });
 test.describe.configure({ mode: "serial" });
-// Pastilles flottantes (« aller au plus récent ») masquées : elles cachent le message cadré.
+// Floating pills ("aller au plus récent") hidden: they cover the framed message.
 const CLEAN = ".ny-jump-latest,.agent-chat-resync-pill{display:none!important}";
 
 const save = async (page, name, width, clip) => {
@@ -18,12 +27,12 @@ const save = async (page, name, width, clip) => {
 };
 const center = async (page, locator) => {
   await expect(locator).toBeVisible();
-  await page.waitForTimeout(1500);
+  await page.waitForTimeout(THREAD_SETTLE_MS);
   await page.addStyleTag({ content: CLEAN });
-  // Le fil peut redescendre seul après un cadrage : recadrer jusqu'à ce que le message reste au milieu.
+  // The thread can scroll back down on its own after framing: reframe until the message stays in the middle.
   await expect(async () => {
     await locator.evaluate((element) => element.scrollIntoView({ block: "center" }));
-    await page.waitForTimeout(600);
+    await waitForStableBox(locator);
     const box = await locator.boundingBox();
     const height = page.viewportSize().height;
     expect(box && box.y > height * 0.15 && box.y + box.height < height * 0.85).toBe(true);
@@ -31,20 +40,20 @@ const center = async (page, locator) => {
 };
 
 for (const lang of ["en", "fr"]) {
-  test(`captures du site, ${lang}`, async ({ page }) => {
-    await page.addInitScript((value) => { localStorage.setItem("noyau:lang", value); localStorage.setItem("noyau:demo", "1"); }, lang);
+  test(`site screenshots, ${lang}`, async ({ page }) => {
+    await seedStorage(page, { lang, demo: true });
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/?session=demo-helix-api");
     const incident = page.locator(".agent-chat-incident").filter({ hasText: lang === "en" ? "Claude quota reached" : "Quota Claude atteint" }).first();
-    // Le fil se remplit puis descend tout seul : attendre la fin de l'histoire avant de cadrer.
+    // The thread fills then scrolls down on its own: wait for the end of the story before framing.
     await expect(page.locator(".agent-chat-exchange-marker").first()).toBeVisible();
-    await page.waitForTimeout(2500);
+    await page.waitForTimeout(STORY_SETTLE_MS);
     await center(page, incident);
     await save(page, `shot-quota-${lang}`, 1280);
     await center(page, page.locator(".agent-chat-message").filter({ hasText: lang === "en" ? "Picking up where" : "Je reprends là où" }).first());
     await save(page, `shot-memory-${lang}`, 1280);
     await page.locator(".agent-chat-exchange-marker").filter({ hasText: lang === "en" ? "Launch posts" : "Articles de lancement" }).first().click();
-    await page.waitForTimeout(900);
+    await waitForAnimations(page);
     await save(page, `shot-agents-${lang}`, 1280);
     await page.setViewportSize({ width: 1280, height: 960 });
     await page.goto("/?view=admin&section=comptes");
@@ -59,7 +68,7 @@ for (const lang of ["en", "fr"]) {
   });
 }
 
-// Pages fonctions : une vue de l'app par sujet, cadrée à 1280 × 800.
+// Feature pages: one app view per topic, framed at 1280 × 800.
 const VIEWS = {
   home: "/", engines: "/?view=admin&section=moteurs", switch: "/?view=settings&section=moteurs", map: "/?view=map",
   log: "/?view=admin&section=journal", notify: "/?view=settings&section=notifications", remote: "/?view=admin&section=exterieur",
@@ -67,21 +76,21 @@ const VIEWS = {
   gateway: "/?view=admin&section=passerelle", security: "/?view=admin&section=securite", storage: "/?view=admin&section=stockage",
 };
 for (const lang of ["en", "fr"]) {
-  test(`captures des pages fonctions, ${lang}`, async ({ page }) => {
+  test(`feature page screenshots, ${lang}`, async ({ page }) => {
     test.setTimeout(180000);
-    await page.addInitScript((value) => { localStorage.setItem("noyau:lang", value); localStorage.setItem("noyau:demo", "1"); }, lang);
+    await seedStorage(page, { lang, demo: true });
     await page.setViewportSize({ width: 1280, height: 800 });
     for (const [name, url] of Object.entries(VIEWS)) {
       await page.goto(url);
       await expect(page.locator("#root")).not.toBeEmpty();
-      await page.waitForTimeout(1800);
+      await page.waitForTimeout(VIEW_LOAD_SETTLE_MS);
       await page.addStyleTag({ content: CLEAN });
       await save(page, `shot-${name}-${lang}`, 1280);
     }
   });
 }
 
-// Images de partage (Open Graph, 1200 × 630) : titre du site et capture réelle du fil.
+// Share images (Open Graph, 1200 × 630): site title and real thread screenshot.
 for (const [lang, title, line] of [["en", "The command center for your AI agents.", "Claude Code, Codex, Gemini and more, working together on your machine. Free and open source."], ["fr", "Le centre de commande de vos agents IA.", "Claude Code, Codex, Gemini et les autres, ensemble sur votre machine. Libre et gratuit."]]) {
   test(`image de partage, ${lang}`, async ({ page }) => {
     const logo = fs.readFileSync("docs/brand/logo-dark.svg", "utf8").replace(/<title>.*?<\/title>/, "");
@@ -98,20 +107,28 @@ img{position:absolute;left:680px;top:90px;width:820px;border-radius:18px;border:
   });
 }
 
-// Vitrine de l'accueil : quatre écrans (vue d'ensemble, conversation, échanges, note ouverte), au bureau et au téléphone.
+// Home showcase: four screens (overview, conversation, exchanges, open note), on desktop and phone.
 const SHOWCASE = { home: "/", chat: "/?session=demo-helix-api", talk: "/?view=map", note: "/?view=notes" };
 for (const lang of ["en", "fr"]) {
   test(`vitrine de l'accueil, ${lang}`, async ({ page }) => {
     test.setTimeout(180000);
-    await page.addInitScript((value) => { localStorage.setItem("noyau:lang", value); localStorage.setItem("noyau:demo", "1"); }, lang);
+    await seedStorage(page, { lang, demo: true });
     for (const [suffix, width, height, out] of [["", 1440, 900, 1600], ["-m", 390, 844, 780]]) {
     await page.setViewportSize({ width, height });
     for (const [name, url] of Object.entries(SHOWCASE)) {
       await page.goto(url);
       await expect(page.locator("#root")).not.toBeEmpty();
-      await page.waitForTimeout(2500);
-      if (name === "talk") { await page.getByRole("button", { name: "Helix", exact: true }).first().click(); await page.locator("button").filter({ hasText: lang === "en" ? /^Exchanges/ : /^Échanges/ }).first().click(); await page.getByRole("button", { name: lang === "en" ? "All projects" : "Tous les projets" }).first().click(); await page.waitForTimeout(2500); }
-      if (name === "note") { await page.getByRole("button", { name: lang === "en" ? /^Atlas launch plan/ : /^Plan de lancement Atlas/ }).first().click(); await page.waitForTimeout(1500); }
+      await page.waitForTimeout(STORY_SETTLE_MS);
+      if (name === "talk") {
+        await page.getByRole("button", { name: "Helix", exact: true }).first().click();
+        await page.locator("button").filter({ hasText: lang === "en" ? /^Exchanges/ : /^Échanges/ }).first().click();
+        await page.getByRole("button", { name: lang === "en" ? "All projects" : "Tous les projets" }).first().click();
+        await page.waitForTimeout(STORY_SETTLE_MS);
+      }
+      if (name === "note") {
+        await page.getByRole("button", { name: lang === "en" ? /^Atlas launch plan/ : /^Plan de lancement Atlas/ }).first().click();
+        await page.waitForTimeout(THREAD_SETTLE_MS);
+      }
       await page.addStyleTag({ content: CLEAN });
       await save(page, `hero-${name}${suffix}-${lang}`, out);
     }

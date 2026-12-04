@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { saveAndShareRelease } from "../src/native-release-download.js";
+import { saveAndShareRelease } from "../apps/web/src/native-release-download.js";
 test("native download uses authenticated app transport and shares actual bytes", async () => {
  let got, file, shared;
  await saveAndShareRelease({ url: "https://home.example/api/projects/id/files/noyau-1.0.0-android-debug.apk", filename: "noyau-1.0.0-android-debug.apk", fetcher: async (url, options) => { got = { url, options }; return new Response(new Uint8Array([80,75,3,4])); }, writeFile: async (options) => { file = options; return { uri: "file:///cache/release.apk" }; }, statFile: async () => ({ size: 4 }), share: async (options) => { shared = options; } });

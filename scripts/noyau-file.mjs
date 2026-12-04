@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
 import fs from "node:fs/promises";
-import { accessSync, constants as fsConstants, createReadStream, createWriteStream } from "node:fs";
+import { accessSync, constants as fsConstants } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { recordFileDelivery } from "../server/file-deliveries.js";
-import { ProjectFilesService } from "../server/project-files-service.js";
+import { recordFileDelivery } from "../apps/server/file-deliveries.js";
+import { ProjectFilesService } from "../apps/server/project-files-service.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dataDir = path.resolve(process.env.NOYAU_DATA_DIR || path.join(root, ".data"));
@@ -35,39 +35,39 @@ async function loadData() {
 async function resolveProject(targetIdentifier, { projects, sessions, cwd }) {
   const target = String(targetIdentifier || "").trim().toLowerCase();
 
-  // 1. Si identifiant explicite fourni
+  // 1. If an explicit identifier is supplied
   if (target) {
-    // Par ID exact
+    // By exact ID
     if (projects[target]) {
       return { id: target, ...projects[target] };
     }
-    // Par nom exact insensible à la casse
+    // By exact name, case-insensitive
     for (const [id, p] of Object.entries(projects)) {
       if (String(p.name || "").trim().toLowerCase() === target) {
         return { id, ...p };
       }
     }
-    // Par sous-chaîne dans nom ou ID
+    // By substring in name or ID
     for (const [id, p] of Object.entries(projects)) {
       if (id.toLowerCase().includes(target) || String(p.name || "").toLowerCase().includes(target)) {
         return { id, ...p };
       }
     }
-    throw new Error(`Projet « ${targetIdentifier} » introuvable parmi : ${Object.values(projects).map((p) => p.name).join(", ")}`);
+    throw new Error(`Project '${targetIdentifier}' not found. Available projects: ${Object.values(projects).map((p) => p.name).join(", ")}`);
   }
 
-  // 2. Variable d'environnement
+  // 2. Environment variable
   if (process.env.NOYAU_PROJECT_ID && projects[process.env.NOYAU_PROJECT_ID]) {
     return { id: process.env.NOYAU_PROJECT_ID, ...projects[process.env.NOYAU_PROJECT_ID] };
   }
 
-  // 3. Projet de l'agent appelant: prioritaire sur la devinette par dossier.
+  // 3. Project of the calling agent: takes priority over guessing by folder.
   const ownSession = process.env.NOYAU_SESSION_ID && sessions[process.env.NOYAU_SESSION_ID];
   if (ownSession?.projectId && projects[ownSession.projectId]) {
     return { id: ownSession.projectId, ...projects[ownSession.projectId] };
   }
 
-  // 4. Détection par session active ou cwd
+  // 4. Detection by active session or cwd
   const realCwd = path.resolve(cwd || process.cwd());
   const matchingSessions = Object.entries(sessions)
     .filter(([, s]) => s?.cwd && (realCwd === path.resolve(s.cwd) || realCwd.startsWith(`${path.resolve(s.cwd)}${path.sep}`)))
@@ -79,7 +79,7 @@ async function resolveProject(targetIdentifier, { projects, sessions, cwd }) {
     }
   }
 
-  // 5. Détection par correspondance du nom de dossier cwd avec un nom de projet
+  // 5. Detection by matching the cwd folder name with a project name
   const cwdParts = realCwd.toLowerCase().split(path.sep);
   for (const [id, p] of Object.entries(projects)) {
     const pName = String(p.name || "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -88,14 +88,14 @@ async function resolveProject(targetIdentifier, { projects, sessions, cwd }) {
     }
   }
 
-  // 6. Si un seul projet existe
+  // 6. If only one project exists
   const allProjects = Object.entries(projects);
   if (allProjects.length === 1) {
     return { id: allProjects[0][0], ...allProjects[0][1] };
   }
 
   throw new Error(
-    `Impossible de déterminer le projet depuis ${realCwd}. Spécifie le nom du projet (ex: atlas, orbit). Projets disponibles : ${Object.values(projects).map((p) => p.name).join(", ")}`
+    `Could not resolve a project from ${realCwd}. Specify a project name (e.g. atlas or orbit). Available projects: ${Object.values(projects).map((p) => p.name).join(", ")}`
   );
 }
 
@@ -117,7 +117,7 @@ async function api(pathname, { method = "GET", body = null, raw = false } = {}) 
   const response = await fetch(`${apiBase}${pathname}`, { method, headers, body: body && !(body instanceof FormData) ? JSON.stringify(body) : body });
   if (!response.ok) {
     const payload = await response.json().catch(() => ({}));
-    throw new Error(payload.error || `Noyau : erreur ${response.status}`);
+    throw new Error(payload.error || `Noyau: error ${response.status}`);
   }
   if (raw) return Buffer.from(await response.arrayBuffer());
   const text = await response.text();
@@ -143,10 +143,10 @@ async function runRemote(command, { projects, sessions, cwd }) {
   }
   if (["put", "add", "upload", "push", "deposer"].includes(command)) {
     const source = args[1];
-    if (!source) throw new Error("Usage: node scripts/noyau-file.mjs put <chemin-source> [nom-destination] [projet] [--dossier=<nom>]");
+    if (!source) throw new Error("Usage: node scripts/noyau-file.mjs put <source-path> [destination-name] [project] [--folder=<name>]");
     const resolvedSource = path.resolve(cwd, source);
-    const stat = await fs.stat(resolvedSource).catch(() => { throw new Error(`Fichier source introuvable : ${resolvedSource}`); });
-    if (!stat.isFile()) throw new Error(`Ce n'est pas un fichier régulier : ${resolvedSource}`);
+    const stat = await fs.stat(resolvedSource).catch(() => { throw new Error(`Source file not found: ${resolvedSource}`); });
+    if (!stat.isFile()) throw new Error(`Not a regular file: ${resolvedSource}`);
     let destName = null;
     let project = null;
     if (args[2]) {
@@ -161,11 +161,11 @@ async function runRemote(command, { projects, sessions, cwd }) {
     }
     form.append("file", new Blob([await fs.readFile(resolvedSource)]), sanitizeFilename(destName || path.basename(resolvedSource)));
     const { file } = await api(filesPath(project), { method: "POST", body: form });
-    return print({ success: true, action: "put", project: project.name, projectId: project.id, filename: file.name, ...(folderOption ? { folder: folderOption } : {}), size: stat.size, sizeFormatted: formatBytes(stat.size), url: filesPath(project, file.name), previewHint: `Le fichier s'affiche en pièce jointe de ta réponse. Cite « ${file.name} » et ne renvoie pas vers la section Fichiers.` });
+    return print({ success: true, action: "put", project: project.name, projectId: project.id, filename: file.name, ...(folderOption ? { folder: folderOption } : {}), size: stat.size, sizeFormatted: formatBytes(stat.size), url: filesPath(project, file.name), previewHint: `The file appears as an attachment to your reply. Mention '${file.name}' without directing the user to the Files section.` });
   }
   if (["get", "pull", "download", "recuperer"].includes(command)) {
     const filename = args[1];
-    if (!filename) throw new Error("Usage: node scripts/noyau-file.mjs get <nom-fichier> [chemin-destination] [projet]");
+    if (!filename) throw new Error("Usage: node scripts/noyau-file.mjs get <filename> [destination-path] [project]");
     let destPath = null;
     let project = null;
     if (args[2]) {
@@ -181,16 +181,16 @@ async function runRemote(command, { projects, sessions, cwd }) {
     return print({ success: true, action: "get", project: project.name, filename: safeName, sizeFormatted: formatBytes(content.length), downloadedTo: finalDest });
   }
   if (["delete", "rm", "supprimer"].includes(command)) {
-    if (!args[1]) throw new Error("Usage: node scripts/noyau-file.mjs delete <nom-fichier> [projet]");
+    if (!args[1]) throw new Error("Usage: node scripts/noyau-file.mjs delete <filename> [project]");
     const project = await resolveProject(args[2], { projects, sessions, cwd });
     await api(filesPath(project, sanitizeFilename(args[1])), { method: "DELETE" });
     return print({ success: true, action: "delete", project: project.name, filename: sanitizeFilename(args[1]) });
   }
-  if (["path", "dir", "dossier"].includes(command)) throw new Error("Le dossier partagé n'est pas accessible depuis le bac à sable : utilise put, get, list ou delete.");
-  throw new Error(`Commande inconnue : « ${command} ». Commandes valides : list, put, get, delete, projects.`);
+  if (["path", "dir", "dossier"].includes(command)) throw new Error("The shared directory is not accessible from the sandbox. Use put, get, list, or delete.");
+  throw new Error(`Unknown command '${command}'. Available commands: list, put, get, delete, projects.`);
 }
 
-// Options --x / --x=valeur retirées des arguments positionnels (sinon « --force » passait pour un nom de fichier).
+// Options --x / --x=value removed from the positional arguments (otherwise "--force" passed for a file name).
 const args = process.argv.slice(2).filter((arg) => !arg.startsWith("--"));
 const folderOption = process.argv.map((arg) => /^--(?:folder|dossier)=(.+)$/.exec(arg)?.[1]).find(Boolean) || null;
 const command = (args[0] || "list").toLowerCase();
@@ -257,25 +257,25 @@ try {
   if (["put", "add", "upload", "push", "deposer"].includes(command)) {
     const sourceFilePath = args[1];
     if (!sourceFilePath) {
-      throw new Error("Usage: node scripts/noyau-file.mjs put <chemin-source> [nom-destination] [projet] [--dossier=<nom>]");
+      throw new Error("Usage: node scripts/noyau-file.mjs put <source-path> [destination-name] [project] [--folder=<name>]");
     }
     const resolvedSource = path.resolve(cwd, sourceFilePath);
     const stat = await fs.stat(resolvedSource).catch(() => {
-      throw new Error(`Fichier source introuvable : ${resolvedSource}`);
+      throw new Error(`Source file not found: ${resolvedSource}`);
     });
-    if (!stat.isFile()) throw new Error(`Ce n'est pas un fichier régulier : ${resolvedSource}`);
+    if (!stat.isFile()) throw new Error(`Not a regular file: ${resolvedSource}`);
 
     const ext = path.extname(resolvedSource).toLowerCase();
     const isCode = [".js", ".jsx", ".ts", ".tsx", ".php", ".py", ".rb", ".go", ".rs", ".c", ".cpp", ".java", ".vue", ".svelte"].includes(ext);
     if (isCode && !process.argv.includes("--force")) {
-      throw new Error(`Le code source (${ext}) se modifie dans le dépôt Git du projet (ajouter --force si demandé explicitement dans les Fichiers Partagés).`);
+      throw new Error(`Edit source code (${ext}) in the project's Git repository. Use --force only if the file was explicitly requested in Shared Files.`);
     }
 
-    // Args optionnels: [nom-destination] [projet]
+    // Optional arguments: [destination-name] [project]
     let destName = null;
     let targetProject = null;
     if (args[2]) {
-      // Si args[2] correspond à un projet connu, alors args[2] est le projet
+      // If args[2] matches a known project, then args[2] is the project
       try {
         const p = await resolveProject(args[2], { projects, sessions, cwd });
         targetProject = p;
@@ -316,7 +316,7 @@ try {
       sizeFormatted: formatBytes(stat.size),
       savedTo: targetPath,
       url: `/api/projects/${encodeURIComponent(targetProject.id)}/files/${encodeURIComponent(filename)}`,
-      previewHint: `Le fichier s'affiche en pièce jointe de ta réponse. Cite « ${filename} » et ne renvoie pas vers la section Fichiers.`,
+      previewHint: `The file appears as an attachment to your reply. Mention '${filename}' without directing the user to the Files section.`,
     });
     process.exit(0);
   }
@@ -324,7 +324,7 @@ try {
   if (["get", "pull", "download", "recuperer"].includes(command)) {
     const filename = args[1];
     if (!filename) {
-      throw new Error("Usage: node scripts/noyau-file.mjs get <nom-fichier> [chemin-destination] [projet]");
+      throw new Error("Usage: node scripts/noyau-file.mjs get <filename> [destination-path] [project]");
     }
     let destPath = null;
     let targetProject = null;
@@ -347,7 +347,7 @@ try {
     const safeName = sanitizeFilename(filename);
     const sourcePath = path.join(dir, safeName);
     const stat = await fs.stat(sourcePath).catch(() => {
-      throw new Error(`Fichier « ${filename} » introuvable dans le dossier partagé du projet ${targetProject.name}`);
+      throw new Error(`File '${filename}' not found in the shared directory for project ${targetProject.name}.`);
     });
 
     let finalDest = path.resolve(cwd, destPath || safeName);
@@ -370,19 +370,19 @@ try {
 
   if (["delete", "rm", "supprimer"].includes(command)) {
     const filename = args[1];
-    if (!filename) throw new Error("Usage: node scripts/noyau-file.mjs delete <nom-fichier> [projet]");
+    if (!filename) throw new Error("Usage: node scripts/noyau-file.mjs delete <filename> [project]");
     const targetProject = await resolveProject(args[2], { projects, sessions, cwd });
     const dir = await ensureProjectDir(targetProject.id);
     const safeName = sanitizeFilename(filename);
     const target = path.join(dir, safeName);
     await fs.unlink(target).catch(() => {
-      throw new Error(`Fichier introuvable : ${safeName}`);
+      throw new Error(`File not found: ${safeName}`);
     });
     print({ success: true, action: "delete", project: targetProject.name, filename: safeName });
     process.exit(0);
   }
 
-  throw new Error(`Commande inconnue : « ${command} ». Commandes valides : list, put, get, path, delete, projects.`);
+  throw new Error(`Unknown command '${command}'. Available commands: list, put, get, path, delete, projects.`);
 } catch (error) {
   process.stderr.write(`Erreur: ${error.message}\n`);
   process.exit(1);

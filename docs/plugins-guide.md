@@ -1,6 +1,6 @@
 # Créer un plugin Noyau
 
-Exemple complet : `plugin-examples/hello/` (outil MCP, vue en blocs, page en iframe, widget, réglage). Conception et sécurité : `docs/plugins.md`.
+Exemple complet : `examples/plugins/hello/` (outil MCP, vue en blocs, page en iframe, widget, réglage). Conception et sécurité : `docs/plugins.md`.
 
 ## 1. Dossier
 
@@ -103,7 +103,7 @@ Les outils apparaissent dans le serveur MCP de Noyau sous le nom `p_<id>__<outil
 
 ## 4. Vues
 
-Blocs (`shared/plugin-blocks.js`) : `heading`, `text`, `notice`, `stat`, `list`, `button`, `link`, `divider`, `row`, `form`. Un bouton ou un formulaire appelle une action ; la vue se recharge ensuite.
+Blocs (`packages/shared/plugin-blocks.js`) : `heading`, `text`, `notice`, `stat`, `list`, `button`, `link`, `divider`, `row`, `form`. Un bouton ou un formulaire appelle une action ; la vue se recharge ensuite.
 
 Page `frame` : servie dans une iframe sans même origine (ni cookies, ni stockage, ni réseau). Elle parle à Noyau par messages :
 

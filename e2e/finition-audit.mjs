@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Audit de finition (lecture seule) : parcours essentiels à 390/768/1024/1440 px, sombre et clair.
-// node e2e/finition-audit.mjs <dossier-captures> [port>=4700]. Exige un dist/ construit. Données : démo (Atlas, Orbit) + serveur isolé vide.
+// Polish audit (read-only): essential flows at 390/768/1024/1440 px, dark and light.
+// node e2e/finition-audit.mjs <screenshots-folder> [port>=4700]. Requires a built dist/. Data: demo (Atlas, Orbit) + empty isolated server.
 import { chromium } from "@playwright/test";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -9,20 +9,35 @@ import https from "node:https";
 import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { auditLayout, scrollAllToBottom } from "./mobile-audit.lib.mjs";
+import { openProjectFiles } from "./helpers/open-project-files.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
 
 const exec = promisify(execFile);
 const OUT = path.resolve(process.argv[2] || "finition-shots");
 const PORT = Number(process.argv[3] || 4710);
-if (PORT < 4700) throw new Error("port >= 4700 exigé");
+if (PORT < 4700) throw new Error("port >= 4700 required");
 const TOKEN = "isolated-test-only";
 const WIDTHS = (process.env.WIDTHS || "390,768,1024,1440").split(",").map(Number);
 const THEMES = (process.env.THEMES || "noyau,light").split(",");
 const ONLY = process.env.ONLY ? new RegExp(process.env.ONLY) : null;
+// Time budgets the audit grants the app before reporting a finding.
+const LOGIN_ERROR_BUDGET_MS = 1200;
+const COMPOSER_CLEAR_BUDGET_MS = 300;
+const REPLY_BUDGET_MS = 2200;
+const BACK_BUDGET_MS = 600;
+const ESCAPE_CLOSE_BUDGET_MS = 300;
+const LOAD_TIMEOUT_MS = 15000;
+// The fake CLI streams 12 words at 0.15 s each: one capture mid-stream, one after the end.
+const STREAM_MIDPOINT_MS = 700;
+const STREAM_END_MS = 2200;
+// Leaves the fake CLI time to print its banner before the capture.
+const CLI_BANNER_MS = 1500;
 await fs.mkdir(OUT, { recursive: true });
 const findings = [];
 const log = (entry) => { findings.push(entry); };
 
-// Contrôles complémentaires exécutés dans la page : cibles tactiles, chevauchements, anglais résiduel.
+// Extra checks run in the page: touch targets, overlaps, leftover English.
 function extraChecks({ touch }) {
   const W = innerWidth, H = innerHeight, out = [];
   const label = (el) => (el.getAttribute("aria-label") || el.getAttribute("title") || el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 30) || [...el.classList].slice(0, 2).join(".") || el.tagName;
@@ -34,7 +49,7 @@ function extraChecks({ touch }) {
     for (const el of small.slice(0, 12)) { const r = el.getBoundingClientRect(); out.push(`cible < 40 px : « ${label(el)} » ${Math.round(r.width)}×${Math.round(r.height)}`); }
     if (small.length > 12) out.push(`cible < 40 px : … ${small.length - 12} autres`);
   }
-  // Contrôle recouvert par un autre élément (hors calques volontaires : dialogues, menus).
+  // Control covered by another element (excluding intentional layers: dialogs, menus).
   const overlay = document.querySelector("[role=dialog], .modal, .ny-sheet, [role=menu]");
   for (const el of controls) {
     if (overlay && !overlay.contains(el)) continue;
@@ -42,17 +57,17 @@ function extraChecks({ touch }) {
     const pts = [[r.left + r.width / 2, r.top + r.height / 2]];
     const hit = document.elementFromPoint(Math.min(Math.max(pts[0][0], 1), W - 1), Math.min(Math.max(pts[0][1], 1), H - 1));
     if (!hit || el.contains(hit) || hit.contains(el)) continue;
-    // Hors de la zone visible de son conteneur défilant : rogné, pas recouvert.
+    // Outside the visible area of its scrolling container: clipped, not covered.
     let clipped = false;
     for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const o = getComputedStyle(p); if (/auto|scroll|hidden|clip/.test(o.overflowY + o.overflowX)) { const q = p.getBoundingClientRect(); if (r.top + r.height / 2 < q.top || r.top + r.height / 2 > q.bottom) { clipped = true; break; } } }
     if (clipped) continue;
-    // Actions de ligne révélées au survol, posées sous la ligne cliquable : choix volontaire.
+    // Row actions revealed on hover, placed under the clickable row: intentional.
     const row = el.parentElement?.parentElement; if (row && row.contains(hit)) continue;
     if (hit.closest(".ny-tour, .toast, [role=tooltip], .ny-toast, [role=status]")) continue;
     const s = getComputedStyle(hit); if (s.pointerEvents === "none") continue;
     out.push(`recouvert : « ${label(el)} » sous « ${label(hit)} »`);
   }
-  // Anglais résiduel dans l'interface française.
+  // Leftover English in the French UI.
   const EN = /\b(Settings|Save|Cancel|Delete|Loading|Search|Open|Close|Error|Failed|Back|Send|Upload|Download|Retry|Untitled|New agent|Create|Edit|Remove|Rename|Copy|Share|Login|Logout|Sign in|Sign out|Password|Submit|Next|Previous|Done|None|Empty|No results|Today|Yesterday|minutes? ago|hours? ago|ago|Working|Waiting|Idle|Available|Files|Projects|Agents? list|Usage|Quota|Reset|Show more|Show less|View all|Select|Clear|Apply|Confirm|Enabled|Disabled|Default|Theme|Light|Dark|Help|Welcome|Get started|Skip)\b/;
   const seen = new Set();
   for (const el of document.querySelectorAll("button, a, label, h1, h2, h3, h4, span, small, p, strong, b, th, td, li, [placeholder], [aria-label], [title]")) {
@@ -63,7 +78,7 @@ function extraChecks({ touch }) {
   return [...new Set(out)].slice(0, 40);
 }
 
-// Focus clavier : les N premiers arrêts de Tab doivent montrer un contour visible.
+// Keyboard focus: the first N Tab stops must show a visible outline.
 async function focusCheck(page, stops = 12) {
   const issues = [];
   await page.evaluate(() => document.activeElement?.blur());
@@ -91,7 +106,7 @@ function ready(port) {
   });
 }
 
-// Serveur isolé : HOME, tmux, données et faux CLI temporaires ; ne touche jamais le service noyau.
+// Isolated server: temporary HOME, tmux, data and fake CLIs; never touches the noyau service.
 async function startServer() {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-finition-"));
   const binary = path.join(directory, "fake-claude");
@@ -104,7 +119,7 @@ async function startServer() {
   await fs.symlink(process.execPath, path.join(bin, "node"));
   const env = { ...process.env, PATH: `${bin}:/usr/bin:/bin`, HOME: directory, TMUX_TMPDIR: directory, NOYAU_WORKSPACE_ROOT: directory, NOYAU_DATA_DIR: directory, NOYAU_TOKEN: TOKEN, NOYAU_URL: `https://127.0.0.1:${PORT}`, PORT: String(PORT), HOST: "127.0.0.1", NOYAU_HTTPS_PORT: String(PORT + 1), CLAUDE_BIN: binary, CODEX_BIN: binary, NODE_ENV: "production", NOYAU_MEMORY_GUARD: "off", NOYAU_STORAGE_MAINTENANCE: "off" };
   for (const key of ["TMUX", "TMUX_PANE", "NOYAU_TLS_CERT", "NOYAU_TLS_KEY", "CLAUDE_CONFIG_DIR", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"]) delete env[key];
-  const server = spawn(process.execPath, ["server/index.js"], { cwd: process.cwd(), env, stdio: ["ignore", "ignore", "pipe"] });
+  const server = spawn(process.execPath, ["apps/server/index.js"], { cwd: process.cwd(), env, stdio: ["ignore", "ignore", "pipe"] });
   let errors = ""; server.stderr.on("data", (c) => { errors = (errors + c).slice(-4000); });
   for (let i = 0; i < 120 && !(await ready(PORT)); i++) { if (server.exitCode !== null) throw new Error(errors); await new Promise((r) => setTimeout(r, 250)); }
   return {
@@ -120,12 +135,8 @@ let shotCount = 0;
 async function newPage({ width, theme, demo, token }) {
   const touch = width <= 768;
   const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width, height: width <= 390 ? 844 : width <= 768 ? 1024 : width <= 1024 ? 768 : 900 }, hasTouch: touch, isMobile: width <= 390, locale: "fr-FR", serviceWorkers: "block" });
-  await context.addInitScript(({ theme, demo, token }) => {
-    localStorage.setItem("noyau:lang", "fr"); localStorage.setItem("noyau:theme", theme);
-    if (demo) { localStorage.setItem("noyau:demo", "1"); localStorage.setItem("noyau:demo-theme", theme); }
-    localStorage.setItem("noyau:guide", JSON.stringify({ tourSeen: true, tourDone: true }));
-  }, { theme, demo, token });
-  // L'interface et le WebSocket du terminal s'authentifient par cookie, comme après une vraie connexion.
+  await seedStorage(context, { theme, demo, demoTheme: demo ? theme : undefined, local: { "noyau:guide": JSON.stringify({ tourSeen: true, tourDone: true }) } });
+  // The UI and the terminal WebSocket authenticate by cookie, as after a real login.
   if (token) await context.addCookies(authCookies);
   const page = await context.newPage();
   const consoleErrors = [];
@@ -137,7 +148,7 @@ async function newPage({ width, theme, demo, token }) {
 
 async function check(ctx, { screen, width, theme }, { focus = false, scroll = false } = {}) {
   const { page, touch, consoleErrors } = ctx;
-  await page.waitForTimeout(500);
+  await waitForAnimations(page);
   const file = `${String(++shotCount).padStart(3, "0")}-${screen}-${width}-${theme === "light" ? "clair" : "sombre"}.png`;
   await page.screenshot({ path: path.join(OUT, file) });
   const issues = [...await page.evaluate(auditLayout, { safe: 0 }), ...await page.evaluate(extraChecks, { touch })];
@@ -159,7 +170,7 @@ async function timed(label, meta, fn, budget = 1500) {
 
 const step = async (name, fn) => { if (ONLY && !ONLY.test(name)) return; try { await fn(); } catch (error) { log({ screen: name, width: "", theme: "", issue: `parcours bloqué : ${error.message.split("\n")[0].slice(0, 160)}`, file: "" }); } };
 
-// Jeton de session pour la partie « vrai serveur ».
+// Session token for the « real server » part.
 async function realToken() {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true });
   const page = await ctx.newPage();
@@ -178,7 +189,7 @@ for (const theme of THEMES) for (const width of WIDTHS) {
   const phone = width < 760;
   const demoGo = async (ctx, query = "") => { await ctx.page.goto(`${server.url}/?demo=1${query}`); await ctx.page.locator(".content").first().waitFor({ timeout: 15000 }); };
 
-  // 1. Connexion (vrai serveur, sans jeton) : écran, mauvais mot de passe, entrée.
+  // 1. Login (real server, no token): screen, wrong password, sign-in.
   await step("connexion", async () => {
     const ctx = await newPage({ width, theme });
     await ctx.page.goto(server.url);
@@ -186,7 +197,7 @@ for (const theme of THEMES) for (const width of WIDTHS) {
     await check(ctx, { screen: "connexion", ...meta }, { focus: true });
     await ctx.page.locator("#token").fill("mauvais-mot-de-passe");
     await ctx.page.keyboard.press("Enter");
-    await ctx.page.waitForTimeout(1200);
+    await ctx.page.waitForFunction(() => /incorrect|invalide|erron|refus|Non autoris/i.test(document.body.innerText), null, { timeout: LOGIN_ERROR_BUDGET_MS }).catch(() => {});
     await check(ctx, { screen: "connexion-erreur", ...meta });
     const errorShown = await ctx.page.evaluate(() => /incorrect|invalide|erron|refus|Non autoris/i.test(document.body.innerText));
     if (!errorShown) log({ screen: "connexion-erreur", ...meta, issue: "mauvais mot de passe : aucun message d'erreur lisible", file: "" });
@@ -196,7 +207,7 @@ for (const theme of THEMES) for (const width of WIDTHS) {
     await ctx.context.close();
   });
 
-  // 2. Accueil et liste des agents (démo).
+  // 2. Home and agent list (demo).
   await step("agents", async () => {
     const ctx = await newPage({ width, theme, demo: true });
     await timed("accueil", meta, () => demoGo(ctx), 2500);
@@ -210,12 +221,12 @@ for (const theme of THEMES) for (const width of WIDTHS) {
     await ctx.context.close();
   });
 
-  // 3. Ouvrir un agent, écrire, envoyer, lire la réponse, terminal, retour.
+  // 3. Open an agent, type, send, read the reply, terminal, back.
   await step("fil", async () => {
     const ctx = await newPage({ width, theme, demo: true });
     await demoGo(ctx);
     if (phone) await ctx.page.getByRole("button", { name: /^(Fils|Agents)( ·.*)?$/ }).first().click();
-    // Sur téléphone l'accueil reste dans le DOM sous l'écran Fils : on vise la liste.
+    // On the phone the home stays in the DOM under the Threads screen: target the list.
     const row = phone ? ctx.page.locator('.ny-m-threads [data-thread-id="demo-atlas-checkout"]').first() : ctx.page.getByText("Paiement en un geste").locator("visible=true").first();
     await timed("ouvrir un agent", meta, async () => { await row.click(); await ctx.page.locator('[data-tour="composer"]').first().waitFor({ timeout: 10000 }); }, 1500);
     await check(ctx, { screen: "fil", ...meta }, { focus: !phone });
@@ -224,11 +235,11 @@ for (const theme of THEMES) for (const width of WIDTHS) {
     await composer.fill("Peux-tu résumer l'état du tunnel de paiement Atlas ?");
     await check(ctx, { screen: "fil-ecrire", ...meta });
     await ctx.page.keyboard.press("Enter");
-    await ctx.page.waitForTimeout(300);
+    await ctx.page.waitForFunction((el) => (el.value ?? el.textContent).trim() === "", await composer.elementHandle(), { timeout: COMPOSER_CLEAR_BUDGET_MS }).catch(() => {});
     await check(ctx, { screen: "fil-envoye", ...meta });
     const cleared = await composer.evaluate((el) => (el.value ?? el.textContent).trim() === "");
     if (!cleared) log({ screen: "fil-envoye", ...meta, issue: "Entrée n'envoie pas (texte resté dans la saisie)", file: "" });
-    await ctx.page.waitForTimeout(2200);
+    await ctx.page.getByText("Bien reçu. Je m'en occupe").first().waitFor({ timeout: REPLY_BUDGET_MS }).catch(() => {});
     await check(ctx, { screen: "fil-reponse", ...meta });
     const replied = await ctx.page.getByText("Bien reçu. Je m'en occupe").count();
     if (!replied) log({ screen: "fil-reponse", ...meta, issue: "réponse de l'agent non affichée 2,5 s après l'envoi (pas de rafraîchissement sans flux)", file: "" });
@@ -240,24 +251,23 @@ for (const theme of THEMES) for (const width of WIDTHS) {
     } else log({ screen: "fil", ...meta, issue: "bascule Terminal/Conversation introuvable à cette largeur", file: "" });
     const before = ctx.page.url();
     await ctx.page.goBack();
-    await ctx.page.waitForTimeout(600);
+    await ctx.page.locator(".terminal-page").first().waitFor({ state: "hidden", timeout: BACK_BUDGET_MS }).catch(() => {});
     if (ctx.page.url().startsWith(server.url)) await check(ctx, { screen: "fil-retour", ...meta });
     if (!ctx.page.url().startsWith(server.url)) log({ screen: "fil-retour", ...meta, issue: "retour navigateur sort de Noyau : ouvrir un agent ne crée pas d'entrée d'historique", file: "" });
-    // L'historique garde une entrée sentinelle à la même URL : on vérifie que le fil est fermé, pas que l'URL a changé.
+    // History keeps a sentinel entry at the same URL: check that the thread is closed, not that the URL changed.
     else if (await ctx.page.locator(".terminal-page").first().isVisible().catch(() => false)) log({ screen: "fil-retour", ...meta, issue: `retour navigateur ne quitte pas le fil (${new URL(ctx.page.url()).search})`, file: "" });
     await ctx.context.close();
   });
 
-  // 4. Fichiers du projet depuis le fil.
+  // 4. Project files from the thread.
   await step("fichiers", async () => {
     const ctx = await newPage({ width, theme, demo: true });
     await demoGo(ctx, "&session=demo-atlas-checkout");
-    const opener = ctx.page.locator('[data-tour="files"]:visible').first();
-    await opener.click();
-    await ctx.page.waitForTimeout(800);
+    await openProjectFiles(ctx.page);
+    await ctx.page.locator(".agent-project-files-modal").first().waitFor({ timeout: LOAD_TIMEOUT_MS }).catch(() => {});
     await check(ctx, { screen: "fichiers", ...meta }, { focus: !phone });
     await ctx.page.keyboard.press("Escape");
-    await ctx.page.waitForTimeout(300);
+    await ctx.page.locator(".agent-project-files-modal").first().waitFor({ state: "detached", timeout: ESCAPE_CLOSE_BUDGET_MS }).catch(() => {});
     const stillOpen = await ctx.page.locator(".agent-project-files-modal").count();
     if (stillOpen) log({ screen: "fichiers", ...meta, issue: "Échap ne ferme pas la fenêtre Fichiers", file: "" });
     await ctx.context.close();
@@ -282,13 +292,13 @@ for (const theme of THEMES) for (const width of WIDTHS) {
     await check(ctx, { screen: "projets", ...meta }, { focus: !phone, scroll: true });
     await ctx.page.locator(".content").getByText("Atlas").first().click();
     await check(ctx, { screen: "projet-atlas", ...meta }, { scroll: true });
-    await ctx.page.goBack(); await ctx.page.waitForTimeout(500);
+    await ctx.page.goBack(); await waitForAnimations(ctx.page);
     if (!ctx.page.url().startsWith(server.url)) log({ screen: "projet-retour", ...meta, issue: "retour navigateur sort de Noyau : ouvrir un projet ne crée pas d'entrée d'historique", file: "" });
     else await check(ctx, { screen: "projet-retour", ...meta });
     await ctx.context.close();
   });
 
-  // 7. Réglages : chaque section.
+  // 7. Settings: each section.
   await step("reglages", async () => {
     const ctx = await newPage({ width, theme, demo: true });
     await demoGo(ctx, "&view=settings");
@@ -303,12 +313,12 @@ for (const theme of THEMES) for (const width of WIDTHS) {
     await ctx.context.close();
   });
 
-  // 8. Skills (vrai serveur : gestionnaire vide puis un skill).
+  // 8. Skills (real server: empty manager, then one skill).
   await step("skills", async () => {
     const ctx = await newPage({ width, theme, token });
     await ctx.page.goto(`${server.url}/?view=skills`);
     await ctx.page.locator(".content").first().waitFor({ timeout: 15000 });
-    await ctx.page.waitForTimeout(1500);
+    await ctx.page.locator(".skills-scopes").first().waitFor({ timeout: LOAD_TIMEOUT_MS }).catch(() => {});
     await check(ctx, { screen: "skills", ...meta }, { focus: !phone, scroll: true });
     await ctx.context.close();
   });
@@ -316,7 +326,7 @@ for (const theme of THEMES) for (const width of WIDTHS) {
   // 9. Guide : visite, centre d'aide.
   await step("guide", async () => {
     const ctx = await newPage({ width, theme, demo: true });
-    await ctx.page.addInitScript(() => localStorage.removeItem("noyau:guide"));
+    await seedStorage(ctx.page, { lang: null, remove: ["noyau:guide"] });
     await demoGo(ctx, "&tour=welcome");
     await ctx.page.locator(".ny-tour-bubble").waitFor({ timeout: 8000 });
     await check(ctx, { screen: "guide-etape1", ...meta });
@@ -329,12 +339,12 @@ for (const theme of THEMES) for (const width of WIDTHS) {
     await ctx.context.close();
   });
 
-  // 10. Création d'agent (vrai serveur) puis terminal en streaming.
+  // 10. Agent creation (real server), then streaming terminal.
   await step("creation", async () => {
     const ctx = await newPage({ width, theme, token });
     await ctx.page.goto(server.url);
     await ctx.page.locator(".content").first().waitFor({ timeout: 15000 });
-    // Le guide de première connexion peut recouvrir le bouton à la première ouverture.
+    // The first-login guide can cover the button on first open.
     const skipGuide = ctx.page.getByRole("button", { name: /Passer l.assistant/i });
     await skipGuide.waitFor({ state: "visible", timeout: 3000 }).catch(() => {});
     if (await skipGuide.isVisible().catch(() => false)) await skipGuide.click();
@@ -343,7 +353,7 @@ for (const theme of THEMES) for (const width of WIDTHS) {
       await ctx.page.screenshot({ path: path.join(OUT, `creation-clic-echec-${width}-${theme}.png`) });
       throw error;
     }
-    await ctx.page.waitForTimeout(300);
+    await ctx.page.locator('[role="menuitem"][data-new="agent"]:visible, [role="dialog"]:visible').first().waitFor({ timeout: LOAD_TIMEOUT_MS }).catch(() => {});
     await check(ctx, { screen: "creation-menu", ...meta });
     const item = ctx.page.locator('[role="menuitem"][data-new="agent"]:visible').first();
     if (await item.count()) await item.click();
@@ -354,19 +364,19 @@ for (const theme of THEMES) for (const width of WIDTHS) {
     if (await name.count()) await name.fill("Atlas revue");
     const submit = dialog.getByRole("button", { name: /^(Lancer|Créer|Démarrer)/ }).last();
     await timed("création d'agent", meta, async () => { await submit.click(); await ctx.page.locator(".terminal-page, .xterm").first().waitFor({ timeout: 20000 }); }, 4000);
-    await ctx.page.waitForTimeout(1500);
+    await ctx.page.waitForTimeout(CLI_BANNER_MS);
     await check(ctx, { screen: "agent-cree", ...meta });
     const toggle = ctx.page.locator('[data-tour="view-toggle"]').first();
     if (await toggle.isVisible().catch(() => false) && /Terminal/.test(await toggle.innerText())) await toggle.click();
-    await ctx.page.waitForTimeout(800);
+    await waitForAnimations(ctx.page);
     await ctx.page.locator(".xterm").first().click().catch(() => {});
     await ctx.page.keyboard.type("bonjour");
     await ctx.page.keyboard.press("Enter");
-    await ctx.page.waitForTimeout(700);
+    await ctx.page.waitForTimeout(STREAM_MIDPOINT_MS);
     await check(ctx, { screen: "terminal-streaming", ...meta });
-    await ctx.page.waitForTimeout(2200);
+    await ctx.page.waitForTimeout(STREAM_END_MS);
     await check(ctx, { screen: "terminal-fin", ...meta });
-    await ctx.page.goBack(); await ctx.page.waitForTimeout(600);
+    await ctx.page.goBack(); await waitForAnimations(ctx.page);
     if (!ctx.page.url().startsWith(server.url)) log({ screen: "terminal-retour", ...meta, issue: "retour navigateur sort de Noyau depuis l'agent créé", file: "" });
     else await check(ctx, { screen: "terminal-retour", ...meta });
     await ctx.context.close();
@@ -377,16 +387,16 @@ for (const theme of THEMES) for (const width of WIDTHS) {
     const ctx = await newPage({ width, theme, demo: true });
     await demoGo(ctx);
     await ctx.page.keyboard.press("Control+k");
-    await ctx.page.waitForTimeout(300);
+    await ctx.page.locator(".palette-backdrop > *").first().waitFor({ timeout: LOAD_TIMEOUT_MS }).catch(() => {});
     await check(ctx, { screen: "palette", ...meta });
     await ctx.page.keyboard.type("zzzz-rien");
     await check(ctx, { screen: "palette-vide", ...meta });
     await ctx.context.close();
   });
-  console.log(`fini ${theme} ${width} : ${findings.length} constats`);
+  console.log(`done ${theme} ${width} : ${findings.length} findings`);
 }
 
 await browser.close();
 await server.stop();
 await fs.writeFile(path.join(OUT, "findings.json"), JSON.stringify(findings, null, 1));
-console.log(`${findings.length} constats, ${shotCount} captures dans ${OUT}`);
+console.log(`${findings.length} findings, ${shotCount} screenshots in ${OUT}`);

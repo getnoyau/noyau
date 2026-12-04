@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
-// Test de charge léger sur un Noyau isolé (dossier temporaire, ports libres, profils fictifs) ; jamais sur l'instance en service.
+// Light load test on an isolated Noyau (temp folder, free ports, fake profiles); never on the live instance.
 // node scripts/load-soak.mjs [--minutes 10] [--upload-mb 200] [--sockets 50] [--logins 200] [--json rapport.json]
 import fs from "node:fs/promises";
 import { performance } from "node:perf_hooks";
 import WebSocket from "ws";
-import { ATLAS, hasTmux, request, startServer } from "../server/test-support/real-server.js";
+import { ATLAS, hasTmux, request, startServer } from "../apps/server/test-support/real-server.js";
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, value, index, all) => (value.startsWith("--") ? [...pairs, [value.slice(2), all[index + 1]]] : pairs), []));
 const MINUTES = Number(args.minutes ?? 10);
@@ -48,7 +48,7 @@ async function upload(port, token, pid, sizeMb) {
   const result = await request(port, token, "POST", `/api/projects/${ATLAS}/files`, { form: { file: { name: `charge-${sizeMb}.bin`, content } } });
   const seconds = (performance.now() - started) / 1000;
   clearInterval(sampler);
-  if (result.status !== 201) throw new Error(`envoi ${sizeMb} Mo : ${result.status} ${JSON.stringify(result.data)}`);
+  if (result.status !== 201) throw new Error(`Upload of ${sizeMb} MB failed: ${result.status} ${JSON.stringify(result.data)}`);
   const name = result.data.file.name;
   const removed = await request(port, token, "DELETE", `/api/projects/${ATLAS}/files/${encodeURIComponent(name)}`);
   return { sizeMb, status: result.status, seconds: Math.round(seconds * 10) / 10, mbPerSecond: Math.round(sizeMb / seconds), peakRssMb: mb(peak), deleted: removed.status };
@@ -80,27 +80,27 @@ async function sockets(port, token, sessionId, count) {
 }
 
 async function main() {
-  if (!hasTmux) throw new Error("tmux est requis pour les terminaux.");
+  if (!hasTmux) throw new Error("tmux is required for the terminals.");
   const cleanups = [];
   const t = { after: (fn) => cleanups.push(fn) };
   const report = { startedAt: new Date().toISOString(), settings: { minutes: MINUTES, uploadMb: UPLOAD_MB, sockets: SOCKETS, logins: LOGINS }, samples: [] };
   try {
     const server = await startServer(t);
     const { port, pid, master, alex } = server;
-    const sample = async (label) => { const value = { label, at: Math.round(performance.now() / 1000), ...(await probe(pid)) }; report.samples.push(value); console.log(`[${value.at}s] ${label} : RSS ${mb(value.rssKb)} Mo, ${value.fds} descripteurs, ${value.threads} fils`); return value; };
-    await sample("démarrage");
+    const sample = async (label) => { const value = { label, at: Math.round(performance.now() / 1000), ...(await probe(pid)) }; report.samples.push(value); console.log(`[${value.at}s] ${label}: RSS ${mb(value.rssKb)} MB, ${value.fds} file descriptors, ${value.threads} threads`); return value; };
+    await sample("startup");
 
     report.logins = await logins(port, LOGINS);
-    console.log("connexions", report.logins);
+    console.log("logins", report.logins);
     report.upload = await upload(port, master, pid, UPLOAD_MB);
-    console.log("envoi", report.upload);
+    console.log("upload", report.upload);
     const session = await alex("POST", "/api/sessions", { json: { assistant: "shell", name: "Charge" } });
-    if (session.status !== 201) throw new Error(`terminal : ${session.status} ${JSON.stringify(session.data)}`);
+    if (session.status !== 201) throw new Error(`Terminal creation failed: ${session.status} ${JSON.stringify(session.data)}`);
     const sessionId = session.data.session.id;
     report.sockets = await sockets(port, master, sessionId, SOCKETS);
     console.log("websockets", report.sockets);
     await sleep(3000);
-    const baseline = await sample("après la première vague");
+    const baseline = await sample("after the first wave");
 
     const end = performance.now() + MINUTES * 60_000;
     let cycles = 0;
@@ -114,11 +114,11 @@ async function main() {
       if (cycles % 5 === 0) await sample(`cycle ${cycles}`);
     }
     await sleep(15_000);
-    const final = await sample("fin, après 15 s de repos");
+    const final = await sample("end, after a 15-second cooldown");
     const sessionsList = await alex("GET", "/api/admin/sessions");
     const samSessions = (sessionsList.data?.sessions || []).filter((entry) => entry.profileId === "sam").length;
 
-    // Essais de mot de passe en rafale : bloqués après la limite, en dernier car l'adresse reste bloquée ensuite.
+    // Burst of password attempts: blocked after the limit, done last because the address stays blocked afterwards.
     const brute = {};
     for (let index = 0; index < 30; index += 1) {
       const result = await request(port, "", "POST", "/api/auth", { json: { identifier: "kim", password: `faux-${index}` } });
@@ -136,7 +136,7 @@ async function main() {
     };
     const cyclesSamples = report.samples.filter((entry) => entry.label.startsWith("cycle"));
     const middle = cyclesSamples[Math.floor(cyclesSamples.length / 2)] || baseline;
-    // Pente de la RSS sur la seconde moitié (Mo/min, moindres carrés) : une fuite monte en continu, le ramasse-miettes oscille.
+    // RSS slope over the second half (MB/min, least squares): a leak climbs steadily, the garbage collector oscillates.
     const tail = cyclesSamples.slice(Math.floor(cyclesSamples.length / 2));
     const slope = (() => {
       if (tail.length < 3) return 0;
@@ -155,7 +155,7 @@ async function main() {
       threadsDelta: final.threads - baseline.threads,
     };
     report.verdict.leak = report.verdict.fdsDelta > 8 || slope > 3 || report.verdict.threadsDelta > 4;
-    console.log("endurance", report.soak);
+    console.log("soak test", report.soak);
     console.log("verdict", report.verdict);
     if (args.json) await fs.writeFile(args.json, `${JSON.stringify(report, null, 2)}\n`);
     process.exitCode = report.verdict.leak || report.soak.sockets.opened !== report.soak.sockets.expected || report.soak.logins.failures ? 1 : 0;
