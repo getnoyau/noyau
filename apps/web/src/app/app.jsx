@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { registerNativeOfflineShell } from "../native-offline-shell.js";
 import { ThreadsHost } from "../threads/threads-host.jsx";
@@ -256,7 +255,7 @@ export function App() {
   const editingProject = projects.find((project) => project.id === projectModalId);
   const orderedSessions = useMemo(() => sortAgents(sessions, agentSortMode, lastInteractedMap), [sessions, agentSortMode, lastInteractedMap]);
 
-  useNativeLiveWidgetSync({ auth, offlineMode, orderedSessions, quotas, projects });
+  useNativeLiveWidgetSync({ auth, offlineMode, profileId, orderedSessions, quotas, projects });
 
   // Help mode: the tour navigates to Home or a thread; the checklist opens the missing action.
   const guideStateRef = useRef({});

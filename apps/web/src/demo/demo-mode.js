@@ -209,7 +209,8 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
     if (method === "DELETE" && pathname === "/api/auth/account") return { ok: true };
     if (method === "GET") {
       if (pathname === "/api/auth/session") return { authenticated: true, profile: state.profile };
-      if (pathname === "/api/auth/profiles") return { profiles: [], picker: false, signup: "closed", setupNeeded: false };
+      if (pathname === "/api/auth/profiles") return { profiles: [], picker: false, signup: "closed", setupNeeded: false, oidc: { enabled: false, providerName: "SSO" } };
+      if (pathname === "/api/admin/oidc") return { enabled: false, providerName: "Authentik", issuer: "", clientId: "", hasClientSecret: false, scopes: "openid email profile", provisioning: "existing", allowedDomains: [], callbackUrl: `${location.origin}/api/auth/oidc/callback` };
       if (pathname === "/api/auth/sessions") return { sessions: [{ id: "demo", device: "Chrome · Linux", address: "127.0.0.x", lastSeenAt: Date.now(), remember: true, current: true }] };
       if (pathname === "/api/profiles") return { profiles: [state.profile], activeProfileId: state.profile.id };
       if (pathname === "/api/sessions") return { sessions: withStatus(state.sessions), quotas: state.quotas || {}, assistants: state.assistants || {} };

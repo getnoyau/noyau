@@ -498,6 +498,18 @@ footer .wrap{grid-template-columns:1fr 1fr}.foot-brand{grid-column:1/-1}
 .hero-tiles .t3{right:5%;top:100px;--r:8deg;animation-delay:-1s}.hero-tiles .t4{right:11%;top:300px;--r:-7deg;animation-delay:-3s}.hero-tiles .t5{right:3%;top:480px;--r:5deg;animation-delay:-5s}
 @keyframes tile-float{0%,100%{transform:translateY(0) rotate(var(--r,0deg))}50%{transform:translateY(-14px) rotate(calc(var(--r,0deg) * -.4))}}
 @media (max-width:1180px){.hero-tiles .t1,.hero-tiles .t4{display:none}.hero-tiles .t0,.hero-tiles .t3{top:60px}}
+/* 3-profile audience cards (Developer · Builder · Team) */
+.audiences-band{padding-bottom:24px}
+.grid.three.audiences{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;align-items:stretch}
+.audience-card{display:flex;flex-direction:column;gap:14px;padding:28px;border-radius:18px;border:1px solid var(--line2);background:linear-gradient(180deg,color-mix(in srgb,var(--panel) 94%,var(--accent) 6%),var(--panel));transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
+.audience-card:hover{transform:translateY(-3px);border-color:color-mix(in srgb,var(--accent) 45%,var(--line2));box-shadow:0 18px 36px rgba(0,0,0,.22)}
+.audience-badge{margin:0;align-self:flex-start;padding:5px 11px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.audience-card h3{margin:0;font-size:21px;line-height:1.25;letter-spacing:-.015em}
+.audience-text{margin:0;color:var(--muted);font-size:15px;line-height:1.55}
+.audience-card .ticks{margin:4px 0 auto;display:grid;gap:8px}
+.audience-card .ticks li{font-size:14px;line-height:1.45}
+.audience-cta{margin-top:8px;font-weight:600}
+@media (max-width:960px){.grid.three.audiences{grid-template-columns:1fr}}
 @media (max-width:900px){.hero-tiles{position:relative;inset:auto;display:flex;justify-content:center;gap:clamp(10px,4vw,22px);margin:0 auto 26px;z-index:0}.hero-tiles .tile{position:relative;inset:auto;width:58px;height:58px;border-radius:17px}.hero-tiles .tile svg{width:26px;height:26px}.hero-tiles .t1,.hero-tiles .t4{display:grid}.hero-tiles .t5{display:none}}
 @media (max-width:420px){.hero-tiles .t4{display:none}}
 .stats-band{padding:8px 0 24px}

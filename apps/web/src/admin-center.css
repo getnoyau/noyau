@@ -1,4 +1,3 @@
-/* SPDX-License-Identifier: AGPL-3.0-only */
 /* Centre admin : trois cartes (utilisateurs, partages, journal), jetons --ny-* uniquement pour suivre les trois thèmes. */
 .nyadm { display: grid; gap: var(--ny-space-4); font-size: var(--ny-text-sm); color: var(--ny-text); }
 .nyadm-card { display: grid; }
@@ -198,3 +197,26 @@
 
 /* Initiale lisible quelle que soit la couleur du profil (une teinte claire sur fond clair tombait à 1,5:1). */
 .nyadm-avatar { color: color-mix(in srgb, var(--nyadm-avatar) 55%, var(--ny-text)); }
+
+.nyadm-oidc-form { display: grid; gap: 14px; }
+.nyadm-oidc-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-md); background: var(--ny-surface-raised, transparent); }
+.nyadm-oidc-toggle strong { display: block; font-size: var(--ny-text-sm); color: var(--ny-text); }
+.nyadm-oidc-toggle small { display: block; color: var(--ny-text-muted); font-size: var(--ny-text-xs); margin-top: 2px; }
+.nyadm-oidc-switch { display: inline-flex; align-items: center; gap: 8px; font-size: var(--ny-text-xs); font-weight: var(--ny-weight-medium); color: var(--ny-text); cursor: pointer; white-space: nowrap; }
+.nyadm-oidc-switch input { width: 16px; height: 16px; accent-color: var(--ny-accent); cursor: pointer; }
+.nyadm-oidc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.nyadm-oidc-grid .nyadm-field { display: grid; gap: 6px; min-width: 0; }
+.nyadm-oidc-grid .nyadm-field > span { font-size: var(--ny-text-xs); font-weight: var(--ny-weight-medium); color: var(--ny-text-muted); }
+.nyadm-oidc-grid .nyadm-field input { width: 100%; height: 38px; padding: 0 11px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-canvas); color: var(--ny-text); font: inherit; font-size: var(--ny-text-sm); }
+.nyadm-oidc-grid .nyadm-field input:focus { outline: none; border-color: var(--ny-accent); }
+.nyadm-oidc-secret { display: flex; gap: 8px; align-items: center; }
+.nyadm-oidc-secret input { flex: 1; min-width: 0; }
+.nyadm-oidc-callback { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 12px; border: 1px dashed var(--ny-border); border-radius: var(--ny-radius-md); font-size: var(--ny-text-xs); }
+.nyadm-oidc-callback-label { color: var(--ny-text-muted); font-weight: var(--ny-weight-medium); }
+.nyadm-oidc-callback code { flex: 1; min-width: 180px; font-family: var(--ny-font-mono); font-size: var(--ny-text-xs); color: var(--ny-text); word-break: break-all; }
+.nyadm-oidc-notice { margin: 0; padding: 8px 12px; border-radius: var(--ny-radius-md); background: color-mix(in srgb, var(--ny-accent) 12%, transparent); color: var(--ny-text); font-size: var(--ny-text-xs); }
+.nyadm-oidc-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+@media (max-width: 680px) {
+  .nyadm-oidc-grid { grid-template-columns: 1fr; }
+  .nyadm-oidc-actions > button { flex: 1; }
+}

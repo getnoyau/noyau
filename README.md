@@ -8,12 +8,12 @@
 <h1 align="center">Noyau</h1>
 
 <p align="center">
-  <strong>The open-source command center for your AI agents.</strong><br>
-  Run an AI team for code, writing, research and project delivery — multi-user, sandboxed, on your own machine, with your own subscriptions.
+  <strong>The self-hosted HQ for your AI agents.</strong><br>
+  For developers, builders and teams — run 25+ AI agent CLIs on your own machine with shared memory, notes, Kanban, OIDC SSO, Passkeys and Linux member sandboxing.
 </p>
 
 <p align="center">
-  Free and open source · Self-hosted · Multi-user &amp; Passkeys · Zero telemetry · We store nothing
+  Free and open source · Self-hosted · Multi-user &amp; OIDC SSO · Passkeys · Zero telemetry
 </p>
 
 <p align="center">

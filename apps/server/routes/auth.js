@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: AGPL-3.0-only
 import { sessionTokenExposable } from "../session-exposure.js";
 import { createRouter } from "./router.js";
 
@@ -33,6 +32,7 @@ export function authRoutes({
   sendAvatar,
   setupCodeMatches,
   signOutEverywhere,
+  oidcStatus = () => ({ enabled: false, providerName: "SSO" }),
   signingSecret,
   signupThrottle,
   throttled,
@@ -59,7 +59,7 @@ export function authRoutes({
             : null,
         }))
       : [];
-    response.json({ profiles, picker: settings.picker, signup: settings.signup, setupNeeded });
+    response.json({ profiles, picker: settings.picker, signup: settings.signup, setupNeeded, oidc: setupNeeded ? { enabled: false, providerName: "SSO" } : oidcStatus() });
   });
 
   // The login picker already shows these names before sign-in: their photos follow, and nothing when the picker is off.

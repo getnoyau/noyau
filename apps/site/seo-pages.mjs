@@ -9,8 +9,8 @@ export const SEO_COPY = {
     faqTitle: "Frequently asked questions",
     homeCitable: "Noyau is a free, open-source (AGPL-3.0), self-hosted command center for AI coding agents. It runs Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, Copilot, Kiro, Grok Build, Pi and ACP agents in tmux on your machine, gives each agent one persistent memory that follows it across engines, and lets you follow and steer every agent from your desktop or phone.",
     compareHub: {
-      title: "Noyau vs Open WebUI, T3 Code, LibreChat and Paseo",
-      description: "Honest, fact-checked comparisons of Noyau against Open WebUI, T3 Code, LibreChat and Paseo: architecture, agent CLIs, cross-engine memory, sandboxing and licensing.",
+      title: "Noyau vs Open WebUI, T3 Code, LibreChat, Paseo and Orca",
+      description: "Honest, fact-checked comparisons of Noyau against Open WebUI, T3 Code, LibreChat, Paseo and Orca: architecture, agent CLIs, cross-engine memory, multi-user OIDC SSO, sandboxing and licensing.",
       eyebrow: "Comparisons",
       h1: "How Noyau compares to alternatives.",
       lead: "Different self-hosted tools solve different problems. Below are verifiable comparisons based on each project's public documentation as of November 2026.",
@@ -37,7 +37,7 @@ export const SEO_COPY = {
         h1: "Noyau vs Open WebUI",
         lead: "Open WebUI is the standard self-hosted web chat for Ollama and OpenAI-compatible models. Noyau is a self-hosted command center built specifically for terminal coding agent CLIs.",
         citable: "In short: Open WebUI excels at chatting with local and cloud model APIs, RAG, and community Tools/Functions; Noyau excels at running terminal coding agents (Claude Code, Codex, Gemini CLI, OpenCode) in tmux with automatic quota account switching, cross-engine shared memory, git worktrees, and free Linux bwrap sandboxing per member.",
-        head: ["Capability", "Noyau (v0.254.0)", "Open WebUI"],
+        head: ["Capability", "Noyau", "Open WebUI"],
         rows: [
           ["Primary focus", "Command center for AI coding agent CLIs in tmux", "Self-hosted AI chat platform with RAG, Tools and Open Terminal"],
           ["Supported coding CLIs", "Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, Copilot, Kiro, Pi, ACP, custom commands", "Codex, Claude Code, Pi and ACP agents via Open Terminal"],
@@ -240,7 +240,7 @@ export const SEO_COPY = {
       citable: "Noyau covers three core workflows: steering Claude Code, Codex and Gemini CLI from your phone; moving a long coding task between engines with one shared memory; and hosting a multi-user AI coding workspace with Linux bwrap sandboxing and a /v1 model gateway.",
       cards: [
         { key: "phone", title: "Control Claude Code & Codex from your phone", summary: "Pair by QR code, unlock with Face ID or fingerprint, answer approval prompts and get push notifications anywhere." },
-        { key: "quota", title: "Memory follows the agent across engines", summary: "Move an agent from Claude Code to Codex or Gemini CLI and the new engine reads its memory back." },
+        { key: "quota", title: "Memory follows the agent across engines", summary: "Move a task between Claude Code, Codex or Antigravity and the next engine reads its memory back." },
         { key: "team", title: "Host a sandboxed AI agent server for your team", summary: "One Linux server with isolated bwrap member sandboxes, audit logs, shared project files and a /v1 Ollama gateway." },
       ],
     },
@@ -266,16 +266,16 @@ export const SEO_COPY = {
       },
       quota: {
         title: "Memory that follows the agent across AI coding engines · Noyau",
-        description: "Move an agent from Claude Code to Codex, Gemini CLI or Antigravity without explaining everything again: its memory lives in Noyau and is read back by the next engine.",
+        description: "Move an agent between Claude Code, Codex and Antigravity without explaining everything again: its memory lives in Noyau and is read back by the next engine.",
         eyebrow: "Use case · Shared memory",
         h1: "Memory follows the agent across engines.",
         lead: "Change engine in the middle of a task without losing its decisions, constraints and next steps.",
-        citable: "Each Noyau agent keeps one persistent memory in Noyau, outside any single CLI: decisions, constraints, current state and next steps. When the agent moves from Claude Code to Codex, Gemini CLI or Antigravity, the new engine is told to read that memory back before going on.",
+        citable: "Each Noyau agent keeps one persistent memory in Noyau, outside any single CLI: decisions, constraints, current state and next steps. When the agent hands off between Claude Code, Codex and Antigravity, the next engine reads that memory back before continuing — while 25+ other CLI engines run side by side in the same workspace.",
         stepsTitle: "How shared memory works",
         steps: [
           ["One memory per agent", "Each agent stores durable notes (decisions, constraints, current state, next steps) in Noyau, outside Git, with history."],
           ["Change engine from the agent menu", "Pick another engine for the same agent identity; the thread shows the change."],
-          ["The next engine reads it back", "Codex, Gemini CLI or Antigravity reads the shared memory first, so it picks up where Claude Code left off."],
+          ["The next engine reads it back", "Codex, Claude Code or Antigravity reads the shared memory first, so it picks up where the previous engine left off."],
         ],
         faq: [
           ["How do I keep context when I move an agent from Claude Code to Codex?", "In Noyau, the agent's durable memory and conversation thread live in Noyau rather than inside a single CLI process. When you change engine, Noyau tells the new one to read that memory back before continuing."],
@@ -311,8 +311,8 @@ export const SEO_COPY = {
     faqTitle: "Questions fréquentes",
     homeCitable: "Noyau est un centre de commande libre, gratuit (AGPL-3.0) et auto-hébergé pour vos agents de code IA. Il lance Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, Copilot, Kiro, Grok Build, Pi et les agents ACP dans tmux sur votre machine, donne à chaque agent une mémoire persistante qui le suit d'un moteur à l'autre et vous permet de tout piloter depuis votre bureau ou votre téléphone.",
     compareHub: {
-      title: "Noyau face à Open WebUI, T3 Code, LibreChat et Paseo",
-      description: "Comparatifs honnêtes et sourcés de Noyau face à Open WebUI, T3 Code, LibreChat et Paseo : architecture, CLI d'agents, mémoire entre moteurs, bac à sable et licences.",
+      title: "Noyau face à Open WebUI, T3 Code, LibreChat, Paseo et Orca",
+      description: "Comparatifs honnêtes et sourcés de Noyau face à Open WebUI, T3 Code, LibreChat, Paseo et Orca : architecture, CLI d'agents, mémoire entre moteurs, SSO OIDC, bac à sable et licences.",
       eyebrow: "Comparatifs",
       h1: "Comment Noyau se compare aux alternatives.",
       lead: "Chaque outil auto-hébergé répond à un besoin précis. Voici des comparatifs vérifiables établis d'après la documentation publique de chaque projet en novembre 2026.",
@@ -339,7 +339,7 @@ export const SEO_COPY = {
         h1: "Noyau vs Open WebUI",
         lead: "Open WebUI est l'interface web de référence pour discuter avec Ollama et des modèles compatibles OpenAI. Noyau est un centre de commande conçu pour les agents de code en terminal.",
         citable: "En bref : Open WebUI excelle pour discuter avec des API de modèles locales ou cloud, le RAG et son écosystème Tools/Functions ; Noyau excelle pour faire tourner des agents en terminal (Claude Code, Codex, Gemini CLI, OpenCode) dans tmux avec bascule automatique de compte au quota, mémoire commune entre moteurs, worktrees Git et bac à sable Linux bwrap gratuit par membre.",
-        head: ["Critère", "Noyau (v0.254.0)", "Open WebUI"],
+        head: ["Critère", "Noyau", "Open WebUI"],
         rows: [
           ["Positionnement", "Centre de commande pour CLI d'agents de code dans tmux", "Plateforme de chat IA auto-hébergée avec RAG, Tools et Open Terminal"],
           ["CLI d'agents prises en charge", "Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, Copilot, Kiro, Pi, ACP, commande libre", "Codex, Claude Code, Pi et agents ACP via Open Terminal"],
@@ -613,8 +613,8 @@ export const SEO_COPY = {
     faqTitle: "Preguntas frecuentes",
     homeCitable: "Noyau es un centro de mando libre, gratuito (AGPL-3.0) y autoalojado para agentes de programación con IA. Ejecuta Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, Copilot, Kiro, Grok Build, Pi y agentes ACP en tmux en tu máquina, da a cada agente una memoria persistente que lo acompaña de un motor a otro y te permite controlar todo desde el escritorio o el teléfono.",
     compareHub: {
-      title: "Noyau frente a Open WebUI, T3 Code, LibreChat y Paseo",
-      description: "Comparativas honestas y verificadas de Noyau frente a Open WebUI, T3 Code, LibreChat y Paseo: arquitectura, CLI de agentes, memoria entre motores, aislamiento y licencias.",
+      title: "Noyau frente a Open WebUI, T3 Code, LibreChat, Paseo y Orca",
+      description: "Comparativas honestas y verificadas de Noyau frente a Open WebUI, T3 Code, LibreChat, Paseo y Orca: arquitectura, CLI de agentes, memoria entre motores, SSO OIDC, aislamiento y licencias.",
       eyebrow: "Comparativas",
       h1: "Cómo se compara Noyau con las alternativas.",
       lead: "Cada herramienta autoalojada resuelve un problema distinto. Aquí tienes comparativas verificables basadas en la documentación oficial de cada proyecto en noviembre de 2026.",
@@ -641,7 +641,7 @@ export const SEO_COPY = {
         h1: "Noyau vs Open WebUI",
         lead: "Open WebUI es el chat web autoalojado de referencia para Ollama y modelos compatibles con OpenAI. Noyau es un centro de mando para CLI de agentes de programación.",
         citable: "En resumen: Open WebUI destaca para chatear con APIs de modelos y Ollama con RAG y Tools; Noyau destaca para ejecutar CLI de agentes (Claude Code, Codex, Gemini CLI, OpenCode) en tmux con cambio automático de cuenta al agotar la cuota, memoria compartida entre motores, worktrees Git y aislamiento Linux bwrap gratuito por miembro.",
-        head: ["Capacidad", "Noyau (v0.254.0)", "Open WebUI"],
+        head: ["Capacidad", "Noyau", "Open WebUI"],
         rows: [
           ["Enfoque principal", "Centro de mando para CLI de agentes en tmux", "Plataforma de chat IA autoalojada con RAG, Tools y Open Terminal"],
           ["CLI compatibles", "Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, Copilot, Kiro, Pi, ACP, comando propio", "Codex, Claude Code, Pi y agentes ACP en Open Terminal"],
@@ -908,8 +908,8 @@ export const SEO_COPY = {
     faqTitle: "Häufige Fragen",
     homeCitable: "Noyau ist eine freie, kostenlose (AGPL-3.0) und selbst gehostete Kommandozentrale für KI-Coding-Agenten. Es startet Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, Copilot, Kiro, Grok Build, Pi und ACP-Agenten in tmux auf deinem Rechner, gibt jedem Agenten ein dauerhaftes Gedächtnis, das ihm über Engines hinweg folgt, und lässt dich alles vom Desktop oder Handy steuern.",
     compareHub: {
-      title: "Noyau im Vergleich zu Open WebUI, T3 Code, LibreChat und Paseo",
-      description: "Ehrliche, faktenbasierte Vergleiche von Noyau mit Open WebUI, T3 Code, LibreChat und Paseo: Architektur, Agenten-CLIs, engine-übergreifendes Gedächtnis, Sandbox und Lizenzen.",
+      title: "Noyau im Vergleich zu Open WebUI, T3 Code, LibreChat, Paseo und Orca",
+      description: "Ehrliche, faktenbasierte Vergleiche von Noyau mit Open WebUI, T3 Code, LibreChat, Paseo und Orca: Architektur, Agenten-CLIs, engine-übergreifendes Gedächtnis, OIDC-SSO, Sandbox und Lizenzen.",
       eyebrow: "Vergleiche",
       h1: "Wie sich Noyau mit Alternativen vergleicht.",
       lead: "Jedes selbst gehostete Tool löst ein anderes Problem. Unten findest du überprüfbare Vergleiche auf Basis der öffentlichen Dokumentation (Stand November 2026).",
@@ -936,7 +936,7 @@ export const SEO_COPY = {
         h1: "Noyau vs Open WebUI",
         lead: "Open WebUI ist der Standard-Webchat für Ollama und OpenAI-kompatible Modelle. Noyau ist eine Kommandozentrale speziell für Coding-Agenten-CLIs im Terminal.",
         citable: "Kurz gesagt: Open WebUI überzeugt beim Chatten mit Modell-APIs, RAG und Community-Tools; Noyau überzeugt beim Ausführen von Coding-Agenten-CLIs (Claude Code, Codex, Gemini CLI, OpenCode) in tmux mit automatischem Kontowechsel am Limit, gemeinsamem Gedächtnis über Engines hinweg, Git-Worktrees und kostenloser Linux-bwrap-Sandbox pro Mitglied.",
-        head: ["Merkmal", "Noyau (v0.254.0)", "Open WebUI"],
+        head: ["Merkmal", "Noyau", "Open WebUI"],
         rows: [
           ["Fokus", "Kommandozentrale für Coding-Agenten-CLIs in tmux", "Selbst gehostete KI-Chat-Plattform mit RAG, Tools und Open Terminal"],
           ["Unterstützte CLIs", "Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, Copilot, Kiro, Pi, ACP, eigener Befehl", "Codex, Claude Code, Pi und ACP-Agenten in Open Terminal"],

@@ -17,6 +17,7 @@ import { COMPARISONS, FEATURES, ROUTES, USECASES } from "../apps/site/routes.mjs
 import { buildLlmsFullTxt, buildLlmsTxt, buildPageSchema, buildRobotsTxt, parseMarkdownFaq, safeJsonLd } from "../apps/site/seo.mjs";
 import { SEO_COPY } from "../apps/site/seo-pages.mjs";
 import { PLUGINS_COPY } from "../apps/site/plugins-page.mjs";
+import { AUDIENCES_COPY } from "../apps/site/audiences.mjs";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const pkgVersion = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
@@ -394,6 +395,17 @@ ${rows.map(([label, ...cells]) => `<tr><th scope="row">${esc(label)}</th>${cells
   const demo = (label) => `<a class="btn" href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(label)}</a>`;
   const get = (label) => `<a class="btn primary" href="${url("download", c.lang)}">${esc(label)}</a>`;
   const promises = h.promises.items.map(([title, text], index) => `<article class="card promise"><span class="step-n" aria-hidden="true">${index + 1}</span><h3>${esc(title)}</h3><p>${esc(text)}</p></article>`).join("\n");
+  const aud = AUDIENCES_COPY[c.lang] || AUDIENCES_COPY.en;
+  const audienceCards = aud.cards.map((card, index) => {
+    const href = card.demo ? `${DEMO}?tour=1&amp;lang=${c.lang}` : url(card.route, c.lang);
+    return `<article class="card audience-card audience-${index}">
+<p class="audience-badge">${esc(card.badge)}</p>
+<h3>${esc(card.title)}</h3>
+<p class="audience-text">${esc(card.text)}</p>
+${ticks(card.points)}
+<a class="more audience-cta" href="${href}">${esc(card.cta)} →</a>
+</article>`;
+  }).join("\n");
   const body = `<section class="hero home-hero"><div class="hero-grid" aria-hidden="true"></div>${tiles("hero-tiles")}<div class="wrap">
 ${hero(h.hero, `${get(h.hero.install)}${demo(h.hero.tour)}`)}
 <ul class="proof">${proof}</ul>
@@ -402,6 +414,10 @@ ${heroShow(c)}
 <p class="phone-links">${esc(h.hero.phone)} ${pageLink("mobile", c, `${h.hero.phoneLink} →`)}</p>
 </div></section>
 <section class="stats-band"><div class="wrap"><ul class="stats">${h.stats.map(([n, label]) => `<li><b>${esc(n)}</b><span>${esc(label)}</span></li>`).join("")}</ul></div></section>
+<section id="audiences" class="audiences-band"><div class="wrap">
+<div class="section-head center"><p class="eyebrow">${esc(aud.eyebrow)}</p><h2>${esc(aud.title)}</h2><p class="lead">${esc(aud.lead)}</p></div>
+<div class="grid three audiences">${audienceCards}</div>
+</div></section>
 <section id="promises"><div class="wrap">
 <div class="section-head center"><h2>${esc(h.promises.title)}</h2><p class="lead">${esc(h.promises.lead)}</p></div>
 <div class="grid four promises">${promises}</div>
@@ -785,15 +801,19 @@ function notFound() {
 
 function pluginsPage(c) {
   const p = PLUGINS_COPY[c.lang] || PLUGINS_COPY.en;
+  const pluginsRepo = "https://github.com/getnoyau/noyau-plugins";
   const trustCards = p.trust.map(([title, desc]) => `<div class="card"><h3>${esc(title)}</h3><p>${esc(desc)}</p></div>`).join("\n");
-  const catCards = p.categories.map((item) => `<a class="card link-card" href="${REPO}/${item.repo}"><p class="tag">${esc(item.tag)}</p><h3>${esc(item.name)}</h3><p>${esc(item.desc)}</p><p class="note">${item.perms.map((perm) => `<code>${esc(perm)}</code>`).join(" · ")}</p><span class="go" aria-hidden="true">→</span></a>`).join("\n");
+  const catCards = p.categories.map((item) => {
+    const href = item.url || (item.repo ? `${REPO}/${item.repo}` : pluginsRepo);
+    return `<a class="card link-card" href="${href}"><p class="tag">${esc(item.tag)}</p><h3>${esc(item.name)}</h3><p>${esc(item.desc)}</p><p class="note">${item.perms.map((perm) => `<code>${esc(perm)}</code>`).join(" · ")}</p><span class="go" aria-hidden="true">→</span></a>`;
+  }).join("\n");
   const stepItems = p.steps.map(([title, desc], i) => `<li><span class="step-n">${i + 1}</span><h3>${esc(title)}</h3><p>${esc(desc)}</p></li>`).join("\n");
   const body = `
 <section class="hero"><div class="wrap">
 <p class="eyebrow">${esc(p.eyebrow)}</p>
 <h1>${esc(p.h1)}</h1>
 <p class="lead">${esc(p.lead)}</p>
-<div class="actions"><a class="btn primary" href="#publish">${esc(p.ctaPrimary)}</a><a class="btn" href="${REPO}/tree/main/packages/plugin-kit/registry">${esc(p.ctaSecondary)}</a></div>
+<div class="actions"><a class="btn primary" href="#publish">${esc(p.ctaPrimary)}</a><a class="btn" href="${pluginsRepo}">${esc(p.ctaSecondary)}</a></div>
 </div></section>
 <section><div class="wrap">
 <h2>${esc(p.trustTitle)}</h2>

@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { cachedApi, clearAdminCache, useCachedSync } from "./admin-cache.js";
 import { AdminSkeleton } from "./admin-skeleton.jsx";
@@ -9,6 +8,7 @@ import { AccessPanel, AdminLoading, AuditPanel, SessionsPanel, SharesPanel, User
 import "./admin-panel.css";
 import { LOCALE, tr, trKey, trCount } from "../i18n.js";
 import { ToolImportCard } from "./tool-import-card.jsx";
+import { OidcSsoPanel } from "./oidc-sso-panel.jsx";
 import { SettingsLayout, SettingsSection, openAdminSection, openSettingsSection } from "../shell/settings-sections.jsx";
 import { MenuSelect } from "../shell/menu-select.jsx";
 import { SettingSwitch } from "../shell/setting-switch.jsx";
@@ -357,6 +357,7 @@ export default function AdminPanel({ api: rawApi, profile, profileId, onProfiles
       {ready(() => <div className="nyadm">
         <UsersPanel data={data} error={error} api={api} profileId={profileId} onChanged={changed} />
         <AccessPanel settings={data.settings} api={api} onChanged={load} />
+        <OidcSsoPanel api={api} />
         <SharesPanel shares={data.shares} users={data.users} api={api} onChanged={load} />
       </div>)}
     </SettingsSection>

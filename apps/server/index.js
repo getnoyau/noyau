@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: AGPL-3.0-only
 import "./threadpool.js";
 import { setHostExecPolicy } from "./host-exec-guard.js";
 import { httpErrorStatus, logHttpError, publicErrorMessage } from "./http-error.js";
@@ -130,6 +129,7 @@ import { staticCacheHeaders } from "./static-cache.js";
 import { compressJson, precompressedStatic } from "./http-compression.js";
 import { BiometricAuthService, biometricSessionRoutes } from "./biometric-auth.js";
 import { PasskeyService, passkeyManageRoutes, passkeySessionRoutes, relyingParty } from "./passkey-auth.js";
+import { OidcAuthService, oidcAdminRoutes, oidcPublicRoutes } from "./oidc-auth.js";
 import { UpdateChecker } from "./update-check.js";
 import { updateRoutes } from "./update-routes.js";
 import { ApiTokenService } from "./api-tokens.js";
@@ -522,6 +522,8 @@ const biometricAuth = new BiometricAuthService({ file: path.join(dataDir, "biome
 await biometricAuth.load();
 const passkeyAuth = new PasskeyService({ file: path.join(dataDir, "passkeys.json"), profiles: profileService, secret: accessToken });
 await passkeyAuth.load();
+const oidcAuth = new OidcAuthService({ dir: path.join(dataDir, "oidc"), profiles: profileService, onCreated: (profile) => ensureProfileRuntime(profile.id) });
+await oidcAuth.load();
 const apiTokens = new ApiTokenService({ file: path.join(dataDir, "api-tokens.json"), profiles: profileService });
 await apiTokens.load();
 const runnerService = new RunnerService({ dataDir });
@@ -1680,8 +1682,9 @@ const openDeviceSession = async (request, profileId, method) => {
 };
 app.use("/api/auth/passkey", passkeySessionRoutes({ service: passkeyAuth, profiles: profileService, secret: signingSecret, throttle: createLoginThrottle(), openSession: openDeviceSession }));
 app.use("/api/auth/biometric", biometricSessionRoutes({ service: biometricAuth, profiles: profileService, secret: signingSecret, throttle: createLoginThrottle(), openSession: openDeviceSession }));
+app.use("/api/auth/oidc", oidcPublicRoutes({ service: oidcAuth, secret: signingSecret, throttle: createLoginThrottle(), openSession: openDeviceSession, secureCookie: (request) => Boolean(request.secure || request.protocol === "https") }));
 
-app.use(authRoutes({ adminAudit, authSettings, authenticated, clearSetupCode: async () => { setupCode = null; await fs.rm(setupCodeFile, { force: true }).catch(() => {}); }, createSessionToken, ensureProfileRuntime, identifierThrottle, identifierThrottleKey, invitations, issueSession, loginAttempts, loginSessions, loginThrottle, primaryProfileId, profileService, rememberKnownDevice, requestAddress, sendAvatar, setupCodeMatches, signOutEverywhere, signingSecret, signupThrottle, throttled, tokenMatches }));
+app.use(authRoutes({ adminAudit, authSettings, authenticated, clearSetupCode: async () => { setupCode = null; await fs.rm(setupCodeFile, { force: true }).catch(() => {}); }, createSessionToken, ensureProfileRuntime, identifierThrottle, identifierThrottleKey, invitations, issueSession, loginAttempts, loginSessions, loginThrottle, oidcStatus: () => oidcAuth.publicStatus(), primaryProfileId, profileService, rememberKnownDevice, requestAddress, sendAvatar, setupCodeMatches, signOutEverywhere, signingSecret, signupThrottle, throttled, tokenMatches }));
 app.use(publicAssetRoutes({ appVersion, backgroundAlerts, buildGrantSecret, clientVersion, clientVersionEntry: () => clientVersionCache.entry, fileAccess, grantedBuild, httpsOrigin, primaryProfileId, profileService, projectFilesService, projectImages, projectLogos, root, store }));
 
 registerExposureProbe(app, { instanceId });
@@ -2283,6 +2286,7 @@ app.use("/api/admin/import", toolImportRoutes({
   adminOnly: (req, res, next) => (isAdminRequest(req) ? next() : res.status(403).json({ error: "Only the administrator can access this." })),
   projects, projectInput, gateway, notes, log: console,
 }));
+app.use("/api/admin/oidc", noApiToken, (req, res, next) => (isAdminRequest(req) ? next() : res.status(403).json({ error: "Only the administrator can access this." })), oidcAdminRoutes({ service: oidcAuth, audit: adminAudit }));
 app.use("/api/admin", adminRoutes({
   onGrantsChanged: applyGrantChange,
   sandboxed: () => Boolean(tmux.sandbox),
@@ -2330,6 +2334,7 @@ app.use("/api/admin", adminRoutes({
     await gateway.policy.forgetProfile(id);
     await automations.removeProfile(id);
     await notes.removeProfile(id);
+    await oidcAuth.removeProfileLinks(id);
     for (const key of Object.keys(folderSharing.all())) if (key.startsWith(`todo:${id}/`)) await folderSharing.remove(key);
   },
 }));
