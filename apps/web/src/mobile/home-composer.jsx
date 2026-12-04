@@ -42,7 +42,9 @@ export function HomeComposer({ api, engines = ["claude"], quotas = [], projects 
 
   const keepFocus = (event) => { if (event.pointerType === "mouse") event.preventDefault(); };
   const collapse = (event) => {
-    if (form.current?.contains(event.relatedTarget) || text.trim() || sheet) return;
+    // On iOS touch, tapping a button inside the form blurs the textarea with relatedTarget === null before click fires:
+    // tapping outside is already handled by .ny-home-scrim (fold), so only collapse on blur when focus moved to an outside element.
+    if (!event.relatedTarget || form.current?.contains(event.relatedTarget) || text.trim() || sheet) return;
     setExpanded(false);
   };
   const pickEngine = (id) => { setEngine(id); save(HOME_ENGINE_KEY, id); setSheet(""); field.current?.focus(); };
