@@ -1,0 +1,38 @@
+{
+  "name": "getnoyau",
+  "version": "0.298.1",
+  "description": "Official CLI installer and launcher for Noyau — the self-hosted workspace for your AI agents (Claude Code, Codex, Gemini CLI, OpenCode, Ollama).",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "bin": {
+    "getnoyau": "bin/getnoyau.mjs"
+  },
+  "files": [
+    "bin/",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "noyau",
+    "ai-agents",
+    "claude-code",
+    "codex",
+    "gemini-cli",
+    "self-hosted",
+    "installer",
+    "cli",
+    "docker",
+    "mcp"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/getnoyau/noyau.git",
+    "directory": "packages/getnoyau"
+  },
+  "homepage": "https://getnoyau.com/download/",
+  "bugs": {
+    "url": "https://github.com/getnoyau/noyau/issues"
+  }
+}
