@@ -81,3 +81,13 @@ test("attachFileDeliveries links each deposit to the reply that follows it", () 
   assert.equal(attached.get("c")[0], live);
   assert.deepEqual(mergeFiles([{ name: "mid.pdf" }], attached.get("c")).map((file) => file.name), ["mid.pdf"]);
 });
+
+test("attachFileDeliveries matches a same-second deposit when the engine truncates message timestamps to whole seconds", () => {
+  const messages = [
+    { direction: "in", at: "2026-12-04T13:30:52Z", stableId: "in-1" },
+    { direction: "out", at: "2026-12-04T13:31:03Z", stableId: "out-1" },
+  ];
+  const deliveries = [{ projectId: "p", name: "pack.zip", at: "2026-12-04T13:31:03.686Z" }];
+  const attached = attachFileDeliveries(messages, deliveries);
+  assert.deepEqual(attached.get("out-1")?.map((file) => file.name), ["pack.zip"]);
+});
