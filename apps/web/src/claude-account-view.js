@@ -1,22 +1,23 @@
-// SPDX-License-Identifier: AGPL-3.0-only
 const FRESH_FOR_MS = 15 * 60_000;
-function isFresh(timestamp, now) {
+// Anthropic's usage endpoint can throttle (HTTP 429) for up to 6 hours; keep the last real reading instead of showing "No reading yet".
+const QUOTA_FRESH_FOR_MS = 6 * 60 * 60_000;
+function isFresh(timestamp, now, maxAge = FRESH_FOR_MS) {
   const ageMs = now - Date.parse(timestamp);
-  return ageMs >= 0 && ageMs <= FRESH_FOR_MS;
+  return ageMs >= 0 && ageMs <= maxAge;
 }
 
 export function freshClaudeLimitResets(quota, now = Date.now()) {
   if (!["usage-live", "statusline-live"].includes(quota?.source) || quota.status === "loggedOut") return null;
   const timestamp = quota.limitResetsUpdatedAt || (quota.source === "usage-live" && quota.updatedAt);
-  if (!isFresh(timestamp, now)) return null;
+  if (!isFresh(timestamp, now, FRESH_FOR_MS)) return null;
   const grants = quota.limitResets?.grants?.filter((grant) => grant.left > 0 && (!grant.endsAt || Date.parse(grant.endsAt) > now));
   return grants?.length ? { grants, left: grants.reduce((sum, grant) => sum + grant.left, 0) } : null;
 }
 
 // Never present an expired, missing or future-dated reading as current quota.
 export function claudeAccountView(account, now = Date.now()) {
-  const checked = isFresh(account?.checkedAt, now);
-  const fresh = isFresh(account?.quota?.updatedAt, now);
+  const checked = isFresh(account?.checkedAt, now, FRESH_FOR_MS);
+  const fresh = isFresh(account?.quota?.updatedAt, now, QUOTA_FRESH_FOR_MS);
   const raw = [["5 h", account?.quota?.fiveHour], ["7 j", account?.quota?.sevenDay]];
   const trusted = ["usage-live", "statusline-live"].includes(account?.quota?.source);
   const windows = account?.connected && checked && fresh && trusted ? raw.filter(([, value]) => Number.isFinite(value?.remainingPercent)).map(([label, value]) => ({ label, ...value })) : [];
