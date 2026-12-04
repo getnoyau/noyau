@@ -1,4 +1,3 @@
-/* SPDX-License-Identifier: AGPL-3.0-only */
 /* Rules only this view uses, loaded with its chunk instead of at startup. Order follows the original files: keep it, the cascade depends on it. */
 /* From styles.css */
 html.terminal-open, body.terminal-open { position: fixed; inset: 0; width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; }
@@ -13,8 +12,8 @@ html.terminal-open, body.terminal-open { position: fixed; inset: 0; width: 100%;
 }
 .terminal-page { width: 100%; max-width: 100%; height: 100vh; height: var(--terminal-height, 100dvh); display: grid; grid-template-rows: 66px minmax(0,1fr) auto; overflow: hidden; overscroll-behavior: none; background: var(--c-080b0a); }
 .terminal-toolbar { border-bottom: 1px solid var(--c-202521); background: var(--c-0e1210); display: grid; grid-template-columns: 32px 30px minmax(0,1fr) auto; gap: 10px; align-items: center; padding: 0 18px; }
-.terminal-toolbar strong, .terminal-toolbar small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.terminal-toolbar strong { font-size: 11px; }
+.terminal-toolbar .terminal-identity strong, .terminal-toolbar .terminal-identity small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.terminal-toolbar .terminal-identity strong { font-size: 11px; }
 .terminal-toolbar small { color: var(--c-657069); font-size: 8px; margin-top: 4px; }
 .terminal-toolbar small i { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--c-666666); }
 .terminal-toolbar small i.online { background: var(--green); }
