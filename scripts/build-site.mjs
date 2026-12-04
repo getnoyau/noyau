@@ -17,7 +17,7 @@ import { COMPARISONS, FEATURES, ROUTES, USECASES } from "../apps/site/routes.mjs
 import { buildLlmsFullTxt, buildLlmsTxt, buildPageSchema, buildRobotsTxt, parseMarkdownFaq, safeJsonLd } from "../apps/site/seo.mjs";
 import { SEO_COPY } from "../apps/site/seo-pages.mjs";
 import { PLUGINS_COPY } from "../apps/site/plugins-page.mjs";
-import { AUDIENCES_COPY } from "../apps/site/audiences.mjs";
+import { AUDIENCES_COPY, ENTERPRISE_STACK } from "../apps/site/audiences.mjs";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const pkgVersion = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
@@ -383,7 +383,7 @@ function home(c) {
   const pains = h.pains.items.map(([before, after]) => `<li><p class="pain-before"><span class="sr">${esc(h.pains.without)} : </span>${CROSS}<span>${esc(before)}</span></p><p class="pain-after"><span class="sr">${esc(h.pains.with)} : </span>${ICON.check}<span>${esc(after)}</span></p></li>`).join("\n");
   const steps = h.steps.items.map(([title, text], index) => `<li><span class="step-n" aria-hidden="true">${index + 1}</span><h3>${esc(title)}</h3><p>${esc(text)}</p></li>`).join("");
   const diff = h.diff.items.map((item, index) => `<article class="feature${index % 2 ? " flip" : ""}${item.phone ? " is-phone" : ""}">
-<div class="feature-text"><p class="tag">${esc(item.tag)}</p><h3>${esc(item.title)}</h3><p>${esc(item.text)}</p>${ticks(item.points)}<a class="more" href="${url(`feature-${item.feature}`, c.lang)}">${esc(c.common.learnMore)} →</a></div>
+<div class="feature-text"><p class="tag">${esc(item.tag)}</p><h3>${esc(item.title)}</h3><p>${esc(item.text)}</p><a class="more" href="${url(`feature-${item.feature}`, c.lang)}">${esc(c.common.learnMore)} →</a></div>
 <div class="feature-art" aria-hidden="true">${artFor(item.img, h.art)}</div>
 </article>`).join("\n");
   const head = h.compare.head.map((cell) => `<th scope="col">${esc(cell)}</th>`).join("");
@@ -394,59 +394,57 @@ ${rows.map(([label, ...cells]) => `<tr><th scope="row">${esc(label)}</th>${cells
   const faq = h.faq.items.map(([question, answer]) => `<details><summary>${esc(question)}</summary><p>${esc(answer)}</p></details>`).join("\n");
   const demo = (label) => `<a class="btn" href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(label)}</a>`;
   const get = (label) => `<a class="btn primary" href="${url("download", c.lang)}">${esc(label)}</a>`;
-  const promises = h.promises.items.map(([title, text], index) => `<article class="card promise"><span class="step-n" aria-hidden="true">${index + 1}</span><h3>${esc(title)}</h3><p>${esc(text)}</p></article>`).join("\n");
   const aud = AUDIENCES_COPY[c.lang] || AUDIENCES_COPY.en;
+  const thumbName = (key) => (media[`hero-${key}-${c.lang}.webp`] ? `hero-${key}-${c.lang}.webp` : `hero-${key}-en.webp`);
+  const clipUrl = (key) => media[`sc-${key}-${c.lang}.mp4`] || media[`sc-${key}-en.mp4`];
   const audienceCards = aud.cards.map((card, index) => {
     const href = card.demo ? `${DEMO}?tour=1&amp;lang=${c.lang}` : url(card.route, c.lang);
+    const posterUrl = media[thumbName(card.media)];
+    const videoSrc = clipUrl(card.media);
+    const mediaHtml = videoSrc
+      ? `<video autoplay muted loop playsinline preload="metadata" poster="${posterUrl}" aria-label="${esc(card.title)}"><source src="${videoSrc}" type="video/mp4"></video>`
+      : shot(thumbName(card.media), card.title);
     return `<article class="card audience-card audience-${index}">
+<div class="audience-media">${mediaHtml}</div>
+<div class="audience-body">
 <p class="audience-badge">${esc(card.badge)}</p>
 <h3>${esc(card.title)}</h3>
-<p class="audience-text">${esc(card.text)}</p>
-${ticks(card.points)}
+<p class="audience-line">${esc(card.line)}</p>
 <a class="more audience-cta" href="${href}">${esc(card.cta)} →</a>
+</div>
 </article>`;
   }).join("\n");
+  const engineTrack = h.engines.list.map(engineBadge).join(" ");
+  const stackTrack = ENTERPRISE_STACK.map((name) => `<span>${esc(name)}</span>`).join("");
   const body = `<section class="hero home-hero"><div class="hero-grid" aria-hidden="true"></div>${tiles("hero-tiles")}<div class="wrap">
 ${hero(h.hero, `${get(h.hero.install)}${demo(h.hero.tour)}`)}
 <ul class="proof">${proof}</ul>
 ${heroShow(c)}
-<p class="engines"><span>${esc(h.engines.label)}</span> ${h.engines.list.map(engineBadge).join(" ")}</p>
+<div class="marquee-wrap" aria-label="${esc(h.engines.label)}"><p class="marquee-label">${esc(h.engines.label)}</p><div class="marquee"><div class="marquee-track engines-track">${engineTrack}<span aria-hidden="true" class="marquee-dup">${engineTrack}</span></div></div></div>
 <p class="phone-links">${esc(h.hero.phone)} ${pageLink("mobile", c, `${h.hero.phoneLink} →`)}</p>
 </div></section>
-<section class="stats-band"><div class="wrap"><ul class="stats">${h.stats.map(([n, label]) => `<li><b>${esc(n)}</b><span>${esc(label)}</span></li>`).join("")}</ul></div></section>
+<section class="stats-band"><div class="wrap">
+<ul class="stats">${h.stats.map(([n, label]) => `<li><b>${esc(n)}</b><span>${esc(label)}</span></li>`).join("")}</ul>
+<div class="stack-strip"><p>${esc(aud.stackLabel)}</p><div class="marquee"><div class="marquee-track stack-track">${stackTrack}<span aria-hidden="true" class="marquee-dup">${stackTrack}</span></div></div></div>
+</div></section>
 <section id="audiences" class="audiences-band"><div class="wrap">
 <div class="section-head center"><p class="eyebrow">${esc(aud.eyebrow)}</p><h2>${esc(aud.title)}</h2><p class="lead">${esc(aud.lead)}</p></div>
 <div class="grid three audiences">${audienceCards}</div>
-</div></section>
-<section id="promises"><div class="wrap">
-<div class="section-head center"><h2>${esc(h.promises.title)}</h2><p class="lead">${esc(h.promises.lead)}</p></div>
-<div class="grid four promises">${promises}</div>
-</div></section>
-<section id="why"><div class="wrap">
-<div class="section-head center"><h2>${esc(h.pains.title)}</h2><p class="lead">${esc(h.pains.lead)}</p></div>
-<div class="pains"><p class="pains-head" aria-hidden="true"><span>${esc(h.pains.without)}</span><span>${esc(h.pains.with)}</span></p><ul>
-${pains}
-</ul></div>
-</div></section>
-<section id="install" class="band"><div class="wrap">
-<div class="section-head center"><h2>${esc(h.steps.title)}</h2><p class="lead">${esc(h.steps.lead)}</p></div>
-<ol class="home-steps">${steps}</ol>
-<div class="home-install">${installBox(c)}</div>
 </div></section>
 <section id="features"><div class="wrap">
 <div class="section-head center"><h2>${esc(h.diff.title)}</h2><p class="lead">${esc(h.diff.lead)}</p></div>
 ${diff}
 </div></section>
-<section id="compare" class="band"><div class="wrap">
+<section id="install" class="band"><div class="wrap">
+<div class="section-head center"><h2>${esc(h.steps.title)}</h2><p class="lead">${esc(h.steps.lead)}</p></div>
+<div class="home-install">${installBox(c)}</div>
+</div></section>
+<section id="compare"><div class="wrap">
 <div class="section-head center"><h2>${esc(h.compare.title)}</h2><p class="lead">${esc(h.compare.lead)}</p></div>
 ${table(h.compare.rows.slice(0, HOME_ROWS))}
 ${extra.length ? `<details class="compare-more"><summary>${esc(h.compareAll.replace("{0}", extra.length))}</summary>${table(extra)}</details>` : ""}
 <p class="citable">${esc(SEO_COPY[c.lang].homeCitable)}</p>
-<div class="doc-links"><a class="doc-link" href="${url("compare", c.lang)}">${esc(SEO_COPY[c.lang].navCompare)} →</a>${Object.keys(COMPARISONS).map((key) => `<a class="doc-link" href="${url(`compare-${key}`, c.lang)}">${esc(SEO_COPY[c.lang].comparisons[key].eyebrow)}</a>`).join("")}${pageLink("doc-why-noyau", c, `${h.compare.more} →`, ' class="doc-link"')}</div>
-</div></section>
-<section><div class="wrap">
-<div class="section-head center"><h2>${esc(h.more.title)}</h2><p class="lead">${esc(h.more.lead)}</p></div>
-<div class="grid">${featureCards(c)}</div>
+<div class="doc-links"><a class="doc-link" href="${url("features", c.lang)}">${esc(aud.allFeatures)} →</a><a class="doc-link" href="${url("compare", c.lang)}">${esc(SEO_COPY[c.lang].navCompare)} →</a>${Object.keys(COMPARISONS).map((key) => `<a class="doc-link" href="${url(`compare-${key}`, c.lang)}">${esc(SEO_COPY[c.lang].comparisons[key].eyebrow)}</a>`).join("")}${pageLink("doc-why-noyau", c, `${h.compare.more} →`, ' class="doc-link"')}</div>
 </div></section>
 <section id="faq" class="band"><div class="wrap narrow">
 <h2>${esc(h.faq.title)}</h2>

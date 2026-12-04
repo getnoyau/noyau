@@ -8,8 +8,8 @@
 <h1 align="center">Noyau</h1>
 
 <p align="center">
-  <strong>The self-hosted HQ for your AI agents.</strong><br>
-  For developers, builders and teams — run 25+ AI agent CLIs on your own machine with shared memory, notes, Kanban, OIDC SSO, Passkeys and Linux member sandboxing.
+  <strong>The self-hosted workspace for your AI agents.</strong><br>
+  For developers, builders and teams — run 25+ AI agent CLIs on your machine with shared memory, GitLab/GitHub/Jira workflows, OIDC SSO, Passkeys and Linux member sandboxing.
 </p>
 
 <p align="center">
