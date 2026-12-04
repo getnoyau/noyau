@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: AGPL-3.0-only
 // Homepage showcase clips: the real demo app filmed live (short title, then camera, cursor and real clicks/typing).
 // Usage: npm run build:site && FFMPEG=/path/ffmpeg node scripts/render-showcase.mjs [fr en es de] [home note chat phone more]
 // Output: apps/site/media/sc-<clip>-<lang>.mp4 + .webp poster, durations in site/showcase.json.
@@ -209,7 +208,7 @@ const SCENES = {
     const board = page.locator(".todo-board");
     await board.waitFor({ timeout: 15000 });
     await d.wait(300);
-    const card = () => page.locator(".todo-board-card").filter({ hasText: /(Réserver en un clic|Book in one click)/ }).first();
+    const card = () => page.locator(".todo-board-card").filter({ hasText: /(Réserver en un clic|Book in one click|Reservar en un clic|Mit einem Klick buchen)/ }).first();
     await d.focus(board, { scale: 1.2, seconds: 0.6, pad: 10 });
     await d.note(board, t.notes[1], { side: "top", hold: 3600 });
     await d.clear(200);
@@ -221,7 +220,7 @@ const SCENES = {
     await d.clear(200);
     await d.reset(0.5);
     await d.click(navItem(/^(Notes|Notas|Notizen)$/), { seconds: 0.5 });
-    const note = page.locator(".nyn-item").filter({ hasText: /(Plan de lancement Atlas|Atlas launch plan)/ }).first();
+    const note = page.locator(".nyn-item").filter({ hasText: /(Plan de lancement Atlas|Atlas launch plan|Plan de lanzamiento de Atlas|Atlas-Launchplan)/ }).first();
     await note.waitFor({ timeout: 15000 });
     await d.click(note, { seconds: 0.5 });
     await d.wait(600);
