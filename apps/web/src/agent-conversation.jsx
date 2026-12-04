@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -300,8 +299,13 @@ export function AgentConversation({ session, connected, api, dictating = false, 
 
   useEffect(() => {
     const open = (event) => { setSidePane(event.detail?.pane || "requests"); setTimelineOpen(true); };
+    const openFind = () => setFindOpen(true);
     window.addEventListener("noyau:open-timeline", open);
-    return () => window.removeEventListener("noyau:open-timeline", open);
+    window.addEventListener("noyau:open-find", openFind);
+    return () => {
+      window.removeEventListener("noyau:open-timeline", open);
+      window.removeEventListener("noyau:open-find", openFind);
+    };
   }, []);
 
   useEffect(() => { if (!panePromptSent) return undefined; const timer = setTimeout(() => setPanePromptSent(""), 15_000); return () => clearTimeout(timer); }, [panePromptSent]);
