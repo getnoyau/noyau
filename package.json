@@ -1,7 +1,7 @@
 {
   "name": "noyau",
   "private": true,
-  "version": "0.292.1",
+  "version": "0.292.2",
   "description": "Self-hosted control center for AI coding agents (Claude Code, Codex, Gemini CLI, OpenCode, ACP): run agent CLIs in tmux on your machine with quota switching, cross-engine memory, Linux sandboxing and mobile steering.",
   "keywords": [
     "ai-agents",
