@@ -26,6 +26,6 @@ For visible changes: before/after screenshots, light and dark, desktop and phone
 - [ ] New or changed interface text is translated (`node scripts/i18n-check.mjs`)
 - [ ] Docs updated if behaviour, configuration or CLI changed
 - [ ] No secrets, personal data, `.data/` or build output committed
-- [ ] I have read and signed the [CLA](https://github.com/getnoyau/noyau/blob/main/CLA.md) (the bot asks on your first PR)
+- [ ] I have read and signed the [CLA](https://github.com/getnoyau/noyau/blob/main/docs/legal/CLA.md) (the bot asks on your first PR)
 
 <!-- If an agent did most of the work, name the model and tool here. -->

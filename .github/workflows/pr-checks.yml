@@ -65,7 +65,7 @@ jobs:
               await github.rest.issues.createComment({ owner, repo, issue_number: pr.number, body: [
                 `Thanks for your first pull request to Noyau, @${pr.user.login}!`,
                 "",
-                "- The CLA bot will ask you to sign the [Contributor License Agreement](https://github.com/getnoyau/noyau/blob/main/CLA.md) once.",
+                "- The CLA bot will ask you to sign the [Contributor License Agreement](https://github.com/getnoyau/noyau/blob/main/docs/legal/CLA.md) once.",
                 "- Checks verify the title (Conventional Commits), the description and the tests.",
                 "- A maintainer will review it, usually within a week. Approved changes are imported and published with you as the author; this PR is then closed with a link to the commit.",
                 "",
