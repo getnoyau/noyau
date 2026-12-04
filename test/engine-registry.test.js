@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
@@ -10,7 +9,7 @@ import { RESTRICTABLE_ENGINES, normalizeRestrictions } from "../apps/server/agen
 import { TmuxController } from "../apps/server/tmux.js";
 
 test("every generic engine declares binary, launch and honest capabilities", () => {
-  assert.deepEqual(GENERIC_ENGINES, ["opencode", "cursor", "grok", "kiro", "gemini", "copilot", "pi", "acp", "custom"]);
+  assert.deepEqual(GENERIC_ENGINES, ["opencode", "cursor", "grok", "kiro", "gemini", "copilot", "pi", "omp", "acp", "custom"]);
   for (const engine of ENGINE_REGISTRY.filter((item) => !item.builtin && !item.custom)) {
     assert.ok(engine.binaries?.length, engine.id);
     assert.ok(engine.install, engine.id);

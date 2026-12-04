@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: AGPL-3.0-only
 import { AI_CRAWLERS, CONTACT, DEMO, INSTALL, LANGS, REPO, SITE } from "./constants.mjs";
 import { FEATURES, ROUTES } from "./routes.mjs";
 
@@ -224,6 +223,7 @@ export function buildLlmsTxt({ version, today, copy, changelog }) {
     ["compare-t3-code", "Noyau vs T3 Code"],
     ["compare-librechat", "Noyau vs LibreChat"],
     ["compare-paseo", "Noyau vs Paseo"],
+    ["compare-orca", "Noyau vs Orca"],
   ].filter(([k]) => ROUTES[k]?.en).map(([k, label]) => `- [${label}](${SITE}${ROUTES[k].en})`);
   const usecaseLinks = [
     ["usecases", "Use cases overview"],

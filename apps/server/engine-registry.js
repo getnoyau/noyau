@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: AGPL-3.0-only
 // Declarative registry of engines launched in tmux. Adding an engine = adding an entry.
 // Inspired by T3 Code's provider pages (MIT, T3 Tools Inc.); nothing is copied from them.
 // The three legacy engines (claude, codex, antigravity) keep their dedicated launch in tmux.js:
@@ -128,6 +127,22 @@ export const ENGINE_REGISTRY = [
     models: { args: ["--list-models"], parse: "lines", requiresLogin: false },
     capabilities: { models: true, resume: "latest-in-folder", yolo: false, prompt: true },
     note: "Pi runs its tools without asking: it has no restricted mode to turn on or off.",
+  },
+  {
+    id: "omp",
+    docs: "https://github.com/can1357/oh-my-pi",
+    label: "Oh My Pi",
+    glyph: "π",
+    color: "green",
+    vendor: "Oh My Pi",
+    binaries: ["omp"],
+    install: { npm: "@oh-my-pi/pi-coding-agent", npmArgs: ["--ignore-scripts"] },
+    update: { args: ["update"] },
+    login: { command: "omp", hint: "Launch omp then type /login.", files: [".omp/agent/agent.db", ".omp/agent/auth.json"], env: ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY"] },
+    launch: { model: ["--model", "{model}"], prompt: ["{prompt}"], continue: ["--continue"], resume: ["--session", "{session}"] },
+    models: { args: ["--list-models"], parse: "lines", requiresLogin: false },
+    capabilities: { models: true, resume: "latest-in-folder", yolo: false, prompt: true },
+    note: "Oh My Pi (omp) adds LSP diagnostics, Tree-sitter AST edits and parallel subagents on top of Pi.",
   },
   {
     id: "acp",

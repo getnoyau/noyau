@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: AGPL-3.0-only
 // Chemin de chaque page par langue : sélecteur de langue, hreflang et plan du site en dépendent.
 export const ROUTES = {
   home: { en: "/", fr: "/fr/", es: "/es/", de: "/de/" },
@@ -18,6 +17,7 @@ export const COMPARISONS = {
   "t3-code": { en: "t3-code", fr: "t3-code", es: "t3-code", de: "t3-code" },
   librechat: { en: "librechat", fr: "librechat", es: "librechat", de: "librechat" },
   paseo: { en: "paseo", fr: "paseo", es: "paseo", de: "paseo" },
+  orca: { en: "orca", fr: "orca", es: "orca", de: "orca" },
 };
 for (const [key, slugs] of Object.entries(COMPARISONS)) ROUTES[`compare-${key}`] = Object.fromEntries(Object.entries(slugs).map(([lang, slug]) => [lang, `${ROUTES.compare[lang]}${slug}/`]));
 
