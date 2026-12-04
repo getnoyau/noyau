@@ -163,7 +163,7 @@ thead th{color:var(--muted);font-weight:600;font-size:12px;text-transform:upperc
 .sc-time{min-width:34px;font:500 12px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:#aab4ad;font-variant-numeric:tabular-nums}
 .showcase.clipmode .sc-tabs i{animation:none!important}
 .sc-phone{position:absolute;right:calc(-1 * clamp(0px,9vw,120px));bottom:-40px;width:clamp(150px,22%,230px);padding:7px;border-radius:30px;background:#1b211e;border:1px solid rgba(232,237,233,.18);box-shadow:0 30px 70px rgba(0,0,0,.5)}
-.sc-phone img{display:block;width:100%;height:auto;border-radius:24px}
+.sc-phone :is(img,video){display:block;width:100%;height:auto;border-radius:24px;background:#0a0d0c}
 .showcase{animation:sc-rise 1s .15s cubic-bezier(.2,.8,.2,1) both}
 @keyframes sc-rise{from{opacity:0;transform:translateY(40px) scale(.98)}}
 .home-hero .engines{margin-top:88px}

@@ -227,8 +227,11 @@ function heroShow(c) {
     ? `<video src="${clip(key, "mp4")}" poster="${clip(key, "webp")}" width="1440" height="900" muted playsinline preload="none" aria-label="${esc(alt)}"></video>`
     : img(name(key), alt, i));
   const panes = list.map(([key, , alt], i) => `<div class="sc-pane${i ? "" : " on"}" role="tabpanel" id="sc-pane-${key}" aria-labelledby="sc-tab-${key}">${pane(key, alt, i)}</div>`).join("");
-  // Phone captures are the fallback when a tab has no clip; tabs without a capture (the phone scene) get none.
-  const phones = list.filter(([key]) => media[name(`${key}-m`)]).map(([key, , alt], i) => `<div class="sc-pane${i ? "" : " on"}" data-pane="${key}">${img(name(`${key}-m`), `${h.show.phone} ${alt}`, i)}</div>`).join("");
+  // Phone next to the desktop frame: autoplay muted loop of the mobile interface (poster fallback + reduced-motion safe).
+  const phoneClip = media[`hero-phone-${c.lang}.mp4`] || media["hero-phone-en.mp4"];
+  const phones = phoneClip
+    ? `<div class="sc-pane on" data-pane="phone-loop"><video src="${phoneClip}" poster="${media[name("home-m")]}" width="390" height="844" autoplay muted loop playsinline preload="metadata" aria-label="${esc(h.show.phone)}"></video></div>`
+    : list.filter(([key]) => media[name(`${key}-m`)]).map(([key, , alt], i) => `<div class="sc-pane${i ? "" : " on"}" data-pane="${key}">${img(name(`${key}-m`), `${h.show.phone} ${alt}`, i)}</div>`).join("");
   return `<div class="showcase${list.some(([key]) => clip(key, "mp4")) ? " has-clips" : ""}" data-on="${list[0][0]}">
 <div class="sc-tabs" role="tablist" aria-label="${esc(h.show.label)}">${tabs}</div>
 <div class="sc-stage">

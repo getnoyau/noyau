@@ -130,6 +130,7 @@
 
   // Vidéos (boucles des pages fonctions) : chargées après la page, jamais lancées si la personne réduit les animations.
   var still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  $$(".sc-phone video").forEach(function (v) { if (still) { v.pause(); v.removeAttribute("autoplay"); } else v.play().catch(function () {}); });
   $$(".video").forEach(function (box) {
     var nativePlayer = $("video:not([data-src])", box);
     if (nativePlayer) {
@@ -201,10 +202,10 @@
     function select(index, focus) {
       var key = tabs[index].id.replace("sc-tab-", "");
       tabs.forEach(function (tab, i) { tab.setAttribute("aria-selected", i === index ? "true" : "false"); tab.tabIndex = i === index ? 0 : -1; });
-      $$(".sc-pane", box).forEach(function (pane) { pane.classList.toggle("on", pane.id === "sc-pane-" + key || pane.getAttribute("data-pane") === key); });
+      $$(".sc-pane", box).forEach(function (pane) { pane.classList.toggle("on", pane.id === "sc-pane-" + key || pane.getAttribute("data-pane") === key || pane.getAttribute("data-pane") === "phone-loop"); });
       box.setAttribute("data-on", key);
       // A tab without a phone capture hides the phone frame instead of leaving it empty.
-      box.classList.toggle("no-phone", !$('.sc-phone [data-pane="' + key + '"]', box));
+      box.classList.toggle("no-phone", !$('.sc-phone [data-pane="' + key + '"], .sc-phone [data-pane="phone-loop"]', box));
       box.classList.remove("paused");
       if (focus) tabs[index].focus();
       var v = $("#sc-pane-" + key + " video", box);
