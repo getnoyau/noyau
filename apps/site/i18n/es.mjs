@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: AGPL-3.0-only
 // Spanish copy of getnoyau.com, translated from en.mjs. Only announce what exists
 // (README, docs/, code); what does not exist yet is marked "coming soon".
 import { CONTACT, waitlist } from "../constants.mjs";
@@ -75,7 +74,7 @@ export default {
         { img: "quota", feature: "accounts", tag: "Memoria", title: "La memoria sigue al agente de un motor a otro.", text: "Cada agente conserva una sola memoria en Noyau: decisiones, restricciones, estado actual y próximos pasos. Pásalo de Claude Code a Codex y releerá esa memoria antes de seguir.", points: ["Notas duraderas con historial, guardadas en tu máquina","Los agentes de un proyecto comparten notas y archivos"] },
       ],
     },
-    art: {"agents":{"status":"Trabajando","clock":"03:12","items":["Rediseño del pago","Pruebas de extremo a extremo","Documentación de la API"],"msg":"Pruebas listas, te paso el relevo."},"notes":{"title":"Plan de lanzamiento","tags":["#lanzamiento","#roadmap"],"tasks":["Cerrar el alcance v1","Revisar la página de precios","Preparar el anuncio"],"proof":"prueba"},"phone":{"when":"ahora","title":"Rediseño del pago terminado","text":"47 pruebas en verde. ¿Fusiono?","yes":"Aprobar","see":"Ver"},"team":{"members":["Alex","Lea","Sam"],"sandbox":"Aislado","audit":"Registro de auditoría"},"quota":{"a":"Claude Code","b":"Codex","note":"Memoria releída"}},
+    art: {"agents":{"status":"Trabajando","clock":"03:12","items":["Rediseño del pago","Pruebas de extremo a extremo","Documentación de la API"],"msg":"Pruebas listas, te paso el relevo."},"notes":{"title":"Plan de lanzamiento","tags":["#lanzamiento","#roadmap"],"tasks":["Cerrar el alcance v1","Revisar la página de precios","Preparar el anuncio"],"proof":"prueba"},"phone":{"when":"ahora","title":"Rediseño del pago terminado","text":"47 pruebas en verde. ¿Fusiono?","yes":"Aprobar","see":"Ver"},"team":{"members":["Leo","Lea","Sam"],"sandbox":"Aislado","audit":"Registro de auditoría"},"quota":{"a":"Claude Code","b":"Codex","note":"Memoria releída"}},
     stats: [["10","motores de agentes integrados, más cualquier agente ACP"],["4","idiomas de interfaz"],["0","SDK de analítica o de informes de fallos"],["AGPL-3.0","licencia libre"]],
     more: { title: "Y todo lo demás está incluido", lead: "Cada módulo tiene su página, con capturas y detalles." },
     compareAll: "Ver {0} criterios más",

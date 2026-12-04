@@ -214,17 +214,21 @@ const clipControls = (t) => `<div class="sc-ctl">
 <button type="button" data-act="rate" class="sc-rate" aria-label="${esc(t.rate)}">1×</button>
 <button type="button" data-act="full" aria-pressed="false" aria-label="${esc(t.full)}" data-full="${esc(t.full)}" data-exit="${esc(t.exit)}"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path class="i-enter" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path class="i-exit" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
 </div>`;
+const ICON_APPLE = '<svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z"/></svg>';
+const ICON_ANDROID = '<svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85a.637.637 0 0 0-.83.22l-1.88 3.24a11.463 11.463 0 0 0-8.94 0L5.65 5.67a.643.643 0 0 0-.87-.2c-.28.18-.37.54-.22.83L6.4 9.48A10.78 10.78 0 0 0 1 18h22a10.78 10.78 0 0 0-5.4-8.52zM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z"/></svg>';
 function heroShow(c) {
   const h = c.home;
   const name = (key) => (media[`hero-${key}-${c.lang}.webp`] ? `hero-${key}-${c.lang}.webp` : `hero-${key}-en.webp`);
   const clip = (key, ext) => media[`sc-${key}-${c.lang}.${ext}`] || media[`sc-${key}-en.${ext}`];
   const list = h.show.tabs;
-  const tabs = list.map(([key, label], i) => `<button type="button" role="tab" id="sc-tab-${key}" aria-controls="sc-pane-${key}" aria-selected="${i ? "false" : "true"}"${i ? ' tabindex="-1"' : ""}${clip(key, "mp4") ? ` style="--sc-d:${SHOWCASE_DURATIONS[key] || 20}s"` : ""}><span>${esc(label)}</span><i aria-hidden="true"></i></button>`).join("");
+  const tabIcons = (key) => (key === "phone" ? `<span class="sc-os">${ICON_APPLE}${ICON_ANDROID}</span>` : "");
+  const tabs = list.map(([key, label], i) => `<button type="button" role="tab" id="sc-tab-${key}" aria-controls="sc-pane-${key}" aria-selected="${i ? "false" : "true"}"${i ? ' tabindex="-1"' : ""}${clip(key, "mp4") ? ` style="--sc-d:${SHOWCASE_DURATIONS[key] || 20}s"` : ""}><span>${esc(label)}${tabIcons(key)}</span><i aria-hidden="true"></i></button>`).join("");
   const img = (file, alt, i) => shot(file, alt, i ? ' loading="lazy"' : ' fetchpriority="high"');
   // Videos start from site.js only when the desktop frame is visible, so phones never download them.
+  const storePill = `<a class="sc-store-pill" href="${url("mobile", c.lang)}">${ICON_APPLE}<span>iOS</span><span class="sc-dot" aria-hidden="true">·</span>${ICON_ANDROID}<span>Android</span></a>`;
   const pane = (key, alt, i) => (clip(key, "mp4")
-    ? `<video src="${clip(key, "mp4")}" poster="${clip(key, "webp")}" width="1440" height="900" muted playsinline preload="none" aria-label="${esc(alt)}"></video>`
-    : img(name(key), alt, i));
+    ? `<video src="${clip(key, "mp4")}" poster="${clip(key, "webp")}" width="1440" height="900" muted playsinline preload="none" aria-label="${esc(alt)}"></video>${key === "phone" ? storePill : ""}`
+    : `${img(name(key), alt, i)}${key === "phone" ? storePill : ""}`);
   const panes = list.map(([key, , alt], i) => `<div class="sc-pane${i ? "" : " on"}" role="tabpanel" id="sc-pane-${key}" aria-labelledby="sc-tab-${key}">${pane(key, alt, i)}</div>`).join("");
   // Phone next to the desktop frame: one synced motion clip per tab (scripts/render-phone-showcase.mjs), falling back to the still capture.
   const phoneClip = (key) => media[`sc-m-${key}-${c.lang}.mp4`] || media[`sc-m-${key}-en.mp4`];

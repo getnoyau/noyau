@@ -1,5 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
-// Démo de l'Administration : une petite installation familiale (Alex, Sam, Lou suspendue, Orbit à valider).
+// Démo de l'Administration : une petite installation familiale (Leo, Sam, Lou suspendue, Orbit à valider).
 import { localized } from "./demo-english.js";
 import { APP_VERSION as RUNNING_VERSION } from "../app-version.js";
 const DAY = 86_400_000;
@@ -11,7 +10,7 @@ const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="n
 function createAdminState(now) {
   const t = now();
   const users = [
-    { id: "demo", name: "Alex", role: "admin", primary: true, disabled: false, hasPassword: true, createdAt: t - 90 * DAY, appearance: { accent: null }, invitation: null, activity: { lastSeenAt: t - 60_000, lastLoginAt: t - DAY, logins: 41 }, usage: usage(6, 9, 2300), sessions: 2 },
+    { id: "demo", name: "Leo", role: "admin", primary: true, disabled: false, hasPassword: true, createdAt: t - 90 * DAY, appearance: { accent: null }, invitation: null, activity: { lastSeenAt: t - 60_000, lastLoginAt: t - DAY, logins: 41 }, usage: usage(6, 9, 2300), sessions: 2 },
     { id: "sam", name: "Sam", role: "admin", primary: false, disabled: false, hasPassword: true, createdAt: t - 40 * DAY, appearance: { accent: "#60a5fa" }, invitation: null, activity: { lastSeenAt: t - 3 * HOUR, lastLoginAt: t - 2 * DAY, logins: 12 }, usage: usage(2, 3, 410), sessions: 1 },
     { id: "lou", name: "Lou", role: "user", grants: { agents: true, fullAccess: true, terminal: false, agentTools: true, vault: false, chrome: false }, primary: false, disabled: true, hasPassword: true, createdAt: t - 20 * DAY, appearance: { accent: "#f472b6" }, invitation: null, activity: { lastSeenAt: t - 9 * DAY }, usage: usage(1, 1, 55), sessions: 0 },
     { id: "noa", name: "Noa", role: "user", grants: { agents: true, fullAccess: true, terminal: true, agentTools: false, vault: false, chrome: false }, primary: false, disabled: false, hasPassword: true, createdAt: t - 12 * DAY, appearance: { accent: "#facc15" }, invitation: null, activity: { lastSeenAt: t - 25 * 60_000, lastLoginAt: t - 25 * 60_000, logins: 9 }, usage: usage(2, 3, 180) },
@@ -20,8 +19,8 @@ function createAdminState(now) {
   return {
     users,
     sessions: [
-      { id: "s-alex-1", profileId: "demo", name: "Alex", device: "Firefox · Linux", address: "192.168.1.x", lastSeenAt: t - 60_000, remember: true, current: true },
-      { id: "s-alex-2", profileId: "demo", name: "Alex", device: "Safari · iOS", address: "192.168.1.x", lastSeenAt: t - 2 * HOUR, remember: true, current: false },
+      { id: "s-alex-1", profileId: "demo", name: "Leo", device: "Firefox · Linux", address: "192.168.1.x", lastSeenAt: t - 60_000, remember: true, current: true },
+      { id: "s-alex-2", profileId: "demo", name: "Leo", device: "Safari · iOS", address: "192.168.1.x", lastSeenAt: t - 2 * HOUR, remember: true, current: false },
       { id: "s-sam-1", profileId: "sam", name: "Sam", device: "Chrome · Android", address: "10.0.0.x", lastSeenAt: t - 3 * HOUR, remember: false, current: false },
     ],
     settings: { picker: false, signup: "approval", sandbox: true, memberAccess: "subscription", memberAccessOverrides: {}, apiKey: { configured: true, hint: "7Qx2" }, shareSubscriptions: true },
@@ -38,7 +37,7 @@ function createAdminState(now) {
       { at: t - 30 * DAY, actorId: "sam", action: "user.invite-accept", targetId: "sam" },
     ],
     attempts: [
-      { at: t - 4 * 60_000, outcome: "ok", address: "192.168.1.x", identifier: "Alex", method: "password", reason: null },
+      { at: t - 4 * 60_000, outcome: "ok", address: "192.168.1.x", identifier: "Leo", method: "password", reason: null },
       { at: t - 40 * 60_000, outcome: "failed", address: "88.12.40.x", identifier: "admin", method: "password", reason: "invalid" },
       { at: t - 41 * 60_000, outcome: "failed", address: "88.12.40.x", identifier: "admin", method: "password", reason: "invalid" },
       { at: t - 42 * 60_000, outcome: "blocked", address: "88.12.40.x", identifier: "admin", method: "password", reason: "locked" },
@@ -122,7 +121,7 @@ export function adminDemo(state, method, url, body = {}, now = () => Date.now())
   if (pathname === "/api/admin/sessions") return { sessions: admin.sessions };
   if (pathname.startsWith("/api/admin/sessions/") && method === "DELETE") { const id = decodeURIComponent(pathname.split("/").pop()); admin.sessions = admin.sessions.filter((item) => item.id !== id); log("session.revoke", null); return { ok: true }; }
   if (pathname === "/api/admin/settings") { if (method === "PUT") { admin.settings = applySettings(admin.settings, body); log("instance.auth-settings", null, admin.settings); } return admin.settings; }
-  // Page Partages : ce que les autres ouvrent à Alex, et ce qu'Alex ouvre aux autres.
+  // Page Partages : ce que les autres ouvrent à Leo, et ce qu'Leo ouvre aux autres.
   if (pathname === "/api/shares" || pathname === "/api/shares/leave") {
     if (method === "DELETE") admin.shares = admin.shares.map((share) => (share.key === body.key && share.ownerId === "demo" ? { ...share, users: share.users.filter((item) => item.id !== body.userId) } : share)).filter((share) => share.users.length);
     if (pathname === "/api/shares/leave") admin.shares = admin.shares.map((share) => (share.key === body.key ? { ...share, users: share.users.filter((item) => item.id !== "demo") } : share));

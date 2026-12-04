@@ -448,10 +448,10 @@ const tourSeen = () => { try { return sessionStorage.getItem("noyau:demo-tour-se
 function installStaticDemo() {
   if (navigator.serviceWorker) navigator.serviceWorker.register = () => Promise.reject(new Error("static demo"));
   const COPY = {
-    en: { label: "Demo, fictional data", text: "Nothing leaves your browser. A 60-second tour: quota switch, Codex with shared memory, agents talking on the live map, your machine on one map.", tour: "Show me (60 s)", install: "Install Noyau", close: "Hide" },
-    fr: { label: "Démo, données fictives", text: "Rien ne quitte ton navigateur. Visite de 60 s : bascule de quota, Codex avec mémoire commune, agents qui se parlent sur la carte, ta machine en une carte.", tour: "Montre-moi (60 s)", install: "Installer Noyau", close: "Masquer" },
-    es: { label: "Demo, datos ficticios", text: "Nada sale de tu navegador. Visita de 60 s: cambio de cuota, Codex con memoria compartida, agentes que hablan en el mapa en vivo, tu máquina en un mapa.", tour: "Enséñamelo (60 s)", install: "Instalar Noyau", close: "Ocultar" },
-    de: { label: "Demo, fiktive Daten", text: "Nichts verlässt deinen Browser. 60-Sekunden-Rundgang: Kontowechsel beim Kontingent, Codex mit gemeinsamem Gedächtnis, Agenten im Gespräch auf der Live-Karte, dein Rechner auf einer Karte.", tour: "Zeig es mir (60 s)", install: "Noyau installieren", close: "Ausblenden" },
+    en: { label: "Demo, fictional data", text: "Nothing leaves your browser. A 60-second tour: quota switch, Codex with shared memory, agents talking on the live map, your machine on one map.", tour: "Show me", install: "Install Noyau", close: "Hide" },
+    fr: { label: "Démo, données fictives", text: "Rien ne quitte ton navigateur. Visite de 60 s : bascule de quota, Codex avec mémoire commune, agents qui se parlent sur la carte, ta machine en une carte.", tour: "Montre-moi", install: "Installer Noyau", close: "Masquer" },
+    es: { label: "Demo, datos ficticios", text: "Nada sale de tu navegador. Visita de 60 s: cambio de cuota, Codex con memoria compartida, agentes que hablan en el mapa en vivo, tu máquina en un mapa.", tour: "Enséñamelo", install: "Instalar Noyau", close: "Ocultar" },
+    de: { label: "Demo, fiktive Daten", text: "Nichts verlässt deinen Browser. 60-Sekunden-Rundgang: Kontowechsel beim Kontingent, Codex mit gemeinsamem Gedächtnis, Agenten im Gespräch auf der Live-Karte, dein Rechner auf einer Karte.", tour: "Zeig es mir", install: "Noyau installieren", close: "Ausblenden" },
   };
   const copy = COPY[LANGUAGE] || COPY.en;
   const mount = () => {

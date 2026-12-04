@@ -46,7 +46,7 @@ async function smoothScroll(page, selector, toY, durationMs) {
 }
 
 async function hideChrome(page) {
-  await page.addStyleTag({ content: ".native-demo-bar { display: none !important; } * { scrollbar-width: none !important; }" }).catch(() => {});
+  await page.addStyleTag({ content: ".demo-banner, .native-demo-bar { display: none !important; } * { scrollbar-width: none !important; }" }).catch(() => {});
 }
 
 const SCENES = {
@@ -55,48 +55,53 @@ const SCENES = {
     await page.goto(`${base}/`);
     await page.waitForSelector(".mobile-dashboard", { timeout: 15000 }).catch(() => {});
     await hideChrome(page);
-    await page.waitForTimeout(2200);
-    await smoothScroll(page, ".page", 260, 1800);
-    await page.waitForTimeout(1800);
+    // 1st bottom bar tab (Home)
+    await page.waitForTimeout(2400);
+    await smoothScroll(page, ".page", 200, 1800);
+    await page.waitForTimeout(800);
     await smoothScroll(page, ".page", 0, 1400);
-    await page.waitForTimeout(1200);
-    // Open "Ask an agent" composer briefly
-    const ta = page.locator(".ny-home-composer textarea").first();
-    if (await ta.isVisible().catch(() => false)) {
-      await ta.tap().catch(() => ta.click().catch(() => {}));
-      await page.waitForTimeout(1600);
-      await page.locator(".ny-home-cancel").first().click().catch(() => {});
+    await page.waitForTimeout(800);
+    // 2nd bottom bar tab
+    const dockButtons = page.locator(".ny-dock.ny-pill-bar > button");
+    if ((await dockButtons.count()) >= 2) {
+      await dockButtons.nth(1).click().catch(() => {});
+      await hideChrome(page);
+      await page.waitForTimeout(2400);
+      await smoothScroll(page, ".page", 220, 1800);
+      await page.waitForTimeout(2000);
     }
-    await page.waitForTimeout(1000);
-    // Visit Agents tab
-    await page.goto(`${base}/?view=agents`);
-    await hideChrome(page);
-    await page.waitForTimeout(1600);
-    await smoothScroll(page, ".page", 240, 1800);
+    // 3rd bottom bar tab
+    if ((await dockButtons.count()) >= 3) {
+      await dockButtons.nth(2).click().catch(() => {});
+      await hideChrome(page);
+      await page.waitForTimeout(2400);
+      await smoothScroll(page, ".page", 220, 1800);
+    }
     const left = targetMs - (Date.now() - t0);
     if (left > 0) await page.waitForTimeout(left);
   },
 
   async note(page, base, lang, targetMs) {
     const t0 = Date.now();
+    const half = Math.floor(targetMs / 2);
+    // First half: Tasks view, calm and readable
     await page.goto(`${base}/?view=todos`);
     await hideChrome(page);
-    await page.waitForTimeout(1800);
-    const allBtn = page.getByRole("button", { name: /^(All tasks|Toutes les tâches|Todas las tareas|Alle Aufgaben)/ }).first();
-    if (await allBtn.isVisible().catch(() => false)) {
-      await allBtn.click().catch(() => {});
-      await page.waitForTimeout(1600);
-      await smoothScroll(page, ".page", 280, 1800);
-      await page.waitForTimeout(1800);
-    }
+    await page.waitForTimeout(2600);
+    await smoothScroll(page, ".page", 220, 2600);
+    await page.waitForTimeout(2200);
+    await smoothScroll(page, ".page", 0, 1800);
+    const waitMid = half - (Date.now() - t0);
+    if (waitMid > 0) await page.waitForTimeout(waitMid);
+    // Second half: Notes view, open Atlas launch plan calmly
     await page.goto(`${base}/?view=notes`);
     await hideChrome(page);
-    await page.waitForTimeout(1600);
+    await page.waitForTimeout(2200);
     const note = page.locator(".nyn-item").filter({ hasText: /(Plan de lancement Atlas|Atlas launch plan|Plan de lanzamiento de Atlas|Atlas-Launchplan)/ }).first();
     if (await note.isVisible().catch(() => false)) {
       await note.click().catch(() => {});
-      await page.waitForTimeout(2000);
-      await smoothScroll(page, ".nyn-editor, .page", 220, 2200);
+      await page.waitForTimeout(2400);
+      await smoothScroll(page, ".nyn-editor, .page", 200, 2600);
     }
     const left = targetMs - (Date.now() - t0);
     if (left > 0) await page.waitForTimeout(left);
@@ -170,6 +175,15 @@ try {
         localStorage.setItem("noyau:demo", "1");
         localStorage.setItem("noyau:lang", l);
         localStorage.setItem("noyau:theme", "noyau");
+        const inject = () => {
+          if (document.getElementById("ny-hide-demo-chrome")) return;
+          const st = document.createElement("style");
+          st.id = "ny-hide-demo-chrome";
+          st.textContent = ".demo-banner, .native-demo-bar { display: none !important; } * { scrollbar-width: none !important; }";
+          (document.head || document.documentElement).appendChild(st);
+        };
+        inject();
+        document.addEventListener("DOMContentLoaded", inject);
       }, lang);
       const page = await ctx.newPage();
       await SCENES[clip](page, base, lang, Math.round((dur + 1.5) * 1000));

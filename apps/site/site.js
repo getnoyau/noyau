@@ -183,7 +183,8 @@
     var bare = null, bareAt = -1, bareHome = "";
     var clipSrc = function (index) { var v = $("#" + tabs[index].getAttribute("aria-controls") + " video", box); return v ? v.getAttribute("src") || v.currentSrc : ""; };
     function bareNext() {
-      var j = (bareAt + 1) % tabs.length, src = clipSrc(j);
+      if (bareAt + 1 >= tabs.length) return;
+      var j = bareAt + 1, src = clipSrc(j);
       if (!src) return;
       bareAt = j; bare.src = src; bare.playbackRate = rate;
       var p = bare.play(); if (p && p.catch) p.catch(function () {});
@@ -234,8 +235,12 @@
       if (pv) { try { pv.currentTime = 0; } catch (e) {} }
       sync();
     }
-    // Clip end and progress bar end can both fire: only the first one advances.
-    function next(i) { if (current() === i && !box.classList.contains("paused")) select((i + 1) % tabs.length); }
+    // Clip end and progress bar end can both fire: only the first one advances. Stop at the last tab instead of looping endlessly.
+    function next(i) {
+      if (current() !== i || box.classList.contains("paused")) return;
+      if (i + 1 < tabs.length) select(i + 1);
+      else { box.classList.add("paused"); sync(); }
+    }
     tabs.forEach(function (tab, i) {
       var v = $("#" + tab.getAttribute("aria-controls") + " video", box);
       tab.addEventListener("click", function () { select(i); });
@@ -271,8 +276,13 @@
         else if (act === "full") { toggleFull(v); return; }
         else if (act === "rate") { rate = rate === 1 ? 1.5 : rate === 1.5 ? 2 : 1; button.textContent = rate + "×"; }
         else if (act === "play") {
-          if (box.classList.contains("paused") || v.paused) box.classList.remove("paused");
-          else box.classList.add("paused");
+          if (box.classList.contains("paused") || v.paused) {
+            if (v.ended || (v.duration && v.currentTime >= v.duration - 0.1)) {
+              try { v.currentTime = 0; } catch (e) {}
+              syncPhoneTime(phoneShown(), 0);
+            }
+            box.classList.remove("paused");
+          } else box.classList.add("paused");
         }
         sync();
       });

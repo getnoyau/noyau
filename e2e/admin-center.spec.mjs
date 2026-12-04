@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 import { seedStorage } from "./helpers/storage.mjs";
@@ -32,24 +31,24 @@ test("admin centre: invite a user, manage an account, revoke a share, read the l
   await sam.getByRole("button", { name: "Confirmer la suppression" }).click();
   await expect(page.locator(".nyadm-user", { hasText: "Sam" })).toHaveCount(0);
 
-  const alex = page.locator(".nyadm-user", { hasText: "Alex" });
+  const alex = page.locator(".nyadm-user", { hasText: "Leo" });
   await alex.locator("summary").click();
   await expect(alex.getByRole("switch")).toBeDisabled();
   await expect(alex.getByRole("button", { name: "Supprimer" })).toHaveCount(0);
 
   await expect(page.locator(".nyadm-share", { hasText: "Orbit / Maquettes" })).toContainText("sauf Lou");
-  await expect(page.locator(".nyadm-share", { hasText: "Recettes" })).toContainText("Carnet · de Alex");
+  await expect(page.locator(".nyadm-share", { hasText: "Recettes" })).toContainText("Carnet · de Leo");
   const note = page.locator(".nyadm-share", { hasText: "Idées de voyage" });
   await expect(note).toContainText("Note · de Lou");
-  await note.getByRole("button", { name: "Retirer Alex de Idées de voyage" }).click();
-  await note.getByRole("button", { name: "Confirmer le retrait de Alex" }).click();
+  await note.getByRole("button", { name: "Retirer Leo de Idées de voyage" }).click();
+  await note.getByRole("button", { name: "Confirmer le retrait de Leo" }).click();
   await expect(page.locator(".nyadm-share", { hasText: "Idées de voyage" })).toHaveCount(0);
   const atlas = page.locator(".nyadm-share", { hasText: "Atlas" });
   await atlas.getByRole("button", { name: "Retirer Lou de Atlas" }).click();
   await atlas.getByRole("button", { name: "Confirmer le retrait de Lou" }).click();
   await expect(atlas.locator(".nyadm-person", { hasText: "Lou" })).toHaveCount(0);
-  await expect(page.locator(".nyadm-audit")).toContainText("Alex a retiré Lou d'un partage");
-  await expect(page.locator(".nyadm-audit")).toContainText("Alex a créé le compte Kim");
+  await expect(page.locator(".nyadm-audit")).toContainText("Leo a retiré Lou d'un partage");
+  await expect(page.locator(".nyadm-audit")).toContainText("Leo a créé le compte Kim");
 });
 
 test("admin centre: approve a sign-up, reset link, limits, sessions and sign-in rules", async ({ page, context }) => {
@@ -94,7 +93,7 @@ test("admin centre: approve a sign-up, reset link, limits, sessions and sign-in 
   await expect(orbit.getByRole("switch", { name: "Accès complet pour Orbit" })).toBeEnabled();
   await expect(orbit.getByRole("switch", { name: "Accès complet pour Orbit" })).toHaveAttribute("aria-checked", "false");
   await expect(page.locator(".nyadm-user", { hasText: "Lou" }).locator(".nyadm-chip.trusted")).toBeVisible();
-  await expect(page.locator(".nyadm-user", { hasText: "Alex" }).first().locator(".nyadm-chip.trusted")).toHaveCount(0);
+  await expect(page.locator(".nyadm-user", { hasText: "Leo" }).first().locator(".nyadm-chip.trusted")).toHaveCount(0);
 
   const sessions = page.locator(".nyadm-sessions");
   await expect(sessions.locator("li")).toHaveCount(2);
@@ -105,8 +104,8 @@ test("admin centre: approve a sign-up, reset link, limits, sessions and sign-in 
 
   await page.getByRole("switch", { name: "Choix du profil à la connexion" }).click();
   expect((await calls("/api/admin/settings")).at(-1).body).toEqual({ picker: true });
-  await expect(page.locator(".nyadm-audit")).toContainText("Alex a validé l'inscription de Orbit");
-  await expect(page.locator(".nyadm-audit")).toContainText("Alex a créé un lien de réinitialisation pour Sam");
+  await expect(page.locator(".nyadm-audit")).toContainText("Leo a validé l'inscription de Orbit");
+  await expect(page.locator(".nyadm-audit")).toContainText("Leo a créé un lien de réinitialisation pour Sam");
 });
 
 test("appearance: choices preview live and are saved only on Apply", async ({ page }) => {

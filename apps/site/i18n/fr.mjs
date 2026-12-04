@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: AGPL-3.0-only
 // Texte français de getnoyau.com, traduit de en.mjs. N'annoncer que ce qui existe
 // (README, docs/, code) ; ce qui n'existe pas encore est marqué « bientôt ».
 import { CONTACT, waitlist } from "../constants.mjs";
@@ -75,7 +74,7 @@ export default {
         { img: "quota", feature: "accounts", tag: "Mémoire", title: "La mémoire suit l'agent d'un moteur à l'autre.", text: "Chaque agent garde une seule mémoire dans Noyau : décisions, contraintes, état courant et prochaines étapes. Passez-le de Claude Code à Codex : il relit cette mémoire avant de continuer.", points: ["Notes durables avec historique, stockées chez vous","Les agents d'un projet partagent notes et fichiers"] },
       ],
     },
-    art: {"agents":{"status":"Travaille","clock":"03:12","items":["Refonte du paiement","Tests de bout en bout","Documentation de l'API"],"msg":"Tests prêts, je te passe la main."},"notes":{"title":"Plan de lancement","tags":["#lancement","#roadmap"],"tasks":["Figer le périmètre v1","Relire la page tarifs","Préparer l'annonce"],"proof":"preuve"},"phone":{"when":"maintenant","title":"Refonte du paiement terminée","text":"47 tests verts. Je fusionne ?","yes":"Valider","see":"Voir"},"team":{"members":["Alex","Léa","Sam"],"sandbox":"Bac à sable","audit":"Journal d'audit"},"quota":{"a":"Claude Code","b":"Codex","note":"Mémoire relue"}},
+    art: {"agents":{"status":"Travaille","clock":"03:12","items":["Refonte du paiement","Tests de bout en bout","Documentation de l'API"],"msg":"Tests prêts, je te passe la main."},"notes":{"title":"Plan de lancement","tags":["#lancement","#roadmap"],"tasks":["Figer le périmètre v1","Relire la page tarifs","Préparer l'annonce"],"proof":"preuve"},"phone":{"when":"maintenant","title":"Refonte du paiement terminée","text":"47 tests verts. Je fusionne ?","yes":"Valider","see":"Voir"},"team":{"members":["Leo","Léa","Sam"],"sandbox":"Bac à sable","audit":"Journal d'audit"},"quota":{"a":"Claude Code","b":"Codex","note":"Mémoire relue"}},
     stats: [["10","moteurs d'agents intégrés, plus tout agent ACP"],["4","langues d'interface"],["0","outil d'analyse ou de rapport de plantage"],["AGPL-3.0","licence libre"]],
     more: { title: "Et tout le reste est inclus", lead: "Chaque module a sa page, avec captures et détails." },
     compareAll: "Voir les {0} autres critères",

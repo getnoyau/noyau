@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: AGPL-3.0-only
 // Demo skills and terminal screen: the skills manager and the terminal view show real-looking content without a server.
 import { localized } from "./demo-english.js";
 
@@ -20,7 +19,7 @@ const AGENT = [
 
 const skill = (scope, [name, title, description, category], index, now) => ({
   name, root: 0, title: localized(title), description: localized(description), category: localized(category),
-  modified: now - (index + 1) * DAY, size: 1800 + index * 240, addedBy: "demo", addedByName: "Alex", addedAt: now - (index + 3) * DAY,
+  modified: now - (index + 1) * DAY, size: 1800 + index * 240, addedBy: "demo", addedByName: "Leo", addedAt: now - (index + 3) * DAY,
   linked: null, readOnly: false,
   ...(scope === "global" ? { targets: Object.fromEntries(ENGINES.map(([id], at) => [`engine:${id}`, index === 5 && at === 2 ? "absent" : "installed"])) } : {}),
 });

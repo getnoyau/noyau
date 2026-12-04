@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: AGPL-3.0-only
 // German copy of getnoyau.com, translated from en.mjs. Only announce what exists
 // (README, docs/, code); what does not exist yet is marked "coming soon".
 import { CONTACT, waitlist } from "../constants.mjs";
@@ -75,7 +74,7 @@ export default {
         { img: "quota", feature: "accounts", tag: "Gedächtnis", title: "Das Gedächtnis folgt dem Agenten über Engines hinweg.", text: "Jeder Agent hat in Noyau ein einziges Gedächtnis: Entscheidungen, Vorgaben, aktueller Stand und nächste Schritte. Wechselt er von Claude Code zu Codex, liest er es zuerst wieder ein.", points: ["Dauerhafte Notizen mit Verlauf, auf deinem Rechner gespeichert","Die Agenten eines Projekts teilen Notizen und Dateien"] },
       ],
     },
-    art: {"agents":{"status":"Arbeitet","clock":"03:12","items":["Neuer Bezahlvorgang","End-to-End-Tests","API-Dokumentation"],"msg":"Tests fertig, ich übergebe an dich."},"notes":{"title":"Launch-Plan","tags":["#launch","#roadmap"],"tasks":["v1-Umfang festlegen","Preisseite prüfen","Ankündigung vorbereiten"],"proof":"Beleg"},"phone":{"when":"jetzt","title":"Bezahlvorgang fertig","text":"47 Tests grün. Soll ich mergen?","yes":"Freigeben","see":"Ansehen"},"team":{"members":["Alex","Lea","Sam"],"sandbox":"Sandbox","audit":"Audit-Log"},"quota":{"a":"Claude Code","b":"Codex","note":"Gedächtnis neu eingelesen"}},
+    art: {"agents":{"status":"Arbeitet","clock":"03:12","items":["Neuer Bezahlvorgang","End-to-End-Tests","API-Dokumentation"],"msg":"Tests fertig, ich übergebe an dich."},"notes":{"title":"Launch-Plan","tags":["#launch","#roadmap"],"tasks":["v1-Umfang festlegen","Preisseite prüfen","Ankündigung vorbereiten"],"proof":"Beleg"},"phone":{"when":"jetzt","title":"Bezahlvorgang fertig","text":"47 Tests grün. Soll ich mergen?","yes":"Freigeben","see":"Ansehen"},"team":{"members":["Leo","Lea","Sam"],"sandbox":"Sandbox","audit":"Audit-Log"},"quota":{"a":"Claude Code","b":"Codex","note":"Gedächtnis neu eingelesen"}},
     stats: [["10","integrierte Agenten-Engines, dazu jeder ACP-Agent"],["4","Sprachen der Oberfläche"],["0","Analyse- oder Absturzbericht-SDKs"],["AGPL-3.0","freie Lizenz"]],
     more: { title: "Und alles andere ist inklusive", lead: "Jedes Modul hat eine eigene Seite mit Screenshots und Details." },
     compareAll: "{0} weitere Kriterien anzeigen",

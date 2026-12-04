@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: AGPL-3.0-only
 // Notes fictives du mode démo : mêmes réponses que /api/notes, en mémoire.
 import { localized } from "./demo-english.js";
 
@@ -16,9 +15,9 @@ export function createNotesDemo({ me = "demo", now = Date.now() } = {}) {
   const base = { folder: "", tags: [], pinnedBy: [], sharing: { mode: "private", users: [] }, trashedAt: null, via: null, ownerId: me, updatedBy: me, links: {} };
   const notes = localized([
     { ...base, id: "demo-note-1", notebookId: "demo-nb-atlas", title: "Plan de lancement Atlas", tags: ["lancement", "roadmap"], pinnedBy: [me], folder: "Produit", createdAt: now - 3 * day, updatedAt: now - 12 * min,
-      body: "## Objectifs\n\n- [x] Figer le périmètre de la v1\n- [ ] Relire la page tarifs\n- [ ] Préparer l'annonce\n\n> Lancement visé : semaine 49.\n\n| Étape | Responsable |\n| --- | --- |\n| Bêta | Alex |\n| Annonce | Léa |" },
+      body: "## Objectifs\n\n- [x] Figer le périmètre de la v1\n- [ ] Relire la page tarifs\n- [ ] Préparer l'annonce\n\n> Lancement visé : semaine 49.\n\n| Étape | Responsable |\n| --- | --- |\n| Bêta | Leo |\n| Annonce | Léa |" },
     { ...base, id: "demo-note-2", notebookId: "demo-nb-team", title: "Compte rendu du 24", tags: ["réunion"], folder: "Réunions/2026", createdAt: now - 2 * day, updatedAt: now - 2 * 60 * min,
-      body: "Présents : Alex, Léa, Sam.\n\n1. Bêta ouverte lundi.\n2. Retours clients regroupés dans le plan de lancement.\n\nProchaine réunion jeudi." },
+      body: "Présents : Leo, Léa, Sam.\n\n1. Bêta ouverte lundi.\n2. Retours clients regroupés dans le plan de lancement.\n\nProchaine réunion jeudi." },
     { ...base, id: "demo-note-3", notebookId: "demo-nb-me", title: "Idées en vrac", tags: ["idées"], createdAt: now - 6 * day, updatedAt: now - 3 * day,
       body: "- Mode hors ligne pour la liste de courses\n- Raccourci pour dupliquer une tâche\n- Thème sépia ?" },
     { ...base, id: "demo-note-4", notebookId: "demo-nb-atlas", title: "Notes de l'agent", tags: ["api"], folder: "Produit/API", via: "Agent · Atlas", createdAt: now - 40 * min, updatedAt: now - 40 * min,

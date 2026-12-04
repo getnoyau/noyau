@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: AGPL-3.0-only
 // English copy of getnoyau.com, the reference for the other languages. Only announce what exists
 // (README, docs/, code); what does not exist yet is marked "coming soon".
 import { CONTACT, waitlist } from "../constants.mjs";
@@ -75,7 +74,7 @@ export default {
         { img: "quota", feature: "accounts", tag: "Memory", title: "Memory follows the agent across engines.", text: "Each agent keeps one memory in Noyau: decisions, constraints, current state and next steps. Move it from Claude Code to Codex and it reads that memory back before going on.", points: ["Durable notes with history, stored on your machine","Agents of a project share notes and files"] },
       ],
     },
-    art: {"agents":{"status":"Working","clock":"3:12 AM","items":["Checkout redesign","End-to-end tests","API documentation"],"msg":"Tests are ready, handing over to you."},"notes":{"title":"Launch plan","tags":["#launch","#roadmap"],"tasks":["Freeze the v1 scope","Review the pricing page","Prepare the announcement"],"proof":"proof"},"phone":{"when":"now","title":"Checkout redesign done","text":"47 tests passing. Shall I merge?","yes":"Approve","see":"View"},"team":{"members":["Alex","Lea","Sam"],"sandbox":"Sandbox","audit":"Audit log"},"quota":{"a":"Claude Code","b":"Codex","note":"Memory read back"}},
+    art: {"agents":{"status":"Working","clock":"3:12 AM","items":["Checkout redesign","End-to-end tests","API documentation"],"msg":"Tests are ready, handing over to you."},"notes":{"title":"Launch plan","tags":["#launch","#roadmap"],"tasks":["Freeze the v1 scope","Review the pricing page","Prepare the announcement"],"proof":"proof"},"phone":{"when":"now","title":"Checkout redesign done","text":"47 tests passing. Shall I merge?","yes":"Approve","see":"View"},"team":{"members":["Leo","Lea","Sam"],"sandbox":"Sandbox","audit":"Audit log"},"quota":{"a":"Claude Code","b":"Codex","note":"Memory read back"}},
     stats: [["10","built-in agent engines, plus any ACP agent"],["4","interface languages"],["0","analytics or crash-reporting SDKs"],["AGPL-3.0","open-source licence"]],
     more: { title: "And everything else is included", lead: "Every module has its own page, with screenshots and details." },
     compareAll: "Show {0} more criteria",
