@@ -218,6 +218,7 @@ export function buildLlmsTxt({ version, today, copy, changelog }) {
     return `- [${f.tag}](${SITE}${ROUTES[`feature-${key}`].en}): ${f.summary}`;
   });
   const compareLinks = [
+    ["plugins", "Noyau signed plugin catalogue & SDK"],
     ["compare", "Compare Noyau with alternatives"],
     ["compare-open-webui", "Noyau vs Open WebUI"],
     ["compare-t3-code", "Noyau vs T3 Code"],

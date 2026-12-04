@@ -2,6 +2,7 @@
 export const ROUTES = {
   home: { en: "/", fr: "/fr/", es: "/es/", de: "/de/" },
   features: { en: "/features/", fr: "/fr/fonctions/", es: "/es/funciones/", de: "/de/funktionen/" },
+  plugins: { en: "/plugins/", fr: "/fr/plugins/", es: "/es/plugins/", de: "/de/plugins/" },
   personal: { en: "/personal/", fr: "/fr/particuliers/", es: "/es/particulares/", de: "/de/zuhause/" },
   pricing: { en: "/pricing/", fr: "/fr/tarifs/", es: "/es/precios/", de: "/de/preise/" },
   download: { en: "/download/", fr: "/fr/telecharger/", es: "/es/descargar/", de: "/de/download/" },

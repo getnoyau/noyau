@@ -31,7 +31,7 @@ export default {
       play: "Reproducir el vídeo", pause: "Pausar el vídeo", fullscreen: "Ver a pantalla completa",
     },
     show: { label: "Noyau en cinco pantallas animadas", badge: "Funciona en tu máquina", url: "tu-maquina:4242", phone: "En el móvil:", ctl: { back: "Retroceder 5 segundos", fwd: "Avanzar 5 segundos", play: "Reproducir", pause: "Pausa", rate: "Velocidad de reproducción", seek: "Posición en el vídeo", full: "Pantalla completa", exit: "Salir de pantalla completa" }, tabs: [["home", "Equipos de agentes", "Un equipo lanzado en unos clics y sus agentes escribiéndose y pasándose el trabajo en el mapa"], ["note", "Tareas y notas", "Una tarea que toma un agente avanza sola en el kanban, con su informe"], ["chat", "Conversación", "Una petición en una frase, el resultado probado, la terminal y los skills"], ["phone", "En el teléfono", "Pantalla de bloqueo, Dynamic Island y widgets de Noyau en iPhone"], ["more", "Y mucho más", "Notas, Git, navegador, bóveda, memoria, modo sin conexión y el resto"]] },
-    engines: { label: "Compatible con los agentes que ya usas", list: ["Claude Code", "Codex", "Gemini CLI", "OpenCode", "Antigravity", "Cursor", "Copilot", "Kiro", "Pi", "cualquier agente ACP"] },
+    engines: { label: "Trae tus propios agentes y suscripciones — funcionan juntos", list: ["Claude Code", "Codex", "Gemini CLI", "Antigravity", "OpenCode", "Cursor", "GitHub Copilot", "Grok", "Kiro", "Pi", "Oh My Pi", "Amp", "Goose", "Cline", "Continue", "Aider", "Auggie", "Codebuff", "Droid", "Kilocode", "Kimi", "Mistral Vibe", "Qwen Code", "Rovo Dev", "Hermes Agent", "cualquier otro agente CLI / ACP"] },
     promises: {
       title: "Un equipo. Cualquier motor. Memoria compartida.",
       lead: "Cuatro promesas. Todo lo demás en Noyau existe para cumplirlas.",
@@ -75,7 +75,7 @@ export default {
       ],
     },
     art: {"agents":{"status":"Trabajando","clock":"03:12","items":["Rediseño del pago","Pruebas de extremo a extremo","Documentación de la API"],"msg":"Pruebas listas, te paso el relevo."},"notes":{"title":"Plan de lanzamiento","tags":["#lanzamiento","#roadmap"],"tasks":["Cerrar el alcance v1","Revisar la página de precios","Preparar el anuncio"],"proof":"prueba"},"phone":{"when":"ahora","title":"Rediseño del pago terminado","text":"47 pruebas en verde. ¿Fusiono?","yes":"Aprobar","see":"Ver"},"team":{"members":["Leo","Lea","Sam"],"sandbox":"Aislado","audit":"Registro de auditoría"},"quota":{"a":"Claude Code","b":"Codex","note":"Memoria releída"}},
-    stats: [["10","motores de agentes integrados, más cualquier agente ACP"],["4","idiomas de interfaz"],["0","SDK de analítica o de informes de fallos"],["AGPL-3.0","licencia libre"]],
+    stats: [["25+","motores de agentes CLI integrados, más cualquier agente ACP"],["4","idiomas de interfaz"],["0","SDK de analítica o de informes de fallos"],["AGPL-3.0","licencia libre"]],
     more: { title: "Y todo lo demás está incluido", lead: "Cada módulo tiene su página, con capturas y detalles." },
     compareAll: "Ver {0} criterios más",
     faq: {

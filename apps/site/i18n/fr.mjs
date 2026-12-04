@@ -31,7 +31,7 @@ export default {
       play: "Lire la vidéo", pause: "Mettre la vidéo en pause", fullscreen: "Voir en plein écran",
     },
     show: { label: "Découvrir Noyau en cinq écrans animés", badge: "Tourne chez vous", url: "votre-machine:4242", phone: "Sur téléphone :", ctl: { back: "Reculer de 5 secondes", fwd: "Avancer de 5 secondes", play: "Lecture", pause: "Pause", rate: "Vitesse de lecture", seek: "Position dans la vidéo", full: "Plein écran", exit: "Quitter le plein écran" }, tabs: [["home", "Équipes d'agents", "Une équipe lancée en quelques clics, puis ses agents qui s'écrivent et se passent le travail sur la carte"], ["note", "Tâches et notes", "Une tâche prise par un agent avance seule sur le kanban, avec son compte rendu"], ["chat", "Discussion", "Une demande en une phrase, le résultat testé, puis le terminal et les skills"], ["phone", "Sur téléphone", "Écran verrouillé, Dynamic Island et widgets iPhone de Noyau"], ["more", "Et bien plus", "Notes, Git, navigateur, coffre, mémoire, mode hors ligne et le reste"]] },
-    engines: { label: "Compatible avec les agents que vous utilisez déjà", list: ["Claude Code", "Codex", "Gemini CLI", "OpenCode", "Antigravity", "Cursor", "Copilot", "Kiro", "Pi", "tout agent ACP"] },
+    engines: { label: "Apportez vos propres agents et abonnements — compatibles côte à côte", list: ["Claude Code", "Codex", "Gemini CLI", "Antigravity", "OpenCode", "Cursor", "GitHub Copilot", "Grok", "Kiro", "Pi", "Oh My Pi", "Amp", "Goose", "Cline", "Continue", "Aider", "Auggie", "Codebuff", "Droid", "Kilocode", "Kimi", "Mistral Vibe", "Qwen Code", "Rovo Dev", "Hermes Agent", "tout autre agent CLI / ACP"] },
     promises: {
       title: "Une équipe. N'importe quel moteur. Une mémoire commune.",
       lead: "Quatre promesses. Tout le reste de Noyau est là pour les tenir.",
@@ -75,7 +75,7 @@ export default {
       ],
     },
     art: {"agents":{"status":"Travaille","clock":"03:12","items":["Refonte du paiement","Tests de bout en bout","Documentation de l'API"],"msg":"Tests prêts, je te passe la main."},"notes":{"title":"Plan de lancement","tags":["#lancement","#roadmap"],"tasks":["Figer le périmètre v1","Relire la page tarifs","Préparer l'annonce"],"proof":"preuve"},"phone":{"when":"maintenant","title":"Refonte du paiement terminée","text":"47 tests verts. Je fusionne ?","yes":"Valider","see":"Voir"},"team":{"members":["Leo","Léa","Sam"],"sandbox":"Bac à sable","audit":"Journal d'audit"},"quota":{"a":"Claude Code","b":"Codex","note":"Mémoire relue"}},
-    stats: [["10","moteurs d'agents intégrés, plus tout agent ACP"],["4","langues d'interface"],["0","outil d'analyse ou de rapport de plantage"],["AGPL-3.0","licence libre"]],
+    stats: [["25+","moteurs d'agents CLI intégrés, plus tout agent ACP"],["4","langues d'interface"],["0","outil d'analyse ou de rapport de plantage"],["AGPL-3.0","licence libre"]],
     more: { title: "Et tout le reste est inclus", lead: "Chaque module a sa page, avec captures et détails." },
     compareAll: "Voir les {0} autres critères",
     faq: {

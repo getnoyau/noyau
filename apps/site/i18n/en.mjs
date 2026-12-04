@@ -31,7 +31,7 @@ export default {
       play: "Play the video", pause: "Pause the video", fullscreen: "Watch full screen",
     },
     show: { label: "Noyau in five animated screens", badge: "Runs on your machine", url: "your-machine:4242", phone: "On a phone:", ctl: { back: "Back 5 seconds", fwd: "Forward 5 seconds", play: "Play", pause: "Pause", rate: "Playback speed", seek: "Position in the video", full: "Full screen", exit: "Exit full screen" }, tabs: [["home", "Agent teams", "A team launched in a few clicks, then its agents messaging each other and handing work over on the map"], ["note", "Tasks and notes", "A task an agent takes moves along the kanban on its own, with its report"], ["chat", "Conversation", "A one-sentence request, the tested result, then the terminal and skills"], ["phone", "On your phone", "Noyau's iPhone lock screen, Dynamic Island and widgets"], ["more", "And much more", "Notes, Git, browser, vault, memory, offline mode and the rest"]] },
-    engines: { label: "Works with the agents you already use", list: ["Claude Code", "Codex", "Gemini CLI", "OpenCode", "Antigravity", "Cursor", "Copilot", "Kiro", "Pi", "any ACP agent"] },
+    engines: { label: "Bring your own agent & subscription — works side by side with", list: ["Claude Code", "Codex", "Gemini CLI", "Antigravity", "OpenCode", "Cursor", "GitHub Copilot", "Grok", "Kiro", "Pi", "Oh My Pi", "Amp", "Goose", "Cline", "Continue", "Aider", "Auggie", "Codebuff", "Droid", "Kilocode", "Kimi", "Mistral Vibe", "Qwen Code", "Rovo Dev", "Hermes Agent", "any other CLI / ACP agent"] },
     promises: {
       title: "One team. Any engine. Shared memory.",
       lead: "Four promises, and everything else in Noyau is there to keep them.",
@@ -75,7 +75,7 @@ export default {
       ],
     },
     art: {"agents":{"status":"Working","clock":"3:12 AM","items":["Checkout redesign","End-to-end tests","API documentation"],"msg":"Tests are ready, handing over to you."},"notes":{"title":"Launch plan","tags":["#launch","#roadmap"],"tasks":["Freeze the v1 scope","Review the pricing page","Prepare the announcement"],"proof":"proof"},"phone":{"when":"now","title":"Checkout redesign done","text":"47 tests passing. Shall I merge?","yes":"Approve","see":"View"},"team":{"members":["Leo","Lea","Sam"],"sandbox":"Sandbox","audit":"Audit log"},"quota":{"a":"Claude Code","b":"Codex","note":"Memory read back"}},
-    stats: [["10","built-in agent engines, plus any ACP agent"],["4","interface languages"],["0","analytics or crash-reporting SDKs"],["AGPL-3.0","open-source licence"]],
+    stats: [["25+","supported CLI agent engines, plus any ACP agent"],["4","interface languages"],["0","analytics or crash-reporting SDKs"],["AGPL-3.0","open-source licence"]],
     more: { title: "And everything else is included", lead: "Every module has its own page, with screenshots and details." },
     compareAll: "Show {0} more criteria",
     faq: {

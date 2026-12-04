@@ -16,6 +16,7 @@ import { DOC_GROUPS, cleanDoc } from "../apps/site/docs/manifest.mjs";
 import { COMPARISONS, FEATURES, ROUTES, USECASES } from "../apps/site/routes.mjs";
 import { buildLlmsFullTxt, buildLlmsTxt, buildPageSchema, buildRobotsTxt, parseMarkdownFaq, safeJsonLd } from "../apps/site/seo.mjs";
 import { SEO_COPY } from "../apps/site/seo-pages.mjs";
+import { PLUGINS_COPY } from "../apps/site/plugins-page.mjs";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const pkgVersion = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
@@ -93,7 +94,7 @@ function page({ c, key, title, description, body, preload = "", main = "", schem
   const versions = key && !noindex ? Object.entries(ROUTES[key]).filter(([lang]) => !key.startsWith("doc-") || DOCS[lang]?.find((d) => `doc-${d.slug}` === key)?.translated !== false) : [];
   const isCurrent = (target) => (key ? url(key, c.lang) : null) && (target === "docs" ? url(key, c.lang).startsWith(url("docs", c.lang)) : url(key, c.lang).startsWith(url(target, c.lang)));
   // "For home" is reachable by URL and sitemap only: the site sells Noyau as a developer tool first.
-  const links = [["features", c.nav.features], ["compare", SEO_COPY[c.lang].navCompare], ["pricing", c.nav.pricing], ["docs", c.nav.docs]]
+  const links = [["features", c.nav.features], ["plugins", PLUGINS_COPY[c.lang].nav], ["compare", SEO_COPY[c.lang].navCompare], ["pricing", c.nav.pricing], ["docs", c.nav.docs]]
     .map(([target, label]) => `<a href="${url(target, c.lang)}"${isCurrent(target) ? ' aria-current="page"' : ""}${fallback(target, c.lang) ? ' hreflang="en"' : ""}>${esc(label)}</a>`).join("")
     + `<a href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(c.nav.demo)}</a>`;
   const langList = versions.map(([lang, href]) => `<a href="${href}" hreflang="${lang}" lang="${lang}"${lang === c.lang ? ' aria-current="true"' : ""}>${esc(COPY[lang].name)}</a>`);
@@ -158,7 +159,7 @@ ${body}
 </main>
 <footer><div class="wrap">
 <div class="foot-brand"><a class="brand" href="${url("home", c.lang)}">${logo}<span>Noyau</span></a><p>${esc(f.tagline)}</p><p class="small">${esc(f.notrack)}</p></div>
-<nav aria-label="${esc(f.product)}"><h2>${esc(f.product)}</h2><a href="${url("features", c.lang)}">${esc(c.nav.features)}</a><a href="${url("compare", c.lang)}">${esc(SEO_COPY[c.lang].navCompare)}</a><a href="${url("usecases", c.lang)}">${esc(SEO_COPY[c.lang].navUsecases)}</a><a href="${url("pricing", c.lang)}">${esc(c.nav.pricing)}</a><a href="${url("download", c.lang)}">${esc(c.nav.download)}</a>${pageLink("mobile", c, f.mobile)}${pageLink("changelog", c, f.changelog)}<a href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(c.nav.demo)}</a></nav>
+<nav aria-label="${esc(f.product)}"><h2>${esc(f.product)}</h2><a href="${url("features", c.lang)}">${esc(c.nav.features)}</a><a href="${url("plugins", c.lang)}">${esc(PLUGINS_COPY[c.lang].nav)}</a><a href="${url("compare", c.lang)}">${esc(SEO_COPY[c.lang].navCompare)}</a><a href="${url("usecases", c.lang)}">${esc(SEO_COPY[c.lang].navUsecases)}</a><a href="${url("pricing", c.lang)}">${esc(c.nav.pricing)}</a><a href="${url("download", c.lang)}">${esc(c.nav.download)}</a>${pageLink("mobile", c, f.mobile)}${pageLink("changelog", c, f.changelog)}<a href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(c.nav.demo)}</a></nav>
 <nav aria-label="${esc(f.resources)}"><h2>${esc(f.resources)}</h2>${pageLink("docs", c, c.nav.docs)}${pageLink("doc-install", c, f.install)}${pageLink("doc-faq", c, f.faq)}${pageLink("doc-why-noyau", c, f.why)}${pageLink("doc-api", c, "API · MCP")}</nav>
 <nav aria-label="${esc(f.community)}"><h2>${esc(f.community)}</h2><a href="${REPO}">${esc(f.github)}</a>${pageLink("doc-contributing", c, f.contributing)}<a href="${REPO}/issues">${esc(f.issues)}</a><a href="mailto:${CONTACT}">${esc(f.contact)}</a></nav>
 <nav aria-label="${esc(f.legal)}"><h2>${esc(f.legal)}</h2><a href="${url("notice", c.lang)}">${esc(f.notice)}</a><a href="${url("terms", c.lang)}">${esc(f.terms)}</a><a href="${url("privacy", c.lang)}">${esc(f.privacy)}</a><a href="${url("support", c.lang)}">${esc(f.support)}</a><a href="${REPO}/blob/main/LICENSE">${esc(f.licence)}</a><a href="${REPO}/blob/main/COMMERCIAL.md">${esc(f.commercial)}</a><a href="${REPO}/blob/main/TRADEMARK.md">${esc(f.trademark)}</a></nav>
@@ -782,10 +783,41 @@ function notFound() {
   return page({ c, key: null, title: `${c.notFound.title} · Noyau`, description: c.notFound.lead, body });
 }
 
+function pluginsPage(c) {
+  const p = PLUGINS_COPY[c.lang] || PLUGINS_COPY.en;
+  const trustCards = p.trust.map(([title, desc]) => `<div class="card"><h3>${esc(title)}</h3><p>${esc(desc)}</p></div>`).join("\n");
+  const catCards = p.categories.map((item) => `<a class="card link-card" href="${REPO}/${item.repo}"><p class="tag">${esc(item.tag)}</p><h3>${esc(item.name)}</h3><p>${esc(item.desc)}</p><p class="note">${item.perms.map((perm) => `<code>${esc(perm)}</code>`).join(" · ")}</p><span class="go" aria-hidden="true">→</span></a>`).join("\n");
+  const stepItems = p.steps.map(([title, desc], i) => `<li><span class="step-n">${i + 1}</span><h3>${esc(title)}</h3><p>${esc(desc)}</p></li>`).join("\n");
+  const body = `
+<section class="hero"><div class="wrap">
+<p class="eyebrow">${esc(p.eyebrow)}</p>
+<h1>${esc(p.h1)}</h1>
+<p class="lead">${esc(p.lead)}</p>
+<div class="actions"><a class="btn primary" href="#publish">${esc(p.ctaPrimary)}</a><a class="btn" href="${REPO}/tree/main/packages/plugin-kit/registry">${esc(p.ctaSecondary)}</a></div>
+</div></section>
+<section><div class="wrap">
+<h2>${esc(p.trustTitle)}</h2>
+<div class="grid two">${trustCards}</div>
+</div></section>
+<section><div class="wrap">
+<h2>${esc(p.catalogTitle)}</h2>
+<p class="lead">${esc(p.catalogLead)}</p>
+<div class="grid three">${catCards}</div>
+</div></section>
+<section id="publish"><div class="wrap">
+<h2>${esc(p.buildTitle)}</h2>
+<p class="lead">${esc(p.buildLead)}</p>
+<ol class="home-steps">${stepItems}</ol>
+<div class="home-install"><div class="install-box"><div class="cmd"><code>${esc(p.cmd)}</code><button type="button" class="btn primary copy" data-copy="${esc(p.cmd)}" data-copied="${esc(c.common.copied)}">${esc(c.common.copy)}</button></div></div></div>
+</div></section>`;
+  return page({ c, key: "plugins", title: p.title, description: p.description, body, schema: { breadcrumbs: [["Noyau", `${SITE}${url("home", c.lang)}`], [p.nav, `${SITE}${url("plugins", c.lang)}`]] } });
+}
+
 for (const lang of LANGS) {
   const c = COPY[lang];
   write(`${url("home", lang)}index.html`, home(c));
   write(`${url("features", lang)}index.html`, featuresIndex(c));
+  write(`${url("plugins", lang)}index.html`, pluginsPage(c));
   for (const key of Object.keys(FEATURES)) write(`${url(`feature-${key}`, lang)}index.html`, featurePage(c, key));
   write(`${url("personal", lang)}index.html`, personal(c));
   write(`${url("pricing", lang)}index.html`, pricing(c));
