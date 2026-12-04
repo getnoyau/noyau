@@ -20,7 +20,7 @@
   });
 
   // Menus déroulants (menu téléphone, langues) : fermés au clic sur un lien, au clic ailleurs et sur Échap.
-  var menus = $$("details.menu, details.langs");
+  var menus = $$("details.menu, details.langs, details.nav-dd");
   menus.forEach(function (menu) { $$("a", menu).forEach(function (a) { a.addEventListener("click", function () { menu.open = false; }); }); });
   document.addEventListener("click", function (event) { menus.forEach(function (menu) { if (menu.open && !menu.contains(event.target)) menu.open = false; }); });
   document.addEventListener("keydown", function (event) { if (event.key === "Escape") menus.forEach(function (menu) { if (menu.open) { menu.open = false; $("summary", menu).focus(); } }); });

@@ -10,7 +10,7 @@ export default {
   },
   install: {
     title: "Mit einem Befehl installieren", lead: "Danach öffnet sich der Browser auf dem Bildschirm, auf dem du dein Admin-Konto anlegst.",
-    tabs: { unix: "Linux, macOS", windows: "Windows 10/11 (WSL2)", npx: "Node 22.13+, git, tmux" },
+    tabs: { unix: "Linux / macOS", docker: "Docker", npx: "Node.js (npx)", windows: "Windows (WSL2)" },
     copy: "Kopieren", copied: "Kopiert", more: "Alle Systeme, Docker und Optionen",
   },
   common: { learnMore: "Mehr erfahren", inDocs: "In der Doku", next: "Weiter", previous: "Zurück", allFeatures: "Alle Funktionen", soon: "Demnächst", onlyEnglish: "Auf Englisch" },

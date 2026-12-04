@@ -17,7 +17,7 @@ import { COMPARISONS, FEATURES, ROUTES, USECASES } from "../apps/site/routes.mjs
 import { buildLlmsFullTxt, buildLlmsTxt, buildPageSchema, buildRobotsTxt, parseMarkdownFaq, safeJsonLd } from "../apps/site/seo.mjs";
 import { SEO_COPY } from "../apps/site/seo-pages.mjs";
 import { PLUGINS_COPY } from "../apps/site/plugins-page.mjs";
-import { AUDIENCES_COPY, ENTERPRISE_STACK } from "../apps/site/audiences.mjs";
+import { AUDIENCES_COPY, ENTERPRISE_STACK, NAV_PRODUCT } from "../apps/site/audiences.mjs";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const pkgVersion = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
@@ -94,8 +94,17 @@ function page({ c, key, title, description, body, preload = "", main = "", schem
   const canonical = self ? `${SITE}${self}` : null;
   const versions = key && !noindex ? Object.entries(ROUTES[key]).filter(([lang]) => !key.startsWith("doc-") || DOCS[lang]?.find((d) => `doc-${d.slug}` === key)?.translated !== false) : [];
   const isCurrent = (target) => (key ? url(key, c.lang) : null) && (target === "docs" ? url(key, c.lang).startsWith(url("docs", c.lang)) : url(key, c.lang).startsWith(url(target, c.lang)));
-  // "For home" is reachable by URL and sitemap only: the site sells Noyau as a developer tool first.
-  const links = [["features", c.nav.features], ["plugins", PLUGINS_COPY[c.lang].nav], ["compare", SEO_COPY[c.lang].navCompare], ["pricing", c.nav.pricing], ["docs", c.nav.docs]]
+  const navProd = NAV_PRODUCT[c.lang] || NAV_PRODUCT.en;
+  const prodItems = navProd.items.map((item) => {
+    const href = item.href || url(item.route, c.lang);
+    return `<a href="${href}"><strong>${esc(item.title)}</strong><span>${esc(item.desc)}</span></a>`;
+  }).join("");
+  const chevron = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>';
+  const prodDropdown = `<details class="nav-dd"><summary>${esc(navProd.label)}${chevron}</summary><div class="nav-dd-panel">${prodItems}</div></details>`;
+  const topLinks = [["compare", SEO_COPY[c.lang].navCompare], ["pricing", c.nav.pricing], ["docs", c.nav.docs]]
+    .map(([target, label]) => `<a href="${url(target, c.lang)}"${isCurrent(target) ? ' aria-current="page"' : ""}${fallback(target, c.lang) ? ' hreflang="en"' : ""}>${esc(label)}</a>`).join("")
+    + `<a href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(c.nav.demo)}</a>`;
+  const mobileLinks = [["features", c.nav.features], ["plugins", PLUGINS_COPY[c.lang].nav], ["compare", SEO_COPY[c.lang].navCompare], ["pricing", c.nav.pricing], ["docs", c.nav.docs]]
     .map(([target, label]) => `<a href="${url(target, c.lang)}"${isCurrent(target) ? ' aria-current="page"' : ""}${fallback(target, c.lang) ? ' hreflang="en"' : ""}>${esc(label)}</a>`).join("")
     + `<a href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(c.nav.demo)}</a>`;
   const langList = versions.map(([lang, href]) => `<a href="${href}" hreflang="${lang}" lang="${lang}"${lang === c.lang ? ' aria-current="true"' : ""}>${esc(COPY[lang].name)}</a>`);
@@ -146,13 +155,13 @@ ${canonical ? `<meta property="og:url" content="${canonical}">\n` : ""}<meta pro
 <a class="skip" href="#main">${esc(c.nav.skip)}</a>
 <header class="top"><div class="wrap">
 <a class="brand" href="${url("home", c.lang)}">${logo}<span>Noyau</span></a>
-<nav class="links" aria-label="Noyau">${links}<a href="${REPO}">${esc(c.nav.githubLabel)}</a></nav>
+<nav class="links" aria-label="Noyau">${prodDropdown}${topLinks}</nav>
 <div class="tools">
-<a class="icon gh" href="${REPO}" aria-label="${esc(c.nav.github)}">${ICON.github}</a>
+<a class="icon gh" href="${REPO}" aria-label="${esc(c.nav.github)}" title="GitHub">${ICON.github}</a>
 ${langs}
 <button type="button" class="icon theme" aria-label="${esc(c.nav.theme)}">${ICON.theme}</button>
 <a class="btn primary small get" href="${url("download", c.lang)}">${esc(c.nav.download)}</a>
-<details class="menu"><summary>${esc(c.nav.menu)}</summary><nav aria-label="${esc(c.nav.menu)}">${links}<a href="${url("download", c.lang)}">${esc(c.nav.download)}</a><a href="${REPO}">GitHub</a></nav></details>
+<details class="menu"><summary>${esc(c.nav.menu)}</summary><nav aria-label="${esc(c.nav.menu)}">${mobileLinks}<a href="${url("download", c.lang)}">${esc(c.nav.download)}</a><a href="${REPO}">GitHub</a></nav></details>
 </div>
 </div></header>
 <main id="main"${main}>
@@ -416,6 +425,27 @@ ${rows.map(([label, ...cells]) => `<tr><th scope="row">${esc(label)}</th>${cells
   }).join("\n");
   const engineTrack = h.engines.list.map(engineBadge).join(" ");
   const stackTrack = ENTERPRISE_STACK.map((name) => `<span>${esc(name)}</span>`).join("");
+  const auto = aud.auto;
+  const autoBento = `<section id="automations" class="band auto-band"><div class="wrap">
+<div class="section-head center"><p class="eyebrow">${esc(auto.eyebrow)}</p><h2>${esc(auto.title)}</h2><p class="lead">${esc(auto.lead)}</p></div>
+<div class="grid three auto-grid">
+<article class="card auto-card">
+<div class="auto-visual auto-nodes">${auto.connectPills.map((p) => `<span>${esc(p)}</span>`).join("")}<b class="auto-hub">Noyau</b></div>
+<h3>${esc(auto.connectTitle)}</h3>
+<p class="audience-line">${esc(auto.connectLine)}</p>
+</article>
+<article class="card auto-card">
+<div class="auto-visual auto-timeline">${auto.scheduleRows.map(([time, task, state], i) => `<div class="auto-row"><time>${esc(time)}</time><span>${esc(task)}</span><em class="auto-st st-${i}">${esc(state)}</em></div>`).join("")}</div>
+<h3>${esc(auto.scheduleTitle)}</h3>
+<p class="audience-line">${esc(auto.scheduleLine)}</p>
+</article>
+<article class="card auto-card">
+<div class="auto-visual auto-ping"><div class="ping-card"><div class="ping-top"><i></i><strong>${esc(auto.pingApp)}</strong></div><p>${esc(auto.pingMsg)}</p><div class="ping-btns"><span class="ping-go">${esc(auto.pingApprove)}</span><span class="ping-edit">${esc(auto.pingEdit)}</span></div></div></div>
+<h3>${esc(auto.pingTitle)}</h3>
+<p class="audience-line">${esc(auto.pingLine)}</p>
+</article>
+</div>
+</div></section>`;
   const body = `<section class="hero home-hero"><div class="hero-grid" aria-hidden="true"></div>${tiles("hero-tiles")}<div class="wrap">
 ${hero(h.hero, `${get(h.hero.install)}${demo(h.hero.tour)}`)}
 <ul class="proof">${proof}</ul>
@@ -431,6 +461,7 @@ ${heroShow(c)}
 <div class="section-head center"><p class="eyebrow">${esc(aud.eyebrow)}</p><h2>${esc(aud.title)}</h2><p class="lead">${esc(aud.lead)}</p></div>
 <div class="grid three audiences">${audienceCards}</div>
 </div></section>
+${autoBento}
 <section id="features"><div class="wrap">
 <div class="section-head center"><h2>${esc(h.diff.title)}</h2><p class="lead">${esc(h.diff.lead)}</p></div>
 ${diff}

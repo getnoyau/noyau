@@ -10,7 +10,7 @@ export default {
   },
   install: {
     title: "Instala con un solo comando", lead: "Después, el navegador se abre en la pantalla donde creas tu cuenta de administrador.",
-    tabs: { unix: "Linux, macOS", windows: "Windows 10/11 (WSL2)", npx: "Node 22.13+, git, tmux" },
+    tabs: { unix: "Linux / macOS", docker: "Docker", npx: "Node.js (npx)", windows: "Windows (WSL2)" },
     copy: "Copiar", copied: "Copiado", more: "Todos los sistemas, Docker y opciones",
   },
   common: { learnMore: "Más información", inDocs: "En la documentación", next: "Siguiente", previous: "Anterior", allFeatures: "Todas las funciones", soon: "Próximamente", onlyEnglish: "Disponible en inglés" },

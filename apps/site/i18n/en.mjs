@@ -10,7 +10,7 @@ export default {
   },
   install: {
     title: "Install in one command", lead: "The browser then opens on the screen that creates your admin account.",
-    tabs: { unix: "Linux, macOS", windows: "Windows 10/11 (WSL2)", npx: "Node 22.13+, git, tmux" },
+    tabs: { unix: "Linux / macOS", docker: "Docker", npx: "Node.js (npx)", windows: "Windows (WSL2)" },
     copy: "Copy", copied: "Copied", more: "All systems, Docker and options",
   },
   common: { learnMore: "Learn more", inDocs: "In the docs", next: "Next", previous: "Previous", allFeatures: "All features", soon: "Coming soon", onlyEnglish: "" },
