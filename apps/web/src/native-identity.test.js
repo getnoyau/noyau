@@ -8,11 +8,11 @@ const memoryPreferences = (initial = {}) => { const map = new Map(Object.entries
 
 test("a wiped WebView storage gets the profile and server back from Preferences", async () => {
   const preferences = memoryPreferences();
-  await saveIdentity({ storage: memoryStorage({ "noyau:profile": "alice", "noyau:native-server": "https://192.168.1.11:4242" }), preferences });
+  await saveIdentity({ storage: memoryStorage({ "noyau:profile": "alice", "noyau:native-server": "https://192.0.2.10:4242" }), preferences });
   const storage = memoryStorage();
   assert.deepEqual(await restoreIdentity({ storage, preferences }), ["noyau:profile", "noyau:native-server"]);
   assert.equal(storage.getItem("noyau:profile"), "alice");
-  assert.equal(storage.getItem("noyau:native-server"), "https://192.168.1.11:4242");
+  assert.equal(storage.getItem("noyau:native-server"), "https://192.0.2.10:4242");
 });
 
 test("restore never overwrites a newer value, and a sign-out clears the mirror", async () => {
@@ -34,7 +34,7 @@ test("the periodic save only writes to Preferences when a value changed", async 
   const preferences = memoryPreferences();
   let writes = 0;
   const counted = { ...preferences, set: async (entry) => { writes += 1; await preferences.set(entry); }, remove: async (entry) => { writes += 1; await preferences.remove(entry); } };
-  const storage = memoryStorage({ "noyau:profile": "alice", "noyau:native-server": "https://192.168.1.11:4242" });
+  const storage = memoryStorage({ "noyau:profile": "alice", "noyau:native-server": "https://192.0.2.10:4242" });
   await saveIdentity({ storage, preferences: counted });
   await saveIdentity({ storage, preferences: counted });
   assert.equal(writes, 2);

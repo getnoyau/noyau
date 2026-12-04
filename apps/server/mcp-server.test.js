@@ -120,7 +120,7 @@ function fakeResponse() {
 }
 
 test("route rejects foreign origins and non-POST methods", async () => {
-  const route = mcpRoute({ service, apiFor: () => async () => ({}), allowedOrigins: () => ["https://192.168.1.11:4243"] });
+  const route = mcpRoute({ service, apiFor: () => async () => ({}), allowedOrigins: () => ["https://192.0.2.10:4243"] });
   const foreign = fakeResponse();
   await route({ method: "POST", headers: { origin: "https://evil.example" }, body: { jsonrpc: "2.0", id: 1, method: "ping" } }, foreign);
   assert.equal(foreign.statusCode, 403);
