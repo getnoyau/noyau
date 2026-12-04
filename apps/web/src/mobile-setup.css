@@ -1,4 +1,3 @@
-/* SPDX-License-Identifier: AGPL-3.0-only */
 /* Accueil de l'app native (connexion au serveur, hors ligne) : même carte centrée et mêmes jetons --ny-* que l'écran de connexion. */
 .native-welcome { box-sizing: border-box; min-height: 100vh; min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: max(var(--ny-space-6), var(--ny-safe-top, 0px), var(--ny-safe-bottom, 0px)) max(var(--ny-space-4), var(--ny-safe-left, 0px), var(--ny-safe-right, 0px)); background: var(--ny-canvas); color: var(--ny-text); font-family: var(--ny-font-sans); }
 /* Scrolled content never shows through the status bar or the Dynamic Island. */
@@ -101,21 +100,22 @@
 .native-scan__panel p { margin: 0; font-size: var(--ny-text-sm); line-height: 1.5; }
 .native-scan__panel button { justify-self: center; min-width: 160px; min-height: 44px; padding: 0 var(--ny-space-4); border: 1px solid rgba(255, 255, 255, .3); border-radius: 999px; background: transparent; color: #fff; font: inherit; font-size: var(--ny-text-sm); cursor: pointer; }
 
-/* Démo dans l'app native : pastille au-dessus de la zone de saisie, jamais sur l'en-tête. */
-.native-demo-bar { position: fixed; right: max(16px, var(--ny-safe-right, 0px)); bottom: calc(var(--ny-safe-bottom, 0px) + 16px); z-index: 94; display: flex; align-items: center; gap: var(--ny-space-2); min-height: 44px; padding: 4px 4px 4px 14px; border: 1px solid color-mix(in srgb, var(--ny-accent) 40%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--ny-surface-raised, var(--ny-surface)) 96%, transparent); box-shadow: 0 6px 24px rgba(0, 0, 0, .3); font-family: var(--ny-font-sans); font-size: var(--ny-text-xs); color: var(--ny-text); }
-/* Téléphone : bande pleine largeur posée sur la barre du bas, la page réserve sa hauteur ; masquée dans un fil et clavier ouvert. */
+/* Démo dans l'app native ou web : pilule flottante discrète, jamais sur l'en-tête. */
+.native-demo-bar { position: fixed; right: max(16px, var(--ny-safe-right, 0px)); bottom: calc(var(--ny-safe-bottom, 0px) + 16px); z-index: 94; display: flex; align-items: center; gap: var(--ny-space-2); min-height: 40px; padding: 4px 5px 4px 14px; border: 1px solid var(--ny-border); border-radius: 999px; background: color-mix(in srgb, var(--ny-surface-raised, var(--ny-surface)) 92%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 8px 24px rgba(0, 0, 0, .32); font-family: var(--ny-font-sans); font-size: var(--ny-text-xs); color: var(--ny-text); }
+/* Téléphone : pilule flottante compacte au-dessus de la barre du bas ; masquée dans un fil et clavier ouvert. */
 @media (max-width: 759px) {
-  .native-demo-bar { left: 0; right: 0; bottom: calc(56px + var(--ny-safe-bottom, env(safe-area-inset-bottom))); min-height: 40px; padding: 4px max(8px, var(--ny-safe-right, 0px)) 4px max(16px, var(--ny-safe-left, 0px)); border-width: 1px 0 0; border-radius: 0; box-shadow: none; background: var(--ny-surface); }
+  .native-demo-bar { left: max(12px, var(--ny-safe-left, 0px)); right: max(12px, var(--ny-safe-right, 0px)); bottom: calc(74px + var(--ny-safe-bottom, env(safe-area-inset-bottom))); min-height: 40px; padding: 4px 5px 4px 14px; border-radius: 999px; }
   .native-demo-bar button { margin-left: auto; }
   .native-welcome__links button { min-height: 40px; }
-  body:has(.native-demo-bar):has(.ny-dock:not(.in-thread)) .page { padding-bottom: calc(128px + var(--ny-safe-bottom, env(safe-area-inset-bottom))); }
+  body:has(.native-demo-bar):has(.ny-dock:not(.in-thread)) .page { padding-bottom: calc(136px + var(--ny-safe-bottom, env(safe-area-inset-bottom))); }
   body:has(.ny-dock.in-thread) .native-demo-bar, html.ny-keyboard-open .native-demo-bar, body:has(.ny-modal-layer, .palette-backdrop) .native-demo-bar { display: none; }
 }
-/* Pendant la visite guidée, sa carte occupe le bas de l'écran : la bande revient à la fermeture. */
+/* Pendant la visite guidée, sa carte occupe le bas de l'écran : la pilule revient à la fermeture. */
 html[data-demo-tour] .native-demo-bar { display: none; }
-.native-demo-bar b { color: var(--ny-accent); font-weight: var(--ny-weight-strong); }
-.native-demo-bar span { color: var(--ny-text-muted); }
-.native-demo-bar button { min-height: 36px; padding: 0 var(--ny-space-3); border: 0; border-radius: 999px; background: var(--ny-accent); color: var(--ny-accent-contrast); font: inherit; font-weight: var(--ny-weight-medium); cursor: pointer; }
+.native-demo-bar b { color: var(--ny-accent); font-weight: var(--ny-weight-strong); flex: none; }
+.native-demo-bar span { color: var(--ny-text-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.native-demo-bar button { flex: none; white-space: nowrap; min-height: 32px; padding: 0 var(--ny-space-3); border: 1px solid var(--ny-border); border-radius: 999px; background: var(--ny-surface-hover); color: var(--ny-text); font: inherit; font-weight: var(--ny-weight-medium); cursor: pointer; }
+.native-demo-bar button:hover { border-color: color-mix(in srgb, var(--ny-accent) 45%, var(--ny-border)); color: var(--ny-text); }
 .nhf-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ny-space-2); }
 .nhf-list .native-welcome__demo { width: 100%; }
 .nhf-list .native-welcome__dot { flex: none; }

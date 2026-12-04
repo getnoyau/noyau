@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: AGPL-3.0-only
 import { demoData } from "./demo-data.js";
 import { messageKeyOf } from "../i18n.js";
 import { STATIC_DEMO, demoEmpty, demoHeavy, demoRequested, demoTheme } from "./demo-flags.js";
@@ -92,7 +91,7 @@ export function heavyDemoData(data) {
     ...Array.from({ length: 8 }, (_, index) => ({ id: `extra-${index}`, name: `Projet client ${index + 1} avec un nom assez long`, description: "Maintenance et évolutions", rootPath: `~/code/extra-${index}`, canEdit: true }))];
   const byId = Object.fromEntries(projects.map((project) => [project.id, project]));
   const base = data.sessions[0];
-  const states = [["working", "Travaille"], ["waiting", "Attend ta réponse"], ["available", "Disponible"], ["limited", "Limite atteinte"]];
+  const states = [["working", "Working"], ["waiting", "Waiting for you"], ["available", "Available"], ["limited", "Limit reached"]];
   const extra = Array.from({ length: 36 }, (_, index) => {
     const projectId = projects[index % projects.length].id;
     const [state, label] = states[index % states.length];
