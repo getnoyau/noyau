@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: AGPL-3.0-only
 // Static getnoyau.com site for Cloudflare Pages: node scripts/build-site.mjs [--out dist-site] [--no-demo]
 // English at the root, French, Spanish and German under /fr/, /es/, /de/; docs, changelog and mobile page in English
 // and French; static demo under /demo/ (unless --no-demo). No third-party script, no tracker.
@@ -42,7 +41,7 @@ function engineBadge(name) {
   const svg = hit ? engineBrandSvg(hit[1]) : "";
   return `<b${cls}>${svg}<span>${esc(name)}</span></b>`;
 }
-const COPY = Object.fromEntries(await Promise.all(LANGS.map(async (lang) => [lang, (await import(`../site/i18n/${lang}.mjs`)).default])));
+const COPY = Object.fromEntries(await Promise.all(LANGS.map(async (lang) => [lang, (await import(`../apps/site/i18n/${lang}.mjs`)).default])));
 
 fs.rmSync(out, { recursive: true, force: true });
 const write = (rel, content) => { const file = path.join(out, rel); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, content); };
