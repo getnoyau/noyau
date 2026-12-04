@@ -63,7 +63,7 @@ export class AgentCommunicationService {
     this.memory = memory;
   }
 
-  async list({ profileId = null, withStatus = true } = {}) {
+  async list({ profileId = null, withStatus = true, callerSessionId = null } = {}) {
     const rawSessions = await this.tmux.list();
     const visible = rawSessions.filter((session) => {
       if (!session.managed) return false;
@@ -76,6 +76,8 @@ export class AgentCommunicationService {
       const project = (stored?.projectId || session.projectId) && this.projects ? this.projects.get(stored?.projectId || session.projectId) : null;
       return Boolean(project && (project.profileId === profileId || project.shared));
     });
+    const callerStored = callerSessionId && this.store ? this.store.get(callerSessionId) : null;
+    const callerAgentId = callerSessionId ? agentIdentity(callerSessionId, callerStored || {}, this.store).agentId : null;
 
     const enriched = await Promise.all(visible.map(async (session) => {
       const stored = this.store ? this.store.get(session.id) : null;
@@ -89,10 +91,12 @@ export class AgentCommunicationService {
       }
 
       const identity = agentIdentity(session.id, stored || session, this.store);
+      const isSelf = Boolean(callerSessionId && (session.id === callerSessionId || identity.agentId === callerAgentId || identity.agentAliases.includes(callerSessionId)));
       return {
         id: identity.agentId,
         sessionId: session.id,
         aliases: identity.agentAliases,
+        ...(isSelf ? { self: true } : {}),
         name: stored?.name || session.name || session.id,
         assistant: session.assistant,
         projectId: stored?.projectId || null,
@@ -207,6 +211,16 @@ export class AgentCommunicationService {
     if (!text) throw new Error("Message to send is required.");
 
     const target = await this.resolve(query, { profileId });
+    if (callerSessionId) {
+      const callerStored = this.store ? this.store.get(callerSessionId) : null;
+      const callerAgentId = agentIdentity(callerSessionId, callerStored || {}, this.store).agentId;
+      if (target.sessionId === callerSessionId || target.id === callerAgentId || (target.aliases || []).includes(callerSessionId)) {
+        throw Object.assign(
+          new Error(`Cannot send a message to yourself ("${target.name}", ID ${target.id}): you are this agent (even after an engine switch). Continue your own work directly instead of messaging yourself.`),
+          { statusCode: 400 },
+        );
+      }
+    }
     if (profileId && this.access && !this.access.sessionWritable(profileId, target.sessionId)) throw new Error(`"${target.name}" is shared with you as read-only: you cannot message it.`);
 
     let callerTitle = callerName || null;

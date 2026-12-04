@@ -84,7 +84,7 @@ export function agentToolRoutes({ agentCommunication, chromeLock, chromeProfiles
 
   router.get("/api/agent-tools/agents", async (request, response, next) => {
     try {
-      const agents = await agentCommunication.list({ profileId: request.profile.id });
+      const agents = await agentCommunication.list({ profileId: request.profile.id, callerSessionId: request.agentSessionId || null });
       response.json({ agents });
     } catch (error) {
       next(error);

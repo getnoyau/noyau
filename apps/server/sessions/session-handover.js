@@ -4,6 +4,7 @@ import { readAgentConversation, storedHistory } from "../agent-conversation.js";
 import { permissionModeOf } from "../../../packages/shared/permission-modes.js";
 import { assistantLabel } from "./assistants.js";
 import { currentGoal, handoverGoalLine } from "../agent-goal.js";
+import { agentIdentity } from "../agent-identity.js";
 
 const MAX_CONTEXT_EVENTS = 30;
 
@@ -49,9 +50,14 @@ export class SessionHandover {
     });
     // The goal set with /goal survives the change of engine: the next agent is told to keep pursuing it.
     const goalLine = handoverGoalLine(await this.goal(metadata));
-    if (transcript) return { prompt: `${transcript}${goalLine}`, history: true };
+    const agentName = metadata?.name || session?.name || "";
+    const stableId = session?.id ? agentIdentity(session.id, metadata || {}, this.store).agentId : metadata?.agentId || "";
+    const identityLine = agentName
+      ? `\n\nYour Noyau identity did not change: you ARE "${agentName}"${stableId ? ` (stable ID: ${stableId})` : ""}. You were switched from ${assistantLabel(session.assistant)} to ${assistantLabel(target)} — do NOT message "${agentName}" or this ID via noyau-agent, that is you.`
+      : "";
+    if (transcript) return { prompt: `${transcript}${goalLine}${identityLine}`, history: true };
     return {
-      prompt: `You are taking over from a ${assistantLabel(session.assistant)} agent in ${session.cwd}. No readable history was found. Inspect the repository, git log, and changed files to understand the current state, then wait for the user's next request.${goalLine}`,
+      prompt: `You are taking over from a ${assistantLabel(session.assistant)} agent in ${session.cwd}. No readable history was found. Inspect the repository, git log, and changed files to understand the current state, then wait for the user's next request.${goalLine}${identityLine}`,
       history: false,
     };
   }

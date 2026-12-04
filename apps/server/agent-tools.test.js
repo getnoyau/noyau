@@ -297,3 +297,27 @@ test("rename keeps the id stable and rejects a name already in use", async () =>
   await assert.rejects(() => service.rename("Paiements & abonnements", "atlas", { profileId: "p" }), /already used/);
   await assert.rejects(() => service.rename("Atlas", "  ", { profileId: "p" }), /Name required/);
 });
+
+test("send refuses self-messaging by name, stable ID or old alias and list flags self", async () => {
+  const entries = {
+    "noyau-codex-new": { name: "Manager", profileId: "p", agentId: "noyau-agent-mgr", agentAliases: ["noyau-claude-old"] },
+    "noyau-claude-2": { name: "Worker", profileId: "p" },
+  };
+  const store = { get: (id) => entries[id], all: () => entries };
+  const sent = [];
+  const tmux = {
+    async list() { return Object.keys(entries).map((id) => ({ id, managed: true, profileId: "p", assistant: "codex", activityAt: "2026-12-04T10:00:00Z" })); },
+    async captureVisible() { return ""; },
+    async submit(id, text) { sent.push({ id, text }); },
+  };
+  const service = new AgentCommunicationService({ tmux, store });
+  const list = await service.list({ profileId: "p", withStatus: false, callerSessionId: "noyau-codex-new" });
+  assert.equal(list.find((a) => a.name === "Manager").self, true);
+  assert.equal(list.find((a) => a.name === "Worker").self, undefined);
+  for (const target of ["Manager", "noyau-agent-mgr", "noyau-codex-new", "noyau-claude-old"]) {
+    await assert.rejects(() => service.send(target, { message: "hello", callerSessionId: "noyau-codex-new", profileId: "p" }), /Cannot send a message to yourself/);
+  }
+  assert.equal(sent.length, 0);
+  await service.send("Worker", { message: "hello", callerSessionId: "noyau-codex-new", profileId: "p" });
+  assert.equal(sent.length, 1);
+});

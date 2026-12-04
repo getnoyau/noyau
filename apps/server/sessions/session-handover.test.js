@@ -22,3 +22,14 @@ test("the new session keeps the goal for later switches", async () => {
   const created = await handover.spawn({ sessionId: "a", session, metadata: records.get("a"), target: "claude", prompt: "x" });
   assert.deepEqual(created.goal, { objective: "ship 0.292", at: "2026-12-04T10:00:00.000Z" });
 });
+
+test("the handover prompt tells a named agent its own Noyau identity so it does not message itself", async () => {
+  const handover = new SessionHandover({ handover: { prompt: async () => "History." } });
+  const { prompt } = await handover.prompt({
+    session: { id: "noyau-claude-1", assistant: "claude", cwd: "/repo" },
+    metadata: { name: "Atlas", agentId: "noyau-agent-atlas", assistant: "claude" },
+    target: "codex",
+  });
+  assert.match(prompt, /you ARE "Atlas" \(stable ID: noyau-agent-atlas\)/);
+  assert.match(prompt, /do NOT message "Atlas"/);
+});
