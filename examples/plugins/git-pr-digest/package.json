@@ -1,0 +1,6 @@
+{
+  "name": "noyau-plugin-git-pr-digest",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module"
+}

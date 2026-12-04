@@ -491,7 +491,7 @@ ${rows.map(([label, ...cells]) => `<tr><th scope="row">${esc(label)}</th>${cells
   const body = `<section class="hero home-hero"><div class="hero-grid" aria-hidden="true"></div>${tiles("hero-tiles")}<div class="wrap">
 ${hero(h.hero, `${get(h.hero.install)}${demo(h.hero.tour)}`)}
 <ul class="proof">${proof}</ul>
-${heroMotion(c)}
+${heroShow(c)}
 <div class="marquee-wrap" aria-label="${esc(h.engines.label)}"><p class="marquee-label">${esc(h.engines.label)}</p><div class="marquee"><div class="marquee-track engines-track">${engineTrack}<span aria-hidden="true" class="marquee-dup">${engineTrack}</span></div></div></div>
 <p class="phone-links">${esc(h.hero.phone)} ${pageLink("mobile", c, `${h.hero.phoneLink} →`)}</p>
 </div></section>

@@ -1,0 +1,35 @@
+{
+  "manifestVersion": 1,
+  "id": "linear-jira-sync",
+  "name": "Linear Issue Bridge",
+  "version": "1.0.0",
+  "description": "Pull active Linear team issues directly into Noyau so agents can pick them up and report back.",
+  "author": { "name": "Noyau" },
+  "license": "MIT",
+  "noyau": ">=0.290.0",
+  "icon": "icon.svg",
+  "availability": "members",
+  "permissions": ["network:api.linear.app"],
+  "server": "server.js",
+  "contributes": {
+    "tools": [
+      {
+        "name": "list_issues",
+        "description": "Fetch active issues from the configured Linear workspace.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "limit": { "type": "number", "description": "Max issues to return (1-25)" }
+          }
+        }
+      }
+    ],
+    "views": [
+      { "id": "home", "title": "Linear Issues", "icon": "app", "nav": "more", "kind": "blocks" }
+    ],
+    "settings": [
+      { "key": "apiKey", "label": "Linear API Key", "type": "secret", "default": "" },
+      { "key": "teamKey", "label": "Team key filter (optional, e.g. ENG)", "type": "text", "default": "" }
+    ]
+  }
+}
