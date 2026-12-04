@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// SPDX-License-Identifier: AGPL-3.0-only
 // Homepage showcase clips: the real demo app filmed live (short title, then camera, cursor and real clicks/typing).
 // Usage: npm run build:site && FFMPEG=/path/ffmpeg node scripts/render-showcase.mjs [fr en es de] [home note chat phone more]
 // Output: apps/site/media/sc-<clip>-<lang>.mp4 + .webp poster, durations in site/showcase.json.
@@ -263,50 +264,16 @@ const SCENES = {
     const list = page.locator(".skills-main, .skills-list").first();
     await d.note(list, t.notes[4], { side: "top", hold: 2200 });
   } },
-  phone: { url: "/__phone/", async run(d, page, t, lang) {
-    const tabLabels = {
-      fr: { tab1: "Accueil & statut live", tab2: "Agents & projets", tab3: "Notes & tâches" },
-      en: { tab1: "Live dashboard", tab2: "Agents & projects", tab3: "Notes & tasks" },
-      es: { tab1: "Panel en directo", tab2: "Agentes y proyectos", tab3: "Notas y tareas" },
-      de: { tab1: "Live-Dashboard", tab2: "Agenten & Projekte", tab3: "Notizen & Aufgaben" },
-    }[lang] || {};
-    await page.evaluate((ui) => window.fill(ui), { ...t.ui, ...tabLabels });
+  phone: { url: "/__phone/", async run(d, page, t) {
+    await page.evaluate((ui) => window.fill(ui), t.ui);
     await d.intro();
     await page.evaluate(() => { document.querySelector("#mo .cur").style.opacity = 0; });
     const step = (cls) => page.evaluate((c) => document.body.classList.add(c), cls);
-    const clearStep = (...cls) => page.evaluate((list) => list.forEach((c) => document.body.classList.remove(c)), cls);
-    // Quick Lockscreen + Notification + Dynamic Island beat
-    await step("s-lock"); await d.wait(1100);
-    await step("s-notif"); await d.wait(1200);
-    await step("s-island"); await d.wait(1200);
-    await clearStep("s-island", "s-notif", "s-lock");
-    // Open the real Noyau Mobile App inside the phone frame and walk through its 3 core bottom-bar tabs
-    const frame = page.frameLocator("#app-frame");
-    await page.evaluate(() => {
-      const doc = document.getElementById("app-frame")?.contentDocument;
-      if (doc && !doc.getElementById("ny-hide-chrome")) {
-        const st = doc.createElement("style");
-        st.id = "ny-hide-chrome";
-        st.textContent = ".demo-banner, .native-demo-bar { display: none !important; } * { scrollbar-width: none !important; }";
-        (doc.head || doc.documentElement).appendChild(st);
-      }
-    }).catch(() => {});
-    await step("s-app");
-    await step("s-tab1");
-    await d.wait(2200);
-    const dock = frame.locator(".ny-dock.ny-pill-bar > button");
-    if ((await dock.count().catch(() => 0)) >= 2) {
-      await clearStep("s-tab1");
-      await dock.nth(1).click().catch(() => {});
-      await step("s-tab2");
-      await d.wait(2200);
-    }
-    if ((await dock.count().catch(() => 0)) >= 3) {
-      await clearStep("s-tab2");
-      await dock.nth(2).click().catch(() => {});
-      await step("s-tab3");
-      await d.wait(2200);
-    }
+    await step("s-lock"); await d.wait(1400);
+    await step("s-notif"); await d.wait(1600);
+    await step("s-island"); await d.wait(1700);
+    await page.evaluate(() => document.body.classList.remove("s-island", "s-notif", "s-lock"));
+    await step("s-home"); await d.wait(2000);
   } },
   // 5. Everything else, as a wall of features, then the end card.
   more: { url: "/__more/", async run(d, page, t) {

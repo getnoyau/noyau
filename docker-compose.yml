@@ -1,28 +1,27 @@
-# Noyau self-hosted server:
-#   curl -fsSL https://getnoyau.com/compose.yml -o compose.yml && docker compose up -d
-#   docker compose logs noyau   # one-time admin setup code
-# Install an engine once:
-#   docker compose exec noyau bash -lc "curl -fsSL https://claude.ai/install.sh | bash && claude"
-# Ports and reverse proxy mode (environment or .env beside this file):
+# Noyau sur un serveur : docker compose up -d, puis http://<serveur>:4242
+# Le code d'installation du compte administrateur : docker compose logs noyau
+# Moteurs (une fois) : docker compose exec noyau bash -lc "curl -fsSL https://claude.ai/install.sh | bash && claude"
+# Ports et mode proxy : variables ci-dessous, dans l'environnement ou un fichier .env à côté de ce fichier.
 #   NOYAU_PORT=8080 NOYAU_HTTPS_PORT=8443 docker compose up -d
 #   NOYAU_BIND=127.0.0.1 NOYAU_BEHIND_PROXY=true NOYAU_PUBLIC_URL=https://noyau.example.com docker compose up -d
 services:
   noyau:
-    image: ${NOYAU_IMAGE:-ghcr.io/getnoyau/noyau:latest}
+    build: .
+    image: noyau:latest
     container_name: noyau
     restart: unless-stopped
     ports:
-      - "${NOYAU_BIND:-0.0.0.0}:${NOYAU_PORT:-4242}:4242"         # HTTP (and HTTPS on the same port)
-      - "${NOYAU_BIND:-0.0.0.0}:${NOYAU_HTTPS_PORT:-4243}:4243"   # Dedicated HTTPS (local cert), unused behind a proxy
+      - "${NOYAU_BIND:-0.0.0.0}:${NOYAU_PORT:-4242}:4242"         # HTTP (et HTTPS sur le même port)
+      - "${NOYAU_BIND:-0.0.0.0}:${NOYAU_HTTPS_PORT:-4243}:4243"   # HTTPS dédié (certificat local), inutile derrière un proxy
     environment:
       NOYAU_BEHIND_PROXY: "${NOYAU_BEHIND_PROXY:-false}"
       NOYAU_PUBLIC_URL: "${NOYAU_PUBLIC_URL:-}"
-      # Reverse proxies arrive on the Docker bridge (172.16.0.0/12), not 127.0.0.1.
+      # Le proxy arrive par le réseau Docker (172.16.0.0/12), pas par 127.0.0.1.
       NOYAU_TRUST_PROXY: "${NOYAU_TRUST_PROXY:-loopback, uniquelocal}"
     volumes:
-      - noyau-data:/data            # settings, conversations, certificates
-      - noyau-home:/home/noyau      # engine CLIs and sign-in sessions (claude, codex, gemini)
-      - ./workspace:/workspace      # project folders edited by agents
+      - noyau-data:/data            # réglages, conversations, certificat
+      - noyau-home:/home/noyau      # comptes et binaires des moteurs (claude, codex)
+      - ./workspace:/workspace      # dossiers de projets que les agents modifient
 volumes:
   noyau-data:
   noyau-home:

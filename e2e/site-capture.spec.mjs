@@ -120,9 +120,9 @@ for (const lang of ["en", "fr"]) {
       await expect(page.locator("#root")).not.toBeEmpty();
       await page.waitForTimeout(STORY_SETTLE_MS);
       if (name === "talk") {
-        await page.getByRole("button", { name: "Helix", exact: true }).first().click();
+        await page.getByRole("tab", { name: "Helix", exact: true }).or(page.getByRole("button", { name: "Helix", exact: true })).first().click();
         await page.locator("button").filter({ hasText: lang === "en" ? /^Exchanges/ : /^Échanges/ }).first().click();
-        await page.getByRole("button", { name: lang === "en" ? "All projects" : "Tous les projets" }).first().click();
+        await page.getByRole("tab", { name: lang === "en" ? "All projects" : "Tous les projets" }).or(page.getByRole("button", { name: lang === "en" ? "All projects" : "Tous les projets" })).first().click();
         await page.waitForTimeout(STORY_SETTLE_MS);
       }
       if (name === "note") {
