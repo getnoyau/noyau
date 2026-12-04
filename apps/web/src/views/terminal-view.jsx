@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import "./terminal-view.css";
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { useEscape } from "../use-dismiss.js";
@@ -49,8 +50,6 @@ import { useTerminalSocket } from "./terminal/use-terminal-socket.js";
 import { useTerminalViewport } from "./terminal/use-terminal-viewport.js";
 
 const GitPanel = React.lazy(() => import("../git-panel.jsx").then((module) => ({ default: module.GitPanel })));
-const SplitNotesView = React.lazy(() => import("../notes.jsx").then((module) => ({ default: module.NotesView })));
-const SplitTodosView = React.lazy(() => import("./todos-view.jsx").then((module) => ({ default: module.TodosView })));
 
 const OFFLINE_BANNER_DELAY_MS = 2_500;
 const CHANGES_POLL_MS = 45_000;
@@ -71,27 +70,6 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
   const [snapshot, setSnapshot] = useState(null);
   const [todoPicker, setTodoPicker] = useState(false);
   const [projectFilesOpen, setProjectFilesOpen] = useState(false);
-  const [splitPane, setSplitPaneState] = useState(null);
-  const autoFoldedSidebarRef = useRef(false);
-  const setSplitPane = useCallback((next) => {
-    setSplitPaneState((prev) => {
-      const value = typeof next === "function" ? next(prev) : next;
-      if (value && !prev && window.innerWidth < 1480) {
-        autoFoldedSidebarRef.current = true;
-        window.dispatchEvent(new CustomEvent("noyau:sidebar-fold", { detail: true }));
-      } else if (!value && prev && autoFoldedSidebarRef.current) {
-        autoFoldedSidebarRef.current = false;
-        window.dispatchEvent(new CustomEvent("noyau:sidebar-fold", { detail: false }));
-      }
-      return value;
-    });
-  }, []);
-  useEffect(() => () => {
-    if (autoFoldedSidebarRef.current) {
-      autoFoldedSidebarRef.current = false;
-      window.dispatchEvent(new CustomEvent("noyau:sidebar-fold", { detail: false }));
-    }
-  }, []);
   const [changesOpen, setChangesOpen] = useState(false);
   const [browserOpen, setBrowserOpen] = useState(false);
   const [changeCount, setChangeCount] = useState(0);
@@ -599,11 +577,10 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
   const threadMenuGroups = [
     { id: "quick", label: tr("common.shortcuts"), tiles: true, items: [
       sessions.length > 1 && { id: "switch", icon: "swap", label: tr("terminal.switchAgent"), phoneOnly: true, onSelect: () => window.dispatchEvent(new Event("noyau:choose-agent")) },
-      notShell && { id: "view", icon: conversationMode ? "terminal" : "chat", label: conversationMode ? tr("common.terminal") : tr("common.conversation"), ariaLabel: conversationMode ? tr("terminal.showTerminal") : tr("terminal.showConversation"), phoneOnly: isRepo || !conversationMode, onSelect: () => (conversationMode ? showTerminal() : setConversationMode(true)) },
+      notShell && { id: "view", icon: conversationMode ? "terminal" : "chat", label: conversationMode ? tr("common.terminal") : tr("common.conversation"), ariaLabel: conversationMode ? tr("terminal.showTerminal") : tr("terminal.showConversation"), phoneOnly: true, onSelect: () => (conversationMode ? showTerminal() : setConversationMode(true)) },
       attachedProject && { id: "files", icon: "folder", label: tr("common.files"), ariaLabel: tr("common.projectFiles"), phoneOnly: true, onSelect: () => setProjectFilesOpen(true) },
       notShell && isRepo && { id: "changes", icon: "code", label: tr("common.changes"), ariaLabel: tr("terminal.agentChanges"), badge: changeCount || null, badgeTone: "accent", phoneOnly: true, onSelect: () => setChangesOpen({ tab: "changes" }) },
       inboxProjectId && { id: "inbox", icon: "inbox", label: tr("common.handle"), badge: inboxItems.length || null, badgeTone: inboxItems.some((item) => item.kind !== "reply") ? "warning" : "", panel: "inbox", phoneOnly: true },
-      notShell && { id: "find", icon: "search", label: tr("common.search"), ariaLabel: tr("common.searchConversation"), phoneOnly: true, onSelect: () => { setConversationMode(true); requestAnimationFrame(() => window.dispatchEvent(new Event("noyau:open-find"))); } },
     ] },
     { id: "agent", label: tr("common.agent"), items: [
       hasEngine && { id: "engine", icon: "robot", label: tr("common.engine"), detail: migrating ? tr("common.switching") : [engineCurrent?.label, engineCurrent?.detail].filter(Boolean).join(" · "), title: tr("terminal.switchProviderWhileKeepingContext"), choice: { label: tr("common.engine"), ariaLabel: tr("common.provider"), value: engineValue, options: engineOptions, onChange: migrate } },
@@ -619,7 +596,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
       notShell && { id: "browser", icon: "globe", label: tr("common.builtBrowser"), title: tr("terminal.multiViewportBrowserPreviewElement"), onSelect: () => setBrowserOpen(true) },
       onOpenMap && { id: "room", icon: "people", label: tr("common.exchangesBetweenAgents"), onSelect: () => onOpenMap(attachedProject?.id || projects[0]?.id || null, "room") },
       onOpenMap && attachedProject && { id: "map", icon: "map", label: tr("terminal.projectMap"), onSelect: () => onOpenMap(attachedProject.id) },
-      (isRepo || session.assistant === "shell") && { id: "remote", icon: "external", label: tr("common.work"), detail: tr("common.editorSshClone"), onSelect: () => setRemoteOpen(true) },
+      { id: "remote", icon: "external", label: tr("common.work"), detail: tr("common.editorSshClone"), onSelect: () => setRemoteOpen(true) },
     ] },
     { id: "manage", label: tr("common.conversation"), items: [
       ["claude", "codex"].includes(session.assistant) && { id: "fork", icon: "copy", label: forking ? tr("terminal.duplicating") : tr("terminal.duplicateConversation"), detail: tr("terminal.newAgentFullHistory"), disabled: forking, onSelect: forkConversation },
@@ -631,7 +608,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
   ];
 
   const threadMenuPanels = {
-    inbox: { title: tr("common.handle"), render: ({ close }) => <div className="ny-tmenu-inbox"><ProjectInboxList items={inboxItems} projectName={attachedProject?.name} projectLogoUrl={attachedProject?.logoUrl || null} onOpenAgent={onSwitchAgent} onDone={close} role="list" /></div> },
+    inbox: { title: tr("common.handle"), render: ({ close }) => <div className="ny-tmenu-inbox"><ProjectInboxList items={inboxItems} projectName={attachedProject?.name} onOpenAgent={onSwitchAgent} onDone={close} role="list" /></div> },
     context: {
       title: tr("common.context"),
       render: ({ close }) => (
@@ -685,12 +662,10 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
         {notShell && <button type="button" className="ny-thread-files ny-thread-chat" aria-label={conversationMode ? tr("terminal.showTerminal") : tr("terminal.backConversation")} title={conversationMode ? tr("terminal.showTerminal") : tr("terminal.backConversation")} onClick={() => (conversationMode ? showTerminal() : setConversationMode(true))}><AppIcon name={conversationMode ? "terminal" : "chat"} size={19} /></button>}
         <button type="button" className="ny-thread-more" data-tour="thread-more" aria-label={tr("terminal.threadActions")} aria-haspopup="dialog" aria-expanded={phoneActions} onClick={(event) => setMenuAnchor(event.currentTarget)}><AppIcon name="more" size={20} /></button>
         <div className="terminal-actions">
-          {notShell && conversationMode && <button type="button" className="ny-thead-btn" aria-label={tr("common.searchConversation")} title={tr("agent.searchConversationCtrlF")} onClick={() => window.dispatchEvent(new Event("noyau:open-find"))}><AppIcon name="search" size={18} /></button>}
-          {notShell && conversationMode && !phone && <button type="button" className={`ny-thead-btn ny-split-toggle${splitPane ? " active" : ""}`} aria-pressed={Boolean(splitPane)} aria-label={`${tr("common.files")} · ${tr("common.notes")} · ${tr("common.tasks")}`} title={`${tr("common.files")} · ${tr("common.notes")} · ${tr("common.tasks")}`} onClick={() => setSplitPane((prev) => (prev ? null : (attachedProject ? "files" : "notes")))}><AppIcon name="sidebar" size={18} /></button>}
           {notShell && isRepo && <button type="button" className="ny-thead-btn agent-project-files-button" aria-label={changeCount > 0 ? `${changeCount} · ${tr("terminal.agentChanges")}` : tr("terminal.agentChanges")} title={tr("terminal.reviewAgentsDiffCommentMerge")} onClick={() => setChangesOpen({ tab: "changes" })}><AppIcon name="code" size={18} />{changeCount > 0 && <b className="changes-count">{changeCount}</b>}</button>}
           {attachedProject && <button type="button" className="ny-thead-btn agent-project-files-button" data-tour="files" aria-label={tr("common.projectFiles")} title={tr("common.projectFiles")} onClick={() => setProjectFilesOpen(true)}><AppIcon name="folder" size={18} /></button>}
-          {notShell && (isRepo || !conversationMode) && <button type="button" className="ny-thead-btn agent-chat-toggle" data-tour="view-toggle" aria-label={conversationMode ? tr("terminal.showTerminal") : tr("terminal.showConversation")} title={conversationMode ? tr("terminal.showTerminal") : tr("terminal.showConversation")} onClick={() => (conversationMode ? showTerminal() : setConversationMode(true))}><AppIcon name={conversationMode ? "terminal" : "chat"} size={18} /></button>}
-          <ProjectInbox api={api} projectId={inboxProjectId} projectName={attachedProject?.name} projectLogoUrl={attachedProject?.logoUrl || null} currentId={session.id} onOpenAgent={onSwitchAgent} />
+          {notShell && <button type="button" className="ny-thead-btn agent-chat-toggle" data-tour="view-toggle" aria-label={conversationMode ? tr("terminal.showTerminal") : tr("terminal.showConversation")} title={conversationMode ? tr("terminal.showTerminal") : tr("terminal.showConversation")} onClick={() => (conversationMode ? showTerminal() : setConversationMode(true))}><AppIcon name={conversationMode ? "terminal" : "chat"} size={18} /></button>}
+          <ProjectInbox api={api} projectId={inboxProjectId} projectName={attachedProject?.name} currentId={session.id} onOpenAgent={onSwitchAgent} />
           <MemoryWarning session={session} api={api} memoryOpen={memoryOpen} onOpen={() => setMemoryOpen(true)} />
           {held > 0 && <span className="terminal-held-pill" title={tr("terminal.messageAnotherAgentPendingWill")}> {held}</span>}
           {!connected && <span className="terminal-link-pill" title={tr("terminal.connectionLostInputKeptWill")}>{queued ? tr("common.pending2", queued) : "⟳"}</span>}
@@ -702,7 +677,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
 
       {showAgentSwitcher && <TerminalAgentSwitcher session={session} sessions={sessions} onOpen={onSwitchAgent} />}
 
-      <div className={`agent-workspace${!phone && conversationMode && splitPane ? " has-split-pane" : ""}`}>
+      <div className="agent-workspace">
         <EngineUpdateBar session={session} api={api} onDone={onRefresh} />
         <div className="terminal-frame" ref={terminalNode} />
         {scrollAway && !conversationMode && (
@@ -755,37 +730,6 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
               }}
             />
           </ViewBoundary>
-        )}
-        {!phone && conversationMode && splitPane && (
-          <aside className="ny-split-pane" aria-label={`${tr("common.files")} · ${tr("common.notes")} · ${tr("common.tasks")}`}>
-            <div className="ny-split-head">
-              <div className="ny-split-tabs" role="tablist">
-                {attachedProject && (
-                  <button type="button" role="tab" aria-selected={splitPane === "files"} onClick={() => setSplitPane("files")}>
-                    <AppIcon name="folder" size={14} /><span>{tr("common.files")}</span>
-                  </button>
-                )}
-                <button type="button" role="tab" aria-selected={splitPane === "notes"} onClick={() => setSplitPane("notes")}>
-                  <AppIcon name="note" size={14} /><span>{tr("common.notes")}</span>
-                </button>
-                <button type="button" role="tab" aria-selected={splitPane === "todos"} onClick={() => setSplitPane("todos")}>
-                  <AppIcon name="task" size={14} /><span>{tr("common.tasks")}</span>
-                </button>
-              </div>
-              <button type="button" className="ny-split-close" aria-label={tr("common.close")} onClick={() => setSplitPane(null)}>×</button>
-            </div>
-            <div className={`ny-split-body ny-split-${splitPane}`}>
-              {splitPane === "files" && attachedProject && (
-                <ProjectFilesSection project={attachedProject} agents={sessions.filter((agent) => agent.projectId === attachedProject.id)} onOpenAgent={onSwitchAgent} startOpen />
-              )}
-              {splitPane === "notes" && (
-                <React.Suspense fallback={null}><SplitNotesView api={api} sessions={sessions} projects={projects} onOpenSession={onSwitchAgent} /></React.Suspense>
-              )}
-              {splitPane === "todos" && (
-                <React.Suspense fallback={null}><SplitTodosView projects={projects} onOpenAgent={onSwitchAgent} /></React.Suspense>
-              )}
-            </div>
-          </aside>
         )}
       </div>
 

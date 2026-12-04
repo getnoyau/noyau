@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { demoData } from "./demo-data.js";
 import { messageKeyOf } from "../i18n.js";
 import { STATIC_DEMO, demoEmpty, demoHeavy, demoRequested, demoTheme } from "./demo-flags.js";
@@ -91,7 +92,7 @@ export function heavyDemoData(data) {
     ...Array.from({ length: 8 }, (_, index) => ({ id: `extra-${index}`, name: `Projet client ${index + 1} avec un nom assez long`, description: "Maintenance et évolutions", rootPath: `~/code/extra-${index}`, canEdit: true }))];
   const byId = Object.fromEntries(projects.map((project) => [project.id, project]));
   const base = data.sessions[0];
-  const states = [["working", "Working"], ["waiting", "Waiting for you"], ["available", "Available"], ["limited", "Limit reached"]];
+  const states = [["working", "Travaille"], ["waiting", "Attend ta réponse"], ["available", "Disponible"], ["limited", "Limite atteinte"]];
   const extra = Array.from({ length: 36 }, (_, index) => {
     const projectId = projects[index % projects.length].id;
     const [state, label] = states[index % states.length];
@@ -209,8 +210,7 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
     if (method === "DELETE" && pathname === "/api/auth/account") return { ok: true };
     if (method === "GET") {
       if (pathname === "/api/auth/session") return { authenticated: true, profile: state.profile };
-      if (pathname === "/api/auth/profiles") return { profiles: [], picker: false, signup: "closed", setupNeeded: false, oidc: { enabled: false, providerName: "SSO" } };
-      if (pathname === "/api/admin/oidc") return { enabled: false, providerName: "Authentik", issuer: "", clientId: "", hasClientSecret: false, scopes: "openid email profile", provisioning: "existing", allowedDomains: [], callbackUrl: `${location.origin}/api/auth/oidc/callback` };
+      if (pathname === "/api/auth/profiles") return { profiles: [], picker: false, signup: "closed", setupNeeded: false };
       if (pathname === "/api/auth/sessions") return { sessions: [{ id: "demo", device: "Chrome · Linux", address: "127.0.0.x", lastSeenAt: Date.now(), remember: true, current: true }] };
       if (pathname === "/api/profiles") return { profiles: [state.profile], activeProfileId: state.profile.id };
       if (pathname === "/api/sessions") return { sessions: withStatus(state.sessions), quotas: state.quotas || {}, assistants: state.assistants || {} };
@@ -449,10 +449,10 @@ const tourSeen = () => { try { return sessionStorage.getItem("noyau:demo-tour-se
 function installStaticDemo() {
   if (navigator.serviceWorker) navigator.serviceWorker.register = () => Promise.reject(new Error("static demo"));
   const COPY = {
-    en: { label: "Demo, fictional data", text: "Nothing leaves your browser. A 60-second tour: quota switch, Codex with shared memory, agents talking on the live map, your machine on one map.", tour: "Show me", install: "Install Noyau", close: "Hide" },
-    fr: { label: "Démo, données fictives", text: "Rien ne quitte ton navigateur. Visite de 60 s : bascule de quota, Codex avec mémoire commune, agents qui se parlent sur la carte, ta machine en une carte.", tour: "Montre-moi", install: "Installer Noyau", close: "Masquer" },
-    es: { label: "Demo, datos ficticios", text: "Nada sale de tu navegador. Visita de 60 s: cambio de cuota, Codex con memoria compartida, agentes que hablan en el mapa en vivo, tu máquina en un mapa.", tour: "Enséñamelo", install: "Instalar Noyau", close: "Ocultar" },
-    de: { label: "Demo, fiktive Daten", text: "Nichts verlässt deinen Browser. 60-Sekunden-Rundgang: Kontowechsel beim Kontingent, Codex mit gemeinsamem Gedächtnis, Agenten im Gespräch auf der Live-Karte, dein Rechner auf einer Karte.", tour: "Zeig es mir", install: "Noyau installieren", close: "Ausblenden" },
+    en: { label: "Demo, fictional data", text: "Nothing leaves your browser. A 60-second tour: quota switch, Codex with shared memory, agents talking on the live map, your machine on one map.", tour: "Show me (60 s)", install: "Install Noyau", close: "Hide" },
+    fr: { label: "Démo, données fictives", text: "Rien ne quitte ton navigateur. Visite de 60 s : bascule de quota, Codex avec mémoire commune, agents qui se parlent sur la carte, ta machine en une carte.", tour: "Montre-moi (60 s)", install: "Installer Noyau", close: "Masquer" },
+    es: { label: "Demo, datos ficticios", text: "Nada sale de tu navegador. Visita de 60 s: cambio de cuota, Codex con memoria compartida, agentes que hablan en el mapa en vivo, tu máquina en un mapa.", tour: "Enséñamelo (60 s)", install: "Instalar Noyau", close: "Ocultar" },
+    de: { label: "Demo, fiktive Daten", text: "Nichts verlässt deinen Browser. 60-Sekunden-Rundgang: Kontowechsel beim Kontingent, Codex mit gemeinsamem Gedächtnis, Agenten im Gespräch auf der Live-Karte, dein Rechner auf einer Karte.", tour: "Zeig es mir (60 s)", install: "Noyau installieren", close: "Ausblenden" },
   };
   const copy = COPY[LANGUAGE] || COPY.en;
   const mount = () => {

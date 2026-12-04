@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 
 // Administration (demo): separate page, section navigation, search, « Mon compte » without management of other accounts.
@@ -32,7 +33,7 @@ test("desktop: overview, sections, search, modules by role", async ({ page }) =>
   await overview.locator(".nyadm-tile", { hasText: "Comptes" }).click();
   const accounts = admin.locator("#reglages-comptes");
   await expect(accounts).toBeVisible();
-  await expect(accounts.locator(".nyadm-user")).toHaveCount(5); // Leo, Sam, Lou, Noa (sandbox), Orbit
+  await expect(accounts.locator(".nyadm-user")).toHaveCount(5); // Alex, Sam, Lou, Noa (sandbox), Orbit
 
   // Grouped side navigation.
   const nav = admin.getByRole("navigation", { name: "Sections de l'administration" });
@@ -74,10 +75,10 @@ test("Réglages: « Mon compte » replaces the profiles, no more account switchi
   await page.goto("/?demo=1&view=settings&section=compte");
   const account = page.locator("#reglages-compte");
   await expect(account).toBeVisible();
-  await expect(account.getByLabel("Nom affiché")).toHaveValue("Leo");
-  await expect(page.locator(".ny-settings")).not.toContainText(/Changer de profil|Supprimer Leo|Profils/);
+  await expect(account.getByLabel("Nom affiché")).toHaveValue("Alex");
+  await expect(page.locator(".ny-settings")).not.toContainText(/Changer de profil|Supprimer Alex|Profils/);
   await expect(account.getByRole("button", { name: "Enregistrer" })).toBeDisabled();
-  await account.getByLabel("Nom affiché").fill("Leo M");
+  await account.getByLabel("Nom affiché").fill("Alex M");
   await expect(account.getByRole("button", { name: "Enregistrer" })).toBeEnabled();
   await account.getByRole("button", { name: "Gérer les comptes" }).click();
   await expect(page).toHaveURL(/view=admin/);

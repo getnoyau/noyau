@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Noyau de bureau : une fenêtre native sur un serveur Noyau (cette machine, WSL2 ou distant).
 // Le serveur n'est pas embarqué : il pilote tmux et des modules natifs, et doit survivre à la fenêtre.
 const { app, BrowserWindow, Menu, Tray, Notification, dialog, globalShortcut, ipcMain, nativeImage, net, protocol, session, shell } = require("electron");
@@ -260,7 +261,7 @@ function registerIpc() {
   ipcMain.handle("noyau:start-local", async (event) => {
     if (!fromConnectPage(event)) return { ok: false };
     const options = await local.localOptions();
-    if (options.kind === "install") { shell.openExternal("https://getnoyau.com/docs/install/"); return { ok: true }; }
+    if (options.kind === "install") { shell.openExternal("https://github.com/getnoyau/noyau/blob/main/docs/install.md"); return { ok: false, error: "Installe Noyau, puis reviens ici." }; }
     try {
       local.startLocal({ port: lib.DEFAULT_PORT, logFile: path.join(app.getPath("userData"), "noyau-start.log") });
     } catch (error) { return { ok: false, error: error.message }; }

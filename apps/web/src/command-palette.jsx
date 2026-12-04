@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import "./command-palette.css";
 import { newMenuGroups } from "./new-menu.jsx";
@@ -377,7 +378,7 @@ export function useProjectInbox(api, projectId, currentId) {
 }
 
 // Liste « À traiter » : sous le bouton du bureau, sous-page du menu « ••• » au téléphone.
-export function ProjectInboxList({ items, projectName, projectLogoUrl = null, onOpenAgent, onDone, role = "menu" }) {
+export function ProjectInboxList({ items, projectName, onOpenAgent, onDone, role = "menu" }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 5000);
@@ -385,10 +386,7 @@ export function ProjectInboxList({ items, projectName, projectLogoUrl = null, on
   }, []);
   return (
     <>
-      <p className="project-inbox-head">
-        {projectLogoUrl && <img className="project-inbox-logo" src={projectLogoUrl} alt="" />}
-        <span>{tr("command.handle", projectName || tr("command.project"))}</span>
-      </p>
+      <p>{tr("command.handle", projectName || tr("command.project"))}</p>
       {!items.length && <small className="project-inbox-none">{tr("command.nothingWaitingProject")}</small>}
       {items.map((item) => {
         const age = item.at ? relativeTime(item.at, now, { showSeconds: true }) : "";
@@ -396,14 +394,7 @@ export function ProjectInboxList({ items, projectName, projectLogoUrl = null, on
           <div key={itemKey(item)} className="project-inbox-row">
             <button type="button" role={role === "menu" ? "menuitem" : undefined} className={item.kind === "reply" ? "" : "urgent"} onClick={() => { markInboxSeen([item]); onDone?.(); onOpenAgent(item.sessionId); }}>
               <AppIcon name={KIND[item.kind]?.icon || "alert"} size={15}/>
-              <span className="project-inbox-body">
-                <strong>
-                  <span className="project-inbox-name">{item.name}</span>
-                  <em>{tr(KIND[item.kind]?.label || "")}</em>
-                  {age && <time className="project-inbox-age" dateTime={item.at} title={exactDateTime(item.at)}>{age}</time>}
-                </strong>
-                {item.text && <small>{item.text}</small>}
-              </span>
+              <span><strong>{item.name}<em>{tr(KIND[item.kind]?.label || "")}</em>{age && <time className="project-inbox-age" dateTime={item.at} title={exactDateTime(item.at)}>{age}</time>}</strong>{item.text && <small>{item.text}</small>}</span>
             </button>
             <button type="button" className="project-inbox-dismiss" aria-label={tr("command.deleteNotification")} title={tr("command.deleteNotification")} onClick={(event) => { event.stopPropagation(); dismissInboxItem(item); }}>×</button>
           </div>
@@ -414,7 +405,7 @@ export function ProjectInboxList({ items, projectName, projectLogoUrl = null, on
   );
 }
 
-export function ProjectInbox({ api, projectId, currentId, projectName, projectLogoUrl = null, onOpenAgent }) {
+export function ProjectInbox({ api, projectId, currentId, projectName, onOpenAgent }) {
   const [open, setOpen] = useState(false);
   const [hidden, setHidden] = useState(() => isInboxHidden());
   useEffect(() => {
@@ -439,7 +430,7 @@ export function ProjectInbox({ api, projectId, currentId, projectName, projectLo
       <button type="button" className={`ghost project-inbox-toggle${urgent ? " urgent" : ""}${items.length ? "" : " empty"}`} aria-expanded={open} aria-label={tr("command.handle2", projectName || tr("command.project"), items.length)} title={tr("command.handle", projectName || tr("command.project"))} onClick={() => setOpen((value) => !value)}>
         <AppIcon name="inbox" size={17}/><span>{tr("common.handle")}</span><b>{items.length}</b>
       </button>
-      {open && <div className="project-inbox-menu" role="menu"><ProjectInboxList items={items} projectName={projectName} projectLogoUrl={projectLogoUrl} onOpenAgent={onOpenAgent} onDone={() => setOpen(false)} /></div>}
+      {open && <div className="project-inbox-menu" role="menu"><ProjectInboxList items={items} projectName={projectName} onOpenAgent={onOpenAgent} onDone={() => setOpen(false)} /></div>}
     </span>
   );
 }

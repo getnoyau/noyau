@@ -1,11 +1,10 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Chemin de chaque page par langue : sélecteur de langue, hreflang et plan du site en dépendent.
 export const ROUTES = {
   home: { en: "/", fr: "/fr/", es: "/es/", de: "/de/" },
   features: { en: "/features/", fr: "/fr/fonctions/", es: "/es/funciones/", de: "/de/funktionen/" },
-  plugins: { en: "/plugins/", fr: "/fr/plugins/", es: "/es/plugins/", de: "/de/plugins/" },
   personal: { en: "/personal/", fr: "/fr/particuliers/", es: "/es/particulares/", de: "/de/zuhause/" },
   pricing: { en: "/pricing/", fr: "/fr/tarifs/", es: "/es/precios/", de: "/de/preise/" },
-  contact: { en: "/contact/", fr: "/fr/contact/", es: "/es/contacto/", de: "/de/kontakt/" },
   download: { en: "/download/", fr: "/fr/telecharger/", es: "/es/descargar/", de: "/de/download/" },
   compare: { en: "/compare/", fr: "/fr/comparer/", es: "/es/comparar/", de: "/de/vergleich/" },
   usecases: { en: "/use-cases/", fr: "/fr/cas-usage/", es: "/es/casos-de-uso/", de: "/de/anwendungsfaelle/" },
@@ -19,7 +18,6 @@ export const COMPARISONS = {
   "t3-code": { en: "t3-code", fr: "t3-code", es: "t3-code", de: "t3-code" },
   librechat: { en: "librechat", fr: "librechat", es: "librechat", de: "librechat" },
   paseo: { en: "paseo", fr: "paseo", es: "paseo", de: "paseo" },
-  orca: { en: "orca", fr: "orca", es: "orca", de: "orca" },
 };
 for (const [key, slugs] of Object.entries(COMPARISONS)) ROUTES[`compare-${key}`] = Object.fromEntries(Object.entries(slugs).map(([lang, slug]) => [lang, `${ROUTES.compare[lang]}${slug}/`]));
 

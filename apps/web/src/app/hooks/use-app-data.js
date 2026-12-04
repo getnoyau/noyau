@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { startSessionUpdates } from "../../session-updates.js";
 import { setAssigneeProfiles } from "../../assignees.jsx";
@@ -242,17 +243,10 @@ export function useAppData({ auth, setAuth, offlineMode, profileId, setProfileId
 }
 
 // Keeps the iOS Live Activity / home widget aligned with the ordered sessions, quotas and tasks.
-export function useNativeLiveWidgetSync({ auth, offlineMode, profileId, orderedSessions, quotas, projects }) {
-  const lastProfileRef = useRef(profileId);
+export function useNativeLiveWidgetSync({ auth, offlineMode, orderedSessions, quotas, projects }) {
   useEffect(() => {
-    if (lastProfileRef.current && profileId && lastProfileRef.current !== profileId) {
-      void clearNativeLiveWidget();
-    }
-    lastProfileRef.current = profileId;
-  }, [profileId]);
-  useEffect(() => {
-    if (!auth || offlineMode || !profileId) return;
+    if (!auth || offlineMode) return;
     void syncNativeLiveWidget({ sessions: orderedSessions, quotas, projects, loadTodos: () => api("/api/todos") });
-  }, [auth, offlineMode, profileId, orderedSessions, quotas, projects]);
+  }, [auth, offlineMode, orderedSessions, quotas, projects]);
   useEffect(() => { if (auth === false) void clearNativeLiveWidget(); }, [auth]);
 }

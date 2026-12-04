@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Localized SEO/GEO content (EN, FR, ES, DE) for honest comparison pages, use-case pages,
 // citable top-of-page answers, and AI-formulated FAQs. Facts verified from public docs (Nov 2026).
 
@@ -9,8 +10,8 @@ export const SEO_COPY = {
     faqTitle: "Frequently asked questions",
     homeCitable: "Noyau is a free, open-source (AGPL-3.0), self-hosted command center for AI coding agents. It runs Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, Copilot, Kiro, Grok Build, Pi and ACP agents in tmux on your machine, gives each agent one persistent memory that follows it across engines, and lets you follow and steer every agent from your desktop or phone.",
     compareHub: {
-      title: "Noyau vs Open WebUI, T3 Code, LibreChat, Paseo and Orca",
-      description: "Honest, fact-checked comparisons of Noyau against Open WebUI, T3 Code, LibreChat, Paseo and Orca: architecture, agent CLIs, cross-engine memory, multi-user OIDC SSO, sandboxing and licensing.",
+      title: "Noyau vs Open WebUI, T3 Code, LibreChat and Paseo",
+      description: "Honest, fact-checked comparisons of Noyau against Open WebUI, T3 Code, LibreChat and Paseo: architecture, agent CLIs, cross-engine memory, sandboxing and licensing.",
       eyebrow: "Comparisons",
       h1: "How Noyau compares to alternatives.",
       lead: "Different self-hosted tools solve different problems. Below are verifiable comparisons based on each project's public documentation as of November 2026.",
@@ -21,7 +22,6 @@ export const SEO_COPY = {
         { key: "t3-code", title: "Noyau vs T3 Code", summary: "Multi-user server with cross-engine memory and bwrap sandbox vs MIT-licensed focused coding app." },
         { key: "librechat", title: "Noyau vs LibreChat", summary: "Terminal coding agent orchestration in tmux vs API-first multi-provider chat interface." },
         { key: "paseo", title: "Noyau vs Paseo", summary: "Multi-user sandbox and cross-engine memory vs encrypted relay and plugin registry." },
-        { key: "orca", title: "Noyau vs Orca", summary: "Calm workspace with cross-engine memory and multi-user server vs dense worktree IDE." },
       ],
       faq: [
         ["Is there an open-source alternative to Open WebUI for coding agent CLIs?", "Noyau is an AGPL-3.0 open-source command center built specifically for coding agent CLIs (Claude Code, Codex, Gemini CLI, OpenCode) rather than model chat APIs. Open WebUI remains stronger for general model chat and RAG, while Noyau focuses on tmux agent sessions, shared memory, git worktrees and mobile steering."],
@@ -37,7 +37,7 @@ export const SEO_COPY = {
         h1: "Noyau vs Open WebUI",
         lead: "Open WebUI is the standard self-hosted web chat for Ollama and OpenAI-compatible models. Noyau is a self-hosted command center built specifically for terminal coding agent CLIs.",
         citable: "In short: Open WebUI excels at chatting with local and cloud model APIs, RAG, and community Tools/Functions; Noyau excels at running terminal coding agents (Claude Code, Codex, Gemini CLI, OpenCode) in tmux with automatic quota account switching, cross-engine shared memory, git worktrees, and free Linux bwrap sandboxing per member.",
-        head: ["Capability", "Noyau", "Open WebUI"],
+        head: ["Capability", "Noyau (v0.254.0)", "Open WebUI"],
         rows: [
           ["Primary focus", "Command center for AI coding agent CLIs in tmux", "Self-hosted AI chat platform with RAG, Tools and Open Terminal"],
           ["Supported coding CLIs", "Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, Copilot, Kiro, Pi, ACP, custom commands", "Codex, Claude Code, Pi and ACP agents via Open Terminal"],
@@ -193,43 +193,6 @@ export const SEO_COPY = {
           ["Paseo Relay", "https://github.com/getpaseo/paseo-relay"],
         ],
       },
-      orca: {
-        title: "Noyau vs Orca · Honest Comparison",
-        description: "Compare Noyau and Orca (stablyai/orca): calm multi-user agent workspace with cross-engine memory, notes and sandbox vs dense worktree IDE with Linear/Slack.",
-        eyebrow: "Noyau vs Orca",
-        h1: "Noyau vs Orca",
-        lead: "Both Noyau and Orca run your own coding agent CLIs in parallel Git worktrees and let you follow them from desktop and mobile.",
-        citable: "In short: Orca (stablyai/orca) is a dense, power-user worktree IDE with inline diff annotations, Design Mode browser inspection, Slack and Linear integrations; Noyau (AGPL-3.0) offers a calmer, uncluttered command center with persistent cross-engine memory, built-in Obsidian notes, Kanban tasks and shared files, live machine/service monitoring, multi-user Linux bwrap sandboxing and an OpenAI-compatible /v1 gateway.",
-        head: ["Capability", "Noyau", "Orca"],
-        rows: [
-          ["Interface & ergonomics", "Clean thread-first UI (desktop & mobile), progressive complexity", "Dense multi-pane worktree IDE built for heavy power users"],
-          ["Agent CLIs on your machine", "Yes (Claude Code, Codex, Gemini CLI, OpenCode, Pi, Oh My Pi, ACP)", "Yes (Claude Code, Codex, OpenCode, Pi, Grok)"],
-          ["Same thread across engines", "Yes: persistent per-agent memory follows across CLIs", "No (separate agent sessions per worktree)"],
-          ["Workspace (notes, tasks, files)", "Built-in Obsidian notes, proof-backed Kanban & shared files", "Code & diffs only (external Linear/GitHub boards)"],
-          ["Multi-user server & sandbox", "Yes: roles, passkeys/Face ID, audit log, Linux bwrap sandbox", "Single-user desktop/SSH focus"],
-          ["Machine & service map", "Live systemd/Docker map, logs, repair & eco sleep", "No"],
-          ["Diff review & browser preview", "Built-in diff, Git, rewind & multi-viewport browser preview", "Annotated diff review & Chromium Design Mode"],
-          ["Integrations", "GitHub PRs, MCP, OpenAI/Anthropic /v1 gateway", "GitHub, Linear, Slack companion, orca-mcp"],
-        ],
-        noyauWinsTitle: "When to choose Noyau",
-        noyauWins: [
-          "You want a clean, calm interface you can also use comfortably from your phone without a cluttered multi-pane IDE.",
-          "You want one agent memory that follows a thread from Claude Code to Codex, plus multi-account quota switching.",
-          "You want notes, Kanban tasks, shared files, live machine monitoring and a sandboxed multi-user server in one self-hosted tool.",
-        ],
-        otherWinsTitle: "When Orca is ahead",
-        otherWins: [
-          "You love a dense, IDE-style multi-pane cockpit with prompt fan-out across worktrees and deep Linear/Slack workflows.",
-          "You rely heavily on line-by-line diff annotation bundles and Chromium Design Mode element inspection.",
-        ],
-        faq: [
-          ["How do Noyau and Orca differ in daily use?", "Orca packs worktrees, diffs, browser inspection and Linear/Slack into a dense desktop IDE. Noyau keeps the UI calm and readable on both desktop and phone, while adding cross-engine shared memory, notes/Kanban/files, machine monitoring and multi-user Linux sandboxing."],
-          ["Can Noyau also isolate agents in Git worktrees?", "Yes. Noyau supports per-agent Git branches and worktrees, live diffs and rewind, alongside multi-user sandboxing on Linux."],
-        ],
-        sources: [
-          ["Orca GitHub", "https://github.com/stablyai/orca"],
-        ],
-      },
     },
     usecasesHub: {
       title: "Use cases · Noyau",
@@ -240,7 +203,7 @@ export const SEO_COPY = {
       citable: "Noyau covers three core workflows: steering Claude Code, Codex and Gemini CLI from your phone; moving a long coding task between engines with one shared memory; and hosting a multi-user AI coding workspace with Linux bwrap sandboxing and a /v1 model gateway.",
       cards: [
         { key: "phone", title: "Control Claude Code & Codex from your phone", summary: "Pair by QR code, unlock with Face ID or fingerprint, answer approval prompts and get push notifications anywhere." },
-        { key: "quota", title: "Memory follows the agent across engines", summary: "Move a task between Claude Code, Codex or Antigravity and the next engine reads its memory back." },
+        { key: "quota", title: "Memory follows the agent across engines", summary: "Move an agent from Claude Code to Codex or Gemini CLI and the new engine reads its memory back." },
         { key: "team", title: "Host a sandboxed AI agent server for your team", summary: "One Linux server with isolated bwrap member sandboxes, audit logs, shared project files and a /v1 Ollama gateway." },
       ],
     },
@@ -266,16 +229,16 @@ export const SEO_COPY = {
       },
       quota: {
         title: "Memory that follows the agent across AI coding engines · Noyau",
-        description: "Move an agent between Claude Code, Codex and Antigravity without explaining everything again: its memory lives in Noyau and is read back by the next engine.",
+        description: "Move an agent from Claude Code to Codex, Gemini CLI or Antigravity without explaining everything again: its memory lives in Noyau and is read back by the next engine.",
         eyebrow: "Use case · Shared memory",
         h1: "Memory follows the agent across engines.",
         lead: "Change engine in the middle of a task without losing its decisions, constraints and next steps.",
-        citable: "Each Noyau agent keeps one persistent memory in Noyau, outside any single CLI: decisions, constraints, current state and next steps. When the agent hands off between Claude Code, Codex and Antigravity, the next engine reads that memory back before continuing — while 25+ other CLI engines run side by side in the same workspace.",
+        citable: "Each Noyau agent keeps one persistent memory in Noyau, outside any single CLI: decisions, constraints, current state and next steps. When the agent moves from Claude Code to Codex, Gemini CLI or Antigravity, the new engine is told to read that memory back before going on.",
         stepsTitle: "How shared memory works",
         steps: [
           ["One memory per agent", "Each agent stores durable notes (decisions, constraints, current state, next steps) in Noyau, outside Git, with history."],
           ["Change engine from the agent menu", "Pick another engine for the same agent identity; the thread shows the change."],
-          ["The next engine reads it back", "Codex, Claude Code or Antigravity reads the shared memory first, so it picks up where the previous engine left off."],
+          ["The next engine reads it back", "Codex, Gemini CLI or Antigravity reads the shared memory first, so it picks up where Claude Code left off."],
         ],
         faq: [
           ["How do I keep context when I move an agent from Claude Code to Codex?", "In Noyau, the agent's durable memory and conversation thread live in Noyau rather than inside a single CLI process. When you change engine, Noyau tells the new one to read that memory back before continuing."],
@@ -311,8 +274,8 @@ export const SEO_COPY = {
     faqTitle: "Questions fréquentes",
     homeCitable: "Noyau est un centre de commande libre, gratuit (AGPL-3.0) et auto-hébergé pour vos agents de code IA. Il lance Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, Copilot, Kiro, Grok Build, Pi et les agents ACP dans tmux sur votre machine, donne à chaque agent une mémoire persistante qui le suit d'un moteur à l'autre et vous permet de tout piloter depuis votre bureau ou votre téléphone.",
     compareHub: {
-      title: "Noyau face à Open WebUI, T3 Code, LibreChat, Paseo et Orca",
-      description: "Comparatifs honnêtes et sourcés de Noyau face à Open WebUI, T3 Code, LibreChat, Paseo et Orca : architecture, CLI d'agents, mémoire entre moteurs, SSO OIDC, bac à sable et licences.",
+      title: "Noyau face à Open WebUI, T3 Code, LibreChat et Paseo",
+      description: "Comparatifs honnêtes et sourcés de Noyau face à Open WebUI, T3 Code, LibreChat et Paseo : architecture, CLI d'agents, mémoire entre moteurs, bac à sable et licences.",
       eyebrow: "Comparatifs",
       h1: "Comment Noyau se compare aux alternatives.",
       lead: "Chaque outil auto-hébergé répond à un besoin précis. Voici des comparatifs vérifiables établis d'après la documentation publique de chaque projet en novembre 2026.",
@@ -323,7 +286,6 @@ export const SEO_COPY = {
         { key: "t3-code", title: "Noyau vs T3 Code", summary: "Serveur multi-utilisateur avec mémoire entre moteurs et bwrap face à une app MIT ciblée." },
         { key: "librechat", title: "Noyau vs LibreChat", summary: "Orchestration de CLI de code dans tmux face à une interface de chat API multi-fournisseurs." },
         { key: "paseo", title: "Noyau vs Paseo", summary: "Bac à sable multi-utilisateur et mémoire commune face au relais chiffré et registre de plugins." },
-        { key: "orca", title: "Noyau vs Orca", summary: "Espace de travail épuré avec mémoire inter-moteurs et multi-utilisateur face à un IDE worktree dense." },
       ],
       faq: [
         ["Quelle alternative open source à Open WebUI pour piloter des agents de code en ligne de commande ?", "Noyau est un centre de commande open source (AGPL-3.0) conçu d'abord pour les CLI d'agents de code (Claude Code, Codex, Gemini CLI, OpenCode) plutôt que pour le chat API. Open WebUI reste plus complet pour le chat généraliste et le RAG, tandis que Noyau cible les sessions tmux, la mémoire partagée, les worktrees Git et le pilotage mobile."],
@@ -339,7 +301,7 @@ export const SEO_COPY = {
         h1: "Noyau vs Open WebUI",
         lead: "Open WebUI est l'interface web de référence pour discuter avec Ollama et des modèles compatibles OpenAI. Noyau est un centre de commande conçu pour les agents de code en terminal.",
         citable: "En bref : Open WebUI excelle pour discuter avec des API de modèles locales ou cloud, le RAG et son écosystème Tools/Functions ; Noyau excelle pour faire tourner des agents en terminal (Claude Code, Codex, Gemini CLI, OpenCode) dans tmux avec bascule automatique de compte au quota, mémoire commune entre moteurs, worktrees Git et bac à sable Linux bwrap gratuit par membre.",
-        head: ["Critère", "Noyau", "Open WebUI"],
+        head: ["Critère", "Noyau (v0.254.0)", "Open WebUI"],
         rows: [
           ["Positionnement", "Centre de commande pour CLI d'agents de code dans tmux", "Plateforme de chat IA auto-hébergée avec RAG, Tools et Open Terminal"],
           ["CLI d'agents prises en charge", "Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, Copilot, Kiro, Pi, ACP, commande libre", "Codex, Claude Code, Pi et agents ACP via Open Terminal"],
@@ -495,43 +457,6 @@ export const SEO_COPY = {
           ["Relais Paseo", "https://github.com/getpaseo/paseo-relay"],
         ],
       },
-      orca: {
-        title: "Noyau vs Orca · Comparatif honnête",
-        description: "Comparez Noyau et Orca (stablyai/orca) : espace de travail épuré multi-utilisateur avec mémoire inter-moteurs et notes face à un IDE worktree dense avec Linear/Slack.",
-        eyebrow: "Noyau vs Orca",
-        h1: "Noyau vs Orca",
-        lead: "Noyau et Orca font tous deux tourner vos CLI d'agents de code en worktrees Git parallèles, pilotables sur PC et téléphone.",
-        citable: "En bref : Orca (stablyai/orca) est un IDE worktree très dense pensé pour les power users (diffs annotés, Design Mode navigateur, Slack et Linear) ; Noyau (AGPL-3.0) propose une interface plus claire et lisible avec mémoire persistante inter-moteurs, notes Obsidian, Kanban et fichiers intégrés, carte vivante des services machine, serveur multi-utilisateur avec bac à sable Linux bwrap et passerelle /v1.",
-        head: ["Capacité", "Noyau", "Orca"],
-        rows: [
-          ["Interface et lisibilité", "Interface épurée centrée sur les fils (PC & mobile), prise en main progressive", "IDE multi-panneaux très dense orienté power users"],
-          ["CLI d'agents sur votre machine", "Oui (Claude Code, Codex, Gemini CLI, OpenCode, Pi, Oh My Pi, ACP)", "Oui (Claude Code, Codex, OpenCode, Pi, Grok)"],
-          ["Même fil d'un moteur à l'autre", "Oui : la mémoire persistante suit l'agent entre les CLI", "Non (sessions séparées par worktree)"],
-          ["Espace de travail (notes, tâches, fichiers)", "Notes Obsidian, Kanban avec preuve et fichiers partagés intégrés", "Code et diffs uniquement (tableaux Linear/GitHub externes)"],
-          ["Serveur multi-utilisateur & bac à sable", "Oui : rôles, passkeys/Face ID, audit log, bac à sable Linux bwrap", "Orienté poste solo / SSH"],
-          ["Carte machine & services", "Carte vivante systemd/Docker, logs, réparation et veille éco", "Non"],
-          ["Revue de diff & aperçu navigateur", "Diff intégré, Git, rewind et navigateur multi-écrans", "Revue de diff annotée et Design Mode Chromium"],
-          ["Intégrations", "PR GitHub, MCP, passerelle OpenAI/Anthropic /v1", "GitHub, Linear, compagnon Slack, orca-mcp"],
-        ],
-        noyauWinsTitle: "Quand choisir Noyau",
-        noyauWins: [
-          "Vous préférez une interface claire et calme, confortable aussi sur téléphone, sans la surcharge visuelle d'un IDE multi-panneaux.",
-          "Vous voulez une mémoire unique qui suit un fil de Claude Code à Codex, avec gestion multi-comptes et quotas.",
-          "Vous voulez notes, Kanban, fichiers partagés, supervision machine et serveur multi-utilisateur isolé au même endroit.",
-        ],
-        otherWinsTitle: "Où Orca est en avance",
-        otherWins: [
-          "Vous cherchez un cockpit IDE très dense avec diffusion d'un même prompt sur plusieurs worktrees et intégration poussée Linear/Slack.",
-          "Vous utilisez beaucoup les bundles d'annotations ligne par ligne sur les diffs et le Design Mode Chromium.",
-        ],
-        faq: [
-          ["Quelle différence au quotidien entre Noyau et Orca ?", "Orca regroupe worktrees, diffs, inspection navigateur et Linear/Slack dans un IDE desktop dense. Noyau mise sur une interface épurée sur PC et mobile, tout en ajoutant la mémoire commune inter-moteurs, les notes/Kanban/fichiers, la supervision machine et l'isolation multi-utilisateur Linux."],
-          ["Noyau isole-t-il aussi les agents dans des worktrees Git ?", "Oui. Noyau gère les branches et worktrees Git par agent, les diffs en direct et le rewind, en plus du bac à sable Linux par membre."],
-        ],
-        sources: [
-          ["GitHub Orca", "https://github.com/stablyai/orca"],
-        ],
-      },
     },
     usecasesHub: {
       title: "Cas d'usage · Noyau",
@@ -613,8 +538,8 @@ export const SEO_COPY = {
     faqTitle: "Preguntas frecuentes",
     homeCitable: "Noyau es un centro de mando libre, gratuito (AGPL-3.0) y autoalojado para agentes de programación con IA. Ejecuta Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, Copilot, Kiro, Grok Build, Pi y agentes ACP en tmux en tu máquina, da a cada agente una memoria persistente que lo acompaña de un motor a otro y te permite controlar todo desde el escritorio o el teléfono.",
     compareHub: {
-      title: "Noyau frente a Open WebUI, T3 Code, LibreChat, Paseo y Orca",
-      description: "Comparativas honestas y verificadas de Noyau frente a Open WebUI, T3 Code, LibreChat, Paseo y Orca: arquitectura, CLI de agentes, memoria entre motores, SSO OIDC, aislamiento y licencias.",
+      title: "Noyau frente a Open WebUI, T3 Code, LibreChat y Paseo",
+      description: "Comparativas honestas y verificadas de Noyau frente a Open WebUI, T3 Code, LibreChat y Paseo: arquitectura, CLI de agentes, memoria entre motores, aislamiento y licencias.",
       eyebrow: "Comparativas",
       h1: "Cómo se compara Noyau con las alternativas.",
       lead: "Cada herramienta autoalojada resuelve un problema distinto. Aquí tienes comparativas verificables basadas en la documentación oficial de cada proyecto en noviembre de 2026.",
@@ -625,7 +550,6 @@ export const SEO_COPY = {
         { key: "t3-code", title: "Noyau vs T3 Code", summary: "Servidor multiusuario con memoria entre motores y bwrap frente a una app MIT centrada en el código." },
         { key: "librechat", title: "Noyau vs LibreChat", summary: "Orquestación de CLI en tmux frente a una interfaz de chat web sobre APIs." },
         { key: "paseo", title: "Noyau vs Paseo", summary: "Entorno aislado multiusuario y memoria compartida frente a relé cifrado y registro de plugins." },
-        { key: "orca", title: "Noyau vs Orca", summary: "Espacio limpio con memoria entre motores y servidor multiusuario frente a un IDE worktree denso." },
       ],
       faq: [
         ["¿Existe una alternativa de código abierto a Open WebUI para CLI de agentes?", "Noyau es un centro de mando AGPL-3.0 diseñado específicamente para CLI de agentes de código (Claude Code, Codex, Gemini CLI, OpenCode) en lugar de chats sobre APIs. Open WebUI destaca en chat general y RAG, mientras que Noyau se centra en tmux, memoria compartida y control móvil."],
@@ -641,7 +565,7 @@ export const SEO_COPY = {
         h1: "Noyau vs Open WebUI",
         lead: "Open WebUI es el chat web autoalojado de referencia para Ollama y modelos compatibles con OpenAI. Noyau es un centro de mando para CLI de agentes de programación.",
         citable: "En resumen: Open WebUI destaca para chatear con APIs de modelos y Ollama con RAG y Tools; Noyau destaca para ejecutar CLI de agentes (Claude Code, Codex, Gemini CLI, OpenCode) en tmux con cambio automático de cuenta al agotar la cuota, memoria compartida entre motores, worktrees Git y aislamiento Linux bwrap gratuito por miembro.",
-        head: ["Capacidad", "Noyau", "Open WebUI"],
+        head: ["Capacidad", "Noyau (v0.254.0)", "Open WebUI"],
         rows: [
           ["Enfoque principal", "Centro de mando para CLI de agentes en tmux", "Plataforma de chat IA autoalojada con RAG, Tools y Open Terminal"],
           ["CLI compatibles", "Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, Copilot, Kiro, Pi, ACP, comando propio", "Codex, Claude Code, Pi y agentes ACP en Open Terminal"],
@@ -795,38 +719,6 @@ export const SEO_COPY = {
           ["Relé Paseo", "https://github.com/getpaseo/paseo-relay"],
         ],
       },
-      orca: {
-        title: "Noyau vs Orca · Comparativa honesta",
-        description: "Compara Noyau y Orca (stablyai/orca): espacio multiusuario limpio con memoria entre motores y notas frente a un IDE worktree denso con Linear y Slack.",
-        eyebrow: "Noyau vs Orca",
-        h1: "Noyau vs Orca",
-        lead: "Tanto Noyau como Orca ejecutan tus CLI de agentes de código en worktrees Git paralelos, controlables desde escritorio y móvil.",
-        citable: "En resumen: Orca (stablyai/orca) es un IDE worktree muy denso para usuarios avanzados (diffs anotados, Design Mode en navegador, Slack y Linear); Noyau (AGPL-3.0) ofrece una interfaz más clara y serena con memoria persistente entre motores, notas Obsidian, Kanban y archivos integrados, mapa en vivo de servicios de la máquina, servidor multiusuario con aislamiento Linux bwrap y pasarela /v1.",
-        head: ["Capacidad", "Noyau", "Orca"],
-        rows: [
-          ["Interfaz y legibilidad", "Interfaz limpia centrada en hilos (PC y móvil)", "IDE multipanel muy denso para power users"],
-          ["CLI de agentes en tu máquina", "Sí (Claude Code, Codex, Gemini CLI, OpenCode, Pi, Oh My Pi, ACP)", "Sí (Claude Code, Codex, OpenCode, Pi, Grok)"],
-          ["Mismo hilo entre motores", "Sí: memoria persistente compartida entre CLI", "No (sesiones separadas por worktree)"],
-          ["Espacio de trabajo (notas, tareas, archivos)", "Notas Obsidian, Kanban con pruebas y archivos integrados", "Solo código y diffs (Linear/GitHub externos)"],
-          ["Servidor multiusuario y sandbox", "Sí: roles, passkeys/Face ID, auditoría y sandbox Linux bwrap", "Enfoque individual escritorio/SSH"],
-          ["Mapa de máquina y servicios", "Mapa systemd/Docker en vivo, logs, reparación y suspensión eco", "No"],
-        ],
-        noyauWinsTitle: "Cuándo elegir Noyau",
-        noyauWins: [
-          "Prefieres una interfaz clara y cómoda también en móvil sin la saturación visual de un IDE multipanel.",
-          "Quieres memoria persistente entre Claude Code y Codex, notas, Kanban, archivos y servidor multiusuario aislado.",
-        ],
-        otherWinsTitle: "Dónde va por delante Orca",
-        otherWins: [
-          "Buscas un IDE muy denso con envío paralelo de prompts a varios worktrees e integración nativa con Linear y Slack.",
-        ],
-        faq: [
-          ["¿En qué se diferencian Noyau y Orca en el día a día?", "Orca concentra worktrees, diffs anotados y Linear/Slack en un IDE de escritorio denso; Noyau mantiene una interfaz limpia en PC y móvil y añade memoria entre motores, notas/Kanban/archivos, mapa de servicios y aislamiento multiusuario Linux."],
-        ],
-        sources: [
-          ["GitHub Orca", "https://github.com/stablyai/orca"],
-        ],
-      },
     },
     usecasesHub: {
       title: "Casos de uso · Noyau",
@@ -908,8 +800,8 @@ export const SEO_COPY = {
     faqTitle: "Häufige Fragen",
     homeCitable: "Noyau ist eine freie, kostenlose (AGPL-3.0) und selbst gehostete Kommandozentrale für KI-Coding-Agenten. Es startet Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, Copilot, Kiro, Grok Build, Pi und ACP-Agenten in tmux auf deinem Rechner, gibt jedem Agenten ein dauerhaftes Gedächtnis, das ihm über Engines hinweg folgt, und lässt dich alles vom Desktop oder Handy steuern.",
     compareHub: {
-      title: "Noyau im Vergleich zu Open WebUI, T3 Code, LibreChat, Paseo und Orca",
-      description: "Ehrliche, faktenbasierte Vergleiche von Noyau mit Open WebUI, T3 Code, LibreChat, Paseo und Orca: Architektur, Agenten-CLIs, engine-übergreifendes Gedächtnis, OIDC-SSO, Sandbox und Lizenzen.",
+      title: "Noyau im Vergleich zu Open WebUI, T3 Code, LibreChat und Paseo",
+      description: "Ehrliche, faktenbasierte Vergleiche von Noyau mit Open WebUI, T3 Code, LibreChat und Paseo: Architektur, Agenten-CLIs, engine-übergreifendes Gedächtnis, Sandbox und Lizenzen.",
       eyebrow: "Vergleiche",
       h1: "Wie sich Noyau mit Alternativen vergleicht.",
       lead: "Jedes selbst gehostete Tool löst ein anderes Problem. Unten findest du überprüfbare Vergleiche auf Basis der öffentlichen Dokumentation (Stand November 2026).",
@@ -920,7 +812,6 @@ export const SEO_COPY = {
         { key: "t3-code", title: "Noyau vs T3 Code", summary: "Mehrbenutzer-Server mit engine-übergreifendem Gedächtnis und bwrap gegen eine fokussierte MIT-App." },
         { key: "librechat", title: "Noyau vs LibreChat", summary: "CLI-Orchestrierung in tmux gegen eine API-basierte Multi-Provider-Chatoberfläche." },
         { key: "paseo", title: "Noyau vs Paseo", summary: "Mehrbenutzer-Sandbox und gemeinsames Gedächtnis gegen Relay und Plugin-Registry." },
-        { key: "orca", title: "Noyau vs Orca", summary: "Aufgeräumter Arbeitsbereich mit gemeinsamem Gedächtnis und Mehrbenutzer-Server gegen dichte Worktree-IDE." },
       ],
       faq: [
         ["Gibt es eine Open-Source-Alternative zu Open WebUI für Coding-Agenten-CLIs?", "Noyau ist eine AGPL-3.0-Kommandozentrale speziell für Terminal-Coding-Agenten (Claude Code, Codex, Gemini CLI, OpenCode) statt für Modell-Chat-APIs. Open WebUI bleibt stärker für allgemeinen Modell-Chat und RAG, während Noyau auf tmux-Sitzungen, gemeinsames Gedächtnis und mobile Steuerung setzt."],
@@ -936,7 +827,7 @@ export const SEO_COPY = {
         h1: "Noyau vs Open WebUI",
         lead: "Open WebUI ist der Standard-Webchat für Ollama und OpenAI-kompatible Modelle. Noyau ist eine Kommandozentrale speziell für Coding-Agenten-CLIs im Terminal.",
         citable: "Kurz gesagt: Open WebUI überzeugt beim Chatten mit Modell-APIs, RAG und Community-Tools; Noyau überzeugt beim Ausführen von Coding-Agenten-CLIs (Claude Code, Codex, Gemini CLI, OpenCode) in tmux mit automatischem Kontowechsel am Limit, gemeinsamem Gedächtnis über Engines hinweg, Git-Worktrees und kostenloser Linux-bwrap-Sandbox pro Mitglied.",
-        head: ["Merkmal", "Noyau", "Open WebUI"],
+        head: ["Merkmal", "Noyau (v0.254.0)", "Open WebUI"],
         rows: [
           ["Fokus", "Kommandozentrale für Coding-Agenten-CLIs in tmux", "Selbst gehostete KI-Chat-Plattform mit RAG, Tools und Open Terminal"],
           ["Unterstützte CLIs", "Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, Copilot, Kiro, Pi, ACP, eigener Befehl", "Codex, Claude Code, Pi und ACP-Agenten in Open Terminal"],
@@ -1086,38 +977,6 @@ export const SEO_COPY = {
           ["Paseo Apache-2.0 Lizenz", "https://github.com/getpaseo/paseo/blob/main/LICENSE"],
           ["Paseo Plugins", "https://paseo.sh/plugins"],
           ["Paseo Relay", "https://github.com/getpaseo/paseo-relay"],
-        ],
-      },
-      orca: {
-        title: "Noyau vs Orca · Ehrlicher Vergleich",
-        description: "Vergleiche Noyau und Orca (stablyai/orca): ruhiger Mehrbenutzer-Arbeitsbereich mit engine-übergreifendem Gedächtnis gegen eine dichte Worktree-IDE mit Linear/Slack.",
-        eyebrow: "Noyau vs Orca",
-        h1: "Noyau vs Orca",
-        lead: "Sowohl Noyau als auch Orca führen deine Coding-Agenten-CLIs parallel in Git-Worktrees aus und lassen sich vom Desktop und Handy steuern.",
-        citable: "Kurz gesagt: Orca (stablyai/orca) ist eine sehr dichte Worktree-IDE für Power-User (annotierte Diffs, Browser Design Mode, Slack und Linear); Noyau (AGPL-3.0) bietet eine ruhigere, übersichtlichere Oberfläche mit engine-übergreifendem Gedächtnis, integrierten Obsidian-Notizen, Kanban und Dateien, Live-Service-Karte, Mehrbenutzer-Linux-bwrap-Sandbox und /v1-Gateway.",
-        head: ["Funktion", "Noyau", "Orca"],
-        rows: [
-          ["Oberfläche & Übersicht", "Klare Thread-Oberfläche (Desktop & Handy)", "Sehr dichte Multi-Pane-Worktree-IDE für Power-User"],
-          ["Agenten-CLIs auf deinem Rechner", "Ja (Claude Code, Codex, Gemini CLI, OpenCode, Pi, Oh My Pi, ACP)", "Ja (Claude Code, Codex, OpenCode, Pi, Grok)"],
-          ["Derselbe Thread über Engines hinweg", "Ja: dauerhaftes Gedächtnis folgt über CLIs", "Nein (getrennte Sitzungen pro Worktree)"],
-          ["Arbeitsbereich (Notizen, Aufgaben, Dateien)", "Obsidian-Notizen, Kanban mit Beleg & geteilte Dateien integriert", "Nur Code & Diffs (externes Linear/GitHub)"],
-          ["Mehrbenutzer-Server & Sandbox", "Ja: Rollen, Passkeys/Face ID, Audit-Log, Linux-bwrap-Sandbox", "Fokus auf Einzelplatz/SSH"],
-          ["Rechner- & Dienste-Karte", "Live-systemd-/Docker-Karte, Logs, Reparatur & Öko-Ruhezustand", "Nein"],
-        ],
-        noyauWinsTitle: "Wann Noyau passt",
-        noyauWins: [
-          "Du möchtest eine ruhige, klare Oberfläche auf Desktop und Handy ohne überladene Multi-Pane-IDE.",
-          "Du brauchst engine-übergreifendes Gedächtnis, Notizen, Kanban, Dateien, Rechner-Monitoring und Mehrbenutzer-Isolation.",
-        ],
-        otherWinsTitle: "Wo Orca voraus ist",
-        otherWins: [
-          "Du bevorzugst ein dichtes IDE-Cockpit mit parallelem Prompt-Fan-Out und direkter Linear-/Slack-Anbindung.",
-        ],
-        faq: [
-          ["Wie unterscheiden sich Noyau und Orca im Alltag?", "Orca bündelt Worktrees, annotierte Diffs und Linear/Slack in einer dichten Desktop-IDE. Noyau bleibt auf Desktop und Handy übersichtlich und ergänzt gemeinsames Gedächtnis über Engines hinweg, Notizen/Kanban/Dateien, Service-Monitoring und Linux-bwrap-Isolation."],
-        ],
-        sources: [
-          ["Orca GitHub", "https://github.com/stablyai/orca"],
         ],
       },
     },

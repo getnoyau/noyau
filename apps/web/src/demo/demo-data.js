@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Données fictives du mode démonstration (captures, vidéo du README). Aucun nom réel : projets Atlas, Orbit, Helix, Lumen.
 import { demoEnglish, inEnglish } from "./demo-english.js";
 
@@ -11,7 +12,7 @@ export const DEMO_AVATAR = `data:image/svg+xml;utf8,${encodeURIComponent('<svg x
 export function demoData(now = Date.now()) {
   const ago = (minutes) => new Date(now - minutes * MIN).toISOString();
   const at = (minutes) => now - minutes * MIN;
-  const profile = { id: "demo", name: "Leo", theme: "noyau", primary: true, role: "admin", hasPassword: false, avatarUrl: DEMO_AVATAR, homeWidgets: { weather: true, sensors: true, resources: true } };
+  const profile = { id: "demo", name: "Alex", theme: "noyau", primary: true, role: "admin", hasPassword: false, avatarUrl: DEMO_AVATAR, homeWidgets: { weather: true, sensors: true, resources: true } };
   const projects = [
     { id: "atlas", name: "Atlas", description: "Application mobile de réservation", rootPath: "~/code/atlas", canEdit: true, color: "violet", logoUrl: demoLogo("#231c3d", "#b79cff", '<path d="M18 46 32 16l14 30M23 36h18"/>') },
     { id: "orbit", name: "Orbit", description: "Site et tableau de bord SaaS", rootPath: "~/code/orbit", canEdit: true, color: "blue", logoUrl: demoLogo("#152538", "#6fb8ff", '<circle cx="32" cy="32" r="10"/><ellipse cx="32" cy="32" rx="22" ry="9" transform="rotate(-25 32 32)"/>') },
@@ -26,7 +27,7 @@ export function demoData(now = Date.now()) {
   });
   const sessions = [
     agent("atlas-checkout", "Paiement en un geste", "atlas", "claude", "working", "Travaille", 1, { description: "Apple Pay et Google Pay dans le tunnel de réservation", favorite: true }),
-    agent("atlas-tests", "Tests de bout en bout", "atlas", "codex", "waiting", "Waiting for you", 3, { description: "Couvrir l'annulation et le remboursement" }),
+    agent("atlas-tests", "Tests de bout en bout", "atlas", "codex", "waiting", "Attend ta réponse", 3, { description: "Couvrir l'annulation et le remboursement" }),
     agent("atlas-a11y", "Accessibilité", "atlas", "gemini", "available", "Disponible", 48, { description: "Contraste, lecteur d'écran, tailles tactiles" }),
     agent("orbit-billing", "Facturation Stripe", "orbit", "claude", "working", "Travaille", 6, { description: "Plans annuels, avoirs et factures PDF" }),
     agent("orbit-perf", "Performance", "orbit", "codex", "limited", "Limite atteinte", 140, { description: "Temps de chargement du tableau de bord" }),

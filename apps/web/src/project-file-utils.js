@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { isNative, shareNativeProjectFile } from "./native-mobile.js";
 import { tr } from "./i18n.js";
 import { sessionAuthHeaders } from "./session-token.js";
@@ -207,12 +208,7 @@ export function attachFileDeliveries(messages, deliveries, files = []) {
     // Dépôt antérieur à la page chargée: il réapparaîtra quand on remontera le fil.
     if (at < oldest) continue;
     // Pas encore de réponse après le dépôt: il s'affichera sur la suivante, pas sur une ancienne sans rapport.
-    // Some engines (e.g. Antigravity) truncate transcript timestamps to whole seconds (.000Z): match same-second deposits.
-    const floorSec = Math.floor(at / 1000) * 1000;
-    const target = replies.find((message) => {
-      const mt = time(message.at);
-      return mt >= at || (mt % 1000 === 0 && mt >= floorSec);
-    });
+    const target = replies.find((message) => time(message.at) >= at);
     if (!target) continue;
     const list = attached.get(target.stableId) || [];
     list.push(live.get(fileKey(delivery)) || delivery);

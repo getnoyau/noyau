@@ -41,26 +41,7 @@ sudo tailscale serve --bg https+insecure://127.0.0.1:4243
 - Sans `tailscale serve` : `https://100.x.y.z:4243` avec le certificat local.
 - Arrêter : `sudo tailscale serve --https=443 off`.
 
-**WireGuard** (recommandé pour un maximum de sécurité sans tiers) : aucun port HTTP/HTTPS n'est exposé sur Internet — seul un port UDP silencieux (`51820`) est ouvert, invisible aux scanners tant qu'un appareil ne présente pas sa clé privée.
-
-Trois façons simples de monter un serveur WireGuard chez toi :
-
-1. **Directement sur ta box / ton routeur (le plus simple, aucune machine en plus)** :
-   - **Freebox** : *Freebox OS > Paramètres > Mode avancé > Serveur VPN > WireGuard* → activer le serveur, créer un profil par appareil, puis scanner le QR code depuis l'app WireGuard (iOS, Android, macOS, Windows).
-   - **FRITZ!Box, UniFi, GL.iNet, OpenWrt, NAS Synology** : activer le serveur WireGuard intégré, générer un profil par appareil et scanner le QR code.
-2. **Sur un Raspberry Pi ou ton serveur Linux (si ta box ne propose pas WireGuard)** :
-   - **PiVPN** : `curl -L https://install.pivpn.io | bash` (choisir WireGuard), puis `pivpn add` et `pivpn -qr` pour afficher le QR code du téléphone.
-   - **wg-easy (Docker)** : interface web dédiée pour créer/révoquer les appareils et afficher leurs QR codes.
-   - Sur la box, redirige **uniquement le port UDP `51820`** vers le Raspberry Pi ou le serveur (et utilise un DynDNS — celui de la box ou DuckDNS — si ton IP publique change).
-3. **Sans rien ouvrir du tout** : passe par **Tailscale** ci-dessus (basé sur WireGuard, zéro port ouvert).
-
-Bonnes pratiques WireGuard avec Noyau :
-
-- **Une clé par appareil** : crée un profil distinct pour le téléphone, la tablette et l'ordinateur (tu peux révoquer un appareil perdu en un clic sans couper les autres).
-- **Split-tunnel (`AllowedIPs`)** : limite `AllowedIPs` à ton réseau local (ex. `192.168.1.0/24`) pour ne router que Noyau dans le VPN sans ralentir ta 4G/5G.
-- **MTU `1280`** : si l'interface charge puis se fige sur MacBook ou en 4G/5G, ajoute `MTU = 1280` dans la section `[Interface]` du profil client.
-- **Connexion à la demande** : dans l'app WireGuard iOS/Android, active *À la demande* hors de ton Wi-Fi domestique pour retrouver Noyau automatiquement en déplacement.
-- Noyau détecte les interfaces `wg*` et propose leur adresse ; règle ensuite `noyau config set exposure vpn` (ne jamais exposer le port HTTP `4242` sur Internet).
+**WireGuard** : active le serveur WireGuard de la box (Freebox, Livebox, Bbox, routeur) et crée un profil par appareil, ou installe-le sur cette machine et n'ouvre que le port UDP 51820. Noyau détecte les interfaces `wg*` et propose leur adresse.
 
 ## 3. Tunnel sans ouvrir de port (Cloudflare Tunnel)
 

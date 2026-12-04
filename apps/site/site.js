@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Script unique de getnoyau.com (externe pour la CSP) : aucun appel tiers, aucun traceur.
 (function () {
   var html = document.documentElement;
@@ -20,7 +21,7 @@
   });
 
   // Menus déroulants (menu téléphone, langues) : fermés au clic sur un lien, au clic ailleurs et sur Échap.
-  var menus = $$("details.menu, details.langs, details.nav-dd");
+  var menus = $$("details.menu, details.langs");
   menus.forEach(function (menu) { $$("a", menu).forEach(function (a) { a.addEventListener("click", function () { menu.open = false; }); }); });
   document.addEventListener("click", function (event) { menus.forEach(function (menu) { if (menu.open && !menu.contains(event.target)) menu.open = false; }); });
   document.addEventListener("keydown", function (event) { if (event.key === "Escape") menus.forEach(function (menu) { if (menu.open) { menu.open = false; $("summary", menu).focus(); } }); });
@@ -166,25 +167,12 @@
     var clips = function () { return Boolean(frame) && frame.getClientRects().length > 0 && !still; };
     var rate = 1, ctl = $(".sc-ctl", box);
     var shown = function () { return bare || $("#sc-pane-" + box.getAttribute("data-on") + " video", box); };
-    var phoneShown = function () { return $('.sc-phone [data-pane="' + box.getAttribute("data-on") + '"] video', box); };
     var current = function () { return tabs.findIndex(function (tab) { return tab.getAttribute("aria-selected") === "true"; }); };
-    function syncPhoneTime(pv, t) {
-      if (!pv) return;
-      var apply = function () {
-        try {
-          var max = pv.duration ? Math.max(0, pv.duration - 0.05) : t;
-          pv.currentTime = Math.max(0, Math.min(max, t));
-        } catch (e) {}
-      };
-      if (pv.readyState >= 1) apply();
-      else pv.addEventListener("loadedmetadata", apply, { once: true });
-    }
     // A bare video in full screen (iPhone player, browser's own full screen) cannot show another pane: it plays the next clips itself.
     var bare = null, bareAt = -1, bareHome = "";
     var clipSrc = function (index) { var v = $("#" + tabs[index].getAttribute("aria-controls") + " video", box); return v ? v.getAttribute("src") || v.currentSrc : ""; };
     function bareNext() {
-      if (bareAt + 1 >= tabs.length) return;
-      var j = bareAt + 1, src = clipSrc(j);
+      var j = (bareAt + 1) % tabs.length, src = clipSrc(j);
       if (!src) return;
       bareAt = j; bare.src = src; bare.playbackRate = rate;
       var p = bare.play(); if (p && p.catch) p.catch(function () {});
@@ -198,7 +186,6 @@
       select(at);
       var target = shown();
       if (target && t) { var seekTo = function () { try { target.currentTime = Math.min(t, (target.duration || t) - 0.05); } catch (e) {} }; if (target.readyState >= 1) seekTo(); else target.addEventListener("loadedmetadata", seekTo, { once: true }); }
-      if (t) syncPhoneTime(phoneShown(), t);
     }
     function sync() {
       var key = box.getAttribute("data-on");
@@ -209,15 +196,6 @@
         if (!on) { v.pause(); return; }
         if (v.preload === "none") v.preload = "auto";
         var p = v.play(); if (p && p.catch) p.catch(function () {});
-      });
-      var main = shown();
-      $$(".sc-phone video", box).forEach(function (pv) {
-        var on = clips() && !bare && !document.hidden && !box.classList.contains("paused") && pv.closest(".sc-pane").getAttribute("data-pane") === key;
-        pv.playbackRate = rate;
-        if (!on) { pv.pause(); return; }
-        if (pv.preload === "none") pv.preload = "auto";
-        if (main && pv.readyState >= 1 && Math.abs(pv.currentTime - main.currentTime) > 0.25) syncPhoneTime(pv, main.currentTime);
-        var p = pv.play(); if (p && p.catch) p.catch(function () {});
       });
     }
     function select(index, focus) {
@@ -231,16 +209,10 @@
       if (focus) tabs[index].focus();
       var v = $("#sc-pane-" + key + " video", box);
       if (v) { try { v.currentTime = 0; } catch (e) {} }
-      var pv = $('.sc-phone [data-pane="' + key + '"] video', box);
-      if (pv) { try { pv.currentTime = 0; } catch (e) {} }
       sync();
     }
-    // Clip end and progress bar end can both fire: only the first one advances. Stop at the last tab instead of looping endlessly.
-    function next(i) {
-      if (current() !== i || box.classList.contains("paused")) return;
-      if (i + 1 < tabs.length) select(i + 1);
-      else { box.classList.add("paused"); sync(); }
-    }
+    // Clip end and progress bar end can both fire: only the first one advances.
+    function next(i) { if (current() === i && !box.classList.contains("paused")) select((i + 1) % tabs.length); }
     tabs.forEach(function (tab, i) {
       var v = $("#" + tab.getAttribute("aria-controls") + " video", box);
       tab.addEventListener("click", function () { select(i); });
@@ -261,12 +233,7 @@
     box.classList.add("auto");
     if (ctl) {
       var seek = $("input", ctl), time = $(".sc-time", ctl), playButton = $('[data-act="play"]', ctl), rateButton = $('[data-act="rate"]', ctl);
-      var jump = function (v, to) {
-        if (!v.duration) return;
-        var t = Math.max(0, Math.min(v.duration - 0.05, to));
-        v.currentTime = t;
-        syncPhoneTime(phoneShown(), t);
-      };
+      var jump = function (v, to) { if (v.duration) v.currentTime = Math.max(0, Math.min(v.duration - 0.05, to)); };
       ctl.addEventListener("click", function (event) {
         var button = event.target.closest("button"), v = shown();
         if (!button || !v) return;
@@ -276,13 +243,8 @@
         else if (act === "full") { toggleFull(v); return; }
         else if (act === "rate") { rate = rate === 1 ? 1.5 : rate === 1.5 ? 2 : 1; button.textContent = rate + "×"; }
         else if (act === "play") {
-          if (box.classList.contains("paused") || v.paused) {
-            if (v.ended || (v.duration && v.currentTime >= v.duration - 0.1)) {
-              try { v.currentTime = 0; } catch (e) {}
-              syncPhoneTime(phoneShown(), 0);
-            }
-            box.classList.remove("paused");
-          } else box.classList.add("paused");
+          if (box.classList.contains("paused") || v.paused) box.classList.remove("paused");
+          else box.classList.add("paused");
         }
         sync();
       });
@@ -313,13 +275,7 @@
       window.addEventListener("pointerup", function () { dragging = false; });
       window.addEventListener("pointercancel", function () { dragging = false; });
       seek.addEventListener("change", function () { seek.blur(); });
-      seek.addEventListener("input", function () {
-        var v = shown();
-        if (!v || !v.duration) return;
-        var t = seek.value / 1000 * v.duration;
-        v.currentTime = t;
-        syncPhoneTime(phoneShown(), t);
-      });
+      seek.addEventListener("input", function () { var v = shown(); if (!v || !v.duration) return; v.currentTime = seek.value / 1000 * v.duration; });
       var clock = function (t) { t = Math.floor(t || 0); return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0"); };
       // One loop drives the seek bar, the timer, the play icon and the progress line of the active tab.
       (function tick() {
@@ -333,13 +289,6 @@
           var playing = !v.paused;
           if (playButton.getAttribute("aria-pressed") !== String(playing)) { playButton.setAttribute("aria-pressed", String(playing)); playButton.setAttribute("aria-label", playing ? playButton.dataset.pause : playButton.dataset.play); }
           tabs.forEach(function (tab) { $("i", tab).style.transform = tab.getAttribute("aria-selected") === "true" ? "scaleX(" + p.toFixed(4) + ")" : "scaleX(0)"; });
-          var pv = phoneShown();
-          if (pv && pv.readyState >= 1 && !bare) {
-            if (pv.playbackRate !== rate) pv.playbackRate = rate;
-            if (v.paused && !pv.paused) pv.pause();
-            else if (!v.paused && pv.paused && !document.hidden && !box.classList.contains("paused")) { var pp = pv.play(); if (pp && pp.catch) pp.catch(function () {}); }
-            if (Math.abs(pv.currentTime - v.currentTime) > 0.35) syncPhoneTime(pv, v.currentTime);
-          }
         }
         if (rateButton.textContent !== rate + "×") rateButton.textContent = rate + "×";
         requestAnimationFrame(tick);
@@ -367,115 +316,6 @@
       if (el.getBoundingClientRect().top < innerHeight || (el.parentElement && el.parentElement.closest(".rv"))) return;
       var index = Array.prototype.indexOf.call(el.parentElement.children, el) % 4;
       el.classList.add("rv"); if (index) el.classList.add("rv-d" + Math.min(index, 3)); seen.observe(el);
-    });
-  }
-
-  // 60fps Motion Design Hero Reel: auto-advances across 4 chapters, pauses on click/hover.
-  $$(".motion-reel").forEach(function (reel) {
-    var scenes = $$(".mr-scene", reel);
-    var tabs = $$(".mr-tab", reel);
-    var toggle = $(".mr-toggle", reel);
-    if (!scenes.length) return;
-    var index = 0, paused = still, timer = null;
-    function show(next) {
-      index = (next + scenes.length) % scenes.length;
-      reel.setAttribute("data-scene", String(index));
-      scenes.forEach(function (el, i) { el.classList.toggle("on", i === index); });
-      tabs.forEach(function (t, i) {
-        t.classList.toggle("on", i === index);
-        t.setAttribute("aria-selected", i === index ? "true" : "false");
-        // Restart CSS progress animation cleanly on scene switch.
-        var bar = $("i", t);
-        if (bar && i === index) { bar.style.animation = "none"; void bar.offsetWidth; bar.style.animation = ""; }
-      });
-    }
-    function schedule() {
-      clearTimeout(timer);
-      if (paused || document.hidden) return;
-      timer = setTimeout(function () { show(index + 1); schedule(); }, 4800);
-    }
-    function setPaused(val) {
-      paused = val;
-      reel.classList.toggle("paused", paused);
-      if (toggle) { toggle.setAttribute("aria-pressed", paused ? "true" : "false"); toggle.textContent = paused ? toggle.dataset.play : toggle.dataset.pause; }
-      schedule();
-    }
-    tabs.forEach(function (tab, i) { tab.addEventListener("click", function () { show(i); schedule(); }); });
-    if (toggle) toggle.addEventListener("click", function () { setPaused(!paused); });
-    reel.addEventListener("mouseenter", function () { clearTimeout(timer); reel.classList.add("paused"); });
-    reel.addEventListener("mouseleave", function () { if (!paused) { reel.classList.remove("paused"); schedule(); } });
-    document.addEventListener("visibilitychange", schedule);
-    setPaused(still);
-  });
-
-  // Contact form (/contact/) with optional Cloudflare Turnstile verification.
-  var contactForm = $("#contact-form");
-  if (contactForm) {
-    var topicParam = new URLSearchParams(location.search).get("topic");
-    var topicSelect = contactForm.querySelector('select[name="topic"]');
-    if (topicParam && topicSelect && topicSelect.querySelector('option[value="' + topicParam + '"]')) {
-      topicSelect.value = topicParam;
-    }
-    var statusEl = $(".cf-status", contactForm);
-    var submitBtn = $('button[type="submit"]', contactForm);
-    var turnstileSlot = $("#turnstile-slot", contactForm);
-    var turnstileToken = "";
-    var turnstileWidgetId = null;
-
-    fetch("/api/contact", { cache: "no-store" })
-      .then(function (res) { return res.ok ? res.json() : null; })
-      .then(function (cfg) {
-        if (!cfg || !cfg.turnstileSiteKey || !turnstileSlot) return;
-        var script = document.createElement("script");
-        script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-        script.async = true;
-        script.defer = true;
-        script.onload = function () {
-          if (!window.turnstile) return;
-          turnstileWidgetId = window.turnstile.render(turnstileSlot, {
-            sitekey: cfg.turnstileSiteKey,
-            callback: function (token) { turnstileToken = token; },
-            "expired-callback": function () { turnstileToken = ""; },
-          });
-        };
-        document.head.appendChild(script);
-      })
-      .catch(function () {});
-
-    contactForm.addEventListener("submit", function (event) {
-      event.preventDefault();
-      var data = Object.fromEntries(new FormData(contactForm).entries());
-      data.turnstileToken = turnstileToken;
-      statusEl.textContent = "";
-      statusEl.className = "cf-status";
-      submitBtn.disabled = true;
-      submitBtn.textContent = contactForm.dataset.sending || "Sending…";
-      fetch("/api/contact", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      })
-        .then(function (res) { return res.json().then(function (body) { return { ok: res.ok, body: body }; }); })
-        .then(function (result) {
-          if (!result.ok) {
-            statusEl.textContent = (result.body && result.body.error) || "Error sending message.";
-            statusEl.className = "cf-status err";
-            if (window.turnstile && turnstileWidgetId !== null) { window.turnstile.reset(turnstileWidgetId); turnstileToken = ""; }
-            return;
-          }
-          statusEl.textContent = contactForm.dataset.success || "Message sent.";
-          statusEl.className = "cf-status ok";
-          contactForm.reset();
-          if (window.turnstile && turnstileWidgetId !== null) { window.turnstile.reset(turnstileWidgetId); turnstileToken = ""; }
-        })
-        .catch(function () {
-          statusEl.textContent = "Network error. Please try again.";
-          statusEl.className = "cf-status err";
-        })
-        .finally(function () {
-          submitBtn.disabled = false;
-          submitBtn.textContent = contactForm.dataset.submit || "Send";
-        });
     });
   }
 

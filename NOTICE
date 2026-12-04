@@ -1,45 +1,28 @@
 Noyau
-Copyright (C) 2026 the Noyau authors (see the official repository).
+Copyright (C) the Noyau authors (see the official repository).
 
-Noyau is available under the GNU Affero General Public License, version 3
-only (AGPL-3.0-only). See LICENSE. The following additional terms apply
-under section 7 to the Noyau material identified as subject to this NOTICE.
+Noyau is licensed under the GNU Affero General Public License version 3 only
+(see LICENSE), with the following additional terms, under section 7 of that
+license.
 
-1. Author attribution (section 7(b))
+Additional terms (AGPL-3.0, section 7)
 
-Preserve the following attribution in the Noyau material and in the
-Appropriate Legal Notices of interactive interfaces that display it:
+1. Attribution (section 7(b)). Every copy of the Program and every work based
+   on it that has an interactive user interface must keep displaying, as part
+   of its Appropriate Legal Notices, the attribution "Powered by Noyau" (or its
+   translation in the language of the interface), linked to the source code of
+   the version being run. The attribution must appear on the sign-in screen
+   and in the "About" or "Settings" section, in a legible size, and must not
+   be hidden, obscured or removed.
 
-    Includes software by the Noyau authors.
+2. Origin (section 7(c)). A modified version must not be presented as the
+   original Noyau. Modified versions must be marked as different from the
+   original, in particular by using another product name and logo (see
+   TRADEMARK.md).
 
-The wording may be translated or adapted to identify accurately the
-authors' contribution to a modified or combined work. The attribution
-may appear in an About, Legal Notices or equivalent view accessible
-through a prominent interface control.
+3. Trademarks (section 7(e)). These terms grant no right to use the Noyau
+   name or logo beyond the attribution required in point 1, which is allowed
+   by the trademark policy.
 
-2. Modified versions (section 7(c))
-
-If you make a modified version available to others, clearly identify it
-as modified. Do not represent it as an official Noyau release. A notice
-such as "Modified version of Noyau by [name]" is sufficient for this
-additional term.
-
-3. Trademarks (section 7(e))
-
-You may use the name "Noyau" in plain text to give the attribution above
-and to describe the origin of modified versions accurately. No other
-trademark license is granted by this NOTICE. See docs/legal/TRADEMARK.md
-for the Noyau trademark policy.
-
-Source availability
-
-See section 13 of the AGPL for the source offer required when users
-interact remotely with a modified version over a computer network.
-
-Alternative commercial licensing
-
-The Noyau project maintainer also offers Noyau under a separate commercial
-agreement. That agreement may expressly permit omission of the Noyau
-user-interface attribution. It governs the software and activities it
-covers. Third-party components remain subject to their applicable
-license terms. See docs/legal/COMMERCIAL.md.
+The attribution requirement can be lifted, together with the other AGPL
+obligations, by a commercial license (see COMMERCIAL.md).

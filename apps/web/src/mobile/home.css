@@ -1,8 +1,9 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
 /* Téléphone : accueil (maquettes 01, 02, 09). Jetons : src/design/tokens.css. */
 @media (max-width: 759px) {
   /* Gap between the screen bottom and the request field: above the pill bar, and above the demo strip when it shows. */
   :root { --ny-home-dock: calc(80px + max(var(--ny-space-3), calc(var(--ny-safe-bottom, env(safe-area-inset-bottom)) - 4px))); }
-  body:has(.native-demo-bar) { --ny-home-dock: calc(74px + 48px + var(--ny-space-2) + var(--ny-safe-bottom, env(safe-area-inset-bottom))); }
+  body:has(.native-demo-bar) { --ny-home-dock: calc(56px + 48px + var(--ny-space-2) + var(--ny-safe-bottom, env(safe-area-inset-bottom))); }
   /* The last section scrolls clear of the field (56px) and the bar under it. */
   .mobile-dashboard.ny-home { gap: var(--ny-space-5); padding-bottom: calc(var(--ny-home-dock) + 56px + var(--ny-space-5)); }
   .page:has(> .mobile-dashboard.ny-home) { padding-bottom: 0 !important; }

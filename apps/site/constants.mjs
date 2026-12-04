@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 export const SITE = "https://getnoyau.com";
 export const DEMO = "/demo/";
 export const REPO = "https://github.com/getnoyau/noyau";
@@ -18,9 +19,8 @@ export const AI_CRAWLERS = [
 ];
 export const INSTALL = {
   unix: "curl -fsSL https://raw.githubusercontent.com/getnoyau/noyau/main/scripts/install.sh | sh",
-  docker: "curl -fsSL https://raw.githubusercontent.com/getnoyau/noyau/main/docker-compose.yml -o compose.yml && docker compose up -d",
-  npx: "npx github:getnoyau/noyau start",
   windows: "irm https://raw.githubusercontent.com/getnoyau/noyau/main/scripts/install.ps1 | iex",
+  npx: "npx github:getnoyau/noyau start",
 };
 // Desktop installers attached to the GitHub release v<version>: [file suffix, label]. null = not published yet.
 // Each OS can ship from its own release, so versions are per OS.

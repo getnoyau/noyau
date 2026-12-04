@@ -41,26 +41,7 @@ sudo tailscale serve --bg https+insecure://127.0.0.1:4243
 - Without `tailscale serve`: `https://100.x.y.z:4243` with the local certificate.
 - To stop: `sudo tailscale serve --https=443 off`.
 
-**WireGuard** (recommended for maximum security with no third party): no HTTP/HTTPS port is exposed to the Internet — only a single silent UDP port (`51820`) is open, dropping unauthenticated packets so it stays invisible to port scanners.
-
-Three simple ways to run a WireGuard server at home:
-
-1. **Built into your router / ISP box (easiest, no extra hardware)**:
-   - **Freebox**: *Freebox OS > Settings > Advanced mode > VPN Server > WireGuard* → enable the server, create one profile per device, and scan the QR code in the WireGuard app (iOS, Android, macOS, Windows).
-   - **FRITZ!Box, UniFi, GL.iNet, OpenWrt, Synology NAS**: enable the built-in WireGuard server, create a peer per device and scan the QR code.
-2. **On a Raspberry Pi or your Linux server (if your ISP router lacks WireGuard)**:
-   - **PiVPN**: `curl -L https://install.pivpn.io | bash` (pick WireGuard), then `pivpn add` and `pivpn -qr` to display the QR code for your phone.
-   - **wg-easy (Docker)**: lightweight web UI to create/revoke devices and display their QR codes.
-   - On your router, forward **only UDP port `51820`** to the Pi/server (and use a DynDNS name — your router's built-in one or DuckDNS — if your public IP changes).
-3. **Zero port forwarding**: use **Tailscale** above (built on WireGuard, no open port required).
-
-WireGuard best practices with Noyau:
-
-- **One key per device**: create a separate peer for your phone, tablet and laptop so a lost device can be revoked without disrupting the others.
-- **Split-tunnel (`AllowedIPs`)**: restrict `AllowedIPs` to your LAN subnet (e.g. `192.168.1.0/24`) so only Noyau traffic uses the VPN while regular mobile traffic stays direct.
-- **MTU `1280`**: if pages hang on macOS or cellular networks, add `MTU = 1280` under `[Interface]` in the client profile.
-- **On-Demand**: enable *On-Demand* (off home Wi-Fi) in the iOS/Android WireGuard app so Noyau stays reachable automatically when away.
-- Noyau detects `wg*` interfaces and offers their address; then set `noyau config set exposure vpn` (never expose plain HTTP port `4242` directly to the Internet).
+**WireGuard**: enable the WireGuard server on your internet box (Freebox, Livebox, Bbox, router) and create one profile per device, or install it on this machine and open only UDP port 51820. Noyau detects `wg*` interfaces and offers their address.
 
 ## 3. Tunnel without opening a port (Cloudflare Tunnel)
 

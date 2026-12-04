@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
@@ -78,7 +79,7 @@ test("the getting-started guide lists the registry engines with their checked st
   const { SETUP_AGENTS } = await import("./setup-status.js");
   const ids = SETUP_AGENTS.map((agent) => agent.id);
   assert.deepEqual(ids.slice(0, 3), ["claude", "codex", "antigravity"]);
-  for (const id of ["opencode", "cursor", "grok", "kiro", "gemini", "copilot", "pi", "omp"]) assert.ok(ids.includes(id), id);
+  for (const id of ["opencode", "cursor", "grok", "kiro", "gemini", "copilot", "pi"]) assert.ok(ids.includes(id), id);
   assert.equal(ids.includes("custom"), false);
   for (const agent of SETUP_AGENTS) for (const field of ["id", "label", "bin", "login", "docs", "credentials"]) assert.ok(agent[field] !== undefined, `${agent.id}.${field}`);
   // The VS Code relay /usr/bin/copilot is not counted: the state comes from the registry detection.

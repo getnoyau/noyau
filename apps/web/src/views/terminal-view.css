@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
 /* Rules only this view uses, loaded with its chunk instead of at startup. Order follows the original files: keep it, the cascade depends on it. */
 /* From styles.css */
 html.terminal-open, body.terminal-open { position: fixed; inset: 0; width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; }
@@ -12,8 +13,8 @@ html.terminal-open, body.terminal-open { position: fixed; inset: 0; width: 100%;
 }
 .terminal-page { width: 100%; max-width: 100%; height: 100vh; height: var(--terminal-height, 100dvh); display: grid; grid-template-rows: 66px minmax(0,1fr) auto; overflow: hidden; overscroll-behavior: none; background: var(--c-080b0a); }
 .terminal-toolbar { border-bottom: 1px solid var(--c-202521); background: var(--c-0e1210); display: grid; grid-template-columns: 32px 30px minmax(0,1fr) auto; gap: 10px; align-items: center; padding: 0 18px; }
-.terminal-toolbar .terminal-identity strong, .terminal-toolbar .terminal-identity small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.terminal-toolbar .terminal-identity strong { font-size: 11px; }
+.terminal-toolbar strong, .terminal-toolbar small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.terminal-toolbar strong { font-size: 11px; }
 .terminal-toolbar small { color: var(--c-657069); font-size: 8px; margin-top: 4px; }
 .terminal-toolbar small i { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--c-666666); }
 .terminal-toolbar small i.online { background: var(--green); }
@@ -351,28 +352,4 @@ html.terminal-open, body.terminal-open { position: fixed; inset: 0; width: 100%;
 /* From command-palette.css */
 @media (max-width: 720px) {
   .terminal-actions .project-inbox { order: 2; flex: none; }
-}
-
-/* Desktop on-demand split pane: calm single thread by default, Files / Notes / Tasks side-by-side on click. */
-.ny-split-toggle.active { color: var(--ny-accent, var(--green)); background: color-mix(in srgb, var(--ny-accent, var(--green)) 14%, transparent); border-color: color-mix(in srgb, var(--ny-accent, var(--green)) 38%, transparent); }
-.agent-workspace.has-split-pane { display: grid; grid-template-columns: minmax(480px, 1fr) clamp(440px, 44%, 640px); grid-template-rows: minmax(0, 1fr); height: 100%; }
-.agent-workspace.has-split-pane > .agent-chat { min-width: 0; min-height: 0; height: 100%; }
-.agent-workspace.has-split-pane .agent-chat-timeline-sidebar { display: none; }
-.agent-workspace.has-split-pane .agent-chat-bottom { padding-left: 16px; padding-right: 16px; }
-.ny-split-pane { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; height: 100%; border-left: 1px solid var(--ny-border, var(--c-202521)); background: var(--ny-bg, var(--c-080b0a)); overflow: hidden; }
-.ny-split-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--ny-border-subtle, var(--c-202521)); background: var(--ny-surface, var(--c-0e1210)); }
-.ny-split-tabs { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.ny-split-tabs button { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 11px; border: 1px solid transparent; border-radius: 999px; background: transparent; color: var(--ny-text-muted, var(--c-aab3ad)); font: 600 12px/1 Inter, system-ui, sans-serif; cursor: pointer; transition: background .15s, color .15s, border-color .15s; }
-.ny-split-tabs button:hover { color: var(--ny-text, #eef4ef); background: color-mix(in srgb, var(--ny-text, #fff) 6%, transparent); }
-.ny-split-tabs button[aria-selected="true"] { color: var(--ny-text, #eef4ef); background: color-mix(in srgb, var(--ny-accent, var(--green)) 14%, transparent); border-color: color-mix(in srgb, var(--ny-accent, var(--green)) 40%, transparent); }
-.ny-split-close { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--ny-text-muted, var(--c-aab3ad)); font-size: 18px; line-height: 1; cursor: pointer; }
-.ny-split-close:hover { color: var(--ny-text, #eef4ef); background: color-mix(in srgb, var(--ny-text, #fff) 8%, transparent); }
-.ny-split-body { min-width: 0; min-height: 0; height: 100%; overflow: auto; padding: 12px; }
-.ny-split-body.ny-split-notes, .ny-split-body.ny-split-todos { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
-.ny-split-body.ny-split-notes > *, .ny-split-body.ny-split-todos > * { flex: 1; min-height: 0; min-width: 0; height: 100%; overflow: auto; }
-.ny-split-body .nyn-shell, .ny-split-body .notes-shell { grid-template-columns: minmax(0, 1fr) !important; height: 100%; }
-.ny-split-body .nyn-side { max-height: 38%; border-right: 0; border-bottom: 1px solid var(--ny-border-subtle, var(--c-202521)); overflow-y: auto; }
-@media (max-width: 960px) {
-  .ny-split-toggle, .ny-split-pane { display: none !important; }
-  .agent-workspace.has-split-pane { display: block; }
 }

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Static getnoyau.com site for Cloudflare Pages: node scripts/build-site.mjs [--out dist-site] [--no-demo]
 // English at the root, French, Spanish and German under /fr/, /es/, /de/; docs, changelog and mobile page in English
 // and French; static demo under /demo/ (unless --no-demo). No third-party script, no tracker.
@@ -16,10 +17,6 @@ import { DOC_GROUPS, cleanDoc } from "../apps/site/docs/manifest.mjs";
 import { COMPARISONS, FEATURES, ROUTES, USECASES } from "../apps/site/routes.mjs";
 import { buildLlmsFullTxt, buildLlmsTxt, buildPageSchema, buildRobotsTxt, parseMarkdownFaq, safeJsonLd } from "../apps/site/seo.mjs";
 import { SEO_COPY } from "../apps/site/seo-pages.mjs";
-import { PLUGINS_COPY } from "../apps/site/plugins-page.mjs";
-import { CONTACT_COPY } from "../apps/site/contact-page.mjs";
-import { MOTION_REEL_COPY } from "../apps/site/motion-reel.mjs";
-import { AUDIENCES_COPY, ENTERPRISE_STACK } from "../apps/site/audiences.mjs";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const pkgVersion = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
@@ -96,9 +93,10 @@ function page({ c, key, title, description, body, preload = "", main = "", schem
   const canonical = self ? `${SITE}${self}` : null;
   const versions = key && !noindex ? Object.entries(ROUTES[key]).filter(([lang]) => !key.startsWith("doc-") || DOCS[lang]?.find((d) => `doc-${d.slug}` === key)?.translated !== false) : [];
   const isCurrent = (target) => (key ? url(key, c.lang) : null) && (target === "docs" ? url(key, c.lang).startsWith(url("docs", c.lang)) : url(key, c.lang).startsWith(url(target, c.lang)));
-  const topLinks = [["features", c.nav.features], ["plugins", PLUGINS_COPY[c.lang].nav], ["compare", SEO_COPY[c.lang].navCompare], ["pricing", c.nav.pricing], ["docs", c.nav.docs]]
-    .map(([target, label]) => `<a href="${url(target, c.lang)}"${isCurrent(target) ? ' aria-current="page"' : ""}${fallback(target, c.lang) ? ' hreflang="en"' : ""}>${esc(label)}</a>`).join("");
-  const mobileLinks = topLinks + `<a href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(c.nav.demo)}</a>`;
+  // "For home" is reachable by URL and sitemap only: the site sells Noyau as a developer tool first.
+  const links = [["features", c.nav.features], ["compare", SEO_COPY[c.lang].navCompare], ["pricing", c.nav.pricing], ["docs", c.nav.docs]]
+    .map(([target, label]) => `<a href="${url(target, c.lang)}"${isCurrent(target) ? ' aria-current="page"' : ""}${fallback(target, c.lang) ? ' hreflang="en"' : ""}>${esc(label)}</a>`).join("")
+    + `<a href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(c.nav.demo)}</a>`;
   const langList = versions.map(([lang, href]) => `<a href="${href}" hreflang="${lang}" lang="${lang}"${lang === c.lang ? ' aria-current="true"' : ""}>${esc(COPY[lang].name)}</a>`);
   const versionMap = Object.fromEntries(versions);
   const footLangList = LANGS.map((lang) => {
@@ -147,14 +145,13 @@ ${canonical ? `<meta property="og:url" content="${canonical}">\n` : ""}<meta pro
 <a class="skip" href="#main">${esc(c.nav.skip)}</a>
 <header class="top"><div class="wrap">
 <a class="brand" href="${url("home", c.lang)}">${logo}<span>Noyau</span></a>
-<nav class="links" aria-label="Noyau">${topLinks}</nav>
+<nav class="links" aria-label="Noyau">${links}<a href="${REPO}">${esc(c.nav.githubLabel)}</a></nav>
 <div class="tools">
-<a class="nav-demo" href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(c.nav.demo)}</a>
-<a class="icon gh" href="${REPO}" aria-label="${esc(c.nav.github)}" title="GitHub">${ICON.github}</a>
+<a class="icon gh" href="${REPO}" aria-label="${esc(c.nav.github)}">${ICON.github}</a>
 ${langs}
 <button type="button" class="icon theme" aria-label="${esc(c.nav.theme)}">${ICON.theme}</button>
-<a class="btn primary nav-cta get" href="${url("download", c.lang)}">${esc(c.nav.download)}</a>
-<details class="menu"><summary>${esc(c.nav.menu)}</summary><nav aria-label="${esc(c.nav.menu)}">${mobileLinks}<a href="${url("download", c.lang)}">${esc(c.nav.download)}</a><a href="${REPO}">GitHub</a></nav></details>
+<a class="btn primary small get" href="${url("download", c.lang)}">${esc(c.nav.download)}</a>
+<details class="menu"><summary>${esc(c.nav.menu)}</summary><nav aria-label="${esc(c.nav.menu)}">${links}<a href="${url("download", c.lang)}">${esc(c.nav.download)}</a><a href="${REPO}">GitHub</a></nav></details>
 </div>
 </div></header>
 <main id="main"${main}>
@@ -162,9 +159,9 @@ ${body}
 </main>
 <footer><div class="wrap">
 <div class="foot-brand"><a class="brand" href="${url("home", c.lang)}">${logo}<span>Noyau</span></a><p>${esc(f.tagline)}</p><p class="small">${esc(f.notrack)}</p></div>
-<nav aria-label="${esc(f.product)}"><h2>${esc(f.product)}</h2><a href="${url("features", c.lang)}">${esc(c.nav.features)}</a><a href="${url("plugins", c.lang)}">${esc(PLUGINS_COPY[c.lang].nav)}</a><a href="${url("compare", c.lang)}">${esc(SEO_COPY[c.lang].navCompare)}</a><a href="${url("usecases", c.lang)}">${esc(SEO_COPY[c.lang].navUsecases)}</a><a href="${url("pricing", c.lang)}">${esc(c.nav.pricing)}</a><a href="${url("download", c.lang)}">${esc(c.nav.download)}</a>${pageLink("mobile", c, f.mobile)}${pageLink("changelog", c, f.changelog)}<a href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(c.nav.demo)}</a></nav>
+<nav aria-label="${esc(f.product)}"><h2>${esc(f.product)}</h2><a href="${url("features", c.lang)}">${esc(c.nav.features)}</a><a href="${url("compare", c.lang)}">${esc(SEO_COPY[c.lang].navCompare)}</a><a href="${url("usecases", c.lang)}">${esc(SEO_COPY[c.lang].navUsecases)}</a><a href="${url("pricing", c.lang)}">${esc(c.nav.pricing)}</a><a href="${url("download", c.lang)}">${esc(c.nav.download)}</a>${pageLink("mobile", c, f.mobile)}${pageLink("changelog", c, f.changelog)}<a href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(c.nav.demo)}</a></nav>
 <nav aria-label="${esc(f.resources)}"><h2>${esc(f.resources)}</h2>${pageLink("docs", c, c.nav.docs)}${pageLink("doc-install", c, f.install)}${pageLink("doc-faq", c, f.faq)}${pageLink("doc-why-noyau", c, f.why)}${pageLink("doc-api", c, "API · MCP")}</nav>
-<nav aria-label="${esc(f.community)}"><h2>${esc(f.community)}</h2><a href="${REPO}">${esc(f.github)}</a>${pageLink("doc-contributing", c, f.contributing)}<a href="${REPO}/issues">${esc(f.issues)}</a><a href="${url("contact", c.lang)}">${esc(f.contact)}</a></nav>
+<nav aria-label="${esc(f.community)}"><h2>${esc(f.community)}</h2><a href="${REPO}">${esc(f.github)}</a>${pageLink("doc-contributing", c, f.contributing)}<a href="${REPO}/issues">${esc(f.issues)}</a><a href="mailto:${CONTACT}">${esc(f.contact)}</a></nav>
 <nav aria-label="${esc(f.legal)}"><h2>${esc(f.legal)}</h2><a href="${url("notice", c.lang)}">${esc(f.notice)}</a><a href="${url("terms", c.lang)}">${esc(f.terms)}</a><a href="${url("privacy", c.lang)}">${esc(f.privacy)}</a><a href="${url("support", c.lang)}">${esc(f.support)}</a><a href="${REPO}/blob/main/LICENSE">${esc(f.licence)}</a><a href="${REPO}/blob/main/COMMERCIAL.md">${esc(f.commercial)}</a><a href="${REPO}/blob/main/TRADEMARK.md">${esc(f.trademark)}</a></nav>
 <div class="foot-bottom"><p class="copyright">© 2026 Noyau · AGPL-3.0</p><div class="foot-prefs"><nav class="foot-langs" aria-label="${esc(f.language)}">${footLangList.join("")}</nav><button type="button" class="theme foot-theme">${ICON.theme}<span>${esc(f.theme)}</span></button></div></div>
 </div></footer>
@@ -218,29 +215,20 @@ const clipControls = (t) => `<div class="sc-ctl">
 <button type="button" data-act="rate" class="sc-rate" aria-label="${esc(t.rate)}">1×</button>
 <button type="button" data-act="full" aria-pressed="false" aria-label="${esc(t.full)}" data-full="${esc(t.full)}" data-exit="${esc(t.exit)}"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path class="i-enter" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path class="i-exit" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
 </div>`;
-const ICON_APPLE = '<svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z"/></svg>';
-const ICON_ANDROID = '<svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85a.637.637 0 0 0-.83.22l-1.88 3.24a11.463 11.463 0 0 0-8.94 0L5.65 5.67a.643.643 0 0 0-.87-.2c-.28.18-.37.54-.22.83L6.4 9.48A10.78 10.78 0 0 0 1 18h22a10.78 10.78 0 0 0-5.4-8.52zM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z"/></svg>';
 function heroShow(c) {
   const h = c.home;
   const name = (key) => (media[`hero-${key}-${c.lang}.webp`] ? `hero-${key}-${c.lang}.webp` : `hero-${key}-en.webp`);
   const clip = (key, ext) => media[`sc-${key}-${c.lang}.${ext}`] || media[`sc-${key}-en.${ext}`];
   const list = h.show.tabs;
-  const tabIcons = (key) => (key === "phone" ? `<span class="sc-os">${ICON_APPLE}${ICON_ANDROID}</span>` : "");
-  const tabs = list.map(([key, label], i) => `<button type="button" role="tab" id="sc-tab-${key}" aria-controls="sc-pane-${key}" aria-selected="${i ? "false" : "true"}"${i ? ' tabindex="-1"' : ""}${clip(key, "mp4") ? ` style="--sc-d:${SHOWCASE_DURATIONS[key] || 20}s"` : ""}><span>${esc(label)}${tabIcons(key)}</span><i aria-hidden="true"></i></button>`).join("");
+  const tabs = list.map(([key, label], i) => `<button type="button" role="tab" id="sc-tab-${key}" aria-controls="sc-pane-${key}" aria-selected="${i ? "false" : "true"}"${i ? ' tabindex="-1"' : ""}${clip(key, "mp4") ? ` style="--sc-d:${SHOWCASE_DURATIONS[key] || 20}s"` : ""}><span>${esc(label)}</span><i aria-hidden="true"></i></button>`).join("");
   const img = (file, alt, i) => shot(file, alt, i ? ' loading="lazy"' : ' fetchpriority="high"');
   // Videos start from site.js only when the desktop frame is visible, so phones never download them.
-  const storePill = `<a class="sc-store-pill" href="${url("mobile", c.lang)}">${ICON_APPLE}<span>iOS</span><span class="sc-dot" aria-hidden="true">·</span>${ICON_ANDROID}<span>Android</span></a>`;
   const pane = (key, alt, i) => (clip(key, "mp4")
-    ? `<video src="${clip(key, "mp4")}" poster="${clip(key, "webp")}" width="1440" height="900" muted playsinline preload="none" aria-label="${esc(alt)}"></video>${key === "phone" ? storePill : ""}`
-    : `${img(name(key), alt, i)}${key === "phone" ? storePill : ""}`);
+    ? `<video src="${clip(key, "mp4")}" poster="${clip(key, "webp")}" width="1440" height="900" muted playsinline preload="none" aria-label="${esc(alt)}"></video>`
+    : img(name(key), alt, i));
   const panes = list.map(([key, , alt], i) => `<div class="sc-pane${i ? "" : " on"}" role="tabpanel" id="sc-pane-${key}" aria-labelledby="sc-tab-${key}">${pane(key, alt, i)}</div>`).join("");
-  // Phone next to the desktop frame: one synced motion clip per tab (scripts/render-phone-showcase.mjs), falling back to the still capture.
-  const phoneClip = (key) => media[`sc-m-${key}-${c.lang}.mp4`] || media[`sc-m-${key}-en.mp4`];
-  const phonePoster = (key) => media[name(`${key}-m`)] || media[name("home-m")];
-  const phonePane = (key, alt, i) => (phoneClip(key)
-    ? `<video src="${phoneClip(key)}"${phonePoster(key) ? ` poster="${phonePoster(key)}"` : ""} width="390" height="844" muted playsinline preload="none" aria-label="${esc(h.show.phone)} ${esc(alt)}"></video>`
-    : img(name(`${key}-m`), `${h.show.phone} ${alt}`, i));
-  const phones = list.filter(([key]) => phoneClip(key) || media[name(`${key}-m`)]).map(([key, , alt], i) => `<div class="sc-pane${i ? "" : " on"}" data-pane="${key}">${phonePane(key, alt, i)}</div>`).join("");
+  // Phone captures are the fallback when a tab has no clip; tabs without a capture (the phone scene) get none.
+  const phones = list.filter(([key]) => media[name(`${key}-m`)]).map(([key, , alt], i) => `<div class="sc-pane${i ? "" : " on"}" data-pane="${key}">${img(name(`${key}-m`), `${h.show.phone} ${alt}`, i)}</div>`).join("");
   return `<div class="showcase${list.some(([key]) => clip(key, "mp4")) ? " has-clips" : ""}" data-on="${list[0][0]}">
 <div class="sc-tabs" role="tablist" aria-label="${esc(h.show.label)}">${tabs}</div>
 <div class="sc-stage">
@@ -379,62 +367,13 @@ ${docSearch(c, "q-home")}
 const CROSS = '<svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="m6 6 8 8M14 6l-8 8"/></svg>';
 // Comparison rows visible up front on the home page; the others stay expandable (and all are in llms.txt).
 const HOME_ROWS = 6;
-function heroMotion(c) {
-  const m = MOTION_REEL_COPY[c.lang] || MOTION_REEL_COPY.en;
-  const s0 = m.scenes[0], s1 = m.scenes[1], s2 = m.scenes[2], s3 = m.scenes[3];
-  const tabs = m.scenes.map((sc, i) => `<button type="button" class="mr-tab${i === 0 ? " on" : ""}" role="tab" aria-selected="${i === 0}" data-scene="${i}"><span>${esc(sc.tab)}</span><i></i></button>`).join("");
-  return `<div class="motion-reel" data-scene="0" role="region" aria-label="${esc(m.aria)}">
-<div class="mr-stage">
-<div class="mr-glow" aria-hidden="true"></div>
-<div class="mr-grid" aria-hidden="true"></div>
-<div class="mr-top"><div class="mr-dots" aria-hidden="true"><i></i><i></i><i></i></div><span class="mr-pill"><b></b>noyau · local:4242</span><button type="button" class="mr-toggle" aria-pressed="false" data-play="${esc(m.play)}" data-pause="${esc(m.pause)}">${esc(m.pause)}</button></div>
-<div class="mr-scenes">
-<div class="mr-scene on" data-scene="0">
-<p class="mr-kicker">${esc(s0.kicker)}</p>
-<h2 class="mr-title">${esc(s0.headline)}</h2>
-<div class="mr-handoff">
-<div class="mr-card mr-a"><span class="mr-dot warn"></span><strong>${esc(s0.badgeA)}</strong></div>
-<div class="mr-mem"><span class="mr-mem-h">${esc(s0.memTitle)}</span><ul>${s0.memItems.map((it) => `<li>${ICON.check}<span>${esc(it)}</span></li>`).join("")}</ul></div>
-<div class="mr-card mr-b"><span class="mr-dot ok"></span><strong>${esc(s0.badgeB)}</strong></div>
-</div>
-</div>
-<div class="mr-scene" data-scene="1">
-<p class="mr-kicker">${esc(s1.kicker)}</p>
-<h2 class="mr-title">${esc(s1.headline)}</h2>
-<div class="mr-team">
-${s1.agents.map(([role, eng, st], i) => `<div class="mr-agent" style="--i:${i}"><span class="mr-dot ok"></span><div><strong>${esc(role)}</strong><small>${esc(eng)}</small></div><em>${esc(st)}</em></div>`).join("")}
-</div>
-<p class="mr-pulse">${esc(s1.pulse)}</p>
-</div>
-<div class="mr-scene" data-scene="2">
-<p class="mr-kicker">${esc(s2.kicker)}</p>
-<h2 class="mr-title">${esc(s2.headline)}</h2>
-<div class="mr-auto">
-<div class="mr-nodes">${s2.nodes.map((n, i) => `<span style="--i:${i}">${esc(n)}</span>`).join("")}</div>
-<div class="mr-phone-ping"><div class="mr-ping-h"><i></i><span>${esc(s2.notifApp)}</span></div><strong>${esc(s2.notifTitle)}</strong><p>${esc(s2.notifBody)}</p><div class="mr-ping-a"><span class="mr-yes">${esc(s2.btnYes)}</span><span class="mr-no">${esc(s2.btnEdit)}</span></div></div>
-</div>
-</div>
-<div class="mr-scene" data-scene="3">
-<p class="mr-kicker">${esc(s3.kicker)}</p>
-<h2 class="mr-title">${esc(s3.headline)}</h2>
-<div class="mr-ent">
-<div class="mr-sso">${s3.sso.map((p) => `<span>${esc(p)}</span>`).join("")}</div>
-<div class="mr-members">${s3.members.map(([who, right, auth], i) => `<div class="mr-mem-row" style="--i:${i}"><strong>${esc(who)}</strong><span>${esc(right)}</span><em>${esc(auth)}</em></div>`).join("")}</div>
-</div>
-</div>
-</div>
-</div>
-<div class="mr-tabs" role="tablist">${tabs}</div>
-</div>`;
-}
-
 function home(c) {
   const h = c.home;
   const proof = h.hero.proof.map((item) => `<li>${ICON.check}<span>${esc(item)}</span></li>`).join("");
   const pains = h.pains.items.map(([before, after]) => `<li><p class="pain-before"><span class="sr">${esc(h.pains.without)} : </span>${CROSS}<span>${esc(before)}</span></p><p class="pain-after"><span class="sr">${esc(h.pains.with)} : </span>${ICON.check}<span>${esc(after)}</span></p></li>`).join("\n");
   const steps = h.steps.items.map(([title, text], index) => `<li><span class="step-n" aria-hidden="true">${index + 1}</span><h3>${esc(title)}</h3><p>${esc(text)}</p></li>`).join("");
   const diff = h.diff.items.map((item, index) => `<article class="feature${index % 2 ? " flip" : ""}${item.phone ? " is-phone" : ""}">
-<div class="feature-text"><p class="tag">${esc(item.tag)}</p><h3>${esc(item.title)}</h3><p>${esc(item.text)}</p><a class="more" href="${url(`feature-${item.feature}`, c.lang)}">${esc(c.common.learnMore)} →</a></div>
+<div class="feature-text"><p class="tag">${esc(item.tag)}</p><h3>${esc(item.title)}</h3><p>${esc(item.text)}</p>${ticks(item.points)}<a class="more" href="${url(`feature-${item.feature}`, c.lang)}">${esc(c.common.learnMore)} →</a></div>
 <div class="feature-art" aria-hidden="true">${artFor(item.img, h.art)}</div>
 </article>`).join("\n");
   const head = h.compare.head.map((cell) => `<th scope="col">${esc(cell)}</th>`).join("");
@@ -445,79 +384,44 @@ ${rows.map(([label, ...cells]) => `<tr><th scope="row">${esc(label)}</th>${cells
   const faq = h.faq.items.map(([question, answer]) => `<details><summary>${esc(question)}</summary><p>${esc(answer)}</p></details>`).join("\n");
   const demo = (label) => `<a class="btn" href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(label)}</a>`;
   const get = (label) => `<a class="btn primary" href="${url("download", c.lang)}">${esc(label)}</a>`;
-  const aud = AUDIENCES_COPY[c.lang] || AUDIENCES_COPY.en;
-  const thumbName = (key) => (media[`hero-${key}-${c.lang}.webp`] ? `hero-${key}-${c.lang}.webp` : `hero-${key}-en.webp`);
-  const clipUrl = (key) => media[`sc-${key}-${c.lang}.mp4`] || media[`sc-${key}-en.mp4`];
-  const audienceCards = aud.cards.map((card, index) => {
-    const href = card.demo ? `${DEMO}?tour=1&amp;lang=${c.lang}` : url(card.route, c.lang);
-    const posterUrl = media[thumbName(card.media)];
-    const videoSrc = clipUrl(card.media);
-    const mediaHtml = videoSrc
-      ? `<video autoplay muted loop playsinline preload="metadata" poster="${posterUrl}" aria-label="${esc(card.title)}"><source src="${videoSrc}" type="video/mp4"></video>`
-      : shot(thumbName(card.media), card.title);
-    return `<article class="card audience-card audience-${index}">
-<div class="audience-media">${mediaHtml}</div>
-<div class="audience-body">
-<p class="audience-badge">${esc(card.badge)}</p>
-<h3>${esc(card.title)}</h3>
-<p class="audience-line">${esc(card.line)}</p>
-<a class="more audience-cta" href="${href}">${esc(card.cta)} →</a>
-</div>
-</article>`;
-  }).join("\n");
-  const engineTrack = h.engines.list.map(engineBadge).join(" ");
-  const stackTrack = ENTERPRISE_STACK.map((name) => `<span>${esc(name)}</span>`).join("");
-  const auto = aud.auto;
-  const autoBento = `<section id="automations" class="band auto-band"><div class="wrap">
-<div class="section-head center"><p class="eyebrow">${esc(auto.eyebrow)}</p><h2>${esc(auto.title)}</h2><p class="lead">${esc(auto.lead)}</p></div>
-<div class="grid three auto-grid">
-<article class="card auto-card">
-<div class="auto-visual auto-nodes">${auto.connectPills.map((p) => `<span>${esc(p)}</span>`).join("")}<b class="auto-hub">Noyau</b></div>
-<h3>${esc(auto.connectTitle)}</h3>
-<p class="audience-line">${esc(auto.connectLine)}</p>
-</article>
-<article class="card auto-card">
-<div class="auto-visual auto-timeline">${auto.scheduleRows.map(([time, task, state], i) => `<div class="auto-row"><time>${esc(time)}</time><span>${esc(task)}</span><em class="auto-st st-${i}">${esc(state)}</em></div>`).join("")}</div>
-<h3>${esc(auto.scheduleTitle)}</h3>
-<p class="audience-line">${esc(auto.scheduleLine)}</p>
-</article>
-<article class="card auto-card">
-<div class="auto-visual auto-ping"><div class="ping-card"><div class="ping-top"><i></i><strong>${esc(auto.pingApp)}</strong></div><p>${esc(auto.pingMsg)}</p><div class="ping-btns"><span class="ping-go">${esc(auto.pingApprove)}</span><span class="ping-edit">${esc(auto.pingEdit)}</span></div></div></div>
-<h3>${esc(auto.pingTitle)}</h3>
-<p class="audience-line">${esc(auto.pingLine)}</p>
-</article>
-</div>
-</div></section>`;
+  const promises = h.promises.items.map(([title, text], index) => `<article class="card promise"><span class="step-n" aria-hidden="true">${index + 1}</span><h3>${esc(title)}</h3><p>${esc(text)}</p></article>`).join("\n");
   const body = `<section class="hero home-hero"><div class="hero-grid" aria-hidden="true"></div>${tiles("hero-tiles")}<div class="wrap">
 ${hero(h.hero, `${get(h.hero.install)}${demo(h.hero.tour)}`)}
 <ul class="proof">${proof}</ul>
 ${heroShow(c)}
-<div class="marquee-wrap" aria-label="${esc(h.engines.label)}"><p class="marquee-label">${esc(h.engines.label)}</p><div class="marquee"><div class="marquee-track engines-track">${engineTrack}<span aria-hidden="true" class="marquee-dup">${engineTrack}</span></div></div></div>
+<p class="engines"><span>${esc(h.engines.label)}</span> ${h.engines.list.map(engineBadge).join(" ")}</p>
 <p class="phone-links">${esc(h.hero.phone)} ${pageLink("mobile", c, `${h.hero.phoneLink} →`)}</p>
 </div></section>
-<section class="stats-band"><div class="wrap">
-<ul class="stats">${h.stats.map(([n, label]) => `<li><b>${esc(n)}</b><span>${esc(label)}</span></li>`).join("")}</ul>
-<div class="stack-strip"><p>${esc(aud.stackLabel)}</p><div class="marquee"><div class="marquee-track stack-track">${stackTrack}<span aria-hidden="true" class="marquee-dup">${stackTrack}</span></div></div></div>
+<section class="stats-band"><div class="wrap"><ul class="stats">${h.stats.map(([n, label]) => `<li><b>${esc(n)}</b><span>${esc(label)}</span></li>`).join("")}</ul></div></section>
+<section id="promises"><div class="wrap">
+<div class="section-head center"><h2>${esc(h.promises.title)}</h2><p class="lead">${esc(h.promises.lead)}</p></div>
+<div class="grid four promises">${promises}</div>
 </div></section>
-<section id="audiences" class="audiences-band"><div class="wrap">
-<div class="section-head center"><p class="eyebrow">${esc(aud.eyebrow)}</p><h2>${esc(aud.title)}</h2><p class="lead">${esc(aud.lead)}</p></div>
-<div class="grid three audiences">${audienceCards}</div>
+<section id="why"><div class="wrap">
+<div class="section-head center"><h2>${esc(h.pains.title)}</h2><p class="lead">${esc(h.pains.lead)}</p></div>
+<div class="pains"><p class="pains-head" aria-hidden="true"><span>${esc(h.pains.without)}</span><span>${esc(h.pains.with)}</span></p><ul>
+${pains}
+</ul></div>
 </div></section>
-${autoBento}
+<section id="install" class="band"><div class="wrap">
+<div class="section-head center"><h2>${esc(h.steps.title)}</h2><p class="lead">${esc(h.steps.lead)}</p></div>
+<ol class="home-steps">${steps}</ol>
+<div class="home-install">${installBox(c)}</div>
+</div></section>
 <section id="features"><div class="wrap">
 <div class="section-head center"><h2>${esc(h.diff.title)}</h2><p class="lead">${esc(h.diff.lead)}</p></div>
 ${diff}
 </div></section>
-<section id="install" class="band"><div class="wrap">
-<div class="section-head center"><h2>${esc(h.steps.title)}</h2><p class="lead">${esc(h.steps.lead)}</p></div>
-<div class="home-install">${installBox(c)}</div>
-</div></section>
-<section id="compare"><div class="wrap">
+<section id="compare" class="band"><div class="wrap">
 <div class="section-head center"><h2>${esc(h.compare.title)}</h2><p class="lead">${esc(h.compare.lead)}</p></div>
 ${table(h.compare.rows.slice(0, HOME_ROWS))}
 ${extra.length ? `<details class="compare-more"><summary>${esc(h.compareAll.replace("{0}", extra.length))}</summary>${table(extra)}</details>` : ""}
 <p class="citable">${esc(SEO_COPY[c.lang].homeCitable)}</p>
-<div class="doc-links"><a class="doc-link" href="${url("features", c.lang)}">${esc(aud.allFeatures)} →</a><a class="doc-link" href="${url("compare", c.lang)}">${esc(SEO_COPY[c.lang].navCompare)} →</a>${Object.keys(COMPARISONS).map((key) => `<a class="doc-link" href="${url(`compare-${key}`, c.lang)}">${esc(SEO_COPY[c.lang].comparisons[key].eyebrow)}</a>`).join("")}${pageLink("doc-why-noyau", c, `${h.compare.more} →`, ' class="doc-link"')}</div>
+<div class="doc-links"><a class="doc-link" href="${url("compare", c.lang)}">${esc(SEO_COPY[c.lang].navCompare)} →</a>${Object.keys(COMPARISONS).map((key) => `<a class="doc-link" href="${url(`compare-${key}`, c.lang)}">${esc(SEO_COPY[c.lang].comparisons[key].eyebrow)}</a>`).join("")}${pageLink("doc-why-noyau", c, `${h.compare.more} →`, ' class="doc-link"')}</div>
+</div></section>
+<section><div class="wrap">
+<div class="section-head center"><h2>${esc(h.more.title)}</h2><p class="lead">${esc(h.more.lead)}</p></div>
+<div class="grid">${featureCards(c)}</div>
 </div></section>
 <section id="faq" class="band"><div class="wrap narrow">
 <h2>${esc(h.faq.title)}</h2>
@@ -870,83 +774,10 @@ function notFound() {
   return page({ c, key: null, title: `${c.notFound.title} · Noyau`, description: c.notFound.lead, body });
 }
 
-function pluginsPage(c) {
-  const p = PLUGINS_COPY[c.lang] || PLUGINS_COPY.en;
-  const pluginsRepo = "https://github.com/getnoyau/noyau-plugins";
-  const trustCards = p.trust.map(([title, desc]) => `<div class="card"><h3>${esc(title)}</h3><p>${esc(desc)}</p></div>`).join("\n");
-  const catCards = p.categories.map((item) => {
-    const href = item.url || (item.repo ? `${REPO}/${item.repo}` : pluginsRepo);
-    return `<a class="card link-card" href="${href}"><p class="tag">${esc(item.tag)}</p><h3>${esc(item.name)}</h3><p>${esc(item.desc)}</p><p class="note">${item.perms.map((perm) => `<code>${esc(perm)}</code>`).join(" · ")}</p><span class="go" aria-hidden="true">→</span></a>`;
-  }).join("\n");
-  const stepItems = p.steps.map(([title, desc], i) => `<li><span class="step-n">${i + 1}</span><h3>${esc(title)}</h3><p>${esc(desc)}</p></li>`).join("\n");
-  const body = `
-<section class="hero"><div class="wrap">
-<p class="eyebrow">${esc(p.eyebrow)}</p>
-<h1>${esc(p.h1)}</h1>
-<p class="lead">${esc(p.lead)}</p>
-<div class="actions"><a class="btn primary" href="#publish">${esc(p.ctaPrimary)}</a><a class="btn" href="${pluginsRepo}">${esc(p.ctaSecondary)}</a></div>
-</div></section>
-<section><div class="wrap">
-<h2>${esc(p.trustTitle)}</h2>
-<div class="grid two">${trustCards}</div>
-</div></section>
-<section><div class="wrap">
-<h2>${esc(p.catalogTitle)}</h2>
-<p class="lead">${esc(p.catalogLead)}</p>
-<div class="grid three">${catCards}</div>
-</div></section>
-<section id="publish"><div class="wrap">
-<h2>${esc(p.buildTitle)}</h2>
-<p class="lead">${esc(p.buildLead)}</p>
-<ol class="home-steps">${stepItems}</ol>
-<div class="home-install"><div class="install-box"><div class="cmd"><code>${esc(p.cmd)}</code><button type="button" class="btn primary copy" data-copy="${esc(p.cmd)}" data-copied="${esc(c.common.copied)}">${esc(c.common.copy)}</button></div></div></div>
-</div></section>`;
-  return page({ c, key: "plugins", title: p.title, description: p.description, body, schema: { breadcrumbs: [["Noyau", `${SITE}${url("home", c.lang)}`], [p.nav, `${SITE}${url("plugins", c.lang)}`]] } });
-}
-
-function contactPage(c) {
-  const ct = CONTACT_COPY[c.lang] || CONTACT_COPY.en;
-  const f = ct.form;
-  const whyItems = ct.why.map(([title, desc]) => `<li><strong>${esc(title)}</strong><p>${esc(desc)}</p></li>`).join("\n");
-  const topicOpts = f.topics.map(([val, label]) => `<option value="${esc(val)}">${esc(label)}</option>`).join("");
-  const sizeOpts = f.teamSizes.map((size) => `<option value="${esc(size)}">${esc(size)}</option>`).join("");
-  const body = `
-<section class="hero contact-hero"><div class="wrap">
-<p class="eyebrow">${esc(ct.eyebrow)}</p>
-<h1>${esc(ct.h1)}</h1>
-<p class="lead">${esc(ct.lead)}</p>
-</div></section>
-<section class="contact-band"><div class="wrap contact-grid">
-<div class="contact-why">
-<h2>${esc(ct.whyTitle)}</h2>
-<ul>${whyItems}</ul>
-</div>
-<form class="card contact-form" id="contact-form" data-sending="${esc(f.sending)}" data-submit="${esc(f.submit)}" data-success="${esc(f.success)}" novalidate>
-<label class="cf-field"><span>${esc(f.topic)}</span><select name="topic">${topicOpts}</select></label>
-<div class="cf-row">
-<label class="cf-field"><span>${esc(f.name)} *</span><input name="name" required autocomplete="name"></label>
-<label class="cf-field"><span>${esc(f.email)} *</span><input name="email" type="email" required autocomplete="email"></label>
-</div>
-<div class="cf-row">
-<label class="cf-field"><span>${esc(f.company)}</span><input name="company" autocomplete="organization"></label>
-<label class="cf-field"><span>${esc(f.teamSize)}</span><select name="teamSize"><option value="">—</option>${sizeOpts}</select></label>
-</div>
-<label class="cf-field"><span>${esc(f.message)}</span><textarea name="message" rows="5" placeholder="${esc(f.placeholder)}"></textarea></label>
-<input name="website" class="cf-hp" tabindex="-1" autocomplete="off" aria-hidden="true">
-<div id="turnstile-slot" class="cf-turnstile"></div>
-<p class="cf-status" role="status" aria-live="polite"></p>
-<button type="submit" class="btn primary">${esc(f.submit)}</button>
-</form>
-</div></section>`;
-  return page({ c, key: "contact", title: ct.title, description: ct.description, body, schema: { breadcrumbs: [["Noyau", `${SITE}${url("home", c.lang)}`], [ct.eyebrow, `${SITE}${url("contact", c.lang)}`]] } });
-}
-
 for (const lang of LANGS) {
   const c = COPY[lang];
   write(`${url("home", lang)}index.html`, home(c));
-  write(`${url("contact", lang)}index.html`, contactPage(c));
   write(`${url("features", lang)}index.html`, featuresIndex(c));
-  write(`${url("plugins", lang)}index.html`, pluginsPage(c));
   for (const key of Object.keys(FEATURES)) write(`${url(`feature-${key}`, lang)}index.html`, featurePage(c, key));
   write(`${url("personal", lang)}index.html`, personal(c));
   write(`${url("pricing", lang)}index.html`, pricing(c));

@@ -1,6 +1,6 @@
 # Trademark policy
 
-The code of Noyau is free software under the [AGPL-3.0](../../LICENSE). The **name "Noyau"** and the **Noyau logo** (the core with two orbits, files in `apps/web/public/icon.svg` and `docs/brand/`) are not covered by that license. They identify the official project and are reserved by its maintainer.
+The code of Noyau is free software under the [AGPL-3.0](LICENSE). The **name "Noyau"** and the **Noyau logo** (the core with two orbits, files in `apps/web/public/icon.svg` and `docs/brand/`) are not covered by that license. They identify the official project and are reserved by its maintainer.
 
 The goal is simple: anyone who sees the name Noyau must be able to trust that it is the official software, or clearly told that it is not.
 
@@ -9,7 +9,7 @@ The goal is simple: anyone who sees the name Noyau must be able to trust that it
 - Saying that your product works with, connects to or is built on Noyau ("compatible with Noyau", "a plugin for Noyau", "based on Noyau").
 - Writing about Noyau, in articles, talks, tutorials, videos and reviews, with the name and the unmodified logo.
 - Distributing unmodified official releases under their original name.
-- Using the name "Noyau" in plain text to preserve the author attribution ("Includes software by the Noyau authors.") and to describe the origin of a modified version ("Modified version of Noyau by [name]"), as permitted and required by [NOTICE](../../NOTICE).
+- Showing the attribution "Powered by Noyau" in a fork or a deployment, as the license requires ([NOTICE](NOTICE)).
 - Using the name in the name of a plugin or integration, as long as it reads as a third-party add-on ("Acme connector for Noyau"), not as the official product.
 
 ## Not allowed without written permission

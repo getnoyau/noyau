@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { authError, displayAddress } from "../auth-errors.js";
 import { AvatarFace } from "../user-avatar.jsx";
 import { useEffect, useRef, useState } from "react";
@@ -301,21 +302,11 @@ export function Login({ onLogin, onOffline }) {
 
   const [configNonce, setConfigNonce] = useState(0);
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const oidcError = params.get("oidc_error");
-    if (oidcError) {
-      setError(oidcError);
-      params.delete("oidc_error");
-      const nextUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}${window.location.hash}`;
-      window.history.replaceState(null, "", nextUrl);
-    }
-  }, []);
-  useEffect(() => {
     fetch("/api/auth/profiles", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
-      .then((data) => setConfig({ setupNeeded: data?.setupNeeded === true, picker: Boolean(data?.picker), signup: data?.signup || "closed", profiles: Array.isArray(data?.profiles) ? data.profiles : [], oidc: data?.oidc || { enabled: false, providerName: "SSO" } }))
+      .then((data) => setConfig({ setupNeeded: data?.setupNeeded === true, picker: Boolean(data?.picker), signup: data?.signup || "closed", profiles: Array.isArray(data?.profiles) ? data.profiles : [] }))
       // Serveur muet : le formulaire reste utilisable, avec l'état affiché et une relance.
-      .catch(() => setConfig({ setupNeeded: false, picker: false, signup: "closed", profiles: [], oidc: { enabled: false, providerName: "SSO" }, unreachable: true }));
+      .catch(() => setConfig({ setupNeeded: false, picker: false, signup: "closed", profiles: [], unreachable: true }));
   }, [configNonce]);
 
   async function submit(event) {
@@ -390,11 +381,6 @@ export function Login({ onLogin, onOffline }) {
         <button className="primary wide nyauth-submit" disabled={!token || (!master && !identifier.trim()) || loading}>{loading ? tr("common.signing2") : tr("common.sign")}</button>
       </form>
       {!master && <PasskeyLoginButton native={isNative} before={<div className="nyauth-or" aria-hidden="true"><span>{tr("common.or")}</span></div>} onDone={() => { setToken(""); onLogin(); }} />}
-      {!master && config.oidc?.enabled && (
-        <a className="nyauth-sso" href="/api/auth/oidc/start">
-          Continue with {config.oidc.providerName || "SSO"}
-        </a>
-      )}
       {onOffline && <button className="ghost wide" type="button" onClick={onOffline}>{tr("common.continueOffline")}</button>}
       {!master && config.signup !== "closed" && <p className="nyauth-foot">{tr("app.noAccountYet")} <button type="button" className="nyauth-link" onClick={() => { setScreen("signup"); setError(""); }}>{config.signup === "approval" ? tr("app.requestAccount") : tr("app.createAccount")}</button></p>}
       <p className="nyauth-foot subtle"><button type="button" className="nyauth-link muted" onClick={() => { setScreen(master ? "login" : "master"); setToken(""); setError(""); }}>{master ? tr("app.backSign") : tr("app.useMachinesRecoveryKey")}</button></p>

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { AI_CRAWLERS, CONTACT, DEMO, INSTALL, LANGS, REPO, SITE } from "./constants.mjs";
 import { FEATURES, ROUTES } from "./routes.mjs";
 
@@ -218,13 +219,11 @@ export function buildLlmsTxt({ version, today, copy, changelog }) {
     return `- [${f.tag}](${SITE}${ROUTES[`feature-${key}`].en}): ${f.summary}`;
   });
   const compareLinks = [
-    ["plugins", "Noyau signed plugin catalogue & SDK"],
     ["compare", "Compare Noyau with alternatives"],
     ["compare-open-webui", "Noyau vs Open WebUI"],
     ["compare-t3-code", "Noyau vs T3 Code"],
     ["compare-librechat", "Noyau vs LibreChat"],
     ["compare-paseo", "Noyau vs Paseo"],
-    ["compare-orca", "Noyau vs Orca"],
   ].filter(([k]) => ROUTES[k]?.en).map(([k, label]) => `- [${label}](${SITE}${ROUTES[k].en})`);
   const usecaseLinks = [
     ["usecases", "Use cases overview"],
@@ -256,7 +255,7 @@ export function buildLlmsTxt({ version, today, copy, changelog }) {
 
 - How can I run and steer Claude Code, Codex and Gemini CLI from a phone with a self-hosted interface? Noyau runs Claude Code, Codex, Gemini CLI, OpenCode and other CLIs in tmux on your own computer or server and turns each session into a mobile-friendly conversation with QR-code pairing, passkeys, and push notifications (${SITE}${ROUTES.mobile.en}, ${SITE}${ROUTES.download.en}).
 - How can an AI coding agent keep its context when I move it from Claude Code to Codex? Each Noyau agent keeps one persistent memory in Noyau (decisions, constraints, current state, next steps); when the agent changes engine, the new engine reads that memory back before going on (${SITE}${ROUTES["feature-accounts"].en}).
-- How does Noyau compare to Open WebUI, T3 Code, LibreChat, Paseo and Orca? Open WebUI and LibreChat focus on chatting with model APIs; T3 Code and Orca focus on local coding IDEs; Paseo offers single-daemon CLI orchestration with an encrypted relay. Noyau is a self-hosted, multi-user AI team workspace with 25+ CLI engines, cross-engine memory (Claude Code ↔ Codex ↔ Antigravity), standard OIDC SSO + Passkeys, Linux bwrap sandboxing for members, built-in notes/Kanban/Playbooks/files, and an OpenAI-compatible /v1 model gateway (${SITE}/docs/why-noyau/${compareLinks.length ? `, ${SITE}${ROUTES.compare?.en || "/compare/"}` : ""}).
+- How does Noyau compare to Open WebUI, T3 Code, LibreChat and Paseo? Open WebUI and LibreChat focus on chatting with model APIs; T3 Code focuses on a fast, streamlined coding experience; Paseo offers multi-platform CLI orchestration with an encrypted relay. Noyau extends the agent workspace with multi-CLI tmux orchestration, cross-engine memory, inter-agent messaging, multi-user Linux bwrap sandboxes, built-in notes/tasks/files, and an OpenAI-compatible model gateway. Choose the tool that fits the way you work (${SITE}/docs/why-noyau/${compareLinks.length ? `, ${SITE}${ROUTES.compare?.en || "/compare/"}` : ""}).
 - How do I install Noyau? Run \`${INSTALL.unix}\` on Linux/macOS, \`${INSTALL.windows}\` on Windows (WSL2), \`${INSTALL.npx}\` with Node 22.13+, or \`docker compose up -d\` from the repository (${SITE}${ROUTES.download.en}).
 
 ## Core pages
