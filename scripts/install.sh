@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# Installe Noyau sur Linux, macOS ou WSL2 : dépendances (Node 22.13+, git, tmux, openssl), application dans ~/.noyau,
-# moteurs d'agents (proposés), service (systemd --user ou LaunchAgent), commande `noyau`, puis ouvre le premier lancement.
+# Installs Noyau on Linux, macOS or WSL2: dependencies (Node 22.13+, git, tmux, openssl), app in ~/.noyau,
+# agent engines (offered), service (systemd --user or LaunchAgent), `noyau` command, then opens the first launch.
 #   curl -fsSL https://raw.githubusercontent.com/getnoyau/noyau/main/scripts/install.sh | sh
-#   bash scripts/install.sh --dry-run        # affiche ce qui serait fait, sans rien modifier
-# Installe la dernière release dont l'étiquette est signée par la clé de release ci-dessous (vérifiée avant toute exécution).
-# Script vérifiable avant de le lancer : install.sh.sig et install.sh.sha256 à côté, voir release-keys/README.md.
-# Lancé par sh (dash) : relance avec bash, en retéléchargeant le script si on le lit depuis un tube.
+#   bash scripts/install.sh --dry-run        # shows what would be done, changes nothing
+# Installs the latest release whose tag is signed by the release key below (checked before anything runs).
+# The script can be checked before running it: install.sh.sig and install.sh.sha256 next to it, see release-keys/README.md.
+# Run by sh (dash): runs again with bash, downloading the script again when it is read from a pipe.
 if [ -z "${BASH_VERSION:-}" ]; then
-  command -v bash >/dev/null 2>&1 || { echo "Erreur : bash est requis (apt install bash, apk add bash)." >&2; exit 1; }
+  command -v bash >/dev/null 2>&1 || { echo "Error: bash is required (apt install bash, apk add bash)." >&2; exit 1; }
   if [ -f "$0" ] && [ "$(basename "$0")" = install.sh ]; then exec bash "$0" "$@"; fi
   curl -fsSL "${NOYAU_INSTALL_URL:-https://raw.githubusercontent.com/getnoyau/noyau/${NOYAU_REF:-main}/scripts/install.sh}" | bash -s -- "$@"
   status=$?
@@ -45,23 +45,23 @@ EXIT_WSL_RESTART=10
 
 usage() {
   cat <<EOF
-Usage : install.sh [options]
-  --dry-run          Affiche les étapes sans rien installer
-  --prefix <dir>     Dossier d'installation (défaut : ~/.noyau)
-  --port <n>         Port du serveur, HTTP et HTTPS (défaut : 4242)
-  --https-port <n>   Port HTTPS dédié pour VPN et téléphone (défaut : 4243)
-  --host <adresse>   Adresse d'écoute : 127.0.0.1 cette machine seule (défaut), 0.0.0.0 réseau local
-  --behind-proxy     Derrière un reverse proxy (Caddy, Nginx) : HTTP seul, en-têtes X-Forwarded-*
-  --public-url <url> URL publique (ex. https://noyau.example.com), avec --behind-proxy
-  --advanced         Pose les questions réseau (ports, adresse, proxy)
-  --repo <url>       Dépôt git à cloner
-  --ref <branche>    Branche ou tag, sans vérification de signature (défaut : dernière release signée)
-  --source <dir>     Copie locale du dépôt à installer au lieu de cloner
-  --no-service       Ne pas installer le service
-  --no-open          Ne pas ouvrir le navigateur
-  --engines <liste>  Moteurs à installer : claude,codex (défaut : demande si terminal interactif)
-  --no-engines       Ne proposer aucun moteur
-  --agent-user       Linux : agents sous un utilisateur Unix séparé, sans accès aux données de Noyau (sudo)
+Usage: install.sh [options]
+  --dry-run          Show the steps without installing anything
+  --prefix <dir>     Install folder (default: ~/.noyau)
+  --port <n>         Server port, HTTP and HTTPS (default: 4242)
+  --https-port <n>   Dedicated HTTPS port for VPN and phone (default: 4243)
+  --host <address>   Listen address: 127.0.0.1 this machine only (default), 0.0.0.0 local network
+  --behind-proxy     Behind a reverse proxy (Caddy, Nginx): plain HTTP, X-Forwarded-* headers
+  --public-url <url> Public URL (e.g. https://noyau.example.com), with --behind-proxy
+  --advanced         Ask the network questions (ports, address, proxy)
+  --repo <url>       Git repository to clone
+  --ref <branch>     Branch or tag, without signature check (default: latest signed release)
+  --source <dir>     Local copy of the repository to install instead of cloning
+  --no-service       Do not install the service
+  --no-open          Do not open the browser
+  --engines <list>   Engines to install: claude,codex (default: ask in an interactive terminal)
+  --no-engines       Offer no engine
+  --agent-user       Linux: agents under a separate Unix user, with no access to Noyau's data (sudo)
 EOF
 }
 
@@ -84,7 +84,7 @@ while [ $# -gt 0 ]; do
     --no-engines) ENGINES=none ;;
     --agent-user) AGENT_USER=1 ;;
     -h|--help) usage; exit 0 ;;
-    *) echo "Option inconnue : $1" >&2; usage >&2; exit 2 ;;
+    *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
   esac
   shift
 done
@@ -94,8 +94,8 @@ DATA="$INSTALL_PREFIX/data"
 BIN_DIR="$HOME/.local/bin"
 
 say() { printf '\033[1m==> %s\033[0m\n' "$*"; }
-warn() { printf 'Attention : %s\n' "$*" >&2; }
-die() { printf 'Erreur : %s\n' "$*" >&2; exit 1; }
+warn() { printf 'Warning: %s\n' "$*" >&2; }
+die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 run() {
   if [ "$DRY_RUN" = 1 ]; then printf '+ %s\n' "$*"; else "$@"; fi
 }
@@ -104,7 +104,7 @@ has() { command -v "$1" >/dev/null 2>&1; }
 OS="$(uname -s)"
 case "$OS" in
   Linux|Darwin) ;;
-  *) die "système non pris en charge ($OS). Sous Windows, lance scripts/install.ps1 (WSL2)." ;;
+  *) die "unsupported system ($OS). On Windows, run scripts/install.ps1 (WSL2)." ;;
 esac
 WSL=0
 if [ "$OS" = Linux ] && { [ -n "${WSL_DISTRO_NAME:-}" ] || grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null; }; then WSL=1; fi
@@ -124,7 +124,7 @@ elif has pacman; then PM=pacman
 elif has zypper; then PM=zypper
 fi
 
-say "Système : $OS$([ "$WSL" = 1 ] && echo ' (WSL2)'), gestionnaire de paquets : ${PM:-aucun}$([ "$DRY_RUN" = 1 ] && echo ', simulation')"
+say "System: $OS$([ "$WSL" = 1 ] && echo ' (WSL2)'), package manager: ${PM:-none}$([ "$DRY_RUN" = 1 ] && echo ', dry run')"
 
 install_packages() {
   [ $# -eq 0 ] && return 0
@@ -133,11 +133,11 @@ install_packages() {
     local cmd
     case "$PM" in
       apt) cmd="apt-get install -y $*" ;; dnf) cmd="dnf install -y $*" ;; pacman) cmd="pacman -S --needed $*" ;;
-      zypper) cmd="zypper install $*" ;; *) cmd="(gestionnaire de paquets) $*" ;;
+      zypper) cmd="zypper install $*" ;; *) cmd="(package manager) $*" ;;
     esac
-    die "il manque $* et ce compte n'a pas sudo pour les installer.
-  Demande à un administrateur de lancer : $cmd
-  (ou de donner sudo à $USER), puis relance la même commande. Rien n'a été installé."
+    die "$* missing and this account has no sudo to install them.
+  Ask an administrator to run: $cmd
+  (or to give sudo to $USER), then run the same command again. Nothing was installed."
   fi
   case "$PM" in
     brew) require_brew "$@"; run brew install "$@" ;;
@@ -146,7 +146,7 @@ install_packages() {
     # -Syu : base de paquets vide sur un système neuf ; Arch proscrit -Sy seul (mise à jour partielle).
     pacman) run $SUDO pacman -Syu --needed --noconfirm "$@" ;;
     zypper) run $SUDO zypper --non-interactive install "$@" ;;
-    *) die "installe à la main : $* (aucun gestionnaire de paquets reconnu)" ;;
+    *) die "install by hand: $* (no known package manager)" ;;
   esac
 }
 
@@ -179,24 +179,24 @@ require_brew() {
   has brew && return 0
   # Installed but missing from this shell's PATH (fresh Terminal profile): use it as is.
   load_brew && return 0
-  if [ "$DRY_RUN" = 1 ]; then warn "Homebrew absent (https://brew.sh) : il serait proposé pour installer $*."; return 0; fi
+  if [ "$DRY_RUN" = 1 ]; then warn "Homebrew missing (https://brew.sh): it would be offered to install $*."; return 0; fi
   # A plain Mac has no Homebrew: offer its official installer (it asks for the session password) instead of stopping.
   if [ -r /dev/tty ] && [ -w /dev/tty ]; then
     local answer
-    printf 'Homebrew (https://brew.sh) est nécessaire pour installer %s. L’installer maintenant ? Ton mot de passe de session sera demandé. [O/n] ' "$*" > /dev/tty
+    printf 'Homebrew (https://brew.sh) is needed to install %s. Install it now? Your login password will be asked. [Y/n] ' "$*" > /dev/tty
     read -r answer < /dev/tty || answer=n
     case "$answer" in
       ""|o|O|oui|y|Y|yes)
         /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" < /dev/tty \
-          || die "l'installation de Homebrew a échoué. Installe-le depuis https://brew.sh puis relance la même commande."
-        load_brew || die "Homebrew installé mais introuvable : ouvre un nouveau Terminal puis relance la même commande."
+          || die "Homebrew installation failed. Install it from https://brew.sh, then run the same command again."
+        load_brew || die "Homebrew is installed but not found: open a new Terminal, then run the same command again."
         return 0 ;;
     esac
   fi
-  die "Homebrew est requis pour installer $* : https://brew.sh, puis relance ce script (ou installe-les autrement). Rien n'a été installé."
+  die "Homebrew is required to install $*: https://brew.sh, then run this script again (or install them another way). Nothing was installed."
 }
 if [ "$OS" = Darwin ] && ! xcode-select -p >/dev/null 2>&1; then
-  warn "outils en ligne de commande Xcode absents : « xcode-select --install » si la compilation échoue."
+  warn "Xcode command line tools missing: run \"xcode-select --install\" if a build fails."
 fi
 
 missing=()
@@ -209,10 +209,10 @@ has openssl || need openssl
 has ssh-keygen || need ssh-keygen
 if [ "$OS" = Linux ] && ! has make; then need build; fi
 if [ ${#missing[@]} -gt 0 ]; then
-  say "Installation de : ${missing[*]}"
+  say "Installing: ${missing[*]}"
   install_packages "${missing[@]}"
 else
-  say "git, tmux, curl, openssl et ssh-keygen présents"
+  say "git, tmux, curl, openssl and ssh-keygen found"
 fi
 
 sha256_of() { if has sha256sum; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
@@ -220,8 +220,8 @@ sha256_of() { if has sha256sum; then sha256sum "$1" | cut -d' ' -f1; else shasum
 run_checked_script() {
   if [ "$DRY_RUN" = 1 ]; then printf '+ curl %s (SHA-256 %s) | bash\n' "$1" "$2"; return 0; fi
   local file; file="$(mktemp)"
-  curl -fsSL "$1" -o "$file" || { rm -f "$file"; die "téléchargement impossible : $1"; }
-  if [ "$(sha256_of "$file")" != "$2" ]; then rm -f "$file"; die "empreinte inattendue pour $1 : installation arrêtée."; fi
+  curl -fsSL "$1" -o "$file" || { rm -f "$file"; die "download failed: $1"; }
+  if [ "$(sha256_of "$file")" != "$2" ]; then rm -f "$file"; die "unexpected checksum for $1: installation stopped."; fi
   bash "$file"; local status=$?
   rm -f "$file"
   return $status
@@ -232,9 +232,9 @@ node_ok() { node -e 'const [a, b] = process.versions.node.split(".").map(Number)
 load_nvm() { export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"; [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh" || true; }
 if ! has node || ! node_ok; then load_nvm; fi
 if has node && node_ok; then
-  say "Node $(node -v) présent"
+  say "Node $(node -v) found"
 else
-  say "Installation de Node $NODE_MIN_VERSION+$(has node && echo " (Node $(node -v) trop ancien)")"
+  say "Installing Node $NODE_MIN_VERSION+$(has node && echo " (Node $(node -v) is too old)")"
   if [ "$OS" = Darwin ] && { has brew || load_brew; }; then
     if brew list node >/dev/null 2>&1; then run brew upgrade node; else run brew install node; fi
   else
@@ -243,7 +243,7 @@ else
     if [ "$DRY_RUN" = 0 ]; then load_nvm; fi
     run nvm install 22
   fi
-  if [ "$DRY_RUN" = 0 ] && ! node_ok; then die "Node $NODE_MIN_VERSION+ introuvable après installation."; fi
+  if [ "$DRY_RUN" = 0 ] && ! node_ok; then die "Node $NODE_MIN_VERSION+ not found after installation."; fi
 fi
 NODE_BIN="$(command -v node || echo node)"
 
@@ -253,7 +253,7 @@ latest_release() {
 }
 # Signature SSH de l'étiquette contre la clé de release écrite dans ce script, avant tout npm ci (qui exécute du code).
 verify_release_tag() {
-  if [ "$DRY_RUN" = 1 ]; then printf '+ git verify-tag %s (clé noyau-release)\n' "$REF"; return 0; fi
+  if [ "$DRY_RUN" = 1 ]; then printf '+ git verify-tag %s (noyau-release key)\n' "$REF"; return 0; fi
   has ssh-keygen || return 2
   local signers status=0; signers="$(mktemp)"
   printf '%s\n' "$RELEASE_SIGNER" > "$signers"
@@ -262,8 +262,8 @@ verify_release_tag() {
   return $status
 }
 release_refused() {
-  if [ "$1" = 2 ]; then die "ssh-keygen (OpenSSH 8.2 ou plus) est requis pour vérifier la signature de $REF. Installe openssh-client puis relance."; fi
-  die "l'étiquette $REF n'est pas signée par la clé de release de Noyau : installation arrêtée, rien n'a été exécuté."
+  if [ "$1" = 2 ]; then die "ssh-keygen (OpenSSH 8.2 or later) is required to check the signature of $REF. Install openssh-client, then run again."; fi
+  die "tag $REF is not signed by the Noyau release key: installation stopped, nothing was run."
 }
 
 SIGNED=0
@@ -272,13 +272,13 @@ if [ -z "$SOURCE" ] && [ -z "$REF" ]; then
   else
     REF="$(latest_release || true)"
     if [ -n "$REF" ]; then SIGNED=1
-    else REF=main; warn "aucune release publiée sur $REPO : installation de la branche main, sans vérification de signature."; fi
+    else REF=main; warn "no release published on $REPO: installing the main branch, without signature check."; fi
   fi
 fi
 REF="${REF:-main}"
-[ -z "$SOURCE" ] && [ "$SIGNED" = 0 ] && [ "$REF" != main ] && warn "$REF choisie avec --ref : signature non vérifiée."
+[ -z "$SOURCE" ] && [ "$SIGNED" = 0 ] && [ "$REF" != main ] && warn "$REF chosen with --ref: signature not checked."
 
-say "Application dans $APP$([ -z "$SOURCE" ] && echo " ($REF$([ "$SIGNED" = 1 ] && echo ', signature exigée'))")"
+say "App in $APP$([ -z "$SOURCE" ] && echo " ($REF$([ "$SIGNED" = 1 ] && echo ', signature required'))")"
 run mkdir -p "$INSTALL_PREFIX" "$DATA"
 if [ -n "$SOURCE" ]; then
   if [ -d "$APP/.git" ]; then run git -C "$APP" pull --ff-only "$SOURCE" HEAD
@@ -298,22 +298,22 @@ else
   run git clone --depth 1 --branch "$REF" "$REPO" "$APP"
 fi
 
-say "Dépendances et interface"
+say "Dependencies and interface"
 # --include=dev : vite construit l'interface, même si NODE_ENV=production est défini.
 # Up to three tries: on a lossy link npm gives up on a reset connection, and a retry restarts from its cache.
 npm_ci() { run env NOYAU_SKIP_PREPARE=1 npm --prefix "$APP" ci --include=dev --no-audit --no-fund --fetch-retries=5; }
-npm_ci || { say "Réseau instable, nouvel essai"; sleep 5; npm_ci; } || { sleep 15; npm_ci; }
+npm_ci || { say "Unstable network, trying again"; sleep 5; npm_ci; } || { sleep 15; npm_ci; }
 run npm --prefix "$APP" run build
 
-say "Commande noyau dans $BIN_DIR"
+say "noyau command in $BIN_DIR"
 run mkdir -p "$BIN_DIR"
 # Lanceur plutôt qu'un lien : Node installé par nvm n'est dans le PATH que des shells bash interactifs (pas zsh, fish, cron, scripts).
-if [ "$DRY_RUN" = 1 ]; then printf '+ lanceur %s -> %s\n' "$BIN_DIR/noyau" "$APP/apps/server/bin/noyau.mjs"
+if [ "$DRY_RUN" = 1 ]; then printf '+ launcher %s -> %s\n' "$BIN_DIR/noyau" "$APP/apps/server/bin/noyau.mjs"
 else
   rm -f "$BIN_DIR/noyau"
   cat > "$BIN_DIR/noyau" <<LAUNCHER
 #!/bin/sh
-# noyau: lanceur de l'installeur
+# noyau: installer launcher
 NODE="$NODE_BIN"; [ -x "\$NODE" ] || NODE=node
 exec "\$NODE" "$APP/apps/server/bin/noyau.mjs" "\$@"
 LAUNCHER
@@ -325,7 +325,7 @@ case ":$PATH:" in
     RC="$HOME/.$(basename "${SHELL:-bash}")rc"
     if [ "$DRY_RUN" = 0 ] && ! grep -qs '# noyau: PATH' "$RC"; then
       printf '\nexport PATH="$HOME/.local/bin:$PATH" # noyau: PATH\n' >> "$RC"
-      say "PATH complété dans $RC (nouveau terminal, ou « source $RC »)"
+      say "PATH added to $RC (open a new terminal, or run: source $RC)"
     fi
     export PATH="$BIN_DIR:$PATH"
     PATH_ADDED=1
@@ -339,16 +339,16 @@ install_engine() {
     claude) run bash -c "curl -fsSL https://claude.ai/install.sh | bash" ;;
     # --prefix ~/.local : sans sudo, même quand Node vient de la distribution.
     codex) run npm install -g --prefix "$HOME/.local" --no-audit --no-fund @openai/codex ;;
-    *) warn "moteur inconnu : $1 (claude, codex)" ;;
+    *) warn "unknown engine: $1 (claude, codex)" ;;
   esac
 }
 present=""
 for bin in claude codex agy; do engine_installed "$bin" && present="$present $bin"; done
-if [ -n "$present" ]; then say "Moteurs déjà présents :$present"; fi
+if [ -n "$present" ]; then say "Engines already installed:$present"; fi
 if [ "$ENGINES" = ask ]; then
   ENGINES=none
   if [ -z "$present" ] && [ -r /dev/tty ] && [ "$DRY_RUN" = 0 ] && (exec </dev/tty) 2>/dev/null; then
-    printf '\nAucun moteur d'"'"'agent trouvé. Lequel installer ?\n  1) Claude Code (abonnement Claude)\n  2) Codex (abonnement ChatGPT)\n  3) les deux\n  4) aucun pour l'"'"'instant\nChoix [1] : '
+    printf '\nNo agent engine found. Which one should be installed?\n  1) Claude Code (Claude subscription)\n  2) Codex (ChatGPT subscription)\n  3) both\n  4) none for now\nChoice [1]: '
     read -r choice </dev/tty || choice=4
     case "${choice:-1}" in 1) ENGINES=claude ;; 2) ENGINES=codex ;; 3) ENGINES=claude,codex ;; *) ENGINES=none ;; esac
   fi
@@ -356,17 +356,17 @@ fi
 if [ "$ENGINES" != none ]; then
   for engine in ${ENGINES//,/ }; do
     if engine_installed "$engine"; then continue; fi
-    say "Installation du moteur $engine"
-    install_engine "$engine" || warn "installation de $engine échouée : réessaie depuis Mise en route → Moteurs."
+    say "Installing the $engine engine"
+    install_engine "$engine" || warn "$engine installation failed: try again from Getting started → Engines."
   done
 fi
 
 # Réglages réseau : questions en mode avancé, ports déjà pris détectés, écrits dans <data>/server.json.
 noyau_cli() { "$NODE_BIN" "$APP/apps/server/bin/noyau.mjs" "$@" --data "$DATA"; }
 tty_ok() { [ -r /dev/tty ] && (exec </dev/tty) 2>/dev/null; }
-ask() { # ask <question> <défaut> -> réponse
+ask() { # ask <question> <default> -> answer
   local answer
-  printf '%s [%s] : ' "$1" "$2" >/dev/tty
+  printf '%s [%s]: ' "$1" "$2" >/dev/tty
   read -r answer </dev/tty || answer=""
   printf '%s' "${answer:-$2}"
 }
@@ -381,16 +381,16 @@ if [ "$DRY_RUN" = 0 ]; then
   [ -n "$HOST_ADDR" ] || HOST_ADDR="$(noyau_cli config get host)"
   [ -n "$BEHIND_PROXY" ] || BEHIND_PROXY="$(noyau_cli config get behind-proxy)"
   if [ "$ADVANCED" = 1 ] && tty_ok; then
-    printf '\nRéglages réseau (Entrée garde la valeur proposée) :\n' >/dev/tty
-    PORT="$(ask "Port de Noyau (HTTP et HTTPS)" "$PORT")"
-    case "$(ask "Derrière un reverse proxy (Caddy, Nginx) ? o/n" "$([ "$BEHIND_PROXY" = true ] && echo o || echo n)")" in o*|O*|y*|Y*) BEHIND_PROXY=true ;; *) BEHIND_PROXY=false ;; esac
+    printf '\nNetwork settings (Enter keeps the suggested value):\n' >/dev/tty
+    PORT="$(ask "Noyau port (HTTP and HTTPS)" "$PORT")"
+    case "$(ask "Behind a reverse proxy (Caddy, Nginx)? y/n" "$([ "$BEHIND_PROXY" = true ] && echo y || echo n)")" in o*|O*|y*|Y*) BEHIND_PROXY=true ;; *) BEHIND_PROXY=false ;; esac
     if [ "$BEHIND_PROXY" = true ]; then
       [ "$HOST_ADDR" != 0.0.0.0 ] || HOST_ADDR=127.0.0.1
-      HOST_ADDR="$(ask "Adresse d'écoute (127.0.0.1 : seul le proxy y accède)" "$HOST_ADDR")"
-      PUBLIC_URL="$(ask "URL publique (ex. https://noyau.example.com)" "${PUBLIC_URL:-$(noyau_cli config get public-url | sed 's/(vide)//')}")"
+      HOST_ADDR="$(ask "Listen address (127.0.0.1: only the proxy reaches it)" "$HOST_ADDR")"
+      PUBLIC_URL="$(ask "Public URL (e.g. https://noyau.example.com)" "${PUBLIC_URL:-$(noyau_cli config get public-url | sed 's/(vide)//;s/(empty)//')}")"
     else
-      HTTPS_PORT="$(ask "Port HTTPS dédié (VPN, téléphone)" "$HTTPS_PORT")"
-      HOST_ADDR="$(ask "Adresse d'écoute (127.0.0.1 : cette machine seule ; 0.0.0.0 : réseau local, téléphone, VPN)" "$HOST_ADDR")"
+      HTTPS_PORT="$(ask "Dedicated HTTPS port (VPN, phone)" "$HTTPS_PORT")"
+      HOST_ADDR="$(ask "Listen address (127.0.0.1: this machine only; 0.0.0.0: local network, phone, VPN)" "$HOST_ADDR")"
     fi
   fi
   # Un port pris par un autre programme ferait échouer le démarrage : on propose le suivant libre.
@@ -400,16 +400,16 @@ if [ "$DRY_RUN" = 0 ]; then
     if port_used "$value" && ! port_is_noyau "$PORT"; then
       other="$([ "$which" = PORT ] && echo "$HTTPS_PORT" || echo "$PORT")"
       proposal="$(free_port "$value" "$other")"
-      [ -n "$proposal" ] || die "le port $value est pris et aucun port libre trouvé après lui : relance avec --port <n>."
+      [ -n "$proposal" ] || die "port $value is taken and no free port was found after it: run again with --port <n>."
       if tty_ok; then
-        proposal="$(ask "Le port $value est déjà utilisé. Port à utiliser" "$proposal")"
+        proposal="$(ask "Port $value is already in use. Port to use" "$proposal")"
       else
-        warn "le port $value est déjà utilisé : Noyau prend le port $proposal."
+        warn "port $value is already in use: Noyau takes port $proposal."
       fi
       printf -v "$which" '%s' "$proposal"
     fi
   done
-  say "Réseau : port $PORT$([ "$BEHIND_PROXY" = true ] && echo " (derrière un proxy${PUBLIC_URL:+, $PUBLIC_URL})" || echo ", HTTPS dédié $HTTPS_PORT"), écoute $HOST_ADDR"
+  say "Network: port $PORT$([ "$BEHIND_PROXY" = true ] && echo " (behind a proxy${PUBLIC_URL:+, $PUBLIC_URL})" || echo ", dedicated HTTPS $HTTPS_PORT"), listening on $HOST_ADDR"
   noyau_cli config set port "$PORT" --no-restart >/dev/null
   noyau_cli config set https-port "$HTTPS_PORT" --no-restart >/dev/null
   # Written only when chosen: left at its default, Accès extérieur can still open Noyau to the network by picking a mode.
@@ -422,12 +422,12 @@ PORT="${PORT:-4242}"
 if [ "$WITH_SERVICE" = 1 ]; then
   if [ "$OS" = Linux ] && [ "$DRY_RUN" = 0 ] && ! systemctl --user show-environment >/dev/null 2>&1; then
     if [ "$WSL" = 1 ]; then
-      say "Activation de systemd dans WSL (/etc/wsl.conf)"
+      say "Enabling systemd in WSL (/etc/wsl.conf)"
       printf '[boot]\nsystemd=true\n' | $SUDO tee -a /etc/wsl.conf >/dev/null
-      warn "redémarre WSL (« wsl --shutdown » depuis Windows) puis relance ce script."
+      warn "restart WSL (\"wsl --shutdown\" from Windows), then run this script again."
       exit "$EXIT_WSL_RESTART"
     fi
-    warn "systemd --user indisponible (conteneur, session sans systemd) : Noyau démarre en arrière-plan, sans redémarrage automatique."
+    warn "systemd --user unavailable (container, session without systemd): Noyau starts in the background, without automatic restart."
     WITH_SERVICE=0
     DETACHED=1
   fi
@@ -437,14 +437,14 @@ if [ "$WITH_SERVICE" = 1 ]; then
   run "$NODE_BIN" "$APP/apps/server/bin/noyau.mjs" service install --data "$DATA"
   # Sans « linger », systemd --user ne démarre Noyau qu'à l'ouverture d'une session.
   if [ "$OS" = Linux ] && [ "$DRY_RUN" = 0 ] && [ "$(loginctl show-user "$USER" -p Linger --value 2>/dev/null)" != yes ]; then
-    $SUDO loginctl enable-linger "$USER" || warn "linger non activé : Noyau démarrera à ta prochaine connexion."
+    $SUDO loginctl enable-linger "$USER" || warn "linger not enabled: Noyau will start at your next login."
   fi
   # Opt-in: agents under a separate Unix user (docs/audits/agent-user-isolation.md), then Noyau restarts to use it.
   if [ "$AGENT_USER" = 1 ] && [ "$OS" = Linux ]; then
-    say "Utilisateur séparé pour les agents"
+    say "Separate user for agents"
     if [ "$DRY_RUN" = 1 ]; then printf '+ %s\n' "$SUDO $APP/scripts/enable-agent-user.sh --noyau-user $USER"
     elif $SUDO "$APP/scripts/enable-agent-user.sh" --noyau-user "$USER"; then systemctl --user restart noyau || true
-    else warn "isolation des agents non activée ; plus tard : sudo $APP/scripts/enable-agent-user.sh"; fi
+    else warn "agent isolation not enabled; later: sudo $APP/scripts/enable-agent-user.sh"; fi
   fi
 fi
 
@@ -455,16 +455,16 @@ if [ "$DRY_RUN" = 0 ] && [ "${DETACHED:-0}" = 1 ]; then
 fi
 UP=0
 if [ "$DRY_RUN" = 0 ] && { [ "$WITH_SERVICE" = 1 ] || [ "${DETACHED:-0}" = 1 ]; }; then
-  say "Démarrage"
+  say "Starting"
   for _ in $(seq 1 90); do
     if curl -fsSk -o /dev/null "http://$PROBE_HOST:$PORT/api/auth/profiles" 2>/dev/null; then UP=1; break; fi
     sleep 1
   done
-  [ "$UP" = 1 ] || warn "Noyau ne répond pas encore : « noyau doctor » indique quoi corriger."
+  [ "$UP" = 1 ] || warn "Noyau is not answering yet: \"noyau doctor\" shows what to fix."
 fi
 
 ELAPSED=$(( $(date +%s) - STARTED_AT ))
-say "Noyau est installé en $((ELAPSED / 60)) min $((ELAPSED % 60)) s : $URL"
+say "Noyau installed in $((ELAPSED / 60)) min $((ELAPSED % 60)) s: $URL"
 if [ "$UP" = 1 ]; then
   # Premier lancement : affiche le code d'installation et ouvre le navigateur sur la création du compte administrateur.
   if [ "$WITH_OPEN" = 1 ] && { [ "$OS" = Darwin ] || [ "$WSL" = 1 ] || [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; }; then
@@ -473,18 +473,18 @@ if [ "$UP" = 1 ]; then
     "$NODE_BIN" "$APP/apps/server/bin/noyau.mjs" open --setup --port "$PORT" --data "$DATA" --print || true
   fi
   echo
-  echo "Sur ton téléphone (même Wi-Fi) :"
+  echo "On your phone (same Wi-Fi):"
   "$NODE_BIN" "$APP/apps/server/bin/noyau.mjs" qr --port "$PORT" --data "$DATA" || true
   echo
-  echo "En cas de souci : noyau doctor · mise à jour : noyau update · désinstallation : noyau uninstall"
+  echo "Trouble: noyau doctor · update: noyau update · uninstall: noyau uninstall"
 fi
 if [ "$WITH_SERVICE" = 0 ] && [ "${DETACHED:-0}" = 0 ]; then
   # --no-service : rien ne tourne encore ; chemin complet tant que le PATH du terminal courant n'inclut pas ~/.local/bin.
   CLI="$([ "${PATH_ADDED:-0}" = 1 ] && echo "$BIN_DIR/noyau" || echo noyau)"
   DATA_ARG="$([ "$DATA" = "$HOME/.noyau/data" ] || printf ' --data %q' "$DATA")"
   echo
-  echo "Aucun service installé (--no-service). Pour démarrer Noyau :"
+  echo "No service installed (--no-service). To start Noyau:"
   echo "  $CLI start$DATA_ARG"
-  echo "puis, dans un autre terminal, premier lancement : $CLI open --setup$DATA_ARG"
-  echo "Démarrage automatique plus tard : $CLI service install$DATA_ARG"
+  echo "then, in another terminal, first launch: $CLI open --setup$DATA_ARG"
+  echo "Automatic start later: $CLI service install$DATA_ARG"
 fi

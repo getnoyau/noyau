@@ -1,7 +1,7 @@
-﻿# Installe Noyau sous Windows : Noyau tourne dans WSL2 (Ubuntu), avec un raccourci menu Démarrer vers http://localhost:4242.
+﻿# Installs Noyau on Windows: Noyau runs in WSL2 (Ubuntu), with a Start menu shortcut to http://localhost:4242.
 #   irm https://raw.githubusercontent.com/getnoyau/noyau/main/scripts/install.ps1 | iex
-# Désinstaller : $env:NOYAU_UNINSTALL = "1"; irm https://raw.githubusercontent.com/getnoyau/noyau/main/scripts/install.ps1 | iex
-# Variables facultatives : $env:NOYAU_REPO, $env:NOYAU_REF, $env:NOYAU_PORT, $env:NOYAU_ENGINES (claude, codex, claude,codex ou none), $env:NOYAU_DISTRO (défaut Ubuntu), $env:NOYAU_INSTALL_SH.
+# Uninstall: $env:NOYAU_UNINSTALL = "1"; irm https://raw.githubusercontent.com/getnoyau/noyau/main/scripts/install.ps1 | iex
+# Optional variables: $env:NOYAU_REPO, $env:NOYAU_REF, $env:NOYAU_PORT, $env:NOYAU_ENGINES (claude, codex, claude,codex or none), $env:NOYAU_DISTRO (default Ubuntu), $env:NOYAU_INSTALL_SH.
 $ErrorActionPreference = "Stop"
 
 $Repo = if ($env:NOYAU_REPO) { $env:NOYAU_REPO } else { "https://github.com/getnoyau/noyau.git" }
@@ -30,26 +30,26 @@ function Wsl {
 function WslLines { Wsl @args | ForEach-Object { ($_ -replace "`0", "").Trim() } | Where-Object { $_ } }
 
 if (-not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) {
-  throw "WSL est introuvable : Windows 10 version 2004 ou plus récent est requis."
+  throw "WSL not found: Windows 10 version 2004 or later is required."
 }
 
 if ($env:NOYAU_UNINSTALL -eq "1") {
-  Say "Désinstallation de Noyau dans $Distro (les données restent dans ~/.noyau/data)"
+  Say "Uninstalling Noyau from $Distro (data stay in ~/.noyau/data)"
   if ((WslLines --list --quiet) -contains $Distro) { wsl.exe -d $Distro -- bash -lc '~/.local/bin/noyau uninstall --yes' }
   # Absente (jamais créée ou déjà retirée) : rien à faire.
-  try { Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction Stop; Say "Tâche « $TaskName » retirée" } catch { $null = $_ }
-  if (Test-Path $Shortcut) { Remove-Item $Shortcut; Say "Raccourci du menu Démarrer retiré" }
-  Write-Host "WSL et $Distro sont conservés (wsl --unregister $Distro les supprimerait, avec tous leurs fichiers)."
+  try { Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction Stop; Say "Task '$TaskName' removed" } catch { $null = $_ }
+  if (Test-Path $Shortcut) { Remove-Item $Shortcut; Say "Start menu shortcut removed" }
+  Write-Host "WSL and $Distro are kept (wsl --unregister $Distro would delete them, with all their files)."
   return
 }
 
 if (-not ((WslLines --list --quiet) -contains $Distro)) {
-  Say "Installation de WSL2 et $Distro (droits administrateur demandés)"
+  Say "Installing WSL2 and $Distro (administrator rights requested)"
   try { Start-Process wsl.exe -ArgumentList "--install", "-d", $Distro -Verb RunAs -Wait }
-  catch { throw "Installation de WSL refusée ou impossible ($($_.Exception.Message)). Relance la commande et accepte la demande d'administrateur." }
+  catch { throw "WSL installation refused or impossible ($($_.Exception.Message)). Run the command again and accept the administrator prompt." }
   Write-Host ""
-  Write-Host "Si Windows le demande, redémarre l'ordinateur. Ouvre ensuite « $Distro » une fois pour créer ton utilisateur Linux,"
-  Write-Host "puis relance cette commande :"
+  Write-Host "If Windows asks, restart the computer. Then open '$Distro' once to create your Linux user,"
+  Write-Host "then run this command again:"
   Write-Host "  $Again"
   return
 }
@@ -66,20 +66,20 @@ Say "Installation de Noyau dans $Distro"
 wsl.exe -d $Distro -- bash -lc $runInstall
 if ($LASTEXITCODE -eq 10) {
   # install.sh vient d'activer systemd dans /etc/wsl.conf : WSL doit redémarrer (toutes les distributions s'arrêtent un instant).
-  Say "Redémarrage de WSL pour activer systemd"
+  Say "Restarting WSL to enable systemd"
   wsl.exe --shutdown
   Start-Sleep -Seconds 3
   wsl.exe -d $Distro -- bash -lc $runInstall
 }
-if ($LASTEXITCODE -ne 0) { throw "L'installation dans $Distro a échoué (code $LASTEXITCODE)." }
+if ($LASTEXITCODE -ne 0) { throw "Installation in $Distro failed (code $LASTEXITCODE)." }
 
 $Url = "http://localhost:$Port"
-Say "Raccourci menu Démarrer"
+Say "Start menu shortcut"
 Set-Content -Path $Shortcut -Value "[InternetShortcut]`r`nURL=$Url`r`n" -Encoding ASCII
 
 # WSL s'arrête quand aucun processus Windows ne le retient : la tâche le garde éveillé, systemd y lance Noyau.
 # PowerShell masqué en parent : sinon une fenêtre de console wsl.exe reste ouverte après chaque ouverture de session.
-Say "Démarrage automatique à l'ouverture de session"
+Say "Automatic start at sign-in"
 $keepAwake = "-NoProfile -WindowStyle Hidden -Command `"wsl.exe -d '$Distro' --exec sleep infinity`""
 $action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument $keepAwake
 # USERDOMAIN is wrong over SSH or with some accounts (WORKGROUP); the token identity always maps to a SID.
@@ -89,9 +89,9 @@ try {
   Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
   Start-ScheduledTask -TaskName $TaskName
 } catch {
-  Write-Host "Tâche planifiée non créée ($($_.Exception.Message)) : ouvre $Distro une fois après chaque démarrage."
+  Write-Host "Scheduled task not created ($($_.Exception.Message)): open $Distro once after each restart."
 }
 
 Start-Process "$Url/?view=setup"
-Say "Noyau est installé : $Url (menu Démarrer : Noyau)"
-Write-Host "Désinstaller : `$env:NOYAU_UNINSTALL = `"1`"; $Again"
+Say "Noyau is installed: $Url (Start menu: Noyau)"
+Write-Host "Uninstall: `$env:NOYAU_UNINSTALL = `"1`"; $Again"
