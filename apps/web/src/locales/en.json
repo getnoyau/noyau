@@ -7179,5 +7179,9 @@
   "conversation.privateFile24h": "Private file, 24 hours",
   "conversation.pasteSecretPlaceholder": "Paste secret or code…",
   "conversation.saveSecurely": "Save securely",
-  "conversation.decline": "Decline"
+  "conversation.decline": "Decline",
+  "conversation.pinMessage": "Pin message",
+  "conversation.unpinMessage": "Unpin message",
+  "conversation.pinnedMessage": "Pinned message",
+  "conversation.pinnedMessagesCount": "{0} pinned"
 }

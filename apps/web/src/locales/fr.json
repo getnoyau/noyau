@@ -7179,5 +7179,9 @@
   "conversation.privateFile24h": "Fichier privé, 24 h",
   "conversation.pasteSecretPlaceholder": "Coller le secret ou le code…",
   "conversation.saveSecurely": "Enregistrer en sécurité",
-  "conversation.decline": "Refuser"
+  "conversation.decline": "Refuser",
+  "conversation.pinMessage": "Épingler le message",
+  "conversation.unpinMessage": "Désépingler le message",
+  "conversation.pinnedMessage": "Message épinglé",
+  "conversation.pinnedMessagesCount": "{0} épinglé(s)"
 }

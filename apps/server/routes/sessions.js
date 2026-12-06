@@ -143,6 +143,59 @@ export function sessionRoutes({
     }
   });
 
+  // Pin or unpin a message in a conversation (persisted on session metadata, synced across devices).
+  router.post("/api/sessions/:id/pins", async (request, response, next) => {
+    try {
+      const id = request.params.id;
+      if (!validSessionId(id) || !sessionVisible(request.profile.id, id)) {
+        return response.status(404).json({ error: "Agent not found." });
+      }
+      assertSessionWritable(request.profile.id, id);
+      const session = store.get(id);
+      if (!session) return response.status(404).json({ error: "Agent not found." });
+      const messageId = String(request.body?.messageId || "").trim().slice(0, 120);
+      if (!messageId) return response.status(400).json({ error: "Invalid message id." });
+      const current = Array.isArray(session.pinnedMessages) ? session.pinnedMessages : [];
+      const exists = current.some((item) => item.id === messageId);
+      let nextPins;
+      if (exists) {
+        nextPins = current.filter((item) => item.id !== messageId);
+      } else {
+        const entry = {
+          id: messageId,
+          at: request.body?.at || null,
+          direction: request.body?.direction === "in" ? "in" : "out",
+          preview: String(request.body?.preview || "").replace(/\s+/g, " ").trim().slice(0, 220),
+          pinnedAt: new Date().toISOString(),
+        };
+        nextPins = [entry, ...current].slice(0, 50);
+      }
+      await store.set(id, { ...session, pinnedMessages: nextPins });
+      response.json({ pinnedMessages: nextPins, pinned: !exists });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.delete("/api/sessions/:id/pins/:pinId", async (request, response, next) => {
+    try {
+      const id = request.params.id;
+      if (!validSessionId(id) || !sessionVisible(request.profile.id, id)) {
+        return response.status(404).json({ error: "Agent not found." });
+      }
+      assertSessionWritable(request.profile.id, id);
+      const session = store.get(id);
+      if (!session) return response.status(404).json({ error: "Agent not found." });
+      const pinId = String(request.params.pinId || "");
+      const current = Array.isArray(session.pinnedMessages) ? session.pinnedMessages : [];
+      const nextPins = current.filter((item) => item.id !== pinId);
+      await store.set(id, { ...session, pinnedMessages: nextPins });
+      response.json({ pinnedMessages: nextPins });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.get("/api/sessions", async (request, response, next) => {
     try {
       const payload = await heavyReads.get(

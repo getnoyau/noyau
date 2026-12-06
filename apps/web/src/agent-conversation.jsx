@@ -843,6 +843,30 @@ export function AgentConversation({ session, connected, api, dictating = false, 
     setDismissedSecretId(id || "");
     if (connected && prompt) { stick.current = true; registerPendingPrompt(prompt); }
   };
+  const pinnedSet = useMemo(() => new Set((feed.pinnedMessages || []).map((item) => item.id)), [feed.pinnedMessages]);
+  const togglePinMessage = useCallback(async (message) => {
+    if (!message?.stableId) return;
+    try {
+      const res = await api(`/api/sessions/${encodeURIComponent(session.id)}/pins`, {
+        method: "POST",
+        body: JSON.stringify({ messageId: message.stableId, at: message.at || null, direction: message.direction || "out", preview: String(message.text || "").slice(0, 220) }),
+      });
+      if (Array.isArray(res?.pinnedMessages)) feed.setPinnedMessages(res.pinnedMessages);
+    } catch { /* ignore */ }
+  }, [api, session.id, feed]);
+  const removePinById = useCallback(async (pinId) => {
+    try {
+      const res = await api(`/api/sessions/${encodeURIComponent(session.id)}/pins/${encodeURIComponent(pinId)}`, { method: "DELETE" });
+      if (Array.isArray(res?.pinnedMessages)) feed.setPinnedMessages(res.pinnedMessages);
+    } catch { /* ignore */ }
+  }, [api, session.id, feed]);
+  const jumpToPinned = useCallback((pinId) => {
+    const target = scroll.current?.querySelector(`[data-chat-id="${CSS.escape(pinId)}"]`);
+    if (!target) return;
+    target.scrollIntoView({ behavior: "smooth", block: "center" });
+    target.classList.add("is-pin-flash");
+    setTimeout(() => target.classList.remove("is-pin-flash"), 1400);
+  }, []);
   const composerFocus = (event) => { clearTimeout(composerBlurTimer.current); if (event.target.tagName === "TEXTAREA") setComposerFocused(true); };
   const composerBlur = (event) => { if (event.currentTarget.contains(event.relatedTarget)) return; clearTimeout(composerBlurTimer.current); composerBlurTimer.current = setTimeout(() => setComposerFocused(false), 250); };
   const hasDroppedFiles = (event) => Array.from(event.dataTransfer?.types || []).includes("Files");
@@ -918,6 +942,30 @@ export function AgentConversation({ session, connected, api, dictating = false, 
         >
           <ResyncIndicator state={feed.resync} onJump={() => { feed.setResync(null); scrollToBottom(true); }} />
           <ThreadFind scope={sectionRef} feed={scroll} open={findOpen} onOpenChange={setFindOpen} />
+          {feed.pinnedMessages?.length > 0 && (
+            <details className="agent-chat-pins-bar">
+              <summary className="agent-chat-pins-head">
+                <AppIcon name="pin" size={13} />
+                <strong>{tr("conversation.pinnedMessagesCount", feed.pinnedMessages.length)}</strong>
+                <span className="agent-chat-pins-preview">{feed.pinnedMessages[0].preview}</span>
+              </summary>
+              <ul className="agent-chat-pins-list">
+                {feed.pinnedMessages.map((pin) => (
+                  <li key={pin.id}>
+                    <button type="button" className="agent-chat-pin-jump" onClick={() => jumpToPinned(pin.id)}>
+                      <span className="agent-chat-pin-who">{pin.direction === "in" ? tr("common.you") : session.name}</span>
+                      <span className="agent-chat-pin-text">{pin.preview || tr("conversation.pinnedMessage")}</span>
+                    </button>
+                    {session.canEdit !== false && (
+                      <button type="button" className="agent-chat-pin-remove" aria-label={tr("conversation.unpinMessage")} title={tr("conversation.unpinMessage")} onClick={() => removePinById(pin.id)}>
+                        <AppIcon name="close" size={13} />
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
           {feed.available && displayMessages.length > 0 && (
             <div className="agent-chat-history-note">
               {feed.partial && <span>{tr("agent.recentHistoryOlderMessagesMay")}</span>}
@@ -969,6 +1017,8 @@ export function AgentConversation({ session, connected, api, dictating = false, 
               onCancelQueueItem={cancelQueueItem}
               onStartRewind={startRewind}
               onReuseMessage={(text) => { updateDraft(text); input.current?.focus(); }}
+              isPinned={pinnedSet.has(message.stableId)}
+              onTogglePin={session.canEdit !== false ? togglePinMessage : null}
             />
           ))}
           <ConversationStatusBanners

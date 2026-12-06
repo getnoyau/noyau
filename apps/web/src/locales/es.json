@@ -7179,5 +7179,9 @@
   "conversation.privateFile24h": "Archivo privado, 24 h",
   "conversation.pasteSecretPlaceholder": "Pegar secreto o código…",
   "conversation.saveSecurely": "Guardar de forma segura",
-  "conversation.decline": "Rechazar"
+  "conversation.decline": "Rechazar",
+  "conversation.pinMessage": "Fijar mensaje",
+  "conversation.unpinMessage": "Desfijar mensaje",
+  "conversation.pinnedMessage": "Mensaje fijado",
+  "conversation.pinnedMessagesCount": "{0} fijado(s)"
 }

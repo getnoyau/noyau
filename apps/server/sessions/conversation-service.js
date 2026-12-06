@@ -229,6 +229,7 @@ export class ConversationService {
       mcpSignIn: this.mcpSignInPending(pane),
       engineSetup,
       addedSkills: Array.isArray(metadata?.addedSkills) ? metadata.addedSkills : [],
+      pinnedMessages: Array.isArray(metadata?.pinnedMessages) ? metadata.pinnedMessages : [],
       fileDeliveries,
       contextEvents: metadata.contextEvents || [],
       contextTransition,

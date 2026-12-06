@@ -145,6 +145,8 @@ export function ConversationFeedItem({
   onCancelQueueItem,
   onStartRewind,
   onReuseMessage,
+  isPinned = false,
+  onTogglePin = null,
 }) {
   const bubbleRef = React.useRef(null);
   const skillCards = <SkillAddedCard skills={skillsAfterHere} session={session} />;
@@ -278,7 +280,7 @@ export function ConversationFeedItem({
   const isUser = message.direction === "in";
   return (
     <>
-      <article data-chat-id={message.stableId} className={`agent-chat-message ${isUser ? "user" : "assistant"}${message.pending && !message.terminalSent ? " pending" : ""}${rewindCut != null && stamp(message.at) > rewindCut ? " rewind-dropped" : ""}`}>
+      <article data-chat-id={message.stableId} className={`agent-chat-message ${isUser ? "user" : "assistant"}${isPinned ? " is-pinned" : ""}${message.pending && !message.terminalSent ? " pending" : ""}${rewindCut != null && stamp(message.at) > rewindCut ? " rewind-dropped" : ""}`}>
         <div className="agent-chat-meta">
           <span className={`agent-chat-avatar ${isUser ? "user" : "assistant"}`} aria-hidden="true">
             {isUser ? <AvatarFace url={message.from ? profileAvatarUrl({ name: message.from }) : null} name={message.from} size={64} fallback={message.from ? undefined : "V"} /> : <AppIcon name="chat" size={13} />}
@@ -352,6 +354,18 @@ export function ConversationFeedItem({
 
         <div className="agent-chat-message-actions">
           {!isUser && !message.pending && message.text && <CopyMessageButton text={message.text} />}
+          {!message.queuedItem && !message.pending && message.text && onTogglePin && (
+            <button
+              type="button"
+              className={isPinned ? "on" : ""}
+              aria-pressed={isPinned}
+              aria-label={isPinned ? tr("conversation.unpinMessage") : tr("conversation.pinMessage")}
+              title={isPinned ? tr("conversation.unpinMessage") : tr("conversation.pinMessage")}
+              onClick={() => onTogglePin(message)}
+            >
+              <AppIcon name="pin" size={14} />
+            </button>
+          )}
           {!message.queuedItem && !message.pending && message.text && (
             <button type="button" aria-label={tr("conversation.quoteMessage")} title={tr("conversation.quoteMessage")} onClick={() => onQuoteMessage(message)}>
               <span aria-hidden="true" className="agent-chat-quote-glyph">❝</span>

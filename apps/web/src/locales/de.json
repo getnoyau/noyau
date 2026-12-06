@@ -7179,5 +7179,9 @@
   "conversation.privateFile24h": "Private Datei, 24 Std.",
   "conversation.pasteSecretPlaceholder": "Geheimnis oder Code einfügen…",
   "conversation.saveSecurely": "Sicher speichern",
-  "conversation.decline": "Ablehnen"
+  "conversation.decline": "Ablehnen",
+  "conversation.pinMessage": "Nachricht anheften",
+  "conversation.unpinMessage": "Nachricht lösen",
+  "conversation.pinnedMessage": "Angeheftete Nachricht",
+  "conversation.pinnedMessagesCount": "{0} angeheftet"
 }
