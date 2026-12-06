@@ -10,10 +10,13 @@ const ENGINE = { claude: "Claude", codex: "Codex", antigravity: "Antigravity", g
 const engineName = (engine) => ENGINE[engine] || engine;
 export const subscriptionLabel = (item) => (item.name ? `${engineName(item.engine)} · ${item.name}` : tr("subshare.machineSignIn", engineName(item.engine)));
 
+// An older server, or one without sharing, answers without these lists: never crash Settings for it.
+const normalizeShares = (value) => ({ ...value, people: value?.people || [], mine: value?.mine || [], given: value?.given || [], received: value?.received || [] });
+
 export function useSubscriptionShares(api) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
-  const load = useCallback(() => api("/api/subscription-shares").then((value) => { setData(value); setError(""); }).catch((failure) => { setData(null); setError(failure.message); }), [api]);
+  const load = useCallback(() => api("/api/subscription-shares").then((value) => { setData(normalizeShares(value)); setError(""); }).catch((failure) => { setData(null); setError(failure.message); }), [api]);
   useEffect(() => {
     void load();
     const events = ["noyau:claude-accounts-changed", "noyau:codex-accounts-changed", "noyau:engine-accounts-changed", "noyau:subscription-shares-changed"];
