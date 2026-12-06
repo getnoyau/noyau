@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Icônes de l'app depuis apps/web/public/icon.svg : icon.png (1024, macOS et Linux), icon.ico (Windows), tray.png.
-// Utilise sharp du dépôt principal (npm ci à la racine) ; les fichiers générés sont commités.
+// App icons from apps/web/public/icon.svg: icon.png (1024, macOS and Linux), icon.ico (Windows), tray.png, Microsoft Store tiles.
+// Uses sharp from the main repo (npm ci at the root); the generated files are committed.
 import fs from "node:fs/promises";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -14,7 +14,7 @@ const svg = await fs.readFile(path.join(root, "apps/web/public/icon.svg"));
 
 const png = (size) => sharp(svg, { density: Math.ceil((72 * size) / 512) }).resize(size, size).png().toBuffer();
 
-// ICO avec des PNG embarqués (Windows Vista et suivants).
+// ICO with embedded PNGs (Windows Vista and later).
 function ico(images) {
   const header = Buffer.alloc(6 + 16 * images.length);
   header.writeUInt16LE(0, 0);
@@ -42,4 +42,17 @@ const sizes = [16, 24, 32, 48, 64, 128, 256];
 await fs.mkdir(path.join(out, "icons"), { recursive: true });
 for (const size of [16, 24, 32, 48, 64, 128, 256, 512]) await fs.writeFile(path.join(out, "icons", `${size}x${size}.png`), await png(size));
 await fs.writeFile(path.join(out, "icon.ico"), ico(await Promise.all(sizes.map(async (size) => ({ size, data: await png(size) })))));
-console.log(`Icônes écrites dans ${path.relative(root, out)}`);
+// Microsoft Store (appx/msix) tiles; wide and large tiles keep the icon centered on a transparent canvas.
+await fs.mkdir(path.join(out, "appx"), { recursive: true });
+const tile = async (name, width, height, iconSize) => {
+  const canvas = sharp({ create: { width, height, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } });
+  const icon = await png(iconSize);
+  await fs.writeFile(path.join(out, "appx", name), await canvas.composite([{ input: icon, gravity: "center" }]).png().toBuffer());
+};
+await tile("StoreLogo.png", 50, 50, 50);
+await tile("Square44x44Logo.png", 44, 44, 44);
+await tile("SmallTile.png", 71, 71, 56);
+await tile("Square150x150Logo.png", 150, 150, 110);
+await tile("Wide310x150Logo.png", 310, 150, 110);
+await tile("LargeTile.png", 310, 310, 220);
+console.log(`Icons written to ${path.relative(root, out)}`);

@@ -64,6 +64,10 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
           NOYAU_LINUX_ARCH: ${{ matrix.arch }}
+          # Microsoft Store package (appx): built once the Partner Center identity is set as repository variables.
+          NOYAU_MSIX_IDENTITY: ${{ vars.NOYAU_MSIX_IDENTITY }}
+          NOYAU_MSIX_PUBLISHER: ${{ vars.NOYAU_MSIX_PUBLISHER }}
+          NOYAU_MSIX_PUBLISHER_NAME: ${{ vars.NOYAU_MSIX_PUBLISHER_NAME }}
         run: |
           node scripts/build.mjs ${{ matrix.target }}
           if [ "${{ matrix.target }}" = mac ] && [ -n "${APPLE_API_KEY:-}" ]; then
@@ -75,8 +79,10 @@ jobs:
         working-directory: apps/desktop/out
         env:
           EXPECT: ${{ matrix.expect }}
+          MSIX: ${{ matrix.target == 'win' && vars.NOYAU_MSIX_IDENTITY || '' }}
         run: |
           ls -la
+          [ -z "$MSIX" ] || EXPECT="$EXPECT store-x64.appx store-arm64.appx"
           version=$(node -p "require('../../../package.json').version")
           for suffix in $EXPECT; do test -f "Noyau-${version}-${suffix}" || { echo "Missing Noyau-${version}-${suffix}" >&2; exit 1; }; done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -153,6 +159,8 @@ jobs:
       - name: Checksums
         working-directory: assets
         run: |
+          # Store packages go to Partner Center from the workflow artifact: unsigned by us, they cannot install from a release.
+          mkdir -p ../store && find . -maxdepth 1 -name '*.appx' -exec mv {} ../store/ \;
           ls -la
           test -n "$(ls)" || { echo "No packages were built" >&2; exit 1; }
           sha256sum -- * | grep -v ' SHA256SUMS$' > SHA256SUMS

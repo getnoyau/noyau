@@ -1,10 +1,13 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Packages: Windows (NSIS x64/arm64, portable, zip), macOS (dmg/zip arm64, x64), Linux (AppImage, deb, tar.gz).
-// Sans signature : la signature Apple et Windows viendra du coffre (variables CSC_* en CI), rien ici.
+// Signing comes from CI secrets (CSC_*, APPLE_*), nothing here.
 const path = require("node:path");
 
 const onWindows = process.platform === "win32";
 // Each Linux runner builds its own architecture (CI sets NOYAU_LINUX_ARCH=arm64 on the ARM runner).
 const linuxArch = [process.env.NOYAU_LINUX_ARCH || "x64"];
+// Microsoft Store package, only when the Partner Center identity is known (Product identity page). The Store signs it.
+const store = process.env.NOYAU_MSIX_IDENTITY && process.env.NOYAU_MSIX_PUBLISHER;
 
 module.exports = {
   appId: "com.noyau.desktop",
@@ -16,10 +19,20 @@ module.exports = {
   protocols: [{ name: "Noyau", schemes: ["noyau"] }],
   artifactName: "Noyau-${version}-${os}-${arch}.${ext}",
   win: {
-    target: [{ target: "nsis", arch: ["x64", "arm64"] }, { target: "portable", arch: ["x64"] }, { target: "zip", arch: ["x64", "arm64"] }],
+    target: [{ target: "nsis", arch: ["x64", "arm64"] }, { target: "portable", arch: ["x64"] }, { target: "zip", arch: ["x64", "arm64"] }, ...(store ? [{ target: "appx", arch: ["x64", "arm64"] }] : [])],
     icon: "build/icon.ico",
     // Outside Windows, rcedit would need wine: afterPack sets the icon and version info (resedit, pure JS).
     signAndEditExecutable: onWindows,
+  },
+  appx: {
+    identityName: process.env.NOYAU_MSIX_IDENTITY,
+    publisher: process.env.NOYAU_MSIX_PUBLISHER,
+    publisherDisplayName: process.env.NOYAU_MSIX_PUBLISHER_NAME || "Noyau",
+    applicationId: "Noyau",
+    displayName: "Noyau",
+    backgroundColor: "transparent",
+    languages: ["en-US", "fr-FR"],
+    artifactName: "Noyau-${version}-store-${arch}.${ext}",
   },
   portable: { artifactName: "Noyau-${version}-portable.${ext}" },
   nsis: {
