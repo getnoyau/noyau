@@ -5,7 +5,8 @@ import { phaseTimer, slowSummary } from "../conversation-timing.js";
 import { engineSetupPending } from "../engine-setup.js";
 import { deliveriesFromCalls, readFileDeliveries } from "../file-deliveries.js";
 import { parsePanePrompt } from "../pane-prompt.js";
-import { toolsForWindow } from "../tool-activity.js";
+import { detectSecretRequest } from "../secret-request.js";
+import { latestPlanSteps, toolsForWindow } from "../tool-activity.js";
 
 const CONVERSATION_PENDING_MAX_MS = 10_000;
 const CONVERSATION_FRESH_MS = 1_500;
@@ -216,6 +217,8 @@ export class ConversationService {
       messages,
       total,
       tools: calls ? toolsForWindow(calls, messages) : [],
+      planSteps: calls ? latestPlanSteps(calls, messages) : null,
+      secretRequest: detectSecretRequest(messages, state === "working"),
       quota: this.quotaFor(session, metadata),
       paneQuotaExhausted,
       paneQuotaDetail,

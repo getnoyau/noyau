@@ -638,8 +638,11 @@ export function createRealtimeSockets({
       terminalClients.get(request.sessionId)?.delete(websocket);
       if (!terminalClients.get(request.sessionId)?.size) terminalClients.delete(request.sessionId);
       void scroller.leaveCopyMode();
-      // destroy() closes the pty stream first, then SIGHUPs: on macOS kill() alone leaves the descriptor open until the client exits.
-      if (typeof terminal.destroy === "function") terminal.destroy(); else terminal.kill();
+      // Kill the tmux attach client first so macOS releases the slave pty before destroying the ReadStream/kqueue.
+      try { terminal.kill("SIGHUP"); } catch { /* already gone */ }
+      if (typeof terminal.destroy === "function") terminal.destroy();
+      const attachPid = terminal.pid;
+      if (attachPid) setTimeout(() => { try { process.kill(attachPid, "SIGKILL"); } catch { /* already gone */ } }, 1000).unref();
     });
   });
 

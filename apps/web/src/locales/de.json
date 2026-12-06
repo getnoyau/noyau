@@ -7173,5 +7173,11 @@
   "admin.sharedSubscriptions": "Geteilte Abonnements & Engines",
   "admin.toggleSubscriptionAccessPerMember": "Aktivieren oder pausieren Sie den Zugriff auf geteilte Abonnements pro Mitglied.",
   "admin.usesSharedSubscriptions": "Nutzt geteilte Abonnements",
-  "admin.ownAccountsOnly": "Nur eigene Konten"
+  "admin.ownAccountsOnly": "Nur eigene Konten",
+  "conversation.steps": "Schritte",
+  "conversation.secretRequested": "Geheimnis angefordert",
+  "conversation.privateFile24h": "Private Datei, 24 Std.",
+  "conversation.pasteSecretPlaceholder": "Geheimnis oder Code einfügen…",
+  "conversation.saveSecurely": "Sicher speichern",
+  "conversation.decline": "Ablehnen"
 }

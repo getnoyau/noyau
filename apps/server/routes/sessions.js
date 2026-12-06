@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import crypto from "node:crypto";
+import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { isShared, normalizeSharing } from "../access-control.js";
@@ -102,6 +104,40 @@ export function sessionRoutes({
       response.set("Cache-Control", "no-store");
       response.set("Server-Timing", waited ? `memo;dur=${(performance.now() - waited).toFixed(1)}` : timing);
       response.json(body);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Save a user-provided secret into a 0600 private file (24h TTL) so it never enters chat history.
+  router.post("/api/sessions/:id/secret-input", async (request, response, next) => {
+    try {
+      const id = request.params.id;
+      if (!validSessionId(id) || !sessionVisible(request.profile.id, id)) {
+        return response.status(404).json({ error: "Agent not found." });
+      }
+      assertSessionWritable(request.profile.id, id);
+      const value = typeof request.body?.value === "string" ? request.body.value.trim() : "";
+      if (!value || value.length > 16_384) {
+        return response.status(400).json({ error: "Invalid secret value." });
+      }
+      const dir = path.join(dataDir, "secret-inputs");
+      await fs.mkdir(dir, { recursive: true, mode: 0o700 });
+      // Best-effort 24h TTL pruning of older secret files.
+      const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+      const existing = await fs.readdir(dir).catch(() => []);
+      await Promise.all(existing.map(async (name) => {
+        const full = path.join(dir, name);
+        const stat = await fs.stat(full).catch(() => null);
+        if (stat && stat.mtimeMs < cutoff) await fs.unlink(full).catch(() => {});
+      }));
+      const file = path.join(dir, `${id}-${crypto.randomBytes(6).toString("hex")}.secret`);
+      await fs.writeFile(file, `${value}\n`, { mode: 0o600 });
+      const label = typeof request.body?.label === "string" ? request.body.label.trim().slice(0, 80) : "";
+      const prompt = label
+        ? `Saved "${label}" securely to private file ${file} (chmod 0600, auto-deleted in 24h). Read it from there and never display its value.`
+        : `Saved secret securely to private file ${file} (chmod 0600, auto-deleted in 24h). Read it from there and never display its value.`;
+      response.set("Cache-Control", "no-store").json({ ok: true, path: file, prompt });
     } catch (error) {
       next(error);
     }

@@ -837,6 +837,12 @@ export function AgentConversation({ session, connected, api, dictating = false, 
   const replyToQuestion = (question) => { setReplyTo(question); if (window.innerWidth <= 800) setTimelineOpen(false); input.current?.focus(); };
   const answerQuestion = (question, answer) => { if (!connected) return; stick.current = true; registerPendingPrompt(quoteReply(question, answer)); };
   const approvePlan = () => { if (!connected) return; stick.current = true; registerPendingPrompt(PLAN_APPROVED); };
+  const [dismissedSecretId, setDismissedSecretId] = useState("");
+  const activeSecretRequest = feed.secretRequest && feed.secretRequest.id !== dismissedSecretId ? feed.secretRequest : null;
+  const handleSecretSaved = (prompt, id) => {
+    setDismissedSecretId(id || "");
+    if (connected && prompt) { stick.current = true; registerPendingPrompt(prompt); }
+  };
   const composerFocus = (event) => { clearTimeout(composerBlurTimer.current); if (event.target.tagName === "TEXTAREA") setComposerFocused(true); };
   const composerBlur = (event) => { if (event.currentTarget.contains(event.relatedTarget)) return; clearTimeout(composerBlurTimer.current); composerBlurTimer.current = setTimeout(() => setComposerFocused(false), 250); };
   const hasDroppedFiles = (event) => Array.from(event.dataTransfer?.types || []).includes("Files");
@@ -994,6 +1000,10 @@ export function AgentConversation({ session, connected, api, dictating = false, 
             engineSetup={feed.engineSetup}
             onRefreshNow={() => feed.refreshNow.current?.()}
             panePrompt={feed.panePrompt}
+            planSteps={feed.planSteps}
+            secretRequest={activeSecretRequest}
+            onSecretSaved={handleSecretSaved}
+            onSecretDecline={(id) => setDismissedSecretId(id || "")}
             panePromptBusy={panePromptBusy}
             panePromptError={panePromptError}
             panePromptSent={panePromptSent}

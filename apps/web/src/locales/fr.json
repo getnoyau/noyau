@@ -7173,5 +7173,11 @@
   "admin.sharedSubscriptions": "Abonnements et moteurs partagés",
   "admin.toggleSubscriptionAccessPerMember": "Activez ou mettez en pause l’accès à vos abonnements partagés par membre.",
   "admin.usesSharedSubscriptions": "Utilise les abonnements partagés",
-  "admin.ownAccountsOnly": "Ses propres comptes uniquement"
+  "admin.ownAccountsOnly": "Ses propres comptes uniquement",
+  "conversation.steps": "étapes",
+  "conversation.secretRequested": "Secret demandé",
+  "conversation.privateFile24h": "Fichier privé, 24 h",
+  "conversation.pasteSecretPlaceholder": "Coller le secret ou le code…",
+  "conversation.saveSecurely": "Enregistrer en sécurité",
+  "conversation.decline": "Refuser"
 }

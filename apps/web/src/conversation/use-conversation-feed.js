@@ -54,6 +54,8 @@ export function useConversationFeed({ session, api, scrollRef, stickRef, answere
   const [contextEvents, setContextEvents] = useState([]);
   const [contextTransition, setContextTransition] = useState(null);
   const [panePrompt, setPanePrompt] = useState(null);
+  const [planSteps, setPlanSteps] = useState(null);
+  const [secretRequest, setSecretRequest] = useState(null);
   const [fileDeliveries, setFileDeliveries] = useState([]);
   const [tools, setTools] = useState([]);
 
@@ -151,6 +153,8 @@ export function useConversationFeed({ session, api, scrollRef, stickRef, answere
           const answered = answeredPromptRef.current;
           const justAnswered = answered?.fingerprint === result.panePrompt?.fingerprint && Date.now() - answered?.at < PROMPT_REDRAW_MS;
           setPanePrompt(keepIfSame(justAnswered ? null : result.panePrompt || null));
+          setPlanSteps(keepIfSame(result.planSteps || null));
+          setSecretRequest(keepIfSame(result.secretRequest || null));
           setAddedSkills(keepIfSame(Array.isArray(result.addedSkills) ? result.addedSkills : []));
           setFileDeliveries(keepIfSame(Array.isArray(result.fileDeliveries) ? result.fileDeliveries : []));
           setTools(keepIfSame(Array.isArray(result.tools) ? result.tools : []));
@@ -270,6 +274,8 @@ export function useConversationFeed({ session, api, scrollRef, stickRef, answere
     contextEvents,
     contextTransition,
     panePrompt,
+    planSteps,
+    secretRequest,
     setPanePrompt,
     fileDeliveries,
     tools,

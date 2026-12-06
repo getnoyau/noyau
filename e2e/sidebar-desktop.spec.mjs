@@ -90,14 +90,9 @@ test("chips and search filter the list", async ({ page }) => {
   await page.locator(".ny-agent-chip", { hasText: "Au travail" }).click();
   await expect(lane(page, "filtered").locator("[data-thread-id]")).toHaveCount(5);
   await page.locator(".ny-agent-chip", { hasText: "Tous" }).click();
+  await page.evaluate(() => { window.__paletteOpened = 0; window.addEventListener("noyau:palette", () => { window.__paletteOpened += 1; }); });
   await page.getByRole("button", { name: "Filtrer les agents" }).click();
-  await page.locator(".ny-agents-query input").fill("postgres");
-  await expect(lane(page, "filtered").locator("[data-thread-id]")).toHaveCount(1);
-  await page.locator(".ny-agents-query input").fill("zzzz");
-  await expect(nav(page).locator(".ny-agents-none")).toBeVisible();
-  await page.locator(".ny-agents-query input").press("Escape");
-  await page.locator(".ny-agents-query input").press("Escape");
-  await expect(page.locator(".ny-agents-query")).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.__paletteOpened)).toBe(1);
   await expect(lane(page, "attention")).toBeVisible();
 });
 

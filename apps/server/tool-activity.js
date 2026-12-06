@@ -116,7 +116,10 @@ export function describeTool(name, input = {}) {
     return { kind: "web", title: oneLine(query), detail: "" };
   }
   if (["agent", "task"].includes(lower)) return { kind: "agent", title: oneLine(value("description") || value("prompt")), detail: value("subagent_type") || "" };
-  if (lower === "todowrite") return { kind: "todo", title: `${(input?.todos || []).length}`, detail: "" };
+  if (lower === "todowrite" || lower === "update_steps" || lower === "update_plan") {
+    const parsed = parsePlanSteps(raw, input);
+    return { kind: "todo", title: `${parsed ? parsed.length : (input?.todos || input?.steps || input?.plan || []).length}`, detail: "" };
+  }
   if (lower === "write_stdin") return { kind: "command", title: oneLine(input?.chars ? `⌨ ${input.chars}` : "") , detail: "", stdin: true };
   if (lower.startsWith("mcp__claude-in-chrome__") || lower.startsWith("browser_")) return { kind: "browser", title: raw.replace(/^mcp__claude-in-chrome__/, ""), detail: oneLine(value("url", "action", "query") || "") };
   if (lower.startsWith("mcp__")) return { kind: "mcp", title: raw.replace(/^mcp__/, "").replace(/__/g, " · "), detail: "" };
@@ -269,9 +272,11 @@ export class ToolLog {
       const diffs = lower === "apply_patch" ? patchDiffs(event.input?.patch) : claudeDiff(event.name, event.input || {});
       const rawInput = event.source || event.input;
       const serializedInput = typeof rawInput === "string" ? rawInput : JSON.stringify(rawInput ?? {}, null, 2);
+      const planSteps = parsePlanSteps(event.name, event.input);
       const call = {
         id: event.id, name: event.name, ...described,
         ...(described.command ? { command: clip(described.command, INPUT_MAX) } : {}),
+        ...(planSteps ? { planSteps } : {}),
         title: described.title || event.name, steps,
         input: clip(serializedInput, INPUT_MAX),
         diffs: diffs && diffs.length ? diffs : null,
@@ -435,4 +440,50 @@ export function toolsForWindow(calls, messages, max = 400) {
   const first = (messages || []).map((message) => (typeof message.at === "number" ? message.at : Date.parse(message.at || ""))).find((value) => Number.isFinite(value) && value > 0);
   const shown = first ? calls.filter((call) => !call.at || call.at >= first - 1000) : calls;
   return shown.slice(-max).map(summarizeCall);
+}
+
+// Parse Antigravity update_steps, Claude TodoWrite, or Codex update_plan into a normalized checklist.
+export function parsePlanSteps(name, input) {
+  const lower = String(name || "").toLowerCase();
+  let raw = null;
+  if (lower === "update_steps") raw = input?.steps;
+  else if (lower === "todowrite") raw = input?.todos;
+  else if (lower === "update_plan") raw = input?.plan;
+  if (typeof raw === "string") {
+    try { raw = JSON.parse(raw); } catch { raw = null; }
+  }
+  if (!Array.isArray(raw) || !raw.length) return null;
+  const steps = raw.map((item) => {
+    const title = oneLine(item?.title || item?.content || item?.step || "");
+    if (!title) return null;
+    const rawStatus = String(item?.status || "pending").toLowerCase();
+    const status = rawStatus === "completed" || rawStatus === "done" ? "done"
+      : rawStatus === "in_progress" || rawStatus === "in-progress" || rawStatus === "active" ? "in_progress"
+      : rawStatus === "failed" || rawStatus === "error" ? "failed"
+      : rawStatus === "skipped" || rawStatus === "cancelled" ? "skipped"
+      : "pending";
+    return { title, status };
+  }).filter(Boolean);
+  return steps.length ? steps : null;
+}
+
+// Return the latest active plan checklist for the current turn (or null if none).
+export function latestPlanSteps(calls, messages = []) {
+  if (!Array.isArray(calls) || !calls.length) return null;
+  let lastUserAt = 0;
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    if (messages[i]?.direction === "in") {
+      const ts = typeof messages[i].at === "number" ? messages[i].at : Date.parse(messages[i].at || "");
+      if (Number.isFinite(ts) && ts > 0) { lastUserAt = ts; break; }
+    }
+  }
+  for (let i = calls.length - 1; i >= 0; i -= 1) {
+    const call = calls[i];
+    if (!call?.planSteps?.length) continue;
+    // Ignore stale checklists from earlier turns before the latest user prompt.
+    if (lastUserAt && call.at && call.at < lastUserAt - 5_000) return null;
+    const done = call.planSteps.filter((step) => step.status === "done").length;
+    return { steps: call.planSteps, done, total: call.planSteps.length, at: call.at || null };
+  }
+  return null;
 }

@@ -7173,5 +7173,11 @@
   "admin.sharedSubscriptions": "Shared subscriptions & engines",
   "admin.toggleSubscriptionAccessPerMember": "Enable or pause access to your shared subscriptions per member.",
   "admin.usesSharedSubscriptions": "Uses shared subscriptions",
-  "admin.ownAccountsOnly": "Own accounts only"
+  "admin.ownAccountsOnly": "Own accounts only",
+  "conversation.steps": "steps",
+  "conversation.secretRequested": "Secret requested",
+  "conversation.privateFile24h": "Private file, 24 hours",
+  "conversation.pasteSecretPlaceholder": "Paste secret or code…",
+  "conversation.saveSecurely": "Save securely",
+  "conversation.decline": "Decline"
 }

@@ -1436,3 +1436,37 @@
 .agent-chat-markdown-preview-body > :last-child { margin-bottom: 0; }
 .agent-chat-tools-attach { position: relative; overflow: hidden; }
 .agent-chat-tools-attach input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+
+/* Live plan steps checklist (Antigravity update_steps, Claude TodoWrite, Codex update_plan). */
+.agent-chat-steps { margin: 6px 0; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: var(--ny-radius-lg, 10px); background: var(--ny-surface, rgba(255, 255, 255, 0.02)); font-size: var(--ny-text-sm, 13px); overflow: hidden; }
+.agent-chat-steps-head { display: flex; align-items: center; gap: 8px; padding: 9px 12px; cursor: pointer; list-style: none; user-select: none; color: var(--ny-text, var(--text)); }
+.agent-chat-steps-head::-webkit-details-marker { display: none; }
+.agent-chat-steps-head svg { flex: none; color: var(--ny-accent, var(--green)); }
+.agent-chat-steps-head strong { flex: none; font-weight: var(--ny-weight-medium, 500); font-variant-numeric: tabular-nums; }
+.agent-chat-steps-current { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ny-text-muted, var(--muted)); font-size: var(--ny-text-xs, 12px); }
+.agent-chat-steps-list { list-style: none; margin: 0; padding: 4px 12px 10px; border-top: 1px solid var(--ny-border-subtle, var(--line)); display: grid; gap: 6px; }
+.agent-chat-step { display: flex; align-items: baseline; gap: 8px; line-height: 1.4; color: var(--ny-text-muted, var(--muted)); }
+.agent-chat-step-dot { flex: none; width: 14px; text-align: center; font-size: 12px; }
+.agent-chat-step.is-done { color: var(--ny-text-faint, var(--muted)); }
+.agent-chat-step.is-done .agent-chat-step-dot { color: var(--ny-state-available, var(--green)); font-weight: 700; }
+.agent-chat-step.is-in_progress { color: var(--ny-text, var(--text)); font-weight: var(--ny-weight-medium, 500); }
+.agent-chat-step.is-in_progress .agent-chat-step-dot { color: var(--ny-accent, var(--green)); }
+.agent-chat-step.is-failed { color: var(--ny-state-error, #ff6b6b); }
+.agent-chat-step.is-skipped { opacity: 0.6; text-decoration: line-through; }
+
+/* T3-style secret / sensitive input card (saved to 0600 private file, 24h TTL). */
+.agent-chat-secret-card { display: grid; gap: 10px; margin: 8px 0; padding: 14px 16px; border: 1px solid var(--ny-border, var(--line)); border-radius: var(--ny-radius-xl, 12px); background: var(--ny-surface, rgba(255, 255, 255, 0.03)); }
+.agent-chat-secret-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.agent-chat-secret-title { display: inline-flex; align-items: center; gap: 8px; color: var(--ny-text, var(--text)); font-size: var(--ny-text-sm, 14px); }
+.agent-chat-secret-title svg { color: var(--ny-state-waiting, #eab308); flex: none; }
+.agent-chat-secret-badge { font-size: var(--ny-text-xs, 12px); color: var(--ny-text-muted, var(--muted)); }
+.agent-chat-secret-link { display: inline-flex; align-items: center; gap: 5px; width: fit-content; color: var(--ny-text, var(--text)); font-size: var(--ny-text-sm, 13px); text-decoration: underline; text-underline-offset: 3px; }
+.agent-chat-secret-link:hover { color: var(--ny-accent, var(--green)); }
+.agent-chat-secret-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.agent-chat-secret-input-wrap { flex: 1 1 220px; display: flex; align-items: center; min-width: 0; border: 1px solid var(--ny-input-border, var(--ny-border, var(--line))); border-radius: var(--ny-radius-md, 8px); background: var(--ny-canvas, rgba(0, 0, 0, 0.25)); }
+.agent-chat-secret-input-wrap:focus-within { border-color: var(--ny-focus, var(--ny-accent)); }
+.agent-chat-secret-input-wrap input { flex: 1; min-width: 0; height: 38px; padding: 0 10px; border: 0; background: transparent; color: var(--ny-text, var(--text)); font-family: var(--ny-font-mono, monospace); font-size: 13px; outline: none; }
+.agent-chat-secret-eye { flex: none; display: inline-grid; place-items: center; width: 34px; height: 34px; border: 0; background: transparent; color: var(--ny-text-muted, var(--muted)); cursor: pointer; }
+.agent-chat-secret-eye:hover { color: var(--ny-text, var(--text)); }
+.agent-chat-secret-save, .agent-chat-secret-decline { height: 38px; padding: 0 14px; }
+.agent-chat-secret-error { margin: 0; font-size: 12.5px; color: var(--ny-state-error, #ff6b6b); }
