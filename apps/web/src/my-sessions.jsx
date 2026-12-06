@@ -21,16 +21,21 @@ export function MySessions({ api }) {
   };
   if (!sessions) return error ? <p className="form-error" role="alert">{error}</p> : null;
   const others = sessions.filter((session) => !session.current);
+  const list = <ul className="nymy-list">
+    {sessions.map((session) => <li key={session.id}>
+      <span><strong>{session.device}{session.current && <em>{tr("common.device")}</em>}</strong><small>{[session.address, tr("common.active2", ago(session.lastSeenAt)), session.remember ? tr("common.remembered30Days") : tr("common.12Hours")].filter(Boolean).join(" · ")}</small></span>
+      {!session.current && <button type="button" className={`ghost${armed === session.id ? " danger" : ""}`} onBlur={() => setArmed("")} onClick={() => act(session.id, () => api(`/api/auth/sessions/${encodeURIComponent(session.id)}`, { method: "DELETE" }))}>{armed === session.id ? tr("common.close2") : tr("common.close")}</button>}
+    </li>)}
+  </ul>;
   return <>
     <article className="nymy-head"><span className="setting-symbol" aria-hidden="true">⌂</span><div><strong>{tr("common.signedDevices")}</strong><small>{others.length === 0 ? tr("common.noOtherDeviceSignedAccount") : others.length === 1 ? tr("common.1OtherDeviceSignedAccount") : tr("common.otherDevicesSignedAccount", others.length)}</small></div>
       {others.length > 0 && <button type="button" className={`ghost${armed === "all" ? " danger" : ""}`} onBlur={() => setArmed("")} onClick={() => act("all", () => api("/api/auth/sessions/sign-out-others", { method: "POST" }))}>{armed === "all" ? tr("common.confirm") : tr("common.signOutOthers")}</button>}
     </article>
-    <article className="nymy-row"><ul className="nymy-list">
-      {sessions.map((session) => <li key={session.id}>
-        <span><strong>{session.device}{session.current && <em>{tr("common.device")}</em>}</strong><small>{[session.address, tr("common.active2", ago(session.lastSeenAt)), session.remember ? tr("common.remembered30Days") : tr("common.12Hours")].filter(Boolean).join(" · ")}</small></span>
-        {!session.current && <button type="button" className={`ghost${armed === session.id ? " danger" : ""}`} onBlur={() => setArmed("")} onClick={() => act(session.id, () => api(`/api/auth/sessions/${encodeURIComponent(session.id)}`, { method: "DELETE" }))}>{armed === session.id ? tr("common.close2") : tr("common.close")}</button>}
-      </li>)}
-    </ul>
-    {error && <p className="form-error" role="alert">{error}</p>}</article>
+    <article className="nymy-row">
+      {sessions.length > 4
+        ? <details className="nymy-devices-drawer"><summary>{tr("common.showAll", sessions.length)}</summary>{list}</details>
+        : list}
+      {error && <p className="form-error" role="alert">{error}</p>}
+    </article>
   </>;
 }

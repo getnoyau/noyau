@@ -386,20 +386,29 @@ test('an attached file shows as a chip with its name, without the server path', 
   await expect(bubble).not.toContainText('.data/uploads');
 });
 
-for (const [width, theme] of [[1280, 'noyau'], [1280, 'light'], [390, 'noyau'], [390, 'light']]) test(`accueil d'Antigravity signalé dans le fil, sans acceptation à la place de l'utilisateur (${width}px, ${theme})`, async ({ page }) => {
+for (const [width, theme] of [[1280, 'noyau'], [1280, 'light'], [390, 'noyau'], [390, 'light']]) test(`Antigravity first run answered with buttons, the user's data choice kept (${width}px, ${theme})`, async ({ page }) => {
   const { auditUi } = await import('./ui-audit.mjs');
   await page.setViewportSize({ width, height: 860 });
-  await page.addInitScript((theme) => {
+  await page.addInitScript(() => {
     window.fixtureAssistant = 'antigravity';
     window.fixtureMessages = [{ direction: 'in', text: 'Lis src/prix.js', at: new Date().toISOString() }];
-    window.fixtureExtra = { engineSetup: { engine: 'antigravity', step: 'terms' } };
-  }, theme);
+    window.fixtureExtra = { engineSetup: { engine: 'antigravity', step: 'theme' } };
+  });
   await page.goto(`/e2e/agent-conversation-themed.html?theme=${theme}`);
-  const card = page.locator('.agent-chat-engine-setup');
-  await expect(card).toContainText('Noyau ne les accepte pas à ta place');
-  expect(await auditUi(page, { scope: '.agent-chat-engine-setup' })).toEqual([]);
-  await card.getByRole('button', { name: 'Ouvrir le terminal' }).click();
-  await expect.poll(() => page.evaluate(() => window.terminal)).toBe(true);
+  const card = page.locator('.antigravity-first-run');
+  await expect(card).not.toContainText(/terminal \:|dans le terminal/);
+  expect(await auditUi(page, { scope: '.antigravity-first-run' })).toEqual([]);
+  await card.getByRole('button', { name: 'Continuer' }).click();
+  await expect.poll(() => page.evaluate(() => window.signIn)).toEqual([{ action: 'continue', share: true }]);
+  await page.evaluate(() => { window.fixtureExtra = { engineSetup: { engine: 'antigravity', step: 'terms', share: true, onBox: true } }; });
+  await expect(card.getByRole('link', { name: "Conditions d'utilisation" })).toHaveAttribute('href', 'https://antigravity.google/terms');
+  expect(await auditUi(page, { scope: '.antigravity-first-run' })).toEqual([]);
+  const share = card.getByRole('checkbox');
+  await expect(share).toBeChecked();
+  await share.uncheck();
+  await card.getByRole('button', { name: "J'accepte les conditions" }).click();
+  await expect.poll(() => page.evaluate(() => window.signIn.at(-1))).toEqual({ action: 'accept', share: false });
+  await expect(page.getByRole('button', { name: 'Ouvrir le terminal' })).toHaveCount(0);
 });
 
 for (const [width, theme] of [[1280, 'noyau'], [1280, 'light'], [390, 'noyau'], [390, 'light']]) test(`member's Claude agent: signing in to their own account in the thread (${width}px, ${theme})`, async ({ page }) => {
@@ -469,3 +478,26 @@ for (const width of [1280, 390]) {
     });
   }
 }
+
+for (const [width, theme] of [[1280, 'noyau'], [1280, 'light'], [390, 'noyau'], [390, 'light']]) test(`expired engine sign-in: Reconnect opens a sign-in window, no terminal (${width}px, ${theme})`, async ({ page }) => {
+  const { auditUi } = await import('./ui-audit.mjs');
+  await page.setViewportSize({ width, height: 860 });
+  await page.addInitScript(() => {
+    window.fixtureAssistant = 'codex';
+    window.fixtureStatus = 'available';
+    window.fixtureSession = { codexAccountId: 'codex-work' };
+    window.fixtureMessages = [{ direction: 'in', text: 'Lis src/prix.js', at: new Date().toISOString() }];
+    window.fixtureExtra = { paneError: { kind: 'auth' } };
+  });
+  await page.goto(`/e2e/agent-conversation-themed.html?theme=${theme}`);
+  const alert = page.locator('.agent-chat-quota-alert');
+  await expect(alert.getByRole('button', { name: 'Ouvrir le terminal' })).toHaveCount(0);
+  await alert.getByRole('button', { name: 'Reconnecter' }).click();
+  const dialog = page.getByRole('dialog', { name: /Connexion à Codex/ });
+  await expect(dialog.getByText('ABCD-1234')).toBeVisible();
+  expect(await auditUi(page, { scope: '.sign-in-modal' })).toEqual([]);
+  expect(await page.evaluate(() => window.logins[0])).toEqual(['POST', 'codex', 'codex-work']);
+  await dialog.getByRole('textbox', { name: 'Code de connexion' }).fill('GOOD-CODE');
+  await dialog.getByRole('button', { name: 'Valider' }).click();
+  await expect(dialog.getByRole('status')).toContainText('est connecté');
+});

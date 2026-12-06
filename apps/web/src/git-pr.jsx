@@ -6,6 +6,7 @@ import { CHECK_LABEL, REVIEW_LABEL, relativeTime } from "./git-utils.js";
 import { DiffFile } from "./git-diff.jsx";
 import { NoyauLoading } from "./noyau-loader.jsx";
 import { noyauConfirm } from "./dialog-host.jsx";
+import { SignInModal } from "./sign-in-modal.jsx";
 import { feedbackMessage } from "../../../packages/shared/git-feedback.js";
 import "./git-pr-picker.css";
 
@@ -25,10 +26,14 @@ export function PrState({ pr }) {
   return <span className={`git-pr-state ${String(state).toLowerCase()}`}>{state === "DRAFT" ? tr("common.draft") : tr(STATE_LABEL[state] || state)}</span>;
 }
 
-function GhMissing({ github }) {
+function GhMissing({ api, github, onRefresh }) {
+  const [signing, setSigning] = useState(false);
   if (!github) return null;
   if (!github.installed) return <div className="git-callout"><b>{tr("git.githubCliNotInstalled")}</b><p>{tr("git.installGhListReviewMerge")}</p><code className="git-mono">https://cli.github.com</code></div>;
-  if (!github.authenticated) return <div className="git-callout"><b>{tr("git.githubCliNotSigned")}</b><p>{tr("git.runCommandTerminalMachineThen")}</p><code className="git-mono">gh auth login</code></div>;
+  if (!github.authenticated) return <div className="git-callout"><b>{tr("git.githubCliNotSigned")}</b><p>{tr("git.signGithubOneClick")}</p>
+    <div className="git-callout-actions"><button type="button" className="git-button primary" onClick={() => setSigning(true)}>{tr("git.signGithub")}</button></div>
+    {signing && <SignInModal api={api} engine="github" name="GitHub" onClose={() => setSigning(false)} onConnected={() => { void onRefresh?.(); }}/>}
+  </div>;
   return null;
 }
 
@@ -375,7 +380,7 @@ export function PrTab({ api, base, state, onSend, onInsert, onRefresh, settings,
     } catch (failure) { setError(failure.message); }
   };
   if (state?.remoteProvider?.restricted) return <div className="git-pr-tab"><div className="git-callout"><b>{tr("git.ownersGitAccount")}</b><p>{!state.remoteProvider.message || state.remoteProvider.message === OWNER_ONLY ? tr("git.projectUsesOwnersGitAccount") : state.remoteProvider.message}</p></div></div>;
-  if (!state?.github?.authenticated) return <div className="git-pr-tab"><GhMissing github={state?.github || { installed: false }}/></div>;
+  if (!state?.github?.authenticated) return <div className="git-pr-tab"><GhMissing api={api} github={state?.github || { installed: false }} onRefresh={onRefresh}/></div>;
   if (number) return <PrDetail api={api} base={base} number={number} linked={links.find((item) => item.number === number)} onBack={() => setNumber(null)} onSend={onSend} onInsert={onInsert} onLinkChange={change} settings={settings}/>;
   return (
     <div className="git-pr-tab">

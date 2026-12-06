@@ -6,7 +6,7 @@ import { AppIcon } from "./app-icon.jsx";
 import { tr } from "./i18n.js";
 import { ManualPlanSelect, PlanBadge } from "./plan-badge.jsx";
 import { InfoTip } from "./info-tip.jsx";
-import { writeClipboard } from "./copy-text.js";
+import { SignInModal } from "./sign-in-modal.jsx";
 
 const ENGINE = { claude: "Claude", codex: "Codex", antigravity: "Antigravity", gemini: "Gemini CLI", opencode: "OpenCode", cursor: "Cursor", grok: "Grok", pi: "Pi" };
 // [mode, label, what it does, short label for the compact Settings control]
@@ -61,6 +61,7 @@ export function SubscriptionsSettings({ api }) {
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
+  const [signing, setSigning] = useState(null);
   const mounted = useRef(true);
   const load = useCallback(() => api("/api/subscriptions").then((next) => { if (mounted.current) setData(next && Array.isArray(next.items) ? next : null); }).catch((error) => { if (mounted.current) setNote(error.message); }), [api]);
   useEffect(() => {
@@ -75,11 +76,6 @@ export function SubscriptionsSettings({ api }) {
     setBusy(true); setNote("");
     try { await request(); await load(); window.dispatchEvent(new Event("noyau:subscriptions-changed")); setNote(saved); }
     catch (error) { setNote(error.message); } finally { setBusy(false); }
-  }
-  // Signing in runs in a private terminal: the command is copied, as in the Claude accounts card.
-  async function reconnect(item) {
-    try { setNote(await writeClipboard(item.loginCommand) ? tr("engine.commandCopiedRunPrivateTerminal") : tr("common.unableCopy")); }
-    catch { setNote(tr("common.unableCopy")); }
   }
   if (!data) return note ? <article className="setting-select-row nysub"><div><small role="alert">{note}</small></div></article> : null;
   const groups = Object.keys(ENGINE).map((engine) => [engine, data.items.filter((item) => item.engine === engine)]).filter(([, items]) => items.length);
@@ -109,12 +105,13 @@ export function SubscriptionsSettings({ api }) {
           </div>
           <span className="nysub-controls">
             {!item.planDetected && item.plans?.length > 0 && <ManualPlanSelect plans={item.plans} value={item.manualPlan} disabled={busy} label={tr("common.plan", `${tr(ENGINE[engine])} · ${itemLabel(item)}`)} onChange={(plan) => act(() => api(`/api/subscriptions/${encodeURIComponent(item.key)}`, { method: "PUT", body: JSON.stringify({ plan }) }), tr("subscriptions.planSaved"))}/>}
-            {item.loginCommand && <button type="button" className="ghost nysub-reconnect" onClick={() => reconnect(item)}>{tr("common.reconnect")}</button>}
+            {item.loginCommand && <button type="button" className="ghost nysub-reconnect" onClick={() => setSigning(item)}>{tr("common.reconnect")}</button>}
             <button type="button" role="switch" aria-checked={item.enabled} aria-label={tr("common.use", `${tr(ENGINE[engine])} · ${itemLabel(item)}`)} disabled={busy} className={`ny-switch${item.enabled ? " on" : ""}`} onClick={() => act(() => api(`/api/subscriptions/${encodeURIComponent(item.key)}`, { method: "PUT", body: JSON.stringify({ enabled: !item.enabled }) }), item.enabled ? tr("subscriptions.subscriptionDisabled") : tr("subscriptions.subscriptionEnabled"))}><span aria-hidden="true" /></button>
           </span>
         </div>)}
       </div>)}
     </>}
     {note && <small role="status">{note}</small>}
+    {signing && <SignInModal api={api} engine={signing.engine} account={signing.accountId || "main"} name={`${tr(ENGINE[signing.engine])} · ${itemLabel(signing)}`} onClose={() => setSigning(null)} onConnected={() => { void load(); window.dispatchEvent(new Event("noyau:claude-accounts-changed")); }}/>}
   </div></article>;
 }

@@ -5,7 +5,7 @@ import { engineSetupPending } from "./engine-setup.js";
 
 test("Antigravity welcome flagged, never mistaken for a conversation", () => {
   assert.deepEqual(engineSetupPending("Welcome to Antigravity CLI!\nChoose your color scheme:\n  > terminal\n    [Next]\n  ↑/↓ Navigate · enter Confirm", "antigravity"), { engine: "antigravity", step: "theme" });
-  assert.deepEqual(engineSetupPending("Terms of Service & Data Use\n  > [x] Yes, I agree\n    [Previous]      [Done]\n  ↑/↓ Navigate · enter Toggle", "antigravity"), { engine: "antigravity", step: "terms" });
+  assert.deepEqual(engineSetupPending("Terms of Service & Data Use\n  > [x] Yes, I agree\n    [Previous]      [Done]\n  ↑/↓ Navigate · enter Toggle", "antigravity"), { engine: "antigravity", step: "terms", share: true, onBox: true });
   assert.equal(engineSetupPending("Terms of Service & Data Use · enter Toggle", "claude"), null);
   assert.equal(engineSetupPending("> Lis src/prix.js", "antigravity"), null);
 });
@@ -66,4 +66,19 @@ test("Antigravity login menu: Google OAuth picked from any cursor position", asy
   const setup = engineSetupPending(second, "antigravity");
   assert.equal(setup.selected, 2);
   assert.deepEqual(antigravitySignInKeys(setup, "google"), [{ key: "Up" }, { key: "Enter" }]);
+});
+
+test("Antigravity first run from buttons: theme, then terms with the user's data-use choice", async () => {
+  const { antigravitySignInKeys } = await import("./engine-setup.js");
+  const theme = engineSetupPending("Welcome to Antigravity CLI!\nChoose your color scheme:\n  > terminal\n    [Next]\n  ↑/↓ Navigate · enter Confirm", "antigravity");
+  assert.deepEqual(antigravitySignInKeys(theme, "continue"), [{ key: "Enter" }]);
+  const onBox = engineSetupPending("Terms of Service & Data Use\n  > [x] Yes, I agree\n    [Previous]      [Done]\n  ↑/↓ Navigate · enter Toggle", "antigravity");
+  const done = [{ key: "Down" }, { key: "Right" }, { key: "Enter" }];
+  assert.deepEqual(antigravitySignInKeys(onBox, "accept", true), done);
+  assert.deepEqual(antigravitySignInKeys(onBox, "accept", false), [{ key: "Enter" }, ...done]);
+  const onButtons = engineSetupPending("Terms of Service & Data Use\n    [ ] Yes, I agree\n  >  Previous       [Done]\n  ↑/↓ Navigate · enter Toggle", "antigravity");
+  assert.deepEqual(onButtons, { engine: "antigravity", step: "terms", share: false, onBox: false });
+  assert.deepEqual(antigravitySignInKeys(onButtons, "accept", false), [{ key: "Up" }, ...done]);
+  assert.equal(antigravitySignInKeys(onBox, "continue"), null);
+  assert.equal(antigravitySignInKeys(theme, "accept", true), null);
 });

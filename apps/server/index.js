@@ -98,7 +98,7 @@ import { ProfileAvatarService } from "./profile-avatar.js";
 import { AdminAudit } from "./admin-audit.js";
 import { adminRoutes } from "./admin-routes.js";
 import { toolImportRoutes } from "./tool-import-routes.js";
-import { listShares, listNoteShares, withoutUser } from "./admin-shares.js";
+import { listShares, listAgentShares, listNoteShares, withoutUser, withPaused, withUser } from "./admin-shares.js";
 import { cachedSizes } from "./disk-usage.js";
 import { Invitations } from "./invitations.js";
 import { ProfileActivity } from "./profile-activity.js";
@@ -2286,16 +2286,85 @@ async function adminShareList() {
 
 // Filter the global share view down to shares for the requesting user.
 async function adminAllShares() {
-  return [...await adminShareList(), ...listNoteShares({ notes: Object.values(notes.notes.all()), notebooks: Object.values(notes.notebooks.all()) })];
+  return [
+    ...await adminShareList(),
+    ...listAgentShares({
+      sessions: Object.entries(store.all()),
+      ownerOf: (session) => session.profileId || primaryProfileId,
+      projectName: (id) => projects.get(id)?.name,
+    }),
+    ...listNoteShares({ notes: Object.values(notes.notes.all()), notebooks: Object.values(notes.notebooks.all()) }),
+  ];
+}
+
+function adminShareableAgents(ownerId) {
+  return Object.entries(store.all())
+    .filter(([, session]) => session && !session.archived && (session.profileId || primaryProfileId) === ownerId && session.assistant !== "shell")
+    .map(([id, session]) => ({
+      id,
+      name: session.name || id,
+      assistant: session.assistant || "claude",
+      projectId: session.projectId || null,
+      projectName: session.projectId ? (projects.get(session.projectId)?.name || null) : null,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, "fr"));
+}
+
+async function adminShareAgent({ ownerId, sessionId, userId, access = "read" }) {
+  const session = store.get(sessionId);
+  if (!session || session.archived || (session.profileId || primaryProfileId) !== ownerId) return false;
+  if (!profileService.get(userId) || userId === ownerId) return false;
+  const sharing = withUser(session.sharing, userId, access, { ownerId, knownProfile: (id) => Boolean(profileService.get(id)) });
+  await store.set(sessionId, { ...session, sharing });
+  return true;
+}
+
+async function adminToggleShare({ kind, key, paused }) {
+  if (kind === "note" || kind === "notebook") {
+    const targetStore = kind === "note" ? notes.notes : notes.notebooks;
+    const item = targetStore.get(key);
+    const sharing = item && withPaused(item.sharing, paused);
+    if (!sharing) return false;
+    await targetStore.set(key, { ...item, sharing });
+    return true;
+  }
+  if (kind === "agent") {
+    const session = store.get(key);
+    const sharing = session && withPaused(session.sharing, paused);
+    if (!sharing) return false;
+    await store.set(key, { ...session, sharing });
+    return true;
+  }
+  if (kind === "project") {
+    const project = PROJECT_PATTERN.test(key) ? projects.get(key) : null;
+    const sharing = project && withPaused(project.sharing, paused);
+    if (!sharing) return false;
+    const shared = sharing.mode !== "private" && !sharing.paused;
+    await projects.set(key, { ...project, sharing, shared, updatedAt: new Date().toISOString() });
+    return true;
+  }
+  const expected = kind === "todo-folder" ? "todo:" : "files:";
+  if (!key.startsWith(expected)) return false;
+  const sharing = withPaused(folderSharing.get(key), paused);
+  if (!sharing) return false;
+  await folderSharing.set(key, sharing);
+  return true;
 }
 
 async function adminRevokeShare({ kind, key, userId }) {
   if (kind === "note" || kind === "notebook") {
-    const store = kind === "note" ? notes.notes : notes.notebooks;
-    const item = store.get(key);
+    const targetStore = kind === "note" ? notes.notes : notes.notebooks;
+    const item = targetStore.get(key);
     const sharing = item && withoutUser(item.sharing, userId);
     if (!sharing) return false;
-    await store.set(key, { ...item, sharing });
+    await targetStore.set(key, { ...item, sharing });
+    return true;
+  }
+  if (kind === "agent") {
+    const session = store.get(key);
+    const sharing = session && withoutUser(session.sharing, userId);
+    if (!sharing) return false;
+    await store.set(key, { ...session, sharing });
     return true;
   }
   if (kind === "project") {
@@ -2369,6 +2438,9 @@ app.use("/api/admin", adminRoutes({
   usage: userUsage,
   shares: adminAllShares,
   revokeShare: adminRevokeShare,
+  toggleShare: adminToggleShare,
+  shareAgent: adminShareAgent,
+  shareableAgents: adminShareableAgents,
   sessions: loginSessions,
   signOut: signOutEverywhere,
   loginAttempts,

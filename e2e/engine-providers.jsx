@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { CustomCommandFields, EngineProvidersSettings, GENERIC_ASSISTANT_META, MoreEnginesChoice, useEngineRegistry, yoloFlagFor } from "../apps/web/src/engine-providers.jsx";
 import "../apps/web/src/styles.css";
 import "../apps/web/src/agent-conversation.css";
+import { mockLogin } from "./helpers/mock-login.js";
 
 const engine = (id, extra) => ({ id, label: GENERIC_ASSISTANT_META[id].label, builtin: false, custom: false, installable: true, installLabel: `npm install -g ${id}`, loginCommand: `${id} login`, capabilities: { resume: "latest-in-folder", yolo: false, prompt: true }, auth: { state: "unknown", via: null }, installed: false, updatable: true, ...extra });
 const engines = [
@@ -18,6 +19,8 @@ const engines = [
 window.calls = [];
 async function api(url, options) {
   window.calls.push([options?.method || "GET", url]);
+  const login = mockLogin(url, options);
+  if (login) return login;
   if (url.endsWith("/cursor/install")) { Object.assign(engines[2], { installed: true, version: "2025.11.25", auth: { state: "disconnected", via: null } }); return { ...engines[2], changed: true }; }
   if (options?.method === "POST") return {};
   return { engines, canInstall: true, acpUsage: [{ agent: "Gemini CLI 0.9", agents: 2, tokens: 12500, costs: { USD: 0.75 }, updatedAt: null }] };

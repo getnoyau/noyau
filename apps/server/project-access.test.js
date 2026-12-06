@@ -105,3 +105,20 @@ test("a member without full access never drives an agent running on the host", (
   const { access: noBwrap } = setup({ projects: { orbit }, sessions, sandboxed: [] });
   assert.equal(noBwrap.sessionWritable("sam", "member"), false, "without bwrap a member agent runs on the host too");
 });
+
+test("a project agent can be shared directly without sharing the project, and paused/resumed", () => {
+  const { access } = setup({
+    sandboxed: ["alex", "sam"],
+    projects: { secret: { profileId: "alex", sharing: { mode: "private", users: [] } } },
+    sessions: {
+      active: { profileId: "alex", projectId: "secret", sharing: { mode: "users", users: [{ id: "sam", access: "write" }] } },
+      paused: { profileId: "alex", projectId: "secret", sharing: { mode: "users", users: [{ id: "sam", access: "write" }], paused: true } },
+    },
+  });
+  assert.equal(access.projectVisible("sam", "secret"), false, "project stays private");
+  assert.equal(access.sessionVisible("sam", "active"), true, "directly shared agent is visible");
+  assert.equal(access.sessionWritable("sam", "active"), true, "directly shared agent is writable");
+  assert.equal(access.sessionVisible("sam", "paused"), false, "paused share hides the agent immediately");
+  assert.equal(access.sessionWritable("sam", "paused"), false, "paused share blocks writing");
+  assert.equal(access.sessionVisible("alex", "paused"), true, "owner still sees paused agent");
+});

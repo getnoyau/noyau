@@ -27,3 +27,5 @@
 .member-claude-account p { margin: 2px 0 4px; color: var(--ny-text-muted); line-height: 1.45; }
 /* !important : la règle générale des boutons de réglages (32 px, six classes) l'emporterait sinon. */
 @media (pointer: coarse), (max-width: 640px) { .member-claude-account > button.primary { min-height: 40px !important; } }
+.antigravity-first-run-share { display: flex; align-items: flex-start; gap: 10px; min-height: 36px; padding: 8px 12px; border: 1px solid var(--ny-border); border-radius: 8px; color: var(--ny-text); cursor: pointer; }
+.antigravity-first-run-share input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--ny-accent); }

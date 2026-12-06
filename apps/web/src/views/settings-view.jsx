@@ -138,10 +138,10 @@ function MyAccountSettings({ profile, profileId, isAdmin, onChanged, onOpenAdmin
       <input id="account-todo" value={todoFile} onChange={(event) => setTodoFile(event.target.value)} placeholder="/chemin/taches.md" spellCheck={false} /></article>
     <article className="setting-field-row my-account-field"><div><strong><label htmlFor="account-mount">{tr("settings.filesNetworkShare")}</label></strong><small>{tr("settings.optionalSharedFolderSmbHolds")}</small></div>
       <input id="account-mount" value={todoMountUri} onChange={(event) => setTodoMountUri(event.target.value)} placeholder="smb://serveur/partage" spellCheck={false} /></article>
-    <article className={`my-account-actions ${dirty ? "dirty" : ""}`}>
+    {(dirty || error || msg || busy) && <article className={`my-account-actions ${dirty ? "dirty" : ""}`}>
       {error ? <p className="form-error" role="alert">{error}</p> : msg ? <p className="form-success" role="status">{msg}</p> : <span />}
       <button type="button" className="primary" onClick={save} disabled={busy || !dirty || !name.trim()}>{busy ? tr("common.saving") : tr("common.save")}</button>
-    </article>
+    </article>}
     <BiometricSettings profileId={profileId} api={api} />
     {!isNative && !demoRequested() && <React.Suspense fallback={null}><ConnectPhone api={api} onPaired={() => setDevicesVersion((value) => value + 1)} /></React.Suspense>}
     <MySessions key={devicesVersion} api={api} />

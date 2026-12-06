@@ -34,6 +34,7 @@ async function api(path, options = {}) {
   if (exposureReply !== undefined) return exposureReply;
   const accountsReply = accounts(options.method || 'GET', path, options.body ? JSON.parse(options.body) : {});
   if (accountsReply !== undefined) return accountsReply;
+  if (/^\/api\/engine-registry\/[\w-]+\/install$/.test(path)) { window.registryInstalls = [...(window.registryInstalls || []), path]; return {changed: true}; }
   if (path === '/api/config') return {workspaceRoot: '/home/demo/projects'};
   if (path === '/api/noyau-home') return {relay: 'https://relay.getnoyau.com', paired: false, enabled: false, phase: 'unpaired', name: 'Maison'};
   if (path === '/api/noyau-home/pair') return {relay: 'https://relay.getnoyau.com', paired: false, phase: 'pairing', name: 'Maison', pairing: {code: 'K7QM-4XPA', approveUrl: 'https://relay.getnoyau.com/pair?code=K7QM-4XPA', fingerprint: '3F9A-1C22'}};

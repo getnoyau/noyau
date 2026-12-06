@@ -16,7 +16,13 @@ test("extra engines: pick an installed one, install a missing one, honest yolo f
   await expect(modal.getByText(/opencode\.json/)).toBeVisible();
   await modal.locator(".more-engine-pick", { hasText: "Gemini CLI" }).click();
   await expect(page.getByTestId("yolo")).toHaveText("Gemini CLI --yolo");
-  await expect(modal.locator(".more-engine", { hasText: "Gemini CLI" }).getByRole("button", { name: "Copier la connexion" })).toBeVisible();
+  await modal.locator(".more-engine", { hasText: "Gemini CLI" }).getByRole("button", { name: "Se connecter" }).click();
+  const signIn = page.getByRole("dialog", { name: "Connexion à Gemini CLI" });
+  await expect(signIn.getByText("ABCD-1234")).toBeVisible();
+  await expect(signIn).not.toContainText(/terminal|commande/i);
+  await signIn.getByRole("button", { name: "Annuler" }).click();
+  await expect(signIn).toHaveCount(0);
+  expect(await page.evaluate(() => window.logins.filter(([method]) => method !== "GET").map(([method, engine]) => `${method} ${engine}`))).toEqual(["POST gemini", "DELETE gemini"]);
   await modal.locator(".more-engine-pick", { hasText: "Grok" }).click();
   await expect(modal.getByText("Ce moteur ne sait pas reprendre une conversation : une relance repart de zéro.")).toBeVisible();
   await cursor.getByRole("button", { name: "Installer" }).click();

@@ -66,7 +66,7 @@ export function sessionPromptRoutes({ promptWatcher, relaunchAgent = null, sessi
         await relaunchAgent(id);
         return response.json({ ok: true, relaunched: true });
       }
-      const keys = claudeSignInKeys(setup, request.body?.action, request.body?.code) || antigravitySignInKeys(setup, request.body?.action, request.body?.code);
+      const keys = claudeSignInKeys(setup, request.body?.action, request.body?.code) || antigravitySignInKeys(setup, request.body?.action, request.body?.action === "accept" ? request.body?.share === true : request.body?.code);
       if (!keys && setup?.engine === "antigravity") {
         const badCode = setup.step === "code" && request.body?.action === "code";
         return response.status(409).json({ error: badCode

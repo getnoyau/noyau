@@ -359,7 +359,7 @@ export default function AdminPanel({ api: rawApi, profile, profileId, onProfiles
         <UsersPanel data={data} error={error} api={api} profileId={profileId} onChanged={changed} />
         <AccessPanel settings={data.settings} api={api} onChanged={load} />
         <OidcSsoPanel api={api} />
-        <SharesPanel shares={data.shares} users={data.users} api={api} onChanged={load} />
+        <SharesPanel shares={data.shares} shareableAgents={data.shareableAgents} settings={data.settings} users={data.users} api={api} onChanged={load} />
       </div>)}
     </SettingsSection>
     <SettingsSection id="securite" group={group.people} title={tr("common.security")} description={tr("admin.sessionsSignedDevicesPasskeysSign")} bare>

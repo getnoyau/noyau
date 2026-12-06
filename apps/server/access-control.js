@@ -21,12 +21,13 @@ export function normalizeSharing(value, { ownerId = null, knownProfile = null } 
     seen.add(id);
     users.push({ id, access: ACCESS_LEVELS.has(entry.access) ? entry.access : "read" });
   }
+  const paused = Boolean(value.paused);
   if (mode === "everyone") {
     // Those who left an "everyone" share no longer receive it.
     const excluded = [...new Set((Array.isArray(value.excluded) ? value.excluded : []).map(String))].filter((id) => PROFILE_ID.test(id) && id !== ownerId && (!knownProfile || knownProfile(id)));
-    return excluded.length ? { mode, access, users: [], excluded } : { mode, access, users: [] };
+    return { mode, access, users: [], ...(excluded.length ? { excluded } : {}), ...(paused ? { paused: true } : {}) };
   }
-  if (mode === "users" && users.length) return { mode, users };
+  if (mode === "users" && users.length) return { mode, users, ...(paused ? { paused: true } : {}) };
   return { mode: "private", users: [] };
 }
 
@@ -52,7 +53,7 @@ export function sharingFromLegacy(shared, ownerId, profileIds = []) {
 }
 
 export function isShared(sharing) {
-  return Boolean(sharing && (sharing.mode === "everyone" || (sharing.mode === "users" && sharing.users?.length)));
+  return Boolean(sharing && !sharing.paused && (sharing.mode === "everyone" || (sharing.mode === "users" && sharing.users?.length)));
 }
 
 // Returns "owner" | "write" | "read" | null.
@@ -60,7 +61,7 @@ export function accessLevel(resource, profileId) {
   if (!resource || !profileId) return null;
   if (resource.ownerId === profileId) return "owner";
   const sharing = resource.sharing;
-  if (!sharing) return null;
+  if (!sharing || sharing.paused) return null;
   if (sharing.mode === "everyone") return sharing.excluded?.includes(profileId) ? null : ACCESS_LEVELS.has(sharing.access) ? sharing.access : "write";
   if (sharing.mode === "users") return sharing.users?.find((entry) => entry.id === profileId)?.access || null;
   return null;

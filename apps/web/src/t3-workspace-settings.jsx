@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useEffect, useState } from "react";
+import "./mcp-servers-settings.css";
 import { api } from "./app/api.js";
 import { tr } from "./i18n.js";
 import { useThreadRowPrefs } from "./thread-row-prefs.js";
@@ -33,7 +34,7 @@ export function ThreadRowAndKeybindingsSettings() {
           <small>Choose which indicators appear on agent rows across the sidebar and mobile list.</small>
         </div>
       </div>
-      <div className="mcp-form-grid">
+      <div className="t3-checks-grid">
         {[
           ["showEngine", "Show engine logo"],
           ["showPrevEngine", "Show previous engine stack"],
@@ -47,7 +48,9 @@ export function ThreadRowAndKeybindingsSettings() {
         ))}
       </div>
 
-      <div className="mcp-settings-head" style={{ marginTop: 8 }}>
+      <div className="t3-divider" aria-hidden="true" />
+
+      <div className="mcp-settings-head">
         <div>
           <strong>Custom keybindings (keybindings.json)</strong>
           <small>Customize keyboard shortcuts including send-and-next-thread (default: mod+alt+enter).</small>
@@ -56,12 +59,12 @@ export function ThreadRowAndKeybindingsSettings() {
       {kbErr && <p className="mcp-error" role="alert">{kbErr}</p>}
       {kbMsg && <p className="mcp-notice" role="status">{kbMsg}</p>}
       <textarea
+        className="t3-kb-textarea"
         rows={8}
         value={kbText}
         onChange={(e) => setKbText(e.target.value)}
-        style={{ width: "100%", fontFamily: "var(--ny-font-mono, monospace)", fontSize: 12, padding: 10, borderRadius: 8, border: "1px solid var(--ny-border-subtle, var(--line))", background: "var(--ny-canvas, transparent)", color: "var(--ny-text, var(--text))" }}
       />
-      <div className="mcp-settings-actions">
+      <div className="t3-actions">
         <button type="button" className="ghost" onClick={resetKb}>Reset defaults</button>
         <button type="button" className="primary" onClick={saveKb}>{tr("common.save")}</button>
       </div>

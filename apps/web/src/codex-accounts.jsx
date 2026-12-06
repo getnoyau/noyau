@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { AppIcon } from "./app-icon.jsx";
 import { tr } from "./i18n.js";
-import { writeClipboard } from "./copy-text.js";
+import { SignInModal } from "./sign-in-modal.jsx";
 import { PlanBadge } from "./plan-badge.jsx";
 import { noyauConfirm } from "./dialog-host.jsx";
 import { InfoTip } from "./info-tip.jsx";
@@ -17,6 +17,7 @@ export function CodexAccountsSettings({ api }) {
   const [note, setNote] = useState("");
   const [editing, setEditing] = useState(null);
   const [editName, setEditName] = useState("");
+  const [signing, setSigning] = useState(null);
   const load = () => api("/api/codex-accounts").then((result) => setAccounts(result.accounts || [])).catch((error) => { setAccounts(null); setNote(error.message); });
   useEffect(() => {
     load();
@@ -27,11 +28,10 @@ export function CodexAccountsSettings({ api }) {
     setBusy(true); setNote("");
     try { await request(); setEditing(null); await load(); window.dispatchEvent(new Event("noyau:codex-accounts-changed")); } catch (error) { setNote(error.message); } finally { setBusy(false); }
   }
-  const copy = async (command) => { try { setNote(await writeClipboard(command) ? tr("codex.commandCopiedPasteIntoPrivate") : tr("common.unableCopy")); } catch { setNote(tr("common.unableCopy")); } };
   return <article className="setting-select-row module-settings engine-settings codex-accounts-settings"><span className="setting-symbol"><AppIcon name="settings"/></span><div>
     <strong>{tr("codex.additionalCodexAccounts")}<InfoTip>{tr("codex.conversationsConfigurationSkillsStayShared")}</InfoTip></strong>
     <p>{tr("codex.eachAccountKeepsOwnChatgpt")}</p>
-    <form className="engine-row-actions" onSubmit={(event) => { event.preventDefault(); act(async () => { const result = await api("/api/codex-accounts", { method: "POST", body: JSON.stringify({ name }) }); setName(""); await copy(result.account.loginCommand); }); }}>
+    <form className="engine-row-actions" onSubmit={(event) => { event.preventDefault(); act(async () => { const result = await api("/api/codex-accounts", { method: "POST", body: JSON.stringify({ name }) }); setName(""); setSigning(result.account); }); }}>
       <input aria-label={tr("codex.codexAccountName")} placeholder={tr("codex.codexAccountName")} maxLength={60} value={name} onChange={(event) => setName(event.target.value)}/>
       <button className="primary" disabled={busy || !name.trim()}>{tr("common.addAccount")}</button>
     </form>
@@ -44,10 +44,11 @@ export function CodexAccountsSettings({ api }) {
         ? <><button type="button" className="ghost" disabled={busy || !editName.trim()} onClick={() => act(() => api(`/api/codex-accounts/${encodeURIComponent(account.id)}`, { method: "PATCH", body: JSON.stringify({ name: editName }) }))}>{tr("common.save")}</button><button type="button" className="ghost" disabled={busy} onClick={() => setEditing(null)}>{tr("common.cancel")}</button></>
         : <button type="button" className="ghost" disabled={busy} onClick={() => { setEditing(account.id); setEditName(account.name); }}>{tr("common.edit")}</button>}
       <button type="button" className="ghost" disabled={busy} onClick={async () => { if (await noyauConfirm(tr("codex.removeCodexAccountSignFiles"), { tone: "danger", confirmLabel: tr("common.remove") })) act(() => api(`/api/codex-accounts/${encodeURIComponent(account.id)}`, { method: "DELETE" })); }}>{tr("common.delete")}</button>
-      <button type="button" className="ghost" onClick={() => copy(account.loginCommand)}>{account.connected ? tr("common.reconnect") : tr("common.copyCommand")}</button>
+      <button type="button" className={account.connected ? "ghost" : "primary"} onClick={() => setSigning(account)}>{account.connected ? tr("common.reconnect") : tr("common.sign")}</button>
     </div>)}</div>
     {accounts && accounts.length === 0 && <small>{tr("common.noAdditionalAccountsAdded")}</small>}
     {note && <small role="status">{note}</small>}
+    {signing && <SignInModal api={api} engine="codex" account={signing.id} name={`Codex · ${signing.name}`} onClose={() => setSigning(null)} onConnected={() => { load(); window.dispatchEvent(new Event("noyau:codex-accounts-changed")); }}/>}
   </div></article>;
 }
 

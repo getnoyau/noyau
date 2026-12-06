@@ -49,7 +49,8 @@ export function gitRoutes({ session, llm = null, links, watcher = null, gh = ghR
   const router = express.Router();
   let ghCache = null;
   const ghInfo = async () => {
-    if (!ghCache || Date.now() - ghCache.at > 5 * 60_000) ghCache = { at: Date.now(), value: await ghStatus({ gh }).catch(() => ({ installed: false, authenticated: false })) };
+    // A missing sign-in is checked again soon: the person may have just signed in from the PR panel.
+    if (!ghCache || Date.now() - ghCache.at > (ghCache.value.authenticated ? 5 * 60_000 : 15_000)) ghCache = { at: Date.now(), value: await ghStatus({ gh }).catch(() => ({ installed: false, authenticated: false })) };
     return ghCache.value;
   };
   // Which GitHub repo gh resolved for a folder: said in the picker so « no pull requests » names where it looked.

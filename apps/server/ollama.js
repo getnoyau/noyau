@@ -2,7 +2,7 @@
 // Instance Ollama: detection (local or configured URL, key if orchestrator), installed models, tracked download, deletion.
 // The key stays server-side: config() only returns hasKey. request() returns the raw Response (unread stream) for the /v1 gateway.
 import fs from "node:fs/promises";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { writeJsonAtomic } from "./json-file.js";
 
@@ -134,8 +134,10 @@ export async function detectVram(run = execFileAsync, options = {}) {
 }
 
 export class OllamaService {
-  constructor({ file = null, env = process.env, fetchImpl = globalThis.fetch, run = execFileAsync, now = Date.now, platform = process.platform, gpuDetector = null } = {}) {
+  constructor({ file = null, env = process.env, fetchImpl = globalThis.fetch, run = execFileAsync, now = Date.now, platform = process.platform, gpuDetector = null, spawnImpl = spawn, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) } = {}) {
     this.gpuDetector = gpuDetector;
+    this.spawn = spawnImpl;
+    this.wait = wait;
     this.file = file;
     this.env = env;
     this.fetch = fetchImpl;
@@ -225,6 +227,24 @@ export class OllamaService {
     }
     const setup = OLLAMA_SETUP[this.platform] || null;
     return { local, installed, platform: this.platform, install: setup?.install || null, start: setup?.start || null, download: OLLAMA_DOWNLOAD_URL };
+  }
+
+  // Starts an installed local Ollama as the Noyau user (no admin rights), so the admin clicks instead of typing a command.
+  async start() {
+    const install = await this.installation();
+    if (!install.local) throw fail(409, "Ollama is not on this computer.");
+    if (!install.installed) throw fail(409, "Ollama is not installed on this computer.");
+    const before = await this.status();
+    if (before.reachable) return before;
+    const child = this.spawn("ollama", ["serve"], { detached: true, stdio: "ignore", env: { ...this.env, ...(this.baseUrl !== DEFAULT_OLLAMA_URL ? { OLLAMA_HOST: new URL(this.baseUrl).host } : {}) } });
+    child.on?.("error", () => {});
+    child.unref?.();
+    for (let i = 0; i < 20; i += 1) {
+      const status = await this.status();
+      if (status.reachable) return status;
+      await this.wait(500);
+    }
+    throw fail(502, "Ollama did not start. Check that it is installed correctly, then try again.");
   }
 
   async listModels() {

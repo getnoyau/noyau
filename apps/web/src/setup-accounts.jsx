@@ -209,6 +209,21 @@ function AddAccount({ api, engine, onAdded }) {
   </form>;
 }
 
+// Engines outside the one-click pair: the registry installs them (npm or their official script), no terminal.
+function RegistryInstall({ api, engine, onInstalled }) {
+  const [state, setState] = useState("");
+  const [error, setError] = useState("");
+  async function start() {
+    setState("running"); setError("");
+    try { await api(`/api/engine-registry/${encodeURIComponent(engine.id)}/install`, { method: "POST", body: "{}" }); setState(""); onInstalled(); window.dispatchEvent(new Event("noyau:engines-changed")); }
+    catch (failure) { setState("failed"); setError(failure.message); }
+  }
+  return <div className="setup-install">
+    <button type="button" className="primary" disabled={state === "running"} onClick={start}>{state === "running" ? tr("common.installing") : state === "failed" ? tr("setup.retryInstallation") : tr("setup.install", engine.label)}</button>
+    {error && <small className="warn" role="alert">{error}</small>}
+  </div>;
+}
+
 function EngineCard({ api, engine, legacy, onChanged, onAdded, fresh }) {
   const connected = engine.accounts.filter((account) => account.connected).length;
   return <article className={`setup-card setup-engine${connected ? " ready" : ""}`} data-engine={engine.id}>
@@ -218,16 +233,18 @@ function EngineCard({ api, engine, legacy, onChanged, onAdded, fresh }) {
       {engine.installed && engine.accounts.length > 1 && <Chip ok={connected > 0}>{trCount(connected, "setup.accountConnected", "setup.accountsConnected")}</Chip>}
     </header>
     {!engine.installed && <>
-      {api && ONE_CLICK.has(engine.id) && <InstallEngine api={api} engine={engine} onInstalled={onChanged} />}
-      {engine.install ? <><small>{ONE_CLICK.has(engine.id) ? tr("setup.terminalMachine") : tr("setup.installTerminalMachine")}</small><Code>{engine.install}</Code></> : engine.docs && <small><a href={engine.docs} target="_blank" rel="noreferrer">{tr("setup.installationInstructions")}</a></small>}
+      {api && (ONE_CLICK.has(engine.id) ? <InstallEngine api={api} engine={engine} onInstalled={onChanged} /> : <RegistryInstall api={api} engine={engine} onInstalled={onChanged} />)}
+      {/* The command stays reachable for experts, folded: the button is the way. */}
+      {engine.install ? <details className="setup-manual"><summary>{tr("setup.installManually")}</summary><small>{tr("setup.installTerminalMachine")}</small><Code>{engine.install}</Code></details> : engine.docs && <small><a href={engine.docs} target="_blank" rel="noreferrer">{tr("setup.installationInstructions")}</a></small>}
     </>}
     {engine.installed && <ul className="setup-accounts">
       {engine.accounts.map((account) => <AccountRow key={account.id} api={api} engine={engine} account={{ ...account, autoStart: fresh === `${engine.id}:${account.id}` }} onChanged={onChanged} />)}
     </ul>}
-    {engine.installed && !engine.guided && !engine.accounts.every((account) => account.connected) && legacy?.login && <>
+    {engine.installed && !engine.guided && !engine.accounts.every((account) => account.connected) && legacy?.login && <details className="setup-manual">
+      <summary>{tr("setup.signManually")}</summary>
       <small>{tr("setup.signRunTerminalMachine")}</small>
       <Code>{legacy.login}</Code>
-    </>}
+    </details>}
     {engine.installed && engine.multi && engine.guided && <AddAccount api={api} engine={engine} onAdded={(id) => onAdded(`${engine.id}:${id}`)} />}
   </article>;
 }

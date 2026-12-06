@@ -16,7 +16,7 @@ export function hostExposed({ role, primary, disabled, pending, grants }) {
   return HOST_GRANTS.some((key) => clean[key]);
 }
 
-export function adminRoutes({ loginAttempts = null, system = null, profiles, audit, invitations, activity, usage, shares, revokeShare, sessions, signOut, settings, onCreated = async () => {}, onRemoved = async () => {}, onDisabled = async () => {}, onGrantsChanged = async () => {}, sandboxed = () => true }) {
+export function adminRoutes({ loginAttempts = null, system = null, profiles, audit, invitations, activity, usage, shares, revokeShare, toggleShare = null, shareAgent = null, shareableAgents = null, sessions, signOut, settings, onCreated = async () => {}, onRemoved = async () => {}, onDisabled = async () => {}, onGrantsChanged = async () => {}, sandboxed = () => true }) {
   const router = express.Router();
   router.use((request, response, next) => (profiles.isAdmin(request.profile?.id) && !request.apiTokenId && !request.agentSessionId ? next() : response.status(403).json({ error: "Administrators only." })));
   const handle = (fn) => async (request, response, next) => {
@@ -208,11 +208,36 @@ export function adminRoutes({ loginAttempts = null, system = null, profiles, aud
     return { user: await view(publicProfile(request.params.id)) };
   }));
 
-  router.get("/shares", handle(async () => ({ shares: await shares() })));
+  const SHARE_KINDS = ["project", "agent", "todo-folder", "files-folder", "note", "notebook"];
+
+  router.get("/shares", handle(async (request) => ({
+    shares: await shares(),
+    ...(shareableAgents ? { shareableAgents: await shareableAgents(request.profile.id) } : {}),
+  })));
+
+  router.post("/shares", handle(async (request) => {
+    if (!shareAgent) throw fail(501, "Not supported.");
+    const { kind, key, userId, access } = request.body || {};
+    if (kind !== "agent" || typeof key !== "string" || typeof userId !== "string") throw fail(400, "Invalid share.");
+    if (!["read", "write"].includes(access || "read")) throw fail(400, "Invalid access level.");
+    const ok = await shareAgent({ ownerId: request.profile.id, sessionId: key, userId, access: access || "read" });
+    if (!ok) throw fail(404, "Agent or user not found.");
+    await log(request, "share.grant", userId, { kind, key, access: access || "read" });
+    return { shares: await shares() };
+  }));
+
+  router.patch("/shares", handle(async (request) => {
+    if (!toggleShare) throw fail(501, "Not supported.");
+    const { kind, key, paused } = request.body || {};
+    if (!SHARE_KINDS.includes(kind) || typeof key !== "string" || typeof paused !== "boolean") throw fail(400, "Invalid share.");
+    if (!(await toggleShare({ kind, key, paused }))) throw fail(404, "Share not found.");
+    await log(request, paused ? "share.pause" : "share.resume", key, { kind });
+    return { shares: await shares() };
+  }));
 
   router.delete("/shares", handle(async (request) => {
     const { kind, key, userId } = request.body || {};
-    if (!["project", "todo-folder", "files-folder", "note", "notebook"].includes(kind) || typeof key !== "string" || typeof userId !== "string") throw fail(400, "Invalid share.");
+    if (!SHARE_KINDS.includes(kind) || typeof key !== "string" || typeof userId !== "string") throw fail(400, "Invalid share.");
     if (!(await revokeShare({ kind, key, userId }))) throw fail(404, "Share not found.");
     await log(request, "share.revoke", userId, { kind, key });
     return { shares: await shares() };

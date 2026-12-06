@@ -43,6 +43,8 @@ export function createProjectAccess({ projects, sessions, profiles, primaryProfi
     const session = sessions.get(sessionId);
     if (!session || !profileId || !profiles.isActive(profileId)) return false;
     if (session.profileId === profileId) return true;
+    // Direct per-agent sharing grants access to this thread without sharing the whole project.
+    if (session.sharing && accessLevel({ ownerId: session.profileId, sharing: session.sharing }, profileId)) return true;
     // A project agent follows the project's rights, not its old shared flag.
     if (session.projectId && projects.get(session.projectId)) return projectVisible(profileId, session.projectId);
     return Boolean(accessLevel(sessionResource(session), profileId));
@@ -58,6 +60,7 @@ export function createProjectAccess({ projects, sessions, profiles, primaryProfi
       // An agent on the host runs whatever its driver types (shell, `!`, its own approvals, auto modes): host exec for a member.
       if (!sandboxed(session.profileId || primaryProfileId())) return false;
     }
+    if (session.sharing && canAccess({ ownerId: session.profileId, sharing: session.sharing }, profileId, "write")) return true;
     if (session.projectId && projects.get(session.projectId)) return projectWritable(profileId, session.projectId);
     return canAccess(sessionResource(session), profileId, "write");
   }

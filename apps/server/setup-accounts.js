@@ -79,9 +79,9 @@ export function registerSetupAccountRoutes(app, { isPrimary, engines, adapters, 
     const { engine, account } = request.params;
     const adapter = adapterOf(engine);
     await accountOf(engine, account);
-    if (!logins.available) throw fail(409, "Guided sign-in is unavailable on this machine. Run the command in a terminal.");
+    if (!logins.available) throw fail(409, "Guided sign-in is unavailable on this machine.");
     const command = await adapter.loginCommand(account);
-    if (!command) throw fail(409, "Sign in to this engine from its own terminal.");
+    if (!command) throw fail(409, "This engine signs in during its first conversation: start an agent with it and follow the card in the thread.");
     forget(engine, account);
     response.status(202).json({ login: await logins.start({ engine, account, command, connected: async () => { forget(engine, account); return (await connected(engine, account)).connected; } }) });
   }));

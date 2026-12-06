@@ -649,14 +649,22 @@ export class SkillsManager {
         if (entries.length > MAX_FILES) throw new SkillError("Archive too large (500 files max).");
         for (const entry of entries) if (!entry.startsWith("__MACOSX/")) validRelative(entry);
         let sizes = 0;
+        const symlinks = [];
         try {
           const verbose = (await run(this.unzip, ["-Zl", archive], { maxBuffer: 4 * 1024 * 1024 })).stdout;
-          for (const line of verbose.split("\n")) { const size = /^\S+\s+\S+\s+\S+\s+(\d+)\s/.exec(line); if (size) sizes += Number(size[1]); }
+          for (const line of verbose.split("\n")) {
+            const size = /^\S+\s+\S+\s+\S+\s+(\d+)\s/.exec(line);
+            if (size) sizes += Number(size[1]);
+            // Skip symlinks before extraction: Apple's unzip aborts with "symlink error: Permission denied" on external targets.
+            const sym = /^l\S+\s+\S+\s+\S+\s+\d+\s+\S+\s+\d+\s+\S+\s+\S+\s+\S+\s+(.+)$/.exec(line);
+            if (sym) symlinks.push(sym[1]);
+          }
         } catch {}
         if (sizes > 4 * MAX_IMPORT_BYTES) throw new SkillError("Archive too large once extracted.");
         await fs.mkdir(out);
-        // No -x exclusion: upstream unzip (macOS) fails when it matches nothing. The Finder folder is removed after.
-        try { await run(this.unzip, ["-q", "-n", archive, "-d", out], { maxBuffer: 1024 * 1024 }); }
+        // Only pass -x when symlinks actually exist: upstream unzip (macOS) fails if -x matches nothing.
+        const extractArgs = ["-q", "-n", archive, "-d", out, ...(symlinks.length ? ["-x", ...symlinks] : [])];
+        try { await run(this.unzip, extractArgs, { maxBuffer: 1024 * 1024 }); }
         catch (error) {
           const reason = String(error?.stderr || error?.message || "").trim().split("\n").pop().slice(0, 200);
           console.warn(`skills: unzip failed (${error?.code ?? "?"}): ${reason}`);

@@ -5,6 +5,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { CLAUDE_ACCOUNT_PROVIDER_ENV } from "../claude-account-env.js";
 import { parseCodexLoginStatus } from "../codex-accounts.js";
+import { ghStatus } from "../git-hosting.js";
 import { SETUP_AGENTS, agentsStatus, findBinary } from "../setup-status.js";
 import { readCodexHomePlan } from "../subscription-plan.js";
 import { shellQuote } from "../tmux-commands.js";
@@ -113,5 +114,15 @@ export function createEngineLoginAdapters({ antigravityBinary, claudeAccounts, c
   }
   adapters.claude = claude;
   adapters.codex = codex;
+  // GitHub CLI (pull requests, checks): device sign-in with a one-time code, from a button instead of `gh auth login`.
+  adapters.github = {
+    multi: false,
+    list: async () => [MAIN_ACCOUNT],
+    connected: async () => ({ connected: (await ghStatus().catch(() => null))?.authenticated === true, plan: null }),
+    loginCommand: async () => {
+      const bin = await findBinary("gh");
+      return bin ? `${LOGIN_ENV} ${shellQuote(bin)} auth login --hostname github.com --git-protocol https --web` : null;
+    },
+  };
   return adapters;
 }

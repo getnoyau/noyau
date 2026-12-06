@@ -145,6 +145,20 @@ test("gh missing: clear explanation", async ({ page }) => {
   await expect(page.getByText("GitHub CLI absent")).toBeVisible();
 });
 
+for (const [width, theme] of [[1280, "noyau"], [390, "light"]]) test(`gh signed out: one button signs in to GitHub in a window (${width}px, ${theme})`, async ({ page }) => {
+  const { auditUi } = await import("./ui-audit.mjs");
+  await page.setViewportSize({ width, height: 900 });
+  await page.goto(`/e2e/git-panel.html?tab=prs&gh=signed-out&theme=${theme}`);
+  const callout = page.locator(".git-callout");
+  await expect(callout).not.toContainText(/gh auth|terminal/);
+  expect(await auditUi(page, { scope: ".git-callout" })).toEqual([]);
+  await callout.getByRole("button", { name: "Se connecter à GitHub" }).click();
+  const dialog = page.getByRole("dialog", { name: "Connexion à GitHub" });
+  await expect(dialog.getByText("ABCD-1234")).toBeVisible();
+  expect(await auditUi(page, { scope: ".sign-in-modal" })).toEqual([]);
+  expect(await page.evaluate(() => window.logins[0])).toEqual(["POST", "github", "main"]);
+});
+
 test("absolute paths coming from the thread (noyau:open-diff)", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/e2e/git-panel.html?path=/home/demo/atelier/test/discount.test.js");

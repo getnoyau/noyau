@@ -22,7 +22,7 @@ function CopyCommand({ value, label = tr("common.copyCommand") }) {
 const contextLabel = (value) => (value ? (value >= 1024 ? tr("admin.kTokens", Math.round(value / 1024)) : tr("admin.tokensTranslatedUnit", value)) : "");
 const gigabytes = (value) => tr("common.gb", new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 }).format(value));
 
-function StatusBlock({ data, busy, onRecheck, onEnable }) {
+function StatusBlock({ data, busy, onRecheck, onEnable, onStart }) {
   const { status, config, installation } = data;
   if (status.reachable) {
     return <div className="nyol-state is-ok" role="status">
@@ -41,11 +41,14 @@ function StatusBlock({ data, busy, onRecheck, onEnable }) {
     body = <p>{tr("admin.checkAccessKeyUnderAdvanced")}</p>;
   } else if (installation?.local) {
     title = tr("admin.ollamaIsntInstalledIsntResponding");
+    // Buttons first; the equivalent command stays folded for experts.
     body = installation.installed
-      ? <><p>{tr("admin.ollamaInstalledComputerButIsnt")}</p>{installation.start && <CopyCommand value={installation.start} />}</>
-      : <><p>{tr("admin.installCommandTerminalComputerHosts")}</p>
-        {installation.install && <CopyCommand value={installation.install} />}
-        <p className="nyol-faint">{tr("admin.otherSystemManualInstall")} <a href={installation.download} target="_blank" rel="noreferrer">ollama.com/download</a></p></>;
+      ? <><p>{tr("admin.ollamaInstalledNotRunning")}</p>
+        <div className="nyol-state-actions"><button type="button" className="nyadm-primary" disabled={busy} onClick={onStart}>{tr("admin.startOllama")}</button></div>
+        {installation.start && <details className="nyol-manual"><summary>{tr("setup.installManually")}</summary><CopyCommand value={installation.start} /></details>}</>
+      : <><p>{tr("admin.ollamaDownloadIntro")}</p>
+        <div className="nyol-state-actions"><a className="nyadm-primary nyol-download" href={installation.download} target="_blank" rel="noreferrer">{tr("admin.downloadOllama")}</a></div>
+        {installation.install && <details className="nyol-manual"><summary>{tr("setup.installManually")}</summary><CopyCommand value={installation.install} /></details>}</>;
   } else {
     title = status.reason === "timeout" ? tr("admin.ollamaTakingTooLongRespond") : tr("admin.ollamaIsntResponding");
     body = <p>{tr("admin.noResponseCheckOllamaServer", config.baseUrl)}</p>;
@@ -157,7 +160,7 @@ export function OllamaPanel({ api }) {
     <header className="nyadm-head"><div><strong>{tr("admin.ollama")}</strong><p>{tr("admin.localModelsUsableOpencodeModel")}</p></div></header>
     {!data && (error ? <p className="nyadm-error" role="alert">{error}</p> : <AdminSkeleton kind="list" count={3} />)}
     {data?.status && <div className="nyol-body">
-      <StatusBlock data={data} busy={busy} onRecheck={recheck} onEnable={async () => { if (await call("/api/admin/engines/ollama", { enabled: true }, "PUT")) window.dispatchEvent(new CustomEvent("noyau:engines-changed", { detail: { from: "ollama" } })); }} />
+      <StatusBlock data={data} busy={busy} onRecheck={recheck} onStart={() => call("/api/admin/ollama/start", {})} onEnable={async () => { if (await call("/api/admin/engines/ollama", { enabled: true }, "PUT")) window.dispatchEvent(new CustomEvent("noyau:engines-changed", { detail: { from: "ollama" } })); }} />
       {error && <p className="nyadm-error" role="alert">{error}</p>}
 
       {ready && <section className="nyol-block" aria-labelledby="nyol-models-title">
@@ -185,7 +188,7 @@ export function OllamaPanel({ api }) {
           <button type="submit" className="nyadm-primary" disabled={busy || !name.trim()}>{tr("common.download")}</button>
         </form>
         <SuggestionList data={data} selected={name.trim()} onPick={setName} />
-        <div className="nyol-command-block"><small>{tr("admin.equivalentCommandRunTerminal")}</small><CopyCommand value={`${data.pullPrefix || "ollama pull"} ${name.trim() || tr("admin.model")}`} /></div>
+
         {data.pulls.map((item) => <PullRow key={item.name} pull={item} onCancel={(model) => call("/api/admin/ollama/pull/cancel", { name: model })} onDismiss={(model) => call("/api/admin/ollama/pull/dismiss", { name: model })} />)}
       </section>}
 

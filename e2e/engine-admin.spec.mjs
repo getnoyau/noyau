@@ -73,8 +73,9 @@ test("Ollama missing: a clear state, the install command, then Revérifier", asy
   const { context, page, ollama } = await openPanel(browser, undefined, "fr", "ollama");
   await expect(ollama.getByRole("status")).toContainText("Ollama n'est pas installé ou ne répond pas");
   await expect(ollama).not.toContainText("ECONNREFUSED");
+  await expect(ollama.getByRole("link", { name: "Télécharger Ollama" })).toBeVisible();
+  await ollama.locator(".nyol-manual > summary").click();
   await expect(ollama.locator(".nyol-command code").first()).toHaveText("curl -fsSL https://ollama.com/install.sh | sh");
-  await expect(ollama.getByRole("link", { name: "ollama.com/download" })).toBeVisible();
   await expect(ollama.getByRole("heading", { name: /Modèles installés/ })).toHaveCount(0);
   await expect(ollama.getByRole("heading", { name: "Installer un modèle" })).toHaveCount(0);
   if (SHOTS) await page.screenshot({ path: shotPath(`ollama-absent-1440.png`, SHOTS), fullPage: true });
@@ -105,7 +106,7 @@ test("Ollama: installed models, suggestions, tracked download, cancel, delete", 
   await suggestion.click();
   const input = panel.getByLabel("Nom du modèle");
   await expect(input).toHaveValue("qwen2.5-coder:1.5b");
-  await expect(panel.locator(".nyol-command-block code")).toHaveText(`OLLAMA_HOST=${fake.url} ollama pull qwen2.5-coder:1.5b`);
+  await expect(panel.locator(".nyol-command-block")).toHaveCount(0);
   await panel.getByRole("button", { name: "Télécharger" }).click();
   const pull = panel.getByRole("status", { name: "Téléchargement de qwen2.5-coder:1.5b" });
   await expect(pull.locator("progress")).toBeVisible();
@@ -168,7 +169,6 @@ test("phone 390 px: readable, no overflow, 44 px targets", async ({ browser }) =
 test("English: Ollama panel without French", async ({ browser }) => {
   const { context, page, ollama } = await openPanel(browser, { width: 1440, height: 900 }, "en", "ollama");
   await expect(ollama.getByRole("status").first()).toContainText("Ollama is ready");
-  await expect(ollama.locator(".nyol-command-block code")).toHaveText(`OLLAMA_HOST=${fake.url} ollama pull <model>`);
   await ollama.locator("summary").click();
   const text = await ollama.innerText();
   expect(text).toContain("4.4 GB");

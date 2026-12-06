@@ -338,36 +338,135 @@ export function SessionsPanel({ sessions, api, onChanged }) {
   </section>;
 }
 
-export function SharesPanel({ shares, users, api, onChanged }) {
+export function SharesPanel({ shares, shareableAgents = [], settings = null, users, api, onChanged }) {
   const [error, setError] = useState("");
   const [pending, setPending] = useState("");
+  const [busyKey, setBusyKey] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [adding, setAdding] = useState(false);
+  const [agentId, setAgentId] = useState("");
+  const [targetUserId, setTargetUserId] = useState("");
+  const [access, setAccess] = useState("read");
   const nameOf = (id) => (id === "*" ? tr("common.everyone") : users.find((user) => user.id === id)?.name || id);
+  const members = users.filter((user) => !user.primary && !user.disabled && !user.pending);
+
   const revoke = async (share, userId) => {
     const key = `${share.key}|${userId}`;
     if (pending !== key) { setPending(key); return; }
     setPending(""); setError("");
     try { await api("/api/admin/shares", { method: "DELETE", body: JSON.stringify({ kind: share.kind, key: share.key, userId }) }); await onChanged(); } catch (failure) { setError(failure.message); }
   };
+
+  const togglePaused = async (share) => {
+    const id = `${share.kind}:${share.key}`;
+    setBusyKey(id); setError("");
+    try { await api("/api/admin/shares", { method: "PATCH", body: JSON.stringify({ kind: share.kind, key: share.key, paused: !share.paused }) }); await onChanged(); } catch (failure) { setError(failure.message); } finally { setBusyKey(""); }
+  };
+
+  const shareAgentNow = async (event) => {
+    event.preventDefault();
+    if (!agentId || !targetUserId) return;
+    setBusyKey("add-agent"); setError("");
+    try {
+      await api("/api/admin/shares", { method: "POST", body: JSON.stringify({ kind: "agent", key: agentId, userId: targetUserId, access }) });
+      setAdding(false); setAgentId(""); setTargetUserId(""); setAccess("read");
+      await onChanged();
+    } catch (failure) { setError(failure.message); } finally { setBusyKey(""); }
+  };
+
+  const toggleMemberSubscription = async (memberId, enabled) => {
+    setBusyKey(`sub:${memberId}`); setError("");
+    try {
+      const nextOverrides = { ...(settings?.memberAccessOverrides || {}), [memberId]: enabled ? "subscription" : "own" };
+      await api("/api/admin/settings", { method: "PUT", body: JSON.stringify({ memberAccessOverrides: nextOverrides }) });
+      await onChanged();
+    } catch (failure) { setError(failure.message); } finally { setBusyKey(""); }
+  };
+
+  const matchesFilter = (share) => {
+    if (filter === "all") return true;
+    if (filter === "projects") return share.kind === "project";
+    if (filter === "agents") return share.kind === "agent";
+    if (filter === "notes") return ["note", "notebook", "todo-folder", "files-folder"].includes(share.kind);
+    return false;
+  };
+  const visibleShares = shares.filter(matchesFilter);
+  const showSubscriptions = Boolean(settings && members.length > 0 && (filter === "all" || filter === "subscriptions"));
+
   return <section className="panel nyadm-card">
-    <header className="nyadm-head"><div><strong>{tr("common.shares")}</strong><p>{tr("admin.whoSeesWhatWhoseRemoving")}</p></div></header>
+    <header className="nyadm-head">
+      <div><strong>{tr("common.shares")}</strong><p>{tr("admin.whoSeesWhatWhoseRemoving")}</p></div>
+      {shareableAgents.length > 0 && members.length > 0 && (
+        <button type="button" className="nyadm-primary" onClick={() => setAdding((v) => !v)}>{adding ? tr("common.cancel") : tr("admin.shareAnAgent")}</button>
+      )}
+    </header>
+    <div className="nyadm-share-filters" role="tablist" aria-label={tr("common.shares")}>
+      {[
+        ["all", tr("common.all")],
+        ["projects", tr("common.projects")],
+        ["agents", tr("common.agents")],
+        ["subscriptions", tr("admin.subscriptions")],
+        ["notes", tr("admin.notesAndFolders")],
+      ].map(([id, label]) => (
+        <button key={id} type="button" role="tab" aria-selected={filter === id} className={`nyadm-filter-pill${filter === id ? " is-active" : ""}`} onClick={() => setFilter(id)}>{label}</button>
+      ))}
+    </div>
+    {adding && <form className="nyadm-share-form" onSubmit={shareAgentNow}>
+      <select value={agentId} onChange={(e) => setAgentId(e.target.value)} aria-label={tr("common.agent")} required>
+        <option value="">{tr("admin.chooseAgent")}</option>
+        {shareableAgents.map((agent) => <option key={agent.id} value={agent.id}>{agent.projectName ? `${agent.name} (${agent.projectName})` : agent.name}</option>)}
+      </select>
+      <select value={targetUserId} onChange={(e) => setTargetUserId(e.target.value)} aria-label={tr("common.user")} required>
+        <option value="">{tr("admin.chooseMember")}</option>
+        {members.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
+      </select>
+      <select value={access} onChange={(e) => setAccess(e.target.value)} aria-label={tr("common.access")}>
+        <option value="read">{tr("common.read")}</option>
+        <option value="write">{tr("admin.write")}</option>
+      </select>
+      <button type="submit" className="nyadm-primary" disabled={busyKey === "add-agent" || !agentId || !targetUserId}>{tr("common.share")}</button>
+    </form>}
     {error && <p className="nyadm-error" role="alert">{error}</p>}
-    {shares.length === 0 ? <p className="nyadm-empty">{tr("admin.nothingSharedEveryoneSeesOnly")}</p> : <div className="nyadm-list">
-      {shares.map((share) => <article key={`${share.kind}:${share.key}`} className="nyadm-share">
-        <div className="nyadm-share-main">
-          <strong>{share.label}</strong>
-          <small>{shareKindLabel(share.kind, tr)} · {tr("admin.from", nameOf(share.ownerId))}</small>
-          {share.excluded?.length > 0 && <small className="nyadm-excluded" title={tr("admin.choseStopSeeingShare")}>{tr("admin.except", share.excluded.map(nameOf).join(", "))}</small>}
-        </div>
-        <span className="nyadm-people">
-          {share.users.map((user) => {
-            const armed = pending === `${share.key}|${user.id}`;
-            return <span key={user.id} className={`nyadm-person${armed ? " armed" : ""}`}>
-              {nameOf(user.id)}<em>{user.access === "read" ? tr("common.read") : tr("admin.write")}</em>
-              <button type="button" onClick={() => revoke(share, user.id)} onBlur={() => setPending("")} aria-label={armed ? tr("common.confirmRemoving", nameOf(user.id)) : tr("common.remove3", nameOf(user.id), share.label)}>{armed ? tr("admin.remove") : "×"}</button>
-            </span>;
-          })}
-        </span>
-      </article>)}
+    {filter !== "subscriptions" && (visibleShares.length === 0 ? <p className="nyadm-empty">{tr("admin.nothingSharedEveryoneSeesOnly")}</p> : <div className="nyadm-list nyadm-shares-scroll">
+      {visibleShares.map((share) => {
+        const shareId = `${share.kind}:${share.key}`;
+        const active = !share.paused;
+        return <article key={shareId} className={`nyadm-share${share.paused ? " is-paused" : ""}`}>
+          <div className="nyadm-share-main">
+            <strong>{share.label}</strong>
+            <small>{shareKindLabel(share.kind, tr)} · {tr("admin.from", nameOf(share.ownerId))}{share.paused ? ` · ${tr("admin.paused")}` : ""}</small>
+            {share.excluded?.length > 0 && <small className="nyadm-excluded" title={tr("admin.choseStopSeeingShare")}>{tr("admin.except", share.excluded.map(nameOf).join(", "))}</small>}
+          </div>
+          <div className="nyadm-share-controls">
+            <span className="nyadm-people">
+              {share.users.map((user) => {
+                const armed = pending === `${share.key}|${user.id}`;
+                return <span key={user.id} className={`nyadm-person${armed ? " armed" : ""}`}>
+                  {nameOf(user.id)}<em>{user.access === "read" ? tr("common.read") : tr("admin.write")}</em>
+                  <button type="button" onClick={() => revoke(share, user.id)} onBlur={() => setPending("")} aria-label={armed ? tr("common.confirmRemoving", nameOf(user.id)) : tr("common.remove3", nameOf(user.id), share.label)}>{armed ? tr("admin.remove") : "×"}</button>
+                </span>;
+              })}
+            </span>
+            <button type="button" role="switch" aria-checked={active} aria-label={active ? tr("admin.pauseShare", share.label) : tr("admin.resumeShare", share.label)} className={`ny-switch${active ? " is-on" : ""}`} disabled={busyKey === shareId} onClick={() => togglePaused(share)} />
+          </div>
+        </article>;
+      })}
+    </div>)}
+    {showSubscriptions && <div className="nyadm-sub-shares">
+      <div className="nyadm-sub-shares-head"><strong>{tr("admin.sharedSubscriptions")}</strong><small>{tr("admin.toggleSubscriptionAccessPerMember")}</small></div>
+      <div className="nyadm-list">
+        {members.map((member) => {
+          const mode = settings.memberAccessOverrides?.[member.id] || settings.memberAccess || "subscription";
+          const enabled = mode === "subscription";
+          return <article key={member.id} className={`nyadm-share${enabled ? "" : " is-paused"}`}>
+            <div className="nyadm-share-main">
+              <strong>{member.name}</strong>
+              <small>{enabled ? tr("admin.usesSharedSubscriptions") : tr("admin.ownAccountsOnly")}</small>
+            </div>
+            <button type="button" role="switch" aria-checked={enabled} aria-label={member.name} className={`ny-switch${enabled ? " is-on" : ""}`} disabled={busyKey === `sub:${member.id}`} onClick={() => toggleMemberSubscription(member.id, !enabled)} />
+          </article>;
+        })}
+      </div>
     </div>}
   </section>;
 }
@@ -390,7 +489,7 @@ export function AuditPanel({ entries, users }) {
 
 // Données partagées par la page Administration et l'ancien centre (tests) : comptes, partages, journal, sessions, réglages d'accès.
 const ADMIN_PATHS = ["/api/admin/users", "/api/admin/shares", "/api/admin/audit?limit=200", "/api/admin/sessions", "/api/admin/settings"];
-const adminDataOf = ([users, shares, audit, sessions, settings]) => ({ users: Array.isArray(users?.users) ? users.users : [], shares: Array.isArray(shares?.shares) ? shares.shares : [], audit: Array.isArray(audit?.entries) ? audit.entries : [], sessions: Array.isArray(sessions?.sessions) ? sessions.sessions : [], settings: { picker: Boolean(settings?.picker), signup: settings?.signup || "closed", sandbox: settings?.sandbox === true, shareSubscriptions: settings?.shareSubscriptions !== false, memberAccess: settings?.memberAccess || (settings?.shareSubscriptions === false ? "own" : "subscription"), memberAccessOverrides: settings?.memberAccessOverrides && typeof settings.memberAccessOverrides === "object" ? settings.memberAccessOverrides : {}, apiKey: settings?.apiKey || { configured: false, hint: null } } });
+const adminDataOf = ([users, shares, audit, sessions, settings]) => ({ users: Array.isArray(users?.users) ? users.users : [], shares: Array.isArray(shares?.shares) ? shares.shares : [], shareableAgents: Array.isArray(shares?.shareableAgents) ? shares.shareableAgents : [], audit: Array.isArray(audit?.entries) ? audit.entries : [], sessions: Array.isArray(sessions?.sessions) ? sessions.sessions : [], settings: { picker: Boolean(settings?.picker), signup: settings?.signup || "closed", sandbox: settings?.sandbox === true, shareSubscriptions: settings?.shareSubscriptions !== false, memberAccess: settings?.memberAccess || (settings?.shareSubscriptions === false ? "own" : "subscription"), memberAccessOverrides: settings?.memberAccessOverrides && typeof settings.memberAccessOverrides === "object" ? settings.memberAccessOverrides : {}, apiKey: settings?.apiKey || { configured: false, hint: null } } });
 
 export function useAdminData(api, onProfilesChanged) {
   const [data, setData] = useState(null);
@@ -449,7 +548,7 @@ export default function AdminCenter({ api, profileId, onProfilesChanged }) {
     <OllamaPanel api={api} />
     <SessionsPanel sessions={data.sessions} api={api} onChanged={load} />
     <React.Suspense fallback={null}><PluginManager api={api} /></React.Suspense>
-    <SharesPanel shares={data.shares} users={data.users} api={api} onChanged={load} />
+    <SharesPanel shares={data.shares} shareableAgents={data.shareableAgents} settings={data.settings} users={data.users} api={api} onChanged={load} />
     <AuditPanel entries={data.audit} users={data.users} />
   </div>;
 }

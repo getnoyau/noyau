@@ -91,6 +91,7 @@ html.ny-modal-open, html.ny-modal-open body { overflow: hidden; }
   background: transparent;
   border: 0;
   border-radius: var(--ny-radius-md, 6px);
+  font-family: var(--ny-font-sans, system-ui, sans-serif);
   cursor: pointer;
 }
 .ny-modal-close:hover:not(:disabled) { color: var(--ny-text); background: var(--ny-surface-hover); }

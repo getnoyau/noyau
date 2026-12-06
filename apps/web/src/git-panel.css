@@ -243,6 +243,7 @@ button.git-ln:not(:disabled):hover { color: var(--g-text); background: var(--g-a
 .git-pr-tab, .git-pr-detail { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: var(--g-s3); overflow: auto; padding: var(--g-s3) var(--g-s4) var(--g-s6); }
 .git-callout { display: grid; gap: var(--g-s2); padding: var(--g-s4); border: 1px solid var(--g-border); border-radius: var(--g-r-lg); background: var(--g-surface); }
 .git-callout p { margin: 0; color: var(--g-muted); }
+.git-callout-actions { display: flex; flex-wrap: wrap; gap: var(--g-s2); }
 .git-callout code { padding: var(--g-s2) var(--g-s3); border-radius: var(--g-r-md); background: var(--g-canvas); }
 .git-linked { display: grid; gap: var(--g-s1); }
 .git-linked h4, .git-pr-actions h4 { margin: 0 0 var(--g-s1); color: var(--g-faint); font-size: var(--g-2xs); font-weight: var(--g-medium); letter-spacing: .04em; text-transform: uppercase; }

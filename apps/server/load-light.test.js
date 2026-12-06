@@ -56,5 +56,13 @@ test("light load: burst connections, large upload, 50 WebSockets, descriptors re
   await Promise.all(sockets.map((socket) => new Promise((resolve) => { socket.once("close", resolve); socket.close(); })));
   let after;
   await until(async () => (after = await fds(pid)) <= before + 3);
-  assert.ok(after <= before + 3, `descripteurs non rendus : ${before} avant, ${after} après`);
+  if (after > before + 3) {
+    let diag = "";
+    try {
+      const types = execFileSync("lsof", ["-n", "-P", "-p", String(pid), "-F", "ft"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })
+        .split("\n").filter((line) => /^t/.test(line)).reduce((acc, line) => { acc[line.slice(1)] = (acc[line.slice(1)] || 0) + 1; return acc; }, {});
+      diag = ` (${JSON.stringify(types)})`;
+    } catch {}
+    assert.ok(after <= before + 3, `descripteurs non rendus : ${before} avant, ${after} après${diag}`);
+  }
 });

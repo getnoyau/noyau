@@ -29,6 +29,7 @@ export function engineSetupPending(pane, assistant) {
   const screen = SCREENS.find((item) => item.engine === engine && item.test.test(text));
   if (screen) {
     const url = screen.step === "code" ? signInUrl(text) : null;
+    if (screen.step === "terms") return { engine: screen.engine, step: "terms", ...termsState(text) };
     return { engine: screen.engine, step: screen.step, ...(url ? { url } : {}) };
   }
   if (engine === "claude") {
@@ -76,10 +77,24 @@ export function signInBlocking(pane, assistant) {
   return false;
 }
 
+// Antigravity terms screen (recorded on agy): one data-use checkbox, then [Previous] [Done] on one row.
+function termsState(text) {
+  const box = text.match(/^\s*(>)?\s*\[([x ])\]/m);
+  return { share: box ? box[2] === "x" : true, onBox: Boolean(box?.[1]) };
+}
+
 // Antigravity accepts the code alone or the full callback URL; a code copied out of the URL is still percent-encoded.
 export function antigravitySignInKeys(setup, action, input = "") {
   if (setup?.engine !== "antigravity") return null;
   if (action === "back" && setup.step === "error") return [{ key: "Enter" }];
+  // Theme: Enter keeps the highlighted scheme and moves on.
+  if (action === "continue" && setup.step === "theme") return [{ key: "Enter" }];
+  // Terms: the user's data-use choice is applied on the checkbox, then Down lands on [Previous] and Right on [Done].
+  if (action === "accept" && setup.step === "terms") {
+    const keys = setup.onBox === false ? [{ key: "Up" }] : [];
+    if (typeof input === "boolean" && input !== setup.share) keys.push({ key: "Enter" });
+    return [...keys, { key: "Down" }, { key: "Right" }, { key: "Enter" }];
+  }
   // Option 1 is "Google OAuth": the cursor is brought back to it before confirming.
   if (action === "google" && setup.step === "login") return [...Array(Math.max(0, (setup.selected || 1) - 1)).fill({ key: "Up" }), { key: "Enter" }];
   if (action !== "code" || setup.step !== "code") return null;

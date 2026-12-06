@@ -830,7 +830,7 @@ function DetailPanel({ projectId, span, node, graph, onBack, onCollapse, onOpenA
         <h3>{current.label} <span className={`amap-pill ${current.status}`}>● {STATUS_LABELS[current.status] || current.status}</span></h3>
         {current.type === "agent" && meta.what && <p className="amap-desc">{meta.what}</p>}
         {current.type === "agent" && <dl className="amap-meta">{rows.map(([label, value]) => <React.Fragment key={label}><dt>{label}</dt><dd>{value}</dd></React.Fragment>)}</dl>}
-        {current.type === "agent" && current.sessionId && !current.archived && !current.foreign && <div className="amap-actions"><button onClick={() => onOpenAgent?.(current.sessionId)}>{tr("common.openTerminal")}</button></div>}
+        {current.type === "agent" && current.sessionId && !current.archived && !current.foreign && <div className="amap-actions"><button onClick={() => onOpenAgent?.(current.sessionId)}>{tr("common.openAgent")}</button></div>}
       </div>
       {error && <div className="amap-error">{error}</div>}
       {current.type === "agent" ? (

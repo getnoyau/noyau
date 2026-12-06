@@ -3,6 +3,7 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import { CodexAccountsSettings, CodexAccountPicker } from "../apps/web/src/codex-accounts.jsx";
 import "../apps/web/src/styles.css";
+import { mockLogin } from "./helpers/mock-login.js";
 
 const accounts = [{ id: "codex-aaaaaaaaaaaaaaaaaaaaaaaa", name: "Perso", connected: true, method: "ChatGPT", loginCommand: "CODEX_HOME='/x/a' codex login --device-auth", quota: [{ label: "5 h", remainingPercent: 72, resetsAt: null }] }, { id: "codex-cccccccccccccccccccccccc", name: "Ancien", connected: false, loginCommand: "x", quota: null }];
 let current = null;
@@ -11,6 +12,8 @@ Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text)
 async function api(url, options = {}) {
   const body = options.body ? JSON.parse(options.body) : null;
   window.calls.push([options.method || "GET", url, body]);
+  const login = mockLogin(url, options, (_engine, id) => { for (const account of accounts) if (account.id === id) account.connected = true; });
+  if (login) return login;
   if (url === "/api/codex-accounts" && options.method === "POST") {
     const account = { id: "codex-bbbbbbbbbbbbbbbbbbbbbbbb", name: body.name, connected: false, loginCommand: "CODEX_HOME='/x/b' codex login --device-auth", quota: null };
     accounts.push(account); return { account };

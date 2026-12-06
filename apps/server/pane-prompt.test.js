@@ -169,3 +169,14 @@ test("reads an Antigravity question with a wrapped option and its key hint", () 
   // A line at column 0 that is not followed by the next option still ends the list.
   assert.equal(parsePanePrompt(["1. one", "> 2. two", "Plain prose afterwards", "more prose", "", "esc to cancel"].join("\n")), null);
 });
+
+test("ignores split-pane diff output with a vertical divider", () => {
+  const split = [
+    "101 await page.getByRole('button', { name: 'Commencer' }).click(); │──────────────────────────────────────────",
+    "102 await expect(page.getByRole('heading')).toBeVisible();         │apps/server/engine-admin-routes.js [ ask ]",
+    "❯ Some checks were not successful                                  │ 100 router.post('/ollama/pull/cancel')",
+    "  6 successful and 1 failing checks                                │ celPull(request.body?.name)",
+    "Enter to select · Esc to cancel",
+  ].join("\n");
+  assert.equal(parsePanePrompt(split), null);
+});

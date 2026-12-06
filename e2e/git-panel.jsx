@@ -9,6 +9,7 @@ import "../apps/web/src/design/themes.css";
 import "../apps/web/src/design/tokens.css";
 import { GitPanel } from "../apps/web/src/git-panel.jsx";
 import { createGitDemo } from "../apps/web/src/demo/git-demo.js";
+import { mockLogin } from "./helpers/mock-login.js";
 
 const params = new URLSearchParams(location.search);
 if (params.get("theme") === "light") document.documentElement.dataset.theme = "moving-castle";
@@ -18,6 +19,8 @@ async function api(url, options = {}) {
   const method = options.method || "GET";
   const body = options.body ? JSON.parse(options.body) : {};
   window.calls.push([method, url, body]);
+  const login = mockLogin(url, options);
+  if (login) return login;
   await new Promise((resolve) => setTimeout(resolve, 30));
   const value = route(method, url, body);
   if (value === undefined) throw new Error(`Unknown simulated route: ${method} ${url}`);

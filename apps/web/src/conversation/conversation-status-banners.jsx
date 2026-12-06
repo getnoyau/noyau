@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import React from "react";
+import React, { useState } from "react";
 import { AppIcon } from "../app-icon.jsx";
-import { AntigravitySignInCard, ClaudeSignInCard } from "../claude-sign-in.jsx";
+import { AntigravityFirstRunCard, AntigravitySignInCard, ClaudeSignInCard } from "../claude-sign-in.jsx";
 import { tr } from "../i18n.js";
 import { McpSignInCard } from "../mcp-sign-in.jsx";
 import { PanePromptCard } from "../pane-prompt-card.jsx";
+import { SignInModal } from "../sign-in-modal.jsx";
 import { WorkingElapsed } from "../working-elapsed.jsx";
 import { engineLabel } from "./conversation-cache.js";
 
@@ -45,6 +46,7 @@ export function ConversationStatusBanners({
   dismissedWait,
   onDismissWait,
 }) {
+  const [signing, setSigning] = useState(false);
   return (
     <>
       {quotaExhausted && (
@@ -113,7 +115,7 @@ export function ConversationStatusBanners({
                   : tr("conversation.engineSessionExpiredWasRejected")}
             </p>
             <div className="agent-chat-quota-actions">
-              <button type="button" className="primary agent-chat-quota-switch" onClick={onTerminal}>{tr("common.openTerminal")}</button>
+              {paneError.kind !== "model_unsupported" && session.canEdit !== false && <button type="button" className="primary agent-chat-quota-switch" onClick={() => setSigning(true)}>{tr("common.reconnect")}</button>}
               {quotaAlternatives.map((engine) => (
                 <button type="button" key={engine} className="primary agent-chat-quota-switch" onClick={() => onQuotaMigrate?.(engine)}>
                   {tr("common.switch2", engineLabel(engine))}
@@ -163,18 +165,10 @@ export function ConversationStatusBanners({
       )}
 
       {mcpSignIn && session.canEdit !== false && <McpSignInCard api={api} sessionId={session.id} />}
-      {engineSetup?.engine === "claude" && session.canEdit !== false && <ClaudeSignInCard api={api} session={session} setup={engineSetup} onTerminal={onTerminal} onSent={onRefreshNow} />}
-      {engineSetup?.engine === "antigravity" && ["login", "code", "error"].includes(engineSetup.step) && session.canEdit !== false && <AntigravitySignInCard api={api} session={session} setup={engineSetup} onTerminal={onTerminal} onSent={onRefreshNow} />}
-      {engineSetup && engineSetup.engine !== "claude" && !["login", "code", "error"].includes(engineSetup.step) && session.canEdit !== false && (
-        <div className="agent-chat-quota-alert agent-chat-engine-setup" role="status">
-          <span className="agent-chat-quota-icon"><AppIcon name="terminal" size={18} /></span>
-          <div className="agent-chat-quota-text">
-            <strong>{tr("conversation.antigravityWaitingFirstRunSetup")}</strong>
-            <p>{engineSetup.step === "terms" ? tr("conversation.readAcceptTermsServiceTerminal") : tr("conversation.pickColorsTerminalThenAccept")}</p>
-            <button type="button" className="primary agent-chat-quota-switch" onClick={onTerminal}>{tr("common.openTerminal")}</button>
-          </div>
-        </div>
-      )}
+      {engineSetup?.engine === "claude" && session.canEdit !== false && <ClaudeSignInCard api={api} session={session} setup={engineSetup} onSent={onRefreshNow} />}
+      {engineSetup?.engine === "antigravity" && ["login", "code", "error"].includes(engineSetup.step) && session.canEdit !== false && <AntigravitySignInCard api={api} session={session} setup={engineSetup} onSent={onRefreshNow} />}
+      {engineSetup?.engine === "antigravity" && ["terms", "theme"].includes(engineSetup.step) && session.canEdit !== false && <AntigravityFirstRunCard api={api} session={session} setup={engineSetup} onSent={onRefreshNow} />}
+      {signing && <SignInModal api={api} engine={session.assistant === "claude-design" ? "claude" : session.assistant} account={session.claudeAccountId || session.codexAccountId || session.engineAccountId || "main"} name={engineLabel(session.assistant)} onClose={() => setSigning(false)} onConnected={onRefreshNow} />}
 
       {panePrompt && (session.canEdit !== false || session.canDrive) && (
         <PanePromptCard prompt={panePrompt} busy={panePromptBusy} error={panePromptError} onAnswer={onAnswerPanePrompt} />

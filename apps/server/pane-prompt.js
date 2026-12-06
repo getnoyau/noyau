@@ -44,8 +44,15 @@ function readQuestion(lines, optionLine) {
 function bareOptions(lines, start, footer) {
   const cursor = lines.findLastIndex((line, index) => index >= start && index < footer && /^\s*(?:│\s*)?❯\s+\S/.test(line));
   if (cursor < 0) return { options: [], firstLine: -1 };
-  const column = (line) => { const match = line.match(BARE_OPTION); return match ? match[1].length + match[2].length : -1; };
+  // A split-pane divider inside the line ("left │ right") is a diff/side-panel, not a dialog option.
+  const isSplitPane = (line) => /\S.*│.*\S/.test(line.replace(/^\s*│/, "").replace(/│\s*$/, ""));
+  const column = (line) => {
+    if (isSplitPane(line)) return -1;
+    const match = line.match(BARE_OPTION);
+    return match ? match[1].length + match[2].length : -1;
+  };
   const target = column(lines[cursor]);
+  if (target < 0) return { options: [], firstLine: -1 };
   let first = cursor;
   let last = cursor;
   while (first - 1 >= start && column(lines[first - 1]) === target) first -= 1;
@@ -63,6 +70,8 @@ export function parsePanePrompt(screen) {
   const footer = lines.findLastIndex((line, index) => index >= lines.length - 4 && FOOTER.test(line));
   if (footer < 0) return null;
   const start = Math.max(0, footer - 45);
+  // Quota limit screen (Claude): never treat anything above the footer as an agent question.
+  if (LIMIT_MENU.test(lines.slice(start, footer + 1).join("\n"))) return null;
   let options = [];
   let firstLine = -1;
   for (let index = start; index < footer; index += 1) {
@@ -91,6 +100,7 @@ export function parsePanePrompt(screen) {
   }
   if (options.length < 2 || options.filter((option) => option.selected).length !== 1) ({ options, firstLine } = bareOptions(lines, start, footer));
   if (options.length < 2 || options.filter((option) => option.selected).length !== 1) return null;
+  if (options.some((option) => /│/.test(option.label))) return null;
   const { question, steps } = readQuestion(lines, firstLine);
   // Quota limit menu (Claude): not a question from the agent, it must neither block the switch nor show up as a question.
   if (LIMIT_MENU.test(question) || options.some((option) => LIMIT_MENU.test(option.label))) return null;

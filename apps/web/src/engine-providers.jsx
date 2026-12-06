@@ -4,7 +4,7 @@
 import React, { useEffect, useState } from "react";
 import { AppIcon } from "./app-icon.jsx";
 import { tr, trCount, LOCALE } from "./i18n.js";
-import { writeClipboard } from "./copy-text.js";
+import { SignInModal } from "./sign-in-modal.jsx";
 import "./engine-providers.css";
 import { PlanBadge } from "./plan-badge.jsx";
 import { InfoTip } from "./info-tip.jsx";
@@ -51,11 +51,6 @@ export function yoloFlagFor(assistant, registry, label) {
   return engine?.yoloFlag ? `${engine.label} ${engine.yoloFlag}` : null;
 }
 
-async function copyLogin(engine, setNote) {
-  try { setNote(await writeClipboard(engine.loginCommand) ? tr("engine.commandCopiedRunPrivateTerminal") : tr("common.unableCopy")); }
-  catch { setNote(tr("common.unableCopy")); }
-}
-
 function useInstaller(api, reload) {
   const [busy, setBusy] = useState("");
   const [note, setNote] = useState("");
@@ -79,7 +74,8 @@ function EngineStatus({ engine }) {
 
 // Moteurs supplémentaires dans « Nouvel agent » : sélectionnables une fois installés.
 export function MoreEnginesChoice({ api, registry, reload, assistant, onSelect, AgentIcon }) {
-  const { busy, note, setNote, run } = useInstaller(api, reload);
+  const { busy, note, run } = useInstaller(api, reload);
+  const [signing, setSigning] = useState(null);
   const engines = (registry?.engines || []).filter((engine) => !engine.builtin && !engine.adminDisabled);
   const selected = GENERIC_ASSISTANT_META[assistant] ? registryEngine(registry, assistant) : null;
   return <details className="more-engines" open={Boolean(selected)}>
@@ -90,11 +86,12 @@ export function MoreEnginesChoice({ api, registry, reload, assistant, onSelect, 
         <AgentIcon assistant={engine.id} small /><span><b>{engine.label}</b><EngineStatus engine={engine} /></span>
       </button>
       {!engine.custom && !engine.installed && registry.canInstall && engine.installable && <button type="button" className="ghost" disabled={Boolean(busy) || engine.installing} onClick={() => run(engine, "install")}>{busy === `install-${engine.id}` || engine.installing ? tr("common.installing") : tr("common.install")}</button>}
-      {engine.installed && engine.auth?.state === "disconnected" && engine.loginCommand && <button type="button" className="ghost" onClick={() => copyLogin(engine, setNote)}>{tr("engine.copySignCommand")}</button>}
+      {engine.installed && engine.auth?.state === "disconnected" && engine.loginCommand && <button type="button" className="primary" onClick={() => setSigning(engine)}>{tr("common.sign")}</button>}
     </div>)}</div>
     {selected?.note && <small className="form-hint">{tr(selected.note)}</small>}
     {selected && !selected.custom && selected.capabilities && !selected.capabilities.resume && <small className="form-hint">{tr("engine.engineCannotResumeConversationRestart")}</small>}
     {note && <small role="status">{note}</small>}
+    {signing && <SignInModal api={api} engine={signing.id} name={signing.label} onClose={() => setSigning(null)} onConnected={() => { void reload(); window.dispatchEvent(new Event("noyau:engines-changed")); }}/>}
   </details>;
 }
 
@@ -125,7 +122,8 @@ function AcpUsage({ rows }) {
 // Réglages : état, installation, mise à jour et connexion de chaque moteur du registre.
 export function EngineProvidersSettings({ api }) {
   const [registry, reload] = useEngineRegistry(api);
-  const { busy, note, setNote, run } = useInstaller(api, reload);
+  const { busy, note, run } = useInstaller(api, reload);
+  const [signing, setSigning] = useState(null);
   const engines = (registry?.engines || []).filter((engine) => !engine.builtin && !engine.custom);
   return <article className="setting-select-row module-settings engine-settings engine-providers-settings"><span className="setting-symbol"><AppIcon name="settings"/></span><div>
     <strong>{tr("engine.otherAgentEngines")}<InfoTip>{tr("engine.noyauDetectsInstallationSignWithout")}</InfoTip></strong>
@@ -134,11 +132,12 @@ export function EngineProvidersSettings({ api }) {
       <div><b>{engine.label}<PlanBadge plan={engine.auth?.state === "connected" ? engine.auth.plan : null} provider={engine.id}/></b><EngineStatus engine={engine} />{engine.error && <small className="engine-error">{engine.error}</small>}</div>
       <div className="engine-row-actions">
         {registry.canInstall && engine.installable && (!engine.installed || engine.available || engine.updatable) && <button type="button" className={!engine.installed || engine.available ? "primary" : "ghost"} disabled={Boolean(busy) || engine.installing} onClick={() => run(engine, "install")}>{busy === `install-${engine.id}` || engine.installing ? tr("common.installing") : !engine.installed ? tr("common.install") : engine.available ? tr("common.update") : tr("engine.reinstallUpdate")}</button>}
-        {engine.installed && engine.loginCommand && <button type="button" className="ghost" onClick={() => copyLogin(engine, setNote)}>{engine.auth?.state === "connected" ? tr("engine.copyReSignCommand") : tr("engine.copySignCommand")}</button>}
+        {engine.installed && engine.loginCommand && <button type="button" className={engine.auth?.state === "connected" ? "ghost" : "primary"} onClick={() => setSigning(engine)}>{engine.auth?.state === "connected" ? tr("common.reconnect") : tr("common.sign")}</button>}
         <button type="button" className="ghost" disabled={Boolean(busy)} onClick={() => run(engine, "refresh")}>{busy === `refresh-${engine.id}` ? tr("common.verifying") : tr("common.check")}</button>
       </div>
     </div>)}</div>
     <AcpUsage rows={registry?.acpUsage} />
+    {signing && <SignInModal api={api} engine={signing.id} name={signing.label} onClose={() => setSigning(null)} onConnected={() => { void reload(); window.dispatchEvent(new Event("noyau:engines-changed")); }}/>}
     {!registry && <small role="status">{tr("engine.loadingEngines")}</small>}
     {note && <small role="status">{note}</small>}
   </div></article>;

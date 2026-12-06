@@ -91,6 +91,13 @@ export function engineAdminRoutes({ profiles, audit, enablement, ollama, detecte
     return { pull: { ...pull, command: pullCommand(name, ollama.config().baseUrl) } };
   }));
 
+  router.post("/ollama/start", handle(async (request) => {
+    const status = await ollama.start();
+    await log(request, "ollama.started", {});
+    await onOllamaChanged();
+    return { status };
+  }));
+
   router.post("/ollama/pull/cancel", handle(async (request) => ({ pull: ollama.cancelPull(request.body?.name) })));
 
   router.post("/ollama/pull/dismiss", handle(async (request) => { ollama.dismissPull(request.body?.name); return { ok: true }; }));

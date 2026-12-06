@@ -6,7 +6,7 @@ import "./claude-sign-in.css";
 import { InfoTip } from "./info-tip.jsx";
 
 // Connexion Claude affichée dans le fil à la place de l'écran brut du terminal (choix du mode, puis code à coller).
-export function ClaudeSignInCard({ api, session, setup, onTerminal, onSent }) {
+export function ClaudeSignInCard({ api, session, setup, onSent }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -35,14 +35,13 @@ export function ClaudeSignInCard({ api, session, setup, onTerminal, onSent }) {
       {isExpired ? (
         <div className="claude-sign-in-actions">
           <button type="button" className="primary" disabled={busy} onClick={() => send("switch")}>{tr("claude.switchActiveAccount")}</button>
+          <button type="button" className="ghost" disabled={busy} onClick={() => send("login")}>{tr("claude.signInAgain")}</button>
           <button type="button" className="ghost" disabled={busy} onClick={() => send("relaunch")}>{tr("claude.relaunchSession")}</button>
-          <button type="button" className="ghost" onClick={onTerminal}>{tr("common.openTerminal")}</button>
         </div>
       ) : setup.step === "login" ? <>
         <p className="claude-sign-in-hint">{tr("claude.claudeSubscriptionProMaxTeam")}</p>
         <div className="claude-sign-in-actions">
           <button type="button" className="primary" disabled={busy} onClick={() => send("subscription")}>{tr("claude.connectMyClaudeAccount")}</button>
-          <button type="button" className="ghost" onClick={onTerminal}>{tr("common.openTerminal")}</button>
         </div>
       </> : <>
         <ol className="claude-sign-in-steps">
@@ -54,7 +53,7 @@ export function ClaudeSignInCard({ api, session, setup, onTerminal, onSent }) {
           <input aria-label={tr("claude.claudeSignCode")} placeholder={tr("common.signCode")} autoComplete="off" spellCheck={false} value={code} onChange={(event) => setCode(event.target.value)}/>
           <button className="primary" disabled={busy || !code.trim()}>{tr("common.approve")}</button>
         </form>
-        {!setup.url && <p className="claude-sign-in-hint">{tr("claude.linkShownAgentsTerminal")} <button type="button" className="claude-sign-in-inline" onClick={onTerminal}>{tr("common.openTerminal")}</button></p>}
+        {!setup.url && <p className="claude-sign-in-hint" role="status">{tr("claude.signLinkComing")}</p>}
       </>}
       {error && <p className="claude-sign-in-error" role="alert">{error}</p>}
     </div>
@@ -62,7 +61,7 @@ export function ClaudeSignInCard({ api, session, setup, onTerminal, onSent }) {
 }
 
 // Google sign-in of Antigravity shown in the thread: link, code field, and a retry after a failed exchange.
-export function AntigravitySignInCard({ api, session, setup, onTerminal, onSent }) {
+export function AntigravitySignInCard({ api, session, setup, onSent }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -83,12 +82,10 @@ export function AntigravitySignInCard({ api, session, setup, onTerminal, onSent 
       <p>{tr("antigravity.signInIntro")}</p>
       {setup.step === "login" ? <div className="claude-sign-in-actions">
         <button type="button" className="primary" disabled={busy} onClick={() => send("google")}>{tr("antigravity.signInWithGoogle")}</button>
-        <button type="button" className="ghost" onClick={onTerminal}>{tr("common.openTerminal")}</button>
       </div> : setup.step === "error" ? <>
         <p className="claude-sign-in-error">{tr("antigravity.signInFailed")} {setup.error}</p>
         <div className="claude-sign-in-actions">
           <button type="button" className="primary" disabled={busy} onClick={() => send("back")}>{tr("antigravity.tryAgain")}</button>
-          <button type="button" className="ghost" onClick={onTerminal}>{tr("common.openTerminal")}</button>
         </div>
       </> : <>
         <ol className="claude-sign-in-steps">
@@ -100,7 +97,50 @@ export function AntigravitySignInCard({ api, session, setup, onTerminal, onSent 
           <input aria-label={tr("antigravity.signCodeLabel")} placeholder={tr("common.signCode")} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} value={code} onChange={(event) => setCode(event.target.value)}/>
           <button className="primary" disabled={busy || !code.trim()}>{tr("common.approve")}</button>
         </form>
-        {!setup.url && <p className="claude-sign-in-hint">{tr("claude.linkShownAgentsTerminal")} <button type="button" className="claude-sign-in-inline" onClick={onTerminal}>{tr("common.openTerminal")}</button></p>}
+        {!setup.url && <p className="claude-sign-in-hint" role="status">{tr("claude.signLinkComing")}</p>}
+      </>}
+      {error && <p className="claude-sign-in-error" role="alert">{error}</p>}
+    </div>
+  </section>;
+}
+
+// Antigravity's first run (colors, then terms and data use) answered with buttons, never in the terminal.
+export function AntigravityFirstRunCard({ api, session, setup, onSent }) {
+  const [share, setShare] = useState(setup.share !== false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => { setError(""); }, [setup.step]);
+  async function send(action) {
+    setBusy(true); setError("");
+    try {
+      await api(`/api/sessions/${encodeURIComponent(session.id)}/claude-sign-in`, { method: "POST", body: JSON.stringify({ action, share }) });
+      onSent?.();
+    } catch (reason) { setError(reason.message); }
+    finally { setBusy(false); }
+  }
+  const terms = setup.step === "terms";
+  return <section className="claude-sign-in antigravity-first-run" role="status" aria-label={tr("conversation.antigravityWaitingFirstRunSetup")}>
+    <span className="claude-sign-in-icon"><AppIcon name={terms ? "lock" : "settings"} size={18}/></span>
+    <div className="claude-sign-in-body">
+      <strong>{tr("conversation.antigravityWaitingFirstRunSetup")}</strong>
+      {terms ? <>
+        <p>{tr("antigravity.termsIntro")}</p>
+        <label className="antigravity-first-run-share">
+          <input type="checkbox" checked={share} onChange={(event) => setShare(event.target.checked)}/>
+          <span>{tr("antigravity.shareInteractions")}</span>
+        </label>
+        <p className="claude-sign-in-hint">
+          <a href="https://antigravity.google/terms" target="_blank" rel="noopener noreferrer">{tr("antigravity.termsLink")}</a>{" · "}
+          <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">{tr("antigravity.privacyLink")}</a>
+        </p>
+        <div className="claude-sign-in-actions">
+          <button type="button" className="primary" disabled={busy} onClick={() => send("accept")}>{tr("antigravity.acceptTerms")}</button>
+        </div>
+      </> : <>
+        <p>{tr("antigravity.themeIntro")}</p>
+        <div className="claude-sign-in-actions">
+          <button type="button" className="primary" disabled={busy} onClick={() => send("continue")}>{tr("common.continue")}</button>
+        </div>
       </>}
       {error && <p className="claude-sign-in-error" role="alert">{error}</p>}
     </div>
