@@ -115,7 +115,21 @@ export function AgentConversation({ session, connected, api, dictating = false, 
   const [forcedIds, setForcedIds] = useState(new Set());
   const [expandedId, setExpandedId] = useState(null);
   const [showRawText, setShowRawText] = useState({});
-  const [timelineOpen, setTimelineOpen] = useState(() => (typeof window !== "undefined" ? window.innerWidth > 900 : true));
+  const [timelineOpen, setTimelineOpenState] = useState(() => {
+    if (typeof window === "undefined") return true;
+    if (window.innerWidth <= 900) return false;
+    try { const saved = localStorage.getItem("noyau:timeline-open"); if (saved === "0") return false; if (saved === "1") return true; } catch { /* ignore */ }
+    return true;
+  });
+  const setTimelineOpen = useCallback((next) => {
+    setTimelineOpenState((prev) => {
+      const value = typeof next === "function" ? next(prev) : Boolean(next);
+      if (typeof window !== "undefined" && window.innerWidth > 900) {
+        try { localStorage.setItem("noyau:timeline-open", value ? "1" : "0"); } catch { /* ignore */ }
+      }
+      return value;
+    });
+  }, []);
   const [narrowSide, setNarrowSide] = useState(() => typeof window !== "undefined" && Boolean(window.matchMedia?.("(max-width: 900px)").matches));
   const [sidePane, setSidePane] = useState("requests");
   const [tagCaret, setTagCaret] = useState(null);

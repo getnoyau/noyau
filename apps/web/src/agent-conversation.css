@@ -358,6 +358,7 @@
 }
 
 .agent-chat-timeline-head {
+  flex: none;
   padding: 10px 8px;
   border-bottom: 1px solid var(--line);
   display: flex;
@@ -420,6 +421,23 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.agent-chat-timeline-older {
+  flex: none;
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px dashed var(--ny-border, var(--line));
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ny-text-muted, var(--muted));
+  font-size: 11.5px;
+  cursor: pointer;
+  text-align: center;
+}
+.agent-chat-timeline-older:hover {
+  background: var(--ny-surface-hover, rgba(255, 255, 255, 0.05));
+  color: var(--ny-text, var(--text));
 }
 
 .agent-chat-timeline-item {

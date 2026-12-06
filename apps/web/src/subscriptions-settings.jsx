@@ -112,6 +112,6 @@ export function SubscriptionsSettings({ api }) {
       </div>)}
     </>}
     {note && <small role="status">{note}</small>}
-    {signing && <SignInModal api={api} engine={signing.engine} account={signing.accountId || "main"} name={`${tr(ENGINE[signing.engine])} · ${itemLabel(signing)}`} onClose={() => setSigning(null)} onConnected={() => { void load(); window.dispatchEvent(new Event("noyau:claude-accounts-changed")); }}/>}
+    {signing && <SignInModal api={api} engine={signing.engine} account={signing.accountId || "main"} name={`${tr(ENGINE[signing.engine])} · ${itemLabel(signing)}`} onClose={() => setSigning(null)} onConnected={() => { void api("/api/quotas/refresh", { method: "POST" }).catch(() => {}).finally(() => { void load(); window.dispatchEvent(new Event("noyau:claude-accounts-changed")); }); }}/>}
   </div></article>;
 }

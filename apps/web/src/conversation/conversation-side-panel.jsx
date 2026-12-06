@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import React from "react";
+import React, { useCallback, useLayoutEffect, useRef } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { messageTime, messageTimeFull, messageTimeIso } from "../../../../packages/shared/message-time.js";
@@ -41,6 +41,29 @@ export const ConversationSidePanel = React.memo(function ConversationSidePanel({
   showMoreThread,
   reactToExchange,
 }) {
+  const hasOlderRequests = olderMessages > 0 || timelineItems.length < founderMessagesCount;
+  const prependAnchorRef = useRef(null);
+  const loadOlderRequests = useCallback(() => {
+    if (!hasOlderRequests) return;
+    const el = timelineListRef.current;
+    if (el && !prependAnchorRef.current) {
+      prependAnchorRef.current = { scrollHeight: el.scrollHeight, scrollTop: el.scrollTop };
+    }
+    timelineStick.current = false;
+    if (timelineItems.length < founderMessagesCount) setTimelineLimit((value) => value + 20);
+    if (olderMessages > 0) showOlder();
+  }, [hasOlderRequests, timelineItems.length, founderMessagesCount, olderMessages, setTimelineLimit, showOlder, timelineListRef, timelineStick]);
+
+  useLayoutEffect(() => {
+    const anchor = prependAnchorRef.current;
+    const el = timelineListRef.current;
+    if (!anchor || !el) return;
+    const delta = el.scrollHeight - anchor.scrollHeight;
+    if (delta > 0) el.scrollTop = anchor.scrollTop + delta;
+    prependAnchorRef.current = null;
+  }, [timelineItems.length, timelineListRef]);
+
+  const countLabel = hasOlderRequests ? `${timelineItems.length}+` : `${timelineItems.length}`;
   return (
     <>
       <header className="agent-chat-timeline-head">
@@ -54,13 +77,13 @@ export const ConversationSidePanel = React.memo(function ConversationSidePanel({
           {timelineOpen ? (
             <>
               <AppIcon name="task" size={13} />
-              <strong>{tr("conversation.requests")}{timelineItems.length})</strong>
+              <strong>{tr("conversation.requests")}{countLabel})</strong>
               <span className="agent-chat-timeline-collapse-icon">›</span>
             </>
           ) : (
             <>
               <span className="agent-chat-timeline-open-arrow">‹</span>
-              <span className="agent-chat-timeline-badge">{timelineItems.length}</span>
+              <span className="agent-chat-timeline-badge">{countLabel}</span>
             </>
           )}
         </button>
@@ -141,12 +164,14 @@ export const ConversationSidePanel = React.memo(function ConversationSidePanel({
           onScroll={(event) => {
             const el = event.currentTarget;
             timelineStick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 30;
-            if (el.scrollTop < 80) {
-              if (timelineItems.length < founderMessagesCount) setTimelineLimit((value) => value + 20);
-              if (olderMessages > 0) showOlder();
-            }
+            if (el.scrollTop < 100 && hasOlderRequests) loadOlderRequests();
           }}
         >
+          {hasOlderRequests && (
+            <button type="button" className="agent-chat-timeline-older" onClick={loadOlderRequests}>
+              {tr("agent.show20MoreMessages")}
+            </button>
+          )}
           {timelineItems.map((item) => {
             const isExpanded = expandedId === item.id;
             const jumpToItem = () => {
