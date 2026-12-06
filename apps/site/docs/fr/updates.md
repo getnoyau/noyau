@@ -34,10 +34,10 @@ git pull --ff-only
 npm ci --include=dev && npm run build
 ```
 
-Relancez ensuite le serveur. Avec Docker, `docker-compose.yml` construit l'image à partir du clone : mettez le clone à jour puis reconstruisez (c'est aussi la commande qu'affiche Administration > Mise à jour) :
+Relancez ensuite le serveur. Avec Docker, récupérez la nouvelle image depuis le dossier qui contient `compose.yml` (c'est aussi la commande qu'affiche Administration > Mise à jour) :
 
 ```bash
-git pull --ff-only && docker compose up -d --build
+docker compose pull && docker compose up -d
 ```
 
 Les données et les moteurs vivent dans les volumes `noyau-data` et `noyau-home` et sont conservés.

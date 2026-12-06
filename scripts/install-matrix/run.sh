@@ -57,7 +57,8 @@ RUNNING=""
 cleanup() {
   [ -z "$RUNNING" ] || docker rm -f "$RUNNING" >/dev/null 2>&1 || true
   docker rm -f "$GH" >/dev/null 2>&1 || true
-  [ ! -d "$WORK/clone" ] || (cd "$WORK/clone" && COMPOSE_PROJECT_NAME="noyau-matrix-$ID" docker compose down -v --rmi local >/dev/null 2>&1 || true)
+  [ ! -d "$WORK/compose" ] || (cd "$WORK/compose" && COMPOSE_PROJECT_NAME="noyau-matrix-$ID" docker compose down -v --rmi all >/dev/null 2>&1 || true)
+  docker rm -f "noyau-matrix-registry-$ID" >/dev/null 2>&1 || true
   docker network rm "$NET" >/dev/null 2>&1 || true
   docker image rm -f "noyau-matrix-docker:$ID" >/dev/null 2>&1 || true
   docker volume rm -f "noyau-matrix-data-$ID" "noyau-matrix-home-$ID" >/dev/null 2>&1 || true
@@ -264,39 +265,44 @@ run_docker() {
   record docker "$code" "$(( $(date +%s) - start ))" "$(checks_of "$log")" REPOND COMPTE DOCTOR VOLUMES
 }
 
-# docker compose comme sur la page Télécharger : clone, up -d, code dans les journaux ; puis mise à jour comme affiché.
+# docker compose as on the Download page: compose.yml alone, up -d, setup code in the logs; then the update command it displays.
+# A local registry stands in for ghcr.io: the release image is pushed there, then the next release under the same tag.
 run_compose() {
-  echo "=== docker compose (clone, up -d, mise à jour) ==="
+  echo "=== docker compose (compose.yml, up -d, update) ==="
   local log="$LOGS/compose.log" start=$(date +%s) code=0
-  export COMPOSE_PROJECT_NAME="noyau-matrix-$ID" NOYAU_PORT=5341 NOYAU_HTTPS_PORT=5342 NOYAU_BIND=127.0.0.1
+  local reg="127.0.0.1:5399" image="127.0.0.1:5399/noyau-matrix:latest"
+  export COMPOSE_PROJECT_NAME="noyau-matrix-$ID" NOYAU_PORT=5341 NOYAU_HTTPS_PORT=5342 NOYAU_BIND=127.0.0.1 NOYAU_IMAGE="$image"
   {
     set -e
+    docker rm -f "noyau-matrix-registry-$ID" >/dev/null 2>&1 || true
+    docker run -d --name "noyau-matrix-registry-$ID" -p "$reg:5000" registry:2 >/dev/null
     git clone -q "$WORK/srv/noyau.git" "$WORK/clone"
-    cd "$WORK/clone"
-    # Ports et nom du conteneur décalés : la machine du banc peut faire tourner son propre Noyau.
-    # Fichier de surcharge non suivi : le clone reste intact, comme chez un utilisateur (git pull --ff-only doit passer).
-    printf 'services:\n  noyau:\n    container_name: noyau-matrix-%s\n    image: noyau-matrix-compose:%s\n' "$ID" "$ID" > docker-compose.override.yml
-    docker compose up -d 2>&1 | tail -3   # la commande de la page Télécharger
+    docker build -q -t "$image" "$WORK/clone" >/dev/null && docker push -q "$image" >/dev/null && docker rmi "$image" >/dev/null
+    mkdir -p "$WORK/compose" && cp "$WORK/clone/docker-compose.yml" "$WORK/compose/compose.yml" && cd "$WORK/compose"
+    # Container name moved aside: the bench machine may run its own Noyau.
+    printf 'services:\n  noyau:\n    container_name: noyau-matrix-%s\n' "$ID" > compose.override.yml
+    docker compose up -d 2>&1 | tail -3   # the Download page command
     for _ in $(seq 1 90); do curl -fsSk https://127.0.0.1:5341/version.json 2>/dev/null | grep -q version && break; sleep 2; done
     v1=$(curl -fsSk https://127.0.0.1:5341/version.json | sed -n 's/.*"version": *"\([^"]*\)".*/\1/p'); echo "version : $v1"
     [ "$v1" = "$CURRENT" ] && echo E2E_REPOND=ok
-    code_setup="$(docker compose logs noyau 2>&1 | grep -A2 "code d'installation" | grep -Eo '[0-9a-f]{32}' | head -1)"
+    code_setup="$(docker compose logs noyau 2>&1 | grep -iEA2 "setup code|code d'installation" | grep -Eo '[0-9a-f]{32}' | head -1)"
     [ -n "$code_setup" ] && echo E2E_CODE_JOURNAUX=ok
     curl -sSk -H 'content-type: application/json' -H 'origin: https://127.0.0.1:5341' -d "{\"code\":\"$code_setup\",\"name\":\"Alice\",\"password\":\"banc-$RANDOM$RANDOM-compose\"}" https://127.0.0.1:5341/api/setup | grep -q '"profile"' && echo E2E_COMPTE=ok
-    # Nouvelle release publiée : la commande de mise à jour annoncée doit amener la nouvelle version.
-    git -C "$WORK/srv/noyau.git" update-ref refs/heads/main "$NEXT_REF^{commit}"
+    # New release published: the displayed update command must bring it.
+    git -C "$WORK/clone" fetch -q origin && git -C "$WORK/clone" checkout -q "$NEXT_REF"
+    docker build -q -t "$image" "$WORK/clone" >/dev/null && docker push -q "$image" >/dev/null && docker rmi "$image" >/dev/null
     upd="$(docker compose exec -T noyau node -e "import('/app/apps/server/release-update.js').then(async (m) => console.log((await m.installKind({ appDir: '/app', repo: 'getnoyau/noyau' })).command))")"
     echo "commande de mise à jour affichée : $upd"
     sh -c "$upd" 2>&1 | tail -5
     for _ in $(seq 1 120); do curl -fsSk https://127.0.0.1:5341/version.json 2>/dev/null | grep -q "\"$NEXT\"" && break; sleep 2; done
     curl -fsSk https://127.0.0.1:5341/version.json | grep -q "\"$NEXT\"" && echo E2E_MISE_A_JOUR=ok
     curl -fsSk https://127.0.0.1:5341/api/auth/profiles | grep -q '"setupNeeded":false' && echo E2E_DONNEES_GARDEES=ok
-    git -C "$WORK/srv/noyau.git" update-ref refs/heads/main "v$CURRENT^{commit}"
-    docker compose down -v --rmi local 2>&1 | tail -1
+    docker compose down -v --rmi all 2>&1 | tail -1
     ! curl -fsSk -o /dev/null https://127.0.0.1:5341/version.json 2>/dev/null && echo E2E_ARRETE=ok
   } > "$log" 2>&1 || code=$?
   git -C "$WORK/srv/noyau.git" update-ref refs/heads/main "v$CURRENT^{commit}" 2>/dev/null || true
   cd "$ROOT"
+  docker rm -f "noyau-matrix-registry-$ID" >/dev/null 2>&1 || true
   summary "$log" 15
   record compose "$code" "$(( $(date +%s) - start ))" "$(checks_of "$log")" REPOND CODE_JOURNAUX COMPTE MISE_A_JOUR DONNEES_GARDEES ARRETE
 }

@@ -204,7 +204,7 @@ test("backupData: ignores large files and keeps the last three backups", async (
 test("installKind: Docker, npx, clone of another repository and data inside the application", async () => {
   const repo = "acme/noyau";
   const app = await tmp();
-  assert.equal((await installKind({ appDir: app, env: { NOYAU_CONTAINER: "1" }, repo })).command, "git pull --ff-only && docker compose up -d --build");
+  assert.equal((await installKind({ appDir: app, env: { NOYAU_CONTAINER: "1" }, repo })).command, "docker compose pull && docker compose up -d");
   assert.equal((await installKind({ appDir: "/home/x/.npm/_npx/abc/node_modules/noyau", env: {}, repo })).kind, "npx");
   assert.equal((await installKind({ appDir: app, env: {}, repo })).kind, "package");
   await fs.mkdir(path.join(app, ".git"));

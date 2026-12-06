@@ -7,7 +7,7 @@
 | Linux, macOS | `curl -fsSL https://raw.githubusercontent.com/getnoyau/noyau/main/scripts/install.sh \| sh` |
 | Windows 10 (2004+) or 11 | `irm https://raw.githubusercontent.com/getnoyau/noyau/main/scripts/install.ps1 \| iex` (PowerShell) |
 | Any system with Node 22.13+, git and tmux | `npx github:getnoyau/noyau start` (`npx noyau start` once the package is published on npm; no service, data in `~/.noyau/data`) |
-| Server (Docker) | `docker compose up -d` in a clone, or the image alone (see below) |
+| Server (Docker) | `curl -fsSL https://getnoyau.com/compose.yml -o compose.yml && docker compose up -d`, or the image alone (see below) |
 
 When it finishes, the installer shows how long the installation took, opens the browser on the first-run screen (creation of the administrator account, with a one-time code passed in the `#setup-code=` fragment), then shows a QR code to scan with your phone.
 
@@ -118,12 +118,12 @@ Do not switch Noyau to proxy mode if it can be reached directly: a client could 
 ## Docker
 
 ```bash
-docker run -d --name noyau -p 4242:4242 -p 4243:4243 -v noyau-data:/data -v noyau-home:/home/noyau --restart unless-stopped noyau
+docker run -d --name noyau -p 4242:4242 -p 4243:4243 -v noyau-data:/data -v noyau-home:/home/noyau --restart unless-stopped ghcr.io/getnoyau/noyau:latest
 docker exec noyau cat /data/setup-code   # first-run code
 docker exec -it noyau bash -c "curl -fsSL https://claude.ai/install.sh | bash && claude"   # engine + sign-in
 ```
 
-The image is built with `docker build -t noyau .` (not published yet). Host-side ports: `NOYAU_PORT=8080 NOYAU_HTTPS_PORT=8443 docker compose up -d` (or a `.env` file). `docker-compose.yml` does the same and mounts `./workspace` on `/workspace` for projects. The engines and their accounts live in the `/home/noyau` volume.
+The image is published for amd64 and arm64 at every release (`ghcr.io/getnoyau/noyau`, tags `latest` and `vX.Y.Z`); `docker build -t noyau .` builds it from a clone. Host-side ports: `NOYAU_PORT=8080 NOYAU_HTTPS_PORT=8443 docker compose up -d` (or a `.env` file). `docker-compose.yml` does the same and mounts `./workspace` on `/workspace` for projects. The engines and their accounts live in the `/home/noyau` volume.
 
 ## The `noyau` command
 

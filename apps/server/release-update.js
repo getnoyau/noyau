@@ -71,7 +71,7 @@ const installerCommand = (repo, platform) => (platform === "win32"
   : `curl -fsSL https://raw.githubusercontent.com/${repo}/main/scripts/install.sh | sh`);
 
 export async function installKind({ appDir, dataDir = null, env = process.env, repo, read = capture, platform = process.platform }) {
-  if (env.NOYAU_CONTAINER) return { kind: "docker", inPlace: false, command: "git pull --ff-only && docker compose up -d --build", reason: "Noyau is running in a container built from the clone: update the clone and rebuild the image from the clone folder." };
+  if (env.NOYAU_CONTAINER) return { kind: "docker", inPlace: false, command: "docker compose pull && docker compose up -d", reason: "Noyau is running in a container: pull the new image from the folder holding compose.yml (a locally built clone: git pull --ff-only && docker compose up -d --build)." };
   if (/[\\/]_npx[\\/]/.test(appDir)) return { kind: "npx", inPlace: false, command: `npx github:${repo} start`, reason: "Noyau was launched via npx: stop it and rerun the same command, npx will fetch the latest version." };
   if (!(await exists(path.join(appDir, ".git")))) return { kind: "package", inPlace: false, command: installerCommand(repo, platform), reason: "This folder is not a git repository: reinstall with the installer for one-click updates." };
   const origin = await read("git", ["-C", appDir, "remote", "get-url", "origin"]).catch(() => "");

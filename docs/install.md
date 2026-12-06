@@ -7,7 +7,7 @@
 | Linux, macOS | `curl -fsSL https://raw.githubusercontent.com/getnoyau/noyau/main/scripts/install.sh \| sh` |
 | Windows 10 (2004+) ou 11 | `irm https://raw.githubusercontent.com/getnoyau/noyau/main/scripts/install.ps1 \| iex` (PowerShell) |
 | Tout système avec Node 22.13+, git et tmux | `npx github:getnoyau/noyau start` (`npx noyau start` une fois le paquet publié sur npm ; sans service, données dans `~/.noyau/data`) |
-| Serveur (Docker) | `docker compose up -d` dans un clone, ou l'image seule (voir plus bas) |
+| Serveur (Docker) | `curl -fsSL https://getnoyau.com/compose.yml -o compose.yml && docker compose up -d`, ou l'image seule (voir plus bas) |
 
 À la fin, l'installeur affiche le temps d'installation, ouvre le navigateur sur l'écran de premier lancement (création du compte administrateur, code à usage unique passé dans le fragment `#setup-code=`), puis affiche un QR code à scanner avec le téléphone.
 
@@ -108,12 +108,12 @@ Ne passe pas Noyau en mode proxy s'il est joignable directement : un client pour
 ## Docker
 
 ```bash
-docker run -d --name noyau -p 4242:4242 -p 4243:4243 -v noyau-data:/data -v noyau-home:/home/noyau --restart unless-stopped noyau
+docker run -d --name noyau -p 4242:4242 -p 4243:4243 -v noyau-data:/data -v noyau-home:/home/noyau --restart unless-stopped ghcr.io/getnoyau/noyau:latest
 docker exec noyau cat /data/setup-code   # code de premier lancement
 docker exec -it noyau bash -c "curl -fsSL https://claude.ai/install.sh | bash && claude"   # moteur + connexion
 ```
 
-L'image se construit avec `docker build -t noyau .` (pas encore publiée). Ports côté hôte : `NOYAU_PORT=8080 NOYAU_HTTPS_PORT=8443 docker compose up -d` (ou un fichier `.env`). `docker-compose.yml` fait la même chose et monte `./workspace` sur `/workspace` pour les projets. Les moteurs et leurs comptes vivent dans le volume `/home/noyau`.
+L'image est publiée pour amd64 et arm64 à chaque release (`ghcr.io/getnoyau/noyau`, tags `latest` et `vX.Y.Z`) ; `docker build -t noyau .` la construit depuis un clone. Ports côté hôte : `NOYAU_PORT=8080 NOYAU_HTTPS_PORT=8443 docker compose up -d` (ou un fichier `.env`). `docker-compose.yml` fait la même chose et monte `./workspace` sur `/workspace` pour les projets. Les moteurs et leurs comptes vivent dans le volume `/home/noyau`.
 
 ## Commande `noyau`
 
