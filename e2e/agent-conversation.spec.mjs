@@ -501,3 +501,21 @@ for (const [width, theme] of [[1280, 'noyau'], [1280, 'light'], [390, 'noyau'], 
   await dialog.getByRole('button', { name: 'Valider' }).click();
   await expect(dialog.getByRole('status')).toContainText('est connecté');
 });
+
+for (const [width, theme] of [[1280, 'noyau'], [390, 'light']]) test(`plan steps show above the composer with the current step (${width}px, ${theme})`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 860 });
+  await page.addInitScript(() => {
+    window.fixtureExtra = { planSteps: { done: 1, total: 3, steps: [{ title: 'Lire le code', status: 'done' }, { title: 'Corriger le calcul du prix', status: 'in_progress' }, { title: 'Lancer les tests', status: 'pending' }] } };
+  });
+  await page.goto(`/e2e/agent-conversation-themed.html?theme=${theme}`);
+  const steps = page.locator('.agent-chat-steps');
+  await expect(steps).toHaveAttribute('open', '');
+  await expect(steps.locator('.agent-chat-steps-head strong')).toHaveText('1/3 étapes');
+  await expect(steps.locator('.agent-chat-steps-current')).toHaveText('Corriger le calcul du prix');
+  await expect(steps.locator('.agent-chat-step')).toHaveClass([/is-done/, /is-in_progress/, /is-pending/]);
+  const [list, composer] = [await steps.boundingBox(), await page.locator('.agent-chat-bottom textarea').first().boundingBox()];
+  expect(list.y + list.height).toBeLessThanOrEqual(composer.y);
+  expect(await auditUi(page, { scope: '.agent-chat-steps' })).toEqual([]);
+  await page.evaluate(() => { window.fixtureExtra = { planSteps: { done: 3, total: 3, steps: [{ title: 'Lire le code', status: 'done' }, { title: 'Corriger le calcul du prix', status: 'done' }, { title: 'Lancer les tests', status: 'done' }] } }; });
+  await expect(steps.locator('.agent-chat-steps-head strong')).toHaveText('3/3 étapes', { timeout: 15000 });
+});
