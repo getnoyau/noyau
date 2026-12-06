@@ -15,6 +15,8 @@ const LAYOUT_TIMEOUT_MS = 10 * 60_000;
 export const MAX_AUTO_SELECTED = 8;
 
 const exists = (file) => fs.lstat(file).then(() => true, () => false);
+// git prints resolved paths (/private/var on macOS): folders compared with its output are resolved too.
+const resolved = (dir) => fs.realpath(path.resolve(dir)).catch(() => path.resolve(dir));
 const git = (run) => (cwd, args, { timeout = 60_000, allowFail = false } = {}) => run("git", args, { cwd, timeout, maxBuffer: 8 * 1024 * 1024 })
   .then(({ stdout }) => String(stdout).trim(), (error) => { if (allowFail) return null; throw error; });
 
@@ -46,7 +48,7 @@ async function listSubmodules(dir, run = execFileAsync) {
 // Repositories covered by a project: the root if it is a repository; otherwise one level below, plus one level
 // inside unversioned folders (src/, packages/); plus noyau.json includes and external folders.
 export async function discoverRepositories(root, { ignore = [], include = [], external = [], run = execFileAsync, home = os.homedir() } = {}) {
-  const resolvedRoot = path.resolve(root);
+  const resolvedRoot = await resolved(root);
   const found = new Map();
   const add = async (dir, kind) => {
     const abs = path.resolve(dir);
@@ -228,8 +230,8 @@ async function pickName({ location, config, repoName, projectName, slug, repos, 
  */
 // locationAllowed(dir): may the default sibling folder be used; if not, worktrees go in a hidden folder inside the anchor.
 export async function createProjectWorktree({ root, cwd = root, name, prompt = "", branch: wantedBranch = null, config = { ...DEFAULTS }, approvals = {}, repositories = null, projectName = "", home = os.homedir(), run = execFileAsync, shell = runShell, locationAllowed = () => true } = {}) {
-  const resolvedRoot = path.resolve(root || cwd);
-  const resolvedCwd = path.resolve(cwd || resolvedRoot);
+  const resolvedRoot = await resolved(root || cwd);
+  const resolvedCwd = await resolved(cwd || root);
   const slug = slugify(name) || "agent";
   const warnings = [];
   const cwdTop = await repoTop(resolvedCwd, run);

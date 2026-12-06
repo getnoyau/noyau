@@ -683,5 +683,7 @@ export async function createAgentWorktree(cwd, name, run = execFileAsync) {
   await run("git", ["worktree", "add", "-b", branch, target, "HEAD"], { cwd: top, timeout: 60000 });
   // Read by the review screen: merge into the original branch, not a guessed one.
   await run("git", ["config", `branch.${branch}.noyauBase`, base], { cwd: top, timeout: 5000 }).catch(() => {});
-  return { path: target, branch, base, cwd: path.join(target, path.relative(top, path.resolve(cwd))) };
+  // git prints the resolved top level (/private/var on macOS): compare it with the resolved folder too.
+  const real = await fs.realpath(path.resolve(cwd)).catch(() => path.resolve(cwd));
+  return { path: target, branch, base, cwd: path.join(target, path.relative(top, real)) };
 }

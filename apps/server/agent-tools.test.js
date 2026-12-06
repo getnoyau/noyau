@@ -245,7 +245,7 @@ test("agent worktree gets its own branch next to the repository", async () => {
   for (const args of [["init", "-q", "-b", "main"], ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init"]]) execFileSync("git", args, { cwd: repo });
   const first = await createAgentWorktree(path.join(repo, "app"), "Équipe UI");
   assert.equal(first.branch, "agent/equipe-ui");
-  assert.equal(first.cwd, path.join(root, ".noyau-worktrees", "repo-equipe-ui", "app"));
+  assert.equal(first.cwd, path.join(await fsp.realpath(root), ".noyau-worktrees", "repo-equipe-ui", "app"));
   const second = await createAgentWorktree(repo, "Équipe UI");
   assert.equal(second.branch, "agent/equipe-ui-2");
   await assert.rejects(createAgentWorktree(root, "x"), /not a git repository/);

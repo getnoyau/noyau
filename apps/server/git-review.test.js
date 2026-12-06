@@ -14,7 +14,7 @@ const run = promisify(execFile);
 const sh = (cwd, ...args) => run("git", ["-C", cwd, ...args]).then(({ stdout }) => stdout.trim());
 
 async function repo() {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-git-review-"));
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "noyau-git-review-")));
   await sh(dir, "init", "-q", "-b", "main");
   await sh(dir, "config", "user.email", "t@example.com");
   await sh(dir, "config", "user.name", "T");
