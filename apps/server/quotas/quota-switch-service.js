@@ -282,11 +282,15 @@ export function createQuotaSwitchService({
   const memberClaudeAccounts = () => claudeAccountQuotas.view().filter((account) => !account.router);
 
   function hostQuotas(profileId, codexState) {
+    // A member on their own accounts or an API key must not see the owner's subscriptions or their quotas.
+    if (profileId !== primaryProfileId && !sharesOwnerSubscription(profileId)) {
+      return { codex: null, claude: null, claudeAccounts: [], codexAccounts: [], engineAccounts: engineAccountRoutes.knownQuotas?.(profileId) || [], antigravity: null };
+    }
     return {
       codex: codexQuotaView(codexState),
       claude: refreshExpiredQuota(providerState.get("claude")) || null,
-      claudeAccounts: profileId === primaryProfileId ? claudeAccountQuotas.view() : sharesOwnerSubscription(profileId) ? memberClaudeAccounts() : [],
-      codexAccounts: profileId === primaryProfileId || sharesOwnerSubscription(profileId) ? codexAccountRoutes.knownQuotas?.() || [] : [],
+      claudeAccounts: profileId === primaryProfileId ? claudeAccountQuotas.view() : memberClaudeAccounts(),
+      codexAccounts: codexAccountRoutes.knownQuotas?.() || [],
       engineAccounts: engineAccountRoutes.knownQuotas?.(profileId) || [],
       antigravity: withHostManualPlan("antigravity", refreshExpiredQuota(providerState.get("antigravity")) || null),
     };
