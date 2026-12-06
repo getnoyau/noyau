@@ -18,6 +18,12 @@ test("niveaux d'affichage", () => {
   assert.deepEqual(visibleMessages([msg("n", 1, { final: false }), msg("f", 2)], "zen").map((m) => m.stableId), ["f"]);
 });
 
+test("zen keeps the notes of the turn still running, so a mid-turn question shows", () => {
+  const feed = [msg("u1", 1, { direction: "in" }), msg("n1", 2, { final: false }), msg("f1", 3), msg("u2", 4, { direction: "in" }), msg("n2", 5, { final: false })];
+  assert.deepEqual(visibleMessages(feed, "zen").map((m) => m.stableId), ["u1", "f1", "u2", "n2"]);
+  assert.deepEqual(visibleMessages([...feed, msg("f2", 6)], "zen").map((m) => m.stableId), ["u1", "f1", "u2", "f2"]);
+});
+
 test("group summary", () => {
   const summary = summarizeGroup([call("a", 1), call("b", 2, { kind: "edit", changes: [{ path: "x" }, { path: "y" }] }), call("c", 3, { kind: "write", detail: "x" }), call("d", 4, { status: "error" })]);
   assert.deepEqual(summary.parts, [{ kind: "command", count: 2 }, { kind: "edit", count: 2 }]);
