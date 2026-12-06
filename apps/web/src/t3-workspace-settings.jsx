@@ -164,7 +164,8 @@ export function LinkedEnvironmentsAndSimulatorsSettings() {
 
   const loadAll = () => {
     api("/api/environments").then((res) => setEnvs(res?.environments || [])).catch(() => {});
-    api("/api/devices/simulators").then((res) => setSims(res || { android: [], avds: [], ios: [] })).catch(() => {});
+    // A partial answer (older server, tool missing) must not take Settings down.
+    api("/api/devices/simulators").then((res) => setSims({ android: res?.android || [], avds: res?.avds || [], ios: res?.ios || [] })).catch(() => {});
   };
   useEffect(() => { loadAll(); }, []);
 
