@@ -19,6 +19,7 @@ export default {
     title: "Noyau — Orquestación de código abierto para agentes de IA de programación",
     description: "Ejecuta Claude Code, Codex, Gemini y más en un espacio de trabajo autoalojado. Memoria persistente, equipos de agentes, automatizaciones y acceso remoto. Gratis y de código abierto.",
     hero: {
+      dl: {"macos":"Descargar para macOS","windows":"Descargar para Windows","linux":"Descargar para Linux"},
       eyebrow: "Open source · Autoalojado · Multiusuario",
       title: "El espacio autoalojado para tus agentes de IA.",
       accent: "espacio autoalojado",
@@ -262,7 +263,8 @@ export default {
   download: {
     title: "Descarga Noyau para Linux, macOS, Windows o Docker",
     description: "Instala Noyau con un solo comando en Linux, macOS o Windows (WSL2), con Docker o npx. Libre y gratuito, sin necesidad de cuenta.",
-    hero: { eyebrow: "Descargar", title: "Instala Noyau Server y conéctate desde cualquier dispositivo.", lead: "Como Open WebUI, Noyau ejecuta un único servidor autoalojado (Docker, Linux, macOS, Windows WSL2 o Node.js) al que te conectas desde cualquier navegador, PWA móvil o la app Desktop opcional. Gratis y open source." },
+    hero: {"eyebrow":"Descargar","title":"Descargar Noyau.","lead":"La app para macOS, Windows y Linux, y para tu móvil. Se conecta a tu servidor Noyau; al abrirla por primera vez te da el comando de una línea para instalarlo en este equipo. Gratis, de código abierto y sin cuenta."},
+    apps: {"stable":"Estable","macos":{"sub":"Apple Silicon (arm64)","alt":"¿Mac con Intel?","altLink":"Descarga la versión x64"},"windows":{"sub":"Windows 10, 11","alt":"¿PC con ARM?","arm":"instalador arm64","portable":"versión portable"},"linux":{"sub":"Debian, Ubuntu","appimage":"x86_64","alt":"¿En ARM?","armDeb":".deb arm64","armImage":"AppImage"},"mobile":{"name":"Móvil","ios":"iPhone y iPad","android":"Android","web":"App en la pantalla de inicio","apk":"APK","soon":"Las apps de las tiendas llegan pronto."},"terminal":{"name":"Terminal","lead":"Instala el servidor con un comando:","once":"O pruébalo una vez sin instalar nada:"},"or":"o","all":"Todas las versiones están en la página de releases de GitHub","server":"Instalar el servidor, paso a paso"},
     detected: "Tu sistema",
     systems: [
       { id: "linux", name: "Linux", cmd: "unix", lang: "bash", req: "Ubuntu, Debian, Fedora, Arch, openSUSE y otras. Los requisitos previos se instalan con apt, dnf, pacman o zypper; Node 22 se instala con nvm.", points: ["Se ejecuta como servicio de usuario de systemd, iniciado con la máquina", "Los agentes de los miembros pueden ejecutarse en un entorno aislado (bwrap)"] },

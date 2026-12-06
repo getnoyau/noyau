@@ -4091,6 +4091,7 @@
   "mcp.importedOne": "Imported 1 MCP server from installed agents.",
   "mcp.mcpServerSign": "MCP server sign-in",
   "mcp.oauthConnected": "OAuth connected",
+  "mcp.oauthDisconnected": "OAuth disconnected for {0}.",
   "mcp.oauthGateway": "OAuth gateway sign-in",
   "mcp.openLinkAgentShowsApprove": "Open the link the agent shows and approve. If the browser ends on an unreachable http://localhost:… page, paste its full address here.",
   "mcp.scope": "Scope",

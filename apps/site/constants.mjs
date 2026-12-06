@@ -26,14 +26,17 @@ export const INSTALL = {
 // Desktop installers on GitHub releases: [file suffix, label]. versions = fallback when the release lookup at build
 // time fails; resolveDesktopReleases() points each OS at the newest release that carries its files.
 export const DESKTOP = {
-  versions: { windows: "0.282.0", linux: "0.282.0", macos: "0.283.0" },
+  versions: { windows: "0.282.0", linux: "0.282.0", macos: "0.283.0", android: "0.282.0" },
   files: {
     windows: [["setup-x64.exe", "Windows x64"], ["setup-arm64.exe", "ARM64"], ["portable.exe", "Portable"], ["win-x64.zip", "Zip x64"], ["win-arm64.zip", "Zip ARM64"]],
     linux: [["linux-x86_64.AppImage", "AppImage x64"], ["linux-arm64.AppImage", "AppImage ARM64"], ["amd64.deb", ".deb x64"], ["arm64.deb", ".deb ARM64"], ["linux-x64.tar.gz", "tar.gz x64"], ["linux-arm64.tar.gz", "tar.gz ARM64"]],
     macos: [["mac-arm64.dmg", "Apple Silicon"], ["mac-x64.dmg", "Intel"], ["mac-universal.dmg", "macOS (Apple Silicon + Intel)"], ["mac-arm64.zip", "Zip Apple Silicon"], ["mac-x64.zip", "Zip Intel"], ["mac-universal.zip", "Zip"]],
+    android: [["android.apk", "APK"]],
   },
 };
-const PINNED_FILES = { windows: ["setup-x64.exe", "setup-arm64.exe", "portable.exe"], linux: ["linux-x86_64.AppImage"], macos: ["mac-universal.dmg", "mac-universal.zip"] };
+const PINNED_FILES = { windows: ["setup-x64.exe", "setup-arm64.exe", "portable.exe"], linux: ["linux-x86_64.AppImage"], macos: ["mac-universal.dmg", "mac-universal.zip"], android: [] };
+const keepPinned = (os) => { DESKTOP.files[os] = DESKTOP.files[os].filter(([suffix]) => PINNED_FILES[os].includes(suffix)); };
+export const hasDesktopFile = (os, suffix) => DESKTOP.files[os].some(([name]) => name === suffix);
 export const desktopUrl = (os, suffix) => {
   const v = DESKTOP.versions[os];
   return `${REPO}/releases/download/v${v}/Noyau-${v}-${suffix}`;
@@ -52,6 +55,7 @@ export function applyDesktopReleases(releases) {
       found[os] = v;
       break;
     }
+    if (!found[os]) keepPinned(os);
   }
   return found;
 }
@@ -63,7 +67,7 @@ export async function resolveDesktopReleases({ fetchImpl = fetch, timeoutMs = 80
     return applyDesktopReleases(await response.json());
   } catch (error) {
     // Without the lookup, links stay on the pinned fallback versions, whose original file lists are all published.
-    for (const [os, suffixes] of Object.entries(PINNED_FILES)) DESKTOP.files[os] = DESKTOP.files[os].filter(([suffix]) => suffixes.includes(suffix));
+    for (const os of Object.keys(PINNED_FILES)) keepPinned(os);
     return { error: error.message };
   }
 }

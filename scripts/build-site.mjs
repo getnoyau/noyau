@@ -536,7 +536,7 @@ ${rows.map(([label, ...cells]) => `<tr><th scope="row">${esc(label)}</th>${cells
 </div>
 </div></section>`;
   const heroCopy = `<div class="hero-copy">
-${hero(h.hero, `<a class="btn primary" href="${url("download", c.lang)}">${esc(h.hero.install)}${ICON.arrow}</a><a class="btn" href="${DEMO}?tour=1&amp;lang=${c.lang}">${ICON.play}${esc(h.hero.tour)}</a>`)}
+${hero(h.hero, `<a class="btn primary" data-os-download${dlData(c)} href="${url("download", c.lang)}"><span class="dl-label">${esc(h.hero.install)}</span>${ICON.arrow}</a><a class="btn" href="${DEMO}?tour=1&amp;lang=${c.lang}">${ICON.play}${esc(h.hero.tour)}</a>`)}
 <div class="hero-cmd"><span aria-hidden="true">$</span><code id="hero-cmd">${esc(INSTALL.unix)}</code><button type="button" class="hc-copy" data-copy-target="hero-cmd" data-copied="${esc(c.install.copied)}">${esc(c.install.copy)}</button></div>
 <ul class="proof">${proof}</ul>
 </div>`;
@@ -687,12 +687,37 @@ ${hero(p.hero)}
   return page({ c, key: "pricing", title: p.title, description: p.description, body, schema: { software: true, offers, faqItems: p.faq.items, breadcrumbs: [["Noyau", `${SITE}${url("home", c.lang)}`], [c.nav.pricing, `${SITE}${url("pricing", c.lang)}`]] } });
 }
 
-// Optional desktop client for this system: main installer as a button, other formats as links.
-function desktopApp(app, os) {
-  if (!(os in DESKTOP.files)) return "";
-  const files = DESKTOP.files[os];
-  const links = files ? `<div class="app-dl-links"><a class="btn primary small" href="${desktopUrl(os, files[0][0])}">${esc(app.button)} · ${esc(files[0][1])}</a>${files.slice(1).map(([suffix, label]) => `<a class="btn small" href="${desktopUrl(os, suffix)}">${esc(label)}</a>`).join("")}</div>` : `<p class="app-soon">${esc(app.soon)}</p>`;
-  return `<div class="app-dl"><h3>${esc(app.title)}</h3><p>${esc(app.lead)}${files ? ` ${esc(app.notes[os])}` : ""}</p>${links}</div>`;
+const ICON_WINDOWS = '<svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M3 5.1 10.4 4v7.1H3zm8.4-1.3L21 2.4v8.7h-9.6zM3 12.1h7.4v7.1L3 18.1zm8.4 0H21v8.6l-9.6-1.4z"/></svg>';
+const ICON_LINUX = '<svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path fill-rule="evenodd" d="M12 2c-2.2 0-3.6 1.9-3.6 4.4 0 1.5-.6 2.6-1.6 4C5.5 12.2 4.5 14.3 4.5 16.5c0 .7.1 1.3.3 1.9L3.3 20c-.3.4 0 1 .5 1h3.6c1.3.7 2.8 1 4.6 1s3.3-.3 4.6-1h3.6c.5 0 .8-.6.5-1l-1.5-1.6c.2-.6.3-1.2.3-1.9 0-2.2-1-4.3-2.3-6.1-1-1.4-1.6-2.5-1.6-4C15.6 3.9 14.2 2 12 2zm0 9c1.9 0 3.5 2.2 3.5 5S13.9 20.5 12 20.5 8.5 18.8 8.5 16s1.6-5 3.5-5zM10.5 6.5a.9.9 0 1 0 0 1.8.9.9 0 0 0 0-1.8zm3 0a.9.9 0 1 0 0 1.8.9.9 0 0 0 0-1.8z"/></svg>';
+const ICON_PHONE = '<svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg>';
+const ICON_TERMINAL = '<svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="m7 9 3 3-3 3M12.5 15H17"/></svg>';
+const RELEASES = `${REPO}/releases`;
+// First published file among the candidates for an OS: [suffix, label] or null.
+const pickFile = (os, ...suffixes) => { for (const suffix of suffixes) { const file = DESKTOP.files[os].find(([name]) => name === suffix); if (file) return file; } return null; };
+const dlLink = (os, file, label) => `<a href="${desktopUrl(os, file[0])}">${esc(label || file[1])}</a>`;
+// Direct installer per desktop OS, used by the download cards and the OS-aware home button.
+const primaryFile = { macos: () => pickFile("macos", "mac-arm64.dmg", "mac-universal.dmg"), windows: () => pickFile("windows", "setup-x64.exe"), linux: () => pickFile("linux", "amd64.deb", "linux-x86_64.AppImage") };
+const dlData = (c) => Object.entries(primaryFile).map(([os, get]) => { const file = get(); return file ? ` data-dl-${os}="${desktopUrl(os, file[0])}" data-dl-label-${os}="${esc(c.home.hero.dl[os])}"` : ""; }).join("");
+
+function dlCards(c) {
+  const a = c.download.apps, dl = c.home.hero.dl;
+  const card = (os, icon, name, inner) => `<article class="dl-card" data-os="${os}"><header><span class="dl-icon">${icon}</span><h3>${esc(name)}</h3>${os in primaryFile ? `<span class="badge">${esc(a.stable)}</span>` : ""}</header>${inner}</article>`;
+  const button = (os, file, label) => file ? `<a class="btn primary" href="${desktopUrl(os, file[0])}" download>${esc(label)}</a>` : `<a class="btn primary" href="${RELEASES}" rel="noopener">${esc(label)} ↗</a>`;
+  const alt = (question, links) => links.length ? `<p class="dl-alt">${esc(question)} ${links.join(` ${esc(a.or)} `)}</p>` : "";
+  const mac = primaryFile.macos(), win = primaryFile.windows(), deb = pickFile("linux", "amd64.deb"), image = pickFile("linux", "linux-x86_64.AppImage");
+  const macX64 = pickFile("macos", "mac-x64.dmg"), winArm = pickFile("windows", "setup-arm64.exe"), portable = pickFile("windows", "portable.exe");
+  const armDeb = pickFile("linux", "arm64.deb"), armImage = pickFile("linux", "linux-arm64.AppImage"), apk = pickFile("android", "android.apk");
+  const linuxPrimary = deb || image;
+  const dlCmd = (key, label) => `<div class="dl-cmd">${label ? `<small>${esc(label)}</small>` : ""}<code id="dl-${key}">${esc(INSTALL[key])}</code><button type="button" class="hc-copy" data-copy-target="dl-${key}" data-copied="${esc(c.install.copied)}">${esc(c.install.copy)}</button></div>`;
+  const cards = [
+    card("macos", ICON_APPLE.replace(/width="14" height="14"/, 'width="22" height="22"'), "macOS", `${button("macos", mac, dl.macos)}<p class="dl-sub">${esc(mac?.[0] === "mac-arm64.dmg" ? a.macos.sub : mac ? mac[1] : a.macos.sub)}</p>${alt(a.macos.alt, macX64 ? [dlLink("macos", macX64, a.macos.altLink)] : [])}`),
+    card("windows", ICON_WINDOWS, "Windows", `${button("windows", win, dl.windows)}<p class="dl-sub">${esc(a.windows.sub)}</p>${alt(a.windows.alt, [winArm && dlLink("windows", winArm, a.windows.arm), portable && dlLink("windows", portable, a.windows.portable)].filter(Boolean))}`),
+    card("linux", ICON_LINUX, "Linux", `${button("linux", linuxPrimary, `${dl.linux}${linuxPrimary?.[0] === "amd64.deb" ? " (.deb)" : ""}`)}<p class="dl-sub">${esc(linuxPrimary?.[0] === "amd64.deb" ? a.linux.sub : "AppImage x86_64")}</p>${deb && image ? `<p class="dl-sub">${dlLink("linux", image, "AppImage")} · ${esc(a.linux.appimage)}</p>` : ""}${alt(a.linux.alt, [armDeb && dlLink("linux", armDeb, a.linux.armDeb), armImage && dlLink("linux", armImage, a.linux.armImage)].filter(Boolean))}`),
+    card("mobile", ICON_PHONE, a.mobile.name, `<div class="dl-mobile"><a class="btn" href="${url("mobile", c.lang)}">${ICON_APPLE}${esc(a.mobile.ios)}</a>${apk ? `<a class="btn" href="${desktopUrl("android", apk[0])}" download>${ICON_ANDROID}${esc(a.mobile.android)} · ${esc(a.mobile.apk)}</a>` : `<a class="btn" href="${url("mobile", c.lang)}">${ICON_ANDROID}${esc(a.mobile.android)}</a>`}</div><p class="dl-sub">${esc(a.mobile.web)}. ${esc(a.mobile.soon)}</p>`),
+    card("terminal", ICON_TERMINAL, a.terminal.name, `<div class="dl-term"><div><p class="dl-sub">${esc(a.terminal.lead)}</p>${dlCmd("unix", "macOS, Linux")}${dlCmd("windows", "Windows")}</div><div><p class="dl-sub">${esc(a.terminal.once)}</p>${dlCmd("npx", "")}</div></div>`),
+  ];
+  return `<div class="dl-grid">${cards.join("\n")}</div>
+<p class="dl-all"><a href="${RELEASES}" rel="noopener">${esc(a.all)} ↗</a> · ${pageLink("doc-desktop", c, `${c.download.desktop.link} →`)}</p>`;
 }
 
 function download(c) {
@@ -705,32 +730,28 @@ function download(c) {
 ${s.alt ? `<p class="code-alt">${esc(s.alt.label)}</p>
 <div class="code-card"><pre tabindex="0"><code id="cmd-${s.id}-alt">${esc(s.alt.code)}</code></pre><button type="button" class="btn copy small" data-copy-target="cmd-${s.id}-alt" data-copied="${esc(c.install.copied)}">${esc(c.install.copy)}</button></div>` : ""}
 ${ticks(s.points)}
-${desktopApp(d.app, s.id)}
 </section>`).join("\n");
   const cli = d.cli.rows.map(([cmd, text]) => `<tr><th scope="row"><code>${esc(cmd)}</code></th><td>${esc(text)}</td></tr>`).join("");
   const body = `<section class="hero"><div class="wrap narrow">
 ${hero(d.hero)}
 </div></section>
-<section class="tight"><div class="wrap narrow">
-<div class="systems"><nav class="os-tabs" aria-label="${esc(d.hero.eyebrow)}">${tabs}</nav>${panels}</div>
-${pageLink("doc-install", c, `${d.docsLink} →`, ' class="more"')}
+<section class="tight"><div class="wrap">
+${dlCards(c)}
 </div></section>
 <section class="band"><div class="wrap">
 <h2>${esc(d.after.title)}</h2>
 <ol class="steps">${d.after.items.map(([title, text]) => `<li><h3>${esc(title)}</h3><p>${esc(text)}</p></li>`).join("")}</ol>
 </div></section>
-<section><div class="wrap narrow">
-<h2>${esc(d.cli.title)}</h2>
-<p class="lead">${esc(d.cli.lead)}</p>
+<section id="server"><div class="wrap narrow">
+<details class="dev-install"><summary><h2>${esc(d.apps.server)}</h2></summary>
+<div class="systems"><nav class="os-tabs" aria-label="${esc(d.apps.server)}">${tabs}</nav>${panels}</div>
+${pageLink("doc-install", c, `${d.docsLink} →`, ' class="more"')}
+<h3>${esc(d.cli.title)}</h3>
+<p>${esc(d.cli.lead)}</p>
 <div class="table" tabindex="0" role="region" aria-label="${esc(d.cli.title)}"><table class="compact"><tbody>${cli}</tbody></table></div>
+</details>
 </div></section>
-<section class="band"><div class="wrap">
-<div class="grid two">
-<article class="card"><h3>${esc(d.desktop.title)}</h3><p>${esc(d.desktop.text)}</p>${pageLink("doc-desktop", c, `${d.desktop.link} →`, ' class="more"')}</article>
-<article class="card"><h3>${esc(d.mobile.title)}</h3><p>${esc(d.mobile.text)}</p>${pageLink("mobile", c, `${d.mobile.link} →`, ' class="more"')}</article>
-</div>
-</div></section>
-<section><div class="wrap narrow">
+<section class="band"><div class="wrap narrow">
 <h2>${esc(d.requirements.title)}</h2>
 <ul class="ticks large">${d.requirements.items.map((item) => `<li>${ICON.check}<span>${esc(item)}</span></li>`).join("")}</ul>
 </div></section>`;

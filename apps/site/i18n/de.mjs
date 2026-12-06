@@ -19,6 +19,7 @@ export default {
     title: "Noyau — Open-Source-Orchestrierung für KI-Coding-Agenten",
     description: "Claude Code, Codex, Gemini und mehr in einem selbst gehosteten Arbeitsbereich. Dauerhaftes Gedächtnis, Agenten-Teams, Automatisierungen und Fernzugriff. Kostenlos und Open Source.",
     hero: {
+      dl: {"macos":"Für macOS herunterladen","windows":"Für Windows herunterladen","linux":"Für Linux herunterladen"},
       eyebrow: "Open Source · Selbst gehostet · Mehrbenutzer",
       title: "Der selbst gehostete Workspace für deine KI-Agenten.",
       accent: "selbst gehostete Workspace",
@@ -262,7 +263,8 @@ export default {
   download: {
     title: "Noyau für Linux, macOS, Windows oder Docker herunterladen",
     description: "Installiere Noyau mit einem Befehl unter Linux, macOS oder Windows (WSL2), mit Docker oder npx. Frei und kostenlos, kein Konto nötig.",
-    hero: { eyebrow: "Download", title: "Installiere Noyau Server, verbinde dich überall.", lead: "Wie bei Open WebUI läuft Noyau als einzelner Self-Hosted-Server (Docker, Linux, macOS, Windows WSL2 oder Node.js), auf den du per Browser, Mobile-PWA oder optionaler Desktop-App zugreifst. Kostenlos und Open Source." },
+    hero: {"eyebrow":"Download","title":"Noyau herunterladen.","lead":"Die App für macOS, Windows und Linux, und fürs Handy. Sie verbindet sich mit deinem Noyau-Server; beim ersten Start zeigt sie dir den Einzeiler, um ihn auf diesem Rechner zu installieren. Kostenlos, Open Source, ohne Konto."},
+    apps: {"stable":"Stabil","macos":{"sub":"Apple Silicon (arm64)","alt":"Mac mit Intel?","altLink":"Lade die x64-Version herunter"},"windows":{"sub":"Windows 10, 11","alt":"PC mit ARM?","arm":"arm64-Installer","portable":"portable Version"},"linux":{"sub":"Debian, Ubuntu","appimage":"x86_64","alt":"Auf ARM?","armDeb":"arm64-.deb","armImage":"AppImage"},"mobile":{"name":"Handy","ios":"iPhone & iPad","android":"Android","web":"App auf dem Startbildschirm","apk":"APK","soon":"Store-Apps folgen bald."},"terminal":{"name":"Terminal","lead":"Installiere den Server mit einem Befehl:","once":"Oder einmal ohne Installation testen:"},"or":"oder","all":"Alle Builds findest du auf der GitHub-Releases-Seite","server":"Server installieren, Schritt für Schritt"},
     detected: "Dein System",
     systems: [
       { id: "linux", name: "Linux", cmd: "unix", lang: "bash", req: "Ubuntu, Debian, Fedora, Arch, openSUSE und weitere. Die Voraussetzungen kommen über apt, dnf, pacman oder zypper; Node 22 wird mit nvm installiert.", points: ["Läuft als systemd-Benutzerdienst und startet mit dem Rechner", "Die Agenten der Mitglieder können in einer Sandbox (bwrap) laufen"] },

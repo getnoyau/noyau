@@ -19,6 +19,7 @@ export default {
     title: "Noyau — Open-Source AI Coding Agent Orchestration",
     description: "Run Claude Code, Codex, Gemini and more in one self-hosted workspace. Persistent memory, agent teams, automations and remote access. Free and open source.",
     hero: {
+      dl: {"macos":"Download for macOS","windows":"Download for Windows","linux":"Download for Linux"},
       eyebrow: "Open source · Self-hosted · Multi-user",
       title: "The self-hosted workspace for your AI agents.",
       accent: "self-hosted workspace",
@@ -262,7 +263,8 @@ export default {
   download: {
     title: "Download Noyau for Linux, macOS, Windows or Docker",
     description: "Install Noyau in one command on Linux, macOS or Windows (WSL2), with Docker or npx. Free and open source, no account needed.",
-    hero: { eyebrow: "Download", title: "Install Noyau Server, connect from anywhere.", lead: "Like Open WebUI, Noyau runs one self-hosted server (Docker, Linux, macOS, Windows WSL2 or Node.js) and you connect from any browser, mobile PWA or the optional Desktop client. Free, open source, no account needed." },
+    hero: {"eyebrow":"Download","title":"Download Noyau.","lead":"The app for macOS, Windows and Linux, and your phone. It connects to your Noyau server; on first launch it gives you the one-line command to install it on this machine. Free, open source, no account."},
+    apps: {"stable":"Stable","macos":{"sub":"Apple Silicon (arm64)","alt":"On an Intel Mac?","altLink":"Download the x64 build"},"windows":{"sub":"Windows 10, 11","alt":"On an ARM PC?","arm":"arm64 installer","portable":"portable version"},"linux":{"sub":"Debian, Ubuntu","appimage":"x86_64","alt":"On ARM?","armDeb":"arm64 .deb","armImage":"AppImage"},"mobile":{"name":"Mobile","ios":"iPhone & iPad","android":"Android","web":"Home screen app","apk":"APK","soon":"Store apps coming soon."},"terminal":{"name":"Terminal","lead":"Install the server in one command:","once":"Or try it once without installing:"},"or":"or","all":"All builds are on the GitHub releases page","server":"Install the server, step by step"},
     detected: "Your system",
     systems: [
       { id: "linux", name: "Linux", cmd: "unix", lang: "bash", req: "Ubuntu, Debian, Fedora, Arch, openSUSE and others. Prerequisites come from apt, dnf, pacman or zypper; Node 22 is installed with nvm.", points: ["Runs as a systemd user service, started with the machine", "Members' agents can run in a sandbox (bwrap)"] },

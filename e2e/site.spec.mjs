@@ -136,6 +136,8 @@ test("download: detected system, a single panel, tabs", async ({ browser }) => {
   const context = await browser.newContext({ userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130 Safari/537.36" });
   const page = await context.newPage();
   await page.goto(`${site}/download/`);
+  await expect(page.locator(".dl-card.is-detected")).toHaveAttribute("data-os", "windows");
+  await page.locator(".dev-install > summary").click();
   await expect(page.locator(".os-tab[data-os=windows] .detected")).toBeVisible();
   await expect(page.locator(".os:visible")).toHaveCount(1);
   await expect(page.locator(".os[data-os=windows]")).toBeVisible();
@@ -400,19 +402,22 @@ test("legal pages show only the current language", async ({ page }) => {
   await expect(page.locator(".doc-body")).not.toContainText("Français");
 });
 
-test("Linux download is detected and links to the published AppImage", async ({ browser }) => {
+test("Linux download card is detected, links to a published package, and the home button downloads it", async ({ browser }) => {
   for (const width of [390, 1280]) {
     for (const colorScheme of ["dark", "light"]) {
       const context = await browser.newContext({ viewport: { width, height: 844 }, colorScheme, userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/130 Safari/537.36" });
       const page = await context.newPage();
       await page.goto(`${site}/download/`);
-      await expect(page.locator(".os-tab[data-os=linux] .detected")).toBeVisible();
-      const panel = page.locator(".os[data-os=linux]");
-      await expect(panel).toBeVisible();
-      await expect(panel.locator(".app-dl a")).toHaveAttribute("href", desktopUrl("linux", DESKTOP.files.linux[0][0]));
-      expect(await audit(page, ".app-dl")).toEqual([]);
-      await panel.locator(".app-dl").scrollIntoViewIfNeeded();
+      const card = page.locator(".dl-card.is-detected");
+      await expect(card).toHaveAttribute("data-os", "linux");
+      const href = await card.locator(".btn.primary").getAttribute("href");
+      expect(href).toMatch(/\/releases\/download\/v[\d.]+\/Noyau-[\d.]+-(amd64\.deb|linux-x86_64\.AppImage)$/);
+      expect(await audit(page, ".dl-grid")).toEqual([]);
       await page.screenshot({ path: shotPath(`linux-download-${width}-${colorScheme}.png`) });
+      await page.goto(`${site}/`);
+      const button = page.locator("[data-os-download]");
+      await expect(button).toHaveAttribute("href", href);
+      await expect(button).toContainText("Linux");
       await context.close();
     }
   }

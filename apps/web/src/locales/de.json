@@ -4091,6 +4091,7 @@
   "mcp.importedOne": "1 MCP-Server aus installierten Agenten importiert.",
   "mcp.mcpServerSign": "Anmeldung bei einem MCP-Server",
   "mcp.oauthConnected": "OAuth verbunden",
+  "mcp.oauthDisconnected": "OAuth für {0} getrennt.",
   "mcp.oauthGateway": "OAuth-Gateway-Anmeldung",
   "mcp.openLinkAgentShowsApprove": "Öffne den vom Agenten angezeigten Link und bestätige. Landet der Browser auf einer nicht gefundenen Seite unter http://localhost:…, kopiere ihre vollständige Adresse hierher.",
   "mcp.scope": "Bereich",

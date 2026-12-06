@@ -39,10 +39,21 @@
   });
   $$("[data-copy-target]").forEach(function (button) { button.addEventListener("click", function () { copyText(button, $("#" + button.dataset.copyTarget).textContent); }); });
 
+  // Visitor's system: the home button downloads its installer directly, its download card comes first.
+  var ua = navigator.userAgent, mobileUa = /iPhone|iPad|Android/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1);
+  var detected = mobileUa ? "" : /Windows/.test(ua) ? "windows" : /Mac/.test(ua) ? "macos" : /Linux|X11|CrOS/.test(ua) ? "linux" : "";
+  $$("[data-os-download]").forEach(function (link) {
+    var href = detected && link.getAttribute("data-dl-" + detected), label = $(".dl-label", link);
+    if (!href) return;
+    link.href = href; link.setAttribute("download", "");
+    if (label) label.textContent = link.getAttribute("data-dl-label-" + detected);
+  });
+  var card = $('.dl-card[data-os="' + (mobileUa ? "mobile" : detected) + '"]');
+  if (card) card.classList.add("is-detected");
+
   // Télécharger : un système à la fois, celui de la personne par défaut ; sans script, tout reste affiché.
   var systems = $(".systems");
   if (systems) {
-    var ua = navigator.userAgent, detected = /Windows/.test(ua) ? "windows" : /Mac/.test(ua) && !/iPhone|iPad/.test(ua) ? "macos" : /Linux|X11/.test(ua) && !/Android/.test(ua) ? "linux" : "";
     var show = function (id) {
       $$(".os-tab", systems).forEach(function (tab) { tab.setAttribute("aria-current", String(tab.dataset.os === id)); });
       $$(".os", systems).forEach(function (panel) { panel.hidden = panel.dataset.os !== id; });

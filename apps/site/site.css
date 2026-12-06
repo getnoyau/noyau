@@ -737,12 +737,36 @@ footer .wrap{grid-template-columns:1fr 1fr}.foot-brand{grid-column:1/-1}
 .shot img,.video{transition:transform .5s cubic-bezier(.2,.8,.2,1),box-shadow .5s}
 @media (prefers-reduced-motion:reduce){.hero .wrap>*,.split-hero .wrap>*>*,.hero:not(.home-hero)::after,.hero .wrap>.showcase{animation:none!important}.rv-d1,.rv-d2,.rv-d3{transition-delay:0s}}
 
-/* Télécharger : application de bureau dans chaque onglet */
-.app-dl{margin-top:20px;padding-top:20px;border-top:1px solid var(--line)}
-.app-dl h3{font-size:18px;margin:0 0 6px}
-.app-dl p{color:var(--muted);margin:0 0 14px}
-.app-dl-links{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.app-dl .app-soon{margin:0;color:var(--text)}
+/* Télécharger : cartes par système, installeur direct */
+.dl-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+@media (max-width:1100px){.dl-grid{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:640px){.dl-grid{grid-template-columns:1fr}}
+.dl-card{display:flex;flex-direction:column;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px}
+.dl-card.is-detected{order:-1;border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.dl-card header{display:flex;align-items:center;gap:10px}
+.dl-card h3{margin:0;font-size:20px}
+.dl-card .badge{margin-left:auto}
+.dl-icon{display:inline-grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--accent-soft);color:var(--accent)}
+.dl-card .btn.primary{align-self:stretch}
+.dl-card[data-os=terminal]{grid-column:1/-1}
+.dl-term{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px 24px}
+.dl-term>div{display:grid;gap:8px;align-content:start;min-width:0}
+.dl-sub{margin:0;color:var(--muted);font-size:14px}
+.dl-alt{margin:auto 0 0;padding-top:12px;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
+.dl-alt a,.dl-sub a{color:var(--text)}
+.dl-mobile{display:grid;gap:8px}
+.dl-mobile .btn{justify-content:center;gap:8px}
+.dl-cmd{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg2);min-width:0}
+.dl-cmd small{color:var(--muted);flex:none;font-size:12px}
+.dl-cmd code{flex:1;min-width:0;overflow-x:auto;white-space:nowrap;font-size:12.5px}
+.dl-all{margin:20px 0 0;text-align:center;color:var(--muted)}
+.dl-all a{color:var(--text)}
+.dev-install>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px}
+.dev-install>summary::-webkit-details-marker{display:none}
+.dev-install>summary::after{content:"+";margin-left:auto;font-size:24px;color:var(--muted)}
+.dev-install[open]>summary::after{content:"\2212"}
+.dev-install>summary h2{margin:0}
+.dev-install[open]>summary{margin-bottom:20px}
 
 /* Signature navbar: floating glass bar; the blur sits on a pseudo-element so the fixed mobile sheet is not trapped by backdrop-filter */
 header.top{background:none;backdrop-filter:none;-webkit-backdrop-filter:none;border-bottom:0;padding-top:10px}
@@ -809,3 +833,4 @@ main:has(>.home-hero.sig) .btn{border-radius:10px}
 @media (max-width:420px){.sig-tiles .t5{display:none}}
 @media (max-width:1080px){.home-hero.sig .showcase.sig-grid{grid-template-columns:minmax(0,1fr);row-gap:44px}.sig-grid .sc-stage{margin-right:clamp(0px,9vw,120px)}.sig-grid .sc-phone{right:calc(-1 * clamp(0px,9vw,120px))}.sig-grid .sc-tabs{margin-top:20px}}
 @media (max-width:700px){.home-hero.sig{padding:40px 0 28px}.sig-grid .sc-stage{margin-right:0}.home-hero.sig .orbit{right:-420px;top:-180px;width:820px;height:820px}.sig-grid .sc-tabs{margin-top:8px;justify-self:stretch;max-width:100%}.hero-cmd{font-size:11.5px;height:50px}.hc-copy{height:40px}}
+.dev-install h3{margin:32px 0 6px}

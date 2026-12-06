@@ -4091,6 +4091,7 @@
   "mcp.importedOne": "Se importó 1 servidor MCP desde los agentes instalados.",
   "mcp.mcpServerSign": "Inicio de sesión en un servidor MCP",
   "mcp.oauthConnected": "OAuth conectado",
+  "mcp.oauthDisconnected": "OAuth desconectado para {0}.",
   "mcp.oauthGateway": "Inicio de sesión con pasarela OAuth",
   "mcp.openLinkAgentShowsApprove": "Abre el enlace que muestra el agente y acepta. Si el navegador acaba en una página no encontrada en http://localhost:…, copia aquí su dirección completa.",
   "mcp.scope": "Ámbito",

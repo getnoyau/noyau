@@ -19,6 +19,7 @@ export default {
     title: "Noyau — Orchestration open source des agents IA de code",
     description: "Pilotez Claude Code, Codex et Gemini depuis un espace auto-hébergé. Mémoire persistante, collaboration entre agents, automatisations et accès à distance.",
     hero: {
+      dl: {"macos":"Télécharger pour macOS","windows":"Télécharger pour Windows","linux":"Télécharger pour Linux"},
       eyebrow: "Open source · Auto-hébergé · Multi-utilisateur",
       title: "L'espace de travail auto-hébergé de vos agents IA.",
       accent: "espace de travail",
@@ -262,7 +263,8 @@ export default {
   download: {
     title: "Télécharger Noyau pour Linux, macOS, Windows ou Docker",
     description: "Installez Noyau en une commande sur Linux, macOS ou Windows (WSL2), avec Docker ou npx. Libre et gratuit, sans compte.",
-    hero: { eyebrow: "Télécharger", title: "Installez Noyau Server, connectez-vous partout.", lead: "Comme Open WebUI, Noyau tourne en un serveur auto-hébergé (Docker, Linux, macOS, Windows WSL2 ou Node.js) accessible depuis n'importe quel navigateur, mobile PWA ou l'application Desktop optionnelle. Gratuit, open source, sans compte." },
+    hero: {"eyebrow":"Télécharger","title":"Télécharger Noyau.","lead":"L'app pour macOS, Windows et Linux, et pour votre téléphone. Elle se connecte à votre serveur Noyau ; au premier lancement, elle vous donne la commande d'une ligne pour l'installer sur cette machine. Gratuit, open source, sans compte."},
+    apps: {"stable":"Stable","macos":{"sub":"Apple Silicon (arm64)","alt":"Sur un Mac Intel ?","altLink":"Téléchargez la version x64"},"windows":{"sub":"Windows 10, 11","alt":"Sur un PC ARM ?","arm":"installeur arm64","portable":"version portable"},"linux":{"sub":"Debian, Ubuntu","appimage":"x86_64","alt":"Sur ARM ?","armDeb":".deb arm64","armImage":"AppImage"},"mobile":{"name":"Téléphone","ios":"iPhone et iPad","android":"Android","web":"App sur l'écran d'accueil","apk":"APK","soon":"Apps des stores bientôt disponibles."},"terminal":{"name":"Terminal","lead":"Installez le serveur en une commande :","once":"Ou essayez-le une fois sans rien installer :"},"or":"ou","all":"Toutes les versions sont sur la page des releases GitHub","server":"Installer le serveur, pas à pas"},
     detected: "Votre système",
     systems: [
       { id: "linux", name: "Linux", cmd: "unix", lang: "bash", req: "Ubuntu, Debian, Fedora, Arch, openSUSE et d'autres. Les prérequis viennent d'apt, dnf, pacman ou zypper ; Node 22 est installé avec nvm.", points: ["Tourne comme service utilisateur systemd, démarré avec la machine", "Les agents des membres peuvent tourner dans un bac à sable (bwrap)"] },

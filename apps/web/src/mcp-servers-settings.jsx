@@ -50,7 +50,7 @@ export function McpServersSettings() {
     try {
       await api(`/api/mcp-servers/${encodeURIComponent(server.id)}/oauth`, { method: "DELETE" });
       await load();
-      setNotice(`Disconnected OAuth for ${server.name}.`);
+      setNotice(tr("mcp.oauthDisconnected", server.name));
     } catch (err) { setError(err.message); } finally { setBusy(false); }
   }
 
