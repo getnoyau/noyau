@@ -54,9 +54,15 @@ export function QuotaBoard({ rows, reset, onOpen }) {
                 );
               })}
             </div>
-          ) : <em className="quota-board-empty" title={row.emptyHint || undefined}>{row.empty || tr("quota.readingUnavailable")}</em>}
-          {row.notice && <em className="quota-account-notice">{row.notice}</em>}
-          {row.action && <button type="button" className="quota-board-reconnect" onClick={(event) => { event.stopPropagation(); row.action.onClick(); }} onKeyDown={(event) => event.stopPropagation()}>{row.action.label}</button>}
+          ) : null}
+          {(!row.windows.length || row.notice || row.action) && (
+            // One line: an account with no reading shows its status and action beside it, not stacked below.
+            <div className="quota-board-status">
+              {!row.windows.length && !row.notice && <em className="quota-board-empty" title={row.emptyHint || undefined}>{row.empty || tr("quota.readingUnavailable")}</em>}
+              {row.notice && <em className="quota-account-notice" title={row.windows.length ? undefined : row.emptyHint || undefined}>{row.notice}</em>}
+              {row.action && <button type="button" className="quota-board-reconnect" onClick={(event) => { event.stopPropagation(); row.action.onClick(); }} onKeyDown={(event) => event.stopPropagation()}>{row.action.label}</button>}
+            </div>
+          )}
         </div>
       ))}
     </div>

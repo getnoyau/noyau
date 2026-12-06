@@ -3313,10 +3313,11 @@ html.native-platform, html.native-platform body { overscroll-behavior-y: none; b
 .quota-board-window.critical > strong { color: var(--red); }
 .quota-board-window > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--c-68736c); font-size: 10px; }
 .quota-board-empty { color: var(--c-68736c); font: normal 11px/1.2 "JetBrains Mono", ui-monospace, monospace; }
-.quota-board-row > .quota-account-notice { grid-column: 2; margin-top: 2px; color: var(--orange); font-size: 10px; font-style: normal; }
-.quota-board-row > .quota-board-reconnect { grid-column: 2; justify-self: start; min-height: 24px; margin-top: 4px; padding: 3px 10px; border: 1px solid color-mix(in srgb, var(--orange) 55%, transparent); border-radius: 999px; background: var(--ny-warning-surface); color: var(--ny-state-waiting); font: 600 11px/1.2 Inter, system-ui, sans-serif; cursor: pointer; }
-.quota-board-row > .quota-board-reconnect:hover { background: color-mix(in srgb, var(--orange) 22%, transparent); }
-.quota-board-row > .quota-board-reconnect:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+.quota-board-status { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
+.quota-board-status > .quota-account-notice { color: var(--orange); font-size: 11px; font-style: normal; }
+.quota-board-status > .quota-board-reconnect { min-height: 24px; padding: 3px 10px; border: 1px solid color-mix(in srgb, var(--orange) 55%, transparent); border-radius: 999px; background: var(--ny-warning-surface); color: var(--ny-state-waiting); font: 600 11px/1.2 Inter, system-ui, sans-serif; cursor: pointer; }
+.quota-board-status > .quota-board-reconnect:hover { background: color-mix(in srgb, var(--orange) 22%, transparent); }
+.quota-board-status > .quota-board-reconnect:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
 .quota-metric .quota-board { text-transform: none; letter-spacing: normal; }
 .quota-metric .quota-board.has-more { -webkit-mask-image: linear-gradient(#000 calc(100% - 26px), transparent); mask-image: linear-gradient(#000 calc(100% - 26px), transparent); }
 .quota-metric .quota-board small { text-transform: none; }
