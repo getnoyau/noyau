@@ -9,7 +9,7 @@ const DEFAULT_UPDATE_REPO = "getnoyau/noyau";
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const FIRST_CHECK_MS = 30 * 1000;
 const NOTES_MAX = 20_000;
-const CHANNELS = new Set(["stable", "beta"]);
+const CHANNELS = new Set(["stable", "beta", "development"]);
 const REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
 /** "v1.2.3-beta.1" → { major, minor, patch, pre: ["beta", 1] }; null if it is not a version. */
@@ -41,9 +41,10 @@ export function compareSemver(left, right) {
 export function pickRelease(releases, { channel = "stable" } = {}) {
   let best = null;
   for (const release of Array.isArray(releases) ? releases : []) {
-    if (!release || release.draft || (release.prerelease && channel !== "beta")) continue;
+    const allowPre = channel === "beta" || channel === "development";
+    if (!release || release.draft || (release.prerelease && !allowPre)) continue;
     const version = parseSemver(release.tag_name);
-    if (!version || (version.pre.length && channel !== "beta")) continue;
+    if (!version || (version.pre.length && !allowPre)) continue;
     if (!best || compareSemver(version, best.version) > 0) best = { release, version };
   }
   if (!best) return null;
@@ -75,7 +76,7 @@ export async function fetchLatestRelease({ repo, channel = "stable", fetchImpl =
     return response.json();
   };
   // /releases/latest already excludes drafts and prereleases; the beta channel reads the list.
-  const releases = channel === "beta" ? await get("/releases?per_page=30") : [await get("/releases/latest")].filter(Boolean);
+  const releases = channel === "beta" || channel === "development" ? await get("/releases?per_page=30") : [await get("/releases/latest")].filter(Boolean);
   const latest = pickRelease(releases, { channel });
   if (!latest) return null;
   latest.commit = await tagCommit({ get, tag: latest.tag }).catch(() => null);

@@ -7184,5 +7184,6 @@
   "conversation.unpinMessage": "Nachricht lösen",
   "conversation.pinnedMessage": "Angeheftete Nachricht",
   "conversation.pinnedMessagesCount": "{0} angeheftet",
-  "conversation.noPinnedMessagesYet": "Noch keine angehefteten Nachrichten. Klicke auf die Stecknadel unter einer Nachricht, um sie hier zu behalten."
+  "conversation.noPinnedMessagesYet": "Noch keine angehefteten Nachrichten. Klicke auf die Stecknadel unter einer Nachricht, um sie hier zu behalten.",
+  "admin.development": "Entwicklung"
 }

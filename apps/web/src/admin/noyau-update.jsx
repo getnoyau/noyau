@@ -199,7 +199,7 @@ export function UpdatePanel({ api, sessions, onFinished }) {
       <div className="nyupd-row">
         <div><strong>{tr("common.channel")}</strong><small>{tr("admin.betaAlsoOffersPrereleasesWhich")}</small></div>
         <MenuSelect className="setting-select" value={settings.channel} disabled={saving || !settings.enabled} label={tr("admin.updateChannel")} onChange={(channel) => save({ channel })}
-          options={[{ value: "stable", label: tr("admin.stable") }, { value: "beta", label: tr("admin.beta") }]} />
+          options={[{ value: "stable", label: tr("admin.stable") }, { value: "beta", label: tr("admin.beta") }, { value: "development", label: tr("admin.development") }]} />
       </div>
     </section>
   </div>;

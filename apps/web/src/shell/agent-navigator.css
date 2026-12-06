@@ -55,7 +55,10 @@
   .ny-sidebar .ny-agent-nav .ny-thread strong .favorite-star { margin-right: 4px; }
   .ny-sidebar .ny-agent-nav .ny-row-name .shared-star { flex: none; max-width: 72px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ny-text-faint); font: var(--ny-weight-regular) 10px/1 var(--ny-font-sans); }
   .ny-unread-dot { display: inline-block; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--ny-accent); }
-  .ny-sidebar .ny-agent-nav .ny-thread-engine { flex: none; margin: 0; color: var(--ny-text-faint); opacity: .8; }
+  .ny-sidebar .ny-agent-nav .ny-thread-engine { flex: none; margin: 0; color: var(--ny-text-faint); opacity: .8; transition: margin-right var(--ny-duration) var(--ny-ease); }
+  .ny-sidebar .ny-agent-nav .ny-thread-row:hover .ny-thread-engine,
+  .ny-sidebar .ny-agent-nav .ny-thread-row:has(:focus-visible) .ny-thread-engine,
+  .ny-sidebar .ny-agent-nav .ny-thread-row:has(.ny-thread-actions:focus-within) .ny-thread-engine { margin-right: 26px; }
   .ny-sidebar .ny-agent-nav .ny-thread-time { flex: none; align-self: center; min-width: 24px; padding: 0; text-align: right; font: var(--ny-weight-medium) 10.5px/1 var(--ny-font-sans); font-variant-numeric: tabular-nums; color: var(--ny-text-faint); }
   .ny-row-pill { flex: none; height: 18px; padding: 0 6px; display: inline-flex; align-items: center; border-radius: var(--ny-radius-pill); font: var(--ny-weight-medium) 10.5px/1 var(--ny-font-sans); }
   .ny-row-pill.waiting { color: var(--ny-state-waiting); background: color-mix(in srgb, var(--ny-state-waiting) var(--ny-tint), transparent); }

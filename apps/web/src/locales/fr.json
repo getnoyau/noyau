@@ -7184,5 +7184,6 @@
   "conversation.unpinMessage": "Désépingler le message",
   "conversation.pinnedMessage": "Message épinglé",
   "conversation.pinnedMessagesCount": "{0} épinglé(s)",
-  "conversation.noPinnedMessagesYet": "Aucun message épinglé pour le moment. Cliquez sur l’épingle sous un message pour le retrouver ici."
+  "conversation.noPinnedMessagesYet": "Aucun message épinglé pour le moment. Cliquez sur l’épingle sous un message pour le retrouver ici.",
+  "admin.development": "Développement"
 }

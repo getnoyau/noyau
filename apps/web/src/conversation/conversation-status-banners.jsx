@@ -11,7 +11,7 @@ const SecretRequestCard = React.lazy(() => import("./secret-request-card.jsx").t
 import { engineLabel } from "./conversation-cache.js";
 
 // Feed footer cards: quota alerts, engine errors/setup, working progress, plan approval, pane prompts and waiting status.
-export function ConversationStatusBanners({
+export const ConversationStatusBanners = React.memo(function ConversationStatusBanners({
   session,
   api,
   connected,
@@ -220,4 +220,4 @@ export function ConversationStatusBanners({
       )}
     </>
   );
-}
+});

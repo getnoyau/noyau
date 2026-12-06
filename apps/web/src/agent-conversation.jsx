@@ -82,6 +82,7 @@ import "./composer-sheet-phone.css";
 
 export { reformulateRequest, fallbackRecap, findMatchingTodo };
 
+const EMPTY_ARRAY = Object.freeze([]);
 const MAX_UPLOAD_BYTES = 500 * 1024 * 1024;
 
 export function AgentConversation({ session, connected, api, dictating = false, quotaAlternatives = [], onQuotaMigrate, engineCards = [], onSubmit, onForceSubmit, onAutoUnstick, onStop, onTerminal, onOpenChanges, agents = [], renderAgentIcon, onTagTodo, onCreateNote, onDictation, insertRequest, onInsertConsumed, draftStore, held = 0, queued = 0, onClear, gitRepo = false, onOpenTodoRef }) {
@@ -904,6 +905,88 @@ export function AgentConversation({ session, connected, api, dictating = false, 
   const composerBlur = (event) => { if (event.currentTarget.contains(event.relatedTarget)) return; clearTimeout(composerBlurTimer.current); composerBlurTimer.current = setTimeout(() => setComposerFocused(false), 250); };
   const hasDroppedFiles = (event) => Array.from(event.dataTransfer?.types || []).includes("Files");
 
+  const itemActionsRef = useRef({});
+  itemActionsRef.current = {
+    toggleTurn, openExchange, setPreviewingFile, openTodoRef: side.openTodoRef,
+    answerQuestion, replyToQuestion, flagNotQuestion: side.flagNotQuestion,
+    quoteMessage, handleForceSend,
+    removePending: (id) => feed.setPendingMessages((old) => keepPending(session.id, old.filter((item) => item.id !== id))),
+    sendQueueItemNow, editQueueItem, cancelQueueItem, startRewind,
+    reuseMessage: (text) => { updateDraft(text); input.current?.focus(); },
+    togglePinMessage,
+  };
+  const stableActions = useMemo(() => ({
+    toggleTurn: (...a) => itemActionsRef.current.toggleTurn(...a),
+    openExchange: (...a) => itemActionsRef.current.openExchange(...a),
+    setPreviewingFile: (...a) => itemActionsRef.current.setPreviewingFile(...a),
+    openTodoRef: (...a) => itemActionsRef.current.openTodoRef(...a),
+    answerQuestion: (...a) => itemActionsRef.current.answerQuestion(...a),
+    replyToQuestion: (...a) => itemActionsRef.current.replyToQuestion(...a),
+    flagNotQuestion: (...a) => itemActionsRef.current.flagNotQuestion(...a),
+    quoteMessage: (...a) => itemActionsRef.current.quoteMessage(...a),
+    handleForceSend: (...a) => itemActionsRef.current.handleForceSend(...a),
+    removePending: (...a) => itemActionsRef.current.removePending(...a),
+    sendQueueItemNow: (...a) => itemActionsRef.current.sendQueueItemNow(...a),
+    editQueueItem: (...a) => itemActionsRef.current.editQueueItem(...a),
+    cancelQueueItem: (...a) => itemActionsRef.current.cancelQueueItem(...a),
+    startRewind: (...a) => itemActionsRef.current.startRewind(...a),
+    reuseMessage: (...a) => itemActionsRef.current.reuseMessage(...a),
+    togglePinMessage: (...a) => itemActionsRef.current.togglePinMessage(...a),
+  }), []);
+
+  // Memoize the rendered message list independently of composer draft/caret so typing never re-renders the thread.
+  const renderedFeedItems = useMemo(() => feedMessages.map((message, index) => (
+    <ConversationFeedItem
+      key={message.stableId}
+      message={message}
+      session={session}
+      api={api}
+      connected={connected}
+      agentBusy={agentBusy}
+      activity={feed.activity}
+      findOpen={findOpen}
+      isCurrentExecutingPrompt={isWorkingOnLastMsg && index === lastUserMsgIndex}
+      skillsAfterHere={skillAnchorMap.get(index) || EMPTY_ARRAY}
+      streamingId={streamingId}
+      rewindCut={rewindCut}
+      rewinding={rewinding}
+      focusedExchange={side.focusedExchange}
+      sidePane={sidePane}
+      timelineOpen={timelineOpen}
+      projectId={projectId}
+      projectFiles={side.projectFiles}
+      mentionedFiles={messageFiles.get(message.stableId) || EMPTY_ARRAY}
+      todoRefs={side.todoRefs}
+      questions={side.questionsByMessage.get(message.stableId)}
+      forcedIds={forcedIds}
+      lastPendingId={lastPendingId}
+      pendingCount={pendingIds.length}
+      onToggleTurn={stableActions.toggleTurn}
+      onOpenExchange={stableActions.openExchange}
+      onPreviewFile={stableActions.setPreviewingFile}
+      onOpenTodoRef={stableActions.openTodoRef}
+      onAnswerQuestion={stableActions.answerQuestion}
+      onReplyToQuestion={stableActions.replyToQuestion}
+      onFlagNotQuestion={stableActions.flagNotQuestion}
+      onQuoteMessage={stableActions.quoteMessage}
+      onForceSend={stableActions.handleForceSend}
+      onRemovePending={stableActions.removePending}
+      onSendQueueItemNow={stableActions.sendQueueItemNow}
+      onEditQueueItem={stableActions.editQueueItem}
+      onCancelQueueItem={stableActions.cancelQueueItem}
+      onStartRewind={stableActions.startRewind}
+      onReuseMessage={stableActions.reuseMessage}
+      isPinned={pinnedSet.has(message.stableId)}
+      onTogglePin={session.canEdit !== false ? stableActions.togglePinMessage : null}
+    />
+  )), [
+    feedMessages, session, api, connected, agentBusy, feed.activity, findOpen,
+    isWorkingOnLastMsg, lastUserMsgIndex, skillAnchorMap, streamingId, rewindCut,
+    rewinding, side.focusedExchange, sidePane, timelineOpen, projectId, side.projectFiles,
+    messageFiles, side.todoRefs, side.questionsByMessage, forcedIds, lastPendingId,
+    pendingIds.length, pinnedSet, stableActions,
+  ]);
+
   const sidePanel = (
     <ConversationSidePanel
       sessionName={session.name}
@@ -985,51 +1068,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
           )}
           {feed.available !== null && displayMessages.length === 0 && <div className="agent-chat-empty"><b>{tr("agent.conversation")}{" "}{session.name}</b><p>{tr("agent.sendMessageGetStarted")}</p></div>}
           {feed.olderMessages > 0 && <button type="button" className="agent-chat-older" onClick={feed.showOlder}>{tr("agent.show20MoreMessages")}</button>}
-          {feedMessages.map((message, index) => (
-            <ConversationFeedItem
-              key={message.stableId}
-              message={message}
-              session={session}
-              api={api}
-              connected={connected}
-              agentBusy={agentBusy}
-              activity={feed.activity}
-              findOpen={findOpen}
-              isCurrentExecutingPrompt={isWorkingOnLastMsg && index === lastUserMsgIndex}
-              skillsAfterHere={skillAnchorMap.get(index) || []}
-              streamingId={streamingId}
-              rewindCut={rewindCut}
-              rewinding={rewinding}
-              focusedExchange={side.focusedExchange}
-              sidePane={sidePane}
-              timelineOpen={timelineOpen}
-              projectId={projectId}
-              projectFiles={side.projectFiles}
-              mentionedFiles={messageFiles.get(message.stableId) || []}
-              todoRefs={side.todoRefs}
-              questions={side.questionsByMessage.get(message.stableId)}
-              forcedIds={forcedIds}
-              lastPendingId={lastPendingId}
-              pendingCount={pendingIds.length}
-              onToggleTurn={toggleTurn}
-              onOpenExchange={openExchange}
-              onPreviewFile={setPreviewingFile}
-              onOpenTodoRef={side.openTodoRef}
-              onAnswerQuestion={answerQuestion}
-              onReplyToQuestion={replyToQuestion}
-              onFlagNotQuestion={side.flagNotQuestion}
-              onQuoteMessage={quoteMessage}
-              onForceSend={handleForceSend}
-              onRemovePending={(id) => feed.setPendingMessages((old) => keepPending(session.id, old.filter((item) => item.id !== id)))}
-              onSendQueueItemNow={sendQueueItemNow}
-              onEditQueueItem={editQueueItem}
-              onCancelQueueItem={cancelQueueItem}
-              onStartRewind={startRewind}
-              onReuseMessage={(text) => { updateDraft(text); input.current?.focus(); }}
-              isPinned={pinnedSet.has(message.stableId)}
-              onTogglePin={session.canEdit !== false ? togglePinMessage : null}
-            />
-          ))}
+          {renderedFeedItems}
           <ConversationStatusBanners
             session={session}
             api={api}
@@ -1196,7 +1235,11 @@ export function AgentConversation({ session, connected, api, dictating = false, 
             ref={input}
             writingsuggestions="false"
             value={draft}
-            onChange={(event) => { updateDraft(event.target.value); setTagCaret(event.target.selectionStart); }}
+            onChange={(event) => {
+              const nextVal = event.target.value;
+              updateDraft(nextVal);
+              if (nextVal.includes("@") || nextVal.startsWith("/")) setTagCaret(event.target.selectionStart);
+            }}
             onSelect={(event) => setTagCaret(event.currentTarget.selectionStart)}
             onKeyDown={(event) => {
               if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "v") { inlinePaste.current = true; setTimeout(() => { inlinePaste.current = false; }, 1000); }

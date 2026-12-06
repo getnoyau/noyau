@@ -7,7 +7,7 @@ import { AppIcon } from "../app-icon.jsx";
 import { tr, LOCALE } from "../i18n.js";
 import { fallbackRecap } from "../request-reformulate.js";
 
-export function ConversationSidePanel({
+export const ConversationSidePanel = React.memo(function ConversationSidePanel({
   sessionName,
   timelineOpen,
   setTimelineOpen,
@@ -261,4 +261,4 @@ export function ConversationSidePanel({
       )}
     </>
   );
-}
+});

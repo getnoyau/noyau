@@ -106,7 +106,7 @@ function SharedFilesList({ files, projectId, onPreview }) {
   );
 }
 
-export function ConversationFeedItem({
+export const ConversationFeedItem = React.memo(function ConversationFeedItem({
   message,
   session,
   api,
@@ -422,4 +422,4 @@ export function ConversationFeedItem({
       {skillCards}
     </>
   );
-}
+});

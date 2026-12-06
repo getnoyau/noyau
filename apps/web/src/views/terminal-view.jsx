@@ -78,7 +78,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
   useEffect(() => {
     setPinnedMessages(Array.isArray(session.pinnedMessages) ? session.pinnedMessages : []);
     setPinsOpen(false);
-  }, [session.id, session.pinnedMessages]);
+  }, [session.id]);
   useEffect(() => {
     const onPins = (event) => {
       if (event?.detail?.sessionId === session.id && Array.isArray(event.detail.pinnedMessages)) {
@@ -733,6 +733,36 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
           onOpen={onSwitchAgent}
           rightSlot={notShell ? (
             <div className="terminal-pins-wrap">
+              {pinnedMessages.length > 0 && (
+                <div className="terminal-pins-inline" aria-label={tr("conversation.pinnedMessagesCount", pinnedMessages.length)}>
+                  {pinnedMessages.slice(0, 3).map((pin) => (
+                    <span key={pin.id} className="terminal-pin-chip">
+                      <button
+                        type="button"
+                        className="terminal-pin-chip-jump"
+                        title={pin.preview || tr("conversation.pinnedMessage")}
+                        onClick={() => {
+                          if (!conversationMode) setConversationMode(true);
+                          window.dispatchEvent(new CustomEvent("noyau:jump-pin", { detail: { sessionId: session.id, pinId: pin.id } }));
+                        }}
+                      >
+                        <AppIcon name="pin" size={11} />
+                        <span>{pin.preview || tr("conversation.pinnedMessage")}</span>
+                      </button>
+                      {session.canEdit !== false && (
+                        <button
+                          type="button"
+                          className="terminal-pin-chip-rm"
+                          aria-label={tr("conversation.unpinMessage")}
+                          onClick={() => window.dispatchEvent(new CustomEvent("noyau:remove-pin", { detail: { sessionId: session.id, pinId: pin.id } }))}
+                        >
+                          ×
+                        </button>
+                      )}
+                    </span>
+                  ))}
+                </div>
+              )}
               <button
                 type="button"
                 className={`terminal-pins-btn${pinnedMessages.length > 0 ? " has-pins" : ""}${pinsOpen ? " is-open" : ""}`}
