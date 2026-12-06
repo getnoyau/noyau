@@ -15,6 +15,7 @@ import { sendNowPlan, stillInInput, unstickPlan } from "../submit-confirm.js";
 import { TerminalScroller } from "../terminal-scroll.js";
 import { batchTmuxCommands, literalKeyCommands, submitTextCommands } from "../tmux.js";
 import { guardSocket, pumpTerminalOutput, startHeartbeat } from "../websocket-guards.js";
+import { ensurePtyHelper } from "../pty-helper.js";
 
 // ws defaults to 100 MiB per message: a terminal prompt or an audio frame never comes near these.
 const TERMINAL_MAX_PAYLOAD_BYTES = 8 * 1024 * 1024;
@@ -109,6 +110,7 @@ export function createRealtimeSockets({
   voiceService,
   workspaceRoot,
 }) {
+  ensurePtyHelper();
   const sockets = new WebSocketServer({ noServer: true, maxPayload: TERMINAL_MAX_PAYLOAD_BYTES });
   const sessionChangeSockets = new WebSocketServer({ noServer: true, maxPayload: SMALL_WS_MAX_PAYLOAD_BYTES });
   const voiceSockets = new WebSocketServer({ noServer: true, maxPayload: VOICE_MAX_PAYLOAD_BYTES });
