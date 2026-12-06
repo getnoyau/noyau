@@ -248,7 +248,7 @@ run_docker() {
     curl -sSk -c "$jar" -H 'content-type: application/json' -H "origin: https://127.0.0.1:$port" -d "{\"code\":\"$code_setup\",\"name\":\"Alice\",\"password\":\"banc-$RANDOM$RANDOM-docker\"}" "https://127.0.0.1:$port/api/setup" | grep -q '"profile"' && echo E2E_COMPTE=ok
     rm -f "$jar"
     doctor="$(docker exec "$id" node /app/apps/server/bin/noyau.mjs doctor --data /data 2>&1)"; printf '%s\n' "$doctor"
-    printf '%s\n' "$doctor" | grep -q '✓ Serveur' && echo E2E_DOCTOR=ok
+    printf '%s\n' "$doctor" | grep -qE '✓ (Server|Serveur)' && echo E2E_DOCTOR=ok
     # Ce que l'interface propose pour mettre à jour une installation Docker.
     docker exec "$id" node -e "import('/app/apps/server/release-update.js').then(async (m) => console.log('commande de mise à jour affichée :', (await m.installKind({ appDir: '/app', repo: 'getnoyau/noyau' })).command))"
     docker stop "$id" >/dev/null && docker rm "$id" >/dev/null; RUNNING=""

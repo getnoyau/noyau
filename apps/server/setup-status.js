@@ -12,9 +12,9 @@ const execFileAsync = promisify(execFile);
 
 // The guide's base agents, then the registry engines (apps/server/engine-registry.js).
 export const BASE_SETUP_AGENTS = [
-  { id: "claude", label: "Claude Code", bin: "claude", install: "curl -fsSL https://claude.ai/install.sh | bash", login: "claude   # puis /login", docs: "https://docs.claude.com/claude-code", credentials: [".claude/.credentials.json"] },
+  { id: "claude", label: "Claude Code", bin: "claude", install: "curl -fsSL https://claude.ai/install.sh | bash", login: "claude   # then /login", docs: "https://docs.claude.com/claude-code", credentials: [".claude/.credentials.json"] },
   { id: "codex", label: "Codex", bin: "codex", install: "npm install -g @openai/codex", login: "codex login", docs: "https://developers.openai.com/codex/cli", credentials: [".codex/auth.json"] },
-  { id: "antigravity", label: "Antigravity", bin: "agy", install: null, login: "agy   # connexion Google au premier lancement", docs: "https://antigravity.google", credentials: [".gemini/antigravity-cli"] },
+  { id: "antigravity", label: "Antigravity", bin: "agy", install: null, login: "agy   # Google sign-in on first launch", docs: "https://antigravity.google", credentials: [".gemini/antigravity-cli"] },
 ];
 export const SETUP_AGENTS = [...BASE_SETUP_AGENTS, ...setupAgents()];
 

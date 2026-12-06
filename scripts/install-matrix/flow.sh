@@ -49,7 +49,7 @@ login="$(post /api/auth "{\"identifier\":\"alice\",\"password\":\"$password\"}")
 printf %s "$login" | grep -q '"profile"' && get /api/auth/profiles | grep -q '"setupNeeded":false' && ok COMPTE
 
 doctor="$(noyau doctor 2>&1)"; printf '%s\n' "$doctor"
-printf '%s\n' "$doctor" | grep -q '✓ Serveur' && ! printf '%s\n' "$doctor" | grep '✗' | grep -qv 'moteur' && ok DOCTOR
+printf '%s\n' "$doctor" | grep -qE '✓ (Server|Serveur)' && ! printf '%s\n' "$doctor" | grep '✗' | grep -qviE 'engine|moteur' && ok DOCTOR
 
 if [ "${FLOW_UPDATE:-1}" = 1 ]; then
   # run.sh publishes the next release once this file exists.
