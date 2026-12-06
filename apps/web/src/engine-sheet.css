@@ -24,7 +24,12 @@
 .engine-sheet .engine-models button.active b { color: var(--ny-text); }
 .engine-sheet .engine-models button :is(.engine-model-head, small) { grid-column: 1; }
 .engine-sheet .engine-models button small { color: var(--ny-text-muted); font-size: var(--ny-text-sm, 13px); }
-.engine-model-check { display: grid; grid-column: 2; grid-row: 1 / span 2; place-items: center; width: 28px; height: 28px; }
+.engine-model-tail { display: inline-flex; align-items: center; gap: 4px; grid-column: 2; grid-row: 1 / span 2; }
+.engine-model-star { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--ny-text-muted); font-size: 13px; opacity: 0; cursor: pointer; transition: opacity 120ms ease, color 120ms ease; }
+.engine-models button:hover .engine-model-star, .engine-models button:focus-within .engine-model-star, .engine-model-star.active { opacity: 1; }
+@media (hover: none) { .engine-model-star { opacity: 0.22; } .engine-model-star.active { opacity: 1; } }
+.engine-model-star.active { color: var(--ny-state-waiting, #f59e0b); }
+.engine-model-check { display: grid; place-items: center; width: 28px; height: 28px; }
 .engine-models button.active .engine-model-check { border-radius: 50%; background: var(--ny-accent); color: var(--ny-accent-contrast); }
 
 .engine-effort-options { display: flex; flex-direction: column; gap: 12px; }

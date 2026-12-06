@@ -13,7 +13,7 @@ export function configRoutes({ applyCoreAgent, claudeAccounts, contextAutoCompac
   const coreAgentView = () => {
     let core = null;
     for (const [id, session] of Object.entries(store.all())) {
-      if (session.core) {
+      if (session.core && !session.corePersonal) {
         core = { id, name: session.name || null };
         break;
       }

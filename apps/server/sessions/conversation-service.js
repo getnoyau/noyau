@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { readAgentConversation, liveActivity, codexPaneQuotaExhausted, paneEngineError } from "../agent-conversation.js";
+import { readAgentConversation, liveActivity, codexPaneQuotaExhausted, paneQuotaError, paneEngineError } from "../agent-conversation.js";
 import { agentStatus, paneAgentState } from "../agent-status.js";
 import { phaseTimer, slowSummary } from "../conversation-timing.js";
 import { engineSetupPending } from "../engine-setup.js";
@@ -43,6 +43,7 @@ export class ConversationService {
     projects,
     promptWatcher,
     providerState,
+    recoverExpiredClaude = null,
     store,
     subagentReader,
     tmux,
@@ -59,6 +60,7 @@ export class ConversationService {
     this.projects = projects;
     this.promptWatcher = promptWatcher;
     this.providerState = providerState;
+    this.recoverExpiredClaude = recoverExpiredClaude;
     this.store = store;
     this.subagentReader = subagentReader;
     this.tmux = tmux;
@@ -178,10 +180,10 @@ export class ConversationService {
       console.warn(`[conversation lente] ${sessionId} ${slowSummary(timer.phases(), timer.total())}`);
     }
 
-    const paneQuotaExhausted = paneAgentState(visiblePane) !== "working" && codexPaneQuotaExhausted(visiblePane);
-    const paneError = state !== "working"
-      ? paneEngineError(visiblePane || pane.split("\n").slice(-PANE_ERROR_TAIL_LINES).join("\n"))
-      : null;
+    const paneTail = visiblePane || pane.split("\n").slice(-PANE_ERROR_TAIL_LINES).join("\n");
+    const paneQuotaDetail = state !== "working" ? paneQuotaError(paneTail) : null;
+    const paneQuotaExhausted = Boolean(paneQuotaDetail) || (paneAgentState(visiblePane) !== "working" && codexPaneQuotaExhausted(visiblePane));
+    const paneError = state !== "working" ? paneEngineError(paneTail) : null;
     const total = result.messages.length;
     const messages = parsedLimit > 0 ? result.messages.slice(-parsedLimit) : result.messages;
     const subagents = subagentList.map(({ prompt, ...item }) => ({
@@ -198,6 +200,17 @@ export class ConversationService {
     const transitionAgeMs = Date.now() - Date.parse(metadata.contextTransition?.startedAt || 0);
     const contextTransition = transitionAgeMs < this.contextTransitionMaxMs ? metadata.contextTransition : null;
 
+    const rawSetup = this.engineSetupView(engineSetupPending(pane, session?.assistant || metadata?.assistant), metadata);
+    const lastMessageAt = Date.parse(result.messages.at(-1)?.at || "");
+    const recoveredAt = Date.parse(metadata?.claudeAuthRecoveredAt || "");
+    const expiredAlreadyRecovered = rawSetup?.engine === "claude" && rawSetup.step === "expired"
+      && Number.isFinite(recoveredAt) && (!Number.isFinite(lastMessageAt) || recoveredAt >= lastMessageAt);
+    const engineSetup = expiredAlreadyRecovered ? null : rawSetup;
+    const effectivePaneError = expiredAlreadyRecovered && paneError?.kind === "auth" ? null : paneError;
+    if (engineSetup?.engine === "claude" && engineSetup.step === "expired" && typeof this.recoverExpiredClaude === "function") {
+      void this.recoverExpiredClaude(sessionId, metadata);
+    }
+
     return {
       ...result,
       messages,
@@ -205,12 +218,13 @@ export class ConversationService {
       tools: calls ? toolsForWindow(calls, messages) : [],
       quota: this.quotaFor(session, metadata),
       paneQuotaExhausted,
-      paneError,
+      paneQuotaDetail,
+      paneError: effectivePaneError,
       subagents,
       autonomy: this.autonomousAgents.view(sessionId),
       panePrompt: parsePanePrompt(pane),
       mcpSignIn: this.mcpSignInPending(pane),
-      engineSetup: this.engineSetupView(engineSetupPending(pane, session?.assistant || metadata?.assistant), metadata),
+      engineSetup,
       addedSkills: Array.isArray(metadata?.addedSkills) ? metadata.addedSkills : [],
       fileDeliveries,
       contextEvents: metadata.contextEvents || [],

@@ -2,8 +2,7 @@
 import { constants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import { createGvfsMount } from "./gvfs-mount.js";
 import {
   HEADING,
   LINK_FIELDS,
@@ -29,17 +28,7 @@ import {
   validTimestamp,
 } from "./todo-document.js";
 
-const execFileAsync = promisify(execFile);
-
-async function defaultMount(uri) {
-  if (!uri) return;
-  try {
-    await execFileAsync("/usr/bin/gio", ["mount", uri], { timeout: 10_000, killSignal: "SIGKILL" });
-  } catch (error) {
-    if (/déjà monté|already mounted/i.test(String(error.stderr || error.message || ""))) return;
-    throw error;
-  }
-}
+const defaultMount = createGvfsMount();
 
 export class TodoService {
   // Process-wide write count: same size and mtime after a move make stat alone an unreliable change signal.

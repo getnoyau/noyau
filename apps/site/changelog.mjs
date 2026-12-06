@@ -8,7 +8,50 @@ const CURRENT = JSON.parse(readFileSync(new URL("../../package.json", import.met
 
 export const CHANGELOG = [
   {
-    from: "0.268.0", to: CURRENT, start: "2026-12-01", end: "2026-12-02",
+    from: "0.299.3", to: CURRENT, start: "2026-12-03", end: "2026-12-06",
+    en: { title: "Interactive chat previews, MCP OAuth2, unified Issues, and full ACP parity", items: [
+      "Interactive HTML & SVG previews rendered directly inside chat messages, with a built-in DOM element inspector (selector, size, and computed styles sent to the agent in one click — no dev server required).",
+      "Built-in image annotator on mobile and desktop (draw, arrows, text, colors, undo/clear) and rich inline image cards in sent messages.",
+      "One-click combined Engine + Model + Effort switcher with preloaded catalogs (0 ms), favorite models, and automatic recovery or failover when a Claude session's token expires.",
+      "MCP Servers manager in Settings → Tools: compact table, auto-import from Claude, Codex, and Cursor, per-project or per-thread scope, and a turnkey browser OAuth 2.1 (PKCE) gateway for remote MCP servers.",
+      "Advanced PR review: AI-powered Review Guide tab, hide viewed files, and GitHub PR Stacks merge.",
+      "Unified Issues view in Tasks combining Jira Cloud / Jira Service Management (transitions, live assignees, internal vs. customer replies) and Linear in one searchable board.",
+      "Full ACP bridge & registry support (Copilot lost-session auto-recovery, elicitation forms, Muse Code, OpenCode, Kiro, Kimi, OMP, Droid, Grok).",
+      "Shared thread row customizations (web + mobile), customizable keybindings.json with send-and-next-thread, indefinite snooze, linked multi-machine environments with thread transfer, and iOS/Android simulator controls.",
+    ] },
+    fr: { title: "Aperçus interactifs dans le chat, MCP OAuth2, Issues unifiées et parité ACP complète", items: [
+      "Rendus HTML & SVG interactifs directement dans les messages du chat, avec inspecteur DOM intégré (sélecteur, dimensions et styles calculés envoyés à l'agent en un clic, sans serveur dev).",
+      "Annotateur d'images intégré sur mobile et bureau (dessin, flèches, texte, couleurs, annuler/effacer) et cartes d'aperçu visuelles pour les images envoyées.",
+      "Sélecteur combiné Moteur + Modèle + Effort en un clic avec catalogues préchargés en 0 ms, modèles favoris et bascule/récupération automatique lorsqu'un jeton de session Claude expire.",
+      "Gestionnaire de serveurs MCP dans Réglages → Outils : table compacte, import depuis Claude, Codex et Cursor, activation par projet ou par fil, et passerelle navigateur OAuth 2.1 (PKCE) pour les serveurs MCP distants.",
+      "Revue de PR avancée : onglet Guide de revue IA, masquage des fichiers déjà vus et fusion de piles GitHub Stacks.",
+      "Vue Issues unifiée dans Tâches réunissant Jira Cloud / JSM (transitions, assignés en direct, note interne vs réponse client) et Linear dans un seul écran.",
+      "Pont ACP enrichi et registre officiel ACP (reprise auto Copilot, formulaires interactifs, Muse Code, OpenCode, Kiro, Kimi, OMP, Droid, Grok).",
+      "Personnalisation des lignes d'agents synchronisée web + mobile, keybindings.json personnalisable avec envoi-et-fil-suivant, snooze indéfini, environnements multi-machines liés avec transfert de fil, et contrôle des simulateurs iOS/Android.",
+    ] },
+    es: { title: "Vistas previas interactivas en el chat, MCP OAuth2, Issues unificadas y paridad ACP", items: [
+      "Vistas previas interactivas de HTML y SVG directamente en los mensajes, con inspector DOM integrado (selector, tamaño y estilos calculados enviados al agente en un clic, sin servidor local).",
+      "Anotador de imágenes integrado en móvil y escritorio (dibujo, flechas, texto, colores, deshacer/borrar) y tarjetas de imagen enriquecidas en los mensajes enviados.",
+      "Selector combinado de Motor + Modelo + Esfuerzo en un clic con catálogos precargados en 0 ms, modelos favoritos y recuperación o cambio automático cuando expira una sesión de Claude.",
+      "Gestor de servidores MCP en Ajustes → Herramientas: tabla compacta, importación desde Claude, Codex y Cursor, alcance por proyecto o hilo y pasarela OAuth 2.1 (PKCE) en navegador.",
+      "Revisión de PR avanzada: pestaña Guía de revisión con IA, ocultar archivos vistos y fusión de pilas GitHub Stacks.",
+      "Vista unificada de Issues en Tareas con Jira Cloud / JSM y Linear en un mismo panel con búsqueda y comentarios.",
+      "Puente ACP completo y registro oficial ACP (recuperación automática de Copilot, formularios interactivos, Muse Code, OpenCode, Kiro, Kimi, OMP, Droid, Grok).",
+      "Personalización sincronizada de filas de agentes (web + móvil), keybindings.json personalizable, posponer indefinidamente, entornos multimáquina vinculados y control de simuladores iOS/Android.",
+    ] },
+    de: { title: "Interaktive Chat-Vorschauen, MCP OAuth2, vereinte Issues und volle ACP-Parität", items: [
+      "Interaktive HTML- & SVG-Vorschauen direkt in Chat-Nachrichten inklusive DOM-Inspektor (Selektor, Maße und berechnete Stile per Klick an den Agenten senden, ohne Dev-Server).",
+      "Integrierter Bild-Annotator für Mobil und Desktop (Zeichnen, Pfeile, Text, Farben, Rückgängig/Löschen) sowie große Bildkarten in gesendeten Nachrichten.",
+      "Kombinierter Engine- + Modell- + Aufwand-Umschalter mit vorgeladenen Katalogen (0 ms), Favoriten und automatischer Wiederherstellung oder Kontowechsel bei abgelaufenen Claude-Sitzungen.",
+      "MCP-Server-Verwaltung unter Einstellungen → Werkzeuge: kompakte Tabelle, Import aus Claude, Codex und Cursor, Projekt-/Thread-Scope und Browser-OAuth-2.1-(PKCE)-Gateway.",
+      "Erweiterte PR-Prüfung: KI-Review-Guide-Tab, gesehene Dateien ausblenden und GitHub-Stacks-Merge.",
+      "Vereinte Issues-Ansicht in Aufgaben für Jira Cloud / JSM und Linear mit Live-Suche, Statuswechseln und Kommentaren.",
+      "Vollständige ACP-Bridge und offizielles ACP-Register (Copilot-Wiederherstellung, Formulare, Muse Code, OpenCode, Kiro, Kimi, OMP, Droid, Grok).",
+      "Synchronisierte Thread-Zeilen-Optionen (Web + Mobil), anpassbare keybindings.json, unbegrenztes Schlummern, verknüpfte Multi-Machine-Umgebungen und iOS/Android-Simulator-Steuerung.",
+    ] },
+  },
+  {
+    from: "0.268.0", to: "0.299.2", start: "2026-12-01", end: "2026-12-02",
     en: { title: "Playbooks, Git accounts and tasks tied to real work", items: [
       "Playbooks: step-by-step guides your agents carry out with you, such as a landing site, an online shop, a newsletter, customer support, SEO, open source, App Store, Google Play, YouTube Shorts, TikTok, Instagram Reels, a security audit and a performance audit.",
       "A review queue where agents drop what they prepared (posts, videos, pages) for you to approve, comment on or reject.",

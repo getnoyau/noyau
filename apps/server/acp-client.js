@@ -103,6 +103,35 @@ export function autoPermissionOption(options = []) {
   return options.find((option) => option.kind === "allow_once") || options.find((option) => option.kind === "allow_always") || null;
 }
 
+// Ported from T3 Code's provider-acp-registry (MIT, T3 Tools Inc.):
+// Copilot keeps failing every prompt with these markers until its process is replaced.
+const COPILOT_LOST_SESSION_MARKERS = [
+  "session event delivery failed: session not found: ",
+  "session lock unavailable during is_session_generation_current: acquisition timed out",
+];
+
+export function isAcpLostSessionError(error) {
+  if (!error || Number(error.code) !== -32603) return false;
+  const haystacks = [error.message, error.data?.details].filter((value) => typeof value === "string");
+  return haystacks.some((text) => COPILOT_LOST_SESSION_MARKERS.some((marker) => text.includes(marker)));
+}
+
+// Ported from T3 Code's opencodeAcp.ts & ompAcp.ts (MIT, T3 Tools Inc.):
+// Extracts choice questions from ACP v1.35+ session/request_elicitation form schemas.
+export function extractAcpElicitationChoices(params = {}) {
+  if (params?.mode !== "form" || !params?.requestedSchema?.properties) return null;
+  const props = params.requestedSchema.properties;
+  const questions = [];
+  for (const [id, field] of Object.entries(props)) {
+    if (!/^q\d+$/.test(id) || !field || field.type !== "string" || !Array.isArray(field.oneOf) || !field.oneOf.length) continue;
+    const options = field.oneOf
+      .filter((item) => item && typeof item.const === "string" && typeof item.title === "string")
+      .map((item) => ({ value: item.const, label: item.title, description: item.description || "" }));
+    if (options.length) questions.push({ id, title: String(field.title || field.description || `Question ${questions.length + 1}`), options });
+  }
+  return questions.length ? questions : null;
+}
+
 // ACP usage: turn tokens (PromptResponse.usage) and context window (usage_update), cost if the agent provides it.
 export function mergeAcpUsage(previous = {}, { turn = null, update = null } = {}) {
   const next = { ...previous };

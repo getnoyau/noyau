@@ -36,6 +36,15 @@ function readDismissed() { try { return JSON.parse(localStorage.getItem(DISMISSE
 function writeDismissed(dismissed) { try { localStorage.setItem(DISMISSED_KEY, JSON.stringify(Object.fromEntries(Object.entries(dismissed).slice(-300)))); } catch {} }
 
 const RULES_KEY = "noyau:inbox-rules";
+const RECENT_SEARCHES_KEY = "noyau:palette-recent-searches";
+function readRecentSearches() { try { const v = JSON.parse(localStorage.getItem(RECENT_SEARCHES_KEY) || "[]"); return Array.isArray(v) ? v.filter((s) => typeof s === "string" && s.trim()).slice(0, 6) : []; } catch { return []; } }
+function saveRecentSearch(q) {
+  const clean = String(q || "").trim().slice(0, 80);
+  if (clean.length < 2) return readRecentSearches();
+  const next = [clean, ...readRecentSearches().filter((item) => item.toLowerCase() !== clean.toLowerCase())].slice(0, 6);
+  try { localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(next)); } catch {}
+  return next;
+}
 // Réglage par agent: tout signaler (défaut), seulement ce qui le bloque, ou jamais.
 export const INBOX_RULES = [["all", "Report everything"], ["blocking", "Blockers only"], ["off", "Never report"]];
 export function readInboxRules() { try { return JSON.parse(localStorage.getItem(RULES_KEY) || "{}"); } catch { return {}; } }
@@ -120,6 +129,7 @@ export function CommandPalette({ api, activeSessionId = null, sessions = [], pro
   const [newMode, setNewMode] = useState(false);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [recentSearches, setRecentSearches] = useState(() => readRecentSearches());
   const [cursor, setCursor] = useState(0);
   const [hits, setHits] = useState({ query: "", items: [], loading: false });
   const [copilotOn, setCopilotOn] = useState(() => isCopilotEnabled());
@@ -162,7 +172,7 @@ export function CommandPalette({ api, activeSessionId = null, sessions = [], pro
   }, []);
   useEffect(() => {
     if (open) {
-      setQuery(""); setCursor(0); setCopilotPlan(null); setCopilotNotice(""); setNewMode(false);
+      setQuery(""); setCursor(0); setCopilotPlan(null); setCopilotNotice(""); setNewMode(false); setRecentSearches(readRecentSearches());
       setTimeout(() => input.current?.focus(), 0);
       if (copilotOn && autoDictate) setTimeout(() => toggleVoicePalette(), 80);
     }
@@ -305,13 +315,21 @@ export function CommandPalette({ api, activeSessionId = null, sessions = [], pro
     else if (event.key === "Backspace" && newMode && !query) { event.preventDefault(); setNewMode(false); }
     else if (event.key === "ArrowDown") { event.preventDefault(); setCursor((value) => Math.min(rows.length - 1, value + 1)); }
     else if (event.key === "ArrowUp") { event.preventDefault(); setCursor((value) => Math.max(0, value - 1)); }
-    else if (event.key === "Enter" && !event.nativeEvent?.isComposing) { event.preventDefault(); rows[cursor]?.run(); }
+    else if (event.key === "Enter" && !event.nativeEvent?.isComposing) { event.preventDefault(); if (text.length >= 2) setRecentSearches(saveRecentSearch(text)); rows[cursor]?.run(); }
   };
   let section = null;
   return (
     <div className="palette-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setOpen(false); }}>
       <section className="palette" role="dialog" aria-modal="true" aria-label={tr("command.commandPalette")} onKeyDown={(event) => { if (event.key === "Escape" && event.target !== input.current) { event.preventDefault(); setOpen(false); } }}>
         <div className="palette-input"><AppIcon name={aiMode || (copilotOn && query.trim().includes(" ")) ? "robot" : "search"} size={18}/><input ref={input} value={query} onChange={(event) => { setQuery(event.target.value); setCopilotPlan(null); }} onKeyDown={onKeyDown} placeholder={newMode ? tr("command.whatDoWantCreate") : copilotOn ? (TOUCH ? tr("command.askNoyauAiSearch") : tr("command.askNoyauAiCtrlJ")) : tr("command.agentProjectActionTextConversation")} aria-label={tr("common.search")}/>{copilotOn && <button type="button" className={`palette-mic${dictating ? " active" : ""}`} title={tr("command.dictateNoyauAiCommand")} aria-label={tr("command.dictateCommand")} onClick={toggleVoicePalette}><AppIcon name="microphone" size={16}/></button>}{copilotOn && query.trim().includes(" ") && <button type="button" className="palette-ai-ask" disabled={copilotBusy} onClick={() => void askCopilot()}>{copilotBusy ? "…" : tr("common.ai")}</button>}<kbd>Esc</kbd><button type="button" className="palette-cancel" onClick={() => setOpen(false)}>{tr("common.cancel")}</button></div>
+        {!newMode && !text && recentSearches.length > 0 && (
+          <div className="palette-recent" aria-label="Recent searches">
+            {recentSearches.map((item) => (
+              <button key={item} type="button" className="palette-recent-chip" onClick={() => { setQuery(item); input.current?.focus(); }}>{item}</button>
+            ))}
+            <button type="button" className="palette-recent-clear" onClick={() => { try { localStorage.removeItem(RECENT_SEARCHES_KEY); } catch {} setRecentSearches([]); }}>Clear</button>
+          </div>
+        )}
         {copilotPlan && (
           <div className="palette-copilot-card" role="region" aria-label={tr("command.noyauAiPlan")}>
             <div className="palette-copilot-head">
@@ -333,7 +351,7 @@ export function CommandPalette({ api, activeSessionId = null, sessions = [], pro
             return (
               <React.Fragment key={row.key}>
                 {head && <h3>{head}</h3>}
-                <button type="button" role="option" aria-selected={index === cursor} className={`palette-row${index === cursor ? " active" : ""}${row.kind ? ` kind-${row.kind}` : ""}`} onMouseMove={() => setCursor(index)} onClick={() => row.run()}>
+                <button type="button" role="option" aria-selected={index === cursor} className={`palette-row${index === cursor ? " active" : ""}${row.kind ? ` kind-${row.kind}` : ""}`} onMouseMove={() => setCursor(index)} onClick={() => { if (text.length >= 2) setRecentSearches(saveRecentSearch(text)); row.run(); }}>
                   {row.project && renderProjectIcon ? <span className="palette-project">{renderProjectIcon(row.project)}</span> : <AppIcon name={row.icon} size={16}/>}
                   <span><strong><span className="palette-title">{row.title}</span>{row.badge && <em>{row.badge}</em>}</strong>{(row.detail || row.badge) && <small>{row.badge && <em className="palette-badge-line">{row.badge}</em>}{row.detail}</small>}</span>
                   <span className="palette-row-end">

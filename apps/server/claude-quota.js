@@ -16,7 +16,8 @@ const HOUR = 60 * 60_000;
 // skip_spend trims the reply; cedar_ember adds limit-reset grants, which the endpoint only lists for the Claude Code client.
 const USAGE_URL = "https://api.anthropic.com/api/oauth/usage?cedar_ember=1&skip_spend=1";
 const FALLBACK_CLI_VERSION = "2.1.0";
-const RENEW_AHEAD = 10 * 60_000;
+// Renew ahead of CredentialMirror's 10 min warning window so shared accounts refresh silently.
+const RENEW_AHEAD = 20 * 60_000;
 
 // Seconds or an HTTP date, as sent in Retry-After; null when absent or unreadable.
 export function retryAfterMs(value, now = Date.now()) {

@@ -2,6 +2,7 @@
 import { test, expect } from "@playwright/test";
 import { PHONE_VIEWPORT, WIDE_VIEWPORT } from "./helpers/devices.mjs";
 import { seedStorage } from "./helpers/storage.mjs";
+import { auditUi } from "./ui-audit.mjs";
 
 const calls = (page) => page.evaluate(() => window.apiCalls);
 const item = (page, title) => page.locator(".nyn-item", { has: page.locator(".nyn-item-top b", { hasText: title }) });
@@ -38,6 +39,9 @@ test("mark all read, dismiss, clear read and Escape closes", async ({ page }) =>
   await panel.locator(".nyc-item").first().hover();
   await panel.locator(".nyc-item").first().getByRole("button", { name: "Retirer" }).click();
   await expect(panel.locator(".nyc-item")).toHaveCount(2);
+  // Pinned under the list, not at the end of its scroll.
+  await expect(panel.locator(".nyc-foot .nyc-clear")).toBeVisible();
+  await expect(panel.locator(".nyc-list .nyc-clear")).toHaveCount(0);
   await panel.getByRole("button", { name: "Retirer les notifications lues" }).click();
   await expect(panel.getByText("Rien de neuf.")).toBeVisible();
   await page.keyboard.press("Escape");
@@ -78,6 +82,10 @@ test("push invite enables notifications; a fired reminder shows a toast only wit
   await page.evaluate(() => window.fireReminder());
   const toast = page.locator(".nyc-toast");
   await expect(toast).toContainText("Plan de lancement Atlas");
+  await expect(toast).toHaveClass(/tone-reminder/);
+  // Entry animation only: the timer bar runs for seconds and would stall the wait.
+  await toast.evaluate((node) => Promise.all(node.getAnimations().filter((animation) => animation.effect?.target === node).map((animation) => animation.finished)));
+  expect(await auditUi(page, { scope: ".nyc-toast" })).toEqual([]);
   await toast.getByRole("button", { name: "Ouvrir" }).click();
   await expect(toast).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Titre" })).toHaveValue("Plan de lancement Atlas");
@@ -89,6 +97,21 @@ test("push invite enables notifications; a fired reminder shows a toast only wit
   await page.evaluate(() => window.fireReminder());
   await expect(page.getByRole("button", { name: /Notifications : 3/ })).toBeVisible();
   await expect(toast).toHaveCount(0);
+});
+
+test("a toast with nothing beyond its name holds on two lines, action beside it", async ({ page }) => {
+  await page.goto("/e2e/notes.html");
+  await expect(page.getByRole("button", { name: /Notifications : 2/ })).toBeVisible();
+  await page.evaluate(() => window.fireAgentDone());
+  const toast = page.locator(".nyc-toast");
+  await expect(toast).toHaveClass(/is-compact/);
+  await toast.evaluate((node) => Promise.all(node.getAnimations().filter((animation) => animation.effect?.target === node).map((animation) => animation.finished)));
+  const box = await toast.boundingBox();
+  const title = await toast.locator(".nyc-toast-title").boundingBox();
+  const action = await toast.getByRole("button", { name: "Ouvrir" }).boundingBox();
+  expect(box.height).toBeLessThan(76);
+  expect(action.x).toBeGreaterThan(title.x + title.width - 1);
+  expect(await auditUi(page, { scope: ".nyc-toast" })).toEqual([]);
 });
 
 test("phone: bell opens a bottom sheet and the reminder picker is a sheet", async ({ page }) => {

@@ -1,0 +1,16 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.annotator-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.annotator-group { display: inline-flex; align-items: center; gap: 4px; padding: 3px; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: var(--ny-radius-pill, 999px); background: var(--ny-surface, transparent); }
+.annotator-group button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 30px; padding: 0 11px; border: 0; border-radius: var(--ny-radius-pill, 999px); background: transparent; color: var(--ny-text-muted, var(--muted)); font: 500 12.5px/1 var(--ny-font-sans, inherit); cursor: pointer; }
+.annotator-group button svg { flex: none; display: block; }
+.annotator-group button.active { background: var(--ny-accent-soft); color: var(--ny-accent); }
+.annotator-group button:disabled { opacity: 0.4; cursor: default; }
+.annotator-colors { display: inline-flex; align-items: center; gap: 10px; padding: 0 2px; }
+.annotator-swatch { flex: none; width: 24px; height: 24px; min-width: 24px; min-height: 24px; aspect-ratio: 1; padding: 0; border: 2px solid transparent; border-radius: 50%; cursor: pointer; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25); }
+.annotator-swatch.active { border-color: var(--ny-canvas, #0a0d0c); box-shadow: 0 0 0 2px var(--ny-accent); }
+.annotator-stage { display: grid; place-items: center; min-height: 220px; padding: 8px; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: 12px; background: var(--ny-canvas, #000); overflow: auto; }
+.annotator-canvas { display: block; max-width: 100%; height: auto; touch-action: none; border-radius: 6px; cursor: crosshair; }
+.annotator-canvas.tool-text { cursor: text; }
+.annotator-loading { color: var(--ny-text-muted, var(--muted)); font-size: 13px; }
+.annotator-text-form { display: flex; gap: 8px; align-items: center; }
+.annotator-text-form input { flex: 1; min-height: 36px; padding: 0 10px; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: 8px; background: var(--ny-surface, transparent); color: var(--ny-text, var(--text)); font: inherit; font-size: 13px; }

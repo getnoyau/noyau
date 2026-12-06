@@ -278,7 +278,7 @@ test("notifications: devices are the caller's own, the test borrows each visible
   assert.equal((await call("DELETE", "/api/notifications/subscribe", { body: { endpoint: "e" } })).status, 204);
   assert.deepEqual(calls.splice(0), [["subscribe", { endpoint: "e" }, "alex", "x".repeat(64)], ["unsubscribe", "e", "alex"]]);
   const first = await call("POST", "/api/notifications/test");
-  assert.deepEqual(first.data, { ok: true, devices: 2, agent: "Un", icon: "/icon/a1" });
+  assert.deepEqual(first.data, { ok: true, devices: 2, inApp: false, agent: "Un", icon: "/icon/a1" });
   assert.equal((await call("POST", "/api/notifications/test")).data.agent, "Deux");
   assert.equal((await call("POST", "/api/notifications/test")).data.agent, "Un");
   assert.deepEqual(calls.map((entry) => entry[1]), ["a1", "a2", "a1"]);
@@ -286,6 +286,20 @@ test("notifications: devices are the caller's own, the test borrows each visible
   const unavailable = await call("POST", "/api/notifications/test");
   assert.equal(unavailable.status, 400);
   assert.deepEqual(unavailable.data, { error: "No active push device. Re-enable alerts from the installed HTTPS app.", code: "no-active-push-device" });
+});
+
+test("notifications: the test also records an in-app toast for the borrowed agent", async (t) => {
+  const recorded = [];
+  const push = { publicKey: () => "pk", send: async () => 0 };
+  const tmux = { list: async () => [{ id: "a1", name: "Un", managed: true }] };
+  const call = await serve(t, (app) => app.use(notificationRoutes({
+    push, tmux, projects: { get: () => null }, sessionVisible: () => true, notificationIcon: async () => null,
+    recordNotification: async (profileId, entry) => { recorded.push([profileId, entry.kind, entry.title, entry.target]); return { id: "n1" }; },
+  })));
+  const result = await call("POST", "/api/notifications/test");
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.data, { ok: true, devices: 0, inApp: true, agent: "Un", icon: null });
+  assert.deepEqual(recorded, [["alex", "agent", "Un", { kind: "session", id: "a1", state: "waiting" }]]);
 });
 
 test("subscriptions: only the owner changes an item, plans are checked, the auto-switch mode is validated", async (t) => {

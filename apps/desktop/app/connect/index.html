@@ -14,10 +14,22 @@
     <p class="lead" data-t="lead">L'app s'ouvre sur ton serveur Noyau : celui de cette machine, de WSL2 ou d'un autre ordinateur.</p>
     <p id="error" class="error" hidden></p>
 
+    <section id="setup-callout" class="callout" hidden>
+      <strong data-t="setupTitle">Serveur Noyau requis (PC et téléphone)</strong>
+      <p data-t="setupBody">Cette application est la télécommande de ton serveur Noyau. Pour lancer tes agents et y accéder depuis ton téléphone (iOS / Android), installe d'abord le serveur sur cet ordinateur en une commande — ou connecte-toi à un serveur déjà installé ci-dessous.</p>
+    </section>
+
     <section id="local" class="card" hidden>
       <div>
         <strong id="local-title"></strong>
         <small id="local-hint" data-t="localHint">Cherche Noyau sur le port 4242 de cette machine.</small>
+      </div>
+      <div id="install-box" class="install-box" hidden>
+        <div class="cmd-row">
+          <code id="install-cmd"></code>
+          <button id="copy-cmd" type="button" class="primary" data-t="copyCmd">Copier</button>
+        </div>
+        <small id="install-steps" data-t="installSteps">1. Ouvre un terminal et colle cette commande. 2. Reviens ici et clique sur « Rechercher » : ton PC et ton téléphone pourront s'y connecter aussitôt.</small>
       </div>
       <div class="row">
         <button id="discover" type="button" data-t="discover">Rechercher</button>

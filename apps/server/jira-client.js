@@ -6,8 +6,9 @@ import { guardedFetch } from "./git-url-guard.js";
 
 const TIMEOUT_MS = 20_000;
 const ISSUE_FIELDS = ["summary", "status", "issuetype", "assignee", "updated", "created"];
+const DETAIL_FIELDS = [...ISSUE_FIELDS, "description", "comment", "project"];
 export const JIRA_PROJECT_KEY = /^[A-Z][A-Z0-9_]{0,9}$/;
-const JIRA_ISSUE_KEY = /^[A-Z][A-Z0-9_]{0,9}-\d{1,9}$/;
+export const JIRA_ISSUE_KEY = /^[A-Z][A-Z0-9_]{0,9}-\d{1,9}$/;
 
 // Atlassian Document Format: one paragraph per line, plain text only.
 export function adf(text) {
@@ -15,10 +16,33 @@ export function adf(text) {
   return { type: "doc", version: 1, content: lines.map((line) => (line.trim() ? { type: "paragraph", content: [{ type: "text", text: line.slice(0, 2000) }] } : { type: "paragraph", content: [] })) };
 }
 
-function shapeIssue(raw, baseUrl) {
+export function adfToText(node) {
+  if (!node) return "";
+  if (typeof node === "string") return node;
+  if (node.type === "text") return String(node.text || "");
+  if (node.type === "hardBreak") return "\n";
+  if (node.type === "mention") return String(node.attrs?.text || "");
+  if (!Array.isArray(node.content)) return "";
+  const block = ["paragraph", "heading", "blockquote", "listItem", "codeBlock"].includes(node.type);
+  const inner = node.content.map(adfToText).join(node.type === "doc" ? "\n" : "");
+  return block ? `${inner}\n` : inner;
+}
+
+function shapeComment(raw) {
+  const body = typeof raw?.body === "string" ? raw.body : adfToText(raw?.body).trim();
+  return {
+    id: String(raw?.id || ""),
+    author: String(raw?.author?.displayName || raw?.author?.emailAddress || ""),
+    created: raw?.created || null,
+    body: body.slice(0, 4000),
+    internal: raw?.jsdPublic === false,
+  };
+}
+
+function shapeIssue(raw, baseUrl, { detailed = false } = {}) {
   const fields = raw?.fields || {};
   const key = String(raw?.key || "");
-  return {
+  const base = {
     key,
     id: String(raw?.id || ""),
     summary: String(fields.summary || "").slice(0, 300),
@@ -26,9 +50,18 @@ function shapeIssue(raw, baseUrl) {
     category: String(fields.status?.statusCategory?.key || "new"),
     type: String(fields.issuetype?.name || ""),
     assignee: fields.assignee?.displayName || null,
+    assigneeId: fields.assignee?.accountId || null,
     updated: fields.updated || null,
     created: fields.created || null,
     url: `${baseUrl}/browse/${encodeURIComponent(key)}`,
+  };
+  if (!detailed) return base;
+  const rawComments = Array.isArray(fields.comment?.comments) ? fields.comment.comments : [];
+  return {
+    ...base,
+    description: adfToText(fields.description).trim().slice(0, 8000),
+    isServiceDesk: fields.project?.projectTypeKey === "service_desk",
+    comments: rawComments.slice(-30).map(shapeComment),
   };
 }
 
@@ -119,8 +152,46 @@ export function jiraClient({ baseUrl, email, token, fetchFn = null, allowPrivate
       const data = await send("/search/jql", { method: "POST", body: { jql, fields: ISSUE_FIELDS, maxResults: Math.min(Math.max(Number(max) || 100, 1), 100) } });
       return (data?.issues || []).filter((item) => JIRA_ISSUE_KEY.test(item?.key)).map((item) => shapeIssue(item, baseUrl));
     },
+    async search({ query = "", max = 40 } = {}) {
+      const q = String(query || "").trim().slice(0, 120);
+      const safe = q.replace(/["\\]/g, " ").trim();
+      const jql = JIRA_ISSUE_KEY.test(q.toUpperCase())
+        ? `key = "${q.toUpperCase()}"`
+        : safe
+          ? `text ~ "${safe}" AND (statusCategory != Done OR updated >= -30d) ORDER BY updated DESC`
+          : "statusCategory != Done ORDER BY updated DESC";
+      const data = await send("/search/jql", { method: "POST", body: { jql, fields: ISSUE_FIELDS, maxResults: Math.min(Math.max(Number(max) || 40, 1), 100) } });
+      return (data?.issues || []).filter((item) => JIRA_ISSUE_KEY.test(item?.key)).map((item) => shapeIssue(item, baseUrl));
+    },
     async issue(key) {
       return shapeIssue(await send(`/issue/${issueKey(key)}?fields=${ISSUE_FIELDS.join(",")}`), baseUrl);
+    },
+    async issueDetail(key) {
+      const k = issueKey(key);
+      const [raw, transitions] = await Promise.all([
+        send(`/issue/${k}?fields=${DETAIL_FIELDS.join(",")}`),
+        send(`/issue/${k}/transitions`).then((data) => data?.transitions || [], () => []),
+      ]);
+      return {
+        issue: shapeIssue(raw, baseUrl, { detailed: true }),
+        transitions: transitions.map((item) => ({
+          id: String(item.id),
+          name: String(item.name || item.to?.name || ""),
+          to: String(item.to?.name || item.name || ""),
+          category: String(item.to?.statusCategory?.key || ""),
+        })),
+      };
+    },
+    async assignees(key, { query = "" } = {}) {
+      const params = new URLSearchParams({ issueKey: issueKey(key), maxResults: "25" });
+      if (query) params.set("query", String(query).slice(0, 80));
+      const data = await send(`/user/assignable/search?${params}`);
+      return (Array.isArray(data) ? data : [])
+        .filter((user) => user?.accountId)
+        .map((user) => ({ accountId: String(user.accountId), displayName: String(user.displayName || user.emailAddress || user.accountId).slice(0, 120) }));
+    },
+    async assign(key, accountId) {
+      await send(`/issue/${issueKey(key)}/assignee`, { method: "PUT", body: { accountId: accountId ? String(accountId) : null } });
     },
     async create(key, { summary, type = "feature", description = "" }) {
       const project = projectKey(key);
@@ -142,8 +213,12 @@ export function jiraClient({ baseUrl, email, token, fetchFn = null, allowPrivate
     async transition(key, id) {
       await send(`/issue/${issueKey(key)}/transitions`, { method: "POST", body: { transition: { id: String(id) } } });
     },
-    async comment(key, text) {
-      await send(`/issue/${issueKey(key)}/comment`, { method: "POST", body: { body: adf(text) } });
+    async comment(key, text, { internal } = {}) {
+      const body = { body: adf(text) };
+      if (typeof internal === "boolean") {
+        body.properties = [{ key: "sd.public.comment", value: { internal } }];
+      }
+      await send(`/issue/${issueKey(key)}/comment`, { method: "POST", body });
     },
   };
 }

@@ -29,7 +29,9 @@ for (const width of [1280, 390]) for (const theme of ["noyau", "light"]) {
     const chip = page.locator(scope).getByRole("button", { name: "1 reset dispo", exact: true });
     await chip.scrollIntoViewIfNeeded();
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-    expect((await chip.boundingBox()).height).toBeGreaterThanOrEqual(width === 390 ? 40 : 28);
+    // Desktop: a compact badge beside the plan, like the plan badge; phone: a full-width touch row.
+    expect((await chip.boundingBox()).height).toBeGreaterThanOrEqual(width === 390 ? 40 : 18);
+    if (width !== 390) await expect(chip).toHaveText("1");
     expect(await auditUi(page, { scope })).toEqual([]);
     await page.locator(scope).screenshot({ path: testInfo.outputPath("quotas.png") });
     await chip.click();

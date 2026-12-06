@@ -34,6 +34,7 @@ export function createQuotaSwitchService({
   engineProviders,
   inputGate,
   installedAssistants,
+  memberSharesSubscription = null,
   migrations,
   primaryProfileId,
   projects,
@@ -264,6 +265,7 @@ export function createQuotaSwitchService({
       windowMinutes: first.windowMinutes,
       windows: state.windows,
       plan: state.plan || null,
+      limitResets: state.limitResets || null,
       updatedAt: state.updatedAt,
       source: state.source,
     });
@@ -275,12 +277,16 @@ export function createQuotaSwitchService({
     return plan ? { ...quota, plan } : quota;
   }
 
+  // A member on the owner's shared subscription runs on these accounts: they see their quotas, not the API routers.
+  const sharesOwnerSubscription = (profileId) => Boolean(memberSharesSubscription?.(profileId));
+  const memberClaudeAccounts = () => claudeAccountQuotas.view().filter((account) => !account.router);
+
   function hostQuotas(profileId, codexState) {
     return {
       codex: codexQuotaView(codexState),
       claude: refreshExpiredQuota(providerState.get("claude")) || null,
-      claudeAccounts: profileId === primaryProfileId ? claudeAccountQuotas.view() : [],
-      codexAccounts: profileId === primaryProfileId ? codexAccountRoutes.knownQuotas?.() || [] : [],
+      claudeAccounts: profileId === primaryProfileId ? claudeAccountQuotas.view() : sharesOwnerSubscription(profileId) ? memberClaudeAccounts() : [],
+      codexAccounts: profileId === primaryProfileId || sharesOwnerSubscription(profileId) ? codexAccountRoutes.knownQuotas?.() || [] : [],
       engineAccounts: engineAccountRoutes.knownQuotas?.(profileId) || [],
       antigravity: withHostManualPlan("antigravity", refreshExpiredQuota(providerState.get("antigravity")) || null),
     };

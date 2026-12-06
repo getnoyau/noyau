@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useEffect, useState } from "react";
+import { JiraIssueModal } from "./jira-issue-modal.jsx";
 import { tr, trCount } from "./i18n.js";
 import "./task-links.css";
 
@@ -8,6 +9,7 @@ const PR_LABELS = { open: "Open PR", draft: "Draft PR", merged: "Merged PR", clo
 
 // What ties a task to the work: ticket key and type, the agent on it, its branch and PR, and how long it has been idle.
 export function TaskLinkPills({ todo, onOpenAgent }) {
+  const [jiraOpen, setJiraOpen] = useState(false);
   const pr = todo.pr;
   const agentLabel = todo.sessionName || (todo.sessionId ? tr("common.agent") : null);
   return (
@@ -26,10 +28,12 @@ export function TaskLinkPills({ todo, onOpenAgent }) {
           ? <a className={`todo-pill-badge task-pr-pill pr-${pr.state || "open"}`} href={pr.url} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()} title={tr(PR_LABELS[pr.state] || PR_LABELS.open)}>#{pr.number}</a>
           : <span className={`todo-pill-badge task-pr-pill pr-${pr.state || "open"}`} title={tr(PR_LABELS[pr.state] || PR_LABELS.open)}>#{pr.number}</span>
       )}
-      {todo.jira?.url && (
-        <a className={`todo-pill-badge task-jira-pill${todo.jira.error ? " has-error" : ""}`} href={todo.jira.url} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()}
-          title={todo.jira.error ? tr("task.jira2", todo.jira.error) : tr("task.openJira", todo.jira.key, todo.jira.status || "")}>Jira</a>
+      {todo.jira?.key && (
+        <button type="button" className={`todo-pill-badge task-jira-pill${todo.jira.error ? " has-error" : ""}`}
+          onClick={(event) => { event.stopPropagation(); setJiraOpen(true); }}
+          title={todo.jira.error ? tr("task.jira2", todo.jira.error) : tr("task.openJira", todo.jira.key, todo.jira.status || "")}>{todo.jira.key}</button>
       )}
+      {jiraOpen && todo.jira?.key && <JiraIssueModal issueKey={todo.jira.key} fallbackUrl={todo.jira.url} onClose={() => setJiraOpen(false)} />}
       {todo.stale && <span className="todo-pill-badge task-stale-pill" title={tr("task.noActivityDaysFollowUp", todo.idleDays)}>{trCount(todo.idleDays, "task.dIdle", "task.dIdle")}</span>}
     </>
   );

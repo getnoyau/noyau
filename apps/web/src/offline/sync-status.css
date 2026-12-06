@@ -9,7 +9,7 @@
 .nys-with-text.nys-offline { background: var(--ny-warning-surface); }
 .nys-with-text.nys-conflict { background: var(--ny-error-surface); }
 .nys-text { font-size: var(--ny-text-xs); font-weight: var(--ny-weight-medium); white-space: nowrap; }
-.nys-button > span:first-child { display: inline-flex; align-items: center; line-height: 0; }
+.nys-button > span:first-child { display: inline-grid; place-items: center; width: 16px; height: 16px; line-height: 0; transform-origin: 50% 50%; }
 .nys-button { --nys-tone: var(--ny-text-muted); }
 .nys-button.nys-offline { --nys-tone: var(--orange); }
 .nys-button.nys-conflict { --nys-tone: var(--red); }

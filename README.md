@@ -8,12 +8,12 @@
 <h1 align="center">Noyau</h1>
 
 <p align="center">
-  <strong>The open-source command center for your AI agents.</strong><br>
-  Run Claude Code, Codex, Gemini, Cursor, OpenCode and more as one connected team, on your own machine, with your own subscriptions.
+  <strong>The self-hosted workspace for your AI agents.</strong><br>
+  For developers, builders and teams — run 25+ AI agent CLIs on your machine with shared memory, GitLab/GitHub/Jira workflows, OIDC SSO, Passkeys and Linux member sandboxing.
 </p>
 
 <p align="center">
-  Free and open source · Self-hosted · Zero telemetry
+  Free and open source · Self-hosted · Multi-user &amp; OIDC SSO · Passkeys · Zero telemetry
 </p>
 
 <p align="center">
@@ -35,9 +35,9 @@
 
 ## Your agents. Your machine. Your rules.
 
-Noyau brings the AI coding agents you already use into one workspace. Start a task from your desktop, let your agents work together, switch engines without losing their memory, and follow their progress from your phone.
+Noyau brings your AI agents into one calm, multi-user workspace — for coding projects as well as writing, research, notes, tasks and shared deliverables. Start a mission from your desktop, let your agents work together, switch engines without losing their memory, and follow or approve their work from your phone.
 
-No token resale. No markup. No mandatory cloud account.
+No token resale. No markup. No mandatory cloud account. We store nothing — your code, prompts, notes and files stay on your machine.
 
 ## Why Noyau?
 

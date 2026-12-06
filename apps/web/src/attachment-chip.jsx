@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useEffect, useRef, useState } from "react";
+import { AppIcon } from "./app-icon.jsx";
 import { FileTypeIcon } from "./file-type-icon.jsx";
 import { isImagePath } from "./message-attachments.js";
 import { readProjectFile } from "./project-file-transport.js";
@@ -40,16 +41,24 @@ function AttachmentThumb({ path, preview, local }) {
   return <span ref={ref} className="ny-attachment-thumb" aria-hidden="true">{shown ? <img src={shown} alt="" draggable={false} onError={() => (showLocal ? setLocalFailed(true) : setRemote(""))}/> : <FileTypeIcon extension={extensionOf(path)} size={18}/>}</span>;
 }
 
-// File chip of the composer and of sent messages: tapping it opens the preview; `onRemove` adds the cross.
-export function AttachmentChip({ name, path, preview, local, detail, title, className = "", onOpen, onRemove }) {
+// File chip of the composer and of sent messages: tapping it opens the preview; `onAnnotate` edits images; `onRemove` adds the cross.
+export function AttachmentChip({ name, path, preview, local, detail, title, className = "", inlineImage = false, onOpen, onAnnotate, onRemove }) {
+  const isImage = isImagePath(path);
+  const mediaCard = Boolean(inlineImage && isImage && (local || preview?.src));
   const body = <>
     <AttachmentThumb path={path} preview={preview} local={local}/>
     <span className="ny-attachment-text"><span className="ny-attachment-name">{name}</span>{detail && <small>{detail}</small>}</span>
   </>;
-  return <span className={`ny-attachment${onRemove ? " removable" : ""}${className ? ` ${className}` : ""}`}>
+  const canAnnotate = Boolean(onAnnotate && isImage && (local || preview?.src));
+  return <span className={`ny-attachment${onRemove ? " removable" : ""}${mediaCard ? " ny-attachment-media" : ""}${className ? ` ${className}` : ""}`}>
     {preview
       ? <button type="button" className="ny-attachment-open" title={title || tr("attachment.preview", name)} aria-label={tr("attachment.preview", name)} onClick={() => onOpen(preview)}>{body}</button>
       : <span className="ny-attachment-open" title={title || name}>{body}</span>}
-    {onRemove && <button type="button" className="ny-attachment-remove" aria-label={tr("common.remove2", name)} onMouseDown={(event) => event.preventDefault()} onClick={onRemove}>×</button>}
+    {(canAnnotate || onRemove) && (
+      <span className="ny-attachment-actions">
+        {canAnnotate && <button type="button" className="ny-attachment-action ny-attachment-annotate" title="Annotate image" aria-label={`Annotate ${name}`} onMouseDown={(event) => event.preventDefault()} onClick={onAnnotate}><AppIcon name="edit" size={14} /></button>}
+        {onRemove && <button type="button" className="ny-attachment-action ny-attachment-remove" aria-label={tr("common.remove2", name)} onMouseDown={(event) => event.preventDefault()} onClick={onRemove}><AppIcon name="close" size={14} /></button>}
+      </span>
+    )}
   </span>;
 }

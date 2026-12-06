@@ -90,6 +90,9 @@ export function startAgentMemoryGuard({
   // NOYAU_MEMORY_GUARD=off is used by isolated e2e servers so host RAM pressure never delays or hibernates test agents.
   const memoryGuard = new MemoryGuard({
     hibernate: (state) => hibernateIdleAgents(state),
+    onLevel: (state, previous) => logEvent(state.level === "ok" ? "info" : "warn", "memory_pressure", {
+      level: state.level, previous, availableMb: state.availableMb ?? null, swapUsedPercent: Math.round((state.swapUsedRatio || 0) * 100),
+    }),
     ...(process.env.NOYAU_MEMORY_GUARD === "off" ? { read: async () => null } : {}),
   });
   tmux.memoryGate = (label) => memoryGuard.gate(label);

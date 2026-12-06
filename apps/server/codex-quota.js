@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import { codexRateWindows } from "./usage.js";
@@ -11,24 +12,36 @@ export function parseCodexRateLimitResponse(message) {
   return codexRateWindows(snapshot);
 }
 
-// detailed: resolves { windows, plan } instead of the windows alone (plan read from the same response).
-export function readCodexRateLimits(binary, { spawnImpl = spawn, timeout = 10_000, env = undefined, detailed = false } = {}) {
+const isoSeconds = (value) => (Number.isFinite(value) && value > 0 ? new Date(value * 1000).toISOString() : null);
+
+// Free resets OpenAI grants on the account ("Full reset (Weekly + 5 hr)"): same shape as Claude's limit resets.
+export function parseCodexLimitResets(result) {
+  const credits = (result?.rateLimitResetCredits?.credits || []).filter((credit) => credit?.id && credit.status === "available");
+  if (!credits.length) return null;
+  return {
+    left: credits.length,
+    grants: credits.map((credit) => ({ id: credit.id, label: credit.title || "Reset", description: credit.description || "", usableNow: true, left: 1, endsAt: isoSeconds(credit.expiresAt) })),
+  };
+}
+
+// One JSON-RPC request to `codex app-server` after the handshake; resolves its result.
+function codexAppServerRequest(binary, method, params, { spawnImpl = spawn, timeout = 10_000, env = undefined, label = "Codex" } = {}) {
   if (!binary) return Promise.reject(new Error("Codex unavailable."));
   return new Promise((resolve, reject) => {
     const child = spawnImpl(binary, ["app-server", "--stdio"], { stdio: ["pipe", "pipe", "pipe"], ...(env ? { env } : {}) });
     let output = "";
     let errors = "";
     let settled = false;
-    const timer = setTimeout(() => finish(new Error("Codex quota reading: timed out.")), timeout);
+    const timer = setTimeout(() => finish(new Error(`${label}: timed out.`)), timeout);
     timer.unref?.();
 
-    function finish(error, windows = null) {
+    function finish(error, result = null) {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       child.kill?.();
       if (error) reject(error);
-      else resolve(windows);
+      else resolve(result);
     }
 
     function send(message) {
@@ -46,32 +59,45 @@ export function readCodexRateLimits(binary, { spawnImpl = spawn, timeout = 10_00
         try { message = JSON.parse(line); } catch { continue; }
         if (message.id === 1 && message.result) {
           send({ method: "initialized" });
-          send({ id: 2, method: "account/rateLimits/read", params: null });
+          send({ id: 2, method, params });
         }
         if (message.id === 2) {
-          if (message.error) return finish(new Error(`Codex quota check: ${message.error.message || "failed"}`));
-          const windows = parseCodexRateLimitResponse(message);
-          if (!windows.length) return finish(new Error("Codex quota reading unreadable."));
-          return finish(null, detailed ? { windows, plan: codexPlanFromRateLimits(message.result) } : windows);
+          if (message.error) return finish(new Error(`${label}: ${message.error.message || "failed"}`));
+          return finish(null, message.result);
         }
       }
     });
     child.once("error", (error) => finish(error));
     child.once("close", (code) => {
-      if (!settled) finish(new Error(`Codex quota check ended (${code ?? "unknown"}): ${errors.trim() || "no details"}`));
+      if (!settled) finish(new Error(`${label} ended (${code ?? "unknown"}): ${errors.trim() || "no details"}`));
     });
     send({ id: 1, method: "initialize", params: { clientInfo: { name: "noyau", version: "1" } } });
   });
 }
 
+// detailed: resolves { windows, plan, limitResets } instead of the windows alone (all read from the same response).
+export async function readCodexRateLimits(binary, { detailed = false, ...options } = {}) {
+  const result = await codexAppServerRequest(binary, "account/rateLimits/read", null, { ...options, label: "Codex quota check" });
+  const windows = parseCodexRateLimitResponse({ result });
+  if (!windows.length) throw new Error("Codex quota reading unreadable.");
+  return detailed ? { windows, plan: codexPlanFromRateLimits(result), limitResets: parseCodexLimitResets(result) } : windows;
+}
+
+// Redeems one reset credit: outcome is reset, nothingToReset, noCredit or alreadyRedeemed.
+export async function consumeCodexResetCredit(binary, { creditId = null, idempotencyKey = randomUUID(), ...options } = {}) {
+  const result = await codexAppServerRequest(binary, "account/rateLimitResetCredit/consume", { idempotencyKey, ...(creditId ? { creditId } : {}) }, { ...options, timeout: 20_000, label: "Codex reset" });
+  return result?.outcome || "unknown";
+}
+
 export class CodexQuotaService {
   // home: CODEX_HOME whose auth.json gives the plan when the live reading did not.
-  constructor({ store, binary, read = readCodexRateLimits, fallback = async () => [], home = process.env.CODEX_HOME || path.join(os.homedir(), ".codex"), readPlan = readCodexHomePlan, interval = 5 * 60 * 1000 }) {
+  constructor({ store, binary, read = readCodexRateLimits, consume = consumeCodexResetCredit, fallback = async () => [], home = process.env.CODEX_HOME || path.join(os.homedir(), ".codex"), readPlan = readCodexHomePlan, interval = 5 * 60 * 1000 }) {
     this.store = store;
     this.home = home;
     this.readPlan = readPlan;
     this.binary = binary;
     this.read = read;
+    this.consume = consume;
     this.fallback = fallback;
     this.interval = interval;
     this.timer = null;
@@ -94,10 +120,11 @@ export class CodexQuotaService {
   async refreshNow() {
     let windows;
     let plan = null;
+    let limitResets = null;
     let source = "live";
     try {
       const reading = await this.read(this.binary, { detailed: true });
-      ({ windows, plan = null } = Array.isArray(reading) ? { windows: reading } : reading || {});
+      ({ windows, plan = null, limitResets = null } = Array.isArray(reading) ? { windows: reading } : reading || {});
     } catch (error) {
       windows = await this.fallback();
       source = "session";
@@ -105,8 +132,16 @@ export class CodexQuotaService {
     }
     if (!windows.length) throw new Error("Codex quota reading unreadable.");
     plan ||= await this.readPlan(this.home).catch(() => null);
-    const quota = { windows, source, ...(plan ? { plan } : {}), updatedAt: new Date().toISOString() };
+    // A session-file fallback says nothing about resets: keep the last live count.
+    if (source !== "live") limitResets = this.store.get?.("codex")?.limitResets || null;
+    const quota = { windows, source, ...(plan ? { plan } : {}), ...(limitResets ? { limitResets } : {}), updatedAt: new Date().toISOString() };
     await this.store.set("codex", quota);
     return quota;
+  }
+
+  async useReset(creditId = null) {
+    const outcome = await this.consume(this.binary, { creditId });
+    const quota = await this.refresh().catch(() => this.store.get?.("codex") || null);
+    return { outcome, quota };
   }
 }

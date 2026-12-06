@@ -21,7 +21,7 @@
   });
 
   // Menus déroulants (menu téléphone, langues) : fermés au clic sur un lien, au clic ailleurs et sur Échap.
-  var menus = $$("details.menu, details.langs");
+  var menus = $$("details.menu, details.langs, details.nav-dd");
   menus.forEach(function (menu) { $$("a", menu).forEach(function (a) { a.addEventListener("click", function () { menu.open = false; }); }); });
   document.addEventListener("click", function (event) { menus.forEach(function (menu) { if (menu.open && !menu.contains(event.target)) menu.open = false; }); });
   document.addEventListener("keydown", function (event) { if (event.key === "Escape") menus.forEach(function (menu) { if (menu.open) { menu.open = false; $("summary", menu).focus(); } }); });
@@ -184,7 +184,8 @@
     var bare = null, bareAt = -1, bareHome = "";
     var clipSrc = function (index) { var v = $("#" + tabs[index].getAttribute("aria-controls") + " video", box); return v ? v.getAttribute("src") || v.currentSrc : ""; };
     function bareNext() {
-      var j = (bareAt + 1) % tabs.length, src = clipSrc(j);
+      if (bareAt + 1 >= tabs.length) return;
+      var j = bareAt + 1, src = clipSrc(j);
       if (!src) return;
       bareAt = j; bare.src = src; bare.playbackRate = rate;
       var p = bare.play(); if (p && p.catch) p.catch(function () {});
@@ -235,8 +236,12 @@
       if (pv) { try { pv.currentTime = 0; } catch (e) {} }
       sync();
     }
-    // Clip end and progress bar end can both fire: only the first one advances.
-    function next(i) { if (current() === i && !box.classList.contains("paused")) select((i + 1) % tabs.length); }
+    // Clip end and progress bar end can both fire: only the first one advances. Stop at the last tab instead of looping endlessly.
+    function next(i) {
+      if (current() !== i || box.classList.contains("paused")) return;
+      if (i + 1 < tabs.length) select(i + 1);
+      else { box.classList.add("paused"); sync(); }
+    }
     tabs.forEach(function (tab, i) {
       var v = $("#" + tab.getAttribute("aria-controls") + " video", box);
       tab.addEventListener("click", function () { select(i); });
@@ -272,8 +277,13 @@
         else if (act === "full") { toggleFull(v); return; }
         else if (act === "rate") { rate = rate === 1 ? 1.5 : rate === 1.5 ? 2 : 1; button.textContent = rate + "×"; }
         else if (act === "play") {
-          if (box.classList.contains("paused") || v.paused) box.classList.remove("paused");
-          else box.classList.add("paused");
+          if (box.classList.contains("paused") || v.paused) {
+            if (v.ended || (v.duration && v.currentTime >= v.duration - 0.1)) {
+              try { v.currentTime = 0; } catch (e) {}
+              syncPhoneTime(phoneShown(), 0);
+            }
+            box.classList.remove("paused");
+          } else box.classList.add("paused");
         }
         sync();
       });
@@ -358,6 +368,115 @@
       if (el.getBoundingClientRect().top < innerHeight || (el.parentElement && el.parentElement.closest(".rv"))) return;
       var index = Array.prototype.indexOf.call(el.parentElement.children, el) % 4;
       el.classList.add("rv"); if (index) el.classList.add("rv-d" + Math.min(index, 3)); seen.observe(el);
+    });
+  }
+
+  // 60fps Motion Design Hero Reel: auto-advances across 4 chapters, pauses on click/hover.
+  $$(".motion-reel").forEach(function (reel) {
+    var scenes = $$(".mr-scene", reel);
+    var tabs = $$(".mr-tab", reel);
+    var toggle = $(".mr-toggle", reel);
+    if (!scenes.length) return;
+    var index = 0, paused = still, timer = null;
+    function show(next) {
+      index = (next + scenes.length) % scenes.length;
+      reel.setAttribute("data-scene", String(index));
+      scenes.forEach(function (el, i) { el.classList.toggle("on", i === index); });
+      tabs.forEach(function (t, i) {
+        t.classList.toggle("on", i === index);
+        t.setAttribute("aria-selected", i === index ? "true" : "false");
+        // Restart CSS progress animation cleanly on scene switch.
+        var bar = $("i", t);
+        if (bar && i === index) { bar.style.animation = "none"; void bar.offsetWidth; bar.style.animation = ""; }
+      });
+    }
+    function schedule() {
+      clearTimeout(timer);
+      if (paused || document.hidden) return;
+      timer = setTimeout(function () { show(index + 1); schedule(); }, 4800);
+    }
+    function setPaused(val) {
+      paused = val;
+      reel.classList.toggle("paused", paused);
+      if (toggle) { toggle.setAttribute("aria-pressed", paused ? "true" : "false"); toggle.textContent = paused ? toggle.dataset.play : toggle.dataset.pause; }
+      schedule();
+    }
+    tabs.forEach(function (tab, i) { tab.addEventListener("click", function () { show(i); schedule(); }); });
+    if (toggle) toggle.addEventListener("click", function () { setPaused(!paused); });
+    reel.addEventListener("mouseenter", function () { clearTimeout(timer); reel.classList.add("paused"); });
+    reel.addEventListener("mouseleave", function () { if (!paused) { reel.classList.remove("paused"); schedule(); } });
+    document.addEventListener("visibilitychange", schedule);
+    setPaused(still);
+  });
+
+  // Contact form (/contact/) with optional Cloudflare Turnstile verification.
+  var contactForm = $("#contact-form");
+  if (contactForm) {
+    var topicParam = new URLSearchParams(location.search).get("topic");
+    var topicSelect = contactForm.querySelector('select[name="topic"]');
+    if (topicParam && topicSelect && topicSelect.querySelector('option[value="' + topicParam + '"]')) {
+      topicSelect.value = topicParam;
+    }
+    var statusEl = $(".cf-status", contactForm);
+    var submitBtn = $('button[type="submit"]', contactForm);
+    var turnstileSlot = $("#turnstile-slot", contactForm);
+    var turnstileToken = "";
+    var turnstileWidgetId = null;
+
+    fetch("/api/contact", { cache: "no-store" })
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (cfg) {
+        if (!cfg || !cfg.turnstileSiteKey || !turnstileSlot) return;
+        var script = document.createElement("script");
+        script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+        script.async = true;
+        script.defer = true;
+        script.onload = function () {
+          if (!window.turnstile) return;
+          turnstileWidgetId = window.turnstile.render(turnstileSlot, {
+            sitekey: cfg.turnstileSiteKey,
+            callback: function (token) { turnstileToken = token; },
+            "expired-callback": function () { turnstileToken = ""; },
+          });
+        };
+        document.head.appendChild(script);
+      })
+      .catch(function () {});
+
+    contactForm.addEventListener("submit", function (event) {
+      event.preventDefault();
+      var data = Object.fromEntries(new FormData(contactForm).entries());
+      data.turnstileToken = turnstileToken;
+      statusEl.textContent = "";
+      statusEl.className = "cf-status";
+      submitBtn.disabled = true;
+      submitBtn.textContent = contactForm.dataset.sending || "Sending…";
+      fetch("/api/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      })
+        .then(function (res) { return res.json().then(function (body) { return { ok: res.ok, body: body }; }); })
+        .then(function (result) {
+          if (!result.ok) {
+            statusEl.textContent = (result.body && result.body.error) || "Error sending message.";
+            statusEl.className = "cf-status err";
+            if (window.turnstile && turnstileWidgetId !== null) { window.turnstile.reset(turnstileWidgetId); turnstileToken = ""; }
+            return;
+          }
+          statusEl.textContent = contactForm.dataset.success || "Message sent.";
+          statusEl.className = "cf-status ok";
+          contactForm.reset();
+          if (window.turnstile && turnstileWidgetId !== null) { window.turnstile.reset(turnstileWidgetId); turnstileToken = ""; }
+        })
+        .catch(function () {
+          statusEl.textContent = "Network error. Please try again.";
+          statusEl.className = "cf-status err";
+        })
+        .finally(function () {
+          submitBtn.disabled = false;
+          submitBtn.textContent = contactForm.dataset.submit || "Send";
+        });
     });
   }
 

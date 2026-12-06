@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import "./session-modals.css";
 import { useState, useRef, useEffect } from "react";
-import { validPermissionMode, permissionModeOf } from "../../../../packages/shared/permission-modes.js";
+import { resolvePermissionMode, permissionModeOf } from "../../../../packages/shared/permission-modes.js";
 import { emptyAutonomyForm, autonomyPayload, AutonomyFields, RestrictionFields, autonomyFormFrom, saveAgentControls } from "../mission-form.jsx";
 import { useEngineRegistry, yoloFlagFor, COMMAND_ASSISTANTS, MoreEnginesChoice, CustomCommandFields } from "../engine-providers.jsx";
 import { launchThreads, threadLaunchPlans } from "../threads/launch-threads.js";
@@ -27,11 +27,11 @@ export function NewSessionModal({ projects, sessions, assistants, quotas = null,
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [suggesting, setSuggesting] = useState(false);
-  const projectDefaultMode = (id) => validPermissionMode(projects.find((project) => project.id === id)?.defaultPermissionMode) || "full";
-  const [permissionMode, setPermissionMode] = useState(() => projectDefaultMode(initialProjectId));
-  const yolo = permissionMode === "full";
+  const [pickedPermissionMode, setPermissionMode] = useState(null);
   const [projectLogo, setProjectLogo] = useState(true);
   const [projectId, setProjectId] = useState(initialProjectId || (scratch ? SCRATCH_PROJECT : ""));
+  const permissionMode = resolvePermissionMode({ permissionMode: pickedPermissionMode, assistant, projectDefault: projects.find((project) => project.id === projectId)?.defaultPermissionMode });
+  const yolo = permissionMode === "full";
   const [cwd, setCwd] = useState("");
   const [favorite, setFavorite] = useState(false);
   const [autonomy, setAutonomy] = useState(() => emptyAutonomyForm());
@@ -112,7 +112,7 @@ export function NewSessionModal({ projects, sessions, assistants, quotas = null,
             <select id="project" value={projectId} onChange={(event) => {
               const nextProj = event.target.value;
               setProjectId(nextProj);
-              setPermissionMode(projectDefaultMode(nextProj));
+              setPermissionMode(null);
               if (nextProj && nextProj !== SCRATCH_PROJECT) setProjectLogo(true);
             }}><option value={SCRATCH_PROJECT}>{tr("session.noProjectScratch")}</option><option value="">{tr("session.noProjectNamedFolder")}</option>{projects.map((project) => <option value={project.id} key={project.id}>{project.name}</option>)}</select>
             <p className="form-hint">{cwd.trim() ? "" : projectId === SCRATCH_PROJECT ? tr("session.folderSeparateScratchSpaceTurn") : projects.find((project) => project.id === projectId)?.rootPath ? tr("session.folderProjects") : projectId ? tr("session.folderCreatedProjectsName") : name.trim() ? tr("session.folderCreatedAgentsName") : tr("session.folderProjectsFolder")}</p>

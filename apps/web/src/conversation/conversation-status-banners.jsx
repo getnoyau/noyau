@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React from "react";
 import { AppIcon } from "../app-icon.jsx";
-import { ClaudeSignInCard } from "../claude-sign-in.jsx";
+import { AntigravitySignInCard, ClaudeSignInCard } from "../claude-sign-in.jsx";
 import { tr } from "../i18n.js";
 import { McpSignInCard } from "../mcp-sign-in.jsx";
 import { PanePromptCard } from "../pane-prompt-card.jsx";
@@ -14,6 +14,7 @@ export function ConversationStatusBanners({
   api,
   connected,
   quotaExhausted,
+  paneQuotaDetail,
   quotaBack,
   fallback,
   quotaAlternatives,
@@ -51,6 +52,7 @@ export function ConversationStatusBanners({
           <span className="agent-chat-quota-icon"><AppIcon name="lock" size={18} /></span>
           <div className="agent-chat-quota-text">
             <strong>{tr("conversation.quotaLimitReached")}</strong>
+            {paneQuotaDetail && <p>{paneQuotaDetail}</p>}
             <p>
               {fallback?.available
                 ? (fallback.autoSwitch
@@ -92,7 +94,7 @@ export function ConversationStatusBanners({
         </div>
       )}
 
-      {!quotaExhausted && paneError && (
+      {!quotaExhausted && paneError && !(paneError.kind === "auth" && engineSetup?.engine === "claude" && engineSetup.step === "expired") && (
         <div className="agent-chat-quota-alert" role="alert">
           <span className="agent-chat-quota-icon"><AppIcon name="lock" size={18} /></span>
           <div className="agent-chat-quota-text">
@@ -162,7 +164,8 @@ export function ConversationStatusBanners({
 
       {mcpSignIn && session.canEdit !== false && <McpSignInCard api={api} sessionId={session.id} />}
       {engineSetup?.engine === "claude" && session.canEdit !== false && <ClaudeSignInCard api={api} session={session} setup={engineSetup} onTerminal={onTerminal} onSent={onRefreshNow} />}
-      {engineSetup && engineSetup.engine !== "claude" && session.canEdit !== false && (
+      {engineSetup?.engine === "antigravity" && ["login", "code", "error"].includes(engineSetup.step) && session.canEdit !== false && <AntigravitySignInCard api={api} session={session} setup={engineSetup} onTerminal={onTerminal} onSent={onRefreshNow} />}
+      {engineSetup && engineSetup.engine !== "claude" && !["login", "code", "error"].includes(engineSetup.step) && session.canEdit !== false && (
         <div className="agent-chat-quota-alert agent-chat-engine-setup" role="status">
           <span className="agent-chat-quota-icon"><AppIcon name="terminal" size={18} /></span>
           <div className="agent-chat-quota-text">

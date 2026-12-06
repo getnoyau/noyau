@@ -13,13 +13,19 @@ export function sessionEngineRoutes({ engineCatalog, engineUpdates, inputGate, l
   // Claude does not report its default model: the last one seen in a transcript stands in for it.
   let lastClaudeDefault = null;
   async function engineChoices(session, engine) {
+    const { models, defaults } = await engineChoicesBase(session, engine);
+    return { models, defaults };
+  }
+  async function engineChoicesBase(session, engine) {
     const { models, defaults } = await engineCatalog.options(engine);
-    if (engine === "claude" && session.claudeAccountId && !session.model) {
+    const sameEngine = engineOf(session?.assistant) === engine;
+    const activeModel = sameEngine ? session.model : null;
+    if (engine === "claude" && sameEngine && session.claudeAccountId && !activeModel) {
       const family = await transcriptFamily(session, models);
       return { models, defaults: { label: family?.label || null, effort: null } };
     }
-    if (engine !== "claude" || session.model || defaults.label) return { models, defaults };
-    const family = await transcriptFamily(session, models);
+    if (engine !== "claude" || activeModel || defaults.label) return { models, defaults };
+    const family = sameEngine ? await transcriptFamily(session, models) : null;
     if (family) lastClaudeDefault = family.label;
     return { models, defaults: { ...defaults, label: family?.label || lastClaudeDefault } };
   }
@@ -29,11 +35,22 @@ export function sessionEngineRoutes({ engineCatalog, engineUpdates, inputGate, l
       const id = request.params.id;
       if (!validSessionId(id) || !sessionWritable(request.profile.id, id)) { const seen = validSessionId(id) && sessionVisible(request.profile.id, id); return response.status(seen ? 403 : 404).json({ error: seen ? "This agent is shared with you as read-only." : "Agent not found." }); }
       const current = store.get(id);
-      const engine = engineOf(current?.assistant);
-      if (!engine || current.assistant === "claude-design") return response.json({ models: [] });
-      const { models, defaults } = await engineChoices(current, engine);
-      const allowed = models.filter((model) => modelAllowed(current.restrictions, engine, composeModel(model, model.efforts[0])));
-      response.json({ models: allowed, defaults: { ...defaults, modelId: defaultModelEntry(models, defaults)?.id || null }, current: { ...currentSelection(models, current, engine, defaults), ...(engine === "claude" ? { accountId: current.claudeAccountId || null, autoClaudeSwitch: current.autoClaudeSwitch !== false } : {}) } });
+      const requestedEngine = request.query?.engine ? engineOf(String(request.query.engine)) : null;
+      const engine = requestedEngine || engineOf(current?.assistant);
+      if (!engine || (!requestedEngine && current.assistant === "claude-design")) return response.json({ models: [] });
+      const loadCatalog = async (targetEngine) => {
+        const { models, defaults } = await engineChoices(current, targetEngine);
+        const allowed = models.filter((model) => modelAllowed(current.restrictions, targetEngine, composeModel(model, model.efforts[0])));
+        return { models: allowed, defaults: { ...defaults, modelId: defaultModelEntry(models, defaults)?.id || null } };
+      };
+      const allEngines = ["claude", "codex", "antigravity"];
+      const entries = await Promise.all(allEngines.map(async (item) => [item, await loadCatalog(item).catch(() => ({ models: [], defaults: {} }))]));
+      const catalogs = Object.fromEntries(entries);
+      const active = catalogs[engine] || await loadCatalog(engine);
+      const selection = requestedEngine && requestedEngine !== engineOf(current?.assistant)
+        ? { model: null, effort: active.defaults?.effort || null, label: defaultModelEntry(active.models, active.defaults)?.label || active.defaults?.label || null, defaultEffort: active.defaults?.effort || null }
+        : currentSelection(active.models, current, engine, active.defaults);
+      response.json({ models: active.models, defaults: active.defaults, catalogs, current: { ...selection, ...(engine === "claude" ? { accountId: current.claudeAccountId || null, autoClaudeSwitch: current.autoClaudeSwitch !== false } : {}) } });
     } catch (error) { next(error); }
   });
 

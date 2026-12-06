@@ -87,6 +87,25 @@ for (const [label, viewport] of [["bureau", { width: 1280, height: 800 }], ["té
   }
 }
 
+for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+  for (const colorScheme of ["dark", "light"]) {
+    test(`showcase has no placeholder address at ${viewport.width}px in ${colorScheme}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      for (const route of ["/", "/fr/", "/es/", "/de/"]) {
+        await page.goto(site + route);
+        const bar = page.locator(".sc-bar");
+        await expect(bar.locator("em")).not.toBeEmpty();
+        await expect(bar).not.toContainText(":4242");
+        expect(await auditUi(page, { scope: ".sc-bar" })).toEqual([]);
+        if (route === "/") {
+          await page.locator(".showcase").screenshot({ path: shotPath(`showcase-${viewport.width}-${colorScheme}.png`) });
+        }
+      }
+    });
+  }
+}
+
 test("theme toggle, remembered from page to page", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto(`${site}/`);
@@ -123,6 +142,12 @@ test("download: detected system, a single panel, tabs", async ({ browser }) => {
   await page.locator(".os-tab[data-os=docker]").click();
   await expect(page.locator(".os[data-os=docker]")).toBeVisible();
   await expect(page).toHaveURL(/#docker$/);
+  // docker run and Compose are alternatives: one copy button each, never both in one block.
+  const docker = page.locator(".os[data-os=docker]");
+  await expect(docker.locator(".code-card")).toHaveCount(2);
+  await expect(docker.locator("#cmd-docker")).toContainText("docker run");
+  await expect(docker.locator("#cmd-docker")).not.toContainText("compose");
+  await expect(docker.locator("#cmd-docker-alt")).toContainText("docker compose up -d");
   await context.close();
 });
 

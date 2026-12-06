@@ -59,6 +59,10 @@ const ConnectPhone = React.lazy(() => import("../connect-phone.jsx"));
 const RunnersSettings = React.lazy(() => import("../runners-settings.jsx"));
 
 const GitAccountsSettings = React.lazy(() => import("../git-accounts.jsx"));
+const McpServersSettings = React.lazy(() => import("../mcp-servers-settings.jsx").then((m) => ({ default: m.McpServersSettings })));
+const ThreadRowAndKeybindingsSettings = React.lazy(() => import("../t3-workspace-settings.jsx").then((m) => ({ default: m.ThreadRowAndKeybindingsSettings })));
+const LinearSettings = React.lazy(() => import("../t3-workspace-settings.jsx").then((m) => ({ default: m.LinearSettings })));
+const LinkedEnvironmentsAndSimulatorsSettings = React.lazy(() => import("../t3-workspace-settings.jsx").then((m) => ({ default: m.LinkedEnvironmentsAndSimulatorsSettings })));
 
 const AutomationsSettings = React.lazy(() => import("../automations-settings.jsx"));
 
@@ -491,13 +495,13 @@ export function SettingsView({ projects = [], sessions = [], permission, notific
       {activeProfile?.primary && <SettingsSection id="skills" group={tr("common.agents")} title={tr("common.skills")} description={tr("settings.agentSkillsGlobalPerEngine")}>
         <article><span className="setting-symbol"><AppIcon name="code"/></span><div><strong>{tr("settings.skillsManager")}</strong><small>{tr("settings.createOrganizeSyncEveryEngine")}</small></div><button className="ghost" onClick={() => onView("skills")}>{tr("common.open")}</button></article>
       </SettingsSection>}
-      <SettingsSection id="fils" group={tr("common.agents")} title={tr("common.threads")} description={tr("settings.autoSettleSnoozesWorkingSection")}><ThreadSettingsPanel api={api} /></SettingsSection>
+      <SettingsSection id="fils" group={tr("common.agents")} title={tr("common.threads")} description={tr("settings.autoSettleSnoozesWorkingSection")}><ThreadSettingsPanel api={api} /><React.Suspense fallback={null}><ThreadRowAndKeybindingsSettings /></React.Suspense></SettingsSection>
       <SettingsSection id="workers" group={tr("common.agents")} title={tr("common.aiWorkers")} description={tr("settings.remoteMachinesRunImageText")} bare><React.Suspense fallback={null}><AiWorkersSettings api={api} /></React.Suspense></SettingsSection>
       <SettingsSection id="automations" group={tr("common.agents")} title={tr("common.automations")} description={tr("settings.scheduledTasksHandedAgents")} bare><React.Suspense fallback={null}><AutomationsSettings api={api} /></React.Suspense></SettingsSection>
-      <SettingsSection id="api" group={tr("common.access")} title={tr("common.apiMcpAccess")} description={tr("settings.keysDriveNoyauOtherTools")} bare><React.Suspense fallback={null}><ApiAccessSettings api={api} /></React.Suspense></SettingsSection>
+      <SettingsSection id="api" group={tr("common.access")} title={tr("common.apiMcpAccess")} description={tr("settings.keysDriveNoyauOtherTools")} bare><React.Suspense fallback={null}><ApiAccessSettings api={api} /><McpServersSettings /></React.Suspense></SettingsSection>
       <SettingsSection id="passerelle" group={tr("common.access")} title={tr("common.modelGateway")} description={tr("settings.openaiCompatibleApiConnectOpencode")} bare><React.Suspense fallback={null}><GatewaySettings api={api} isAdmin={false} /></React.Suspense></SettingsSection>
-      <SettingsSection id="runners" group={tr("common.access")} title={tr("common.runners")} description={tr("settings.machinesLendBlenderUnityLocal")} bare><React.Suspense fallback={null}><RunnersSettings api={api} /></React.Suspense></SettingsSection>
-      <SettingsSection id="depots" group={tr("common.access")} title={tr("common.gitRepositories")} description={tr("settings.githubGitlabAccountsClonePush")} bare><React.Suspense fallback={null}><GitAccountsSettings api={api} /></React.Suspense></SettingsSection>
+      <SettingsSection id="runners" group={tr("common.access")} title={tr("common.runners")} description={tr("settings.machinesLendBlenderUnityLocal")} bare><React.Suspense fallback={null}><RunnersSettings api={api} /><LinkedEnvironmentsAndSimulatorsSettings /></React.Suspense></SettingsSection>
+      <SettingsSection id="depots" group={tr("common.access")} title={tr("common.gitRepositories")} description={tr("settings.githubGitlabAccountsClonePush")} bare><React.Suspense fallback={null}><GitAccountsSettings api={api} /><LinearSettings /></React.Suspense></SettingsSection>
       {STORE_APP && NOYAU_HOME_APP && <SettingsSection id="noyau-home" group={tr("common.access")} title="Noyau Connect" description={tr("settings.computerReachableAnywhereWithoutVpn")}>
         <NoyauHomeSettings open={openNoyauHome} openLink={openRetailer} />
       </SettingsSection>}

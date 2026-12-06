@@ -13,12 +13,14 @@ export function createDirectoryAllowed({ isAdmin, allProjects, projectRootOf, pr
     const contains = (base) => Boolean(base) && real(base).startsWith(target + path.sep);
     // A folder that touches another account's project (inside or above) is refused, even if it is also in an allowed project.
     const broad = (base) => insidePath(real(workspaceRoot), real(base));
+    // The data folder may sit inside the Noyau repository: a member's own scratch space stays theirs all the same.
+    const ownScratch = inside(path.join(dataDir, "scratch", scratchOwner(profileId)));
     for (const [id, project] of Object.entries(allProjects())) {
       const base = projectRootOf(project);
       if (!base || broad(base) || projectWritable(profileId, id)) continue;
-      if (inside(base) || contains(base)) return false;
+      if ((inside(base) && !ownScratch) || contains(base)) return false;
     }
-    if (inside(path.join(dataDir, "scratch", scratchOwner(profileId)))) return true;
+    if (ownScratch) return true;
     for (const [id, project] of Object.entries(allProjects())) {
       if (projectWritable(profileId, id) && inside(projectRootOf(project))) return true;
     }

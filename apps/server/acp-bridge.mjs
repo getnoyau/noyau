@@ -5,18 +5,19 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { ACP_PROTOCOL_VERSION, AcpConnection, autoPermissionOption, mergeAcpUsage } from "./acp-client.js";
+import { ACP_PROTOCOL_VERSION, AcpConnection, autoPermissionOption, extractAcpElicitationChoices, isAcpLostSessionError, mergeAcpUsage } from "./acp-client.js";
 
 const DIM = "\x1b[2m", BOLD = "\x1b[1m", RED = "\x1b[31m", GREEN = "\x1b[32m", CYAN = "\x1b[36m", RESET = "\x1b[0m";
 const SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
 const READ_LIMIT = 2 * 1024 * 1024;
 
 export function parseBridgeArgs(argv) {
-  const options = { state: null, yolo: false, resume: false, model: null, prompt: "", command: null, args: [] };
+  const options = { state: null, yolo: false, acceptEdits: false, resume: false, model: null, prompt: "", command: null, args: [] };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === "--") { [options.command, ...options.args] = argv.slice(index + 1); break; }
     if (arg === "--yolo") options.yolo = true;
+    else if (arg === "--accept-edits") options.acceptEdits = true;
     else if (arg === "--resume") options.resume = true;
     else if (arg === "--state") options.state = argv[++index];
     else if (arg === "--model") options.model = argv[++index];
@@ -147,6 +148,7 @@ class Bridge {
   handlers() {
     return {
       "session/request_permission": (params) => this.permission(params),
+      "session/request_elicitation": (params) => this.elicitation(params),
       "fs/read_text_file": async ({ path: file, line, limit }) => {
         const resolved = allowedPath(file, this.cwd, this.options.yolo);
         const stat = await fs.stat(resolved);
@@ -165,7 +167,8 @@ class Bridge {
 
   async permission({ toolCall = {}, options = [] }) {
     const title = toolCall.title || toolCall.kind || "action";
-    if (this.options.yolo) {
+    const isEdit = ["edit", "write", "patch", "delete"].includes(String(toolCall.kind || "").toLowerCase());
+    if (this.options.yolo || (this.options.acceptEdits && isEdit)) {
       const choice = autoPermissionOption(options);
       if (choice) { this.screen.line(`${DIM}  ⎿ allowed: ${title}${RESET}`); return { outcome: { outcome: "selected", optionId: choice.optionId } }; }
     }
@@ -176,6 +179,29 @@ class Bridge {
       this.menu = { title, options, selected: 0, drawn: 0, resolve };
       this.drawMenu();
     });
+  }
+
+  async elicitation(params = {}) {
+    const questions = extractAcpElicitationChoices(params);
+    if (!questions?.length) return { action: "cancel" };
+    const answers = {};
+    for (const q of questions) {
+      const choice = await new Promise((resolve) => {
+        this.screen.endTurn();
+        this.screen.paused = true;
+        this.menu = {
+          title: q.title,
+          options: q.options.map((opt) => ({ optionId: opt.value, name: opt.description ? `${opt.label} — ${opt.description}` : opt.label })),
+          selected: 0,
+          drawn: 0,
+          resolve,
+        };
+        this.drawMenu();
+      });
+      if (choice?.outcome?.outcome !== "selected") return { action: "cancel" };
+      answers[q.id] = choice.outcome.optionId;
+    }
+    return { action: "accept", content: answers };
   }
 
   drawMenu() {
@@ -293,6 +319,20 @@ class Bridge {
     } catch (error) {
       clearInterval(timer);
       this.screen.endTurn();
+      if (isAcpLostSessionError(error) && !this.recoveringSession) {
+        this.recoveringSession = true;
+        this.screen.line(`${DIM}  ⎿ ACP session lost — restarting agent process and retrying…${RESET}`);
+        try {
+          this.child?.kill("SIGTERM");
+          await this.saveState({ sessionId: null });
+          this.options.resume = false;
+          this.options.prompt = text;
+          await this.start();
+          return;
+        } finally {
+          this.recoveringSession = false;
+        }
+      }
       this.screen.line(`${RED}Agent error: ${error.message}${RESET}`);
       if (this.connection.closed) return;
     }

@@ -14,6 +14,7 @@ import { ProjectImage } from "../app/project-icons.jsx";
 import { TodoDetailOverlay } from "../app/todo-detail-overlay.jsx";
 import { TodoBoardView } from "./todos/todo-board-view.jsx";
 import { TodoCalendar } from "./todos/todo-calendar.jsx";
+const UnifiedIssuesPanel = React.lazy(() => import("../unified-issues-panel.jsx").then((m) => ({ default: m.UnifiedIssuesPanel })));
 import { TodoCommandBar, TodoTicketSuggestion } from "./todos/todo-command-bar.jsx";
 import { TodoFolderGrid } from "./todos/todo-folder-grid.jsx";
 import { FolderCreateModal, TodoFolderDeleteModal } from "./todos/todo-folder-modals.jsx";
@@ -342,7 +343,11 @@ export function TodosView({ projects = [], onOpenAgent, onProjectsChanged }) {
           />
         </section>
         {error && <p className="finance-error todo-error">{error}</p>}
-        {viewMode === "raw" ? (
+        {viewMode === "issues" ? (
+        <React.Suspense fallback={<p className="muted">{tr("common.loading")}</p>}>
+          <UnifiedIssuesPanel />
+        </React.Suspense>
+      ) : viewMode === "raw" ? (
           <TodoRawView onApplied={data.apply} />
         ) : (
           <TodoFolderGrid
@@ -563,7 +568,11 @@ export function TodosView({ projects = [], onOpenAgent, onProjectsChanged }) {
 
       {error && <p className="finance-error todo-error">{error}</p>}
 
-      {viewMode === "raw" ? (
+      {viewMode === "issues" ? (
+        <React.Suspense fallback={<p className="muted">{tr("common.loading")}</p>}>
+          <UnifiedIssuesPanel />
+        </React.Suspense>
+      ) : viewMode === "raw" ? (
         <TodoRawView onApplied={data.apply} />
       ) : viewMode === "board" ? (
         <TodoBoardView

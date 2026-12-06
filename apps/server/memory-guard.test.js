@@ -36,3 +36,11 @@ test("tight zone: immediate launch; critical: held then launched after the maxim
   assert.equal(held, "retenu");
   await critical.chain;
 });
+
+test("tick reports each pressure level change once, for the journal", async () => {
+  const readings = [{ availableMb: 8000, swapUsedRatio: 0 }, { availableMb: 1000, swapUsedRatio: 0 }, { availableMb: 900, swapUsedRatio: 0 }, { availableMb: 9000, swapUsedRatio: 0 }];
+  const changes = [];
+  const guard = new MemoryGuard({ read: async () => readings.shift(), onLevel: (state, previous) => changes.push(`${previous}>${state.level}`), log: {} });
+  for (let i = 0; i < 4; i += 1) await guard.tick();
+  assert.deepEqual(changes, ["ok>critical", "critical>ok"]);
+});

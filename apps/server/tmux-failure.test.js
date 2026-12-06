@@ -74,3 +74,36 @@ test("a restarted agent receives the token signed with the current key, not the 
     assert.ok(spawned[0].includes("NOYAU_AGENT_TOKEN=nya_noyau-agent-1.fresh"));
   } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });
+
+test("a sandboxed member's thread follows an account switch into its private copy, and a lost thread does not kill the restore", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-member-thread-"));
+  try {
+    const host = (account) => path.join(dir, "accounts", account);
+    const overlay = (profileId, accountDir) => path.join(dir, "overlays", profileId, path.basename(accountDir));
+    const relative = path.join("projects", "-scratch-anna", "t1.jsonl");
+    const written = path.join(overlay("anna", host("old")), relative);
+    await fs.mkdir(path.dirname(written), { recursive: true });
+    await fs.writeFile(written, "{}\n");
+    const sessions = { "noyau-agent-a": { profileId: "anna", assistant: "claude", cwd: dir, claudeAccountId: "new", agentSessionId: "t1", transcriptPath: written } };
+    const store = { get: (id) => sessions[id], set: async (id, value) => { sessions[id] = value; } };
+    const tmux = new TmuxController({ store, workspaceRoot: dir, claudeConfigForAccount: host, sandbox: { applies: (profileId) => profileId === "anna" } });
+    tmux.memberAccountDir = overlay;
+    const moved = await tmux.bindClaudeAccount("noyau-agent-a", sessions["noyau-agent-a"]);
+    assert.equal(moved.transcriptPath, path.join(overlay("anna", host("new")), relative));
+    assert.equal(await fs.readFile(moved.transcriptPath, "utf8"), "{}\n");
+    await assert.rejects(fs.stat(path.join(host("new"), relative)), "never written in the owner's own account folder");
+
+    const launched = [];
+    tmux.spawn = async (args) => { launched.push(args); };
+    tmux.memoryLaunch = async () => ({ args: [] });
+    tmux.agentSettingsArgs = async () => [];
+    tmux.launchEnvironment = async () => [];
+    tmux.postLaunch = async () => {};
+    await fs.rm(moved.transcriptPath);
+    await tmux.restoreOne("noyau-agent-a", sessions["noyau-agent-a"]).catch(() => {});
+    assert.ok(launched.length, "the agent is launched");
+    assert.ok(!launched.flat().includes("--resume"), "no resume of a thread Claude cannot find");
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});

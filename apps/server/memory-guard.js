@@ -33,8 +33,9 @@ export function memoryLevel({ availableMb, swapUsedRatio }, { tightMb = 2500, cr
 }
 
 export class MemoryGuard {
-  constructor({ read = defaultRead, thresholds = {}, spacingMs = 1000, pollMs = 3000, maxWaitMs = 45_000, hibernate = null, log = console } = {}) {
-    Object.assign(this, { read, thresholds, spacingMs, pollMs, maxWaitMs, hibernate, log });
+  constructor({ read = defaultRead, thresholds = {}, spacingMs = 1000, pollMs = 3000, maxWaitMs = 45_000, hibernate = null, onLevel = null, log = console } = {}) {
+    Object.assign(this, { read, thresholds, spacingMs, pollMs, maxWaitMs, hibernate, onLevel, log });
+    this.lastLevel = "ok";
     this.chain = Promise.resolve();
     this.waiting = 0;
   }
@@ -67,6 +68,8 @@ export class MemoryGuard {
   // Monitoring: in the tight or critical zone, puts idle agents to sleep to regain margin.
   async tick() {
     const state = await this.level();
+    // A machine freeze leaves no kernel trace: the journal keeps the last pressure change seen before it.
+    if (state.level !== this.lastLevel) { this.onLevel?.(state, this.lastLevel); this.lastLevel = state.level; }
     if (state.level !== "ok" && this.hibernate) await this.hibernate(state);
     return state;
   }

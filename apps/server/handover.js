@@ -84,7 +84,7 @@ function parseClaudeLine(line) {
     }
     const clean = cleanText(text);
     if (!clean) return null;
-    if (entry.type === "assistant" && clean.startsWith("You've hit your session limit")) return null;
+    if (entry.type === "assistant" && /^You(?:'|’)ve hit your (?:[\w-]+ )?limit\b/.test(clean)) return null;
     return { role: entry.type, text: clean };
   } catch {
     return null;
@@ -99,7 +99,7 @@ export function extractClaudeMessages(text) {
     if (typeof raw === "string") content = raw;
     else if (Array.isArray(raw)) content = raw.filter((block) => block?.type === "text").map((block) => block.text).join(" ");
     const clean = cleanText(content);
-    if (!clean || (entry.type === "assistant" && clean.startsWith("You've hit your session limit"))) return [];
+    if (!clean || (entry.type === "assistant" && /^You(?:'|’)ve hit your (?:[\w-]+ )?limit\b/.test(clean))) return [];
     return [{ role: entry.type, text: clean }];
   });
   return pickTail(messages);

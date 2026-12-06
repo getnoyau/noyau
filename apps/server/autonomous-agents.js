@@ -211,14 +211,27 @@ export class AutonomousAgents {
     return { status: measure.percent >= cap ? "capped" : "ok", provider, cap, percent: measure.percent, resetsAt: measure.resetsAt, measure };
   }
 
-  // Transition only: one notification per crossing, not one per minute.
+  // Transition only: one notification per weekly window/cap, surviving transient unmeasurable states, restarts and resetsAt jitter.
   async refreshBudgetState(id) {
     const entry = this.store.get(id);
     const gate = this.budgetGate(entry);
     const previous = entry.autonomy.mission.budgetState;
-    const state = { status: gate.status, provider: gate.provider, cap: gate.cap, percent: gate.percent ?? null, reason: gate.reason || null, resetsAt: gate.resetsAt || null, since: previous?.status === gate.status ? previous.since : new Date(this.now()).toISOString() };
+    const capBucket = (iso) => {
+      const ms = Date.parse(iso || "");
+      return Number.isFinite(ms) ? String(Math.round(ms / (6 * 3_600_000))) : "none";
+    };
+    const normalizeCapKey = (key) => {
+      if (!key) return null;
+      const parts = String(key).split(":");
+      return parts.length > 3 ? `${parts[0]}:${parts[1]}:${capBucket(parts.slice(2).join(":"))}` : key;
+    };
+    const capKey = gate.status === "capped" ? `${gate.provider}:${gate.cap}:${capBucket(gate.resetsAt)}` : null;
+    const prevNotifiedKey = normalizeCapKey(previous?.capNotifiedKey);
+    const alreadyNotified = gate.status === "capped" && (prevNotifiedKey ? prevNotifiedKey === capKey : previous?.status === "capped");
+    const capNotifiedKey = gate.status === "ok" ? null : (capKey || prevNotifiedKey);
+    const state = { status: gate.status, provider: gate.provider, cap: gate.cap, percent: gate.percent ?? null, reason: gate.reason || null, resetsAt: gate.resetsAt || null, since: previous?.status === gate.status ? previous.since : new Date(this.now()).toISOString(), capNotifiedKey };
     await this.patchMission(id, () => ({ budgetState: state }));
-    if (gate.status === "capped" && previous?.status !== "capped") {
+    if (gate.status === "capped" && !alreadyNotified) {
       await this.notify(entry, `${entry.name || "Mission"}: cap reached`, `${gate.percent}% of weekly ${gate.provider} limit used out of ${gate.cap}% allowed. No more cycles this week unless you raise the cap.`).catch(() => {});
     }
     return gate;

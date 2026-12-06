@@ -211,10 +211,26 @@ export function codexPaneQuotaExhausted(screen) {
   return Boolean(found && /upgrade\s+to\s+pro|chatgpt\.com\s*\/\s*settings\s*\/\s*usage|try\s+again\s+at/i.test(found.after));
 }
 
+// Antigravity prints third-party and individual quota errors only in its TUI, never in the transcript.
+export function paneQuotaError(screen) {
+  const tail = stripPaneControl(screen).split("\n").slice(-20).join("\n");
+  const found = activePaneMatch(tail, /(?:⚠\s*)?(?:(?:third-party|individual)\s+quota\s+reached|resource_exhausted)[^\n]*/i);
+  if (!found) return null;
+  const collected = [];
+  for (const rawLine of found.after.split("\n")) {
+    const line = rawLine.trim();
+    if (!line || /^error\s+id\s*:/i.test(line) || /^[─━═\-]{3,}/.test(line) || /^[›❯>](?:\s|$)/.test(line) || /^\?\s*for\s+shortcuts/i.test(line)) break;
+    collected.push(line.replace(/^⚠\s*/, ""));
+    if (collected.join(" ").length >= 260) break;
+  }
+  const text = collected.join(" ").replace(/\s+/g, " ").trim();
+  return text ? text.slice(0, 280) : null;
+}
+
 const ENGINE_ERROR_RULES = [
   { kind: "model_unsupported", pattern: /(?:■\s*\{|"type"\s*:\s*"error"|status\s*:?\s*400)[\s\S]{0,260}(?:model_not_in_accessible_catalog|not\s+supported\s+when\s+using\s+codex\s+with\s+a\s+chatgpt\s+account|"code"\s*:\s*"model_not_found")/i },
   { kind: "subscription", pattern: /(?:■\s*\{|"type"\s*:\s*"error"|error\s*:|status\s*:?\s*402)[\s\S]{0,200}(?:subscription\s+(?:has\s+)?(?:expired|ended|canceled|cancelled|inactive|failed|not\s+renewed)|payment\s+required|billing\s+(?:error|issue|failed)|account_deactivated|\b402\b)/i },
-  { kind: "auth", pattern: /(?:■\s*\{|"type"\s*:\s*"error"|error\s*:|status\s*:?\s*401)[\s\S]{0,200}(?:invalid_api_key|token_expired|refresh_token_reused|authentication\s+(?:failed|error|required)|"code"\s*:\s*"unauthorized"|\b401\b)/i },
+  { kind: "auth", pattern: /(?:(?:■\s*\{|"type"\s*:\s*"error"|error\s*:|status\s*:?\s*401)[\s\S]{0,200}(?:invalid_api_key|token_expired|refresh_token_reused|authentication\s+(?:failed|error|required)|"code"\s*:\s*"unauthorized"|\b401\b)|login\s+expired\s*[·•-]\s*please\s+run\s+\/login)/i },
 ];
 
 export function paneEngineError(screen) {

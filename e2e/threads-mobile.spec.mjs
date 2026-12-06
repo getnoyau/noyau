@@ -22,7 +22,8 @@ const sectionIds = (page) => page.locator(".ny-m-threads [data-thread-section]")
 test("pinned and recent first, remembered sort, long press to pin", async ({ page }) => {
   await openThreads(page);
   const ids = await sectionIds(page);
-  expect(ids.slice(0, 2)).toEqual(["pinned", "recent"]);
+  // The Noyau agent sits alone above the pinned threads.
+  expect(ids.slice(0, 3)).toEqual(["core", "pinned", "recent"]);
   expect(ids.length).toBeGreaterThan(3);
   const recent = page.locator('[data-thread-section="recent"] [data-thread-id]');
   expect(await recent.count()).toBeLessThanOrEqual(5);
@@ -40,7 +41,7 @@ test("pinned and recent first, remembered sort, long press to pin", async ({ pag
   // "Par nom" sort: an A-Z list under the pinned and recent ones, kept after reload.
   await page.getByRole("button", { name: "Trier les agents" }).click();
   await page.getByRole("option", { name: "Par nom" }).click();
-  expect(await sectionIds(page)).toEqual(["pinned", "recent", "all"]);
+  expect(await sectionIds(page)).toEqual(["core", "pinned", "recent", "all"]);
   const names = await page.locator('[data-thread-section="all"] .ny-m-thread-text strong').allTextContents();
   expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base" })));
   await page.reload();
@@ -52,7 +53,7 @@ test("pinned and recent first, remembered sort, long press to pin", async ({ pag
   expect((await sectionIds(page)).filter((id) => id.startsWith("state-"))[0]).toBe("state-attention");
   await page.getByRole("button", { name: "Trier les agents" }).click();
   await page.getByRole("option", { name: "Récents d'abord" }).click();
-  expect(await sectionIds(page)).toEqual(["pinned", "all"]);
+  expect(await sectionIds(page)).toEqual(["core", "pinned", "all"]);
 });
 
 test.describe("captures", () => {

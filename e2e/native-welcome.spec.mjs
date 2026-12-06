@@ -41,6 +41,10 @@ test("store app: first screen connects by QR or address, or opens the demo witho
   await page.getByLabel("Ou saisissez l'adresse de votre serveur").fill("http://unsafe.example"); await connect.click(); await expect(page.getByRole("alert")).toContainText("HTTPS");
   await page.getByLabel("Ou saisissez l'adresse de votre serveur").fill("https://home.example:4242"); await connect.click();
   await expect(page.getByText("home.example:4242")).toBeVisible(); await expect(page.getByText("Noyau est accessible")).toBeVisible();
+  await page.getByRole("button", { name: "Options de connexion" }).click();
+  await expect(page.getByRole("checkbox", { name: /WireGuard/i })).toHaveCount(0);
+  await expect(page.locator(".native-welcome__card")).not.toContainText(/VPN|WireGuard/i);
+  expect(await auditUi(page, { scope: ".native-welcome__advanced" })).toEqual([]);
   await page.goto("/e2e/native-welcome.html?store=1"); await demo.click(); await expect(page).toHaveTitle("demo");
 });
 for (const theme of ["dark", "light"]) test(`store first screen audit, ${theme}, iPad and phone`, async ({ page }) => {

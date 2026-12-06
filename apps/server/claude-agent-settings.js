@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CLAUDE_ACCOUNT_PROVIDER_ENV } from "./claude-account-env.js";
+import { writeFileAtomic } from "./json-file.js";
 import { shellQuote } from "./tmux-commands.js";
 
 const SERVER_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -131,4 +132,37 @@ export async function defaultSettingsArgs({ file, runtimeFile, dirMode, fileMode
   if (!isChanged && !statusLine) return ownFileArgs();
   await writeSettings(runtimeFile, { ...own, hooks, ...(statusLine ? { statusLine } : {}) }, { dirMode, fileMode });
   return ["--settings", runtimeFile];
+}
+
+const NOYAU_SCRIPT_PATH = /(?:[^\s'"]*\/)?(notify-hook\.js|todo-track-hook\.js|claude-statusline\.(?:js|sh))/g;
+
+// Noyau scripts referenced from ~/.claude/settings.json by an absolute path break when the install moves
+// (server/ -> apps/server/): every prompt then fails with "Cannot find module". Points them back to this server.
+export async function repairSharedHookPaths({ file = path.join(os.homedir(), ".claude", "settings.json"), serverDir = SERVER_DIR, exists = (target) => fs.access(target).then(() => true, () => false) } = {}) {
+  const text = await fs.readFile(file, "utf8").catch(() => null);
+  if (!text) return 0;
+  let settings;
+  try { settings = JSON.parse(text); } catch { return 0; }
+  let fixed = 0;
+  const repair = async (command) => {
+    let result = String(command);
+    for (const [match, script] of [...result.matchAll(NOYAU_SCRIPT_PATH)]) {
+      if (!match.includes("/") || await exists(match)) continue;
+      const target = path.join(serverDir, script);
+      if (!await exists(target)) continue;
+      result = result.replace(match, target);
+      fixed += 1;
+    }
+    return result;
+  };
+  for (const groups of Object.values(isPlainObject(settings.hooks) ? settings.hooks : {})) {
+    for (const group of Array.isArray(groups) ? groups : []) {
+      for (const hook of Array.isArray(group?.hooks) ? group.hooks : []) {
+        if (typeof hook?.command === "string") hook.command = await repair(hook.command);
+      }
+    }
+  }
+  if (typeof settings.statusLine?.command === "string") settings.statusLine.command = await repair(settings.statusLine.command);
+  if (fixed) await writeFileAtomic(file, `${JSON.stringify(settings, null, 2)}\n`);
+  return fixed;
 }

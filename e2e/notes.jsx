@@ -76,6 +76,11 @@ window.fireReminder = () => {
   feedItems = [{ id: `ntf-${feedItems.length + 10}`, kind: "reminder", title: "Plan de lancement Atlas", body: "Atlas", url: "/?view=notes&note=n-1", target: { kind: "note", id: "n-1" }, at: Date.now(), readAt: null }, ...feedItems];
   window.dispatchEvent(new Event("noyau:feed-refresh"));
 };
+// An agent that finished: name and state only, nothing more to say.
+window.fireAgentDone = () => {
+  feedItems = [{ id: `ntf-${feedItems.length + 10}`, kind: "agent", title: "Atlas", body: "", target: { kind: "agent", state: "done" }, url: "/?view=notes&note=n-1", at: Date.now(), readAt: null }, ...feedItems];
+  window.dispatchEvent(new Event("noyau:feed-refresh"));
+};
 const feedView = () => ({ items: feedItems, unread: feedItems.filter((item) => !item.readAt).length, total: feedItems.length });
 
 // Fake import and OneNote: an Obsidian import creates « obsidian » notes, OneNote goes through the real states.

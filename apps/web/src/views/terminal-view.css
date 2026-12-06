@@ -187,7 +187,7 @@ html.terminal-open, body.terminal-open { position: fixed; inset: 0; width: 100%;
 .terminal-agent-switcher::-webkit-scrollbar { display: none; }
 .terminal-agent-switcher button { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; min-height: 34px; max-width: 160px; padding: 0 11px; border: 1px solid var(--c-2c342f); border-radius: 18px; background: var(--c-141916); color: var(--c-aab3ad); font-family: inherit; font-size: 11px; font-weight: 600; line-height: 1.2; }
 .terminal-agent-switcher button[aria-current="page"] { border-color: var(--green); background: var(--c-b8ff5e-0c); color: var(--green); }
-.terminal-agent-switcher button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.terminal-agent-switcher button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 720px) { .native-app .terminal-page.has-agent-switcher { grid-template-rows: calc(62px + var(--safe-top)) 46px minmax(0, 1fr) auto; } }
 /* Desktop only: on phones the modal is full screen (phone="full"), these bounds left a gap on the right and above. */
 @media (min-width: 760px) { .agent-project-files-modal { width: min(680px, calc(100vw - 24px)); max-height: min(80vh, 800px); overflow-y: auto; } }
@@ -352,4 +352,28 @@ html.terminal-open, body.terminal-open { position: fixed; inset: 0; width: 100%;
 /* From command-palette.css */
 @media (max-width: 720px) {
   .terminal-actions .project-inbox { order: 2; flex: none; }
+}
+
+/* Desktop on-demand split pane: calm single thread by default, Files / Notes / Tasks side-by-side on click. */
+.ny-split-toggle.active { color: var(--ny-accent, var(--green)); background: color-mix(in srgb, var(--ny-accent, var(--green)) 14%, transparent); border-color: color-mix(in srgb, var(--ny-accent, var(--green)) 38%, transparent); }
+.agent-workspace.has-split-pane { display: grid; grid-template-columns: minmax(480px, 1fr) clamp(440px, 44%, 640px); grid-template-rows: minmax(0, 1fr); height: 100%; }
+.agent-workspace.has-split-pane > .agent-chat { min-width: 0; min-height: 0; height: 100%; }
+.agent-workspace.has-split-pane .agent-chat-timeline-sidebar { display: none; }
+.agent-workspace.has-split-pane .agent-chat-bottom { padding-left: 16px; padding-right: 16px; }
+.ny-split-pane { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; height: 100%; border-left: 1px solid var(--ny-border, var(--c-202521)); background: var(--ny-bg, var(--c-080b0a)); overflow: hidden; }
+.ny-split-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--ny-border-subtle, var(--c-202521)); background: var(--ny-surface, var(--c-0e1210)); }
+.ny-split-tabs { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.ny-split-tabs button { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 11px; border: 1px solid transparent; border-radius: 999px; background: transparent; color: var(--ny-text-muted, var(--c-aab3ad)); font: 600 12px/1 Inter, system-ui, sans-serif; cursor: pointer; transition: background .15s, color .15s, border-color .15s; }
+.ny-split-tabs button:hover { color: var(--ny-text, #eef4ef); background: color-mix(in srgb, var(--ny-text, #fff) 6%, transparent); }
+.ny-split-tabs button[aria-selected="true"] { color: var(--ny-text, #eef4ef); background: color-mix(in srgb, var(--ny-accent, var(--green)) 14%, transparent); border-color: color-mix(in srgb, var(--ny-accent, var(--green)) 40%, transparent); }
+.ny-split-close { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--ny-text-muted, var(--c-aab3ad)); font-size: 18px; line-height: 1; cursor: pointer; }
+.ny-split-close:hover { color: var(--ny-text, #eef4ef); background: color-mix(in srgb, var(--ny-text, #fff) 8%, transparent); }
+.ny-split-body { min-width: 0; min-height: 0; height: 100%; overflow: auto; padding: 12px; }
+.ny-split-body.ny-split-notes, .ny-split-body.ny-split-todos { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+.ny-split-body.ny-split-notes > *, .ny-split-body.ny-split-todos > * { flex: 1; min-height: 0; min-width: 0; height: 100%; overflow: auto; }
+.ny-split-body .nyn-shell, .ny-split-body .notes-shell { grid-template-columns: minmax(0, 1fr) !important; height: 100%; }
+.ny-split-body .nyn-side { max-height: 38%; border-right: 0; border-bottom: 1px solid var(--ny-border-subtle, var(--c-202521)); overflow-y: auto; }
+@media (max-width: 960px) {
+  .ny-split-toggle, .ny-split-pane { display: none !important; }
+  .agent-workspace.has-split-pane { display: block; }
 }

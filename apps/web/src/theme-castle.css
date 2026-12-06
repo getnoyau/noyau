@@ -104,6 +104,11 @@
 :root[data-theme="moving-castle"] .main-nav button[data-nav-id="shared"] > span:first-child { background-image: url("/icons/castle/shares.svg"); }
 :root[data-theme="moving-castle"] .main-nav button[data-nav-id="finances"] > span:first-child { background-image: url("/icons/castle/wallet.svg"); }
 :root[data-theme="moving-castle"] .main-nav button[data-nav-id="settings"] > span:first-child { background-image: url("/icons/castle/settings.svg"); }
+/* Calendar, groceries and budget left the core: their entries are plugin views (plugin:<id>/<view>). */
+:root[data-theme="moving-castle"] .main-nav button:is([data-nav-id^="plugin:noyau-calendar/"], [data-nav-id^="plugin:noyau-groceries/"], [data-nav-id^="plugin:noyau-budget/"]) > span:first-child .nyplug-glyph { display: none; }
+:root[data-theme="moving-castle"] .main-nav button[data-nav-id^="plugin:noyau-calendar/"] > span:first-child { background-image: url("/icons/castle/calendar.svg"); }
+:root[data-theme="moving-castle"] .main-nav button[data-nav-id^="plugin:noyau-groceries/"] > span:first-child { background-image: url("/icons/castle/groceries.svg"); }
+:root[data-theme="moving-castle"] .main-nav button[data-nav-id^="plugin:noyau-budget/"] > span:first-child { background-image: url("/icons/castle/wallet.svg"); }
 :root[data-theme="moving-castle"] .main-nav button:hover > span,
 :root[data-theme="moving-castle"] .main-nav button.active > span { transform: translateY(-1px) scale(1.08); filter: drop-shadow(0 3px 5px #e1b04755); }
 :root[data-theme="moving-castle"] .main-nav .nav-settings-icon svg { display: none; }

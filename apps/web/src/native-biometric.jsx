@@ -33,7 +33,19 @@ export function BiometricBoundary({ children, runtime = biometricRuntime }) {
   const [sensor, setSensor] = useState(() => biometricSensor("biometric")); const [confirmOff, setConfirmOff] = useState(false);
   const sensorRef = useRef(sensor); sensorRef.current = sensor;
   const working = useRef(false); const enabled = useRef(false); const profile = useRef(""); const unlocked = useRef(!runtime.isNative); const reauthAttempted = useRef(false); const lastUnlockAt = useRef(null); const backgroundAt = useRef(null); const hasOpened = useRef(!runtime.isNative);
+  const [passwordMode, setPasswordMode] = useState(false);
+  const [password, setPassword] = useState("");
+  const passwordInput = useRef(null);
   const titleId = useId();
+  useEffect(() => { if (passwordMode) passwordInput.current?.focus(); }, [passwordMode]);
+
+  const openGate = useCallback(() => {
+    const now = runtime.now?.() ?? Date.now();
+    lastUnlockAt.current = now;
+    try { sessionStorage.setItem("noyau:last-biometric-unlock", String(now)); } catch {}
+    unlocked.current = true;
+    setGate("open");
+  }, [runtime]);
   const unlock = useCallback(async () => {
     const now = runtime.now?.() ?? Date.now();
     let storedSessionUnlock = 0;
@@ -44,18 +56,14 @@ export function BiometricBoundary({ children, runtime = biometricRuntime }) {
       setGate("open");
       return;
     }
-    if (working.current) return; working.current = true; setBusy(true); setNotice(null); setConfirmOff(false);
+    if (working.current) return; working.current = true; setBusy(true); setNotice(null); setConfirmOff(false); setPasswordMode(false); setPassword("");
     try {
       await runtime.client(profile.current).unlock();
-      const currentNow = runtime.now?.() ?? Date.now();
-      lastUnlockAt.current = currentNow;
-      try { sessionStorage.setItem("noyau:last-biometric-unlock", String(currentNow)); } catch {}
-      unlocked.current = true;
-      setGate("open");
+      openGate();
     }
     catch (reason) { unlocked.current = false; setNotice(describeBiometricError(reason, { sensor: sensorRef.current })); setGate("locked"); }
     finally { working.current = false; setBusy(false); }
-  }, [runtime]);
+  }, [openGate, runtime]);
   useEffect(() => {
     if (!runtime.isNative) return;
     let disposed = false; let listener;
@@ -118,16 +126,29 @@ export function BiometricBoundary({ children, runtime = biometricRuntime }) {
     }; window.addEventListener("noyau:biometric-reauth", reauthenticate);
     return () => { disposed = true; listener?.remove(); window.removeEventListener("noyau:biometric-changed", changed); window.removeEventListener("noyau:biometric-reauth", reauthenticate); };
   }, [unlock, runtime]);
-  // Mot de passe : écran de connexion ; « disable » efface aussi le coffre et révoque l'appareil.
-  const leave = async (disable) => {
+  const submitPassword = async (event) => {
+    event.preventDefault();
+    if (working.current || !password) return;
+    working.current = true; setBusy(true); setNotice(null);
+    try {
+      await runtime.passwordLogin(profile.current, password);
+      setPasswordMode(false);
+      setChildrenEpoch((value) => value + 1);
+      openGate();
+    } catch (reason) {
+      setNotice(describeBiometricError(reason, { sensor, context: "password" }));
+    } finally { working.current = false; setBusy(false); setPassword(""); }
+  };
+  const disableUnlock = async () => {
     working.current = true; setBusy(true);
     try {
-      await (disable || !runtime.passwordLogin ? runtime.passwordFallback() : runtime.passwordLogin());
-      if (disable) enabled.current = false;
+      await runtime.passwordFallback();
+      enabled.current = false;
       unlocked.current = true; setNotice(null); setConfirmOff(false); setChildrenEpoch((value) => value + 1); setGate("open");
     } catch (reason) { setNotice(describeBiometricError(reason, { sensor })); }
     finally { working.current = false; setBusy(false); }
   };
+  const choosePassword = () => { setNotice(null); setPasswordMode(true); };
   if (gate === "open") hasOpened.current = true;
   const checking = gate === "checking";
   const relogin = notice?.action === "relogin";
@@ -143,7 +164,7 @@ export function BiometricBoundary({ children, runtime = biometricRuntime }) {
               <span className="biometric-glyph" data-state={glyphState}><AppIcon name={relogin ? "lock" : sensor.icon} size={36} /></span>
             </div>
             <h1 id={titleId}>{tr("native.noyauLocked")}</h1>
-            <p className="nyauth-lead">{checking ? tr("native.checkingSecureConnection") : relogin ? tr("native.unlockingPhoneNeedsSetUp") : tr("native.confirmPickUpWhereLeft", sensor.with)}</p>
+            <p className="nyauth-lead">{checking ? tr("native.checkingSecureConnection") : passwordMode ? tr("native.enterProfilePassword") : relogin ? tr("native.unlockingPhoneNeedsSetUp") : tr("native.confirmPickUpWhereLeft", sensor.with)}</p>
             <BiometricNotice notice={notice} />
           </div>
           <div className="biometric-dock">
@@ -151,21 +172,25 @@ export function BiometricBoundary({ children, runtime = biometricRuntime }) {
             <div className="biometric-confirm-off" role="group" aria-label={tr("native.turnOffPhone")}>
               <p><strong>{tr("native.turnOffUnlockingPhone")}</strong><span>{tr("native.phonesAccessWillRevokedYoullSign")}</span></p>
               <div className="biometric-actions">
-                <button type="button" className="biometric-danger" disabled={busy} onClick={() => leave(true)}>{busy ? tr("native.turningOff") : tr("common.disable")}</button>
+                <button type="button" className="biometric-danger" disabled={busy} onClick={disableUnlock}>{busy ? tr("native.turningOff") : tr("common.disable")}</button>
                 <button type="button" className="biometric-secondary" disabled={busy} onClick={() => setConfirmOff(false)}>{tr("common.cancel")}</button>
               </div>
             </div>
+          ) : passwordMode ? (
+            <form className="biometric-actions biometric-password" onSubmit={submitPassword}>
+              <input ref={passwordInput} type="password" autoComplete="current-password" aria-label={tr("common.password")} placeholder={tr("common.password")} required disabled={busy} value={password} onChange={(event) => setPassword(event.target.value)} />
+              <button type="submit" className="biometric-primary" disabled={busy || !password}>{busy ? tr("common.verifying") : tr("native.useMyPassword")}</button>
+              <button type="button" className="biometric-secondary" disabled={busy} onClick={unlock}><AppIcon name={sensor.icon} size={18} /><span>{tr("native.retryBiometric", sensor.with)}</span></button>
+            </form>
           ) : (
             <div className="biometric-actions">
-              {relogin
-                ? <button type="button" className="biometric-primary" disabled={busy} onClick={() => leave(true)}>{busy ? tr("native.pleaseWaitInformal") : tr("native.signAgainPassword")}</button>
-                : <button type="button" className="biometric-primary" disabled={busy || checking} onClick={unlock}><AppIcon name={sensor.icon} size={18} /><span>{busy ? tr("common.verifying") : sensor.unlock}</span></button>}
-              {!relogin && <button type="button" className="biometric-secondary" disabled={busy || checking} onClick={() => leave(false)}>{tr("native.useMyPassword")}</button>}
+              {!relogin && <button type="button" className="biometric-primary" disabled={busy || checking} onClick={unlock}><AppIcon name={sensor.icon} size={18} /><span>{busy ? tr("common.verifying") : notice ? tr("native.retryBiometric", sensor.with) : sensor.unlock}</span></button>}
+              <button type="button" className={relogin ? "biometric-primary" : "biometric-secondary"} disabled={busy || checking} onClick={choosePassword}>{tr("native.useMyPassword")}</button>
             </div>
           )}
           <footer className="biometric-foot">
             <span><AppIcon name="lock" size={12} />{tr("native.biometricDataNeverLeavesPhone")}</span>
-            {!confirmOff && !relogin && <button type="button" className="biometric-link" disabled={busy || checking} onClick={() => setConfirmOff(true)}>{tr("native.turnOffPhone")}</button>}
+            {!confirmOff && !passwordMode && !relogin && <button type="button" className="biometric-link" disabled={busy || checking} onClick={() => setConfirmOff(true)}>{tr("native.turnOffPhone")}</button>}
           </footer>
           </div>
         </section>

@@ -304,7 +304,7 @@ export function ConversationFeedItem({
         <div className="agent-chat-bubble" ref={bubbleRef}>
           {!isUser ? (
             <ReplyMarkdown streaming={message.stableId === streamingId}>
-              <ChatMarkdown text={message.text} projectFiles={projectFiles} onPreview={onPreviewFile} todoRefs={todoRefs} onOpenTodo={onOpenTodoRef} />
+              <ChatMarkdown text={message.text} sessionId={session.id} projectFiles={projectFiles} onPreview={onPreviewFile} todoRefs={todoRefs} onOpenTodo={onOpenTodoRef} />
             </ReplyMarkdown>
           ) : (() => {
             const { text: shown, files: joined } = splitAttachments(message.text);
@@ -314,7 +314,7 @@ export function ConversationFeedItem({
                 {shown && <FoldedText text={shown}>{quotes.length ? <>{quotes.map((quote, idx) => <blockquote className="agent-chat-quote" key={idx}>{quote}</blockquote>)}{body}</> : shown}</FoldedText>}
                 {joined.length > 0 && (
                   <div className={`agent-chat-sent-files${shown ? "" : " alone"}${joined.length > 1 ? " many" : ""}`} aria-label={tr("conversation.attachments")}>
-                    {joined.map((file) => <AttachmentChip key={file} className="agent-chat-sent-file" name={attachmentName(file)} path={file} preview={uploadPreview(file, localStorage.getItem("noyau:profile") || "")} onOpen={onPreviewFile} />)}
+                    {joined.map((file) => <AttachmentChip key={file} className="agent-chat-sent-file" inlineImage name={attachmentName(file)} path={file} preview={uploadPreview(file, localStorage.getItem("noyau:profile") || "")} onOpen={onPreviewFile} />)}
                   </div>
                 )}
               </>

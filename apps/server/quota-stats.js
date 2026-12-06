@@ -106,7 +106,8 @@ export function decodeAntigravityStep(buffer) {
   const seconds = protoFields(stamp)?.find(([field]) => field === 1)?.[1];
   const usage = new Map(protoFields(usageBytes) || []);
   const id = usage.get(7);
-  if (!seconds || !Buffer.isBuffer(id) || !id.toString("latin1").startsWith("bot-")) return null;
+  // Response ids were "bot-…" until late November 2026, then opaque tokens: any printable id identifies the response.
+  if (!seconds || !Buffer.isBuffer(id) || !/^[\x21-\x7e]{4,}$/.test(id.toString("latin1"))) return null;
   const num = (field) => (typeof usage.get(field) === "number" ? usage.get(field) : 0);
   return { id: id.toString("latin1"), at: seconds * 1000, fresh: num(2) + num(3) + num(4), cached: num(5), input: num(2), output: num(3), cacheWrite: num(4) };
 }
@@ -133,7 +134,7 @@ for line in sys.stdin:
         first = db.execute("select data from gen_metadata where instr(data, ?) > 0 or instr(data, ?) > 0 order by idx limit 1", markers).fetchone()
         found = re.search(b"(?:" + b"|".join(map(re.escape, markers)) + b")" + rb"[\s\S]{0,500}?\bmemory (noyau-[a-z0-9-]+?) read\b", first[0]) if first else None
         if found: out["marker"] = found.group(1).decode()
-        for idx, metadata in db.execute("select idx, metadata from steps where idx > ? and instr(metadata, ?) > 0 order by idx", (req["after"], b"bot-")):
+        for idx, metadata in db.execute("select idx, metadata from steps where idx > ? and length(metadata) > 0 order by idx", (req["after"],)):
             out["rows"].append([idx, base64.b64encode(metadata).decode()])
         db.close()
     except Exception as error:

@@ -53,3 +53,7 @@
   .agent-chat-code-body { font-size: 12px; }
   .agent-chat-code-gutter { padding-left: 8px; padding-right: 8px; }
 }
+
+.agent-chat-code-md-preview { padding: 12px 14px; font-size: 13.5px; line-height: 1.55; overflow-wrap: anywhere; }
+.agent-chat-code-md-preview > :first-child { margin-top: 0; }
+.agent-chat-code-md-preview > :last-child { margin-bottom: 0; }

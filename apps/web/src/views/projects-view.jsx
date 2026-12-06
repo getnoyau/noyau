@@ -195,7 +195,7 @@ export function ProjectsView({ projects, onNewAgent, selectedProjectId = null, o
   const shown = projects.filter((project) => !selectedProjectId || project.id === selectedProjectId);
 
   if (!selectedProjectId) return (
-    <div className="page projects-page pw-list-page">
+    <div className="page projects-page workspace-index-page">
       <section className="pw-list-head"><h1>{tr("common.projects")}</h1><small>{projects.length} · {tr("projects.agentsTasksModulesProject")}</small></section>
       <div className="pw-grid">
         {shown.map((project) => {

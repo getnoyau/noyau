@@ -37,10 +37,12 @@ export function permissionArgs(assistant, mode) {
   return [...(NATIVE[assistant]?.[mode] || [])];
 }
 
+export const defaultsToAuto = (assistant) => assistant === "claude" || assistant === "claude-design";
+
 // Mode of a new session: explicit choice, otherwise legacy yolo boolean, otherwise project default, otherwise full access.
-export function resolvePermissionMode({ permissionMode, yolo, projectDefault } = {}) {
+export function resolvePermissionMode({ permissionMode, yolo, projectDefault, assistant, fallback = "full" } = {}) {
   return validPermissionMode(permissionMode)
     || (typeof yolo === "boolean" ? (yolo ? "full" : "supervised") : null)
     || validPermissionMode(projectDefault)
-    || "full";
+    || (defaultsToAuto(assistant) ? "auto" : fallback);
 }

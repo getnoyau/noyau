@@ -100,3 +100,8 @@ test("presets stored as neutral keys, old French labels migrated", () => {
   assert.equal(parseSnooze("tonight 19:00", now), new Date(2026, 10, 27, 19, 0).getTime());
   assert.equal(parseSnooze("monday 9:00", now), parseSnooze("lundi 9:00", now));
 });
+
+test("the Noyau agent cannot be pinned: it already sits above every lane", () => {
+  assert.throws(() => applyThreadAction({ core: true }, { type: "pin" }), /always stays on top/);
+  assert.deepEqual(applyThreadAction({ core: true, favorite: true }, { type: "unpin" }), { favorite: false, threadRank: null });
+});

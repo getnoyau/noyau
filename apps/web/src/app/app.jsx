@@ -32,7 +32,7 @@ import { tr, currentLanguage } from "../i18n.js";
 import { useModules, setModules as setFeatureModules, setAllowedWidgets, useAllowedWidgets } from "../app-modules.js";
 import { effectiveHomeWidgets } from "../../../../packages/shared/home-widgets.js";
 import { ShareHost } from "../share-host.jsx";
-import { isPluginView, offlinePluginViews, PluginGlyph, ReinstallBanner, PluginView, pluginViewTitle, purgePluginCaches, refreshPluginContributions, usePluginContributions } from "../plugins/views.jsx";
+import { isPluginView, offlinePluginViews, PluginGlyph, ReinstallBanner, PluginViews, pluginViewTitle, purgePluginCaches, refreshPluginContributions, usePluginContributions } from "../plugins/views.jsx";
 import { SettingsView } from "../views/settings-view-lazy.js";
 import { NotesView, AdminPanel, AgentMapView, SharedView, SkillsManagerView, PlaybooksView, SetupGuide, TodosView, ProjectsView, ProjectModal, NewSessionModal, EditSessionModal, TerminalView } from "./lazy-views.jsx";
 import { TOUCH_MODE } from "./preferences.js";
@@ -89,6 +89,11 @@ export function App() {
   // Folded sidebar (tablet, small screen): page takes full width, Menu reopens it on top.
   // Folded for one page visit only: persisting it made the sidebar seem to vanish on its own.
   const [sidebarFolded, setSidebarFolded] = useState(false);
+  useEffect(() => {
+    const onFold = (event) => setSidebarFolded(Boolean(event?.detail));
+    window.addEventListener("noyau:sidebar-fold", onFold);
+    return () => window.removeEventListener("noyau:sidebar-fold", onFold);
+  }, []);
   const [setupCompleted, setSetupCompleted] = useState(readInitialSetupCompleted);
   const [setupStep, setSetupStep] = useState(null);
   const [modal, setModal] = useState(false);
@@ -256,7 +261,7 @@ export function App() {
   const editingProject = projects.find((project) => project.id === projectModalId);
   const orderedSessions = useMemo(() => sortAgents(sessions, agentSortMode, lastInteractedMap), [sessions, agentSortMode, lastInteractedMap]);
 
-  useNativeLiveWidgetSync({ auth, offlineMode, orderedSessions, quotas, projects });
+  useNativeLiveWidgetSync({ auth, offlineMode, profileId, orderedSessions, quotas, projects });
 
   // Help mode: the tour navigates to Home or a thread; the checklist opens the missing action.
   const guideStateRef = useRef({});
@@ -461,7 +466,7 @@ export function App() {
   };
 
   return (
-    <div className={`app-shell ${isNative ? "native-app" : ""} ${TOUCH_MODE ? "touch-shell" : ""} ${offlineMode ? "offline-mode" : ""}${sidebarFolded && !active && !TOUCH_MODE ? " sidebar-folded" : ""}`}>
+    <div className={`app-shell ${isNative ? "native-app" : ""} ${TOUCH_MODE ? "touch-shell" : ""} ${offlineMode ? "offline-mode" : ""}${sidebarFolded && !TOUCH_MODE ? " sidebar-folded" : ""}`}>
       <NativeDownloads api={api} />
       <DialogHost />
       {STORE_APP && <NativeAppPrompts active={Boolean(auth) && !offlineMode && !nativeDemoActive()} calm={view === "dashboard" && !active} liveUiNeedsApp={liveUiNeedsApp} />}
@@ -477,13 +482,14 @@ export function App() {
       {workflowsOpen && <WorkflowsModal api={api} onClose={() => setWorkflowsOpen(false)} />}
       {serverLost && !updateReady && <button type="button" className="update-ready server-lost" onClick={async () => { await purgeClient(); location.reload(); }} title={tr("app.ifNoyausAddressCertificateChanged")}><AppIcon name="refresh" size={14} /><span>{tr("app.serverUnreachablePage")}</span><b>{tr("common.reload")}</b></button>}
       {updateReady && <button type="button" className="update-ready" onClick={applyUpdate} title={tr("app.willApplyOwnWhenTab")}><AppIcon name="refresh" size={14} /><span>{tr("app.newVersionReady")}</span><b>{tr("common.reload")}</b></button>}
-      {!offlineMode && <NotificationToasts api={api} />}
+      {!offlineMode && <NotificationToasts api={api} sessions={orderedSessions} projects={projects} renderProjectIcon={renderProjectIcon} renderAgentIcon={renderAgentIcon} onOpenAgent={openAgentSession} />}
       {!offlineMode && auth && <UpdateAvailabilityWatch admin={isAdmin} profileId={profileId} />}
       {!offlineMode && <ShareHost api={api} sessions={orderedSessions} projects={projects} recent={lastInteractedMap} draftStore={conversationDrafts} renderAgentIcon={renderAgentIcon} onOpenAgent={openAgentSession} />}
       {!offlineMode && <CommandPalette api={api} activeSessionId={activeId} isAdmin={isAdmin} sessions={orderedSessions} projects={projects} renderProjectIcon={renderProjectIcon} onOpenAgent={openAgentSession} onOpenProject={(id) => { setActiveId(null); setSelectedProjectId(id); setView("projects"); }} onView={(next) => { setActiveId(null); if (next === "projects") setSelectedProjectId(null); setView(next); }} onCreate={(kind) => createFrom(kind, view === "projects" ? selectedProjectId : null)} />}
       <a className="skip-link" href="#main-content">{tr("app.skipContent")}</a>
       {TOUCH_MODE && !offlineMode && <TouchSystemBar sessions={orderedSessions} onHome={() => { setActiveId(null); setView("dashboard"); }} onNew={() => setModal(true)} />}
-      {!offlineMode && <Sidebar sessions={orderedSessions} projects={projects} activeId={activeId} view={view} onOpen={openAgentSession} onView={(next) => { setActiveId(null); if (next === "projects") setSelectedProjectId(null); setView(next); setMenu(false); }} onOpenMap={openProjectMap} onNew={() => setModal(true)} onLogout={logout} folded={sidebarFolded && !active && !TOUCH_MODE} onToggleFold={!active && !TOUCH_MODE ? toggleSidebarFold : undefined} open={menu} onClose={() => setMenu(false)} profiles={profiles} profileId={profileId} todoUnread={todoUnread} shareCount={view === "shared" ? Math.max(shareCount, 1) : shareCount} sortMode={agentSortMode} onCycleSort={cycleAgentSort} lastInteractedMap={lastInteractedMap} />}
+      {!offlineMode && <Sidebar sessions={orderedSessions} projects={projects} activeId={activeId} view={view} onOpen={openAgentSession} onView={(next) => { setActiveId(null); if (next === "projects") setSelectedProjectId(null); setView(next); setMenu(false); }} onOpenMap={openProjectMap} onNew={() => setModal(true)} onLogout={logout} folded={sidebarFolded && !TOUCH_MODE} onToggleFold={!TOUCH_MODE ? toggleSidebarFold : undefined} open={menu} onClose={() => setMenu(false)} profiles={profiles} profileId={profileId} todoUnread={todoUnread} shareCount={view === "shared" ? Math.max(shareCount, 1) : shareCount} sortMode={agentSortMode} onCycleSort={cycleAgentSort} lastInteractedMap={lastInteractedMap} />}
+      {sidebarFolded && !TOUCH_MODE && !offlineMode && !menu && <button type="button" className="icon-button ny-sidebar-reopen" onClick={toggleSidebarFold} aria-label={tr("shell.showSidebar")} title={tr("shell.showSidebar")}><AppIcon name="sidebar" size={16} /></button>}
       {menu && !offlineMode && <button className="menu-backdrop" onClick={() => setMenu(false)} aria-label={tr("app.closeMenu")} />}
       <main id="main-content" tabIndex={-1} className="content">
         {offlineMode && (view === "offline-home"
@@ -497,6 +503,8 @@ export function App() {
           </aside>
         )}
         <ViewScrollReset viewKey={`${view}:${activeId || ""}:${selectedProjectId || ""}`} />
+        {!active && !offlineMode && isPluginView(view) && <Header {...pluginViewTitle(view, pluginContributions.plugins)} onMenu={() => setMenu(true)} />}
+        <PluginViews key={profileId} view={!active && isPluginView(view) ? view : null} api={api} onView={setView} />
         <ViewBoundary viewKey={`${view}:${activeId || ""}`}>
           {!active ? (
             <>
@@ -508,7 +516,6 @@ export function App() {
                 onOpenTodoFolder={(id) => { try { localStorage.setItem(profileCacheKey("todo-folder"), id); } catch {} setView("todos"); }}
                 renderFiles={(project) => <ProjectFilesSection project={project} agents={[]} onOpenAgent={openAgentSession} startOpen />} /></React.Suspense></>}
               {view === "notes" && <><Header title={tr("common.notes")} subtitle={tr("app.notebooksSharedNotes")} onMenu={() => setMenu(true)} /><React.Suspense fallback={<LazyViewLoading />}><NotesView api={api} cache={notesCache} sessions={orderedSessions} projects={projects} onOpenSession={openAgentSession} profileId={profileId} /></React.Suspense></>}
-              {isPluginView(view) && <>{!offlineMode && <Header {...pluginViewTitle(view, pluginContributions.plugins)} onMenu={() => setMenu(true)} />}<PluginView view={view} api={api} onView={setView} /></>}
               {view === "todos" && <>{!offlineMode && <Header title={tr("common.tasks")} subtitle={tr("common.markdownFile")} onMenu={() => setMenu(true)} />}<TodosView projects={projects} onView={setView} onProjectsChanged={refresh} onOpenAgent={async (id) => { await refresh(); openAgentSession(id); }} /></>}
               {view === "playbooks" && <><Header title={tr("common.playbooks")} subtitle={tr("app.completeGoalsStepStep")} onMenu={() => setMenu(true)} onCreate={(kind) => createFrom(kind, playbooksProject)} /><React.Suspense fallback={<LazyViewLoading />}><PlaybooksView api={api} projects={projects} initialProjectId={playbooksProject} focus={playbookFocus} /></React.Suspense></>}
               {view === "skills" && <><Header title={tr("common.skills")} subtitle={tr("app.globalEnginesAccountsProjects")} onMenu={() => setMenu(true)} onBack={() => window.dispatchEvent(new Event("noyau:skills-exit"))} backLabel={skillsBackLabel} /><React.Suspense fallback={null}><SkillsManagerView api={api} initialScope={skillsInitialScope} initialSkill={skillsInitialSkill} onExit={leaveSkills} exitLabel={skillsBackLabel} renderScopeIcon={(scope) => {

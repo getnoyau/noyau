@@ -176,7 +176,9 @@ export class TurnHooks {
     payload.actions = [{ action: "reply", title: "Reply" }];
     if (watchingSession(profileId, sessionId)) return 0;
     // Push tags group OS alerts; they must not suppress distinct entries in the in-app feed.
-    await recordNotification(profileId, { kind: "agent", title: payload.title, body: payload.body, url: payload.url }).catch(() => {});
+    // The agent and its state let the in-app toast show the project logo and the right action.
+    const target = { kind: "session", id: sessionId, state: payload.kind || "update" };
+    await recordNotification(profileId, { kind: "agent", title: payload.title, body: payload.body, url: payload.url, target }).catch(() => {});
     return push.send(payload, profileId, activeDevice(profileId));
   }
 

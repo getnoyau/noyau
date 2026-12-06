@@ -134,7 +134,7 @@ export function conversationEvents(entries, { creator = null, since = 0, working
   };
   for (const entry of entries) {
     if (entry.role === "assistant") {
-      if (entry.text.startsWith("You've hit your session limit")) continue;
+      if (/^You(?:'|’)ve hit your (?:[\w-]+ )?limit\b/.test(entry.text)) continue;
       if (entry.final === true) {
         if (notes) flush();
         pending = entry;

@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { memoryBoundCommand } from "./memory-bound.mjs";
 
 // Node's default test patterns, minus packages/plugin-kit/: those are the sources of separate repositories, tested with their own dependencies by test/plugin-kit.test.js.
 const PATTERNS = ["**/*.test.{cjs,mjs,js}", "**/*-test.{cjs,mjs,js}", "**/*_test.{cjs,mjs,js}", "**/test-*.{cjs,mjs,js}", "**/test.{cjs,mjs,js}", "**/test/**/*.{cjs,mjs,js}"];
@@ -13,7 +14,7 @@ const args = process.argv.slice(2);
 const nodeFlags = args.filter((arg) => arg === "--experimental-test-coverage" || arg.startsWith("--test-coverage-"));
 const testArgs = args.filter((arg) => !nodeFlags.includes(arg));
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-test-run-"));
-const command = [process.execPath, ...nodeFlags, "--test", ...(testArgs.length || !fs.globSync ? testArgs : files())];
+const command = memoryBoundCommand([process.execPath, ...nodeFlags, "--test", ...(testArgs.length || !fs.globSync ? testArgs : files())]);
 // Several agents share this machine: full suites wait their turn (flock), or timing tests fail under the combined load.
 const queued = !testArgs.length && process.env.NOYAU_TEST_QUEUE !== "0" && spawnSync("flock", ["--version"]).status === 0;
 const lock = path.join(os.tmpdir(), "noyau-npm-test.lock");

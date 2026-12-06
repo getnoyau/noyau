@@ -9,6 +9,7 @@ import { SwipeRow } from "./swipe-row.jsx";
 import { useLongPress } from "./long-press.js";
 import { MenuSelect } from "../shell/menu-select.jsx";
 import { AppIcon } from "../app-icon.jsx";
+import { Mark } from "../noyau-mark.jsx";
 import { EngineLogo, hasEngineLogo } from "../engine-logo.jsx";
 
 export const THREAD_SORT_KEY = "noyau:fils-tri";
@@ -31,21 +32,22 @@ function ThreadRow({ session, active, now, agentIcon, onOpen, showProject, inter
   const state = sessionState(session);
   const loud = state === "working" || ATTENTION_STATES.includes(state);
   const label = tr(session.agentStatus?.label || STATE_LABEL[state] || "Available");
-  const detail = [loud ? label : null, showProject ? session.project?.name || tr("common.noProject") : null, !loud ? session.description : null].filter(Boolean).join(" · ") || label;
+  // The Noyau agent's own mark already says what it is: no project or engine line under it.
+  const detail = [loud ? label : null, showProject && !session.core ? session.project?.name || tr("common.noProject") : null, !loud ? session.description : null].filter(Boolean).join(" · ") || label;
   const lane = threadLane(session, { interactedAt, workingSection: getThreadSettings().workingSection });
   const settled = lane === "settled";
-  const pinned = !!session.favorite;
+  const pinned = !!session.favorite && !session.core;
   // Mêmes actions que le menu du fil (appui long) : régler ou remettre en cours à gauche, épingler à droite.
   return <SwipeRow className="ny-m-thread-swipe"
-    leading={{ label: pinned ? tr("common.unpin") : tr("common.pin"), icon: "pin", tone: "accent", onAction: () => runThreadAction(session, { type: pinned ? "unpin" : "pin" }) }}
+    leading={session.core ? undefined : { label: pinned ? tr("common.unpin") : tr("common.pin"), icon: "pin", tone: "accent", onAction: () => runThreadAction(session, { type: pinned ? "unpin" : "pin" }) }}
     trailing={pinned && !settled ? undefined : { label: settled ? tr("common.reopenBackInProgress") : tr("common.settle"), icon: settled ? "refresh" : "check", tone: settled ? "info" : "success", dismiss: !settled, onAction: () => runThreadAction(session, { type: settled ? "unsettle" : "settle" }) }}>
-  <button type="button" className={`ny-m-thread ${active ? "active" : ""}`} aria-current={active ? "page" : undefined} data-thread-id={session.id} data-pinned={pinned || undefined} onClick={() => onOpen(session.id)}
+  <button type="button" className={`ny-m-thread ${active ? "active" : ""}${session.core ? " is-core" : ""}`} aria-current={active ? "page" : undefined} data-thread-id={session.id} data-pinned={pinned || undefined} onClick={() => onOpen(session.id)}
     onPointerDown={press.onPointerDown} onPointerMove={press.onPointerMove} onPointerUp={press.onPointerUp} onPointerCancel={press.onPointerCancel} onClickCapture={press.onClickCapture}
     onContextMenu={(event) => press.onContextMenu(event, (native) => openThreadMenu(session, native))}>
-    <span className="ny-m-thread-icon">{agentIcon?.(session)}<i className={`ny-state-dot ${state}`} aria-hidden="true" /></span>
+    <span className="ny-m-thread-icon">{session.core ? <span className="ny-core-mark"><Mark /></span> : agentIcon?.(session)}<i className={`ny-state-dot ${state}`} aria-hidden="true" /></span>
     <span className="ny-m-thread-text">
       <strong>{pinned && <span className="ny-m-pin" role="img" aria-label={tr("common.pinnedSingular")}><AppIcon name="pin" size={13} /></span>}{session.name}</strong>
-      <small className={loud ? `ny-state-text ${state}` : ""}>{session.logoUrl && hasEngineLogo(session.assistant) && <EngineLogo id={session.assistant} size={13} className="ny-m-thread-engine" />}<span>{detail}</span></small>
+      <small className={loud ? `ny-state-text ${state}` : ""}>{session.logoUrl && !session.core && hasEngineLogo(session.assistant) && <EngineLogo id={session.assistant} size={13} className="ny-m-thread-engine" />}<span>{detail}</span></small>
     </span>
     <time className="ny-m-thread-time">{compactRelativeTime(Math.max(threadTime(session), Number(interactedAt) || 0), now, LOCALE, UNITS)}</time>
   </button>
@@ -86,9 +88,9 @@ export function ThreadList({ sessions = [], projects = [], activeId, onOpen, onN
     <div className="ny-m-list">
       {grouped
         ? sections.map((section) => {
-            const name = section.kind === "project" && section.id !== NO_PROJECT ? section.name : tr(section.name);
+            const name = (section.kind === "project" && section.id !== NO_PROJECT) || section.kind === "core" ? section.name : tr(section.name);
             return <div className={`ny-m-group ny-m-group-${section.kind}`} key={section.id} role="group" aria-label={name} data-thread-section={section.id}>
-              <h2>{name}{section.id !== "recent" && <span>{section.sessions.length}</span>}</h2>
+              {section.kind !== "core" && <h2>{name}{section.id !== "recent" && <span>{section.sessions.length}</span>}</h2>}
               {section.sessions.map((session) => <ThreadRow key={session.id} session={session} active={session.id === activeId} now={now} agentIcon={agentIcon} onOpen={onOpen} showProject={section.kind !== "project"} interactedAt={interactions?.[session.id]} />)}
             </div>;
           })

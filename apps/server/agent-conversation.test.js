@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { codexPaneQuotaExhausted, paneEngineError } from "./agent-conversation.js";
+import { codexPaneQuotaExhausted, paneQuotaError, paneEngineError } from "./agent-conversation.js";
 import { antigravityUserText } from "./handover.js";
 
 test("Antigravity hides English and legacy French handover requests", () => {
@@ -30,6 +30,22 @@ test("paneEngineError classifies model catalog, subscription, and auth errors", 
 test("codexPaneQuotaExhausted detects Codex usage limit banner", () => {
   assert.equal(codexPaneQuotaExhausted("You've hit your usage limit. Try again at 5:00 PM."), true);
   assert.equal(codexPaneQuotaExhausted("› You've hit your usage limit. Try again at 5:00 PM."), false);
+});
+
+test("paneQuotaError extracts Antigravity third-party quota message and clears after a new command", () => {
+  const active = [
+    "⚠ Third-party quota reached. Please switch to",
+    "Gemini models or upgrade your subscription to",
+    "increase your limits. Resets in 132h37m50s.",
+    "Error ID: 606ec536-437c-46d0-aafa-234d401a70c5-3",
+    "> ",
+  ].join("\n");
+  assert.equal(
+    paneQuotaError(active),
+    "Third-party quota reached. Please switch to Gemini models or upgrade your subscription to increase your limits. Resets in 132h37m50s.",
+  );
+  assert.equal(paneQuotaError(`${active}\n> /model\n  Model set to Gemini 4 Neon`), null);
+  assert.equal(paneQuotaError("> Third-party quota reached."), null);
 });
 
 test("readAgentConversation reads further back as the client scrolls up, then keeps following the end", async () => {

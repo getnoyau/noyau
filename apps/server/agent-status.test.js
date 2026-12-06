@@ -27,3 +27,26 @@ test("text pasted into Claude's input box does not count as a running turn", () 
   const working = ["✻ Publishing… (12s · esc to interrupt)", "─".repeat(40), "❯ ", "─".repeat(40), "  ⏵⏵ bypass permissions on"].join("\n");
   assert.equal(paneAgentState(working), "working");
 });
+
+test("paneAgentState detects Antigravity third-party quota error and clears after model switch", () => {
+  const limited = [
+    "⚠ Third-party quota reached. Please switch to Gemini models or upgrade your subscription to increase your limits. Resets in 132h37m50s.",
+    "Error ID: 606ec536-437c-46d0-aafa-234d401a70c5-3",
+    "──────",
+    "> ",
+    "──────",
+    "? for shortcuts                     Claude Opus 5.5 · medium",
+  ].join("\n");
+  assert.equal(paneAgentState(limited), "limited");
+  const switched = [
+    "⚠ Third-party quota reached. Please switch to Gemini models or upgrade your subscription to increase your limits. Resets in 132h37m50s.",
+    "Error ID: 606ec536-437c-46d0-aafa-234d401a70c5-3",
+    "> /model",
+    "  Model set to Gemini 4 Neon (Medium)",
+    "──────",
+    "> ",
+    "──────",
+    "? for shortcuts                     Gemini 4 Neon · medium",
+  ].join("\n");
+  assert.equal(paneAgentState(switched), "available");
+});

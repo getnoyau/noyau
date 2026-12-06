@@ -12,7 +12,10 @@ export function conversationQuotaExhausted({ session, messages, activity, quota,
   // but not a limit that appeared after the reading: the account just ran out and the reading is stale.
   const liveAt = Date.parse(quota?.updatedAt || '');
   const readAfterLimit = !paneQuotaExhausted || !Number.isFinite(paneLimitedAt) || liveAt > paneLimitedAt;
-  if (known.length >= 2 && hasHeadroom && readAfterLimit && Number.isFinite(liveAt) && liveAt <= now + 60_000 && now - liveAt < 3 * 60_000) return false;
+  // Antigravity has separate quota pools (e.g. Gemini vs third-party models): general headroom does not clear an active pane limit.
+  if (paneQuotaExhausted && session?.assistant === 'antigravity') return true;
+  const minWindows = (session?.assistant === 'claude' || session?.assistant === 'codex') ? 2 : 1;
+  if (known.length >= minWindows && hasHeadroom && readAfterLimit && Number.isFinite(liveAt) && liveAt <= now + 60_000 && now - liveAt < 5 * 60_000) return false;
   if (paneQuotaExhausted) return true;
   const last = messages.at(-1);
   // Real limit message = short; a reply that merely discusses quotas is not one.

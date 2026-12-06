@@ -1026,6 +1026,7 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 .icon-button { border: 0; background: transparent; color: var(--c-afb7b1); cursor: pointer; font-size: 23px; }
 .menu-button { display: none; margin-right: 12px; }
 .page { max-width: 1380px; margin: 0 auto; padding: 49px 44px 60px; }
+.page.workspace-index-page { max-width: 1240px; }
 .hero-row { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 37px; }
 .hero-title { display: flex; align-items: baseline; column-gap: 20px; row-gap: 10px; flex-wrap: wrap; }.hero-title h1 { margin-bottom: 0; }.weather-inline { display: inline-flex; align-items: center; gap: 9px; min-height: 27px; padding: 0 11px; border: 1px solid var(--c-27302a); border-radius: 6px; background: var(--c-101512); color: var(--c-8e9992); font: 9px/1 "JetBrains Mono", ui-monospace,monospace; }.weather-inline > i { width: 6px; height: 6px; border-radius: 50%; background: var(--c-7d8fa3); }.weather-inline.day > i { background: var(--c-e6c56b); }.weather-inline b { color: var(--c-dce4de); font-size: 12px; }.weather-inline small { color: var(--c-59635d); font-size: 7px; }
 .hardware-inline { display: inline-flex; align-items: center; gap: 7px; min-height: 27px; padding: 0 10px; border: 1px solid var(--c-27302a); border-radius: 6px; background: var(--c-101512); color: var(--c-8e9992); font: 9px/1 "JetBrains Mono", ui-monospace,monospace; }
@@ -1794,7 +1795,7 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
   .budget-head-actions { align-items: flex-end; flex-direction: column; }
 }
 
-.agent-state-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--green); box-shadow: none; }
+.agent-state-dot { display: inline-block; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--green); box-shadow: none; }
 .live-dot.working, .agent-state-dot.working, .agent-info em i.agent-state-dot.working, .terminal-toolbar small i.agent-state-dot.working, .terminal-identity strong i.agent-state-dot.working { background: var(--blue) !important; box-shadow: 0 0 7px rgba(59, 130, 246, 0.7); animation: agent-working 1.4s ease-in-out infinite; }
 .live-dot.available, .agent-state-dot.available, .agent-info em i.agent-state-dot.available, .terminal-toolbar small i.agent-state-dot.available, .terminal-identity strong i.agent-state-dot.available { background: var(--green) !important; box-shadow: 0 0 6px rgba(34, 197, 94, 0.5); }
 .live-dot.waiting, .agent-state-dot.waiting, .agent-info em i.agent-state-dot.waiting, .terminal-toolbar small i.agent-state-dot.waiting, .terminal-identity strong i.agent-state-dot.waiting { background: var(--orange) !important; box-shadow: 0 0 8px rgba(249, 115, 22, 0.7); }
@@ -3291,7 +3292,8 @@ html.native-platform, html.native-platform body { overscroll-behavior-y: none; b
 .quota-metric .quota-board { display: flex; flex-direction: column; gap: 2px; margin-top: 10px; max-height: 196px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-right: 4px; }
 .quota-board-row { display: grid; grid-template-columns: minmax(110px, 168px) minmax(0, 1fr); align-items: center; column-gap: 14px; padding: 7px 8px; border-radius: 6px; }
 .quota-board-row:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
-.quota-board-name { display: flex; align-items: center; gap: 7px; min-width: 0; }
+/* Room for the reset badge: a row with one is as tall as a row without. */
+.quota-board-name { display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 18px; }
 .quota-board-logo { flex: none; }
 .quota-board-name > i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--c-8b9690); }
 .quota-board-codex .quota-board-name > i { background: #7aa2ff; }

@@ -14,6 +14,7 @@ import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import http from "node:http";
 import https from "node:https";
 import net from "node:net";
+import { listenSecure } from "./secure-listeners.js";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -44,7 +45,7 @@ import { WifiDiscovery } from "./wifi-discovery.js";
 import { CredentialMirror } from "./credential-mirror.js";
 import { BrokerKeyStore, CredentialBroker } from "./credential-broker.js";
 import { accessOverrides, instanceAccess, memberAccess, migrateMemberAccess, setMemberAccess, subscriptionShared } from "./member-engine-access.js";
-import { bwrapAvailable, memberCredentials, referencedFiles, sandboxCommand, SCOPE_SCRIPT, scopePrefix, seedCommand, sharedCredentialEngine, sharedCredentialConfigDirectory } from "./sandbox.js";
+import { accountOverlay, bwrapAvailable, memberCredentials, referencedFiles, sandboxCommand, SCOPE_SCRIPT, scopePrefix, seedCommand, sharedCredentialEngine, sharedCredentialConfigDirectory } from "./sandbox.js";
 import { configureProjectExec, projectExecFile } from "./project-exec.js";
 import { migrateTrustedProjects, probeBwrap } from "./project-sandbox.js";
 import { resolveAgentUser } from "./agent-user.js";
@@ -130,6 +131,7 @@ import { staticCacheHeaders } from "./static-cache.js";
 import { compressJson, precompressedStatic } from "./http-compression.js";
 import { BiometricAuthService, biometricSessionRoutes } from "./biometric-auth.js";
 import { PasskeyService, passkeyManageRoutes, passkeySessionRoutes, relyingParty } from "./passkey-auth.js";
+import { OidcAuthService, oidcAdminRoutes, oidcPublicRoutes } from "./oidc-auth.js";
 import { UpdateChecker } from "./update-check.js";
 import { updateRoutes } from "./update-routes.js";
 import { ApiTokenService } from "./api-tokens.js";
@@ -178,7 +180,7 @@ import { sessionClaudeAccountRoutes } from "./routes/session-claude-account.js";
 import { sessionEngineRoutes } from "./routes/session-engine.js";
 import { sessionPreviewRoutes } from "./routes/session-preview.js";
 import { sessionMigrateRoutes } from "./routes/session-migrate.js";
-import { startAgentMemoryGuard } from "./system/agent-memory-guard.js";
+import { neverHibernate, startAgentMemoryGuard } from "./system/agent-memory-guard.js";
 import { FULL_ACCESS_REFUSAL, createWorkspacePolicy, refusal } from "./projects/workspace-policy.js";
 import { createHttpAuthService, httpsOrigin, loopbackRequest, requestAddress, throttled } from "./http/auth-service.js";
 import { createClaudeAccountSwitchService } from "./sessions/claude-account-switch.js";
@@ -230,6 +232,14 @@ import { git as projectGit, snapshotTurn } from "./git-review.js";
 import { GitAccountStore } from "./git-accounts.js";
 import { JiraAccountStore } from "./jira-accounts.js";
 import { jiraRoutes } from "./jira-routes.js";
+import { McpServersStore } from "./mcp-servers-store.js";
+import { McpOAuthManager } from "./mcp-oauth-gateway.js";
+import { mcpServersRoutes } from "./mcp-servers-routes.js";
+import { LinearAccountStore } from "./linear-client.js";
+import { linearRoutes } from "./linear-routes.js";
+import { LinkedEnvironmentsStore } from "./linked-environments.js";
+import { linkedEnvironmentsRoutes } from "./linked-environments-routes.js";
+import { deviceSimulatorsRoutes } from "./device-simulators-routes.js";
 import { gitAccountRoutes, providerContextResolver, providerWatchResolver } from "./git-provider-routes.js";
 import { createGitRemote } from "./git-remote.js";
 import { PrLinks, PrWatcher, watchSnapshot } from "./pr-watch.js";
@@ -240,7 +250,7 @@ import { QuotaLinks, QuotaStatsService } from "./quota-stats-service.js";
 import { UsagePrices } from "./usage-prices.js";
 import { usageRoutes } from "./usage-routes.js";
 import { missionActive } from "./autonomy.js";
-import { permissionModeOf, validPermissionMode } from "../../packages/shared/permission-modes.js";
+import { permissionModeOf, resolvePermissionMode, validPermissionMode } from "../../packages/shared/permission-modes.js";
 import { agentToken } from "./agent-tokens.js";
 import { agentRouteAllowed } from "./agent-route-policy.js";
 import { assertEngineAllowed, engineOf } from "./agent-restrictions.js";
@@ -273,11 +283,14 @@ import { registerEngineAccountRoutes } from "./engine-account-routes.js";
 import { registerMcpOAuthRoutes } from "./mcp-oauth-routes.js";
 import { mcpSignInPending } from "./mcp-oauth.js";
 import { OWN_LAUNCH_HANDLING, SendLedger, TERMINAL_WRITE_TYPES, blockedScreen } from "./submit-confirm.js";
+import { signInBlocking } from "./engine-setup.js";
+import { repairSharedHookPaths } from "./claude-agent-settings.js";
 import { EngineProviders } from "./engine-providers.js";
 import { registerEngineProviderRoutes } from "./engine-provider-routes.js";
 import { EngineEnablement } from "./engine-enablement.js";
 import { OllamaService } from "./ollama.js";
 import { engineAdminRoutes } from "./engine-admin-routes.js";
+import { createPersonalCoreAgents } from "./personal-core-agent.js";
 import { registerThreadRoutes, ThreadSettingsStore, scratchDirectory, scratchOwner } from "./thread-organization.js";
 import { ThreadPinStore } from "./thread-pins.js";
 import { ProjectSetupService } from "./project-setup.js";
@@ -522,6 +535,8 @@ const biometricAuth = new BiometricAuthService({ file: path.join(dataDir, "biome
 await biometricAuth.load();
 const passkeyAuth = new PasskeyService({ file: path.join(dataDir, "passkeys.json"), profiles: profileService, secret: accessToken });
 await passkeyAuth.load();
+const oidcAuth = new OidcAuthService({ dir: path.join(dataDir, "oidc"), profiles: profileService, onCreated: (profile) => ensureProfileRuntime(profile.id) });
+await oidcAuth.load();
 const apiTokens = new ApiTokenService({ file: path.join(dataDir, "api-tokens.json"), profiles: profileService });
 await apiTokens.load();
 const runnerService = new RunnerService({ dataDir });
@@ -557,7 +572,10 @@ async function applyCoreAgent() {
     if (flagged.length) await store.setMany(flagged);
     return;
   }
-  if (all.some(([, session]) => session.core)) return;
+  // Members' personal agents keep their corePersonal mark while the feature is off: turning it back on restores them.
+  const personal = all.filter(([, session]) => session.corePersonal && !session.core).map(([id, session]) => [id, { ...session, core: true, autoRestore: true }]);
+  if (personal.length) await store.setMany(personal);
+  if (all.some(([, session]) => session.core && !session.corePersonal)) return;
   const [coreId, coreSession] = all
     .filter(([, session]) => !session.archived && path.resolve(session.cwd || "/") === root)
     .sort(([, a], [, b]) => String(a.createdAt).localeCompare(String(b.createdAt)))[0] || [];
@@ -569,12 +587,13 @@ const claudeCliVersion = () => engineUpdates.view("claude")?.installed;
 const notifyLimitResets = (name, left) => quotaNotifier.notifyLimitResets({ name, left });
 const claudeQuota = new ClaudeQuotaService({ store: providerState, cliVersion: claudeCliVersion, onLimitResetsGained: (left) => notifyLimitResets("Primary account", left) });
 const claudeAccountQuotas = new ClaudeAccountQuotas({ accounts: claudeAccounts, store: providerState, primaryQuota: claudeQuota, accountInUse: claudeAccountInUse, cliVersion: claudeCliVersion, onLimitResetsGained: notifyLimitResets });
-// Token renewal leaves alone an account an agent runs on, or one a switch is moving to; unknown counts as in use.
+// Token renewal leaves alone an account a non-sandboxed agent runs on, or one a switch is moving to; unknown counts as in use.
+// Sandboxed member agents only read the credential mirror and cannot renew the host file themselves.
 async function claudeAccountInUse(accountId) {
   try {
     if ([...migrations.values()].some((migration) => migration.claudeAccountId === accountId)) return true;
     const live = new Set((await tmux.list()).map((session) => session.id));
-    return Object.entries(store.all()).some(([id, entry]) => entry?.assistant === "claude" && entry.claudeAccountId === accountId && live.has(id));
+    return Object.entries(store.all()).some(([id, entry]) => entry?.assistant === "claude" && entry.claudeAccountId === accountId && live.has(id) && !tmux.sandbox?.applies(entry.profileId));
   } catch {
     return true;
   }
@@ -852,7 +871,32 @@ function agentSandbox() {
     logEvent("warn", "member_sandbox_unavailable", { message: "Member agents are not isolated" });
     return null;
   }
-  const credentialMirror = new CredentialMirror(path.join(dataDir, "credential-mirrors"), { enabled: () => subscriptionShared(authSettingsStore), onExpiring: (engine, expiry, source) => {
+  const credentialMirror = new CredentialMirror(path.join(dataDir, "credential-mirrors"), { enabled: () => subscriptionShared(authSettingsStore), onExpiring: async (engine, expiry, source) => {
+    // Defer past synchronous loadIndex() during TmuxManager/CredentialMirror construction.
+    await Promise.resolve();
+    const resolvedSource = path.resolve(source);
+    const claudeAccount = engine === "claude"
+      ? claudeAccounts.list().find((account) => path.resolve(claudeAccounts.configFor(account.id), ".credentials.json") === resolvedSource) || null
+      : null;
+    if (claudeAccount && !(await claudeAccountInUse(claudeAccount.id))) {
+      try {
+        await claudeAccounts.renewToken(claudeAccount.id);
+        credentialMirror.refresh(resolvedSource);
+        const renewedExpiry = credentialMirror.expiryFor(resolvedSource);
+        if (renewedExpiry != null && renewedExpiry > Date.now() + 10 * 60_000) return;
+      } catch (error) {
+        logEvent("warn", "shared_credential_renew_failed", { engine, accountId: claudeAccount.id, message: String(error?.message || error).split("\n")[0].slice(0, 200) });
+      }
+    }
+    // Only alert the founder when a live sandboxed member agent is actually relying on this shared account.
+    const live = new Set((await tmux.list().catch(() => [])).map((session) => session.id));
+    const activeMemberOnAccount = Object.entries(store.all()).some(([id, entry]) => {
+      if (!live.has(id) || !entry?.profileId || profileService.isAdmin(entry.profileId)) return false;
+      if (memberAccess(authSettingsStore, entry.profileId) !== "subscription") return false;
+      if (entry.assistant !== engine) return false;
+      return !claudeAccount || entry.claudeAccountId === claudeAccount.id;
+    });
+    if (!activeMemberOnAccount) return;
     const name = { claude: "Claude", codex: "Codex", antigravity: "Antigravity" }[engine] || engine;
     return credentialNotify({ kind: "info", title: "Shared account to renew", body: `The shared account ${name} is expiring. Open an agent with this account to renew it.`, tag: `shared-credential-${crypto.createHash("sha256").update(`${source}:${expiry}`).digest("hex").slice(0, 16)}`, url: "/" });
   } });
@@ -945,6 +989,7 @@ function bestClaudeAccount({ exclude = null } = {}) {
   return candidates.sort((a, b) => remaining(b.quota) - remaining(a.quota) || a.id.localeCompare(b.id))[0]?.id || null;
 }
 // Member agent (sandboxed): inherits the shared Claude account when subscription sharing is enabled (default).
+tmux.memberAccountDir = (profileId, accountDir) => accountOverlay(sandboxAccounts(profileId), accountDir);
 tmux.defaultClaudeAccount = async (entry) => (entry?.profileId && tmux.sandbox?.applies(entry.profileId) && memberAccess(authSettingsStore, entry.profileId) !== "subscription" ? null : bestClaudeAccount());
 // A stopped agent's broker capability dies with it.
 tmux.onStopped = (id) => credentialBroker?.revoke({ key: id });
@@ -1048,17 +1093,6 @@ const codexQuota = new CodexQuotaService({
   binary: installedAssistants.codex ? codexBinary : null,
   fallback: () => usage.latestCodexRateWindows(),
 });
-await tmux.applyScrollDefaults();
-const restorePlan = await tmux.initializeRestorePlan();
-// Suspend agents after 30 minutes idle if no autonomous task is running; wake them on the next message.
-tmux.restoreAsleep = (id, entry) => !neverHibernate(entry) && entry.agentState === "available" && Date.now() - Date.parse(entry.agentStateUpdatedAt || 0) > 30 * 60_000
-  && !(entry.autonomy?.enabled && missionActive(entry.autonomy) && !entry.autonomy.paused);
-const restoreResult = await tmux.restorePersisted();
-// Sessions that outlived the server (tmux kept them) still carry the token issued by the previous run.
-void tmux.refreshSessionEnvs().then(({ refreshed, failed }) => { if (refreshed || failed) logEvent("info", "agent_environment_refreshed", { refreshed, failed }); });
-if (restorePlan.migrated || restoreResult.restored.length || restoreResult.failed.length) {
-  logEvent("info", "agents_restored", { restored: restoreResult.restored.length, failed: restoreResult.failed.length, migrated: restorePlan.migrated });
-}
 const localLlm = new LocalLlm({ dataDir });
 void localLlm.reapOrphans().then((count) => { if (count) logEvent("info", "orphan_models_reaped", { count }); });
 void reapTmuxClients({ socketArgs: tmux.socketArgs() }).then((count) => { if (count) logEvent("info", "orphan_terminals_reaped", { count }); });
@@ -1075,6 +1109,8 @@ const todoTriage = new TodoTriage({ localLlm });
 backgroundTasks.define("todo-triage", { label: "Task sorting", baseMs: 60_000, maxMs: 30 * 60_000 }).define("memory-backup", { label: "Memory backup" });
 const textCorrector = new TextCorrector({ localLlm });
 const profileRuntimes = new Map();
+// Assigned once tmux is ready; until then requests simply skip it.
+let ensurePersonalCoreAgent = () => null;
 
 const primaryRuntime = { profileId: primaryProfileId, todoService };
 profileRuntimes.set(primaryProfileId, primaryRuntime);
@@ -1476,6 +1512,43 @@ const {
 } = workspacePolicy;
 
 
+// Before any Claude agent starts: hooks still pointing at a moved install would fail on every prompt.
+await repairSharedHookPaths().then((fixed) => { if (fixed) logEvent("warn", "claude_hook_paths_repaired", { fixed }); }, swallow("claude-hooks.repair"));
+// Restoration calls the tmux launch policy; the workspace policy must already be initialized.
+await tmux.applyScrollDefaults();
+const restorePlan = await tmux.initializeRestorePlan();
+// Suspend agents after 30 minutes idle if no autonomous task is running; wake them on the next message.
+tmux.restoreAsleep = (id, entry) => !neverHibernate(entry) && entry.agentState === "available" && Date.now() - Date.parse(entry.agentStateUpdatedAt || 0) > 30 * 60_000
+  && !(entry.autonomy?.enabled && missionActive(entry.autonomy) && !entry.autonomy.paused);
+const restoreResult = await tmux.restorePersisted();
+// Sessions that outlived the server (tmux kept them) still carry the token issued by the previous run.
+void tmux.refreshSessionEnvs().then(({ refreshed, failed }) => { if (refreshed || failed) logEvent("info", "agent_environment_refreshed", { refreshed, failed }); });
+if (restorePlan.migrated || restoreResult.restored.length || restoreResult.failed.length) {
+  logEvent("info", "agents_restored", { restored: restoreResult.restored.length, failed: restoreResult.failed.length, migrated: restorePlan.migrated });
+}
+if (restoreResult.failed.length) {
+  tmux.retryFailedRestores({ onResult: ({ restored, failed }) => logEvent(failed.length ? "warn" : "info", "agents_restore_retried", { restored: restored.length, failed: failed.length, errors: failed.slice(0, 5).map(({ id, error }) => `${id || "?"}: ${error}`) }) });
+}
+
+// Every member gets a personal "Noyau" agent scoped to their own account, on the subscription chosen for them.
+const personalCoreAgents = createPersonalCoreAgents({
+  dataDir,
+  scripts: path.join(root, "scripts"),
+  store,
+  profiles: () => profileService.list(),
+  isAdmin: (profileId) => profileService.isAdmin(profileId),
+  installed: installedAssistants,
+  enabled: (id) => engineEnabled(id) && !adminDisabledEngines().includes(id),
+  allowed: (profileId, id) => profileService.engineAllowed(profileId, id),
+  permissionMode: (assistant) => resolvePermissionMode({ assistant, fallback: "supervised" }),
+  create: (options) => tmux.create(options),
+  log: logEvent,
+});
+// Route tests count each member's agents exactly: they opt out.
+const personalCoresOn = () => coreAgentEnabled() && process.env.NOYAU_PERSONAL_CORE_AGENTS !== "0";
+ensurePersonalCoreAgent = (profileId) => (personalCoresOn() ? personalCoreAgents.ensureFor(profileId) : null);
+if (personalCoresOn()) void personalCoreAgents.ensureAll();
+
 // Recover switches interrupted by a restart instead of leaving agents stuck on the recap.
 for (const [id, entry] of Object.entries(store.all())) {
   if (entry.migrationState === "summarizing") await store.set(id, { ...entry, migrationState: null, migrationTarget: null });
@@ -1680,8 +1753,9 @@ const openDeviceSession = async (request, profileId, method) => {
 };
 app.use("/api/auth/passkey", passkeySessionRoutes({ service: passkeyAuth, profiles: profileService, secret: signingSecret, throttle: createLoginThrottle(), openSession: openDeviceSession }));
 app.use("/api/auth/biometric", biometricSessionRoutes({ service: biometricAuth, profiles: profileService, secret: signingSecret, throttle: createLoginThrottle(), openSession: openDeviceSession }));
+app.use("/api/auth/oidc", oidcPublicRoutes({ service: oidcAuth, secret: signingSecret, throttle: createLoginThrottle(), openSession: openDeviceSession, secureCookie: (request) => Boolean(request.secure || request.protocol === "https") }));
 
-app.use(authRoutes({ adminAudit, authSettings, authenticated, clearSetupCode: async () => { setupCode = null; await fs.rm(setupCodeFile, { force: true }).catch(() => {}); }, createSessionToken, ensureProfileRuntime, identifierThrottle, identifierThrottleKey, invitations, issueSession, loginAttempts, loginSessions, loginThrottle, primaryProfileId, profileService, rememberKnownDevice, requestAddress, sendAvatar, setupCodeMatches, signOutEverywhere, signingSecret, signupThrottle, throttled, tokenMatches }));
+app.use(authRoutes({ adminAudit, authSettings, authenticated, clearSetupCode: async () => { setupCode = null; await fs.rm(setupCodeFile, { force: true }).catch(() => {}); }, createSessionToken, ensureProfileRuntime, identifierThrottle, identifierThrottleKey, invitations, issueSession, loginAttempts, loginSessions, loginThrottle, oidcStatus: () => oidcAuth.publicStatus(), primaryProfileId, profileService, rememberKnownDevice, requestAddress, sendAvatar, setupCodeMatches, signOutEverywhere, signingSecret, signupThrottle, throttled, tokenMatches }));
 app.use(publicAssetRoutes({ appVersion, backgroundAlerts, buildGrantSecret, clientVersion, clientVersionEntry: () => clientVersionCache.entry, fileAccess, grantedBuild, httpsOrigin, primaryProfileId, profileService, projectFilesService, projectImages, projectLogos, root, store }));
 
 registerExposureProbe(app, { instanceId });
@@ -1723,6 +1797,7 @@ app.use("/api", async (request, response, next) => {
     if (request.profile.pending) return response.status(403).json({ error: "Your account is awaiting an administrator's approval.", code: "profile-pending" });
     if (!request.masterAuthenticated || !requestedId) profileActivity.touch(request.profile.id);
     request.profileRuntime = await ensureProfileRuntime(request.profile.id);
+    void ensurePersonalCoreAgent(request.profile.id);
     if (!plugins.routeAllowed(request.originalUrl.split("?")[0], { admin: isAdminRequest(request) })) return response.status(404).json({ error: "Plugin disabled.", code: "plugin-disabled" });
     next();
   } catch (error) {
@@ -2165,12 +2240,12 @@ app.use(fileSortRoutes({ agentArchiveService, agentCommunication, fileSortServic
 app.use(projectFileRoutes({ adminShareList, agentCommunication, announceShares, buildGrantSecret, dataDir, fileAccess, fileSortService, fileUpload, folderSharing, primaryProfileId, profileService, projectFilesService, projectVisible, projects, requireProject, serveProjectFile, store }));
 app.use(uploadRoutes({ fileUpload, store, tmux, primaryProfileId, profileUploadDir, sessionVisible, sessionWritable, sendStoredFile }));
 
-app.use(notificationRoutes({ push, tmux, projects, sessionVisible, notificationIcon }));
+app.use(notificationRoutes({ push, tmux, projects, sessionVisible, notificationIcon, recordNotification: (profileId, entry) => reminders.notify(profileId, entry, { push: false }) }));
 
 const turnHooks = new TurnHooks({ activeDevice, agentMemory, claudeAccounts, migrations, notificationIcon, primaryProfileId, projectSetup, projects, promptTriage, push, recordNotification: (profileId, entry) => reminders.notify(profileId, entry, { push: false }), sandboxAccounts, schedulePermissionRestart, sessionHandover, store, tmux, watchingSession });
 app.use(hookRoutes({ turnHooks }));
 
-app.use(sessionPromptRoutes({ promptWatcher, sessionOwned, sessionVisible, sessionWritable, store, tmux }));
+app.use(sessionPromptRoutes({ promptWatcher, relaunchAgent, sessionOwned, sessionVisible, sessionWritable, store, switchExpiredClaude: (id) => switchExpiredClaudeAccount(id), tmux }));
 app.use(autonomyRoutes({ autonomousAgents, autonomyEstimator, engineEnabled, installedAssistants, projectVisible, sessionOwned, sessionVisible, store }));
 
 const usagePrices = new UsagePrices({ file: path.join(dataDir, "usage-prices.json") });
@@ -2283,6 +2358,7 @@ app.use("/api/admin/import", toolImportRoutes({
   adminOnly: (req, res, next) => (isAdminRequest(req) ? next() : res.status(403).json({ error: "Only the administrator can access this." })),
   projects, projectInput, gateway, notes, log: console,
 }));
+app.use("/api/admin/oidc", noApiToken, (req, res, next) => (isAdminRequest(req) ? next() : res.status(403).json({ error: "Only the administrator can access this." })), oidcAdminRoutes({ service: oidcAuth, audit: adminAudit }));
 app.use("/api/admin", adminRoutes({
   onGrantsChanged: applyGrantChange,
   sandboxed: () => Boolean(tmux.sandbox),
@@ -2330,6 +2406,7 @@ app.use("/api/admin", adminRoutes({
     await gateway.policy.forgetProfile(id);
     await automations.removeProfile(id);
     await notes.removeProfile(id);
+    await oidcAuth.removeProfileLinks(id);
     for (const key of Object.keys(folderSharing.all())) if (key.startsWith(`todo:${id}/`)) await folderSharing.remove(key);
   },
 }));
@@ -2356,7 +2433,76 @@ function announceSharing({ kind, key, label, ownerId, before, after }) {
 app.use("/api/usage", usageRoutes({ quotaStats, usagePrices, primaryProfileId, isAdmin: (id) => profileService.isAdmin(id) }));
 
 
-const conversationService = new ConversationService({ CONTEXT_TRANSITION_MAX_MS, agentMap, autonomousAgents, dataDir, handover, mcpSignInPending, personalClaude, projectVisible, projects, promptWatcher, providerState, store, subagentReader, tmux, usage });
+// Automatically recovers a stale Claude session whose in-memory OAuth token expired:
+// 1) reloads in-place if the current account's disk token is already fresh,
+// 2) otherwise switches in-place to another connected Claude account with a valid token.
+const expiredClaudeRecoveries = new Map();
+const expiredClaudeRecovering = new Set();
+const EXPIRED_CLAUDE_COOLDOWN_MS = 10 * 60_000;
+async function claudeCredentialsFresh(accountId = null) {
+  const dir = accountId ? claudeAccounts.configFor(accountId) : path.join(os.homedir(), ".claude");
+  if (!dir) return false;
+  const raw = await fs.readFile(path.join(dir, ".credentials.json"), "utf8").catch(() => "");
+  if (!raw) return false;
+  try {
+    const parsed = JSON.parse(raw);
+    const oauth = parsed?.claudeAiOauth || {};
+    const expiresAt = Number(oauth.expiresAt || 0);
+    return Boolean(oauth.refreshToken) || (Number.isFinite(expiresAt) && expiresAt > Date.now() + 60_000);
+  } catch {
+    return false;
+  }
+}
+async function findAlternateFreshClaudeAccount(excludeAccountId = null) {
+  const ordered = [];
+  const preferred = bestClaudeAccount({ exclude: excludeAccountId });
+  if (preferred) ordered.push(preferred);
+  for (const account of claudeAccounts.list()) {
+    if (account.id && account.id !== excludeAccountId && !ordered.includes(account.id)) ordered.push(account.id);
+  }
+  for (const candidateId of ordered) {
+    if (await claudeCredentialsFresh(candidateId)) return candidateId;
+  }
+  return null;
+}
+async function switchExpiredClaudeAccount(id) {
+  const entry = store.get(id);
+  const currentAccountId = entry?.claudeAccountId || null;
+  const targetAccountId = await findAlternateFreshClaudeAccount(currentAccountId);
+  if (!targetAccountId) return { switched: false };
+  await claudeAccountSwitchService.switchClaudeAccountInPlace(id, targetAccountId);
+  return { switched: true, accountId: targetAccountId };
+}
+async function recoverExpiredClaude(id, metadata = {}) {
+  if (personalClaude(metadata) || expiredClaudeRecovering.has(id)) return false;
+  const lastAt = expiredClaudeRecoveries.get(id) || 0;
+  if (Date.now() - lastAt < EXPIRED_CLAUDE_COOLDOWN_MS) return false;
+  expiredClaudeRecovering.add(id);
+  try {
+    const currentAccountId = metadata?.claudeAccountId || null;
+    if (await claudeCredentialsFresh(currentAccountId)) {
+      expiredClaudeRecoveries.set(id, Date.now());
+      console.info(`[claude-auth] auto-relaunching stale session ${id} to reload fresh disk credentials`);
+      await relaunchAgent(id);
+      return true;
+    }
+    const targetAccountId = await findAlternateFreshClaudeAccount(currentAccountId);
+    if (targetAccountId) {
+      expiredClaudeRecoveries.set(id, Date.now());
+      console.info(`[claude-auth] auto-switching expired session ${id} to active Claude account ${targetAccountId}`);
+      await claudeAccountSwitchService.switchClaudeAccountInPlace(id, targetAccountId);
+      return true;
+    }
+    return false;
+  } catch (error) {
+    console.warn(`[claude-auth] auto-recovery failed for ${id}: ${error.message}`);
+    return false;
+  } finally {
+    expiredClaudeRecovering.delete(id);
+  }
+}
+
+const conversationService = new ConversationService({ CONTEXT_TRANSITION_MAX_MS, agentMap, autonomousAgents, dataDir, handover, mcpSignInPending, personalClaude, projectVisible, projects, promptWatcher, providerState, recoverExpiredClaude, store, subagentReader, tmux, usage });
 const buildSessionsResponse = createSessionsView({ adminDisabledEngines, engineUpdates, hostQuotas: (profileId, codexState) => quotaSwitchService.hostQuotas(profileId, codexState), installedAssistants, logoUrl, primaryProfileId, profileService, projects, promptWatcher, providerState, sessionVisible, sessionWritable, store, subagentReader, subscriptions, threadPins, tmux, usage });
 app.use(sessionRoutes({ FULL_ACCESS_REFUSAL, assertDirectoryAllowed, assertProfileLimits, assertSessionOwned, assertSessionWritable, buildSessionsResponse, conversationService, dataDir, engineEntry, heavyReads, installedAssistants, interruptSession, localLlm, logoUrl, profileService, projectImages, projectLogos, projectSetup, projectVisible, projectWritable, projects, refusal, scratchDirectory, sessionHandover, sessionOwned, sessionVisible, store, taskLifecycle, ticketToStart, tmux, usage, workspaceRoot }));
 
@@ -2445,6 +2591,7 @@ async function relaunchAgent(id) {
     runningYolo: Boolean(current.yolo), runningPermissionMode: permissionModeOf(current),
     permissionRestartPending: false,
     permissionRestartError: null,
+    claudeAuthRecoveredAt: current.assistant === "claude" || current.assistant === "claude-design" ? new Date().toISOString() : store.get(id)?.claudeAuthRecoveredAt,
     agentState: "available",
     agentStateUpdatedAt: new Date().toISOString(),
   });
@@ -2458,8 +2605,9 @@ const sendLedger = new SendLedger();
 // CLI stuck on a sign-in or folder-trust screen: typed text would answer it. No capture for engines that never show one.
 async function signInScreen(id) {
   const assistant = store.get(id)?.assistant;
-  if (OWN_LAUNCH_HANDLING.has(assistant)) return false;
-  return blockedScreen(await tmux.captureVisible(id).catch(() => ""), assistant);
+  if (OWN_LAUNCH_HANDLING.has(assistant) && assistant !== "antigravity") return false;
+  const screen = await tmux.captureVisible(id).catch(() => "");
+  return blockedScreen(screen, assistant) || signInBlocking(screen, assistant);
 }
 
 async function textOnScreen(id, text) {
@@ -2594,6 +2742,18 @@ async function cloneProject({ request, account, token, info, branch, name }) {
 }
 app.use("/api/git-accounts", gitAccountRoutes({ accounts: gitAccounts, cloneProject }));
 app.use("/api/jira", jiraRoutes({ accounts: jiraAccounts, projectOf: (id) => projects.get(id), assertOwned: assertProjectOwned, saveBackend: saveTaskBackend, syncProject: syncJiraTasks }));
+const mcpServersStore = new McpServersStore(path.join(dataDir, "mcp-servers.json"));
+await mcpServersStore.load();
+const mcpOAuth = new McpOAuthManager(path.join(dataDir, "mcp-oauth-tokens.json"));
+await mcpOAuth.load();
+app.use("/api/mcp-servers", mcpServersRoutes({ store: mcpServersStore, oauth: mcpOAuth, isPrimary: (req) => req.profile?.id === primaryProfileId }));
+const linearAccounts = new LinearAccountStore(path.join(dataDir, "linear-accounts.json"), signingSecret);
+await linearAccounts.load();
+app.use("/api/linear", linearRoutes({ accounts: linearAccounts }));
+const linkedEnvironments = new LinkedEnvironmentsStore(path.join(dataDir, "linked-environments.json"), signingSecret);
+await linkedEnvironments.load();
+app.use("/api/environments", linkedEnvironmentsRoutes({ store: linkedEnvironments, isPrimary: (req) => req.profile?.id === primaryProfileId, sessionHandover, sessionStore: store, tmux }));
+app.use("/api/devices/simulators", deviceSimulatorsRoutes({ isPrimary: (req) => req.profile?.id === primaryProfileId }));
 
 // Live preview: the project's dev server started in the agent's folder.
 const previews = new PreviewService(devServerGate);
@@ -2691,7 +2851,7 @@ const engineAccountRoutes = registerEngineAccountRoutes(app, {
 });
 
 // On quota exhaustion, prefer accounts on the same engine before switching engines if allowed.
-const quotaSwitchService = createQuotaSwitchService({ adminDisabledEngines, claudeAccountQuotas, claudeAccountSwitching, claudeAccounts, codexAccountRoutes, codexAccounts, engineAccountRoutes, engineProviders, inputGate, installedAssistants, migrations, primaryProfileId, projects, providerState, push, relaunchAgent, sessionHandover, store, subscriptions, tmux });
+const quotaSwitchService = createQuotaSwitchService({ adminDisabledEngines, claudeAccountQuotas, claudeAccountSwitching, claudeAccounts, codexAccountRoutes, codexAccounts, engineAccountRoutes, engineProviders, inputGate, installedAssistants, memberSharesSubscription: (profileId) => memberAccess(authSettingsStore, profileId) === "subscription" && !profileService.get(profileId)?.disabled, migrations, primaryProfileId, projects, providerState, push, relaunchAgent, sessionHandover, store, subscriptions, tmux });
 const { subscriptionItems } = quotaSwitchService;
 quotaSwitchService.start();
 
@@ -2808,8 +2968,7 @@ frontDoor.listen(port, host, () => {
 
 if (secureServer) {
   const securePort = httpsPort;
-  const secureHost = process.env.NOYAU_HTTPS_HOST || host;
-  secureServer.listen(securePort, secureHost, () => console.log(`Noyau HTTPS VPN: https://${secureHost}:${securePort}`));
+  listenSecure(secureServer, securePort, process.env.NOYAU_HTTPS_HOST || host);
 }
 
 promptWatcher.start();

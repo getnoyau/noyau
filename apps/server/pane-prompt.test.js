@@ -102,6 +102,26 @@ test("ignores Claude rate-limit choice menu so auto-switch is not blocked as a q
   assert.equal(agentStatus({ assistant: "claude" }, {}, false, Date.now(), limitScreen).state, "limited");
 });
 
+test("the 5-hour limit wording is a limit, not a question", async () => {
+  const { paneAgentState } = await import("./agent-status.js");
+  const screen = [
+    "❯ ok nice",
+    "● Great, all done then.",
+    "",
+    "❯ pourquoi l'agent noyau est pas par defaut pour tous les utilisateurs ?",
+    "  est. ma copine typiquement a pas l'agent noyau.",
+    "  use la subscription de l'user courant",
+    "  ⎿  You've hit your 5-hour limit · resets 8pm (Europe/Paris)",
+    "What do you want to do?",
+    "❯ 1. Stop and wait for limit to reset",
+    "  2. Switch to usage credits",
+    "Enter to confirm · Esc to cancel",
+  ].join("\n");
+  assert.equal(parsePanePrompt(screen), null);
+  assert.equal(parsePanePrompt(screen.replace(/\nWhat do you want[\s\S]*$/, "\nEsc to cancel")), null);
+  assert.equal(paneAgentState(screen), "limited");
+});
+
 test("reads a Claude dialog whose options carry no numbers (autocompact announcement)", () => {
   const screen = [
     "╭─ Autocompact now defaults to 400k tokens ──────────────╮",
@@ -127,4 +147,25 @@ test("reads a Claude dialog whose options carry no numbers (autocompact announce
 
 test("a typed prompt line with a footer is not a bare-option menu", () => {
   assert.equal(parsePanePrompt(["Some answer text", "", "❯ fix the build", "", "Esc to cancel"].join("\n")), null);
+});
+
+test("reads an Antigravity question with a wrapped option and its key hint", () => {
+  const menu = [
+    "? Which format?",
+    "Question",
+    "─".repeat(40),
+    "Question 1/1: Which format?",
+    "> 1. (Recommended) A 12 s version with five messages, published as an Instagram",
+    "Reel",
+    "  2. Publish the 5 s version now",
+    "  3. Write-in...",
+    "  ↑/↓ Navigate · enter Select · esc Skip",
+  ];
+  const working = parsePanePrompt([...menu, "esc to cancel                                  Claude Opus 5.5 · medium"].join("\n"));
+  assert.equal(working.question, "Which format?");
+  assert.deepEqual(working.options.map((option) => [option.label, option.description, option.selected]), [["(Recommended) A 12 s version with five messages, published as an Instagram Reel", "", true], ["Publish the 5 s version now", "", false], ["Write-in...", "", false]]);
+  assert.deepEqual(answerKeys(working, 2), [{ key: "Down" }, { key: "Enter" }]);
+  assert.equal(parsePanePrompt(menu.join("\n")).options.length, 3);
+  // A line at column 0 that is not followed by the next option still ends the list.
+  assert.equal(parsePanePrompt(["1. one", "> 2. two", "Plain prose afterwards", "more prose", "", "esc to cancel"].join("\n")), null);
 });

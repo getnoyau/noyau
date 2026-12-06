@@ -67,14 +67,16 @@ export class SessionHandover {
   }
 
   // replace: the new session takes the old one's id and displayed history; otherwise both stay, linked.
-  async spawn({ sessionId, session, metadata, target, prompt, replace = false, claudeAccountId = undefined, preSpawn = null }) {
+  async spawn({ sessionId, session, metadata, target, prompt, replace = false, claudeAccountId = undefined, model = null, effort = null, preSpawn = null }) {
     const conversationHistory = replace ? await this.capturedHistory(sessionId, metadata) : [];
     const goal = await this.goal(metadata);
     const switchesAccount = claudeAccountId !== undefined;
     const created = await this.tmux.create({
       name: replace ? metadata.name || session.name : `${metadata.name || session.name} · ${assistantLabel(target)}`,
       assistant: target,
-      ...(switchesAccount ? { claudeAccountId, model: session.assistant === target ? metadata.model || null : null, newClaudeSessionId: crypto.randomUUID() } : {}),
+      ...(model ? { model } : {}),
+      ...(effort ? { engineEffort: { engine: target, level: effort } } : model ? { engineEffort: null } : {}),
+      ...(switchesAccount ? { claudeAccountId, model: model || (session.assistant === target ? metadata.model || null : null), newClaudeSessionId: crypto.randomUUID() } : {}),
       cwd: session.cwd,
       replaceId: replace ? sessionId : null,
       migratedFrom: replace ? metadata.migratedFrom : sessionId,

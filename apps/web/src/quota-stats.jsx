@@ -6,7 +6,8 @@ import { Modal } from "./ui/modal.jsx";
 import "./quota-stats.css";
 
 const PROVIDER_TABS = [["claude", "Claude"], ["codex", "Codex"], ["antigravity", "Antigravity"]];
-const PRESETS = [["24h", "24 h"], ["7d", "7 j"], ["30d", "30 j"]];
+const DAY_UNIT = LOCALE.startsWith("fr") ? "j" : LOCALE.startsWith("de") ? "T" : "d";
+const PRESETS = [["24h", "24 h"], ["7d", `7 ${DAY_UNIT}`], ["30d", `30 ${DAY_UNIT}`]];
 const POLL_PENDING_MS = 5000;
 
 const compact = new Intl.NumberFormat(LOCALE, { notation: "compact", maximumFractionDigits: 1 });

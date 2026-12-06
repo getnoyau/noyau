@@ -46,3 +46,11 @@ test('a quota reading taken before the limit appeared does not claim the quota i
   assert.equal(exhausted({ session: codex, messages:[], quota, paneQuotaExhausted:true, paneLimitedAt: Date.parse('2026-12-04T10:00:00Z'), now }), true);
   assert.equal(exhausted({ session: codex, messages:[], quota:{ ...quota, updatedAt:'2026-12-04T10:00:05Z' }, paneQuotaExhausted:true, paneLimitedAt: Date.parse('2026-12-04T10:00:00Z'), now }), false);
 });
+
+test('Antigravity single-window fresh quota reading clears stale limited status after reset', () => {
+  const now = Date.parse('2026-12-04T17:20:00Z');
+  const agy = { id: 'a', assistant: 'antigravity', agentStatus: { state: 'limited' } };
+  const fresh = { windows: [{ remainingPercent: 100 }], updatedAt: '2026-12-04T17:18:00Z' };
+  assert.equal(exhausted({ session: agy, messages: [{ direction: 'in', text: 'Continue', at: '2026-12-04T17:05:00Z' }], quota: fresh, now }), false);
+  assert.equal(exhausted({ session: agy, messages: [], quota: { windows: [{ remainingPercent: 0 }], updatedAt: '2026-12-04T17:18:00Z' }, now }), true);
+});

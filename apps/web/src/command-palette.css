@@ -5,6 +5,10 @@
 .palette-input input { flex: 1; background: none; border: 0; outline: none; color: var(--text); font: inherit; font-size: 16px; margin: 0 !important; padding: 0 !important; height: auto !important; min-height: 26px; box-shadow: none !important; }
 .palette-input kbd, .palette-foot { color: var(--muted); font-size: 11px; }
 .palette-input kbd { border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; }
+.palette-recent { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 7px 14px; border-bottom: 1px solid var(--line); }
+.palette-recent-chip { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--ny-surface-raised, transparent); color: var(--ny-text-muted, var(--muted)); font: inherit; font-size: 12px; cursor: pointer; }
+.palette-recent-chip:hover { border-color: var(--ny-accent, var(--green)); color: var(--text); }
+.palette-recent-clear { margin-left: auto; border: 0; background: none; color: var(--muted); font: inherit; font-size: 11px; cursor: pointer; text-decoration: underline; padding: 2px 4px; }
 .palette-list { overflow-y: auto; padding: 6px; flex: 1; }
 .palette-list h3 { margin: 8px 8px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
 .palette-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%; text-align: left; background: none; border: 0; border-radius: 8px; padding: 8px 10px; color: var(--text); cursor: pointer; font: inherit; }

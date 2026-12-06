@@ -4,22 +4,17 @@
 // Unset DISPLAY when no X server is reachable, or WebGL fails. node scripts/store-marketing/video.mjs <lang> [maxSeconds]
 import fs from "node:fs"; import http from "node:http"; import path from "node:path"; import { execFileSync } from "node:child_process";
 import { chromium } from "playwright";
-import { COPY } from "./copy.mjs";
+import { COPY, TAGLINES, UNLOCK } from "./copy.mjs";
 const ROOT = new URL("../../", import.meta.url).pathname.replace(/\/$/, ""), OUT = process.env.STORE_OUT, FFMPEG = process.env.FFMPEG || "ffmpeg";
 if (!OUT) throw new Error("STORE_OUT is required");
 const lang = process.argv[2] || "fr", LIMIT = Number(process.argv[3] || 99);
 const FPS = 30, APP = process.env.APP || "http://localhost:5361", PORT = 5381 + ["fr", "en", "es", "de"].indexOf(lang);
 const OUTRO = 26.4, END = 29.6;
-const TAG = {
-  fr: ["Vos agents IA, dans votre poche.", "Toute votre équipe d'agents IA, au même endroit."],
-  en: ["Your AI agents, in your pocket.", "Your whole team of AI agents, in one place."],
-  es: ["Tus agentes de IA, en tu bolsillo.", "Todo tu equipo de agentes de IA, en un solo lugar."],
-  de: ["Deine KI-Agenten in der Hosentasche.", "Dein ganzes Team aus KI-Agenten an einem Ort."],
-}[lang];
+const TAG = TAGLINES[lang];
 const REPLY = { fr: "Parfait, ouvre la PR et préviens-moi.", en: "Great, open the PR and ping me.", es: "Perfecto, abre la PR y avísame.", de: "Super, öffne den PR und sag mir Bescheid." }[lang];
-const screens = ["1-accueil", "2-fil", "3-projets", "4-taches", "5-connexion"];
+const screens = ["1-accueil", "2-fil", "3-projets", "4-taches", "5-faceid"];
 const bounds = [3.0, 8.0, 13.6, 17.6, 22.4, OUTRO];
-const segs = screens.map((s, i) => ({ start: bounds[i], end: bounds[i + 1], caption: COPY[s][lang][0], top: s === "2-fil" ? 168 : 0 }));
+const segs = screens.map((s, i) => ({ start: bounds[i], end: bounds[i + 1], caption: s === "5-faceid" ? UNLOCK[lang] : COPY[s][lang][0], top: s === "2-fil" ? 168 : 0 }));
 
 const MIME = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".woff2": "font/woff2", ".jpg": "image/jpeg", ".png": "image/png" };
 const server = http.createServer((q, r) => { const u = decodeURIComponent(q.url.split("?")[0]), f = u.startsWith("/work/") ? path.join(OUT, u.slice(5)) : path.join(ROOT, u); if (!(f.startsWith(ROOT) || f.startsWith(OUT)) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { "content-type": MIME[path.extname(f)] || "application/octet-stream" }); fs.createReadStream(f).pipe(r); }).listen(PORT, "127.0.0.1");
@@ -36,6 +31,19 @@ const ctxOpts = { viewport: { width: 443, height: 960 }, deviceScaleFactor: 2, i
 const native = () => {
   window.CapacitorCustomPlatform = { name: "ios", plugins: {} };
   window.Capacitor = { PluginHeaders: [{ name: "NoyauPairing", methods: [{ name: "browse", rtype: "promise" }] }], nativePromise: async () => ({ servers: [{ id: "a1b2c3d4e5f6", name: "MacBook Pro", host: "192.168.1.8", port: 4243 }] }) };
+};
+// Scene 5: paired phone with Face ID on; the vault answers when the frame loop calls window.__faceIdApprove().
+const SERVER = "https://192.168.1.8:4243";
+const locked = ([server, lang]) => {
+  window.CapacitorCustomPlatform = { name: "ios", plugins: {} };
+  let approve; const approved = new Promise((resolve) => { approve = resolve; }); window.__faceIdApprove = () => approve();
+  const credential = { id: "demo-iphone", profileId: "demo", server, token: "demo", expiresAt: Date.now() + 864e5 };
+  const answers = { status: async () => ({ available: true, kind: "faceid" }), unlock: async () => { await approved; return { value: JSON.stringify(credential) }; }, clear: async () => ({}) };
+  window.Capacitor = { PluginHeaders: [{ name: "BiometricVault", methods: Object.keys(answers).map((name) => ({ name, rtype: "promise" })) }], nativePromise: async (plugin, method) => answers[method]?.() ?? {} };
+  if (sessionStorage.getItem("seeded")) return; sessionStorage.setItem("seeded", "1");
+  localStorage.clear(); localStorage.setItem("noyau:demo", "1"); localStorage.setItem("noyau:lang", lang); localStorage.setItem("noyau:native-server", server); localStorage.setItem("noyau:profile", "demo");
+  const { token, ...record } = credential;
+  localStorage.setItem(`CapacitorStorage.noyau:biometric:${server}|demo`, JSON.stringify({ ...record, label: "Face ID · ios", kind: "faceid" }));
 };
 const ctx = await browser.newContext(ctxOpts); await ctx.addInitScript(native);
 let app = await ctx.newPage();
@@ -72,9 +80,9 @@ const enter = {
     tap(await center(state.tab), 19.9);
   },
   async 4() {
-    const fresh = await browser.newContext(ctxOpts); await fresh.addInitScript(native); app = await fresh.newPage(); await app.goto(`${APP}/`);
-    await app.locator(".native-welcome__connect").waitFor(); await still();
-    tap(await center(app.getByText("MacBook Pro")), 24.6);
+    const fresh = await browser.newContext(ctxOpts); await fresh.addInitScript(locked, [SERVER, lang]); app = await fresh.newPage(); await app.goto(`${APP}/`);
+    await app.locator(".biometric-unlock").waitFor(); await still();
+    await app.addStyleTag({ content: ".biometric-orbit-arcs{transform:rotate(var(--spin,0deg))}" });
   },
 };
 const update = {
@@ -82,7 +90,12 @@ const update = {
   async 1(t) { const k = Math.max(0, Math.min(REPLY.length, Math.floor((t - 9.0) / 3.0 * REPLY.length))); if (k === state.typed) return false; state.typed = k; await state.box.fill(REPLY.slice(0, k)); return true; },
   async 2(t) { const y = Math.round(Math.min(state.max, 160) * ease((t - 14.6) / 2.0)); if (y === state.y) return false; state.y = y; await scrollTo(y); return true; },
   async 3(t) { if (t < 20.1 || state.clicked) return false; state.clicked = true; await state.tab.click().catch(() => {}); await still(); return true; },
-  async 4() { return false; },
+  // Face ID scans for 1.6 s (orbit spun per frame so the speed does not depend on render time), then the app opens.
+  async 4(t) {
+    if (state.open) return false;
+    if (t < 24.0) { await app.evaluate((deg) => document.querySelector(".biometric-orbit-arcs")?.style.setProperty("--spin", `${deg}deg`), Math.round((t - 22.4) * 330)); return true; }
+    state.open = true; await app.evaluate(() => window.__faceIdApprove()); await app.locator(".biometric-lock").waitFor({ state: "detached" }); await app.locator(".content").waitFor(); await still(); return true;
+  },
 };
 
 const frames = Math.round(Math.min(END, LIMIT) * FPS); let seg = -1;

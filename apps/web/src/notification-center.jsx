@@ -188,7 +188,7 @@ export function NotificationBell({ api }) {
             {phone && <button type="button" className="nyc-icon" aria-label={tr("common.close")} onClick={() => close(true)}><AppIcon name="close" size={15}/></button>}
           </header>
           <PushInvite compact={phone}/>
-          {tab === "feed" ? <div className="nyc-list" role="list">
+          {tab === "feed" ? <><div className="nyc-list" role="list">
             {!feed.loaded ? <p className="nyc-empty">{tr("common.loading")}</p> : data.items.length === 0 ? <div className="nyc-empty"><AppIcon name="bell" size={22}/><p>{tr("notification.nothingNew")}</p><small>{tr("notification.remindersNotesTasksShowUp")}</small></div>
               : data.items.map((item) => (
                 <SwipeRow key={item.id} role="listitem" className="nyc-swipe"
@@ -208,8 +208,9 @@ export function NotificationBell({ api }) {
                 </div>
                 </SwipeRow>
               ))}
-            {feed.loaded && data.items.some((item) => item.readAt) && <button type="button" className="nyc-link nyc-clear" onClick={() => dismiss(api, null)}>{tr("notification.clearReadNotifications")}</button>}
-          </div> : <div className="nyc-list" role="list">
+          </div>
+          {/* Outside the scroll area: reachable without scrolling past every notification. */}
+          {feed.loaded && data.items.some((item) => item.readAt) && <footer className="nyc-foot"><button type="button" className="nyc-link nyc-clear" onClick={() => dismiss(api, null)}>{tr("notification.clearReadNotifications")}</button></footer>}</> : <div className="nyc-list" role="list">
             {upcoming === null ? <p className="nyc-empty">{tr("common.loading")}</p> : upcoming.length === 0 ? <div className="nyc-empty"><AppIcon name="clock" size={22}/><p>{tr("notification.noRemindersScheduled")}</p><small>{tr("notification.addOneNoteBell")}</small></div>
               : upcoming.map((item) => (
                 <div key={item.id} role="listitem" className="nyc-item">
@@ -229,7 +230,66 @@ export function NotificationBell({ api }) {
 
 // ----- Toast in-app : seulement quand le push système n'arrive pas sur cet appareil -----
 
-export function NotificationToasts({ api }) {
+const TOAST_MS = { waiting: 16_000, default: 9_000 };
+const sessionOf = (item) => {
+  if (item.target?.kind === "session") return item.target.id;
+  try { return new URL(item.url || "", location.origin).searchParams.get("session"); } catch { return null; }
+};
+// Ton du toast : l'agent qui attend passe devant, le reste reprend la couleur de son état.
+export function toastTone(item) {
+  if (item.kind === "agent") return item.target?.state === "waiting" ? "waiting" : item.target?.state === "done" ? "done" : "agent";
+  if (item.kind === "reminder") return "reminder";
+  if (item.kind === "share") return "share";
+  return "info";
+}
+
+function Toast({ item, session, project, renderProjectIcon, renderAgentIcon, onOpenAgent, onDrop, api }) {
+  const tone = toastTone(item);
+  const open = (reply) => {
+    onDrop(item.id);
+    markRead(api, [item.id]);
+    if (session && onOpenAgent) {
+      onOpenAgent(session.id);
+      if (reply) setTimeout(() => document.querySelector('form[data-tour="composer"] textarea')?.focus(), 450);
+    } else openNotificationTarget(item.url);
+  };
+  const state = tone === "waiting" ? tr("native.waiting") : tone === "done" ? tr("native.doneFinished") : tone === "reminder" ? tr("notification.reminder") : null;
+  const title = session?.name || item.title;
+  // Le texte générique des alertes d'agent répète le nom et l'état : il ne reste utile que sans agent connu.
+  const body = session && item.kind === "agent" ? "" : item.body;
+  const visual = session ? renderAgentIcon?.(session) : null;
+  // Agent named after its project: the eyebrow would only repeat the title.
+  const projectName = project && project.name !== title ? project.name : null;
+  // Nothing beyond name and state: the action sits beside them, two lines instead of three.
+  const compact = !body;
+  return (
+    <div className={`nyc-toast tone-${tone}${compact ? " is-compact" : ""}`} role={tone === "waiting" ? "alert" : "status"}>
+      <span className="nyc-toast-visual" aria-hidden="true">
+        {project && renderProjectIcon ? renderProjectIcon(project) : visual || <span className={`nyc-kind nyc-kind-${item.kind}`}><AppIcon name={iconFor(item)} size={16}/></span>}
+        {(project || visual) && <i className="nyc-toast-dot" />}
+      </span>
+      <span className="nyc-toast-main">
+        <span className="nyc-toast-eyebrow">
+          {projectName && <span className="nyc-toast-project">{projectName}</span>}
+          {state && <span className="nyc-toast-state">{state}</span>}
+        </span>
+        <b className="nyc-toast-title">{title}</b>
+        {body && <small className="nyc-toast-body">{body}</small>}
+        {(session || item.url) && (
+          <span className="nyc-toast-actions">
+            {tone === "waiting"
+              ? <button type="button" className="nyc-toast-primary" onClick={() => open(true)}><AppIcon name="chat" size={13}/>{tr("common.reply")}</button>
+              : <button type="button" className="nyc-toast-primary" onClick={() => open(false)}>{tr("common.open")}</button>}
+          </span>
+        )}
+      </span>
+      <button type="button" className="nyc-toast-close" aria-label={tr("common.close")} onClick={() => onDrop(item.id)}><AppIcon name="close" size={14}/></button>
+      <i className="nyc-toast-timer" style={{ animationDuration: `${TOAST_MS[tone] || TOAST_MS.default}ms` }} onAnimationEnd={() => onDrop(item.id)} aria-hidden="true" />
+    </div>
+  );
+}
+
+export function NotificationToasts({ api, sessions = [], projects = [], renderProjectIcon, renderAgentIcon, onOpenAgent }) {
   const data = useFeed(api);
   const { permission } = usePushState();
   const seen = useRef(null);
@@ -243,23 +303,16 @@ export function NotificationToasts({ api }) {
     if (!fresh.length || permission === "active") return;
     setToasts((list) => [...fresh.slice(0, 3), ...list].slice(0, 3));
   }, [data, permission]);
-  useEffect(() => {
-    if (!toasts.length) return undefined;
-    const timer = setTimeout(() => setToasts((list) => list.slice(0, -1)), 8000);
-    return () => clearTimeout(timer);
-  }, [toasts]);
+  const drop = useCallback((id) => setToasts((list) => list.filter((item) => item.id !== id)), []);
   if (!toasts.length) return null;
-  const drop = (id) => setToasts((list) => list.filter((item) => item.id !== id));
   return (
     <div className="nyc-toasts" role="region" aria-label={tr("common.notifications")} aria-live="polite">
-      {toasts.map((item) => (
-        <div key={item.id} className="nyc-toast">
-          <span className={`nyc-kind nyc-kind-${item.kind}`}><AppIcon name={iconFor(item)} size={14}/></span>
-          <span className="nyc-item-text"><b>{item.title}</b>{item.body && <small>{item.body}</small>}</span>
-          {item.url && <button type="button" className="nyc-btn" onClick={() => { drop(item.id); markRead(api, [item.id]); openNotificationTarget(item.url); }}>{tr("common.open")}</button>}
-          <button type="button" className="nyc-icon" aria-label={tr("common.close")} onClick={() => drop(item.id)}><AppIcon name="close" size={14}/></button>
-        </div>
-      ))}
+      {toasts.map((item) => {
+        const id = sessionOf(item);
+        const session = id ? sessions.find((entry) => entry.id === id) || null : null;
+        const project = session?.projectId ? projects.find((entry) => entry.id === session.projectId) || null : null;
+        return <Toast key={item.id} item={item} session={session} project={project} renderProjectIcon={renderProjectIcon} renderAgentIcon={renderAgentIcon} onOpenAgent={onOpenAgent} onDrop={drop} api={api} />;
+      })}
     </div>
   );
 }

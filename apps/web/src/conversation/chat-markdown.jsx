@@ -12,8 +12,18 @@ import { remarkTodoRefs, todoRefFromHref } from "../todo-refs.js";
 import { useMath } from "../use-math.js";
 import { useStreamFade } from "../use-stream-fade.js";
 
+// Allow http(s), mailto, tel, relative links, and file:/// workspace links (still blocking javascript: and data:).
+function chatUrlTransform(url) {
+  const value = String(url || "").trim();
+  if (!value) return "";
+  if (/^(https?:|mailto:|tel:|file:\/\/\/)/i.test(value) || value.startsWith("/") || value.startsWith("#") || !/^[a-z][a-z0-9+.-]*:/i.test(value)) {
+    return value;
+  }
+  return "";
+}
+
 // Re-parsing Markdown on every keystroke or poll stalls long conversations.
-export const ChatMarkdown = React.memo(function ChatMarkdown({ text, projectFiles, onPreview, todoRefs, onOpenTodo }) {
+export const ChatMarkdown = React.memo(function ChatMarkdown({ text, sessionId = "", projectFiles, onPreview, todoRefs, onOpenTodo }) {
   const components = useMemo(() => ({
     pre: CopyBlock,
     blockquote: MarkdownBlockquote,
@@ -50,13 +60,34 @@ export const ChatMarkdown = React.memo(function ChatMarkdown({ text, projectFile
           </a>
         );
       }
+      if (/^file:\/\//i.test(href) && onPreview && sessionId) {
+        let rawPath = href.replace(/^file:\/\//i, "").split(/[?#]/)[0];
+        try { rawPath = decodeURIComponent(rawPath); } catch {}
+        const baseName = rawPath.split("/").filter(Boolean).pop() || label || "file";
+        const previewFile = {
+          name: baseName,
+          src: `/api/sessions/${encodeURIComponent(sessionId)}/workspace-file?path=${encodeURIComponent(rawPath)}`,
+        };
+        return (
+          <a
+            {...props}
+            href="#"
+            className="agent-chat-inline-file-link"
+            onClick={(event) => { event.preventDefault(); onPreview(previewFile); }}
+            title={tr("conversation.directPreview2", baseName)}
+          >
+            <AppIcon name="file" size={12} />
+            {props.children}
+          </a>
+        );
+      }
       return <a {...props} target="_blank" rel="noopener noreferrer" />;
     },
-  }), [projectFiles, onPreview, onOpenTodo]);
+  }), [sessionId, projectFiles, onPreview, onOpenTodo]);
 
   const math = useMath(text);
   const remarkPlugins = useMemo(() => [remarkGfm, ...math.remark, [remarkTodoRefs, { known: todoRefs }]], [math.remark, todoRefs]);
-  return <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={math.rehype} skipHtml components={components}>{math.text}</ReactMarkdown>;
+  return <ReactMarkdown urlTransform={chatUrlTransform} remarkPlugins={remarkPlugins} rehypePlugins={math.rehype} skipHtml components={components}>{math.text}</ReactMarkdown>;
 });
 
 export function ReplyMarkdown({ streaming, children }) {

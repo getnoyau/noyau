@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { claudeSignInKeys, engineSetupPending } from "../engine-setup.js";
+import { antigravitySignInKeys, claudeSignInKeys, engineSetupPending } from "../engine-setup.js";
 import { answerKeys, parsePanePrompt } from "../pane-prompt.js";
 import { validSessionId } from "../tmux.js";
 import { createRouter } from "./router.js";
@@ -18,7 +18,7 @@ function sameChoices(candidate, labels) {
 }
 
 // Answers typed into an agent's terminal from the interface: menu choices, Claude sign-in, dismissing a wait.
-export function sessionPromptRoutes({ promptWatcher, sessionOwned, sessionVisible, sessionWritable, store, tmux }) {
+export function sessionPromptRoutes({ promptWatcher, relaunchAgent = null, sessionOwned, sessionVisible, sessionWritable, store, switchExpiredClaude = null, tmux }) {
   const router = createRouter();
   // Refuses unless the caller may drive the agent; returns true when the response was sent.
   const refuseUnlessWritable = (request, response) => {
@@ -57,7 +57,22 @@ export function sessionPromptRoutes({ promptWatcher, sessionOwned, sessionVisibl
       if (!validSessionId(id) || !sessionOwned(request.profile.id, id)) return response.status(404).json({ error: NOT_FOUND });
       tmux.invalidateReads(["capture-pane", "-t", id]);
       const setup = engineSetupPending(await tmux.captureVisible(id), store.get(id)?.assistant);
-      const keys = claudeSignInKeys(setup, request.body?.action, request.body?.code);
+      if (setup?.engine === "claude" && setup.step === "expired" && request.body?.action === "switch" && typeof switchExpiredClaude === "function") {
+        const result = await switchExpiredClaude(id);
+        if (!result?.switched) return response.status(409).json({ error: "No other active Claude account is available. Relaunch or sign in again." });
+        return response.json({ ok: true, ...result });
+      }
+      if (setup?.engine === "claude" && setup.step === "expired" && request.body?.action === "relaunch" && typeof relaunchAgent === "function") {
+        await relaunchAgent(id);
+        return response.json({ ok: true, relaunched: true });
+      }
+      const keys = claudeSignInKeys(setup, request.body?.action, request.body?.code) || antigravitySignInKeys(setup, request.body?.action, request.body?.code);
+      if (!keys && setup?.engine === "antigravity") {
+        const badCode = setup.step === "code" && request.body?.action === "code";
+        return response.status(409).json({ error: badCode
+          ? "Invalid sign-in code. Paste the code Google shows, or the full address of the page you land on."
+          : "The Antigravity sign-in step changed in the terminal. Check it and try again." });
+      }
       if (!keys) {
         const badCode = setup?.engine === "claude" && request.body?.action === "code";
         const error = badCode

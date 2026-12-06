@@ -147,11 +147,17 @@ export class TmuxController {
 
   // Switches an agent's account without losing its thread: the conversation follows into the target account's folder.
   async moveClaudeAccount(id, entry, accountId) {
-    const root = accountId ? this.claudeConfigForAccount(accountId) : path.join(os.homedir(), ".claude");
+    const root = this.claudeRootFor(entry.profileId, accountId);
     const transcriptPath = await copyClaudeTranscript(entry.transcriptPath, root).catch(() => null) || entry.transcriptPath || null;
     const next = { ...entry, claudeAccountId: accountId || null, transcriptPath };
     if (id && this.store.get?.(id)) await this.store.set(id, { ...this.store.get(id), claudeAccountId: accountId || null, transcriptPath });
     return next;
+  }
+
+  // Where the agent's Claude really writes: a sandboxed member writes into its private copy of the account (memberAccountDir).
+  claudeRootFor(profileId, accountId) {
+    const root = accountId ? this.claudeConfigForAccount(accountId) : path.join(os.homedir(), ".claude");
+    return accountId && profileId && this.memberAccountDir && this.sandbox?.applies(profileId) ? this.memberAccountDir(profileId, root) : root;
   }
 
   // Files the agent reads (settings, launch scripts). Isolated, it reads them through an ACL entry that group bits cap.
@@ -536,6 +542,7 @@ export class TmuxController {
           profileId: stored?.profileId || null,
           shared: Boolean(stored?.shared),
           core: Boolean(stored?.core),
+          corePersonal: Boolean(stored?.corePersonal),
           favorite: Boolean(stored?.favorite),
           threadRank: stored?.threadRank ?? null,
           settledAt: stored?.settledAt || null,
@@ -598,6 +605,20 @@ export class TmuxController {
     return { restored, failed };
   }
 
+  // A failed boot restore (tmux or a mount not ready yet, a startup bug fixed by the next deploy) is retried:
+  // after a crash, an agent must never stay missing just because its first relaunch failed.
+  retryFailedRestores({ delays = [60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000], onResult = () => {} } = {}) {
+    const [delay, ...later] = delays;
+    if (delay === undefined) return null;
+    const timer = setTimeout(async () => {
+      const result = await this.restorePersisted().catch((error) => ({ restored: [], failed: [{ error: error.message }] }));
+      onResult(result);
+      if (result.failed.length) this.retryFailedRestores({ delays: later, onResult });
+    }, delay);
+    timer.unref?.();
+    return timer;
+  }
+
   // Relaunches an agent missing from tmux on its conversation, autonomy level included.
   async restoreOne(id, entry = this.store.get(id)) {
     try {
@@ -635,7 +656,10 @@ export class TmuxController {
         args.push(...memory.args);
         if (entry.yolo) args.push("--dangerously-skip-permissions");
         else args.push(...permissionArgs(entry.assistant, permissionModeOf(entry)));
-        if (entry.agentSessionId) args.push("--resume", String(entry.agentSessionId));
+        // A thread file gone from where Claude reads it ends the CLI at once ("No conversation found"): start afresh instead.
+        const resumable = entry.agentSessionId && (!entry.transcriptPath || await fs.stat(entry.transcriptPath).then(() => true, () => false));
+        if (entry.agentSessionId && !resumable) console.warn(`[agents] ${id}: thread ${entry.agentSessionId} not found, restarted without it`);
+        if (resumable) args.push("--resume", String(entry.agentSessionId));
         else if (entry.assistant === "claude-design") args.push(CLAUDE_DESIGN_PROMPT);
         else if (!this.memory) args.push("--continue");
       } else if (entry.assistant === "antigravity") {
@@ -663,7 +687,7 @@ export class TmuxController {
     }
   }
 
-  async create({ customCommand = null, name, description = null, assistant, model = null, cwd, prompt, migratedFrom, yolo = false, permissionMode = null, codexAccountId = undefined, projectLogo = null, projectId = null, profileId = null, shared = false, favorite = false, threadId = null, agentSessionId = null, transcriptPath = null, replaceId = null, agentId = null, agentAliases = [], autonomy = null, restrictions = undefined, missionParent = null, claudeAccountId = undefined, engineAccountId = undefined, newClaudeSessionId = null, preSpawn = null, forkFrom = null }) {
+  async create({ customCommand = null, name, description = null, assistant, model = null, engineEffort = undefined, cwd, prompt, migratedFrom, yolo = false, permissionMode = null, codexAccountId = undefined, projectLogo = null, projectId = null, profileId = null, shared = false, favorite = false, threadId = null, agentSessionId = null, transcriptPath = null, replaceId = null, agentId = null, agentAliases = [], autonomy = null, restrictions = undefined, missionParent = null, claudeAccountId = undefined, engineAccountId = undefined, newClaudeSessionId = null, preSpawn = null, forkFrom = null }) {
     if (forkFrom && (!["claude", "codex"].includes(assistant) || !/^[0-9a-f-]{8,64}$/i.test(String(forkFrom)) || threadId || agentSessionId)) throw new Error("Cannot fork: only Claude and Codex threads can be forked.");
     if (!launchableAssistant(assistant)) throw new Error("Invalid assistant.");
     this.assertAgentsAllowed(profileId ?? (replaceId ? this.store.get(replaceId)?.profileId : null), assistant);
@@ -687,7 +711,8 @@ export class TmuxController {
     // A switch keeps the restriction: only the dedicated route can lift it.
     const restrictionState = normalizeRestrictions(restrictions ?? previous?.restrictions ?? null);
     const autonomyState = autonomy || previous?.autonomy || null;
-    const level = assistant === "shell" && !restrictionState ? { model: null, args: [] } : launchPlan({ assistant, model, autonomy: autonomyState, restrictions: restrictionState, strict: true, effort: previous?.engineEffort });
+    const resolvedEffort = engineEffort !== undefined ? engineEffort : previous?.engineEffort;
+    const level = assistant === "shell" && !restrictionState ? { model: null, args: [] } : launchPlan({ assistant, model, autonomy: autonomyState, restrictions: restrictionState, strict: true, effort: resolvedEffort });
     const launchModel = level.model;
     const memory = await this.memoryLaunch(id, { ...(previous || {}), agentId: agentId || previous?.agentId || id, assistant, cwd: resolvedCwd, profileId, projectId });
     const yoloCapable = !isGenericEngine(assistant) || Boolean(engineEntry(assistant).capabilities?.yolo);
@@ -770,6 +795,7 @@ export class TmuxController {
       createdAt: previous?.createdAt || new Date().toISOString(),
       migratedFrom: migratedFrom || previous?.migratedFrom || null,
       ...(previous ? { migrationState: "complete", migrationError: null, migrationTarget: assistant, migratedTo: null, switchedFrom: previous.assistant, switchedAt: new Date().toISOString(), threadId: null, agentSessionId: null, conversationId: null, transcriptPath: null } : {}),
+      ...(resolvedEffort !== undefined ? { engineEffort: resolvedEffort } : {}),
       yolo: unrestricted,
       runningYolo: unrestricted,
       permissionMode: mode,
@@ -959,7 +985,7 @@ export class TmuxController {
     const before = { ...this.store.get?.(id), assistant, cwd: workingDirectory };
     if (before.hibernatedAt) await this.store.set(id, { ...this.store.get(id), hibernatedAt: null });
     // Account folder change: the old Claude still writes its thread while dying, so it is stopped before copying.
-    if (assistant === "claude" && before.transcriptPath && before.claudeAccountId && this.claudeConfigForAccount && !before.transcriptPath.startsWith(`${this.claudeConfigForAccount(before.claudeAccountId)}${path.sep}`)) {
+    if (assistant === "claude" && before.transcriptPath && before.claudeAccountId && this.claudeConfigForAccount && !before.transcriptPath.startsWith(`${this.claudeRootFor(before.profileId, before.claudeAccountId)}${path.sep}`)) {
       await this.run(["respawn-pane", "-k", "-t", `=${id}:0.0`, "-c", workingDirectory, "sleep", "120"]).catch(() => {});
       await wait(800);
     }

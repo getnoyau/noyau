@@ -35,10 +35,10 @@ export function nativeServer() {
 export function saveNativeServer(value, { wireGuard } = {}) {
   const origin = validateNativeServer(value);
   localStorage.setItem("noyau:native-server", origin);
-  if (typeof wireGuard === "boolean") saveWireGuardConfiguration(origin, wireGuard);
+  if (!STORE_BUILD && typeof wireGuard === "boolean") saveWireGuardConfiguration(origin, wireGuard);
 }
 
-export function nativeWireGuardConfigured() { return isNative && wireGuardConfigured(nativeServer()); }
+export function nativeWireGuardConfigured() { return isNative && !STORE_BUILD && wireGuardConfigured(nativeServer()); }
 export function wireGuardOpensStore() { return isNative && Capacitor.getPlatform() === "ios"; }
 export async function nativeNetworkStatus() { return isNative ? Network.getStatus() : { connected: navigator.onLine, connectionType: navigator.onLine ? "unknown" : "none" }; }
 export async function shareNativeCertificate() {
@@ -223,7 +223,7 @@ const wireGuardLauncher = registerPlugin("WireGuardLauncher");
 export const WIREGUARD_IOS_STORE = "itms-apps://apps.apple.com/app/id1441195209";
 export const WIREGUARD_ANDROID_STORE = "market://details?id=com.wireguard.android";
 export async function openWireGuard({ platform = isNative ? Capacitor.getPlatform() : "web", launcher = wireGuardLauncher, go = (url) => { window.location.href = url; } } = {}) {
-  if (platform === "ios" || platform === "android") {
+  if (!STORE_BUILD && (platform === "ios" || platform === "android")) {
     try { await launcher.open(); } catch { go(platform === "ios" ? WIREGUARD_IOS_STORE : WIREGUARD_ANDROID_STORE); }
     return;
   }

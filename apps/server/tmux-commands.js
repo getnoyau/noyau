@@ -60,8 +60,9 @@ export function literalKeyCommands(target, data) {
 // it explicitly so the following Enter submits the entire message exactly once.
 export function terminalSubmitPayload(assistant, text) {
   const value = String(text ?? "");
-  // Codex and the ACP bridge understand bracketed paste: newlines stay inside one message.
-  if (!["codex", "acp"].includes(assistant) || !/[\r\n]/.test(value)) return value;
+  // Codex, Antigravity and the ACP bridge understand bracketed paste: newlines stay inside one message.
+  // Antigravity redraws on every typed newline: 60 raw lines took over a minute, one paste is instant.
+  if (!["codex", "antigravity", "acp"].includes(assistant) || !/[\r\n]/.test(value)) return value;
   if (value.includes("\x1b[200~") || value.includes("\x1b[201~")) throw new Error("Invalid paste: terminal control sequence detected.");
   return `\x1b[200~${value}\x1b[201~`;
 }

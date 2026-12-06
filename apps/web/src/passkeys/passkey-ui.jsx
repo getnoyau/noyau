@@ -8,7 +8,9 @@ import { cancelledByUser, currentPasskeyLabel, dismissOffer, hasLocalPasskey, lo
 const capitalize = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
 const REFRESH_MS = 4 * 60 * 1000;
-const message = (error) => (cancelledByUser(error) ? tr("passkeys.verificationCancelled") : tr(error?.message || "Sign-in failed."));
+// The browser's own wording ("'rp.id' cannot be used with the current origin") says nothing about what to do.
+const refusedHere = (error) => error?.name === "SecurityError" || error?.cause?.name === "SecurityError" || ["ERROR_INVALID_DOMAIN", "ERROR_INVALID_RP_ID"].includes(error?.code);
+const message = (error) => (cancelledByUser(error) ? tr("passkeys.verificationCancelled") : refusedHere(error) ? tr("passkeys.refusedOnThisAddress", location.host) : tr(error?.message || "Sign-in failed."));
 
 // Défi préparé à l'avance et renouvelé avant expiration (5 min côté serveur).
 function usePrepared(load, enabled) {

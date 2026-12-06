@@ -10,6 +10,7 @@ import { shouldCopyTerminal } from "../../terminal-shortcuts.js";
 import { TOUCH_MODE } from "../../app/preferences.js";
 import { THEMES } from "../../app/theme.js";
 import { attachTerminalTouchScroll } from "./terminal-touch-scroll.js";
+import { findTerminalUrls } from "./terminal-links.js";
 
 const RESIZE_DEBOUNCE_MS = 100;
 const WATCHDOG_INTERVAL_MS = 2_000;
@@ -50,6 +51,7 @@ export function useTerminalSocket({
   sendQueuedRef,
   fieldSentRef,
   todoLinkRef,
+  setTerminalLink = () => {},
   setConnected,
   setQueued,
   setScrollAway,
@@ -119,6 +121,39 @@ export function useTerminalSocket({
         callback(links.length ? links : undefined);
       },
     });
+
+    const rowText = (y) => terminal.buffer.active.getLine(y)?.translateToString(true) || "";
+    const urlsAround = (y) => {
+      const from = Math.max(0, y - 12);
+      const rows = Array.from({ length: 25 }, (_, index) => rowText(from + index));
+      return findTerminalUrls(rows, terminal.cols).map((link) => ({ ...link, start: { x: link.start.x, y: link.start.y + from }, end: { x: link.end.x, y: link.end.y + from } }));
+    };
+    const openUrl = (url) => { if (/^https?:\/\//.test(url)) window.open(url, "_blank", "noopener,noreferrer"); };
+    // Long URLs (engine sign-in) are wrapped over several rows: the whole URL opens, not its first row.
+    terminal.registerLinkProvider({
+      provideLinks(lineNumber, callback) {
+        const y = lineNumber - 1;
+        const links = urlsAround(y)
+          .filter((link) => link.start.y <= y && link.end.y >= y)
+          .map((link) => ({
+            range: { start: { x: link.start.x + 1, y: link.start.y + 1 }, end: { x: link.end.x + 1, y: link.end.y + 1 } },
+            text: link.url,
+            activate: () => openUrl(link.url),
+          }));
+        callback(links.length ? links : undefined);
+      },
+    });
+    // A tap on the terminal opens the keyboard, never a link: the last URL on screen is offered as a button.
+    let linkScanTimer = null;
+    let shownLink = "";
+    const scanLinks = () => {
+      linkScanTimer = null;
+      const buffer = terminal.buffer.active;
+      const rows = Array.from({ length: terminal.rows }, (_, index) => rowText(buffer.viewportY + index));
+      const url = findTerminalUrls(rows, terminal.cols).at(-1)?.url || "";
+      if (url !== shownLink) { shownLink = url; setTerminalLink(url); }
+    };
+    const renderDisposable = terminal.onRender(() => { if (!linkScanTimer) linkScanTimer = setTimeout(scanLinks, 400); });
 
     if (touchTerminal || captureMode) {
       const helper = node.querySelector(".xterm-helper-textarea");
@@ -388,6 +423,9 @@ export function useTerminalSocket({
       node.removeEventListener("drop", dropFile);
       inputDisposable.dispose();
       keyDisposable.dispose();
+      renderDisposable.dispose();
+      clearTimeout(linkScanTimer);
+      setTerminalLink("");
       socket?.close();
       socketRef.current = null;
       terminal.dispose();

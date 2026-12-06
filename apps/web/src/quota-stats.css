@@ -7,7 +7,8 @@
 .qs-segment button.active { background: var(--c-2e3b32); color: var(--c-dce4de); }
 .qs-dates { display: flex; flex-wrap: wrap; gap: 10px; }
 .qs-dates label { display: inline-flex; align-items: center; gap: 7px; margin: 0; color: var(--c-8b9690); font-size: 12px; font-weight: 400; }
-.qs-dates input { width: auto; height: 34px; margin: 0; padding: 0 8px; font: 13px/1 "JetBrains Mono", ui-monospace, monospace; }
+.qs-dates input { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: auto; height: 34px; margin: 0; padding: 0 10px; border: 1px solid var(--ny-input-border, var(--c-242c27)); border-radius: var(--ny-radius-md, 8px); background: var(--ny-surface, var(--c-0c100e)); color: var(--ny-text, inherit); font: 13px/32px "JetBrains Mono", ui-monospace, monospace; -webkit-appearance: none; appearance: none; }
+.qs-dates input::-webkit-date-and-time-value { display: flex; align-items: center; justify-content: center; height: 100%; margin: 0; text-align: center; }
 .qs-message { margin: 0; padding: 22px 14px; text-align: center; color: var(--c-8b9690); font-size: 13px; }
 .qs-message.error { color: var(--red); padding: 8px 0; text-align: left; }
 .qs-coverage { margin: 0; color: var(--c-8b9690); font-size: 12px; line-height: 1.5; }
@@ -91,7 +92,7 @@
   .qs-segment button { flex: 1 1 0; min-width: 0; min-height: 40px; }
   .qs-dates { width: 100%; }
   .qs-dates label { flex: 1 1 130px; }
-  .qs-dates input { flex: 1 1 auto; min-width: 0; height: 40px; font-size: 16px; }
+  .qs-dates input { flex: 1 1 auto; min-width: 0; height: 40px; min-height: 40px; line-height: 38px; font-size: 15px; }
   .qs-tabs button { padding: 8px 9px; }
   .qs-kpis strong { font-size: 18px; }
 }

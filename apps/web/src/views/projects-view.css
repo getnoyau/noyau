@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* Rules only this view uses, loaded with its chunk instead of at startup. Order follows the original files: keep it, the cascade depends on it. */
 /* From projects-workspace.css */
-.pw-list-page { max-width: 1240px; }
 .pw-list-head { display: flex; align-items: baseline; gap: 12px; margin: 4px 0 18px; }
 .pw-list-head h1 { margin: 0; font-size: 24px; letter-spacing: -.02em; }
 .pw-list-head small { color: var(--muted); font-size: 13px; }

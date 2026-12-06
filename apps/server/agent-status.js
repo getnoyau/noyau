@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { parsePanePrompt } from "./pane-prompt.js";
 import { blockedScreen } from "./submit-confirm.js";
+import { signInBlocking } from "./engine-setup.js";
 
 const STATES = {
   working: { state: "working", label: "Working" },
@@ -10,7 +11,7 @@ const STATES = {
 };
 
 // Engine limit screen: its "esc to cancel" is not work, the agent is just waiting for the renewal.
-const LIMIT_HINT = /usage limit reached|you(?:'|’)ve hit your (?:usage |session |weekly )?limit|limit resets (?:at|in)|continu(?:e|ing) automatically at|stop and wait for limit to reset|individual quota reached|resource_exhausted/i;
+const LIMIT_HINT = /usage limit reached|you(?:'|’)ve hit your (?:[\w-]+ )?limit|limit · resets |limit resets (?:at|in)|continu(?:e|ing) automatically at|stop and wait for limit to reset|(?:third-party|individual)\s+quota\s+reached|resource_exhausted/i;
 
 // Working indicators: TUI duration counter, running tool output, interrupt hint, or Antigravity background/command status.
 // Copilot "Working ctrl+c interrupt", Pi "── ⠹ Working ───" (spinner inside the editor's top rule).
@@ -53,7 +54,9 @@ export function paneAgentState(screen) {
   const tail = clean.split("\n").slice(-18).join("\n");
   if (!tail.trim()) return null;
   const lines = withoutInputBox(tail.split("\n"));
-  const limited = lines.filter((line) => line.trim()).slice(-14).some((line) => LIMIT_HINT.test(line));
+  const recentLines = lines.filter((line) => line.trim()).slice(-14);
+  const limitIndex = recentLines.findLastIndex((line) => LIMIT_HINT.test(line));
+  const limited = limitIndex >= 0 && !recentLines.slice(limitIndex + 1).some((line) => /^[›❯>]\s*\S/.test(line));
   // Antigravity's shell mode footer ("activated bash mode · esc to cancel") is a typed "!", not a running turn.
   const rest = lines.filter((line) => !LIMIT_HINT.test(line) && !SHELL_MODE_FOOTER.test(line) && !(limited && /enter to (?:select|confirm)|esc to cancel/i.test(line))).join("\n");
   if (COMPACTING.test(rest) || WORKING_HINT.test(rest)) return "working";
@@ -66,12 +69,15 @@ export function agentStatus(session, metadata = {}, promptWaiting = false, now =
   if (promptWaiting) return STATES.waiting;
   if (session.assistant === "shell") return STATES.available;
   // Sign-in or folder-trust screen: the person must answer it; the client's queue must not type into it.
-  if (blockedScreen(pane, session.assistant)) return { state: "waiting", label: "Sign-in required", blocked: true };
+  const activityAt = Date.parse(session.activityAt || "");
+  const recoveredAt = Date.parse(metadata.claudeAuthRecoveredAt || "");
+  const claudeRecovered = (session.assistant === "claude" || session.assistant === "claude-design")
+    && Number.isFinite(recoveredAt) && (!Number.isFinite(activityAt) || recoveredAt >= activityAt);
+  if (blockedScreen(pane, session.assistant) || (!claudeRecovered && signInBlocking(pane, session.assistant))) return { state: "waiting", label: "Sign-in required", blocked: true };
   // Menu open on screen: no Claude hook reliably reports it, the agent is blocked until it is answered.
   if (parsePanePrompt(pane)) return STATES.waiting;
   if (COMPACTING.test(String(pane || "").replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "").split("\n").slice(-18).join("\n"))) return { state: "working", label: "Compacting context", compacting: true };
   const observed = paneAgentState(pane);
-  const activityAt = Date.parse(session.activityAt || "");
   const dismissedAt = Date.parse(metadata.waitingDismissedAt || "");
   const waitingDismissed = Number.isFinite(dismissedAt) && (!Number.isFinite(activityAt) || dismissedAt >= activityAt);
   if (observed === "available" && !waitingDismissed && paneEndsWithQuestion(pane)) return STATES.waiting;

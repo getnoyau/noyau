@@ -12,12 +12,18 @@ import AccountsStep, { Chip, Code } from "./setup-accounts.jsx";
 import { AutoSwitchStep } from "./subscriptions-settings.jsx";
 import "./setup-guide.css";
 
-// Une décision par écran ; chaque écran du milieu peut être laissé « pour plus tard » et repris depuis Réglages.
-export const SETUP_STEPS = [["welcome", "Welcome"], ["usage", "Who for"], ["accounts", "Accounts"], ["access", "Access"], ["project", "Project"], ["modules", "Tools"], ["finish", "All set"]];
-const SKIPPABLE = new Set(["usage", "accounts", "access", "project", "modules"]);
-// Anciens noms d'étape (aide, liens « Montre-moi ») vers les nouveaux écrans.
-const ALIASES = { agents: "accounts", engines: "accounts", remote: "access", phone: "access", agent: "finish" };
+// Streamlined 3-step onboarding: choose role preset (Developer / Builder / Team) -> detected AI engines -> first project & agent.
+export const SETUP_STEPS = [["profile", "Profile"], ["accounts", "Accounts"], ["finish", "Launch"]];
+const SKIPPABLE = new Set(["accounts"]);
+// Legacy step aliases (help links, "Show me" shortcuts) keep working seamlessly.
+const ALIASES = { welcome: "profile", usage: "profile", modules: "profile", agents: "accounts", engines: "accounts", remote: "finish", phone: "finish", access: "finish", project: "finish", agent: "finish" };
 export const stepIndex = (id) => Math.max(0, SETUP_STEPS.findIndex(([key]) => key === (ALIASES[id] || id)));
+
+const ROLE_PRESETS = {
+  developer: { audience: "solo", modules: { projects: true, todos: true, notes: false, budget: false } },
+  builder: { audience: "solo", modules: { projects: true, todos: true, notes: true, budget: false } },
+  team: { audience: "team", modules: { projects: true, todos: true, notes: true, budget: false } },
+};
 
 const MODULES = [
   ["projects", "Projects", "Group agents, files, vault and tracking by project."],
@@ -207,14 +213,23 @@ export default function SetupGuide({ api, onClose, onNewAgent, onNewProject, onO
     setStatus((current) => ({ ...current, modules }));
     try { const result = await api("/api/config/modules", { method: "PUT", body: JSON.stringify({ modules }) }); setModules(result.modules); } catch (failure) { setError(failure.message); }
   }
+  const [preset, setPreset] = useState("developer");
+  async function applyPreset(nextPreset) {
+    setPreset(nextPreset);
+    const cfg = ROLE_PRESETS[nextPreset] || ROLE_PRESETS.developer;
+    await save({ audience: cfg.audience });
+    if (status?.modules) {
+      const nextModules = { ...status.modules, ...cfg.modules };
+      setStatus((current) => ({ ...current, modules: nextModules }));
+      try { const result = await api("/api/config/modules", { method: "PUT", body: JSON.stringify({ modules: nextModules }) }); setModules(result.modules); } catch (failure) { setError(failure.message); }
+    }
+  }
   const skipped = setup.skipped || [];
   function go(index) { setError(""); setStep(index); }
   async function next() {
     const patch = {};
     if (skipped.includes(id)) patch.skipped = skipped.filter((key) => key !== id);
-    if (id === "usage" && !setup.audience) patch.audience = "solo";
-    if (id === "access" && access === "home" && !["vpn", "tunnel", "proxy", "direct"].includes(setup.remote)) patch.remote = "local";
-    if (id === "access" && access === "noyau-home" && status?.noyauHomeUrl) patch.remote = "noyau-home";
+    if (id === "profile" && !setup.audience) patch.audience = ROLE_PRESETS[preset]?.audience || "solo";
     if (Object.keys(patch).length) await save(patch);
     go(step + 1);
   }
@@ -234,21 +249,10 @@ export default function SetupGuide({ api, onClose, onNewAgent, onNewProject, onO
   const readyAgents = status?.agents.filter((agent) => agent.installed && agent.signedIn) || [];
   const agentsRunning = sessions.filter((session) => session.assistant !== "shell").length;
   const done = {
-    welcome: visited.has("usage") || step > 0,
-    usage: Boolean(setup.audience),
+    profile: visited.has("accounts") || step > 0 || Boolean(setup.audience),
     accounts: readyAgents.length > 0,
-    access: Boolean(status?.phoneSeenAt) || (Boolean(setup.remote) && !skipped.includes("access")),
-    project: projects.length > 0,
-    modules: visited.has("modules") && !skipped.includes("modules"),
+    finish: projects.length > 0 && readyAgents.length > 0,
   };
-  const summary = [
-    ["usage", done.usage ? (setup.audience === "team" ? tr("setup.teamFamily") : tr("setup.justMe")) : tr("setup.notChosenYet")],
-    ["accounts", done.accounts ? tr("setup.ready", readyAgents.map((agent) => agent.label).join(", ")) : tr("setup.noAccountConnected")],
-    ["access", setup.remote === "noyau-home" ? tr("setup.anywhereNoyauConnect") : status?.phoneSeenAt ? tr("setup.phoneLinked") : setup.remote && setup.remote !== "local" ? tr("setup.reachableGo") : done.access ? tr("setup.computerHome") : tr("setup.notSetYet")],
-    ["project", done.project ? trCount(projects.length, "setup.project", "common.projects2") : tr("common.noProjectNone")],
-    ["modules", done.modules ? tr("setup.toolsChosen") : tr("setup.defaultSettings")],
-  ];
-  const remaining = summary.filter(([key]) => !done[key]).length;
   return (
     <section className="setup-guide">
       <nav className="setup-progress" aria-label={tr("common.steps")}>
@@ -263,7 +267,7 @@ export default function SetupGuide({ api, onClose, onNewAgent, onNewProject, onO
       </nav>
       <p className="setup-count" aria-hidden="true">{tr("setup.step", step + 1, SETUP_STEPS.length)}</p>
       <div className="setup-body">
-        <h2>{id === "welcome" ? tr("setup.welcomeNoyau") : tr(title)}</h2>
+        <h2>{id === "profile" ? tr("setup.welcomeNoyau") : tr(title)}</h2>
         {LEADS[id] && <p className="setup-lead">{tr(LEADS[id])}</p>}
         {error && <p className="setup-error" role="alert">{error}</p>}
         {!status ? (checkFailed
@@ -277,37 +281,18 @@ export default function SetupGuide({ api, onClose, onNewAgent, onNewProject, onO
               </div>
             </div>
           : <p className="muted setup-checking" role="status"><span className="setup-spinner" aria-hidden="true" />{slow ? tr("setup.checkingMachineTakingLongerThan") : tr("setup.checkingMachine")}</p>) : <>
-          {id === "welcome" && <>
-            <ul className="setup-list">
-              <li>{tr("setup.eachAgentWorksCodeSubscription")}</li>
-              <li>{tr("setup.agentsProjectShareFilesMemory")}</li>
-              <li>{tr("setup.followAnswerThemComputerPhone")}</li>
-            </ul>
+          {id === "profile" && <>
+            <Choice name="Profile" value={preset} onChange={(val) => void applyPreset(val)} options={[
+              { id: "developer", recommended: true, title: "Developer", text: "Code-first workspace: projects, Git worktrees, diffs, terminal, Claude Code & Codex." },
+              { id: "builder", title: "Builder & Founder", text: "Full workspace: agents, Markdown notes, Kanban tasks, Playbooks & shared files." },
+              { id: "team", title: "Team & Enterprise", text: "Multi-user server with OIDC SSO, Linux bwrap sandboxing, shared notes, Kanban & audit log." },
+            ]} />
             <MachineCard system={status.system} />
             {status.unchecked && <p className="setup-note">{tr("setup.machineNotCheckedAccountsAccess")}</p>}
           </>}
-          {id === "usage" && <>
-            <Choice name={tr("setup.who")} value={setup.audience || "solo"} onChange={(audience) => save({ audience })} options={[
-              { id: "solo", recommended: true, title: tr("setup.justMe"), text: tr("setup.singleProfileNothingElseSet") },
-              { id: "team", title: tr("setup.teamFamily"), text: tr("setup.everyoneGetsTheirOwnProfile") },
-            ]} />
-          </>}
           {id === "accounts" && <><AccountsStep api={api} status={status} onRefreshStatus={load} /><AutoSwitchStep api={api} /></>}
-          {id === "access" && <AccessStep api={api} status={status} access={access || "home"} onAccess={setAccess} onApplied={(mode) => save({ remote: mode })} />}
-          {id === "project" && <ProjectStep projects={projects} createdProject={createdProject} workspaceRoot={workspaceRoot} onNewProject={onNewProject} />}
-          {id === "modules" && <ModulesStep modules={status.modules || {}} onToggle={toggleModule} />}
           {id === "finish" && <>
-            <p className="setup-lead">{remaining ? trCount(remaining, "setup.itemLeftDoNowLater", "setup.itemsLeftDoNowLater") : tr("common.everythingPlace")}</p>
-            <ul className="setup-summary">
-              {summary.map(([key, text]) => {
-                const label = SETUP_STEPS.find(([name]) => name === key)[1];
-                return <li key={key} className={done[key] ? "done" : ""}>
-                  <span className="setup-summary-mark" aria-hidden="true">{done[key] ? "✓" : ""}</span>
-                  <span className="setup-summary-text"><strong>{tr(label)}</strong><small>{text}</small></span>
-                  {!done[key] && <button type="button" className="ghost" onClick={() => go(stepIndex(key))} aria-label={tr("setup.doNow2", tr(label))}>{tr("setup.doNow")}</button>}
-                </li>;
-              })}
-            </ul>
+            <ProjectStep projects={projects} createdProject={createdProject} workspaceRoot={workspaceRoot} onNewProject={onNewProject} />
             {setup.audience === "team" && <div className="setup-cta setup-team">
               <strong>{tr("setup.inviteTeamFamily")}</strong>
               <small className="muted">{tr("setup.createProfileEachPersonTheir")}</small>
@@ -329,7 +314,7 @@ export default function SetupGuide({ api, onClose, onNewAgent, onNewProject, onO
         <span />
         {step > 0 && <button type="button" className="ghost" onClick={() => go(step - 1)}>{tr("common.back")}</button>}
         {status && SKIPPABLE.has(id) && <button type="button" className="ghost setup-later" onClick={later}>{tr("common.later")}</button>}
-        {step < SETUP_STEPS.length - 1 && <button type="button" className="primary setup-next" onClick={next} disabled={!status && id !== "welcome"}>{id === "welcome" ? tr("common.start") : tr("common.continue")}</button>}
+        {step < SETUP_STEPS.length - 1 && <button type="button" className="primary setup-next" onClick={next} disabled={!status && id !== "profile"}>{id === "profile" ? tr("common.start") : tr("common.continue")}</button>}
       </footer>
     </section>
   );

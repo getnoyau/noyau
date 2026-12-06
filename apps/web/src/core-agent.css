@@ -1,0 +1,27 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Core Noyau agent: one premium row above every list, and starters in its conversation. */
+
+/* Desktop sidebar row: at rest a plain row marked only by the Noyau logo, so it never reads as the open conversation. */
+.ny-sidebar .ny-agent-nav .ny-thread-row.is-core .mark { width: 15px; height: 15px; margin-right: 1px; filter: none; }
+.ny-sidebar .ny-agent-nav .lane-core { margin-bottom: 0; }
+
+/* Phone thread list row. */
+.ny-m-thread.is-core .ny-core-mark { display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-md); background: #0a0d0c; }
+.ny-m-thread.is-core .ny-core-mark .mark { width: 22px; height: 22px; }
+.ny-m-group-core { padding-bottom: 4px; }
+
+/* Conversation starters, above the composer. */
+.core-starters { display: grid; gap: 10px; margin: 0 0 8px; padding: 12px; border: 1px solid color-mix(in srgb, var(--ny-accent) 28%, var(--ny-border, var(--line))); border-radius: var(--ny-radius-lg, 12px); background: linear-gradient(120deg, color-mix(in srgb, var(--ny-accent) 10%, var(--ny-surface, transparent)), var(--ny-surface, transparent) 70%); animation: core-starters-in 220ms ease; }
+.core-starters-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.core-starters-head > span:last-child { display: grid; gap: 2px; min-width: 0; }
+.core-starters-head strong { color: var(--ny-text, var(--text)); font: 600 var(--ny-text-sm, 13px)/1.3 var(--ny-font-sans); }
+.core-starters-head small { color: var(--ny-text-muted, var(--muted)); font-size: 12px; line-height: 1.35; }
+.core-starters-mark { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: color-mix(in srgb, var(--ny-accent) 22%, transparent); color: var(--ny-accent); }
+.core-starters-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.core-starters-list button { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--ny-border, var(--line)); border-radius: var(--ny-radius-pill, 999px); background: var(--ny-surface-raised, transparent); color: var(--ny-text, var(--text)); font: 500 12.5px/1 var(--ny-font-sans); cursor: pointer; }
+.core-starters-list button:hover { border-color: color-mix(in srgb, var(--ny-accent) 55%, transparent); background: color-mix(in srgb, var(--ny-accent) 10%, var(--ny-surface-raised, transparent)); }
+.core-starters-list button:focus-visible { outline: 2px solid var(--ny-focus, var(--ny-accent)); outline-offset: 1px; }
+.core-starters-list button svg { color: var(--ny-accent); }
+@media (max-width: 759px) { .core-starters-list button { height: 40px; } }
+@keyframes core-starters-in { from { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { .core-starters { animation: none; } }

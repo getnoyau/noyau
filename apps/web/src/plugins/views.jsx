@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Client plugin views: contributions store, navigation entries, declarative block renderer, and member catalogue.
-import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ViewBoundary } from "../app/view-boundary.jsx";
+import { NoyauLoading } from "../noyau-loader.jsx";
 import { AppIcon } from "../app-icon.jsx";
 import { tr } from "../i18n.js";
 import { createPluginCache } from "./cache.js";
@@ -80,10 +82,11 @@ function forgetPluginNav() {
 export async function refreshPluginContributions() {
   if (!request) return;
   const sequence = ++refreshSequence;
+  const scope = navKey();
   try {
     const body = await request("/api/plugins/contributions");
-    if (sequence !== refreshSequence) return;
-    const next = { plugins: body.plugins || [], reinstall: Array.isArray(body.reinstall) ? body.reinstall : [], loaded: true };
+    if (sequence !== refreshSequence || scope !== navKey()) return;
+    const next = { scope, plugins: body.plugins || [], reinstall: Array.isArray(body.reinstall) ? body.reinstall : [], loaded: true };
     if (JSON.stringify(state) === JSON.stringify(next)) return;
     state = next;
     rememberPluginNav(state.plugins);
@@ -93,8 +96,8 @@ export async function refreshPluginContributions() {
     const keepCaches = new Set(state.plugins.filter((plugin) => plugin.permissions?.includes("storage:device")).map((plugin) => plugin.id));
     void pluginCache()?.purge(keepCaches).catch(() => {});
   } catch {
-    if (sequence !== refreshSequence || state.loaded) return;
-    state = { plugins: [], reinstall: [], loaded: true };
+    if (sequence !== refreshSequence || scope !== navKey() || (state.loaded && state.scope === scope)) return;
+    state = { scope, plugins: [], reinstall: [], loaded: true };
   }
   emit();
   if (typeof navigator === "undefined" || navigator.onLine !== false) void prefetchPluginOffline().catch(() => {});
@@ -245,25 +248,53 @@ export function PluginBlocks({ pluginId, source, api, compact = false }) {
   }, [api, pluginId, load]);
 
   return <div className={`nyplug-blocks${compact ? " compact" : ""}`} data-plugin-blocks={pluginId}>
-    {!data && !error && <p className="nyplug-text tone-muted">{tr("common.loading")}</p>}
+    {!data && !error && <NoyauLoading deferred size={36} />}
     {data?.blocks.map((block, index) => <Block key={index} block={block} act={act} busy={busy} />)}
     {queued && <p className="nyplug-notice tone-muted" role="status">{tr("plugins.savedDeviceSentWhenNetwork")}</p>}
     {error && <p className="nyplug-notice tone-danger" role="alert">{error}</p>}
   </div>;
 }
 
-export function PluginView({ view, api, onView }) {
-  const { plugins } = usePluginContributions();
-  const [, pluginId, viewId] = /^plugin:([a-z0-9-]+)\/([a-z0-9-]+)$/.exec(view) || [];
-  const plugin = plugins.find((item) => item.id === pluginId);
-  const entry = plugin?.views?.find((item) => item.id === viewId);
-  if (!plugin || !entry) return <section className="nyplug-page"><p className="nyplug-notice">{tr("plugins.pluginNotAvailableAccount")}</p></section>;
-  return <section className="nyplug-page" data-plugin-view={view}>
-    {!plugin.verified && <p className="nyplug-badge">{tr("plugins.unverifiedPlugin", plugin.name)}</p>}
-    {entry.kind === "frame"
-      ? <PluginFrame plugin={plugin} viewId={viewId} title={entry.title} api={api} onView={onView} host={host} offlineStore={offlineStore} pluginCache={pluginCache} />
-      : <PluginBlocks pluginId={pluginId} source={`/api/plugins/${encodeURIComponent(pluginId)}/views/${encodeURIComponent(viewId)}`} api={api} />}
-  </section>;
+const EMPTY_PLUGINS = [];
+const MAX_RETAINED_VIEWS = 4;
+const pluginPage = "page workspace-index-page nyplug-page";
+
+export function PluginViews({ view, api, onView }) {
+  const contributions = usePluginContributions();
+  const scoped = contributions.scope === navKey();
+  const plugins = scoped ? contributions.plugins : EMPTY_PLUGINS;
+  const [recents, setRecents] = useState([]);
+  const available = new Map(plugins.flatMap((plugin) => (plugin.views || [])
+    .filter((entry) => entry.kind !== "builtin")
+    .map((entry) => [pluginViewId(plugin.id, entry.id), { plugin, entry }])));
+  const currentAvailable = available.has(view);
+  useLayoutEffect(() => {
+    setRecents((previous) => {
+      const next = [...(currentAvailable ? [view] : []), ...previous.filter((id) => id !== view && available.has(id))].slice(0, MAX_RETAINED_VIEWS);
+      return next.length === previous.length && next.every((id, index) => id === previous[index]) ? previous : next;
+    });
+  }, [plugins, view, currentAvailable]); // The catalogue is stable until contributions change.
+
+  // Keep the DOM order stable: moving an iframe can reload its document.
+  const mounted = [...new Set([...(currentAvailable ? [view] : []), ...recents])].filter((id) => available.has(id)).slice(0, MAX_RETAINED_VIEWS).sort();
+  return <>
+    {view && !currentAvailable && <section className={pluginPage}>
+      {scoped && contributions.loaded ? <p className="nyplug-notice">{tr("plugins.pluginNotAvailableAccount")}</p> : <NoyauLoading deferred size={36} />}
+    </section>}
+    {mounted.map((id) => {
+      const { plugin, entry } = available.get(id);
+      const active = id === view;
+      const key = JSON.stringify([id, plugin.version, plugin.verified, plugin.permissions, entry.kind]);
+      return <section key={key} className={pluginPage} data-plugin-view={id} hidden={!active}>
+        <ViewBoundary viewKey={id}>
+          {!plugin.verified && <p className="nyplug-badge">{tr("plugins.unverifiedPlugin", plugin.name)}</p>}
+          {entry.kind === "frame"
+            ? <PluginFrame plugin={plugin} viewId={entry.id} title={entry.title} active={active} api={api} onView={onView} host={host} offlineStore={offlineStore} pluginCache={pluginCache} />
+            : <PluginBlocks pluginId={plugin.id} source={`/api/plugins/${encodeURIComponent(plugin.id)}/views/${encodeURIComponent(entry.id)}`} api={api} />}
+        </ViewBoundary>
+      </section>;
+    })}
+  </>;
 }
 
 export function pluginViewTitle(view, plugins) {

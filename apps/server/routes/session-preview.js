@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import fs from "node:fs/promises";
+import path from "node:path";
 import { createRouter } from "./router.js";
 import { registerBrowserPreviewRoutes } from "../browser-preview-routes.js";
 import { projectServers } from "../project-servers.js";
@@ -15,6 +17,33 @@ export function sessionPreviewRoutes({ assertSessionWritable, changesSession, ht
     isPrimary: (request) => request.profile?.id === primaryProfileId,
     session: (request, id) => changesSession({ ...request, params: { id } }),
     visibleProjects: (request) => Object.keys(projects.all() || {}).filter((id) => projectVisible(request.profile.id, id)),
+  });
+  router.get("/api/sessions/:id/workspace-file", async (request, response, next) => {
+    try {
+      const { cwd } = changesSession(request);
+      if (!cwd) return response.status(404).json({ error: "Workspace not found." });
+      const raw = String(request.query?.path || "").trim();
+      if (!raw) return response.status(400).json({ error: "Missing file path." });
+      const cleaned = raw.replace(/^file:\/\//i, "").split(/[?#]/)[0];
+      const realCwd = await fs.realpath(cwd);
+      const candidate = path.isAbsolute(cleaned) ? cleaned : path.resolve(realCwd, cleaned);
+      const realTarget = await fs.realpath(candidate).catch(() => null);
+      if (!realTarget || (realTarget !== realCwd && !realTarget.startsWith(`${realCwd}${path.sep}`))) {
+        return response.status(403).json({ error: "File is outside the agent workspace." });
+      }
+      const rel = path.relative(realCwd, realTarget).split(path.sep).join("/");
+      if (/(^|\/)(\.env($|\.)|\.git\/|\.data\/|.*\.pem$|.*\.key$)/i.test(rel)) {
+        return response.status(403).json({ error: "Sensitive file cannot be previewed." });
+      }
+      const stat = await fs.stat(realTarget);
+      if (!stat.isFile() || stat.size > 2 * 1024 * 1024) {
+        return response.status(400).json({ error: "File is unavailable or too large to preview." });
+      }
+      response.set("Cache-Control", "no-store");
+      response.sendFile(realTarget);
+    } catch (error) {
+      next(error);
+    }
   });
   router.get("/api/sessions/:id/preview", (request, response, next) => {
     try {

@@ -94,6 +94,16 @@ const PICKER_SCRIPT = `
     event.preventDefault();
     event.stopPropagation();
     const r = target.getBoundingClientRect();
+    const cs = window.getComputedStyle ? window.getComputedStyle(target) : null;
+    const styles = cs ? {
+      display: cs.display,
+      color: cs.color,
+      background: cs.backgroundColor,
+      fontSize: cs.fontSize,
+      padding: cs.padding,
+      margin: cs.margin,
+      borderRadius: cs.borderRadius,
+    } : null;
     const text = (target.innerText || target.textContent || "").trim().replace(/\\s+/g, " ").slice(0, 140);
     window.parent.postMessage({
       type: "noyau-picker:select",
@@ -102,6 +112,7 @@ const PICKER_SCRIPT = `
       id: target.id || "",
       classes: typeof target.className === "string" ? target.className.trim() : "",
       text,
+      styles,
       rect: { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) }
     }, "*");
   }, true);

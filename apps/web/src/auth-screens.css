@@ -34,6 +34,9 @@
 .nyauth-or::before, .nyauth-or::after { content: ""; flex: 1; height: 1px; background: var(--ny-border-subtle); }
 .nyauth .passkey-login button { width: 100%; height: 42px; display: inline-flex; align-items: center; justify-content: center; gap: var(--ny-space-2); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text); font: inherit; font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); cursor: pointer; transition: background-color 120ms; }
 .nyauth .passkey-login button:hover { background: var(--ny-surface-hover); }
+.nyauth .nyauth-sso { width: 100%; height: 42px; margin-top: var(--ny-space-3); display: inline-flex; align-items: center; justify-content: center; gap: var(--ny-space-2); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text); font: inherit; font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); text-decoration: none; cursor: pointer; transition: background-color 120ms; }
+.nyauth .nyauth-sso:hover { background: var(--ny-surface-hover); }
+.nyauth .nyauth-sso:focus-visible { outline: 2px solid var(--ny-accent); outline-offset: 2px; }
 .nyauth .passkey-login .form-error { margin: 0; color: var(--ny-state-error); font-size: var(--ny-text-xs); }
 .nyauth-foot.subtle { margin-top: var(--ny-space-4); padding-top: var(--ny-space-4); border-top: 1px solid var(--ny-border-subtle); }
 

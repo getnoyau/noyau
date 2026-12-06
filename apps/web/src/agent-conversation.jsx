@@ -12,6 +12,7 @@ import { quoteReply } from "../../../packages/shared/conversation-timeline.js";
 import { oneLine, splitInterAgent } from "../../../packages/shared/inter-agent-thread.js";
 import { usePhone } from "./use-phone.js";
 import { AppIcon } from "./app-icon.jsx";
+import { CoreAgentStarters, shouldOfferCoreStarters } from "./core-agent-starters.jsx";
 import { Modal } from "./ui/modal.jsx";
 import { SubagentPromote } from "./subagent-promote.jsx";
 import { NoyauLoading } from "./noyau-loader.jsx";
@@ -46,6 +47,8 @@ import { foldTurns } from "../../../packages/shared/turn-fold.js";
 import { ThreadMinimap } from "./thread-minimap.jsx";
 import { uploadPreview } from "./message-attachments.js";
 import { AttachmentChip } from "./attachment-chip.jsx";
+import { ImageAnnotatorModal } from "./image-annotator.jsx";
+import { matchesKeybinding } from "./keybindings.js";
 import { useSortable } from "./ui/use-sortable.js";
 import {
   CHIP_ICONS,
@@ -92,6 +95,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
   const [uploading, setUploading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [attachments, setAttachments] = useState([]);
+  const [annotatingIndex, setAnnotatingIndex] = useState(null);
   const [queue, setQueue] = useState([]);
   const [queuePaused, setQueuePaused] = useState(false);
   const [markdownPreview, setMarkdownPreview] = useState(false);
@@ -224,6 +228,20 @@ export function AgentConversation({ session, connected, api, dictating = false, 
   });
 
   function updateDraft(value) { setDraft(value); store.set(session.id, { ...(store.get(session.id) || {}), draft: value }); }
+  useEffect(() => {
+    const onInsertPrompt = (event) => {
+      const snippet = String(event.detail?.text || "").trim();
+      if (!snippet) return;
+      setDraft((prev) => {
+        const next = prev ? `${prev}\n\n${snippet}` : snippet;
+        store.set(session.id, { ...(store.get(session.id) || {}), draft: next });
+        return next;
+      });
+      input.current?.focus();
+    };
+    window.addEventListener("noyau:insert-prompt", onInsertPrompt);
+    return () => window.removeEventListener("noyau:insert-prompt", onInsertPrompt);
+  }, [session.id]);
   function updateAttachments(value) { setAttachments((old) => { const next = typeof value === "function" ? value(old) : value; store.set(session.id, { ...(store.get(session.id) || {}), attachments: next }); return next; }); }
   function updateQueue(value) { setQueue((old) => { const next = typeof value === "function" ? value(old) : value; store.set(session.id, { ...(store.get(session.id) || {}), queue: next }); return next; }); }
   function updateQueuePaused(value) { setQueuePaused((old) => { const next = typeof value === "function" ? value(old) : Boolean(value); store.set(session.id, { ...(store.get(session.id) || {}), queuePaused: next }); return next; }); }
@@ -300,8 +318,13 @@ export function AgentConversation({ session, connected, api, dictating = false, 
 
   useEffect(() => {
     const open = (event) => { setSidePane(event.detail?.pane || "requests"); setTimelineOpen(true); };
+    const openFind = () => setFindOpen(true);
     window.addEventListener("noyau:open-timeline", open);
-    return () => window.removeEventListener("noyau:open-timeline", open);
+    window.addEventListener("noyau:open-find", openFind);
+    return () => {
+      window.removeEventListener("noyau:open-timeline", open);
+      window.removeEventListener("noyau:open-find", openFind);
+    };
   }, []);
 
   useEffect(() => { if (!panePromptSent) return undefined; const timer = setTimeout(() => setPanePromptSent(""), 15_000); return () => clearTimeout(timer); }, [panePromptSent]);
@@ -599,6 +622,19 @@ export function AgentConversation({ session, connected, api, dictating = false, 
     updateAttachments((old) => { const gone = old[index]; if (gone?.preview) URL.revokeObjectURL(gone.preview); return old.filter((_, n) => n !== index); });
   }
 
+  async function replaceAnnotatedAttachment(index, file) {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("sessionId", session.id);
+    const result = await api("/api/uploads/file", { method: "POST", body: form });
+    const preview = typeof URL.createObjectURL === "function" ? URL.createObjectURL(file) : null;
+    updateAttachments((old) => old.map((item, i) => {
+      if (i !== index) return item;
+      if (item?.preview) URL.revokeObjectURL(item.preview);
+      return { name: file.name, path: result.path, ...(preview ? { preview } : {}) };
+    }));
+  }
+
   async function addFiles(files, meta = {}) {
     if (!files.length || uploading) return;
     const uploadSession = session.id;
@@ -606,7 +642,15 @@ export function AgentConversation({ session, connected, api, dictating = false, 
     feed.setError("");
     try {
       for (const file of files) {
-        if (file.size > MAX_UPLOAD_BYTES) throw new Error(tr("common.fileTooLarge500Mb"));
+        if (file.size > MAX_UPLOAD_BYTES) {
+          if (session.yolo || session.permissionMode === "full") {
+            const mb = Math.max(1, Math.round(file.size / (1024 * 1024)));
+            const note = `[Large local file: ${file.name} (${mb} MB)]`;
+            updateDraft((old) => (old.trim() ? `${old.replace(/\s+$/, "")}\n\n${note}` : note));
+            continue;
+          }
+          throw new Error(tr("common.fileTooLarge500Mb"));
+        }
         const form = new FormData();
         form.append("file", file);
         form.append("sessionId", session.id);
@@ -643,7 +687,8 @@ export function AgentConversation({ session, connected, api, dictating = false, 
 
   function enqueueDraft() {
     const attachmentText = attachments.map((file) => tr("common.attachedFile", file.path)).join("\n");
-    const request = [draft.trim(), attachmentText].filter(Boolean).join("\n\n");
+    const body = draft.replace(/^\r?\n+/, "").replace(/\s+$/, "");
+    const request = [body, attachmentText].filter(Boolean).join("\n\n");
     const quoted = replyTo && request ? quoteReply(replyTo, request) : request;
     const text = delegating && quoted ? delegateMessage(quoted) : quoted;
     if (!text || text.length > COMPOSER_LIMIT) return;
@@ -659,7 +704,8 @@ export function AgentConversation({ session, connected, api, dictating = false, 
   function send(event) {
     event?.preventDefault?.();
     const attachmentText = attachments.map((file) => tr("common.attachedFile", file.path)).join("\n");
-    const request = [draft.trim(), attachmentText].filter(Boolean).join("\n\n");
+    const body = draft.replace(/^\r?\n+/, "").replace(/\s+$/, "");
+    const request = [body, attachmentText].filter(Boolean).join("\n\n");
     const quoted = replyTo && request ? quoteReply(replyTo, request) : request;
     const planned = planFirst && !delegating && quoted ? planRequest(quoted) : quoted;
     const text = delegating && quoted ? delegateMessage(quoted) : planned;
@@ -690,7 +736,8 @@ export function AgentConversation({ session, connected, api, dictating = false, 
 
   async function submitRewind() {
     const attachmentText = attachments.map((file) => tr("common.attachedFile", file.path)).join("\n");
-    const text = [draft.trim(), attachmentText].filter(Boolean).join("\n\n");
+    const body = draft.replace(/^\r?\n+/, "").replace(/\s+$/, "");
+    const text = [body, attachmentText].filter(Boolean).join("\n\n");
     if (!text || text.length > COMPOSER_LIMIT || uploading || rewindBusy || !rewinding) return;
     setRewindBusy(true);
     setSubmitError("");
@@ -923,6 +970,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
             api={api}
             connected={connected}
             quotaExhausted={quotaExhausted}
+            paneQuotaDetail={feed.paneQuotaDetail}
             quotaBack={quotaBack}
             fallback={fallback}
             quotaAlternatives={quotaAlternatives}
@@ -1011,9 +1059,17 @@ export function AgentConversation({ session, connected, api, dictating = false, 
           <div className={`agent-chat-attachments${attachments.length > 1 ? " many" : ""}`}>
             {attachments.map((file, i) => {
               const preview = uploadPreview(file.path);
-              return <AttachmentChip key={`${file.path}-${i}`} className={`agent-chat-attachment${file.pasted ? " pasted" : ""}`} name={file.name} path={file.path} local={file.preview} preview={preview && { ...preview, name: file.name }} detail={file.pasted ? tr("agent.lines", file.pasted.lines.toLocaleString(LOCALE)) : null} title={file.pasted ? tr("agent.longPasteAttachedFileLines", file.pasted.lines.toLocaleString(LOCALE), file.pasted.characters.toLocaleString(LOCALE)) : undefined} onOpen={setPreviewingFile} onRemove={() => removeAttachment(i)} />;
+              return <AttachmentChip key={`${file.path}-${i}`} className={`agent-chat-attachment${file.pasted ? " pasted" : ""}`} name={file.name} path={file.path} local={file.preview} preview={preview && { ...preview, name: file.name }} detail={file.pasted ? tr("agent.lines", file.pasted.lines.toLocaleString(LOCALE)) : null} title={file.pasted ? tr("agent.longPasteAttachedFileLines", file.pasted.lines.toLocaleString(LOCALE), file.pasted.characters.toLocaleString(LOCALE)) : undefined} onOpen={setPreviewingFile} onAnnotate={() => setAnnotatingIndex(i)} onRemove={() => removeAttachment(i)} />;
             })}
           </div>
+        )}
+        {annotatingIndex != null && attachments[annotatingIndex] && (
+          <ImageAnnotatorModal
+            src={attachments[annotatingIndex].preview || uploadPreview(attachments[annotatingIndex].path)?.src || ""}
+            name={attachments[annotatingIndex].name}
+            onSave={(file) => replaceAnnotatedAttachment(annotatingIndex, file)}
+            onClose={() => setAnnotatingIndex(null)}
+          />
         )}
         {tag && tagResults.length > 0 && (
           <div className="agent-tag-panel agent-tag-autocomplete" role="listbox" aria-label={tag.kind === "agent" ? tr("agent.agentsFilesModels") : tag.kind === "pr" ? tr("common.pullRequests") : tag.kind === "skill" ? tr("agent.agentSkills") : tr("agent.taskSuggestions")}>
@@ -1044,6 +1100,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
           </div>
         )}
         {commandNotice && <div className="agent-chat-held-notice" role="status"><AppIcon name="terminal" size={14} /> {tr("agent.commandSentTerminalReplyAppears", commandNotice)}</div>}
+        {!nextPrompt && feed.available !== null && shouldOfferCoreStarters({ session, lastAt: stamp(displayMessages.at(-1)?.at), draft, busy: agentBusy }) && <CoreAgentStarters personal={Boolean(session.corePersonal)} onPick={(text) => { updateDraft(text); input.current?.focus(); }} />}
         {nextPrompt && !draft && <div className="agent-chat-next-chip"><button type="button" className="agent-chat-next-use" aria-label={tr("agent.useSuggestion", nextPrompt.text)} onClick={() => { updateDraft(nextPrompt.text); input.current?.focus(); }}><AppIcon name="edit" size={14} /><span>{nextPrompt.text}</span></button><button type="button" className="agent-chat-next-dismiss" aria-label={tr("agent.dismissSuggestion")} onClick={dismissNextPrompt}>×</button></div>}
         {prPicker && <ComposerPrPicker api={api} sessionId={session.id} onPick={insertPr} onClose={closePrPicker} />}
         {agentPicker && (
@@ -1089,6 +1146,14 @@ export function AgentConversation({ session, connected, api, dictating = false, 
               if (nextPrompt && !draft && event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) { event.preventDefault(); updateDraft(nextPrompt.text); return; }
               if (nextPrompt && !draft && event.key === "Escape") { event.preventDefault(); dismissNextPrompt(); return; }
               if (event.key === "Escape" && rewinding && !event.defaultPrevented) { event.preventDefault(); setRewinding(null); updateDraft(""); return; }
+              if (matchesKeybinding(event, "composer.sendAndNext") && !event.nativeEvent?.isComposing) {
+                event.preventDefault();
+                send(event);
+                const idx = agents.findIndex((a) => a.id === session.id);
+                const next = agents.length > 1 ? agents[(idx + 1) % agents.length] : null;
+                if (next && next.id !== session.id) window.dispatchEvent(new CustomEvent("noyau:open-session", { detail: { sessionId: next.id } }));
+                return;
+              }
               if (event.key === "Enter" && (!event.shiftKey || event.ctrlKey || event.metaKey) && !event.nativeEvent?.isComposing) {
                 event.preventDefault();
                 if (rewinding) { void submitRewind(); return; }

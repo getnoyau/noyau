@@ -42,6 +42,7 @@ export function useConversationFeed({ session, api, scrollRef, stickRef, answere
   const [error, setError] = useState("");
   const [activity, setActivity] = useState(() => cachedInit?.activity || "");
   const [paneQuotaExhausted, setPaneQuotaExhausted] = useState(false);
+  const [paneQuotaDetail, setPaneQuotaDetail] = useState(null);
   // When the limit appeared here: a quota reading older than that must not claim the quota is back.
   const paneLimitedAt = useMemo(() => (paneQuotaExhausted ? Date.now() : null), [paneQuotaExhausted]);
   const [paneError, setPaneError] = useState(null);
@@ -73,6 +74,7 @@ export function useConversationFeed({ session, api, scrollRef, stickRef, answere
     setActivity(cached?.activity || "");
     setSubagents(cached?.subagents || []);
     setPaneQuotaExhausted(false);
+    setPaneQuotaDetail(null);
     setMcpSignIn(false);
     setTools([]);
     setContextEvents([]);
@@ -137,6 +139,7 @@ export function useConversationFeed({ session, api, scrollRef, stickRef, answere
           setPartial(result.partial !== false);
           setActivity(result.activity || "");
           setPaneQuotaExhausted(result.paneQuotaExhausted === true);
+          setPaneQuotaDetail(result.paneQuotaDetail || null);
           setPaneError(keepIfSame(result.paneError || null));
           setMcpSignIn(result.mcpSignIn === true);
           setEngineSetup(result.engineSetup || null);
@@ -253,6 +256,7 @@ export function useConversationFeed({ session, api, scrollRef, stickRef, answere
     setError,
     activity,
     paneQuotaExhausted,
+    paneQuotaDetail,
     paneLimitedAt,
     setPaneQuotaExhausted,
     paneError,

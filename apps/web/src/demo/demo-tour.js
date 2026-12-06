@@ -13,12 +13,12 @@ const REPO_URL = "https://github.com/getnoyau/noyau";
 const COPY = {
   fr: {
     steps: [
+      ["Quota atteint ? Bascule auto, même mémoire", "Un compte Claude ou Codex est à sec : Noyau bascule sur un autre compte ou moteur sans perdre le fil ni la mémoire partagée."],
       ["Toutes tes IA connectées au même endroit", "Ajoute Claude Code, Codex, Gemini, Antigravity ou Ollama : le tableau de bord réunit tes agents, tes projets et leurs quotas en direct."],
       ["Notes Obsidian & tâches synchronisées façon Trello", "Importe ton coffre Obsidian, tague des notes en discussion et garde un tableau Kanban mis à jour automatiquement par tes agents."],
-      ["Quota atteint ? Bascule auto, même mémoire", "Un compte Claude ou Codex est à sec : Noyau bascule sur un autre compte ou moteur sans perdre le fil ni la mémoire partagée."],
       ["Les agents se parlent", "Sur la carte vivante, chaque message part d'un agent vers un autre : une question, sa réponse, puis une relecture déléguée."],
       ["Toute ta machine en une carte", "Agents, services, crons, API externes : tout est relié. Un service tombe : un agent lit les erreurs du journal et le répare."],
-      ["Bacs à sable multi-utilisateurs & plugins", "Invite ta famille ou ton équipe : isolation Linux bwrap par membre, et modules Calendrier, Courses, Budget à la carte."],
+      ["Multi-utilisateurs, SSO OIDC & plugins signés", "Invite ton équipe avec SSO OIDC, isolation Linux bwrap par membre et plugins officiels signés Ed25519."],
       ["Et dans ta poche (+ Ctrl+K IA)", "Scanne ce code pour tester sur mobile. Chez toi, Noyau s'installe en une commande et se pilote au doigt, à la voix ou via Ctrl+K."],
     ],
     pocket: "Tu y es déjà : chez toi, Noyau s'installe en une commande et se pilote depuis ce téléphone ou via Ctrl+K.",
@@ -26,12 +26,12 @@ const COPY = {
   },
   en: {
     steps: [
+      ["Quota hit? Auto-switch with shared memory", "When a Claude or Codex account runs dry, Noyau switches to another account or engine without losing the thread or shared memory."],
       ["All your AI engines in one cockpit", "Connect Claude Code, Codex, Gemini, Antigravity or Ollama: the dashboard shows your agents, projects and live quota windows at a glance."],
       ["Obsidian notes & Trello-style synced todos", "Import your Obsidian vault, tag notes right in chat, and keep a Kanban board automatically updated by your agents."],
-      ["Quota hit? Auto-switch with shared memory", "When a Claude or Codex account runs dry, Noyau switches to another account or engine without losing the thread or shared memory."],
       ["Agents talk to each other", "On the live map, every message travels from one agent to another: a question, its answer, then a delegated review."],
       ["Your whole machine on one map", "Agents, services, crons, external APIs: all connected. If a service goes down, an agent reads the logs and brings it back to green."],
-      ["Multi-user sandboxes & à la carte plugins", "Invite your family or team with Linux bwrap isolation per member, plus optional Calendar, Groceries and Budget modules."],
+      ["Multi-user SSO, Linux sandboxes & plugins", "Invite your team with standard OIDC SSO, Linux bwrap isolation per member, and Ed25519-signed plugins."],
       ["And in your pocket (+ Ctrl+K AI)", "Scan this code for the mobile demo. At home, Noyau installs in one command and is driven from your phone, voice or Ctrl+K."],
     ],
     pocket: "You're already there: at home, Noyau installs with one command and is driven from this phone or Ctrl+K.",
@@ -39,12 +39,12 @@ const COPY = {
   },
   es: {
     steps: [
+      ["¿Cuota agotada? Cambio automático con la misma memoria", "Cuando una cuenta se agota, Noyau pasa a otra cuenta o motor sin perder el hilo ni la memoria compartida."],
       ["Todas tus IA conectadas en un solo lugar", "Añade Claude Code, Codex, Gemini, Antigravity u Ollama: el panel reúne tus agentes, proyectos y cuotas en directo."],
       ["Notas Obsidian y tareas sincronizadas tipo Trello", "Importa tu bóveda Obsidian, etiqueta notas en el chat y mantén un tablero Kanban actualizado por tus agentes."],
-      ["¿Cuota agotada? Cambio automático con la misma memoria", "Cuando una cuenta se agota, Noyau pasa a otra cuenta o motor sin perder el hilo ni la memoria compartida."],
       ["Los agentes hablan entre sí", "En el mapa en vivo, cada mensaje va de un agente a otro: una pregunta, su respuesta y una revisión delegada."],
       ["Toda tu máquina en un mapa", "Agentes, servicios, crons y API externas conectados. Si un servicio cae, el agente lo repara y vuelve a verde."],
-      ["Espacios aislados multiusuario y plugins", "Invita a tu familia o equipo con aislamiento Linux bwrap por miembro, además de Calendario, Compras y Presupuesto."],
+      ["Multiusuario, SSO OIDC y plugins firmados", "Invita a tu equipo con SSO OIDC, aislamiento Linux bwrap por miembro y plugins firmados Ed25519."],
       ["Y en tu bolsillo (+ Ctrl+K IA)", "Escanea este código para probar en móvil. En casa, Noyau se instala con un comando y se controla por voz o Ctrl+K."],
     ],
     pocket: "Ya estás aquí: en casa, Noyau se instala con un comando y se controla desde este teléfono o con Ctrl+K.",
@@ -52,12 +52,12 @@ const COPY = {
   },
   de: {
     steps: [
+      ["Kontingent voll? Auto-Wechsel mit Gedächtnis", "Ist ein Konto erschöpft, wechselt Noyau automatisch auf ein anderes Konto oder Modell – mit demselben Gedächtnis."],
       ["Alle KIs an einem Ort vernetzt", "Verbinde Claude Code, Codex, Gemini, Antigravity oder Ollama: Das Dashboard zeigt Agenten, Projekte und Live-Kontingente."],
       ["Obsidian-Notizen & Trello-ähnliche Todos", "Importiere deinen Obsidian-Vault, markiere Notizen im Chat und halte ein Kanban-Board synchron mit deinen Agenten."],
-      ["Kontingent voll? Auto-Wechsel mit Gedächtnis", "Ist ein Konto erschöpft, wechselt Noyau automatisch auf ein anderes Konto oder Modell – mit demselben Gedächtnis."],
       ["Die Agenten reden miteinander", "Auf der Live-Karte geht jede Nachricht von einem Agenten zum anderen: Frage, Antwort und delegiertes Review."],
       ["Dein ganzer Rechner auf einer Karte", "Agenten, Dienste, Crons, APIs: alles verbunden. Fällt ein Dienst aus, liest ein Agent die Logs und repariert ihn."],
-      ["Mehrbenutzer-Sandboxen & Plugins", "Lade Familie oder Team mit Linux-bwrap-Isolation pro Mitglied sowie Kalender, Einkäufen und Budget ein."],
+      ["Mehrbenutzer, OIDC-SSO & signierte Plugins", "Lade dein Team mit OIDC-SSO, Linux-bwrap-Sandbox pro Mitglied und Ed25519-signierten Plugins ein."],
       ["Und in deiner Tasche (+ Strg+K KI)", "Scanne diesen Code für die Handy-Demo. Zu Hause installiert sich Noyau mit einem Befehl und lässt sich per Strg+K steuern."],
     ],
     pocket: "Du bist schon da: Zu Hause installiert sich Noyau mit einem Befehl und lässt sich per Handy oder Strg+K steuern.",
@@ -67,9 +67,9 @@ const COPY = {
 
 // Où aller et quoi éclairer à chaque étape : sélecteur + extrait de texte, ou scène de la carte vivante (map-demo.js).
 const TARGETS = [
+  { url: `?session=${STORY_SESSION}`, selector: ".agent-chat-incident", text: ["Quota Claude atteint", "Claude quota reached"], ms: 8000 },
   { url: "?", selector: "[data-tour='quotas']", ms: 8000 },
   { url: "?view=todos", selector: ".todos-board, .todo-board, .page", ms: 8000 },
-  { url: `?session=${STORY_SESSION}`, selector: ".agent-chat-incident", text: ["Quota Claude atteint", "Claude quota reached"], ms: 8000 },
   { url: "?view=map&mode=room&scope=all&project=helix", selector: null, scene: "talk", ms: 10000 },
   { url: "?view=map&project=atlas", selector: null, scene: "machine", focus: "ext:worker", ms: 10000 },
   { url: "?view=admin&section=comptes", selector: ".nyadm-list details", text: "Noa", open: true, inner: ".nyadm-note", ms: 8000 },

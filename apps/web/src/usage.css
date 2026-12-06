@@ -23,10 +23,31 @@
 .nyu-kpis .nyu-estimate-note { display: block; margin-top: 2px; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
 .nyu-kpis strong { display: block; margin-top: var(--ny-space-1); font: var(--ny-weight-strong) var(--ny-text-lg)/1.15 var(--ny-font-mono); font-variant-numeric: tabular-nums; }
 
-.nyu-bars { display: flex; align-items: flex-end; gap: 2px; height: 72px; padding: var(--ny-space-2); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-md); background: var(--ny-canvas); }
-.nyu-bar { flex: 1 1 0; min-width: 2px; height: 100%; display: flex; align-items: flex-end; }
-.nyu-bar i { display: block; width: 100%; border-radius: 2px 2px 0 0; background: var(--ny-accent); opacity: .8; }
-.nyu-bar:hover i { opacity: 1; }
+.nyu-provider-share { display: grid; gap: 8px; padding: var(--ny-space-3); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-md); background: var(--ny-surface); }
+.nyu-share-track { display: flex; gap: 2px; height: 8px; border-radius: var(--ny-radius-pill); overflow: hidden; background: var(--ny-border); }
+.nyu-share-track span { display: block; height: 100%; min-width: 3px; }
+.nyu-share-legend { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: var(--ny-text-xs); }
+.nyu-legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.nyu-legend-item i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.nyu-legend-item b { font-weight: var(--ny-weight-medium); color: var(--ny-text); }
+.nyu-legend-item em { font-style: normal; font-family: var(--ny-font-mono); color: var(--ny-text-muted); font-variant-numeric: tabular-nums; }
+
+.nyu-chart-card { display: grid; gap: 8px; padding: var(--ny-space-3); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-md); background: var(--ny-surface); }
+.nyu-chart-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
+.nyu-chart-title { font-size: var(--ny-text-xs); font-weight: var(--ny-weight-medium); color: var(--ny-text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.nyu-chart-readout { font-size: var(--ny-text-xs); font-family: var(--ny-font-mono); color: var(--ny-text); font-variant-numeric: tabular-nums; }
+.nyu-chart-avg { color: var(--ny-text-muted); }
+.nyu-chart-body { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: stretch; height: 148px; }
+.nyu-chart-yaxis { display: flex; flex-direction: column; justify-content: space-between; text-align: right; color: var(--ny-text-faint); font-family: var(--ny-font-mono); font-size: 10.5px; font-variant-numeric: tabular-nums; padding: 2px 0; }
+.nyu-chart-plot { position: relative; min-width: 0; border-radius: var(--ny-radius-sm); background: var(--ny-canvas); padding: 6px 6px 0; overflow: hidden; }
+.nyu-chart-grid { position: absolute; inset: 6px 0 0; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; }
+.nyu-chart-grid span { border-top: 1px dashed color-mix(in srgb, var(--ny-border) 65%, transparent); }
+.nyu-chart-avg-line { position: absolute; left: 0; right: 0; border-top: 1px dashed color-mix(in srgb, var(--ny-accent) 55%, transparent); pointer-events: none; z-index: 1; }
+.nyu-bars { position: relative; z-index: 2; display: flex; align-items: flex-end; gap: 3px; height: 100%; }
+.nyu-bar { flex: 1 1 0; min-width: 3px; height: 100%; display: flex; align-items: flex-end; cursor: crosshair; }
+.nyu-bar i { display: block; width: 100%; border-radius: 3px 3px 0 0; background: linear-gradient(180deg, var(--ny-accent), color-mix(in srgb, var(--ny-accent) 55%, transparent)); opacity: 0.78; transition: opacity 100ms ease, filter 100ms ease; }
+.nyu-bar:hover i, .nyu-bar.is-active i { opacity: 1; filter: brightness(1.12); }
+.nyu-chart-xaxis { display: flex; justify-content: space-between; padding-left: 44px; color: var(--ny-text-faint); font-family: var(--ny-font-mono); font-size: 10.5px; }
 
 .nyu-table { display: grid; min-width: 0; border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-md); overflow: hidden; }
 .nyu-row { position: relative; display: grid; grid-template-columns: minmax(180px, 2.2fr) repeat(4, minmax(64px, 1fr)) minmax(96px, 1.1fr); gap: var(--ny-space-3); align-items: center; min-height: var(--ny-row-height); padding: var(--ny-space-2) var(--ny-space-3); border-top: 1px solid var(--ny-border-subtle); }
@@ -58,18 +79,32 @@
 .nyu-actions { display: flex; flex-wrap: wrap; gap: var(--ny-space-2); justify-content: flex-end; }
 .usage-modal .nyu-actions .nyu-quiet { margin-right: auto; }
 
-.nyu-limits { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--ny-space-3); }
-.nyu-account { display: grid; gap: var(--ny-space-2); padding: var(--ny-space-3) var(--ny-space-4); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-md); background: var(--ny-surface); }
-.nyu-account h3 { margin: 0; font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); display: grid; gap: 2px; }
+.nyu-limits-wrap { display: grid; gap: var(--ny-space-3); }
+.nyu-limits { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--ny-space-3); }
+.nyu-account { display: grid; gap: var(--ny-space-3); padding: var(--ny-space-3) var(--ny-space-4); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-md); background: var(--ny-surface); align-content: start; }
+.nyu-account-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.nyu-account h3 { margin: 0; font-size: var(--ny-text-sm); font-weight: var(--ny-weight-strong, 600); display: grid; gap: 2px; }
 .nyu-account h3 small { color: var(--ny-state-limited); font-weight: var(--ny-weight-regular); font-size: var(--ny-text-xs); }
-.nyu-window { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; grid-template-areas: "label meter left" ". reset reset"; gap: 2px var(--ny-space-2); align-items: center; }
-.nyu-window > span { grid-area: label; color: var(--ny-text-muted); font-family: var(--ny-font-mono); font-size: var(--ny-text-xs); }
-.nyu-meter { grid-area: meter; height: 6px; border-radius: var(--ny-radius-pill); background: var(--ny-border); overflow: hidden; }
+.nyu-plan-pill { flex: none; padding: 2px 8px; border-radius: var(--ny-radius-pill); border: 1px solid var(--ny-border-subtle); background: var(--ny-canvas); color: var(--ny-text-muted); font-size: 11px; font-weight: 600; }
+.nyu-window-list { display: grid; gap: 12px; }
+.nyu-window-card { display: grid; grid-template-columns: 54px minmax(0, 1fr); gap: 12px; align-items: center; }
+.nyu-gauge { position: relative; width: 54px; height: 54px; display: grid; place-items: center; }
+.nyu-gauge svg { transform: rotate(-90deg); }
+.nyu-gauge-track { fill: none; stroke: var(--ny-border); }
+.nyu-gauge-fill { fill: none; stroke: var(--ny-accent); stroke-linecap: round; transition: stroke-dashoffset 280ms ease; }
+.nyu-gauge.tone-mid .nyu-gauge-fill { stroke: var(--ny-state-waiting, #f59e0b); }
+.nyu-gauge.tone-low .nyu-gauge-fill { stroke: var(--ny-state-error, #ef4444); }
+.nyu-gauge span { position: absolute; font-family: var(--ny-font-mono); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ny-text); }
+.nyu-window-info { display: grid; gap: 5px; min-width: 0; }
+.nyu-window-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: var(--ny-text-xs); }
+.nyu-window-top strong { font-family: var(--ny-font-mono); color: var(--ny-text); }
+.nyu-window-top span { font-family: var(--ny-font-mono); color: var(--ny-text-muted); font-variant-numeric: tabular-nums; }
+.nyu-meter { position: relative; height: 7px; border-radius: var(--ny-radius-pill); background: var(--ny-border); overflow: visible; min-width: 40px; }
 .nyu-meter i { display: block; height: 100%; background: var(--ny-accent); border-radius: inherit; }
-.nyu-meter i.low { background: var(--ny-state-error); }
-.nyu-meter { min-width: 40px; }
-.nyu-window b { grid-area: left; font-weight: var(--ny-weight-medium); font-family: var(--ny-font-mono); font-size: var(--ny-text-xs); white-space: nowrap; }
-.nyu-window small { grid-area: reset; color: var(--ny-text-faint); font-size: var(--ny-text-2xs); }
+.nyu-meter i.tone-mid { background: var(--ny-state-waiting, #f59e0b); }
+.nyu-meter i.tone-low, .nyu-meter i.low { background: var(--ny-state-error, #ef4444); }
+.nyu-pace-tick { position: absolute; top: -3px; bottom: -3px; width: 2px; border-radius: 2px; background: var(--ny-text); opacity: 0.55; transform: translateX(-1px); pointer-events: none; }
+.nyu-window-info small { color: var(--ny-text-faint); font-size: var(--ny-text-2xs); }
 
 @media (max-width: 759px) {
   .usage-modal .nyu-body { padding-bottom: max(var(--ny-modal-pad), var(--ny-safe-bottom)); }

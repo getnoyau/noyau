@@ -56,6 +56,8 @@ const antigravityStep = ({ seconds = T0 / 1000, id = "bot-1", input = 100, outpu
 
 test("une étape Antigravity donne sa consommation et sa date", () => {
   assert.deepEqual(decodeAntigravityStep(antigravityStep({ write: 7 })), { id: "bot-1", at: Math.floor(T0 / 1000) * 1000, fresh: 127, cached: 500, input: 100, output: 20, cacheWrite: 7 });
+  assert.equal(decodeAntigravityStep(antigravityStep({ id: "5j0Ua4CuA7WD7M8Pq93xiQE" }))?.id, "5j0Ua4CuA7WD7M8Pq93xiQE");
+  assert.equal(decodeAntigravityStep(antigravityStep({ id: "x" })), null);
   assert.equal(decodeAntigravityStep(fieldLen(1, fieldVar(1, 5))), null);
   assert.equal(decodeAntigravityStep(Buffer.from("n'importe quoi")), null);
 });
@@ -300,7 +302,7 @@ db.commit();db.close()`;
   const conversation = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
   const file = path.join(roots.antigravityRoot, `${conversation}.db`);
   const shared = antigravityStep({ id: "bot-1" }).toString("hex");
-  execFileSync("python3", ["-c", make, file, conversation, shared, shared, antigravityStep({ id: "bot-2", input: 50, output: 5, read: 0 }).toString("hex")]);
+  execFileSync("python3", ["-c", make, file, conversation, shared, shared, antigravityStep({ id: "5j0Ua4CuA7WD7M8Pq93xiQE", input: 50, output: 5, read: 0 }).toString("hex")]);
   const before = (await fs.readdir(roots.antigravityRoot)).sort();
   const dbStat = await fs.stat(file);
   const scanner = new QuotaStatsScanner(roots);

@@ -143,6 +143,10 @@ export function PrDetail({ api, base, number, linked, onBack, onSend, onInsert, 
   const [pr, setPr] = useState(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState("conversation");
+  const [guide, setGuide] = useState(null);
+  const [guideBusy, setGuideBusy] = useState(false);
+  const [stack, setStack] = useState([]);
+  const [hideViewed, setHideViewed] = useState(false);
   const [files, setFiles] = useState(null);
   const [collapsed, setCollapsed] = useState({});
   const [pending, setPending] = useState([]);
@@ -236,8 +240,47 @@ export function PrDetail({ api, base, number, linked, onBack, onSend, onInsert, 
         </div>
       </div>
       <div className="git-segmented" role="tablist" aria-label={tr("git.pullRequestDetails")}>
-        {[["conversation", tr("common.conversation")], ["checks", `${tr("git.checksControls")} ${pr.checks.total ? `${pr.checks.passed}/${pr.checks.total}` : ""}`], ["files", `${tr("common.files")} ${viewedCount}/${pr.files.length}`], ["commits", `${tr("git.commits")} ${pr.commits.length}`]].map(([value, label]) => <button key={value} type="button" role="tab" aria-selected={tab === value} onClick={() => setTab(value)}>{value === "checks" && <ChecksDot checks={pr.checks}/>}{label}</button>)}
+        {[["conversation", tr("common.conversation")], ["guide", "Guide"], ["checks", `${tr("git.checksControls")} ${pr.checks.total ? `${pr.checks.passed}/${pr.checks.total}` : ""}`], ["files", `${tr("common.files")} ${viewedCount}/${pr.files.length}`], ["commits", `${tr("git.commits")} ${pr.commits.length}`]].map(([value, label]) => <button key={value} type="button" role="tab" aria-selected={tab === value} onClick={() => {
+          setTab(value);
+          if (value === "guide" && !guide && !guideBusy) {
+            setGuideBusy(true);
+            api(`/api/sessions/${encodeURIComponent(sessionId)}/git/prs/${pr.number}/guide`).then((res) => setGuide(res?.guide || null)).catch(() => {}).finally(() => setGuideBusy(false));
+            api(`/api/sessions/${encodeURIComponent(sessionId)}/git/prs/${pr.number}/stack`).then((res) => setStack(res?.stack || [])).catch(() => {});
+          }
+        }}>{value === "checks" && <ChecksDot checks={pr.checks}/>}{label}</button>)}
       </div>
+
+      {tab === "guide" && (
+        <div className="git-pr-body">
+          {guideBusy && <p className="git-note">{tr("common.loading")}</p>}
+          {!guideBusy && guide && (
+            <>
+              <p className="git-note"><strong>{guide.summary}</strong></p>
+              {stack.length > 1 && open && (
+                <div className="git-callout">
+                  <b>Stacked PR ({stack.length} layers): {stack.map((s) => `#${s.number}`).join(" → ")}</b>
+                  <button type="button" className="git-button" disabled={busy === "merge-stack"} onClick={() => void run("merge-stack", () => post("/merge-stack", { method }), `Merged stack (${stack.length} PRs)`)}>
+                    {busy === "merge-stack" ? "Merging stack…" : `Merge stack (${stack.length} PRs)`}
+                  </button>
+                </div>
+              )}
+              {(guide.sections || []).map((sec) => (
+                <section key={sec.id} style={{ marginTop: 10 }}>
+                  <h4 style={{ margin: "0 0 6px", fontSize: 12, textTransform: "uppercase", letterSpacing: "0.04em", color: sec.tone === "warn" ? "var(--ny-state-waiting)" : "var(--ny-text-muted)" }}>{sec.title} ({sec.items.length})</h4>
+                  <ul style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 4, fontSize: 13 }}>
+                    {sec.items.map((item) => (
+                      <li key={item.path}>
+                        <code className="git-mono">{item.path}</code> <span className="git-counts"><i className="add">+{item.added}</i><i className="del">−{item.removed}</i></span>
+                        {item.signals?.length > 0 && <small style={{ display: "block", color: "var(--ny-text-muted)" }}>{item.signals.join(" · ")}</small>}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </>
+          )}
+        </div>
+      )}
 
       {tab === "conversation" && (
         <div className="git-pr-body">
@@ -256,7 +299,13 @@ export function PrDetail({ api, base, number, linked, onBack, onSend, onInsert, 
         <div className="git-pr-files">
           {!files && <p className="git-note">{tr("git.loadingDiff")}</p>}
           {files && !can.viewed && <p className="git-note">{tr("git.doesNotAllowMarkingFile", host)}</p>}
-          {files?.map((file) => {
+          {files && can.viewed && viewedCount > 0 && (
+            <label className="git-switch" style={{ marginBottom: 8 }}>
+              <input type="checkbox" checked={hideViewed} onChange={(e) => setHideViewed(e.target.checked)} />
+              <span>Hide viewed files ({viewedCount})</span>
+            </label>
+          )}
+          {files?.filter((file) => !hideViewed || pr.files.find((item) => item.path === file.path)?.viewed !== "VIEWED").map((file) => {
             const meta = pr.files.find((item) => item.path === file.path);
             const viewed = meta?.viewed === "VIEWED";
             return <DiffFile key={file.path} file={file} layout={settings.layout} wrap={settings.wrap} collapsed={collapsed[file.path] ?? viewed} onToggle={() => setCollapsed((current) => ({ ...current, [file.path]: !(current[file.path] ?? viewed) }))} viewed={viewed} changedSinceViewed={meta?.viewed === "DISMISSED"} onViewed={can.viewed ? (value) => viewedToggle(file, value) : undefined} comments={pending.filter((item) => item.file === file.path)} onComment={open && can.lineComments ? (item) => setPending((list) => [...list, item]) : null} onRemoveComment={(id) => setPending((list) => list.filter((item) => item.id !== id))}/>;

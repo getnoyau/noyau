@@ -33,6 +33,7 @@ test("message du serveur, puis repli", () => {
 test("état de connexion et adresse affichée", () => {
   assert.equal(connectionState({ online: false }).kind, "network");
   assert.match(connectionState({ native: true }).lead, /WireGuard/);
+  assert.doesNotMatch(connectionState({ native: true, store: true }).lead, /VPN|WireGuard/);
   assert.doesNotMatch(connectionState({}).lead, /WireGuard/);
   assert.equal(displayAddress("https://atlas.example:4242/"), "atlas.example:4242");
 });

@@ -12,6 +12,8 @@ const paths = {
   cloud: <><path d="M7 18.5h10.5a4 4 0 0 0 .4-8 6 6 0 0 0-11.6-1.4A4.7 4.7 0 0 0 7 18.5z"/></>,
   "cloud-off": <><path d="M3 3l18 18M9.5 6.2A6 6 0 0 1 17.9 10.5a4 4 0 0 1 2.6 6.6M17 18.5H7a4.7 4.7 0 0 1-1.3-9.2"/></>,
   "cloud-check": <><path d="M7 18.5h10.5a4 4 0 0 0 .4-8 6 6 0 0 0-11.6-1.4A4.7 4.7 0 0 0 7 18.5z"/><path d="m9.5 13.5 2 2 3.5-3.5"/></>,
+  // Symmetric around the centre so it can rotate in place.
+  spinner: <><circle cx="12" cy="12" r="8" opacity=".25"/><path d="M12 4a8 8 0 0 1 8 8"/></>,
   copy: <><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></>,
   edit: <><path d="M4 20h4l11-11-4-4L4 16zM13.5 6.5l4 4"/></>,
   stop: <rect x="6" y="6" width="12" height="12" rx="2"/>,

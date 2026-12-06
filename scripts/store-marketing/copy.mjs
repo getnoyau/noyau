@@ -32,6 +32,20 @@ export const COPY = {
     de: ["Verbunden *in Sekunden*", "Im WLAN findet Noyau deinen Computer von selbst."],
   },
 };
+// App Preview only: the last scene unlocks the real lock screen with Face ID.
+export const UNLOCK = {
+  fr: "Ouvert *d'un regard* avec Face ID",
+  en: "Unlocked *in a glance* with Face ID",
+  es: "Abierto *con una mirada* con Face ID",
+  de: "Entsperrt *mit einem Blick* per Face ID",
+};
+// Intro and outro lines of the App Preview (also the phone pane of the homepage "And much more" clip).
+export const TAGLINES = {
+  fr: ["Vos agents IA, dans votre poche.", "Toute votre équipe d'agents IA, au même endroit."],
+  en: ["Your AI agents, in your pocket.", "Your whole team of AI agents, in one place."],
+  es: ["Tus agentes de IA, en tu bolsillo.", "Todo tu equipo de agentes de IA, en un solo lugar."],
+  de: ["Deine KI-Agenten in der Hosentasche.", "Dein ganzes Team aus KI-Agenten an einem Ort."],
+};
 export const LOGO = `<svg viewBox="0 0 512 512"><circle cx="256" cy="256" r="64" fill="#b8ff5e"/><g fill="none" stroke="#b8ff5e" stroke-width="32" stroke-linecap="round" transform="rotate(-35 256 256)"><path d="M256 108a148 148 0 0 1 128 222"/><path d="M256 404a148 148 0 0 1 -128 -222"/></g></svg>`;
 const FONT_DIR = new URL("../../apps/web/public/fonts/", import.meta.url).href;
 export const FONTS = `@font-face{font-family:Inter;src:url(${FONT_DIR}inter-latin-wght-normal.woff2) format("woff2");font-weight:100 900}

@@ -42,6 +42,14 @@ test.describe("phone", () => {
       const engineLogo = toolbar.locator(".ny-m-thead-engine > svg, .ny-m-thead-engine-badge > svg");
       await expect(engineLogo).toBeVisible();
       expect((await engineLogo.boundingBox()).width).toBeGreaterThanOrEqual(13);
+      const switcherDots = page.locator(".terminal-agent-switcher button .agent-state-dot");
+      for (let i = 0; i < await switcherDots.count(); i++) {
+        const box = await switcherDots.nth(i).boundingBox();
+        if (box) {
+          expect(box.width).toBeGreaterThanOrEqual(4.5);
+          expect(Math.abs(box.width - box.height)).toBeLessThanOrEqual(0.5);
+        }
+      }
       await expect(page.getByRole("button", { name: "Arrêter la réponse" }).first()).toBeVisible();
       await expect(page.locator(".agent-chat-send")).toBeHidden();
       await waitForAnimations(page);

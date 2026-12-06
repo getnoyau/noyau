@@ -80,8 +80,9 @@ export function parseSnooze(text, now = Date.now()) {
   return date.getTime();
 }
 
-// Short wake-up label: "21:00", "demain 9:00", "lun. 9:00", then the date.
+// Short wake-up label: "21:00", "demain 9:00", "lun. 9:00", then the date; or "Indefinitely" for indefinite snooze.
 export function wakeLabel(value, now = Date.now(), locale = "fr-FR", words = { tomorrow: "demain" }) {
+  if (value === "indefinite") return words.indefinite || "Indefinitely";
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return "";
   const clock = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(date);

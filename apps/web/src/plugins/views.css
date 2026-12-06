@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* Vues de plugins tiers : blocs déclaratifs et iframe isolée, avec les jetons du thème. */
 .nyplug-glyph { display: inline-block; flex: none; background: currentColor; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
-.nyplug-page { display: grid; gap: var(--ny-space-3); padding: var(--ny-space-4); max-width: 960px; width: 100%; margin: 0 auto; min-height: 0; }
+.nyplug-page:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ny-space-3); width: 100%; box-sizing: border-box; }
 .nyplug-badge { justify-self: start; margin: 0; padding: 2px var(--ny-space-2); border-radius: var(--ny-radius-pill); background: var(--ny-error-surface); color: var(--ny-state-error); font-size: var(--ny-text-2xs); font-weight: var(--ny-weight-medium); }
 .nyplug-blocks { display: grid; gap: var(--ny-space-3); align-content: start; }
 .nyplug-blocks.compact { gap: var(--ny-space-2); }
@@ -29,7 +29,8 @@
 .nyplug-form { display: grid; gap: var(--ny-space-2); max-width: 480px; }
 .nyplug-form > button { justify-self: start; }
 .nyplug-field { display: grid; gap: var(--ny-space-1); font-size: var(--ny-text-sm); color: var(--ny-text-muted); }
-.nyplug-frame { width: 100%; min-height: min(70vh, 720px); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-lg); background: var(--ny-surface); }
+.nyplug-frame, .nyplug-frame-loading.ny-loading { min-height: min(70vh, 720px); }
+.nyplug-frame { width: 100%; border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-lg); background: var(--ny-surface); }
 .nyplug-catalog { list-style: none; margin: 0; padding: 0; display: grid; }
 .nyplug-catalog li { display: flex; align-items: center; gap: var(--ny-space-3); padding: var(--ny-space-3) var(--ny-space-4); }
 .nyplug-catalog li + li { border-top: 1px solid var(--ny-border-subtle); }
@@ -38,8 +39,7 @@
 .nyplug-catalog-main small { color: var(--ny-text-muted); }
 .nyplug-catalog > p, [data-testid="plugin-catalog"] > p { padding: 0 var(--ny-space-4) var(--ny-space-3); }
 @media (max-width: 759px) {
-  .nyplug-page { padding: var(--ny-space-3); }
-  .nyplug-frame { min-height: 60vh; }
+  .nyplug-frame, .nyplug-frame-loading.ny-loading { min-height: 60vh; }
   .nyplug-catalog li { flex-wrap: wrap; }
 }
 .nyplug-reinstall { display: flex; align-items: center; gap: var(--ny-space-3); margin: var(--ny-space-2) var(--ny-space-4) 0; padding: var(--ny-space-2) var(--ny-space-3); border-radius: var(--ny-radius-md); background: var(--ny-warning-surface); color: var(--ny-state-waiting); }

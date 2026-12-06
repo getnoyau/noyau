@@ -1,0 +1,94 @@
+{
+  "home": {
+    "fr": {
+      "dialog": 3.78,
+      "topic": 5.3,
+      "role0": 6.13,
+      "role2": 6.52,
+      "role3": 6.91,
+      "codex": 7.37,
+      "antigravity": 7.78,
+      "advanced": 9.51,
+      "cap": 9.93,
+      "launch": 11.5,
+      "map": 12.95,
+      "team": 13.93
+    },
+    "en": {
+      "dialog": 3.79,
+      "topic": 5.35,
+      "role0": 6.16,
+      "role2": 6.56,
+      "role3": 6.95,
+      "codex": 7.43,
+      "antigravity": 7.87,
+      "advanced": 9.67,
+      "cap": 10.1,
+      "launch": 11.69,
+      "map": 13.14,
+      "team": 14.15
+    },
+    "es": {
+      "dialog": 3.76,
+      "topic": 5.27,
+      "role0": 6.02,
+      "role2": 6.4,
+      "role3": 6.79,
+      "codex": 7.25,
+      "antigravity": 7.66,
+      "advanced": 9.38,
+      "cap": 9.8,
+      "launch": 11.36,
+      "map": 12.81,
+      "team": 13.8
+    },
+    "de": {
+      "dialog": 3.77,
+      "topic": 5.28,
+      "role0": 6.11,
+      "role2": 6.49,
+      "role3": 6.88,
+      "codex": 7.34,
+      "antigravity": 7.75,
+      "advanced": 9.47,
+      "cap": 9.9,
+      "launch": 11.47,
+      "map": 12.92,
+      "team": 13.9
+    }
+  },
+  "note": {
+    "fr": {
+      "tasks": 2.55,
+      "tasksNav": 6.55,
+      "folder": 7.4,
+      "comments": 12.77,
+      "notesNav": 17.02,
+      "note": 18.04
+    },
+    "en": {
+      "tasks": 2.54,
+      "tasksNav": 6.54,
+      "folder": 7.54,
+      "comments": 12.91,
+      "notesNav": 17.16,
+      "note": 18.16
+    },
+    "es": {
+      "tasks": 2.53,
+      "tasksNav": 6.53,
+      "folder": 7.54,
+      "comments": 12.9,
+      "notesNav": 17.18,
+      "note": 18.18
+    },
+    "de": {
+      "tasks": 2.53,
+      "tasksNav": 6.52,
+      "folder": 7.53,
+      "comments": 12.89,
+      "notesNav": 17.13,
+      "note": 18.13
+    }
+  }
+}

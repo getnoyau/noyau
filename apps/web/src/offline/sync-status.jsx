@@ -125,7 +125,7 @@ export function SyncStatus({ compact = false }) {
   const showText = !compact && !phone && (status.state === "offline" || status.state === "conflict");
   return <div className="nyc-anchor nys-anchor">
     <button ref={button} type="button" className={`ghost nys-button nys-${status.state}${showText ? " nys-with-text" : ""}`} aria-label={tr("offline.sync", label)} title={label} aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={() => setOpen((value) => !value)}>
-      <span className={status.state === "syncing" ? "nys-spin" : undefined}><AppIcon name={ICON[status.state] || "cloud"} size={16}/></span>
+      <span className={status.state === "syncing" ? "nys-spin" : undefined}><AppIcon name={status.state === "syncing" ? "spinner" : ICON[status.state] || "cloud"} size={16}/></span>
       {showText && <span className="nys-text">{status.state === "offline" ? tr("common.offline") : tr("common.conflict")}</span>}
       {count > 0 && <b aria-hidden="true">{count > 99 ? "99+" : count}</b>}
     </button>

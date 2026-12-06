@@ -26,6 +26,7 @@ export function demoData(now = Date.now()) {
     usage: { contextPercent: 38 + ((name.length * 7) % 55) }, ...extra,
   });
   const sessions = [
+    agent("noyau", "Noyau", null, "claude", "available", "Disponible", 900, { core: true, description: "Pilote tout ton espace : agents, projets, plugins et modules" }),
     agent("atlas-checkout", "Paiement en un geste", "atlas", "claude", "working", "Travaille", 1, { description: "Apple Pay et Google Pay dans le tunnel de réservation", favorite: true }),
     agent("atlas-tests", "Tests de bout en bout", "atlas", "codex", "waiting", "Waiting for you", 3, { description: "Couvrir l'annulation et le remboursement" }),
     agent("atlas-a11y", "Accessibilité", "atlas", "gemini", "available", "Disponible", 48, { description: "Contraste, lecteur d'écran, tailles tactiles" }),
@@ -75,7 +76,8 @@ export function demoData(now = Date.now()) {
   for (const item of inbox) { const session = sessions.find((entry) => entry.id === item.sessionId); Object.assign(item, { name: session.name, projectId: session.projectId }); }
   const later = (minutes) => new Date(now + minutes * MIN).toISOString();
   const quotas = {
-    codex: { windows: [{ label: "5 h", windowMinutes: 300, remainingPercent: 72, resetsAt: later(140) }, { label: "7 j", windowMinutes: 10080, remainingPercent: 58, resetsAt: later(4000) }] },
+    codex: { windows: [{ label: "5 h", windowMinutes: 300, remainingPercent: 72, resetsAt: later(140) }, { label: "7 j", windowMinutes: 10080, remainingPercent: 58, resetsAt: later(4000) }],
+      limitResets: { left: 1, grants: [{ id: "demo-codex-reset", label: "Full reset (Weekly + 5 hr)", description: "", usableNow: true, left: 1, endsAt: later(30 * 24 * 60) }] } },
     claude: { fiveHour: { remainingPercent: 64, resetsAt: later(95) }, sevenDay: { remainingPercent: 81, resetsAt: later(5200) } },
     antigravity: { windows: [{ label: "5 h", windowMinutes: 300, remainingPercent: 90, resetsAt: later(200) }] },
   };

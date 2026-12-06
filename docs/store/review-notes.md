@@ -12,7 +12,13 @@ HOW TO REVIEW WITHOUT A SERVER
 4. Tap "Exit demo" in that strip to return to the first screen. Nothing is sent over the network in demo mode.
 
 CONNECTING A REAL SERVER (optional)
-On the same Wi-Fi the app lists the computers running Noyau (Bonjour, local network permission) and pairs once the user approves it on the computer (the same code shows on both screens). The QR code is shown by Noyau on the computer (Administration > Remote access). The address field accepts an HTTPS address of the user's server. Self-hosted servers are usually reachable only on the home network or a VPN, which is why the demo is provided.
+On the same Wi-Fi the app lists the computers running Noyau (Bonjour, local network permission) and pairs once the user approves it on the computer (the same code shows on both screens). The QR code is shown by Noyau on the computer (Administration > Remote access). The address field accepts an HTTPS address of the user's server. No private server is required for review; the built-in demo is available on the first screen.
+
+VPN CLARIFICATION (APP REVIEW 2.1 / GOOGLE PLAY APP ACCESS)
+Noyau does not offer VPN functionality. It makes normal HTTPS requests to the user's Noyau server and cannot create, configure, or manage a system VPN or inspect other apps' network traffic. The previous iOS build had a shortcut to the separate WireGuard app's App Store listing; the new store build removes that shortcut and the associated setup option. If someone independently configures a VPN in the operating system, the OS may use that route for ordinary connections.
+- Information collected using a VPN: none.
+- Purposes or planned uses of VPN-collected data: none.
+- Third-party sharing or storage of VPN-collected data: none.
 
 PERMISSIONS
 - Camera: scanning the server QR code (decoded on the device), photos the user chooses to attach.
@@ -26,7 +32,7 @@ Accounts live on the user's own Noyau server, not with us. A member invited to a
 There is no third-party sign-in (no Google, Facebook...), so Sign in with Apple is not required. No ads, no tracking.
 
 NOYAU CONNECT SUBSCRIPTION (in-app purchase)
-Noyau Connect is an optional paid service: a secure address to reach one's own computer from anywhere, with notifications. Traffic between the app and the computer is end-to-end encrypted. Users can also reach their computer for free with their own VPN or tunnel. To review it:
+Noyau Connect is an optional paid service: a secure address to reach one's own computer from anywhere, with notifications. Traffic between the app and the computer is end-to-end encrypted. Users can also connect directly to their own reachable HTTPS server for free. To review it:
 1. On the first screen, tap "Find my instance with Noyau Connect".
 2. Enter the review account email: <REVIEW_EMAIL>, tap continue, then enter the code <REVIEW_CODE>. This account's code is fixed; no email is needed.
 3. The screen shows "Subscription inactive" with the Monthly and Yearly auto-renewable subscriptions (Apple / Google Play billing), "Restore purchases", Terms of Use and Privacy Policy links.

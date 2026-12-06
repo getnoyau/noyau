@@ -1,0 +1,34 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.unified-issues { display: grid; gap: 12px; padding: 12px 0; }
+.unified-issues-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.unified-issues-tabs { display: inline-flex; gap: 4px; padding: 3px; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: 999px; background: var(--ny-surface, transparent); }
+.unified-issues-tabs button { min-height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: var(--ny-text-muted, var(--muted)); font: 500 12.5px/1 var(--ny-font-sans, inherit); cursor: pointer; }
+.unified-issues-tabs button.active { background: var(--ny-accent-soft); color: var(--ny-accent); }
+.unified-issues-search { display: flex; align-items: center; gap: 6px; flex: 1 1 220px; max-width: 360px; }
+.unified-issues-search input { flex: 1; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--ny-border, var(--line)); border-radius: 8px; background: var(--ny-surface, transparent); color: var(--ny-text, inherit); font: inherit; font-size: 13px; }
+.unified-issues-search button { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; }
+.unified-issues-error { margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--ny-error-surface); color: var(--ny-state-error); font-size: 12.5px; }
+.unified-issues-empty { padding: 28px 16px; border: 1px dashed var(--ny-border-subtle, var(--line)); border-radius: 12px; text-align: center; color: var(--ny-text-muted, var(--muted)); font-size: 13px; }
+.unified-issues-empty strong { display: block; color: var(--ny-text, inherit); margin-bottom: 4px; }
+.unified-issues-empty p { margin: 0; }
+.unified-issues-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.unified-issue-row { width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: 10px; background: var(--ny-surface, transparent); color: var(--ny-text, inherit); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.unified-issue-row:hover { background: var(--ny-surface-hover); border-color: var(--ny-border, var(--line)); }
+.unified-issue-provider { flex: none; display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+.unified-issue-provider.is-jira { background: color-mix(in srgb, var(--blue, #3b82f6) 16%, transparent); color: var(--blue, #60a5fa); }
+.unified-issue-provider.is-linear { background: color-mix(in srgb, #818cf8 18%, transparent); color: #a5b4fc; }
+.unified-issue-key { flex: none; font-family: var(--ny-font-mono, monospace); font-size: 12px; color: var(--ny-text-muted, var(--muted)); }
+.unified-issue-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.unified-issue-status { flex: none; padding: 2px 8px; border-radius: 999px; background: var(--ny-surface-raised, rgba(255,255,255,0.06)); color: var(--ny-text-muted, var(--muted)); font-size: 11.5px; }
+.unified-issue-assignee { flex: none; color: var(--ny-text-faint, var(--muted)); font-size: 12px; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.unified-linear-detail { display: grid; gap: 12px; }
+.unified-linear-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.unified-linear-desc { margin: 0; white-space: pre-wrap; color: var(--ny-text-muted, var(--muted)); font-size: 13px; line-height: 1.5; }
+.unified-linear-comment { display: grid; gap: 8px; }
+.unified-linear-comment textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--ny-border, var(--line)); border-radius: 8px; background: var(--ny-surface, transparent); color: var(--ny-text, inherit); font: inherit; font-size: 13px; resize: vertical; }
+.unified-linear-comment button { justify-self: end; }
+@media (max-width: 680px) {
+  .unified-issues-search { max-width: none; }
+  .unified-issue-row { flex-wrap: wrap; gap: 6px 8px; }
+  .unified-issue-title { flex-basis: 100%; white-space: normal; }
+}

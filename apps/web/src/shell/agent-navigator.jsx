@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppIcon } from "../app-icon.jsx";
+import { Mark } from "../noyau-mark.jsx";
 import { EngineLogo, hasEngineLogo } from "../engine-logo.jsx";
 import { tr, LOCALE } from "../i18n.js";
 import { compactRelativeTime, sessionState, ATTENTION_STATES } from "./relative-time.js";
 import { groupThreadLanes } from "../../../../packages/shared/thread-lanes.js";
 import { wakeLabel } from "../../../../packages/shared/snooze-time.js";
 import { useThreadSettings, openThreadMenu, runThreadAction } from "../threads/thread-actions.js";
+import { useThreadRowPrefs } from "../thread-row-prefs.js";
 import { ThreadRowActions } from "../threads/thread-row-actions.jsx";
 import { filterThreads } from "../mobile/thread-groups.js";
 import { lazyList } from "../lazy-mount.jsx";
 import "./agent-navigator.css";
+import "../core-agent.css";
 
 const NO_PROJECT = "__none__";
 const DRAG_TYPE = "application/x-noyau-agent";
@@ -59,34 +62,43 @@ function isUnread(session, { seen, interactions, activeId }) {
 }
 
 // One line per agent: state dot, optional project mark, name, unread dot, engine, time or attention pill.
-const ThreadRow = React.memo(function ThreadRow({ session, lane, active, now, at, unread, showProject, live }) {
+const ThreadRow = React.memo(function ThreadRow({ session, lane, active, now, at, unread, showProject, rowPrefs, live }) {
   const { agentLabel, renderProjectIcon, projectOf } = live.current;
   const sessionsById = useMemo(() => ({ get: (id) => live.current.sessionsById.get(id) }), [live]);
   const state = sessionState(session);
   const label = tr(session.agentStatus?.label || "Available");
   const engine = agentLabel(session);
-  const project = showProject ? projectOf(session) : null;
+  const showProj = showProject && rowPrefs.showProject;
+  const project = showProj ? projectOf(session) : null;
   const foreign = session.canEdit === false;
   const sharedTitle = foreign ? tr("common.shared2", session.owner?.name || "autre profil") : tr("shell.sharedOtherProfiles");
   const wake = lane === "snoozed" ? wakeLabel(session.snoozedUntil, now, LOCALE, { tomorrow: tr("common.tomorrow") }) : "";
   return (
-    <div className={`ny-thread-row lane-${lane}`} data-thread-id={session.id} onContextMenu={(event) => openThreadMenu(session, event)}>
+    <div className={`ny-thread-row lane-${lane}${session.core ? " is-core" : ""}`} data-thread-id={session.id} onContextMenu={(event) => openThreadMenu(session, event)}>
       <button type="button" className={`ny-thread ny-nav-row ${state}${active ? " active" : ""}${unread ? " unread" : ""}`} aria-current={active ? "page" : undefined}
         draggable={!foreign} onDragStart={(event) => live.current.onDragStart(event, session)} onDragEnd={live.current.onDragEnd}
         onClick={() => live.current.onOpen(session.id)} title={[session.name, label, engine, project?.name].filter(Boolean).join(" · ")}>
         <i className={`ny-state-dot ${state}`} role="img" aria-label={label} />
-        {showProject && <span className="ny-row-project" aria-hidden="true">{project ? renderProjectIcon(project) : <AppIcon name="folder" size={12}/>}</span>}
+        {session.core && <Mark />}
+        {showProj && <span className="ny-row-project" aria-hidden="true">{project ? renderProjectIcon(project) : <AppIcon name="folder" size={12}/>}</span>}
         <span className="ny-row-name">
-          <strong>{session.favorite && lane !== "pinned" && <b className="favorite-star" aria-label={tr("common.favourite")}>★</b>}{session.name}</strong>
+          <strong>{session.favorite && lane !== "pinned" && !session.core && <b className="favorite-star" aria-label={tr("common.favourite")}>★</b>}{session.name}</strong>
           {(session.shared || foreign) && <b className="shared-star" title={sharedTitle}>⇄{foreign && session.owner?.name ? ` ${session.owner.name}` : ""}</b>}
         </span>
         {unread && <i className="ny-unread-dot" role="img" aria-label={tr("shell.newActivity")} />}
-        {hasEngineLogo(session.assistant) && <span className="ny-thread-engine" aria-hidden="true"><EngineLogo id={session.assistant} size={12}/></span>}
+        {rowPrefs.showEngine && hasEngineLogo(session.assistant) && (
+          <span className={`ny-thread-engine${rowPrefs.showPrevEngine && session.switchedFrom && session.switchedFrom !== session.assistant && hasEngineLogo(session.switchedFrom) ? " has-stack" : ""}`} aria-hidden="true">
+            {rowPrefs.showPrevEngine && session.switchedFrom && session.switchedFrom !== session.assistant && hasEngineLogo(session.switchedFrom) && (
+              <span className="ny-thread-engine-prev"><EngineLogo id={session.switchedFrom} size={9} /></span>
+            )}
+            <EngineLogo id={session.assistant} size={12} />
+          </span>
+        )}
         {PILLS[state]
           ? <span className={`ny-row-pill ${state}`}>{PILLS[state]}</span>
-          : lane === "snoozed"
+          : rowPrefs.showTime && (lane === "snoozed"
             ? <time className="ny-thread-time ny-wake-time" dateTime={session.snoozedUntil} title={tr("common.wakes", wake)}>{wake}</time>
-            : <time className="ny-thread-time" dateTime={session.activityAt || undefined}>{compactRelativeTime(at, now, LOCALE, UNITS)}</time>}
+            : <time className="ny-thread-time" dateTime={session.activityAt || undefined}>{compactRelativeTime(at, now, LOCALE, UNITS)}</time>)}
       </button>
       <ThreadRowActions session={session} lane={lane} sessionsById={sessionsById} />
     </div>
@@ -96,8 +108,10 @@ const ThreadRow = React.memo(function ThreadRow({ session, lane, active, now, at
 // Desktop agent list: « Pour toi » and pinned first, then flat collapsible project headers; filters and keyboard navigation.
 export function AgentNavigator({ sessions, projects = [], activeId, onOpen, onOpenMap, onNew, onClose, storageKey, sortMode = "recent", onCycleSort, sortLabel, lastInteractedMap = {}, renderProjectIcon, renderTeamGroups, agentLabel }) {
   const now = useMinute();
+  const [rowPrefs] = useThreadRowPrefs();
   const seen = useSeen(storageKey, activeId, sessions);
   const [collapsed, setCollapsed] = useState(() => readJson(storageKey));
+  const [expandedGroups, setExpandedGroups] = useState({});
   useEffect(() => setCollapsed(readJson(storageKey)), [storageKey]);
   const saveCollapsed = useCallback((update) => setCollapsed((previous) => {
     const next = update(previous);
@@ -121,7 +135,10 @@ export function AgentNavigator({ sessions, projects = [], activeId, onOpen, onOp
   const listRef = useRef(null);
 
   const { workingSection } = useThreadSettings();
-  const lanes = useMemo(() => groupThreadLanes(sessions, { now, interactions: lastInteractedMap, workingSection }), [sessions, now, lastInteractedMap, workingSection]);
+  // The core Noyau agent drives the platform: it always sits alone above every lane.
+  const core = useMemo(() => sessions.find((session) => session.core) || null, [sessions]);
+  const laneSessions = useMemo(() => (core ? sessions.filter((session) => session !== core) : sessions), [sessions, core]);
+  const lanes = useMemo(() => groupThreadLanes(laneSessions, { now, interactions: lastInteractedMap, workingSection }), [laneSessions, now, lastInteractedMap, workingSection]);
   const sessionsById = useMemo(() => new Map(sessions.map((session) => [session.id, session])), [sessions]);
   const projectsById = useMemo(() => new Map(projects.map((project) => [project.id, project])), [projects]);
   const laneOf = useMemo(() => new Map(Object.entries(lanes).flatMap(([lane, list]) => list.map((session) => [session.id, lane]))), [lanes]);
@@ -174,7 +191,7 @@ export function AgentNavigator({ sessions, projects = [], activeId, onOpen, onOp
     onDragStart: (event, session) => { event.dataTransfer.setData(DRAG_TYPE, session.id); event.dataTransfer.setData("text/plain", session.name || ""); event.dataTransfer.effectAllowed = "copyMove"; setDragging(session.id); },
     onDragEnd: () => setDragging(null),
   };
-  const renderRow = (showProject) => (session) => <ThreadRow key={session.id} session={session} lane={laneOf.get(session.id) || "active"} active={activeId === session.id} now={now} at={timestamp(session, lastInteractedMap)} unread={unreadIds.has(session.id)} showProject={showProject} live={live} />;
+  const renderRow = (showProject) => (session) => <ThreadRow key={session.id} session={session} lane={laneOf.get(session.id) || "active"} active={activeId === session.id} now={now} at={timestamp(session, lastInteractedMap)} unread={unreadIds.has(session.id)} showProject={showProject} rowPrefs={rowPrefs} live={live} />;
   const renderFlat = renderRow(true);
   const renderInGroup = renderRow(false);
 
@@ -256,6 +273,9 @@ export function AgentNavigator({ sessions, projects = [], activeId, onOpen, onOp
         {filtering ? <section className="ny-lane ny-nav-section lane-filtered" data-thread-lane="filtered" aria-label={tr("shell.results")}>
           {filtered.length ? filtered.map(renderFlat) : <p className="ny-agents-none">{tr("shell.noAgentMatches")}</p>}
         </section> : <>
+          {core && <section className="ny-lane ny-nav-section lane-core" data-thread-lane="core" aria-label={core.name}>
+            <ThreadRow session={core} lane="core" active={activeId === core.id} now={now} at={timestamp(core, lastInteractedMap)} unread={unreadIds.has(core.id)} showProject={false} rowPrefs={rowPrefs} live={live} />
+          </section>}
           {section("attention", tr("shell.forYou"), attention, { role: "group" })}
           {pinned.length > 0
             ? <section className={`ny-lane ny-nav-section lane-pinned${dragging ? " is-drop" : ""}`} data-thread-lane="pinned" aria-label={tr("shell.pinned")} {...pinDrop}>
@@ -289,7 +309,26 @@ export function AgentNavigator({ sessions, projects = [], activeId, onOpen, onOp
                   <button type="button" className="sidebar-map-btn" title={tr("shell.exchanges", group.name)} aria-label={tr("shell.exchanges", group.name)} onClick={(event) => { event.preventDefault(); event.stopPropagation(); onOpenMap?.(group.projectId, "room"); onClose?.(); }}><AppIcon name="people" size={14}/></button>
                   <button type="button" className="sidebar-map-btn" title={tr("shell.map", group.name)} aria-label={tr("shell.map", group.name)} onClick={(event) => { event.preventDefault(); event.stopPropagation(); onOpenMap?.(group.projectId); onClose?.(); }}><AppIcon name="map" size={14}/></button>
                 </span>}
-                <div className="sidebar-group-items" data-thread-lane="active">{lazyList(renderTeamGroups(group.sessions, renderInGroup), { name: `group-${group.projectId}`, keep: [activeId] })}</div>
+                {(() => {
+                  const limit = 6;
+                  const showAll = Boolean(expandedGroups[group.projectId]) || group.sessions.length <= limit;
+                  let visible = showAll ? group.sessions : group.sessions.slice(0, limit);
+                  if (!showAll && activeId && !visible.some((s) => s.id === activeId)) {
+                    const activeItem = group.sessions.find((s) => s.id === activeId);
+                    if (activeItem) visible = [...visible.slice(0, limit - 1), activeItem];
+                  }
+                  const hiddenCount = group.sessions.length - visible.length;
+                  return (
+                    <div className="sidebar-group-items" data-thread-lane="active">
+                      {lazyList(renderTeamGroups(visible, renderInGroup), { name: `group-${group.projectId}`, keep: [activeId] })}
+                      {group.sessions.length > limit && (
+                        <button type="button" className="ny-group-more" onClick={() => setExpandedGroups((prev) => ({ ...prev, [group.projectId]: !prev[group.projectId] }))}>
+                          {showAll ? "Show less" : `Show ${hiddenCount} more`}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })()}
               </details>
             );
           })}

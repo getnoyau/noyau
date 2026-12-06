@@ -72,6 +72,16 @@ export function TodoCommandBar({
         >
           <AppIcon name="file" size={14} /><span className="todo-view-label">{tr("todos.md")}</span>
         </button>
+        <button
+          type="button"
+          className={viewMode === "issues" ? "active" : ""}
+          aria-pressed={viewMode === "issues"}
+          onClick={() => onSwitchViewMode("issues")}
+          aria-label="Issues (Jira + Linear)"
+          title="Unified Jira & Linear Issues"
+        >
+          <AppIcon name="task" size={14} /><span className="todo-view-label">Issues</span>
+        </button>
       </div>
       <TodoCommandMenu
         sort={(

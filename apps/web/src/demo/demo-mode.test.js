@@ -24,9 +24,13 @@ test("demo data is fictional and consistent", () => {
 });
 
 test("router serves sessions and appends sent messages to the conversation", () => {
-  const route = createDemoRouter(demoData(0), () => 5);
-  assert.equal(route("GET", "/api/sessions").sessions.length, 12);
+  const data = demoData(0);
+  const route = createDemoRouter(data, () => 5);
+  const { sessions } = route("GET", "/api/sessions");
+  assert.deepEqual(sessions.map(({ id }) => id), data.sessions.map(({ id }) => id));
+  assert.deepEqual(sessions.filter(({ core }) => core).map(({ id }) => id), ["demo-noyau"]);
   assert.equal(route("GET", "/api/auth/session").authenticated, true);
+  assert.equal(route("POST", "/api/auth/biometric/session", "{}").profile.id, data.profile.id);
   const before = route("GET", "/api/sessions/demo-atlas-tests/conversation?limit=50").messages.length;
   route("POST", "/api/sessions/demo-atlas-tests/send", JSON.stringify({ text: "Oui, rembourse-les." }));
   const after = route("GET", "/api/sessions/demo-atlas-tests/conversation?limit=50").messages;

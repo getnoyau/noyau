@@ -3,6 +3,7 @@ import express from "express";
 import { commitAll, diffSource, draftCommit, git, listCommits, listTurns, listWorkspaceFiles, pushBranch, readWorkspaceFile, repoState, stripAgentCredits, writeWorkspaceFile } from "./git-review.js";
 import { commentPullRequest, createPullRequest, ghRunner, ghStatus, listPullRequests, mergePullRequest, pullRequestAction, pullRequestDetail, pullRequestDiff, pullRequestForBranch, pullRequestListError, pullRequestRepo, setFileViewed, submitReview } from "./git-hosting.js";
 import { ghFeedback } from "./git-provider-api.js";
+import { buildPrReviewGuide, detectPrStack } from "./pr-review-guide.js";
 
 // PR draft: title and description taken from the branch commits.
 export async function prDraft(cwd, commitDraft = null) {
@@ -168,6 +169,48 @@ export function gitRoutes({ session, llm = null, links, watcher = null, gh = ghR
   ));
   router.get("/:id/git/prs/:pr", remote(({ request, cwd }) => pullRequestDetail(cwd, request.params.pr, { gh }), ({ request, context }) => context.api.prDetail(context.repo, request.params.pr)));
   router.get("/:id/git/prs/:pr/diff", remote(({ request, cwd }) => pullRequestDiff(cwd, request.params.pr, { gh }), ({ request, context }) => context.api.prDiff(context.repo, request.params.pr)));
+  router.get("/:id/git/prs/:pr/guide", remote(
+    async ({ request, cwd }) => {
+      const [detail, diff] = await Promise.all([pullRequestDetail(cwd, request.params.pr, { gh }), pullRequestDiff(cwd, request.params.pr, { gh })]);
+      return { guide: buildPrReviewGuide({ pr: detail?.pr || detail, files: diff?.files || [] }) };
+    },
+    async ({ request, context }) => {
+      const [detail, diff] = await Promise.all([context.api.prDetail(context.repo, request.params.pr), context.api.prDiff(context.repo, request.params.pr)]);
+      return { guide: buildPrReviewGuide({ pr: detail?.pr || detail, files: diff?.files || [] }) };
+    },
+  ));
+  router.get("/:id/git/prs/:pr/stack", remote(
+    async ({ request, cwd }) => {
+      const listed = await listPullRequests(cwd, { state: "open", gh });
+      return { stack: detectPrStack(listed?.prs || [], request.params.pr) };
+    },
+    async ({ request, context }) => {
+      const listed = await context.api.listPrs(context.repo, { state: "open" });
+      return { stack: detectPrStack(listed?.prs || [], request.params.pr) };
+    },
+  ));
+  router.post("/:id/git/prs/:pr/merge-stack", remote(
+    async ({ request, cwd }) => {
+      const listed = await listPullRequests(cwd, { state: "open", gh });
+      const stack = detectPrStack(listed?.prs || [], request.params.pr);
+      const merged = [];
+      for (const item of stack) {
+        await mergePullRequest(cwd, item.number, request.body || {}, { gh });
+        merged.push(item.number);
+      }
+      return { ok: true, merged };
+    },
+    async ({ request, context }) => {
+      const listed = await context.api.listPrs(context.repo, { state: "open" });
+      const stack = detectPrStack(listed?.prs || [], request.params.pr);
+      const merged = [];
+      for (const item of stack) {
+        await context.api.mergePr(context.repo, item.number, request.body || {});
+        merged.push(item.number);
+      }
+      return { ok: true, merged };
+    },
+  ));
   // Failed checks and unresolved review threads, for the "send to agent" message composed by the client.
   router.get("/:id/git/prs/:pr/feedback", remote(({ request, cwd }) => ghFeedback(cwd, request.params.pr, { gh }), ({ request, context }) => context.api.feedback(context.repo, request.params.pr)));
   router.post("/:id/git/fetch", remote(() => { throw unsupported(); }, async ({ context, cwd }) => {

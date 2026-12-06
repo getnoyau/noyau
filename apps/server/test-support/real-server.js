@@ -65,7 +65,7 @@ export async function startServer(t, { prepare, env: extraEnv = {} } = {}) {
     // Free ports are only reserved until closed: a parallel test can take one first, so a server that cannot listen is restarted on new ports.
     for (let attempt = 0; ; attempt += 1) {
       port = await freePort();
-      env = { PATH: process.env.PATH, HOME: path.join(dir, "home"), TMUX_TMPDIR: path.join(dir, "tmux"), NOYAU_DATA_DIR: data, PORT: String(port), NOYAU_HTTPS_PORT: String(await freePort()), HOST: "127.0.0.1", NODE_ENV: "test", ...extraEnv };
+      env = { PATH: process.env.PATH, HOME: path.join(dir, "home"), TMUX_TMPDIR: path.join(dir, "tmux"), NOYAU_DATA_DIR: data, PORT: String(port), NOYAU_HTTPS_PORT: String(await freePort()), HOST: "127.0.0.1", NODE_ENV: "test", NOYAU_PERSONAL_CORE_AGENTS: "0", ...extraEnv };
       child = spawn(process.execPath, ["apps/server/index.js"], { cwd: root, env, stdio: ["ignore", "ignore", "pipe"] });
       stderr = "";
       child.stderr.on("data", (chunk) => { stderr += chunk; });

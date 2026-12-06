@@ -1,0 +1,36 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.jira-issue-body { display: grid; gap: 14px; }
+.jira-issue-muted { margin: 0; color: var(--ny-text-muted, var(--muted)); font-size: 13px; }
+.jira-issue-error { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--ny-error-surface); color: var(--ny-state-error); font-size: 13px; }
+.jira-issue-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.jira-issue-badge { padding: 3px 9px; border-radius: var(--ny-radius-pill, 999px); background: var(--ny-accent-soft); color: var(--ny-accent); font-size: 12px; font-weight: 600; }
+.jira-issue-tag { padding: 3px 8px; border-radius: var(--ny-radius-pill, 999px); border: 1px solid var(--ny-border-subtle, var(--line)); color: var(--ny-text-muted, var(--muted)); font-size: 12px; }
+.jira-issue-tag.is-jsm { border-color: color-mix(in srgb, var(--ny-state-waiting) 40%, transparent); color: var(--ny-state-waiting); }
+.jira-issue-ext { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; color: var(--ny-text-muted, var(--muted)); font-size: 12px; text-decoration: none; }
+.jira-issue-ext:hover { color: var(--ny-text, var(--text)); }
+.jira-issue-section { display: grid; gap: 6px; }
+.jira-issue-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.jira-issue-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ny-text-muted, var(--muted)); }
+.jira-issue-transitions { display: flex; flex-wrap: wrap; gap: 6px; }
+.jira-transition-btn, .jira-assignee-trigger { min-height: 32px; padding: 0 11px; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: var(--ny-radius-pill, 999px); background: var(--ny-surface-raised, transparent); color: var(--ny-text, var(--text)); font: 500 12.5px/1 var(--ny-font-sans, inherit); cursor: pointer; }
+.jira-transition-btn:hover, .jira-assignee-trigger:hover { border-color: var(--ny-accent); }
+.jira-assignee-picker { display: grid; gap: 6px; padding: 8px; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: 10px; background: var(--ny-surface, transparent); }
+.jira-assignee-picker input { width: 100%; min-height: 34px; padding: 0 10px; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: 8px; background: var(--ny-canvas, transparent); color: var(--ny-text, var(--text)); font: inherit; font-size: 13px; }
+.jira-assignee-list { display: grid; gap: 2px; max-height: 160px; overflow-y: auto; }
+.jira-assignee-list button { text-align: left; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--ny-text, var(--text)); font: inherit; font-size: 13px; cursor: pointer; }
+.jira-assignee-list button:hover, .jira-assignee-list button.active { background: var(--ny-surface-active, rgba(255, 255, 255, 0.06)); }
+.jira-issue-desc { margin: 0; white-space: pre-wrap; font-size: 13px; line-height: 1.5; color: var(--ny-text, var(--text)); max-height: 180px; overflow-y: auto; }
+.jira-issue-comments { display: grid; gap: 8px; max-height: 220px; overflow-y: auto; }
+.jira-comment { padding: 8px 10px; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: 10px; background: var(--ny-surface, transparent); }
+.jira-comment.is-internal { border-color: color-mix(in srgb, var(--ny-state-waiting) 40%, transparent); background: color-mix(in srgb, var(--ny-state-waiting) 6%, var(--ny-surface, transparent)); }
+.jira-comment header { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-size: 12px; }
+.jira-comment time { margin-left: auto; color: var(--ny-text-muted, var(--muted)); font-size: 11px; }
+.jira-comment p { margin: 0; white-space: pre-wrap; font-size: 13px; line-height: 1.45; }
+.jira-internal-pill { padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, var(--ny-state-waiting) 18%, transparent); color: var(--ny-state-waiting); font-size: 11px; font-weight: 600; }
+.jira-comment-form { display: grid; gap: 8px; }
+.jira-jsm-toggle { display: inline-flex; gap: 4px; padding: 3px; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: var(--ny-radius-pill, 999px); width: fit-content; }
+.jira-jsm-toggle button { min-height: 28px; padding: 0 10px; border: 0; border-radius: var(--ny-radius-pill, 999px); background: transparent; color: var(--ny-text-muted, var(--muted)); font: 500 12px/1 var(--ny-font-sans, inherit); cursor: pointer; }
+.jira-jsm-toggle button.active { background: color-mix(in srgb, var(--ny-state-waiting) 20%, transparent); color: var(--ny-state-waiting); }
+.jira-jsm-toggle button.active.is-public { background: var(--ny-accent-soft); color: var(--ny-accent); }
+.jira-comment-form textarea { width: 100%; padding: 9px 10px; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: 10px; background: var(--ny-surface, transparent); color: var(--ny-text, var(--text)); font: inherit; font-size: 13px; resize: vertical; }
+.jira-comment-actions { display: flex; justify-content: flex-end; }

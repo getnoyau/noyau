@@ -37,6 +37,7 @@ export function QuotaBoard({ rows, reset, onOpen }) {
             {hasEngineLogo(row.provider) ? <EngineLogo id={row.provider} size={14} className="quota-board-logo"/> : <i aria-hidden="true" />}
             <span title={row.name}>{row.name}</span>
             <PlanBadge plan={row.plan} provider={row.provider}/>
+            <LimitResetChip resets={row.limitResets} provider={row.provider} compact onUsed={row.onResetUsed}/>
           </div>
           {row.windows.length ? (
             <div className="quota-board-windows">
@@ -55,7 +56,7 @@ export function QuotaBoard({ rows, reset, onOpen }) {
             </div>
           ) : <em className="quota-board-empty" title={row.emptyHint || undefined}>{row.empty || tr("quota.readingUnavailable")}</em>}
           {row.notice && <em className="quota-account-notice">{row.notice}</em>}
-          <LimitResetChip resets={row.limitResets}/>{row.action && <button type="button" className="quota-board-reconnect" onClick={(event) => { event.stopPropagation(); row.action.onClick(); }} onKeyDown={(event) => event.stopPropagation()}>{row.action.label}</button>}
+          {row.action && <button type="button" className="quota-board-reconnect" onClick={(event) => { event.stopPropagation(); row.action.onClick(); }} onKeyDown={(event) => event.stopPropagation()}>{row.action.label}</button>}
         </div>
       ))}
     </div>

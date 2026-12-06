@@ -37,6 +37,19 @@ export function quotaRoutes({ antigravityQuota, claudeAccountQuotas, claudeQuota
     }
   });
 
+  // Redeems one free Codex reset of the instance's Codex account: only its owner spends it.
+  router.post("/api/quotas/codex/reset", async (request, response, next) => {
+    try {
+      if (request.profile.id !== primaryProfileId) return response.status(403).json({ error: "Only the account owner can use a Codex reset." });
+      const creditId = typeof request.body?.creditId === "string" && /^[\w-]{1,200}$/.test(request.body.creditId) ? request.body.creditId : null;
+      const { outcome } = await codexQuota.useReset(creditId);
+      checkQuotaAlerts();
+      response.json({ outcome, quotas: hostQuotas(request.profile.id, providerState.get("codex")) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.post("/api/hooks/claude-statusline", async (request, response, next) => {
     try {
       // The real context window size depends on the model: only Claude Code knows it.

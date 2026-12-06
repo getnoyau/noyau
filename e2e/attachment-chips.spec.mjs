@@ -39,11 +39,11 @@ const rows = async (chips) => {
   return Object.values(Object.groupBy(boxes, (box) => box.top));
 };
 
-const expectTwoColumns = (grid) => {
+const expectTwoColumns = (grid, { maxHeight = 44 } = {}) => {
   expect(grid.map((row) => row.length)).toEqual([2, 2]);
   for (const column of [0, 1]) expect(new Set(grid.map((row) => row[column].left)).size, "aligned columns").toBe(1);
   expect(new Set(grid.flat().map((box) => box.width)).size, "same width").toBe(1);
-  expect(Math.max(...grid.flat().map((box) => box.height)), "compact chip").toBeLessThanOrEqual(44);
+  expect(Math.max(...grid.flat().map((box) => box.height)), "chip height").toBeLessThanOrEqual(maxHeight);
 };
 
 for (const width of [1280, 390]) for (const theme of ["noyau", "light"]) test.describe(`${width} px, ${theme}`, () => {
@@ -92,7 +92,7 @@ for (const width of [1280, 390]) for (const theme of ["noyau", "light"]) test.de
     });
     expect(gap, "space below the text").toBeGreaterThanOrEqual(8);
     expect(gap, "space below the text").toBeLessThanOrEqual(14);
-    if (phone) expectTwoColumns(await rows(sent));
+    if (phone) expectTwoColumns(await rows(sent), { maxHeight: 180 });
     await message.scrollIntoViewIfNeeded();
     await shot("3-en-file");
     const buttons = await actions.locator("button").evaluateAll((nodes) => nodes.map((node) => { const box = node.getBoundingClientRect(); return { top: box.top, height: box.height, border: getComputedStyle(node).borderTopWidth }; }));

@@ -10,6 +10,7 @@ const PERIODS = [["24h", "24 h"], ["7d", "7 j"], ["30d", "30 j"], ["90d", "90 j"
 const TABS = [["cost", "Cost", "c"], ["tokens", "Tokens", "t"], ["limits", "Limits", "l"]];
 const FIELDS = [["input", "Input"], ["output", "Output"], ["cacheWrite", "Cache write"], ["cacheRead", "Cache read"]];
 const PROVIDERS = { claude: "Claude", codex: "Codex", antigravity: "Antigravity" };
+const PROVIDER_COLORS = { claude: "#d97757", codex: "#10b981", antigravity: "#6366f1", other: "var(--ny-accent)" };
 
 const compact = new Intl.NumberFormat(LOCALE, { notation: "compact", maximumFractionDigits: 1 });
 const whole = new Intl.NumberFormat(LOCALE);
@@ -19,14 +20,125 @@ const tokens = (value) => compact.format(value || 0);
 const modelName = (model) => model || tr("usage.unknownModel");
 const editable = (target) => target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 
+function formatCountdown(ms) {
+  if (!Number.isFinite(ms) || ms <= 0) return "";
+  const mins = Math.round(ms / 60_000);
+  if (mins < 60) return `${mins} min`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours} h ${mins % 60 ? `${mins % 60}` : ""}`.trim();
+  const days = Math.floor(hours / 24);
+  return `${days} d ${hours % 24 ? `${hours % 24} h` : ""}`.trim();
+}
+
+function windowDurationMs(label) {
+  const text = String(label || "").toLowerCase();
+  if (/5\s*h|session/.test(text)) return 5 * 3600_000;
+  if (/7\s*[dj]|week|semaine/.test(text)) return 7 * 86400_000;
+  if (/30\s*[dj]|month|mois/.test(text)) return 30 * 86400_000;
+  return null;
+}
+
+function ProviderShareBar({ models, view, format }) {
+  const byProvider = useMemo(() => {
+    const map = new Map();
+    for (const row of models || []) {
+      const key = PROVIDER_COLORS[row.provider] ? row.provider : "other";
+      const val = view === "cost" ? (row.cost || 0) : (row.input + row.output + row.cacheWrite + row.cacheRead);
+      map.set(key, (map.get(key) || 0) + val);
+    }
+    const entries = [...map.entries()].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+    const total = entries.reduce((sum, [, v]) => sum + v, 0);
+    return { entries, total };
+  }, [models, view]);
+  if (!byProvider.entries.length || !byProvider.total) return null;
+  return (
+    <div className="nyu-provider-share">
+      <div className="nyu-share-track" role="img" aria-label="Share by provider">
+        {byProvider.entries.map(([key, value]) => (
+          <span key={key} style={{ width: `${(value / byProvider.total) * 100}%`, background: PROVIDER_COLORS[key] || PROVIDER_COLORS.other }} />
+        ))}
+      </div>
+      <div className="nyu-share-legend">
+        {byProvider.entries.map(([key, value]) => {
+          const pct = Math.round((value / byProvider.total) * 100);
+          return (
+            <span key={key} className="nyu-legend-item">
+              <i style={{ background: PROVIDER_COLORS[key] || PROVIDER_COLORS.other }} />
+              <b>{PROVIDERS[key] || key}</b>
+              <em>{format(value)} · {pct}%</em>
+            </span>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function Bars({ days, field, format, approx = false }) {
-  const max = Math.max(1, ...days.map((day) => day[field]));
+  const [hovered, setHovered] = useState(null);
   if (!days.length) return null;
-  return <div className="nyu-bars" role="img" aria-label={tr("usage.dailyTrend")}>
-    {days.map((day) => <div key={day.day} className="nyu-bar" title={`${new Date(`${day.day}T12:00:00`).toLocaleDateString(LOCALE, { day: "numeric", month: "short" })} · ${approx && day.estimated ? "≈ " : ""}${format(day[field])}${approx && day.estimated ? ` (${tr("usage.includesEstimates")})` : ""}`}>
-      <i style={{ height: `${Math.max(day[field] ? 3 : 0, (day[field] / max) * 100)}%` }}/>
-    </div>)}
-  </div>;
+  const values = days.map((day) => Number(day[field]) || 0);
+  const max = Math.max(1, ...values);
+  const avg = values.reduce((a, b) => a + b, 0) / values.length;
+  const avgPct = Math.min(100, (avg / max) * 100);
+  const activeDay = hovered != null ? days[hovered] : null;
+  const fmtDay = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString(LOCALE, { day: "numeric", month: "short" });
+  const tickIndices = days.length <= 3
+    ? days.map((_, i) => i)
+    : [0, Math.floor((days.length - 1) / 2), days.length - 1];
+
+  return (
+    <div className="nyu-chart-card">
+      <div className="nyu-chart-head">
+        <span className="nyu-chart-title">{tr("usage.dailyTrend")}</span>
+        <span className="nyu-chart-readout">
+          {activeDay ? (
+            <>
+              <b>{fmtDay(activeDay.day)}</b>
+              {" · "}
+              <span>{approx && activeDay.estimated ? "≈ " : ""}{format(activeDay[field])}</span>
+            </>
+          ) : (
+            <span className="nyu-chart-avg">Avg {format(avg)} / d · Peak {format(max)}</span>
+          )}
+        </span>
+      </div>
+      <div className="nyu-chart-body">
+        <div className="nyu-chart-yaxis" aria-hidden="true">
+          <span>{format(max)}</span>
+          <span>{format(max / 2)}</span>
+          <span>0</span>
+        </div>
+        <div className="nyu-chart-plot" onMouseLeave={() => setHovered(null)}>
+          <div className="nyu-chart-grid" aria-hidden="true">
+            <span /><span /><span />
+          </div>
+          {avg > 0 && (
+            <div className="nyu-chart-avg-line" style={{ bottom: `${avgPct}%` }} aria-hidden="true" />
+          )}
+          <div className="nyu-bars" role="img" aria-label={tr("usage.dailyTrend")}>
+            {days.map((day, index) => {
+              const val = Number(day[field]) || 0;
+              const pct = val ? Math.max(3, (val / max) * 100) : 0;
+              return (
+                <div
+                  key={day.day}
+                  className={`nyu-bar${hovered === index ? " is-active" : ""}`}
+                  onMouseEnter={() => setHovered(index)}
+                  title={`${fmtDay(day.day)} · ${approx && day.estimated ? "≈ " : ""}${format(val)}`}
+                >
+                  <i style={{ height: `${pct}%` }} />
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+      <div className="nyu-chart-xaxis" aria-hidden="true">
+        {tickIndices.map((idx) => <span key={days[idx].day}>{fmtDay(days[idx].day)}</span>)}
+      </div>
+    </div>
+  );
 }
 
 function PriceEditor({ row, models, override, onSave, onClose }) {
@@ -105,24 +217,113 @@ function ModelTable({ data, view, onSave }) {
   </div>;
 }
 
+function QuotaGauge({ percent }) {
+  const size = 54;
+  const stroke = 5;
+  const radius = (size - stroke) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const clamped = Number.isFinite(percent) ? Math.max(0, Math.min(100, percent)) : 0;
+  const offset = circumference * (1 - clamped / 100);
+  const tone = !Number.isFinite(percent) ? "muted" : clamped < 15 ? "low" : clamped < 35 ? "mid" : "ok";
+  return (
+    <div className={`nyu-gauge tone-${tone}`} aria-hidden="true">
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+        <circle className="nyu-gauge-track" cx={size / 2} cy={size / 2} r={radius} strokeWidth={stroke} />
+        {Number.isFinite(percent) && (
+          <circle
+            className="nyu-gauge-fill"
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            strokeWidth={stroke}
+            strokeDasharray={circumference}
+            strokeDashoffset={offset}
+          />
+        )}
+      </svg>
+      <span>{Number.isFinite(percent) ? `${Math.round(clamped)}%` : "—"}</span>
+    </div>
+  );
+}
+
 function Limits({ quotas }) {
   const rows = (quotas || []).filter((item) => item.windows?.length);
   if (!rows.length) return <p className="nyu-message">{tr("usage.noLimitReadingsYet")}</p>;
-  return <div className="nyu-limits">
-    {rows.map((account) => <section key={account.name} className="nyu-account">
-      <h3>{account.name}{account.notice && <small>{account.notice}</small>}</h3>
-      {account.windows.map((item) => {
-        const left = Number.isFinite(item.remainingPercent) ? Math.max(0, Math.min(100, item.remainingPercent)) : null;
-        const reset = Date.parse(item.resetsAt || "");
-        return <div className="nyu-window" key={item.label}>
-          <span>{item.label}</span>
-          <div className="nyu-meter" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={left ?? undefined} aria-label={tr("usage.text", account.name, item.label)}><i className={left !== null && left < 15 ? "low" : ""} style={{ width: `${left ?? 0}%` }}/></div>
-          <b>{left === null ? "—" : tr("common.left", left)}</b>
-          <small>{Number.isFinite(reset) ? tr("usage.resets", new Date(reset).toLocaleString(LOCALE, { weekday: "short", hour: "2-digit", minute: "2-digit" })) : ""}</small>
-        </div>;
-      })}
-    </section>)}
-  </div>;
+  const now = Date.now();
+  const allWindows = rows.flatMap((account) => account.windows.map((w) => ({ ...w, account: account.name })));
+  const knownLeft = allWindows.filter((w) => Number.isFinite(w.remainingPercent));
+  const lowest = knownLeft.length ? knownLeft.reduce((a, b) => (b.remainingPercent < a.remainingPercent ? b : a)) : null;
+  const nextReset = allWindows
+    .map((w) => ({ ...w, at: Date.parse(w.resetsAt || "") }))
+    .filter((w) => Number.isFinite(w.at) && w.at > now)
+    .sort((a, b) => a.at - b.at)[0] || null;
+
+  return (
+    <div className="nyu-limits-wrap">
+      <div className="nyu-kpis nyu-limits-summary">
+        <div>
+          <span>Accounts</span>
+          <strong>{rows.length}</strong>
+        </div>
+        <div>
+          <span>Lowest window</span>
+          <strong>{lowest ? `${Math.round(lowest.remainingPercent)}%` : "—"}</strong>
+          {lowest && <small className="nyu-estimate-note">{lowest.account} · {lowest.label}</small>}
+        </div>
+        <div>
+          <span>Next reset</span>
+          <strong>{nextReset ? formatCountdown(nextReset.at - now) : "—"}</strong>
+          {nextReset && <small className="nyu-estimate-note">{nextReset.account} · {nextReset.label}</small>}
+        </div>
+        <div>
+          <span>Active windows</span>
+          <strong>{knownLeft.length}</strong>
+        </div>
+      </div>
+      <div className="nyu-limits">
+        {rows.map((account) => (
+          <section key={account.name} className="nyu-account">
+            <header className="nyu-account-head">
+              <h3>{account.name}{account.notice && <small>{account.notice}</small>}</h3>
+              {account.plan && <span className="nyu-plan-pill">{account.plan}</span>}
+            </header>
+            <div className="nyu-window-list">
+              {account.windows.map((item) => {
+                const left = Number.isFinite(item.remainingPercent) ? Math.max(0, Math.min(100, item.remainingPercent)) : null;
+                const reset = Date.parse(item.resetsAt || "");
+                const duration = windowDurationMs(item.label);
+                // Pace marker: expected % remaining if usage were perfectly linear across the window.
+                const paceLeft = duration && Number.isFinite(reset) && reset > now
+                  ? Math.max(0, Math.min(100, ((reset - now) / duration) * 100))
+                  : null;
+                const tone = left === null ? "muted" : left < 15 ? "low" : left < 35 ? "mid" : "ok";
+                return (
+                  <div className="nyu-window-card" key={item.label}>
+                    <QuotaGauge percent={left} />
+                    <div className="nyu-window-info">
+                      <div className="nyu-window-top">
+                        <strong>{item.label}</strong>
+                        <span>{left === null ? "—" : tr("common.left", Math.round(left))}</span>
+                      </div>
+                      <div className="nyu-meter" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={left ?? undefined} aria-label={tr("usage.text", account.name, item.label)}>
+                        <i className={`tone-${tone}`} style={{ width: `${left ?? 0}%` }} />
+                        {paceLeft !== null && <b className="nyu-pace-tick" style={{ left: `${paceLeft}%` }} title="Linear pace marker for this window" />}
+                      </div>
+                      <small>
+                        {Number.isFinite(reset)
+                          ? `${tr("usage.resets", new Date(reset).toLocaleString(LOCALE, { weekday: "short", hour: "2-digit", minute: "2-digit" }))}${reset > now ? ` (${formatCountdown(reset - now)})` : ""}`
+                          : ""}
+                      </small>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export function UsageDialog({ api, onClose, quotas, onByAgent }) {
@@ -190,6 +391,7 @@ export function UsageDialog({ api, onClose, quotas, onByAgent }) {
             <div><span>{tr("usage.modelsEstimatedPrice")}</span><strong>{ok.totals.estimated}</strong></div>
           </> : FIELDS.map(([field, label]) => <div key={field}><span>{tr(label)}</span><strong>{tokens(ok.totals[field])}</strong></div>)}
         </div>
+        <ProviderShareBar models={ok.models} view={tab} format={tab === "cost" ? usd : tokens} />
         <Bars days={tokenDays} field={tab === "cost" ? "cost" : "tokens"} format={tab === "cost" ? usd : tokens} approx={tab === "cost"}/>
         {ok.models.length || ok.unsplit.length ? <ModelTable data={ok} view={tab} onSave={savePrice}/> : <p className="nyu-message">{tr("usage.noUsagePeriod")}</p>}
         <p className="nyu-note">{tab === "cost"

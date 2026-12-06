@@ -33,3 +33,11 @@ test("mode of a new session", () => {
   assert.equal(resolvePermissionMode({ projectDefault: "accept-edits" }), "accept-edits");
   assert.equal(resolvePermissionMode({}), "full");
 });
+
+test("new Claude threads default to native Auto without changing explicit or legacy modes", () => {
+  assert.equal(resolvePermissionMode({ assistant: "claude", fallback: "supervised" }), "auto");
+  assert.deepEqual(permissionArgs("claude", "auto"), ["--permission-mode", "auto"]);
+  assert.equal(resolvePermissionMode({ assistant: "codex", fallback: "supervised" }), "supervised");
+  assert.equal(resolvePermissionMode({ assistant: "claude", projectDefault: "accept-edits" }), "accept-edits");
+  assert.equal(resolvePermissionMode({ assistant: "claude", yolo: true }), "full");
+});

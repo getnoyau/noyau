@@ -1,0 +1,36 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.mcp-settings { display: grid; gap: 12px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--ny-border-subtle, var(--line)); }
+.mcp-settings-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.mcp-settings-head strong { display: block; font-size: 14px; }
+.mcp-settings-head small { display: block; color: var(--ny-text-muted, var(--muted)); font-size: 12px; margin-top: 2px; }
+.mcp-settings-actions { display: inline-flex; gap: 8px; flex: none; }
+.mcp-error { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--ny-error-surface); color: var(--ny-state-error); font-size: 12.5px; }
+.mcp-notice { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--ny-accent-soft); color: var(--ny-accent); font-size: 12.5px; }
+.mcp-muted { margin: 0; color: var(--ny-text-muted, var(--muted)); font-size: 13px; }
+.mcp-form { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: 10px; background: var(--ny-surface, transparent); }
+.mcp-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+.mcp-form label { display: grid; gap: 4px; font-size: 12px; color: var(--ny-text-muted, var(--muted)); }
+.mcp-form input, .mcp-form select { min-height: 34px; padding: 0 9px; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: 7px; background: var(--ny-canvas, transparent); color: var(--ny-text, var(--text)); font: inherit; font-size: 13px; }
+.mcp-check { display: inline-flex !important; align-items: center; gap: 8px; align-self: end; min-height: 34px; color: var(--ny-text, var(--text)) !important; }
+.mcp-form-foot { display: flex; justify-content: flex-end; }
+.mcp-table { display: grid; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: 10px; overflow: hidden; }
+.mcp-row { display: grid; grid-template-columns: minmax(120px, 1.2fr) minmax(160px, 2fr) 104px 44px 30px; gap: 10px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--ny-border-subtle, var(--line)); font-size: 12.5px; }
+.mcp-row:first-child { border-top: 0; }
+.mcp-row-head { background: var(--ny-surface, transparent); color: var(--ny-text-muted, var(--muted)); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.mcp-row.is-off { opacity: 0.55; }
+.mcp-name { display: grid; min-width: 0; }
+.mcp-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mcp-name small, .mcp-target small { color: var(--ny-text-muted, var(--muted)); font-size: 11px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mcp-target { font-family: var(--ny-font-mono, monospace); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.mcp-scope { height: 28px; padding: 0 6px; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: 6px; background: var(--ny-canvas, transparent); color: var(--ny-text, var(--text)); font-size: 12px; }
+.mcp-del { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--ny-text-muted, var(--muted)); font-size: 16px; cursor: pointer; }
+.mcp-del:hover { background: var(--ny-surface-hover); color: var(--ny-state-error); }
+.mcp-oauth-row { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; font-family: var(--ny-font-sans, inherit); }
+.mcp-oauth-badge { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 999px; background: var(--ny-accent-soft); color: var(--ny-accent); font-size: 11px; font-weight: 600; }
+.mcp-oauth-btn { height: 24px; min-height: 24px; padding: 0 8px; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: 6px; background: var(--ny-surface, transparent); color: var(--ny-text, inherit); font-size: 11px; cursor: pointer; }
+.mcp-oauth-btn:hover { background: var(--ny-surface-hover); }
+@media (max-width: 680px) {
+  .mcp-row-head { display: none; }
+  .mcp-row { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .mcp-target { grid-column: 1 / -1; }
+}

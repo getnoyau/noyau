@@ -2,6 +2,7 @@
 // Sandboxed iframe view host, postMessage bridge handlers, offline frame cache and package asset loader.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { assetPath, withFrameImages } from "../../../../packages/shared/plugin-manifest.js";
+import { NoyauLoading } from "../noyau-loader.jsx";
 import { noyauConfirm } from "../dialog-host.jsx";
 import { LANGUAGE, tr } from "../i18n.js";
 import { saveBlob } from "../project-file-utils.js";
@@ -170,9 +171,10 @@ export async function prefetchPluginOffline(api, host, plugins) {
   }
 }
 
-export function PluginFrame({ plugin, viewId, title, api, onView, host, offlineStore, pluginCache }) {
+export function PluginFrame({ plugin, viewId, title, api, onView, host, offlineStore, pluginCache, active }) {
   const pluginId = plugin.id;
   const [source, setSource] = useState(null);
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
   const [sharing, setSharing] = useState(null);
   const frame = useRef(null);
@@ -180,6 +182,7 @@ export function PluginFrame({ plugin, viewId, title, api, onView, host, offlineS
   useEffect(() => {
     let alive = true;
     setSource(null);
+    setLoaded(false);
     setError("");
     frameSource(api, host, pluginId, viewId, plugin.permissions || [])
       .then((next) => { if (alive) setSource(next); }, (failure) => { if (alive) setError(failure.message); });
@@ -206,12 +209,17 @@ export function PluginFrame({ plugin, viewId, title, api, onView, host, offlineS
   }, [host, offlineStore, post]);
 
   useEffect(() => {
+    if (!active && sharing) { sharing.resolve(null); setSharing(null); }
+  }, [active, sharing]);
+
+  useEffect(() => {
     const onMessage = async (event) => {
       const data = event.data;
       if (!frame.current || event.source !== frame.current.contentWindow || typeof data?.type !== "string" || !data.type.startsWith("noyau:")) return;
       if (data.type === "noyau:result" || data.type === "noyau:synced") return;
       const reply = { type: "noyau:result", id: data.id };
       try {
+        if (!active && ["noyau:open", "noyau:shareText", "noyau:share", "noyau:navigate", "noyau:download", "noyau:reminders"].includes(data.type)) throw new Error(tr("plugins.invalidAction"));
         if (data.type === "noyau:context") reply.result = frameContext({ host, offlineStore });
         else if (data.type === "noyau:offline") reply.result = await offlineBridge(offlineStore, pluginId, data);
         else if (data.type === "noyau:core") reply.result = await coreBridge(plugin, data, api, tr);
@@ -277,13 +285,14 @@ export function PluginFrame({ plugin, viewId, title, api, onView, host, offlineS
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [api, host, offlineStore, onView, plugin, pluginCache, pluginId]);
+  }, [active, api, host, offlineStore, onView, plugin, pluginCache, pluginId]);
 
   if (error) return <p className="nyplug-notice tone-danger" role="alert">{error}</p>;
-  if (!source) return <p className="nyplug-text tone-muted">{tr("common.loading")}</p>;
   const closeShare = (value) => { sharing?.resolve(value); setSharing(null); };
   return <>
-    <iframe
+    {!loaded && <NoyauLoading deferred size={36} className="nyplug-frame-loading" />}
+    {source && <iframe
+      hidden={!loaded}
       ref={frame}
       className="nyplug-frame"
       title={title}
@@ -291,9 +300,9 @@ export function PluginFrame({ plugin, viewId, title, api, onView, host, offlineS
       data-plugin-frame={pluginId}
       {...(source.srcdoc !== undefined ? { srcDoc: source.srcdoc } : { src: source.src })}
       {...(source.sandboxedByPolicy ? {} : { sandbox: "allow-scripts allow-forms" })}
-      onLoad={() => post({ type: "noyau:context", context: frameContext({ host, offlineStore }) })}
-    />
-    {sharing && (
+      onLoad={() => { setLoaded(true); post({ type: "noyau:context", context: frameContext({ host, offlineStore }) }); }}
+    />}
+    {active && sharing && (
       <React.Suspense fallback={null}>
         <ShareDialog
           api={api}

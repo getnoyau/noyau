@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Homepage showcase clips: the real demo app filmed live (short title, then camera, cursor and real clicks/typing).
 // Usage: npm run build:site && FFMPEG=/path/ffmpeg node scripts/render-showcase.mjs [fr en es de] [home note chat phone more]
-// Output: apps/site/media/sc-<clip>-<lang>.mp4 + .webp poster, durations in site/showcase.json.
+// Output: apps/site/media/sc-<clip>-<lang>.mp4 + .webp poster, durations in site/showcase.json, step times in site/showcase-timeline.json.
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -42,7 +42,7 @@ await new Promise((resolve) => server.listen(PORT, "127.0.0.1", resolve));
 
 // Overlay drawn above the app: title card, cursor, highlight rings and callouts. The camera moves <body>.
 const OVERLAY_CSS = `
-.demo-banner,.native-demo-bar,.ny-jump-latest,.agent-chat-resync-pill{display:none!important}
+.demo-banner,.native-demo-bar,.ny-jump-latest,.agent-chat-resync-pill,.task-ticket-suggest{display:none!important}
 html{background:#070908;overflow:hidden}
 body{transform-origin:0 0;transition:transform var(--cam,1s) cubic-bezier(.65,0,.35,1);will-change:transform}
 #mo{position:fixed;inset:0;z-index:2147483647;pointer-events:none;font-family:Inter,ui-sans-serif,system-ui,sans-serif;color:#eef3ef}
@@ -73,12 +73,17 @@ const CURSOR = `<svg viewBox="0 0 24 24" width="34" height="34"><path d="M4 2l15
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms * SLOW));
 
 function director(page, t, index) {
+  // Clip times (s) of key steps: the phone companion clip replays the same steps at the same moments.
+  const marks = {};
   let cam = { s: 1, x: 0, y: 0 }, cursor = { x: W * 0.62, y: H * 0.7 };
   const ev = (fn, arg) => page.evaluate(fn, arg);
   // Rect in screen space -> rect in page space, so camera math ignores the current transform.
   const pageRect = (r) => ({ x: (r.x - cam.x) / cam.s, y: (r.y - cam.y) / cam.s, width: r.width / cam.s, height: r.height / cam.s });
   const box = async (locator) => { const r = await locator.first().boundingBox(); if (!r) throw new Error(`no box for ${locator}`); return r; };
   const api = {
+    marks,
+    start: 0,
+    mark(name) { marks[name] = Math.round(((Date.now() / 1000 - api.start) / SLOW) * 100) / 100; },
     async mount() {
       await page.addStyleTag({ content: OVERLAY_CSS });
       await ev(({ t, index, cursor }) => {
@@ -118,6 +123,7 @@ function director(page, t, index) {
     },
     async click(locator, options = {}) {
       await api.move(locator, options);
+      if (options.mark) api.mark(options.mark);
       await ev(({ x, y }) => { const k = document.createElement("i"); k.className = "clk"; k.style.left = `${x + 4}px`; k.style.top = `${y + 3}px`; document.getElementById("mo").append(k); setTimeout(() => k.remove(), 700); }, cursor);
       await locator.first().click({ force: true });
     },
@@ -161,29 +167,30 @@ const SCENES = {
     await d.intro();
     await d.click(page.locator(".ny-new-button").first(), { seconds: 0.5 });
     await d.wait(200);
-    await d.click(page.getByRole("menuitem").nth(1), { seconds: 0.4 });
+    await d.click(page.getByRole("menuitem").nth(1), { seconds: 0.4, mark: "dialog" });
     await d.wait(350);
     const dialog = page.locator(".team-launch");
     await d.focus(dialog, { scale: 1.3, seconds: 0.6, pad: 20 });
     const topic = dialog.locator("#team-topic");
-    await d.click(topic, { seconds: 0.4 });
+    await d.click(topic, { seconds: 0.4, mark: "topic" });
     await topic.pressSequentially(t.topic, { delay: 20 * SLOW });
-    for (const index of [0, 2, 3]) { await d.click(dialog.locator(".team-role").nth(index), { seconds: 0.28 }); await d.wait(40); }
+    for (const index of [0, 2, 3]) { await d.click(dialog.locator(".team-role").nth(index), { seconds: 0.28, mark: `role${index}` }); await d.wait(40); }
     const cards = dialog.locator(".team-card");
-    await d.click(cards.nth(1).locator(".team-engines button.codex"), { seconds: 0.35 });
-    await d.click(cards.nth(2).locator(".team-engines button.antigravity"), { seconds: 0.35 });
+    await d.click(cards.nth(1).locator(".team-engines button.codex"), { seconds: 0.35, mark: "codex" });
+    await d.click(cards.nth(2).locator(".team-engines button.antigravity"), { seconds: 0.35, mark: "antigravity" });
     await d.note(dialog.locator(".team-board"), t.notes[0], { side: "above", hold: 1100 });
     await d.clear(200);
-    await d.click(dialog.locator(".team-advanced summary"), { seconds: 0.35 });
-    await d.click(dialog.locator(".team-segment button").filter({ hasText: /^10/ }), { seconds: 0.35 });
+    await d.click(dialog.locator(".team-advanced summary"), { seconds: 0.35, mark: "advanced" });
+    await d.click(dialog.locator(".team-segment button").filter({ hasText: /^10/ }), { seconds: 0.35, mark: "cap" });
     await d.note(dialog.locator(".team-cap-row"), t.notes[1], { hold: 900 });
     await d.clear(200);
-    await d.click(dialog.locator("button[type=submit]"), { seconds: 0.4 });
+    await d.click(dialog.locator("button[type=submit]"), { seconds: 0.4, mark: "launch" });
     await d.wait(400);
     await d.reset(0.4);
-    await d.click(page.locator(".pw-head-tool").filter({ hasText: /^(Carte|Map|Mapa|Karte)$/ }).first(), { seconds: 0.5 });
+    await d.click(page.locator(".pw-head-tool").filter({ hasText: /^(Carte|Map|Mapa|Karte)$/ }).first(), { seconds: 0.5, mark: "map" });
     await d.wait(400);
     await d.click(page.getByRole("button", { name: /^(Échanges|Exchanges|Intercambios|Austausch|Nachrichten)$/ }), { seconds: 0.5 });
+    d.mark("team");
     await page.evaluate(() => { window.noyauDemoScene("team"); window.__tick = setInterval(() => window.dispatchEvent(new CustomEvent("noyau:map-refresh")), 400); });
     const body = page.locator(".amap-body");
     await d.focus(body, { scale: 1.2, seconds: 0.6, pad: 0 });
@@ -194,6 +201,7 @@ const SCENES = {
   // 2. The agent creates the task from its conversation, the task moves across the board, its report, then the notes.
   note: { url: "/demo/?session=demo-team-1", team: true, async run(d, page, t) {
     await d.intro();
+    d.mark("tasks");
     await page.evaluate(() => { window.noyauDemoScene("tasks"); window.__tick = setInterval(() => document.dispatchEvent(new Event("visibilitychange")), 300); });
     const pill = page.locator(".agent-conversation .agent-chat-todo-ref").last();
     await d.focus(page.locator(".agent-conversation .agent-chat-messages, .agent-conversation").first(), { scale: 1.25, seconds: 0.6, pad: 60 });
@@ -202,10 +210,10 @@ const SCENES = {
     await d.clear(200);
     await d.reset(0.5);
     const navItem = (re) => page.locator(".ny-sidebar a, .ny-sidebar button").filter({ hasText: re }).first();
-    await d.click(navItem(/^(Tâches|Tasks|Tareas|Aufgaben)$/), { seconds: 0.5 });
+    await d.click(navItem(/^(Tâches|Tasks|Tareas|Aufgaben)$/), { seconds: 0.5, mark: "tasksNav" });
     const folder = page.locator(".todo-folder-name").filter({ hasText: /Atlas/ }).first();
     await folder.waitFor({ timeout: 15000 });
-    await d.click(folder, { seconds: 0.5 });
+    await d.click(folder, { seconds: 0.5, mark: "folder" });
     const board = page.locator(".todo-board");
     await board.waitFor({ timeout: 15000 });
     await d.wait(300);
@@ -214,16 +222,16 @@ const SCENES = {
     await d.note(board, t.notes[1], { side: "top", hold: 3600 });
     await d.clear(200);
     await page.evaluate(() => clearInterval(window.__tick));
-    await d.click(card().locator(".todo-comments-trigger"), { seconds: 0.5 });
+    await d.click(card().locator(".todo-comments-trigger"), { seconds: 0.5, mark: "comments" });
     await d.wait(400);
     await d.focus(card(), { scale: 1.5, seconds: 0.6, pad: 40 });
     await d.note(card().locator(".todo-comments-list"), t.notes[2], { side: "left", hold: 1800 });
     await d.clear(200);
     await d.reset(0.5);
-    await d.click(navItem(/^(Notes|Notas|Notizen)$/), { seconds: 0.5 });
+    await d.click(navItem(/^(Notes|Notas|Notizen)$/), { seconds: 0.5, mark: "notesNav" });
     const note = page.locator(".nyn-item").filter({ hasText: /(Plan de lancement Atlas|Atlas launch plan|Plan de lanzamiento de Atlas|Atlas-Launchplan)/ }).first();
     await note.waitFor({ timeout: 15000 });
-    await d.click(note, { seconds: 0.5 });
+    await d.click(note, { seconds: 0.5, mark: "note" });
     await d.wait(600);
     const editor = page.locator(".nyn-editor").first();
     await d.focus(editor, { scale: 1.2, seconds: 0.6, pad: 30 });
@@ -264,16 +272,50 @@ const SCENES = {
     const list = page.locator(".skills-main, .skills-list").first();
     await d.note(list, t.notes[4], { side: "top", hold: 2200 });
   } },
-  phone: { url: "/__phone/", async run(d, page, t) {
-    await page.evaluate((ui) => window.fill(ui), t.ui);
+  phone: { url: "/__phone/", async run(d, page, t, lang) {
+    const tabLabels = {
+      fr: { tab1: "Accueil & statut live", tab2: "Agents & projets", tab3: "Notes & tâches" },
+      en: { tab1: "Live dashboard", tab2: "Agents & projects", tab3: "Notes & tasks" },
+      es: { tab1: "Panel en directo", tab2: "Agentes y proyectos", tab3: "Notas y tareas" },
+      de: { tab1: "Live-Dashboard", tab2: "Agenten & Projekte", tab3: "Notizen & Aufgaben" },
+    }[lang] || {};
+    await page.evaluate((ui) => window.fill(ui), { ...t.ui, ...tabLabels });
     await d.intro();
     await page.evaluate(() => { document.querySelector("#mo .cur").style.opacity = 0; });
     const step = (cls) => page.evaluate((c) => document.body.classList.add(c), cls);
-    await step("s-lock"); await d.wait(1400);
-    await step("s-notif"); await d.wait(1600);
-    await step("s-island"); await d.wait(1700);
-    await page.evaluate(() => document.body.classList.remove("s-island", "s-notif", "s-lock"));
-    await step("s-home"); await d.wait(2000);
+    const clearStep = (...cls) => page.evaluate((list) => list.forEach((c) => document.body.classList.remove(c)), cls);
+    // Quick Lockscreen + Notification + Dynamic Island beat
+    await step("s-lock"); await d.wait(1100);
+    await step("s-notif"); await d.wait(1200);
+    await step("s-island"); await d.wait(1200);
+    await clearStep("s-island", "s-notif", "s-lock");
+    // Open the real Noyau Mobile App inside the phone frame and walk through its 3 core bottom-bar tabs
+    const frame = page.frameLocator("#app-frame");
+    await page.evaluate(() => {
+      const doc = document.getElementById("app-frame")?.contentDocument;
+      if (doc && !doc.getElementById("ny-hide-chrome")) {
+        const st = doc.createElement("style");
+        st.id = "ny-hide-chrome";
+        st.textContent = ".demo-banner, .native-demo-bar { display: none !important; } * { scrollbar-width: none !important; }";
+        (doc.head || doc.documentElement).appendChild(st);
+      }
+    }).catch(() => {});
+    await step("s-app");
+    await step("s-tab1");
+    await d.wait(2200);
+    const dock = frame.locator(".ny-dock.ny-pill-bar > button");
+    if ((await dock.count().catch(() => 0)) >= 2) {
+      await clearStep("s-tab1");
+      await dock.nth(1).click().catch(() => {});
+      await step("s-tab2");
+      await d.wait(2200);
+    }
+    if ((await dock.count().catch(() => 0)) >= 3) {
+      await clearStep("s-tab2");
+      await dock.nth(2).click().catch(() => {});
+      await step("s-tab3");
+      await d.wait(2200);
+    }
   } },
   // 5. Everything else, as a wall of features, then the end card.
   more: { url: "/__more/", async run(d, page, t) {
@@ -292,6 +334,8 @@ const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-showcase-"));
 const durationsFile = path.join(root, "apps/site/showcase.json");
 const durations = fs.existsSync(durationsFile) ? JSON.parse(fs.readFileSync(durationsFile, "utf8")) : {};
 const renderedKeys = new Set();
+const timelineFile = path.join(root, "apps/site/showcase-timeline.json");
+const timeline = fs.existsSync(timelineFile) ? JSON.parse(fs.readFileSync(timelineFile, "utf8")) : {};
 const browser = await chromium.launch();
 try {
   for (const lang of langs.length ? langs : LANGS) {
@@ -335,6 +379,7 @@ try {
         }
       })();
       const start = Date.now() / 1000;
+      d.start = start;
       await SCENES[key].run(d, page, t, lang);
       const end = Date.now() / 1000;
       // Stop the loop before retiming: a shot still in flight would keep real time and freeze the clip for minutes.
@@ -360,6 +405,7 @@ try {
       const poster = frames[0];
       await sharp(Buffer.from(poster.data, "base64")).webp({ quality: 80 }).toFile(path.join(media, `sc-${key}-${lang}.webp`));
       fs.rmSync(dir, { recursive: true, force: true });
+      if (Object.keys(d.marks).length) { timeline[key] ||= {}; timeline[key][lang] = d.marks; }
       if (!renderedKeys.has(key)) { renderedKeys.add(key); durations[key] = 0; }
       durations[key] = Math.max(durations[key], Math.round((clipEnd - start) * 10) / 10);
       const introFps = frames.filter((f) => f.at - start < 2).length / 2;
@@ -368,6 +414,7 @@ try {
     }
   }
   fs.writeFileSync(durationsFile, `${JSON.stringify(durations, null, 2)}\n`);
+  fs.writeFileSync(timelineFile, `${JSON.stringify(timeline, null, 2)}\n`);
 } finally {
   await browser.close();
   server.close();

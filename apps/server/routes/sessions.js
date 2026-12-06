@@ -230,7 +230,9 @@ export function sessionRoutes({
       const resolvedMode = resolvePermissionMode({
         permissionMode: body.permissionMode,
         yolo: typeof body.yolo === "boolean" ? body.yolo : undefined,
-        projectDefault: project?.defaultPermissionMode || "supervised",
+        projectDefault: project?.defaultPermissionMode,
+        assistant: body.assistant,
+        fallback: "supervised",
       });
       // Shared project defaulting to full access: a member without that right starts supervised.
       const permissionMode = resolvedMode === "full" && !profileService.can(profileId, "fullAccess") ? "supervised" : resolvedMode;

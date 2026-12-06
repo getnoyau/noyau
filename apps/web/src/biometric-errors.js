@@ -71,7 +71,7 @@ export function biometricErrorCode(error, { context = "unlock" } = {}) {
   if (status) {
     if (error.serverCode && MESSAGES[error.serverCode]) return error.serverCode;
     if (status === 429) return "RATE_LIMITED";
-    if (status === 401 || status === 403) return context === "enroll" ? "WRONG_PASSWORD" : "REVOKED";
+    if (status === 401 || status === 403) return context !== "unlock" ? "WRONG_PASSWORD" : "REVOKED";
     if (status === 409) return "DEVICE_LIMIT";
     if (status >= 500) return "SERVER";
     return "UNKNOWN";

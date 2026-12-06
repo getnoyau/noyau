@@ -19,12 +19,19 @@ async function request(path, options = {}) {
   const response = await fetch(path, { ...options, credentials: "include", headers: { "content-type": "application/json", "X-Noyau-Profile": localStorage.getItem("noyau:profile") || "", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, signal: AbortSignal.timeout(6000) });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw Object.assign(new Error(result.error || `Erreur ${response.status}`), { status: response.status, serverCode: result.code });
-  if (path === "/api/auth/biometric/session" && result?.token) {
+  return result;
+}
+function saveSession(result) {
+  if (result?.token) {
     try {
       rememberSessionToken(result.token, localStorage, isNative);
       if (result.profile?.id) localStorage.setItem("noyau:profile", result.profile.id);
     } catch { /* stockage optionnel */ }
   }
+}
+async function requestBiometric(path, options) {
+  const result = await request(path, options);
+  if (path === "/api/auth/biometric/session") saveSession(result);
   return result;
 }
 // Textes de la fenêtre système, dans la langue de l'app (les plugins gardent un repli français).
@@ -33,7 +40,7 @@ const prompts = () => ({
   unlock: { title: tr("native.unlockNoyau"), reason: tr("native.confirmOpenNoyau"), cancel: tr("common.cancel") },
 });
 export function biometricClient(profileId = localStorage.getItem("noyau:profile") || "") {
-  return new BiometricClient({ server: nativeServer(), profileId, vault, metadata, request, prompts: prompts() });
+  return new BiometricClient({ server: nativeServer(), profileId, vault, metadata, request: requestBiometric, prompts: prompts() });
 }
 // Capteur réel de l'appareil : { available, kind, reason, label }.
 export async function biometricSensorStatus() {
@@ -56,8 +63,13 @@ async function signOut() {
   await fetch("/api/logout", { method: "POST", credentials: "include", signal: AbortSignal.timeout(3000) }).catch(() => {});
   await CapacitorCookies.deleteCookie({ url: nativeServer(), key: "noyau_session" }).catch(() => {}); localStorage.removeItem("noyau:profile");
 }
-// Mot de passe à la place de la biométrie : déconnexion seule, le déverrouillage reste actif sur l'appareil.
-export async function biometricPasswordLogin() { await signOut(); }
+// Reauthenticate the locked profile without removing its device credential.
+export async function biometricPasswordLogin(profileId, password) {
+  if (!profileId || !password) throw Object.assign(new Error("Missing password or profile."), { code: "WRONG_PASSWORD" });
+  const result = await request("/api/auth", { method: "POST", body: JSON.stringify({ identifier: profileId, password, remember: true }) });
+  if (result?.profile?.id !== profileId) throw Object.assign(new Error("Unexpected login profile."), { code: "WRONG_PASSWORD" });
+  saveSession(result);
+}
 // Désactivation : coffre effacé, appareil révoqué, puis reconnexion par mot de passe.
 export async function biometricPasswordFallback() {
   const profileId = localStorage.getItem("noyau:profile"); if (profileId) await disableBiometric(profileId);

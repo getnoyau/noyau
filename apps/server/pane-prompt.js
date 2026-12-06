@@ -3,7 +3,9 @@ import crypto from "node:crypto";
 
 const ANSI = /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))/g;
 // CLI menu footer: without it, a numbered list in a reply is not a question.
-const FOOTER = /enter to (select|confirm)|esc to (cancel|close)|[↑↓]+ to choose/i;
+const FOOTER = /enter to (select|confirm)|esc to (cancel|close)|[↑↓]+ to choose|enter select · esc skip/i;
+// Antigravity's in-menu key hint ("↑/↓ Navigate · enter Select · esc Skip"): chrome, not an option's description.
+const KEY_HINT = /^\s*[↑↓]\/[↑↓]\s+navigate\b/i;
 // Claude Code dialogs with hidden indexes (autocompact announcement): options are bare lines, the cursor "❯" marks one.
 const BARE_OPTION = /^(\s*(?:│\s*)?)(❯\s+|\s+)(\S.*?)\s*(?:│\s*)?$/;
 const OPTION = /^\s*(?:│\s*)?([❯›>]\s*)?(\d{1,2})[.)]\s+(.*\S)\s*$/;
@@ -13,7 +15,7 @@ const SINGLE_TAB = /^\s*[☐☒☑✔✓]\s+\S/;
 const CHECK = /^(?:\[([ xX✔✓])\]|([☐☒☑]))\s+/;
 const FREE_TEXT = /^(type something|type here|other|autre|saisir)\b/i;
 const RULE = /^[\s╌┄─━═-]+$/;
-const LIMIT_MENU = /usage limit reached|you(?:'|’)ve hit your (?:usage |session |weekly )?limit|limit resets (?:at|in)|stop and wait for limit to reset|switch to usage credits/i;
+const LIMIT_MENU = /usage limit reached|you(?:'|’)ve hit your (?:[\w-]+ )?limit|limit · resets |limit resets (?:at|in)|stop and wait for limit to reset|switch to usage credits/i;
 const FINGERPRINT_QUESTION_CHARS = 200;
 // The terminal changes width as soon as a device attaches: neither line wraps nor rules must count.
 const compact = (text) => String(text).replace(/[\s╌┄─━═]+/g, "");
@@ -36,7 +38,7 @@ function readQuestion(lines, optionLine) {
     const line = stripBox(lines[index]);
     if (!RULE.test(line)) collected.unshift(line);
   }
-  return { question: collected.join(" ").replace(/\s+/g, " ").trim(), steps };
+  return { question: collected.join(" ").replace(/\s+/g, " ").trim().replace(/^Question \d+\/\d+:\s*/, ""), steps };
 }
 
 function bareOptions(lines, start, footer) {
@@ -74,10 +76,14 @@ export function parsePanePrompt(screen) {
       options.push({ index: number, label, description: "", selected: Boolean(match[1]), checked: check ? !/^(\[ \]|☐)/.test(check[0]) : null, freeText: FREE_TEXT.test(label) });
       continue;
     }
-    if (!options.length || !line.trim() || SEPARATOR.test(line)) continue;
-    if (/^\s{2,}/.test(line)) {
+    if (!options.length || !line.trim() || SEPARATOR.test(line) || KEY_HINT.test(line)) continue;
+    // Antigravity wraps a long option at column 0: the line is part of it when the next option follows.
+    const next = lines.slice(index + 1, footer).find((candidate) => candidate.trim());
+    const wrapped = !/^\s/.test(line) && next && Number(next.match(OPTION)?.[2]) === options.length + 1;
+    if (/^\s{2,}/.test(line) || wrapped) {
       const last = options[options.length - 1];
-      last.description = `${last.description} ${line.trim()}`.trim();
+      if (wrapped && !last.description) last.label = `${last.label} ${line.trim()}`;
+      else last.description = `${last.description} ${line.trim()}`.trim();
     } else if (!stripBox(line).startsWith("Tab") && footer - index > 2) {
       options = [];
       firstLine = -1;

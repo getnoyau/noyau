@@ -48,7 +48,7 @@ export function ThreadsHost({ api, sessions, projects = [], interactions = {}, o
   const apply = useCallback(async (targets, action, { quiet = false } = {}) => {
     // Pins and order are personal: every viewer sets their own, even on a read-only thread.
     const personal = ["pin", "unpin", "rank"].includes(action.type);
-    const list = targets.filter((session) => session && (personal || session.canEdit !== false || session.canDrive));
+    const list = targets.filter((session) => session && !(session.core && action.type === "pin") && (personal || session.canEdit !== false || session.canDrive));
     if (!list.length) return;
     const now = Date.now();
     try { for (const session of list) onPatch?.(session.id, applyThreadAction(session, action, now, sessionsRef.current)); }
@@ -206,8 +206,8 @@ function ThreadMenu({ session, x, y, sub, lane, presets, projects, pinned, onSub
   return (
     <div className="ny-thread-menu" role="menu" aria-label={tr("threads.threadActions", session.name)} ref={ref} style={position} onContextMenu={(event) => event.preventDefault()}>
       <header>{session.name}{lane !== "active" && <small>{{ pinned: tr("common.pinnedSingular"), working: tr("common.workingLane"), snoozed: tr("threads.snoozedUntil", wakeLabel(session.snoozedUntil, now, LOCALE, words)), settled: tr("threads.settledSingular") }[lane]}</small>}</header>
-      {session.favorite ? item("unpin", tr("common.unpin"), () => onAction({ type: "unpin" })) : item("pin", tr("common.pin"), () => onAction({ type: "pin" }))}
-      {session.favorite && order.length > 1 && <div className="ny-menu-pair">
+      {!session.core && (session.favorite ? item("unpin", tr("common.unpin"), () => onAction({ type: "unpin" })) : item("pin", tr("common.pin"), () => onAction({ type: "pin" })))}
+      {session.favorite && !session.core && order.length > 1 && <div className="ny-menu-pair">
         {item("up", tr("threads.moveUp"), () => move(-1), { disabled: position_ <= 0 })}
         {item("down", tr("threads.moveDown"), () => move(1), { disabled: position_ < 0 || position_ >= order.length - 1 })}
       </div>}
@@ -216,6 +216,7 @@ function ThreadMenu({ session, x, y, sub, lane, presets, projects, pinned, onSub
         {lane === "snoozed" ? item("wake", tr("threads.wakeNow"), () => onAction({ type: "wake" })) : item("snooze", tr("common.snooze"), () => onSub("snooze"), { expanded: sub === "snooze" })}
         {sub === "snooze" && <div className="ny-menu-sub" role="group" aria-label={tr("threads.snoozeUntil")}>
           {presets.map((preset) => { const until = parseSnooze(preset, now); return until && item("clock", snoozeLabel(preset), () => onAction({ type: "snooze", until }), { hint: wakeLabel(until, now, LOCALE, words) }); })}
+          {item("snooze", "Indefinitely", () => onAction({ type: "snooze", until: "indefinite" }), { hint: "∞" })}
           <form className="ny-menu-custom" onSubmit={(event) => { event.preventDefault(); if (parsed) onAction({ type: "snooze", until: parsed }); }}>
             <input aria-label={tr("threads.customSnooze")} placeholder={tr("threads.2HTomorrow800")} value={custom} onChange={(event) => setCustom(event.target.value)} onKeyDown={(event) => event.stopPropagation()} />
             <input type="datetime-local" aria-label={tr("threads.wakeDateTime")} onChange={(event) => { const at = Date.parse(event.target.value); if (at > Date.now()) onAction({ type: "snooze", until: at }); }} />

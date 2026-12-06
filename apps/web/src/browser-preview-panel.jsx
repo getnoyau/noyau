@@ -88,12 +88,16 @@ export function BrowserPreviewPanel({ session, api, initialUrl = "", onClose, on
 
   function attachElement() {
     if (!picked || !onInsert) return;
+    const styleParts = picked.styles
+      ? Object.entries(picked.styles).filter(([, v]) => v && v !== "0px" && v !== "rgba(0, 0, 0, 0)").map(([k, v]) => `${k}: ${v}`)
+      : [];
     const lines = [
-      `Élément sélectionné dans l'aperçu (${activeUrl}) :`,
-      `- Sélecteur : \`${picked.selector || picked.tag}\``,
-      picked.rect ? `- Dimensions : ${picked.rect.width}×${picked.rect.height}px (${picked.rect.x}, ${picked.rect.y})` : "",
-      picked.text ? `- Texte : "${picked.text}"` : "",
-      note.trim() ? `- Remarque : ${note.trim()}` : "",
+      `Selected element in preview (${activeUrl}):`,
+      `- Selector: \`${picked.selector || picked.tag}\``,
+      picked.rect ? `- Size: ${picked.rect.width}×${picked.rect.height}px (${picked.rect.x}, ${picked.rect.y})` : "",
+      styleParts.length ? `- Styles: ${styleParts.join("; ")}` : "",
+      picked.text ? `- Text: "${picked.text}"` : "",
+      note.trim() ? `- Note: ${note.trim()}` : "",
     ].filter(Boolean);
     onInsert(lines.join("\n"));
     setPicked(null);

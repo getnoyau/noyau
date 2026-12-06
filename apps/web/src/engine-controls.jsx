@@ -20,6 +20,20 @@ import "./engine-sheet.css";
 const EFFORT_LABELS = { low: "api.lowLevel", medium: "Medium", high: "api.highLevel", xhigh: "Very high", max: "Maximum", ultra: "Ultra" };
 const effortLabel = (effort) => (EFFORT_LABELS[effort] ? tr(EFFORT_LABELS[effort]) : effort);
 const PICKER_ENGINES = ["claude", "codex", "antigravity"];
+const FAVORITE_MODELS_KEY = "noyau:favorite-models";
+
+function readFavoriteModels() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(FAVORITE_MODELS_KEY) || "[]");
+    return Array.isArray(parsed) ? parsed.filter((item) => typeof item === "string") : [];
+  } catch { return []; }
+}
+
+function toggleFavoriteModel(list, key) {
+  const next = list.includes(key) ? list.filter((item) => item !== key) : [key, ...list].slice(0, 24);
+  try { localStorage.setItem(FAVORITE_MODELS_KEY, JSON.stringify(next)); } catch {}
+  return next;
+}
 
 export function EnginePicker({ session, api, engines = [], onEngineSwitch }) {
   const phone = usePhone();
@@ -33,26 +47,46 @@ export function EnginePicker({ session, api, engines = [], onEngineSwitch }) {
   const [accounts, setAccounts] = useState([]);
   const [account, setAccount] = useState("");
   const [autoAccount, setAutoAccount] = useState(true);
-  const available = PICKER_ENGINES.includes(session.assistant) && session.managed !== false && session.canEdit !== false && !session.autonomous;
+  const [favorites, setFavorites] = useState(() => readFavoriteModels());
+  const owner = session.canEdit !== false;
+  // Anyone who can drive a shared agent switches its model and engine; Claude accounts stay the owner's.
+  const available = PICKER_ENGINES.includes(session.assistant) && session.managed !== false && !session.autonomous && (owner || Boolean(session.canDrive));
   const load = () => api(`/api/sessions/${encodeURIComponent(session.id)}/engine-options`).then((result) => { setOptions(result); return result; });
   useEffect(() => {
     setOptions(null);
+    setTarget(null);
     setOpen(false);
     if (available) load().catch(() => {});
   }, [session.id, session.assistant, available]);
   if (!available || !options?.models?.length) return null;
+  const switching = Boolean(target && target !== session.assistant);
+  const activeEngine = switching ? target : session.assistant;
+  const activeOptions = switching ? (options.catalogs?.[target] || { models: [], defaults: {} }) : options;
+  const activeModels = activeOptions.models || [];
   const current = options.current || {};
   const fullAccounts = [{ id: "primary", connected: true }, ...accounts];
   const displayedAccounts = visibleClaudeAccounts(fullAccounts);
   const currentAccountOption = currentClaudeAccountOption(fullAccounts, current.accountId);
-  const chosen = options.models.find((item) => item.id === model);
+  const chosen = activeModels.find((item) => item.id === model);
   const working = session.agentStatus?.state === "working";
   const changed = model !== (current.model || null) || effort !== (current.effort || null);
   const chipLabel = current.label || tr("common.default");
-  const defaultEntry = options.models.find((item) => item.id === options.defaults?.modelId);
+  const defaultEntry = activeModels.find((item) => item.id === activeOptions.defaults?.modelId);
   const show = () => {
-    setModel(current.model || null); setEffort(current.effort || null); setAccount(currentClaudeAccountOption(fullAccounts, current.accountId)); setAutoAccount(current.autoClaudeSwitch !== false); setError(""); setTarget(null); setOpen(true);
-    if (session.assistant === "claude") api("/api/claude-accounts").then((result) => { const items = result.accounts || []; setAccounts(items); setAccount(currentClaudeAccountOption([{ id: "primary", connected: true }, ...items], current.accountId)); }).catch(() => setAccounts([]));
+    setModel(current.model || null); setEffort(current.effort || null); setAccount(currentClaudeAccountOption(fullAccounts, current.accountId)); setAutoAccount(current.autoClaudeSwitch !== false); setError(""); setTarget(null); setFavorites(readFavoriteModels()); setOpen(true);
+    if (owner && session.assistant === "claude") api("/api/claude-accounts").then((result) => { const items = result.accounts || []; setAccounts(items); setAccount(currentClaudeAccountOption([{ id: "primary", connected: true }, ...items], current.accountId)); }).catch(() => setAccounts([]));
+  };
+  const selectEngineCard = (id) => {
+    if (id === session.assistant) {
+      setTarget(null);
+      setModel(current.model || null);
+      setEffort(current.effort || null);
+    } else {
+      const cat = options.catalogs?.[id];
+      setTarget(id);
+      setModel(null);
+      setEffort(cat?.defaults?.effort || null);
+    }
   };
   const pickModel = (item) => {
     setModel(item?.id || null);
@@ -85,25 +119,54 @@ export function EnginePicker({ session, api, engines = [], onEngineSwitch }) {
     } catch (reason) { setError(reason.message); }
     finally { setBusy(false); }
   }
-  const efforts = (chosen || defaultEntry)?.efforts || [];
-  const shownEffort = effort || (chosen ? chosen.defaultEffort : options.defaults?.effort) || efforts[0];
+  const efforts = (chosen || defaultEntry || activeModels.find((item) => item.efforts?.length > 1))?.efforts || [];
+  const shownEffort = effort || (chosen ? chosen.defaultEffort : activeOptions.defaults?.effort) || efforts[0];
   const effortIndex = Math.max(0, efforts.indexOf(shownEffort));
   const details = (item) => [item.note ? tr(item.note) : null, item.contextTokens ? tr("engine.kContext", Math.round(item.contextTokens / 1000)) : null].filter(Boolean).join(" · ");
-  const modelRow = (item, active, onPick, title) => <button type="button" key={item?.id || "default"} className={active ? "active" : ""} aria-pressed={active} onClick={onPick}>
-    <span className="engine-model-head"><b>{title}</b>{item?.cost && <i title={tr("engine.estimatedRelativeCost")} aria-label={tr("engine.estimatedRelativeCost4", item.cost)}>{"€".repeat(item.cost)}</i>}</span>
-    {item && details(item) && <small>{details(item)}</small>}
-    <span className="engine-model-check" aria-hidden="true">{active && <AppIcon name="check" size={16}/>}</span>
-  </button>;
+  const favKey = (id) => `${activeEngine}:${id}`;
+  // Pinned favorite models float smoothly to the top of the single list without duplicating rows.
+  const orderedModels = [
+    ...activeModels.filter((item) => favorites.includes(favKey(item.id))),
+    ...activeModels.filter((item) => !favorites.includes(favKey(item.id))),
+  ];
+  const modelRow = (item, active, onPick, title, allowStar = false) => {
+    const starred = allowStar && item?.id ? favorites.includes(favKey(item.id)) : false;
+    return <button type="button" key={`${allowStar ? "m" : "d"}-${item?.id || "default"}`} className={active ? "active" : ""} aria-pressed={active} onClick={onPick}>
+      <span className="engine-model-head">
+        <b>{title}</b>
+        {item?.cost && <i title={tr("engine.estimatedRelativeCost")} aria-label={tr("engine.estimatedRelativeCost4", item.cost)}>{"€".repeat(item.cost)}</i>}
+      </span>
+      {item && details(item) && <small>{details(item)}</small>}
+      <span className="engine-model-tail">
+        {allowStar && item?.id && (
+          <span
+            role="button"
+            tabIndex={0}
+            className={`engine-model-star${starred ? " active" : ""}`}
+            aria-label={starred ? "Remove favorite model" : "Pin favorite model"}
+            title={starred ? "Remove favorite model" : "Pin favorite model"}
+            onClick={(event) => { event.stopPropagation(); setFavorites((prev) => toggleFavoriteModel(prev, favKey(item.id))); }}
+            onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); event.stopPropagation(); setFavorites((prev) => toggleFavoriteModel(prev, favKey(item.id))); } }}
+          >★</span>
+        )}
+        <span className="engine-model-check" aria-hidden="true">{active && <AppIcon name="check" size={16}/>}</span>
+      </span>
+    </button>;
+  };
   // Engine cards hand the conversation over with context when switching engines.
   const cards = onEngineSwitch && engines.length > 1 ? engines : [];
-  const switching = Boolean(target && target !== session.assistant);
   const targetLabel = engines.find((item) => item.id === target)?.label || target;
   const chosenLabel = chosen?.label || defaultEntry?.label || tr("common.default");
-  const switchEngine = () => { setOpen(false); onEngineSwitch?.(target); };
+  const switchEngine = () => {
+    const composedModel = chosen ? (chosen.composed && shownEffort ? `${chosen.id}-${shownEffort}` : chosen.id) : (defaultEntry?.composed && effort ? `${defaultEntry.id}-${effort}` : null);
+    setOpen(false);
+    onEngineSwitch?.(target, { model: composedModel, effort: effort || null });
+  };
   const liveModelSwitch = ["claude", "codex"].includes(session.assistant) || (session.assistant === "antigravity" && Boolean(model || (defaultEntry?.composed && effort)));
   const applyLabel = busy ? tr("common.applying") : phone ? tr("common.use", chosenLabel) : liveModelSwitch ? tr("common.apply") : tr("engine.applyRestart");
+  const switchLabel = chosen ? `${tr("common.switch2", targetLabel)} · ${chosen.label}` : tr("common.switch2", targetLabel);
   const action = switching
-    ? { key: "switch", variant: "primary", className: "engine-apply", disabled: busy, onClick: switchEngine, label: tr("common.switch2", targetLabel) }
+    ? { key: "switch", variant: "primary", className: "engine-apply", disabled: busy, onClick: switchEngine, label: switchLabel }
     : { key: "apply", variant: "primary", className: "engine-apply", disabled: busy || (working && !liveModelSwitch) || !changed, busy, onClick: apply, label: applyLabel };
   return <>
     <button type="button" className="agent-chat-tool engine-chip" title={tr("engine.modelEffort")} aria-label={tr("engine.modelEffort2", chipLabel)} onClick={show}><span>{chipLabel}</span><AppIcon name="arrowUp" size={12}/></button>
@@ -111,37 +174,41 @@ export function EnginePicker({ session, api, engines = [], onEngineSwitch }) {
       footStart={error ? <small className="engine-error" role="alert">{error}</small> : null}
       actions={[action]}>
         {cards.length > 0 && <div className="engine-cards" role="radiogroup" aria-label={tr("common.engine")}>
-          {cards.map((item) => { const selected = (target || session.assistant) === item.id; const level = item.used >= 85 ? "high" : item.used >= 60 ? "mid" : "low"; return <button key={item.id} type="button" role="radio" aria-checked={selected} className={`engine-card${selected ? " active" : ""}`} onClick={() => setTarget(item.id === session.assistant ? null : item.id)}>
+          {cards.map((item) => { const selected = activeEngine === item.id; const level = item.used >= 85 ? "high" : item.used >= 60 ? "mid" : "low"; return <button key={item.id} type="button" role="radio" aria-checked={selected} className={`engine-card${selected ? " active" : ""}`} onClick={() => selectEngineCard(item.id)}>
             <EngineMark id={item.id} label={item.label}/>
             <b>{item.label}</b>
             {item.used == null ? <small>{tr("engine.quotaUnknown")}</small> : <><span className={`engine-card-meter ${level}`} aria-hidden="true"><i style={{ width: `${item.used}%` }}/></span><small>{tr("engine.used", item.used)}</small></>}
           </button>; })}
         </div>}
-        {switching ? <p className="engine-switch-note">{tr("engine.conversationContextHandedOverNew")}</p> : <>
-        {cards.length > 0 && <h3 className="engine-sec-title">{tr("common.model")}</h3>}
-        <div className="engine-models" role="group" aria-label={tr("common.model")}>
-          {modelRow(defaultEntry, model === null, () => pickModel(null), `${tr("common.default")}${options.defaults?.label ? ` · ${defaultEntry?.label || options.defaults.label}` : ""}`)}
-          {options.models.map((item) => modelRow(item, model === item.id, () => pickModel(item), item.label))}
-        </div>
-        {efforts.length > 1 && <div className="engine-effort-options">
-          <h3 className="engine-sec-title">{tr("engine.reasoningEffort")}</h3>
-          <div className={`engine-effort-seg${efforts.length > 4 ? " scroll" : ""}`} role="radiogroup" aria-label={tr("engine.reasoningEffort")}>
-            {efforts.map((item) => <button key={item} type="button" role="radio" aria-checked={item === efforts[effortIndex]} className={item === efforts[effortIndex] ? "active" : ""} onClick={() => setEffort(item)}>{effortLabel(item)}</button>)}
+        {activeModels.length > 0 && <>
+          {cards.length > 0 && <h3 className="engine-sec-title">{tr("common.model")}</h3>}
+          <div className="engine-models" role="group" aria-label={tr("common.model")}>
+            {modelRow(defaultEntry, model === null, () => pickModel(null), `${tr("common.default")}${activeOptions.defaults?.label ? ` · ${defaultEntry?.label || activeOptions.defaults.label}` : ""}`)}
+            {orderedModels.map((item) => modelRow(item, model === item.id, () => pickModel(item), item.label, true))}
           </div>
-        </div>}
-        {session.assistant === "claude" && accounts.length > 0 && <div className="engine-effort">
-          <label htmlFor="claude-account-select"><strong>{tr("engine.claudeAccount")}</strong></label>
-          <select id="claude-account-select" value={account} onChange={(event) => setAccount(event.target.value)} disabled={busy || working}>
-            {displayedAccounts.map((item, index) => <option key={item.id} value={item.id} disabled={(!item.connected || item.enabled === false) && item.id !== currentAccountOption}>{`Claude ${index + 1} · ${item.id === "primary" ? tr("common.primaryAccount") : item.name}${planLabel(item.plan) ? ` · ${planLabel(item.plan)}` : ""}${sameClaudeAccountAs(displayedAccounts, item) ? ` · ${tr("common.text", sameClaudeAccountAs(displayedAccounts, item))}` : ""}`}{item.enabled === false ? ` · ${tr("common.disabled")}` : item.connected ? "" : ` · ${tr("common.signPending")}`}</option>)}
-          </select>
-          <small>{tr("common.sameConversationResumedOtherAccount")}</small>
-          <label className="claude-auto-account"><input type="checkbox" checked={autoAccount} disabled={busy} onChange={(event) => changeAutoAccount(event.target.checked)}/><span>{tr("engine.automaticallySwitchWhenQuotaRuns")}</span></label>
-          <small>{tr("engine.movesOtherAccountSoonLimit")}</small>
-          <button type="button" className="ghost" disabled={busy || working || account === currentAccountOption} onClick={switchAccount}>{tr("common.switchAccount")}</button>
-        </div>}
-        {session.assistant === "codex" && <CodexAccountPicker api={api} session={session} working={working}/>}
-        {!["claude", "codex"].includes(session.assistant) && <EngineAccountPicker api={api} session={session} working={working}/>}
-        <small className="engine-note">{working && !liveModelSwitch ? tr("engine.agentWorkingCanChangeOnce") : liveModelSwitch ? tr("engine.changesApplySessionWithoutRestarting") : tr("engine.agentRestartsResumesConversation")}</small>
+          {efforts.length > 1 && <div className="engine-effort-options">
+            <h3 className="engine-sec-title">{tr("engine.reasoningEffort")}</h3>
+            <div className={`engine-effort-seg${efforts.length > 4 ? " scroll" : ""}`} role="radiogroup" aria-label={tr("engine.reasoningEffort")}>
+              {efforts.map((item) => <button key={item} type="button" role="radio" aria-checked={item === efforts[effortIndex]} className={item === efforts[effortIndex] ? "active" : ""} onClick={() => setEffort(item)}>{effortLabel(item)}</button>)}
+            </div>
+          </div>}
+        </>}
+        {switching ? (
+          <small className="engine-note">{tr("engine.conversationContextHandedOverNew")}</small>
+        ) : <>
+          {session.assistant === "claude" && accounts.length > 0 && <div className="engine-effort">
+            <label htmlFor="claude-account-select"><strong>{tr("engine.claudeAccount")}</strong></label>
+            <select id="claude-account-select" value={account} onChange={(event) => setAccount(event.target.value)} disabled={busy || working}>
+              {displayedAccounts.map((item, index) => <option key={item.id} value={item.id} disabled={(!item.connected || item.enabled === false) && item.id !== currentAccountOption}>{`Claude ${index + 1} · ${item.id === "primary" ? tr("common.primaryAccount") : item.name}${planLabel(item.plan) ? ` · ${planLabel(item.plan)}` : ""}${sameClaudeAccountAs(displayedAccounts, item) ? ` · ${tr("common.text", sameClaudeAccountAs(displayedAccounts, item))}` : ""}`}{item.enabled === false ? ` · ${tr("common.disabled")}` : item.connected ? "" : ` · ${tr("common.signPending")}`}</option>)}
+            </select>
+            <small>{tr("common.sameConversationResumedOtherAccount")}</small>
+            <label className="claude-auto-account"><input type="checkbox" checked={autoAccount} disabled={busy} onChange={(event) => changeAutoAccount(event.target.checked)}/><span>{tr("engine.automaticallySwitchWhenQuotaRuns")}</span></label>
+            <small>{tr("engine.movesOtherAccountSoonLimit")}</small>
+            <button type="button" className="ghost" disabled={busy || working || account === currentAccountOption} onClick={switchAccount}>{tr("common.switchAccount")}</button>
+          </div>}
+          {session.assistant === "codex" && <CodexAccountPicker api={api} session={session} working={working}/>}
+          {!["claude", "codex"].includes(session.assistant) && <EngineAccountPicker api={api} session={session} working={working}/>}
+          <small className="engine-note">{working && !liveModelSwitch ? tr("engine.agentWorkingCanChangeOnce") : liveModelSwitch ? tr("engine.changesApplySessionWithoutRestarting") : tr("engine.agentRestartsResumesConversation")}</small>
         </>}
     </Modal>}
   </>;

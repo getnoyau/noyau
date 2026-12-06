@@ -57,10 +57,13 @@ function stateKey(session, now, interactions) {
 }
 
 // Sections affichées sans recherche ni filtre : [{ id, name, sessions, kind }]. Les noms sont en français, traduits par l'appelant.
-export function threadSections(sessions, { sort = "project", projects = [], interactions = {}, now = Date.now() } = {}) {
+export function threadSections(all, { sort = "project", projects = [], interactions = {}, now = Date.now() } = {}) {
+  // The core Noyau agent drives the platform: it sits alone above every section.
+  const core = all.find((session) => session.core);
+  const sessions = core ? all.filter((session) => session !== core) : all;
   const pinned = sessions.filter((session) => session.favorite).sort((a, b) => seenAt(b, interactions) - seenAt(a, interactions) || byName(a, b));
   const rest = sessions.filter((session) => !session.favorite);
-  const sections = [];
+  const sections = core ? [{ id: "core", name: core.name, kind: "core", sessions: [core] }] : [];
   if (pinned.length) sections.push({ id: "pinned", name: "Pinned", kind: "lane", sessions: pinned });
   // En tri « Récent », la liste elle-même commence par les récents : pas de section en double.
   // « Sans projet » ne répète pas les fils de « Récents » ; les projets restent complets.

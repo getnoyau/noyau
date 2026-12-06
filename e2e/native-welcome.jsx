@@ -42,6 +42,7 @@ function fakeWifi(found, closed) {
 
 const query = new URLSearchParams(location.search); let selected = ""; const offline = query.has("offline"); const store = query.has("store"); const wifi = query.get("wifi");
 const runtime = {
+  store,
   readServer: () => selected,
   saveServer: (value) => { selected = validateNativeServer(value); },
   loadHome: async () => store ? null : ({ homeUrl: "https://home.example:4242", hasCertificate: true, caFingerprint: Array(32).fill("AB").join(":") }),

@@ -103,6 +103,10 @@ export class CredentialMirror {
     } catch { /* The periodic retry also handles directories created later. */ }
   }
 
+  expiryFor(source) {
+    return this.entries.get(path.resolve(source))?.expiry ?? null;
+  }
+
   refreshAll() {
     if (!this.enabled()) return;
     for (const source of this.entries.keys()) { this.watch(path.dirname(source)); this.refresh(source); }

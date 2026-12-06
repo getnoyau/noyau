@@ -208,9 +208,12 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
     const session = pathname.match(/^\/api\/sessions\/([^/]+)(?:\/([^/]+))?$/);
     // Suppression de compte montrée au relecteur : rien n'est effacé, l'app revient au premier écran.
     if (method === "DELETE" && pathname === "/api/auth/account") return { ok: true };
+    // Face ID in the store demo: the native vault approves, the demo server opens the same profile.
+    if (method === "POST" && pathname === "/api/auth/biometric/session") return { profile: state.profile };
     if (method === "GET") {
       if (pathname === "/api/auth/session") return { authenticated: true, profile: state.profile };
-      if (pathname === "/api/auth/profiles") return { profiles: [], picker: false, signup: "closed", setupNeeded: false };
+      if (pathname === "/api/auth/profiles") return { profiles: [], picker: false, signup: "closed", setupNeeded: false, oidc: { enabled: false, providerName: "SSO" } };
+      if (pathname === "/api/admin/oidc") return { enabled: false, providerName: "Authentik", issuer: "", clientId: "", hasClientSecret: false, scopes: "openid email profile", provisioning: "existing", allowedDomains: [], callbackUrl: `${location.origin}/api/auth/oidc/callback` };
       if (pathname === "/api/auth/sessions") return { sessions: [{ id: "demo", device: "Chrome · Linux", address: "127.0.0.x", lastSeenAt: Date.now(), remember: true, current: true }] };
       if (pathname === "/api/profiles") return { profiles: [state.profile], activeProfileId: state.profile.id };
       if (pathname === "/api/sessions") return { sessions: withStatus(state.sessions), quotas: state.quotas || {}, assistants: state.assistants || {} };
@@ -275,6 +278,13 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
       const id = decodeURIComponent(layoutPath[1]);
       state.projects = state.projects.map((project) => project.id === id ? { ...project, layout: parsed } : project);
       return { project: state.projects.find((project) => project.id === id) };
+    }
+    // The demo's free Codex reset: spent once, then gone from the quota row.
+    if (pathname === "/api/quotas/codex/reset" && method === "POST") {
+      const codex = state.quotas?.codex;
+      if (!codex?.limitResets?.left) return { outcome: "noCredit", quotas: state.quotas || {} };
+      state.quotas = { ...state.quotas, codex: { ...codex, limitResets: null, windows: codex.windows.map((window) => ({ ...window, remainingPercent: 100 })) } };
+      return { outcome: "reset", quotas: state.quotas };
     }
     if (pathname === "/api/sessions" && method === "POST") {
       const project = state.projects.find((item) => item.id === parsed.projectId);
@@ -449,10 +459,10 @@ const tourSeen = () => { try { return sessionStorage.getItem("noyau:demo-tour-se
 function installStaticDemo() {
   if (navigator.serviceWorker) navigator.serviceWorker.register = () => Promise.reject(new Error("static demo"));
   const COPY = {
-    en: { label: "Demo, fictional data", text: "Nothing leaves your browser. A 60-second tour: quota switch, Codex with shared memory, agents talking on the live map, your machine on one map.", tour: "Show me (60 s)", install: "Install Noyau", close: "Hide" },
-    fr: { label: "Démo, données fictives", text: "Rien ne quitte ton navigateur. Visite de 60 s : bascule de quota, Codex avec mémoire commune, agents qui se parlent sur la carte, ta machine en une carte.", tour: "Montre-moi (60 s)", install: "Installer Noyau", close: "Masquer" },
-    es: { label: "Demo, datos ficticios", text: "Nada sale de tu navegador. Visita de 60 s: cambio de cuota, Codex con memoria compartida, agentes que hablan en el mapa en vivo, tu máquina en un mapa.", tour: "Enséñamelo (60 s)", install: "Instalar Noyau", close: "Ocultar" },
-    de: { label: "Demo, fiktive Daten", text: "Nichts verlässt deinen Browser. 60-Sekunden-Rundgang: Kontowechsel beim Kontingent, Codex mit gemeinsamem Gedächtnis, Agenten im Gespräch auf der Live-Karte, dein Rechner auf einer Karte.", tour: "Zeig es mir (60 s)", install: "Noyau installieren", close: "Ausblenden" },
+    en: { label: "Demo, fictional data", text: "Nothing leaves your browser. A 60-second tour: quota switch, Codex with shared memory, agents talking on the live map, your machine on one map.", tour: "Show me", install: "Install Noyau", close: "Hide" },
+    fr: { label: "Démo, données fictives", text: "Rien ne quitte ton navigateur. Visite de 60 s : bascule de quota, Codex avec mémoire commune, agents qui se parlent sur la carte, ta machine en une carte.", tour: "Montre-moi", install: "Installer Noyau", close: "Masquer" },
+    es: { label: "Demo, datos ficticios", text: "Nada sale de tu navegador. Visita de 60 s: cambio de cuota, Codex con memoria compartida, agentes que hablan en el mapa en vivo, tu máquina en un mapa.", tour: "Enséñamelo", install: "Instalar Noyau", close: "Ocultar" },
+    de: { label: "Demo, fiktive Daten", text: "Nichts verlässt deinen Browser. 60-Sekunden-Rundgang: Kontowechsel beim Kontingent, Codex mit gemeinsamem Gedächtnis, Agenten im Gespräch auf der Live-Karte, dein Rechner auf einer Karte.", tour: "Zeig es mir", install: "Noyau installieren", close: "Ausblenden" },
   };
   const copy = COPY[LANGUAGE] || COPY.en;
   const mount = () => {

@@ -6,6 +6,8 @@ const LANES = ["pinned", "active", "working", "snoozed", "settled"];
 const ATTENTION = ["waiting", "limited", "error"];
 export const ORGANIZE_FIELDS = ["favorite", "threadRank", "settledAt", "snoozedUntil", "snoozedAt", "autoSettle"];
 
+export const SNOOZE_INDEFINITE = "indefinite";
+export const isSnoozedIndefinitely = (value) => value === SNOOZE_INDEFINITE;
 const time = (value) => (typeof value === "number" ? value : Date.parse(value || "")) || 0;
 
 function threadState(session) {
@@ -20,8 +22,8 @@ export function threadLane(session, { now = Date.now(), interactedAt = 0, workin
   const needsYou = ATTENTION.includes(state);
   const touched = time(interactedAt);
   if (session?.favorite) return "pinned";
-  const snoozeEnd = time(session?.snoozedUntil);
-  if (snoozeEnd > now && !needsYou && touched <= time(session?.snoozedAt)) return "snoozed";
+  const snoozed = isSnoozedIndefinitely(session?.snoozedUntil) || time(session?.snoozedUntil) > now;
+  if (snoozed && !needsYou && touched <= time(session?.snoozedAt)) return "snoozed";
   const settled = time(session?.settledAt);
   if (settled && !needsYou && state !== "working" && touched <= settled) return "settled";
   if (workingSection && state === "working") return "working";
@@ -37,7 +39,8 @@ export function groupThreadLanes(sessions = [], { now = Date.now(), interactions
   lanes.pinned.sort((a, b) => (rank(a) - rank(b)) || byRecency(a, b));
   lanes.active.sort(byRecency);
   lanes.working.sort(byRecency);
-  lanes.snoozed.sort((a, b) => time(a.snoozedUntil) - time(b.snoozedUntil));
+  const snoozeOrder = (session) => (isSnoozedIndefinitely(session.snoozedUntil) ? Number.POSITIVE_INFINITY : time(session.snoozedUntil));
+  lanes.snoozed.sort((a, b) => snoozeOrder(a) - snoozeOrder(b));
   lanes.settled.sort((a, b) => time(b.settledAt) - time(a.settledAt));
   return lanes;
 }
@@ -53,6 +56,8 @@ export function applyThreadAction(current = {}, action = {}, now = Date.now(), s
   const iso = new Date(now).toISOString();
   switch (action.type) {
     case "pin": {
+      // The Noyau agent already sits above every lane.
+      if (current.core) throw new Error("The Noyau agent always stays on top.");
       const top = Math.min(0, ...siblings.filter((item) => item.favorite).map(rank).filter(Number.isFinite));
       return { favorite: true, threadRank: top - 1, settledAt: null, snoozedUntil: null, snoozedAt: null };
     }
@@ -60,6 +65,9 @@ export function applyThreadAction(current = {}, action = {}, now = Date.now(), s
     case "settle": return { settledAt: iso, snoozedUntil: null, snoozedAt: null, favorite: false };
     case "unsettle": return { settledAt: null };
     case "snooze": {
+      if (isSnoozedIndefinitely(action.until)) {
+        return { snoozedUntil: SNOOZE_INDEFINITE, snoozedAt: iso, settledAt: null, favorite: false };
+      }
       const until = time(action.until);
       if (!(until > now)) throw new Error("Choose a future time.");
       return { snoozedUntil: new Date(until).toISOString(), snoozedAt: iso, settledAt: null, favorite: false };
@@ -82,7 +90,7 @@ export function autoSettleCandidates(sessions = [], { days = 7, now = Date.now()
   const limit = now - Number(days) * 86_400_000;
   return sessions.filter((session) => {
     if (session.favorite || session.autoSettle === "never" || session.settledAt) return false;
-    if (time(session.snoozedUntil) > now) return false;
+    if (isSnoozedIndefinitely(session.snoozedUntil) || time(session.snoozedUntil) > now) return false;
     const state = threadState(session);
     if (state === "working" || ATTENTION.includes(state)) return false;
     if (session.autonomy?.enabled) return false;
@@ -91,7 +99,7 @@ export function autoSettleCandidates(sessions = [], { days = 7, now = Date.now()
 }
 
 export function expiredSnoozes(sessions = [], now = Date.now()) {
-  return sessions.filter((session) => session.snoozedUntil && time(session.snoozedUntil) <= now).map((session) => session.id);
+  return sessions.filter((session) => session.snoozedUntil && !isSnoozedIndefinitely(session.snoozedUntil) && time(session.snoozedUntil) <= now).map((session) => session.id);
 }
 
 // Contiguous range for "drag to settle": from the anchor to the target in displayed order.

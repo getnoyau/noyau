@@ -4,7 +4,7 @@
 import express from "express";
 import { providerError } from "./git-provider-api.js";
 import { humanRequest } from "./git-provider-routes.js";
-import { JIRA_PROJECT_KEY } from "./jira-client.js";
+import { JIRA_ISSUE_KEY, JIRA_PROJECT_KEY } from "./jira-client.js";
 
 const noStore = (response, value) => response.set("Cache-Control", "no-store").json(value);
 
@@ -47,6 +47,43 @@ export function jiraRoutes({ accounts, projectOf, assertOwned, saveBackend, sync
     const { id, project } = owned(request);
     if (project?.taskBackend?.kind !== "jira") throw providerError("This project is not linked to Jira.", 404);
     return { sync: await syncProject(id) };
+  }));
+
+  const issueParam = (request) => {
+    const key = String(request.params.issueKey || "").trim().toUpperCase();
+    if (!JIRA_ISSUE_KEY.test(key)) throw providerError("Invalid Jira issue key.");
+    return key;
+  };
+  router.get("/issues", wrap(async (request) => ({
+    issues: await accounts.client(request.profile.id).api.search({ query: String(request.query.q || ""), max: Number(request.query.limit) || 40 }),
+  })));
+  router.get("/issues/:issueKey", wrap(async (request) => accounts.client(request.profile.id).api.issueDetail(issueParam(request))));
+  router.post("/issues/:issueKey/transition", wrap(async (request) => {
+    const key = issueParam(request);
+    const transitionId = String(request.body?.transitionId || "").trim();
+    if (!transitionId) throw providerError("Missing Jira transition id.");
+    const { api } = accounts.client(request.profile.id);
+    await api.transition(key, transitionId);
+    return api.issueDetail(key);
+  }));
+  router.post("/issues/:issueKey/comments", wrap(async (request) => {
+    const key = issueParam(request);
+    const text = String(request.body?.text || "").trim();
+    if (!text) throw providerError("Comment cannot be empty.");
+    const internal = typeof request.body?.internal === "boolean" ? request.body.internal : undefined;
+    const { api } = accounts.client(request.profile.id);
+    await api.comment(key, text, { internal });
+    return api.issueDetail(key);
+  }));
+  router.get("/issues/:issueKey/assignees", wrap(async (request) => ({
+    assignees: await accounts.client(request.profile.id).api.assignees(issueParam(request), { query: String(request.query.q || "") }),
+  })));
+  router.put("/issues/:issueKey/assignee", wrap(async (request) => {
+    const key = issueParam(request);
+    const accountId = request.body?.accountId ? String(request.body.accountId).trim() : null;
+    const { api } = accounts.client(request.profile.id);
+    await api.assign(key, accountId);
+    return api.issueDetail(key);
   }));
   return router;
 }

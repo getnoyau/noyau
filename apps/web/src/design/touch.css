@@ -6,7 +6,7 @@
   :where(.ny-sidebar) :where(.ny-group-head, summary) { min-height: 40px; }
 }
 @media (max-width: 759px) {
-  :where(button, [role="button"], select, a.button, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"])):not(:where(.ny-switch, button[role="switch"], .nyap-swatch, .agent-chat button, .agent-chat-composer *, .terminal-keys button, .xterm *, .inline-link, .label-optional, .todo-tri-box, .todo-card-delete, .todo-board-drag-handle)) { min-height: 40px; }
+  :where(button, [role="button"], select, a.button, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"])):not(:where(.ny-switch, button[role="switch"], .nyap-swatch, .annotator-swatch, .agent-chat button, .agent-chat-composer *, .terminal-keys button, .xterm *, .inline-link, .label-optional, .todo-tri-box, .todo-card-delete, .todo-board-drag-handle)) { min-height: 40px; }
   :where(.icon-button, .mobile-home-quota-info, .ny-thread-more, .ny-m-new) { min-width: 40px; }
   :where(.mobile-home-quota-actions button, .mobile-home-section-head button) { min-height: 40px; }
   .ny-m-new { min-height: 40px; }
@@ -15,6 +15,6 @@
   .ny-m-segments button::before, .ny-m-filter-pill::before, .ny-m-sort .ny-menu-select-trigger::before { content: ""; position: absolute; inset: -4px 0; }
   .ny-m-segments { padding-block: 4px; margin-block: -4px; }
   /* Interrupteurs, pastilles, cases, poignées et corbeilles des tâches gardent leur dessin ; la zone sensible déborde jusqu'à 44 px. */
-  .ny-switch, button[role="switch"], .nyap-swatch, .todo-tri-box, .todo-card-delete, .todo-board-drag-handle { position: relative; }
-  .ny-switch::before, button[role="switch"]::before, .nyap-swatch::before, .todo-tri-box::before, .todo-card-delete::before { content: ""; position: absolute; inset: 50% auto auto 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
+  .ny-switch, button[role="switch"], .nyap-swatch, .annotator-swatch, .todo-tri-box, .todo-card-delete, .todo-board-drag-handle { position: relative; }
+  .ny-switch::before, button[role="switch"]::before, .nyap-swatch::before, .annotator-swatch::before, .todo-tri-box::before, .todo-card-delete::before { content: ""; position: absolute; inset: 50% auto auto 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
 }

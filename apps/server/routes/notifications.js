@@ -3,7 +3,7 @@ import express from "express";
 import { agentNotificationTitle } from "../prompt-watcher.js";
 
 // /api/notifications : web push subscriptions of the caller's devices, and a live test through one of their agents.
-export function notificationRoutes({ push, tmux, projects, sessionVisible, notificationIcon }) {
+export function notificationRoutes({ push, tmux, projects, sessionVisible, notificationIcon, recordNotification = null }) {
   const router = express.Router();
   const notificationTestCursor = new Map();
   router.get("/api/notifications", (_request, response) => {
@@ -44,11 +44,15 @@ export function notificationRoutes({ push, tmux, projects, sessionVisible, notif
         sessionId: sample?.id || null,
         url: sample ? `/?session=${encodeURIComponent(sample.id)}&profile=${encodeURIComponent(request.profile.id)}` : "/",
       }, request.profile.id);
-      if (!devices) return response.status(400).json({
+      // The in-app toast is tested too: it is what an open screen without push shows.
+      const inApp = sample && recordNotification
+        ? Boolean(await recordNotification(request.profile.id, { kind: "agent", title: sample.name, body: "Test notification: this is how an agent waiting for you appears.", url: `/?session=${encodeURIComponent(sample.id)}`, target: { kind: "session", id: sample.id, state: "waiting" } }).catch(() => null))
+        : false;
+      if (!devices && !inApp) return response.status(400).json({
         error: "No active push device. Re-enable alerts from the installed HTTPS app.",
         code: "no-active-push-device",
       });
-      response.json({ ok: true, devices, agent: sample?.name || null, icon: sample ? await notificationIcon(sample.id) : null });
+      response.json({ ok: true, devices, inApp, agent: sample?.name || null, icon: sample ? await notificationIcon(sample.id) : null });
     } catch (error) {
       next(error);
     }

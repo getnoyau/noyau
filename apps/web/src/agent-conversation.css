@@ -7,7 +7,10 @@
 .terminal-page > *, .terminal-page .agent-workspace { min-width: 0; max-width: 100%; }
 .terminal-bottom-button { position: absolute; right: 14px; bottom: 14px; z-index: 4; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px 0 10px; border: 1px solid var(--ny-border-subtle, rgba(255,255,255,.14)); border-radius: 999px; background: var(--ny-surface); color: var(--ny-text); font: 550 13px/1 var(--ny-font-sans, system-ui); box-shadow: 0 6px 18px rgba(0,0,0,.35); cursor: pointer; }
 .terminal-bottom-button:hover { background: var(--ny-surface-hover); }
-@media (max-width: 720px) { .terminal-bottom-button { min-height: 44px; right: 10px; bottom: 10px; } }
+.terminal-open-link { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); z-index: 4; display: inline-flex; align-items: center; gap: 6px; max-width: calc(100% - 28px); min-height: 36px; padding: 0 14px 0 12px; border: 1px solid var(--ny-accent, #b8ff5e); border-radius: 999px; background: var(--ny-surface); color: var(--ny-text); font: 600 13px/1 var(--ny-font-sans, system-ui); text-decoration: none; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+.terminal-open-link span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.terminal-open-link:hover { background: var(--ny-surface-hover); }
+@media (max-width: 720px) { .terminal-open-link { min-height: 44px; } .terminal-bottom-button { min-height: 44px; right: 10px; bottom: 10px; } }
 .conversation-mode .agent-workspace > .terminal-frame { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
 .terminal-controls[hidden] { display: none !important; }
 .agent-conversation { position: relative; --ny-loading-bg: var(--c-080b0a); height: 100%; display: flex; flex-direction: column; min-height: 0; color: var(--text); background: var(--c-080b0a); }
@@ -61,14 +64,29 @@
 .ny-attachment-text { flex: 1 1 auto; display: grid; min-width: 0; }
 .ny-attachment-name { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ny-attachment-text small { overflow: hidden; text-overflow: ellipsis; color: var(--ny-text-faint, var(--muted)); font-size: var(--ny-text-2xs, 11px); }
-.ny-attachment .ny-attachment-remove { flex: none; display: inline-grid; place-items: center; width: 36px; min-width: 0; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; color: var(--ny-text-muted, inherit); background: transparent; font-size: 16px; line-height: 1; cursor: pointer; }
-.ny-attachment .ny-attachment-remove:hover { color: var(--ny-text, inherit); background: var(--ny-surface-hover); }
+.ny-attachment-actions { flex: none; display: inline-flex; align-items: center; gap: 2px; padding: 0 4px 0 2px; }
+.ny-attachment .ny-attachment-action, .ny-attachment .ny-attachment-remove { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: var(--ny-radius-sm, 6px); color: var(--ny-text-muted, inherit); background: transparent; line-height: 1; cursor: pointer; }
+.ny-attachment .ny-attachment-action svg, .ny-attachment .ny-attachment-remove svg { display: block; flex: none; }
+.ny-attachment .ny-attachment-action:hover, .ny-attachment .ny-attachment-remove:hover { color: var(--ny-text, inherit); background: var(--ny-surface-hover); }
+.ny-attachment.ny-attachment-media { height: auto; max-width: min(100%, 240px); border-radius: var(--ny-radius-lg, 12px); align-self: flex-start; }
+.ny-attachment.ny-attachment-media .ny-attachment-open { flex-direction: column; align-items: stretch; gap: 0; padding: 0; height: auto; }
+.ny-attachment.ny-attachment-media .ny-attachment-thumb { width: 100%; height: auto; min-height: 88px; max-height: 200px; border-radius: 0; background: color-mix(in srgb, var(--ny-canvas, #0a0d0c) 55%, transparent); }
+.ny-attachment.ny-attachment-media .ny-attachment-thumb img { width: 100%; height: auto; max-height: 200px; object-fit: cover; }
+.ny-attachment.ny-attachment-media .ny-attachment-text { padding: 5px 9px; border-top: 1px solid var(--ny-border-subtle, transparent); }
+.ny-attachment.ny-attachment-media .ny-attachment-name { font-size: var(--ny-text-2xs, 11px); color: var(--ny-text-muted, inherit); }
+.agent-chat-sent-files.many > .ny-attachment.ny-attachment-media { width: 100%; max-width: 180px; }
+.agent-chat-sent-files.many > .ny-attachment.ny-attachment-media .ny-attachment-thumb { aspect-ratio: 4 / 3; min-height: 0; max-height: 140px; }
+.agent-chat-sent-files.many > .ny-attachment.ny-attachment-media .ny-attachment-thumb img { height: 100%; max-height: none; }
 @media (max-width: 759px) {
-  .agent-chat-attachments.many, .agent-chat-sent-files.many { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .many > .ny-attachment { width: 100%; max-width: none; }
+  .agent-chat-attachments.many, .agent-chat-sent-files.many { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .many > .ny-attachment, .agent-chat-sent-files.many > .ny-attachment.ny-attachment-media { width: 100%; max-width: none; }
   .ny-attachment { height: 44px; }
+  .ny-attachment.ny-attachment-media { height: auto; }
   .ny-attachment-thumb { width: 34px; height: 34px; }
-  .ny-attachment .ny-attachment-remove { width: 40px; }
+  .ny-attachment-actions { gap: 0; padding: 0 2px 0 0; }
+  .ny-attachment .ny-attachment-action, .ny-attachment .ny-attachment-remove { width: 36px; height: 100%; border-radius: 0; }
+  .ny-attachment .ny-attachment-annotate { justify-content: flex-end; padding-right: 6px; }
+  .ny-attachment .ny-attachment-annotate + .ny-attachment-remove { justify-content: flex-start; padding-left: 6px; }
 }
 .agent-chat-error { color: var(--ny-state-error); font-size: 12px; }
 @media (max-width: 720px) { .agent-chat-feed { padding: 18px 14px; gap: 14px; } .agent-chat-message { max-width: 92%; } .agent-chat-actions button, .agent-chat-attach { padding: 8px 7px; } .agent-chat-bottom > small { display: none; } .agent-chat-toggle { font-size: 11px; padding: 5px !important; } }

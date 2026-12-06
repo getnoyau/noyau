@@ -21,12 +21,12 @@ export function authError(reason, { tr = trEnglish, host = "", online = true, fa
 }
 
 // Écran « Noyau ne répond pas » : distingue l'absence de réseau du serveur injoignable, et dit quoi faire.
-export function connectionState({ online = true, native = false, address = "" } = {}, tr = trEnglish) {
+export function connectionState({ online = true, native = false, store = false, address = "" } = {}, tr = trEnglish) {
   if (!online) return { kind: "network", title: tr("auth.noNetworkConnection"), lead: tr("auth.deviceNotConnectedAnyNetworkNoyau") };
   return {
     kind: "server",
     title: tr("common.serverUnreachable"),
-    lead: native
+    lead: native && !store
       ? tr("auth.networkWorksButServerNotAnswering")
       : tr("auth.networkWorksButServerNot"),
     address,
