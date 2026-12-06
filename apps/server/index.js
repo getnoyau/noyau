@@ -2037,7 +2037,14 @@ function phoneUrlFor(remote) {
   return exposurePhoneUrl({ config: serverConfig, lan: lanAddresses(), securePort: securePort(), vpn });
 }
 app.use(setupRoutes({ adminDisabledEngines, agentsStatus, engineProviders, featureStore, isAdminRequest, lanAddresses, noyauHome, phoneUrlFor, port, profileModules, remoteStatus, securePort, serverConfig, systemStatus }));
-registerEngineInstallRoutes(app, { isAdmin: isAdminRequest });
+// An engine installed from the guide is usable at once: without this, agents and pickers kept the boot-time "not installed".
+registerEngineInstallRoutes(app, { isAdmin: isAdminRequest, onInstalled: async (id) => {
+  const binary = await newestBinary(id);
+  if (!path.isAbsolute(binary)) return;
+  const ids = id === "claude" ? ["claude", "claude-design"] : [id];
+  for (const key of ids) { installedAssistants[key] = true; tmux.commands[key] = binary; }
+  if (id === "claude") claudeAccounts.binary = binary;
+} });
 // Setup assistant: each engine's accounts and a guided sign-in in a hidden tmux terminal (apps/server/setup-login.js).
 const setupTmux = await findBinary("tmux");
 const setupLogins = new LoginJobs({ tmux: setupTmux || "tmux" });
@@ -2845,7 +2852,7 @@ async function outdatedAgents(engine) {
 
 app.use(claudeAccountRoutes({ store, tmux, migrations, providerState, claudeAccounts, claudeAccountsStore, claudeAccountQuotas, primaryProfileId, personalClaude, personalClaudeConnected }));
 
-registerEngineProviderRoutes(app, { providers: engineProviders, installedAssistants, adminDisabled: adminDisabledEngines, builtinVersions: () => engineUpdates.list(), isPrimary: (request) => request.profile?.id === primaryProfileId, acpStateRoot, engineUpdates });
+registerEngineProviderRoutes(app, { providers: engineProviders, installedAssistants, adminDisabled: adminDisabledEngines, builtinVersions: () => engineUpdates.list(), isPrimary: (request) => request.profile?.id === primaryProfileId, canInstall: (request) => request.profile?.id === primaryProfileId || (profileService.can(request.profile?.id, "agents") && !profileService.get(request.profile?.id)?.disabled), acpStateRoot, engineUpdates });
 const skillsManager = new SkillsManager({
   dataDir,
   accounts: () => claudeAccounts.list().map((account) => ({ id: account.id, name: account.name, dir: claudeAccounts.directory(account.id) })),

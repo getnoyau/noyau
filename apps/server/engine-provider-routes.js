@@ -5,7 +5,7 @@ import { summarizeAcpUsage } from "./acp-client.js";
 import { listAcpRegistry } from "./acp-registry.js";
 import { updateAll, updatePlan } from "./engine-update-all.js";
 
-export function registerEngineProviderRoutes(app, { providers, installedAssistants, builtinVersions, isPrimary, acpStateRoot = null, engineUpdates = null, adminDisabled = () => [] }) {
+export function registerEngineProviderRoutes(app, { providers, installedAssistants, builtinVersions, isPrimary, canInstall = isPrimary, acpStateRoot = null, engineUpdates = null, adminDisabled = () => [] }) {
   let updatingAll = null;
 
   app.get("/api/engines/update-all", (request, response) => {
@@ -30,12 +30,13 @@ export function registerEngineProviderRoutes(app, { providers, installedAssistan
     for (const engine of engines) engine.adminDisabled = hidden.has(engine.id);
     // Combined usage of all profiles: main profile only.
     const acpUsage = isPrimary(request) && acpStateRoot ? await summarizeAcpUsage(acpStateRoot) : [];
-    response.json({ engines, canInstall: isPrimary(request), acpUsage });
+    response.json({ engines, canInstall: Boolean(canInstall(request)), acpUsage });
   });
 
   app.post("/api/engine-registry/:id/install", async (request, response, next) => {
     try {
-      if (!isPrimary(request)) return response.status(403).json({ error: "Only the primary profile can use this." });
+      // Any member allowed to run agents may install a catalog engine for the machine; updating them all stays with the owner.
+      if (!canInstall(request)) return response.status(403).json({ error: "Your account is not allowed to install engines." });
       if (!providers.view(request.params.id)) return response.status(404).json({ error: "Unknown engine." });
       response.json(await providers.install(request.params.id));
     } catch (error) { next(error); }

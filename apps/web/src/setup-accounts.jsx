@@ -47,7 +47,7 @@ function InstallEngine({ api, engine, onInstalled }) {
       const next = await api(url).catch(() => null);
       if (!next) return;
       setJob(next);
-      if (next.state === "done") onInstalled();
+      if (next.state === "done") { onInstalled(); window.dispatchEvent(new Event("noyau:engines-changed")); }
     }, 2000);
     return () => clearInterval(timer);
   }, [api, job?.state, onInstalled, url]);

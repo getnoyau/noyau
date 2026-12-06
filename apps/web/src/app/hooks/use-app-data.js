@@ -138,8 +138,9 @@ export function useAppData({ auth, setAuth, offlineMode, profileId, setProfileId
   }, []);
 
   useEffect(() => {
-    window.addEventListener("noyau:claude-accounts-changed", refresh);
-    return () => window.removeEventListener("noyau:claude-accounts-changed", refresh);
+    const events = ["noyau:claude-accounts-changed", "noyau:engines-changed"];
+    for (const name of events) window.addEventListener(name, refresh);
+    return () => { for (const name of events) window.removeEventListener(name, refresh); };
   }, [refresh]);
 
   const refreshQuotas = useCallback(async () => {

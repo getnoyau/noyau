@@ -15,7 +15,7 @@ export function engineInstallCommands(home = os.homedir()) {
   };
 }
 
-export function createEngineInstaller({ home = os.homedir(), env = process.env, spawnProcess = spawn, commands = engineInstallCommands(home) } = {}) {
+export function createEngineInstaller({ home = os.homedir(), env = process.env, spawnProcess = spawn, commands = engineInstallCommands(home), onInstalled = async () => {} } = {}) {
   const jobs = new Map();
   const view = (id) => {
     const job = jobs.get(id);
@@ -36,11 +36,12 @@ export function createEngineInstaller({ home = os.homedir(), env = process.env, 
       child.stdout?.on("data", append);
       child.stderr?.on("data", append);
       const finish = (code, error) => {
-        if (job.state !== "running") return;
+        if (job.state !== "running" || job.ending) return;
+        job.ending = true;
         if (error) append(`\n${error.message}\n`);
-        job.code = code;
-        job.state = code === 0 ? "done" : "failed";
-        job.endedAt = new Date().toISOString();
+        const settle = () => { job.code = code; job.state = code === 0 ? "done" : "failed"; job.endedAt = new Date().toISOString(); };
+        // "done" only once the server sees the new binary, so the page's refresh finds the engine installed.
+        if (code === 0) { job.code = code; Promise.resolve().then(() => onInstalled(id)).catch(() => {}).finally(settle); } else settle();
       };
       child.once("error", (error) => finish(null, error));
       child.once("close", (code) => finish(code));
@@ -49,7 +50,7 @@ export function createEngineInstaller({ home = os.homedir(), env = process.env, 
   };
 }
 
-export function registerEngineInstallRoutes(app, { isAdmin, installer = createEngineInstaller() }) {
+export function registerEngineInstallRoutes(app, { isAdmin, onInstalled, installer = createEngineInstaller({ onInstalled }) }) {
   const guard = (request, response) => {
     if (isAdmin(request)) return true;
     response.status(403).json({ error: "Administrators only." });
