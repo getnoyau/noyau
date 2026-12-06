@@ -657,7 +657,11 @@ export class SkillsManager {
         await fs.mkdir(out);
         // No -x exclusion: upstream unzip (macOS) fails when it matches nothing. The Finder folder is removed after.
         try { await run(this.unzip, ["-q", "-n", archive, "-d", out], { maxBuffer: 1024 * 1024 }); }
-        catch { throw new SkillError("Extraction failed."); }
+        catch (error) {
+          const reason = String(error?.stderr || error?.message || "").trim().split("\n").pop().slice(0, 200);
+          console.warn(`skills: unzip failed (${error?.code ?? "?"}): ${reason}`);
+          throw new SkillError("Extraction failed.");
+        }
         await fs.rm(path.join(out, "__MACOSX"), { recursive: true, force: true });
         const fallback = String(name || "").replace(/\.zip$/i, "") || "skill";
         return await this.installFound(await this.discover(out, fallback), scopeId, rootIndex, category, author);
