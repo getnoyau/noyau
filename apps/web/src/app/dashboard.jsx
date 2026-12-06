@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { QuotaBoard, useCodexAccountRows } from "../quota-board.jsx";
+import { SignInModal } from "../sign-in-modal.jsx";
 import { freshClaudeLimitResets, claudeAccountView, visibleClaudeAccounts, sameClaudeAccountAs } from "../claude-account-view.js";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { openSettingsSection } from "../shell/settings-sections.jsx";
@@ -119,15 +120,17 @@ export function Dashboard({ primaryProfile = false, sessions, projects, onProjec
   const afterReset = () => onRefreshQuotas?.().catch(() => {});
   // Moteur absent de cette machine : pas de ligne de quota vide. Liste inconnue (démarrage) : on montre tout.
   const installedEngine = (provider) => !assistants || assistants[provider] !== false;
+  const [reconnecting, setReconnecting] = useState(null);
+  const RECONNECT_NOTICES = new Set(["tokenExpired", "duplicate", "disconnected"]);
   const quotaRows = [
     { key: "codex", provider: "codex", name: codexAccountRows.length ? tr("app.codexMain") : tr("common.codex"), plan: quotas.codex?.plan, limitResets: codexResets, onResetUsed: afterReset, windows: codexWindows },
     ...codexAccountRows.filter((account) => account.connected !== false).map((account) => ({ key: `codex-${account.id}`, provider: "codex", name: `Codex · ${account.name}`, plan: account.plan, windows: account.quota || [], empty: account.quota ? "" : tr("app.reading") })),
     ...(multiClaude
-      ? claudeRows.map((account) => ({ key: `claude-${account.id}`, provider: "claude", name: account.label, plan: account.plan, limitResets: account.limitResets, windows: account.windows || [], notice: account.notice ? claudeNotice(account.notice) : "", action: account.notice === "tokenExpired" ? { label: tr("common.reconnect"), onClick: () => connectEngine() } : null }))
+      ? claudeRows.map((account) => ({ key: `claude-${account.id}`, provider: "claude", name: account.label, plan: account.plan, limitResets: account.limitResets, windows: account.windows || [], notice: account.notice ? claudeNotice(account.notice) : "", action: RECONNECT_NOTICES.has(account.notice) ? { label: tr("common.reconnect"), onClick: () => setReconnecting(account) } : null }))
       : [{ key: "claude", provider: "claude", name: tr("common.claude"), plan: claudePlan, limitResets: singleLimitResets, windows: claudeWindows, empty: quotas.claude?.status === "loggedOut" ? tr("app.signedOutReconnectClaude") : tr("common.unknownReset") }]),
     { key: "antigravity", provider: "antigravity", name: tr("common.antigravity"), plan: quotas.antigravity?.plan, windows: antigravityWindows },
   ].filter((row) => installedEngine(row.provider)).map((row) => ({ ...row, empty: row.empty || tr("common.noReadingYet"), emptyHint: tr("common.readingAppearsOnceAgentEngine") }));
-  const quotaList = [{name:tr("common.codex"),provider:"codex",plan:quotas.codex?.plan,limitResets:codexResets,onResetUsed:afterReset,windows:codexWindows},{name:tr("common.antigravity"),provider:"antigravity",plan:quotas.antigravity?.plan,windows:antigravityWindows},...(multiClaude ? claudeRows.map((account) => ({ name: account.label, provider: "claude", plan: account.plan, limitResets: account.limitResets, windows: account.windows, notice: claudeNotice(account.notice), reconnect: account.notice === "tokenExpired", account })) : [{name:tr("common.claude"),provider:"claude",plan:claudePlan,limitResets:singleLimitResets,windows:claudeWindows}])].filter((quota) => installedEngine(quota.provider));
+  const quotaList = [{name:tr("common.codex"),provider:"codex",plan:quotas.codex?.plan,limitResets:codexResets,onResetUsed:afterReset,windows:codexWindows},{name:tr("common.antigravity"),provider:"antigravity",plan:quotas.antigravity?.plan,windows:antigravityWindows},...(multiClaude ? claudeRows.map((account) => ({ name: account.label, provider: "claude", plan: account.plan, limitResets: account.limitResets, windows: account.windows, notice: claudeNotice(account.notice), reconnect: RECONNECT_NOTICES.has(account.notice), onReconnect: () => setReconnecting(account), account })) : [{name:tr("common.claude"),provider:"claude",plan:claudePlan,limitResets:singleLimitResets,windows:claudeWindows}])].filter((quota) => installedEngine(quota.provider));
   const connectEngine = () => { openSettingsSection("moteurs"); onView("settings"); };
 
   const projectGroups = useMemo(() => {
@@ -234,6 +237,7 @@ export function Dashboard({ primaryProfile = false, sessions, projects, onProjec
     <div className="page dashboard">
       {quotaStatsOpen && <QuotaStatsDialog api={api} onClose={() => setQuotaStatsOpen(false)}/>}
       {usageOpen && <UsageDialog api={api} quotas={quotaList} onClose={() => setUsageOpen(false)} onByAgent={() => { setUsageOpen(false); setQuotaStatsOpen(true); }}/>}
+      {reconnecting && <SignInModal api={api} engine="claude" account={reconnecting.id === "primary" ? "main" : reconnecting.id} name={reconnecting.label} onClose={() => setReconnecting(null)} onConnected={() => { void api("/api/quotas/refresh", { method: "POST" }).catch(() => {}).finally(() => { onRefreshQuotas?.().catch(() => {}); window.dispatchEvent(new Event("noyau:claude-accounts-changed")); }); }} />}
       {isNarrowDashboard && <MobileDashboard api={api} onConnectEngine={connectEngine} onQuotaStats={() => setQuotaStatsOpen(true)} onUsage={() => setUsageOpen(true)} sessions={sessions} projects={projects} greeting={greeting} profileName={profileName} onOpenAgent={onOpen} onOpenProject={onProject} onView={onView} onNew={onNew} onCreate={onCreate} agentIcon={(session) => <AgentIcon autonomous={session.autonomous} assistant={session.assistant} logoUrl={session.logoUrl} small />} projectIcon={(project) => <ProjectIcon project={project} small />} hardware={widgets.sensors ? hardware : null} weather={widgets.weather ? weather : null} widgets={widgets} power={power} powerBusy={powerBusy} onTogglePower={onTogglePower} voice={voice} onVoice={onVoice} quotas={quotaList} onRefreshQuotas={() => onRefreshQuotas().catch((error) => noyauAlert(error.message))} engines={HOME_ENGINES.filter((id) => engineOffered(assistants, id))} onLaunched={onLaunched} resources={() => <>{widgets.resources && <ResourcesPanel onOpen={onOpen} onSessionsChanged={onSessionsChanged}/>}<AgentArchives onOpen={onOpen}/></>} />}
       <div className="dashboard-desktop-details">
       <section className="hero-row">
