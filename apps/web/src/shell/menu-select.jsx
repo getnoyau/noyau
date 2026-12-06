@@ -19,12 +19,15 @@ export function MenuSelect({ value, options, onChange, label, className = "", di
     setCursor(Math.max(0, options.findIndex((option) => option.value === value)));
     const rect = root.current?.getBoundingClientRect();
     if (rect) {
+      const menuWidth = Math.min(Math.max(rect.width, 160), window.innerWidth - 16);
       const estHeight = Math.min(280, options.length * 36 + 12);
       const openUp = rect.bottom + estHeight > window.innerHeight - 12 && rect.top > estHeight;
       setPos({
         position: "fixed",
-        left: Math.max(8, Math.min(rect.left, window.innerWidth - Math.max(rect.width, 160) - 8)),
-        width: Math.max(rect.width, 140),
+        left: Math.max(8, Math.min(rect.left, window.innerWidth - menuWidth - 8)),
+        width: menuWidth,
+        minWidth: 0,
+        maxWidth: window.innerWidth - 16,
         top: openUp ? undefined : rect.bottom + 4,
         bottom: openUp ? window.innerHeight - rect.top + 4 : undefined,
         right: "auto",
