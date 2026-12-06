@@ -152,3 +152,20 @@ test("Claude progress updates written as thinking blocks show in the conversatio
   const hidden = JSON.stringify({ type: "assistant", timestamp: at(2), message: { role: "assistant", content: [{ type: "thinking", thinking: "private reasoning" }, { type: "text", text: "Done." }] } });
   assert.equal(parseTranscriptLine(hidden, "claude").text, "Done.");
 });
+
+test("Codex send_message_to_user_async mid-turn messages appear immediately in conversation", () => {
+  const line = JSON.stringify({
+    type: "response_item",
+    timestamp: at(3),
+    payload: {
+      type: "function_call",
+      name: "send_message_to_user_async",
+      arguments: JSON.stringify({ message: "Please unlock the Mac keychain." }),
+    },
+  });
+  assert.equal(mayHoldMessage(line, "codex"), true);
+  const event = parseTranscriptLine(line, "codex");
+  assert.equal(event.role, "assistant");
+  assert.equal(event.text, "Please unlock the Mac keychain.");
+  assert.equal(event.final, true);
+});

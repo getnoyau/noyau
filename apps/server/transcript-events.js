@@ -67,7 +67,7 @@ const CLAUDE_MARKERS = ['"type":"text"', '"content":"', '"queued_command"', '"th
 const MESSAGE_MARKERS = {
   claude: CLAUDE_MARKERS,
   "claude-design": CLAUDE_MARKERS,
-  codex: ['"type":"message"'],
+  codex: ['"type":"message"', '"send_message_to_user_async"'],
   antigravity: ['"USER_INPUT"', '"PLANNER_RESPONSE"'],
 };
 const markerBuffers = Object.fromEntries(Object.entries(MESSAGE_MARKERS).map(([key, list]) => [key, list.map((marker) => Buffer.from(marker))]));
@@ -82,7 +82,7 @@ export function mayHoldMessage(line, assistant) {
 
 // One transcript line -> neutral event { role, text, at, final }.
 export function parseTranscriptLine(line, assistant) {
-  if (!line || (!line.includes('"user"') && !line.includes('"assistant"') && !line.includes('"queued_command"') && !line.includes('"USER_INPUT"') && !line.includes('"PLANNER_RESPONSE"'))) return null;
+  if (!line || (!line.includes('"user"') && !line.includes('"assistant"') && !line.includes('"queued_command"') && !line.includes('"USER_INPUT"') && !line.includes('"PLANNER_RESPONSE"') && !line.includes('"send_message_to_user_async"'))) return null;
   let entry;
   try {
     entry = JSON.parse(line);
@@ -93,6 +93,13 @@ export function parseTranscriptLine(line, assistant) {
   const at = Date.parse(entry.timestamp || entry.payload?.timestamp || entry.created_at || "") || null;
   if (assistant === "codex") {
     const payload = entry.payload || entry;
+    if (payload.type === "function_call" && payload.name === "send_message_to_user_async") {
+      let args = {};
+      try { args = typeof payload.arguments === "string" ? JSON.parse(payload.arguments) : (payload.arguments || {}); } catch { args = {}; }
+      const text = String(args?.message || args?.text || "").trim();
+      // Mid-turn direct message to the user: always show immediately, never hide in zen or wait for turn end.
+      return text ? { role: "assistant", text, at, final: true } : null;
+    }
     if (payload.type !== "message" || !["user", "assistant"].includes(payload.role)) return null;
     const text = blockText(payload.content);
     return text.trim() ? { role: payload.role, text, at, final: payload.role === "assistant" && payload.phase === "final_answer" ? true : null } : null;
