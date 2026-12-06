@@ -38,7 +38,7 @@ async function handle(message) {
         await request("fs/write_text_file", { sessionId, path: path.join(sessions.get(sessionId), "out.txt"), content: text });
         update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: "t1", status: "completed" });
       } else update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: "t1", status: "failed" });
-      try { await request("fs/read_text_file", { sessionId, path: "/etc/hostname" }); update(sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "lecture hors dossier permise\n" } }); }
+      try { await request("fs/read_text_file", { sessionId, path: "/etc/hosts" }); update(sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "lecture hors dossier permise\n" } }); }
       catch { update(sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "lecture hors dossier refusée\n" } }); }
     }
     update(sessionId, { sessionUpdate: "usage_update", used: 2500, size: 10000, cost: { amount: 0.0125, currency: "USD" } });

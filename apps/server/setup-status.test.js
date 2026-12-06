@@ -52,7 +52,9 @@ test("agents: CODEX_BIN designates the binary even outside the PATH", async () =
 
 test("remote access: wg interface and cloudflared tunnel detected", async () => {
   const { home, env, net } = await fakeHome();
-  const remote = await remoteStatus({ home, env, run, netDir: net });
+  // Interfaces come from the fake folder on every OS; macOS would otherwise list the runner's real ones.
+  const implementation = { networkInterfaceNames: async ({ netDir }) => fs.readdir(netDir), isProcessRunning: async () => true };
+  const remote = await remoteStatus({ home, env, run, netDir: net, implementation });
   assert.equal(remote.wireguard.interfaceUp, true);
   assert.equal(remote.cloudflare.installed, true);
   assert.equal(remote.cloudflare.running, true);

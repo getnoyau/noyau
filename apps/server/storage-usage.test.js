@@ -34,7 +34,9 @@ test("keeps du output when some folders are unreadable, answers at once, and onl
     scans += 1;
     throw Object.assign(new Error("exit 1"), { stdout: "500\t/\n" });
   };
-  const usage = new StorageUsage({ file: path.join(dir, "s.json"), exec, now: () => clock });
+  // Fixed scan command: macOS uses plain du, Linux ionice.
+  const scanCommand = ["ionice", ["-c3", "du"]];
+  const usage = new StorageUsage({ file: path.join(dir, "s.json"), exec, now: () => clock, scanCommand });
   const first = await usage.view();
   assert.equal(first.scanning, true);
   await usage.scanning;
@@ -49,7 +51,7 @@ test("keeps du output when some folders are unreadable, answers at once, and onl
   await usage.view();
   await usage.scanning;
   assert.equal(scans, 3);
-  const reloaded = new StorageUsage({ file: path.join(dir, "s.json"), exec, now: () => clock });
+  const reloaded = new StorageUsage({ file: path.join(dir, "s.json"), exec, now: () => clock, scanCommand });
   await reloaded.load();
   assert.deepEqual(reloaded.result.folders, [{ path: "/", kb: 500 }]);
   await fs.rm(dir, { recursive: true });

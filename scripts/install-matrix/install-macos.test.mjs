@@ -13,6 +13,9 @@ function fakeMac({ tmux }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-macos-"));
   const bin = path.join(root, "bin");
   fs.mkdirSync(bin);
+  // The runner's tmux lives in Homebrew's prefix: link only that binary, never brew itself.
+  const realTmux = spawnSync("sh", ["-c", "command -v tmux"], { encoding: "utf8" }).stdout.trim();
+  if (tmux && realTmux && !realTmux.startsWith("/usr/bin/") && !realTmux.startsWith("/bin/")) fs.symlinkSync(realTmux, path.join(bin, "tmux"));
   for (const dir of [path.dirname(process.execPath), "/usr/bin", "/bin"]) {
     for (const name of fs.readdirSync(dir)) {
       // lstat, not exists: runners ship dangling links in /bin that existsSync reports as absent.

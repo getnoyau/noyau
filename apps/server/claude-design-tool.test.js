@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { ClaudeDesignTool, designEnv } from "./claude-design-tool.js";
+import { canonicalPath } from "./real-path.js";
 
 function createMockSpawn({ output = "Maquette et images générées", exitCode = 0, errorOutput = "" } = {}) {
   let executed = null;
@@ -41,10 +42,10 @@ test("Claude Design tool runs Claude live in the agent folder and returns the re
 
   assert.equal(result.success, true);
   assert.equal(result.response, "CSS et assets créés dans public/images");
-  assert.equal(result.cwd, "/home/user/projects/my-app");
+  assert.equal(result.cwd, canonicalPath("/home/user/projects/my-app"));
   const executed = getExecuted();
   assert.equal(executed.binary, "/usr/bin/claude");
-  assert.equal(executed.options.cwd, "/home/user/projects/my-app");
+  assert.equal(executed.options.cwd, canonicalPath("/home/user/projects/my-app"));
   assert.match(executed.stdin, /Crée landing page sombre/);
 });
 
@@ -65,7 +66,7 @@ test("Claude Design tool resolves the cwd via projectId when available", async (
   const tool = new ClaudeDesignTool({ store, projects, spawnFn });
   const result = await tool.run({ callerSessionId: "agent-2", prompt: "Ajuste le logo", fullAccess: true });
 
-  assert.equal(result.cwd, "/home/user/projects/orbit");
+  assert.equal(result.cwd, canonicalPath("/home/user/projects/orbit"));
   assert.equal(result.response, "Design prêt");
 });
 

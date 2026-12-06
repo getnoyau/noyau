@@ -24,7 +24,7 @@ test("unstick-auto: resend of text never typed, then refusal of an immediate sec
   await until(() => screen.length > 0);
   const waitResult = async (count) => { await until(() => results.length >= count); return results[count - 1]; };
   socket.send(JSON.stringify({ type: "unstick-auto", data: "echo reprise-$((40+2))", submitId: "pending-a" }));
-  assert.deepEqual(await waitResult(1), { type: "unstick-result", submitId: "pending-a", outcome: "resend" });
+  assert.deepEqual(await waitResult(1), { type: "unstick-result", submitId: "pending-a", outcome: "resend" }, `écran : ${JSON.stringify(screen.slice(-400))}`);
   // Same text right away: it was just typed, the retry does not type it again.
   socket.send(JSON.stringify({ type: "unstick-auto", data: "echo reprise-$((40+2))", submitId: "pending-a" }));
   assert.notEqual((await waitResult(2)).outcome, "resend");

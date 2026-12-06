@@ -2,12 +2,15 @@
 // Light load on a real server: the long version (10 min, leak measurement) is scripts/load-soak.mjs.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import { performance } from "node:perf_hooks";
 import WebSocket from "ws";
 import { ATLAS, hasTmux, request, startServer } from "./test-support/real-server.js";
 
-const fds = async (pid) => (await fs.readdir(`/proc/${pid}/fd`)).length;
+// macOS has no /proc: lsof lists the same descriptors (plus a constant few: cwd, txt).
+const fds = async (pid) => (await fs.readdir(`/proc/${pid}/fd`).catch(() => null))?.length
+  ?? execFileSync("lsof", ["-n", "-P", "-p", String(pid), "-F", "f"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).split("\n").filter((line) => /^f\d+$/.test(line)).length;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const until = async (check, timeoutMs = 30_000) => { const deadline = Date.now() + timeoutMs; while (!(await check()) && Date.now() < deadline) await sleep(100); };
 

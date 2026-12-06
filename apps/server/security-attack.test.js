@@ -159,7 +159,8 @@ async function loginSam(port) {
 function holdTerminal(port, token, sessionId) {
   return new Promise((resolve) => {
     const socket = new WebSocket(`wss://127.0.0.1:${port}/ws/terminal/${sessionId}`, { rejectUnauthorized: false, headers: { authorization: `Bearer ${token}`, origin: `https://127.0.0.1:${port}` } });
-    socket.closed = new Promise((done) => socket.on("close", (code) => done(code)));
+    socket.closed = new Promise((done) => socket.on("close", (code, reason) => done(code === 4403 ? code : `${code} ${reason}`.trim())));
+    socket.on("message", (raw) => { socket.last = String(raw).slice(-200); });
     socket.on("open", () => resolve(socket));
     socket.on("error", () => resolve(null));
   });
@@ -242,7 +243,7 @@ test("routing tricks, free commands and agent replacement never get around a rig
     assert.ok(socket, "Sam opens it while the project is shared");
     assert.equal(await status(alex("DELETE", "/api/admin/shares", { json: { kind: "project", key: ATLAS, userId: "sam" } })), 200);
     const code = await Promise.race([socket.closed, new Promise((resolve) => setTimeout(() => resolve("still open"), 30_000))]);
-    assert.equal(code, 4403, "closed by the server, without waiting for Sam to type");
+    assert.equal(code, 4403, `closed by the server, without waiting for Sam to type (last message: ${socket.last})`);
     assert.equal(await holdTerminal(port, samToken, created.data.session.id), null, "and it does not open again");
   });
 });
