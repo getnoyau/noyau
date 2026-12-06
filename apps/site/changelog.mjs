@@ -20,6 +20,9 @@ export const CHANGELOG = [
       "Shared thread row customizations (web + mobile), customizable keybindings.json with send-and-next-thread, indefinite snooze, linked multi-machine environments with thread transfer, and iOS/Android simulator controls.",
       "File links in agent replies now open the file right inside Noyau instead of a new tab.",
       "A Claude account whose session was ended by Anthropic now shows « Token expired » with a Reconnect button, and a Codex agent that hit its limit no longer looks available.",
+      "Guided one-click sign-in modals across Settings, GitHub PRs, and agent banners — no terminal commands needed.",
+      "Upgraded Shares hub: filter by projects, agents, subscriptions or notes, share an individual agent without sharing its whole project, and pause or resume any share with a toggle.",
+      "Live plan steps checklist in chat (Antigravity, Claude, Codex), pinned messages with a top bar to jump straight back to them, and a secure secret-input card (private 0600 file, 24 h TTL) so keys never enter chat history.",
     ] },
     fr: { title: "Aperçus interactifs dans le chat, MCP OAuth2, Issues unifiées et parité ACP complète", items: [
       "Rendus HTML & SVG interactifs directement dans les messages du chat, avec inspecteur DOM intégré (sélecteur, dimensions et styles calculés envoyés à l'agent en un clic, sans serveur dev).",
@@ -32,6 +35,9 @@ export const CHANGELOG = [
       "Personnalisation des lignes d'agents synchronisée web + mobile, keybindings.json personnalisable avec envoi-et-fil-suivant, snooze indéfini, environnements multi-machines liés avec transfert de fil, et contrôle des simulateurs iOS/Android.",
       "Les liens de fichiers dans les réponses des agents ouvrent maintenant le fichier directement dans Noyau, au lieu d'un nouvel onglet.",
       "Un compte Claude dont la session a été coupée par Anthropic affiche désormais « Jeton expiré » avec un bouton Reconnecter, et un agent Codex arrivé à sa limite n'apparaît plus comme disponible.",
+      "Fenêtres de connexion guidée en un clic partout (Réglages, PR GitHub, bannières d'agents) — plus besoin d'ouvrir un terminal.",
+      "Onglet Partages enrichi : filtres par projets, agents, abonnements ou notes, partage direct d'un agent sans partager tout son projet, et interrupteur on/off pour mettre en pause ou réactiver un partage.",
+      "Checklist des étapes de plan en direct dans la conversation (Antigravity, Claude, Codex), épinglage de messages avec barre de saut rapide, et carte de saisie sécurisée de secrets (fichier privé 0600 purgé après 24 h, hors historique).",
     ] },
     es: { title: "Vistas previas interactivas en el chat, MCP OAuth2, Issues unificadas y paridad ACP", items: [
       "Vistas previas interactivas de HTML y SVG directamente en los mensajes, con inspector DOM integrado (selector, tamaño y estilos calculados enviados al agente en un clic, sin servidor local).",
@@ -44,6 +50,9 @@ export const CHANGELOG = [
       "Personalización sincronizada de filas de agentes (web + móvil), keybindings.json personalizable, posponer indefinidamente, entornos multimáquina vinculados y control de simuladores iOS/Android.",
       "Los enlaces a archivos en las respuestas de los agentes abren ahora el archivo dentro de Noyau, en lugar de una pestaña nueva.",
       "Una cuenta de Claude cuya sesión cerró Anthropic muestra ahora « Token caducado » con un botón Reconectar, y un agente Codex que alcanzó su límite ya no aparece como disponible.",
+      "Ventanas de inicio de sesión guiado en un clic en Ajustes, PRs de GitHub y avisos de agentes, sin comandos de terminal.",
+      "Panel de Compartidos mejorado: filtros por proyectos, agentes, suscripciones o notas, compartir un agente individual sin compartir todo el proyecto, e interruptor para pausar o reanudar.",
+      "Lista de pasos del plan en directo en la conversación, fijado de mensajes con barra superior de salto rápido y tarjeta segura para secretos (archivo privado 0600 con borrado automático a las 24 h).",
     ] },
     de: { title: "Interaktive Chat-Vorschauen, MCP OAuth2, vereinte Issues und volle ACP-Parität", items: [
       "Interaktive HTML- & SVG-Vorschauen direkt in Chat-Nachrichten inklusive DOM-Inspektor (Selektor, Maße und berechnete Stile per Klick an den Agenten senden, ohne Dev-Server).",
@@ -56,6 +65,9 @@ export const CHANGELOG = [
       "Synchronisierte Thread-Zeilen-Optionen (Web + Mobil), anpassbare keybindings.json, unbegrenztes Schlummern, verknüpfte Multi-Machine-Umgebungen und iOS/Android-Simulator-Steuerung.",
       "Dateilinks in Agentenantworten öffnen die Datei jetzt direkt in Noyau statt in einem neuen Tab.",
       "Ein Claude-Konto, dessen Sitzung Anthropic beendet hat, zeigt jetzt « Token abgelaufen » mit einer Schaltfläche zum erneuten Verbinden, und ein Codex-Agent am Limit erscheint nicht mehr als verfügbar.",
+      "Geführte Anmeldefenster per Klick in Einstellungen, GitHub-PRs und Agenten-Bannern — keine Terminalbefehle nötig.",
+      "Erweiterter Freigaben-Hub: Filter nach Projekten, Agenten, Abonnements oder Notizen, einzelne Agenten teilen ohne das ganze Projekt und Ein/Aus-Schalter zum Pausieren.",
+      "Live-Plan-Checkliste im Chat, Nachrichten anheften mit Sprungleiste oben und sichere Geheimnis-Eingabekarte (private 0600-Datei, 24 Std. Aufbewahrung, nie im Chatverlauf).",
     ] },
   },
   {

@@ -845,20 +845,35 @@ export function AgentConversation({ session, connected, api, dictating = false, 
   };
   const pinnedSet = useMemo(() => new Set((feed.pinnedMessages || []).map((item) => item.id)), [feed.pinnedMessages]);
   const togglePinMessage = useCallback(async (message) => {
-    if (!message?.stableId) return;
+    const pinId = message?.stableId || message?.id;
+    if (!pinId) return;
+    const prev = Array.isArray(feed.pinnedMessages) ? feed.pinnedMessages : [];
+    const already = prev.some((item) => item.id === pinId);
+    const optimistic = already
+      ? prev.filter((item) => item.id !== pinId)
+      : [{ id: pinId, at: message.at || null, direction: message.direction || "out", preview: String(message.text || "").replace(/\s+/g, " ").trim().slice(0, 220), pinnedAt: new Date().toISOString() }, ...prev];
+    feed.setPinnedMessages(optimistic);
     try {
       const res = await api(`/api/sessions/${encodeURIComponent(session.id)}/pins`, {
         method: "POST",
-        body: JSON.stringify({ messageId: message.stableId, at: message.at || null, direction: message.direction || "out", preview: String(message.text || "").slice(0, 220) }),
+        body: JSON.stringify({ messageId: pinId, at: message.at || null, direction: message.direction || "out", preview: String(message.text || "").slice(0, 220) }),
       });
       if (Array.isArray(res?.pinnedMessages)) feed.setPinnedMessages(res.pinnedMessages);
-    } catch { /* ignore */ }
+    } catch (failure) {
+      feed.setPinnedMessages(prev);
+      setSubmitError(failure?.message || tr("common.error"));
+    }
   }, [api, session.id, feed]);
   const removePinById = useCallback(async (pinId) => {
+    const prev = Array.isArray(feed.pinnedMessages) ? feed.pinnedMessages : [];
+    feed.setPinnedMessages(prev.filter((item) => item.id !== pinId));
     try {
       const res = await api(`/api/sessions/${encodeURIComponent(session.id)}/pins/${encodeURIComponent(pinId)}`, { method: "DELETE" });
       if (Array.isArray(res?.pinnedMessages)) feed.setPinnedMessages(res.pinnedMessages);
-    } catch { /* ignore */ }
+    } catch (failure) {
+      feed.setPinnedMessages(prev);
+      setSubmitError(failure?.message || tr("common.error"));
+    }
   }, [api, session.id, feed]);
   const jumpToPinned = useCallback((pinId) => {
     const target = scroll.current?.querySelector(`[data-chat-id="${CSS.escape(pinId)}"]`);
@@ -922,6 +937,30 @@ export function AgentConversation({ session, connected, api, dictating = false, 
       {feed.autonomy && <AutonomyBanner session={session} autonomy={feed.autonomy} api={api} onChange={feed.setAutonomy} />}
       <div className="agent-chat-layout">
         <NoyauLoading overlay size={48} loading={feed.available === null && displayMessages.length === 0 && !feed.error} label={tr("agent.loadingConversation")} />
+        {feed.pinnedMessages?.length > 0 && (
+          <details className="agent-chat-pins-bar">
+            <summary className="agent-chat-pins-head">
+              <AppIcon name="pin" size={13} />
+              <strong>{tr("conversation.pinnedMessagesCount", feed.pinnedMessages.length)}</strong>
+              <span className="agent-chat-pins-preview">{feed.pinnedMessages[0].preview}</span>
+            </summary>
+            <ul className="agent-chat-pins-list">
+              {feed.pinnedMessages.map((pin) => (
+                <li key={pin.id}>
+                  <button type="button" className="agent-chat-pin-jump" onClick={() => jumpToPinned(pin.id)}>
+                    <span className="agent-chat-pin-who">{pin.direction === "in" ? tr("common.you") : session.name}</span>
+                    <span className="agent-chat-pin-text">{pin.preview || tr("conversation.pinnedMessage")}</span>
+                  </button>
+                  {session.canEdit !== false && (
+                    <button type="button" className="agent-chat-pin-remove" aria-label={tr("conversation.unpinMessage")} title={tr("conversation.unpinMessage")} onClick={() => removePinById(pin.id)}>
+                      <AppIcon name="close" size={13} />
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
         <div
           className="agent-chat-feed"
           ref={scroll}
@@ -942,30 +981,6 @@ export function AgentConversation({ session, connected, api, dictating = false, 
         >
           <ResyncIndicator state={feed.resync} onJump={() => { feed.setResync(null); scrollToBottom(true); }} />
           <ThreadFind scope={sectionRef} feed={scroll} open={findOpen} onOpenChange={setFindOpen} />
-          {feed.pinnedMessages?.length > 0 && (
-            <details className="agent-chat-pins-bar">
-              <summary className="agent-chat-pins-head">
-                <AppIcon name="pin" size={13} />
-                <strong>{tr("conversation.pinnedMessagesCount", feed.pinnedMessages.length)}</strong>
-                <span className="agent-chat-pins-preview">{feed.pinnedMessages[0].preview}</span>
-              </summary>
-              <ul className="agent-chat-pins-list">
-                {feed.pinnedMessages.map((pin) => (
-                  <li key={pin.id}>
-                    <button type="button" className="agent-chat-pin-jump" onClick={() => jumpToPinned(pin.id)}>
-                      <span className="agent-chat-pin-who">{pin.direction === "in" ? tr("common.you") : session.name}</span>
-                      <span className="agent-chat-pin-text">{pin.preview || tr("conversation.pinnedMessage")}</span>
-                    </button>
-                    {session.canEdit !== false && (
-                      <button type="button" className="agent-chat-pin-remove" aria-label={tr("conversation.unpinMessage")} title={tr("conversation.unpinMessage")} onClick={() => removePinById(pin.id)}>
-                        <AppIcon name="close" size={13} />
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
           {feed.available && displayMessages.length > 0 && (
             <div className="agent-chat-history-note">
               {feed.partial && <span>{tr("agent.recentHistoryOlderMessagesMay")}</span>}

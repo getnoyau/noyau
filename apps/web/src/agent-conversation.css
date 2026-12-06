@@ -1472,9 +1472,13 @@
 .agent-chat-secret-error { margin: 0; font-size: 12.5px; color: var(--ny-state-error, #ff6b6b); }
 
 /* Pinned / favorited messages in conversation */
-.agent-chat-message.is-pinned .agent-chat-bubble { border-color: color-mix(in srgb, var(--ny-accent, var(--green)) 45%, var(--ny-border, var(--line))); }
+.agent-chat-message.is-pinned .agent-chat-bubble { border-color: color-mix(in srgb, var(--ny-accent, var(--green)) 55%, var(--ny-border, var(--line))); }
 .agent-chat-message.is-pin-flash .agent-chat-bubble { box-shadow: 0 0 0 2px var(--ny-accent, var(--green)); transition: box-shadow 300ms ease; }
-.agent-chat-pins-bar { position: sticky; top: 0; z-index: 6; margin: 0 0 8px; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: var(--ny-radius-lg, 10px); background: var(--ny-surface-raised, var(--ny-surface, #111513)); backdrop-filter: blur(8px); font-size: var(--ny-text-xs, 12.5px); overflow: hidden; }
+.agent-chat-pinned-pill { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--ny-accent-soft); color: var(--ny-accent, var(--green)); font-size: 10.5px; font-weight: 500; }
+.agent-chat-message-actions .agent-chat-pin-btn { color: var(--ny-text-muted, var(--muted)); border-radius: 6px; }
+.agent-chat-message-actions .agent-chat-pin-btn:hover { color: var(--ny-text, var(--text)); background: var(--ny-surface-hover, rgba(255, 255, 255, 0.06)); }
+.agent-chat-message-actions .agent-chat-pin-btn.on { color: var(--ny-accent, var(--green)); background: var(--ny-accent-soft); }
+.agent-chat-pins-bar { flex: none; margin: 6px max(16px, calc((100% - 1100px) / 2)) 0; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: var(--ny-radius-lg, 10px); background: var(--ny-surface-raised, var(--ny-surface, #111513)); font-size: var(--ny-text-xs, 12.5px); overflow: hidden; }
 .agent-chat-pins-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; cursor: pointer; list-style: none; user-select: none; color: var(--ny-text, var(--text)); }
 .agent-chat-pins-head::-webkit-details-marker { display: none; }
 .agent-chat-pins-head svg { flex: none; color: var(--ny-accent, var(--green)); }

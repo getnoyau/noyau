@@ -171,6 +171,7 @@ export function sessionRoutes({
         nextPins = [entry, ...current].slice(0, 50);
       }
       await store.set(id, { ...session, pinnedMessages: nextPins });
+      conversationService.invalidate(id);
       response.json({ pinnedMessages: nextPins, pinned: !exists });
     } catch (error) {
       next(error);
@@ -190,6 +191,7 @@ export function sessionRoutes({
       const current = Array.isArray(session.pinnedMessages) ? session.pinnedMessages : [];
       const nextPins = current.filter((item) => item.id !== pinId);
       await store.set(id, { ...session, pinnedMessages: nextPins });
+      conversationService.invalidate(id);
       response.json({ pinnedMessages: nextPins });
     } catch (error) {
       next(error);

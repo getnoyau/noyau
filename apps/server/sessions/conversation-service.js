@@ -102,6 +102,14 @@ export class ConversationService {
     return { promise, waited: 0 };
   }
 
+  invalidate(sessionId) {
+    if (!sessionId) return;
+    const token = `|${sessionId}|`;
+    for (const key of this.responses.keys()) {
+      if (key.includes(token)) this.responses.delete(key);
+    }
+  }
+
   async resolveAntigravityConversation(timer, session, metadata) {
     if (session?.assistant !== "antigravity" || !session.panePid) return metadata;
     // Scanning agy processes is expensive: once per 20 s per pane is enough.

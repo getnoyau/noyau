@@ -287,6 +287,7 @@ export function ConversationFeedItem({
           </span>
           <strong>{isUser ? message.from || tr("common.you") : session.name}</strong>
           <span className="agent-chat-role">{isUser ? tr("common.you") : tr("common.assistant")}</span>
+          {isPinned && <span className="agent-chat-pinned-pill"><AppIcon name="pin" size={11} />{tr("conversation.pinnedMessage")}</span>}
           {message.answersAgent && <span className="agent-chat-answers">{tr("conversation.reply", message.answersAgent)}</span>}
           {message.delegated && <span className="agent-chat-delegated"><AppIcon name="robot" size={12} />{tr("conversation.handedOffNewAgent")}</span>}
           {message.queuedItem ? (
@@ -357,7 +358,7 @@ export function ConversationFeedItem({
           {!message.queuedItem && !message.pending && message.text && onTogglePin && (
             <button
               type="button"
-              className={isPinned ? "on" : ""}
+              className={`agent-chat-pin-btn${isPinned ? " on" : ""}`}
               aria-pressed={isPinned}
               aria-label={isPinned ? tr("conversation.unpinMessage") : tr("conversation.pinMessage")}
               title={isPinned ? tr("conversation.unpinMessage") : tr("conversation.pinMessage")}
