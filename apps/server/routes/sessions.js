@@ -143,6 +143,23 @@ export function sessionRoutes({
     }
   });
 
+  // HTTP send path for the crash screen, where the realtime socket and composer are unavailable.
+  router.post("/api/sessions/:id/message", async (request, response, next) => {
+    try {
+      const id = request.params.id;
+      if (!validSessionId(id) || !sessionVisible(request.profile.id, id)) {
+        return response.status(404).json({ error: "Agent not found." });
+      }
+      assertSessionWritable(request.profile.id, id);
+      const text = typeof request.body?.text === "string" ? request.body.text.trim() : "";
+      if (!text || text.length > 20_000) return response.status(400).json({ error: "Invalid message." });
+      await tmux.submit(id, text, { force: true });
+      response.set("Cache-Control", "no-store").json({ ok: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Pin or unpin a message in a conversation (persisted on session metadata, synced across devices).
   router.post("/api/sessions/:id/pins", async (request, response, next) => {
     try {

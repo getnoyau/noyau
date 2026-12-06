@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useState } from "react";
+import { tr } from "../i18n.js";
 import { MenuSelect } from "../shell/menu-select.jsx";
 import { SettingSwitch } from "../shell/setting-switch.jsx";
 
@@ -99,7 +100,7 @@ export function OidcSsoPanel({ api }) {
   };
 
   const testDiscovery = async () => {
-    if (!form.issuer.trim()) { setError("Enter an Issuer URL first."); return; }
+    if (!form.issuer.trim()) { setError(tr("oidc.enterIssuerFirst")); return; }
     setTesting(true);
     setError("");
     setNotice("");
@@ -107,7 +108,7 @@ export function OidcSsoPanel({ api }) {
       const res = await api("/api/admin/oidc/test", { method: "POST", body: JSON.stringify({ issuer: form.issuer.trim() }) });
       setNotice(`Discovery OK — ${res.jwksKeys} signing key(s) loaded from ${res.issuer}`);
     } catch (failure) {
-      setError(failure.message || "Discovery test failed.");
+      setError(failure.message || tr("oidc.discoveryFailed"));
     } finally {
       setTesting(false);
     }
@@ -128,23 +129,23 @@ export function OidcSsoPanel({ api }) {
       <header className="nyadm-head">
         <div>
           <strong>SSO (OpenID Connect)</strong>
-          <p>Sign in with Authentik, Keycloak, Google Workspace, Okta, Microsoft Entra ID or any OIDC 1.0 provider.</p>
+          <p>{tr("oidc.desc")}</p>
         </div>
-        <span className={`nyadm-chip${form.enabled ? " accent" : ""}`}>{form.enabled ? "Active" : "Off"}</span>
+        <span className={`nyadm-chip${form.enabled ? " accent" : ""}`}>{form.enabled ? tr("common.active") : tr("common.off")}</span>
       </header>
       {loading ? (
-        <p className="nyadm-empty">Loading OIDC configuration…</p>
+        <p className="nyadm-empty">{tr("oidc.loading")}</p>
       ) : (
         <form className="nyadm-oidc-form" onSubmit={save}>
           <div className="nyadm-oidc-toggle">
             <div>
-              <strong>Enable OIDC SSO</strong>
-              <small>Shows a “Continue with {form.providerName || "SSO"}” button on the sign-in screen.</small>
+              <strong>{tr("oidc.enable")}</strong>
+              <small>{tr("oidc.enableHint", form.providerName || "SSO")}</small>
             </div>
             <SettingSwitch
               checked={form.enabled}
               disabled={busy}
-              label="Enable OIDC SSO"
+              label={tr("oidc.enable")}
               onChange={(checked) => {
                 setForm((prev) => ({ ...prev, enabled: checked }));
                 if (checked) setExpanded(true);
@@ -155,18 +156,18 @@ export function OidcSsoPanel({ api }) {
           {!showDetails ? (
             <div className="nyadm-oidc-collapsed">
               <button type="button" className="nyadm-ghost" onClick={() => setExpanded(true)}>
-                Configure OIDC
+                {tr("oidc.configure")}
               </button>
             </div>
           ) : (
             <>
               <div className="nyadm-oidc-grid">
                 <label className="nyadm-field">
-                  <span>Provider label</span>
+                  <span>{tr("oidc.providerLabel")}</span>
                   <input value={form.providerName} onChange={(e) => setForm((p) => ({ ...p, providerName: e.target.value }))} placeholder="Authentik / Keycloak / Okta" maxLength={40} />
                 </label>
                 <label className="nyadm-field">
-                  <span>Issuer URL</span>
+                  <span>{tr("oidc.issuerUrl")}</span>
                   <input value={form.issuer} onChange={(e) => setForm((p) => ({ ...p, issuer: e.target.value }))} placeholder="https://auth.example.com/application/o/noyau" autoCapitalize="none" spellCheck={false} />
                 </label>
                 <label className="nyadm-field">
@@ -174,26 +175,26 @@ export function OidcSsoPanel({ api }) {
                   <input value={form.clientId} onChange={(e) => setForm((p) => ({ ...p, clientId: e.target.value }))} placeholder="noyau-client-id" autoCapitalize="none" spellCheck={false} />
                 </label>
                 <label className="nyadm-field">
-                  <span>Client Secret (optional for public PKCE)</span>
+                  <span>{tr("oidc.clientSecret")}</span>
                   <div className="nyadm-oidc-secret">
-                    <input type="password" value={form.clientSecret} onChange={(e) => setForm((p) => ({ ...p, clientSecret: e.target.value }))} placeholder={form.hasClientSecret ? "Saved — leave blank to keep" : "Paste client secret"} autoComplete="new-password" />
-                    {form.hasClientSecret && <button type="button" className="nyadm-ghost" disabled={busy} onClick={() => save(null, { clearClientSecret: true })}>Clear</button>}
+                    <input type="password" value={form.clientSecret} onChange={(e) => setForm((p) => ({ ...p, clientSecret: e.target.value }))} placeholder={form.hasClientSecret ? tr("oidc.clientSecretSaved") : tr("oidc.clientSecretPaste")} autoComplete="new-password" />
+                    {form.hasClientSecret && <button type="button" className="nyadm-ghost" disabled={busy} onClick={() => save(null, { clearClientSecret: true })}>{tr("common.clear")}</button>}
                   </div>
                 </label>
                 <div className="nyadm-field">
-                  <span>New user provisioning</span>
-                  <MenuSelect className="setting-select" value={form.provisioning} onChange={(provisioning) => setForm((p) => ({ ...p, provisioning }))} label="New user provisioning" options={PROVISIONING_OPTIONS} />
+                  <span>{tr("oidc.provisioning")}</span>
+                  <MenuSelect className="setting-select" value={form.provisioning} onChange={(provisioning) => setForm((p) => ({ ...p, provisioning }))} label={tr("oidc.provisioning")} options={PROVISIONING_OPTIONS} />
                 </div>
                 <label className="nyadm-field">
-                  <span>Allowed email domains (optional)</span>
+                  <span>{tr("oidc.allowedDomains")}</span>
                   <input value={form.allowedDomains} onChange={(e) => setForm((p) => ({ ...p, allowedDomains: e.target.value }))} placeholder="acme.com, studio.dev" autoCapitalize="none" spellCheck={false} />
                 </label>
               </div>
 
               <div className="nyadm-oidc-callback">
-                <span className="nyadm-oidc-callback-label">Redirect / Callback URI</span>
+                <span className="nyadm-oidc-callback-label">{tr("oidc.callbackUri")}</span>
                 <code>{form.callbackUrl}</code>
-                <button type="button" className="nyadm-ghost" onClick={copyCallback}>{copied ? "Copied" : "Copy"}</button>
+                <button type="button" className="nyadm-ghost" onClick={copyCallback}>{copied ? tr("common.copied") : tr("common.copy")}</button>
               </div>
 
               {error && <p className="nyadm-error" role="alert">{error}</p>}
@@ -201,10 +202,10 @@ export function OidcSsoPanel({ api }) {
 
               <div className="nyadm-oidc-actions">
                 <button type="button" className="nyadm-ghost" disabled={testing || busy || !form.issuer.trim()} onClick={testDiscovery}>
-                  {testing ? "Testing…" : "Test discovery"}
+                  {testing ? tr("oidc.testing") : tr("oidc.testDiscovery")}
                 </button>
                 <button type="submit" className="nyadm-primary" disabled={busy}>
-                  {busy ? "Saving…" : "Save SSO settings"}
+                  {busy ? tr("common.saving") : tr("oidc.save")}
                 </button>
               </div>
             </>

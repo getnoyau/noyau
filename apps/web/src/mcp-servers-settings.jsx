@@ -109,12 +109,12 @@ export function McpServersSettings() {
     <div className="mcp-settings">
       <div className="mcp-settings-head">
         <div>
-          <strong>MCP Servers</strong>
-          <small>Manage stdio &amp; HTTP/OAuth MCP servers shared across projects and threads (env var names only, never secret values).</small>
+          <strong>{tr("mcp.title")}</strong>
+          <small>{tr("mcp.desc")}</small>
         </div>
         <div className="mcp-settings-actions">
-          <button type="button" className="ghost" disabled={busy} onClick={importAgents}>Import from agents</button>
-          <button type="button" className="primary" onClick={() => setAdding((v) => !v)}>{adding ? tr("common.cancel") : "Add server"}</button>
+          <button type="button" className="ghost" disabled={busy} onClick={importAgents}>{tr("mcp.importFromAgents")}</button>
+          <button type="button" className="primary" onClick={() => setAdding((v) => !v)}>{adding ? tr("common.cancel") : tr("mcp.addServer")}</button>
         </div>
       </div>
 
@@ -124,33 +124,33 @@ export function McpServersSettings() {
       {adding && (
         <form className="mcp-form" onSubmit={addServer}>
           <div className="mcp-form-grid">
-            <label>Name<input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="github" /></label>
-            <label>Transport
+            <label>{tr("common.name")}<input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="github" /></label>
+            <label>{tr("mcp.transport")}
               <select value={form.transport} onChange={(e) => setForm({ ...form, transport: e.target.value })}>
-                <option value="stdio">stdio (local command)</option>
+                <option value="stdio">{tr("mcp.stdioLocal")}</option>
                 <option value="http">HTTP / SSE</option>
               </select>
             </label>
-            <label>Scope
+            <label>{tr("mcp.scope")}
               <select value={form.scope} onChange={(e) => setForm({ ...form, scope: e.target.value })}>
-                <option value="global">Global (all threads)</option>
-                <option value="projects">Per project</option>
-                <option value="threads">Per thread</option>
+                <option value="global">{tr("mcp.scopeGlobalAll")}</option>
+                <option value="projects">{tr("mcp.scopePerProject")}</option>
+                <option value="threads">{tr("mcp.scopePerThread")}</option>
               </select>
             </label>
           </div>
           {form.transport === "stdio" ? (
             <div className="mcp-form-grid">
-              <label>Command<input required value={form.command} onChange={(e) => setForm({ ...form, command: e.target.value })} placeholder="npx" /></label>
-              <label>Args<input value={form.args} onChange={(e) => setForm({ ...form, args: e.target.value })} placeholder="-y @modelcontextprotocol/server-github" /></label>
+              <label>{tr("mcp.command")}<input required value={form.command} onChange={(e) => setForm({ ...form, command: e.target.value })} placeholder="npx" /></label>
+              <label>{tr("mcp.args")}<input value={form.args} onChange={(e) => setForm({ ...form, args: e.target.value })} placeholder="-y @modelcontextprotocol/server-github" /></label>
             </div>
           ) : (
             <div className="mcp-form-grid">
-              <label>Endpoint URL<input required type="url" value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} placeholder="https://mcp.example.com/sse" /></label>
-              <label className="mcp-check"><input type="checkbox" checked={form.oauth} onChange={(e) => setForm({ ...form, oauth: e.target.checked })} /><span>OAuth gateway sign-in</span></label>
+              <label>{tr("mcp.endpointUrl")}<input required type="url" value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} placeholder="https://mcp.example.com/sse" /></label>
+              <label className="mcp-check"><input type="checkbox" checked={form.oauth} onChange={(e) => setForm({ ...form, oauth: e.target.checked })} /><span>{tr("mcp.oauthGateway")}</span></label>
             </div>
           )}
-          <label>Environment variable names (comma-separated, values stay in host env)
+          <label>{tr("mcp.envNamesLabel")}
             <input value={form.envNames} onChange={(e) => setForm({ ...form, envNames: e.target.value })} placeholder="GITHUB_TOKEN, LINEAR_API_KEY" />
           </label>
           <div className="mcp-form-foot"><button type="submit" className="primary" disabled={busy}>{tr("common.save")}</button></div>
@@ -158,11 +158,11 @@ export function McpServersSettings() {
       )}
 
       {loading ? <p className="mcp-muted">{tr("common.loading")}</p> : !servers.length ? (
-        <p className="mcp-muted">No MCP servers configured yet. Click “Import from agents” to scan Claude, Codex, and Cursor.</p>
+        <p className="mcp-muted">{tr("mcp.empty")}</p>
       ) : (
-        <div className="mcp-table" role="table" aria-label="MCP servers">
+        <div className="mcp-table" role="table" aria-label={tr("mcp.title")}>
           <div className="mcp-row mcp-row-head" role="row">
-            <span>Server</span><span>Target</span><span>Scope</span><span>Status</span><span />
+            <span>{tr("mcp.colServer")}</span><span>{tr("mcp.colTarget")}</span><span>{tr("mcp.scope")}</span><span>{tr("mcp.colStatus")}</span><span />
           </div>
           {servers.map((server) => (
             <div key={server.id} className={`mcp-row${server.enabled ? "" : " is-off"}`} role="row">
@@ -177,27 +177,27 @@ export function McpServersSettings() {
                   <span className="mcp-oauth-row">
                     {server.oauthConnected ? (
                       <>
-                        <span className="mcp-oauth-badge">OAuth connected</span>
-                        <button type="button" className="mcp-oauth-btn" disabled={busy} onClick={() => disconnectOAuth(server)}>Disconnect</button>
+                        <span className="mcp-oauth-badge">{tr("mcp.oauthConnected")}</span>
+                        <button type="button" className="mcp-oauth-btn" disabled={busy} onClick={() => disconnectOAuth(server)}>{tr("common.disconnect")}</button>
                       </>
                     ) : server.oauth ? (
-                      <button type="button" className="mcp-oauth-btn" disabled={busy} onClick={() => startOAuth(server)}>Connect OAuth</button>
+                      <button type="button" className="mcp-oauth-btn" disabled={busy} onClick={() => startOAuth(server)}>{tr("mcp.connectOAuth")}</button>
                     ) : null}
                   </span>
                 )}
               </span>
               <span>
                 <select className="mcp-scope" value={server.scope || "global"} onChange={(e) => changeScope(server, e.target.value)}>
-                  <option value="global">Global</option>
-                  <option value="projects">Projects</option>
-                  <option value="threads">Threads</option>
+                  <option value="global">{tr("mcp.scopeGlobal")}</option>
+                  <option value="projects">{tr("common.projects")}</option>
+                  <option value="threads">{tr("mcp.scopeThreads")}</option>
                 </select>
               </span>
               <span>
                 <button type="button" role="switch" aria-checked={server.enabled} className={`ny-switch${server.enabled ? " on" : ""}`} onClick={() => toggleEnabled(server)}><span aria-hidden="true" /></button>
               </span>
               <span>
-                <button type="button" className="mcp-del" aria-label={`Remove ${server.name}`} onClick={() => removeServer(server)}>×</button>
+                <button type="button" className="mcp-del" aria-label={tr("common.remove")} onClick={() => removeServer(server)}>×</button>
               </span>
             </div>
           ))}

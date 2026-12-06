@@ -5,6 +5,41 @@ import React from "react";
 import { Mark } from "../noyau-mark.jsx";
 import { isNative } from "../native-mobile.js";
 import { tr } from "../i18n.js";
+import { apiOnline } from "./api.js";
+
+// Last resort when the shell crashes: write to the core agent over plain HTTP so it can fix the bug.
+function CoreAgentRescue({ error }) {
+  const [text, setText] = React.useState("");
+  const [state, setState] = React.useState("idle");
+  const send = async (event) => {
+    event.preventDefault();
+    setState("sending");
+    try {
+      const { sessions = [] } = await apiOnline("/api/sessions");
+      const core = sessions.find((session) => session.core);
+      if (!core) throw new Error("no-core");
+      const report = `The Noyau web interface crashed (v${RUNNING_VERSION}): "${String(error?.message || error)}". ${error?.stack ? `Stack: ${String(error.stack).slice(0, 1500)}` : ""}`;
+      const message = text.trim() ? `${text.trim()}\n\n${report}` : `${report}\nPlease find and fix the cause.`;
+      await apiOnline(`/api/sessions/${encodeURIComponent(core.id)}/message`, { method: "POST", body: JSON.stringify({ text: message }) });
+      setText("");
+      setState("sent");
+    } catch (failure) {
+      setState(failure?.message === "no-core" ? "no-core" : "failed");
+    }
+  };
+  return (
+    <form className="ny-boundary-rescue" onSubmit={send}>
+      <label htmlFor="ny-boundary-rescue-text">{tr("app.rescueTitle")}</label>
+      <textarea id="ny-boundary-rescue-text" rows={3} value={text} onChange={(event) => setText(event.target.value)} placeholder={tr("app.rescuePlaceholder")} maxLength={4000} />
+      <div className="ny-boundary-actions">
+        {state === "sent" && <small role="status">{tr("app.rescueSent")}</small>}
+        {state === "failed" && <small role="alert">{tr("app.rescueFailed")}</small>}
+        {state === "no-core" && <small role="alert">{tr("app.rescueNoCore")}</small>}
+        <button type="submit" className="primary" disabled={state === "sending"}>{state === "sending" ? tr("common.sending") : tr("app.rescueSend")}</button>
+      </div>
+    </form>
+  );
+}
 
 export class RootBoundary extends React.Component {
   constructor(props) { super(props); this.state = { error: null }; }
@@ -24,6 +59,7 @@ export class RootBoundary extends React.Component {
               {isNative && <button type="button" className="ghost" onClick={() => { this.setState({ error: null }); window.dispatchEvent(new Event("noyau:configure-native")); }}>{tr("common.connectionSettings")}</button>}
               <button type="button" className="primary" onClick={() => location.reload()}>{tr("common.reload")}</button>
             </div>
+            <CoreAgentRescue error={this.state.error} />
           </section>
         </div>
       </main>

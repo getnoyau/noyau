@@ -189,14 +189,14 @@ export function HtmlRenderBlock({ text, lang = "html", label = "Interactive prev
               </button>
             )}
             <button type="button" className={live ? "on" : ""} onClick={() => setLive((v) => !v)}>
-              {live ? "Code" : "Preview"}
+              {live ? "Code" : tr("htmlRender.preview")}
             </button>
             <button type="button" onClick={copy}>
               <AppIcon name={copied ? "check" : "copy"} size={12} />
               {copied ? tr("common.copied") : tr("common.copy")}
             </button>
             {live && (
-              <button type="button" className="ny-html-render-expand" aria-label="Full screen" title="Full screen" onClick={() => setExpanded(true)}>
+              <button type="button" className="ny-html-render-expand" aria-label={tr("htmlRender.fullScreen")} title={tr("htmlRender.fullScreen")} onClick={() => setExpanded(true)}>
                 ⤢
               </button>
             )}
@@ -223,7 +223,7 @@ export function HtmlRenderBlock({ text, lang = "html", label = "Interactive prev
               {picked.styles?.fontSize && <small>{picked.styles.fontSize}</small>}
             </span>
             <span className="ny-html-render-picked-actions">
-              <button type="button" className="primary" onClick={sendPickedToAgent}>Send to agent</button>
+              <button type="button" className="primary" onClick={sendPickedToAgent}>{tr("htmlRender.sendToAgent")}</button>
               <button type="button" onClick={() => writeClipboard(formatPicked(picked)).catch(() => {})}>{tr("common.copy")}</button>
               <button type="button" aria-label={tr("common.close")} onClick={() => setPicked(null)}>×</button>
             </span>
@@ -238,9 +238,9 @@ export function HtmlRenderBlock({ text, lang = "html", label = "Interactive prev
               <span className="ny-html-render-label"><AppIcon name="eye" size={13} /><span>{label}</span></span>
               <span className="ny-html-render-actions">
                 <button type="button" className={inspecting ? "on" : ""} onClick={() => setInspecting((v) => !v)}>
-                  <AppIcon name="search" size={12} />{inspecting ? "Click element" : "Inspect"}
+                  <AppIcon name="search" size={12} />{inspecting ? tr("htmlRender.clickElement") : tr("htmlRender.inspect")}
                 </button>
-                <button type="button" onClick={() => setExpanded(false)}>Close (Esc)</button>
+                <button type="button" onClick={() => setExpanded(false)}>{tr("htmlRender.closeEsc")}</button>
               </span>
             </header>
             <iframe

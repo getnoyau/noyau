@@ -3325,7 +3325,11 @@ html.native-platform, html.native-platform body { overscroll-behavior-y: none; b
 :root[data-theme="light"] .quota-plan-badge, :root[data-theme="light"] small.quota-plan-badge[data-plan] { color: #a4472a; }
 
 /* Error screens (ViewBoundary, RootBoundary): retry and reload buttons. */
-.ny-boundary-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.ny-boundary-actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 8px; }
+.ny-boundary-rescue { display: grid; gap: 8px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--ny-border, rgba(255, 255, 255, .1)); }
+.ny-boundary-rescue label { font-weight: 600; font-size: 14px; }
+.ny-boundary-rescue textarea { width: 100%; box-sizing: border-box; min-height: 76px; resize: vertical; padding: 10px 12px; border: 1px solid var(--ny-border, rgba(255, 255, 255, .14)); border-radius: 10px; background: var(--ny-surface, transparent); color: inherit; font: inherit; font-size: 16px; }
+.ny-boundary-rescue small { margin-right: auto; color: var(--ny-text-muted, inherit); }
 
 /* Accessibility skip link: hidden until keyboard focus. */
 .skip-link { position: fixed; top: -120px; left: 12px; z-index: 9999; padding: 10px 16px; border: 2px solid var(--ny-accent); border-radius: 10px; background: var(--ny-surface-raised); color: var(--ny-text); font: 600 13px/1.2 var(--ny-font-sans, system-ui, sans-serif); text-decoration: none; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); }

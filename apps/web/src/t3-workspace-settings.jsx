@@ -17,12 +17,12 @@ export function ThreadRowAndKeybindingsSettings() {
     try {
       const saved = saveKeybindingsJson(kbText);
       setKbText(JSON.stringify(saved, null, 2));
-      setKbMsg("Keybindings saved.");
+      setKbMsg(tr("t3.keybindingsSaved"));
     } catch (err) { setKbErr(err.message); }
   }
 
   function resetKb() {
-    setKbErr(""); setKbMsg("Reset to defaults.");
+    setKbErr(""); setKbMsg(tr("t3.resetToDefaults"));
     setKbText(JSON.stringify(resetKeybindings(), null, 2));
   }
 
@@ -30,16 +30,16 @@ export function ThreadRowAndKeybindingsSettings() {
     <div className="mcp-settings">
       <div className="mcp-settings-head">
         <div>
-          <strong>Thread row details (Desktop &amp; Mobile)</strong>
-          <small>Choose which indicators appear on agent rows across the sidebar and mobile list.</small>
+          <strong>{tr("t3.threadRowDetails")}</strong>
+          <small>{tr("t3.threadRowDetailsDesc")}</small>
         </div>
       </div>
       <div className="t3-checks-grid">
         {[
-          ["showEngine", "Show engine logo"],
-          ["showPrevEngine", "Show previous engine stack"],
-          ["showTime", "Show activity / wake time"],
-          ["showProject", "Show project icon in flat lanes"],
+          ["showEngine", tr("t3.showEngineLogo")],
+          ["showPrevEngine", tr("t3.showPrevEngine")],
+          ["showTime", tr("t3.showTime")],
+          ["showProject", tr("t3.showProjectIcon")],
         ].map(([key, label]) => (
           <label key={key} className="mcp-check">
             <input type="checkbox" checked={Boolean(prefs[key])} onChange={(e) => updatePrefs({ [key]: e.target.checked })} />
@@ -52,8 +52,8 @@ export function ThreadRowAndKeybindingsSettings() {
 
       <div className="mcp-settings-head">
         <div>
-          <strong>Custom keybindings (keybindings.json)</strong>
-          <small>Customize keyboard shortcuts including send-and-next-thread (default: mod+alt+enter).</small>
+          <strong>{tr("t3.customKeybindings")}</strong>
+          <small>{tr("t3.customKeybindingsDesc")}</small>
         </div>
       </div>
       {kbErr && <p className="mcp-error" role="alert">{kbErr}</p>}
@@ -65,7 +65,7 @@ export function ThreadRowAndKeybindingsSettings() {
         onChange={(e) => setKbText(e.target.value)}
       />
       <div className="t3-actions">
-        <button type="button" className="ghost" onClick={resetKb}>Reset defaults</button>
+        <button type="button" className="ghost" onClick={resetKb}>{tr("t3.resetDefaults")}</button>
         <button type="button" className="primary" onClick={saveKb}>{tr("common.save")}</button>
       </div>
     </div>
@@ -114,33 +114,33 @@ export function LinearSettings() {
     <div className="mcp-settings">
       <div className="mcp-settings-head">
         <div>
-          <strong>Linear Issue Tracker</strong>
-          <small>Connect Linear alongside Jira to browse, search, and manage issues directly in Noyau.</small>
+          <strong>{tr("t3.linearTitle")}</strong>
+          <small>{tr("t3.linearDesc")}</small>
         </div>
-        {account && <button type="button" className="ghost" disabled={busy} onClick={disconnect}>Disconnect ({account.viewerName})</button>}
+        {account && <button type="button" className="ghost" disabled={busy} onClick={disconnect}>{tr("t3.disconnectUser", account.viewerName)}</button>}
       </div>
       {error && <p className="mcp-error" role="alert">{error}</p>}
       {!account ? (
         <form className="mcp-form" onSubmit={connect}>
-          <label>Linear API key (sealed on server)
+          <label>{tr("t3.linearApiKey")}
             <input type="password" required value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="lin_api_…" />
           </label>
-          <div className="mcp-form-foot"><button type="submit" className="primary" disabled={busy}>Connect Linear</button></div>
+          <div className="mcp-form-foot"><button type="submit" className="primary" disabled={busy}>{tr("t3.connectLinear")}</button></div>
         </form>
       ) : (
         <div className="mcp-form">
           <div className="mcp-form-grid">
-            <label>Team
+            <label>{tr("t3.team")}
               <select value={teamId} onChange={(e) => setTeamId(e.target.value)}>
-                <option value="">All teams</option>
+                <option value="">{tr("t3.allTeams")}</option>
                 {(account.teams || []).map((t) => <option key={t.id} value={t.id}>{t.key} · {t.name}</option>)}
               </select>
             </label>
-            <label>Search issues
-              <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Filter by title…" />
+            <label>{tr("t3.searchIssues")}
+              <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("t3.filterByTitle")} />
             </label>
           </div>
-          {!issues.length ? <p className="mcp-muted">No matching Linear issues.</p> : (
+          {!issues.length ? <p className="mcp-muted">{tr("t3.noMatchingLinear")}</p> : (
             <div className="mcp-table">
               {issues.slice(0, 15).map((item) => (
                 <div key={item.id} className="mcp-row" style={{ gridTemplateColumns: "84px minmax(0,1fr) auto" }}>
@@ -213,28 +213,28 @@ export function LinkedEnvironmentsAndSimulatorsSettings() {
       <div className="mcp-settings">
         <div className="mcp-settings-head">
           <div>
-            <strong>Linked Environments (Multi-machine)</strong>
-            <small>Connect other Noyau servers, pin favorite machines, monitor health, and hand off threads across machines.</small>
+            <strong>{tr("t3.linkedEnvsTitle")}</strong>
+            <small>{tr("t3.linkedEnvsDesc")}</small>
           </div>
-          <button type="button" className="primary" onClick={() => setAdding((v) => !v)}>{adding ? tr("common.cancel") : "Link machine"}</button>
+          <button type="button" className="primary" onClick={() => setAdding((v) => !v)}>{adding ? tr("common.cancel") : tr("t3.linkMachine")}</button>
         </div>
         {error && <p className="mcp-error" role="alert">{error}</p>}
         {adding && (
           <form className="mcp-form" onSubmit={addEnv}>
             <div className="mcp-form-grid">
-              <label>Machine name<input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="workstation-1" /></label>
-              <label>Noyau URL<input required type="url" value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} placeholder="https://192.168.1.20:4242" /></label>
-              <label>API token (optional)<input type="password" value={form.token} onChange={(e) => setForm({ ...form, token: e.target.value })} placeholder="ny_…" /></label>
+              <label>{tr("t3.machineName")}<input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="workstation-1" /></label>
+              <label>{tr("t3.noyauUrl")}<input required type="url" value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} placeholder="https://192.168.1.20:4242" /></label>
+              <label>{tr("t3.apiTokenOptional")}<input type="password" value={form.token} onChange={(e) => setForm({ ...form, token: e.target.value })} placeholder="ny_…" /></label>
             </div>
             <div className="mcp-form-foot"><button type="submit" className="primary" disabled={busy}>{tr("common.save")}</button></div>
           </form>
         )}
-        {!envs.length ? <p className="mcp-muted">No linked Noyau machines yet.</p> : (
+        {!envs.length ? <p className="mcp-muted">{tr("t3.noLinkedMachines")}</p> : (
           <div className="mcp-table">
             {envs.map((env) => (
               <div key={env.id} className="mcp-row" style={{ gridTemplateColumns: "30px minmax(110px,1fr) minmax(140px,1.6fr) auto 30px" }}>
-                <button type="button" className="mcp-del" title={env.pinned ? "Unpin" : "Pin favorite"} onClick={() => togglePin(env)} style={{ color: env.pinned ? "var(--ny-state-waiting)" : undefined }}>★</button>
-                <span className="mcp-name"><b>{env.name}</b><small>{env.lastStatus ? `${env.lastStatus}${env.lastVersion ? ` · v${env.lastVersion}` : ""}${env.lastLatencyMs != null ? ` · ${env.lastLatencyMs}ms` : ""}` : "Not checked"}</small></span>
+                <button type="button" className="mcp-del" title={env.pinned ? tr("common.unpin") : tr("common.pin")} onClick={() => togglePin(env)} style={{ color: env.pinned ? "var(--ny-state-waiting)" : undefined }}>★</button>
+                <span className="mcp-name"><b>{env.name}</b><small>{env.lastStatus ? `${env.lastStatus}${env.lastVersion ? ` · v${env.lastVersion}` : ""}${env.lastLatencyMs != null ? ` · ${env.lastLatencyMs}ms` : ""}` : tr("t3.notChecked")}</small></span>
                 <span className="mcp-target">{env.url}</span>
                 <button type="button" className="ghost" disabled={busy} onClick={() => pingEnv(env)}>Ping</button>
                 <button type="button" className="mcp-del" onClick={() => removeEnv(env)}>×</button>
@@ -247,27 +247,27 @@ export function LinkedEnvironmentsAndSimulatorsSettings() {
       <div className="mcp-settings">
         <div className="mcp-settings-head">
           <div>
-            <strong>Mobile Simulators &amp; Devices (ADB / AVD / iOS)</strong>
-            <small>Boot or stop Android emulators and iOS simulators connected to this server.</small>
+            <strong>{tr("t3.simulatorsTitle")}</strong>
+            <small>{tr("t3.simulatorsDesc")}</small>
           </div>
-          <button type="button" className="ghost" onClick={loadAll}>Refresh</button>
+          <button type="button" className="ghost" onClick={loadAll}>{tr("common.refresh")}</button>
         </div>
         {!sims.android.length && !sims.avds.length && !sims.ios.length ? (
-          <p className="mcp-muted">No Android ADB devices, AVDs, or iOS simulators detected on this host.</p>
+          <p className="mcp-muted">{tr("t3.noSimulators")}</p>
         ) : (
           <div className="mcp-table">
             {sims.android.map((dev) => (
               <div key={dev.id} className="mcp-row" style={{ gridTemplateColumns: "minmax(0,1fr) auto auto" }}>
                 <span className="mcp-name"><b>{dev.name}</b><small>Android · {dev.id} · {dev.state}</small></span>
                 <span />
-                {dev.emulator && <button type="button" className="ghost" disabled={busy} onClick={() => stopSim("android", dev.id)}>Stop</button>}
+                {dev.emulator && <button type="button" className="ghost" disabled={busy} onClick={() => stopSim("android", dev.id)}>{tr("common.stopVerb")}</button>}
               </div>
             ))}
             {sims.avds.map((avd) => (
               <div key={avd.id} className="mcp-row" style={{ gridTemplateColumns: "minmax(0,1fr) auto auto" }}>
                 <span className="mcp-name"><b>{avd.name}</b><small>Android AVD</small></span>
                 <span />
-                <button type="button" className="ghost" disabled={busy} onClick={() => bootSim("android", avd.id)}>Boot</button>
+                <button type="button" className="ghost" disabled={busy} onClick={() => bootSim("android", avd.id)}>{tr("t3.boot")}</button>
               </div>
             ))}
             {sims.ios.slice(0, 12).map((dev) => (
@@ -275,8 +275,8 @@ export function LinkedEnvironmentsAndSimulatorsSettings() {
                 <span className="mcp-name"><b>{dev.name}</b><small>iOS · {dev.runtime} · {dev.state}</small></span>
                 <span />
                 {dev.state === "Booted"
-                  ? <button type="button" className="ghost" disabled={busy} onClick={() => stopSim("ios", dev.id)}>Stop</button>
-                  : <button type="button" className="ghost" disabled={busy} onClick={() => bootSim("ios", dev.id)}>Boot</button>}
+                  ? <button type="button" className="ghost" disabled={busy} onClick={() => stopSim("ios", dev.id)}>{tr("common.stopVerb")}</button>
+                  : <button type="button" className="ghost" disabled={busy} onClick={() => bootSim("ios", dev.id)}>{tr("t3.boot")}</button>}
               </div>
             ))}
           </div>
