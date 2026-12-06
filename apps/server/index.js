@@ -2643,7 +2643,7 @@ async function notificationIcon(sessionId) {
   return file ? `/notification-icon/${encodeURIComponent(sessionId)}.png` : assistantIcon(entry.assistant);
 }
 
-app.use(sessionMigrateRoutes({ assertSessionWritable, claudeAccounts, claudeAccountsStore, installedAssistants, logoUrl, migrations, primaryProfileId, projects, push, sessionHandover, store, subscriptions, tmux }));
+app.use(sessionMigrateRoutes({ assertSessionWritable, claudeAccounts, memberSharesSubscription: (profileId) => memberAccess(authSettingsStore, profileId) === "subscription" && !profileService.get(profileId)?.disabled, claudeAccountsStore, installedAssistants, logoUrl, migrations, primaryProfileId, projects, push, sessionHandover, store, subscriptions, tmux }));
 // Use Escape to interrupt an agent task from any screen.
 async function interruptSession(id) {
   const current = store.get(id);

@@ -14,14 +14,15 @@ OUT="${JOURNEY_OUT:-$ROOT/.data/journey}"
 IMAGE="noyau-journey-ubuntu24"
 INSTALL_CMD="${JOURNEY_INSTALL:-curl -fsSL https://getnoyau.com/install.sh | sh}"
 mkdir -p "$OUT"
-cleanup() { [ "${JOURNEY_KEEP:-0}" = 1 ] || docker rm -f "$NAME" >/dev/null 2>&1 || true; }
+cleanup() { [ "${JOURNEY_KEEP:-0}" = 1 ] || [ "${JOURNEY_REUSE:-0}" = 1 ] || docker rm -f "$NAME" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
-printf 'FROM ubuntu:24.04\nRUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq systemd systemd-sysv dbus dbus-user-session libpam-systemd sudo curl ca-certificates procps xvfb xauth >/dev/null && rm -rf /var/lib/apt/lists/*\nRUN useradd -m -s /bin/bash alice && echo "alice ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/alice && chmod 440 /etc/sudoers.d/alice\nSTOPSIGNAL SIGRTMIN+3\nCMD ["/sbin/init"]\n' \
+printf 'FROM ubuntu:24.04\nRUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq systemd systemd-sysv dbus dbus-user-session libpam-systemd sudo curl ca-certificates procps xvfb xauth socat >/dev/null && rm -rf /var/lib/apt/lists/*\nRUN useradd -m -s /bin/bash alice && echo "alice ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/alice && chmod 440 /etc/sudoers.d/alice\nSTOPSIGNAL SIGRTMIN+3\nCMD ["/sbin/init"]\n' \
   | docker build -q -t "$IMAGE" - >/dev/null
+if [ "${JOURNEY_REUSE:-0}" != 1 ]; then
 docker rm -f "$NAME" >/dev/null 2>&1 || true
 docker run -d --name "$NAME" --hostname ubuntu-journey --memory 6g --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock \
-  -p "127.0.0.1:$PORT:4242" "$IMAGE" >/dev/null
+  -p "127.0.0.1:$PORT:4250" "$IMAGE" >/dev/null
 for _ in $(seq 1 30); do docker exec "$NAME" systemctl is-system-running 2>/dev/null | grep -Eq 'running|degraded' && break; sleep 1; done
 # A real login session for alice (user systemd manager), as on a desktop.
 docker exec "$NAME" loginctl enable-linger alice
@@ -35,7 +36,10 @@ set -e
 grep -vi "setup-code=\|code d'installation" "$OUT/install.log" | tail -25
 echo "install exit=$code in $(( $(date +%s) - start ))s"
 [ "$code" = 0 ] || { echo "JOURNEY_FAIL install"; exit 1; }
+fi
 
+# Noyau listens on the machine's loopback only (default): relay it so the host browser acts as the machine's own browser.
+docker exec "$NAME" bash -c 'systemctl is-active -q journey-relay || systemd-run --unit journey-relay socat TCP-LISTEN:4250,fork,reuseaddr TCP:127.0.0.1:4243 >/dev/null'
 for _ in $(seq 1 60); do curl -fsSk "https://127.0.0.1:$PORT/version.json" >/dev/null 2>&1 && break; sleep 1; done
 echo "served: $(curl -fsSk "https://127.0.0.1:$PORT/version.json")"
 docker exec "$NAME" su -l alice -c 'export PATH="$HOME/.local/bin:$PATH"; noyau doctor; command -v claude && claude --version' 2>&1 | tail -20 || true

@@ -192,6 +192,13 @@ export async function main(argv = process.argv.slice(2), { log = console.log } =
     return 0;
   }
   if (command === "qr") {
+    const config = configOf(options);
+    // Default install listens on loopback only: a LAN QR code would lead the phone nowhere.
+    if (!config.publicUrl && !config.behindProxy && (config.exposure || "local") === "local" && /^(127\.|localhost$|::1$)/.test(String(config.host || "127.0.0.1"))) {
+      log("Noyau only listens on this machine for now (127.0.0.1), so a phone cannot reach it yet.");
+      log("To open it from your phone: in Noyau, Getting started → Phone, or run: noyau config set host 0.0.0.0 (same Wi-Fi), then noyau qr.");
+      return 0;
+    }
     const url = await phoneUrl(options);
     if (!url) { log("No local network address found. Connect this machine to the same network as your phone, or use Tailscale (Getting Started → Remote Access)."); return 1; }
     const { terminalQr } = await import("../terminal-qr.js");
