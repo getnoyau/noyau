@@ -47,7 +47,7 @@ function ThreadRow({ session, active, now, agentIcon, onOpen, showProject, inter
     <span className="ny-m-thread-icon">{session.core ? <span className="ny-core-mark"><Mark /></span> : agentIcon?.(session)}<i className={`ny-state-dot ${state}`} aria-hidden="true" /></span>
     <span className="ny-m-thread-text">
       <strong>{pinned && <span className="ny-m-pin" role="img" aria-label={tr("common.pinnedSingular")}><AppIcon name="pin" size={13} /></span>}{session.name}</strong>
-      <small className={loud ? `ny-state-text ${state}` : ""}>{session.logoUrl && !session.core && hasEngineLogo(session.assistant) && <EngineLogo id={session.assistant} size={13} className="ny-m-thread-engine" />}<span>{detail}</span></small>
+      <small className={loud ? `ny-state-text ${state}` : ""}>{(session.core || session.logoUrl) && hasEngineLogo(session.assistant) && <EngineLogo id={session.assistant} size={13} className="ny-m-thread-engine" />}<span>{detail}</span></small>
     </span>
     <time className="ny-m-thread-time">{compactRelativeTime(Math.max(threadTime(session), Number(interactedAt) || 0), now, LOCALE, UNITS)}</time>
   </button>

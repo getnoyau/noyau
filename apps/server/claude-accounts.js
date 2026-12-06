@@ -280,7 +280,9 @@ export class ClaudeAccounts {
       const identity = connected && email && organization ? crypto.createHash("sha256").update(`${email}\0${organization}`).digest("hex") : null;
       const config = await readJson(path.join(id ? this.directory(id) : os.homedir(), ".claude.json"));
       const profile = String(config.oauthAccount?.emailAddress || "").trim().toLowerCase() === email ? config.oauthAccount : null;
-      return { connected, identity, plan: connected ? claudeAccountPlan(status, profile) : null, ...(!connected && await this.sessionErased(id) ? { sessionLost: true } : {}) };
+      const storedName = id ? String(this.store.get(id)?.name || "").trim().toLowerCase() : "";
+      const nameMatchesEmail = Boolean(connected && email && storedName && storedName.includes(email));
+      return { connected, identity, ...(nameMatchesEmail ? { nameMatchesEmail: true } : {}), plan: connected ? claudeAccountPlan(status, profile) : null, ...(!connected && await this.sessionErased(id) ? { sessionLost: true } : {}) };
     } catch { return { connected: false, identity: null, plan: null, ...(await this.sessionErased(id) ? { sessionLost: true } : {}) }; }
   }
 

@@ -96,3 +96,15 @@ test("identities are re-inspected only when credentials change or after five min
   clock += 5 * 60_000; await service.refreshIdentities();
   assert.equal(inspections, 6);
 });
+
+test("duplicate identity flags the account whose name does not match the signed-in email", async () => {
+  const accounts = {
+    list: () => [{ id: "one", name: "alice@example.com" }, { id: "two", name: "bob@example.com" }],
+    inspect: async (id) => ({ connected: true, identity: "bob-id", nameMatchesEmail: id === "two" }),
+  };
+  const service = new ClaudeAccountQuotas({ accounts, store: { get: () => null, set: async () => {} }, primaryQuota: { refresh: async () => {} } });
+  await service.refreshIdentities();
+  const [one, two] = service.view();
+  assert.equal(one.duplicateOf, "two");
+  assert.equal(two.duplicateOf, null);
+});
