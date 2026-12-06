@@ -15,7 +15,9 @@ stamps="${XDG_RUNTIME_DIR:-/tmp}/noyau-statusline-$UID"
 [ -d "$stamps" ] && [ ! -L "$stamps" ] && [ -O "$stamps" ] || exit 0
 stamp="$stamps/$session"
 [ -L "$stamp" ] && exit 0
-printf -v now '%(%s)T' -1
+printf -v now '%(%s)T' -1 2>/dev/null
+# macOS ships bash 3.2, which lacks %(...)T.
+[[ "$now" =~ ^[0-9]+$ ]] || now=$(date +%s)
 last=0
 [ -f "$stamp" ] && read -r last < "$stamp"
 [[ "$last" =~ ^[0-9]+$ ]] || last=0
