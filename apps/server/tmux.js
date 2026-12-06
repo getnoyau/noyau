@@ -506,6 +506,12 @@ export class TmuxController {
       ({ stdout } = await this.cachedRead("list", () => this.run(["list-sessions", "-F", FORMATS])));
     } catch (error) {
       if (/no server running|failed to connect|error connecting/i.test(error.stderr || error.message)) return [];
+      // tmux missing from the service PATH: no agents rather than a crash loop; « noyau doctor » names the fix.
+      if (error.code === "ENOENT") {
+        if (!this.warnedMissing) console.warn(`[tmux] ${this.binary} not found: agents are unavailable until tmux is installed.`);
+        this.warnedMissing = true;
+        return [];
+      }
       throw error;
     }
 

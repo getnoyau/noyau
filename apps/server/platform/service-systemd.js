@@ -3,6 +3,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { toolDirs } from "./tool-dirs.js";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
@@ -17,7 +18,7 @@ export const unitPath = ({ home = os.homedir() } = {}) => path.join(home, ".conf
 const quote = (value) => /[\s"\\]/.test(value) ? `"${String(value).replace(/(["\\])/g, "\\$1")}"` : value;
 
 export function render({ nodePath = process.execPath, appDir, port, host, dataDir, home = os.homedir() }) {
-  const pathEnv = [path.dirname(nodePath), path.join(home, ".local/bin"), path.join(home, ".npm-global/bin"), "/usr/local/bin", "/usr/bin", "/bin"];
+  const pathEnv = [path.dirname(nodePath), ...toolDirs(), path.join(home, ".local/bin"), path.join(home, ".npm-global/bin"), "/usr/local/bin", "/usr/bin", "/bin"];
   // Without an explicit port or address, the server reads <data>/server.json (« noyau config set »): nothing to rewrite here.
   const env = { NODE_ENV: "production", ...(host ? { HOST: host } : {}), ...(port ? { PORT: String(port) } : {}), ...(dataDir ? { NOYAU_DATA_DIR: dataDir } : {}), PATH: [...new Set(pathEnv)].join(":") };
   return [

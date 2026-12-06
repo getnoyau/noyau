@@ -222,6 +222,29 @@ test("macOS service: LaunchAgent generated and loaded by launchctl", async () =>
   assert.equal(result.file, path.join(home, "Library/LaunchAgents/dev.noyau.server.plist"));
   assert.ok(run.calls.some((call) => call.startsWith("launchctl bootstrap gui/")));
   assert.equal((await launchd.status({ run, home })).active, true);
+  await fs.rm(home, { recursive: true, force: true });
+});
+
+test("macOS service: bootstrap retried while the old job is still unloading, tools found on the install PATH", async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-home-"));
+  const tools = path.join(home, "deps");
+  await fs.mkdir(tools);
+  await fs.writeFile(path.join(tools, "tmux"), "#!/bin/sh\n", { mode: 0o755 });
+  let bootstraps = 0;
+  const run = async (command, args) => {
+    if (args[0] === "bootstrap" && ++bootstraps === 1) throw new Error("Bootstrap failed: 5: Input/output error");
+    return { stdout: "" };
+  };
+  await launchd.install({ appDir: "/Users/x/.noyau/app" }, { run, home });
+  assert.equal(bootstraps, 2);
+  const previous = process.env.PATH;
+  process.env.PATH = `${tools}:${previous}`;
+  try {
+    assert.match(launchd.render({ nodePath: "/opt/homebrew/bin/node", appDir: "/a", home }), new RegExp(`${tools}:`));
+  } finally {
+    process.env.PATH = previous;
+    await fs.rm(home, { recursive: true, force: true });
+  }
 });
 
 test("commande noyau : options", () => {

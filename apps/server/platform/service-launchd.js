@@ -3,6 +3,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { toolDirs } from "./tool-dirs.js";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
@@ -18,7 +19,7 @@ const xml = (value) => String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;"
 
 export function render({ nodePath = process.execPath, appDir, port, host, dataDir, home = os.homedir() }) {
   // launchd starts with a minimal PATH: Homebrew (tmux, git) must be in it.
-  const pathEnv = [path.dirname(nodePath), "/opt/homebrew/bin", "/usr/local/bin", path.join(home, ".local/bin"), "/usr/bin", "/bin", "/usr/sbin", "/sbin"];
+  const pathEnv = [path.dirname(nodePath), ...toolDirs(), "/opt/homebrew/bin", "/usr/local/bin", path.join(home, ".local/bin"), "/usr/bin", "/bin", "/usr/sbin", "/sbin"];
   // Without an explicit port or address, the server reads <data>/server.json (« noyau config set »): nothing to rewrite here.
   const env = { NODE_ENV: "production", ...(host ? { HOST: host } : {}), ...(port ? { PORT: String(port) } : {}), ...(dataDir ? { NOYAU_DATA_DIR: dataDir } : {}), PATH: [...new Set(pathEnv)].join(":") };
   const log = path.join(home, "Library/Logs/noyau.log");
@@ -57,7 +58,16 @@ export async function install(options, { run = execFileAsync, home = os.homedir(
   await fs.mkdir(path.join(home, "Library/Logs"), { recursive: true });
   await fs.writeFile(file, render({ ...options, home }));
   await run("launchctl", ["bootout", `${domain()}/${LABEL}`]).catch(() => {});
-  await run("launchctl", ["bootstrap", domain(), file]);
+  // bootout returns before the old job is gone: bootstrap then fails with "5: Input/output error" for a moment.
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await run("launchctl", ["bootstrap", domain(), file]);
+      break;
+    } catch (error) {
+      if (attempt >= 20) throw error;
+      await new Promise((resolve) => { setTimeout(resolve, 500); });
+    }
+  }
   return { kind, file };
 }
 
