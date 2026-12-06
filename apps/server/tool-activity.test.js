@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { ToolLog, parseToolLine, codexExecTools, patchDiffs, lineDiff, redactSecrets, readToolLog, toolsForWindow, callDetail, describeTool } from "./tool-activity.js";
+import { ToolLog, parseToolLine, codexExecTools, patchDiffs, lineDiff, redactSecrets, readToolLog, toolsForWindow, callDetail, describeTool, latestPlanSteps, parsePanePlanSteps } from "./tool-activity.js";
 
 const feed = (lines, assistant) => { const log = new ToolLog(); for (const line of lines) for (const event of parseToolLine(JSON.stringify(line), assistant)) log.add(event); return log.list(); };
 
@@ -105,4 +105,35 @@ test("tool log bounds oversized inputs and streams incremental reads across over
   assert.deepEqual(calls.map((call) => call.id), ["k1"]);
   assert.ok(calls[0].input.length <= 6_001);
   assert.ok(calls[0].command.length <= 6_001);
+});
+
+test("parsePanePlanSteps extracts live terminal step checklists and latestPlanSteps preserves active incomplete plans", () => {
+  const pane = [
+    "• Ran command",
+    "  1/4 steps · Running command... 5s",
+    "  └ ✓ Inspect branches, CI, and Dependabot PRs",
+    "    ● Fix dependencies, clean Dependabot, create beta",
+    "    ○ Redesign OG images for getnoyau.com",
+    "    ○ Deploy getnoyau.com and verify",
+    "",
+    "> ",
+  ].join("\n");
+  const parsed = parsePanePlanSteps(pane);
+  assert.equal(parsed?.done, 1);
+  assert.equal(parsed?.total, 4);
+  assert.deepEqual(parsed?.steps.map((s) => s.status), ["done", "in_progress", "pending", "pending"]);
+
+  const calls = feed([
+    {
+      type: "PLANNER_RESPONSE",
+      step_index: 10,
+      created_at: "2026-12-06T16:00:00Z",
+      tool_calls: [{ name: "update_steps", args: { steps: JSON.stringify([{ title: "Step 1", status: "done" }, { title: "Step 2", status: "in_progress" }]) } }],
+    },
+  ], "antigravity");
+  const laterUser = [{ direction: "in", at: Date.parse("2026-12-06T16:02:00Z") }];
+  assert.equal(latestPlanSteps(calls, laterUser, { working: false }), null);
+  const active = latestPlanSteps(calls, laterUser, { working: true });
+  assert.equal(active?.done, 1);
+  assert.equal(active?.total, 2);
 });

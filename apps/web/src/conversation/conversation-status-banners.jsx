@@ -40,7 +40,6 @@ export const ConversationStatusBanners = React.memo(function ConversationStatusB
   engineSetup,
   onRefreshNow,
   panePrompt,
-  planSteps = null,
   secretRequest = null,
   onSecretSaved = null,
   onSecretDecline = null,
@@ -149,33 +148,6 @@ export const ConversationStatusBanners = React.memo(function ConversationStatusB
             <AppIcon name="stop" size={16} />
           </button>
         </div>
-      )}
-
-      {planSteps?.steps?.length > 0 && (
-        <details className="agent-chat-steps" open={planSteps.done < planSteps.total || session.agentStatus?.state === "working"}>
-          <summary className="agent-chat-steps-head">
-            <AppIcon name="list" size={14} />
-            <strong>{`${planSteps.done}/${planSteps.total} ${tr("conversation.steps")}`}</strong>
-            <span className="agent-chat-steps-bar" aria-hidden="true">
-              <i style={{ width: `${Math.round((planSteps.done / Math.max(1, planSteps.total)) * 100)}%` }} />
-            </span>
-            {planSteps.steps.find((step) => step.status === "in_progress") && (
-              <span className="agent-chat-steps-current">{planSteps.steps.find((step) => step.status === "in_progress").title}</span>
-            )}
-          </summary>
-          <ol className="agent-chat-steps-list">
-            {planSteps.steps.map((step, index) => (
-              <li key={`${index}-${step.title}`} className={`agent-chat-step is-${step.status}`}>
-                <span className="agent-chat-step-track" aria-hidden="true">
-                  <span className="agent-chat-step-dot">
-                    {step.status === "done" ? "✓" : step.status === "failed" ? "✕" : step.status === "skipped" ? "–" : step.status === "in_progress" ? "●" : ""}
-                  </span>
-                </span>
-                <span className="agent-chat-step-title">{step.title}</span>
-              </li>
-            ))}
-          </ol>
-        </details>
       )}
 
       {session.agentStatus?.state === "working" && activity && !toolRunning && displayLevel !== "zen" && (

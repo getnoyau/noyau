@@ -468,7 +468,7 @@ export function parsePlanSteps(name, input) {
 }
 
 // Return the latest active plan checklist for the current turn (or null if none).
-export function latestPlanSteps(calls, messages = []) {
+export function latestPlanSteps(calls, messages = [], { working = false } = {}) {
   if (!Array.isArray(calls) || !calls.length) return null;
   let lastUserAt = 0;
   for (let i = messages.length - 1; i >= 0; i -= 1) {
@@ -480,10 +480,52 @@ export function latestPlanSteps(calls, messages = []) {
   for (let i = calls.length - 1; i >= 0; i -= 1) {
     const call = calls[i];
     if (!call?.planSteps?.length) continue;
-    // Ignore stale checklists from earlier turns before the latest user prompt.
-    if (lastUserAt && call.at && call.at < lastUserAt - 5_000) return null;
     const done = call.planSteps.filter((step) => step.status === "done").length;
+    // Ignore stale checklists from earlier turns unless the agent is still actively working on an incomplete plan.
+    if (lastUserAt && call.at && call.at < lastUserAt - 5_000 && !(working && done < call.planSteps.length)) return null;
     return { steps: call.planSteps, done, total: call.planSteps.length, at: call.at || null };
   }
   return null;
+}
+
+// Parse a live terminal step checklist (e.g. Antigravity `1/4 steps ... └ ✓ ... ● ... ○ ...`) as a real-time fallback.
+export function parsePanePlanSteps(screen) {
+  if (!screen) return null;
+  const lines = String(screen)
+    .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "")
+    .replace(/[\x00-\x08\x0b-\x1f\x7f]/g, "")
+    .split("\n");
+  // Scan from the bottom for the most recent `N/M steps` header.
+  let headerIndex = -1;
+  for (let i = lines.length - 1; i >= Math.max(0, lines.length - 60); i -= 1) {
+    if (/\b\d+\s*\/\s*\d+\s+steps?\b/i.test(lines[i])) {
+      headerIndex = i;
+      break;
+    }
+  }
+  if (headerIndex < 0) return null;
+  const steps = [];
+  for (let i = headerIndex + 1; i < Math.min(lines.length, headerIndex + 24); i += 1) {
+    const raw = lines[i];
+    const trimmed = raw.trim();
+    if (!trimmed) break;
+    if (/^[>❯›]\s*/.test(trimmed) || /^esc to cancel/i.test(trimmed)) break;
+    const match = trimmed.match(/^(?:[└├│]\s*)?(✓|✔|☑|\[x\]|●|◉|▸|▶|⟳|○|◯|☐|\[\s\]|✕|✗|✘|–)\s+(.+)$/i);
+    if (!match) {
+      if (steps.length) break;
+      continue;
+    }
+    const glyph = match[1].toLowerCase();
+    const title = oneLine(match[2]);
+    if (!title) continue;
+    const status = ["✓", "✔", "☑", "[x]"].includes(glyph) ? "done"
+      : ["●", "◉", "▸", "▶", "⟳"].includes(glyph) ? "in_progress"
+      : ["✕", "✗", "✘"].includes(glyph) ? "failed"
+      : glyph === "–" ? "skipped"
+      : "pending";
+    steps.push({ title, status });
+  }
+  if (!steps.length) return null;
+  const done = steps.filter((step) => step.status === "done").length;
+  return { steps, done, total: steps.length, at: null };
 }

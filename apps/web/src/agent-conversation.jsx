@@ -1098,7 +1098,6 @@ export function AgentConversation({ session, connected, api, dictating = false, 
             engineSetup={feed.engineSetup}
             onRefreshNow={() => feed.refreshNow.current?.()}
             panePrompt={feed.panePrompt}
-            planSteps={feed.planSteps}
             secretRequest={activeSecretRequest}
             onSecretSaved={handleSecretSaved}
             onSecretDecline={(id) => setDismissedSecretId(id || "")}
@@ -1124,6 +1123,33 @@ export function AgentConversation({ session, connected, api, dictating = false, 
       </div>
 
       <div className="agent-chat-bottom">
+        {feed.planSteps?.steps?.length > 0 && (
+          <details className="agent-chat-steps" open={feed.planSteps.done < feed.planSteps.total || session.agentStatus?.state === "working"}>
+            <summary className="agent-chat-steps-head">
+              <AppIcon name="list" size={14} />
+              <strong>{`${feed.planSteps.done}/${feed.planSteps.total} ${tr("conversation.steps")}`}</strong>
+              <span className="agent-chat-steps-bar" aria-hidden="true">
+                <i style={{ width: `${Math.round((feed.planSteps.done / Math.max(1, feed.planSteps.total)) * 100)}%` }} />
+              </span>
+              {feed.planSteps.steps.find((step) => step.status === "in_progress") && (
+                <span className="agent-chat-steps-current">{feed.planSteps.steps.find((step) => step.status === "in_progress").title}</span>
+              )}
+              <span className="agent-chat-subagents-chevron" aria-hidden="true"><AppIcon name="chevron-down" size={14} /></span>
+            </summary>
+            <ol className="agent-chat-steps-list">
+              {feed.planSteps.steps.map((step, index) => (
+                <li key={`${index}-${step.title}`} className={`agent-chat-step is-${step.status}`}>
+                  <span className="agent-chat-step-track" aria-hidden="true">
+                    <span className="agent-chat-step-dot">
+                      {step.status === "done" ? "✓" : step.status === "failed" ? "✕" : step.status === "skipped" ? "–" : step.status === "in_progress" ? "●" : ""}
+                    </span>
+                  </span>
+                  <span className="agent-chat-step-title">{step.title}</span>
+                </li>
+              ))}
+            </ol>
+          </details>
+        )}
         {session.contextAdvice?.level === "saturated" && <div className="agent-chat-saturated" role="status"><i aria-hidden="true" /><span>{tr("agent.contextFullAgentHasNo")}</span><button type="button" disabled={freshBusy} onClick={startFresh}>{freshBusy ? tr("agent.restartingRelaunch") : tr("common.restartWithoutLosingAnything")}</button></div>}
         {shownSubagents.length > 0 && (
           <details className={`agent-chat-subagents${runningSubagents ? " running" : ""}`}>
