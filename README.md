@@ -73,8 +73,22 @@ Your browser then opens on the first-run screen. Docker Compose and every other 
 | Client | Status |
 |---|---|
 | Web app | Available, works on any desktop or phone browser and installs as an app |
-| Desktop app for Linux (AppImage x64), Windows and macOS (Apple Silicon and Intel) | Available on the [download page](https://getnoyau.com/download/) |
+| Desktop app for Linux (.deb, AppImage, x64 and arm64), Windows (x64, arm64, portable) and macOS (Apple Silicon and Intel) | Available on the [download page](https://getnoyau.com/download/) |
+| Android APK | Available on the [download page](https://getnoyau.com/download/) |
 | iOS and Android apps in the stores | Coming soon |
+
+## How Noyau compares
+
+| | Noyau | Claude Code + Remote Control | T3 Code | Cursor Cloud Agents |
+|---|---|---|---|---|
+| Where agents run | Your machine or server, persistent tmux sessions | Your machine | Your machine or a remote server | Vendor cloud VMs |
+| Engines | Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Copilot, Kiro, Grok Build, Pi, ACP agents | Claude models | Several coding engines | Vendor's curated models |
+| Phone access | Web app/PWA over LAN, Tailscale, WireGuard or your proxy | Claude app, via Anthropic | T3 Connect | iOS app, web |
+| Memory across engines | One persistent memory per agent, kept on engine switch | Inside Claude Code | History handoff between providers | Inside the vendor's agent |
+| Team | Roles, passkeys, OIDC SSO, audit log, Linux sandbox per member | Anthropic Team/Enterprise plans | Per-machine policy, guest links | Vendor team accounts |
+| License | AGPL-3.0, free | Proprietary | MIT | Proprietary, paid plans |
+
+Detailed, sourced comparisons: [Claude Code](https://getnoyau.com/compare/claude-code/) · [T3 Code](https://getnoyau.com/compare/t3-code/) · [Cursor Cloud Agents](https://getnoyau.com/compare/cursor-cloud-agents/) · [Open WebUI](https://getnoyau.com/compare/open-webui/) · [all comparisons](https://getnoyau.com/compare/).
 
 ## See Noyau in action
 

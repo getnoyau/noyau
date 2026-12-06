@@ -214,6 +214,7 @@ test("engine install: fixed commands, unknown ones refused, log and end", async 
   assert.match(spawned[0].path, /^\/home\/test\/\.local\/bin:/);
   child.stdout.emit("data", "added 1 package\n");
   child.emit("close", 0);
+  await new Promise((resolve) => setImmediate(resolve));
   const done = installer.status("codex");
   assert.equal(done.state, "done");
   assert.match(done.log, /added 1 package/);

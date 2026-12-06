@@ -14,7 +14,7 @@ async function serve(t, profileId, sharing) {
   app.use(sessionMigrateRoutes({
     assertSessionWritable: () => {},
     claudeAccounts: { connected: async () => true, assertCompatible: async () => {}, prepare: async () => {} },
-    memberSharesSubscription: (id) => sharing && id === "member",
+    canUseSubscription: (id, key) => id === "owner" || (sharing && id === "member" && key !== "claude:router"),
     claudeAccountsStore: { get: (id) => ({ acc: { id: "acc" }, router: { id: "router", router: true } })[id] },
     installedAssistants: { claude: true, codex: true },
     logoUrl: () => "",

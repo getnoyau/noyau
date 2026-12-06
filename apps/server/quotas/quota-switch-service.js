@@ -34,7 +34,7 @@ export function createQuotaSwitchService({
   engineProviders,
   inputGate,
   installedAssistants,
-  memberSharesSubscription = null,
+  canUseSubscription = (profileId) => profileId === primaryProfileId,
   migrations,
   primaryProfileId,
   projects,
@@ -52,18 +52,22 @@ export function createQuotaSwitchService({
     return quota?.source === "live" ? quota : null;
   };
 
-  async function codexAccountCandidates() {
+  const ownerOf = (metadata) => metadata?.profileId || primaryProfileId;
+
+  // The machine's Codex sign-in and the settings accounts the agent's owner may run on.
+  async function codexAccountCandidates(metadata = null) {
+    const profileId = ownerOf(metadata);
     const quota = liveCodexQuota();
     return [
       { id: "primary", name: null, connected: Boolean(quota), enabled: subscriptions.enabled("codex"), quota },
       ...await codexAccountRoutes.snapshot(),
-    ];
+    ].filter((account) => canUseSubscription(profileId, `codex:${account.id}`));
   }
 
-  function claudeEngineAccount() {
+  function claudeEngineAccount(profileId) {
     const eligible = claudeAccountQuotas
       .snapshot()
-      .filter((account) => account.id !== "primary" && !account.router && account.enabled !== false && claudeQuotaTrusted(account));
+      .filter((account) => account.id !== "primary" && canUseSubscription(profileId, `claude:${account.id}`) && !account.router && account.enabled !== false && claudeQuotaTrusted(account));
     return selectClaudeAccount(eligible, { currentId: null });
   }
 
@@ -86,29 +90,31 @@ export function createQuotaSwitchService({
       quotas: { codex: liveCodexQuota(), antigravity: providerState.get("antigravity") },
     });
     if (target) return { target };
-    // Falling back to Claude: pick an enabled settings account with a live quota (primary profile only).
-    if (session.assistant !== "claude" && (metadata.profileId || primaryProfileId) === primaryProfileId && engineAllowedFor(metadata, "claude")) {
-      const account = claudeEngineAccount();
+    // Falling back to Claude: an enabled settings account with a live quota that the owner may use.
+    if (session.assistant !== "claude" && engineAllowedFor(metadata, "claude")) {
+      const account = claudeEngineAccount(ownerOf(metadata));
       if (account) return { target: "claude", claudeAccountId: account.id };
     }
     return null;
   }
 
   async function sameEngineReady(session, metadata) {
-    if (metadata.profileId !== primaryProfileId || subscriptions.mode(primaryProfileId) === "off") return false;
+    const profileId = ownerOf(metadata);
+    if (subscriptions.mode(profileId) === "off") return false;
     if (session.assistant === "claude") {
-      return Boolean(selectClaudeFallback(claudeAccountQuotas.snapshot(), { currentId: metadata.claudeAccountId || "primary" }));
+      const usable = claudeAccountQuotas.snapshot().filter((account) => canUseSubscription(profileId, `claude:${account.id}`));
+      return Boolean(selectClaudeFallback(usable, { currentId: metadata.claudeAccountId || "primary" }));
     }
     if (session.assistant === "codex") {
-      return Boolean(pickAccount(await codexAccountCandidates(), { currentId: metadata.codexAccountId }));
+      return Boolean(pickAccount(await codexAccountCandidates(metadata), { currentId: metadata.codexAccountId }));
     }
     return false;
   }
 
-  // Other engines: the owner's own accounts; the machine's sign-in counts for the primary profile only.
+  // Other engines: the owner's own and shared accounts; the machine's sign-in when its owner shares it.
   async function engineAccountCandidates(metadata) {
     const own = await engineAccountRoutes.candidates(metadata);
-    if ((metadata.profileId || primaryProfileId) !== primaryProfileId || metadata.assistant !== "antigravity") return own;
+    if (metadata.assistant !== "antigravity" || !canUseSubscription(ownerOf(metadata), "antigravity")) return own;
     const quota = providerState.get("antigravity");
     return [
       { id: "primary", name: null, connected: Boolean(quota), enabled: subscriptions.enabled("antigravity"), quota },
@@ -174,7 +180,7 @@ export function createQuotaSwitchService({
 
   const codexAutoSwitch = new CodexAutoSwitch({
     ...quotaSwitchCommon,
-    accounts: codexAccountCandidates,
+    accounts: (metadata) => codexAccountCandidates(metadata),
     switchAccount: async ({ id, metadata, target }) => {
       const previous = metadata.codexAccountId || null;
       const next = target.id === "primary" ? null : target.id;
@@ -277,22 +283,16 @@ export function createQuotaSwitchService({
     return plan ? { ...quota, plan } : quota;
   }
 
-  // A member on the owner's shared subscription runs on these accounts: they see their quotas, not the API routers.
-  const sharesOwnerSubscription = (profileId) => Boolean(memberSharesSubscription?.(profileId));
-  const memberClaudeAccounts = () => claudeAccountQuotas.view().filter((account) => !account.router);
-
+  // Each person sees the quotas of the subscriptions they own or that were shared with them, nothing else.
   function hostQuotas(profileId, codexState) {
-    // A member on their own accounts or an API key must not see the owner's subscriptions or their quotas.
-    if (profileId !== primaryProfileId && !sharesOwnerSubscription(profileId)) {
-      return { codex: null, claude: null, claudeAccounts: [], codexAccounts: [], engineAccounts: engineAccountRoutes.knownQuotas?.(profileId) || [], antigravity: null };
-    }
+    const usable = (key) => canUseSubscription(profileId, key);
     return {
-      codex: codexQuotaView(codexState),
-      claude: refreshExpiredQuota(providerState.get("claude")) || null,
-      claudeAccounts: profileId === primaryProfileId ? claudeAccountQuotas.view() : memberClaudeAccounts(),
-      codexAccounts: codexAccountRoutes.knownQuotas?.() || [],
+      codex: usable("codex:primary") ? codexQuotaView(codexState) : null,
+      claude: usable("claude:primary") ? refreshExpiredQuota(providerState.get("claude")) || null : null,
+      claudeAccounts: claudeAccountQuotas.view().filter((account) => usable(`claude:${account.id}`)),
+      codexAccounts: (codexAccountRoutes.knownQuotas?.() || []).filter((account) => usable(`codex:${account.id}`)),
       engineAccounts: engineAccountRoutes.knownQuotas?.(profileId) || [],
-      antigravity: withHostManualPlan("antigravity", refreshExpiredQuota(providerState.get("antigravity")) || null),
+      antigravity: usable("antigravity") ? withHostManualPlan("antigravity", refreshExpiredQuota(providerState.get("antigravity")) || null) : null,
     };
   }
 
@@ -313,11 +313,13 @@ export function createQuotaSwitchService({
     const items = [];
     const disabledEngines = adminDisabledEngines();
     const offered = (id) => installedAssistants[id] !== false && !disabledEngines.includes(id);
-    if (profileId === primaryProfileId) {
+    const primary = profileId === primaryProfileId;
+    const owns = (account) => (account.profileId || primaryProfileId) === profileId;
+    {
       const claudePlans = new Map(claudeAccountQuotas.snapshot().map((entry) => [entry.id, entry.connected ? entry.plan || null : null]));
       if (offered("claude")) {
         const views = new Map(claudeAccountQuotas.view().map((entry) => [entry.id, entry]));
-        for (const account of claudeAccounts.list()) {
+        for (const account of claudeAccounts.list().filter(owns)) {
           const view = views.get(account.id);
           // Settings shows why an account cannot serve and how to sign it back in.
           const status = account.router || !view ? null : view.duplicateOf ? "duplicate" : view.tokenExpired ? "tokenExpired" : view.connected ? null : "disconnected";
@@ -333,7 +335,7 @@ export function createQuotaSwitchService({
           });
         }
       }
-      if (offered("codex")) {
+      if (offered("codex") && primary) {
         items.push({
           key: subscriptionKey("codex"),
           engine: "codex",
@@ -342,7 +344,9 @@ export function createQuotaSwitchService({
           plan: providerState.get("codex")?.plan || null,
           enabled: subscriptions.enabled("codex"),
         });
-        for (const account of codexAccounts.list()) {
+      }
+      if (offered("codex")) {
+        for (const account of codexAccounts.list().filter(owns)) {
           items.push({
             key: subscriptionKey("codex", account.id),
             engine: "codex",
@@ -354,7 +358,7 @@ export function createQuotaSwitchService({
         }
       }
       // Engines signed in on the machine itself (Gemini CLI...): only a hand-picked plan can show their badge.
-      for (const engine of engineProviders.list()) {
+      for (const engine of primary ? engineProviders.list() : []) {
         if (!engine || BUILTIN_QUOTA_ENGINES.has(engine.id) || !offered(engine.id) || engine.auth?.state !== "connected") continue;
         items.push({
           key: subscriptionKey(engine.id),
@@ -365,7 +369,7 @@ export function createQuotaSwitchService({
           enabled: subscriptions.enabled(engine.id),
         });
       }
-      if (offered("antigravity")) {
+      if (offered("antigravity") && primary) {
         items.push({
           key: subscriptionKey("antigravity"),
           engine: "antigravity",

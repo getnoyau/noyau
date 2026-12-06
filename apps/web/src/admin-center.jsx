@@ -14,6 +14,7 @@ import OllamaPanel from "./admin-ollama.jsx";
 import { AvatarFace } from "./user-avatar.jsx";
 import { AppIcon } from "./app-icon.jsx";
 import { auditPhrase, formatBytes, inviteLink, shareKindLabel, userStatus } from "./admin-format.js";
+import { SubscriptionSharesGiven, SubscriptionSharesReceived, useSubscriptionShares } from "./subscription-shares.jsx";
 
 // Centre de contrôle admin : comptes, invitations, partages et journal. L'admin gouverne les accès, il ne lit pas le contenu.
 const ago = (value) => (value ? compactRelativeTime(value, Date.now(), LOCALE, { now: tr("common.justNow"), minute: tr("common.min"), hour: tr("common.h"), day: tr("common.d") }) : "");
@@ -349,6 +350,7 @@ export function SharesPanel({ shares, shareableAgents = [], settings = null, use
   const [access, setAccess] = useState("read");
   const nameOf = (id) => (id === "*" ? tr("common.everyone") : users.find((user) => user.id === id)?.name || id);
   const members = users.filter((user) => !user.primary && !user.disabled && !user.pending);
+  const subscriptions = useSubscriptionShares(api);
 
   const revoke = async (share, userId) => {
     const key = `${share.key}|${userId}`;
@@ -374,15 +376,6 @@ export function SharesPanel({ shares, shareableAgents = [], settings = null, use
     } catch (failure) { setError(failure.message); } finally { setBusyKey(""); }
   };
 
-  const toggleMemberSubscription = async (memberId, enabled) => {
-    setBusyKey(`sub:${memberId}`); setError("");
-    try {
-      const nextOverrides = { ...(settings?.memberAccessOverrides || {}), [memberId]: enabled ? "subscription" : "own" };
-      await api("/api/admin/settings", { method: "PUT", body: JSON.stringify({ memberAccessOverrides: nextOverrides }) });
-      await onChanged();
-    } catch (failure) { setError(failure.message); } finally { setBusyKey(""); }
-  };
-
   const matchesFilter = (share) => {
     if (filter === "all") return true;
     if (filter === "projects") return share.kind === "project";
@@ -391,7 +384,7 @@ export function SharesPanel({ shares, shareableAgents = [], settings = null, use
     return false;
   };
   const visibleShares = shares.filter(matchesFilter);
-  const showSubscriptions = Boolean(settings && members.length > 0 && (filter === "all" || filter === "subscriptions"));
+  const showSubscriptions = Boolean(subscriptions.data?.people?.length && (filter === "all" || filter === "subscriptions"));
 
   return <section className="panel nyadm-card">
     <header className="nyadm-head">
@@ -453,20 +446,11 @@ export function SharesPanel({ shares, shareableAgents = [], settings = null, use
       })}
     </div>)}
     {showSubscriptions && <div className="nyadm-sub-shares">
-      <div className="nyadm-sub-shares-head"><strong>{tr("admin.sharedSubscriptions")}</strong><small>{tr("admin.toggleSubscriptionAccessPerMember")}</small></div>
-      <div className="nyadm-list">
-        {members.map((member) => {
-          const mode = settings.memberAccessOverrides?.[member.id] || settings.memberAccess || "subscription";
-          const enabled = mode === "subscription";
-          return <article key={member.id} className={`nyadm-share${enabled ? "" : " is-paused"}`}>
-            <div className="nyadm-share-main">
-              <strong>{member.name}</strong>
-              <small>{enabled ? tr("admin.usesSharedSubscriptions") : tr("admin.ownAccountsOnly")}</small>
-            </div>
-            <button type="button" role="switch" aria-checked={enabled} aria-label={member.name} className={`ny-switch${enabled ? " is-on" : ""}`} disabled={busyKey === `sub:${member.id}`} onClick={() => toggleMemberSubscription(member.id, !enabled)} />
-          </article>;
-        })}
-      </div>
+      <div className="nyadm-sub-shares-head"><strong>{tr("admin.sharedSubscriptions")}</strong><small>{tr("subshare.intro")}</small></div>
+      <span className="nyss-section">{tr("subshare.iShare")}</span>
+      <SubscriptionSharesGiven api={api} data={subscriptions.data} onChanged={async () => { await subscriptions.load(); await onChanged(); }}/>
+      <span className="nyss-section">{tr("subshare.sharedWithMe")}</span>
+      <SubscriptionSharesReceived data={subscriptions.data}/>
     </div>}
   </section>;
 }

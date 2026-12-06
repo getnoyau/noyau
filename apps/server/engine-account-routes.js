@@ -14,7 +14,7 @@ const shellQuote = (value) => `'${String(value).replace(/'/g, "'\\''")}'`;
  * detectPlan(engine, dir) -> plan badge or null, read-only and silent on failure;
  * labels(engine) -> display name; loginArgs(engine) -> arguments of the CLI's sign-in; sessionOwned(profileId, id); relaunchAgent(id); agentWorking(id).
  */
-export function registerEngineAccountRoutes(app, { accounts, logins, store, tmux, primaryProfileId, binary, labels = (engine) => engine, loginArgs = (engine) => ACCOUNT_SPECS[engine].login || [], readQuota = null, detectPlan = null, sessionOwned, relaunchAgent, agentWorking = async () => false, onChanged = () => {}, now = Date.now }) {
+export function registerEngineAccountRoutes(app, { accounts, logins, store, tmux, primaryProfileId, canUse = (profileId, _key, account) => (account?.profileId || primaryProfileId) === profileId, binary, labels = (engine) => engine, loginArgs = (engine) => ACCOUNT_SPECS[engine].login || [], readQuota = null, detectPlan = null, sessionOwned, relaunchAgent, agentWorking = async () => false, onChanged = () => {}, now = Date.now }) {
   const statuses = new Map();
   const quotas = new Map();
   const plans = new Map();
@@ -152,7 +152,9 @@ export function registerEngineAccountRoutes(app, { accounts, logins, store, tmux
     if (!metadata || !supportsAccounts(metadata.assistant) || !sessionOwned(request.profile.id, request.params.id)) throw fail(404, "Agent not found.");
     return metadata;
   };
-  const ownerAccounts = (metadata) => accounts.list({ profileId: metadata.profileId || primaryProfileId, engine: metadata.assistant, primaryProfileId });
+  // Accounts a profile may run on: its own and those shared with it.
+  const usableAccounts = (profileId, engine = null) => accounts.list({ engine, primaryProfileId }).filter((account) => canUse(profileId, `${account.engine}:${account.id}`, account));
+  const ownerAccounts = (metadata) => usableAccounts(metadata.profileId || primaryProfileId, metadata.assistant);
 
   app.get("/api/sessions/:id/engine-account", guard(async (request, response) => {
     const metadata = agentOf(request);
@@ -187,9 +189,9 @@ export function registerEngineAccountRoutes(app, { accounts, logins, store, tmux
         return { id: account.id, name: account.name, enabled: account.enabled, connected: isConnected, quota: quota?.windows?.length ? { windows: quota.windows, updatedAt: new Date(quota.at).toISOString() } : null };
       }));
     },
-    // Last readings of a profile's enabled, signed-in accounts, without waiting: kicks a background reading when stale.
+    // Last readings of a profile's usable, enabled, signed-in accounts, without waiting: kicks a background reading when stale.
     knownQuotas(profileId) {
-      return accounts.list({ profileId, primaryProfileId }).filter((account) => account.enabled !== false).flatMap((account) => {
+      return usableAccounts(profileId).filter((account) => account.enabled !== false).flatMap((account) => {
         const state = statuses.get(account.id);
         if (!state || now() - state.at >= STATUS_MS) void connected(account.id).then((value) => { if (value) refresh(account); });
         else if (state.value) refresh(account);

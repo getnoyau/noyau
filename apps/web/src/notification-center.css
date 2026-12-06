@@ -141,6 +141,10 @@
 .nyc-sheet .nyc-remind-fields { grid-template-columns: 1fr; }
 .nyc-sheet .nyc-remind-fields input, .nyc-sheet .nyc-remind-fields select, .nyc-sheet .nyc-btn { height: var(--ny-touch-target); }
 .nyc-sheet .nyc-remind-foot .nyc-btn { flex: 1; }
-.nyc-sheet .nyc-item-main { padding: var(--ny-space-3) var(--ny-space-2) var(--ny-space-3) 18px; }
+/* Phone sheet: rows keep clear of the rounded edge, the unread dot sits in its own gutter. */
+.nyc-sheet .nyc-head { padding-left: var(--ny-space-4); }
+.nyc-sheet .nyc-list { padding: var(--ny-space-1) var(--ny-space-2); }
+.nyc-sheet .nyc-item-main { padding: var(--ny-space-3) var(--ny-space-2) var(--ny-space-3) 22px; }
+.nyc-sheet .nyc-item-unread::before { left: 9px; }
 .nyc-sheet .nyc-icon { width: 36px; height: 36px; }
 .nyc-swipe { border-radius: var(--ny-radius-md); }

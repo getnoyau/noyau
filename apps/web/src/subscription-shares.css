@@ -1,0 +1,37 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.nyss-section { display: block; margin: var(--ny-space-3) 0 var(--ny-space-2); color: var(--ny-text-muted); font-size: var(--ny-text-xs); font-weight: var(--ny-weight-medium); letter-spacing: .04em; text-transform: uppercase; }
+.nyss-card { border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface-raised); overflow: hidden; }
+.nyss-person + .nyss-person { border-top: 1px solid var(--ny-border); }
+.nyss-row { display: flex; align-items: center; gap: var(--ny-space-3); min-height: 56px; padding: var(--ny-space-3) var(--ny-space-4); }
+.nyss-avatar { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 999px; background: var(--ny-surface-hover); color: var(--ny-text-muted); font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); }
+.nyss-text { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.nyss-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--ny-weight-medium); font-size: var(--ny-text-sm); }
+.nyss-text small { color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.nyss-chips { display: flex; flex-wrap: wrap; gap: var(--ny-space-1); }
+.nyss-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 22px; padding: 0 8px; border: 1px solid var(--ny-border); border-radius: 999px; background: var(--ny-surface); color: var(--ny-text); font-size: var(--ny-text-xs); white-space: nowrap; }
+.nyss-row .nyss-button { width: auto; flex: none; min-height: 30px; margin: 0; padding: 0 var(--ny-space-4); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text); font: inherit; font-size: var(--ny-text-sm); white-space: nowrap; cursor: pointer; }
+.nyss-row .nyss-button:hover { background: var(--ny-surface-hover); }
+.nyss-editor { display: grid; gap: var(--ny-space-3); padding: 0 var(--ny-space-4) var(--ny-space-4) calc(var(--ny-space-4) + 32px + var(--ny-space-3)); }
+.nyss-modes { display: inline-flex; width: fit-content; max-width: 100%; padding: 3px; gap: 3px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-surface); }
+.nyss-modes .nyss-mode { width: auto; min-height: 30px; margin: 0; padding: 0 var(--ny-space-3); border: 0; border-radius: calc(var(--ny-radius-md) - 2px); background: transparent; color: var(--ny-text-muted); font: inherit; font-size: var(--ny-text-sm); white-space: nowrap; cursor: pointer; }
+.nyss-modes .nyss-mode.on { background: var(--ny-surface-hover); color: var(--ny-text); font-weight: var(--ny-weight-medium); }
+.nyss-picks { display: grid; gap: var(--ny-space-1); }
+.nyss-pick { display: flex; align-items: center; gap: var(--ny-space-2); min-height: 36px; padding: 0 var(--ny-space-2); border-radius: var(--ny-radius-md); font-size: var(--ny-text-sm); cursor: pointer; }
+.nyss-pick:hover { background: var(--ny-surface-hover); }
+.nyss-pick input { width: 16px; height: 16px; margin: 0; accent-color: var(--ny-accent, #b8ff5e); }
+.nyss-hint { color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.nyss-error { color: var(--ny-state-error); font-size: var(--ny-text-xs); }
+.nyss-actions { display: flex; justify-content: flex-end; }
+.nyss-actions .primary { min-height: 32px; padding: 0 var(--ny-space-4); border: 1px solid var(--ny-accent, #b8ff5e); border-radius: var(--ny-radius-md); background: var(--ny-accent, #b8ff5e); color: var(--ny-accent-ink, #0b0d0a); font: inherit; font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); cursor: pointer; }
+.nyss-actions .primary:disabled { opacity: .45; cursor: not-allowed; }
+.nyss-empty { margin: 0; padding: var(--ny-space-3) var(--ny-space-1); color: var(--ny-text-muted); font-size: var(--ny-text-sm); }
+.nyss-settings p { margin-bottom: 0; }
+@media (max-width: 640px) {
+  .nyss-row { padding: var(--ny-space-3); }
+  .nyss-editor { padding: 0 var(--ny-space-3) var(--ny-space-3); }
+  .nyss-modes { width: 100%; }
+  .nyss-modes .nyss-mode { width: auto; flex: 1; min-height: 40px; }
+  .nyss-pick { min-height: 44px; }
+  .nyss-row .nyss-button { width: auto; min-height: 40px; }
+  .nyss-actions .primary { width: 100%; min-height: 40px; }
+}

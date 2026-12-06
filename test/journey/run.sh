@@ -49,9 +49,34 @@ export JOURNEY_URL="https://127.0.0.1:$PORT" JOURNEY_OUT="$OUT"
 JOURNEY_SETUP_CODE="$(docker exec "$NAME" su -l alice -c 'cat ~/.noyau/data/setup-code 2>/dev/null')" \
   npx playwright test --config "$HERE/playwright.config.mjs" ${JOURNEY_GREP:+-g "$JOURNEY_GREP"}
 
+# Launches the desktop app as alice on a virtual display and drives it through DevTools: connect page, then local Noyau.
+desktop_run() {
+  local bin="$1" label="$2"
+  docker cp "$HERE/desktop-cdp.mjs" "$NAME:/tmp/desktop-cdp.mjs"
+  docker exec "$NAME" bash -c 'pkill -f [r]emote-debugging-port=9333 || true; mkdir -p /tmp/desktop-shots && chmod 777 /tmp/desktop-shots'
+  docker exec -d "$NAME" su -l alice -c "xvfb-run -a -s '-screen 0 1280x800x24' $bin --no-sandbox --remote-debugging-port=9333 > /tmp/desktop-$label.log 2>&1"
+  set +e
+  docker exec "$NAME" su -l alice -c 'NODE=$(ls -d ~/.nvm/versions/node/*/bin 2>/dev/null | tail -1)/node; [ -x "$NODE" ] || NODE=node; "$NODE" /tmp/desktop-cdp.mjs /tmp/desktop-shots'
+  local code=$?
+  set -e
+  mkdir -p "$OUT/$label"
+  docker cp "$NAME:/tmp/desktop-shots/." "$OUT/$label/" >/dev/null 2>&1 || true
+  docker exec "$NAME" bash -c "pkill -f [r]emote-debugging-port=9333; tail -15 /tmp/desktop-$label.log" || true
+  [ "$code" = 0 ] || { echo "JOURNEY_FAIL desktop $label"; exit 1; }
+}
+
 if [ -n "${JOURNEY_DEB:-}" ]; then
   echo "=== 3. Desktop app (.deb) on the same machine"
   docker cp "$JOURNEY_DEB" "$NAME:/tmp/noyau.deb"
-  docker exec "$NAME" bash -c 'apt-get update -qq >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq /tmp/noyau.deb >/dev/null && dpkg -s noyau | grep -E "^(Package|Version|Status)"; ls /usr/share/applications | grep -i noyau'
+  docker exec "$NAME" bash -c 'apt-get update -qq >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq /tmp/noyau.deb >/dev/null && dpkg -s noyau-desktop | grep -E "^(Package|Version|Status|Depends)"; ls /usr/share/applications | grep -i noyau; ls /usr/share/icons/hicolor/*/apps | grep -ci noyau'
+  desktop_run "/opt/Noyau/noyau-desktop" deb
+fi
+
+if [ -n "${JOURNEY_APPIMAGE:-}" ]; then
+  echo "=== 4. Desktop app (AppImage) on the same machine"
+  docker cp "$JOURNEY_APPIMAGE" "$NAME:/home/alice/Noyau.AppImage"
+  docker exec "$NAME" bash -c 'chown alice: /home/alice/Noyau.AppImage && chmod +x /home/alice/Noyau.AppImage'
+  # No FUSE in a container: the AppImage runs from its extracted copy, the same code path users get without libfuse2.
+  desktop_run "/home/alice/Noyau.AppImage --appimage-extract-and-run" appimage
 fi
 echo "JOURNEY_OK"

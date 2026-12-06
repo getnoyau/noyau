@@ -170,10 +170,30 @@ packages_for() {
 }
 
 # Homebrew only when something must be installed: git, tmux and Node may come from MacPorts, Nix or official builds.
+load_brew() {
+  local prefix
+  for prefix in /opt/homebrew /usr/local; do [ -x "$prefix/bin/brew" ] && eval "$("$prefix/bin/brew" shellenv)" && return 0; done
+  return 1
+}
 require_brew() {
   has brew && return 0
-  if [ "$DRY_RUN" = 1 ]; then warn "Homebrew absent (https://brew.sh) : requis pour installer $*."
-  else die "Homebrew est requis pour installer $* : https://brew.sh, puis relance ce script (ou installe-les autrement). Rien n'a été installé."; fi
+  # Installed but missing from this shell's PATH (fresh Terminal profile): use it as is.
+  load_brew && return 0
+  if [ "$DRY_RUN" = 1 ]; then warn "Homebrew absent (https://brew.sh) : il serait proposé pour installer $*."; return 0; fi
+  # A plain Mac has no Homebrew: offer its official installer (it asks for the session password) instead of stopping.
+  if [ -r /dev/tty ] && [ -w /dev/tty ]; then
+    local answer
+    printf 'Homebrew (https://brew.sh) est nécessaire pour installer %s. L’installer maintenant ? Ton mot de passe de session sera demandé. [O/n] ' "$*" > /dev/tty
+    read -r answer < /dev/tty || answer=n
+    case "$answer" in
+      ""|o|O|oui|y|Y|yes)
+        /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" < /dev/tty \
+          || die "l'installation de Homebrew a échoué. Installe-le depuis https://brew.sh puis relance la même commande."
+        load_brew || die "Homebrew installé mais introuvable : ouvre un nouveau Terminal puis relance la même commande."
+        return 0 ;;
+    esac
+  fi
+  die "Homebrew est requis pour installer $* : https://brew.sh, puis relance ce script (ou installe-les autrement). Rien n'a été installé."
 }
 if [ "$OS" = Darwin ] && ! xcode-select -p >/dev/null 2>&1; then
   warn "outils en ligne de commande Xcode absents : « xcode-select --install » si la compilation échoue."
@@ -215,8 +235,7 @@ if has node && node_ok; then
   say "Node $(node -v) présent"
 else
   say "Installation de Node $NODE_MIN_VERSION+$(has node && echo " (Node $(node -v) trop ancien)")"
-  if [ "$OS" = Darwin ]; then
-    require_brew node
+  if [ "$OS" = Darwin ] && { has brew || load_brew; }; then
     if brew list node >/dev/null 2>&1; then run brew upgrade node; else run brew install node; fi
   else
     # nvm : sans droits administrateur et indépendant de l'âge des paquets de la distribution.

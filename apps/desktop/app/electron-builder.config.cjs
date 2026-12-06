@@ -49,8 +49,10 @@ module.exports = {
     extendInfo: { NSMicrophoneUsageDescription: "Dictée vocale dans Noyau." },
   },
   dmg: { artifactName: "Noyau-${version}-mac-${arch}.${ext}" },
-  linux: { target: ["AppImage", "deb", "tar.gz"].map((target) => ({ target, arch: linuxArch })), icon: "build/icon.png", category: "Development", maintainer: "Noyau <contact@getnoyau.com>", synopsis: "Workspace for AI coding agents" },
-  deb: { artifactName: "Noyau-${version}-${arch}.${ext}" },
+  linux: { target: ["AppImage", "deb", "tar.gz"].map((target) => ({ target, arch: linuxArch })), icon: "build/icons", category: "Development", maintainer: "Noyau <contact@getnoyau.com>", synopsis: "Workspace for AI coding agents" },
+  // electron-builder's defaults plus ALSA and libgbm1, which Electron loads at startup (absent on minimal desktops).
+  // libasound2t64 first: on Ubuntu 24.04 the bare virtual name resolves to liboss4-salsa-asound2, which lacks symbols Electron needs.
+  deb: { artifactName: "Noyau-${version}-${arch}.${ext}", depends: ["libgtk-3-0", "libnotify4", "libnss3", "libxss1", "libxtst6", "xdg-utils", "libatspi2.0-0", "libuuid1", "libsecret-1-0", "libasound2t64 | libasound2", "libgbm1"] },
   // Writes latest*.yml update feeds next to the packages; --publish never keeps uploads in the workflow.
   publish: [{ provider: "github", owner: "getnoyau", repo: "noyau", releaseType: "release" }],
   afterPack: path.join(__dirname, "scripts", "after-pack.cjs"),

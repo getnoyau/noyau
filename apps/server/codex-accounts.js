@@ -40,7 +40,7 @@ export class CodexAccounts {
   }
 
   list() {
-    return Object.entries(this.store.all() || {}).filter(([id, entry]) => ID.test(id) && typeof entry?.name === "string").map(([id, entry]) => ({ id, name: entry.name, enabled: this.isEnabled?.(id) !== false }));
+    return Object.entries(this.store.all() || {}).filter(([id, entry]) => ID.test(id) && typeof entry?.name === "string").map(([id, entry]) => ({ id, name: entry.name, profileId: entry.profileId || null, enabled: this.isEnabled?.(id) !== false }));
   }
 
   validName(name) {
@@ -49,14 +49,15 @@ export class CodexAccounts {
     return value;
   }
 
-  async add(name) {
+  // profileId: the person who added it and decides whom to share it with (none = the primary profile).
+  async add(name, profileId = null) {
     name = this.validName(name);
     const id = `codex-${crypto.randomBytes(12).toString("hex")}`;
     await fs.mkdir(this.root, { recursive: true, mode: 0o700 });
     await fs.mkdir(this.directory(id), { mode: 0o700 });
-    try { await this.store.set(id, { name, createdAt: new Date().toISOString() }); await this.prepare(id); }
+    try { await this.store.set(id, { name, ...(profileId ? { profileId } : {}), createdAt: new Date().toISOString() }); await this.prepare(id); }
     catch (error) { await this.store.remove(id).catch(() => {}); await fs.rm(this.directory(id), { recursive: true, force: true }).catch(() => {}); throw error; }
-    return { id, name };
+    return { id, name, profileId };
   }
 
   async rename(id, name) {

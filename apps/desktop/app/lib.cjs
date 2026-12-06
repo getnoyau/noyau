@@ -100,8 +100,13 @@ function cleanSettings(raw) {
   };
 }
 
+// Notepad and Windows PowerShell 5 save UTF-8 with a BOM, which JSON.parse rejects.
+function parseSettings(text) {
+  return cleanSettings(JSON.parse(String(text).replace(/^\uFEFF/, "")));
+}
+
 function rememberServer(settings, server) {
   return { ...settings, server, recent: [server, ...settings.recent.filter((item) => item !== server)].slice(0, 6) };
 }
 
-module.exports = { isConnectPage, DEFAULT_PORT, normalizeServer, isLocalHost, sameOrigin, certificateDecision, parseDeepLink, candidates, probe, discover, cleanSettings, rememberServer };
+module.exports = { isConnectPage, DEFAULT_PORT, normalizeServer, isLocalHost, sameOrigin, certificateDecision, parseDeepLink, candidates, probe, discover, cleanSettings, parseSettings, rememberServer };

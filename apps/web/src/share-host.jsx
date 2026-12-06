@@ -17,12 +17,11 @@ function stripShareParam() {
 // Mounted only once signed in and online: shares wait on the device across login and offline time.
 export function ShareHost({ sessions, projects, recent, api, draftStore, renderAgentIcon, onOpenAgent }) {
   const [shares, setShares] = useState([]);
-  const [later, setLater] = useState(() => new Set());
   const refresh = useCallback(() => { listShares().then(setShares).catch(() => {}); }, []);
 
   useEffect(() => { stripShareParam(); refresh(); return watchShares(refresh); }, [refresh]);
 
-  const share = shares.find((item) => !later.has(item.id));
+  const share = shares[0];
   if (!share) return null;
 
   const drop = async (item) => { await discardShare(item); setShares((old) => old.filter((entry) => entry.id !== item.id)); };
@@ -35,5 +34,5 @@ export function ShareHost({ sessions, projects, recent, api, draftStore, renderA
   };
 
   return <ShareSheet share={share} sessions={sessions} projects={projects} recent={recent} api={api} readFile={readShareFile} renderAgentIcon={renderAgentIcon}
-    onSent={onSent} onCancel={() => drop(share)} onLater={() => setLater((old) => new Set([...old, share.id]))} />;
+    onSent={onSent} onCancel={() => drop(share)} onLater={() => drop(share)} />;
 }

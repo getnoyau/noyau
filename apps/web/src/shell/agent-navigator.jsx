@@ -89,7 +89,7 @@ const ThreadRow = React.memo(function ThreadRow({ session, lane, active, now, at
         {rowPrefs.showEngine && hasEngineLogo(session.assistant) && (
           <span className={`ny-thread-engine${rowPrefs.showPrevEngine && session.switchedFrom && session.switchedFrom !== session.assistant && hasEngineLogo(session.switchedFrom) ? " has-stack" : ""}`} aria-hidden="true">
             {rowPrefs.showPrevEngine && session.switchedFrom && session.switchedFrom !== session.assistant && hasEngineLogo(session.switchedFrom) && (
-              <span className="ny-thread-engine-prev"><EngineLogo id={session.switchedFrom} size={9} /></span>
+              <span className="ny-thread-engine-prev" data-engine={session.switchedFrom}><EngineLogo id={session.switchedFrom} size={8} /></span>
             )}
             <EngineLogo id={session.assistant} size={12} />
           </span>

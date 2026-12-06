@@ -189,7 +189,7 @@ export function seedCommand(command, options, { share, omit = [], node = process
 function safeList(dir) { try { return fs.readdirSync(dir); } catch { return []; } }
 
 // `env -u X KEY=value program …`: KEY=value pairs set before the program.
-function commandEnv(command) {
+export function commandEnv(command) {
   const pairs = [];
   if (command[0] !== "env") return { pairs, skip: 0 };
   let index = 1;

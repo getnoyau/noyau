@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const root = path.resolve(here, "../../..");
+const root = path.resolve(here, "../../../..");
 const out = path.resolve(here, "../build");
 const sharp = createRequire(path.join(root, "package.json"))("sharp");
 const svg = await fs.readFile(path.join(root, "apps/web/public/icon.svg"));
@@ -38,5 +38,8 @@ await fs.mkdir(out, { recursive: true });
 await fs.writeFile(path.join(out, "icon.png"), await png(1024));
 await fs.writeFile(path.join(out, "tray.png"), await png(32));
 const sizes = [16, 24, 32, 48, 64, 128, 256];
+// Linux: one PNG per hicolor size, since the icon theme ignores 1024x1024 and launchers then show a generic icon.
+await fs.mkdir(path.join(out, "icons"), { recursive: true });
+for (const size of [16, 24, 32, 48, 64, 128, 256, 512]) await fs.writeFile(path.join(out, "icons", `${size}x${size}.png`), await png(size));
 await fs.writeFile(path.join(out, "icon.ico"), ico(await Promise.all(sizes.map(async (size) => ({ size, data: await png(size) })))));
 console.log(`Icônes écrites dans ${path.relative(root, out)}`);

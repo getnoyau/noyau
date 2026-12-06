@@ -2,8 +2,8 @@ name: Release
 
 # Every v* tag builds all packages and attaches them to the GitHub release (created if missing):
 # macOS dmg/zip (arm64, x64), Windows NSIS/portable/zip (x64, arm64), Linux AppImage/deb/tar.gz (x64, arm64),
-# Android APK, electron-builder update feeds (latest*.yml) and SHA256SUMS. Unsigned for now: signing keys will come
-# from repository secrets (CSC_LINK, APPLE_*, NOYAU_ANDROID_*), never from this file.
+# Android APK, electron-builder update feeds (latest*.yml) and SHA256SUMS. Signing keys come from repository secrets
+# (NOYAU_APPLE_*, NOYAU_ASC_*, NOYAU_ANDROID_*), never from this file; without them macOS falls back to ad hoc signing.
 on:
   workflow_dispatch:
   push:
@@ -41,6 +41,23 @@ jobs:
       - if: matrix.target != 'win'
         working-directory: apps/desktop/app
         run: npm test
+      # Developer ID signing and notarization: without them Gatekeeper calls the app damaged or from an unknown developer.
+      - name: Apple signing keys
+        if: matrix.target == 'mac'
+        shell: bash
+        env:
+          P12: ${{ secrets.NOYAU_APPLE_DEVID_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.NOYAU_APPLE_DEVID_P12_PASSWORD }}
+          ASC_KEY: ${{ secrets.NOYAU_ASC_API_KEY }}
+          ASC_KEY_ID: ${{ secrets.NOYAU_ASC_API_KEY_ID }}
+          ASC_ISSUER: ${{ secrets.NOYAU_ASC_API_ISSUER }}
+        run: |
+          if [ -z "$P12" ] || [ -z "$ASC_KEY" ]; then
+            if [ "$GITHUB_REF_TYPE" = tag ]; then echo "::error::Apple signing secrets are missing: a release dmg must be notarized."; exit 1; fi
+            echo "::warning::macOS build left ad hoc signed: no Apple secrets outside release tags."; exit 0
+          fi
+          key="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"; printf '%s\n' "$ASC_KEY" > "$key"
+          { echo "CSC_LINK=$P12"; echo "CSC_KEY_PASSWORD=$P12_PASSWORD"; echo "APPLE_API_KEY=$key"; echo "APPLE_API_KEY_ID=$ASC_KEY_ID"; echo "APPLE_API_ISSUER=$ASC_ISSUER"; } >> "$GITHUB_ENV"
       - name: Build
         working-directory: apps/desktop/app
         shell: bash
@@ -49,6 +66,9 @@ jobs:
           NOYAU_LINUX_ARCH: ${{ matrix.arch }}
         run: |
           node scripts/build.mjs ${{ matrix.target }}
+          if [ "${{ matrix.target }}" = mac ] && [ -n "${APPLE_API_KEY:-}" ]; then
+            for app in dist/mac*/Noyau.app; do codesign --verify --deep --strict "$app" && spctl -a -t exec -vv "$app"; xcrun stapler validate "$app"; done
+          fi
           mkdir -p ../out && find dist -maxdepth 1 -type f ! -name 'builder-*' -exec mv {} ../out/ \;
       - name: Check packages
         shell: bash
@@ -79,12 +99,28 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - run: npm ci --no-audit --no-fund
+      - run: npm ci --include=dev --no-audit --no-fund --ignore-scripts
+      - run: npm rebuild esbuild
       # Store build (no bundled server address): pairs by QR code. Debug-signed until release keys are in secrets.
       - run: node scripts/build-mobile.mjs android --store
       - run: |
           version=$(node -p "require('./package.json').version")
           mkdir -p out && cp ".data/mobile-builds/noyau-${version}-android-debug.apk" "out/Noyau-${version}-android.apk"
+      # Each runner makes a new debug key, and Android refuses an update signed by another key: releases need the stable one.
+      - name: Sign the APK with the stable key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.NOYAU_ANDROID_APK_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.NOYAU_ANDROID_APK_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.NOYAU_ANDROID_APK_KEY_ALIAS }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            if [ "$GITHUB_REF_TYPE" = tag ]; then echo "::error::NOYAU_ANDROID_APK_KEYSTORE_BASE64 is missing: a debug-signed APK cannot update the previous release."; exit 1; fi
+            echo "::warning::APK left debug-signed: no stable key outside release tags."; exit 0
+          fi
+          ks="$RUNNER_TEMP/apk.jks"; printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$ks"
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+          for apk in out/*.apk; do "$apksigner" sign --ks "$ks" --ks-pass env:KEYSTORE_PASSWORD --ks-key-alias "$KEY_ALIAS" "$apk" && "$apksigner" verify --print-certs "$apk" | grep 'SHA-256'; done
+          rm -f "$ks"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-android

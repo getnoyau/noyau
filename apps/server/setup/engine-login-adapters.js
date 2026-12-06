@@ -17,6 +17,8 @@ const CLAUDE_UNSET = CLAUDE_ACCOUNT_PROVIDER_ENV.map((key) => `-u ${key}`).join(
 const CODEX_STATUS_TIMEOUT_MS = 20_000;
 const CODEX_STATUS_MAX_BYTES = 256 * 1024;
 const MAIN_ACCOUNT = { id: "main", name: "Compte principal", main: true };
+// Accounts added before they had an owner are the primary profile's.
+const ownedBy = (account, profileId, primary) => (account.profileId ? account.profileId === profileId : primary);
 
 // An engine installed after startup (the assistant's "Install" button) is looked up again at sign-in time.
 async function engineBin(known, name) {
@@ -62,10 +64,10 @@ export function createEngineLoginAdapters({ antigravityBinary, claudeAccounts, c
 
   const claude = {
     multi: true,
-    list: async () => {
+    list: async ({ profileId = null, primary = true } = {}) => {
       const accounts = [MAIN_ACCOUNT];
       for (const account of claudeAccounts.list()) {
-        if (!account.router) accounts.push({ id: account.id, name: account.name });
+        if (!account.router && ownedBy(account, profileId, primary)) accounts.push({ id: account.id, name: account.name });
       }
       return accounts;
     },
@@ -80,7 +82,7 @@ export function createEngineLoginAdapters({ antigravityBinary, claudeAccounts, c
       const emailArg = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(accountName) ? ` --email ${shellQuote(accountName)}` : "";
       return `${LOGIN_ENV} env ${CLAUDE_UNSET} ${dir} ${bin} auth login --claudeai${emailArg}`;
     },
-    add: (name) => claudeAccounts.add(name),
+    add: (name, profileId) => claudeAccounts.add(name, profileId),
     remove: async (id) => {
       await claudeAccounts.remove(id, store.all());
       await providerState.remove(`claude-account:${id}`);
@@ -89,7 +91,7 @@ export function createEngineLoginAdapters({ antigravityBinary, claudeAccounts, c
 
   const codex = {
     multi: true,
-    list: async () => [MAIN_ACCOUNT, ...codexAccounts.list().map(({ id, name }) => ({ id, name }))],
+    list: async ({ profileId = null, primary = true } = {}) => [MAIN_ACCOUNT, ...codexAccounts.list().filter((account) => ownedBy(account, profileId, primary)).map(({ id, name }) => ({ id, name }))],
     connected: async (id) => {
       if (id !== "main") {
         const state = await codexAccounts.inspect(id);
@@ -106,7 +108,7 @@ export function createEngineLoginAdapters({ antigravityBinary, claudeAccounts, c
       const home = id === "main" ? "env -u CODEX_HOME" : `CODEX_HOME=${shellQuote(codexAccounts.homeFor(id))}`;
       return `${LOGIN_ENV} ${home} ${bin} login --device-auth`;
     },
-    add: (name) => codexAccounts.add(name),
+    add: (name, profileId) => codexAccounts.add(name, profileId),
     remove: (id) => codexAccounts.remove(id, store.all()),
   };
 

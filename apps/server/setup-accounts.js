@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // /api/setup/accounts: each engine's accounts for the setup assistant (one or more per engine),
-// with guided sign-in (apps/server/setup-login.js). Reserved to the main profile, like the account settings.
+// with guided sign-in (apps/server/setup-login.js). The machine's own sign-ins are the primary profile's; anyone allowed to
+// manage subscriptions sees and signs in the accounts they added.
 const MAIN = "main";
 const STATUS_MS = 10_000;
 
 /**
- * adapters: { [engine]: { multi, list(), connected(accountId), loginCommand(accountId), add?(name), remove?(accountId) } }
+ * adapters: { [engine]: { multi, list({ profileId, primary }), connected(accountId), loginCommand(accountId), add?(name, profileId), remove?(accountId) } }
  * engines(): the guide's engines ({ id, label, installed, version, install, docs }); logins: LoginJobs.
  */
-export function registerSetupAccountRoutes(app, { isPrimary, engines, adapters, logins, now = Date.now }) {
+export function registerSetupAccountRoutes(app, { isPrimary, canManage = isPrimary, engines, adapters, logins, now = Date.now }) {
   const cache = new Map();
   const connected = async (engine, account) => {
     const key = `${engine}:${account}`;
@@ -20,7 +21,7 @@ export function registerSetupAccountRoutes(app, { isPrimary, engines, adapters, 
   };
   const forget = (engine, account) => cache.delete(`${engine}:${account}`);
   const guard = (handler) => async (request, response, next) => {
-    if (!isPrimary(request)) return response.status(403).json({ error: "Only the primary profile can use this." });
+    if (!canManage(request)) return response.status(403).json({ error: "Your account is not allowed to manage subscriptions." });
     response.set("Cache-Control", "no-store");
     try { await handler(request, response); }
     catch (error) {
@@ -34,16 +35,19 @@ export function registerSetupAccountRoutes(app, { isPrimary, engines, adapters, 
     if (!Object.hasOwn(adapters, engine)) throw fail(404, "Unknown engine.");
     return adapters[engine];
   };
-  const accountOf = async (engine, account) => {
-    const found = (await adapterOf(engine).list()).find((item) => item.id === account);
+  const who = (request) => ({ profileId: request.profile?.id || null, primary: Boolean(isPrimary(request)) });
+  // The machine's own sign-in ("main") belongs to the primary profile.
+  const listed = async (adapter, viewer) => (await adapter.list(viewer)).filter((item) => viewer.primary || item.id !== MAIN);
+  const accountOf = async (request, engine, account) => {
+    const found = (await listed(adapterOf(engine), who(request))).find((item) => item.id === account);
     if (!found) throw fail(404, "Account not found.");
     return found;
   };
 
-  async function engineView(engine) {
+  async function engineView(engine, viewer) {
     const adapter = adapters[engine.id];
     if (!adapter || !engine.installed) return { ...engine, multi: Boolean(adapter?.multi), guided: false, accounts: [] };
-    const accounts = await Promise.all((await adapter.list()).map(async (account) => {
+    const accounts = await Promise.all((await listed(adapter, viewer)).map(async (account) => {
       const job = await logins.view(logins.key(engine.id, account.id));
       if (job?.state === "connected") forget(engine.id, account.id);
       const state = await connected(engine.id, account.id);
@@ -52,15 +56,16 @@ export function registerSetupAccountRoutes(app, { isPrimary, engines, adapters, 
     return { ...engine, multi: Boolean(adapter.multi), guided: Boolean(logins.available && (await adapter.loginCommand(MAIN)) !== null), accounts };
   }
 
-  app.get("/api/setup/accounts", guard(async (_request, response) => {
+  app.get("/api/setup/accounts", guard(async (request, response) => {
     const list = await engines();
-    response.json({ engines: await Promise.all(list.map(engineView)) });
+    const viewer = who(request);
+    response.json({ engines: await Promise.all(list.map((engine) => engineView(engine, viewer))) });
   }));
 
   app.post("/api/setup/accounts/:engine", guard(async (request, response) => {
     const adapter = adapterOf(request.params.engine);
     if (!adapter.multi || !adapter.add) throw fail(409, "This engine supports only one account per machine.");
-    try { response.status(201).json({ account: await adapter.add(request.body?.name) }); }
+    try { response.status(201).json({ account: await adapter.add(request.body?.name, request.profile?.id || null) }); }
     catch (error) { throw fail(400, error.message); }
   }));
 
@@ -68,7 +73,7 @@ export function registerSetupAccountRoutes(app, { isPrimary, engines, adapters, 
     const { engine, account } = request.params;
     const adapter = adapterOf(engine);
     if (account === MAIN || !adapter.remove) throw fail(409, "The primary account cannot be removed here.");
-    await accountOf(engine, account);
+    await accountOf(request, engine, account);
     await logins.cancel(engine, account);
     try { await adapter.remove(account); } catch (error) { throw fail(409, error.message); }
     forget(engine, account);
@@ -78,7 +83,7 @@ export function registerSetupAccountRoutes(app, { isPrimary, engines, adapters, 
   app.post("/api/setup/accounts/:engine/:account/login", guard(async (request, response) => {
     const { engine, account } = request.params;
     const adapter = adapterOf(engine);
-    await accountOf(engine, account);
+    await accountOf(request, engine, account);
     if (!logins.available) throw fail(409, "Guided sign-in is unavailable on this machine.");
     const command = await adapter.loginCommand(account);
     if (!command) throw fail(409, "This engine signs in during its first conversation: start an agent with it and follow the card in the thread.");
@@ -88,7 +93,7 @@ export function registerSetupAccountRoutes(app, { isPrimary, engines, adapters, 
 
   app.get("/api/setup/accounts/:engine/:account/login", guard(async (request, response) => {
     const { engine, account } = request.params;
-    adapterOf(engine);
+    await accountOf(request, engine, account);
     const login = await logins.view(logins.key(engine, account));
     if (!login) throw fail(404, "No sign-in is in progress for this account.");
     response.json({ login });
@@ -96,13 +101,13 @@ export function registerSetupAccountRoutes(app, { isPrimary, engines, adapters, 
 
   app.post("/api/setup/accounts/:engine/:account/login/input", guard(async (request, response) => {
     const { engine, account } = request.params;
-    adapterOf(engine);
+    await accountOf(request, engine, account);
     response.json({ login: await logins.input(engine, account, { code: request.body?.code, key: request.body?.key }) });
   }));
 
   app.delete("/api/setup/accounts/:engine/:account/login", guard(async (request, response) => {
     const { engine, account } = request.params;
-    adapterOf(engine);
+    await accountOf(request, engine, account);
     await logins.cancel(engine, account);
     response.json({ ok: true });
   }));

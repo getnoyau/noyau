@@ -5,7 +5,7 @@ import { readCodexRateLimits } from "./codex-quota.js";
 const QUOTA_MS = 5 * 60_000;
 const STATUS_MS = 15_000;
 
-export function registerCodexAccountRoutes(app, { codexAccounts, store, tmux, isPrimary, sessionOwned, relaunchAgent, agentWorking = async () => false, codexBinary, readLimits = readCodexRateLimits, now = Date.now }) {
+export function registerCodexAccountRoutes(app, { codexAccounts, store, tmux, isPrimary, canManage = isPrimary, canUse = () => true, primaryProfileId = null, sessionOwned, relaunchAgent, agentWorking = async () => false, codexBinary, readLimits = readCodexRateLimits, now = Date.now }) {
   const statuses = new Map();
   const quotas = new Map();
   const reading = new Map();
@@ -39,26 +39,33 @@ export function registerCodexAccountRoutes(app, { codexAccounts, store, tmux, is
   }
 
   const primaryOnly = (handler) => async (request, response, next) => {
-    if (!isPrimary(request)) return response.status(403).json({ error: "Only the primary profile can use this." });
+    if (!canManage(request)) return response.status(403).json({ error: "Your account is not allowed to manage subscriptions." });
     try { await handler(request, response); } catch (error) { next(error); }
   };
+  // Each person manages the accounts they added; the primary also keeps those added before accounts had an owner.
+  const ownerOf = (account) => account?.profileId || primaryProfileId;
+  const mine = (request) => codexAccounts.list().filter((account) => ownerOf(account) === request.profile?.id || (!account.profileId && isPrimary(request)));
+  const owned = (request, id) => mine(request).some((account) => account.id === id);
+  const notFound = (response) => response.status(404).json({ error: "Codex account not found." });
   const fail = (response, error) => response.status(400).json({ error: error.message });
 
   app.get("/api/codex-accounts", primaryOnly(async (request, response) => {
-    response.set("Cache-Control", "no-store").json({ accounts: await Promise.all(codexAccounts.list().map(view)) });
+    response.set("Cache-Control", "no-store").json({ accounts: await Promise.all(mine(request).map(view)) });
   }));
 
   app.post("/api/codex-accounts", primaryOnly(async (request, response) => {
-    try { const account = await codexAccounts.add(request.body?.name); response.status(201).json({ account: { ...account, connected: false, loginCommand: codexAccounts.loginCommand(account.id) } }); }
+    try { const account = await codexAccounts.add(request.body?.name, request.profile?.id || null); response.status(201).json({ account: { ...account, connected: false, loginCommand: codexAccounts.loginCommand(account.id) } }); }
     catch (error) { fail(response, error); }
   }));
 
   app.patch("/api/codex-accounts/:accountId", primaryOnly(async (request, response) => {
+    if (!owned(request, request.params.accountId)) return notFound(response);
     try { response.json({ account: await codexAccounts.rename(request.params.accountId, request.body?.name) }); }
     catch (error) { fail(response, error); }
   }));
 
   app.delete("/api/codex-accounts/:accountId", primaryOnly(async (request, response) => {
+    if (!owned(request, request.params.accountId)) return notFound(response);
     try { await codexAccounts.remove(request.params.accountId, store.all()); statuses.delete(request.params.accountId); quotas.delete(request.params.accountId); response.json({ ok: true }); }
     catch (error) { fail(response, error); }
   }));
@@ -66,7 +73,7 @@ export function registerCodexAccountRoutes(app, { codexAccounts, store, tmux, is
   app.get("/api/sessions/:id/codex-account", primaryOnly(async (request, response) => {
     const metadata = store.get(request.params.id);
     if (!metadata || metadata.assistant !== "codex" || !sessionOwned(request.profile.id, request.params.id)) return response.status(404).json({ error: "Codex agent not found." });
-    const accounts = await Promise.all(codexAccounts.list().map(async (account) => ({ ...account, connected: (await status(account.id)).connected })));
+    const accounts = await Promise.all(codexAccounts.list().filter((account) => canUse(request.profile.id, `codex:${account.id}`)).map(async (account) => ({ ...account, connected: (await status(account.id)).connected })));
     response.set("Cache-Control", "no-store").json({ current: metadata.codexAccountId || null, accounts });
   }));
 
@@ -77,6 +84,7 @@ export function registerCodexAccountRoutes(app, { codexAccounts, store, tmux, is
     if (!metadata || metadata.assistant !== "codex" || !sessionOwned(request.profile.id, id)) return response.status(404).json({ error: "Codex agent not found." });
     const target = request.body?.accountId || null;
     if (target && (typeof target !== "string" || !codexAccounts.list().some((account) => account.id === target))) return response.status(404).json({ error: "Codex account not found." });
+    if (!canUse(request.profile.id, target ? `codex:${target}` : "codex:primary")) return response.status(403).json({ error: "This subscription is not shared with you." });
     if ((metadata.codexAccountId || null) === target) return response.json({ ok: true, unchanged: true });
     if (target && !(await status(target)).connected) return response.status(409).json({ error: "Connect this Codex account in Settings first." });
     if (target && codexAccounts.list().find((account) => account.id === target)?.enabled === false) return response.status(409).json({ error: "This Codex account is disabled in Settings > Accounts and engines." });

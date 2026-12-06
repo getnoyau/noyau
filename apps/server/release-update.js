@@ -26,10 +26,10 @@ export const UPDATE_STEPS = [
   ["fetch", "Fetching tag"],
   ["verify", "Verifying signature"],
   ["backup", "Backing up data"],
-  ["prepare", "Copie de la version"],
+  ["prepare", "Copying the version"],
   ["deps", "Dependencies (npm ci)"],
-  ["build", "Construction de l'interface"],
-  ["switch", "Bascule"],
+  ["build", "Building the interface"],
+  ["switch", "Switch-over"],
   ["restart", "Restart"],
   ["health", "Health check"],
 ];

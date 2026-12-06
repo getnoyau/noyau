@@ -5,6 +5,7 @@ import { ProjectIcon } from "./app/project-icons.jsx";
 import { tr, trCount } from "./i18n.js";
 import { NoyauLoading } from "./noyau-loader.jsx";
 import ShareDialog from "./share-dialog.jsx";
+import { SubscriptionSharesGiven, SubscriptionSharesReceived, useSubscriptionShares } from "./subscription-shares.jsx";
 
 const KINDS = [
   ["project", "Projects", "folder"],
@@ -76,6 +77,7 @@ export default function SharedView({ api, projects = [], onOpenProject, onOpenTo
   const [available, setAvailable] = useState(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [focus, setFocus] = useState(pendingShare);
+  const subscriptions = useSubscriptionShares(api);
   const load = useCallback(() => api("/api/shares").then((value) => { setData(normalizeShares(value)); setError(""); }).catch((failure) => setError(failure.message)), [api]);
   useEffect(() => { load(); }, [load]);
   // Lien d'une notification de partage : ouvre l'élément reçu, ou le montre s'il est déjà dans Partages.
@@ -95,7 +97,8 @@ export default function SharedView({ api, projects = [], onOpenProject, onOpenTo
     if (share.kind === "files-folder") setOpenFiles(share.key);
     else open(share);
   }, [data, focus]);
-  useEffect(() => { if (data) onCountChange?.(data.withMe.length + data.byMe.length); }, [data, onCountChange]);
+  const subscriptionCount = (subscriptions.data?.received?.length || 0) + (subscriptions.data?.given?.length || 0);
+  useEffect(() => { if (data) onCountChange?.(data.withMe.length + data.byMe.length + subscriptionCount); }, [data, subscriptionCount, onCountChange]);
   async function leave(share) {
     try {
       setData(normalizeShares(await api("/api/shares/leave", { method: "POST", body: JSON.stringify({ kind: share.kind, key: share.key }) })));
@@ -117,9 +120,8 @@ export default function SharedView({ api, projects = [], onOpenProject, onOpenTo
   }
   return (
     <div className="nysw">
-      <h1 className="nysw-title">{tr("common.shares")}</h1>
       <div className="nysw-tabs" role="tablist" aria-label={tr("common.shares")}>
-        {[["with", tr("shared.me2"), data.withMe.length], ["by", tr("shared.me"), data.byMe.length]].map(([id, label, count]) => (
+        {[["with", tr("shared.me2"), data.withMe.length + (subscriptions.data?.received?.length || 0)], ["by", tr("shared.me"), data.byMe.length + (subscriptions.data?.given?.length || 0)]].map(([id, label, count]) => (
           <button type="button" key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}<small>{count}</small></button>
         ))}
       </div>
@@ -127,7 +129,7 @@ export default function SharedView({ api, projects = [], onOpenProject, onOpenTo
       {tab === "by" && <div><button type="button" className="nysw-open" onClick={async () => { if (pickerOpen) { setPickerOpen(false); return; } try { const result = await api("/api/shareable"); setAvailable(result.items || []); setPickerOpen(true); } catch (failure) { setError(failure.message); } }}>{pickerOpen ? tr("common.close") : tr("shared.shareItem")}</button>
         {pickerOpen && <div className="nysw-picker">{available?.length ? available.map((item) => <button type="button" key={`${item.kind}:${item.key}`} onClick={() => { const sharing = item.sharing || { mode: "private" }; setEditing({ ...item, mode: sharing.mode, excluded: sharing.excluded, users: sharing.mode === "everyone" ? [{ id: "*", access: sharing.access }] : sharing.users || [] }); }}><ShareItemIcon item={item} projectsById={projectsById} /><span className="nysw-picker-label">{item.label}</span><small className="nysw-picker-kind">{tr(KINDS.find(([kind]) => kind === item.kind)?.[1] || item.kind)}</small></button>) : <p>{tr("shared.noItemsShare")}</p>}</div>}
       </div>}
-      {!list.length && (
+      {!list.length && !(tab === "with" ? subscriptions.data?.received?.length : subscriptions.data?.people?.length) && (
         <div className="nysw-empty">
           <AppIcon name="people" size={20}/>
           <strong>{tab === "with" ? tr("shared.nothingSharedYet") : tr("shared.notSharingAnythingYet")}</strong>
@@ -171,6 +173,12 @@ export default function SharedView({ api, projects = [], onOpenProject, onOpenTo
           </section>
         );
       })}
+      {subscriptions.data && (tab === "by" ? subscriptions.data.people.length > 0 : subscriptions.data.received.length > 0) && (
+        <section className="nysw-group" aria-label={tr("admin.subscriptions")}>
+          <h2>{tr("admin.subscriptions")}</h2>
+          {tab === "by" ? <SubscriptionSharesGiven api={api} data={subscriptions.data} onChanged={subscriptions.load}/> : <SubscriptionSharesReceived data={subscriptions.data}/>}
+        </section>
+      )}
     </div>
   );
 }

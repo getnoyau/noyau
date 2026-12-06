@@ -22,7 +22,7 @@ let lastError = "";
 let e2e = null;
 
 function loadSettings() {
-  try { settings = lib.cleanSettings(JSON.parse(fs.readFileSync(settingsFile(), "utf8"))); } catch { settings = lib.cleanSettings({}); }
+  try { settings = lib.parseSettings(fs.readFileSync(settingsFile(), "utf8")); } catch { settings = lib.cleanSettings({}); }
 }
 function saveSettings() {
   fs.mkdirSync(path.dirname(settingsFile()), { recursive: true });
@@ -348,6 +348,8 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   if (process.defaultApp && process.argv[1]) app.setAsDefaultProtocolClient(PROTOCOL, process.execPath, [path.resolve(process.argv[1])]);
+  // The portable exe runs from a temp folder deleted on exit: point noyau:// at the portable file itself.
+  else if (process.env.PORTABLE_EXECUTABLE_FILE) app.setAsDefaultProtocolClient(PROTOCOL, process.env.PORTABLE_EXECUTABLE_FILE);
   else app.setAsDefaultProtocolClient(PROTOCOL);
   app.setAppUserModelId("com.noyau.desktop");
 

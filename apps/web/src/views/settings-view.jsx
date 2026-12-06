@@ -29,6 +29,7 @@ import { APP_VERSION as RUNNING_VERSION } from "../app-version.js";
 import AppearanceSettings from "../appearance-settings.jsx";
 import { AlertSoundSettings } from "../alert-sound-settings.jsx";
 import { SubscriptionsSettings } from "../subscriptions-settings.jsx";
+import { SubscriptionSharesSettings } from "../subscription-shares.jsx";
 import { EngineProvidersSettings } from "../engine-providers.jsx";
 import { ClaudeAccountsSettings } from "../engine-controls.jsx";
 import { MemberClaudeAccount } from "../claude-sign-in.jsx";
@@ -476,7 +477,7 @@ export function SettingsView({ projects = [], sessions = [], permission, notific
         ))}
       </SettingsSection>
       <SettingsSection id="moteurs" group={tr("common.agents")} title={tr("settings.accountsEngines")} description={tr("settings.agentsSubscriptionsAccountsEngines")}>
-        <SubscriptionsSettings api={api}/><EngineProvidersSettings api={api}/>{isAdmin ? <ClaudeAccountsSettings api={api}/> : <MemberClaudeAccount api={api}/>}<CodexAccountsSettings api={api}/><EngineAccountsSettings api={api}/><NativeSessionsImport api={api}/>
+        <SubscriptionsSettings api={api}/><EngineProvidersSettings api={api}/><ClaudeAccountsSettings api={api}/>{!isAdmin && <MemberClaudeAccount api={api}/>}<CodexAccountsSettings api={api}/><EngineAccountsSettings api={api}/><SubscriptionSharesSettings api={api}/><NativeSessionsImport api={api}/>
       </SettingsSection>
       <SettingsSection id="agents" group={tr("common.agents")} title={tr("settings.agentBehaviour")} description={tr("settings.contextReplyStyleHistory")}>
         <CoreAgentSettings/><ContextCompactSettings/><TerseRepliesSettings/>

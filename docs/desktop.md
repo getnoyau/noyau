@@ -43,7 +43,7 @@ Installeurs : [getnoyau.com/fr/telecharger](https://getnoyau.com/fr/telecharger/
 ### macOS
 1. Installer le serveur avec `install.sh`.
 2. Ouvrir le `.dmg`, glisser Noyau dans Applications.
-3. Premier lancement (app non signée) : clic droit sur Noyau → Ouvrir → Ouvrir. Si macOS dit « endommagée » : `xattr -dr com.apple.quarantine /Applications/Noyau.app`.
+3. Premier lancement (app non notarisée) : macOS dit ne pas pouvoir vérifier Noyau, cliquer « OK ». Ouvrir ensuite Réglages Système → Confidentialité et sécurité, descendre jusqu'à « Noyau a été bloqué » et cliquer « Ouvrir quand même » (depuis macOS 15, clic droit → Ouvrir ne suffit plus). Alternative en terminal : `xattr -dr com.apple.quarantine /Applications/Noyau.app`.
 
 ## Signature (plus tard)
 

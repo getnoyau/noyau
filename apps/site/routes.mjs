@@ -21,6 +21,9 @@ export const COMPARISONS = {
   librechat: { en: "librechat", fr: "librechat", es: "librechat", de: "librechat" },
   paseo: { en: "paseo", fr: "paseo", es: "paseo", de: "paseo" },
   orca: { en: "orca", fr: "orca", es: "orca", de: "orca" },
+  "claude-code": { en: "claude-code", fr: "claude-code", es: "claude-code", de: "claude-code" },
+  "cursor-cloud-agents": { en: "cursor-cloud-agents", fr: "cursor-cloud-agents", es: "cursor-cloud-agents", de: "cursor-cloud-agents" },
+  "coding-agents": { en: "claude-code-vs-codex-vs-opencode", fr: "claude-code-vs-codex-vs-opencode", es: "claude-code-vs-codex-vs-opencode", de: "claude-code-vs-codex-vs-opencode" },
 };
 for (const [key, slugs] of Object.entries(COMPARISONS)) ROUTES[`compare-${key}`] = Object.fromEntries(Object.entries(slugs).map(([lang, slug]) => [lang, `${ROUTES.compare[lang]}${slug}/`]));
 
@@ -28,6 +31,9 @@ export const USECASES = {
   phone: { en: "control-agents-from-phone", fr: "piloter-agents-telephone", es: "controlar-agentes-movil", de: "agenten-vom-handy-steuern" },
   quota: { en: "quota-switching-shared-memory", fr: "bascule-quota-memoire", es: "cambio-cuota-memoria", de: "kontingent-wechsel-gedaechtnis" },
   team: { en: "self-hosted-team-sandbox", fr: "equipe-auto-hebergee-sandbox", es: "equipo-autoalojado-sandbox", de: "team-server-sandbox" },
+  tailscale: { en: "claude-code-phone-tailscale", fr: "claude-code-telephone-tailscale", es: "claude-code-movil-tailscale", de: "claude-code-handy-tailscale" },
+  sso: { en: "team-sso-authentik-keycloak", fr: "sso-equipe-authentik-keycloak", es: "sso-equipo-authentik-keycloak", de: "team-sso-authentik-keycloak" },
+  limits: { en: "keep-agents-running-rate-limits", fr: "continuer-agent-limite-quota", es: "continuar-agente-limite-cuota", de: "agent-weiter-bei-limit" },
 };
 for (const [key, slugs] of Object.entries(USECASES)) ROUTES[`usecase-${key}`] = Object.fromEntries(Object.entries(slugs).map(([lang, slug]) => [lang, `${ROUTES.usecases[lang]}${slug}/`]));
 

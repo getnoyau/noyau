@@ -42,7 +42,7 @@ Compte utilisateur standard, Homebrew installé ou non (deux essais si possible)
 | 5 c | Une release plus récente publiée : `noyau update` dans un nouveau terminal, puis la même chose depuis Administration > Mise à jour | Nouvelle version servie (`noyau version`), service relancé par launchd, compte toujours là |
 | 6 | Redémarrer le Mac, attendre une minute | `http://localhost:4242` répond sans rien lancer |
 | 7 | Télécharger `https://localhost:4243/noyau-ca.cer`, l'ouvrir, le marquer « Toujours approuver » dans Trousseaux | Safari ouvre `https://localhost:4243` sans avertissement |
-| 8 | App de bureau `.dmg` → Applications, clic droit → Ouvrir | Gatekeeper accepte après confirmation ; l'app se connecte au serveur local |
+| 8 | App de bureau `.dmg` → Applications, puis Réglages Système → Confidentialité et sécurité → « Ouvrir quand même » | Gatekeeper accepte après confirmation ; l'app se connecte au serveur local |
 | 9 | `noyau uninstall --yes` | LaunchAgent retiré (`~/Library/LaunchAgents/dev.noyau.server.plist` absent), commande `noyau` et ligne `# noyau: PATH` de `~/.zshrc` retirées, données conservées |
 | 10 | `noyau uninstall --yes --purge` (après réinstallation) | `~/.noyau` supprimé ; plus rien sur le port 4242 |
 

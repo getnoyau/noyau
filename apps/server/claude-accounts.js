@@ -79,25 +79,26 @@ export class ClaudeAccounts {
     return this.directory(id);
   }
 
-  async add(name) {
+  // profileId: the person who added it and decides whom to share it with (none = the primary profile).
+  async add(name, profileId = null) {
     name = String(name || "").trim();
     if (!name || name.length > 60 || /[\x00-\x1f\x7f]/.test(name)) throw new Error("Invalid account name.");
     const id = `claude-${crypto.randomBytes(12).toString("hex")}`;
     await fs.mkdir(this.root, { recursive: true, mode: 0o700 });
     await fs.mkdir(this.directory(id), { mode: 0o700 });
-    try { await this.store.set(id, { name, createdAt: new Date().toISOString() }); }
+    try { await this.store.set(id, { name, ...(profileId ? { profileId } : {}), createdAt: new Date().toISOString() }); }
     catch (error) { await fs.rmdir(this.directory(id)).catch(() => {}); throw error; }
-    return { id, name };
+    return { id, name, profileId };
   }
 
   isRouter(id) { return Boolean(this.store.get(id)?.router); }
 
   // "Provider" account: Claude Code reads the address and key from the account's settings.json (0600),
   // like its own credentials; the key is never returned nor logged.
-  async addRouter({ name, preset, baseUrl, token, model = "" } = {}) {
+  async addRouter({ name, preset, baseUrl, token, model = "", profileId = null } = {}) {
     const router = this.routerConfig({ preset, baseUrl, model });
     if (!ROUTER_TOKEN.test(String(token || ""))) throw new Error("Invalid API key.");
-    const account = await this.add(name);
+    const account = await this.add(name, profileId);
     try {
       await this.store.set(account.id, { ...this.store.get(account.id), router });
       await this.writeRouterSettings(account.id, { ...router, token: String(token) });
@@ -241,7 +242,7 @@ export class ClaudeAccounts {
   }
 
   list() {
-    return Object.entries(this.store.all()).filter(([id, entry]) => ID.test(id) && typeof entry?.name === "string").map(([id, entry]) => ({ id, name: entry.name, enabled: this.isEnabled(id) !== false, ...(entry.router ? { router: { preset: entry.router.preset, label: CLAUDE_ROUTER_PRESETS[entry.router.preset]?.label || "API", baseUrl: entry.router.baseUrl, model: entry.router.model || null } } : {}) }));
+    return Object.entries(this.store.all()).filter(([id, entry]) => ID.test(id) && typeof entry?.name === "string").map(([id, entry]) => ({ id, name: entry.name, profileId: entry.profileId || null, enabled: this.isEnabled(id) !== false, ...(entry.router ? { router: { preset: entry.router.preset, label: CLAUDE_ROUTER_PRESETS[entry.router.preset]?.label || "API", baseUrl: entry.router.baseUrl, model: entry.router.model || null } } : {}) }));
   }
 
   loginCommand(id) {

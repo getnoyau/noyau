@@ -93,7 +93,7 @@ export class AccountAutoSwitch extends LimitWatcher {
 
 // Codex accounts belong to the primary profile.
 export class CodexAutoSwitch extends AccountAutoSwitch {
-  constructor(options) { super({ label: "bascule Codex", engines: ["codex"], accountKey: "codexAccountId", eligible: (metadata) => metadata.profileId === options.primaryProfileId, ...options }); }
+  constructor(options) { super({ label: "bascule Codex", engines: ["codex"], accountKey: "codexAccountId", eligible: () => true, ...options }); }
 }
 
 // No account left for the engine: handover through history to another engine with confirmed quota, if the profile allows it.

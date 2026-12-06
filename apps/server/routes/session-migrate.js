@@ -12,7 +12,7 @@ const MIGRATION_FALLBACK_MS = 90 * 1000;
 const QUOTA_EXHAUSTED_PERCENT = 5;
 const HANDOVER_REQUEST = "Reply only with a concise, self-contained summary: goal, decisions, changed files, current state, tests, useful commands, blockers, and next steps. Take no other action.";
 
-export function sessionMigrateRoutes({ assertSessionWritable, claudeAccounts, memberSharesSubscription = () => false, claudeAccountsStore, installedAssistants, logoUrl, migrations, primaryProfileId, projects, push, sessionHandover, store, subscriptions, tmux }) {
+export function sessionMigrateRoutes({ assertSessionWritable, claudeAccounts, canUseSubscription = (profileId) => profileId === primaryProfileId, claudeAccountsStore, installedAssistants, logoUrl, migrations, primaryProfileId, projects, push, sessionHandover, store, subscriptions, tmux }) {
   const router = createRouter();
 
   async function switchFromTranscript({ session, metadata, target, claudeAccountId, model, effort }) {
@@ -34,8 +34,8 @@ export function sessionMigrateRoutes({ assertSessionWritable, claudeAccounts, me
       const accountId = request.body?.claudeAccountId || null;
       if (accountId) {
         const account = claudeAccountsStore.get(accountId);
-        // Members who share the owner's subscription pick among the same non-router accounts they are shown.
-        const allowed = request.profile.id === primaryProfileId || (memberSharesSubscription(request.profile.id) && !account?.router);
+        // Only an account the requester owns or was shared with.
+        const allowed = canUseSubscription(request.profile.id, `claude:${accountId}`);
         if (target !== "claude" || !allowed || !account) throw new Error("Invalid Claude account.");
         if (!subscriptions.enabled("claude", accountId)) throw new Error("This Claude account is disabled in Settings > Accounts and engines.");
         if (!await claudeAccounts.connected(accountId)) throw new Error("Reconnecte d'abord ce compte Claude.");

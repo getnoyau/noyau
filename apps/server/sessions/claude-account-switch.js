@@ -25,6 +25,7 @@ const wait = (ms) => new Promise((resolve) => {
 // Manages in-place Claude account switches, live process reconciliation, and automatic quota failover between Claude accounts.
 export function createClaudeAccountSwitchService({
   bestClaudeAccount,
+  canUseSubscription = () => true,
   claudeAccountQuotas,
   claudeAccounts,
   claudeAccountsStore,
@@ -151,10 +152,11 @@ export function createClaudeAccountSwitchService({
       if (paneAgentState(pane) === "working" || parsePanePrompt(pane)) continue;
       const accounts = claudeAccountQuotas.snapshot();
       const primary = accounts.find((account) => account.id === "primary");
+      const profileId = entry.profileId || primaryProfileId;
       const sameIdentity = primary?.identity
-        ? accounts.find((account) => account.id !== "primary" && account.connected && account.identity === primary.identity)?.id
+        ? accounts.find((account) => account.id !== "primary" && account.connected && account.identity === primary.identity && canUseSubscription(profileId, `claude:${account.id}`))?.id
         : null;
-      const target = sameIdentity || bestClaudeAccount();
+      const target = sameIdentity || bestClaudeAccount({ profileId });
       if (!target) return;
       moved += 1;
       console.log(`[claude accounts] ${entry.name || id} moves from the primary profile to ${target}`);
@@ -226,7 +228,8 @@ export function createClaudeAccountSwitchService({
       return result;
     },
     handover: inPlaceClaudeSwitch,
-    enabled: () => subscriptions.mode(primaryProfileId) !== "off",
+    enabled: (profileId = primaryProfileId) => subscriptions.mode(profileId) !== "off",
+    canUse: canUseSubscription,
   });
 
   let reconcileInterval = null;

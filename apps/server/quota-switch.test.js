@@ -69,8 +69,14 @@ test("Codex: switches a limited agent to the other account, once per 15 min", as
   assert.deepEqual(calls, [["account", "s1", "codex-b"]]);
 });
 
-test("Codex: nothing without limit, when off, for another profile, for an opted-out agent, or without confirmed quota", async () => {
-  for (const overrides of [{ limited: [] }, { mode: "off" }, { metadata: { s1: { profileId: "other" } } }, { metadata: { s1: { profileId: "main", autoClaudeSwitch: false } } }, { accounts: [{ id: "codex-b", connected: true, quota: quota(40, 20 * 60_000) }] }, { accounts: [{ id: "codex-b", connected: true, enabled: false, quota: quota(40) }] }]) {
+test("Codex: a member's agent switches too, among the accounts they may use", async () => {
+  const { watcher, calls } = harness(CodexAutoSwitch, { metadata: { s1: { profileId: "other" } } });
+  assert.equal(await watcher.tick(), 1);
+  assert.deepEqual(calls, [["account", "s1", "codex-b"]]);
+});
+
+test("Codex: nothing without limit, when off, for an opted-out agent, or without confirmed quota", async () => {
+  for (const overrides of [{ limited: [] }, { mode: "off" }, { metadata: { s1: { profileId: "main", autoClaudeSwitch: false } } }, { accounts: [{ id: "codex-b", connected: true, quota: quota(40, 20 * 60_000) }] }, { accounts: [{ id: "codex-b", connected: true, enabled: false, quota: quota(40) }] }]) {
     const { watcher, calls } = harness(CodexAutoSwitch, overrides);
     assert.equal(await watcher.tick(), 0);
     assert.deepEqual(calls, []);

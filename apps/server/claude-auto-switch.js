@@ -20,8 +20,8 @@ export function claudeQuotaExhausted(quota, now = Date.now()) {
 // Fail closed: only a recently finished Claude turn, known distinct identities,
 // fresh real quota (or the engine's own limit screen) and no pending input.
 export class ClaudeAutoSwitch {
-  constructor({ registry, listSessions, metadata, primaryProfileId, hasClients, hasPending, blocker, withLock, handover, paneLimited = async () => false, enabled = () => true, now = () => Date.now(), interval = 60_000 }) {
-    Object.assign(this, { registry, listSessions, metadata, primaryProfileId, hasClients, hasPending, blocker, withLock, handover, paneLimited, enabled, now, interval });
+  constructor({ registry, listSessions, metadata, primaryProfileId, hasClients, hasPending, blocker, withLock, handover, paneLimited = async () => false, enabled = () => true, canUse = (profileId) => profileId === primaryProfileId, now = () => Date.now(), interval = 60_000 }) {
+    Object.assign(this, { registry, listSessions, metadata, primaryProfileId, hasClients, hasPending, blocker, withLock, handover, paneLimited, enabled, canUse, now, interval });
     this.timer = null; this.running = null; this.attempted = new Map(); this.refreshedAt = 0; this.skipped = new Map();
   }
   // Last refusal reason per blocked agent: without it, a missed switch stayed invisible.
@@ -48,13 +48,14 @@ export class ClaudeAutoSwitch {
     return run;
   }
   async run() {
-    if (!this.enabled()) return 0;
     const now = this.now();
     if (!recent(this.registry.checkedAt, now) && !await this.freshen()) return 0;
     let accounts = this.registry.snapshot(); let switched = 0;
     for (const session of await this.listSessions()) {
       const id = session.id, metadata = this.metadata(id);
-      if (!session.managed || session.assistant !== "claude" || !metadata || metadata.profileId !== this.primaryProfileId) continue;
+      if (!session.managed || session.assistant !== "claude" || !metadata) continue;
+      const profileId = metadata.profileId || this.primaryProfileId;
+      if (!this.enabled(profileId)) continue;
       if (metadata.autoClaudeSwitch === false) continue;
       // Limit screen shown: direct proof of exhaustion, the agent no longer works and nothing is lost.
       const limited = await this.paneLimited(id).catch(() => false);
@@ -64,7 +65,7 @@ export class ClaudeAutoSwitch {
       const currentId = metadata.claudeAccountId || "primary";
       const candidates = () => {
         const current = accounts.find((account) => account.id === currentId);
-        const alternatives = current?.identity ? accounts.filter((account) => account.id !== "primary" && account.enabled !== false && account.identity && account.identity !== current.identity && trustedQuota(account.quota)) : [];
+        const alternatives = current?.identity ? accounts.filter((account) => account.id !== "primary" && account.enabled !== false && this.canUse(profileId, `claude:${account.id}`) && account.identity && account.identity !== current.identity && trustedQuota(account.quota)) : [];
         return { current, target: selectClaudeAccount(alternatives, { currentId, now: this.now() }) };
       };
       let { current, target } = candidates();

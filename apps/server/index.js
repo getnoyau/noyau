@@ -23,6 +23,8 @@ import { promisify } from "node:util";
 import express from "express";
 import multer from "multer";
 import { SessionStore, flushAllStores } from "./session-store.js";
+import { SubscriptionShares } from "./subscription-shares.js";
+import { subscriptionShareRoutes } from "./routes/subscription-shares.js";
 import { SessionsStore } from "./conversation-history.js";
 import { BackgroundTasks, ClientErrorLog, HOURLY, HealthMonitor, TMUX_GONE, logEvent, logSwallowed, recordCrash, requestIdMiddleware, swallow } from "./observability.js";
 import { InputGate } from "./input-gate.js";
@@ -45,7 +47,7 @@ import { WifiDiscovery } from "./wifi-discovery.js";
 import { CredentialMirror } from "./credential-mirror.js";
 import { BrokerKeyStore, CredentialBroker } from "./credential-broker.js";
 import { accessOverrides, instanceAccess, memberAccess, migrateMemberAccess, setMemberAccess, subscriptionShared } from "./member-engine-access.js";
-import { accountOverlay, bwrapAvailable, memberCredentials, referencedFiles, sandboxCommand, SCOPE_SCRIPT, scopePrefix, seedCommand, sharedCredentialEngine, sharedCredentialConfigDirectory } from "./sandbox.js";
+import { accountOverlay, bwrapAvailable, commandEnv, memberCredentials, referencedFiles, sandboxCommand, SCOPE_SCRIPT, scopePrefix, seedCommand, sharedCredentialEngine, sharedCredentialConfigDirectory } from "./sandbox.js";
 import { configureProjectExec, projectExecFile } from "./project-exec.js";
 import { migrateTrustedProjects, probeBwrap } from "./project-sandbox.js";
 import { resolveAgentUser } from "./agent-user.js";
@@ -549,6 +551,40 @@ const runnerMcp = new RunnerMcp({ service: runnerService, hub: runnerHub });
 let runnerPinValue;
 const runnerPin = () => runnerPinValue;
 const primaryProfileId = profileService.primaryId();
+// Who may run agents on whose subscriptions: each owner shares all of them or chosen ones with chosen people.
+const subscriptionShares = new SubscriptionShares({
+  store: new SessionStore(path.join(dataDir, "subscription-shares.json")),
+  primaryProfileId,
+  // The admin's per-member "shared subscription" mode is the primary's "all".
+  legacyAll: (profileId) => memberAccess(authSettingsStore, profileId) === "subscription" && !profileService.get(profileId)?.disabled,
+  setLegacyAll: async (profileId, on) => {
+    const current = memberAccess(authSettingsStore, profileId);
+    if (on && current !== "subscription") await setMemberAccess(authSettingsStore, { mode: "subscription", profileId });
+    if (!on && current === "subscription") await setMemberAccess(authSettingsStore, { mode: "own", profileId });
+  },
+});
+// The profile that added a subscription; the machine's own sign-ins and older accounts belong to the primary profile.
+function subscriptionOwner(key) {
+  const [engine, id] = String(key || "").split(":");
+  if (!engine) return null;
+  if (!id || id === "primary") return primaryProfileId;
+  const entry = engine === "claude" ? claudeAccountsStore.get(id) : engine === "codex" ? codexAccountsStore.get(id) : engineAccounts.get(id);
+  return entry ? entry.profileId || primaryProfileId : null;
+}
+// API-key "router" accounts are never part of "all": they are shared one by one, on purpose.
+// Anyone who may run agents adds and shares their own subscriptions.
+function canManageSubscriptions(request) {
+  const id = request.profile?.id;
+  return id === primaryProfileId || Boolean(id && !request.agentSessionId && profileService.can(id, "agents") && !profileService.get(id)?.disabled);
+}
+function canUseSubscription(profileId, key) {
+  const owner = subscriptionOwner(key);
+  if (!owner || !profileId) return false;
+  if (owner === profileId) return true;
+  const grant = subscriptionShares.grant(owner, profileId);
+  if (grant === "all") return !(String(key).startsWith("claude:") && claudeAccountsStore.get(String(key).slice(7))?.router);
+  return Array.isArray(grant) && grant.includes(key);
+}
 const legacySessions = Object.entries(store.all()).filter(([, session]) => !session.profileId).map(([id, session]) => [id, { ...session, profileId: primaryProfileId, shared: false }]);
 if (legacySessions.length) await store.setMany(legacySessions);
 const legacyProjects = Object.entries(projects.all()).filter(([, project]) => !project.profileId).map(([id, project]) => [id, { ...project, profileId: primaryProfileId }]);
@@ -927,11 +963,19 @@ function agentSandbox() {
         ...(skillsDir ? [fs.mkdir(skillsDir, { recursive: true, mode: privateDirMode })] : []),
       ]);
       const access = memberAccess(authSettingsStore, profileId);
-      const share = access === "subscription";
       await fs.mkdir(sandboxAccounts(profileId), { recursive: true, mode: privateDirMode });
       const engine = sharedCredentialEngine(command, { claude: claudeBinary, codex: codexBinary, antigravity: antigravityBinary });
       const accountDir = sharedCredentialConfigDirectory(command, engine);
-      const base = { ...options(cwd, home, command), credentialMirror, credentialEngine: engine, mountCredentialMirror: !agentIsolation, ...memberCredentials({ hostHome: os.homedir(), share, engine, accountDir, overlayRoot: sandboxAccounts(profileId), accountRoots: [claudeAccounts.root, codexAccounts.root] }) };
+      // A settings account's credentials go in only when it is the member's or shared with them; a machine sign-in only when that one is shared.
+      const accountKey = settingsAccountKey(accountDir);
+      if (settingsAccountKeys(command).some((key) => !canUseSubscription(profileId, key))) throw new Error("This subscription is not shared with you.");
+      const genericEngine = engine ? null : genericEngineOf(command);
+      const hostKey = engine || genericEngine ? subscriptionKey(engine || genericEngine) : null;
+      const share = accountKey ? true : Boolean(hostKey && canUseSubscription(profileId, hostKey));
+      const credentials = memberCredentials({ hostHome: os.homedir(), share, engine, accountDir, overlayRoot: sandboxAccounts(profileId), accountRoots: [claudeAccounts.root, codexAccounts.root] });
+      // Other engines signed in on the machine: their own sign-in files, read-only.
+      if (share && genericEngine && !accountKey) credentials.credentialFiles.push(...(engineEntry(genericEngine)?.login?.files || []).map((file) => path.join(os.homedir(), file)));
+      const base = { ...options(cwd, home, command), credentialMirror, credentialEngine: engine, mountCredentialMirror: !agentIsolation, ...credentials };
       // Instance API key: a revocable capability for this agent; the key itself stays in the broker.
       const brokered = access === "apiKey" && engine === "claude" && id ? (await credentialBroker.issue({ engine, profileId, key: id })).env : {};
       const seed = seedCommand(command, base, brokered.ANTHROPIC_AUTH_TOKEN ? { share: true, omit: ["oauthAccount"] } : { share });
@@ -946,6 +990,28 @@ function agentSandbox() {
     },
   };
 }
+
+// Catalog engine (OpenCode, Gemini CLI...) a launch command runs, from its executable's name.
+function genericEngineOf(command) {
+  const executable = command[commandEnv(command).skip];
+  if (typeof executable !== "string") return null;
+  const name = path.basename(executable);
+  return GENERIC_ENGINES.find((id) => engineEntry(id)?.binaries?.includes(name)) || null;
+}
+// "claude:<id>" / "codex:<id>" for a folder directly under the settings accounts' roots, else null.
+function settingsAccountKey(dir) {
+  if (!dir || !path.isAbsolute(dir)) return null;
+  for (const [engine, base] of [["claude", claudeAccounts.root], ["codex", codexAccounts.root], [null, engineAccounts.root]]) {
+    const relative = path.relative(path.resolve(base), path.resolve(dir));
+    if (!relative || relative.startsWith("..") || path.isAbsolute(relative)) continue;
+    const id = relative.split(path.sep)[0];
+    const kind = engine || engineAccounts.get(id)?.engine;
+    return kind ? `${kind}:${id}` : null;
+  }
+  return null;
+}
+// Every settings account a launch command points at (CLAUDE_CONFIG_DIR, CODEX_HOME, an engine account's folders).
+const settingsAccountKeys = (command) => [...new Set(commandEnv(command).pairs.map(([, value]) => settingsAccountKey(value)).filter(Boolean))];
 
 // Use the broadest member-controlled workspace containing the directory.
 function memberArea(dir) {
@@ -983,14 +1049,19 @@ setHostExecPolicy((dir, command) => {
   }
 });
 // Prefer a configured account, not the home Claude profile whose identity can change after login.
-function bestClaudeAccount({ exclude = null } = {}) {
+function bestClaudeAccount({ exclude = null, profileId = primaryProfileId } = {}) {
   const remaining = (quota) => { const values = [quota?.fiveHour?.remainingPercent, quota?.sevenDay?.remainingPercent].filter(Number.isFinite); return values.length ? Math.min(...values) : 50; };
-  const candidates = claudeAccountQuotas.snapshot().filter((account) => account.id !== "primary" && !account.router && account.enabled !== false && account.id !== exclude && (account.connected || !claudeAccountQuotas.checkedAt));
+  const candidates = claudeAccountQuotas.snapshot().filter((account) => account.id !== "primary" && !account.router && account.enabled !== false && account.id !== exclude && canUseSubscription(profileId, `claude:${account.id}`) && (account.connected || !claudeAccountQuotas.checkedAt));
   return candidates.sort((a, b) => remaining(b.quota) - remaining(a.quota) || a.id.localeCompare(b.id))[0]?.id || null;
 }
 // Member agent (sandboxed): inherits the shared Claude account when subscription sharing is enabled (default).
 tmux.memberAccountDir = (profileId, accountDir) => accountOverlay(sandboxAccounts(profileId), accountDir);
-tmux.defaultClaudeAccount = async (entry) => (entry?.profileId && tmux.sandbox?.applies(entry.profileId) && memberAccess(authSettingsStore, entry.profileId) !== "subscription" ? null : bestClaudeAccount());
+// A member on their own sign-in keeps it; otherwise the best account they own or that is shared with them.
+tmux.defaultClaudeAccount = async (entry) => {
+  const profileId = entry?.profileId || primaryProfileId;
+  if (tmux.sandbox?.applies(profileId) && memberAccess(authSettingsStore, profileId) !== "subscription" && await personalClaudeConnected(profileId)) return null;
+  return bestClaudeAccount({ profileId });
+};
 // A stopped agent's broker capability dies with it.
 tmux.onStopped = (id) => credentialBroker?.revoke({ key: id });
 // Align native engine compaction with Noyau's global auto-compaction setting.
@@ -2052,6 +2123,7 @@ setupLogins.available = Boolean(setupTmux) && process.platform !== "win32";
 const setupAdapters = createEngineLoginAdapters({ antigravityBinary, claudeAccounts, claudeBinary, codexAccounts, codexBinary, engineProviders, providerState, store });
 registerSetupAccountRoutes(app, {
   isPrimary: (request) => request.profile?.id === primaryProfileId,
+  canManage: canManageSubscriptions,
   logins: setupLogins,
   adapters: setupAdapters,
   engines: async () => {
@@ -2479,6 +2551,7 @@ app.use("/api/admin", adminRoutes({
   onDisabled: (id) => { credentialBroker?.revoke({ profileId: id }); return gateway.keys.revokeProfile(id); },
   onRemoved: async (id) => {
     credentialBroker?.revoke({ profileId: id });
+    await subscriptionShares.forget(id).catch(swallow("subscription-shares.forget"));
     if (accessOverrides(authSettingsStore)[id]) await setMemberAccess(authSettingsStore, { mode: null, profileId: id });
     await apiTokens.revokeProfile(id);
     await gateway.keys.revokeProfile(id);
@@ -2532,12 +2605,12 @@ async function claudeCredentialsFresh(accountId = null) {
     return false;
   }
 }
-async function findAlternateFreshClaudeAccount(excludeAccountId = null) {
+async function findAlternateFreshClaudeAccount(excludeAccountId = null, profileId = primaryProfileId) {
   const ordered = [];
-  const preferred = bestClaudeAccount({ exclude: excludeAccountId });
+  const preferred = bestClaudeAccount({ exclude: excludeAccountId, profileId });
   if (preferred) ordered.push(preferred);
   for (const account of claudeAccounts.list()) {
-    if (account.id && account.id !== excludeAccountId && !ordered.includes(account.id)) ordered.push(account.id);
+    if (account.id && account.id !== excludeAccountId && !ordered.includes(account.id) && canUseSubscription(profileId, `claude:${account.id}`)) ordered.push(account.id);
   }
   for (const candidateId of ordered) {
     if (await claudeCredentialsFresh(candidateId)) return candidateId;
@@ -2547,7 +2620,7 @@ async function findAlternateFreshClaudeAccount(excludeAccountId = null) {
 async function switchExpiredClaudeAccount(id) {
   const entry = store.get(id);
   const currentAccountId = entry?.claudeAccountId || null;
-  const targetAccountId = await findAlternateFreshClaudeAccount(currentAccountId);
+  const targetAccountId = await findAlternateFreshClaudeAccount(currentAccountId, entry?.profileId || primaryProfileId);
   if (!targetAccountId) return { switched: false };
   await claudeAccountSwitchService.switchClaudeAccountInPlace(id, targetAccountId);
   return { switched: true, accountId: targetAccountId };
@@ -2650,7 +2723,7 @@ async function notificationIcon(sessionId) {
   return file ? `/notification-icon/${encodeURIComponent(sessionId)}.png` : assistantIcon(entry.assistant);
 }
 
-app.use(sessionMigrateRoutes({ assertSessionWritable, claudeAccounts, memberSharesSubscription: (profileId) => memberAccess(authSettingsStore, profileId) === "subscription" && !profileService.get(profileId)?.disabled, claudeAccountsStore, installedAssistants, logoUrl, migrations, primaryProfileId, projects, push, sessionHandover, store, subscriptions, tmux }));
+app.use(sessionMigrateRoutes({ assertSessionWritable, claudeAccounts, canUseSubscription, claudeAccountsStore, installedAssistants, logoUrl, migrations, primaryProfileId, projects, push, sessionHandover, store, subscriptions, tmux }));
 // Use Escape to interrupt an agent task from any screen.
 async function interruptSession(id) {
   const current = store.get(id);
@@ -2712,14 +2785,14 @@ async function relaunchBlocker(id) {
 }
 
 const claudeAccountSwitchService = createClaudeAccountSwitchService({
-  bestClaudeAccount, claudeAccountQuotas, claudeAccounts, claudeAccountsStore, inputGate, migrations,
+  bestClaudeAccount, canUseSubscription, claudeAccountQuotas, claudeAccounts, claudeAccountsStore, inputGate, migrations,
   noteQuotaSwitch: (id, event) => quotaSwitchService.noteQuotaSwitch(id, event),
   primaryProfileId, relaunchAgent, relaunchBlocker, sessionHandover, store, subagentReader, subscriptions, terminalClients, tmux, usage,
 });
 const { claudeAccountHandover, claudeAccountSwitching, switchClaudeAccountInPlace } = claudeAccountSwitchService;
 claudeAccountSwitchService.start();
 
-app.use(sessionClaudeAccountRoutes({ claudeAccountQuotas, claudeAccounts, claudeAccountsStore, primaryProfileId, sessionOwned, store, subscriptions, switchClaudeAccountInPlace, tmux }));
+app.use(sessionClaudeAccountRoutes({ canUseSubscription, claudeAccountQuotas, claudeAccounts, claudeAccountsStore, primaryProfileId, sessionOwned, store, subscriptions, switchClaudeAccountInPlace, tmux }));
 app.use(inboxRoutes({ tmux, store, handover, agentMap, promptWatcher, heavyReads, sessionVisible, notQuestionsFor }));
 
 // Review an agent's work by showing a diff, merging into its source branch, or opening a PR.
@@ -2850,7 +2923,7 @@ async function outdatedAgents(engine) {
   return sessions.filter((_, index) => flags[index]);
 }
 
-app.use(claudeAccountRoutes({ store, tmux, migrations, providerState, claudeAccounts, claudeAccountsStore, claudeAccountQuotas, primaryProfileId, personalClaude, personalClaudeConnected }));
+app.use(claudeAccountRoutes({ canManage: canManageSubscriptions, store, tmux, migrations, providerState, claudeAccounts, claudeAccountsStore, claudeAccountQuotas, primaryProfileId, personalClaude, personalClaudeConnected }));
 
 registerEngineProviderRoutes(app, { providers: engineProviders, installedAssistants, adminDisabled: adminDisabledEngines, builtinVersions: () => engineUpdates.list(), isPrimary: (request) => request.profile?.id === primaryProfileId, canInstall: (request) => request.profile?.id === primaryProfileId || (profileService.can(request.profile?.id, "agents") && !profileService.get(request.profile?.id)?.disabled), acpStateRoot, engineUpdates });
 const skillsManager = new SkillsManager({
@@ -2902,6 +2975,7 @@ registerNativeSessionRoutes(app, {
 const codexAccountRoutes = registerCodexAccountRoutes(app, {
   codexAccounts, store, tmux, sessionOwned, relaunchAgent,
   isPrimary: (request) => request.profile?.id === primaryProfileId,
+  canManage: canManageSubscriptions, canUse: canUseSubscription, primaryProfileId,
   agentWorking: async (id) => paneAgentState(await tmux.captureVisible(id)) === "working",
   codexBinary: () => (installedAssistants.codex ? codexBinary : null),
 });
@@ -2911,7 +2985,7 @@ const engineAccountBinary = (engine) => {
   return bin && path.isAbsolute(bin) ? bin : null;
 };
 const engineAccountRoutes = registerEngineAccountRoutes(app, {
-  accounts: engineAccounts, logins: setupLogins, store, tmux, primaryProfileId, sessionOwned, relaunchAgent,
+  accounts: engineAccounts, logins: setupLogins, store, tmux, primaryProfileId, sessionOwned, relaunchAgent, canUse: canUseSubscription,
   binary: engineAccountBinary,
   labels: assistantLabel,
   // Same sign-in as the machine's own account (engine registry), Antigravity's being its TUI.
@@ -2930,11 +3004,12 @@ const engineAccountRoutes = registerEngineAccountRoutes(app, {
 });
 
 // On quota exhaustion, prefer accounts on the same engine before switching engines if allowed.
-const quotaSwitchService = createQuotaSwitchService({ adminDisabledEngines, claudeAccountQuotas, claudeAccountSwitching, claudeAccounts, codexAccountRoutes, codexAccounts, engineAccountRoutes, engineProviders, inputGate, installedAssistants, memberSharesSubscription: (profileId) => memberAccess(authSettingsStore, profileId) === "subscription" && !profileService.get(profileId)?.disabled, migrations, primaryProfileId, projects, providerState, push, relaunchAgent, sessionHandover, store, subscriptions, tmux });
+const quotaSwitchService = createQuotaSwitchService({ adminDisabledEngines, canUseSubscription, claudeAccountQuotas, claudeAccountSwitching, claudeAccounts, codexAccountRoutes, codexAccounts, engineAccountRoutes, engineProviders, inputGate, installedAssistants, memberSharesSubscription: (profileId) => memberAccess(authSettingsStore, profileId) === "subscription" && !profileService.get(profileId)?.disabled, migrations, primaryProfileId, projects, providerState, push, relaunchAgent, sessionHandover, store, subscriptions, tmux });
 const { subscriptionItems } = quotaSwitchService;
 quotaSwitchService.start();
 
 app.use(subscriptionRoutes({ subscriptions, subscriptionItems, primaryProfileId, claudeAccounts, engineAccounts }));
+app.use(subscriptionShareRoutes({ shares: subscriptionShares, subscriptionItems, profiles: profileService, canManage: canManageSubscriptions, canUse: canUseSubscription }));
 registerMcpOAuthRoutes(app, { store, tmux, sessionOwned, panePids: (sessionId) => listPanePids(tmux, sessionId), processTree: (pid) => usage.processTree(pid) });
 const threadSettings = new ThreadSettingsStore(path.join(dataDir, "thread-settings.json"));
 await threadSettings.load().catch((error) => console.warn(`[threads] unreadable settings: ${error.message}`));

@@ -166,7 +166,7 @@ export function ImageAnnotatorModal({ src, name = "image.png", onSave, onClose }
       onClose={onClose}
       size="lg"
       className="image-annotator-modal"
-      title={`Annotate · ${name}`}
+      title={tr("annotator.annotateName", name)}
       actions={[
         { key: "cancel", label: tr("common.cancel"), onClick: onClose, disabled: saving },
         { key: "save", variant: "primary", label: saving ? tr("common.saving") : tr("common.save"), onClick: save, disabled: saving || !loaded || !shapes.length },

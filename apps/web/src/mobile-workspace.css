@@ -41,7 +41,3 @@
 /* Nombre impair de comptes : le dernier prend toute la largeur plutôt que de rester seul à côté d'une case vide. */
 .mobile-home-quotas > article:last-child:nth-child(odd) { grid-column: 1 / -1; }
 
-/* Partages au téléphone : la barre du haut est masquée, la page porte son titre et laisse la place à l'encoche. */
-.nysw-title { display: none; }
-body:has(.workspace-dock) .nysw { padding-top: max(24px, calc(var(--ny-safe-top, env(safe-area-inset-top)) + 16px)); }
-body:has(.workspace-dock) .nysw-title { display: block; margin: 0; font: 650 26px/1.15 var(--ny-font-sans); color: var(--ny-text); }

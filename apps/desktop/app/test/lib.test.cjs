@@ -46,6 +46,11 @@ test("réglages : valeurs invalides écartées, serveurs récents dédoublonnés
   assert.deepEqual(lib.rememberServer(settings, "https://b:2").recent, ["https://b:2", "https://pc:1"]);
 });
 
+test("settings: a file saved with a UTF-8 BOM still loads", () => {
+  assert.equal(lib.parseSettings('\uFEFF{"server":"https://pc:4242"}').server, "https://pc:4242");
+  assert.throws(() => lib.parseSettings("not json"));
+});
+
 test("connection bridge: only the exact local page is allowed", () => {
   const page = "/opt/noyau/connect/index.html";
   assert.equal(lib.isConnectPage("file:///opt/noyau/connect/index.html", page), true);
