@@ -638,7 +638,8 @@ export function createRealtimeSockets({
       terminalClients.get(request.sessionId)?.delete(websocket);
       if (!terminalClients.get(request.sessionId)?.size) terminalClients.delete(request.sessionId);
       void scroller.leaveCopyMode();
-      terminal.kill();
+      // destroy() closes the pty stream first, then SIGHUPs: on macOS kill() alone leaves the descriptor open until the client exits.
+      if (typeof terminal.destroy === "function") terminal.destroy(); else terminal.kill();
     });
   });
 
