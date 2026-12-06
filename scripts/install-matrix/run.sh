@@ -224,7 +224,7 @@ run_distro() {
   if [ "$expect" = refus ]; then need=(REFUS_CLAIR RIEN_INSTALLE)
   else
     need=(INSTALL PATH REPOND COMPTE DOCTOR DESINSTALLE DONNEES_GARDEES ARRETE)
-    [ "$init" = systemd ] && need+=(SERVICE LINGER SERVICE_RETIRE)
+    [ "$init" = systemd ] && need+=(SERVICE LINGER SERVICE_RETIRE REINSTALLE_PORT REINSTALLE_GARDE_PORT REINSTALLE_APRES_DESINSTALLATION)
     [ "$update" = 1 ] && need+=(MISE_A_JOUR)
   fi
   record "$name" "$code" "$(grep -o 'E2E_SECONDS=[0-9]*' "$log" | head -1 | cut -d= -f2 || echo '?')" "$(checks_of "$log")" "${need[@]}"

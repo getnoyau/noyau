@@ -3,11 +3,15 @@
 # Parcours d'un utilisateur sur une machine vierge, lancé dans le conteneur par run.sh (jamais sur l'hôte) :
 # commande publique telle qu'affichée → Noyau répond → premier compte → mise à jour → désinstallation.
 # Variables : FLOW_EXPECT (ok | refus), FLOW_UPDATE (1/0), FLOW_SERVICE (systemd | aucun).
+# With systemd: re-running the installer with another port keeps data, and a reinstall after uninstall finds them again.
 set -uo pipefail
 INSTALL_CMD='curl -fsSL https://raw.githubusercontent.com/getnoyau/noyau/main/scripts/install.sh | sh'
 ok() { echo "E2E_$1=ok"; }
-get() { curl -fsSk --max-time 10 "https://127.0.0.1:4242$1" 2>/dev/null || curl -fsS --max-time 10 "http://127.0.0.1:4242$1" 2>/dev/null; }
-post() { curl -sSk --max-time 20 -c "$JAR" -b "$JAR" -H 'content-type: application/json' -H 'origin: https://127.0.0.1:4242' -d "$2" "https://127.0.0.1:4242$1"; }
+P=4242
+get() { curl -fsSk --max-time 10 "https://127.0.0.1:$P$1" 2>/dev/null || curl -fsS --max-time 10 "http://127.0.0.1:$P$1" 2>/dev/null; }
+post() { curl -sSk --max-time 20 -c "$JAR" -b "$JAR" -H 'content-type: application/json' -H "origin: https://127.0.0.1:$P" -d "$2" "https://127.0.0.1:$P$1"; }
+login_ok() { rm -f "$JAR"; JAR="$(mktemp)"; post /api/auth "{\"identifier\":\"alice\",\"password\":\"$password\"}" | grep -q '"profile"'; }
+wait_up() { for _ in $(seq 1 90); do [ -n "$(version)" ] && return 0; sleep 1; done; return 1; }
 version() { get /version.json | sed -n 's/.*"version": *"\([^"]*\)".*/\1/p'; }
 wait_version() { for _ in $(seq 1 120); do [ "$(version)" = "$1" ] && return 0; sleep 1; done; return 1; }
 JAR="$(mktemp)"
@@ -72,12 +76,30 @@ if [ "${FLOW_UPDATE:-1}" = 1 ]; then
   echo "version servie : $(version)"
 fi
 
+if [ "${FLOW_SERVICE:-aucun}" = systemd ]; then
+  # Same public command again, with another port: the app is replaced, the account stays, the old port is released.
+  echo "+ $INSTALL_CMD -s -- --port 4300 --https-port 4301"
+  sh -c "${INSTALL_CMD% sh} sh -s -- --port 4300 --https-port 4301 --no-open" > /tmp/reinstall.log 2>&1; rc=$?
+  tail -5 /tmp/reinstall.log
+  P=4300
+  [ "$rc" = 0 ] && wait_up && login_ok && P=4242 && [ -z "$(version)" ] && ok REINSTALLE_PORT
+  # Without options, a reinstall keeps the chosen port.
+  P=4300
+  sh -c "$INSTALL_CMD" > /tmp/reinstall2.log 2>&1 && wait_up && login_ok && ok REINSTALLE_GARDE_PORT
+fi
+
 echo "+ noyau uninstall --yes"
 noyau uninstall --yes 2>&1
 sleep 3
 [ ! -e "$HOME/.noyau/app" ] && [ ! -e "$HOME/.local/bin/noyau" ] && ! grep -qs '# noyau: PATH' "$HOME/.bashrc" && ok DESINSTALLE
 [ -s "$HOME/.noyau/data/profiles.json" ] || [ -n "$(ls -A "$HOME/.noyau/data" 2>/dev/null)" ] && ok DONNEES_GARDEES
 [ -z "$(version)" ] && ok ARRETE
+if [ "${FLOW_SERVICE:-aucun}" = systemd ]; then
+  # Installing again after an uninstall finds the account and the port where they were.
+  sh -c "$INSTALL_CMD" > /tmp/reinstall3.log 2>&1 && wait_up && login_ok && get /api/auth/profiles | grep -q '"setupNeeded":false' && ok REINSTALLE_APRES_DESINSTALLATION
+  tail -3 /tmp/reinstall3.log
+  noyau uninstall --yes >/dev/null 2>&1; sleep 3
+fi
 if [ "${FLOW_SERVICE:-aucun}" = systemd ]; then
   [ ! -e "$HOME/.config/systemd/user/noyau.service" ] && ok SERVICE_RETIRE
 fi
