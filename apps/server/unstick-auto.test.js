@@ -2,6 +2,7 @@
 // Automatic resend of a message the thread did not see: "unstick-result" answer on a real terminal, without duplicates.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import WebSocket from "ws";
 import { hasTmux, startServer } from "./test-support/real-server.js";
 
@@ -9,7 +10,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const until = async (check, timeoutMs = 30_000) => { const deadline = Date.now() + timeoutMs; while (!check() && Date.now() < deadline) await sleep(50); };
 
 test("unstick-auto: resend of text never typed, then refusal of an immediate second send", { skip: !hasTmux && "tmux absent" }, async (t) => {
-  const { port, master, alex } = await startServer(t);
+  const { port, env, master, alex } = await startServer(t);
   const session = await alex("POST", "/api/sessions", { json: { assistant: "shell", name: "Reprise" } });
   assert.equal(session.status, 201);
   const socket = new WebSocket(`wss://127.0.0.1:${port}/ws/terminal/${session.data.session.id}`, { rejectUnauthorized: false, headers: { authorization: `Bearer ${master}`, origin: `https://127.0.0.1:${port}` } });
@@ -33,5 +34,8 @@ test("unstick-auto: resend of text never typed, then refusal of an immediate sec
   socket.send(JSON.stringify({ type: "input", data: " #temoin" }));
   await until(() => screen.includes("#temoin"));
   assert.ok(screen.includes("#temoin"), `témoin jamais affiché : ${JSON.stringify(screen.slice(-300))}`);
-  assert.equal(screen.split("echo reprise-$((40+2))").length - 1, 1, `texte tapé une seule fois : ${JSON.stringify(screen.slice(-300))}`);
+  // Counted on the pane itself: tmux may redraw a line in the raw stream (macOS), which is not a second typing.
+  const pane = spawnSync("tmux", ["list-panes", "-a", "-F", "#{pane_id}"], { env, encoding: "utf8" }).stdout.split("\n").filter(Boolean)
+    .map((id) => spawnSync("tmux", ["capture-pane", "-p", "-J", "-S", "-", "-t", id], { env, encoding: "utf8" }).stdout).join("\n");
+  assert.equal(pane.split("echo reprise-$((40+2))").length - 1, 1, `texte tapé une seule fois : ${JSON.stringify(pane.slice(-300))}`);
 });

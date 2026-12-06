@@ -90,7 +90,7 @@ export async function startServer(t, { prepare, env: extraEnv = {} } = {}) {
     tokens[id] = auth.data.token;
   }
   const as = (who) => (method, url, options) => request(port, tokens[who], method, url, options);
-  return { port, pid: child.pid, dir, data, master, alex: as("alex"), sam: as("sam"), kim: as("kim"), anyone: (token) => (method, url, options) => request(port, token, method, url, options) };
+  return { port, pid: child.pid, dir, data, env: serverEnv, master, alex: as("alex"), sam: as("sam"), kim: as("kim"), anyone: (token) => (method, url, options) => request(port, token, method, url, options) };
 }
 
 // Ready means this very server accepts its own master token: an answer on the port alone could come from another test's server.
