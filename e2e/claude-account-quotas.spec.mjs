@@ -158,6 +158,7 @@ for (const width of [390, 1280]) for (const theme of ["noyau", "light"]) test(`j
   const claudeAccounts = [
     { id: "claude-aaaaaaaaaaaaaaaaaaaaaaaa", name: "Premier", connected: true, identityKnown: true, duplicateOf: null, checkedAt, quota: { source: "usage-live", updatedAt: checkedAt, fiveHour: { remainingPercent: 60, resetsAt }, sevenDay: { remainingPercent: 80, resetsAt } } },
     { id: "claude-bbbbbbbbbbbbbbbbbbbbbbbb", name: "Second", connected: true, identityKnown: true, duplicateOf: null, checkedAt, tokenExpired: true, quota: { source: "usage-live", updatedAt: new Date(now - 9 * 3600000).toISOString(), fiveHour: { remainingPercent: 90, resetsAt }, sevenDay: null } },
+    { id: "claude-cccccccccccccccccccccccc", name: "Troisième", connected: true, identityKnown: true, duplicateOf: null, checkedAt, tokenExpired: true, quota: null },
   ];
   await page.route("**/api/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
@@ -179,6 +180,12 @@ for (const width of [390, 1280]) for (const theme of ["noyau", "light"]) test(`j
   await expect(scope.locator(mobile ? "article" : ".quota-board-claude").filter({ hasText: "Premier" })).not.toContainText("Jeton expiré");
   const { auditUi } = await import("./ui-audit.mjs");
   expect(await auditUi(page, { scope: mobile ? ".mobile-home-quotas" : ".quota-board", ...(mobile ? { touchMin: 40 } : {}) })).toEqual([]);
+  if (!mobile) {
+    // No reading, notice and Reconnect share one line instead of stacking on three.
+    const status = scope.locator(".quota-board-claude").filter({ hasText: "Troisième" }).locator(".quota-board-status");
+    const tops = await status.locator(":scope > *").evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().top + node.getBoundingClientRect().height / 2)));
+    expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(2);
+  }
   await expired.getByRole("button", { name: "Reconnecter" }).click();
   await expect(page.locator(".page.settings-page")).toBeVisible();
 });
