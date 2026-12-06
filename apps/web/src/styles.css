@@ -3330,3 +3330,7 @@ html.native-platform, html.native-platform body { overscroll-behavior-y: none; b
 .skip-link { position: fixed; top: -120px; left: 12px; z-index: 9999; padding: 10px 16px; border: 2px solid var(--ny-accent); border-radius: 10px; background: var(--ny-surface-raised); color: var(--ny-text); font: 600 13px/1.2 var(--ny-font-sans, system-ui, sans-serif); text-decoration: none; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); }
 .skip-link:focus, .skip-link:focus-visible { top: max(12px, env(safe-area-inset-top)); outline: 2px solid var(--ny-focus); outline-offset: 2px; }
 main#main-content:focus { outline: none; }
+
+/* A lone card on the last row spans it, so the agent grid never ends on a single stub. */
+@media (min-width: 1001px) { .agent-grid > .agent-card:last-child:nth-child(3n+1), .agent-group-grid > .agent-card:last-child:nth-child(3n+1) { grid-column: 1 / -1; } }
+@media (min-width: 721px) and (max-width: 1000px) { .agent-grid > .agent-card:last-child:nth-child(2n+1), .agent-group-grid > .agent-card:last-child:nth-child(2n+1) { grid-column: 1 / -1; } }

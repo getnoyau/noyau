@@ -256,7 +256,7 @@ html.terminal-open, body.terminal-open { position: fixed; inset: 0; width: 100%;
   }
   .terminal-toolbar .terminal-actions :is(.ny-thead-btn, .project-inbox-toggle, .memory-warning):hover,
   .terminal-toolbar .terminal-actions :is(.ny-thead-btn, .project-inbox-toggle)[aria-expanded="true"] { background: var(--ny-surface-hover); color: var(--ny-text); }
-  .terminal-toolbar .terminal-actions .ny-thead-btn.active { background: var(--ny-accent-soft, rgb(95 211 141 / .16)); color: var(--ny-accent, #5fd38d); }
+  .terminal-toolbar .terminal-actions .ny-thead-btn.active { background: var(--ny-accent-soft, rgb(95 211 141 / .16)); color: var(--ny-accent); }
   .terminal-toolbar .terminal-actions :is(.ny-thead-btn, .project-inbox-toggle, .memory-warning, .context-control-toggle):focus-visible { outline: 2px solid var(--ny-focus, var(--ny-accent)); outline-offset: 1px; }
   .terminal-toolbar .terminal-actions .project-inbox-toggle > span { display: none; }
   .terminal-toolbar .terminal-actions :is(.changes-count, .project-inbox-toggle b) {
@@ -364,10 +364,10 @@ html.terminal-open, body.terminal-open { position: fixed; inset: 0; width: 100%;
 .ny-split-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--ny-border-subtle, var(--c-202521)); background: var(--ny-surface, var(--c-0e1210)); }
 .ny-split-tabs { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .ny-split-tabs button { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 11px; border: 1px solid transparent; border-radius: 999px; background: transparent; color: var(--ny-text-muted, var(--c-aab3ad)); font: 600 12px/1 Inter, system-ui, sans-serif; cursor: pointer; transition: background .15s, color .15s, border-color .15s; }
-.ny-split-tabs button:hover { color: var(--ny-text, #eef4ef); background: color-mix(in srgb, var(--ny-text, #fff) 6%, transparent); }
-.ny-split-tabs button[aria-selected="true"] { color: var(--ny-text, #eef4ef); background: color-mix(in srgb, var(--ny-accent, var(--green)) 14%, transparent); border-color: color-mix(in srgb, var(--ny-accent, var(--green)) 40%, transparent); }
+.ny-split-tabs button:hover { color: var(--ny-text); background: color-mix(in srgb, var(--ny-text) 6%, transparent); }
+.ny-split-tabs button[aria-selected="true"] { color: var(--ny-text); background: color-mix(in srgb, var(--ny-accent, var(--green)) 14%, transparent); border-color: color-mix(in srgb, var(--ny-accent, var(--green)) 40%, transparent); }
 .ny-split-close { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--ny-text-muted, var(--c-aab3ad)); font-size: 18px; line-height: 1; cursor: pointer; }
-.ny-split-close:hover { color: var(--ny-text, #eef4ef); background: color-mix(in srgb, var(--ny-text, #fff) 8%, transparent); }
+.ny-split-close:hover { color: var(--ny-text); background: color-mix(in srgb, var(--ny-text) 8%, transparent); }
 .ny-split-body { min-width: 0; min-height: 0; height: 100%; overflow: auto; padding: 12px; }
 .ny-split-body.ny-split-notes, .ny-split-body.ny-split-todos { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
 .ny-split-body.ny-split-notes > *, .ny-split-body.ny-split-todos > * { flex: 1; min-height: 0; min-width: 0; height: 100%; overflow: auto; }

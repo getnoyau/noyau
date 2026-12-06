@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-.agent-icon.slate { color: var(--ny-text-muted, #cbd5e1); background: var(--ny-surface-active, rgba(148, 163, 184, 0.12)); border: 1px solid var(--ny-border, rgba(148, 163, 184, 0.24)); }
+.agent-icon.slate { color: var(--ny-text-muted); background: var(--ny-surface-active, rgba(148, 163, 184, 0.12)); border: 1px solid var(--ny-border, rgba(148, 163, 184, 0.24)); }
 .more-engines { margin: 0 0 var(--ny-space-4, 16px); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg, 10px); }
 .more-engines > summary { display: flex; align-items: center; gap: var(--ny-space-2, 8px); min-height: 36px; padding: 0 var(--ny-space-3, 12px); color: var(--ny-text); font-size: var(--ny-text-sm, 13px); font-weight: var(--ny-weight-medium, 500); list-style: none; cursor: pointer; border-radius: inherit; }
 .more-engines > summary::-webkit-details-marker { display: none; }

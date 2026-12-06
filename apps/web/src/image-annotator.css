@@ -7,8 +7,8 @@
 .annotator-group button:disabled { opacity: 0.4; cursor: default; }
 .annotator-colors { display: inline-flex; align-items: center; gap: 10px; padding: 0 2px; }
 .annotator-swatch { flex: none; width: 24px; height: 24px; min-width: 24px; min-height: 24px; aspect-ratio: 1; padding: 0; border: 2px solid transparent; border-radius: 50%; cursor: pointer; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25); }
-.annotator-swatch.active { border-color: var(--ny-canvas, #0a0d0c); box-shadow: 0 0 0 2px var(--ny-accent); }
-.annotator-stage { display: grid; place-items: center; min-height: 220px; padding: 8px; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: 12px; background: var(--ny-canvas, #000); overflow: auto; }
+.annotator-swatch.active { border-color: var(--ny-canvas); box-shadow: 0 0 0 2px var(--ny-accent); }
+.annotator-stage { display: grid; place-items: center; min-height: 220px; padding: 8px; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: 12px; background: var(--ny-canvas); overflow: auto; }
 .annotator-canvas { display: block; max-width: 100%; height: auto; touch-action: none; border-radius: 6px; cursor: crosshair; }
 .annotator-canvas.tool-text { cursor: text; }
 .annotator-loading { color: var(--ny-text-muted, var(--muted)); font-size: 13px; }

@@ -27,8 +27,8 @@
   .ny-create-modal .form-row-between { margin-bottom: 4px; }
 }
 /* Création en cours : barre indéterminée au-dessus des boutons. */
-.ny-launch-progress { position: relative; height: 3px; margin: 10px 0 0; overflow: hidden; border-radius: 3px; background: color-mix(in srgb, var(--ny-accent, #7cc48c) 18%, transparent); }
-.ny-launch-progress i { position: absolute; inset: 0 auto 0 0; width: 40%; border-radius: inherit; background: var(--ny-accent, #7cc48c); animation: ny-launch-progress 1.1s ease-in-out infinite; }
+.ny-launch-progress { position: relative; height: 3px; margin: 10px 0 0; overflow: hidden; border-radius: 3px; background: color-mix(in srgb, var(--ny-accent) 18%, transparent); }
+.ny-launch-progress i { position: absolute; inset: 0 auto 0 0; width: 40%; border-radius: inherit; background: var(--ny-accent); animation: ny-launch-progress 1.1s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .ny-launch-progress i { animation-duration: 3s; } }
 
 /* From threads/threads.css */

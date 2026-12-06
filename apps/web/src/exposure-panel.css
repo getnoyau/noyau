@@ -71,7 +71,7 @@
 .xp-phone-body .xp-copy { justify-self: stretch; }
 .xp-qr { width: 148px; height: 148px; padding: 8px; border-radius: var(--ny-radius-lg); background: #fff; flex: none; }
 .xp-qr svg { width: 100%; height: 100%; display: block; }
-.xp-error { margin: 0; color: var(--ny-state-error, #e5484d); font-size: var(--ny-text-sm); }
+.xp-error { margin: 0; color: var(--ny-state-error); font-size: var(--ny-text-sm); }
 .xp-primary { min-height: 36px; padding: 0 16px; border: 1px solid var(--ny-accent); border-radius: var(--ny-radius-lg); background: var(--ny-accent); color: var(--ny-accent-contrast); font: inherit; font-weight: var(--ny-weight-medium); cursor: pointer; }
 .xp-secondary { cursor: pointer; }
 @media (max-width: 759px) {

@@ -11,7 +11,7 @@ const MAX_HEX_COLORS = 1066;
 const isThemeOrToken = (rel) =>
   rel === "apps/web/src/design/tokens.css" ||
   rel === "apps/web/src/design/themes.css" ||
-  /^src\/(?:design\/)?theme-/.test(rel);
+  /^apps\/web\/src\/(?:design\/)?theme-/.test(rel);
 
 const files = fs
   .globSync("apps/web/src/**/*.css", { cwd: root })

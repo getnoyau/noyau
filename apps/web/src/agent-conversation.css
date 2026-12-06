@@ -7,7 +7,7 @@
 .terminal-page > *, .terminal-page .agent-workspace { min-width: 0; max-width: 100%; }
 .terminal-bottom-button { position: absolute; right: 14px; bottom: 14px; z-index: 4; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px 0 10px; border: 1px solid var(--ny-border-subtle, rgba(255,255,255,.14)); border-radius: 999px; background: var(--ny-surface); color: var(--ny-text); font: 550 13px/1 var(--ny-font-sans, system-ui); box-shadow: 0 6px 18px rgba(0,0,0,.35); cursor: pointer; }
 .terminal-bottom-button:hover { background: var(--ny-surface-hover); }
-.terminal-open-link { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); z-index: 4; display: inline-flex; align-items: center; gap: 6px; max-width: calc(100% - 28px); min-height: 36px; padding: 0 14px 0 12px; border: 1px solid var(--ny-accent, #b8ff5e); border-radius: 999px; background: var(--ny-surface); color: var(--ny-text); font: 600 13px/1 var(--ny-font-sans, system-ui); text-decoration: none; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+.terminal-open-link { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); z-index: 4; display: inline-flex; align-items: center; gap: 6px; max-width: calc(100% - 28px); min-height: 36px; padding: 0 14px 0 12px; border: 1px solid var(--ny-accent); border-radius: 999px; background: var(--ny-surface); color: var(--ny-text); font: 600 13px/1 var(--ny-font-sans, system-ui); text-decoration: none; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
 .terminal-open-link span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .terminal-open-link:hover { background: var(--ny-surface-hover); }
 @media (max-width: 720px) { .terminal-open-link { min-height: 44px; } .terminal-bottom-button { min-height: 44px; right: 10px; bottom: 10px; } }
@@ -70,7 +70,7 @@
 .ny-attachment .ny-attachment-action:hover, .ny-attachment .ny-attachment-remove:hover { color: var(--ny-text, inherit); background: var(--ny-surface-hover); }
 .ny-attachment.ny-attachment-media { height: auto; max-width: min(100%, 240px); border-radius: var(--ny-radius-lg, 12px); align-self: flex-start; }
 .ny-attachment.ny-attachment-media .ny-attachment-open { flex-direction: column; align-items: stretch; gap: 0; padding: 0; height: auto; }
-.ny-attachment.ny-attachment-media .ny-attachment-thumb { width: 100%; height: auto; min-height: 88px; max-height: 200px; border-radius: 0; background: color-mix(in srgb, var(--ny-canvas, #0a0d0c) 55%, transparent); }
+.ny-attachment.ny-attachment-media .ny-attachment-thumb { width: 100%; height: auto; min-height: 88px; max-height: 200px; border-radius: 0; background: color-mix(in srgb, var(--ny-canvas) 55%, transparent); }
 .ny-attachment.ny-attachment-media .ny-attachment-thumb img { width: 100%; height: auto; max-height: 200px; object-fit: cover; }
 .ny-attachment.ny-attachment-media .ny-attachment-text { padding: 5px 9px; border-top: 1px solid var(--ny-border-subtle, transparent); }
 .ny-attachment.ny-attachment-media .ny-attachment-name { font-size: var(--ny-text-2xs, 11px); color: var(--ny-text-muted, inherit); }
@@ -637,7 +637,7 @@
 
 .agent-chat-timeline-copy-btn:hover {
   background: var(--ny-surface-active, rgba(255, 255, 255, 0.16));
-  color: var(--ny-text, #fff);
+  color: var(--ny-text);
 }
 
 /* Zone Todo enrichie dans le sommaire */
@@ -929,7 +929,7 @@
 .agent-chat-subagents li + li { border-top: 1px solid var(--ny-border-subtle); }
 .agent-chat-subagent-state { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 18px; color: var(--ny-text-faint); }
 .agent-chat-subagents li.done .agent-chat-subagent-state { color: var(--ny-state-available); }
-.agent-chat-subagents li.interrupted .agent-chat-subagent-state { color: var(--ny-state-warning); }
+.agent-chat-subagents li.interrupted .agent-chat-subagent-state { color: var(--ny-state-waiting); }
 .agent-chat-subagent-body { display: grid; gap: 2px; min-width: 0; }
 .agent-chat-subagent-body strong { overflow: hidden; color: var(--ny-text); font-weight: 600; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
 .agent-chat-subagent-body small { color: var(--ny-text-faint); font-size: var(--ny-text-xs); }
