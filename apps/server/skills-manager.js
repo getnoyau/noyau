@@ -655,7 +655,8 @@ export class SkillsManager {
         } catch {}
         if (sizes > 4 * MAX_IMPORT_BYTES) throw new SkillError("Archive too large once extracted.");
         await fs.mkdir(out);
-        await run(this.unzip, ["-q", "-n", archive, "-x", "__MACOSX/*", "-d", out], { maxBuffer: 1024 * 1024 }).catch(() => { throw new SkillError("Extraction failed."); });
+        // Exit 11: upstream unzip (macOS) reports an exclusion that matched nothing; the files are extracted.
+        await run(this.unzip, ["-q", "-n", archive, "-x", "__MACOSX/*", "-d", out], { maxBuffer: 1024 * 1024 }).catch((error) => { if (error?.code !== 11) throw new SkillError("Extraction failed."); });
         const fallback = String(name || "").replace(/\.zip$/i, "") || "skill";
         return await this.installFound(await this.discover(out, fallback), scopeId, rootIndex, category, author);
       } finally { await fs.rm(work, { recursive: true, force: true }); }
