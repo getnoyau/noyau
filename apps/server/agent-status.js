@@ -49,6 +49,8 @@ function withoutInputBox(lines) {
   return [...lines.slice(0, rules[1] + 1), ...lines.slice(rules[0])];
 }
 
+const CODEX_COMPOSER_FOOTER = /\d+% context (?:left|used)/i;
+
 export function paneAgentState(screen) {
   const clean = String(screen || "").replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "").replace(/\n+$/, "");
   const tail = clean.split("\n").slice(-18).join("\n");
@@ -56,7 +58,10 @@ export function paneAgentState(screen) {
   const lines = withoutInputBox(tail.split("\n"));
   const recentLines = lines.filter((line) => line.trim()).slice(-14);
   const limitIndex = recentLines.findLastIndex((line) => LIMIT_HINT.test(line));
-  const limited = limitIndex >= 0 && !recentLines.slice(limitIndex + 1).some((line) => /^[›❯>]\s*\S/.test(line));
+  const after = recentLines.slice(limitIndex + 1);
+  // A prompt typed after the limit clears it; Codex's empty composer ("› Ask Codex…" above its "% context left" footer) does not.
+  const typedPrompt = (line, index) => /^[›❯>]\s*\S/.test(line) && !after.slice(index + 1).some((next) => CODEX_COMPOSER_FOOTER.test(next));
+  const limited = limitIndex >= 0 && !after.some(typedPrompt);
   // Antigravity's shell mode footer ("activated bash mode · esc to cancel") is a typed "!", not a running turn.
   const rest = lines.filter((line) => !LIMIT_HINT.test(line) && !SHELL_MODE_FOOTER.test(line) && !(limited && /enter to (?:select|confirm)|esc to cancel/i.test(line))).join("\n");
   if (COMPACTING.test(rest) || WORKING_HINT.test(rest)) return "working";
