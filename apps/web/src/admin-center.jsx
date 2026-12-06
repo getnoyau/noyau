@@ -13,7 +13,7 @@ import { friendlyError } from "./admin/friendly-error.js";
 import OllamaPanel from "./admin-ollama.jsx";
 import { AvatarFace } from "./user-avatar.jsx";
 import { AppIcon } from "./app-icon.jsx";
-import { auditPhrase, formatBytes, inviteLink, shareKindLabel, userStatus } from "./admin-format.js";
+import { auditPhrase, deviceLabel, formatBytes, inviteLink, shareKindLabel, userStatus } from "./admin-format.js";
 import { SubscriptionSharesGiven, SubscriptionSharesReceived, useSubscriptionShares } from "./subscription-shares.jsx";
 
 // Centre de contrôle admin : comptes, invitations, partages et journal. L'admin gouverne les accès, il ne lit pas le contenu.
@@ -330,7 +330,7 @@ export function SessionsPanel({ sessions, api, onChanged }) {
     {sessions.length === 0 ? <p className="nyadm-empty">{tr("admin.noOpenSession")}</p> : <ol className="nyadm-sessions">
       {sessions.map((session) => <li key={session.id}>
         <span className="nyadm-session-main">
-          <strong>{session.name}<span className="nyadm-device">{session.device}</span></strong>
+          <strong>{session.name}<span className="nyadm-device">{deviceLabel(session.device, tr)}</span></strong>
           <small>{[session.address, tr("common.active2", ago(session.lastSeenAt)), session.remember ? tr("common.remembered30Days") : tr("common.12Hours")].filter(Boolean).join(" · ")}</small>
         </span>
         {session.current ? <span className="nyadm-chip accent">{tr("admin.session")}</span> : <ConfirmButton className="nyadm-ghost" label={tr("common.close")} confirmLabel={tr("common.close2")} onConfirm={() => revoke(session)} />}

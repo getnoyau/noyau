@@ -13,6 +13,14 @@ export function formatBytes(bytes, locale = "fr-FR", tr = fill) {
   return units[index](new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(size));
 }
 
+// The server stores generic device names in English ("Browser · Linux"); older sessions kept French ones.
+const GENERIC_DEVICES = [[/^(Browser|Navigateur)\b/, "api.browser"], [/^(Unknown|Inconnu)\b/, "common.unknown"], [/^(Noyau app|App Noyau)\b/, "api.noyauApp"]];
+export function deviceLabel(device, tr = fill) {
+  const text = String(device || "");
+  for (const [pattern, key] of GENERIC_DEVICES) if (pattern.test(text)) return text.replace(pattern, tr(key));
+  return text;
+}
+
 export function inviteLink(origin, code) {
   return `${origin}/?invite=${encodeURIComponent(code)}`;
 }

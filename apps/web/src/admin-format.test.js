@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { auditPhrase, formatBytes, inviteLink, shareKindLabel, userStatus } from "./admin-format.js";
+import { auditPhrase, deviceLabel, formatBytes, inviteLink, shareKindLabel, userStatus } from "./admin-format.js";
 import { tr } from "./i18n.js";
 
 test("bytes read like a file manager", () => {
@@ -33,4 +33,12 @@ test("audit entries read as sentences", () => {
   assert.equal(auditPhrase({ action: "user.sign-out", actorId: "alex", targetId: "sam" }, nameOf, tr), "Alex a déconnecté Sam de tous ses appareils");
   assert.equal(auditPhrase({ action: "user.approve", actorId: "alex", targetId: "sam" }, nameOf, tr), "Alex a validé l'inscription de Sam");
   assert.equal(auditPhrase({ action: "custom", actorId: "alex" }, nameOf, tr), "Alex · custom");
+});
+
+test("generic device names follow the interface language, old French labels included", () => {
+  const fake = (key) => ({ "api.browser": "Navigateur", "common.unknown": "Inconnu", "api.noyauApp": "App Noyau" })[key];
+  assert.equal(deviceLabel("Browser · Linux", fake), "Navigateur · Linux");
+  assert.equal(deviceLabel("Navigateur", (key) => (key === "api.browser" ? "Browser" : key)), "Browser");
+  assert.equal(deviceLabel("Unknown", fake), "Inconnu");
+  assert.equal(deviceLabel("Firefox · macOS", fake), "Firefox · macOS");
 });

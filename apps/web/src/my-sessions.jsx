@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { LOCALE, tr } from "./i18n.js";
 import { compactRelativeTime } from "./shell/relative-time.js";
+import { deviceLabel } from "./admin-format.js";
 
 // Mes appareils connectés : chaque compte voit et ferme ses propres sessions, jamais celles des autres.
 const ago = (value) => (value ? compactRelativeTime(value, Date.now(), LOCALE, { now: tr("common.justNow"), minute: tr("common.min"), hour: tr("common.h"), day: tr("common.d") }) : "");
@@ -23,7 +24,7 @@ export function MySessions({ api }) {
   const others = sessions.filter((session) => !session.current);
   const list = <ul className="nymy-list">
     {sessions.map((session) => <li key={session.id}>
-      <span><strong>{session.device}{session.current && <em>{tr("common.device")}</em>}</strong><small>{[session.address, tr("common.active2", ago(session.lastSeenAt)), session.remember ? tr("common.remembered30Days") : tr("common.12Hours")].filter(Boolean).join(" · ")}</small></span>
+      <span><strong>{deviceLabel(session.device, tr)}{session.current && <em>{tr("common.device")}</em>}</strong><small>{[session.address, tr("common.active2", ago(session.lastSeenAt)), session.remember ? tr("common.remembered30Days") : tr("common.12Hours")].filter(Boolean).join(" · ")}</small></span>
       {!session.current && <button type="button" className={`ghost${armed === session.id ? " danger" : ""}`} onBlur={() => setArmed("")} onClick={() => act(session.id, () => api(`/api/auth/sessions/${encodeURIComponent(session.id)}`, { method: "DELETE" }))}>{armed === session.id ? tr("common.close2") : tr("common.close")}</button>}
     </li>)}
   </ul>;
