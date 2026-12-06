@@ -48,7 +48,7 @@ function useKeyboardOpen() {
 
 const SCREENS = ["threads", "space"];
 
-export function WorkspaceNavigation({ api, isAdmin = false, interactions = {}, projects = [], sessions = [], activeId, lastAgentId, view, projectId, onCloseProject, onAgent, onView, onProject, onNewAgent, onLogout, onCloseThread, onUsage, projectIcon, agentIcon, quotas = null, todoUnread = 0, shareCount = 0, profileId = "", onWarmSettings }) {
+export function WorkspaceNavigation({ api, isAdmin = false, interactions = {}, projects = [], sessions = [], activeId, lastAgentId, view, projectId, onCloseProject, onAgent, onView, onProject, onNewAgent, onLogout, onCloseThread, onUsage, projectIcon, agentIcon, quotas = null, todoUnread = 0, shareCount = 0, profileCount = 1, profileId = "", onWarmSettings }) {
   const modules = useModules();
   const pluginNav = usePluginNav("more");
   const update = useUpdateAvailability();
@@ -203,7 +203,7 @@ export function WorkspaceNavigation({ api, isAdmin = false, interactions = {}, p
     modules.projects !== false && late("files", projects.length > 0) && { id: "files", label: tr("common.files"), onOpen: openFiles },
     { id: "scheduled", label: tr("workspace.scheduled"), count: scheduledCount || null, keywords: [tr("common.automations")], onOpen: () => { openSettingsSection("automations"); goView("settings"); } },
     late("plugins", pluginNav.length > 0 || isAdmin) && { id: "plugins", label: tr("common.plugins"), count: pluginNav.length || null, onOpen: () => { setSheet("plugins"); } },
-    { id: "shared", label: tr("common.shares"), count: shareCount || null, view: "shared", onOpen: () => goView("shared") },
+    (profileCount > 1 || shareCount > 0) && { id: "shared", label: tr("common.shares"), count: shareCount || null, view: "shared", onOpen: () => goView("shared") },
     onUsage && { id: "quotas", label: tr("common.quotas"), count: quotaPeak == null ? null : `${quotaPeak} %`, onOpen: () => { setSheet(""); onUsage(); } },
     late("admin", isAdmin) && { id: "admin", label: tr("common.administration"), view: "admin", dot: updateDot, onOpen: () => goView("admin") },
   ].filter(Boolean);
