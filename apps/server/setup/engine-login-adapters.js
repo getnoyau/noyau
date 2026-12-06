@@ -76,7 +76,9 @@ export function createEngineLoginAdapters({ antigravityBinary, claudeAccounts, c
     loginCommand: async (id) => {
       const bin = shellQuote(await engineBin(claudeBinary, "claude"));
       const dir = id === "main" ? "-u CLAUDE_CONFIG_DIR" : `CLAUDE_CONFIG_DIR=${shellQuote(claudeAccounts.directory(id))}`;
-      return `${LOGIN_ENV} env ${CLAUDE_UNSET} ${dir} ${bin} auth login --claudeai`;
+      const accountName = id && id !== "main" ? String(claudeAccounts.list().find((item) => item.id === id)?.name || "").trim() : "";
+      const emailArg = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(accountName) ? ` --email ${shellQuote(accountName)}` : "";
+      return `${LOGIN_ENV} env ${CLAUDE_UNSET} ${dir} ${bin} auth login --claudeai${emailArg}`;
     },
     add: (name) => claudeAccounts.add(name),
     remove: async (id) => {

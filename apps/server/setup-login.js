@@ -66,7 +66,9 @@ export class LoginJobs {
     const key = this.key(engine, account);
     await this.stop(key);
     const session = `login-${crypto.randomBytes(6).toString("hex")}`;
-    const job = { engine, account, command, connected, attempt, session, state: "starting", startedAt: this.now(), checkedAt: 0, url: null, userCode: null, needsCode: false, lines: [], error: null, retryAt: null };
+    // When reconnecting an account that already has a valid/duplicate token on disk, wait for the new login command to exit before declaring success.
+    const waitForExit = await Promise.resolve(connected()).catch(() => false);
+    const job = { engine, account, command, connected, attempt, session, waitForExit: Boolean(waitForExit), state: "starting", startedAt: this.now(), checkedAt: 0, url: null, userCode: null, needsCode: false, lines: [], error: null, retryAt: null };
     this.jobs.set(key, job);
     // The terminal stays open after the command: its exit code and last messages stay readable.
     const shell = `${command}; printf '\\n${EXIT_MARK}%s\\n' "$?"; exec sleep 3600`;
@@ -119,8 +121,9 @@ export class LoginJobs {
     const screen = raw === null ? null : readLoginScreen(raw);
     if (screen) Object.assign(job, { url: screen.url, userCode: screen.userCode, needsCode: screen.needsCode, lines: screen.lines });
     const ended = raw === null || screen.exitCode !== null;
-    // Signed in: checked at exit, otherwise at most every 3 s while waiting.
-    if (ended || this.now() - job.checkedAt >= CONNECTED_CHECK_MS) {
+    // Signed in: when reconnecting an already-connected account, wait until the login command exits cleanly; otherwise check at exit or every 3 s.
+    const mayCheckConnected = job.waitForExit ? (ended && (screen?.exitCode === 0 || raw === null)) : (ended || this.now() - job.checkedAt >= CONNECTED_CHECK_MS);
+    if (mayCheckConnected) {
       job.checkedAt = this.now();
       if (await Promise.resolve(job.connected()).catch(() => false)) {
         await this.stop(key);
