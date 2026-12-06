@@ -38,11 +38,13 @@
 .nya .nya-tabs button.active { color: var(--ny-text); border-color: var(--ny-border); background: var(--ny-surface-active); }
 .nya-list { display: grid; }
 .nya-token { display: flex; gap: var(--ny-space-3); align-items: center; padding: var(--ny-space-3) 0; border-top: 1px solid var(--ny-border-subtle); }
+/* The card header already draws a full-width rule above the list. */
+.nya-list > .nya-token:first-of-type { border-top: 0; }
 .nya-token.expired .nya-token-main { opacity: .55; }
 .nya-token-main { flex: 1; min-width: 0; display: grid; gap: var(--ny-space-1); }
 .nya-token-main strong { font-weight: var(--ny-weight-medium); display: flex; gap: var(--ny-space-2); align-items: center; flex-wrap: wrap; }
 .nya-token-main small { color: var(--ny-text-muted); }
-.nya-pill { font-size: var(--ny-text-2xs); font-weight: var(--ny-weight-regular); padding: 1px var(--ny-space-2); border-radius: var(--ny-radius-pill); border: 1px solid var(--ny-border); color: var(--ny-text-muted); }
+.nya-pill { font-size: var(--ny-text-2xs); font-weight: var(--ny-weight-regular); line-height: 1.4; padding: 2px var(--ny-space-2); border-radius: var(--ny-radius-pill); border: 1px solid var(--ny-border); color: var(--ny-text-muted); }
 .nya-pill.full { color: var(--ny-accent); border-color: var(--ny-accent); }
 .nya-empty { margin: 0; color: var(--ny-text-muted); }
 .nya-howto summary { cursor: pointer; color: var(--ny-text-muted); }

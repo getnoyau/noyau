@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { test, expect } from "@playwright/test";
+import { auditUi } from "./ui-audit.mjs";
+test.use({ serviceWorkers: "block", locale: "en-US" });
+
+// Settings cards: no doubled rule under a card header, actions grouped on the right.
+async function boot(page, theme) {
+  const profile = { id: "owner", name: "Test", theme, primary: true, hasPassword: true };
+  await page.route("**/api/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    let body = {};
+    if (path === "/api/auth/session") body = { authenticated: true, profile };
+    else if (path === "/api/profiles") body = { profiles: [profile], activeProfileId: profile.id };
+    else if (path === "/api/sessions") body = { sessions: [], quotas: {}, assistants: {} };
+    else if (path === "/api/projects") body = { projects: [] };
+    else if (path === "/api/auth/api-tokens") body = { tokens: [{ id: "t1", name: "Desktop", scope: "agents", createdAt: Date.parse("2026-11-22"), expiresAt: null, expired: false, lastUsedAt: Date.parse("2026-12-06") }, { id: "t2", name: "CI", scope: "read", createdAt: Date.parse("2026-11-20"), expiresAt: null, expired: false, lastUsedAt: null }] };
+    else if (path === "/api/auth/sessions") body = { sessions: [{ id: "s0", device: "Firefox · Linux", current: true, lastSeenAt: Date.now() }, ...["Navigateur · Linux", "Browser", "Inconnu", "App Noyau · iOS", "Firefox · macOS"].map((device, i) => ({ id: `s${i + 1}`, device, lastSeenAt: Date.now() - (i + 1) * 3_600_000, remember: true }))] };
+    else if (path === "/api/mcp-servers") body = { servers: [] };
+    else if (path === "/api/subscription-shares") body = { people: [], mine: [], given: [], received: [] };
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  });
+  await page.addInitScript(() => localStorage.setItem("noyau:lang", "en"));
+}
+
+async function open(page, section) {
+  await page.goto(`/?view=settings&section=${section}`);
+  await expect(page.locator(`#reglages-${section}`)).toBeVisible();
+}
+
+for (const theme of ["noyau", "light"]) for (const width of [1280, 390]) {
+  test(`settings cards stay clean (${theme}, ${width}px)`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 900 });
+    await boot(page, theme);
+
+    await open(page, "api");
+    const first = page.locator(".nya-list > .nya-token").first();
+    await expect(first).toBeVisible();
+    await expect(first).toHaveCSS("border-top-width", "0px");
+    await expect(page.locator(".nya-list > .nya-token").nth(1)).toHaveCSS("border-top-width", "1px");
+    expect(await auditUi(page, { scope: "#reglages-api" })).toEqual([]);
+    await page.locator("#reglages-api").screenshot({ path: info.outputPath(`api-${theme}-${width}.png`) });
+
+    await open(page, "fils");
+    const card = page.locator(".mcp-settings").filter({ has: page.locator(".t3-kb-textarea") });
+    await card.scrollIntoViewIfNeeded();
+    const reset = card.getByRole("button", { name: "Reset defaults" });
+    const save = card.getByRole("button", { name: "Save" });
+    const [r, s] = [await reset.boundingBox(), await save.boundingBox()];
+    expect(Math.abs(r.y - s.y)).toBeLessThan(2);
+    expect(s.x - (r.x + r.width)).toBeLessThan(16);
+    const checks = await card.locator(".mcp-check").evaluateAll((labels) => labels.map((label) => getComputedStyle(label).borderTopWidth));
+    expect(checks.every((w) => w === "1px")).toBe(true);
+    expect(await auditUi(page, { scope: "#reglages-fils" })).toEqual([]);
+    await page.locator("#reglages-fils").screenshot({ path: info.outputPath(`fils-${theme}-${width}.png`) });
+
+    // Signed-in devices: generic names follow the interface language, a long list folds into a drawer.
+    await open(page, "compte");
+    const drawer = page.locator(".nymy-devices-drawer");
+    await drawer.locator("summary").click();
+    await expect(drawer.locator(".nymy-list strong").nth(1)).toHaveText("Browser · Linux");
+    await expect(drawer.locator(".nymy-list strong").nth(3)).toHaveText("Unknown");
+    await expect(drawer.locator(".nymy-list strong").nth(4)).toHaveText("Noyau app · iOS");
+    await expect(drawer).not.toContainText("Navigateur");
+    expect(await auditUi(page, { scope: ".nymy-row" })).toEqual([]);
+  });
+}

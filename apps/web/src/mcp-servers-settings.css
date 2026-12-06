@@ -9,6 +9,8 @@
 .t3-kb-textarea { width: 100%; box-sizing: border-box; font-family: var(--ny-font-mono, monospace); font-size: 12.5px; line-height: 1.5; padding: 10px 12px; border-radius: var(--ny-radius-md, 8px); border: 1px solid var(--ny-input-border, var(--ny-border-subtle, var(--line))); background: var(--ny-canvas, transparent); color: var(--ny-text, var(--text)); resize: vertical; }
 .t3-kb-textarea:focus-visible { outline: none; border-color: color-mix(in srgb, var(--ny-focus, var(--ny-accent)) 60%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ny-focus, var(--ny-accent)) 14%, transparent); }
 .t3-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+/* Settings lists push every button right (margin-left: auto); keep Reset next to Save. */
+.mcp-settings :is(.t3-actions, .mcp-settings-actions) > button { margin-left: 0; }
 .t3-divider { height: 1px; background: var(--ny-border-subtle, var(--line)); margin: 4px 0; }
 .mcp-error { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--ny-error-surface); color: var(--ny-state-error); font-size: 12.5px; }
 .mcp-notice { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--ny-accent-soft); color: var(--ny-accent); font-size: 12.5px; }

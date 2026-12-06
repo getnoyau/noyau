@@ -58,6 +58,7 @@
 
 .nyt-list { display: grid; }
 .nyt-task { display: flex; gap: var(--ny-space-3); align-items: center; padding: var(--ny-space-3) 0; border-top: 1px solid var(--ny-border-subtle); }
+.nyt-list > .nyt-task:first-of-type { border-top: 0; }
 .nyt-task.paused .nyt-task-main > strong, .nyt-task.paused .nyt-task-main > small:first-of-type { opacity: .6; }
 .nyt-task-main { flex: 1; min-width: 0; display: grid; gap: var(--ny-space-1); }
 .nyt-task-main strong { font-weight: var(--ny-weight-medium); display: flex; gap: var(--ny-space-2); align-items: center; flex-wrap: wrap; }
