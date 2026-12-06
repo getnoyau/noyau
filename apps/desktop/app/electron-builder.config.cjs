@@ -3,6 +3,8 @@
 const path = require("node:path");
 
 const onWindows = process.platform === "win32";
+// Each Linux runner builds its own architecture (CI sets NOYAU_LINUX_ARCH=arm64 on the ARM runner).
+const linuxArch = [process.env.NOYAU_LINUX_ARCH || "x64"];
 
 module.exports = {
   appId: "com.noyau.desktop",
@@ -47,8 +49,7 @@ module.exports = {
     extendInfo: { NSMicrophoneUsageDescription: "Dictée vocale dans Noyau." },
   },
   dmg: { artifactName: "Noyau-${version}-mac-${arch}.${ext}" },
-  // CI passes --x64 or --arm64 per runner, which overrides these arch lists.
-  linux: { target: [{ target: "AppImage", arch: ["x64"] }, { target: "deb", arch: ["x64"] }, { target: "tar.gz", arch: ["x64"] }], icon: "build/icon.png", category: "Development", maintainer: "Noyau <contact@getnoyau.com>", synopsis: "Workspace for AI coding agents" },
+  linux: { target: ["AppImage", "deb", "tar.gz"].map((target) => ({ target, arch: linuxArch })), icon: "build/icon.png", category: "Development", maintainer: "Noyau <contact@getnoyau.com>", synopsis: "Workspace for AI coding agents" },
   deb: { artifactName: "Noyau-${version}-${arch}.${ext}" },
   // Writes latest*.yml update feeds next to the packages; --publish never keeps uploads in the workflow.
   publish: [{ provider: "github", owner: "getnoyau", repo: "noyau", releaseType: "release" }],

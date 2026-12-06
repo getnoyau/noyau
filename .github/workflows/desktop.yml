@@ -24,10 +24,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: macOS, runner: macos-latest, target: mac, args: "" }
-          - { name: Windows, runner: windows-latest, target: win, args: "" }
-          - { name: Linux x64, runner: ubuntu-latest, target: linux, args: "--x64" }
-          - { name: Linux arm64, runner: ubuntu-24.04-arm, target: linux, args: "--arm64" }
+          # passes: one electron-builder run per line (the universal macOS merge must run alone).
+          - { name: macOS, runner: macos-latest, target: mac, arch: "", passes: "--universal\n--arm64 --x64", expect: "mac-universal.dmg mac-arm64.dmg mac-x64.dmg mac-universal.zip mac-arm64.zip mac-x64.zip" }
+          - { name: Windows, runner: windows-latest, target: win, arch: "", passes: "", expect: "setup-x64.exe setup-arm64.exe portable.exe win-x64.zip win-arm64.zip" }
+          - { name: Linux x64, runner: ubuntu-latest, target: linux, arch: x64, passes: "", expect: "linux-x86_64.AppImage amd64.deb linux-x64.tar.gz" }
+          - { name: Linux arm64, runner: ubuntu-24.04-arm, target: linux, arch: arm64, passes: "", expect: "linux-arm64.AppImage arm64.deb linux-arm64.tar.gz" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -41,28 +42,33 @@ jobs:
       - if: matrix.target != 'win'
         working-directory: apps/desktop/app
         run: npm test
-      - working-directory: apps/desktop/app
+      - name: Build
+        working-directory: apps/desktop/app
         shell: bash
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: node scripts/build.mjs ${{ matrix.target }} ${{ matrix.args }}
-      # Linux arm64 and x64 both write latest-linux*.yml: keep each runner's feed under its own name.
-      - if: matrix.args == '--arm64'
+          NOYAU_LINUX_ARCH: ${{ matrix.arch }}
+          PASSES: ${{ matrix.passes }}
+        run: |
+          printf '%b\n' "${PASSES:-}" | while read -r flags; do
+            # shellcheck disable=SC2086
+            node scripts/build.mjs ${{ matrix.target }} $flags
+            # Each pass writes the same update feed name: mv -n keeps the first one (universal on macOS).
+            mkdir -p ../out && find dist -maxdepth 1 -type f ! -name 'builder-*' -exec mv -n {} ../out/ \;
+          done
+      - name: Check packages
         shell: bash
-        working-directory: apps/desktop/app/dist
-        run: if [ -f latest-linux.yml ]; then mv latest-linux.yml latest-linux-arm64.yml; fi
+        working-directory: apps/desktop/out
+        env:
+          EXPECT: ${{ matrix.expect }}
+        run: |
+          ls -la
+          version=$(node -p "require('../../../package.json').version")
+          for suffix in $EXPECT; do test -f "Noyau-${version}-${suffix}" || { echo "Missing Noyau-${version}-${suffix}" >&2; exit 1; }; done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release-${{ matrix.target }}${{ matrix.args }}
-          path: |
-            apps/desktop/app/dist/*.dmg
-            apps/desktop/app/dist/*.zip
-            apps/desktop/app/dist/*.exe
-            apps/desktop/app/dist/*.AppImage
-            apps/desktop/app/dist/*.deb
-            apps/desktop/app/dist/*.tar.gz
-            apps/desktop/app/dist/*.blockmap
-            apps/desktop/app/dist/latest*.yml
+          name: release-${{ matrix.target }}-${{ matrix.arch || 'all' }}
+          path: apps/desktop/out/*
           if-no-files-found: error
           retention-days: 14
 

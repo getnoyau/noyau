@@ -5,15 +5,17 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-const VERSION = "og-7";
+const VERSION = "og-8";
 const W = 1200, H = 630;
 
-const TAGLINE = {
-  en: ["Open source", "Self-hosted", "25+ AI engines"],
-  fr: ["Open source", "Auto-hébergé", "25+ moteurs IA"],
-  es: ["Código abierto", "Autoalojado", "25+ motores IA"],
-  de: ["Open Source", "Selbst gehostet", "25+ KI-Engines"],
+const BADGES = {
+  en: ["Open source", "Self-hosted"],
+  fr: ["Open source", "Auto-hébergé"],
+  es: ["Código abierto", "Autoalojado"],
+  de: ["Open Source", "Selbst gehostet"],
 };
+
+const ENGINES = [["Claude Code", "#e07a54"], ["Codex", "#f3f6f4"], ["Antigravity", "#7aa2ff"], ["Gemini", "#4f8cff"], ["OpenCode", "#b8ff5e"]];
 
 const FALLBACK = {
   en: "The open-source, self-hosted workspace for your AI coding agents.",
@@ -23,61 +25,94 @@ const FALLBACK = {
 };
 
 const esc = (text) => String(text ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const LOGO = '<svg viewBox="88 88 336 336" width="34" height="34" aria-hidden="true"><circle cx="256" cy="256" r="64" fill="#b8ff5e"/><g fill="none" stroke="#b8ff5e" stroke-width="32" stroke-linecap="round" transform="rotate(-35 256 256)"><path d="M256 108a148 148 0 0 1 128 222"/><path d="M256 404a148 148 0 0 1-128-222"/></g></svg>';
+// "**word**" in a headline is drawn in the accent color.
+const accent = (text) => esc(text).replace(/\*\*(.+?)\*\*/g, "<em>$1</em>");
+const LOGO = (size) => `<svg viewBox="88 88 336 336" width="${size}" height="${size}" aria-hidden="true"><circle cx="256" cy="256" r="64" fill="#b8ff5e"/><g fill="none" stroke="#b8ff5e" stroke-width="32" stroke-linecap="round" transform="rotate(-35 256 256)"><path d="M256 108a148 148 0 0 1 128 222"/><path d="M256 404a148 148 0 0 1-128-222"/></g></svg>`;
 
-// Longer headlines get a smaller size so they always fit cleanly in three lines.
-function titleSize(title, wide) {
-  const n = title.length;
-  if (wide) return n <= 30 ? 76 : n <= 50 ? 66 : n <= 72 ? 58 : n <= 96 ? 50 : 44;
-  return n <= 26 ? 66 : n <= 44 ? 60 : n <= 60 ? 50 : n <= 76 ? 44 : n <= 96 ? 40 : 35;
+// Headline size by length and available width, so it always fits in its line budget.
+function titleSize(title, narrow) {
+  const n = title.replace(/\*\*/g, "").length;
+  if (narrow) return n <= 24 ? 64 : n <= 40 ? 56 : n <= 56 ? 48 : n <= 76 ? 42 : n <= 96 ? 37 : 33;
+  return n <= 30 ? 72 : n <= 48 ? 64 : n <= 70 ? 54 : n <= 96 ? 46 : 40;
 }
 
-function template({ lang, eyebrow, title, description, shot, phone }, assets) {
-  const tags = (TAGLINE[lang] || TAGLINE.en).map(esc).join("<i></i>");
-  const wide = !shot;
-  const visual = shot
-    ? phone
-      ? `<div class="glow"></div><div class="phone"><img src="${assets.image(shot)}" alt=""></div>`
-      : `<div class="glow"></div><div class="shot"><img src="${assets.image(shot)}" alt=""></div>`
-    : `<div class="orbit"><svg viewBox="88 88 336 336" aria-hidden="true"><g fill="none" stroke="#b8ff5e" stroke-opacity=".07" stroke-width="16" stroke-linecap="round" transform="rotate(-35 256 256)"><path d="M256 108a148 148 0 0 1 128 222"/><path d="M256 404a148 148 0 0 1-128-222"/></g><circle cx="256" cy="256" r="64" fill="#b8ff5e" fill-opacity=".05"/></svg></div>`;
+function stage({ shot, mobile, phone }, assets) {
+  const desk = shot && !phone ? shot : null;
+  const hand = phone ? shot : mobile;
+  const parts = [];
+  if (desk) parts.push(`<div class="desk${hand ? "" : " solo"}"><div class="bar"><i></i><i></i><i></i><span>noyau · local:4242</span></div><img src="${assets.image(desk)}" alt=""></div>`);
+  if (hand) parts.push(`<div class="phone${desk ? "" : " solo"}"><div class="screen"><img src="${assets.image(hand)}" alt=""><span class="island"></span></div></div>`);
+  if (!parts.length) parts.push(`<div class="core">${LOGO(300)}</div>`);
+  return `<div class="beam"></div><div class="floor"></div>${parts.join("")}`;
+}
+
+function template({ lang, eyebrow, title, description, shot, mobile, phone, engines }, assets) {
+  const badges = (BADGES[lang] || BADGES.en).map((b) => `<span class="badge">${esc(b)}</span>`).join("");
+  const hasHand = Boolean(phone ? shot : mobile);
+  const narrow = hasHand;
+  const chips = ENGINES.map(([name, color]) => `<span class="chip"><b style="background:${color}"></b>${name}</span>`).join("");
+  const showEngines = engines || !description;
+  const kind = !shot ? "none" : hasHand && !phone ? "pair" : phone ? "phone" : "desk";
   return `<!DOCTYPE html><html lang="${esc(lang)}"><head><meta charset="utf-8"><style>
 @font-face{font-family:Inter;src:url(${assets.font("inter")}) format("woff2");font-weight:100 900}
 @font-face{font-family:Mono;src:url(${assets.font("mono")}) format("woff2");font-weight:100 900}
 *{box-sizing:border-box;margin:0}
 html,body{width:${W}px;height:${H}px;overflow:hidden}
-body{position:relative;background:#0a0d0c;color:#f3f6f4;font-family:Inter,sans-serif;-webkit-font-smoothing:antialiased}
-body::before{content:"";position:absolute;inset:0;background:radial-gradient(900px 520px at 100% 0%,rgba(184,255,94,.07),transparent 60%),radial-gradient(700px 420px at 0% 100%,rgba(255,255,255,.025),transparent 70%)}
-.copy{position:absolute;left:72px;top:68px;bottom:60px;width:${wide ? 760 : 560}px;display:flex;flex-direction:column}
-.head{display:flex;align-items:center;gap:16px}
-.brand{display:inline-flex;align-items:center;gap:12px;font-weight:650;font-size:28px;letter-spacing:-.025em;color:#fff}
-.eyebrow{font:600 14px/1 Mono,monospace;letter-spacing:.08em;text-transform:uppercase;color:#b8ff5e;padding-left:16px;border-left:1px solid rgba(255,255,255,.16)}
-h1{margin-top:auto;font-size:${titleSize(title, wide)}px;line-height:1.04;font-weight:700;letter-spacing:-.045em;color:#fff;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;text-wrap:balance}
-p{margin-top:22px;font-size:23px;line-height:1.4;font-weight:450;letter-spacing:-.01em;color:#a3aea7;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;text-wrap:pretty}
-.foot{margin-top:auto;display:flex;align-items:center;gap:14px;font:500 15px/1 Mono,monospace;color:#7f8b84;white-space:nowrap}
-.foot b{display:inline-flex;align-items:center;gap:9px;color:#f3f6f4;font-weight:600}
-.foot .dot{width:8px;height:8px;border-radius:50%;background:#b8ff5e}
-.foot .tags{display:flex;align-items:center;gap:9px}
-.foot i{width:3px;height:3px;border-radius:50%;background:rgba(255,255,255,.3)}
-.glow{position:absolute;left:600px;top:40px;width:760px;height:620px;background:radial-gradient(closest-side,rgba(184,255,94,.10),transparent);filter:blur(10px)}
-.shot{position:absolute;left:676px;top:88px;width:960px;border-radius:14px 0 0 0;overflow:hidden;border:1px solid rgba(255,255,255,.14);border-right:0;border-bottom:0;box-shadow:0 0 0 1px rgba(0,0,0,.6),0 40px 100px rgba(0,0,0,.7)}
-.shot img{display:block;width:100%;height:auto}
-.phone{position:absolute;left:790px;top:72px;width:300px;padding:8px;border-radius:44px;background:#141917;border:1px solid rgba(255,255,255,.14);box-shadow:0 40px 100px rgba(0,0,0,.7)}
-.phone img{display:block;width:100%;border-radius:36px}
-.orbit{position:absolute;right:-220px;top:50%;transform:translateY(-50%);width:600px;height:600px}
-.orbit svg{width:100%;height:100%}
-</style></head><body>${visual}
-<div class="copy"><div class="head"><div class="brand">${LOGO}Noyau</div>${eyebrow ? `<span class="eyebrow">${esc(eyebrow)}</span>` : ""}</div>
-<h1>${esc(title)}</h1>${description ? `<p>${esc(description)}</p>` : ""}
-<div class="foot"><b><span class="dot"></span>getnoyau.com</b><span class="tags">${tags}</span></div></div>
+body{position:relative;background:#070908;color:#f3f6f4;font-family:Inter,sans-serif;-webkit-font-smoothing:antialiased}
+.bg{position:absolute;inset:0;background:
+ radial-gradient(620px 420px at 88% 8%,rgba(184,255,94,.16),transparent 70%),
+ radial-gradient(760px 520px at 70% 115%,rgba(184,255,94,.10),transparent 70%),
+ radial-gradient(520px 380px at 0% 0%,rgba(120,160,255,.06),transparent 70%),
+ linear-gradient(180deg,#0b0f0d 0%,#070908 60%)}
+.grid{position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);background-size:48px 48px;-webkit-mask-image:radial-gradient(700px 420px at 75% 40%,#000 10%,transparent 75%)}
+.noise{position:absolute;inset:0;opacity:.18;mix-blend-mode:overlay;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+.beam{position:absolute;left:560px;top:-160px;width:760px;height:900px;background:conic-gradient(from 200deg at 62% 0%,transparent 0deg,rgba(184,255,94,.13) 14deg,transparent 26deg,rgba(184,255,94,.07) 38deg,transparent 52deg);filter:blur(18px)}
+.floor{position:absolute;left:260px;top:520px;width:1100px;height:260px;background:radial-gradient(closest-side,rgba(184,255,94,.22),transparent);filter:blur(30px)}
+.desk{position:absolute;left:300px;top:318px;width:900px;border-radius:14px;overflow:hidden;background:#0c0f0e;border:1px solid rgba(255,255,255,.16);transform-origin:0% 0%;transform:perspective(1700px) rotateX(10deg) rotateY(-14deg) rotateZ(1.5deg);box-shadow:0 0 0 1px rgba(0,0,0,.7),0 50px 120px rgba(0,0,0,.85),0 0 90px rgba(184,255,94,.10)}
+.desk.solo{left:330px;width:960px}
+.desk::after{content:"";position:absolute;inset:0;background:linear-gradient(160deg,rgba(255,255,255,.07),transparent 35%,transparent 70%,rgba(7,9,8,.55));pointer-events:none}
+.bar{height:28px;display:flex;align-items:center;gap:7px;padding:0 12px;background:#111614;border-bottom:1px solid rgba(255,255,255,.08)}
+.bar i{width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.18)}
+.bar span{margin-left:10px;font:500 11px/1 Mono,monospace;color:#7f8b84}
+.desk img{display:block;width:100%;height:auto}
+.phone{position:absolute;left:900px;top:116px;width:236px;padding:9px;border-radius:46px;background:linear-gradient(145deg,#2a312d,#0f1311 45%,#1c221f);box-shadow:inset 0 0 0 1px rgba(255,255,255,.18),0 0 0 1px rgba(0,0,0,.8),-30px 50px 90px rgba(0,0,0,.85),0 0 70px rgba(184,255,94,.18);transform:perspective(1400px) rotateY(-10deg) rotateZ(4deg)}
+.phone.solo{left:870px;top:104px;width:236px;transform:perspective(1400px) rotateY(-12deg) rotateZ(5deg)}
+.screen{position:relative;border-radius:38px;overflow:hidden;background:#000}
+.screen img{display:block;width:100%}
+.screen::after{content:"";position:absolute;inset:0;background:linear-gradient(125deg,rgba(255,255,255,.12),transparent 30%)}
+.island{position:absolute;left:50%;top:9px;width:70px;height:20px;margin-left:-35px;border-radius:12px;background:#000}
+.core{position:absolute;left:770px;top:110px;width:440px;height:440px;display:grid;place-items:center}
+.core::before,.core::after{content:"";position:absolute;border-radius:50%;border:1px solid rgba(184,255,94,.16)}
+.core::before{inset:-40px}
+.core::after{inset:-130px;border-color:rgba(184,255,94,.08)}
+.core svg{width:300px;height:300px;filter:drop-shadow(0 0 40px rgba(184,255,94,.55)) drop-shadow(0 0 120px rgba(184,255,94,.35))}
+.copy{position:absolute;left:64px;top:52px;width:${kind === "none" ? 700 : narrow ? 780 : 760}px}
+.head{display:flex;align-items:center;gap:16px;height:40px}
+.brand{display:inline-flex;align-items:center;gap:11px;font-weight:700;font-size:28px;letter-spacing:-.03em;color:#fff}
+.eyebrow{font:600 14px/1 Mono,monospace;letter-spacing:.08em;text-transform:uppercase;color:#b8ff5e;padding-left:16px;border-left:1px solid rgba(255,255,255,.18);white-space:nowrap}
+.badges{position:absolute;right:56px;top:56px;display:flex;gap:8px}
+.badge{display:inline-flex;align-items:center;height:32px;padding:0 14px;border-radius:999px;font:600 13px/1 Mono,monospace;letter-spacing:.02em;color:#dfffbf;background:rgba(184,255,94,.10);border:1px solid rgba(184,255,94,.35);backdrop-filter:blur(8px)}
+h1{margin-top:30px;max-width:${narrow ? 800 : 760}px;font-size:${titleSize(title, narrow)}px;line-height:1.02;font-weight:750;letter-spacing:-.045em;color:#fff;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;text-wrap:balance;text-shadow:0 2px 30px rgba(0,0,0,.6)}
+h1 em{font-style:normal;color:#b8ff5e}
+p.desc{margin-top:18px;max-width:${narrow ? 520 : 560}px;font-size:21px;line-height:1.4;font-weight:450;color:#a9b4ad;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;text-wrap:pretty}
+.engines{margin-top:24px;display:flex;flex-wrap:wrap;gap:7px;max-width:${narrow ? 800 : 700}px}
+.chip{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 11px;border-radius:9px;font:600 15px/1 Inter,sans-serif;letter-spacing:-.01em;color:#e6ece8;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)}
+.chip b{width:8px;height:8px;border-radius:50%}
+.url{position:absolute;left:64px;bottom:40px;display:inline-flex;align-items:center;gap:9px;font:600 16px/1 Mono,monospace;color:#f3f6f4;padding:10px 14px;border-radius:10px;background:rgba(7,9,8,.75);border:1px solid rgba(255,255,255,.12)}
+.url i{width:8px;height:8px;border-radius:50%;background:#b8ff5e;box-shadow:0 0 12px #b8ff5e}
+</style></head><body class="k-${kind}"><div class="bg"></div><div class="grid"></div>${stage({ shot, mobile, phone }, assets)}<div class="noise"></div>
+<div class="copy"><div class="head"><div class="brand">${LOGO(34)}Noyau</div>${eyebrow ? `<span class="eyebrow">${esc(eyebrow)}</span>` : ""}</div>
+<h1>${accent(title)}</h1>${description && !engines ? `<p class="desc">${esc(description)}</p>` : ""}${showEngines ? `<div class="engines">${chips}</div>` : ""}</div>
+<div class="badges">${badges}</div><div class="url"><i></i>getnoyau.com</div>
 </body></html>`;
 }
 
 // One job per page: its name holds a hash of everything drawn, so a changed page gets a new URL (immutable cache).
-export function ogJob({ slug, lang, eyebrow, title, description, shot = null, phone = false, shotBytes = null }) {
+export function ogJob({ slug, lang, eyebrow, title, description, shot = null, mobile = null, phone = false, engines = false, shotBytes = null }) {
   // Legal pages repeat their title as description: drawing it twice looks broken.
   if (String(description || "").trim().toLowerCase() === String(title || "").trim().toLowerCase()) description = FALLBACK[lang] || FALLBACK.en;
-  const hash = crypto.createHash("sha256").update(JSON.stringify([VERSION, lang, eyebrow, title, description, shot, phone])).update(shotBytes || "").digest("hex").slice(0, 10);
-  return { slug, lang, eyebrow, title, description, shot, phone, hash, url: `/assets/og/${slug}.${hash}.png` };
+  const hash = crypto.createHash("sha256").update(JSON.stringify([VERSION, lang, eyebrow, title, description, shot, mobile, phone, engines])).update(shotBytes || "").digest("hex").slice(0, 10);
+  return { slug, lang, eyebrow, title, description, shot, mobile, phone, engines, hash, url: `/assets/og/${slug}.${hash}.png` };
 }
 
 export async function renderOgImages(jobs, { root, mediaDir, cacheDir, fallback }) {
@@ -106,7 +141,12 @@ export async function renderOgImages(jobs, { root, mediaDir, cacheDir, fallback 
       };
       for (const job of pending) {
         await page.setContent(template(job, assets), { waitUntil: "load" });
-        await page.evaluate(() => document.fonts.ready);
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+          // The desktop starts below the text, however many lines the headline and description take.
+          const desk = document.querySelector(".desk");
+          if (desk) desk.style.top = `${Math.max(desk.offsetTop, Math.ceil(document.querySelector(".copy").getBoundingClientRect().bottom) + 30)}px`;
+        });
         const png = await page.screenshot({ type: "png" });
         fs.writeFileSync(path.join(cacheDir, `${job.hash}.png`), png);
         results.set(job.url, png);
