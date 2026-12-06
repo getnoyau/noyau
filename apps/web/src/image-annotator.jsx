@@ -6,10 +6,10 @@ import { tr } from "./i18n.js";
 import "./image-annotator.css";
 
 const COLORS = [
-  { id: "red", value: "#ef4444", label: "Red" },
-  { id: "green", value: "#b8ff5e", label: "Green" },
-  { id: "amber", value: "#f59e0b", label: "Amber" },
-  { id: "white", value: "#ffffff", label: "White" },
+  { id: "red", value: "#ef4444", label: "annotator.red" },
+  { id: "green", value: "#b8ff5e", label: "annotator.green" },
+  { id: "amber", value: "#f59e0b", label: "annotator.amber" },
+  { id: "white", value: "#ffffff", label: "annotator.white" },
 ];
 
 function drawArrow(ctx, x1, y1, x2, y2, color, width) {
@@ -173,24 +173,24 @@ export function ImageAnnotatorModal({ src, name = "image.png", onSave, onClose }
       ]}
     >
       <div className="annotator-toolbar">
-        <div className="annotator-group" role="radiogroup" aria-label="Annotation tool">
-          {[["pen", "Draw", "edit"], ["arrow", "Arrow", "arrow-draw"], ["text", "Text", "text-tool"]].map(([id, label, icon]) => (
+        <div className="annotator-group" role="radiogroup" aria-label={tr("annotator.tool")}>
+          {[["pen", "annotator.draw", "edit"], ["arrow", "annotator.arrow", "arrow-draw"], ["text", "common.text2", "text-tool"]].map(([id, label, icon]) => (
             <button key={id} type="button" role="radio" aria-checked={tool === id} className={tool === id ? "active" : ""} onClick={() => setTool(id)}>
-              <AppIcon name={icon} size={14} /><span>{label}</span>
+              <AppIcon name={icon} size={14} /><span>{tr(label)}</span>
             </button>
           ))}
         </div>
-        <div className="annotator-colors" role="radiogroup" aria-label="Color">
+        <div className="annotator-colors" role="radiogroup" aria-label={tr("api.color")}>
           {COLORS.map((item) => (
-            <button key={item.id} type="button" role="radio" aria-checked={color === item.value} aria-label={item.label} className={`annotator-swatch${color === item.value ? " active" : ""}`} style={{ background: item.value }} onClick={() => setColor(item.value)} />
+            <button key={item.id} type="button" role="radio" aria-checked={color === item.value} aria-label={tr(item.label)} className={`annotator-swatch${color === item.value ? " active" : ""}`} style={{ background: item.value }} onClick={() => setColor(item.value)} />
           ))}
         </div>
         <div className="annotator-group">
           <button type="button" disabled={!shapes.length} onClick={() => setShapes((prev) => prev.slice(0, -1))}>
-            <AppIcon name="rewind" size={14} /><span>Undo</span>
+            <AppIcon name="rewind" size={14} /><span>{tr("annotator.undo")}</span>
           </button>
           <button type="button" disabled={!shapes.length} onClick={() => setShapes([])}>
-            <AppIcon name="trash" size={14} /><span>Clear</span>
+            <AppIcon name="trash" size={14} /><span>{tr("common.clear")}</span>
           </button>
         </div>
       </div>
@@ -213,10 +213,10 @@ export function ImageAnnotatorModal({ src, name = "image.png", onSave, onClose }
             type="text"
             value={textDraft.value}
             onChange={(event) => setTextDraft((prev) => ({ ...prev, value: event.target.value }))}
-            placeholder="Type annotation text…"
+            placeholder={tr("annotator.textPlaceholder")}
             autoFocus
           />
-          <button type="submit" className="primary">Place</button>
+          <button type="submit" className="primary">{tr("annotator.place")}</button>
           <button type="button" onClick={() => setTextDraft(null)}>{tr("common.cancel")}</button>
         </form>
       )}

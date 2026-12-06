@@ -143,8 +143,8 @@ export function EnginePicker({ session, api, engines = [], onEngineSwitch }) {
             role="button"
             tabIndex={0}
             className={`engine-model-star${starred ? " active" : ""}`}
-            aria-label={starred ? "Remove favorite model" : "Pin favorite model"}
-            title={starred ? "Remove favorite model" : "Pin favorite model"}
+            aria-label={tr(starred ? "engine.removeFavoriteModel" : "engine.pinFavoriteModel")}
+            title={tr(starred ? "engine.removeFavoriteModel" : "engine.pinFavoriteModel")}
             onClick={(event) => { event.stopPropagation(); setFavorites((prev) => toggleFavoriteModel(prev, favKey(item.id))); }}
             onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); event.stopPropagation(); setFavorites((prev) => toggleFavoriteModel(prev, favKey(item.id))); } }}
           >★</span>

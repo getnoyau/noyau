@@ -134,7 +134,7 @@ export function TodoBoardView({
                       aria-label={tr("todos.renameColumn")}
                     />
                   ) : (
-                    <h3 onDoubleClick={() => setRenamingColumn(column.id)} title="Double-clic pour renommer">{tr(column.name)}</h3>
+                    <h3 onDoubleClick={() => setRenamingColumn(column.id)} title={tr("todos.doubleClickRename")}>{tr(column.name)}</h3>
                   )}
                   {isColumnDisabled && <span className="todo-column-disabled-badge">{tr("todos.disabledFeminine")}</span>}
                   <span className="todo-column-count">{columnItems.length}</span>

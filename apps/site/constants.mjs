@@ -30,7 +30,7 @@ export const DESKTOP = {
   files: {
     windows: [["setup-x64.exe", "Windows x64"], ["setup-arm64.exe", "ARM64"], ["portable.exe", "Portable"], ["win-x64.zip", "Zip x64"], ["win-arm64.zip", "Zip ARM64"]],
     linux: [["linux-x86_64.AppImage", "AppImage x64"], ["linux-arm64.AppImage", "AppImage ARM64"], ["amd64.deb", ".deb x64"], ["arm64.deb", ".deb ARM64"], ["linux-x64.tar.gz", "tar.gz x64"], ["linux-arm64.tar.gz", "tar.gz ARM64"]],
-    macos: [["mac-universal.dmg", "macOS (Apple Silicon + Intel)"], ["mac-arm64.dmg", "Apple Silicon"], ["mac-x64.dmg", "Intel"], ["mac-universal.zip", "Zip"]],
+    macos: [["mac-arm64.dmg", "Apple Silicon"], ["mac-x64.dmg", "Intel"], ["mac-universal.dmg", "macOS (Apple Silicon + Intel)"], ["mac-arm64.zip", "Zip Apple Silicon"], ["mac-x64.zip", "Zip Intel"], ["mac-universal.zip", "Zip"]],
   },
 };
 const PINNED_FILES = { windows: ["setup-x64.exe", "setup-arm64.exe", "portable.exe"], linux: ["linux-x86_64.AppImage"], macos: ["mac-universal.dmg", "mac-universal.zip"] };
@@ -38,7 +38,7 @@ export const desktopUrl = (os, suffix) => {
   const v = DESKTOP.versions[os];
   return `${REPO}/releases/download/v${v}/Noyau-${v}-${suffix}`;
 };
-// Per OS, the newest published release holding its main installer; files missing from that release are dropped.
+// Per OS, the newest published release holding one of its installers; files missing from that release are dropped.
 export function applyDesktopReleases(releases) {
   const found = {};
   for (const [os, files] of Object.entries(DESKTOP.files)) {
@@ -46,7 +46,7 @@ export function applyDesktopReleases(releases) {
       if (release.draft || release.prerelease) continue;
       const v = String(release.tag_name || "").replace(/^v/, "");
       const names = new Set((release.assets || []).map((asset) => asset.name));
-      if (!names.has(`Noyau-${v}-${files[0][0]}`)) continue;
+      if (!files.some(([suffix]) => names.has(`Noyau-${v}-${suffix}`))) continue;
       DESKTOP.versions[os] = v;
       DESKTOP.files[os] = files.filter(([suffix]) => names.has(`Noyau-${v}-${suffix}`));
       found[os] = v;

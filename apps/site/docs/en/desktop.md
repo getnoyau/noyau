@@ -19,7 +19,7 @@ Electron client in `apps/desktop/app`. It **does not bundle the server**: the se
 |---|---|---|
 | Windows, from Linux or macOS | `apps/desktop/app/scripts/build-win-docker.sh` (Docker, image `electronuserland/builder:wine`) | `Noyau-<v>-setup-x64.exe`, `-setup-arm64.exe`, `-portable.exe` |
 | Windows, on Windows | `cd apps/desktop/app && npm ci --include=dev && npm run dist:win` | same |
-| macOS (on a Mac) | `apps/desktop/app/scripts/build-mac.sh` | `Noyau-<v>-mac-universal.dmg` and `.zip` |
+| macOS (on a Mac) | `apps/desktop/app/scripts/build-mac.sh` | `Noyau-<v>-mac-arm64.dmg`, `mac-x64.dmg` and their `.zip` |
 | Linux | `cd apps/desktop/app && npm ci --include=dev && npm run dist:linux` | `.AppImage` |
 | CI | Actions → "App de bureau" → Run workflow (or tag `v*`) | artifacts `noyau-mac`, `noyau-windows` |
 
@@ -29,7 +29,7 @@ The version comes from the root `package.json`. Icons can be regenerated: `npm r
 
 **Prerequisite: the Noyau server** (`docs/install.md`) on the same machine, or a reachable server address.
 
-Installers: [getnoyau.com/download](https://getnoyau.com/download/) (your system's tab) or the [GitHub releases](https://github.com/getnoyau/noyau/releases), with `SHA256SUMS-desktop.txt`.
+Installers: [getnoyau.com/download](https://getnoyau.com/download/) (your system's tab) or the [GitHub releases](https://github.com/getnoyau/noyau/releases), with `SHA256SUMS`.
 
 ### Linux
 1. Install the server with `install.sh`.

@@ -228,7 +228,7 @@ export function ProjectBudgetSection({ project, onRefresh }) {
                 <span>{tr("common.name")}</span>
                 <input
                   type="text"
-                  placeholder="ex: OpenAI, Hetzner, Vercel, Domaine..."
+                  placeholder={tr("budget.namePlaceholder")}
                   value={formData.name}
                   onChange={(event) => setFormData({ ...formData, name: event.target.value })}
                   required
@@ -268,17 +268,17 @@ export function ProjectBudgetSection({ project, onRefresh }) {
                 <input
                   type="text"
                   list="budget-categories-list"
-                  placeholder="ex: SaaS / API, Hébergement, Domaine, Outils..."
+                  placeholder={tr("budget.categoryPlaceholder")}
                   value={formData.category}
                   onChange={(event) => setFormData({ ...formData, category: event.target.value })}
                 />
                 <datalist id="budget-categories-list">
                   <option value="SaaS / API" />
-                  <option value="Hosting / Cloud" />
-                  <option value="Noms de domaine" />
-                  <option value="Outils & Licences" />
-                  <option value="IA & Modèles" />
-                  <option value="Autre" />
+                  <option value={tr("projects.hostingCloud")} />
+                  <option value={tr("budget.catDomains")} />
+                  <option value={tr("budget.catTools")} />
+                  <option value={tr("budget.catAi")} />
+                  <option value={tr("api.other")} />
                 </datalist>
               </label>
 
@@ -288,7 +288,7 @@ export function ProjectBudgetSection({ project, onRefresh }) {
                   type="number"
                   min="1"
                   max="31"
-                  placeholder="ex: 5"
+                  placeholder={tr("budget.billingDayPlaceholder")}
                   value={formData.billingDay}
                   onChange={(event) => setFormData({ ...formData, billingDay: event.target.value })}
                 />
@@ -298,7 +298,7 @@ export function ProjectBudgetSection({ project, onRefresh }) {
                 <span>{tr("projects.notesOptional")}</span>
                 <input
                   type="text"
-                  placeholder="ex: Facturé sur carte bancaire pro"
+                  placeholder={tr("budget.notesPlaceholder")}
                   value={formData.notes}
                   onChange={(event) => setFormData({ ...formData, notes: event.target.value })}
                 />

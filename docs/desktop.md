@@ -19,7 +19,7 @@ Client Electron dans `apps/desktop/app`. Il **n'embarque pas le serveur** : le s
 |---|---|---|
 | Windows, depuis Linux ou macOS | `apps/desktop/app/scripts/build-win-docker.sh` (Docker, image `electronuserland/builder:wine`) | `Noyau-<v>-setup-x64.exe`, `-setup-arm64.exe`, `-portable.exe` |
 | Windows, sur Windows | `cd apps/desktop/app && npm ci --include=dev && npm run dist:win` | idem |
-| macOS (sur un Mac) | `apps/desktop/app/scripts/build-mac.sh` | `Noyau-<v>-mac-universal.dmg` et `.zip` |
+| macOS (sur un Mac) | `apps/desktop/app/scripts/build-mac.sh` | `Noyau-<v>-mac-arm64.dmg`, `mac-x64.dmg` et leurs `.zip` |
 | Linux | `cd apps/desktop/app && npm ci --include=dev && npm run dist:linux` | `.AppImage` |
 | CI | Actions → « App de bureau » → Run workflow (ou tag `v*`) | artefacts `noyau-mac`, `noyau-windows` |
 
@@ -29,7 +29,7 @@ La version des paquets desktop vient toujours du `package.json` racine (injecté
 
 **Prérequis : le serveur Noyau** (`docs/install.md`) sur la même machine, ou une adresse de serveur joignable.
 
-Installeurs : [getnoyau.com/fr/telecharger](https://getnoyau.com/fr/telecharger/) (onglet de votre système) ou les [releases GitHub](https://github.com/getnoyau/noyau/releases), avec `SHA256SUMS-desktop.txt`. Publier une nouvelle version : construire, `gh release upload vX.Y.Z …`, puis `DESKTOP` dans `apps/site/constants.mjs`.
+Installeurs : [getnoyau.com/fr/telecharger](https://getnoyau.com/fr/telecharger/) (onglet de votre système) ou les [releases GitHub](https://github.com/getnoyau/noyau/releases), avec `SHA256SUMS`. Chaque tag `v*` construit et attache tous les paquets (workflow `Release`) ; le site pointe seul vers la dernière release qui les porte.
 
 ### Linux
 1. Installer le serveur avec `install.sh`.

@@ -323,11 +323,11 @@ export function CommandPalette({ api, activeSessionId = null, sessions = [], pro
       <section className="palette" role="dialog" aria-modal="true" aria-label={tr("command.commandPalette")} onKeyDown={(event) => { if (event.key === "Escape" && event.target !== input.current) { event.preventDefault(); setOpen(false); } }}>
         <div className="palette-input"><AppIcon name={aiMode || (copilotOn && query.trim().includes(" ")) ? "robot" : "search"} size={18}/><input ref={input} value={query} onChange={(event) => { setQuery(event.target.value); setCopilotPlan(null); }} onKeyDown={onKeyDown} placeholder={newMode ? tr("command.whatDoWantCreate") : copilotOn ? (TOUCH ? tr("command.askNoyauAiSearch") : tr("command.askNoyauAiCtrlJ")) : tr("command.agentProjectActionTextConversation")} aria-label={tr("common.search")}/>{copilotOn && <button type="button" className={`palette-mic${dictating ? " active" : ""}`} title={tr("command.dictateNoyauAiCommand")} aria-label={tr("command.dictateCommand")} onClick={toggleVoicePalette}><AppIcon name="microphone" size={16}/></button>}{copilotOn && query.trim().includes(" ") && <button type="button" className="palette-ai-ask" disabled={copilotBusy} onClick={() => void askCopilot()}>{copilotBusy ? "…" : tr("common.ai")}</button>}<kbd>Esc</kbd><button type="button" className="palette-cancel" onClick={() => setOpen(false)}>{tr("common.cancel")}</button></div>
         {!newMode && !text && recentSearches.length > 0 && (
-          <div className="palette-recent" aria-label="Recent searches">
+          <div className="palette-recent" aria-label={tr("command.recentSearches")}>
             {recentSearches.map((item) => (
               <button key={item} type="button" className="palette-recent-chip" onClick={() => { setQuery(item); input.current?.focus(); }}>{item}</button>
             ))}
-            <button type="button" className="palette-recent-clear" onClick={() => { try { localStorage.removeItem(RECENT_SEARCHES_KEY); } catch {} setRecentSearches([]); }}>Clear</button>
+            <button type="button" className="palette-recent-clear" onClick={() => { try { localStorage.removeItem(RECENT_SEARCHES_KEY); } catch {} setRecentSearches([]); }}>{tr("common.clear")}</button>
           </div>
         )}
         {copilotPlan && (

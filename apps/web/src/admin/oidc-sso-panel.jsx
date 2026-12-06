@@ -5,9 +5,9 @@ import { MenuSelect } from "../shell/menu-select.jsx";
 import { SettingSwitch } from "../shell/setting-switch.jsx";
 
 const PROVISIONING_OPTIONS = [
-  { value: "existing", label: "Existing accounts only (match email)" },
-  { value: "pending", label: "Auto-create (pending admin approval)" },
-  { value: "auto", label: "Auto-create active member (safe defaults)" },
+  { value: "existing", label: "oidc.provisionExisting" },
+  { value: "pending", label: "oidc.provisionPending" },
+  { value: "auto", label: "oidc.provisionAuto" },
 ];
 
 export function OidcSsoPanel({ api }) {
@@ -51,7 +51,7 @@ export function OidcSsoPanel({ api }) {
         callbackUrl: data?.callbackUrl || `${window.location.origin}/api/auth/oidc/callback`,
       });
     } catch (failure) {
-      setError(failure.message || "Unable to load OIDC settings.");
+      setError(failure.message || tr("oidc.loadFailed"));
     } finally {
       setLoading(false);
     }
@@ -91,9 +91,9 @@ export function OidcSsoPanel({ api }) {
         allowedDomains: Array.isArray(saved?.allowedDomains) ? saved.allowedDomains.join(", ") : "",
         callbackUrl: saved?.callbackUrl || prev.callbackUrl,
       }));
-      setNotice("OIDC SSO settings saved.");
+      setNotice(tr("oidc.saved"));
     } catch (failure) {
-      setError(failure.message || "Unable to save OIDC settings.");
+      setError(failure.message || tr("oidc.saveFailed"));
     } finally {
       setBusy(false);
     }
@@ -106,7 +106,7 @@ export function OidcSsoPanel({ api }) {
     setNotice("");
     try {
       const res = await api("/api/admin/oidc/test", { method: "POST", body: JSON.stringify({ issuer: form.issuer.trim() }) });
-      setNotice(`Discovery OK — ${res.jwksKeys} signing key(s) loaded from ${res.issuer}`);
+      setNotice(tr("oidc.discoveryOk", res.jwksKeys, res.issuer));
     } catch (failure) {
       setError(failure.message || tr("oidc.discoveryFailed"));
     } finally {
@@ -171,7 +171,7 @@ export function OidcSsoPanel({ api }) {
                   <input value={form.issuer} onChange={(e) => setForm((p) => ({ ...p, issuer: e.target.value }))} placeholder="https://auth.example.com/application/o/noyau" autoCapitalize="none" spellCheck={false} />
                 </label>
                 <label className="nyadm-field">
-                  <span>Client ID</span>
+                  <span>{tr("oidc.clientId")}</span>
                   <input value={form.clientId} onChange={(e) => setForm((p) => ({ ...p, clientId: e.target.value }))} placeholder="noyau-client-id" autoCapitalize="none" spellCheck={false} />
                 </label>
                 <label className="nyadm-field">
@@ -183,7 +183,7 @@ export function OidcSsoPanel({ api }) {
                 </label>
                 <div className="nyadm-field">
                   <span>{tr("oidc.provisioning")}</span>
-                  <MenuSelect className="setting-select" value={form.provisioning} onChange={(provisioning) => setForm((p) => ({ ...p, provisioning }))} label={tr("oidc.provisioning")} options={PROVISIONING_OPTIONS} />
+                  <MenuSelect className="setting-select" value={form.provisioning} onChange={(provisioning) => setForm((p) => ({ ...p, provisioning }))} label={tr("oidc.provisioning")} options={PROVISIONING_OPTIONS.map((option) => ({ ...option, label: tr(option.label) }))} />
                 </div>
                 <label className="nyadm-field">
                   <span>{tr("oidc.allowedDomains")}</span>

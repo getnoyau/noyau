@@ -21,13 +21,13 @@ const EMPTY_META = { access: null, scope: "project", folderSharing: {}, folderAc
 
 const ShareDialog = React.lazy(() => import("../share-dialog.jsx"));
 
-const KIND_LABELS = { all: "common.allEverything", image: "Images", video: "Vidéos", document: "Documents", archive: "module.archiveNounPlural", code: "Code", other: "Other" };
+const KIND_LABELS = { all: "common.allEverything", image: "projectFiles.kindImages", video: "projectFiles.kindVideos", document: "projectFiles.kindDocuments", archive: "module.archiveNounPlural", code: "Code", other: "Other" };
 const SORT_LABELS = { name: "Name", size: "Size", date: "Date", type: "Type" };
 const DIRECTION_LABELS = {
-  name: { asc: "A to Z", desc: "De Z à A" },
-  size: { asc: "Plus petits d'abord", desc: "Plus gros d'abord" },
-  date: { asc: "Plus anciens d'abord", desc: "Plus récents d'abord" },
-  type: { asc: "Images, vidéos, documents…", desc: "Ordre inversé" },
+  name: { asc: "A to Z", desc: "projectFiles.zToA" },
+  size: { asc: "projectFiles.smallestFirst", desc: "projectFiles.largestFirst" },
+  date: { asc: "projectFiles.oldestFirst", desc: "projectFiles.newestFirst" },
+  type: { asc: "projectFiles.byKind", desc: "projectFiles.reversedOrder" },
 };
 const THUMB_MAX_BYTES = 15 * 1024 * 1024;
 const thumbCache = new Map();
@@ -463,7 +463,7 @@ export function ProjectFiles({ project, agents = [], onOpenAgent, kit }) {
   const firstLoad = loading && !files.length && !folders.length;
   const summary = loading && !files.length
     ? <SkeletonBar w="132px" h={10} className="pf-summary-skeleton" />
-    : [plural(files.length, "{0} file", "{0} files"), files.length ? formatFileBytes(total) : "", folders.length ? plural(folders.length, "{0} dossier", "{0} dossiers") : ""].filter(Boolean).join(" · ");
+    : [plural(files.length, "{0} file", "{0} files"), files.length ? formatFileBytes(total) : "", folders.length ? plural(folders.length, "projectFiles.folderOne", "projectFiles.folderMany") : ""].filter(Boolean).join(" · ");
   const sortLabel = tr("projectFiles.sort2", tr(SORT_LABELS[prefs.sort.key]).toLowerCase(), tr(DIRECTION_LABELS[prefs.sort.key][prefs.sort.dir]).toLowerCase());
   const moreItems = [
     canManage && !trashOpen && { icon: "folder", label: tr("common.newFolder"), run: () => { moreMenu.setOpen(false); setNewFolder(""); } },
@@ -605,7 +605,7 @@ export function ProjectFiles({ project, agents = [], onOpenAgent, kit }) {
                 <span className="pf-thumb" aria-hidden="true"><FileTypeIcon extension={`.${String(item.name).split(".").pop()}`} size={20} /></span>
                 <span className="pf-trash-info">
                   <b title={item.name}>{item.name}</b>
-                  <small>{[formatFileBytes(item.size), item.manual ? "" : item.reason, plural(days, "effacé dans {0} jour", "effacé dans {0} jours")].filter(Boolean).join(" · ")}</small>
+                  <small>{[formatFileBytes(item.size), item.manual ? "" : item.reason, plural(days, "projectFiles.erasedInDay", "projectFiles.erasedInDays")].filter(Boolean).join(" · ")}</small>
                 </span>
                 <button type="button" className="pf-btn" disabled={Boolean(trashBusy)} onClick={() => trashAction("restore", item)}>{trashBusy === item.id ? "…" : tr("common.restore")}</button>
                 <button type="button" className="project-file-btn danger" disabled={Boolean(trashBusy)} onClick={() => trashAction("forever", item)} title={tr("common.deletePermanently")} aria-label={tr("common.deletePermanently2", item.name)}><AppIcon name="trash" size={16} /></button>
@@ -747,7 +747,7 @@ export function ProjectFiles({ project, agents = [], onOpenAgent, kit }) {
                   <strong>{currentFolder}</strong>
                 </>
               )}
-              {entries.searching && <span className="pf-crumb-note">{plural(entries.files.length, "{0} résultat dans tout le projet", "{0} résultats dans tout le projet")}</span>}
+              {entries.searching && <span className="pf-crumb-note">{plural(entries.files.length, "projectFiles.resultOne", "projectFiles.resultMany")}</span>}
             </div>
           )}
           {newFolder !== null && (

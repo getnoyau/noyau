@@ -56,7 +56,7 @@ export function AttachmentChip({ name, path, preview, local, detail, title, clas
       : <span className="ny-attachment-open" title={title || name}>{body}</span>}
     {(canAnnotate || onRemove) && (
       <span className="ny-attachment-actions">
-        {canAnnotate && <button type="button" className="ny-attachment-action ny-attachment-annotate" title="Annotate image" aria-label={`Annotate ${name}`} onMouseDown={(event) => event.preventDefault()} onClick={onAnnotate}><AppIcon name="edit" size={14} /></button>}
+        {canAnnotate && <button type="button" className="ny-attachment-action ny-attachment-annotate" title={tr("annotator.annotateImage")} aria-label={tr("annotator.annotateName", name)} onMouseDown={(event) => event.preventDefault()} onClick={onAnnotate}><AppIcon name="edit" size={14} /></button>}
         {onRemove && <button type="button" className="ny-attachment-action ny-attachment-remove" aria-label={tr("common.remove2", name)} onMouseDown={(event) => event.preventDefault()} onClick={onRemove}><AppIcon name="close" size={14} /></button>}
       </span>
     )}

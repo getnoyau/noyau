@@ -28,7 +28,7 @@ const ROLE_PRESETS = {
 const MODULES = [
   ["projects", "Projects", "Group agents, files, vault and tracking by project."],
   ["todos", "Tasks", "Task list shared with the agents."],
-  ["notes", "Notes", "Carnets personnels, communs ou de projet, en Markdown."],
+  ["notes", "Notes", "setup.notesModuleHint"],
   ["budget", "Budget", "Spending, savings and bank connections."],
 ];
 
@@ -283,9 +283,9 @@ export default function SetupGuide({ api, onClose, onNewAgent, onNewProject, onO
           : <p className="muted setup-checking" role="status"><span className="setup-spinner" aria-hidden="true" />{slow ? tr("setup.checkingMachineTakingLongerThan") : tr("setup.checkingMachine")}</p>) : <>
           {id === "profile" && <>
             <Choice name="Profile" value={preset} onChange={(val) => void applyPreset(val)} options={[
-              { id: "developer", recommended: true, title: "Developer", text: "Code-first workspace: projects, Git worktrees, diffs, terminal, Claude Code & Codex." },
-              { id: "builder", title: "Builder & Founder", text: "Full workspace: agents, Markdown notes, Kanban tasks, Playbooks & shared files." },
-              { id: "team", title: "Team & Enterprise", text: "Multi-user server with OIDC SSO, Linux bwrap sandboxing, shared notes, Kanban & audit log." },
+              { id: "developer", recommended: true, title: tr("setup.presetDeveloper"), text: tr("setup.presetDeveloperHint") },
+              { id: "builder", title: tr("setup.presetBuilder"), text: tr("setup.presetBuilderHint") },
+              { id: "team", title: tr("setup.presetTeam"), text: tr("setup.presetTeamHint") },
             ]} />
             <MachineCard system={status.system} />
             {status.unchecked && <p className="setup-note">{tr("setup.machineNotCheckedAccountsAccess")}</p>}

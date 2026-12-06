@@ -42,7 +42,7 @@ const KIND_LABELS = {
 const GROCERY_LABELS = { "slot-add": "Meal added", slot: "Meal changed", plan: "Menu suggested", preference: "Recipe preference", pantry: "Pantry updated", extra: "Item added to the list", settings: "Household preferences", order: "Order prepared", "basket-complete": "Basket completed" };
 
 export function pendingLabel(item) {
-  if (item.kind === "groceries") return tr(GROCERY_LABELS[item.action] || "Modification des courses");
+  if (item.kind === "groceries") return tr(GROCERY_LABELS[item.action] || "offline.groceryChange");
   const label = tr(KIND_LABELS[item.kind]?.[item.action] || "share.editNoun");
   return item.title ? `${label} · ${item.title}` : label;
 }

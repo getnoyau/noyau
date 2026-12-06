@@ -263,9 +263,9 @@ export function PrDetail({ api, base, number, linked, onBack, onSend, onInsert, 
               <p className="git-note"><strong>{guide.summary}</strong></p>
               {stack.length > 1 && open && (
                 <div className="git-callout">
-                  <b>Stacked PR ({stack.length} layers): {stack.map((s) => `#${s.number}`).join(" → ")}</b>
-                  <button type="button" className="git-button" disabled={busy === "merge-stack"} onClick={() => void run("merge-stack", () => post("/merge-stack", { method }), `Merged stack (${stack.length} PRs)`)}>
-                    {busy === "merge-stack" ? "Merging stack…" : `Merge stack (${stack.length} PRs)`}
+                  <b>{tr("git.stackedPr", stack.length, stack.map((s) => `#${s.number}`).join(" → "))}</b>
+                  <button type="button" className="git-button" disabled={busy === "merge-stack"} onClick={() => void run("merge-stack", () => post("/merge-stack", { method }), tr("git.mergedStack", stack.length))}>
+                    {busy === "merge-stack" ? tr("git.mergingStack") : tr("git.mergeStack", stack.length)}
                   </button>
                 </div>
               )}

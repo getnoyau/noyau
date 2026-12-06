@@ -48,7 +48,7 @@ export function CopyBlock({ children, node }) {
   }
   if (mermaid) return <MermaidBlock text={text}/>;
   if (isInteractiveVisual(baseLang, text)) {
-    return <HtmlRenderBlock text={text} lang={baseLang} label={title || (baseLang === "svg" ? "SVG visual" : "Interactive preview")} initialLive />;
+    return <HtmlRenderBlock text={text} lang={baseLang} label={title || tr(baseLang === "svg" ? "htmlRender.svgVisual" : "htmlRender.interactivePreview")} initialLive />;
   }
   if (prose) return <div className="agent-chat-copy-block prose">
     <header><span className="agent-chat-code-label">{tr("copy.textCopy")}</span><CopyButton state={state} onCopy={copy}/></header>

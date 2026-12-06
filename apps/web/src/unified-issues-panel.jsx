@@ -75,7 +75,7 @@ export function UnifiedIssuesPanel() {
       merged.sort((a, b) => Date.parse(b.updatedAt || 0) - Date.parse(a.updatedAt || 0));
       setItems(merged);
     } catch (err) {
-      setError(err.message || "Failed to load issues.");
+      setError(err.message || tr("issues.loadFailed"));
     } finally {
       setLoading(false);
     }
@@ -103,11 +103,11 @@ export function UnifiedIssuesPanel() {
   }
 
   return (
-    <section className="unified-issues" aria-label="Unified Issues">
+    <section className="unified-issues" aria-label={tr("issues.unifiedIssues")}>
       <div className="unified-issues-bar">
-        <div className="unified-issues-tabs" role="tablist" aria-label="Issue tracker">
+        <div className="unified-issues-tabs" role="tablist" aria-label={tr("issues.tracker")}>
           {[
-            ["all", `All (${items.length})`],
+            ["all", tr("issues.allCount", items.length)],
             ["jira", `Jira (${items.filter((i) => i.provider === "jira").length})`],
             ["linear", `Linear (${items.filter((i) => i.provider === "linear").length})`],
           ].map(([id, label]) => (
@@ -117,7 +117,7 @@ export function UnifiedIssuesPanel() {
           ))}
         </div>
         <form className="unified-issues-search" onSubmit={(e) => { e.preventDefault(); void load(query); }}>
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search Jira & Linear issues…" aria-label="Search issues" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("issues.searchPlaceholder")} aria-label={tr("t3.searchIssues")} />
           <button type="submit" className="ghost" disabled={loading}><AppIcon name="search" size={14} /></button>
           <button type="button" className="ghost" disabled={loading} onClick={() => load(query)} aria-label={tr("common.refresh")}><AppIcon name="refresh" size={14} /></button>
         </form>
@@ -129,11 +129,11 @@ export function UnifiedIssuesPanel() {
         <p className="unified-issues-empty">{tr("common.loading")}</p>
       ) : !connected.jira && !connected.linear ? (
         <div className="unified-issues-empty">
-          <strong>No issue tracker connected</strong>
-          <p>Connect Jira Cloud / JSM or Linear in Settings → Tools to browse, filter, and comment on issues from one place.</p>
+          <strong>{tr("issues.noTracker")}</strong>
+          <p>{tr("issues.noTrackerHint")}</p>
         </div>
       ) : !filtered.length ? (
-        <p className="unified-issues-empty">No matching issues found.</p>
+        <p className="unified-issues-empty">{tr("issues.noMatch")}</p>
       ) : (
         <ul className="unified-issues-list">
           {filtered.map((item) => (
@@ -162,7 +162,7 @@ export function UnifiedIssuesPanel() {
           onClose={() => setLinearIssue(null)}
           title={`${linearIssue.key} · ${linearIssue.title}`}
           actions={[
-            ...(linearIssue.url ? [{ key: "ext", label: "Open in Linear", onClick: () => window.open(linearIssue.url, "_blank", "noopener,noreferrer") }] : []),
+            ...(linearIssue.url ? [{ key: "ext", label: tr("issues.openInLinear"), onClick: () => window.open(linearIssue.url, "_blank", "noopener,noreferrer") }] : []),
             { key: "close", variant: "primary", label: tr("common.close"), onClick: () => setLinearIssue(null) },
           ]}
         >
@@ -174,9 +174,9 @@ export function UnifiedIssuesPanel() {
             </div>
             {linearIssue.description && <p className="unified-linear-desc">{linearIssue.description}</p>}
             <form className="unified-linear-comment" onSubmit={postLinearComment}>
-              <textarea value={linearComment} onChange={(e) => setLinearComment(e.target.value)} placeholder="Add a Linear comment…" rows={3} />
+              <textarea value={linearComment} onChange={(e) => setLinearComment(e.target.value)} placeholder={tr("issues.linearCommentPlaceholder")} rows={3} />
               <button type="submit" className="primary" disabled={commentBusy || !linearComment.trim()}>
-                {commentBusy ? "Sending…" : "Post comment"}
+                {commentBusy ? tr("common.sending") : tr("issues.postComment")}
               </button>
             </form>
           </div>

@@ -53,7 +53,7 @@ function ProviderShareBar({ models, view, format }) {
   if (!byProvider.entries.length || !byProvider.total) return null;
   return (
     <div className="nyu-provider-share">
-      <div className="nyu-share-track" role="img" aria-label="Share by provider">
+      <div className="nyu-share-track" role="img" aria-label={tr("usage.shareByProvider")}>
         {byProvider.entries.map(([key, value]) => (
           <span key={key} style={{ width: `${(value / byProvider.total) * 100}%`, background: PROVIDER_COLORS[key] || PROVIDER_COLORS.other }} />
         ))}
@@ -262,21 +262,21 @@ function Limits({ quotas }) {
     <div className="nyu-limits-wrap">
       <div className="nyu-kpis nyu-limits-summary">
         <div>
-          <span>Accounts</span>
+          <span>{tr("admin.accounts")}</span>
           <strong>{rows.length}</strong>
         </div>
         <div>
-          <span>Lowest window</span>
+          <span>{tr("usage.lowestWindow")}</span>
           <strong>{lowest ? `${Math.round(lowest.remainingPercent)}%` : "—"}</strong>
           {lowest && <small className="nyu-estimate-note">{lowest.account} · {lowest.label}</small>}
         </div>
         <div>
-          <span>Next reset</span>
+          <span>{tr("usage.nextReset")}</span>
           <strong>{nextReset ? formatCountdown(nextReset.at - now) : "—"}</strong>
           {nextReset && <small className="nyu-estimate-note">{nextReset.account} · {nextReset.label}</small>}
         </div>
         <div>
-          <span>Active windows</span>
+          <span>{tr("usage.activeWindows")}</span>
           <strong>{knownLeft.length}</strong>
         </div>
       </div>
@@ -307,7 +307,7 @@ function Limits({ quotas }) {
                       </div>
                       <div className="nyu-meter" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={left ?? undefined} aria-label={tr("usage.text", account.name, item.label)}>
                         <i className={`tone-${tone}`} style={{ width: `${left ?? 0}%` }} />
-                        {paceLeft !== null && <b className="nyu-pace-tick" style={{ left: `${paceLeft}%` }} title="Linear pace marker for this window" />}
+                        {paceLeft !== null && <b className="nyu-pace-tick" style={{ left: `${paceLeft}%` }} title={tr("usage.paceMarker")} />}
                       </div>
                       <small>
                         {Number.isFinite(reset)

@@ -93,7 +93,7 @@ export function isInteractiveVisual(lang, text) {
   return /<!doctype\s+html|<html[\s>]|<style[\s>]|<script[\s>]|<canvas[\s>]/i.test(text);
 }
 
-export function HtmlRenderBlock({ text, lang = "html", label = "Interactive preview", initialLive = true }) {
+export function HtmlRenderBlock({ text, lang = "html", label = tr("htmlRender.interactivePreview"), initialLive = true }) {
   const id = useId();
   const [live, setLive] = useState(initialLive);
   const [expanded, setExpanded] = useState(false);
@@ -183,9 +183,9 @@ export function HtmlRenderBlock({ text, lang = "html", label = "Interactive prev
           </span>
           <span className="ny-html-render-actions">
             {live && (
-              <button type="button" className={inspecting ? "on" : ""} title="Inspect DOM element" onClick={() => setInspecting((v) => !v)}>
+              <button type="button" className={inspecting ? "on" : ""} title={tr("htmlRender.inspectElement")} onClick={() => setInspecting((v) => !v)}>
                 <AppIcon name="search" size={12} />
-                {inspecting ? "Click element" : "Inspect"}
+                {inspecting ? tr("htmlRender.clickElement") : tr("htmlRender.inspect")}
               </button>
             )}
             <button type="button" className={live ? "on" : ""} onClick={() => setLive((v) => !v)}>

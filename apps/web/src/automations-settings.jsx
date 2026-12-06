@@ -29,7 +29,7 @@ const STATUS = {
 };
 const GOOD = new Set(["ok", "accepted", "coalesced"]);
 const BAD = new Set(["error", "rejected", "limited"]);
-const SAMPLE = JSON.stringify({ action: "opened", pull_request: { number: 42, title: "Corrige la connexion", html_url: "https://example.com/pr/42" } }, null, 2);
+const SAMPLE = JSON.stringify({ action: "opened", pull_request: { number: 42, title: "Fix sign-in", html_url: "https://example.com/pr/42" } }, null, 2);
 
 const when = (ms) => (ms ? new Date(ms).toLocaleString(LOCALE, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "");
 const localInput = (ms) => { const date = new Date(ms - new Date(ms).getTimezoneOffset() * 60_000); return date.toISOString().slice(0, 16); };

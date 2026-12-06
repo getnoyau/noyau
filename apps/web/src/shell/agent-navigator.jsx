@@ -321,7 +321,7 @@ export function AgentNavigator({ sessions, projects = [], activeId, onOpen, onOp
                       {lazyList(renderTeamGroups(visible, renderInGroup), { name: `group-${group.projectId}`, keep: [activeId] })}
                       {group.sessions.length > limit && (
                         <button type="button" className="ny-group-more" onClick={() => setExpandedGroups((prev) => ({ ...prev, [group.projectId]: !prev[group.projectId] }))}>
-                          {showAll ? "Show less" : `Show ${hiddenCount} more`}
+                          {showAll ? tr("nav.showLess") : tr("nav.showMore", hiddenCount)}
                         </button>
                       )}
                     </div>

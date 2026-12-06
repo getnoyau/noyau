@@ -134,10 +134,10 @@ export function MarkdownTable({ node, children, ...props }) {
       </button>
       {open && <div className="ny-table-menu" role="menu">
         <button type="button" role="menuitem" onClick={() => copy("markdown")}>{tr("markdown.markdown")}</button>
-        <button type="button" role="menuitem" onClick={() => copy("aligned")}>Aligned text</button>
+        <button type="button" role="menuitem" onClick={() => copy("aligned")}>{tr("markdown.alignedText")}</button>
         <button type="button" role="menuitem" onClick={() => copy("tsv")}>{tr("markdown.spreadsheet")}</button>
         <button type="button" role="menuitem" onClick={() => copy("csv")}>{tr("markdown.csv")}</button>
-        <button type="button" role="menuitem" onClick={copyPng}>PNG image</button>
+        <button type="button" role="menuitem" onClick={copyPng}>{tr("markdown.pngImage")}</button>
       </div>}
     </div>
     <div className="ny-table-scroll"><table ref={table} {...props}>{children}</table></div>

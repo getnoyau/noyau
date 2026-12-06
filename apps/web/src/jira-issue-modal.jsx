@@ -43,7 +43,7 @@ export function JiraIssueModal({ issueKey, fallbackUrl = "", onClose }) {
     setInternal(true);
     api(`/api/jira/issues/${encodeURIComponent(issueKey)}`)
       .then((result) => { if (live) setData(result); })
-      .catch((reason) => { if (live) setError(reason.message || "Unable to load Jira issue."); })
+      .catch((reason) => { if (live) setError(reason.message || tr("jira.loadFailed")); })
       .finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
   }, [issueKey]);
@@ -147,7 +147,7 @@ export function JiraIssueModal({ issueKey, fallbackUrl = "", onClose }) {
 
             {transitions.length > 0 && (
               <div className="jira-issue-section">
-                <span className="jira-issue-label">Transitions</span>
+                <span className="jira-issue-label">{tr("jira.transitions")}</span>
                 <div className="jira-issue-transitions">
                   {transitions.map((item) => (
                     <button key={item.id} type="button" className="jira-transition-btn" disabled={Boolean(busy)} onClick={() => runTransition(item.id)}>
@@ -160,9 +160,9 @@ export function JiraIssueModal({ issueKey, fallbackUrl = "", onClose }) {
 
             <div className="jira-issue-section">
               <div className="jira-issue-row">
-                <span className="jira-issue-label">Assignee</span>
+                <span className="jira-issue-label">{tr("jira.assignee")}</span>
                 <button type="button" className="jira-assignee-trigger" disabled={Boolean(busy)} onClick={() => setAssigneeOpen((open) => !open)}>
-                  {issue.assignee || "Unassigned"}
+                  {issue.assignee || tr("jira.unassigned")}
                 </button>
               </div>
               {assigneeOpen && (
@@ -171,11 +171,11 @@ export function JiraIssueModal({ issueKey, fallbackUrl = "", onClose }) {
                     type="search"
                     value={assigneeQuery}
                     onChange={(event) => setAssigneeQuery(event.target.value)}
-                    placeholder="Search Jira assignees…"
+                    placeholder={tr("jira.searchAssignees")}
                     autoFocus
                   />
                   <div className="jira-assignee-list">
-                    <button type="button" onClick={() => pickAssignee(null)}>Unassigned</button>
+                    <button type="button" onClick={() => pickAssignee(null)}>{tr("jira.unassigned")}</button>
                     {assigneeLoading && <span className="jira-issue-muted">{tr("common.loading")}</span>}
                     {!assigneeLoading && assignees.map((user) => (
                       <button key={user.accountId} type="button" className={user.accountId === issue.assigneeId ? "active" : ""} onClick={() => pickAssignee(user.accountId)}>
@@ -189,7 +189,7 @@ export function JiraIssueModal({ issueKey, fallbackUrl = "", onClose }) {
 
             {issue.description && (
               <div className="jira-issue-section">
-                <span className="jira-issue-label">Description</span>
+                <span className="jira-issue-label">{tr("common.description")}</span>
                 <p className="jira-issue-desc">{issue.description}</p>
               </div>
             )}
@@ -202,7 +202,7 @@ export function JiraIssueModal({ issueKey, fallbackUrl = "", onClose }) {
                     <article key={item.id} className={`jira-comment${item.internal ? " is-internal" : ""}`}>
                       <header>
                         <strong>{item.author}</strong>
-                        {item.internal && <span className="jira-internal-pill">Internal note</span>}
+                        {item.internal && <span className="jira-internal-pill">{tr("jira.internalNote")}</span>}
                         {item.created && <time>{relativeTime(item.created)}</time>}
                       </header>
                       <p>{item.body}</p>
@@ -212,12 +212,12 @@ export function JiraIssueModal({ issueKey, fallbackUrl = "", onClose }) {
               )}
               <form className="jira-comment-form" onSubmit={postComment}>
                 {issue.isServiceDesk && (
-                  <div className="jira-jsm-toggle" role="radiogroup" aria-label="Comment visibility">
+                  <div className="jira-jsm-toggle" role="radiogroup" aria-label={tr("jira.commentVisibility")}>
                     <button type="button" role="radio" aria-checked={internal} className={internal ? "active" : ""} onClick={() => setInternal(true)}>
-                      Internal note
+                      {tr("jira.internalNote")}
                     </button>
                     <button type="button" role="radio" aria-checked={!internal} className={!internal ? "active is-public" : ""} onClick={() => setInternal(false)}>
-                      Reply to customer
+                      {tr("jira.replyToCustomer")}
                     </button>
                   </div>
                 )}
@@ -232,11 +232,11 @@ export function JiraIssueModal({ issueKey, fallbackUrl = "", onClose }) {
                       postComment();
                     }
                   }}
-                  placeholder={issue.isServiceDesk ? (internal ? "Write an internal note (hidden from customer)…" : "Write a reply visible to the customer…") : "Add a comment…"}
+                  placeholder={issue.isServiceDesk ? (internal ? tr("jira.internalPlaceholder") : tr("jira.replyPlaceholder")) : tr("app.addComment")}
                 />
                 <div className="jira-comment-actions">
                   <button type="submit" className="primary" disabled={!comment.trim() || Boolean(busy)}>
-                    {busy === "comment" ? tr("common.sending") : (issue.isServiceDesk && !internal ? "Send customer reply" : "Add comment")}
+                    {busy === "comment" ? tr("common.sending") : (issue.isServiceDesk && !internal ? tr("jira.sendReply") : tr("jira.addComment"))}
                   </button>
                 </div>
               </form>

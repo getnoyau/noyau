@@ -6,10 +6,10 @@ import "./browser-preview.css";
 import { Modal } from "./ui/modal.jsx";
 
 const VIEWPORTS = {
-  fill: { label: "Libre", width: null, height: null },
-  mobile: { label: "Mobile (390×844)", width: 390, height: 844 },
-  tablet: { label: "Tablette (768×1024)", width: 768, height: 1024 },
-  desktop: { label: "Desktop (1280×800)", width: 1280, height: 800 },
+  fill: { label: "browserPreview.fit", width: null, height: null },
+  mobile: { label: "browserPreview.mobile", width: 390, height: 844 },
+  tablet: { label: "browserPreview.tablet", width: 768, height: 1024 },
+  desktop: { label: "browserPreview.desktop", width: 1280, height: 800 },
 };
 
 export function BrowserPreviewPanel({ session, api, initialUrl = "", onClose, onInsert }) {

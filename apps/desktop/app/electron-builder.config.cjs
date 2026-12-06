@@ -1,4 +1,4 @@
-// Packages: Windows (NSIS x64/arm64, portable, zip), macOS (dmg/zip universal, arm64, x64), Linux (AppImage, deb, tar.gz).
+// Packages: Windows (NSIS x64/arm64, portable, zip), macOS (dmg/zip arm64, x64), Linux (AppImage, deb, tar.gz).
 // Sans signature : la signature Apple et Windows viendra du coffre (variables CSC_* en CI), rien ici.
 const path = require("node:path");
 
@@ -36,7 +36,7 @@ module.exports = {
     uninstallerIcon: "build/icon.ico",
   },
   mac: {
-    target: [{ target: "dmg", arch: ["universal", "arm64", "x64"] }, { target: "zip", arch: ["universal", "arm64", "x64"] }],
+    target: [{ target: "dmg", arch: ["arm64", "x64"] }, { target: "zip", arch: ["arm64", "x64"] }],
     icon: "build/icon.png",
     category: "public.app-category.developer-tools",
     // Signature ad hoc : sans elle, macOS sur Apple Silicon refuse de lancer l'app (« endommagée »).

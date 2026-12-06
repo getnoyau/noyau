@@ -23,7 +23,7 @@ export function McpServersSettings() {
     const onMessage = (event) => {
       if (event.origin !== window.location.origin || event.data?.type !== "noyau:mcp-oauth-done") return;
       if (event.data.ok) {
-        setNotice("MCP OAuth connected.");
+        setNotice(tr("mcp.oauthConnected"));
         setError("");
         load();
       } else {
@@ -59,7 +59,7 @@ export function McpServersSettings() {
     try {
       const res = await api("/api/mcp-servers/import", { method: "POST", body: "{}" });
       setServers(res?.servers || []);
-      setNotice(res?.imported ? `Imported ${res.imported} MCP server${res.imported > 1 ? "s" : ""} from installed agents.` : "All detected MCP servers are already imported.");
+      setNotice(res?.imported ? tr(res.imported > 1 ? "mcp.importedMany" : "mcp.importedOne", res.imported) : tr("mcp.allImported"));
     } catch (err) { setError(err.message); } finally { setBusy(false); }
   }
 
