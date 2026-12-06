@@ -14,3 +14,6 @@
 .annotator-loading { color: var(--ny-text-muted, var(--muted)); font-size: 13px; }
 .annotator-text-form { display: flex; gap: 8px; align-items: center; }
 .annotator-text-form input { flex: 1; min-height: 36px; padding: 0 10px; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: 8px; background: var(--ny-surface, transparent); color: var(--ny-text, var(--text)); font: inherit; font-size: 13px; }
+
+/* Phone: tool buttons reach the 40 px touch target. */
+@media (max-width: 640px), (pointer: coarse) { .annotator-group button { min-height: 40px; } }

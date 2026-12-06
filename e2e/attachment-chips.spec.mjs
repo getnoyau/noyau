@@ -106,3 +106,16 @@ for (const width of [1280, 390]) for (const theme of ["noyau", "light"]) test.de
     await expect(message).toHaveCount(0);
   });
 });
+
+// Annotator tools read as icon + label, like Undo and Clear next to them.
+for (const width of [1280, 390]) for (const theme of ["noyau", "light"]) test(`annotator tools carry icons at ${width} px (${theme})`, async ({ page }) => {
+  const phone = width === 390;
+  await page.setViewportSize({ width, height: phone ? 844 : 860 });
+  await open(page, theme);
+  await page.locator(".agent-chat-attachments .ny-attachment-annotate").first().click();
+  const tools = page.locator(".annotator-group[role=radiogroup] button");
+  await expect(tools).toHaveCount(3);
+  for (const label of ["Draw", "Arrow", "Text"]) await expect(tools.filter({ hasText: label }).locator("svg")).toHaveCount(1);
+  expect(await auditUi(page, { scope: ".annotator-toolbar" })).toEqual([]);
+  if (shots) await page.locator(".annotator-toolbar").screenshot({ path: shotPath(`annotator-${width}-${theme}.png`, shots) });
+});

@@ -174,8 +174,10 @@ export function ImageAnnotatorModal({ src, name = "image.png", onSave, onClose }
     >
       <div className="annotator-toolbar">
         <div className="annotator-group" role="radiogroup" aria-label="Annotation tool">
-          {[["pen", "Draw"], ["arrow", "Arrow"], ["text", "Text"]].map(([id, label]) => (
-            <button key={id} type="button" role="radio" aria-checked={tool === id} className={tool === id ? "active" : ""} onClick={() => setTool(id)}>{label}</button>
+          {[["pen", "Draw", "edit"], ["arrow", "Arrow", "arrow-draw"], ["text", "Text", "text-tool"]].map(([id, label, icon]) => (
+            <button key={id} type="button" role="radio" aria-checked={tool === id} className={tool === id ? "active" : ""} onClick={() => setTool(id)}>
+              <AppIcon name={icon} size={14} /><span>{label}</span>
+            </button>
           ))}
         </div>
         <div className="annotator-colors" role="radiogroup" aria-label="Color">

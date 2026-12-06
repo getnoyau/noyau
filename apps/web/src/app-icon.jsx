@@ -15,6 +15,8 @@ const paths = {
   // Symmetric around the centre so it can rotate in place.
   spinner: <><circle cx="12" cy="12" r="8" opacity=".25"/><path d="M12 4a8 8 0 0 1 8 8"/></>,
   copy: <><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></>,
+  "arrow-draw": <path d="M5 19 19 5M10 5h9v9"/>,
+  "text-tool": <path d="M5 7V4h14v3M12 4v16M9 20h6"/>,
   edit: <><path d="M4 20h4l11-11-4-4L4 16zM13.5 6.5l4 4"/></>,
   stop: <rect x="6" y="6" width="12" height="12" rx="2"/>,
   refresh: <><path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6"/></>,
