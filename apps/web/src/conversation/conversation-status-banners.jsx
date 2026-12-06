@@ -5,9 +5,9 @@ import { AntigravityFirstRunCard, AntigravitySignInCard, ClaudeSignInCard } from
 import { tr } from "../i18n.js";
 import { McpSignInCard } from "../mcp-sign-in.jsx";
 import { PanePromptCard } from "../pane-prompt-card.jsx";
-import { SignInModal } from "../sign-in-modal.jsx";
 import { WorkingElapsed } from "../working-elapsed.jsx";
-import { SecretRequestCard } from "./secret-request-card.jsx";
+const SignInModal = React.lazy(() => import("../sign-in-modal.jsx").then((m) => ({ default: m.SignInModal })));
+const SecretRequestCard = React.lazy(() => import("./secret-request-card.jsx").then((m) => ({ default: m.SecretRequestCard })));
 import { engineLabel } from "./conversation-cache.js";
 
 // Feed footer cards: quota alerts, engine errors/setup, working progress, plan approval, pane prompts and waiting status.
@@ -195,10 +195,10 @@ export function ConversationStatusBanners({
       {engineSetup?.engine === "claude" && session.canEdit !== false && <ClaudeSignInCard api={api} session={session} setup={engineSetup} onSent={onRefreshNow} />}
       {engineSetup?.engine === "antigravity" && ["login", "code", "error"].includes(engineSetup.step) && session.canEdit !== false && <AntigravitySignInCard api={api} session={session} setup={engineSetup} onSent={onRefreshNow} />}
       {engineSetup?.engine === "antigravity" && ["terms", "theme"].includes(engineSetup.step) && session.canEdit !== false && <AntigravityFirstRunCard api={api} session={session} setup={engineSetup} onSent={onRefreshNow} />}
-      {signing && <SignInModal api={api} engine={session.assistant === "claude-design" ? "claude" : session.assistant} account={session.claudeAccountId || session.codexAccountId || session.engineAccountId || "main"} name={engineLabel(session.assistant)} onClose={() => setSigning(false)} onConnected={onRefreshNow} />}
+      {signing && <React.Suspense fallback={null}><SignInModal api={api} engine={session.assistant === "claude-design" ? "claude" : session.assistant} account={session.claudeAccountId || session.codexAccountId || session.engineAccountId || "main"} name={engineLabel(session.assistant)} onClose={() => setSigning(false)} onConnected={onRefreshNow} /></React.Suspense>}
 
       {secretRequest && !panePrompt && session.canEdit !== false && (
-        <SecretRequestCard api={api} sessionId={session.id} request={secretRequest} onSaved={onSecretSaved} onDecline={onSecretDecline} />
+        <React.Suspense fallback={null}><SecretRequestCard api={api} sessionId={session.id} request={secretRequest} onSaved={onSecretSaved} onDecline={onSecretDecline} /></React.Suspense>
       )}
 
       {panePrompt && (session.canEdit !== false || session.canDrive) && (

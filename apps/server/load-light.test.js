@@ -8,9 +8,24 @@ import { performance } from "node:perf_hooks";
 import WebSocket from "ws";
 import { ATLAS, hasTmux, request, startServer } from "./test-support/real-server.js";
 
-// macOS has no /proc: lsof lists the same descriptors (plus a constant few: cwd, txt).
-const fds = async (pid) => (await fs.readdir(`/proc/${pid}/fd`).catch(() => null))?.length
-  ?? execFileSync("lsof", ["-n", "-P", "-p", String(pid), "-F", "f"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).split("\n").filter((line) => /^f\d+$/.test(line)).length;
+// macOS has no /proc: lsof lists the same descriptors. On darwin, node-pty wraps /dev/ptmx in tty.ReadStream
+// which triggers libuv's uv__stream_osx_select (1 CHR + 1 KQUEUE per pty), so count non-pty descriptors there.
+const fds = async (pid) => {
+  const proc = await fs.readdir(`/proc/${pid}/fd`).catch(() => null);
+  if (proc) return proc.length;
+  const lines = execFileSync("lsof", ["-n", "-P", "-p", String(pid), "-F", "ft"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).split("\n");
+  let count = 0;
+  let numeric = false;
+  for (const line of lines) {
+    if (line.startsWith("f")) numeric = /^f\d+$/.test(line);
+    else if (numeric && line.startsWith("t")) {
+      const type = line.slice(1);
+      if (type !== "CHR" && type !== "KQUEUE") count += 1;
+      numeric = false;
+    }
+  }
+  return count;
+};
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const until = async (check, timeoutMs = 30_000) => { const deadline = Date.now() + timeoutMs; while (!(await check()) && Date.now() < deadline) await sleep(100); };
 
