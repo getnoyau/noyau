@@ -18,11 +18,11 @@
 .nyss-picks { display: grid; gap: var(--ny-space-1); }
 .nyss-pick { display: flex; align-items: center; gap: var(--ny-space-2); min-height: 36px; padding: 0 var(--ny-space-2); border-radius: var(--ny-radius-md); font-size: var(--ny-text-sm); cursor: pointer; }
 .nyss-pick:hover { background: var(--ny-surface-hover); }
-.nyss-pick input { width: 16px; height: 16px; margin: 0; accent-color: var(--ny-accent, #b8ff5e); }
+.nyss-pick input { width: 16px; height: 16px; margin: 0; accent-color: var(--ny-accent); }
 .nyss-hint { color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
 .nyss-error { color: var(--ny-state-error); font-size: var(--ny-text-xs); }
 .nyss-actions { display: flex; justify-content: flex-end; }
-.nyss-actions .primary { min-height: 32px; padding: 0 var(--ny-space-4); border: 1px solid var(--ny-accent, #b8ff5e); border-radius: var(--ny-radius-md); background: var(--ny-accent, #b8ff5e); color: var(--ny-accent-ink, #0b0d0a); font: inherit; font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); cursor: pointer; }
+.nyss-actions .primary { min-height: 32px; padding: 0 var(--ny-space-4); border: 1px solid var(--ny-accent); border-radius: var(--ny-radius-md); background: var(--ny-accent); color: var(--ny-accent-contrast); font: inherit; font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); cursor: pointer; }
 .nyss-actions .primary:disabled { opacity: .45; cursor: not-allowed; }
 .nyss-empty { margin: 0; padding: var(--ny-space-3) var(--ny-space-1); color: var(--ny-text-muted); font-size: var(--ny-text-sm); }
 .nyss-settings p { margin-bottom: 0; }

@@ -289,7 +289,8 @@ run_compose() {
     [ -n "$code_setup" ] && echo E2E_CODE_JOURNAUX=ok
     curl -sSk -H 'content-type: application/json' -H 'origin: https://127.0.0.1:5341' -d "{\"code\":\"$code_setup\",\"name\":\"Alice\",\"password\":\"banc-$RANDOM$RANDOM-compose\"}" https://127.0.0.1:5341/api/setup | grep -q '"profile"' && echo E2E_COMPTE=ok
     # New release published: the displayed update command must bring it.
-    git -C "$WORK/clone" fetch -q origin && git -C "$WORK/clone" checkout -q "$NEXT_REF"
+    # A plain clone fetches heads and tags only: name the hidden ref explicitly.
+    git -C "$WORK/clone" fetch -q origin "$NEXT_REF" && git -C "$WORK/clone" checkout -q FETCH_HEAD
     docker build -q -t "$image" "$WORK/clone" >/dev/null && docker push -q "$image" >/dev/null && docker rmi "$image" >/dev/null
     upd="$(docker compose exec -T noyau node -e "import('/app/apps/server/release-update.js').then(async (m) => console.log((await m.installKind({ appDir: '/app', repo: 'getnoyau/noyau' })).command))")"
     echo "commande de mise à jour affichée : $upd"
