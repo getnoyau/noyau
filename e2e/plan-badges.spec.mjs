@@ -28,6 +28,7 @@ async function mockApi(page, theme) {
     else if (path === "/api/claude-accounts") body = { accounts: claudeAccounts.map((account) => ({ ...account, loginCommand: "claude auth login" })) };
     else if (path === "/api/subscriptions") body = { autoSwitch: "off", accountsAvailable: true, items: [
       { key: `claude:${CLAUDE_ID}`, engine: "claude", accountId: CLAUDE_ID, name: "Travail", plan: plan("max_5x", "Max 5x"), enabled: true },
+      { key: "claude:claude-expired", engine: "claude", accountId: "claude-expired", name: "Ancien", plan: null, enabled: true, status: "tokenExpired", loginCommand: "claude auth login", planDetected: false, plans: [{ id: "pro", label: "Pro" }, { id: "max_5x", label: "Max 5x" }] },
       { key: "codex", engine: "codex", accountId: null, name: null, plan: plan("plus", "Plus"), enabled: true },
       ...codexAccounts.map((account) => ({ key: `codex:${account.id}`, engine: "codex", accountId: account.id, name: account.name, plan: account.plan, enabled: true })),
       { key: "antigravity", engine: "antigravity", accountId: null, name: null, enabled: true },
@@ -70,6 +71,17 @@ for (const theme of ["noyau", "light"]) for (const width of [1280, 390]) {
     await expect(badges(subscriptions.locator(".nysub-item", { hasText: "Travail" }))).toHaveText(/max 5x/i);
     await expect(badges(subscriptions.locator(".nysub-item", { hasText: "Perso" }))).toHaveCount(0);
     await expect(badges(subscriptions.locator(".nysub-item", { hasText: "Antigravity" }))).toHaveCount(0);
+    // An expired account says so and offers Reconnect; plan, Reconnect and switch share the name's line on the right.
+    const expired = subscriptions.locator(".nysub-item", { hasText: "Ancien" });
+    await expect(expired.locator(".nysub-status")).toHaveText("Jeton expiré");
+    await expect(expired.getByRole("button", { name: "Reconnecter" })).toBeVisible();
+    if (!mobile) {
+      const centers = await expired.locator(".nysub-controls > *").evaluateAll((nodes) => nodes.map((node) => { const box = node.getBoundingClientRect(); return { mid: box.top + box.height / 2, left: box.left }; }));
+      expect(centers).toHaveLength(3);
+      expect(Math.max(...centers.map((c) => c.mid)) - Math.min(...centers.map((c) => c.mid))).toBeLessThanOrEqual(2);
+      const name = await expired.locator("b").boundingBox();
+      expect(centers[0].left).toBeGreaterThan(name.x + name.width);
+    }
     await expect(badges(section.locator(".claude-accounts-settings .engine-row", { hasText: "Travail" }))).toHaveText(/max 5x/i);
     await expect(badges(section.locator(".codex-accounts-settings .engine-row", { hasText: "Équipe" }))).toHaveText(/team/i);
     await expect(badges(section.locator(".codex-accounts-settings .engine-row", { hasText: "Perso" }))).toHaveCount(0);

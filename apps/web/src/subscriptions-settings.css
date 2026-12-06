@@ -18,6 +18,18 @@
 .nysub-item small { color: var(--ny-text-muted); }
 .nysub-item.off b { color: var(--ny-text-muted); }
 .nysub-item > .ny-switch { flex: none; }
+.nysub-item > div > small.nysub-status { color: var(--ny-state-waiting); }
+/* Plan, Reconnect and the switch sit on the right, on the name's line. */
+.nysub-controls { flex: none; display: flex; align-items: center; gap: var(--ny-space-2, 8px); }
+.nysub-controls .ny-switch { flex: none; }
+.nysub-controls .nyacc-plan { max-width: 190px; }
+@media (max-width: 640px) {
+  .nysub-item { flex-wrap: wrap; }
+  .nysub-controls { margin-left: auto; max-width: 100%; }
+  .nysub-item:has(.nysub-controls > :not(.ny-switch)) .nysub-controls { flex: 1 1 100%; }
+  .nysub-controls > .nyacc-plan { flex: 1 1 auto; min-width: 0; max-width: none; }
+  .nysub-controls > button:not(.ny-switch) { flex: none; width: auto; }
+}
 @media (max-width: 720px) {
   .nysub-modes { grid-template-columns: minmax(0, 1fr); }
   .settings-list .nysub .nysub-mode, .nysub-mode { min-height: 44px; }

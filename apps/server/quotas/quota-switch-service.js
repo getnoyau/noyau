@@ -312,8 +312,13 @@ export function createQuotaSwitchService({
     if (profileId === primaryProfileId) {
       const claudePlans = new Map(claudeAccountQuotas.snapshot().map((entry) => [entry.id, entry.connected ? entry.plan || null : null]));
       if (offered("claude")) {
+        const views = new Map(claudeAccountQuotas.view().map((entry) => [entry.id, entry]));
         for (const account of claudeAccounts.list()) {
+          const view = views.get(account.id);
+          // Settings shows why an account cannot serve and how to sign it back in.
+          const status = account.router || !view ? null : view.duplicateOf ? "duplicate" : view.tokenExpired ? "tokenExpired" : view.connected ? null : "disconnected";
           items.push({
+            ...(status ? { status, loginCommand: claudeAccounts.loginCommand(account.id) } : {}),
             key: subscriptionKey("claude", account.id),
             engine: "claude",
             accountId: account.id,
