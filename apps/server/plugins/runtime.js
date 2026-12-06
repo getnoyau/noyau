@@ -3,6 +3,7 @@
 // per-call timeouts, idle shutdown, exponential crash backoff and auto-disable after 5 crashes.
 import { spawn } from "node:child_process";
 import crypto from "node:crypto";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -16,16 +17,19 @@ export function permissionFlag(nodeVersion = process.versions.node) {
   return Number(String(nodeVersion).split(".")[0]) >= 22 ? "--permission" : "--experimental-permission";
 }
 
+// On macOS /var and /tmp link to /private/...: grant both spellings, the host and Node's loader each use one.
+const realPath = (file) => { try { return fs.realpathSync.native(file); } catch { return file; } };
+
 // Separate flag per path because Node 20 does not split comma-separated allow lists.
-export function hostArgs({ codeDir, memoryMb = 128, nodeVersion = process.versions.node, hostFile = HOST_FILE }) {
+export function hostArgs({ codeDir: rawCodeDir, memoryMb = 128, nodeVersion = process.versions.node, hostFile: rawHostFile = HOST_FILE }) {
+  const reads = [...new Set([path.join(rawCodeDir, "*"), path.join(realPath(rawCodeDir), "*"), rawHostFile, realPath(rawHostFile)])];
   return [
     permissionFlag(nodeVersion),
-    `--allow-fs-read=${path.join(codeDir, "*")}`,
-    `--allow-fs-read=${hostFile}`,
+    ...reads.map((file) => `--allow-fs-read=${file}`),
     `--max-old-space-size=${memoryMb}`,
     "--disable-proto=delete",
     "--no-warnings",
-    hostFile,
+    rawHostFile,
   ];
 }
 
@@ -33,7 +37,8 @@ const fail = (message, code) => Object.assign(new Error(message), { code });
 
 class PluginProcess {
   constructor({ id, version, codeDir, entry, handle, idleMs = IDLE_MS, memoryMb = 128, timeouts = TIMEOUTS, onExit = () => {}, spawnImpl = spawn }) {
-    Object.assign(this, { id, version, codeDir, entry, handle, idleMs, memoryMb, timeouts, onExit, spawnImpl });
+    // Resolved once: Node's permission model refuses a plugin loaded through a linked path (macOS /var, /tmp).
+    Object.assign(this, { id, version, codeDir: realPath(codeDir), entry: entry && realPath(entry), handle, idleMs, memoryMb, timeouts, onExit, spawnImpl });
     this.child = null;
     this.ready = null;
     this.pending = new Map();
@@ -166,7 +171,7 @@ export class PluginRuntime {
 
   process(plugin) {
     const current = this.processes.get(plugin.id);
-    if (current && current.version === plugin.version && current.codeDir === plugin.codeDir) return current;
+    if (current && current.version === plugin.version && current.codeDir === realPath(plugin.codeDir)) return current;
     current?.stop();
     const proc = new PluginProcess({
       id: plugin.id, version: plugin.version, codeDir: plugin.codeDir, entry: plugin.entry, idleMs: this.idleMs, timeouts: this.timeouts, spawnImpl: this.spawnImpl,
