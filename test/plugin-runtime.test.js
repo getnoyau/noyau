@@ -20,7 +20,8 @@ export default {
       spawn: attempt(() => cp.execSync("true")),
       net: attempt(() => net.connect(80, "127.0.0.1")),
       fetch: attempt(() => fetch("https://example.org")),
-      env: Object.keys(process.env).length,
+      // macOS adds __CF_USER_TEXT_ENCODING to every spawned process; it carries nothing of the server.
+      env: Object.keys(process.env).filter((key) => key !== "__CF_USER_TEXT_ENCODING").length,
       profile: ctx.profile.id,
     }),
     remember: async ({ value }, ctx) => { await ctx.storage.set("value", value); return ctx.storage.get("value"); },
