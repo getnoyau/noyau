@@ -47,6 +47,8 @@
     if (!href) return;
     link.href = href; link.setAttribute("download", "");
     if (label) label.textContent = link.getAttribute("data-dl-label-" + detected);
+    var icon = $('.dl-os[data-os="' + detected + '"]', link);
+    if (icon) icon.hidden = false;
   });
   var card = $('.dl-card[data-os="' + (mobileUa ? "mobile" : detected) + '"]');
   if (card) card.classList.add("is-detected");

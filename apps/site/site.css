@@ -748,6 +748,8 @@ footer .wrap{grid-template-columns:1fr 1fr}.foot-brand{grid-column:1/-1}
 .dl-card .badge{margin-left:auto}
 .dl-icon{display:inline-grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--accent-soft);color:var(--accent)}
 .dl-card .btn.primary{align-self:stretch}
+.dl-card .btn.primary svg,[data-os-download] .dl-os svg{flex:none;margin-right:9px}
+.dl-os{display:inline-flex}.dl-os[hidden]{display:none}
 .dl-card[data-os=terminal]{grid-column:1/-1}
 .dl-term{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px 24px}
 .dl-term>div{display:grid;gap:8px;align-content:start;min-width:0}

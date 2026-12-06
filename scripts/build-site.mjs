@@ -536,7 +536,7 @@ ${rows.map(([label, ...cells]) => `<tr><th scope="row">${esc(label)}</th>${cells
 </div>
 </div></section>`;
   const heroCopy = `<div class="hero-copy">
-${hero(h.hero, `<a class="btn primary" data-os-download${dlData(c)} href="${url("download", c.lang)}"><span class="dl-label">${esc(h.hero.install)}</span>${ICON.arrow}</a><a class="btn" href="${DEMO}?tour=1&amp;lang=${c.lang}">${ICON.play}${esc(h.hero.tour)}</a>`)}
+${hero(h.hero, `<a class="btn primary" data-os-download${dlData(c)} href="${url("download", c.lang)}">${Object.entries(OS_ICONS).map(([os, icon]) => `<span class="dl-os" data-os="${os}" hidden>${icon}</span>`).join("")}<span class="dl-label">${esc(h.hero.install)}</span>${ICON.arrow}</a><a class="btn" href="${DEMO}?tour=1&amp;lang=${c.lang}">${ICON.play}${esc(h.hero.tour)}</a>`)}
 <div class="hero-cmd"><span aria-hidden="true">$</span><code id="hero-cmd">${esc(INSTALL.unix)}</code><button type="button" class="hc-copy" data-copy-target="hero-cmd" data-copied="${esc(c.install.copied)}">${esc(c.install.copy)}</button></div>
 <ul class="proof">${proof}</ul>
 </div>`;
@@ -692,6 +692,7 @@ const ICON_LINUX = '<svg aria-hidden="true" viewBox="0 0 24 24" width="22" heigh
 const ICON_PHONE = '<svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg>';
 const ICON_TERMINAL = '<svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="m7 9 3 3-3 3M12.5 15H17"/></svg>';
 const RELEASES = `${REPO}/releases`;
+const OS_ICONS = { macos: ICON_APPLE.replace('width="14" height="14"', 'width="17" height="17"'), windows: ICON_WINDOWS.replace('width="22" height="22"', 'width="16" height="16"'), linux: ICON_LINUX.replace('width="22" height="22"', 'width="17" height="17"') };
 // First published file among the candidates for an OS: [suffix, label] or null.
 const pickFile = (os, ...suffixes) => { for (const suffix of suffixes) { const file = DESKTOP.files[os].find(([name]) => name === suffix); if (file) return file; } return null; };
 const dlLink = (os, file, label) => `<a href="${desktopUrl(os, file[0])}">${esc(label || file[1])}</a>`;
@@ -702,7 +703,7 @@ const dlData = (c) => Object.entries(primaryFile).map(([os, get]) => { const fil
 function dlCards(c) {
   const a = c.download.apps, dl = c.home.hero.dl;
   const card = (os, icon, name, inner) => `<article class="dl-card" data-os="${os}"><header><span class="dl-icon">${icon}</span><h3>${esc(name)}</h3>${os in primaryFile ? `<span class="badge">${esc(a.stable)}</span>` : ""}</header>${inner}</article>`;
-  const button = (os, file, label) => file ? `<a class="btn primary" href="${desktopUrl(os, file[0])}" download>${esc(label)}</a>` : `<a class="btn primary" href="${RELEASES}" rel="noopener">${esc(label)} ↗</a>`;
+  const button = (os, file, label) => file ? `<a class="btn primary" href="${desktopUrl(os, file[0])}" download>${OS_ICONS[os]}${esc(label)}</a>` : `<a class="btn primary" href="${RELEASES}" rel="noopener">${OS_ICONS[os]}${esc(label)} ↗</a>`;
   const alt = (question, links) => links.length ? `<p class="dl-alt">${esc(question)} ${links.join(` ${esc(a.or)} `)}</p>` : "";
   const mac = primaryFile.macos(), win = primaryFile.windows(), deb = pickFile("linux", "amd64.deb"), image = pickFile("linux", "linux-x86_64.AppImage");
   const macX64 = pickFile("macos", "mac-x64.dmg"), winArm = pickFile("windows", "setup-arm64.exe"), portable = pickFile("windows", "portable.exe");
