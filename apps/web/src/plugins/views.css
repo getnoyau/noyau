@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* Vues de plugins tiers : blocs déclaratifs et iframe isolée, avec les jetons du thème. */
 .nyplug-glyph { display: inline-block; flex: none; background: currentColor; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
-.nyplug-page:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ny-space-3); width: 100%; box-sizing: border-box; }
+.nyplug-page:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--ny-space-3); width: 100%; box-sizing: border-box; }
 .nyplug-badge { justify-self: start; margin: 0; padding: 2px var(--ny-space-2); border-radius: var(--ny-radius-pill); background: var(--ny-error-surface); color: var(--ny-state-error); font-size: var(--ny-text-2xs); font-weight: var(--ny-weight-medium); }
 .nyplug-blocks { display: grid; gap: var(--ny-space-3); align-content: start; }
 .nyplug-blocks.compact { gap: var(--ny-space-2); }

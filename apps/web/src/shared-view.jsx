@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { AppIcon } from "./app-icon.jsx";
+import { ProjectIcon } from "./app/project-icons.jsx";
 import { tr, trCount } from "./i18n.js";
 import { NoyauLoading } from "./noyau-loader.jsx";
 import ShareDialog from "./share-dialog.jsx";
@@ -9,9 +10,26 @@ const KINDS = [
   ["project", "Projects", "folder"],
   ["todo-folder", "Todo lists", "task"],
   ["files-folder", "Files folders", "folder"],
-  ["note", "Notes", "folder"],
-  ["notebook", "Notebooks", "folder"],
+  ["note", "Notes", "note"],
+  ["notebook", "Notebooks", "file"],
 ];
+
+function ShareItemIcon({ item, projectsById }) {
+  const project = item?.projectId ? projectsById.get(item.projectId) : null;
+  if (item?.kind === "project") {
+    return (
+      <span className="nysw-icon is-project" aria-hidden="true">
+        <ProjectIcon project={project || { name: item.label || "?" }} small />
+      </span>
+    );
+  }
+  const icon = KINDS.find(([kind]) => kind === item?.kind)?.[2] || "folder";
+  return (
+    <span className="nysw-icon" aria-hidden="true">
+      <AppIcon name={icon} size={16} />
+    </span>
+  );
+}
 const accessLabel = (access) => (access === "write" ? tr("common.edit3") : tr("common.read"));
 
 // Réponse incomplète (mode démo, ancien serveur) : listes vides plutôt qu'un écran planté.
@@ -48,7 +66,8 @@ const pendingShare = () => {
 };
 
 // Partages : ce que les autres m'ouvrent (à ouvrir d'un clic) et ce que j'ouvre aux autres (retirer une personne).
-export default function SharedView({ api, onOpenProject, onOpenTodoFolder, onOpenNotes, renderFiles, onCountChange, profileId }) {
+export default function SharedView({ api, projects = [], onOpenProject, onOpenTodoFolder, onOpenNotes, renderFiles, onCountChange, profileId }) {
+  const projectsById = useMemo(() => new Map((projects || []).map((project) => [project.id, project])), [projects]);
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState("with");
@@ -106,7 +125,7 @@ export default function SharedView({ api, onOpenProject, onOpenTodoFolder, onOpe
       </div>
       {error && <p className="nysw-error" role="alert">{error}</p>}
       {tab === "by" && <div><button type="button" className="nysw-open" onClick={async () => { if (pickerOpen) { setPickerOpen(false); return; } try { const result = await api("/api/shareable"); setAvailable(result.items || []); setPickerOpen(true); } catch (failure) { setError(failure.message); } }}>{pickerOpen ? tr("common.close") : tr("shared.shareItem")}</button>
-        {pickerOpen && <div className="nysw-picker">{available?.length ? available.map((item) => <button type="button" key={`${item.kind}:${item.key}`} onClick={() => { const sharing = item.sharing || { mode: "private" }; setEditing({ ...item, mode: sharing.mode, excluded: sharing.excluded, users: sharing.mode === "everyone" ? [{ id: "*", access: sharing.access }] : sharing.users || [] }); }}>{tr(KINDS.find(([kind]) => kind === item.kind)?.[1] || item.kind)} · {item.label}</button>) : <p>{tr("shared.noItemsShare")}</p>}</div>}
+        {pickerOpen && <div className="nysw-picker">{available?.length ? available.map((item) => <button type="button" key={`${item.kind}:${item.key}`} onClick={() => { const sharing = item.sharing || { mode: "private" }; setEditing({ ...item, mode: sharing.mode, excluded: sharing.excluded, users: sharing.mode === "everyone" ? [{ id: "*", access: sharing.access }] : sharing.users || [] }); }}><ShareItemIcon item={item} projectsById={projectsById} /><span className="nysw-picker-label">{item.label}</span><small className="nysw-picker-kind">{tr(KINDS.find(([kind]) => kind === item.kind)?.[1] || item.kind)}</small></button>) : <p>{tr("shared.noItemsShare")}</p>}</div>}
       </div>}
       {!list.length && (
         <div className="nysw-empty">
@@ -136,7 +155,7 @@ export default function SharedView({ api, onOpenProject, onOpenTodoFolder, onOpe
               {items.map((share) => (
                 <div key={share.key} className="nysw-item">
                   <div className="nysw-row">
-                    <span className="nysw-icon" aria-hidden="true"><AppIcon name={icon} size={16}/></span>
+                    <ShareItemIcon item={share} projectsById={projectsById} />
                     <div className="nysw-text">
                       <strong>{share.label}</strong>
                       <small>{tab === "with" ? tr("shared.from", share.ownerName, accessLabel(share.access)) : share.mode === "everyone" ? tr("common.allUsers") : trCount(share.users.length, "shared.person", "shared.people")}</small>

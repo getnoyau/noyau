@@ -2,7 +2,7 @@
 /* Marqueurs de partage (Todo, Fichiers) et vue Partages. */
 .project-file-btn.share.is-shared, .todo-command-btn.is-shared { color: var(--ny-accent); border-color: color-mix(in srgb, var(--ny-accent) 45%, transparent); }
 
-.nysw { width: min(860px, 100%); margin: 0 auto; padding: var(--ny-space-5) var(--ny-space-5) var(--ny-space-8, 48px); display: grid; gap: var(--ny-space-5); color: var(--ny-text); }
+.nysw { width: min(860px, 100%); margin: 0 auto; padding: var(--ny-space-5) var(--ny-space-5) var(--ny-space-8, 48px); display: grid; align-content: start; gap: var(--ny-space-5); color: var(--ny-text); }
 .nysw-tabs { display: inline-flex; justify-self: start; padding: 3px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-surface); }
 .nysw-tabs button { display: inline-flex; align-items: center; gap: var(--ny-space-2); min-height: 30px; padding: 0 var(--ny-space-4); border: 0; border-radius: calc(var(--ny-radius-md) - 3px); background: transparent; color: var(--ny-text-muted); font: inherit; font-size: var(--ny-text-sm); cursor: pointer; }
 .nysw-tabs button[aria-selected="true"] { background: var(--ny-surface-hover); color: var(--ny-text); font-weight: var(--ny-weight-medium); }
@@ -13,6 +13,7 @@
 .nysw-item + .nysw-item { border-top: 1px solid var(--ny-border); }
 .nysw-row { display: flex; align-items: center; gap: var(--ny-space-3); min-height: 56px; padding: var(--ny-space-3) var(--ny-space-4); }
 .nysw-icon { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: var(--ny-radius-md); background: var(--ny-surface-hover); color: var(--ny-text-muted); }
+.nysw-icon.is-project { background: transparent; padding: 0; }
 .nysw-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .nysw-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--ny-weight-medium); font-size: var(--ny-text-sm); }
 .nysw-text small { color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
@@ -51,6 +52,8 @@
 .project-share-row > span { flex: 1; min-width: 0; }
 .project-share-row > button { flex: none; min-height: 32px; }
 
-.nysw-picker { display: grid; gap: 4px; max-height: 320px; overflow: auto; margin-top: 8px; padding: 8px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface-raised); }
-.nysw-picker button { padding: 10px; border: 0; border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text); font: inherit; text-align: left; cursor: pointer; }
+.nysw-picker { display: grid; gap: 4px; max-height: 360px; overflow: auto; margin-top: 8px; padding: 8px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface-raised); }
+.nysw-picker button { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 0; border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text); font: inherit; text-align: left; cursor: pointer; }
 .nysw-picker button:hover { background: var(--ny-surface-hover); }
+.nysw-picker-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ny-text-sm); }
+.nysw-picker-kind { flex: none; padding: 2px 8px; border-radius: 999px; background: var(--ny-surface); border: 1px solid var(--ny-border-subtle, var(--ny-border)); color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
