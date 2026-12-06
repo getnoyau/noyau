@@ -1,4 +1,4 @@
-// Paquets : Windows (installeur NSIS + portable), macOS (dmg universel), Linux (AppImage).
+// Packages: Windows (NSIS x64/arm64, portable, zip), macOS (dmg/zip universal, arm64, x64), Linux (AppImage, deb, tar.gz).
 // Sans signature : la signature Apple et Windows viendra du coffre (variables CSC_* en CI), rien ici.
 const path = require("node:path");
 
@@ -14,7 +14,7 @@ module.exports = {
   protocols: [{ name: "Noyau", schemes: ["noyau"] }],
   artifactName: "Noyau-${version}-${os}-${arch}.${ext}",
   win: {
-    target: [{ target: "nsis", arch: ["x64", "arm64"] }, { target: "portable", arch: ["x64"] }],
+    target: [{ target: "nsis", arch: ["x64", "arm64"] }, { target: "portable", arch: ["x64"] }, { target: "zip", arch: ["x64", "arm64"] }],
     icon: "build/icon.ico",
     // Hors Windows, rcedit demanderait wine : l'icône et les infos de version sont posées par afterPack (resedit, pur JS).
     signAndEditExecutable: onWindows,
@@ -34,7 +34,7 @@ module.exports = {
     uninstallerIcon: "build/icon.ico",
   },
   mac: {
-    target: [{ target: "dmg", arch: ["universal"] }, { target: "zip", arch: ["universal"] }],
+    target: [{ target: "dmg", arch: ["universal", "arm64", "x64"] }, { target: "zip", arch: ["universal", "arm64", "x64"] }],
     icon: "build/icon.png",
     category: "public.app-category.developer-tools",
     // Signature ad hoc : sans elle, macOS sur Apple Silicon refuse de lancer l'app (« endommagée »).
@@ -46,7 +46,11 @@ module.exports = {
     gatekeeperAssess: false,
     extendInfo: { NSMicrophoneUsageDescription: "Dictée vocale dans Noyau." },
   },
-  dmg: { artifactName: "Noyau-${version}-mac-universal.${ext}" },
-  linux: { target: [{ target: "AppImage", arch: ["x64"] }], icon: "build/icon.png", category: "Development" },
+  dmg: { artifactName: "Noyau-${version}-mac-${arch}.${ext}" },
+  // CI passes --x64 or --arm64 per runner, which overrides these arch lists.
+  linux: { target: [{ target: "AppImage", arch: ["x64"] }, { target: "deb", arch: ["x64"] }, { target: "tar.gz", arch: ["x64"] }], icon: "build/icon.png", category: "Development", maintainer: "Noyau <contact@getnoyau.com>", synopsis: "Workspace for AI coding agents" },
+  deb: { artifactName: "Noyau-${version}-${arch}.${ext}" },
+  // Writes latest*.yml update feeds next to the packages; --publish never keeps uploads in the workflow.
+  publish: [{ provider: "github", owner: "getnoyau", repo: "noyau", releaseType: "release" }],
   afterPack: path.join(__dirname, "scripts", "after-pack.cjs"),
 };

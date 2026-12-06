@@ -12,7 +12,7 @@ import hljs from "highlight.js";
 import { Marked } from "marked";
 import sharp from "sharp";
 import { CHANGELOG } from "../apps/site/changelog.mjs";
-import { CONTACT, DEMO, DESKTOP, DOC_LANGS, INDEXNOW_KEY, INSTALL, LANGS, REPO, SITE, desktopUrl } from "../apps/site/constants.mjs";
+import { CONTACT, DEMO, DESKTOP, DOC_LANGS, INDEXNOW_KEY, INSTALL, LANGS, REPO, SITE, desktopUrl, resolveDesktopReleases } from "../apps/site/constants.mjs";
 import { DOC_GROUPS, cleanDoc } from "../apps/site/docs/manifest.mjs";
 import { COMPARISONS, FEATURES, ROUTES, USECASES } from "../apps/site/routes.mjs";
 import { buildLlmsFullTxt, buildLlmsTxt, buildPageSchema, buildRobotsTxt, parseMarkdownFaq, safeJsonLd } from "../apps/site/seo.mjs";
@@ -24,6 +24,8 @@ import { AUDIENCES_COPY, ENTERPRISE_STACK } from "../apps/site/audiences.mjs";
 import { ogJob, renderOgImages } from "./og-images.mjs";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const desktopReleases = await resolveDesktopReleases();
+console.log("desktop releases:", JSON.stringify(desktopReleases));
 const pkgVersion = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
 const fallbackDate = CHANGELOG[0]?.end || new Date().toISOString().slice(0, 10);
 const gitDateCache = new Map();
@@ -95,7 +97,16 @@ function og({ c, key, title, description, body, preload }) {
   const category = key.startsWith("doc-") ? "docs" : key.startsWith("feature-") ? null : key.startsWith("compare-") ? "compare" : key;
   const shot = preloaded || (OG_SHOT[category] && pickMedia(OG_SHOT[category], c.lang)) || null;
   const [w, h] = shot ? (size[shot] || "").match(/\d+/g)?.map(Number) || [] : [];
-  const job = ogJob({ slug: `${key}-${c.lang}`, lang: c.lang, eyebrow: ogEyebrow(key, c), title: headline, description: plainText(description), shot, phone: Boolean(h && w && h > w), shotBytes: shot ? fs.readFileSync(path.join(root, "apps/site/media", shot)) : null });
+  // Hero captures come in desktop + iPhone pairs: the card shows both, Noyau's signature.
+  let desk = shot, mobile = null, phone = Boolean(h && w && h > w);
+  const hero = /^hero-([a-z]+)(-m)?-([a-z]{2})\.webp$/.exec(shot || "");
+  if (hero) {
+    const deskFile = pickMedia(`hero-${hero[1]}`, c.lang);
+    const mobileFile = key === "home" ? pickMedia("hero-chat-m", c.lang) : pickMedia(`hero-${hero[1]}-m`, c.lang);
+    if (deskFile && mobileFile) [desk, mobile, phone] = [deskFile, mobileFile, false];
+  }
+  const shotBytes = [desk, mobile].filter(Boolean).map((file) => fs.readFileSync(path.join(root, "apps/site/media", file)));
+  const job = ogJob({ slug: `${key}-${c.lang}`, lang: c.lang, eyebrow: ogEyebrow(key, c), title: headline, description: plainText(description), shot: desk, mobile, phone, engines: key === "home", shotBytes: shotBytes.length ? Buffer.concat(shotBytes) : null });
   ogJobs.set(job.url, job);
   return job.url;
 }

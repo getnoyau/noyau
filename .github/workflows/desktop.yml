@@ -1,8 +1,9 @@
-name: App de bureau
+name: Release
 
-# Paquets Noyau desktop : dmg universel (macOS) et exécutables Windows, en artefacts téléchargeables.
-# Sans signature. Plus tard, la signature Apple viendra des secrets du dépôt (CSC_LINK, CSC_KEY_PASSWORD,
-# APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID), jamais en clair dans ce fichier.
+# Every v* tag builds all packages and attaches them to the GitHub release (created if missing):
+# macOS dmg/zip (universal, arm64, x64), Windows NSIS/portable/zip (x64, arm64), Linux AppImage/deb/tar.gz (x64, arm64),
+# Android APK, electron-builder update feeds (latest*.yml) and SHA256SUMS. Unsigned for now: signing keys will come
+# from repository secrets (CSC_LINK, APPLE_*, NOYAU_ANDROID_*), never from this file.
 on:
   workflow_dispatch:
   push:
@@ -11,10 +12,22 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  mac:
-    name: macOS (dmg universel)
-    runs-on: macos-latest
+  desktop:
+    name: Desktop ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macOS, runner: macos-latest, target: mac, args: "" }
+          - { name: Windows, runner: windows-latest, target: win, args: "" }
+          - { name: Linux x64, runner: ubuntu-latest, target: linux, args: "--x64" }
+          - { name: Linux arm64, runner: ubuntu-24.04-arm, target: linux, args: "--arm64" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -25,79 +38,88 @@ jobs:
       # No install scripts: the app has no native module and electron-builder fetches Electron itself.
       - working-directory: apps/desktop/app
         run: npm ci --include=dev --no-audit --no-fund --ignore-scripts
-      - working-directory: apps/desktop/app
+      - if: matrix.target != 'win'
+        working-directory: apps/desktop/app
         run: npm test
       - working-directory: apps/desktop/app
+        shell: bash
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: node scripts/build.mjs mac
+        run: node scripts/build.mjs ${{ matrix.target }} ${{ matrix.args }}
+      # Linux arm64 and x64 both write latest-linux*.yml: keep each runner's feed under its own name.
+      - if: matrix.args == '--arm64'
+        shell: bash
+        working-directory: apps/desktop/app/dist
+        run: if [ -f latest-linux.yml ]; then mv latest-linux.yml latest-linux-arm64.yml; fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: noyau-mac
+          name: release-${{ matrix.target }}${{ matrix.args }}
           path: |
             apps/desktop/app/dist/*.dmg
             apps/desktop/app/dist/*.zip
-          retention-days: 30
+            apps/desktop/app/dist/*.exe
+            apps/desktop/app/dist/*.AppImage
+            apps/desktop/app/dist/*.deb
+            apps/desktop/app/dist/*.tar.gz
+            apps/desktop/app/dist/*.blockmap
+            apps/desktop/app/dist/latest*.yml
+          if-no-files-found: error
+          retention-days: 14
 
-  windows:
-    name: Windows (installeur et portable)
-    runs-on: windows-latest
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: apps/desktop/app/package-lock.json
-      # No install scripts: the app has no native module and electron-builder fetches Electron itself.
-      - working-directory: apps/desktop/app
-        run: npm ci --include=dev --no-audit --no-fund --ignore-scripts
-      - working-directory: apps/desktop/app
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: node scripts/build.mjs win
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci --no-audit --no-fund
+      # Store build (no bundled server address): pairs by QR code. Debug-signed until release keys are in secrets.
+      - run: node scripts/build-mobile.mjs android --store
+      - run: |
+          version=$(node -p "require('./package.json').version")
+          mkdir -p out && cp ".data/mobile-builds/noyau-${version}-android-debug.apk" "out/Noyau-${version}-android.apk"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: noyau-windows
-          path: apps/desktop/app/dist/*.exe
-          retention-days: 30
+          name: release-android
+          path: out/*.apk
+          if-no-files-found: error
+          retention-days: 14
 
-  linux:
-    name: Linux (AppImage)
+  publish:
+    name: Attach to release
+    if: startsWith(github.ref, 'refs/tags/v') && !cancelled()
+    needs: [desktop, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: apps/desktop/app/package-lock.json
-      - working-directory: apps/desktop/app
-        run: npm ci --include=dev --no-audit --no-fund --ignore-scripts
-      - working-directory: apps/desktop/app
-        run: npm test
-      - working-directory: apps/desktop/app
-        run: node scripts/build.mjs linux
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: noyau-linux
-          path: apps/desktop/app/dist/*.AppImage
-          if-no-files-found: error
-          retention-days: 30
-      - name: Attach AppImage to release
-        if: startsWith(github.ref, 'refs/tags/v')
+          pattern: release-*
+          path: assets
+          merge-multiple: true
+      - name: Checksums
+        working-directory: assets
+        run: |
+          ls -la
+          test -n "$(ls)" || { echo "No packages were built" >&2; exit 1; }
+          sha256sum -- * | grep -v ' SHA256SUMS$' > SHA256SUMS
+          cat SHA256SUMS
+      - name: Upload
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
-          for attempt in {1..30}; do
-            if gh release view "$TAG" >/dev/null 2>&1; then
-              gh release upload "$TAG" apps/desktop/app/dist/*.AppImage
-              exit
-            fi
-            sleep 10
-          done
-          echo "Release $TAG was not found" >&2
-          exit 1
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --title "Noyau ${TAG#v}" --generate-notes
+          fi
+          gh release upload "$TAG" assets/* --clobber
+          gh release view "$TAG" --json assets -q '.assets[].name'
