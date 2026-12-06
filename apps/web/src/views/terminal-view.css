@@ -377,3 +377,28 @@ html.terminal-open, body.terminal-open { position: fixed; inset: 0; width: 100%;
   .ny-split-toggle, .ny-split-pane { display: none !important; }
   .agent-workspace.has-split-pane { display: block; }
 }
+
+/* Agent switcher bar + Discord-style pinned messages button & popover */
+.terminal-switcher-row { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--ny-border-subtle, var(--line)); background: var(--ny-surface, rgba(255, 255, 255, 0.015)); padding-right: 12px; position: relative; z-index: 12; }
+.terminal-switcher-row .terminal-agent-switcher { flex: 1; min-width: 0; border-bottom: 0; background: transparent; }
+.terminal-switcher-right { flex: none; margin-left: auto; display: inline-flex; align-items: center; padding: 4px 0; }
+.terminal-pins-wrap { position: relative; }
+.terminal-pins-btn { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: 999px; background: transparent; color: var(--ny-text-muted, var(--muted)); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
+.terminal-pins-btn:hover, .terminal-pins-btn.is-open { color: var(--ny-text, var(--text)); background: var(--ny-surface-hover, rgba(255, 255, 255, 0.06)); border-color: var(--ny-border, var(--line)); }
+.terminal-pins-btn.has-pins { color: var(--ny-accent, var(--green)); border-color: color-mix(in srgb, var(--ny-accent, var(--green)) 40%, var(--ny-border, var(--line))); background: var(--ny-accent-soft); }
+.terminal-pins-backdrop { position: fixed; inset: 0; z-index: 40; }
+.terminal-pins-popover { position: absolute; top: calc(100% + 6px); right: 0; z-index: 41; width: min(360px, calc(100vw - 24px)); border: 1px solid var(--ny-border, var(--line)); border-radius: 12px; background: var(--ny-surface, #121714); box-shadow: var(--ny-shadow-pop, 0 16px 40px rgba(0, 0, 0, 0.5)); overflow: hidden; }
+.terminal-pins-popover-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--ny-border-subtle, var(--line)); font-size: 13px; color: var(--ny-text, var(--text)); }
+.terminal-pins-popover-head strong { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.terminal-pins-popover-head strong svg { color: var(--ny-accent, var(--green)); }
+.terminal-pins-popover-head button { display: inline-grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: var(--ny-text-muted, var(--muted)); cursor: pointer; }
+.terminal-pins-popover-head button:hover { background: var(--ny-surface-hover); color: var(--ny-text, var(--text)); }
+.terminal-pins-empty { margin: 0; padding: 16px 14px; font-size: 12.5px; color: var(--ny-text-muted, var(--muted)); line-height: 1.45; }
+.terminal-pins-list { list-style: none; margin: 0; padding: 6px; max-height: 300px; overflow-y: auto; display: grid; gap: 4px; }
+.terminal-pins-list li { display: flex; align-items: center; gap: 4px; min-width: 0; border-radius: 8px; }
+.terminal-pins-list li:hover { background: var(--ny-surface-hover, rgba(255, 255, 255, 0.05)); }
+.terminal-pin-jump { flex: 1; min-width: 0; display: grid; gap: 2px; padding: 8px 10px; border: 0; background: transparent; text-align: left; font: inherit; cursor: pointer; }
+.terminal-pin-who { font-size: 11px; font-weight: 600; color: var(--ny-accent, var(--green)); }
+.terminal-pin-text { font-size: 12.5px; color: var(--ny-text, var(--text)); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.35; }
+.terminal-pin-remove { flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; margin-right: 4px; border: 0; border-radius: 6px; background: transparent; color: var(--ny-text-muted, var(--muted)); cursor: pointer; }
+.terminal-pin-remove:hover { background: var(--ny-error-surface); color: var(--ny-state-error); }

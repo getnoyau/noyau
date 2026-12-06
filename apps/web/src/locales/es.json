@@ -7183,5 +7183,6 @@
   "conversation.pinMessage": "Fijar mensaje",
   "conversation.unpinMessage": "Desfijar mensaje",
   "conversation.pinnedMessage": "Mensaje fijado",
-  "conversation.pinnedMessagesCount": "{0} fijado(s)"
+  "conversation.pinnedMessagesCount": "{0} fijado(s)",
+  "conversation.noPinnedMessagesYet": "Aún no hay mensajes fijados. Haz clic en el icono de chincheta debajo de un mensaje para guardarlo aquí."
 }

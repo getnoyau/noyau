@@ -64,6 +64,16 @@ export function sessionHistoryRoutes({ LLM_PROXY_URL, accessToken, activeProfile
     try {
       assertSessionWritable(request.profile.id, request.params.id);
       const { status, body } = await sessionReset.rewind(request.params.id, request.body || {});
+      // Prune pins whose timestamp is after the rewind cutoff.
+      const cutoff = Date.parse(request.body?.at || "");
+      const current = store.get(request.params.id);
+      if (Number.isFinite(cutoff) && Array.isArray(current?.pinnedMessages) && current.pinnedMessages.length) {
+        const kept = current.pinnedMessages.filter((pin) => {
+          const ts = typeof pin.at === "number" ? pin.at : Date.parse(pin.at || "");
+          return !Number.isFinite(ts) || ts <= cutoff;
+        });
+        if (kept.length !== current.pinnedMessages.length) await store.set(request.params.id, { ...current, pinnedMessages: kept });
+      }
       response.status(status).json(body);
     } catch (error) {
       next(error);
@@ -74,6 +84,8 @@ export function sessionHistoryRoutes({ LLM_PROXY_URL, accessToken, activeProfile
     try {
       assertSessionWritable(request.profile.id, request.params.id);
       await sessionReset.clearConversation(request.params.id);
+      const current = store.get(request.params.id);
+      if (current?.pinnedMessages?.length) await store.set(request.params.id, { ...current, pinnedMessages: [] });
       response.json(CLEARED);
     } catch (error) {
       next(error);

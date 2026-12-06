@@ -1437,22 +1437,30 @@
 .agent-chat-tools-attach { position: relative; overflow: hidden; }
 .agent-chat-tools-attach input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
 
-/* Live plan steps checklist (Antigravity update_steps, Claude TodoWrite, Codex update_plan). */
-.agent-chat-steps { margin: 6px 0; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: var(--ny-radius-lg, 10px); background: var(--ny-surface, rgba(255, 255, 255, 0.02)); font-size: var(--ny-text-sm, 13px); overflow: hidden; }
-.agent-chat-steps-head { display: flex; align-items: center; gap: 8px; padding: 9px 12px; cursor: pointer; list-style: none; user-select: none; color: var(--ny-text, var(--text)); }
+/* Live plan steps vertical progress stepper (Antigravity update_steps, Claude TodoWrite, Codex update_plan). */
+.agent-chat-steps { margin: 8px 0; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: var(--ny-radius-lg, 12px); background: var(--ny-surface, rgba(255, 255, 255, 0.02)); font-size: var(--ny-text-sm, 13px); overflow: hidden; }
+.agent-chat-steps-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; cursor: pointer; list-style: none; user-select: none; color: var(--ny-text, var(--text)); }
 .agent-chat-steps-head::-webkit-details-marker { display: none; }
 .agent-chat-steps-head svg { flex: none; color: var(--ny-accent, var(--green)); }
 .agent-chat-steps-head strong { flex: none; font-weight: var(--ny-weight-medium, 500); font-variant-numeric: tabular-nums; }
+.agent-chat-steps-bar { flex: 0 0 64px; height: 5px; border-radius: 999px; background: var(--ny-surface-active, rgba(255, 255, 255, 0.1)); overflow: hidden; }
+.agent-chat-steps-bar i { display: block; height: 100%; border-radius: inherit; background: var(--ny-accent, var(--green)); transition: width 260ms ease; }
 .agent-chat-steps-current { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ny-text-muted, var(--muted)); font-size: var(--ny-text-xs, 12px); }
-.agent-chat-steps-list { list-style: none; margin: 0; padding: 4px 12px 10px; border-top: 1px solid var(--ny-border-subtle, var(--line)); display: grid; gap: 6px; }
-.agent-chat-step { display: flex; align-items: baseline; gap: 8px; line-height: 1.4; color: var(--ny-text-muted, var(--muted)); }
-.agent-chat-step-dot { flex: none; width: 14px; text-align: center; font-size: 12px; }
+.agent-chat-steps-list { list-style: none; margin: 0; padding: 10px 14px 12px; border-top: 1px solid var(--ny-border-subtle, var(--line)); display: grid; gap: 0; }
+.agent-chat-step { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; align-items: start; position: relative; padding-bottom: 10px; color: var(--ny-text-muted, var(--muted)); line-height: 1.4; }
+.agent-chat-step:last-child { padding-bottom: 0; }
+.agent-chat-step-track { position: relative; display: flex; justify-content: center; padding-top: 2px; align-self: stretch; }
+.agent-chat-step:not(:last-child) .agent-chat-step-track::after { content: ""; position: absolute; top: 18px; bottom: -2px; left: 50%; width: 2px; transform: translateX(-50%); background: var(--ny-border-subtle, var(--line)); }
+.agent-chat-step.is-done:not(:last-child) .agent-chat-step-track::after { background: color-mix(in srgb, var(--ny-state-available, var(--green)) 50%, var(--ny-border-subtle, var(--line))); }
+.agent-chat-step-dot { position: relative; z-index: 1; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--ny-border, var(--line)); background: var(--ny-canvas, #0d110f); font-size: 10px; line-height: 1; }
 .agent-chat-step.is-done { color: var(--ny-text-faint, var(--muted)); }
-.agent-chat-step.is-done .agent-chat-step-dot { color: var(--ny-state-available, var(--green)); font-weight: 700; }
+.agent-chat-step.is-done .agent-chat-step-dot { border-color: var(--ny-state-available, var(--green)); background: color-mix(in srgb, var(--ny-state-available, var(--green)) 18%, transparent); color: var(--ny-state-available, var(--green)); font-weight: 700; }
 .agent-chat-step.is-in_progress { color: var(--ny-text, var(--text)); font-weight: var(--ny-weight-medium, 500); }
-.agent-chat-step.is-in_progress .agent-chat-step-dot { color: var(--ny-accent, var(--green)); }
+.agent-chat-step.is-in_progress .agent-chat-step-dot { border-color: var(--ny-accent, var(--green)); background: var(--ny-accent-soft); color: var(--ny-accent, var(--green)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ny-accent, var(--green)) 18%, transparent); }
 .agent-chat-step.is-failed { color: var(--ny-state-error, #ff6b6b); }
+.agent-chat-step.is-failed .agent-chat-step-dot { border-color: var(--ny-state-error, #ff6b6b); background: var(--ny-error-surface); color: var(--ny-state-error, #ff6b6b); }
 .agent-chat-step.is-skipped { opacity: 0.6; text-decoration: line-through; }
+.agent-chat-step-title { min-width: 0; overflow-wrap: anywhere; }
 
 /* T3-style secret / sensitive input card (saved to 0600 private file, 24h TTL). */
 .agent-chat-secret-card { display: grid; gap: 10px; margin: 8px 0; padding: 14px 16px; border: 1px solid var(--ny-border, var(--line)); border-radius: var(--ny-radius-xl, 12px); background: var(--ny-surface, rgba(255, 255, 255, 0.03)); }

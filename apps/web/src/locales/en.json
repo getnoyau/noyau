@@ -7183,5 +7183,6 @@
   "conversation.pinMessage": "Pin message",
   "conversation.unpinMessage": "Unpin message",
   "conversation.pinnedMessage": "Pinned message",
-  "conversation.pinnedMessagesCount": "{0} pinned"
+  "conversation.pinnedMessagesCount": "{0} pinned",
+  "conversation.noPinnedMessagesYet": "No pinned messages yet. Click the pin icon under any message to keep it here."
 }

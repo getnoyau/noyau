@@ -156,6 +156,9 @@ export function ConversationStatusBanners({
           <summary className="agent-chat-steps-head">
             <AppIcon name="list" size={14} />
             <strong>{`${planSteps.done}/${planSteps.total} ${tr("conversation.steps")}`}</strong>
+            <span className="agent-chat-steps-bar" aria-hidden="true">
+              <i style={{ width: `${Math.round((planSteps.done / Math.max(1, planSteps.total)) * 100)}%` }} />
+            </span>
             {planSteps.steps.find((step) => step.status === "in_progress") && (
               <span className="agent-chat-steps-current">{planSteps.steps.find((step) => step.status === "in_progress").title}</span>
             )}
@@ -163,10 +166,12 @@ export function ConversationStatusBanners({
           <ol className="agent-chat-steps-list">
             {planSteps.steps.map((step, index) => (
               <li key={`${index}-${step.title}`} className={`agent-chat-step is-${step.status}`}>
-                <span className="agent-chat-step-dot" aria-hidden="true">
-                  {step.status === "done" ? "✓" : step.status === "failed" ? "✕" : step.status === "skipped" ? "–" : step.status === "in_progress" ? "●" : "○"}
+                <span className="agent-chat-step-track" aria-hidden="true">
+                  <span className="agent-chat-step-dot">
+                    {step.status === "done" ? "✓" : step.status === "failed" ? "✕" : step.status === "skipped" ? "–" : step.status === "in_progress" ? "●" : ""}
+                  </span>
                 </span>
-                <span>{step.title}</span>
+                <span className="agent-chat-step-title">{step.title}</span>
               </li>
             ))}
           </ol>

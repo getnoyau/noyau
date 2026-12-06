@@ -844,6 +844,9 @@ export function AgentConversation({ session, connected, api, dictating = false, 
     if (connected && prompt) { stick.current = true; registerPendingPrompt(prompt); }
   };
   const pinnedSet = useMemo(() => new Set((feed.pinnedMessages || []).map((item) => item.id)), [feed.pinnedMessages]);
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent("noyau:pins-changed", { detail: { sessionId: session.id, pinnedMessages: feed.pinnedMessages || [] } }));
+  }, [session.id, feed.pinnedMessages]);
   const togglePinMessage = useCallback(async (message) => {
     const pinId = message?.stableId || message?.id;
     if (!pinId) return;
@@ -882,6 +885,21 @@ export function AgentConversation({ session, connected, api, dictating = false, 
     target.classList.add("is-pin-flash");
     setTimeout(() => target.classList.remove("is-pin-flash"), 1400);
   }, []);
+  useEffect(() => {
+    const onJump = (event) => {
+      if (event?.detail?.sessionId === session.id && event?.detail?.pinId) {
+        setTimeout(() => jumpToPinned(event.detail.pinId), 60);
+      }
+    };
+    const onRemove = (event) => {
+      if (event?.detail?.sessionId === session.id && event?.detail?.pinId) {
+        void removePinById(event.detail.pinId);
+      }
+    };
+    window.addEventListener("noyau:jump-pin", onJump);
+    window.addEventListener("noyau:remove-pin", onRemove);
+    return () => { window.removeEventListener("noyau:jump-pin", onJump); window.removeEventListener("noyau:remove-pin", onRemove); };
+  }, [session.id, jumpToPinned, removePinById]);
   const composerFocus = (event) => { clearTimeout(composerBlurTimer.current); if (event.target.tagName === "TEXTAREA") setComposerFocused(true); };
   const composerBlur = (event) => { if (event.currentTarget.contains(event.relatedTarget)) return; clearTimeout(composerBlurTimer.current); composerBlurTimer.current = setTimeout(() => setComposerFocused(false), 250); };
   const hasDroppedFiles = (event) => Array.from(event.dataTransfer?.types || []).includes("Files");
@@ -937,30 +955,6 @@ export function AgentConversation({ session, connected, api, dictating = false, 
       {feed.autonomy && <AutonomyBanner session={session} autonomy={feed.autonomy} api={api} onChange={feed.setAutonomy} />}
       <div className="agent-chat-layout">
         <NoyauLoading overlay size={48} loading={feed.available === null && displayMessages.length === 0 && !feed.error} label={tr("agent.loadingConversation")} />
-        {feed.pinnedMessages?.length > 0 && (
-          <details className="agent-chat-pins-bar">
-            <summary className="agent-chat-pins-head">
-              <AppIcon name="pin" size={13} />
-              <strong>{tr("conversation.pinnedMessagesCount", feed.pinnedMessages.length)}</strong>
-              <span className="agent-chat-pins-preview">{feed.pinnedMessages[0].preview}</span>
-            </summary>
-            <ul className="agent-chat-pins-list">
-              {feed.pinnedMessages.map((pin) => (
-                <li key={pin.id}>
-                  <button type="button" className="agent-chat-pin-jump" onClick={() => jumpToPinned(pin.id)}>
-                    <span className="agent-chat-pin-who">{pin.direction === "in" ? tr("common.you") : session.name}</span>
-                    <span className="agent-chat-pin-text">{pin.preview || tr("conversation.pinnedMessage")}</span>
-                  </button>
-                  {session.canEdit !== false && (
-                    <button type="button" className="agent-chat-pin-remove" aria-label={tr("conversation.unpinMessage")} title={tr("conversation.unpinMessage")} onClick={() => removePinById(pin.id)}>
-                      <AppIcon name="close" size={13} />
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
         <div
           className="agent-chat-feed"
           ref={scroll}

@@ -73,6 +73,21 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
   const [snapshot, setSnapshot] = useState(null);
   const [todoPicker, setTodoPicker] = useState(false);
   const [projectFilesOpen, setProjectFilesOpen] = useState(false);
+  const [pinsOpen, setPinsOpen] = useState(false);
+  const [pinnedMessages, setPinnedMessages] = useState(() => (Array.isArray(session.pinnedMessages) ? session.pinnedMessages : []));
+  useEffect(() => {
+    setPinnedMessages(Array.isArray(session.pinnedMessages) ? session.pinnedMessages : []);
+    setPinsOpen(false);
+  }, [session.id, session.pinnedMessages]);
+  useEffect(() => {
+    const onPins = (event) => {
+      if (event?.detail?.sessionId === session.id && Array.isArray(event.detail.pinnedMessages)) {
+        setPinnedMessages(event.detail.pinnedMessages);
+      }
+    };
+    window.addEventListener("noyau:pins-changed", onPins);
+    return () => window.removeEventListener("noyau:pins-changed", onPins);
+  }, [session.id]);
   const [splitPane, setSplitPaneState] = useState(null);
   const autoFoldedSidebarRef = useRef(false);
   const setSplitPane = useCallback((next) => {
@@ -711,7 +726,72 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
         <ThreadMenu open={phoneActions} anchor={menuAnchor} onClose={() => setPhoneActions(false)} label={tr("terminal.threadActions")} title={session.name} subtitle={[tr(session.agentStatus?.label || "Available"), assistantMeta[session.assistant]?.label, attachedProject?.name].filter(Boolean).join(" · ")} groups={threadMenuGroups} panels={threadMenuPanels} />
       </div>
 
-      {showAgentSwitcher && <TerminalAgentSwitcher session={session} sessions={sessions} onOpen={onSwitchAgent} />}
+      {(showAgentSwitcher || notShell) && (
+        <TerminalAgentSwitcher
+          session={session}
+          sessions={sessions}
+          onOpen={onSwitchAgent}
+          rightSlot={notShell ? (
+            <div className="terminal-pins-wrap">
+              <button
+                type="button"
+                className={`terminal-pins-btn${pinnedMessages.length > 0 ? " has-pins" : ""}${pinsOpen ? " is-open" : ""}`}
+                aria-expanded={pinsOpen}
+                aria-label={tr("conversation.pinnedMessagesCount", pinnedMessages.length)}
+                title={tr("conversation.pinnedMessagesCount", pinnedMessages.length)}
+                onClick={() => setPinsOpen((prev) => !prev)}
+              >
+                <AppIcon name="pin" size={14} />
+                {pinnedMessages.length > 0 && <span>{pinnedMessages.length}</span>}
+              </button>
+              {pinsOpen && (
+                <>
+                  <div className="terminal-pins-backdrop" onClick={() => setPinsOpen(false)} />
+                  <div className="terminal-pins-popover" role="dialog" aria-label={tr("conversation.pinnedMessagesCount", pinnedMessages.length)}>
+                    <div className="terminal-pins-popover-head">
+                      <strong><AppIcon name="pin" size={14} />{tr("conversation.pinnedMessagesCount", pinnedMessages.length)}</strong>
+                      <button type="button" onClick={() => setPinsOpen(false)} aria-label={tr("common.close")}><AppIcon name="close" size={14} /></button>
+                    </div>
+                    {pinnedMessages.length === 0 ? (
+                      <p className="terminal-pins-empty">{tr("conversation.noPinnedMessagesYet")}</p>
+                    ) : (
+                      <ul className="terminal-pins-list">
+                        {pinnedMessages.map((pin) => (
+                          <li key={pin.id}>
+                            <button
+                              type="button"
+                              className="terminal-pin-jump"
+                              onClick={() => {
+                                setPinsOpen(false);
+                                if (!conversationMode) setConversationMode(true);
+                                window.dispatchEvent(new CustomEvent("noyau:jump-pin", { detail: { sessionId: session.id, pinId: pin.id } }));
+                              }}
+                            >
+                              <span className="terminal-pin-who">{pin.direction === "in" ? tr("common.you") : session.name}</span>
+                              <span className="terminal-pin-text">{pin.preview || tr("conversation.pinnedMessage")}</span>
+                            </button>
+                            {session.canEdit !== false && (
+                              <button
+                                type="button"
+                                className="terminal-pin-remove"
+                                aria-label={tr("conversation.unpinMessage")}
+                                title={tr("conversation.unpinMessage")}
+                                onClick={() => window.dispatchEvent(new CustomEvent("noyau:remove-pin", { detail: { sessionId: session.id, pinId: pin.id } }))}
+                              >
+                                <AppIcon name="close" size={13} />
+                              </button>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+          ) : null}
+        />
+      )}
 
       <div className={`agent-workspace${!phone && conversationMode && splitPane ? " has-split-pane" : ""}`}>
         <EngineUpdateBar session={session} api={api} onDone={onRefresh} />
