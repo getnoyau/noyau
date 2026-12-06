@@ -24,5 +24,7 @@ e2e/
 test/
 docs/screenshots/
 apps/web/public/
-apps/web/src/
+apps/web/src/*
+# The server reads the shared English catalog (english-text.js).
+!apps/web/src/locales/
 docs/
