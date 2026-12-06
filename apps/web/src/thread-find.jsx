@@ -32,10 +32,50 @@ function paint(ranges, current) {
   if (ranges[current]) CSS.highlights.set("thread-find-current", new Highlight(ranges[current])); else CSS.highlights.delete("thread-find-current");
 }
 
+// Search hit opened from the palette: the conversation opens its find bar on the exact text of that message.
+let pendingFind = null;
+export function requestThreadFind({ sessionId, query, snippet = "" }) {
+  pendingFind = { sessionId, query, snippet, until: Date.now() + 10_000 };
+  window.dispatchEvent(new CustomEvent("noyau:open-find", { detail: { sessionId, query, snippet } }));
+}
+export function takeThreadFind(sessionId) {
+  if (!pendingFind || pendingFind.sessionId !== sessionId || pendingFind.until < Date.now()) return null;
+  const request = pendingFind;
+  pendingFind = null;
+  return request;
+}
+
+const fold = (text) => String(text || "").toLocaleLowerCase("fr").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+const squash = (text) => String(text || "").replace(/\s+/g, " ").trim();
+// The server matches words without accents: find the phrase or the longest word as it is written in the message.
+export function findTerm(query, snippet) {
+  const clean = squash(snippet).replace(/^…/, "");
+  const phrase = squash(query);
+  if (clean.toLocaleLowerCase().includes(phrase.toLocaleLowerCase())) return phrase;
+  const words = phrase.split(" ").filter((word) => word.length > 1).sort((a, b) => b.length - a.length);
+  for (const word of words) {
+    let folded = "";
+    const origin = [];
+    for (let index = 0; index < clean.length; index++) { const part = fold(clean[index]); folded += part; for (let k = 0; k < part.length; k++) origin.push(index); }
+    const at = folded.indexOf(fold(word));
+    if (at >= 0) return clean.slice(origin[at], origin[at + fold(word).length - 1] + 1);
+  }
+  return words[0] || phrase;
+}
+
+// Occurrence whose surrounding block contains the hit's snippet text, or -1.
+function pickRange(ranges, term, snippet) {
+  const clean = squash(snippet).replace(/^…/, "").toLocaleLowerCase();
+  const at = clean.indexOf(term.toLocaleLowerCase());
+  const probe = at >= 0 ? clean.slice(Math.max(0, at - 12), at + term.length + 12) : clean.slice(0, 30);
+  const index = ranges.findIndex((range) => squash(range.startContainer.parentElement?.closest("p, li, pre, blockquote, td, h1, h2, h3, h4, div")?.textContent).toLocaleLowerCase().includes(probe));
+  return index;
+}
+
 function clearPaint() { if (highlights) { CSS.highlights.delete("thread-find"); CSS.highlights.delete("thread-find-current"); } }
 
 // Ctrl+F (ou Cmd+F) dans la conversation : barre de recherche, Entrée / Maj+Entrée pour passer d'une occurrence à l'autre.
-export function ThreadFind({ scope, feed, open, onOpenChange }) {
+export function ThreadFind({ scope, feed, open, onOpenChange, request = null }) {
   const [query, setQuery] = useState("");
   const [count, setCount] = useState(0);
   const [current, setCurrent] = useState(0);
@@ -43,6 +83,14 @@ export function ThreadFind({ scope, feed, open, onOpenChange }) {
   const ranges = useRef([]);
   const currentRef = useRef(0);
   currentRef.current = current;
+  const target = useRef(null);
+
+  useEffect(() => {
+    if (!request?.query) return;
+    const term = findTerm(request.query, request.snippet);
+    target.current = { term, snippet: request.snippet, until: Date.now() + 8_000 };
+    setQuery(term);
+  }, [request]);
 
   useEffect(() => {
     const onKey = (event) => {
@@ -65,11 +113,15 @@ export function ThreadFind({ scope, feed, open, onOpenChange }) {
     let timer = 0;
     const run = (keepPosition) => {
       ranges.current = findRanges(feed.current, query.trim());
-      const next = keepPosition ? Math.min(currentRef.current, Math.max(0, ranges.current.length - 1)) : 0;
+      const aim = target.current && target.current.until > Date.now() && target.current.term === query.trim() && ranges.current.length ? target.current : null;
+      const hit = aim ? pickRange(ranges.current, aim.term, aim.snippet) : -1;
+      // Keep aiming while older messages load; stop once the matching message is found.
+      if (hit >= 0) target.current = null;
+      const next = aim ? (hit >= 0 ? hit : ranges.current.length - 1) : keepPosition ? Math.min(currentRef.current, Math.max(0, ranges.current.length - 1)) : 0;
       setCount(ranges.current.length);
       setCurrent(next);
       paint(ranges.current, next);
-      if (!keepPosition) ranges.current[next]?.startContainer.parentElement?.scrollIntoView({ block: "center" });
+      if (!keepPosition || aim) ranges.current[next]?.startContainer.parentElement?.scrollIntoView({ block: "center" });
     };
     timer = setTimeout(() => run(false), 80);
     const observer = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(() => run(true), 200); });

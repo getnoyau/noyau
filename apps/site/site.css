@@ -836,3 +836,8 @@ main:has(>.home-hero.sig) .btn{border-radius:10px}
 @media (max-width:1080px){.home-hero.sig .showcase.sig-grid{grid-template-columns:minmax(0,1fr);row-gap:44px}.sig-grid .sc-stage{margin-right:clamp(0px,9vw,120px)}.sig-grid .sc-phone{right:calc(-1 * clamp(0px,9vw,120px))}.sig-grid .sc-tabs{margin-top:20px}}
 @media (max-width:700px){.home-hero.sig{padding:40px 0 28px}.sig-grid .sc-stage{margin-right:0}.home-hero.sig .orbit{right:-420px;top:-180px;width:820px;height:820px}.sig-grid .sc-tabs{margin-top:8px;justify-self:stretch;max-width:100%}.hero-cmd{font-size:11.5px;height:50px}.hc-copy{height:40px}}
 .dev-install h3{margin:32px 0 6px}
+
+/* Hero: open-source line above the download button */
+.actions .hero-src{flex-basis:100%;display:flex;justify-content:inherit;align-items:center;gap:6px;margin-bottom:-2px;font-size:13px;color:var(--muted);text-decoration:none}
+.actions .hero-src:hover{color:var(--text)}
+.actions .hero-src svg{width:14px;height:14px}

@@ -536,7 +536,7 @@ ${rows.map(([label, ...cells]) => `<tr><th scope="row">${esc(label)}</th>${cells
 </div>
 </div></section>`;
   const heroCopy = `<div class="hero-copy">
-${hero(h.hero, `<a class="btn primary" data-os-download${dlData(c)} href="${url("download", c.lang)}">${Object.entries(OS_ICONS).map(([os, icon]) => `<span class="dl-os" data-os="${os}" hidden>${icon}</span>`).join("")}<span class="dl-label">${esc(h.hero.install)}</span>${ICON.arrow}</a><a class="btn" href="${DEMO}?tour=1&amp;lang=${c.lang}">${ICON.play}${esc(h.hero.tour)}</a>`)}
+${hero(h.hero, `<a class="hero-src" href="${REPO}" target="_blank" rel="noopener">${ICON.github || ""}${esc(h.hero.source)} ↗</a><a class="btn primary" data-os-download${dlData(c)} href="${url("download", c.lang)}">${Object.entries(OS_ICONS).map(([os, icon]) => `<span class="dl-os" data-os="${os}" hidden>${icon}</span>`).join("")}<span class="dl-label">${esc(h.hero.install)}</span>${ICON.arrow}</a><a class="btn" href="${DEMO}?tour=1&amp;lang=${c.lang}">${ICON.play}${esc(h.hero.tour)}</a>`)}
 <div class="hero-cmd"><span aria-hidden="true">$</span><code id="hero-cmd">${esc(INSTALL.unix)}</code><button type="button" class="hc-copy" data-copy-target="hero-cmd" data-copied="${esc(c.install.copied)}">${esc(c.install.copy)}</button></div>
 <ul class="proof">${proof}</ul>
 </div>`;

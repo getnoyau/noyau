@@ -4,7 +4,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { UnstickBar } from "./unstick-bar.jsx";
 import { DisplayLevelPicker, useDisplayLevel } from "./tool-activity.jsx";
-import { ThreadFind } from "./thread-find.jsx";
+import { ThreadFind, takeThreadFind } from "./thread-find.jsx";
 import { ResyncIndicator } from "./resync-indicator.jsx";
 import { BUSY_MODES, composeIntent } from "../../../packages/shared/compose-intent.js";
 import { mergeToolGroups, visibleCalls, visibleMessages } from "../../../packages/shared/tool-feed.js";
@@ -109,6 +109,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
   const [agentQuery, setAgentQuery] = useState("");
   const [chosenLevel, setDisplayLevel] = useDisplayLevel();
   const [findOpen, setFindOpen] = useState(false);
+  const [findRequest, setFindRequest] = useState(null);
   // Device setting: while the agent works, Enter either steers right away or queues for later.
   const [busyMode, setBusyModeState] = useState(() => { try { const saved = localStorage.getItem("noyau:busy-send-mode"); return BUSY_MODES.includes(saved) ? saved : "steer"; } catch { return "steer"; } });
   const [previewingFile, setPreviewingFile] = useState(null);
@@ -333,14 +334,21 @@ export function AgentConversation({ session, connected, api, dictating = false, 
 
   useEffect(() => {
     const open = (event) => { setSidePane(event.detail?.pane || "requests"); setTimelineOpen(true); };
-    const openFind = () => setFindOpen(true);
+    const openFind = (event) => {
+      if (event?.detail?.sessionId && event.detail.sessionId !== session.id) return;
+      const request = takeThreadFind(session.id) || (event?.detail?.query ? { ...event.detail } : null);
+      if (event?.mount && !request) return;
+      if (request) setFindRequest(request);
+      setFindOpen(true);
+    };
+    openFind({ detail: { sessionId: session.id }, mount: true });
     window.addEventListener("noyau:open-timeline", open);
     window.addEventListener("noyau:open-find", openFind);
     return () => {
       window.removeEventListener("noyau:open-timeline", open);
       window.removeEventListener("noyau:open-find", openFind);
     };
-  }, []);
+  }, [session.id]);
 
   useEffect(() => { if (!panePromptSent) return undefined; const timer = setTimeout(() => setPanePromptSent(""), 15_000); return () => clearTimeout(timer); }, [panePromptSent]);
   useEffect(() => {
@@ -1071,7 +1079,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
           }}
         >
           <ResyncIndicator state={feed.resync} onJump={() => { feed.setResync(null); scrollToBottom(true); }} />
-          <ThreadFind scope={sectionRef} feed={scroll} open={findOpen} onOpenChange={setFindOpen} />
+          <ThreadFind scope={sectionRef} feed={scroll} open={findOpen} onOpenChange={setFindOpen} request={findRequest} />
           {feed.available && displayMessages.length > 0 && (
             <div className="agent-chat-history-note">
               {feed.partial && <span>{tr("agent.recentHistoryOlderMessagesMay")}</span>}

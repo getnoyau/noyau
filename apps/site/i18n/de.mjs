@@ -19,6 +19,7 @@ export default {
     title: "Noyau — Open-Source-Orchestrierung für KI-Coding-Agenten",
     description: "Claude Code, Codex, Gemini und mehr in einem selbst gehosteten Arbeitsbereich. Dauerhaftes Gedächtnis, Agenten-Teams, Automatisierungen und Fernzugriff. Kostenlos und Open Source.",
     hero: {
+      source: "Open Source · Klau unseren Code, ganz legal",
       dl: {"macos":"Für macOS herunterladen","windows":"Für Windows herunterladen","linux":"Für Linux herunterladen"},
       eyebrow: "Open Source · Selbst gehostet · Mehrbenutzer",
       title: "Der selbst gehostete Workspace für deine KI-Agenten.",

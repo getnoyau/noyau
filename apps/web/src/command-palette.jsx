@@ -9,6 +9,7 @@ import { moduleEnabled } from "./app-modules.js";
 import { runProjectScript, useProjectScriptCatalog } from "./project-script-runner.js";
 import { openSettingsSection, openAdminSection, SETTINGS_SECTION_LINKS, ADMIN_SECTION_LINKS } from "./shell/settings-sections.jsx";
 import { usePluginNav } from "./plugins/views.jsx";
+import { requestThreadFind } from "./thread-find.jsx";
 
 const KIND = {
   prompt: { label: "Waiting for you", icon: "alert" },
@@ -296,7 +297,7 @@ export function CommandPalette({ api, activeSessionId = null, sessions = [], pro
           out.push({ section: tr("common.scripts"), key: `script-${entry.projectId}-${script.id}`, icon: "code", title: script.name, project: projectOf(entry.projectId), detail: [entry.projectName, script.shortcut].filter(Boolean).join(" · "), run: () => { runProjectScript(api, entry.projectId, script.id, { openPreview: script.autoOpenPreview }).catch(() => {}); close(); } });
         }
       }
-      for (const hit of hits.query === text ? hits.items : []) out.push({ section: tr("command.conversations"), key: `hit-${hit.sessionId}-${hit.at}-${hit.snippet.slice(0, 20)}`, icon: hit.direction === "in" ? "edit" : "chat", title: `${hit.name}${hit.direction === "in" ? ` · ${tr("common.youInformal")}` : ""}`, detail: hit.snippet, at: hit.at, run: () => { onOpenAgent(hit.sessionId); close(); } });
+      for (const hit of hits.query === text ? hits.items : []) out.push({ section: tr("command.conversations"), key: `hit-${hit.sessionId}-${hit.at}-${hit.snippet.slice(0, 20)}`, icon: hit.direction === "in" ? "edit" : "chat", title: `${hit.name}${hit.direction === "in" ? ` · ${tr("common.youInformal")}` : ""}`, detail: hit.snippet, at: hit.at, run: () => { requestThreadFind({ sessionId: hit.sessionId, query: text, snippet: hit.snippet }); onOpenAgent(hit.sessionId); close(); } });
     } else {
       // Au repos : de quoi agir sans rien taper.
       const blocking = new Set(inboxRows.map((item) => item.sessionId));

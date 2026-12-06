@@ -88,6 +88,17 @@ test("Ctrl+F searches the thread, navigates and reveals what was hidden", async 
   await expect(page.locator(".tool-group")).toHaveCount(0);
 });
 
+test("a conversation search hit highlights the exact text of the matching message", async ({ page }) => {
+  await page.goto("/e2e/agent-conversation.html");
+  await expect(page.locator(".agent-chat-markdown", { hasText: "Build corrigé." })).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("noyau:open-find", { detail: { sessionId: "test", query: "corrige", snippet: "Build corrigé." } })));
+  const field = page.getByRole("searchbox", { name: "Rechercher dans la conversation" });
+  await expect(field).toHaveValue("corrigé");
+  await expect(page.locator(".thread-find-count")).toHaveText(/^\d+ sur \d+$/);
+  const current = await page.evaluate(() => { const range = [...CSS.highlights.get("thread-find-current")][0]; return range.startContainer.parentElement.closest("p, div").textContent; });
+  expect(current).toContain("Build corrigé.");
+});
+
 test("while working: Enter follows the mode, Ctrl+Enter does the opposite, queue actions", async ({ page }) => {
   await page.addInitScript(() => { window.fixtureStatus = "working"; localStorage.setItem("noyau:busy-send-mode", "queue"); });
   await page.goto("/e2e/agent-conversation.html");
