@@ -24,7 +24,7 @@ export function claudeAccountView(account, now = Date.now()) {
   const windows = account?.connected && checked && fresh && trusted ? raw.filter(([, value]) => Number.isFinite(value?.remainingPercent)).map(([label, value]) => ({ label, ...value })) : [];
   let notice = null;
   if (!checked) notice = "checking";
-  else if (!account.connected) notice = "disconnected";
+  else if (!account.connected) notice = account.tokenExpired ? "tokenExpired" : "disconnected";
   else if (account.router) notice = "router";
   else if (account.tokenExpired) notice = "tokenExpired";
   else if (!account.identityKnown) notice = "identityUnknown";

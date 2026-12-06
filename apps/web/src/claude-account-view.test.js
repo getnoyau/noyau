@@ -52,6 +52,11 @@ test("un jeton que Noyau n'a pas pu renouveler s'affiche comme expiré", () => {
   assert.equal(claudeAccountView({ ...account, tokenExpired: true, quota: null }, now).notice, "tokenExpired");
 });
 
+test("a signed-out account whose session was erased asks for a reconnection", () => {
+  assert.equal(claudeAccountView({ ...account, connected: false, tokenExpired: true, quota: null }, now).notice, "tokenExpired");
+  assert.equal(claudeAccountView({ ...account, connected: false, quota: null }, now).notice, "disconnected");
+});
+
 test("status line updates cannot extend the lifetime of a grant reading", () => {
   const limitResets = { left: 2, grants: [{ id: "one", left: 1 }, { id: "expired", left: 1, endsAt: new Date(now).toISOString() }] };
   const quota = { ...account.quota, limitResets, source: "statusline-live" };

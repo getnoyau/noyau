@@ -77,6 +77,19 @@ test("account identity comparison is private and fails closed when details are m
 });
 
 
+test("an erased session is reported as lost, a never-signed-in account is not", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-account-erased-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const id = "claude-0123456789abcdef01234567";
+  const service = new ClaudeAccounts({ root, store: { get: () => ({ name: "test" }) }, run: async () => ({ stdout: JSON.stringify({ loggedIn: false, authMethod: "none" }) }) });
+  await fs.mkdir(path.join(root, id), { recursive: true });
+  assert.equal((await service.inspect(id)).sessionLost, undefined);
+  await fs.writeFile(path.join(root, id, ".credentials.json"), JSON.stringify({ claudeAiOauth: { accessToken: "", refreshToken: "", expiresAt: 0 } }));
+  assert.equal((await service.inspect(id)).sessionLost, true);
+  await fs.writeFile(path.join(root, id, ".credentials.json"), JSON.stringify({ claudeAiOauth: { accessToken: "a", refreshToken: "r" } }));
+  assert.equal((await service.inspect(id)).sessionLost, undefined);
+});
+
 test("rename and removal preserve files and reject accounts still in use", async (t) => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-account-edit-"));
   t.after(() => fs.rm(root, { recursive: true, force: true }));

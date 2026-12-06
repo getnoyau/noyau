@@ -99,7 +99,7 @@ export class ClaudeAccountQuotas {
       if (!current || Date.parse(account.quota.updatedAt) > Date.parse(current.updatedAt || 0)) freshestByIdentity.set(account.identity, account.quota);
     }
     // Only the accounts from settings are shown; the hidden profile is only used when there is no account.
-    return (accounts.length > 1 ? accounts.filter((account) => account.id !== "primary") : accounts).map(({ id, name, enabled, connected, identity, plan, quota, router }) => {
+    return (accounts.length > 1 ? accounts.filter((account) => account.id !== "primary") : accounts).map(({ id, name, enabled, connected, identity, plan, quota, router, sessionLost }) => {
       const effectiveQuota = identity && freshestByIdentity.has(identity)
         && (!quota?.updatedAt || Date.parse(freshestByIdentity.get(identity).updatedAt) > Date.parse(quota.updatedAt))
         ? freshestByIdentity.get(identity)
@@ -110,7 +110,7 @@ export class ClaudeAccountQuotas {
       const safeQuota = effectiveQuota ? { fiveHour: window(refreshExpiredWindow(effectiveQuota.fiveHour, this.now())), sevenDay: window(refreshExpiredWindow(effectiveQuota.sevenDay, this.now())), updatedAt: typeof effectiveQuota.updatedAt === "string" ? effectiveQuota.updatedAt : null, status: effectiveQuota.status === "loggedOut" ? "loggedOut" : null, source: ["usage-live", "statusline-live", "usage-poll-throttled"].includes(effectiveQuota.source) ? effectiveQuota.source : null, ...(effectiveQuota.limitResets ? { limitResets: effectiveQuota.limitResets, limitResetsUpdatedAt: effectiveQuota.limitResetsUpdatedAt } : {}) } : null;
       if (router) return { id, name, connected, plan: planBadge(router.preset || "api", router.label), router, identityKnown: false, duplicateOf: null, quota: null, checkedAt: this.statuses.has(id) ? this.checkedAt : null };
       const service = id === "primary" ? this.primaryQuota : this.services.get(id);
-      return { id, name, ...(enabled === false ? { enabled: false } : {}), connected, plan: plan || null, identityKnown: Boolean(identity), duplicateOf, quota: safeQuota, checkedAt: this.statuses.has(id) ? this.checkedAt : null, ...(service?.tokenExpired ? { tokenExpired: true } : {}) };
+      return { id, name, ...(enabled === false ? { enabled: false } : {}), connected, plan: plan || null, identityKnown: Boolean(identity), duplicateOf, quota: safeQuota, checkedAt: this.statuses.has(id) ? this.checkedAt : null, ...(service?.tokenExpired || (!connected && sessionLost) ? { tokenExpired: true } : {}) };
     });
   }
   start() {

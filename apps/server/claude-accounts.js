@@ -280,8 +280,14 @@ export class ClaudeAccounts {
       const identity = connected && email && organization ? crypto.createHash("sha256").update(`${email}\0${organization}`).digest("hex") : null;
       const config = await readJson(path.join(id ? this.directory(id) : os.homedir(), ".claude.json"));
       const profile = String(config.oauthAccount?.emailAddress || "").trim().toLowerCase() === email ? config.oauthAccount : null;
-      return { connected, identity, plan: connected ? claudeAccountPlan(status, profile) : null };
-    } catch { return { connected: false, identity: null, plan: null }; }
+      return { connected, identity, plan: connected ? claudeAccountPlan(status, profile) : null, ...(!connected && await this.sessionErased(id) ? { sessionLost: true } : {}) };
+    } catch { return { connected: false, identity: null, plan: null, ...(await this.sessionErased(id) ? { sessionLost: true } : {}) }; }
+  }
+
+  // Claude Code blanks the tokens but keeps the file when Anthropic refuses a renewal: the account was signed in and needs a new login.
+  async sessionErased(id = null) {
+    const oauth = (await readJson(path.join(id ? this.directory(id) : path.join(os.homedir(), ".claude"), ".credentials.json"))).claudeAiOauth;
+    return Boolean(oauth && typeof oauth === "object" && !oauth.accessToken && !oauth.refreshToken);
   }
 
   // An idle account's access token lapses after a few hours. Claude Code renews it on its next request, so
