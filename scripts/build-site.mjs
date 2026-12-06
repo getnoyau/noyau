@@ -21,6 +21,7 @@ import { PLUGINS_COPY } from "../apps/site/plugins-page.mjs";
 import { CONTACT_COPY } from "../apps/site/contact-page.mjs";
 import { MOTION_REEL_COPY } from "../apps/site/motion-reel.mjs";
 import { AUDIENCES_COPY, ENTERPRISE_STACK } from "../apps/site/audiences.mjs";
+import { ogJob, renderOgImages } from "./og-images.mjs";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const pkgVersion = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
@@ -71,7 +72,33 @@ for (const name of fs.readdirSync(path.join(root, "apps/site/media")).sort()) {
 }
 // The app only exists in English and French: ES and DE reuse the English screenshots.
 const shotName = (key, lang) => (media[`shot-${key}-${lang}.webp`] ? `shot-${key}-${lang}.webp` : `shot-${key}-en.webp`);
-const og = (lang) => media[`og-${lang}.png`] || media["og-en.png"];
+// Social previews: one image per page and language, drawn from its headline, description and screenshot.
+const ogJobs = new Map();
+const mediaByUrl = Object.fromEntries(Object.entries(media).map(([name, href]) => [href, name]));
+const pickMedia = (name, lang) => [`${name}-${lang}.webp`, `${name}-en.webp`].find((file) => media[file]) || null;
+const OG_HOME = { en: "Agent workspace", fr: "Espace de travail des agents", es: "Espacio de trabajo de agentes", de: "Agenten-Workspace" };
+const OG_SHOT = { home: "hero-home", features: "shot-agents", pricing: "shot-quota", download: "shot-engines", personal: "hero-note", mobile: "hero-home-m", changelog: "shot-log", docs: "shot-agents", plugins: "shot-plugins", compare: "hero-chat", usecases: "hero-chat", "usecase-phone": "hero-home-m", "usecase-quota": "shot-quota", "usecase-team": "shot-team" };
+function ogEyebrow(key, c) {
+  const s = SEO_COPY[c.lang] || SEO_COPY.en;
+  if (key === "home") return OG_HOME[c.lang] || OG_HOME.en;
+  if (key === "features" || key.startsWith("feature-")) return c.nav.features;
+  if (key === "docs" || key.startsWith("doc-")) return c.nav.docs;
+  if (key.startsWith("compare")) return s.navCompare;
+  if (key.startsWith("usecase")) return s.navUsecases;
+  return { pricing: c.nav.pricing, download: c.nav.download, personal: c.nav.personal, mobile: c.footer.mobile, changelog: c.footer.changelog, plugins: (PLUGINS_COPY[c.lang] || PLUGINS_COPY.en).nav, contact: (CONTACT_COPY[c.lang] || CONTACT_COPY.en).eyebrow }[key] || null;
+}
+const plainText = (html) => String(html).replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+function og({ c, key, title, description, body, preload }) {
+  if (!key) return media["og-en.png"];
+  const headline = plainText(/<h1[^>]*>([\s\S]*?)<\/h1>/.exec(body)?.[1] || "") || title.replace(/\s*[·|—-]\s*Noyau$/, "");
+  const preloaded = mediaByUrl[/href="([^"]+\.webp)"/.exec(preload)?.[1]];
+  const category = key.startsWith("doc-") ? "docs" : key.startsWith("feature-") ? null : key.startsWith("compare-") ? "compare" : key;
+  const shot = preloaded || (OG_SHOT[category] && pickMedia(OG_SHOT[category], c.lang)) || null;
+  const [w, h] = shot ? (size[shot] || "").match(/\d+/g)?.map(Number) || [] : [];
+  const job = ogJob({ slug: `${key}-${c.lang}`, lang: c.lang, eyebrow: ogEyebrow(key, c), title: headline, description: plainText(description), shot, phone: Boolean(h && w && h > w), shotBytes: shot ? fs.readFileSync(path.join(root, "apps/site/media", shot)) : null });
+  ogJobs.set(job.url, job);
+  return job.url;
+}
 
 // Theme chosen by the person, applied before first paint (no flash); its hash goes into the CSP.
 // Before first paint: chosen theme, and detected system so Download shows the right panel without a layout shift.
@@ -112,7 +139,7 @@ function page({ c, key, title, description, body, preload = "", main = "", schem
   const langs = versions.length > 1 ? `<details class="langs"><summary aria-label="${esc(c.nav.language)} : ${c.lang.toUpperCase()}">${ICON.globe}<span>${c.lang.toUpperCase()}</span></summary><div class="langs-list">${langList.join("")}</div></details>` : "";
   const alternates = versions.length > 1 ? versions.map(([lang, href]) => `<link rel="alternate" hreflang="${lang}" href="${SITE}${href}">`).join("\n") + `\n<link rel="alternate" hreflang="x-default" href="${SITE}${ROUTES[key].en}">\n` : "";
   const ogLocales = versions.filter(([lang]) => lang !== c.lang).map(([lang]) => `<meta property="og:locale:alternate" content="${COPY[lang].locale}">`).join("\n");
-  const ogImage = og(c.lang);
+  const ogImage = og({ c, key, title, description, body, preload });
   const ogAlt = `${title} — ${description}`;
   const jsonLdScript = canonical ? `\n${safeJsonLd(buildPageSchema({ c, key, title, description, canonical, version: pkgVersion, today: lastmod || today, ogImage, ...(schema || {}) }))}` : "";
   const robotsMeta = !key ? '<meta name="robots" content="noindex">\n' : noindex ? '<meta name="robots" content="noindex, follow">\n' : "";
@@ -1020,6 +1047,9 @@ for (const [srcRel, dstRel] of [
   const srcPath = path.join(root, srcRel);
   if (fs.existsSync(srcPath)) fs.copyFileSync(srcPath, path.join(out, dstRel));
 }
+
+const ogImages = await renderOgImages([...ogJobs.values()], { root, mediaDir: path.join(root, "apps/site/media"), cacheDir: path.join(root, ".cache/og-images"), fallback: fs.readFileSync(path.join(root, "apps/site/media/og-en.png")) });
+for (const [href, png] of ogImages) write(href, png);
 
 // Cloudflare Pages headers: strict CSP on the whole site; the demo (Vite app) removes it and keeps the common headers.
 const csp = `default-src 'self'; script-src 'self' 'sha256-${themeHash}'; style-src 'self'; img-src 'self' data:; media-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests`;
