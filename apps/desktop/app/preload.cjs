@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Pont minimal : la page du serveur reçoit les alertes natives ; la page de connexion locale, la recherche de serveur.
+// Minimal bridge: the server page gets native alerts; the local connect page gets server discovery.
 const { contextBridge, ipcRenderer } = require("electron");
 
 if (location.protocol === "file:") {
@@ -28,7 +28,7 @@ if (location.protocol === "file:") {
         return () => ipcRenderer.removeListener("noyau:e2e-socket-event", listener);
       },
     },
-    // Clic sur une alerte ou lien noyau:// : la page reçoit { session } ou { view }.
+    // Click on an alert or noyau:// link: the page receives { session } or { view }.
     onNavigate: (callback) => {
       const listener = (_event, detail) => callback({ session: detail?.session || null, view: detail?.view || null });
       ipcRenderer.on("noyau:navigate", listener);

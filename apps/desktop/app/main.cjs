@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Noyau de bureau : une fenêtre native sur un serveur Noyau (cette machine, WSL2 ou distant).
-// Le serveur n'est pas embarqué : il pilote tmux et des modules natifs, et doit survivre à la fenêtre.
+// Noyau desktop: a native window on a Noyau server (this machine, WSL2 or remote).
+// The server is not bundled: it drives tmux and native modules, and must outlive the window.
 const { app, BrowserWindow, Menu, Tray, Notification, dialog, globalShortcut, ipcMain, nativeImage, net, protocol, session, shell } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -11,6 +11,8 @@ const { createDesktopE2e } = require("./e2e.cjs");
 const PROTOCOL = "noyau";
 const ICON = path.join(__dirname, "build", process.platform === "win32" ? "icon.ico" : "icon.png");
 const CONNECT_PAGE = path.join(__dirname, "connect", "index.html");
+// French on French systems, English elsewhere (same rule as the connect page).
+const L = (en, fr) => (/^fr\b/i.test(app.getLocale()) ? fr : en);
 const settingsFile = () => path.join(app.getPath("userData"), "settings.json");
 
 let settings = lib.cleanSettings({});
@@ -29,7 +31,7 @@ function saveSettings() {
   fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2));
 }
 
-// --- Fenêtre -------------------------------------------------------------
+// --- Window -------------------------------------------------------------
 
 function createWindow() {
   const bounds = settings.bounds || { width: 1360, height: 900 };
@@ -42,7 +44,7 @@ function createWindow() {
     icon: ICON,
     backgroundColor: "#0a0d0c",
     autoHideMenuBar: process.platform !== "darwin",
-    // Pas de ralenti en arrière-plan : fenêtre cachée dans la barre système, les alertes doivent continuer.
+    // No background throttling: with the window hidden in the tray, alerts must keep coming.
     webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true, backgroundThrottling: false },
   });
   if (settings.maximized) mainWindow.maximize();
@@ -56,7 +58,7 @@ function createWindow() {
   mainWindow.on("resize", debounce(remember, 500));
   mainWindow.on("move", debounce(remember, 500));
   mainWindow.on("close", (event) => {
-    // Fermer garde Noyau dans la barre système : les alertes continuent d'arriver.
+    // Closing keeps Noyau in the tray: alerts keep arriving.
     if (quitting || process.platform === "linux" && !tray) return;
     if (process.platform === "darwin" || settings.closeToTray) { event.preventDefault(); mainWindow.hide(); }
   });
@@ -76,11 +78,11 @@ function createWindow() {
     openExternal(url);
   });
   contents.on("did-fail-load", (_event, code, description, url, isMainFrame) => {
-    if (!isMainFrame || code === -3 || url.startsWith("file:")) return; // -3 : navigation annulée
+    if (!isMainFrame || code === -3 || url.startsWith("file:")) return; // -3: navigation aborted
     lastError = `${description} (${url})`;
     showConnect();
   });
-  contents.on("render-process-gone", (_event, details) => { lastError = `La page s'est arrêtée (${details.reason}).`; showConnect(); });
+  contents.on("render-process-gone", (_event, details) => { lastError = L(`The page stopped (${details.reason}).`, `La page s'est arrêtée (${details.reason}).`); showConnect(); });
   contents.on("context-menu", (_event, params) => contextMenu(params));
   contents.on("did-create-window", (child) => child.webContents.on("context-menu", (_event, params) => contextMenu(params, child)));
 }
@@ -91,9 +93,9 @@ function contextMenu(params, win = mainWindow) {
     for (const word of params.dictionarySuggestions.slice(0, 5)) items.push({ label: word, click: () => win.webContents.replaceMisspelling(word) });
     if (items.length) items.push({ type: "separator" });
   }
-  if (params.linkURL) items.push({ label: "Ouvrir le lien dans le navigateur", click: () => openExternal(params.linkURL) }, { label: "Copier le lien", click: () => require("electron").clipboard.writeText(params.linkURL) }, { type: "separator" });
-  if (params.isEditable) items.push({ role: "cut", label: "Couper" }, { role: "copy", label: "Copier" }, { role: "paste", label: "Coller" }, { role: "selectAll", label: "Tout sélectionner" });
-  else if (params.selectionText) items.push({ role: "copy", label: "Copier" });
+  if (params.linkURL) items.push({ label: L("Open link in browser", "Ouvrir le lien dans le navigateur"), click: () => openExternal(params.linkURL) }, { label: L("Copy link", "Copier le lien"), click: () => require("electron").clipboard.writeText(params.linkURL) }, { type: "separator" });
+  if (params.isEditable) items.push({ role: "cut", label: L("Cut", "Couper") }, { role: "copy", label: L("Copy", "Copier") }, { role: "paste", label: L("Paste", "Coller") }, { role: "selectAll", label: L("Select all", "Tout sélectionner") });
+  else if (params.selectionText) items.push({ role: "copy", label: L("Copy", "Copier") });
   if (items.length) Menu.buildFromTemplate(items).popup({ window: win });
 }
 
@@ -122,18 +124,18 @@ async function openServer(server) {
   // Noyau Connect: the window only loads once the end-to-end channel is up, or after an explicit choice to go without it.
   const result = await e2e.prepare(server);
   if (result.mode === "blocked") {
-    lastError = `La clé de ${new URL(server).host} ne correspond plus à celle retenue : connexion bloquée, Noyau Connect pourrait lire le trafic. Compare l'empreinte dans Administration › Noyau Connect sur la machine, puis retire ce serveur de la liste pour faire confiance à la nouvelle clé.`;
+    lastError = L(`The key of ${new URL(server).host} no longer matches the saved one: connection blocked, Noyau Connect could read the traffic. Compare the fingerprint in Administration › Noyau Connect on the machine, then remove this server from the list to trust the new key.`, `La clé de ${new URL(server).host} ne correspond plus à celle retenue : connexion bloquée, Noyau Connect pourrait lire le trafic. Compare l'empreinte dans Administration › Noyau Connect sur la machine, puis retire ce serveur de la liste pour faire confiance à la nouvelle clé.`);
     showConnect();
     return;
   }
   if (result.mode === "unavailable") {
     const { response } = await dialog.showMessageBox(mainWindow, {
-      type: "warning", buttons: ["Annuler", "Continuer sans chiffrement de bout en bout"], defaultId: 0, cancelId: 0,
-      title: "Chiffrement de bout en bout indisponible",
-      message: `${new URL(server).host} ne propose pas le chiffrement de bout en bout de Noyau Connect.`,
-      detail: "Cette instance est sans doute trop ancienne : mets Noyau à jour sur la machine. Sans ce chiffrement, Noyau Connect peut techniquement lire le trafic. Ce choix est retenu pour ce serveur jusqu'à ce que le chiffrement fonctionne de nouveau.",
+      type: "warning", buttons: [L("Cancel", "Annuler"), L("Continue without end-to-end encryption", "Continuer sans chiffrement de bout en bout")], defaultId: 0, cancelId: 0,
+      title: L("End-to-end encryption unavailable", "Chiffrement de bout en bout indisponible"),
+      message: L(`${new URL(server).host} does not offer Noyau Connect end-to-end encryption.`, `${new URL(server).host} ne propose pas le chiffrement de bout en bout de Noyau Connect.`),
+      detail: L("This instance is probably too old: update Noyau on the machine. Without this encryption, Noyau Connect could technically read the traffic. This choice is kept for this server until encryption works again.", "Cette instance est sans doute trop ancienne : mets Noyau à jour sur la machine. Sans ce chiffrement, Noyau Connect peut techniquement lire le trafic. Ce choix est retenu pour ce serveur jusqu'à ce que le chiffrement fonctionne de nouveau."),
     });
-    if (response !== 1) { lastError = "Connexion annulée : chiffrement de bout en bout indisponible pour ce serveur Noyau Connect."; showConnect(); return; }
+    if (response !== 1) { lastError = L("Connection cancelled: end-to-end encryption unavailable for this Noyau Connect server.", "Connexion annulée : chiffrement de bout en bout indisponible pour ce serveur Noyau Connect."); showConnect(); return; }
     e2e.allowPlain(server);
   }
   mainWindow.loadURL(server);
@@ -152,7 +154,7 @@ function trustCertificates() {
     if (decision === "accept") { event.preventDefault(); callback(true); return; }
     if (decision === "mismatch") {
       callback(false);
-      lastError = `Le certificat de ${new URL(url).host} a changé depuis ta dernière connexion. Connexion refusée : vérifie le serveur, puis retire-le de la liste pour l'accepter à nouveau.`;
+      lastError = L(`The certificate of ${new URL(url).host} changed since your last connection. Connection refused: check the server, then remove it from the list to accept it again.`, `Le certificat de ${new URL(url).host} a changé depuis ta dernière connexion. Connexion refusée : vérifie le serveur, puis retire-le de la liste pour l'accepter à nouveau.`);
       return;
     }
     if (decision !== "ask") { callback(false); return; }
@@ -160,12 +162,12 @@ function trustCertificates() {
     const host = new URL(url).host;
     const { response } = await dialog.showMessageBox(mainWindow, {
       type: "warning",
-      buttons: ["Faire confiance", "Annuler"],
+      buttons: [L("Trust", "Faire confiance"), L("Cancel", "Annuler")],
       defaultId: 1,
       cancelId: 1,
-      title: "Certificat inconnu",
-      message: `${host} présente un certificat que le système ne reconnaît pas (${error}).`,
-      detail: `Empreinte : ${fingerprint}\n\nC'est normal pour un Noyau auto-hébergé. Compare cette empreinte avec celle de Réglages → Appareils sur le serveur. Elle sera retenue : si elle change, l'app refusera la connexion.`,
+      title: L("Unknown certificate", "Certificat inconnu"),
+      message: L(`${host} presents a certificate the system does not recognize (${error}).`, `${host} présente un certificat que le système ne reconnaît pas (${error}).`),
+      detail: L(`Fingerprint: ${fingerprint}\n\nThis is normal for a self-hosted Noyau. Compare this fingerprint with the one in Settings → Devices on the server. It will be remembered: if it changes, the app will refuse to connect.`, `Empreinte : ${fingerprint}\n\nC'est normal pour un Noyau auto-hébergé. Compare cette empreinte avec celle de Réglages → Appareils sur le serveur. Elle sera retenue : si elle change, l'app refusera la connexion.`),
     });
     if (response === 0) { settings.pins = { ...settings.pins, [host]: fingerprint }; saveSettings(); callback(true); } else callback(false);
   });
@@ -197,9 +199,9 @@ function navigate(detail) {
 async function confirmLinkedServer(server) {
   showWindow();
   const { response } = await dialog.showMessageBox(mainWindow, {
-    type: "warning", buttons: ["Annuler", "Se connecter"], defaultId: 0, cancelId: 0,
-    title: "Changer de serveur", message: "Un lien externe demande à changer de serveur.",
-    detail: `Veux-tu te connecter à ${server} ? Ne confirme que si tu reconnais cette adresse.`,
+    type: "warning", buttons: [L("Cancel", "Annuler"), L("Connect", "Se connecter")], defaultId: 0, cancelId: 0,
+    title: L("Switch server", "Changer de serveur"), message: L("An external link asks to switch server.", "Un lien externe demande à changer de serveur."),
+    detail: L(`Connect to ${server}? Only confirm if you recognize this address.`, `Veux-tu te connecter à ${server} ? Ne confirme que si tu reconnais cette adresse.`),
   });
   if (response === 1) openServer(server);
 }
@@ -226,7 +228,7 @@ function registerIpc() {
     if (!fromServer(event)) return false;
     const value = Math.max(0, Math.min(999, Number(count) || 0));
     app.setBadgeCount(value);
-    tray?.setToolTip(value ? `Noyau · ${value} à traiter` : "Noyau");
+    tray?.setToolTip(value ? L(`Noyau · ${value} to handle`, `Noyau · ${value} à traiter`) : "Noyau");
     return true;
   });
   ipcMain.handle("noyau:change-server", (event) => { if (fromServer(event)) showConnect(); return true; });
@@ -245,7 +247,7 @@ function registerIpc() {
   ipcMain.handle("noyau:connect", async (event, input) => {
     if (!fromConnectPage(event)) return { ok: false };
     const server = lib.normalizeServer(input);
-    if (!server) return { ok: false, error: "Adresse invalide : http(s)://hôte:port." };
+    if (!server) return { ok: false, error: L("Invalid address: http(s)://host:port.", "Adresse invalide : http(s)://hôte:port.") };
     openServer(server);
     return { ok: true, server };
   });
@@ -270,11 +272,11 @@ function registerIpc() {
       if (found) { openServer(found); return { ok: true, server: found }; }
       await new Promise((resolve) => setTimeout(resolve, 1000));
     }
-    return { ok: false, error: `Noyau ne répond pas encore sur le port ${lib.DEFAULT_PORT}. Journal : ${path.join(app.getPath("userData"), "noyau-start.log")}` };
+    return { ok: false, error: L(`Noyau is not answering on port ${lib.DEFAULT_PORT} yet. Log: ${path.join(app.getPath("userData"), "noyau-start.log")}`, `Noyau ne répond pas encore sur le port ${lib.DEFAULT_PORT}. Journal : ${path.join(app.getPath("userData"), "noyau-start.log")}`) };
   });
 }
 
-// --- Menus, barre système, raccourci -----------------------------------------
+// --- Menus, tray, shortcut -----------------------------------------
 
 function buildMenu() {
   const mac = process.platform === "darwin";
@@ -283,45 +285,45 @@ function buildMenu() {
     {
       label: "Noyau",
       submenu: [
-        { label: "Changer de serveur…", accelerator: "CmdOrCtrl+Shift+S", click: showConnect },
-        { label: "Ouvrir dans le navigateur", enabled: Boolean(settings.server), click: () => settings.server && shell.openExternal(settings.server) },
+        { label: L("Switch server…", "Changer de serveur…"), accelerator: "CmdOrCtrl+Shift+S", click: showConnect },
+        { label: L("Open in browser", "Ouvrir dans le navigateur"), enabled: Boolean(settings.server), click: () => settings.server && shell.openExternal(settings.server) },
         { type: "separator" },
-        { label: "Lancer à l'ouverture de session", type: "checkbox", checked: app.getLoginItemSettings().openAtLogin, click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked, openAsHidden: true }) },
-        ...(mac ? [] : [{ label: "Fermer dans la barre système", type: "checkbox", checked: settings.closeToTray, click: (item) => { settings.closeToTray = item.checked; saveSettings(); } }]),
-        { label: "Raccourci global (Ctrl/Cmd+Alt+N)", type: "checkbox", checked: settings.shortcut, click: (item) => { settings.shortcut = item.checked; saveSettings(); registerShortcut(); } },
-        ...(mac ? [] : [{ type: "separator" }, { label: "Quitter", accelerator: "Ctrl+Q", click: quit }]),
+        { label: L("Launch at login", "Lancer à l'ouverture de session"), type: "checkbox", checked: app.getLoginItemSettings().openAtLogin, click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked, openAsHidden: true }) },
+        ...(mac ? [] : [{ label: L("Close to system tray", "Fermer dans la barre système"), type: "checkbox", checked: settings.closeToTray, click: (item) => { settings.closeToTray = item.checked; saveSettings(); } }]),
+        { label: L("Global shortcut (Ctrl/Cmd+Alt+N)", "Raccourci global (Ctrl/Cmd+Alt+N)"), type: "checkbox", checked: settings.shortcut, click: (item) => { settings.shortcut = item.checked; saveSettings(); registerShortcut(); } },
+        ...(mac ? [] : [{ type: "separator" }, { label: L("Quit", "Quitter"), accelerator: "Ctrl+Q", click: quit }]),
       ],
     },
-    { role: "editMenu", label: "Édition" },
+    { role: "editMenu", label: L("Edit", "Édition") },
     {
-      label: "Affichage",
+      label: L("View", "Affichage"),
       submenu: [
-        { role: "reload", label: "Recharger" },
-        { role: "forceReload", label: "Forcer le rechargement" },
-        { role: "toggleDevTools", label: "Outils de développement" },
+        { role: "reload", label: L("Reload", "Recharger") },
+        { role: "forceReload", label: L("Force reload", "Forcer le rechargement") },
+        { role: "toggleDevTools", label: L("Developer tools", "Outils de développement") },
         { type: "separator" },
-        { role: "resetZoom", label: "Taille réelle" },
-        { role: "zoomIn", label: "Zoom avant" },
-        { role: "zoomOut", label: "Zoom arrière" },
+        { role: "resetZoom", label: L("Actual size", "Taille réelle") },
+        { role: "zoomIn", label: L("Zoom in", "Zoom avant") },
+        { role: "zoomOut", label: L("Zoom out", "Zoom arrière") },
         { type: "separator" },
-        { role: "togglefullscreen", label: "Plein écran" },
+        { role: "togglefullscreen", label: L("Full screen", "Plein écran") },
       ],
     },
-    { role: "windowMenu", label: "Fenêtre" },
+    { role: "windowMenu", label: L("Window", "Fenêtre") },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
 function buildTray() {
-  if (process.platform === "darwin") return; // le Dock joue ce rôle
+  if (process.platform === "darwin") return; // the Dock plays this role
   const image = nativeImage.createFromPath(path.join(__dirname, "build", "tray.png"));
   tray = new Tray(image.isEmpty() ? nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }) : image);
   tray.setToolTip("Noyau");
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: "Ouvrir Noyau", click: showWindow },
-    { label: "Changer de serveur…", click: () => { showWindow(); showConnect(); } },
+    { label: L("Open Noyau", "Ouvrir Noyau"), click: showWindow },
+    { label: L("Switch server…", "Changer de serveur…"), click: () => { showWindow(); showConnect(); } },
     { type: "separator" },
-    { label: "Quitter", click: quit },
+    { label: L("Quit", "Quitter"), click: quit },
   ]));
   tray.on("click", () => (mainWindow?.isVisible() && mainWindow.isFocused() ? mainWindow.hide() : showWindow()));
 }
@@ -342,7 +344,7 @@ function debounce(fn, delay) {
   return () => { clearTimeout(timer); timer = setTimeout(fn, delay); };
 }
 
-// --- Démarrage -------------------------------------------------------------
+// --- Startup -------------------------------------------------------------
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -370,7 +372,7 @@ if (!app.requestSingleInstanceLock()) {
       onState: (state) => {
         if (state.status !== "error" || !["key-mismatch", "bad-signature"].includes(state.code) || !settings.server || !lib.sameOrigin(settings.server, state.origin)) return;
         e2e.deactivate();
-        lastError = `La clé de ${new URL(state.origin).host} a changé pendant la session : connexion coupée. Compare l'empreinte dans Administration › Noyau Connect sur la machine.`;
+        lastError = L(`The key of ${new URL(state.origin).host} changed during the session: connection closed. Compare the fingerprint in Administration › Noyau Connect on the machine.`, `La clé de ${new URL(state.origin).host} a changé pendant la session : connexion coupée. Compare l'empreinte dans Administration › Noyau Connect sur la machine.`);
         showConnect();
       },
     });

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Démarre le Noyau de cette machine quand il ne répond pas : commande `noyau` (macOS, Linux) ou WSL2 (Windows).
+// Starts this machine's Noyau when it does not answer: `noyau` command (macOS, Linux) or WSL2 (Windows).
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -24,17 +24,17 @@ async function localOptions(platform = process.platform) {
   return noyauCommand() ? { kind: "cli", label: "Démarrer Noyau sur cette machine" } : { kind: "install", label: "Installer Noyau" };
 }
 
-/** Lance sans attendre ; le processus survit à l'app (les agents tournent dans tmux, pas dans la fenêtre). */
+/** Starts without waiting; the process outlives the app (agents run in tmux, not in the window). */
 function startLocal({ port, logFile, platform = process.platform }) {
   const out = fs.openSync(logFile, "a");
   let child;
   if (platform === "win32") {
-    // Le service systemd de WSL lance Noyau ; ce processus garde la distribution éveillée (comme la tâche planifiée d'install.ps1).
+    // WSL's systemd service runs Noyau; this process keeps the distribution awake (like install.ps1's scheduled task).
     child = spawn("wsl.exe", ["--exec", "sleep", "infinity"], { detached: true, windowsHide: true, stdio: ["ignore", out, out] });
   } else {
     const command = noyauCommand();
     if (!command) throw new Error("Commande noyau introuvable : installe Noyau d'abord.");
-    // Shell de connexion : PATH complet (node de Homebrew, nvm…) même lancé depuis le Finder.
+    // Login shell: full PATH (Homebrew node, nvm...) even when launched from Finder.
     const shell = process.env.SHELL || (platform === "darwin" ? "/bin/zsh" : "/bin/bash");
     child = spawn(shell, ["-lc", 'exec "$0" start --port "$1"', command, String(port)], { detached: true, stdio: ["ignore", out, out] });
   }

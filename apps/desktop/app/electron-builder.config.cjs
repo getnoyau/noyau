@@ -18,7 +18,7 @@ module.exports = {
   win: {
     target: [{ target: "nsis", arch: ["x64", "arm64"] }, { target: "portable", arch: ["x64"] }, { target: "zip", arch: ["x64", "arm64"] }],
     icon: "build/icon.ico",
-    // Hors Windows, rcedit demanderait wine : l'icône et les infos de version sont posées par afterPack (resedit, pur JS).
+    // Outside Windows, rcedit would need wine: afterPack sets the icon and version info (resedit, pure JS).
     signAndEditExecutable: onWindows,
   },
   portable: { artifactName: "Noyau-${version}-portable.${ext}" },
@@ -29,7 +29,7 @@ module.exports = {
     createDesktopShortcut: true,
     createStartMenuShortcut: true,
     shortcutName: "Noyau",
-    // Un installeur par architecture plutôt qu'un seul de 230 Mo contenant les deux.
+    // One installer per architecture rather than a single 230 MB one holding both.
     buildUniversalInstaller: false,
     artifactName: "Noyau-${version}-setup-${arch}.${ext}",
     installerIcon: "build/icon.ico",
@@ -39,14 +39,14 @@ module.exports = {
     target: [{ target: "dmg", arch: ["arm64", "x64"] }, { target: "zip", arch: ["arm64", "x64"] }],
     icon: "build/icon.png",
     category: "public.app-category.developer-tools",
-    // Signature ad hoc : sans elle, macOS sur Apple Silicon refuse de lancer l'app (« endommagée »).
+    // Ad hoc signature: without it, macOS on Apple Silicon refuses to launch the app ("damaged").
     identity: process.env.CSC_LINK || process.env.CSC_NAME ? undefined : "-",
     hardenedRuntime: Boolean(process.env.CSC_LINK || process.env.CSC_NAME),
     // Hardened runtime: V8 needs JIT, and dictation needs the microphone.
     entitlements: "build/entitlements.mac.plist",
     entitlementsInherit: "build/entitlements.mac.plist",
     gatekeeperAssess: false,
-    extendInfo: { NSMicrophoneUsageDescription: "Dictée vocale dans Noyau." },
+    extendInfo: { NSMicrophoneUsageDescription: "Voice dictation in Noyau." },
   },
   dmg: { artifactName: "Noyau-${version}-mac-${arch}.${ext}" },
   linux: { target: ["AppImage", "deb", "tar.gz"].map((target) => ({ target, arch: linuxArch })), icon: "build/icons", category: "Development", maintainer: "Noyau <contact@getnoyau.com>", synopsis: "Workspace for AI coding agents" },

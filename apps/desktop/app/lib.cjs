@@ -27,7 +27,7 @@ function isConnectPage(url, page) {
   return typeof url === "string" && url === pathToFileURL(page).href;
 }
 
-/** Même serveur : même origine. Tout le reste s'ouvre dans le navigateur du système. */
+/** Same server means same origin. Everything else opens in the system browser. */
 function sameOrigin(server, target) {
   try { return new URL(target).origin === new URL(server).origin; } catch { return false; }
 }
@@ -46,7 +46,7 @@ function certificateDecision({ url, fingerprint, pins = {} }) {
 
 /** noyau://session/<id>, noyau://view/<vue>, noyau://open?url=… */
 function parseDeepLink(link) {
-  // Lu sur le texte brut : URL() résoudrait « .. » avant la vérification.
+  // Checked on the raw text: URL() would resolve ".." before the check.
   const match = /^noyau:\/\/([^?#]*)(\?[^#]*)?/i.exec(String(link || ""));
   if (!match) return null;
   const parts = match[1].split("/").filter(Boolean);
@@ -61,7 +61,7 @@ function candidates(port = DEFAULT_PORT) {
   return [`https://localhost:${port}`, `http://localhost:${port}`];
 }
 
-/** Répond comme un serveur Noyau ? (route publique de la page de connexion) */
+/** Does it answer like a Noyau server? (public route of the sign-in page) */
 function probe(origin, { timeout = 2500 } = {}) {
   return new Promise((resolve) => {
     let url;

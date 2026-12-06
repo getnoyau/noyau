@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Page de connexion locale : trouve le serveur, le démarre ou en prend un autre.
+// Local connect page: finds the server, starts it or picks another one.
 const EN = {
   title: "Connect to Noyau",
   lead: "The app opens your Noyau server: this machine's, WSL2's or another computer's.",
@@ -27,7 +27,8 @@ const EN = {
   "Installer Noyau": "Install Noyau",
 };
 const FR = { forget: "Oublier", copied: "Copié !", installGuide: "Guide d'installation", localHintReady: "Démarre le serveur sur cette machine ; une fois ouvert, scanne son QR code depuis l'app mobile pour relier ton téléphone.", searching: "Recherche…", notFound: "Aucun Noyau ne répond sur cette machine.", starting: "Démarrage de Noyau… (jusqu'à une minute)", retrying: "Serveur injoignable, nouvel essai dans {0} s…" };
-const english = /^en\b/i.test(navigator.language || "");
+// English everywhere except French systems (same rule as main.cjs).
+const english = !/^fr\b/i.test(navigator.language || "");
 const t = (key, ...args) => String((english ? EN[key] : FR[key]) ?? key).replace(/\{(\d)\}/g, (_, index) => args[index]);
 const $ = (id) => document.getElementById(id);
 const api = window.noyauConnect;
@@ -68,7 +69,7 @@ function renderRecent(recent) {
 }
 
 let retryTimer = null;
-// Serveur enregistré mais injoignable (veille, redémarrage) : nouvel essai régulier, sans clic.
+// Saved server unreachable (sleep, restart): retry regularly, without a click.
 function scheduleRetry(server, seconds = 10) {
   clearInterval(retryTimer);
   let left = seconds;
