@@ -181,7 +181,8 @@ require_brew() {
   load_brew && return 0
   if [ "$DRY_RUN" = 1 ]; then warn "Homebrew missing (https://brew.sh): it would be offered to install $*."; return 0; fi
   # A plain Mac has no Homebrew: offer its official installer (it asks for the session password) instead of stopping.
-  if [ -r /dev/tty ] && [ -w /dev/tty ]; then
+  # /dev/tty may exist without a terminal behind it (ssh without -t, CI): opening it is the real test.
+  if (exec </dev/tty >/dev/tty) 2>/dev/null; then
     local answer
     printf 'Homebrew (https://brew.sh) is needed to install %s. Install it now? Your login password will be asked. [Y/n] ' "$*" > /dev/tty
     read -r answer < /dev/tty || answer=n

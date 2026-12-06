@@ -41,7 +41,7 @@ test("macOS without Homebrew installs when git, tmux and Node are already there"
   const run = install(mac, ["--dry-run"]);
   assert.equal(run.status, 0, run.stderr);
   assert.doesNotMatch(run.stderr, /Homebrew/);
-  assert.match(run.stdout, /git, tmux, curl, openssl et ssh-keygen présents/);
+  assert.match(run.stdout, /git, tmux, curl, openssl and ssh-keygen found/);
 });
 
 test("macOS without Homebrew names the missing tool and installs nothing", (t) => {
@@ -49,6 +49,6 @@ test("macOS without Homebrew names the missing tool and installs nothing", (t) =
   t.after(() => fs.rmSync(mac.root, { recursive: true, force: true }));
   const run = install(mac, []);
   assert.equal(run.status, 1);
-  assert.match(run.stderr, /Homebrew est requis pour installer tmux/);
+  assert.match(run.stderr, /Homebrew is required to install tmux/);
   assert.equal(fs.existsSync(path.join(mac.env.HOME, ".noyau")), false);
 });

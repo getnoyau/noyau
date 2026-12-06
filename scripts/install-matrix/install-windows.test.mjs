@@ -29,10 +29,11 @@ test("the logon task uses the token identity, not USERDOMAIN (WORKGROUP over SSH
   assert.doesNotMatch(text, /\$env:USERDOMAIN/);
 });
 
-test("matrix isolates host ports and the Compose image", async () => {
+test("matrix isolates host ports, the Compose container and its local registry", async () => {
   const matrix = await readFile(new URL("./run.sh", import.meta.url), "utf8");
   assert.match(matrix, /127\.0\.0\.1:5346:4242/);
   assert.match(matrix, /NOYAU_PORT=5341 NOYAU_HTTPS_PORT=5342/);
-  assert.match(matrix, /image: noyau-matrix-compose:%s/);
+  assert.match(matrix, /container_name: noyau-matrix-%s/);
+  assert.match(matrix, /--name "noyau-matrix-registry-\$ID"/);
   assert.doesNotMatch(matrix, /127\.0\.0\.1::4242|127\.0\.0\.1:14242/);
 });

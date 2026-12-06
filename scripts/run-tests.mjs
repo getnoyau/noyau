@@ -7,9 +7,10 @@ import os from "node:os";
 import path from "node:path";
 import { memoryBoundCommand } from "./memory-bound.mjs";
 
-// Node's default test patterns, minus packages/plugin-kit/: those are the sources of separate repositories, tested with their own dependencies by test/plugin-kit.test.js.
+// Node's default test patterns, minus packages/plugin-kit/ (separate repositories, tested by test/plugin-kit.test.js)
+// and test/journey/ (Playwright specs run against a real install by test/journey/run.sh).
 const PATTERNS = ["**/*.test.{cjs,mjs,js}", "**/*-test.{cjs,mjs,js}", "**/*_test.{cjs,mjs,js}", "**/test-*.{cjs,mjs,js}", "**/test.{cjs,mjs,js}", "**/test/**/*.{cjs,mjs,js}"];
-const files = () => [...new Set(PATTERNS.flatMap((pattern) => fs.globSync(pattern, { exclude: (file) => /(^|\/)(node_modules|plugin-kit)(\/|$)/.test(String(file)) })))].sort();
+const files = () => [...new Set(PATTERNS.flatMap((pattern) => fs.globSync(pattern, { exclude: (file) => /(^|\/)(node_modules|plugin-kit)(\/|$)/.test(String(file)) })))].filter((file) => !file.startsWith(`test${path.sep}journey${path.sep}`)).sort();
 const args = process.argv.slice(2);
 const nodeFlags = args.filter((arg) => arg === "--experimental-test-coverage" || arg.startsWith("--test-coverage-"));
 const testArgs = args.filter((arg) => !nodeFlags.includes(arg));

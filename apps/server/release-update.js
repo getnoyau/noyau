@@ -140,10 +140,10 @@ export async function backupData({ dataDir, version, now = Date.now() }) {
     }
   };
   try { await copy(dataDir, target, 0); } catch (error) { await fs.rm(target, { recursive: true, force: true }); throw error; }
-  const kept = (await fs.readdir(root)).filter((name) => name.startsWith("update-")).sort((a, b) => a.localeCompare(b));
-  // ISO timestamp in the name: same order by version then date; the oldest are removed by date.
-  const byDate = await Promise.all(kept.map(async (name) => [name, (await fs.stat(path.join(root, name))).mtimeMs]));
-  for (const [name] of byDate.sort((a, b) => b[1] - a[1]).slice(BACKUPS_KEPT)) await fs.rm(path.join(root, name), { recursive: true, force: true });
+  // The name ends with its fixed-width ISO timestamp: sort on it, not on mtime (ties within one millisecond).
+  const stamp = (name) => name.slice(-"2026-01-01T00-00-00-000Z".length);
+  const kept = (await fs.readdir(root)).filter((name) => name.startsWith("update-")).sort((a, b) => stamp(b).localeCompare(stamp(a)));
+  for (const name of kept.slice(BACKUPS_KEPT)) await fs.rm(path.join(root, name), { recursive: true, force: true });
   return { dir: target, bytes: total, skipped };
 }
 
