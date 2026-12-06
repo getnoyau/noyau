@@ -89,7 +89,8 @@ async function installerLink(link, appDir) {
   const target = await fs.readlink(link).catch(() => null);
   if (target) return inside(target);
   const text = await fs.readFile(link, "utf8").catch(() => "");
-  if (!text.includes("# noyau: lanceur de l'installeur")) return false;
+  // French marker: launchers written by installers before 0.305.
+  if (!text.includes("# noyau: installer launcher") && !text.includes("# noyau: lanceur de l'installeur")) return false;
   return cliEntries(appDir).some((entry) => text.includes(`"${entry}"`));
 }
 
@@ -107,7 +108,7 @@ export async function uninstall({ appDir, implementation, home = os.homedir(), e
   }
   if (isInside(path.resolve(appDir), prefix)) {
     for (const { pid } of await strayServers(appDir, processes)) {
-      try { kill(pid, "SIGTERM"); done.push(`serveur (processus ${pid})`); } catch { /* already stopped */ }
+      try { kill(pid, "SIGTERM"); done.push(`server (process ${pid})`); } catch { /* already stopped */ }
     }
   }
   const link = path.join(home, ".local", "bin", "noyau");

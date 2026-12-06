@@ -135,6 +135,20 @@ test("uninstall: removes the installer's sh launcher, never a foreign script", a
   assert.equal(await fs.access(launcher).then(() => true, () => false), true);
 });
 
+test("uninstall: recognizes the launcher marker written by the current install.sh", async () => {
+  const home = await tmp();
+  const app = path.join(defaultPrefix(home, {}), "app");
+  await fs.mkdir(path.join(app, "bin"), { recursive: true });
+  await fs.mkdir(path.join(home, ".local", "bin"), { recursive: true });
+  const installer = await fs.readFile(new URL("../scripts/install.sh", import.meta.url), "utf8");
+  const marker = installer.match(/^# noyau: .*launcher.*$/m)?.[0];
+  assert.ok(marker, "install.sh writes a launcher marker");
+  const launcher = path.join(home, ".local", "bin", "noyau");
+  await fs.writeFile(launcher, `#!/bin/sh\n${marker}\nexec node "${app}/bin/noyau.mjs" "$@"\n`);
+  const result = await uninstall({ appDir: app, implementation: linux(), home, env: {}, log: () => {} });
+  assert.ok(result.removed.includes(launcher));
+});
+
 test("uninstall: stops the server started without a service from the app, and only that one", async () => {
   const home = await tmp();
   const app = path.join(defaultPrefix(home, {}), "app");
@@ -148,7 +162,7 @@ test("uninstall: stops the server started without a service from the app, and on
   const killed = [];
   const result = await uninstall({ appDir: app, implementation: linux(), home, env: {}, log: () => {}, processes, kill: (pid, signal) => killed.push([pid, signal]) });
   assert.deepEqual(killed, [[4100, "SIGTERM"]]);
-  assert.ok(result.removed.includes("serveur (processus 4100)"));
+  assert.ok(result.removed.includes("server (process 4100)"));
   const outside = [];
   await uninstall({ appDir: path.join(home, "dev", "noyau"), implementation: linux(), home, env: {}, log: () => {}, processes, kill: (pid) => outside.push(pid) });
   assert.deepEqual(outside, []);
