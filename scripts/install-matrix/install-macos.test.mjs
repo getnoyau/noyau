@@ -27,7 +27,7 @@ function fakeMac({ tmux }) {
     fs.rmSync(path.join(bin, name), { force: true });
     fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
   }
-  return { root, env: { PATH: bin, HOME: path.join(root, "home"), USER: "alice", NVM_DIR: path.join(root, "nvm") } };
+  return { root, env: { PATH: bin, HOME: path.join(root, "home"), USER: "alice", NVM_DIR: path.join(root, "nvm"), NOYAU_BREW_PREFIXES: path.join(root, "no-homebrew") } };
 }
 
 function install(mac, args) {

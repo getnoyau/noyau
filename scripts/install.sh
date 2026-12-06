@@ -172,7 +172,8 @@ packages_for() {
 # Homebrew only when something must be installed: git, tmux and Node may come from MacPorts, Nix or official builds.
 load_brew() {
   local prefix
-  for prefix in /opt/homebrew /usr/local; do [ -x "$prefix/bin/brew" ] && eval "$("$prefix/bin/brew" shellenv)" && return 0; done
+  # NOYAU_BREW_PREFIXES: tests point it away from a real Homebrew on the runner.
+  for prefix in ${NOYAU_BREW_PREFIXES:-/opt/homebrew /usr/local}; do [ -x "$prefix/bin/brew" ] && eval "$("$prefix/bin/brew" shellenv)" && return 0; done
   return 1
 }
 require_brew() {
