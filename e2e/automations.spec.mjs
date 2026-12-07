@@ -22,7 +22,7 @@ test("create a signed webhook automation: filters, live preview, secret shown on
   await page.getByRole("textbox", { name: "Chemin" }).fill("body.action");
   await page.getByRole("textbox", { name: "Valeur" }).fill("opened");
   await expect(page.locator(".nyt-checks .ok")).toContainText("body.action");
-  await expect(page.locator(".nyt-rendered")).toContainText("Corrige la connexion");
+  await expect(page.locator(".nyt-rendered")).toContainText("Fix sign-in");
   await page.getByRole("combobox", { name: "Projet" }).selectOption("p1");
   await page.getByRole("button", { name: "Créer l'automatisation" }).click();
 

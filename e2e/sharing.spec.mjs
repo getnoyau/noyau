@@ -116,7 +116,10 @@ test("create a share from the personal page", async ({ page }) => {
   await page.goto("/e2e/sharing.html");
   await page.getByRole("tab", { name: /Par moi/ }).click();
   await page.getByRole("button", { name: "Partager un élément" }).click();
-  await page.getByRole("button", { name: "Listes Todo · Idées" }).click();
+  // Each choice shows its icon, its name, then its kind.
+  const choice = page.locator(".nysw-picker").getByRole("button").filter({ has: page.locator(".nysw-picker-label", { hasText: /^Idées$/ }) });
+  await expect(choice.locator(".nysw-picker-kind")).toHaveText("Listes Todo");
+  await choice.click();
   const dialog = page.getByRole("dialog", { name: "Partager « Idées »" });
   await dialog.getByRole("radio", { name: /Personnes précises/ }).click();
   await dialog.getByRole("checkbox", { name: "Sam" }).check();
