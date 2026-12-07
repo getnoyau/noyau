@@ -11,8 +11,9 @@
 .nyq-ring { --ring: var(--ny-accent); position: relative; display: inline-grid; flex: none; place-items: center; }
 .nyq-ring.is-warning { --ring: var(--ny-state-waiting); }
 .nyq-ring.is-critical { --ring: var(--ny-state-error); }
-.nyq-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); }
-.nyq-ring circle { fill: none; }
+/* Only the dial turns: the engine logo inside the ring is an SVG too. */
+.nyq-ring-dial { position: absolute; inset: 0; transform: rotate(-90deg); }
+.nyq-ring-dial circle { fill: none; }
 .nyq-ring-track { stroke: color-mix(in srgb, var(--ny-text) 14%, transparent); }
 .nyq-ring-arc { stroke: var(--ring); stroke-linecap: round; transition: stroke-dasharray 300ms var(--ny-ease); }
 .nyq-ring.is-critical .nyq-ring-track { stroke: color-mix(in srgb, var(--ny-state-error) 22%, transparent); }

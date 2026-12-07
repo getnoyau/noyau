@@ -19,6 +19,8 @@ for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], 
     // Demo readings: Claude 64 %, Codex 58 % (its 7-day window), Antigravity 90 %.
     await expect(button.locator(".nyq-percent")).toHaveText("58%");
     await expect(button.locator(".nyq-ring")).toHaveCount(phone ? 1 : 3);
+    // Only the dial turns a quarter: the engine logo inside stays upright.
+    expect(await button.locator(".nyq-ring :not(.nyq-ring-dial, .nyq-ring-dial *)").evaluateAll((nodes) => nodes.filter((node) => getComputedStyle(node).transform !== "none").length)).toBe(0);
     expect(await auditUi(page, { scope: phone ? ".ny-home-top" : ".ny-topbar" })).toEqual([]);
     if (phone) await page.locator(".ny-home-top").screenshot({ path: `${SHOTS}-${width}-${theme}-row.png` });
     await button.click();

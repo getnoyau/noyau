@@ -54,7 +54,7 @@ function Ring({ percent, provider, size = 22, stroke = 2.5 }) {
   const tone = percent === null ? "unknown" : quotaTone(percent);
   return (
     <span className={`nyq-ring is-${tone}`} style={{ width: size, height: size }} aria-hidden="true">
-      <svg viewBox={`0 0 ${size} ${size}`} width={size} height={size}>
+      <svg className="nyq-ring-dial" viewBox={`0 0 ${size} ${size}`} width={size} height={size}>
         <circle className="nyq-ring-track" cx={size / 2} cy={size / 2} r={radius} strokeWidth={stroke}/>
         {percent !== null && <circle className="nyq-ring-arc" cx={size / 2} cy={size / 2} r={radius} strokeWidth={stroke} pathLength="100" strokeDasharray={`${Math.max(percent, 0.5)} 100`}/>}
       </svg>
