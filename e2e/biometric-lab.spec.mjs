@@ -110,6 +110,8 @@ for (const theme of ["dark", "light"]) for (const width of [1280, 390]) test(`ui
   }
   if (width === 390) {
     await page.goto(lab({ error: "CANCELLED", theme }));
+    // The lock glow is wider than a phone: the overlay must never scroll sideways.
+    expect(await page.evaluate(() => [document.scrollingElement, ...document.querySelectorAll(".biometric-overlay, .nyauth-stage")].filter((el) => el.scrollWidth > el.clientWidth || getComputedStyle(el).overflowX === "auto").length)).toBe(0);
     await page.getByRole("button", { name: "Désactiver sur ce téléphone" }).click();
     expect(await auditUi(page, { scope: ".biometric-unlock", touchMin: 40 })).toEqual([]);
     if (process.env.BIOMETRIC_SHOTS) await page.screenshot({ path: `${process.env.BIOMETRIC_SHOTS}/apres-confirmation-${theme}-${width}.png`, fullPage: true });

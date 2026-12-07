@@ -60,7 +60,7 @@
 .nyauth .biometric-unlock .biometric-link { min-height: 32px; margin: 0; padding: 0 var(--ny-space-2); border: 0; border-radius: var(--ny-radius-sm); background: none; color: var(--ny-text-muted); font: inherit; font-size: var(--ny-text-xs); cursor: pointer; }
 .nyauth .biometric-unlock .biometric-link:not(:disabled):hover { color: var(--ny-state-error); background: var(--ny-error-surface); }
 /* Opaque layer over the app, which stays mounted and laid out beneath it (see BiometricBoundary). */
-.login-shell.nyauth.biometric-overlay { position: fixed; inset: 0; z-index: 2147483000; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.login-shell.nyauth.biometric-overlay { position: fixed; inset: 0; z-index: 2147483000; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .biometric-cover { display: grid; place-items: center; }
 .biometric-cover .mark { width: 40px; height: 40px; }
 @media (max-width: 759px) {
@@ -68,7 +68,7 @@
   .biometric-lock .nyauth-stage { grid-template-rows: auto 1fr; row-gap: 0; }
   .biometric-lock .nyauth-stage > .nyauth-brand { grid-row: 1; align-self: start; opacity: .75; }
   .biometric-lock .nyauth-stage > .nyauth-card.biometric-unlock { grid-row: 2; grid-template-rows: 1fr auto; overflow: visible; padding: 0; border: 0; background: none; box-shadow: none; }
-  .nyauth .biometric-unlock::before { top: 8%; width: 420px; height: 420px; }
+  .nyauth .biometric-unlock::before { top: 8%; width: min(420px, 100%); aspect-ratio: 1; height: auto; }
   .biometric-hero { align-self: center; padding-bottom: var(--ny-space-6); }
   .biometric-dock { align-self: end; }
   .biometric-orbit { width: 156px; height: 156px; }
