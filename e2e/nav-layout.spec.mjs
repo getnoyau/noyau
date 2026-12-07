@@ -62,7 +62,8 @@ for (const item of CASES) {
     await expect.poll(labels).toEqual(expected);
     await page.reload();
     await nav.locator("button").first().waitFor();
-    expect(await labels()).toEqual(expected);
+    // "Partages" only appears once the demo profiles and shares have loaded (ead0416b).
+    await expect.poll(labels).toEqual(expected);
 
     // Reset restores the original order.
     await toggle.click();
