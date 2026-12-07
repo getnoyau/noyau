@@ -19,8 +19,9 @@ import { buildLlmsFullTxt, buildLlmsTxt, buildPageSchema, buildRobotsTxt, parseM
 import { SEO_COPY } from "../apps/site/seo-pages.mjs";
 import { PLUGINS_COPY } from "../apps/site/plugins-page.mjs";
 import { CONTACT_COPY } from "../apps/site/contact-page.mjs";
-import { MOTION_REEL_COPY } from "../apps/site/motion-reel.mjs";
-import { AUDIENCES_COPY, ENTERPRISE_STACK } from "../apps/site/audiences.mjs";
+import { SCENES_COPY } from "../apps/site/scenes-copy.mjs";
+import { HOME_COPY, HOME_JOBS } from "../apps/site/home-copy.mjs";
+import { phoneScene, scene } from "../apps/site/scenes.mjs";
 import { ogJob, renderOgImages } from "./og-images.mjs";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -64,7 +65,7 @@ const file = (from, name = path.basename(from)) => asset(name, fs.readFileSync(p
 
 const fonts = { inter: file("apps/web/public/fonts/inter-latin-wght-normal.woff2", "inter.woff2"), interExt: file("apps/web/public/fonts/inter-latin-ext-wght-normal.woff2", "inter-ext.woff2"), mono: file("apps/web/public/fonts/jetbrains-mono-latin-wght-normal.woff2", "mono.woff2") };
 const icon = file("apps/web/public/icon.svg", "icon.svg");
-const css = asset("site.css", fs.readFileSync(path.join(root, "apps/site/site.css"), "utf8").replace("/assets/inter.woff2", fonts.inter).replace("/assets/inter-ext.woff2", fonts.interExt).replace("/assets/mono.woff2", fonts.mono));
+const css = asset("site.css", ["site.css", "scenes.css"].map((name) => fs.readFileSync(path.join(root, "apps/site", name), "utf8")).join("\n").replace("/assets/inter.woff2", fonts.inter).replace("/assets/inter-ext.woff2", fonts.interExt).replace("/assets/mono.woff2", fonts.mono));
 const js = file("apps/site/site.js");
 const media = {};
 const size = {};
@@ -121,7 +122,12 @@ const url = (key, lang) => ROUTES[key][lang] || ROUTES[key].en;
 // The demo app speaks EN, FR, ES and DE: the other site languages open it in English.
 const demoLang = (lang) => (["en", "fr", "es", "de"].includes(lang) ? lang : "en");
 const fallback = (key, lang) => !ROUTES[key][lang];
+const line = (d) => `<svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const ICON = {
+  server: line('<rect x="3.5" y="4" width="17" height="7" rx="2"/><rect x="3.5" y="13" width="17" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>'),
+  code: line('<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>'),
+  seal: line('<path d="M12 3l7 3v5.5c0 4.3-2.9 8-7 9.5-4.1-1.5-7-5.2-7-9.5V6z"/><path d="m9 12 2 2 4-4"/>'),
+  gift: line('<rect x="4" y="9" width="16" height="11" rx="2"/><path d="M12 9v11M4 13h16M12 9c-1.5-3-5-3.5-5-1.2C7 9 9.5 9 12 9zm0 0c1.5-3 5-3.5 5-1.2C17 9 14.5 9 12 9z"/>'),
   github: '<svg aria-hidden="true" viewBox="0 0 16 16" width="20" height="20"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8a8 8 0 0 0 5.47 7.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.23.83 1.23.83.71 1.22 1.87.87 2.33.66.07-.52.28-.87.5-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>',
   theme: '<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path class="moon" d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g></svg>',
   check: '<svg aria-hidden="true" viewBox="0 0 20 20" width="18" height="18"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m5 10 3.5 3.5L15 7"/></svg>',
@@ -235,74 +241,45 @@ ${h.motto ? `<p class="motto">${esc(h.motto)}</p>
 ${actions ? `<div class="actions">${actions}</div>` : ""}`;
 // Orbit of the logo, drawn large behind the homepage hero (decor).
 const ORBIT = '<svg class="orbit" aria-hidden="true" focusable="false" viewBox="0 0 512 512"><g fill="none" stroke="currentColor" transform="rotate(-35 256 256)"><circle cx="256" cy="256" r="148" stroke-width="1.2" stroke-dasharray="2 6"/><path d="M256 108a148 148 0 0 1 128 222" stroke-width="2.4"/><path d="M256 404a148 148 0 0 1-128-222" stroke-width="2.4"/><circle cx="256" cy="256" r="222" stroke-width="1" opacity=".45"/></g></svg>';
-// Engine tiles around the title and the last call (decor, hidden from screen readers).
-const TILE_KEYS = ["claude", "codex", "gemini", "antigravity", "opencode", "cursor"];
-const tiles = (cls) => `<div class="tiles ${cls}" aria-hidden="true">${TILE_KEYS.map((key, i) => `<span class="tile t${i} eng-${key}">${engineBrandSvg(key, { size: 30 })}</span>`).join("")}</div>`;
-// Animated illustrations of the five strengths: real interface elements drawn, not screenshots.
-const ENG_DOT = ["claude", "codex", "gemini"];
-function artFor(key, a) {
-  if (key === "agents") return `<div class="art art-agents"><div class="aw-head"><span class="aw-moon"></span><b>${esc(a.agents.clock)}</b></div>${a.agents.items.map((item, i) => `<div class="aw-row" style="--i:${i}"><span class="dot eng-${ENG_DOT[i]}"></span><span class="aw-name">${esc(item)}</span><span class="aw-state">${esc(a.agents.status)}</span><span class="aw-bar"><i></i></span></div>`).join("")}<div class="aw-msg"><span class="dot eng-codex"></span>${esc(a.agents.msg)}</div></div>`;
-  if (key === "notes") return `<div class="art art-notes"><div class="an-card"><p class="an-title">${esc(a.notes.title)}</p><p class="an-tags">${a.notes.tags.map((t) => `<span>${esc(t)}</span>`).join("")}</p><span class="an-line"></span><span class="an-line short"></span></div><ul class="an-tasks">${a.notes.tasks.map((t, i) => `<li style="--i:${i}"><span class="an-box">${ICON.check}</span><span>${esc(t)}</span>${i < 2 ? `<em>${esc(a.notes.proof)}</em>` : ""}</li>`).join("")}</ul></div>`;
-  if (key === "phone") return `<div class="art art-phone"><div class="ap-phone"><span class="ap-notch"></span><span class="ap-time">09:41</span><div class="ap-notif"><p><span class="ap-logo"></span><b>Noyau</b><small>${esc(a.phone.when)}</small></p><strong>${esc(a.phone.title)}</strong><span>${esc(a.phone.text)}</span><p class="ap-actions"><i>${esc(a.phone.see)}</i><i class="yes">${esc(a.phone.yes)}</i></p></div></div></div>`;
-  if (key === "team") return `<div class="art art-team"><div class="at-server"><span class="at-led"></span><span class="at-led"></span><b>Noyau</b></div>${a.team.members.map((m, i) => `<div class="at-member m${i}"><span class="at-avatar">${esc(m[0])}</span><span>${esc(m)}</span><small>${esc(a.team.sandbox)}</small></div>`).join("")}<div class="at-log"><b>${esc(a.team.audit)}</b><span></span><span></span><span></span></div></div>`;
-  return `<div class="art art-quota"><div class="aq-acc a"><span>${esc(a.quota.a)}</span></div><div class="aq-arrow"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg></div><div class="aq-acc b"><span>${esc(a.quota.b)}</span></div><p class="aq-note"><span class="dot"></span>${esc(a.quota.note)}</p></div>`;
-}
 const cta = (block, actions, extra = "") => `<section class="cta${extra ? " cta-big" : ""}"><div class="wrap">${extra}
 <h2>${esc(block.title)}</h2>
 <p class="lead">${esc(block.lead)}</p>
 <div class="actions">${actions}</div>
 </div></section>`;
 const poster = (c) => media[`demo-${c.lang}.webp`] || media["demo-en.webp"];
-// Homepage showcase: one short motion clip per tab, filmed on the real demo (scripts/render-showcase.mjs), plus the real phone capture.
-const SHOWCASE_DURATIONS = JSON.parse(fs.readFileSync(path.join(root, "apps/site/showcase.json"), "utf8"));
-// Player bar of the showcase clips: back/forward 5 s, play/pause, seek, speed. Wired in site.js.
-const clipControls = (t) => `<div class="sc-ctl">
-<button type="button" data-act="back" aria-label="${esc(t.back)}"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
-<button type="button" data-act="play" aria-label="${esc(t.pause)}" data-play="${esc(t.play)}" data-pause="${esc(t.pause)}"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path class="i-play" fill="currentColor" d="M8 5v14l11-7z"/><path class="i-pause" fill="currentColor" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
-<button type="button" data-act="fwd" aria-label="${esc(t.fwd)}"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button>
-<input type="range" min="0" max="1000" value="0" step="1" aria-label="${esc(t.seek)}">
-<span class="sc-time">0:00</span>
-<button type="button" data-act="rate" class="sc-rate" aria-label="${esc(t.rate)}">1×</button>
-<button type="button" data-act="full" aria-pressed="false" aria-label="${esc(t.full)}" data-full="${esc(t.full)}" data-exit="${esc(t.exit)}"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path class="i-enter" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path class="i-exit" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
-</div>`;
 const ICON_APPLE = '<svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z"/></svg>';
 const ICON_ANDROID = '<svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85a.637.637 0 0 0-.83.22l-1.88 3.24a11.463 11.463 0 0 0-8.94 0L5.65 5.67a.643.643 0 0 0-.87-.2c-.28.18-.37.54-.22.83L6.4 9.48A10.78 10.78 0 0 0 1 18h22a10.78 10.78 0 0 0-5.4-8.52zM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z"/></svg>';
-// Homepage scene player: Timon-like wide window with text tabs, a caption per scene and one real motion clip per tab.
+// Homepage scene player: the interface drawn live in HTML (apps/site/scenes.mjs), one scene per tab with its caption.
+const SCENE_SECONDS = 9;
 function heroShow(c) {
-  const h = c.home;
-  const name = (key) => (media[`hero-${key}-${c.lang}.webp`] ? `hero-${key}-${c.lang}.webp` : `hero-${key}-en.webp`);
-  const clip = (key, ext) => media[`sc-${key}-${c.lang}.${ext}`] || media[`sc-${key}-en.${ext}`];
-  const list = h.show.tabs;
-  const caps = h.show.caps || [];
-  const tabIcons = (key) => (key === "phone" ? `<span class="sc-os">${ICON_APPLE}${ICON_ANDROID}</span>` : "");
-  const tabs = list.map(([key, label], i) => `<button type="button" role="tab" id="sc-tab-${key}" aria-controls="sc-pane-${key}" aria-selected="${i ? "false" : "true"}"${i ? ' tabindex="-1"' : ""}${clip(key, "mp4") ? ` style="--sc-d:${SHOWCASE_DURATIONS[key] || 20}s"` : ""}><span>${esc(label)}${tabIcons(key)}</span><i aria-hidden="true"></i></button>`).join("");
-  const img = (file, alt, i) => shot(file, alt, i ? ' loading="lazy"' : ' fetchpriority="high"');
-  // Videos start from site.js only when the frame is visible.
-  const pane = (key, alt, i) => (clip(key, "mp4")
-    ? `<video src="${clip(key, "mp4")}" poster="${clip(key, "webp")}" width="1440" height="900" muted playsinline preload="none" aria-label="${esc(alt)}"></video>`
-    : img(name(key), alt, i));
-  const cap = (i) => (caps[i] ? `<div class="sc-cap" aria-hidden="true"><b>${esc(caps[i][0])}</b><span>${esc(caps[i][1])}</span></div>` : "");
-  const panes = list.map(([key, , alt], i) => `<div class="sc-pane${i ? "" : " on"}" role="tabpanel" id="sc-pane-${key}" aria-labelledby="sc-tab-${key}">${pane(key, alt, i)}${cap(i)}</div>`).join("");
-  const pause = `<button type="button" class="sc-pause" aria-label="${esc(h.show.ctl.pause)}" data-play="${esc(h.show.ctl.play)}" data-pause="${esc(h.show.ctl.pause)}"><svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14"><path class="i-play" fill="currentColor" d="M8 5v14l11-7z"/><path class="i-pause" fill="currentColor" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>`;
-  const head = `<div class="sc-head"><div class="sc-tabs" role="tablist" aria-label="${esc(h.show.label)}">${tabs}</div>${pause}</div>`;
-  const stage = `<div class="sc-stage"><div class="sc-frame"><div class="sc-bar" aria-hidden="true"><i></i><i></i><i></i><span class="sc-title">Noyau · <span>${esc(list[0][1])}</span></span><em><b></b>${esc(h.show.badge)}</em></div>
-<div class="sc-panes">${panes}</div>${clipControls(h.show.ctl)}</div></div>`;
-  return `<div class="showcase cine${list.some(([key]) => clip(key, "mp4")) ? " has-clips" : ""}" data-on="${list[0][0]}">
-${head}
-${stage}</div>`;
+  const t = SCENES_COPY[c.lang] || SCENES_COPY.en;
+  const tabs = t.tabs.map(([key, label], i) => `<button type="button" role="tab" id="sc-tab-${key}" aria-controls="sc-pane-${key}" aria-selected="${i ? "false" : "true"}"${i ? ' tabindex="-1"' : ""} style="--sc-d:${SCENE_SECONDS}s"><span>${esc(label)}</span><i aria-hidden="true"></i></button>`).join("");
+  const cap = (key) => (t.caps[key] ? `<div class="sc-cap"><b>${esc(t.caps[key][0])}</b><span>${esc(t.caps[key][1])}</span></div>` : "");
+  const panes = t.tabs.map(([key], i) => `<div class="sc-pane${i ? "" : " on"}" role="tabpanel" id="sc-pane-${key}" aria-labelledby="sc-tab-${key}">${scene(key, t)}${cap(key)}</div>`).join("");
+  const pause = `<button type="button" class="sc-pause" aria-pressed="true" aria-label="${esc(t.pause)}" data-play="${esc(t.play)}" data-pause="${esc(t.pause)}"><svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14"><path class="i-play" fill="currentColor" d="M8 5v14l11-7z"/><path class="i-pause" fill="currentColor" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>`;
+  return `<div class="showcase cine scenes" data-on="${t.tabs[0][0]}">
+<div class="sc-head"><div class="sc-tabs" role="tablist" aria-label="${esc(t.label)}">${tabs}</div>${pause}</div>
+<div class="sc-stage"><div class="sc-frame"><div class="sc-bar" aria-hidden="true"><i></i><i></i><i></i><span class="sc-title">Noyau · <span>${esc(t.tabs[0][1])}</span></span></div>
+<div class="sc-panes">${panes}</div></div></div></div>`;
 }
-// Phone section: the real phone capture playing next to the mobile promises.
+// Section that introduces the scene player: kicker pill, two-tone title, lead.
+function workspaceSection(c) {
+  const t = (SCENES_COPY[c.lang] || SCENES_COPY.en).section;
+  return `<section id="workspace" class="scene-band"><div class="wrap">
+<div class="section-head center kick"><p class="kicker">${esc(t.kicker)}</p><h2>${esc(t.title)} <span>${esc(t.accent)}</span></h2><p class="lead">${esc(t.lead)}</p></div>
+${heroShow(c)}
+</div></section>`;
+}
+// Phone section: the live phone scene next to the mobile promises.
 function mobileSection(c) {
   const m = c.home.mobileSec;
   if (!m) return "";
-  const pick = (ext) => media[`sc-m-chat-${c.lang}.${ext}`] || media[`sc-m-chat-en.${ext}`] || media[`sc-m-home-${c.lang}.${ext}`] || media[`sc-m-home-en.${ext}`];
-  const src = pick("mp4"), poster = pick("webp");
-  const screen = src ? `<video data-src="${src}"${poster ? ` poster="${poster}"` : ""} width="390" height="844" muted loop playsinline preload="none" aria-label="${esc(m.title)}"></video>` : "";
+  const t = SCENES_COPY[c.lang] || SCENES_COPY.en;
   return `<section id="mobile" class="mobile-band"><div class="wrap mobile-grid">
-<div class="mobile-copy"><p class="eyebrow"><span class="sc-os" aria-hidden="true">${ICON_APPLE}${ICON_ANDROID}</span>${esc(m.eyebrow)}</p><h2>${esc(m.title)}</h2><p class="lead">${esc(m.lead)}</p>
+<div class="mobile-copy"><p class="kicker">${esc(m.eyebrow)}</p><h2>${esc(m.title)}</h2><p class="lead">${esc(m.lead)}</p>
 <ul class="mobile-points">${m.points.map((point) => `<li>${ICON.check}<span>${esc(point)}</span></li>`).join("")}</ul>
 <a class="btn" href="${url("mobile", c.lang)}">${esc(m.cta)}${ICON.arrow}</a></div>
-<div class="mobile-device" aria-hidden="${screen ? "false" : "true"}"><div class="mobile-glow"></div><div class="mobile-phone">${screen}</div></div>
+<div class="mobile-device"><div class="mobile-glow"></div><div class="mobile-phone">${phoneScene(t)}</div></div>
 </div></section>`;
 }
 const player = (h, { src, cover, width, height, label, clip = false }) => clip
@@ -432,158 +409,73 @@ ${docSearch(c, "q-home")}
 }
 
 // ---------- Site pages ----------
-const CROSS = '<svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="m6 6 8 8M14 6l-8 8"/></svg>';
-// Comparison rows visible up front on the home page; the others stay expandable (and all are in llms.txt).
-const HOME_ROWS = 6;
-function heroMotion(c) {
-  const m = MOTION_REEL_COPY[c.lang] || MOTION_REEL_COPY.en;
-  const s0 = m.scenes[0], s1 = m.scenes[1], s2 = m.scenes[2], s3 = m.scenes[3];
-  const tabs = m.scenes.map((sc, i) => `<button type="button" class="mr-tab${i === 0 ? " on" : ""}" role="tab" aria-selected="${i === 0}" data-scene="${i}"><span>${esc(sc.tab)}</span><i></i></button>`).join("");
-  return `<div class="motion-reel" data-scene="0" role="region" aria-label="${esc(m.aria)}">
-<div class="mr-stage">
-<div class="mr-glow" aria-hidden="true"></div>
-<div class="mr-grid" aria-hidden="true"></div>
-<div class="mr-top"><div class="mr-dots" aria-hidden="true"><i></i><i></i><i></i></div><span class="mr-pill"><b></b>noyau · local:4242</span><button type="button" class="mr-toggle" aria-pressed="false" data-play="${esc(m.play)}" data-pause="${esc(m.pause)}">${esc(m.pause)}</button></div>
-<div class="mr-scenes">
-<div class="mr-scene on" data-scene="0">
-<p class="mr-kicker">${esc(s0.kicker)}</p>
-<h2 class="mr-title">${esc(s0.headline)}</h2>
-<div class="mr-handoff">
-<div class="mr-card mr-a"><span class="mr-dot warn"></span><strong>${esc(s0.badgeA)}</strong></div>
-<div class="mr-mem"><span class="mr-mem-h">${esc(s0.memTitle)}</span><ul>${s0.memItems.map((it) => `<li>${ICON.check}<span>${esc(it)}</span></li>`).join("")}</ul></div>
-<div class="mr-card mr-b"><span class="mr-dot ok"></span><strong>${esc(s0.badgeB)}</strong></div>
-</div>
-</div>
-<div class="mr-scene" data-scene="1">
-<p class="mr-kicker">${esc(s1.kicker)}</p>
-<h2 class="mr-title">${esc(s1.headline)}</h2>
-<div class="mr-team">
-${s1.agents.map(([role, eng, st], i) => `<div class="mr-agent" style="--i:${i}"><span class="mr-dot ok"></span><div><strong>${esc(role)}</strong><small>${esc(eng)}</small></div><em>${esc(st)}</em></div>`).join("")}
-</div>
-<p class="mr-pulse">${esc(s1.pulse)}</p>
-</div>
-<div class="mr-scene" data-scene="2">
-<p class="mr-kicker">${esc(s2.kicker)}</p>
-<h2 class="mr-title">${esc(s2.headline)}</h2>
-<div class="mr-auto">
-<div class="mr-nodes">${s2.nodes.map((n, i) => `<span style="--i:${i}">${esc(n)}</span>`).join("")}</div>
-<div class="mr-phone-ping"><div class="mr-ping-h"><i></i><span>${esc(s2.notifApp)}</span></div><strong>${esc(s2.notifTitle)}</strong><p>${esc(s2.notifBody)}</p><div class="mr-ping-a"><span class="mr-yes">${esc(s2.btnYes)}</span><span class="mr-no">${esc(s2.btnEdit)}</span></div></div>
-</div>
-</div>
-<div class="mr-scene" data-scene="3">
-<p class="mr-kicker">${esc(s3.kicker)}</p>
-<h2 class="mr-title">${esc(s3.headline)}</h2>
-<div class="mr-ent">
-<div class="mr-sso">${s3.sso.map((p) => `<span>${esc(p)}</span>`).join("")}</div>
-<div class="mr-members">${s3.members.map(([who, right, auth], i) => `<div class="mr-mem-row" style="--i:${i}"><strong>${esc(who)}</strong><span>${esc(right)}</span><em>${esc(auth)}</em></div>`).join("")}</div>
-</div>
-</div>
-</div>
-</div>
-<div class="mr-tabs" role="tablist">${tabs}</div>
-</div>`;
-}
+// Comparison rows shown in the homepage teaser; the full grid lives on /compare/ (and in llms.txt).
+const HOME_ROWS = 5;
+const OS_BUTTON = (c, label) => `<a class="btn primary" data-os-download${dlData(c)} href="${url("download", c.lang)}">${Object.entries(OS_ICONS).map(([os, icon]) => `<span class="dl-os" data-os="${os}" hidden>${icon}</span>`).join("")}<span class="dl-label">${esc(label)}</span>${ICON.arrow}</a>`;
+const heroCmd = (c, id) => `<div class="hero-cmd"><span aria-hidden="true">$</span><code id="${id}">${esc(INSTALL.unix)}</code><button type="button" class="hc-copy" data-copy-target="${id}" data-copied="${esc(c.install.copied)}">${esc(c.install.copy)}</button></div>`;
+const accent = (title, part) => (part && title.includes(part) ? esc(title).replace(esc(part), `<span class="grad">${esc(part)}</span>`) : esc(title));
+// First published still among a job's candidates, in the page's language, then in English.
+const jobShot = (names, lang) => names.map((name) => [`${name}-${lang}.webp`, `${name}-en.webp`]).flat().find((file) => media[file]);
 
 function home(c) {
   const h = c.home;
+  const x = { ...HOME_COPY.en, ...(HOME_COPY[c.lang] || {}) };
+  const demo = (label) => `<a class="btn" href="${DEMO}?tour=1&amp;lang=${demoLang(c.lang)}">${ICON.play}${esc(label)}</a>`;
   const proof = h.hero.proof.map((item) => `<li>${ICON.check}<span>${esc(item)}</span></li>`).join("");
-  const pains = h.pains.items.map(([before, after]) => `<li><p class="pain-before"><span class="sr">${esc(h.pains.without)} : </span>${CROSS}<span>${esc(before)}</span></p><p class="pain-after"><span class="sr">${esc(h.pains.with)} : </span>${ICON.check}<span>${esc(after)}</span></p></li>`).join("\n");
-  const steps = h.steps.items.map(([title, text], index) => `<li><span class="step-n" aria-hidden="true">${index + 1}</span><h3>${esc(title)}</h3><p>${esc(text)}</p></li>`).join("");
-  const diff = h.diff.items.map((item, index) => `<article class="feature${index % 2 ? " flip" : ""}${item.phone ? " is-phone" : ""}">
-<div class="feature-text"><p class="tag">${esc(item.tag)}</p><h3>${esc(item.title)}</h3><p>${esc(item.text)}</p><a class="more" href="${url(`feature-${item.feature}`, c.lang)}">${esc(c.common.learnMore)} →</a></div>
-<div class="feature-art" aria-hidden="true">${artFor(item.img, h.art)}</div>
-</article>`).join("\n");
-  const head = h.compare.head.map((cell) => `<th scope="col">${esc(cell)}</th>`).join("");
-  const table = (rows) => `<div class="table" tabindex="0" role="region" aria-label="${esc(h.compare.title)}"><table><thead><tr>${head}</tr></thead><tbody>
-${rows.map(([label, ...cells]) => `<tr><th scope="row">${esc(label)}</th>${cells.map((cell) => `<td>${esc(cell)}</td>`).join("")}</tr>`).join("\n")}
-</tbody></table></div>`;
-  const extra = h.compare.rows.slice(HOME_ROWS);
-  const faq = h.faq.items.map(([question, answer]) => `<details><summary>${esc(question)}</summary><p>${esc(answer)}</p></details>`).join("\n");
-  const demo = (label) => `<a class="btn" href="${DEMO}?tour=1&amp;lang=${demoLang(c.lang)}">${esc(label)}</a>`;
-  const get = (label) => `<a class="btn primary" href="${url("download", c.lang)}">${esc(label)}</a>`;
-  const aud = AUDIENCES_COPY[c.lang] || AUDIENCES_COPY.en;
-  const thumbName = (key) => (media[`hero-${key}-${c.lang}.webp`] ? `hero-${key}-${c.lang}.webp` : `hero-${key}-en.webp`);
-  const clipUrl = (key) => media[`sc-${key}-${c.lang}.mp4`] || media[`sc-${key}-en.mp4`];
-  const audienceCards = aud.cards.map((card, index) => {
-    const href = card.demo ? `${DEMO}?tour=1&amp;lang=${demoLang(c.lang)}` : url(card.route, c.lang);
-    const posterUrl = media[thumbName(card.media)];
-    const videoSrc = clipUrl(card.media);
-    const mediaHtml = videoSrc
-      ? `<video autoplay muted loop playsinline preload="metadata" poster="${posterUrl}" aria-label="${esc(card.title)}"><source src="${videoSrc}" type="video/mp4"></video>`
-      : shot(thumbName(card.media), card.title);
-    return `<article class="card audience-card audience-${index}">
-<div class="audience-media">${mediaHtml}</div>
-<div class="audience-body">
-<p class="audience-badge">${esc(card.badge)}</p>
-<h3>${esc(card.title)}</h3>
-<p class="audience-line">${esc(card.line)}</p>
-<a class="more audience-cta" href="${href}">${esc(card.cta)} →</a>
-</div>
-</article>`;
-  }).join("\n");
   const engineTrack = h.engines.list.map(engineBadge).join(" ");
-  const stackTrack = ENTERPRISE_STACK.map((name) => `<span>${esc(name)}</span>`).join("");
-  const auto = aud.auto;
-  const autoBento = `<section id="automations" class="band auto-band"><div class="wrap">
-<div class="section-head center"><p class="eyebrow">${esc(auto.eyebrow)}</p><h2>${esc(auto.title)}</h2><p class="lead">${esc(auto.lead)}</p></div>
-<div class="grid three auto-grid">
-<article class="card auto-card">
-<div class="auto-visual auto-nodes">${auto.connectPills.map((p) => `<span>${esc(p)}</span>`).join("")}<b class="auto-hub">Noyau</b></div>
-<h3>${esc(auto.connectTitle)}</h3>
-<p class="audience-line">${esc(auto.connectLine)}</p>
-</article>
-<article class="card auto-card">
-<div class="auto-visual auto-timeline">${auto.scheduleRows.map(([time, task, state], i) => `<div class="auto-row"><time>${esc(time)}</time><span>${esc(task)}</span><em class="auto-st st-${i}">${esc(state)}</em></div>`).join("")}</div>
-<h3>${esc(auto.scheduleTitle)}</h3>
-<p class="audience-line">${esc(auto.scheduleLine)}</p>
-</article>
-<article class="card auto-card">
-<div class="auto-visual auto-ping"><div class="ping-card"><div class="ping-top"><i></i><strong>${esc(auto.pingApp)}</strong></div><p>${esc(auto.pingMsg)}</p><div class="ping-btns"><span class="ping-go">${esc(auto.pingApprove)}</span><span class="ping-edit">${esc(auto.pingEdit)}</span></div></div></div>
-<h3>${esc(auto.pingTitle)}</h3>
-<p class="audience-line">${esc(auto.pingLine)}</p>
-</article>
-</div>
-</div></section>`;
-  const heroCopy = `<div class="hero-copy">
-${hero(h.hero, `<a class="hero-src" href="${REPO}" target="_blank" rel="noopener">${ICON.github || ""}${esc(h.hero.source)} ↗</a><a class="btn primary" data-os-download${dlData(c)} href="${url("download", c.lang)}">${Object.entries(OS_ICONS).map(([os, icon]) => `<span class="dl-os" data-os="${os}" hidden>${icon}</span>`).join("")}<span class="dl-label">${esc(h.hero.install)}</span>${ICON.arrow}</a><a class="btn" href="${DEMO}?tour=1&amp;lang=${demoLang(c.lang)}">${ICON.play}${esc(h.hero.tour)}</a>`)}
-<div class="hero-cmd"><span aria-hidden="true">$</span><code id="hero-cmd">${esc(INSTALL.unix)}</code><button type="button" class="hc-copy" data-copy-target="hero-cmd" data-copied="${esc(c.install.copied)}">${esc(c.install.copy)}</button></div>
-<ul class="proof">${proof}</ul>
-</div>`;
+  const jobs = HOME_JOBS.map(({ key, img, feature }, index) => {
+    const [tag, title, text] = x.jobs.items[key];
+    const file = jobShot(img, c.lang);
+    return `<a class="job job-${key}${index < 2 ? " wide" : index === HOME_JOBS.length - 1 ? " full" : ""}" href="${url(`feature-${feature}`, c.lang)}">
+<div class="job-text"><p class="tag">${esc(tag)}</p><h3>${esc(title)}</h3><p>${esc(text)}</p><span class="more">${esc(c.common.learnMore)} ${ICON.arrow}</span></div>
+<div class="job-shot">${file ? shot(file, "") : ""}</div>
+</a>`;
+  }).join("\n");
+  const TRUST_ICONS = [ICON.server, ICON.code, ICON.seal, ICON.gift];
+  const trust = x.trust.items.map(([title, text], i) => `<li><span class="trust-ico">${TRUST_ICONS[i]}</span><h3>${esc(title)}</h3><p>${esc(text)}</p></li>`).join("");
+  const head = h.compare.head.map((cell) => `<th scope="col">${esc(cell)}</th>`).join("");
+  const table = `<div class="table compare-teaser" tabindex="0" role="region" aria-label="${esc(h.compare.title)}"><table><thead><tr>${head}</tr></thead><tbody>
+${h.compare.rows.slice(0, HOME_ROWS).map(([label, ...cells]) => `<tr><th scope="row">${esc(label)}</th>${cells.map((cell) => `<td>${esc(cell)}</td>`).join("")}</tr>`).join("\n")}
+</tbody></table></div>`;
+  const faq = h.faq.items.map(([question, answer]) => `<details><summary>${esc(question)}</summary><p>${esc(answer)}</p></details>`).join("\n");
   const body = `<section class="hero home-hero sig cine-hero"><div class="cine-core" aria-hidden="true">${ORBIT}<span class="cine-dot"></span></div><div class="wrap">
-${heroCopy}
-${heroShow(c)}
+<div class="hero-copy">
+<p class="eyebrow">${esc(x.hero.eyebrow)}</p>
+<h1>${accent(x.hero.title, x.hero.accent)}</h1>
+<p class="lead">${esc(x.hero.lead)}</p>
+<div class="actions">${OS_BUTTON(c, h.hero.install)}${demo(h.hero.tour)}</div>
+${heroCmd(c, "hero-cmd")}
+<ul class="proof">${proof}</ul>
+</div>
 <div class="marquee-wrap" aria-label="${esc(h.engines.label)}"><p class="marquee-label">${esc(h.engines.label)}</p><div class="marquee"><div class="marquee-track engines-track">${engineTrack}<span aria-hidden="true" class="marquee-dup">${engineTrack}</span></div></div></div>
 </div></section>
+${workspaceSection(c)}
+<section id="jobs" class="jobs-band"><div class="wrap">
+<div class="section-head center kick"><p class="kicker">${esc(x.jobs.kicker)}</p><h2>${esc(x.jobs.title)} <span>${esc(x.jobs.accent)}</span></h2><p class="lead">${esc(x.jobs.lead)}</p></div>
+<div class="jobs">${jobs}</div>
+</div></section>
 ${mobileSection(c)}
-<section class="stats-band"><div class="wrap">
-<ul class="stats">${h.stats.map(([n, label]) => `<li><b>${esc(n)}</b><span>${esc(label)}</span></li>`).join("")}</ul>
-<div class="stack-strip"><p>${esc(aud.stackLabel)}</p><div class="marquee"><div class="marquee-track stack-track">${stackTrack}<span aria-hidden="true" class="marquee-dup">${stackTrack}</span></div></div></div>
+<section id="trust" class="trust-band"><div class="wrap">
+<div class="section-head center kick"><p class="kicker">${esc(x.trust.kicker)}</p><h2>${esc(x.trust.title)} <span>${esc(x.trust.accent)}</span></h2></div>
+<ul class="trust">${trust}</ul>
+<p class="trust-links"><a href="${REPO}">GitHub ${ICON.arrow}</a>${pageLink("doc-why-noyau", c, c.footer.why)}<a href="${url("pricing", c.lang)}">${esc(c.nav.pricing)}</a></p>
 </div></section>
-<section id="audiences" class="audiences-band"><div class="wrap">
-<div class="section-head center"><p class="eyebrow">${esc(aud.eyebrow)}</p><h2>${esc(aud.title)}</h2><p class="lead">${esc(aud.lead)}</p></div>
-<div class="grid three audiences">${audienceCards}</div>
-</div></section>
-${autoBento}
-<section id="features"><div class="wrap">
-<div class="section-head center"><h2>${esc(h.diff.title)}</h2><p class="lead">${esc(h.diff.lead)}</p></div>
-${diff}
-</div></section>
-<section id="install" class="band"><div class="wrap">
-<div class="section-head center"><h2>${esc(h.steps.title)}</h2><p class="lead">${esc(h.steps.lead)}</p></div>
-<div class="home-install">${installBox(c)}</div>
-</div></section>
-<section id="compare"><div class="wrap">
+<section id="compare" class="compare-band"><div class="wrap">
 <div class="section-head center"><h2>${esc(h.compare.title)}</h2><p class="lead">${esc(h.compare.lead)}</p></div>
-${table(h.compare.rows.slice(0, HOME_ROWS))}
-${extra.length ? `<details class="compare-more"><summary>${esc(h.compareAll.replace("{0}", extra.length))}</summary>${table(extra)}</details>` : ""}
+${table}
 <p class="citable">${esc(SEO_COPY[c.lang].homeCitable)}</p>
-<div class="doc-links"><a class="doc-link" href="${url("features", c.lang)}">${esc(aud.allFeatures)} →</a><a class="doc-link" href="${url("compare", c.lang)}">${esc(SEO_COPY[c.lang].navCompare)} →</a>${Object.keys(COMPARISONS).map((key) => `<a class="doc-link" href="${url(`compare-${key}`, c.lang)}">${esc(SEO_COPY[c.lang].comparisons[key].eyebrow)}</a>`).join("")}${pageLink("doc-why-noyau", c, `${h.compare.more} →`, ' class="doc-link"')}</div>
+<p class="center-cta"><a class="btn" href="${url("compare", c.lang)}">${esc(x.compareCta)}${ICON.arrow}</a></p>
 </div></section>
 <section id="faq" class="band"><div class="wrap narrow">
 <h2>${esc(h.faq.title)}</h2>
 <div class="faq">${faq}</div>
 </div></section>
-${cta(h.cta, `${get(h.cta.install)}${demo(h.cta.tour)}`, tiles("cta-tiles"))}`;
+<section class="cta final-cta"><div class="cta-core" aria-hidden="true">${ORBIT}</div><div class="wrap">
+<h2>${esc(h.cta.title)}</h2>
+<p class="lead">${esc(h.cta.lead)}</p>
+<div class="actions">${OS_BUTTON(c, h.cta.install)}${demo(h.cta.tour)}</div>
+${heroCmd(c, "cta-cmd")}
+</div></section>`;
   return page({ c, key: "home", title: h.title, description: h.description, body, schema: { software: true, faqItems: h.faq.items } });
 }
 

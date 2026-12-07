@@ -3,6 +3,8 @@ import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 import { DESKTOP, desktopUrl } from "../apps/site/constants.mjs";
 import { shotPath } from "./helpers/shots.mjs";
+import { HOME_COPY } from "../apps/site/home-copy.mjs";
+import { SCENES_COPY } from "../apps/site/scenes-copy.mjs";
 
 // getnoyau.com site (scripts/build-site.mjs): SITE_URL=http://127.0.0.1:<port> of a static server on dist-site.
 const site = process.env.SITE_URL;
@@ -13,10 +15,10 @@ const audit = (page, scope) => auditUi(page, { scope, ignore: [".sr"] });
 
 // Expected title: exact text, regex, or null (title only needs to be non-empty).
 const pages = [
-  ["accueil en", "/", "The command center for your AI agents."],
-  ["accueil fr", "/fr/", "Le centre de commande de vos agents IA."],
+  ["accueil en", "/", HOME_COPY.en.hero.title],
+  ["accueil fr", "/fr/", HOME_COPY.fr.hero.title],
   ["accueil es", "/es/", null],
-  ["accueil de", "/de/", "Die Kommandozentrale für deine KI-Agenten."],
+  ["accueil de", "/de/", HOME_COPY.de.hero.title],
   ["particuliers en", "/personal/", /old PC/],
   ["particuliers fr", "/fr/particuliers/", /vieux PC/],
   ["tarifs en", "/pricing/", /^Free and open source\. Pay only/],
@@ -67,17 +69,18 @@ for (const [label, viewport] of [["bureau", { width: 1280, height: 800 }], ["té
         page.on("pageerror", (error) => errors.push(String(error)));
         page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
         await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+        // The site is dark by default; light comes from the theme toggle, remembered in localStorage.
+        if (scheme === "light") await page.addInitScript(() => localStorage.setItem("noyau-site-theme", "light"));
         await page.setViewportSize(viewport);
         await page.goto(`${site}${url}`);
         if (title) await expect(page.locator("h1")).toHaveText(title);
         else await expect(page.locator("h1")).not.toBeEmpty();
-        // The site applies the system theme until it is changed.
         expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(scheme === "dark" ? "rgb(10, 13, 12)" : "rgb(246, 247, 244)");
         expect(await audit(page, "body")).toEqual([]);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         const install = page.locator(".install-box");
         if (await install.count()) {
-          await install.locator("[role=tab]").nth(1).click();
+          await install.locator('[role=tab][data-cmd*="install.ps1"]').click();
           await expect(install.locator("code")).toContainText("install.ps1");
         }
         if (label === "téléphone") {
@@ -100,18 +103,16 @@ for (const [label, viewport] of [["bureau", { width: 1280, height: 800 }], ["té
 
 for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
   for (const colorScheme of ["dark", "light"]) {
-    test(`showcase has no placeholder address at ${viewport.width}px in ${colorScheme}`, async ({ page }) => {
+    test(`scene player window title, no local address, at ${viewport.width}px in ${colorScheme}`, async ({ page }) => {
       await page.setViewportSize(viewport);
       await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
       for (const route of ["/", "/fr/", "/es/", "/de/", "/ja/", "/zh/"]) {
         await page.goto(site + route);
         const bar = page.locator(".sc-bar");
-        await expect(bar.locator("em")).not.toBeEmpty();
-        await expect(bar).not.toContainText(":4242");
+        await expect(bar.locator(".sc-title span")).not.toBeEmpty();
+        await expect(page.locator(".showcase")).not.toContainText(":4242");
         expect(await auditUi(page, { scope: ".sc-bar" })).toEqual([]);
-        if (route === "/") {
-          await page.locator(".showcase").screenshot({ path: shotPath(`showcase-${viewport.width}-${colorScheme}.png`) });
-        }
+        if (route === "/") await page.locator(".showcase").screenshot({ path: shotPath(`showcase-${viewport.width}-${colorScheme}.png`) });
       }
     });
   }
@@ -120,7 +121,7 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
 test("theme toggle, remembered from page to page", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto(`${site}/`);
-  await page.locator("header button.theme").click();
+  await page.locator("header .tools > button.theme").click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await page.goto(`${site}/pricing/`);
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
@@ -213,12 +214,12 @@ test("changelog: dated periods, readable sentences", async ({ page }) => {
   await expect(page.locator("main")).not.toContainText(/\b(feat|fix|chore)\(/);
 });
 
-test("pricing: Maison marked coming soon, e-mail waiting list, expandable FAQ", async ({ page }) => {
+test("pricing: Noyau Connect marked coming soon, waiting list through the contact form, expandable FAQ", async ({ page }) => {
   await page.goto(`${site}/fr/tarifs/`);
   const maison = page.locator(".plan").filter({ hasText: "Noyau Connect" });
   await expect(maison).toContainText("Bientôt");
   await expect(maison).toContainText("7,50");
-  await expect(maison.locator("a.btn")).toHaveAttribute("href", /^mailto:contact@getnoyau\.com/);
+  await expect(maison.locator("a.btn")).toHaveAttribute("href", "/fr/contact/?topic=waitlist");
   const first = page.locator(".faq details").first();
   await first.locator("summary").click();
   await expect(first.locator("p")).toBeVisible();
@@ -307,103 +308,67 @@ test("page introuvable", async ({ page }) => {
   await expect(page.locator("a.btn").first()).toBeVisible();
 });
 
-// Homepage showcase: each tab plays its short motion clip from the start, on desktop and on phones, with a player bar.
-test("showcase: animated clips on desktop", async ({ page }) => {
+// Homepage scene player: live HTML scenes, one per tab, that advance on their own until paused.
+const FR_TABS = SCENES_COPY.fr.tabs;
+test("scene player: tabs, keyboard, pause and auto-advance on desktop", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 860 });
   await page.goto(`${site}/fr/`);
-  await expect(page.locator("#sc-tab-home")).toHaveAttribute("aria-selected", "true");
-  const home = page.locator("#sc-pane-home video");
-  await expect(home).toBeVisible();
-  await expect.poll(() => home.evaluate((v) => v.currentTime), { timeout: 8000 }).toBeGreaterThan(0.3);
-  // Each scene shows its caption card, and the window title follows the tab.
-  await expect(page.locator("#sc-pane-home .sc-cap")).toBeVisible();
-  await expect(page.locator(".sc-title")).toContainText("Noyau ·");
-  // Player bar: pause holds the clip, back 5 s rewinds, the speed cycles.
-  const ctl = page.locator(".sc-ctl");
-  await expect(ctl).toBeVisible();
-  await ctl.getByRole("button", { name: "Pause" }).click();
-  await expect.poll(() => home.evaluate((v) => v.paused)).toBe(true);
-  const at = await home.evaluate((v) => v.currentTime);
-  // Observe that paused playback stays still over time.
-  const PAUSE_OBSERVATION_MS = 500;
-  await page.waitForTimeout(PAUSE_OBSERVATION_MS);
-  expect(await home.evaluate((v) => v.currentTime)).toBe(at);
-  await ctl.getByRole("button", { name: "Reculer de 5 secondes" }).click();
-  expect(await home.evaluate((v) => v.currentTime)).toBeLessThan(at);
-  await ctl.getByRole("button", { name: "Vitesse de lecture" }).click();
-  await ctl.getByRole("button", { name: "Vitesse de lecture" }).click();
-  await expect(ctl.getByRole("button", { name: "Vitesse de lecture" })).toHaveText("2×");
-  await ctl.getByRole("button", { name: "Lecture", exact: true }).click();
-  await expect.poll(() => home.evaluate((v) => !v.paused && v.playbackRate)).toBe(2);
+  const box = page.locator(".showcase.scenes");
+  await expect(box.locator('[role="tab"]')).toHaveCount(FR_TABS.length);
+  await expect(page.locator(`#sc-tab-${FR_TABS[0][0]}`)).toHaveAttribute("aria-selected", "true");
+  await box.scrollIntoViewIfNeeded();
+  await expect(box).toHaveClass(/\blive\b/);
+  await expect(page.locator(`#sc-pane-${FR_TABS[0][0]} .sc-cap`)).toBeVisible();
+  // A picked tab shows its scene and names the window after it.
+  const [key, label] = FR_TABS[2];
+  await page.getByRole("tab", { name: label }).click();
+  await expect(box).toHaveAttribute("data-on", key);
+  await expect(page.locator(`#sc-pane-${key}`)).toHaveClass(/\bon\b/);
+  await expect(page.locator(".sc-title")).toContainText(label);
+  await page.keyboard.press("ArrowRight");
+  await expect(box).toHaveAttribute("data-on", FR_TABS[3][0]);
+  await expect(page.locator(`#sc-tab-${FR_TABS[3][0]}`)).toBeFocused();
   expect(await audit(page, ".showcase")).toEqual([]);
-  // Full screen takes the whole frame with its player bar, and the clip keeps playing.
-  await ctl.getByRole("button", { name: "Plein écran" }).click();
-  await expect.poll(() => page.evaluate(() => document.fullscreenElement?.className)).toBe("sc-frame");
-  await expect(ctl.getByRole("button", { name: "Quitter le plein écran" })).toBeVisible();
-  await expect.poll(() => home.evaluate((v) => !v.paused)).toBe(true);
-  await ctl.getByRole("button", { name: "Quitter le plein écran" }).click();
-  await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBe(null);
-  await page.getByRole("tab", { name: "Notes" }).click();
-  await expect(page.locator(".showcase")).toHaveAttribute("data-on", "note");
-  await expect.poll(() => home.evaluate((v) => v.paused)).toBe(true);
-  await expect.poll(() => page.locator("#sc-pane-note video").evaluate((v) => v.currentTime), { timeout: 8000 }).toBeGreaterThan(0.3);
-  expect(await audit(page, ".showcase")).toEqual([]);
-  await expect(page.locator(".sc-title")).toContainText(await page.locator("#sc-tab-note").innerText());
-  // The pause button beside the tabs holds the clip like the player bar does.
-  const tabPause = page.locator(".sc-pause");
-  await tabPause.click();
-  await expect.poll(() => page.locator("#sc-pane-note video").evaluate((v) => v.paused)).toBe(true);
-  await expect(tabPause).toHaveAttribute("aria-pressed", "false");
-  await tabPause.click();
-  await expect.poll(() => page.locator("#sc-pane-note video").evaluate((v) => v.paused)).toBe(false);
-  // A picked tab still chains to the next clip when it ends, and the seek bar starts over even after being clicked.
-  const seek = ctl.locator("input");
-  await seek.click({ position: { x: 150, y: 18 } });
-  await page.locator("#sc-pane-note video").evaluate((v) => { v.currentTime = v.duration - 0.2; });
-  await expect(page.locator(".showcase")).toHaveAttribute("data-on", "chat", { timeout: 8000 });
-  await expect.poll(() => seek.evaluate((input) => Number(input.value)), { timeout: 3000 }).toBeLessThan(150);
+  // Pause holds the scene and its progress bar; play resumes.
+  const pause = box.locator(".sc-pause");
+  await pause.click();
+  await expect(box).toHaveClass(/\bhold\b/);
+  await expect(pause).toHaveAttribute("aria-pressed", "false");
+  await expect(pause).toHaveAttribute("aria-label", SCENES_COPY.fr.play);
+  await pause.click();
+  await expect(box).not.toHaveClass(/\bhold\b/);
+  // Without a click, the next scene comes once the progress bar is full.
+  await expect(box).toHaveAttribute("data-on", FR_TABS[4][0], { timeout: 15000 });
 });
 
-test("showcase: in fullscreen, the end of a clip starts the next one", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 860 });
-  await page.goto(`${site}/fr/`);
-  const box = page.locator(".showcase"), ctl = page.locator(".sc-ctl");
-  const home = page.locator("#sc-pane-home video"), note = page.locator("#sc-pane-note video"), chat = page.locator("#sc-pane-chat video");
-  await expect.poll(() => home.evaluate((v) => v.currentTime), { timeout: 8000 }).toBeGreaterThan(0.3);
-  // Whole frame in full screen: the next pane plays inside it.
-  await ctl.getByRole("button", { name: "Plein écran" }).click();
-  await expect.poll(() => page.evaluate(() => document.fullscreenElement?.className)).toBe("sc-frame");
-  await home.evaluate((v) => { v.currentTime = v.duration - 0.2; });
-  await expect(box).toHaveAttribute("data-on", "note", { timeout: 8000 });
-  await expect.poll(() => note.evaluate((v) => !v.paused && v.currentTime > 0.2), { timeout: 8000 }).toBe(true);
-  await ctl.getByRole("button", { name: "Quitter le plein écran" }).click();
-  await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBe(null);
-  // Bare video in full screen (iPhone player, browser's own full screen): the same video loads and plays the next clip.
-  const noteSrc = await note.getAttribute("src");
-  const nextSrc = await chat.getAttribute("src");
-  await note.evaluate((v) => v.requestFullscreen());
-  await expect.poll(() => page.evaluate(() => document.fullscreenElement?.tagName)).toBe("VIDEO");
-  await note.evaluate((v) => { v.currentTime = v.duration - 0.2; });
-  await expect.poll(() => note.evaluate((v) => v.currentSrc), { timeout: 8000 }).toContain(nextSrc);
-  await expect.poll(() => note.evaluate((v) => !v.paused && v.currentTime > 0.2), { timeout: 8000 }).toBe(true);
-  // Leaving full screen lands on the clip that was playing, and the first video gets its own clip back.
-  await page.evaluate(() => document.exitFullscreen());
-  await expect(box).toHaveAttribute("data-on", "chat", { timeout: 5000 });
-  expect(await note.getAttribute("src")).toBe(noteSrc);
-  await expect.poll(() => chat.evaluate((v) => !v.paused), { timeout: 8000 }).toBe(true);
-});
-
-test("showcase: clips on phone too, five tabs", async ({ page }) => {
+test("scene player on phone: every tab, the frame visible, no overflow", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 860 });
   await page.goto(`${site}/fr/`);
-  await expect(page.locator('.showcase [role="tab"]')).toHaveCount(5);
-  const home = page.locator("#sc-pane-home video");
-  await expect(home).toBeVisible();
-  await expect.poll(() => home.evaluate((v) => v.currentTime), { timeout: 8000 }).toBeGreaterThan(0.3);
-  expect(await audit(page, ".showcase")).toEqual([]);
-  await page.getByRole("tab", { name: "Sur téléphone" }).click();
-  await expect(page.locator(".showcase")).toHaveAttribute("data-on", "phone");
-  await expect.poll(() => page.locator("#sc-pane-phone video").evaluate((v) => v.currentTime), { timeout: 8000 }).toBeGreaterThan(0.3);
+  const box = page.locator(".showcase.scenes");
+  await expect(box.locator('[role="tab"]')).toHaveCount(FR_TABS.length);
+  await box.scrollIntoViewIfNeeded();
+  await expect(box.locator(".sc-frame")).toBeVisible();
+  const [key, label] = FR_TABS.at(-1);
+  await page.getByRole("tab", { name: label }).click();
+  await expect(box).toHaveAttribute("data-on", key);
+  await expect(page.locator(`#sc-tab-${key}`)).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(await audit(page, ".showcase .sc-frame")).toEqual([]);
+});
+
+test("scenes under reduced motion: end state, no pause button, phone scene complete", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await page.goto(`${site}/`);
+  const box = page.locator(".showcase.scenes");
+  await expect(box).toHaveClass(/\bstill\b/);
+  await expect(box.locator(".sc-pause")).toBeHidden();
+  await expect(box.locator(".sc-pane.on .sc-cap")).toBeVisible();
+  const phone = page.locator(".mobile-phone .sn-phone");
+  await phone.scrollIntoViewIfNeeded();
+  await expect(phone).toHaveClass(/\bstill\b/);
+  await expect(phone.locator(".sn-msg").last()).toHaveCSS("opacity", "1");
+  await expect(phone).toContainText(SCENES_COPY.en.phone.merged);
 });
 
 // Each engine in the "works with" strip shows its official mark; the ACP wordmark keeps its width.
@@ -411,13 +376,14 @@ for (const scheme of ["dark", "light"]) {
   test(`official engine logos, ${scheme}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.goto(`${site}/`);
-    const badges = page.locator(".engines b");
-    await expect(badges).toHaveCount(10);
-    const marks = await badges.evaluateAll((items) => items.map((b) => ({ name: b.textContent.trim(), paths: b.querySelectorAll("svg path").length, ratio: b.querySelector("svg").getBoundingClientRect().width / b.querySelector("svg").getBoundingClientRect().height })));
+    const badges = page.locator(".engines-track > b");
+    expect(await badges.count()).toBeGreaterThan(10);
+    const marks = await badges.evaluateAll((items) => items.filter((b) => b.querySelector("svg")).map((b) => ({ name: b.textContent.trim(), paths: b.querySelectorAll("svg path").length, ratio: b.querySelector("svg").getBoundingClientRect().width / b.querySelector("svg").getBoundingClientRect().height })));
+    expect(marks.length).toBeGreaterThanOrEqual(10);
     for (const mark of marks) expect(mark.paths, mark.name).toBeGreaterThan(0);
     expect(marks.at(-1).ratio).toBeGreaterThan(2);
-    expect(await audit(page, ".engines")).toEqual([]);
-    await page.locator(".engines").screenshot({ path: shotPath(`engines-${scheme}.png`) });
+    expect(await audit(page, ".marquee-wrap")).toEqual([]);
+    await page.locator(".marquee-wrap").screenshot({ path: shotPath(`engines-${scheme}.png`) });
   });
 }
 
@@ -445,7 +411,7 @@ test("Linux download card is detected, links to a published package, and the hom
       expect(await audit(page, ".dl-grid")).toEqual([]);
       await page.screenshot({ path: shotPath(`linux-download-${width}-${colorScheme}.png`) });
       await page.goto(`${site}/`);
-      const button = page.locator("[data-os-download]");
+      const button = page.locator("[data-os-download]").first();
       await expect(button).toHaveAttribute("href", href);
       await expect(button).toContainText("Linux");
       await context.close();

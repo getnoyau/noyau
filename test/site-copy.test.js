@@ -2,10 +2,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { LANGS } from "../apps/site/constants.mjs";
-import { AUDIENCES_COPY, NAV_PRODUCT } from "../apps/site/audiences.mjs";
 import { CONTACT_COPY } from "../apps/site/contact-page.mjs";
-import { MOTION_REEL_COPY } from "../apps/site/motion-reel.mjs";
+import { HOME_COPY } from "../apps/site/home-copy.mjs";
 import { PLUGINS_COPY } from "../apps/site/plugins-page.mjs";
+import { SCENES_COPY } from "../apps/site/scenes-copy.mjs";
 import { SEO_COPY } from "../apps/site/seo-pages.mjs";
 
 // Differences in keys, array lengths or value types between a translation and the English copy.
@@ -28,13 +28,16 @@ function shapeDiff(en, other, where = "", out = []) {
 
 // ES and DE page tables predate this check and skip a few English comparison rows and sources.
 const OLDER = new Set(["fr", "es", "de"]);
-const TABLES = { NAV_PRODUCT, AUDIENCES_COPY, CONTACT_COPY, MOTION_REEL_COPY, PLUGINS_COPY, SEO_COPY };
+const TABLES = { CONTACT_COPY, PLUGINS_COPY, SEO_COPY };
+// Homepage tables: every language, FR/ES/DE included.
+const HOME_TABLES = { HOME_COPY, SCENES_COPY };
 
 test("every site language has the full page copy, shaped like the English one", async () => {
   const ui = Object.fromEntries(await Promise.all(LANGS.map(async (lang) => [lang, (await import(`../apps/site/i18n/${lang}.mjs`)).default])));
   for (const lang of LANGS.slice(1)) {
     assert.equal(ui[lang].lang, lang);
     assert.deepEqual(shapeDiff(ui.en, ui[lang]).filter((diff) => !/^\.(lang|locale|name)\b/.test(diff)), [], `i18n/${lang}.mjs`);
-    for (const [name, table] of Object.entries(TABLES)) if (!OLDER.has(lang)) assert.deepEqual(shapeDiff(table.en, table[lang]), [], `${name}.${lang}`);;
+    for (const [name, table] of Object.entries(TABLES)) if (!OLDER.has(lang)) assert.deepEqual(shapeDiff(table.en, table[lang]), [], `${name}.${lang}`);
+    for (const [name, table] of Object.entries(HOME_TABLES)) assert.deepEqual(shapeDiff(table.en, table[lang]), [], `${name}.${lang}`);
   }
 });
