@@ -749,7 +749,7 @@ ${dlCards(c)}
 </div></section>
 <section class="band"><div class="wrap">
 <h2>${esc(d.after.title)}</h2>
-<ol class="steps">${d.after.items.map(([title, text]) => `<li><h3>${esc(title)}</h3><p>${esc(text)}</p></li>`).join("")}</ol>
+<ol class="steps">${d.after.items.map(([title, text], index) => `<li id="step-${index + 1}"><h3>${esc(title)}</h3><p>${esc(text)}</p></li>`).join("")}</ol>
 </div></section>
 <section id="server"><div class="wrap narrow">
 <details class="dev-install"><summary><h2>${esc(d.apps.server)}</h2></summary>
@@ -769,7 +769,7 @@ ${pageLink("doc-install", c, `${d.docsLink} →`, ' class="more"')}
 
 function mobile(c) {
   const m = c.mobile;
-  const steps = (os) => `<article class="card"><h3>${esc(os.name)}</h3><ol class="numbered">${os.steps.map((step) => `<li>${esc(step)}</li>`).join("")}</ol></article>`;
+  const steps = (os, index) => `<article id="step-${index + 1}" class="card"><h3>${esc(os.name)}</h3><ol class="numbered">${os.steps.map((step) => `<li>${esc(step)}</li>`).join("")}</ol></article>`;
   const body = `<section class="hero split-hero"><div class="wrap">
 <div>${hero(m.hero, `<a class="btn primary" href="#pwa">${esc(m.pwa.title)}</a><a class="btn" href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(m.tour)}</a>`)}</div>
 <div class="shot phone">${shot(shotName("phone", c.lang), m.hero.title, ' fetchpriority="high"')}</div>
@@ -782,7 +782,7 @@ function mobile(c) {
 <section id="pwa"><div class="wrap">
 <h2>${esc(m.pwa.title)}</h2>
 <p class="lead">${esc(m.pwa.lead)}</p>
-<div class="grid two">${steps(m.pwa.ios)}${steps(m.pwa.android)}</div>
+<div class="grid two">${steps(m.pwa.ios, 0)}${steps(m.pwa.android, 1)}</div>
 ${pageLink("doc-remote-access", c, `${m.remote} →`, ' class="more"')}
 </div></section>
 <section class="band"><div class="wrap">
@@ -923,7 +923,7 @@ ${cta(c.home.cta, `<a class="btn primary" href="${DEMO}?tour=1&amp;lang=${c.lang
 function usecasePage(c, key) {
   const s = SEO_COPY[c.lang];
   const p = s.usecases[key];
-  const steps = p.steps.map(([title, text]) => `<li><h3>${esc(title)}</h3><p>${esc(text)}</p></li>`).join("");
+  const steps = p.steps.map(([title, text], index) => `<li id="step-${index + 1}"><h3>${esc(title)}</h3><p>${esc(text)}</p></li>`).join("");
   const qa = p.faq.map(([q, a]) => `<article><h3>${esc(q)}</h3><p>${esc(a)}</p></article>`).join("\n");
   const links = p.links.map(([target, label]) => pageLink(target, c, label, ' class="doc-link"')).join("");
   const body = `<section class="hero"><div class="wrap narrow">
