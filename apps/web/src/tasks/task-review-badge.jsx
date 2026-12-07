@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useEffect, useState } from "react";
+import { usePersona } from "../use-persona.js";
 import { api } from "../app/api.js";
 import { Modal } from "../ui/modal.jsx";
 import { tr, trCount } from "../i18n.js";
@@ -11,18 +12,8 @@ const engineName = (reviewer) => (reviewer?.engine ? `${ENGINE_NAMES[reviewer.en
 const fixCount = (counts = {}) => (counts.blocker || 0) + (counts.major || 0) + (counts.minor || 0);
 
 // Setup profile: developers see files, lines and engines; builder and team profiles get the same facts in plain words.
-// Same contract as use-persona.js on feat/board-git-missions (html[data-persona] + noyau:persona event): swap for usePersona() once it lands.
-function readPersona() {
-  return typeof document === "undefined" ? "developer" : document.documentElement.dataset.persona || "developer";
-}
 export function useTechnicalView() {
-  const [persona, setPersona] = useState(readPersona);
-  useEffect(() => {
-    const sync = (event) => setPersona(event?.detail || readPersona());
-    window.addEventListener("noyau:persona", sync);
-    return () => window.removeEventListener("noyau:persona", sync);
-  }, []);
-  return persona !== "builder" && persona !== "team";
+  return usePersona().technical;
 }
 
 function pillLabel(review, technical) {

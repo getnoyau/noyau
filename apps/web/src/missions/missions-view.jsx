@@ -8,6 +8,7 @@ import { relativeTime } from "../git-utils.js";
 import { AgentIcon } from "../app/project-icons.jsx";
 import { usePersona } from "../use-persona.js";
 import { TaskGitStrip, useTaskGit } from "../views/todos/task-git.jsx";
+import { TaskReviewBadge } from "../tasks/task-review-badge.jsx";
 import { buildMissions, MISSION_FILTERS, MISSION_STEPS } from "./missions-model.js";
 import "./missions-view.css";
 
@@ -107,6 +108,7 @@ function MissionCard({ mission, project, technical, onOpenAgent }) {
         <div className="mission-work">
           <MissionProgress progress={mission.progress} />
           {task && <TaskGitStrip todo={task} git={git} detail={technical} />}
+          {task && <TaskReviewBadge todo={task} />}
         </div>
       )}
 
