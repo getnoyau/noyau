@@ -21,9 +21,11 @@ exit 0
 
 async function openAccounts(page, url) {
   await page.goto(`${url}/?view=setup`);
+  // Profile first, then the accounts; the engine probe runs real binaries and can take seconds on a busy machine.
+  const probed = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/setup/accounts");
   await page.getByRole("button", { name: "Commencer" }).click();
-  await page.getByRole("button", { name: "Continuer" }).click();
   await expect(page.getByRole("heading", { name: /Comptes/ })).toBeVisible();
+  await probed;
 }
 
 test("blank HOME with no engine: nothing is installed, the step can be skipped", async ({ browser }) => {
@@ -38,9 +40,11 @@ test("blank HOME with no engine: nothing is installed, the step can be skipped",
     const codex = page.locator('.setup-engine[data-engine="codex"]');
     await expect(codex).toContainText("Non installé");
     await expect(codex.getByRole("button", { name: "Installer Codex" })).toBeVisible();
+    // The terminal command is folded away for experts.
+    await codex.getByText("Pour les experts : commande équivalente").click();
     await expect(codex.getByText("npm install -g @openai/codex")).toBeVisible();
     await page.getByRole("button", { name: "Plus tard" }).click();
-    await expect(page.getByRole("heading", { name: /Accès/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Lancer" })).toBeVisible();
     await expect(page.locator(".setup-progress button.later")).toHaveCount(1);
   } finally { await context.close(); await noyau.stop(); }
 });

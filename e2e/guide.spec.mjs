@@ -120,7 +120,8 @@ test("desktop: the setup wizard shows each account's state and what is left to d
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?view=setup");
   const steps = page.getByRole("navigation", { name: "Étapes" });
-  await expect(steps.getByRole("button")).toHaveCount(7);
+  // Three steps: profile, accounts, then project and first agent.
+  await expect(steps.getByRole("button")).toHaveCount(3);
   await steps.getByRole("button", { name: /Comptes/ }).click();
   await expect(page.getByRole("status").filter({ hasText: "Prêt : Claude Code" })).toBeVisible();
   const antigravity = page.locator('[data-engine="antigravity"]');
@@ -129,10 +130,9 @@ test("desktop: the setup wizard shows each account's state and what is left to d
   await expect(page.locator('[data-engine="claude"]')).toHaveClass(/ready/);
   await expect(page.locator('[data-engine="codex"]').getByRole("button", { name: "Se connecter" })).toBeVisible();
   // Completed steps are checked from the real state.
-  await expect(steps.getByRole("button", { name: /Projet/ })).toHaveClass(/done/);
-  await steps.getByRole("button", { name: /Projet/ }).click();
+  await expect(steps.getByRole("button", { name: /Lancer/ })).toHaveClass(/done/);
+  await steps.getByRole("button", { name: /Lancer/ }).click();
   await expect(page.getByRole("button", { name: "Créer un autre projet" })).toBeVisible();
-  await steps.getByRole("button", { name: /C'est prêt/ }).click();
   await expect(page.getByRole("button", { name: "Lancer un agent" })).toBeVisible();
   await page.getByRole("button", { name: "Terminer" }).click();
   await expect(page.locator(".setup-guide")).toHaveCount(0);

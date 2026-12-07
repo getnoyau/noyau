@@ -55,12 +55,13 @@ test.describe("in English", () => {
     await page.goto("/?demo=1&tour=1");
     const card = page.locator(".demo-tour");
     await card.waitFor({ timeout: 60_000 });
-    await expect(card.locator("h2")).toHaveText("All your AI engines in one cockpit");
-    expect(await auditUi(page, { scope: ".demo-tour" })).toEqual([]);
-    await card.locator(".next").click();
-    await card.locator(".next").click();
+    await expect(card.locator("h2")).toHaveText("Quota hit? Auto-switch with shared memory");
     // Demo data in English too: the lit element is the EN text.
     await expect(page.locator(".demo-tour-spot")).toContainText("Claude quota reached", { timeout: 8_000 });
+    expect(await auditUi(page, { scope: ".demo-tour" })).toEqual([]);
+    await card.locator(".next").click();
+    await expect(card.locator("h2")).toHaveText("All your AI engines in one cockpit");
+    await card.locator(".next").click();
     await card.locator(".next").click();
     await expect(page.locator(".amap-exchange").filter({ hasText: "Is the pagination docs page live?" })).toHaveCount(1, { timeout: 15_000 });
     await card.locator(".next").click();
