@@ -213,8 +213,9 @@ export function ProjectsView({ projects, onNewAgent, selectedProjectId = null, o
                 <span className="pw-card-title"><ProjectIcon project={project} /><strong>{project.name}</strong></span>
                 <span className="pw-card-stats">
                   <span className={stats.working ? "live" : ""}><b>{stats.agents}</b> {trPlural(stats.agents, "common.agent2", "common.agents2")}{stats.working > 0 && <> · <i>{stats.working} {tr("common.progress2")}</i></>}</span>
-                  <span><b>{stats.openTodos}</b> {trPlural(stats.openTodos, "projects.task", "projects.tasks")}</span>
                   <span><b>{stats.modules}</b> {trPlural(stats.modules, "projects.module", "projects.modules")}</span>
+                  {/* Open tasks arrive with /api/todos after the first paint: kept last so a longer count moves nothing. */}
+                  <span><b>{stats.openTodos}</b> {trPlural(stats.openTodos, "projects.task", "projects.tasks")}</span>
                 </span>
                 {(decisions > 0 || stats.alerts > 0 || stats.waiting > 0) && <span className="pw-card-alerts">
                   {decisions > 0 && <em>{tr("projects.decide2", decisions)}</em>}
