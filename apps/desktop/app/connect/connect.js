@@ -21,6 +21,7 @@ const EN = {
   notFound: "No Noyau answers on this machine.",
   starting: "Starting Noyau… (up to a minute)",
   retrying: "Server unreachable, retrying in {0} s…",
+  localNetwork: "Open Local Network settings",
   "Démarrer Noyau dans WSL": "Start Noyau in WSL",
   "Installer Noyau (WSL2)": "Install Noyau (WSL2)",
   "Démarrer Noyau sur cette machine": "Start Noyau on this machine",
@@ -84,6 +85,7 @@ function scheduleRetry(server, seconds = 10) {
 async function init() {
   const state = await api.state();
   showError(state.error);
+  $("local-network").hidden = !state.localNetworkBlocked;
   $("server").value = state.server || "";
   $("version").textContent = `Noyau desktop ${state.version}`;
   renderRecent(state.recent || []);
@@ -122,6 +124,7 @@ $("copy-cmd").addEventListener("click", async () => {
   } catch { /* user can select the code block */ }
 });
 $("form").addEventListener("submit", (event) => { event.preventDefault(); clearInterval(retryTimer); connect($("server").value); });
+$("local-network").addEventListener("click", () => api.openLocalNetworkSettings());
 $("discover").addEventListener("click", async () => {
   clearInterval(retryTimer);
   busy(true, t("searching"));

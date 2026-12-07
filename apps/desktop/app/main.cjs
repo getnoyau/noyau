@@ -21,6 +21,7 @@ let tray = null;
 let quitting = false;
 let pendingLink = null;
 let lastError = "";
+let localNetworkBlocked = false;
 let e2e = null;
 
 function loadSettings() {
@@ -79,7 +80,10 @@ function createWindow() {
   });
   contents.on("did-fail-load", (_event, code, description, url, isMainFrame) => {
     if (!isMainFrame || code === -3 || url.startsWith("file:")) return; // -3: navigation aborted
-    lastError = `${description} (${url})`;
+    localNetworkBlocked = lib.localNetworkBlocked({ platform: process.platform, code, url });
+    lastError = localNetworkBlocked
+      ? L(`macOS keeps Noyau off the local network, so ${new URL(url).host} cannot be reached. Allow Noyau in System Settings › Privacy & Security › Local Network, then connect again.`, `macOS interdit le réseau local à Noyau : ${new URL(url).host} est injoignable. Autorise Noyau dans Réglages Système › Confidentialité et sécurité › Réseau local, puis reconnecte-toi.`)
+      : `${description} (${url})`;
     showConnect();
   });
   contents.on("render-process-gone", (_event, details) => { lastError = L(`The page stopped (${details.reason}).`, `La page s'est arrêtée (${details.reason}).`); showConnect(); });
@@ -119,6 +123,7 @@ async function openServer(server) {
   settings = lib.rememberServer(settings, server);
   saveSettings();
   lastError = "";
+  localNetworkBlocked = false;
   if (!mainWindow) createWindow();
   buildMenu();
   // Noyau Connect: the window only loads once the end-to-end channel is up, or after an explicit choice to go without it.
@@ -241,7 +246,12 @@ function registerIpc() {
 
   ipcMain.handle("noyau:connect-state", async (event) => {
     if (!fromConnectPage(event)) return null;
-    return { server: settings.server, recent: settings.recent, error: lastError, version: app.getVersion(), platform: process.platform, local: await local.localOptions() };
+    return { server: settings.server, recent: settings.recent, error: lastError, localNetworkBlocked, version: app.getVersion(), platform: process.platform, local: await local.localOptions() };
+  });
+  ipcMain.handle("noyau:local-network-settings", (event) => {
+    if (!fromConnectPage(event) || process.platform !== "darwin") return false;
+    shell.openExternal("x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork");
+    return true;
   });
   ipcMain.handle("noyau:discover", async (event) => (fromConnectPage(event) ? lib.discover() : null));
   ipcMain.handle("noyau:connect", async (event, input) => {

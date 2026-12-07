@@ -11,6 +11,14 @@ test("server address: normalized, https by default, nothing but http(s)", () => 
   assert.equal(lib.normalizeServer(""), null);
 });
 
+test("local network: only macOS, only ERR_ADDRESS_UNREACHABLE, never this machine", () => {
+  assert.equal(lib.localNetworkBlocked({ platform: "darwin", code: -109, url: "https://10.0.0.5:4242/" }), true);
+  assert.equal(lib.localNetworkBlocked({ platform: "darwin", code: -109, url: "http://localhost:4242/" }), false);
+  assert.equal(lib.localNetworkBlocked({ platform: "darwin", code: -102, url: "https://10.0.0.5:4242/" }), false);
+  assert.equal(lib.localNetworkBlocked({ platform: "win32", code: -109, url: "https://10.0.0.5:4242/" }), false);
+  assert.equal(lib.localNetworkBlocked({ platform: "darwin", code: -109, url: "not a url" }), false);
+});
+
 test("certificates: pin local and remote on first access, reject changes", () => {
   assert.equal(lib.certificateDecision({ url: "https://localhost:4242/", fingerprint: "a" }), "ask");
   assert.equal(lib.certificateDecision({ url: "https://localhost:4242/", fingerprint: "b", pins: { "localhost:4242": "a" } }), "mismatch");

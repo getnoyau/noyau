@@ -59,7 +59,7 @@ module.exports = {
     entitlements: "build/entitlements.mac.plist",
     entitlementsInherit: "build/entitlements.mac.plist",
     gatekeeperAssess: false,
-    extendInfo: { NSMicrophoneUsageDescription: "Voice dictation in Noyau." },
+    extendInfo: { NSMicrophoneUsageDescription: "Voice dictation in Noyau.", NSLocalNetworkUsageDescription: "Noyau connects to your Noyau server on this network." },
   },
   dmg: { artifactName: "Noyau-${version}-mac-${arch}.${ext}" },
   linux: { target: ["AppImage", "deb", "tar.gz"].map((target) => ({ target, arch: linuxArch })), icon: "build/icons", category: "Development", maintainer: "Noyau <contact@getnoyau.com>", synopsis: "Workspace for AI coding agents" },

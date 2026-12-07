@@ -9,6 +9,7 @@ if (location.protocol === "file:") {
     connect: (server) => ipcRenderer.invoke("noyau:connect", String(server || "")),
     forget: (server) => ipcRenderer.invoke("noyau:forget", String(server || "")),
     startLocal: () => ipcRenderer.invoke("noyau:start-local"),
+    openLocalNetworkSettings: () => ipcRenderer.invoke("noyau:local-network-settings"),
   });
 } else {
   contextBridge.exposeInMainWorld("noyauDesktop", {

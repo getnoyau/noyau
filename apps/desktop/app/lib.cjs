@@ -23,6 +23,12 @@ function isLocalHost(hostname) {
   return LOCAL_HOSTS.has(String(hostname || "").toLowerCase());
 }
 
+// macOS 15+ blocks an app from its local network until the user allows it: Chromium then reports ERR_ADDRESS_UNREACHABLE (-109).
+function localNetworkBlocked({ platform, code, url }) {
+  if (platform !== "darwin" || code !== -109) return false;
+  try { return !isLocalHost(new URL(url).hostname); } catch { return false; }
+}
+
 function isConnectPage(url, page) {
   return typeof url === "string" && url === pathToFileURL(page).href;
 }
@@ -109,4 +115,4 @@ function rememberServer(settings, server) {
   return { ...settings, server, recent: [server, ...settings.recent.filter((item) => item !== server)].slice(0, 6) };
 }
 
-module.exports = { isConnectPage, DEFAULT_PORT, normalizeServer, isLocalHost, sameOrigin, certificateDecision, parseDeepLink, candidates, probe, discover, cleanSettings, parseSettings, rememberServer };
+module.exports = { isConnectPage, localNetworkBlocked, DEFAULT_PORT, normalizeServer, isLocalHost, sameOrigin, certificateDecision, parseDeepLink, candidates, probe, discover, cleanSettings, parseSettings, rememberServer };
