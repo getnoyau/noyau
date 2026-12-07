@@ -273,10 +273,12 @@ export class ToolLog {
       const rawInput = event.source || event.input;
       const serializedInput = typeof rawInput === "string" ? rawInput : JSON.stringify(rawInput ?? {}, null, 2);
       const planSteps = parsePlanSteps(event.name, event.input);
+      const task = parseTaskEdit(event.name, event.input);
       const call = {
         id: event.id, name: event.name, ...described,
         ...(described.command ? { command: clip(described.command, INPUT_MAX) } : {}),
         ...(planSteps ? { planSteps } : {}),
+        ...(task ? { task } : {}),
         title: described.title || event.name, steps,
         input: clip(serializedInput, INPUT_MAX),
         diffs: diffs && diffs.length ? diffs : null,
@@ -467,6 +469,43 @@ export function parsePlanSteps(name, input) {
   return steps.length ? steps : null;
 }
 
+const STEP_STATUS = { completed: "done", in_progress: "in_progress", pending: "pending" };
+
+// Claude Code's TaskCreate/TaskUpdate change one task per call, unlike the checklist tools that resend the whole plan.
+export function parseTaskEdit(name, input) {
+  const lower = String(name || "").toLowerCase();
+  if (lower === "taskcreate") {
+    const title = oneLine(input?.subject || "");
+    return title ? { op: "create", title } : null;
+  }
+  if (lower !== "taskupdate" || input?.taskId == null) return null;
+  const status = String(input.status || "");
+  return {
+    op: status === "deleted" ? "delete" : "update", id: String(input.taskId),
+    ...(STEP_STATUS[status] ? { status: STEP_STATUS[status] } : {}),
+    ...(input.subject ? { title: oneLine(input.subject) } : {}),
+  };
+}
+
+// The checklist after each call that changes it: whole plans as sent, task edits replayed in order.
+function* planSnapshots(calls) {
+  const tasks = new Map();
+  let created = 0;
+  for (const call of calls) {
+    if (call?.planSteps?.length) { yield { steps: call.planSteps, at: call.at }; continue; }
+    const edit = call?.task;
+    if (!edit) continue;
+    if (edit.op === "create") {
+      created += 1;
+      // Claude Code numbers tasks itself and says so in the result ("Task #3 created"); the count is the fallback.
+      const id = String(call.output || "").match(/#(\d+)/)?.[1] || String(created);
+      tasks.set(id, { title: edit.title, status: "pending" });
+    } else if (edit.op === "delete") tasks.delete(edit.id);
+    else if (tasks.has(edit.id)) tasks.set(edit.id, { ...tasks.get(edit.id), ...(edit.status ? { status: edit.status } : {}), ...(edit.title ? { title: edit.title } : {}) });
+    if (tasks.size) yield { steps: [...tasks.values()], at: call.at };
+  }
+}
+
 // Return the latest active plan checklist for the current turn (or null if none).
 export function latestPlanSteps(calls, messages = [], { working = false } = {}) {
   if (!Array.isArray(calls) || !calls.length) return null;
@@ -477,15 +516,13 @@ export function latestPlanSteps(calls, messages = [], { working = false } = {}) 
       if (Number.isFinite(ts) && ts > 0) { lastUserAt = ts; break; }
     }
   }
-  for (let i = calls.length - 1; i >= 0; i -= 1) {
-    const call = calls[i];
-    if (!call?.planSteps?.length) continue;
-    const done = call.planSteps.filter((step) => step.status === "done").length;
-    // Ignore stale checklists from earlier turns unless the agent is still actively working on an incomplete plan.
-    if (lastUserAt && call.at && call.at < lastUserAt - 5_000 && !(working && done < call.planSteps.length)) return null;
-    return { steps: call.planSteps, done, total: call.planSteps.length, at: call.at || null };
-  }
-  return null;
+  let latest = null;
+  for (const snapshot of planSnapshots(calls)) latest = snapshot;
+  if (!latest) return null;
+  const done = latest.steps.filter((step) => step.status === "done").length;
+  // Ignore stale checklists from earlier turns unless the agent is still actively working on an incomplete plan.
+  if (lastUserAt && latest.at && latest.at < lastUserAt - 5_000 && !(working && done < latest.steps.length)) return null;
+  return { steps: latest.steps, done, total: latest.steps.length, at: latest.at || null };
 }
 
 // Parse a live terminal step checklist (e.g. Antigravity `1/4 steps ... └ ✓ ... ● ... ○ ...`) as a real-time fallback.

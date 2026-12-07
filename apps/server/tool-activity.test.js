@@ -107,6 +107,29 @@ test("tool log bounds oversized inputs and streams incremental reads across over
   assert.ok(calls[0].command.length <= 6_001);
 });
 
+test("latestPlanSteps replays Claude Code TaskCreate and TaskUpdate into one checklist", () => {
+  const at = "2026-12-07T03:00:00Z";
+  const use = (id, name, input) => ({ type: "assistant", timestamp: at, message: { content: [{ type: "tool_use", id, name, input }] } });
+  const result = (id, text) => ({ type: "user", timestamp: at, message: { content: [{ type: "tool_result", tool_use_id: id, content: text }] } });
+  const calls = feed([
+    use("a", "TaskCreate", { subject: "Upgrade mermaid", description: "…" }), result("a", "Task #4 created successfully: Upgrade mermaid"),
+    use("b", "TaskCreate", { subject: "Run the e2e" }), result("b", "Task #5 created successfully: Run the e2e"),
+    use("c", "TaskCreate", { subject: "Throwaway" }), result("c", "Task #6 created successfully: Throwaway"),
+    use("d", "TaskUpdate", { taskId: "4", status: "completed" }),
+    use("e", "TaskUpdate", { taskId: "5", status: "in_progress", subject: "Run the Mermaid e2e" }),
+    use("f", "TaskUpdate", { taskId: "6", status: "deleted" }),
+    use("g", "TaskUpdate", { taskId: "99", status: "completed" }),
+  ], "claude");
+  const plan = latestPlanSteps(calls, [], { working: true });
+  assert.deepEqual(plan?.steps, [{ title: "Upgrade mermaid", status: "done" }, { title: "Run the Mermaid e2e", status: "in_progress" }]);
+  assert.equal(plan?.done, 1);
+  assert.equal(plan?.total, 2);
+  // Without a numbered result (output not read yet), tasks are numbered in creation order like Claude Code does.
+  const unnumbered = feed([use("x", "TaskCreate", { subject: "First" }), use("y", "TaskUpdate", { taskId: "1", status: "in_progress" })], "claude");
+  assert.deepEqual(latestPlanSteps(unnumbered)?.steps, [{ title: "First", status: "in_progress" }]);
+  assert.equal(latestPlanSteps(feed([use("z", "TaskList", {})], "claude")), null);
+});
+
 test("parsePanePlanSteps extracts live terminal step checklists and latestPlanSteps preserves active incomplete plans", () => {
   const pane = [
     "• Ran command",
