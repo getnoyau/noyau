@@ -8,7 +8,7 @@
   .ny-settings.ny-admin { grid-template-columns: 232px minmax(0, 1fr); }
 }
 
-/* Vue d'ensemble : tuiles cliquables qui ouvrent leur section. */
+/* Overview: clickable tiles that open their section. */
 .nyadm-overview { display: grid; gap: var(--ny-space-4); }
 /* All tiles share the same height (grid-auto-rows: 1fr) and centered content; the detail fits on two lines. */
 .nyadm-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(148px, 1fr)); grid-auto-rows: 1fr; gap: var(--ny-space-3); }

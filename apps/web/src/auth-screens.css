@@ -131,7 +131,7 @@
 .nyauth .nyauth-lang .ny-menu-select-trigger:hover, .nyauth .nyauth-lang .ny-menu-select-trigger[aria-expanded="true"] { background: var(--ny-surface-hover); color: var(--ny-text); }
 @media (max-width: 759px) {
   .nyauth .nyauth-lang .ny-menu-select-trigger { position: relative; height: 36px; min-height: 36px; }
-  /* Zone sensible de 40 px sans grandir le pied. */
+  /* 40 px hit area without growing the footer. */
   .nyauth .nyauth-lang .ny-menu-select-trigger::before { content: ""; position: absolute; inset: -2px 0; }
   .ny-menu-select-list.nyauth-lang-list li { min-height: 40px; }
 }

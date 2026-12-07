@@ -44,27 +44,27 @@ for _ in $(seq 1 60); do docker exec "$APP" curl -fsS -o /dev/null http://127.0.
 
 check() { docker exec -e NODE_EXTRA_CA_CERTS=/tmp/caddy-roots.crt "$APP" node /app/apps/server/bin/noyau.mjs expose check "$@" --data /data; }
 
-echo "=== Proxy correct : https://noyau.test ==="
+echo "=== Correct proxy: https://noyau.test ==="
 set +e
 out="$(check)"; code=$?
 set -e
 echo "$out"
-[ "$code" -eq 0 ] || { echo "ÉCHEC : la vérification devait réussir (code $code)."; exit 1; }
-for label in "Accès" "Certificat" "Cookies" "En-têtes proxy" "WebSocket"; do
-  echo "$out" | grep -Eq "^  OK +$label" || { echo "ÉCHEC : « $label » n'est pas OK."; exit 1; }
+[ "$code" -eq 0 ] || { echo "FAILED: the check should have passed (code $code)."; exit 1; }
+for label in "Access" "Certificate" "Cookies" "Proxy headers" "WebSocket"; do
+  echo "$out" | grep -Eq "^  OK +$label" || { echo "FAILED: $label is not OK."; exit 1; }
 done
-echo "$out" | grep -q "ATTENTION\|ÉCHEC" && { echo "ÉCHEC : avertissement inattendu."; exit 1; }
+echo "$out" | grep -q "WARNING\|FAILED" && { echo "FAILED: unexpected warning."; exit 1; }
 
-echo "=== Proxy mal réglé : https://broken.test ==="
+echo "=== Misconfigured proxy: https://broken.test ==="
 set +e
 out="$(check https://broken.test)"; code=$?
 set -e
 echo "$out"
-[ "$code" -ne 0 ] || { echo "ÉCHEC : la vérification devait échouer."; exit 1; }
-echo "$out" | grep -Eq "^  ÉCHEC +En-têtes proxy +Noyau voit la requête en HTTP" || { echo "ÉCHEC : en-tête X-Forwarded-Proto manquant non détecté."; exit 1; }
+[ "$code" -ne 0 ] || { echo "FAILED: the check should have failed."; exit 1; }
+echo "$out" | grep -Eq "^  FAILED +Proxy headers +Noyau sees the request as HTTP" || { echo "FAILED: missing X-Forwarded-Proto header not detected."; exit 1; }
 
-echo "=== Sonde : adresse réelle du visiteur vue par Noyau ==="
+echo "=== Probe: real visitor address seen by Noyau ==="
 seen="$(docker run --rm --network "$NET" -v "$WORK/caddy-root.crt:/root.crt:ro" curlimages/curl:latest -fsS --cacert /root.crt https://noyau.test/api/exposure/probe 2>/dev/null || docker exec -e NODE_EXTRA_CA_CERTS=/tmp/caddy-roots.crt "$APP" node -e 'fetch("https://noyau.test/api/exposure/probe").then((r) => r.text()).then(console.log)')"
 echo "$seen"
-echo "$seen" | grep -q '"protocol":"https","host":"noyau.test","forwarded":true' || { echo "ÉCHEC : en-têtes proxy non appliqués."; exit 1; }
-echo "OK : exposition derrière Caddy vérifiée de bout en bout."
+echo "$seen" | grep -q '"protocol":"https","host":"noyau.test","forwarded":true' || { echo "FAILED: proxy headers not applied."; exit 1; }
+echo "OK: exposure behind Caddy verified end to end."

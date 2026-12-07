@@ -14,17 +14,17 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 
 # name | image | init (systemd: real systemd and user session, like a workstation; plain: container without systemd)
 #     | user (sudo: account with sudo; root; nosudo: no sudo nor prerequisites; nosudo-ready: no sudo, prerequisites present)
-#     | network (fast | slow) | update (1/0) | expected (ok | refus)
+#     | network (fast | slow) | update (1/0) | expected (ok | refused)
 SCENARIOS=(
-  "ubuntu24-poste|ubuntu:24.04|systemd|sudo|fast|1|ok"
-  "ubuntu22-poste|ubuntu:22.04|systemd|sudo|fast|1|ok"
-  "debian12-poste|debian:12|systemd|sudo|fast|1|ok"
-  "fedora-poste|fedora:43|systemd|sudo|fast|1|ok"
+  "ubuntu24-desktop|ubuntu:24.04|systemd|sudo|fast|1|ok"
+  "ubuntu22-desktop|ubuntu:22.04|systemd|sudo|fast|1|ok"
+  "debian12-desktop|debian:12|systemd|sudo|fast|1|ok"
+  "fedora-desktop|fedora:43|systemd|sudo|fast|1|ok"
   "arch-root|archlinux:latest|plain|root|fast|1|ok"
   "opensuse-root|opensuse/tumbleweed:latest|plain|root|fast|0|ok"
-  "debian12-lent|debian:12|plain|root|slow|0|ok"
-  "ubuntu24-sans-sudo|ubuntu:24.04|plain|nosudo|fast|0|refus"
-  "ubuntu24-sans-sudo-pret|ubuntu:24.04|plain|nosudo-ready|fast|1|ok"
+  "debian12-slow|debian:12|plain|root|slow|0|ok"
+  "ubuntu24-nosudo|ubuntu:24.04|plain|nosudo|fast|0|refused"
+  "ubuntu24-nosudo-ready|ubuntu:24.04|plain|nosudo-ready|fast|1|ok"
   "docker"
   "compose"
   "npx"
@@ -44,7 +44,7 @@ for scenario in "${SCENARIOS[@]}"; do
   if [ $# -eq 0 ]; then selected+=("$scenario"); continue; fi
   for want in "$@"; do case "$name" in "$want"*) selected+=("$scenario"); break ;; esac; done
 done
-[ ${#selected[@]} -gt 0 ] || { echo "Aucun scénario ne correspond à : $*" >&2; exit 2; }
+[ ${#selected[@]} -gt 0 ] || { echo "No scenario matches: $*" >&2; exit 2; }
 
 ID="m$$"
 NET="noyau-matrix-$ID" GH="noyau-matrix-gh-$ID"
@@ -68,8 +68,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "=== Export public de HEAD, deux versions (installée, puis mise à jour) ==="
-[ -z "$(git -C "$ROOT" status --porcelain -- scripts apps/server apps/runner apps/web packages package.json Dockerfile docker-compose.yml)" ] || echo "Attention : modifications non commitées ignorées (le banc installe HEAD)." >&2
+echo "=== Public export of HEAD, two versions (installed, then update) ==="
+[ -z "$(git -C "$ROOT" status --porcelain -- scripts apps/server apps/runner apps/web packages package.json Dockerfile docker-compose.yml)" ] || echo "Warning: uncommitted changes ignored (the bench installs HEAD)." >&2
 node "$ROOT/scripts/publish-public.mjs" --out "$WORK/export" --fresh | sed '/^Exclus/d'
 export GIT_AUTHOR_NAME=noyau GIT_AUTHOR_EMAIL=noyau@example.invalid GIT_COMMITTER_NAME=noyau GIT_COMMITTER_EMAIL=noyau@example.invalid
 # Throwaway release key: install.sh and the in-app update only accept signed tags, and the real key never leaves the founder's machine.
@@ -110,9 +110,9 @@ git -C "$WORK/srv/noyau.git" update-ref -d "refs/tags/v$NEXT"
 publish_next() { git -C "$WORK/srv/noyau.git" update-ref "refs/tags/v$NEXT" "$NEXT_REF"; }
 unpublish_next() { git -C "$WORK/srv/noyau.git" update-ref -d "refs/tags/v$NEXT" 2>/dev/null || true; }
 chmod -R a+rX "$WORK/srv"
-echo "Version installée : $CURRENT, release suivante : v$NEXT"
+echo "Installed version: $CURRENT, next release: v$NEXT"
 
-echo "=== Autorité locale et faux GitHub ==="
+echo "=== Local authority and fake GitHub ==="
 mkdir -p "$WORK/tls"
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=Noyau banc CA" -keyout "$WORK/tls/ca.key" -out "$WORK/tls/ca.pem" -addext basicConstraints=critical,CA:TRUE -addext keyUsage=critical,keyCertSign,cRLSign 2>/dev/null
 openssl req -newkey rsa:2048 -nodes -subj "/CN=github.com" -keyout "$WORK/tls/key.pem" -out "$WORK/tls/req.csr" 2>/dev/null
@@ -131,8 +131,8 @@ record() { # record <name> <code> <seconds> <checks obtained> <checks expected�
   local name="$1" code="$2" seconds="$3" checks="$4"; shift 4
   local missing=""
   for need in "$@"; do case " $checks " in *" $need "*) ;; *) missing="$missing $need" ;; esac; done
-  [ -z "$missing" ] && [ "$code" = 0 ] && verdict=OK || verdict="ÉCHEC${missing:+ (manque :$missing)}"
-  printf '%-26s %-8s %5ss  %s\n' "$name" "${verdict%% *}" "$seconds" "$checks${missing:+ | manque :$missing}" | tee -a "$RESULTS"
+  [ -z "$missing" ] && [ "$code" = 0 ] && verdict=OK || verdict="FAILED${missing:+ (missing:$missing)}"
+  printf '%-26s %-8s %5ss  %s\n' "$name" "${verdict%% *}" "$seconds" "$checks${missing:+ | missing:$missing}" | tee -a "$RESULTS"
 }
 summary() { # Log without the setup code or any token.
   grep -vi "code d'installation\|^ *[A-Za-z0-9_-]\{24,\} *$\|setup-code=" "$1" | tail -"${2:-30}" | sed 's/^/  /'
@@ -183,7 +183,7 @@ systemd_image() { # systemd_image <image> -> name of the built image
 
 run_distro() {
   IFS='|' read -r name image init user net update expect <<< "$1"
-  echo "=== $name ($image, $init, utilisateur $user, réseau $net) ==="
+  echo "=== $name ($image, $init, user $user, network $net) ==="
   local family log="$LOGS/$name.log" container="noyau-matrix-$name-$ID" code=0 built=""
   family="$(family_of "$image")"
   local caps=() run_image="$image"
@@ -202,7 +202,7 @@ run_distro() {
   set +e
   {
     docker exec "$container" bash -c "set -e; $(prep_script "$family" "$user" "$net")"
-    local service=aucun; [ "$init" = systemd ] && service=systemd
+    local service=none; [ "$init" = systemd ] && service=systemd
     local envs="FLOW_EXPECT=$expect FLOW_UPDATE=$update FLOW_SERVICE=$service"
     unpublish_next
     if [ "$user" = root ]; then docker exec -e HOME=/root -e SHELL=/bin/bash "$container" bash -lc "$envs bash /flow.sh" &
@@ -222,18 +222,18 @@ run_distro() {
   [ -z "$built" ] || docker image rm -f "$built" >/dev/null 2>&1 || true
   summary "$log" 25
   local need
-  if [ "$expect" = refus ]; then need=(REFUS_CLAIR RIEN_INSTALLE)
+  if [ "$expect" = refused ]; then need=(CLEAR_REFUSAL NOTHING_INSTALLED)
   else
-    need=(INSTALL PATH REPOND COMPTE DOCTOR DESINSTALLE DONNEES_GARDEES ARRETE)
-    [ "$init" = systemd ] && need+=(SERVICE LINGER SERVICE_RETIRE REINSTALLE_PORT REINSTALLE_GARDE_PORT REINSTALLE_APRES_DESINSTALLATION)
-    [ "$update" = 1 ] && need+=(MISE_A_JOUR)
+    need=(INSTALL PATH RESPONDS ACCOUNT DOCTOR UNINSTALLED DATA_KEPT STOPPED)
+    [ "$init" = systemd ] && need+=(SERVICE LINGER SERVICE_REMOVED REINSTALLED_PORT REINSTALL_KEEPS_PORT REINSTALLED_AFTER_UNINSTALL)
+    [ "$update" = 1 ] && need+=(UPDATED)
   fi
   record "$name" "$code" "$(grep -o 'E2E_SECONDS=[0-9]*' "$log" | head -1 | cut -d= -f2 || echo '?')" "$(checks_of "$log")" "${need[@]}"
 }
 
 # Repo image, as in the docs: docker build then docker run with the volumes, first account via the code in the logs.
 run_docker() {
-  echo "=== docker (build + run de l'export) ==="
+  echo "=== docker (build + run of the export) ==="
   local log="$LOGS/docker.log" start=$(date +%s) id port code=0
   {
     set -e
@@ -242,16 +242,16 @@ run_docker() {
     RUNNING="$id"
     port=$(docker port "$id" 4242/tcp | head -1 | sed 's/.*://')
     for _ in $(seq 1 60); do curl -fsSk "https://127.0.0.1:$port/version.json" 2>/dev/null | grep -q version && break; curl -fsS "http://127.0.0.1:$port/version.json" 2>/dev/null | grep -q version && break; sleep 1; done
-    curl -fsSk "https://127.0.0.1:$port/version.json" && echo && echo E2E_REPOND=ok
+    curl -fsSk "https://127.0.0.1:$port/version.json" && echo && echo E2E_RESPONDS=ok
     # The docs command (docker exec noyau cat /data/setup-code), on this container.
     code_setup="$(docker exec "$id" cat /data/setup-code)"
     jar="$(mktemp)"
-    curl -sSk -c "$jar" -H 'content-type: application/json' -H "origin: https://127.0.0.1:$port" -d "{\"code\":\"$code_setup\",\"name\":\"Alice\",\"password\":\"banc-$RANDOM$RANDOM-docker\"}" "https://127.0.0.1:$port/api/setup" | grep -q '"profile"' && echo E2E_COMPTE=ok
+    curl -sSk -c "$jar" -H 'content-type: application/json' -H "origin: https://127.0.0.1:$port" -d "{\"code\":\"$code_setup\",\"name\":\"Alice\",\"password\":\"banc-$RANDOM$RANDOM-docker\"}" "https://127.0.0.1:$port/api/setup" | grep -q '"profile"' && echo E2E_ACCOUNT=ok
     rm -f "$jar"
     doctor="$(docker exec "$id" node /app/apps/server/bin/noyau.mjs doctor --data /data 2>&1)"; printf '%s\n' "$doctor"
-    printf '%s\n' "$doctor" | grep -qE '✓ (Server|Serveur)' && echo E2E_DOCTOR=ok
+    printf '%s\n' "$doctor" | grep -qE '✓ Server' && echo E2E_DOCTOR=ok
     # What the UI offers to update a Docker install.
-    docker exec "$id" node -e "import('/app/apps/server/release-update.js').then(async (m) => console.log('commande de mise à jour affichée :', (await m.installKind({ appDir: '/app', repo: 'getnoyau/noyau' })).command))"
+    docker exec "$id" node -e "import('/app/apps/server/release-update.js').then(async (m) => console.log('update command shown:', (await m.installKind({ appDir: '/app', repo: 'getnoyau/noyau' })).command))"
     docker stop "$id" >/dev/null && docker rm "$id" >/dev/null; RUNNING=""
     # Data survives a new container (volumes): the account still exists.
     id=$(docker run -d -p 127.0.0.1:5346:4242 -v "noyau-matrix-data-$ID:/data" -v "noyau-matrix-home-$ID:/home/noyau" "noyau-matrix-docker:$ID"); RUNNING="$id"
@@ -262,7 +262,7 @@ run_docker() {
   docker volume rm -f "noyau-matrix-data-$ID" "noyau-matrix-home-$ID" >/dev/null 2>&1 || true
   docker image rm -f "noyau-matrix-docker:$ID" >/dev/null 2>&1 || true
   summary "$log" 15
-  record docker "$code" "$(( $(date +%s) - start ))" "$(checks_of "$log")" REPOND COMPTE DOCTOR VOLUMES
+  record docker "$code" "$(( $(date +%s) - start ))" "$(checks_of "$log")" RESPONDS ACCOUNT DOCTOR VOLUMES
 }
 
 # docker compose as on the Download page: compose.yml alone, up -d, setup code in the logs; then the update command it displays.
@@ -284,33 +284,33 @@ run_compose() {
     docker compose up -d 2>&1 | tail -3   # the Download page command
     for _ in $(seq 1 90); do curl -fsSk https://127.0.0.1:5341/version.json 2>/dev/null | grep -q version && break; sleep 2; done
     v1=$(curl -fsSk https://127.0.0.1:5341/version.json | sed -n 's/.*"version": *"\([^"]*\)".*/\1/p'); echo "version : $v1"
-    [ "$v1" = "$CURRENT" ] && echo E2E_REPOND=ok
+    [ "$v1" = "$CURRENT" ] && echo E2E_RESPONDS=ok
     code_setup="$(docker compose logs noyau 2>&1 | grep -iEA2 "setup code|code d'installation" | grep -Eo '[0-9a-f]{32}' | head -1)"
-    [ -n "$code_setup" ] && echo E2E_CODE_JOURNAUX=ok
-    curl -sSk -H 'content-type: application/json' -H 'origin: https://127.0.0.1:5341' -d "{\"code\":\"$code_setup\",\"name\":\"Alice\",\"password\":\"banc-$RANDOM$RANDOM-compose\"}" https://127.0.0.1:5341/api/setup | grep -q '"profile"' && echo E2E_COMPTE=ok
+    [ -n "$code_setup" ] && echo E2E_CODE_IN_LOGS=ok
+    curl -sSk -H 'content-type: application/json' -H 'origin: https://127.0.0.1:5341' -d "{\"code\":\"$code_setup\",\"name\":\"Alice\",\"password\":\"banc-$RANDOM$RANDOM-compose\"}" https://127.0.0.1:5341/api/setup | grep -q '"profile"' && echo E2E_ACCOUNT=ok
     # New release published: the displayed update command must bring it.
     # A plain clone fetches heads and tags only: name the hidden ref explicitly.
     git -C "$WORK/clone" fetch -q origin "$NEXT_REF" && git -C "$WORK/clone" checkout -q FETCH_HEAD
     docker build -q -t "$image" "$WORK/clone" >/dev/null && docker push -q "$image" >/dev/null && docker rmi "$image" >/dev/null
     upd="$(docker compose exec -T noyau node -e "import('/app/apps/server/release-update.js').then(async (m) => console.log((await m.installKind({ appDir: '/app', repo: 'getnoyau/noyau' })).command))")"
-    echo "commande de mise à jour affichée : $upd"
+    echo "update command shown: $upd"
     sh -c "$upd" 2>&1 | tail -5
     for _ in $(seq 1 120); do curl -fsSk https://127.0.0.1:5341/version.json 2>/dev/null | grep -q "\"$NEXT\"" && break; sleep 2; done
-    curl -fsSk https://127.0.0.1:5341/version.json | grep -q "\"$NEXT\"" && echo E2E_MISE_A_JOUR=ok
-    curl -fsSk https://127.0.0.1:5341/api/auth/profiles | grep -q '"setupNeeded":false' && echo E2E_DONNEES_GARDEES=ok
+    curl -fsSk https://127.0.0.1:5341/version.json | grep -q "\"$NEXT\"" && echo E2E_UPDATED=ok
+    curl -fsSk https://127.0.0.1:5341/api/auth/profiles | grep -q '"setupNeeded":false' && echo E2E_DATA_KEPT=ok
     docker compose down -v --rmi all 2>&1 | tail -1
-    ! curl -fsSk -o /dev/null https://127.0.0.1:5341/version.json 2>/dev/null && echo E2E_ARRETE=ok
+    ! curl -fsSk -o /dev/null https://127.0.0.1:5341/version.json 2>/dev/null && echo E2E_STOPPED=ok
   } > "$log" 2>&1 || code=$?
   git -C "$WORK/srv/noyau.git" update-ref refs/heads/main "v$CURRENT^{commit}" 2>/dev/null || true
   cd "$ROOT"
   docker rm -f "noyau-matrix-registry-$ID" >/dev/null 2>&1 || true
   summary "$log" 15
-  record compose "$code" "$(( $(date +%s) - start ))" "$(checks_of "$log")" REPOND CODE_JOURNAUX COMPTE MISE_A_JOUR DONNEES_GARDEES ARRETE
+  record compose "$code" "$(( $(date +%s) - start ))" "$(checks_of "$log")" RESPONDS CODE_IN_LOGS ACCOUNT UPDATED DATA_KEPT STOPPED
 }
 
 # npx: the public command as displayed, then, once a later release is published, the update command Noyau displays.
 run_npx() {
-  echo "=== npx (commande publique) ==="
+  echo "=== npx (public command) ==="
   local log="$LOGS/npx.log" container="noyau-matrix-npx-$ID" code=0 start=$(date +%s)
   docker run -d --name "$container" --network "$NET" --memory 4g -v "$WORK/tls/ca.pem:/tls/ca.pem:ro" -e NODE_EXTRA_CA_CERTS=/tls/ca.pem node:22-bookworm sleep infinity >/dev/null
   RUNNING="$container"
@@ -321,21 +321,21 @@ apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tmux
 echo "+ npx github:getnoyau/noyau start"
 (npx --yes github:getnoyau/noyau start > /tmp/npx.log 2>&1 &)
 for _ in $(seq 1 300); do curl -fsSk https://127.0.0.1:4242/version.json 2>/dev/null | grep -q '"version"' && break; sleep 2; done
-curl -fsSk https://127.0.0.1:4242/version.json | grep -q "\"$CURRENT\"" && echo E2E_REPOND=ok || tail -30 /tmp/npx.log
+curl -fsSk https://127.0.0.1:4242/version.json | grep -q "\"$CURRENT\"" && echo E2E_RESPONDS=ok || tail -30 /tmp/npx.log
 code=$(cat ~/.noyau/data/setup-code 2>/dev/null)
-curl -sSk -H 'content-type: application/json' -H 'origin: https://127.0.0.1:4242' -d "{\"code\":\"$code\",\"name\":\"Alice\",\"password\":\"banc-$RANDOM$RANDOM-npx\"}" https://127.0.0.1:4242/api/setup | grep -q '"profile"' && echo E2E_COMPTE=ok
+curl -sSk -H 'content-type: application/json' -H 'origin: https://127.0.0.1:4242' -d "{\"code\":\"$code\",\"name\":\"Alice\",\"password\":\"banc-$RANDOM$RANDOM-npx\"}" https://127.0.0.1:4242/api/setup | grep -q '"profile"' && echo E2E_ACCOUNT=ok
 curl -fsSk https://127.0.0.1:4242/ | grep -qi 'id="root"' && echo E2E_UI=ok
 app=$(dirname "$(dirname "$(readlink -f "$(ls -d ~/.npm/_npx/*/node_modules/noyau/bin/noyau.mjs | head -1)")")")
 (cd "$app" && node -e "import('./apps/server/release-update.js').then(async (m) => console.log((await m.installKind({ appDir: process.cwd(), repo: 'getnoyau/noyau' })).command))") > /tmp/npx-update-cmd
-echo "commande de mise à jour affichée : $(cat /tmp/npx-update-cmd)"
+echo "update command shown: $(cat /tmp/npx-update-cmd)"
 FLOW
   cat > "$WORK/npx-2.sh" <<'FLOW'
 set -u
 pkill -f "noyau.mjs start" || pkill -f "noyau start" || true; sleep 2
 (sh -c "$(cat /tmp/npx-update-cmd)" > /tmp/npx2.log 2>&1 &)
 for _ in $(seq 1 300); do curl -fsSk https://127.0.0.1:4242/version.json 2>/dev/null | grep -q "\"$NEXT\"" && break; sleep 2; done
-curl -fsSk https://127.0.0.1:4242/version.json | grep -q "\"$NEXT\"" && echo E2E_MISE_A_JOUR=ok || { echo "--- mise à jour npx ---"; tail -20 /tmp/npx2.log; curl -fsSk https://127.0.0.1:4242/version.json; }
-curl -fsSk https://127.0.0.1:4242/api/auth/profiles | grep -q '"setupNeeded":false' && echo E2E_DONNEES_GARDEES=ok
+curl -fsSk https://127.0.0.1:4242/version.json | grep -q "\"$NEXT\"" && echo E2E_UPDATED=ok || { echo "--- npx update ---"; tail -20 /tmp/npx2.log; curl -fsSk https://127.0.0.1:4242/version.json; }
+curl -fsSk https://127.0.0.1:4242/api/auth/profiles | grep -q '"setupNeeded":false' && echo E2E_DATA_KEPT=ok
 FLOW
   docker cp "$WORK/npx-1.sh" "$container:/npx-1.sh" >/dev/null
   docker cp "$WORK/npx-2.sh" "$container:/npx-2.sh" >/dev/null
@@ -348,7 +348,7 @@ FLOW
   set -e
   docker rm -f "$container" >/dev/null 2>&1; RUNNING=""
   summary "$log" 15
-  record npx "$code" "$(( $(date +%s) - start ))" "$(checks_of "$log")" REPOND COMPTE UI MISE_A_JOUR DONNEES_GARDEES
+  record npx "$code" "$(( $(date +%s) - start ))" "$(checks_of "$log")" RESPONDS ACCOUNT UI UPDATED DATA_KEPT
 }
 
 for scenario in "${selected[@]}"; do
@@ -361,6 +361,6 @@ for scenario in "${selected[@]}"; do
 done
 
 echo
-echo "Résultats (journaux : $LOGS) :"
+echo "Results (logs: $LOGS):"
 cat "$RESULTS"
-! grep -q "ÉCHEC" "$RESULTS"
+! grep -q "FAILED" "$RESULTS"

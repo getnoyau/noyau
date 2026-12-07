@@ -31,7 +31,7 @@ test("\"talk\" scene: question, answer, delegated review then return, replayed i
   const second = route("GET", "/api/map/exchanges?project=all").exchanges.slice(before);
   assert.equal(second.length, 8);
   assert.equal(new Set(second.map((item) => item.id)).size, 8);
-  // Filtre par projet du destinataire, comme le serveur.
+  // Filter by the recipient's project, like the server.
   assert.ok(route("GET", "/api/map/exchanges?project=lumen").exchanges.every((item) => item.projectId === "lumen"));
 });
 

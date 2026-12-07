@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { installEdgeSwipe, isEdgeBack } from "./edge-swipe.js";
 
-test("edge swipe: depuis le bord gauche, assez long et horizontal", () => {
+test("edge swipe: from the left edge, long enough and horizontal", () => {
   assert.equal(isEdgeBack({ x: 8, y: 300 }, { x: 120, y: 320 }), true);
   assert.equal(isEdgeBack({ x: 60, y: 300 }, { x: 200, y: 300 }), false, "pas depuis le bord");
   assert.equal(isEdgeBack({ x: 8, y: 300 }, { x: 50, y: 300 }), false, "trop court");

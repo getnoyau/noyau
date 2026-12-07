@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { authError, connectionState, displayAddress } from "./auth-errors.js";
 import { tr } from "./i18n.js";
 
-test("refus du serveur : titre et conseil par code", () => {
+test("server refusal: title and advice per code", () => {
   assert.equal(authError({ status: 403, body: { code: "profile-disabled" } }, { tr }).title, "Compte suspendu");
   assert.equal(authError({ status: 403, body: { code: "profile-pending" } }, { tr }).title, "Compte en attente de validation");
   assert.match(authError({ status: 401, body: { code: "invalid-credentials" } }, { tr }).detail, /majuscules/);
@@ -24,7 +24,7 @@ test("network: silent server or device without network", () => {
   assert.equal(authError(new TypeError("Failed to fetch"), { tr, online: false }).title, "Pas de connexion réseau");
 });
 
-test("message du serveur, puis repli", () => {
+test("server message, then fallback", () => {
   assert.deepEqual(authError({ message: "Lien expiré" }, { tr }), { title: "Lien expiré" });
   assert.deepEqual(authError({}, { tr, fallback: "Inscription impossible." }), { title: "Inscription impossible." });
   assert.equal(authError(null), null);

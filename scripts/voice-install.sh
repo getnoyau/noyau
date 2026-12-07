@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# Installe les moteurs vocaux locaux de Noyau: Vosk (reconnaissance) et Piper (voix).
-# Tout atterrit dans .data/voice, rien n'est installe a l'echelle du systeme.
+# Installs Noyau's local voice engines: Vosk (recognition) and Piper (speech).
+# Everything lands in .data/voice, nothing is installed system-wide.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

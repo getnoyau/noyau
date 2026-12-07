@@ -28,7 +28,7 @@ test("Working filter and search in the description", () => {
   assert.deepEqual(filterThreads(sessions, { query: "CHARGEMENT" }).map((item) => item.id), ["5"]);
 });
 
-test("filtre par projet et sans projet", () => {
+test("filter by project and without project", () => {
   assert.deepEqual(filterThreads(sessions, { project: "o" }).map((item) => item.id), ["3", "5"]);
   assert.deepEqual(filterThreads(sessions, { project: NO_PROJECT }).map((item) => item.id), ["4"]);
 });

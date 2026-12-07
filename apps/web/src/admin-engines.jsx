@@ -5,7 +5,7 @@ import { AdminSkeleton } from "./admin/admin-skeleton.jsx";
 import "./admin-engines.css";
 import { tr } from "./i18n.js";
 
-// Administration > Moteurs : moteurs actifs pour toute l'instance. Ollama a son propre panneau (admin-ollama.jsx).
+// Administration > Engines: engines enabled for the whole instance. Ollama has its own panel (admin-ollama.jsx).
 function Switch({ checked, onChange, label, disabled }) {
   return <button type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled} className={`ny-switch${checked ? " on" : ""}`} onClick={() => onChange(!checked)}><span aria-hidden="true" /></button>;
 }

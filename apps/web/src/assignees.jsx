@@ -11,7 +11,7 @@ export function profileAvatarUrl({ id, name } = {}) {
   const found = (id && accounts.find((profile) => profile.id === id)) || (name && accounts.find((profile) => profile.name === name));
   return found?.avatarUrl || null;
 }
-// Sans profils connus (hors ligne, premier lancement), la liste d'attribution resterait vide.
+// Without known profiles (offline, first launch), the assignee list would stay empty.
 export function hasAssigneeChoices() { return accounts.length > 0; }
 export function primaryAssigneeId() { return accounts.find((profile) => profile.primary)?.id || accounts[0]?.id || "owner"; }
 

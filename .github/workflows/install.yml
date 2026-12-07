@@ -4,7 +4,7 @@ name: Installation
 on:
   workflow_dispatch:
     inputs:
-      matrice:
+      bench:
         description: "Full scripts/install-matrix bench (≈ 12 jobs of 5 to 15 min)"
         type: boolean
         default: false
@@ -37,13 +37,13 @@ jobs:
           path: e2e-logs/results.txt
 
   # Full run per scenario (public command, first account, update, uninstall): on demand and every Monday.
-  matrice:
+  bench:
     name: Bench ${{ matrix.scenario }}
-    if: github.event_name == 'schedule' || inputs.matrice
+    if: github.event_name == 'schedule' || inputs.bench
     strategy:
       fail-fast: false
       matrix:
-        scenario: [ubuntu24-poste, ubuntu22-poste, debian12-poste, fedora-poste, arch-root, opensuse-root, debian12-lent, ubuntu24-sans-sudo, ubuntu24-sans-sudo-pret, docker, compose, npx]
+        scenario: [ubuntu24-desktop, ubuntu22-desktop, debian12-desktop, fedora-desktop, arch-root, opensuse-root, debian12-slow, ubuntu24-nosudo, ubuntu24-nosudo-ready, docker, compose, npx]
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -57,7 +57,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: matrice-${{ matrix.scenario }}
+          name: bench-${{ matrix.scenario }}
           path: matrix-logs/
 
   docker:
@@ -82,7 +82,7 @@ jobs:
         run: |
           start=$(date +%s)
           cat scripts/install.sh | sh -s -- --source "$PWD" --no-open --no-engines
-          echo "Installée en $(( $(date +%s) - start )) s" >> "$GITHUB_STEP_SUMMARY"
+          echo "Installed in $(( $(date +%s) - start )) s" >> "$GITHUB_STEP_SUMMARY"
       - name: Checks
         run: |
           export PATH="$HOME/.local/bin:$PATH"

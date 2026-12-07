@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Logique de l'app de bureau sans Electron : testable avec node --test.
+// Desktop app logic without Electron: testable with node --test.
 const http = require("node:http");
 const https = require("node:https");
 const { pathToFileURL } = require("node:url");

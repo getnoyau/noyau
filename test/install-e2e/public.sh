@@ -115,9 +115,9 @@ for image in "${IMAGES[@]+"${IMAGES[@]}"}"; do
     version=\$(curl -fsSk https://127.0.0.1:4242/version.json 2>/dev/null || curl -fsS http://127.0.0.1:4242/version.json 2>/dev/null || true)
     echo \"version.json : \$version\"
     printf %s \"\$version\" | grep -q '\"version\"' && echo E2E_VERSION=ok
-    # --no-engines: the missing engine line (aucun moteur) is expected; any other ✗ fails.
+    # --no-engines: the No agent engine ready line is expected; any other ✗ fails.
     doctor=\$(noyau doctor 2>&1 || true); printf '%s\\n' \"\$doctor\"
-    printf '%s\\n' \"\$doctor\" | grep -q '✓ Serveur' && ! printf '%s\\n' \"\$doctor\" | grep '✗' | grep -qv 'moteur' && echo E2E_DOCTOR=ok
+    printf '%s\\n' \"\$doctor\" | grep -q '✓ Server' && ! printf '%s\\n' \"\$doctor\" | grep '✗' | grep -qvi 'engine' && echo E2E_DOCTOR=ok
     printf %s \"\$version\" | grep -q '\"version\"' || { echo '--- noyau.log ---'; tail -40 \"\$HOME/.noyau/data/noyau.log\" 2>/dev/null || true; }
     noyau uninstall --yes --purge
     sleep 2
@@ -131,8 +131,8 @@ for image in "${IMAGES[@]+"${IMAGES[@]}"}"; do
   checks="$(grep -o 'E2E_[A-Z]*=ok' "$log" | sed 's/=ok//;s/E2E_//' | tr '\n' ' ' || true)"
   # The setup code (throwaway server key) is never copied into the summary.
   grep -vi "code d'installation\|^ *[A-Za-z0-9_-]\{24,\} *$" "$log" | tail -25 | sed 's/^/  /'
-  for need in VERSION DOCTOR UNINSTALL STOPPED; do case " $checks " in *" $need "*) ;; *) [ "$code" = 0 ] && code="sans-$need" ;; esac; done
-  printf '%-28s %s  %ss  %s\n' "$image" "$([ "$code" = 0 ] && echo OK || echo "ÉCHEC($code)")" "${seconds:-?}" "$checks" | tee -a "$RESULTS"
+  for need in VERSION DOCTOR UNINSTALL STOPPED; do case " $checks " in *" $need "*) ;; *) [ "$code" = 0 ] && code="missing-$need" ;; esac; done
+  printf '%-28s %s  %ss  %s\n' "$image" "$([ "$code" = 0 ] && echo OK || echo "FAILED($code)")" "${seconds:-?}" "$checks" | tee -a "$RESULTS"
 done
 
 if [ "${NOYAU_E2E_EXTRA:-1}" = 1 ]; then
@@ -151,11 +151,11 @@ if [ "${NOYAU_E2E_EXTRA:-1}" = 1 ]; then
   if [ $ok = 1 ]; then
     out=$(docker exec "$COMPOSE" node /app/apps/server/bin/noyau.mjs doctor --data /data 2>&1 || true); printf '%s\n' "$out" >> "$LOGS/compose.log"
     # Same criterion as the distributions: server seen, no ✗ except a missing connected engine.
-    printf '%s\n' "$out" | grep -q '✓ Serveur' && ! printf '%s\n' "$out" | grep '✗' | grep -qv 'moteur' && doctor="DOCTOR"
+    printf '%s\n' "$out" | grep -q '✓ Server' && ! printf '%s\n' "$out" | grep '✗' | grep -qvi 'engine' && doctor="DOCTOR"
   fi
   (cd "$WORK/export" && COMPOSE_PROJECT_NAME="$COMPOSE" docker compose down -v --rmi local) >> "$LOGS/compose.log" 2>&1 || true
   tail -8 "$LOGS/compose.log" | sed 's/^/  /'
-  printf '%-28s %s  %ss  %s\n' "docker compose" "$([ $ok = 1 ] && echo OK || echo ÉCHEC)" "$(( $(date +%s) - start ))" "VERSION $doctor" | tee -a "$RESULTS"
+  printf '%-28s %s  %ss  %s\n' "docker compose" "$([ $ok = 1 ] && echo OK || echo FAILED)" "$(( $(date +%s) - start ))" "VERSION $doctor" | tee -a "$RESULTS"
   fi
 
   echo "=== npx (git+http, comme npx github:getnoyau/noyau) ==="
@@ -177,12 +177,12 @@ if [ "${NOYAU_E2E_EXTRA:-1}" = 1 ]; then
   set -e
   grep -vi "code d'installation\|^ *[A-Za-z0-9_-]\{24,\} *$" "$LOGS/npx.log" | tail -12 | sed 's/^/  /'
   checks="$(grep -o 'E2E_[A-Z]*=ok' "$LOGS/npx.log" | sed 's/=ok//;s/E2E_//' | tr '\n' ' ' || true)"
-  for need in UI DATA; do case " $checks " in *" $need "*) ;; *) [ "$code" = 0 ] && code="sans-$need" ;; esac; done
+  for need in UI DATA; do case " $checks " in *" $need "*) ;; *) [ "$code" = 0 ] && code="missing-$need" ;; esac; done
   seconds="$(grep -o 'E2E_SECONDS=[0-9]*' "$LOGS/npx.log" | cut -d= -f2 || true)"
-  printf '%-28s %s  %ss  %s\n' "npx" "$([ "$code" = 0 ] && echo OK || echo "ÉCHEC($code)")" "${seconds:-?}" "$checks" | tee -a "$RESULTS"
+  printf '%-28s %s  %ss  %s\n' "npx" "$([ "$code" = 0 ] && echo OK || echo "FAILED($code)")" "${seconds:-?}" "$checks" | tee -a "$RESULTS"
 fi
 
 echo
-echo "Résultats :"
+echo "Results:"
 cat "$RESULTS"
-! grep -q "ÉCHEC" "$RESULTS"
+! grep -q "FAILED" "$RESULTS"

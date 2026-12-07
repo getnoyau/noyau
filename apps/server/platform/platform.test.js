@@ -45,7 +45,7 @@ async function fakeProc() {
   return proc;
 }
 
-test("linux : faux /proc lu comme avant (processus, arguments, environnement, fichiers ouverts)", async () => {
+test("linux: fake /proc read as before (processes, arguments, environment, open files)", async () => {
   const proc = await fakeProc();
   const list = await linux.listProcesses({ proc });
   assert.deepEqual(list.get(300), { name: "my worker", ppid: 200, ticks: 15, rssKb: 1024 });

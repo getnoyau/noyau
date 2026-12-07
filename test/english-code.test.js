@@ -10,7 +10,9 @@ const root = path.resolve(import.meta.dirname, "..");
 const CODE = /\.(c?js|mjs|jsx|tsx?|css|sh|ya?ml|ps1|py|swift|kt|java|html|bat|nsh|toml)$/;
 const TRANSLATIONS = ["apps/site/i18n/", "apps/web/src/i18n/", "apps/site/changelog.mjs", "apps/site/seo-pages.mjs", "docs/"];
 const ACCENT = /[àâçéèêëîïôûùüœ]/i;
-const WORDS = /\b(le|la|les|des|une|un|est|sont|pas|sans|avec|pour|dans|qui|que|sur|puis|quand|donc|aussi|seulement|toujours|encore|ou|et|du|au|aux|ce|cette|ces|ses|ne|lorsque)\b/gi;
+const WORDS = /\b(de|du|des|le|la|les|une|et|ou|par|pour|avec|sans|sur|dans|est|sont|pas|ne|que|qui|quand|puis|au|aux|cette|ces|il|elle|ils|ses|leur|mais|donc|comme|tout|tous|toute|toutes|plus|aussi|encore|seul|seule|chaque|après|avant|depuis|vers|entre|sous|lorsque|si|en)\b/gi;
+// Lists of language codes ("fr, es and de") are not French prose.
+const LANGS = /\b(?:en|fr|es|de)(?:\W+(?:and\s+)?(?:en|fr|es|de)\b)+/gi;
 const TITLE = /\b(?:test|it|describe|suite)(?:\.\w+)?\(\s*(["'`])(.*?)\1/g;
 const COMMENT = /(?:\/\/|\/\*|<!--|^\s*\*|^\s*#|^\s*rem\b|^\s*::)\s*(.*)/i;
 const STEP = /^\s*-?\s*name:\s*(.*)/;
@@ -19,8 +21,8 @@ const STRINGS = /"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`/g;
 
 // Quoted text may name a real French UI label; only the prose around it counts.
 const isFrench = (text) => {
-  const prose = text.replace(/(["'`«]).*?(["'`»])/g, "");
-  return ACCENT.test(prose) || (prose.match(WORDS) || []).length >= 3;
+  const prose = text.replace(/(["'`«]).*?(["'`»])/g, "").replace(LANGS, "");
+  return ACCENT.test(prose) || new Set((prose.match(WORDS) || []).map((word) => word.toLowerCase())).size >= 2;
 };
 
 function trackedFiles() {

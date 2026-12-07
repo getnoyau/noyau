@@ -34,7 +34,7 @@
 .ny-sidebar .ny-search kbd { font: 500 10px/1 var(--ny-font-mono); padding: 3px 4px; border: 1px solid var(--ny-border-subtle); border-radius: 4px; color: var(--ny-text-faint); }
 .ny-new-pop.sidebar-new-menu { position: fixed; z-index: 60; right: auto; width: 360px; max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 6px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface); box-shadow: var(--ny-shadow-pop); }
 
-/* Vues : liste compacte, une ligne de 32 px */
+/* Views: compact list, one 32 px row */
 .ny-sidebar .main-nav.ny-nav { gap: 1px; padding-bottom: var(--ny-space-2); }
 .ny-sidebar .ny-nav-customize { width: var(--ny-row-height); height: var(--ny-row-height); padding: 0; margin: 0; display: inline-grid; place-items: center; border: 1px solid transparent; border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text-faint); cursor: pointer; transition: background var(--ny-duration) ease, color var(--ny-duration) ease, border-color var(--ny-duration) ease; }
 .ny-sidebar .ny-nav-customize:hover, .ny-sidebar .ny-nav-customize[aria-pressed="true"] { color: var(--ny-text); background: var(--ny-surface-hover); border-color: var(--ny-border-subtle); }
@@ -161,7 +161,7 @@
 .ny-foot-settings.active { color: var(--ny-accent); }
 .ny-foot-row .ny-foot-help { width: 36px; height: 36px; }
 
-/* Focus clavier visible partout dans la coquille */
+/* Keyboard focus visible everywhere in the shell */
 .ny-sidebar :is(button, summary):focus-visible { outline: 2px solid var(--ny-focus); outline-offset: -2px; }
 
 /* Phone drawer (< 760 px): src/mobile/mobile.css, Parity-mobile. */
@@ -209,7 +209,7 @@
 .palette-row:has(.palette-rule) { grid-template-columns: 22px minmax(0, 1fr) auto auto; }
 .palette-row time { font-size: var(--ny-text-2xs); color: var(--ny-text-faint); font-variant-numeric: tabular-nums; }
 
-/* Liste de choix maison (src/shell/menu-select.jsx) : remplace le <select> natif. */
+/* Custom choice list (src/shell/menu-select.jsx): replaces the native <select>. */
 .ny-menu-select { position: relative; display: inline-flex; min-width: 0; }
 .ny-menu-select.setting-select, .settings-page .ny-menu-select.setting-select { height: auto; min-height: 0; padding: 0; border: 0; background: transparent; }
 .ny-menu-select-trigger, .settings-page .settings-list .ny-menu-select-trigger { display: inline-flex; align-items: center; justify-content: space-between; gap: var(--ny-space-2); width: 100%; min-width: 128px; min-height: 32px; padding: 0 var(--ny-space-2) 0 var(--ny-space-3); border: 1px solid var(--ny-input-border); border-radius: var(--ny-radius-lg); background: transparent; color: var(--ny-text); font: var(--ny-weight-medium) var(--ny-text-sm)/1 var(--ny-font-sans); cursor: pointer; transition: background var(--ny-duration) var(--ny-ease), border-color var(--ny-duration) var(--ny-ease); }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Calculs de la Vue d'ensemble, sans React ni i18n (testables sous Node).
+// Overview computations, without React or i18n (testable under Node).
 
 // Lowest remaining quota per engine: that is the one that will block first.
 export function quotaSummary(quotas = {}) {

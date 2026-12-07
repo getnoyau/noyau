@@ -87,7 +87,7 @@ test("a learned alias catches a badly transcribed proper name", async () => {
     root: "/tmp/noyau",
     dataDir: directory,
     onAction: (action) => actions.push(action),
-    // Plusieurs noms voisins: sans alias, rien ne se detache.
+    // Several similar names: without an alias, none stands out.
     listAgents: () => [
       { id: "noyau-codex-1", name: "Orbit" },
       { id: "noyau-codex-2", name: "Orbit Scraper" },

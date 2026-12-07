@@ -30,7 +30,7 @@ async function openSpace(page) {
 // Left Espace for a view, a sheet or a window.
 const left = (page) => page.evaluate(() => !document.querySelector(".ny-space") || Boolean(document.querySelector('[role="dialog"]')));
 
-test("retour depuis chaque tuile d'Espace : Espace revient", async ({ page }) => {
+test("back from each Space tile: Space comes back", async ({ page }) => {
   await start(page);
   await openSpace(page);
   const tiles = await page.locator(".ny-space [data-tile]").evaluateAll((items) => items.map((item) => item.dataset.tile));

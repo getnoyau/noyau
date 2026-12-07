@@ -13,7 +13,7 @@
 .agent-chat-feed { gap: var(--ny-space-6, 24px); padding-inline: max(var(--ny-space-5, 20px), calc((100% - var(--ny-thread-width, 820px)) / 2)); }
 .agent-chat-bottom { padding-inline: max(var(--ny-space-4, 16px), calc((100% - var(--ny-thread-width, 820px)) / 2)); background: var(--ny-canvas, var(--c-0e1210)); }
 
-/* Agent : pas de bulle, pas d'avatar, colonne de lecture. */
+/* Agent: no bubble, no avatar, reading column. */
 .agent-chat-feed .agent-chat-message.assistant { align-self: stretch; max-width: 100%; }
 .agent-chat-feed .agent-chat-message.assistant .agent-chat-bubble { padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--ny-text, var(--text)); font-size: var(--ny-text-md, 14px); line-height: 1.65; box-shadow: none; }
 .agent-chat-feed .agent-chat-message.assistant .agent-chat-meta { margin: 0 0 var(--ny-space-1, 4px); gap: var(--ny-space-2, 8px); color: var(--ny-text-faint, var(--muted)); font-size: var(--ny-text-2xs, 11px); }

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # A user's journey on a blank machine, run in the container by run.sh (never on the host):
 # public command as displayed → Noyau answers → first account → update → uninstall.
-# Variables: FLOW_EXPECT (ok | refus), FLOW_UPDATE (1/0), FLOW_SERVICE (systemd | aucun).
+# Variables: FLOW_EXPECT (ok | refused), FLOW_UPDATE (1/0), FLOW_SERVICE (systemd | none).
 # With systemd: re-running the installer with another port keeps data, and a reinstall after uninstall finds them again.
 set -uo pipefail
 INSTALL_CMD='curl -fsSL https://raw.githubusercontent.com/getnoyau/noyau/main/scripts/install.sh | sh'
@@ -22,10 +22,10 @@ echo "+ $INSTALL_CMD"
 sh -c "$INSTALL_CMD" 2>&1 | tee /tmp/install.log
 code=${PIPESTATUS[0]}
 echo "E2E_SECONDS=$(( $(date +%s) - start ))"
-if [ "${FLOW_EXPECT:-ok}" = refus ]; then
+if [ "${FLOW_EXPECT:-ok}" = refused ]; then
   # No rights to install the prerequisites: immediate stop, a message saying what to do, nothing installed.
-  [ "$code" != 0 ] && grep -q "sudo" /tmp/install.log && ! grep -qi "verrou\|lock file\|Permission denied\|are you root" /tmp/install.log && ok REFUS_CLAIR
-  [ ! -e "$HOME/.noyau/app" ] && ok RIEN_INSTALLE
+  [ "$code" != 0 ] && grep -q "sudo" /tmp/install.log && ! grep -qi "verrou\|lock file\|Permission denied\|are you root" /tmp/install.log && ok CLEAR_REFUSAL
+  [ ! -e "$HOME/.noyau/app" ] && ok NOTHING_INSTALLED
   exit 0
 fi
 [ "$code" = 0 ] && ok INSTALL
@@ -35,8 +35,8 @@ export PATH="$HOME/.local/bin:$PATH"
 
 before="$(version)"
 echo "version.json : $before"
-[ -n "$before" ] && ok REPOND
-if [ "${FLOW_SERVICE:-aucun}" = systemd ]; then
+[ -n "$before" ] && ok RESPONDS
+if [ "${FLOW_SERVICE:-none}" = systemd ]; then
   systemctl --user is-active noyau && systemctl --user is-enabled noyau && ok SERVICE
   [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null)" = yes ] && ok LINGER
 fi
@@ -45,15 +45,15 @@ fi
 setup_code="$(cat "$HOME/.noyau/data/setup-code" 2>/dev/null)"
 password="banc-$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 status="$(get /api/auth/profiles)"
-echo "profils : $status"
+echo "profiles: $status"
 answer="$(post /api/setup "{\"code\":\"$setup_code\",\"name\":\"Alice\",\"password\":\"$password\",\"remember\":true}")"
-echo "création du compte : $(printf %s "$answer" | head -c 200 | sed 's/"token":"[^"]*"/"token":"…"/g')"
+echo "account creation: $(printf %s "$answer" | head -c 200 | sed 's/"token":"[^"]*"/"token":"…"/g')"
 rm -f "$JAR"; JAR="$(mktemp)"
 login="$(post /api/auth "{\"identifier\":\"alice\",\"password\":\"$password\"}")"
-printf %s "$login" | grep -q '"profile"' && get /api/auth/profiles | grep -q '"setupNeeded":false' && ok COMPTE
+printf %s "$login" | grep -q '"profile"' && get /api/auth/profiles | grep -q '"setupNeeded":false' && ok ACCOUNT
 
 doctor="$(noyau doctor 2>&1)"; printf '%s\n' "$doctor"
-printf '%s\n' "$doctor" | grep -qE '✓ (Server|Serveur)' && ! printf '%s\n' "$doctor" | grep '✗' | grep -qviE 'engine|moteur' && ok DOCTOR
+printf '%s\n' "$doctor" | grep -qE '✓ Server' && ! printf '%s\n' "$doctor" | grep '✗' | grep -qviE 'engine' && ok DOCTOR
 
 if [ "${FLOW_UPDATE:-1}" = 1 ]; then
   # run.sh publishes the next release once this file exists.
@@ -62,8 +62,8 @@ if [ "${FLOW_UPDATE:-1}" = 1 ]; then
   echo "+ noyau update"
   noyau update 2>&1 | tail -15
   target="$(git -C "$HOME/.noyau/app" describe --tags --exact-match 2>/dev/null | sed 's/^v//')"
-  echo "version installée après mise à jour : $target (avant : $before)"
-  if [ "${FLOW_SERVICE:-aucun}" != systemd ]; then
+  echo "version installed after update: $target (before: $before)"
+  if [ "${FLOW_SERVICE:-none}" != systemd ]; then
     # Without a service, the user restarts it: that is what "noyau update" says.
     pkill -f "$HOME/.noyau/app.previous/bin/noyau.mjs start" 2>/dev/null || pkill -f "noyau.mjs start" || true
     sleep 2
@@ -71,36 +71,36 @@ if [ "${FLOW_UPDATE:-1}" = 1 ]; then
   fi
   if [ -n "$target" ] && [ "$target" != "$before" ] && wait_version "$target"; then
     rm -f "$JAR"; JAR="$(mktemp)"
-    post /api/auth "{\"identifier\":\"alice\",\"password\":\"$password\"}" | grep -q '"profile"' && ok MISE_A_JOUR
+    post /api/auth "{\"identifier\":\"alice\",\"password\":\"$password\"}" | grep -q '"profile"' && ok UPDATED
   fi
   echo "version servie : $(version)"
 fi
 
-if [ "${FLOW_SERVICE:-aucun}" = systemd ]; then
+if [ "${FLOW_SERVICE:-none}" = systemd ]; then
   # Same public command again, with another port: the app is replaced, the account stays, the old port is released.
   echo "+ $INSTALL_CMD -s -- --port 4300 --https-port 4301"
   sh -c "${INSTALL_CMD% sh} sh -s -- --port 4300 --https-port 4301 --no-open" > /tmp/reinstall.log 2>&1; rc=$?
   tail -5 /tmp/reinstall.log
   P=4300
-  [ "$rc" = 0 ] && wait_up && login_ok && P=4242 && [ -z "$(version)" ] && ok REINSTALLE_PORT
+  [ "$rc" = 0 ] && wait_up && login_ok && P=4242 && [ -z "$(version)" ] && ok REINSTALLED_PORT
   # Without options, a reinstall keeps the chosen port.
   P=4300
-  sh -c "$INSTALL_CMD" > /tmp/reinstall2.log 2>&1 && wait_up && login_ok && ok REINSTALLE_GARDE_PORT
+  sh -c "$INSTALL_CMD" > /tmp/reinstall2.log 2>&1 && wait_up && login_ok && ok REINSTALL_KEEPS_PORT
 fi
 
 echo "+ noyau uninstall --yes"
 noyau uninstall --yes 2>&1
 sleep 3
-[ ! -e "$HOME/.noyau/app" ] && [ ! -e "$HOME/.local/bin/noyau" ] && ! grep -qs '# noyau: PATH' "$HOME/.bashrc" && ok DESINSTALLE
-[ -s "$HOME/.noyau/data/profiles.json" ] || [ -n "$(ls -A "$HOME/.noyau/data" 2>/dev/null)" ] && ok DONNEES_GARDEES
-[ -z "$(version)" ] && ok ARRETE
-if [ "${FLOW_SERVICE:-aucun}" = systemd ]; then
+[ ! -e "$HOME/.noyau/app" ] && [ ! -e "$HOME/.local/bin/noyau" ] && ! grep -qs '# noyau: PATH' "$HOME/.bashrc" && ok UNINSTALLED
+[ -s "$HOME/.noyau/data/profiles.json" ] || [ -n "$(ls -A "$HOME/.noyau/data" 2>/dev/null)" ] && ok DATA_KEPT
+[ -z "$(version)" ] && ok STOPPED
+if [ "${FLOW_SERVICE:-none}" = systemd ]; then
   # Installing again after an uninstall finds the account and the port where they were.
-  sh -c "$INSTALL_CMD" > /tmp/reinstall3.log 2>&1 && wait_up && login_ok && get /api/auth/profiles | grep -q '"setupNeeded":false' && ok REINSTALLE_APRES_DESINSTALLATION
+  sh -c "$INSTALL_CMD" > /tmp/reinstall3.log 2>&1 && wait_up && login_ok && get /api/auth/profiles | grep -q '"setupNeeded":false' && ok REINSTALLED_AFTER_UNINSTALL
   tail -3 /tmp/reinstall3.log
   noyau uninstall --yes >/dev/null 2>&1; sleep 3
 fi
-if [ "${FLOW_SERVICE:-aucun}" = systemd ]; then
-  [ ! -e "$HOME/.config/systemd/user/noyau.service" ] && ok SERVICE_RETIRE
+if [ "${FLOW_SERVICE:-none}" = systemd ]; then
+  [ ! -e "$HOME/.config/systemd/user/noyau.service" ] && ok SERVICE_REMOVED
 fi
 exit 0

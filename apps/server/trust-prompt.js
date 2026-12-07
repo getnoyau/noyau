@@ -3,7 +3,7 @@
 // The order of answers varies between agents: read the menu instead of assuming it.
 const TRUST_QUESTIONS = [
   // Formulations connues: Claude "files in this folder", Antigravity "contents of this project",
-  // Codex "trust this folder". On accepte toute question de confiance courte.
+  // Codex "trust this folder". Any short trust question is accepted.
   /do you trust\b[^?\n]{0,80}\?/i,
   /trust (the (files|contents)[^?\n]{0,40}|this (folder|directory|workspace|project|repo))/i,
   /allow [\w .]+ to (work|run|operate) in this (folder|directory|workspace|project)/i,

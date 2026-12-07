@@ -203,7 +203,7 @@
   .settings-page.settings-page :is(.ny-menu-select-trigger, select.setting-select) { min-height: 40px; }
   /* Same top margin as the other phone pages (title 24 px from the edge). */
   .ny-settings.phone > .ny-settings-side { padding-top: 24px; }
-  /* Sections autonomes : description au-dessus, actions pleine largeur en dessous. */
+  /* Standalone sections: description above, full-width actions below. */
   .ny-settings-section.bare > .panel > :is(.aiw-head, .nyt-head, .nya-head, .nyr-head, .panel-head) { flex-direction: column; align-items: stretch; }
   .ny-settings-section.bare > .panel > :is(.aiw-head, .nyt-head, .nya-head, .nyr-head, .panel-head) > div:not(:first-child) { flex-wrap: wrap; }
   .ny-settings-section.bare > .panel > :is(.aiw-head, .nyt-head, .nya-head, .nyr-head, .panel-head) > :not(:first-child) > *, .ny-settings-section.bare > .panel > :is(.aiw-head, .nyt-head, .nya-head, .nyr-head, .panel-head) > button { flex: 1 1 auto; }

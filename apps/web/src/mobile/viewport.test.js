@@ -23,7 +23,7 @@ test("without an active field, a collapsing address bar does not count as a keyb
   assert.equal(m.baseline, 700);
 });
 
-test("petite variation sous le seuil : pas de clavier", () => {
+test("small change under the threshold: no keyboard", () => {
   const m = keyboardMetrics({ baseline: 844, layoutHeight: 844, visualHeight: 844 - KEYBOARD_THRESHOLD + 10, focused: true });
   assert.equal(m.open, false);
 });

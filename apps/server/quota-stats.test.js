@@ -160,7 +160,7 @@ function aggregateFor(state, registry, file = "/c/p/x.jsonl") {
   return aggregateQuotaStats({ files: new Map([[file, { ...base, ...state }]]), registry, ...range, proxyWorkdir: "/w/proxy" }).providers.claude;
 }
 
-test("attribution: seul agent du dossier = probable, plusieurs = hors agent, jamais au hasard", () => {
+test("attribution: only agent in the folder = probable, several = outside agent, never at random", () => {
   const alone = aggregateFor({}, { agents: { a: { name: "A", cwd: "/w/a", createdAt: iso(-60) } }, links: {} });
   assert.equal(alone.rows[0].probableFresh, 100);
   assert.equal(alone.attribution.probable, 100);

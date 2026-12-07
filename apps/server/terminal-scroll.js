@@ -37,7 +37,7 @@ export class TerminalScroller {
     this.run = run;
     this.target = target;
     this.onState = onState;
-    this.copyMode = false; // copy-mode ouvert par cette connexion
+    this.copyMode = false; // copy-mode opened by this connection
     this.wheelNet = 0; // notches up sent to the agent, not yet compensated
     this.keyRemainder = 0;
     this.wheelRemainder = 0;

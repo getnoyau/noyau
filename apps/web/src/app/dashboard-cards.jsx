@@ -23,7 +23,7 @@ function RelativeTime({ date }) {
 
 const CONTEXT_GAUGE_STEPS = 10;
 
-// Jauge graduee: chaque cran represente 10% de fenetre consommee.
+// Graduated gauge: each notch is 10% of the window used.
 function ContextGauge({ advice, small = false }) {
   if (!advice) return null;
   const used = Math.max(0, Math.min(100, 100 - advice.percent));

@@ -137,14 +137,14 @@ L'image est publiée pour amd64 et arm64 à chaque release (`ghcr.io/getnoyau/no
 
 | Scénario | Machine |
 |---|---|
-| `ubuntu24-poste`, `ubuntu22-poste`, `debian12-poste`, `fedora-poste` | systemd et session utilisateur réels, compte avec sudo, ni Node ni git |
+| `ubuntu24-desktop`, `ubuntu22-desktop`, `debian12-desktop`, `fedora-desktop` | systemd et session utilisateur réels, compte avec sudo, ni Node ni git |
 | `arch-root`, `opensuse-root` | root, sans systemd |
-| `debian12-lent` | 250 ms ± 80, 1 % de pertes, 4 Mbit/s |
-| `ubuntu24-sans-sudo` | compte sans sudo ni prérequis : refus clair, rien d'installé |
-| `ubuntu24-sans-sudo-pret` | compte sans sudo, prérequis posés par l'administrateur |
+| `debian12-slow` | 250 ms ± 80, 1 % de pertes, 4 Mbit/s |
+| `ubuntu24-nosudo` | compte sans sudo ni prérequis : refus clair, rien d'installé |
+| `ubuntu24-nosudo-ready` | compte sans sudo, prérequis posés par l'administrateur |
 | `docker`, `compose`, `npx` | image construite et volumes ; commande de la page Télécharger puis mise à jour affichée par Noyau ; `npx github:getnoyau/noyau start` puis sa mise à jour |
 
-Une machine à la fois (≈ 5 à 15 min chacune) ; `NOYAU_MATRIX_LOGS=dossier` garde journaux et `results.txt`. En CI : job « Banc » (déclenchement manuel avec `matrice`, et chaque lundi).
+Une machine à la fois (≈ 5 à 15 min chacune) ; `NOYAU_MATRIX_LOGS=dossier` garde journaux et `results.txt`. En CI : job « Banc » (déclenchement manuel avec `bench`, et chaque lundi).
 
 ## Chiffrement du disque
 

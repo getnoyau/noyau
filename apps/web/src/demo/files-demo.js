@@ -10,7 +10,7 @@ const FILES = {
   "maquette-paiement.svg": { type: "image/svg+xml", age: 3, text: "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"390\" height=\"640\" viewBox=\"0 0 390 640\"><rect width=\"390\" height=\"640\" rx=\"36\" fill=\"#10151a\"/><rect x=\"24\" y=\"60\" width=\"342\" height=\"120\" rx=\"18\" fill=\"#1d2630\"/><text x=\"44\" y=\"110\" fill=\"#e8eef2\" font-family=\"sans-serif\" font-size=\"22\" font-weight=\"700\">Chambre double</text><text x=\"44\" y=\"145\" fill=\"#93a1ad\" font-family=\"sans-serif\" font-size=\"16\">2 nuits · 248 €</text><rect x=\"24\" y=\"540\" width=\"342\" height=\"56\" rx=\"28\" fill=\"#f4f6f8\"/><text x=\"195\" y=\"575\" fill=\"#10151a\" font-family=\"sans-serif\" font-size=\"18\" font-weight=\"700\" text-anchor=\"middle\">Payer avec Apple Pay</text></svg>" }
 };
 
-// Fichiers lourds sans contenu lisible : ils montrent tailles, familles et vignette de repli.
+// Heavy files without readable content: they show sizes, families and the fallback thumbnail.
 const HEAVY = {
   "demo-paiement.mp4": { type: "video/mp4", age: 2, size: 18_400_000 },
   "contrat-hebergement.pdf": { type: "application/pdf", age: 9, size: 284_000 },

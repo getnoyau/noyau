@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { groupSections } from "./settings-groups.js";
 
-test("groupSections garde l'ordre d'apparition et regroupe par group", () => {
+test("groupSections keeps the order of appearance and groups by group", () => {
   const groups = groupSections([
     { id: "general", group: "Compte" }, { id: "agents", group: "Agents" }, { id: "notifications", group: "Compte" }, { id: "machine" }, { title: "sans id" },
   ]);

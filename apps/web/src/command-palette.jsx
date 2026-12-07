@@ -299,7 +299,7 @@ export function CommandPalette({ api, activeSessionId = null, sessions = [], pro
       }
       for (const hit of hits.query === text ? hits.items : []) out.push({ section: tr("command.conversations"), key: `hit-${hit.sessionId}-${hit.at}-${hit.snippet.slice(0, 20)}`, icon: hit.direction === "in" ? "edit" : "chat", title: `${hit.name}${hit.direction === "in" ? ` · ${tr("common.youInformal")}` : ""}`, detail: hit.snippet, at: hit.at, run: () => { requestThreadFind({ sessionId: hit.sessionId, query: text, snippet: hit.snippet }); onOpenAgent(hit.sessionId); close(); } });
     } else {
-      // Au repos : de quoi agir sans rien taper.
+      // Idle: ways to act without typing anything.
       const blocking = new Set(inboxRows.map((item) => item.sessionId));
       const recent = [...sessions].filter((item) => !blocking.has(item.id)).sort((a, b) => (Date.parse(b.activityAt || "") || 0) - (Date.parse(a.activityAt || "") || 0)).slice(0, 5);
       out.push(...actions.map(actionRow), ...recent.map((session) => agentRow(session, tr("common.recent"))), ...views.map(viewRow));

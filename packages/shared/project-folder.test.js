@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { folderName, projectFolder } from "./project-folder.js";
 
-test("nom de dossier sans accents ni espaces", () => {
+test("folder name without accents or spaces", () => {
   assert.equal(folderName("Café Été 2026 !"), "cafe-ete-2026");
   assert.equal(folderName("  "), "");
 });

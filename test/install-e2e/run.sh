@@ -13,7 +13,7 @@ WORK="$(mktemp -d "${TMPDIR:-/tmp}/noyau-e2e.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 # A fixed branch name: in CI a tag push checks out a detached HEAD, which `git clone --branch` cannot take.
 REF=install-e2e
-[ -z "$(git -C "$ROOT" status --porcelain -- scripts bin server src package.json)" ] || echo "Attention : modifications non commitées ignorées (le test installe HEAD)." >&2
+[ -z "$(git -C "$ROOT" status --porcelain -- scripts bin server src package.json)" ] || echo "Warning: uncommitted changes ignored (the test installs HEAD)." >&2
 git clone -q --bare --no-local "$ROOT" "$WORK/noyau.git"
 git -C "$WORK/noyau.git" update-ref "refs/heads/$REF" "$(git -C "$ROOT" rev-parse HEAD)"
 cp "$ROOT/scripts/install.sh" "$WORK/install.sh"
@@ -46,7 +46,7 @@ for image in "${IMAGES[@]}"; do
       export PATH=\"\$HOME/.local/bin:\$PATH\"
       . \"\$HOME/.nvm/nvm.sh\" 2>/dev/null || true
       profiles=\$(curl -fsSLk http://127.0.0.1:4242/api/auth/profiles 2>&1 || curl -fsSLk https://127.0.0.1:4242/api/auth/profiles 2>&1 || true)
-      echo \"profils : \$(printf %s \"\$profiles\" | head -c 300)\"
+      echo \"profiles: \$(printf %s \"\$profiles\" | head -c 300)\"
       printf %s \"\$profiles\" | grep -Eq '\"setupNeeded\": ?true' && echo E2E_SETUP_NEEDED=ok
       curl -fsSk https://127.0.0.1:4242/api/auth/profiles >/dev/null && echo E2E_HTTPS=ok
       test -s \"\$HOME/.noyau/data/setup-code\" && echo E2E_SETUP_CODE=ok || true
@@ -62,8 +62,8 @@ for image in "${IMAGES[@]}"; do
   checks="$(grep -o 'E2E_[A-Z_]*=ok' "$log" | sed 's/=ok//;s/E2E_//' | tr '\n' ' ' || true)"
   # The setup code (throwaway server key) is never copied into the summary.
   grep -vi "code d'installation\|^    [A-Za-z0-9_-]\{40,\}$" "$log" | tail -25 | sed 's/^/  /'
-  for need in SETUP_NEEDED HTTPS QR UNINSTALL; do case " $checks " in *" $need "*) ;; *) [ $code = 0 ] && code="sans-$need" ;; esac; done
-  printf '%-14s %s  %ss  %s\n' "$image" "$([ "$code" = 0 ] && echo OK || echo "ÉCHEC($code)")" "${seconds:-?}" "$checks" | tee -a "$RESULTS"
+  for need in SETUP_NEEDED HTTPS QR UNINSTALL; do case " $checks " in *" $need "*) ;; *) [ $code = 0 ] && code="missing-$need" ;; esac; done
+  printf '%-14s %s  %ss  %s\n' "$image" "$([ "$code" = 0 ] && echo OK || echo "FAILED($code)")" "${seconds:-?}" "$checks" | tee -a "$RESULTS"
 done
 
 if [ "${NOYAU_E2E_DOCKER:-0}" = 1 ]; then
@@ -77,10 +77,10 @@ if [ "${NOYAU_E2E_DOCKER:-0}" = 1 ]; then
   for _ in $(seq 1 60); do curl -fsS "http://127.0.0.1:$port/api/auth/profiles" 2>/dev/null | grep -q setupNeeded && { ok=1; break; }; sleep 1; done
   up=$(( $(date +%s) - start - built ))
   docker stop "$id" >/dev/null
-  printf '%-14s %s  build %ss, démarrage %ss\n' "docker" "$([ $ok = 1 ] && echo OK || echo ÉCHEC)" "$built" "$up" | tee -a "$RESULTS"
+  printf '%-14s %s  build %ss, startup %ss\n' "docker" "$([ $ok = 1 ] && echo OK || echo FAILED)" "$built" "$up" | tee -a "$RESULTS"
 fi
 
 echo
-echo "Résultats :"
+echo "Results:"
 cat "$RESULTS"
-! grep -q "ÉCHEC" "$RESULTS"
+! grep -q "FAILED" "$RESULTS"
