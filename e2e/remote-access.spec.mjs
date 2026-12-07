@@ -15,7 +15,7 @@ async function boot(page, theme, url) {
   await page.goto(url);
 }
 
-async function checkDialog(page, { name, viewport, phone, theme }) {
+async function checkDialog(page, { name, viewport, phone, theme, branch }) {
   const dialog = page.getByRole("dialog", { name: "Travailler dessus" });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("tab")).toHaveCount(3);
@@ -54,7 +54,7 @@ async function checkDialog(page, { name, viewport, phone, theme }) {
 
   // Clone: a credential-free URL, the branch, and a warning for uncommitted work.
   await dialog.getByRole("tab", { name: "Cloner" }).click();
-  await expect(dialog.getByTestId("nyra-clone")).toContainText(/^git clone https:\/\/github\.com\/demo\/\w+\.git && cd \w+ && git checkout feat\/remises$/);
+  await expect(dialog.getByTestId("nyra-clone")).toContainText(new RegExp(String.raw`^git clone https://github\.com/demo/\w+\.git && cd \w+ && git checkout ${branch}$`));
   await expect(dialog).toContainText("4 fichiers non commités");
   await audit("clone");
   return dialog;
@@ -68,7 +68,7 @@ for (const [label, viewport, phone] of VIEWPORTS) for (const theme of ["noyau", 
     await page.locator(".terminal-toolbar").waitFor();
     await page.getByRole("button", { name: phone ? "Actions du fil" : "Actions de l’agent", exact: true }).click();
     await page.getByRole("dialog", { name: "Actions du fil" }).getByRole("button", { name: /^Travailler dessus/ }).click();
-    const dialog = await checkDialog(page, { name: "agent", viewport, phone, theme });
+    const dialog = await checkDialog(page, { name: "agent", viewport, phone, theme, branch: "ATL-12-apple-pay" });
     // Uncommitted work: one click opens the ship dialog in the Changes panel.
     await dialog.getByRole("button", { name: "Commiter et pousser d'abord" }).click();
     await expect(dialog).toHaveCount(0);
@@ -88,7 +88,7 @@ for (const [label, viewport, phone] of VIEWPORTS) for (const theme of ["noyau", 
     } else {
       await page.locator(".pw-head-actions").getByRole("button", { name: "Travailler dessus" }).click();
     }
-    const dialog = await checkDialog(page, { name: "projet", viewport, phone, theme });
+    const dialog = await checkDialog(page, { name: "projet", viewport, phone, theme, branch: "feat/remises" });
     await expect(dialog).toContainText("Ouvre un agent du projet");
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
