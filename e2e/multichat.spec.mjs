@@ -152,6 +152,9 @@ test("no horizontal overflow from 1280 to 3840 px, sidebar open or folded; agent
       if (Boolean(isFolded) !== folded) await page.locator(folded ? ".ny-sidebar-fold" : ".ny-sidebar-reopen").click();
       await expect(page.locator(".multichat-grid .multichat-cell")).toHaveCount(3);
       await expectNoOverflow(page);
+      // The calendar's "Today" pill stays whole and inside its cell, even in a narrow slot.
+      const today = page.locator(".multichat-cell.is-calendar .cal-today-btn");
+      expect(await today.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= el.closest(".multichat-cell").getBoundingClientRect().right)).toBe(true);
       const name = page.locator(".multichat-group button").filter({ hasText: "Idée d'extension" }).locator(".multichat-agent-name");
       expect(await name.evaluate((el) => el.getBoundingClientRect().right <= el.closest(".multichat-agents").getBoundingClientRect().right)).toBe(true);
     }

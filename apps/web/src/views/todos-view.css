@@ -1165,6 +1165,7 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
   letter-spacing: -0.01em;
 }
 .cal-nav-buttons {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -1196,6 +1197,8 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
   height: 14px;
 }
 .cal-today-btn {
+  flex: none;
+  white-space: nowrap;
   padding: 0 10px;
   height: 26px;
   font-size: 11px;
