@@ -2,8 +2,6 @@
 // Content shared into Noyau from the OS share sheet (Android intent, iOS extension, PWA share target).
 // Pure helpers: the same shape whatever the source, so the sheet and the tests never see platform details.
 export const SHARE_MAX_FILES = 20;
-// Long text leaves as a file attachment (packages/shared/paste-attachment.js), so it may exceed the composer limit.
-export const SHARE_MAX_TEXT = 200000;
 export const SHARE_MAX_FILE_BYTES = 500 * 1024 * 1024;
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -28,13 +26,11 @@ function safeUrl(value) {
   } catch { return ""; }
 }
 
-// Raw payload -> { id, createdAt, subject, text, url, files, skipped, truncated } or null when nothing usable was shared.
+// Raw payload -> { id, createdAt, subject, text, url, files, skipped } or null when nothing usable was shared.
 export function normalizeShare(raw) {
   if (!raw || typeof raw !== "object" || !ID.test(String(raw.id || ""))) return null;
-  const subject = String(raw.subject || raw.title || "").replace(/\s+/g, " ").trim().slice(0, 200);
+  const subject = String(raw.subject || raw.title || "").replace(/\s+/g, " ").trim();
   let text = typeof raw.text === "string" ? raw.text.replace(/\r\n?/g, "\n").trim() : "";
-  const truncated = text.length > SHARE_MAX_TEXT;
-  if (truncated) text = text.slice(0, SHARE_MAX_TEXT);
   const inText = URL_IN_TEXT.exec(text)?.[0] || "";
   // Keep the link as written in the text so it is recognised there and never repeated.
   const url = safeUrl(raw.url) || safeUrl(inText);
@@ -49,7 +45,7 @@ export function normalizeShare(raw) {
   });
   if (!files.length && !text && !url) return null;
   const createdAt = Number.isFinite(Date.parse(raw.createdAt)) ? new Date(raw.createdAt).toISOString() : new Date(Number(raw.createdAt) || Date.now()).toISOString();
-  return { id: String(raw.id), createdAt, subject, text, url, files, skipped: Math.max(0, all.length - files.length), truncated };
+  return { id: String(raw.id), createdAt, subject, text, url, files, skipped: Math.max(0, all.length - files.length) };
 }
 
 // Oldest first: the founder answers shares in the order they made them.
@@ -77,7 +73,7 @@ export function shareTargets(sessions, { recent = {}, query = "", projects = [] 
     .map(({ session }) => session);
 }
 
-// Message queued for the agent: the founder's note, what was shared, then the composer's attachment lines.
+// Message sent to the agent: the founder's note, what was shared, then the composer's attachment lines.
 export function buildShareMessage({ note = "", share, attachments = [], textAttached = false, attachmentLine = (path) => `Fichier joint : ${path}` }) {
   const parts = [String(note || "").trim()];
   if (share?.subject && share.subject !== share.text && share.subject !== share.url) parts.push(share.subject);

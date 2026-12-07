@@ -2,6 +2,7 @@
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./theme-fixture.js";
+import { ShareHost } from "../apps/web/src/share-host.jsx";
 import { ShareSheet } from "../apps/web/src/share-sheet.jsx";
 import { EngineLogo } from "../apps/web/src/engine-logo.jsx";
 import { normalizeShare } from "../apps/web/src/share-intake.js";
@@ -50,4 +51,19 @@ function Demo() {
     renderAgentIcon={(session) => <span className="agent-icon engine-brand small"><EngineLogo id={session.assistant} size={16} /></span>}
     onSent={async (id, text) => { window.__sent = { id, text }; setState(`sent:${id}`); }} onCancel={() => setState("cancelled")} onLater={() => setState("later")} />;
 }
-createRoot(document.getElementById("root")).render(<Demo />);
+const root = createRoot(document.getElementById("root"));
+if (kind === "host") {
+  const cache = await caches.open("share-inbox");
+  await cache.put("/share-inbox/s7/manifest", new Response(JSON.stringify({
+    id: "s7", subject: "Timon - AI…", text: "Article preview",
+    url: "https://example.com/article?source=mobile&view=full#details",
+  })));
+  const working = { ...sessions[0], agentStatus: { state: "working" } };
+  const hostApi = async (path, options) => {
+    window.__sent = { path, method: options.method, ...JSON.parse(options.body) };
+    return { ok: true };
+  };
+  root.render(<ShareHost sessions={[working]} projects={projects} api={hostApi} onOpenAgent={(id) => { window.__opened = id; }} />);
+} else {
+  root.render(<Demo />);
+}

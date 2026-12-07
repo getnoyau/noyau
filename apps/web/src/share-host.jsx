@@ -15,7 +15,7 @@ function stripShareParam() {
 }
 
 // Mounted only once signed in and online: shares wait on the device across login and offline time.
-export function ShareHost({ sessions, projects, recent, api, draftStore, renderAgentIcon, onOpenAgent }) {
+export function ShareHost({ sessions, projects, recent, api, renderAgentIcon, onOpenAgent }) {
   const [shares, setShares] = useState([]);
   const refresh = useCallback(() => { listShares().then(setShares).catch(() => {}); }, []);
 
@@ -26,11 +26,12 @@ export function ShareHost({ sessions, projects, recent, api, draftStore, renderA
 
   const drop = async (item) => { await discardShare(item); setShares((old) => old.filter((entry) => entry.id !== item.id)); };
   const onSent = async (sessionId, text) => {
-    const saved = draftStore.get(sessionId) || {};
-    draftStore.set(sessionId, { ...saved, queue: [...(saved.queue || []), { id: crypto.randomUUID(), text, createdAt: new Date().toISOString() }] });
-    window.dispatchEvent(new CustomEvent("noyau:conversation-queue-changed", { detail: { sessionId } }));
-    await drop(share);
+    await api(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
+      method: "POST",
+      body: JSON.stringify({ text, steer: true }),
+    });
     onOpenAgent(sessionId);
+    await drop(share);
   };
 
   return <ShareSheet share={share} sessions={sessions} projects={projects} recent={recent} api={api} readFile={readShareFile} renderAgentIcon={renderAgentIcon}

@@ -6,7 +6,7 @@ import { formatBytes } from "./admin-format.js";
 import { LOCALE, tr, trCount } from "./i18n.js";
 import { buildShareMessage, fileExtension, isImageShare, shareSendError, shareTargets, SHARE_MAX_FILE_BYTES } from "./share-intake.js";
 import { Modal } from "./ui/modal.jsx";
-import { pasteDecision, pasteFileName } from "../../../packages/shared/paste-attachment.js";
+import { COMPOSER_LIMIT, pasteDecision, pasteFileName } from "../../../packages/shared/paste-attachment.js";
 import "./share-sheet.css";
 
 const THUMB_MAX = 15 * 1024 * 1024;
@@ -69,7 +69,15 @@ export function ShareSheet({ share, sessions = [], projects = [], recent = {}, a
         const result = await api("/api/uploads/file", { method: "POST", body: form });
         attachments.push({ name: result.name, path: result.path });
       }
-      const text = buildShareMessage({ note, share, attachments, textAttached, attachmentLine: (path) => tr("common.attachedFile", path) });
+      const attachmentLine = (path) => tr("common.attachedFile", path);
+      let text = buildShareMessage({ note, share, attachments, textAttached, attachmentLine });
+      if (text.length > COMPOSER_LIMIT) {
+        const form = new FormData();
+        form.append("file", new File([text], pasteFileName(text, new Date(), tr("common.paste2")), { type: "text/plain" }));
+        form.append("sessionId", chosen);
+        const result = await api("/api/uploads/file", { method: "POST", body: form });
+        text = attachmentLine(result.path);
+      }
       await onSent(chosen, text);
     } catch (reason) {
       setError(shareSendError(reason, {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildShareMessage, isImageShare, normalizeShare, pendingShares, safeShareName, shareSendError, shareTargets, SHARE_MAX_FILES, SHARE_MAX_FILE_BYTES, SHARE_MAX_TEXT } from "./share-intake.js";
+import { buildShareMessage, isImageShare, normalizeShare, pendingShares, safeShareName, shareSendError, shareTargets, SHARE_MAX_FILES, SHARE_MAX_FILE_BYTES } from "./share-intake.js";
 
 test("normalizeShare keeps files, drops bad ids and duplicates", () => {
   const share = normalizeShare({ id: "abc_1", createdAt: "2026-11-29T10:00:00Z", files: [
@@ -33,10 +33,12 @@ test("a link shared alone becomes the url, not duplicated text", () => {
   assert.equal(normalizeShare({ id: "j", url: "javascript:alert(1)", text: "hi" }).url, "");
 });
 
-test("long text is capped and flagged", () => {
-  const share = normalizeShare({ id: "t", text: "a".repeat(SHARE_MAX_TEXT + 10) });
-  assert.equal(share.text.length, SHARE_MAX_TEXT);
-  assert.equal(share.truncated, true);
+test("the full shared text and a link at its end survive normalization", () => {
+  const url = "https://example.com/article?source=mobile&view=full";
+  const text = `${"x".repeat(200_001)}\n${url}`;
+  const share = normalizeShare({ id: "t", text });
+  assert.equal(share.text, text);
+  assert.equal(share.url, url);
 });
 
 test("file count and size limits", () => {

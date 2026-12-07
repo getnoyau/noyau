@@ -37,7 +37,6 @@ import org.json.JSONObject;
 public class NoyauSharePlugin extends Plugin {
     private static final long MAX_FILE_BYTES = 500L * 1024 * 1024;
     private static final int MAX_FILES = 20;
-    private static final int MAX_TEXT = 200000;
     private static final int MAX_CHUNK = 4 * 1024 * 1024;
     private static final long KEEP_MS = 30L * 24 * 60 * 60 * 1000;
     private static final Pattern ID = Pattern.compile("^[A-Za-z0-9_-]{1,64}$");
@@ -66,8 +65,23 @@ public class NoyauSharePlugin extends Plugin {
         if (subject == null) subject = intent.getStringExtra(Intent.EXTRA_TITLE);
         getActivity().setIntent(new Intent(Intent.ACTION_MAIN));
         final String sharedSubject = subject;
-        final String sharedText = text == null ? "" : text.toString();
-        worker.execute(() -> store(uris, sharedText, sharedSubject));
+        StringBuilder sharedText = new StringBuilder(text == null ? "" : text.toString());
+        ClipData clip = intent.getClipData();
+        if (clip != null) for (int index = 0; index < clip.getItemCount(); index++) {
+            ClipData.Item item = clip.getItemAt(index);
+            appendSharedText(sharedText, item.getText());
+            Uri uri = item.getUri();
+            if (uri != null && ("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()))) {
+                appendSharedText(sharedText, uri.toString());
+            }
+        }
+        worker.execute(() -> store(uris, sharedText.toString(), sharedSubject));
+    }
+
+    private static void appendSharedText(StringBuilder text, CharSequence extra) {
+        if (extra == null || extra.length() == 0 || text.indexOf(extra.toString()) >= 0) return;
+        if (text.length() > 0) text.append("\n\n");
+        text.append(extra);
     }
 
     @SuppressWarnings("deprecation")
@@ -118,7 +132,7 @@ public class NoyauSharePlugin extends Plugin {
                 files.put(entry);
             }
             JSONObject manifest = new JSONObject().put("id", id).put("createdAt", System.currentTimeMillis()).put("subject", subject == null ? "" : subject)
-                .put("text", text.length() > MAX_TEXT ? text.substring(0, MAX_TEXT) : text).put("files", files);
+                .put("text", text).put("files", files);
             if (files.length() == 0 && text.trim().isEmpty()) { delete(dir); return; }
             try (OutputStream output = new FileOutputStream(new File(dir, "manifest.json"))) { output.write(manifest.toString().getBytes(StandardCharsets.UTF_8)); }
             JSObject event = new JSObject(); event.put("id", id);

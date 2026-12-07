@@ -80,6 +80,7 @@ export function sessionRoutes({
   sessionHandover,
   sessionOwned,
   sessionVisible,
+  signInScreen,
   store,
   taskLifecycle,
   ticketToStart,
@@ -143,7 +144,7 @@ export function sessionRoutes({
     }
   });
 
-  // HTTP send path for the crash screen, where the realtime socket and composer are unavailable.
+  // Send without an open conversation (incoming shares or the crash screen).
   router.post("/api/sessions/:id/message", async (request, response, next) => {
     try {
       const id = request.params.id;
@@ -153,7 +154,8 @@ export function sessionRoutes({
       assertSessionWritable(request.profile.id, id);
       const text = typeof request.body?.text === "string" ? request.body.text.trim() : "";
       if (!text || text.length > 20_000) return response.status(400).json({ error: "Invalid message." });
-      await tmux.submit(id, text, { force: true });
+      if (await signInScreen?.(id)) return response.status(409).json({ error: "Finish signing in to the agent before sending a message." });
+      await tmux.submit(id, text, { force: true, steer: request.body?.steer === true });
       response.set("Cache-Control", "no-store").json({ ok: true });
     } catch (error) {
       next(error);

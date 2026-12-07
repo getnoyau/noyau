@@ -8,7 +8,6 @@ class ShareViewController: UIViewController {
     private static let appGroup = "group.com.getnoyau.app"
     private static let maxFiles = 20
     private static let maxFileBytes: Int64 = 500 * 1024 * 1024
-    private static let maxText = 200_000
     private let label = UILabel()
     private let lock = NSLock()
     private var files: [[String: Any]] = []
@@ -55,20 +54,30 @@ class ShareViewController: UIViewController {
         for provider in items.flatMap({ $0.attachments ?? [] }) {
             let types = provider.registeredTypeIdentifiers
             let isFile = types.contains(UTType.fileURL.identifier) || types.contains { UTType($0)?.conforms(to: .image) == true || UTType($0)?.conforms(to: .audiovisualContent) == true || UTType($0)?.conforms(to: .pdf) == true }
-            if !isFile, provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) {
+            let hasText = !isFile && provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier)
+            let hasUrl = !isFile && provider.hasItemConformingToTypeIdentifier(UTType.url.identifier)
+            if hasText {
                 group.enter()
                 provider.loadItem(forTypeIdentifier: UTType.plainText.identifier) { [weak self] item, _ in
                     defer { group.leave() }
                     let text = (item as? String) ?? ((item as? Data).flatMap { String(data: $0, encoding: .utf8) }) ?? ""
                     self?.locked { self?.texts.append(text) }
                 }
-            } else if !isFile, provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
+            }
+            if hasUrl {
                 group.enter()
                 provider.loadItem(forTypeIdentifier: UTType.url.identifier) { [weak self] item, _ in
                     defer { group.leave() }
-                    if let link = item as? URL, ["http", "https"].contains(link.scheme?.lowercased() ?? "") { self?.locked { if self?.url.isEmpty == true { self?.url = link.absoluteString } } }
+                    let link = (item as? URL) ?? (item as? String).flatMap { URL(string: $0) }
+                    if let link, ["http", "https"].contains(link.scheme?.lowercased() ?? "") {
+                        self?.locked {
+                            if self?.url.isEmpty == true { self?.url = link.absoluteString }
+                            else { self?.texts.append(link.absoluteString) }
+                        }
+                    }
                 }
-            } else if let type = types.first(where: { UTType($0)?.conforms(to: .data) == true || UTType($0)?.conforms(to: .package) == true }) ?? types.first {
+            }
+            if !hasText, !hasUrl, let type = types.first(where: { UTType($0)?.conforms(to: .data) == true || UTType($0)?.conforms(to: .package) == true }) ?? types.first {
                 index += 1
                 let fileId = "f\(index)"
                 let copy = index <= Self.maxFiles
@@ -102,8 +111,7 @@ class ShareViewController: UIViewController {
     }
 
     private func finish(id: String, dir: URL, subject: String) {
-        var text = texts.filter { !$0.isEmpty }.joined(separator: "\n\n")
-        if text.count > Self.maxText { text = String(text.prefix(Self.maxText)) }
+        let text = texts.filter { !$0.isEmpty }.joined(separator: "\n\n")
         let ordered = files.sorted { (Int(($0["id"] as? String ?? "f0").dropFirst()) ?? 0) < (Int(($1["id"] as? String ?? "f0").dropFirst()) ?? 0) }
         guard !ordered.isEmpty || !text.isEmpty || !url.isEmpty else {
             try? FileManager.default.removeItem(at: dir)

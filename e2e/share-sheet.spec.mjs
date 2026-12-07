@@ -26,7 +26,7 @@ for (const theme of ["noyau", "light"]) for (const width of [390, 1280]) for (co
   });
 }
 
-test("several files: recent agent first, upload each file then queue one message", async ({ page }) => {
+test("several files: recent agent first, upload each file then send one message", async ({ page }) => {
   await open(page, "files", "noyau", 390);
   const agents = page.getByRole("radiogroup", { name: "Agent destinataire" }).getByRole("radio");
   await expect(agents).toHaveCount(3);
@@ -110,3 +110,20 @@ test("Escape means later, cancel discards", async ({ page }) => {
   await page.getByRole("button", { name: "Annuler le partage" }).click();
   await expect(page.locator("#result")).toHaveText("cancelled");
 });
+
+for (const width of [390, 1280]) {
+  test(`sharing sends the full URL to a working agent at ${width}px`, async ({ page }) => {
+    await open(page, "host", "noyau", width);
+    await page.getByRole("radio").first().click();
+    await page.getByRole("textbox", { name: "Message pour l'agent (facultatif)" }).fill("Read this before continuing");
+    expect(await auditUi(page, { scope: ".share-sheet" })).toEqual([]);
+    await page.screenshot({ path: shotPath(`share-working-agent-${width}.png`) });
+    await page.getByRole("button", { name: "Envoyer", exact: true }).click();
+    await expect.poll(() => page.evaluate(() => window.__sent)).toEqual({
+      path: "/api/sessions/a1/message", method: "POST", steer: true,
+      text: "Read this before continuing\n\nTimon - AI…\n\nArticle preview\n\nhttps://example.com/article?source=mobile&view=full#details",
+    });
+    await expect.poll(() => page.evaluate(() => window.__opened)).toBe("a1");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+}
