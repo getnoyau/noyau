@@ -139,6 +139,9 @@
   .mobile-dashboard .mobile-home-quick :is(span, strong) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .mobile-dashboard .mobile-home-quotas small:empty { display: none; }
   .mobile-dashboard .mobile-home-quotas .mobile-home-quota-reconnect { justify-self: start; align-self: start; min-height: 44px; margin-top: var(--ny-space-1, 4px); padding: 0 var(--ny-space-4, 16px); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-pill); background: var(--ny-surface-raised, var(--ny-surface)); color: var(--ny-text); font: 600 var(--ny-text-sm)/1 var(--ny-font-sans); }
+  .mobile-dashboard :is(.mobile-home-agents, .mobile-home-quotas article, .mobile-home-projects > button, .mobile-home-shortcuts button, .mobile-home-system > div, .mobile-home-extra) {
+    border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-lg); background: var(--ny-surface); color: var(--ny-text); box-shadow: none;
+  }
   .mobile-dashboard .mobile-home-quotas article :is(span, small) { color: var(--ny-text-muted); }
   .mobile-dashboard .mobile-home-quotas article strong { color: var(--ny-text); }
   .mobile-dashboard .mobile-home-system strong { color: var(--ny-text); }
@@ -270,4 +273,5 @@
   body:has(.ny-pill-bar:not(.in-thread)) main.content:has(> .ny-m-viewbar) { padding-bottom: calc(96px + var(--ny-safe-bottom, env(safe-area-inset-bottom))); }
   body:has(.ny-pill-bar:not(.in-thread)) main.content:has(> .ny-m-viewbar) :is(.page, .pb-view) { padding-bottom: var(--ny-space-4) !important; }
   /* The bar carries the title: the views' own big titles would repeat it. */
+  body:has(.ny-pill-bar) main.content:has(> .ny-m-viewbar) :is(.todos-hero h1, .nysw-title, .pw-list-head > h1, .skills-mobile-title-row, .pb-head > div > h2, .ny-admin > .ny-settings-side > h1.ny-settings-title) { display: none; }
 }

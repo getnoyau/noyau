@@ -6,6 +6,7 @@
   :where(.ny-sidebar) :where(.ny-group-head, summary) { min-height: 40px; }
 }
 @media (max-width: 759px) {
+  :where(button, [role="button"], select, a.button, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"])):not(:where(.ny-switch, button[role="switch"], .nyap-swatch, .annotator-swatch, .agent-chat button, .agent-chat-composer *, .terminal-keys button, .xterm *, .inline-link, .label-optional, .todo-tri-box, .todo-card-delete, .todo-board-drag-handle)) { min-height: 40px; }
   :where(.icon-button, .mobile-home-quota-info, .ny-thread-more, .ny-m-new) { min-width: 40px; }
   :where(.mobile-home-quota-actions button, .mobile-home-section-head button) { min-height: 40px; }
   .ny-m-new { min-height: 40px; }
