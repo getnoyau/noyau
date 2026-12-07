@@ -158,7 +158,12 @@ test("agent terminal accepts typing after switching views on desktop and touch",
     await expect(page.getByRole("dialog", { name: "Mémoire commune" })).toBeVisible();
     // Header × and footer « Fermer » both close the dialog; use the header one.
     await page.getByRole("dialog", { name: "Mémoire commune" }).locator("header").getByRole("button", { name: "Fermer" }).click();
-    await page.locator(".agent-chat-toggle").click();
+    // Outside a repo, the conversation keeps the terminal toggle in "•••" only (0a4a5913).
+    await expect(async () => {
+      const item = page.getByRole("group", { name: "Raccourcis" }).getByRole("button", { name: "Afficher le terminal" });
+      if (!(await item.isVisible())) await page.getByLabel("Actions de l’agent").click({ timeout: 2000 });
+      await item.click({ timeout: 2000 });
+    }).toPass({ timeout: 20000 });
     await expect(page.locator(".xterm-helper-textarea")).toBeFocused();
     await page.keyboard.type("DesktopTerminalMarker");
     await expect.poll(() => seen("DesktopTerminalMarker"), { timeout: 15_000 }).toBe(true);
