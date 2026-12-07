@@ -108,7 +108,7 @@
   .native-demo-bar { left: max(12px, var(--ny-safe-left, 0px)); right: max(12px, var(--ny-safe-right, 0px)); bottom: calc(74px + var(--ny-safe-bottom, env(safe-area-inset-bottom))); min-height: 40px; padding: 4px 5px 4px 14px; border-radius: 999px; }
   .native-demo-bar button { margin-left: auto; }
   .native-welcome__links button { min-height: 40px; }
-  body:has(.native-demo-bar):has(.ny-dock:not(.in-thread)) .page { padding-bottom: calc(136px + var(--ny-safe-bottom, env(safe-area-inset-bottom))); }
+  body:has(.native-demo-bar):has(.ny-dock:not(.in-thread)) :is(.page, .ny-m-screen) { padding-bottom: calc(136px + var(--ny-safe-bottom, env(safe-area-inset-bottom))); }
   body:has(.ny-dock.in-thread) .native-demo-bar, html.ny-keyboard-open .native-demo-bar, body:has(.ny-modal-layer, .palette-backdrop) .native-demo-bar { display: none; }
 }
 /* Pendant la visite guidée, sa carte occupe le bas de l'écran : la pilule revient à la fermeture. */
