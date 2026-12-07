@@ -10,6 +10,7 @@ export function MenuSelect({ value, options, onChange, label, className = "", di
   const [pos, setPos] = useState(null);
   const root = useRef(null);
   const list = useRef(null);
+  const anchor = useRef(null);
   const listId = useId();
   const selected = options.find((option) => option.value === value) || options[0];
 
@@ -18,6 +19,7 @@ export function MenuSelect({ value, options, onChange, label, className = "", di
     if (!open) { setPos(null); return; }
     setCursor(Math.max(0, options.findIndex((option) => option.value === value)));
     const rect = root.current?.getBoundingClientRect();
+    anchor.current = rect ? { top: rect.top, left: rect.left } : null;
     if (rect) {
       const menuWidth = Math.min(Math.max(rect.width, 160), window.innerWidth - 16);
       const estHeight = Math.min(280, options.length * 36 + 12);
@@ -28,8 +30,9 @@ export function MenuSelect({ value, options, onChange, label, className = "", di
         width: menuWidth,
         minWidth: 0,
         maxWidth: window.innerWidth - 16,
-        top: openUp ? undefined : rect.bottom + 4,
-        bottom: openUp ? window.innerHeight - rect.top + 4 : undefined,
+        // Both set: the stylesheet's top would otherwise stretch an upward menu off the bottom of the screen.
+        top: openUp ? "auto" : rect.bottom + 4,
+        bottom: openUp ? window.innerHeight - rect.top + 4 : "auto",
         right: "auto",
         zIndex: 9999,
       });
@@ -44,6 +47,9 @@ export function MenuSelect({ value, options, onChange, label, className = "", di
     };
     const closeOnScroll = (event) => {
       if (list.current?.contains(event.target)) return;
+      // A scroll event is dispatched a frame late: one from a scroll made before opening leaves the trigger where the menu was placed.
+      const rect = root.current?.getBoundingClientRect();
+      if (event.type === "scroll" && rect && anchor.current && Math.abs(rect.top - anchor.current.top) < 1 && Math.abs(rect.left - anchor.current.left) < 1) return;
       setOpen(false);
     };
     document.addEventListener("pointerdown", away);
