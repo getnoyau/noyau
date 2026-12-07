@@ -914,7 +914,11 @@ function agentSandbox() {
     const claudeAccount = engine === "claude"
       ? claudeAccounts.list().find((account) => path.resolve(claudeAccounts.configFor(account.id), ".credentials.json") === resolvedSource) || null
       : null;
-    if (claudeAccount && !(await claudeAccountInUse(claudeAccount.id))) {
+    const inUse = claudeAccount ? await claudeAccountInUse(claudeAccount.id) : false;
+    // A live agent on this account renews the token itself on its next request: the mirror retries each minute and
+    // only alerts once the token has really lapsed (a rejected promise lets it try again).
+    if (inUse && expiry > Date.now()) throw new Error("renewal pending on a live agent");
+    if (claudeAccount && !inUse) {
       try {
         await claudeAccounts.renewToken(claudeAccount.id);
         credentialMirror.refresh(resolvedSource);
@@ -934,7 +938,8 @@ function agentSandbox() {
     });
     if (!activeMemberOnAccount) return;
     const name = { claude: "Claude", codex: "Codex", antigravity: "Antigravity" }[engine] || engine;
-    return credentialNotify({ kind: "info", title: "Shared account to renew", body: `The shared account ${name} is expiring. Open an agent with this account to renew it.`, tag: `shared-credential-${crypto.createHash("sha256").update(`${source}:${expiry}`).digest("hex").slice(0, 16)}`, url: "/" });
+    const state = expiry <= Date.now() ? "has expired" : "is expiring";
+    return credentialNotify({ kind: "info", title: "Shared account to renew", body: `The shared account ${name} ${state}. Open an agent with this account to renew it.`, tag: `shared-credential-${crypto.createHash("sha256").update(`${source}:${expiry}`).digest("hex").slice(0, 16)}`, url: "/" });
   } });
   for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => credentialMirror.close());
   credentialBroker = new CredentialBroker({ apiKey: (engine) => brokerKeys.get(engine), enabled: (grant) => memberAccess(authSettingsStore, grant.profileId) === "apiKey" && !profileService.get(grant.profileId)?.disabled, stateFile: path.join(dataDir, "credential-broker", "grants.json") });
