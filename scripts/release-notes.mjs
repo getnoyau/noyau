@@ -5,12 +5,33 @@
 import { pathToFileURL } from "node:url";
 import { CHANGELOG } from "../apps/site/changelog.mjs";
 
+// GitHub lists assets alphabetically, so the update feeds (latest*.yml) come first: point people to the right installer up front.
+export function downloadTable(version) {
+  const base = `https://github.com/getnoyau/noyau/releases/download/v${version}/Noyau-${version}`;
+  const rows = [
+    ["Windows", `[Installer x64](${base}-setup-x64.exe) · [ARM64](${base}-setup-arm64.exe) · [Portable](${base}-portable.exe)`],
+    ["macOS", `[Apple silicon](${base}-mac-arm64.dmg) · [Intel](${base}-mac-x64.dmg)`],
+    ["Linux", `[AppImage x64](${base}-linux-x86_64.AppImage) · [ARM64](${base}-linux-arm64.AppImage) · [.deb x64](${base}-amd64.deb) · [.deb ARM64](${base}-arm64.deb)`],
+    ["Android", `[APK](${base}-android.apk)`],
+  ];
+  return [
+    "## Download",
+    "",
+    "| System | Files |",
+    "|---|---|",
+    ...rows.map(([system, links]) => `| ${system} | ${links} |`),
+    "",
+    "Server install (script, npx, Docker): [getnoyau.com/download](https://getnoyau.com/download/). The `latest*.yml`, `.blockmap` and `SHA256SUMS` files are used by automatic updates and checksum checks: no need to download them.",
+    "",
+  ];
+}
+
 export function releaseNotes(version, changelog = CHANGELOG) {
   const entry = changelog.find((item) => item.to === version);
   if (!entry) return null;
   const range = entry.from === entry.to ? entry.to : `${entry.from} → ${entry.to}`;
   const link = `https://getnoyau.com/changelog/#v${entry.to.replace(/\./g, "-")}`;
-  return [`## ${entry.en.title}`, "", ...entry.en.items.map((item) => `- ${item}`), "", `Versions ${range} · [Changelog](${link})`, ""].join("\n");
+  return [...downloadTable(entry.to), `## ${entry.en.title}`, "", ...entry.en.items.map((item) => `- ${item}`), "", `Versions ${range} · [Changelog](${link})`, ""].join("\n");
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
