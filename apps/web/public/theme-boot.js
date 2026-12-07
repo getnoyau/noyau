@@ -14,7 +14,7 @@ try {
 } catch { /* storage unavailable: default theme */ }
 // Wide screens scale up before the first paint (same steps as src/shell/root-scale.js, which takes over on load).
 try {
-  var width = /\b(Chrome|Chromium)\//.test(navigator.userAgent) && !/\bFirefox\//.test(navigator.userAgent) ? window.innerWidth : 0, scale = width >= 3200 ? 1.5 : width >= 2400 ? 1.25 : width >= 2200 ? 1.1 : 1;
+  var width = /(Chrome|Chromium)\//.test(navigator.userAgent) && !/\bFirefox\//.test(navigator.userAgent) ? window.innerWidth : 0, scale = width >= 3200 ? 1.5 : width >= 2400 ? 1.25 : width >= 2200 ? 1.1 : 1;
   if (scale !== 1) { document.documentElement.style.zoom = String(scale); document.documentElement.style.setProperty("--ny-zoom", String(scale)); }
 } catch { /* no zoom: normal size */ }
 // Preloads the language table (addresses written into the meta at build time): same rule as src/i18n.js.

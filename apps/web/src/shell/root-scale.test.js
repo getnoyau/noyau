@@ -22,6 +22,7 @@ test("the pre-paint boot script uses the same steps", () => {
 test("only Chromium engines scale: their zoom reporting is what the patches correct", () => {
   assert.equal(isChromium({ userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36" }), true);
   assert.equal(isChromium({ userAgent: "Mozilla/5.0 (Macintosh) AppleWebKit/537.36 (KHTML, like Gecko) Noyau/0.305.7 Chrome/140.0 Electron/38.0 Safari/537.36" }), true);
+  assert.equal(isChromium({ userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/140.0 Safari/537.36" }), true);
   assert.equal(isChromium({ userAgent: "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0" }), false);
   assert.equal(isChromium({ userAgent: "Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Safari/605.1.15" }), false);
 });

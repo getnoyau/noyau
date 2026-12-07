@@ -6,7 +6,7 @@
 // Full HD (1920) keeps 1: most desktops are there and read fine at 100 %.
 export const SCALE_STEPS = [[3200, 1.5], [2400, 1.25], [2200, 1.1]];
 // The coordinate patches below match Chromium's zoom reporting (Chrome, Edge, Electron); other engines keep 1.
-export const isChromium = (nav = globalThis.navigator) => /\b(Chrome|Chromium)\//.test(nav?.userAgent || "") && !/\bFirefox\//.test(nav?.userAgent || "");
+export const isChromium = (nav = globalThis.navigator) => /(Chrome|Chromium)\//.test(nav?.userAgent || "") && !/\bFirefox\//.test(nav?.userAgent || "");
 
 export function scaleFor(width) {
   for (const [min, scale] of SCALE_STEPS) if (width >= min) return scale;
