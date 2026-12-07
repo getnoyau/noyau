@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
 import { TurnHooks } from "./turn-hooks.js";
 
@@ -25,9 +28,9 @@ test("agent alerts appear in the in-app feed even if no device receives a push",
   assert.deepEqual(pushes[0].slice(1), ["alex", "phone"]);
 });
 
-function hooksWith({ working = () => false } = {}) {
+function hooksWith({ working = () => false, transcriptFile, assistant = "claude" } = {}) {
   const pushes = [];
-  const store = new Map([["agent", { assistant: "claude", name: "Atlas", profileId: "alex" }]]);
+  const store = new Map([["agent", { assistant, name: "Atlas", profileId: "alex" }]]);
   const hooks = new TurnHooks({
     activeDevice: () => "phone",
     agentMemory: { checkpoint: async () => {} },
@@ -41,9 +44,10 @@ function hooksWith({ working = () => false } = {}) {
     push: { send: async (payload) => { pushes.push(payload); return 1; } },
     recordNotification: async () => {},
     store: { get: (id) => store.get(id), set: async (id, value) => { store.set(id, value); } },
+    transcriptFile,
     watchingSession: () => false,
   }, { doneSettleMs: 30 });
-  const report = (event) => hooks.handle({ masterAuthenticated: true, body: { source: "claude", sessionId: "agent", event: { session_id: "s1", ...event } } });
+  const report = (event) => hooks.handle({ masterAuthenticated: true, body: { source: assistant, sessionId: "agent", event: { session_id: "s1", ...event } } });
   return { hooks, pushes, report };
 }
 const settle = () => new Promise((resolve) => setTimeout(resolve, 80));
@@ -75,3 +79,31 @@ test("a question rings at once and replaces the pending done", async () => {
   await settle();
   assert.deepEqual(pushes.map((payload) => payload.kind), ["waiting"]);
 });
+
+for (const assistant of ["claude", "codex"]) {
+  test(`${assistant}: only explicit inter-agent requests suppress the done alert`, async (t) => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-turn-hooks-"));
+    t.after(() => fs.rm(dir, { recursive: true, force: true }));
+    const file = path.join(dir, "transcript.jsonl");
+    const { pushes, report } = hooksWith({ assistant, transcriptFile: () => file });
+    const interAgent = "[Message inter-agent de « Atlas »]:\nHere is the report.";
+    const append = (text) => fs.appendFile(file, JSON.stringify(assistant === "claude"
+      ? { type: "user", message: { content: text } }
+      : { type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text }] } }) + "\n");
+    const stop = () => report(assistant === "claude" ? { hook_event_name: "Stop" } : { type: "agent-turn-complete" });
+
+    await append("Please do the work in this new delegated agent.");
+    await stop();
+    await settle();
+    assert.equal(pushes.length, 1);
+    await append(interAgent);
+    await append("<environment_context>background state</environment_context>");
+    assert.equal((await stop()).body.reason, "inter-agent");
+    await settle();
+    assert.equal(pushes.length, 1);
+    await append(`Please review this quoted request:\n${interAgent}`);
+    await stop();
+    await settle();
+    assert.equal(pushes.length, 2);
+  });
+}

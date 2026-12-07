@@ -2,7 +2,7 @@
 // Agent transcripts (Claude, Codex, Antigravity JSONL) turned into neutral conversation events: who asked what, and the reply.
 import { parseDelegate } from "../../packages/shared/delegate.js";
 
-const INTER_AGENT = /\[Message inter-agent de « ([^»]+?) »\]:?\s*/;
+const INTER_AGENT = /^\[Message inter-agent de « ([^»]+?) »\]:?\s*/;
 const INCIDENT = /^\[(?:Incident|Check|Contrôle)\]\s*/;
 const MISSION_CYCLE = /^\[Mission\]\s*/;
 // Codex also injects its environment context and AGENTS.md instructions as "user" messages.

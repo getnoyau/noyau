@@ -2341,7 +2341,7 @@ const agentWorking = async (id) => {
   ]);
   return subagents.some((item) => item.running) || pending.length > 0;
 };
-const turnHooks = new TurnHooks({ activeDevice, agentMemory, agentWorking, claudeAccounts, migrations, notificationIcon, primaryProfileId, projectSetup, projects, promptTriage, push, recordNotification: (profileId, entry) => reminders.notify(profileId, entry, { push: false }), sandboxAccounts, schedulePermissionRestart, sessionHandover, store, tmux, watchingSession });
+const turnHooks = new TurnHooks({ activeDevice, agentMemory, agentWorking, claudeAccounts, migrations, notificationIcon, primaryProfileId, projectSetup, projects, promptTriage, push, recordNotification: (profileId, entry) => reminders.notify(profileId, entry, { push: false }), sandboxAccounts, schedulePermissionRestart, sessionHandover, store, tmux, transcriptFile: (metadata) => agentTranscriptFile(metadata, handover), watchingSession });
 app.use(hookRoutes({ turnHooks }));
 
 app.use(sessionPromptRoutes({ promptWatcher, relaunchAgent, sessionOwned, sessionVisible, sessionWritable, store, switchExpiredClaude: (id) => switchExpiredClaudeAccount(id), tmux }));

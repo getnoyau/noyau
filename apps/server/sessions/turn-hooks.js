@@ -2,6 +2,8 @@
 import path from "node:path";
 import { agentAlertBody, agentAlertTitle } from "../../../packages/shared/agent-alerts.js";
 import { claudeNeedsAttention } from "../agent-notification.js";
+import { readConversationTail } from "../conversation-tail.js";
+import { classifyUserText } from "../transcript-events.js";
 import { logEvent } from "../observability.js";
 import { realInside } from "../real-path.js";
 import { accountOverlay } from "../sandbox.js";
@@ -60,6 +62,19 @@ export class TurnHooks {
   cancelDone(sessionId) {
     clearTimeout(this.pendingDone.get(sessionId));
     this.pendingDone.delete(sessionId);
+  }
+
+  async isInterAgentTurn(metadata) {
+    try {
+      const file = await this.deps.transcriptFile?.(metadata);
+      if (!file) return false;
+      const entries = await readConversationTail(file, metadata.assistant, { perRole: 1, userOnly: true });
+      // No creator override: the launch prompt of a delegated agent is eligible for an alert.
+      const lastRequest = entries.reverse().map((entry) => classifyUserText(entry.text)).find(Boolean);
+      return lastRequest?.kind === "agent";
+    } catch {
+      return false;
+    }
   }
 
   // An agent may not name any server file as its conversation: only one under its Claude account's folder.
@@ -231,6 +246,8 @@ export class TurnHooks {
     const after = permissionRestart?.threadId ? () => schedulePermissionRestart(sessionId, permissionRestart) : null;
     if (kinds.completion && migrations.has(sessionId)) payload = (await this.finishMigration(sessionId, lastMessage)) || payload;
     else if (payload.kind === "done") {
+      this.cancelDone(sessionId);
+      if (await this.isInterAgentTurn(metadata)) return { status: 202, body: { sent: false, reason: "inter-agent" }, after };
       this.deferDone(payload, sessionId, metadata);
       return { status: 202, body: { sent: false, deferred: true }, after };
     }
