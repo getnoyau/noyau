@@ -72,7 +72,7 @@ test("token validation is rate limited per profile", async (t) => {
 test("bad input and internal servers are refused before any token use", async (t) => {
   const calls = [];
   const { store } = await makeStore(t, { calls, lookup: async () => [{ address: "192.168.1.10", family: 4 }] });
-  await assert.rejects(store.add("alex", { provider: "bitbucket", token: TOKEN }), /GitHub ou GitLab/);
+  await assert.rejects(store.add("alex", { provider: "bitbucket", token: TOKEN }), /GitHub or GitLab/);
   await assert.rejects(store.add("alex", { provider: "github", token: "short" }), /Invalid token/);
   await assert.rejects(store.add("alex", { provider: "github", token: "has space inside token" }), /Invalid token/);
   await assert.rejects(store.add("alex", { provider: "gitlab", baseUrl: "http://gitlab.example.com", token: TOKEN }), /https/);
