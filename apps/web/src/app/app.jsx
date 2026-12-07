@@ -12,8 +12,6 @@ import { GuideHost } from "../guide/help-center.jsx";
 import { startTour } from "../guide/tour.jsx";
 import { NotificationToasts } from "../notification-toasts.jsx";
 import { publishQuotaState } from "../quota-store.js";
-import { TeamLaunchDialog } from "../project-chat.jsx";
-import { WorkflowsModal } from "../workflows-panel.jsx";
 import { DialogHost, noyauAlert } from "../dialog-host.jsx";
 import { isNative, nativeServer, forgetNativeSession, nativeNetworkStatus, openWireGuard, nativeWireGuardConfigured, wireGuardOpensStore } from "../native-mobile.js";
 import { networkLabel } from "../native-connection.js";
@@ -35,7 +33,7 @@ import { effectiveHomeWidgets } from "../../../../packages/shared/home-widgets.j
 import { ShareHost } from "../share-host.jsx";
 import { isPluginView, offlinePluginViews, PluginGlyph, ReinstallBanner, PluginViews, pluginViewTitle, purgePluginCaches, refreshPluginContributions, usePluginContributions } from "../plugins/views.jsx";
 import { SettingsView } from "../views/settings-view-lazy.js";
-import { NotesView, MultichatView, AdminPanel, AgentMapView, SharedView, SkillsManagerView, PlaybooksView, SetupGuide, MissionsView, TodosView, ProjectsView, ProjectModal, NewSessionModal, EditSessionModal, TerminalView } from "./lazy-views.jsx";
+import { TeamLaunchDialog, WorkflowsModal, NotesView, MultichatView, AdminPanel, AgentMapView, SharedView, SkillsManagerView, PlaybooksView, SetupGuide, MissionsView, TodosView, ProjectsView, ProjectModal, NewSessionModal, EditSessionModal, TerminalView } from "./lazy-views.jsx";
 import { TOUCH_MODE } from "./preferences.js";
 import { cachedView, cachedAt, notesCache } from "./view-cache.js";
 import { PROFILE_KEY, activeProfileId, SIGNED_IN_KEY, profileCacheKey, deviceId, isAdminProfile } from "./profile.js";
@@ -481,8 +479,8 @@ export function App() {
           <button type="button" onClick={() => { const language = currentLanguage(); location.assign(language === "fr" ? "/fr/" : language === "es" ? "/es/" : language === "de" ? "/de/" : "/"); }}>{tr("app.backGetnoyauCom")}</button>
         </aside>
       )}
-      {teamLaunch && <TeamLaunchDialog engineStatus={(id) => engineCardStatus(id, assistants, quotas)} renderProjectIcon={renderProjectIcon} project={projects.find((item) => item.id === teamLaunch.projectId) || null} projects={projects} api={api} onClose={() => setTeamLaunch(null)} onCreated={() => refresh?.()} />}
-      {workflowsOpen && <WorkflowsModal api={api} onClose={() => setWorkflowsOpen(false)} />}
+      {teamLaunch && <React.Suspense fallback={null}><TeamLaunchDialog engineStatus={(id) => engineCardStatus(id, assistants, quotas)} renderProjectIcon={renderProjectIcon} project={projects.find((item) => item.id === teamLaunch.projectId) || null} projects={projects} api={api} onClose={() => setTeamLaunch(null)} onCreated={() => refresh?.()} /></React.Suspense>}
+      {workflowsOpen && <React.Suspense fallback={null}><WorkflowsModal api={api} onClose={() => setWorkflowsOpen(false)} /></React.Suspense>}
       {serverLost && !updateReady && <button type="button" className="update-ready server-lost" onClick={async () => { await purgeClient(); location.reload(); }} title={tr("app.ifNoyausAddressCertificateChanged")}><AppIcon name="refresh" size={14} /><span>{tr("app.serverUnreachablePage")}</span><b>{tr("common.reload")}</b></button>}
       {updateReady && <button type="button" className="update-ready" onClick={applyUpdate} title={tr("app.willApplyOwnWhenTab")}><AppIcon name="refresh" size={14} /><span>{tr("app.newVersionReady")}</span><b>{tr("common.reload")}</b></button>}
       {!offlineMode && <NotificationToasts api={api} sessions={orderedSessions} projects={projects} renderProjectIcon={renderProjectIcon} renderAgentIcon={renderAgentIcon} onOpenAgent={openAgentSession} />}

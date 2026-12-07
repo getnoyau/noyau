@@ -23,6 +23,8 @@ export function preloadAgentViewWhenIdle() {
   Promise.race([agentListLoaded, new Promise((resolve) => setTimeout(resolve, 15_000))]).then(idle);
 }
 
+export const TeamLaunchDialog = React.lazy(() => import("../project-chat.jsx").then((module) => ({ default: module.TeamLaunchDialog })));
+export const WorkflowsModal = React.lazy(() => import("../workflows-panel.jsx").then((module) => ({ default: module.WorkflowsModal })));
 export const ProjectFiles = React.lazy(() => import("../project-files/project-files.jsx").then((module) => ({ default: module.ProjectFiles })));
 
 // Heavy views loaded on demand: the initial bundle stays light.
