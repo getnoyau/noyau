@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { isYesNoQuestion, splitQuote } from "../../../../packages/shared/conversation-timeline.js";
 import { oneLine } from "../../../../packages/shared/inter-agent-thread.js";
 import { messageTime, messageTimeFull, messageTimeIso } from "../../../../packages/shared/message-time.js";
@@ -22,8 +22,11 @@ import { assistantName, stamp } from "./conversation-cache.js";
 import { EngineSwitchCard } from "./engine-switch-card.jsx";
 
 // Agent avatar in the message header: its project logo, otherwise its initial.
+// A logo that fails (the server answers 204 when the file is gone) falls back to the initial, not a broken image.
 function AgentMark({ session }) {
-  if (session.logoUrl) return <img src={session.logoUrl} alt="" />;
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [session.logoUrl]);
+  if (session.logoUrl && !failed) return <img src={session.logoUrl} alt="" onError={() => setFailed(true)} />;
   return <span>{String(session.name || "A").trim().slice(0, 1).toUpperCase()}</span>;
 }
 
@@ -277,12 +280,14 @@ export const ConversationFeedItem = React.memo(function ConversationFeedItem({
   }
 
   const isUser = message.direction === "in";
+  // Another agent wrote this: no account photo exists under its name.
+  const fromAgent = isUser && message.kind === "agent" && Boolean(message.from);
   return (
     <>
       <article data-chat-id={message.stableId} className={`agent-chat-message ${isUser ? "user" : "assistant"}${isPinned ? " is-pinned" : ""}${message.pending && !message.terminalSent ? " pending" : ""}${rewindCut != null && stamp(message.at) > rewindCut ? " rewind-dropped" : ""}`}>
         <div className="agent-chat-meta">
-          <span className={`agent-chat-avatar ${isUser ? "user" : "assistant"}`} aria-hidden="true">
-            {isUser ? <AvatarFace url={message.from ? profileAvatarUrl({ name: message.from }) : null} name={message.from} size={64} fallback={message.from ? undefined : "V"} /> : <AgentMark session={session} />}
+          <span className={`agent-chat-avatar ${isUser && !fromAgent ? "user" : "assistant"}`} aria-hidden="true">
+            {fromAgent ? <AgentMark session={{ name: message.from }} /> : isUser ? <AvatarFace url={message.from ? profileAvatarUrl({ name: message.from }) : null} name={message.from} size={64} fallback={message.from ? undefined : "V"} /> : <AgentMark session={session} />}
           </span>
           <strong>{isUser ? message.from || tr("common.you") : session.name}</strong>
           <span className="agent-chat-role">{isUser ? tr("common.you") : tr("common.assistant")}</span>

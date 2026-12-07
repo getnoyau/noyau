@@ -1198,7 +1198,8 @@
 .pane-prompt.resolved { gap: var(--ny-space-2, 8px); }
 .pane-prompt.resolved.is-allowed { --pp-tone: var(--ny-accent, var(--green)); }
 .pane-prompt.resolved.is-denied { --pp-tone: var(--ny-state-error, var(--red)); }
-.agent-chat-answers { padding: 1px 7px; font-size: 11px; color: #fdba74; border: 1px solid color-mix(in srgb, #fdba74 40%, transparent); border-radius: 999px; }
+.agent-chat-meta strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-chat-answers { flex: none; padding: 1px 7px; white-space: nowrap; font-size: 11px; color: #fdba74; border: 1px solid color-mix(in srgb, #fdba74 40%, transparent); border-radius: 999px; }
 .agent-chat-older { align-self: center; min-height: 36px; padding: 0 14px; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; border: 1px solid rgb(255 255 255 / .14); border-radius: 999px; background: transparent; }
 
 

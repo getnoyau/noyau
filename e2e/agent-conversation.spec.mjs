@@ -173,6 +173,16 @@ test('requests stay pending without replies and assistant questions stay individ
 test('failed terminal submission restores text without erasing the current draft',async({page})=>{await page.goto('/e2e/agent-conversation.html');const field=page.getByLabel('Message à l’agent');await field.fill('Brouillon courant');await page.evaluate(()=>window.dispatchEvent(new CustomEvent('noyau:submit-failed',{detail:{sessionId:'test',text:'Message non transmis'}})));await expect(field).toHaveValue('Message non transmis\n\nBrouillon courant');await expect(page.getByText(/Envoi au terminal échoué/)).toBeVisible();});
 
 test('AI-corrected title appears without opening the recap',async({page})=>{await page.setViewportSize({width:1440,height:900});await page.goto('/e2e/agent-conversation.html');await expect(page.locator('.agent-chat-timeline-item.user .agent-chat-timeline-text')).toContainText('Titre corrigé et concis');});
+test('a project logo that does not load and a message from another agent show an initial, never a broken image',async({page})=>{
+ await page.route('**/missing-logo*',(route)=>route.fulfill({status:204,body:''}));
+ await page.addInitScript(()=>{window.fixtureSession={logoUrl:'/missing-logo?s=192'};window.fixtureMessages=[{direction:'in',kind:'agent',from:'Media Studio',text:'Baisse le prix à 5 euros',at:3},{direction:'out',kind:'reply',text:'Prix baissé',at:4,final:true}];});
+ await page.setViewportSize({width:390,height:844});
+ await page.goto('/e2e/agent-conversation.html');
+ const mine=page.locator('.agent-chat-message.assistant .agent-chat-avatar').first(); await expect(mine).toHaveText('A'); await expect(mine.locator('img')).toHaveCount(0);
+ await expect(page.locator('.agent-chat-avatar img')).toHaveCount(0);
+ const answers=page.locator('.agent-chat-answers'); await expect(answers).toContainText('Media Studio');
+ const box=await answers.boundingBox(); expect(box.height).toBeLessThan(24);
+});
 test('inter-agent exchanges stay marked, their final reply shows to the founder and stays in the thread',async({page})=>{
  await page.addInitScript(()=>{window.fixtureMessages=[{direction:'in',kind:'founder',text:'Ma demande',at:1},{direction:'out',kind:'reply',text:'Réponse au fondateur',at:2,final:true},{direction:'in',kind:'agent',from:'Media Studio',text:'Baisse le prix à 5 euros',at:3},{direction:'out',kind:'reply',text:'Prix baissé',at:4,final:true}];});
  await page.goto('/e2e/agent-conversation.html');
