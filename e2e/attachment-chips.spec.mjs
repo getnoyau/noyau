@@ -115,7 +115,7 @@ for (const width of [1280, 390]) for (const theme of ["noyau", "light"]) test(`a
   await page.locator(".agent-chat-attachments .ny-attachment-annotate").first().click();
   const tools = page.locator(".annotator-group[role=radiogroup] button");
   await expect(tools).toHaveCount(3);
-  for (const label of ["Draw", "Arrow", "Text"]) await expect(tools.filter({ hasText: label }).locator("svg")).toHaveCount(1);
+  for (const label of ["Dessiner", "Flèche", "Texte"]) await expect(tools.filter({ hasText: label }).locator("svg")).toHaveCount(1);
   expect(await auditUi(page, { scope: ".annotator-toolbar" })).toEqual([]);
   if (shots) await page.locator(".annotator-toolbar").screenshot({ path: shotPath(`annotator-${width}-${theme}.png`, shots) });
 });
