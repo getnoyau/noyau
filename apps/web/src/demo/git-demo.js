@@ -12,7 +12,7 @@ function rebased(now) {
   return JSON.parse(text.replace(ISO, (_, date) => JSON.stringify(new Date(Date.parse(date) + shift).toISOString())));
 }
 
-export function createGitDemo({ gh = "ok", now = Date.now() } = {}) {
+export function createGitDemo({ gh = "ok", now = Date.now(), branchFor = () => null } = {}) {
   const data = rebased(now);
   const ago = (minutes) => new Date(now - minutes * 60_000).toISOString();
   const checks = (items) => ({ total: items.length, passed: items.filter((item) => item.state === "passed").length, failed: items.filter((item) => item.state === "failed").length, pending: items.filter((item) => item.state === "pending").length, state: items.some((item) => item.state === "failed") ? "failed" : items.some((item) => item.state === "pending") ? "pending" : items.length ? "passed" : "none", items });
@@ -29,7 +29,15 @@ export function createGitDemo({ gh = "ok", now = Date.now() } = {}) {
   const state = () => ({ ...data.state, remote: "git@github.com:demo/atelier.git", upstream: "origin/feat/remises", github: gh === "missing" ? { installed: false } : gh === "signed-out" ? { installed: true, authenticated: false } : { installed: true, authenticated: true, login: "camille-demo" }, branchPr: null, links: links.map((link) => { const item = prs.find((entry) => entry.number === link.number); return { ...link, title: item?.title, snapshot: { checks: item?.checks } }; }) });
 
   // Returns the simulated response, or undefined if the URL is not a Git route.
+  // Same answers for every session; a session on a ticket gets its own branch name in them.
   return function route(method, url, body = {}) {
+    const { pathname } = new URL(url, "http://demo.local");
+    const branch = branchFor(decodeURIComponent(pathname.match(/^\/api\/sessions\/([^/]+)\//)?.[1] || ""));
+    const result = answer(method, url, body);
+    return branch && result && typeof result === "object" && result.branch === data.state.branch ? { ...result, branch, ...(result.upstream ? { upstream: `origin/${branch}` } : {}) } : result;
+  };
+
+  function answer(method, url, body) {
     const { pathname, searchParams: q } = new URL(url, "http://demo.local");
     if (/^\/api\/sessions\/[^/]+\/changes$/.test(pathname) && method === "GET") return q.get("summary") ? { repo: true, files: data.state.dirty, branch: data.state.branch, base: data.state.base } : { repo: true, files: data.diff.uncommitted.files, commits: data.commits.commits, undo: {}, onBranch: true, behind: 0 };
     if (/^\/api\/sessions\/[^/]+\/preview$/.test(pathname)) return { state: "idle", running: false, script: "dev" };
@@ -61,5 +69,5 @@ export function createGitDemo({ gh = "ok", now = Date.now() } = {}) {
     const link = path.match(/^links\/(\d+)(\/watch)?$/);
     if (link) { const number = Number(link[1]); links = link[2] ? links.map((item) => item.number === number ? { ...item, watch: Boolean(body.watch) } : item) : links.filter((item) => item.number !== number); return { ok: true }; }
     return undefined;
-  };
+  }
 }

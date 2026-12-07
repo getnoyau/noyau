@@ -42,6 +42,13 @@ export function planStatusLine(plan) {
   return tr("plans.progress", doneCount(plan), plan.parts.length);
 }
 
+// "Overnight 11:00 PM – 07:00 AM" for a plan that runs in a time window, else null.
+function windowLine(plan) {
+  if (plan.schedule?.mode !== "window" || !plan.schedule.start || !plan.schedule.end) return null;
+  const time = (value) => { const [hours, minutes] = value.split(":").map(Number); return clock(new Date().setHours(hours, minutes || 0, 0, 0)); };
+  return `${tr("plans.overnight")} ${time(plan.schedule.start)} – ${time(plan.schedule.end)}`;
+}
+
 function Mic({ onText }) {
   const { supported, dictating, start, stop } = useSpeechDictation(onText);
   if (!supported) return null;
@@ -234,7 +241,7 @@ function PlanLive({ plan, engines, technical, api, onChanged, onOpenAgent, onOpe
     <div className="npl-live-head">
       <div className="npl-live-heading">
         <strong>{plan.title}</strong>
-        <small><span className={`npl-chip ${plan.state}`}>{PLAN_STATE[plan.state]?.()}</span>{planStatusLine(plan)}</small>
+        <small><span className={`npl-chip ${plan.state}`}>{PLAN_STATE[plan.state]?.()}</span>{planStatusLine(plan)}{windowLine(plan) && <span className="npl-window-line"><AppIcon name="moon" size={13} />{windowLine(plan)}</span>}</small>
       </div>
       {live && <div className="nyt-actions">
         {plan.state === "paused" && plan.pauseReason === "manual"

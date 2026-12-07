@@ -14,11 +14,14 @@ import { localized } from "./demo-english.js";
 import { STORY_SESSION, createStoryMemory, storyConversation } from "./story-demo.js";
 import { startDemoTour } from "./demo-tour.js";
 import { LANGUAGE } from "../i18n.js";
+import { profileCacheKeyFor } from "../app/profile.js";
 import { createMapDemo, demoScene, setDemoScene, withMachineScene } from "./map-demo.js";
 import { skillsDemo, terminalScreen } from "./skills-demo.js";
 import { createPlaybooksDemo } from "./playbooks-demo.js";
 import { demoQuotaStats } from "./quota-stats-demo.js";
 import { createTrackingDemo } from "./tracking-demo.js";
+import { createPlansDemo } from "./plans-demo.js";
+import { createBrowserDemo } from "./browser-demo.js";
 import { TASK_SCENE_STEPS, TEAM_ID, seededTeam, teamConversation, teamSessions, teamTodos } from "./team-demo.js";
 import { applyThreadAction, organizeSnapshot } from "../../../../packages/shared/thread-lanes.js";
 
@@ -79,8 +82,8 @@ function heavyTaskLinks(index, session) {
     ...(index === 0 ? { pr: { number: 128, state: "open", url: "https://example.test/acme/atlas/pull/128" }, proposal: { kind: "done", evidence: "Fin du tour : 3 fichiers modifiés, commit 4f2a9c1 sur la branche", at: new Date().toISOString() } } : {}),
     ...(index === 1 ? { pr: { number: 131, state: "merged" } } : {}),
     ...(index === 3 ? { stale: true, idleDays: 21 } : {}),
-    ...(index === 0 ? { aiReview: { state: "changes", mode: "required", round: 1, maxRounds: 3, reviewer: { engine: "codex", model: "gpt-5.5" }, head: "4f2a9c1", counts: { blocker: 1, major: 1, minor: 1, nit: 0 }, summary: "A refund can be charged twice when the payment provider times out.", mergeBlocked: true, at: new Date().toISOString() } } : {}),
-    ...(index === 2 ? { aiReview: { state: "approved", mode: "required", round: 2, maxRounds: 3, reviewer: { engine: "claude", model: "sonnet" }, head: "9c0d1e2", counts: { blocker: 0, major: 0, minor: 0, nit: 1 }, summary: "The fix is safe and covered by a test.", mergeBlocked: false, at: new Date().toISOString() } } : {}),
+    ...(index === 0 ? { aiReview: { state: "changes", mode: "required", round: 1, maxRounds: 3, reviewer: { engine: "codex", model: "gpt-5.5" }, head: "4f2a9c1", counts: { blocker: 1, major: 1, minor: 1, nit: 0 }, summary: localized("Un remboursement peut être débité deux fois quand le prestataire de paiement dépasse le délai."), mergeBlocked: true, at: new Date().toISOString() } } : {}),
+    ...(index === 2 ? { aiReview: { state: "approved", mode: "required", round: 2, maxRounds: 3, reviewer: { engine: "claude", model: "sonnet" }, head: "9c0d1e2", counts: { blocker: 0, major: 0, minor: 0, nit: 1 }, summary: localized("Le correctif est sûr et couvert par un test."), mergeBlocked: false, at: new Date().toISOString() } } : {}),
   };
 }
 
@@ -98,6 +101,7 @@ const DEMO_TASK_GIT = {
   88: { pr: { additions: 236, deletions: 54, checks: { state: "pending", total: 4, passed: 2, failed: 0, pending: 2 }, review: null }, stage: "draft" },
   219: { pr: { additions: 168, deletions: 12, checks: { state: "failed", total: 5, passed: 4, failed: 1, pending: 0 }, review: "CHANGES_REQUESTED" }, stage: "ci-failed" },
   "HLX-7-cursor-docs": { diff: { additions: 96, deletions: 14, files: 4, ahead: 3 }, stage: "working" },
+  "ATL-15-split-payment": { diff: { additions: 184, deletions: 22, files: 7, ahead: 4 }, stage: "working" },
 };
 export function demoTaskGit(todo) {
   if (!todo || (!todo.branch && !todo.pr?.number)) return null;
@@ -108,11 +112,11 @@ export function demoTaskGit(todo) {
 // Second-model review findings served by GET /api/todos/:id/review in the heavy demo.
 const DEMO_REVIEW_FINDINGS = {
   changes: [
-    { file: "apps/checkout/src/refunds/refund-service.ts", line: 142, endLine: 156, severity: "blocker", message: "The retry after a provider timeout reuses a new idempotency key, so a slow refund can be charged twice. Reuse the key of the first attempt." },
-    { file: "apps/checkout/src/payments/split-payment.ts", line: 58, endLine: null, severity: "major", message: "Currency rounding happens per instalment: three instalments of 33.33 EUR leave 0.01 EUR unpaid. Round on the total, give the remainder to the last instalment." },
-    { file: "apps/checkout/src/refunds/refund-service.test.ts", line: null, endLine: null, severity: "minor", message: "No test covers the timeout-then-success path." },
+    { file: "apps/checkout/src/refunds/refund-service.ts", line: 142, endLine: 156, severity: "blocker", message: "Après un dépassement de délai du prestataire, la nouvelle tentative prend une nouvelle clé d'idempotence : un remboursement lent peut être débité deux fois. Réutilise la clé de la première tentative." },
+    { file: "apps/checkout/src/payments/split-payment.ts", line: 58, endLine: null, severity: "major", message: "L'arrondi se fait par échéance : trois échéances de 33,33 EUR laissent 0,01 EUR impayé. Arrondis sur le total et reporte le reste sur la dernière échéance." },
+    { file: "apps/checkout/src/refunds/refund-service.test.ts", line: null, endLine: null, severity: "minor", message: "Aucun test ne couvre le cas délai dépassé puis succès." },
   ],
-  approved: [{ file: "apps/checkout/src/i18n/fr.json", line: 12, endLine: null, severity: "nit", message: "\"Payer\" could be \"Régler\" to match the rest of the flow." }],
+  approved: [{ file: "apps/checkout/src/i18n/fr.json", line: 12, endLine: null, severity: "nit", message: "« Payer » pourrait devenir « Régler » pour suivre le reste du parcours." }],
 };
 
 const DEMO_TASK_SETTINGS = { defaultTaskMode: "kanban", staleDays: 14, autoClose: "merged" };
@@ -152,12 +156,16 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
   const story = storyConversation(now());
   const state = { ...data, conversations: { ...data.conversations, [STORY_SESSION]: story.messages }, contextEvents: { [STORY_SESSION]: story.contextEvents } };
   const storyMemory = createStoryMemory({ now: now() });
-  const git = createGitDemo({ now: now() });
+  // A session working on a ticket shows the ticket's branch, not the sample repository's.
+  const branchFor = (sessionId) => state.todos?.find((todo) => todo.sessionId === sessionId && todo.branch)?.branch || null;
+  const git = createGitDemo({ now: now(), branchFor });
   const runners = createRunnersDemo({ now: now() });
   const notesDemo = createNotesDemo({ me: data.profile?.id, now: now() });
   const filesDemo = createFilesDemo({ now: now() });
   const playbooksDemo = createPlaybooksDemo({ now });
   const trackingDemo = createTrackingDemo({ now, sessions: () => state.sessions });
+  const plansDemo = createPlansDemo({ now });
+  const browserDemo = createBrowserDemo({ now });
   // Same counts the server ships with each project card.
   const demoTrackingCounts = (id) => {
     const reply = trackingDemo("GET", `/api/projects/${encodeURIComponent(id)}/tracking`);
@@ -192,7 +200,7 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
   const demoSubscriptions = (state) => ({ autoSwitch: state.autoSwitch || "account", modes: ["off", "account", "engine"], accountsAvailable: true,
     items: [["claude:demo-pro", "claude", "demo-pro", "Pro"], ["codex:primary", "codex", null, null], ["antigravity", "antigravity", null, null]]
       .map(([key, engine, accountId, name]) => ({ key, engine, accountId, name, enabled: !(state.disabledSubscriptions || {})[key] })) });
-  return function route(method, url, body) {
+  const route = function route(method, url, body) {
     const parsed = typeof FormData !== "undefined" && body instanceof FormData ? body : (() => { try { return JSON.parse(body || "{}"); } catch { return {}; } })();
     const gitReply = git(method, url, parsed);
     if (gitReply !== undefined) return gitReply;
@@ -208,6 +216,10 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
     if (playbooksReply !== undefined) return playbooksReply;
     const trackingReply = trackingDemo(method, url, parsed);
     if (trackingReply !== undefined) return trackingReply;
+    const plansReply = plansDemo(method, url, parsed);
+    if (plansReply !== undefined) return plansReply;
+    const browserReply = browserDemo(method, url, parsed);
+    if (browserReply !== undefined) return browserReply;
     const mapReply = mapDemo(method, url);
     if (mapReply !== undefined) return mapReply;
     const exposureReply = exposure(method, url, parsed);
@@ -236,7 +248,7 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
       const item = (isSession ? state.sessions : state.projects).find((entry) => entry.id === decodeURIComponent(remoteAccess[2]));
       const project = isSession ? state.projects.find((entry) => entry.id === item?.projectId) : item;
       const folder = `/home/camille/code/${project?.id || "atelier"}`;
-      return { kind: isSession ? "session" : "project", name: item?.name || "", canShip: isSession, git: { remote: `https://github.com/demo/${project?.id || "atelier"}.git`, branch: "feat/remises", base: "main", onBase: false, dirty: 4, ahead: 1, pushed: false }, shell: { path: folder, user: "camille", host: "atelier-pc", target: null, tmux: isSession ? { session: item?.id, tmpdir: null } : null } };
+      return { kind: isSession ? "session" : "project", name: item?.name || "", canShip: isSession, git: { remote: `https://github.com/demo/${project?.id || "atelier"}.git`, branch: (isSession && branchFor(item?.id)) || "feat/remises", base: "main", onBase: false, dirty: 4, ahead: 1, pushed: false }, shell: { path: folder, user: "camille", host: "atelier-pc", target: null, tmux: isSession ? { session: item?.id, tmpdir: null } : null } };
     }
     const session = pathname.match(/^\/api\/sessions\/([^/]+)(?:\/([^/]+))?$/);
     // Account deletion shown to the reviewer: nothing is erased, the app goes back to the first screen.
@@ -259,7 +271,7 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
       const reviewOf = pathname.match(/^\/api\/todos\/([^/]+)\/review$/);
       if (reviewOf) {
         const todo = state.todos.find((item) => item.id === decodeURIComponent(reviewOf[1]));
-        return { review: todo?.aiReview ? { ...todo.aiReview, branch: todo.branch || null, base: "main", findings: DEMO_REVIEW_FINDINGS[todo.aiReview.state] || [] } : null };
+        return { review: todo?.aiReview ? { ...todo.aiReview, branch: todo.branch || null, base: "main", findings: localized(DEMO_REVIEW_FINDINGS[todo.aiReview.state] || []) } : null };
       }
       if (pathname === "/api/todos") return { todos: state.team ? [...(sceneElapsed("tasks") != null ? teamTodos(state.sessions, sceneElapsed("tasks"), now(), TASK_SCENE_STEPS) : teamTodos(state.sessions, sceneElapsed("team"), now())), ...state.todos] : state.todos, folders: state.todoFolders || [], columns: DEMO_COLUMNS, taskSettings: DEMO_TASK_SETTINGS, projectTasks: DEMO_PROJECT_TASKS };
       // ?setup=first : premier lancement, l'assistant d'installation s'ouvre à la place de l'accueil.
@@ -401,6 +413,9 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
     }
     return { ok: true };
   };
+  // Raw responses (event streams, images) the JSON router cannot carry.
+  route.response = (method, pathname) => browserDemo.response(method, pathname);
+  return route;
 }
 
 function demoProjectChat(at) {
@@ -430,12 +445,22 @@ function demoSetupStatus(state, accounts) {
 }
 
 
+// Multichat opens on two agents beside a note and the calendar, unless the visitor already arranged it.
+export const DEMO_MULTICHAT = { layout: "2x2", slots: [{ kind: "agent", id: "demo-atlas-checkout" }, { kind: "notes", noteId: "demo-note-1" }, { kind: "agent", id: "demo-orbit-billing" }, { kind: "calendar" }] };
+function seedMultichat(profileId) {
+  try {
+    const key = profileCacheKeyFor(profileId, "multichat");
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(DEMO_MULTICHAT));
+  } catch { /* private mode */ }
+}
+
 export function installDemoMode() {
   if (typeof window === "undefined" || !demoRequested()) return false;
   const data = demoEmpty() ? emptyDemoData(demoData()) : demoHeavy() ? heavyDemoData(demoData()) : demoData();
   data.profile.theme = demoTheme();
   document.documentElement.dataset.theme = data.profile.theme;
   const route = createDemoRouter(data);
+  seedMultichat(data.profile?.id);
   // Homepage showcase renderer: starts the team scene (exchanges, then tasks moving on the board).
   window.noyauDemoScene = (name) => setDemoScene(name);
   const realFetch = window.fetch.bind(window);
@@ -449,7 +474,7 @@ export function installDemoMode() {
     let latency = 40;
     try { latency = Number(localStorage.getItem("noyau:demo-latency")) || 40; } catch {}
     await new Promise((resolve) => setTimeout(resolve, latency));
-    try { return demoFileResponse(method, pathname) || json(route(method, url, init.body)); }
+    try { return demoFileResponse(method, pathname) || route.response(method, pathname) || json(route(method, url, init.body)); }
     catch (error) { return json({ error: error.message, ...messageKeyOf(error.message) }, error.status || 500); }
   };
   // Server streams and terminals: silent in the demo.

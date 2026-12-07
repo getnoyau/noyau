@@ -39,7 +39,7 @@ for (const item of CASES) {
     const en = item.lang === "en";
     const technical = item.persona === "developer";
     const touchMin = item.width < 760 ? 40 : 24;
-    const card = page.locator(".todo-board-card").filter({ has: page.locator(".task-key-pill", { hasText: "ATL-1" }) }).first();
+    const card = page.locator(".todo-board-card").filter({ has: page.locator(".task-key-pill", { hasText: /^ATL-1$/ }) }).first();
     const pill = card.locator(".task-review-pill");
     await expect(pill).toHaveClass(/review-changes/);
     // Each state has its own tone: changes requested must not read like a neutral tag.
@@ -57,7 +57,7 @@ for (const item of CASES) {
     const drawer = page.getByTestId("task-review-drawer");
     await expect(drawer).toBeVisible();
     await waitForAnimations(page);
-    await expect(drawer.locator(".task-review-summary")).toContainText("refund");
+    await expect(drawer.locator(".task-review-summary")).toContainText(en ? "refund" : "remboursement");
     if (technical) {
       await expect(drawer.locator(".task-review-finding")).toHaveCount(3);
       await expect(drawer.locator(".task-review-loc").first()).toHaveText("apps/checkout/src/refunds/refund-service.ts:142-156");

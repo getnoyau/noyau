@@ -74,6 +74,8 @@ test("without the developer profile, branches and PR numbers stay hidden", async
   await expect(page.locator(".npl-live-part").first()).toContainText("Terminé");
   await expect(page.locator(".npl-branch")).toHaveCount(0);
   await expect(page.locator(".npl-live")).not.toContainText("#412");
+  // A plan in a time window says when it runs.
+  await expect(page.locator(".npl-window-line")).toContainText("23:00 – 07:00");
 });
 
 for (const [width, height] of [[1280, 860], [390, 844]]) for (const theme of ["dark", "light"]) test(`plans audit ${width} ${theme}`, async ({ page }) => {

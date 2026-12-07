@@ -2,7 +2,7 @@
 import { isNative, nativeServer } from "../native-mobile.js";
 
 export const PROFILE_KEY = "noyau:profile";
-const requestedProfileId = new URLSearchParams(location.search).get("profile");
+const requestedProfileId = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("profile");
 if (requestedProfileId) {
   try { localStorage.setItem(PROFILE_KEY, requestedProfileId); } catch { /* stockage optionnel */ }
 }
@@ -12,8 +12,12 @@ export function activeProfileId() {
 }
 
 export const SIGNED_IN_KEY = "noyau:signed-in";
+export function profileCacheKeyFor(profileId, key) {
+  return `${isNative ? `${nativeServer()}:` : ""}${profileId || "primary"}:${key}`;
+}
+
 export function profileCacheKey(key) {
-  return `${isNative ? `${nativeServer()}:` : ""}${activeProfileId() || "primary"}:${key}`;
+  return profileCacheKeyFor(activeProfileId(), key);
 }
 
 const DEVICE_KEY = "noyau:device";

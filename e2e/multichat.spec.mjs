@@ -7,6 +7,12 @@ import { shotPath } from "./helpers/shots.mjs";
 async function open(page, { width, theme = "noyau", query = "", height }) {
   await page.setViewportSize({ width, height: height || (width < 760 ? 844 : 860) });
   await seedDemo(page, { theme });
+  // The demo seeds a filled grid; these tests start from an empty one, once, so reloads keep what they placed.
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem("e2e:multichat-empty")) return;
+    localStorage.setItem("demo:multichat", JSON.stringify({ layout: "2x2", slots: [] }));
+    sessionStorage.setItem("e2e:multichat-empty", "1");
+  });
   await page.goto(`/?demo=1&view=multichat${query}`);
   await page.locator(".multichat-agents").waitFor();
 }
