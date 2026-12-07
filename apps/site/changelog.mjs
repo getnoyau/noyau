@@ -5,6 +5,21 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.305.6", to: "0.305.6", start: "2026-12-07", end: "2026-12-07",
+    en: { title: "No more \"finished replying\" during long jobs", items: [
+      "An agent that waits for a background command or for its subagents no longer sends \"finished replying\" every few minutes: the alert comes once, when everything it launched is done and it has really stopped.",
+    ] },
+    fr: { title: "Plus de « a fini de répondre » pendant les longues tâches", items: [
+      "Un agent qui attend une commande en arrière-plan ou ses sous-agents n'envoie plus « a fini de répondre » toutes les quelques minutes : l'alerte arrive une fois, quand tout ce qu'il a lancé est terminé et qu'il s'est vraiment arrêté.",
+    ] },
+    es: { title: "Se acabó «ha terminado de responder» durante las tareas largas", items: [
+      "Un agente que espera un comando en segundo plano o a sus subagentes ya no envía «ha terminado de responder» cada pocos minutos: el aviso llega una sola vez, cuando todo lo que lanzó ha terminado y se ha detenido de verdad.",
+    ] },
+    de: { title: "Kein „hat fertig geantwortet“ mehr während langer Aufgaben", items: [
+      "Ein Agent, der auf einen Hintergrundbefehl oder seine Subagenten wartet, sendet nicht mehr alle paar Minuten „hat fertig geantwortet“: Die Meldung kommt einmal, wenn alles Gestartete erledigt ist und er wirklich aufgehört hat.",
+    ] },
+  },
+  {
     from: "0.305.5", to: "0.305.5", start: "2026-12-07", end: "2026-12-07",
     en: { title: "Mac app on a local network server", items: [
       "On macOS 15 and later, the Mac app asks for local network access with a clear reason, and when macOS blocks it, the connect page says so and opens the Local Network setting in one click, instead of an unexplained \"address unreachable\".",
