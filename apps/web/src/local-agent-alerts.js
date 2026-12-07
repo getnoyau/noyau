@@ -2,12 +2,12 @@
 import { agentAlertTitle, agentAlertBody } from "../../../packages/shared/agent-alerts.js";
 export const localAlertKey = (server, profileId) => `noyau:local-alerts:${server}:${profileId}`;
 export const backgroundAlertKey = (server, profileId) => `noyau:background-alerts:${server}:${profileId}`;
-// L'app reste reveillee par la position et se notifie elle-meme, sans cle APNs.
+// The app stays awake via location and notifies itself, without an APNs key.
 // requestLocation false (silent upgrade at launch): only proceeds when the location permission was already granted, never prompts.
 export async function enableBackgroundAgentAlerts({ profileId, server, deviceId, api, plugin, storage, requestLocation = true }) {
   if (!profileId || !server || !deviceId) return false;
   let status;
-  try { status = await plugin.status(); } catch { return false; } // App installee sans le module natif.
+  try { status = await plugin.status(); } catch { return false; } // App installed without the native module.
   if (!requestLocation && !["always", "whenInUse"].includes(status?.location)) return false;
   const { token, cursor } = await api("/api/mobile/background-alerts", { method: "POST", body: JSON.stringify({ deviceId, platform: "ios" }) });
   await plugin.enable({ server, token, cursor, requestLocation });

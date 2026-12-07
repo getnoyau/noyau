@@ -227,7 +227,7 @@ test("subfolders per project: creation with parentId, tasks, rename and deletion
   const design = res2.folders.find((f) => f.name === "Design" && f.parentId === orbit.id);
   assert.ok(design);
 
-  // Task in the Développement subfolder
+  // Task in the Development subfolder
   const created = await service.add({ text: "Créer API", folderId: dev.id });
   assert.equal(created.todo.folderId, dev.id);
 

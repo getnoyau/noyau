@@ -31,5 +31,5 @@ export function deviceId() {
   }
 }
 
-// Menu du compte (pied de la barre latérale) : plus de bascule entre profils, chacun se connecte avec son propre compte.
+// Account menu (sidebar footer): no more switching between profiles, everyone signs in with their own account.
 export const isAdminProfile = (profile) => Boolean(profile?.primary || profile?.role === "admin");

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Menu « ••• » d'un fil (thread-menu.jsx) : fenêtre ancrée au bureau, feuille du bas au téléphone. */
+/* Thread "•••" menu (thread-menu.jsx): anchored popover on desktop, bottom sheet on phone. */
 .ny-tmenu-layer { position: fixed; inset: 0; z-index: 160; }
 .ny-tmenu-backdrop { position: absolute; inset: 0; background: transparent; }
 .ny-tmenu {
@@ -42,13 +42,13 @@
 .ny-tmenu-tile .ny-tmenu-badge { position: absolute; top: -8px; left: calc(100% - 4px); min-width: 18px; height: 18px; padding: 0 5px; font-size: var(--ny-text-2xs); }
 .ny-tmenu-tile .ny-tmenu-label { max-width: 100%; font-size: var(--ny-text-xs); line-height: 1.2; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 
-/* Sous-page (moteur, contexte, à traiter) : retour + titre sur la même grille que les lignes. */
+/* Sub-page (engine, context, to handle): back + title on the same grid as the rows. */
 .ny-tmenu-subhead { display: grid; grid-template-columns: 32px minmax(0, 1fr); align-items: center; gap: 4px; padding: 6px 8px 6px 4px; border-bottom: 1px solid var(--ny-border-subtle); }
 .ny-tmenu-subhead strong { font: var(--ny-weight-strong, 600) var(--ny-text-sm)/1.2 var(--ny-font-sans); }
 .ny-tmenu-back { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text-muted); cursor: pointer; }
 .ny-tmenu-back:hover, .ny-tmenu-back:focus-visible { background: var(--ny-surface-hover); color: var(--ny-text); outline: none; }
 
-/* Contenu des sous-pages fournies par le fil (contexte, à traiter). */
+/* Content of sub-pages provided by the thread (context, to handle). */
 .ny-tmenu-note { margin: 0; padding: 8px 14px; color: var(--ny-text-muted); font-size: var(--ny-text-xs); line-height: 1.45; }
 .ny-tmenu-meter { height: 6px; margin: 4px 14px 8px; border-radius: var(--ny-radius-pill); background: var(--ny-surface-active); overflow: hidden; }
 .ny-tmenu-meter i { display: block; height: 100%; border-radius: inherit; background: var(--ny-accent); }
@@ -88,11 +88,11 @@
   .ny-tmenu-subhead strong { font-size: var(--ny-text-md); }
 }
 
-/* Bouton « ••• » de la barre du fil au bureau. */
+/* Thread bar "•••" button on desktop. */
 .ny-tmenu-trigger { display: grid; place-items: center; flex: none; width: 36px; height: 36px; padding: 0; border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-md); background: var(--ny-surface); color: var(--ny-text); cursor: pointer; }
 .ny-tmenu-trigger:hover, .ny-tmenu-trigger[aria-expanded="true"] { background: var(--ny-surface-hover); }
 
-/* Sous-page Contexte : actions de ContextPanel en lignes. */
+/* Context sub-page: ContextPanel actions as rows. */
 .ny-tmenu-context { display: grid; gap: 2px; padding: 0 4px 4px; }
 .ny-tmenu-context .context-control-state { display: grid; gap: 2px; margin: 0; padding: 0 10px 8px; color: var(--ny-text-muted); font-size: var(--ny-text-xs); line-height: 1.45; }
 .ny-tmenu-context .context-control-state em { font: var(--ny-weight-regular, 400) var(--ny-text-xs)/1.45 var(--ny-font-sans); font-style: normal; color: var(--ny-text-faint); }
@@ -107,7 +107,7 @@
 .ny-tmenu-context .context-audit label { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 8px; font-size: var(--ny-text-xs); }
 .ny-tmenu-context .context-control-note { margin: 0; padding: 6px 10px; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
 
-/* Sous-page À traiter. */
+/* To handle sub-page. */
 .ny-tmenu-inbox { display: grid; padding: 4px; }
 .ny-tmenu-inbox > p { display: none; }
 .ny-tmenu-inbox > small { padding: 10px; color: var(--ny-text-muted); font-size: var(--ny-text-sm); }

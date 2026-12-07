@@ -8,7 +8,7 @@ import "./pr-chips.css";
 
 const STATE = { OPEN: "api.openFeminineState2", MERGED: "merged", CLOSED: "closed" };
 
-// PR liées au fil, à côté du sous-titre de l'en-tête : un clic ouvre l'onglet PR du panneau Git.
+// PRs linked to the thread, next to the header subtitle: a click opens the PR tab of the Git panel.
 // The face carries the pill look so the button itself can grow into a 40 px touch target on phone.
 export function PrChips({ api, sessionId }) {
   const [links, setLinks] = useState([]);

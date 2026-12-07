@@ -4,28 +4,28 @@ import { tr } from "../i18n.js";
 import { PhoneSettings } from "../mobile/settings-phone.jsx";
 import { NyMark } from "../mobile/space-screen.jsx";
 
-// Réglages : navigation groupée + recherche à gauche, une section à la fois à droite (≥ 760 px).
-// Téléphone (< 760 px) : PhoneSettings (apps/web/src/mobile) affiche la liste des sections puis une sous-page, avec retour natif.
+// Settings: grouped navigation + search on the left, one section at a time on the right (>= 760 px).
+// Phone (< 760 px): PhoneSettings (apps/web/src/mobile) shows the section list then a sub-page, with native back.
 
 export const SETTINGS_SAVED_EVENT = "noyau:settings-saved";
 export const SETTINGS_OPEN_EVENT = "noyau:settings-section";
-// Retour discret « Enregistré » : api() l'émet après chaque écriture réussie, les préférences locales l'appellent elles-mêmes.
+// Subtle "Saved" feedback: api() emits it after each successful write, local preferences call it themselves.
 export const ADMIN_OPEN_EVENT = "noyau:admin-section";
 const OPEN_EVENTS = { settings: SETTINGS_OPEN_EVENT, admin: ADMIN_OPEN_EVENT };
-// Section demandée avant que la page soit montée (palette Ctrl+K) : lue au montage. Une par page (Réglages, Administration).
+// Section requested before the page is mounted (Ctrl+K palette): read on mount. One per page (Settings, Administration).
 const requested = { settings: "", admin: "" };
 export function openSettingsSection(id, scope = "settings") {
   requested[scope] = id;
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(OPEN_EVENTS[scope], { detail: id }));
 }
 export const openAdminSection = (id) => openSettingsSection(id, "admin");
-// Sections proposées par la palette Ctrl+K ; l'ordre suit la navigation des Réglages.
+// Sections offered by the Ctrl+K palette; the order follows the Settings navigation.
 export const SETTINGS_SECTION_LINKS = [
   ["general", "General"], ["aide", "Help and getting started"], ["accueil", "Home"], ["apparence", "Appearance"], ["notifications", "Notifications"],
   ["moteurs", "Accounts and engines"], ["agents", "Agent behaviour"], ["fils", "Threads"], ["workers", "AI workers"], ["automations", "Automations"], ["skills", "Skills"],
   ["api", "API and MCP access"], ["passerelle", "Model gateway"], ["runners", "Runners"], ["depots", "Git repositories"], ["appareil", "This device"], ["compte", "My account"], ["machine", "Machine"], ["stockage", "Storage"],
 ];
-// Sections de l'Administration proposées par la palette (administrateurs seulement).
+// Administration sections offered by the palette (admins only).
 export const ADMIN_SECTION_LINKS = [
   ["apercu", "Overview"], ["comptes", "Accounts"], ["moteurs", "Engines"], ["ollama", "Ollama"], ["passerelle", "Model gateway"],
   ["modules", "Plugins and modules"], ["connect", "Noyau Connect"], ["exterieur", "Remote access"], ["securite", "Security"], ["journal", "Log"], ["stockage", "Storage and backups"],
@@ -77,8 +77,8 @@ export function SettingsIcon({ id }) {
   );
 }
 
-// Une section : titre, phrase d'aide, lignes dans un seul panneau.
-// bare : l'enfant fournit déjà son panneau (profils, workers IA, automatisations, accès API) ; son en-tête devient la première ligne.
+// A section: title, help sentence, rows in a single panel.
+// bare: the child already provides its panel (profiles, AI workers, automations, API access); its header becomes the first row.
 export function SettingsSection({ id, title, description, bare = false, hidden = false, children }) {
   return (
     <section className={`ny-settings-section${bare ? " bare" : ""}`} id={`reglages-${id}`} hidden={hidden} aria-labelledby={`reglages-${id}-titre`}>
@@ -93,7 +93,7 @@ export function SettingsSection({ id, title, description, bare = false, hidden =
 
 const fold = (text) => String(text || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
-// Index de recherche lu dans le DOM : il couvre aussi les réglages des sous-composants, sans liste à tenir à jour.
+// Search index read from the DOM: it also covers sub-component settings, with no list to keep up to date.
 const ROWS = ".settings-list > article, .panel > header:first-child, .panel-head, .ny-theme-picker";
 function searchIndex(root, sections) {
   const items = [];
@@ -141,7 +141,7 @@ export function usePhone() {
   return phone;
 }
 
-// Administration (scope « admin ») réutilise la même page : titre, libellés et événement de lien profond changent.
+// Administration ("admin" scope) reuses the same page: title, labels and deep-link event change.
 // Phone extras (mockup 07): phoneHeader { onClose, info } adds close and info buttons, phoneTop(open) and phoneFooter frame the list, compactPhone drops row descriptions.
 export function SettingsLayout({ children, scope = "settings", title = "", className = "", labels = {}, phoneHeader = null, phoneTop = null, phoneFooter = null, compactPhone = false }) {
   const text = {
@@ -157,7 +157,7 @@ export function SettingsLayout({ children, scope = "settings", title = "", class
   const [directOpen] = useState(() => Boolean(requested[scope]) && requested[scope] === initialSection);
   useEffect(() => { requested[scope] = ""; if (initialSection) writeSection(initialSection); }, []);
   const [active, setActive] = useState(() => initialSection || ids[0]);
-  // Téléphone : une recherche ou un lien rouvre PhoneSettings directement sur la section voulue.
+  // Phone: a search or link reopens PhoneSettings directly on the wanted section.
   const [phoneTarget, setPhoneTarget] = useState(() => ({ id: initialSection || "", n: 0 }));
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(0);
@@ -168,14 +168,14 @@ export function SettingsLayout({ children, scope = "settings", title = "", class
   const pending = useRef(null);
   const indexRoot = useRef(null);
   const searching = Boolean(query.trim());
-  // Téléphone : les sections ne sont montées que pendant la recherche, dans un index caché ; on relit une fois leurs données chargées.
+  // Phone: sections are only mounted during search, in a hidden index; read again once their data has loaded.
   useEffect(() => {
     if (!phone || !searching) return undefined;
     const timers = [150, 600, 1500].map((delay) => setTimeout(() => setIndexVersion((value) => value + 1), delay));
     return () => timers.forEach(clearTimeout);
   }, [phone, searching]);
 
-  // Seules les écritures qui suivent un geste dans les Réglages déclenchent « Enregistré » (pas les requêtes de fond).
+  // Only writes that follow a gesture in Settings trigger "Saved" (not background requests).
   const touched = useRef(0);
   useEffect(() => {
     let timer;
@@ -206,15 +206,15 @@ export function SettingsLayout({ children, scope = "settings", title = "", class
     });
   };
 
-  // Palette Ctrl+K et liens internes : window.dispatchEvent(new CustomEvent("noyau:settings-section", { detail: "machine" })).
+  // Ctrl+K palette and internal links: window.dispatchEvent(new CustomEvent("noyau:settings-section", { detail: "machine" })).
   useEffect(() => {
     const onOpen = (event) => open(event.detail);
     window.addEventListener(OPEN_EVENTS[scope], onOpen);
     return () => window.removeEventListener(OPEN_EVENTS[scope], onOpen);
   });
 
-  // Ligne trouvée par la recherche : on la montre et on la souligne un instant.
-  // Sur téléphone la sous-page charge ses données après coup : on réessaie un court instant.
+  // Row found by search: show it and highlight it briefly.
+  // On phone the sub-page loads its data afterwards: retry for a short moment.
   useEffect(() => {
     const target = pending.current;
     if (!target) return undefined;
@@ -227,7 +227,7 @@ export function SettingsLayout({ children, scope = "settings", title = "", class
     return () => clearTimeout(timer);
   }, [active, phoneTarget.n]);
   const flash = (row) => {
-    // A row found inside a folded block (« Autres méthodes (avancé) ») unfolds it first.
+    // A row found inside a folded block ("Other methods (advanced)") unfolds it first.
     for (let node = row.closest("details"); node; node = node.parentElement?.closest("details")) node.open = true;
     row.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     row.classList.remove("ny-settings-found");
@@ -235,7 +235,7 @@ export function SettingsLayout({ children, scope = "settings", title = "", class
     row.classList.add("ny-settings-found");
   };
 
-  // « / » ou Ctrl+F sur la page : focus dans la recherche des réglages.
+  // "/" or Ctrl+F on the page: focus the settings search.
   useEffect(() => {
     const onKey = (event) => {
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName) || event.target?.isContentEditable;

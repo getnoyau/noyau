@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Comptes Codex supplémentaires (réglages) et choix du compte d'un agent Codex.
+// Extra Codex accounts (settings) and account choice for a Codex agent.
 import React, { useEffect, useState } from "react";
 import { AppIcon } from "./app-icon.jsx";
 import { tr } from "./i18n.js";
@@ -52,7 +52,7 @@ export function CodexAccountsSettings({ api }) {
   </div></article>;
 }
 
-// Dans le panneau « Modèle » d'un agent Codex : même fil, relancé sur un autre compte.
+// In a Codex agent's "Model" panel: same thread, restarted on another account.
 export function CodexAccountPicker({ api, session, working }) {
   const [data, setData] = useState(null);
   const [choice, setChoice] = useState("");

@@ -6,7 +6,7 @@ import { Capacitor } from "@capacitor/core";
 const CACHE_KEY = "noyau:modules";
 const ALL_ON = { projects: true, todos: true, notes: true };
 const listeners = new Set();
-// App native jamais synchronisée : réglages du serveur inconnus, on garde ouverts les modules du mode hors ligne.
+// Native app never synced: server settings unknown, keep the offline-mode modules open.
 const OFFLINE_NATIVE = { todos: true };
 let modules = (() => {
   try {
@@ -36,7 +36,7 @@ export function viewModule(view) {
   return ["projects", "todos", "notes"].includes(view) ? view : null;
 }
 
-// Widgets de l'accueil autorisés par l'administrateur (GET /api/config), gardés pour le prochain démarrage.
+// Home widgets allowed by the administrator (GET /api/config), kept for the next startup.
 const WIDGETS_KEY = "noyau:home-widgets-allowed";
 const widgetListeners = new Set();
 let allowedWidgets = (() => { try { return JSON.parse(localStorage.getItem(WIDGETS_KEY) || "null"); } catch { return null; } })();

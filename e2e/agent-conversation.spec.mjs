@@ -26,7 +26,7 @@ test('conversation mounts on mobile without an initialization error', async ({ p
  await expect(page.getByLabel('Message à l’agent')).toBeVisible();
  expect(errors).toEqual([]);
 });
-for (const width of [390, 768]) test(`actions des messages et de progression accessibles au doigt à ${width}px`, async ({ page }) => {
+for (const width of [390, 768]) test(`message and progress actions reachable by finger at ${width}px`, async ({ page }) => {
  await page.setViewportSize({ width, height: 860 });
  await page.goto('/e2e/agent-conversation.html');
  const actions = page.locator('.agent-chat-message-actions button:visible, .agent-chat-progress button:visible');

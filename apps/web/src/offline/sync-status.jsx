@@ -8,7 +8,7 @@ import { pendingChanges } from "./offline-data.js";
 import { pendingLabel, syncTime } from "./offline-home.jsx";
 import "./sync-status.css";
 
-// Pastille de synchronisation de l'en-tête : hors ligne, en attente, synchronisé ou conflit ; un clic ouvre le détail.
+// Header sync badge: offline, pending, synced or conflict; a click opens the details.
 let client = null;
 export function setSyncClient(value) { client = value; }
 
@@ -121,7 +121,7 @@ export function SyncStatus({ compact = false }) {
   const count = status.state === "conflict" ? status.conflicts : status.pending;
   const pending = open ? pendingChanges(client.engine.pending()) : [];
   const conflicts = open ? client.engine.conflicts() : [];
-  const syncNow = async () => { setBusy(true); try { await client.sync(); } catch { /* l'état affiché suffit */ } finally { setBusy(false); } };
+  const syncNow = async () => { setBusy(true); try { await client.sync(); } catch { /* the displayed state is enough */ } finally { setBusy(false); } };
   const showText = !compact && !phone && (status.state === "offline" || status.state === "conflict");
   return <div className="nyc-anchor nys-anchor">
     <button ref={button} type="button" className={`ghost nys-button nys-${status.state}${showText ? " nys-with-text" : ""}`} aria-label={tr("offline.sync", label)} title={label} aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={() => setOpen((value) => !value)}>

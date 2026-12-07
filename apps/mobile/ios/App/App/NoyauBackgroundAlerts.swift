@@ -6,8 +6,8 @@ import Security
 import UIKit
 import UserNotifications
 
-// Sans cle APNs le serveur ne peut pas reveiller l'iPhone: le mode "position" garde l'app active,
-// elle releve les alertes et les affiche en notifications locales.
+// Without an APNs key the server cannot wake the iPhone: the "location" mode keeps the app active,
+// it polls alerts and shows them as local notifications.
 final class NoyauBackgroundAlerts: NSObject, CLLocationManagerDelegate {
     static let shared = NoyauBackgroundAlerts()
 
@@ -30,7 +30,7 @@ final class NoyauBackgroundAlerts: NSObject, CLLocationManagerDelegate {
         location.delegate = self
     }
 
-    // Build des stores : pas de mode « location » dans Info.plist, et allowsBackgroundLocationUpdates planterait sans lui.
+    // Store builds: no "location" mode in Info.plist, and allowsBackgroundLocationUpdates would crash without it.
     static var backgroundLocationDeclared: Bool { (Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String])?.contains("location") == true }
 
     var isEnabled: Bool { Self.backgroundLocationDeclared && UserDefaults.standard.string(forKey: Self.serverKey) != nil && Self.readToken() != nil }
@@ -97,7 +97,7 @@ final class NoyauBackgroundAlerts: NSObject, CLLocationManagerDelegate {
     }
 
     private func tick() {
-        // Serveur injoignable (hors VPN): on espace les essais pour la batterie.
+        // Server unreachable (off VPN): space out tries to save battery.
         if failures > 0 && skippedTicks < min(failures, Self.maxBackoffTicks) { skippedTicks += 1; return }
         skippedTicks = 0
         poll()
@@ -145,7 +145,7 @@ final class NoyauBackgroundAlerts: NSObject, CLLocationManagerDelegate {
               let cursor = json["cursor"] as? Int else { failures += 1; return }
         failures = 0
         UserDefaults.standard.set(cursor, forKey: Self.cursorKey)
-        // Au premier plan l'app signale deja elle-meme la fin de l'agent.
+        // In the foreground the app already reports the agent's end itself.
         guard UIApplication.shared.applicationState != .active else { return }
         for item in json["items"] as? [[String: Any]] ?? [] { show(item) }
     }
@@ -169,7 +169,7 @@ final class NoyauBackgroundAlerts: NSObject, CLLocationManagerDelegate {
         deleteToken()
         var query = tokenQuery()
         query[kSecValueData as String] = Data(token.utf8)
-        // Lisible en arriere-plan apres le premier deverrouillage: l'iPhone reste verrouille la plupart du temps.
+        // Readable in the background after first unlock: the iPhone stays locked most of the time.
         query[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         SecItemAdd(query as CFDictionary, nil)
     }

@@ -51,7 +51,7 @@
   .nyg-row > .nya-field { flex: 1 1 140px; }
 }
 
-/* Téléphone (2 colonnes) : un dernier compteur seul prend toute la ligne. */
+/* Phone (2 columns): a lone last counter takes the full row. */
 @media (max-width: 759px) {
   .nyg-summary > span:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }

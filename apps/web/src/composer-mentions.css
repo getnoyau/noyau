@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Menu « @ » : en-têtes de groupe (agents, fichiers, modèles) et puces de fichiers/modèles. */
+/* "@" menu: group headers (agents, files, models) and file/model chips. */
 .agent-tag-group { padding: var(--ny-space-2, 8px) var(--ny-space-3, 10px) var(--ny-space-1, 4px); color: var(--ny-text-muted, var(--muted)); font-size: var(--ny-text-2xs, 11px); font-weight: var(--ny-weight-medium, 560); letter-spacing: .04em; text-transform: uppercase; }
 .agent-tag-list button.mention-file > svg, .agent-tag-list button.mention-model > svg { flex: none; color: var(--ny-text-muted, var(--muted)); }
 .agent-tag-list button.mention-file strong { font-family: var(--ny-font-mono, ui-monospace, monospace); font-size: var(--ny-text-xs, 12px); font-weight: var(--ny-weight-medium, 560); }
@@ -7,11 +7,11 @@
 .agent-chat-chip.file > span { font-family: var(--ny-font-mono, ui-monospace, monospace); font-size: 11.5px; }
 .agent-chat-chip.model > svg { color: var(--ny-accent, var(--ny-accent)); opacity: 1; }
 
-/* « # » : PR citée dans le brouillon (la fenêtre de choix est dans git-pr-picker.css). */
+/* "#": PR quoted in the draft (the picker window is in git-pr-picker.css). */
 .agent-chat-chip.pr > span { font-family: var(--ny-font-mono, ui-monospace, monospace); font-size: 11.5px; }
 .agent-chat-chip.pr > svg { color: var(--ny-accent, var(--ny-accent)); opacity: 1; }
 
-/* Panneaux de mention (@, #, $, *) : suivent le thème au lieu d'un fond sombre figé. */
+/* Mention panels (@, #, $, *): follow the theme instead of a fixed dark background. */
 .agent-tag-panel { background: var(--ny-surface-raised); color: var(--ny-text); border-color: var(--ny-border); box-shadow: var(--ny-shadow-pop); }
 .agent-tag-panel input { background: var(--ny-surface); border-color: var(--ny-border, var(--line)); }
 .agent-tag-panel > small, .agent-tag-list small { color: var(--ny-text-muted, var(--muted)); }

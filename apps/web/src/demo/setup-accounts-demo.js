@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Comptes des moteurs en démo (et dans la page e2e de l'assistant) : même forme que /api/setup/accounts,
-// connexion simulée sans terminal ni réseau. Scénario « network » : échec réseau, nouvel essai automatique, puis échec.
+// Engine accounts in the demo (and in the wizard e2e page): same shape as /api/setup/accounts,
+// simulated sign-in with no terminal or network. "network" scenario: network failure, automatic retry, then failure.
 const ENGINES = [
   { id: "claude", label: "Claude Code", installed: true, version: "2.4.1", multi: true, install: "curl -fsSL https://claude.ai/install.sh | bash", docs: "https://docs.claude.com/claude-code", accounts: [{ id: "main", name: "Compte principal", main: true, connected: true, plan: "Max" }] },
   { id: "codex", label: "Codex", installed: true, version: "0.98.0", multi: true, install: "npm install -g @openai/codex", docs: "https://developers.openai.com/codex/cli", accounts: [{ id: "main", name: "Compte principal", main: true, connected: false, plan: null }] },
@@ -32,7 +32,7 @@ export function createSetupAccountsDemo({ engines = ENGINES, scenario = () => "o
         ? { state: "waiting", url: "https://auth.openai.com/codex/device", userCode: "7P0K-M9U5" }
         : { state: "waiting", url: "https://claude.ai/oauth/authorize?code=true&demo=1", needsCode: true });
     }
-    // Codex : le code se saisit sur la page du fournisseur ; la démo considère la connexion faite peu après.
+    // Codex: the code is typed on the provider's page; the demo treats the sign-in as done shortly after.
     if (job.engine === "codex" && job.polls >= 6) connect(job);
     return job;
   }
@@ -69,7 +69,7 @@ export function createSetupAccountsDemo({ engines = ENGINES, scenario = () => "o
     const key = `${engineId}:${accountId}`;
     if (!sub && method === "POST") {
       const previous = jobs.get(key);
-      // Un nouvel essai demandé à la main réussit : le réseau est revenu.
+      // A retry requested by hand succeeds: the network is back.
       const job = { engine: engineId, account: accountId, attempt: 1, polls: 0, startedAt: ++started, state: "starting", scenario: previous ? "ok" : scenario(engineId, accountId) };
       jobs.set(key, job);
       return { login: view(job) };
@@ -85,7 +85,7 @@ export function createSetupAccountsDemo({ engines = ENGINES, scenario = () => "o
     }
     return undefined;
   }
-  // Un moteur est prêt dès qu'un de ses comptes est connecté (état repris par /api/setup/status en démo).
+  // An engine is ready as soon as one of its accounts is connected (state reused by /api/setup/status in the demo).
   route.signedIn = (id) => Boolean(engineOf(id)?.accounts.some((account) => account.connected));
   return route;
 }

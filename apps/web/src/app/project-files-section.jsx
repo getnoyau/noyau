@@ -8,7 +8,7 @@ import { projectFilesMemo } from "./view-cache.js";
 import { activeProfileId } from "./profile.js";
 import { api } from "./api.js";
 
-// Date courte et de largeur stable pour la colonne « Modifié » : heure aujourd'hui, jour et mois sinon.
+// Short, fixed-width date for the "Modified" column: time if today, otherwise day and month.
 function fileDateLabel(value) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";

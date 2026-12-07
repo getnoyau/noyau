@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Assistant > Comptes : un ou plusieurs comptes par moteur, connexion guidée (lien, code, réessai) sans terminal.
+// Assistant > Accounts: one or more accounts per engine, guided sign-in (link, code, retry) without a terminal.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { writeClipboard } from "./copy-text.js";
 import { tr, trCount } from "./i18n.js";
 import { planLabel } from "./plan-badge.jsx";
 
 const ACTIVE = new Set(["starting", "waiting", "retrying"]);
-// Moteurs proposés même s'ils ne sont pas installés ; les autres sont rangés sous « Autres moteurs ».
+// Engines offered even if not installed; the others are grouped under "Other engines".
 const FEATURED = new Set(["claude", "codex", "antigravity"]);
 const ONE_CLICK = new Set(["claude", "codex"]);
 
@@ -55,7 +55,7 @@ function InstallEngine({ api, engine, onInstalled }) {
     try { setJob(await api(url, { method: "POST" })); }
     catch (failure) { setJob({ state: "failed", log: failure.message }); }
   }
-  // Fin annoncée mais moteur toujours introuvable après rafraîchissement : on le dit au lieu de revenir au bouton.
+  // End announced but engine still not found after refresh: say so instead of going back to the button.
   const [missing, setMissing] = useState(false);
   useEffect(() => {
     if (job?.state !== "done") return undefined;
@@ -133,7 +133,7 @@ function AccountRow({ api, engine, account, onChanged }) {
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState("");
   const base = `/api/setup/accounts/${encodeURIComponent(engine.id)}/${encodeURIComponent(account.id)}`;
-  // Connexion abandonnée (« Plus tard ») : une liste rechargée juste avant ne doit pas la faire revenir.
+  // Sign-in abandoned ("Later"): a list reloaded just before must not bring it back.
   const dismissed = useRef(0);
   useEffect(() => { if (account.login && (account.login.startedAt ?? 0) > dismissed.current) setLogin(account.login); }, [account.login]);
   const active = ACTIVE.has(login?.state);
@@ -152,7 +152,7 @@ function AccountRow({ api, engine, account, onChanged }) {
     try { setLogin((await api(`${base}/login`, { method: "POST" })).login); }
     catch (failure) { setError(failure.message); }
   }, [api, base]);
-  // Compte qu'on vient d'ajouter : la connexion démarre seule.
+  // Account just added: sign-in starts on its own.
   useEffect(() => { if (account.autoStart && !account.connected) void start(); }, [account.autoStart, account.connected, start]);
   async function input(payload) {
     const next = (await api(`${base}/login/input`, { method: "POST", body: JSON.stringify(payload) })).login;
@@ -249,7 +249,7 @@ function EngineCard({ api, engine, legacy, onChanged, onAdded, fresh }) {
   </article>;
 }
 
-/** Vue sans l'API des comptes (ancien serveur, profil non principal) : état et commandes, comme avant. */
+/** View without the accounts API (old server, non-main profile): state and commands, as before. */
 function engineFromStatus(agent) {
   return { id: agent.id, label: agent.label, installed: agent.installed, version: agent.version, install: agent.install, docs: agent.docs, multi: false, guided: false, accounts: agent.installed ? [{ id: "main", name: "Primary account", main: true, connected: agent.signedIn }] : [] };
 }

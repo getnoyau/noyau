@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Heure relative compacte des lignes de fil : « maintenant », « 4 min », « 2 h », « 3 j », puis la date courte.
+// Compact relative time for thread rows: "now", "4 min", "2 h", "3 d", then the short date.
 const FRENCH = { now: "maintenant", minute: "min", hour: "h", day: "j" };
 export function compactRelativeTime(value, now = Date.now(), locale = "fr-FR", units = FRENCH) {
   const time = typeof value === "number" ? value : Date.parse(value || "");
@@ -14,7 +14,7 @@ export function compactRelativeTime(value, now = Date.now(), locale = "fr-FR", u
   return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(new Date(time));
 }
 
-// État affiché d'un agent : un sous-agent au travail compte comme « au travail », une hibernation comme « en veille ».
+// Displayed agent state: a working sub-agent counts as "working", hibernation as "asleep".
 export function sessionState(session) {
   const status = session?.agentStatus || {};
   if (status.subagents) return "working";

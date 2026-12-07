@@ -74,7 +74,7 @@ CI runs the same checks on Linux and macOS for every pull request.
 ## Code conventions
 
 - Follow [docs/code-conventions.md](docs/code-conventions.md) (naming, units, structure, no dead code).
-- Code, comments, commit messages and PR text are in English.
+- Code, comments, test titles, CI step names, commit messages and PR text are in English (`test/english-code.test.js` checks comments, titles and CI names).
 - Match the style of the surrounding code; there is no formatter to argue with.
 - Prefer new small files over growing `apps/server/index.js` or `apps/web/src/main.jsx`.
 - Comments explain a non-obvious *why*, in one line.

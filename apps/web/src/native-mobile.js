@@ -79,7 +79,7 @@ export async function nativeSocketUrl(path, query = "") {
 if (isNative) {
   const original = window.fetch.bind(window);
   window.fetch = (input, options) => {
-    // Démo : apps/web/src/demo répond déjà aux /api, aucun serveur à joindre.
+    // Demo: apps/web/src/demo already answers /api, no server to reach.
     if (demoActive()) return original(input, options);
     const path = typeof input === "string" ? input : null;
     if (path && /^\/(?:api\/|version\.json|noyau-ca\.cer)/.test(path)) {
@@ -115,18 +115,18 @@ export async function enableNativeLocalAlerts(profileId) {
 const backgroundAlerts = registerPlugin("NoyauBackgroundAlerts");
 export function nativeBackgroundAlertsEnabled(profileId) { return Boolean(isNative && profileId && localStorage.getItem(backgroundAlertKey(nativeServer(), profileId)) === "1"); }
 export async function enableNativeBackgroundAlerts(api, profileId, deviceId, { requestLocation = true } = {}) {
-  // App des stores : pas de position en arrière-plan (refusée par l'App Review pour cet usage).
+  // Store app: no background location (rejected by App Review for this use).
   if (!isNative || STORE_BUILD || Capacitor.getPlatform() !== "ios") return false;
   return enableBackgroundAgentAlerts({ profileId, server: nativeServer(), deviceId, api, plugin: backgroundAlerts, storage: localStorage, requestLocation });
 }
-// Une app mise a jour active seule le releve si les alertes etaient deja acceptees, sans jamais demander la position au lancement.
+// An updated app turns on polling by itself if alerts were already accepted, never asking for location at launch.
 export async function upgradeNativeBackgroundAlerts(api, profileId, deviceId) {
   if (!nativeLocalAlertsEnabled(profileId) || nativeBackgroundAlertsEnabled(profileId)) return false;
   return enableNativeBackgroundAlerts(api, profileId, deviceId, { requestLocation: false });
 }
 export async function scheduleNativeAgentAlert(profileId, sessionId, type, agentName, projectName) {
   if (!isNative) return false;
-  // En arriere-plan le releve natif prend le relais: pas de doublon.
+  // In the background native polling takes over: no duplicate.
   if (document.hidden && nativeBackgroundAlertsEnabled(profileId)) return false;
   return sendLocalAgentAlert({ profileId, server: nativeServer(), sessionId, type, agentName, projectName, storage: localStorage, notifications: LocalNotifications, randomId: () => crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff });
 }
@@ -218,8 +218,8 @@ export async function shareNativeProjectFile(blob, filename) {
 }
 
 const wireGuardLauncher = registerPlugin("WireGuardLauncher");
-// iOS : WireGuard ne déclare aucun lien d'ouverture (vérifié dans son Info.plist), le raccourci exigeait une création manuelle
-// et ouvrait Raccourcis sinon. La fiche App Store s'ouvre toujours et son bouton « Ouvrir » lance WireGuard.
+// iOS: WireGuard declares no open URL (checked in its Info.plist), the shortcut needed manual setup
+// and opened Shortcuts otherwise. The App Store page always opens and its "Open" button launches WireGuard.
 export const WIREGUARD_IOS_STORE = "itms-apps://apps.apple.com/app/id1441195209";
 export const WIREGUARD_ANDROID_STORE = "market://details?id=com.wireguard.android";
 export async function openWireGuard({ platform = isNative ? Capacitor.getPlatform() : "web", launcher = wireGuardLauncher, go = (url) => { window.location.href = url; } } = {}) {

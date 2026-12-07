@@ -20,7 +20,7 @@ import { noyauConfirm } from "./dialog-host.jsx";
 
 export { relativeDate, internalTarget };
 
-// Éditeur visuel chargé à part : tiptap ne pèse que sur la vue Notes.
+// Visual editor loaded separately: tiptap only weighs on the Notes view.
 const loadRichEditor = () => import("./note-rich-editor.jsx");
 const RichEditor = lazy(loadRichEditor);
 
@@ -30,7 +30,7 @@ const MODE_KEY = "noyau:notes-mode";
 const FORMAT_KEY = "noyau:notes-format";
 const ORIGINS = { markdown: "Markdown", obsidian: "Obsidian", notion: "Notion", enex: "Evernote", onenote: "OneNote" };
 
-// Menu « ••• » de l'éditeur au téléphone : rappel, partage et corbeille, pour que la barre tienne sur 375 px.
+// Editor "•••" menu on phone: reminder, share and trash, so the bar fits in 375 px.
 function MoreMenu({ items }) {
   const [open, setOpen] = useState(false);
   const anchor = useRef(null);
@@ -78,7 +78,7 @@ function usePhone() {
 const typing = (target) => target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 
 
-// Même nettoyage que plainText côté serveur, pour l'extrait mis à jour localement après une sauvegarde.
+// Same cleanup as server-side plainText, for the excerpt updated locally after a save.
 export const plainSnippet = (body) => String(body || "").replace(/```[\s\S]*?```/g, " ").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^\s*(#{1,6}|>|[-*+]\s+\[[ xX]\]|[-*+]|\d+\.)\s+/gm, "").replace(/[*_`~|]+/g, "").replace(/\s+/g, " ").trim().slice(0, 180);
 
 function scopeTitle(scope, notebooks) {
@@ -145,7 +145,7 @@ function Preview({ body, onLink, labels }) {
     },
   }), [onLink, labels]);
   const root = useRef(null);
-  // Fondu sur le bord d'un tableau ou d'un bloc de code qui défile, pour montrer qu'il reste des colonnes à voir.
+  // Edge fade on a scrolling table or code block, to show there are more columns to see.
   useEffect(() => {
     const node = root.current;
     if (!node) return undefined;
@@ -189,7 +189,7 @@ export function NotesView({ api, cache = null, sessions = [], projects = [], onO
   const [conflict, setConflict] = useState(null);
   const [reminderOpen, setReminderOpen] = useState(false);
   const [mode, setMode] = useState(() => { try { return localStorage.getItem(MODE_KEY) || "edit"; } catch { return "edit"; } });
-  // Éditeur visuel par défaut ; « markdown » garde la saisie brute pour qui la préfère.
+  // Visual editor by default; "markdown" keeps raw input for those who prefer it.
   const [format, setFormat] = useState(() => { try { return localStorage.getItem(FORMAT_KEY) === "markdown" ? "markdown" : "rich"; } catch { return "rich"; } });
   const [details, setDetails] = useState(false);
   const [toast, setToast] = useState(null);
@@ -198,7 +198,7 @@ export function NotesView({ api, cache = null, sessions = [], projects = [], onO
   const todosCache = useRef(null);
   const [profiles, setProfiles] = useState([]);
   const [sharing, setSharing] = useState(null);
-  // Retour de la connexion Microsoft : ?onenote=connected|error ouvre directement l'onglet OneNote.
+  // Back from Microsoft sign-in: ?onenote=connected|error opens the OneNote tab directly.
   const [syncing, setSyncing] = useState(() => {
     const value = new URLSearchParams(location.search);
     const state = value.get("onenote");
@@ -218,12 +218,12 @@ export function NotesView({ api, cache = null, sessions = [], projects = [], onO
   const [height, setHeight] = useState(null);
   const latest = useRef({ note: null, draft: null });
   const focusAfterOpen = useRef(null);
-  // Entrée dans le titre avant la fin du chargement de l'éditeur : le curseur l'attend.
+  // Enter in the title before the editor finishes loading: the cursor waits for it.
   const pendingRichFocus = useRef(null);
   useEffect(() => { loadRichEditor(); }, []);
   const timer = useRef(null);
 
-  // Hauteur : la vue occupe l'écran sous l'en-tête, chaque colonne défile seule.
+  // Height: the view fills the screen under the header, each column scrolls on its own.
   useLayoutEffect(() => {
     if (phone) { setHeight(null); return undefined; }
     const measure = () => { const top = root.current?.getBoundingClientRect().top ?? 0; setHeight(`calc(100dvh - ${Math.max(0, Math.round(top + window.scrollY))}px)`); };
@@ -261,7 +261,7 @@ export function NotesView({ api, cache = null, sessions = [], projects = [], onO
     } catch (failure) { setError(failure.message); } finally { setLoaded(true); }
   }, [api, params, cache]);
   useEffect(() => { const wait = setTimeout(refresh, query ? 160 : 0); return () => clearTimeout(wait); }, [refresh, query]);
-  // Coffres Obsidian de cet ordinateur en automatique : un passage à l'ouverture des Notes, sans fenêtre d'autorisation.
+  // Obsidian vaults on this computer run automatically: one pass when Notes opens, without a permission prompt.
   const refreshRef = useRef(refresh);
   refreshRef.current = refresh;
   useEffect(() => {
@@ -271,7 +271,7 @@ export function NotesView({ api, cache = null, sessions = [], projects = [], onO
     return () => { alive = false; };
   }, [api]);
 
-  // Ouverture d'une note : on garde l'URL à jour pour qu'un lien ?note= la rouvre.
+  // Opening a note: keep the URL current so a ?note= link reopens it.
   useEffect(() => {
     const url = new URL(location.href);
     if (selectedId) url.searchParams.set("note", selectedId); else url.searchParams.delete("note");
@@ -284,7 +284,7 @@ export function NotesView({ api, cache = null, sessions = [], projects = [], onO
     api(`/api/notes/${encodeURIComponent(selectedId)}`).then(({ note: value }) => {
       if (!alive) return;
       setNote(value);
-      // Ce qui a été tapé pendant la création (dans le champ relais) devient le début du titre.
+      // What was typed during creation (in the relay field) becomes the start of the title.
       const typed = focusAfterOpen.current && focusProxy.current ? focusProxy.current.value : "";
       if (typed) focusProxy.current.value = "";
       setDraft({ title: value.title || typed, body: value.body, tags: value.tags.join(", "), folder: value.folder });
@@ -296,7 +296,7 @@ export function NotesView({ api, cache = null, sessions = [], projects = [], onO
     return () => { alive = false; };
   }, [selectedId, api]);
 
-  // Modifications hors ligne envoyées : la liste et la note ouverte reprennent la version du serveur, sans perdre la saisie en cours.
+  // Offline changes sent: the list and the open note take the server version, without losing the current input.
   useEffect(() => {
     const synced = (event) => {
       if (!(event.detail?.collections || []).includes("notes")) return;
@@ -316,7 +316,7 @@ export function NotesView({ api, cache = null, sessions = [], projects = [], onO
   }, [api]);
 
   latest.current = { note, draft };
-  // Focus dès que le champ Titre existe : un requestAnimationFrame passait parfois avant son montage.
+  // Focus as soon as the Title field exists: a requestAnimationFrame sometimes ran before it mounted.
   useLayoutEffect(() => {
     if (focusAfterOpen.current !== "ready" || !titleInput.current) return;
     focusAfterOpen.current = null;
@@ -368,7 +368,7 @@ export function NotesView({ api, cache = null, sessions = [], projects = [], onO
 
   async function create() {
     if (!canCreate) return;
-    // iOS n'ouvre le clavier que pendant le geste : un champ relais garde le clavier ouvert jusqu'au titre.
+    // iOS only opens the keyboard during the gesture: a relay field keeps it open until the title.
     if (focusProxy.current) { focusProxy.current.value = ""; focusProxy.current.focus({ preventScroll: true }); }
     setDetails(false);
     await flush();
@@ -474,7 +474,7 @@ export function NotesView({ api, cache = null, sessions = [], projects = [], onO
     else insert(`[${label}](${href})`);
   };
 
-  // Fichiers collés, déposés ou choisis : un repère « Envoi de … » au curseur, remplacé par le lien une fois envoyé.
+  // Pasted, dropped or picked files: an "Uploading ..." marker at the cursor, replaced by the link once uploaded.
   async function replaceInNote(noteId, from, to) {
     if (latest.current.note?.id === noteId) {
       setDraft((value) => (value ? { ...value, body: value.body.replace(from, to) } : value));
@@ -538,7 +538,7 @@ export function NotesView({ api, cache = null, sessions = [], projects = [], onO
   }, [flush, onOpenSession]);
   const linkLabels = useMemo(() => ({ note: tr("notes.openNote"), session: tr("notes.openThread"), todo: tr("notes.openTask") }), []);
 
-  // Clavier : N nouvelle note, / recherche, J/K note suivante/précédente, Ctrl+E aperçu, Ctrl+S enregistrer.
+  // Keyboard: N new note, / search, J/K next/previous note, Ctrl+E preview, Ctrl+S save.
   useEffect(() => {
     function key(event) {
       const mod = event.ctrlKey || event.metaKey;

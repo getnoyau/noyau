@@ -1,4 +1,4 @@
-# CLA Assistant Lite : chaque contributeur signe une fois (docs/legal/CLA.md) ; signatures sur la branche cla-signatures.
+# CLA Assistant Lite: each contributor signs once (docs/legal/CLA.md); signatures live on the cla-signatures branch.
 name: CLA
 
 on:

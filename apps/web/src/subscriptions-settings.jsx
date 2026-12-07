@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Réglages > Comptes et moteurs : bascule automatique du profil à la limite de quota, abonnements activés.
+// Settings > Accounts and engines: automatic profile switch at the quota limit, enabled subscriptions.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import "./subscriptions-settings.css";
 import { AppIcon } from "./app-icon.jsx";

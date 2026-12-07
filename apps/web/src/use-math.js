@@ -2,19 +2,19 @@
 import { useEffect, useMemo, useState } from "react";
 import { prepareMath } from "../../../packages/shared/math-text.js";
 
-// KaTeX (≈ 300 Ko avec ses polices) n'est chargé qu'au premier message qui contient une formule.
+// KaTeX (~300 KB with its fonts) is only loaded at the first message containing a formula.
 const NONE = [];
 let loader = null;
 let loaded = null;
 const loadMath = () => (loader ||= Promise.all([import("remark-math"), import("rehype-katex"), import("katex/dist/katex.min.css")])
   .then(([remarkMath, rehypeKatex]) => (loaded = {
     remark: [[remarkMath.default, { singleDollarTextMath: true }]],
-    // Formule invalide : le source s'affiche en rouge discret au lieu de casser le message.
+    // Invalid formula: the source shows in subtle red instead of breaking the message.
     rehype: [[rehypeKatex.default, { throwOnError: false, strict: "ignore", trust: false, output: "htmlAndMathml" }]],
   }))
   .catch(() => { loader = null; return null; }));
 
-// Texte prêt pour ReactMarkdown et extensions à ajouter ; tant que KaTeX charge, le message s'affiche tel quel.
+// Text ready for ReactMarkdown and extensions to add; while KaTeX loads, the message shows as is.
 export function useMath(text) {
   const prepared = useMemo(() => prepareMath(text), [text]);
   const [plugins, setPlugins] = useState(loaded);

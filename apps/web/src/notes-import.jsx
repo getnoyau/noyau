@@ -98,7 +98,7 @@ function OneNote({ api, notebooks, defaultNotebook, onImported, flash }) {
   const [copied, setCopied] = useState(false);
   const load = useCallback(async () => {
     try {
-      // Réponse partielle (mode démo, serveur plus ancien) : pas de liste de sections plutôt qu'un écran planté.
+      // Partial response (demo mode, older server): no section list rather than a crashed screen.
       const value = await api("/api/notes-sync/onenote");
       setStatus({ ...value, links: Array.isArray(value?.links) ? value.links : [] });
       setClientId(value.clientId || "");
@@ -123,7 +123,7 @@ function OneNote({ api, notebooks, defaultNotebook, onImported, flash }) {
     {setup ? <section className="nyi-card">
       <h4>{tr("notes.1MicrosoftApplication")}</h4>
       <p className="nyi-hint">{tr("notes.registerApplicationAzurePortalMicrosoft")}</p>
-      <label className="nyi-field"><span>{tr("notes.redirectUriRegister")}</span><span className="nyi-copy"><code>{status.redirectUri}</code><button type="button" className="nyn-icon" aria-label={tr("notes.copyRedirectUri")} onClick={async () => { try { await navigator.clipboard.writeText(status.redirectUri); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* presse-papiers refusé */ } }}><AppIcon name={copied ? "check" : "copy"} size={13}/></button></span></label>
+      <label className="nyi-field"><span>{tr("notes.redirectUriRegister")}</span><span className="nyi-copy"><code>{status.redirectUri}</code><button type="button" className="nyn-icon" aria-label={tr("notes.copyRedirectUri")} onClick={async () => { try { await navigator.clipboard.writeText(status.redirectUri); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* clipboard denied */ } }}><AppIcon name={copied ? "check" : "copy"} size={13}/></button></span></label>
       <div className="nyi-row">
         <label className="nyi-field nyi-grow"><span>{tr("notes.applicationClientId")}</span><input value={clientId} onChange={(event) => setClientId(event.target.value)} placeholder="00000000-0000-0000-0000-000000000000" spellCheck={false} autoComplete="off"/></label>
         <label className="nyi-field"><span>{tr("notes.tenant")}</span><input value={tenant} onChange={(event) => setTenant(event.target.value)} placeholder="common" spellCheck={false} autoComplete="off"/></label>
@@ -211,7 +211,7 @@ function VaultSync({ api, notebooks, defaultNotebook, onImported }) {
   }, [api]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (!target && defaultNotebook) setTarget(defaultNotebook); }, [target, defaultNotebook]);
-  // Carnet déjà relié : on propose d'office le premier carnet libre.
+  // Notebook already linked: suggest the first free notebook by default.
   useEffect(() => {
     if (!status) return;
     const taken = new Set(status.links.map((link) => link.notebookId));

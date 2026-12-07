@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// SEC-04: the admin switch « Projet de confiance » in the project dialog and the isolation card in Administration > Sécurité,
+// SEC-04: the admin switch Trusted project in the project dialog and the isolation card in Administration > Security,
 // on an isolated server, at desktop and phone widths, both themes.
 import fs from "node:fs/promises";
 import path from "node:path";

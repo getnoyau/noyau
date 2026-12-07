@@ -43,7 +43,7 @@ export function NewSessionModal({ projects, sessions, assistants, quotas = null,
   const [customCommand, setCustomCommand] = useState({ command: "", args: "" });
   const yoloFlag = yoloFlagFor(assistant, registry, assistantMeta[assistant]?.label);
 
-  // Ctrl+Alt+Entrée : lance en arrière-plan et garde la fenêtre ouverte, mêmes réglages, pour enchaîner un autre fil.
+  // Ctrl+Alt+Enter: launches in the background and keeps the window open, same settings, to chain another thread.
   async function submit(event, { background = false } = {}) {
     event.preventDefault();
     if (loading) return;

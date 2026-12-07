@@ -2,7 +2,7 @@
 // Light demo checks, kept apart so the demo data and router stay out of the entry bundle.
 const KEY = "noyau:demo";
 
-// Build statique (GitHub Pages) : VITE_NOYAU_DEMO=1, la démo est toujours active et il n'y a aucun serveur.
+// Static build (GitHub Pages): VITE_NOYAU_DEMO=1, the demo is always on and there is no server.
 export const STATIC_DEMO = import.meta.env?.VITE_NOYAU_DEMO === "1";
 
 export function demoRequested(search = location.search, storage = localStorage, forced = STATIC_DEMO) {
@@ -23,7 +23,7 @@ export function demoHeavy(storage = localStorage) {
   try { return storage.getItem(KEY) === "heavy"; } catch { return false; }
 }
 
-// ?theme=light|noyau|moving-castle choisit le thème du profil fictif (captures sombre / clair).
+// ?theme=light|noyau|moving-castle picks the fake profile's theme (dark / light screenshots).
 export function demoTheme(search = location.search, storage = localStorage) {
   const value = new URLSearchParams(search).get("theme");
   try { if (value) storage.setItem("noyau:demo-theme", value); return storage.getItem("noyau:demo-theme") || "noyau"; } catch { return value || "noyau"; }

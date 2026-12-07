@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Retour en ligne quand la même note (ou tâche, ou abonnement) a changé des deux côtés : fusion, jamais de perte.
-// Les notes passent par le vrai NotesService et la vraie synchro Obsidian, comme sur le serveur.
+// Back online when the same note (or todo, or subscription) changed on both sides: merge, never loss.
+// Notes go through the real NotesService and the real Obsidian sync, as on the server.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
@@ -15,7 +15,7 @@ import { mergeSet, mergeText } from "./text-merge.js";
 
 const PLAN = "# Plan\n\nIntro.\n\nBêta lundi.\n\nAnnonce jeudi.\n";
 
-test("texte : passages distincts fusionnés, même passage en conflit avec les deux côtés", () => {
+test("text: distinct passages merged, same passage in conflict with both sides", () => {
   const merged = mergeText(PLAN, PLAN.replace("Intro.", "Intro de Léa."), PLAN.replace("Annonce jeudi.", "Annonce vendredi."));
   assert.equal(merged.clean, true);
   assert.equal(merged.text, "# Plan\n\nIntro de Léa.\n\nBêta lundi.\n\nAnnonce vendredi.\n");
@@ -33,7 +33,7 @@ test("texte : passages distincts fusionnés, même passage en conflit avec les d
   assert.deepEqual(mergeSet(["a", "b"], ["a", "b", "c"], ["b", "d"]), ["b", "c", "d"], "étiquettes : ajouts et retraits des deux côtés");
 });
 
-// Serveur Noyau réel en mémoire : NotesService + ObsidianSync, routes /api/notes rejouées comme par Express.
+// Real in-memory Noyau server: NotesService + ObsidianSync, /api/notes routes replayed as by Express.
 async function setup(t) {
   const base = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-offline-merge-"));
   t.after(() => fs.rm(base, { recursive: true, force: true }));
@@ -82,7 +82,7 @@ async function setup(t) {
 
 const live = (notes) => Object.values(notes.notes.all()).filter((note) => !note.trashedAt);
 
-test("note partagée : modifiée en direct par Léa pendant que je l'édite hors ligne → paragraphes fusionnés, sans copie", async (t) => {
+test("shared note: edited live by Lea while I edit it offline → paragraphs merged, no copy", async (t) => {
   const { notes, network, device, edit } = await setup(t);
   const note = await notes.create("alex", { title: "Plan", body: PLAN, sharing: { mode: "everyone", access: "write" } });
   const phone = await device("alex");
@@ -99,7 +99,7 @@ test("note partagée : modifiée en direct par Léa pendant que je l'édite hors
   assert.equal(phone.pending().length, 0);
 });
 
-test("note partagée : même passage modifié des deux côtés → rien d'écrasé, copie visible, puis « garder ma version »", async (t) => {
+test("shared note: same passage changed on both sides → nothing overwritten, copy visible, then 'keep my version'", async (t) => {
   const { notes, network, device, edit } = await setup(t);
   const note = await notes.create("alex", { title: "Plan", body: PLAN, tags: ["lancement"], sharing: { mode: "everyone", access: "write" } });
   const phone = await device("alex");
@@ -126,7 +126,7 @@ test("note partagée : même passage modifié des deux côtés → rien d'écras
   assert.equal(live(notes).length, 1, "la copie part à la corbeille");
 });
 
-test("Obsidian : fichier modifié dans le coffre pendant que j'édite hors ligne → fusion, une seule réécriture, pas de boucle", async (t) => {
+test("Obsidian: file changed in the vault while I edit offline → merge, a single rewrite, no loop", async (t) => {
   const { notes, sync, roots, vault, write, read, network, device, edit, calls } = await setup(t);
   await write("Plan.md", PLAN);
   await sync.setRoots("alex", [roots]);
@@ -153,7 +153,7 @@ test("Obsidian : fichier modifié dans le coffre pendant que j'édite hors ligne
   assert.equal(idle.pushed + idle.updated + idle.created + idle.conflicts.length, 0, "aucune boucle d'écritures");
 });
 
-test("Obsidian : même passage modifié dans le coffre et hors ligne → les deux versions gardées, côté Noyau et côté coffre", async (t) => {
+test("Obsidian: same passage changed in the vault and offline → both versions kept, on the Noyau side and the vault side", async (t) => {
   const { notes, sync, roots, vault, write, read, network, device, edit } = await setup(t);
   await write("Plan.md", PLAN);
   await sync.setRoots("alex", [roots]);
@@ -182,7 +182,7 @@ test("Obsidian : même passage modifié dans le coffre et hors ligne → les deu
   assert.equal(idle.pushed + idle.updated + idle.created + idle.conflicts.length, 0, "aucune boucle d'écritures");
 });
 
-test("tâches : fusion par champ, chaque champ non disputé passe des deux côtés", async () => {
+test("todos: per-field merge, every undisputed field passes on both sides", async () => {
   const server = { todos: [{ id: "t1", text: "Préparer la bêta", status: "todo", completed: false, priority: "medium", dueDate: "2026-12-01", folderId: "root" }] };
   const reply = (status, body) => ({ ok: status < 400, status, body });
   const request = async (url, { method = "GET", body } = {}) => {

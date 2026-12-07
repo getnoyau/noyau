@@ -1,4 +1,4 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Noyau Desk: fenetre sans onglets ni barre d'adresse, le plein ecran reste basculable (F11). */
+/* Noyau Desk: window without tabs or address bar, full screen can still be toggled (F11). */
 #TabsToolbar, #nav-bar, #sidebar-box, #titlebar { visibility: collapse !important; }
 #main-window:not([inFullscreen]) #browser { margin-top: 0 !important; }

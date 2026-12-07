@@ -5,8 +5,8 @@ import { tr, currentLanguage } from "../i18n.js";
 // In the native app the page origin is local (capacitor://, https://localhost): a relative EventSource never reaches Noyau.
 export const voiceEventsOverSocket = () => isNative || (typeof window !== "undefined" && window.__noyauVoiceOverSocket === true);
 
-// Micro du navigateur: le poste qui pilote envoie son son a Noyau, qui transcrit chez lui.
-// Sans cela, piloter depuis un autre ordinateur ecouterait le micro de la machine hote.
+// Browser microphone: the controlling device sends its audio to Noyau, which transcribes it locally.
+// Otherwise, driving from another computer would listen to the host machine's microphone.
 export const voiceCapture = (() => {
   let socket = null;
   let context = null;
@@ -129,7 +129,7 @@ export const voiceCapture = (() => {
         }
         socket.send(pcm.buffer);
       };
-      // Un gain nul garde le traitement vivant sans renvoyer la voix dans les haut-parleurs.
+      // A zero gain keeps processing alive without sending the voice back to the speakers.
       mute = context.createGain();
       mute.gain.value = 0;
       source.connect(processor);

@@ -11,7 +11,7 @@ test("edge swipe: depuis le bord gauche, assez long et horizontal", () => {
   assert.equal(isEdgeBack({ x: 8, y: 300 }, { x: -80, y: 300 }), false, "vers la gauche");
 });
 
-test("edge swipe: un retour par geste, rien après annulation ou à deux doigts", () => {
+test("edge swipe: one back per gesture, nothing after cancel or with two fingers", () => {
   const handlers = {};
   const win = { addEventListener: (type, fn) => { handlers[type] = fn; }, removeEventListener: (type) => { delete handlers[type]; } };
   let backs = 0;

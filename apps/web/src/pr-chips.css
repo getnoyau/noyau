@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* PR liées au fil, à droite du sous-titre de l'en-tête. */
+/* PRs linked to the thread, right of the header subtitle. */
 .ny-sub-prs { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; vertical-align: middle; }
 .ny-pr-chip { display: inline-flex; align-items: center; height: 20px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: inherit; font: inherit; font-family: var(--ny-font-mono, ui-monospace, monospace); font-size: 11px; font-variant-numeric: tabular-nums; cursor: pointer; }
 .ny-pr-chip-face { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px; border: 1px solid var(--ny-border); border-radius: 999px; transition: border-color 140ms ease, background-color 140ms ease; }
@@ -10,7 +10,7 @@
 .ny-sub-prs > small { font-size: 11px; opacity: .7; }
 .ny-sub-prs > .ny-pr-more-phone { display: none; }
 
-/* Sous-titre et puces sur une même rangée : le texte s'ellipse, les puces restent entières. */
+/* Subtitle and chips on one row: the text gets an ellipsis, the chips stay whole. */
 .terminal-identity:has(> .ny-sub-prs) { display: grid; grid-template-columns: minmax(0, max-content) 1fr; align-items: center; }
 .terminal-identity:has(> .ny-sub-prs) > strong { grid-column: 1 / -1; }
 .terminal-identity:has(> .ny-sub-prs) > small { grid-column: 1; min-width: 0; }

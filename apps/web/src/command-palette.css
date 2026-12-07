@@ -85,11 +85,11 @@
   .project-inbox-menu { position: fixed; top: calc(90px + var(--safe-top, 0px)); right: 12px; }
 }
 
-/* Téléphone : pas de touche Échap, « Annuler » referme la recherche. */
+/* Phone: no Esc key, "Cancel" closes the search. */
 .palette-cancel { display: none; }
 @media (max-width: 759px) { .palette-input kbd { display: none; } .palette-input input { min-height: 40px; } .palette-cancel { display: inline-flex; align-items: center; flex: none; min-height: 40px; padding: 0 4px; border: 0; background: transparent; color: var(--ny-text, var(--text)); font: 600 15px/1 var(--ny-font-sans, inherit); } }
 
-/* Règle d'un agent : liste au bureau, cloche de 36 px au téléphone (le choix natif s'ouvre au toucher). */
+/* Agent rule: list on desktop, 36 px bell on phone (the native picker opens on tap). */
 .palette-rule-wrap { display: inline-flex; align-items: center; }
 .palette-rule-wrap > svg { display: none; }
 @media (max-width: 759px) {
@@ -105,7 +105,7 @@
 .palette-input input { min-width: 0; }
 .palette-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .palette-row strong > em { flex: none; }
-/* Téléphone : l'état passe en tête de la seconde ligne, le nom garde toute la largeur. */
+/* Phone: the status moves to the front of the second line, the name keeps the full width. */
 .palette-badge-line { display: none; }
 @media (max-width: 759px) {
   .palette-row strong > em { display: none; }

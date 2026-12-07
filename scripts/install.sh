@@ -19,14 +19,14 @@ fi
 set -euo pipefail
 STARTED_AT=$(date +%s)
 
-# Dépôt public prévu au lot J ; NOYAU_REPO ou --repo pour un autre dépôt, --source pour une copie locale.
+# Public repo planned for batch J; NOYAU_REPO or --repo for another repo, --source for a local copy.
 REPO="${NOYAU_REPO:-https://github.com/getnoyau/noyau.git}"
-# Vide : dernière release vX.Y.Z publiée, étiquette signée exigée. Une branche ou une étiquette choisie (--ref) n'est pas vérifiée.
+# Empty: latest published vX.Y.Z release, signed tag required. A chosen branch or tag (--ref) is not verified.
 REF="${NOYAU_REF:-}"
 RELEASE_SIGNER='noyau-release namespaces="git,file,noyau-runner" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKSqXBlRvS1SpIJHlBggbRdTlGZ3vTLBBYMe2/O9SCtH'
 NVM_INSTALLER_SHA256=2d8359a64a3cb07c02389ad88ceecd43f2fa469c06104f92f98df5b6f315275f
 INSTALL_PREFIX="${NOYAU_HOME:-$HOME/.noyau}"
-# Vides = garder les réglages existants (<data>/server.json), sinon 4242 / 4243 / 127.0.0.1 (une installation existante garde 0.0.0.0).
+# Empty = keep existing settings (<data>/server.json), otherwise 4242 / 4243 / 127.0.0.1 (an existing install keeps 0.0.0.0).
 PORT="${NOYAU_PORT:-}"
 HTTPS_PORT="${NOYAU_HTTPS_PORT:-}"
 HOST_ADDR="${NOYAU_HOST:-}"
@@ -40,7 +40,7 @@ WITH_OPEN=1
 AGENT_USER=0
 ENGINES="${NOYAU_ENGINES:-ask}"
 NODE_MIN_VERSION=22.13.0
-# Code de sortie dédié : WSL doit redémarrer pour activer systemd (install.ps1 relance alors le script).
+# Dedicated exit code: WSL must restart to enable systemd (install.ps1 then reruns the script).
 EXIT_WSL_RESTART=10
 
 usage() {
@@ -128,7 +128,7 @@ say "System: $OS$([ "$WSL" = 1 ] && echo ' (WSL2)'), package manager: ${PM:-none
 
 install_packages() {
   [ $# -eq 0 ] && return 0
-  # Sans root ni sudo, le gestionnaire échouerait sur un verrou ou un refus obscur : on dit quoi demander.
+  # Without root or sudo, the package manager would fail on a lock or an obscure refusal: say what to ask for.
   if [ "$PM" != brew ] && [ "$(id -u)" != 0 ] && [ -z "$SUDO" ] && [ "$DRY_RUN" = 0 ]; then
     local cmd
     case "$PM" in
@@ -143,14 +143,14 @@ install_packages() {
     brew) require_brew "$@"; run brew install "$@" ;;
     apt) run $SUDO apt-get update -qq; run $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$@" ;;
     dnf) run $SUDO dnf install -y "$@" ;;
-    # -Syu : base de paquets vide sur un système neuf ; Arch proscrit -Sy seul (mise à jour partielle).
+    # -Syu: empty package database on a fresh system; Arch forbids -Sy alone (partial upgrade).
     pacman) run $SUDO pacman -Syu --needed --noconfirm "$@" ;;
     zypper) run $SUDO zypper --non-interactive install "$@" ;;
     *) die "install by hand: $* (no known package manager)" ;;
   esac
 }
 
-# Paquets selon le gestionnaire : outils de compilation pour node-pty si aucun binaire précompilé ne convient.
+# Packages per manager: build tools for node-pty if no prebuilt binary fits.
 packages_for() {
   case "$PM:$1" in
     *:git) echo git ;;
@@ -202,7 +202,7 @@ if [ "$OS" = Darwin ] && ! xcode-select -p >/dev/null 2>&1; then
 fi
 
 missing=()
-# Forme ${a[@]+…} : le bash 3.2 de macOS refuse un tableau vide sous set -u.
+# ${a[@]+…} form: macOS's bash 3.2 rejects an empty array under set -u.
 need() { local packages; read -r -a packages <<< "$(packages_for "$1")"; missing+=(${packages[@]+"${packages[@]}"}); }
 has git || need git
 has tmux || need tmux
@@ -218,7 +218,7 @@ else
 fi
 
 sha256_of() { if has sha256sum; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
-# Installeur tiers épinglé : téléchargé, comparé à son SHA-256 connu, puis seulement exécuté.
+# Pinned third-party installer: downloaded, compared to its known SHA-256, only then executed.
 run_checked_script() {
   if [ "$DRY_RUN" = 1 ]; then printf '+ curl %s (SHA-256 %s) | bash\n' "$1" "$2"; return 0; fi
   local file; file="$(mktemp)"
@@ -229,7 +229,7 @@ run_checked_script() {
   return $status
 }
 
-# pdfjs-dist (aperçu et texte des PDF) exige Node 22.13 ou plus.
+# pdfjs-dist (PDF preview and text) requires Node 22.13 or later.
 node_ok() { node -e 'const [a, b] = process.versions.node.split(".").map(Number), [x, y] = process.argv[1].split(".").map(Number); process.exit(a > x || (a === x && b >= y) ? 0 : 1)' "$NODE_MIN_VERSION" 2>/dev/null; }
 load_nvm() { export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"; [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh" || true; }
 if ! has node || ! node_ok; then load_nvm; fi
@@ -240,7 +240,7 @@ else
   if [ "$OS" = Darwin ] && { has brew || load_brew; }; then
     if brew list node >/dev/null 2>&1; then run brew upgrade node; else run brew install node; fi
   else
-    # nvm : sans droits administrateur et indépendant de l'âge des paquets de la distribution.
+    # nvm: no admin rights needed and independent of the age of the distribution's packages.
     run_checked_script https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh "$NVM_INSTALLER_SHA256"
     if [ "$DRY_RUN" = 0 ]; then load_nvm; fi
     run nvm install 22
@@ -249,11 +249,11 @@ else
 fi
 NODE_BIN="$(command -v node || echo node)"
 
-# Dernière étiquette vX.Y.Z du dépôt (vide si aucune release n'est publiée).
+# Latest vX.Y.Z tag of the repo (empty if no release is published).
 latest_release() {
   git ls-remote --tags --refs "$REPO" 'v*' 2>/dev/null | sed -n 's#.*refs/tags/\(v[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$#\1#p' | sort -t. -k1.2,1n -k2,2n -k3,3n | tail -n 1
 }
-# Signature SSH de l'étiquette contre la clé de release écrite dans ce script, avant tout npm ci (qui exécute du code).
+# SSH signature of the tag against the release key written in this script, before any npm ci (which runs code).
 verify_release_tag() {
   if [ "$DRY_RUN" = 1 ]; then printf '+ git verify-tag %s (noyau-release key)\n' "$REF"; return 0; fi
   has ssh-keygen || return 2
@@ -286,7 +286,7 @@ if [ -n "$SOURCE" ]; then
   if [ -d "$APP/.git" ]; then run git -C "$APP" pull --ff-only "$SOURCE" HEAD
   else run git clone --depth 1 "file://$(cd "$SOURCE" && pwd)" "$APP"; fi
 elif [ "$SIGNED" = 1 ] && [ -d "$APP/.git" ]; then
-  # Étiquette vérifiée avant d'être extraite : l'application en place ne change pas si la signature manque.
+  # Tag verified before checkout: the installed app does not change if the signature is missing.
   run git -C "$APP" fetch --depth 1 origin "refs/tags/$REF:refs/tags/$REF"
   verify_release_tag || release_refused $?
   run git -C "$APP" checkout -q "refs/tags/$REF"
@@ -301,7 +301,7 @@ else
 fi
 
 say "Dependencies and interface"
-# --include=dev : vite construit l'interface, même si NODE_ENV=production est défini.
+# --include=dev: vite builds the UI, even if NODE_ENV=production is set.
 # Up to three tries: on a lossy link npm gives up on a reset connection, and a retry restarts from its cache.
 npm_ci() { run env NOYAU_SKIP_PREPARE=1 npm --prefix "$APP" ci --include=dev --no-audit --no-fund --fetch-retries=5; }
 npm_ci || { say "Unstable network, trying again"; sleep 5; npm_ci; } || { sleep 15; npm_ci; }
@@ -309,7 +309,7 @@ run npm --prefix "$APP" run build
 
 say "noyau command in $BIN_DIR"
 run mkdir -p "$BIN_DIR"
-# Lanceur plutôt qu'un lien : Node installé par nvm n'est dans le PATH que des shells bash interactifs (pas zsh, fish, cron, scripts).
+# Launcher rather than a link: nvm-installed Node is only on the PATH of interactive bash shells (not zsh, fish, cron, scripts).
 if [ "$DRY_RUN" = 1 ]; then printf '+ launcher %s -> %s\n' "$BIN_DIR/noyau" "$APP/apps/server/bin/noyau.mjs"
 else
   rm -f "$BIN_DIR/noyau"
@@ -334,12 +334,12 @@ case ":$PATH:" in
     ;;
 esac
 
-# Moteurs : Noyau pilote les agents installés sur la machine, avec les abonnements de l'utilisateur.
+# Engines: Noyau drives the agents installed on the machine, with the user's subscriptions.
 engine_installed() { has "$1" || [ -x "$HOME/.local/bin/$1" ]; }
 install_engine() {
   case "$1" in
     claude) run bash -c "curl -fsSL https://claude.ai/install.sh | bash" ;;
-    # --prefix ~/.local : sans sudo, même quand Node vient de la distribution.
+    # --prefix ~/.local: no sudo, even when Node comes from the distribution.
     codex) run npm install -g --prefix "$HOME/.local" --no-audit --no-fund @openai/codex ;;
     *) warn "unknown engine: $1 (claude, codex)" ;;
   esac
@@ -363,7 +363,7 @@ if [ "$ENGINES" != none ]; then
   done
 fi
 
-# Réglages réseau : questions en mode avancé, ports déjà pris détectés, écrits dans <data>/server.json.
+# Network settings: questions in advanced mode, ports already in use detected, written to <data>/server.json.
 noyau_cli() { "$NODE_BIN" "$APP/apps/server/bin/noyau.mjs" "$@" --data "$DATA"; }
 tty_ok() { [ -r /dev/tty ] && (exec </dev/tty) 2>/dev/null; }
 ask() { # ask <question> <default> -> answer
@@ -395,7 +395,7 @@ if [ "$DRY_RUN" = 0 ]; then
       HOST_ADDR="$(ask "Listen address (127.0.0.1: this machine only; 0.0.0.0: local network, phone, VPN)" "$HOST_ADDR")"
     fi
   fi
-  # Un port pris par un autre programme ferait échouer le démarrage : on propose le suivant libre.
+  # A port taken by another program would make startup fail: offer the next free one.
   for which in PORT HTTPS_PORT; do
     [ "$which" = HTTPS_PORT ] && [ "$BEHIND_PROXY" = true ] && continue
     value="${!which}"
@@ -414,7 +414,7 @@ if [ "$DRY_RUN" = 0 ]; then
   say "Network: port $PORT$([ "$BEHIND_PROXY" = true ] && echo " (behind a proxy${PUBLIC_URL:+, $PUBLIC_URL})" || echo ", dedicated HTTPS $HTTPS_PORT"), listening on $HOST_ADDR"
   noyau_cli config set port "$PORT" --no-restart >/dev/null
   noyau_cli config set https-port "$HTTPS_PORT" --no-restart >/dev/null
-  # Written only when chosen: left at its default, Accès extérieur can still open Noyau to the network by picking a mode.
+  # Written only when chosen: left at its default, Remote access can still open Noyau to the network by picking a mode.
   if [ -n "$HOST_GIVEN" ] || [ "$ADVANCED" = 1 ]; then noyau_cli config set host "$HOST_ADDR" --no-restart >/dev/null; fi
   noyau_cli config set behind-proxy "$BEHIND_PROXY" --no-restart >/dev/null
   if [ -n "$PUBLIC_URL" ]; then noyau_cli config set public-url "$PUBLIC_URL" --no-restart >/dev/null; fi
@@ -437,7 +437,7 @@ fi
 if [ "$WITH_SERVICE" = 1 ]; then
   say "Service ($([ "$OS" = Darwin ] && echo 'LaunchAgent' || echo 'systemd --user'))"
   run "$NODE_BIN" "$APP/apps/server/bin/noyau.mjs" service install --data "$DATA"
-  # Sans « linger », systemd --user ne démarre Noyau qu'à l'ouverture d'une session.
+  # Without "linger", systemd --user only starts Noyau when a session opens.
   if [ "$OS" = Linux ] && [ "$DRY_RUN" = 0 ] && [ "$(loginctl show-user "$USER" -p Linger --value 2>/dev/null)" != yes ]; then
     $SUDO loginctl enable-linger "$USER" || warn "linger not enabled: Noyau will start at your next login."
   fi
@@ -468,7 +468,7 @@ fi
 ELAPSED=$(( $(date +%s) - STARTED_AT ))
 say "Noyau installed in $((ELAPSED / 60)) min $((ELAPSED % 60)) s: $URL"
 if [ "$UP" = 1 ]; then
-  # Premier lancement : affiche le code d'installation et ouvre le navigateur sur la création du compte administrateur.
+  # First launch: shows the setup code and opens the browser on the administrator account creation.
   if [ "$WITH_OPEN" = 1 ] && { [ "$OS" = Darwin ] || [ "$WSL" = 1 ] || [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; }; then
     "$NODE_BIN" "$APP/apps/server/bin/noyau.mjs" open --setup --port "$PORT" --data "$DATA" || true
   else
@@ -481,7 +481,7 @@ if [ "$UP" = 1 ]; then
   echo "Trouble: noyau doctor · update: noyau update · uninstall: noyau uninstall"
 fi
 if [ "$WITH_SERVICE" = 0 ] && [ "${DETACHED:-0}" = 0 ]; then
-  # --no-service : rien ne tourne encore ; chemin complet tant que le PATH du terminal courant n'inclut pas ~/.local/bin.
+  # --no-service: nothing runs yet; full path while the current terminal's PATH lacks ~/.local/bin.
   CLI="$([ "${PATH_ADDED:-0}" = 1 ] && echo "$BIN_DIR/noyau" || echo noyau)"
   DATA_ARG="$([ "$DATA" = "$HOME/.noyau/data" ] || printf ' --data %q' "$DATA")"
   echo

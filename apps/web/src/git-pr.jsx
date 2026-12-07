@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Pull requests via gh: liste, sélecteur #, détail (CI, revues, fichiers vus), revue avec commentaires de ligne, fusion.
+// Pull requests via gh: list, # picker, detail (CI, reviews, viewed files), review with line comments, merge.
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { tr } from "./i18n.js";
 import { CHECK_LABEL, REVIEW_LABEL, relativeTime } from "./git-utils.js";
@@ -37,7 +37,7 @@ function GhMissing({ api, github, onRefresh }) {
   return null;
 }
 
-// Sélecteur réutilisable (panneau et composeur «#»): recherche distante, flèches, Entrée.
+// Reusable picker (panel and composer "#"): remote search, arrows, Enter.
 const PR_STATES = [["open", "api.openFemininePluralState"], ["merged", "misc.mergedFemininePlural"], ["closed", "api.closedFemininePlural"], ["all", "notes.allFemininePlural"]];
 const EMPTY_TITLE = { open: "No open pull requests", merged: "No merged pull requests", closed: "No closed pull requests", all: "No pull requests on this repository" };
 

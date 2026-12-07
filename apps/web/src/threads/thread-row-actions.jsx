@@ -6,11 +6,11 @@ import { openThreadMenu, runThreadAction } from "./thread-actions.js";
 import { primaryAction } from "./threads-host.jsx";
 import { startDragRange } from "./drag-range.js";
 
-// Actions révélées au survol d'une ligne : action principale de la voie (glissable sur une plage) et menu ⋯.
+// Actions revealed on row hover: the lane's main action (draggable over a range) and the ⋯ menu.
 export function ThreadRowActions({ session, lane, sessionsById }) {
   if (session.canEdit === false) return <span className="ny-thread-actions"><button type="button" className="ny-thread-more" aria-label={tr("threads.threadActions", session.name)} onClick={(event) => openThreadMenu(session, event)}><ThreadIcon name="more" size={14} /></button></span>;
   const primary = primaryAction(lane);
-  // Épinglé = suivi en continu : pas de bouton « Régler » au survol (il reste dans le menu ⋯).
+  // Pinned = followed continuously: no "Resolve" button on hover (it stays in the ⋯ menu).
   const showPrimary = !(session.favorite && primary.type === "settle");
   const commit = (ids) => runThreadAction(ids.map((id) => sessionsById.get(id)).filter(Boolean), { type: primary.type });
   return (

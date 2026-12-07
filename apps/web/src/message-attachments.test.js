@@ -5,23 +5,23 @@ import { attachmentName, splitAttachments, uploadPreview } from "./message-attac
 
 const P = "/home/u/noyau/.data/uploads/noyau-agent-m1a2b3c4-d5e6-mwzgj4qe-b18f57-token.txt";
 
-test("la ligne Fichier joint devient une pièce jointe", () => {
+test("the attached file line becomes an attachment", () => {
   assert.deepEqual(splitAttachments(`Regarde\n\nFichier joint : ${P}`), { text: "Regarde", files: [P] });
 });
 
-test("un chemin d'upload brut en tête de message est retiré du texte", () => {
+test("a raw upload path at the start of a message is removed from the text", () => {
   assert.deepEqual(splitAttachments(`${P}  tiens voici le jeton`), { text: "tiens voici le jeton", files: [P] });
 });
 
-test("la ligne de pièce jointe est reconnue dans chaque langue", () => {
+test("the attachment line is recognized in every language", () => {
   for (const label of ["Fichier joint :", "Attached file:", "Archivo adjunto:", "Angehängte Datei:"]) assert.deepEqual(splitAttachments(`Ok\n\n${label} ${P}`), { text: "Ok", files: [P] });
 });
 
-test("un message sans pièce jointe reste intact", () => {
+test("a message without attachments stays intact", () => {
   assert.deepEqual(splitAttachments("Voir /etc/hosts  et  la suite"), { text: "Voir /etc/hosts  et  la suite", files: [] });
 });
 
-test("le nom lisible retire le préfixe du serveur", () => {
+test("the readable name strips the server prefix", () => {
   assert.equal(attachmentName(P), "token.txt");
   assert.equal(attachmentName("/x/.data/uploads/noyau-agent-m1a2b3c4-d5e6-mwyyzcr7-72f15a.png"), "fichier.png");
   assert.equal(attachmentName("/x/rapport.pdf"), "rapport.pdf");

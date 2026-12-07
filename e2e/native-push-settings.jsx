@@ -12,7 +12,7 @@ import "../apps/web/src/design/touch.css";
 import { setLanguage } from "../apps/web/src/i18n.js";
 import { NativePushRow } from "../apps/web/src/views/native-push-row.jsx";
 
-// Réglages > Notifications on the iPhone app, one row per push state.
+// Settings > Notifications on the iPhone app, one row per push state.
 const query = new URLSearchParams(location.search);
 document.documentElement.dataset.theme = query.get("theme") === "light" ? "light" : "noyau";
 if (query.get("lang") === "en") setLanguage("en");

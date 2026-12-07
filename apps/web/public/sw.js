@@ -4,7 +4,7 @@ const LEGACY_CACHE_PREFIX = "noyau-";
 const NAVIGATION = "/__noyau-shell";
 const SHELL = ["/boot-fallback.js", "/offline.html", "/offline.js", "/manifest.webmanifest", "/icon.svg", "/favicon-32.png", "/apple-touch-icon.png", "/icon-192.png", "/icon-512.png"];
 
-// Chaque mise en cache lisait la version sur le reseau: une lecture par minute suffit.
+// Each caching read the version from the network: one read per minute is enough.
 let knownVersion = null;
 let knownVersionAt = 0;
 async function currentVersion(fresh = false) {
@@ -17,7 +17,7 @@ async function currentVersion(fresh = false) {
       knownVersionAt = Date.now();
       return knownVersion;
     }
-  } catch { /* hors ligne: on garde le cache existant */ }
+  } catch { /* offline: keep the existing cache */ }
   return null;
 }
 
@@ -109,7 +109,7 @@ self.addEventListener("message", (event) => {
 
 function cacheCopy(request, response) {
   if (!response.ok || response.redirected || response.type === "opaque") return;
-  // Un asset absent renvoyait le shell HTML: ne jamais le mettre en cache sous l'URL d'un JS/CSS.
+  // A missing asset returned the HTML shell: never cache it under a JS/CSS URL.
   if ((response.headers.get("content-type") || "").includes("text/html")) return;
   const copy = response.clone();
   openCache().then((cache) => cache.put(request, copy)).catch(() => {});
@@ -153,7 +153,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   if (event.request.method !== "GET" || url.origin !== self.location.origin) return;
-  // /api/ et /version.json ne doivent jamais etre servis depuis le cache.
+  // /api/ and /version.json must never be served from the cache.
   if (url.pathname.startsWith("/api/") || url.pathname === "/version.json") return;
   // Plugin frame pages written by the app (plugin-views.jsx); the stored response carries the sandbox CSP.
   if (url.pathname.startsWith("/plugin-frame/local/")) {
@@ -164,7 +164,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Navigation: reseau d'abord, cache seulement en repli (un shell perime bloque l'app).
+  // Navigation: network first, cache only as fallback (a stale shell blocks the app).
   if (event.request.mode === "navigate") {
     event.respondWith(
       fetch(event.request)
@@ -177,7 +177,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Assets hashes: immuables, cache d'abord.
+  // Hashed assets: immutable, cache first.
   if (!url.search && HASHED_ASSET.test(url.pathname)) {
     event.respondWith(
       caches.match(event.request).then((cached) => cached || fetch(event.request).then((response) => {
@@ -216,13 +216,13 @@ self.addEventListener("push", (event) => {
   );
 });
 
-// iOS relance l'app sur sa derniere URL et ignore la destination: on depose la cible,
-// l'app la lit a son demarrage et ouvre la bonne conversation.
+// iOS relaunches the app on its last URL and ignores the destination: store the target,
+// the app reads it at startup and opens the right conversation.
 async function rememberNavigation(url) {
   try {
     const cache = await caches.open("pending-navigation");
     await cache.put("/pending", new Response(JSON.stringify({ url, at: Date.now() }), { headers: { "Content-Type": "application/json" } }));
-  } catch { /* sans cache, on compte sur la navigation directe */ }
+  } catch { /* without cache, rely on direct navigation */ }
 }
 
 self.addEventListener("notificationclick", (event) => {
@@ -234,8 +234,8 @@ self.addEventListener("notificationclick", (event) => {
     rememberNavigation(target).then(() => clients.matchAll({ type: "window", includeUncontrolled: true })).then((windows) => {
       const existing = windows.find((client) => client.url === target || client.url.startsWith(self.location.origin));
       if (!existing) return clients.openWindow(target);
-      // La fenetre ouverte doit atterrir sur la conversation visee, pas rester sur l'ecran courant.
-      // iOS ignore client.navigate en mode application: on passe la destination a l'app elle-meme.
+      // The open window must land on the target conversation, not stay on the current screen.
+      // iOS ignores client.navigate in app mode: hand the destination to the app itself.
       return existing.focus().then((client) => {
         (client || existing).postMessage({ type: "NOYAU_NAVIGATE", url: target });
         return (client || existing).navigate?.(target)?.catch?.(() => {});

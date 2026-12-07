@@ -9,12 +9,12 @@ const WAIT_MS = 2600;
 const PAD = 6;
 const phoneScreen = () => window.matchMedia?.("(max-width: 759px)").matches;
 
-// Voile percé à l'endroit de la cible (evenodd), arrondi comme le projecteur.
+// Scrim with a hole at the target (evenodd), rounded like the spotlight.
 const cutout = ({ left, top, width, height }, r = 10) => `path(evenodd, "M0 0H${innerWidth}V${innerHeight}H0Z M${left + r} ${top}H${left + width - r}Q${left + width} ${top} ${left + width} ${top + r}V${top + height - r}Q${left + width} ${top + height} ${left + width - r} ${top + height}H${left + r}Q${left} ${top + height} ${left} ${top + height - r}V${top + r}Q${left} ${top} ${left + r} ${top}Z")`;
 
 export function startTour(id) { window.dispatchEvent(new CustomEvent(TOUR_EVENT, { detail: { id } })); }
 
-// Visite guidée : bulle ancrée sur le vrai élément (data-tour), projecteur autour, Suivant / Retour / Passer.
+// Guided tour: bubble anchored to the real element (data-tour), spotlight around it, Next / Back / Skip.
 export function TourHost({ prepare }) {
   const [tour, setTour] = useState(null);
   const [target, setTarget] = useState({ state: "idle" });
@@ -50,7 +50,7 @@ export function TourHost({ prepare }) {
 
   const stepId = tour?.steps[tour.index];
 
-  // À chaque étape : aller sur le bon écran, puis attendre que l'ancre soit visible.
+  // On each step: go to the right screen, then wait for the anchor to be visible.
   useEffect(() => {
     if (!stepId) return undefined;
     const view = STEP_TARGETS[stepId].prepare;
@@ -75,7 +75,7 @@ export function TourHost({ prepare }) {
     return () => clearTimeout(timer);
   }, [stepId, tour?.key, tour?.index]);
 
-  // Suit la cible (défilement, redimensionnement, animation d'ouverture).
+  // Follows the target (scroll, resize, opening animation).
   const measure = useCallback(() => {
     if (!bubble.current) return;
     const size = { width: bubble.current.offsetWidth, height: bubble.current.offsetHeight };

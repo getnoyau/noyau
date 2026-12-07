@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Moteurs du registre (OpenCode, Cursor, Grok, Kiro, Gemini, Copilot, Pi, commande personnalisée) :
-// choix à la création d'un agent, installation et état de connexion.
+// Registry engines (OpenCode, Cursor, Grok, Kiro, Gemini, Copilot, Pi, custom command):
+// choice when creating an agent, installation and connection status.
 import React, { useEffect, useState } from "react";
 import { AppIcon } from "./app-icon.jsx";
 import { tr, trCount, LOCALE } from "./i18n.js";
@@ -9,7 +9,7 @@ import "./engine-providers.css";
 import { PlanBadge } from "./plan-badge.jsx";
 import { InfoTip } from "./info-tip.jsx";
 
-// Repris du registre serveur (apps/server/engine-registry.js) pour afficher les icônes sans attendre le réseau.
+// Copied from the server registry (apps/server/engine-registry.js) to show icons without waiting for the network.
 export const GENERIC_ASSISTANT_META = {
   opencode: { label: "OpenCode", glyph: "O", color: "slate" },
   cursor: { label: "Cursor", glyph: "Cu", color: "slate" },
@@ -21,7 +21,7 @@ export const GENERIC_ASSISTANT_META = {
   acp: { label: tr("engine.acpAgent"), glyph: "⇄", color: "violet" },
   custom: { label: tr("engine.customCommand"), glyph: "{}", color: "blue" },
 };
-// Moteurs lancés avec une commande saisie (exécutable + arguments).
+// Engines launched with a typed command (executable + arguments).
 export const COMMAND_ASSISTANTS = ["acp", "custom"];
 
 const authLabel = (auth) => (auth?.state === "connected" ? tr("common.connected") : auth?.state === "disconnected" ? tr("engine.signNotDetected") : tr("engine.signUnknown"));
@@ -41,7 +41,7 @@ export function registryEngine(registry, id) {
   return registry?.engines?.find((engine) => engine.id === id) || null;
 }
 
-// Case « Toutes les permissions » : drapeau historique pour Claude/Codex/Antigravity, drapeau du registre sinon ; null = non pris en charge.
+// "All permissions" checkbox: legacy flag for Claude/Codex/Antigravity, registry flag otherwise; null = unsupported.
 export function yoloFlagFor(assistant, registry, label) {
   if (assistant === "shell") return null;
   if (assistant === "codex") return tr("engine.codexYolo");
@@ -71,7 +71,7 @@ function EngineStatus({ engine }) {
   return <small>{[engine.version, engine.available ? `→ ${engine.latest}` : null, authLabel(engine.auth), engine.auth?.via].filter(Boolean).join(" · ")}</small>;
 }
 
-// Moteurs supplémentaires dans « Nouvel agent » : sélectionnables une fois installés.
+// Extra engines in "New agent": selectable once installed.
 export function MoreEnginesChoice({ api, registry, reload, assistant, onSelect, AgentIcon }) {
   const { busy, note, run } = useInstaller(api, reload);
   const [signing, setSigning] = useState(null);
@@ -94,7 +94,7 @@ export function MoreEnginesChoice({ api, registry, reload, assistant, onSelect, 
   </details>;
 }
 
-// Exécutable et arguments littéraux : rien ne passe par un shell.
+// Literal executable and arguments: nothing goes through a shell.
 export function CustomCommandFields({ value, onChange, acp = false }) {
   return <div className="custom-command-fields">
     <label htmlFor="custom-command">{tr("engine.executable")}</label>
@@ -107,7 +107,7 @@ export function CustomCommandFields({ value, onChange, acp = false }) {
 
 const formatCost = (amount, currency) => new Intl.NumberFormat(LOCALE, { style: "currency", currency, maximumFractionDigits: 2 }).format(amount);
 
-// Usage déclaré par les agents ACP eux-mêmes (tokens, coût) ; rien n'est estimé.
+// Usage reported by the ACP agents themselves (tokens, cost); nothing is estimated.
 function AcpUsage({ rows }) {
   if (!rows?.length) return null;
   return <div className="acp-usage">
@@ -118,7 +118,7 @@ function AcpUsage({ rows }) {
   </div>;
 }
 
-// Réglages : état, installation, mise à jour et connexion de chaque moteur du registre.
+// Settings: status, installation, update and sign-in for each registry engine.
 export function EngineProvidersSettings({ api }) {
   const [registry, reload] = useEngineRegistry(api);
   const { busy, note, run } = useInstaller(api, reload);
@@ -144,7 +144,7 @@ export function EngineProvidersSettings({ api }) {
 
 const planLine = (item) => `${item.label}${item.from && item.to ? ` ${item.from} → ${item.to}` : ""}`;
 
-// « Tout mettre à jour » : tous les moteurs en retard, l'un après l'autre ; le survol liste ce qui changera.
+// "Update all": every outdated engine, one after another; hovering lists what will change.
 export function UpdateAllEngines({ api, onDone }) {
   const [plan, setPlan] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -156,7 +156,7 @@ export function UpdateAllEngines({ api, onDone }) {
     return () => window.removeEventListener("noyau:engines-changed", load);
   }, []);
   if (!plan) return null;
-  // Réponse partielle (serveur ancien, démonstration) : listes vides plutôt qu'un écran planté.
+  // Partial response (old server, demo): empty lists rather than a crashed screen.
   const update = Array.isArray(plan.update) ? plan.update : [];
   const skipped = Array.isArray(plan.skipped) ? plan.skipped : [];
   const count = update.length;

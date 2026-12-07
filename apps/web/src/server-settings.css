@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Serveur : libellé à gauche, champ dans une colonne fixe à droite ; toutes les lignes s'alignent. */
+/* Server: label on the left, field in a fixed column on the right; all rows align. */
 .nysrv { display: grid; gap: 0; }
 .nysrv-field { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 260px); align-items: center; gap: var(--ny-space-2) var(--ny-space-6); min-height: 64px; padding: var(--ny-space-3) var(--ny-settings-pad, var(--ny-space-5)); border-bottom: 1px solid var(--ny-border); }
 .nysrv-label { display: grid; gap: 3px; min-width: 0; }

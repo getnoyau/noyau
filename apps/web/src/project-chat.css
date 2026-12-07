@@ -42,7 +42,7 @@
 .project-team.capped .project-team-bar i { background: var(--ny-state-error); }
 .project-team-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .project-team-actions input { width: 64px; height: 30px; padding: 0 8px; background: var(--c-090d0b); border: 1px solid var(--c-2b332e); color: var(--text); border-radius: 6px; }
-/* Lancement d'équipe: étapes, rôles à glisser, cartes d'agents. */
+/* Team launch: steps, draggable roles, agent cards. */
 .team-step { margin-bottom: 14px; }
 .team-step-label { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .team-step-label small { font-size: 11px; font-weight: 400; letter-spacing: 0; text-transform: none; }
@@ -71,7 +71,7 @@
 .team-card-remove { grid-area: remove; width: 26px; height: 26px; padding: 0; }
 .team-engines { grid-area: engines; display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; }
 .team-engines button { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 1px solid transparent; border-radius: var(--ny-radius-sm, 6px); background: transparent; cursor: pointer; }
-/* Moteur d'un membre : pictogramme estompé, en couleur quand il est choisi. */
+/* A member's engine: faded icon, in color when chosen. */
 .team-engines button .ny-engine-mark { background: transparent; color: var(--ny-text-faint); }
 .team-engines button:hover .ny-engine-mark { color: var(--ny-text-muted); }
 .team-engines button.on { border-color: var(--ny-border); background: var(--ny-surface-active); }
@@ -94,14 +94,14 @@
   .team-card { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "name engines remove" "task task task"; }
   .team-card-grip { display: none; }
 }
-/* Choix agent ou équipe depuis le + de la barre latérale. */
+/* Agent or team choice from the sidebar +. */
 .sidebar-new { position: relative; }
 .team-card { gap: 0 6px; }
 .team-card input.team-card-task { color: var(--muted); font-size: var(--ny-text-xs, 12px); }
 .team-advanced .checkbox-option { border: 0 !important; background: none !important; padding: 0 !important; min-height: 0 !important; font-weight: 400 !important; }
 .team-roles .team-role { min-height: 0; height: auto; }
 
-/* Nouvelle équipe dans la coquille des fenêtres de création. */
+/* New team in the creation dialog shell. */
 .ny-create-modal .team-step { margin-bottom: var(--ny-space-5, 20px); }
 .ny-create-modal .team-step-label { display: flex; align-items: baseline; gap: var(--ny-space-2, 8px); letter-spacing: 0; text-transform: none; }
 .ny-create-modal .team-step > textarea { margin-bottom: 0; }

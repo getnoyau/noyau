@@ -52,7 +52,7 @@ test("full-screen windows below the iPhone status bar", async ({ page }) => {
   expect(await page.locator(".agent-project-files-modal").boundingBox()).toMatchObject({ x: 0, y: 0, width: 390, height: 844 });
   await noButtonUnderStatusBar(page, "fichiers");
 
-  // Pages without a top bar: Notes, Partages, Carte, Réglages.
+  // Pages without a top bar: Notes, Shares, Map, Settings.
   for (const view of ["notes", "shared", "map", "settings"]) {
     await page.goto(`/?demo=1&view=${view}`);
     await expect(page.locator(".workspace-dock")).toBeVisible();

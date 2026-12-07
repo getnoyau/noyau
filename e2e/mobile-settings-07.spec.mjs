@@ -38,7 +38,7 @@ for (const theme of ["noyau", "light"]) test.describe(`theme ${theme}`, () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     if (dir) await page.screenshot({ path: shotPath(`07-reglages-${theme}.png`, dir) });
 
-    // Info opens À propos; back returns to the list. A row opens its page, the account row opens Mon compte.
+    // Info opens About; back returns to the list. A row opens its page, the account row opens My account.
     await page.getByRole("button", { name: "À propos" }).first().click();
     await expect(page.locator('.ny-m-settings-page[data-section="apropos"]')).toBeVisible();
     await expect(page.locator(".ny-m-settings-page")).toContainText("Propulsé par Noyau");

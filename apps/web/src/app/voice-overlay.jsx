@@ -6,7 +6,7 @@ import { tr } from "../i18n.js";
 import { api } from "./api.js";
 import { voiceCapture } from "./voice-capture.js";
 
-// Une action vocale se raconte en une ligne: on doit la reconnaitre du coin de l'oeil.
+// A voice action is told in one line: it must be recognizable at a glance.
 export function describeVoiceAction(action) {
   if (action.action === "open-agent") return `Ouvre l'agent ${action.name || ""}`.trim();
   if (action.action === "open-project") return tr("app.openProject", action.name || "").trim();

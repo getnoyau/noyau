@@ -11,13 +11,13 @@ test("refus du serveur : titre et conseil par code", () => {
   assert.equal(authError({ status: 403, body: { code: "signup-closed" } }, { tr }).title, "Les inscriptions sont fermées.");
 });
 
-test("trop de tentatives : durée arrondie à la minute", () => {
+test("too many attempts: duration rounded to the minute", () => {
   assert.equal(authError({ status: 429, retryAfter: 600 }, { tr }).detail, "Réessaie dans 10 minutes.");
   assert.equal(authError({ status: 429, retryAfter: 20 }, { tr }).detail, "Réessaie dans une minute.");
   assert.equal(authError({ status: 429 }, { tr }).detail, "Réessaie dans une minute.");
 });
 
-test("réseau : serveur muet ou appareil sans réseau", () => {
+test("network: silent server or device without network", () => {
   const down = authError({ status: 0, network: true }, { tr, host: "atlas.example:4242" });
   assert.equal(down.title, "Noyau ne répond pas");
   assert.match(down.detail, /atlas\.example:4242/);
@@ -30,7 +30,7 @@ test("message du serveur, puis repli", () => {
   assert.equal(authError(null), null);
 });
 
-test("état de connexion et adresse affichée", () => {
+test("connection state and displayed address", () => {
   assert.equal(connectionState({ online: false }).kind, "network");
   assert.match(connectionState({ native: true }).lead, /WireGuard/);
   assert.doesNotMatch(connectionState({ native: true, store: true }).lead, /VPN|WireGuard/);

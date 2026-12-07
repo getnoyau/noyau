@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // A shared localStorage release marker can be updated by another tab while this
 // WebView still runs an old JS bundle. Compare the executing bundle as well.
-// runningEntry = serverEntry : la page exécute déjà ce build (ouverte après la mise à jour), rien à recharger.
+// runningEntry = serverEntry: the page already runs this build (opened after the update), nothing to reload.
 export function clientUpdateDecision({ runningVersion, serverVersion, serverRelease, knownRelease, lastAttempt, runningEntry, serverEntry }) {
   if (runningEntry && serverEntry && runningEntry === serverEntry) return { reload: false, current: true, attempt: '', runningOutdated: false };
   const releaseChanged = Boolean(knownRelease && serverRelease && knownRelease !== serverRelease);

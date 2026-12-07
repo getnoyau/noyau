@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Calculs de la Vue d'ensemble, sans React ni i18n (testables sous Node).
 
-// Plus petit quota restant par moteur : c'est lui qui bloquera en premier.
+// Lowest remaining quota per engine: that is the one that will block first.
 export function quotaSummary(quotas = {}) {
   const lowest = (windows) => {
     const values = (windows || []).map((item) => Number(item?.remainingPercent)).filter(Number.isFinite);
@@ -30,7 +30,7 @@ export function agentSummary(sessions = []) {
   return { total: agents.length, working: agents.filter((session) => session.agentStatus?.state === "working").length };
 }
 
-// Durée lisible : « 3 j 4 h », « 2 h 05 », « 12 min ».
+// Readable duration: "3 j 4 h", "2 h 05", "12 min".
 export function formatUptime(ms) {
   const minutes = Math.max(0, Math.floor(Number(ms) / 60000));
   const days = Math.floor(minutes / 1440);
@@ -46,7 +46,7 @@ export function diskSummary(disk) {
   return { percent, availableKb: disk.availableKb, totalKb: disk.totalKb, level: percent >= 90 ? "danger" : percent >= 75 ? "warn" : "ok" };
 }
 
-// Commande de sauvegarde du dossier de données (archive datée à côté du dossier).
+// Backup command for the data folder (dated archive next to the folder).
 export function backupCommand(dataDir) {
   if (!dataDir) return "";
   const clean = String(dataDir).replace(/\/+$/, "");

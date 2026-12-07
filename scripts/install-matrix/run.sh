@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# Banc d'installation : rejoue chaque façon d'installer Noyau annoncée (site, docs) sur des machines vierges, avec les
-# commandes publiques à l'identique, contre un faux GitHub local qui sert l'export public du commit courant (HEAD).
-#   scripts/install-matrix/run.sh                     # toute la matrice (≈ 1 h 30, une machine à la fois)
-#   scripts/install-matrix/run.sh ubuntu24 docker     # scénarios choisis (préfixes des noms, voir SCENARIOS)
+# Install bench: replays every advertised way to install Noyau (site, docs) on blank machines, with the
+# public commands verbatim, against a local fake GitHub serving the public export of the current commit (HEAD).
+#   scripts/install-matrix/run.sh                     # the whole matrix (≈ 1 h 30, one machine at a time)
+#   scripts/install-matrix/run.sh ubuntu24 docker     # chosen scenarios (name prefixes, see SCENARIOS)
 #   scripts/install-matrix/run.sh --list
-#   NOYAU_MATRIX_LOGS=dossier …                       # garde journaux et résultats
-# Parcours de chaque distribution (flow.sh) : commande unique → Noyau répond → premier compte → noyau update → désinstallation.
-# Rien n'est poussé ni publié : l'export reste local, le faux GitHub ne sert que le réseau Docker du banc.
+#   NOYAU_MATRIX_LOGS=folder …                        # keeps logs and results
+# Each distribution's run (flow.sh): single command → Noyau answers → first account → noyau update → uninstall.
+# Nothing is pushed or published: the export stays local, the fake GitHub only serves the bench's Docker network.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 
-# nom | image | init (systemd : vrai systemd et session utilisateur, comme un poste ; plain : conteneur sans systemd)
-#     | utilisateur (sudo : compte avec sudo ; root ; nosudo : sans sudo ni prérequis ; nosudo-ready : sans sudo, prérequis là)
-#     | réseau (fast | slow) | mise à jour (1/0) | attendu (ok | refus)
+# name | image | init (systemd: real systemd and user session, like a workstation; plain: container without systemd)
+#     | user (sudo: account with sudo; root; nosudo: no sudo nor prerequisites; nosudo-ready: no sudo, prerequisites present)
+#     | network (fast | slow) | update (1/0) | expected (ok | refus)
 SCENARIOS=(
   "ubuntu24-poste|ubuntu:24.04|systemd|sudo|fast|1|ok"
   "ubuntu22-poste|ubuntu:22.04|systemd|sudo|fast|1|ok"
@@ -31,7 +31,7 @@ SCENARIOS=(
 )
 if [ "${1:-}" = --list ]; then printf '%s\n' "${SCENARIOS[@]}" | cut -d'|' -f1; exit 0; fi
 
-# bash lit le script au fil de l'eau : on tourne sur une copie, pour qu'une modification pendant l'essai n'exécute rien de travers.
+# bash reads the script as it goes: run from a copy, so an edit during the run executes nothing wrong.
 if [ -z "${NOYAU_MATRIX_HERE:-}" ]; then
   copy="$(mktemp "${TMPDIR:-/tmp}/noyau-matrix.XXXXXX")"; cp "$0" "$copy"
   set +e; NOYAU_MATRIX_HERE="$HERE" bash "$copy" "$@"; code=$?; rm -f "$copy"; exit $code
@@ -62,7 +62,7 @@ cleanup() {
   docker network rm "$NET" >/dev/null 2>&1 || true
   docker image rm -f "noyau-matrix-docker:$ID" >/dev/null 2>&1 || true
   docker volume rm -f "noyau-matrix-data-$ID" "noyau-matrix-home-$ID" >/dev/null 2>&1 || true
-  # Dossiers créés par les conteneurs (root) : supprimés par un conteneur.
+  # Folders created by the containers (root): removed by a container.
   docker run --rm -v "$WORK:/w" debian:12 sh -c 'rm -rf /w/clone /w/srv' >/dev/null 2>&1 || true
   rm -rf "$WORK" 2>/dev/null || true
 }
@@ -88,7 +88,7 @@ git -C "$WORK/export" branch -M main
 CURRENT="$(node -p "require('$WORK/export/package.json').version")"
 NEXT="$(node -p "const [a,b,c]='$CURRENT'.split('.').map(Number); [a,b,c+1].join('.')")"
 sign_tag "v$CURRENT"
-# Release suivante : même code, version relevée, étiquette hors de main (comme une release publiée après l'installation).
+# Next release: same code, bumped version, tag off main (like a release published after the install).
 git -C "$WORK/export" checkout -q --detach
 node -e "
   const fs = require('fs');
@@ -127,20 +127,20 @@ docker run -d --name "$GH" --network "$NET" \
   node:22-bookworm sh -c 'git config --global --add safe.directory "*" && exec node /fake-github.mjs /srv /tls/cert.pem /tls/key.pem' >/dev/null
 for _ in $(seq 1 30); do docker exec "$GH" curl -fsSk -o /dev/null https://127.0.0.1/getnoyau/noyau/info/refs?service=git-upload-pack -H 'host: github.com' 2>/dev/null && break; sleep 1; done
 
-record() { # record <nom> <code> <secondes> <contrôles obtenus> <contrôles attendus…>
+record() { # record <name> <code> <seconds> <checks obtained> <checks expected…>
   local name="$1" code="$2" seconds="$3" checks="$4"; shift 4
   local missing=""
   for need in "$@"; do case " $checks " in *" $need "*) ;; *) missing="$missing $need" ;; esac; done
   [ -z "$missing" ] && [ "$code" = 0 ] && verdict=OK || verdict="ÉCHEC${missing:+ (manque :$missing)}"
   printf '%-26s %-8s %5ss  %s\n' "$name" "${verdict%% *}" "$seconds" "$checks${missing:+ | manque :$missing}" | tee -a "$RESULTS"
 }
-summary() { # Journal sans le code d'installation ni de jeton.
+summary() { # Log without the setup code or any token.
   grep -vi "code d'installation\|^ *[A-Za-z0-9_-]\{24,\} *$\|setup-code=" "$1" | tail -"${2:-30}" | sed 's/^/  /'
 }
 checks_of() { grep -o 'E2E_[A-Z_]*=ok' "$1" | sed 's/=ok//;s/E2E_//' | sort -u | tr '\n' ' ' || true; }
 
-# Préparation d'une machine vierge : curl (prérequis de la commande), l'autorité du banc, et le compte choisi.
-prep_script() { # prep_script <famille> <utilisateur> <réseau>
+# Blank machine prep: curl (the command's prerequisite), the bench's CA, and the chosen account.
+prep_script() { # prep_script <family> <user> <network>
   local family="$1" user="$2" net="$3" pkgs="curl ca-certificates" extra=""
   [ "$net" = slow ] && extra=" iproute2"
   [ "$user" = nosudo-ready ] && extra="$extra git tmux openssl make g++ python3"
@@ -154,21 +154,21 @@ prep_script() { # prep_script <famille> <utilisateur> <réseau>
     zypper) echo "command -v curl >/dev/null || zypper -n -q in curl >/dev/null
               cp /tls/ca.pem /etc/pki/trust/anchors/noyau-banc.pem && update-ca-certificates" ;;
   esac
-  # Node (npm, noyau update, npx) a son propre magasin : l'autorité du banc lui est donnée pour toutes les sessions.
+  # Node (npm, noyau update, npx) has its own store: the bench's CA is given to it for all sessions.
   echo "cp /tls/ca.pem /etc/noyau-banc-ca.pem && echo 'export NODE_EXTRA_CA_CERTS=/etc/noyau-banc-ca.pem' > /etc/profile.d/noyau-banc.sh"
   echo "mkdir -p /etc/environment.d 2>/dev/null; echo 'NODE_EXTRA_CA_CERTS=/etc/noyau-banc-ca.pem' >> /etc/environment"
   case "$user" in
     sudo) echo "id alice >/dev/null 2>&1 || useradd -m -s /bin/bash alice; mkdir -p /etc/sudoers.d; echo 'alice ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/alice; chmod 440 /etc/sudoers.d/alice" ;;
     nosudo|nosudo-ready) echo "useradd -m -s /bin/bash alice" ;;
   esac
-  # Réseau lent et instable : 250 ms ± 80, 1 % de pertes, 4 Mbit/s en sortie (accusés de réception retardés aussi).
+  # Slow, unstable network: 250 ms ± 80, 1 % loss, 4 Mbit/s outbound (acks delayed too).
   [ "$net" = slow ] && echo "tc qdisc add dev eth0 root netem delay 250ms 80ms loss 1% rate 4mbit"
   true
 }
 family_of() { case "$1" in ubuntu*|debian*) echo apt ;; fedora*) echo dnf ;; archlinux*) echo pacman ;; opensuse*) echo zypper ;; esac; }
 
-# Image « poste » : la distribution avec systemd comme init et une vraie session utilisateur (pam_systemd), sudo, curl.
-systemd_image() { # systemd_image <image> -> nom de l'image construite
+# "Workstation" image: the distribution with systemd as init and a real user session (pam_systemd), sudo, curl.
+systemd_image() { # systemd_image <image> -> name of the built image
   local image="$1" family tag="noyau-matrix-sd-$ID-$(echo "$1" | tr ':/' '--')"
   family="$(family_of "$image")"
   local install
@@ -190,7 +190,7 @@ run_distro() {
   [ "$net" = slow ] && caps+=(--cap-add NET_ADMIN)
   if [ "$init" = systemd ]; then
     run_image="$(systemd_image "$image")"; built="$run_image"
-    # Conteneur privilégié dans son propre espace de cgroups : systemd y tourne sans toucher à ceux de l'hôte.
+    # Privileged container in its own cgroup namespace: systemd runs there without touching the host's.
     docker run -d --name "$container" --hostname "$name" --network "$NET" --memory 4g --privileged --cgroupns=private \
       --tmpfs /run --tmpfs /run/lock -v "$WORK/tls/ca.pem:/tls/ca.pem:ro" -v "$WORK/flow.sh:/flow.sh:ro" "$run_image" >/dev/null
     for _ in $(seq 1 30); do docker exec "$container" systemctl is-system-running 2>/dev/null | grep -Eq 'running|degraded' && break; sleep 1; done
@@ -231,7 +231,7 @@ run_distro() {
   record "$name" "$code" "$(grep -o 'E2E_SECONDS=[0-9]*' "$log" | head -1 | cut -d= -f2 || echo '?')" "$(checks_of "$log")" "${need[@]}"
 }
 
-# Image du dépôt, comme dans la doc : docker build puis docker run avec les volumes, premier compte via le code des journaux.
+# Repo image, as in the docs: docker build then docker run with the volumes, first account via the code in the logs.
 run_docker() {
   echo "=== docker (build + run de l'export) ==="
   local log="$LOGS/docker.log" start=$(date +%s) id port code=0
@@ -243,17 +243,17 @@ run_docker() {
     port=$(docker port "$id" 4242/tcp | head -1 | sed 's/.*://')
     for _ in $(seq 1 60); do curl -fsSk "https://127.0.0.1:$port/version.json" 2>/dev/null | grep -q version && break; curl -fsS "http://127.0.0.1:$port/version.json" 2>/dev/null | grep -q version && break; sleep 1; done
     curl -fsSk "https://127.0.0.1:$port/version.json" && echo && echo E2E_REPOND=ok
-    # La commande de la doc (docker exec noyau cat /data/setup-code), sur ce conteneur.
+    # The docs command (docker exec noyau cat /data/setup-code), on this container.
     code_setup="$(docker exec "$id" cat /data/setup-code)"
     jar="$(mktemp)"
     curl -sSk -c "$jar" -H 'content-type: application/json' -H "origin: https://127.0.0.1:$port" -d "{\"code\":\"$code_setup\",\"name\":\"Alice\",\"password\":\"banc-$RANDOM$RANDOM-docker\"}" "https://127.0.0.1:$port/api/setup" | grep -q '"profile"' && echo E2E_COMPTE=ok
     rm -f "$jar"
     doctor="$(docker exec "$id" node /app/apps/server/bin/noyau.mjs doctor --data /data 2>&1)"; printf '%s\n' "$doctor"
     printf '%s\n' "$doctor" | grep -qE '✓ (Server|Serveur)' && echo E2E_DOCTOR=ok
-    # Ce que l'interface propose pour mettre à jour une installation Docker.
+    # What the UI offers to update a Docker install.
     docker exec "$id" node -e "import('/app/apps/server/release-update.js').then(async (m) => console.log('commande de mise à jour affichée :', (await m.installKind({ appDir: '/app', repo: 'getnoyau/noyau' })).command))"
     docker stop "$id" >/dev/null && docker rm "$id" >/dev/null; RUNNING=""
-    # Les données survivent à un nouveau conteneur (volumes) : le compte existe toujours.
+    # Data survives a new container (volumes): the account still exists.
     id=$(docker run -d -p 127.0.0.1:5346:4242 -v "noyau-matrix-data-$ID:/data" -v "noyau-matrix-home-$ID:/home/noyau" "noyau-matrix-docker:$ID"); RUNNING="$id"
     port=$(docker port "$id" 4242/tcp | head -1 | sed 's/.*://')
     for _ in $(seq 1 60); do curl -fsSk "https://127.0.0.1:$port/api/auth/profiles" 2>/dev/null | grep -q '"setupNeeded":false' && { echo E2E_VOLUMES=ok; break; }; sleep 1; done
@@ -308,7 +308,7 @@ run_compose() {
   record compose "$code" "$(( $(date +%s) - start ))" "$(checks_of "$log")" REPOND CODE_JOURNAUX COMPTE MISE_A_JOUR DONNEES_GARDEES ARRETE
 }
 
-# npx : la commande publique telle qu'affichée, puis, une release publiée plus tard, la commande de mise à jour que Noyau affiche.
+# npx: the public command as displayed, then, once a later release is published, the update command Noyau displays.
 run_npx() {
   echo "=== npx (commande publique) ==="
   local log="$LOGS/npx.log" container="noyau-matrix-npx-$ID" code=0 start=$(date +%s)
@@ -341,7 +341,7 @@ FLOW
   docker cp "$WORK/npx-2.sh" "$container:/npx-2.sh" >/dev/null
   set +e
   docker exec -e CURRENT="$CURRENT" "$container" bash /npx-1.sh > "$log" 2>&1 || code=$?
-  # Nouvelle release : main avance (comme un push sur GitHub), puis la commande affichée par Noyau doit l'amener.
+  # New release: main moves forward (like a push to GitHub), then the command Noyau displays must bring it.
   git -C "$WORK/srv/noyau.git" update-ref refs/heads/main "$NEXT_REF^{commit}"
   docker exec -e NEXT="$NEXT" "$container" bash /npx-2.sh >> "$log" 2>&1 || code=$?
   git -C "$WORK/srv/noyau.git" update-ref refs/heads/main "v$CURRENT^{commit}"

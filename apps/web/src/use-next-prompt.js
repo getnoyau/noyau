@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useEffect, useRef, useState } from "react";
 
-// Suggestion pour le compositeur vide après une réponse finale ; relance tant que le modèle local travaille.
+// Suggestion for the empty composer after a final reply; retries while the local model is working.
 export function useNextPrompt({ api, sessionId, answerKey, enabled, retryMs = 2500, maxTries = 10 }) {
   const [state, setState] = useState(null);
   const dismissed = useRef(new Set());

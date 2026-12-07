@@ -141,7 +141,7 @@ async function openServer(server) {
   mainWindow.loadURL(server);
 }
 
-// --- Connexion, certificats ------------------------------------------------
+// --- Connection, certificates ----------------------------------------------
 
 function fingerprintOf(certificate) {
   return certificate?.fingerprint || "";
@@ -181,7 +181,7 @@ function guardPermissions() {
   });
 }
 
-// --- Pont avec la page -----------------------------------------------------
+// --- Bridge with the page --------------------------------------------------
 
 function fromServer(event) {
   const url = event.senderFrame?.url || "";

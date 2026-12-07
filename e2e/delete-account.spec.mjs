@@ -2,7 +2,7 @@
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 
-// Réglages > Mon compte: « Supprimer mon compte » (App Store 5.1.1(v)), in demo, desktop and phone, dark and light theme.
+// Settings > My account: Delete my account (App Store 5.1.1(v)), in demo, desktop and phone, dark and light theme.
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
 test.setTimeout(90_000);
 

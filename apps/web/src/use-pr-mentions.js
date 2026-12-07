@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useEffect, useState } from "react";
 
-// PR proposées après « # » : ouvertes par défaut, toutes dès qu'une recherche est tapée.
+// PRs offered after "#": open ones by default, all once a search is typed.
 export function usePrMentions({ api, sessionId, active, query }) {
   const [prs, setPrs] = useState([]);
   useEffect(() => {

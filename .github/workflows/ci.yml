@@ -74,7 +74,7 @@ jobs:
       - run: PW_PORT=5370 npx playwright test e2e/a11y-smoke.spec.mjs
 
   install:
-    name: Installeur (${{ matrix.os }})
+    name: Installer (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
@@ -90,7 +90,7 @@ jobs:
       - name: shellcheck
         if: runner.os == 'Linux'
         run: shellcheck -S error scripts/install.sh
-      - name: Installation réelle (sans service) puis démarrage
+      - name: Real install (no service) then start
         if: runner.os == 'Linux'
         run: |
           sudo apt-get install -y tmux
@@ -102,9 +102,9 @@ jobs:
         env:
           NOYAU_AGENTS_SCOPE: "0"
 
-  # Windows : Noyau tourne dans WSL2 ; on vérifie seulement que install.ps1 est un script PowerShell valide.
+  # Windows: Noyau runs in WSL2; we only check that install.ps1 is a valid PowerShell script.
   windows-installer:
-    name: Installeur Windows (syntaxe)
+    name: Windows installer (syntax)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

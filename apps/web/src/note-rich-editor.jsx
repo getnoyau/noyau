@@ -17,7 +17,7 @@ import { KIND_ICON, internalHref, internalTarget, linkLabel } from "./note-links
 import { isNoteFile, useNoteFile } from "./note-file.jsx";
 import { Callout, NoteLinkBase, OBSIDIAN_EXTENSIONS, STARTER, TaskList, markdownFidelity, tidyMarkdown as tidyObsidianMarkdown } from "./note-markdown.js";
 
-// Lien d'une note : les liens internes (?session=, ?todo=, ?note=) deviennent des pastilles.
+// Note link: internal links (?session=, ?todo=, ?note=) become chips.
 const NoteLink = NoteLinkBase.extend({
   renderHTML({ HTMLAttributes }) {
     const target = internalTarget(HTMLAttributes.href);
@@ -53,7 +53,7 @@ function CalloutView({ node }) {
 }
 const VisualCallout = Callout.extend({ addNodeView() { return ReactNodeViewRenderer(CalloutView); } });
 
-// @ agents et fils, # ou / tâches : une liste au curseur, le choix devient une pastille.
+// @ agents and threads, # or / tasks: a list at the cursor, the choice becomes a chip.
 function linkSuggestion(name, char, source, bridge) {
   return Extension.create({
     name,
@@ -83,7 +83,7 @@ function linkSuggestion(name, char, source, bridge) {
 function SuggestionList({ state, onPick, active, setActive }) {
   const rect = state.rect?.();
   if (!rect || !state.items.length) return null;
-  // Sous le curseur s'il reste de la place au-dessus du clavier et de la barre, sinon au-dessus.
+  // Below the cursor if there is room above the keyboard and the bar, otherwise above.
   const viewport = window.visualViewport;
   const bottom = (viewport ? viewport.offsetTop + viewport.height : window.innerHeight) - 60;
   const room = bottom - rect.bottom;
@@ -118,7 +118,7 @@ const BLOCKS = [
   { id: "callout", label: "Callout", run: (chain) => chain.setCallout({ kind: "note" }) },
 ];
 
-// Barre de mise en forme : au-dessus du clavier au téléphone, en tête du corps au bureau. Ne prend jamais le focus.
+// Formatting bar: above the keyboard on phone, at the top of the body on desktop. Never takes focus.
 function Toolbar({ editor, onLink, onImage, onFile }) {
   const [more, setMore] = useState(false);
   const moreButton = useRef(null);
@@ -245,7 +245,7 @@ const RichEditorInner = forwardRef(function RichEditor({ value, onChange, placeh
     },
   });
 
-  // Changement venu d'ailleurs (envoi de fichier terminé, version d'un autre, Markdown brut) : on recharge sans renvoyer.
+  // Change from elsewhere (finished file upload, someone else's version, raw Markdown): reload without sending back.
   useEffect(() => {
     if (!editor || value === last.current) return;
     const { from } = editor.state.selection;
@@ -279,7 +279,7 @@ const RichEditorInner = forwardRef(function RichEditor({ value, onChange, placeh
   </div>;
 });
 
-// Ne jamais ouvrir dans Tiptap une syntaxe qu'il ne peut pas réécrire fidèlement.
+// Never open in Tiptap a syntax it cannot rewrite faithfully.
 const RichEditor = forwardRef(function SafeRichEditor(props, ref) {
   const [source, setSource] = useState(() => !markdownFidelity(props.value).faithful);
   const previous = useRef(props.value);

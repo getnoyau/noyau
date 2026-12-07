@@ -26,7 +26,7 @@ function saveSession(result) {
     try {
       rememberSessionToken(result.token, localStorage, isNative);
       if (result.profile?.id) localStorage.setItem("noyau:profile", result.profile.id);
-    } catch { /* stockage optionnel */ }
+    } catch { /* storage is optional */ }
   }
 }
 async function requestBiometric(path, options) {
@@ -34,7 +34,7 @@ async function requestBiometric(path, options) {
   if (path === "/api/auth/biometric/session") saveSession(result);
   return result;
 }
-// Textes de la fenêtre système, dans la langue de l'app (les plugins gardent un repli français).
+// System dialog texts, in the app language (plugins keep a French fallback).
 const prompts = () => ({
   enroll: { title: tr("native.turnUnlocking"), reason: tr("native.confirmTurnNoyauUnlockingDevice"), cancel: tr("common.cancel") },
   unlock: { title: tr("native.unlockNoyau"), reason: tr("native.confirmOpenNoyau"), cancel: tr("common.cancel") },
@@ -42,7 +42,7 @@ const prompts = () => ({
 export function biometricClient(profileId = localStorage.getItem("noyau:profile") || "") {
   return new BiometricClient({ server: nativeServer(), profileId, vault, metadata, request: requestBiometric, prompts: prompts() });
 }
-// Capteur réel de l'appareil : { available, kind, reason, label }.
+// Real device sensor: { available, kind, reason, label }.
 export async function biometricSensorStatus() {
   if (!isNative) return { available: false, kind: "biometric", reason: "UNAVAILABLE" };
   const status = await vault.status();
@@ -70,7 +70,7 @@ export async function biometricPasswordLogin(profileId, password) {
   if (result?.profile?.id !== profileId) throw Object.assign(new Error("Unexpected login profile."), { code: "WRONG_PASSWORD" });
   saveSession(result);
 }
-// Désactivation : coffre effacé, appareil révoqué, puis reconnexion par mot de passe.
+// Disabling: vault wiped, device revoked, then sign in again with the password.
 export async function biometricPasswordFallback() {
   const profileId = localStorage.getItem("noyau:profile"); if (profileId) await disableBiometric(profileId);
   await signOut();

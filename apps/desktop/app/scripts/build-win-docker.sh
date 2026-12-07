@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# Construit les exécutables Windows depuis Linux (ou macOS) avec l'image officielle electron-builder + wine.
-# Sortie : apps/desktop/app/dist/Noyau-<version>-setup-x64.exe, -setup-arm64.exe, -portable.exe
+# Builds the Windows executables from Linux (or macOS) with the official electron-builder + wine image.
+# Output: apps/desktop/app/dist/Noyau-<version>-setup-x64.exe, -setup-arm64.exe, -portable.exe
 set -euo pipefail
 APP="$(cd "$(dirname "$0")/.." && pwd)"
 IMAGE="${NOYAU_BUILDER_IMAGE:-electronuserland/builder:wine}"

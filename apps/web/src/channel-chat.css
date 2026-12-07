@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Canal: messagerie lecture seule, couleurs derivees des vars Noyau (les thèmes remappent --c-*). */
+/* Channel: read-only messaging, colors derived from Noyau vars (themes remap --c-*). */
 .tgc {
   --tgc-accent: var(--blue);
   --tgc-out: color-mix(in srgb, var(--blue) 16%, var(--surface-2));

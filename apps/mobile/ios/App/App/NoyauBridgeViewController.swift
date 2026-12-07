@@ -23,7 +23,7 @@ public class NoyauBridgeViewController: CAPBridgeViewController, WKNavigationDel
         return descriptor
     }
 
-    // iOS 18 : sans ça, Apple Intelligence (outils d'écriture) affiche son bouton après chaque envoi de message.
+    // iOS 18: without this, Apple Intelligence (Writing Tools) shows its button after each message sent.
     override public func webViewConfiguration(for instanceConfiguration: InstanceConfiguration) -> WKWebViewConfiguration {
         let configuration = super.webViewConfiguration(for: instanceConfiguration)
         if #available(iOS 18.0, *) {

@@ -1,13 +1,13 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Ligne glissable : l'action se révèle sous le contenu, couleur pleine une fois le seuil passé. */
-/* Au repos, rien ne coupe ni n'empile : les menus déroulants des lignes débordent normalement. */
+/* Swipeable row: the action shows under the content, full color once the threshold is passed. */
+/* At rest nothing clips or stacks: row dropdown menus overflow normally. */
 .ny-swipe { position: relative; touch-action: pan-y; }
 .ny-swipe:is([data-swipe="leading"], [data-swipe="trailing"]) { overflow: hidden; }
-/* Un champ défilant (texte d'une tâche) capterait le glissement horizontal tant qu'il n'est pas en édition. */
+/* A scrolling field (task text) would capture the horizontal swipe while not being edited. */
 .ny-swipe :is(textarea, input):not(:focus) { touch-action: pan-y; }
 .ny-swipe-content { position: relative; transition: transform calc(var(--ny-duration) * 1.6) var(--ny-ease); }
 .ny-swipe[data-swiping] .ny-swipe-content { will-change: transform; }
-/* Fond de la liste à fournir par --ny-swipe-surface, sinon le canevas : l'action ne doit pas transparaître. */
+/* List background provided by --ny-swipe-surface, else the canvas: the action must not show through. */
 .ny-swipe[data-swipe="leading"] .ny-swipe-content, .ny-swipe[data-swipe="trailing"] .ny-swipe-content { background: var(--ny-swipe-surface, var(--ny-canvas)); }
 .ny-swipe-action { position: absolute; inset: 0; display: none; align-items: center; gap: var(--ny-space-2); padding: 0 var(--ny-space-5); background: var(--ny-surface-raised); color: var(--ny-text-muted); font: var(--ny-weight-medium) var(--ny-text-sm)/1 var(--ny-font-sans); transition: background-color var(--ny-duration) var(--ny-ease), color var(--ny-duration) var(--ny-ease); }
 .ny-swipe-trailing { justify-content: flex-end; }

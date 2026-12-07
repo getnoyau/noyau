@@ -49,7 +49,7 @@ test("retour depuis chaque tuile d'Espace : Espace revient", async ({ page }) =>
   await expect(page.locator(".settings-page")).toHaveCount(0);
 });
 
-test("Planifié: the section arrow and back return to Espace, not to Réglages", async ({ page }) => {
+test("Scheduled: the section arrow and back return to Space, not to Settings", async ({ page }) => {
   await start(page);
   await openSpace(page);
   await page.locator('.ny-space [data-tile="scheduled"]').click();
@@ -69,7 +69,7 @@ test("Planifié: the section arrow and back return to Espace, not to Réglages",
   await expect(page.locator(".ny-space")).toBeVisible();
 });
 
-test("opening Réglages: no skeleton, a single short animation", async ({ page }) => {
+test("opening Settings: no skeleton, a single short animation", async ({ page }) => {
   await start(page);
   // Espace fetches the settings chunk as it opens.
   await openSpace(page);

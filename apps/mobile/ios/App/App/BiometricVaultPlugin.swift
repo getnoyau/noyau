@@ -5,7 +5,7 @@ import LocalAuthentication
 import Security
 import CryptoKit
 
-// Codes partagés avec Android (BiometricVaultPlugin.java) et src/biometric-errors.js :
+// Codes shared with Android (BiometricVaultPlugin.java) and src/biometric-errors.js:
 // CANCELLED, FAILED, LOCKOUT_PERMANENT, INVALIDATED, NOT_ENROLLED, NO_PASSCODE, UNAVAILABLE, VAULT, BUSY.
 @objc(BiometricVaultPlugin)
 public class BiometricVaultPlugin: CAPPlugin, CAPBridgedPlugin {
@@ -23,7 +23,7 @@ public class BiometricVaultPlugin: CAPPlugin, CAPBridgedPlugin {
         let account = SHA256.hash(data: Data(scope.utf8)).map { String(format: "%02x", $0) }.joined()
         return [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "com.noyau.biometric", kSecAttrAccount as String: account]
     }
-    // Pas de repli sur le code de l'appareil : le secret est lié à la biométrie inscrite (.biometryCurrentSet).
+    // No fallback to the device passcode: the secret is bound to the enrolled biometrics (.biometryCurrentSet).
     private func context(_ call: CAPPluginCall? = nil) -> LAContext {
         let context = LAContext()
         context.localizedFallbackTitle = ""
@@ -63,7 +63,7 @@ public class BiometricVaultPlugin: CAPPlugin, CAPBridgedPlugin {
         default: return "UNAVAILABLE"
         }
     }
-    // Échec du trousseau : la cause précise se lit dans l'état de la biométrie à cet instant.
+    // Keychain failure: the precise cause is read from the biometrics state at that moment.
     private func keychainCode(_ status: OSStatus) -> String {
         switch status {
         case errSecUserCanceled: return "CANCELLED"

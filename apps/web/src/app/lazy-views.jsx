@@ -25,7 +25,7 @@ export function preloadAgentViewWhenIdle() {
 
 export const ProjectFiles = React.lazy(() => import("../project-files/project-files.jsx").then((module) => ({ default: module.ProjectFiles })));
 
-// Vues lourdes chargees a la demande: le bundle initial reste leger.
+// Heavy views loaded on demand: the initial bundle stays light.
 export const NotesView = React.lazy(() => import("../notes.jsx").then((module) => ({ default: module.NotesView })));
 export const AdminPanel = React.lazy(() => import("../admin/admin-panel.jsx"));
 export const AgentMapView = React.lazy(() => import("../agent-map.jsx"));

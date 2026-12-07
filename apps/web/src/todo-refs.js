@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Références de tâches (*7B40) dans les messages : deviennent des liens ?todo=7B40 quand la tâche existe.
+// Todo references (*7B40) in messages: become ?todo=7B40 links when the todo exists.
 export function todoRef(id) {
   return `*${String(id || "").split("-").pop().slice(-4).toUpperCase()}`;
 }
@@ -11,7 +11,7 @@ export function todoRefUrl(ref) {
   return `?todo=${String(ref).replace(/^\*/, "").toUpperCase()}`;
 }
 
-// Lien produit par remarkTodoRefs : renvoie la référence *XXXX, sinon null.
+// Link produced by remarkTodoRefs: returns the *XXXX reference, otherwise null.
 export function todoRefFromHref(href) {
   const match = /^\?todo=\*?([0-9A-Fa-f]{4})$/.exec(String(href || ""));
   return match ? `*${match[1].toUpperCase()}` : null;
@@ -41,7 +41,7 @@ function walk(node, known) {
   if (!node.children || SKIP.has(node.type)) return;
   const next = [];
   for (const child of node.children) {
-    // « *96E3* » est lu comme de l'italique : on y retrouve la référence.
+    // "*96E3*" is read as italics: recover the reference from it.
     const only = child.type === "emphasis" && child.children?.length === 1 && child.children[0].type === "text" ? child.children[0].value : null;
     if (only && /^[0-9A-Fa-f]{4}$/.test(only) && known.has(`*${only.toUpperCase()}`)) {
       next.push(link(`*${only.toUpperCase()}`));

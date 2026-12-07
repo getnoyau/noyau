@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Démo de l'Administration : une petite installation familiale (Alex, Sam, Lou suspendue, Orbit à valider).
+// Administration demo: a small family install (Alex, Sam, Lou suspended, Orbit to approve).
 import { localized } from "./demo-english.js";
 import { APP_VERSION as RUNNING_VERSION } from "../app-version.js";
 const DAY = 86_400_000;
@@ -93,7 +93,7 @@ const applySettings = (current, body) => {
   return next;
 };
 
-// Répond aux routes d'administration ; undefined = route inconnue, laissée au reste de la démo.
+// Answers administration routes; undefined = unknown route, left to the rest of the demo.
 export function adminDemo(state, method, url, body = {}, now = () => Date.now()) {
   const { pathname, searchParams } = new URL(url, "http://demo.local");
   const isAdminRoute = /^\/api\/(admin|engines|plugins|exposure|server-config|config\/modules|system\/storage|system\/agent-user|shares|shareable|health)(\/|$)/.test(pathname);
@@ -122,7 +122,7 @@ export function adminDemo(state, method, url, body = {}, now = () => Date.now())
   if (pathname === "/api/admin/sessions") return { sessions: admin.sessions };
   if (pathname.startsWith("/api/admin/sessions/") && method === "DELETE") { const id = decodeURIComponent(pathname.split("/").pop()); admin.sessions = admin.sessions.filter((item) => item.id !== id); log("session.revoke", null); return { ok: true }; }
   if (pathname === "/api/admin/settings") { if (method === "PUT") { admin.settings = applySettings(admin.settings, body); log("instance.auth-settings", null, admin.settings); } return admin.settings; }
-  // Page Partages : ce que les autres ouvrent à Alex, et ce qu'Alex ouvre aux autres.
+  // Shares page: what others open to Alex, and what Alex opens to others.
   if (pathname === "/api/shares" || pathname === "/api/shares/leave") {
     if (method === "DELETE") admin.shares = admin.shares.map((share) => (share.key === body.key && share.ownerId === "demo" ? { ...share, users: share.users.filter((item) => item.id !== body.userId) } : share)).filter((share) => share.users.length);
     if (pathname === "/api/shares/leave") admin.shares = admin.shares.map((share) => (share.key === body.key ? { ...share, users: share.users.filter((item) => item.id !== "demo") } : share));
@@ -212,9 +212,9 @@ export function adminDemo(state, method, url, body = {}, now = () => Date.now())
   return undefined;
 }
 
-// Administration > Mise à jour : une release annoncée, et une mise à jour simulée qui avance d'une étape toutes les 700 ms.
+// Administration > Update: an announced release, and a simulated update that advances one step every 700 ms.
 const UPDATE_STEP_IDS = ["checks", "fetch", "verify", "backup", "prepare", "deps", "build", "switch", "restart", "health"];
-// La démo annonce la version mineure suivante de celle qui tourne, pour rester cohérente avec « Cette installation ».
+// The demo announces the next minor version after the running one, to stay consistent with "This installation".
 const [DEMO_MAJOR, DEMO_MINOR] = String(RUNNING_VERSION).split(".").map(Number);
 const DEMO_NEXT = `${DEMO_MAJOR}.${DEMO_MINOR + 1}.0`;
 const DEMO_RELEASE = {

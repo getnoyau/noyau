@@ -71,7 +71,7 @@ test("LLM rewording can be turned off per profile without losing zones", async (
   await fs.rm(directory, { recursive: true, force: true });
 });
 
-test("the À valider zone can be disabled and its enabled status survives a reload", async () => {
+test("the To review zone can be disabled and its enabled status survives a reload", async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-board-review-"));
   const service = new BoardService({ file: path.join(directory, "todo-boards.json") });
 

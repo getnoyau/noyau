@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Adaptateurs du moteur hors ligne : comment une requête devient une opération, comment l'état local
-// l'intègre, comment elle est rejouée et ce qui devient conflit. Jamais de perte : en cas de doute,
-// la version locale est gardée (copie de note, conflit à régler) et le serveur n'est pas écrasé.
+// Offline engine adapters: how a request becomes an operation, how local state
+// absorbs it, how it is replayed and what becomes a conflict. Never lossy: when in doubt,
+// the local version is kept (note copy, conflict to resolve) and the server is not overwritten.
 import { equalValue, isLocalId, newLocalId, threeWay } from "./sync-engine.js";
 import { mergeSet, mergeText } from "./text-merge.js";
 
@@ -9,7 +9,7 @@ const json = (body) => (typeof body === "string" ? (() => { try { return JSON.pa
 const retryable = (status) => status === 401 || status === 408 || status === 425 || status === 429 || status >= 500;
 const dayOf = (value) => String(value || "").slice(0, 10);
 
-// ---------- Requêtes brutes (dossiers, colonnes, commentaires, abonnements) ----------
+// ---------- Raw requests (folders, columns, comments, subscriptions) ----------
 
 async function replayRaw(op, ctx) {
   const response = await ctx.request(op.path, { method: op.method, body: op.body });
@@ -18,7 +18,7 @@ async function replayRaw(op, ctx) {
   return { conflict: { kind: "rejected", status: response.status, message: response.body?.error || "" } };
 }
 
-// ---------- Tâches ----------
+// ---------- Tasks ----------
 
 const TODO_FIELDS = ["text", "status", "priority", "completed", "dueDate", "shared", "assignee", "projectId", "folderId", "comments"];
 const pickTodo = (todo, fields = TODO_FIELDS) => Object.fromEntries(fields.filter((field) => todo && field in todo).map((field) => [field, todo[field]]));
@@ -26,7 +26,7 @@ const doneFlags = (changes, at) => {
   const next = { ...changes };
   if (changes.status !== undefined) { next.completed = changes.status === "done"; next.completedAt = changes.status === "done" ? at : null; }
   else if (changes.completed !== undefined) { next.status = changes.completed ? "done" : "todo"; next.completedAt = changes.completed ? at : null; }
-  // The server drops the « looks done » proposal once the task is done.
+  // The server drops the "looks done" proposal once the task is done.
   if (next.completed) next.proposal = null;
   return next;
 };
@@ -62,7 +62,7 @@ export function applyTodoOps(view, ops = []) {
   return { ...base, todos };
 }
 
-// Requête de l'interface → opération typée (sinon brute, rejouée telle quelle).
+// UI request -> typed operation (otherwise raw, replayed as is).
 export function todoOperation(path, method, body, { view, serverView } = {}) {
   const data = json(body);
   const find = (list, id) => (list?.todos || []).find((todo) => todo.id === id);
@@ -75,7 +75,7 @@ export function todoOperation(path, method, body, { view, serverView } = {}) {
     if (method === "PATCH") {
       const changes = pickTodo(data);
       if (data.claim !== undefined || data.takenBy !== undefined) return null;
-      // Base = valeur serveur connue avant la première modification locale (pas la vue déjà modifiée).
+      // Base = server value known before the first local change (not the already modified view).
       const server = find(serverView, id);
       return { collection: "todos", type: "update", target: id, data: changes, base: server ? pickTodo(server, Object.keys(changes)) : {}, title: current?.text || server?.text || "" };
     }
@@ -153,7 +153,7 @@ export const todosAdapter = {
     else response = await ctx.request("/api/todos", { method: "POST", body: JSON.stringify({ text: op.title || op.data?.text || "", ...(op.base || {}), ...(op.data || {}) }) });
     if (!response.ok && response.status !== 404) throw new Error(response.body?.error || `HTTP ${response.status}`);
   },
-  // Les deux : la tâche du serveur reste telle quelle, ma version devient une tâche à côté.
+  // Both: the server task stays as is, my version becomes a separate task.
   async keepBoth(conflict, _choice, ctx) {
     const op = conflict.local;
     if (conflict.kind !== "edit") return;
@@ -168,7 +168,7 @@ export const todosAdapter = {
   },
 };
 
-// Choix proposés à l'écran pour un conflit : jamais de choix qui efface sans qu'on l'ait demandé.
+// Choices shown for a conflict: never a choice that deletes without being asked.
 export function conflictChoices(conflict) {
   const kind = conflict?.kind;
   if (kind === "rejected") return ["mine", "theirs"];
@@ -191,7 +191,7 @@ function noteChanges(data) {
   return changes;
 }
 
-// Toutes les notes connues de l'appareil, modifications locales comprises.
+// All notes known to the device, local changes included.
 export function localNotes(engine, ops = engine.pending("notes")) {
   const notes = new Map();
   for (const name of engine.snapshotNames("note:")) { const note = engine.snapshot(name); if (note?.id) notes.set(note.id, note); }
@@ -242,7 +242,7 @@ export function localNoteList(engine, query = "") {
   };
 }
 
-// Superpose les modifications locales en attente sur une réponse serveur (liste ou note).
+// Overlays pending local changes on a server response (list or note).
 export function overlayNoteList(engine, body, query = "") {
   if (!engine.hasPending("notes") || !Array.isArray(body?.notes)) return body;
   const local = localNoteList(engine, query);
@@ -276,7 +276,7 @@ export function storeNote(engine, note) {
   engine.setSnapshot(`note:${note.id}`, { ...note, partial: false });
 }
 
-// Lot complet des notes lisibles (corps compris), pour les lire hors ligne.
+// Full batch of readable notes (bodies included), to read them offline.
 export function storeNoteBundle(engine, bundle, at = Date.now()) {
   if (!Array.isArray(bundle?.notes)) return;
   for (const note of bundle.notes) storeNote(engine, note);
@@ -285,7 +285,7 @@ export function storeNoteBundle(engine, bundle, at = Date.now()) {
   engine.setSnapshot("notes:meta", { ...meta, notebooks: bundle.notebooks || meta.notebooks || [], profileId: bundle.profileId || meta.profileId, bundleAt: at, since: bundle.until || meta.since || 0 });
 }
 
-// Une liste serveur rafraîchit les métadonnées ; une note dont le corps manque est marquée partielle.
+// A server list refreshes metadata; a note missing its body is marked partial.
 export function storeNoteList(engine, body) {
   if (!Array.isArray(body?.notes)) return;
   const meta = engine.snapshot("notes:meta") || {};
@@ -294,14 +294,14 @@ export function storeNoteList(engine, body) {
     const known = engine.snapshot(`note:${note.id}`);
     const { snippet, matchFile, ...fields } = note;
     if (!known) engine.setSnapshot(`note:${note.id}`, { ...note, partial: true });
-    // Plus récente sur le serveur : le corps gardé est périmé, la note sera relue en entier.
+    // Newer on the server: the stored body is stale, the note will be fetched in full.
     else if ((note.updatedAt || 0) > (known.updatedAt || 0)) engine.setSnapshot(`note:${note.id}`, { ...known, ...fields, body: known.body, partial: true });
     else if (!equalValue({ pinned: known.pinned, trashedAt: known.trashedAt, remindAt: known.remindAt }, { pinned: note.pinned, trashedAt: note.trashedAt, remindAt: note.remindAt })) engine.setSnapshot(`note:${note.id}`, { ...known, pinned: note.pinned, trashedAt: note.trashedAt, remindAt: note.remindAt });
   }
 }
 
-// Fusion d'une modification de note avec la version actuelle : champ par champ, texte du corps par passages
-// (mergeText), étiquettes par ensemble. body.mine / body.server : corps fusionné, passages disputés pris de chaque côté.
+// Merges a note change with the current version: field by field, body text by passage
+// (mergeText), tags as a set. body.mine / body.server: merged body, disputed passages taken from each side.
 export function mergeNote(op, current, prefer = "server") {
   const base = { ...(op.base || {}) }; delete base.updatedAt;
   const { apply, clash } = threeWay(base, current, op.data || {});
@@ -323,7 +323,7 @@ export function notesAdapter({ copyTitle = (title) => `${title || "Sans titre"} 
     const note = { ...(current || {}), ...(op.data || {}) };
     const body = { title: copyTitle(note.title || op.title), body: note.body || "", tags: note.tags || [], folder: note.folder || "", ...(current?.notebookId ? { notebookId: current.notebookId } : {}) };
     let response = await ctx.request("/api/notes", { method: "POST", body: JSON.stringify(body) });
-    // Carnet devenu inaccessible : la copie va dans le carnet personnel plutôt que d'être perdue.
+    // Notebook no longer accessible: the copy goes to the personal notebook rather than being lost.
     if (!response.ok && !retryable(response.status) && body.notebookId) { delete body.notebookId; response = await ctx.request("/api/notes", { method: "POST", body: JSON.stringify(body) }); }
     if (!response.ok) return retryable(response.status) ? null : false;
     storeNote(ctx, response.body?.note);
@@ -355,7 +355,7 @@ export function notesAdapter({ copyTitle = (title) => `${title || "Sans titre"} 
       }
       const send = (data, baseUpdatedAt) => ctx.request(`/api/notes/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ ...data, ...(baseUpdatedAt !== undefined ? { baseUpdatedAt } : {}) }) });
       let response = await send(op.data || {}, op.base?.updatedAt);
-      // syncedFrom : l'éditeur encore ouvert sur l'ancienne version n'est pas pris pour un conflit avec soi-même.
+      // syncedFrom: an editor still open on the old version is not mistaken for a conflict with oneself.
       if (response.ok) { storeNote(store, response.body?.note && { ...response.body.note, syncedFrom: op.base?.updatedAt }); return "done"; }
       if (retryable(response.status)) return "retry";
       if (response.status === 409 && response.body?.current) {
@@ -367,8 +367,8 @@ export function notesAdapter({ copyTitle = (title) => `${title || "Sans titre"} 
           if (response.ok) { storeNote(store, response.body?.note && { ...response.body.note, syncedFrom: op.base?.updatedAt }); return "done"; }
           return response.status === 409 || retryable(response.status) ? "retry" : { conflict: { kind: "rejected", status: response.status, message: response.body?.error || "" } };
         }
-        // Vrai conflit : l'originale reçoit mes passages non disputés (la version du serveur gagne sur le passage
-        // disputé), une copie garde ma version complète du passage. Rien n'est écrasé ni perdu.
+        // Real conflict: the original gets my undisputed passages (the server version wins on the disputed
+        // passage), a copy keeps my full version of the passage. Nothing is overwritten or lost.
         const mineBody = body.conflicts.length ? body.mine : undefined;
         if (Object.keys(apply).length) {
           response = await send(apply, current.updatedAt);
@@ -389,14 +389,14 @@ export function notesAdapter({ copyTitle = (title) => `${title || "Sans titre"} 
       }
       return { conflict: { kind: "rejected", status: response.status, message: response.body?.error || "" } };
     },
-    // « Garder ma version » : la version locale remplace l'originale, la copie part à la corbeille.
+    // "Keep my version": the local version replaces the original, the copy goes to the trash.
     async resolve(conflict, _choice, ctx) {
       const op = conflict.local;
       const id = ctx.realId(op.target);
       if (conflict.kind === "note-copy") {
         const current = await ctx.request(`/api/notes/${encodeURIComponent(id)}`, { method: "GET" });
         if (!current.ok) throw new Error(current.body?.error || `HTTP ${current.status}`);
-        // Ma version sur les passages disputés, en gardant ce que le serveur a changé ailleurs depuis.
+        // My version on disputed passages, keeping what the server changed elsewhere since.
         const merged = mergeNote(op, current.body.note, "mine");
         const changes = { ...merged.apply, ...Object.fromEntries(Object.entries(merged.clash).map(([field, value]) => [field, value.mine])), ...(merged.body.conflicts.length ? { body: merged.body.mine } : {}) };
         const response = await ctx.request(`/api/notes/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ ...changes, baseUpdatedAt: current.body.note.updatedAt }) });
@@ -410,18 +410,18 @@ export function notesAdapter({ copyTitle = (title) => `${title || "Sans titre"} 
         if (!copy) throw new Error("rejected");
       }
     },
-    // « Garder l'autre » : la copie locale va à la corbeille (récupérable 30 jours), rien n'est purgé.
+    // "Keep the other": the local copy goes to the trash (recoverable for 30 days), nothing is purged.
     async discard(conflict, _choice, ctx) {
       if (conflict.copyId) await ctx.request(`/api/notes/${encodeURIComponent(conflict.copyId)}`, { method: "DELETE" });
     },
-    // Les deux : la copie créée pendant la synchro reste, l'original garde la version du serveur.
+    // Both: the copy created during sync stays, the original keeps the server version.
     async keepBoth() {},
   };
 }
 
 // ---------- Plugins ----------
-// Actions déclarées hors ligne : mises en file et rejouées dans l'ordre.
-// Collections : enregistrements locaux poussés vers /api/plugins/<id>/offline/<collection>.
+// Actions declared offline: queued and replayed in order.
+// Collections: local records pushed to /api/plugins/<id>/offline/<collection>.
 
 export const pluginCollectionName = (pluginId, collection) => `plugin:${pluginId}:${collection}`;
 

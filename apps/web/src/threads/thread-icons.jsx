@@ -2,7 +2,7 @@
 import React from "react";
 import { AppIcon } from "../app-icon.jsx";
 
-// Pictos propres à l'organisation des fils (trait 2 px, même grille 24 que AppIcon).
+// Icons specific to thread organization (2 px stroke, same 24 grid as AppIcon).
 const PATHS = {
   pin: <path d="M9 4h6l-1 5 3 3v2H7v-2l3-3zM12 14v6" />,
   unpin: <><path d="M9 4h6l-1 5 3 3v2H7v-2l3-3zM12 14v6" /><path d="M4 4l16 16" /></>,

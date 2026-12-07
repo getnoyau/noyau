@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Panneau Git d'un fil: diff par tour / non commité / branche / commit, visionneuse, PR, commit+push+PR.
+// Thread Git panel: diff per turn / uncommitted / branch / commit, viewer, PR, commit+push+PR.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./git-panel.css";
 import { tr } from "./i18n.js";
@@ -133,7 +133,7 @@ function Toggle({ checked, onChange, children }) {
   return <label className="git-menu-row"><span>{children}</span><input type="checkbox" role="switch" checked={checked} onChange={(event) => onChange(event.target.checked)}/></label>;
 }
 
-// Outils de branche: aperçu en direct, annuler / rétablir, retour arrière, fusion locale (routes /changes existantes).
+// Branch tools: live preview, undo / redo, rollback, local merge (existing /changes routes).
 function BranchTools({ api, sessionId, state, onDone, onSend }) {
   const url = `/api/sessions/${encodeURIComponent(sessionId)}`;
   const [info, setInfo] = useState(null);
@@ -231,14 +231,14 @@ export function GitPanel({ session, api, onClose, onSend, onInsert, initialPath 
     if (source !== "commit" || commits) return;
     api(`${base}/commits`).then((value) => { setCommits(value.commits || []); if (!ref && value.commits?.[0]) setRef(value.commits[0].hash); }).catch((failure) => setError(failure.message));
   }, [api, base, source, commits, ref]);
-  // Premier affichage: si le tour courant n'a aucun fichier modifié, montrer le non commité puis la branche.
+  // First display: if the current turn has no changed file, show uncommitted then the branch.
   const fellBack = useRef(false);
   useEffect(() => {
     if (fellBack.current || !diff || diff.source !== "turn" || diff.files?.length || !state) return;
     fellBack.current = true;
     if (state.dirty) setSource("uncommitted"); else if (!state.onBase) setSource("base");
   }, [diff, state]);
-  // Rafraîchissement discret pendant que l'agent travaille.
+  // Quiet refresh while the agent is working.
   useEffect(() => {
     const timer = setInterval(() => { if (document.visibilityState === "visible" && tab === "changes" && !comments.length) { void loadState(); void loadDiff(); } }, 20_000);
     return () => clearInterval(timer);
@@ -261,11 +261,11 @@ export function GitPanel({ session, api, onClose, onSend, onInsert, initialPath 
     setCollapsed((current) => ({ ...current, [path]: false }));
     requestAnimationFrame(() => scroller.current?.querySelector(`[data-path="${CSS.escape(path)}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" }));
   };
-  // Ouverture demandée par le fil (noyau:open-diff), aussi quand le panneau est déjà ouvert.
+  // Open requested by the thread (noyau:open-diff), also when the panel is already open.
   const wanted = useMemo(() => repoRelative(initialPath, state?.top), [initialPath, state?.top]);
   const served = useRef(null);
   useEffect(() => { setTab(initialTab); }, [initialTab, initialPath, request]);
-  // "Commiter et pousser d'abord" from the Work-on-it dialog: open the ship dialog once the repo state is known.
+  // "Commit and push first" from the Work-on-it dialog: open the ship dialog once the repo state is known.
   const shipServed = useRef(null);
   useEffect(() => {
     if (!initialShip || !state?.repo || shipServed.current === request) return;
@@ -283,7 +283,7 @@ export function GitPanel({ session, api, onClose, onSend, onInsert, initialPath 
     else if (initialTab === "changes") setTab("files");
   }, [initialPath, wanted, state, diff, loading, initialTab, request]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Recherche Ctrl+F dans le diff: les fichiers concernés s'ouvrent, Entrée passe au résultat suivant.
+  // Ctrl+F search in the diff: matching files open, Enter goes to the next result.
   const goHit = (step) => {
     const marks = [...(scroller.current?.querySelectorAll(".hit") || [])];
     if (!marks.length) return;

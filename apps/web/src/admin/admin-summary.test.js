@@ -3,12 +3,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { accountSummary, agentSummary, backupCommand, diskSummary, formatUptime, quotaSummary } from "./admin-summary.js";
 
-test("quotas : le plus bas par moteur, moteurs sans relevé ignorés", () => {
+test("quotas: lowest per engine, engines without a reading ignored", () => {
   const rows = quotaSummary({ codex: { windows: [{ remainingPercent: 72 }, { remainingPercent: 58 }] }, claude: { fiveHour: { remainingPercent: 64 }, sevenDay: { remainingPercent: 81 } } });
   assert.deepEqual(rows.map((row) => [row.key, row.remaining]), [["claude", 64], ["codex", 58]]);
 });
 
-test("comptes, agents, disque, durée", () => {
+test("accounts, agents, disk, duration", () => {
   assert.deepEqual(accountSummary([{ role: "admin" }, { role: "user", pending: true }, { role: "user", disabled: true }]), { total: 3, active: 1, admins: 1, pending: 1, disabled: 1 });
   assert.deepEqual(agentSummary([{ assistant: "claude", agentStatus: { state: "working" } }, { assistant: "shell" }, { assistant: "codex" }]), { total: 2, working: 1 });
   assert.equal(diskSummary({ usedKb: 80, totalKb: 100, availableKb: 20 }).level, "warn");

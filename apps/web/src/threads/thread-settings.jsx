@@ -7,7 +7,7 @@ import { MenuSelect } from "../shell/menu-select.jsx";
 import { SettingSwitch } from "../shell/setting-switch.jsx";
 import { setThreadSettings, useThreadSettings, showThreadToast } from "./thread-actions.js";
 
-// Articles de la section « Fils » des réglages (rendus dans SettingsSection) : règlement automatique, préréglages de pause, section « Au travail ».
+// Items of the "Threads" settings section (rendered in SettingsSection): auto-resolve, pause presets, "Working" section.
 export function ThreadSettingsPanel({ api }) {
   const settings = useThreadSettings();
   const [draft, setDraft] = useState("");

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Administration > Mise à jour, bandeau de la vue d'ensemble et pastille de l'entrée Administration. */
+/* Administration > Update, overview banner and badge on the Administration entry. */
 .nyupd-pad { padding: var(--ny-space-4) var(--ny-settings-pad, var(--ny-space-5)); }
 .nyupd-pad + .nyupd-pad { padding-top: 0; }
 .nyupd-muted { margin: 0; color: var(--ny-text-muted); font-size: var(--ny-text-sm); line-height: 1.5; }
@@ -53,7 +53,7 @@ p.nyupd-muted.nyupd-pad { padding-bottom: 0; }
 .nyupd-row strong { display: block; font-size: var(--ny-text-sm); font-weight: var(--ny-weight-strong); }
 .nyupd-row small { color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
 
-/* Bandeau : la page Réglages habille tous les boutons, la classe répétée passe devant. */
+/* Banner: the Settings page styles every button, the repeated class wins. */
 .settings-page .nyupd-banner.nyupd-banner.nyupd-banner.nyupd-banner.nyupd-banner.nyupd-banner { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ny-space-1) var(--ny-space-3); width: 100%; min-height: 44px; height: auto; margin: 0; padding: var(--ny-space-2) var(--ny-space-4); border: 1px solid color-mix(in srgb, var(--ny-accent) 35%, var(--ny-border)); border-radius: var(--ny-radius-lg, 12px); background: var(--ny-accent-soft); color: var(--ny-text); font: inherit; font-size: var(--ny-text-sm); font-weight: var(--ny-weight-strong); text-align: left; cursor: pointer; }
 .settings-page .nyupd-banner.nyupd-banner.nyupd-banner.nyupd-banner.nyupd-banner.nyupd-banner:hover { border-color: var(--ny-accent); }
 .nyupd-banner small { color: var(--ny-text-muted); font-weight: var(--ny-weight-regular, 400); font-size: var(--ny-text-xs); }
@@ -65,6 +65,6 @@ p.nyupd-muted.nyupd-pad { padding-bottom: 0; }
   .nyupd-pad { padding: var(--ny-space-4); }
   .nyupd-release-head a { margin-left: 0; }
   .settings-page .nyadm.nyadm.nyadm.nyadm.nyadm .nyupd :is(.nyadm-primary, .nyadm-ghost) { min-height: 44px; }
-  /* Cible tactile de 40 px sans changer le dessin : bordure transparente hors du fond. */
+  /* 40 px touch target without changing the drawing: transparent border outside the background. */
   .settings-page .nyupd-switch.ny-switch.ny-switch { width: 54px; height: 40px; margin: -10px; border: 10px solid transparent; background-clip: padding-box; }
 }

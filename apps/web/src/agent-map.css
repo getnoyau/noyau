@@ -303,11 +303,11 @@
   .amap-panel-tab span { transform: rotate(90deg); }
   .amap-panel .amap-close { transform: rotate(90deg); }
   .amap-panel.amap-list { height: 62%; }
-  /* Téléphone : zone tactile de 44 px, cadre visible de 30 px dessiné par ::before, collé au bord droit comme avant. */
+  /* Phone: 44 px touch area, visible 30 px frame drawn by ::before, stuck to the right edge as before. */
   .amap .amap-close { position: relative; top: auto; right: auto; width: 44px; height: 44px; margin: 0 -7px 0 0; display: grid; place-items: center; border: 0; background: none; }
   .amap .amap-close::before { content: ""; position: absolute; inset: 7px; border: 1px solid var(--am-line); border-radius: inherit; }
   .amap .amap-panel-actions .amap-close, .amap .amap-list-title .amap-close { margin: 0 -7px 0 auto; }
-  /* Feuille ouverte : les contrôles de zoom passent en ligne juste au-dessus d'elle, au lieu d'être recouverts. */
+  /* Sheet open: the zoom controls move inline just above it instead of being covered. */
   .amap.has-panel:not(.room-mode) .amap-zoom { flex-direction: row; bottom: calc(80% + 8px); }
   .amap.has-panel:not(.room-mode):has(.amap-panel.amap-list) .amap-zoom { bottom: calc(62% + 8px); }
   .amap-zoom button { width: 40px; height: 40px; }
@@ -368,7 +368,7 @@
   .amap-explore { margin-left: 0; }
 }
 
-/* Flux live des échanges entre agents */
+/* Live feed of exchanges between agents */
 .amap-live-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--am-timer); }
 .amap-mode .on .amap-live-dot, .amap-exchanges .amap-list-title .amap-live-dot { animation: amap-blink 1.6s infinite; }
 .amap-exchange-scope { display: flex; width: 100%; }
@@ -402,7 +402,7 @@
 .amap-exchange-agent-filter { justify-self: start; display: inline-flex; align-items: center; gap: 7px; padding: 3px 10px; border: 1px solid var(--am-timer)88; border-radius: 999px; background: color-mix(in srgb, var(--am-timer) 12%, transparent); color: var(--am-timer); font-size: 11.5px; cursor: pointer; }
 .amap-stage[hidden] { display: none; }
 
-/* Salle des échanges */
+/* Exchange room */
 .amap-room { position: absolute; inset: 0; overflow: hidden; }
 .room-mode .amap-room { right: 340px; }
 .amap-room-floor { position: absolute; inset: 0; background: radial-gradient(ellipse 62% 56% at 50% 53%, var(--am-timer)12, transparent 72%), linear-gradient(#ffffff05 1px, transparent 1px), linear-gradient(90deg, #ffffff05 1px, transparent 1px); background-size: auto, 44px 44px, 44px 44px; }

@@ -18,13 +18,13 @@ const offlineQueueKey = () => `${isNative ? `${nativeServer()}:` : ""}noyau-offl
 export let nativeOffline = false;
 export function setNativeOffline(isOffline) { nativeOffline = isOffline; }
 
-// Ancienne file localStorage (avant le moteur hors ligne) : reprise une fois par le moteur, puis vidée.
+// Old localStorage queue (before the offline engine): taken over once by the engine, then emptied.
 const legacyOfflineQueue = {
   read() { try { const saved = JSON.parse(localStorage.getItem(offlineQueueKey()) || "[]"); return Array.isArray(saved) ? saved.filter((item) => item && canQueueOffline(item.path, item.method || "POST") && (!item.profileId || item.profileId === activeProfileId())) : []; } catch { return []; } },
   clear() { try { localStorage.removeItem(offlineQueueKey()); } catch { /* stockage optionnel */ } },
 };
 
-// Réponse brute pour le moteur hors ligne : { ok, status, body } ; une exception = serveur injoignable.
+// Raw response for the offline engine: { ok, status, body }; an exception = server unreachable.
 async function offlineTransport(path, { method = "GET", body } = {}) {
   const profileId = activeProfileId();
   const token = sessionToken(localStorage, isNative);
@@ -33,7 +33,7 @@ async function offlineTransport(path, { method = "GET", body } = {}) {
   return { ok: response.ok, status: response.status, body: data };
 }
 
-// Notes, tâches, calendrier et plugins déclarés : lus et modifiés sur l'appareil quand Noyau ne répond pas (docs/offline.md).
+// Notes, tasks, calendar and declared plugins: read and edited on the device when Noyau does not answer (docs/offline.md).
 export const offline = createOfflineClient({
   transport: offlineTransport,
   scope: () => `${isNative ? `${nativeServer() || "unpaired"}:` : ""}${activeProfileId() || "primary"}`,
@@ -47,7 +47,7 @@ if (typeof window !== "undefined") {
   // The demo has no server to sync with: a slow mocked reply must not show "Offline".
   const demoStatus = () => { const status = offline.status(); return status.state === "offline" ? { ...status, online: true, state: "synced" } : status; };
   setSyncClient(demoRequested() ? { ...offline, status: demoStatus } : offline);
-  // Tâches rejouées (calendrier compris) : les écrans ouverts relisent la vérité du serveur.
+  // Replayed tasks (calendar included): open screens re-read the server's truth.
   window.addEventListener("noyau:offline-synced", (event) => { const touched = event.detail?.collections || []; if (touched.includes("todos")) window.dispatchEvent(new Event("noyau:todos-refresh")); });
 }
 
@@ -78,7 +78,7 @@ export async function apiOnline(path, options = {}) {
     });
     let response;
     try { response = await send(); } catch (error) {
-      // Lecture coupée par un redémarrage ou un réseau mobile instable : une seconde tentative avant d'afficher une erreur.
+      // Read cut by a restart or a flaky mobile network: one more attempt before showing an error.
       if (method !== "GET" || !isNetworkFailure(error)) throw error;
       await wait(900);
       response = await send();
@@ -87,7 +87,7 @@ export async function apiOnline(path, options = {}) {
     const body = await response.json().catch(() => ({}));
     if (!response.ok) {
       if (isNative && response.status === 401 && !path.startsWith("/api/auth") && path !== "/api/logout") window.dispatchEvent(new Event("noyau:biometric-reauth"));
-      // 404 sans message : le serveur ne connaît pas cette route (client plus récent que lui).
+      // 404 without a message: the server does not know this route (client newer than it).
       const error = new Error(body.error ? (body.messageKey ? tr(body.messageKey, body.params || {}) : tr(body.error)) : response.status === 404 ? tr("app.featureDoesNotExistServer") : tr("common.error2", response.status));
       error.status = response.status;
       error.body = body;

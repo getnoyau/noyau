@@ -23,7 +23,7 @@
 
 .update-all-engines { display: grid; gap: 4px; justify-items: start; margin: 6px 0 10px; }
 
-/* Téléphone : choix du moteur en 2 colonnes, sans carte seule sur la dernière ligne ; « Plus de moteurs » avec un chevron du design plutôt que le triangle du navigateur. */
+/* Phone: engine picker in 2 columns, no lone card on the last row; "More engines" uses a design chevron rather than the browser triangle. */
 @media (max-width: 759px) {
   .more-engines > summary { min-height: 44px; }
 }

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Kanban des tâches de 760 px au bureau large : colonnes d'au moins 290 px, défilement horizontal aimanté au lieu de colonnes écrasées. */
+/* Task kanban from 760 px on wide desktop: columns of at least 290 px, snapping horizontal scroll instead of squashed columns. */
 @media (min-width: 760px) {
   .todo-board {
     display: flex; align-items: stretch; gap: 14px; overflow-x: auto; overscroll-behavior-x: contain;
@@ -8,10 +8,10 @@
   }
   .todo-board { container: todo-board / inline-size; }
   .todo-column-title h3 { overflow-wrap: normal; word-break: normal; }
-  /* Poignée dessinée à la hauteur de la case (20 px), zone sensible élargie autour. */
+  /* Handle drawn at the checkbox height (20 px), wider hit area around it. */
 }
 
-/* Barre latérale repliable (tablette, petite fenêtre) : « Menu » de l'en-tête la rouvre par-dessus la page. */
+/* Collapsible sidebar (tablet, small window): the header "Menu" reopens it over the page. */
 .ny-sidebar .ny-sidebar-fold { display: none; }
 .ny-sidebar-reopen { display: none; }
 @media (min-width: 760px) {

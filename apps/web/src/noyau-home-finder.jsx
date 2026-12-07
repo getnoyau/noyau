@@ -6,8 +6,8 @@ import { STORE_MANAGE_URL, getStoreProducts, isNativeBillingPlatform, restoreInS
 import { NATIVE_PROFILE } from "./native-profile.js";
 import { exportFilename, saveJsonExport } from "./account-export-file.js";
 
-// « Trouver mon instance » : connexion au compte Noyau Connect par code e-mail, puis choix d'une machine appairée.
-// Drapeau de build VITE_NOYAU_HOME=1 (désactivé par défaut) ; relais : VITE_NOYAU_HOME_RELAY.
+// "Find my instance": sign in to the Noyau Connect account with an email code, then pick a paired machine.
+// Build flag VITE_NOYAU_HOME=1 (off by default); relay: VITE_NOYAU_HOME_RELAY.
 export const NOYAU_HOME_APP = NATIVE_PROFILE.noyauHome;
 export const NOYAU_HOME_RELAY = String(import.meta.env?.VITE_NOYAU_HOME_RELAY || "https://relay.getnoyau.com").replace(/\/+$/, "");
 const TOKEN_KEY = "noyau:home-token";
@@ -37,7 +37,7 @@ export function noyauHomeClient({ relay = NOYAU_HOME_RELAY, storage = globalThis
   };
 }
 
-// store : app des stores (App Store, Play) : abonnement uniquement par achat intégré, jamais de lien vers le paiement par carte.
+// store: store app (App Store, Play): subscription only through in-app purchase, never a link to card payment.
 const LEGAL = { terms: "https://getnoyau.com/terms", privacy: "https://getnoyau.com/privacy" };
 
 function StoreSubscribe({ client, account, openLink, onDone, setError, billing }) {
@@ -69,7 +69,7 @@ function StoreSubscribe({ client, account, openLink, onDone, setError, billing }
     </div>
   </div>;
 }
-// Suppression du compte relais dans l'app (Apple 5.1.1(v)) : un abonnement des stores se résilie dans le store, pas par le relais.
+// Relay account deletion in the app (Apple 5.1.1(v)): a store subscription is cancelled in the store, not through the relay.
 function DeleteHomeAccount({ client, account, openLink, onDeleted, onCancel }) {
   const [busy, setBusy] = useState(false); const [error, setError] = useState("");
   const source = account.subscription?.active ? account.subscription.source : "";
@@ -151,7 +151,7 @@ export function NoyauHomeFinder({ onPick, onClose, openLink, store = false, clie
   </section>;
 }
 
-// Réglages › Noyau Connect (store app): subscription state at a glance; subscribing and managing open the finder screen.
+// Settings > Noyau Connect (store app): subscription state at a glance; subscribing and managing open the finder screen.
 export function NoyauHomeSettings({ client: given = null, open, openLink }) {
   const [client] = useState(() => given || noyauHomeClient());
   const [account, setAccount] = useState(null); const [failed, setFailed] = useState(false);

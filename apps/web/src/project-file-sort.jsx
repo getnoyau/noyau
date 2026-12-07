@@ -6,7 +6,7 @@ import { noyauConfirm, noyauAlert } from "./dialog-host.jsx";
 
 function bytes(value) {
   if (!value) return LANGUAGE === "fr" ? "0 o" : "0 B";
-  // « Go » est aussi le bouton go/no-go : l'unité ne passe pas par la table.
+  // "Go" is also the go/no-go button: the unit does not go through the table.
   const units = LANGUAGE === "fr" ? ["o", "Ko", "Mo", "Go"] : ["B", "KB", "MB", "GB"];
   const index = Math.min(Math.floor(Math.log(value) / Math.log(1024)), units.length - 1);
   const digits = index ? 1 : 0;
@@ -15,7 +15,7 @@ function bytes(value) {
 
 const daysLeft = (value) => Math.max(0, Math.ceil((Date.parse(value) - Date.now()) / 86_400_000));
 
-// Bouton « Trier » + état du tri, bilan refermable et corbeille restaurable des fichiers partagés.
+// "Sort" button + sort state, dismissible summary and restorable trash of shared files.
 // memo (optional): keeps the last state per project, shown at once on the next visit.
 export function useFileSort(project, api, memo = null) {
   const [sort, setSort] = useState(() => memo?.get(`${project.id}:sort`) || null);
@@ -26,7 +26,7 @@ export function useFileSort(project, api, memo = null) {
       memo?.set(`${project.id}:sort`, next);
       setSort(next);
     } catch {
-      // Ignorer: la section fichiers reste utilisable sans le tri.
+      // Ignore: the files section stays usable without sorting.
     }
   }, [project.id, api]);
   useEffect(() => { load(); }, [load]);
@@ -45,7 +45,7 @@ export function FileSortPanel({ project, api, sort, onChanged, showTrash = true 
 
   function dismiss() {
     setDismissed(sort.finishedAt);
-    try { localStorage.setItem(dismissKey, sort.finishedAt); } catch { /* stockage indisponible: fermeture pour la session seulement */ }
+    try { localStorage.setItem(dismissKey, sort.finishedAt); } catch { /* storage unavailable: dismissed for this session only */ }
   }
 
   async function restore(item) {

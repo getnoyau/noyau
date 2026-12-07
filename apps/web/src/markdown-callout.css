@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Encadrés GFM et listes de tâches du fil. */
+/* GFM callouts and task lists in the thread. */
 .ny-callout { --callout: var(--ny-state-working); margin: .8em 0; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--callout) 35%, transparent); border-left: 3px solid var(--callout); border-radius: var(--ny-radius-md, 8px); background: color-mix(in srgb, var(--callout) 8%, transparent); }
 .ny-callout.tip { --callout: var(--ny-accent, var(--green)); }
 .ny-callout.important { --callout: #a78bfa; }

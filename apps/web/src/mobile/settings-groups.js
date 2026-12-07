@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Groupes de la liste des Réglages sur téléphone, dans l'ordre d'apparition des sections ; sans groupe → groupe sans titre.
+// Phone Settings list groups, in section order; no group -> untitled group.
 export function groupSections(sections = []) {
   const groups = [];
   const byName = new Map();

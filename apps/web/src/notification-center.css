@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Centre de notifications, toasts et rappels (préfixe .nyc). */
+/* Notification center, toasts and reminders (.nyc prefix). */
 .nyc-anchor { position: relative; display: inline-flex; }
 .nyc-bell { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 34px; }
 .nyc-bell b { position: absolute; top: 2px; right: 2px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--ny-radius-pill); background: var(--ny-accent); color: var(--ny-accent-contrast); font-size: 10px; font-weight: var(--ny-weight-strong); line-height: 16px; text-align: center; box-shadow: 0 0 0 2px var(--ny-canvas); pointer-events: none; }
@@ -35,7 +35,7 @@
 
 .nyc-btn { flex: none; height: 30px; padding: 0 var(--ny-space-3); border: 1px solid var(--ny-input-border); border-radius: var(--ny-radius-md); background: var(--ny-surface); color: var(--ny-text); font-weight: var(--ny-weight-medium); cursor: pointer; }
 .nyc-btn:hover { background: var(--ny-surface-hover); }
-/* .nyc-panel button { color: inherit } est plus spécifique : sans le préfixe, le texte du bouton prenait la couleur du panneau. */
+/* .nyc-panel button { color: inherit } is more specific: without the prefix, the button text took the panel color. */
 .nyc-panel .nyc-btn-primary, .nyc-btn-primary { border-color: var(--ny-accent); background: var(--ny-accent); color: var(--ny-accent-contrast); }
 .nyc-btn-primary:hover { background: var(--ny-accent); filter: brightness(1.08); }
 .nyc-btn:disabled { opacity: .6; cursor: default; }
@@ -65,7 +65,7 @@
 .nyc-foot { flex: none; display: flex; justify-content: center; padding: var(--ny-space-1); border-top: 1px solid var(--ny-border-subtle); }
 .nyc-clear { color: var(--ny-text-muted); }
 
-/* Écran tactile : pas de survol, les actions restent visibles et l'heure se range. */
+/* Touch screen: no hover, actions stay visible and the time moves aside. */
 @media (hover: none) {
   .nyc-item .nyc-item-actions { position: static; padding-left: 0; background: none; opacity: 1; }
   .nyc-item time, .nyc-item:hover time, .nyc-item:focus-within time { visibility: visible; }

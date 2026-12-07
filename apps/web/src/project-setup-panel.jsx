@@ -4,7 +4,7 @@ import "./project-setup-panel.css";
 import { tr, trCount, LOCALE } from "./i18n.js";
 import { runProjectScript } from "./project-script-runner.js";
 
-// Réglages hérités de noyau.json : chaque ligne montre la valeur effective, d'où elle vient, et un réglage local.
+// Settings inherited from noyau.json: each row shows the effective value, where it comes from, and a local setting.
 const SOURCE_LABEL = { project: "project", server: "server", file: "noyau.json", default: "default" };
 const STATE_LABEL = { starting: "starting", running: "in progress", ready: "ready", succeeded: "succeeded", failed: "api.failedPastParticiple", stopped: "stopped" };
 const SCRIPT_ICON = { play: "▶", test: "✓", lint: "≡", configure: "⚙", build: "⬢", debug: "🐞" };
@@ -111,7 +111,7 @@ export function ProjectSetupPanel({ projectId, api, canEdit = true }) {
 
   useEffect(() => { load(); }, [load]);
 
-  // Les lancements en cours se rafraîchissent tant qu'il y en a.
+  // Running launches refresh as long as there are any.
   useEffect(() => {
     if (!view?.runs?.some((run) => ["starting", "running", "ready"].includes(run.state))) return undefined;
     const timer = setInterval(async () => {

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# Preuve d'installation : la commande unique dans des conteneurs vierges, chronométrée.
+# Install proof: the single command in blank containers, timed.
 #   test/install-e2e/run.sh                      # ubuntu:24.04 debian:12 fedora:41
-#   test/install-e2e/run.sh debian:12            # une seule image
-#   NOYAU_E2E_DOCKER=1 test/install-e2e/run.sh   # + image Docker du dépôt (docker build + run)
-# Installe le commit courant (HEAD) depuis un clone nu, comme un vrai `curl … | sh` depuis GitHub.
+#   test/install-e2e/run.sh debian:12            # a single image
+#   NOYAU_E2E_DOCKER=1 test/install-e2e/run.sh   # + the repo's Docker image (docker build + run)
+# Installs the current commit (HEAD) from a bare clone, like a real `curl … | sh` from GitHub.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 IMAGES=("$@")
@@ -24,7 +24,7 @@ RESULTS="$LOGS/results.txt"
 
 for image in "${IMAGES[@]}"; do
   echo "=== $image ==="
-  # Seul prérequis du test : curl, présent sur toute machine de bureau (absent des images minimales).
+  # The test's only prerequisite: curl, present on any desktop machine (missing from minimal images).
   case "$image" in
     fedora*|rocky*|alma*) prep="command -v curl >/dev/null || dnf install -y -q curl" ;;
     *) prep="command -v curl >/dev/null || { apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl ca-certificates >/dev/null; }" ;;
@@ -37,10 +37,10 @@ for image in "${IMAGES[@]}"; do
     "$image" bash -c "
       set -e
       $prep
-      # Copie locale du clone nu : monté, il appartiendrait à l'utilisateur de l'hôte (« dubious ownership »).
+      # Local copy of the bare clone: mounted, it would belong to the host user ("dubious ownership").
       mkdir -p /src && cp -r /mnt/noyau.git /src/noyau.git
       start=\$(date +%s)
-      # La commande unique, lue depuis un tube par sh, comme : curl -fsSL …/install.sh | sh
+      # The single command, read from a pipe by sh, like: curl -fsSL …/install.sh | sh
       cat /src/install.sh | NOYAU_INSTALL_URL=file:///src/install.sh sh -s -- --repo file:///src/noyau.git --ref '$REF' --no-open --no-engines
       echo \"E2E_SECONDS=\$(( \$(date +%s) - start ))\"
       export PATH=\"\$HOME/.local/bin:\$PATH\"
@@ -60,7 +60,7 @@ for image in "${IMAGES[@]}"; do
   set -e
   seconds="$(grep -o 'E2E_SECONDS=[0-9]*' "$log" | cut -d= -f2 || true)"
   checks="$(grep -o 'E2E_[A-Z_]*=ok' "$log" | sed 's/=ok//;s/E2E_//' | tr '\n' ' ' || true)"
-  # Le code d'installation (clé du serveur jetable) n'est jamais recopié dans le résumé.
+  # The setup code (throwaway server key) is never copied into the summary.
   grep -vi "code d'installation\|^    [A-Za-z0-9_-]\{40,\}$" "$log" | tail -25 | sed 's/^/  /'
   for need in SETUP_NEEDED HTTPS QR UNINSTALL; do case " $checks " in *" $need "*) ;; *) [ $code = 0 ] && code="sans-$need" ;; esac; done
   printf '%-14s %s  %ss  %s\n' "$image" "$([ "$code" = 0 ] && echo OK || echo "ÉCHEC($code)")" "${seconds:-?}" "$checks" | tee -a "$RESULTS"

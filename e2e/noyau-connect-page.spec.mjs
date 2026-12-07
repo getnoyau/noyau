@@ -3,9 +3,9 @@ import { test, expect, devices } from "@playwright/test";
 import { waitForAnimations } from "./helpers/settle.mjs";
 import { THEMES, expectAdvancedFolded, expectConnectPage, prepare, shots, watchSavedToast } from "./helpers/noyau-connect.mjs";
 
-// Phone, WebKit: the Réglages card opens the Noyau Connect page.
+// Phone, WebKit: the Settings card opens the Noyau Connect page.
 test.use({ ...devices["iPhone 13"], viewport: { width: 390, height: 844 }, browserName: "webkit", serviceWorkers: "block", locale: "fr-FR" });
-for (const theme of THEMES) test(`the Réglages card opens the Noyau Connect page (${theme})`, async ({ page }) => {
+for (const theme of THEMES) test(`the Settings card opens the Noyau Connect page (${theme})`, async ({ page }) => {
   test.setTimeout(90_000);
   await prepare(page, theme);
   await page.goto("/?demo=1");

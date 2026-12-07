@@ -10,7 +10,7 @@ import "./notification-center.css";
 const PHONE = "(max-width: 759px)";
 const POLL = 30_000;
 
-// Sur téléphone, la feuille sort de l'en-tête : un parent avec filtre ou transformation piégerait position: fixed.
+// On phone the sheet is portaled out of the header: a parent with a filter or transform would trap position: fixed.
 const layer = (phone, node) => (phone ? createPortal(<div className="nyc-layer">{node}</div>, document.body) : node);
 
 function usePhone() {
@@ -25,7 +25,7 @@ function usePhone() {
   return phone;
 }
 
-// ----- État du push de cet appareil, publié par l'app (permission, activation) -----
+// ----- This device's push state, published by the app (permission, enabled) -----
 
 let pushState = { permission: "default", enable: null };
 const pushListeners = new Set();
@@ -37,7 +37,7 @@ function usePushState() {
   return useSyncExternalStore((listener) => { pushListeners.add(listener); return () => pushListeners.delete(listener); }, () => pushState);
 }
 
-// ----- Fil partagé : un seul sondage, quel que soit le nombre de cloches montées -----
+// ----- Shared feed: a single poll, however many bells are mounted -----
 
 const feed = { api: null, data: { items: [], unread: 0, total: 0 }, loaded: false, listeners: new Set(), timer: null, inflight: null };
 function emitFeed() { for (const listener of feed.listeners) listener(); }
@@ -93,7 +93,7 @@ async function dismiss(api, id) {
   catch { feed.data = before; emitFeed(); }
 }
 
-// Ouvre la cible d'une notification dans l'app déjà chargée (vue + élément).
+// Opens a notification target in the already loaded app (view + item).
 export function openNotificationTarget(url) {
   if (!url) return;
   let target;
@@ -140,7 +140,7 @@ function useDismiss(open, close, refs) {
   }, [open, close, refs]);
 }
 
-// ----- Cloche de l'en-tête -----
+// ----- Header bell -----
 
 export function NotificationBell({ api }) {
   const data = useFeed(api);
@@ -228,14 +228,14 @@ export function NotificationBell({ api }) {
   );
 }
 
-// ----- Toast in-app : seulement quand le push système n'arrive pas sur cet appareil -----
+// ----- In-app toast: only when system push does not reach this device -----
 
 const TOAST_MS = { waiting: 16_000, default: 9_000 };
 const sessionOf = (item) => {
   if (item.target?.kind === "session") return item.target.id;
   try { return new URL(item.url || "", location.origin).searchParams.get("session"); } catch { return null; }
 };
-// Ton du toast : l'agent qui attend passe devant, le reste reprend la couleur de son état.
+// Toast tone: a waiting agent takes priority, the rest use their status color.
 export function toastTone(item) {
   if (item.kind === "agent") return item.target?.state === "waiting" ? "waiting" : item.target?.state === "done" ? "done" : "agent";
   if (item.kind === "reminder") return "reminder";
@@ -255,7 +255,7 @@ function Toast({ item, session, project, renderProjectIcon, renderAgentIcon, onO
   };
   const state = tone === "waiting" ? tr("native.waiting") : tone === "done" ? tr("native.doneFinished") : tone === "reminder" ? tr("notification.reminder") : null;
   const title = session?.name || item.title;
-  // Le texte générique des alertes d'agent répète le nom et l'état : il ne reste utile que sans agent connu.
+  // The generic agent alert text repeats the name and status: it is only useful without a known agent.
   const body = session && item.kind === "agent" ? "" : item.body;
   const visual = session ? renderAgentIcon?.(session) : null;
   // Agent named after its project: the eyebrow would only repeat the title.
@@ -317,7 +317,7 @@ export function NotificationToasts({ api, sessions = [], projects = [], renderPr
   );
 }
 
-// ----- Rappel sur une note ou une tâche -----
+// ----- Reminder on a note or task -----
 
 const pad = (value) => String(value).padStart(2, "0");
 const toLocalInput = (at) => { const date = new Date(at); return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`; };
@@ -334,7 +334,7 @@ export function reminderPresets(now = new Date()) {
   return list;
 }
 
-// open/onOpenChange : ouverture pilotée de l'extérieur (menu « ••• » des notes au téléphone) ; hideButton masque la cloche.
+// open/onOpenChange: opening controlled from outside (notes "•••" menu on phone); hideButton hides the bell.
 export function ReminderButton({ api, kind, id, title, remindAt, className = "", onChange, open: openProp, onOpenChange, hideButton = false }) {
   const phone = usePhone();
   const [openState, setOpenState] = useState(false);

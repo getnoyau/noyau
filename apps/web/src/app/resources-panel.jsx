@@ -30,7 +30,7 @@ function ResourceGauge({ label, percent, detail, warn = 70, alert = 85 }) {
 }
 
 export function ResourcesPanel({ onOpen, onSessionsChanged }) {
-  // Derniere mesure connue affichee aussitot; la fraiche la remplace des qu'elle arrive.
+  // Last known reading shown right away; the fresh one replaces it as soon as it arrives.
   const [data, setData] = useState(() => cachedView("resources"));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -139,7 +139,7 @@ export function ResourcesPanel({ onOpen, onSessionsChanged }) {
   const maxSwap = Math.max(1, ...rows.map((r) => r.swapMb || 0));
   const maxCpu = Math.max(100, ...rows.map((r) => r.cpuPercent || 0));
   const maxRss = Math.max(1, ...rows.map((r) => r.rssMb || 0));
-  // Le Xe intégré ne sert qu'à l'écran: seul le Xe Max reste en bandeau, une alerte signale quand même une charge élevée.
+  // The integrated Xe only drives the display: only the Xe Max stays in the banner, an alert still flags a high load.
   const summaryGpus = gpus.length > 1 ? gpus.filter((gpu) => !/iris xe(?! max)/i.test(gpu.name)) : gpus;
   const gpuShort = (name) => name.replace(/Graphics/i, "").replace(/Iris Xe/i, "Xe").trim() || "GPU";
 

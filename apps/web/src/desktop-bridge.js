@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { tr } from "./i18n.js";
 
-// App de bureau (Electron, apps/desktop/app) : alertes natives, badge du Dock ou de la barre des tâches, clic qui ouvre l'agent.
+// Desktop app (Electron, apps/desktop/app): native alerts, Dock or taskbar badge, click that opens the agent.
 const desktop = typeof window !== "undefined" ? window.noyauDesktop : null;
 
 export function desktopAgentAlert(type, session, projectName = "") {
@@ -16,7 +16,7 @@ export function desktopBadge(sessions) {
   desktop.setBadge(sessions.filter((session) => session.agentStatus?.state === "waiting").length).catch(() => {});
 }
 
-/** Clic sur une alerte ou lien noyau:// : même chemin que les alertes mobiles. */
+/** Click on an alert or noyau:// link: same path as mobile alerts. */
 export function listenDesktopNavigation() {
   if (!desktop) return () => {};
   return desktop.onNavigate((detail) => window.dispatchEvent(new CustomEvent("noyau:native-navigation", { detail: { session: detail.session, view: detail.view || (detail.session ? null : "dashboard") } })));

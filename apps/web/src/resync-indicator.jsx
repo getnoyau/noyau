@@ -3,7 +3,7 @@ import React from "react";
 import { tr } from "./i18n.js";
 import "./resync-indicator.css";
 
-// Retour sur une conversation affichée depuis la copie locale : barre fine et pastille tant que le serveur n'a pas répondu.
+// Back on a conversation shown from the local copy: thin bar and badge until the server has answered.
 export function ResyncIndicator({ state, onJump }) {
   if (!state) return null;
   const { phase, count = 0 } = state;

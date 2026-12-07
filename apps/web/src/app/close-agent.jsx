@@ -4,7 +4,7 @@ import { tr } from "../i18n.js";
 import { Modal } from "../ui/modal.jsx";
 import { api } from "./api.js";
 
-// Fermer un agent: choix explicite entre archiver (restaurable) et quitter pour de bon.
+// Close an agent: explicit choice between archiving (restorable) and quitting for good.
 function askCloseAgent(session) {
   return new Promise((resolve) => {
     window.dispatchEvent(new CustomEvent("noyau:close-agent", { detail: { session, resolve } }));

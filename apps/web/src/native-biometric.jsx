@@ -12,10 +12,10 @@ import "./biometric.css";
 
 const biometricRuntime = { isNative, nativeServer, client: biometricClient, sensor: biometricSensorStatus, passwordLogin: biometricPasswordLogin, passwordFallback: biometricPasswordFallback, app: App };
 const BACKGROUND_GRACE_MS = 5 * 60 * 1000;
-// Après un déverrouillage, les 401 des requêtes parties avant la nouvelle session ne doivent pas rouvrir Face ID.
+// After an unlock, 401s from requests sent before the new session must not reopen Face ID.
 const UNLOCK_QUIET_MS = 30 * 1000;
 
-// Message sous le titre : simple rappel (annulation) ou alerte teintée, jamais le texte technique de l'erreur.
+// Message under the title: plain reminder (cancel) or tinted alert, never the technical error text.
 function BiometricNotice({ notice }) {
   if (!notice) return null;
   if (notice.tone === "quiet") return <p className="biometric-hint" role="status">{notice.detail}</p>;

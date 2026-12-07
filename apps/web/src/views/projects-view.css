@@ -5,7 +5,7 @@
 .pw-list-head h1 { margin: 0; font-size: 24px; letter-spacing: -.02em; }
 .pw-list-head small { color: var(--muted); font-size: 13px; }
 .pw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); gap: 12px; }
-/* Doublé : .projects-page .project-card (chargé après) remettait 14 px autour du bouton qui a déjà les siens. */
+/* Doubled: .projects-page .project-card (loaded later) put 14 px back around the button that already has its own. */
 .projects-page .pw-card.pw-card { position: relative; min-width: 0; padding: 0; border-radius: 12px; transition: border-color .15s ease, transform .15s ease; }
 .pw-card:hover { border-color: var(--green); }
 .pw-card .project-drag { position: absolute; top: 10px; right: 8px; z-index: 1; width: 24px; height: 28px; padding: 0; border: 0; background: transparent; color: var(--muted); cursor: grab; touch-action: none; opacity: .6; }
@@ -139,7 +139,7 @@
 .pw-panel .project-module .module-actions svg { flex: none; }
 .pw-panel .project-module[open] > summary { height: auto; }
 .pw-overview-actions { display: inline-flex; gap: 6px; }
-/* Disposition personnelle: fenêtres réordonnées et modules épinglés */
+/* Personal layout: reordered windows and pinned modules */
 .pw-tabs .pw-tabs-organize { margin-left: auto; padding: 0 10px; }
 .pw-tabs button.pw-tab-module { border-style: dashed; }
 .pw-module-tab { grid-template-columns: 1fr; }
@@ -160,7 +160,7 @@
 .pw-layout-row strong small { margin-left: 8px; color: var(--muted); font-weight: 400; font-size: 11px; }
 .pw-layout-add { margin-top: 8px; min-height: 30px; padding: 0 10px; border: 1px dashed var(--line); border-radius: 999px; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; }
 .pw-layout-editor .pw-layout-done { min-height: 30px; padding: 0 14px; border: 0; border-radius: 8px; background: var(--green); color: var(--ny-accent-contrast); font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
-/* Suivi éditable de module (ex. vidéos) */
+/* Editable module tracking (e.g. videos) */
 .project-module-list > .has-tracker { grid-column: 1 / -1; }
 .module-tracker { display: grid; gap: 10px; margin-top: 6px; }
 .module-tracker > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
@@ -286,7 +286,7 @@ button.tracker-tag.current[style] { border: 1px solid color-mix(in srgb, var(--t
 .module-tracker-item.dragging { position: relative; z-index: 10; border-color: var(--green); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); opacity: .95; touch-action: none; transition: none; }
 .module-tracker-item.dragging .module-tracker-handle { cursor: grabbing; color: var(--green); }
 .module-tracker-list:has(.dragging) { user-select: none; -webkit-user-select: none; }
-/* Thème clair : l'ancienne couleur des boutons d'en-tête retombait sur le gris du bouton natif. */
+/* Light theme: the old header button color fell back to the native button grey. */
 @media (max-width: 759px) {
   .project-card > header .pw-head-actions > button { border-color: var(--ny-border); background: var(--ny-surface); color: var(--ny-text); font-size: var(--ny-text-sm); }
   .project-card > header .pw-head-actions > .pw-head-desk { display: none; }
@@ -561,7 +561,7 @@ button.tracker-tag.current[style] { border: 1px solid color-mix(in srgb, var(--t
 .pw-head-actions .pw-share.is-shared { color: var(--ny-accent); border-color: color-mix(in srgb, var(--ny-accent) 45%, transparent); }
 
 /* From design/pages.css */
-/* Barre d'onglets du projet : mêmes jetons au téléphone (elle restait noire, onglet actif vert, en thème clair). */
+/* Project tab bar: same tokens on phone (it stayed black, active tab green, in light theme). */
 .pw-workspace .pw-tabs { border-color: var(--ny-border-subtle); border-radius: var(--ny-radius-lg); background: var(--ny-surface-raised); }
 .pw-workspace .pw-tabs button { border-radius: var(--ny-radius-md); color: var(--ny-text-muted); font-size: var(--ny-text-sm); }
 .pw-workspace .pw-tabs button:hover { color: var(--ny-text); background: var(--ny-surface-hover); }

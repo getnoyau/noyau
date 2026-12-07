@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Sélecteur de PR (panneau Git et fenêtre « Citer une PR » du compositeur), chargé sans le panneau Git.
-   Le bloc --g-* est le repli des jetons --ny-* pour tout le panneau Git. */
+/* PR picker (Git panel and the composer "Cite a PR" dialog), loaded without the Git panel.
+   The --g-* block is the --ny-* token fallback for the whole Git panel. */
 .git-panel, .agent-pr-picker, .ny-sub-prs {
   --g-s1: var(--ny-space-1, 4px); --g-s2: var(--ny-space-2, 8px); --g-s3: var(--ny-space-3, 12px); --g-s4: var(--ny-space-4, 16px); --g-s5: var(--ny-space-5, 20px); --g-s6: var(--ny-space-6, 24px);
   --g-2xs: var(--ny-text-2xs, 11px); --g-xs: var(--ny-text-xs, 12px); --g-sm: var(--ny-text-sm, 13px); --g-md: var(--ny-text-md, 14px); --g-lg: var(--ny-text-lg, 16px);

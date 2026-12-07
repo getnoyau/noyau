@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { tr } from "../i18n.js";
 
-// Textes des bulles de visite ; phone remplace text quand l'ancre du téléphone diffère (menu •••, onglet Espace).
+// Tour bubble texts; phone replaces text when the phone anchor differs (••• menu, Space tab).
 export function stepCopy(id, { phone = false, anchor = "" } = {}) {
   const copy = {
     "new-agent": [tr("common.launchAgent"), tr("guide.pickEngineClaudeCodexAntigravity")],
@@ -30,10 +30,10 @@ export function stepCopy(id, { phone = false, anchor = "" } = {}) {
   return { title, text };
 }
 
-// Message quand l'étape vise un fil alors qu'aucun agent n'existe encore.
+// Message when the step targets a thread but no agent exists yet.
 export const NO_THREAD_TEXT = () => tr("guide.screenAppearsOnceHaveStarted");
 
-// Fiches du centre d'aide ; tour = mini-visite lancée par « Montre-moi ».
+// Help center articles; tour = mini tour started by "Show me".
 export function helpTopics() {
   return [
     { id: "agents", icon: "robot", tour: "agents", title: tr("common.launchAgent"), text: tr("guide.newAgentEngineFolderInstruction"), keywords: ["nouvel", "session", "claude", "codex", "antigravity"] },

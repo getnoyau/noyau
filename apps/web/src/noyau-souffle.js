@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Logo Noyau animé, B2 « Orbite » (Web Animations API, sans bibliothèque) : orbites en comètes autour du cœur
-// qui respire, puis elles se posent d'un ressort sur le logo pendant que le cœur s'illumine une fois.
-// Seuls transform, opacity et stroke-dashoffset sont animés ; l'état final est exactement le logo statique.
+// Animated Noyau logo, B2 "Orbit" (Web Animations API, no library): comet-like orbits around a breathing core,
+// then they spring into place on the logo while the core lights up once.
+// Only transform, opacity and stroke-dashoffset are animated; the final state is exactly the static logo.
 
 export const SOUFFLE_DONE_MS = 800;
 
 const ARCS = ["M256 108a148 148 0 0 1 128 222", "M256 404a148 148 0 0 1-128-222"];
-const DEG_PER_UNIT = 1.2; // un arc fait 120° pour 100 unités de pathLength
-// dasharray « 100 102 » : un décalage de ±101 cache tout l'arc, sans point résiduel du bouchon rond.
+const DEG_PER_UNIT = 1.2; // an arc spans 120° per 100 pathLength units
+// dasharray "100 102": an offset of ±101 hides the whole arc, with no leftover round-cap dot.
 const EMPTY = 101;
-// Traînée : copies retardées, plus fines et plus pâles, qui n'apparaissent que derrière la queue de l'arc.
+// Trail: delayed copies, thinner and paler, that only show behind the arc's tail.
 const TRAIL = [[22, 29, .55], [44, 25, .36], [66, 21, .22], [88, 17, .12], [110, 13, .05]].map(([lag, width, opacity]) => ({ lag, width, opacity }));
 const PIVOT = "transform-box:view-box;transform-origin:256px 256px";
 
@@ -22,7 +22,7 @@ const EASE = {
 
 let uid = 0;
 
-// detail=false (16-24 px) : ni traînée ni halo, qui empâteraient le dessin.
+// detail=false (16-24 px): no trail or glow, which would muddy the drawing.
 export function souffleMarkSvg({ detail = true } = {}) {
   const halo = `ny-halo-${++uid}`;
   const stroke = (width) => `fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-dasharray="100 102"`;
@@ -44,7 +44,7 @@ export function prefersReducedMotion() {
 
 const supportsLinear = () => typeof CSS !== "undefined" && CSS.supports?.("animation-timing-function", "linear(0, 1)");
 
-// Ressort amorti (ζ < 1) échantillonné en easing linear() : dépassement puis repos, sans fin brusque.
+// Damped spring (ζ < 1) sampled as a linear() easing: overshoot then rest, no abrupt end.
 export function springEasing(zeta = .6) {
   if (!supportsLinear()) return zeta < .55 ? "cubic-bezier(.34,1.56,.64,1)" : "cubic-bezier(.34,1.3,.64,1)";
   const wd = Math.sqrt(1 - zeta * zeta);
@@ -78,22 +78,22 @@ const scaleOf = (el) => { const m = matrix(el); return Math.hypot(m.a, m.b); };
 const opacityOf = (el) => parseFloat(css(el).opacity);
 const offsetOf = (el) => parseFloat(css(el).strokeDashoffset) || 0;
 
-// Boucle décrite comme données (sélecteur, images clés, durée, retard) : la même source sert à la Web Animations API
-// et au pré-démarrage CSS d'index.html (scripts/preboot-logo.mjs), d'où un raccord invisible entre les deux.
+// Loop described as data (selector, keyframes, duration, delay): the same source feeds the Web Animations API
+// and the index.html CSS preboot (scripts/preboot-logo.mjs), hence a seamless handoff between them.
 export const ORBIT_PERIOD = 1600;
 const ARC_SEL = (i) => `[data-part="turn"][data-arc="${i}"]:not([data-lag])`;
 const GHOST_SEL = (i, k) => `[data-arc="${i}"][data-lag="${k}"]`;
-// Fondu aux deux bouts : le bouchon rond n'apparaît jamais comme un point isolé.
+// Fade at both ends: the round cap never shows as an isolated dot.
 const fadeEnds = [{ opacity: 0, easing: EASE.out }, { opacity: 1, offset: .12 }, { opacity: 1, offset: .86, easing: EASE.fade }, { opacity: 0 }];
 
 export function loopSpec({ detail = true, reducedMotion = false } = {}) {
   const loop = (sel, keyframes, duration, delay = 0) => ({ sel, keyframes, duration, delay });
   if (reducedMotion) return [loop('[data-part="core"]', [{ opacity: 1, easing: EASE.sine }, { opacity: .5, easing: EASE.sine }, { opacity: 1 }], 1800)];
   const P = ORBIT_PERIOD;
-  // Rotation continue (seul mouvement linéaire) ; tête et queue accélèrent l'une après l'autre : les deux bouts bougent toujours.
+  // Continuous rotation (the only linear motion); head and tail speed up in turn: both ends are always moving.
   const spec = [loop('[data-part="spin"]', [{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }], P * 3)];
   for (const i of [0, 1]) {
-    // L'arc décalé d'une demi-période a aussi ~135° d'avance : on la retire pour qu'il reste à l'opposé de l'autre.
+    // The arc offset by half a period is also ~135° ahead: remove that so it stays opposite the other.
     const base = -i * 135;
     const copies = [{ sel: ARC_SEL(i), lag: 0 }, ...(detail ? TRAIL.map((g, k) => ({ sel: GHOST_SEL(i, k), lag: g.lag })) : [])];
     for (const { sel, lag } of copies) {
@@ -106,7 +106,7 @@ export function loopSpec({ detail = true, reducedMotion = false } = {}) {
       spec.push(loop(`${sel} > path`, fadeEnds, P, delay));
     }
   }
-  // Respiration : le cœur se gonfle, le halo s'éclaire, les orbites suivent à peine.
+  // Breathing: the core swells, the glow brightens, the orbits barely follow.
   const breathe = (from, to) => [{ ...from, easing: EASE.sine }, { ...to, easing: EASE.sine }, { ...from }];
   spec.push(loop('[data-part="core"]', breathe({ transform: "scale(.86)" }, { transform: "scale(1)" }), P));
   if (detail) spec.push(loop('[data-part="halo"]', breathe({ opacity: .25, transform: "scale(.9)" }, { opacity: 1, transform: "scale(1.04)" }), P));
@@ -114,10 +114,10 @@ export function loopSpec({ detail = true, reducedMotion = false } = {}) {
   return spec;
 }
 
-// Apparition douce à la création (sauf reprise du pré-démarrage, déjà visible).
+// Soft fade-in on creation (except when resuming the preboot, already visible).
 export const FADE_IN = { keyframes: [{ opacity: 0 }, { opacity: 1 }], duration: 240, easing: EASE.out };
 
-// Les deux arcs se posent sur des emplacements opposés (à 180° près), en tournant toujours vers l'avant.
+// Both arcs settle on opposite slots (up to 180°), always turning forward.
 function landings(starts) {
   const ahead = (from, parity) => { let k = Math.ceil((from + 24) / 180); if (((k % 2) + 2) % 2 !== parity) k += 1; return k * 180; };
   const options = [0, 1].map((first) => starts.map((a, i) => ahead(a, (first + i) % 2)));
@@ -125,7 +125,7 @@ function landings(starts) {
   return cost(options[0]) <= cost(options[1]) ? options[0] : options[1];
 }
 
-// startTime : instant (document.timeline) où la boucle a commencé, pour reprendre exactement la phase d'une boucle déjà à l'écran.
+// startTime: moment (document.timeline) the loop started, to resume exactly the phase of a loop already on screen.
 export function createSouffle(svg, { reducedMotion = prefersReducedMotion(), startTime = null } = {}) {
   const p = parts(svg);
   const supported = typeof svg.animate === "function";
@@ -158,13 +158,13 @@ export function createSouffle(svg, { reducedMotion = prefersReducedMotion(), sta
       halo: p.halo && { opacity: opacityOf(p.halo), scale: scaleOf(p.halo) },
       arcs: p.arcs.map((a) => ({ offset: offsetOf(a.path), opacity: opacityOf(a.path), turn: angleOf(a.turn) })),
     };
-    // La boucle se fige là où elle en est : les animations de fin, créées après, passent devant.
+    // The loop freezes where it is: the finish animations, created later, take precedence.
     // pause() only lands on the next frame: pin the time read above so a late frame (busy CPU) cannot shift the spin past the snapshot.
     loop.forEach((a) => { const t = a.currentTime; a.pause(); a.currentTime = t; });
     play(svg, [{ opacity: snap.svg }, { opacity: 1 }], { duration: 160 });
 
     {
-      // Un arc qui s'efface par la queue est réécrit comme un arc qui pousse par la tête, tourné d'autant : même image, mouvement vers l'avant.
+      // An arc fading from its tail is rewritten as an arc growing from its head, rotated by as much: same image, forward motion.
       const arcs = snap.arcs.map((a) => a.offset < 0 ? { ...a, offset: -a.offset, turn: a.turn - a.offset * DEG_PER_UNIT } : a);
       const land = landings(arcs.map((a, i) => snap.spin + a.turn + i * 180));
       arcs.forEach((a, i) => {
@@ -174,7 +174,7 @@ export function createSouffle(svg, { reducedMotion = prefersReducedMotion(), sta
       play(p.orbits, [{ transform: `scale(${snap.orbits})` }, { transform: "scale(1)" }], { duration: 420, easing: EASE.inOut });
     }
     play(p.trail, [{ opacity: 1 }, { opacity: 0 }], { duration: 240, easing: EASE.fade });
-    // Le cœur prend son élan, s'illumine une fois quand les orbites se ferment, puis revient pile à sa taille.
+    // The core winds up, lights up once as the orbits close, then returns exactly to its size.
     play(p.core, [
       { transform: `scale(${snap.core})`, easing: EASE.inOut }, { transform: "scale(.9)", offset: .34, easing: EASE.out },
       { transform: "scale(1.1)", offset: .5, easing: springEasing(.42) }, { transform: "scale(1)" },

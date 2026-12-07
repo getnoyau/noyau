@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { quotaResetShort, quotaWindowLabel } from "./quota-format.js";
 import { tr } from "../i18n.js";
 
-test("libellés de fenêtre uniformes par langue", () => {
+test("window labels are uniform per language", () => {
   for (const raw of ["5h", "5 h", " 5 H "]) { assert.equal(quotaWindowLabel(raw, "fr"), "5 h"); assert.equal(quotaWindowLabel(raw, "en"), "5h"); }
   assert.equal(quotaWindowLabel("7 j", "en"), "7d");
   assert.equal(quotaWindowLabel("7d", "es"), "7 d");

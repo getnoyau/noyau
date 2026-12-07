@@ -33,8 +33,8 @@ export {
   downloadProjectFile
 };
 
-// Nouvel onglet: une adresse blob: meurt avec la fenetre qui l'a creee ; un acces signe de courte duree ouvre le fichier.
-// On ouvre l'onglet tout de suite (sinon bloque comme popup), puis on y charge le fichier via un acces signe.
+// New tab: a blob: URL dies with the window that created it; a short-lived signed access opens the file.
+// The tab opens right away (otherwise blocked as a popup), then the file loads there via a signed access.
 async function openFileInNewTab(projectId, filename, fallbackUrl) {
   const tab = window.open("about:blank", "_blank");
   try {
@@ -107,7 +107,7 @@ export function ProjectFilePreviewModal({ file, files = [], project, onClose, on
   const [loadingText, setLoadingText] = useState(false);
   const [textError, setTextError] = useState("");
   const [copied, setCopied] = useState(false);
-  // Au téléphone, sans retour à la ligne, le code sort de l'écran.
+  // On phone, without wrapping, code runs off the screen.
   const [wrapLines, setWrapLines] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.("(max-width: 640px)").matches);
   const [viewMode, setViewMode] = useState("default");
   const [csvFilter, setCsvFilter] = useState("");
@@ -195,7 +195,7 @@ export function ProjectFilePreviewModal({ file, files = [], project, onClose, on
   }, [linesCount]);
 
   const badgeClass = getFileBadgeClass(ext);
-  // In the app a new tab does not exist: the share sheet offers Quick Look, saving and « Open in… ».
+  // In the app a new tab does not exist: the share sheet offers Quick Look, saving and "Open in...".
   const openNatively = async () => {
     try {
       const blob = mediaPreview.key === previewUrl && mediaPreview.blob ? mediaPreview.blob : await readProjectFile(previewUrl, { headers: { ...sessionAuthHeaders(), ...(profileId ? { "x-noyau-profile": profileId } : {}) } });
@@ -372,7 +372,7 @@ export function ProjectFilePreviewModal({ file, files = [], project, onClose, on
                   )}
                 </div>
                 <div className="project-file-preview-subbar-right">
-                  {/* Le tableau CSV et le Markdown rendu n'ont pas de lignes de code à replier. */}
+                  {/* The CSV table and rendered Markdown have no code lines to fold. */}
                   {!(["csv", "markdown"].includes(category) && viewMode !== "raw") && (
                     <button
                       type="button"
@@ -438,7 +438,7 @@ export function ProjectFilePreviewModal({ file, files = [], project, onClose, on
 
               {!loadingText && !textError && category === "markdown" && viewMode !== "raw" && (
                 <div className="project-file-preview-markdown">
-                  {/* Images exclues : un chemin relatif du fichier pointerait vers l'application. */}
+                  {/* Images excluded: a relative path in the file would point to the app. */}
                   <Markdown skipHtml disallowedElements={["img"]} unwrapDisallowed>{textContent}</Markdown>
                 </div>
               )}

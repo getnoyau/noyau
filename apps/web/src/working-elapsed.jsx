@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { formatElapsed, turnStart } from "../../../packages/shared/elapsed.js";
 import { currentLanguage } from "./i18n.js";
 
-// Minuteur vivant du tour en cours ; repart à zéro à chaque nouveau tour de travail.
+// Live timer for the current turn; resets to zero on each new work turn.
 export function WorkingElapsed({ working, lastPromptAt }) {
   const seen = useRef(null);
   const [now, setNow] = useState(Date.now);

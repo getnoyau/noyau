@@ -5,7 +5,7 @@ import { createBackStack } from "./back-stack.js";
 
 const fakeHistory = () => { const calls = []; return { calls, state: null, pushState(state) { calls.push(state); } }; };
 
-test("le retour ferme la couche la plus récente et réarme l'historique s'il en reste", () => {
+test("back closes the most recent layer and re-arms history if layers remain", () => {
   const history = fakeHistory();
   const stack = createBackStack({ history });
   const closed = [];
@@ -20,7 +20,7 @@ test("le retour ferme la couche la plus récente et réarme l'historique s'il en
   assert.equal(history.calls.length, 2);
 });
 
-test("une couche fermée d'elle-même n'est plus rappelée", () => {
+test("a layer that closed itself is no longer called", () => {
   const stack = createBackStack({ history: fakeHistory() });
   let closed = 0;
   stack.push(() => { closed += 1; })();
@@ -29,7 +29,7 @@ test("une couche fermée d'elle-même n'est plus rappelée", () => {
   assert.equal(closed, 0);
 });
 
-test("natif : pas d'historique, repli appelé quand la pile est vide", () => {
+test("native: no history, fallback called when the stack is empty", () => {
   const history = fakeHistory();
   const stack = createBackStack({ history, native: true });
   let fallback = 0;

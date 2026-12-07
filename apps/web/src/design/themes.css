@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Alias de thème selon docs/design-brief.md. Noyau sombre : noir pur, surfaces à +3/+6 % de blanc, bordures blanches à 8 %.
-   Clair (data-theme="light") : canevas quasi blanc, cartes blanches, bordures zinc-200. Un seul accent : le vert Noyau. */
+/* Theme aliases per docs/design-brief.md. Noyau dark: pure black, surfaces at +3/+6 % white, white borders at 8 %.
+   Light (data-theme="light"): near-white canvas, white cards, zinc-200 borders. A single accent: Noyau green. */
 :root[data-theme="noyau"] {
   color-scheme: dark;
   --bg: #000000;
@@ -35,14 +35,14 @@
   color: var(--text);
 }
 
-/* Plus de halo coloré animé derrière l'interface : le canevas reste uni. */
+/* No more animated colored halo behind the UI: the canvas stays plain. */
 :root[data-theme="noyau"] body::before,
 :root[data-theme="light"] body::before,
 :root[data-theme="noyau"] body::after,
 :root[data-theme="light"] body::after { display: none; }
 
 :root[data-theme="light"] .favorite-star { color: #b45309; }
-/* Clair : texte blanc sur le vert foncé (≈5:1) ; survol assombri au lieu du vert vif, et seulement avec une vraie souris (pas collé après un appui). */
+/* Light: white text on dark green (~5:1); hover darkens instead of bright green, and only with a real mouse (not stuck after a tap). */
 :root[data-theme="light"] .primary,
 :root[data-theme="light"] .nav-badge,
 :root[data-theme="light"] .todo-unread-badge { color: #ffffff; }

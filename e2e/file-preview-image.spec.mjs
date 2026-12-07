@@ -32,7 +32,7 @@ test("image preview: a phone screenshot fits whole at 390 px", async ({ page }) 
   expect(box.width).toBeLessThanOrEqual(390);
 });
 
-test("image preview: a load failure shows with Réessayer", async ({ page }) => {
+test("image preview: a load failure shows with Try again", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   let calls = 0;
   await page.route("**/api/projects/**", (route) => { calls += 1; return calls <= 2 ? route.fulfill({ status: 502, body: "" }) : route.fulfill({ status: 200, contentType: "image/png", body: image }); });

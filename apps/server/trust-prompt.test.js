@@ -20,7 +20,7 @@ test("numbered menu: the positive answer is chosen wherever it is", () => {
   assert.deepEqual(resolveTrustPrompt(codex).keys, [{ literal: "1" }]);
 });
 
-test("menu sans numeros: on descend jusqu'au oui avant de valider", () => {
+test("menu without numbers: move down to yes before confirming", () => {
   const pane = [
     "Trust this workspace?",
     "❯ No, exit",

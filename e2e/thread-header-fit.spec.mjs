@@ -60,7 +60,7 @@ for (const width of [768, 820, 1024, 1280, 1440, 1920]) for (const theme of ["no
 }
 
 for (const width of [1024, 1920]) {
-  test(`"•••" menu at ${width}px: anchored under the button, on screen, with Échanges and Carte`, async ({ page }) => {
+  test(`"•••" menu at ${width}px: anchored under the button, on screen, with Exchanges and Map`, async ({ page }) => {
     await boot(page, width);
     await expect(page.locator(".terminal-actions").getByRole("button", { name: "Échanges entre agents" })).toHaveCount(0);
     const trigger = page.locator(".terminal-actions").getByRole("button", { name: "Actions de l’agent" });
@@ -95,7 +95,7 @@ for (const width of [1280, 390]) for (const theme of ["noyau", "light"]) {
     expect(await auditUi(page, { scope: ".ny-tmenu", touchMin: width < 760 ? 40 : 36 })).toEqual([]);
     await item.click();
     await expect(menu).toBeHidden();
-    // Docked by default: the shared drawer is named after its title; only the floating window says « Navigateur d'aperçu ».
+    // Docked by default: the shared drawer is named after its title; only the floating window says Preview browser.
     await expect(page.getByRole("dialog", { name: "Navigateur intégré" })).toBeVisible();
   });
 }

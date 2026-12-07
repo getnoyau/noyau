@@ -28,7 +28,7 @@ const CASES = [
   ["HTTP401", "error", /Accès révoqué/],
 ];
 
-for (const [code, tone, text] of CASES) test(`déverrouillage : ${code} donne une phrase claire et l'action suivante`, async ({ page }) => {
+for (const [code, tone, text] of CASES) test(`unlock: ${code} gives a clear sentence and the next action`, async ({ page }) => {
   await page.goto(lab({ error: code }));
   const card = page.locator(".biometric-unlock");
   await expect(card.getByText(text)).toBeVisible();

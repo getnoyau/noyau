@@ -67,10 +67,10 @@ const LinkedEnvironmentsAndSimulatorsSettings = React.lazy(() => import("../t3-w
 
 const AutomationsSettings = React.lazy(() => import("../automations-settings.jsx"));
 
-// theme : thème choisi par le profil ; appearance (apps/web/src/appearance.js) peut afficher le clair quand l'appareil l'est.
+// theme: theme chosen by the profile; appearance (apps/web/src/appearance.js) may show light when the device is.
 const THEME_CHOICES = Object.entries(THEMES).map(([id, item]) => ({ id, label: item.label }));
 
-// Réglages > Mon compte : ce que chacun règle pour lui-même. Les autres comptes se gèrent dans Administration > Comptes.
+// Settings > My account: what each person sets for themselves. Other accounts are managed in Administration > Accounts.
 function MyAccountSettings({ profile, profileId, isAdmin, onChanged, onOpenAdmin, onAccountDeleted }) {
   const [name, setName] = useState(profile?.name || "");
   const [theme, setTheme] = useState(profile?.theme || "noyau");
@@ -204,7 +204,7 @@ function ClearHistoryModal({ profile, onClose, onCleared }) {
   );
 }
 
-// Réglages · Accueil : chaque profil choisit ses widgets ; un administrateur peut en masquer pour tous.
+// Settings · Home: each profile picks its widgets; an admin can hide some for everyone.
 const HOME_WIDGET_ROWS = [
   ["weather", "weather", "Weather", "Temperature and sky near you (Open-Meteo). Your location is only asked for when you turn it on."],
   ["sensors", "thermometer", "PC sensors", "Processor and chassis temperature, fan speed."],
@@ -325,14 +325,14 @@ function CoreAgentSettings() {
   </article>;
 }
 
-// Choix du thème : enregistré dans le profil dès le clic, comme le reste des Réglages.
-// Réglages · Aide et prise en main : checklist vivante et points d'entrée du mode aide.
+// Theme choice: saved to the profile on click, like the rest of Settings.
+// Settings · Help and onboarding: live checklist and help mode entry points.
 function GuideSettings({ onView, projects, sessions }) {
   const state = useOnboarding(api, { projects, sessions });
   const action = (id) => window.dispatchEvent(new CustomEvent("noyau:guide-action", { detail: id }));
   const [skipped, setSkipped] = useState([]);
   useEffect(() => { api("/api/config").then((config) => setSkipped(Array.isArray(config?.setupSkipped) ? config.setupSkipped : [])).catch(() => {}); }, []);
-  // Reprend l'assistant sur la première étape laissée pour plus tard.
+  // Resumes the assistant at the first step left for later.
   const resume = () => { if (skipped.length) window.dispatchEvent(new CustomEvent("noyau:open-setup", { detail: { step: skipped[0] } })); else onView("setup"); };
   return <>
     <div className="ny-settings-onboard"><OnboardingChecklist state={state} onAction={action} /></div>

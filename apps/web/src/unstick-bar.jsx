@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Message envoyé que le fil ne voit pas arriver : reprise automatique (serveur : Entrée, ou renvoi s'il n'a jamais
-// atteint le CLI), trace discrète, et bouton « Débloquer » seulement si la reprise échoue (packages/shared/submit-watch.js).
+// Sent message the thread does not see arrive: automatic recovery (server: Enter, or resend if it never
+// reached the CLI), subtle trace, and an "Unblock" button only if recovery fails (packages/shared/submit-watch.js).
 import React, { useEffect, useRef, useState } from "react";
 import { AppIcon } from "./app-icon.jsx";
 import { tr } from "./i18n.js";
@@ -52,8 +52,8 @@ export function UnstickBar({ sessionId, pending, queued = 0, working = false, on
     setTracks((old) => ({ ...old, [item.id]: { attempts, lastAt: Date.now(), outcome: "" } }));
     onAutoUnstick(item.sent || item.text, item.id);
   }, [decision.auto, item?.id, tracks, onAutoUnstick, queued]);
-  // Sans reprise automatique possible (fil sans terminal, ou connexion coupée : la file renverra l'envoi elle-même),
-  // le bouton reste le seul recours.
+  // No automatic recovery possible (thread without terminal, or connection lost: the queue will resend itself),
+  // the button remains the only recourse.
   const stuck = decision.stuck || ((!onAutoUnstick || queued > 0) && decision.auto);
   useEffect(() => { setBanner((old) => { const next = bannerHysteresis(old, { stuck, hasItem: Boolean(item), now }); return next.visible === old.visible && next.stuckSince === old.stuckSince && next.clearSince === old.clearSince ? old : next; }); }, [stuck, item?.id, now]);
 

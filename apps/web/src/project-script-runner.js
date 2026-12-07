@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useEffect, useState } from "react";
 
-// Scripts de projet (noyau.json) dans la palette, et leurs raccourcis clavier globaux.
+// Project scripts (noyau.json) in the palette, and their global keyboard shortcuts.
 export async function runProjectScript(api, projectId, scriptId, { sessionId = null, openPreview = false } = {}) {
-  // Fenêtre ouverte pendant le geste de l'utilisateur : un window.open après un await serait bloqué.
+  // Window opened during the user gesture: a window.open after an await would be blocked.
   const preview = openPreview ? window.open("about:blank", "_blank") : null;
   let run;
   try {
@@ -14,7 +14,7 @@ export async function runProjectScript(api, projectId, scriptId, { sessionId = n
   return run;
 }
 
-// Attend que le serveur réponde (ou s'arrête) avant d'afficher l'aperçu, sans bloquer l'appelant.
+// Waits for the server to respond (or stop) before showing the preview, without blocking the caller.
 async function waitThenOpen(api, projectId, scriptId, sessionId, preview, url) {
   for (let attempt = 0; attempt < 90; attempt += 1) {
     const { runs = [] } = await api(`/api/projects/${projectId}/scripts${sessionId ? `?sessionId=${encodeURIComponent(sessionId)}` : ""}`).catch(() => ({}));

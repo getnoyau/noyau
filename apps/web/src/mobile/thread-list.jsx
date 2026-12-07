@@ -37,7 +37,7 @@ function ThreadRow({ session, active, now, agentIcon, onOpen, showProject, inter
   const lane = threadLane(session, { interactedAt, workingSection: getThreadSettings().workingSection });
   const settled = lane === "settled";
   const pinned = !!session.favorite && !session.core;
-  // Mêmes actions que le menu du fil (appui long) : régler ou remettre en cours à gauche, épingler à droite.
+  // Same actions as the thread menu (long press): resolve or reopen on the left, pin on the right.
   return <SwipeRow className="ny-m-thread-swipe"
     leading={session.core ? undefined : { label: pinned ? tr("common.unpin") : tr("common.pin"), icon: "pin", tone: "accent", onAction: () => runThreadAction(session, { type: pinned ? "unpin" : "pin" }) }}
     trailing={pinned && !settled ? undefined : { label: settled ? tr("common.reopenBackInProgress") : tr("common.settle"), icon: settled ? "refresh" : "check", tone: settled ? "info" : "success", dismiss: !settled, onAction: () => runThreadAction(session, { type: settled ? "unsettle" : "settle" }) }}>
@@ -54,7 +54,7 @@ function ThreadRow({ session, active, now, agentIcon, onOpen, showProject, inter
   </SwipeRow>;
 }
 
-// Écran « Fils » du téléphone : recherche, filtres, épinglés et récents en tête, puis tri mémorisé (projet, récent, nom, état). Remplace la feuille « Vos agents ».
+// Phone "Threads" screen: search, filters, pinned and recent first, then the saved sort (project, recent, name, status). Replaces the "Your agents" sheet.
 export function ThreadList({ sessions = [], projects = [], activeId, onOpen, onNew, agentIcon, initialProject = "", onCancel = null, interactions = {}, sortKey = THREAD_SORT_KEY }) {
   const now = useMinute();
   const [query, setQuery] = useState("");

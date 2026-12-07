@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# Parcours d'un utilisateur sur une machine vierge, lancé dans le conteneur par run.sh (jamais sur l'hôte) :
-# commande publique telle qu'affichée → Noyau répond → premier compte → mise à jour → désinstallation.
-# Variables : FLOW_EXPECT (ok | refus), FLOW_UPDATE (1/0), FLOW_SERVICE (systemd | aucun).
+# A user's journey on a blank machine, run in the container by run.sh (never on the host):
+# public command as displayed → Noyau answers → first account → update → uninstall.
+# Variables: FLOW_EXPECT (ok | refus), FLOW_UPDATE (1/0), FLOW_SERVICE (systemd | aucun).
 # With systemd: re-running the installer with another port keeps data, and a reinstall after uninstall finds them again.
 set -uo pipefail
 INSTALL_CMD='curl -fsSL https://raw.githubusercontent.com/getnoyau/noyau/main/scripts/install.sh | sh'
@@ -23,13 +23,13 @@ sh -c "$INSTALL_CMD" 2>&1 | tee /tmp/install.log
 code=${PIPESTATUS[0]}
 echo "E2E_SECONDS=$(( $(date +%s) - start ))"
 if [ "${FLOW_EXPECT:-ok}" = refus ]; then
-  # Sans droits pour installer les prérequis : arrêt immédiat, message qui dit quoi faire, rien d'installé.
+  # No rights to install the prerequisites: immediate stop, a message saying what to do, nothing installed.
   [ "$code" != 0 ] && grep -q "sudo" /tmp/install.log && ! grep -qi "verrou\|lock file\|Permission denied\|are you root" /tmp/install.log && ok REFUS_CLAIR
   [ ! -e "$HOME/.noyau/app" ] && ok RIEN_INSTALLE
   exit 0
 fi
 [ "$code" = 0 ] && ok INSTALL
-# Nouveau terminal : la commande noyau doit être trouvée sans rien faire de plus.
+# New terminal: the noyau command must be found without doing anything else.
 bash -ic 'command -v noyau' >/dev/null 2>&1 && ok PATH
 export PATH="$HOME/.local/bin:$PATH"
 
@@ -41,7 +41,7 @@ if [ "${FLOW_SERVICE:-aucun}" = systemd ]; then
   [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null)" = yes ] && ok LINGER
 fi
 
-# Premier compte, comme l'écran de premier lancement : code à usage unique + nom + mot de passe (jetable, propre au banc).
+# First account, like the first-launch screen: one-time code + name + password (throwaway, bench-only).
 setup_code="$(cat "$HOME/.noyau/data/setup-code" 2>/dev/null)"
 password="banc-$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 status="$(get /api/auth/profiles)"
@@ -64,7 +64,7 @@ if [ "${FLOW_UPDATE:-1}" = 1 ]; then
   target="$(git -C "$HOME/.noyau/app" describe --tags --exact-match 2>/dev/null | sed 's/^v//')"
   echo "version installée après mise à jour : $target (avant : $before)"
   if [ "${FLOW_SERVICE:-aucun}" != systemd ]; then
-    # Sans service, l'utilisateur relance lui-même : c'est ce que dit « noyau update ».
+    # Without a service, the user restarts it: that is what "noyau update" says.
     pkill -f "$HOME/.noyau/app.previous/bin/noyau.mjs start" 2>/dev/null || pkill -f "noyau.mjs start" || true
     sleep 2
     nohup noyau start >> "$HOME/.noyau/data/noyau.log" 2>&1 &

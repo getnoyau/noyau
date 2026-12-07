@@ -45,7 +45,7 @@ function useJson(api, path) {
 }
 
 function Tile({ label, value, detail, level = "", section, children }) {
-  // Valeur pas encore connue : barre de squelette à la taille du chiffre, la tuile garde sa hauteur.
+  // Value not known yet: skeleton bar sized like the number, the tile keeps its height.
   const shown = value ?? <span className="nysk-bar nyadm-tile-wait" aria-label={tr("common.loading")} />;
   const body = <><span className="nyadm-tile-label">{label}</span><strong className="nyadm-tile-value">{shown}</strong><small>{detail || "\u00a0"}</small>{children}</>;
   return section

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Réglages : navigation groupée + recherche à gauche, une section par page, lignes « libellé | contrôle » dans des cartes.
-   Téléphone (< 760 px) : liste de PhoneSettings (src/mobile) ; ici seulement l'en-tête, la recherche et le contenu des lignes. */
+/* Settings: grouped navigation + search on the left, one section per page, "label | control" rows in cards.
+   Phone (< 760 px): PhoneSettings list (src/mobile); here only the header, the search and the row contents. */
 .settings-page { --ny-settings-pad: var(--ny-space-5); }
 .ny-settings { min-width: 0; }
 .ny-settings-title { margin: 0 0 var(--ny-space-3); font-size: var(--ny-text-xl); font-weight: var(--ny-weight-strong); letter-spacing: -.015em; color: var(--ny-text); }
@@ -42,7 +42,7 @@
 .ny-settings-section-head h2 { margin: 0; font-size: var(--ny-text-xl); font-weight: var(--ny-weight-strong); letter-spacing: -.015em; color: var(--ny-text); }
 .ny-settings-section-head p { margin: var(--ny-space-1) 0 0; font-size: var(--ny-text-sm); line-height: 1.5; color: var(--ny-text-muted); }
 
-/* Retour « Enregistré » : discret, il disparaît seul. */
+/* "Saved" feedback: discreet, it disappears by itself. */
 .ny-settings-saved { position: fixed; z-index: 30; right: var(--ny-space-6); bottom: calc(var(--ny-space-6) + var(--ny-safe-bottom)); display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid color-mix(in srgb, var(--ny-accent) 35%, var(--ny-border)); border-radius: var(--ny-radius-pill); background: var(--ny-surface-raised); color: var(--ny-accent); font-size: var(--ny-text-xs); font-weight: var(--ny-weight-medium); box-shadow: var(--ny-shadow-pop); opacity: 0; transform: translateY(6px); pointer-events: none; transition: opacity var(--ny-duration) var(--ny-ease), transform var(--ny-duration) var(--ny-ease); }
 .ny-settings-saved.shown { opacity: 1; transform: none; }
 .ny-settings-saved:empty { padding: 0; border: 0; }
@@ -67,7 +67,7 @@
 .settings-page .settings-list .module-settings > div:first-of-type { flex-basis: 100%; }
 .settings-page .settings-list .module-settings > div:first-of-type:has(+ .checkbox-option:last-child) { flex-basis: 0; }
 
-/* Boutons, listes de choix, champs (les modes d'abonnement sont des cartes à part entière) */
+/* Buttons, select lists, fields (subscription modes are full-fledged cards) */
 .settings-page .ny-settings-body :is(button, .button, a.ghost):not(.ny-switch, .nyap-swatch, .ny-chip-remove, .xp-card, .nh-card, .nyupd-banner, [role="switch"], [role="tab"]):not(.ny-theme-option):not(.ny-menu-select-trigger):not(.nysub-mode, .ny-tip-btn),
 .settings-page .ny-m-settings-body :is(button, .button, a.ghost):not(.ny-switch, .nyap-swatch, .ny-chip-remove, .xp-card, .nh-card, .nyupd-banner, [role="switch"], [role="tab"]):not(.ny-theme-option):not(.ny-menu-select-trigger):not(.nysub-mode, .ny-tip-btn) { min-height: 32px; padding: 0 var(--ny-space-3); border: 1px solid var(--ny-input-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface); color: var(--ny-text); font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); box-shadow: none; text-transform: none; letter-spacing: 0; }
 .settings-page :is(.ny-settings-body, .ny-m-settings-body) :is(button, .button, a.ghost):not(.ny-switch, .nyap-swatch, .ny-chip-remove, .xp-card, .nh-card, .nyupd-banner, [role="switch"], [role="tab"]):not(.ny-theme-option):not(:disabled):hover { background: var(--ny-surface-hover); }
@@ -75,7 +75,7 @@
 /* One main action per zone, in the accent colour; the class is repeated to outrank (0,7,0) the generic button rule above. */
 .settings-page.settings-page.settings-page.settings-page.settings-page.settings-page :is(.ny-settings-body, .ny-m-settings-body) :is(.aiw-primary, .nyt-primary, .nya-primary, .nyr-primary, .nyadm-primary, .primary) { border-color: transparent; background: var(--ny-accent); color: var(--ny-accent-contrast); }
 .settings-page.settings-page.settings-page.settings-page.settings-page.settings-page :is(.ny-settings-body, .ny-m-settings-body) :is(.aiw-primary, .nyt-primary, .nya-primary, .nyr-primary, .nyadm-primary, .primary):not(:disabled):hover { background: color-mix(in srgb, var(--ny-accent) 88%, var(--ny-text)); }
-/* Classe répétée : passe devant la règle générique des boutons (0,7,0). */
+/* Repeated class: wins over the generic button rule (0,7,0). */
 .settings-page.settings-page.settings-page.settings-page.settings-page.settings-page .settings-list .danger-action { color: var(--ny-state-error); border-color: color-mix(in srgb, var(--ny-state-error) 35%, transparent); }
 .settings-page.settings-page.settings-page.settings-page.settings-page.settings-page .settings-list .danger-action:not(:disabled):hover { background: var(--ny-error-surface); }
 .settings-page .ny-menu-select-trigger { min-height: 32px; min-width: 150px; }
@@ -90,13 +90,13 @@
 .settings-page .setting-error { color: var(--ny-state-error); background: var(--ny-error-surface); }
 .settings-page .settings-list > article > .setting-push-actions { margin-left: auto; flex: none; display: flex; align-items: center; gap: var(--ny-space-2); }
 .settings-page .settings-list > article > .setting-push-actions > button { margin-left: 0; }
-/* Téléphone : pastille d'état puis bouton pleine largeur sous la description, comme les autres lignes. */
+/* Phone: status chip then full-width button under the description, like the other rows. */
 @media (max-width: 759px) {
   .settings-page .settings-list > article > .setting-push-actions { flex: 1 1 100%; margin-left: 0; }
   .settings-page .settings-list > article > .setting-push-actions > button { flex: 1 1 auto; }
 }
 
-/* Interrupteurs : bouton role="switch" et cases à cocher des réglages, même apparence. */
+/* Switches: role="switch" button and settings checkboxes, same look. */
 .settings-page .ny-switch.ny-switch, .settings-page .checkbox-option input[type="checkbox"], .settings-page .settings-list .setting-toggle { all: unset; box-sizing: border-box; position: relative; flex: none; display: inline-block; width: 34px; height: 20px; border-radius: var(--ny-radius-pill); background: color-mix(in srgb, var(--ny-text) 20%, transparent); cursor: pointer; transition: background var(--ny-duration) var(--ny-ease); font-size: 0; color: transparent; }
 .settings-page .ny-switch::after, .settings-page .checkbox-option input[type="checkbox"]::after, .settings-page .settings-list .setting-toggle::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--ny-canvas); box-shadow: 0 1px 2px color-mix(in srgb, var(--c-000000) 30%, transparent); transition: transform var(--ny-duration) var(--ny-ease); }
 .settings-page .ny-switch.ny-switch.on, .settings-page .checkbox-option input[type="checkbox"]:checked, .settings-page .settings-list .setting-toggle.on { background: var(--ny-accent); }
@@ -108,36 +108,36 @@
 .settings-page .settings-list .module-settings > .checkbox-option { flex: none; margin-left: auto; }
 .settings-page .module-settings .checkbox-option + .checkbox-option { margin-left: var(--ny-space-4); }
 
-/* Pastilles (fils, alertes) : sélection nette sur les jetons. */
+/* Chips (threads, alerts): crisp selection on the tokens. */
 .settings-page .quota-toggle-btn { border: 1px solid var(--ny-input-border); border-radius: var(--ny-radius-pill); background: transparent; color: var(--ny-text-muted); }
 .settings-page .quota-toggle-btn.active { border-color: color-mix(in srgb, var(--ny-accent) 45%, transparent); background: var(--ny-accent-soft); color: var(--ny-accent); }
 
-/* Thème : trois cartes aperçu (couleurs propres à chaque thème, seule exception aux jetons). */
+/* Theme: three preview cards (each theme's own colors, the only exception to the tokens). */
 .settings-page .settings-list > article > .ny-theme-options { flex: 1 1 100%; margin: var(--ny-space-1) 0 0; }
 
-/* Sections autonomes (workers, automatisations, accès API, runners, passerelle) : la carte garde la marge des autres sections,
-   son en-tête devient la ligne d'action pleine largeur ; le titre répète celui de la section, il est masqué. */
+/* Standalone sections (workers, automations, API access, runners, gateway): the card keeps the margin of the other sections,
+   its header becomes the full-width action row; the title repeats the section's, so it is hidden. */
 .ny-settings-section.bare > .panel:not(.nyadm-card) { padding: var(--ny-settings-pad); gap: var(--ny-space-4); font-size: var(--ny-text-sm); }
 .ny-settings-section.bare > .panel > :is(.aiw-head, .nyt-head, .nya-head, .nyr-head, .panel-head) { margin: calc(-1 * var(--ny-settings-pad)) calc(-1 * var(--ny-settings-pad)) 0; padding: var(--ny-space-4) var(--ny-settings-pad); border-bottom: 1px solid var(--ny-border); gap: var(--ny-space-4); align-items: center; }
 .ny-settings-section.bare > .panel > :is(.aiw-head, .nyt-head, .nya-head, .nyr-head, .panel-head) > div > strong { display: none; }
 .ny-settings-section.bare > .panel > :is(.aiw-head, .nyt-head, .nya-head, .nyr-head, .panel-head) small { margin: 0; font-size: var(--ny-text-sm); line-height: 1.5; color: var(--ny-text-muted); }
 .ny-settings-section.bare > .panel > :is(.aiw-head, .nyt-head, .nya-head, .nyr-head, .panel-head) > div:not(:first-child) { flex: none; display: flex; flex-wrap: nowrap; gap: var(--ny-space-2); }
 .ny-settings-section.bare > .ny-settings-section-head p { display: none; }
-/* Onglets (passerelle, branchements, runners) : contrôle segmenté, l'onglet actif sur la surface active. */
+/* Tabs (gateway, hookups, runners): segmented control, the active tab on the active surface. */
 .settings-page :is(.nya-tabs, .nyr-tabs) { display: inline-flex; width: max-content; max-width: 100%; padding: 2px; gap: 2px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-canvas); }
 .settings-page :is(.nya, .nyr) :is(.nya-tabs, .nyr-tabs) button { flex: none; min-height: 28px; background: transparent; color: var(--ny-text-muted); white-space: nowrap; cursor: pointer; padding: 0 var(--ny-space-3); border: 0; border-radius: var(--ny-radius-md); font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); }
-/* Passerelle : l'onglet actif nomme déjà le bloc ; on garde seulement sa description. */
+/* Gateway: the active tab already names the block; only its description is kept. */
 .settings-page .nyg > .nya-head > div > strong, .settings-page .nyg .nyg-stack > .nya-head > div > strong { display: none; }
 .settings-page .nyg .nya-head small { margin: 0; font-size: var(--ny-text-sm); line-height: 1.5; color: var(--ny-text-muted); }
 .settings-page :is(.nya, .nyr) :is(.nya-tabs, .nyr-tabs) button:hover { color: var(--ny-text); }
 .settings-page :is(.nya, .nyr) :is(.nya-tabs, .nyr-tabs) button:is(.active, [aria-selected="true"]) { background: var(--ny-surface-active); color: var(--ny-text); }
 
-/* Ligne trouvée par la recherche */
+/* Row found by search */
 .ny-settings-found { animation: ny-settings-found 1.6s var(--ny-ease); }
 @keyframes ny-settings-found { 0%, 35% { background: var(--ny-accent-soft); } 100% { background: transparent; } }
 @media (prefers-reduced-motion: reduce) { .ny-settings-found { animation: none; outline: 2px solid var(--ny-accent); outline-offset: -2px; } }
 
-/* Mon compte (Réglages) */
+/* My account (Settings) */
 .settings-page .settings-list > article.setting-field-row > input, .settings-page .settings-list > article.setting-field-row > .profile-password-row { flex: 1 1 260px; max-width: 360px; margin-left: auto; min-width: 0; }
 /* Phone: one column, every field and select full width, the password Clear button sized to its label,
    and the Save row pinned just above the bottom bar while there is something to save. */
@@ -153,7 +153,7 @@
   .settings-page .settings-list > article.my-account-actions > p { flex: none; }
 }
 
-/* Bureau : deux colonnes dès que la page a la place, sinon sections en bandeau défilant au-dessus. */
+/* Desktop: two columns as soon as the page has room, otherwise sections in a scrolling strip above. */
 @media (min-width: 760px) {
   .settings-page { max-width: 1120px; margin-inline: auto; padding: var(--ny-space-8) var(--ny-space-6); container-type: inline-size; }
   .ny-settings-body { max-width: 760px; padding-top: 2px; }
@@ -171,7 +171,7 @@
   .ny-settings-toc .ny-settings-group h3 { display: block; }
 }
 
-/* Téléphone : en-tête et recherche au-dessus de la liste ; la sous-page garde seulement son contenu. */
+/* Phone: header and search above the list; the sub-page keeps only its content. */
 @media (max-width: 759px) {
   .settings-page { --ny-settings-pad: var(--ny-space-4); padding: var(--ny-space-4) var(--ny-space-4) calc(var(--ny-space-8) + var(--ny-safe-bottom)); }
   .ny-settings-side { margin-bottom: var(--ny-space-4); }
@@ -194,14 +194,14 @@
   .settings-page .settings-list > article.setting-field-row > :is(input, .profile-password-row) { flex: 1 1 100%; max-width: none; margin-left: 0; }
 }
 
-/* Réglages · Accueil : erreur d'enregistrement sous les interrupteurs. */
+/* Settings > Home: save error under the switches. */
 .home-widgets-error { margin: 8px 18px; font-size: var(--ny-text-sm, 12px); color: var(--ny-state-error, var(--c-ff8d8d)); }
 
-/* Téléphone : boutons, listes et champs des réglages à 40 px pour le doigt (la règle de 32 px ci-dessus vise le bureau). Classe répétée pour passer devant elle. */
+/* Phone: settings buttons, lists and fields at 40 px for the finger (the 32 px rule above targets desktop). Repeated class to win over it. */
 @media (max-width: 759px) {
   .settings-page.settings-page.settings-page.settings-page :is(.ny-settings-body, .ny-m-settings-body, .settings-search, .ny-settings-search) :is(button, .button, select, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"])):not(.ny-switch, .nyap-swatch, .ny-chip-remove, [role="switch"], .ny-tip-btn, .nysub-mode) { min-height: 40px; }
   .settings-page.settings-page :is(.ny-menu-select-trigger, select.setting-select) { min-height: 40px; }
-  /* Même marge haute que les autres pages du téléphone (titre à 24 px du bord). */
+  /* Same top margin as the other phone pages (title 24 px from the edge). */
   .ny-settings.phone > .ny-settings-side { padding-top: 24px; }
   /* Sections autonomes : description au-dessus, actions pleine largeur en dessous. */
   .ny-settings-section.bare > .panel > :is(.aiw-head, .nyt-head, .nya-head, .nyr-head, .panel-head) { flex-direction: column; align-items: stretch; }

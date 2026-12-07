@@ -9,7 +9,7 @@ const RENDER_DELAY_MS = 250;
 let loader = null;
 let sequence = 0;
 const loadMermaid = () => (loader ||= Promise.all([import("mermaid"), import("./mermaid-sanitize.js")]).then(([mermaid, sanitizer]) => ({ mermaid: mermaid.default, sanitizeSvg: sanitizer.sanitizeSvg })));
-// Palette de la charte : surfaces neutres, un seul accent vert.
+// Brand palette: neutral surfaces, a single green accent.
 const PALETTE = {
   dark: { darkMode: true, background: "transparent", primaryColor: "#18201b", primaryBorderColor: "#4ade80", primaryTextColor: "#e6ede7", secondaryColor: "#1f2722", secondaryBorderColor: "#5b6b5f", secondaryTextColor: "#e6ede7", tertiaryColor: "#141a16", tertiaryBorderColor: "#3a463d", lineColor: "#8b978d", textColor: "#e6ede7", edgeLabelBackground: "#0f1311", clusterBkg: "#121714", clusterBorder: "#3a463d", noteBkgColor: "#1f2722", noteBorderColor: "#5b6b5f", noteTextColor: "#e6ede7", actorBkg: "#18201b", actorBorder: "#4ade80", actorTextColor: "#e6ede7", signalColor: "#c7d0c9", signalTextColor: "#e6ede7" },
   light: { background: "transparent", primaryColor: "#ecf7ee", primaryBorderColor: "#16a34a", primaryTextColor: "#16201a", secondaryColor: "#f1f3f1", secondaryBorderColor: "#9aa59d", secondaryTextColor: "#16201a", tertiaryColor: "#fafbfa", tertiaryBorderColor: "#c9d0cb", lineColor: "#5f6b62", textColor: "#16201a", edgeLabelBackground: "#f6f7f5", clusterBkg: "#f8faf8", clusterBorder: "#c9d0cb", noteBkgColor: "#f1f3f1", noteBorderColor: "#9aa59d", noteTextColor: "#16201a", actorBkg: "#ecf7ee", actorBorder: "#16a34a", actorTextColor: "#16201a", signalColor: "#3d4740", signalTextColor: "#16201a" },
@@ -33,7 +33,7 @@ export async function renderMermaid(source, light = isLight()) {
   return clean;
 }
 
-// Diagramme Mermaid d'une réponse : rendu à la demande, code toujours accessible, repli lisible si la syntaxe est fausse.
+// Mermaid diagram in a reply: rendered on demand, code always reachable, readable fallback if the syntax is wrong.
 export function MermaidBlock({ text }) {
   const [svg, setSvg] = useState("");
   const [error, setError] = useState("");

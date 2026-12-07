@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Capture fictive d'un petit dépôt « atelier » (générée une fois avec server/git-review.js), pour le mode démo.
+// Fake capture of a small "atelier" repository (generated once with server/git-review.js), for demo mode.
 export default {
  "state": {
   "repo": true,

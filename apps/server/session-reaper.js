@@ -52,7 +52,7 @@ export class SessionReaper {
         this.forget(id);
         continue;
       }
-      // Bascule ou redemarrage permissions en cours: la session revient, on ne touche a rien.
+      // Permission switch or restart in progress: the session is coming back, touch nothing.
       if (this.isMigrating(id) || this.isProtected(entry)) continue;
       const since = this.missingSince.get(id);
       if (!since) {

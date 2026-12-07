@@ -56,7 +56,7 @@ import { RootBoundary } from "./app/root-boundary.jsx";
 import { startBootSessions } from "./app/boot-sessions.js";
 import { preloadAgentViewWhenIdle } from "./app/lazy-views.jsx";
 
-// Certaines WebViews natives sont bord à bord sans exposer les insets système.
+// Some native WebViews are edge to edge without exposing system insets.
 if (["android", "ios"].includes(window.Capacitor?.getPlatform?.())) {
   document.documentElement.classList.add("native-platform");
   const probe = document.createElement("div");

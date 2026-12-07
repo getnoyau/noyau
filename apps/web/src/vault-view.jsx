@@ -5,7 +5,7 @@ import { tr, LOCALE } from "./i18n.js";
 import { NoyauLoading } from "./noyau-loader.jsx";
 import { noyauConfirm } from "./dialog-host.jsx";
 
-// Jetons de session des coffres, un par projet : en mémoire seulement, perdus au rechargement de la page.
+// Vault session tokens, one per project: in memory only, lost on page reload.
 const sessions = new Map();
 export const vaultSessions = sessions;
 const REVEAL_MS = 30_000;
@@ -150,12 +150,12 @@ function EntryEditor({ entry, call, onDone }) {
       const kept = secrets.filter((secret) => {
         const name = secret.name.trim();
         if (!name) return false;
-        // Ne pas créer un secret « mot de passe · à renseigner » fantôme quand on enregistre uniquement des fichiers ou des notes.
+        // Do not create a phantom "password · to fill in" secret when only saving files or notes.
         if (!secret.original && !secret.filled && !secret.value && name === "mot de passe") return false;
         return true;
       });
       const values = Object.fromEntries(kept.map((secret) => [secret.name.trim(), secret.value]));
-      // Renommer un secret sans nouvelle valeur ferait perdre l'ancienne : on l'impose.
+      // Renaming a secret without a new value would lose the old one: require it.
       const renamed = kept.filter((secret) => secret.original && secret.original !== secret.name.trim());
       if (renamed.some((secret) => !secret.value)) throw new Error(tr("vault.renameSecretAlsoEnterValue"));
       const keptNames = new Set(kept.map((secret) => secret.name.trim()));

@@ -3,7 +3,7 @@ import React, { useState } from "react";
 import { tr } from "./i18n.js";
 import { exportFilename, saveJsonExport } from "./account-export-file.js";
 
-// Exporter ses données (RGPD) : un fichier JSON de ce que le compte peut lire, sans aucun secret.
+// Export your data (GDPR): a JSON file of what the account can read, with no secret at all.
 export function ExportAccount({ api, demo = false, save = saveJsonExport }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
@@ -23,7 +23,7 @@ export function ExportAccount({ api, demo = false, save = saveJsonExport }) {
   </article>;
 }
 
-// Supprimer son compte depuis l'app (App Store 5.1.1(v)) : mot de passe redemandé ; le compte principal reste au propriétaire du serveur.
+// Delete your account from the app (App Store 5.1.1(v)): password asked again; the main account stays with the server owner.
 export function DeleteAccount({ api, profile, demo = false, onDeleted }) {
   const [open, setOpen] = useState(false);
   const [password, setPassword] = useState("");

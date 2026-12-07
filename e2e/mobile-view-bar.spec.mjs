@@ -124,7 +124,7 @@ for (const theme of ["noyau", "light"]) {
   });
 }
 
-test("views without a page (Fichiers, Plugins, Quotas, Planifié): the edge gesture returns to Espace", async ({ page }) => {
+test("views without a page (Files, Plugins, Quotas, Scheduled): the edge gesture returns to Space", async ({ page }) => {
   await open(page, "noyau");
   for (const id of ["files", "plugins", "quotas", "scheduled"]) {
     await toSpace(page);

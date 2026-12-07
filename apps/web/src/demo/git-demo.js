@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Git fictif du mode démo et du banc e2e: un petit dépôt « atelier » capturé une fois (git-demo.json), PR GitHub inventées.
+// Fake Git for demo mode and the e2e bench: a small "atelier" repository captured once (git-demo.json), made-up GitHub PRs.
 import fixtures from "./git-demo-data.js";
 
 const ISO = /"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d))"/g;
 
-// Les dates capturées sont recalées pour que le dernier tour date de quelques minutes.
+// Captured dates are shifted so the last round dates from a few minutes ago.
 function rebased(now) {
   const text = JSON.stringify(fixtures);
   const latest = Math.max(...[...text.matchAll(ISO)].map((match) => Date.parse(match[1])));
@@ -28,7 +28,7 @@ export function createGitDemo({ gh = "ok", now = Date.now() } = {}) {
   let links = [{ number: 42, state: "OPEN", watch: true, checkedAt: ago(1) }];
   const state = () => ({ ...data.state, remote: "git@github.com:demo/atelier.git", upstream: "origin/feat/remises", github: gh === "missing" ? { installed: false } : gh === "signed-out" ? { installed: true, authenticated: false } : { installed: true, authenticated: true, login: "camille-demo" }, branchPr: null, links: links.map((link) => { const item = prs.find((entry) => entry.number === link.number); return { ...link, title: item?.title, snapshot: { checks: item?.checks } }; }) });
 
-  // Renvoie la réponse simulée, ou undefined si l'URL n'est pas une route Git.
+  // Returns the simulated response, or undefined if the URL is not a Git route.
   return function route(method, url, body = {}) {
     const { pathname, searchParams: q } = new URL(url, "http://demo.local");
     if (/^\/api\/sessions\/[^/]+\/changes$/.test(pathname) && method === "GET") return q.get("summary") ? { repo: true, files: data.state.dirty } : { repo: true, files: data.diff.uncommitted.files, commits: data.commits.commits, undo: {}, onBranch: true, behind: 0 };

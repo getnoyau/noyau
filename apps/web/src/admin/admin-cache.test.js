@@ -9,7 +9,7 @@ const fakeApi = (answers) => {
   return { api, calls };
 };
 
-test("seconde lecture : ancienne donnée tout de suite, nouvelle en arrière-plan et signalée", async () => {
+test("second read: old data right away, new data in the background and signaled", async () => {
   clearAdminCache();
   let clock = 0;
   const { api, calls } = fakeApi([{ v: 1 }, { v: 2 }]);
@@ -26,7 +26,7 @@ test("seconde lecture : ancienne donnée tout de suite, nouvelle en arrière-pla
   assert.equal(calls.length, 2);
 });
 
-test("relecture rapprochée et refresh=1 : réseau direct", async () => {
+test("close re-read and refresh=1: straight to the network", async () => {
   clearAdminCache();
   let clock = 0;
   const { api, calls } = fakeApi([{ v: 1 }, { v: 2 }, { v: 3 }, { v: 4 }]);
@@ -40,7 +40,7 @@ test("relecture rapprochée et refresh=1 : réseau direct", async () => {
   assert.deepEqual(await cached("/b?refresh=1"), { v: 4 });
 });
 
-test("une écriture vide le cache", async () => {
+test("a write clears the cache", async () => {
   clearAdminCache();
   const { api } = fakeApi([{ v: 1 }, { ok: true }, { v: 2 }]);
   const cached = cachedApi(api, { now: () => 60_000 });
@@ -50,7 +50,7 @@ test("une écriture vide le cache", async () => {
   assert.deepEqual(await cached("/c"), { v: 2 });
 });
 
-test("?refresh=1 lit le réseau mais range sous le chemin nu", async () => {
+test("?refresh=1 reads the network but stores under the bare path", async () => {
   clearAdminCache();
   const { api } = fakeApi([{ v: 1 }]);
   await cachedApi(api)("/d?refresh=1");

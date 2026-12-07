@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Administration > Ollama : état, modèles, installation, avancé. Jetons --ny-* seulement. */
+/* Administration > Ollama: status, models, install, advanced. --ny-* tokens only. */
 .nyol-body { display: grid; gap: var(--ny-space-5); padding: var(--ny-space-4) var(--ny-settings-pad, var(--ny-space-5)) var(--ny-space-5); min-width: 0; }
 .nyol p { margin: 0; }
 .nyol-faint { color: var(--ny-text-muted); font-size: var(--ny-text-xs); }

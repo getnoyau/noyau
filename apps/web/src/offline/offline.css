@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Accueil hors ligne de l'app native : jetons --ny-* uniquement, gabarit des réglages téléphone. */
+/* Offline home of the native app: --ny-* tokens only, phone settings layout. */
 .ny-offline { display: flex; flex-direction: column; gap: var(--ny-space-6); width: 100%; max-width: 560px; margin: 0 auto; padding: calc(var(--safe-top, 0px) + var(--ny-space-6)) var(--ny-space-4) calc(env(safe-area-inset-bottom, 0px) + var(--ny-space-6)); color: var(--ny-text); box-sizing: border-box; }
 .ny-offline-head { display: flex; flex-direction: column; gap: var(--ny-space-1); }
 .ny-offline-head h1 { margin: 0; font-size: var(--ny-text-xl); line-height: 1.25; }
@@ -42,7 +42,7 @@
 .ny-offline-secondary:active { background: var(--ny-surface-hover); }
 .ny-offline-link { align-self: center; min-height: 44px; padding: 0 var(--ny-space-3); border: 0; background: transparent; color: var(--ny-text-muted); font: inherit; font-size: var(--ny-text-sm); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 
-/* Bande collante d'un module ouvert hors ligne. */
+/* Sticky strip of a module opened offline. */
 .ny-offline-bar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: var(--ny-space-2); min-height: 36px; padding: var(--safe-top, 0px) var(--ny-space-2) 0 var(--ny-space-1); border-bottom: 1px solid var(--ny-border-subtle); background: var(--ny-surface-raised); color: var(--ny-text); font-size: var(--ny-text-sm); }
 .ny-offline-bar-back { display: grid; place-items: center; width: 44px; height: 44px; margin: -4px 0; border: 0; border-radius: var(--ny-radius-pill); background: transparent; color: var(--ny-text); cursor: pointer; }
 .ny-offline-bar-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ny-text-muted); }
@@ -55,12 +55,12 @@
 .ny-offline-details summary { display: inline-flex; align-items: center; min-height: 44px; color: var(--ny-text-muted); cursor: pointer; }
 .ny-offline-details p { margin: 0; overflow-wrap: anywhere; }
 
-/* Château : titres du thème conservés ; l'illustration passe sous le texte, d'où un halo de lisibilité sur les petits libellés. */
+/* Castle: theme titles kept; the illustration goes under the text, hence a readability halo on small labels. */
 :root[data-theme="moving-castle"] .ny-offline-section h2 { font-size: var(--ny-text-md); }
 :root[data-theme="moving-castle"] .ny-offline-tile-text small, :root[data-theme="moving-castle"] .ny-offline-note-text small, :root[data-theme="moving-castle"] .ny-offline-rows time, :root[data-theme="moving-castle"] .ny-offline-tile .ny-m-chevron, :root[data-theme="moving-castle"] .ny-offline-details { color: var(--ny-text-muted); }
 :root[data-theme="moving-castle"] .ny-offline-section h2, :root[data-theme="moving-castle"] .ny-offline-hint, :root[data-theme="moving-castle"] .ny-offline-network, :root[data-theme="moving-castle"] .ny-offline-status, :root[data-theme="moving-castle"] .ny-offline-status .ny-state-text:not(.error), :root[data-theme="moving-castle"] .ny-offline-link { color: var(--ny-text); text-shadow: 0 1px 3px var(--ny-canvas), 0 0 8px var(--ny-canvas); }
 
-/* Démarrage sans réponse : état, adresse tentée et relance ; carte et actions centrées ensemble, sans vide au milieu. */
+/* Start with no response: state, attempted address and retry; card and actions centered together, no gap in the middle. */
 .ny-offline-connect { flex: 1; justify-content: center; max-width: 440px; }
 .ny-offline-connect-card { display: grid; gap: var(--ny-space-3); padding: var(--ny-space-6); background: var(--ny-surface); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-xl); }
 .ny-offline-connect-icon { width: 40px; height: 40px; display: grid; place-items: center; border-radius: var(--ny-radius-md); background: var(--ny-error-surface); color: var(--ny-state-error); }

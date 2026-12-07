@@ -20,7 +20,7 @@ export function EngineMark({ id, label = "", size = 20, className = "" }) {
   </span>;
 }
 
-// Carte de moteur : pictogramme, nom, état (prêt, quota, déconnecté, absent) et coche quand il est choisi.
+// Engine card: icon, name, status (ready, quota, disconnected, missing) and a check mark when selected.
 export function EngineTile({ id, label, status, tone = "ok", selected = false, disabled = false, role = null, onClick, title }) {
   const pressed = role ? { role, "aria-checked": selected } : { "aria-pressed": selected };
   return <button type="button" className={`ny-engine-tile${selected ? " selected" : ""}${disabled ? " missing" : ""}`} {...pressed} disabled={disabled} onClick={onClick} title={title}>

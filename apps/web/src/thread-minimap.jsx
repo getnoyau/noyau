@@ -6,8 +6,8 @@ import "./thread-minimap.css";
 const RAIL = 14;
 const MIN_PROMPTS = 3;
 
-// Mini-carte du fil, au bord droit : un trait par message (demandes en vert), la fenêtre visible, clic pour y aller.
-// Aide à la souris seulement : le panneau Demandes et la recherche restent les chemins au clavier.
+// Thread minimap, on the right edge: one mark per message (requests in green), the visible window, click to go there.
+// Mouse aid only: the Requests panel and search remain the keyboard paths.
 export function ThreadMinimap({ feed, count }) {
   const [map, setMap] = useState(null);
   const shape = useRef({ height: 0, children: 0 });

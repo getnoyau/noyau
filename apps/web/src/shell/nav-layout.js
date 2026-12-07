@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useCallback, useEffect, useState } from "react";
 
-// Ordre et rubriques masquées de la navigation latérale, propres à cet appareil.
+// Order and hidden sections of the side navigation, specific to this device.
 export const NAV_LAYOUT_KEY = "noyau:nav-layout";
 
 export function readNavLayout(storage = globalThis.localStorage) {
@@ -14,7 +14,7 @@ export function readNavLayout(storage = globalThis.localStorage) {
   }
 }
 
-// Rubriques déjà classées d'abord, dans l'ordre choisi ; une rubrique nouvelle (plugin, module activé) garde sa place d'origine à la suite.
+// Already ordered sections first, in the chosen order; a new section (plugin, enabled module) keeps its original place after them.
 export function arrangeNav(items, layout) {
   const rank = new Map(layout.order.map((id, index) => [id, index]));
   const known = items.filter((item) => rank.has(item.id)).sort((a, b) => rank.get(a.id) - rank.get(b.id));
@@ -42,7 +42,7 @@ export function useNavLayout() {
     try {
       if (!next.order.length && !next.hidden.length) localStorage.removeItem(NAV_LAYOUT_KEY);
       else localStorage.setItem(NAV_LAYOUT_KEY, JSON.stringify(next));
-    } catch { /* stockage plein ou refusé : réglage gardé pour la session */ }
+    } catch { /* storage full or denied: setting kept for the session */ }
   }, []);
   return [layout, save];
 }

@@ -110,7 +110,7 @@ export function NativeAppPrompts({ active, calm, liveUiNeedsApp = null, runtime 
   return <>{banner}{rating && !banner && <RatingDialog platform={platform} onAnswer={answer} />}</>;
 }
 
-// Réglages : the installed version, a manual store check and a lasting way to rate.
+// Settings: the installed version, a manual store check and a lasting way to rate.
 export function NativeAppSettings({ runtime = nativeAppRuntime }) {
   const [update, setUpdate] = useState(null); const [checking, setChecking] = useState(false);
   const platform = runtime.platform();

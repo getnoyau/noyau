@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Commit + push + PR en un clic: message rédigé (IA locale ou heuristique), modifiable avant envoi.
+// Commit + push + PR in one click: drafted message (local AI or heuristic), editable before sending.
 import React, { useEffect, useState } from "react";
 import { tr } from "./i18n.js";
 import { Modal } from "./ui/modal.jsx";

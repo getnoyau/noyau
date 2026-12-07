@@ -20,7 +20,7 @@ function styleOf(style) {
   return { className: classes.join(" ") || undefined, style: Object.keys(inline).length ? inline : undefined };
 }
 
-// Sortie de commande colorée comme dans un terminal, sans jamais injecter de HTML.
+// Command output colored like in a terminal, without ever injecting HTML.
 export function AnsiText({ text }) {
   const segments = useMemo(() => (hasAnsi(text) || /\r/.test(text || "") ? parseAnsi(text) : null), [text]);
   if (!segments) return text;

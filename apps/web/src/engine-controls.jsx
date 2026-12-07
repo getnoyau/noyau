@@ -229,7 +229,7 @@ export function EngineUpdateBar({ session, api, onDone }) {
   const canInstall = update.available && update.canInstall;
   if ((!canInstall && !update.outdated) || dismissed) return null;
   const working = session.agentStatus?.state === "working";
-  // Le serveur applique seul la mise a jour des que l'agent est libre; le bouton force tout de suite.
+  // The server applies the update on its own once the agent is idle; the button forces it right away.
   const message = canInstall ? tr("engine.available", update.label, update.latest) : tr("engine.updated2", update.label);
   const action = tr("engine.now");
   async function run() {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// node scripts/build.mjs win|mac|linux : paquets dans apps/desktop/app/dist, à la version de Noyau.
+// node scripts/build.mjs win|mac|linux: packages in apps/desktop/app/dist, at Noyau's version.
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";

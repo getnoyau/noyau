@@ -13,7 +13,7 @@
 .tool-summary { flex: none; }
 .tool-last { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .6; font-family: var(--ny-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 11px; }
 .tool-rows { list-style: none; margin: 2px 0 0 8px; padding: 0 0 0 8px; border-left: 1px solid var(--ny-border, var(--line)); display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; min-width: 0; }
-/* Une commande très longue ne doit pas élargir la colonne : elle se coupe ou se replie. */
+/* A very long command must not widen the column: it breaks or wraps. */
 .tool-row { min-width: 0; }
 .tool-row-head { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .tool-row-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; min-height: 24px; padding: 2px 6px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
@@ -62,7 +62,7 @@
 .thread-find button:disabled { opacity: .4; cursor: default; }
 .thread-find input::-webkit-search-cancel-button { display: none; }
 .thread-find .thread-find-close span { display: none; }
-/* Téléphone : cibles au doigt et « Annuler » écrit, comme la recherche iOS. */
+/* Phone: finger-sized targets and "Cancel" spelled out, like iOS search. */
 @media (max-width: 759px) {
   .thread-find { gap: 2px; padding: 4px 4px 4px 10px; }
   .thread-find input { font-size: 16px; min-height: 36px; }

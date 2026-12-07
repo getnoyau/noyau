@@ -2,7 +2,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { tr } from "../i18n.js";
 
-// Lecture d'un QR code à la caméra arrière, décodé sur l'appareil (jsQR chargé à la demande) ; rien n'est envoyé.
+// Reads a QR code with the rear camera, decoded on device (jsQR loaded on demand); nothing is sent.
 export function QrScanner({ onResult, onClose, media = globalThis.navigator?.mediaDevices }) {
   const video = useRef(null);
   const [error, setError] = useState("");

@@ -23,7 +23,7 @@ async function openRelease(release, platform, install = false) {
 }
 
 export function MobileApplicationSettings({ api }) {
-  // App des stores : les mises à jour passent par le store, pas de binaire à télécharger.
+  // Store app: updates go through the store, no binary to download.
   if (STORE_BUILD && isNative) return null;
   const [releases, setReleases] = useState(null); const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
   const load = () => { setError(""); api("/api/mobile/releases").then(setReleases).catch(() => setError(tr("mobile.serverUnreachableReconnectHomeWi"))); };
@@ -39,7 +39,7 @@ async function shareInstallLink(text, url) {
 
 const defaultRuntime = { readServer: nativeServer, saveServer: saveNativeServer, loadHome: loadBundledHome, network: nativeNetworkStatus, probe: probeNoyau, shareCertificate: shareNativeCertificate, platform: () => Capacitor.getPlatform(), startDemo: () => startNativeDemo(), openLink: openRetailer, share: shareInstallLink, pairing: nativePairing(), rememberToken: rememberSessionToken };
 
-// Premier lancement sans serveur connu (app des stores) : QR code ou adresse, démo sans serveur, lien d'installation.
+// First launch with no known server (store app): QR code or address, serverless demo, install link.
 function ConnectFirst({ onScan, onSubmit, onDemo, onDiscover, onHome = null, wifi = null }) {
   const [address, setAddress] = useState("");
   return <section className="native-welcome__connect" aria-labelledby="native-connect-title">

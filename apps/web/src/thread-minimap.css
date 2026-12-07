@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Mini-carte du fil : rail discret au bord droit, plus lisible au survol. Bureau uniquement. */
+/* Thread minimap: subtle rail on the right edge, more readable on hover. Desktop only. */
 .ny-minimap { position: absolute; z-index: 4; cursor: pointer; border-radius: 7px; opacity: .55; transition: opacity 160ms ease, background-color 160ms ease; }
 .ny-minimap:hover { opacity: 1; background: color-mix(in srgb, var(--ny-text) 5%, transparent); }
 .ny-minimap-thumb { position: absolute; left: 0; right: 0; border-radius: 5px; background: color-mix(in srgb, var(--ny-text) 10%, transparent); box-shadow: inset 0 0 0 1px var(--ny-border, rgb(255 255 255 / .14)); pointer-events: none; transition: top 120ms ease-out; }

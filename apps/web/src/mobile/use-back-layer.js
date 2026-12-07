@@ -2,8 +2,8 @@
 import { useEffect, useRef } from "react";
 import { backStack } from "./back-stack.js";
 
-// Tant que `open` est vrai, le retour du téléphone appelle `close` au lieu de quitter la vue.
-// Changer `generation` réinscrit la couche (ex. retour annulé par une confirmation : la couche reste ouverte).
+// While `open` is true, phone back calls `close` instead of leaving the view.
+// Changing `generation` re-registers the layer (e.g. back cancelled by a confirmation: the layer stays open).
 export function useBackLayer(open, close, generation = 0) {
   const latest = useRef(close);
   latest.current = close;

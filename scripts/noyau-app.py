@@ -11,7 +11,7 @@ import json
 import signal
 import shutil
 
-# Assurer l'arrêt propre sur Ctrl+C
+# Clean shutdown on Ctrl+C
 signal.signal(signal.SIGINT, signal.SIG_DFL)
 
 import gi
@@ -33,7 +33,7 @@ def install_desktop_entry():
     """Installe le lanceur d'application Ubuntu / GNOME et la commande ~/.local/bin/noyau-app"""
     os.makedirs(DATA_DIR, exist_ok=True)
     
-    # 1. Copier l'icône dans le dossier d'icônes standard
+    # 1. Copy the icon to the standard icons folder
     icon_dir = os.path.expanduser("~/.local/share/icons/hicolor/512x512/apps")
     os.makedirs(icon_dir, exist_ok=True)
     target_icon = os.path.join(icon_dir, "noyau.png")
@@ -43,7 +43,7 @@ def install_desktop_entry():
         except Exception as e:
             print(f"Erreur copie icône: {e}")
 
-    # 2. Créer le script de lancement dans ~/.local/bin
+    # 2. Create the launch script in ~/.local/bin
     bin_dir = os.path.expanduser("~/.local/bin")
     os.makedirs(bin_dir, exist_ok=True)
     bin_script = os.path.join(bin_dir, "noyau-app")
@@ -56,7 +56,7 @@ exec python3 "{app_py}" "$@"
         f.write(script_content)
     os.chmod(bin_script, 0o755)
 
-    # 3. Créer le fichier .desktop
+    # 3. Create the .desktop file
     apps_dir = os.path.expanduser("~/.local/share/applications")
     os.makedirs(apps_dir, exist_ok=True)
     desktop_file = os.path.join(apps_dir, "noyau.desktop")
@@ -76,7 +76,7 @@ Keywords=ia;agent;codex;claude;noyau;dashboard;
         f.write(desktop_content)
     os.chmod(desktop_file, 0o755)
 
-    # 4. Créer le raccourci sur le Bureau de l'utilisateur si le dossier existe
+    # 4. Create the shortcut on the user's Desktop if the folder exists
     desktop_dirs = [os.path.expanduser("~/desktop"), os.path.expanduser("~/Desktop"), os.path.expanduser("~/Bureau")]
     for d in desktop_dirs:
         if os.path.isdir(d):
@@ -103,33 +103,33 @@ class NoyauApp(Gtk.Window):
 
         os.makedirs(DATA_DIR, exist_ok=True)
 
-        # Icône de fenêtre
+        # Window icon
         if os.path.exists(ICON_PATH):
             try:
                 self.set_icon_from_file(ICON_PATH)
             except Exception:
                 pass
 
-        # Charger la géométrie précédente
+        # Load the previous geometry
         self.load_geometry()
 
-        # Configuration WebKit
+        # WebKit settings
         context = WebKit2.WebContext.get_default()
         
-        # Persistance des cookies
+        # Cookie persistence
         cookie_mgr = context.get_cookie_manager()
         cookie_mgr.set_persistent_storage(
             os.path.join(DATA_DIR, "cookies.txt"),
             WebKit2.CookiePersistentStorage.TEXT
         )
 
-        # Désactiver les erreurs TLS sur localhost / 127.0.0.1
+        # Disable TLS errors on localhost / 127.0.0.1
         try:
             context.set_tls_errors_policy(WebKit2.TLSErrorsPolicy.IGNORE)
         except Exception:
             pass
 
-        # Gestionnaire de cache et données de site
+        # Cache and website data manager
         data_mgr = context.get_website_data_manager()
         try:
             data_mgr.set_base_data_directory(os.path.join(DATA_DIR, "data"))
@@ -148,16 +148,16 @@ class NoyauApp(Gtk.Window):
         settings.set_enable_smooth_scrolling(True)
         settings.set_user_agent("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) NoyauApp/1.0 Chrome/120.0.0.0 Safari/537.36")
 
-        # Accepter certificat auto-signé sur échec TLS
+        # Accept a self-signed certificate on TLS failure
         self.webview.connect("load-failed-with-tls-errors", self.on_tls_error)
         self.webview.connect("load-failed", self.on_load_failed)
         self.webview.connect("load-changed", self.on_load_changed)
 
-        # Raccourcis clavier (F5, Ctrl+R, F11, etc.)
+        # Keyboard shortcuts (F5, Ctrl+R, F11, etc.)
         self.connect("key-press-event", self.on_key_press)
         self.connect("delete-event", self.on_delete_event)
 
-        # Structure GTK
+        # GTK layout
         self.add(self.webview)
         self.webview.load_uri(self.target_url)
 
@@ -201,7 +201,7 @@ class NoyauApp(Gtk.Window):
         return False
 
     def on_tls_error(self, webview, failing_uri, certificate, errors):
-        # Autoriser automatiquement le certificat local pour 127.0.0.1 et localhost
+        # Automatically allow the local certificate for 127.0.0.1 and localhost
         try:
             host = "127.0.0.1" if "127.0.0.1" in failing_uri else "localhost"
             webview.allow_tls_certificate_for_host(certificate, host)
@@ -212,7 +212,7 @@ class NoyauApp(Gtk.Window):
             return False
 
     def on_load_failed(self, webview, load_event, failing_uri, error):
-        # En cas de perte de connexion (serveur Noyau en redémarrage)
+        # On connection loss (Noyau server restarting)
         if not self.reconnecting:
             self.reconnecting = True
             error_html = """
@@ -286,14 +286,14 @@ class NoyauApp(Gtk.Window):
     def do_retry(self):
         if self.reconnecting:
             self.webview.load_uri(self.target_url)
-            return True  # Répéter toutes les 2s jusqu'au succès
+            return True  # Repeat every 2s until it succeeds
         return False
 
     def on_key_press(self, widget, event):
         keyval = event.keyval
         state = event.state
 
-        # F5 ou Ctrl+R : recharger la page
+        # F5 or Ctrl+R: reload the page
         if keyval == Gdk.KEY_F5:
             if state & Gdk.ModifierType.CONTROL_MASK or state & Gdk.ModifierType.SHIFT_MASK:
                 self.webview.reload_bypass_cache()
@@ -308,7 +308,7 @@ class NoyauApp(Gtk.Window):
                 self.webview.reload()
             return True
 
-        # F11 : Plein écran
+        # F11: full screen
         if keyval == Gdk.KEY_F11:
             if self.get_window().get_state() & Gdk.WindowState.FULLSCREEN:
                 self.unfullscreen()
@@ -316,7 +316,7 @@ class NoyauApp(Gtk.Window):
                 self.fullscreen()
             return True
 
-        # Ctrl+Q : Quitter
+        # Ctrl+Q: quit
         if (state & Gdk.ModifierType.CONTROL_MASK) and keyval in (Gdk.KEY_q, Gdk.KEY_Q):
             self.save_geometry()
             Gtk.main_quit()
@@ -330,7 +330,7 @@ def main():
         install_desktop_entry()
         return
 
-    # Installer automatiquement le .desktop si pas encore présent
+    # Install the .desktop automatically if not present yet
     desktop_file = os.path.expanduser("~/.local/share/applications/noyau.desktop")
     if not os.path.exists(desktop_file):
         install_desktop_entry()

@@ -14,7 +14,7 @@ const limitText = (value, unit) => (value === null || value === undefined ? tr("
 const parseModels = (text) => { const list = String(text || "").split(/[\s,]+/).map((item) => item.trim()).filter(Boolean); return list.length ? list : null; };
 const parseLimit = (text) => (String(text ?? "").trim() === "" ? null : Math.max(0, Math.floor(Number(text) || 0)));
 
-// Configurations prêtes à copier : la clé reste dans une variable d'environnement, jamais dans le fichier.
+// Ready-to-copy configs: the key stays in an environment variable, never in the file.
 export function gatewaySnippets(origin, model = "<model>", key = "") {
   const base = `${origin}/v1`;
   const secret = key || "$NOYAU_API_KEY";
@@ -112,7 +112,7 @@ function Keys({ api, status, origin }) {
   </div>;
 }
 
-// Coût équivalent API ; « ≈ » et infobulle quand il repose sur un tarif estimé.
+// API-equivalent cost; "≈" and a tooltip when it relies on an estimated price.
 function Cost({ value, estimated, from = [] }) {
   if (value === null || value === undefined) return "—";
   const text = value > 0 && value < 0.01 ? `< ${money(0.01)}` : money(value);

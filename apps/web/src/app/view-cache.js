@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { evictViewCaches } from "../view-cache-evict.js";
 import { profileCacheKey } from "./profile.js";
 
-// Cache leger par vue: on repeint la derniere donnee connue puis on rafraichit en fond.
+// Light per-view cache: repaint the last known data then refresh in the background.
 export const viewCache = new Map();
 
 export function cachedView(key) {
@@ -39,7 +39,7 @@ function writeView(scopedKey) {
 export function storeView(key, value) {
   const scopedKey = profileCacheKey(key);
   viewCache.set(scopedKey, value);
-  // localStorage bloque l'interface: la mémoire reste à jour, le disque suit au plus toutes les 15 s, avec la dernière valeur.
+  // localStorage blocks the UI: memory stays current, the disk follows at most every 15 s, with the latest value.
   const wait = 15_000 - (Date.now() - (viewStoredAt.get(scopedKey) || 0));
   if (wait <= 0) { clearTimeout(viewStoreTimers.get(scopedKey)); writeView(scopedKey); return; }
   if (!viewStoreTimers.has(scopedKey)) viewStoreTimers.set(scopedKey, setTimeout(() => writeView(scopedKey), wait));

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Phone screens for the ergonomics pass (demo): shared by ergo-capture.mjs and ergo-passe.spec.mjs.
 // Documented exceptions: screen-reader text, switches (hit area enlarged by ::before),
-// thread header and agent strip (handled by Parité·mobile).
+// thread header and agent strip (handled by Parity-mobile).
 import { openProjectFiles } from "./helpers/open-project-files.mjs";
 // Allow the demo screen to initialize after navigation.
 const SCREEN_BOOT_WAIT_MS = 900;

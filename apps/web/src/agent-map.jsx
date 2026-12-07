@@ -63,7 +63,7 @@ function shortLabel(label, max = 26) {
   return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
 }
 
-// Bulles en texte brut: le markdown des réponses d'agents est aplati.
+// Plain-text bubbles: the markdown of agent replies is flattened.
 function plainText(value) {
   return String(value || "")
     .replace(/```[a-z]*\n?/gi, "")
@@ -122,14 +122,14 @@ function zoneAnchors(width, height) {
   };
 }
 
-// Disposition: fondateur au centre, agents en anneau, zones en secteurs, APIs en orbite extérieure.
+// Layout: founder in the center, agents in a ring, zones in sectors, APIs in an outer orbit.
 function computeLayout(nodes, links, width, height, previous) {
   const anchors = zoneAnchors(width, height);
   const unit = Math.min(width, height) / 2;
   const simNodes = nodes.map((node) => {
     const old = previous.get(node.id);
     const anchor = anchors[node.zone];
-    // Graine stable par id: même carte d'un chargement à l'autre.
+    // Stable seed per id: same map from one load to the next.
     let seed = [...node.id].reduce((value, char) => (value * 31 + char.charCodeAt(0)) >>> 0, 7);
     const jitter = () => {
       seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -166,7 +166,7 @@ function computeLayout(nodes, links, width, height, previous) {
   return positions;
 }
 
-// Étiquettes sans chevauchement: placement glouton par priorité, sinon visible au survol seulement.
+// Non-overlapping labels: greedy placement by priority, otherwise visible on hover only.
 function placeLabels(nodes, positions, scale, pinned) {
   const boxes = [];
   const placed = new Map();
@@ -266,7 +266,7 @@ function ListPanel({ nodes, filter, onClearFilter, onPick, onCollapse }) {
 
 function linkPath(source, target, kind) {
   if (kind !== "message") return `M${source.x},${source.y}L${target.x},${target.y}`;
-  // Courbe légère: A→B et B→A restent distincts.
+  // Slight curve: A->B and B->A stay distinct.
   const mx = (source.x + target.x) / 2;
   const my = (source.y + target.y) / 2;
   const dx = target.x - source.x;
@@ -386,8 +386,8 @@ function ChatBubbles({ events, nodeLabel }) {
   );
 }
 
-// Flux live des messages entre agents: lecture pure, on peut ouvrir l'agent pour intervenir.
-// Relecture immédiate demandée de l'extérieur (visite guidée de la démo), en plus du rafraîchissement périodique.
+// Live feed of messages between agents: read-only, the agent can be opened to step in.
+// Immediate re-read requested from outside (demo guided tour), on top of the periodic refresh.
 function useRefreshEvent(load) {
   useEffect(() => {
     const refresh = () => void load();
@@ -396,7 +396,7 @@ function useRefreshEvent(load) {
   }, [load]);
 }
 
-// Emplacement approximatif d'une bulle de la salle (mêmes décalages que .amap-room-bubble dans agent-map.css).
+// Approximate position of a room bubble (same offsets as .amap-room-bubble in agent-map.css).
 function bubbleBox(seat, width) {
   const x = seat.x + (seat.x > width - 170 ? -182 : 14);
   const y = seat.y + (seat.y < 130 ? 36 : -92);
@@ -565,7 +565,7 @@ function ExchangeRoom({ items, sessions, projects, scopeProject, selected, onSel
     for (const item of [...humans].reverse()) {
       if (seen.has(item.from) || !seats.has(item.from)) continue;
       seen.add(item.from);
-      // Une bulle plus ancienne qui recouvrirait une plus récente n'est pas affichée.
+      // An older bubble that would cover a newer one is not shown.
       const box = bubbleBox(seats.get(item.from), size.width);
       if (list.some((kept) => overlaps(kept.box, box))) continue;
       list.push({ ...item, box });
@@ -600,7 +600,7 @@ function ExchangeRoom({ items, sessions, projects, scopeProject, selected, onSel
       })}
       {bubbles.map((item, index) => {
         const seat = seats.get(item.from);
-        // Au téléphone seule la plus récente est affichée.
+        // On phone only the most recent one is shown.
         const latest = index === 0;
         const dim = focus && item.from !== focus && item.to !== focus;
         const fresh = now - Date.parse(item.at) < ROOM_RECENT_MS;
@@ -623,7 +623,7 @@ function ExchangeRoom({ items, sessions, projects, scopeProject, selected, onSel
 const COST_OPTIONS = [["", "— (carte / scan)"], ["free", tr("agent.free")], ["subscription", tr("agent.paidSubscription")], ["usage", tr("agent.paidUsageBased")], ["commission", tr("agent.perTransactionFee")], ["unknown", tr("agent.confirm")]];
 const LIFECYCLE_OPTIONS = ["", "actif", tr("common.paused2"), "sandbox", tr("agent.outdated"), tr("agent.unused"), "secours", tr("agent.noLongerDetected2")];
 
-// Correction du fondateur: prime sur la carte, le scan et les fiches rédigées; jamais écrasée par un scan.
+// Founder correction: overrides the map, the scan and written cards; never overwritten by a scan.
 function FixForm({ projectId, node, api, onDone }) {
   const meta = node.meta || {};
   const [what, setWhat] = useState(meta.what || "");
@@ -997,7 +997,7 @@ export default function AgentMapView({ projects = [], projectId: requestedProjec
     const nodes = data.nodes.filter((node) => node.type === "founder" || filter === "archived" || !node.archived);
     const ids = new Set(nodes.map((node) => node.id));
     const links = data.links.filter((link) => ids.has(link.source) && ids.has(link.target));
-    // Nœuds isolés par les filtres (ex. API sans service visible) masqués.
+    // Nodes isolated by the filters (e.g. an API with no visible service) are hidden.
     const linked = new Set(links.flatMap((link) => [link.source, link.target]));
     const kept = nodes.filter((node) => node.type !== "api" || linked.has(node.id));
     return { nodes: kept, links };
@@ -1040,14 +1040,14 @@ export default function AgentMapView({ projects = [], projectId: requestedProjec
   }, [data]);
   const hovered = hoverId ? visible.nodes.find((node) => node.id === hoverId) : null;
   const desktop = size.width > 900;
-  // Panneau en surimpression à droite (desktop): le graphe glisse à gauche au lieu d'être recalculé.
+  // Overlay panel on the right (desktop): the graph slides left instead of being recomputed.
   const shift = panelOpen && desktop ? -PANEL_WIDTH / 2 : 0;
   const pickFilter = (id) => {
     setFilter((current) => (current === id ? null : id));
     setSelectedId(null);
     setPanelOpen(true);
   };
-  // Clic dans la liste: la carte centre et zoome sur le nœud, puis la fiche s'ouvre dans le même panneau.
+  // Click in the list: the map centers and zooms on the node, then the card opens in the same panel.
   const focusNode = (id) => {
     setSelectedId(id);
     setPanelOpen(true);
@@ -1057,7 +1057,7 @@ export default function AgentMapView({ projects = [], projectId: requestedProjec
       return { k, x: -position.x * k, y: -position.y * k + (desktop ? 0 : -size.height * 0.25) };
     });
   };
-  // Centrage demandé par l'adresse (?focus=<nœud>), appliqué dès que la carte du bon projet a placé le nœud.
+  // Centering requested by the URL (?focus=<node>), applied as soon as the right project's map has placed the node.
   const [pendingFocus, setPendingFocus] = useState(null);
   useEffect(() => setPendingFocus(focus?.id ? focus : null), [focus]);
   useEffect(() => {
@@ -1071,7 +1071,7 @@ export default function AgentMapView({ projects = [], projectId: requestedProjec
     setView({ k, x: -position.x * k, y: -position.y * k + (desktop ? 0 : -size.height * (panel ? 0.25 : 0.1)) });
   }, [pendingFocus, positions, data, activeProject, desktop, size.height]);
 
-  // Un message arrivé traverse son lien une fois; le lien lui-même n'apparaît qu'après relecture de la carte.
+  // An arriving message travels its link once; the link itself only appears after the map is re-read.
   const onFreshExchanges = useCallback((added) => {
     void load();
     const next = added.filter((item) => item.fromId).map((item) => ({ key: item.id, source: `agent:${item.fromId}`, target: `agent:${item.toId}` }));

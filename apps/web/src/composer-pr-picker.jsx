@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { PrPicker } from "./git-pr.jsx";
 import { tr } from "./i18n.js";
 
-// Fenêtre « Citer une PR » du compositeur : le sélecteur du panneau Git, fermé par Échap ou un clic à l'extérieur.
+// Composer "Quote a PR" window: the Git panel picker, closed by Esc or a click outside.
 export function ComposerPrPicker({ api, sessionId, onPick, onClose }) {
   const box = useRef(null);
   const [repo, setRepo] = useState(null);

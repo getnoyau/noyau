@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Quotas sur l'accueil téléphone : libellés de fenêtre et dates de reset courts, dans la langue de l'app.
+// Quotas on the phone home: short window labels and reset dates, in the app language.
 const identity = (key, ...values) => key.replace(/\{(\d+)\}/g, (match, index) => values[index] ?? "");
 
-// « 5h », « 5 h », « 7 j », « 7d » → « 5 h » / « 7 j » en français, « 5h » / « 7d » en anglais, « 7 d » en espagnol, « 7 T » en allemand.
+// "5h", "5 h", "7 j", "7d" -> "5 h" / "7 j" in French, "5h" / "7d" in English, "7 d" in Spanish, "7 T" in German.
 const DAY = { fr: "j", es: "d", de: "T" };
 export function quotaWindowLabel(label, lang = "fr") {
   const match = /^\s*(\d+)\s*(h|j|d)\s*$/i.exec(String(label || ""));
@@ -11,7 +11,7 @@ export function quotaWindowLabel(label, lang = "fr") {
   return lang === "en" ? `${match[1]}${hours ? "h" : "d"}` : `${match[1]} ${hours ? "h" : DAY[lang] || "j"}`;
 }
 
-// Moins d'une heure : « dans 40 min » ; moins d'un jour : « dans 5 h » ; moins d'une semaine : jour et heure ; au-delà : date courte.
+// Under an hour: "in 40 min"; under a day: "in 5 h"; under a week: day and time; beyond: short date.
 export function quotaResetShort(value, { now = Date.now(), locale = "fr-FR", t = identity } = {}) {
   const date = new Date(value);
   if (!value || !Number.isFinite(date.getTime())) return "";

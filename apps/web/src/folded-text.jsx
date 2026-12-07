@@ -7,7 +7,7 @@ import "./folded-text.css";
 const MIN_LINES = 14;
 const MIN_CHARS = 1200;
 
-// Les longs collages (journaux, specs) sont repliés : le fil reste lisible, un clic les déplie.
+// Long pastes (logs, specs) are folded: the thread stays readable, a click unfolds them.
 export function FoldedText({ text, children }) {
   const body = useRef(null);
   const [overflow, setOverflow] = useState(false);

@@ -28,7 +28,7 @@ function harness({ fail = null } = {}) {
   return { e2e, calls, protocol, request: (url) => handler({ url }), handled: () => Boolean(handler), settings: () => current };
 }
 
-test("Noyau Connect : domaine du relais, réglages nettoyés", () => {
+test("Noyau Connect: relay domain, settings cleaned", () => {
   assert.equal(isRelayHost("https://box.home.getnoyau.com"), true);
   assert.equal(isRelayHost("https://home.getnoyau.com.evil.example"), false);
   assert.equal(isRelayHost("https://192.168.1.2:4242"), false);
@@ -42,7 +42,7 @@ test("Noyau Connect : serveur ordinaire, aucune interception", async () => {
   assert.equal(handled(), false);
 });
 
-test("Noyau Connect : canal établi, seules les requêtes de l'instance passent par lui", async () => {
+test("Noyau Connect: channel established, only the instance's requests go through it", async () => {
   const { e2e, request, settings, handled, calls } = harness();
   const result = await e2e.prepare("https://box.home.getnoyau.com");
   assert.equal(result.mode, "e2e");
@@ -56,7 +56,7 @@ test("Noyau Connect : canal établi, seules les requêtes de l'instance passent 
   assert.ok(calls.some(([name]) => name === "unhandle"));
 });
 
-test("Noyau Connect : clé changée bloquée, instance ancienne sur consentement explicite", async () => {
+test("Noyau Connect: changed key blocked, old instance on explicit consent", async () => {
   assert.equal((await harness({ fail: "key-mismatch" }).e2e.prepare("https://box.home.getnoyau.com")).mode, "blocked");
   const old = harness({ fail: "unavailable" });
   assert.equal((await old.e2e.prepare("https://box.home.getnoyau.com")).mode, "unavailable");
@@ -65,7 +65,7 @@ test("Noyau Connect : clé changée bloquée, instance ancienne sur consentement
   assert.equal(old.handled(), false);
 });
 
-test("Noyau Connect : les modules partagés se chargent depuis le processus principal", async () => {
+test("Noyau Connect: shared modules load from the main process", async () => {
   const modules = await loadModules();
   assert.equal(typeof modules.E2eClient, "function");
   assert.equal(typeof modules.createClientHello, "function");

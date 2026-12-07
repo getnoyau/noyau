@@ -8,7 +8,7 @@ import { PlanBadge } from "./plan-badge.jsx";
 
 const short = (label) => String(label || "").replace(/^(\d+)\s+([a-z])$/i, "$1$2");
 
-// Comptes Codex ajoutés (le compte par défaut reste celui de quotas.codex) ; réservé au profil principal, silencieux sinon.
+// Added Codex accounts (the default account stays the one from quotas.codex); main profile only, silent otherwise.
 export function useCodexAccountRows(api, enabled = true) {
   const [accounts, setAccounts] = useState([]);
   useEffect(() => {
@@ -22,8 +22,8 @@ export function useCodexAccountRows(api, enabled = true) {
   return accounts;
 }
 
-// Une ligne par abonnement : nom, fenêtres (5 h, 7 j…) en barres. La liste défile quand les comptes sont nombreux.
-// onOpen : une ligne cliquable ouvre le détail (sinon le survol promettait une action qui n'existait pas).
+// One row per subscription: name, windows (5 h, 7 d...) as bars. The list scrolls when there are many accounts.
+// onOpen: a clickable row opens the details (otherwise the hover promised an action that did not exist).
 export function QuotaBoard({ rows, reset, onOpen }) {
   const box = useRef(null);
   const [more, setMore] = useState(false);

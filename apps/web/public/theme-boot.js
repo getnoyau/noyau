@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Applique le theme et l'apparence du profil avant le premier rendu: pas de flash au demarrage (logique complete dans apps/web/src/appearance.js).
+// Applies the profile theme and appearance before the first render: no flash at startup (full logic in apps/web/src/appearance.js).
 try {
   var root = document.documentElement;
   var theme = localStorage.getItem("noyau:theme") || "noyau";
@@ -10,7 +10,7 @@ try {
   if (/^(system|serif|mono)$/.test(look.font)) root.dataset.font = look.font;
   if (/^(wide|full)$/.test(look.threadWidth)) root.dataset.threadWidth = look.threadWidth;
   if (/^(small|large)$/.test(look.threadText)) root.dataset.threadText = look.threadText;
-} catch { /* stockage indisponible: theme par defaut */ }
+} catch { /* storage unavailable: default theme */ }
 // Preloads the language table (addresses written into the meta at build time): same rule as src/i18n.js.
 try {
   var tables = JSON.parse((document.querySelector('meta[name="noyau-language-tables"]') || {}).content || "{}");
@@ -28,4 +28,4 @@ try {
     link.href = tables[id];
     document.head.appendChild(link);
   });
-} catch { /* pas de préchargement : i18n.js charge la table lui-même */ }
+} catch { /* no preload: i18n.js loads the table itself */ }

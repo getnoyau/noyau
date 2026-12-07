@@ -75,6 +75,6 @@ export async function resolveDesktopReleases({ fetchImpl = fetch, timeoutMs = 80
   }
 }
 export const waitlist =(subject) => `mailto:${CONTACT}?subject=${encodeURIComponent(subject)}`;
-// Langues du site vitrine ; la doc, le journal et la page mobile n'existent qu'en EN et FR.
+// Marketing site languages; the docs, changelog and mobile page exist only in EN and FR.
 export const LANGS = ["en", "fr", "es", "de"];
 export const DOC_LANGS = ["en", "fr"];

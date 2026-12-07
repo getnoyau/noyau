@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useSyncExternalStore } from "react";
 
-// Nouvelle version de Noyau, pour la pastille de l'entrée Administration. Rempli seulement pour un admin (main.jsx).
+// New Noyau version, for the badge on the Administration entry. Only filled for an admin (main.jsx).
 let state = { available: false, version: null };
 const listeners = new Set();
 
@@ -13,7 +13,7 @@ export function setUpdateAvailability(next) {
 }
 
 export async function refreshUpdateAvailability(api) {
-  try { setUpdateAvailability(await api("/api/admin/update")); } catch { /* hors ligne ou pas admin : rien à montrer */ }
+  try { setUpdateAvailability(await api("/api/admin/update")); } catch { /* offline or not admin: nothing to show */ }
 }
 
 const subscribe = (listener) => { listeners.add(listener); return () => listeners.delete(listener); };

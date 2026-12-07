@@ -18,7 +18,7 @@ export function filterThreads(sessions, { query = "", filter = "all", project = 
   }).sort(recent);
 }
 
-// Projets triés par activité la plus récente ; « Sans projet » toujours en dernier.
+// Projects sorted by most recent activity; "No project" always last.
 export function groupThreads(sessions, projects = [], noProjectName = "No project") {
   const map = new Map();
   for (const session of sessions) {
@@ -33,14 +33,14 @@ export function groupThreads(sessions, projects = [], noProjectName = "No projec
   return groups.sort((a, b) => (Number(a.id === NO_PROJECT) - Number(b.id === NO_PROJECT)) || (b.time - a.time));
 }
 
-// Tri de l'écran « Fils » : épinglés et récents en tête, puis le reste selon le choix mémorisé.
+// "Threads" screen sort: pinned and recent first, then the rest by the saved choice.
 export const THREAD_SORTS = ["project", "recent", "name", "state"];
 export const RECENT_COUNT = 5;
 const STATE_ORDER = [["attention", "To handle"], ["working", "common.workingLane"], ["available", "api.availablePlural"], ["snoozed", "Paused"], ["settled", "Settled"]];
 const seenAt = (session, interactions = {}) => Math.max(Number(interactions?.[session.id]) || 0, threadTime(session));
 const byName = (a, b) => String(a.name || "").localeCompare(String(b.name || ""), "fr", { sensitivity: "base" });
 
-// Fils ouverts ou actifs le plus récemment, hors épinglés, en pause et réglés.
+// Most recently opened or active threads, excluding pinned, paused and resolved.
 export function recentThreads(sessions, { interactions = {}, now = Date.now(), count = RECENT_COUNT, exclude = new Set() } = {}) {
   return sessions
     .filter((session) => !session.favorite && !exclude.has(session.id) && !["snoozed", "settled"].includes(threadLane(session, { now, interactedAt: interactions?.[session.id] })))
@@ -56,7 +56,7 @@ function stateKey(session, now, interactions) {
   return lane === "snoozed" || lane === "settled" ? lane : "available";
 }
 
-// Sections affichées sans recherche ni filtre : [{ id, name, sessions, kind }]. Les noms sont en français, traduits par l'appelant.
+// Sections shown with no search or filter: [{ id, name, sessions, kind }]. Names are in French, translated by the caller.
 export function threadSections(all, { sort = "project", projects = [], interactions = {}, now = Date.now() } = {}) {
   // The core Noyau agent drives the platform: it sits alone above every section.
   const core = all.find((session) => session.core);
@@ -65,8 +65,8 @@ export function threadSections(all, { sort = "project", projects = [], interacti
   const rest = sessions.filter((session) => !session.favorite);
   const sections = core ? [{ id: "core", name: core.name, kind: "core", sessions: [core] }] : [];
   if (pinned.length) sections.push({ id: "pinned", name: "Pinned", kind: "lane", sessions: pinned });
-  // En tri « Récent », la liste elle-même commence par les récents : pas de section en double.
-  // « Sans projet » ne répète pas les fils de « Récents » ; les projets restent complets.
+  // In "Recent" sort, the list itself starts with recent threads: no duplicate section.
+  // "No project" does not repeat threads from "Recent"; projects stay complete.
   let grouped = rest;
   if (sort !== "recent") {
     const recent = recentThreads(sessions, { interactions, now });

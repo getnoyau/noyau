@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Accès depuis l'extérieur en démo (et dans la page e2e de l'assistant) : même vue que GET /api/exposure,
-// calculée avec la logique du serveur, sans réseau ni fichier.
+// Remote access in the demo (and in the wizard e2e page): same view as GET /api/exposure,
+// computed with the server logic, with no network or file.
 import { EXPOSURE_MODES, exposureCommands, nativeUrlProblem, phoneUrl, proxiedMode, securityAudit } from "../../../server/exposure-logic.js";
 
 const DEFAULTS = {
@@ -36,7 +36,7 @@ function view(state, domain = "") {
   };
 }
 
-// Vérification simulée : ce qu'afficherait un accès qui fonctionne pour ce mode.
+// Simulated check: what a working access would show for this mode.
 function check(state, url) {
   const local = !proxiedMode(state.mode) && state.mode !== "direct";
   const checks = [
@@ -51,7 +51,7 @@ function check(state, url) {
   return { url, ok: true, checks };
 }
 
-/** Routeur de démo : renvoie undefined pour les chemins qui ne le concernent pas. */
+/** Demo router: returns undefined for paths it does not handle. */
 export function createExposureDemo(overrides = {}) {
   const state = { ...DEFAULTS, ...overrides };
   return function route(method, url, body = {}) {

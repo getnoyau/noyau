@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Rejoue la file hors ligne dans l'ordre. Une tâche créée hors ligne porte un id provisoire (localId) :
-// les modifications suivantes visent l'id rendu par le serveur.
+// Replays the offline queue in order. A todo created offline carries a provisional id (localId):
+// later changes target the id returned by the server.
 export async function replayQueue(queue, { send, skip = () => false }) {
   const remaining = [];
   const ids = new Map();

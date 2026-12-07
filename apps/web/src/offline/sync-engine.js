@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Moteur hors ligne générique : instantanés serveur, file d'opérations ordonnée, conflits conservés.
-// Indépendant du navigateur (stockage et transport injectés) pour être testé sous Node.
-// Règle : une opération ne quitte la file que confirmée par le serveur ou transformée en conflit gardé.
+// Generic offline engine: server snapshots, ordered operation queue, kept conflicts.
+// Browser-independent (storage and transport injected) so it can be tested under Node.
+// Rule: an operation only leaves the queue once confirmed by the server or turned into a kept conflict.
 
 const SNAP = "snap", OPS = "ops", CONFLICTS = "conflicts", META = "meta";
 
@@ -25,7 +25,7 @@ export class NetworkError extends Error {
 }
 
 // adapters : { [collection]: { replay(op, ctx), coalesce?(previous, next), resolve?(conflict, choice, ctx) } }
-// request(path, { method, body }) → { ok, status, body } ; lève NetworkError si le serveur est injoignable.
+// request(path, { method, body }) → { ok, status, body }; throws NetworkError if the server is unreachable.
 export function createSyncEngine({ storage = memoryStorage(), adapters = {}, request, now = () => Date.now(), uuid = randomId } = {}) {
   let scope = "";
   let snapshots = new Map();
@@ -39,8 +39,8 @@ export function createSyncEngine({ storage = memoryStorage(), adapters = {}, req
   const listeners = new Set();
 
   const key = (kind, name = "") => `${scope}|${kind}${name ? `|${name}` : ""}`;
-  const emit = (detail = {}) => { for (const listener of listeners) { try { listener(status(), detail); } catch { /* écouteur fautif */ } } };
-  // Écritures sérialisées : l'ordre sur disque suit l'ordre en mémoire, même si une écriture est lente.
+  const emit = (detail = {}) => { for (const listener of listeners) { try { listener(status(), detail); } catch { /* faulty listener */ } } };
+  // Serialized writes: on-disk order follows in-memory order, even if a write is slow.
   const persist = (task) => { writes = writes.then(task).catch(() => {}); return writes; };
   const saveOps = () => { const value = ops.slice(); return persist(() => storage.set(key(OPS), value)); };
   const saveConflicts = () => { const value = conflicts.slice(); return persist(() => storage.set(key(CONFLICTS), value)); };
@@ -55,7 +55,7 @@ export function createSyncEngine({ storage = memoryStorage(), adapters = {}, req
       ops = (await storage.get(key(OPS))) || [];
       conflicts = (await storage.get(key(CONFLICTS))) || [];
       meta = { ...meta, ...((await storage.get(key(META))) || {}) };
-    } catch { /* stockage indisponible : la session reste en mémoire */ }
+    } catch { /* storage unavailable: the session stays in memory */ }
     emit({ loaded: true });
   }
 
@@ -100,7 +100,7 @@ export function createSyncEngine({ storage = memoryStorage(), adapters = {}, req
   function enqueue(input) {
     const op = { id: uuid(), at: new Date(now()).toISOString(), ...input };
     const adapter = adapters[op.collection];
-    // Saisie continue (note tapée hors ligne) : une seule opération par cible tant qu'elle n'est pas partie.
+    // Continuous typing (note typed offline): a single operation per target until it has been sent.
     const last = ops[ops.length - 1];
     const merged = last && last.collection === op.collection && adapter?.coalesce && !(syncing && last.inFlight) ? adapter.coalesce(last, op) : null;
     if (merged) ops[ops.length - 1] = { ...merged, id: last.id, at: last.at };
@@ -129,7 +129,7 @@ export function createSyncEngine({ storage = memoryStorage(), adapters = {}, req
       },
       realId, rewrite, now,
       mapId: (local, real) => { if (local && real && local !== real) { meta.ids[local] = real; saveMeta(); } },
-      // Lecture serveur partagée pendant une passe (ex. liste des tâches), invalidée par les adaptateurs après écriture.
+      // Server read shared during a pass (e.g. todo list), invalidated by adapters after a write.
       cached: async (name, load) => { if (!fresh.has(name)) fresh.set(name, await load()); return fresh.get(name); },
       invalidate: (name) => fresh.delete(name),
       snapshot, setSnapshot,
@@ -150,7 +150,7 @@ export function createSyncEngine({ storage = memoryStorage(), adapters = {}, req
       op.inFlight = false;
       if (outcome === "retry") break;
       if (outcome?.conflict) addConflict({ collection: op.collection, target: op.target, title: op.title || "", local: op, ...outcome.conflict });
-      // L'opération a pu être fusionnée pendant l'envoi : on ne retire que celle qui est partie.
+      // The operation may have been merged while sending: only remove the one that was sent.
       const index = ops.findIndex((item) => item.id === op.id);
       if (index >= 0) ops.splice(index, 1);
       touched.add(op.collection);
@@ -179,13 +179,13 @@ export function createSyncEngine({ storage = memoryStorage(), adapters = {}, req
     if (!conflict || conflict.resolvedAt) return false;
     const adapter = adapters[conflict.collection];
     const ctx = { request: async (path, options = {}) => request(rewrite(path), { ...options, body: options.body === undefined ? undefined : rewrite(typeof options.body === "string" ? options.body : JSON.stringify(options.body)) }), realId, rewrite, now, mapId: (local, real) => { meta.ids[local] = real; saveMeta(); }, cached: async (_name, loadValue) => loadValue(), invalidate() {}, snapshot, setSnapshot };
-    // mine : ma version écrase ; theirs : celle du serveur reste ; both : les deux sont gardées (copie).
+    // mine: my version overwrites; theirs: the server's stays; both: both are kept (copy).
     if (choice === "mine" && adapter?.resolve) await adapter.resolve(conflict, choice, ctx);
     else if (choice === "both" && adapter?.keepBoth) await adapter.keepBoth(conflict, choice, ctx);
     else if (choice === "theirs" && adapter?.discard) await adapter.discard(conflict, choice, ctx);
     conflict.resolvedAt = new Date(now()).toISOString();
     conflict.choice = choice;
-    // Un conflit réglé reste 7 jours (trace), puis disparaît.
+    // A resolved conflict stays 7 days (trace), then disappears.
     const limit = now() - 7 * 86_400_000;
     conflicts = conflicts.filter((item) => !item.resolvedAt || Date.parse(item.resolvedAt) > limit);
     saveConflicts();
@@ -209,7 +209,7 @@ export function createSyncEngine({ storage = memoryStorage(), adapters = {}, req
 
 export const equalValue = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
-// Fusion à trois voies champ par champ : ce que le serveur n'a pas touché passe, le reste devient conflit.
+// Field-by-field three-way merge: what the server did not touch goes through, the rest becomes a conflict.
 export function threeWay(base = {}, server = {}, mine = {}) {
   const apply = {}, clash = {};
   for (const [field, value] of Object.entries(mine)) {

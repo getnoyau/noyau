@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Couche hors ligne branchée dans api() : lit et écrit en local quand Noyau ne répond pas, puis synchronise.
-// Notes, tâches et plugins déclarés hors ligne passent ici ; le reste va au réseau sans détour.
+// Offline layer wired into api(): reads and writes locally when Noyau does not answer, then syncs.
+// Notes, todos and plugins declared offline go through here; everything else goes straight to the network.
 import { NetworkError, createSyncEngine, memoryStorage } from "./sync-engine.js";
 import { trEnglish } from "../i18n.js";
 import {
@@ -8,7 +8,7 @@ import {
   pluginCollectionName, pluginsAdapter, rawAdapter, storeNote, storeNoteBundle, storeNoteList, todoOperation, todosAdapter,
 } from "./adapters.js";
 
-// ---------- Stockage IndexedDB (repli mémoire : navigation privée, tests) ----------
+// ---------- IndexedDB storage (in-memory fallback: private browsing, tests) ----------
 
 export function indexedDbStorage(name = "noyau-offline") {
   if (typeof indexedDB === "undefined") return memoryStorage();
@@ -46,7 +46,7 @@ export function indexedDbStorage(name = "noyau-offline") {
   };
 }
 
-// ---------- Routes couvertes ----------
+// ---------- Covered routes ----------
 
 const NOTE_ONLINE_ONLY = /^\/api\/notes\/(?:notebooks|[^/]+\/restore)(?:\/|$)/;
 const pathOf = (path) => String(path || "").split("?")[0];
@@ -76,12 +76,12 @@ export function createOfflineClient({ transport, scope, tr = trEnglish, storage 
     readyScope = current;
     await engine.ready(current);
     migrateLegacy();
-    // Démarrage sans réseau : les collections déclarées par les plugins viennent de la dernière liste connue.
+    // Starting without network: plugin-declared collections come from the last known list.
     setPlugins(engine.snapshot("plugins:contributions")?.plugins || []);
     return undefined;
   }
 
-  // Ancienne file localStorage (tâches, abonnements) et cache des tâches : repris une fois, sans rien perdre.
+  // Old localStorage queue (todos, subscriptions) and todo cache: migrated once, losing nothing.
   function migrateLegacy() {
     if (!engine.snapshot("todos") && legacyTodos) { const view = legacyTodos(); if (view) engine.setSnapshot("todos", Array.isArray(view) ? { todos: view } : view); }
     if (!legacyQueue) return;
@@ -139,7 +139,7 @@ export function createOfflineClient({ transport, scope, tr = trEnglish, storage 
     return pluginRoute(path, method);
   }
 
-  // Réponse locale d'une écriture mise en file, dans la forme qu'attend l'écran appelant.
+  // Local response for a queued write, in the shape the calling screen expects.
   function localWrite(kind, path, method, body) {
     if (kind === "todos-write") {
       const op = todoOperation(pathOf(path), method, body, { view: todosView(), serverView: engine.snapshot("todos") });
@@ -174,7 +174,7 @@ export function createOfflineClient({ transport, scope, tr = trEnglish, storage 
     return null;
   }
 
-  // Réponse serveur fraîche : gardée pour plus tard, avec les modifications locales encore en attente par-dessus.
+  // Fresh server response: kept for later, with still-pending local changes applied on top.
   function remember(kind, path, info, body) {
     if (kind === "todos-read" && body && Array.isArray(body.todos)) { engine.setSnapshot("todos", body); return engine.hasPending("todos") ? applyTodoOps(body, engine.pending("todos")) : body; }
     if (kind === "notes-list") { storeNoteList(engine, body); prefetchNotes(); return overlayNoteList(engine, body, queryOf(path)); }
@@ -190,7 +190,7 @@ export function createOfflineClient({ transport, scope, tr = trEnglish, storage 
     return body;
   }
 
-  // Corps complet des notes, pour les lire et les modifier hors ligne. Une passe toutes les 5 minutes au plus.
+  // Full note bodies, to read and edit them offline. One pass every 5 minutes at most.
   async function prefetchNotes(force = false) {
     if (!force && now() - bundleAt < 5 * 60_000) return;
     bundleAt = now();
@@ -247,7 +247,7 @@ export function createOfflineClient({ transport, scope, tr = trEnglish, storage 
     }
   }
 
-  // Éditeur resté ouvert pendant la synchro : sa version de base est celle que la synchro vient de remplacer.
+  // Editor left open during the sync: its base version is the one the sync just replaced.
   function freshBase(path, options) {
     const known = engine.snapshot(`note:${decodeURIComponent(pathOf(path).slice(11))}`);
     if (!known?.syncedFrom) return options;
@@ -259,7 +259,7 @@ export function createOfflineClient({ transport, scope, tr = trEnglish, storage 
 
   function setPlugins(list = []) { plugins = new Map((list || []).map((plugin) => [plugin.id, plugin])); }
 
-  // Collections hors ligne d'un plugin : lecture locale, écritures en file, conflits gardés.
+  // A plugin's offline collections: local reads, queued writes, conflicts kept.
   function pluginCollection(pluginId, name) {
     const spec = plugins.get(pluginId)?.offline;
     if (!spec?.collections?.some((item) => item.name === name)) throw new Error(tr("offline.offlineCollectionNotDeclaredPlugin"));

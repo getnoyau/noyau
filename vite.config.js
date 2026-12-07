@@ -64,10 +64,10 @@ function e2ePages() {
 export default defineConfig({
   root: path.join(repo, "apps/web"),
   plugins: [react(), languageTablePreload(), uiManifestPlugin({ version }), e2ePages()],
-  // NOYAU_BASE=/noyau/ pour la démo GitHub Pages (npm run build:demo) ; "/" partout ailleurs.
+  // NOYAU_BASE=/noyau/ for the GitHub Pages demo (npm run build:demo); "/" everywhere else.
   base: process.env.NOYAU_BASE || "/",
   define: { __NOYAU_VERSION__: JSON.stringify(version) },
-  // Cache propre à chaque copie : node_modules est partagé entre worktrees, et un cache commun réécrit par un autre serveur casse les imports en cours.
+  // Cache per checkout: node_modules is shared between worktrees, and a common cache rewritten by another server breaks in-flight imports.
   cacheDir: path.join(repo, ".data/vite"),
   server: { fs: { allow: [repo] }, watch: { ignored: ["**/.data/**", "**/.noyau-worktrees/**", "**/.claude/worktrees/**", "**/dist-site/**", "**/apps/desktop/app/dist/**"] } },
   build: { sourcemap: false, outDir: path.join(repo, "dist"), emptyOutDir: true },

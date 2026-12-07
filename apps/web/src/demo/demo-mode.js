@@ -22,7 +22,7 @@ import { createTrackingDemo } from "./tracking-demo.js";
 import { TASK_SCENE_STEPS, TEAM_ID, seededTeam, teamConversation, teamSessions, teamTodos } from "./team-demo.js";
 import { applyThreadAction, organizeSnapshot } from "../../../../packages/shared/thread-lanes.js";
 
-// Organisation des fils en démo : mêmes règles que le serveur, appliquées en mémoire.
+// Thread organization in the demo: same rules as the server, applied in memory.
 function demoOrganize(state, body, at) {
   let input = {};
   try { input = JSON.parse(body || "{}"); } catch {}
@@ -39,8 +39,8 @@ function demoOrganize(state, body, at) {
   return { results };
 }
 
-// Mode démonstration : ?demo=1 l'active (gardé en localStorage), ?demo=0 le coupe.
-// Toutes les requêtes /api/* sont servies localement depuis demo-data.js : rien ne part vers le serveur.
+// Demo mode: ?demo=1 turns it on (kept in localStorage), ?demo=0 turns it off.
+// Every /api/* request is served locally from demo-data.js: nothing goes to the server.
 const DEMO_MODELS = [
   { id: "opus", label: "Opus 5.5", efforts: ["low", "medium", "high", "xhigh"], defaultEffort: "high" },
   { id: "sonnet", label: "Sonnet 5.5", efforts: ["low", "medium", "high"], defaultEffort: "medium" },
@@ -52,7 +52,7 @@ const REPO_URL = "https://github.com/getnoyau/noyau";
 const json = (body, status = 200) => new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 const textFrom = (body) => { try { const value = JSON.parse(body || "{}"); return [value.text, value.message, value.prompt, value.input].find((item) => typeof item === "string" && item.trim()) || ""; } catch { return ""; } };
 
-// Fil de notifications fictif, gardé en mémoire le temps de la page.
+// Fake notification feed, kept in memory for the page's lifetime.
 function demoFeed(state, at) {
   state.feed ||= { items: localized([
     { id: "demo-feed-1", kind: "agent", title: "Atlas a terminé la revue du paiement", body: "3 fichiers modifiés, tests au vert", at: at - 4 * 60_000, readAt: null },
@@ -63,12 +63,12 @@ function demoFeed(state, at) {
   return Object.assign(state.feed, { unread, total: state.feed.items.length });
 }
 
-// ?demo=empty : première installation (aucun moteur, projet ni agent), pour vérifier les écrans vides.
+// ?demo=empty: first install (no engine, project or agent), to check the empty screens.
 export function emptyDemoData(data) {
   return { ...data, sessions: [], projects: [], quotas: {}, inbox: [], todos: [], conversations: {}, assistants: { codex: false, claude: false, antigravity: false, shell: true } };
 }
 
-// ?demo=heavy : noms très longs et beaucoup de données, pour vérifier troncatures et listes chargées.
+// ?demo=heavy: very long names and lots of data, to check truncation and busy lists.
 // Ticket fields on the first Atlas tasks: key, type, agent, branch, PR, idle flag and a pending proposal.
 function heavyTaskLinks(index, session) {
   if (index > 3) return {};
@@ -102,7 +102,7 @@ export function heavyDemoData(data) {
   });
   const sessions = [...data.sessions.map((session) => ({ ...session, project: session.projectId ? { name: byId[session.projectId].name } : null })), ...extra];
   const todos = [...data.todos, ...Array.from({ length: 40 }, (_, index) => ({ ...data.todos[1], id: `demo-heavy-todo-${index}`, text: index % 2 ? `${long} : vérifier chaque écran (${index + 1})` : `Tâche ${index + 1}`, status: ["todo", "review", "done"][index % 3], projectId: projects[index % projects.length].id }))];
-  // Atlas : titres longs, priorités, commentaires non lus et sous-dossiers, comme un vrai projet chargé.
+  // Atlas: long titles, priorities, unread comments and subfolders, like a real busy project.
   const atlas = projects[0].id;
   const comment = (index) => ({ id: `demo-heavy-comment-${index}`, text: "Vu sur la recette, à reprendre.", author: "Claude", createdAt: data.todos[0].createdAt });
   const subFolders = [{ id: "demo-folder-atlas-payment", name: "Paiement et facturation", projectId: null, parentId: `demo-folder-${atlas}` }, { id: "demo-folder-atlas-mobile", name: "Application mobile", projectId: null, parentId: `demo-folder-${atlas}` }];
@@ -148,14 +148,14 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
   const withStatus = (list) => (Object.keys(statusOf).length ? list.map((item) => (statusOf[item.id] ? { ...item, agentStatus: statusOf[item.id] } : item)) : list);
   const sceneElapsed = (name) => { const current = demoScene(); return current?.name === name ? now() - current.at : null; };
   const mapDemo = createMapDemo({ sessions: () => state.sessions, map: (project) => state.map(project), now });
-  // Même machine que demoSetupStatus : VPN WireGuard déjà choisi, interface arrêtée, ZeroTier connecté, cloudflared absent.
+  // Same machine as demoSetupStatus: WireGuard VPN already chosen, interface stopped, ZeroTier connected, cloudflared missing.
   const exposure = createExposureDemo({
     mode: "vpn", port: 4300, httpsPort: 4443, lan: ["192.168.1.42"], vpn: [{ address: "10.147.17.4", kind: "zerotier" }],
     wireguard: { installed: true, interfaceUp: false }, cloudflare: { installed: false, running: false },
     admins: [{ name: data.profile?.name || "Admin", passkeys: 1 }],
   });
   const setupAccounts = createSetupAccountsDemo();
-  // Réglages > Comptes et moteurs : bascule automatique et abonnements, sans compte réel.
+  // Settings > Accounts and engines: automatic switching and subscriptions, without a real account.
   const demoSubscriptions = (state) => ({ autoSwitch: state.autoSwitch || "account", modes: ["off", "account", "engine"], accountsAvailable: true,
     items: [["claude:demo-pro", "claude", "demo-pro", "Pro"], ["codex:primary", "codex", null, null], ["antigravity", "antigravity", null, null]]
       .map(([key, engine, accountId, name]) => ({ key, engine, accountId, name, enabled: !(state.disabledSubscriptions || {})[key] })) });
@@ -206,7 +206,7 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
       return { kind: isSession ? "session" : "project", name: item?.name || "", canShip: isSession, git: { remote: `https://github.com/demo/${project?.id || "atelier"}.git`, branch: "feat/remises", base: "main", onBase: false, dirty: 4, ahead: 1, pushed: false }, shell: { path: folder, user: "camille", host: "atelier-pc", target: null, tmux: isSession ? { session: item?.id, tmpdir: null } : null } };
     }
     const session = pathname.match(/^\/api\/sessions\/([^/]+)(?:\/([^/]+))?$/);
-    // Suppression de compte montrée au relecteur : rien n'est effacé, l'app revient au premier écran.
+    // Account deletion shown to the reviewer: nothing is erased, the app goes back to the first screen.
     if (method === "DELETE" && pathname === "/api/auth/account") return { ok: true };
     // Face ID in the store demo: the native vault approves, the demo server opens the same profile.
     if (method === "POST" && pathname === "/api/auth/biometric/session") return { profile: state.profile };
@@ -237,14 +237,14 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
       if (pathname === "/api/map") return withMachineScene(state.map(new URL(url, "http://demo.local").searchParams.get("project")), now());
       if (pathname === "/api/agents/archives") return { archives: [] };
       if (pathname === "/api/notifications/feed") return demoFeed(state, now());
-      // Passerelle : coupée, sans fournisseur ni clé (formes complètes, l'écran lit models.length et policy.profiles).
+      // Gateway: off, with no provider or key (complete shapes, the screen reads models.length and policy.profiles).
       if (pathname === "/api/gateway/status") return { enabled: false, maxBodyMb: 8, admin: state.profile.role === "admin", rule: { models: null, rpm: null, tokensPerDay: null }, tokensToday: 0, models: [] };
       if (pathname === "/api/gateway/keys") return { keys: [] };
       if (pathname === "/api/gateway/usage" || pathname === "/api/gateway/admin/usage") return { days: 7, totals: { requests: 0, errors: 0, promptTokens: 0, completionTokens: 0, totalTokens: 0, durationMs: 0 }, byProfile: [], byModel: [], byKey: [], recent: [] };
       if (pathname === "/api/gateway/admin/overview") return { policy: { enabled: false, maxBodyMb: 8, roles: { admin: { models: null, rpm: null, tokensPerDay: null }, user: { models: null, rpm: 60, tokensPerDay: 1_000_000 } }, profiles: {} }, providers: [], models: [], profiles: [{ id: state.profile.id, name: state.profile.name, role: "admin", disabled: false }], keys: [] };
       if (pathname === "/api/noyau-home") return { phase: "unpaired", name: "atelier", relay: "https://relay.getnoyau.com" };
       if (pathname === "/api/admin/ollama") return { enabled: true, mode: "cpu", status: { reachable: true, version: "0.12.3" }, config: { baseUrl: "http://127.0.0.1:11434", custom: false, hasKey: false }, models: [{ name: "qwen3:8b", parameterSize: "8.2B", size: 5225388164, family: "qwen3", quantization: "Q4_K_M", contextLength: 40960 }, { name: "llama3.2:3b", parameterSize: "3.2B", size: 2019393189, family: "llama", quantization: "Q4_K_M", contextLength: 131072 }], pulls: [], suggestions: [] };
-      // Comptes et moteurs : deux moteurs détectés, aucun compte supplémentaire (état vide montré tel quel).
+      // Accounts and engines: two engines detected, no extra account (empty state shown as is).
       if (pathname === "/api/engine-registry") return { canInstall: false, engines: [
         { id: "opencode", label: "OpenCode", installed: true, version: "1.4.2", auth: { state: "connected" } },
         { id: "gemini", label: "Gemini CLI", installed: false, installable: true, installLabel: "npm" }] };
@@ -254,7 +254,7 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
       if (pathname === "/api/subscriptions") return demoSubscriptions(state);
       if (pathname === "/api/jira") return { account: null, allowPrivate: false };
       if (pathname === "/api/thread-settings") return { settings: state.threadSettings || { autoSettleDays: 7, workingSection: true } };
-      // Sélecteur de modèle du compositeur : quelques modèles fictifs, rien n'est appliqué.
+      // Composer model picker: a few fake models, nothing is applied.
       if (session?.[2] === "engine-options") return { models: DEMO_MODELS, defaults: { modelId: "sonnet", effort: "medium" }, current: { model: "opus", effort: "high", label: "Opus 5.5" } };
       if (session?.[2] === "conversation" && session[1] === "demo-team-1" && state.team) { const messages = sceneElapsed("tasks") != null ? teamConversation(state.sessions, sceneElapsed("tasks"), now(), "tasks") : teamConversation(state.sessions, sceneElapsed("team"), now()); return { available: true, messages, total: messages.length, contextEvents: [] }; }
       if (session?.[2] === "conversation") return { available: true, messages: state.conversations[decodeURIComponent(session[1])] || [], total: (state.conversations[decodeURIComponent(session[1])] || []).length, contextEvents: state.contextEvents[decodeURIComponent(session[1])] || [] };
@@ -299,7 +299,7 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
       state.projects = [...state.projects, project];
       return { project };
     }
-    // Photo de profil : gardée dans la page, rien n'est envoyé.
+    // Profile photo: kept in the page, nothing is sent.
     if (pathname === `/api/profiles/${state.profile.id}/avatar` && method === "POST") { const file = parsed instanceof FormData ? parsed.get("avatar") : null; if (file) state.profile.avatarUrl = URL.createObjectURL(file); return { profile: state.profile, avatarUrl: state.profile.avatarUrl }; }
     if (pathname === `/api/profiles/${state.profile.id}/avatar` && method === "DELETE") { state.profile.avatarUrl = null; return { profile: state.profile, avatarUrl: null }; }
     if (pathname === `/api/profiles/${state.profile.id}` && method === "PATCH") { if (parsed.homeWidgets) state.profile.homeWidgets = { ...state.profile.homeWidgets, ...parsed.homeWidgets }; return { profile: state.profile }; }
@@ -371,7 +371,7 @@ function demoProjectChat(at) {
   ];
 }
 
-// Assistant d'installation en démo : Claude prêt, Codex à connecter (connexion simulée), Antigravity à installer, aucun téléphone vu.
+// Setup wizard in the demo: Claude ready, Codex to connect (simulated sign-in), Antigravity to install, no phone seen.
 function demoSetupStatus(state, accounts) {
   const status = {
     setup: { completed: true, remote: "wireguard" },
@@ -405,16 +405,16 @@ export function installDemoMode() {
     if (STATIC_DEMO && origin === location.origin && pathname.endsWith("/version.json")) return json({}, 404);
     if (origin !== location.origin || !pathname.startsWith("/api/")) return realFetch(input, init);
     const method = String(init.method || (typeof input === "object" && input.method) || "GET").toUpperCase();
-    // noyau:demo-latency (ms) ralentit les réponses pour auditer les états de chargement.
+    // noyau:demo-latency (ms) slows responses down to audit loading states.
     let latency = 40;
     try { latency = Number(localStorage.getItem("noyau:demo-latency")) || 40; } catch {}
     await new Promise((resolve) => setTimeout(resolve, latency));
     try { return demoFileResponse(method, pathname) || json(route(method, url, init.body)); }
     catch (error) { return json({ error: error.message, ...messageKeyOf(error.message) }, error.status || 500); }
   };
-  // Flux serveur et terminaux : muets en démo.
+  // Server streams and terminals: silent in the demo.
   window.EventSource = class { constructor() { this.readyState = 2; } close() {} addEventListener() {} removeEventListener() {} };
-  // Sockets /ws/* : ouverts et silencieux, pour ne pas afficher « Déconnecté » dans les captures.
+  // /ws/* sockets: open and silent, so screenshots do not show "Disconnected".
   const RealSocket = window.WebSocket;
   window.WebSocket = class extends EventTarget {
     constructor(url) {
@@ -445,7 +445,7 @@ export function installDemoMode() {
   Object.assign(window.WebSocket, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 });
   document.documentElement.dataset.demo = "true";
   if (STATIC_DEMO) installStaticDemo();
-  // ?tour=1 lance la visite guidée une fois l'app affichée (lien de la landing, enregistrement de la vidéo).
+  // ?tour=1 starts the guided tour once the app is shown (landing link, video recording).
   if (new URLSearchParams(location.search).get("tour") === "1") {
     const launch = () => setTimeout(() => { startDemoTour(); document.querySelector(".demo-banner .tour")?.remove(); }, 900);
     if (document.readyState === "complete") launch(); else window.addEventListener("load", launch, { once: true });
@@ -455,7 +455,7 @@ export function installDemoMode() {
 
 const tourSeen = () => { try { return sessionStorage.getItem("noyau:demo-tour-seen") === "1" || new URLSearchParams(location.search).get("tour") === "1"; } catch { return false; } };
 
-// Démo publique : pas de service worker (rien à mettre en cache hors ligne) et un bandeau qui dit ce qu'on regarde.
+// Public demo: no service worker (nothing to cache offline) and a banner saying what you are looking at.
 function installStaticDemo() {
   if (navigator.serviceWorker) navigator.serviceWorker.register = () => Promise.reject(new Error("static demo"));
   const COPY = {
@@ -476,7 +476,7 @@ function installStaticDemo() {
     const [label, close, text, tourLink, installLink] = banner.children;
     close.textContent = "×"; close.setAttribute("aria-label", copy.close); close.addEventListener("click", () => banner.remove());
     label.textContent = copy.label; text.textContent = copy.text;
-    // Visite déjà lancée (automatiquement par ?tour=1 ou à la main) : on ne la repropose pas, elle a son bouton Revoir.
+    // Tour already started (automatically via ?tour=1 or by hand): do not offer it again, it has its Replay button.
     if (tourSeen()) tourLink.remove();
     else { tourLink.textContent = copy.tour; tourLink.addEventListener("click", () => { startDemoTour(); tourLink.remove(); }); }
     installLink.textContent = copy.install; installLink.href = `${REPO_URL}#install`;

@@ -4,7 +4,7 @@ import { AppIcon } from "./app-icon.jsx";
 import { writeClipboard } from "./copy-text.js";
 import { tr } from "./i18n.js";
 
-// Copie le texte Markdown d'une réponse entière, avec un accusé visible deux secondes.
+// Copies the Markdown text of a whole reply, with a visible acknowledgment for two seconds.
 export function CopyMessageButton({ text }) {
   const [state, setState] = useState("");
   const timer = useRef(null);

@@ -30,10 +30,10 @@ const KIND_COUNTS = {
 
 export const summaryParts = (summary) => summary.parts.map((part) => tr(KIND_COUNTS[part.kind]?.[part.count > 1 ? 1 : 0] || "{0} tools", part.count));
 
-// Niveau d'affichage propre à chaque appareil (un téléphone peut rester en Zen, l'ordinateur en Tout).
+// Display level specific to each device (a phone can stay on Zen, the computer on All).
 export function useDisplayLevel() {
   const [level, setLevel] = useState(() => { try { const saved = localStorage.getItem(LEVEL_KEY); return DISPLAY_LEVELS.includes(saved) ? saved : "all"; } catch { return "all"; } });
-  const change = (next) => { setLevel(next); try { localStorage.setItem(LEVEL_KEY, next); } catch { /* stockage indisponible : réglage de la session */ } };
+  const change = (next) => { setLevel(next); try { localStorage.setItem(LEVEL_KEY, next); } catch { /* storage unavailable: session-only setting */ } };
   return [level, change];
 }
 
@@ -124,13 +124,13 @@ function RunClock({ since }) {
   return <span className="tool-group-clock" role="timer">{total >= 3600 ? `${Math.floor(total / 3600)}:${pad(Math.floor(total / 60) % 60)}:${pad(total % 60)}` : `${pad(Math.floor(total / 60))}:${pad(total % 60)}`}</span>;
 }
 
-// Groupe d'appels consécutifs : une ligne de résumé, dépliable.
+// Group of consecutive calls: one summary row, expandable.
 export function ToolGroup({ calls, api, sessionId, live, chatId, expanded }) {
   const summary = summarizeGroup(calls);
   const [openState, setOpen] = useState(() => summary.running > 0 || (summary.failed > 0 && calls.length <= 6));
   const open = expanded ?? openState;
   const last = calls[calls.length - 1];
-  // Replié, le groupe montre quand même l'appel en cours.
+  // Collapsed, the group still shows the running call.
   const shown = open ? calls : calls.filter((call) => call.status === "running").slice(-1);
   const running = [...calls].reverse().find((call) => call.status === "running");
   const added = calls.reduce((sum, call) => sum + (call.changes || []).reduce((total, item) => total + (item.added || 0), 0), 0);

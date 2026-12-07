@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { alignTaskSiblings, markdownFidelity, markdownManager, roundTrip, wikiParts } from "./note-markdown.js";
 
-// Chaque bloc doit revenir mot pour mot après lecture puis écriture par l'éditeur visuel.
+// Each block must come back verbatim after being read then written by the visual editor.
 const EXACT = [
   "# Titre 1\n\n## Titre 2\n\n### Titre 3\n\n#### Titre 4\n\n##### Titre 5\n\n###### Titre 6",
   "Du **gras**, de l'*italique*, du ~~barré~~, du ==surligné== et du `code`.",
@@ -40,7 +40,7 @@ for (const source of EXACT) {
   });
 }
 
-test("les syntaxes Obsidian deviennent des nœuds, pas du texte", () => {
+test("Obsidian syntaxes become nodes, not text", () => {
   const json = markdownManager().parse("==a== [[B]] $c$ [^1]\n\n> [!tip]- T\n> x\n\n[^1]: n\n\n$$\nd\n$$");
   const types = new Set();
   const walk = (node) => { types.add(node.type); (node.content || []).forEach(walk); (node.marks || []).forEach((mark) => types.add(mark.type)); };
@@ -50,13 +50,13 @@ test("les syntaxes Obsidian deviennent des nœuds, pas du texte", () => {
   assert.deepEqual(callout.attrs, { kind: "tip", fold: "-", title: "T" });
 });
 
-test("une variante d'écriture équivalente est acceptée, sans perte", () => {
+test("an equivalent spelling variant is accepted, losslessly", () => {
   for (const source of ["* a\n* b", "| A | B |\n|:-|-:|\n| 1 | [[x]] |", "__gras__ et _italique_", "1) un\n2) deux", "Titre\n====="]) {
     assert.equal(markdownFidelity(source).faithful, true, source);
   }
 });
 
-test("le texte ressemblant à de la syntaxe reste du texte après réécriture", () => {
+test("text that looks like syntax stays text after rewriting", () => {
   const manager = markdownManager();
   const doc = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "1. pas une liste, [[pas un lien]], `pas du code`, $5$" }] }, { type: "paragraph", content: [{ type: "text", text: "# pas un titre" }] }] };
   const markdown = manager.serialize(doc);
@@ -67,13 +67,13 @@ test("le texte ressemblant à de la syntaxe reste du texte après réécriture",
   assert.equal(again.content[1].content[0].text, "# pas un titre");
 });
 
-test("wikiParts : cible, alias, intégration", () => {
+test("wikiParts: target, alias, embed", () => {
   assert.deepEqual(wikiParts("[[Plan Atlas#Objectifs|les objectifs]]"), { embed: false, target: "Plan Atlas", label: "les objectifs" });
   assert.deepEqual(wikiParts("![[schema.png|300]]"), { embed: true, target: "schema.png", label: "schema.png" });
   assert.equal(wikiParts("[[Note#Section]]").label, "Note › Section");
 });
 
-test("le frontmatter Obsidian reste en source pour éviter de perdre les métadonnées", () => {
+test("Obsidian frontmatter stays as source so metadata is not lost", () => {
   const source = "---\ntags: [atlas]\naliases: [Plan]\n---\n\n# Titre";
   assert.deepEqual(markdownFidelity(source), { faithful: false, output: source });
 });

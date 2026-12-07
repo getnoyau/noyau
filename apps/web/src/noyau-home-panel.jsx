@@ -7,7 +7,7 @@ import { AppIcon } from "./app-icon.jsx";
 import { isNativeBillingPlatform } from "./native-billing.js";
 import "./noyau-home-panel.css";
 
-// Administration › Noyau Connect: state pill, the promise and one main action first, everything else folded under « Détails ».
+// Administration › Noyau Connect: state pill, the promise and one main action first, everything else folded under "Details".
 // line: only for states that need more than the pill; the others show the pitch instead.
 const STATES = {
   unpaired: { level: "", label: "Not activated yet", line: "" },
@@ -49,7 +49,7 @@ export const StatePill = ({ status, live = false }) => {
   return <span className={`nh-pill ${state.level}`} role={live ? "status" : undefined}><i aria-hidden="true" />{tr(state.label)}</span>;
 };
 
-// « Accès depuis l'extérieur »: the recommended method, first, leading to its own page.
+// "Remote access": the recommended method, first, leading to its own page.
 export function NoyauConnectCard({ api, onOpen }) {
   const { status, hidden } = useNoyauHome(api);
   if (hidden) return null;

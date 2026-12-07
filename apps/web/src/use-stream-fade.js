@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useEffect } from "react";
 
-// Réponse en cours d'écriture : chaque nouveau bloc (paragraphe, liste, code) apparaît en fondu.
-// Seuls les blocs ajoutés après coup sont marqués ; l'ouverture d'une conversation ne rejoue rien.
+// Reply being written: each new block (paragraph, list, code) fades in.
+// Only blocks added afterwards are marked; opening a conversation replays nothing.
 export function useStreamFade(ref, active) {
   useEffect(() => {
     const root = ref.current;

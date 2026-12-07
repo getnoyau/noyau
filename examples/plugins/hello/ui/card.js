@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Pont postMessage : la page demande une action du plugin, Noyau répond avec le résultat.
+// postMessage bridge: the page asks for a plugin action, Noyau answers with the result.
 let next = 1;
 const waiting = new Map();
 window.addEventListener("message", (event) => {
@@ -12,7 +12,7 @@ const action = (name, payload) => new Promise((resolve) => {
   waiting.set(id, resolve);
   window.parent.postMessage({ type: "noyau:action", id, action: name, payload }, "*");
 });
-// Stockage hors ligne : la collection « wishes » déclarée dans contributes.offline, lue et écrite sur l'appareil.
+// Offline storage: the "wishes" collection declared in contributes.offline, read and written on the device.
 const offline = (op, extra = {}) => new Promise((resolve) => {
   const id = next++;
   waiting.set(id, resolve);

@@ -6,7 +6,7 @@ import "./jump-to-latest.css";
 
 const AWAY_PX = 360;
 
-// Pastille « Aller au dernier message » : visible quand on a remonté le fil, compte ce qui est arrivé depuis.
+// "Jump to latest message" pill: visible once scrolled up, counts what arrived since.
 export function JumpToLatest({ feed, count, working, onJump }) {
   const [away, setAway] = useState(false);
   const seen = useRef(count);

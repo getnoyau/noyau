@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Markdown façon Obsidian pour l'éditeur visuel : surlignage, [[liens]], encadrés repliables, notes de bas de page,
-// formules, HTML conservé tel quel. Sans React : chargé aussi par les tests Node (aller-retour sans perte).
+// Obsidian-style Markdown for the visual editor: highlights, [[links]], foldable callouts, footnotes,
+// math, HTML kept as is. No React: also loaded by Node tests (lossless round trip).
 import { InputRule, Mark, Node, markInputRule, markPasteRule, mergeAttributes } from "@tiptap/core";
 import { MarkdownManager } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
@@ -11,7 +11,7 @@ import { TableKit } from "@tiptap/extension-table";
 import { Marked } from "marked";
 
 export const CALLOUT_KINDS = ["note", "abstract", "info", "todo", "tip", "success", "question", "warning", "failure", "danger", "bug", "example", "quote"];
-// Alias Obsidian ramenés à la famille qui donne couleur et icône.
+// Obsidian aliases mapped to the family that sets color and icon.
 const CALLOUT_FAMILY = { summary: "abstract", tldr: "abstract", hint: "tip", important: "tip", check: "success", done: "success", help: "question", faq: "question", caution: "warning", attention: "warning", fail: "failure", missing: "failure", error: "danger", cite: "quote" };
 export const calloutFamily = (kind) => { const key = String(kind || "note").toLowerCase(); return CALLOUT_KINDS.includes(key) ? key : CALLOUT_FAMILY[key] || "note"; };
 
@@ -21,10 +21,10 @@ const inline = (name, start, pattern, build) => ({
   tokenize(src, tokens, lexer) { const match = pattern.exec(src); return match ? { type: name, raw: match[0], ...build(match, lexer) } : undefined; },
 });
 
-// ==surligné==
+// ==highlighted==
 export const Highlight = Mark.create({
   name: "highlight",
-  // Marque extérieure : « ==**gras**== » reste écrit ainsi.
+  // Outer mark: "==**bold**==" stays written that way.
   priority: 1000,
   parseHTML: () => [{ tag: "mark" }],
   renderHTML: ({ HTMLAttributes }) => ["mark", mergeAttributes(HTMLAttributes), 0],
@@ -37,7 +37,7 @@ export const Highlight = Mark.create({
   addPasteRules() { return [markPasteRule({ find: /(?:^|\s)(==(?!\s)([^=]+?)(?<!\s)==)/g, type: this.type })]; },
 });
 
-// [[Note]], [[Note#Titre|alias]], ![[intégration]] : gardés mot pour mot, affichés en pastille.
+// [[Note]], [[Note#Heading|alias]], ![[embed]]: kept verbatim, shown as chips.
 export function wikiParts(raw) {
   const match = /^(!?)\[\[([^\]]*)\]\]$/.exec(String(raw || ""));
   const inner = (match?.[2] || "").replace(/\\\|/g, "|");
@@ -59,7 +59,7 @@ export const WikiLink = Node.create({
   renderMarkdown: (node) => node.attrs?.raw || "",
 });
 
-// Note de bas de page : appel [^1] et définition « [^1]: texte ».
+// Footnote: reference [^1] and definition "[^1]: text".
 export const FootnoteRef = Node.create({
   name: "footnoteRef", group: "inline", inline: true, atom: true,
   addAttributes: () => ({ label: { default: "1" } }),
@@ -77,7 +77,7 @@ export const FootnoteDef = Node.create({
   renderHTML: ({ node }) => ["div", { "data-footnote-def": node.attrs.label, class: "nyn-fn-def" }, ["span", { class: "nyn-fn-label", contenteditable: "false" }, node.attrs.label], ["span", { class: "nyn-fn-text" }, 0]],
   markdownTokenizer: {
     name: "footnoteDef", level: "block", start: (src) => src.search(/^\[\^/m),
-    // Une seule ligne : une définition sur plusieurs lignes reste du HTML brut (RawBlock) pour ne rien perdre.
+    // Single line only: a multi-line definition stays raw HTML (RawBlock) so nothing is lost.
     tokenize(src, tokens, lexer) {
       const match = /^\[\^([^\]\s]+)\]:[ \t]?([^\n]*)(?:\n|$)/.exec(src);
       if (!match || /^(?: {2,}|\t)\S/.test(src.slice(match[0].length))) return undefined;
@@ -88,7 +88,7 @@ export const FootnoteDef = Node.create({
   renderMarkdown: (node, helpers) => `[^${node.attrs?.label}]: ${node.content ? helpers.renderChildren(node.content) : ""}`.trimEnd(),
 });
 
-// Formules : $x$ dans le texte, $$…$$ en bloc ; le source est gardé tel quel, rendu par KaTeX dans l'éditeur.
+// Math: $x$ inline, $$...$$ as a block; the source is kept as is, rendered by KaTeX in the editor.
 export const MathInline = Node.create({
   name: "mathInline", group: "inline", inline: true, atom: true, selectable: true,
   addAttributes: () => ({ latex: { default: "" } }),
@@ -123,7 +123,7 @@ export const MathBlock = Node.create({
   },
 });
 
-// > [!warning]- Titre : encadré typé, replié par défaut avec « - », ouvert avec « + ».
+// > [!warning]- Title: typed callout, folded by default with "-", open with "+".
 export const Callout = Node.create({
   name: "callout", group: "block", content: "block+", defining: true,
   addAttributes: () => ({ kind: { default: "note" }, fold: { default: "" }, title: { default: "" } }),
@@ -155,7 +155,7 @@ export const Callout = Node.create({
     return { setCallout: (attrs = { kind: "note" }) => ({ commands }) => commands.wrapIn(this.name, attrs), toggleCallout: (attrs = { kind: "note" }) => ({ commands }) => commands.toggleWrap(this.name, attrs) };
   },
   addInputRules() {
-    // « [!tip] » tapé en tête d'une citation la change en encadré.
+    // "[!tip]" typed at the start of a blockquote turns it into a callout.
     return [new InputRule({
       find: /^\[!([A-Za-z][\w-]*)\]([+-]?)\s$/,
       handler: ({ state, range, match }) => {
@@ -168,7 +168,7 @@ export const Callout = Node.create({
   },
 });
 
-// HTML et syntaxes inconnues gardés mot pour mot : affichés comme source, jamais réécrits.
+// HTML and unknown syntax kept verbatim: shown as source, never rewritten.
 const BLOCK_TAGS = "address|article|aside|audio|blockquote|center|details|dialog|div|dl|fieldset|figure|footer|form|h[1-6]|header|hr|iframe|main|nav|ol|p|pre|script|section|style|summary|table|textarea|ul|video";
 const HTML_BLOCK = new RegExp(`^ {0,3}(?:<!--[\\s\\S]*?-->|<\\/?(?:${BLOCK_TAGS})(?=[\\s/>])[^\\n]*)(?:\\n(?![ \\t]*\\n)[^\\n]*)*(?:\\n|$)`, "i");
 const FOOTNOTE_LONG = /^\[\^[^\]\s]+\]:[^\n]*(?:\n(?:(?: {2,}|\t)[^\n]*|[ \t]*(?=\n(?: {2,}|\t)\S)))+(?:\n|$)/;
@@ -195,7 +195,7 @@ export const RawInline = Node.create({
   renderMarkdown: (node) => node.attrs?.raw || "",
 });
 
-// Une URL nue reste nue au lieu de devenir « [url](url) ».
+// A bare URL stays bare instead of becoming "[url](url)".
 const bareUrl = (href, text) => Boolean(href) && text === href && /^(?:https?:\/\/|www\.)\S+$/i.test(href);
 export const NoteLinkBase = Link.extend({
   renderMarkdown(node, helpers, context) {
@@ -210,10 +210,10 @@ export const NoteLinkBase = Link.extend({
 export const OBSIDIAN_EXTENSIONS = [Highlight, WikiLink, FootnoteRef, FootnoteDef, MathInline, MathBlock, Callout, RawBlock, RawInline];
 export const STARTER = { link: false, heading: { levels: [1, 2, 3, 4, 5, 6] } };
 
-// Échappement minimal : Tiptap échappe tout « [ ] _ * ~ », ce qui casse [[liens]] et alourdit le fichier.
-// On n'échappe que si le texte relu ne redonne pas exactement le même texte.
+// Minimal escaping: Tiptap escapes every "[ ] _ * ~", which breaks [[links]] and bloats the file.
+// Escape only if re-reading the text does not give back exactly the same text.
 const BLOCK_START = /^(?:#{1,6}(?=[ \t]|$)|[-+*](?=[ \t])|\d{1,9}(?=[.)][ \t]|[.)]$)|>|`{3}|~{3}|(?:[-*_][ \t]*){3,}$|=+[ \t]*$|\|)/;
-// « 1. » s'échappe en « 1\. », le reste par une barre devant le premier caractère.
+// "1." escapes as "1\.", the rest with a backslash before the first character.
 const blockEscape = (text) => (/^\d/.test(text) ? text.replace(/^(\d+)([.)])/, "$1\\$2") : `\\${text}`);
 const plainText = (tokens) => tokens.every((token) => token.type === "text" ? !token.tokens?.length || plainText(token.tokens) : token.type === "escape");
 const flat = (tokens) => tokens.map((token) => (token.type === "text" && token.tokens?.length ? flat(token.tokens) : token.text)).join("");
@@ -231,7 +231,7 @@ if (!MarkdownManager.prototype.__nyMinimalEscape) {
     try {
       const tokens = new this.markedInstance.Lexer(this.markedInstance.defaults).inlineTokens(out);
       if (plainText(tokens) && decode(flat(tokens)) === text) return out;
-    } catch { /* repli : échappement complet */ }
+    } catch { /* fallback: full escaping */ }
     const full = originalEncode.call(this, text, node, parentNode).replace(/([$=^|])/g, "\\$1");
     return first && BLOCK_START.test(full) && !full.startsWith("\\") ? blockEscape(full) : full;
   };
@@ -270,20 +270,20 @@ export const TaskList = BaseTaskList.extend({
   },
 });
 
-// Extensions sans affichage, pour lire et écrire le Markdown hors éditeur (tests, contrôle de fidélité).
+// Headless extensions, to read and write Markdown outside the editor (tests, fidelity check).
 export function headlessExtensions() {
   return [StarterKit.configure(STARTER), NoteLinkBase, Image, TaskList, TaskItem.configure({ nested: true }), TableKit, ...OBSIDIAN_EXTENSIONS];
 }
 
-// Sortie de l'éditeur : pas de paragraphes « &nbsp; » ni de lignes vides en série, hors blocs de code.
+// Editor output: no "&nbsp;" paragraphs or runs of blank lines, outside code blocks.
 export function tidyMarkdown(markdown) {
   return String(markdown || "").split(/(^```[\s\S]*?^```[^\n]*$|^\$\$[\s\S]*?\$\$[ \t]*$)/m).map((part, index) => (index % 2 ? part : part.replace(/^(?:&nbsp;| )[ \t]*$/gm, "").replace(/\n{3,}/g, "\n\n"))).join("").replace(/^\n+/, "").replace(/\s+$/, "");
 }
 
-// Contrôle de fidélité : le Markdown relu par l'éditeur puis réécrit doit donner le même rendu, échappements
-// significatifs pour Obsidian compris ([[, $, ==, #…). Sinon la note s'ouvre en Markdown, sans rien perdre.
+// Fidelity check: Markdown read by the editor then rewritten must render the same, including escapes
+// that matter to Obsidian ([[, $, ==, #...). Otherwise the note opens in Markdown, losing nothing.
 const canon = new Marked({ gfm: true });
-// Seul « \# » compte en plus : l'échappeur vérifie déjà [[, $, == avec le vrai lecteur, pas les tags d'Obsidian.
+// Only "\#" is added: the escaper already checks [[, $, == with the real parser, not Obsidian tags.
 canon.use({ renderer: { text(token) { return token.type === "escape" && token.text === "#" ? "\\#" : false; } } });
 const normalize = (markdown) => canon.parse(String(markdown || "").replace(/\r\n?/g, "\n"))
   .replace(/<\/?p>/g, " ").replace(/<input [^>]*?(checked="")?[^>]*>/g, (match, checked) => (checked ? "[x]" : "[ ]"))
@@ -295,9 +295,9 @@ export function roundTrip(markdown, manager = markdownManager()) { return tidyMa
 export function markdownFidelity(markdown, manager = markdownManager()) {
   const source = String(markdown || "");
   if (!source.trim()) return { faithful: true, output: "" };
-  // Le frontmatter YAML est une métadonnée Obsidian, pas une règle horizontale suivie
-  // d'un titre Setext : le rendu HTML seul ne permet pas de distinguer ces deux cas.
-  // Tant qu'il n'est pas éditable sans perte, conserver impérativement la source.
+  // YAML frontmatter is Obsidian metadata, not a horizontal rule followed
+  // by a Setext heading: the rendered HTML alone cannot tell the two apart.
+  // Until it can be edited losslessly, the source must be kept.
   if (/^(?:\uFEFF)?---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/.test(source)) return { faithful: false, output: source };
   try {
     const output = roundTrip(source, manager);

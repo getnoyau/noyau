@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Palette ANSI accordée au thème : lisible sur fond sombre comme sur fond clair. */
+/* ANSI palette tuned to the theme: readable on dark and light backgrounds alike. */
 :root { --ansi-0: #4b5563; --ansi-1: #f87171; --ansi-2: #4ade80; --ansi-3: #facc15; --ansi-4: #60a5fa; --ansi-5: #c084fc; --ansi-6: #22d3ee; --ansi-7: #d1d5db; --ansi-8: #9ca3af; --ansi-9: #fca5a5; --ansi-10: #86efac; --ansi-11: #fde047; --ansi-12: #93c5fd; --ansi-13: #d8b4fe; --ansi-14: #67e8f9; --ansi-15: #f9fafb; }
 :root[data-theme="light"] { --ansi-0: #1f2937; --ansi-1: #b91c1c; --ansi-2: #15803d; --ansi-3: #a16207; --ansi-4: #1d4ed8; --ansi-5: #7e22ce; --ansi-6: #0e7490; --ansi-7: #4b5563; --ansi-8: #6b7280; --ansi-9: #dc2626; --ansi-10: #16a34a; --ansi-11: #ca8a04; --ansi-12: #2563eb; --ansi-13: #9333ea; --ansi-14: #0891b2; --ansi-15: #111827; }
 .ny-ansi-fg-0 { color: var(--ansi-0); } .ny-ansi-fg-1 { color: var(--ansi-1); } .ny-ansi-fg-2 { color: var(--ansi-2); } .ny-ansi-fg-3 { color: var(--ansi-3); }

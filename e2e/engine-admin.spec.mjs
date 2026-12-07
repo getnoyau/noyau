@@ -67,7 +67,7 @@ test("engines: detected active by default, a switched-off engine is no longer of
   await context.close();
 });
 
-test("Ollama missing: a clear state, the install command, then Revérifier", async ({ browser }) => {
+test("Ollama missing: a clear state, the install command, then Check again", async ({ browser }) => {
   const port = Number(new URL(fake.url).port);
   await fake.close();
   const { context, page, ollama } = await openPanel(browser, undefined, "fr", "ollama");
@@ -130,7 +130,7 @@ test("Ollama: installed models, suggestions, tracked download, cancel, delete", 
   await context.close();
 });
 
-test("Ollama: address and key in Avancé, the key never comes back to the browser", async ({ browser }) => {
+test("Ollama: address and key in Advanced, the key never comes back to the browser", async ({ browser }) => {
   const { context, ollama: panel } = await openPanel(browser, undefined, "fr", "ollama");
   await panel.getByText("Avancé : adresse et clé d'accès").click();
   const key = panel.getByLabel("Clé d'accès (si ton Ollama est derrière un proxy)");

@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Téléphone : barre à pilules (Accueil, Agents, raccourci épinglé, Espace) et écran Espace. Jetons : src/design/tokens.css. */
+/* Phone: pill bar (Home, Agents, pinned shortcut, Space) and Space screen. Tokens: src/design/tokens.css. */
 .ny-mark-glyph { display: block; overflow: visible; }
 .ny-mark-glyph circle { fill: currentColor; }
 .ny-mark-glyph path { fill: none; stroke: currentColor; stroke-width: 32; stroke-linecap: round; }
 .ny-space-glyph { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 @media (max-width: 759px) {
-  /* Bouton rond des barres du haut (menu, réglages, nouveau) */
+  /* Round button of the top bars (menu, settings, new) */
   .ny-round-button {
     display: grid; place-items: center; flex: none; width: 48px; height: 48px; min-height: 48px; padding: 0;
     border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-pill); background: var(--ny-surface-raised); color: var(--ny-text);
@@ -16,7 +16,7 @@
   .ny-round-button.ghost { width: 44px; height: 44px; min-height: 44px; border-color: transparent; background: transparent; }
   .ny-round-button:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 2px; }
 
-  /* Champ flottant en bas (saisie de l'accueil, recherche d'Espace) */
+  /* Floating bottom field (home input, Space search) */
   .ny-float-field {
     display: flex; align-items: center; gap: var(--ny-space-1); height: 56px; padding: 0 6px 0 var(--ny-space-4);
     border: 1px solid var(--ny-input-border); border-radius: var(--ny-radius-pill); background: var(--ny-surface-raised); color: var(--ny-text-muted);
@@ -25,7 +25,7 @@
   .ny-float-field > input::placeholder { color: var(--ny-text-muted); }
   .ny-float-field > input::-webkit-search-cancel-button { display: none; }
 
-  /* Barre du bas : pilules sans libellé, seule la pilule courante porte un fond. */
+  /* Bottom bar: unlabeled pills, only the current pill has a background. */
   .ny-dock.ny-pill-bar {
     display: flex; justify-content: center; gap: var(--ny-pill-gap, 22px);
     padding: var(--ny-space-2) max(var(--ny-space-4), var(--ny-safe-left, 0px)) max(var(--ny-space-3), calc(var(--ny-safe-bottom, env(safe-area-inset-bottom)) - 4px)) max(var(--ny-space-4), var(--ny-safe-right, 0px));
@@ -49,7 +49,7 @@
   .ny-pill-dot { position: absolute; top: 7px; right: 17px; width: 10px; height: 10px; border-radius: var(--ny-radius-pill); background: var(--ny-state-waiting); box-shadow: 0 0 0 2.5px var(--ny-canvas); }
   .ny-pill-dot.update { background: var(--ny-accent); }
 
-  /* Espace */
+  /* Space */
   .ny-space { padding-top: calc(var(--ny-space-2) + var(--ny-safe-top, env(safe-area-inset-top))); padding-bottom: calc(170px + var(--ny-safe-bottom, env(safe-area-inset-bottom))); }
   .ny-space-top { display: flex; align-items: center; justify-content: space-between; padding: var(--ny-space-1) var(--ny-space-4) var(--ny-space-4); }
   .ny-space-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 0 var(--ny-space-4); }
@@ -90,7 +90,7 @@
   .ny-space-tile[data-hue="quotas"] { --ny-tile-hue: var(--ny-hue-quotas); }
   .ny-space-tile[data-hue="admin"] { --ny-tile-hue: var(--ny-hue-admin); }
 
-  /* Toast « épinglé » au-dessus de la barre */
+  /* "Pinned" toast above the bar */
   .ny-pin-toast { bottom: calc(84px + var(--ny-safe-bottom, env(safe-area-inset-bottom))) !important; white-space: nowrap; }
   body:has(.ny-space) .ny-pin-toast { bottom: calc(152px + var(--ny-safe-bottom, env(safe-area-inset-bottom))) !important; }
   .ny-pin-toast .ny-space-glyph { width: 18px; height: 18px; color: var(--ny-text-muted); }

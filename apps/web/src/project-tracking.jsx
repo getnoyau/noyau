@@ -36,7 +36,7 @@ function reportKind(report) {
   return ext === "htm" ? "html" : ["jpg", "jpeg", "png", "webp", "gif"].includes(ext) ? "image" : ext;
 }
 
-// Decision Go / Non: une note optionnelle part avec la notification a l'agent proprietaire.
+// Go / No decision: an optional note goes with the notification to the owning agent.
 function DecisionButtons({ projectId, boardId, item, api, onDone }) {
   const [busy, setBusy] = useState("");
   async function decide(decision) {
@@ -171,7 +171,7 @@ function readOpen(key) {
 
 export default function ProjectTracking({ project, api, onOpenAgent, storageKey, publications = null }) {
   const [data, setData] = useState(null);
-  // Repliee par defaut; l'etat ouvert/ferme est memorise par profil et par projet.
+  // Collapsed by default; the open/closed state is remembered per profile and per project.
   const [open, setOpen] = useState(() => (storageKey ? readOpen(storageKey) : false));
   const toggle = (event) => {
     const next = event.currentTarget.open;

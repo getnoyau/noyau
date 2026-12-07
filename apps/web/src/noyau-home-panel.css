@@ -44,7 +44,7 @@
 .nh button:disabled { opacity: .55; cursor: default; }
 .nh .nh-danger { color: var(--ny-state-error); }
 
-/* Recommended method card, first in « Accès depuis l'extérieur ». */
+/* Recommended method card, first in "Remote access". */
 .nh-card, .nyadm .nh-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; width: 100%; padding: 16px 18px; border: 1px solid var(--ny-accent); border-radius: var(--ny-radius-lg); background: var(--ny-surface); color: inherit; font: inherit; text-align: left; cursor: pointer; box-shadow: 0 0 0 1px var(--ny-accent) inset; }
 .nh-card:hover { background: var(--ny-surface-hover); }
 .nh-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
@@ -57,7 +57,7 @@
 .nh-card small { color: var(--ny-text-muted); font-size: var(--ny-text-sm); line-height: 1.45; }
 .nh-card-go { display: inline-flex; align-items: center; gap: 4px; color: var(--ny-accent); font-size: var(--ny-text-sm); font-weight: var(--ny-weight-strong); }
 
-/* « Autres méthodes (avancé) », folded by default. */
+/* "Other methods (advanced)", folded by default. */
 .nyadm-advanced { border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface); }
 .nyadm-advanced > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; min-height: 52px; padding: 12px 18px; cursor: pointer; list-style: none; }
 .nyadm-advanced > summary::-webkit-details-marker { display: none; }

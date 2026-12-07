@@ -5,10 +5,10 @@ import { tr } from "../i18n.js";
 import { AppIcon } from "../app-icon.jsx";
 import "./thread-menu.css";
 
-// Menu « ••• » d'un fil : fenêtre ancrée au bureau, feuille du bas au téléphone (< 760 px, thread-menu.css).
+// Thread "•••" menu: anchored popover on desktop, bottom sheet on phone (< 760 px, thread-menu.css).
 // groups : [{ id, label, tiles, items: [{ id, icon, label, detail, badge, tone, phoneOnly, onSelect | panel | choice }] }]
 // tiles : big shortcut buttons in a row (the actions used most), above the regular list.
-// choice : { label, value, options: [{ value, label, detail, disabled }], onChange } : liste native au téléphone, sous-page au bureau.
+// choice: { label, value, options: [{ value, label, detail, disabled }], onChange }: native list on phone, sub-page on desktop.
 
 // Five or six tiles wrap as 3 + 2 or 3 + 3, never one lone tile under a row of four.
 const tileColumns = (count) => (count === 5 || count === 6 ? 3 : Math.min(count, 4));
@@ -23,7 +23,7 @@ export function ThreadMenu({ open, anchor, onClose, label, title, subtitle, grou
     if (!open) return undefined;
     const place = () => {
       const rect = anchor?.getBoundingClientRect?.();
-      // Calé sous le bouton, bord droit aligné, sans jamais sortir de l'écran (300 px de large, 8 px de marge).
+      // Placed under the button, right edges aligned, never leaving the screen (300 px wide, 8 px margin).
       const right = rect && Math.min(Math.max(8, Math.round(window.innerWidth - rect.right)), Math.max(8, window.innerWidth - 308));
       setPos(rect && rect.width ? { top: Math.round(Math.min(rect.bottom + 6, window.innerHeight - 160)), right } : null);
     };
@@ -32,7 +32,7 @@ export function ThreadMenu({ open, anchor, onClose, label, title, subtitle, grou
     return () => window.removeEventListener("resize", place);
   }, [open, anchor]);
 
-  // Focus sur la première ligne à l'ouverture et à chaque changement de page.
+  // Focus the first row on open and on each page change.
   useLayoutEffect(() => {
     if (open) [...(box.current?.querySelectorAll(".ny-tmenu-row:not(:disabled)") || [])].find((row) => row.offsetParent)?.focus({ preventScroll: true });
   }, [open, view]);
@@ -133,7 +133,7 @@ function MenuRow({ item, onPick, onChoose }) {
     return (
       <>
         <button type="button" className={`${cls} ny-tmenu-desk`} disabled={item.disabled} onClick={() => onPick(item)}><RowContent item={item} trailing /></button>
-        {/* Téléphone : la liste native du système s'ouvre en feuille ; le <select> transparent couvre toute la ligne. */}
+        {/* Phone: the system's native list opens as a sheet; the transparent <select> covers the whole row. */}
         <label className={`${cls} ny-tmenu-native ny-tmenu-phone`}>
           <RowContent item={item} trailing />
           <select value={choice.value} disabled={item.disabled} aria-label={choice.ariaLabel || choice.label} onChange={(event) => onChoose(event.target.value)}>

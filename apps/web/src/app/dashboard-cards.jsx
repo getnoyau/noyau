@@ -127,7 +127,7 @@ export function AgentArchives({ onOpen, compact = false }) {
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
-    // Un archivage ailleurs dans l'ecran rafraichit immediatement la liste.
+    // An archive elsewhere on the screen refreshes the list immediately.
     window.addEventListener("noyau:archives", load);
     const timer = setInterval(load, open ? 20_000 : 60_000);
     return () => { window.removeEventListener("noyau:archives", load); clearInterval(timer); };

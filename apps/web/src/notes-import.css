@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Import, export et OneNote : dialogue autonome, indépendant du dialogue de partage */
+/* Import, export and OneNote: standalone dialog, independent of the share dialog */
 .nyi button, .nyi select, .nyi input { font: inherit; color: var(--ny-text); }
 .nyi .ny-btn--primary { color: var(--ny-accent-contrast); }
 .nyi :focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 1px; }
@@ -79,12 +79,12 @@
 .nyi-points { display: grid; gap: var(--ny-space-2); margin: 0; padding-left: var(--ny-space-5); color: var(--ny-text-muted); line-height: 1.5; }
 .nyi a.ny-btn { text-decoration: none; }
 
-/* Pastille d'origine dans la liste */
+/* Source badge in the list */
 .nyn-item-origin { display: inline-flex; align-items: center; padding: 0 5px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-sm); color: var(--ny-text-faint); font-size: var(--ny-text-2xs); line-height: 15px; }
 
 @media (max-width: 759px) {
   .nyi-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  /* Six sources sur deux lignes de trois : aucune ne sort de l'écran. */
+  /* Six sources on two rows of three: none goes off screen. */
   .nyi-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: var(--ny-space-2) var(--ny-space-3); border-right: 0; border-bottom: 1px solid var(--ny-border); }
   .nyi-tabs button { justify-content: center; min-width: 0; min-height: 40px; padding: 0 var(--ny-space-2); }
   .nyi-tabs button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -95,7 +95,7 @@
   .nyi-pane footer > * { flex: 1; justify-content: center; }
 }
 
-/* Obsidian : synchro d'un coffre au-dessus de l'import ponctuel, un seul défilement */
+/* Obsidian: vault sync above the one-off import, a single scroll */
 .nyi-stack > .nyi-pane { padding: 0; max-height: none; overflow: visible; }
 .nyi-sub { margin: 0; color: var(--ny-text-muted); font-size: var(--ny-text-xs); font-weight: var(--ny-weight-medium); text-transform: uppercase; letter-spacing: .04em; }
 .nyi-vaults footer { display: flex; justify-content: flex-end; gap: var(--ny-space-2); }

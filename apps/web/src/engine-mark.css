@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Pictogramme de moteur et carte de moteur (Nouvel agent, Nouvelle équipe). */
+/* Engine icon and engine card (New agent, New team). */
 .ny-engine-mark { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: var(--ny-radius-md, 8px); color: var(--ny-text-muted); background: var(--ny-surface-active); }
 .ny-engine-mark b { font: 600 var(--ny-text-sm, 13px)/1 var(--ny-font-mono, monospace); }
 .ny-engine-mark.green { color: var(--green); background: color-mix(in srgb, var(--green) 14%, transparent); }
@@ -30,7 +30,7 @@
   .ny-engine-tiles { grid-template-columns: 1fr 1fr; }
   .ny-engine-tiles > .ny-engine-tile { height: auto; min-height: 88px; }
 }
-/* Téléphone : deux colonnes fixes, la dernière carte impaire prend toute la ligne au lieu de rester seule. */
+/* Phone: two fixed columns, the last odd card takes the full row instead of sitting alone. */
 @media (max-width: 520px) {
   .ny-engine-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ny-engine-tiles > .ny-engine-tile:last-child:nth-child(odd) { grid-column: 1 / -1; }

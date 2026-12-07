@@ -253,7 +253,7 @@ export class SystemResourcesService {
   dockerSnapshot() {
     const now = Date.now();
     if (now - this.docker.at > DOCKER_TTL_MS && !this.docker.pending) {
-      // docker stats prend ~2 s: on sert la valeur precedente et on rafraichit en fond.
+      // docker stats takes ~2 s: serve the previous value and refresh in the background.
       this.docker.pending = this.dockerStats()
         .then((value) => { this.docker.value = value; })
         .catch(() => {})
@@ -400,7 +400,7 @@ export class SystemResourcesService {
     processes.forEach((p, index) => { p.swapMb = Math.round(swapKb[index] / 1024); });
     const topSwap = await pick(processes.filter((p) => p.swapMb >= 20).sort((a, b) => b.swapMb - a.swapMb).slice(0, 10));
     const swappiness = platform.capabilities.swappiness ? await readNumber("/proc/sys/vm/swappiness") : null;
-    // Sessions IA lancees hors Noyau: on remonte au plus haut processus CLI et on somme son sous-arbre.
+    // AI sessions started outside Noyau: climb to the topmost CLI process and sum its subtree.
     const byPid = new Map(processes.map((p) => [p.pid, p]));
     const externalRoots = new Set();
     for (const proc of processes) {

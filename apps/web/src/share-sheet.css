@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Envoyer à un agent (incoming OS share): body of a <Modal className="share-sheet">. */
+/* Send to an agent (incoming OS share): body of a <Modal className="share-sheet">. */
 .share-sheet .share-sheet-body {
   display: grid;
   align-content: start;

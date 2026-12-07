@@ -40,7 +40,7 @@ test("le marqueur d'agent ne vient que du prompt système, jamais d'une citation
   assert.equal(agentMarker(developer, "codex"), "noyau-agent-x-1234");
 });
 
-test("une session Codex donne son parent sans garder ses instructions", () => {
+test("a Codex session gives its parent without keeping its instructions", () => {
   const meta = parseCodexMeta(codexMeta("t2", { source: { subagent: { thread_spawn: { parent_thread_id: "t1", agent_path: "/root/audit_leger", agent_nickname: "Kuhn" } } } }));
   assert.deepEqual(meta, { thread: "t2", cwd: "/w/a", entry: "codex-tui", parent: "t1", desc: "audit_leger", type: "Kuhn" });
 });
@@ -54,7 +54,7 @@ const antigravityStep = ({ seconds = T0 / 1000, id = "bot-1", input = 100, outpu
   fieldLen(9, Buffer.concat([fieldVar(1, 1319), fieldVar(2, input), fieldVar(3, output), fieldVar(4, written), fieldVar(5, read), fieldLen(7, Buffer.from(id))])),
 ]);
 
-test("une étape Antigravity donne sa consommation et sa date", () => {
+test("an Antigravity step gives its usage and date", () => {
   assert.deepEqual(decodeAntigravityStep(antigravityStep({ write: 7 })), { id: "bot-1", at: Math.floor(T0 / 1000) * 1000, fresh: 127, cached: 500, input: 100, output: 20, cacheWrite: 7 });
   assert.equal(decodeAntigravityStep(antigravityStep({ id: "5j0Ua4CuA7WD7M8Pq93xiQE" }))?.id, "5j0Ua4CuA7WD7M8Pq93xiQE");
   assert.equal(decodeAntigravityStep(antigravityStep({ id: "x" })), null);
@@ -62,7 +62,7 @@ test("une étape Antigravity donne sa consommation et sa date", () => {
   assert.equal(decodeAntigravityStep(Buffer.from("n'importe quoi")), null);
 });
 
-test("Claude: une réponse sur plusieurs lignes compte une fois, y compris recopiée dans un autre fichier", async (t) => {
+test("Claude: a multi-line reply counts once, even when copied into another file", async (t) => {
   const { roots } = await fixture(t);
   const file = path.join(roots.claudeRoot, "proj", "s1.jsonl");
   await write(file, [claudeLine("m1", { output: 1 }), claudeLine("m1", { output: 5 }), claudeLine("m2", { minutes: 90 })]);
@@ -73,7 +73,7 @@ test("Claude: une réponse sur plusieurs lignes compte une fois, y compris recop
   assert.deepEqual(stats.totals, { fresh: 30, cached: 200, messages: 2 });
 });
 
-test("le scan est incrémental et survit à un redémarrage sans recompter", async (t) => {
+test("the scan is incremental and survives a restart without recounting", async (t) => {
   const { roots } = await fixture(t);
   const file = path.join(roots.claudeRoot, "proj", "s1.jsonl");
   await write(file, [claudeLine("m1")]);
@@ -93,7 +93,7 @@ test("le scan est incrémental et survit à un redémarrage sans recompter", asy
   assert.equal(second.query({ ...range, registry: emptyRegistry }).providers.claude.totals.messages, 3);
 });
 
-test("un transcript effacé par la CLI garde sa consommation", async (t) => {
+test("a transcript erased by the CLI keeps its usage", async (t) => {
   const { roots } = await fixture(t);
   const file = path.join(roots.claudeRoot, "proj", "s1.jsonl");
   await write(file, [claudeLine("m1")]);
@@ -104,7 +104,7 @@ test("un transcript effacé par la CLI garde sa consommation", async (t) => {
   assert.equal(scanner.query({ ...range, registry: emptyRegistry }).providers.claude.totals.fresh, 15);
 });
 
-test("une ligne géante est ignorée sans perdre les suivantes ni décaler le fichier", async (t) => {
+test("a giant line is skipped without losing the next ones or shifting the file", async (t) => {
   const { roots } = await fixture(t);
   const file = path.join(roots.claudeRoot, "proj", "s1.jsonl");
   await write(file, [claudeLine("m1"), "x".repeat(17 * 1024 * 1024), claudeLine("m2")]);
@@ -116,7 +116,7 @@ test("une ligne géante est ignorée sans perdre les suivantes ni décaler le fi
   assert.equal(scanner.query({ ...range, registry: emptyRegistry }).providers.claude.totals.messages, 3);
 });
 
-test("Claude: un sous-agent suit son parent avec sa description, sans contenu", async (t) => {
+test("Claude: a subagent follows its parent with its description, without content", async (t) => {
   const { roots } = await fixture(t);
   await write(path.join(roots.claudeRoot, "proj", "s1.jsonl"), [snapshot("noyau-agent-a-0001"), claudeLine("m1", { input: 100, output: 0 })]);
   const sub = path.join(roots.claudeRoot, "proj", "s1", "subagents", "agent-z.jsonl");
@@ -137,7 +137,7 @@ test("Claude: un sous-agent suit son parent avec sa description, sans contenu", 
   assert.equal((await fs.readFile(path.join(roots.stateDir, "state.json"), "utf8")).includes("PROMPT PRIVE"), false);
 });
 
-test("Codex: écarts entre compteurs, sous-agent rattaché au fil parent, exec hors agent", async (t) => {
+test("Codex: deltas between counters, subagent linked to the parent thread, exec outside an agent", async (t) => {
   const { roots } = await fixture(t);
   const threads = { parent: "11111111-1111-1111-1111-111111111111", child: "22222222-2222-2222-2222-222222222222", exec: "33333333-3333-3333-3333-333333333333" };
   await write(path.join(roots.codexRoot, `rollout-${threads.parent}.jsonl`), [codexMeta(threads.parent), codexCount(100, 40, 10), codexCount(100, 40, 10), codexCount(150, 60, 20, 5)]);
@@ -168,13 +168,13 @@ test("attribution: seul agent du dossier = probable, plusieurs = hors agent, jam
   assert.equal(shared.rows.length, 0);
   assert.equal(shared.outside.folders[0].reason, "ambiguous");
   assert.equal(shared.outside.fresh, 100);
-  // L'agent créé après coup ne peut pas être l'auteur.
+  // An agent created afterwards cannot be the author.
   const later = aggregateFor({}, { agents: { a: { name: "A", cwd: "/w/a", createdAt: iso(600) } }, links: {} });
   assert.equal(later.rows.length, 0);
   assert.equal(later.outside.folders[0].reason, "no-agent");
 });
 
-test("attribution: un script n'est jamais donné à un agent; un agent supprimé reste identifié", () => {
+test("attribution: a script is never given to an agent; a deleted agent stays identified", () => {
   const scripted = aggregateFor({ entry: "sdk-cli" }, { agents: { a: { name: "A", cwd: "/w/a" } }, links: {} });
   assert.equal(scripted.rows.length, 0);
   assert.equal(scripted.outside.folders[0].reason, "scripted");
@@ -189,21 +189,21 @@ test("attribution: un script n'est jamais donné à un agent; un agent supprimé
   assert.equal(alias.rows[0].agentId, "a");
 });
 
-test("le dossier de llm-proxy est compté à part", () => {
+test("the llm-proxy folder is counted separately", () => {
   const stats = aggregateFor({ cwd: "/w/proxy" }, { agents: { a: { name: "A", cwd: "/w/proxy" } }, links: {} });
   assert.equal(stats.rows.length, 0);
   assert.equal(stats.proxy.fresh, 100);
   assert.equal(stats.attribution.proxy, 100);
 });
 
-test("la période exclut ce qui est hors bornes", () => {
+test("the period excludes what is out of bounds", () => {
   const files = new Map([["/c/p/x.jsonl", { provider: "claude", h: { [Math.floor(T0 / 3_600_000)]: [100, 0, 1], [Math.floor(T0 / 3_600_000) - 48]: [7, 0, 1] }, firstAt: T0, lastAt: T0, cwd: "/w/a", entry: "cli" }]]);
   const stats = aggregateQuotaStats({ files, registry: emptyRegistry, from: T0 - 3_600_000, to: T0 + 3_600_000 }).providers.claude;
   assert.equal(stats.totals.fresh, 100);
   assert.equal(stats.firstDataAt, new Date(T0).toISOString());
 });
 
-test("période: valeurs par défaut, dates libres, refus des dates invalides", () => {
+test("period: defaults, free dates, invalid dates refused", () => {
   const now = Date.parse("2026-11-01T12:00:00");
   assert.deepEqual(parseQuotaPeriod({}, now), { period: "7d", from: now - 7 * 86_400_000, to: now });
   assert.equal(parseQuotaPeriod({ period: "24h" }, now).from, now - 86_400_000);
@@ -216,7 +216,7 @@ test("période: valeurs par défaut, dates libres, refus des dates invalides", (
   assert.equal(parseQuotaPeriod({ from: "x", to: "2026-10-03" }, now), null);
 });
 
-test("les liens survivent au changement de transcript et à la suppression de l'agent", async (t) => {
+test("links survive a transcript change and the agent's deletion", async (t) => {
   const { root } = await fixture(t);
   const file = path.join(root, "links.json");
   const links = new QuotaLinks({ file, debounceMs: 0 });
@@ -237,7 +237,7 @@ test("les liens survivent au changement de transcript et à la suppression de l'
   assert.equal(again.data.agents.a.archived, false);
 });
 
-test("le store signale chaque changement: le lien est pris avant un redémarrage à neuf", async (t) => {
+test("the store reports each change: the link is taken before a fresh restart", async (t) => {
   const { root } = await fixture(t);
   const store = new SessionStore(path.join(root, "sessions.json"));
   const links = new QuotaLinks();
@@ -247,7 +247,7 @@ test("le store signale chaque changement: le lien est pris avant un redémarrage
   assert.equal(links.data.links["claude:one"], "a");
 });
 
-test("un profil ne reçoit ni le nom ni les dossiers de ce qu'il ne voit pas", () => {
+test("a profile gets neither the name nor the folders of what it cannot see", () => {
   const raw = { status: "ok", proxy: { workdir: "/secret/proxy", requests: null }, providers: { claude: {
     rows: [{ agentId: "a", name: "Mien", fresh: 10, cached: 1, messages: 1 }, { agentId: "b", name: "Prive", fresh: 20, cached: 2, messages: 2, sub: { items: [{ label: "description privée" }] } }],
     outside: { fresh: 5, cached: 5, messages: 5, folders: [{ cwd: "/secret/dossier" }] },
@@ -263,7 +263,7 @@ test("un profil ne reçoit ni le nom ni les dossiers de ce qu'il ne voit pas", (
   assert.equal(admin.providers.claude.outside.folders[0].cwd, "/secret/dossier");
 });
 
-test("le % hebdo n'existe que si le rendement est fiable, et jamais pour Antigravity", () => {
+test("the weekly % exists only when the yield is reliable, and never for Antigravity", () => {
   const provider = () => ({ totals: { fresh: 100, cached: 0 }, rows: [{ fresh: 100, cached: 0 }], outside: { fresh: 0, cached: 0, folders: [] } });
   const raw = { status: "ok", providers: { claude: provider(), codex: provider(), antigravity: provider() } };
   const result = addQuotaEstimates(raw, { claude: { freshPerPercent: 10, allPerPercent: 10, source: "week" }, codex: { reason: "low-usage" } }).providers;
@@ -274,7 +274,7 @@ test("le % hebdo n'existe que si le rendement est fiable, et jamais pour Antigra
   assert.equal(result.antigravity.estimate.available, false);
 });
 
-test("le rendement réutilise la semaine en cours, sinon le dernier rendement gardé, jamais un quota périmé", () => {
+test("the yield reuses the current week, otherwise the last kept yield, never a stale quota", () => {
   const now = Date.parse("2026-11-01T12:00:00Z");
   const window = { usedPercent: 19.5, start: now - 2 * 86_400_000, resetsAt: now + 5 * 86_400_000, updatedAt: now };
   const week = budgetYieldFor("claude", window, { fresh: 2000, cached: 8000 }, {}, now);
@@ -286,7 +286,7 @@ test("le rendement réutilise la semaine en cours, sinon le dernier rendement ga
 });
 
 const hasPython = (() => { try { execFileSync("python3", ["-c", "import sqlite3"]); return true; } catch { return false; } })();
-test("Antigravity: lecture réelle d'une base sans créer de fichier à côté", { skip: !hasPython }, async (t) => {
+test("Antigravity: real read of a database without creating a file next to it", { skip: !hasPython }, async (t) => {
   const { roots } = await fixture(t);
   const make = String.raw`
 import sqlite3,sys,binascii

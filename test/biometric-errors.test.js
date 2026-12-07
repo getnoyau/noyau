@@ -63,7 +63,7 @@ test("real sensor and legacy labels", () => {
   assert.equal(biometricSensor("biometric").unlock, "Déverrouiller avec la biométrie");
 });
 
-test("unavailability reason shown in Réglages", () => {
+test("unavailability reason shown in Settings", () => {
   assert.match(biometricUnavailableReason({ reason: "NOT_ENROLLED" }), /Ajoute un visage/);
   assert.match(biometricUnavailableReason({ reason: "NO_PASSCODE" }), /code de verrouillage/);
   assert.match(biometricUnavailableReason({ reason: "LOCKOUT_PERMANENT" }), /bloquée/);

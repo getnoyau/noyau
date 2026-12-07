@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Comptes Claude « fournisseur » : Claude Code passe par OpenRouter ou une API compatible Anthropic.
-// La clé part une seule fois vers le serveur ; elle n'est jamais relue ni affichée.
+// "Provider" Claude accounts: Claude Code goes through OpenRouter or an Anthropic-compatible API.
+// The key goes to the server only once; it is never read back or shown.
 import React, { useState } from "react";
 import { tr } from "./i18n.js";
 

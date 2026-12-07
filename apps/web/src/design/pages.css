@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Pages de contenu (Todo, Projets, Calendrier, Budget…) au bureau, sur les jetons --ny-*. Le téléphone reste à Parité·mobile ; le thème Château garde ses titres. */
+/* Content pages (Todo, Projects, Calendar, Budget...) on desktop, on --ny-* tokens. Phone stays on Parity-mobile; the Castle theme keeps its titles. */
 @media (min-width: 760px) {
   .content .hero-row h1,
   .content .pw-list-head h1 {
@@ -10,18 +10,18 @@
     margin: 0 0 var(--ny-space-1);
   }
 
-  /* Commandes Todo : même bascule segmentée que le tri des agents de l'accueil. */
+  /* Todo controls: same segmented toggle as the home agent sort. */
   .todos-page { --todo-control-h: 32px; }
 }
 
-/* Petits textes restés sous 10 px (relevé automatique au bureau, 1440 px). */
+/* Small texts still under 10 px (automatic survey on desktop, 1440 px). */
 @media (min-width: 760px) {
   .resource-gauge .resource-gauge__label { font-size: 10px; }
   .resources-detail__bar small, .resource-row__name small { font-size: var(--ny-text-2xs); }
   .resource-row > span { font-size: 10px; }
 }
 
-/* Aperçu de fichier (bureau et téléphone) : jetons des trois thèmes, code avec numéros de ligne côte à côte, Markdown rendu. */
+/* File preview (desktop and phone): tokens of the three themes, code with line numbers side by side, rendered Markdown. */
 .project-file-preview-meta { color: var(--ny-text-faint); font-size: var(--ny-text-xs); }
 .project-file-preview-meta .project-file-badge { font-size: 10px; border-radius: var(--ny-radius-sm); background: var(--ny-surface-active); border-color: var(--ny-border); color: var(--ny-text-muted); }
 

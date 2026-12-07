@@ -2,7 +2,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { tr } from "./i18n.js";
 
-// Mise en forme limitée et nettoyée: le script peut venir d'un autre profil partagé, aucun attribut ni balise active ne passe.
+// Limited, sanitized formatting: the script may come from another shared profile, no attribute or active tag gets through.
 const BLOCKS = new Set(["P", "DIV", "UL", "OL", "LI", "H2", "H3", "BLOCKQUOTE", "TABLE", "THEAD", "TBODY", "TR", "TD", "TH"]);
 const INLINE = new Set(["B", "STRONG", "I", "EM", "U", "BR", "FONT", "SPAN"]);
 
@@ -13,7 +13,7 @@ function escapeText(text) {
 export function scriptHtml(value) {
   const raw = String(value || "");
   if (!raw) return "";
-  // Ancien script en texte brut: on garde les retours à la ligne.
+  // Old plain-text script: line breaks are kept.
   if (!/<[a-z][\s\S]*>/i.test(raw)) return raw.split("\n").map((line) => `<div>${escapeText(line) || "<br>"}</div>`).join("");
   const doc = new DOMParser().parseFromString(`<body>${raw}</body>`, "text/html");
   const clean = (node, out) => {
@@ -113,7 +113,7 @@ export function RichScriptEditor({ label, value, title, onSave, placeholder }) {
     refreshMarks();
     changed();
   }
-  // Lignes et colonnes manipulées dans le DOM : execCommand ne sait pas faire les tableaux.
+  // Rows and columns handled in the DOM: execCommand cannot do tables.
   function editTable(action) {
     const current = cell && editor.current?.contains(cell) ? cell : null;
     if (!current) return;
@@ -147,7 +147,7 @@ export function RichScriptEditor({ label, value, title, onSave, placeholder }) {
     refreshMarks();
     changed();
   }
-  // Tab passe à la cellule suivante (et ajoute une ligne en fin de tableau), Maj+Tab revient.
+  // Tab moves to the next cell (and adds a row at the end of the table), Shift+Tab goes back.
   function tableKey(event) {
     const current = cellOf(window.getSelection()?.anchorNode, editor.current);
     if (!current || event.key !== "Tab") return false;
@@ -168,7 +168,7 @@ export function RichScriptEditor({ label, value, title, onSave, placeholder }) {
     return true;
   }
 
-  // Vrai plein écran (API navigateur), avec repli en superposition là où elle manque (iPhone).
+  // Real fullscreen (browser API), with an overlay fallback where it is missing (iPhone).
   async function toggleFull() {
     if (full) {
       if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
@@ -236,7 +236,7 @@ export function RichScriptEditor({ label, value, title, onSave, placeholder }) {
           tableKey(event);
         }}
         onPaste={(event) => {
-          // Coller sans les styles de la page source.
+          // Paste without the source page styles.
           event.preventDefault();
           document.execCommand("insertText", false, event.clipboardData.getData("text/plain"));
         }}

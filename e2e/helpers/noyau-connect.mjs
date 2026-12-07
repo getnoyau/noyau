@@ -6,7 +6,7 @@ import { seedDemo } from "./storage.mjs";
 // Observe delayed save notifications after the action.
 const SAVE_TOAST_OBSERVATION_MS = 3000;
 
-// Noyau Connect has its own page: state and one main action on top, details folded; « Accès depuis l'extérieur » leads with it.
+// Noyau Connect has its own page: state and one main action on top, details folded; Remote access leads with it.
 // NC_SHOTS=<folder> keeps the screenshots.
 export const shots = process.env.NC_SHOTS;
 export const THEMES = ["noyau", "light"];

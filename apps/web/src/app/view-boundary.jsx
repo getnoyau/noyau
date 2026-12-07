@@ -20,7 +20,7 @@ export function ViewScrollReset({ viewKey }) {
 // Reloads (live UI update, app resume) rebuild the page progressively: a restored scroll would land on a half-built view.
 if (typeof history !== "undefined" && "scrollRestoration" in history) history.scrollRestoration = "manual";
 
-// Un ecran qui plante ne doit pas laisser une page noire: on affiche l'erreur et un retour possible.
+// A crashing screen must not leave a black page: show the error and a way back.
 export class ViewBoundary extends React.Component {
   constructor(props) {
     super(props);

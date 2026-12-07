@@ -5,8 +5,8 @@ import { hapticTick } from "./haptics.js";
 import { lockDirection, startsOnBackEdge, swipeDecision, swipeOffset, swipeThreshold } from "./swipe-gesture.js";
 import "./swipe-row.css";
 
-// Poignées de déplacement et zones marquées gardent leur propre geste ; un champ aussi, mais seulement en cours d'édition
-// (le texte d'une tâche est un champ toujours affiché : on doit pouvoir glisser dessus).
+// Drag handles and marked areas keep their own gesture; a field too, but only while being edited
+// (a task's text is an always-visible field: swiping over it must work).
 const NO_SWIPE = "[data-no-swipe]";
 const FIELD = "input, textarea, select, [contenteditable='true'], [contenteditable='']";
 const keepsGesture = (target) => !!target?.closest?.(NO_SWIPE) || (!!target?.closest?.(FIELD) && target.closest(FIELD) === document.activeElement);
@@ -19,9 +19,9 @@ function Reveal({ side, action }) {
   </span>;
 }
 
-// Ligne glissable au doigt. leading = action révélée en glissant vers la droite, trailing = vers la gauche :
-// { label, icon, tone: success|danger|warning|info|accent, onAction, dismiss }. dismiss : la ligne sort avant l'action.
-// Le geste s'ajoute aux contrôles existants : chaque action doit rester accessible dans le menu de la ligne.
+// Touch-swipeable row. leading = action revealed by swiping right, trailing = by swiping left:
+// { label, icon, tone: success|danger|warning|info|accent, onAction, dismiss }. dismiss: the row slides out before the action.
+// The gesture adds to existing controls: every action must stay reachable in the row menu.
 export function SwipeRow({ as: Tag = "div", className = "", leading = null, trailing = null, disabled = false, children, ...rest }) {
   const root = useRef(null);
   const content = useRef(null);
@@ -60,7 +60,7 @@ export function SwipeRow({ as: Tag = "div", className = "", leading = null, trai
   };
 
   const handlers = enabled ? {
-    // Phase de capture : un enfant qui arrête la propagation (texte éditable d'une tâche) ne bloque pas le geste.
+    // Capture phase: a child that stops propagation (editable task text) does not block the gesture.
     onPointerDownCapture: (event) => {
       if (event.pointerType !== "touch" || !event.isPrimary || startsOnBackEdge(event.clientX)) return;
       if (keepsGesture(event.target)) return;
@@ -75,7 +75,7 @@ export function SwipeRow({ as: Tag = "div", className = "", leading = null, trai
       if (!state.axis) {
         state.axis = lockDirection(dx, dy);
         if (state.axis === "y") { gesture.current = null; return; }
-        if (state.axis === "x") { root.current?.setAttribute("data-swiping", ""); try { root.current?.setPointerCapture(event.pointerId); } catch { /* déjà relâché */ } }
+        if (state.axis === "x") { root.current?.setAttribute("data-swiping", ""); try { root.current?.setPointerCapture(event.pointerId); } catch { /* already released */ } }
       }
       if (state.axis !== "x") return;
       state.samples = [{ x: event.clientX, t: event.timeStamp }, ...state.samples].slice(0, 2);

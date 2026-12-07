@@ -10,5 +10,5 @@ export const assistantMeta = {
   shell: { label: tr("common.terminal"), glyph: ">_", color: "blue" },
   ...GENERIC_ASSISTANT_META,
 };
-// Proposé = installé et non éteint par un admin (assistants.adminDisabled vient de /api/sessions).
+// Offered = installed and not turned off by an admin (assistants.adminDisabled comes from /api/sessions).
 export const engineOffered = (assistants, id) => assistants?.[id] !== false && !assistants?.adminDisabled?.includes(id);

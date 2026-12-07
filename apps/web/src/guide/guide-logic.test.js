@@ -6,18 +6,18 @@ import { MINI_TOURS, STEP_TARGETS, WELCOME_TOUR, autoTour, checklist, filterTopi
 const viewport = { width: 1440, height: 900 };
 const bubble = { width: 320, height: 180 };
 
-test("la visite complète couvre les fonctionnalités demandées, chaque étape a ses ancres", () => {
+test("the full tour covers the requested features, each step has its anchors", () => {
   for (const id of ["new-agent", "conversation", "terminal", "quotas", "projects", "files", "search", "settings"]) assert.ok(WELCOME_TOUR.includes(id), id);
   for (const id of [...WELCOME_TOUR, ...Object.values(MINI_TOURS).flat()]) assert.ok(STEP_TARGETS[id]?.targets.length, id);
   assert.deepEqual(tourSteps("terminal"), ["terminal"]);
   assert.deepEqual(tourSteps("inconnue"), []);
-  // Les étapes d'un fil se suivent : on ne fait pas l'aller-retour accueil / fil à chaque bulle.
+  // Thread steps are consecutive: no home / thread round trip for every bubble.
   const prepares = WELCOME_TOUR.map((id) => STEP_TARGETS[id].prepare);
   const switches = prepares.filter((value, index) => index && value !== prepares[index - 1]).length;
   assert.equal(switches, 2);
 });
 
-test("placeBubble : dessous par défaut, au-dessus en bas d'écran, centrée sinon, jamais hors écran", () => {
+test("placeBubble: below by default, above at the bottom of the screen, centered otherwise, never off screen", () => {
   const below = placeBubble({ left: 20, top: 40, width: 160, height: 32 }, bubble, viewport);
   assert.equal(below.side, "bottom");
   assert.equal(below.left, 12);
@@ -33,7 +33,7 @@ test("placeBubble : dessous par défaut, au-dessus en bas d'écran, centrée sin
   assert.ok(phone.left >= 12 && phone.left + 366 <= 390 - 12 + 0.5);
 });
 
-test("resolveTarget prend la première ancre visible, dans l'ordre de l'étape", () => {
+test("resolveTarget takes the first visible anchor, in step order", () => {
   const hidden = { name: "view-toggle", visible: false };
   const more = { name: "thread-more", visible: true };
   const root = { querySelectorAll: (selector) => [hidden, more].filter((item) => selector === `[data-tour="${item.name}"]`) };
@@ -42,7 +42,7 @@ test("resolveTarget prend la première ancre visible, dans l'ordre de l'étape",
   assert.equal(resolveTarget("inconnue", root, () => true), null);
 });
 
-test("état du guide persistant et départ automatique une seule fois", () => {
+test("guide state persists and auto start happens only once", () => {
   const store = new Map();
   const storage = { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) };
   assert.deepEqual(readGuide(storage), {});
@@ -58,7 +58,7 @@ test("état du guide persistant et départ automatique une seule fois", () => {
   assert.deepEqual(writeGuide(broken, { a: 1 }), { a: 1 });
 });
 
-test("checklist « Prise en main » cochée d'après l'état réel", () => {
+test("getting started checklist checked from the real state", () => {
   const empty = checklist({});
   assert.equal(empty.count, 0);
   assert.equal(empty.next, "engine");
@@ -72,7 +72,7 @@ test("checklist « Prise en main » cochée d'après l'état réel", () => {
   assert.equal(full.next, null);
 });
 
-test("recherche des fiches sans accents ni casse, sur titre, texte et mots-clés", () => {
+test("article search ignores accents and case, over title, text and keywords", () => {
   const topics = [{ id: "a", title: "Vue terminal", text: "Le vrai terminal", keywords: ["tmux"] }, { id: "b", title: "Quotas", text: "Abonnements restants" }];
   assert.equal(filterTopics(topics, "").length, 2);
   assert.deepEqual(filterTopics(topics, "TERMINAL vrai").map((item) => item.id), ["a"]);

@@ -29,7 +29,7 @@ export function formatReset(value) {
   return `${tr("common.resets")} ${new Intl.DateTimeFormat(LOCALE, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(value))}`;
 }
 
-// Sous un cadran, un seul petit repère: la date complète reste au survol.
+// Under a dial, a single small marker: the full date stays on hover.
 export function resetShort(value) {
   const minutes = Math.round((new Date(value).getTime() - Date.now()) / 60_000);
   if (!value || !Number.isFinite(minutes)) return "";
@@ -40,7 +40,7 @@ export function resetShort(value) {
   return tr("app.dH2", Math.floor(hours / 24), hours % 24);
 }
 
-// Temps restant avant renouvellement: plus parlant qu'une date pour savoir si on peut lancer un agent.
+// Time left before renewal: more telling than a date to know whether an agent can be started.
 export function resetCountdown(value) {
   const target = new Date(value).getTime();
   if (!value || Number.isNaN(target)) return tr("app.unknownReset");
@@ -73,7 +73,7 @@ export function bestProviderQuota(quotas, assistant) {
     .reduce((best, quota) => (!best || Number(quota.percent) > Number(best.percent) ? quota : best), null);
 }
 
-// État affiché sur la carte d'un moteur : absent, déconnecté, quota restant ou prêt.
+// State shown on an engine card: missing, signed out, remaining quota or ready.
 export function engineCardStatus(id, assistants, quotas) {
   if (assistants?.[id] === false) return { status: tr("common.notInstalled"), tone: "off" };
   if (id === "shell") return { status: tr("app.pc"), tone: "neutral" };

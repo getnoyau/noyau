@@ -6,8 +6,8 @@ import { tr } from "./i18n.js";
 import { Modal } from "./ui/modal.jsx";
 import "./connect-phone.css";
 
-// Réglages › Connecter un téléphone : chaque compte ouvre sa propre fenêtre de 2 minutes ; le téléphone trouvé sur le
-// Wi-Fi n'est relié qu'à ce compte, après comparaison du code et « Autoriser » ici. QR code en second choix.
+// Settings > Connect a phone: each account opens its own 2-minute window; the phone found on the
+// Wi-Fi is only linked to that account, after comparing the code and "Allow" here. QR code as a second option.
 const ERRORS = {
   "window-busy": "Another account is already connecting a phone. Try again in two minutes.",
   "pairing-disabled": "Wi-Fi pairing is turned off by an administrator.",

@@ -13,7 +13,7 @@ export const openSetup = (step) => window.dispatchEvent(new CustomEvent("noyau:o
 const phoneScreen = () => window.matchMedia?.("(max-width: 759px)").matches || Boolean(globalThis.Capacitor?.isNativePlatform?.());
 const typing = (element) => element && (element.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(element.tagName));
 
-// État réel de la prise en main : moteurs (serveur), projets, agents, visite, téléphone.
+// Real onboarding state: engines (server), projects, agents, tour, phone.
 export function useOnboarding(api, { projects, sessions, live = false }) {
   const [status, setStatus] = useState(null);
   const [guide, setGuide] = useState(() => readGuide(globalThis.localStorage));
@@ -99,7 +99,7 @@ function HelpPanel({ api, projects, sessions, onClose, onAction }) {
   );
 }
 
-// Monté une fois par App : visite (départ automatique au premier lancement), centre d'aide, touche « ? », téléphone vu.
+// Mounted once by App: tour (auto start on first launch), help center, "?" key, phone seen.
 export function GuideHost({ api, setupCompleted, view, projects, sessions, prepare, onAction }) {
   const [open, setOpen] = useState(false);
   const started = useRef(false);
@@ -135,7 +135,7 @@ export function GuideHost({ api, setupCompleted, view, projects, sessions, prepa
   </>;
 }
 
-// Bouton « ? » : pied de la barre latérale au bureau.
+// "?" button: sidebar footer on desktop.
 export function HelpButton({ className = "", label = false }) {
   return <button type="button" className={`ny-help-button ${className}`} data-tour="help" aria-label={tr("common.helpGettingStarted")} title={tr("guide.helpPress")} onClick={openHelp}><AppIcon name="help" size={label ? 18 : 16} />{label && <span>{tr("common.help")}</span>}</button>;
 }

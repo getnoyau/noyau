@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Écran de déverrouillage biométrique (BiometricBoundary) : même scène que la connexion (auth-screens.css). */
+/* Biometric unlock screen (BiometricBoundary): same scene as sign-in (auth-screens.css). */
 .nyauth .biometric-unlock { position: relative; isolation: isolate; overflow: hidden; display: grid; gap: var(--ny-space-5); justify-items: center; text-align: center; }
 /* Soft accent glow behind the orbit: the screen keeps the brand's light instead of a flat card. */
 .nyauth .biometric-unlock::before { content: ""; position: absolute; z-index: -1; top: -90px; left: 50%; width: 360px; height: 360px; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--orbit-tone) 20%, transparent), transparent); transition: background var(--ny-duration, 150ms); pointer-events: none; }
@@ -77,7 +77,7 @@
   .nyauth .biometric-unlock .biometric-link { min-height: 40px; }
 }
 
-/* Réglages > Mon compte : interrupteur, puis panneau de confirmation et appareils autorisés. */
+/* Settings > My account: switch, then confirmation panel and allowed devices. */
 .settings-list > article.biometric-panel { display: block; }
 .settings-page .settings-list > article.biometric-panel { display: block; padding-top: 0; }
 .biometric-panel form { display: grid; gap: var(--ny-space-2); max-width: 420px; }

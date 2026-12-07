@@ -51,7 +51,7 @@ export function extractKeywords(str) {
 export function findMatchingTodo(text, allTodos = [], projectId = null) {
   if (!text || !allTodos?.length) return null;
 
-  // 1. Référence explicite *XXXX (insensible à la casse)
+  // 1. Explicit reference *XXXX (case-insensitive)
   const refMatch = String(text).match(/\*([A-Za-z0-9]{3,8})\b/);
   if (refMatch) {
     const refStr = `*${refMatch[1].toUpperCase()}`;
@@ -59,19 +59,19 @@ export function findMatchingTodo(text, allTodos = [], projectId = null) {
     if (found) return found;
   }
 
-  // 2. Filtrage par projet : on n'associe pas un todo d'un autre projet
+  // 2. Project filter: never match a todo from another project
   const candidateTodos = projectId
     ? allTodos.filter((t) => !t.projectId || t.projectId === projectId)
     : allTodos;
 
   const lowerText = String(text).toLowerCase();
 
-  // 3. Référence textuelle directe du ref
+  // 3. Direct textual match of the ref
   for (const t of candidateTodos) {
     if (t.ref && lowerText.includes(t.ref.toLowerCase())) return t;
   }
 
-  // 4. Mots-clés significatifs sans faux positifs
+  // 4. Meaningful keywords without false positives
   const queryKeywords = new Set(extractKeywords(text));
   if (queryKeywords.size < 2) return null;
 

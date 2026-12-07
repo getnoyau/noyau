@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { trEnglish } from "./i18n.js";
-// Firefox « NetworkError when attempting… », Chrome « Failed to fetch », Safari « Load failed » : la requête n'a jamais atteint le serveur.
+// Firefox "NetworkError when attempting...", Chrome "Failed to fetch", Safari "Load failed": the request never reached the server.
 const RAW = /networkerror|failed to fetch|load failed|network request failed|the network connection was lost|connexion réseau/i;
 
 export function isNetworkFailure(error) {
@@ -8,7 +8,7 @@ export function isNetworkFailure(error) {
   return error.name === "TypeError" && RAW.test(String(error.message || "")) || RAW.test(String(error.message || ""));
 }
 
-// tr injecté : ce module reste testable sous Node, sans le JSON des traductions.
+// tr injected: this module stays testable under Node, without the translations JSON.
 export function friendlyNetworkError(error, tr = trEnglish, online = typeof navigator === "undefined" ? true : navigator.onLine !== false) {
   const message = online
     ? tr("network.noyauServerIsntRespondingRestarting")

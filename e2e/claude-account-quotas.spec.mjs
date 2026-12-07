@@ -2,7 +2,7 @@
 import { test, expect } from "@playwright/test";
 import { seedStorage } from "./helpers/storage.mjs";
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
-for (const width of [320, 390, 1280]) test(`quotas Claude par profil visibles à ${width}px`, async ({ page }) => {
+for (const width of [320, 390, 1280]) test(`Claude quotas per profile visible at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 850 });
   await seedStorage(page);
   const profile = { id: "owner", name: "Test", theme: "noyau", primary: true, hasPassword: true };
@@ -69,7 +69,7 @@ for (const width of [320, 390, 1280]) test(`quotas Claude par profil visibles à
   await expect(scope.getByRole("button", { name: "Changer le compte d’un agent" })).toHaveCount(0);
 });
 
-for (const width of [390, 1280]) test(`depuis Codex, choisir le compte Claude au-dessus des demandes à ${width}px`, async ({ page }) => {
+for (const width of [390, 1280]) test(`from Codex, pick the Claude account above the requests at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 850 });
   await seedStorage(page);
   const profile = { id: 'owner', name: 'Test', theme: 'noyau', primary: true, hasPassword: true };
@@ -150,7 +150,7 @@ test('the active main Claude account automatically matches the first named accou
 });
 
 // A lapsed token Noyau could not renew: its own notice and a way to reconnect, instead of « Quota indisponible ou ancien ».
-for (const width of [390, 1280]) for (const theme of ["noyau", "light"]) test(`jeton Claude expiré : notice et Reconnecter à ${width}px (${theme})`, async ({ page }) => {
+for (const width of [390, 1280]) for (const theme of ["noyau", "light"]) test(`expired Claude token: notice and Reconnecter at ${width}px (${theme})`, async ({ page }) => {
   await page.setViewportSize({ width, height: 850 });
   await seedStorage(page);
   const profile = { id: "owner", name: "Test", theme, primary: true, hasPassword: true };

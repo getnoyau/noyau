@@ -12,7 +12,7 @@ function clockRouter() {
   return { route, at: (ms) => { now = T0 + ms; } };
 }
 
-test("scène « talk » : question, réponse, relecture déléguée puis retour, rejoués en boucle", (t) => {
+test("\"talk\" scene: question, answer, delegated review then return, replayed in a loop", (t) => {
   t.after(() => setDemoScene(null));
   const { route, at } = clockRouter();
   const before = route("GET", "/api/map/exchanges?project=all").exchanges.length;
@@ -25,7 +25,7 @@ test("scène « talk » : question, réponse, relecture déléguée puis retour,
     "API publique v2>Tests de bout en bout",
     "Tests de bout en bout>API publique v2",
   ]);
-  // La question porte la réponse de l'agent, comme dans le vrai journal des échanges.
+  // The question carries the agent's answer, as in the real exchange log.
   assert.equal(first[0].reply, first[1].text);
   at(TALK_CYCLE_MS * 2 - 1);
   const second = route("GET", "/api/map/exchanges?project=all").exchanges.slice(before);
@@ -35,14 +35,14 @@ test("scène « talk » : question, réponse, relecture déléguée puis retour,
   assert.ok(route("GET", "/api/map/exchanges?project=lumen").exchanges.every((item) => item.projectId === "lumen"));
 });
 
-test("scène « machine » : le service tombe, le fondateur écrit à l'agent, il repasse au vert", (t) => {
+test("\"machine\" scene: the service goes down, the founder writes to the agent, it turns green again", (t) => {
   t.after(() => setDemoScene(null));
   const { route, at } = clockRouter();
   const worker = (map) => map.nodes.find((node) => node.id === "ext:worker");
   const pilot = (map) => map.links.find((link) => link.source === "founder" && link.target === "agent:demo-atlas-checkout");
   const calm = route("GET", "/api/map?project=atlas");
   assert.equal(worker(calm).status, "ok");
-  // Aucun lien inventé : pas d'agent relié à un service, « pilote » seulement d'un module vers une unité.
+  // No made-up link: no agent linked to a service, "drives" only from a module to a unit.
   const types = new Map(calm.nodes.map((node) => [node.id, node.type]));
   assert.ok(calm.links.every((link) => !(types.get(link.source) === "agent" && ["service", "timer", "cron"].includes(types.get(link.target)))));
   assert.ok(calm.links.filter((link) => link.kind === "controls").every((link) => types.get(link.source) === "module"));

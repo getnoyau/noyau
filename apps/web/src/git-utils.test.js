@@ -6,7 +6,7 @@ import { countHits, fileTree, languageFromPath, loadSettings, pairChanges, parse
 const memory = () => { const map = new Map(); return { getItem: (key) => map.get(key) ?? null, setItem: (key, value) => map.set(key, String(value)) }; };
 const PATCH = "diff --git a/a.js b/a.js\nindex 1..2 100644\n--- a/a.js\n+++ b/a.js\n@@ -1,3 +1,3 @@ function x\n const a = 1;\n-const b = 2;\n+const b = 3;\n const c = 4;\n";
 
-test("lecture d'un patch et numéros de ligne", () => {
+test("patch parsing and line numbers", () => {
   const rows = parsePatch(PATCH);
   assert.deepEqual(rows.map((row) => row.kind), ["hunk", "ctx", "del", "add", "ctx"]);
   assert.equal(rows[0].context, "function x");
@@ -19,7 +19,7 @@ test("lecture d'un patch et numéros de ligne", () => {
   assert.equal(split[2].right.text, "const b = 3;");
 });
 
-test("surlignage des mots changés", () => {
+test("changed word highlighting", () => {
   assert.deepEqual(wordChange("const b = 2;", "const b = 3;"), { old: [10, 11], new: [10, 11] });
   assert.equal(wordChange("abc", "xyz"), null);
   const pairs = pairChanges(parsePatch(PATCH));
@@ -50,7 +50,7 @@ test("texte de revue pour le composeur", () => {
   assert.match(text, /- `a\.js:1 \(ancienne version\)` : Pourquoi \?\n- `a\.js:4-6` : Renomme\n  > let x\nMerci$/);
 });
 
-test("réglages et fichiers vus", () => {
+test("settings and viewed files", () => {
   const storage = memory();
   assert.equal(loadSettings(storage).layout, "unified");
   saveSettings({ ...loadSettings(storage), layout: "split" }, storage);
@@ -63,7 +63,7 @@ test("réglages et fichiers vus", () => {
   assert.equal(viewed.changed({ path: "a.js", patch: "y" }), true);
 });
 
-test("repoRelative ramène les chemins absolus des transcripts au dépôt", () => {
+test("repoRelative maps absolute transcript paths to the repo", () => {
   assert.equal(repoRelative("/home/demo/atelier/src/cart.js", "/home/demo/atelier"), "src/cart.js");
   assert.equal(repoRelative("/home/demo/atelier/src/cart.js", "/home/demo/atelier/"), "src/cart.js");
   assert.equal(repoRelative("./src/cart.js", null), "src/cart.js");

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { localized } from "./demo-english.js";
 
-// Planification d'Orbit en démo : tableaux de suivi avec objectif, indicateurs, colonnes et rapports.
-// Atlas reste sans tableau (project-optional-sections.spec montre l'état vide).
+// Orbit planning in the demo: tracking boards with goal, indicators, columns and reports.
+// Atlas stays without a board (project-optional-sections.spec shows the empty state).
 const PROJECT = "orbit";
 const COLUMNS = ["waiting", "inProgress", "planned", "done"];
 
-// Rapport ouvert dans un nouvel onglet : page HTML locale, rien ne part vers un serveur.
+// Report opened in a new tab: local HTML page, nothing goes to a server.
 function reportUrl(title, rows) {
   if (typeof Blob === "undefined" || typeof URL?.createObjectURL !== "function") return null;
   const escape = (text) => String(text).replace(/[&<>"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[char]);
@@ -95,7 +95,7 @@ export function createTrackingDemo({ now = () => Date.now(), sessions = () => []
     if (!board) return undefined;
     if (method === "GET" && !itemId) return board;
     if (method === "POST" && itemId) {
-      // Go : la tâche passe en « Prévu » ; Non : elle est classée en « Fait » avec le verdict.
+      // Go: the task moves to "Planned"; No: it is filed under "Done" with the verdict.
       const at = new Date(now()).toISOString();
       const decision = { value: parsed?.decision === "go" ? "go" : "no", at, note: String(parsed?.note || "").trim() || undefined };
       board.items = board.items.map((entry) => (entry.id === itemId ? { ...entry, decision, column: decision.value === "go" ? "planned" : "done", updatedAt: at } : entry));

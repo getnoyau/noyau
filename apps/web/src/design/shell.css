@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Coquille de l'app : barre latérale, en-tête de page. Tout passe par les jetons --ny-* (tokens.css). */
+/* App shell: sidebar, page header. Everything goes through the --ny-* tokens (tokens.css). */
 
-/* ---------- Barre latérale ---------- */
+/* ---------- Sidebar ---------- */
 .sidebar.ny-sidebar {
   width: var(--ny-sidebar-width);
   padding: var(--ny-space-3) var(--ny-space-2) 0;
@@ -68,12 +68,12 @@
 .ny-sidebar .ny-nav-skeleton .nysk-nav-row { height: var(--ny-row-height); min-height: 0; }
 .ny-sidebar .ny-agents-skeleton { flex: 1 1 auto; min-height: 0; }
 
-/* En-tête de section */
+/* Section header */
 .ny-sidebar .sidebar-title.ny-section-head { margin: 0; padding: var(--ny-space-3) var(--ny-space-2) var(--ny-space-1); border-top: 1px solid var(--ny-border-subtle); }
 .ny-sidebar .sidebar-title.ny-section-head > span { font: var(--ny-weight-medium) var(--ny-text-2xs)/1 var(--ny-font-sans); letter-spacing: .06em; color: var(--ny-text-faint); }
 .ny-sidebar .sidebar-title .ny-sort { height: 22px; padding: 0 var(--ny-space-2); border-radius: var(--ny-radius-pill); font: 500 var(--ny-text-2xs)/1 var(--ny-font-sans); color: var(--ny-text-faint); }
 .ny-sidebar .sidebar-title .ny-sort:hover { color: var(--ny-text); background: var(--ny-surface-hover); }
-/* L'ancienne règle .sidebar-sort-btn impose 9 px et ses couleurs en !important : on la reprend ici, bureau seulement. */
+/* The old .sidebar-sort-btn rule forces 9 px and its colors with !important: taken over here, desktop only. */
 @media (min-width: 760px) {
   .ny-sidebar .sidebar-title .ny-sort { height: 22px !important; padding: 0 var(--ny-space-2) !important; border: 1px solid var(--ny-border-subtle) !important; border-radius: var(--ny-radius-pill) !important; background: transparent !important; color: var(--ny-text-muted) !important; font-size: var(--ny-text-2xs) !important; }
   .ny-sidebar .sidebar-title .ny-sort span, .ny-sidebar .sidebar-title .ny-sort .sidebar-sort-text { font-size: var(--ny-text-2xs) !important; font-weight: 500 !important; letter-spacing: 0 !important; }
@@ -82,7 +82,7 @@
 
 /* Fils */
 .ny-sidebar .session-list.ny-threads { flex: 1; min-height: 0; align-content: start; gap: 2px; padding: 0 0 var(--ny-space-3); scrollbar-width: thin; scrollbar-color: var(--ny-border) transparent; }
-/* Fondu bas : la dernière ligne s'efface sous le pied au lieu d'être coupée net ; la marge permet de la dégager. */
+/* Bottom fade: the last row fades under the footer instead of being cut off; the margin lets it scroll clear. */
 @media (min-width: 760px) { .ny-sidebar .session-list.ny-threads { padding-bottom: var(--ny-space-8); scroll-padding-bottom: var(--ny-space-8); -webkit-mask-image: linear-gradient(to bottom, black calc(100% - var(--ny-space-8)), transparent); mask-image: linear-gradient(to bottom, black calc(100% - var(--ny-space-8)), transparent); } }
 .ny-sidebar .ny-attention { padding-bottom: var(--ny-space-2); margin-bottom: var(--ny-space-1); border-bottom: 1px solid var(--ny-border-subtle); }
 .ny-sidebar .ny-attention h4 { display: flex; align-items: center; gap: 6px; margin: var(--ny-space-1) var(--ny-space-2) 2px; font: var(--ny-weight-medium) var(--ny-text-2xs)/1.4 var(--ny-font-sans); letter-spacing: .02em; text-transform: none; color: var(--ny-state-waiting); }
@@ -122,7 +122,7 @@
 .ny-thread-time { align-self: start; padding-top: 2px; font: 500 10.5px/1.25 var(--ny-font-sans); font-variant-numeric: tabular-nums; color: var(--ny-text-faint); white-space: nowrap; }
 .ny-sidebar .ny-thread:not(.active):not(:hover) .ny-thread-text strong { color: color-mix(in srgb, var(--ny-text) 88%, var(--ny-text-muted)); }
 
-/* Couleur d'état unique : point, texte, pastille */
+/* Single state color: dot, text, chip */
 .ny-state-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ny-state-available); flex: none; }
 .ny-state-dot.working { background: var(--ny-state-working); animation: ny-pulse 1.6s ease-in-out infinite; }
 .ny-state-dot.waiting { background: var(--ny-state-waiting); }
@@ -137,7 +137,7 @@
 .ny-empty { padding: var(--ny-space-4) var(--ny-space-2); display: grid; gap: var(--ny-space-2); justify-items: start; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
 .ny-empty p { margin: 0; }
 
-/* Pied : archives, profil, réglages */
+/* Footer: archives, profile, settings */
 .ny-sidebar-foot { flex-shrink: 0; margin: 0 calc(-1 * var(--ny-space-2)); border-top: 1px solid var(--ny-border-subtle); padding-bottom: max(var(--ny-space-2), var(--ny-safe-bottom)); }
 .ny-sidebar-foot .agent-archives.compact { border-top: 0; background: transparent; }
 .ny-sidebar-foot .agent-archives.compact > summary { padding: var(--ny-space-2) var(--ny-space-4); font-size: var(--ny-text-xs); color: var(--ny-text-muted); }
@@ -164,10 +164,10 @@
 /* Focus clavier visible partout dans la coquille */
 .ny-sidebar :is(button, summary):focus-visible { outline: 2px solid var(--ny-focus); outline-offset: -2px; }
 
-/* Tiroir téléphone (< 760 px) : src/mobile/mobile.css, Parité·mobile. */
+/* Phone drawer (< 760 px): src/mobile/mobile.css, Parity-mobile. */
 .touch-shell .sidebar.ny-sidebar { width: 238px; }
 
-/* ---------- En-tête de page ---------- */
+/* ---------- Page header ---------- */
 .topbar.ny-topbar {
   min-height: calc(var(--ny-topbar-height) + var(--ny-safe-top)); padding: var(--ny-safe-top) var(--ny-space-6) 0; gap: var(--ny-space-3);
   background: color-mix(in srgb, var(--ny-canvas) 82%, transparent); border-bottom: 1px solid var(--ny-border-subtle);
@@ -224,14 +224,14 @@
 .ny-menu-select-list li svg { color: var(--ny-accent); }
 @keyframes ny-menu-in { from { opacity: 0; transform: translateY(-2px); } }
 
-/* Sections de fils (Parité·fils, src/threads) : Épinglés, Au travail, En pause, Réglés. Titres alignés sur « À traiter ». */
+/* Thread sections (Parity-threads, src/threads): Pinned, Working, Paused, Settled. Titles aligned with "To handle". */
 .ny-sidebar .ny-lane { margin: var(--ny-space-2) 0 0; }
 .ny-sidebar .ny-lane-head { display: flex; align-items: center; gap: 6px; min-height: 24px; margin: 0; padding: 0 var(--ny-space-2); border-radius: var(--ny-radius-sm); font: var(--ny-weight-medium) var(--ny-text-2xs)/1.4 var(--ny-font-sans); letter-spacing: .02em; color: var(--ny-text-faint); list-style: none; }
 .ny-sidebar .ny-lane-head b { font-weight: var(--ny-weight-regular); font-variant-numeric: tabular-nums; color: var(--ny-text-faint); }
 .ny-sidebar .ny-lane-fold > summary { cursor: pointer; transition: color var(--ny-duration) var(--ny-ease), background var(--ny-duration) var(--ny-ease); }
 .ny-sidebar .ny-lane-fold > summary:hover { color: var(--ny-text-muted); background: var(--ny-surface-hover); }
 .ny-sidebar .ny-lane-fold > summary:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: -2px; }
-/* Chevron après le libellé : les titres restent alignés, ouverts ou non. */
+/* Chevron after the label: titles stay aligned, open or not. */
 .ny-sidebar .ny-lane-fold > summary .sidebar-group-chevron { order: 1; margin-left: auto; color: var(--ny-text-faint); font-size: 13px; line-height: 1; }
 .ny-sidebar .lane-pinned .favorite-star { display: none; }
 .ny-sidebar .lane-settled .ny-thread { opacity: .72; }
@@ -240,7 +240,7 @@
 .ny-sidebar .ny-thread-actions button:hover { background: var(--ny-surface-active); }
 .ny-sidebar .ny-drag-range > .ny-thread { background: var(--ny-accent-soft); box-shadow: inset 2px 0 0 var(--ny-accent); }
 
-/* Pastille « nouvelle version » sur les entrées Administration (admin seulement). */
+/* "New version" badge on the Administration entries (admin only). */
 .has-update-pin { position: relative; }
 .ny-update-pin { position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--ny-accent); box-shadow: 0 0 0 2px var(--ny-canvas); pointer-events: none; }
 .ny-update-pin.dock { top: -1px; right: 8px; }

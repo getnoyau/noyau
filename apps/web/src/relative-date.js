@@ -15,7 +15,7 @@ export function relativeDate(at, now = Date.now()) {
   return date.toLocaleDateString(LOCALE, { day: "numeric", month: "short", ...(date.getFullYear() !== today.getFullYear() ? { year: "numeric" } : {}) });
 }
 
-// Moment à venir : « aujourd'hui 18:00 », « demain 09:00 », « lundi 09:00 », « 3 déc. 09:00 ».
+// Upcoming moment: "today 18:00", "tomorrow 09:00", "Monday 09:00", "3 Dec 09:00".
 export function upcomingDate(at, now = Date.now()) {
   if (!at) return "";
   const date = new Date(at);

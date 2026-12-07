@@ -17,7 +17,7 @@ function ago(at) {
   return hours < 24 ? tr("common.hAgo", hours) : new Date(at).toLocaleDateString(LOCALE);
 }
 
-// Réserve de prompts du compositeur : Ctrl/Cmd+S met le brouillon de côté, ou le reprend si le compositeur est vide.
+// Composer prompt stash: Ctrl/Cmd+S sets the draft aside, or restores it if the composer is empty.
 // button=false keeps the shortcut when the bar hides the stash; shortcut=false avoids a second listener in the tools sheet.
 export function PromptStash({ formRef, draft, attachments, uploading, origin, onRestore, onStashed, button = true, shortcut = true }) {
   const [list, setList] = useState(() => readStash(storage()));

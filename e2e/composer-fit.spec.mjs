@@ -55,7 +55,7 @@ async function collisions(page) {
   });
 }
 
-for (const width of [390, 768]) test(`commandes visibles du compositeur accessibles au doigt à ${width}px`, async ({ page }) => {
+for (const width of [390, 768]) test(`visible composer controls reachable by finger at ${width}px`, async ({ page }) => {
   await setup(page, { width });
   const controls = page.locator('.agent-chat-actions .agent-chat-tool:visible, .agent-chat-actions .agent-chat-attach:visible, .agent-chat-actions .permission-chip:visible, .agent-chat-actions .agent-chat-send:visible');
   expect(await controls.count()).toBeGreaterThan(0);

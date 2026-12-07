@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Native WebViews cannot load private API URLs as static media or use browser downloads.
-// Cache memoire des apercus: rouvrir un fichier deja vu ne le retelecharge pas (borne a ~150 Mo).
+// In-memory preview cache: reopening an already-seen file does not download it again (capped at ~150 MB).
 const blobCache = new Map();
 const BLOB_CACHE_MAX = 150 * 1024 * 1024;
 const cacheKey = (url) => String(url).replace(/([?&])(token|profile|grant)=[^&]*/g, "$1");
@@ -26,7 +26,7 @@ export async function shareProjectFile(blob, filename, { writeFile, share }) {
   for (let i = 0; i < bytes.length; i += 16384) binary += String.fromCharCode(...bytes.subarray(i, i + 16384));
   const file = await writeFile({ path: `shared-files/${filename}`, data: btoa(binary), recursive: true });
   if (!file?.uri) throw new Error("Enregistrement local impossible.");
-  // Une photo ou vidéo partagée seule (sans titre) : iOS propose alors « Enregistrer l'image » en plus de Fichiers.
+  // A photo or video shared alone (no title): iOS then offers "Save Image" besides Files.
   const media = /\.(png|jpe?g|gif|webp|heic|mp4|mov|m4v)$/i.test(filename);
   try {
     await share(media ? { files: [file.uri], dialogTitle: "Enregistrer ou partager le fichier" } : { title: filename, files: [file.uri], dialogTitle: "Enregistrer ou partager le fichier" });

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Logique pure du mode aide (visite guidée, checklist) : testée par guide-logic.test.js, sans DOM ni i18n.
+// Pure help mode logic (guided tour, checklist): tested by guide-logic.test.js, no DOM or i18n.
 
 export const GUIDE_KEY = "noyau:guide";
 export const TOUR_EVENT = "noyau:tour";
@@ -7,10 +7,10 @@ export const HELP_EVENT = "noyau:help";
 export const PREPARE_EVENT = "noyau:guide-prepare";
 export const GUIDE_CHANGED_EVENT = "noyau:guide-changed";
 
-// Ordre de la visite complète : écran d'accueil, puis un fil, puis retour à l'accueil.
+// Full tour order: home screen, then a thread, then back home.
 export const WELCOME_TOUR = ["new-agent", "conversation", "terminal", "files", "quotas", "projects", "search", "settings", "help"];
 
-// Chaque étape : où aller d'abord (prepare) et les ancres data-tour à essayer, dans l'ordre.
+// Each step: where to go first (prepare) and the data-tour anchors to try, in order.
 export const STEP_TARGETS = {
   "new-agent": { prepare: "home", targets: ["new-agent"] },
   conversation: { prepare: "thread", targets: ["composer", "view-toggle", "thread-more"] },
@@ -23,7 +23,7 @@ export const STEP_TARGETS = {
   help: { prepare: "home", targets: ["help", "more"] },
 };
 
-// « Montre-moi » : une mini-visite par fiche du centre d'aide.
+// "Show me": one mini tour per help center article.
 export const MINI_TOURS = {
   agents: ["new-agent"],
   conversation: ["conversation"],
@@ -42,7 +42,7 @@ export function tourSteps(id) {
 
 export const tourSelector = (name) => `[data-tour="${name}"]`;
 
-// Premier élément visible parmi les ancres de l'étape (la même ancre existe au bureau et au téléphone).
+// First visible element among the step anchors (the same anchor exists on desktop and phone).
 export function resolveTarget(stepId, root, visible = defaultVisible) {
   const step = STEP_TARGETS[stepId];
   if (!step || !root) return null;
@@ -67,7 +67,7 @@ export function reachableTarget(element) {
   return style.visibility !== "hidden" && style.display !== "none" && Number(style.opacity) > 0.05;
 }
 
-// Place la bulle à côté de la cible : dessous, sinon dessus, sinon à droite, sinon à gauche ; toujours dans l'écran.
+// Places the bubble next to the target: below, else above, else right, else left; always on screen.
 export function placeBubble(target, bubble, viewport, gap = 12, margin = 12) {
   const clampX = (x) => Math.max(margin, Math.min(x, viewport.width - bubble.width - margin));
   const clampY = (y) => Math.max(margin, Math.min(y, viewport.height - bubble.height - margin));
@@ -92,11 +92,11 @@ export function readGuide(storage) {
 
 export function writeGuide(storage, patch) {
   const next = { ...readGuide(storage), ...patch };
-  try { storage?.setItem(GUIDE_KEY, JSON.stringify(next)); } catch { /* stockage plein ou refusé */ }
+  try { storage?.setItem(GUIDE_KEY, JSON.stringify(next)); } catch { /* storage full or denied */ }
   return next;
 }
 
-// Visite proposée une seule fois, après la mise en route ; jamais sous un navigateur piloté, sauf ?tour= explicite.
+// Tour offered only once, after onboarding; never under an automated browser, unless ?tour= is explicit.
 export function autoTour({ search = "", setupCompleted, guide = {}, webdriver = false }) {
   const forced = new URLSearchParams(search).get("tour");
   if (forced) return forced;
@@ -104,7 +104,7 @@ export function autoTour({ search = "", setupCompleted, guide = {}, webdriver = 
   return guide.tourSeen ? null : "welcome";
 }
 
-// Checklist « Prise en main » : chaque élément se coche d'après l'état réel de Noyau.
+// "Getting started" checklist: each item is checked from Noyau's real state.
 export const CHECKLIST = ["engine", "project", "agent", "tour", "phone"];
 
 export function checklist({ status = null, projects = [], sessions = [], guide = {} }) {
@@ -120,7 +120,7 @@ export function checklist({ status = null, projects = [], sessions = [], guide =
   return { items, count: items.filter((item) => item.done).length, total: items.length, engines: engines.map((agent) => agent.label), next: items.find((item) => !item.done)?.id || null };
 }
 
-// Recherche des fiches : chaque mot doit apparaître, accents et casse ignorés.
+// Article search: every word must appear, accents and case ignored.
 const fold = (value) => String(value || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 export function filterTopics(topics, query) {
   const words = fold(query).split(/\s+/).filter(Boolean);

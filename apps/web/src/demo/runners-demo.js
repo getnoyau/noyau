@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Runners fictifs du mode démo : mêmes réponses que /api/runners, en mémoire.
+// Fake runners for demo mode: same responses as /api/runners, in memory.
 export function createRunnersDemo({ now = Date.now() } = {}) {
   const origin = "https://noyau.example:4243";
   const runners = [

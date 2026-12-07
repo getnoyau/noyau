@@ -10,7 +10,7 @@ import { Modal, useDirty } from "./ui/modal.jsx";
 const BACKENDS = [["auto", "Auto"], ["claude", "Claude"], ["codex", "Codex"], ["antigravity", "Antigravity"], ["local", "Local"]];
 const backendLabel = (value) => String(value || "").split(":")[0];
 
-// Discussion libre sur le projet, sans lancer d'agent: llm-proxy choisit le moteur qui a du quota.
+// Free discussion about the project, without launching an agent: llm-proxy picks the engine that has quota.
 export function ProjectChat({ project, api }) {
   const [messages, setMessages] = useState([]);
   const [pending, setPending] = useState(false);
@@ -42,7 +42,7 @@ export function ProjectChat({ project, api }) {
     field.style.height = "auto";
     field.style.height = `${field.scrollHeight + field.offsetHeight - field.clientHeight}px`;
   }, [draft]);
-  // Hauteur = place réellement visible sous l'en-tête, barre d'onglets fixe du bas et clavier déduits.
+  // Height = space actually visible under the header, minus the fixed bottom tab bar and the keyboard.
   useLayoutEffect(() => {
     const fit = () => {
       const element = box.current;
@@ -74,9 +74,9 @@ export function ProjectChat({ project, api }) {
     setError("");
     try { await api(url, { method: "DELETE" }); setMessages([]); } catch (failure) { setError(failure.message); }
   };
-  const chooseBackend = (value) => { setBackend(value); try { localStorage.setItem("noyau:project-chat-backend", value); } catch { /* préférence locale seulement */ } };
+  const chooseBackend = (value) => { setBackend(value); try { localStorage.setItem("noyau:project-chat-backend", value); } catch { /* local preference only */ } };
 
-  // Lecture seule : le serveur refuse l'envoi (403), on ne propose donc pas de composer.
+  // Read only: the server refuses sending (403), so composing is not offered.
   const readOnly = project.access === "read";
   return <section className="project-chat" ref={box}>
     <header className="project-chat-head">
@@ -117,14 +117,14 @@ const CAPS = [["", "None"], ["5", "5 %"], ["10", "10 %"], ["20", "20 %"]];
 let memberSeq = 0;
 const newMember = (name = "", task = "", assistant = null) => ({ key: ++memberSeq, name, task, assistant });
 
-// Nom libre unique: « Front », puis « Front 2 »…
+// Unique free-form name: "Front", then "Front 2"...
 function uniqueName(base, members) {
   const taken = new Set(members.map((member) => member.name.trim().toLowerCase()));
   if (!taken.has(base.toLowerCase())) return base;
   for (let index = 2; ; index += 1) if (!taken.has(`${base} ${index}`.toLowerCase())) return `${base} ${index}`;
 }
 
-// Lance 2 à 8 agents d'un coup sur un sujet commun: rôles à glisser ou cliquer, moteur réglable par agent.
+// Launches 2 to 8 agents at once on a shared topic: roles to drag or click, engine adjustable per agent.
 export function TeamLaunchDialog({ project: initialProject, projects = [], api, onClose, onCreated, renderProjectIcon, engineStatus = null }) {
   const [projectId, setProjectId] = useState(initialProject?.id || projects[0]?.id || "");
   const project = projects.find((item) => item.id === projectId) || initialProject || {};
@@ -252,7 +252,7 @@ const MEASURE_REASONS = {
   "no-tokens": "no usage recorded",
 };
 
-// Équipes du projet et leur dépense: le plafond se relève ou se retire ici.
+// Project teams and their spend: the cap is raised or removed here.
 export function ProjectTeams({ project, api }) {
   const [teams, setTeams] = useState([]);
   const [drafts, setDrafts] = useState({});

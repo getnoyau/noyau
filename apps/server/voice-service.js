@@ -60,7 +60,7 @@ export class VoiceService {
     this.speaking = false;
     this.lastHeard = null;
     this.lastAction = null;
-    // Phrase en cours de reconnaissance: elle s'affiche pendant qu'on parle, avant toute action.
+    // Phrase being recognized: shown while speaking, before any action.
     this.partial = "";
     this.error = null;
     this.buffer = "";

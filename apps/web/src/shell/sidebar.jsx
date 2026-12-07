@@ -20,8 +20,8 @@ const NAV_ICONS = {
 };
 const NAV_WAIT_MS = 3000;
 
-// Barre latérale de bureau : actions en tête, vues, navigateur d'agents (agent-navigator.jsx), profil en pied.
-// Les classes historiques (.main-nav, .sidebar-agent-group, .sidebar-team…) restent : thèmes et tests s'y accrochent.
+// Desktop sidebar: actions at the top, views, agent navigator (agent-navigator.jsx), profile at the bottom.
+// Legacy classes (.main-nav, .sidebar-agent-group, .sidebar-team...) stay: themes and tests hook onto them.
 export function ShellSidebar({ sessions, projects = [], activeId, view, onOpen, onView, onOpenMap, onNew, open, onClose, storageKey = "noyau:agents-collapsed-projects", todoUnread = 0, shareCount = 0, profileCount = 1, sortMode = "recent", onCycleSort, sortLabel, lastInteractedMap = {}, brand, profileSlot, footerSlot, isAdmin = false, renderAgentIcon, renderProjectIcon, renderTeamGroups, agentLabel, folded = false, onToggleFold }) {
   const [newMenu, setNewMenu] = useState(false);
   const newRef = useRef(null);
@@ -66,7 +66,7 @@ export function ShellSidebar({ sessions, projects = [], activeId, view, onOpen, 
   const arranged = arrangeNav(navItems, navLayout);
   const move = (id, delta) => saveNavLayout({ ...navLayout, order: moveNav(arranged.map((item) => item.id), id, delta) });
   const toggleHidden = (id) => saveNavLayout({ ...navLayout, hidden: navLayout.hidden.includes(id) ? navLayout.hidden.filter((other) => other !== id) : [...navLayout.hidden, id] });
-  // Glisser au doigt ou à la souris : la rubrique prend la place de celle survolée.
+  // Drag by finger or mouse: the section takes the place of the hovered one.
   const startDrag = (event, id) => {
     if (event.button !== undefined && event.button !== 0) return;
     const list = event.currentTarget.closest(".ny-nav-edit");

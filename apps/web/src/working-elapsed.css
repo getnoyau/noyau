@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Ligne « travaille » : reflet qui glisse sur le texte et minuteur à chiffres fixes. */
+/* "Working" row: shimmer sliding over the text and fixed-digit timer. */
 .ny-working-text {
   --shine-base: var(--ny-state-working);
   --shine-peak: color-mix(in srgb, var(--shine-base) 30%, var(--ny-text));

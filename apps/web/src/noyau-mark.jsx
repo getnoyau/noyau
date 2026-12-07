@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React from "react";
-// Logo Noyau : un cœur et deux orbites ; même dessin que public/icon.svg, sans le fond.
+// Noyau logo: a core and two orbits; same drawing as public/icon.svg, without the background.
 export function Mark() {
   return (
     <span className="mark" aria-hidden="true">

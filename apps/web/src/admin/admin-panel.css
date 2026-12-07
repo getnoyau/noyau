@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Administration : page console plus large que les Réglages, mêmes jetons --ny-* pour les trois thèmes. */
+/* Administration: console page wider than Settings, same --ny-* tokens for the three themes. */
 @media (min-width: 760px) {
   .settings-page.admin-page { max-width: 1440px; }
   .admin-page .ny-settings-body { max-width: none; }
@@ -10,10 +10,10 @@
 
 /* Vue d'ensemble : tuiles cliquables qui ouvrent leur section. */
 .nyadm-overview { display: grid; gap: var(--ny-space-4); }
-/* Toutes les tuiles ont la même hauteur (grid-auto-rows: 1fr) et un contenu centré ; le détail tient sur deux lignes. */
+/* All tiles share the same height (grid-auto-rows: 1fr) and centered content; the detail fits on two lines. */
 .nyadm-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(148px, 1fr)); grid-auto-rows: 1fr; gap: var(--ny-space-3); }
 .settings-page .ny-settings-body .nyadm-tile, .nyadm-tile { display: grid; grid-template-rows: auto auto auto 6px; align-content: center; justify-items: center; gap: 6px; min-width: 0; min-height: 128px; height: 100%; margin: 0; padding: var(--ny-space-4) var(--ny-space-3); text-align: center; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg, 12px); background: var(--ny-surface); color: var(--ny-text); text-align: left; font: inherit; }
-/* Les Réglages habillent tous les boutons (0,6,0) : la classe répétée rend aux tuiles cliquables le même rendu que les autres. */
+/* Settings styles every button (0,6,0): the repeated class gives clickable tiles the same look as the others. */
 .settings-page .nyadm-tile.nyadm-tile.nyadm-tile.nyadm-tile.nyadm-tile.nyadm-tile { cursor: pointer; height: 100%; min-height: 128px; padding: var(--ny-space-4) var(--ny-space-3); border-radius: var(--ny-radius-lg, 12px); text-align: center; font-weight: inherit; font-size: inherit; }
 .settings-page .ny-settings-body button.nyadm-tile:hover { background: var(--ny-surface-hover); border-color: var(--ny-border-strong, var(--ny-border)); }
 .nyadm-tile-label { font-size: var(--ny-text-xs); color: var(--ny-text-muted); }
@@ -48,7 +48,7 @@
 
 .settings-page .ny-settings-body .nyadm-ghost { flex: none; }
 
-/* Modules de base : une ligne par module, public et interrupteur à droite. */
+/* Core modules: one row per module, audience and switch on the right. */
 .nyadm-modules { display: grid; }
 .nyadm-module { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ny-space-2) var(--ny-space-4); min-height: 60px; padding: var(--ny-space-3) var(--ny-settings-pad, var(--ny-space-5)); border-bottom: 1px solid var(--ny-border-subtle); }
 .nyadm-module:last-child { border-bottom: 0; }
@@ -97,7 +97,7 @@
   .nyadm-check { white-space: normal; }
 }
 
-/* Stockage dans l'administration : marges de carte, lignes de l'arbre à plat (la règle des boutons des Réglages les encadrait), police de l'interface. */
+/* Storage in administration: card margins, flat tree rows (the Settings button rule boxed them), UI font. */
 .nyadm-flat > .storage-details { gap: var(--ny-space-4); padding: var(--ny-settings-pad, var(--ny-space-4)); font-size: var(--ny-text-sm); }
 .nyadm-flat .storage-head { font-size: var(--ny-text-base, 14px); }
 .nyadm-flat .storage-details h4, .nyadm-flat .storage-note { color: var(--ny-text-muted); }
@@ -107,11 +107,11 @@
 .ny-admin .storage-row__name em { color: var(--ny-accent); border-color: var(--ny-border); }
 .ny-admin .storage-row__bar { background: var(--ny-border); }
 
-/* Téléphone : toutes les commandes de l'administration à 44 px de haut, comme le reste de l'app. */
+/* Phone: every administration control 44 px tall, like the rest of the app. */
 @media (max-width: 759px) {
   .ny-admin.ny-admin.ny-admin.ny-admin.ny-admin.ny-admin.ny-admin :is(.ny-settings-body, .ny-m-settings-body) :is(button, input:not([type="checkbox"], [type="radio"], [type="range"]), select):not(.ny-switch) { min-height: 44px; }
   .ny-admin .storage-row.storage-row.storage-row.storage-row.storage-row.storage-row.storage-row, .ny-admin .resources-optimize.resources-optimize.resources-optimize.resources-optimize.resources-optimize.resources-optimize.resources-optimize { min-height: 44px; }
 }
-/* Faits de l'installation en attente : une barre à la hauteur du texte, pas un tiret trompeur. */
+/* Install facts pending: a bar at text height, not a misleading dash. */
 .nyadm-fact-wait { display: block; width: 120px; max-width: 100%; height: 14px; margin-top: 4px; }
 .nyadm-quota-wait { padding: var(--ny-space-4) var(--ny-settings-pad, var(--ny-space-4)); }

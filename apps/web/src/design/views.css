@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Notes : contrôles et titres alignés sur les jetons (modèle : .todo-command-btn). Tailles tactiles du téléphone en fin de fichier. */
+/* Notes: controls and titles aligned on the tokens (model: .todo-command-btn). Phone touch sizes at the end of the file. */
 @media all {
   /* ---------- Notes ---------- */
   .nyn .nyn-list-title h2 {
@@ -26,7 +26,7 @@
     font-weight: var(--ny-weight-medium);
   }
 
-  /* Barre de l'éditeur : icônes et bascule à 32 px, bordées comme les boutons secondaires. */
+  /* Editor bar: icons and toggle at 32 px, bordered like secondary buttons. */
   .nyn .nyn-editor-bar .nyn-icon {
     width: 32px;
     height: 32px;
@@ -68,7 +68,7 @@
     background: var(--ny-surface-hover);
   }
 
-  /* Barre de mise en forme : 28 px carrés, lien bordé. */
+  /* Formatting bar: 28 px squares, bordered link. */
   .nyn .nyn-toolbar {
     gap: var(--ny-space-1);
   }
@@ -97,7 +97,7 @@
   }
 }
 
-/* Carte et Projets. La carte reste une scène sombre dans tous les thèmes : ses jetons pointent vers sa palette. */
+/* Map and Projects. The map stays a dark scene in every theme: its tokens point to its palette. */
 @media all {
   .amap {
     --ny-text: var(--am-text);
@@ -109,7 +109,7 @@
   }
   .amap-toolbar { gap: var(--ny-space-2); }
 
-  /* Pastilles (projets, types de nœuds) : 28 px, rayon pilule, actif neutre. */
+  /* Chips (projects, node types): 28 px, pill radius, neutral active. */
   .amap .amap-chip {
     height: 28px;
     padding: 0 var(--ny-space-3);
@@ -133,7 +133,7 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* Bascules segmentées : 32 px, rayon md, comme .todo-view-switcher. */
+  /* Segmented toggles: 32 px, md radius, like .todo-view-switcher. */
   .amap .amap-seg {
     height: 32px;
     box-sizing: border-box;
@@ -155,7 +155,7 @@
   .amap .amap-seg button:hover { color: var(--ny-text); background: var(--ny-surface-hover); }
   .amap .amap-seg button.on { color: var(--ny-text); background: var(--ny-surface-active); }
 
-  /* Explorer et recherche : 32 px, bordés. */
+  /* Explore and search: 32 px, bordered. */
   .amap .amap-explore {
     height: 32px;
     padding: 0 var(--ny-space-3);
@@ -174,7 +174,7 @@
     font: var(--ny-text-sm) var(--ny-font-sans);
   }
 
-  /* Cartes de statistiques : libellé 2xs, valeur lg. */
+  /* Stat cards: 2xs label, lg value. */
   .amap .amap-kpi { border-radius: var(--ny-radius-md); padding: var(--ny-space-2) var(--ny-space-3); }
   .amap .amap-kpi small {
     font-size: var(--ny-text-2xs);
@@ -185,7 +185,7 @@
   .amap .amap-kpi b { font-size: var(--ny-text-lg); font-weight: var(--ny-weight-strong); }
   .amap .amap-kpi em { font-size: var(--ny-text-xs); }
 
-  /* Panneau « Tous les nœuds » : titre md, en-têtes de groupe 2xs. */
+  /* "All nodes" panel: md title, 2xs group headers. */
   .amap .amap-list-title b { font-size: var(--ny-text-md); font-weight: var(--ny-weight-strong); }
   .amap .amap-list-title small {
     font: var(--ny-weight-medium) var(--ny-text-xs)/1.4 var(--ny-font-sans);
@@ -199,14 +199,14 @@
   }
   .amap .amap-close { border-radius: var(--ny-radius-md); }
 
-  /* Projets : « en cours » discret avec point d'état, attente en avertissement. */
+  /* Projects: discreet "in progress" with a state dot, waiting as a warning. */
 }
 
-/* Téléphone : cibles tactiles 32 px (pastilles) et 36 px (boutons, bascules, recherche). */
+/* Phone: 32 px touch targets (chips) and 36 px (buttons, toggles, search). */
 @media (max-width: 759px) {
   /* ---------- Calendrier ---------- */
   
-  /* Les trois actions tiennent sur une ligne à 390 px. */
+  /* The three actions fit on one line at 390 px. */
   
 
   /* ---------- Notes ---------- */
@@ -228,7 +228,7 @@
   .nyn .nyn-toolbar > button { min-width: 40px; height: 40px; }
   .nyn .nyn-link-btn { height: 32px; }
 
-  /* ---------- Carte : projets et recherche, puis types, puis bascules ---------- */
+  /* ---------- Map: projects and search, then types, then toggles ---------- */
   .amap .amap-chip { height: 32px; }
   .amap .amap-seg,
   .amap .amap-explore,
@@ -243,9 +243,9 @@
   .amap .amap-kpi small { letter-spacing: .02em; }
 }
 
-/* Création d'agent : « (facultatif) » lisible ; l'aide clavier ne sert à rien au doigt. */
+/* Agent creation: readable "(optional)"; the keyboard hint is useless for fingers. */
 .label-optional { font-size: 11px; }
-/* Fenêtres de création (Nouvel agent, Nouvelle équipe) : en-tête et pied fixes, champs alignés sur une même grille. */
+/* Creation windows (New agent, New team): fixed header and footer, fields aligned on one grid. */
 .ny-create-modal .ny-field-label, .ny-create-modal .ny-create-body > label:not(.checkbox-option), .ny-create-modal .form-row-between > label, .ny-create-modal .new-agent-options > label:not(.checkbox-option), .ny-create-modal .team-step-label { display: block; margin: 0 0 6px; color: var(--ny-text); font-size: var(--ny-text-xs, 12px); font-weight: var(--ny-weight-medium, 500); }
 .ny-create-modal .form-row-between > label { margin: 0 0 6px; }
 .ny-create-modal .label-optional, .ny-create-modal .team-step-label small { color: var(--ny-text-muted); font-size: var(--ny-text-xs, 12px); font-weight: var(--ny-weight-regular, 400); }
@@ -276,5 +276,5 @@
   .ny-create-modal .modal-actions > .primary { flex: 1 1 100%; }
 }
 @keyframes ny-launch-progress { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
-/* Fenêtre de projet : l'aide est une explication, pas un avertissement. */
+/* Project window: the help is an explanation, not a warning. */
 .project-modal .form-hint { color: var(--ny-text-muted); font-size: var(--ny-text-sm); line-height: 1.45; }

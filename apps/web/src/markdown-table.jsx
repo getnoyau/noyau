@@ -81,7 +81,7 @@ async function tableToPngBlob(tableEl) {
   return new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
 }
 
-// Tableau du fil : défilement horizontal propre et copie au format voulu (Markdown, texte aligné, tableur, CSV, PNG).
+// Thread table: clean horizontal scroll and copy in the chosen format (Markdown, aligned text, spreadsheet, CSV, PNG).
 export function MarkdownTable({ node, children, ...props }) {
   const table = useRef(null);
   const menu = useRef(null);

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useEffect, useRef, useState } from "react";
 import { tr } from "./i18n.js";
-// Import statique : en dev, la forme dynamique « ?url » renvoie le module du worker au lieu de son adresse.
+// Static import: in dev, the dynamic "?url" form returns the worker module instead of its address.
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
 const MAX_PAGES = 60;
 
-// Rendu canvas via pdf.js: l'iframe blob est bloquee par la CSP et la WebView Android n'affiche pas les PDF.
+// Canvas rendering via pdf.js: the blob iframe is blocked by the CSP and the Android WebView does not display PDFs.
 export function PdfPreview({ blob, name }) {
   const container = useRef(null);
   const [state, setState] = useState({ loading: true, error: "", pages: 0, total: 0 });
@@ -46,7 +46,7 @@ export function PdfPreview({ blob, name }) {
     });
     return () => {
       cancelled = true;
-      // pdf.js 6: seule la tache de chargement expose destroy().
+      // pdf.js 6: only the loading task exposes destroy().
       void loadingTask?.destroy().catch(() => {});
     };
   }, [blob, name]);

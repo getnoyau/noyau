@@ -3,7 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const lib = require("../lib.cjs");
 
-test("adresse du serveur : normalisée, https par défaut, rien d'autre que http(s)", () => {
+test("server address: normalized, https by default, nothing but http(s)", () => {
   assert.equal(lib.normalizeServer("mon-pc:4242"), "https://mon-pc:4242");
   assert.equal(lib.normalizeServer(" http://localhost:4242/agents?x=1 "), "http://localhost:4242");
   assert.equal(lib.normalizeServer("file:///etc/passwd"), null);
@@ -21,7 +21,7 @@ test("certificates: pin local and remote on first access, reject changes", () =>
   assert.equal(lib.certificateDecision({ url: "pas une url", fingerprint: "a" }), "refuse");
 });
 
-test("liens noyau:// : agent, vue, serveur ; le reste ignoré", () => {
+test("noyau:// links: agent, view, server; the rest ignored", () => {
   assert.deepEqual(lib.parseDeepLink("noyau://session/noyau-claude-abc"), { session: "noyau-claude-abc" });
   assert.deepEqual(lib.parseDeepLink("noyau://view/todos"), { view: "todos" });
   assert.deepEqual(lib.parseDeepLink("noyau://connect?server=pc.ts.net:4242"), { server: "https://pc.ts.net:4242" });
@@ -29,7 +29,7 @@ test("liens noyau:// : agent, vue, serveur ; le reste ignoré", () => {
   assert.equal(lib.parseDeepLink("https://example.com"), null);
 });
 
-test("même origine seulement, découverte dans l'ordre https puis http", async () => {
+test("same origin only, discovery in https then http order", async () => {
   assert.equal(lib.sameOrigin("https://pc:4242", "https://pc:4242/?view=todos"), true);
   assert.equal(lib.sameOrigin("https://pc:4242", "http://localhost:5400/"), false);
   const tried = [];
@@ -37,7 +37,7 @@ test("même origine seulement, découverte dans l'ordre https puis http", async 
   assert.deepEqual(tried, ["https://localhost:4242", "http://localhost:4242"]);
 });
 
-test("réglages : valeurs invalides écartées, serveurs récents dédoublonnés", () => {
+test("settings: invalid values dropped, recent servers deduplicated", () => {
   const settings = lib.cleanSettings({ server: "javascript:alert(1)", recent: ["pc:1", "https://pc:1", 3], bounds: { x: 1 }, closeToTray: false });
   assert.equal(settings.server, null);
   assert.deepEqual(settings.recent, ["https://pc:1"]);

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Pièces jointes d'un message envoyé : lignes « Fichier joint : /chemin » et chemins d'upload bruts, affichés en pastilles.
+// Attachments of a sent message: "Fichier joint : /path" lines and raw upload paths, shown as chips.
 const LABELED = /^(?:Fichier joint|Attached file|Archivo adjunto|Angehängte Datei|Image jointe|Attached image)\s*:\s*(\/\S+)\s*$/i;
 const UPLOAD_PATH = /(?:^|\s)(\/\S*\/\.data\/uploads\/[^\s/]+)(?=\s|$)/g;
 
-// Nom lisible : retire le préfixe « <session>-<horodatage>-<hex>- » ajouté par le serveur.
+// Readable name: strips the "<session>-<timestamp>-<hex>-" prefix added by the server.
 export function attachmentName(filePath) {
   const base = String(filePath || "").split("/").pop() || "";
   const match = /^noyau-[a-z]+-[a-z0-9]+-[a-z0-9]+-[a-z0-9]+-[0-9a-f]{6}(?:-(.+))?(\.[A-Za-z0-9]{1,10})$/.exec(base);

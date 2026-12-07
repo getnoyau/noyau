@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Collée au bas du fil défilant ; hauteur nulle pour ne pas décaler la mise en page. */
+/* Stuck to the bottom of the scrolling thread; zero height so it does not shift the layout. */
 .ny-jump-latest { position: sticky; bottom: var(--ny-space-4, 16px); z-index: 5; display: flex; justify-content: center; align-self: center; width: max-content; height: 0; margin-top: calc(-1 * var(--ny-space-6, 24px)); pointer-events: none; }
 .ny-jump-latest button {
   display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 14px; transform: translateY(calc(-100% + 8px)); opacity: 0;

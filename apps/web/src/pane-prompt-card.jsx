@@ -5,7 +5,7 @@ import { describePrompt } from "../../../packages/shared/approval-card.js";
 
 const TONE_LABELS = { accept: "Accept", always: "Always accept", reject: "Decline" };
 
-// Touches 1 à 9 : répond à l'option correspondante, sauf pendant une saisie.
+// Keys 1 to 9: answer with the matching option, except while typing.
 function useNumberKeys(options, enabled, onPick) {
   const pick = useRef(onPick);
   pick.current = onPick;

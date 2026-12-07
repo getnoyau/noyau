@@ -8,7 +8,7 @@ import "./image-lightbox.css";
 const OPEN_EVENT = "noyau:lightbox";
 const SWIPE_PX = 50;
 
-// Image d'une réponse : vignette cadrée ; un clic ouvre la visionneuse sur toutes les images de cette réponse.
+// Reply image: cropped thumbnail; a click opens the viewer on every image of that reply.
 export function MarkdownImage({ node, src, alt, title, ...props }) {
   const [broken, setBroken] = useState(false);
   if (!src || broken) return <span className="ny-image-missing" title={src || undefined}><AppIcon name="image" size={13}/>{alt || tr("common.imageUnavailable")}</span>;

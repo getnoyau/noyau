@@ -2,8 +2,8 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-// Liste de choix aux jetons, à la place du <select> natif : bouton + liste d'options (clavier : flèches, Entrée, Échap).
-// icon précède le libellé du bouton, trigger le remplace (ex. « FR ») ; option.lang marque une option dans une autre langue.
+// Token-styled choice list replacing the native <select>: button + option list (keyboard: arrows, Enter, Escape).
+// icon precedes the button label, trigger replaces it (e.g. "FR"); option.lang marks an option in another language.
 // listClassName styles the list, which is portaled to <body> and so escapes the root's className.
 export function MenuSelect({ value, options, onChange, label, className = "", listClassName = "", disabled = false, icon = null, trigger = null }) {
   const [open, setOpen] = useState(false);
@@ -105,7 +105,7 @@ export function MenuSelect({ value, options, onChange, label, className = "", li
         onClick={() => setOpen((state) => !state)}
         onKeyDown={(event) => {
           if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setOpen(true); }
-          // Échap si le focus est resté sur le bouton.
+          // Escape when focus stayed on the button.
           else if (event.key === "Escape" && open) { event.preventDefault(); setOpen(false); }
         }}>
         {icon}<span lang={trigger ? undefined : selected?.lang}>{trigger ?? selected?.label}</span>

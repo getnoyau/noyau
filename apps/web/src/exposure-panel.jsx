@@ -7,7 +7,7 @@ import { writeClipboard } from "./copy-text.js";
 import { tr } from "./i18n.js";
 import "./exposure-panel.css";
 
-// Accès depuis l'extérieur (administrateur) : 4 modes, commandes prêtes à copier, vérification réelle, sécurité, QR du téléphone.
+// Remote access (admin): 4 modes, ready-to-copy commands, real check, security, phone QR.
 const CARDS = [
   { id: "local", title: "Local network only", pitch: "Same Wi-Fi only." },
   { id: "vpn", title: "VPN (Tailscale, WireGuard, ZeroTier…)", pitch: "Anywhere, for your devices only.", badge: "Recommended" },
@@ -120,7 +120,7 @@ function PublicDetails({ view, mode, onMode, form, setForm }) {
   </>;
 }
 
-// Anti DNS rebinding : Noyau ne répond qu'aux noms qu'il connaît ; l'admin ajoute ici un nom maison (NAS, DNS local, proxy).
+// Anti DNS rebinding: Noyau only answers names it knows; the admin adds a custom name here (NAS, local DNS, proxy).
 export function AcceptedHosts({ hosts, api, onSaved }) {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -172,7 +172,7 @@ export function ListenControl({ listen, api, onSaved }) {
   </div>;
 }
 
-// Téléphone sur le même Wi-Fi : annonce Bonjour du serveur et connexion par code, coupables pour tous les comptes.
+// Phone on the same Wi-Fi: server Bonjour announcement and code sign-in, can be turned off for all accounts.
 export function WifiPairingSettings({ api }) {
   const [state, setState] = useState(null);
   const [busy, setBusy] = useState("");
@@ -207,7 +207,7 @@ export function CheckList({ result }) {
   </div>;
 }
 
-// recommend=false: shown under Noyau Connect, which carries the only « Recommandé ».
+// recommend=false: shown under Noyau Connect, which carries the only "Recommended".
 export default function ExposurePanel({ api, onApplied = null, fallback = null, recommend = true }) {
   const [view, setView] = useState(null);
   const [mode, setMode] = useState("local");
@@ -219,7 +219,7 @@ export default function ExposurePanel({ api, onApplied = null, fallback = null, 
   const [denied, setDenied] = useState(false);
 
   const adopt = (raw, { keepMode = false } = {}) => {
-    // La démo et les vieux serveurs renvoient une réponse partielle : l'écran ne doit pas planter.
+    // The demo and old servers return a partial response: the screen must not crash.
     const data = { ...raw, mode: raw?.mode || "local", lan: Array.isArray(raw?.lan) ? raw.lan : [], config: raw?.config || {}, phone: raw?.phone || {}, commands: raw?.commands || {}, security: Array.isArray(raw?.security) ? raw.security : [], vpn: raw?.vpn || {}, tunnel: raw?.tunnel || {} };
     setView(data);
     if (!keepMode) setMode(data.mode);
@@ -231,14 +231,14 @@ export default function ExposurePanel({ api, onApplied = null, fallback = null, 
     if (initial || clean) adopt(data);
   });
   useEffect(() => { api("/api/exposure").then(adopt, (err) => { if (err.status === 403 || err.status === 404) setDenied(true); setError(err.message || tr("exposure.remoteAccessSettingsUnavailable")); }); }, []);
-  // Les commandes suivent le domaine saisi.
+  // Commands follow the typed domain.
   const refreshCommands = async () => {
     const domain = hostOf(form.publicUrl).replace(/:\d+$/, "");
     if (!domain) return;
-    try { const data = await api(`/api/exposure?domain=${encodeURIComponent(domain)}`); setView((current) => ({ ...current, commands: data.commands })); } catch { /* commandes génériques conservées */ }
+    try { const data = await api(`/api/exposure?domain=${encodeURIComponent(domain)}`); setView((current) => ({ ...current, commands: data.commands })); } catch { /* generic commands kept */ }
   };
 
-  // Assistant : sans la vue (non-admin, ancien serveur, échec), les options simples restent proposées.
+  // Wizard: without the view (non-admin, old server, failure), the simple options are still offered.
   if (!view && (denied || error) && fallback) return fallback;
   if (!view) return <div className="xp">{error ? <p className="xp-note">{error}</p> : <><AdminSkeleton kind="cards" count={4} className="xp-cards-skeleton" /><AdminSkeleton kind="rows" count={3} className="nysk-panel" /></>}</div>;
   const card = cardOf(mode);

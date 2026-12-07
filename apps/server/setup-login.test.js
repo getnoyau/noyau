@@ -126,7 +126,7 @@ test("real hidden terminal: a sign-in that cannot reach the network is retried, 
     assert.equal(view.error.kind, "network");
   } finally {
     await jobs.stopAll();
-    try { execFileSync("tmux", ["-L", socket, "kill-server"], { stdio: "ignore" }); } catch { /* déjà fermé */ }
+    try { execFileSync("tmux", ["-L", socket, "kill-server"], { stdio: "ignore" }); } catch { /* already closed */ }
     await fs.rm(dir, { recursive: true, force: true });
   }
 });

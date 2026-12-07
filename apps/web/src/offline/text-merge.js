@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Fusion à trois voies d'un texte (diff3 par lignes) : base = dernière version synchronisée commune.
-// Les changements de passages distincts se combinent ; un même passage changé des deux côtés est un conflit.
-// Sans dépendance au navigateur : partagé par le moteur hors ligne et testable sous Node.
+// Three-way text merge (line-based diff3): base = last common synced version.
+// Changes to distinct passages combine; the same passage changed on both sides is a conflict.
+// No browser dependency: shared by the offline engine and testable under Node.
 
 const MAX_CELLS = 4_000_000;
 
 const lines = (text) => String(text ?? "").replace(/\r\n?/g, "\n").split("\n");
 
-// Hunks qui transforment base en other : { start, end, lines } remplace base[start:end].
+// Hunks that turn base into other: { start, end, lines } replaces base[start:end].
 function hunks(base, other) {
   let head = 0;
   while (head < base.length && head < other.length && base[head] === other[head]) head += 1;
@@ -17,7 +17,7 @@ function hunks(base, other) {
   const b = other.slice(head, other.length - tail);
   if (!a.length && !b.length) return [];
   if (!a.length || !b.length || a.length * b.length > MAX_CELLS) return [{ start: head, end: head + a.length, lines: b }];
-  // LCS par programmation dynamique sur la partie qui diffère seulement.
+  // Dynamic-programming LCS on the differing part only.
   const width = b.length + 1;
   const table = new Uint32Array((a.length + 1) * width);
   for (let i = a.length - 1; i >= 0; i -= 1) {
@@ -41,7 +41,7 @@ function hunks(base, other) {
 const touches = (a, b) => (a.start < b.end && b.start < a.end) || a.start === b.start
   || ((a.start === a.end || b.start === b.end) && (a.start === b.end || b.start === a.end));
 
-// Remplace base[start:end] par les lignes d'un côté, en rejouant les hunks de ce côté dans la plage.
+// Replaces base[start:end] with one side's lines, replaying that side's hunks within the range.
 function sideText(base, start, end, list) {
   const out = [];
   let at = start;
@@ -54,7 +54,7 @@ const same = (a, b) => a.length === b.length && a.every((line, index) => line ==
 
 /**
  * mergeText(base, server, mine, { prefer }) → { clean, text, conflicts: [{ base, server, mine }] }
- * prefer : "server" (défaut) ou "mine", côté retenu dans `text` pour chaque passage en conflit.
+ * prefer: "server" (default) or "mine", the side kept in `text` for each conflicting passage.
  */
 export function mergeText(base, server, mine, { prefer = "server" } = {}) {
   const source = lines(base), theirs = lines(server), ours = lines(mine);
@@ -88,7 +88,7 @@ export function mergeText(base, server, mine, { prefer = "server" } = {}) {
   return { clean: conflicts.length === 0, text: out.join("\n"), conflicts };
 }
 
-// Ensembles (étiquettes) : ajouts et retraits des deux côtés appliqués, jamais de conflit.
+// Sets (tags): additions and removals from both sides applied, never a conflict.
 export function mergeSet(base = [], server = [], mine = []) {
   const before = new Set(base || []);
   const removed = new Set([...before].filter((item) => !(mine || []).includes(item) || !(server || []).includes(item)));

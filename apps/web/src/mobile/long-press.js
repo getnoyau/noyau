@@ -5,7 +5,7 @@ import { hapticTick } from "./haptics.js";
 export const LONG_PRESS_MS = 480;
 const SLOP = 10;
 
-// Appui long au doigt : iOS n'émet pas « contextmenu » sur un bouton. Un geste qui bouge (balayage, défilement) annule.
+// Touch long press: iOS does not fire "contextmenu" on a button. A moving gesture (swipe, scroll) cancels.
 export function useLongPress(onLong, { delay = LONG_PRESS_MS } = {}) {
   const state = useRef({ timer: 0, x: 0, y: 0, fired: 0 });
   const cancel = () => { clearTimeout(state.current.timer); state.current.timer = 0; };
@@ -27,7 +27,7 @@ export function useLongPress(onLong, { delay = LONG_PRESS_MS } = {}) {
     },
     onPointerUp: cancel,
     onPointerCancel: cancel,
-    // Le clic qui suit l'appui long n'ouvre pas le fil ; le « contextmenu » natif d'Android ne double pas le menu.
+    // The click after a long press does not open the thread; Android's native "contextmenu" does not open the menu twice.
     onClickCapture(event) {
       if (Date.now() - state.current.fired < 800) { event.preventDefault(); event.stopPropagation(); }
     },

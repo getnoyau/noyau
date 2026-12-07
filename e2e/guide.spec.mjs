@@ -53,7 +53,7 @@ test("desktop: the welcome tour lands on each real element, keyboard included", 
   await walkTour(page);
 });
 
-test("desktop: Passer closes the tour and does not restart it; restart from the palette and the Réglages", async ({ page }) => {
+test("desktop: Skip closes the tour and does not restart it; restart from the palette and the Settings", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?tour=welcome");
   await bubble(page).getByRole("button", { name: "Passer la visite" }).click();

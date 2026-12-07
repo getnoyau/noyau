@@ -181,7 +181,7 @@ function dayFromKey(key) {
   return year ? new Date(year, month - 1, day) : null;
 }
 
-// Une journee affichee du plus recent au plus ancien; le flux vivant = dernier jour, les autres jours sont charges a la demande.
+// One day shown newest to oldest; the live feed = last day, other days are loaded on demand.
 export default function ChannelChat({ title = tr("common.channel"), messages = [], day = null, prevDay = null, nextDay = null, latestDay = null, onDay = null, state, phase, current, nextAt }) {
   const live = Array.isArray(messages) ? messages : [];
   const [page, setPage] = useState(null);
@@ -198,7 +198,7 @@ export default function ChannelChat({ title = tr("common.channel"), messages = [
   async function goDay(target) {
     if (!target || !onDay || loadingDay) return;
     setDayError("");
-    // Retour au jour vivant: on reprend le flux rafraichi plutot qu'une copie figee.
+    // Back to the live day: resume the refreshed feed rather than a frozen copy.
     if (target === day) { setPage(null); return; }
     setLoadingDay(true);
     try {

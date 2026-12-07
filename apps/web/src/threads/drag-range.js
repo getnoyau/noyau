@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { rangeBetween } from "../../../../packages/shared/thread-lanes.js";
 
-// « Glisser pour régler » : appui sur le bouton d'action d'une ligne puis glissé vers le haut ou le bas
-// sur les lignes de la même section ; relâcher applique l'action à toute la plage, Échap annule.
+// "Drag to resolve": press a row's action button then drag up or down
+// over rows of the same section; releasing applies the action to the whole range, Escape cancels.
 export function startDragRange(event, { anchorId, laneSelector = "[data-thread-lane]", onCommit }) {
   if (event.button !== undefined && event.button !== 0) return;
   const lane = event.currentTarget.closest(laneSelector);

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Geste retour iOS : glisser depuis le bord gauche. L'app native n'a ni bouton retour ni historique web
-// (back-stack en mode natif), ce geste rend donc le « retour » d'iOS à la pile de couches.
+// iOS back gesture: swipe from the left edge. The native app has neither a back button nor web history
+// (back-stack in native mode), so this gesture gives iOS "back" to the layer stack.
 export const EDGE_WIDTH = 24;
 export const EDGE_DISTANCE = 70;
 
@@ -11,7 +11,7 @@ export function isEdgeBack(start, end, { edge = EDGE_WIDTH, distance = EDGE_DIST
   return dx >= distance && dx > dy * 1.5;
 }
 
-// Installe l'écoute sur la fenêtre ; onBack est appelé une fois par geste reconnu. Renvoie la fonction de retrait.
+// Installs the listener on the window; onBack is called once per recognized gesture. Returns the cleanup function.
 export function installEdgeSwipe(onBack, win = typeof window === "undefined" ? null : window, options) {
   if (!win) return () => {};
   let start = null;

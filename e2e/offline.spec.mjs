@@ -66,7 +66,7 @@ async function open(page, server, { width = 1280, height = 800, theme = "" } = {
 const pill = (page) => page.locator(".nys-button");
 async function cut(page, server, value) { server.state.cut = value; await page.context().setOffline(value); }
 
-test("shared note edited live by Léa during my outage: paragraphs merged on return", async ({ page }) => {
+test("shared note edited live by Lea during my outage: paragraphs merged on return", async ({ page }) => {
   const server = fakeServer();
   await open(page, server);
   await expect(pill(page)).toHaveAttribute("aria-label", /Synchronisé/);

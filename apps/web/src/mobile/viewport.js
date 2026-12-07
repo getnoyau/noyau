@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Clavier virtuel sur téléphone : expose la zone réellement visible en variables CSS pour coller la saisie au clavier.
-// iOS (Safari, WKWebView) réduit seulement visualViewport ; Android en adjustResize réduit aussi innerHeight : la référence
-// est donc la plus grande hauteur vue clavier fermé.
+// Phone virtual keyboard: exposes the truly visible area as CSS variables to stick the input to the keyboard.
+// iOS (Safari, WKWebView) only shrinks visualViewport; Android in adjustResize also shrinks innerHeight, so the reference
+// is the tallest height seen with the keyboard closed.
 export const KEYBOARD_THRESHOLD = 120;
 
 export function keyboardMetrics({ baseline, layoutHeight, visualHeight, offsetTop = 0, focused }) {
@@ -28,7 +28,7 @@ export function subscribeKeyboard(listener) {
   return () => listeners.delete(listener);
 }
 
-// Pose --ny-vv-height, --ny-vv-top, --ny-keyboard-inset et la classe ny-keyboard-open sur <html>. Une seule installation.
+// Sets --ny-vv-height, --ny-vv-top, --ny-keyboard-inset and the ny-keyboard-open class on <html>. Installed once.
 export function installViewportVars(win = typeof window === "undefined" ? null : window) {
   if (!win || installed) return () => {};
   installed = true;
@@ -51,7 +51,7 @@ export function installViewportVars(win = typeof window === "undefined" ? null :
     }
   };
   const schedule = () => { if (!frame) frame = win.requestAnimationFrame(apply); };
-  // focusout précède le focusin suivant : attendre une image évite un clignotement de la barre du bas.
+  // focusout precedes the next focusin: waiting one frame avoids a bottom bar flicker.
   const later = () => win.setTimeout(schedule, 60);
   doc.addEventListener("focusin", schedule);
   doc.addEventListener("focusout", later);

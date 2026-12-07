@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Script unique de getnoyau.com (externe pour la CSP) : aucun appel tiers, aucun traceur.
+// Single script of getnoyau.com (external for the CSP): no third-party calls, no trackers.
 (function () {
   var html = document.documentElement;
   function $(selector, root) { return (root || document).querySelector(selector); }
@@ -10,7 +10,7 @@
     navigator.clipboard.writeText(text).then(function () { button.textContent = button.dataset.copied; setTimeout(function () { button.textContent = label; }, 2000); });
   }
 
-  // Thème : sombre par défaut ; bouton de l'en-tête et du pied de page, mémorisé d'une page à l'autre.
+  // Theme: dark by default; header and footer button, remembered from page to page.
   $$(".theme").forEach(function (toggle) {
     toggle.addEventListener("click", function () {
       var now = html.dataset.theme || "dark";
@@ -20,13 +20,13 @@
     });
   });
 
-  // Menus déroulants (menu téléphone, langues) : fermés au clic sur un lien, au clic ailleurs et sur Échap.
+  // Dropdown menus (phone menu, languages): closed on a link click, a click elsewhere and on Escape.
   var menus = $$("details.menu, details.langs, details.nav-dd");
   menus.forEach(function (menu) { $$("a", menu).forEach(function (a) { a.addEventListener("click", function () { menu.open = false; }); }); });
   document.addEventListener("click", function (event) { menus.forEach(function (menu) { if (menu.open && !menu.contains(event.target)) menu.open = false; }); });
   document.addEventListener("keydown", function (event) { if (event.key === "Escape") menus.forEach(function (menu) { if (menu.open) { menu.open = false; $("summary", menu).focus(); } }); });
 
-  // Encadré d'installation en une commande.
+  // One-command install box.
   $$(".install-box").forEach(function (box) {
     var code = $("code", box), copy = $(".copy", box);
     $$("[role=tab]", box).forEach(function (tab) {
@@ -53,7 +53,7 @@
   var card = $('.dl-card[data-os="' + (mobileUa ? "mobile" : detected) + '"]');
   if (card) card.classList.add("is-detected");
 
-  // Télécharger : un système à la fois, celui de la personne par défaut ; sans script, tout reste affiché.
+  // Download: one system at a time, the visitor's by default; without script, everything stays shown.
   var systems = $(".systems");
   if (systems) {
     var show = function (id) {
@@ -70,7 +70,7 @@
     });
   }
 
-  // Blocs de code de la doc : bouton Copier.
+  // Docs code blocks: Copy button.
   var article = $(".doc-body");
   if (article) {
     $$("pre", article).forEach(function (pre) {
@@ -81,7 +81,7 @@
     });
   }
 
-  // Recherche dans la doc : index statique du site, chargé à la première frappe.
+  // Docs search: the site's static index, loaded on the first keystroke.
   $$(".doc-search").forEach(function (box) {
     var input = $("input", box), list = $(".results", box), index = null, loading = null, active = -1;
     var load = function () {
@@ -141,7 +141,7 @@
     if (input && event.key === "/" && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { event.preventDefault(); input.focus(); }
   });
 
-  // Vidéos (boucles des pages fonctions) : chargées après la page, jamais lancées si la personne réduit les animations.
+  // Videos (feature page loops): loaded after the page, never played if the visitor reduces motion.
   var still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   $$(".video").forEach(function (box) {
     var nativePlayer = $("video:not([data-src])", box);
@@ -159,7 +159,7 @@
     if (!still && box.classList.contains("clip") && "IntersectionObserver" in window) {
       new IntersectionObserver(function (entries) { entries.forEach(function (entry) { if (entry.isIntersecting) play(); else if (!video.paused) video.pause(); }); }, { threshold: 0.15 }).observe(box);
     } else if (!still) addEventListener("load", play);
-    // Plein écran : API standard, sinon lecteur natif d'iOS (webkitEnterFullscreen) ; double-clic aussi.
+    // Full screen: standard API, otherwise iOS's native player (webkitEnterFullscreen); double-click too.
     var full = function () {
       load();
       if (video.requestFullscreen) video.requestFullscreen().catch(function () {});
@@ -366,7 +366,7 @@
     sync();
   });
 
-  // Halo qui suit la souris sur les cartes.
+  // Halo following the mouse on cards.
   if (!still) $$(".card").forEach(function (card) {
     card.addEventListener("pointermove", function (event) {
       var r = card.getBoundingClientRect();
@@ -374,7 +374,7 @@
     });
   });
 
-  // Apparition douce des blocs sous la ligne de flottaison, en cascade entre voisins ; ce qui est déjà à l'écran ne bouge pas.
+  // Soft reveal of blocks below the fold, cascading between neighbors; what is already on screen does not move.
   if (!still && "IntersectionObserver" in window) {
     var seen = new IntersectionObserver(function (entries) { entries.forEach(function (entry) { if (entry.isIntersecting) { entry.target.classList.add("in"); seen.unobserve(entry.target); } }); }, { threshold: 0.12, rootMargin: "0px 0px -40px 0px" });
     $$(".section-head, .feature, .stats, .pains li, .home-steps li, .home-install, .grid > *, .faq, .cta-big .wrap, #compare .table, main section:not(.hero) .card, main section:not(.hero) .shot, main section:not(.hero) .video, .code-card, .steps > *, .feature-text, .geo-qa, .ticks li, .doc-links > *, .doc-body > h2, .doc-body > pre, .doc-body > .table, .band .wrap > h2, .band .wrap > .lead, .pager, .citable").forEach(function (el) {

@@ -6,7 +6,7 @@ import { currentLanguage, tr } from "./i18n.js";
 import { summaryParts } from "./tool-activity.jsx";
 import "./turn-fold.css";
 
-// Ligne de repli d'un tour terminé : durée, outils utilisés, notes, échecs.
+// Fold row of a finished turn: duration, tools used, notes, failures.
 export function TurnFold({ fold, onToggle }) {
   const summary = summarizeGroup(fold.calls);
   const parts = summaryParts(summary);

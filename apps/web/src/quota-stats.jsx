@@ -15,7 +15,7 @@ const whole = new Intl.NumberFormat(LOCALE);
 const tokens = (value) => compact.format(value || 0);
 const shareOf = (part, total) => (total > 0 ? (part / total) * 100 : 0);
 const percentText = (value) => (value > 0 && value < 1 ? "< 1 %" : `${Math.round(value)} %`);
-// Ordre de grandeur: une décimale n'a de sens que sous 10 %.
+// Order of magnitude: a decimal only makes sense under 10 %.
 const estimateText = (value) => (value < 0.1 ? `< ${(0.1).toLocaleString(LOCALE)} %` : `≈ ${(value < 10 ? Math.round(value * 10) / 10 : Math.round(value)).toLocaleString(LOCALE)} %`);
 const shortDate = (value) => new Date(value).toLocaleDateString(LOCALE, { day: "numeric", month: "short" });
 const dayInput = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -130,7 +130,7 @@ function PlainRow({ title, subtitle, row, total, scale }) {
   </article>;
 }
 
-// Tout est classé sur la même échelle: ce qui n'est pas un agent ne doit pas se cacher en bas de liste.
+// Everything is ranked on the same scale: what is not an agent must not hide at the bottom of the list.
 function orderedRows(provider) {
   const items = provider.rows.map((row, index) => ({ type: "agent", row, rank: index + 1, fresh: row.fresh, cached: row.cached }));
   if (provider.hidden?.agents > 0) items.push({ type: "hidden", fresh: provider.hidden.fresh, cached: provider.hidden.cached });

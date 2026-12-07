@@ -42,7 +42,7 @@ function Qr({ value }) {
   return <div className="setup-qr" role="img" aria-label={tr("common.qrCode", value)} dangerouslySetInnerHTML={{ __html: svg }} />;
 }
 
-// Grand choix à cocher : une carte par option, la recommandée en premier.
+// Large checkable choice: one card per option, recommended first.
 function Choice({ name, value, options, onChange }) {
   return <div className="setup-choices" role="radiogroup" aria-label={name}>
     {options.map((option) => (
@@ -57,7 +57,7 @@ function Choice({ name, value, options, onChange }) {
   </div>;
 }
 
-// Système détecté par le serveur : affiché seulement s'il manque quelque chose.
+// System detected by the server: shown only if something is missing.
 function MachineCard({ system }) {
   const missing = system && (!system.nodeOk || Boolean(system.commands?.packages));
   const noService = system?.service && !system.service.installed && system.commands?.service;
@@ -112,7 +112,7 @@ function AccessStep({ api, status, access, onAccess, onApplied, store = isNative
 }
 
 function ProjectStep({ projects, createdProject, workspaceRoot, onNewProject }) {
-  // Le projet qu'on vient de créer passe en tête de liste.
+  // The project just created goes to the top of the list.
   const shown = createdProject ? [createdProject, ...projects.filter((project) => project.id !== createdProject.id)] : projects;
   return projects.length ? <div className="setup-done-list" role="status">
     <strong>{createdProject ? tr("setup.projectCreated", createdProject.name) : trCount(projects.length, "setup.projectAlreadySetUp", "setup.projectsAlreadySetUp")}</strong>
@@ -138,10 +138,10 @@ function ModulesStep({ modules, onToggle }) {
   </div>;
 }
 
-// Au-delà, la vérification est abandonnée : un moteur ou un réseau qui ne répond pas ne bloque plus l'assistant.
+// Beyond that, the check is abandoned: an engine or network that does not answer no longer blocks the assistant.
 export const SETUP_CHECK_TIMEOUT_MS = 15000;
 const SETUP_CHECK_SLOW_MS = 4000;
-// Statut minimal pour continuer l'assistant sans vérification.
+// Minimal status to continue the assistant without a check.
 export const UNCHECKED_STATUS = { unchecked: true, agents: [], lan: [], remote: { wireguard: {}, tailscale: {}, cloudflare: {} }, modules: {}, system: null };
 
 export function withTimeout(promise, ms, message) {
@@ -172,7 +172,7 @@ export default function SetupGuide({ api, onClose, onNewAgent, onNewProject, onO
   const inFlight = useRef(false);
   const loaded = useRef(false);
   const load = useCallback(async () => {
-    // La relève toutes les 5 s n'empile pas les vérifications quand la machine répond lentement.
+    // Polling every 5 s does not stack checks when the machine responds slowly.
     if (inFlight.current) return;
     inFlight.current = true;
     setSlow(false);
@@ -193,7 +193,7 @@ export default function SetupGuide({ api, onClose, onNewAgent, onNewProject, onO
   useEffect(() => { void load(); }, [load]);
   const [id, title] = SETUP_STEPS[step];
   useEffect(() => { setVisited((current) => (current.has(id) ? current : new Set([...current, id]))); }, [id]);
-  // Détection vivante : comptes connectés, téléphone, sans bouton à cliquer.
+  // Live detection: connected accounts, phone, no button to click.
   useEffect(() => {
     if (!["accounts", "access", "finish"].includes(id)) return undefined;
     const timer = setInterval(load, 5000);
@@ -244,7 +244,7 @@ export default function SetupGuide({ api, onClose, onNewAgent, onNewProject, onO
   }
 
   const createdProject = projects.find((project) => project.id === createdProjectId) || null;
-  // Premier agent : dans le projet qu'on vient de créer, sinon dans le seul projet existant.
+  // First agent: in the project just created, otherwise in the only existing project.
   const agentProject = createdProject || (projects.length === 1 ? projects[0] : null);
   const readyAgents = status?.agents.filter((agent) => agent.installed && agent.signedIn) || [];
   const agentsRunning = sessions.filter((session) => session.assistant !== "shell").length;

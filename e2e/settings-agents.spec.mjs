@@ -4,7 +4,7 @@ import { auditUi } from './ui-audit.mjs';
 
 test.use({ serviceWorkers: 'block', locale: 'fr-FR' });
 
-// Réglages > Comportement des agents: one switch per row, threshold only when forced compaction is on, locked for members.
+// Settings > Agent behaviour: one switch per row, threshold only when forced compaction is on, locked for members.
 async function mock(page, { theme = 'noyau', admin = true } = {}) {
   const profile = { id: 'owner', name: 'Test', theme, primary: admin, hasPassword: true };
   const state = { compact: { enabled: false, thresholdTokens: 200000, admin }, terse: { enabled: false, admin }, puts: [] };

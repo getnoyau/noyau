@@ -45,7 +45,7 @@ for (const device of devices.filter((item) => !only.length || only.includes(item
     await shot("2-fil");
     await page.goto(`${base}/?view=projects`);
     await shot("3-projets");
-    // Tâches: the Kanban of all tasks with its cards, rather than the folder list.
+    // Tasks: the Kanban of all tasks with its cards, rather than the folder list.
     await page.goto(`${base}/?view=todos`);
     await page.getByRole("button", { name: /^(All tasks|Toutes les tâches|Todas las tareas|Alle Aufgaben)/ }).first().click();
     await waitForAnimations(page);

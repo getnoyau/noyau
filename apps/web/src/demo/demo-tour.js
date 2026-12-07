@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Visite guidée de la démo publique (~60 s) : sept étapes qui naviguent dans l'app et éclairent l'élément montré.
-// Lancée par « Montre-moi » ou ?tour=1. Navigation par l'événement noyau:navigate (main.jsx), sans rechargement.
+// Guided tour of the public demo (~60 s): seven steps that navigate the app and highlight the element shown.
+// Started by "Show me" or ?tour=1. Navigation via the noyau:navigate event (main.jsx), without reloading.
 import qrcode from "qrcode-generator";
 import { STORY_SESSION } from "./story-demo.js";
 import { setDemoScene } from "./map-demo.js";
@@ -65,7 +65,7 @@ const COPY = {
   },
 };
 
-// Où aller et quoi éclairer à chaque étape : sélecteur + extrait de texte, ou scène de la carte vivante (map-demo.js).
+// Where to go and what to highlight at each step: selector + text excerpt, or live map scene (map-demo.js).
 const TARGETS = [
   { url: `?session=${STORY_SESSION}`, selector: ".agent-chat-incident", text: ["Quota Claude atteint", "Claude quota reached"], ms: 8000 },
   { url: "?", selector: "[data-tour='quotas']", ms: 8000 },
@@ -75,7 +75,7 @@ const TARGETS = [
   { url: "?view=admin&section=comptes", selector: ".nyadm-list details", text: "Noa", open: true, inner: ".nyadm-note", ms: 8000 },
   { url: "?", selector: null },
 ];
-// La carte relit ses données en continu pendant une scène, pour que les paquets et la réparation se voient en direct.
+// The map re-reads its data continuously during a scene, so packets and the repair show live.
 const SCENE_TICK_MS = 700;
 
 const STYLE = `
@@ -104,7 +104,7 @@ html[data-demo-tour] .demo-banner{display:none}
 @media (prefers-reduced-motion:reduce){.demo-tour .bar.run i{animation:none;width:100%}}
 `;
 
-// Espagnol et allemand gardent les données de démo anglaises : les textes ciblés (TARGETS) restent ceux de l'anglais.
+// Spanish and German keep the English demo data: the targeted texts (TARGETS) stay the English ones.
 export const tourCopy = (language = "") => COPY[String(language).slice(0, 2).toLowerCase()] || COPY.en;
 
 function qrSvg(text) {
@@ -114,11 +114,11 @@ function qrSvg(text) {
   return qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
 }
 
-// Cherche l'élément le plus profond qui correspond, en réessayant le temps que la vue se charge.
-// Le fil d'un agent suit le bas tant qu'aucun défilement ne vient de l'utilisateur : une molette simulée l'en décroche.
+// Finds the deepest matching element, retrying while the view loads.
+// An agent thread follows the bottom as long as no scroll comes from the user: a simulated wheel unhooks it.
 function reveal(element) {
   element.closest(".agent-chat-feed")?.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: -1 }));
-  // Au téléphone la carte couvre le bas de l'écran : l'élément monte en haut plutôt qu'au centre.
+  // On phone the card covers the bottom of the screen: the element moves to the top rather than the center.
   element.scrollIntoView({ block: narrow() ? "start" : "center", behavior: "auto" });
 }
 
@@ -193,7 +193,7 @@ export function startDemoTour({ language = LANGUAGE } = {}) {
     $("header b").textContent = copy.label;
     $("header span").textContent = `${index + 1} ${copy.of} ${TARGETS.length}`;
     $(".x").textContent = "×"; $(".x").setAttribute("aria-label", copy.close); $(".x").onclick = close;
-    // Au téléphone le QR code est masqué (@media 720px) : texte sans « Scanne ce code ».
+    // On phone the QR code is hidden (@media 720px): text without "Scan this code".
     $("h2").textContent = title; $("p").textContent = last && narrow() ? copy.pocket : text;
     $(".prev").textContent = copy.prev; $(".prev").disabled = index === 0; $(".prev").onclick = () => show(index - 1);
     if (last) {
@@ -219,7 +219,7 @@ export function startDemoTour({ language = LANGUAGE } = {}) {
       setDemoScene(target.scene);
       ticker = setInterval(() => window.dispatchEvent(new CustomEvent("noyau:map-refresh")), SCENE_TICK_MS);
     }
-    // Au téléphone la fiche du nœud couvrirait la carte : on zoome seulement sur la zone utile.
+    // On phone the node card would cover the map: zoom only on the useful area.
     const url = target.focus ? `${target.url}&focus=${encodeURIComponent(target.focus)}&panel=${narrow() ? 0 : 1}&zoom=${narrow() ? 1.2 : 1.25}` : target.url;
     window.dispatchEvent(new CustomEvent("noyau:navigate", { detail: { url } }));
     schedule(ms);
@@ -234,7 +234,7 @@ export function startDemoTour({ language = LANGUAGE } = {}) {
     element.classList.add("demo-tour-spot");
     keepSpot(target);
     reveal(element);
-    // La vue peut encore bouger en se posant (fil qui charge, panneau qui s'ouvre) : on recentre si besoin.
+    // The view may still move while settling (thread loading, panel opening): recenter if needed.
     for (const delay of [600, 1400]) setTimeout(() => {
       if (spot !== element) return;
       const box = element.getBoundingClientRect();

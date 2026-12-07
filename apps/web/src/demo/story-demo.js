@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Parcours de la démo publique : bascule automatique de compte au quota, puis passage sur un autre moteur en un clic, mémoire commune relue après la bascule,
-// agents qui se délèguent du travail. Tout est fictif et reste en mémoire.
+// Public demo story: automatic account switch at quota, then moving to another engine in one click, shared memory re-read after the switch,
+// agents delegating work to each other. Everything is fake and stays in memory.
 import { localized } from "./demo-english.js";
 
 const MIN = 60_000;
@@ -32,7 +32,7 @@ const NOTES_FR = [
   "Prochaine étape : documentation avec exemples curl, relecture par l'agent Tests de bout en bout.",
 ];
 
-// Routes /api/agent-tools/agents/:id/memory* : même mémoire quel que soit le moteur.
+// /api/agent-tools/agents/:id/memory* routes: same memory whatever the engine.
 export function createStoryMemory({ now }) {
   const NOTES = localized(NOTES_FR);
   const notes = NOTES.join("\n\n");

@@ -16,7 +16,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // iOS relance aussi l'app sur un changement de position: le releve doit repartir sans ecran.
+        // iOS also relaunches the app on a location change: polling must restart without a screen.
         NoyauBackgroundAlerts.shared.resumeIfEnabled()
         return true
     }

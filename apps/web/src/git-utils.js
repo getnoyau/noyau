@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { tr, LOCALE } from "./i18n.js";
-// Outils purs du panneau Git: lecture des patchs, vue côte à côte, texte de revue, réglages.
+// Pure Git panel helpers: patch parsing, side-by-side view, review text, settings.
 
 const META = /^(diff --git|index |--- |\+\+\+ |new file|deleted file|similarity|rename |old mode|new mode|Binary files|new file \(non suivi)/;
 
@@ -20,7 +20,7 @@ export function parsePatch(patch) {
   return rows;
 }
 
-// Côte à côte: suppressions et ajouts consécutifs appariés ligne à ligne.
+// Side by side: consecutive deletions and additions paired line by line.
 export function splitRows(rows) {
   const out = [];
   let index = 0;
@@ -35,7 +35,7 @@ export function splitRows(rows) {
   return out;
 }
 
-// Zone réellement modifiée entre deux lignes appariées (préfixe et suffixe communs retirés).
+// Actually changed span between two paired lines (common prefix and suffix removed).
 export function wordChange(before, after) {
   const a = String(before || ""), b = String(after || "");
   if (a === b) return null;
@@ -43,12 +43,12 @@ export function wordChange(before, after) {
   while (start < a.length && start < b.length && a[start] === b[start]) start += 1;
   let endA = a.length, endB = b.length;
   while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) { endA -= 1; endB -= 1; }
-  // Changement presque total: le surlignage n'apporte rien.
+  // Near-total change: highlighting adds nothing.
   if ((endA - start) > a.length * 0.85 && (endB - start) > b.length * 0.85) return null;
   return { old: [start, endA], new: [start, endB] };
 }
 
-// Paires suppression/ajout dans un diff unifié, pour surligner les mots changés.
+// Deletion/addition pairs in a unified diff, to highlight changed words.
 export function pairChanges(rows) {
   const pairs = new Map();
   let index = 0;
@@ -82,7 +82,7 @@ export function sortFiles(files) {
   return [...files].sort((a, b) => Number(isNoise(a)) - Number(isNoise(b)) || a.path.localeCompare(b.path));
 }
 
-// Arborescence repliable pour la liste des fichiers (dossiers à un seul enfant fusionnés).
+// Collapsible tree for the file list (single-child folders merged).
 export function fileTree(files) {
   const root = { name: "", path: "", dirs: new Map(), files: [] };
   for (const file of files) {
@@ -104,7 +104,7 @@ export function fileTree(files) {
   return compact(root, true);
 }
 
-// Commentaires de revue → texte du composeur, groupés par fichier.
+// Review comments -> composer text, grouped by file.
 export function reviewText(comments, { note = "", intro = "Diff review:" } = {}) {
   const byFile = new Map();
   for (const comment of comments) byFile.set(comment.file, [...(byFile.get(comment.file) || []), comment]);
@@ -116,7 +116,7 @@ export function reviewText(comments, { note = "", intro = "Diff review:" } = {})
   return [intro, ...blocks, note.trim()].filter(Boolean).join("\n");
 }
 
-// Les transcripts citent des chemins absolus: ramenés à la racine du dépôt, null si hors du dépôt ou racine inconnue.
+// Transcripts quote absolute paths: made relative to the repo root, null if outside the repo or root unknown.
 export function repoRelative(path, top) {
   if (!path) return null;
   const clean = String(path).replace(/\\/g, "/").replace(/^\.\//, "");
@@ -159,10 +159,10 @@ export function loadSettings(storage = globalThis.localStorage) {
 }
 
 export function saveSettings(value, storage = globalThis.localStorage) {
-  try { storage?.setItem(SETTINGS_KEY, JSON.stringify(value)); } catch { /* stockage plein ou bloqué */ }
+  try { storage?.setItem(SETTINGS_KEY, JSON.stringify(value)); } catch { /* storage full or blocked */ }
 }
 
-// Fichiers marqués vus hors GitHub: la clé contient l'empreinte du patch, un fichier modifié redevient « à relire ».
+// Files marked viewed outside GitHub: the key holds the patch hash, so a changed file goes back to "to review".
 export function viewedStore(scope, storage = globalThis.localStorage) {
   const key = `noyau:git-viewed:${scope}`;
   const read = () => { try { return new Set(JSON.parse(storage?.getItem(key) || "[]")); } catch { return new Set(); } };
@@ -173,7 +173,7 @@ export function viewedStore(scope, storage = globalThis.localStorage) {
       const set = read();
       for (const item of [...set]) if (item.startsWith(`${file.path}|`)) set.delete(item);
       if (viewed) set.add(fileKey(file));
-      try { storage?.setItem(key, JSON.stringify([...set].slice(-2000))); } catch { /* idem */ }
+      try { storage?.setItem(key, JSON.stringify([...set].slice(-2000))); } catch { /* same */ }
     },
   };
 }
@@ -195,7 +195,7 @@ const KEYWORDS = {
 };
 const keywordSets = Object.fromEntries(Object.entries(KEYWORDS).map(([lang, words]) => [lang, new Set(words.split(" ").filter(Boolean))]));
 
-// Coloration volontairement légère: commentaires, chaînes, nombres, mots-clés. Pas d'état entre lignes.
+// Deliberately light highlighting: comments, strings, numbers, keywords. No state across lines.
 export function tokenize(text, lang) {
   const line = String(text || "");
   if (!lang || lang === "text" || line.length > 2000) return [];
@@ -216,7 +216,7 @@ export function tokenize(text, lang) {
   return tokens;
 }
 
-// Découpe une ligne en segments qui portent chacun ses classes (syntaxe, zone modifiée, résultat de recherche).
+// Splits a line into segments that each carry their classes (syntax, changed span, search hit).
 export function segmentLine(text, { tokens = [], change = null, query = "" } = {}) {
   const line = String(text || "");
   const ranges = tokens.map(([start, end, cls]) => [start, end, `tk-${cls}`]);

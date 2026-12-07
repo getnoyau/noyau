@@ -8,7 +8,7 @@ const device = () => passkeyDevice(navigator.userAgent, navigator.maxTouchPoints
 export const currentPasskeyLabel = () => tr(passkeyLabel(device()));
 export const currentDeviceName = () => tr(passkeyDeviceName(device()));
 
-// Les applications natives ont leur propre biométrie : les clés d'accès ne concernent que le navigateur et la PWA.
+// Native apps have their own biometrics: passkeys only concern the browser and the PWA.
 export function passkeysUsable({ native = false } = {}) {
   return !native && typeof window !== "undefined" && browserSupportsWebAuthn() && passkeyHostUsable(location.hostname, window.isSecureContext);
 }
@@ -16,7 +16,7 @@ export async function platformPasskeyAvailable() {
   try { return await platformAuthenticatorIsAvailable(); } catch { return false; }
 }
 
-// Indice local seulement : le serveur reste la référence, mais on évite de proposer un geste sans clé sur cet appareil.
+// Local hint only: the server stays the source of truth, but we avoid offering a gesture with no key on this device.
 const hintKey = (profileId) => `noyau:passkey:${location.host}:${profileId}`;
 const offerKey = (profileId) => `noyau:passkey-offer-dismissed:${location.host}:${profileId}`;
 const storage = (fn) => { try { return fn(localStorage); } catch { return null; } };
@@ -32,7 +32,7 @@ async function post(path, body) {
   return data;
 }
 
-// Préparer le défi avant le geste : Safari n'ouvre Face ID que si l'appel suit directement le toucher.
+// Prepare the challenge before the gesture: Safari only opens Face ID if the call directly follows the tap.
 export const prepareLogin = (profileId) => post("/api/auth/passkey/options", profileId ? { profileId } : {});
 
 export function cancelledByUser(error) { return error?.name === "NotAllowedError" || error?.name === "AbortError" || /cancel|annul|not allowed/i.test(error?.message || ""); }

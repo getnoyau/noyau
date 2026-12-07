@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { LANGUAGE } from "../i18n.js";
-// Données de la démo traduites : même règle de langue que apps/web/src/i18n.js (choix enregistré, sinon langue du navigateur).
-// Les textes français servent de clé ; un texte absent de la table espagnole ou allemande retombe sur l'anglais, puis le français.
-// demoEnglish() veut dire « hors français » : vrai pour l'anglais, l'espagnol et l'allemand.
+// Translated demo data: same language rule as apps/web/src/i18n.js (saved choice, otherwise browser language).
+// French texts are the keys; a text missing from the Spanish or German table falls back to English, then French.
+// demoEnglish() means "not French": true for English, Spanish and German.
 export function demoEnglish() {
   return LANGUAGE !== "fr";
 }
@@ -122,7 +122,7 @@ const EN = {
   "atlas-mailer : SMTP_PORT absent de la configuration depuis la mise à jour": "atlas-mailer: SMTP_PORT missing from the config since the update",
   "SMTP_PORT=587 rétabli dans atlas-mailer.env": "SMTP_PORT=587 restored in atlas-mailer.env",
   "12 e-mails en attente envoyés": "12 queued emails sent",
-  // Parcours de la démo (story-demo.js).
+  // Demo story (story-demo.js).
   "Ajoute la pagination par curseur à l'API v2 (/v2/events et /v2/sources) et documente-la.": "Add cursor pagination to API v2 (/v2/events and /v2/sources) and document it.",
   "C'est parti. Je note le plan dans ma mémoire commune :\n\n1. curseur opaque en base64 (`id` + `created_at`)\n2. `/v2/events` puis `/v2/sources`\n3. page de documentation avec exemples `curl`": "On it. Saving the plan to my shared memory:\n\n1. opaque base64 cursor (`id` + `created_at`)\n2. `/v2/events` then `/v2/sources`\n3. documentation page with `curl` examples",
   "`/v2/events` est paginé, 14 tests au vert. Je passe à `/v2/sources`.": "`/v2/events` is paginated, 14 tests green. Moving on to `/v2/sources`.",
@@ -243,7 +243,7 @@ const EN = {
   "2,9 s → 1,4 s": "2.9 s → 1.4 s",
   "664 Ko → 412 Ko": "664 KB → 412 KB",
   "Requêtes": "Requests",
-  // Mémoire, partages, plugins et équipe (story-demo.js, admin-demo.js, demo-mode.js, team-demo.js).
+  // Memory, shares, plugins and team (story-demo.js, admin-demo.js, demo-mode.js, team-demo.js).
   "Mémoire commune": "Shared memory",
   "Dernière passation (claude → codex)": "Last handoff (claude → codex)",
   "{0}, intégré à Noyau.": "{0}, built into Noyau.",
@@ -744,8 +744,8 @@ const DE = {
 
 export const DEMO_TABLES = { en: EN, es: ES, de: DE };
 
-// Remplace, en profondeur, chaque texte connu par sa version dans la langue de l'interface (anglais par défaut) ;
-// le reste (ids, dates, fonctions) est gardé tel quel. Le nom reste « inEnglish » pour les modules qui l'importent.
+// Replaces, deeply, every known text with its version in the UI language (English by default);
+// the rest (ids, dates, functions) is kept as is. The name stays "inEnglish" for the modules that import it.
 export function inEnglish(value, language = LANGUAGE) {
   const table = DEMO_TABLES[language] || EN;
   const walk = (item) => {

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Documentation publiée sur getnoyau.com/docs/ : ordre, source de chaque langue et parties internes retirées.
-// src : chemin depuis la racine du dépôt ; base : dossier d'où les liens relatifs de la source partent.
-// Les docs internes (business, audits, roadmap, design-brief, parité, recette) ne sont jamais listées ici.
+// Documentation published on getnoyau.com/docs/: order, source per language and internal parts removed.
+// src: path from the repo root; base: folder the source's relative links start from.
+// Internal docs (business, audits, roadmap, design-brief, parity, acceptance) are never listed here.
 const fr = (name) => ({ src: `docs/${name}.md`, base: "docs" });
 const en = (name) => ({ src: `docs/${name}.md`, base: "docs" });
 const tr = (lang, name) => ({ src: `apps/site/docs/${lang}/${name}.md`, base: "docs" });
 
-// Lignes internes à retirer partout (statut de conception, numéros de lot, référence d'étude).
+// Internal lines to remove everywhere (design status, batch numbers, study reference).
 const INTERNAL = [/^Statut ?:/, /^Status:/, /^Référence étudiée/, /^Reference studied/];
 const CLEAN = [
   [/ ?\((?:lot \d|contrôle U2|U2|lot U2|U3, étape 1)\)/gi, ""],
@@ -54,8 +54,8 @@ export const DOC_GROUPS = [
   ] },
 ];
 
-// Retire les sections listées (titre ## ou ### et tout ce qui suit jusqu'au prochain titre de même niveau ou plus haut),
-// sans confondre un commentaire « # » de bloc de code avec un titre.
+// Removes the listed sections (## or ### heading and everything up to the next heading of the same or higher level),
+// without mistaking a "#" comment in a code block for a heading.
 export function cleanDoc(text, drop = []) {
   const out = [];
   let fence = false;

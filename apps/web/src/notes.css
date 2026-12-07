@@ -17,7 +17,7 @@
 .nyn-dot-red { background: var(--ny-state-error); }
 .nyn-dot-violet { background: var(--ny-accent); }
 
-/* Volet des carnets */
+/* Notebooks pane */
 .nyn-rail { display: flex; flex-direction: column; gap: var(--ny-space-4); padding: var(--ny-space-3) var(--ny-space-2); border-right: 1px solid var(--ny-border-subtle); overflow-y: auto; min-height: 0; }
 .nyn-rail-group { display: grid; gap: 1px; }
 .nyn-rail-end { margin-top: auto; }
@@ -42,7 +42,7 @@
 .nyn-tags button:hover { border-color: var(--ny-border); color: var(--ny-text); }
 .nyn-tags button[aria-current="true"] { border-color: var(--ny-accent); background: var(--ny-accent-soft); color: var(--ny-text); }
 
-/* Liste */
+/* List */
 .nyn-list { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-right: 1px solid var(--ny-border-subtle); }
 .nyn-list-head { display: grid; gap: var(--ny-space-3); padding: var(--ny-space-3); border-bottom: 1px solid var(--ny-border-subtle); }
 .nyn-search { display: flex; align-items: center; gap: var(--ny-space-2); padding: 0 var(--ny-space-2); min-height: 34px; border: 1px solid var(--ny-input-border); border-radius: var(--ny-radius-md); background: var(--ny-surface); color: var(--ny-text-muted); }
@@ -72,7 +72,7 @@
 .nyn-empty p { margin: 0; max-width: 32ch; line-height: 1.5; }
 .nyn-empty small { color: var(--ny-text-faint); }
 
-/* Éditeur */
+/* Editor */
 .nyn-editor { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--ny-surface); }
 .nyn-editor-empty { display: grid; place-items: center; color: var(--ny-text-muted); text-align: center; }
 .nyn-editor-empty p { margin: var(--ny-space-2) 0 0; }
@@ -99,10 +99,10 @@
 .nyn-editor-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: var(--ny-space-5) var(--ny-space-6) var(--ny-space-4); }
 .nyn-title { border: 0; background: transparent; padding: 0; font-size: var(--ny-text-xl) !important; font-weight: var(--ny-weight-strong); letter-spacing: -.01em; outline: none !important; }
 .nyn-title::placeholder { color: var(--ny-text-faint); }
-/* Titre long : points de suspension au repos, défilement normal pendant la saisie. */
+/* Long title: ellipsis at rest, normal scrolling while typing. */
 .nyn-title { min-width: 0; text-overflow: ellipsis; }
 .nyn-title:focus { text-overflow: clip; }
-/* Tableau ou bloc de code plus large que l'écran : fondu au bord tant qu'il reste à voir de ce côté. */
+/* Table or code block wider than the screen: edge fade while there is more to see on that side. */
 .nyn-markdown .nyn-more-right { -webkit-mask-image: linear-gradient(to right, black calc(100% - 40px), transparent); mask-image: linear-gradient(to right, black calc(100% - 40px), transparent); }
 .nyn-markdown .nyn-more-left { -webkit-mask-image: linear-gradient(to left, black calc(100% - 40px), transparent); mask-image: linear-gradient(to left, black calc(100% - 40px), transparent); }
 .nyn-markdown .nyn-more-left.nyn-more-right { -webkit-mask-image: linear-gradient(to right, transparent, black 40px, black calc(100% - 40px), transparent); mask-image: linear-gradient(to right, transparent, black 40px, black calc(100% - 40px), transparent); }
@@ -138,7 +138,7 @@
 .nyn-meta { display: flex; flex-wrap: wrap; gap: var(--ny-space-1) var(--ny-space-4); align-items: center; margin-top: var(--ny-space-5); padding-top: var(--ny-space-3); border-top: 1px solid var(--ny-border-subtle); color: var(--ny-text-muted); font-size: var(--ny-text-2xs); }
 .nyn-backlinks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ny-space-1); }
 
-/* Aperçu Markdown */
+/* Markdown preview */
 .nyn-markdown { line-height: 1.65; overflow-wrap: anywhere; }
 .nyn-markdown > :first-child { margin-top: 0; }
 .nyn-markdown :is(h1, h2, h3, h4) { margin: 1.3em 0 .45em; line-height: 1.3; font-weight: var(--ny-weight-strong); }
@@ -174,7 +174,7 @@
 .nyn-markdown table { border-collapse: collapse; display: block; max-width: 100%; overflow-x: auto; }
 .nyn-markdown :is(td, th) { min-width: 7em; overflow-wrap: normal; word-break: normal; }
 .nyn-markdown :is(th, td) { padding: 4px var(--ny-space-3); border: 1px solid var(--ny-border-subtle); text-align: left; }
-/* Cellules lisibles : le tableau défile à l'horizontale plutôt que de couper les mots lettre par lettre. */
+/* Readable cells: the table scrolls horizontally rather than breaking words letter by letter. */
 .nyn-markdown :is(th, td) { min-width: 6ch; max-width: 32ch; overflow-wrap: break-word; vertical-align: top; }
 .nyn-markdown th { background: var(--ny-canvas); font-weight: var(--ny-weight-medium); }
 .nyn-markdown hr { border: 0; border-top: 1px solid var(--ny-border-subtle); margin: 1.4em 0; }
@@ -182,7 +182,7 @@
 .nyn .nyn-chip:hover { border-color: var(--ny-accent); background: var(--ny-accent-soft); }
 .nyn-chip svg { color: var(--ny-text-muted); flex: none; }
 
-/* Sélecteur de liens */
+/* Link picker */
 .nyn-picker { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; width: 340px; max-width: calc(100vw - 32px); display: grid; gap: var(--ny-space-2); padding: var(--ny-space-2); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface-raised); box-shadow: var(--ny-shadow-pop); }
 .nyn-picker .nyn-seg { justify-self: start; margin: 0; }
 .nyn-picker > input { min-height: 32px; padding: 0 var(--ny-space-2); border: 1px solid var(--ny-input-border); border-radius: var(--ny-radius-md); background: var(--ny-surface); }
@@ -193,7 +193,7 @@
 .nyn-picker li button small { color: var(--ny-text-faint); font-size: var(--ny-text-2xs); white-space: nowrap; }
 .nyn-picker li[aria-selected="true"] button { background: var(--ny-surface-active); }
 
-/* Boîte de partage */
+/* Share dialog */
 
 @media (max-width: 1180px) {
   .nyn { grid-template-columns: 200px minmax(240px, 300px) minmax(0, 1fr); }
@@ -202,7 +202,7 @@
   .nyn-editor-scroll { padding: var(--ny-space-4); }
 }
 
-/* Téléphone : liste ou éditeur plein écran */
+/* Phone: full-screen list or editor */
 .nyn-phone { display: flex; flex-direction: column; min-height: calc(100dvh - var(--ny-topbar-height, 56px)); border-top: 0; }
 .nyn-phone .nyn-list, .nyn-phone .nyn-editor { flex: 1; border-right: 0; }
 .nyn-phone .nyn-list-head { padding: var(--ny-space-3) var(--ny-space-4); border-bottom: 0; }
@@ -218,25 +218,25 @@
 .nyn-phone .nyn-editor-bar .nyn-save { flex: 1; text-align: center; margin: 0; }
 .nyn-phone .nyn-icon { width: 36px; height: 36px; }
 .nyn-phone .nyn-editor-scroll { padding: var(--ny-space-4); overflow: visible; }
-/* La page défile : le cadre grandit avec la note, sinon le pied « Modifiée … » se pose au milieu d'une note longue. */
+/* The page scrolls: the frame grows with the note, otherwise the "Modified ..." footer lands mid-way through a long note. */
 .nyn-phone .nyn-editor, .nyn-phone .nyn-editor-scroll { flex: 1 0 auto; }
-/* Même réserve que .page (mobile.css) : le pied reste au-dessus de la barre du bas en fin de défilement. */
+/* Same reserve as .page (mobile.css): the footer stays above the bottom bar at the end of the scroll. */
 body:has(.ny-dock:not(.in-thread)) .nyn-phone .nyn-editor { padding-bottom: calc(88px + var(--ny-safe-bottom, env(safe-area-inset-bottom))); }
 .nyn-phone .nyn-fields { gap: 2px var(--ny-space-3); margin-bottom: var(--ny-space-3); }
 .nyn-phone .nyn-fields label { flex: 1 1 140px; }
 .nyn-phone .nyn-fields input, .nyn-phone .nyn-fields select, .nyn-phone .nyn-fields label:first-child input { width: 100%; min-height: 32px; }
 .nyn-phone .nyn-title { font-size: var(--ny-text-xl) !important; }
-/* Le clavier iOS ne réduit que la zone visible : le sélecteur se cale en haut de celle-ci, jamais dessous. */
+/* The iOS keyboard only shrinks the visible area: the picker sits at its top, never below it. */
 .nyn-phone .nyn-picker { position: fixed; z-index: 130; left: var(--ny-space-3); right: var(--ny-space-3); top: calc(var(--ny-vv-top, 0px) + var(--ny-safe-top, env(safe-area-inset-top)) + var(--ny-space-3)); bottom: auto; width: auto; max-width: none; max-height: calc(var(--ny-vv-height, 100dvh) - var(--ny-safe-top, env(safe-area-inset-top)) - var(--ny-space-6)); grid-template-rows: auto auto minmax(0, 1fr); }
 .nyn-phone .nyn-picker ul { max-height: none; min-height: 0; }
 .nyn-phone .nyn-picker > input { min-height: 40px; font-size: 16px; }
 .nyn-phone .nyn-picker li button { min-height: 44px; }
 .nyn-phone .nyn-toolbar > button { min-width: 40px; height: 40px; font-size: var(--ny-text-md); }
 .nyn-phone .nyn-tool-icon svg { width: 17px; height: 17px; }
-/* Téléphone, 375 px : Retour, point d'état, bascule, épingle et « ••• » ; rappel, partage et corbeille passent dans le menu. */
+/* Phone, 375 px: Back, status dot, toggle, pin and "•••"; reminder, share and trash move into the menu. */
 .nyn-phone .nyn-editor-bar { gap: 2px; }
 .nyn-phone .nyn-editor-bar .nyn-save { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-/* Téléphone : rien quand tout est enregistré, sinon un libellé court ; un point seul se lisait mal. */
+/* Phone: nothing when everything is saved, otherwise a short label; a lone dot read poorly. */
 .nyn-phone .nyn-editor-bar .nyn-save-saved { visibility: hidden; }
 .nyn-phone .nyn-editor-bar .nyn-seg { flex: none; margin-right: 0; }
 .nyn-more { position: relative; flex: none; }
@@ -247,7 +247,7 @@ body:has(.ny-dock:not(.in-thread)) .nyn-phone .nyn-editor { padding-bottom: calc
 .nyn-more-menu button:is(:hover, :focus-visible) { background: var(--ny-surface-hover); outline: none; }
 .nyn-more-menu button.nyn-danger { color: var(--ny-state-error); }
 
-/* Éditeur visuel (tiptap) : le Markdown reste le format enregistré. */
+/* Visual editor (tiptap): Markdown stays the saved format. */
 .nyn-picker-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-2); }
 .nyn-picker-head .nyn-seg { margin: 0; }
 .nyn-picker-rich { height: 0; }
@@ -286,7 +286,7 @@ body:has(.ny-dock:not(.in-thread)) .nyn-phone .nyn-editor { padding-bottom: calc
 .nyn-rtoolbar > button b, .nyn-rtoolbar > button i { font-family: var(--ny-font-serif, Georgia, serif); }
 .nyn-rtoolbar > .nyn-link-btn { display: inline-flex; align-items: center; gap: 4px; color: var(--ny-accent); font-family: inherit; }
 
-/* Suggestions @ et # au curseur */
+/* @ and # suggestions at the cursor */
 .nyn-suggest { position: fixed; z-index: 140; width: min(300px, calc(100vw - 16px)); max-height: min(320px, 50dvh); overflow-y: auto; display: grid; padding: var(--ny-space-1); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-surface-raised); box-shadow: var(--ny-shadow-pop); }
 .nyn-suggest-head { margin: 0; padding: 4px var(--ny-space-2); color: var(--ny-text-faint); font-size: var(--ny-text-2xs); }
 .nyn-suggest button { display: flex; align-items: center; gap: var(--ny-space-2); min-height: 36px; padding: 0 var(--ny-space-2); border: 0; border-radius: var(--ny-radius-sm); background: transparent; color: var(--ny-text-muted); font: inherit; font-size: var(--ny-text-sm); text-align: left; cursor: pointer; }
@@ -294,14 +294,14 @@ body:has(.ny-dock:not(.in-thread)) .nyn-phone .nyn-editor { padding-bottom: calc
 .nyn-suggest button small { color: var(--ny-text-faint); font-size: var(--ny-text-2xs); white-space: nowrap; }
 .nyn-suggest button[aria-selected="true"] { background: var(--ny-surface-active); }
 
-/* Détails repliés : carnet, étiquettes et dossier sous le titre */
+/* Folded details: notebook, tags and folder under the title */
 .nyn-details-toggle { display: inline-flex; align-items: center; gap: var(--ny-space-1); max-width: 100%; min-height: 28px; margin: 2px 0 var(--ny-space-3); padding: 0 var(--ny-space-2) 0 0; border: 0; background: transparent; color: var(--ny-text-faint) !important; font-size: var(--ny-text-xs); cursor: pointer; }
 .nyn-details-toggle > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nyn-details-toggle > i { font-style: normal; font-size: 10px; }
 .nyn-details-toggle:hover { color: var(--ny-text-muted) !important; }
 .nyn-details-toggle + .nyn-fields { margin-top: 0; }
 
-/* Toast « Annuler » et champ relais du clavier */
+/* "Undo" toast and keyboard relay field */
 .nyn-toast { position: fixed; z-index: 150; left: 50%; bottom: calc(var(--ny-space-6) + var(--ny-safe-bottom, env(safe-area-inset-bottom))); transform: translateX(-50%); display: flex; align-items: center; gap: var(--ny-space-3); max-width: calc(100vw - 24px); padding: var(--ny-space-2) var(--ny-space-2) var(--ny-space-2) var(--ny-space-4); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface-raised); box-shadow: var(--ny-shadow-pop); color: var(--ny-text); font-size: var(--ny-text-sm); }
 .nyn-toast > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nyn-toast button { flex: none; min-height: 36px; padding: 0 var(--ny-space-3); border: 0; border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-accent); font-weight: var(--ny-weight-medium); cursor: pointer; }
@@ -310,7 +310,7 @@ body:has(.ny-dock:not(.in-thread)) .nyn-phone .nyn-editor { padding-bottom: calc
 .nyn-focus-proxy { position: fixed; top: 0; left: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; font-size: 16px; pointer-events: none; }
 .nyn-items { --ny-swipe-surface: var(--ny-surface); }
 
-/* Téléphone : barre de mise en forme collée au clavier pendant l'écriture, la barre du bas s'efface. */
+/* Phone: formatting bar stuck to the keyboard while writing, the bottom bar steps aside. */
 .nyn-phone .nyn-rtoolbar { position: fixed; z-index: 120; left: 0; right: 0; top: calc(var(--ny-vv-top, 0px) + var(--ny-vv-height, 100dvh) - 52px); height: 52px; margin: 0; padding: 0 var(--ny-space-2); gap: 2px; border-top: 1px solid var(--ny-border-subtle); background: var(--ny-surface-raised); visibility: hidden; }
 .nyn-phone .nyn-rich:focus-within .nyn-rtoolbar { visibility: visible; }
 html:not(.ny-keyboard-open) .nyn-phone .nyn-rtoolbar { top: auto; bottom: 0; height: calc(52px + var(--ny-safe-bottom, env(safe-area-inset-bottom))); padding-bottom: var(--ny-safe-bottom, env(safe-area-inset-bottom)); }
@@ -318,30 +318,30 @@ body:has(.nyn-phone .nyn-rich:focus-within) .ny-dock { visibility: hidden; }
 .nyn-phone .nyn-rich-doc { font-size: 16px; }
 .nyn-phone .nyn-rich { padding-bottom: 52px; }
 
-/* Fondu au bord d'un tableau ou d'un bloc de code qui défile dans l'éditeur, sans toucher au DOM de ProseMirror. */
+/* Edge fade on a scrolling table or code block in the editor, without touching the ProseMirror DOM. */
 @property --nyn-fl { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --nyn-fr { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @keyframes nyn-edge { 0% { --nyn-fl: 0px; --nyn-fr: 40px; } 8% { --nyn-fl: 40px; } 92% { --nyn-fr: 40px; } 100% { --nyn-fl: 40px; --nyn-fr: 0px; } }
 .nyn-rich-doc .tableWrapper, .nyn-rich-doc pre { -webkit-mask-image: linear-gradient(to right, transparent, black var(--nyn-fl), black calc(100% - var(--nyn-fr)), transparent); mask-image: linear-gradient(to right, transparent, black var(--nyn-fl), black calc(100% - var(--nyn-fr)), transparent); animation: nyn-edge linear both; animation-timeline: scroll(self inline); }
 
-/* Barre de mise en forme : fondu au bord qui cache encore des boutons. */
+/* Formatting bar: fade on the edge that still hides buttons. */
 .nyn-rtoolbar { -webkit-mask-image: linear-gradient(to right, transparent, black var(--nyn-fl), black calc(100% - var(--nyn-fr)), transparent); mask-image: linear-gradient(to right, transparent, black var(--nyn-fl), black calc(100% - var(--nyn-fr)), transparent); animation: nyn-edge linear both; animation-timeline: scroll(self inline); }
 .nyn-rtoolbar > .nyn-toolbar-sep { flex: none; }
-/* Corbeille lisible dès le début du glissement, couleur pleine au seuil. */
+/* Trash readable from the start of the swipe, full color at the threshold. */
 .nyn-items .ny-swipe-tone-danger { background: color-mix(in srgb, var(--ny-state-error) 14%, var(--ny-surface-raised)); color: var(--ny-state-error); }
 .nyn-items .ny-swipe[data-armed] .ny-swipe-tone-danger { background: var(--ny-state-error); color: white; }
 
-/* Téléphone : cibles tactiles de 40 px ; les filtres gardent leur pastille compacte, la zone sensible est élargie. */
+/* Phone: 40 px touch targets; filters keep their compact pill, the hit area is enlarged. */
 @media (max-width: 759px) {
   .nyn-search, .nyn .nyn-new { min-height: 40px; }
   .nyn-search input { align-self: stretch; }
-  /* Import/export : icône seule flottante à côté du titre -> bouton encadré, même hauteur que « Nouvelle note ». */
+  /* Import/export: lone floating icon next to the title -> outlined button, same height as "New note". */
   .nyn-phone .nyn-list-title .nyn-icon { width: 40px; height: 40px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); color: var(--ny-text); }
   .nyn-scopes button { position: relative; }
   .nyn-scopes button::before { content: ""; position: absolute; inset: -5px 0; }
 }
 
-/* Extensions Obsidian de l'éditeur visuel. */
+/* Obsidian extensions of the visual editor. */
 .nyn-callout { margin: 0 0 .8em; padding: 12px; border-left: 3px solid var(--ny-accent); border-radius: var(--ny-radius-sm); background: var(--ny-surface-raised); }
 .nyn-callout-head { display: flex; align-items: center; gap: 8px; color: var(--ny-text); }
 .nyn-callout-head button { min-width: 36px; min-height: 36px; border: 0; border-radius: var(--ny-radius-sm); background: transparent; color: inherit; cursor: pointer; }

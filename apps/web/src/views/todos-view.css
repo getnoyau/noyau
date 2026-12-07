@@ -8,7 +8,7 @@
 .todo-list { margin-top: 10px; overflow: hidden; }
 .todo-list article { min-width: 0; display: grid; grid-template-columns: minmax(220px,1fr) minmax(270px,360px); gap: 12px; align-items: center; min-height: 76px; padding: 13px 14px; border-bottom: 1px solid var(--line); }
 .todo-list article:last-child { border-bottom: 0; }
-/* Ligne glissable (téléphone) : le séparateur passe sur l'enveloppe, la dernière ligne n'en a pas. */
+/* Swipeable row (phone): the separator moves to the wrapper, the last row has none. */
 .todo-list { --ny-swipe-surface: var(--surface); }
 .todo-list .todo-swipe > .ny-swipe-content > article { border-bottom: 0; }
 .todo-list .todo-swipe:not(:last-child) { border-bottom: 1px solid var(--line); }
@@ -47,7 +47,7 @@
 .todo-actions { grid-template-columns: minmax(84px,1fr) auto 32px 32px 32px; }
 .todo-list article { grid-template-columns: minmax(200px,1fr) minmax(300px,395px); }
 :root[data-theme="moving-castle"] .todo-add input, :root[data-theme="moving-castle"] .todo-add select, :root[data-theme="moving-castle"] .todo-actions select, :root[data-theme="moving-castle"] .todo-inline-panel input { color-scheme: light; }
-/* Todo: le texte prime, les actions se rangent derriere; sur telephone tout tient sans debordement. */
+/* Todo: the text comes first, actions tuck behind; on phone everything fits without overflow. */
 .todo-list article { grid-template-columns: minmax(0,1fr) auto; gap: 10px 14px; align-items: center; min-height: 0; padding: 13px 14px; }
 .todo-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
 .todo-actions select { flex: 0 1 132px; width: auto; height: 34px; }
@@ -66,7 +66,7 @@
   .todo-actions select { flex: 1 1 120px; height: 40px; font-size: 11px; }
   .todo-actions .todo-date-trigger { height: 40px; max-width: none; padding: 0 12px; }
 }
-/* Todo, mise en page finale: poignee a gauche, texte aere, actions groupees. */
+/* Todo, final layout: handle on the left, airy text, grouped actions. */
 .todo-list { padding: 2px 0 6px; }
 .todo-done-toggle { padding: 13px 18px 5px; }
 .todo-list > .finance-empty { padding: 14px 18px; }
@@ -75,12 +75,12 @@
 .todo-drag:hover { color: var(--green); background: var(--c-171b19); }
 .todo-drag:active { cursor: grabbing; }
 .todo-list article.dragging { background: var(--c-171b19); border-radius: 9px; box-shadow: 0 10px 26px #00000066; }
-/* Filtres d'état Todo */
+/* Todo state filters */
 .todo-filter-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0 10px; margin-top: 6px; }
 .todo-filter-tabs button { flex: none; padding: 6px 12px; border: 1px solid var(--c-2b332e); border-radius: 20px; background: var(--c-0d1210); color: var(--c-8d9690); font-size: 11px; font-weight: 500; cursor: pointer; transition: all .15s ease; }
 .todo-filter-tabs button:hover { border-color: var(--c-405534); color: var(--text); }
 .todo-filter-tabs button.active { border-color: var(--green); background: var(--c-b8ff5e-0c); color: var(--green); font-weight: 650; }
-/* 3 états Todo : case à cocher interactive (tri-state box) */
+/* 3 Todo states: interactive checkbox (tri-state box) */
 .todo-item-main {
   min-width: 0;
   display: flex;
@@ -161,7 +161,7 @@
   text-decoration: none;
   color: var(--c-d3dbd6);
 }
-/* La case interactive */
+/* The interactive checkbox */
 .todo-tri-box {
   flex: none;
   width: 20px;
@@ -232,7 +232,7 @@
 .project-todo .todo-tri-icon.done-check {
   font-size: 11px;
 }
-/* Commentaires illimités Todo */
+/* Unlimited Todo comments */
 .todo-comments-trigger { display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 22px; min-height: 22px; max-height: 22px; box-sizing: border-box; padding: 0 7px; border: 1px solid var(--c-354039); border-radius: 5px; background: var(--c-171d19); color: var(--c-8d9690); font-size: 10.5px; font-weight: 600; line-height: 1; cursor: pointer; }
 .todo-comments-trigger:hover, .todo-comments-trigger.active { border-color: var(--c-58743d); color: var(--green); }
 .todo-comments-trigger.has-comments { border-color: var(--c-405534); color: var(--text); background: var(--c-1b221e); }
@@ -257,7 +257,7 @@
     scroll-snap-align: start;
   }
 }
-/* Bulles / Colonnes Trello */
+/* Trello bubbles / columns */
 .todo-board-column {
   background: var(--c-0b0f0d);
   border: 1px solid var(--c-222a25);
@@ -350,7 +350,7 @@
   gap: 9px;
   min-height: 80px;
 }
-/* Carte Trello / Kanban épurée */
+/* Clean Trello / Kanban card */
 .todo-board-card {
   position: relative;
   background: var(--c-111613);
@@ -676,7 +676,7 @@
 .todo-back:hover { color: var(--green); }
 .todos-page .todo-add { display: flex; align-items: center; gap: 8px; }
 .todos-page .todo-add input { flex: 1; min-width: 0; }
-/* Tableau: zones personnalisables, cartes dépliables, référence de tâche */
+/* Board: customizable zones, expandable cards, todo reference */
 .todo-board-column.column-custom { border-top: 3px solid var(--c-6c8ccb); }
 .todo-board-column.muted { opacity: .62; background: var(--c-090c0b); }
 .todo-board-column.muted:hover, .todo-board-column.muted:focus-within { opacity: 1; }
@@ -705,7 +705,7 @@
   width: 130px; height: 24px; padding: 0 7px; border: 1px solid var(--green); border-radius: 5px;
   background: var(--c-090d0b); color: var(--text); font-size: 12px; font-weight: 700;
 }
-/* Texte de tâche: deux lignes au repos, complet une fois déplié ou en édition */
+/* Todo text: two lines at rest, full once expanded or editing */
 textarea.todo-text-input { resize: none; overflow: hidden; line-height: 1.35; max-height: 4.05em; white-space: pre-wrap; }
 textarea.todo-text-input.open { max-height: none; overflow: visible; }
 .todo-card-expand {
@@ -727,13 +727,13 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
   opacity: 1;
   border-color: var(--ny-state-error); color: var(--ny-state-error); background: var(--ny-error-surface);
 }
-/* Choix de date: bulle posée sous la carte, sans écraser la mise en page */
+/* Date picker: bubble placed under the card, without breaking the layout */
 .todo-date-popover {
   display: grid; gap: 8px; padding: 10px; border: 1px solid var(--c-2e3831); border-radius: 8px;
   background: var(--c-0b100d);
 }
 .todo-date-pill.active { color: var(--green); }
-/* Tableau: largeur utile, zones repliables, barre d'outils en haut a droite */
+/* Board: usable width, collapsible zones, toolbar at the top right */
 .todo-board-wrap { margin-top: 14px; }
 .todo-board-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .todo-board-toolbar small { color: var(--c-68756d); font-size: 10px; }
@@ -755,7 +755,7 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
   color: var(--c-8d9690); font-size: 11px; line-height: 1; cursor: pointer;
 }
 .todo-column-fold:hover { border-color: var(--green); color: var(--green); }
-/* Menus contextuels (zone et carte): actions rangees, plus d'icones eparpillees */
+/* Context menus (zone and card): tidy actions, no more scattered icons */
 .todo-column-menu, .todo-card-menu { position: relative; }
 .todo-column-menu > summary, .todo-card-menu > summary {
   list-style: none; width: 22px; height: 22px; display: grid; place-items: center; cursor: pointer;
@@ -774,11 +774,11 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
 .todo-column-menu-panel button:hover:not(:disabled), .todo-card-menu-panel button:hover:not(:disabled) { background: var(--c-18211c); color: var(--green); }
 .todo-column-menu-panel button:disabled, .todo-card-menu-panel button:disabled { opacity: .35; cursor: default; }
 .todo-column-menu-panel button.danger:hover, .todo-card-menu-panel button.danger:hover { background: var(--ny-error-surface); color: var(--ny-state-error); }
-/* Carte: meta compacte et alignée */
+/* Card: compact, aligned meta */
 .todo-card-meta { flex-wrap: wrap; gap: 6px; }
 .todo-card-pills { flex-wrap: wrap; gap: 5px; }
 .todo-date-pill { white-space: nowrap; }
-/* Choix de date: une seule ligne compacte sous la carte */
+/* Date picker: a single compact row under the card */
 .todo-date-popover { display: flex; align-items: center; gap: 5px; padding: 6px; }
 .todo-date-popover button {
   height: 26px; padding: 0 7px; border: 1px solid var(--c-344038); border-radius: 5px;
@@ -786,7 +786,7 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
 }
 .todo-date-popover input { flex: 1; min-width: 0; height: 26px; padding: 0 6px; border: 1px solid var(--c-344038); border-radius: 5px; background: var(--c-090d0b); color: var(--c-dbe3dd); font-size: 10px; }
 .todo-date-popover button.clear { width: 26px; padding: 0; }
-/* Tableau: colonnes qui remplissent la largeur, bouton de zone aligné */
+/* Board: columns that fill the width, aligned zone button */
 .todo-add-column-btn {
   height: 28px; width: auto; min-width: 28px; padding: 0 11px;
   display: inline-flex; align-items: center; justify-content: center; gap: 4px;
@@ -823,7 +823,7 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
 }
 .todo-board-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 28px; }
 .todo-board-toolbar small { margin-right: auto; line-height: 1.3; }
-/* Dépliage: bouton discret et compact pour lire/replier toute la tâche */
+/* Expand: subtle, compact button to read/collapse the whole todo */
 .todo-card-top { cursor: default; }
 .todo-card-expand {
   width: 20px;
@@ -848,7 +848,7 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
 .todo-card-menu-move { display: flex; align-items: center; gap: 7px; padding: 4px 9px; }
 .todo-card-menu-move span { color: var(--c-c3ccc6); font-size: 11px; }
 .todo-card-menu-move select { flex: 1; min-width: 0; height: 26px; padding: 0 6px; border: 1px solid var(--c-303a34); border-radius: 5px; background: var(--c-090d0b); color: var(--c-dbe3dd); font-size: 10px; }
-/* Suppression d'une liste: bouton discret sur la carte + modale de confirmation */
+/* Deleting a list: subtle button on the card + confirmation modal */
 .todo-folder-card { position: relative; }
 .todo-folder-delete {
   position: absolute;
@@ -874,10 +874,10 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
 @media (hover: none) { .todo-folder-delete { opacity: 1; } }
 .todo-delete-modal { width: min(430px, 100%); }
 .todo-delete-modal__body { margin: 4px 0 14px; color: var(--c-a0aca3); font-size: 12px; line-height: 1.6; }
-/* Modale création dossier / sous-dossier avec sélecteur d'emoji */
+/* Folder / subfolder creation modal with emoji picker */
 .todo-folder-modal { width: min(440px, 100%); }
-/* Menu d'une tache: la carte ouverte passe devant les cartes suivantes, dont les cartes
-   terminees qui creent leur propre contexte d'empilement via leur opacite. */
+/* Todo menu: the open card goes in front of the following cards, including done
+   cards that create their own stacking context through their opacity. */
 .todo-board-card:has(.todo-card-menu[open]) { position: relative; z-index: 30; }
 .todo-board-column:has(.todo-column-menu[open]) { position: relative; z-index: 30; }
 .todo-column-menu[open], .todo-card-menu[open] { z-index: 30; }
@@ -923,7 +923,7 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
 .todo-switch-track { position: relative; flex: none; width: 24px; height: 14px; border: 1px solid currentColor; border-radius: 999px; box-sizing: border-box; }
 .todo-switch-track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 8px; height: 8px; border-radius: 50%; background: currentColor; transition: transform .15s ease; }
 .todo-correction-toggle.active .todo-switch-track::after { transform: translateX(10px); }
-/* Filtres et actions sous la barre : mêmes cibles, focus non coupé par le défilement */
+/* Filters and actions under the bar: same targets, focus not clipped by scrolling */
 .todo-board-toolbar small { color: var(--c-8d9690); font-size: 11px; }
 .todo-board-toolbar .todo-add-column-btn, .todo-board-toolbar .todo-mark-seen-btn { height: var(--todo-control-h); border-radius: 8px; font-size: 11px; }
 .todo-filter-tabs, .todo-subfolder-bar { padding-top: 4px; padding-left: 4px; padding-right: 4px; margin-left: -4px; margin-right: -4px; }
@@ -1027,7 +1027,7 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
 .todo-tri-box.status-custom {
   border-color: var(--c-6c8ccb);
 }
-/* Vue Raw Markdown */
+/* Raw Markdown view */
 .todo-raw-wrap {
   display: flex;
   flex-direction: column;
@@ -1962,7 +1962,7 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
 /* Keep folder drop targets visible while scrolling a long task list. */
 .todo-subfolder-bar { position: sticky; top: var(--todo-sticky-offset, 0px); z-index: 20; background: var(--c-0b0f0d); border-bottom: 1px solid var(--c-2b362f); }
 .todo-pill-badge.taken-pill { background: color-mix(in srgb, #6d7cff 16%, transparent); color: #6d7cff; }
-/* Carte Kanban glissable (téléphone) : l'action reprend l'arrondi de la carte. */
+/* Swipeable Kanban card (phone): the action takes the card's rounded corners. */
 .todo-board-swipe { border-radius: 12px; --ny-swipe-surface: transparent; }
 .todo-board-swipe .ny-swipe-action { border-radius: inherit; }
 /* Tasks view: one-time suggestion to switch a Git project to Tickets. */
@@ -2050,31 +2050,31 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
   .todo-board-card .todo-board-drag-handle { position: relative; height: 20px; line-height: 20px; }
   .todo-board-card .todo-board-drag-handle::before { content: ""; position: absolute; inset: -8px 0; }
 }
-/* En-tête empilé sous 900 px : rester aligné à gauche (une règle plus loin le poussait à droite). */
+/* Header stacked below 900 px: stay left-aligned (a later rule pushed it right). */
 @media (min-width: 760px) and (max-width: 900px) { .todos-hero { align-items: stretch; } }
-/* Tableau trop étroit pour tout montrer : deux colonnes (une seule sous 640 px) et le bord de la suivante, signe qu'il défile. */
+/* Board too narrow to show everything: two columns (one below 640 px) and the edge of the next, a sign that it scrolls. */
 @container todo-board (max-width: 897px) {
   .todo-board > .todo-board-column:not(.collapsed) { flex: 0 0 calc((100cqi - 14px - 56px) / 2); }
 }
 @container todo-board (max-width: 640px) {
   .todo-board > .todo-board-column:not(.collapsed) { flex: 0 0 min(420px, calc(100cqi - 14px - 56px)); }
 }
-/* Colonne étroite : le titre de la carte garde la largeur. Supprimer et Déplier restent dans « ••• » et au glissé. */
+/* Narrow column: the card title keeps the width. Delete and Expand stay in "•••" and on swipe. */
 @container todo-col (max-width: 400px) {
   .todo-board-card { padding: 11px 11px 11px 9px; }
   .todo-board-card .todo-card-top { gap: 6px; }
   .todo-board-card .todo-card-delete, .todo-board-card .todo-card-expand { display: none; }
 }
-/* Téléphone : cibles de 40 px pour le renvoi *N et la barre d'ajout. */
+/* Phone: 40 px targets for the *N reference and the add bar. */
 @media (max-width: 759px) {
   .todos-page .todo-ref-pill { position: relative; }
   .todos-page .todo-ref-pill::before { content: ""; position: absolute; inset: -9px 0; }
   .todos-page .todo-add .todo-add-assignee, .todos-page .todo-add button.primary.primary { height: 40px; }
-  /* Thème clair : ces gris (#efefef, #f0f0f0) se confondaient avec le bouton brut du navigateur. */
+  /* Light theme: these greys (#efefef, #f0f0f0) blended with the browser's raw button. */
   :root[data-theme="light"] .todos-page .todo-view-switcher button.active { background: color-mix(in srgb, var(--ny-accent) 10%, var(--ny-surface)); }
   :root[data-theme="light"] .todos-page .todo-card-delete { background: var(--ny-surface); }
 }
-/* Card pills and « Tout lu » on theme tokens: the legacy greys turned into raw browser buttons in light, priorities were unreadable. */
+/* Card pills and "All read" on theme tokens: the legacy greys turned into raw browser buttons in light, priorities were unreadable. */
 .todos-page .todo-unread-pill, .todos-page .todo-board-toolbar .todo-mark-seen-btn { border: 1px solid color-mix(in srgb, var(--ny-accent) 40%, transparent); background: var(--ny-accent-soft); color: var(--ny-text); }
 .todos-page .todo-comments-trigger { border: 1px solid var(--ny-border); background: var(--ny-surface); color: var(--ny-text-muted); }
 .todos-page .todo-comments-trigger:hover, .todos-page .todo-comments-trigger.active { border-color: var(--ny-accent); color: var(--ny-text); }
@@ -2121,7 +2121,7 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
 }
 
 /* From design/todo-phone.css */
-/* Tasks on a phone: one calm toolbar, rare actions in « Options », cards with only the checkbox, title and •••. */
+/* Tasks on a phone: one calm toolbar, rare actions in "Options", cards with only the checkbox, title and •••. */
 .todo-add-avatar, .todo-add-icon, .todo-text-preview, .todo-command-phone { display: none; }
 .todo-add-assignee-wrap { display: contents; }
 .todos-page .todo-folder-meta { color: var(--ny-text-muted); }
@@ -2152,7 +2152,7 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
   .todos-page .todo-subfolder-bar::-webkit-scrollbar { display: none; }
   .todos-page .todo-subfolder-tab { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 
-  /* Add row: full-width field, a round assignee avatar over the native picker, « + » once there is text. */
+  /* Add row: full-width field, a round assignee avatar over the native picker, "+" once there is text. */
   .todos-page .todo-add .todo-add-assignee-wrap { position: relative; display: inline-grid; place-items: center; flex: none; width: 40px; height: 40px; }
   .todos-page .todo-add .todo-add-avatar {
     display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
@@ -2166,7 +2166,7 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
   .todos-page .todo-add .todo-add-label { display: none; }
   .todos-page .todo-add .todo-add-icon { display: inline-grid; }
 
-  /* Board line: plain counts; « Tout lu » and « + Zone » are in Options. */
+  /* Board line: plain counts; "All read" and "+ Zone" are in Options. */
   .todos-page .todo-board-toolbar .todo-mark-seen-btn, .todos-page .todo-board-toolbar .todo-add-column-btn { display: none; }
   .todos-page .todo-board-toolbar { min-height: 0; padding: 0 0 4px; }
 

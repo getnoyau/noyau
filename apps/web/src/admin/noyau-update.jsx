@@ -20,7 +20,7 @@ const STEP_LABELS = {
 };
 const POLL_MS = 1500;
 const PAGE_LOADED = Date.now();
-// Résultat à montrer : en cours, fini pendant que la page est ouverte, ou échec de moins de 24 h.
+// Result to show: running, finished while the page is open, or failed less than 24 h ago.
 function showStatus(status) {
   if (!status) return false;
   if (status.state === "running") return true;
@@ -29,14 +29,14 @@ function showStatus(status) {
 }
 const when = (value) => (value ? new Date(value).toLocaleString(LOCALE, { dateStyle: "medium", timeStyle: "short" }) : "");
 
-// Notes de version : markdown sans HTML ni images (pas de pixel de suivi), liens ouverts à part.
+// Release notes: markdown without HTML or images (no tracking pixel), links opened separately.
 const NOTE_COMPONENTS = { a: ({ node: _node, ...props }) => <a {...props} target="_blank" rel="noopener noreferrer" /> };
 export function ReleaseNotes({ text }) {
   if (!text?.trim()) return <p className="nyupd-muted">{tr("admin.noNotesRelease")}</p>;
   return <div className="nyupd-notes"><Markdown skipHtml disallowedElements={["img"]} unwrapDisallowed components={NOTE_COMPONENTS}>{text}</Markdown></div>;
 }
 
-/** Bandeau discret de la vue d'ensemble : seulement quand une version plus récente existe. */
+/** Discreet overview banner: only when a newer version exists. */
 export function UpdateBanner({ api }) {
   const [state, setState] = useState(null);
   useEffect(() => { api("/api/admin/update").then((data) => { setState(data); setUpdateAvailability(data); }, () => {}); }, [api]);
@@ -109,7 +109,7 @@ function Confirm({ api, data, sessions, onStarted }) {
   </form>;
 }
 
-// Raisons envoyées en français par le serveur (release-update.js installKind) : traduites ici.
+// Reasons sent in French by the server (release-update.js installKind): translated here.
 const KIND_REASONS = {
   docker: trKey("admin.noyauRunsContainerBuiltClone"),
   npx: trKey("admin.noyauStartedNpxStopThen"),
@@ -128,7 +128,7 @@ function NotInPlace({ install }) {
   </div>;
 }
 
-/** Section Administration > Mise à jour. */
+/** Administration > Update section. */
 export function UpdatePanel({ api, sessions, onFinished }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
@@ -138,13 +138,13 @@ export function UpdatePanel({ api, sessions, onFinished }) {
   const timer = useRef(null);
   const apply = useCallback((next) => { setData(next); setUpdateAvailability(next); if (next.status) setStatus(next.status); }, []);
   useEffect(() => { api("/api/admin/update").then(apply, (failure) => setError(friendlyError(failure, tr))); }, [api, apply]);
-  // Pendant la mise à jour : le serveur redémarre, les lectures échouent un moment, on continue.
+  // During the update: the server restarts, reads fail for a while, keep going.
   useEffect(() => {
     if (status?.state !== "running") return undefined;
     timer.current = setTimeout(() => { api("/api/admin/update/status").then((next) => setStatus(next.status || status), () => setStatus({ ...status })); }, POLL_MS);
     return () => clearTimeout(timer.current);
   }, [api, status]);
-  // Fin du travail : relire l'état pour retirer l'annonce de la version désormais installée.
+  // Work done: re-read the status to drop the announcement of the now installed version.
   const finished = status && status.state !== "running" ? status.state : "";
   const finishedRef = useRef(onFinished);
   finishedRef.current = onFinished;

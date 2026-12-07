@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Carte vivante de la démo : échanges entre agents (/api/map/exchanges) et fiche d'un nœud (/api/map/node).
-// La visite guidée joue deux scènes : « talk » (échanges en boucle) et « machine » (un service tombe, un agent le répare).
+// Live demo map: exchanges between agents (/api/map/exchanges) and node card (/api/map/node).
+// The guided tour plays two scenes: "talk" (looping exchanges) and "machine" (a service goes down, an agent fixes it).
 import { localized } from "./demo-english.js";
 import { TEAM_TALK } from "./team-demo.js";
 
@@ -10,7 +10,7 @@ export const REPAIR_START_MS = 2_400;
 export const REPAIR_DONE_MS = 5_600;
 
 let scene = null;
-// Appelé par la visite à chaque étape ; null hors scène.
+// Called by the tour at each step; null outside a scene.
 export function setDemoScene(name, at = Date.now()) {
   scene = name ? { name, at } : null;
 }
@@ -31,8 +31,8 @@ const HISTORY = [
   { minutes: 9, from: "helix-api", to: "atlas-tests", text: "Peux-tu relire la page de documentation de la pagination ?", reply: null },
 ];
 
-// Service en panne pendant la scène « machine » : journal systemd fictif. Le fondateur demande la réparation
-// à l'agent du paiement : seul le lien fondateur → agent s'anime, comme pour un vrai message.
+// Service down during the "machine" scene: fake systemd log. The founder asks the payment agent
+// for the fix: only the founder -> agent link animates, as for a real message.
 const BROKEN = "ext:worker";
 const REPAIRER = "agent:demo-atlas-checkout";
 
@@ -54,7 +54,7 @@ export function machineState(now = Date.now()) {
   return { repairing: elapsed >= REPAIR_START_MS, repaired: elapsed >= REPAIR_DONE_MS };
 }
 
-// Applique la scène à la carte d'un projet : statut du service, message du fondateur à l'agent, indicateurs.
+// Applies the scene to a project map: service status, founder message to the agent, indicators.
 export function withMachineScene(map, now = Date.now()) {
   const state = machineState(now);
   const nodes = map.nodes.map((node) => {
@@ -73,7 +73,7 @@ export function createMapDemo({ sessions, map, now = () => Date.now() }) {
   const exchange = (id, at, item) => {
     const from = find(`demo-${item.from}`);
     const to = find(`demo-${item.to}`);
-    // Démo vide (?demo=empty) : pas d'agents, pas d'échanges.
+    // Empty demo (?demo=empty): no agents, no exchanges.
     if (!from || !to) return null;
     return { id, at: new Date(at).toISOString(), from: from.name, fromId: from.id, to: to.name, toId: to.id, toArchived: false, projectId: to.projectId, ...localized({ text: item.text, reply: item.reply ?? null }) };
   };
@@ -95,7 +95,7 @@ export function createMapDemo({ sessions, map, now = () => Date.now() }) {
     list.forEach((item, index) => { const next = list[index + 1]; if (next && next.from === item.to && next.to === item.from) item.reply = next.text; });
   }
 
-  // Rejoue le script de la scène « talk » en boucle, à partir du début de l'étape.
+  // Replays the "talk" scene script in a loop, from the start of the step.
   function playTalk(at) {
     if (scene?.name !== "talk") return;
     const elapsed = at - scene.at;
@@ -108,7 +108,7 @@ export function createMapDemo({ sessions, map, now = () => Date.now() }) {
         if (entry) played.set(id, entry);
       });
     }
-    // Une question reçoit sa réponse dès que l'agent répond.
+    // A question gets its answer as soon as the agent replies.
     const list = [...played.values()];
     list.forEach((item, index) => { const next = list[index + 1]; if (next && next.from === item.to && next.to === item.from) item.reply = next.text; });
   }

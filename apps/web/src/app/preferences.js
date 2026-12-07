@@ -2,15 +2,15 @@
 import { noyauConfirm } from "../dialog-host.jsx";
 import { LANGUAGES } from "../i18n.js";
 
-// Les quatre langues sous leur nom natif, comme le sélecteur du site.
+// The four languages under their native name, like the site's picker.
 export const LANGUAGE_OPTIONS = LANGUAGES.map((language) => ({ value: language.id, label: language.label, lang: language.id }));
 
 export const CONFIRM_KEY = "noyau:confirm";
 
 export const OSK_KEY = "noyau:osk";
 
-// Confirmations d'app (redemarrage, changement de fournisseur): desactivables par appareil.
-// Les actions destructrices gardent toujours leur garde-fou.
+// App confirmations (restart, provider switch): can be turned off per device.
+// Destructive actions always keep their safeguard.
 export async function confirmAction(message, options) {
   try {
     if (localStorage.getItem(CONFIRM_KEY) === "off") return true;
@@ -20,7 +20,7 @@ export async function confirmAction(message, options) {
 
 export const PHYSICAL_KEY = "noyau:physical-keyboard";
 
-// Clavier virtuel: "auto" le retient des qu'un vrai clavier a servi sur cet appareil.
+// Virtual keyboard: "auto" keeps it as soon as a real keyboard has been used on this device.
 export function oskMode() {
   try { return localStorage.getItem(OSK_KEY) || "auto"; } catch { return "auto"; }
 }
@@ -38,9 +38,9 @@ export function wantsOnScreenKeyboard() {
   if (mode === "always") return true;
   if (mode === "never") return false;
   if (physicalKeyboardSeen()) return false;
-  // Noyau Desk tourne sur le PC, clavier branche; un telephone ou une tablette n'en a pas.
+  // Noyau Desk runs on the PC, keyboard plugged in; a phone or tablet has none.
   if (TOUCH_MODE) return false;
-  // Un portable tactile expose aussi un pointeur fin: seul un vrai mobile n'en a aucun.
+  // A touch laptop also exposes a fine pointer: only a real mobile has none.
   return window.matchMedia("(pointer: coarse)").matches && !window.matchMedia("(any-pointer: fine)").matches;
 }
 

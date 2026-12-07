@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { trEnglish } from "./i18n.js";
-// Erreur de connexion lisible : un titre court et ce qu'il faut faire. tr injecté pour rester testable sous Node.
+// Readable sign-in error: a short title and what to do. tr injected to stay testable under Node.
 export function authError(reason, { tr = trEnglish, host = "", online = true, fallback = "Sign-in failed." } = {}) {
   if (!reason) return null;
   const code = reason.body?.code || reason.code || "";
@@ -20,7 +20,7 @@ export function authError(reason, { tr = trEnglish, host = "", online = true, fa
   return { title: reason.message || tr(fallback) };
 }
 
-// Écran « Noyau ne répond pas » : distingue l'absence de réseau du serveur injoignable, et dit quoi faire.
+// "Noyau is not responding" screen: tells no network apart from an unreachable server, and says what to do.
 export function connectionState({ online = true, native = false, store = false, address = "" } = {}, tr = trEnglish) {
   if (!online) return { kind: "network", title: tr("auth.noNetworkConnection"), lead: tr("auth.deviceNotConnectedAnyNetworkNoyau") };
   return {
@@ -33,7 +33,7 @@ export function connectionState({ online = true, native = false, store = false, 
   };
 }
 
-// Adresse affichée sans le schéma ni la barre finale : « atlas.local:4242 ».
+// Address shown without the scheme or the trailing slash: "atlas.local:4242".
 export function displayAddress(url = "") {
   return String(url || "").replace(/^[a-z]+:\/\//i, "").replace(/\/+$/, "");
 }

@@ -26,7 +26,7 @@ function useMinute() {
   return now;
 }
 
-// Mockup 01: one card per agent; one waiting for an answer is tinted and offers Répondre / Ouvrir right there.
+// Mockup 01: one card per agent; one waiting for an answer is tinted and offers Reply / Open right there.
 function HomeAgentCard({ session, project, now, agentIcon, projectIcon, onOpen }) {
   const state = homeState(session);
   const waiting = ATTENTION_STATES.includes(state);

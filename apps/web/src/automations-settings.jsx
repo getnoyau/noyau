@@ -208,7 +208,7 @@ function Editor({ api, projects, initial, onCancel, onSaved }) {
     const area = promptRef.current;
     const start = area?.selectionStart ?? form.prompt.length;
     const end = area?.selectionEnd ?? start;
-    // Synchrone : un placement différé du curseur couperait une saisie déjà commencée.
+    // Synchronous: a deferred cursor placement would cut off typing already started.
     flushSync(() => setForm({ ...form, prompt: form.prompt.slice(0, start) + token + form.prompt.slice(end) }));
     area?.focus();
     area?.setSelectionRange(start + token.length, start + token.length);

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# Installe le petit modele local utilise pour la relecture des to-do et commentaires.
-# Aucun quota IA n'est consomme: llama.cpp sert le modele sur la machine.
+# Installs the small local model used to review to-dos and comments.
+# No AI quota is used: llama.cpp serves the model on the machine.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

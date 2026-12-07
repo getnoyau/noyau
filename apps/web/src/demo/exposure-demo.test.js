@@ -4,7 +4,7 @@ import test from "node:test";
 import { createExposureDemo } from "./exposure-demo.js";
 import { createDemoRouter } from "./demo-mode.js";
 
-test("démo exposition : vue complète, commandes du domaine, changement de mode et vérification", () => {
+test("exposure demo: full view, domain commands, mode change and check", () => {
   const route = createExposureDemo();
   const view = route("GET", "/api/exposure");
   assert.equal(view.mode, "local");
@@ -25,7 +25,7 @@ test("démo exposition : vue complète, commandes du domaine, changement de mode
   assert.equal(route("GET", "/api/autre"), undefined);
 });
 
-test("démo exposition : le routeur de démo répond comme le serveur (VPN, même machine que l'assistant)", () => {
+test("exposure demo: the demo router answers like the server (VPN, same machine as the wizard)", () => {
   const route = createDemoRouter();
   const view = route("GET", "/api/exposure");
   assert.equal(view.mode, "vpn");

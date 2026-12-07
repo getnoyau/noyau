@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Gestionnaire de skills : portées (globaux, moteurs, comptes Claude, projets), éditeur de SKILL.md, fichiers joints,
-// synchronisation des skills globaux par liens symboliques, corbeille. Bureau : trois colonnes ; téléphone : navigation en pile.
+// Skills manager: scopes (global, engines, Claude accounts, projects), SKILL.md editor, attached files,
+// global skill sync via symlinks, trash. Desktop: three columns; phone: stacked navigation.
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { listenCreate } from "./create-intents.js";
 import { Markdown } from "./lazy-markdown.jsx";
@@ -559,7 +559,7 @@ export function SkillsManagerView({ api, initialScope = null, initialSkill = nul
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
-  // Changer de skill ou de portée avec des modifications non enregistrées : on demande.
+  // Switching skill or scope with unsaved changes: ask first.
   const guarded = (go) => (dirty ? setDialog({ kind: "discard", go }) : go());
   const select = (ref, force = false) => {
     const go = () => {
@@ -571,8 +571,8 @@ export function SkillsManagerView({ api, initialScope = null, initialSkill = nul
   };
   const openScope = (id) => guarded(() => { setDirty(false); setScopeId(id); setSelected(null); setPane("list"); });
 
-  // Retour (bouton, Échap, geste ou bouton du navigateur) : une couche par niveau, la plus récente se ferme d'abord.
-  // Éditeur → liste → portées (téléphone) → vue d'origine. Une confirmation annulée réinscrit les couches.
+  // Back (button, Escape, gesture or browser button): one layer per level, the most recent closes first.
+  // Editor → list → scopes (phone) → original view. A cancelled confirmation re-registers the layers.
   const [backGeneration, setBackGeneration] = useState(0);
   const fromBack = (go) => (dirty ? setDialog({ kind: "discard", go, fromBack: true }) : go());
   const editorOpen = narrow ? pane === "editor" : Boolean(selected) && scopeId !== "trash";
@@ -580,7 +580,7 @@ export function SkillsManagerView({ api, initialScope = null, initialSkill = nul
   useBackLayer(Boolean(onExit), () => fromBack(() => { setDirty(false); onExit(); }), backGeneration);
   useBackLayer(narrow && pane !== "scopes", () => fromBack(() => { setDirty(false); setPane("scopes"); }), backGeneration);
   useBackLayer(editorOpen, () => fromBack(() => { setDirty(false); if (narrow) setPane("list"); else setSelected(null); }), backGeneration);
-  // Retour de l'en-tête : on referme d'abord les niveaux ouverts, puis on consomme l'entrée d'historique pour quitter.
+  // Header back: close the open levels first, then consume the history entry to leave.
   const [exiting, setExiting] = useState(false);
   const fromBackRef = useRef(fromBack);
   fromBackRef.current = fromBack;
@@ -596,7 +596,7 @@ export function SkillsManagerView({ api, initialScope = null, initialSkill = nul
       if (document.querySelector('[aria-modal="true"]')) return;
       const menu = document.querySelector(".skills-page details[open]");
       if (menu) { menu.open = false; return; }
-      // Dans un champ, Échap sort d'abord du champ ; un second Échap remonte d'un niveau.
+      // In a field, Escape first leaves the field; a second Escape goes up one level.
       if (event.target?.closest?.("input, textarea, select, [contenteditable='true']")) { event.target.blur(); return; }
       event.preventDefault();
       requestBack();

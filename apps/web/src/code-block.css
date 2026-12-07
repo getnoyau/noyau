@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Blocs de code du fil : en-tête, numéros de ligne, retour à la ligne, coloration (highlight.js). */
+/* Thread code blocks: header, line numbers, line wrapping, highlighting (highlight.js). */
 .agent-chat-copy-block {
   --code-bg: var(--ny-code-bg, color-mix(in srgb, var(--ny-canvas) 70%, #000));
   --code-fg: var(--ny-text);

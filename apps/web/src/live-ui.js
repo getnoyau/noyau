@@ -28,7 +28,7 @@ export function toBase64(bytes) {
 export function saveLiveUiReturn(search, storage = globalThis.localStorage, now = Date.now()) {
   const current = new URLSearchParams(search); const keep = new URLSearchParams();
   for (const key of ["view", "session", "profile", "touch"]) if (current.get(key)) keep.set(key, current.get(key));
-  try { storage.setItem(RETURN_KEY, JSON.stringify({ search: keep.toString(), at: now })); } catch { /* sans retour */ }
+  try { storage.setItem(RETURN_KEY, JSON.stringify({ search: keep.toString(), at: now })); } catch { /* no return */ }
 }
 export function takeLiveUiReturn(storage = globalThis.localStorage, now = Date.now()) {
   try {
@@ -60,7 +60,7 @@ export function createLiveUi({ plugin, webView, fs, directory, fetchImpl, localF
     try { await fs.stat({ path, directory }); return true; } catch { return false; }
   }
   async function remove(path) {
-    try { await fs.rmdir({ path, directory, recursive: true }); } catch { /* déjà absent */ }
+    try { await fs.rmdir({ path, directory, recursive: true }); } catch { /* already gone */ }
   }
   async function preparedId(name) {
     try { return String((await fs.readFile({ path: `${folder(name)}/${MARKER}`, directory, encoding: "utf8" })).data || "").trim(); } catch { return ""; }
@@ -135,7 +135,7 @@ export function createLiveUi({ plugin, webView, fs, directory, fetchImpl, localF
     async boot() {
       const current = await info();
       if (!current) return { active: false, search: "" };
-      try { if (current.appVersion) storage.setItem(APP_VERSION_KEY, current.appVersion); } catch { /* facultatif */ }
+      try { if (current.appVersion) storage.setItem(APP_VERSION_KEY, current.appVersion); } catch { /* optional */ }
       const native = cleanProfile(current.profile);
       if (native && "store" in (current.profile || {})) {
         storeProfile(native, storage);

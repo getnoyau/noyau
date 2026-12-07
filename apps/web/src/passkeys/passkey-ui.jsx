@@ -12,7 +12,7 @@ const REFRESH_MS = 4 * 60 * 1000;
 const refusedHere = (error) => error?.name === "SecurityError" || error?.cause?.name === "SecurityError" || ["ERROR_INVALID_DOMAIN", "ERROR_INVALID_RP_ID"].includes(error?.code);
 const message = (error) => (cancelledByUser(error) ? tr("passkeys.verificationCancelled") : refusedHere(error) ? tr("passkeys.refusedOnThisAddress", location.host) : tr(error?.message || "Sign-in failed."));
 
-// Défi préparé à l'avance et renouvelé avant expiration (5 min côté serveur).
+// Challenge prepared in advance and renewed before it expires (5 min on the server).
 function usePrepared(load, enabled) {
   const [prepared, setPrepared] = useState(null); const [missing, setMissing] = useState(false);
   const refresh = useCallback(() => {
@@ -23,7 +23,7 @@ function usePrepared(load, enabled) {
   return { prepared, missing, refresh };
 }
 
-// Connexion en un geste : écran de connexion (sans profil, le système propose les clés) ou changement de profil.
+// One-gesture sign-in: sign-in screen (without a profile, the system offers the keys) or profile switch.
 export function PasskeyLoginButton({ profileId = null, native = false, onDone, className = "ghost wide", before = null }) {
   const usable = passkeysUsable({ native });
   const load = useCallback(() => prepareLogin(profileId), [profileId]);
@@ -40,7 +40,7 @@ export function PasskeyLoginButton({ profileId = null, native = false, onDone, c
   return <div className="passkey-login">{before}<button type="button" className={className} disabled={busy} onClick={run}><AppIcon name="lock" />{busy ? tr("common.verifying") : tr("passkeys.sign", label)}</button>{error && <p className="form-error" role="alert">{error}</p>}</div>;
 }
 
-// Après une connexion par mot de passe : la session est récente, aucun mot de passe à redemander.
+// After a password sign-in: the session is recent, no password to ask again.
 export async function shouldOfferPasskey(profileId, { native = false } = {}) {
   if (!profileId || !passkeysUsable({ native }) || hasLocalPasskey(profileId) || offerDismissed(profileId)) return false;
   return platformPasskeyAvailable();
@@ -58,12 +58,12 @@ export function PasskeyOffer({ profileId, api, onDone, Mark = null, Shell = null
     catch (reason) { setError(message(reason)); refresh(); }
     finally { setBusy(false); }
   };
-  // Shell : cadre des écrans d'accès (logo, serveur, langue, thème) quand l'appelant le fournit.
+  // Shell: frame of the access screens (logo, server, language, theme) when the caller provides it.
   if (Shell) return <Shell><h1>{tr("common.fasterSign")}</h1><p className="nyauth-lead">{tr("passkeys.useSignDevicePasswordWill", label)}</p>{error && <p className="nyauth-alert" role="alert">{error}</p>}<button className="primary wide nyauth-submit" type="button" disabled={busy} onClick={enable}>{busy ? tr("common.enabling") : tr("common.turn", label)}</button><button className="ghost wide" type="button" disabled={busy} onClick={later}>{tr("common.later")}</button></Shell>;
   return <main className="login-shell"><section className="login-card passkey-offer">{Mark}<h1>{tr("common.fasterSign")}</h1><p>{tr("passkeys.useSignDevicePasswordWill", label)}</p>{error && <p className="form-error" role="alert">{error}</p>}<button className="primary wide" type="button" disabled={busy} onClick={enable}>{busy ? tr("common.enabling") : tr("common.turn", label)}</button><button className="ghost wide" type="button" disabled={busy} onClick={later}>{tr("common.later")}</button></section></main>;
 }
 
-// Réglages > Sécurité : liste des clés du profil, ajout de cet appareil, révocation.
+// Settings > Security: the profile's keys, add this device, revoke.
 export function PasskeySettings({ profileId, api, native = false }) {
   const usable = passkeysUsable({ native });
   const [keys, setKeys] = useState([]); const [busy, setBusy] = useState(false); const [status, setStatus] = useState("");

@@ -34,7 +34,7 @@ test("identifies the active primary login as its verified named profile", () => 
   assert.equal(currentClaudeAccountOption(unknown, null), "primary");
 });
 
-test("deux profils sur le même login se désignent mutuellement", async () => {
+test("two profiles on the same login point to each other", async () => {
   const { sameClaudeAccountAs } = await import("./claude-account-view.js");
   const accounts = [
     { id: "primary", connected: true, identityKnown: true, duplicateOf: null },
@@ -48,7 +48,7 @@ test("deux profils sur le même login se désignent mutuellement", async () => {
   assert.equal(sameClaudeAccountAs(visible, visible[2]), null);
 });
 
-test("un jeton que Noyau n'a pas pu renouveler s'affiche comme expiré", () => {
+test("a token Noyau could not renew shows as expired", () => {
   assert.equal(claudeAccountView({ ...account, tokenExpired: true, quota: null }, now).notice, "tokenExpired");
 });
 

@@ -6,10 +6,10 @@ import { tr } from "./i18n.js";
 import { Modal } from "./ui/modal.jsx";
 import { AvatarFace } from "./user-avatar.jsx";
 
-// Ceux qui ont quitté un partage « tout le monde » le restent tant qu'il reste ouvert à tous.
+// People who left an "everyone" share stay out as long as it stays open to all.
 const toSharing = (mode, access, users, excluded) => (mode === "users" ? { mode, users: Object.entries(users).map(([id, level]) => ({ id, access: level })) } : mode === "everyone" ? { mode, access, ...(excluded?.length ? { excluded } : {}) } : { mode: "private" });
 
-// Partage d'un dossier (Todo ou Fichiers) : privé, tout le monde, ou des personnes précises avec lecture ou modification.
+// Folder sharing (Todo or Files): private, everyone, or specific people with read or edit access.
 export default function ShareDialog({ api, title, kindLabel, sharing, ownerId, onSave, onClose, privateHint, defaultAccess = "read" }) {
   const [mode, setMode] = useState(sharing?.mode === "everyone" || (sharing?.mode === "users" && sharing.users?.length) ? sharing.mode : "private");
   const [access, setAccess] = useState(sharing?.access || defaultAccess);

@@ -5,7 +5,7 @@ import { ACCENTS, applyAppearance, currentAppearance, normalizeAppearance } from
 import { tr } from "./i18n.js";
 import { MenuSelect } from "./shell/menu-select.jsx";
 
-// Thème et apparence du profil. Chaque choix s'affiche tout de suite en aperçu sur toute l'interface ; rien n'est enregistré avant « Appliquer ».
+// Profile theme and appearance. Each choice previews right away across the whole UI; nothing is saved before "Apply".
 const lookOf = (profile) => ({ theme: profile?.theme || "noyau", appearance: normalizeAppearance(profile?.appearance) });
 const sameLook = (a, b) => a.theme === b.theme && JSON.stringify(a.appearance) === JSON.stringify(b.appearance);
 const paintDefault = (theme, appearance) => { applyAppearance(theme, appearance); try { localStorage.setItem("noyau:theme", theme); } catch { /* stockage optionnel */ } };
@@ -26,7 +26,7 @@ export default function AppearanceSettings({ profile, profiles = [], themes = []
     setSaved(next);
     if (!live.current.dirty) setDraft(next);
   }, [profileKey]);
-  // Quitter les réglages sans appliquer rend l'apparence enregistrée.
+  // Leaving settings without applying restores the saved appearance.
   useEffect(() => () => { if (live.current.dirty) paint(live.current.saved.theme, live.current.saved.appearance); }, []);
 
   const preview = (next, from = null) => { setDraft(next); setSource(from); setError(""); paint(next.theme, next.appearance); };

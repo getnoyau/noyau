@@ -12,7 +12,7 @@ const LIFETIMES = [[30, "30 days"], [90, "90 days"], [365, "1 year"], [0, "No ex
 const scopeLabel = (id) => tr(SCOPES.find((scope) => scope.id === id)?.label || id);
 const day = (ms) => (ms ? new Date(ms).toLocaleDateString(LOCALE, { day: "numeric", month: "short", year: "numeric" }) : "");
 
-// Commandes de branchement : avec le jeton tant qu'il est affiché, sinon avec une variable à remplir.
+// Hookup commands: with the token while it is shown, otherwise with a variable to fill in.
 export function setupSnippets(origin, token) {
   const url = `${origin}/api/mcp`;
   const secret = token || "$NOYAU_TOKEN";

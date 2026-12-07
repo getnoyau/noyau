@@ -1,11 +1,11 @@
-# Preuve d'installation en une commande : conteneurs vierges (Linux), machines GitHub (macOS, Windows).
+# One-command install proof: blank containers (Linux), GitHub machines (macOS, Windows).
 name: Installation
 
 on:
   workflow_dispatch:
     inputs:
       matrice:
-        description: "Banc complet scripts/install-matrix (≈ 12 jobs de 5 à 15 min)"
+        description: "Full scripts/install-matrix bench (≈ 12 jobs of 5 to 15 min)"
         type: boolean
         default: false
   schedule:
@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   linux:
-    name: Conteneur ${{ matrix.image }}
+    name: Container ${{ matrix.image }}
     strategy:
       fail-fast: false
       matrix:
@@ -36,9 +36,9 @@ jobs:
           name: install-${{ strategy.job-index }}
           path: e2e-logs/results.txt
 
-  # Parcours complet par scénario (commande publique, premier compte, mise à jour, désinstallation) : à la demande et chaque lundi.
+  # Full run per scenario (public command, first account, update, uninstall): on demand and every Monday.
   matrice:
-    name: Banc ${{ matrix.scenario }}
+    name: Bench ${{ matrix.scenario }}
     if: github.event_name == 'schedule' || inputs.matrice
     strategy:
       fail-fast: false
@@ -61,7 +61,7 @@ jobs:
           path: matrix-logs/
 
   docker:
-    name: Image Docker
+    name: Docker image
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -73,17 +73,17 @@ jobs:
           docker logs noyau | tail -40; exit 1
 
   macos:
-    name: macOS (commande unique, service LaunchAgent)
+    name: macOS (single command, LaunchAgent service)
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Installation chronométrée
+      - name: Timed install
         run: |
           start=$(date +%s)
           cat scripts/install.sh | sh -s -- --source "$PWD" --no-open --no-engines
           echo "Installée en $(( $(date +%s) - start )) s" >> "$GITHUB_STEP_SUMMARY"
-      - name: Contrôles
+      - name: Checks
         run: |
           export PATH="$HOME/.local/bin:$PATH"
           curl -fsSk https://127.0.0.1:4242/api/auth/profiles | grep -q setupNeeded || curl -fsS http://127.0.0.1:4242/api/auth/profiles | grep -q setupNeeded
@@ -97,7 +97,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Les machines GitHub n'offrent pas WSL2 (virtualisation imbriquée) : on vérifie le script, pas l'installation complète.
+      # GitHub machines lack WSL2 (nested virtualization): we check the script, not the full install.
       - shell: pwsh
         run: |
           $errors = $null
@@ -106,7 +106,7 @@ jobs:
           Install-Module PSScriptAnalyzer -Force -Scope CurrentUser
           $issues = Invoke-ScriptAnalyzer -Path scripts/install.ps1 -Severity Error
           if ($issues) { $issues | Format-Table; exit 1 }
-      - name: npx (commande noyau sous Windows)
+      - name: npx (noyau command on Windows)
         shell: pwsh
         run: |
           npm ci --include=dev --ignore-scripts

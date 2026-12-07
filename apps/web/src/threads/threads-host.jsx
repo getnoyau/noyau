@@ -26,7 +26,7 @@ const LABELS = {
 };
 const UNDOABLE = ["pin", "unpin", "settle", "unsettle", "snooze", "wake", "auto-settle", "rank"];
 
-// Hôte unique des fils : menu d'un fil, actions (optimistes), toast d'annulation 5 s avec Ctrl+Z, raccourcis.
+// Single thread host: thread menu, (optimistic) actions, 5 s undo toast with Ctrl+Z, shortcuts.
 export function ThreadsHost({ api, sessions, projects = [], interactions = {}, onPatch, onRefresh, onArchive, onDelete, onNewScratch }) {
   const settings = useThreadSettings();
   const [menu, setMenu] = useState(null);
@@ -58,7 +58,7 @@ export function ThreadsHost({ api, sessions, projects = [], interactions = {}, o
       for (const result of results) onPatch?.(result.id, result.thread);
       if (quiet || !UNDOABLE.includes(action.type)) return;
       const snapshots = Object.fromEntries(results.map((result) => [result.id, result.previous]));
-      // Des actions du même genre qui s'enchaînent s'annulent ensemble.
+      // Consecutive actions of the same kind are undone together.
       setToast((current) => {
         const merge = current?.undo && current.type === action.type && Date.now() - current.key < UNDO_MS;
         const merged = merge ? { ...snapshots, ...current.snapshots } : snapshots;
@@ -137,7 +137,7 @@ export function ThreadsHost({ api, sessions, projects = [], interactions = {}, o
   </>;
 }
 
-// Menu contextuel d'un fil : sous-menus dépliés sur place pour rester utilisable au clavier et au doigt.
+// Thread context menu: submenus expand in place to stay usable by keyboard and finger.
 // An agent in a project follows the project's sharing; an agent on its own carries its own.
 export function agentShareTarget(session, projects = []) {
   const project = session.projectId ? projects.find((item) => item.id === session.projectId) : null;
@@ -258,7 +258,7 @@ function ThreadMenu({ session, x, y, sub, lane, presets, projects, pinned, onSub
   );
 }
 
-// Point d'entrée commode pour la barre latérale : l'action « principale » d'une voie.
+// Handy entry point for the sidebar: a lane's "main" action.
 export function primaryAction(lane) {
   if (lane === "snoozed") return { type: "wake", label: tr("threads.wake"), icon: "wake" };
   if (lane === "settled") return { type: "unsettle", label: tr("common.reopenBackInProgress"), icon: "unsettle" };

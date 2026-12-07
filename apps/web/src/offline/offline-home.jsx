@@ -9,7 +9,7 @@ import "./offline.css";
 
 const Chevron = ({ dir = "right" }) => <svg className="ny-m-chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={dir === "left" ? "m15 5-7 7 7 7" : "m9 5 7 7-7 7"}/></svg>;
 
-// Heure réelle de la dernière synchro (« 14:32 », « hier 14:32 », « 3 nov. 14:32 ») : « à l'instant » tromperait hors ligne.
+// Actual time of the last sync ("14:32", "yesterday 14:32", "3 Nov 14:32"): "just now" would mislead offline.
 export function syncTime(at, now = Date.now()) {
   const date = new Date(at); const today = new Date(now);
   const time = date.toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
@@ -66,7 +66,7 @@ function PendingList({ items }) {
   </section>;
 }
 
-// Accueil de l'app native sans serveur : état de connexion, données enregistrées, file d'attente.
+// Native app home without a server: connection state, stored data, queue.
 export function OfflineHome({ modules = {}, summaries = {}, pluginTiles = [], notes = null, pending = [], lastSync = null, network = "", address = "", online: forcedOnline, reconnect = {}, readOnly = false, native = false, onOpen, onRetry, onWireGuard, wireGuardError = "", wireGuardStore = false, onFullLogin, onSettings }) {
   const live = useOnline();
   const online = forcedOnline ?? live;
@@ -129,7 +129,7 @@ export function OfflineHome({ modules = {}, summaries = {}, pluginTiles = [], no
   </main>;
 }
 
-// Bande compacte au-dessus d'un module ouvert hors ligne : retour à l'accueil et reconnexion.
+// Compact strip above a module opened offline: back to home and reconnect.
 export function OfflineBar({ title, reconnect = {}, onHome, onRetry }) {
   const checking = reconnect.state === "checking";
   const failed = reconnect.state === "failed";
@@ -144,7 +144,7 @@ export function OfflineBar({ title, reconnect = {}, onHome, onRetry }) {
 const WifiOff = () => <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 3l18 18M8.5 16.4a5 5 0 0 1 7 0M5 12.9a10 10 0 0 1 4.3-2.6M19 12.9a10 10 0 0 0-2.8-2M2 9.3a15 15 0 0 1 3.3-2.2M22 9.3A15 15 0 0 0 10.7 5M12 20h.01"/></svg>;
 const ServerOff = () => <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 4h16v6H4zM4 14h8M4 14v6h8M8 7h.01M8 17h.01M15.5 15.5l5 5M20.5 15.5l-5 5"/></svg>;
 
-// État réseau du navigateur, suivi en direct : « pas de réseau » et « serveur muet » ne se règlent pas de la même façon.
+// Browser network state, tracked live: "no network" and "silent server" are not fixed the same way.
 export function useOnline() {
   const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine !== false);
   useEffect(() => {
@@ -161,7 +161,7 @@ function useSecondsUntil(at) {
   return at ? Math.max(0, Math.ceil((at - now) / 1000)) : null;
 }
 
-// Démarrage sans réponse du serveur : dit pourquoi (réseau ou serveur), quelle adresse a été tentée et quand Noyau réessaie.
+// Start with no server response: says why (network or server), which address was tried and when Noyau retries.
 export function OfflineConnect({ detail = "", attempts = 0, native = false, address = "", online: forcedOnline, nextRetryAt = 0, wireGuardError = "", wireGuardStore = false, onRetry, onEnterOffline, onWireGuard, onReset, onSettings }) {
   const live = useOnline();
   const online = forcedOnline ?? live;

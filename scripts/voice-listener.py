@@ -45,7 +45,7 @@ def main():
                 emit({"type": "final", "text": text})
         else:
             partial = json.loads(recognizer.PartialResult()).get("partial", "").strip()
-            # On ne repete pas un partiel identique: le flux reste lisible cote Node.
+            # Do not repeat an identical partial: the stream stays readable on the Node side.
             if partial and partial != last_partial:
                 last_partial = partial
                 emit({"type": "partial", "text": partial})

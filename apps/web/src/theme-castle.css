@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Theme chateau : typographie et decor propres au profil. Le theme Noyau reste intact. */
+/* Castle theme: typography and decor specific to the profile. The Noyau theme stays intact. */
 @font-face { font-family: "Cormorant Garamond"; src: url("/fonts/cormorant-garamond-600.woff2") format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
 @font-face { font-family: "Cormorant Garamond"; src: url("/fonts/cormorant-garamond-600-italic.woff2") format("woff2"); font-weight: 600; font-style: italic; font-display: swap; }
 @font-face { font-family: "Caveat"; src: url("/fonts/caveat-600.woff2") format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
@@ -85,7 +85,7 @@
 :root[data-theme="moving-castle"] .sidebar-title span { font-size: 14px; color: var(--castle-brass); }
 :root[data-theme="moving-castle"] .sidebar-title span::after { content: " ✿"; }
 
-/* Motifs restent lies a leur action; aucun personnage purement decoratif dans navigation. */
+/* Motifs stay tied to their action; no purely decorative character in navigation. */
 :root[data-theme="moving-castle"] .main-nav button > span:first-child {
   width: 25px;
   height: 25px;

@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { localized } from "./demo-english.js";
 
-// « Qui consomme quoi » en démo : même forme que /api/quota-stats (filterQuotaStats + addQuotaEstimates), chiffres inventés mais stables.
+// "Who uses what" in the demo: same shape as /api/quota-stats (filterQuotaStats + addQuotaEstimates), made-up but stable numbers.
 const DAY = 86_400_000;
 const HOME = "/home/camille";
 const dayKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 const hash = (text) => [...text].reduce((value, char) => (value * 31 + char.charCodeAt(0)) >>> 0, 7);
-// Semaine chargée, week-end calme, et un peu de bruit stable par jour et par moteur.
+// Busy week, quiet weekend, and a bit of stable noise per day and per engine.
 const dayFactor = (key, provider) => {
   const weekday = new Date(`${key}T12:00:00`).getDay();
   return (weekday === 0 || weekday === 6 ? 0.35 : 1) * (0.7 + (hash(`${provider}:${key}`) % 600) / 1000);
 };
 
-// share : part des tokens neufs du moteur ; sub : part de l'agent passée en sous-agents.
+// share: the engine's share of fresh tokens; sub: the agent's share spent in sub-agents.
 const PROVIDERS = {
   claude: {
     perDay: 2_400_000, cacheRatio: 14, firstDays: 62, estimate: { source: "current", freshPerPercent: 820_000 },
@@ -75,7 +75,7 @@ function providerStats(id, config, { from, to, at, sessions, projects }) {
   }
   const byId = Object.fromEntries(sessions.map((session) => [session.id, session]));
   const projectName = (projectId) => projects.find((project) => project.id === projectId)?.name || null;
-  // Un agent inactif sur la période n'apparaît pas, comme dans le vrai calcul.
+  // An agent idle over the period does not appear, as in the real computation.
   const active = config.agents.filter((agent) => {
     const session = byId[agent.id];
     const last = session ? Date.parse(session.activityAt) : at - (agent.lastDays || 0) * DAY;

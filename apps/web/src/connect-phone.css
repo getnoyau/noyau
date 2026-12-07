@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Réglages › Connecter un téléphone (même motif que « Appareils connectés »). */
+/* Settings > Connect a phone (same pattern as "Connected devices"). */
 .settings-page .settings-list > article.nycp-head { border-bottom: 0; }
 .settings-page .settings-list > article.nycp-row { display: block; min-height: 0; padding-top: 0; }
 .nycp-buttons { display: flex; align-items: center; gap: var(--ny-space-2); flex: none; }

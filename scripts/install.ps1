@@ -19,14 +19,14 @@ $Shortcut = Join-Path ([Environment]::GetFolderPath("Programs")) "Noyau.url"
 
 function Say($Text) { Write-Host "==> $Text" -ForegroundColor Cyan }
 
-# Windows PowerShell 5.1 change la sortie d'erreur d'un programme en exception quand ErrorActionPreference vaut Stop :
-# wsl.exe écrit sur stderr sans que ce soit fatal (aucune distribution, mise à jour proposée…).
+# Windows PowerShell 5.1 turns a program's error output into an exception when ErrorActionPreference is Stop:
+# wsl.exe writes to stderr without it being fatal (no distribution, update offered…).
 function Wsl {
   $previous = $ErrorActionPreference; $ErrorActionPreference = "Continue"
   try { & wsl.exe @args 2>$null } finally { $ErrorActionPreference = $previous }
 }
 
-# wsl.exe écrit en UTF-16 : on retire les octets nuls avant de lire.
+# wsl.exe writes UTF-16: strip the null bytes before reading.
 function WslLines { Wsl @args | ForEach-Object { ($_ -replace "`0", "").Trim() } | Where-Object { $_ } }
 
 if (-not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) {
@@ -36,7 +36,7 @@ if (-not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) {
 if ($env:NOYAU_UNINSTALL -eq "1") {
   Say "Uninstalling Noyau from $Distro (data stay in ~/.noyau/data)"
   if ((WslLines --list --quiet) -contains $Distro) { wsl.exe -d $Distro -- bash -lc '~/.local/bin/noyau uninstall --yes' }
-  # Absente (jamais créée ou déjà retirée) : rien à faire.
+  # Missing (never created or already removed): nothing to do.
   try { Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction Stop; Say "Task '$TaskName' removed" } catch { $null = $_ }
   if (Test-Path $Shortcut) { Remove-Item $Shortcut; Say "Start menu shortcut removed" }
   Write-Host "WSL and $Distro are kept (wsl --unregister $Distro would delete them, with all their files)."
@@ -54,7 +54,7 @@ if (-not ((WslLines --list --quiet) -contains $Distro)) {
   return
 }
 
-# Une distribution restée en WSL 1 n'a ni systemd ni le réseau localhost de WSL 2.
+# A distribution left on WSL 1 has neither systemd nor WSL 2's localhost networking.
 $row = WslLines --list --verbose | Where-Object { ($_ -replace "^\*\s*", "") -match "^$([regex]::Escape($Distro))\s" } | Select-Object -First 1
 if ($row -and $row -match "\s1$") {
   throw "$Distro tourne en WSL 1. Convertis-la (wsl --set-version $Distro 2, quelques minutes), puis relance : $Again"
@@ -65,7 +65,7 @@ $runInstall = "set -o pipefail; curl -fsSL '$Raw' | NOYAU_REPO='$Repo' NOYAU_REF
 Say "Installation de Noyau dans $Distro"
 wsl.exe -d $Distro -- bash -lc $runInstall
 if ($LASTEXITCODE -eq 10) {
-  # install.sh vient d'activer systemd dans /etc/wsl.conf : WSL doit redémarrer (toutes les distributions s'arrêtent un instant).
+  # install.sh just enabled systemd in /etc/wsl.conf: WSL must restart (all distributions stop for a moment).
   Say "Restarting WSL to enable systemd"
   wsl.exe --shutdown
   Start-Sleep -Seconds 3
@@ -77,8 +77,8 @@ $Url = "http://localhost:$Port"
 Say "Start menu shortcut"
 Set-Content -Path $Shortcut -Value "[InternetShortcut]`r`nURL=$Url`r`n" -Encoding ASCII
 
-# WSL s'arrête quand aucun processus Windows ne le retient : la tâche le garde éveillé, systemd y lance Noyau.
-# PowerShell masqué en parent : sinon une fenêtre de console wsl.exe reste ouverte après chaque ouverture de session.
+# WSL stops when no Windows process holds it: the task keeps it awake, systemd starts Noyau in it.
+# Hidden PowerShell as parent: otherwise a wsl.exe console window stays open after each sign-in.
 Say "Automatic start at sign-in"
 $keepAwake = "-NoProfile -WindowStyle Hidden -Command `"wsl.exe -d '$Distro' --exec sleep infinity`""
 $action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument $keepAwake

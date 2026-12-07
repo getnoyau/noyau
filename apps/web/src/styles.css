@@ -1,13 +1,13 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Inter et JetBrains Mono fournies par Noyau (OFL) : sans elles, Firefox sous Linux mélangeait Noto Sans et une monospace système. */
+/* Inter and JetBrains Mono bundled by Noyau (OFL): without them, Firefox on Linux mixed Noto Sans and a system monospace. */
 @font-face { font-family: "Inter"; src: url("/fonts/inter-latin-ext-wght-normal.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
 @font-face { font-family: "Inter"; src: url("/fonts/inter-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
 @font-face { font-family: "JetBrains Mono"; src: url("/fonts/jetbrains-mono-latin-ext-wght-normal.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
 @font-face { font-family: "JetBrains Mono"; src: url("/fonts/jetbrains-mono-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
-/* Palettes generees: chaque teinte du theme Noyau a son equivalent dans le theme chateau. */
+/* Generated palettes: each Noyau theme tint has its counterpart in the castle theme. */
 :root {
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
-  /* Repli JS quand une WebView Android dessine sous la barre d'etat sans exposer l'encoche. */
+  /* JS fallback when an Android WebView draws under the status bar without exposing the notch. */
   --safe-top: max(env(safe-area-inset-top, 0px), var(--safe-top-fallback, 0px));
   --c-000000: #000000;
   --c-000000-88: #00000088;
@@ -308,7 +308,7 @@
   --c-ffffff: #ffffff;
   --c-ffffff-08: #ffffff08;
 
-  /* Teintes utilisees sans definition: sans elles bordures et fonds tombaient a rien. */
+  /* Tints used without a definition: without them borders and backgrounds fell to nothing. */
   --c-060907: #060907;
   --c-070a08: #070a08;
   --c-080b09: #080b09;
@@ -827,7 +827,7 @@
 
 * { box-sizing: border-box; }
 html { margin: 0; min-height: 100%; max-width: 100%; overflow-x: hidden; background: var(--bg); }
-/* clip et non hidden: hidden ferait de body/#root un conteneur de defilement et casserait le header sticky. */
+/* clip, not hidden: hidden would make body/#root a scroll container and break the sticky header. */
 body { margin: 0; min-height: 100vh; min-height: 100dvh; max-width: 100%; overflow-x: hidden; overflow-x: clip; position: relative; background: var(--bg); }
 #root { margin: 0; min-height: 100%; max-width: 100%; overflow-x: hidden; overflow-x: clip; background: transparent; position: relative; z-index: 1; }
 button, input, textarea, select { font: inherit; }
@@ -982,7 +982,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .sidebar-map-btn svg { width: 13px; height: 13px; stroke: currentColor; stroke-width: 1.8; }
 .sidebar-map-btn:hover, .sidebar-map-btn:focus-visible { color: var(--green); border-color: var(--c-252b27); background: var(--c-ffffff-08, color-mix(in srgb, var(--text) 5%, transparent)); }
 .sidebar-single-agent { position: relative; }
-/* Projet a agent unique: meme ligne que les entetes d'accordeon, colonne du chevron laissee vide. */
+/* Single-agent project: same row as the accordion headers, chevron column left empty. */
 .sidebar-single-agent { margin-bottom: 2px; }
 .sidebar .session-list .sidebar-single-agent > button:not(.sidebar-map-btn) { grid-template-columns: 29px minmax(0,1fr) 7px; gap: 8px; padding: 6px 36px 6px 30px; background: var(--c-121614); color: var(--c-c7cfc9); min-height: 0; }
 .sidebar .session-list .sidebar-single-agent > button:not(.sidebar-map-btn):hover { background: var(--c-171c19); }
@@ -1077,7 +1077,7 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 .agent-info { min-width: 0; }.agent-info strong, .agent-info small, .agent-info em { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }.agent-info strong { display: flex !important; align-items: center; gap: 6px; font-size: 11px; }.agent-info strong > span, .agent-info strong > .agent-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }.assistant-chip { flex: none; width: 16px; height: 16px; display: grid; place-items: center; margin-right: 4px; border: 1px solid var(--c-333c36); border-radius: 5px; color: var(--c-8f9a93); background: var(--c-10150f); font: 650 8px/1 "JetBrains Mono", ui-monospace,monospace; }.assistant-chip.codex { color: var(--green); border-color: var(--c-40562f); background: var(--c-141d12); }.assistant-chip.claude, .assistant-chip.claude-design { color: var(--orange); border-color: var(--c-5f4526); background: var(--c-1d1610); }.assistant-chip.antigravity { color: var(--violet); border-color: var(--c-4d3366); background: var(--c-1a1326); }.assistant-chip.shell { color: var(--c-8fb6e0); border-color: var(--c-2f4257); background: var(--c-101720); font-size: 7px; }.switched-mark { flex: none; margin-right: 4px; color: var(--c-9fb4d8); font: normal 9px/1 "JetBrains Mono", ui-monospace,monospace; }.agent-info small { color: var(--c-5f6862); font-size: 8px; margin: 5px 0 10px; }.agent-info em { font-style: normal; font-size: 8px; color: var(--c-79837c); }.agent-info em i { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--c-64dd96); }
 .open-arrow { color: var(--c-4f5752); margin-left: auto; font-size: 22px; }.empty-agent { justify-content: center; flex-direction: column; color: var(--c-69726c); }.empty-agent > span { font-size: 23px; }.empty-agent strong { color: var(--c-b4bcb6); font-size: 11px; }.empty-agent small { font-size: 9px; }
 
-/* Bouton et popover description agent */
+/* Agent description button and popover */
 .agent-desc-btn {
   display: inline-flex;
   align-items: center;
@@ -1254,7 +1254,7 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 .boot-curtain { position: fixed; inset: 0; z-index: 10000; pointer-events: none; animation: boot-curtain-out .2s cubic-bezier(.4, 0, 1, 1) .66s forwards; }
 @keyframes boot-curtain-out { to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .boot-curtain { animation-delay: .2s; } }
-/* Hauteurs de ligne fixes, identiques au pré-démarrage d'index.html : le logo ne bouge pas au passage de l'un à l'autre. */
+/* Fixed line heights, identical to the index.html pre-boot: the logo does not move when switching from one to the other. */
 .boot-step { min-height: 14px; line-height: 14px; transition: opacity .2s ease; }
 .boot-step.error { color: var(--c-ff9b9b); }
 .boot-content button.ghost { background: transparent; border: 1px solid var(--c-2c332e); color: var(--c-a9b3ac); padding: 9px 14px; border-radius: 9px; font-weight: 600; }
@@ -1972,9 +1972,9 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
   .todo-folder-head, .todo-inline-add, .todo-done-toggle, .todo-list > .finance-empty { padding-left: 16px; padding-right: 16px; }
 }
 
-/* Todo: la page liste les dossiers, un clic ouvre son contenu. */
+/* Todo: the page lists folders, a click opens its content. */
 
-/* Tableau Trello / Kanban */
+/* Trello / Kanban board */
 .todo-board {
   display: flex;
   align-items: flex-start;
@@ -2098,7 +2098,7 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 .touch-system-bar { grid-template-columns: 190px minmax(0,1fr) auto auto auto 112px; }
 @media (max-width: 900px) { .touch-system-bar { grid-template-columns: 142px minmax(0,1fr) 44px 90px 88px; } }
 
-/* Accueil: separateurs dessines par les cartes, plus de dalle grise sous la derniere rangee. */
+/* Home: separators drawn by the cards, no more grey slab under the last row. */
 .agent-grid { gap: 0; background: transparent; }
 .agent-grid > .agent-card, .agent-grid > .agent-group { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--surface); }
 .agent-group-grid { gap: 0; background: transparent; }
@@ -2109,18 +2109,18 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 .links-toolbar-btn { display: inline-flex; align-items: center; gap: 5px; height: 29px; padding: 0 8px; border: 1px solid var(--c-2e3b32); border-radius: 5px; background: var(--c-121714); color: var(--green); font: 600 10px/1 "JetBrains Mono", ui-monospace, monospace; cursor: pointer; }
 .links-toolbar-btn:hover { background: var(--c-1b221a); border-color: var(--c-58743d); }
 .quota-providers { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
-/* Date et heure du reset lisibles: 6 px et sans retour a la ligne, elles se chevauchaient. */
+/* Readable reset date and time: at 6 px and without nowrap, they overlapped. */
 .quota-providers .quota-dials { flex-wrap: wrap; gap: 10px 8px; }
 .quota-providers .quota-dial { width: 64px; min-width: 64px; }
 .quota-providers .quota-dial > span { font-size: 9px; }
 .quota-providers .quota-dial > em { max-width: 64px; overflow: visible; white-space: normal; font-size: 10px; line-height: 1.25; color: var(--c-a8b2ab); }
-/* Les trois IA sur une seule ligne: l'icône décorative laisse sa place aux cadrans. */
+/* The three AIs on a single row: the decorative icon gives its room to the dials. */
 .quota-metric > .metric-symbol { display: none; }
 .quota-metric .quota-providers { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .quota-metric .quota-providers .quota-dials { flex-wrap: nowrap; gap: 6px; }
 .quota-metric .quota-providers .quota-dial { width: auto; min-width: 0; flex: 1 1 0; }
 .quota-metric .quota-providers .quota-dial > em { max-width: none; white-space: nowrap; }
-/* Fenêtre du quota (5h, 7j) en évidence, temps restant discret: deux lectures distinctes. */
+/* Quota window (5h, 7d) emphasized, remaining time subtle: two distinct readings. */
 .quota-metric .quota-providers .quota-dial > span { font-size: 11px; font-weight: 800; color: var(--blue); }
 .quota-metric .quota-providers .quota-dial > em { font-style: normal; font-weight: 400; font-size: 10px; color: var(--c-a8b2ab); }
 @media (max-width: 1240px) { .dashboard .metrics > .active-agents-metric, .dashboard .metrics > .quota-metric { grid-column: 1 / -1; } }
@@ -2245,7 +2245,7 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 }
 .todo-date-exact button { height: 30px; padding: 0 10px; font-size: 10px; border-radius: 6px; }
 
-/* Archive des agents: repli sous la liste des agents actifs */
+/* Agent archive: folded under the active agent list */
 .agent-archives { margin-top: 12px; border-top: 1px solid var(--line); }
 .agent-archives > summary { display: flex; align-items: center; gap: 8px; padding: 12px 14px; list-style: none; cursor: pointer; color: var(--c-8d9690); font-size: 12px; }
 .agent-archives > summary::-webkit-details-marker { display: none; }
@@ -2271,13 +2271,13 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 .todo-card-shift-actions { gap: 3px; }
 .todo-date-popover button:hover { border-color: var(--green); color: var(--green); }
 
-/* Archiver un agent depuis sa carte */
+/* Archive an agent from its card */
 .agent-card-archive { width: 25px; border: 1px solid var(--c-303833); border-radius: 5px; background: var(--c-171c19); color: var(--c-89928c); font-size: 11px; cursor: pointer; }
 .agent-card-archive:hover { color: var(--green); border-color: var(--c-58743d); }
 .agent-archives { background: var(--c-0d110f); }
 .todos-page { max-width: 1600px; }
 
-/* Module de suivi évolutions / bugs sur la carte projet */
+/* Features / bugs tracking module on the project card */
 .project-reporting { margin-top: 13px; border: 1px solid var(--c-262e29); border-radius: 8px; overflow: hidden; background: var(--c-0b0f0d); }
 .project-reporting > summary { min-height: 43px; display: grid; grid-template-columns: minmax(0,1fr) auto 12px; align-items: center; gap: 9px; padding: 0 12px; list-style: none; cursor: pointer; }
 .project-reporting > summary::-webkit-details-marker { display: none; }
@@ -2288,7 +2288,7 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 .project-reporting-body { display: grid; gap: 7px; padding: 10px; border-top: 1px solid var(--c-242b27); }
 .project-reporting-hint { margin: 0 0 2px; color: var(--c-67716b); font-size: 9px; line-height: 1.5; }
 
-/* Nouveautés non lues: pastilles onglet, dossier et carte */
+/* Unread updates: tab, folder and card badges */
 .nav-badge, .todo-unread-badge {
   display: inline-grid; place-items: center; min-width: 17px; height: 17px; margin-left: 7px; padding: 0 5px;
   border-radius: 9px; background: var(--green); color: #08120a; font: 700 9px/1 "JetBrains Mono", ui-monospace, monospace;
@@ -2312,7 +2312,7 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 .todo-detail-meta { margin: 0; color: var(--c-68756d); font-size: 10px; }
 .todo-detail-body .todo-comments-list { max-height: none; }
 
-/* Auteur IA distinct de l'auteur humain dans les commentaires */
+/* AI author distinct from human author in comments */
 .todo-comment-author.agent { color: var(--ny-state-working); }
 .todo-comment-author.user { color: var(--green); }
 .danger-action {
@@ -2393,7 +2393,7 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 .todo-emoji-pick:hover { background: var(--c-16201a); border-color: var(--c-8dc44a); transform: scale(1.15); }
 .todo-emoji-pick.selected { background: var(--c-b8ff5e-08); border-color: var(--c-8dc44a); }
 
-/* Réglages à bascule: micro et sons */
+/* Toggle settings: mic and sounds */
 .setting-toggle {
   min-width: 88px;
   height: 34px;
@@ -2410,7 +2410,7 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 .setting-toggle.on { border-color: var(--green); color: var(--green); background: var(--c-141d15); }
 .setting-toggle:disabled { opacity: .45; cursor: not-allowed; }
 
-/* Pilotage vocal et énergie, dans le bloc d'état système */
+/* Voice control and power, in the system status block */
 .system-state { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 .system-state__row { display: flex; align-items: center; gap: 10px; }
 .system-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
@@ -2469,7 +2469,7 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
   .system-controls { width: 100%; justify-content: center; align-items: center; gap: 8px; flex-wrap: wrap; }
 }
 
-/* Contexte des agents: jauge graduee + conseils de compactage. */
+/* Agent context: graduated gauge + compaction tips. */
 .context-gauge { display: inline-flex; align-items: center; gap: 5px; vertical-align: middle; }
 .context-gauge-steps { display: inline-flex; gap: 2px; }
 .context-gauge-steps i { width: 5px; height: 9px; border-radius: 1px; background: var(--c-273029); }
@@ -2538,13 +2538,13 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 @keyframes voice-overlay-in-top { from { opacity: 0; transform: translateY(-8px); } }
 @media (prefers-reduced-motion: reduce) { .voice-overlay, .voice-meter.idle i { animation: none; } .voice-meter i { transition: none; } }
 
-/* Barre de commandes Todo : même hauteur partout, 44 px en tactile */
+/* Todo command bar: same height everywhere, 44 px on touch */
 .todos-page { --todo-control-h: 34px; }
 @media (max-width: 800px) {
   .todos-page { --todo-control-h: 44px; }
 }
 
-/* Pastilles de priorité */
+/* Priority badges */
 .todo-priority-pill {
   font-size: 9px;
   font-weight: 600;
@@ -2606,7 +2606,7 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
   font-size: 11px;
 }
 
-/* Attribution des tâches (profils, tout le monde) */
+/* Todo assignment (profiles, everyone) */
 .todo-assignee-select {
   font-size: 10px;
   font-weight: 600;
@@ -2829,7 +2829,7 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
   border-radius: 14px;
   padding: 12px 14px;
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6), 0 0 20px rgba(52, 211, 153, 0.15);
-  /* Sous le menu lateral (z 30) et sa voile (z 20): le menu ouvert ne doit jamais etre masque. */
+  /* Below the side menu (z 30) and its overlay (z 20): the open menu must never be hidden. */
   z-index: 15;
   display: flex;
   flex-direction: column;
@@ -2913,7 +2913,7 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
   margin: 0 2px;
 }
 
-/* Ressources systeme (tableau de bord) */
+/* System resources (dashboard) */
 .resources-panel { margin-bottom: 28px; }
 .resources-panel { position: relative; }
 .resources-panel > .resources-optimize { position: absolute; top: 9px; right: 16px; z-index: 1; }
@@ -2992,7 +2992,7 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 }
 .resource-row__name small.resource-row__launched { color: var(--ny-state-waiting); opacity: .85; }
 
-/* Fermeture d'un agent: deux choix explicites */
+/* Closing an agent: two explicit choices */
 .close-agent-choices { display: grid; gap: 10px; margin: 4px 0 14px; }
 .close-agent-choice { display: grid; gap: 4px; text-align: left; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; min-height: 56px; }
 .close-agent-choice strong { font-size: 15px; }
@@ -3001,7 +3001,7 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 .close-agent-choice.danger:hover, .close-agent-choice.danger:focus-visible { border-color: var(--ny-state-error); }
 .close-agent-choice.danger strong { color: var(--ny-state-error); }
 
-/* Cibles tactiles: info et reglages d'un agent restent faciles a toucher sur mobile. */
+/* Touch targets: an agent's info and settings stay easy to tap on mobile. */
 @media (pointer: coarse) {
   .agent-desc-btn, .agent-settings-btn { width: 32px; height: 32px; font-size: 16px; }
 }
@@ -3023,11 +3023,11 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
   .project-file-preview-image-toolbar span { min-width: 44px; text-align: center; font-size: var(--ny-text-xs, 12px); }
 }
 
-/* Sections projet: le titre garde sa place, le detail long s'abrege au lieu de le recouvrir. */
+/* Project sections: the title keeps its place, the long detail is truncated instead of covering it. */
 .project-modules > summary { grid-template-columns: auto minmax(0, 1fr) 12px; }
 .project-modules > summary small { min-width: 0; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* Mobile: header plus bas et cibles de 44px, la barre d'etat iOS capte les touches juste sous elle. */
+/* Mobile: lower header and 44px targets, the iOS status bar catches taps right under it. */
 @media (max-width: 760px) {
   .topbar { min-height: calc(60px + var(--safe-top)); padding-top: calc(12px + var(--safe-top)); padding-bottom: 10px; background: color-mix(in srgb, var(--surface) 94%, transparent); }
   .topbar .menu-button { width: 44px; height: 44px; margin: 0 2px 0 -6px; display: grid; place-items: center; font-size: 22px; }
@@ -3036,7 +3036,7 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
   .topbar p { display: none; }
 }
 
-/* Cartes agent mobile: actions en icones en haut a droite, seul le titre leur laisse la place. */
+/* Mobile agent cards: icon actions at the top right, only the title leaves them room. */
 @media (max-width: 760px) {
   .agent-card-open { align-items: flex-start; padding: 14px 14px 14px 14px; gap: 12px; }
   .agent-card .open-arrow { display: none; }
@@ -3054,7 +3054,7 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 }
 .agent-info strong > .agent-desc-btn { flex: none; overflow: visible; border-color: var(--c-3d4a42); }
 
-/* Sidebar mobile: tout le tiroir defile, la liste d'agents ne se retrouve plus ecrasee a 80px. */
+/* Mobile sidebar: the whole drawer scrolls, the agent list is no longer squashed to 80px. */
 @media (max-width: 720px) {
   .sidebar { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding-bottom: max(16px, env(safe-area-inset-bottom, 0px)); background: color-mix(in srgb, var(--surface) 97%, transparent); }
   .sidebar > * { flex-shrink: 0; }
@@ -3066,7 +3066,7 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
   html.menu-open, html.menu-open body { overflow: hidden; overscroll-behavior: none; }
 }
 
-/* Tiroir mobile: le logo descend sous l'encoche au lieu de coller a la barre d'etat. */
+/* Mobile drawer: the logo moves below the notch instead of sticking to the status bar. */
 @media (max-width: 720px) {
   .sidebar { padding-top: calc(14px + var(--safe-top)); }
 }
@@ -3232,7 +3232,7 @@ html.native-platform, html.native-platform body { overscroll-behavior-y: none; b
 
 .memory-compact-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 
-/* Barre latérale: saut rapide, bloc « À traiter / En cours », actions de projet au survol. */
+/* Sidebar: quick jump, "To handle / In progress" block, project actions on hover. */
 .sidebar-jump { display: flex; align-items: center; gap: 8px; width: 100%; margin: 0 0 8px; padding: 7px 10px; border: 1px solid var(--c-202622); border-radius: 8px; background: var(--c-121614); color: var(--c-748078); font-size: 12px; cursor: pointer; text-align: left; }
 .sidebar-jump:hover { color: var(--text); border-color: var(--c-252b27); }
 .sidebar-jump span { flex: 1; }
@@ -3254,7 +3254,7 @@ html.native-platform, html.native-platform body { overscroll-behavior-y: none; b
 .sidebar-group-summary, .sidebar .session-list .sidebar-single-agent > button:not(.sidebar-map-btn) { background: transparent; }
 .sidebar-group-items { border-left-color: var(--c-1e2320); }
 @media (hover: none) { .sidebar-map-actions { opacity: 1; } }
-/* Haut de barre latérale compact: plus de place pour les agents. */
+/* Compact sidebar top: more room for agents. */
 .sidebar { padding-top: 16px; }
 .sidebar .brand { padding-bottom: 10px; font-size: 16px; }
 .sidebar .profile-switcher { margin-bottom: 10px; }
@@ -3266,7 +3266,7 @@ html.native-platform, html.native-platform body { overscroll-behavior-y: none; b
 .sidebar .sidebar-group-summary { grid-template-columns: 12px 22px minmax(0,1fr) auto; padding: 4px 8px; gap: 8px; }
 .sidebar .session-list .sidebar-single-agent > button:not(.sidebar-map-btn) { grid-template-columns: 22px minmax(0,1fr) 7px; padding: 4px 36px 4px 28px; }
 .sidebar .sidebar-group-summary .agent-icon.small, .sidebar .sidebar-single-agent .agent-icon.small { width: 22px; height: 22px; border-radius: 6px; font-size: 9px; }
-/* En-têtes de quotas à hauteur fixe: le badge d'offre ne décale plus les cadrans Claude. */
+/* Fixed-height quota headers: the plan badge no longer shifts the Claude dials. */
 .quota-metric .quota-providers > div > span:first-child, .quota-metric .quota-providers > div > .quota-account-heading { height: 18px; line-height: 18px; margin: 0 0 6px; display: flex; align-items: center; }
 .quota-metric .quota-account-heading > small.quota-plan-badge { line-height: 14px; height: 16px; display: inline-flex; align-items: center; }
 .sidebar .session-list .sidebar-focus-row { grid-template-columns: 7px 18px minmax(0, 1fr) auto; }
@@ -3277,7 +3277,7 @@ html.native-platform, html.native-platform body { overscroll-behavior-y: none; b
 .update-ready b { padding: 3px 8px; border-radius: 999px; background: var(--green); color: var(--ny-accent-contrast); font-weight: 600; }
 .update-ready.server-lost b { background: var(--orange); }
 @media (max-width: 720px) { .update-ready { bottom: calc(70px + env(safe-area-inset-bottom, 0px)); } }
-/* Équipe d'agents : un en-tête et un trait vertical relient les coéquipiers. */
+/* Agent team: a header and a vertical line link teammates. */
 .sidebar-team { position: relative; margin: 3px 0 4px 4px; padding-left: 9px; border-left: 2px solid color-mix(in srgb, var(--ny-accent) 55%, transparent); border-radius: 0 0 0 6px; }
 .sidebar-team-head { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 3px 4px 2px; font-size: 11.5px; font-weight: 600; color: color-mix(in srgb, var(--ny-accent) 65%, var(--text)); }
 .sidebar-team-head > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -3288,7 +3288,7 @@ html.native-platform, html.native-platform body { overscroll-behavior-y: none; b
 .pptx-preview-slides .pptx-preview-wrapper { background: transparent !important; max-width: 100%; overflow: visible; }
 .pptx-preview-slides .pptx-preview-slide-wrapper { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45); border-radius: 3px; margin: 0 auto 12px !important; }
 
-/* Quotas bureau : une ligne par abonnement, barres par fenêtre ; la liste défile au-delà de quatre comptes. */
+/* Desktop quotas: one row per subscription, bars per window; the list scrolls beyond four accounts. */
 .quota-metric .quota-board { display: flex; flex-direction: column; gap: 2px; margin-top: 10px; max-height: 196px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-right: 4px; }
 .quota-board-row { display: grid; grid-template-columns: minmax(110px, 168px) minmax(0, 1fr); align-items: center; column-gap: 14px; padding: 7px 8px; border-radius: 6px; }
 .quota-board-row:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }

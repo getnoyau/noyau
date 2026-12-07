@@ -4,7 +4,7 @@ import { LOCALE, tr } from "./i18n.js";
 import { compactRelativeTime } from "./shell/relative-time.js";
 import { deviceLabel } from "./admin-format.js";
 
-// Mes appareils connectés : chaque compte voit et ferme ses propres sessions, jamais celles des autres.
+// My signed-in devices: each account sees and closes its own sessions, never anyone else's.
 const ago = (value) => (value ? compactRelativeTime(value, Date.now(), LOCALE, { now: tr("common.justNow"), minute: tr("common.min"), hour: tr("common.h"), day: tr("common.d") }) : "");
 
 export function MySessions({ api }) {

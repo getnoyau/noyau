@@ -2,7 +2,7 @@
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 
-// Réglages > Notifications (iPhone app): registered, to enable or relay unavailable, says it clearly.
+// Settings > Notifications (iPhone app): registered, to enable or relay unavailable, says it clearly.
 test.use({ locale: "fr-FR", serviceWorkers: "block" });
 
 // Same order as the harness: rows must stay direct children of .settings-list for the settings CSS.

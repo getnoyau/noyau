@@ -5,7 +5,7 @@ import { tr } from "./i18n.js";
 import "./claude-sign-in.css";
 import { InfoTip } from "./info-tip.jsx";
 
-// Connexion Claude affichée dans le fil à la place de l'écran brut du terminal (choix du mode, puis code à coller).
+// Claude sign-in shown in the thread instead of the raw terminal screen (mode choice, then code to paste).
 export function ClaudeSignInCard({ api, session, setup, onSent }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -147,7 +147,7 @@ export function AntigravityFirstRunCard({ api, session, setup, onSent }) {
   </section>;
 }
 
-// Réglages > Comptes et moteurs, côté membre : état de son propre compte Claude et accès direct à la connexion.
+// Settings > Accounts and engines, member side: status of their own Claude account and direct access to sign-in.
 export function MemberClaudeAccount({ api }) {
   const [state, setState] = useState(null);
   useEffect(() => {

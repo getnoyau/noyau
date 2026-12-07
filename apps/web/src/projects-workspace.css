@@ -6,7 +6,7 @@
 .project-card > header .pw-head-title small { display: block; overflow: hidden; margin-top: 2px; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 
 @media (max-width: 720px) {
-  /* One row on phone: Changer de projet, Échanges, then « ••• » for the rest. « Tous les projets » doubled the dock. */
+  /* One row on phone: Switch project, Exchanges, then "•••" for the rest. "All projects" doubled the dock. */
   .pw-overview-box > header button { position: relative; }
   .pw-overview-box > header button::before { content: ""; position: absolute; inset: -8px 0; }
 }

@@ -75,7 +75,7 @@ function missionState(autonomy) {
   if (autonomy.paused) return { tone: "off", label: tr("common.paused") };
   if (mission.budgetState?.status === "capped") return { tone: "bad", label: tr("common.capReached") };
   if (mission.running) return { tone: "ok", label: tr("autonomy.cycleRunning", mission.cycleCount) };
-  // Juste après un démarrage la mesure arrive en quelques minutes : ce n'est pas une panne.
+  // Right after a startup the reading arrives within a few minutes: this is not a failure.
   if (mission.budgetState?.status === "unmeasurable") return mission.budgetState.reason === "pending" ? { tone: "off", label: tr("autonomy.measuringBudget") } : { tone: "warn", label: tr("autonomy.cannotMeasureNoCycle") };
   const held = mission.held?.reason;
   if (held === "founder") return { tone: "warn", label: tr("autonomy.cycleWaitingMessage") };

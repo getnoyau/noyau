@@ -6,7 +6,7 @@ const thumbKey = (src) => {
   url.searchParams.delete('v');
   return `noyau-thumb:${url.pathname}${url.search}`;
 };
-// Sans le numero de version: apres une retouche du projet, l'ancien logo reste affiche le temps de charger le nouveau.
+// Without the version number: after a project edit, the old logo stays shown while the new one loads.
 export function readProjectThumb(src, store = globalThis.localStorage) {
   try { return store?.getItem(thumbKey(src)) || null; } catch { return null; }
 }
@@ -53,7 +53,7 @@ async function sameBytes(a, b) {
   return x.every((byte, index) => byte === y[index]);
 }
 
-// Tous les écrans montent leurs icônes en même temps: une seule requête par image.
+// Every screen mounts its icons at the same time: a single request per image.
 export function cachedProjectImage(src, scope, options) {
   const key = `${scope}|${src}`;
   if (!inFlight.has(key)) inFlight.set(key, loadProjectImage(src, scope, options).finally(() => inFlight.delete(key)));
@@ -68,7 +68,7 @@ async function loadProjectImage(src, scope, { storage = globalThis.caches, fetch
     try { cache = await storage.open(`project-images:${scope}`); const saved = await cache.match(url.href); if (saved) { const blob = await saved.blob(); if (!readProjectThumb(src)) void thumb(src, blob); revalidate(src, url, blob, cache, { fetchImpl, thumb, onChange }); return blob; } } catch { /* storage unavailable */ }
   }
   const response = await fetchImpl(src, { credentials: 'include' });
-  // 204 : le projet n'a pas de logo, l'icône par défaut s'affiche.
+  // 204: the project has no logo, the default icon shows.
   if (response.status === 204 || response.status === 404) {
     // No logo any more: the thumbnail kept from an earlier launch must not stay on screen.
     try { globalThis.localStorage?.removeItem(thumbKey(src)); } catch { /* storage unavailable */ }

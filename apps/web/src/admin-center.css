@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Centre admin : trois cartes (utilisateurs, partages, journal), jetons --ny-* uniquement pour suivre les trois thèmes. */
+/* Admin center: three cards (users, shares, log), --ny-* tokens only so it follows all three themes. */
 .nyadm { display: grid; gap: var(--ny-space-4); font-size: var(--ny-text-sm); color: var(--ny-text); }
 .nyadm-card { display: grid; }
 .nyadm-card > header, .nyadm-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--ny-space-4); padding: var(--ny-space-4) var(--ny-settings-pad, var(--ny-space-5)); border-bottom: 1px solid var(--ny-border); }
@@ -9,7 +9,7 @@
 .nyadm-error { margin: var(--ny-space-3) var(--ny-settings-pad, var(--ny-space-5)); padding: var(--ny-space-2) var(--ny-space-3); border-radius: var(--ny-radius-md); background: var(--ny-error-surface); color: var(--ny-state-error); }
 .nyadm-list { display: grid; }
 
-/* Boutons : la page Réglages habille tous les boutons (0,6,0) ; la classe répétée passe devant sans !important. */
+/* Buttons: the Settings page styles every button (0,6,0); the repeated class wins without !important. */
 .settings-page .nyadm.nyadm.nyadm.nyadm.nyadm .nyadm-primary { flex: none; background: var(--ny-accent); border-color: var(--ny-accent); color: var(--ny-accent-contrast); }
 .settings-page .nyadm.nyadm.nyadm.nyadm.nyadm .nyadm-primary:not(:disabled):hover { background: color-mix(in srgb, var(--ny-accent) 88%, var(--ny-text)); }
 .settings-page .nyadm.nyadm.nyadm.nyadm.nyadm .nyadm-primary:disabled { opacity: .55; }
@@ -28,7 +28,7 @@
 .nyadm-chip.no-password { color: var(--ny-state-waiting); background: var(--ny-warning-surface); border-color: transparent; }
 .nyadm-you { margin-left: var(--ny-space-2); font-size: var(--ny-text-2xs); font-weight: var(--ny-weight-regular); color: var(--ny-text-faint); }
 
-/* Utilisateur : une ligne repliable, les réglages du compte dedans */
+/* User: one collapsible row, with the account settings inside */
 .nyadm-user { border-bottom: 1px solid var(--ny-border-subtle); }
 .nyadm-user:last-child { border-bottom: 0; }
 .nyadm-user > summary { list-style: none; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto 16px; align-items: center; gap: var(--ny-space-3); min-height: 64px; padding: var(--ny-space-3) var(--ny-settings-pad, var(--ny-space-5)); cursor: pointer; transition: background var(--ny-duration) var(--ny-ease); }
@@ -52,7 +52,7 @@
 .nyadm-user-body .nyadm-error { margin: var(--ny-space-3) var(--ny-space-4); }
 .nyadm-size { font-weight: var(--ny-weight-medium); font-variant-numeric: tabular-nums; }
 
-/* Création et lien d'invitation */
+/* Creation and invite link */
 .nyadm-form, .nyadm-reveal { display: grid; gap: var(--ny-space-3); margin: var(--ny-space-4) var(--ny-settings-pad, var(--ny-space-5)) 0; padding: var(--ny-space-4); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface-raised); }
 .nyadm-reveal { border-color: color-mix(in srgb, var(--ny-accent) 45%, var(--ny-border)); margin-bottom: var(--ny-space-2); }
 .nyadm-reveal p { margin: 0; line-height: 1.5; color: var(--ny-text-muted); }
@@ -109,7 +109,7 @@
 .nyadm-audit time { flex: none; color: var(--ny-text-faint); font-size: var(--ny-text-xs); font-variant-numeric: tabular-nums; }
 .settings-page .nyadm.nyadm.nyadm.nyadm.nyadm .nyadm-more { justify-self: start; margin: 0 var(--ny-settings-pad, var(--ny-space-5)) var(--ny-space-4); }
 
-/* Inscriptions à valider, e-mail, limites, sessions, réglages de connexion */
+/* Sign-ups to approve, e-mail, limits, sessions, sign-in settings */
 .nyadm-waiting { display: inline-flex; align-items: center; height: 20px; margin-left: var(--ny-space-2); padding: 0 var(--ny-space-2); border-radius: var(--ny-radius-pill); background: var(--ny-warning-surface); color: var(--ny-state-waiting); font-size: var(--ny-text-2xs); font-weight: var(--ny-weight-medium); vertical-align: 1px; }
 .nyadm-user.pending > summary { background: color-mix(in srgb, var(--ny-warning-surface) 55%, transparent); }
 .nyadm-user-body > article.nyadm-approve { background: var(--ny-warning-surface); border-radius: var(--ny-radius-lg) var(--ny-radius-lg) 0 0; }
@@ -177,7 +177,7 @@
   .nyadm-apikey { flex: 1 1 100%; justify-content: flex-start; margin-left: 0; }
 }
 
-/* Plugins : mêmes lignes que les utilisateurs, icône en masque, permissions et niveau de risque */
+/* Plugins: same rows as users, masked icon, permissions and risk level */
 .nyplug-icon i { width: 18px; height: 18px; background: currentColor; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
 .nyplug-icon i.empty { -webkit-mask: none; mask: none; border-radius: 4px; opacity: .4; }
 .nyplug-perms { list-style: none; margin: var(--ny-space-2) 0 0; padding: 0; display: grid; gap: var(--ny-space-1); }
@@ -209,7 +209,7 @@
 .nyadm-unisolated code { padding: 1px var(--ny-space-1); border-radius: var(--ny-radius-sm); background: var(--ny-surface-active); font-size: var(--ny-text-xs); overflow-wrap: anywhere; }
 .nyadm-unsafe strong { color: var(--ny-state-error); }
 
-/* Initiale lisible quelle que soit la couleur du profil (une teinte claire sur fond clair tombait à 1,5:1). */
+/* Initial stays readable whatever the profile color (a light tint on a light background dropped to 1.5:1). */
 .nyadm-avatar { color: color-mix(in srgb, var(--nyadm-avatar) 55%, var(--ny-text)); }
 
 .nyadm-head > .nyadm-chip { flex: none; align-self: flex-start; width: fit-content; }

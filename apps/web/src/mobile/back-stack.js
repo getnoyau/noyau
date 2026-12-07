@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Retour du téléphone (bouton Android, geste retour du navigateur) : ferme d'abord la couche ouverte la plus récente
-// (feuille, liste des fils, fil). Web : une seule entrée d'historique sentinelle, remise tant qu'il reste des couches,
-// pour ne jamais enchaîner history.back() et pushState (ordre non garanti par les navigateurs).
+// Phone back (Android button, browser back gesture): closes the most recently opened layer first
+// (sheet, thread list, thread). Web: a single sentinel history entry, re-pushed while layers remain,
+// so history.back() and pushState are never chained (browsers do not guarantee their order).
 export function createBackStack({ history: hist = globalThis.history, native = false } = {}) {
   const stack = [];
   let armed = false;
@@ -16,12 +16,12 @@ export function createBackStack({ history: hist = globalThis.history, native = f
       return () => { const index = stack.indexOf(entry); if (index >= 0) stack.splice(index, 1); };
     },
     setFallback(handler) { fallback = handler; },
-    // Retour demandé par l'interface (Échap) : sur le web on consomme l'entrée sentinelle, pour ne pas allonger l'historique.
+    // Back requested by the UI (Escape): on the web, consume the sentinel entry so history does not grow.
     request() {
       if (!native && armed && hist && stack.length) { hist.back(); return true; }
       return this.back();
     },
-    // popstate (web) ou backButton (natif). Renvoie true si une couche ou le repli a traité le retour.
+    // popstate (web) or backButton (native). Returns true if a layer or the fallback handled the back.
     back() {
       armed = false;
       const entry = stack.pop();
@@ -37,7 +37,7 @@ export function backStack() {
   return shared;
 }
 
-// Un seul écouteur popstate pour toute l'application, quel que soit le nombre d'écrans qui en ont besoin.
+// A single popstate listener for the whole app, however many screens need it.
 let listeners = 0;
 const onPopState = () => backStack().back();
 export function listenBack() {

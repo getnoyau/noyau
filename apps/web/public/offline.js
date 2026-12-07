@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Page hors ligne autonome : langue et thème du compte, état explicite, relance automatique avec compte à rebours.
+// Standalone offline page: account language and theme, explicit state, automatic retry with countdown.
 (function () {
   var root = document.documentElement;
   var store = function (key) { try { return localStorage.getItem(key); } catch (error) { return null; } };
   var known = ["fr", "en", "es", "de"];
-  // Même règle que apps/web/src/i18n.js : choix enregistré, sinon première langue connue du navigateur, sinon l'anglais.
+  // Same rule as apps/web/src/i18n.js: saved choice, otherwise the browser's first known language, otherwise English.
   var lang = store("noyau:lang");
   if (known.indexOf(lang) < 0) lang = (navigator.languages || [navigator.language]).map(function (tag) { return String(tag || "").toLowerCase().split("-")[0]; }).filter(function (id) { return known.indexOf(id) >= 0; })[0] || "en";
   var theme = store("noyau:theme");
@@ -41,7 +41,7 @@
   function attempt() {
     if (busy || !online()) return paint();
     busy = true; retry.disabled = true; paint();
-    // N'importe quelle réponse prouve que le serveur répond : on recharge l'adresse demandée.
+    // Any response proves the server answers: reload the requested address.
     fetch("/version.json", { cache: "no-store" }).then(function () { location.reload(); }, function () { busy = false; retry.disabled = false; schedule(); });
   }
   retry.addEventListener("click", function () { delay = 2000; attempt(); });

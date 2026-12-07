@@ -15,7 +15,7 @@ export const PERMISSION_META = {
 
 const label = (mode) => tr(PERMISSION_META[mode]?.label || PERMISSION_META.supervised.label);
 
-// Choix du mode dans les formulaires (création, modification d'agent, défaut du projet).
+// Mode picker in forms (agent creation, agent edit, project default).
 export function PermissionModeField({ value, onChange, assistant = null, yoloAvailable = true, name = "permission-mode", legend = "Permissions" }) {
   const supported = assistant ? supportedPermissionModes(assistant, { yolo: yoloAvailable }) : PERMISSION_MODES;
   return <fieldset className="permission-mode-field">
@@ -31,7 +31,7 @@ export function PermissionModeField({ value, onChange, assistant = null, yoloAva
   </fieldset>;
 }
 
-// Puce du compositeur : mode courant, menu de bascule (Ctrl+Maj+A), relance de l'agent sur sa conversation.
+// Composer chip: current mode, toggle menu (Ctrl+Shift+A), restarts the agent on its conversation.
 export function PermissionChip({ session, api, onChanged }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -63,7 +63,7 @@ export function PermissionChip({ session, api, onChanged }) {
     document.addEventListener("keydown", escape, true);
     return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", escape, true); };
   }, [open]);
-  // Hors du compositeur (qui rogne ses débordements) : ancré au-dessus de la puce, sans sortir de l'écran.
+  // Outside the composer (which clips its overflow): anchored above the chip, without leaving the screen.
   useLayoutEffect(() => {
     if (!open) { setPlace(null); return; }
     const box = root.current?.getBoundingClientRect();

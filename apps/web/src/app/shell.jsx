@@ -23,7 +23,7 @@ import { AgentIcon, ProjectIcon } from "./project-icons.jsx";
 import { AgentArchives } from "./dashboard-cards.jsx";
 import { AGENT_SORT_TOOLTIPS, renderTeamGroups } from "./agent-list.jsx";
 
-// Pastille « nouvelle version » : lue pour un admin seulement, jamais pour un membre.
+// "New version" badge: read for an admin only, never for a member.
 export function UpdateAvailabilityWatch({ admin, profileId }) {
   useEffect(() => {
     if (!admin) { setUpdateAvailability(null); return undefined; }
@@ -81,7 +81,7 @@ export function Header({ title, subtitle, onMenu, actionLabel = tr("common.newAg
   return <>{phoneBar && <PhoneViewBar title={title} onBack={onBack} backLabel={backLabel} />}<PageHeader title={title} subtitle={subtitle} note={isNative && network ? `${tr(networkLabel(network))} ${tr("app.vpnCantVerified")}` : null} onMenu={onMenu} actionLabel={actionLabel} onAction={onAction} actionSlot={onCreate ? <NewMenuButton onSelect={onCreate} /> : null} onBack={onBack} backLabel={backLabel} inboxSlot={<><SyncStatus /><NotificationBell api={api} /><InboxButton api={api} /></>} /></>;
 }
 
-// Plein ecran natif: dispo sur le PC (Firefox, Chrome), absent sur iOS ou l'API n'existe pas.
+// Native fullscreen: available on the PC (Firefox, Chrome), missing on iOS where the API does not exist.
 function FullscreenToggle({ className = "" }) {
   const [full, setFull] = useState(() => Boolean(document.fullscreenElement));
   useEffect(() => {

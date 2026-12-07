@@ -7,13 +7,13 @@ export async function writeClipboard(text) {
     try {
       await Clipboard.write({ string: text });
       return true;
-    } catch { /* on retombe sur la methode web */ }
+    } catch { /* fall back to the web method */ }
   }
   if (window.isSecureContext && navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(text);
       return true;
-    } catch { /* on retombe sur la methode historique */ }
+    } catch { /* fall back to the legacy method */ }
   }
   const area = document.createElement("textarea");
   area.value = text;

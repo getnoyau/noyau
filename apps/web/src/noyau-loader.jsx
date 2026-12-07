@@ -4,8 +4,8 @@ import { createSouffle, souffleMarkSvg, SOUFFLE_DONE_MS } from "./noyau-souffle.
 import { tr } from "./i18n.js";
 import "./noyau-loader.css";
 
-// Instant où la boucle du pré-démarrage CSS (index.html) a commencé : le démarrage reprend la même phase, sans raccord visible.
-// Lu avant que React ne remplace le contenu de #root.
+// Moment the CSS preboot loop (index.html) started: startup resumes the same phase, with no visible seam.
+// Read before React replaces the content of #root.
 let bootStart = (() => {
   try { return document.querySelector('.preboot svg [data-part="core"]')?.getAnimations?.()[0]?.startTime ?? null; } catch { return null; }
 })();
@@ -14,14 +14,14 @@ function bootPhase() {
   return bootStart;
 }
 
-// Logo Noyau animé (B2 « Orbite ») : state="loading" en boucle, state="done" pose les orbites puis s'arrête sur le logo statique.
-// boot : suit la phase du démarrage (pré-démarrage, écran de démarrage, rideau) ; monté en "done", il joue alors la fin depuis cette phase.
+// Animated Noyau logo (B2 "Orbit"): state="loading" loops, state="done" settles the orbits then stops on the static logo.
+// boot: follows the startup phase (preboot, splash screen, curtain); mounted as "done", it plays the finish from that phase.
 export function NoyauLoader({ state = "loading", size = 40, className = "", onDone, boot = false }) {
   const host = useRef(null);
   const motion = useRef(null);
   const doneRef = useRef(onDone);
   doneRef.current = onDone;
-  // Sous 32 px, ni traînée ni halo : le dessin resterait pâteux.
+  // Under 32 px, no trail or glow: the drawing would look muddy.
   const markup = useMemo(() => ({ __html: souffleMarkSvg({ detail: size >= 32 }) }), [size >= 32]);
 
   useLayoutEffect(() => {
@@ -29,7 +29,7 @@ export function NoyauLoader({ state = "loading", size = 40, className = "", onDo
     motion.current = m;
     if (state === "done" && !boot) m.destroy();
     return () => m.destroy();
-    // La boucle ne se recrée qu'au montage : un nouveau state la pilote ci-dessous.
+    // The loop is only created on mount: a new state drives it below.
   }, [markup]);
 
   useEffect(() => {
@@ -44,8 +44,8 @@ export function NoyauLoader({ state = "loading", size = 40, className = "", onDo
   return <span ref={host} className={`ny-loader ${className}`.trim()} style={{ "--ny-loader-size": `${size}px` }} aria-hidden="true" dangerouslySetInnerHTML={markup}/>;
 }
 
-// Garde un chargement à l'écran le temps de la fin du logo.
-// Un chargement éclair (< 250 ms) disparaît sans fin : elle retarderait le contenu pour rien.
+// Keeps a loader on screen long enough for the logo finish.
+// A flash load (< 250 ms) vanishes without the finish: it would delay content for nothing.
 export function useLoaderExit(loading) {
   const [shown, setShown] = useState(loading);
   const since = useRef(loading ? Date.now() : 0);
@@ -58,8 +58,8 @@ export function useLoaderExit(loading) {
   return loading || shown;
 }
 
-// Bloc de chargement : logo animé centré, libellé discret dessous.
-// overlay = par-dessus le contenu qui arrive, puis fondu ; deferred = invisible les 200 premières ms.
+// Loading block: centered animated logo, discreet label below.
+// overlay = on top of the incoming content, then fades; deferred = invisible for the first 200 ms.
 export function NoyauLoading({ label, loading = true, size = 40, overlay = false, deferred = false, className = "" }) {
   const visible = useLoaderExit(loading);
   if (!visible) return null;

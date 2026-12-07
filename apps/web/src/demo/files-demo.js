@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Fichiers fictifs des projets de démonstration : liste et contenu, pour voir l'aperçu de fichier.
+// Fake files of the demo projects: list and content, to see the file preview.
 const DAY = 86400000;
 const FILES = {
   "notes-de-lancement.md": { type: "text/markdown", age: 0.2, text: "# Lancement d'Atlas 2.0\n\n## À faire avant la sortie\n\n- Paiement en un geste sur iPhone et Android\n- Mode sombre vérifié sur les écrans de réservation\n- Textes de l'App Store relus\n\n## Chiffres de la bêta\n\n| Semaine | Réservations | Taux de conversion |\n|---|---|---|\n| 1 | 412 | 3,1 % |\n| 2 | 538 | 3,6 % |\n\n> Le parcours de paiement passe de 4 écrans à 1.\n" },
@@ -19,7 +19,7 @@ const HEAVY = {
 };
 for (const [name, file] of Object.entries(HEAVY)) FILES[name] = { ...file, text: "" };
 const FOLDERS = { "maquette-paiement.svg": "Maquettes", "logo-atlas.svg": "Maquettes" };
-// Fichiers ajoutés pendant la visite de démo : gardés en mémoire, servis comme les autres.
+// Files added during the demo tour: kept in memory, served like the others.
 const UPLOADS = new Map();
 
 export function demoProjectFiles(now = Date.now()) {
@@ -28,7 +28,7 @@ export function demoProjectFiles(now = Date.now()) {
   return [...base.filter((file) => !UPLOADS.has(file.name)), ...added];
 }
 
-// Réponse brute d'un fichier, ou null si ce n'est pas une adresse de fichier de démonstration.
+// Raw response for a file, or null if this is not a demo file address.
 export function demoFileResponse(method, pathname) {
   const match = method === "GET" && pathname.match(/^\/api\/projects\/[^/]+\/files\/([^/]+)$/);
   const name = match && decodeURIComponent(match[1]);
@@ -37,7 +37,7 @@ export function demoFileResponse(method, pathname) {
   return file ? new Response(file.text, { status: 200, headers: { "Content-Type": file.type } }) : null;
 }
 
-// Fichiers modifiables de la démo : dossiers, corbeille restaurable, rangement.
+// Editable demo files: folders, restorable trash, tidying.
 export function createFilesDemo({ now = Date.now() } = {}) {
   const assign = { ...FOLDERS };
   const folders = ["Maquettes"];

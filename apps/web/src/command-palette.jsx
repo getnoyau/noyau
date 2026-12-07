@@ -46,7 +46,7 @@ function saveRecentSearch(q) {
   try { localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(next)); } catch {}
   return next;
 }
-// Réglage par agent: tout signaler (défaut), seulement ce qui le bloque, ou jamais.
+// Per-agent setting: report everything (default), only what blocks it, or never.
 export const INBOX_RULES = [["all", "Report everything"], ["blocking", "Blockers only"], ["off", "Never report"]];
 export function readInboxRules() { try { return JSON.parse(localStorage.getItem(RULES_KEY) || "{}"); } catch { return {}; } }
 export function setInboxRule(sessionId, rule) {
@@ -56,7 +56,7 @@ export function setInboxRule(sessionId, rule) {
   window.dispatchEvent(new Event("noyau:inbox-seen"));
 }
 
-// Les réponses déjà ouvertes sortent de la boîte; toute notification supprimée reste masquée.
+// Replies already opened leave the inbox; any deleted notification stays hidden.
 export function unseenInbox(items, seen = readSeen(), rules = readInboxRules(), dismissed = readDismissed()) {
   return items.filter((item) => {
     const key = itemKey(item);
@@ -125,7 +125,7 @@ export function InboxButton({ api }) {
   );
 }
 
-// Ctrl+K: aller à un agent, un projet ou une vue, traiter ce qui attend, chercher dans les conversations ou piloter Noyau par IA.
+// Ctrl+K: go to an agent, a project or a view, handle what is waiting, search conversations or drive Noyau with AI.
 export function CommandPalette({ api, activeSessionId = null, sessions = [], projects = [], renderProjectIcon, onOpenAgent, onOpenProject, onView, onCreate, isAdmin = false }) {
   const [newMode, setNewMode] = useState(false);
   const [open, setOpen] = useState(false);
@@ -150,7 +150,7 @@ export function CommandPalette({ api, activeSessionId = null, sessions = [], pro
 
   useEffect(() => {
     const onKey = (event) => {
-      // Dans un terminal, Ctrl+K reste « effacer la fin de ligne » du shell.
+      // In a terminal, Ctrl+K stays the shell's "kill to end of line".
       if (event.ctrlKey && !event.metaKey && event.target?.closest?.(".xterm")) return;
       const key = event.key?.toLowerCase();
       if ((event.ctrlKey || event.metaKey) && !event.altKey && key === "k") {
@@ -264,7 +264,7 @@ export function CommandPalette({ api, activeSessionId = null, sessions = [], pro
       [tr("common.durableWorkflows"), "code", () => window.dispatchEvent(new CustomEvent("noyau:open-workflows"))],
       ...(document.fullscreenEnabled ? [[document.fullscreenElement ? tr("common.exitFullscreen") : tr("common.fullScreen"), "external", toggleFullscreen]] : []),
     ];
-    // Mode aide : proposé à la recherche (« aide », « visite », « installation »), pas dans la liste par défaut.
+    // Help mode: offered when searching ("aide", "visite", "installation"), not in the default list.
     const guideActions = [
       [tr("common.guidedTour"), "play", () => window.dispatchEvent(new CustomEvent("noyau:tour", { detail: { id: "welcome" } }))],
       [tr("common.helpCentre"), "help", () => window.dispatchEvent(new Event("noyau:help"))],
@@ -373,7 +373,7 @@ export function CommandPalette({ api, activeSessionId = null, sessions = [], pro
 }
 
 const TOUCH = typeof window !== "undefined" && Boolean(window.matchMedia?.("(hover: none)").matches);
-// Heure si c'est aujourd'hui, sinon le jour : la ligne garde sa place pour le nom de l'agent.
+// Time if today, otherwise the day: the row keeps its room for the agent name.
 function shortWhen(at) {
   const date = new Date(at);
   return date.toDateString() === new Date().toDateString()
@@ -381,7 +381,7 @@ function shortWhen(at) {
     : date.toLocaleDateString(LOCALE, { day: "numeric", month: "short" });
 }
 
-// Choix discret, sans ouvrir l'agent: cliquer n'active pas la ligne.
+// Discreet choice, without opening the agent: clicking does not activate the row.
 function InboxRule({ sessionId }) {
   const [rule, setRule] = useState(() => readInboxRules()[sessionId] || "all");
   return (
@@ -396,7 +396,7 @@ export function useProjectInbox(api, projectId, currentId) {
   return useInbox(api, { interval: 15000, enabled: Boolean(projectId) }).filter((item) => item.projectId === projectId && item.sessionId !== currentId);
 }
 
-// Liste « À traiter » : sous le bouton du bureau, sous-page du menu « ••• » au téléphone.
+// "To handle" list: under the desktop button, sub-page of the "•••" menu on phone.
 export function ProjectInboxList({ items, projectName, projectLogoUrl = null, onOpenAgent, onDone, role = "menu" }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {

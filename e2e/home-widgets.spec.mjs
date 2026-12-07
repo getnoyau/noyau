@@ -2,7 +2,7 @@
 import { test, expect } from "@playwright/test";
 import { seedStorage } from "./helpers/storage.mjs";
 
-// Home: weather, PC sensors and resources are set per profile (Réglages > Accueil); an administrator can hide some for everyone.
+// Home: weather, PC sensors and resources are set per profile (Settings > Home); an administrator can hide some for everyone.
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
 test.beforeEach(async ({ page }) => {
   await seedStorage(page, { demo: true });
@@ -10,7 +10,7 @@ test.beforeEach(async ({ page }) => {
 
 const home = (page) => page.getByRole("navigation").getByRole("button", { name: "Accueil", exact: true }).first();
 
-test("desktop: each widget can be turned off from Réglages, the administrator can hide it for everyone", async ({ page }) => {
+test("desktop: each widget can be turned off from Settings, the administrator can hide it for everyone", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?demo=1");
   const hero = page.locator(".dashboard-desktop-details .hero-title");
@@ -44,7 +44,7 @@ test("desktop: each widget can be turned off from Réglages, the administrator c
 });
 
 for (const width of [375, 390]) {
-  test(`phone ${width} px: Système section reduced to controls when sensors and weather are off`, async ({ browser }) => {
+  test(`phone ${width} px: System section reduced to controls when sensors and weather are off`, async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true, locale: "fr-FR", serviceWorkers: "block" });
     const page = await context.newPage();
     await seedStorage(page, { demo: true });

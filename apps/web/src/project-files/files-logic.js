@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Fichiers partagés d'un projet : familles de fichiers, filtres, recherche, tri et préférences d'affichage.
+// A project's shared files: file families, filters, search, sort and display preferences.
 export const KINDS = ["all", "image", "video", "document", "archive", "code", "other"];
 export const SORT_KEYS = ["name", "size", "date", "type"];
 export const MAX_UPLOAD_BYTES = 500 * 1024 * 1024;
@@ -30,7 +30,7 @@ export function countKinds(files) {
   return counts;
 }
 
-// Insensible à la casse et aux accents : « resume » trouve « Résumé.pdf ».
+// Case- and accent-insensitive: "resume" finds "Résumé.pdf".
 const fold = (text) => String(text || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 export function filterFiles(files, { kind = "all", query = "" } = {}) {
@@ -52,7 +52,7 @@ export function sortFiles(files, { key = "date", dir } = {}) {
   return [...files].sort((a, b) => direction * compare(a, b));
 }
 
-// Les dossiers suivent l'ordre alphabétique, inversé seulement pour un tri par nom décroissant.
+// Folders follow alphabetical order, reversed only for a descending name sort.
 export function sortFolders(folders, { key, dir } = {}) {
   const sorted = [...folders].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }));
   return key === "name" && dir === "desc" ? sorted.reverse() : sorted;
@@ -71,17 +71,17 @@ export function readPrefs(storage) {
 
 export function writePrefs(storage, patch) {
   const next = { ...readPrefs(storage), ...patch };
-  try { storage?.setItem(PREFS_KEY, JSON.stringify(next)); } catch { /* stockage indisponible : réglage gardé le temps de la session */ }
+  try { storage?.setItem(PREFS_KEY, JSON.stringify(next)); } catch { /* storage unavailable: setting kept for the session */ }
   return next;
 }
 
-// Sépare ce qui peut partir de ce qui dépasse la taille maximale.
+// Splits what can be sent from what exceeds the maximum size.
 export function splitUploads(list, max = MAX_UPLOAD_BYTES) {
   const files = [...(list || [])].filter(Boolean);
   return { accepted: files.filter((file) => file.size <= max), tooBig: files.filter((file) => file.size > max) };
 }
 
-// Fichiers d'un collage : fichiers copiés, ou image d'une capture d'écran.
+// Files from a paste: copied files, or a screenshot image.
 export function clipboardFiles(data) {
   if (!data) return [];
   const direct = [...(data.files || [])];
@@ -89,7 +89,7 @@ export function clipboardFiles(data) {
   return [...(data.items || [])].filter((item) => item.kind === "file").map((item) => item.getAsFile()).filter(Boolean);
 }
 
-// Une capture collée s'appelle « image.png » : on lui donne un nom daté pour ne pas écraser la précédente.
+// A pasted screenshot is named "image.png": give it a dated name so it does not overwrite the previous one.
 export function pastedName(file, now = new Date()) {
   if (!/^image\.(png|jpe?g|gif|webp)$/i.test(file.name || "") && file.name) return file.name;
   const ext = (file.type?.split("/")[1] || "png").replace("jpeg", "jpg");
@@ -97,7 +97,7 @@ export function pastedName(file, now = new Date()) {
   return `capture-${stamp}.${ext}`;
 }
 
-// Fichiers listés : ceux du dossier ouvert, ou tous les dossiers quand on cherche ou filtre.
+// Listed files: those of the open folder, or all folders when searching or filtering.
 export function visibleEntries({ files, folders, openFolder, kind, query, sort }) {
   const searching = kind !== "all" || Boolean(String(query || "").trim());
   const pool = searching ? files : files.filter((file) => (file.folder || null) === (openFolder || null));

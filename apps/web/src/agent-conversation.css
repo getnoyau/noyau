@@ -2,7 +2,7 @@
 /* Conversation inherits the active profile palette, whatever its theme. */
 .agent-workspace { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
 .agent-workspace > .terminal-frame { height: 100%; }
-/* Colonne bornée : sans elle la grille s'élargit au xterm (80 colonnes = 640 px) et le fit ne rétrécit jamais. */
+/* Bounded column: without it the grid widens to the xterm (80 columns = 640 px) and fit never shrinks. */
 .terminal-page { grid-template-columns: minmax(0, 1fr); }
 .terminal-page > *, .terminal-page .agent-workspace { min-width: 0; max-width: 100%; }
 .terminal-bottom-button { position: absolute; right: 14px; bottom: 14px; z-index: 4; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px 0 10px; border: 1px solid var(--ny-border-subtle, rgba(255,255,255,.14)); border-radius: 999px; background: var(--ny-surface); color: var(--ny-text); font: 550 13px/1 var(--ny-font-sans, system-ui); box-shadow: 0 6px 18px rgba(0,0,0,.35); cursor: pointer; }
@@ -41,7 +41,7 @@
 @keyframes chat-pulse { to { opacity: .3; } }
 .agent-chat-bottom { flex: none; padding: 10px max(16px, calc((100% - 1100px) / 2)) max(12px, env(safe-area-inset-bottom)); background: var(--c-0e1210); }
 .agent-chat-compose { border: 1px solid var(--line); border-radius: 20px; background: var(--c-161d19); padding: 8px; transition: border-color var(--ny-duration, 140ms) var(--ny-ease, ease), box-shadow var(--ny-duration, 140ms) var(--ny-ease, ease); }
-/* Le texte n'a pas de contour propre : c'est le cadre du compositeur qui montre le focus clavier. */
+/* The text has no outline of its own: the composer frame shows keyboard focus. */
 .agent-chat-compose:has(textarea:focus-visible), .agent-chat-compose:has(textarea:focus) { border-color: color-mix(in srgb, var(--ny-accent) 70%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ny-accent) 22%, transparent); }
 .agent-chat-compose textarea { display: block; width: 100%; min-height: 52px; max-height: 160px; padding: 8px 10px; border: 0; resize: none; outline: none; background: transparent; color: inherit; font: inherit; font-size: 16px; }
 .agent-chat-actions { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
@@ -52,7 +52,7 @@
 .agent-chat-actions .agent-chat-send { background: var(--ny-accent); color: var(--ny-accent-contrast); font-weight: 700; }
 .agent-chat-bottom > small { display: block; margin: 6px 8px 0; color: var(--muted); font-size: 10px; }
 .agent-chat-attachments { display: flex; gap: var(--ny-space-2, 8px); flex-wrap: wrap; padding: 4px 0 8px; }
-/* Puce de fichier (composeur et message envoyé) : vignette ou icône, nom tronqué ; toucher ouvre l'aperçu. */
+/* File chip (composer and sent message): thumbnail or icon, truncated name; tapping opens the preview. */
 .ny-attachment { box-sizing: border-box; display: inline-flex; align-items: stretch; width: auto; max-width: min(100%, 320px); min-width: 0; height: 40px; border: 1px solid var(--ny-border-subtle, transparent); border-radius: var(--ny-radius-md, 8px); background: var(--ny-surface, var(--c-1e3025)); color: var(--ny-text, inherit); font-family: var(--ny-font-sans, inherit); font-size: var(--ny-text-xs, 12px); line-height: 1.3; white-space: nowrap; overflow: hidden; }
 .ny-attachment .ny-attachment-open { box-sizing: border-box; flex: 1 1 auto; display: flex; align-items: center; gap: var(--ny-space-2, 8px); min-width: 0; min-height: 0; height: 100%; margin: 0; padding: 0 12px 0 4px; border: 0; border-radius: inherit; background: transparent; color: inherit; font: inherit; text-align: left; }
 .ny-attachment.removable .ny-attachment-open { padding-right: 0; }
@@ -125,7 +125,7 @@
 @media (max-width: 800px) { .agent-chat-toggle span { display: none; }.agent-chat-toggle::first-letter { font-size: inherit; } }
 .context-control-toggle.watch .agent-context-ring { background: radial-gradient(closest-side,var(--ny-surface-raised) 78%, transparent 81%),conic-gradient(var(--ny-state-waiting) var(--remaining), var(--ny-border) var(--remaining)); }
 .context-control-toggle.warn .agent-context-ring,.context-control-toggle.critical .agent-context-ring { background: radial-gradient(closest-side,var(--ny-surface-raised) 78%, transparent 81%),conic-gradient(var(--ny-state-error) var(--remaining), var(--ny-border) var(--remaining)); }
-/* Une seule rangée qui ne défile jamais : si tout ne tient pas, useFitRow la passe en « compact » (outils secondaires repliés). */
+/* A single row that never scrolls: if it does not fit, useFitRow switches it to "compact" (secondary tools folded). */
 .agent-chat-actions { flex-wrap: nowrap; overflow: clip; overflow-clip-margin: 4px; container-type: inline-size; }
 .agent-chat-actions .agent-chat-tool, .agent-chat-actions .agent-chat-attach { flex: 0 0 auto; white-space: nowrap; }
 .agent-chat-actions .agent-chat-send { position: static; flex: 0 0 38px; width: 38px; height: 38px; display: grid; place-items: center; padding: 0; border-radius: 12px; }
@@ -159,13 +159,13 @@
 /* Messages inter-agents en attente */
 .agent-chat-held-notice { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 8px; background: var(--ny-warning-surface); color: var(--ny-state-waiting); font-size: 11px; margin-bottom: 6px; }
 
-/* Défilement et message en cours d'envoi immédiat */
+/* Scrolling and instantly sending message */
 .agent-chat-anchor { height: 1px; flex-shrink: 0; pointer-events: none; }
 .agent-chat-message.pending { opacity: 0.85; transition: opacity .2s ease; }
 .agent-chat-message.pending .agent-chat-bubble { border-style: dashed; border-color: var(--green); }
 .agent-chat-pending-tag { color: var(--green); font-style: italic; }
 
-/* Fichiers partagés détectés dans les messages du chat */
+/* Shared files detected in chat messages */
 .agent-chat-shared-files {
   margin-top: 10px;
   padding: 10px 12px;
@@ -790,7 +790,7 @@
 .agent-chat-unstick-btn { flex: none; display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--ny-state-waiting) 40%, transparent); border-radius: 7px; background: transparent; color: var(--ny-state-waiting); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
 .agent-chat-unstick-btn:hover:not(:disabled) { background: var(--ny-warning-surface); }
 .agent-chat-unstick-btn:disabled { opacity: .5; cursor: default; }
-/* Reprise automatique faite : trace discrète, sans bouton, qui s'efface d'elle-même. */
+/* Automatic resume done: discreet trace, no button, fades out by itself. */
 .agent-chat-unstick-trace { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 0 2px; margin-bottom: 6px; color: var(--muted); font-size: 11px; }
 @media (max-width: 640px) { .agent-chat-unstick-btn { height: 36px; padding: 0 12px; } }
 @media (prefers-reduced-motion: reduce) { .agent-chat-pending-tag.sending > i { animation: none; } }
@@ -818,7 +818,7 @@
 }
 
 @media (max-width: 900px) {
-  /* Sur mobile quand c'est fermé : pas de bandeau sur toute la hauteur ! Juste le bouton flèche discret */
+  /* On mobile when closed: no full-height strip! Just the discreet arrow button */
   .agent-chat-timeline-sidebar.collapsed {
     position: absolute;
     top: 8px;
@@ -864,7 +864,7 @@
 .agent-chat-timeline-role { display: block; margin-bottom: 3px; color: var(--ny-text-muted); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
 .agent-chat-unanswered { margin: 6px 0 4px 22px; color: var(--orange); font-size: 11px; line-height: 1.4; }
 
-/* Le libellé reste sur une ligne, à droite ; c'est la phrase d'attente qui passe à la ligne. */
+/* The label stays on one line, on the right; the waiting sentence is what wraps. */
 .agent-wait-text { flex: 1 1 auto; min-width: 0; }
 .agent-chat-progress.waiting .agent-wait-dismiss { flex: none; width: auto; height: auto; min-height: 30px; margin-left: auto; padding: 0 12px; border: 1px solid currentColor; border-radius: 999px; white-space: nowrap; }
 .agent-wait-dismiss { padding: 3px 10px; border: 1px solid currentColor; border-radius: 999px; background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: pointer; opacity: .9; }
@@ -874,11 +874,11 @@
 .agent-chat-timeline-item.user .agent-chat-timeline-role { color: var(--blue); }
 
 .agent-project-files-button { display: inline-flex; align-items: center; gap: 6px; }
-/* En-tête du fil au bureau : src/threads/thread-header.css. */
+/* Thread header on desktop: src/threads/thread-header.css. */
 @media (max-width: 800px) { .agent-project-files-button span { display: none; } .agent-project-files-button { min-width: 34px; min-height: 34px; justify-content: center; padding: 0 !important; } }
 .agent-chat-avatar.inter-agent { background: color-mix(in srgb, var(--violet) 16%, transparent); color: var(--violet); }
 
-/* Échanges inter-agents: repère compact dans la discussion, détail dans le fil parallèle. */
+/* Inter-agent exchanges: compact marker in the conversation, details in the side thread. */
 .agent-chat-exchange-marker { align-self: stretch; display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--violet) 16%, transparent); border-left: 3px solid var(--violet); border-radius: 10px; background: color-mix(in srgb, var(--violet) 6%, transparent); color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .agent-chat-exchange-marker:hover, .agent-chat-exchange-marker.on { background: color-mix(in srgb, var(--violet) 16%, transparent); border-color: color-mix(in srgb, var(--violet) 40%, transparent); border-left-color: var(--violet); }
 .agent-chat-exchange-body { flex: 1; min-width: 0; display: grid; gap: 2px; }
@@ -969,7 +969,7 @@
 .agent-chat-context-loading { flex: none; align-self: center; display: inline-flex; align-items: center; gap: 9px; padding: 8px 14px; border: 1px solid color-mix(in srgb, var(--ny-state-working) 40%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--ny-state-working) 8%, transparent); color: var(--ny-state-working); font-size: 12.5px; }
 .agent-chat-context-loading .agent-chat-exchange-working { border-color: color-mix(in srgb, var(--ny-state-working) 27%, transparent); border-top-color: var(--ny-state-working); }
 
-/* Agent autonome: bandeau d'état au-dessus de la conversation. */
+/* Autonomous agent: status banner above the conversation. */
 .autonomy-banner { flex: none; display: grid; gap: 5px; padding: 8px max(16px, calc((100% - 1100px) / 2)); border-bottom: 1px solid var(--line); background: var(--c-0e1210); font-size: 12px; color: var(--muted); }
 .autonomy-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; min-width: 0; }
 .autonomy-state { display: inline-flex; align-items: center; gap: 7px; color: var(--text); font-weight: 600; }
@@ -1055,7 +1055,7 @@
 .agent-chat-question-actions button:not(.primary):hover:not(:disabled) { background: var(--ny-warning-surface); }
 .agent-chat-question-actions button.primary:hover { filter: brightness(1.1); }
 .agent-chat-question-actions button.primary { border-color: var(--ny-state-waiting); background: var(--ny-state-waiting); color: var(--ny-accent-contrast); font-weight: 700; }
-/* Thème clair : la règle globale .primary (texte blanc, survol vert) rendrait le bouton ambré illisible. */
+/* Light theme: the global .primary rule (white text, green hover) would make the amber button unreadable. */
 :root[data-theme="light"] .agent-chat-question-actions button.primary, :root[data-theme="light"] .agent-chat-question-actions button.primary:hover:not(:disabled) { background: var(--ny-state-waiting); color: var(--ny-accent-contrast); }
 .agent-chat-question-actions button.not-question { margin-left: auto; border-color: transparent; background: transparent; color: var(--muted); font-weight: 500; }
 .agent-chat-question-actions button.not-question:hover { color: inherit; background: var(--ny-surface-hover); }
@@ -1254,7 +1254,7 @@
 
 .agent-slash-menu strong em { font-style: normal; opacity: .55; font-weight: 400; }
 .agent-slash-menu .agent-tag-list { max-height: 320px; overflow-y: auto; }
-/* Mode pendant que l'agent travaille : segment à deux états explicites (Pilotage | File), jamais un bouton qui change de libellé. */
+/* Mode while the agent works: segment with two explicit states (Steer | Queue), never a button that changes its label. */
 .agent-chat-busy-mode { flex: none; display: inline-flex; align-items: center; }
 .agent-chat-busy-title, .agent-chat-busy-seg small { display: none; }
 .agent-chat-busy-seg { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md, 8px); }
@@ -1263,14 +1263,14 @@
 .agent-chat-actions .agent-chat-busy-seg button.on { background: var(--ny-surface-active, rgb(255 255 255 / .08)); color: var(--ny-text); box-shadow: 0 0 0 1px var(--ny-border); }
 .agent-chat-actions .agent-chat-busy-seg button.on svg { color: var(--ny-accent); }
 .agent-chat-busy-mode.queue .agent-chat-busy-seg button.on svg { color: var(--ny-state-working); }
-/* Actions d'un message en attente (Envoyer maintenant, Modifier, Retirer) : une seule rangée sobre sous la bulle. */
+/* Actions of a queued message (Send now, Edit, Remove): a single plain row under the bubble. */
 .agent-chat-queue-actions { display: inline-flex; gap: 4px; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
 .agent-chat-message-actions .agent-chat-queue-actions button { position: relative; display: inline-flex; align-items: center; gap: 5px; width: auto; min-width: 0; height: 28px; min-height: 28px; padding: 0 10px; border: 0; border-radius: var(--ny-radius-md, 8px); background: transparent; color: var(--ny-text-muted, var(--muted)); font: 500 var(--ny-text-xs, 12px)/1 var(--ny-font-sans, inherit); white-space: nowrap; opacity: 1; }
 .agent-chat-message-actions .agent-chat-queue-actions button:first-child { color: var(--ny-text, var(--text)); background: var(--ny-surface-hover, rgb(255 255 255 / .06)); }
 .agent-chat-message-actions .agent-chat-queue-actions button:hover:not(:disabled) { color: var(--ny-text, var(--text)); background: var(--ny-surface-active, rgb(255 255 255 / .1)); }
 .agent-chat-message-actions .agent-chat-queue-actions .agent-chat-queue-cancel:hover:not(:disabled) { color: var(--ny-state-error); background: color-mix(in srgb, var(--ny-state-error) 10%, transparent); }
 .agent-chat-message-actions .agent-chat-queue-actions button:disabled { opacity: .5; cursor: default; }
-/* Sur téléphone et tablette, les actions du fil doivent rester utilisables au doigt. */
+/* On phone and tablet, thread actions must stay usable by finger. */
 @media (max-width: 768px) {
   .agent-chat-message-actions button, .agent-chat-progress button { min-width: 40px; min-height: 40px; }
   .agent-chat-progress.waiting .agent-wait-dismiss { min-height: 36px; position: relative; }
@@ -1289,7 +1289,7 @@
 .agent-chat-chip button { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; border: 0; border-radius: 50%; background: transparent; color: var(--ny-text-muted, var(--muted)); cursor: pointer; font-size: 13px; line-height: 1; }
 .agent-chat-chip button:hover { background: color-mix(in srgb, var(--ny-text, var(--text)) 10%, transparent); color: var(--ny-text, var(--text)); }
 
-/* Outils secondaires du message : en ligne quand la rangée a la place, sinon repliés dans « Plus d'outils » (feuille). */
+/* Secondary message tools: inline when the row has room, otherwise folded into "More tools" (sheet). */
 .agent-chat-tools-panel { display: contents; }
 .agent-chat-tool-label, .agent-chat-tools-backdrop, .agent-chat-manage-footer { display: none !important; }
 .agent-chat-more-tools { display: inline-grid !important; }
@@ -1363,14 +1363,14 @@
   border-color: var(--ny-accent); background: var(--ny-accent);
 }
 .agent-chat-actions > *, .agent-chat-tools-panel > * { flex: none; }
-/* Le premier élément de la fin de rangée (suggestion, compteur ou Envoyer) pousse le groupe à droite. */
+/* The first item at the end of the row (suggestion, counter or Send) pushes the group to the right. */
 .agent-chat-actions .agent-chat-next-prompt, .agent-chat-actions .agent-chat-counter, .agent-chat-actions .agent-chat-send { margin-left: auto; }
 .agent-chat-actions .agent-chat-next-prompt ~ .agent-chat-counter, .agent-chat-actions .agent-chat-next-prompt ~ .agent-chat-send, .agent-chat-actions .agent-chat-counter ~ .agent-chat-send { margin-left: 0; }
 .agent-chat-actions.compact { gap: 4px; }
 .agent-chat-actions.compact .agent-chat-more-tools { display: inline-grid !important; }
 .agent-chat-actions .agent-chat-more-tools.active { background: var(--ny-accent-soft, rgba(190,242,100,.16)); color: var(--ny-accent); }
 .agent-chat-actions { flex-wrap: wrap; }
-/* En compact, le moteur, l'autorisation et la suggestion cèdent de la place (texte tronqué) ; Envoyer et les icônes jamais. */
+/* In compact mode the engine, permission and suggestion give up room (truncated text); Send and the icons never do. */
 .agent-chat-actions.compact .engine-chip, .agent-chat-actions.compact .permission-chip-wrap, .agent-chat-actions.compact .permission-chip { flex: 0 1 auto; min-width: 34px; overflow: hidden; }
 .agent-chat-actions.compact .engine-chip > span, .agent-chat-actions.compact .permission-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agent-chat-actions.compact .agent-chat-next-prompt { flex: 0 1 auto; min-width: 0; overflow: hidden; }
@@ -1378,7 +1378,7 @@
 .agent-chat-next-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 @container (max-width: 560px) { .agent-chat-actions.compact .agent-chat-next-label { display: none; } }
 @container (max-width: 400px) { .agent-chat-actions .agent-chat-next-prompt { display: none; } .agent-chat-actions .agent-chat-next-prompt ~ .agent-chat-send { margin-left: auto; } .agent-chat-actions.compact .permission-chip > span { display: none; } }
-/* Feuille d'outils ouverte (portée dans le body) : en bas sur téléphone, carte centrée au-dessus du compositeur sur grand écran. */
+/* Open tools sheet (portaled into body): at the bottom on phone, centered card above the composer on large screens. */
 .agent-chat-tools-layer .agent-chat-tools-backdrop { display: block !important; position: fixed; z-index: 139; inset: 0; padding: 0; border: 0; border-radius: 0; background: color-mix(in srgb, #000 55%, transparent); animation: ny-fade-in var(--ny-duration, 140ms) var(--ny-ease, ease); }
 .agent-chat-tools-layer .agent-chat-tools-panel.open {
   position: fixed; z-index: 140; left: 0; right: 0; bottom: 0; max-height: 80dvh; overflow-y: auto;
@@ -1410,7 +1410,7 @@
   .agent-chat-actions .agent-chat-more-tools { display: inline-grid !important; }
   .agent-chat-actions .engine-chip { max-width: 112px; }
   .agent-chat-actions .agent-chat-next-prompt { display: none; }
-  /* Suggestion masquée : Envoyer reprend la poussée à droite (champ vide, sinon il retombait à gauche). */
+  /* Suggestion hidden: Send takes over the push to the right (empty field, otherwise it fell back to the left). */
   .agent-chat-actions .agent-chat-next-prompt ~ .agent-chat-send { margin-left: auto; }
   .agent-chat-tools-panel:not(.open) { display: none; }
   .agent-chat-actions .engine-chip, .agent-chat-actions .permission-chip-wrap, .agent-chat-actions .permission-chip { flex: 0 1 auto; min-width: 34px; overflow: hidden; }
@@ -1427,20 +1427,20 @@
   .agent-chat-actions .permission-chip, .agent-chat-actions.compact .permission-chip { min-width: 40px; min-height: 40px; }
   .agent-chat-actions .agent-chat-send { flex-basis: 40px; width: 40px; height: 40px; }
 }
-/* Barre de touches du terminal : outils, actions sur l'écran puis touches, séparés. */
+/* Terminal key bar: tools, screen actions then keys, separated. */
 .key-row .key-sep { flex: none; width: 1px; align-self: stretch; margin: 6px 3px; background: var(--ny-border); }
-/* Formules KaTeX : couleur du texte, défilement horizontal des longues formules en bloc, erreurs discrètes. */
+/* KaTeX formulas: text color, horizontal scrolling for long block formulas, discreet errors. */
 .agent-chat-markdown .katex { font-size: 1.08em; color: inherit; }
 .agent-chat-markdown .katex-display { margin: .6em 0; padding: 2px 0 6px; overflow-x: auto; overflow-y: hidden; }
 .agent-chat-markdown .katex-error { color: var(--ny-state-error) !important; font: .9em var(--ny-font-mono, ui-monospace, monospace); }
-/* Réponse en cours : les nouveaux blocs arrivent en fondu, sans décaler la lecture. */
+/* Reply in progress: new blocks fade in without shifting the reading position. */
 .agent-chat-markdown > .ny-stream-in { animation: ny-stream-in 180ms ease-out both; }
 @keyframes ny-stream-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .agent-chat-markdown > .ny-stream-in { animation: none; } }
-/* Pièces jointes d'un message envoyé : pastilles avec nom lisible au lieu du chemin brut. */
+/* Attachments of a sent message: chips with a readable name instead of the raw path. */
 .agent-chat-sent-files { display: flex; flex-wrap: wrap; gap: var(--ny-space-2, 8px); margin-top: 10px; }
 .agent-chat-sent-files.alone { margin-top: 0; }
-/* Barre de contrôle de la file d'attente (pause / reprise) et aperçu Markdown en direct dans le composeur. */
+/* Queue control bar (pause / resume) and live Markdown preview in the composer. */
 .agent-chat-queue-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; padding: 6px 10px; border: 1px solid var(--ny-border, var(--line)); border-radius: 10px; background: var(--ny-surface-raised); color: var(--ny-text-muted); font-size: 12px; }
 .agent-chat-queue-bar.paused { border-color: color-mix(in srgb, var(--ny-state-waiting) 55%, var(--ny-border)); color: var(--ny-text); }
 .agent-chat-queue-bar > span { flex: 1; min-width: 0; }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Chemin de chaque page par langue : sélecteur de langue, hreflang et plan du site en dépendent.
+// Path of each page per language: the language picker, hreflang and sitemap depend on it.
 export const ROUTES = {
   home: { en: "/", fr: "/fr/", es: "/es/", de: "/de/" },
   features: { en: "/features/", fr: "/fr/fonctions/", es: "/es/funciones/", de: "/de/funktionen/" },
@@ -37,7 +37,7 @@ export const USECASES = {
 };
 for (const [key, slugs] of Object.entries(USECASES)) ROUTES[`usecase-${key}`] = Object.fromEntries(Object.entries(slugs).map(([lang, slug]) => [lang, `${ROUTES.usecases[lang]}${slug}/`]));
 
-// Pages fonctions, dans l'ordre de lecture ; le dossier de chacune sous la page Fonctions de sa langue.
+// Feature pages, in reading order; each one's folder under its language's Features page.
 export const FEATURES = {
   agents: { en: "agents", fr: "agents", es: "agentes", de: "agenten" },
   accounts: { en: "accounts-memory", fr: "comptes-memoire", es: "cuentas-memoria", de: "konten-gedaechtnis" },

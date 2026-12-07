@@ -69,7 +69,7 @@ test("desktop: overview, sections, search, modules by role", async ({ page }) =>
   await expect(admin).not.toContainText(RAW);
 });
 
-test("Réglages: « Mon compte » replaces the profiles, no more account switching or deletion", async ({ page }) => {
+test("Settings: My account replaces the profiles, no more account switching or deletion", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await prepare(page);
   await page.goto("/?demo=1&view=settings&section=compte");

@@ -3,7 +3,7 @@ import React, { useEffect } from "react";
 import { currentLanguage, tr } from "../i18n.js";
 import { stopNativeDemo, takeNativeDemoTour } from "../native-store.js";
 
-// App native en démo : rappel discret que les données sont fictives, et sortie vers l'écran de connexion.
+// Native app in demo: discreet reminder that the data is fake, and an exit to the sign-in screen.
 export function NativeDemoBar({ onExit = () => stopNativeDemo() }) {
   useEffect(() => {
     if (!takeNativeDemoTour()) return undefined;

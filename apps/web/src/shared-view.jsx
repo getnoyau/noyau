@@ -33,7 +33,7 @@ function ShareItemIcon({ item, projectsById }) {
 }
 const accessLabel = (access) => (access === "write" ? tr("common.edit3") : tr("common.read"));
 
-// Réponse incomplète (mode démo, ancien serveur) : listes vides plutôt qu'un écran planté.
+// Incomplete response (demo mode, old server): empty lists rather than a crashed screen.
 const normalizeShares = (value) => ({ ...value, withMe: Array.isArray(value?.withMe) ? value.withMe : [], byMe: Array.isArray(value?.byMe) ? value.byMe : [] });
 
 function PersonChip({ share, user, onRevoke }) {
@@ -50,7 +50,7 @@ function PersonChip({ share, user, onRevoke }) {
   );
 }
 
-// Quitter un partage reçu : deux temps, comme le retrait d'une personne.
+// Leaving a received share: two steps, like removing a person.
 function LeaveButton({ share, onLeave }) {
   const [confirm, setConfirm] = useState(false);
   return (
@@ -66,7 +66,7 @@ const pendingShare = () => {
   try { return new URLSearchParams(location.search).get("share") || sessionStorage.getItem("noyau:open-share"); } catch { return null; }
 };
 
-// Partages : ce que les autres m'ouvrent (à ouvrir d'un clic) et ce que j'ouvre aux autres (retirer une personne).
+// Shares: what others open to me (open in one click) and what I open to others (remove a person).
 export default function SharedView({ api, projects = [], onOpenProject, onOpenTodoFolder, onOpenNotes, renderFiles, onCountChange, profileId }) {
   const projectsById = useMemo(() => new Map((projects || []).map((project) => [project.id, project])), [projects]);
   const [data, setData] = useState(null);
@@ -80,7 +80,7 @@ export default function SharedView({ api, projects = [], onOpenProject, onOpenTo
   const subscriptions = useSubscriptionShares(api);
   const load = useCallback(() => api("/api/shares").then((value) => { setData(normalizeShares(value)); setError(""); }).catch((failure) => setError(failure.message)), [api]);
   useEffect(() => { load(); }, [load]);
-  // Lien d'une notification de partage : ouvre l'élément reçu, ou le montre s'il est déjà dans Partages.
+  // Link from a share notification: opens the received item, or shows it if it is already in Shares.
   useEffect(() => {
     const receive = (event) => { setFocus(event.detail?.key || null); load(); };
     window.addEventListener("noyau:open-share", receive);

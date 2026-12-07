@@ -2,7 +2,7 @@
 import { useSyncExternalStore } from "react";
 import { DEFAULT_SNOOZE_PRESETS } from "../../../../packages/shared/snooze-time.js";
 
-// Pont léger entre la barre latérale (dessinée par la coquille) et l'hôte des fils monté une fois dans l'app.
+// Light bridge between the sidebar (drawn by the shell) and the thread host mounted once in the app.
 export const THREAD_MENU_EVENT = "noyau:thread-menu";
 export const THREAD_ACTION_EVENT = "noyau:thread-action";
 
@@ -14,7 +14,7 @@ export function openThreadMenu(session, event) {
   window.dispatchEvent(new CustomEvent(THREAD_MENU_EVENT, { detail: { session, ...point } }));
 }
 
-// sessions : un fil ou plusieurs (plage glissée) ; action : { type, until?, mode?, rank? }.
+// sessions: one thread or several (dragged range); action: { type, until?, mode?, rank? }.
 export function runThreadAction(sessions, action) {
   window.dispatchEvent(new CustomEvent(THREAD_ACTION_EVENT, { detail: { sessions: [].concat(sessions).filter(Boolean), action } }));
 }
@@ -30,7 +30,7 @@ export function useThreadSettings() {
   return useSyncExternalStore((listener) => { listeners.add(listener); return () => listeners.delete(listener); }, getThreadSettings, getThreadSettings);
 }
 
-// Référence collable dans n'importe quel composeur : devient une puce d'agent (voir packages/shared/draft-chips.js).
+// Reference pastable into any composer: becomes an agent chip (see packages/shared/draft-chips.js).
 export function threadReference(session) {
   return `@${String(session.name || "agent").trim().replace(/\s+/g, "-")} (agent Noyau : ${session.agentId || session.id})`;
 }

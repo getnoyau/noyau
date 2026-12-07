@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Cibles tactiles d'au moins 40 px là où l'on tape au doigt (téléphone, tablette). Spécificité nulle (:where) : une règle locale qui fixe sa propre hauteur minimale garde la main. */
+/* Touch targets of at least 40 px where you tap with a finger (phone, tablet). Zero specificity (:where): a local rule that sets its own minimum height wins. */
 @media (max-width: 1023px) {
   :where(.ny-sidebar) :where(.main-nav button, .ny-thread, .ny-new-button, .ny-sort, .sidebar-group-summary, .ny-lane-head, .ny-sidebar-actions button, .ny-foot-row button) { min-height: 40px; }
   :where(.ny-sidebar) :where(.ny-thread-more, .ny-thread-actions button, .ny-foot-row button, .ny-sidebar-actions button) { min-width: 40px; min-height: 40px; }
@@ -10,11 +10,11 @@
   :where(.icon-button, .mobile-home-quota-info, .ny-thread-more, .ny-m-new) { min-width: 40px; }
   :where(.mobile-home-quota-actions button, .mobile-home-section-head button) { min-height: 40px; }
   .ny-m-new { min-height: 40px; }
-  /* Puces de filtre et tri de la liste : dessin de 32 px conservé, zone sensible portée à 40 px. */
+  /* Filter chips and list sort: 32 px drawing kept, hit area raised to 40 px. */
   .ny-m-segments button, .ny-m-filter-pill, .ny-m-sort .ny-menu-select-trigger { position: relative; }
   .ny-m-segments button::before, .ny-m-filter-pill::before, .ny-m-sort .ny-menu-select-trigger::before { content: ""; position: absolute; inset: -4px 0; }
   .ny-m-segments { padding-block: 4px; margin-block: -4px; }
-  /* Interrupteurs, pastilles, cases, poignées et corbeilles des tâches gardent leur dessin ; la zone sensible déborde jusqu'à 44 px. */
+  /* Task switches, chips, checkboxes, handles and trash buttons keep their drawing; the hit area overflows up to 44 px. */
   .ny-switch, button[role="switch"], .nyap-swatch, .annotator-swatch, .todo-tri-box, .todo-card-delete, .todo-board-drag-handle { position: relative; }
   .ny-switch::before, button[role="switch"]::before, .nyap-swatch::before, .annotator-swatch::before, .todo-tri-box::before, .todo-card-delete::before { content: ""; position: absolute; inset: 50% auto auto 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
 }

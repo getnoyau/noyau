@@ -4,8 +4,8 @@ import { AppIcon } from "./app-icon.jsx";
 import { tr } from "./i18n.js";
 import { sessionToken } from "./session-token.js";
 
-// Images et pièces jointes des notes (/api/notes/files/…) : chargées avec la session (jeton et profil),
-// car une balise <img> n'envoie pas l'en-tête d'authentification de l'application native.
+// Note images and attachments (/api/notes/files/...): loaded with the session (token and profile),
+// since an <img> tag does not send the native app's auth header.
 export const NOTE_FILE_PREFIX = "/api/notes/files/";
 export const isNoteFile = (url) => typeof url === "string" && url.startsWith(NOTE_FILE_PREFIX);
 
@@ -19,7 +19,7 @@ const session = () => {
 
 export const NOTE_FILE_MAX_BYTES = 20 * 1024 * 1024;
 
-// Nom lisible pour une capture collée (le presse-papiers la nomme « image.png »).
+// Readable name for a pasted screenshot (the clipboard names it "image.png").
 export function uploadName(file, now = new Date()) {
   const name = String(file?.name || "");
   if (name && !/^image\.(png|jpe?g|gif|webp)$/i.test(name)) return name;
@@ -28,7 +28,7 @@ export function uploadName(file, now = new Date()) {
   return `capture-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}.${ext}`;
 }
 
-// Envoi d'un fichier vers une note, avec progression (fetch n'en donne pas pour l'envoi).
+// Uploads a file to a note, with progress (fetch gives none for uploads).
 export function uploadNoteFile(file, noteId, { name = uploadName(file), onProgress } = {}) {
   return new Promise((resolve, reject) => {
     const { token, profile } = session();

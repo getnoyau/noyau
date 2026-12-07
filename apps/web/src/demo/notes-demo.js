@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Notes fictives du mode démo : mêmes réponses que /api/notes, en mémoire.
+// Fake notes for demo mode: same responses as /api/notes, in memory.
 import { localized } from "./demo-english.js";
 
 const fold = (text) => String(text || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();

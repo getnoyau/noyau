@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { tr } from "./i18n.js";
 
-// Rendu HTML des diapositives dans le navigateur (pptx-preview, chargé à la demande) : aucun LibreOffice côté serveur.
+// Slides rendered as HTML in the browser (pptx-preview, loaded on demand): no LibreOffice on the server.
 export function PptxPreview({ blob, name }) {
   const container = useRef(null);
   const [state, setState] = useState({ loading: true, error: "", count: 0 });
@@ -26,7 +26,7 @@ export function PptxPreview({ blob, name }) {
     });
     return () => {
       cancelled = true;
-      try { previewer?.destroy(); } catch { /* déjà démonté */ }
+      try { previewer?.destroy(); } catch { /* already unmounted */ }
       host.replaceChildren();
     };
   }, [blob, name]);

@@ -3,7 +3,7 @@ import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 
-for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], [390, "light"]]) test(`Réglages › Connecter un téléphone : fenêtre, code et autorisation (${width}px, ${theme})`, async ({ page }) => {
+for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], [390, "light"]]) test(`Settings › Connect a phone: window, code and authorization (${width}px, ${theme})`, async ({ page }) => {
   await page.setViewportSize({ width, height: 820 });
   await page.goto(`/e2e/connect-phone.html?theme=${theme}`);
   const row = page.getByTestId("connect-phone");
@@ -39,7 +39,7 @@ for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], 
   await expect(page.getByRole("button", { name: "Connecter", exact: true })).toBeVisible();
 });
 
-test("Réglages › Connecter un téléphone: declining closes the request without connecting", async ({ page }) => {
+test("Settings › Connect a phone: declining closes the request without connecting", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto("/e2e/connect-phone.html");
   await page.getByRole("button", { name: "Connecter", exact: true }).click();
@@ -49,7 +49,7 @@ test("Réglages › Connecter un téléphone: declining closes the request witho
   expect(await page.evaluate(() => [window.decisions, window.paired ?? false])).toEqual([[{ pairingId: "p1", approve: false }], false]);
 });
 
-for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], [390, "light"]]) test(`Réglages › Connecter un téléphone : Noyau limité à cet ordinateur (${width}px, ${theme})`, async ({ page }) => {
+for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], [390, "light"]]) test(`Settings › Connect a phone: Noyau limited to this computer (${width}px, ${theme})`, async ({ page }) => {
   await page.setViewportSize({ width, height: 820 });
   await page.goto(`/e2e/connect-phone.html?theme=${theme}&offlan=admin`);
   const notice = page.getByTestId("connect-phone-offlan");
@@ -63,7 +63,7 @@ for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], 
   expect(await auditUi(page, { scope: ".settings-list" })).toEqual([]);
 });
 
-test("Réglages › Connecter un téléphone: a member is sent to an administrator", async ({ page }) => {
+test("Settings › Connect a phone: a member is sent to an administrator", async ({ page }) => {
   await page.goto("/e2e/connect-phone.html?offlan=member");
   const notice = page.getByTestId("connect-phone-offlan");
   await expect(notice).toContainText("Demande à un administrateur d'ouvrir Noyau au réseau local.");

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Coffre Obsidian sur l'ordinateur (File System Access API, Chrome et Edge de bureau). Le dossier choisi est
-// gardé dans IndexedDB par liaison ; le serveur planifie (apps/server/obsidian-sync.js), le navigateur lit les
-// fichiers demandés puis applique les écritures, renommages et mises en corbeille (.trash du coffre).
+// Obsidian vault on the computer (File System Access API, desktop Chrome and Edge). The chosen folder is
+// kept in IndexedDB per link; the server plans (apps/server/obsidian-sync.js), the browser reads the
+// requested files then applies writes, renames and trash moves (the vault's .trash).
 
 import { tr } from "./i18n.js";
 
@@ -44,7 +44,7 @@ export async function pickVault() {
   return window.showDirectoryPicker({ id: "noyau-obsidian", mode: "readwrite" });
 }
 
-// « granted », « prompt » ou « denied » ; ask = true seulement depuis un geste de la personne.
+// "granted", "prompt" or "denied"; ask = true only from a user gesture.
 export async function vaultPermission(handle, ask = false) {
   if (!handle?.queryPermission) return "granted";
   const options = { mode: "readwrite" };
@@ -94,7 +94,7 @@ async function writeFile(root, rel, data) {
   const { dirs, name } = split(rel);
   const dir = await directory(root, dirs, true);
   const handle = await dir.getFileHandle(name, { create: true });
-  // createWritable écrit dans un fichier d'échange remplacé à close() : écriture atomique.
+  // createWritable writes to a swap file replaced on close(): atomic write.
   const writable = await handle.createWritable();
   await writable.write(data);
   await writable.close();
@@ -106,7 +106,7 @@ async function exists(dir, name) {
   try { await dir.getFileHandle(name); return true; } catch { return false; }
 }
 
-// Déplacement : move() si disponible, sinon copie puis suppression de l'original.
+// Move: move() if available, otherwise copy then delete the original.
 async function moveFile(root, from, toDirs, toName) {
   const source = split(from);
   const sourceDir = await directory(root, source.dirs, false);
@@ -114,7 +114,7 @@ async function moveFile(root, from, toDirs, toName) {
   const targetDir = await directory(root, toDirs, true);
   if (await exists(targetDir, toName)) throw new Error(tr("obsidian.destinationAlreadyExistsVault"));
   if (typeof handle.move === "function") {
-    try { await handle.move(targetDir, toName); return; } catch { /* move() partiel selon le navigateur : copie */ }
+    try { await handle.move(targetDir, toName); return; } catch { /* move() partially supported depending on the browser: copy */ }
   }
   const data = await handle.getFile();
   const copy = await targetDir.getFileHandle(toName, { create: true });
@@ -165,7 +165,7 @@ const form = (manifest, uploads = []) => {
   return body;
 };
 
-/** Passe complète : manifeste, envoi des contenus demandés par lots, opérations, confirmation. */
+/** Full pass: manifest, upload of requested contents in batches, operations, confirmation. */
 export async function syncLocalVault({ api, linkId, handle, onProgress = () => {} }) {
   const root = handle || await loadVaultHandle(linkId);
   if (!root) throw Object.assign(new Error(tr("obsidian.chooseVaultFolderAgainComputer")), { code: "no-handle" });
@@ -184,7 +184,7 @@ export async function syncLocalVault({ api, linkId, handle, onProgress = () => {
       await api(`/api/notes-sync/obsidian/links/${linkId}/commit`, { method: "POST", body: form({ written, result: value.result, errors }) });
       return { ...value.result, errors: [...(value.result?.errors || []), ...errors] };
     }
-    // Contenus demandés, par lots ; la taille lue fait foi si le fichier a changé depuis la liste.
+    // Requested contents, in batches; the size read wins if the file changed since the listing.
     uploads = [];
     let bytes = 0;
     for (const rel of value.need) {
@@ -204,7 +204,7 @@ export async function syncLocalVault({ api, linkId, handle, onProgress = () => {
   throw new Error(tr("obsidian.syncInterruptedTooManyRound"));
 }
 
-// Ouverture des Notes : coffres de cet ordinateur en automatique, sans fenêtre d'autorisation.
+// Notes opening: vaults on this computer run automatically, without a permission prompt.
 export async function autoSyncLocalVaults(api) {
   if (!localVaultSupported()) return 0;
   const status = await api("/api/notes-sync/obsidian").catch(() => null);
@@ -213,7 +213,7 @@ export async function autoSyncLocalVaults(api) {
     if (link.mode !== "browser" || !link.auto || link.running) continue;
     const handle = await loadVaultHandle(link.id);
     if (!handle || await vaultPermission(handle).catch(() => "denied") !== "granted") continue;
-    try { await syncLocalVault({ api, linkId: link.id, handle }); count += 1; } catch { /* rapport visible dans la fenêtre Importer */ }
+    try { await syncLocalVault({ api, linkId: link.id, handle }); count += 1; } catch { /* report visible in the Import dialog */ }
   }
   return count;
 }

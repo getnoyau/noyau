@@ -175,7 +175,7 @@ test.describe("phone", () => {
     await expect(page.getByRole("textbox", { name: "Étiquettes" })).toBeVisible();
   });
 
-  test("typing right after Entrée, editor not loaded yet: the text goes in the body", async ({ page }) => {
+  test("typing right after Enter, editor not loaded yet: the text goes in the body", async ({ page }) => {
     await page.route(/note-rich-editor/, async (route) => { await new Promise((resolve) => setTimeout(resolve, 1500)); await route.continue(); });
     await page.goto("/e2e/notes.html");
     await page.getByRole("button", { name: "Nouvelle note" }).first().click();

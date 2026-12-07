@@ -133,7 +133,7 @@ function AvatarCropModal({ file, onCancel, onSave }) {
   );
 }
 
-// Réglages > Mon compte: round photo, Change (files, and the camera on phones), Remove.
+// Settings > My account: round photo, Change (files, and the camera on phones), Remove.
 export function AvatarEditor({ api, profile, onChanged }) {
   const [file, setFile] = useState(null);
   const [busy, setBusy] = useState(false);

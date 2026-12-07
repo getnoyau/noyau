@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useEffect, useState } from "react";
 
-// Sources du menu « @ » en plus des agents : fichiers du dossier (cherchés côté serveur) et modèles.
+// "@" menu sources besides agents: folder files (searched on the server) and models.
 export function useMentionSources({ api, sessionId, active, query }) {
   const [files, setFiles] = useState([]);
   const [models, setModels] = useState(null);

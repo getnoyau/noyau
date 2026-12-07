@@ -48,7 +48,7 @@ function useCompact() {
   return compact;
 }
 
-// Menu déroulant léger : fermé par Échap, par un clic ailleurs ou après un choix.
+// Lightweight dropdown menu: closed by Escape, by a click elsewhere or after a choice.
 function usePopover() {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
@@ -79,7 +79,7 @@ function authHeaders(profileId) {
   return headers;
 }
 
-// Vignette chargée à l'approche de l'écran ; icône du type en attendant ou en cas d'échec.
+// Thumbnail loaded as it nears the screen; type icon meanwhile or on failure.
 function Thumb({ project, file, kind, kit, large }) {
   const key = `${project.id}/${file.name}/${file.updatedAt || ""}/${large ? "l" : "s"}`;
   const media = (kind === "image" && (file.size || 0) <= THUMB_MAX_BYTES) || (kind === "video" && large);
@@ -184,7 +184,7 @@ export function ProjectFiles({ project, agents = [], onOpenAgent, kit }) {
       const sign = `${nextFolders.join("/")}#${next.map((file) => `${file.name}:${file.size}:${file.updatedAt}:${file.folder || ""}`).join("|")}`;
       if (sign !== signature.current) { signature.current = sign; setFiles(next); setFolders(nextFolders); }
     } catch {
-      // Liste précédente gardée : le prochain relevé réessaie.
+      // Previous list kept: the next poll retries.
     } finally {
       if (!quiet) setLoading(false);
     }
@@ -219,7 +219,7 @@ export function ProjectFiles({ project, agents = [], onOpenAgent, kit }) {
   const folderCount = (name) => files.filter((file) => file.folder === name).length;
   const total = totalBytes(files);
 
-  // Envoi : un fichier après l'autre, avec l'avancement ; les fichiers trop lourds sont signalés sans bloquer les autres.
+  // Upload: one file after another, with progress; files that are too large are flagged without blocking the others.
   async function uploadMany(list, { pasted = false } = {}) {
     if (!canWriteHere) { setNotice({ tone: "error", text: tr("projectFiles.folderSharedReadOnlyCan") }); return; }
     const { accepted, tooBig } = splitUploads(list);
@@ -232,7 +232,7 @@ export function ProjectFiles({ project, agents = [], onOpenAgent, kit }) {
       setProgress({ index: index + 1, total: accepted.length, name: file.name });
       try {
         const data = new FormData();
-        // Avant le fichier : multer ne lit les champs texte qu'au fil du flux.
+        // Before the file: multer only reads text fields as the stream arrives.
         if (currentFolder) data.append("folder", currentFolder);
         data.append("file", file);
         await api(base, { method: "POST", body: data });
@@ -256,7 +256,7 @@ export function ProjectFiles({ project, agents = [], onOpenAgent, kit }) {
 
   const explainEmptyPaste = () => setNotice({ tone: "error", text: tr("projectFiles.nothingPasteClipboardHoldsNo", pasteKey), action: { label: tr("projectFiles.chooseFiles"), run: () => pickerRef.current?.click() } });
 
-  // Coller (Ctrl V) : partout dans la fenêtre, sauf dans un champ de texte d'ailleurs.
+  // Paste (Ctrl V): anywhere in the window, except in a text field elsewhere.
   useEffect(() => {
     const onPaste = (event) => {
       const root = rootRef.current;
@@ -292,7 +292,7 @@ export function ProjectFiles({ project, agents = [], onOpenAgent, kit }) {
     catch (error) { setNotice({ tone: "error", text: error.message }); }
   }
 
-  // Cible pour un fichier de la liste glissé sur un dossier (null = racine).
+  // Target for a list file dragged onto a folder (null = root).
   const folderDrop = (folder) => (!canWriteFolder(folder) ? {} : {
     onDragOver: (event) => { if (event.dataTransfer.types.includes("application/x-noyau-file")) { event.preventDefault(); event.stopPropagation(); setDropFolder(folder); } },
     onDragLeave: () => setDropFolder(undefined),
@@ -332,7 +332,7 @@ export function ProjectFiles({ project, agents = [], onOpenAgent, kit }) {
     await loadFiles();
   }
 
-  // Corbeille sans question quand elle est restaurable : « Annuler » dans le bandeau suffit.
+  // Trash without asking when it can be restored: "Undo" in the banner is enough.
   async function trashFiles(names) {
     if (!names.length) return;
     if (!projectWide) {
@@ -390,7 +390,7 @@ export function ProjectFiles({ project, agents = [], onOpenAgent, kit }) {
     }
   }
 
-  // Partage : fichiers joints quand l'appareil sait le faire, sinon liens de téléchargement copiés (valables 1 h).
+  // Share: attached files when the device supports it, otherwise copied download links (valid 1 h).
   async function shareFiles(names) {
     try {
       if (isNative && names.length === 1) { await shareNativeProjectFile(await fetchBlob(names[0]), names[0]); return; }

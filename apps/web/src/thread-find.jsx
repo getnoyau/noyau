@@ -6,7 +6,7 @@ import { tr } from "./i18n.js";
 const MAX_MATCHES = 500;
 const highlights = typeof CSS !== "undefined" && CSS.highlights && typeof Highlight !== "undefined";
 
-// Occurrences du texte cherché dans le fil, sous forme de plages (surlignées sans toucher au DOM de React).
+// Occurrences of the searched text in the thread, as ranges (highlighted without touching React's DOM).
 function findRanges(root, query) {
   if (!root || !query) return [];
   const needle = query.toLocaleLowerCase();
@@ -74,7 +74,7 @@ function pickRange(ranges, term, snippet) {
 
 function clearPaint() { if (highlights) { CSS.highlights.delete("thread-find"); CSS.highlights.delete("thread-find-current"); } }
 
-// Ctrl+F (ou Cmd+F) dans la conversation : barre de recherche, Entrée / Maj+Entrée pour passer d'une occurrence à l'autre.
+// Ctrl+F (or Cmd+F) in the conversation: search bar, Enter / Shift+Enter to move between occurrences.
 export function ThreadFind({ scope, feed, open, onOpenChange, request = null }) {
   const [query, setQuery] = useState("");
   const [count, setCount] = useState(0);
@@ -107,7 +107,7 @@ export function ThreadFind({ scope, feed, open, onOpenChange, request = null }) 
     return () => window.removeEventListener("keydown", onKey);
   }, [scope, onOpenChange]);
 
-  // Recalcule à chaque frappe et quand le fil change (nouveaux messages, groupes dépliés).
+  // Recomputes on each keystroke and when the thread changes (new messages, expanded groups).
   useEffect(() => {
     if (!open) { clearPaint(); ranges.current = []; return undefined; }
     let timer = 0;

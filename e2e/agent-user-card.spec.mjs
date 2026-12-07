@@ -2,7 +2,7 @@
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 
-// Administration > Sécurité: user state separate from the agents (disabled then active), desktop and phone.
+// Administration > Security: user state separate from the agents (disabled then active), desktop and phone.
 test.use({ serviceWorkers: "block" });
 const IGNORE = [".ny-switch"];
 

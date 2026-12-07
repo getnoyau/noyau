@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Données fictives du mode démonstration (captures, vidéo du README). Aucun nom réel : projets Atlas, Orbit, Helix, Lumen.
+// Fake data for demo mode (screenshots, README video). No real names: projects Atlas, Orbit, Helix, Lumen.
 import { demoEnglish, inEnglish } from "./demo-english.js";
 
 const MIN = 60000;
@@ -81,9 +81,9 @@ export function demoData(now = Date.now()) {
     claude: { fiveHour: { remainingPercent: 64, resetsAt: later(95) }, sevenDay: { remainingPercent: 81, resetsAt: later(5200) } },
     antigravity: { windows: [{ label: "5 h", windowMinutes: 300, remainingPercent: 90, resetsAt: later(200) }] },
   };
-  // Un dossier par projet, comme le fichier Obsidian réel : la vue Todo regroupe par dossier.
+  // One folder per project, like the real Obsidian file: the Todo view groups by folder.
   const todoFolders = projects.map((project) => ({ id: `demo-folder-${project.id}`, name: project.name, projectId: project.id, parentId: null }));
-  // Machine fictive : température et ressources plausibles, rien de mesuré.
+  // Fake machine: plausible temperature and resources, nothing measured.
   const hardware = { cpuTemp: 54, state: "normal", alertLabel: "Température normale" };
   const proc = (id, name, cpuPercent, rssMb) => ({ id, name, pid: 4000 + id.length * 17, processes: 3, cpuPercent, rssMb, swapMb: 0 });
   const resources = {
@@ -100,7 +100,7 @@ export function demoData(now = Date.now()) {
   return { ...(english ? inEnglish(data) : data), map: (projectId) => { const map = demoMap(projectId, projects, sessions); return english ? inEnglish(map) : map; } };
 }
 
-// Carte d'un projet fictif : agents du projet, services, timers et APIs (même forme que apps/server/agent-map.js).
+// Map of a fake project: project agents, services, timers and APIs (same shape as apps/server/agent-map.js).
 function demoMap(projectId, projects, sessions) {
   const project = projects.find((entry) => entry.id === projectId) || projects[0];
   const iso = (minutes) => new Date(Date.now() - minutes * 60000).toISOString();
@@ -130,7 +130,7 @@ function demoMap(projectId, projects, sessions) {
   for (const [id, label, costLabel] of apis) nodes.push({ id: `api:${id}`, type: "api", label, zone: "external", status: "ok", activity: 1, meta: { costLabel, cost: "paid", lifecycle: "actif" } });
   link("ext:api", "api:stripe", "calls", 12); link("ext:worker", "api:postmark", "calls", 8); link("ext:backup", "api:s3", "calls", 1);
   link("ext:report", "ext:worker", "calls", 1); link("ext:site", "ext:api", "calls", 5); link("ext:api", "ext:db", "calls", 30); link("ext:worker", "ext:db", "calls", 6);
-  // Comme le vrai produit : un module pilote ses unités systemd ; un agent n'est jamais relié à un service.
+  // Like the real product: a module drives its systemd units; an agent is never linked to a service.
   link("ext:ops", "ext:api", "controls", 1); link("ext:ops", "ext:worker", "controls", 1, 50);
   return {
     generatedAt: new Date().toISOString(), scan: null, project: { id: project.id, name: project.name }, window: "24h",

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Filet de securite: si le bundle React ne monte pas (cache casse, asset manquant),
-// on affiche un panneau de recuperation. CSP interdit le script inline, d'ou ce fichier.
+// Safety net: if the React bundle does not mount (broken cache, missing asset),
+// show a recovery panel. CSP forbids inline script, hence this file.
 (function () {
   var DELAY = 8000;
 

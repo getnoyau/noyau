@@ -6,8 +6,8 @@ import "./admin-ollama.css";
 import { LOCALE, tr } from "./i18n.js";
 import { formatBytes } from "./admin-format.js";
 
-// Administration > Ollama : état (et quoi faire), modèles installés, installation d'un modèle, puis réglages avancés (adresse, clé).
-// Autonome : charge /api/admin/ollama lui-même ; monté dans le centre d'administration et dans le panneau plein écran.
+// Administration > Ollama: status (and what to do), installed models, model install, then advanced settings (address, key).
+// Self-contained: loads /api/admin/ollama itself; mounted in the admin center and in the full-screen panel.
 function ConfirmButton({ label, confirmLabel, onConfirm, disabled, ariaLabel }) {
   const [armed, setArmed] = useState(false);
   return <button type="button" className={`nyadm-danger${armed ? " confirm" : ""}`} aria-label={armed ? confirmLabel : ariaLabel || label} disabled={disabled} onBlur={() => setArmed(false)} onClick={() => { if (!armed) { setArmed(true); return; } setArmed(false); onConfirm(); }}>{armed ? confirmLabel : label}</button>;
@@ -139,7 +139,7 @@ export function OllamaPanel({ api }) {
   useEffect(() => { mounted.current = true; void load(true); return () => { mounted.current = false; }; }, [load]);
   useEffect(() => { const sync = () => { void load(); }; window.addEventListener("noyau:engines-changed", sync); return () => window.removeEventListener("noyau:engines-changed", sync); }, [load]);
   const running = Boolean(data?.pulls?.some((pull) => pull.state === "running"));
-  // Progression en direct : relecture chaque seconde tant qu'un téléchargement tourne.
+  // Live progress: re-read every second while a download is running.
   useEffect(() => {
     if (!running) return undefined;
     const timer = setInterval(() => { void load(); }, 1000);

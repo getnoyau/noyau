@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Mode aide : visite guidée (.ny-tour), centre d'aide (.ny-help), checklist (.ny-onboard). Jetons --ny-* seulement. */
+/* Help mode: guided tour (.ny-tour), help center (.ny-help), checklist (.ny-onboard). --ny-* tokens only. */
 .ny-guide-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-/* Visite guidée */
+/* Guided tour */
 .ny-tour { position: fixed; inset: 0; z-index: 2400; pointer-events: auto; }
 .ny-tour-veil { position: absolute; inset: 0; background: var(--ny-tour-veil); }
 .ny-tour { --ny-tour-veil: var(--ny-overlay); }
-/* Le voile clair standard (28 %) ne détache pas assez la cible. */
+/* The standard light scrim (28%) does not make the target stand out enough. */
 :root[data-theme="light"] .ny-tour { --ny-tour-veil: color-mix(in srgb, var(--ny-text) 40%, transparent); }
 .ny-tour-spot { position: absolute; border-radius: var(--ny-radius-md); box-shadow: 0 0 0 2px var(--ny-accent); transition: left var(--ny-duration) var(--ny-ease), top var(--ny-duration) var(--ny-ease), width var(--ny-duration) var(--ny-ease), height var(--ny-duration) var(--ny-ease); pointer-events: none; }
 .ny-tour.waiting .ny-tour-bubble { opacity: 0; }
@@ -29,15 +29,15 @@
 .ny-tour-bubble footer .ghost, .ny-help .ghost { background: var(--ny-surface); color: var(--ny-text); border-color: var(--ny-border); }
 .ny-tour-bubble footer .ghost:hover, .ny-help .ghost:hover { background: var(--ny-surface-hover); }
 .ny-tour-bubble button:focus-visible, .ny-help button:focus-visible, .ny-help input:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 2px; }
-/* La recherche porte son contour sur le cadre (:focus-within) : pas de second anneau sur le champ. */
+/* Search draws its outline on the frame (:focus-within): no second ring on the field. */
 .ny-help .ny-help-search input:focus-visible { outline: none; }
 .ny-help-search:focus-within { box-shadow: 0 0 0 3px color-mix(in srgb, var(--ny-focus) 18%, transparent); }
 
-/* Bouton « ? » */
+/* "?" button */
 .ny-help-button { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--ny-radius-md); background: none; color: var(--ny-text-muted); cursor: pointer; }
 .ny-help-button:hover { background: var(--ny-surface-hover); color: var(--ny-text); }
 
-/* Centre d'aide : panneau à droite au bureau, feuille plein écran au téléphone */
+/* Help center: right panel on desktop, full-screen sheet on phone */
 .ny-help { position: fixed; inset: 0; z-index: 2300; display: flex; justify-content: flex-end; background: var(--ny-overlay); animation: ny-help-fade 160ms var(--ny-ease); }
 @keyframes ny-help-fade { from { opacity: 0; } }
 .ny-help-panel { width: min(440px, 100vw); height: 100%; display: flex; flex-direction: column; border-left: 1px solid var(--ny-border); background: var(--ny-canvas); color: var(--ny-text); font-family: var(--ny-font-sans); box-shadow: var(--ny-shadow-pop); animation: ny-help-in 200ms var(--ny-ease); }
@@ -67,7 +67,7 @@
 .ny-help-foot { display: flex; gap: var(--ny-space-4); padding: var(--ny-space-3) var(--ny-space-5) calc(var(--ny-space-3) + var(--ny-safe-bottom)); border-top: 1px solid var(--ny-border-subtle); color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
 .ny-help-foot kbd { padding: 0 5px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-sm); font-family: var(--ny-font-mono); font-size: var(--ny-text-2xs); }
 
-/* Checklist « Prise en main » (centre d'aide, accueil, assistant) */
+/* "Getting started" checklist (help center, home, wizard) */
 .ny-onboard { display: grid; gap: var(--ny-space-3); padding: var(--ny-space-4); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-lg); background: var(--ny-surface); }
 .ny-onboard header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ny-space-2); }
 .ny-onboard h3 { margin: 0; font-size: var(--ny-text-md); font-weight: var(--ny-weight-strong); }
@@ -104,7 +104,7 @@
 }
 @media (prefers-reduced-motion: reduce) { .ny-tour-spot, .ny-tour-bubble, .ny-help, .ny-help-panel, .ny-onboard-mark { transition: none; animation: none; } }
 
-/* Accueil vide : aucun moteur, une phrase et l'action. */
+/* Empty home: no engine, one sentence and the action. */
 .quota-board-none { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ny-space-2) var(--ny-space-3); padding: var(--ny-space-2) 0; color: var(--ny-text-muted); font-size: var(--ny-text-sm); }
 .quota-board-none button { min-height: 32px; padding: 0 var(--ny-space-3); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-surface); color: var(--ny-text); font: inherit; font-weight: 600; cursor: pointer; }
 .quota-board-none button:hover { border-color: var(--ny-focus); }

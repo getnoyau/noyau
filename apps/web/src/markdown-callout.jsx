@@ -13,7 +13,7 @@ const KINDS = {
 };
 const MARKER = /^\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*\n?/i;
 
-// « > [!WARNING] » de GitHub : la première ligne du bloc de citation devient un encadré typé.
+// GitHub "> [!WARNING]": the first line of the blockquote becomes a typed callout.
 export function calloutKind(node) {
   const first = node?.children?.find((child) => child.type === "element");
   const text = first?.tagName === "p" ? first.children?.[0] : null;

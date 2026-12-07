@@ -8,7 +8,7 @@ import { seedStorage } from "./helpers/storage.mjs";
 // Phone: dashboard search and « À traiter » close with « Annuler ».
 test.use({ serviceWorkers: "block", locale: "fr-FR", ...PHONE });
 
-test("search and À traiter can be cancelled on phone", async ({ page }) => {
+test("search and To handle can be cancelled on phone", async ({ page }) => {
   await seedStorage(page, { lang: null, demo: true });
   await page.goto("/?demo=1");
   await expect(page.locator(".workspace-dock")).toBeVisible();
@@ -25,7 +25,7 @@ test("search and À traiter can be cancelled on phone", async ({ page }) => {
 });
 
 // « À traiter » rows: the name keeps its space, bell and cross are touch targets, nothing overflows.
-for (const scheme of ["dark", "light"]) test(`À traiter rows readable on phone (${scheme})`, async ({ page }) => {
+for (const scheme of ["dark", "light"]) test(`To handle rows readable on phone (${scheme})`, async ({ page }) => {
   await page.emulateMedia({ colorScheme: scheme });
   await seedStorage(page, { lang: null, demo: true });
   await page.goto("/?demo=1");

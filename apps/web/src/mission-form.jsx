@@ -34,7 +34,7 @@ export function autonomyFormFrom(settings) {
 
 const budgetOf = (form, assistant) => form.budget?.[assistant] ?? 5;
 
-// Mirroir du serveur pour griser les crans: c'est le serveur qui refuse.
+// Mirrors the server to grey out levels: the server is the one that refuses.
 export function levelsFor(restrictions, assistant) {
   const allowed = restrictions?.models?.[assistant];
   if (assistant !== "claude" || !allowed?.length) return LEVELS;
@@ -50,7 +50,7 @@ export function autonomyPayload(form, assistant, restrictions) {
   };
 }
 
-// Options d'un agent existant: restriction d'abord, le niveau choisi doit être valide une fois celle-ci en place.
+// Options of an existing agent: restriction first, the chosen level must be valid once it applies.
 export async function saveAgentControls(sessionId, { autonomy, restrictions, assistant, saved }, request) {
   const url = `/api/sessions/${encodeURIComponent(sessionId)}`;
   if (JSON.stringify(restrictions || null) !== JSON.stringify(saved?.restrictions || null)) await request(`${url}/restrictions`, { method: "PUT", body: JSON.stringify({ restrictions: restrictions || null }) });
@@ -60,7 +60,7 @@ export async function saveAgentControls(sessionId, { autonomy, restrictions, ass
     return;
   }
   const payload = autonomyPayload(autonomy, assistant, restrictions);
-  // Agent déjà autonome sans mission saisie: on efface explicitement une mission retirée.
+  // Agent already autonomous with no mission typed: explicitly clear a removed mission.
   if (!payload.mission && saved?.mission?.text) payload.mission = { text: "" };
   await request(`${url}/autonomy`, { method: "PATCH", body: JSON.stringify(payload) });
 }
@@ -96,7 +96,7 @@ function useForecast({ api, assistant, level, cadenceHours, budget, sessionId, e
     const load = () => api(`/api/autonomy/estimate?${query}`).then((result) => {
       if (!active) return;
       setEstimate(result.estimate);
-      // Premier scan parti en tâche de fond: on repasse lire le cache, la requête n'attend jamais.
+      // First scan started in the background: read the cache again later, the request never waits.
       if (result.estimate?.status === "pending") timer = setTimeout(load, 4000);
     }).catch(() => { if (active) setEstimate({ status: "unavailable" }); });
     load();

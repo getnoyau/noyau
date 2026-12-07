@@ -10,7 +10,7 @@ export const AGENT_SORT_TOOLTIPS = {
 };
 
 function getAgentTimestamp(session, lastInteractedMap = {}) {
-  // Le terminal compte aussi: message d'un autre agent, sous-agent terminé, cycle autonome. Il reste immobile au repos.
+  // The terminal counts too: message from another agent, finished sub-agent, autonomous cycle. It stays still when idle.
   return Math.max(Number(lastInteractedMap?.[session.id]) || 0, Date.parse(session.activityAt || "") || 0, Date.parse(session.createdAt || "") || 0);
 }
 
@@ -55,14 +55,14 @@ export function sortAgents(sessions, mode = "recent", lastInteractedMap = {}) {
     const favB = b.favorite ? 1 : 0;
     if (favA !== favB) return favB - favA;
 
-    // 2. Récents : la dernière activité, de toi ou dans son terminal, en premier
+    // 2. Recent: latest activity, yours or in its terminal, first
     if (mode === "recent") {
       const timeDiff = getAgentTimestamp(b, lastInteractedMap) - getAgentTimestamp(a, lastInteractedMap);
       if (timeDiff !== 0) return timeDiff;
       return (a.name || "").localeCompare(b.name || "", "fr");
     }
 
-    // 3. Alphabétique
+    // 3. Alphabetical
     if (mode === "alpha") {
       return (a.name || "").localeCompare(b.name || "", "fr", { sensitivity: "base" });
     }
@@ -71,7 +71,7 @@ export function sortAgents(sessions, mode = "recent", lastInteractedMap = {}) {
   });
 }
 
-// Coéquipiers regroupés sous leur sujet, reliés par un trait : barre latérale (En cours, projets) et page projet.
+// Teammates grouped under their topic, joined by a line: sidebar (In progress, projects) and project page.
 export function renderTeamGroups(list, render) {
   return groupByTeam(list).map((item) => item.team
     ? <div className="sidebar-team" key={`team-${item.team.key}`} role="group" aria-label={tr("app.team", item.team.name)}>

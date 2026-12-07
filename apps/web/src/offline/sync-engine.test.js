@@ -6,7 +6,7 @@ import { applyTodoOps, conflictChoices, localNoteList, noteOperation, notesAdapt
 import { createOfflineClient } from "./offline-client.js";
 import { tr } from "../i18n.js";
 
-// Faux serveur Noyau minimal : tâches et notes, avec contrôle de version des notes comme le vrai.
+// Minimal fake Noyau server: todos and notes, with note version checks like the real one.
 function fakeServer() {
   const state = { online: true, todos: [{ id: "t1", text: "Acheter du pain", status: "todo", completed: false, priority: "medium", folderId: "root", dueDate: "" }], notes: { n1: { id: "n1", title: "Plan", body: "v1", tags: [], folder: "", notebookId: null, pinned: false, updatedAt: 100, trashedAt: null } }, seq: 1, calls: [], plugin: {} };
   const reply = (status, body) => ({ ok: status < 400, status, body });
@@ -54,13 +54,13 @@ function fakeServer() {
 
 const engineFor = (server, storage = memoryStorage()) => createSyncEngine({ storage, request: server.request, adapters: { todos: todosAdapter, notes: notesAdapter(), plugins: pluginsAdapter } });
 
-test("fusion à trois voies : champ intact passe, champ modifié des deux côtés devient conflit", () => {
+test("three-way merge: untouched field passes, field changed on both sides becomes a conflict", () => {
   const { apply, clash } = threeWay({ text: "a", status: "todo" }, { text: "b", status: "todo" }, { text: "c", status: "done" });
   assert.deepEqual(apply, { status: "done" });
   assert.deepEqual(clash.text, { mine: "c", server: "b", base: "a" });
 });
 
-test("tâches : création et cochage hors ligne, puis synchronisation qui remplace l'identifiant local", async () => {
+test("todos: offline create and check, then sync replaces the local id", async () => {
   const server = fakeServer();
   const engine = engineFor(server);
   await engine.ready("p");
@@ -85,7 +85,7 @@ test("tâches : création et cochage hors ligne, puis synchronisation qui rempla
   assert.equal(engine.status().state, "synced");
 });
 
-test("tâches : modification concurrente du même champ gardée en conflit, l'autre champ passe", async () => {
+test("todos: concurrent change to the same field kept as a conflict, the other field passes", async () => {
   const server = fakeServer();
   const engine = engineFor(server);
   await engine.ready("p");
@@ -103,7 +103,7 @@ test("tâches : modification concurrente du même champ gardée en conflit, l'au
   assert.equal(engine.status().state, "synced");
 });
 
-test("tâches : « garder les deux » laisse la tâche du serveur et ajoute ma version à côté", async () => {
+test("todos: 'keep both' leaves the server todo and adds my version next to it", async () => {
   const server = fakeServer();
   const engine = engineFor(server);
   await engine.ready("p");
@@ -119,7 +119,7 @@ test("tâches : « garder les deux » laisse la tâche du serveur et ajoute ma v
   assert.equal(engine.status().state, "synced");
 });
 
-test("tâches : tâche supprimée ailleurs → conflit, « garder la mienne » la recrée", async () => {
+test("todos: todo deleted elsewhere → conflict, 'keep mine' recreates it", async () => {
   const server = fakeServer();
   const engine = engineFor(server);
   await engine.ready("p");
@@ -134,7 +134,7 @@ test("tâches : tâche supprimée ailleurs → conflit, « garder la mienne » l
   assert.equal(server.state.todos[0].status, "done");
 });
 
-test("notes : édition hors ligne sans conflit, puis rejouée avec la bonne version", async () => {
+test("notes: offline edit without conflict, then replayed with the right version", async () => {
   const server = fakeServer();
   const engine = engineFor(server);
   await engine.ready("p");
@@ -150,7 +150,7 @@ test("notes : édition hors ligne sans conflit, puis rejouée avec la bonne vers
   assert.equal(engine.conflicts().length, 0);
 });
 
-test("notes : conflit réel → les deux versions sont gardées (copie à côté) et signalées", async () => {
+test("notes: real conflict → both versions kept (copy alongside) and flagged", async () => {
   const server = fakeServer();
   const engine = engineFor(server);
   await engine.ready("p");
@@ -170,7 +170,7 @@ test("notes : conflit réel → les deux versions sont gardées (copie à côté
   assert.ok(copy.trashedAt, "la copie part à la corbeille, pas purgée");
 });
 
-test("notes : champs différents modifiés de part et d'autre → fusion sans copie", async () => {
+test("notes: different fields changed on each side → merge without copy", async () => {
   const server = fakeServer();
   const engine = engineFor(server);
   await engine.ready("p");
@@ -183,7 +183,7 @@ test("notes : champs différents modifiés de part et d'autre → fusion sans co
   assert.equal(Object.keys(server.state.notes).length, 1);
 });
 
-test("notes : création hors ligne puis modification de la note locale", async () => {
+test("notes: offline create then edit of the local note", async () => {
   const server = fakeServer();
   const engine = engineFor(server);
   await engine.ready("p");
@@ -197,7 +197,7 @@ test("notes : création hors ligne puis modification de la note locale", async (
   assert.equal(created.body, "# Courses\nlait");
 });
 
-test("plugins : enregistrement en conflit gardé puis forcé", async () => {
+test("plugins: save kept as a conflict then forced", async () => {
   const server = fakeServer();
   server.state.plugin.r1 = { id: "r1", label: "serveur", rev: 3 };
   const engine = engineFor(server);
@@ -210,7 +210,7 @@ test("plugins : enregistrement en conflit gardé puis forcé", async () => {
   assert.equal(server.state.plugin.r1.label, "local");
 });
 
-test("file persistée : un rechargement de l'appli reprend les opérations en attente", async () => {
+test("persisted queue: an app reload resumes pending operations", async () => {
   const server = fakeServer();
   const storage = memoryStorage();
   server.state.online = false;
@@ -227,7 +227,7 @@ test("file persistée : un rechargement de l'appli reprend les opérations en at
   assert.ok(server.state.todos.some((todo) => todo.text === "Survit au rechargement"));
 });
 
-test("client : lecture et écriture hors ligne passent par la copie locale", async () => {
+test("client: offline reads and writes go through the local copy", async () => {
   const server = fakeServer();
   let forced = false;
   const transport = (path, options) => server.request(path, options);

@@ -16,7 +16,7 @@ import { AppIcon } from "./app-icon.jsx";
 import { auditPhrase, deviceLabel, formatBytes, inviteLink, shareKindLabel, userStatus } from "./admin-format.js";
 import { SubscriptionSharesGiven, SubscriptionSharesReceived, useSubscriptionShares } from "./subscription-shares.jsx";
 
-// Centre de contrôle admin : comptes, invitations, partages et journal. L'admin gouverne les accès, il ne lit pas le contenu.
+// Admin control center: accounts, invites, shares and log. The admin governs access, it does not read content.
 const ago = (value) => (value ? compactRelativeTime(value, Date.now(), LOCALE, { now: tr("common.justNow"), minute: tr("common.min"), hour: tr("common.h"), day: tr("common.d") }) : "");
 const roleOptions = () => [{ value: "user", label: tr("common.user") }, { value: "admin", label: tr("common.administrator") }];
 
@@ -105,7 +105,7 @@ function NewUserForm({ api, onCreated, onCancel }) {
   </form>;
 }
 
-// Bouton à deux temps : le premier clic arme, le second confirme ; quitter le bouton désarme.
+// Two-step button: the first click arms, the second confirms; leaving the button disarms it.
 function ConfirmButton({ label, confirmLabel, onConfirm, disabled, className = "nyadm-danger" }) {
   const [armed, setArmed] = useState(false);
   return <button type="button" className={`${className}${armed ? " confirm" : ""}`} disabled={disabled} onBlur={() => setArmed(false)} onClick={() => { if (!armed) { setArmed(true); return; } setArmed(false); onConfirm(); }}>{armed ? confirmLabel : label}</button>;
@@ -150,7 +150,7 @@ function limitsSummary(limits) {
   return parts.length ? parts.join(" · ") : tr("admin.allEnginesNoAgentLimit");
 }
 
-// Droits sensibles : fermés par défaut pour un nouveau membre ; les comptes migrés restent « agents de confiance ».
+// Sensitive rights: off by default for a new member; migrated accounts stay "trusted agents".
 const grantOptions = () => [
   { key: "agents", label: tr("common.agents"), hint: tr("admin.runAiAgentsTheirProjects") },
   { key: "fullAccess", label: tr("admin.fullAccess"), hint: tr("admin.agentsRunCommandsWithoutApproval"), needsAgents: true },
@@ -185,7 +185,7 @@ function UserRow({ user, self, api, onChanged, onLink, sandbox = false, access =
     try { await work(); await onChanged(); } catch (failure) { setError(failure.message); } finally { setBusy(false); }
   };
   const url = (suffix = "") => `/api/admin/users/${encodeURIComponent(user.id)}${suffix}`;
-  // Sans bwrap, le serveur refuse (409 sandbox-missing) d'ouvrir l'exécution à ce compte : on demande une confirmation explicite.
+  // Without bwrap the server refuses (409 sandbox-missing) to open execution to this account: ask for explicit confirmation.
   const [unsafe, setUnsafe] = useState(null);
   const guarded = (call) => run(async () => {
     try { await call(false); } catch (failure) { if (failure.body?.code !== "sandbox-missing") throw failure; setUnsafe({ call }); }
@@ -471,7 +471,7 @@ export function AuditPanel({ entries, users }) {
   </section>;
 }
 
-// Données partagées par la page Administration et l'ancien centre (tests) : comptes, partages, journal, sessions, réglages d'accès.
+// Data shared by the Administration page and the old center (tests): accounts, shares, log, sessions, access settings.
 const ADMIN_PATHS = ["/api/admin/users", "/api/admin/shares", "/api/admin/audit?limit=200", "/api/admin/sessions", "/api/admin/settings"];
 const adminDataOf = ([users, shares, audit, sessions, settings]) => ({ users: Array.isArray(users?.users) ? users.users : [], shares: Array.isArray(shares?.shares) ? shares.shares : [], shareableAgents: Array.isArray(shares?.shareableAgents) ? shares.shareableAgents : [], audit: Array.isArray(audit?.entries) ? audit.entries : [], sessions: Array.isArray(sessions?.sessions) ? sessions.sessions : [], settings: { picker: Boolean(settings?.picker), signup: settings?.signup || "closed", sandbox: settings?.sandbox === true, shareSubscriptions: settings?.shareSubscriptions !== false, memberAccess: settings?.memberAccess || (settings?.shareSubscriptions === false ? "own" : "subscription"), memberAccessOverrides: settings?.memberAccessOverrides && typeof settings.memberAccessOverrides === "object" ? settings.memberAccessOverrides : {}, apiKey: settings?.apiKey || { configured: false, hint: null } } });
 

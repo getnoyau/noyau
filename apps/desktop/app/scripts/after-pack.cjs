@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Windows construit hors Windows : pose l'icône et les infos de version dans Noyau.exe sans wine.
+// Windows built outside Windows: sets the icon and version info in Noyau.exe without wine.
 const fs = require("node:fs");
 const path = require("node:path");
 

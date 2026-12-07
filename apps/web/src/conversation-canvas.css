@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Canevas de conversation (charte docs/design-brief.md) : la réponse de l'agent est du texte nu, seul le message de l'utilisateur a une surface.
-   Jetons --ny-* uniquement ; les valeurs après la virgule servent tant que les jetons ne sont pas chargés. */
-/* Une colonne de lecture unique, partagée par le fil et le compositeur. */
+/* Conversation canvas (docs/design-brief.md guidelines): the agent reply is bare text, only the user message has a surface.
+   --ny-* tokens only; the values after the comma apply until the tokens are loaded. */
+/* A single reading column, shared by the thread and the composer. */
 .agent-conversation { --ny-thread-width: 820px; }
-/* Réglages d'apparence du profil : largeur et taille du texte du fil. */
+/* Profile appearance settings: thread width and text size. */
 :root[data-thread-width="wide"] .agent-conversation { --ny-thread-width: 1120px; }
 :root[data-thread-width="full"] .agent-conversation { --ny-thread-width: 100%; }
 :root[data-thread-text="small"] .agent-chat-feed { --ny-text-md: 13px; }
@@ -21,7 +21,7 @@
 .agent-chat-feed .agent-chat-message .agent-chat-role { display: none; }
 .agent-chat-feed .agent-chat-message.assistant .agent-chat-meta strong { font-weight: var(--ny-weight-medium, 560); color: var(--ny-text-muted, var(--muted)); }
 
-/* Utilisateur : une surface neutre, à droite, au plus 80 % de la largeur. */
+/* User: a neutral surface, on the right, at most 80 % of the width. */
 .agent-chat-feed .agent-chat-message.user { max-width: min(80%, 680px); }
 .agent-chat-feed .agent-chat-message.user .agent-chat-bubble { padding: var(--ny-space-2, 8px) var(--ny-space-4, 16px); border: 1px solid var(--ny-border-subtle, rgb(255 255 255 / .06)); border-radius: var(--ny-radius-xl, 18px); background: var(--ny-surface-raised, var(--c-161d19)); color: var(--ny-text, var(--text)); font-size: var(--ny-text-md, 14px); line-height: 1.55; }
 .agent-chat-feed .agent-chat-message.user .agent-chat-meta { margin: 0 var(--ny-space-2, 8px) var(--ny-space-1, 4px); color: var(--ny-text-faint, var(--muted)); font-size: var(--ny-text-2xs, 11px); }
@@ -29,7 +29,7 @@
 .agent-chat-feed .agent-chat-message.user .agent-chat-meta strong { font-weight: var(--ny-weight-medium, 560); color: var(--ny-text-muted, var(--muted)); }
 .agent-chat-feed .agent-chat-message.pending .agent-chat-bubble { border-style: dashed; border-color: var(--ny-border, var(--line)); }
 
-/* Actions d'un message : discrètes, révélées au survol sur ordinateur. */
+/* Message actions: discreet, revealed on hover on desktop. */
 .agent-chat-feed .agent-chat-message.assistant .agent-chat-message-actions { justify-content: flex-start; margin-left: calc(-1 * var(--ny-space-2, 8px)); }
 @media (hover: hover) {
   .agent-chat-feed .agent-chat-message .agent-chat-message-actions > button { opacity: 0; transition: opacity var(--ny-duration, 160ms) var(--ny-ease, ease); }
@@ -51,20 +51,20 @@
   .agent-chat-feed .agent-chat-message.user { max-width: 88%; }
 }
 
-/* Compositeur : compteur près de la limite, collage long joint en fichier. */
+/* Composer: counter near the limit, long paste attached as a file. */
 .agent-chat-counter { flex: none; align-self: center; padding: 0 var(--ny-space-1, 4px); white-space: nowrap; color: var(--ny-text-faint, var(--muted)); font-size: var(--ny-text-2xs, 11px); font-variant-numeric: tabular-nums; pointer-events: none; }
 .agent-chat-counter.full { color: var(--ny-state-waiting); }
-/* /clear et /compact demandés : séparateur neutre, l'orange reste aux relances subies. */
+/* /clear and /compact requested: neutral separator, orange stays for restarts undergone. */
 .agent-chat-context-marker.manual { color: var(--ny-text-muted, var(--muted)); }
 .agent-chat-context-marker.manual::before, .agent-chat-context-marker.manual::after { background: var(--ny-border, var(--line)); }
 .agent-chat-context-marker.manual span { border-color: var(--ny-border, var(--line)); background: var(--ny-surface-raised, var(--c-161d19)); }
 .agent-chat-context-marker.manual.kind-clear { color: var(--ny-text, var(--text)); }
-/* Modifier à partir d'ici : bandeau d'accent vert, pas l'orange des réponses à une question. */
+/* Edit from here: green accent banner, not the orange of question replies. */
 .agent-chat-replying.agent-chat-rewinding { border-left-color: var(--ny-accent, var(--ny-accent)); background: color-mix(in srgb, var(--ny-accent) 9%, transparent); white-space: normal; }
 .agent-chat-replying.agent-chat-rewinding span { white-space: normal; }
 .agent-chat-message-actions button.on { color: var(--ny-accent, var(--ny-accent)); }
 .agent-chat-message.rewind-dropped { opacity: .38; transition: opacity 160ms ease; }
-/* Prochain prompt suggéré : texte fantôme dans le champ, rappel de touche discret dans la barre. */
+/* Suggested next prompt: ghost text in the field, discreet key hint in the bar. */
 .agent-chat-next-prompt { flex: none; align-self: center; display: inline-flex; align-items: center; gap: 6px; padding: 0 2px 0 4px; color: var(--ny-text-muted, var(--muted)); font-size: 12px; white-space: nowrap; animation: agent-chat-next-in 160ms ease; }
 .agent-chat-next-prompt kbd { padding: 1px 6px; border: 1px solid var(--ny-border, var(--line)); border-radius: 5px; background: var(--ny-surface-raised); font: 11px/1.4 var(--ny-font-mono, ui-monospace, monospace); color: var(--ny-text); }
 .agent-chat-next-prompt.source-ai kbd { border-color: color-mix(in srgb, var(--ny-accent) 55%, transparent); }
@@ -72,7 +72,7 @@
 .agent-chat-actions .agent-chat-next-prompt button:hover { background: var(--ny-surface-raised); color: var(--ny-text); }
 @keyframes agent-chat-next-in { from { opacity: 0; } to { opacity: 1; } }
 @media (max-width: 640px) { .agent-chat-next-prompt { font-size: 0; gap: 2px; } .agent-chat-next-prompt kbd { font-size: 11px; } }
-/* Fil et compositeur sur la même colonne de 820px. Le % d'un padding se rapporte au conteneur (toute la largeur, barre « Demandes » comprise) : on la retire. */
+/* Thread and composer on the same 820px column. A padding % refers to the container (full width, "Requests" bar included): subtract it. */
 @media (min-width: 901px) {
   .agent-conversation:has(.agent-chat-timeline-sidebar.open) { --agent-chat-side: 290px; }
   .agent-conversation:has(.agent-chat-timeline-sidebar.collapsed) { --agent-chat-side: 44px; }
@@ -87,7 +87,7 @@
   }
 }
 
-/* Téléphone : pas de touche Tab, la suggestion devient une pastille à toucher au-dessus de la saisie. */
+/* Phone: no Tab key, the suggestion becomes a tappable chip above the input. */
 .agent-chat-next-chip { display: none; }
 @media (max-width: 759px) {
   .agent-chat-next-chip { display: flex; align-items: center; gap: 4px; margin: 0 0 6px; max-width: 100%; min-width: 0; }

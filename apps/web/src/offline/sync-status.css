@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Pastille de synchronisation (en-tête) et son panneau. */
+/* Sync badge (header) and its panel. */
 .nys-button { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 34px; color: var(--ny-text-muted); }
 .nys-button.nys-synced { color: var(--ny-text-faint); }
 .nys-button.nys-offline { color: var(--orange); }
@@ -15,7 +15,7 @@
 .nys-button.nys-conflict { --nys-tone: var(--red); }
 .nys-button.nys-pending, .nys-button.nys-syncing { --nys-tone: var(--ny-accent); }
 .nys-button b { position: absolute; top: 2px; right: 2px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--ny-radius-pill); background: var(--nys-tone); font-size: 10px; font-weight: var(--ny-weight-strong); line-height: 16px; text-align: center; box-shadow: 0 0 0 2px var(--ny-canvas); pointer-events: none; }
-/* Le chiffre reste lisible sur la pastille colorée. */
+/* The count stays readable on the colored badge. */
 .nys-button b { color: var(--ny-canvas); }
 .nys-with-text b { position: static; box-shadow: none; }
 .nys-spin { animation: nys-spin 1s linear infinite; }

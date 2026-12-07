@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Apparence par profil : thème qui suit l'appareil, accent, densité, police, largeur et taille du texte du fil. Posée sur <html>, relue par apps/web/public/theme-boot.js au premier rendu.
+// Per-profile appearance: theme following the device, accent, density, font, thread width and text size. Set on <html>, re-read by apps/web/public/theme-boot.js on first render.
 export const APPEARANCE_KEY = "noyau:appearance";
 export const DEFAULT_APPEARANCE = Object.freeze({ mode: "theme", accent: null, density: "comfortable", font: "default", threadWidth: "comfort", threadText: "default" });
 export const ACCENTS = ["#b8ff5e", "#5ee6c8", "#60a5fa", "#a78bfa", "#f472b6", "#f87171", "#f5a524", "#e1b047"];
@@ -17,7 +17,7 @@ export function normalizeAppearance(value) {
   };
 }
 
-// En mode système, un appareil clair donne le thème clair ; un appareil sombre garde le thème sombre choisi (Noyau si le choix était clair).
+// In system mode, a light device gives the light theme; a dark device keeps the chosen dark theme (Noyau if the choice was light).
 export function resolveTheme(theme, appearance, prefersDark) {
   if (normalizeAppearance(appearance).mode !== "system") return theme;
   if (!prefersDark) return "light";
@@ -31,7 +31,7 @@ export function luminance(hex) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-// Sur fond clair, un accent trop lumineux est assombri jusqu'à rester lisible (contraste ≥ 3:1 sur blanc).
+// On a light background, an overly bright accent is darkened until it stays readable (contrast >= 3:1 on white).
 export function accentFor(hex, theme) {
   if (!HEX.test(String(hex || ""))) return null;
   let color = hex.toLowerCase();
@@ -67,7 +67,7 @@ function paint() {
   return resolved;
 }
 
-// theme : thème choisi par le profil. appearance absente : on garde la dernière connue (changement de thème seul).
+// theme: theme chosen by the profile. appearance missing: keep the last known one (theme change only).
 export function applyAppearance(theme, appearance) {
   if (typeof window === "undefined") return theme;
   if (!media && window.matchMedia) {

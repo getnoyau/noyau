@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Capteur réel et erreurs du coffre biométrique : codes natifs (iOS, Android), serveur et réseau ramenés à une phrase claire.
+// Real sensor and biometric vault errors: native codes (iOS, Android), server and network boiled down to one clear sentence.
 import { tr, trKey } from "./i18n.js";
 
-// « kind » renvoyé par BiometricVault.status (iOS : faceid/touchid/opticid ; Android : fingerprint/face/iris/biometric).
+// "kind" returned by BiometricVault.status (iOS: faceid/touchid/opticid; Android: fingerprint/face/iris/biometric).
 const SENSORS = {
   faceid: { name: "Face ID", with: "Face ID", icon: "faceId" },
   touchid: { name: "Touch ID", with: "Touch ID", icon: "fingerprint" },
@@ -13,7 +13,7 @@ const SENSORS = {
   biometric: { name: trKey("biometric.biometrics"), with: trKey("biometric.biometrics2"), icon: "fingerprint" },
 };
 
-// Anciens libellés enregistrés avant « kind » (« Face ID · ios », « Empreinte · android »…).
+// Old labels stored before "kind" ("Face ID · ios", "Empreinte · android"...).
 export function sensorKind({ kind, label, platform } = {}) {
   if (SENSORS[kind]) return kind;
   const text = String(label || "").toLowerCase();
@@ -34,8 +34,8 @@ export function biometricSensor(source) {
   return { kind, icon: sensor.icon, name: tr(sensor.name), with: withName, unlock: tr("biometric.unlock", withName) };
 }
 
-// tone : quiet = simple rappel (annulation), warning = à corriger côté téléphone, error = l'accès doit être refait.
-// action : retry = réessayer la biométrie ; wait = réessayer plus tard ; relogin = mot de passe puis réactivation.
+// tone: quiet = simple reminder (cancellation), warning = to fix on the phone, error = access must be set up again.
+// action: retry = try biometrics again; wait = try again later; relogin = password then re-enable.
 const MESSAGES = {
   CANCELLED: { tone: "quiet", action: "retry", title: "", detail: trKey("biometric.unlockCancelledTapButtonWhen") },
   BUSY: { tone: "quiet", action: "retry", title: "", detail: trKey("biometric.checkAlreadyProgress") },
@@ -59,7 +59,7 @@ const MESSAGES = {
 };
 export const BIOMETRIC_ERROR_CODES = Object.keys(MESSAGES);
 
-// Anciennes versions des plugins (CANCELLED fourre-tout) et codes Capacitor génériques.
+// Old plugin versions (catch-all CANCELLED) and generic Capacitor codes.
 const ALIASES = { INVALID: "VAULT", STORAGE: "VAULT", UNIMPLEMENTED: "UNAVAILABLE", NOT_ENABLED: "VAULT" };
 
 export function biometricErrorCode(error, { context = "unlock" } = {}) {
@@ -82,7 +82,7 @@ export function biometricErrorCode(error, { context = "unlock" } = {}) {
   return "UNKNOWN";
 }
 
-// { code, tone, action, title, detail } prêt à afficher ; jamais le texte technique de l'erreur.
+// { code, tone, action, title, detail } ready to display; never the technical text of the error.
 export function describeBiometricError(error, { sensor, context = "unlock" } = {}) {
   const code = biometricErrorCode(error, { context });
   const entry = MESSAGES[code];
@@ -95,7 +95,7 @@ export function describeBiometricError(error, { sensor, context = "unlock" } = {
   return { code, tone: entry.tone, action: entry.action, title: entry.title ? tr(entry.title) : "", detail };
 }
 
-// Capteur absent ou non configuré, d'après status() : raison à afficher dans Réglages.
+// Sensor missing or not set up, according to status(): reason to show in Settings.
 export function biometricUnavailableReason(status = {}) {
   const code = status.reason;
   if (code === "NOT_ENROLLED") return tr("biometric.addFaceFingerprintPhonesSettings");

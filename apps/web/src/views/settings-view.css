@@ -15,7 +15,7 @@
 .settings-list .setting-threshold input:focus-visible { outline: 2px solid var(--ny-accent, var(--green)); outline-offset: 1px; }
 
 /* From appearance.css */
-/* Réglages d'apparence. styles.css donne flex: 1 1 0 aux div des lignes : les contrôles reprennent leur taille. */
+/* Appearance settings. styles.css gives flex: 1 1 0 to row divs: controls get their size back. */
 .settings-page .nyap.nyap.nyap.nyap.nyap.nyap-swatches, .settings-page .nyap.nyap.nyap.nyap.nyap.nyap-segment { flex: none; max-width: 100%; }
 .settings-page .nyap.nyap.nyap.nyap.nyap.nyap-swatches { max-width: 260px; justify-content: flex-end; }
 .nyap-swatches { display: flex; flex-wrap: wrap; gap: var(--ny-space-2); align-items: center; margin-left: auto; }
@@ -75,7 +75,7 @@
 .nymy-list strong em { margin-left: var(--ny-space-2); padding: 1px var(--ny-space-2); border-radius: var(--ny-radius-pill); background: var(--ny-accent-soft); color: var(--ny-accent); font-style: normal; font-size: var(--ny-text-2xs); font-weight: var(--ny-weight-medium); }
 .nymy-list small { color: var(--ny-text-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 759px) { .nymy-list li { padding: var(--ny-space-2) var(--ny-space-3); } }
-/* Accès des plugins (jetons d'appareils) */
+/* Plugin access (device tokens) */
 .nyplugdev { display: grid; gap: var(--ny-space-2); padding: var(--ny-space-3) 0; border-bottom: 1px solid var(--ny-border-subtle); }
 .nyplugdev:first-child { padding-top: 0; }
 .nyplugdev:last-child { border-bottom: 0; padding-bottom: 0; }
@@ -96,7 +96,7 @@
   .settings-page .settings-list .nyplugdev.nyplugdev .nyplugdev-head > button { flex-basis: 100%; }
   .settings-page .settings-list .nyplugdev.nyplugdev .nymy-list li > button { min-height: 40px; }
 }
-/* Supprimer mon compte : ligne de réglage, puis confirmation dans la même carte (motif de « Appareils connectés »). */
+/* Delete my account: settings row, then confirmation in the same card (same pattern as "Connected devices"). */
 .settings-page .settings-list > article.nydel-head.open { border-bottom: 0; }
 .settings-page .settings-list > article.nydel-row { display: block; min-height: 0; padding-top: 0; }
 .nydel-confirm { display: grid; gap: var(--ny-space-2); }
@@ -153,7 +153,7 @@
   .ny-theme-options { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ny-space-2); }
   .ny-theme-preview { height: 56px; }
 }
-/* Réglages · Stockage : réglages par catégorie et aperçu avant nettoyage. */
+/* Settings · Storage: per-category settings and preview before cleanup. */
 .settings-page .settings-list > article > .storage-maint-controls { display: flex; align-items: center; gap: var(--ny-space-3); margin-left: auto; flex: none; }
 .settings-page .settings-list > article > .storage-maint-controls > .ny-switch.ny-switch { display: inline-block; width: 34px; min-width: 34px; height: 20px; padding: 0; flex: none; }
 .settings-page .settings-list article .storage-maint-usage { color: var(--ny-text); font-variant-numeric: tabular-nums; }
@@ -198,5 +198,5 @@
 
 /* From setup-guide.css */
 .ny-settings-onboard { padding: 0; border-bottom: 1px solid var(--ny-border); }
-/* Dans Réglages, la liste prend la marge des autres lignes, sans second cadre. */
+/* In Settings, the list takes the margin of the other rows, without a second frame. */
 .ny-settings-onboard .ny-onboard { padding: var(--ny-space-4) var(--ny-settings-pad, var(--ny-space-5)); border: 0; border-radius: 0; background: transparent; }

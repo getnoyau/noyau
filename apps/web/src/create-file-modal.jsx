@@ -9,7 +9,7 @@ let nextId = 1;
 const blank = () => ({ id: String(nextId++), name: "", content: "" });
 const size = (text) => { const bytes = new Blob([text]).size; return bytes < 1024 ? tr("common.b", bytes) : tr("common.kb", (bytes / 1024).toFixed(1)); };
 
-// Texte joint : un jeton, une config ou un long texte part en fichier joint au message, sans encombrer la saisie.
+// Attached text: a token, a config or a long text goes as a file attached to the message, without cluttering the input.
 export function CreateFileModal({ session, api, onClose, onSend }) {
   const [files, setFiles] = useState(() => [blank()]);
   const [saving, setSaving] = useState(false);

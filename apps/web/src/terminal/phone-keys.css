@@ -19,7 +19,7 @@
 .ny-pk-sep { flex: none; width: 1px; height: 18px; margin: 0 2px; background: var(--ny-border-subtle); }
 .ny-pk .ny-pk-more { display: grid; flex: none; place-items: center; width: 40px; height: 40px; min-height: 40px; padding: 0; border: 1px solid var(--ny-border-subtle); border-radius: 50%; background: var(--ny-surface); color: var(--ny-text); cursor: pointer; }
 .ny-pk .ny-pk-more:active { background: var(--ny-pressed); }
-/* Actions sheet: three main tiles, then rounded groups (Écran, Agent, Créer). */
+/* Actions sheet: three main tiles, then rounded groups (Screen, Agent, Create). */
 .ny-modal.ny-pk-sheet { max-height: min(70dvh, calc(100dvh - var(--ny-kb, 0px))); background: var(--ny-surface-raised, var(--ny-surface)); }
 .ny-pk-sheet .ny-sheet-body { display: grid; gap: 14px; padding-top: 8px; overscroll-behavior: contain; }
 .ny-pk-top { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }

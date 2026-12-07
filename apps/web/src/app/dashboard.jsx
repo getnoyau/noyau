@@ -104,7 +104,7 @@ export function Dashboard({ primaryProfile = false, sessions, projects, onProjec
   const claudeAccounts = visibleClaudeAccounts(quotas.claudeAccounts);
   const multiClaude = claudeAccounts.length > 1;
   const claudeRows = claudeAccounts.map((account, index) => ({ ...account, ...claudeAccountView(account), sameAs: sameClaudeAccountAs(claudeAccounts, account), label: `Claude ${index + 1} · ${account.id === "primary" ? tr("common.primary") : account.name}` }));
-  // Un seul compte Claude : l'offre du compte principal, sinon celle du relevé de quota (profils membres).
+  // A single Claude account: the main account's plan, otherwise the one from the quota reading (member profiles).
   const claudePlan = (claudeRows[0]?.connected ? claudeRows[0].plan : null) || quotas.claude?.plan || null;
   const singleLimitResets = claudeRows.length ? claudeRows[0].limitResets : freshClaudeLimitResets(quotas.claude);
   const claudeNotice = (kind) => ({ checking: tr("app.checkingAccount"), disconnected: tr("common.signPending"), identityUnknown: tr("app.identityCouldNotVerified"), router: tr("app.apiProviderQuotaNotTracked"), duplicate: tr("common.reconnectionRequired"), unavailable: tr("app.quotaUnavailableOutdated"), resetPending: tr("app.resetNeedsVerification"), tokenExpired: tr("common.tokenExpired") })[kind] || "";
@@ -113,12 +113,12 @@ export function Dashboard({ primaryProfile = false, sessions, projects, onProjec
     quotas.claude?.sevenDay && { label: "7 j", ...quotas.claude.sevenDay },
   ].filter(Boolean);
 
-  // Comptes Codex : route du profil principal ; un membre recevait un 403 à chaque minute.
+  // Codex accounts: main profile route; a member got a 403 every minute.
   const codexAccountRows = useCodexAccountRows(api, primaryProfile);
   // Only the owner of the instance's Codex account can spend its free resets.
   const codexResets = primaryProfile ? quotas.codex?.limitResets || null : null;
   const afterReset = () => onRefreshQuotas?.().catch(() => {});
-  // Moteur absent de cette machine : pas de ligne de quota vide. Liste inconnue (démarrage) : on montre tout.
+  // Engine missing on this machine: no empty quota row. Unknown list (startup): show everything.
   const installedEngine = (provider) => !assistants || assistants[provider] !== false;
   const [reconnecting, setReconnecting] = useState(null);
   const RECONNECT_NOTICES = new Set(["tokenExpired", "duplicate", "disconnected"]);
@@ -175,7 +175,7 @@ export function Dashboard({ primaryProfile = false, sessions, projects, onProjec
     return list;
   }, [sessions, projects, sortMode]);
   useEffect(() => {
-    // Météo coupée : ni position demandée, ni appel à Open-Meteo.
+    // Weather off: no position requested, no call to Open-Meteo.
     if (!widgets.weather) return undefined;
     let disposed = false;
     const apply = (next) => {
@@ -183,8 +183,8 @@ export function Dashboard({ primaryProfile = false, sessions, projects, onProjec
       setWeather(next);
       try { localStorage.setItem("noyau-weather", JSON.stringify(next)); } catch { /* cache optional */ }
     };
-    // iOS refuse la geolocalisation hors HTTPS de confiance: on demande quand meme la meteo,
-    // le serveur repond avec la derniere position connue.
+    // iOS refuses geolocation outside trusted HTTPS: still request the weather,
+    // the server answers with the last known position.
     const lastKnown = () => api("/api/weather").then(apply).catch(() => {});
     if (demoRequested()) {
       lastKnown();

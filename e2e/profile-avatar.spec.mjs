@@ -3,7 +3,7 @@ import { test, expect } from "@playwright/test";
 import sharp from "sharp";
 import { auditUi } from "./ui-audit.mjs";
 
-// Profile photo in Réglages > Mon compte (demo mode, neutral demo photo): shown, cropped, uploaded, removed.
+// Profile photo in Settings > My account (demo mode, neutral demo photo): shown, cropped, uploaded, removed.
 test.use({ serviceWorkers: "block" });
 const CASES = [
   { width: 1280, theme: "noyau" },

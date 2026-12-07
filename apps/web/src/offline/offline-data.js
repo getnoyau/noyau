@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Résumés de l'accueil hors ligne, calculés uniquement à partir de ce qui est déjà enregistré sur l'appareil.
-// Pas de i18n ici : les libellés sont formés dans offline-home.jsx.
+// Offline home summaries, computed only from what is already stored on the device.
+// No i18n here: labels are built in offline-home.jsx.
 
 const dayOf = (value) => String(value || "").slice(0, 10);
 
-// Notes récentes : titre et court extrait seulement, jamais le corps complet.
+// Recent notes: title and short excerpt only, never the full body.
 export function notesSnapshot(value, limit = 5) {
   if (!Array.isArray(value?.notes)) return null;
   return value.notes
@@ -28,11 +28,11 @@ const QUEUE_KINDS = [
 ];
 const OP_KINDS = { todos: "todo", notes: "note", plugins: "plugin" };
 
-// File d'attente : mutations différées (tâches, notes, plugins) et opérations Courses pas encore envoyées.
+// Queue: deferred mutations (todos, notes, plugins) and Courses operations not sent yet.
 export function pendingChanges(queue = [], groceryOps = []) {
   const items = [];
   for (const item of Array.isArray(queue) ? queue : []) {
-    // Opération du moteur hors ligne (collection + type) ou ancienne mutation HTTP (chemin + méthode).
+    // Offline engine operation (collection + type) or legacy HTTP mutation (path + method).
     if (item?.collection) { items.push({ id: item.id, kind: OP_KINDS[item.collection] || "other", action: item.type === "raw" ? String(item.method || "POST").toUpperCase() : item.type === "record" ? "action" : item.type === "subscription" ? "update" : item.type, at: item.at || null, title: item.title || "" }); continue; }
     const kind = QUEUE_KINDS.find(([pattern]) => pattern.test(String(item?.path || "")))?.[1] || "other";
     items.push({ id: item.id || `${item.path}-${item.timestamp}`, kind, action: String(item.method || "POST").toUpperCase(), at: item.timestamp || null });

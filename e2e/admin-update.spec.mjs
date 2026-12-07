@@ -12,7 +12,7 @@ const CURRENT = JSON.parse(fs.readFileSync(new URL("../package.json", import.met
 const [MAJOR, MINOR] = CURRENT.split(".").map(Number);
 const NEXT = `${MAJOR}.${MINOR + 1}.0`;
 
-// Administration > Mise à jour (demo): badge and banner for the admin, notes rendered without HTML, confirmation, progress, never for a member.
+// Administration > Update (demo): badge and banner for the admin, notes rendered without HTML, confirmation, progress, never for a member.
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
 
 const prepare = (page, { member = false, theme = "noyau", lang = "fr", latency = 0 } = {}) => page.addInitScript(([asMember, value, language, delay]) => {

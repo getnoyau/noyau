@@ -25,7 +25,7 @@ export function preloadProjectImage(src) {
 function useProjectImage(src) {
   const local = typeof src === "string" && src.startsWith("/api/");
   const cached = projectImageCache.get(src);
-  // Vignette gardee en local: le logo s'affiche au premier rendu, sans attendre le cache asynchrone ni le reseau.
+  // Thumbnail kept locally: the logo shows on first render, without waiting for the async cache or the network.
   const [resolved, setResolved] = useState(() => cached || (local ? readProjectThumb(src) || "" : src));
   useEffect(() => {
     if (!local) { setResolved(src); return; }

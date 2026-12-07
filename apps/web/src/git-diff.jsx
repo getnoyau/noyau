@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Affichage d'un fichier de diff: unifié ou côte à côte, mots modifiés, coloration, commentaires sur une plage de lignes.
+// Diff file view: unified or side by side, changed words, highlighting, comments on a line range.
 import React, { useMemo, useState } from "react";
 import { tr } from "./i18n.js";
 import { countHits, languageFromPath, pairChanges, parsePatch, segmentLine, splitRows, tokenize, wordChange } from "./git-utils.js";
@@ -37,7 +37,7 @@ function CommentNote({ comment, onRemove }) {
   );
 }
 
-// Une ligne commentable porte un côté (old/new) et un numéro; un clic choisit, Maj+clic étend la plage.
+// A commentable line has a side (old/new) and a number; click selects, Shift+click extends the range.
 function useSelection() {
   const [selection, setSelection] = useState(null);
   const pick = (side, number, extend) => setSelection((current) => extend && current && current.side === side ? { side, start: Math.min(current.anchor, number), end: Math.max(current.anchor, number), anchor: current.anchor, open: true } : { side, start: number, end: number, anchor: number, open: true });

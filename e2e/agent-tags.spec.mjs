@@ -2,7 +2,7 @@
 import { test, expect } from "@playwright/test";
 
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
-for (const width of [390, 1280]) test(`logos dans suggestions de tags à ${width}px`, async ({ page }) => {
+for (const width of [390, 1280]) test(`logos in tag suggestions at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 844 });
   const profile = { id: "owner", name: "Test", theme: "noyau", primary: true, hasPassword: true };
   const agents = [

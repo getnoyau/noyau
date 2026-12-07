@@ -139,7 +139,7 @@ export function detectProjectFiles(text, files) {
 const MEDIA_TYPES = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", heic: "image/heic", mp4: "video/mp4", mov: "video/quicktime", m4v: "video/x-m4v" };
 export function mediaType(filename) { return MEDIA_TYPES[String(filename).split(".").pop().toLowerCase()] || ""; }
 
-// iPhone/iPad : un lien de téléchargement ne propose que « Enregistrer dans Fichiers ». Le partage système d'une photo ou vidéo propose « Enregistrer l'image ».
+// iPhone/iPad: a download link only offers "Save to Files". The system share sheet for a photo or video offers "Save Image".
 export async function saveBlob(blob, filename, { nav = typeof navigator !== "undefined" ? navigator : null } = {}) {
   const type = mediaType(filename);
   const touch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
@@ -195,7 +195,7 @@ export function mergeFiles(mentioned, delivered = []) {
   return [...mentioned, ...delivered.filter((file) => !seen.has(file.name))];
 }
 
-// Rattache chaque fichier déposé à la réponse qui suit le dépôt, ou à la dernière si l'agent n'a pas encore répondu.
+// Ties each dropped file to the reply that follows the drop, or to the last one if the agent has not replied yet.
 export function attachFileDeliveries(messages, deliveries, files = []) {
   const attached = new Map();
   const time = (value) => (typeof value === "number" ? value : Date.parse(value) || 0);
@@ -205,9 +205,9 @@ export function attachFileDeliveries(messages, deliveries, files = []) {
   const oldest = time(messages[0].at);
   for (const delivery of deliveries) {
     const at = time(delivery.at);
-    // Dépôt antérieur à la page chargée: il réapparaîtra quand on remontera le fil.
+    // Drop older than the loaded page: it will reappear when scrolling up the thread.
     if (at < oldest) continue;
-    // Pas encore de réponse après le dépôt: il s'affichera sur la suivante, pas sur une ancienne sans rapport.
+    // No reply yet after the drop: it will show on the next one, not on an unrelated older one.
     // Some engines (e.g. Antigravity) truncate transcript timestamps to whole seconds (.000Z): match same-second deposits.
     const floorSec = Math.floor(at / 1000) * 1000;
     const target = replies.find((message) => {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Badge d'offre d'un abonnement (Pro, Max 5x, Plus…), commun à tous les moteurs ; rien si l'offre est inconnue.
-// plan : { id, label } (apps/server/subscription-plan.js) ; une chaîne seule vient d'une réponse en cache plus ancienne.
+// Subscription plan badge (Pro, Max 5x, Plus...), shared by all engines; nothing if the plan is unknown.
+// plan: { id, label } (apps/server/subscription-plan.js); a plain string comes from an older cached response.
 import { tr } from "./i18n.js";
 
 export const planLabel = (plan) => (typeof plan === "string" ? plan : plan?.label) || "";

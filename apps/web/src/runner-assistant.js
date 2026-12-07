@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Assistant « Partager un logiciel » : Noyau propose la commande, la machine du runner décide de partager.
+// "Share software" assistant: Noyau suggests the command, the runner machine decides to share.
 
 export const SHARE_APPS = [
   {
@@ -20,7 +20,7 @@ export const SHARE_APPS = [
   { app: "comfyui", label: "ComfyUI", group: "model", kind: "http", id: "comfyui", port: 8188, steps: ["Start ComfyUI on the runner's machine.", "Run the command below."], use: "ComfyUI API on a local Noyau port." },
 ];
 
-// Emplacement du runner posé par install.sh / install.ps1 sur chaque système.
+// Runner location set by install.sh / install.ps1 on each system.
 export function runnerCommand(os) {
   if (os === "win32") return { shell: "powershell", prefix: 'node "$env:LOCALAPPDATA\\noyau-runner\\noyau-runner.mjs"' };
   if (os === "darwin") return { shell: "bash", prefix: 'node "$HOME/Library/Application Support/noyau-runner/bin/noyau-runner.mjs"' };
@@ -33,7 +33,7 @@ export function shareCommand(item, os) {
   return `${prefix} share tcp ${item.id} 127.0.0.1:${item.port} --protocol http --app ${item.app} --label "${item.label}"`;
 }
 
-// Fusion du catalogue, de ce que la machine a repéré et de ce qu'elle partage déjà ; les logiciels présents d'abord.
+// Merges the catalog, what the machine detected and what it already shares; installed software first.
 export function assistantItems(runner) {
   const detected = new Map((runner?.detected || []).map((item) => [item.app, item]));
   const shared = new Set((runner?.resources || []).flatMap((resource) => [resource.app, resource.id]).filter(Boolean));

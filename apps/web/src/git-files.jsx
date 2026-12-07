@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Visionneuse et éditeur de fichiers du dépôt: recherche de fichier, révision, commentaires de lignes, enregistrement protégé.
+// Repo file viewer and editor: file search, revision, line comments, guarded save.
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { tr } from "./i18n.js";
 import { languageFromPath, segmentLine, tokenize } from "./git-utils.js";

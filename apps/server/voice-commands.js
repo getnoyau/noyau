@@ -200,6 +200,6 @@ export function parseCommand(text, { agents = [], projects = [] } = {}) {
     if (project) return answer({ action: "open-project", id: project.id, name: project.name, score: project.score }, opened);
   }
 
-  // Rien de reconnu: on ne repond que si l'utilisateur s'adressait bien a Noyau.
+  // Nothing recognized: answer only if the user was really addressing Noyau.
   return awake ? { action: "unknown", target: target || rest } : null;
 }

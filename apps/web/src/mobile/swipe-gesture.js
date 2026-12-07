@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Glissement horizontal d'une ligne de liste : décisions pures, testées sans navigateur.
+// Horizontal swipe on a list row: pure decisions, tested without a browser.
 import { EDGE_WIDTH } from "./edge-swipe.js";
 
 export const LOCK_DISTANCE = 8;
@@ -9,10 +9,10 @@ export const FLICK_SPEED = 0.5; // px/ms
 export const FLICK_MIN = 40;
 export { EDGE_WIDTH };
 
-// Départ près du bord gauche : réservé au geste retour d'iOS.
+// Start near the left edge: reserved for the iOS back gesture.
 export const startsOnBackEdge = (x, edge = EDGE_WIDTH) => x <= edge;
 
-// Premier mouvement franc : "x" (glissement), "y" (défilement, on lâche), null (pas encore décidé).
+// First clear movement: "x" (swipe), "y" (scroll, let go), null (not decided yet).
 export function lockDirection(dx, dy, lock = LOCK_DISTANCE) {
   if (Math.abs(dx) < lock && Math.abs(dy) < lock) return null;
   return Math.abs(dx) > Math.abs(dy) ? "x" : "y";
@@ -20,7 +20,7 @@ export function lockDirection(dx, dy, lock = LOCK_DISTANCE) {
 
 export const swipeThreshold = (width) => Math.max(MIN_THRESHOLD, (width || 0) * THRESHOLD_RATIO);
 
-// Déplacement affiché : libre jusqu'à la limite, puis résistance élastique ; très freiné côté sans action.
+// Displayed offset: free up to the limit, then elastic resistance; heavily damped on the side without an action.
 export function swipeOffset(dx, { width = 360, leading = true, trailing = true } = {}) {
   const allowed = dx > 0 ? leading : trailing;
   const sign = Math.sign(dx);
@@ -30,7 +30,7 @@ export function swipeOffset(dx, { width = 360, leading = true, trailing = true }
   return sign * (distance <= limit ? distance : limit + (distance - limit) * 0.25);
 }
 
-// À la levée du doigt : "leading" (glissé vers la droite), "trailing" (vers la gauche) ou null.
+// On finger lift: "leading" (swiped right), "trailing" (left) or null.
 export function swipeDecision(dx, velocity, { width = 360, leading = true, trailing = true } = {}) {
   const side = dx > 0 ? "leading" : dx < 0 ? "trailing" : null;
   if (!side || (side === "leading" ? !leading : !trailing)) return null;

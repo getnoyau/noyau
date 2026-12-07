@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Réglages : conversations Claude Code, Codex et Pi ouvertes hors de Noyau, reprises dans un agent Noyau.
+// Settings: Claude Code, Codex and Pi conversations opened outside Noyau, resumed in a Noyau agent.
 import React, { useMemo, useState } from "react";
 import { AppIcon } from "./app-icon.jsx";
 import { tr, trCount, LOCALE } from "./i18n.js";

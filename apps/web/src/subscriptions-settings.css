@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Réglages > Comptes et moteurs : bascule automatique et abonnements. */
+/* Settings > Accounts and engines: automatic switching and subscriptions. */
 .nysub-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ny-space-2, 8px); margin: var(--ny-space-3, 12px) 0; }
-/* grid-column et margin : annule la règle téléphone .settings-list article button (styles.css). */
+/* grid-column and margin: cancel the phone rule .settings-list article button (styles.css). */
 .settings-list .nysub .nysub-mode, .nysub-mode { display: grid; grid-column: auto; margin: 0; align-content: start; gap: 4px; width: 100%; height: auto; min-height: 0; padding: var(--ny-space-3, 12px); border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: var(--ny-radius-lg, 10px); background: var(--ny-surface, transparent); color: var(--ny-text, inherit); font: inherit; text-align: left; cursor: pointer; }
 .nysub-mode b { font-size: var(--ny-text-md, 14px); font-weight: var(--ny-weight-medium, 500); line-height: 1.3; }
 .nysub-mode small { color: var(--ny-text-muted); font-size: var(--ny-text-xs, 12px); line-height: 1.35; }

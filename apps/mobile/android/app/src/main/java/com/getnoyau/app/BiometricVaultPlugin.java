@@ -27,9 +27,9 @@ import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
-// Codes partagés avec iOS (BiometricVaultPlugin.swift) et src/biometric-errors.js :
+// Codes shared with iOS (BiometricVaultPlugin.swift) and src/biometric-errors.js:
 // CANCELLED, FAILED, LOCKOUT, LOCKOUT_PERMANENT, INVALIDATED, NOT_ENROLLED, NO_PASSCODE, UNAVAILABLE, VAULT, BUSY.
-// Comme sur iOS, pas de repli sur le code de l'appareil : seule une biométrie forte (classe 3) déchiffre le secret.
+// As on iOS, no fallback to the device passcode: only strong biometrics (class 3) decrypt the secret.
 @CapacitorPlugin(name = "BiometricVault")
 public class BiometricVaultPlugin extends Plugin {
     private static final int STRONG = BiometricManager.Authenticators.BIOMETRIC_STRONG;
@@ -59,7 +59,7 @@ public class BiometricVaultPlugin extends Plugin {
         return value == null || value.isEmpty() || value.length() > max ? fallback : value;
     }
 
-    // Le système ne dit pas quel capteur fort servira : on nomme le seul présent, sinon « biométrie ».
+    // The system does not say which strong sensor will be used: name the only one present, otherwise "biometrics".
     private String kind() {
         PackageManager packages = getContext().getPackageManager();
         boolean finger = packages.hasSystemFeature(PackageManager.FEATURE_FINGERPRINT);
@@ -75,7 +75,7 @@ public class BiometricVaultPlugin extends Plugin {
         KeyguardManager keyguard = (KeyguardManager) getContext().getSystemService(Context.KEYGUARD_SERVICE);
         return keyguard == null || keyguard.isDeviceSecure();
     }
-    // null : biométrie forte prête.
+    // null: strong biometrics ready.
     private String availability() {
         if (!deviceSecure()) return "NO_PASSCODE";
         int result = BiometricManager.from(getContext()).canAuthenticate(STRONG);
@@ -126,7 +126,7 @@ public class BiometricVaultPlugin extends Plugin {
                         .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setUserAuthenticationRequired(true);
                     if (Build.VERSION.SDK_INT >= 30) spec.setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG);
                     else spec.setUserAuthenticationValidityDurationSeconds(-1);
-                    // Nouvelle empreinte ou nouveau visage : la clé devient inutilisable (équivalent de .biometryCurrentSet).
+                    // New fingerprint or face: the key becomes unusable (equivalent of .biometryCurrentSet).
                     if (Build.VERSION.SDK_INT >= 24) spec.setInvalidatedByBiometricEnrollment(true);
                     KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore"); generator.init(spec.build()); generator.generateKey();
                     cipher.init(Cipher.ENCRYPT_MODE, (SecretKey) store.getKey(name, null));

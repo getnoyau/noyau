@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Textes du centre admin. tr est injecté : node --test ne charge pas en.json.
+// Admin center texts. tr is injected: node --test does not load en.json.
 import { trEnglish as fill } from "./i18n.js";
 
 export function formatBytes(bytes, locale = "fr-FR", tr = fill) {
   const value = Number(bytes) || 0;
-  // Clés avec le nombre : « Go » seul désigne aussi la décision go / no-go en anglais.
+  // Keys carrying the number: "Go" alone also means the go / no-go decision in English.
   const units = [(n) => tr("common.b", n), (n) => tr("common.kb", n), (n) => tr("common.mb", n), (n) => tr("common.gb", n), (n) => tr("admin.tb", n)];
   let index = 0;
   let size = value;

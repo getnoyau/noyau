@@ -90,7 +90,7 @@ test("router keeps a fictional notification feed with read and remove", () => {
 test("router serves the setup assistant state and remembers the phone once", () => {
   const route = createDemoRouter(demoData(0), () => Date.UTC(2026, 10, 27));
   const status = route("GET", "/api/setup/status");
-  // Codex reste à connecter : la démo montre la connexion guidée ; une fois faite, le statut suit.
+  // Codex still to connect: the demo shows the guided sign-in; once done, the status follows.
   assert.deepEqual(status.agents.map((agent) => agent.signedIn), [true, false, false]);
   const { login } = route("POST", "/api/setup/accounts/codex/main/login");
   assert.equal(login.state, "starting");
@@ -102,7 +102,7 @@ test("router serves the setup assistant state and remembers the phone once", () 
   assert.equal(route("GET", "/api/setup/status").phoneSeenAt, phoneSeenAt);
 });
 
-test("?demo=empty : première installation, sans moteur, projet ni agent", async () => {
+test("?demo=empty: first install, with no engine, project or agent", async () => {
   const { demoEmpty, emptyDemoData } = await import("./demo-mode.js");
   const values = new Map();
   const storage = { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: (key) => values.delete(key) };
@@ -132,7 +132,7 @@ test("demo story: switch at quota is visible and the shared memory survives the 
   assert.equal(history.versions.at(-1).assistant, "claude");
 });
 
-test("démo : la passerelle répond avec des formes complètes (l'écran Réglages ne plante pas)", () => {
+test("demo: the gateway answers with complete shapes (the Settings screen does not crash)", () => {
   const route = createDemoRouter(demoData(0), () => 1_000_000_000);
   assert.deepEqual(route("GET", "/api/gateway/status").models, []);
   assert.deepEqual(route("GET", "/api/gateway/keys").keys, []);

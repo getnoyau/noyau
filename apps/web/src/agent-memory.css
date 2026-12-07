@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Modale Mémoire commune : mise en page à onglets, barres de capacité et défilement borné. */
+/* Shared Memory modal: tabbed layout, capacity bars and bounded scrolling. */
 .ny-mem-meter-pill {
   flex: none; align-self: center; display: flex; align-items: center; gap: 8px; padding: 5px 10px;
   border: 1px solid var(--ny-border-subtle, var(--c-282f2a)); border-radius: 999px;

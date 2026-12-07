@@ -18,12 +18,12 @@ import { api } from "./api.js";
 import { UiIcon } from "./ui-icon.jsx";
 import { getPasswordFeedback } from "./password-feedback.js";
 
-// Écrans d'accès : session enregistrée côté client, champ mot de passe affichable, fragment #setup-code= lu une seule fois.
+// Access screens: session stored client-side, password field that can be revealed, #setup-code= fragment read only once.
 function storeLogin(data) {
   try {
     if (data?.profile?.id) localStorage.setItem(PROFILE_KEY, data.profile.id);
     rememberSessionToken(data?.token, localStorage, isNative);
-  } catch { /* Le cookie de session porte déjà la connexion. */ }
+  } catch { /* The session cookie already carries the sign-in. */ }
 }
 
 function readSetupFragment() {
@@ -34,7 +34,7 @@ function readSetupFragment() {
   } catch { return ""; }
 }
 
-// Erreur de connexion lisible (titre + quoi faire) ; l'adresse aide à comprendre un serveur injoignable.
+// Readable sign-in error (title + what to do); the address helps understand an unreachable server.
 function loginError(reason, fallback) {
   return authError(reason, { tr, host: authServerHost(), online: navigator.onLine !== false, fallback });
 }
@@ -72,7 +72,7 @@ function PasswordStrength({ password }) {
   return <div className="profile-pwd-strength"><div className={`profile-pwd-meter ${feedback.level}`}><span></span><span></span><span></span></div><span className={`profile-pwd-strength-label ${feedback.level}`}>{feedback.label}</span></div>;
 }
 
-// Hauteur réellement visible : le clavier d'un téléphone la réduit sans toujours redimensionner la page (iOS).
+// Actually visible height: a phone keyboard shrinks it without always resizing the page (iOS).
 function useVisibleHeight() {
   const [height, setHeight] = useState(() => window.visualViewport?.height || 0);
   useEffect(() => {
@@ -99,14 +99,14 @@ function AuthShell({ children, wide = false, busy = false }) {
 }
 
 const SOURCE_URL = "https://github.com/getnoyau/noyau";
-// Lien de la mention vers le code de la version servie (NOYAU_SOURCE_URL côté serveur), sinon le dépôt officiel.
+// Link of the notice to the code of the served version (server-side NOYAU_SOURCE_URL), otherwise the official repository.
 function useSourceUrl() {
   const [url, setUrl] = useState(SOURCE_URL);
   useEffect(() => { fetch("/version.json", { cache: "no-store" }).then((r) => r.json()).then((v) => { if (/^https?:\/\//.test(v?.sourceUrl || "")) setUrl(v.sourceUrl); }).catch(() => {}); }, []);
   return url;
 }
 
-// Pied des écrans d'accès : serveur visé, langue et thème réglables avant d'être connecté.
+// Footer of the access screens: target server, language and theme adjustable before signing in.
 function AuthFooter() {
   const sourceUrl = useSourceUrl();
   const [dark, setDark] = useState(() => document.documentElement.dataset.theme !== "light");
@@ -120,7 +120,7 @@ function AuthFooter() {
         <MenuSelect className="nyauth-lang" listClassName="nyauth-lang-list" value={currentLanguage()} onChange={setLanguage} label={tr("common.language")} icon={<UiIcon name="globe" size={14} />} trigger={currentLanguage().toUpperCase()} options={LANGUAGE_OPTIONS} />
         <button type="button" className="nyauth-footer-button icon" onClick={toggleTheme} aria-label={dark ? tr("app.switchLightTheme") : tr("app.switchDarkTheme")} title={dark ? tr("app.switchLightTheme") : tr("app.switchDarkTheme")}><UiIcon name={dark ? "sun" : "moon"} size={15} /></button>
       </span>
-      {/* Mention exigée par la licence (NOTICE, terme additionnel 1) : ne pas retirer. */}
+      {/* Notice required by the license (NOTICE, additional term 1): do not remove. */}
       <a className="nyauth-attribution" href={sourceUrl} target="_blank" rel="noopener noreferrer">{tr("common.poweredNoyau")}</a>
     </footer>
   );
@@ -188,7 +188,7 @@ function FirstRunSetup({ onLogin, initialCode = "" }) {
   );
 }
 
-// Lien d'invitation ou de réinitialisation (?invite=CODE) : la personne choisit son mot de passe et entre directement.
+// Invite or reset link (?invite=CODE): the person picks their password and gets straight in.
 function InvitationAccept({ code, onLogin, onCancel }) {
   const [invite, setInvite] = useState(null);
   const [password, setPassword] = useState("");
@@ -315,7 +315,7 @@ export function Login({ onLogin, onOffline }) {
     fetch("/api/auth/profiles", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => setConfig({ setupNeeded: data?.setupNeeded === true, picker: Boolean(data?.picker), signup: data?.signup || "closed", profiles: Array.isArray(data?.profiles) ? data.profiles : [], oidc: data?.oidc || { enabled: false, providerName: "SSO" } }))
-      // Serveur muet : le formulaire reste utilisable, avec l'état affiché et une relance.
+      // Silent server: the form stays usable, with the status shown and a retry.
       .catch(() => setConfig({ setupNeeded: false, picker: false, signup: "closed", profiles: [], oidc: { enabled: false, providerName: "SSO" }, unreachable: true }));
   }, [configNonce]);
 

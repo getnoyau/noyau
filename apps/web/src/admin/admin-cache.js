@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useEffect, useLayoutEffect, useRef } from "react";
 
-// Administration : dernière réponse de chaque lecture gardée en mémoire (stale-while-revalidate).
-// Une lecture déjà connue répond tout de suite avec l'ancienne donnée et la rafraîchit en arrière-plan ;
-// les abonnés (useCachedSync) reçoivent la nouvelle si elle diffère. Toute écriture vide le cache.
+// Administration: last response of each read kept in memory (stale-while-revalidate).
+// A known read answers right away with the old data and refreshes it in the background;
+// subscribers (useCachedSync) get the new data if it differs. Any write clears the cache.
 const store = new Map();
 const calledAt = new Map();
 const listeners = new Set();
-// Un même chemin relu dans les 10 s (sondage, « Actualiser ») passe par le réseau : pas de donnée en retard d'un tour.
+// The same path re-read within 10 s (polling, "Refresh") goes to the network: no data one round behind.
 const REPEAT_MS = 10_000;
 const keyOf = (path) => String(path).replace(/([?&])refresh=1(&|$)/, (_, lead, tail) => (tail ? lead : "")).replace(/[?&]$/, "");
 
@@ -34,8 +34,8 @@ export const peekCached = (path) => store.get(keyOf(path));
 export function onCachedUpdate(listener) { listeners.add(listener); return () => listeners.delete(listener); }
 export function clearAdminCache() { store.clear(); calledAt.clear(); }
 
-// Affiche la donnée connue avant la première peinture (pas de squelette au retour sur une section),
-// puis applique la version rafraîchie en arrière-plan.
+// Shows the known data before the first paint (no skeleton when coming back to a section),
+// then applies the version refreshed in the background.
 export function useCachedSync(path, apply) {
   const latest = useRef(apply);
   latest.current = apply;

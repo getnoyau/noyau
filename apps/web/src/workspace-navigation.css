@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Barre du bas et feuilles : src/mobile/mobile.css. Ici, seulement les retraits des pages historiques sous la barre. */
+/* Bottom bar and sheets: src/mobile/mobile.css. Here, only the insets of legacy pages under the bar. */
 @media (max-width: 759px) {
  .page { padding-left: 16px; padding-right: 16px; }
 }

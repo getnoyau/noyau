@@ -29,7 +29,7 @@ export function MemoryWarning({ session, api, onOpen, memoryOpen }) {
   const state = useMemoryUsage(session, api, memoryOpen);
   if (!state) return null;
   const label = state === "full" ? tr("agent.memoryFull") : tr("agent.memoryNearlyFull");
-  // Icône seule dans l'en-tête : le libellé long écrasait le nom de l'agent ; il reste en infobulle et pour les lecteurs d'écran.
+  // Icon only in the header: the long label squashed the agent name; it stays as a tooltip and for screen readers.
   return <button type="button" className={`memory-warning ${state}`} onClick={onOpen} aria-label={`${label} · ${tr("agent.openSharedMemory")}`} title={`${label} · ${tr("agent.openSharedMemory")}`}>
     <AppIcon name="memory" size={17}/><i aria-hidden="true" />
   </button>;

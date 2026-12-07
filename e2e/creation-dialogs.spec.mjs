@@ -3,7 +3,7 @@ import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 import { seedStorage } from "./helpers/storage.mjs";
 
-// Creation windows (Nouvel agent, Nouvelle équipe) and the composer's « pendant que l'agent travaille » mode, in demo.
+// Creation windows (New agent, New team) and the composer's "while the agent works" mode, in demo.
 const SHOTS = process.env.NOYAU_SHOTS_DIR;
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
 test.describe.configure({ timeout: 180_000 });
@@ -55,7 +55,7 @@ for (const [width, height, tag] of [[1280, 860, "desktop"], [390, 844, "phone"]]
     await expect(modal).toBeHidden();
   });
 
-  test(`Nouvelle équipe: engine cards and audit (${tag}, ${theme})`, async ({ page }) => {
+  test(`New team: engine cards and audit (${tag}, ${theme})`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await open(page, theme);
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("noyau:team-launch", { detail: {} })));

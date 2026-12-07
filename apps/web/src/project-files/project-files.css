@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Fichiers partagés d'un projet : en-tête, outils, liste ou grille, dépôt, sélection, corbeille. */
+/* A project's shared files: header, tools, list or grid, drop zone, selection, trash. */
 .pf { --pf-cols: 22px 32px minmax(0, 1fr) 84px 112px 104px; --pf-pad: var(--ny-space-3); position: relative; display: flex; flex-direction: column; gap: var(--ny-space-3); min-width: 0; margin: 0; padding: var(--ny-space-4); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-lg); background: var(--ny-surface); color: var(--ny-text); font-size: var(--ny-text-sm); }
 .agent-project-files-modal .pf { padding-top: 0; }
 .pw-workspace .pf { min-height: 320px; }
 
-/* Boutons du panneau */
+/* Panel buttons */
 .pf-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 0 var(--ny-space-3); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text); font: inherit; font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); white-space: nowrap; cursor: pointer; transition: background var(--ny-duration) var(--ny-ease), color var(--ny-duration) var(--ny-ease), border-color var(--ny-duration) var(--ny-ease); }
 .pf-btn:hover:not(:disabled) { background: var(--ny-surface-hover); }
 .pf-btn:focus-visible, .pf button:focus-visible, .pf input:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 1px; }
@@ -19,7 +19,7 @@
 .pf .ui-icon { flex: none; }
 .pf-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--ny-radius-pill); background: var(--ny-surface-active); color: var(--ny-text-muted); font-size: var(--ny-text-2xs); font-weight: var(--ny-weight-strong); font-variant-numeric: tabular-nums; }
 
-/* En-tête collé en haut quand la fenêtre défile */
+/* Header stuck to the top when the window scrolls */
 .pf-top { container: pf-top / inline-size; display: grid; gap: var(--ny-space-3); background: var(--ny-surface); }
 .agent-project-files-modal .pf-top { position: sticky; top: 0; z-index: 3; margin: 0 calc(var(--ny-space-4) * -1); padding: var(--ny-space-3) var(--ny-space-4) 0; }
 .pf-head { display: flex; align-items: center; gap: var(--ny-space-2); min-width: 0; }
@@ -31,7 +31,7 @@
 .pf-progress { height: 3px; overflow: hidden; margin-top: calc(var(--ny-space-2) * -1); border-radius: var(--ny-radius-pill); background: var(--ny-surface-active); }
 .pf-progress i { display: block; height: 100%; border-radius: inherit; background: var(--ny-accent); transition: width .3s var(--ny-ease); }
 
-/* Menus déroulants */
+/* Dropdown menus */
 .pf-pop { position: relative; flex: none; }
 .pf-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; display: grid; min-width: 220px; padding: 4px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-surface-raised); box-shadow: var(--ny-shadow-pop); }
 .pf-menu-item { display: flex; align-items: flex-start; gap: var(--ny-space-2); width: 100%; min-height: 34px; padding: 7px var(--ny-space-2); border: 0; border-radius: var(--ny-radius-sm); background: transparent; color: var(--ny-text); font: inherit; font-size: var(--ny-text-sm); text-align: left; cursor: pointer; }
@@ -43,7 +43,7 @@
 .pf-menu-heading { padding: 6px var(--ny-space-2) 2px; color: var(--ny-text-faint); font-size: var(--ny-text-xs); font-weight: var(--ny-weight-medium); }
 .pf-menu-sep { height: 1px; margin: 4px 2px; background: var(--ny-border-subtle); }
 
-/* Recherche, tri, affichage, filtres */
+/* Search, sort, display, filters */
 .pf-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--ny-space-2) var(--ny-space-3); padding-bottom: var(--ny-space-3); border-bottom: 1px solid var(--ny-border-subtle); }
 .pf-search { display: flex; align-items: center; gap: var(--ny-space-2); min-width: 0; height: 34px; padding: 0 var(--ny-space-3); border: 1px solid var(--ny-input-border, var(--ny-border)); border-radius: var(--ny-radius-md); background: var(--ny-canvas); color: var(--ny-text-faint); }
 .pf-search:focus-within { border-color: var(--ny-accent); }
@@ -61,7 +61,7 @@
 .pf-chip[aria-pressed="true"] { border-color: var(--ny-text); background: var(--ny-text); color: var(--ny-surface); }
 .pf-chip[aria-pressed="true"] .pf-count { background: color-mix(in srgb, var(--ny-surface) 22%, transparent); color: inherit; }
 
-/* Barre de sélection */
+/* Selection bar */
 .pf-selectbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ny-space-1); min-height: 44px; padding: 4px var(--ny-space-2); border: 1px solid color-mix(in srgb, var(--ny-accent) 35%, var(--ny-border)); border-radius: var(--ny-radius-md); background: var(--ny-accent-soft); }
 .pf-selectbar > strong { padding: 0 var(--ny-space-1); font-size: var(--ny-text-sm); font-weight: var(--ny-weight-strong); font-variant-numeric: tabular-nums; }
 .pf-selectbar .pf-spacer { flex: 1; }
@@ -85,7 +85,7 @@
 .pf-toast button { flex: none; min-height: 28px; padding: 0 var(--ny-space-3); border: 0; border-radius: var(--ny-radius-pill); background: color-mix(in srgb, var(--ny-surface) 18%, transparent); color: inherit; font: inherit; font-weight: var(--ny-weight-strong); cursor: pointer; }
 @keyframes pf-rise { from { opacity: 0; transform: translateY(6px); } }
 
-/* Fil d'Ariane, nouveau dossier, dialogue agent */
+/* Breadcrumb, new folder, agent dialog */
 .pf-crumbs { display: flex; align-items: center; gap: var(--ny-space-2); min-height: 32px; color: var(--ny-text-faint); }
 .pf-crumbs strong { overflow: hidden; color: var(--ny-text); white-space: nowrap; text-overflow: ellipsis; }
 .pf-crumb { display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 0 var(--ny-space-2); border: 1px solid transparent; border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text-muted); font: inherit; cursor: pointer; }
@@ -94,7 +94,7 @@
 .pf-newfolder { display: flex; align-items: center; gap: var(--ny-space-2); padding: 6px var(--ny-space-2) 6px var(--ny-space-3); border: 1px solid var(--ny-accent); border-radius: var(--ny-radius-md); color: var(--ny-text-muted); }
 .pf-newfolder input { flex: 1; min-width: 0; height: 32px; border: 0; background: transparent; color: var(--ny-text); font: inherit; outline: none !important; }
 
-/* Liste : colonnes alignées sur l'en-tête */
+/* List: columns aligned with the header */
 .pf-columns, .view-list .pf-item { display: grid; grid-template-columns: var(--pf-cols); align-items: center; column-gap: var(--ny-space-3); padding-inline: var(--pf-pad); }
 .pf-columns { min-height: 28px; margin-bottom: -6px; color: var(--ny-text-faint); font-size: var(--ny-text-xs); }
 .pf-columns > span { display: flex; min-width: 0; }
@@ -114,7 +114,7 @@
 @keyframes pf-new { 0%, 40% { background: var(--ny-accent-soft); } }
 .project-file-info { display: grid; gap: 1px; min-width: 0; }
 .project-file-name { overflow: hidden; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--ny-text); font: inherit; font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); text-align: left; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
-/* Toute la ligne ouvre le fichier ; case et actions passent au-dessus. */
+/* The whole row opens the file; checkbox and actions sit above it. */
 .pf-open::after { content: ""; position: absolute; inset: 0; z-index: 0; border-radius: inherit; }
 .pf-open:focus-visible { outline: none !important; }
 .pf-open:focus-visible::after { outline: 2px solid var(--ny-focus); outline-offset: -2px; }
@@ -129,7 +129,7 @@
 .project-file-btn.share.is-shared { color: var(--ny-accent); }
 .is-selecting .project-file-actions { visibility: hidden; }
 
-/* Case de sélection : visible au survol, au clavier, pendant une sélection et au toucher */
+/* Selection checkbox: visible on hover, keyboard focus, during a selection and on touch */
 .pf-check { position: relative; z-index: 1; display: grid; place-items: center; width: 22px; height: 22px; cursor: pointer; }
 .pf-check input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .pf-check > span { display: grid; place-items: center; width: 18px; height: 18px; border: 1.5px solid var(--ny-text-faint); border-radius: 5px; background: var(--ny-surface); color: transparent; opacity: 0; transition: opacity var(--ny-duration) var(--ny-ease); }
@@ -138,14 +138,14 @@
 .pf-check input:checked + span { border-color: var(--ny-accent); background: var(--ny-accent); color: var(--ny-accent-contrast); }
 .pf-check.is-locked { cursor: default; }
 
-/* Vignettes */
+/* Thumbnails */
 .pf-thumb { position: relative; display: grid; place-items: center; width: 32px; height: 32px; overflow: hidden; border-radius: var(--ny-radius-sm); color: var(--ny-text-muted); }
 .pf-thumb.has-media { background: var(--ny-surface-active); }
 .pf-thumb img, .pf-thumb video { width: 100%; height: 100%; object-fit: cover; }
 .pf-play { position: absolute; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: color-mix(in srgb, #000 55%, transparent); color: #fff; }
 .view-list .pf-play { transform: scale(.7); }
 
-/* Grille */
+/* Grid */
 .view-grid .pf-list { grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: var(--ny-space-3); }
 .view-grid .pf-item { display: flex; flex-direction: column; gap: var(--ny-space-2); padding: var(--ny-space-2); border: 1px solid var(--ny-border-subtle); }
 .view-grid .pf-item:hover, .view-grid .pf-item:focus-within { border-color: var(--ny-border); }
@@ -161,7 +161,7 @@
 .view-grid .project-file-btn { width: 28px; height: 28px; }
 .view-grid .pf-check.is-locked { display: none; }
 
-/* Squelette aux dimensions des vraies lignes */
+/* Skeleton sized like the real rows */
 .project-file-skeleton { pointer-events: none; }
 .project-file-skeleton :is(.pf-thumb, .project-file-name, .project-file-size, .project-file-date) { display: block; height: 10px; border-radius: var(--ny-radius-sm); background: var(--ny-surface-active); animation: pf-pulse 1.4s ease-in-out infinite; }
 .project-file-skeleton .pf-thumb { width: 22px; height: 22px; }
@@ -173,7 +173,7 @@
 .project-file-skeleton:nth-child(3) .project-file-name { width: 66%; }
 @keyframes pf-pulse { 50% { opacity: .45; } }
 
-/* Zone de dépôt, états vides, voile de glisser-déposer */
+/* Drop zone, empty states, drag-and-drop overlay */
 .pf-dropzone { display: flex; align-items: center; justify-content: center; gap: var(--ny-space-2); width: 100%; min-height: 48px; padding: var(--ny-space-2) var(--ny-space-4); border: 1.5px dashed var(--ny-border); border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text-muted); font: inherit; font-size: var(--ny-text-sm); cursor: pointer; }
 .pf-dropzone:hover { border-color: var(--ny-accent); background: var(--ny-accent-soft); color: var(--ny-text); }
 .pf-dropzone small { margin-left: var(--ny-space-2); color: var(--ny-text-faint); font-size: var(--ny-text-xs); }
@@ -193,7 +193,7 @@
 .pf-dropover.is-locked > div { border-color: var(--ny-border); background: var(--ny-surface-active); }
 .pf-dropover.is-locked .ui-icon { color: var(--ny-text-muted); }
 
-/* Corbeille */
+/* Trash */
 .pf-trash { display: grid; gap: var(--ny-space-3); }
 .pf-trash-intro { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--ny-space-4); padding: var(--ny-space-3) var(--ny-space-4); border-radius: var(--ny-radius-md); background: var(--ny-surface-raised); }
 .pf-trash-intro strong { font-size: var(--ny-text-md); }
@@ -206,7 +206,7 @@
 .pf-trash-info b { overflow: hidden; font-weight: var(--ny-weight-medium); white-space: nowrap; text-overflow: ellipsis; }
 .pf-trash-info small { overflow: hidden; color: var(--ny-text-faint); font-size: var(--ny-text-xs); white-space: nowrap; text-overflow: ellipsis; }
 
-/* Téléphone et écrans tactiles */
+/* Phone and touch screens */
 .is-compact .pf-check > span { opacity: 1; }
 .is-compact:not(.is-selecting) .pf-check { display: none; }
 .is-compact.view-list:not(.is-selecting) { --pf-cols: 32px minmax(0, 1fr) auto; }
@@ -237,7 +237,7 @@
   .pf-toolbar { grid-template-columns: minmax(0, 1fr); }
   .pf-tools { justify-content: space-between; }
   .pf-tools .pf-sort-btn { margin-right: auto; }
-  /* Le bloc garde 6 px haut et bas : la zone sensible élargie des pastilles (::before) ne déborde pas en hauteur. */
+  /* The block keeps 6 px top and bottom: the enlarged hit area of the chips (::before) does not overflow vertically. */
   .pf-chips { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; margin: -6px calc(var(--ny-space-3) * -1); padding: 6px var(--ny-space-3); scrollbar-width: none; }
   .pf-chips::-webkit-scrollbar { display: none; }
   .pf-chip { flex: none; }
@@ -263,7 +263,7 @@
   .pf *, .pf { animation: none !important; transition: none !important; }
 }
 
-/* Téléphone : recherche à 40 px, pastilles compactes avec zone sensible élargie. */
+/* Phone: search at 40 px, compact chips with an enlarged hit area. */
 @media (max-width: 759px) {
   .pf-search { height: 40px; }
   .pf-chip { position: relative; }

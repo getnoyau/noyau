@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Même demande envoyée à plusieurs moteurs : un fil par moteur, nommés « Nom · Moteur » pour être regroupés en équipe.
+// Same request sent to several engines: one thread per engine, named "Name · Engine" to be grouped as a team.
 export function threadLaunchPlans(base, engines = [], labelOf = (id) => id) {
   const list = [...new Set(engines.filter(Boolean))];
   if (list.length <= 1) return [{ ...base, assistant: list[0] || base.assistant }];
@@ -7,7 +7,7 @@ export function threadLaunchPlans(base, engines = [], labelOf = (id) => id) {
   return list.map((assistant) => ({ ...base, assistant, name: `${name} · ${labelOf(assistant)}`.slice(0, 60) }));
 }
 
-// Lance les fils l'un après l'autre (le garde-fou mémoire du serveur les espace) ; renvoie ceux créés et les erreurs.
+// Launches threads one after the other (the server memory guard spaces them out); returns those created and the errors.
 export async function launchThreads(api, plans) {
   const created = [];
   const errors = [];

@@ -1,16 +1,16 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Téléphone (< 760 px) : barre du bas, feuilles, liste des fils, fil plein écran. Jetons : src/design/tokens.css. */
+/* Phone (< 760 px): bottom bar, sheets, thread list, full-screen thread. Tokens: src/design/tokens.css. */
 .ny-dock, .terminal-toolbar .ny-thread-more, .ny-thread-files, .ny-phone-only, .ny-sub-project { display: none; }
 
 @media (max-width: 759px) {
-  /* La coquille de bureau s'efface : la barre du bas la remplace. */
+  /* The desktop shell steps aside: the bottom bar replaces it. */
   body:has(.ny-dock) .sidebar, body:has(.ny-dock) .menu-backdrop, body:has(.ny-dock) .touch-system-bar, body:has(.ny-dock) .topbar .menu-button { display: none !important; }
   body:has(.ny-dock) .content { margin-left: 0; width: 100%; }
   body:has(.ny-dock:not(.in-thread)) .page { padding-bottom: calc(88px + var(--ny-safe-bottom, env(safe-area-inset-bottom))); }
   /* Toasts sit above the bottom bar, never on it. */
   body:has(.ny-dock:not(.in-thread):not(.keyboard-hidden)) .ny-undo-toast { bottom: calc(76px + var(--ny-safe-bottom, env(safe-area-inset-bottom))); }
 
-  /* Barre du bas */
+  /* Bottom bar */
   .ny-dock {
     position: fixed; z-index: 95; left: 0; right: 0; bottom: 0;
     display: grid; grid-template-columns: repeat(var(--ny-dock-count, 5), minmax(0, 1fr));
@@ -35,7 +35,7 @@
   .ny-dock-icon circle { fill: currentColor; stroke: none; }
   .ny-dock-badge { position: absolute; top: -3px; right: 4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--ny-radius-pill); background: var(--ny-state-waiting); color: var(--ny-canvas); font: 700 10px/16px var(--ny-font-sans); text-align: center; box-shadow: 0 0 0 2px var(--ny-canvas); }
 
-  /* Écran plein (liste des fils) sous la barre du bas. */
+  /* Full screen (thread list) under the bottom bar. */
   .ny-m-screen {
     position: fixed; z-index: 90; inset: 0; overflow-y: auto; overscroll-behavior: contain;
     padding: calc(12px + var(--ny-safe-top, env(safe-area-inset-top))) 0 calc(88px + var(--ny-safe-bottom, env(safe-area-inset-bottom)));
@@ -47,7 +47,7 @@
   .ny-m-screen-head h1 { margin: 0; font-size: var(--ny-text-2xl); font-weight: 650; letter-spacing: -.02em; }
   .ny-m-new svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
   .ny-m-new { display: inline-flex; align-items: center; gap: 6px; flex: none; width: auto; min-width: 0; min-height: 40px; padding: 0 14px; border: 0; border-radius: var(--ny-radius-pill); background: var(--ny-accent); color: var(--ny-accent-contrast); font: 600 var(--ny-text-sm)/1 var(--ny-font-sans); }
-  /* Collée sous l'heure ; l'ombre pleine masque la liste qui défile derrière la barre d'état. */
+  /* Stuck under the clock; the solid shadow hides the list scrolling behind the status bar. */
   .ny-m-toolbar { position: sticky; top: -12px; z-index: 1; display: grid; gap: 10px; padding: 6px 16px 10px; background: var(--ny-canvas); box-shadow: 0 calc(-1 * var(--ny-safe-top, 0px)) 0 var(--ny-canvas); }
   .ny-m-search-row { display: flex; align-items: center; gap: 8px; }
   .ny-m-search-row .ny-m-search { flex: 1; min-width: 0; }
@@ -89,7 +89,7 @@
   .ny-m-thread-time { align-self: start; padding-top: 4px; color: var(--ny-text-faint); font: 400 var(--ny-text-xs)/1 var(--ny-font-sans); font-variant-numeric: tabular-nums; }
   .ny-m-empty { margin: 32px 16px; color: var(--ny-text-faint); text-align: center; font: 400 var(--ny-text-sm)/1.5 var(--ny-font-sans); }
 
-  /* Feuilles du bas */
+  /* Bottom sheets */
   .ny-icon-button { display: grid; place-items: center; width: var(--ny-touch-target, 44px); height: var(--ny-touch-target, 44px); border: 0; border-radius: var(--ny-radius-pill); background: transparent; color: var(--ny-text-muted); }
   .ny-icon-button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
   .ny-modal-body.ny-sheet-body { padding: 4px 8px max(12px, env(safe-area-inset-bottom)); }
@@ -106,28 +106,28 @@
   .ny-sheet-secondary { display: block; width: calc(100% - 16px); min-height: 48px; margin: 10px 8px 4px; border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text); font: 550 var(--ny-text-sm)/1 var(--ny-font-sans); }
   .ny-sheet-secondary.danger { color: var(--ny-state-error); }
 
-  /* Fil plein écran : une ligne d'en-tête, actions dans une feuille. */
-  /* Changement d'agent rapide : une bande de puces sous l'en-tête, gardée clavier ouvert (le fil se raccourcit). */
-  /* Point d'état détaché du nom (le bloc ellipsé perd le gap du flex). */
-  /* Languettes flottantes du sommaire et du fil inter-agents : elles chevauchaient le texte ; ouvertes depuis « ••• ». */
-  /* Sous-titre court : état · projet (le chemin complet et « Connecté » restent au bureau ; « Déconnecté » reste visible). */
-  /* Puce PR : colonne à droite du nom et du sous-titre, centrée sur les deux lignes. Le bouton fait 40 px (cible tactile),
-     la pastille visible 24 px ; une seule puce, les suivantes en « +N », pour laisser la place au nom. */
+  /* Full-screen thread: one header row, actions in a sheet. */
+  /* Quick agent switch: a strip of chips under the header, kept with the keyboard open (the thread gets shorter). */
+  /* Status dot spaced from the name (the ellipsized block loses the flex gap). */
+  /* Floating tabs for the outline and the inter-agent thread: they overlapped the text; opened from "•••". */
+  /* Short subtitle: status · project (the full path and "Connected" stay on desktop; "Disconnected" stays visible). */
+  /* PR chip: column right of the name and subtitle, centered on both rows. The button is 40 px (touch target),
+     the visible pill 24 px; a single chip, the rest as "+N", to leave room for the name. */
 
-  /* Actions du fil : la barre est masquée, « ••• » ouvre le menu en feuille (threads/thread-menu.css). */
+  /* Thread actions: the bar is hidden, "•••" opens the menu as a sheet (threads/thread-menu.css). */
 
-  /* Saisie collée au clavier : la page du fil suit la zone visible (visualViewport). */
-  /* La barre d'état d'iOS reste affichée clavier ouvert : l'en-tête garde la zone de sécurité et les mêmes rangées. */
-  /* Composeur compact au repos : [outils] [champ sur une ligne] [micro] [envoyer] ; tout revient au focus ou avec un brouillon. */
-  /* Rangée d'actions du compositeur : une seule ligne de cibles tactiles sans renvoi du bouton Envoyer à la ligne suivante. */
+  /* Input stuck to the keyboard: the thread page follows the visible area (visualViewport). */
+  /* The iOS status bar stays visible with the keyboard open: the header keeps the safe area and the same rows. */
+  /* Compact composer at rest: [tools] [one-line field] [mic] [send]; everything returns on focus or with a draft. */
+  /* Composer action row: a single row of touch targets, the Send button never wraps to the next line. */
   /* .agent-chat-compose raises specificity: agent-conversation.css loads on demand, after this file, and its 1px gap would win. */
   .terminal-page .agent-chat-compose .agent-chat-actions { flex-wrap: nowrap; align-items: center; gap: 2px; min-height: 44px; overflow: hidden; }
   .terminal-page .agent-chat-actions :is(.agent-chat-tool, .agent-chat-attach, .permission-chip-wrap, .permission-chip, .agent-chat-send) { height: 40px; min-height: 40px; }
   /* :not(.engine-chip) outranks agent-conversation.css's :has(.engine-chip) 40px rule, so the mic keeps 38px once that file loads. */
   /* Same places idle and focused: "…" on the left, mic next to Send, so nothing jumps when the field is tapped. */
-  /* Fond au toucher : iOS garde :hover après un tap, d'où le carré sombre sous ⚠. */
+  /* Touch background: iOS keeps :hover after a tap, hence the dark square under ⚠. */
 
-  /* Tableau de bord mobile sur les jetons : sobre en sombre comme en clair. */
+  /* Mobile dashboard on tokens: understated in dark and light alike. */
   .mobile-dashboard { gap: 28px; color: var(--ny-text); font-family: var(--ny-font-sans); }
   .mobile-dashboard .mobile-home-eyebrow, .mobile-dashboard .mobile-home-section-head span { display: none; }
   .mobile-dashboard .mobile-home-welcome h1 { margin: 0 0 6px; font: 650 var(--ny-text-2xl)/1.15 var(--ny-font-sans); letter-spacing: -.02em; color: var(--ny-text);; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
@@ -138,15 +138,15 @@
   .mobile-dashboard .mobile-home-section-head h2 { margin: 0; font: 600 var(--ny-text-lg)/1.2 var(--ny-font-sans); color: var(--ny-text); }
   .mobile-dashboard .mobile-home-section-head button { color: var(--ny-text-muted); font: 500 var(--ny-text-sm)/1 var(--ny-font-sans); }
   .mobile-dashboard .mobile-home-quick > :not(.nyc-anchor), .mobile-dashboard .mobile-home-quick button { border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-pill); background: var(--ny-surface); color: var(--ny-text); }
-  /* Raccourcis sur une ligne, libellés jamais coupés (« To handle », « À traiter »). */
+  /* Shortcuts on one row, labels never cut ("To handle", "À traiter"). */
   .mobile-dashboard .mobile-home-quick { display: flex; flex-wrap: nowrap; gap: var(--ny-space-2); }
-  /* La cloche est enveloppée pour son panneau : seul le bouton porte la pastille. */
+  /* The bell is wrapped for its panel: only the button carries the badge. */
   .mobile-dashboard .mobile-home-quick { width: 100%; min-width: 0; box-sizing: border-box; }
   .mobile-dashboard .mobile-home-quick > .nyc-anchor { display: flex; flex: 0 0 auto; }
-  /* Icon-only round buttons (sync, bell, search, team) leave « À traiter » its full label next to the sync badge. */
+  /* Icon-only round buttons (sync, bell, search, team) leave "To handle" its full label next to the sync badge. */
   .mobile-dashboard .mobile-home-quick > .nyc-anchor > :is(.nyc-bell, .nys-button), .mobile-dashboard .mobile-home-quick > button:is(.mobile-home-search, .mobile-home-team) { flex: 0 0 44px; width: 44px; padding-inline: 0; }
   .mobile-dashboard .mobile-home-quick > :not(.nyc-anchor), .mobile-dashboard .mobile-home-quick button { flex: 1 1 auto; min-width: 0; max-width: none; padding-inline: 10px; gap: 5px; white-space: nowrap; justify-content: center; overflow: hidden; }
-  /* La cloche n'a pas de libellé à couper : sa pastille doit pouvoir déborder du rond. */
+  /* The bell has no label to cut: its badge must be able to overflow the circle. */
   .mobile-dashboard .mobile-home-quick .nyc-bell { overflow: visible; }
   .mobile-dashboard .mobile-home-quick :is(span, strong) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .mobile-dashboard .mobile-home-quotas small:empty { display: none; }
@@ -173,7 +173,7 @@
   .mobile-dashboard .mobile-home-projects small, .mobile-dashboard .mobile-home-system :is(small, span) { color: var(--ny-text-muted); }
 }
 
-/* Tiroir et en-tête téléphone (anciennement dans src/design/shell.css), utiles quand la barre du bas est absente (mode hors ligne). */
+/* Phone drawer and header (formerly in src/design/shell.css), useful when the bottom bar is absent (offline mode). */
 @media (max-width: 759px) {
   .sidebar.ny-sidebar { width: min(300px, 86vw); padding-top: max(var(--ny-space-3), var(--ny-safe-top)); padding-left: max(var(--ny-space-2), var(--ny-safe-left)); box-shadow: var(--ny-shadow-pop); }
   .ny-sidebar .ny-thread { min-height: var(--ny-touch-target); }
@@ -195,12 +195,12 @@
 @keyframes ny-push-in { from { opacity: .4; transform: translateX(28px); } }
 @media (prefers-reduced-motion: reduce) { .ny-dock, .ny-m-screen, .terminal-actions, .ny-m-settings-list, .ny-m-settings-page { animation: none !important; transition: none !important; } }
 
-/* Fenêtres plein écran sur iPhone : le contenu commence sous l'heure et la batterie. */
+/* Full-screen dialogs on iPhone: content starts below the clock and battery. */
 @media (max-width: 759px) {
   .todo-detail-overlay, .palette-backdrop, .agent-desc-backdrop { padding-top: var(--ny-safe-top, env(safe-area-inset-top)) !important; box-sizing: border-box; }
 }
 
-/* Réglages téléphone : liste plein écran des sections, puis sous-page (src/mobile/settings-phone.jsx). */
+/* Phone settings: full-screen section list, then a sub-page (src/mobile/settings-phone.jsx). */
 @media (max-width: 759px) {
   .ny-m-settings { display: flex; flex-direction: column; gap: var(--ny-space-4); }
   /* One motion only: the list fades in, a section slides in from the right like a native push. */
@@ -221,7 +221,7 @@
   .ny-m-settings-back { display: grid; place-items: center; width: 40px; height: 44px; border: 0; border-radius: var(--ny-radius-pill); background: transparent; color: var(--ny-text); }
   .ny-m-settings-back:active { background: var(--ny-surface-hover); }
   .ny-m-settings-intro { margin: calc(-1 * var(--ny-space-2)) 0 0; color: var(--ny-text-muted); font-size: 14px; }
-  /* Maquette 07 : en-tête rond, cartes groupées sans description, valeur à droite. */
+  /* Mockup 07: round header, grouped cards without description, value on the right. */
   .ny-settings.phone > .ny-settings-side:has(.ny-m-settings-top) { padding-top: var(--ny-space-3); }
   .ny-m-settings-top { display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px; align-items: center; margin-bottom: var(--ny-space-3); }
   .ny-m-settings-top .ny-settings-title { margin: 0; text-align: center; font-size: 19px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -252,11 +252,11 @@
   .ny-m-connect-pill { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: var(--ny-radius-pill); background: var(--ny-text); color: var(--ny-canvas); font-size: 15px; font-weight: 650; }
   .ny-m-connect[data-on="true"] .ny-m-connect-pill { background: var(--ny-surface-active); color: var(--ny-text); }
   .ny-m-settings-footer { align-self: center; display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--ny-space-3); color: var(--ny-text-faint, var(--ny-text-muted)); font-size: 13.5px; text-decoration: none; }
-  /* Cibles tactiles de 40 px dans Mon compte (boutons, sélecteur de thème, interrupteurs). */
+  /* 40 px touch targets in My account (buttons, theme picker, switches). */
   #reglages-compte button:not(.ny-m-settings-back) { min-height: 40px; }
 }
 
-/* Pages sans barre du haut sur téléphone : contenu sous l'heure et la batterie, fin au-dessus de la barre du bas. */
+/* Pages without a top bar on phone: content below the clock and battery, ending above the bottom bar. */
 @media (max-width: 759px) {
   body:has(.workspace-dock) .nyn-phone, body:has(.workspace-dock) .amap, body:has(.workspace-dock) .settings-page { padding-top: var(--safe-top) !important; }
   body:has(.workspace-dock) .nyn-phone { min-height: 0; height: calc(100dvh - 64px - var(--ny-safe-bottom, env(safe-area-inset-bottom))); box-sizing: border-box; }
@@ -266,14 +266,14 @@
   .nyn-phone .nyn-empty { padding-top: var(--ny-space-6); }
 }
 
-/* Filtres de la liste des fils : pastilles compactes, zone sensible de 40 px. */
+/* Thread list filters: compact pills, 40 px hit area. */
 @media (max-width: 759px) {
   .ny-m-segments button, .ny-m-filter-pill, .ny-m-sort .ny-menu-select-trigger { position: relative; }
   .ny-m-segments button::before, .ny-m-filter-pill::before, .ny-m-sort .ny-menu-select-trigger::before { content: ""; position: absolute; inset: -5px 0; }
   .ny-m-segments { padding-block: 4px; }
 }
 
-/* Accueil sans projet : « Créer un projet » sur toute la largeur, en ligne, plutôt qu'une demi-carte vide. */
+/* Home without projects: "Create a project" full width, inline, rather than an empty half card. */
 @media (max-width: 759px) {
   .mobile-dashboard .mobile-home-projects > .mobile-home-project-new { flex: 1 1 100%; width: 100%; display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px; min-height: 56px; }
   .mobile-dashboard .mobile-home-projects > .mobile-home-project-new > strong { margin: 0; }

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Panneau Git. Tout passe par les jetons --ny-* ; leur repli --g-* est dans git-pr-picker.css, chargé avec le sélecteur de PR. */
+/* Git panel. Everything uses --ny-* tokens; their --g-* fallback lives in git-pr-picker.css, loaded with the PR picker. */
 /* Shell = <Modal variant="drawer">; only the Git canvas and tokens live here. */
 @keyframes git-fade { from { opacity: 0; } }
 .ny-modal.git-panel {
@@ -22,7 +22,7 @@
 .git-spacer { flex: 1; }
 .git-pad { margin: 0 var(--g-s4); }
 
-/* Boutons */
+/* Buttons */
 .git-button { display: inline-flex; align-items: center; gap: var(--g-s1); height: calc(var(--g-row) - 4px); min-height: 0; padding: 0 var(--g-s3); border: 1px solid var(--g-border); border-radius: var(--g-r-md); background: var(--g-surface); color: var(--g-text); font-size: var(--g-sm); font-weight: var(--g-medium); white-space: nowrap; cursor: pointer; text-decoration: none; transition: background var(--g-duration) var(--g-ease), border-color var(--g-duration) var(--g-ease); }
 .git-button:hover:not(:disabled) { background: var(--g-raised); border-color: color-mix(in srgb, var(--g-text) 18%, transparent); }
 .git-button.primary { background: var(--g-accent); border-color: var(--g-accent); color: var(--g-on-accent); }
@@ -51,7 +51,7 @@
 .git-row-actions.center { justify-content: center; }
 .git-row-actions.subtle { justify-content: flex-end; font-size: var(--g-xs); }
 
-/* Contrôles segmentés */
+/* Segmented controls */
 .git-segmented { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--g-r-lg); background: var(--g-hover); }
 .git-segmented button { display: inline-flex; align-items: center; gap: var(--g-s1); height: calc(var(--g-row) - 8px); padding: 0 var(--g-s3); border: 0; border-radius: var(--g-r-md); background: transparent; color: var(--g-muted); font-size: var(--g-sm); font-weight: var(--g-medium); white-space: nowrap; cursor: pointer; }
 .git-segmented button:hover:not(:disabled) { color: var(--g-text); }
@@ -60,7 +60,7 @@
 .git-segmented.full { display: flex; }
 .git-segmented.full button { flex: 1; justify-content: center; }
 
-/* En-tête et onglets */
+/* Header and tabs */
 .git-head { display: flex; align-items: center; gap: var(--g-s3); padding: var(--g-s3) var(--g-s4) var(--g-s2); }
 .git-head-title { min-width: 0; flex: 1; }
 .git-head h2 { margin: 0; font-size: var(--g-lg); font-weight: var(--g-strong); letter-spacing: -.01em; }
@@ -76,7 +76,7 @@
 .git-tabs button[aria-selected="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 2px; background: var(--g-text); }
 .git-tabs b { min-width: 18px; height: 18px; padding: 0 var(--g-s1); border-radius: var(--g-pill); background: var(--g-hover); color: var(--g-muted); font-size: var(--g-2xs); line-height: 18px; text-align: center; }
 
-/* Vue diff */
+/* Diff view */
 .git-changes { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .git-source-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--g-s2); padding: var(--g-s3) var(--g-s4) var(--g-s2); }
 .git-source-bar > .git-select, .git-source-bar > .git-commit-picker { max-width: min(460px, 100%); }
@@ -133,7 +133,7 @@
 .git-status-deleted { background: color-mix(in srgb, var(--git-del) var(--g-tint), transparent); color: var(--git-del); }
 .git-status-renamed { background: color-mix(in srgb, var(--g-work) var(--g-tint), transparent); color: var(--g-work); }
 
-/* Fichier */
+/* File */
 .git-file { margin-bottom: var(--g-s3); border: 1px solid var(--g-border); border-radius: var(--g-r-lg); background: var(--g-surface); overflow: clip; scroll-margin-top: var(--g-s3); }
 .git-file-head { position: sticky; top: calc(var(--g-s3) * -1); z-index: 2; display: flex; align-items: center; gap: var(--g-s2); min-height: 38px; padding: 0 var(--g-s2) 0 var(--g-s1); background: var(--g-surface); border-bottom: 1px solid var(--g-subtle); }
 .git-file.collapsed .git-file-head { border-bottom: 0; }
@@ -149,7 +149,7 @@
 .git-viewed input { margin: 0; accent-color: var(--g-accent); }
 .git-file.viewed .git-file-path { opacity: .6; }
 
-/* Lignes de code */
+/* Code lines */
 .git-code { overflow-x: auto; font-family: var(--g-mono); font-size: var(--g-xs); line-height: 20px; tab-size: 4; }
 .git-row, .git-half { display: grid; grid-template-columns: var(--git-ln-width) var(--git-ln-width) 2ch minmax(0, 1fr); min-width: max-content; }
 .git-code.wrap .git-row, .git-code.wrap .git-half { min-width: 0; }
@@ -184,7 +184,7 @@ button.git-ln:not(:disabled):hover { color: var(--g-text); background: var(--g-a
 .tk-cm { color: var(--g-faint); font-style: italic; }
 .git-file .git-note { margin: 0; padding: var(--g-s3) var(--g-s4); font-family: inherit; }
 
-/* Commentaires de ligne */
+/* Line comments */
 .git-inline { padding: var(--g-s2) var(--g-s3) var(--g-s2) calc(var(--git-ln-width) * 2); border-block: 1px solid var(--g-subtle); background: var(--g-canvas); font-family: var(--ny-font-sans, system-ui, sans-serif); font-size: var(--g-sm); line-height: 1.5; }
 .git-split-row + .git-inline, .git-source .git-inline { padding-left: var(--git-ln-width); }
 .git-comment-note { position: relative; display: grid; gap: 2px; max-width: 72ch; padding: var(--g-s2) var(--g-s6) var(--g-s2) var(--g-s3); border-left: 2px solid var(--g-accent); border-radius: var(--g-r-sm); background: var(--g-surface); }
@@ -198,7 +198,7 @@ button.git-ln:not(:disabled):hover { color: var(--g-text); background: var(--g-a
 .git-comment-form > div { display: flex; align-items: center; gap: var(--g-s2); justify-content: flex-end; }
 .git-comment-form small { flex: 1; color: var(--g-faint); font-size: var(--g-2xs); }
 
-/* Barre de revue */
+/* Review bar */
 .git-review-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--g-s2); padding: var(--g-s3) var(--g-s4) calc(var(--g-s3) + var(--ny-safe-bottom, 0px)); border-top: 1px solid var(--g-border); background: var(--g-surface); }
 .git-review-bar input { flex: 1; min-width: 180px; height: calc(var(--g-row) - 4px); resize: none; }
 .git-review-bar .git-ok { margin: 0; }
@@ -221,7 +221,7 @@ button.git-ln:not(:disabled):hover { color: var(--g-text); background: var(--g-a
 .git-menu .git-ok, .git-menu .git-error { margin: var(--g-s1) var(--g-s2); font-size: var(--g-xs); }
 .git-branch-tools { width: 320px; }
 
-/* Visionneuse */
+/* Viewer */
 .git-viewer { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: var(--g-s3) var(--g-s4) 0; gap: var(--g-s2); }
 .git-viewer-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--g-s2); }
 .git-viewer-bar .git-button { max-width: 100%; }
@@ -291,7 +291,7 @@ button.git-ln:not(:disabled):hover { color: var(--g-text); background: var(--g-a
 .git-check-label input { margin: 0; accent-color: var(--g-accent); }
 .git-check-label:has(input:disabled) { color: var(--g-faint); cursor: default; }
 
-/* Boîte de dialogue commit / push / PR */
+/* Commit / push / PR dialog */
 /* Commit / push / PR: body of a <Modal className="git-dialog">, portalled out of .git-panel, so it carries the --g-* it uses. */
 .git-dialog {
   --g-s1: var(--ny-space-1, 4px); --g-s2: var(--ny-space-2, 8px); --g-s3: var(--ny-space-3, 12px); --g-s4: var(--ny-space-4, 16px);
@@ -315,7 +315,7 @@ button.git-ln:not(:disabled):hover { color: var(--g-text); background: var(--g-a
 .git-ship-result { display: grid; gap: var(--g-s1); }
 .git-ship-result a { color: var(--g-accent); overflow-wrap: anywhere; }
 
-/* Téléphone et fenêtres étroites */
+/* Phone and narrow windows */
 @media (max-width: 900px) {
   .git-tree { display: none; }
   .git-jump { display: block; }
@@ -358,6 +358,6 @@ button.git-ln:not(:disabled):hover { color: var(--g-text); background: var(--g-a
   .git-dialog .git-field input { min-height: 44px; }
 }
 
-/* Compteur du bouton « Changements » de l'en-tête du fil */
+/* Counter on the thread header "Changes" button */
 .changes-count { min-width: 18px; padding: 0 var(--ny-space-1, 4px); border-radius: var(--ny-radius-pill, 999px); background: var(--ny-accent-soft, color-mix(in srgb, var(--green) 22%, transparent)); color: var(--ny-accent, var(--green)); font-size: var(--ny-text-2xs, 11px); text-align: center; }
 @media (max-width: 800px) { .agent-project-files-button { position: relative; } .agent-project-files-button .changes-count { position: absolute; transform: translate(10px, -10px); } }

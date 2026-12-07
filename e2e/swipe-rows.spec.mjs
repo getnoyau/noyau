@@ -2,7 +2,7 @@
 import { test, expect } from "@playwright/test";
 import { seedStorage } from "./helpers/storage.mjs";
 
-// Row swipe by finger (phone): Tâches, Fils, notifications. Real touch gestures via CDP.
+// Row swipe by finger (phone): Tasks, Threads, notifications. Real touch gestures via CDP.
 test.use({ serviceWorkers: "block", locale: "fr-FR", viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
 const shots = process.env.MOBILE_CAPTURE;
@@ -22,7 +22,7 @@ async function touch(page) {
 }
 const center = async (locator) => { const box = await locator.boundingBox(); return { x: box.x + box.width / 2, y: box.y + box.height / 2, box }; };
 
-test("Tâches: swipe right completes, left deletes with Annuler, the left edge is left to iOS back", async ({ page }) => {
+test("Tasks: swipe right completes, left deletes with Undo, the left edge is left to iOS back", async ({ page }) => {
   await page.addInitScript(() => { localStorage.setItem("noyau:demo", "1"); window.__vibrations = 0; navigator.vibrate = () => { window.__vibrations += 1; return true; }; });
   await page.goto("/?demo=1&view=todos");
   await page.getByRole("button", { name: /^Toutes les tâches/ }).click();
@@ -104,7 +104,7 @@ test("Fils: swipe right pins, left settles with Annuler; vertical scrolling open
   await expect(pinned.locator(".ny-swipe-leading")).toHaveCount(1);
   await expect.poll(() => pinned.locator(".ny-swipe-leading").textContent()).toContain("Désépingler");
 
-  // Pinned: no Régler action on swipe (founder's request, it stays in the menu).
+  // Pinned: no Settle action on swipe (founder's request, it stays in the menu).
   await expect(pinned.locator(".ny-swipe-trailing")).toHaveCount(0);
   const loose = page.locator('.ny-m-thread-swipe:has(.ny-swipe-leading > span:text-is("Épingler")):has(.ny-swipe-trailing)').first();
   const looseId = await loose.locator(".ny-m-thread").getAttribute("data-thread-id");

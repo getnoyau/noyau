@@ -5,7 +5,7 @@ import { RichScriptEditor } from "./rich-script.jsx";
 import { ImageLightbox, openLightbox } from "./image-lightbox.jsx";
 import { noyauConfirm } from "./dialog-host.jsx";
 
-// Liste éditable d'un module (ex. vidéos et scripts): statut, tags et cases sur la ligne, script ouvert au clic.
+// Editable module list (e.g. videos and scripts): status, tags and checkboxes on the row, script opens on click.
 export function ModuleTracker({ module, api }) {
   const config = module.tracker;
   const base = `/api/modules/${encodeURIComponent(module.id)}/tracker`;
@@ -74,7 +74,7 @@ export function ModuleTracker({ module, api }) {
   const ordered = active.slice().sort(byPosition);
   const shown = ordered.filter((item) => !filter || item[statusField?.id] === filter);
 
-  // Glisser pour ranger: calcul fluide par point milieu sur fenêtre pour slider sur toute la liste sans à-coups ni blocage.
+  // Drag to reorder: smooth midpoint math on the window so dragging spans the whole list without jumps or sticking.
   function startDrag(event, id) {
     if (event.pointerType === "mouse" && event.button !== 0) return;
     event.preventDefault();
@@ -167,13 +167,13 @@ export function ModuleTracker({ module, api }) {
   );
 }
 
-// Le texte en cours de frappe ne doit pas être écrasé par la réponse d'une sauvegarde plus ancienne.
+// Text being typed must not be overwritten by the response of an older save.
 function pendingText(current, id, values) {
   const local = current.find((item) => item.id === id) || {};
   return Object.fromEntries(Object.keys(values).filter((key) => typeof local[key] === "string" && local[key] !== values[key]).map((key) => [key, local[key]]));
 }
 
-// Couleur par tag selon sa place dans la liste (choix du manifeste puis tags ajoutés): deux tags voisins ne se confondent pas.
+// Color per tag by its position in the list (manifest choices then added tags): two neighbouring tags never look alike.
 const TAG_COLORS = ["#ff7a59", "#6aa8ff", "#e0a24a", "#83cf8e", "#b48cff", "#f06aa8", "#4fd1c5", "#d4d45a", "#9aa7ff", "#ff9f6a"];
 export function tagColor(tag, list = []) {
   const index = list.indexOf(tag);
@@ -218,7 +218,7 @@ function TagPicker({ field, value, tags, onTags, onChange }) {
             </span>
           ))}
         </div>
-        {/* Pas de <form>: le sélecteur vit aussi dans le formulaire de création. */}
+        {/* No <form>: the picker also lives inside the creation form. */}
         <div className="tracker-tag-new">
           <input value={text} autoFocus maxLength={40} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") add(event); if (event.key === "Escape") setOpen(false); }} placeholder={tr("module.newTag2")} aria-label={tr("module.newTag")} />
           <button type="button" disabled={!text.trim()} onClick={add}>{tr("common.add")}</button>
@@ -239,7 +239,7 @@ function FieldInput({ field, value, onChange, autoFocus, tagProps }) {
   return <input value={value || ""} autoFocus={autoFocus} onChange={(event) => onChange(event.target.value)} placeholder={field.label} />;
 }
 
-// Un sélecteur de tags contient ses propres boutons: un <label> autour relaierait les clics.
+// A tag picker holds its own buttons: a surrounding <label> would forward the clicks.
 function Cell({ field, children, ...props }) {
   return field.allowCustom ? <span {...props}>{children}</span> : <label {...props}>{children}</label>;
 }

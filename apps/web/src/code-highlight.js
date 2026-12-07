@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Chargé à la demande : highlight.js ne pèse rien tant qu'aucun bloc de code n'est affiché.
+// Loaded on demand: highlight.js weighs nothing until a code block is shown.
 const LANGS = {
   bash: () => import("highlight.js/lib/languages/bash"), css: () => import("highlight.js/lib/languages/css"),
   diff: () => import("highlight.js/lib/languages/diff"), go: () => import("highlight.js/lib/languages/go"),
@@ -27,7 +27,7 @@ export function codeLanguage(raw) {
   return LANGS[lang] ? lang : "";
 }
 export const languageLabel = (lang, raw) => LABELS[lang] || (lang ? lang[0].toUpperCase() + lang.slice(1) : raw || "");
-// « ```js:src/app.js » ou « ```js title="app.js" » : nom de fichier à afficher dans l'en-tête.
+// "```js:src/app.js" or "```js title="app.js"": file name to show in the header.
 export function codeTitle(meta) {
   const text = String(meta || "");
   return /title=["']([^"']{1,160})["']/.exec(text)?.[1] || /^[^:\s]+:(\S{1,160})$/.exec(text)?.[1] || "";

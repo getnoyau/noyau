@@ -6,7 +6,7 @@ import { Switch } from "./admin-center.jsx";
 import "./server-settings.css";
 import { tr } from "./i18n.js";
 
-// Réglages > Serveur (administrateur) : ports, adresse d'écoute, mode reverse proxy. Écrit <data>/server.json.
+// Settings > Server (admin): ports, listen address, reverse proxy mode. Writes <data>/server.json.
 const FIELDS = ["port", "httpsPort", "host", "behindProxy", "publicUrl", "trustProxy"];
 const formOf = (next) => Object.fromEntries(FIELDS.map((key) => [key, next[key] === undefined ? "" : next[key]]));
 
@@ -22,7 +22,7 @@ export default function ServerSettings({ api }) {
     try { const data = await api("/api/server-config"); setState(data); setForm(formOf(data.next)); }
     catch (err) { setError(err.message || tr("server.serverSettingsUnavailable")); }
   };
-  // Formulaire déjà touché : la version rafraîchie en arrière-plan ne l'écrase pas.
+  // Form already touched: the version refreshed in the background does not overwrite it.
   useCachedSync("/api/server-config", (data, { initial }) => {
     if (!initial && form && state && JSON.stringify(form) !== JSON.stringify(formOf(state.next))) return;
     setState(data);
@@ -47,7 +47,7 @@ export default function ServerSettings({ api }) {
     } finally { setBusy(false); }
   };
 
-  // Réglage fixé par l'environnement : pastille à côté du libellé, l'aide reste lisible sous le libellé.
+  // Setting fixed by the environment: badge next to the label, the help stays readable under the label.
   const envNote = (key) => locked.has(key) && <span className="nysrv-env" title={tr("common.setEnvironmentVariableChangeChange")}>{tr("server.environmentVariable")}</span>;
   const head = (key, label, hint, id) => <span className="nysrv-label"><span className="nysrv-title">{id ? <label htmlFor={id}>{label}</label> : <strong>{label}</strong>}{envNote(key)}</span><small>{hint}</small></span>;
   const field = (key, label, hint, input) => <div className="nysrv-field" key={key}>{head(key, label, hint, `nysrv-${key}`)}{input}</div>;

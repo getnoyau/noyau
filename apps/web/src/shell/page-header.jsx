@@ -3,8 +3,8 @@ import React from "react";
 import { AppIcon } from "../app-icon.jsx";
 import { tr } from "../i18n.js";
 
-// En-tête de page de 52 px : titre (+ contexte discret), recherche, À traiter, une action principale.
-// Équipe et plein écran passent par la palette (Ctrl K) pour garder la barre calme.
+// 52 px page header: title (+ subtle context), search, To handle, one main action.
+// Team and fullscreen go through the palette (Ctrl K) to keep the bar calm.
 export function PageHeader({ title, subtitle, note, onMenu, actionLabel, onAction, actionSlot, inboxSlot, onBack, backLabel }) {
   return (
     <header className="topbar ny-topbar">

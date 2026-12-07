@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 .xp { display: grid; gap: 18px; min-width: 0; }
 .xp h4 { margin: 0 0 8px; font-size: var(--ny-text-sm, 13px); font-weight: var(--ny-weight-strong, 600); }
-/* Quatre modes : 4 colonnes en large, 2 en moyen, 1 au téléphone ; même hauteur, pastille radio en haut à droite. */
+/* Four modes: 4 columns wide, 2 medium, 1 on phone; equal height, radio dot top right. */
 .xp { container-type: inline-size; }
 .xp-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 10px; }
-.xp-cards-skeleton .nysk-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } /* même grille que les cartes chargées */
-/* La page Réglages habille tous les boutons (0,6,0) : la classe répétée garde le rembourrage de la carte. */
+.xp-cards-skeleton .nysk-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } /* same grid as the loaded cards */
+/* The Settings page styles every button (0,6,0): the repeated class keeps the card padding. */
 .settings-page .xp .xp-card.xp-card.xp-card.xp-card.xp-card { height: 100%; min-height: 132px; padding: 14px 16px; border-radius: var(--ny-radius-lg); font-weight: inherit; text-align: left; align-items: stretch; }
 @media (max-width: 759px) { .settings-page .xp .xp-card.xp-card.xp-card.xp-card.xp-card { min-height: 0; } }
 @container (min-width: 960px) { .xp-cards, .xp-cards-skeleton .nysk-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
@@ -24,7 +24,7 @@
 .xp-chip { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: var(--ny-radius-pill, 999px); font-size: var(--ny-text-xs); font-weight: var(--ny-weight-medium); background: var(--ny-surface-active); color: var(--ny-text-muted); width: fit-content; }
 .xp-chip.ok { background: color-mix(in srgb, var(--ny-state-available) 16%, transparent); color: var(--ny-state-available); }
 .xp-chip.warn { background: color-mix(in srgb, var(--ny-state-waiting) 16%, transparent); color: var(--ny-state-waiting); }
-/* Étapes numérotées : pastille à gauche, texte et commande alignés dans la même colonne. */
+/* Numbered steps: badge on the left, text and command aligned in the same column. */
 .xp-steps { counter-reset: xp-step; margin: 0; padding: 0; list-style: none; display: grid; gap: 14px; font-size: var(--ny-text-sm); line-height: 1.5; }
 .xp-steps > li { counter-increment: xp-step; display: grid; grid-template-columns: 22px minmax(0, 1fr); column-gap: 12px; row-gap: 8px; align-items: start; min-width: 0; }
 .xp-steps > li::before { content: counter(xp-step); grid-row: 1; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--ny-surface-raised, var(--ny-surface-active)); color: var(--ny-text-muted); font-size: var(--ny-text-xs); font-weight: var(--ny-weight-strong); line-height: 1; }
@@ -89,11 +89,11 @@
   .xp-result li small { grid-column: 2; }
   .xp-qr { width: 140px; height: 140px; }
 }
-/* Vérifier l'accès : titre et note serrés comme les autres cartes, champ avec sa marge intérieure. */
+/* Check access: title and note tight like the other cards, field with its inner padding. */
 .xp-check > h4, .xp-check > .xp-note { margin: 0; }
 .xp-check > h4 + .xp-note { margin-top: -6px; }
 .xp .xp-check-row input { min-width: 0; padding: 0 12px; border: 1px solid var(--ny-input-border, var(--ny-border)); border-radius: var(--ny-radius-lg); background: var(--ny-input-bg, var(--ny-canvas)); color: var(--ny-text); font: inherit; font-family: var(--ny-font-mono, ui-monospace, monospace); font-size: var(--ny-text-sm); }
-/* Noms acceptés : même rythme que « Vérifier l'accès ». */
+/* Accepted names: same rhythm as "Check access". */
 .xp-hosts > h4, .xp-hosts > .xp-note { margin: 0; }
 .xp-hosts > h4 + .xp-note { margin-top: -6px; }
 .xp-host-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
@@ -104,12 +104,12 @@
   .xp-host-list li { min-height: 44px; }
   .xp .xp-host-list .xp-secondary { height: 40px; min-height: 40px; }
 }
-/* Style propre : désactivé (champ vide), le bouton ne doit pas retomber au style du navigateur, quel que soit l'écran hôte. */
+/* Own style: when disabled (empty field), the button must not fall back to the browser style, whatever the host screen. */
 .xp .xp-hosts .xp-secondary { padding: 0 14px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface-raised, var(--ny-surface)); color: var(--ny-text); font: inherit; font-size: var(--ny-text-sm); font-weight: var(--ny-weight-strong, 600); }
 .xp .xp-hosts .xp-secondary:hover:not(:disabled) { background: var(--ny-surface-hover, var(--ny-surface-raised)); }
 .xp .xp-hosts .xp-secondary:disabled { opacity: .55; cursor: default; }
 .xp .xp-host-list .xp-secondary { border-color: transparent; background: none; color: var(--ny-text-muted); }
-/* Téléphones sur le Wi-Fi : deux interrupteurs, styles propres car le panneau s'affiche aussi hors des réglages. */
+/* Phones on the Wi-Fi: two switches, own styles since the panel also shows outside settings. */
 .xp-wifi-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
 .xp-wifi-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-canvas); }
 .xp-wifi-list li > span { display: grid; gap: 2px; min-width: 0; }

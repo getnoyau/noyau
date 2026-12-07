@@ -11,7 +11,7 @@ export function appPath(parameters = {}) {
   if (activeProfileId()) search.set("profile", activeProfileId());
   Object.entries(parameters).forEach(([key, value]) => search.set(key, String(value)));
   const query = search.toString();
-  // Base de Vite : "/" sur un serveur Noyau, "/noyau/" pour la démo GitHub Pages.
+  // Vite base: "/" on a Noyau server, "/noyau/" for the GitHub Pages demo.
   const base = import.meta.env.BASE_URL || "/";
   return query ? `${base}?${query}` : base;
 }

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Organisation des fils : socle fonctionnel en jetons --ny-* ; l'apparence fine reste dans design/shell.css. */
+/* Thread organization: functional base in --ny-* tokens; fine styling stays in design/shell.css. */
 .ny-thread-row { position: relative; display: block; }
 .ny-thread-row > .ny-thread { width: 100%; }
 .ny-thread-actions { position: absolute; top: 50%; right: var(--ny-space-1); transform: translateY(-50%); display: flex; gap: 2px; opacity: 0; pointer-events: none; transition: opacity var(--ny-duration) var(--ny-ease); }
@@ -62,7 +62,7 @@ body.ny-dragging-range { cursor: ns-resize; user-select: none; }
   .ny-thread-actions, .ny-menu-caret, .ny-lane-fold > summary .sidebar-group-chevron { transition: none; }
 }
 
-/* Téléphone : champ à 40 px, pastilles à 36 px pour le doigt. */
+/* Phone: field at 40 px, chips at 36 px for the finger. */
 @media (max-width: 759px) {
   .ny-thread-menu [role=menuitem] { min-height: 40px; }
 }

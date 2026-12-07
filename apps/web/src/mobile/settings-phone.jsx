@@ -6,10 +6,10 @@ import { useBackLayer } from "./use-back-layer.js";
 
 const Chevron = ({ dir }) => <svg className="ny-m-chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={dir === "left" ? "m15 5-7 7 7 7" : "m9 5 7 7-7 7"}/></svg>;
 
-// Réglages sur téléphone : liste plein écran des sections, puis une sous-page par section.
-// sections : [{ id, title, description, icon, group }] ; renderSection(id) rend le contenu réel de la section (aucun doublon).
+// Settings on phone: full-screen section list, then one sub-page per section.
+// sections: [{ id, title, description, icon, group }]; renderSection(id) renders the section's real content (no duplicate).
 // direct: the section was opened from outside the settings (an Espace tile); back then leaves the settings too.
-// compact (mockup 07): title and trailing value only; top and footer frame the list (profile and Connect cards, « Propulsé par Noyau »).
+// compact (mockup 07): title and trailing value only; top and footer frame the list (profile and Connect cards, "Powered by Noyau").
 export function PhoneSettings({ sections = [], renderSection, initialId = "", backLabel = "", navLabel = "", direct = false, compact = false, top = null, footer = null }) {
   const [openId, setOpenId] = useState(() => (sections.some((section) => section.id === initialId) ? initialId : ""));
   const root = useRef(null);

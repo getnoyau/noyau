@@ -18,7 +18,7 @@ function wslAvailable() {
   });
 }
 
-/** Ce que l'app sait faire ici, pour la page de connexion. */
+/** What the app can do here, for the sign-in page. */
 async function localOptions(platform = process.platform) {
   if (platform === "win32") return (await wslAvailable()) ? { kind: "wsl", label: "Démarrer Noyau dans WSL" } : { kind: "install", label: "Installer Noyau (WSL2)" };
   return noyauCommand() ? { kind: "cli", label: "Démarrer Noyau sur cette machine" } : { kind: "install", label: "Installer Noyau" };

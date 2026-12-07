@@ -1996,7 +1996,7 @@ app.use(authDeviceRoutes({ apiTokens, biometricAuth, enrollThrottle: createLogin
 app.use("/api/gateway", noApiToken, gateway.api);
 
 // MCP tools call back into this API over loopback with the caller's own credentials.
-// Modules vus par ce compte : Projets, Tâches, Notes au cœur ; Calendrier, Courses, Budget selon leur plugin.
+// Modules this account sees: Projects, Tasks, Notes at the core; Calendar, Groceries, Budget depending on their plugin.
 function profileModules(request) {
   const admin = isAdminRequest(request);
   return { ...applyModuleRoles(resolveModules(featureStore.get("modules")), featureStore.get("moduleRoles"), admin), ...plugins.legacyFlags({ admin }) };

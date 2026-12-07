@@ -46,9 +46,9 @@ test('setup wizard: profile, accounts by buttons, launch the first agent', async
 // Sticky wizard footer on phone: audit at the bottom of the page, where it no longer covers the content.
 const auditSetup = async (page) => { await page.evaluate(() => window.scrollTo(0, document.scrollingElement.scrollHeight)); return auditUi(page, { scope: '.setup-guide' }); };
 
-// Failing login: automatic retry, understandable message, Réessayer; desktop and phone audit, dark and light.
+// Failing login: automatic retry, understandable message, Try again; desktop and phone audit, dark and light.
 for (const [width, theme] of [[1280, 'noyau'], [1280, 'light'], [390, 'noyau'], [390, 'light']]) {
-  test(`accounts: login without network, retry, Réessayer at ${width} px (${theme})`, async ({ page }) => {
+  test(`accounts: login without network, retry, Try again at ${width} px (${theme})`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`/e2e/setup-guide.html?theme=${theme}&login=network`);
     await page.getByRole('button', { name: 'Commencer' }).click();
@@ -76,7 +76,7 @@ for (const [width, theme] of [[1280, 'noyau'], [1280, 'light'], [390, 'noyau'], 
 }
 
 for (const width of [390, 768]) {
-  test(`wizard ${width} px: check without response, clear message, Réessayer then Continuer sans vérifier`, async ({ page }) => {
+  test(`wizard ${width} px: check without response, clear message, Try again then Continue without checking`, async ({ page }) => {
     await page.clock.install();
     await page.setViewportSize({ width, height: 844 });
     await page.goto('/e2e/setup-guide.html?status=hang');
@@ -87,7 +87,7 @@ for (const width of [390, 768]) {
     const alert = page.getByRole('alert');
     await expect(alert).toContainText('Impossible de vérifier la machine');
     await expect(alert).toContainText('La machine n\'a pas répondu en 15 secondes.');
-    // Réessayer reruns the check; it succeeds this time.
+    // Try again reruns the check; it succeeds this time.
     await page.evaluate(() => { window.statusMode = 'ok'; });
     await alert.getByRole('button', { name: 'Réessayer' }).click();
     await expect(page.getByRole('radiogroup', { name: 'Profile' })).toBeVisible();

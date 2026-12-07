@@ -24,7 +24,7 @@ import { requestProjectSection } from "./mobile/project-section.js";
 import { openAdminSection, openSettingsSection } from "./shell/settings-sections.jsx";
 import "./threads/threads.css";
 
-// Téléphone : < 760 px. Au-delà, la coquille de bureau (barre latérale) prend le relais.
+// Phone: < 760 px. Above that, the desktop shell (sidebar) takes over.
 export const PHONE_QUERY = "(max-width: 759px)";
 
 function usePhone() {
@@ -58,7 +58,7 @@ export function WorkspaceNavigation({ api, isAdmin = false, interactions = {}, p
   const [screen, setScreen] = useState("");
   const [sheet, setSheet] = useState("");
   const [listProject, setListProject] = useState("");
-  // « Fichiers » from Espace: the project sheet then opens the chosen project on its files.
+  // "Files" from Space: the project sheet then opens the chosen project on its files.
   const [projectIntent, setProjectIntent] = useState("");
   const pinKey = profileId ? `${PIN_KEY}:${profileId}` : PIN_KEY;
   // Until rights, plugins and projects land, the tiles seen last time hold their place (no grid jump, no pin vanishing).
@@ -80,7 +80,7 @@ export function WorkspaceNavigation({ api, isAdmin = false, interactions = {}, p
   // Agents opened from Espace: back shows Espace again.
   const screenFrom = useRef("");
   const closeScreen = useCallback(() => setScreen((current) => { const from = current === "threads" ? screenFrom.current : ""; screenFrom.current = ""; return from; }), []);
-  // Recherche d'agent ouverte depuis un fil : « Annuler » ramène à ce fil.
+  // Agent search opened from a thread: "Cancel" returns to that thread.
   const [fromThread, setFromThread] = useState(false);
   useEffect(() => { if (screen !== "threads") setFromThread(false); }, [screen]);
   const openThreads = useCallback((project = "") => { setSheet(""); setListProject(project); setScreen((current) => { screenFrom.current = current === "space" ? "space" : ""; return "threads"; }); }, []);
@@ -96,7 +96,7 @@ export function WorkspaceNavigation({ api, isAdmin = false, interactions = {}, p
   }, [onView]);
   const openThread = (id) => { returnTo.current = screen === "threads" ? "threads" : ""; setScreen(""); setSheet(""); onAgent(id); };
 
-  // Retour depuis un fil ouvert depuis la liste : on retrouve la liste, comme dans une messagerie.
+  // Back from a thread opened from the list: you land on the list again, like in a messaging app.
   const previousActive = useRef(activeId);
   useEffect(() => {
     if (previousActive.current && !activeId && returnTo.current === "threads") setScreen("threads");
@@ -104,7 +104,7 @@ export function WorkspaceNavigation({ api, isAdmin = false, interactions = {}, p
     previousActive.current = activeId;
   }, [activeId]);
   useEffect(() => { if (activeId) setScreen(""); }, [activeId]);
-  // L'écran Agents recouvre la page : elle sort de l'ordre de tabulation et du lecteur d'écran tant qu'il est ouvert.
+  // The Agents screen covers the page: it leaves the tab order and the screen reader while it is open.
   useEffect(() => {
     const content = phone && SCREENS.includes(screen) ? document.querySelector("main.content") : null;
     if (!content) return undefined;
@@ -112,8 +112,8 @@ export function WorkspaceNavigation({ api, isAdmin = false, interactions = {}, p
     return () => { content.inert = false; };
   }, [phone, screen]);
 
-  // Retour (navigateur, Android, glissé iOS) à toutes les largeurs : vue → projet → fil, du plus récent au plus ancien ;
-  // il ne quitte jamais Noyau tant qu'une de ces couches est ouverte.
+  // Back (browser, Android, iOS swipe) at every width: view → project → thread, most recent to oldest;
+  // it never leaves Noyau while one of these layers is open.
   useEffect(() => { if (view === "dashboard") origin.current = ""; }, [view]);
   useEffect(() => { if (!projectId) directProject.current = false; }, [projectId]);
   useBackLayer(view !== "dashboard", backToOrigin);
@@ -123,7 +123,7 @@ export function WorkspaceNavigation({ api, isAdmin = false, interactions = {}, p
   useBackLayer(phone && SCREENS.includes(screen), closeScreen);
   useBackLayer(Boolean(activeId), () => onCloseThread?.());
 
-  // Bouton retour Android : couche ouverte, sinon accueil, sinon l'app passe en arrière-plan.
+  // Android back button: open layer, otherwise home, otherwise the app goes to the background.
   useEffect(() => {
     const stack = backStack();
     stack.setFallback(() => { if (view !== "dashboard") { onView("dashboard"); return true; } return false; });
@@ -133,7 +133,7 @@ export function WorkspaceNavigation({ api, isAdmin = false, interactions = {}, p
       // A cleanup that runs before the listener is attached must still remove it, or each view change adds one more.
       import("@capacitor/app").then(({ App }) => App.addListener("backButton", () => { if (!stack.back()) App.minimizeApp?.(); })).then((handle) => { if (stopped) handle?.remove?.(); else remove = handle; }).catch(() => {});
     }
-    // iOS natif : ni bouton retour ni historique, le retour passe par le glissé depuis le bord gauche.
+    // Native iOS: no back button or history, back goes through the swipe from the left edge.
     const removeEdge = globalThis.Capacitor?.getPlatform?.() === "ios" ? installEdgeSwipe(() => stack.back()) : null;
     return () => { stopped = true; stopListening(); remove?.remove?.(); removeEdge?.(); };
   }, [phone, view, onView]);
@@ -141,11 +141,11 @@ export function WorkspaceNavigation({ api, isAdmin = false, interactions = {}, p
   useEffect(() => {
     const chooseAgent = () => { openThreads(); setFromThread(true); setTimeout(() => document.querySelector(".ny-m-search input")?.focus(), 60); };
     const chooseProject = () => { setScreen(""); setSheet("projects"); };
-    // Visite guidée : les écrans et feuilles du téléphone ne doivent pas masquer l'élément montré.
+    // Guided tour: phone screens and sheets must not hide the highlighted element.
     const prepare = () => { setScreen(""); setSheet(""); };
-    // A settings section opened straight from outside (Planifié tile): its back leaves the view.
+    // A settings section opened straight from outside (Scheduled tile): its back leaves the view.
     const viewBack = () => backToOrigin();
-    // Phone home: its menu and « + » buttons open the bar's sheets, « Tout voir » the thread list.
+    // Phone home: its menu and "+" buttons open the bar's sheets, "See all" the thread list.
     const mobileMenu = (event) => { setScreen(""); setSheet(event.detail?.sheet === "new" && onNewAgent ? "new" : "more"); };
     const mobileThreads = () => openThreads();
     const events = [["noyau:view-back", viewBack], [PREPARE_EVENT, prepare], ["noyau:choose-agent", chooseAgent], ["noyau:choose-project", chooseProject], ["noyau:mobile-menu", mobileMenu], ["noyau:mobile-threads", mobileThreads]];
@@ -156,7 +156,7 @@ export function WorkspaceNavigation({ api, isAdmin = false, interactions = {}, p
   useEffect(() => { document.documentElement.classList.toggle("ny-phone-screen", phone && Boolean(screen)); }, [phone, screen]);
   // Espace and Menu lead to the settings: fetch them now so they open without a loading frame.
   useEffect(() => { if (phone && (screen === "space" || sheet === "more")) onWarmSettings?.(); }, [phone, screen, sheet]);
-  // Live counter of the Planifié tile, read each time Espace opens.
+  // Live counter of the Scheduled tile, read each time the Space view opens.
   useEffect(() => {
     if (!phone || screen !== "space" || !api) return undefined;
     let live = true;

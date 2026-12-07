@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Plugin exemple : chaque compte a son propre compteur (ctx.storage est rangé par compte).
+// Example plugin: each account has its own counter (ctx.storage is scoped per account).
 import { blocks, definePlugin, storedCollection } from "@noyau/plugin-sdk";
 
 const count = async (ctx) => (await ctx.storage.get("count")) || 0;
@@ -32,7 +32,7 @@ export default definePlugin({
       blocks.form("greet", [{ key: "name", label: "Qui saluer ?", type: "text", placeholder: "Sam" }], "Saluer"),
     ),
   },
-  // Carnet de vœux hors ligne : lu et modifié sans réseau dans la vue en iframe, synchronisé au retour.
+  // Offline wish list: read and edited without network in the iframe view, synced on return.
   offline: {
     wishes: storedCollection("wishes", { validate: ({ text }) => { if (!String(text || "").trim()) throw new Error("Vœu vide."); return { text: String(text).slice(0, 280) }; } }),
   },

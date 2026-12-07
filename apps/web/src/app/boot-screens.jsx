@@ -9,11 +9,11 @@ import { authServerHost } from "./auth-screens.jsx";
 export function Boot({ percent, step, offline, detail, attempts, nextRetryAt, onRetry, onReset, onEnterOffline }) {
   const [vpnError, setVpnError] = useState("");
   const shownAt = useRef(0);
-  // Effet de mise en page : le rideau se monte dans le même rendu que le départ de cet écran, sans image de l'app entre les deux.
+  // Layout effect: the curtain mounts in the same render as this screen leaves, with no app frame in between.
   useLayoutEffect(() => {
     if (offline) { shownAt.current = 0; return undefined; }
     if (!shownAt.current) shownAt.current = Date.now();
-    // Démarrage éclair : pas de rideau, il retarderait l'app pour rien.
+    // Lightning-fast startup: no curtain, it would delay the app for nothing.
     return () => { if (shownAt.current && Date.now() - shownAt.current > 250) window.dispatchEvent(new Event("noyau:boot-done")); };
   }, [offline]);
   if (offline) return <div className="ny-offline-screen"><OfflineConnect detail={detail} attempts={attempts} native={isNative} address={authServerHost()} nextRetryAt={nextRetryAt} onSettings={isNative ? () => window.dispatchEvent(new Event("noyau:configure-native")) : undefined} wireGuardError={vpnError} onRetry={onRetry} onReset={onReset} onEnterOffline={onEnterOffline} wireGuardStore={wireGuardOpensStore()} onWireGuard={nativeWireGuardConfigured() ? () => { setVpnError(""); openWireGuard().catch((error) => setVpnError(error.message)); } : undefined} /></div>;
@@ -34,12 +34,12 @@ function BootContent({ step, percent, state = "loading", onDone }) {
   );
 }
 
-// Vue chargée à la demande : le logo n'apparaît qu'au-delà de 200 ms, un chargement éclair ne clignote pas.
+// View loaded on demand: the logo only appears after 200 ms, so a lightning-fast load does not flicker.
 export function LazyViewLoading() {
   return <NoyauLoading deferred size={36} className="lazy-view-loading" />;
 }
 
-// Fin du démarrage : l'écran reste le temps que les orbites se referment, puis s'efface sur l'app.
+// End of startup: the screen stays while the orbits close, then fades out onto the app.
 export function BootCurtain() {
   const [closing, setClosing] = useState(false);
   useEffect(() => {
