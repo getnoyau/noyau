@@ -45,7 +45,9 @@ for (const theme of ["noyau", "light"]) {
       const first = page.locator(".ny-m-list .ny-m-thread").first();
       await expect(first).toHaveClass(/is-core/);
       await expect(first.locator(".mark")).toBeVisible();
-      await expect(first.locator(".ny-m-pin, .ny-m-thread-engine")).toHaveCount(0);
+      // Never pinned; its engine logo stays beside the status line.
+      await expect(first.locator(".ny-m-pin")).toHaveCount(0);
+      await expect(first.locator(".ny-m-thread-engine")).toBeVisible();
       await waitForAnimations(page);
       expect(await auditUi(page, { scope: ".ny-m-group-core", touchMin: 40 })).toEqual([]);
       await page.screenshot({ path: `.data/e2e-results/core-agent-phone-list-${theme}.png` });
