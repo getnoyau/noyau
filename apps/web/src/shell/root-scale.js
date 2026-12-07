@@ -3,7 +3,10 @@
 // The step comes from the window width in CSS px, so a manual browser or Electron zoom (which shrinks it) is respected.
 // Under CSS zoom Chromium reports rects and pointer coordinates in screen px while styles are written in CSS px:
 // once a scale applies, the patches below keep every script (popovers, drag and drop, xterm, canvases) in CSS px.
-export const SCALE_STEPS = [[3200, 1.5], [2400, 1.25], [1920, 1.1]];
+// Full HD (1920) keeps 1: most desktops are there and read fine at 100 %.
+export const SCALE_STEPS = [[3200, 1.5], [2400, 1.25], [2200, 1.1]];
+// The coordinate patches below match Chromium's zoom reporting (Chrome, Edge, Electron); other engines keep 1.
+export const isChromium = (nav = globalThis.navigator) => /\b(Chrome|Chromium)\//.test(nav?.userAgent || "") && !/\bFirefox\//.test(nav?.userAgent || "");
 
 export function scaleFor(width) {
   for (const [min, scale] of SCALE_STEPS) if (width >= min) return scale;
@@ -85,6 +88,7 @@ function install(win) {
 
 /** Applies the scale of the current window width and follows resizes. `rawWidth` reads the width before any patch. */
 export function startRootScale(win = window) {
+  if (!isChromium(win.navigator)) return () => {};
   const root = win.document.documentElement;
   const descriptor = Object.getOwnPropertyDescriptor(win, "innerWidth") || Object.getOwnPropertyDescriptor(Object.getPrototypeOf(win), "innerWidth");
   const rawWidth = () => (descriptor?.get ? descriptor.get.call(win) : win.innerWidth);
