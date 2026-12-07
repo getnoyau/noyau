@@ -20,6 +20,12 @@ import { AvatarFace } from "../user-avatar.jsx";
 import { ChatMarkdown, ReplyMarkdown } from "./chat-markdown.jsx";
 import { assistantName, stamp } from "./conversation-cache.js";
 
+// Agent avatar in the message header: its project logo, otherwise its initial.
+function AgentMark({ session }) {
+  if (session.logoUrl) return <img src={session.logoUrl} alt="" />;
+  return <span>{String(session.name || "A").trim().slice(0, 1).toUpperCase()}</span>;
+}
+
 function SkillAddedCard({ skills, session }) {
   if (!skills.length) return null;
   return (
@@ -283,7 +289,7 @@ export const ConversationFeedItem = React.memo(function ConversationFeedItem({
       <article data-chat-id={message.stableId} className={`agent-chat-message ${isUser ? "user" : "assistant"}${isPinned ? " is-pinned" : ""}${message.pending && !message.terminalSent ? " pending" : ""}${rewindCut != null && stamp(message.at) > rewindCut ? " rewind-dropped" : ""}`}>
         <div className="agent-chat-meta">
           <span className={`agent-chat-avatar ${isUser ? "user" : "assistant"}`} aria-hidden="true">
-            {isUser ? <AvatarFace url={message.from ? profileAvatarUrl({ name: message.from }) : null} name={message.from} size={64} fallback={message.from ? undefined : "V"} /> : <AppIcon name="chat" size={13} />}
+            {isUser ? <AvatarFace url={message.from ? profileAvatarUrl({ name: message.from }) : null} name={message.from} size={64} fallback={message.from ? undefined : "V"} /> : <AgentMark session={session} />}
           </span>
           <strong>{isUser ? message.from || tr("common.you") : session.name}</strong>
           <span className="agent-chat-role">{isUser ? tr("common.you") : tr("common.assistant")}</span>

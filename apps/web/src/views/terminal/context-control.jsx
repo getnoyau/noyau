@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import React, { useRef, useState } from "react";
+import React, { useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { tr, trCount, LOCALE } from "../../i18n.js";
 import { useDismiss } from "../../use-dismiss.js";
 import { noyauConfirm, noyauAlert } from "../../dialog-host.jsx";
@@ -18,28 +19,47 @@ export function contextLeft(session) {
   return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : null;
 }
 
-export function ContextControl({ session, onRefresh }) {
+// compact: ring only, for the composer row; nothing while the window is unknown.
+export function ContextControl({ session, onRefresh, compact = false }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
-  useDismiss(open, () => setOpen(false), ref);
+  const floating = useRef(null);
+  const [place, setPlace] = useState(null);
+  useDismiss(open, () => setOpen(false), ref, floating);
+  // The composer row clips its overflow: compact draws the menu above the ring, outside it.
+  useLayoutEffect(() => {
+    if (!open || !compact) { setPlace(null); return; }
+    const box = ref.current?.getBoundingClientRect();
+    if (box) setPlace({ right: Math.max(8, window.innerWidth - box.right), bottom: window.innerHeight - box.top + 8 });
+  }, [open, compact]);
   const advice = session.contextAdvice;
   const level = advice?.level || "ok";
+  const percent = advice?.percent ?? session.usage?.contextPercent;
+  if (compact && (percent === null || percent === undefined)) return null;
   return (
-    <span className="context-control" ref={ref}>
+    <span className={`context-control${compact ? " compact" : ""}`} ref={ref}>
       <button
+        type="button"
         className={`context-control-toggle ${level}`}
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
-        title={advice?.message || `Contexte: ${advice?.percent ?? "—"}% restant`}
+        title={advice?.message || tr("context.percentLeft", percent ?? "—")}
+        aria-label={tr("context.percentLeft", percent ?? "—")}
       >
         <span className="agent-context-ring" style={{ "--remaining": `${contextLeft(session) ?? 0}%` }}>
-          <b>{advice?.estimated || session.usage?.estimated ? "~" : ""}{advice?.percent ?? session.usage?.contextPercent ?? "—"}%</b>
+          <b>{advice?.estimated || session.usage?.estimated ? "~" : ""}{percent ?? "—"}%</b>
         </span>
-        <span className="agent-context-count">
-          {session.usage?.remainingTokens != null ? `${session.usage.estimated ? "~" : ""}${formatTokens(session.usage.remainingTokens)} restants` : tr("common.context")}
-        </span>
+        {!compact && <span className="agent-context-count">
+          {session.usage?.remainingTokens != null ? tr("context.tokensLeft", `${session.usage.estimated ? "~" : ""}${formatTokens(session.usage.remainingTokens)}`) : tr("common.context")}
+        </span>}
       </button>
-      {open && <ContextPanel session={session} onRefresh={onRefresh} onDone={() => setOpen(false)} />}
+      {open && !compact && <ContextPanel session={session} onRefresh={onRefresh} onDone={() => setOpen(false)} />}
+      {open && compact && createPortal(
+        <div ref={floating} className="context-control-floating" style={place || { visibility: "hidden" }}>
+          <ContextPanel session={session} onRefresh={onRefresh} onDone={() => setOpen(false)} />
+        </div>,
+        document.body,
+      )}
     </span>
   );
 }

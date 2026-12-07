@@ -12,8 +12,10 @@ test('conversation mounts and remains usable when switching sidebar tabs', async
  await page.setViewportSize({ width: 1280, height: 860 });
  await page.goto('/e2e/agent-conversation.html');
  await expect(page.getByLabel('Message à l’agent')).toBeVisible();
- await page.getByRole('tab', { name: 'Inter-agents' }).click();
- await page.getByRole('tab', { name: 'Ma discussion' }).click();
+ for (const name of ['Historique', 'Plan', 'Vous attend', 'Terminal']) {
+  await page.getByRole('tab', { name, exact: false }).first().click();
+  await expect(page.locator('.agent-workbench-tabs [aria-selected="true"]')).toContainText(name);
+ }
  expect(errors).toEqual([]);
 });
 test('conversation mounts on mobile without an initialization error', async ({ page }) => {
@@ -158,6 +160,7 @@ test('requests stay pending without replies and assistant questions stay individ
  await page.setViewportSize({width:1440,height:900});
  await page.addInitScript(()=>{window.fixtureMessages=Array.from({length:5},(_,i)=>({direction:'in',kind:'founder',text:`Demande ${i+1}`,at:1700000000000+i}));});
  await page.goto('/e2e/agent-conversation.html');
+ await page.getByRole('tab',{name:'Historique'}).click();
  await expect(page.locator('.agent-chat-timeline-item.user .agent-chat-timeline-status-dot.working')).toHaveCount(5);
  await page.evaluate(()=>{window.fixtureMessages=[{direction:'in',kind:'founder',text:'Planifie',at:1},{direction:'out',kind:'reply',text:'Quel jour ?\nQuel lieu ?',at:2},{direction:'in',kind:'founder',text:'Le jour : lundi',at:3}];});
  const reply=page.locator('.agent-chat-timeline-item.assistant');await expect(reply).toHaveCount(1,{timeout:8000});await expect(reply.locator('.agent-chat-timeline-status-dot.question')).toBeVisible();await expect(reply.locator('.agent-chat-unanswered')).toContainText('Quel lieu ?');await expect(reply.locator('.agent-chat-unanswered')).not.toContainText('Quel jour ?', {timeout:8000});
@@ -165,7 +168,7 @@ test('requests stay pending without replies and assistant questions stay individ
 
 test('failed terminal submission restores text without erasing the current draft',async({page})=>{await page.goto('/e2e/agent-conversation.html');const field=page.getByLabel('Message à l’agent');await field.fill('Brouillon courant');await page.evaluate(()=>window.dispatchEvent(new CustomEvent('noyau:submit-failed',{detail:{sessionId:'test',text:'Message non transmis'}})));await expect(field).toHaveValue('Message non transmis\n\nBrouillon courant');await expect(page.getByText(/Envoi au terminal échoué/)).toBeVisible();});
 
-test('AI-corrected title appears without opening the recap',async({page})=>{await page.setViewportSize({width:1440,height:900});await page.goto('/e2e/agent-conversation.html');await expect(page.locator('.agent-chat-timeline-item.user .agent-chat-timeline-text')).toContainText('Titre corrigé et concis');});
+test('AI-corrected title appears without opening the recap',async({page})=>{await page.setViewportSize({width:1440,height:900});await page.goto('/e2e/agent-conversation.html');await page.getByRole('tab',{name:'Historique'}).click();await expect(page.locator('.agent-chat-timeline-item.user .agent-chat-timeline-text')).toContainText('Titre corrigé et concis');});
 test('inter-agent exchanges stay marked, their final reply shows to the founder and stays in the thread',async({page})=>{
  await page.addInitScript(()=>{window.fixtureMessages=[{direction:'in',kind:'founder',text:'Ma demande',at:1},{direction:'out',kind:'reply',text:'Réponse au fondateur',at:2,final:true},{direction:'in',kind:'agent',from:'Media Studio',text:'Baisse le prix à 5 euros',at:3},{direction:'out',kind:'reply',text:'Prix baissé',at:4,final:true}];});
  await page.goto('/e2e/agent-conversation.html');

@@ -70,7 +70,7 @@ export const CASES = [
   // Side drawer on the shared base (the Git drawer has its own bench, git-panel.spec): full height on the right, full screen on the phone.
   { name: "browser", url: thread, open: tmenu(/^(Navigateur intégré|Built-in browser)/), then: settle(".browser-drawer"), selector: ".browser-drawer" },
   // ≤900 px the request summary is a drawer; wider it stays docked beside the thread (not a window).
-  { name: "timeline", url: thread, only: "phone", open: tmenu(/^(Sommaire des demandes|Request summary)/), then: settle(".agent-chat-timeline-drawer"), selector: ".agent-chat-timeline-drawer" },
+  { name: "timeline", url: thread, only: "phone", open: tmenu(/^(Panneau latéral|Side panel)/), then: settle(".agent-chat-timeline-drawer"), selector: ".agent-chat-timeline-drawer" },
   { name: "workflows", url: "", open: (page) => page.evaluate(() => window.dispatchEvent(new CustomEvent("noyau:open-workflows"))), then: settle(".workflows-modal"), noOpener: true, selector: ".workflows-modal" },
   { name: "file-preview", url: "&view=projects", open: async (page) => { await page.locator(".content").getByText("Atlas").first().click(); await page.locator(".pw-tabs button").filter({ hasText: /^(Fichiers|Files)/ }).first().click(); await vis(page, ".project-file-item:not(.project-folder-item) .project-file-name").click(); }, selector: ".project-file-preview-modal" },
 ];

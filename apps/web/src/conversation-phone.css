@@ -11,23 +11,10 @@
   }
 
   /* Tool runs: one rounded card per group, icon tile, summary, +/- totals and chevron. */
-  .agent-chat-feed .tool-group { align-self: stretch; margin: 0; border: 1px solid var(--ny-border-subtle); border-radius: 22px; background: var(--ny-surface); color: var(--ny-text); font-size: var(--ny-text-md, 15px); overflow: hidden; }
-  .agent-chat-feed .tool-group.is-running { border-color: color-mix(in srgb, var(--ny-state-working) 45%, var(--ny-border-subtle)); }
-  .agent-chat-feed .tool-group.has-error { border-color: color-mix(in srgb, var(--ny-state-error) 40%, var(--ny-border-subtle)); }
-  .agent-chat-feed .tool-group-head { gap: 12px; min-height: 60px; padding: 10px 16px 10px 12px; border-radius: 0; }
-  .agent-chat-feed .tool-group-head:hover { background: transparent; }
-  .agent-chat-feed .tool-group-head:active { background: var(--ny-surface-hover); }
-  .agent-chat-feed .tool-chevron, .agent-chat-feed .tool-group-head .tool-last { display: none; }
-  .agent-chat-feed .tool-group-icon { display: grid; flex: none; place-items: center; width: 36px; height: 36px; border-radius: var(--ny-radius-md, 10px); background: var(--ny-surface-active); color: var(--ny-text-muted); }
-  .agent-chat-feed .tool-group.is-running .tool-group-icon { color: var(--ny-state-working); }
-  .agent-chat-feed .tool-summary { flex: 1 1 auto; min-width: 0; overflow: hidden; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
-  .agent-chat-feed .tool-group-delta { display: inline-flex; flex: none; gap: 6px; font: 500 var(--ny-text-sm, 13px)/1 var(--ny-font-mono, monospace); }
-  .agent-chat-feed .tool-group-delta .add { color: var(--green); }
-  .agent-chat-feed .tool-group-delta .del { color: var(--ny-state-error); }
-  .agent-chat-feed .tool-group-clock { display: inline; flex: none; color: var(--ny-text-muted); font: 500 var(--ny-text-sm, 13px)/1 var(--ny-font-mono, monospace); font-variant-numeric: tabular-nums; }
-  .agent-chat-feed .tool-group-chevron { display: grid; flex: none; place-items: center; color: var(--ny-text-muted); }
-  .agent-chat-feed .tool-group-head .tool-status.running { display: none; }
-  .agent-chat-feed .tool-rows { gap: 2px; margin: 0 12px 10px; padding: 6px 0 0; border-top: 1px solid var(--ny-border-subtle); border-left: 0; }
+  .agent-chat-feed .tool-group { margin: 0; }
+  .agent-chat-feed .tool-group-head { gap: 8px; }
+  .agent-chat-feed .tool-group-head .tool-last { display: none; }
+  .agent-chat-feed .tool-rows { gap: 2px; margin: 4px 0 6px; padding: 4px 0 0 8px; }
   .agent-chat-feed .tool-row-main { gap: 10px; min-height: 40px; padding: 4px 6px; color: var(--ny-text-muted); font-size: var(--ny-text-sm, 13px); }
   .agent-chat-feed .tool-title code { color: var(--ny-text); font-size: var(--ny-text-sm, 13px); }
   .agent-chat-feed .tool-diff-btn { min-height: 40px; padding: 0 10px; border-radius: var(--ny-radius-pill); }

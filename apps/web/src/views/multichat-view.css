@@ -1,0 +1,69 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Multichat: agents list on the left, a grid of live conversations framed in their project colour. */
+/* Bounded to the screen: only the cells scroll, never the page. */
+main.content:has(> .multichat) { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
+.multichat { display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--ny-bg); }
+.multichat-toolbar { flex: none; display: flex; align-items: center; gap: 4px; padding: 8px 14px; border-bottom: 1px solid var(--ny-border-subtle, var(--line)); }
+.multichat-toolbar-label { margin-right: 6px; color: var(--ny-text-muted); font-size: var(--ny-text-xs, 12px); }
+.multichat-toolbar button { height: 30px; min-width: 40px; padding: 0 10px; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: var(--ny-radius-sm, 6px); background: transparent; color: var(--ny-text-muted); font: 500 var(--ny-text-xs, 12px)/1 var(--ny-font-mono, ui-monospace, monospace); cursor: pointer; }
+.multichat-toolbar button[aria-pressed="true"] { border-color: color-mix(in srgb, var(--ny-accent) 45%, transparent); background: var(--ny-accent-soft, transparent); color: var(--ny-text); }
+.multichat-toolbar .multichat-clear { display: inline-grid; place-items: center; min-width: 30px; padding: 0; margin-left: auto; }
+.multichat-toolbar button:disabled { opacity: .45; cursor: default; }
+@media (hover: hover) { .multichat-toolbar button:not(:disabled):hover { background: var(--ny-surface-hover); color: var(--ny-text); } }
+
+.multichat-body { flex: 1; min-height: 0; display: flex; }
+.multichat-agents { flex: none; width: 230px; overflow-y: auto; padding: 10px 8px; border-right: 1px solid var(--ny-border-subtle, var(--line)); }
+.multichat-agents > header { display: grid; gap: 2px; padding: 0 6px 10px; }
+.multichat-agents > header strong { color: var(--ny-text); font-size: var(--ny-text-sm, 13px); font-weight: 600; }
+.multichat-agents > header small { color: var(--ny-text-muted); font-size: var(--ny-text-2xs, 11px); line-height: 1.35; }
+.multichat-group h3 { display: flex; align-items: center; gap: 8px; margin: 10px 6px 4px; color: var(--ny-text-muted); font: 600 var(--ny-text-2xs, 11px)/1.2 var(--ny-font-mono, ui-monospace, monospace); text-transform: uppercase; letter-spacing: .04em; }
+.multichat-group h3 i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--project); }
+.multichat-group ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.multichat-group button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 7px 8px; border: 1px solid transparent; border-radius: var(--ny-radius-sm, 6px); background: transparent; color: var(--ny-text); text-align: left; cursor: grab; }
+.multichat-group button.is-placed { border-color: color-mix(in srgb, var(--project) 45%, transparent); background: color-mix(in srgb, var(--project) 10%, transparent); }
+@media (hover: hover) { .multichat-group button:hover { background: var(--ny-surface-hover); } }
+.multichat-agent-name { display: grid; min-width: 0; font: 500 12.5px/1.25 var(--ny-font-mono, ui-monospace, monospace); }
+.multichat-agent-name, .multichat-agent-name small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.multichat-agent-name small { display: flex; align-items: center; gap: 5px; color: var(--ny-text-muted); font: 400 var(--ny-text-2xs, 11px)/1.3 var(--ny-font-sans, inherit); }
+.multichat-agent-name small i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--ny-state-available, var(--green)); }
+.multichat-agent-name small i.working { background: var(--ny-state-working); }
+.multichat-agent-name small i.waiting { background: var(--ny-state-waiting, var(--orange)); }
+.multichat-agent-name small i.limited { background: var(--ny-state-error, var(--red)); }
+
+.multichat-avatar { flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; overflow: hidden; border-radius: 7px; background: color-mix(in srgb, var(--project) 22%, var(--ny-surface)); color: var(--ny-text); font: 600 11px/1 var(--ny-font-mono, ui-monospace, monospace); }
+.multichat-avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+.multichat-grid { flex: 1; min-width: 0; display: grid; gap: 8px; padding: 8px; }
+.multichat-grid:has(.is-expanded) { grid-template: 1fr / 1fr !important; }
+.multichat-slot-wrap { min-width: 0; min-height: 0; display: flex; }
+.multichat-slot { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 0; border: 1px dashed var(--ny-border, var(--line)); border-radius: var(--ny-radius-md, 10px); color: var(--ny-text-muted); font-size: var(--ny-text-xs, 12px); }
+.multichat-slot.is-over { border-color: var(--ny-accent); background: var(--ny-accent-soft, transparent); color: var(--ny-text); }
+
+.multichat-cell { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; border: 1px solid color-mix(in srgb, var(--project) 55%, var(--ny-border-subtle, transparent)); border-radius: var(--ny-radius-md, 10px); background: var(--ny-bg); }
+.multichat-cell-head { flex: none; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 6px 6px 8px; border-bottom: 1px solid var(--ny-border-subtle, var(--line)); background: color-mix(in srgb, var(--project) 8%, var(--ny-surface)); }
+.multichat-cell-head strong { min-width: 0; overflow: hidden; color: var(--ny-text); font: 600 12.5px/1.2 var(--ny-font-mono, ui-monospace, monospace); white-space: nowrap; text-overflow: ellipsis; }
+.multichat-project-tag { flex: none; max-width: 40%; overflow: hidden; padding: 2px 7px; border-radius: var(--ny-radius-pill, 999px); background: color-mix(in srgb, var(--project) 18%, transparent); color: var(--ny-text); font-size: var(--ny-text-2xs, 11px); white-space: nowrap; text-overflow: ellipsis; }
+.multichat-cell-actions { display: flex; gap: 2px; margin-left: auto; }
+.multichat-cell-actions button { display: inline-grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: var(--ny-radius-sm, 6px); background: transparent; color: var(--ny-text-muted); cursor: pointer; }
+.multichat-cell-actions button[aria-pressed="true"] { color: var(--ny-accent); }
+@media (hover: hover) { .multichat-cell-actions button:hover { background: var(--ny-surface-hover); color: var(--ny-text); } }
+.multichat-cell > .agent-conversation { flex: 1; min-height: 0; }
+
+/* The conversation itself, made compact for a cell. */
+.agent-conversation.is-cell { --ny-thread-width: 100%; background: transparent; }
+.agent-conversation.is-cell .agent-chat-bottom { padding-inline: 8px; }
+
+/* Phone: the agents become a strip, the conversations a horizontal swipe. */
+.multichat.is-phone .multichat-body { flex-direction: column; }
+.multichat.is-phone .multichat-agents { width: auto; max-height: none; display: flex; gap: 6px; overflow-x: auto; overflow-y: hidden; padding: 8px 10px; border-right: 0; border-bottom: 1px solid var(--ny-border-subtle, var(--line)); scrollbar-width: none; }
+.multichat.is-phone .multichat-agents > header { display: none; }
+.multichat.is-phone .multichat-group { display: flex; align-items: center; gap: 6px; }
+.multichat.is-phone .multichat-group h3 { display: none; }
+.multichat.is-phone .multichat-group ul { display: flex; gap: 6px; }
+.multichat.is-phone .multichat-group button { width: auto; min-height: 44px; padding: 4px 10px 4px 6px; border-color: color-mix(in srgb, var(--project) 35%, var(--ny-border-subtle, transparent)); border-radius: var(--ny-radius-pill, 999px); cursor: pointer; }
+.multichat.is-phone .multichat-agent-name small { display: none; }
+.multichat-swipe { flex: 1; min-height: 0; display: flex; gap: 8px; padding: 8px; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
+.multichat-swipe::-webkit-scrollbar, .multichat.is-phone .multichat-agents::-webkit-scrollbar { display: none; }
+.multichat-swipe > .multichat-cell { flex: 0 0 100%; scroll-snap-align: center; }
+.multichat-swipe .multichat-cell-actions button { width: 40px; height: 40px; }
+.multichat-empty { margin: auto; max-width: 280px; color: var(--ny-text-muted); font-size: var(--ny-text-sm, 13px); line-height: 1.45; text-align: center; }

@@ -138,7 +138,9 @@ function auditInPage({ scope, ignore, touchMin, INTERACTIVE }) {
       if (ratio < 3) add("texte peu lisible sur son fond", el, `contraste ${ratio.toFixed(1)} : 1`);
     }
     // Title or text stuck to the top of the screen (no margin under the status bar).
-    if (box.top >= 0 && box.top < 6 && window.scrollY === 0 && !layer(el)) add("texte collé en haut de l'écran", el, `${Math.round(box.top)} px`);
+    // Text scrolled out of a scroll container is not on screen.
+    const seen = shown(el);
+    if (seen.height > 1 && box.top >= 0 && box.top < 6 && window.scrollY === 0 && !layer(el)) add("texte collé en haut de l'écran", el, `${Math.round(box.top)} px`);
     if (/^(chargement|loading)\s*(…|\.\.\.)?$/i.test(el.textContent.trim()) && !el.closest("[aria-busy=true] .ny-skeleton")) add("chargement en texte brut, mettre un squelette", el);
   }
 
@@ -153,7 +155,7 @@ function auditInPage({ scope, ignore, touchMin, INTERACTIVE }) {
     const rects = [];
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(), n = 0; node && n < 40; node = walker.nextNode(), n += 1) {
-      if (!node.textContent.trim() || !visible(node.parentElement)) continue;
+      if (!node.textContent.trim() || !visible(node.parentElement) || shown(node.parentElement).height <= 1) continue;
       const range = document.createRange(); range.selectNodeContents(node);
       rects.push(...[...range.getClientRects()].filter((r) => r.width > 1 && r.height > 1));
     }

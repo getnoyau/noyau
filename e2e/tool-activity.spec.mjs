@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { shotPath } from "./helpers/shots.mjs";
+import { auditUi } from "./ui-audit.mjs";
 
 const tools = [
   { id: "c1", kind: "command", name: "Bash", title: "npm test", status: "ok", exitCode: 0, at: 1700000000500, endedAt: 1700000003500, hasDiff: false },
@@ -33,6 +34,9 @@ test("grouped tools, detail, diff and display levels", async ({ page }) => {
   await expect(group).toHaveCount(1);
   await expect(group.locator(".tool-group-head")).toContainText("2 commandes · 1 fichier modifié");
   await expect(group.locator(".tool-group-head")).toContainText("1 échec");
+  // Developer profile: one chip per raw tool name, failures marked.
+  await expect(group.locator(".tool-chip-label")).toHaveText(["Bash", "Edit"]);
+  await expect(group.locator(".tool-chip.error")).toContainText("Bash×2");
   // A failure opens the group automatically; a click collapses it.
   await expect(group.locator(".tool-row")).toHaveCount(3);
   await group.locator(".tool-group-head").click();
@@ -167,5 +171,56 @@ for (const [label, width, height] of [["desktop", 1440, 900], ["mobile", 390, 84
     const ratio = await user.evaluate((node) => node.getBoundingClientRect().width / node.parentElement.getBoundingClientRect().width);
     expect(ratio).toBeLessThanOrEqual(0.9);
     await page.screenshot({ path: shotPath(`canvas-${label}.png`) });
+  });
+}
+
+test("non-developer profiles see plain tool chips", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("noyau:appearance", JSON.stringify({ persona: "builder" })));
+  await page.goto("/e2e/agent-conversation.html");
+  await expect(page.locator(".tool-chip-label")).toHaveText(["Commande", "Modification"]);
+});
+
+for (const width of [1280, 390]) for (const theme of ["noyau", "light"]) {
+  test(`tool chips pass the UI audit (${width} px, ${theme})`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`/e2e/agent-conversation-themed.html?theme=${theme}`);
+    const group = page.locator(".tool-group");
+    await group.locator(".tool-group-head").click();
+    await expect(group.locator(".tool-row")).toHaveCount(0);
+    await expect(page.locator(".agent-chat-markdown", { hasText: "Build corrigé." })).toBeVisible();
+    await expect(page.locator(".ny-loading")).toHaveCount(0);
+    expect(await auditUi(page, { scope: ".tool-group" })).toEqual([]);
+    await page.locator(".agent-chat-feed").screenshot({ path: test.info().outputPath(`tool-chips-${width}-${theme}.png`) });
+  });
+}
+
+const mergePrompt = { question: "Bash command git merge --ff-only fix/token-race Do you want to proceed?", steps: [], multi: false, fingerprint: "fp-merge", options: [
+  { index: 1, label: "Yes", description: "", selected: true, checked: null, freeText: false },
+  { index: 2, label: "No, and tell Claude what to do differently", description: "", selected: false, checked: null, freeText: false },
+] };
+const mergeCall = { id: "m1", kind: "command", name: "Bash", title: "git merge --ff-only fix/token-race", command: "git merge --ff-only fix/token-race", input: JSON.stringify({ command: "git merge --ff-only fix/token-race" }), status: "running", at: Date.now() - 2000 };
+
+for (const width of [1280, 390]) for (const theme of ["noyau", "light"]) {
+  test(`permission card shows the tool, then an allowed badge (${width} px, ${theme})`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 860 });
+    await page.addInitScript(({ prompt, call }) => {
+      window.fixtureStatus = "waiting";
+      window.fixtureExtra = { tools: [call], panePrompt: prompt };
+    }, { prompt: mergePrompt, call: mergeCall });
+    await page.goto(`/e2e/agent-conversation-themed.html?theme=${theme}`);
+    const card = page.getByRole("region", { name: "Autorisation demandée" });
+    await expect(card.locator(".pane-prompt-tool")).toHaveText("Bash");
+    await expect(card.locator(".pane-prompt-context")).toHaveText("git merge --ff-only fix/token-race");
+    await expect(page.locator(".ny-loading")).toHaveCount(0);
+    await card.scrollIntoViewIfNeeded();
+    expect(await auditUi(page, { scope: ".pane-prompt" })).toEqual([]);
+    await card.screenshot({ path: test.info().outputPath(`permission-${width}-${theme}.png`) });
+    await page.evaluate(() => { window.fixtureExtra = { tools: [] }; });
+    await card.locator("button.tone-accept").click();
+    const done = page.locator(".pane-prompt.resolved");
+    await expect(done.locator(".pane-prompt-badge")).toHaveText("autorisé");
+    await expect(done.locator(".pane-prompt-tool")).toHaveText("Bash");
+    expect(await auditUi(page, { scope: ".pane-prompt.resolved" })).toEqual([]);
+    await page.locator(".agent-chat-feed").screenshot({ path: test.info().outputPath(`permission-done-${width}-${theme}.png`) });
   });
 }

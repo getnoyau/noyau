@@ -7,6 +7,7 @@ import { DisplayLevelPicker, useDisplayLevel } from "./tool-activity.jsx";
 import { ThreadFind, takeThreadFind } from "./thread-find.jsx";
 import { ResyncIndicator } from "./resync-indicator.jsx";
 import { mergeToolGroups, visibleCalls, visibleMessages } from "../../../packages/shared/tool-feed.js";
+import { describePrompt } from "../../../packages/shared/approval-card.js";
 import { quoteReply } from "../../../packages/shared/conversation-timeline.js";
 import { oneLine, splitInterAgent } from "../../../packages/shared/inter-agent-thread.js";
 import { usePhone } from "./use-phone.js";
@@ -67,7 +68,9 @@ import {
   stamp,
 } from "./conversation/conversation-cache.js";
 import { ConversationFeedItem } from "./conversation/conversation-message.jsx";
-import { ConversationSidePanel } from "./conversation/conversation-side-panel.jsx";
+import { AgentThreadPane, RequestHistoryPane } from "./conversation/conversation-side-panel.jsx";
+import { ActivityPane, ConversationWorkbench, DiffPane, PendingPane, PlanPane, PlanSteps, pickPane, useWorkbenchPane, useWorkbenchWidth } from "./conversation/conversation-workbench.jsx";
+import { usePersona } from "./use-persona.js";
 import { ConversationStatusBanners } from "./conversation/conversation-status-banners.jsx";
 import { useConversationFeed } from "./conversation/use-conversation-feed.js";
 import { useConversationSideData } from "./conversation/use-conversation-side-data.js";
@@ -95,12 +98,14 @@ function rememberDismissedSecret(id) {
   try { localStorage.setItem(DISMISSED_SECRETS_KEY, JSON.stringify(ids)); } catch { /* private mode: hidden for this view only */ }
   return ids;
 }
-export function AgentConversation({ session, connected, api, dictating = false, quotaAlternatives = [], onQuotaMigrate, engineCards = [], onSubmit, onForceSubmit, onAutoUnstick, onStop, onTerminal, onOpenChanges, agents = [], renderAgentIcon, onTagTodo, onCreateNote, onDictation, insertRequest, onInsertConsumed, draftStore, held = 0, queued = 0, onClear, gitRepo = false, onOpenTodoRef }) {
+export function AgentConversation({ session, connected, api, dictating = false, quotaAlternatives = [], onQuotaMigrate, engineCards = [], onSubmit, onForceSubmit, onAutoUnstick, onStop, onTerminal, onOpenChanges, agents = [], renderAgentIcon, onTagTodo, onCreateNote, onDictation, insertRequest, onInsertConsumed, draftStore, held = 0, queued = 0, onClear, gitRepo = false, onOpenTodoRef, workbenchSlots = EMPTY_ARRAY, branch = null, changeCount = 0, contextControl = null, variant = "page" }) {
+  // "cell": one tile of the Multichat grid, without the side panel.
+  const cell = variant === "cell";
   const [accountSwitch, setAccountSwitch] = useState({ busy: false, error: "" });
   const [dismissedWait, setDismissedWait] = useState(false);
   const [panePromptBusy, setPanePromptBusy] = useState(false);
   const [panePromptError, setPanePromptError] = useState("");
-  const [panePromptSent, setPanePromptSent] = useState("");
+  const [panePromptSent, setPanePromptSent] = useState(null);
   const [submitError, setSubmitError] = useState("");
   const [draft, setDraft] = useState("");
   const [uploading, setUploading] = useState(false);
@@ -140,7 +145,9 @@ export function AgentConversation({ session, connected, api, dictating = false, 
     });
   }, []);
   const [narrowSide, setNarrowSide] = useState(() => typeof window !== "undefined" && Boolean(window.matchMedia?.("(max-width: 900px)").matches));
-  const [sidePane, setSidePane] = useState("requests");
+  const [sidePane, setSidePane] = useWorkbenchPane();
+  const [workbenchWidth, setWorkbenchWidth] = useWorkbenchWidth();
+  const { technical } = usePersona();
   const [tagCaret, setTagCaret] = useState(null);
   const [tagAgents, setTagAgents] = useState([]);
   const [tagIndex, setTagIndex] = useState(0);
@@ -224,7 +231,8 @@ export function AgentConversation({ session, connected, api, dictating = false, 
         method: "POST",
         body: JSON.stringify({ fingerprint: feed.panePrompt.fingerprint, option: option.index, text, labels: feed.panePrompt.options.map((item) => item.label) }),
       });
-      setPanePromptSent(text || option.label);
+      const card = describePrompt(feed.panePrompt);
+      setPanePromptSent({ label: text || option.label, approval: card.kind === "approval", context: card.context, tool: pendingTool });
       if (!feed.panePrompt.multi) answeredPromptRef.current = { fingerprint: feed.panePrompt.fingerprint, at: Date.now() };
       feed.setPanePrompt(null);
     } catch (reason) {
@@ -276,7 +284,8 @@ export function AgentConversation({ session, connected, api, dictating = false, 
       if (smooth && typeof scroll.current.scrollTo === "function") scroll.current.scrollTo({ top: scroll.current.scrollHeight, behavior: "smooth" });
       else scroll.current.scrollTop = scroll.current.scrollHeight;
     }
-    if (bottomAnchor.current?.scrollIntoView) {
+    // A Multichat cell must not drag its grid or swipe along: scrollTop is enough there.
+    if (!cell && bottomAnchor.current?.scrollIntoView) {
       try { bottomAnchor.current.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "end" }); } catch {}
     }
   }
@@ -327,16 +336,15 @@ export function AgentConversation({ session, connected, api, dictating = false, 
     setRewinding(null);
     setLocalTransition(null);
     setDismissedWait(false);
-    setSidePane("requests");
     feed.setPanePrompt(null);
-    setPanePromptSent("");
+    setPanePromptSent(null);
     setPanePromptError("");
     recall.current = { index: -1, shown: "", original: "" };
     stick.current = true;
   }, [session.id, store]);
 
   useEffect(() => {
-    const open = (event) => { setSidePane(event.detail?.pane || "requests"); setTimelineOpen(true); };
+    const open = (event) => { if (event.detail?.pane) setSidePane(event.detail.pane); setTimelineOpen(true); };
     const openFind = (event) => {
       if (event?.detail?.sessionId && event.detail.sessionId !== session.id) return;
       const request = takeThreadFind(session.id) || (event?.detail?.query ? { ...event.detail } : null);
@@ -610,6 +618,8 @@ export function AgentConversation({ session, connected, api, dictating = false, 
 
   const agentBusy = ["working", "limited"].includes(session.agentStatus?.state);
   const toolRunning = shownTools.some((call) => call.status === "running");
+  // The call a permission menu is about: the latest one still running when the menu shows.
+  const pendingTool = feed.panePrompt ? [...(feed.tools || [])].reverse().find((call) => call.status === "running") || null : null;
   const streamingId = agentBusy ? feedMessages.findLast((message) => message.direction === "out" && typeof message.text === "string")?.stableId ?? null : null;
   const lastUserMsgIndex = feedMessages.map((m) => (m.queuedItem ? null : m.direction)).lastIndexOf("in");
   const isWorkingOnLastMsg = session.agentStatus?.state === "working" && lastUserMsgIndex !== -1 && lastUserMsgIndex > feedMessages.map((m) => (m.final === false ? "note" : m.direction)).lastIndexOf("out");
@@ -1012,47 +1022,50 @@ export function AgentConversation({ session, connected, api, dictating = false, 
     pendingIds.length, pinnedSet, stableActions,
   ]);
 
-  const sidePanel = (
-    <ConversationSidePanel
-      sessionName={session.name}
-      timelineOpen={timelineOpen}
-      setTimelineOpen={setTimelineOpen}
-      sidePane={sidePane}
-      setSidePane={setSidePane}
-      gitRepo={gitRepo}
-      onOpenChanges={onOpenChanges}
-      timelineItems={side.timelineItems}
-      founderMessagesCount={founderMessages.length}
-      olderMessages={feed.olderMessages}
-      setTimelineLimit={side.setTimelineLimit}
-      showOlder={feed.showOlder}
-      timelineListRef={timelineListRef}
-      timelineStick={timelineStick}
-      expandedId={expandedId}
-      setExpandedId={setExpandedId}
-      recaps={side.recaps}
-      loadRecap={side.loadRecap}
-      showRawText={showRawText}
-      setShowRawText={setShowRawText}
-      scrollToMessage={scrollToMessage}
-      replyToQuestion={replyToQuestion}
-      openTodoInView={side.openTodoInView}
-      onTagTodo={onTagTodo}
-      threadItems={side.threadItems}
-      threadPeers={side.threadPeers}
-      peerFilter={side.peerFilter}
-      setPeerFilter={side.setPeerFilter}
-      shownThread={side.shownThread}
-      focusedExchange={side.focusedExchange}
-      showMoreThread={side.showMoreThread}
-      reactToExchange={reactToExchange}
-    />
-  );
+  const pendingQuestions = useMemo(() => [...side.questionsByMessage.values()].flat().filter((item) => !item.answered), [side.questionsByMessage]);
+  const pendingCount = (feed.panePrompt ? 1 : 0) + (activeSecretRequest ? 1 : 0) + pendingQuestions.length;
+  const leaveNarrowSide = () => { if (narrowSide) setTimelineOpen(false); };
+  const showPrompt = () => { leaveNarrowSide(); scrollToBottom(true); };
+  const workbenchTabs = [
+    { id: "pending", icon: "bell", label: tr("workbench.pending"), badge: pendingCount || null, tone: "attention", render: () => <PendingPane prompt={feed.panePrompt} secretRequest={activeSecretRequest} questions={pendingQuestions} onShowPrompt={showPrompt} onReply={replyToQuestion} onLocate={(id) => { leaveNarrowSide(); scrollToMessage(id); }} /> },
+    { id: "plan", icon: "list", label: tr("workbench.plan"), badge: feed.planSteps?.steps?.length ? `${feed.planSteps.done}/${feed.planSteps.total}` : null, render: () => <PlanPane planSteps={feed.planSteps} /> },
+    { id: "activity", icon: "terminal", label: technical ? tr("common.terminal") : tr("workbench.activity"), render: () => <ActivityPane activity={feed.activity} tools={feed.tools} technical={technical} working={session.agentStatus?.state === "working"} onTerminal={onTerminal} /> },
+    technical && gitRepo && { id: "diff", icon: "gitBranch", label: tr("conversation.diffGit"), render: () => <DiffPane api={api} sessionId={session.id} onOpenChanges={onOpenChanges} /> },
+    ...workbenchSlots,
+    side.threadItems.length > 0 && { id: "agents", icon: "people", label: tr("conversation.interAgent"), badge: side.threadItems.length, render: () => (
+      <AgentThreadPane sessionName={session.name} threadPeers={side.threadPeers} peerFilter={side.peerFilter} setPeerFilter={side.setPeerFilter} shownThread={side.shownThread} focusedExchange={side.focusedExchange} showMoreThread={side.showMoreThread} reactToExchange={reactToExchange} />
+    ) },
+    { id: "history", icon: "clock", label: tr("workbench.history"), render: () => (
+      <RequestHistoryPane
+        timelineItems={side.timelineItems}
+        founderMessagesCount={founderMessages.length}
+        olderMessages={feed.olderMessages}
+        setTimelineLimit={side.setTimelineLimit}
+        showOlder={feed.showOlder}
+        timelineListRef={timelineListRef}
+        timelineStick={timelineStick}
+        expandedId={expandedId}
+        setExpandedId={setExpandedId}
+        recaps={side.recaps}
+        loadRecap={side.loadRecap}
+        showRawText={showRawText}
+        setShowRawText={setShowRawText}
+        scrollToMessage={scrollToMessage}
+        onLeave={leaveNarrowSide}
+        replyToQuestion={replyToQuestion}
+        openTodoInView={side.openTodoInView}
+        onTagTodo={onTagTodo}
+      />
+    ) },
+  ].filter(Boolean);
+  const activePane = pickPane(workbenchTabs, sidePane);
+  const sidePanel = <ConversationWorkbench tabs={workbenchTabs} pane={activePane} setPane={setSidePane} open={timelineOpen} setOpen={setTimelineOpen} narrow={narrowSide} width={workbenchWidth} onResize={setWorkbenchWidth} />;
 
   return (
     <section
       ref={sectionRef}
-      className={`agent-conversation${dragOver ? " is-drag-over" : ""}`}
+      className={`agent-conversation${cell ? " is-cell" : ""}${dragOver ? " is-drag-over" : ""}`}
+      style={{ "--agent-workbench-width": `${workbenchWidth}px` }}
       aria-label={tr("agent.conversation2", session.name)}
       onDragEnter={(event) => { if (!hasDroppedFiles(event) || session.canEdit === false) return; event.preventDefault(); dragDepth.current += 1; setDragOver(true); }}
       onDragOver={(event) => { if (!hasDroppedFiles(event) || session.canEdit === false) return; event.preventDefault(); if (event.dataTransfer) event.dataTransfer.dropEffect = "copy"; }}
@@ -1133,6 +1146,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
             panePromptBusy={panePromptBusy}
             panePromptError={panePromptError}
             panePromptSent={panePromptSent}
+            pendingTool={pendingTool}
             onAnswerPanePrompt={answerPanePrompt}
             dismissedWait={dismissedWait}
             onDismissWait={async () => {
@@ -1146,9 +1160,9 @@ export function AgentConversation({ session, connected, api, dictating = false, 
           <JumpToLatest feed={scroll} count={feedMessages.length} working={session.agentStatus?.state === "working"} onJump={() => scrollToBottom(true)} />
         </div>
         <ThreadMinimap feed={scroll} count={feedMessages.length} />
-        {narrowSide && timelineOpen
-          ? <Modal variant="drawer" size="sm" phone="full" noBody as="aside" icon="task" title={tr("common.requestSummary")} className="agent-chat-timeline-sidebar open agent-chat-timeline-drawer" onClose={() => setTimelineOpen(false)}>{sidePanel}</Modal>
-          : <aside className={`agent-chat-timeline-sidebar ${timelineOpen ? "open" : "collapsed"}`} aria-label={tr("agent.summaryLast10Requests")}>{sidePanel}</aside>}
+        {!cell && (narrowSide && timelineOpen
+          ? <Modal variant="drawer" size="sm" phone="full" noBody as="aside" icon="sidebar" title={tr("conversation.sidePanel")} className="agent-chat-timeline-sidebar agent-workbench open agent-chat-timeline-drawer" onClose={() => setTimelineOpen(false)}>{sidePanel}</Modal>
+          : <aside className={`agent-chat-timeline-sidebar agent-workbench ${timelineOpen ? "open" : "collapsed"}`} aria-label={tr("conversation.sidePanel")}>{sidePanel}</aside>)}
       </div>
 
       <div className="agent-chat-bottom">
@@ -1165,18 +1179,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
               )}
               <span className="agent-chat-subagents-chevron" aria-hidden="true"><AppIcon name="chevron-down" size={14} /></span>
             </summary>
-            <ol className="agent-chat-steps-list">
-              {feed.planSteps.steps.map((step, index) => (
-                <li key={`${index}-${step.title}`} className={`agent-chat-step is-${step.status}`}>
-                  <span className="agent-chat-step-track" aria-hidden="true">
-                    <span className="agent-chat-step-dot">
-                      {step.status === "done" ? "✓" : step.status === "failed" ? "✕" : step.status === "skipped" ? "–" : step.status === "in_progress" ? "●" : ""}
-                    </span>
-                  </span>
-                  <span className="agent-chat-step-title">{step.title}</span>
-                </li>
-              ))}
-            </ol>
+            <PlanSteps steps={feed.planSteps.steps} />
           </details>
         )}
         {session.contextAdvice?.level === "saturated" && <div className="agent-chat-saturated" role="status"><i aria-hidden="true" /><span>{tr("agent.contextFullAgentHasNo")}</span><button type="button" disabled={freshBusy} onClick={startFresh}>{freshBusy ? tr("agent.restartingRelaunch") : tr("common.restartWithoutLosingAnything")}</button></div>}
@@ -1284,6 +1287,14 @@ export function AgentConversation({ session, connected, api, dictating = false, 
         {rewinding && <div className="agent-chat-replying agent-chat-rewinding" role="status"><AppIcon name="rewind" size={13} /><span><strong>{tr("agent.editHere")}</strong> {tr("agent.whenSentAgentStartsAgain")}</span><button type="button" aria-label={tr("common.cancelEdit")} title={`${tr("common.cancelEdit")} (Échap)`} onClick={() => { setRewinding(null); updateDraft(""); }}>×</button></div>}
         {queue.length > 0 && <div className={`agent-chat-queue-bar${queuePaused ? " paused" : ""}`} role="status"><AppIcon name={queuePaused ? "pause" : "refresh"} size={14} /><span>{queuePaused ? tr("agent.queuePausedWaiting", queue.length) : tr("agent.queued", queue.length)}</span><button type="button" onClick={() => updateQueuePaused((paused) => !paused)}><AppIcon name={queuePaused ? "play" : "pause"} size={13} />{queuePaused ? tr("agent.resumeQueue") : tr("common.snooze")}</button></div>}
 
+        {branch && technical && (
+          <div className="agent-chat-branch-row">
+            <button type="button" className="agent-chat-branch-chip" title={tr("composer.branchTitle", branch)} onClick={() => onOpenChanges?.({})}>
+              <AppIcon name="gitBranch" size={13} /><code>{branch}</code>
+              {changeCount > 0 && <small>{tr(changeCount > 1 ? "composer.changedFiles" : "composer.changedFile", changeCount)}</small>}
+            </button>
+          </div>
+        )}
         <form ref={composeForm} data-tour="composer" className={`agent-chat-compose${!composerFocused && !draft.trim() && !attachments.length && !toolsOpen && !rewinding && !delegating ? " idle" : ""}`} onFocus={composerFocus} onBlur={composerBlur} onSubmit={(event) => { if (rewinding) { event.preventDefault(); void submitRewind(); } else send(event); }}>
           {markdownPreview && <div className="agent-chat-markdown-preview" aria-label={tr("common.markdownPreview")}><div className="agent-chat-markdown-preview-head"><span>{tr("common.markdownPreview")}</span><button type="button" aria-label={tr("agent.closeMarkdownPreview")} onClick={() => setMarkdownPreview(false)}>×</button></div><div className="agent-chat-markdown-preview-body">{draft.trim() ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{draft}</ReactMarkdown> : <small style={{ color: "var(--ny-text-muted)" }}>{tr("agent.typeMarkdownBelowPreviewLive")}</small>}</div></div>}
           <textarea
@@ -1408,11 +1419,12 @@ export function AgentConversation({ session, connected, api, dictating = false, 
             )}
             {nextPrompt && !draft && <span className={`agent-chat-next-prompt source-${nextPrompt.source}`} title={nextPrompt.source === "ai" ? tr("agent.suggestedLocalModelLastAnswer") : tr("agent.suggestedEndLastAnswer")}><kbd>Tab</kbd><span className="agent-chat-next-label">{tr("agent.useSuggestion2")}</span><button type="button" aria-label={tr("agent.dismissSuggestion")} title={`${tr("agent.dismissSuggestion")} (Échap)`} onClick={() => { dismissNextPrompt(); input.current?.focus(); }}>×</button></span>}
             {draft.length > COMPOSER_LIMIT * 0.8 && <span className={`agent-chat-counter${draft.length >= COMPOSER_LIMIT ? " full" : ""}`} aria-live="polite" title={tr("agent.pastPasteTextWillAttached")}>{tr("agent.characters2", draft.length.toLocaleString(LOCALE), COMPOSER_LIMIT.toLocaleString(LOCALE))}</span>}
+            {contextControl}
             {roundStop && <button type="button" className="agent-chat-stop-round" aria-label={tr("common.stopReply")} title={tr("common.stopReply")} disabled={stopping} onClick={stopAgent}><i aria-hidden="true" /></button>}
             <button className="agent-chat-send" type="submit" aria-label={tr("common.send")} title={tr("common.send")} onPointerDown={(event) => { event.preventDefault(); }} onTouchStart={(event) => { const touch = event.changedTouches[0]; sendTouch.current = touch ? { x: touch.clientX, y: touch.clientY } : null; }} onTouchCancel={() => { sendTouch.current = null; }} onTouchEnd={(event) => { const start = sendTouch.current; const touch = event.changedTouches[0]; sendTouch.current = null; if (!start || !touch || Math.abs(touch.clientX - start.x) > 12 || Math.abs(touch.clientY - start.y) > 12 || event.currentTarget.disabled) return; event.preventDefault(); send(); }} disabled={!connected || uploading || (!draft.trim() && !attachments.length)}><AppIcon name="arrowUp" size={19} /></button>
           </div>
         </form>
-        <small>{!connected ? tr("agent.connectionLostMessageKeptHere") : tr("agent.enterSendShiftEnterNew")}</small>
+        {(!cell || !connected) && <small>{!connected ? tr("agent.connectionLostMessageKeptHere") : tr("agent.enterSendShiftEnterNew")}</small>}
       </div>
 
       {previewingFile && (

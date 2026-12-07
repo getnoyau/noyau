@@ -10,6 +10,8 @@ export const DEFAULT_KEYBINDINGS = Object.freeze({
   "thread.next": "mod+]",
   "thread.previous": "mod+[",
   "thread.new": "mod+alt+n",
+  "agent.next": "alt+shift+arrowright",
+  "agent.previous": "alt+shift+arrowleft",
 });
 
 export function readKeybindings() {

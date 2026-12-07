@@ -179,7 +179,7 @@ test("agent terminal accepts typing after switching views on desktop and touch",
     await phone.goto(`https://127.0.0.1:${mainPort}/?session=${sessionId}`);
     // Phone: the agent's table of contents and actions go through the "•••" sheet (Actions du fil).
     await phone.getByRole("button", { name: "Actions du fil" }).tap();
-    await phone.getByRole("button", { name: /Sommaire des demandes/ }).tap();
+    await phone.getByRole("button", { name: /Panneau latéral/ }).tap();
     await expect(phone.locator(".agent-chat-timeline-sidebar")).toHaveClass(/open/);
     await phone.locator(".agent-chat-timeline-drawer").getByRole("button", { name: "Fermer" }).tap();
     await expect(phone.locator(".agent-chat-timeline-sidebar")).not.toHaveClass(/open/);

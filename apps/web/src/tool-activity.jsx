@@ -4,6 +4,7 @@ import { AnsiText } from "./ansi-text.jsx";
 import { AppIcon } from "./app-icon.jsx";
 import { openDiff } from "./open-diff.js";
 import { tr } from "./i18n.js";
+import { usePersona } from "./use-persona.js";
 import { DISPLAY_LEVELS, summarizeGroup } from "../../../packages/shared/tool-feed.js";
 import "./tool-activity.css";
 
@@ -124,8 +125,40 @@ function RunClock({ since }) {
   return <span className="tool-group-clock" role="timer">{total >= 3600 ? `${Math.floor(total / 3600)}:${pad(Math.floor(total / 60) % 60)}:${pad(total % 60)}` : `${pad(Math.floor(total / 60))}:${pad(total % 60)}`}</span>;
 }
 
-// Group of consecutive calls: one summary row, expandable.
+// Raw engine tool names shown to developers, made readable (Codex and MCP names included).
+const ENGINE_NAMES = { exec_command: "Bash", shell: "Bash", write_stdin: "Bash", apply_patch: "Edit", view_image: "Read", web__run: "WebSearch", web_search: "WebSearch" };
+const KIND_CHIPS = { command: "tool.chip.command", edit: "tool.chip.edit", write: "tool.chip.edit", read: "tool.chip.read", search: "tool.chip.search", web: "tool.chip.web", browser: "tool.chip.browser", agent: "tool.chip.agent", mcp: "tool.chip.mcp", todo: "tool.chip.todo", other: "tool.chip.other" };
+
+export function chipLabel(call, technical) {
+  if (!technical) return tr(KIND_CHIPS[call.kind] || "tool.chip.other");
+  const name = String(call.name || "");
+  if (ENGINE_NAMES[name]) return ENGINE_NAMES[name];
+  if (name.startsWith("mcp__")) return name.split("__").pop() || name;
+  return name || tr(KIND_CHIPS[call.kind] || "tool.chip.other");
+}
+
+// One chip per tool, in first-use order: "Read ✓ ×3", "Edit ✓", "Bash ✕".
+export function toolChips(calls, technical) {
+  const chips = new Map();
+  for (const call of calls) {
+    const label = chipLabel(call, technical);
+    const chip = chips.get(label) || { label, kind: call.kind, count: 0, failed: 0, running: 0 };
+    chip.count += 1;
+    if (call.status === "error" || call.status === "interrupted") chip.failed += 1;
+    if (call.status === "running") chip.running += 1;
+    chips.set(label, chip);
+  }
+  return [...chips.values()];
+}
+
+function ChipMark({ chip }) {
+  if (chip.running) return <i className="tool-chip-spin" aria-hidden="true" />;
+  return <AppIcon name={chip.failed ? "close" : "check"} size={11} />;
+}
+
+// Group of consecutive calls: one row of tool chips, expandable into the detailed rows.
 export function ToolGroup({ calls, api, sessionId, live, chatId, expanded }) {
+  const { technical } = usePersona();
   const summary = summarizeGroup(calls);
   const [openState, setOpen] = useState(() => summary.running > 0 || (summary.failed > 0 && calls.length <= 6));
   const open = expanded ?? openState;
@@ -135,18 +168,23 @@ export function ToolGroup({ calls, api, sessionId, live, chatId, expanded }) {
   const running = [...calls].reverse().find((call) => call.status === "running");
   const added = calls.reduce((sum, call) => sum + (call.changes || []).reduce((total, item) => total + (item.added || 0), 0), 0);
   const removed = calls.reduce((sum, call) => sum + (call.changes || []).reduce((total, item) => total + (item.removed || 0), 0), 0);
-  const onlyEdits = calls.every((call) => call.kind === "edit" || call.kind === "write");
+  const chips = toolChips(calls, technical);
+  const label = summaryParts(summary).join(" · ");
   return <section className={`tool-group${summary.failed ? " has-error" : ""}${summary.running ? " is-running" : ""}`} data-chat-id={chatId} aria-label={tr("tool.agentActivity")}>
-    <button type="button" className="tool-group-head" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
-      <span className="tool-chevron" aria-hidden="true">{open ? "▾" : "▸"}</span>
-      <span className="tool-group-icon" aria-hidden="true"><AppIcon name={running ? "terminal" : onlyEdits ? "file" : KIND_ICONS[calls[0]?.kind] || "code"} size={16}/></span>
-      <span className="tool-summary">{summaryParts(summary).join(" · ")}</span>
-      {(added > 0 || removed > 0) && <span className="tool-group-delta">{added > 0 && <b className="add">+{added}</b>}{removed > 0 && <b className="del">−{removed}</b>}</span>}
-      {running && <RunClock since={running.at}/>}
-      {summary.failed > 0 && <span className="tool-status error">{tr(summary.failed > 1 ? "{0} failures" : "{0} failure", summary.failed)}</span>}
-      {summary.running > 0 && <span className="tool-status running"><i aria-hidden="true"/></span>}
-      {!open && !summary.running && last?.title && <span className="tool-last">{last.title}</span>}
-      <span className="tool-group-chevron" aria-hidden="true"><AppIcon name={open ? "chevron-up" : "chevron-down"} size={16}/></span>
+    <button type="button" className="tool-group-head" aria-expanded={open} title={label} onClick={() => setOpen((value) => !value)}>
+      <span className="tool-summary tool-sr">{label}{summary.failed > 0 ? ` · ${tr(summary.failed > 1 ? "{0} failures" : "{0} failure", summary.failed)}` : ""}</span>
+      <span className="tool-chips" aria-hidden="true">
+        {chips.map((chip) => <span key={chip.label} className={`tool-chip${chip.failed ? " error" : chip.running ? " running" : " ok"}`}>
+          <AppIcon name={KIND_ICONS[chip.kind] || "code"} size={12}/>
+          <span className="tool-chip-label">{chip.label}</span>
+          {chip.count > 1 && <small>×{chip.count}</small>}
+          <ChipMark chip={chip}/>
+        </span>)}
+        {(added > 0 || removed > 0) && <span className="tool-chip tool-group-delta">{added > 0 && <b className="add">+{added}</b>}{removed > 0 && <b className="del">−{removed}</b>}</span>}
+        {running && <span className="tool-chip"><RunClock since={running.at}/></span>}
+      </span>
+      {!open && !summary.running && last?.title && technical && <span className="tool-last">{last.title}</span>}
+      <span className="tool-group-chevron" aria-hidden="true"><AppIcon name={open ? "chevron-up" : "chevron-down"} size={14}/></span>
     </button>
     {shown.length > 0 && <ul className="tool-rows">{shown.map((call) => <ToolRow key={call.id} call={call} api={api} sessionId={sessionId} live={call === last ? live : ""}/>)}</ul>}
   </section>;

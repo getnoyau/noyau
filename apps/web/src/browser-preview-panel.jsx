@@ -12,7 +12,7 @@ const VIEWPORTS = {
   desktop: { label: "browserPreview.desktop", width: 1280, height: 800 },
 };
 
-export function BrowserPreviewPanel({ session, api, initialUrl = "", onClose, onInsert }) {
+export function BrowserPreviewPanel({ session, api, initialUrl = "", inline = false, onClose, onInsert }) {
   const [urlInput, setUrlInput] = useState(initialUrl || "http://127.0.0.1:4242");
   const [activeUrl, setActiveUrl] = useState(initialUrl || "");
   const [servers, setServers] = useState([]);
@@ -168,6 +168,7 @@ export function BrowserPreviewPanel({ session, api, initialUrl = "", onClose, on
       )}
     </>
   );
+  if (inline) return <div className="browser-drawer inline">{body}</div>;
   // Docked: a drawer on the shared base (keyboard, focus, Escape). Floating: a small non-modal window, to keep chatting beside it.
   if (!floating) return (
     <Modal variant="drawer" size="lg" phone="full" noBody icon={<AppIcon name="globe" size={16} />} title={tr("common.builtBrowser")} headExtra={toggle} className="browser-drawer" onClose={onClose}>

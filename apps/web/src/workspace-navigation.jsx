@@ -199,6 +199,7 @@ export function WorkspaceNavigation({ api, isAdmin = false, interactions = {}, p
     modules.projects !== false && { id: "projects", label: tr("common.projects"), count: projects.length || null, view: "projects", onOpen: () => goView("projects") },
     { id: "agents", label: tr("common.agents"), count: busy ? tr(busy === 1 ? "{0} active" : "native.activePlural", busy) : null, onOpen: () => openThreads(), keywords: [tr("common.threads")] },
     modules.todos !== false && { id: "todos", label: tr("common.tasks"), count: todoUnread || null, view: "todos", onOpen: () => goView("todos") },
+    { id: "multichat", label: tr("multichat.title"), view: "multichat", glyph: <AppIcon name="grid" size={20} />, onOpen: () => goView("multichat") },
     modules.notes !== false && { id: "notes", label: tr("common.notes"), view: "notes", onOpen: () => goView("notes") },
     modules.projects !== false && late("files", projects.length > 0) && { id: "files", label: tr("common.files"), onOpen: openFiles },
     { id: "scheduled", label: tr("workspace.scheduled"), count: scheduledCount || null, keywords: [tr("common.automations")], onOpen: () => { openSettingsSection("automations"); goView("settings"); } },

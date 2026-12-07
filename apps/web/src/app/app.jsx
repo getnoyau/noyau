@@ -35,7 +35,7 @@ import { effectiveHomeWidgets } from "../../../../packages/shared/home-widgets.j
 import { ShareHost } from "../share-host.jsx";
 import { isPluginView, offlinePluginViews, PluginGlyph, ReinstallBanner, PluginViews, pluginViewTitle, purgePluginCaches, refreshPluginContributions, usePluginContributions } from "../plugins/views.jsx";
 import { SettingsView } from "../views/settings-view-lazy.js";
-import { NotesView, AdminPanel, AgentMapView, SharedView, SkillsManagerView, PlaybooksView, SetupGuide, MissionsView, TodosView, ProjectsView, ProjectModal, NewSessionModal, EditSessionModal, TerminalView } from "./lazy-views.jsx";
+import { NotesView, MultichatView, AdminPanel, AgentMapView, SharedView, SkillsManagerView, PlaybooksView, SetupGuide, MissionsView, TodosView, ProjectsView, ProjectModal, NewSessionModal, EditSessionModal, TerminalView } from "./lazy-views.jsx";
 import { TOUCH_MODE } from "./preferences.js";
 import { cachedView, cachedAt, notesCache } from "./view-cache.js";
 import { PROFILE_KEY, activeProfileId, SIGNED_IN_KEY, profileCacheKey, deviceId, isAdminProfile } from "./profile.js";
@@ -518,6 +518,7 @@ export function App() {
                 onOpenProject={(id) => { setSelectedProjectId(id); setView("projects"); }}
                 onOpenTodoFolder={(id) => { try { localStorage.setItem(profileCacheKey("todo-folder"), id); } catch {} setView("todos"); }}
                 renderFiles={(project) => <ProjectFilesSection project={project} agents={[]} onOpenAgent={openAgentSession} startOpen />} /></React.Suspense></>}
+              {view === "multichat" && <><Header title={tr("multichat.title")} subtitle={tr("multichat.subtitle")} onMenu={() => setMenu(true)} /><React.Suspense fallback={<LazyViewLoading />}><MultichatView api={api} sessions={orderedSessions} projects={projects} onOpenSession={openAgentSession} /></React.Suspense></>}
               {view === "notes" && <><Header title={tr("common.notes")} subtitle={tr("app.notebooksSharedNotes")} onMenu={() => setMenu(true)} /><React.Suspense fallback={<LazyViewLoading />}><NotesView api={api} cache={notesCache} sessions={orderedSessions} projects={projects} onOpenSession={openAgentSession} profileId={profileId} /></React.Suspense></>}
               {view === "todos" && <>{!offlineMode && <Header title={tr("common.tasks")} subtitle={tr("common.markdownFile")} onMenu={() => setMenu(true)} />}<TodosView projects={projects} sessions={orderedSessions} onView={setView} onProjectsChanged={refresh} onOpenAgent={async (id) => { await refresh(); openAgentSession(id); }} /></>}
               {view === "missions" && <><Header title={tr("missions.title")} subtitle={tr("missions.subtitle")} onMenu={() => setMenu(true)} /><React.Suspense fallback={<LazyViewLoading />}><MissionsView sessions={orderedSessions} projects={projects} onView={setView} onOpenAgent={openAgentSession} /></React.Suspense></>}

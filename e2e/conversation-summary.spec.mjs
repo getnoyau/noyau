@@ -33,10 +33,10 @@ async function openSummary(page, theme, isPhone) {
   if (isPhone) {
     await page.evaluate((top) => document.documentElement.style.setProperty("--ny-safe-top", top + "px"), SAFE_TOP_PX);
     await page.getByRole("button", { name: "Actions du fil" }).click();
-    await page.getByText("Sommaire des demandes", { exact: true }).click();
+    await page.getByText("Panneau latéral", { exact: true }).click();
   }
   await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-  await expect(page.locator(SIDEBAR).getByRole("tab")).toHaveCount(3);
+  await expect(page.locator(SIDEBAR).getByRole("tab", { name: "Historique" })).toBeVisible();
 }
 
 async function checkPanel(page, scope, scroller, isPhone) {
@@ -59,16 +59,19 @@ for (const width of [390, 1280]) test.describe(`conversation summary at ${width}
   for (const theme of ["noyau", "light"]) test(theme, async ({ page }, testInfo) => {
     await openSummary(page, theme, isPhone);
     const panel = page.locator(SIDEBAR);
-    await panel.getByRole("tab", { name: "Ma discussion" }).click();
+    await panel.getByRole("tab", { name: "Historique" }).click();
     await panel.locator(".agent-chat-timeline-read-btn").first().click();
     await panel.locator(".agent-chat-timeline-raw-toggle").click();
     await expect(panel.locator(".agent-chat-timeline-raw-text")).toContainText(LONG_PATH);
     await checkPanel(page, SIDEBAR, ".agent-chat-timeline-list", isPhone);
-    await panel.getByRole("tab", { name: /80.*Inter-agents/ }).click();
+    await panel.getByRole("tab", { name: "Inter-agents · 80" }).click();
     await expect(panel.locator(".agent-chat-thread-reply pre").first()).toContainText(LONG_PATH);
     await page.screenshot({ path: testInfo.outputPath("exchanges.png"), animations: "disabled" });
     await checkPanel(page, SIDEBAR, ".agent-chat-thread", isPhone);
     await panel.getByRole("tab", { name: "Diff & Git" }).click();
+    await expect(panel.locator(".agent-workbench-files li").first()).toBeVisible();
+    await checkPanel(page, SIDEBAR, ".agent-workbench-body", isPhone);
+    await panel.getByRole("button", { name: "Ouvrir le diff complet" }).click();
     await expect(page.locator(".git-file").first()).toBeVisible();
     await checkPanel(page, ".git-panel", ".git-file:first-of-type >> nth=0", isPhone);
   });

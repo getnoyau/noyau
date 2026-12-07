@@ -31,7 +31,7 @@ export function createGitDemo({ gh = "ok", now = Date.now() } = {}) {
   // Returns the simulated response, or undefined if the URL is not a Git route.
   return function route(method, url, body = {}) {
     const { pathname, searchParams: q } = new URL(url, "http://demo.local");
-    if (/^\/api\/sessions\/[^/]+\/changes$/.test(pathname) && method === "GET") return q.get("summary") ? { repo: true, files: data.state.dirty } : { repo: true, files: data.diff.uncommitted.files, commits: data.commits.commits, undo: {}, onBranch: true, behind: 0 };
+    if (/^\/api\/sessions\/[^/]+\/changes$/.test(pathname) && method === "GET") return q.get("summary") ? { repo: true, files: data.state.dirty, branch: data.state.branch, base: data.state.base } : { repo: true, files: data.diff.uncommitted.files, commits: data.commits.commits, undo: {}, onBranch: true, behind: 0 };
     if (/^\/api\/sessions\/[^/]+\/preview$/.test(pathname)) return { state: "idle", running: false, script: "dev" };
     const match = pathname.match(/^\/api\/sessions\/[^/]+\/git\/(.+)$/);
     if (!match) return undefined;

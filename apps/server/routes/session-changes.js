@@ -16,7 +16,7 @@ export function sessionChangeRoutes({ changesSession, hostOwnerRequest, memberGi
         const info = await changesCache.get(cwd, "summary", () => inspectChanges(cwd, { summary: true }));
         // Totals for the toast and board facts: branch and lines added/removed, without the patch.
         const lines = (key) => info.files.reduce((sum, file) => sum + (Number(file[key]) || 0), 0);
-        return response.set("Cache-Control", "no-store").json(info.repo ? { repo: true, files: info.files.length, dirty: info.dirty, commits: info.commits.length, onBranch: info.onBranch, branch: info.branch, added: lines("added"), removed: lines("removed") } : { repo: false });
+        return response.set("Cache-Control", "no-store").json(info.repo ? { repo: true, files: info.files.length, dirty: info.dirty, commits: info.commits.length, onBranch: info.onBranch, branch: info.branch, base: info.base, added: lines("added"), removed: lines("removed") } : { repo: false });
       }
       const full = await changesCache.get(cwd, "full", async () => { const [info, undo] = await Promise.all([inspectChanges(cwd), undoState(cwd).catch(() => ({}))]); return { ...info, undo }; });
       response.set("Cache-Control", "no-store").json(full);

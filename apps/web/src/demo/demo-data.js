@@ -28,7 +28,7 @@ export function demoData(now = Date.now()) {
   const byId = Object.fromEntries(projects.map((project) => [project.id, project]));
   const agent = (id, name, projectId, assistant, state, label, minutes, extra = {}) => ({
     id: `demo-${id}`, name, assistant, projectId, project: projectId ? { name: byId[projectId].name, logoUrl: byId[projectId].logoUrl } : null, logoUrl: projectId ? byId[projectId].logoUrl : null, managed: true, canEdit: true,
-    agentStatus: { state, label }, activityAt: ago(minutes), createdAt: ago(minutes + 900), description: extra.description || "",
+    agentStatus: { state, label, ...(state === "working" ? { since: ago(minutes) } : {}) }, activityAt: ago(minutes), createdAt: ago(minutes + 900), description: extra.description || "",
     usage: { contextPercent: 38 + ((name.length * 7) % 55) }, ...extra,
   });
   const sessions = [

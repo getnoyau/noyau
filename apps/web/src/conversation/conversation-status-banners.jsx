@@ -4,7 +4,7 @@ import { AppIcon } from "../app-icon.jsx";
 import { AntigravityFirstRunCard, AntigravitySignInCard, ClaudeSignInCard } from "../claude-sign-in.jsx";
 import { tr } from "../i18n.js";
 import { McpSignInCard } from "../mcp-sign-in.jsx";
-import { PanePromptCard } from "../pane-prompt-card.jsx";
+import { PanePromptCard, PanePromptOutcome } from "../pane-prompt-card.jsx";
 import { WorkingElapsed } from "../working-elapsed.jsx";
 const SignInModal = React.lazy(() => import("../sign-in-modal.jsx").then((m) => ({ default: m.SignInModal })));
 const SecretRequestCard = React.lazy(() => import("./secret-request-card.jsx").then((m) => ({ default: m.SecretRequestCard })));
@@ -46,6 +46,7 @@ export const ConversationStatusBanners = React.memo(function ConversationStatusB
   panePromptBusy,
   panePromptError,
   panePromptSent,
+  pendingTool,
   onAnswerPanePrompt,
   dismissedWait,
   onDismissWait,
@@ -179,9 +180,9 @@ export const ConversationStatusBanners = React.memo(function ConversationStatusB
       )}
 
       {panePrompt && (session.canEdit !== false || session.canDrive) && (
-        <PanePromptCard prompt={panePrompt} busy={panePromptBusy} error={panePromptError} onAnswer={onAnswerPanePrompt} />
+        <PanePromptCard prompt={panePrompt} tool={pendingTool} busy={panePromptBusy} error={panePromptError} onAnswer={onAnswerPanePrompt} />
       )}
-      {!panePrompt && panePromptSent && <div className="pane-prompt-sent">{tr("conversation.answerSent", panePromptSent)}</div>}
+      {!panePrompt && panePromptSent && <PanePromptOutcome outcome={panePromptSent} />}
 
       {!panePrompt && session.agentStatus?.state === "waiting" && !dismissedWait && (
         <div className="agent-chat-progress waiting">

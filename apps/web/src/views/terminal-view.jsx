@@ -75,32 +75,12 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
   const [snapshot, setSnapshot] = useState(null);
   const [todoPicker, setTodoPicker] = useState(false);
   const [projectFilesOpen, setProjectFilesOpen] = useState(false);
-  const [splitPane, setSplitPaneState] = useState(null);
-  const autoFoldedSidebarRef = useRef(false);
-  const setSplitPane = useCallback((next) => {
-    setSplitPaneState((prev) => {
-      const value = typeof next === "function" ? next(prev) : next;
-      if (value && !prev && window.innerWidth < 1480) {
-        autoFoldedSidebarRef.current = true;
-        window.dispatchEvent(new CustomEvent("noyau:sidebar-fold", { detail: true }));
-      } else if (!value && prev && autoFoldedSidebarRef.current) {
-        autoFoldedSidebarRef.current = false;
-        window.dispatchEvent(new CustomEvent("noyau:sidebar-fold", { detail: false }));
-      }
-      return value;
-    });
-  }, []);
-  useEffect(() => () => {
-    if (autoFoldedSidebarRef.current) {
-      autoFoldedSidebarRef.current = false;
-      window.dispatchEvent(new CustomEvent("noyau:sidebar-fold", { detail: false }));
-    }
-  }, []);
   const [changesOpen, setChangesOpen] = useState(false);
   const [browserOpen, setBrowserOpen] = useState(false);
   const [localPreviewOpen, setLocalPreviewOpen] = useState(false);
   const [changeCount, setChangeCount] = useState(0);
   const [isRepo, setIsRepo] = useState(false);
+  const [branch, setBranch] = useState(null);
   const [todoDetail, setTodoDetail] = useState(null);
   const [remoteOpen, setRemoteOpen] = useState(false);
   const [createFileModal, setCreateFileModal] = useState(false);
@@ -205,8 +185,8 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
     const load = () => {
       if (document.visibilityState === "hidden") return;
       api(`/api/sessions/${encodeURIComponent(session.id)}/changes?summary=1`)
-        .then((value) => { if (alive) { setIsRepo(Boolean(value.repo)); setChangeCount(value.repo ? value.files : 0); } })
-        .catch(() => { if (alive) { setIsRepo(false); setChangeCount(0); } });
+        .then((value) => { if (alive) { setIsRepo(Boolean(value.repo)); setChangeCount(value.repo ? value.files : 0); setBranch(value.repo && value.branch && value.branch !== "HEAD" ? value.branch : null); } })
+        .catch(() => { if (alive) { setIsRepo(false); setChangeCount(0); setBranch(null); } });
     };
     load();
     const timer = setInterval(load, CHANGES_POLL_MS);
@@ -568,6 +548,13 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
   const contextPercent = contextLeft(session);
   const contextLevel = session.contextAdvice?.level || "ok";
   const notShell = session.assistant !== "shell";
+  // Project-level tabs of the conversation's right-hand panel.
+  const workbenchSlots = [
+    attachedProject && { id: "files", icon: "folder", label: tr("common.files"), render: () => <ProjectFilesSection project={attachedProject} agents={sessions.filter((agent) => agent.projectId === attachedProject.id)} onOpenAgent={onSwitchAgent} startOpen /> },
+    notShell && { id: "browser", icon: "globe", label: tr("common.builtBrowser"), render: () => <BrowserPreviewPanel inline session={session} api={api} onInsert={(text) => insertConversation(text)} /> },
+    { id: "notes", icon: "note", label: tr("common.notes"), render: () => <React.Suspense fallback={null}><SplitNotesView api={api} sessions={sessions} projects={projects} onOpenSession={onSwitchAgent} /></React.Suspense> },
+    { id: "todos", icon: "task", label: tr("common.tasks"), render: () => <React.Suspense fallback={null}><SplitTodosView projects={projects} onOpenAgent={onSwitchAgent} /></React.Suspense> },
+  ].filter(Boolean);
 
   async function migrate(selection, options = {}) {
     const [target, selectedAccount] = selection.split(":");
@@ -628,7 +615,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
       !phone && { id: "desc", icon: "info", label: tr("common.agentDescription"), onSelect: () => setDescOpen(true) },
     ] },
     { id: "thread", label: tr("terminal.thread"), items: [
-      notShell && { id: "timeline", icon: "task", label: tr("common.requestSummary"), phoneOnly: true, onSelect: () => { setConversationMode(true); window.dispatchEvent(new Event("noyau:open-timeline")); } },
+      notShell && { id: "timeline", icon: "task", label: tr("conversation.sidePanel"), phoneOnly: true, onSelect: () => { setConversationMode(true); window.dispatchEvent(new Event("noyau:open-timeline")); } },
       notShell && { id: "browser", icon: "globe", label: tr("common.builtBrowser"), title: tr("terminal.multiViewportBrowserPreviewElement"), onSelect: () => setBrowserOpen(true) },
       onOpenMap && { id: "room", icon: "people", label: tr("common.exchangesBetweenAgents"), onSelect: () => onOpenMap(attachedProject?.id || projects[0]?.id || null, "room") },
       onOpenMap && attachedProject && { id: "map", icon: "map", label: tr("terminal.projectMap"), onSelect: () => onOpenMap(attachedProject.id) },
@@ -700,7 +687,6 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
         <button type="button" className="ny-thread-more" data-tour="thread-more" aria-label={tr("terminal.threadActions")} aria-haspopup="dialog" aria-expanded={phoneActions} onClick={(event) => setMenuAnchor(event.currentTarget)}><AppIcon name="more" size={20} /></button>
         <div className="terminal-actions">
           {notShell && conversationMode && <button type="button" className="ny-thead-btn" aria-label={tr("common.searchConversation")} title={tr("agent.searchConversationCtrlF")} onClick={() => window.dispatchEvent(new Event("noyau:open-find"))}><AppIcon name="search" size={18} /></button>}
-          {notShell && conversationMode && !phone && <button type="button" className={`ny-thead-btn ny-split-toggle${splitPane ? " active" : ""}`} aria-pressed={Boolean(splitPane)} aria-label={`${tr("common.files")} · ${tr("common.notes")} · ${tr("common.tasks")}`} title={`${tr("common.files")} · ${tr("common.notes")} · ${tr("common.tasks")}`} onClick={() => setSplitPane((prev) => (prev ? null : (attachedProject ? "files" : "notes")))}><AppIcon name="sidebar" size={18} /></button>}
           {notShell && isRepo && <button type="button" className="ny-thead-btn agent-project-files-button" aria-label={changeCount > 0 ? `${changeCount} · ${tr("terminal.agentChanges")}` : tr("terminal.agentChanges")} title={tr("terminal.reviewAgentsDiffCommentMerge")} onClick={() => setChangesOpen({ tab: "changes" })}><AppIcon name="code" size={18} />{changeCount > 0 && <b className="changes-count">{changeCount}</b>}</button>}
           {attachedProject && <button type="button" className="ny-thead-btn agent-project-files-button" data-tour="files" aria-label={tr("common.projectFiles")} title={tr("common.projectFiles")} onClick={() => setProjectFilesOpen(true)}><AppIcon name="folder" size={18} /></button>}
           {notShell && (isRepo || !conversationMode) && <button type="button" className="ny-thead-btn agent-chat-toggle" data-tour="view-toggle" aria-label={conversationMode ? tr("terminal.showTerminal") : tr("terminal.showConversation")} title={conversationMode ? tr("terminal.showTerminal") : tr("terminal.showConversation")} onClick={() => (conversationMode ? showTerminal() : setConversationMode(true))}><AppIcon name={conversationMode ? "terminal" : "chat"} size={18} /></button>}
@@ -708,7 +694,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
           <MemoryWarning session={session} api={api} memoryOpen={memoryOpen} onOpen={() => setMemoryOpen(true)} />
           {held > 0 && <span className="terminal-held-pill" title={tr("terminal.messageAnotherAgentPendingWill")}> {held}</span>}
           {!connected && <span className="terminal-link-pill" title={tr("terminal.connectionLostInputKeptWill")}>{queued ? tr("common.pending2", queued) : "⟳"}</span>}
-          <ContextControl session={session} onRefresh={onRefresh} />
+          {!conversationMode && <ContextControl session={session} onRefresh={onRefresh} />}
           <button type="button" className="ny-thead-btn ny-tmenu-trigger" data-tour="thread-more" aria-label={tr("terminal.agentActions")} title={tr("terminal.moreActionsCurlyApostrophe")} aria-haspopup="dialog" aria-expanded={phoneActions} onClick={(event) => (phoneActions ? setPhoneActions(false) : setMenuAnchor(event.currentTarget))}><AppIcon name="more" size={18} /></button>
         </div>
         <ThreadMenu open={phoneActions} anchor={menuAnchor} onClose={() => setPhoneActions(false)} label={tr("terminal.threadActions")} title={session.name} subtitle={[tr(session.agentStatus?.label || "Available"), assistantMeta[session.assistant]?.label, attachedProject?.name].filter(Boolean).join(" · ")} groups={threadMenuGroups} panels={threadMenuPanels} />
@@ -723,7 +709,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
         />
       )}
 
-      <div className={`agent-workspace${!phone && conversationMode && splitPane ? " has-split-pane" : ""}`}>
+      <div className="agent-workspace">
         <EngineUpdateBar session={session} api={api} onDone={onRefresh} />
         <div className="terminal-frame" ref={terminalNode} />
         {terminalLink && !conversationMode && (
@@ -743,7 +729,11 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
               connected={connected}
               api={api}
               onOpenTodoRef={openTodoByRef}
-              onOpenChanges={() => setChangesOpen({ tab: "changes" })}
+              onOpenChanges={(options) => setChangesOpen({ tab: "changes", ...options })}
+              workbenchSlots={workbenchSlots}
+              branch={notShell && isRepo ? branch : null}
+              changeCount={changeCount}
+              contextControl={<ContextControl session={session} onRefresh={onRefresh} compact />}
               quotaAlternatives={quotaAlternatives}
               onQuotaMigrate={migrate}
               engineCards={session.managed && session.canEdit !== false && !migrating ? engineCards : []}
@@ -781,37 +771,6 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
               }}
             />
           </ViewBoundary>
-        )}
-        {!phone && conversationMode && splitPane && (
-          <aside className="ny-split-pane" aria-label={`${tr("common.files")} · ${tr("common.notes")} · ${tr("common.tasks")}`}>
-            <div className="ny-split-head">
-              <div className="ny-split-tabs" role="tablist">
-                {attachedProject && (
-                  <button type="button" role="tab" aria-selected={splitPane === "files"} onClick={() => setSplitPane("files")}>
-                    <AppIcon name="folder" size={14} /><span>{tr("common.files")}</span>
-                  </button>
-                )}
-                <button type="button" role="tab" aria-selected={splitPane === "notes"} onClick={() => setSplitPane("notes")}>
-                  <AppIcon name="note" size={14} /><span>{tr("common.notes")}</span>
-                </button>
-                <button type="button" role="tab" aria-selected={splitPane === "todos"} onClick={() => setSplitPane("todos")}>
-                  <AppIcon name="task" size={14} /><span>{tr("common.tasks")}</span>
-                </button>
-              </div>
-              <button type="button" className="ny-split-close" aria-label={tr("common.close")} onClick={() => setSplitPane(null)}>×</button>
-            </div>
-            <div className={`ny-split-body ny-split-${splitPane}`}>
-              {splitPane === "files" && attachedProject && (
-                <ProjectFilesSection project={attachedProject} agents={sessions.filter((agent) => agent.projectId === attachedProject.id)} onOpenAgent={onSwitchAgent} startOpen />
-              )}
-              {splitPane === "notes" && (
-                <React.Suspense fallback={null}><SplitNotesView api={api} sessions={sessions} projects={projects} onOpenSession={onSwitchAgent} /></React.Suspense>
-              )}
-              {splitPane === "todos" && (
-                <React.Suspense fallback={null}><SplitTodosView projects={projects} onOpenAgent={onSwitchAgent} /></React.Suspense>
-              )}
-            </div>
-          </aside>
         )}
       </div>
 

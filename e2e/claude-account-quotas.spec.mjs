@@ -88,7 +88,7 @@ for (const width of [390, 1280]) test(`from Codex, pick the Claude account above
   });
   await page.goto('/?session=test-agent');
   await page.locator('.terminal-toolbar').waitFor();
-  if (width < 760) { await page.getByRole('button', { name: 'Actions du fil', exact: true }).click(); await page.getByRole('button', { name: 'Sommaire des demandes' }).click(); } // phone: summary in the sheet « ••• »
+  if (width < 760) { await page.getByRole('button', { name: 'Actions du fil', exact: true }).click(); await page.getByRole('button', { name: 'Panneau latéral' }).click(); } // phone: summary in the sheet « ••• »
   else if (width <= 900) await page.getByLabel('Basculer sommaire').click();
   await expect(page.locator('.agent-chat-timeline-sidebar')).toHaveClass(/open/);
   // Phone: the summary is a modal drawer; close it before going back to the header.

@@ -174,11 +174,12 @@ test.describe("phone header logo", () => {
   }
 });
 
-test("desktop keeps the classic tool row and composer", async ({ page }) => {
+test("desktop keeps the tool chips and classic composer", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await openTools(page);
-  await expect(page.locator(".tool-group-delta")).toBeHidden();
-  await expect(page.locator(".tool-group-clock")).toBeHidden();
+  // Desktop shows the same tool chips as the phone, totals and clock included.
+  await expect(page.locator(".tool-group-delta")).toBeVisible();
+  await expect(page.locator(".tool-group-clock")).toBeVisible();
   await expect(page.locator(".agent-chat-stop-round")).toHaveCount(0);
   await expect(page.locator(".agent-chat-progress-terminal span")).toBeHidden();
 });
