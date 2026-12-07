@@ -5,6 +5,45 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.306.0", to: "0.306.0", start: "2026-12-07", end: "2026-12-07",
+    en: { title: "Plans, overnight runs and a new cockpit", items: [
+      "Plans: describe a job, typed or dictated, and Noyau splits it into parts with their order and the engine for each. Launch now, or tonight at a pace that fits your quotas, with a morning summary.",
+      "The conversation gets a new cockpit: agent tabs at the top, tool calls grouped in one row, clear approval cards, and model, effort and access pills under the message field.",
+      "The side panel opens on an overview of foldable sections: what is waiting for you, the plan, the terminal, changes and history.",
+      "The task board shows each task's branch, pull request and checks, plus a Missions view. A second model can review the work before it is merged.",
+      "Each mission can have its own browser, which the agent drives and you can take over, annotate and record.",
+      "Multichat now holds notes, the calendar, tasks, files, the browser or a terminal next to your agents, by drag and drop.",
+      "Richer notifications you can answer in place, usage rings per engine, and a sharper layout on 2K and 4K screens.",
+    ] },
+    fr: { title: "Plans, travail de nuit et nouveau cockpit", items: [
+      "Plans : décrivez un travail, à l’écrit ou à la voix, et Noyau le découpe en parties avec leur ordre et le moteur de chacune. Lancez tout de suite, ou cette nuit au rythme de vos quotas, avec un bilan au réveil.",
+      "La conversation a un nouveau cockpit : onglets d’agents en haut, appels d’outils regroupés sur une ligne, cartes d’autorisation claires, et pastilles de modèle, d’effort et d’accès sous le champ de message.",
+      "Le panneau latéral s’ouvre sur une vue d’ensemble de sections repliables : ce qui vous attend, le plan, le terminal, les changements et l’historique.",
+      "Le tableau des tâches affiche la branche, la demande de fusion et les vérifications de chaque tâche, avec une vue Missions. Un second modèle peut relire le travail avant la fusion.",
+      "Chaque mission peut avoir son propre navigateur, piloté par l’agent, que vous pouvez reprendre en main, annoter et enregistrer.",
+      "Le Multichat accueille notes, calendrier, tâches, fichiers, navigateur ou terminal à côté de vos agents, par glisser-déposer.",
+      "Des notifications plus riches auxquelles vous répondez sur place, des anneaux d’utilisation par moteur, et un affichage plus net sur les écrans 2K et 4K.",
+    ] },
+    es: { title: "Planes, trabajo nocturno y nueva cabina", items: [
+      "Planes: describe un trabajo, escrito o dictado, y Noyau lo divide en partes con su orden y el motor de cada una. Lánzalo ahora, o esta noche al ritmo de tus cuotas, con un resumen por la mañana.",
+      "La conversación tiene una nueva cabina: pestañas de agentes arriba, llamadas a herramientas agrupadas en una línea, tarjetas de autorización claras y pastillas de modelo, esfuerzo y acceso bajo el campo de mensaje.",
+      "El panel lateral se abre en una vista general de secciones plegables: lo que te espera, el plan, la terminal, los cambios y el historial.",
+      "El tablero de tareas muestra la rama, la solicitud de fusión y las comprobaciones de cada tarea, además de una vista Misiones. Un segundo modelo puede revisar el trabajo antes de fusionarlo.",
+      "Cada misión puede tener su propio navegador, que el agente controla y que puedes tomar, anotar y grabar.",
+      "Multichat ahora reúne notas, calendario, tareas, archivos, navegador o terminal junto a tus agentes, arrastrando y soltando.",
+      "Notificaciones más completas que respondes en el momento, anillos de uso por motor y una presentación más nítida en pantallas 2K y 4K.",
+    ] },
+    de: { title: "Pläne, Nachtarbeit und ein neues Cockpit", items: [
+      "Pläne: Beschreibe eine Aufgabe, getippt oder diktiert, und Noyau teilt sie in Teile mit Reihenfolge und Engine. Starte sofort oder heute Nacht im Takt deiner Kontingente, mit einer Zusammenfassung am Morgen.",
+      "Die Unterhaltung hat ein neues Cockpit: Agenten-Tabs oben, Tool-Aufrufe in einer Zeile gebündelt, klare Freigabekarten sowie Modell-, Aufwand- und Zugriffsauswahl unter dem Eingabefeld.",
+      "Die Seitenleiste öffnet eine Übersicht mit einklappbaren Bereichen: was auf dich wartet, der Plan, das Terminal, Änderungen und Verlauf.",
+      "Das Aufgabenboard zeigt Branch, Pull-Request und Prüfungen jeder Aufgabe sowie eine Missionsansicht. Ein zweites Modell kann die Arbeit vor dem Zusammenführen prüfen.",
+      "Jede Mission kann einen eigenen Browser haben, den der Agent steuert und den du übernehmen, kommentieren und aufzeichnen kannst.",
+      "Multichat zeigt jetzt Notizen, Kalender, Aufgaben, Dateien, Browser oder Terminal neben deinen Agenten, per Drag-and-drop.",
+      "Ausführlichere Benachrichtigungen mit direkter Antwort, Nutzungsringe pro Engine und eine klarere Darstellung auf 2K- und 4K-Bildschirmen.",
+    ] },
+  },
+  {
     from: "0.305.7", to: "0.305.7", start: "2026-12-07", end: "2026-12-07",
     en: { title: "Send links and messages while agents work", items: [
       "Send and Enter deliver your message to the working agent. Only the Later action waits for it to finish. Shared links keep their full address and your note.",
