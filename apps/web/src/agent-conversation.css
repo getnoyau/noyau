@@ -23,9 +23,7 @@
 .agent-chat-empty { margin: auto; text-align: center; color: var(--muted); max-width: 360px; }
 .agent-chat-empty b { display: block; color: var(--text); font-size: 20px; }
 .agent-chat-empty button, .agent-chat-progress button, .agent-chat-message-actions button { color: var(--green); border: 0; background: transparent; cursor: pointer; }
-.agent-chat-message { max-width: min(88%, 940px); align-self: flex-start; min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 110px; }
-/* content-visibility clips paint to the message box: lift it while an in-message menu overflows it. */
-.agent-chat-message:has(.ny-table-menu) { content-visibility: visible; }
+.agent-chat-message { max-width: min(88%, 940px); align-self: flex-start; min-width: 0; }
 .agent-chat-message.user { align-self: flex-end; }
 .agent-chat-meta { color: var(--muted); font-size: 11px; margin: 0 8px 6px; }
 .agent-chat-message.user .agent-chat-meta { text-align: right; }
