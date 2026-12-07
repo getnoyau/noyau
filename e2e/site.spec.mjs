@@ -288,8 +288,9 @@ test("showcase: animated clips on desktop", async ({ page }) => {
   const home = page.locator("#sc-pane-home video");
   await expect(home).toBeVisible();
   await expect.poll(() => home.evaluate((v) => v.currentTime), { timeout: 8000 }).toBeGreaterThan(0.3);
-  // The phone captures sit next to the computer on desktop.
-  await expect(page.locator(".sc-phone")).toBeVisible();
+  // Each scene shows its caption card, and the window title follows the tab.
+  await expect(page.locator("#sc-pane-home .sc-cap")).toBeVisible();
+  await expect(page.locator(".sc-title")).toContainText("Noyau ·");
   // Player bar: pause holds the clip, back 5 s rewinds, the speed cycles.
   const ctl = page.locator(".sc-ctl");
   await expect(ctl).toBeVisible();
@@ -320,12 +321,14 @@ test("showcase: animated clips on desktop", async ({ page }) => {
   await expect.poll(() => home.evaluate((v) => v.paused)).toBe(true);
   await expect.poll(() => page.locator("#sc-pane-note video").evaluate((v) => v.currentTime), { timeout: 8000 }).toBeGreaterThan(0.3);
   expect(await audit(page, ".showcase")).toEqual([]);
-  // "And much more" has no phone capture: the empty phone frame steps aside.
-  await page.locator("#sc-tab-more").click();
-  await expect(page.locator(".showcase")).toHaveClass(/no-phone/);
-  await expect.poll(() => page.locator(".sc-phone").evaluate((el) => getComputedStyle(el).opacity), { timeout: 3000 }).toBe("0");
-  await page.locator("#sc-tab-note").click();
-  await expect(page.locator(".showcase")).not.toHaveClass(/no-phone/);
+  await expect(page.locator(".sc-title")).toContainText(await page.locator("#sc-tab-note").innerText());
+  // The pause button beside the tabs holds the clip like the player bar does.
+  const tabPause = page.locator(".sc-pause");
+  await tabPause.click();
+  await expect.poll(() => page.locator("#sc-pane-note video").evaluate((v) => v.paused)).toBe(true);
+  await expect(tabPause).toHaveAttribute("aria-pressed", "false");
+  await tabPause.click();
+  await expect.poll(() => page.locator("#sc-pane-note video").evaluate((v) => v.paused)).toBe(false);
   // A picked tab still chains to the next clip when it ends, and the seek bar starts over even after being clicked.
   const seek = ctl.locator("input");
   await seek.click({ position: { x: 150, y: 18 } });

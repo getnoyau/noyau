@@ -265,35 +265,43 @@ const clipControls = (t) => `<div class="sc-ctl">
 </div>`;
 const ICON_APPLE = '<svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z"/></svg>';
 const ICON_ANDROID = '<svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85a.637.637 0 0 0-.83.22l-1.88 3.24a11.463 11.463 0 0 0-8.94 0L5.65 5.67a.643.643 0 0 0-.87-.2c-.28.18-.37.54-.22.83L6.4 9.48A10.78 10.78 0 0 0 1 18h22a10.78 10.78 0 0 0-5.4-8.52zM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z"/></svg>';
-function heroShow(c, copy = "") {
+// Homepage scene player: Timon-like wide window with text tabs, a caption per scene and one real motion clip per tab.
+function heroShow(c) {
   const h = c.home;
   const name = (key) => (media[`hero-${key}-${c.lang}.webp`] ? `hero-${key}-${c.lang}.webp` : `hero-${key}-en.webp`);
   const clip = (key, ext) => media[`sc-${key}-${c.lang}.${ext}`] || media[`sc-${key}-en.${ext}`];
   const list = h.show.tabs;
+  const caps = h.show.caps || [];
   const tabIcons = (key) => (key === "phone" ? `<span class="sc-os">${ICON_APPLE}${ICON_ANDROID}</span>` : "");
   const tabs = list.map(([key, label], i) => `<button type="button" role="tab" id="sc-tab-${key}" aria-controls="sc-pane-${key}" aria-selected="${i ? "false" : "true"}"${i ? ' tabindex="-1"' : ""}${clip(key, "mp4") ? ` style="--sc-d:${SHOWCASE_DURATIONS[key] || 20}s"` : ""}><span>${esc(label)}${tabIcons(key)}</span><i aria-hidden="true"></i></button>`).join("");
   const img = (file, alt, i) => shot(file, alt, i ? ' loading="lazy"' : ' fetchpriority="high"');
-  // Videos start from site.js only when the desktop frame is visible, so phones never download them.
-  const storePill = `<a class="sc-store-pill" href="${url("mobile", c.lang)}">${ICON_APPLE}<span>iOS</span><span class="sc-dot" aria-hidden="true">·</span>${ICON_ANDROID}<span>Android</span></a>`;
+  // Videos start from site.js only when the frame is visible.
   const pane = (key, alt, i) => (clip(key, "mp4")
-    ? `<video src="${clip(key, "mp4")}" poster="${clip(key, "webp")}" width="1440" height="900" muted playsinline preload="none" aria-label="${esc(alt)}"></video>${key === "phone" ? storePill : ""}`
-    : `${img(name(key), alt, i)}${key === "phone" ? storePill : ""}`);
-  const panes = list.map(([key, , alt], i) => `<div class="sc-pane${i ? "" : " on"}" role="tabpanel" id="sc-pane-${key}" aria-labelledby="sc-tab-${key}">${pane(key, alt, i)}</div>`).join("");
-  // Phone next to the desktop frame: one synced motion clip per tab (scripts/render-phone-showcase.mjs), falling back to the still capture.
-  const phoneClip = (key) => media[`sc-m-${key}-${c.lang}.mp4`] || media[`sc-m-${key}-en.mp4`];
-  const phonePoster = (key) => (phoneClip(key) && (media[`sc-m-${key}-${c.lang}.webp`] || media[`sc-m-${key}-en.webp`])) || media[name(`${key}-m`)] || media[name("home-m")];
-  const phonePane = (key, alt, i) => (phoneClip(key)
-    ? `<video src="${phoneClip(key)}"${phonePoster(key) ? ` poster="${phonePoster(key)}"` : ""} width="390" height="844" muted playsinline preload="none" aria-label="${esc(h.show.phone)} ${esc(alt)}"></video>`
-    : img(name(`${key}-m`), `${h.show.phone} ${alt}`, i));
-  const phones = list.filter(([key]) => phoneClip(key) || media[name(`${key}-m`)]).map(([key, , alt], i) => `<div class="sc-pane${i ? "" : " on"}" data-pane="${key}">${phonePane(key, alt, i)}</div>`).join("");
-  const tablist = `<div class="sc-tabs" role="tablist" aria-label="${esc(h.show.label)}">${tabs}</div>`;
-  const stage = `<div class="sc-stage">${copy ? tiles("sig-tiles") : ""}
-<div class="sc-frame"><div class="sc-bar" aria-hidden="true"><i></i><i></i><i></i><em><b></b>${esc(h.show.badge)}</em></div>
-<div class="sc-panes">${panes}</div>${clipControls(h.show.ctl)}</div>
-<div class="sc-phone"><div class="sc-panes">${phones}</div></div>
-</div>`;
-  return `<div class="showcase${list.some(([key]) => clip(key, "mp4")) ? " has-clips" : ""}${copy ? " sig-grid" : ""}" data-on="${list[0][0]}">
-${copy ? `${copy}\n${stage}\n${tablist}` : `${tablist}\n${stage}`}</div>`;
+    ? `<video src="${clip(key, "mp4")}" poster="${clip(key, "webp")}" width="1440" height="900" muted playsinline preload="none" aria-label="${esc(alt)}"></video>`
+    : img(name(key), alt, i));
+  const cap = (i) => (caps[i] ? `<div class="sc-cap" aria-hidden="true"><b>${esc(caps[i][0])}</b><span>${esc(caps[i][1])}</span></div>` : "");
+  const panes = list.map(([key, , alt], i) => `<div class="sc-pane${i ? "" : " on"}" role="tabpanel" id="sc-pane-${key}" aria-labelledby="sc-tab-${key}">${pane(key, alt, i)}${cap(i)}</div>`).join("");
+  const pause = `<button type="button" class="sc-pause" aria-label="${esc(h.show.ctl.pause)}" data-play="${esc(h.show.ctl.play)}" data-pause="${esc(h.show.ctl.pause)}"><svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14"><path class="i-play" fill="currentColor" d="M8 5v14l11-7z"/><path class="i-pause" fill="currentColor" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>`;
+  const head = `<div class="sc-head"><div class="sc-tabs" role="tablist" aria-label="${esc(h.show.label)}">${tabs}</div>${pause}</div>`;
+  const stage = `<div class="sc-stage"><div class="sc-frame"><div class="sc-bar" aria-hidden="true"><i></i><i></i><i></i><span class="sc-title">Noyau · <span>${esc(list[0][1])}</span></span><em><b></b>${esc(h.show.badge)}</em></div>
+<div class="sc-panes">${panes}</div>${clipControls(h.show.ctl)}</div></div>`;
+  return `<div class="showcase cine${list.some(([key]) => clip(key, "mp4")) ? " has-clips" : ""}" data-on="${list[0][0]}">
+${head}
+${stage}</div>`;
+}
+// Phone section: the real phone capture playing next to the mobile promises.
+function mobileSection(c) {
+  const m = c.home.mobileSec;
+  if (!m) return "";
+  const pick = (ext) => media[`sc-m-chat-${c.lang}.${ext}`] || media[`sc-m-chat-en.${ext}`] || media[`sc-m-home-${c.lang}.${ext}`] || media[`sc-m-home-en.${ext}`];
+  const src = pick("mp4"), poster = pick("webp");
+  const screen = src ? `<video data-src="${src}"${poster ? ` poster="${poster}"` : ""} width="390" height="844" muted loop playsinline preload="none" aria-label="${esc(m.title)}"></video>` : "";
+  return `<section id="mobile" class="mobile-band"><div class="wrap mobile-grid">
+<div class="mobile-copy"><p class="eyebrow"><span class="sc-os" aria-hidden="true">${ICON_APPLE}${ICON_ANDROID}</span>${esc(m.eyebrow)}</p><h2>${esc(m.title)}</h2><p class="lead">${esc(m.lead)}</p>
+<ul class="mobile-points">${m.points.map((point) => `<li>${ICON.check}<span>${esc(point)}</span></li>`).join("")}</ul>
+<a class="btn" href="${url("mobile", c.lang)}">${esc(m.cta)}${ICON.arrow}</a></div>
+<div class="mobile-device" aria-hidden="${screen ? "false" : "true"}"><div class="mobile-glow"></div><div class="mobile-phone">${screen}</div></div>
+</div></section>`;
 }
 const player = (h, { src, cover, width, height, label, clip = false }) => clip
   ? `<div class="video clip"><video muted loop playsinline preload="metadata" poster="${cover}" data-src="${src}" width="${width}" height="${height}" aria-label="${esc(label)}"></video><button type="button" class="play" aria-pressed="false" aria-label="${esc(h.play)}" data-play="${esc(h.play)}" data-pause="${esc(h.pause)}"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22"><path class="i-play" fill="currentColor" d="M8 5v14l11-7z"/><path class="i-pause" fill="currentColor" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button><button type="button" class="play full" aria-label="${esc(h.fullscreen)}"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>`
@@ -539,11 +547,12 @@ ${hero(h.hero, `<a class="hero-src" href="${REPO}" target="_blank" rel="noopener
 <div class="hero-cmd"><span aria-hidden="true">$</span><code id="hero-cmd">${esc(INSTALL.unix)}</code><button type="button" class="hc-copy" data-copy-target="hero-cmd" data-copied="${esc(c.install.copied)}">${esc(c.install.copy)}</button></div>
 <ul class="proof">${proof}</ul>
 </div>`;
-  const body = `<section class="hero home-hero sig">${ORBIT}<div class="wrap">
-${heroShow(c, heroCopy)}
+  const body = `<section class="hero home-hero sig cine-hero"><div class="cine-core" aria-hidden="true">${ORBIT}<span class="cine-dot"></span></div><div class="wrap">
+${heroCopy}
+${heroShow(c)}
 <div class="marquee-wrap" aria-label="${esc(h.engines.label)}"><p class="marquee-label">${esc(h.engines.label)}</p><div class="marquee"><div class="marquee-track engines-track">${engineTrack}<span aria-hidden="true" class="marquee-dup">${engineTrack}</span></div></div></div>
-<p class="phone-links"><span class="sc-os" aria-hidden="true">${ICON_APPLE}${ICON_ANDROID}</span>${pageLink("mobile", c, "iOS & Android →")}</p>
 </div></section>
+${mobileSection(c)}
 <section class="stats-band"><div class="wrap">
 <ul class="stats">${h.stats.map(([n, label]) => `<li><b>${esc(n)}</b><span>${esc(label)}</span></li>`).join("")}</ul>
 <div class="stack-strip"><p>${esc(aud.stackLabel)}</p><div class="marquee"><div class="marquee-track stack-track">${stackTrack}<span aria-hidden="true" class="marquee-dup">${stackTrack}</span></div></div></div>

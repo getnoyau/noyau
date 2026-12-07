@@ -170,6 +170,18 @@
     video.addEventListener("dblclick", full);
   });
 
+  // Phone section: the capture loads and plays only while on screen.
+  $$(".mobile-phone video[data-src]").forEach(function (v) {
+    if (still || !("IntersectionObserver" in window)) { v.src = v.getAttribute("data-src"); v.controls = still; return; }
+    new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) {
+          if (!v.getAttribute("src")) v.src = v.getAttribute("data-src");
+          var p = v.play(); if (p && p.catch) p.catch(function () {});
+        } else v.pause();
+      });
+    }, { threshold: 0.25 }).observe(v);
+  });
   // Homepage showcase: each tab plays its motion clip from the start and its end always moves to the next tab, looping
   // after the last one; only pause stops it. The player bar seeks, pauses and speeds up. Without clips: still captures.
   $$(".showcase").forEach(function (box) {
@@ -239,6 +251,8 @@
       tabs.forEach(function (tab, i) { tab.setAttribute("aria-selected", i === index ? "true" : "false"); tab.tabIndex = i === index ? 0 : -1; });
       $$(".sc-pane", box).forEach(function (pane) { pane.classList.toggle("on", pane.id === "sc-pane-" + key || pane.getAttribute("data-pane") === key); });
       box.setAttribute("data-on", key);
+      var title = $(".sc-title span", box);
+      if (title) title.textContent = $("span", tabs[index]).firstChild.textContent;
       // A tab without a phone capture hides the phone frame instead of leaving it empty.
       box.classList.toggle("no-phone", !$('.sc-phone [data-pane="' + key + '"]', box));
       box.classList.remove("paused");
@@ -300,6 +314,9 @@
         }
         sync();
       });
+      // The pause button next to the tabs drives the same play/pause as the player bar.
+      var tabPause = $(".sc-pause", box);
+      if (tabPause) tabPause.addEventListener("click", function () { playButton.click(); });
       // Full screen keeps the player bar: the whole frame goes full screen; iPhone Safari only allows the bare video.
       var fullButton = $('[data-act="full"]', ctl);
       var fullNow = function () { return (document.fullscreenElement || document.webkitFullscreenElement) === frame; };
@@ -345,7 +362,10 @@
           if (!dragging) seek.value = Math.round(p * 1000);
           time.textContent = clock(v.currentTime);
           var playing = !v.paused;
-          if (playButton.getAttribute("aria-pressed") !== String(playing)) { playButton.setAttribute("aria-pressed", String(playing)); playButton.setAttribute("aria-label", playing ? playButton.dataset.pause : playButton.dataset.play); }
+          if (playButton.getAttribute("aria-pressed") !== String(playing)) {
+            playButton.setAttribute("aria-pressed", String(playing)); playButton.setAttribute("aria-label", playing ? playButton.dataset.pause : playButton.dataset.play);
+            if (tabPause) { tabPause.setAttribute("aria-pressed", String(playing)); tabPause.setAttribute("aria-label", playing ? tabPause.dataset.pause : tabPause.dataset.play); }
+          }
           tabs.forEach(function (tab) { $("i", tab).style.transform = tab.getAttribute("aria-selected") === "true" ? "scaleX(" + p.toFixed(4) + ")" : "scaleX(0)"; });
           var pv = phoneShown();
           if (pv && pv.readyState >= 1 && !bare) {
