@@ -7,12 +7,12 @@ export default {
   faqTitle: "Perguntas frequentes",
   homeCitable: "O Noyau é uma central de comando gratuita, de código aberto (AGPL-3.0) e auto-hospedada para agentes de programação com IA. Ele roda Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, Copilot, Kiro, Grok Build, Pi e agentes ACP no tmux, na sua máquina, dá a cada agente uma memória persistente que o acompanha de um motor para outro e permite acompanhar e comandar todos os agentes pelo computador ou pelo celular.",
   compareHub: {
-    title: "Noyau vs Open WebUI, T3 Code, LibreChat, Paseo, Orca, Claude Code e Cursor Cloud Agents",
-    description: "Comparativos honestos e checados do Noyau com Open WebUI, T3 Code, LibreChat, Paseo, Orca, Claude Code e Cursor Cloud Agents: arquitetura, CLIs de agentes, memória entre motores, SSO OIDC multiusuário, sandbox e licenças.",
+    title: "Noyau vs Open WebUI, T3 Code, Timon, LibreChat, Paseo, Orca, Claude Code e Cursor Cloud Agents",
+    description: "Comparativos honestos e checados do Noyau com Open WebUI, T3 Code, Timon, LibreChat, Paseo, Orca, Claude Code e Cursor Cloud Agents: arquitetura, CLIs de agentes, memória entre motores, SSO OIDC multiusuário, sandbox e licenças.",
     eyebrow: "Comparativos",
     h1: "Como o Noyau se compara às alternativas.",
     lead: "Cada ferramenta auto-hospedada resolve um problema diferente. Abaixo estão comparativos verificáveis, baseados na documentação pública de cada projeto em novembro de 2026.",
-    citable: "Escolha Open WebUI ou LibreChat para chat web com APIs ou Ollama. Escolha T3 Code ou Paseo para um app focado em programação. Escolha o Noyau quando você quiser agentes persistentes no tmux que conversam entre si, executam missões agendadas e mantêm uma só memória entre motores, uma sandbox Linux para cada membro da equipe e um espaço de trabalho auto-hospedado compartilhado (notas, tarefas em Kanban, arquivos compartilhados, gateway /v1).",
+    citable: "Escolha Open WebUI ou LibreChat para chat web com APIs ou Ollama. Escolha T3 Code ou Paseo para um app focado em programação, ou o Timon para uma estação de trabalho de agentes pensada para um único desenvolvedor. Escolha o Noyau quando você quiser agentes persistentes no tmux que conversam entre si, executam missões agendadas e mantêm uma só memória entre motores, uma sandbox Linux para cada membro da equipe e um espaço de trabalho auto-hospedado compartilhado (notas, tarefas em Kanban, arquivos compartilhados, gateway /v1).",
     cardsTitle: "Comparativos detalhados",
     cards: [
       {
@@ -24,6 +24,11 @@ export default {
         key: "t3-code",
         title: "Noyau vs T3 Code",
         summary: "Servidor multiusuário com memória entre motores e sandbox bwrap vs app focado em programação sob licença MIT.",
+      },
+      {
+        key: "timon",
+        title: "Noyau vs Timon",
+        summary: "Multiusuário gratuito, SSO e uma sandbox por membro vs uma estação de trabalho caprichada para um só usuário, com plano Pro para equipes.",
       },
       {
         key: "librechat",
@@ -147,18 +152,33 @@ export default {
       rows: [
         [
           "Arquitetura",
-          "Servidor auto-hospedado (sessões tmux persistentes, systemd ou Docker) com app web/PWA e app desktop Electron; apps para iOS e Android nas lojas em breve",
-          "Clientes desktop, web e mobile para um servidor local ou remoto",
+          "Servidor auto-hospedado (sessões tmux persistentes, systemd ou Docker) com app web/PWA e app desktop Electron; apps para iPhone e Android nas lojas aguardando revisão",
+          "App desktop (macOS, Windows, Linux), app web e apps para iOS/Android publicados, para um servidor local ou remoto",
+        ],
+        [
+          "CLIs de agentes",
+          "Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, Copilot, Kiro, Grok Build, Pi, agentes ACP, comandos personalizados",
+          "Claude Code, Codex, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, qualquer agente ACP",
         ],
         [
           "Orquestração de agentes",
-          "Missões agendadas e cron, mensagens entre agentes, quadros de acompanhamento, entregáveis compartilhados",
-          "Conversas de programação com delegação entre motores; fluxos agendados no Labs (retomada após reinício, agendamentos, webhooks, aprovações)",
+          "Planos com execuções noturnas no ritmo das cotas, missões agendadas e cron, mensagens entre agentes, revisão por um segundo modelo, quadros de acompanhamento",
+          "Conversas de programação com delegação entre motores; tarefas agendadas; fluxos no Labs (retomada após reinício, agendamentos, webhooks, aprovações)",
         ],
         [
           "Troca de motor e memória",
           "Memória persistente por agente no Noyau, relida após a troca de motor",
           "Passagem portátil do histórico entre provedores, com orçamento",
+        ],
+        [
+          "Várias contas por motor",
+          "Várias contas por motor, cotas ao vivo, troca automática ao atingir o limite",
+          "Uma conta de trabalho e uma pessoal; sem troca automática, por escolha",
+        ],
+        [
+          "Navegador integrado",
+          "Um navegador por missão que você pode assumir, anotar e gravar",
+          "Navegador de pré-visualização ao lado da conversa, com anotações e gravações",
         ],
         [
           "Multiusuário e sandbox",
@@ -171,7 +191,12 @@ export default {
           "Focado em sessões de programação, worktrees do Git e diffs",
         ],
         ["IA e controle por voz", "Barra de comandos com IA no Ctrl+K e ditado por voz", "Entrada por voz"],
-        ["Gateway de modelos", "Gateway /v1 OpenAI e Anthropic com chaves ny_ por usuário e limites diários", "Não documentado (servidor MCP disponível)"],
+        [
+          "Gateway de modelos e modelos locais",
+          "Gateway /v1 OpenAI e Anthropic com chaves ny_ por usuário e limites diários; Ollama e modelos locais",
+          "Sem modelos locais; acesso MCP para agentes externos",
+        ],
+        ["Dados de uso", "Sem telemetria", "Eventos básicos de uso ativados por padrão, desativáveis com DO_NOT_TRACK=1"],
         ["Licença", "AGPL-3.0 (licença comercial opcional)", "MIT"],
       ],
       noyauWinsTitle: "Quando escolher o Noyau",
@@ -179,6 +204,7 @@ export default {
         "Você quer agentes que continuam rodando na sua máquina, colaboram entre si, executam missões agendadas e mantêm a memória quando trocam de motor.",
         "Você quer um único espaço de trabalho auto-hospedado para a sua equipe: sandboxes Linux, log de auditoria, notas, tarefas em Kanban, arquivos compartilhados e um gateway /v1.",
         "Você quer comandar seus agentes pelo computador ou pelo celular, com uma só memória compartilhada entre motores.",
+        "Você já usa o T3 Code ou o Timon: o Noyau importa a sua configuração (veja o guia de importação).",
       ],
       otherWinsTitle: "Quando o T3 Code sai na frente",
       otherWins: [
@@ -195,12 +221,121 @@ export default {
           "O Noyau oferece worktrees do git e delegação entre agentes como o T3 Code?",
           "Sim. Cada agente no Noyau pode trabalhar em uma worktree do git isolada, no seu próprio branch, e os agentes podem trocar mensagens, criar forks e delegar tarefas uns aos outros.",
         ],
+        [
+          "Posso migrar do T3 Code para o Noyau?",
+          "Sim. O Noyau importa uma configuração do T3 Code ou do Timon; o guia de importação lista o que é transferido.",
+        ],
       ],
       sources: [
         ["T3 Code no GitHub", "https://github.com/pingdotgg/t3code"],
         ["FAQ do T3 Code", "https://github.com/pingdotgg/t3code/blob/main/docs/user/faq.md"],
         ["Documentação do provedor Claude no T3 Code", "https://github.com/pingdotgg/t3code/blob/main/docs/user/providers-claude.md"],
+        ["Acesso remoto do T3 Code", "https://github.com/pingdotgg/t3code/blob/main/docs/user/remote-access.md"],
+        ["Dados de uso do produto T3 Code", "https://github.com/pingdotgg/t3code/blob/main/docs/user/telemetry.md"],
+        ["Importe sua configuração do Timon ou do T3 Code (EN)", "/docs/import-timon-t3-code/"],
         ["Por que o Noyau (EN)", "/docs/why-noyau/"],
+      ],
+    },
+    timon: {
+      title: "Noyau vs Timon · Comparativo honesto",
+      description: "Compare Noyau e Timon com fatos verificáveis: duas estações de trabalho de agentes sob AGPL-3.0, multiusuário gratuito com SSO e uma sandbox por membro vs um plano Pro, pipelines de revisão, execuções noturnas e acesso pelo celular.",
+      eyebrow: "Noyau vs Timon",
+      h1: "Noyau vs Timon",
+      lead: "O Timon e o Noyau são próximos: os dois são AGPL-3.0, os dois rodam na sua máquina as CLIs de agentes que você já paga, com quadro Kanban, uma worktree do git por tarefa, um segundo modelo para revisar, execuções noturnas e uma alternativa quando uma cota acaba. A diferença está em para quem é a versão gratuita e em até onde cada um vai além de um único desenvolvedor.",
+      citable: "Resumindo: o Timon (AGPL-3.0 com exceção para plugins, CLA, marcas reservadas) é uma estação de trabalho de agentes caprichada para Windows, macOS e Linux, com um orquestrador, um pipeline de código, revisão e merge, fluxos visuais, uma extensão para o Chrome e plugins assinados; o plano gratuito é um usuário em uma máquina, e o multiusuário com papéis faz parte de um plano Pro cujo preço ainda não foi publicado. O Noyau (AGPL-3.0, licença comercial opcional) oferece de graça multiusuário com papéis, SSO OIDC, passkeys e uma sandbox Linux por membro, mantém uma só memória por agente entre motores e, desde a v0.306.0, também tem Planos com execuções noturnas, revisão por um segundo modelo, um navegador por missão e o Multichat.",
+      head: ["Recurso", "Noyau", "Timon"],
+      rows: [
+        [
+          "Arquitetura",
+          "Servidor auto-hospedado (sessões tmux persistentes, systemd ou Docker), app web instalável no celular, app desktop",
+          "Daemon em segundo plano (systemd, launchd ou tarefa agendada do Windows) com app desktop e interface web",
+        ],
+        [
+          "CLIs de agentes",
+          "Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, Copilot, Kiro, Grok Build, Pi, agentes ACP, comandos personalizados",
+          "Claude Code, Codex, GitHub Copilot, Grok, opencode, Pi, Kimi, Ollama Cloud, Hermes, qualquer agente ACP, plugins de provedores",
+        ],
+        [
+          "Planejamento e execuções noturnas",
+          "Os Planos dividem um trabalho em partes ordenadas, cada uma com seu motor; rode agora ou à noite no ritmo das suas cotas, com um resumo pela manhã; missões agendadas e cron",
+          "O orquestrador divide um trabalho em tarefas Kanban com um modelo por papel; rotinas, cron, webhooks do GitHub/GitLab, fluxos visuais, séries noturnas no ritmo das cotas",
+        ],
+        [
+          "Revisão antes do merge",
+          "O quadro mostra o branch, o pull request e as verificações de cada tarefa; revisão opcional por um segundo modelo",
+          "Pipeline de código, revisão e merge: uma worktree por tarefa, um revisor em outro modelo, um merger que roda os testes",
+        ],
+        [
+          "Memória e cotas",
+          "Uma memória persistente por agente, relida após a troca de conta ou de motor; várias contas por motor com cotas ao vivo",
+          "Memória dos agentes e um cofre local de notas injetados nas missões seguintes; a conversa passa para o próximo backend no limite da cota",
+        ],
+        [
+          "Vários usuários",
+          "Grátis: contas, papéis, SSO OIDC, passkeys, log de auditoria",
+          "Plano gratuito: um usuário em uma máquina; multiusuário com papéis e grupos nos planos Pro e Cloud (preço não publicado)",
+        ],
+        [
+          "Isolamento entre pessoas",
+          "No Linux, os agentes e terminais de cada membro rodam na sua própria sandbox bwrap + Landlock",
+          "Toda missão roda sob a conta do sistema do Timon; isolada pelo Landlock no Linux e pela sandbox do macOS, sem isolamento no Windows",
+        ],
+        [
+          "Navegador e Multichat",
+          "Um navegador por missão que você pode assumir, anotar e gravar; Multichat com notas, tarefas, arquivos e terminais ao lado dos agentes",
+          "Navegador integrado isolado por missão, com anotações e gravações; grade Multichat de até nove agentes; extensão para o Chrome",
+        ],
+        [
+          "Celular",
+          "App web instalável com respostas por push, APK Android; apps para iPhone e Android nas lojas aguardando revisão",
+          "Interface web no celular com notificações push; Telegram",
+        ],
+        [
+          "Espaço de trabalho",
+          "Notas, tarefas em Kanban, arquivos compartilhados, calendário, mapa ao vivo das máquinas e dos serviços, gateway /v1 OpenAI/Anthropic",
+          "Cofre de notas, conectores Gmail/Calendar/Drive, widgets, páginas e temas vindos de plugins assinados",
+        ],
+        ["Dados de uso", "Sem telemetria", "Estatísticas de uso anônimas, ativadas por padrão, podem ser desativadas"],
+        ["Licença", "AGPL-3.0 (licença comercial opcional)", "Apenas AGPL-3.0, com exceção para plugins; SDK e templates sob MIT; CLA"],
+      ],
+      noyauWinsTitle: "Quando escolher o Noyau",
+      noyauWins: [
+        "Sua equipe precisa hoje de vários usuários, papéis, SSO OIDC e passkeys, sem esperar o preço de um plano pago.",
+        "Os agentes de cada membro precisam ficar na sua própria sandbox Linux, longe dos arquivos e das chaves dos outros.",
+        "Você quer que a memória de um agente o acompanhe quando ele troca de motor, e um gateway /v1 para as suas outras ferramentas.",
+        "Você já usa o Timon ou o T3 Code: o Noyau importa a sua configuração (veja o guia de importação).",
+      ],
+      otherWinsTitle: "Quando o Timon sai na frente",
+      otherWins: [
+        "Você trabalha sozinho no Windows ou no macOS e quer um serviço nativo em segundo plano e um instalador verificado contra uma lista de versões assinada.",
+        "Você quer um orquestrador com papéis nomeados (coder, reviewer, merger) e um canvas visual de fluxos com execuções que podem ser reproduzidas.",
+        "Você quer uma extensão para o Chrome, acesso pelo Telegram, conectores Gmail/Calendar/Drive e um SDK de plugins publicado sob MIT no npm.",
+      ],
+      faq: [
+        [
+          "O Timon é gratuito para uma equipe?",
+          "O plano gratuito do Timon é para um usuário em uma máquina. Contas multiusuário com papéis fazem parte dos planos Pro e Cloud, cujos preços não estavam publicados em dezembro de 2026. No Noyau, vários usuários com papéis, SSO OIDC, passkeys e uma sandbox por membro são gratuitos.",
+        ],
+        [
+          "O Noyau é um fork do Timon?",
+          "Não. São projetos independentes que usam os dois a AGPL-3.0 e controlam os dois as CLIs de agentes em que você já fez login; eles fazem escolhas diferentes sobre equipes, isolamento e memória.",
+        ],
+        [
+          "Posso migrar do Timon para o Noyau?",
+          "Sim. O Noyau importa uma configuração do Timon ou do T3 Code; o guia de importação lista o que é transferido.",
+        ],
+      ],
+      sources: [
+        ["Timon no GitHub (README)", "https://github.com/ai-timon/timon"],
+        ["LICENSING.md do Timon", "https://github.com/ai-timon/timon/blob/main/LICENSING.md"],
+        ["TRADEMARKS.md do Timon", "https://github.com/ai-timon/timon/blob/main/TRADEMARKS.md"],
+        ["Preços do Timon", "https://timon-ai.com/pricing"],
+        ["Timon: várias contas", "https://docs.timon-ai.com/usage/multi-user"],
+        ["Timon: isolamento de missões", "https://docs.timon-ai.com/usage/mission-isolation"],
+        ["Timon: privacidade", "https://docs.timon-ai.com/usage/privacy"],
+        ["CHANGELOG do Timon", "https://github.com/ai-timon/timon/blob/main/CHANGELOG.md"],
+        ["Importe sua configuração do Timon ou do T3 Code (EN)", "/docs/import-timon-t3-code/"],
+        ["Changelog do Noyau (EN)", "/changelog/"],
       ],
     },
     librechat: {

@@ -757,7 +757,7 @@ function compareHub(c) {
 </div></section>
 <section class="tight"><div class="wrap">
 <h2>${esc(hub.cardsTitle)}</h2>
-<div class="grid two">${cards}</div>
+<div class="grid three auto-grid">${cards}</div>
 </div></section>
 <section class="band"><div class="wrap narrow">
 <h2>${esc(s.faqTitle)}</h2>

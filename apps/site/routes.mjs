@@ -18,6 +18,7 @@ export const ROUTES = {
 export const COMPARISONS = {
   "open-webui": { en: "open-webui", fr: "open-webui", es: "open-webui", de: "open-webui", it: "open-webui", pt: "open-webui", nl: "open-webui", pl: "open-webui", ja: "open-webui", ko: "open-webui", zh: "open-webui" },
   "t3-code": { en: "t3-code", fr: "t3-code", es: "t3-code", de: "t3-code", it: "t3-code", pt: "t3-code", nl: "t3-code", pl: "t3-code", ja: "t3-code", ko: "t3-code", zh: "t3-code" },
+  timon: { en: "timon", fr: "timon", es: "timon", de: "timon", it: "timon", pt: "timon", nl: "timon", pl: "timon", ja: "timon", ko: "timon", zh: "timon" },
   librechat: { en: "librechat", fr: "librechat", es: "librechat", de: "librechat", it: "librechat", pt: "librechat", nl: "librechat", pl: "librechat", ja: "librechat", ko: "librechat", zh: "librechat" },
   paseo: { en: "paseo", fr: "paseo", es: "paseo", de: "paseo", it: "paseo", pt: "paseo", nl: "paseo", pl: "paseo", ja: "paseo", ko: "paseo", zh: "paseo" },
   orca: { en: "orca", fr: "orca", es: "orca", de: "orca", it: "orca", pt: "orca", nl: "orca", pl: "orca", ja: "orca", ko: "orca", zh: "orca" },

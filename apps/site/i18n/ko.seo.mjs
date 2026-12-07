@@ -7,12 +7,12 @@ export default {
   faqTitle: "자주 묻는 질문",
   homeCitable: "Noyau는 AI 코딩 에이전트를 위한 무료 오픈소스(AGPL-3.0) 셀프호스팅 커맨드 센터입니다. Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, Copilot, Kiro, Grok Build, Pi, ACP 에이전트를 내 컴퓨터의 tmux에서 실행하고, 각 에이전트에 엔진이 바뀌어도 이어지는 하나의 영구 메모리를 부여하며, 데스크톱이나 휴대폰에서 모든 에이전트를 지켜보고 지시할 수 있게 해 줍니다.",
   compareHub: {
-    title: "Noyau vs Open WebUI, T3 Code, LibreChat, Paseo, Orca, Claude Code, Cursor Cloud Agents 비교",
-    description: "Noyau를 Open WebUI, T3 Code, LibreChat, Paseo, Orca, Claude Code, Cursor Cloud Agents와 사실 확인을 거쳐 객관적으로 비교합니다. 아키텍처, 에이전트 CLI, 엔진 간 메모리, 멀티유저 OIDC SSO, 샌드박스, 라이선스까지 살펴봅니다.",
+    title: "Noyau vs Open WebUI, T3 Code, Timon, LibreChat, Paseo, Orca, Claude Code, Cursor Cloud Agents 비교",
+    description: "Noyau를 Open WebUI, T3 Code, Timon, LibreChat, Paseo, Orca, Claude Code, Cursor Cloud Agents와 사실 확인을 거쳐 객관적으로 비교합니다. 아키텍처, 에이전트 CLI, 엔진 간 메모리, 멀티유저 OIDC SSO, 샌드박스, 라이선스까지 살펴봅니다.",
     eyebrow: "비교",
     h1: "Noyau와 대안 도구 비교.",
     lead: "셀프호스팅 도구마다 해결하는 문제가 다릅니다. 아래 비교는 2026년 11월 기준 각 프로젝트의 공개 문서를 바탕으로 하며, 직접 확인할 수 있습니다.",
-    citable: "API/Ollama 기반 웹 채팅이 목적이라면 Open WebUI나 LibreChat을 선택하세요. 코딩에 집중한 앱이 필요하다면 T3 Code나 Paseo가 맞습니다. 서로 대화하고, 예약된 미션을 수행하며, 엔진이 바뀌어도 하나의 메모리를 유지하는 영구 tmux 에이전트, 팀원마다 분리된 Linux 샌드박스, 그리고 공유 셀프호스팅 워크스페이스(노트, Kanban 작업, 공유 파일, /v1 게이트웨이)가 필요하다면 Noyau를 선택하세요.",
+    citable: "API/Ollama 기반 웹 채팅이 목적이라면 Open WebUI나 LibreChat을 선택하세요. 코딩에 집중한 앱이 필요하다면 T3 Code나 Paseo가, 개발자 한 명을 위한 에이전트 워크스테이션이 필요하다면 Timon이 맞습니다. 서로 대화하고, 예약된 미션을 수행하며, 엔진이 바뀌어도 하나의 메모리를 유지하는 영구 tmux 에이전트, 팀원마다 분리된 Linux 샌드박스, 그리고 공유 셀프호스팅 워크스페이스(노트, Kanban 작업, 공유 파일, /v1 게이트웨이)가 필요하다면 Noyau를 선택하세요.",
     cardsTitle: "상세 비교",
     cards: [
       {
@@ -24,6 +24,11 @@ export default {
         key: "t3-code",
         title: "Noyau vs T3 Code",
         summary: "엔진 간 메모리와 bwrap 샌드박스를 갖춘 멀티유저 서버 vs MIT 라이선스의 코딩 특화 앱.",
+      },
+      {
+        key: "timon",
+        title: "Noyau vs Timon",
+        summary: "무료 멀티유저, SSO, 구성원별 샌드박스 vs 팀용 Pro 플랜이 있는 완성도 높은 단일 사용자 워크스테이션.",
       },
       {
         key: "librechat",
@@ -147,19 +152,26 @@ export default {
       rows: [
         [
           "아키텍처",
-          "셀프호스팅 서버(영구 tmux 세션, systemd 또는 Docker)와 웹 앱/PWA, Electron 데스크톱 앱. iOS 및 Android 스토어 앱 출시 예정",
-          "로컬 또는 원격 서버에 연결하는 데스크톱, 웹, 모바일 클라이언트",
+          "셀프호스팅 서버(영구 tmux 세션, systemd 또는 Docker)와 웹 앱/PWA, Electron 데스크톱 앱. iPhone 및 Android 스토어 앱 심사 대기 중",
+          "로컬 또는 원격 서버에 연결하는 데스크톱 앱(macOS, Windows, Linux), 웹 앱, 출시된 iOS/Android 앱",
+        ],
+        [
+          "에이전트 CLI",
+          "Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, Copilot, Kiro, Grok Build, Pi, ACP 에이전트, 사용자 지정 명령",
+          "Claude Code, Codex, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, 모든 ACP 에이전트",
         ],
         [
           "에이전트 오케스트레이션",
-          "예약 미션과 cron, 에이전트 간 메시징, 추적 보드, 공유 결과물",
-          "엔진 간 위임이 가능한 코딩 스레드. Labs의 예약 워크플로(재시작 후 재개, 일정, 웹훅, 승인)",
+          "할당량에 맞춰 속도를 조절하는 야간 실행이 가능한 플랜, 예약 미션과 cron, 에이전트 간 메시징, 두 번째 모델의 리뷰, 추적 보드",
+          "엔진 간 위임이 가능한 코딩 스레드. 예약 작업. Labs의 워크플로(재시작 후 재개, 일정, 웹훅, 승인)",
         ],
         [
           "엔진 인계 및 메모리",
           "에이전트별 영구 메모리를 Noyau에 두고 엔진 전환 후 다시 읽어 들임",
           "프로바이더 간 예산이 정해진 이식 가능한 기록 인계",
         ],
+        ["엔진별 여러 계정", "엔진별 여러 계정, 실시간 할당량, 한도 도달 시 자동 전환", "업무용 계정과 개인 계정. 자동 전환은 의도적으로 제공하지 않음"],
+        ["내장 브라우저", "직접 제어하고 주석을 달고 녹화할 수 있는 미션별 브라우저", "스레드 옆 미리보기 브라우저(주석 및 녹화 지원)"],
         [
           "멀티유저 및 샌드박스",
           "멀티유저 계정, 역할, 패스키, 감사 로그. Linux에서는 bwrap + Landlock 샌드박스",
@@ -171,7 +183,12 @@ export default {
           "코딩 세션, Git worktree, diff에 집중",
         ],
         ["AI 및 음성 제어", "Ctrl+K AI 명령 바와 음성 받아쓰기", "음성 입력"],
-        ["모델 게이트웨이", "사용자별 ny_ 키와 일일 한도를 갖춘 OpenAI 및 Anthropic /v1 게이트웨이", "문서화되지 않음(MCP 서버 제공)"],
+        [
+          "모델 게이트웨이 및 로컬 모델",
+          "사용자별 ny_ 키와 일일 한도를 갖춘 OpenAI 및 Anthropic /v1 게이트웨이. Ollama 및 로컬 모델",
+          "로컬 모델 없음. 외부 에이전트를 위한 MCP 접근",
+        ],
+        ["사용 데이터", "텔레메트리 없음", "기본 사용 이벤트 수집이 기본으로 켜져 있으며 DO_NOT_TRACK=1로 끌 수 있음"],
         ["라이선스", "AGPL-3.0(상용 라이선스 선택 가능)", "MIT"],
       ],
       noyauWinsTitle: "Noyau를 선택해야 할 때",
@@ -179,6 +196,7 @@ export default {
         "에이전트가 내 컴퓨터에서 계속 실행되고, 서로 협업하며, 예약 미션을 수행하고, 엔진이 바뀌어도 메모리를 유지하기를 원할 때.",
         "Linux 샌드박스, 감사 로그, 노트, Kanban 작업, 공유 파일, /v1 게이트웨이를 갖춘 팀용 셀프호스팅 워크스페이스 하나가 필요할 때.",
         "엔진 간에 공유되는 하나의 메모리로 데스크톱이나 휴대폰에서 에이전트를 제어하고 싶을 때.",
+        "이미 T3 Code나 Timon을 쓰고 있을 때: Noyau가 기존 설정을 가져옵니다(가져오기 가이드 참고).",
       ],
       otherWinsTitle: "T3 Code가 더 나은 경우",
       otherWins: [
@@ -195,12 +213,111 @@ export default {
           "Noyau도 T3 Code처럼 git worktree와 에이전트 위임을 지원하나요?",
           "네. Noyau의 각 에이전트는 자체 브랜치의 격리된 git worktree에서 작업할 수 있으며, 에이전트끼리 메시지를 주고받고, 포크하고, 작업을 위임할 수 있습니다.",
         ],
+        ["T3 Code에서 Noyau로 옮겨 올 수 있나요?", "네. Noyau는 T3 Code나 Timon 설정을 가져옵니다. 무엇을 옮겨 오는지는 가져오기 가이드에 정리되어 있습니다."],
       ],
       sources: [
         ["T3 Code GitHub", "https://github.com/pingdotgg/t3code"],
         ["T3 Code FAQ", "https://github.com/pingdotgg/t3code/blob/main/docs/user/faq.md"],
         ["T3 Code Claude 프로바이더 문서", "https://github.com/pingdotgg/t3code/blob/main/docs/user/providers-claude.md"],
+        ["T3 Code 원격 접속", "https://github.com/pingdotgg/t3code/blob/main/docs/user/remote-access.md"],
+        ["T3 Code 제품 사용 데이터", "https://github.com/pingdotgg/t3code/blob/main/docs/user/telemetry.md"],
+        ["Timon 또는 T3 Code 설정 가져오기", "/docs/import-timon-t3-code/"],
         ["Noyau를 선택하는 이유", "/docs/why-noyau/"],
+      ],
+    },
+    timon: {
+      title: "Noyau vs Timon · 객관적 비교",
+      description: "Noyau와 Timon을 확인 가능한 사실로 비교합니다. 두 AGPL-3.0 에이전트 워크스테이션, 무료 멀티유저와 SSO, 구성원별 샌드박스 vs Pro 플랜, 리뷰 파이프라인, 야간 실행, 휴대폰 접속.",
+      eyebrow: "Noyau vs Timon",
+      h1: "Noyau vs Timon",
+      lead: "Timon과 Noyau는 닮은 점이 많습니다. 둘 다 AGPL-3.0이고, 이미 비용을 내고 있는 에이전트 CLI를 내 컴퓨터에서 실행하며, Kanban 보드, 작업별 git worktree, 리뷰를 맡는 두 번째 모델, 야간 실행, 할당량이 떨어졌을 때의 대체 수단을 갖추고 있습니다. 차이는 무료 버전이 누구를 위한 것인지, 그리고 각자가 개발자 한 명의 범위를 얼마나 넘어서는지에 있습니다.",
+      citable: "요약하면, Timon(플러그인 예외가 있는 AGPL-3.0, CLA, 상표권 보유)은 Windows, macOS, Linux용의 완성도 높은 에이전트 워크스테이션으로, 오케스트레이터, 코드-리뷰-병합 파이프라인, 시각적 워크플로, Chrome 확장 프로그램, 서명된 플러그인을 제공합니다. 무료 플랜은 머신 한 대에 사용자 한 명이며, 역할을 갖춘 멀티유저는 아직 가격이 공개되지 않은 Pro 플랜에 속합니다. Noyau(AGPL-3.0, 상용 라이선스 선택 가능)는 역할을 갖춘 멀티유저, OIDC SSO, 패스키, 구성원별 Linux 샌드박스를 무료로 제공하고, 엔진이 바뀌어도 에이전트마다 하나의 메모리를 유지하며, v0.306.0부터는 야간 실행이 가능한 플랜, 두 번째 모델의 리뷰, 미션별 브라우저, Multichat도 갖추고 있습니다.",
+      head: ["기능", "Noyau", "Timon"],
+      rows: [
+        [
+          "아키텍처",
+          "셀프호스팅 서버(영구 tmux 세션, systemd 또는 Docker), 휴대폰에 설치할 수 있는 웹 앱, 데스크톱 앱",
+          "백그라운드 데몬(systemd, launchd 또는 Windows 예약 작업)과 데스크톱 앱, 웹 인터페이스",
+        ],
+        [
+          "에이전트 CLI",
+          "Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, Copilot, Kiro, Grok Build, Pi, ACP 에이전트, 사용자 지정 명령",
+          "Claude Code, Codex, GitHub Copilot, Grok, opencode, Pi, Kimi, Ollama Cloud, Hermes, 모든 ACP 에이전트, 프로바이더 플러그인",
+        ],
+        [
+          "계획 및 야간 실행",
+          "플랜이 작업을 순서가 정해진 부분으로 나누고 부분마다 엔진을 지정. 지금 바로 또는 할당량 속도에 맞춰 야간에 실행하고 아침에 요약 제공. 예약 미션과 cron",
+          "오케스트레이터가 작업을 역할별 모델이 지정된 Kanban 작업으로 나눔. 루틴, cron, GitHub/GitLab 웹훅, 시각적 워크플로, 할당량에 맞춘 야간 연속 실행",
+        ],
+        [
+          "병합 전 리뷰",
+          "보드에 작업별 브랜치, 풀 리퀘스트, 체크 결과 표시. 두 번째 모델의 리뷰(선택)",
+          "코드, 리뷰, 병합 파이프라인: 작업마다 worktree 하나, 다른 모델을 쓰는 리뷰어, 테스트를 실행하는 병합 담당",
+        ],
+        [
+          "메모리 및 할당량",
+          "에이전트별 영구 메모리 하나를 계정이나 엔진 전환 후 다시 읽어 들임. 실시간 할당량을 갖춘 엔진별 여러 계정",
+          "에이전트 메모리와 로컬 노트 보관함을 이후 미션에 주입. 할당량 한도에서 대화를 다음 백엔드로 이동",
+        ],
+        ["여러 사용자", "무료: 계정, 역할, OIDC SSO, 패스키, 감사 로그", "무료 플랜: 머신 한 대에 사용자 한 명. 역할과 그룹을 갖춘 멀티유저는 Pro 및 Cloud(가격 미공개)"],
+        [
+          "사람 간 격리",
+          "Linux에서 각 구성원의 에이전트와 터미널이 각자의 bwrap + Landlock 샌드박스에서 실행",
+          "모든 미션이 Timon의 OS 계정으로 실행. Linux에서는 Landlock, macOS에서는 macOS 샌드박스로 격리되며 Windows에서는 격리되지 않음",
+        ],
+        [
+          "브라우저 및 Multichat",
+          "직접 제어하고 주석을 달고 녹화할 수 있는 미션별 브라우저. 에이전트 옆에 노트, 작업, 파일, 터미널을 두는 Multichat",
+          "미션별로 격리된 내장 브라우저(주석 및 녹화 지원). 최대 9개 에이전트를 배치하는 Multichat 그리드. Chrome 확장 프로그램",
+        ],
+        [
+          "휴대폰",
+          "푸시 알림에서 바로 답할 수 있는 설치형 웹 앱, Android APK. iPhone 및 Android 스토어 앱 심사 대기 중",
+          "푸시 알림을 지원하는 휴대폰용 웹 인터페이스. Telegram",
+        ],
+        [
+          "워크스페이스",
+          "노트, Kanban 작업, 공유 파일, 캘린더, 실시간 머신 및 서비스 맵, OpenAI/Anthropic /v1 게이트웨이",
+          "노트 보관함, Gmail/Calendar/Drive 커넥터, 서명된 플러그인이 제공하는 위젯, 페이지, 테마",
+        ],
+        ["사용 데이터", "텔레메트리 없음", "익명 사용 통계. 기본으로 켜져 있으며 끌 수 있음"],
+        ["라이선스", "AGPL-3.0(상용 라이선스 선택 가능)", "플러그인 예외가 있는 AGPL-3.0-only. MIT SDK 및 템플릿. CLA"],
+      ],
+      noyauWinsTitle: "Noyau를 선택해야 할 때",
+      noyauWins: [
+        "유료 플랜의 가격 발표를 기다리지 않고 지금 바로 여러 사용자, 역할, OIDC SSO, 패스키가 필요한 팀일 때.",
+        "각 구성원의 에이전트가 다른 사람의 파일과 키에 닿지 않도록 각자의 Linux 샌드박스에 머물러야 할 때.",
+        "에이전트가 엔진을 바꿔도 메모리가 함께 따라가고, 다른 도구를 위한 /v1 게이트웨이가 필요할 때.",
+        "이미 Timon이나 T3 Code를 쓰고 있을 때: Noyau가 기존 설정을 가져옵니다(가져오기 가이드 참고).",
+      ],
+      otherWinsTitle: "Timon이 더 나은 경우",
+      otherWins: [
+        "Windows나 macOS에서 혼자 작업하며, 네이티브 백그라운드 서비스와 서명된 릴리스 목록으로 검증되는 설치 프로그램을 원할 때.",
+        "이름이 붙은 역할(코더, 리뷰어, 병합 담당)을 갖춘 오케스트레이터와, 실행을 다시 재생할 수 있는 시각적 워크플로 캔버스를 원할 때.",
+        "Chrome 확장 프로그램, Telegram 접속, Gmail/Calendar/Drive 커넥터, npm에 MIT로 공개된 플러그인 SDK를 원할 때.",
+      ],
+      faq: [
+        [
+          "Timon은 팀에서 무료로 쓸 수 있나요?",
+          "Timon의 무료 플랜은 머신 한 대에 사용자 한 명용입니다. 역할을 갖춘 멀티유저 계정은 Pro 및 Cloud 플랜에 포함되며, 2026년 12월 기준으로 가격은 공개되지 않았습니다. Noyau에서는 역할을 갖춘 여러 사용자, OIDC SSO, 패스키, 구성원별 샌드박스가 무료입니다.",
+        ],
+        [
+          "Noyau는 Timon의 포크인가요?",
+          "아니요. 두 프로젝트는 서로 독립적이며, 둘 다 AGPL-3.0을 쓰고 이미 로그인해 둔 에이전트 CLI를 구동합니다. 팀, 격리, 메모리에 대해서는 서로 다른 선택을 합니다.",
+        ],
+        ["Timon에서 Noyau로 옮겨 올 수 있나요?", "네. Noyau는 Timon이나 T3 Code 설정을 가져옵니다. 무엇을 옮겨 오는지는 가져오기 가이드에 정리되어 있습니다."],
+      ],
+      sources: [
+        ["Timon GitHub (README)", "https://github.com/ai-timon/timon"],
+        ["Timon LICENSING.md", "https://github.com/ai-timon/timon/blob/main/LICENSING.md"],
+        ["Timon TRADEMARKS.md", "https://github.com/ai-timon/timon/blob/main/TRADEMARKS.md"],
+        ["Timon 요금제", "https://timon-ai.com/pricing"],
+        ["Timon: 여러 계정", "https://docs.timon-ai.com/usage/multi-user"],
+        ["Timon: 미션 격리", "https://docs.timon-ai.com/usage/mission-isolation"],
+        ["Timon: 개인정보 보호", "https://docs.timon-ai.com/usage/privacy"],
+        ["Timon CHANGELOG", "https://github.com/ai-timon/timon/blob/main/CHANGELOG.md"],
+        ["Timon 또는 T3 Code 설정 가져오기", "/docs/import-timon-t3-code/"],
+        ["Noyau 변경 기록", "/changelog/"],
       ],
     },
     librechat: {

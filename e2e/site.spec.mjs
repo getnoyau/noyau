@@ -44,6 +44,9 @@ const pages = [
   ["comparer t3-code fr", "/fr/comparer/t3-code/", "Noyau vs T3 Code"],
   ["comparer librechat es", "/es/comparar/librechat/", "Noyau vs LibreChat"],
   ["comparer paseo de", "/de/vergleich/paseo/", "Noyau vs Paseo"],
+  ["comparer timon en", "/compare/timon/", "Noyau vs Timon"],
+  ["comparer timon fr", "/fr/comparer/timon/", "Noyau vs Timon"],
+  ["comparer timon ja", "/ja/compare/timon/", "Noyau vs Timon"],
   ["cas usage en", "/use-cases/", null],
   ["cas usage tel fr", "/fr/cas-usage/piloter-agents-telephone/", null],
   ["cas usage quota es", "/es/casos-de-uso/cambio-cuota-memoria/", null],
@@ -252,7 +255,17 @@ test("SEO: canonical, hreflang, share image, sitemap, robots, llms and JSON-LD",
   const sitemap = await (await request.get(`${site}/sitemap.xml`)).text();
   await page.goto(`${site}/es/funciones/`);
   for (const lang of ["en", "fr", "de", "it", "pt-BR", "nl", "pl", "ja", "ko", "zh-CN", "x-default"]) await expect(page.locator(`link[hreflang="${lang}"]`)).toHaveCount(1);
-  for (const url of ["/", "/fr/", "/es/", "/de/", "/personal/", "/fr/particuliers/", "/pricing/", "/fr/tarifs/", "/docs/install/", "/fr/nouveautes/", "/compare/", "/compare/open-webui/", "/fr/comparer/t3-code/", "/use-cases/", "/fr/cas-usage/piloter-agents-telephone/", "/it/", "/pt/precos/", "/ja/compare/open-webui/", "/zh/use-cases/control-agents-from-phone/", "/pl/zastosowania/sterowanie-agentami-z-telefonu/"]) expect(sitemap).toContain(`<loc>https://getnoyau.com${url}</loc>`);
+  for (const url of ["/", "/fr/", "/es/", "/de/", "/personal/", "/fr/particuliers/", "/pricing/", "/fr/tarifs/", "/docs/install/", "/fr/nouveautes/", "/compare/", "/compare/open-webui/", "/compare/timon/", "/zh/compare/timon/", "/fr/comparer/t3-code/", "/use-cases/", "/fr/cas-usage/piloter-agents-telephone/", "/it/", "/pt/precos/", "/ja/compare/open-webui/", "/zh/use-cases/control-agents-from-phone/", "/pl/zastosowania/sterowanie-agentami-z-telefonu/"]) expect(sitemap).toContain(`<loc>https://getnoyau.com${url}</loc>`);
+
+  for (const url of ["/compare/timon/", "/de/vergleich/timon/", "/ko/compare/timon/"]) {
+    await page.goto(`${site}${url}`);
+    for (const lang of ["en", "fr", "es", "de", "it", "pt-BR", "nl", "pl", "ja", "ko", "zh-CN", "x-default"]) await expect(page.locator(`link[hreflang="${lang}"]`)).toHaveCount(1);
+    const timonGraph = JSON.parse(await page.locator('script[type="application/ld+json"]').first().textContent());
+    expect(timonGraph["@graph"].some((n) => n["@type"] === "TechArticle")).toBe(true);
+    expect(timonGraph["@graph"].some((n) => n["@type"] === "FAQPage" && n.mainEntity.length >= 3)).toBe(true);
+  }
+  await page.goto(`${site}/compare/`);
+  await expect(page.locator('a.link-card[href="/compare/timon/"]')).toHaveCount(1);
 
   await page.goto(`${site}/compare/open-webui/`);
   const cmpGraph = JSON.parse(await page.locator('script[type="application/ld+json"]').first().textContent());

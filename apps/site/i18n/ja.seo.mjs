@@ -7,12 +7,12 @@ export default {
   faqTitle: "よくある質問",
   homeCitable: "Noyau は、AI コーディングエージェントのための無料・オープンソース（AGPL-3.0）のセルフホスト型コマンドセンターです。Claude Code、Codex、Gemini CLI、OpenCode、Antigravity、Cursor、Copilot、Kiro、Grok Build、Pi、ACP エージェントをあなたのマシン上の tmux で実行し、各エージェントにエンジンをまたいで引き継がれる永続メモリを 1 つずつ持たせ、デスクトップやスマートフォンからすべてのエージェントを見守り、指示できます。",
   compareHub: {
-    title: "Noyau と Open WebUI・T3 Code・LibreChat・Paseo・Orca・Claude Code・Cursor Cloud Agents の比較",
-    description: "Noyau を Open WebUI、T3 Code、LibreChat、Paseo、Orca、Claude Code、Cursor Cloud Agents と公平に比較。アーキテクチャ、エージェント CLI、エンジン横断メモリ、マルチユーザー OIDC SSO、サンドボックス、ライセンスをファクトチェック済みの情報で解説します。",
+    title: "Noyau と Open WebUI・T3 Code・Timon・LibreChat・Paseo・Orca・Claude Code・Cursor Cloud Agents の比較",
+    description: "Noyau を Open WebUI、T3 Code、Timon、LibreChat、Paseo、Orca、Claude Code、Cursor Cloud Agents と公平に比較。アーキテクチャ、エージェント CLI、エンジン横断メモリ、マルチユーザー OIDC SSO、サンドボックス、ライセンスをファクトチェック済みの情報で解説します。",
     eyebrow: "比較",
     h1: "Noyau と代替ツールの比較。",
     lead: "セルフホスト型ツールは、それぞれ解決する課題が異なります。以下は、2026年11月時点の各プロジェクトの公開ドキュメントに基づく、検証可能な比較です。",
-    citable: "API や Ollama を使った Web チャットなら Open WebUI か LibreChat を、コーディングに特化したアプリなら T3 Code か Paseo を選びましょう。Noyau が向いているのは、互いにやり取りし、スケジュールされたミッションを実行し、エンジンをまたいで 1 つのメモリを保持する永続的な tmux エージェント、チームメンバーごとの Linux サンドボックス、そして共有のセルフホスト型ワークスペース（ノート、Kanban タスク、共有ファイル、/v1 ゲートウェイ）が欲しい場合です。",
+    citable: "API や Ollama を使った Web チャットなら Open WebUI か LibreChat を、コーディングに特化したアプリなら T3 Code か Paseo を、1 人の開発者向けのエージェントワークステーションなら Timon を選びましょう。Noyau が向いているのは、互いにやり取りし、スケジュールされたミッションを実行し、エンジンをまたいで 1 つのメモリを保持する永続的な tmux エージェント、チームメンバーごとの Linux サンドボックス、そして共有のセルフホスト型ワークスペース（ノート、Kanban タスク、共有ファイル、/v1 ゲートウェイ）が欲しい場合です。",
     cardsTitle: "詳細な比較",
     cards: [
       {
@@ -24,6 +24,11 @@ export default {
         key: "t3-code",
         title: "Noyau vs T3 Code",
         summary: "エンジン横断メモリと bwrap サンドボックスを備えたマルチユーザーサーバーと、MIT ライセンスのコーディング特化アプリ。",
+      },
+      {
+        key: "timon",
+        title: "Noyau vs Timon",
+        summary: "無料のマルチユーザー、SSO、メンバーごとのサンドボックスと、チーム向けに Pro プランを用意した完成度の高いシングルユーザー用ワークステーション。",
       },
       {
         key: "librechat",
@@ -147,18 +152,33 @@ export default {
       rows: [
         [
           "アーキテクチャ",
-          "セルフホスト型サーバー（永続的な tmux セッション、systemd または Docker）と Web アプリ/PWA、Electron 製デスクトップアプリ。iOS と Android のストアアプリは近日公開",
-          "ローカルまたはリモートのサーバーに接続するデスクトップ、Web、モバイルのクライアント",
+          "セルフホスト型サーバー（永続的な tmux セッション、systemd または Docker）と Web アプリ/PWA、Electron 製デスクトップアプリ。iPhone と Android のストアアプリは審査待ち",
+          "ローカルまたはリモートのサーバーに接続するデスクトップアプリ（macOS、Windows、Linux）、Web アプリ、公開済みの iOS/Android アプリ",
+        ],
+        [
+          "エージェント CLI",
+          "Claude Code、Codex、Gemini CLI、OpenCode、Antigravity、Cursor、Copilot、Kiro、Grok Build、Pi、ACP エージェント、カスタムコマンド",
+          "Claude Code、Codex、OpenCode、Grok Build、Antigravity、Kiro、Pi、Muse Code、fx、任意の ACP エージェント",
         ],
         [
           "エージェントのオーケストレーション",
-          "スケジュールされたミッションと cron、エージェント間メッセージ、進捗ボード、共有の成果物",
-          "エンジン間の委任ができるコーディングスレッド。Labs でのスケジュール型ワークフロー（再起動後の再開、スケジュール、webhook、承認）",
+          "クォータに合わせて夜間に進めるプラン、スケジュールされたミッションと cron、エージェント間メッセージ、別のモデルによるレビュー、進捗ボード",
+          "エンジン間の委任ができるコーディングスレッド。スケジュールされたタスク。Labs でのワークフロー（再起動後の再開、スケジュール、webhook、承認）",
         ],
         [
           "エンジンの引き継ぎとメモリ",
           "エージェントごとの永続メモリを Noyau に保存し、エンジン切り替え後に読み戻す",
           "プロバイダー間で持ち運べる、容量を抑えた履歴の引き継ぎ",
+        ],
+        [
+          "エンジンごとの複数アカウント",
+          "エンジンごとに複数アカウント、リアルタイムのクォータ、上限到達時の自動切り替え",
+          "仕事用と個人用のアカウント。自動切り替えは意図的に非搭載",
+        ],
+        [
+          "内蔵ブラウザ",
+          "ミッションごとのブラウザ。操作を引き継ぎ、注釈を付け、録画できる",
+          "スレッドの横に表示するプレビューブラウザ。注釈と録画に対応",
         ],
         [
           "マルチユーザーとサンドボックス",
@@ -171,7 +191,12 @@ export default {
           "コーディングセッション、Git worktree、差分に特化",
         ],
         ["AI と音声による操作", "Ctrl+K の AI コマンドバーと音声入力", "音声入力"],
-        ["モデルゲートウェイ", "ユーザーごとの ny_ キーと日次上限付きの OpenAI & Anthropic /v1 ゲートウェイ", "記載なし（MCP サーバーあり）"],
+        [
+          "モデルゲートウェイとローカルモデル",
+          "ユーザーごとの ny_ キーと日次上限付きの OpenAI & Anthropic /v1 ゲートウェイ。Ollama とローカルモデル",
+          "ローカルモデルなし。外部エージェント向けの MCP アクセス",
+        ],
+        ["利用データ", "テレメトリなし", "基本的な利用イベントがデフォルトで有効。DO_NOT_TRACK=1 で無効化"],
         ["ライセンス", "AGPL-3.0（商用ライセンスも選択可）", "MIT"],
       ],
       noyauWinsTitle: "Noyau を選ぶべきケース",
@@ -179,6 +204,7 @@ export default {
         "自分のマシン上で動き続け、互いに協力し、スケジュールされたミッションを実行し、エンジンを変えてもメモリを保持するエージェントが欲しい。",
         "Linux サンドボックス、監査ログ、ノート、Kanban タスク、共有ファイル、/v1 ゲートウェイを備えた、チーム用のセルフホスト型ワークスペースを 1 つにまとめたい。",
         "エンジン間で共有される 1 つのメモリを使いながら、デスクトップやスマートフォンからエージェントを操作したい。",
+        "すでに T3 Code や Timon を使っている。Noyau はその設定をインポートできる（インポートガイドを参照）。",
       ],
       otherWinsTitle: "T3 Code が優れているケース",
       otherWins: [
@@ -195,12 +221,121 @@ export default {
           "Noyau は T3 Code のように git worktree やエージェントへの委任に対応していますか？",
           "はい。Noyau の各エージェントは、専用ブランチ上の分離された git worktree で作業でき、エージェント同士でメッセージを送り合ったり、フォークしたり、タスクを委任したりできます。",
         ],
+        [
+          "T3 Code から Noyau へ移行できますか？",
+          "はい。Noyau は T3 Code や Timon の設定をインポートできます。引き継がれる内容はインポートガイドに記載しています。",
+        ],
       ],
       sources: [
         ["T3 Code GitHub", "https://github.com/pingdotgg/t3code"],
         ["T3 Code FAQ", "https://github.com/pingdotgg/t3code/blob/main/docs/user/faq.md"],
         ["T3 Code の Claude プロバイダー ドキュメント", "https://github.com/pingdotgg/t3code/blob/main/docs/user/providers-claude.md"],
+        ["T3 Code のリモートアクセス", "https://github.com/pingdotgg/t3code/blob/main/docs/user/remote-access.md"],
+        ["T3 Code の製品利用データ", "https://github.com/pingdotgg/t3code/blob/main/docs/user/telemetry.md"],
+        ["Timon や T3 Code の設定をインポートする", "/docs/import-timon-t3-code/"],
         ["Noyau を選ぶ理由", "/docs/why-noyau/"],
+      ],
+    },
+    timon: {
+      title: "Noyau vs Timon · 公平な比較",
+      description: "Noyau と Timon を検証可能な事実で比較。どちらも AGPL-3.0 のエージェントワークステーションで、SSO とメンバーごとのサンドボックス付きの無料マルチユーザーと Pro プラン、レビューのパイプライン、夜間実行、スマートフォンからのアクセスの違いを解説します。",
+      eyebrow: "Noyau vs Timon",
+      h1: "Noyau vs Timon",
+      lead: "Timon と Noyau はよく似ています。どちらも AGPL-3.0 で、すでに料金を払っているエージェント CLI を自分のマシンで動かし、Kanban ボード、タスクごとの git worktree、レビュー用の別モデル、夜間実行、クォータが尽きたときの切り替えを備えています。違いは、無料版が誰のためのものか、そして 1 人の開発者の枠をどこまで超えるかにあります。",
+      citable: "要約：Timon（プラグイン例外付きの AGPL-3.0、CLA、商標は留保）は、Windows、macOS、Linux 向けの完成度の高いエージェントワークステーションで、オーケストレーター、コード・レビュー・マージのパイプライン、ビジュアルワークフロー、Chrome 拡張機能、署名付きプラグインを備えています。無料プランは 1 台のマシンで 1 ユーザーまでで、ロール付きのマルチユーザーは価格未公表の Pro プランに含まれます。Noyau（AGPL-3.0、商用ライセンスも選択可）は、ロール付きのマルチユーザー、OIDC SSO、パスキー、メンバーごとの Linux サンドボックスを無料で提供し、エンジンをまたいでエージェントごとに 1 つのメモリを保持します。さらに v0.306.0 からは、夜間実行に対応したプラン、別のモデルによるレビュー、ミッションごとのブラウザ、Multichat も備えています。",
+      head: ["機能", "Noyau", "Timon"],
+      rows: [
+        [
+          "アーキテクチャ",
+          "セルフホスト型サーバー（永続的な tmux セッション、systemd または Docker）、スマートフォンにインストールできる Web アプリ、デスクトップアプリ",
+          "バックグラウンドデーモン（systemd、launchd、または Windows のスケジュールされたタスク）とデスクトップアプリ、Web インターフェース",
+        ],
+        [
+          "エージェント CLI",
+          "Claude Code、Codex、Gemini CLI、OpenCode、Antigravity、Cursor、Copilot、Kiro、Grok Build、Pi、ACP エージェント、カスタムコマンド",
+          "Claude Code、Codex、GitHub Copilot、Grok、opencode、Pi、Kimi、Ollama Cloud、Hermes、任意の ACP エージェント、プロバイダープラグイン",
+        ],
+        [
+          "計画と夜間実行",
+          "プランが作業を順序付きのパートに分け、それぞれにエンジンを割り当てる。すぐに実行するか、クォータのペースに合わせて夜間に実行し、朝にまとめを届ける。スケジュールされたミッションと cron",
+          "オーケストレーターが作業をロールごとのモデル付きで Kanban タスクに分割。ルーティン、cron、GitHub/GitLab の webhook、ビジュアルワークフロー、クォータに合わせた夜間のシリーズ実行",
+        ],
+        [
+          "マージ前のレビュー",
+          "ボードに各タスクのブランチ、プルリクエスト、チェックを表示。別のモデルによるレビューも選択可",
+          "コード・レビュー・マージのパイプライン：タスクごとに 1 つの worktree、別モデルのレビュアー、テストを実行するマージ担当",
+        ],
+        [
+          "メモリとクォータ",
+          "エージェントごとに 1 つの永続メモリを持ち、アカウントやエンジンの切り替え後に読み戻す。エンジンごとに複数アカウント、リアルタイムのクォータ",
+          "エージェントのメモリとローカルのノート保管庫を以降のミッションに注入。クォータ上限で会話を次のバックエンドへ移す",
+        ],
+        [
+          "複数ユーザー",
+          "無料：アカウント、ロール、OIDC SSO、パスキー、監査ログ",
+          "無料プラン：1 台のマシンで 1 ユーザー。ロールとグループ付きのマルチユーザーは Pro と Cloud（価格未公表）",
+        ],
+        [
+          "ユーザー間の分離",
+          "Linux では、各メンバーのエージェントとターミナルがそれぞれ専用の bwrap + Landlock サンドボックスで動く",
+          "すべてのミッションが Timon の OS アカウントで動く。Linux では Landlock、macOS では macOS サンドボックスで制限され、Windows では制限なし",
+        ],
+        [
+          "ブラウザと Multichat",
+          "ミッションごとのブラウザ。操作を引き継ぎ、注釈を付け、録画できる。エージェントの横にノート、タスク、ファイル、ターミナルを並べる Multichat",
+          "ミッションごとに分離された内蔵ブラウザ（注釈と録画に対応）。最大 9 エージェントの Multichat グリッド。Chrome 拡張機能",
+        ],
+        [
+          "スマートフォン",
+          "インストールできる Web アプリ（通知から返信可能）、Android APK。iPhone と Android のストアアプリは審査待ち",
+          "スマートフォンで使える Web インターフェースとプッシュ通知。Telegram",
+        ],
+        [
+          "ワークスペース",
+          "ノート、Kanban タスク、共有ファイル、カレンダー、マシンとサービスのリアルタイムマップ、OpenAI/Anthropic /v1 ゲートウェイ",
+          "ノート保管庫、Gmail/Calendar/Drive コネクター、署名付きプラグインによるウィジェット、ページ、テーマ",
+        ],
+        ["利用データ", "テレメトリなし", "匿名の利用統計。デフォルトで有効、無効化も可能"],
+        ["ライセンス", "AGPL-3.0（商用ライセンスも選択可）", "プラグイン例外付きの AGPL-3.0-only。SDK とテンプレートは MIT。CLA"],
+      ],
+      noyauWinsTitle: "Noyau を選ぶべきケース",
+      noyauWins: [
+        "有料プランの価格発表を待たずに、今すぐチームで複数ユーザー、ロール、OIDC SSO、パスキーを使いたい。",
+        "各メンバーのエージェントを、他のメンバーのファイルやキーから切り離した専用の Linux サンドボックスに閉じ込めたい。",
+        "エンジンを変えてもエージェントのメモリが引き継がれ、他のツール向けの /v1 ゲートウェイも欲しい。",
+        "すでに Timon や T3 Code を使っている。Noyau はその設定をインポートできる（インポートガイドを参照）。",
+      ],
+      otherWinsTitle: "Timon が優れているケース",
+      otherWins: [
+        "Windows や macOS で 1 人で作業し、ネイティブのバックグラウンドサービスと、署名付きのリリース一覧で検証されるインストーラーが欲しい。",
+        "名前付きのロール（コーダー、レビュアー、マージ担当）を持つオーケストレーターと、実行を再生できるビジュアルワークフローのキャンバスが欲しい。",
+        "Chrome 拡張機能、Telegram からのアクセス、Gmail/Calendar/Drive コネクター、npm で MIT ライセンスとして公開されたプラグイン SDK が欲しい。",
+      ],
+      faq: [
+        [
+          "Timon はチームで無料で使えますか？",
+          "Timon の無料プランは、1 台のマシンで 1 ユーザー向けです。ロール付きのマルチユーザーアカウントは Pro と Cloud プランに含まれ、2026年12月時点で価格は公表されていません。Noyau では、ロール付きの複数ユーザー、OIDC SSO、パスキー、メンバーごとのサンドボックスを無料で使えます。",
+        ],
+        [
+          "Noyau は Timon のフォークですか？",
+          "いいえ。どちらも AGPL-3.0 を採用し、すでにサインインしているエージェント CLI を操作する独立したプロジェクトですが、チーム、分離、メモリについて異なる設計を選んでいます。",
+        ],
+        [
+          "Timon から Noyau へ移行できますか？",
+          "はい。Noyau は Timon や T3 Code の設定をインポートできます。引き継がれる内容はインポートガイドに記載しています。",
+        ],
+      ],
+      sources: [
+        ["Timon GitHub（README）", "https://github.com/ai-timon/timon"],
+        ["Timon LICENSING.md", "https://github.com/ai-timon/timon/blob/main/LICENSING.md"],
+        ["Timon TRADEMARKS.md", "https://github.com/ai-timon/timon/blob/main/TRADEMARKS.md"],
+        ["Timon の料金", "https://timon-ai.com/pricing"],
+        ["Timon：複数アカウント", "https://docs.timon-ai.com/usage/multi-user"],
+        ["Timon：ミッションの分離", "https://docs.timon-ai.com/usage/mission-isolation"],
+        ["Timon：プライバシー", "https://docs.timon-ai.com/usage/privacy"],
+        ["Timon CHANGELOG", "https://github.com/ai-timon/timon/blob/main/CHANGELOG.md"],
+        ["Timon や T3 Code の設定をインポートする", "/docs/import-timon-t3-code/"],
+        ["Noyau の変更履歴", "/changelog/"],
       ],
     },
     librechat: {
