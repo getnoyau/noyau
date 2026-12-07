@@ -123,10 +123,14 @@ export function createClaudeAccountSwitchService({
     return undefined;
   }
 
+  const memberSandboxed = (entry) => Boolean(entry?.profileId && tmux.sandbox?.applies?.(entry.profileId));
+
   // Realigns stored account metadata with the actual running Claude process and migrates legacy primary sessions when idle.
   async function reconcileClaudeAccounts() {
     for (const [id, entry] of Object.entries(store.all())) {
       if (entry?.assistant !== "claude" || Date.now() - (claudeAccountSwitching.get(id) || 0) < SWITCH_COOLDOWN_MS) continue;
+      // Sandboxed member agents run on a per-member credential mirror: their path never names an account.
+      if (memberSandboxed(entry)) continue;
       const live = await liveClaudeAccount(id);
       if (live === undefined || live === (entry.claudeAccountId || null)) continue;
       const root = live ? claudeAccounts.directory(live) : path.join(os.homedir(), ".claude");
@@ -146,7 +150,7 @@ export function createClaudeAccountSwitchService({
     let moved = 0;
     for (const [id, entry] of Object.entries(store.all())) {
       if (moved >= MAX_RECONCILE_MOVES_PER_PASS) break;
-      if (entry?.assistant !== "claude" || entry.claudeAccountId) continue;
+      if (entry?.assistant !== "claude" || entry.claudeAccountId || memberSandboxed(entry)) continue;
       if (Date.now() - (claudeAccountSwitching.get(id) || 0) < SWITCH_COOLDOWN_MS) continue;
       if (await liveClaudeAccount(id) !== null) continue;
       if (inputGate.busy(id) || tmux.submitQueues?.has(id) || entry.agentState === "working") continue;
