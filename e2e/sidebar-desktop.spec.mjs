@@ -129,8 +129,13 @@ test("a folded project stays folded after reload", async ({ page }) => {
   await open(page);
   const orbit = nav(page).locator("details.ny-group", { hasText: "Orbit" });
   await expect(orbit).toHaveAttribute("open", "");
+  // Stored per profile (profileCacheKey), so match on the key suffix.
+  const saved = () => page.evaluate(() => Object.keys(localStorage).filter((key) => key.endsWith("agents-collapsed-projects")).map((key) => localStorage.getItem(key)).join("|"));
+  const before = await saved();
   await orbit.locator("summary").click();
   await expect(orbit).not.toHaveAttribute("open", "");
+  // The fold is saved from the async "toggle" event: reload only once it is stored.
+  await expect.poll(saved).not.toBe(before);
   await page.reload();
   await expect(nav(page).locator("details.ny-group", { hasText: "Orbit" })).not.toHaveAttribute("open", "");
 });
@@ -191,6 +196,8 @@ test("a hovered project keeps its agent count and status beside its actions", as
   await head.hover();
   const meta = head.locator(".sidebar-group-meta");
   await expect(meta).toBeVisible();
+  // The meta slides left of the actions on hover (margin-right transition, b2b2a06b).
+  await waitForAnimations(page);
   await expect(head.locator(".sidebar-group-count")).toBeVisible();
   const [m, a] = await Promise.all([meta.boundingBox(), group.locator("> .sidebar-map-actions").boundingBox()]);
   expect(m.x + m.width).toBeLessThanOrEqual(a.x + 1);
