@@ -5,6 +5,8 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { codexMcpServers } from "./tool-import/codex.js";
+import { parseToml } from "./tool-import/toml.js";
 
 const ENV_NAME = /^[A-Z_][A-Z0-9_]{0,63}$/;
 
@@ -38,22 +40,6 @@ function normalizeServer(input = {}, existing = null) {
     source: String(input.source ?? existing?.source ?? "manual").slice(0, 32),
     updatedAt: new Date().toISOString(),
   };
-}
-
-function parseCodexTomlMcp(text) {
-  const out = [];
-  const sections = String(text || "").split(/^\[mcp_servers\.([^\]]+)\]\s*$/m);
-  for (let i = 1; i < sections.length; i += 2) {
-    const name = sections[i].replace(/^["']|["']$/g, "").trim();
-    const block = sections[i + 1] || "";
-    const cmd = /^\s*command\s*=\s*"([^"]+)"/m.exec(block)?.[1];
-    const url = /^\s*url\s*=\s*"([^"]+)"/m.exec(block)?.[1];
-    const argsRaw = /^\s*args\s*=\s*\[([^\]]*)\]/m.exec(block)?.[1] || "";
-    const args = [...argsRaw.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
-    if (cmd) out.push({ name, transport: "stdio", command: cmd, args, source: "codex" });
-    else if (url) out.push({ name, transport: "http", url, source: "codex" });
-  }
-  return out;
 }
 
 function parseJsonMcpMap(raw, source) {
@@ -130,7 +116,7 @@ export class McpServersStore {
     if (cursor) discovered.push(...parseJsonMcpMap(cursor, "cursor"));
     try {
       const codexToml = await fs.readFile(path.join(this.homeDir, ".codex", "config.toml"), "utf8");
-      discovered.push(...parseCodexTomlMcp(codexToml));
+      discovered.push(...codexMcpServers(parseToml(codexToml)).map((server) => ({ ...server, source: "codex" })));
     } catch {}
 
     const existingKeys = new Set(this.servers.map((s) => `${s.name.toLowerCase()}|${s.transport}`));

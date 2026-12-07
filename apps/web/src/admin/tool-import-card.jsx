@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// Open WebUI export file. Timon, T3 Code, Claude Code and Codex are read from this machine by ToolImportPanel (Settings).
 import React, { useRef, useState } from "react";
 import { tr } from "../i18n.js";
 
@@ -20,18 +21,6 @@ export function ToolImportCard({ api }) {
     setResult(null);
     setError("");
   };
-
-  async function scanMachine() {
-    setBusy(true); setError(""); setResult(null);
-    try {
-      const data = await api("/api/admin/import/scan", { method: "POST", body: "{}" });
-      loadPreview(data);
-    } catch (err) {
-      setError(err.message || tr("admin.scanFailed"));
-    } finally {
-      setBusy(false);
-    }
-  }
 
   async function onOpenWebUiFile(event) {
     const file = event.target.files?.[0];
@@ -81,11 +70,10 @@ export function ToolImportCard({ api }) {
   return <section className="panel nyadm-card">
     <header className="nyadm-head">
       <div>
-        <strong>{tr("admin.importAnotherTool")}</strong>
-        <p>{tr("admin.bringOverProjectsGitRepos")}</p>
+        <strong>{tr("toolImport.openWebUiTitle")}</strong>
+        <p>{tr("toolImport.openWebUiHint")}</p>
       </div>
       <div className="nyadm-actions">
-        <button type="button" className="ghost" disabled={busy} onClick={scanMachine}>{busy ? tr("common.scanning") : tr("admin.scanMachine")}</button>
         <button type="button" className="ghost" disabled={busy} onClick={() => fileRef.current?.click()}>{tr("admin.importOpenWebuiJson")}</button>
         <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={onOpenWebUiFile} />
       </div>

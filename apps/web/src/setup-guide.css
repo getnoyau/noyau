@@ -178,3 +178,10 @@
 @media (max-width: 759px) {
   .setup-progress { padding-top: 12px; }
 }
+.setup-import > summary { display: grid; gap: 2px; cursor: pointer; list-style: none; min-height: 44px; align-content: center; padding-right: 28px; position: relative; }
+.setup-import > summary::-webkit-details-marker { display: none; }
+.setup-import > summary::after { content: ""; position: absolute; right: 6px; top: 50%; width: 8px; height: 8px; border-right: 2px solid var(--ny-text-muted); border-bottom: 2px solid var(--ny-text-muted); transform: translateY(-70%) rotate(45deg); transition: transform var(--ny-duration) var(--ny-ease); }
+.setup-import[open] > summary::after { transform: translateY(-30%) rotate(-135deg); }
+.setup-import > summary strong { font-size: var(--ny-text-md, 15px); }
+.setup-import > summary small { font-size: var(--ny-text-sm); color: var(--ny-text-muted); }
+.setup-import[open] > summary { margin-bottom: 6px; }

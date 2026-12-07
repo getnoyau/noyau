@@ -56,6 +56,7 @@ test("settings: the cross closes and returns to Espace; Activer leads to Noyau C
   await page.getByRole("button", { name: "Fermer les réglages" }).click();
   await expect(page.locator(".ny-space")).toBeVisible();
   await page.locator(".ny-space").getByRole("button", { name: "Réglages" }).click();
-  await page.locator(".ny-m-connect").click();
+  // The card first renders as a skeleton div with the same class: click the real button.
+  await page.locator("button.ny-m-connect").click();
   await expect(page.locator('.ny-m-settings-page[data-section="connect"]')).toBeVisible();
 });

@@ -21,6 +21,7 @@ export const DOC_GROUPS = [
     { slug: "introduction", en: { src: "apps/site/docs/en/introduction.md", base: "" }, fr: { src: "apps/site/docs/fr/introduction.md", base: "" } },
     { slug: "install", en: tr("en", "install"), fr: fr("install"), drop: ["Preuve d'installation", "Installation proof"] },
     { slug: "first-run", en: tr("en", "first-run"), fr: tr("fr", "first-run") },
+    { slug: "import-timon-t3-code", en: tr("en", "import-timon-t3-code"), fr: tr("fr", "import-timon-t3-code") },
     { slug: "remote-access", en: tr("en", "remote-access"), fr: fr("remote-access"), drop: ["Preuve", "Proof"] },
     { slug: "desktop", en: tr("en", "desktop"), fr: fr("desktop"), drop: ["Signature (plus tard)", "Signing (later)"] },
   ] },

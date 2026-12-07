@@ -365,6 +365,7 @@ export function buildLlmsFullTxt({ version, today, copy, docs, changelog, extraM
     "why-noyau",
     "install",
     "first-run",
+    "import-timon-t3-code",
     "remote-access",
     "using",
     "agent-memory",

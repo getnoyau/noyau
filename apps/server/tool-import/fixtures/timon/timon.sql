@@ -1,0 +1,11 @@
+CREATE TABLE projects (slug TEXT PRIMARY KEY, name TEXT NOT NULL, color TEXT, icon TEXT, workspace TEXT, cwd TEXT, speech TEXT, kind TEXT, status TEXT DEFAULT 'active', last_activity INTEGER, created_at INTEGER, updated_at INTEGER);
+INSERT INTO projects (slug, name, color, icon, cwd) VALUES ('api', 'Billing API', '#336699', '/api/uploads/projects/3f2a9c1e.png', '__HOME__/repos/api');
+INSERT INTO projects (slug, name, icon, cwd) VALUES ('gone', 'Gone', '🚀', '__HOME__/repos/missing');
+CREATE TABLE triggers (id TEXT PRIMARY KEY, name TEXT, slug TEXT, source TEXT, enabled INTEGER, config TEXT, filter TEXT, actions TEXT, secret TEXT, created_by TEXT);
+INSERT INTO triggers VALUES ('r1', 'Morning triage', 'morning-triage', 'schedule', 1, '{"cron":"0 9 * * 1-5"}', NULL, '[{"type":"task","agent":"coder","prompt":"Triage new issues.","project":"api","raw":true}]', NULL, 'routine');
+INSERT INTO triggers VALUES ('r2', 'Deploy hook', 'deploy-hook', 'webhook', 0, '{"auth":"github"}', NULL, '[{"type":"task","agent":"coder","prompt":"Check the deploy of {head_commit.id}."}]', 'enc:1:a:b:c', 'user');
+INSERT INTO triggers VALUES ('r3', 'Ping', 'ping', 'schedule', 1, '{"cron":"*/5 * * * * *"}', NULL, '[{"type":"notify","title":"ping"}]', NULL, 'user');
+CREATE TABLE secrets (id TEXT PRIMARY KEY, name TEXT, value_enc TEXT, mode TEXT);
+INSERT INTO secrets VALUES ('sec-1', 'GITHUB_TOKEN', 'enc:1:a:b:c', 'inject');
+CREATE TABLE backend_accounts (id TEXT PRIMARY KEY, backend TEXT, name TEXT, owner_user_id TEXT, status TEXT);
+INSERT INTO backend_accounts VALUES ('acc-1', 'claude', 'Work', NULL, 'ok');

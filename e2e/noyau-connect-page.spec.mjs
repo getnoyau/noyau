@@ -12,7 +12,8 @@ for (const theme of THEMES) test(`the Settings card opens the Noyau Connect page
   await page.locator('.ny-pill-bar [data-tab="space"]').click();
   await page.locator(".ny-space").getByRole("button", { name: "Réglages" }).click();
   const toasts = await watchSavedToast(page);
-  await page.locator(".ny-m-connect").click();
+  // The card first renders as a skeleton div with the same class: click the real button.
+  await page.locator("button.ny-m-connect").click();
   const scope = '.ny-m-settings-page[data-section="connect"]';
   await expect(page.locator(scope)).toBeVisible({ timeout: 30_000 });
   await expect(page.locator(scope).locator("h1, h2").first()).toHaveText("Noyau Connect");

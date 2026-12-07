@@ -1,0 +1,7 @@
+{
+  "id": "github",
+  "name": "github",
+  "transport": { "type": "stdio", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-github"], "env": { "GITHUB_TOKEN": "" } },
+  "env_secrets": { "GITHUB_TOKEN": { "secret_id": "sec-1" } },
+  "source": "timon"
+}

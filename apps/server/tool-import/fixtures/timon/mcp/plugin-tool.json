@@ -1,0 +1,1 @@
+{ "id": "plugin-tool", "transport": { "type": "plugin", "plugin_id": "x", "path": "/mcp" } }

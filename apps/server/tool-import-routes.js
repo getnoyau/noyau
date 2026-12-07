@@ -2,17 +2,38 @@
 import express from "express";
 import crypto from "node:crypto";
 import path from "node:path";
-import { parseOpenWebUiExport, scanLocalToolConfigs } from "./tool-import.js";
+import { applyImport, buildPreview, scanTools } from "./tool-import/index.js";
+import { parseOpenWebUiExport } from "./tool-import/open-webui.js";
 
-export function toolImportRoutes({ adminOnly, projects, projectInput, gateway, notes, log = console }) {
+// /api/admin/import: reads the host's home folder, so the administrator only.
+// services: existing(profileId), createProject(profileId, input), addMcpServer, createSkill, createAutomation(profileId, input), createAgent(profileId, input).
+export function toolImportRoutes({ adminOnly, projects, projectInput, gateway, notes, services, scan = scanTools, log = console }) {
   const router = express.Router();
   router.use(adminOnly);
 
-  router.post("/scan", async (_request, response, next) => {
+  const preview = async (profileId) => buildPreview(await scan(), await services.existing(profileId));
+
+  router.get("/tools", async (request, response, next) => {
+    try { response.set("Cache-Control", "no-store").json(await preview(request.profile.id)); } catch (error) { next(error); }
+  });
+
+  // The client sends ids only: the preview is rebuilt here, so nothing it sends can point outside what was detected.
+  router.post("/tools/apply", async (request, response, next) => {
     try {
-      const existingProjects = [...projects.values()];
-      const existingProviders = gateway?.providers?.list?.() || [];
-      response.json(await scanLocalToolConfigs({ existingProjects, existingProviders }));
+      const ids = Array.isArray(request.body?.ids) ? request.body.ids.map(String).slice(0, 2000) : [];
+      if (!ids.length) return response.status(400).json({ error: "Nothing selected." });
+      const profileId = request.profile.id;
+      const current = await preview(profileId);
+      const result = await applyImport(current, ids, {
+        existing: () => services.existing(profileId),
+        createProject: (input) => services.createProject(profileId, input),
+        addMcpServer: (input) => services.addMcpServer(input),
+        createSkill: (input) => services.createSkill(input),
+        createAutomation: (input) => services.createAutomation(profileId, input),
+        createAgent: (input) => services.createAgent(profileId, input),
+      });
+      for (const failure of result.failed) log.warn?.(`[tool-import] ${failure.kind} ${failure.name}: ${failure.error}`);
+      response.json(result);
     } catch (error) {
       next(error);
     }
@@ -39,19 +60,19 @@ export function toolImportRoutes({ adminOnly, projects, projectInput, gateway, n
       const selectedProviders = Array.isArray(body.providers) ? body.providers : [];
       const selectedNotes = Array.isArray(body.notes) ? body.notes : [];
 
-      const existingCwds = new Set([...projects.values()].map((p) => path.resolve(String(p.cwd || ""))));
+      const existingRoots = new Set([...projects.values()].map((p) => path.resolve(String(p.rootPath || ""))));
       let importedProjects = 0;
       for (const item of selectedProjects) {
-        const cwd = typeof item?.path === "string" ? path.resolve(item.path) : "";
-        if (!cwd || existingCwds.has(cwd)) continue;
+        const rootPath = typeof item?.path === "string" ? path.resolve(item.path) : "";
+        if (!rootPath || existingRoots.has(rootPath)) continue;
         try {
           const id = `project-${Date.now().toString(36)}-${crypto.randomBytes(3).toString("hex")}`;
-          const project = await projectInput({ name: item.name || path.basename(cwd), cwd }, { profileId: request.profile.id, createdAt: new Date().toISOString() });
+          const project = await projectInput({ name: item.name || path.basename(rootPath), rootPath }, { profileId: request.profile.id, createdAt: new Date().toISOString() });
           await projects.set(id, project);
-          existingCwds.add(cwd);
+          existingRoots.add(rootPath);
           importedProjects += 1;
         } catch (err) {
-          log.warn?.("[tool-import] skipped project", cwd, err.message);
+          log.warn?.("[tool-import] skipped project", rootPath, err.message);
         }
       }
 

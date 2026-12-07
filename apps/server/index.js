@@ -100,6 +100,7 @@ import { ProfileAvatarService } from "./profile-avatar.js";
 import { AdminAudit } from "./admin-audit.js";
 import { adminRoutes } from "./admin-routes.js";
 import { toolImportRoutes } from "./tool-import-routes.js";
+import { skillFiles } from "./tool-import/index.js";
 import { listShares, listAgentShares, listNoteShares, withoutUser, withPaused, withUser } from "./admin-shares.js";
 import { cachedSizes } from "./disk-usage.js";
 import { Invitations } from "./invitations.js";
@@ -2637,6 +2638,27 @@ app.use("/api/admin", engineAdminRoutes({
 app.use("/api/admin/import", toolImportRoutes({
   adminOnly: (req, res, next) => (isAdminRequest(req) ? next() : res.status(403).json({ error: "Only the administrator can access this." })),
   projects, projectInput, gateway, notes, log: console,
+  services: {
+    existing: async (profileId) => ({
+      projects: Object.entries(projects.all()).filter(([id]) => projectVisible(profileId, id)).map(([id, project]) => ({ id, name: project.name, rootPath: project.rootPath })),
+      mcpServers: mcpServersStore.list(),
+      skills: (await fs.readdir(skillsManager.globalRoot, { withFileTypes: true }).catch(() => [])).filter((entry) => entry.isDirectory()).map((entry) => ({ name: entry.name })),
+      automations: automations.list(profileId),
+      agents: Object.values(store.all()).filter((entry) => entry && entry.profileId === profileId && !entry.archived).map((entry) => ({ name: entry.name, cwd: entry.cwd })),
+    }),
+    createProject: async (profileId, input) => {
+      const id = `project-${Date.now().toString(36)}-${crypto.randomBytes(3).toString("hex")}`;
+      await projects.set(id, await projectInput(input, { profileId, createdAt: new Date().toISOString() }));
+      return { id };
+    },
+    addMcpServer: (input) => mcpServersStore.add(input),
+    createSkill: async ({ name, content, dir, description, body }) => {
+      await skillsManager.create("global", 0, content ? { name, content } : { name, description, body });
+      for (const file of dir ? await skillFiles(dir) : []) await skillsManager.writeFile("global", 0, name, file.relative, { base64: file.base64 });
+    },
+    createAutomation: (profileId, input) => automations.create(profileId, input),
+    createAgent: async (profileId, { supervised, ...input }) => (await agentCommunication.create({ ...input, yolo: supervised === false ? true : null, profileId, description: input.prompt ? `Imported: ${input.prompt.slice(0, 200)}` : "Imported agent" })).agent,
+  },
 }));
 app.use("/api/admin/oidc", noApiToken, (req, res, next) => (isAdminRequest(req) ? next() : res.status(403).json({ error: "Only the administrator can access this." })), oidcAdminRoutes({ service: oidcAuth, audit: adminAudit }));
 app.use("/api/admin", adminRoutes({

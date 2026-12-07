@@ -1,0 +1,15 @@
+{
+  // T3 Code writes only values that differ from the defaults.
+  "defaultModelSelection": { "instanceId": "codex", "model": "gpt-5.5" },
+  "mcpServers": {
+    "context7": { "enabled": true, "transport": { "type": "stdio", "command": "npx", "args": ["-y", "@upstash/context7-mcp"], "env": [] } },
+    "sentry": { "enabled": false, "transport": { "type": "http", "url": "https://mcp.sentry.dev/mcp", "headers": [{ "name": "Authorization", "value": "", "sensitive": true, "valueRedacted": true }] } },
+  },
+  "projectSettingsOverrides": {
+    "p-web": { "mcpServers": { "playwright": { "enabled": true, "transport": { "type": "stdio", "command": "npx", "args": ["@playwright/mcp"], "env": [{ "name": "PW_TOKEN", "value": "", "sensitive": true }] } } } }
+  },
+  "providerInstances": {
+    "claudeAgent": { "driver": "claudeAgent", "environment": [{ "name": "ANTHROPIC_API_KEY", "value": "", "sensitive": true, "valueRedacted": true }] }
+  },
+  "projectSettingsFolded": true,
+}

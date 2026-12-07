@@ -39,6 +39,8 @@ export function setupRoutes({ adminDisabledEngines, agentsStatus, engineProvider
         phoneUrl: phoneUrlFor(remote),
         phoneSeenAt: featureStore.get("phoneSeen")?.at || null,
         noyauHomeUrl: home.phase === "online" ? home.url : null,
+        // Importing reads this machine's home folder: offered to the administrator only.
+        canImportTools: isAdminRequest(request),
       });
     } catch (error) {
       next(error);

@@ -10,6 +10,7 @@ import ExposurePanel from "./exposure-panel.jsx";
 import NoyauHomePanel from "./noyau-home-panel.jsx";
 import { isNativeBillingPlatform } from "./native-billing.js";
 import AccountsStep, { Chip, Code } from "./setup-accounts.jsx";
+import ToolImportPanel from "./tool-import-panel.jsx";
 import { AutoSwitchStep } from "./subscriptions-settings.jsx";
 import "./setup-guide.css";
 
@@ -136,6 +137,15 @@ function ProjectStep({ projects, createdProject, workspaceRoot, onNewProject }) 
   </div>;
 }
 
+// Switching from another tool: a closed card first, the scan only once opened.
+function ImportStep({ api, onOpenView }) {
+  const [open, setOpen] = useState(false);
+  return <details className="setup-card setup-import" data-testid="setup-import" onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <summary><strong>{tr("toolImport.title")}</strong><small>{tr("toolImport.description")}</small></summary>
+    {open && <ToolImportPanel api={api} onOpenView={onOpenView} />}
+  </details>;
+}
+
 function ModulesStep({ modules, onToggle }) {
   return <div className="setup-modules">
     {MODULES.map(([id, label, text]) => (
@@ -167,7 +177,7 @@ const LEADS = {
   modules: "Noyau stays simple by default. Turn on only what you need.",
 };
 
-export default function SetupGuide({ api, onClose, onNewAgent, onNewProject, onOpenAdmin, projects = [], sessions = [], initialStep = null, createdProjectId = null }) {
+export default function SetupGuide({ api, onClose, onNewAgent, onNewProject, onOpenAdmin, onOpenView, projects = [], sessions = [], initialStep = null, createdProjectId = null }) {
   const [step, setStep] = useState(() => stepIndex(initialStep));
   const [status, setStatus] = useState(null);
   const [setup, setSetup] = useState({ completed: false, remote: null, audience: null, skipped: [] });
@@ -302,6 +312,7 @@ export default function SetupGuide({ api, onClose, onNewAgent, onNewProject, onO
           </>}
           {id === "accounts" && <><AccountsStep api={api} status={status} onRefreshStatus={load} /><AutoSwitchStep api={api} /></>}
           {id === "finish" && <>
+            {status.canImportTools && <ImportStep api={api} onOpenView={(view) => finish(() => onOpenView?.(view))} />}
             <ProjectStep projects={projects} createdProject={createdProject} workspaceRoot={workspaceRoot} onNewProject={onNewProject} />
             {setup.audience === "team" && <div className="setup-cta setup-team">
               <strong>{tr("setup.inviteTeamFamily")}</strong>

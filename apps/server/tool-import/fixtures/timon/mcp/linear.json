@@ -1,0 +1,1 @@
+{ "id": "linear", "name": "linear", "transport": { "type": "http", "url": "https://mcp.linear.app/mcp", "oauth": { "client": { "client_id": "abc" } } } }

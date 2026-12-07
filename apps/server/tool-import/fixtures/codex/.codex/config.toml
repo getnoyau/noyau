@@ -1,0 +1,21 @@
+model = "gpt-5.5"
+model_reasoning_effort = "high"
+
+[projects."__HOME__/repos/docs"]
+trust_level = "trusted"
+
+[projects."__HOME__/repos/api"]
+trust_level = "trusted"
+
+[mcp_servers.context7]
+command = "npx"
+args = ["-y", "@upstash/context7-mcp"]
+
+[mcp_servers.figma]
+url = "https://mcp.figma.com/mcp"
+bearer_token_env_var = "FIGMA_TOKEN"
+
+[mcp_servers.memory]
+command = "uvx"
+args = ["mcp-server-memory"]
+env = { MEMORY_DIR = "/srv/memory" }

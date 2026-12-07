@@ -1,0 +1,11 @@
+{
+  "numStartups": 12,
+  "oauthAccount": { "emailAddress": "someone@example.test" },
+  "mcpServers": { "memory": { "type": "stdio", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-memory"], "env": {} } },
+  "projects": {
+    "__HOME__/repos/api": { "mcpServers": { "postgres": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-postgres"], "env": { "DATABASE_URL": "postgres://not-real" } } } },
+    "__HOME__/repos/web": { "mcpServers": {} },
+    "__HOME__": { "mcpServers": {} },
+    "/tmp/scratch-xyz": {}
+  }
+}

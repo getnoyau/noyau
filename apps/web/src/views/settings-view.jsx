@@ -66,6 +66,7 @@ const LinearSettings = React.lazy(() => import("../t3-workspace-settings.jsx").t
 const LinkedEnvironmentsAndSimulatorsSettings = React.lazy(() => import("../t3-workspace-settings.jsx").then((m) => ({ default: m.LinkedEnvironmentsAndSimulatorsSettings })));
 
 const AutomationsSettings = React.lazy(() => import("../automations-settings.jsx"));
+const ToolImportPanel = React.lazy(() => import("../tool-import-panel.jsx"));
 
 // theme: theme chosen by the profile; appearance (apps/web/src/appearance.js) may show light when the device is.
 const THEME_CHOICES = Object.entries(THEMES).map(([id, item]) => ({ id, label: item.label }));
@@ -460,6 +461,7 @@ export function SettingsView({ projects = [], sessions = [], permission, notific
       <SettingsSection id="aide" group={tr("settings.general")} title={tr("common.helpGettingStarted")} description={tr("settings.guidedTourFeatureCardsSetup")}>
         <GuideSettings onView={onView} projects={projects} sessions={sessions} />
       </SettingsSection>
+      {isAdmin && <SettingsSection id="import" group={tr("settings.general")} title={tr("toolImport.title")} description={tr("toolImport.description")} bare><React.Suspense fallback={null}><ToolImportPanel api={api} onOpenView={onView} /></React.Suspense></SettingsSection>}
       <SettingsSection id="accueil" group={tr("settings.general")} title={tr("common.home")} description={tr("settings.widgetsShownHomePageComputer")}>
         <HomeWidgetsSettings profile={activeProfile} isAdmin={isAdmin} onProfilesChanged={onProfilesChanged} onSaved={announceSettingsSaved} />
       </SettingsSection>
