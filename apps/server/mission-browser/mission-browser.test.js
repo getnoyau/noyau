@@ -16,8 +16,12 @@ const PAGE_HTML = `<!doctype html><html><head><title>Shop</title></head><body st
 <input name="q" style="position:absolute;left:20px;top:100px;width:200px;height:30px">
 <p style="position:absolute;top:200px">Plain words</p></body></html>`;
 
+// The playwright package can be present without its browser download (CI unit jobs): probe a real launch.
 let chromiumAvailable = true;
-try { await import("playwright"); } catch { chromiumAvailable = false; }
+try {
+  const { chromium } = await import("playwright");
+  await (await chromium.launch({ headless: true })).close();
+} catch { chromiumAvailable = false; }
 
 async function tmpDir(t) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mission-browser-"));
@@ -88,7 +92,7 @@ test("routes: only the owner and the agent itself reach the mission browser", as
   assert.equal((await get("/api/sessions/own-agent/browser/recordings/..%2Fx")).status, 404);
 });
 
-test("a mission browser is driven by the agent, taken over, annotated and recorded", { skip: !chromiumAvailable && "playwright is not installed", timeout: 90_000 }, async (t) => {
+test("a mission browser is driven by the agent, taken over, annotated and recorded", { skip: !chromiumAvailable && "Chromium for playwright is not installed", timeout: 90_000 }, async (t) => {
   const dir = await tmpDir(t);
   const pagePort = await listen(t, (request, response) => {
     response.setHeader("content-type", "text/html");

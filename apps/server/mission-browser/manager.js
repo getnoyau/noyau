@@ -16,7 +16,12 @@ async function defaultLaunch() {
   } catch {
     throw Object.assign(new Error("The mission browser needs Chromium (playwright), which is not installed on this server."), { statusCode: 503 });
   }
-  return chromium.launch({ headless: true, args: ["--disable-background-networking", "--disable-sync", "--no-first-run", "--disable-features=DnsOverHttps"] });
+  try {
+    return await chromium.launch({ headless: true, args: ["--disable-background-networking", "--disable-sync", "--no-first-run", "--disable-features=DnsOverHttps"] });
+  } catch (error) {
+    if (!/Executable doesn't exist/.test(error?.message || "")) throw error;
+    throw Object.assign(new Error("The mission browser needs Chromium: run `npx playwright install chromium` on this server."), { statusCode: 503 });
+  }
 }
 
 export class MissionBrowsers {
