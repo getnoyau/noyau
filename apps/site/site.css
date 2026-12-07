@@ -3,7 +3,6 @@
 @font-face{font-family:"JetBrains Mono";src:url(/assets/mono.woff2) format("woff2");font-weight:100 900;font-display:swap}
 :root{--bg:#0a0d0c;--bg2:#0e1311;--panel:#121816;--line:rgba(232,237,233,.12);--line2:rgba(232,237,233,.2);--text:#e8ede9;--muted:#a3ada6;--accent:#b8ff5e;--accent-ink:#0a0d0c;--accent-soft:rgba(184,255,94,.1);--shadow:0 30px 80px rgba(0,0,0,.45);color-scheme:dark}
 :root[data-theme=light]{--bg:#f6f7f4;--bg2:#eef0ec;--panel:#fff;--line:rgba(10,13,12,.12);--line2:rgba(10,13,12,.22);--text:#0f1412;--muted:#535d57;--accent:#3a7509;--accent-ink:#fff;--accent-soft:rgba(58,117,9,.08);--shadow:0 24px 60px rgba(10,13,12,.14);color-scheme:light}
-@media (prefers-color-scheme:light){:root:not([data-theme=dark]){--bg:#f6f7f4;--bg2:#eef0ec;--panel:#fff;--line:rgba(10,13,12,.12);--line2:rgba(10,13,12,.22);--text:#0f1412;--muted:#535d57;--accent:#3a7509;--accent-ink:#fff;--accent-soft:rgba(58,117,9,.08);--shadow:0 24px 60px rgba(10,13,12,.14);color-scheme:light}}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth;scroll-padding-top:80px;-webkit-text-size-adjust:100%;overflow-x:clip}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
@@ -36,7 +35,6 @@ header.top .wrap{display:flex;align-items:center;gap:20px;height:60px}
 @media (max-width:960px){.nav-demo{display:none}}
 .theme .sun{display:none}
 :root[data-theme=light] .theme .sun{display:inline}:root[data-theme=light] .theme .moon{display:none}
-@media (prefers-color-scheme:light){:root:not([data-theme=dark]) .theme .sun{display:inline}:root:not([data-theme=dark]) .theme .moon{display:none}}
 .menu{display:none;position:relative}
 .menu summary{list-style:none;display:inline-flex;align-items:center;height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--line2);font-weight:600;font-size:14px;cursor:pointer}
 .menu summary::-webkit-details-marker{display:none}
@@ -467,13 +465,6 @@ table code,.doc-body code{font:13px/1.5 "JetBrains Mono",ui-monospace,monospace}
 :root[data-theme=light] .hljs-attr,:root[data-theme=light] .hljs-attribute,:root[data-theme=light] .hljs-name,:root[data-theme=light] .hljs-property{color:#1e40af}
 :root[data-theme=light] .hljs-title,:root[data-theme=light] .hljs-section,:root[data-theme=light] .hljs-function{color:#0f766e}
 :root[data-theme=light] .hljs-deletion{color:#b91c1c}
-@media (prefers-color-scheme:light){
-:root:not([data-theme=dark]) .hljs-keyword,:root:not([data-theme=dark]) .hljs-built_in,:root:not([data-theme=dark]) .hljs-meta{color:#7c3aed}
-:root:not([data-theme=dark]) .hljs-string,:root:not([data-theme=dark]) .hljs-addition{color:#256428}
-:root:not([data-theme=dark]) .hljs-number,:root:not([data-theme=dark]) .hljs-literal,:root:not([data-theme=dark]) .hljs-variable{color:#9a3412}
-:root:not([data-theme=dark]) .hljs-attr,:root:not([data-theme=dark]) .hljs-attribute,:root:not([data-theme=dark]) .hljs-name,:root:not([data-theme=dark]) .hljs-property{color:#1e40af}
-:root:not([data-theme=dark]) .hljs-title,:root:not([data-theme=dark]) .hljs-section,:root:not([data-theme=dark]) .hljs-function{color:#0f766e}
-}
 
 @media (max-width:1180px){.docs{grid-template-columns:220px minmax(0,1fr);gap:40px}.doc-toc{display:none}.links a{padding:0 9px}}
 @media (max-width:960px){.links{display:none}.menu{display:block}.grid.four{grid-template-columns:repeat(2,1fr)}.feature-grid,.doc-cards{grid-template-columns:repeat(2,1fr)}
@@ -494,7 +485,6 @@ footer .wrap{grid-template-columns:1fr 1fr}.foot-brand{grid-column:1/-1}
 .hero-grid{position:absolute;inset:0;z-index:-1;pointer-events:none;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:56px 56px;opacity:.45;-webkit-mask-image:radial-gradient(ellipse 70% 60% at 50% 30%,#000 20%,transparent 75%);mask-image:radial-gradient(ellipse 70% 60% at 50% 30%,#000 20%,transparent 75%)}
 .home-hero h1 .grad{background:linear-gradient(100deg,var(--accent) 10%,#5eead4 55%,#60a5fa 95%);-webkit-background-clip:text;background-clip:text;color:transparent;background-size:200% 100%;animation:grad-pan 8s ease-in-out infinite alternate}
 :root[data-theme=light] .home-hero h1 .grad{background-image:linear-gradient(100deg,#3a7509 10%,#0f766e 55%,#1d4ed8 95%)}
-@media (prefers-color-scheme:light){:root:not([data-theme=dark]) .home-hero h1 .grad{background-image:linear-gradient(100deg,#3a7509 10%,#0f766e 55%,#1d4ed8 95%)}}
 @keyframes grad-pan{to{background-position:100% 0}}
 .tiles{position:absolute;inset:0;pointer-events:none;z-index:-1}
 .tile{position:absolute;display:grid;place-items:center;width:78px;height:78px;border-radius:22px;background:linear-gradient(160deg,color-mix(in srgb,var(--panel) 92%,#fff 8%),var(--panel));border:1px solid var(--line2);box-shadow:0 18px 40px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.06);animation:tile-float 7s ease-in-out infinite;color:var(--text)}
@@ -715,7 +705,6 @@ footer .wrap{grid-template-columns:1fr 1fr}.foot-brand{grid-column:1/-1}
 @media (prefers-reduced-motion:reduce){.tile,.home-hero h1 .grad,.art *,.art{animation:none!important}.rv{opacity:1;transform:none;transition:none}.ap-notif,.aw-msg,.aq-note,.aq-arrow{opacity:1}.aq-acc.a .aq-gauge i{width:2%}}
 @media (min-width:1001px){#features~section .grid>:last-child:nth-child(3n+1){grid-column:2}}
 :root[data-theme=light] .an-tags span{color:#6d28d9;background:rgba(109,40,217,.1)}
-@media (prefers-color-scheme:light){:root:not([data-theme=dark]) .an-tags span{color:#6d28d9;background:rgba(109,40,217,.1)}}
 
 /* Toutes les pages : grille lumineuse et halo qui dérive derrière le titre, entrée en cascade du haut de page. */
 .hero{position:relative;isolation:isolate}
@@ -813,7 +802,6 @@ main:has(>.home-hero.sig) .btn{border-radius:10px}
 .sig .eyebrow::before{content:"~/noyau · " / ""}
 .sig h1{font-size:clamp(38px,4.3vw,58px);font-weight:650;line-height:1.03;letter-spacing:-.045em;max-width:none;margin:0 0 20px}
 .home-hero.sig h1 .grad,:root[data-theme=light] .home-hero.sig h1 .grad{background:none;-webkit-background-clip:border-box;background-clip:border-box;-webkit-text-fill-color:currentColor;color:var(--accent);animation:none}
-@media (prefers-color-scheme:light){:root:not([data-theme=dark]) .home-hero.sig h1 .grad{background:none}}
 .sig .lead{margin:0 0 28px;max-width:520px;font-size:clamp(16px,1.4vw,18.5px)}
 .sig .actions{justify-content:flex-start}
 .sig .actions .btn{gap:8px}

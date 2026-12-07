@@ -10,10 +10,10 @@
     navigator.clipboard.writeText(text).then(function () { button.textContent = button.dataset.copied; setTimeout(function () { button.textContent = label; }, 2000); });
   }
 
-  // Thème : bouton de l'en-tête et du pied de page, mémorisé d'une page à l'autre.
+  // Thème : sombre par défaut ; bouton de l'en-tête et du pied de page, mémorisé d'une page à l'autre.
   $$(".theme").forEach(function (toggle) {
     toggle.addEventListener("click", function () {
-      var now = html.dataset.theme || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+      var now = html.dataset.theme || "dark";
       var next = now === "light" ? "dark" : "light";
       html.dataset.theme = next;
       try { localStorage.setItem("noyau-site-theme", next); } catch (e) {}

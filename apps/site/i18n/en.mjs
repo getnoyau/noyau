@@ -19,7 +19,7 @@ export default {
     title: "Noyau — Open-Source AI Coding Agent Orchestration",
     description: "Run Claude Code, Codex, Gemini and more in one self-hosted workspace. Persistent memory, agent teams, automations and remote access. Free and open source.",
     hero: {
-      source: "Open source · Steal our code, legally",
+      source: "Open source · Read it, fork it, host it yourself",
       dl: {"macos":"Download for macOS","windows":"Download for Windows","linux":"Download for Linux"},
       eyebrow: "Open source · Self-hosted · Multi-user",
       title: "The self-hosted workspace for your AI agents.",

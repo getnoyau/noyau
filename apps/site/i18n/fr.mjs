@@ -19,7 +19,7 @@ export default {
     title: "Noyau — Orchestration open source des agents IA de code",
     description: "Pilotez Claude Code, Codex et Gemini depuis un espace auto-hébergé. Mémoire persistante, collaboration entre agents, automatisations et accès à distance.",
     hero: {
-      source: "Open source · Volez notre code, légalement",
+      source: "Open source · Lisez-le, forkez-le, hébergez-le chez vous",
       dl: {"macos":"Télécharger pour macOS","windows":"Télécharger pour Windows","linux":"Télécharger pour Linux"},
       eyebrow: "Open source · Auto-hébergé · Multi-utilisateur",
       title: "L'espace de travail auto-hébergé de vos agents IA.",

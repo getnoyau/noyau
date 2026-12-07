@@ -178,8 +178,7 @@ ${canonical ? `<meta property="og:url" content="${canonical}">\n` : ""}<meta pro
 <meta name="twitter:description" content="${esc(description)}">
 <meta name="twitter:image" content="${SITE}${ogImage}">
 <meta name="twitter:image:alt" content="${esc(ogAlt)}">
-<meta name="theme-color" content="#0a0d0c" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#f6f7f4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0d0c">
 <link rel="icon" href="${icon}" type="image/svg+xml">
 <link rel="preload" href="${fonts.inter}" as="font" type="font/woff2" crossorigin>${preload}
 <link rel="stylesheet" href="${css}">

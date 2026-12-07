@@ -19,7 +19,7 @@ export default {
     title: "Noyau — Orquestación de código abierto para agentes de IA de programación",
     description: "Ejecuta Claude Code, Codex, Gemini y más en un espacio de trabajo autoalojado. Memoria persistente, equipos de agentes, automatizaciones y acceso remoto. Gratis y de código abierto.",
     hero: {
-      source: "Código abierto · Roba nuestro código, legalmente",
+      source: "Código abierto · Léelo, haz un fork, alójalo tú mismo",
       dl: {"macos":"Descargar para macOS","windows":"Descargar para Windows","linux":"Descargar para Linux"},
       eyebrow: "Open source · Autoalojado · Multiusuario",
       title: "El espacio autoalojado para tus agentes de IA.",

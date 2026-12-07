@@ -4,8 +4,9 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { engineBrandSvg } from "../packages/shared/engine-brands.js";
 
-const VERSION = "og-8";
+const VERSION = "og-9";
 const W = 1200, H = 630;
 
 const BADGES = {
@@ -15,7 +16,8 @@ const BADGES = {
   de: ["Open Source", "Selbst gehostet"],
 };
 
-const ENGINES = [["Claude Code", "#e07a54"], ["Codex", "#f3f6f4"], ["Antigravity", "#7aa2ff"], ["Gemini", "#4f8cff"], ["OpenCode", "#b8ff5e"]];
+// Engine marks shown as logo tiles, like the site hero.
+const ENGINES = ["claude", "codex", "gemini", "antigravity", "cursor", "opencode", "copilot", "pi"];
 
 const FALLBACK = {
   en: "The open-source, self-hosted workspace for your AI coding agents.",
@@ -50,7 +52,7 @@ function template({ lang, eyebrow, title, description, shot, mobile, phone, engi
   const badges = (BADGES[lang] || BADGES.en).map((b) => `<span class="badge">${esc(b)}</span>`).join("");
   const hasHand = Boolean(phone ? shot : mobile);
   const narrow = hasHand;
-  const chips = ENGINES.map(([name, color]) => `<span class="chip"><b style="background:${color}"></b>${name}</span>`).join("");
+  const chips = ENGINES.map((id) => `<span class="chip">${engineBrandSvg(id, { size: 28 })}</span>`).join("");
   const showEngines = engines || !description;
   const kind = !shot ? "none" : hasHand && !phone ? "pair" : phone ? "phone" : "desk";
   return `<!DOCTYPE html><html lang="${esc(lang)}"><head><meta charset="utf-8"><style>
@@ -95,9 +97,8 @@ body{position:relative;background:#070908;color:#f3f6f4;font-family:Inter,sans-s
 h1{margin-top:30px;max-width:${narrow ? 800 : 760}px;font-size:${titleSize(title, narrow)}px;line-height:1.02;font-weight:750;letter-spacing:-.045em;color:#fff;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;text-wrap:balance;text-shadow:0 2px 30px rgba(0,0,0,.6)}
 h1 em{font-style:normal;color:#b8ff5e}
 p.desc{margin-top:18px;max-width:${narrow ? 520 : 560}px;font-size:21px;line-height:1.4;font-weight:450;color:#a9b4ad;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;text-wrap:pretty}
-.engines{margin-top:24px;display:flex;flex-wrap:wrap;gap:7px;max-width:${narrow ? 800 : 700}px}
-.chip{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 11px;border-radius:9px;font:600 15px/1 Inter,sans-serif;letter-spacing:-.01em;color:#e6ece8;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)}
-.chip b{width:8px;height:8px;border-radius:50%}
+.engines{margin-top:28px;display:flex;flex-wrap:wrap;gap:10px;max-width:${narrow ? 800 : 700}px}
+.chip{display:inline-flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:15px;color:#eef2ef;background:linear-gradient(180deg,rgba(255,255,255,.09),rgba(255,255,255,.035));border:1px solid rgba(255,255,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 10px 24px rgba(0,0,0,.35)}
 .url{position:absolute;left:64px;bottom:40px;display:inline-flex;align-items:center;gap:9px;font:600 16px/1 Mono,monospace;color:#f3f6f4;padding:10px 14px;border-radius:10px;background:rgba(7,9,8,.75);border:1px solid rgba(255,255,255,.12)}
 .url i{width:8px;height:8px;border-radius:50%;background:#b8ff5e;box-shadow:0 0 12px #b8ff5e}
 </style></head><body class="k-${kind}"><div class="bg"></div><div class="grid"></div>${stage({ shot, mobile, phone }, assets)}<div class="noise"></div>
