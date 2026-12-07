@@ -257,6 +257,7 @@ import { agentToken } from "./agent-tokens.js";
 import { agentRouteAllowed } from "./agent-route-policy.js";
 import { assertEngineAllowed, engineOf } from "./agent-restrictions.js";
 import { SubagentReader } from "./subagents.js";
+import { readPendingBackgroundTasks } from "./background-tasks.js";
 import { AiJobs } from "./ai-jobs.js";
 import { replaceContext } from "./fresh-start.js";
 import { boundSource, ContextAutoFresh } from "./context-autofresh.js";
@@ -2326,12 +2327,19 @@ app.use(uploadRoutes({ fileUpload, store, tmux, primaryProfileId, profileUploadD
 
 app.use(notificationRoutes({ push, tmux, projects, sessionVisible, notificationIcon, recordNotification: (profileId, entry) => reminders.notify(profileId, entry, { push: false }) }));
 
-// The "done" alert rings only if the agent did not start again meanwhile (Stop hook, background task, queued message).
+// The "done" alert rings only if the agent did not start again meanwhile (Stop hook, queued message)
+// and is not just waiting for a background command or subagent that will wake it up.
 const agentWorking = async (id) => {
   const metadata = store.get(id);
   if (!metadata) return false;
   const pane = await tmux.capture(id).catch(() => "");
-  return agentStatus(metadata, metadata, promptWatcher.isWaiting(id), Date.now(), pane).state === "working";
+  if (agentStatus(metadata, metadata, promptWatcher.isWaiting(id), Date.now(), pane).state === "working") return true;
+  if (!metadata.transcriptPath) return false;
+  const [subagents, pending] = await Promise.all([
+    subagentReader.list(metadata.transcriptPath).catch(() => []),
+    readPendingBackgroundTasks(metadata.transcriptPath).catch(() => []),
+  ]);
+  return subagents.some((item) => item.running) || pending.length > 0;
 };
 const turnHooks = new TurnHooks({ activeDevice, agentMemory, agentWorking, claudeAccounts, migrations, notificationIcon, primaryProfileId, projectSetup, projects, promptTriage, push, recordNotification: (profileId, entry) => reminders.notify(profileId, entry, { push: false }), sandboxAccounts, schedulePermissionRestart, sessionHandover, store, tmux, watchingSession });
 app.use(hookRoutes({ turnHooks }));
