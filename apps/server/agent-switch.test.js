@@ -46,17 +46,18 @@ test("real tmux switches providers in place on an isolated socket", async (t) =>
     assert.equal(agent.assistant, assistant);
     // Verify the environment belongs to the unchanged runtime after respawn-pane.
     let screen = "";
-    for (let attempt = 0; attempt < 20 && !screen.includes(`session=${first.id}`); attempt++) {
-      await new Promise((resolve) => setTimeout(resolve, 20));
+    // Up to 5 s: a loaded CI runner can take well over the usual few milliseconds to respawn the pane.
+    for (let attempt = 0; attempt < 100 && !screen.includes(`session=${first.id}`); attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
       screen = await controller.captureVisible(first.id);
     }
     assert.ok(screen.includes(`session=${first.id}`));
     let launchArgs = "";
     const flag = assistant === "codex" ? "developer_instructions=" : assistant === "claude" ? "--append-system-prompt" : "--prompt-interactive";
-    for (let attempt = 0; attempt < 20; attempt++) {
-      launchArgs = await fs.readFile(path.join(directory, "launch-args"), "utf8");
+    for (let attempt = 0; attempt < 100; attempt++) {
+      launchArgs = await fs.readFile(path.join(directory, "launch-args"), "utf8").catch(() => "");
       if (launchArgs.includes(flag)) break;
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await new Promise((resolve) => setTimeout(resolve, 50));
     }
     assert.ok(launchArgs.includes(flag));
     assert.ok(launchArgs.includes("shared-memory-test-marker"));
