@@ -70,7 +70,9 @@ trap cleanup EXIT
 
 echo "=== Public export of HEAD, two versions (installed, then update) ==="
 [ -z "$(git -C "$ROOT" status --porcelain -- scripts apps/server apps/runner apps/web packages package.json Dockerfile docker-compose.yml)" ] || echo "Warning: uncommitted changes ignored (the bench installs HEAD)." >&2
-node "$ROOT/scripts/publish-public.mjs" --out "$WORK/export" --fresh | sed '/^Exclus/d'
+# The public repo is already the export: it ships without publish-public.mjs, so a plain archive of HEAD does.
+if [ -f "$ROOT/scripts/publish-public.mjs" ]; then node "$ROOT/scripts/publish-public.mjs" --out "$WORK/export" --fresh | sed '/^Excluded/d'
+else mkdir -p "$WORK/export" && git -C "$ROOT" archive HEAD | tar -x -C "$WORK/export" && git -C "$WORK/export" init -q; fi
 export GIT_AUTHOR_NAME=noyau GIT_AUTHOR_EMAIL=noyau@example.invalid GIT_COMMITTER_NAME=noyau GIT_COMMITTER_EMAIL=noyau@example.invalid
 # Throwaway release key: install.sh and the in-app update only accept signed tags, and the real key never leaves the founder's machine.
 ssh-keygen -q -t ed25519 -N "" -C noyau-banc -f "$WORK/release-key"
@@ -79,7 +81,7 @@ printf '%s\n' "$SIGNER" > "$WORK/export/release-keys/allowed_signers"
 node -e "
   const fs = require('fs'), file = process.argv[1], text = fs.readFileSync(file, 'utf8');
   const next = text.replace(/^RELEASE_SIGNER=.*\$/m, () => 'RELEASE_SIGNER=\'' + process.argv[2] + '\'');
-  if (next === text) { console.error('RELEASE_SIGNER introuvable dans install.sh'); process.exit(1); }
+  if (next === text) { console.error('RELEASE_SIGNER not found in install.sh'); process.exit(1); }
   fs.writeFileSync(file, next);" "$WORK/export/scripts/install.sh" "$SIGNER"
 sign_tag() { git -C "$WORK/export" -c gpg.format=ssh -c user.signingkey="$WORK/release-key" tag -s -m "$1" "$1"; }
 git -C "$WORK/export" add -A
