@@ -145,7 +145,8 @@ test.describe("Project files on a real server", () => {
       await expect(page.locator(".pf-list").getByText("brief.md")).toBeVisible({ timeout: 15_000 });
       await page.waitForTimeout(FIRST_LOAD_OBSERVATION_MS);
       // First start on this device only: Espace cannot know the admin and plugin tiles before the profile answers; later starts draw them from memory.
-      expect((await readShiftLog(page, { ignore: ["ny-space-tile"] })).shifts).toEqual([]);
+      // A late tile can open a new grid row and push the hint below it (no Shares tile on one profile since ead0416b).
+      expect((await readShiftLog(page, { ignore: ["ny-space-tile", "ny-space-hint"] })).shifts).toEqual([]);
 
       // Revisit after a reload, with the file list held back 6 s: the cached list shows first.
       await page.unrouteAll({ behavior: "ignoreErrors" });
