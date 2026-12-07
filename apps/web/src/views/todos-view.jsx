@@ -52,10 +52,12 @@ function readInitialSubFolderFilter() {
   }
 }
 
-export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, onProjectsChanged }) {
+// embedded: inside a Multichat slot, which scrolls on its own: no sticky offset under the page header.
+export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, onProjectsChanged, embedded = false }) {
   const { technical } = usePersona();
   const sessionById = useMemo(() => new Map(sessions.map((session) => [session.id, session])), [sessions]);
   useLayoutEffect(() => {
+    if (embedded) return undefined;
     const root = document.documentElement;
     const header = document.querySelector(".content > .topbar");
     const touchBar = document.querySelector(".touch-system-bar");
@@ -70,7 +72,7 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
     if (touchBar) observer?.observe(touchBar);
     window.addEventListener("resize", updateOffset);
     return () => { observer?.disconnect(); window.removeEventListener("resize", updateOffset); root.style.removeProperty("--todo-sticky-offset"); };
-  }, []);
+  }, [embedded]);
 
   const [text, setText] = useState("");
   const [assignee, setAssignee] = useState(readInitialAssignee);

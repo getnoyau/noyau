@@ -4,14 +4,19 @@ import { AgentConversation } from "../agent-conversation.jsx";
 import { AppIcon } from "../app-icon.jsx";
 import { tr } from "../i18n.js";
 import { profileCacheKey } from "../app/profile.js";
+import { useModules } from "../app-modules.js";
+import { usePersona } from "../use-persona.js";
+import { usePluginContributions } from "../plugins/views.jsx";
 import { getCalendarProjectColor } from "./todos/todo-helpers.js";
 import { agentChipStatus } from "../terminal-agent-switcher.jsx";
 import { usePhone } from "../use-phone.js";
-import { MULTICHAT_LAYOUTS, DEFAULT_LAYOUT, fitSlots, placeAgent } from "./multichat-layout.js";
+import { MULTICHAT_LAYOUTS, DEFAULT_LAYOUT, fitSlots, itemKey, placeItem, updateSlot } from "./multichat-layout.js";
+import { availableModules, moduleItem } from "./multichat-modules.js";
+import { AGENT_DRAG, AgentAvatar, ModuleSlot, SlotFrame, SlotPicker, acceptsDrop, droppedItem, moduleLabel, startModuleDrag } from "./multichat-slots.jsx";
 import "./multichat-view.css";
 
-// Shared with the sidebar: its agents drop into a slot too.
-const DRAG_TYPE = "application/x-noyau-agent";
+// What a list entry stands for: one agent, one plugin page, or every slot of a module kind.
+const sourceKey = (item) => (item.kind === "agent" ? `agent:${item.id}` : item.kind === "plugin" ? `plugin:${item.view}` : item.kind);
 
 function readLayout() {
   try {
@@ -36,26 +41,38 @@ function useMultichatLayout(knownIds) {
   };
 }
 
-function AgentAvatar({ session, color }) {
-  return <span className="multichat-avatar" style={{ "--project": color }}>{session.logoUrl ? <img src={session.logoUrl} alt="" /> : String(session.name || "A").trim().slice(0, 1).toUpperCase()}</span>;
-}
-
-function AgentList({ groups, placed, onPick }) {
+function SourceList({ groups, modules, placedKeys, onPick }) {
   return (
-    <aside className="multichat-agents" aria-label={tr("common.agents")}>
-      <header><strong>{tr("common.agents")}</strong><small>{tr("multichat.dragHint")}</small></header>
+    <aside className="multichat-agents" aria-label={tr("multichat.sources")}>
+      <header><strong>{tr("multichat.modules")}</strong><small>{tr("multichat.dragHint")}</small></header>
+      <ul className="multichat-modules">
+        {modules.map((entry) => {
+          const item = moduleItem(entry);
+          const placed = placedKeys.has(sourceKey(item));
+          return (
+            // Browsers do not start a drag from a <button>: the list item carries it.
+            <li key={entry.view || entry.kind} draggable onDragStart={(event) => startModuleDrag(event, item)}>
+              <button type="button" className={placed ? "is-placed" : ""} aria-pressed={placed} title={tr("multichat.addAgent", moduleLabel(entry))} onClick={() => onPick(item)}>
+                <span className="multichat-avatar is-module" aria-hidden="true"><AppIcon name={entry.icon} size={13} /></span>
+                <span className="multichat-agent-name"><span>{moduleLabel(entry)}</span></span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <header className="multichat-agents-head"><strong>{tr("common.agents")}</strong></header>
       {groups.map((group) => (
         <section key={group.id} className="multichat-group" style={{ "--project": group.color }}>
           <h3><i aria-hidden="true" />{group.name}</h3>
           <ul>
             {group.agents.map((agent) => {
               const status = agentChipStatus(agent);
+              const placed = placedKeys.has(`agent:${agent.id}`);
               return (
-                // Browsers do not start a drag from a <button>: the list item carries it.
-                <li key={agent.id} draggable onDragStart={(event) => { event.dataTransfer.setData(DRAG_TYPE, agent.id); event.dataTransfer.effectAllowed = "move"; }}>
-                  <button type="button" className={placed.has(agent.id) ? "is-placed" : ""} aria-pressed={placed.has(agent.id)} title={tr("multichat.addAgent", agent.name)} onClick={() => onPick(agent.id)}>
+                <li key={agent.id} draggable onDragStart={(event) => { event.dataTransfer.setData(AGENT_DRAG, agent.id); event.dataTransfer.effectAllowed = "move"; }}>
+                  <button type="button" className={placed ? "is-placed" : ""} aria-pressed={placed} title={tr("multichat.addAgent", agent.name)} onClick={() => onPick({ kind: "agent", id: agent.id })}>
                     <AgentAvatar session={agent} color={group.color} />
-                    <span className="multichat-agent-name">{agent.name}<small><i className={`agent-state-dot ${status.state}`} aria-hidden="true" />{status.label}</small></span>
+                    <span className="multichat-agent-name"><span>{agent.name}</span><small><i className={`agent-state-dot ${status.state}`} aria-hidden="true" />{status.label}</small></span>
                   </button>
                 </li>
               );
@@ -67,23 +84,13 @@ function AgentList({ groups, placed, onPick }) {
   );
 }
 
-function Cell({ session, project, color, api, agents, expanded, onExpand, onClose, onOpen }) {
+function AgentCell({ session, project, color, api, agents, expanded, onExpand, onClose, onOpen }) {
   const post = (path, body) => api(`/api/sessions/${encodeURIComponent(session.id)}/${path}`, { method: "POST", body: JSON.stringify(body || {}) });
   const submit = (text) => {
     void post("message", { text }).catch((error) => window.dispatchEvent(new CustomEvent("noyau:submit-failed", { detail: { sessionId: session.id, text, error: error.message } })));
   };
   return (
-    <article className={`multichat-cell${expanded ? " is-expanded" : ""}`} style={{ "--project": color }} aria-label={session.name}>
-      <header className="multichat-cell-head">
-        <AgentAvatar session={session} color={color} />
-        <strong>{session.name}</strong>
-        {project && <small className="multichat-project-tag">{project.name}</small>}
-        <span className="multichat-cell-actions">
-          <button type="button" onClick={onOpen} title={tr("multichat.openFull")} aria-label={tr("multichat.openFull")}><AppIcon name="external" size={13} /></button>
-          <button type="button" onClick={onExpand} title={expanded ? tr("multichat.restore") : tr("multichat.expand")} aria-label={expanded ? tr("multichat.restore") : tr("multichat.expand")} aria-pressed={expanded}><AppIcon name="expand" size={13} /></button>
-          <button type="button" onClick={onClose} title={tr("multichat.removeFromGrid")} aria-label={tr("multichat.removeFromGrid")}><AppIcon name="close" size={13} /></button>
-        </span>
-      </header>
+    <SlotFrame label={session.name} avatar={<AgentAvatar session={session} color={color} />} tag={project?.name} color={color} expanded={expanded} onExpand={onExpand} onClose={onClose} onOpen={onOpen} openLabel={tr("multichat.openFull")}>
       <AgentConversation
         variant="cell"
         session={session}
@@ -94,27 +101,56 @@ function Cell({ session, project, color, api, agents, expanded, onExpand, onClos
         onForceSubmit={submit}
         onStop={() => { void post("interrupt").catch(() => {}); }}
       />
-    </article>
+    </SlotFrame>
   );
 }
 
-function EmptySlot({ index, onDropAgent }) {
+// Accepts an agent or a module dropped from the lists (or an agent from the sidebar).
+function useDropTarget(onDrop) {
   const [over, setOver] = useState(false);
+  return {
+    over,
+    handlers: {
+      onDragOver: (event) => { if (acceptsDrop(event)) { event.preventDefault(); setOver(true); } },
+      onDragLeave: () => setOver(false),
+      onDrop: (event) => { const item = droppedItem(event); setOver(false); if (item) { event.preventDefault(); onDrop(item); } },
+    },
+  };
+}
+
+function EmptySlot({ onDrop, picker }) {
+  const [picking, setPicking] = useState(false);
+  const { over, handlers } = useDropTarget(onDrop);
   return (
-    <div className={`multichat-slot${over ? " is-over" : ""}`} onDragOver={(event) => { if ([...event.dataTransfer.types].includes(DRAG_TYPE)) { event.preventDefault(); setOver(true); } }} onDragLeave={() => setOver(false)} onDrop={(event) => { event.preventDefault(); setOver(false); const id = event.dataTransfer.getData(DRAG_TYPE); if (id) onDropAgent(id, index); }}>
-      <AppIcon name="plus" size={18} />
-      <span>{tr("multichat.dropHere")}</span>
+    <div className={`multichat-slot${over ? " is-over" : ""}${picking ? " is-picking" : ""}`} {...handlers}>
+      {picking ? picker(() => setPicking(false)) : (
+        <button type="button" className="multichat-slot-add" onClick={() => setPicking(true)}>
+          <AppIcon name="plus" size={18} />
+          <span>{tr("multichat.dropHere")}</span>
+        </button>
+      )}
     </div>
   );
 }
 
-// Several live conversations side by side: pick a grid, drag agents into it.
-export default function MultichatView({ api, sessions, projects, onOpenSession }) {
+function FilledSlot({ onDrop, children }) {
+  const { over, handlers } = useDropTarget(onDrop);
+  return <div className={`multichat-slot-wrap${over ? " is-over" : ""}`} {...handlers}>{children}</div>;
+}
+
+// Several live conversations and workspace modules side by side: pick a grid, drop agents or modules into it.
+export default function MultichatView({ api, sessions, projects, onOpenSession, onView = () => {}, quotas = {}, assistants = [] }) {
   const phone = usePhone();
+  const workspaceModules = useModules();
+  const { technical } = usePersona();
+  const { plugins = [] } = usePluginContributions();
+  const modules = useMemo(() => availableModules({ modules: workspaceModules, technical, plugins }), [workspaceModules, technical, plugins]);
+  const allowedKinds = useMemo(() => new Set(modules.map((entry) => entry.view || entry.kind)), [modules]);
   const agents = useMemo(() => sessions.filter((item) => item.id && item.assistant !== "shell"), [sessions]);
   const knownIds = useMemo(() => new Set(agents.map((item) => item.id)), [agents]);
   const { layout, slots, setLayout, setSlots } = useMultichatLayout(knownIds);
   const [expanded, setExpanded] = useState(null);
+  const [current, setCurrent] = useState(0);
   const projectOf = (session) => projects.find((project) => project.id === session.projectId) || null;
   const colorOf = (session) => getCalendarProjectColor(session.projectId || session.id, projects);
   const groups = useMemo(() => {
@@ -129,17 +165,43 @@ export default function MultichatView({ api, sessions, projects, onOpenSession }
       return { id: id || "none", name: project?.name || tr("multichat.noProject"), color: getCalendarProjectColor(id || list[0].id, projects), agents: list };
     });
   }, [agents, projects]);
-  const placed = useMemo(() => new Set(slots.filter(Boolean)), [slots]);
-  const place = (id, index = null) => {
-    const next = placeAgent(slots, id, index);
-    if (next === slots && index === null) setSlots(placeAgent(slots, id, slots.length - 1));
-    else setSlots(next);
+  // A module turned off (or a profile change) hides its slots without forgetting them.
+  const visible = (item) => item && (item.kind === "agent" || allowedKinds.has(item.kind === "plugin" ? item.view : item.kind));
+  const placedKeys = useMemo(() => new Set(slots.filter(visible).map(sourceKey)), [slots, allowedKinds]);
+  const place = (item, index = null) => {
+    const next = placeItem(slots, item, index);
+    // Grid full: the newest pick replaces the last slot.
+    const placed = next === slots && index === null ? placeItem(slots, item, slots.length - 1) : next;
+    setSlots(placed);
+    // Phone: show what was just placed.
+    const changed = placed.findIndex((entry, i) => entry && entry !== slots[i]);
+    if (phone && changed >= 0) setCurrent(changed);
   };
   const remove = (index) => { setSlots(slots.map((item, i) => (i === index ? null : item))); if (expanded === index) setExpanded(null); };
-  useEffect(() => { if (expanded !== null && !slots[expanded]) setExpanded(null); }, [slots, expanded]);
+  const toggle = (item) => {
+    const index = slots.findIndex((entry) => visible(entry) && sourceKey(entry) === sourceKey(item));
+    if (index >= 0 && !phone) remove(index);
+    else if (index >= 0) setCurrent(index);
+    else place(item);
+  };
+  useEffect(() => { if (expanded !== null && !visible(slots[expanded])) setExpanded(null); }, [slots, expanded]);
   const [rows, cols] = MULTICHAT_LAYOUTS[layout];
-  const filled = slots.map((id, index) => ({ id, index })).filter((item) => item.id);
+  const filled = slots.map((item, index) => ({ item, index })).filter(({ item }) => visible(item));
+  const titleOf = (item) => {
+    if (item.kind === "agent") return agents.find((agent) => agent.id === item.id)?.name || "";
+    return moduleLabel(modules.find((entry) => (entry.view || entry.kind) === (item.view || item.kind)) || item);
+  };
+  const picker = (index) => (close) => <SlotPicker modules={modules} groups={groups} onCancel={close} onPick={(item) => { close(); place(item.kind === "agent" ? item : moduleItem(item), index); }} />;
 
+  const renderSlot = (item, index, { isExpanded, onExpand }) => {
+    if (item.kind === "agent") {
+      const session = agents.find((agent) => agent.id === item.id);
+      return <AgentCell session={session} project={projectOf(session)} color={colorOf(session)} api={api} agents={agents} expanded={isExpanded} onExpand={onExpand} onClose={() => remove(index)} onOpen={() => onOpenSession(item.id)} />;
+    }
+    return <ModuleSlot item={item} title={titleOf(item)} expanded={isExpanded} onExpand={onExpand} onClose={() => remove(index)} onUpdate={(changes) => setSlots(updateSlot(slots, index, changes))} onView={onView} onOpenSession={onOpenSession} api={api} sessions={sessions} agents={agents} projects={projects} colorOf={colorOf} quotas={quotas} assistants={assistants} />;
+  };
+
+  const shown = filled.find((entry) => entry.index === current) || filled[0];
   return (
     <div className={`multichat${phone ? " is-phone" : ""}`}>
       <div className="multichat-toolbar" role="toolbar" aria-label={tr("multichat.layout")}>
@@ -147,28 +209,32 @@ export default function MultichatView({ api, sessions, projects, onOpenSession }
         {!phone && Object.keys(MULTICHAT_LAYOUTS).map((key) => (
           <button type="button" key={key} aria-pressed={layout === key} onClick={() => setLayout(key)}>{key.replace("x", "×")}</button>
         ))}
+        {phone && (
+          <div className="multichat-switcher" role="tablist" aria-label={tr("multichat.switcher")}>
+            {filled.map(({ item, index }) => (
+              <button type="button" role="tab" key={`${index}:${itemKey(item)}`} aria-selected={shown?.index === index} onClick={() => setCurrent(index)}>{titleOf(item)}</button>
+            ))}
+          </div>
+        )}
         <button type="button" className="multichat-clear" onClick={() => setSlots(slots.map(() => null))} disabled={!filled.length} title={tr("multichat.clear")} aria-label={tr("multichat.clear")}><AppIcon name="trash" size={14} /></button>
       </div>
       <div className="multichat-body">
-        <AgentList groups={groups} placed={placed} onPick={(id) => (placed.has(id) ? remove(slots.indexOf(id)) : place(id))} />
+        <SourceList groups={groups} modules={modules} placedKeys={placedKeys} onPick={toggle} />
         {phone ? (
-          <div className="multichat-swipe" aria-label={tr("multichat.title")}>
-            {filled.length === 0 && <p className="multichat-empty">{tr("multichat.phoneEmpty")}</p>}
-            {filled.map(({ id, index }) => {
-              const session = agents.find((item) => item.id === id);
-              return <Cell key={id} session={session} project={projectOf(session)} color={colorOf(session)} api={api} agents={agents} expanded={false} onExpand={() => onOpenSession(id)} onClose={() => remove(index)} onOpen={() => onOpenSession(id)} />;
-            })}
+          <div className="multichat-single">
+            {shown ? <React.Fragment key={shown.index}>{renderSlot(shown.item, shown.index, { isExpanded: false, onExpand: null })}</React.Fragment>
+              : <p className="multichat-empty">{tr("multichat.phoneEmpty")}</p>}
           </div>
         ) : (
           <div className="multichat-grid" style={{ gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`, gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
-            {slots.map((id, index) => {
+            {slots.map((item, index) => {
               if (expanded !== null && expanded !== index) return null;
-              const session = id && agents.find((item) => item.id === id);
-              if (!session) return <EmptySlot key={`slot-${index}`} index={index} onDropAgent={place} />;
+              // Keyed by position: binding a module to a note or a project never remounts it.
+              if (!visible(item)) return <EmptySlot key={`empty-${index}`} onDrop={(dropped) => place(dropped, index)} picker={picker(index)} />;
               return (
-                <div key={id} className="multichat-slot-wrap" onDragOver={(event) => { if ([...event.dataTransfer.types].includes(DRAG_TYPE)) event.preventDefault(); }} onDrop={(event) => { const dropped = event.dataTransfer.getData(DRAG_TYPE); if (dropped) { event.preventDefault(); place(dropped, index); } }}>
-                  <Cell session={session} project={projectOf(session)} color={colorOf(session)} api={api} agents={agents} expanded={expanded === index} onExpand={() => setExpanded(expanded === index ? null : index)} onClose={() => remove(index)} onOpen={() => onOpenSession(id)} />
-                </div>
+                <FilledSlot key={`slot-${index}-${item.kind}-${item.id || item.view || ""}`} onDrop={(dropped) => place(dropped, index)}>
+                  {renderSlot(item, index, { isExpanded: expanded === index, onExpand: () => setExpanded(expanded === index ? null : index) })}
+                </FilledSlot>
               );
             })}
           </div>

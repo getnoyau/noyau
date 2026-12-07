@@ -166,8 +166,10 @@ function Preview({ body, onLink, labels }) {
   return <div className="nyn-markdown" ref={root}><ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml components={components}>{body}</ReactMarkdown></div>;
 }
 
-export function NotesView({ api, cache = null, sessions = [], projects = [], onOpenSession, profileId: activeProfile }) {
+// embedded: inside a Multichat slot, the list then the note (like the phone), sized by the slot; the opened note is reported to onSelectNote.
+export function NotesView({ api, cache = null, sessions = [], projects = [], onOpenSession, profileId: activeProfile, embedded = false, initialNoteId = null, onSelectNote }) {
   const phone = usePhone();
+  const single = phone || embedded;
   const root = useRef(null);
   const search = useRef(null);
   const editor = useRef(null);
@@ -177,9 +179,13 @@ export function NotesView({ api, cache = null, sessions = [], projects = [], onO
   const [error, setError] = useState("");
   const [scope, setScope] = useState({ kind: "all" });
   const [query, setQuery] = useState("");
-  const [selectedId, setSelectedId] = useState(() => new URLSearchParams(location.search).get("note"));
+  const [selectedId, setSelectedId] = useState(() => (embedded ? initialNoteId : new URLSearchParams(location.search).get("note")));
   const [note, setNote] = useState(null);
+  const reportNote = useRef(onSelectNote);
+  reportNote.current = onSelectNote;
+  useEffect(() => { if (embedded) reportNote.current?.(selectedId || null); }, [embedded, selectedId]);
   useEffect(() => {
+    if (embedded) return undefined;
     const open = (event) => { if (event.detail?.id) setSelectedId(event.detail.id); };
     window.addEventListener("noyau:navigate-note", open);
     return () => window.removeEventListener("noyau:navigate-note", open);
@@ -225,12 +231,12 @@ export function NotesView({ api, cache = null, sessions = [], projects = [], onO
 
   // Height: the view fills the screen under the header, each column scrolls on its own.
   useLayoutEffect(() => {
-    if (phone) { setHeight(null); return undefined; }
+    if (single) { setHeight(null); return undefined; }
     const measure = () => { const top = root.current?.getBoundingClientRect().top ?? 0; setHeight(`calc(100dvh / var(--ny-zoom, 1) - ${Math.max(0, Math.round(top + window.scrollY))}px)`); };
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, [phone]);
+  }, [single]);
 
   useEffect(() => { try { localStorage.setItem(MODE_KEY, mode); } catch {} }, [mode]);
   useEffect(() => { try { localStorage.setItem(FORMAT_KEY, format); } catch {} }, [format]);
@@ -566,7 +572,7 @@ export function NotesView({ api, cache = null, sessions = [], projects = [], onO
   const personal = notebooks.filter((notebook) => !notebook.projectId);
   const projectBooks = notebooks.filter((notebook) => notebook.projectId);
   const projectsWithout = projects.filter((project) => !projectBooks.some((notebook) => notebook.projectId === project.id));
-  const pick = (next) => { flush(); setScope(next); if (phone) setSelectedId(null); };
+  const pick = (next) => { flush(); setScope(next); if (single) setSelectedId(null); };
   const isScope = (kind, id) => scope.kind === kind && (id === undefined || scope.id === id);
 
   async function openProjectNotebook(projectId) {
@@ -656,7 +662,7 @@ export function NotesView({ api, cache = null, sessions = [], projects = [], onO
   const linkPicker = note && <LinkPicker loadTodos={loadTodos} sessions={sessions} notes={data.notes.filter((item) => item.id !== note.id)} onPick={insertLink} onClose={() => { setPicker(false); if (format === "rich") rich.current?.focus(); else editor.current?.focus(); }}/>;
   const editorPane = note && draft ? <section className="nyn-editor" aria-label={tr("common.note")}>
     <header className="nyn-editor-bar">
-      {phone && <button type="button" className="nyn-back" onClick={() => { flush(); setSelectedId(null); }} aria-label={tr("notes.backNotes")}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 6-6 6 6 6" /></svg><span>{tr("common.notes")}</span></button>}
+      {single && <button type="button" className="nyn-back" onClick={() => { flush(); setSelectedId(null); }} aria-label={tr("notes.backNotes")}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 6-6 6 6 6" /></svg><span>{tr("common.notes")}</span></button>}
       <span className="nyn-crumb">{notebook && <><i className={`nyn-dot nyn-dot-${notebook.color}`}/>{notebookName(notebook)}</>}{note.folder && <> / {note.folder}</>}</span>
       <span className={`nyn-save nyn-save-${save}${note.trashedAt || readOnly ? " nyn-save-label" : ""}`} role="status" title={note.trashedAt || readOnly ? undefined : saveText}>{note.trashedAt ? tr("notes.trash") : readOnly ? tr("common.readOnly") : saveText}</span>
       {!phone && !readOnly && <div className="nyn-seg" role="tablist" aria-label={tr("common.view")}>
@@ -748,10 +754,10 @@ export function NotesView({ api, cache = null, sessions = [], projects = [], onO
     <div><AppIcon name="note" size={26}/><p>{tr("notes.pickNoteCreateOne")}</p><p className="nyn-keys"><kbd>N</kbd> {tr("notes.newNote2")} <kbd>/</kbd> {tr("notes.search2")} <kbd>J</kbd><kbd>K</kbd> {tr("notes.browse")} <kbd>Ctrl E</kbd> {tr("common.markdown")}</p></div>
   </section>;
 
-  return <div ref={root} className={`nyn ${phone ? "nyn-phone" : ""}`} style={height ? { height } : undefined}>
-    {!phone && rail}
-    {(!phone || !selectedId) && list}
-    {(!phone || selectedId) && editorPane}
+  return <div ref={root} className={`nyn ${phone ? "nyn-phone" : ""}${embedded ? " nyn-embedded" : ""}`} style={height ? { height } : undefined}>
+    {!single && rail}
+    {(!single || !selectedId) && list}
+    {(!single || selectedId) && editorPane}
     {sharing && <ShareDialog api={api} kindLabel={sharing.type === "note" ? tr("common.note") : tr("common.notebook")} privateHint={tr("notes.onlyPeopleWhoCanOpen")} defaultAccess="write" title={sharing.type === "note" ? (sharing.target.title || tr("common.untitled")) : sharing.target.name} sharing={sharing.target.sharing} ownerId={profileId}
       onSave={async (value) => { if (sharing.type === "note") await patch({ sharing: value }); else await shareNotebook(sharing.target, value); }} onClose={() => setSharing(null)}/>}
     {toast && <div className="nyn-toast" role="status">

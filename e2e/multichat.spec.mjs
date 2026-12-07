@@ -4,14 +4,34 @@ import { auditUi } from "./ui-audit.mjs";
 import { seedDemo } from "./helpers/storage.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 
-async function open(page, { width, theme }) {
-  await page.setViewportSize({ width, height: width < 760 ? 844 : 860 });
+async function open(page, { width, theme = "noyau", query = "", height }) {
+  await page.setViewportSize({ width, height: height || (width < 760 ? 844 : 860) });
   await seedDemo(page, { theme });
-  await page.goto("/?demo=1&view=multichat");
+  await page.goto(`/?demo=1&view=multichat${query}`);
   await page.locator(".multichat-agents").waitFor();
 }
 
-const agentButton = (page, index) => page.locator(".multichat-agents button").nth(index);
+const agentButton = (page, index) => page.locator(".multichat-group button").nth(index);
+const moduleButton = (page, name) => page.locator(".multichat-modules").getByRole("button", { name, exact: true });
+
+// Synthetic HTML5 drag: Playwright's mouse drag does not carry custom dataTransfer types reliably.
+async function drag(page, source, target) {
+  const dataTransfer = await page.evaluateHandle(() => new DataTransfer());
+  await source.dispatchEvent("dragstart", { dataTransfer });
+  await target.dispatchEvent("dragover", { dataTransfer });
+  await expect(target).toHaveClass(/is-over/);
+  await target.dispatchEvent("drop", { dataTransfer });
+}
+
+// Nothing wider than the window: neither the document nor the view, nor any box of the grid, scrolls sideways.
+async function expectNoOverflow(page) {
+  const widths = await page.evaluate(() => [document.documentElement, document.body, ...document.querySelectorAll("main.content, .multichat, .multichat-body, .multichat-agents, .multichat-grid")]
+    .map((el) => ({ name: el.className || el.tagName, scroll: el.scrollWidth, client: el.clientWidth })));
+  for (const box of widths) expect(box.scroll, `${box.name} overflows`).toBeLessThanOrEqual(box.client);
+  // A focus or scrollIntoView on the last cell's far edge never shifts the view.
+  await page.evaluate(() => [...document.querySelectorAll(".multichat-cell-actions button")].at(-1)?.scrollIntoView({ inline: "end" }));
+  expect(await page.evaluate(() => [window.scrollX, document.querySelector("main.content").scrollLeft])).toEqual([0, 0]);
+}
 
 for (const theme of ["noyau", "light"]) {
   test(`desktop grid: place, drag, resize, persist, talk (1280px, ${theme})`, async ({ page }) => {
@@ -24,16 +44,8 @@ for (const theme of ["noyau", "light"]) {
     await agentButton(page, 0).click();
     await agentButton(page, 1).click();
     await expect(grid.locator(".multichat-cell")).toHaveCount(2);
-    // Drag a third agent into the last slot.
-    // Synthetic HTML5 drag: Playwright's mouse drag does not carry custom dataTransfer types reliably.
-    const dataTransfer = await page.evaluateHandle(() => new DataTransfer());
-    await page.locator(".multichat-agents li").nth(2).dispatchEvent("dragstart", { dataTransfer });
-    const slot = grid.locator(".multichat-slot").last();
-    await slot.dispatchEvent("dragover", { dataTransfer });
-    await expect(slot).toHaveClass(/is-over/);
-    await slot.dispatchEvent("drop", { dataTransfer });
+    await drag(page, page.locator(".multichat-group li").nth(2), grid.locator(".multichat-slot").last());
     await expect(grid.locator(".multichat-cell")).toHaveCount(3);
-    await expect(grid.locator(".multichat-slot-wrap").last()).toBeVisible();
     await expect(grid.locator(".multichat-cell .agent-conversation.is-cell")).toHaveCount(3);
     // Cells never carry the side panel.
     await expect(grid.locator(".agent-workbench")).toHaveCount(0);
@@ -60,7 +72,6 @@ for (const theme of ["noyau", "light"]) {
     // Enlarge one cell, then back to the grid.
     await first.getByRole("button", { name: "Agrandir" }).click();
     await expect(page.locator(".multichat-grid .multichat-cell")).toHaveCount(1);
-    await page.screenshot({ path: shotPath(`multichat-expanded-1280-${theme}.png`) });
     expect(await auditUi(page, { scope: ".multichat" })).toEqual([]);
     await page.getByRole("button", { name: "Revenir à la grille" }).click();
     await expect(page.locator(".multichat-grid .multichat-cell")).toHaveCount(2);
@@ -69,22 +80,112 @@ for (const theme of ["noyau", "light"]) {
     await expect(page.locator(".multichat-grid .multichat-cell")).toHaveCount(0);
   });
 
-  test(`phone: agents strip and a swipe between conversations (390px, ${theme})`, async ({ page }) => {
+  test(`modules in slots: list, drag, "+" picker, pickers, persist (1280px, ${theme})`, async ({ page }) => {
+    await open(page, { width: 1280, theme });
+    const grid = page.locator(".multichat-grid");
+    await agentButton(page, 0).click();
+    // A note: the note list first, then the note itself.
+    await moduleButton(page, "Notes").click();
+    const notes = grid.locator(".multichat-cell.is-notes");
+    await notes.locator(".nyn-item").first().click();
+    await expect(notes.locator(".nyn-editor")).toBeVisible();
+    await expect(notes.locator(".nyn-list")).toHaveCount(0);
+    // The calendar, dragged from the module list.
+    await drag(page, page.locator(".multichat-modules li").filter({ hasText: "Calendrier" }), grid.locator(".multichat-slot").first());
+    await expect(grid.locator(".multichat-cell.is-calendar .todo-calendar-grid")).toBeVisible();
+    await expect(moduleButton(page, "Calendrier")).toHaveAttribute("aria-pressed", "true");
+    // The board, through the "+" of the last empty slot.
+    await page.getByRole("button", { name: "2×3" }).click();
+    await grid.locator(".multichat-slot-add").first().click();
+    const picker = grid.getByRole("dialog", { name: "Ajouter dans cette case" });
+    await expect(picker).toBeVisible();
+    await page.screenshot({ path: shotPath(`multichat-picker-1280-${theme}.png`) });
+    expect(await auditUi(page, { scope: ".multichat-picker" })).toEqual([]);
+    await picker.getByRole("button", { name: "Tâches" }).click();
+    await expect(grid.locator(".multichat-cell.is-board")).toBeVisible();
+    // Files ask for a project first.
+    await grid.locator(".multichat-slot-add").first().click();
+    await picker.getByRole("button", { name: "Fichiers" }).click();
+    const files = grid.locator(".multichat-cell.is-files");
+    await expect(files.getByText("Les fichiers de quel projet ?")).toBeVisible();
+    await files.locator(".multichat-choice button").first().click();
+    await expect(files.locator(".multichat-project-tag")).toBeVisible();
+    await expect(files.getByRole("button", { name: "Changer" })).toBeVisible();
+    // The agent search of the picker narrows the list.
+    await grid.locator(".multichat-slot-add").first().click();
+    await picker.getByLabel("Chercher un agent").fill("Newsletter");
+    await expect(picker.locator(".multichat-picker-agents button")).toHaveCount(1);
+    await picker.getByRole("button", { name: "Fermer" }).click();
+    await expect(grid.locator(".multichat-cell")).toHaveCount(5);
+    await page.screenshot({ path: shotPath(`multichat-modules-1280-${theme}.png`) });
+    expect(await auditUi(page, { scope: ".multichat", ignore: [".multichat-module"] })).toEqual([]);
+    await expectNoOverflow(page);
+
+    // Slots and the note they show are remembered.
+    await page.reload();
+    await expect(page.locator(".multichat-grid .multichat-cell")).toHaveCount(5);
+    await expect(page.locator(".multichat-cell.is-notes .nyn-editor")).toBeVisible();
+  });
+}
+
+test("no horizontal overflow from 1280 to 3840 px, sidebar open or folded; agent, note and calendar side by side", async ({ page }) => {
+  await open(page, { width: 2560, height: 1300 });
+  await page.getByRole("button", { name: "1×3" }).click();
+  // A long agent name stays inside the list.
+  await agentButton(page, 0).click();
+  await moduleButton(page, "Notes").click();
+  await page.locator(".multichat-cell.is-notes .nyn-item").first().click();
+  await moduleButton(page, "Calendrier").click();
+  await expect(page.locator(".multichat-cell.is-calendar .todo-calendar-grid")).toBeVisible();
+  await expect(page.locator(".multichat-cell.is-notes .nyn-editor")).toBeVisible();
+  await page.screenshot({ path: shotPath("multichat-modules-2560.png") });
+  for (const width of [1280, 1920, 2560, 3840]) {
+    for (const folded of [false, true]) {
+      await page.setViewportSize({ width, height: 1100 });
+      const isFolded = await page.locator(".app-shell.sidebar-folded").count();
+      if (Boolean(isFolded) !== folded) await page.locator(folded ? ".ny-sidebar-fold" : ".ny-sidebar-reopen").click();
+      await expect(page.locator(".multichat-grid .multichat-cell")).toHaveCount(3);
+      await expectNoOverflow(page);
+      const name = page.locator(".multichat-group button").filter({ hasText: "Idée d'extension" }).locator(".multichat-agent-name");
+      expect(await name.evaluate((el) => el.getBoundingClientRect().right <= el.closest(".multichat-agents").getBoundingClientRect().right)).toBe(true);
+    }
+  }
+});
+
+test("plain profiles get no terminal", async ({ page }) => {
+  await open(page, { width: 1280, query: "&persona=builder" });
+  await expect(moduleButton(page, "Notes")).toBeVisible();
+  await expect(moduleButton(page, "Terminal")).toHaveCount(0);
+});
+
+test("developers get a terminal, picked among the open ones", async ({ page }) => {
+  await open(page, { width: 1280 });
+  await moduleButton(page, "Terminal").click();
+  const terminal = page.locator(".multichat-cell.is-terminal");
+  await expect(terminal.getByText("Quel terminal ?")).toBeVisible();
+  await terminal.locator(".multichat-choice button").first().click();
+  await expect(terminal.locator(".multichat-project-tag")).toHaveText("Terminal");
+  await page.screenshot({ path: shotPath("multichat-terminal-1280.png") });
+});
+
+for (const theme of ["noyau", "light"]) {
+  test(`phone: one slot at a time with a switcher (390px, ${theme})`, async ({ page }) => {
     await open(page, { width: 390, theme });
     await expect(page.locator(".multichat-empty")).toBeVisible();
     await agentButton(page, 0).click();
     await agentButton(page, 1).click();
-    const swipe = page.locator(".multichat-swipe");
-    await expect(swipe.locator(".multichat-cell")).toHaveCount(2);
-    // One conversation per screen width; the next one is a swipe away.
-    await expect(swipe.locator(".ny-loading:not(.is-done)")).toHaveCount(0);
-    // Loading a conversation never scrolls the swipe away from the first one.
-    expect(await swipe.evaluate((el) => el.scrollLeft)).toBe(0);
-    const [a, b] = await swipe.locator(".multichat-cell").evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().left));
-    expect(b - a).toBeGreaterThan(300);
+    await moduleButton(page, "Calendrier").click();
+    const tabs = page.getByRole("tablist", { name: "Affichés dans la grille" }).getByRole("tab");
+    await expect(tabs).toHaveCount(3);
+    // The slot just added is the one shown, alone.
+    await expect(tabs.nth(2)).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator(".multichat-single .multichat-cell")).toHaveCount(1);
+    await expect(page.locator(".multichat-single .multichat-cell.is-calendar")).toBeVisible();
+    await tabs.nth(0).click();
+    await expect(page.locator(".multichat-single .multichat-cell .agent-conversation.is-cell")).toBeVisible();
+    await expect(page.locator(".multichat-single .ny-loading:not(.is-done)")).toHaveCount(0);
     await page.screenshot({ path: shotPath(`multichat-390-${theme}.png`) });
     expect(await auditUi(page, { scope: ".multichat" })).toEqual([]);
-    await swipe.evaluate((el) => el.scrollTo({ left: el.scrollWidth }));
-    await expect.poll(() => swipe.locator(".multichat-cell").nth(1).evaluate((cell) => Math.round(cell.getBoundingClientRect().left))).toBeLessThan(20);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   });
 }
