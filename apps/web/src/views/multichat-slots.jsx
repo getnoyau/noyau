@@ -9,6 +9,8 @@ import { activeProfileId } from "../app/profile.js";
 import { PluginViews } from "../plugins/views.jsx";
 import { ViewBoundary } from "../app/view-boundary.jsx";
 import { MULTICHAT_MODULES } from "./multichat-modules.js";
+import { useProjectImage } from "../app/project-icons.jsx";
+import { Mark } from "../noyau-mark.jsx";
 
 // Heavy panes load with the first slot that shows them, never with the grid.
 const TodoCalendar = React.lazy(() => Promise.all([import("./todos/todo-calendar.jsx"), import("./todos-view.css")]).then(([module]) => ({ default: module.TodoCalendar })));
@@ -33,8 +35,13 @@ export function startModuleDrag(event, item) {
 export const moduleLabel = (entry) => (entry.kind === "plugin" ? entry.title : tr(MULTICHAT_MODULES.find((item) => item.kind === entry.kind)?.label || "multichat.module"));
 export const moduleIcon = (kind) => MULTICHAT_MODULES.find((item) => item.kind === kind)?.icon || "grid";
 
+// Logo fetched like the sidebar icons (a plain <img> to /api/ fails in the native app); core agents show Noyau's mark.
 export function AgentAvatar({ session, color }) {
-  return <span className="multichat-avatar" style={{ "--project": color }}>{session.logoUrl ? <img src={session.logoUrl} alt="" /> : String(session.name || "A").trim().slice(0, 1).toUpperCase()}</span>;
+  const image = useProjectImage(session.logoUrl || null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [image]);
+  const content = image && !failed ? <img src={image} alt="" onError={() => setFailed(true)} /> : session.core ? <Mark /> : String(session.name || "A").trim().slice(0, 1).toUpperCase();
+  return <span className="multichat-avatar" style={{ "--project": color }}>{content}</span>;
 }
 
 // Frame shared by agents and modules: a header with the slot's identity and actions, then the content.

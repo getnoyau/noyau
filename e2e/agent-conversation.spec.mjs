@@ -191,6 +191,22 @@ test('a project logo that does not load and a message from another agent show an
  const answers=page.locator('.agent-chat-answers'); await expect(answers).toContainText('Media Studio');
  const box=await answers.boundingBox(); expect(box.height).toBeLessThan(24);
 });
+for (const [width, theme] of [[1280, 'noyau'], [1280, 'light'], [390, 'noyau'], [390, 'light']]) test(`agent avatars show the project logo through the signed-in fetch, a core sender the Noyau mark (${width}px, ${theme})`,async({page})=>{
+ const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8" fill="#b8ff5e"/></svg>';
+ await page.route('**/api/sessions/*/logo*',(route)=>route.fulfill({status:200,contentType:'image/svg+xml',body:svg}));
+ await page.addInitScript(()=>{window.fixtureSession={projectId:'p1',logoUrl:'/api/sessions/test/logo?s=192'};window.fixtureAgents=[{id:'m1',name:'Media Studio',projectId:'p1',logoUrl:'/api/sessions/m1/logo?s=192'},{id:'n0',name:'Noyau',core:true},{id:'n1',name:'Noyau',projectId:'p2',core:false}];window.fixtureMessages=[{direction:'in',kind:'agent',from:'Media Studio',text:'Baisse le prix à 5 euros',at:3},{direction:'out',kind:'reply',text:'Prix baissé',at:4,final:true},{direction:'in',kind:'agent',from:'Noyau',text:'Merci, c’est fusionné',at:5},{direction:'out',kind:'reply',text:'Branche supprimée',at:6,final:true}];});
+ await page.setViewportSize({width,height:844});
+ await page.goto(`/e2e/agent-conversation-themed.html?theme=${theme}`);
+ const loaded=(locator)=>expect.poll(()=>locator.evaluate((img)=>img.complete&&img.naturalWidth>0)).toBe(true);
+ await loaded(page.locator('.agent-chat-message.assistant .agent-chat-avatar img').first());
+ const markers=page.locator('.agent-chat-exchange-marker');
+ await expect(markers).toHaveCount(2);
+ await loaded(markers.filter({hasText:'Media Studio'}).locator('.agent-chat-avatar img'));
+ await expect(markers.filter({hasText:'Noyau'}).locator('.agent-chat-avatar .mark svg')).toBeVisible();
+ await expect(page.locator('.agent-chat-avatar').filter({hasText:/^[A-Z]$/})).toHaveCount(0);
+ for (const scope of ['.agent-chat-exchange-marker','.agent-chat-message.assistant']) expect(await auditUi(page,{scope})).toEqual([]);
+ await page.screenshot({ path: shotPath(`agent-logos-${width}-${theme}.png`) });
+});
 test('inter-agent exchanges stay marked, their final reply shows to the founder and stays in the thread',async({page})=>{
  await page.addInitScript(()=>{window.fixtureMessages=[{direction:'in',kind:'founder',text:'Ma demande',at:1},{direction:'out',kind:'reply',text:'Réponse au fondateur',at:2,final:true},{direction:'in',kind:'agent',from:'Media Studio',text:'Baisse le prix à 5 euros',at:3},{direction:'out',kind:'reply',text:'Prix baissé',at:4,final:true}];});
  await page.goto('/e2e/agent-conversation.html');

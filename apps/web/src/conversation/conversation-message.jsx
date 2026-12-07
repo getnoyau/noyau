@@ -21,10 +21,11 @@ import { ChatMarkdown, ReplyMarkdown } from "./chat-markdown.jsx";
 import { assistantName, stamp } from "./conversation-cache.js";
 import { EngineSwitchCard } from "./engine-switch-card.jsx";
 import { useProjectImage } from "../app/project-icons.jsx";
+import { Mark } from "../noyau-mark.jsx";
 
 const EMPTY_AGENTS = new Map();
 
-// Agent avatar in the message header: its project logo, otherwise its initial.
+// Agent avatar in the message header: its project logo, otherwise Noyau's mark for a core agent, otherwise its initial.
 // Loaded like the sidebar icons: the native app authenticates with a header a plain <img src> never sends.
 // A logo that still fails falls back to the initial, not a broken image.
 function AgentMark({ session }) {
@@ -32,6 +33,7 @@ function AgentMark({ session }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [image]);
   if (image && !failed) return <img src={image} alt="" decoding="sync" onError={() => setFailed(true)} />;
+  if (session.core) return <Mark />;
   return <span>{String(session.name || "A").trim().slice(0, 1).toUpperCase()}</span>;
 }
 

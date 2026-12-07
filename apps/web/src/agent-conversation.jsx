@@ -628,8 +628,6 @@ export function AgentConversation({ session, connected, api, dictating = false, 
   const awaitingPlan = session.agentStatus?.state !== "working" && !feed.pendingMessages.length && !queue.length && planAwaiting(displayMessages);
   const rewindCut = rewinding ? stamp(rewinding.at) : null;
   const roundStop = phone && session.agentStatus?.state === "working" && !draft.trim() && !attachments.length;
-  // Inter-agent messages carry only the sender's name: its session gives the logo.
-  const agentsByName = useMemo(() => new Map(agents.filter((agent) => agent?.name).map((agent) => [agent.name, agent])), [agents]);
   const runningSubagents = feed.subagents.filter((item) => item.running).length;
   const shownSubagents = runningSubagents ? feed.subagents.filter((item) => item.running || Date.now() - Date.parse(item.updatedAt) < 3_600_000) : [];
 
@@ -974,6 +972,20 @@ export function AgentConversation({ session, connected, api, dictating = false, 
     togglePinMessage: (...a) => itemActionsRef.current.togglePinMessage(...a),
   }), []);
 
+  // Inter-agent messages carry only the sender's name: its session gives the logo. An agent of this project wins a shared name, then one with a logo or core mark.
+  // Keyed on what the avatars show, so the sessions poll does not re-render the thread.
+  const senderKey = agents.map((agent) => `${agent.name}\t${agent.projectId || ""}\t${agent.logoUrl || ""}\t${agent.core ? 1 : 0}`).join("\n");
+  const agentsByName = useMemo(() => {
+    const rank = (agent) => (agent.projectId === projectId ? 2 : 0) + (agent.logoUrl || agent.core ? 1 : 0);
+    const byName = new Map();
+    for (const agent of agents) {
+      if (!agent?.name) continue;
+      const current = byName.get(agent.name);
+      if (!current || rank(agent) > rank(current)) byName.set(agent.name, { name: agent.name, projectId: agent.projectId, logoUrl: agent.logoUrl || null, core: Boolean(agent.core) });
+    }
+    return byName;
+  }, [senderKey, projectId]);
+
   // Memoize the rendered message list independently of composer draft/caret so typing never re-renders the thread.
   const renderedFeedItems = useMemo(() => feedMessages.map((message, index) => (
     <ConversationFeedItem
@@ -1024,7 +1036,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
     isWorkingOnLastMsg, lastUserMsgIndex, skillAnchorMap, streamingId, rewindCut,
     rewinding, side.focusedExchange, sidePane, timelineOpen, projectId, side.projectFiles,
     messageFiles, side.todoRefs, side.questionsByMessage, forcedIds, lastPendingId,
-    pendingIds.length, pinnedSet, stableActions,
+    pendingIds.length, pinnedSet, stableActions, agentsByName,
   ]);
 
   const pendingQuestions = useMemo(() => [...side.questionsByMessage.values()].flat().filter((item) => !item.answered), [side.questionsByMessage]);

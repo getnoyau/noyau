@@ -114,3 +114,4 @@ main.content:has(> .multichat) { display: flex; flex-direction: column; min-widt
 .multichat-single { flex: 1; min-width: 0; min-height: 0; display: flex; padding: 8px; }
 .multichat-single .multichat-cell-actions button { width: 40px; height: 40px; }
 .multichat-empty { margin: auto; max-width: 280px; color: var(--ny-text-muted); font-size: var(--ny-text-sm, 13px); line-height: 1.45; text-align: center; }
+.multichat-avatar .mark { width: 70%; height: 70%; filter: none; }

@@ -1201,7 +1201,7 @@
 .pane-prompt.resolved.is-allowed { --pp-tone: var(--ny-accent, var(--green)); }
 .pane-prompt.resolved.is-denied { --pp-tone: var(--ny-state-error, var(--red)); }
 .agent-chat-meta strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.agent-chat-answers { flex: none; padding: 1px 7px; white-space: nowrap; font-size: 11px; color: #fdba74; border: 1px solid color-mix(in srgb, #fdba74 40%, transparent); border-radius: 999px; }
+.agent-chat-answers { flex: none; padding: 3px 8px; line-height: 1.2; white-space: nowrap; font-size: 11px; color: var(--ny-state-waiting, #fdba74); border: 1px solid color-mix(in srgb, var(--ny-state-waiting, #fdba74) 40%, transparent); border-radius: 999px; }
 .agent-chat-older { align-self: center; min-height: 36px; padding: 0 14px; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; border: 1px solid rgb(255 255 255 / .14); border-radius: 999px; background: transparent; }
 
 
@@ -1497,3 +1497,6 @@
 .agent-chat-pin-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ny-text-muted, var(--muted)); }
 .agent-chat-pin-remove { flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: var(--ny-text-muted, var(--muted)); cursor: pointer; }
 .agent-chat-pin-remove:hover { background: var(--ny-error-surface); color: var(--ny-state-error); }
+/* Noyau mark of a core agent inside an avatar square (messages and inter-agent markers). */
+.agent-chat-avatar { overflow: hidden; }
+.agent-chat-avatar .mark { width: 70%; height: 70%; filter: none; }
