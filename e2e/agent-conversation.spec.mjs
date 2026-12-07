@@ -30,7 +30,8 @@ for (const width of [390, 768]) test(`message and progress actions reachable by 
  await page.setViewportSize({ width, height: 860 });
  await page.goto('/e2e/agent-conversation.html');
  const actions = page.locator('.agent-chat-message-actions button:visible, .agent-chat-progress button:visible');
- expect(await actions.count()).toBeGreaterThan(0);
+ // Counted right after goto the feed may not be rendered yet.
+ await expect(actions.first()).toBeVisible();
  for (const button of await actions.all()) {
   const box = await button.boundingBox();
   expect(box.width).toBeGreaterThanOrEqual(40);

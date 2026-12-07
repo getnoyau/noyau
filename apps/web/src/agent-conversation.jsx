@@ -188,6 +188,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
   const composeForm = useRef(null);
   const lastUserScroll = useRef(0);
   const touching = useRef(false);
+  const lastScrollTop = useRef(0);
   const composerBlurTimer = useRef(0);
   const actionsRow = useRef(null);
   const recall = useRef({ index: -1, shown: "", original: "" });
@@ -1065,7 +1066,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
         <div
           className="agent-chat-feed"
           ref={scroll}
-          onWheel={noteUserScroll}
+          onWheel={(event) => { noteUserScroll(); if (event.deltaY < 0) stick.current = false; }}
           onPointerDown={noteUserScroll}
           onKeyDown={noteUserScroll}
           onTouchStart={() => { touching.current = true; noteUserScroll(); }}
@@ -1075,7 +1076,11 @@ export function AgentConversation({ session, connected, api, dictating = false, 
           onScroll={(event) => {
             const el = event.currentTarget;
             const byUser = Date.now() - lastUserScroll.current < USER_SCROLL_MS;
-            if (el.scrollHeight - el.scrollTop - el.clientHeight < 120) stick.current = true;
+            const movedUp = el.scrollTop < lastScrollTop.current - 1;
+            lastScrollTop.current = el.scrollTop;
+            // Any upward move by the reader unsticks, even inside the near-bottom zone: otherwise streaming output snaps them back.
+            if (byUser && movedUp) stick.current = false;
+            else if (el.scrollHeight - el.scrollTop - el.clientHeight < 120) stick.current = true;
             else if (byUser) stick.current = false;
             if (byUser && el.scrollTop < 300) feed.showOlder();
           }}

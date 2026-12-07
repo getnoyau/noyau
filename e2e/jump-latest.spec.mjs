@@ -27,6 +27,26 @@ for (const [name, size] of [["bureau", { width: 1280, height: 800 }], ["téléph
   });
 }
 
+test("a short scroll up stays put while a working agent keeps writing", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.addInitScript((messages) => { localStorage.setItem("noyau:lang", "fr"); window.fixtureStatus = "working"; window.fixtureMessages = messages; }, long);
+  await page.goto("/e2e/agent-conversation-themed.html?theme=noyau");
+  await page.addStyleTag({ content: ".agent-chat-layout{flex:none!important;height:600px!important}" });
+  const feed = page.locator(".agent-chat-feed");
+  const gap = () => feed.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+  await expect.poll(gap).toBeLessThan(30);
+  await feed.hover();
+  // Smaller than the 120 px "near the bottom" zone: the old code stayed glued and snapped back on the next output.
+  await page.mouse.wheel(0, -60);
+  await expect.poll(gap).toBeGreaterThan(40);
+  const top = await feed.evaluate((el) => el.scrollTop);
+  for (let i = 0; i < 5; i += 1) {
+    await feed.evaluate((el) => { const line = document.createElement("p"); line.textContent = "streamed output"; line.style.height = "40px"; el.appendChild(line); });
+    await page.waitForTimeout(60);
+  }
+  expect(Math.abs((await feed.evaluate((el) => el.scrollTop)) - top)).toBeLessThan(5);
+});
+
 test("copy a whole reply from its actions", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.addInitScript(() => { localStorage.setItem("noyau:lang", "fr"); window.fixtureStatus = "idle"; window.fixtureMessages = [{ direction: "in", kind: "founder", text: "Résume", at: 1700000000000 }, { direction: "out", kind: "reply", text: "**Fait.**\n\n- point un\n- point deux", at: 1700000001000, final: true }]; });
