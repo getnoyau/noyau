@@ -83,6 +83,8 @@ test.describe("states, 390 px", () => {
     const picker = await open(page);
     await expect(picker.locator(".git-pr-skeleton")).toBeVisible();
     await expect(picker.getByText("Aucune PR")).toHaveCount(0);
+    // The skeleton can show before the held request reaches the fixture.
+    await page.waitForFunction(() => typeof window.releasePrs === "function");
     await page.evaluate(() => { window.fixturePrHold = false; window.releasePrs(); });
     await expect(picker.locator(".git-pr-skeleton")).toHaveCount(0);
     await expect(picker.getByRole("option")).toHaveCount(1);
