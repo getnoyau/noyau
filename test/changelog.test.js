@@ -11,7 +11,7 @@ const newer = (a, b) => { const [x, y] = [parts(a), parts(b)]; for (let i = 0; i
 
 test("every release has its changelog entry: the newest one ends at package.json's version", () => {
   assert.equal(CHANGELOG[0]?.to, version, `Add an entry ending at ${version} at the top of apps/site/changelog.mjs (en, fr, es, de).`);
-  assert.match(releaseNotes(version), /^## .+\n\n- /);
+  assert.match(releaseNotes(version), /^## Download\n[\s\S]*\n## .+\n\n- /);
   assert.equal(releaseNotes("0.0.0"), null);
 });
 
