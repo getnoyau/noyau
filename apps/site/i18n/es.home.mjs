@@ -2,7 +2,7 @@
 // Spanish copy of the homepage and its live scenes, translated from the `en` blocks of home-copy.mjs and scenes-copy.mjs.
 export default {
   home: {
-    hero: { eyebrow: "Código abierto · Autoalojado · Gratis", title: "Dirige todos tus agentes de IA desde un solo panel.", accent: "un solo panel", lead: "Claude Code, Codex, Gemini y más de 25 motores trabajan codo con codo en tu propia máquina. Síguelos, aprueba lo importante y publica, desde tu escritorio o desde el móvil." },
+    hero: { eyebrow: "Open source · Autoalojado · Multiusuario", title: "El espacio autoalojado para tus agentes de IA.", accent: "espacio autoalojado", lead: "Ejecuta Claude Code, Codex y 25+ motores de IA en tu máquina — solo o en equipo, del escritorio al móvil." },
     jobs: {
       kicker: "Hecho para el trabajo real", title: "Del primer prompt", accent: "a la rama fusionada.",
       lead: "Los desarrolladores ven ramas, pull requests y CI. Los demás ven el mismo avance en palabras sencillas: lo decide el perfil que eliges al instalar.",

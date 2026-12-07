@@ -2,7 +2,7 @@
 // Simplified Chinese copy of the homepage and its live scenes, translated from the `en` blocks of home-copy.mjs and scenes-copy.mjs.
 export default {
   home: {
-    hero: { eyebrow: "开源 · 自托管 · 免费", title: "在一个驾驶舱里调度所有 AI 智能体。", accent: "一个驾驶舱", lead: "Claude Code、Codex、Gemini 等 25+ 个引擎在你自己的机器上并肩工作。随时跟进进度，只批准关键操作，在工位或手机上都能发布上线。" },
+    hero: { eyebrow: "开源 · 自托管 · 多用户", title: "你的 AI 智能体专属的自托管工作区。", accent: "自托管工作区", lead: "在你自己的机器上运行 Claude Code、Codex 等 25+ 种 AI 引擎：一个人用或团队协作，从电脑到手机都能掌控。" },
     jobs: {
       kicker: "为真实工作而生", title: "从第一条提示词", accent: "到分支合并。",
       lead: "开发者看到的是分支、Pull Request 和 CI，其他人看到的是用通俗语言描述的同一份进度：由你在初始设置时选择的配置决定。",

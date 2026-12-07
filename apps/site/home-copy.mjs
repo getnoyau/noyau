@@ -13,7 +13,7 @@ export const HOME_JOBS = [
 ];
 
 const en = {
-  hero: { eyebrow: "Open source · Self-hosted · Free", title: "Run every AI agent from one cockpit.", accent: "one cockpit", lead: "Claude Code, Codex, Gemini and 25+ engines work side by side on your own machine. Follow them, approve what matters and ship, from your desk or your phone." },
+  hero: { eyebrow: "Open source · Self-hosted · Multi-user", title: "The self-hosted workspace for your AI agents.", accent: "self-hosted workspace", lead: "Run Claude Code, Codex and 25+ AI engines on your machine — solo or as a team, from desktop to phone." },
   jobs: {
     kicker: "Built for the job", title: "From the first prompt", accent: "to the merged branch.",
     lead: "Developers see branches, pull requests and CI. Everyone else sees the same progress in plain words: the profile you pick at setup decides.",

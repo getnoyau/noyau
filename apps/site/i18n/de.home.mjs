@@ -2,7 +2,7 @@
 // German copy of the homepage and its live scenes, translated from the `en` blocks of home-copy.mjs and scenes-copy.mjs.
 export default {
   home: {
-    hero: { eyebrow: "Open Source · Selbst gehostet · Kostenlos", title: "Alle KI-Agenten aus einem Cockpit steuern.", accent: "einem Cockpit", lead: "Claude Code, Codex, Gemini und über 25 weitere Engines arbeiten Seite an Seite auf deinem eigenen Rechner. Verfolge sie, gib frei, was zählt, und liefere aus, vom Schreibtisch oder vom Handy." },
+    hero: { eyebrow: "Open Source · Selbst gehostet · Mehrbenutzer", title: "Der selbst gehostete Workspace für deine KI-Agenten.", accent: "selbst gehostete Workspace", lead: "Steuere Claude Code, Codex und 25+ KI-Engines auf deiner Maschine — allein oder im Team, vom Desktop bis zum Handy." },
     jobs: {
       kicker: "Für echte Arbeit gebaut", title: "Vom ersten Prompt", accent: "bis zum gemergten Branch.",
       lead: "Entwickler sehen Branches, Pull Requests und CI. Alle anderen sehen denselben Fortschritt in einfachen Worten: Das entscheidet das Profil, das du bei der Einrichtung wählst.",

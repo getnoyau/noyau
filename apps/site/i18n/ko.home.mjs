@@ -2,7 +2,7 @@
 // Korean copy of the homepage and its live scenes, translated from the `en` blocks of home-copy.mjs and scenes-copy.mjs.
 export default {
   home: {
-    hero: { eyebrow: "오픈 소스 · 셀프 호스팅 · 무료", title: "모든 AI 에이전트를 하나의 콕핏에서.", accent: "하나의 콕핏", lead: "Claude Code, Codex, Gemini 등 25개 이상의 엔진이 내 컴퓨터에서 나란히 일합니다. 진행 상황을 지켜보고, 중요한 것만 승인하고, 책상에서든 휴대폰에서든 배포하세요." },
+    hero: { eyebrow: "오픈 소스 · 셀프 호스팅 · 다중 사용자", title: "AI 에이전트를 위한 셀프 호스팅 워크스페이스.", accent: "셀프 호스팅 워크스페이스", lead: "Claude Code, Codex 등 25개 이상의 AI 엔진을 내 머신에서 실행합니다. 혼자서도 팀으로도, 데스크톱에서 휴대폰까지." },
     jobs: {
       kicker: "실무를 위한 도구", title: "첫 프롬프트부터", accent: "브랜치 머지까지.",
       lead: "개발자에게는 브랜치, 풀 리퀘스트, CI가 보입니다. 다른 팀원에게는 같은 진행 상황이 쉬운 말로 보입니다. 설정할 때 고른 프로필에 따라 정해집니다.",

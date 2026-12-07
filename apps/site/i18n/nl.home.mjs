@@ -2,7 +2,7 @@
 // Dutch copy of the homepage and its live scenes, translated from the `en` blocks of home-copy.mjs and scenes-copy.mjs.
 export default {
   home: {
-    hero: { eyebrow: "Open source · Self-hosted · Gratis", title: "Al je AI-agents vanuit één cockpit.", accent: "één cockpit", lead: "Claude Code, Codex, Gemini en 25+ engines werken zij aan zij op je eigen machine. Volg ze, keur goed wat ertoe doet en lever op, vanaf je bureau of je telefoon." },
+    hero: { eyebrow: "Open source · Self-hosted · Multi-user", title: "De self-hosted workspace voor je AI-agents.", accent: "self-hosted workspace", lead: "Draai Claude Code, Codex en 25+ AI-engines op je eigen machine — alleen of met je team, van desktop tot telefoon." },
     jobs: {
       kicker: "Gemaakt voor het echte werk", title: "Van de eerste prompt", accent: "tot de gemergede branch.",
       lead: "Developers zien branches, pull requests en CI. De rest ziet dezelfde voortgang in gewone taal: het profiel dat je bij de installatie kiest, bepaalt het.",

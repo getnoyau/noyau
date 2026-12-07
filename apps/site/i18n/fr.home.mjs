@@ -2,7 +2,7 @@
 // French copy of the homepage and its live scenes, translated from the `en` blocks of home-copy.mjs and scenes-copy.mjs.
 export default {
   home: {
-    hero: { eyebrow: "Open source · Auto-hébergé · Gratuit", title: "Pilotez tous vos agents IA depuis un seul cockpit.", accent: "un seul cockpit", lead: "Claude Code, Codex, Gemini et plus de 25 moteurs travaillent côte à côte sur votre propre machine. Suivez-les, validez ce qui compte et livrez, depuis votre bureau ou votre téléphone." },
+    hero: { eyebrow: "Open source · Auto-hébergé · Multi-utilisateur", title: "L'espace de travail auto-hébergé de vos agents IA.", accent: "espace de travail", lead: "Pilotez Claude Code, Codex et 25+ moteurs IA sur votre machine — seul ou en équipe, du PC au téléphone." },
     jobs: {
       kicker: "Fait pour le vrai travail", title: "Du premier prompt", accent: "à la branche fusionnée.",
       lead: "Les développeurs voient les branches, les pull requests et la CI. Les autres suivent la même avancée en mots simples : c'est le profil choisi à l'installation qui décide.",

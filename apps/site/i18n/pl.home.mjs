@@ -2,7 +2,7 @@
 // Polish copy of the homepage and its live scenes, translated from the `en` blocks of home-copy.mjs and scenes-copy.mjs.
 export default {
   home: {
-    hero: { eyebrow: "Open source · Self-hosted · Za darmo", title: "Wszyscy Twoi agenci AI w jednym kokpicie.", accent: "jednym kokpicie", lead: "Claude Code, Codex, Gemini i 25+ silników pracuje ramię w ramię na Twojej maszynie. Śledź je, zatwierdzaj to, co ważne, i wdrażaj — przy biurku albo z telefonu." },
+    hero: { eyebrow: "Open source · Self-hosted · Wielu użytkowników", title: "Self-hosted przestrzeń robocza dla Twoich agentów AI.", accent: "Self-hosted przestrzeń robocza", lead: "Uruchamiaj Claude Code, Codex i 25+ silników AI na swojej maszynie — solo lub w zespole, od komputera po telefon." },
     jobs: {
       kicker: "Stworzony do pracy", title: "Od pierwszego promptu", accent: "do zmergowanej gałęzi.",
       lead: "Programiści widzą gałęzie, pull requesty i CI. Reszta zespołu widzi te same postępy prostymi słowami: decyduje profil wybrany przy instalacji.",

@@ -2,7 +2,7 @@
 // Brazilian Portuguese copy of the homepage and its live scenes, translated from the `en` blocks of home-copy.mjs and scenes-copy.mjs.
 export default {
   home: {
-    hero: { eyebrow: "Open source · Auto-hospedado · Grátis", title: "Todos os seus agentes de IA em um só cockpit.", accent: "um só cockpit", lead: "Claude Code, Codex, Gemini e mais de 25 motores trabalham lado a lado na sua máquina. Acompanhe, aprove o que importa e entregue, da sua mesa ou do celular." },
+    hero: { eyebrow: "Open source · Auto-hospedado · Multiusuário", title: "O espaço de trabalho auto-hospedado para seus agentes de IA.", accent: "espaço de trabalho auto-hospedado", lead: "Rode Claude Code, Codex e mais de 25 motores de IA na sua máquina — sozinho ou em equipe, do computador ao celular." },
     jobs: {
       kicker: "Feito para o trabalho", title: "Do primeiro prompt", accent: "ao branch mesclado.",
       lead: "Desenvolvedores veem branches, pull requests e CI. O resto do time vê o mesmo progresso em palavras simples: quem decide é o perfil escolhido na instalação.",

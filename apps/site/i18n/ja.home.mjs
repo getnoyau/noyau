@@ -2,7 +2,7 @@
 // Japanese copy of the homepage and its live scenes, translated from the `en` blocks of home-copy.mjs and scenes-copy.mjs.
 export default {
   home: {
-    hero: { eyebrow: "オープンソース · セルフホスト · 無料", title: "すべての AI エージェントを、ひとつのコックピットで。", accent: "ひとつのコックピット", lead: "Claude Code、Codex、Gemini など 25 以上のエンジンが、あなたのマシン上で並行して動きます。進み具合を追い、大事な判断だけを承認して、デスクからでもスマホからでもリリースできます。" },
+    hero: { eyebrow: "オープンソース · セルフホスト · マルチユーザー", title: "AI エージェントの​ための、セルフホスト型​ワークスペース。", accent: "セルフホスト型​ワークスペース", lead: "Claude Code、Codex をはじめ 25 以上の AI エンジンを自分のマシンで。ひとりでもチームでも、デスクトップからスマホまで。" },
     jobs: {
       kicker: "実務のために", title: "最初のプロンプトから", accent: "ブランチのマージまで。",
       lead: "開発者にはブランチ、プルリクエスト、CI が見えます。それ以外のメンバーには同じ進捗がわかりやすい言葉で表示されます。どちらになるかは、セットアップ時に選ぶプロファイルで決まります。",
