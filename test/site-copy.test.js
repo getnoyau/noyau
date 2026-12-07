@@ -29,8 +29,8 @@ function shapeDiff(en, other, where = "", out = []) {
 // ES and DE page tables predate this check and skip a few English comparison rows and sources.
 const OLDER = new Set(["fr", "es", "de"]);
 const TABLES = { CONTACT_COPY, PLUGINS_COPY, SEO_COPY };
-// Homepage tables: every language, FR/ES/DE included.
-const HOME_TABLES = { HOME_COPY, SCENES_COPY };
+// Homepage tables: translated at release time, English fills the gaps; a translation never carries a stale key.
+const HOME_TABLES = { home: HOME_COPY, scenes: SCENES_COPY };
 
 test("every site language has the full page copy, shaped like the English one", async () => {
   const ui = Object.fromEntries(await Promise.all(LANGS.map(async (lang) => [lang, (await import(`../apps/site/i18n/${lang}.mjs`)).default])));
@@ -38,6 +38,7 @@ test("every site language has the full page copy, shaped like the English one", 
     assert.equal(ui[lang].lang, lang);
     assert.deepEqual(shapeDiff(ui.en, ui[lang]).filter((diff) => !/^\.(lang|locale|name)\b/.test(diff)), [], `i18n/${lang}.mjs`);
     for (const [name, table] of Object.entries(TABLES)) if (!OLDER.has(lang)) assert.deepEqual(shapeDiff(table.en, table[lang]), [], `${name}.${lang}`);
-    for (const [name, table] of Object.entries(HOME_TABLES)) assert.deepEqual(shapeDiff(table.en, table[lang]), [], `${name}.${lang}`);
+    const home = (await import(`../apps/site/i18n/${lang}.home.mjs`)).default;
+    for (const [part, table] of Object.entries(HOME_TABLES)) assert.deepEqual(shapeDiff(table.en, home[part] || {}).filter((diff) => !diff.endsWith(": missing")), [], `i18n/${lang}.home.mjs ${part}`);
   }
 });

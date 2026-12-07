@@ -38,4 +38,4 @@ const en = {
   compareCta: "See the full comparison",
 };
 
-export const HOME_COPY = { en, ...homeI18n("home") };
+export const HOME_COPY = { en, ...homeI18n("home", en) };

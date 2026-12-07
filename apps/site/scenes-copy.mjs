@@ -27,4 +27,4 @@ const en = {
   phone: { notif: "needs your OK: git merge", now: "now", ask: "Merge one-tap checkout once the review passes.", review: "The review passed on Codex. I'll ask before merging.", permission: "permission", request: "The agent asks to run:", allow: "Allow", deny: "Deny", allowed: "allowed", merged: "Merged as" },
 };
 
-export const SCENES_COPY = { en, ...homeI18n("scenes") };
+export const SCENES_COPY = { en, ...homeI18n("scenes", en) };
