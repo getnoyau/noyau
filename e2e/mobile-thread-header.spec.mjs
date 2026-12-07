@@ -69,7 +69,7 @@ test("phone thread: input area without overflow, quick actions at the top", asyn
   if (await switcher.count()) {
     await expect(switcher).toBeVisible();
     const other = switcher.locator("button:not([aria-current])").first();
-    const name = (await other.innerText()).trim();
+    const name = (await other.locator(".agent-chip-name").innerText()).trim();
     await other.click();
     await expect(page.locator(".terminal-identity strong")).toContainText(name);
   }

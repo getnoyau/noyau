@@ -115,5 +115,7 @@
 @media (max-width: 759px) {
   .agent-chat-branch-chip { height: 32px; }
   .agent-chat-actions .context-control.compact { order: 7; }
+  /* Same 40 px touch target as the other composer actions. */
+  .agent-chat-actions .context-control.compact .context-control-toggle { min-width: 40px; min-height: 40px; justify-content: center; }
   .agent-chat-actions .context-control.compact .agent-context-ring { width: 36px; height: 36px; }
 }
