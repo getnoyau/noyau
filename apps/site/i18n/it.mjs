@@ -437,8 +437,8 @@ export default {
         title: "Agenti che si parlano e si dividono il lavoro.",
         description: "In Noyau un agente può chiedere aiuto a un altro, affidargli una revisione e ricevere la risposta. I team di agenti si dividono una missione, e una mappa mostra come lavorano insieme.",
         lead: "Un agente può chiedere un esempio a un altro, affidargli una revisione e ricevere la risposta nel proprio thread. Ogni scambio resta visibile, così sai sempre chi ha chiesto cosa.",
-        hero: "agents",
-        heroAlt: "Uno scambio tra due agenti, aperto dal thread",
+        hero: "cockpit",
+        heroAlt: "The cockpit: the agents on the left, one thread in the middle, its plan and changes on the right",
         sections: [
           {
             title: "Chiedi, delega, ricevi la risposta",

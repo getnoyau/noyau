@@ -11,7 +11,8 @@ const site = process.env.SITE_URL;
 test.skip(!site, "SITE_URL missing: no static site to test");
 
 // .sr: text reserved for screen readers, deliberately clipped to 1 px.
-const audit = (page, scope) => auditUi(page, { scope, ignore: [".sr"] });
+// .px-stage, .stk-stage, .job-mini: decorative mock-ups shrunk with CSS zoom, so their padding shrinks too.
+const audit = (page, scope) => auditUi(page, { scope, ignore: [".sr", ".px-stage", ".stk-stage", ".job-mini"] });
 
 // Expected title: exact text, regex, or null (title only needs to be non-empty).
 const pages = [
@@ -377,7 +378,8 @@ test("scenes under reduced motion: end state, no pause button, phone scene compl
   await expect(box).toHaveClass(/\bstill\b/);
   await expect(box.locator(".sc-pause")).toBeHidden();
   await expect(box.locator(".sc-pane.on .sc-cap")).toBeVisible();
-  const phone = page.locator(".mobile-phone .sn-phone");
+  // The hero phone is the live scene; the mobile section plays a recorded loop once captures exist.
+  const phone = page.locator(".px-phone .sn-phone");
   await phone.scrollIntoViewIfNeeded();
   await expect(phone).toHaveClass(/\bstill\b/);
   await expect(phone.locator(".sn-msg").last()).toHaveCSS("opacity", "1");

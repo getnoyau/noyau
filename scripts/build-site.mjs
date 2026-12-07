@@ -21,7 +21,7 @@ import { PLUGINS_COPY } from "../apps/site/plugins-page.mjs";
 import { CONTACT_COPY } from "../apps/site/contact-page.mjs";
 import { SCENES_COPY } from "../apps/site/scenes-copy.mjs";
 import { HOME_COPY, HOME_JOBS } from "../apps/site/home-copy.mjs";
-import { phoneScene, scene } from "../apps/site/scenes.mjs";
+import { floatModels, floatQuota, floatReview, homeScene, miniScene, phoneScene, scene, terminals } from "../apps/site/scenes.mjs";
 import { ogJob, renderOgImages } from "./og-images.mjs";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -53,19 +53,29 @@ function engineBadge(name) {
 const COPY = Object.fromEntries(await Promise.all(LANGS.map(async (lang) => [lang, (await import(`../apps/site/i18n/${lang}.mjs`)).default])));
 
 fs.rmSync(out, { recursive: true, force: true });
-const write = (rel, content) => { const file = path.join(out, rel); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, content); };
+const writeNow = (rel, content) => { const file = path.join(out, rel); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, content); };
+// Pages wait for the stylesheet: its name hashes the inline styles they hoist into it (the CSP forbids style attributes).
+const CSS_MARK = "\u0000site-css\u0000";
+const pending = [];
+const write = (rel, content) => (typeof content === "string" && content.includes(CSS_MARK) ? pending.push([rel, content]) : writeNow(rel, content));
+const hoisted = new Map();
+const hoistStyles = (html) => html.replace(/ style="([^"]*)"/g, (_, rule) => {
+  if (!hoisted.has(rule)) hoisted.set(rule, hoisted.size.toString(36));
+  return ` data-s="${hoisted.get(rule)}"`;
+});
 // Assets named after their content: cached for a year with no risk of a stale version.
 function asset(name, content) {
   const hash = crypto.createHash("sha256").update(content).digest("hex").slice(0, 10);
   const url = `/assets/${name.replace(/(\.[a-z0-9]+)$/, `.${hash}$1`)}`;
-  write(url, content);
+  writeNow(url, content);
   return url;
 }
 const file = (from, name = path.basename(from)) => asset(name, fs.readFileSync(path.join(root, from)));
 
 const fonts = { inter: file("apps/web/public/fonts/inter-latin-wght-normal.woff2", "inter.woff2"), interExt: file("apps/web/public/fonts/inter-latin-ext-wght-normal.woff2", "inter-ext.woff2"), mono: file("apps/web/public/fonts/jetbrains-mono-latin-wght-normal.woff2", "mono.woff2") };
 const icon = file("apps/web/public/icon.svg", "icon.svg");
-const css = asset("site.css", ["site.css", "scenes.css"].map((name) => fs.readFileSync(path.join(root, "apps/site", name), "utf8")).join("\n").replace("/assets/inter.woff2", fonts.inter).replace("/assets/inter-ext.woff2", fonts.interExt).replace("/assets/mono.woff2", fonts.mono));
+const baseCss = ["site.css", "scenes.css"].map((name) => fs.readFileSync(path.join(root, "apps/site", name), "utf8")).join("\n").replace("/assets/inter.woff2", fonts.inter).replace("/assets/inter-ext.woff2", fonts.interExt).replace("/assets/mono.woff2", fonts.mono);
+const css = CSS_MARK;
 const js = file("apps/site/site.js");
 const media = {};
 const size = {};
@@ -163,7 +173,7 @@ function page({ c, key, title, description, body, preload = "", main = "", schem
   const jsonLdScript = canonical ? `\n${safeJsonLd(buildPageSchema({ c, key, title, description, canonical, version: pkgVersion, today: lastmod || today, ogImage, ...(schema || {}) }))}` : "";
   const robotsMeta = !key ? '<meta name="robots" content="noindex">\n' : noindex ? '<meta name="robots" content="noindex, follow">\n' : "";
   const f = c.footer;
-  return `<!DOCTYPE html>
+  return hoistStyles(`<!DOCTYPE html>
 <html lang="${langTag(c.lang)}">
 <head>
 <meta charset="utf-8">
@@ -222,7 +232,7 @@ ${body}
 <script src="${js}" defer></script>
 </body>
 </html>
-`;
+`);
 }
 
 function installBox(c) {
@@ -260,7 +270,26 @@ function heroShow(c) {
   return `<div class="showcase cine scenes" data-on="${t.tabs[0][0]}">
 <div class="sc-head"><div class="sc-tabs" role="tablist" aria-label="${esc(t.label)}">${tabs}</div>${pause}</div>
 <div class="sc-stage"><div class="sc-frame"><div class="sc-bar" aria-hidden="true"><i></i><i></i><i></i><span class="sc-title">Noyau · <span>${esc(t.tabs[0][1])}</span></span></div>
-<div class="sc-panes">${panes}</div></div></div></div>`;
+<div class="sc-panes">${panes}</div></div><div class="sc-floats">${floatModels(t)}${floatQuota(t)}${floatReview(t)}</div></div></div>`;
+}
+// Window chrome of the product shots outside the scene player: traffic lights and a centered title.
+const winBar = (title) => `<div class="px-bar" aria-hidden="true"><i></i><i></i><i></i><span>Noyau · ${esc(title)}</span></div>`;
+// Hero product shot: the cockpit window and the phone on one clock (site.js restarts both together), popovers layered on top.
+function heroStage(c) {
+  const t = SCENES_COPY[c.lang] || SCENES_COPY.en;
+  return `<div class="px-stage" aria-hidden="true"><div class="px-horizon"></div>
+<div class="px-win">${winBar(t.tabs[0][1])}<div class="px-pane sn-run on">${scene("cockpit", t)}</div></div>
+<div class="px-phone">${phoneScene(t, "on")}</div>
+${floatQuota(t)}${floatReview(t)}</div>`;
+}
+// Pinned moment: five bare terminals gather into the home screen as the page scrolls (CSS scroll timeline, static without it).
+function stackSection(c, x) {
+  const t = SCENES_COPY[c.lang] || SCENES_COPY.en;
+  const s = x.stack;
+  return `<section id="why" class="stk-band"><div class="stk-pin">
+<div class="wrap stk-head"><p class="kicker">${esc(s.kicker)}</p><div class="stk-titles"><div class="stk-before" aria-hidden="true"><h2>${esc(s.before)}</h2><p class="lead">${esc(s.beforeLead)}</p></div><div class="stk-after"><h2>${esc(s.after)}</h2><p class="lead">${esc(s.afterLead)}</p></div></div></div>
+<div class="stk-stage">${terminals(t)}<div class="stk-win">${winBar(t.homeScreen.title)}<div class="stk-pane">${homeScene(t)}</div></div></div>
+</div></section>`;
 }
 // Section that introduces the scene player: kicker pill, two-tone title, lead.
 function workspaceSection(c) {
@@ -279,7 +308,7 @@ function mobileSection(c) {
 <div class="mobile-copy"><p class="kicker">${esc(m.eyebrow)}</p><h2>${esc(m.title)}</h2><p class="lead">${esc(m.lead)}</p>
 <ul class="mobile-points">${m.points.map((point) => `<li>${ICON.check}<span>${esc(point)}</span></li>`).join("")}</ul>
 <a class="btn" href="${url("mobile", c.lang)}">${esc(m.cta)}${ICON.arrow}</a></div>
-<div class="mobile-device"><div class="mobile-glow"></div><div class="mobile-phone">${phoneScene(t)}</div></div>
+<div class="mobile-device"><div class="mobile-glow"></div><div class="mobile-phone">${loopName("phone", c.lang) ? loop(loopName("phone", c.lang), "phone-loop") : phoneScene(t, "on")}</div></div>
 </div></section>`;
 }
 const player = (h, { src, cover, width, height, label, clip = false }) => clip
@@ -415,7 +444,10 @@ const OS_BUTTON = (c, label) => `<a class="btn primary" data-os-download${dlData
 const heroCmd = (c, id) => `<div class="hero-cmd"><span aria-hidden="true">$</span><code id="${id}">${esc(INSTALL.unix)}</code><button type="button" class="hc-copy" data-copy-target="${id}" data-copied="${esc(c.install.copied)}">${esc(c.install.copy)}</button></div>`;
 const accent = (title, part) => (part && title.includes(part) ? esc(title).replace(esc(part), `<span class="grad">${esc(part)}</span>`) : esc(title));
 // First published still among a job's candidates, in the page's language, then in English.
-const jobShot = (names, lang) => names.map((name) => [`${name}-${lang}.webp`, `${name}-en.webp`]).flat().find((file) => media[file]);
+const jobShot = (name, lang) => [`${name}-${lang}.webp`, `${name}-en.webp`].find((file) => media[file]);
+// Short muted loop (clip-<key>-<lang>.mp4 and its .webp poster), loaded and played by site.js only once on screen.
+const loopName = (key, lang) => [`clip-${key}-${lang}`, `clip-${key}-en`].find((name) => media[`${name}.mp4`] && media[`${name}.webp`]);
+const loop = (name, cls) => `<video class="${cls}" muted loop playsinline preload="none" poster="${media[`${name}.webp`]}" data-src="${media[`${name}.mp4`]}" ${size[`${name}.webp`]} aria-hidden="true"></video>`;
 
 function home(c) {
   const h = c.home;
@@ -425,10 +457,11 @@ function home(c) {
   const engineTrack = h.engines.list.map(engineBadge).join(" ");
   const jobs = HOME_JOBS.map(({ key, img, feature }, index) => {
     const [tag, title, text] = x.jobs.items[key];
-    const file = jobShot(img, c.lang);
+    const file = jobShot(img[0], c.lang);
+    const clip = loopName(key, c.lang);
     return `<a class="job job-${key}${index < 2 ? " wide" : index === HOME_JOBS.length - 1 ? " full" : ""}" href="${url(`feature-${feature}`, c.lang)}">
 <div class="job-text"><p class="tag">${esc(tag)}</p><h3>${esc(title)}</h3><p>${esc(text)}</p><span class="more">${esc(c.common.learnMore)} ${ICON.arrow}</span></div>
-<div class="job-shot">${file ? shot(file, "") : ""}</div>
+<div class="job-shot">${clip ? loop(clip, "job-loop") : file ? shot(file, "") : `<div class="job-mini sn-run on still">${miniScene(key, SCENES_COPY[c.lang] || SCENES_COPY.en)}</div>`}</div>
 </a>`;
   }).join("\n");
   const TRUST_ICONS = [ICON.server, ICON.code, ICON.seal, ICON.gift];
@@ -438,7 +471,7 @@ function home(c) {
 ${h.compare.rows.slice(0, HOME_ROWS).map(([label, ...cells]) => `<tr><th scope="row">${esc(label)}</th>${cells.map((cell) => `<td>${esc(cell)}</td>`).join("")}</tr>`).join("\n")}
 </tbody></table></div>`;
   const faq = h.faq.items.map(([question, answer]) => `<details><summary>${esc(question)}</summary><p>${esc(answer)}</p></details>`).join("\n");
-  const body = `<section class="hero home-hero sig cine-hero"><div class="cine-core" aria-hidden="true">${ORBIT}<span class="cine-dot"></span></div><div class="wrap">
+  const body = `<section class="hero home-hero sig px-hero"><div class="px-glow" aria-hidden="true"></div><div class="wrap px-grid">
 <div class="hero-copy">
 <p class="eyebrow">${esc(x.hero.eyebrow)}</p>
 <h1>${accent(x.hero.title, x.hero.accent)}</h1>
@@ -447,9 +480,12 @@ ${h.compare.rows.slice(0, HOME_ROWS).map(([label, ...cells]) => `<tr><th scope="
 ${heroCmd(c, "hero-cmd")}
 <ul class="proof">${proof}</ul>
 </div>
-<div class="marquee-wrap" aria-label="${esc(h.engines.label)}"><p class="marquee-label">${esc(h.engines.label)}</p><div class="marquee"><div class="marquee-track engines-track">${engineTrack}<span aria-hidden="true" class="marquee-dup">${engineTrack}</span></div></div></div>
-</div></section>
+${heroStage(c)}
+</div>
+<div class="wrap"><div class="marquee-wrap" aria-label="${esc(h.engines.label)}"><p class="marquee-label">${esc(h.engines.label)}</p><div class="marquee"><div class="marquee-track engines-track">${engineTrack}<span aria-hidden="true" class="marquee-dup">${engineTrack}</span></div></div></div></div>
+</section>
 ${workspaceSection(c)}
+${stackSection(c, x)}
 <section id="jobs" class="jobs-band"><div class="wrap">
 <div class="section-head center kick"><p class="kicker">${esc(x.jobs.kicker)}</p><h2>${esc(x.jobs.title)} <span>${esc(x.jobs.accent)}</span></h2><p class="lead">${esc(x.jobs.lead)}</p></div>
 <div class="jobs">${jobs}</div>
@@ -942,6 +978,8 @@ for (const lang of DOC_LANGS) {
 // The publisher's named legal texts stay out of the public repository: a build from it skips them.
 for (const key of Object.keys(LEGAL_PAGES)) if (fs.existsSync(path.join(root, legalSrc(key)))) for (const lang of LEGAL_LANGS) write(`${ROUTES[key][lang].slice(1)}index.html`, legalPage(key, lang));
 write("404.html", notFound());
+const cssUrl = asset("site.css", `${baseCss}\n${[...hoisted].map(([rule, id]) => `[data-s="${id}"]{${rule}}`).join("\n")}\n`);
+for (const [rel, content] of pending.splice(0)) writeNow(rel, content.replaceAll(CSS_MARK, cssUrl));
 
 const extraLlmsMarkdown = [
   ...Object.keys(COMPARISONS).map((key) => {

@@ -189,6 +189,31 @@
     watch(phone, function () { replay(phone); });
     setInterval(function () { if (phone.classList.contains("live") && !document.hidden) replay(phone); }, 9000);
   });
+  // Hero shot: the cockpit window and the phone replay together, so the phone answers what the desktop asks.
+  $$(".px-stage").forEach(function (stage) {
+    var parts = $$(".sn-run, .sn-phone", stage);
+    if (still) { stage.classList.add("still"); parts.forEach(function (part) { part.classList.add("still", "live"); }); return; }
+    if (!("IntersectionObserver" in window)) { parts.forEach(function (part) { part.classList.add("live"); }); return; }
+    new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) { parts.forEach(function (part) { part.classList.toggle("live", entry.isIntersecting); }); });
+    }, { threshold: 0.1 }).observe(stage);
+    setInterval(function () { if (parts[0].classList.contains("live") && !document.hidden) parts.forEach(replay); }, 10000);
+  });
+  // Bento scenes: end state without script or under reduced motion, otherwise played each time they come on screen.
+  $$(".job-mini").forEach(function (mini) {
+    if (still) { mini.classList.add("live"); return; }
+    mini.classList.toggle("still", false);
+    watch(mini, function () { replay(mini); });
+  });
+  // Homepage loops (bento cards, phone): the file loads once on screen, plays only while visible; the poster stays under reduced motion.
+  if (!still && "IntersectionObserver" in window) $$("video.job-loop, video.phone-loop").forEach(function (video) {
+    new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) { if (!video.src) video.src = video.dataset.src; video.play().catch(function () {}); }
+        else if (!video.paused) video.pause();
+      });
+    }, { threshold: 0.2 }).observe(video);
+  });
   // Scene player: tabs, caption, window title, progress underline, pause, auto-advance looping through the scenes.
   $$(".showcase.scenes").forEach(function (box) {
     var tabs = $$('[role="tab"]', box), panes = $$(".sc-pane", box), pause = $(".sc-pause", box), title = $(".sc-title span", box);
@@ -236,11 +261,15 @@
 
   // Soft reveal of blocks below the fold, cascading between neighbors; what is already on screen does not move.
   if (!still && "IntersectionObserver" in window) {
+    var scrollDriven = window.CSS && CSS.supports("animation-timeline: view()");
     var seen = new IntersectionObserver(function (entries) { entries.forEach(function (entry) { if (entry.isIntersecting) { entry.target.classList.add("in"); seen.unobserve(entry.target); } }); }, { threshold: 0.12, rootMargin: "0px 0px -40px 0px" });
     $$(".section-head, .feature, .stats, .pains li, .home-steps li, .home-install, .grid > *, .faq, .cta-big .wrap, #compare .table, main section:not(.hero) .card, main section:not(.hero) .shot, main section:not(.hero) .video, .code-card, .steps > *, .feature-text, .geo-qa, .ticks li, .doc-links > *, .doc-body > h2, .doc-body > pre, .doc-body > .table, .band .wrap > h2, .band .wrap > .lead, .pager, .citable").forEach(function (el) {
       if (el.getBoundingClientRect().top < innerHeight || (el.parentElement && el.parentElement.closest(".rv"))) return;
       var index = Array.prototype.indexOf.call(el.parentElement.children, el) % 4;
-      el.classList.add("rv"); if (index) el.classList.add("rv-d" + Math.min(index, 3)); seen.observe(el);
+      el.classList.add("rv");
+      // With scroll-driven animations the block follows the scroll and is never left hidden.
+      if (scrollDriven) { el.classList.add("sd"); return; }
+      if (index) el.classList.add("rv-d" + Math.min(index, 3)); seen.observe(el);
     });
   }
 

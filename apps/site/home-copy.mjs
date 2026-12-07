@@ -35,6 +35,11 @@ const en = {
       ["Free", "Every feature is free on your own hardware. Noyau Connect, remote access without a VPN, is the only paid option."],
     ],
   },
+  stack: {
+    kicker: "Why one workspace",
+    before: "Five agents. Five terminals.", beforeLead: "Each one waits for you in its own window, and you find out an hour later.",
+    after: "One screen for all of them.", afterLead: "Every agent, its engine, its quota and what it waits for, in one place. Answer from your desk or your phone.",
+  },
   compareCta: "See the full comparison",
 };
 

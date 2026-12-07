@@ -165,10 +165,55 @@ const SCENES = { cockpit, models, board, plans, multi, browser };
 export const SCENE_KEYS = Object.keys(SCENES);
 export const scene = (key, t) => `<div class="sn sn-${key}" aria-hidden="true">${SCENES[key](t)}</div>`;
 
+// Popovers layered over the product shots (hero and scene player): model menu, quota rings, second-model review.
+export function floatModels(t) {
+  const f = t.float;
+  const rows = [["claude", "Opus 5.5", "1M", 1], ["codex", "GPT-5.5", "400k", 0], ["gemini", "Gemini Pro", "1M", 0], ["opencode", "Qwen Code", "256k", 0]];
+  return `<div class="fl fl-models" aria-hidden="true"><p class="fl-h">${esc(f.engines)}</p>${rows.map(([engine, model, ctx, on]) => `<span class="fl-row${on ? " on" : ""}">${engineBrandSvg(engine, { size: 14 })}<b>${model}</b><small>${ctx}</small>${on ? `<i>${I.check}</i>` : ""}</span>`).join("")}</div>`;
+}
+export function floatQuota(t) {
+  const f = t.float;
+  const rows = [["claude", "Claude", 64, ""], ["codex", "Codex", 22, "ok"], ["gemini", "Gemini", 8, "ok"]];
+  return `<div class="fl fl-quota" aria-hidden="true"><p class="fl-h">${esc(f.quota)}<em>${esc(f.session)}</em></p>${rows.map(([engine, name, pct, cls]) => `<span class="fl-q">${engineBrandSvg(engine, { size: 13 })}<b>${name}</b><span class="fl-bar ${cls}"><i style="width:${pct}%"></i></span><small>${pct}%</small></span>`).join("")}<p class="fl-foot">${esc(f.resets)}</p></div>`;
+}
+export function floatReview(t) {
+  const f = t.float;
+  return `<div class="fl fl-review" aria-hidden="true"><span class="fl-rv-ico">${I.shield}</span><span><b>${esc(f.review)}</b><small>${engineBrandSvg("codex", { size: 11 })}${esc(f.reviewer)}</small></span><span class="sn-badge ok">${I.check}${esc(f.verdict)}</span></div>`;
+}
+
+// Pinned "too many windows" moment: one bare terminal per agent, each in its own corner of the screen.
+export function terminals(t) {
+  return `<div class="stk-terms" aria-hidden="true">${t.terms.map(([engine, dir, lines], i) => `<div class="stk-term stk-t${i}"><div class="stk-term-bar"><i></i><i></i><i></i><span>${engineBrandSvg(engine, { size: 11 })}${esc(dir)}</span></div><pre>${lines.map((line) => `<span class="${line.startsWith("?") ? "t-ask" : line.startsWith("!") ? "t-err" : line.startsWith("›") ? "t-cmd" : ""}">${esc(line)}</span>`).join("\n")}</pre></div>`).join("")}</div>`;
+}
+// Home screen that gathers the same agents: one tile each with engine, state and progress, quotas on the side.
+export function homeScene(t) {
+  const h = t.homeScreen, a = t.agents;
+  const tiles = [["atlas", a.checkout, "claude", "waiting", h.notes[0]], ["orbit", a.billing, "codex", "working", h.notes[1]], ["helix", a.api, "opencode", "working", h.notes[2]], ["lumen", a.articles, "gemini", "done", h.notes[3]], ["atlas", a.e2e, "copilot", "waiting", h.notes[4]]];
+  const tile = ([project, name, engine, state, note]) => `<div class="sn-tile ${state}"><div class="sn-tile-h">${proj(project, 22)}<b>${esc(name)}</b><i class="sn-dot ${state}"></i></div><p>${esc(note)}</p><div class="sn-tile-f">${engineBrandSvg(engine, { size: 12 })}<span>${esc(t.status[state])}</span></div></div>`;
+  const quotas = [["claude", "Claude", 64, ""], ["codex", "Codex", 22, "ok"], ["gemini", "Gemini", 8, "ok"], ["copilot", "Copilot", 41, ""]];
+  return `<div class="sn sn-home" aria-hidden="true">${top([["atlas", a.checkout, "waiting"], ["orbit", a.billing, "working"], ["helix", a.api, "working"], ["atlas", a.e2e, "waiting"]], t)}<div class="sn-body">${rail("home")}<section class="sn-dash"><div class="sn-dash-h"><b>${esc(h.title)}</b><span class="sn-badge warn">${esc(h.waiting)}</span></div><div class="sn-tiles">${tiles.map(tile).join("")}</div></section>
+<aside class="sn-aside sn-quotas"><p class="sn-label">${esc(t.float.quota)}</p>${quotas.map(([engine, name, pct, cls]) => `<div class="fl-q">${engineBrandSvg(engine, { size: 13 })}<b>${name}</b><span class="fl-bar ${cls}"><i style="width:${pct}%"></i></span><small>${pct}%</small></div>`).join("")}<p class="sn-hint">${esc(t.float.resets)}</p></aside></div></div>`;
+}
+
+// Bento mini scenes: a scene cropped to its point, or a small panel of its own (review findings, team accounts).
+function review(t) {
+  const r = t.review, a = t.agents;
+  return `${top([["atlas", a.checkout, "working"]], t)}<div class="sn-body">${rail("board")}<section class="sn-review"><div class="sn-review-h">${mark("codex")}<span><b>${esc(r.title)}</b><small>feat/one-tap-pay · #42</small></span><span class="sn-badge warn a-in"${d(2.2)}>${esc(r.verdict)}</span></div>
+${r.findings.map(([level, text], i) => `<div class="sn-finding a-in lv-${i}"${d(0.5 + i * 0.5)}><em>${esc(level)}</em><span>${esc(text)}</span></div>`).join("")}</section></div>`;
+}
+function team(t) {
+  const r = t.team;
+  const people = [["MB", "#b79cff", 0, 3], ["TK", "#6fb8ff", 1, 2], ["IN", "#5ee6a0", 1, 4], ["SR", "#ffd166", 2, 1]];
+  return `${top([], t)}<div class="sn-body">${rail("gear")}<section class="sn-team"><div class="sn-review-h"><span><b>${esc(r.title)}</b><small>${esc(r.sso)}</small></span></div>
+${people.map(([initials, color, role, agents], i) => `<div class="sn-member a-in"${d(0.3 + i * 0.35)}><span class="sn-ava" style="--c:${color}">${initials}</span><span><b>${esc(r.names[i])}</b><small>${esc(r.roles[role])}</small></span><span class="sn-member-n">${agents} ${esc(r.agents)}</span><span class="sn-badge ok">${I.lock}${esc(r.sandbox)}</span></div>`).join("")}</section></div>`;
+}
+const MINIS = { board, plans, review, browser, multichat: multi, team };
+export const miniScene = (key, t) => `<div class="sn sn-mini sn-${key === "multichat" ? "multi" : key}" aria-hidden="true">${MINIS[key](t)}</div>`;
+
 // Phone scene for the mobile section: push notification, a question answered in one tap, and the result.
-export function phoneScene(t) {
+export function phoneScene(t, cls = "") {
   const s = t.phone, a = t.agents;
-  return `<div class="sn sn-phone" aria-hidden="true"><div class="sn-status"><b>14:32</b><span class="sn-island"></span><span class="sn-bars"><i></i><i></i><i></i><i></i></span></div>
+  return `<div class="sn sn-phone${cls ? ` ${cls}` : ""}" aria-hidden="true"><div class="sn-status"><b>14:32</b><span class="sn-island"></span><span class="sn-bars"><i></i><i></i><i></i><i></i></span></div>
 <div class="sn-notif a-in"${d(0.6)}><span class="sn-logo">${LOGO}</span><span><b>${esc(a.checkout)}</b><small>${esc(s.notif)}</small></span><time>${esc(s.now)}</time></div>
 <div class="sn-top"><span class="sn-logo">${LOGO}</span><div class="sn-chips"><span class="sn-chip">${proj("atlas", 16)}<b>${esc(a.checkout)}</b><i class="sn-dot waiting"></i></span></div></div>
 <div class="sn-feed"><p class="sn-day">${esc(t.today)}</p>

@@ -437,8 +437,8 @@ export default {
         title: "서로 대화하며 일을 나누는 에이전트.",
         description: "Noyau에서는 에이전트가 다른 에이전트에게 도움을 요청하고, 리뷰를 맡기고, 답을 돌려받을 수 있습니다. 에이전트 팀은 미션을 나눠 맡고, 맵에서 협업 과정을 한눈에 볼 수 있습니다.",
         lead: "에이전트는 다른 에이전트에게 예시를 요청하거나 리뷰를 맡기고, 그 답을 자기 스레드에서 받습니다. 모든 대화가 기록되어 누가 무엇을 요청했는지 항상 알 수 있습니다.",
-        hero: "agents",
-        heroAlt: "스레드에서 연 두 에이전트 간의 대화",
+        hero: "cockpit",
+        heroAlt: "The cockpit: the agents on the left, one thread in the middle, its plan and changes on the right",
         sections: [
           {
             title: "요청하고, 맡기고, 답을 받기",

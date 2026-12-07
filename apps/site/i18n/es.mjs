@@ -154,7 +154,7 @@ export default {
         title: "Agentes que hablan entre sí y se reparten el trabajo.",
         description: "En Noyau, un agente puede pedir ayuda a otro, encargarle una revisión y recibir la respuesta. Los equipos de agentes se reparten una misión y un mapa muestra cómo colaboran.",
         lead: "Un agente puede pedirle un ejemplo a otro, encargarle una revisión y recibir la respuesta en su propio hilo. Todos los intercambios quedan a la vista, así que siempre sabes quién pidió qué.",
-        hero: "agents", heroAlt: "Un intercambio entre dos agentes, abierto desde el hilo",
+        hero: "cockpit", heroAlt: "The cockpit: the agents on the left, one thread in the middle, its plan and changes on the right",
         sections: [
           { title: "Pedir, delegar, recibir la respuesta", text: "Un bus de mensajes entre agentes y unas herramientas de línea de comandos permiten a un agente ver la lista de los demás, leer su contexto, enviarles un mensaje o una tarea y esperar la respuesta. Cada intercambio queda señalado en ambos hilos y se abre con un clic.", points: ["Identidades de agente estables que sobreviven a los cambios de motor", "Un agente puede crear otro agente con un primer prompt"] },
           { title: "Equipos de agentes", text: "Lanzar un equipo pone en marcha varios agentes en la misma misión. Se reparten el trabajo y hablan entre sí, y cada uno conserva su propio hilo, que puedes seguir.", points: ["Comandos fork, team y wait para la orquestación", "Worktrees de git aislados, para que los agentes no sobrescriban el trabajo de los demás"] },

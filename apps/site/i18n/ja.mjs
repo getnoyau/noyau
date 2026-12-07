@@ -437,8 +437,8 @@ export default {
         title: "エージェント同士が話し合い、仕事を分担する。",
         description: "Noyau では、エージェントが別のエージェントに助けを求め、レビューを任せ、その回答を受け取れます。エージェントチームはミッションを分担し、その連携の様子をマップで確認できます。",
         lead: "エージェントは別のエージェントに例を尋ねたり、レビューを任せたりして、その回答を自分のスレッドで受け取れます。やり取りはすべて表示されるので、誰が何を頼んだのか常に把握できます。",
-        hero: "agents",
-        heroAlt: "スレッドから開いた、2 つのエージェント間のやり取り",
+        hero: "cockpit",
+        heroAlt: "The cockpit: the agents on the left, one thread in the middle, its plan and changes on the right",
         sections: [
           {
             title: "頼む、任せる、答えを受け取る",

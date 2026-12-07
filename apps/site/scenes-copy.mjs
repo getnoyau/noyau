@@ -24,6 +24,17 @@ const en = {
   plans: { overnight: "Overnight", all: "All plans", title: "Public API v2, end to end", running: "Running", window: "23:00 → 07:00", autonomous: "Runs without asking", engines: "Claude and Codex", parts: ["Cursor pagination", "Rate-limit headers", "OpenAPI reference", "SDK examples", "Changelog entry"], status: { done: "Done", run: "In progress", review: "In review", todo: "Waiting" }, pace: "Tonight's window", paceNote: "3 of 5 parts done", morning: "Your morning summary is ready", morningNote: "4 parts done, 1 to review" },
   multi: { layout: "Layout", addModule: "Module", module: "Board", cardA: "OpenAPI reference", cardB: "Rate limits", cells: [["Make the pay button match dark mode", "Native buttons now follow the system theme on both platforms."], ["Draft the refund email", "Draft ready, with the prorated amount and the next billing date."], ["Turn the release notes into a post", ""]] },
   browser: { live: "Live", drives: "The agent drives", you: "You drive", mission: "Mission", goal: "Check the launch page on mobile and fix what breaks.", steps: ["Opened the launch page at 390 px", "Clicked “Start free trial”", "Found the button under the fold", "Moving it above the pricing table"], note: "Keep the button green", takeOver: "Take over" },
+  float: { engines: "Engine", quota: "Quotas", session: "5 h window", resets: "Claude resets in 1 h 40", review: "Second-model review", reviewer: "Codex · GPT-5.5", verdict: "Approved" },
+  terms: [
+    ["claude", "~/atlas", ["› add Apple Pay to checkout", "  edited PaymentSheet.tsx +48 −2", "? allow Bash: npm run e2e  [y/n]"]],
+    ["codex", "~/orbit", ["› prorate annual plans", "  14 of 22 cases passing", "  running vitest…"]],
+    ["gemini", "~/lumen", ["› draft the launch article", "  section 3 of 5 written"]],
+    ["opencode", "~/helix", ["› paginate API v2", "! rate limit reached, retry in 2 h"]],
+    ["copilot", "~/atlas", ["› end-to-end tests", "? which card should fail?  [1/2/3]"]],
+  ],
+  homeScreen: { title: "Active agents", waiting: "2 waiting for you", notes: ["Asks to run the end-to-end tests", "14 of 22 cases covered", "Moved to Claude after a rate limit", "Article ready for review", "Asks which card should fail"] },
+  review: { title: "Review by Codex", verdict: "2 to fix", findings: [["High", "The refund ignores the coupon amount"], ["Medium", "No test for a declined card"], ["Low", "The pay button label is not translated"]] },
+  team: { title: "Accounts", sso: "SSO · OIDC", names: ["Maya", "Tom", "Inès", "Sam"], roles: ["Admin", "Member", "Guest"], agents: "agents", sandbox: "Sandbox" },
   phone: { notif: "needs your OK: git merge", now: "now", ask: "Merge one-tap checkout once the review passes.", review: "The review passed on Codex. I'll ask before merging.", permission: "permission", request: "The agent asks to run:", allow: "Allow", deny: "Deny", allowed: "allowed", merged: "Merged as" },
 };
 

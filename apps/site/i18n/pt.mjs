@@ -437,8 +437,8 @@ export default {
         title: "Agentes que conversam entre si e dividem o trabalho.",
         description: "No Noyau, um agente pode pedir ajuda a outro, repassar uma revisão e receber a resposta de volta. Equipes de agentes dividem uma missão, e um mapa mostra como elas trabalham juntas.",
         lead: "Um agente pode pedir um exemplo a outro, repassar uma revisão e receber a resposta na própria conversa. Cada troca fica visível, então você sempre sabe quem pediu o quê.",
-        hero: "agents",
-        heroAlt: "Uma troca entre dois agentes, aberta a partir da conversa",
+        hero: "cockpit",
+        heroAlt: "The cockpit: the agents on the left, one thread in the middle, its plan and changes on the right",
         sections: [
           {
             title: "Pedir, delegar, receber a resposta",

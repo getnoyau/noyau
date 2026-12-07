@@ -437,8 +437,8 @@ export default {
         title: "Agenci, którzy rozmawiają ze sobą i dzielą się pracą.",
         description: "W Noyau agent może poprosić innego o pomoc, zlecić mu review i dostać odpowiedź z powrotem. Zespoły agentów dzielą między siebie misję, a mapa pokazuje, jak współpracują.",
         lead: "Agent może poprosić innego o przykład, zlecić review i dostać odpowiedź we własnym wątku. Każda wymiana jest widoczna, więc zawsze wiesz, kto o co pytał.",
-        hero: "agents",
-        heroAlt: "Wymiana między dwoma agentami, otwarta z wątku",
+        hero: "cockpit",
+        heroAlt: "The cockpit: the agents on the left, one thread in the middle, its plan and changes on the right",
         sections: [
           {
             title: "Zapytaj, zleć, odbierz odpowiedź",
