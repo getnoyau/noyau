@@ -21,6 +21,7 @@ import { PinnedStrip } from "../conversation/pinned-strip.jsx";
 import { ThreadMenu } from "../threads/thread-menu.jsx";
 import { EngineUpdateBar } from "../engine-controls.jsx";
 import { BrowserPreviewPanel } from "../browser-preview-panel.jsx";
+import { MissionBrowserPanel } from "../mission-browser/mission-browser-panel.jsx";
 import { CreateFileModal } from "../create-file-modal.jsx";
 import { api } from "../app/api.js";
 import { closeAgent } from "../app/close-agent.jsx";
@@ -97,6 +98,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
   }, []);
   const [changesOpen, setChangesOpen] = useState(false);
   const [browserOpen, setBrowserOpen] = useState(false);
+  const [localPreviewOpen, setLocalPreviewOpen] = useState(false);
   const [changeCount, setChangeCount] = useState(0);
   const [isRepo, setIsRepo] = useState(false);
   const [todoDetail, setTodoDetail] = useState(null);
@@ -814,7 +816,8 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
       </div>
 
       {changesOpen && <React.Suspense fallback={null}><GitPanel session={session} api={api} initialPath={changesOpen.path} initialTab={changesOpen.tab} initialPr={changesOpen.pr} initialShip={Boolean(changesOpen.ship)} request={changesOpen.request} onClose={() => setChangesOpen(false)} onInsert={insertConversation} onSend={(text) => { onInteract?.(); transmit({ type: "submit", data: text }); }} /></React.Suspense>}
-      {browserOpen && <BrowserPreviewPanel session={session} api={api} onClose={() => setBrowserOpen(false)} onInsert={(text) => { insertConversation(text); }} />}
+      {browserOpen && <MissionBrowserPanel session={session} api={api} onClose={() => setBrowserOpen(false)} onInsert={insertConversation} onLocalPreview={() => { setBrowserOpen(false); setLocalPreviewOpen(true); }} />}
+      {localPreviewOpen && <BrowserPreviewPanel session={session} api={api} onClose={() => setLocalPreviewOpen(false)} onInsert={insertConversation} />}
       {projectFilesOpen && attachedProject && <Modal onClose={() => setProjectFilesOpen(false)} size="lg" phone="full" className="agent-project-files-modal" title={`${tr("common.projectFiles")} · ${attachedProject.name}`}><ProjectFilesSection project={attachedProject} agents={sessions.filter((agent) => agent.projectId === attachedProject.id)} onOpenAgent={(id) => { setProjectFilesOpen(false); onSwitchAgent(id); }} startOpen /></Modal>}
       {snapshot !== null && <TerminalSnapshotModal snapshot={snapshot} onClose={() => setSnapshot(null)} onCopyText={copyText} />}
       {todoPicker && <TodoTagPicker onPick={tagTodo} onClose={() => setTodoPicker(false)} projectId={session.projectId || null} projectName={session.project?.name || null} />}

@@ -66,6 +66,11 @@ export const AGENT_ROUTES = [
   rule("GET POST", `/api/projects/${ID}/files/sort`),
   rule("GET", `/api/projects/${ID}/files/sort/scan`),
   rule("POST", `/api/projects/${ID}/files/sort/(?:trash|keep|finish)`),
+  // scripts/noyau-browser.mjs: the agent's own mission browser (routes/mission-browser.js checks it is its own);
+  // taking over, annotating and watching the stream stay with the user.
+  rule("GET DELETE", `/api/sessions/${ID}/browser`),
+  rule("POST", `/api/sessions/${ID}/browser/(?:open|action|viewport|recordings|recordings/stop)`),
+  rule("GET", `/api/sessions/${ID}/browser/(?:read|screenshot|annotations|recordings(?:/${ID})?)`),
   // scripts/noyau-board.mjs.
   rule("GET", `/api/projects/${ID}/tracking`),
   rule("GET PUT DELETE", `/api/projects/${ID}/tracking/${ID}`),

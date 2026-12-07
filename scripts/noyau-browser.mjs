@@ -1,0 +1,89 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: AGPL-3.0-only
+// The agent's mission browser: an isolated Chromium on the Noyau server that the user watches live and can take over.
+process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+import fs from "node:fs/promises";
+
+const USAGE = `Usage: node scripts/noyau-browser.mjs <command>
+  open [url] [--viewport desktop|tablet|mobile]   start the browser (the user sees it in the conversation)
+  go <url>                 navigate
+  read                     page text and clickable controls with their selectors
+  click <selector>         click an element (or: click <x> <y>)
+  type <selector> <text>   fill a field (--secret hides the text in the step log)
+  press <key>              Enter, Tab, Escape, ArrowDown, Control+a...
+  scroll <deltaY>          scroll by pixels (negative = up)
+  back | forward | reload
+  screenshot <file.png>    save what the page shows
+  annotations              notes the user pinned on the page (selector, box, image path)
+  record start [title] | record stop | recordings
+  close`;
+
+const apiBase = process.env.NOYAU_API_URL || "https://127.0.0.1:4242";
+const sessionId = process.env.NOYAU_SESSION_ID;
+
+async function api(pathname, { method = "GET", body, raw = false } = {}) {
+  const headers = { authorization: `Bearer ${process.env.NOYAU_AGENT_TOKEN}` };
+  if (body) headers["content-type"] = "application/json";
+  const response = await fetch(`${apiBase}/api/sessions/${encodeURIComponent(sessionId)}/browser${pathname}`, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  if (!response.ok) {
+    const payload = await response.json().catch(() => ({}));
+    throw new Error(payload.error || `Noyau: error ${response.status}`);
+  }
+  return raw ? Buffer.from(await response.arrayBuffer()) : response.json();
+}
+
+const print = (data) => process.stdout.write(`${typeof data === "string" ? data : JSON.stringify(data, null, 2)}\n`);
+const action = (body) => api("/action", { method: "POST", body }).then(({ step, state }) => print({ step, url: state.url }));
+
+function formatPage(page) {
+  const controls = page.controls.map((control, index) => `${index + 1}. [${control.tag}${control.type ? `:${control.type}` : ""}] ${control.label || "(no label)"}  ${control.selector || `@${control.center.x},${control.center.y}`}`);
+  return [`# ${page.title}`, page.url, "", page.text, page.isTruncated ? "\n[text truncated]" : "", "", "## Controls", ...controls].join("\n");
+}
+
+async function main(argv) {
+  const [command, ...rest] = argv;
+  if (!command || command === "help" || command === "--help") return print(USAGE);
+  if (!process.env.NOYAU_AGENT_TOKEN || !sessionId) throw new Error("Run this from a Noyau agent (NOYAU_AGENT_TOKEN and NOYAU_SESSION_ID are missing).");
+  const flag = (name) => {
+    const index = rest.indexOf(name);
+    if (index < 0) return null;
+    const [, value] = rest.splice(index, 2);
+    return value ?? "";
+  };
+  switch (command) {
+    case "open": {
+      const viewport = flag("--viewport") || undefined;
+      return print(await api("/open", { method: "POST", body: { url: rest[0], viewport } }));
+    }
+    case "go": return action({ type: "navigate", url: rest[0] });
+    case "read": return print(formatPage(await api("/read")));
+    case "click": return rest.length >= 2 && rest.every((value) => /^\d+$/.test(value)) ? action({ type: "click", x: Number(rest[0]), y: Number(rest[1]) }) : action({ type: "click", selector: rest.join(" ") });
+    case "type": {
+      const isSecret = rest.includes("--secret");
+      const [selector, ...words] = rest.filter((value) => value !== "--secret");
+      return action({ type: "type", selector, text: words.join(" "), secret: isSecret });
+    }
+    case "press": return action({ type: "press", key: rest[0] });
+    case "scroll": return action({ type: "scroll", deltaY: Number(rest[0]) });
+    case "back": case "forward": case "reload": return action({ type: command });
+    case "screenshot": {
+      if (!rest[0]) throw new Error("Give the PNG file to write.");
+      await fs.writeFile(rest[0], await api("/screenshot", { raw: true }));
+      return print(rest[0]);
+    }
+    case "annotations": return print((await api("/annotations")).annotations);
+    case "record": {
+      if (rest[0] === "start") return print(await api("/recordings", { method: "POST", body: { title: rest.slice(1).join(" ") } }));
+      if (rest[0] === "stop") return print(await api("/recordings/stop", { method: "POST" }));
+      throw new Error("record start [title] | record stop");
+    }
+    case "recordings": return print((await api("/recordings")).recordings);
+    case "close": return print(await api("", { method: "DELETE" }));
+    default: throw new Error(`Unknown command "${command}".\n${USAGE}`);
+  }
+}
+
+main(process.argv.slice(2)).catch((error) => {
+  process.stderr.write(`${error.message}\n`);
+  process.exit(1);
+});

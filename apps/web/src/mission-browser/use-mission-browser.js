@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { useCallback, useEffect, useRef, useState } from "react";
+import { apiEventStream } from "../app/api.js";
+
+const RECONNECT_DELAY_MS = 2000;
+const MAX_LIVE_STEPS = 30;
+
+// The mission browser of one agent: its server state, the live frames and the user's commands.
+export function useMissionBrowser({ api, sessionId }) {
+  const base = `/api/sessions/${encodeURIComponent(sessionId)}/browser`;
+  const [isOpen, setIsOpen] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [state, setState] = useState(null);
+  const [frame, setFrame] = useState(null);
+  const [steps, setSteps] = useState([]);
+  const [recordings, setRecordings] = useState([]);
+  const [error, setError] = useState(null);
+  const [isUnavailable, setIsUnavailable] = useState(false);
+  const streamRef = useRef(null);
+
+  const refresh = useCallback(async () => {
+    try {
+      const data = await api(base);
+      setIsOpen(Boolean(data?.open));
+      if (data?.state) setState(data.state);
+      setRecordings(data?.recordings || []);
+      setError(null);
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [api, base]);
+
+  useEffect(() => { refresh(); }, [refresh]);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const controller = new AbortController();
+    streamRef.current = controller;
+    let timer = null;
+    const connect = () => {
+      apiEventStream(`${base}/stream`, {
+        signal: controller.signal,
+        onEvent: (event, payload) => {
+          if (event === "frame") setFrame({ src: `data:image/jpeg;base64,${payload.data}`, widthPx: payload.widthPx, heightPx: payload.heightPx });
+          else if (event === "state") setState(payload);
+          else if (event === "step") setSteps((previous) => [...previous.slice(1 - MAX_LIVE_STEPS), payload]);
+          else if (event === "recording") setRecordings((previous) => [payload, ...previous.filter((item) => item.id !== payload.id)]);
+          else if (event === "closed") setIsOpen(false);
+        },
+      })
+        .then(() => { if (!controller.signal.aborted) timer = setTimeout(connect, RECONNECT_DELAY_MS); })
+        .catch((failure) => {
+          if (controller.signal.aborted) return;
+          if (failure.status === 404) setIsOpen(false);
+          else timer = setTimeout(connect, RECONNECT_DELAY_MS);
+        });
+    };
+    connect();
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [base, isOpen]);
+
+  const call = useCallback(async (path, body, method = "POST") => {
+    try {
+      const result = await api(`${base}${path}`, { method, body: body ? JSON.stringify(body) : undefined });
+      setError(null);
+      return result;
+    } catch (failure) {
+      if (failure.status === 503) setIsUnavailable(true);
+      else setError(failure.message);
+      return null;
+    }
+  }, [api, base]);
+
+  const open = useCallback(async ({ url, viewport } = {}) => {
+    const opened = await call("/open", { viewport });
+    if (!opened) return;
+    setState(opened);
+    setIsOpen(true);
+    if (url) {
+      const taken = opened.controller === "user" ? opened : await call("/control", { controller: "user" });
+      if (taken) await call("/action", { type: "navigate", url });
+    }
+  }, [call]);
+
+  const navigate = useCallback(async (url) => {
+    if (!isOpen) return open({ url });
+    if (state?.controller !== "user" && !(await call("/control", { controller: "user" }))) return null;
+    return call("/action", { type: "navigate", url });
+  }, [call, isOpen, open, state?.controller]);
+
+  return {
+    isOpen,
+    isLoading,
+    isUnavailable,
+    state,
+    frame,
+    steps,
+    recordings,
+    error,
+    clearError: () => setError(null),
+    open,
+    navigate,
+    act: (action) => call("/action", action),
+    setController: (controller) => call("/control", { controller }).then((next) => { if (next) setState(next); return next; }),
+    setViewport: (viewport) => call("/viewport", { viewport }),
+    annotate: (annotation) => call("/annotations", annotation),
+    startRecording: (title) => call("/recordings", { title }),
+    stopRecording: () => call("/recordings/stop", {}),
+    readRecording: (id) => call(`/recordings/${encodeURIComponent(id)}`, null, "GET"),
+    close: () => call("", null, "DELETE").then(() => { setIsOpen(false); setFrame(null); }),
+    recordingUrl: (id, kind, index) => `${base}/recordings/${encodeURIComponent(id)}/${kind === "video" ? "video" : `frames/${index}`}`,
+  };
+}

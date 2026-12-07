@@ -59,6 +59,33 @@ export function api(path, options = {}) {
   return offline.call(path, options, (nextPath = path, nextOptions = options) => apiOnline(nextPath, nextOptions));
 }
 
+// Server-sent events over fetch: EventSource cannot carry the bearer token and profile headers the native app needs.
+export async function apiEventStream(path, { onEvent, signal }) {
+  const profileId = activeProfileId();
+  const token = typeof localStorage !== "undefined" ? sessionToken(localStorage, isNative) : null;
+  const response = await fetch(path, { signal, headers: { accept: "text/event-stream", ...(profileId ? { "X-Noyau-Profile": profileId } : {}), ...(token ? { "Authorization": `Bearer ${token}` } : {}) } });
+  if (!response.ok || !response.body) {
+    const body = await response.json().catch(() => ({}));
+    throw Object.assign(new Error(body.error ? tr(body.error) : tr("common.error2", response.status)), { status: response.status });
+  }
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) return;
+    buffer += value;
+    let boundary;
+    while ((boundary = buffer.indexOf("\n\n")) >= 0) {
+      const block = buffer.slice(0, boundary);
+      buffer = buffer.slice(boundary + 2);
+      const event = /^event: (.+)$/m.exec(block)?.[1] || "message";
+      const data = block.split("\n").filter((line) => line.startsWith("data: ")).map((line) => line.slice(6)).join("\n");
+      if (!data) continue;
+      try { onEvent(event, JSON.parse(data)); } catch { /* a malformed event is skipped */ }
+    }
+  }
+}
+
 export async function apiOnline(path, options = {}) {
   const multipart = typeof FormData !== "undefined" && options.body instanceof FormData;
   const profileId = activeProfileId();

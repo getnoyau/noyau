@@ -40,6 +40,11 @@ const SCRIPT_ROUTES = {
   todo: [["GET", "/api/todos"], ["POST", "/api/todos"], ["POST", "/api/todos/triage"], ["PATCH", "/api/todos/t1"], ["POST", "/api/todos/t1/comments"]],
   notes: [["GET", "/api/notes"], ["POST", "/api/notes"], ["GET", "/api/notes/n1"], ["PATCH", "/api/notes/n1"]],
   knowledge: [["GET", "/api/modules"], ["GET", "/api/modules/m1/knowledge"], ["GET", "/api/modules/m1/knowledge/search"], ["GET", "/api/modules/m1/knowledge/content"], ["GET", "/api/modules/m1/knowledge/pages"]],
+  browser: [
+    ["GET", "/api/sessions/a1/browser"], ["DELETE", "/api/sessions/a1/browser"], ["POST", "/api/sessions/a1/browser/open"], ["POST", "/api/sessions/a1/browser/action"],
+    ["POST", "/api/sessions/a1/browser/viewport"], ["GET", "/api/sessions/a1/browser/read"], ["GET", "/api/sessions/a1/browser/screenshot"], ["GET", "/api/sessions/a1/browser/annotations"],
+    ["POST", "/api/sessions/a1/browser/recordings"], ["POST", "/api/sessions/a1/browser/recordings/stop"], ["GET", "/api/sessions/a1/browser/recordings"], ["GET", "/api/sessions/a1/browser/recordings/rec-1"],
+  ],
   board: [
     ["GET", `/api/projects/${P}/tracking`], ["GET", `/api/projects/${P}/tracking/b1`], ["PUT", `/api/projects/${P}/tracking/b1`], ["DELETE", `/api/projects/${P}/tracking/b1`],
     ["PUT", `/api/projects/${P}/tracking/b1/kpis`], ["POST", `/api/projects/${P}/tracking/b1/items`], ["PATCH", `/api/projects/${P}/tracking/b1/items/i1`],
@@ -58,6 +63,7 @@ const REFUSED = {
   "other writes": [["POST", `/api/projects/${P}/files/report.pdf`], ["PATCH", `/api/projects/${P}`], ["DELETE", `/api/sessions/alex-agent`], ["POST", "/api/sessions/alex-agent/changes/pr"], ["GET", "/api/vault/secrets"], ["POST", "/api/vault/names"]],
   "module tracker deletes and installs": [["DELETE", "/api/modules/m1/tracker/items/i1"], ["POST", "/api/modules/m1/install"], ["DELETE", "/api/modules/m1"], ["PATCH", "/api/modules/m1/environment"]],
   "playbook founder side": [["POST", `/api/projects/${P}/reviews/rv1/decision`], ["PATCH", `/api/projects/${P}/reviews/rv1`], ["POST", `/api/projects/${P}/reviews/rv1/comments`], ["POST", "/api/agent/reviews/rv1/decision"], ["POST", `/api/projects/${P}/playbooks/r1/access/gh`]],
+  "browser user side": [["POST", "/api/sessions/a1/browser/control"], ["POST", "/api/sessions/a1/browser/annotations"], ["GET", "/api/sessions/a1/browser/stream"]],
   "routing tricks": [["GET", "/api/agent/self/"], ["GET", "/API/profiles"], ["GET", "/api/agent-tools/agents/x/../../../system/ssh-key"]],
 };
 

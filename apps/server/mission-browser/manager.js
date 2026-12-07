@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Mission browsers: one shared headless Chromium, one isolated context per agent, closed when nobody uses it.
+import path from "node:path";
+import fs from "node:fs/promises";
+import { MissionBrowserSession } from "./session.js";
+import { findFfmpeg, listRecordings, readRecording, recordingFramePath, recordingVideoPath } from "./recording.js";
+
+const IDLE_CLOSE_MS = 15 * 60_000;
+const SWEEP_INTERVAL_MS = 60_000;
+const MAX_OPEN_BROWSERS = 6;
+
+async function defaultLaunch() {
+  let chromium;
+  try {
+    ({ chromium } = await import("playwright"));
+  } catch {
+    throw Object.assign(new Error("The mission browser needs Chromium (playwright), which is not installed on this server."), { statusCode: 503 });
+  }
+  return chromium.launch({ headless: true, args: ["--disable-background-networking", "--disable-sync", "--no-first-run", "--disable-features=DnsOverHttps"] });
+}
+
+export class MissionBrowsers {
+  constructor({ dataDir, blockedPorts = [], launch = defaultLaunch, now = () => Date.now() }) {
+    this.root = path.join(dataDir, "mission-browser");
+    this.blockedPorts = blockedPorts;
+    this.launch = launch;
+    this.now = now;
+    this.sessions = new Map();
+    this.opening = new Map();
+    this.browser = null;
+    this.ffmpegPath = undefined;
+    this.sweeper = setInterval(() => this.sweep().catch(() => {}), SWEEP_INTERVAL_MS);
+    this.sweeper.unref?.();
+  }
+
+  dirOf(sessionId) {
+    return path.join(this.root, sessionId);
+  }
+
+  recordingsDirOf(sessionId) {
+    return path.join(this.dirOf(sessionId), "recordings");
+  }
+
+  get(sessionId) {
+    return this.sessions.get(sessionId) || null;
+  }
+
+  async open(sessionId, { viewport } = {}) {
+    const existing = this.sessions.get(sessionId);
+    if (existing) return existing;
+    if (this.opening.has(sessionId)) return this.opening.get(sessionId);
+    const pending = this.create(sessionId, { viewport }).finally(() => this.opening.delete(sessionId));
+    this.opening.set(sessionId, pending);
+    return pending;
+  }
+
+  async create(sessionId, { viewport }) {
+    if (this.sessions.size >= MAX_OPEN_BROWSERS) await this.closeLeastRecent();
+    if (!this.browser?.isConnected?.()) {
+      this.browser = await this.launch();
+      this.browser.on?.("disconnected", () => {
+        this.browser = null;
+        for (const id of this.sessions.keys()) this.sessions.get(id)?.broadcast("closed", {});
+        this.sessions.clear();
+      });
+    }
+    const session = await new MissionBrowserSession({ sessionId, browser: this.browser, dir: this.dirOf(sessionId), blockedPorts: this.blockedPorts, viewport, now: this.now }).start();
+    this.sessions.set(sessionId, session);
+    return session;
+  }
+
+  ffmpeg() {
+    if (this.ffmpegPath === undefined) this.ffmpegPath = findFfmpeg();
+    return this.ffmpegPath;
+  }
+
+  stopRecording(sessionId) {
+    const session = this.sessions.get(sessionId);
+    if (!session) throw Object.assign(new Error("The mission browser is not open."), { statusCode: 404 });
+    return session.stopRecording({ ffmpegPath: this.ffmpeg() });
+  }
+
+  async close(sessionId) {
+    const session = this.sessions.get(sessionId);
+    if (!session) return false;
+    this.sessions.delete(sessionId);
+    await session.close();
+    if (!this.sessions.size) await this.shutdownBrowser();
+    return true;
+  }
+
+  // An agent deleted for good takes its browser profile and recordings with it.
+  async purge(sessionId) {
+    await this.close(sessionId);
+    await fs.rm(this.dirOf(sessionId), { recursive: true, force: true });
+  }
+
+  async closeLeastRecent() {
+    const [oldest] = [...this.sessions.values()].sort((a, b) => a.lastActiveAtMs - b.lastActiveAtMs);
+    if (oldest) await this.close(oldest.sessionId);
+  }
+
+  async sweep() {
+    const limitMs = this.now() - IDLE_CLOSE_MS;
+    for (const session of [...this.sessions.values()]) {
+      if (!session.subscribers.size && !session.recording && session.lastActiveAtMs < limitMs) await this.close(session.sessionId);
+    }
+  }
+
+  // Drops browsers of agents that no longer exist; their profile and recordings stay until the agent is deleted.
+  async forget(liveSessionIds) {
+    for (const id of [...this.sessions.keys()]) if (!liveSessionIds.has(id)) await this.close(id);
+  }
+
+  async shutdownBrowser() {
+    const browser = this.browser;
+    this.browser = null;
+    await browser?.close?.().catch(() => {});
+  }
+
+  async closeAll() {
+    clearInterval(this.sweeper);
+    await Promise.all([...this.sessions.keys()].map((id) => this.close(id)));
+    await this.shutdownBrowser();
+  }
+
+  listRecordings(sessionId) {
+    return listRecordings(this.recordingsDirOf(sessionId));
+  }
+
+  readRecording(sessionId, recordingId) {
+    return readRecording(this.recordingsDirOf(sessionId), recordingId);
+  }
+
+  async recordingFile(sessionId, recordingId, kind, index) {
+    const dir = this.recordingsDirOf(sessionId);
+    const filePath = kind === "video" ? recordingVideoPath(dir, recordingId) : recordingFramePath(dir, recordingId, index);
+    if (!filePath) return null;
+    return (await fs.stat(filePath).catch(() => null))?.isFile() ? filePath : null;
+  }
+}

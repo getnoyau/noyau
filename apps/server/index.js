@@ -181,6 +181,8 @@ import { sessionChangeRoutes } from "./routes/session-changes.js";
 import { sessionClaudeAccountRoutes } from "./routes/session-claude-account.js";
 import { sessionEngineRoutes } from "./routes/session-engine.js";
 import { sessionPreviewRoutes } from "./routes/session-preview.js";
+import { missionBrowserRoutes } from "./routes/mission-browser.js";
+import { MissionBrowsers } from "./mission-browser/manager.js";
 import { sessionMigrateRoutes } from "./routes/session-migrate.js";
 import { neverHibernate, startAgentMemoryGuard } from "./system/agent-memory-guard.js";
 import { FULL_ACCESS_REFUSAL, createWorkspacePolicy, refusal } from "./projects/workspace-policy.js";
@@ -2995,6 +2997,10 @@ setInterval(async () => {
   const live = new Set((await tmux.list().catch(() => [])).map((session) => session.id));
   projectScripts.forget((scope) => live.has(scope) || scope.startsWith("project:") || scope.startsWith("wt:"));
 }, 60_000).unref();
+const missionBrowsers = new MissionBrowsers({ dataDir, blockedPorts: [port, httpsPort].filter(Boolean) });
+setInterval(async () => { if (missionBrowsers.sessions.size) missionBrowsers.forget(new Set((await tmux.list().catch(() => [])).map((session) => session.id))).catch(() => {}); }, 60_000).unref();
+for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => missionBrowsers.closeAll());
+app.use(missionBrowserRoutes({ missionBrowsers, primaryProfileId, profileUploadDir, sessionVisible, store }));
 app.use(sessionPreviewRoutes({ assertSessionWritable, changesSession, httpsPort, port, previews, primaryProfileId, projectSetup, projectVisible, projects, relaunchAgent, root, sessionVisible, store }));
 app.use(sessionEngineRoutes({ engineCatalog, engineUpdates, inputGate, liveModelBlocker, primaryProfileId, relaunchAgent, relaunchBlocker, sessionVisible, sessionWritable, store, tmux }));
 async function outdatedAgents(engine) {
@@ -3101,7 +3107,7 @@ app.use(engineRoutes({ engineUpdates, isAdminRequest, outdatedAgents, relaunchBl
 startEngineMaintenance({ agentCommunication, claudeAccountHandover, engineUpdates, featureStore, outdatedAgents, promptWatcher, relaunchAgent, store, tmux });
 
 const sessionReset = new SessionReset({ agentArchiveService, agentMap, agentMemory, conversationResponses: conversationService.responses, handover, interruptSession, store, subagentReader, tmux, todosView, usage });
-app.use(sessionHistoryRoutes({ LLM_PROXY_URL, accessToken, activeProfileIds, agentArchiveService, agentMap, aiJobs, assertLaunchAllowed, assertSessionOwned, assertSessionWritable, handover, profileService, sessionOwned, sessionReset, store, tmux }));
+app.use(sessionHistoryRoutes({ LLM_PROXY_URL, accessToken, activeProfileIds, agentArchiveService, agentMap, aiJobs, assertLaunchAllowed, assertSessionOwned, assertSessionWritable, handover, missionBrowsers, profileService, sessionOwned, sessionReset, store, tmux }));
 app.use(sessionContextRoutes({ agentSettingsFile, assertSessionWritable, contextAudit, recordContextMarker, sessionReset, store, tmux }));
 
 // Return a JSON 404 for unknown API routes so newer clients do not receive Express's HTML page.

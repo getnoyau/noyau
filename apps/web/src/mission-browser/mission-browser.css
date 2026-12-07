@@ -1,0 +1,101 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Mission browser: inline in the conversation's right panel, or in a drawer (<Modal className="mission-browser-drawer">). */
+.ny-modal.mission-browser-drawer { --ny-modal-w: min(720px, 100vw); }
+.mission-browser { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; height: 100%; overflow-y: auto; background: var(--ny-canvas); color: var(--ny-text); }
+.mission-browser-row { display: flex; align-items: center; gap: var(--ny-space-2); min-width: 0; }
+.mission-browser-row.wrap { flex-wrap: wrap; }
+.mission-browser-muted { color: var(--ny-text-muted); font-size: var(--ny-text-xs); margin: 0; }
+.mission-browser :where(input:not([type=range]), select, textarea) {
+  box-sizing: border-box; height: 32px; min-width: 0; padding: 0 var(--ny-space-3); color: var(--ny-text); background: var(--ny-surface);
+  border: 1px solid var(--ny-input-border, var(--ny-border)); border-radius: var(--ny-radius-md); font: var(--ny-text-sm)/1.4 var(--ny-font-sans);
+}
+.mission-browser textarea { height: auto; min-height: 56px; padding: var(--ny-space-2) var(--ny-space-3); resize: vertical; width: 100%; }
+.mission-browser select { flex: none; max-width: 170px; }
+
+.mission-browser-icon {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0;
+  border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text-muted); cursor: pointer;
+  transition: background var(--ny-duration) var(--ny-ease), color var(--ny-duration) var(--ny-ease);
+}
+.mission-browser-icon:hover:not(:disabled) { background: var(--ny-surface-hover); color: var(--ny-text); }
+.mission-browser-icon:disabled { opacity: .45; cursor: default; }
+.mission-browser-icon.is-active { background: var(--ny-accent-soft); border-color: var(--ny-accent); color: var(--ny-text); }
+
+.mission-browser-toolbar { display: flex; flex-direction: column; gap: var(--ny-space-2); padding: var(--ny-space-3); border-bottom: 1px solid var(--ny-border); background: var(--ny-surface); }
+.mission-browser-toolbar > .mission-browser-row:last-child { flex-wrap: wrap; }
+.mission-browser-address { display: flex; flex: 1 1 auto; min-width: 0; }
+.mission-browser-address input { flex: 1; width: 100%; font-family: var(--ny-font-mono); font-size: var(--ny-text-xs); }
+.mission-browser-tools { display: inline-flex; gap: var(--ny-space-1); }
+.mission-browser-toolbar .ny-btn.driver.is-agent { border-color: var(--ny-accent); }
+.mission-browser-toolbar .ny-btn.record { margin-left: auto; }
+.mission-browser-record-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ny-state-error); }
+.ny-btn.record.is-recording { border-color: var(--ny-state-error); color: var(--ny-state-error); }
+.ny-btn.record.is-recording .mission-browser-record-dot { animation: mission-browser-pulse 1.2s ease-in-out infinite; }
+@keyframes mission-browser-pulse { 50% { opacity: .3; } }
+
+.mission-browser-status { display: flex; align-items: center; gap: var(--ny-space-2); min-height: 40px; padding: var(--ny-space-1) var(--ny-space-2) var(--ny-space-1) var(--ny-space-3); font-size: var(--ny-text-xs); color: var(--ny-text-muted); border-bottom: 1px solid var(--ny-border-subtle, var(--ny-border)); }
+.mission-browser-status .mission-browser-icon { border-color: transparent; }
+.mission-browser-status-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mission-browser-driver-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ny-state-working); }
+.mission-browser-status.is-user .mission-browser-driver-dot { background: var(--ny-accent); }
+
+.mission-browser-stage { position: relative; flex: 1 1 auto; min-height: 220px; display: flex; align-items: center; justify-content: center; padding: var(--ny-space-3); outline: none; overflow: hidden; }
+.mission-browser-stage:focus-visible { box-shadow: inset 0 0 0 2px var(--ny-focus, var(--ny-accent)); }
+.mission-browser-screen { position: relative; flex: none; overflow: hidden; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-surface); touch-action: none; user-select: none; }
+.mission-browser-screen img { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.mission-browser-screen.is-interactive { cursor: default; border-color: var(--ny-accent); }
+.mission-browser-screen.tool-point { cursor: crosshair; }
+.mission-browser-screen.tool-box { cursor: crosshair; }
+.mission-browser-waiting { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.mission-browser-box { position: absolute; border: 2px solid var(--ny-accent); background: color-mix(in srgb, var(--ny-accent) 14%, transparent); border-radius: 3px; pointer-events: none; }
+
+.mission-browser-annotation { display: flex; gap: var(--ny-space-3); margin: 0 var(--ny-space-3) var(--ny-space-3); padding: var(--ny-space-3); border: 1px solid var(--ny-accent); border-radius: var(--ny-radius-lg); background: var(--ny-surface); }
+.mission-browser-annotation img { flex: none; width: 96px; max-height: 96px; object-fit: contain; border-radius: var(--ny-radius-sm); background: var(--ny-canvas); }
+.mission-browser-annotation-body { display: flex; flex-direction: column; gap: var(--ny-space-2); flex: 1; min-width: 0; }
+.mission-browser-annotation code { font: var(--ny-text-xs) var(--ny-font-mono); color: var(--ny-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.mission-browser-start { display: flex; flex-direction: column; align-items: center; gap: var(--ny-space-3); padding: var(--ny-space-5) var(--ny-space-4); text-align: center; color: var(--ny-text-muted); }
+.mission-browser-start h3 { margin: 0; color: var(--ny-text); font-size: var(--ny-text-md); font-weight: var(--ny-weight-strong); }
+.mission-browser-start form { width: 100%; max-width: 520px; }
+.mission-browser-start form input { flex: 1; }
+.mission-browser-chip { height: 28px; padding: 0 var(--ny-space-3); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-pill); background: var(--ny-surface); color: var(--ny-text); font: var(--ny-text-xs) var(--ny-font-mono); cursor: pointer; }
+.mission-browser-chip:hover { background: var(--ny-surface-hover); }
+.mission-browser-link { padding: var(--ny-space-1) var(--ny-space-2); border: 0; background: none; color: var(--ny-text-muted); font-size: var(--ny-text-xs); text-decoration: underline; cursor: pointer; }
+
+.mission-browser-error { display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-2); margin: 0 var(--ny-space-3) var(--ny-space-3); padding: var(--ny-space-2) var(--ny-space-3); border-radius: var(--ny-radius-md); background: var(--ny-error-surface); color: var(--ny-state-error); font-size: var(--ny-text-xs); }
+
+.mission-browser-recordings { padding: var(--ny-space-3); border-top: 1px solid var(--ny-border); }
+.mission-browser-recordings h3 { margin: 0 0 var(--ny-space-2); font-size: var(--ny-text-xs); font-weight: var(--ny-weight-strong); color: var(--ny-text-muted); text-transform: uppercase; letter-spacing: .04em; }
+.mission-browser-recordings ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--ny-space-1); }
+.mission-browser-recording-row { display: flex; align-items: center; gap: var(--ny-space-2); width: 100%; min-height: 36px; padding: 0 var(--ny-space-3); border: 1px solid var(--ny-border-subtle, var(--ny-border)); border-radius: var(--ny-radius-md); background: var(--ny-surface); color: var(--ny-text); text-align: left; cursor: pointer; }
+.mission-browser-recording-row:hover { background: var(--ny-surface-hover); }
+.mission-browser-recording-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ny-text-sm); }
+.mission-browser-recording-detail { display: flex; flex-direction: column; gap: var(--ny-space-3); padding: var(--ny-space-3) 0; }
+.mission-browser-recording-detail video, .mission-browser-frame-player img { width: 100%; max-height: 320px; border-radius: var(--ny-radius-md); background: #000; object-fit: contain; }
+.mission-browser-send { align-self: flex-start; }
+.mission-browser-attach select { flex: 1 1 auto; max-width: none; }
+.mission-browser-frame-player { display: flex; flex-direction: column; gap: var(--ny-space-2); }
+.mission-browser-frame-player input[type=range] { flex: 1; height: 32px; margin: 0; accent-color: var(--ny-accent); }
+.mission-browser-steps { margin: 0; padding: 0; list-style: none; max-height: 200px; overflow-y: auto; font-size: var(--ny-text-xs); }
+.mission-browser-steps li { display: flex; align-items: center; gap: var(--ny-space-2); min-height: 24px; }
+.mission-browser-step-time { flex: none; width: 36px; color: var(--ny-text-faint); font-family: var(--ny-font-mono); }
+.mission-browser-actor { flex: none; padding: 0 6px; border-radius: var(--ny-radius-pill); background: var(--ny-surface-hover); color: var(--ny-text-muted); }
+.mission-browser-actor.actor-user { background: var(--ny-accent-soft); color: var(--ny-text); }
+.mission-browser-step-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--ny-font-mono); }
+
+@media (max-width: 640px) {
+  .mission-browser-icon { width: 40px; height: 40px; }
+  .mission-browser-record-label { display: none; }
+  .mission-browser-toolbar .ny-btn.record { width: 40px; padding: 0; }
+  .mission-browser-toolbar .ny-btn.driver { flex: 1 1 auto; min-width: 0; }
+  .mission-browser-send { align-self: stretch; }
+  .mission-browser .ny-btn, .mission-browser :where(input:not([type=range]), select) { height: 40px; min-height: 40px; }
+  .mission-browser-chip, .mission-browser-frame-player input[type=range] { height: 40px; }
+  .mission-browser-recording-row { min-height: 44px; }
+  .mission-browser-stage { padding: var(--ny-space-2); min-height: 260px; }
+  .mission-browser-start form { flex-wrap: wrap; }
+  .mission-browser-start form input { flex: 1 1 100%; font-size: 16px; }
+  .mission-browser-address input { font-size: 16px; }
+  .mission-browser-annotation { flex-direction: column; }
+  .mission-browser-annotation img { width: 100%; }
+}
