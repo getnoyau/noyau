@@ -1,0 +1,367 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { ApiError, NoyauClient, pair, withPage } from "./api.js";
+import { capturePage, targetTab } from "./capture.js";
+import { browserLabel, originPattern, parseConnection } from "./connection.js";
+import { h, replace } from "./dom.js";
+import { agentName, agentState, defaultAgentName, engineLabel, formatBytes, installedEngines, oneClickOptions, sortAgents, visibleMessages, waitingItems } from "./model.js";
+import { Vault } from "./vault.js";
+
+const HOME_REFRESH_MS = 5000;
+const CHAT_REFRESH_MS = 2500;
+const vault = new Vault();
+const view = document.getElementById("view");
+const state = { pageChanged: null, client: null, origin: "", sessions: [], assistants: {}, inbox: [], prompts: {}, projects: [], page: null, agentId: null, screen: "connect", timer: null, sending: false };
+
+// ---------- shared pieces ----------
+
+function notice(text, tone = "error") {
+  return text ? h("p", { className: `notice ${tone}`, role: tone === "error" ? "alert" : "status" }, text) : null;
+}
+
+function statePill(session) {
+  const { state: kind, label } = agentState(session);
+  return h("span", { className: `pill ${kind}` }, h("span", { className: "dot", "aria-hidden": "true" }), label);
+}
+
+function handleFailure(error, slot) {
+  if (error instanceof ApiError && error.code === "revoked") { void forget(error.message); return; }
+  if (slot) replace(slot, notice(error.message || "Something went wrong."));
+}
+
+function schedule(work, every) {
+  clearTimeout(state.timer);
+  const tick = async () => {
+    if (!document.hidden) await work().catch(() => {});
+    state.timer = setTimeout(tick, every);
+  };
+  state.timer = setTimeout(tick, every);
+}
+
+// ---------- the attached page ----------
+
+function pageChip(onChange) {
+  if (!state.page) return null;
+  const page = state.page;
+  return h("div", { className: "chip", "data-testid": "page-chip" },
+    h("span", { className: "chip-main" },
+      h("strong", {}, page.title || page.url),
+      h("small", {}, `${page.kind === "selection" ? "Selection" : "Page text"} · ${formatBytes(page.bytes)}${page.truncated ? " (cut at 50 KB)" : ""} · ${new URL(page.url).hostname}`)),
+    h("button", { type: "button", className: "icon-button", "aria-label": "Remove the attached page", onClick: () => { state.page = null; onChange(); } }, "×"));
+}
+
+async function attachPage(slot, onChange) {
+  replace(slot);
+  try {
+    const tab = await targetTab(chrome, location.search);
+    if (!tab?.id) throw new Error("No tab to attach.");
+    state.page = await capturePage(chrome, tab.id);
+    onChange();
+  } catch (error) {
+    const blocked = /cannot access|permission|Cannot access contents/i.test(String(error?.message));
+    replace(slot, notice(blocked
+      ? "Chrome needs your OK for this page: right-click it and choose “Attach this page to Noyau”, or click the Noyau icon in the toolbar, then try again."
+      : error.message || "This page cannot be attached."));
+  }
+}
+
+// The background hands over a page captured from the right-click menu.
+async function takePendingPage() {
+  const { pendingPage, pendingError } = await chrome.storage.session.get(["pendingPage", "pendingError"]);
+  if (!pendingPage && !pendingError) return null;
+  await chrome.storage.session.remove(["pendingPage", "pendingError"]);
+  if (pendingPage) state.page = pendingPage;
+  return pendingError || null;
+}
+
+// ---------- connect ----------
+
+function renderConnect(message = "") {
+  state.screen = "connect";
+  clearTimeout(state.timer);
+  setHeader();
+  const link = h("input", { id: "link", name: "link", autocomplete: "off", spellcheck: "false", placeholder: "https://my-noyau.example/#extension-pair=…", required: true });
+  const code = h("input", { id: "code", name: "code", autocomplete: "off", spellcheck: "false", placeholder: "XXXXX-XXXXX", maxlength: 16 });
+  const status = h("div", { className: "slot" }, notice(message));
+  const submit = h("button", { type: "submit", className: "primary" }, "Connect");
+  const form = h("form", { className: "connect", onSubmit: (event) => { event.preventDefault(); void connect(); } },
+    h("h1", {}, "Connect to your Noyau"),
+    h("p", { className: "muted" }, "In Noyau, open Settings › Chrome extension and select “Connect a browser”. Paste the connection link here."),
+    h("label", { for: "link" }, "Connection link or server address"), link,
+    h("label", { for: "code" }, "Code ", h("span", { className: "muted" }, "(if you pasted only the address)")), code,
+    submit, status,
+    h("p", { className: "muted small" }, "Noyau for Chrome never asks for your password. It talks only to the server you enter here."));
+  replace(view, form);
+  link.focus();
+
+  async function connect() {
+    const parsed = parseConnection(link.value, code.value);
+    if (parsed.error) { replace(status, notice(parsed.error)); return; }
+    // Asked first, while the click still counts as the user's gesture.
+    const granted = await chrome.permissions.request({ origins: [originPattern(parsed.origin)] }).catch(() => false);
+    if (!granted) { replace(status, notice("Chrome needs permission to reach your Noyau server. Try again and select “Allow”.")); return; }
+    submit.disabled = true;
+    replace(status, notice("Connecting…", "info"));
+    try {
+      const result = await pair({ origin: parsed.origin, code: parsed.code, name: browserLabel(navigator.userAgent, navigator.userAgentData?.platform) });
+      await vault.save({ origin: parsed.origin, token: result.token, tokenId: result.tokenId });
+      await start();
+    } catch (error) {
+      submit.disabled = false;
+      const offer = error.code === "unreachable" && parsed.origin.startsWith("https:")
+        ? h("button", { type: "button", className: "ghost", onClick: () => chrome.tabs.create({ url: parsed.origin }) }, "Open the server to trust its certificate")
+        : null;
+      replace(status, notice(error.message), offer);
+    }
+  }
+}
+
+async function forget(message = "") {
+  await vault.clear().catch(() => {});
+  state.client = null;
+  renderConnect(message);
+}
+
+// ---------- header ----------
+
+function setHeader() {
+  const connected = Boolean(state.client);
+  document.getElementById("server").textContent = connected ? new URL(state.origin).host : "";
+  document.getElementById("menu-button").hidden = !connected;
+  document.getElementById("menu").hidden = true;
+}
+
+function wireMenu() {
+  const button = document.getElementById("menu-button");
+  const menu = document.getElementById("menu");
+  button.addEventListener("click", () => { menu.hidden = !menu.hidden; button.setAttribute("aria-expanded", String(!menu.hidden)); });
+  document.getElementById("open-noyau").addEventListener("click", () => { menu.hidden = true; chrome.tabs.create({ url: state.origin }); });
+  document.getElementById("disconnect").addEventListener("click", async () => {
+    menu.hidden = true;
+    await state.client?.disconnect().catch(() => {});
+    await forget("This browser is disconnected. Its key was revoked on the server.");
+  });
+  document.addEventListener("click", (event) => { if (!menu.hidden && !menu.contains(event.target) && !button.contains(event.target)) menu.hidden = true; });
+}
+
+// ---------- home: waiting items and agents ----------
+
+function waitingCard(item, refresh) {
+  const prompt = state.prompts[item.sessionId];
+  const options = item.kind === "prompt" ? oneClickOptions(prompt) : [];
+  const slot = h("div", { className: "slot" });
+  const answer = async (option) => {
+    try {
+      await state.client.answer(item.sessionId, { option: option.index, fingerprint: prompt.fingerprint, labels: prompt.options.map((entry) => entry.label) });
+      delete state.prompts[item.sessionId];
+      await refresh();
+    } catch (error) { handleFailure(error, slot); }
+  };
+  return h("article", { className: "card waiting", "data-testid": "waiting-card" },
+    h("header", {}, h("strong", {}, item.name || "Agent"), h("span", { className: "kind" }, item.kind === "plan" ? "Plan to approve" : "Question")),
+    h("p", { className: "question" }, (item.kind === "prompt" && prompt?.question) || item.text || "Waiting for your reply."),
+    options.length ? h("div", { className: "options" }, options.map((option) => h("button", { type: "button", className: option.selected ? "option primary" : "option", onClick: () => answer(option) }, option.label))) : null,
+    h("button", { type: "button", className: "link", onClick: () => openChat(item.sessionId) }, options.length ? "Open the conversation" : "Reply"),
+    slot);
+}
+
+async function renderHome(message = "") {
+  state.screen = "home";
+  state.pageChanged = null;
+  state.agentId = null;
+  setHeader();
+  const waitingSlot = h("section", { className: "waiting-list", "aria-label": "Waiting for you" });
+  const agentsSlot = h("ul", { className: "agents", "aria-label": "Agents" }, h("li", { className: "skeleton" }), h("li", { className: "skeleton" }), h("li", { className: "skeleton" }));
+  const errorSlot = h("div", { className: "slot" }, notice(message));
+  replace(view,
+    h("div", { className: "home-actions" },
+      h("button", { type: "button", className: "primary", onClick: () => renderNewAgent() }, "New agent"),
+      h("button", { type: "button", className: "ghost", onClick: async () => { await attachPage(errorSlot, () => renderNewAgent()); } }, "New agent with this page")),
+    errorSlot, waitingSlot, h("h2", {}, "Agents"), agentsSlot);
+
+  const refresh = async () => {
+    try {
+      const [sessions, inbox] = await Promise.all([state.client.sessions(), state.client.inbox()]);
+      state.sessions = sessions.sessions || [];
+      state.assistants = sessions.assistants || {};
+      state.inbox = waitingItems(inbox.items);
+      await Promise.all(state.inbox.filter((item) => item.kind === "prompt").map(async (item) => {
+        state.prompts[item.sessionId] = (await state.client.prompt(item.sessionId).catch(() => ({ prompt: null }))).prompt;
+      }));
+      if (state.screen !== "home") return;
+      replace(waitingSlot, state.inbox.length ? [h("h2", {}, "Waiting for you"), state.inbox.map((item) => waitingCard(item, refresh))] : []);
+      const agents = sortAgents(state.sessions);
+      replace(agentsSlot, agents.length
+        ? agents.map((session) => h("li", {}, h("button", { type: "button", className: "agent", onClick: () => openChat(session.id) },
+          h("span", { className: "agent-main" }, h("strong", {}, agentName(session)), h("small", {}, session.projectName || engineLabel(session.assistant))),
+          statePill(session))))
+        : h("li", { className: "empty" }, "No agent yet. Start one with “New agent”."));
+    } catch (error) { handleFailure(error, errorSlot); }
+  };
+  await refresh();
+  schedule(refresh, HOME_REFRESH_MS);
+}
+
+// ---------- chat ----------
+
+function messageBubble(message) {
+  return h("li", { className: `message ${message.role}` }, h("p", {}, message.text));
+}
+
+async function openChat(id) {
+  state.screen = "chat";
+  state.agentId = id;
+  setHeader();
+  const session = () => state.sessions.find((entry) => entry.id === id) || { id, name: "Agent" };
+  const title = h("strong", {}, agentName(session()));
+  const pill = h("span", {}, statePill(session()));
+  const list = h("ol", { className: "messages", "aria-label": "Conversation" }, h("li", { className: "skeleton tall" }));
+  const promptSlot = h("div", { className: "prompt-slot" });
+  const errorSlot = h("div", { className: "slot" });
+  const chipSlot = h("div", {});
+  const text = h("textarea", { id: "message", rows: 3, placeholder: "Message", "aria-label": "Message" });
+  const send = h("button", { type: "submit", className: "primary" }, "Send");
+  const updateChip = () => replace(chipSlot, pageChip(updateChip));
+  state.pageChanged = updateChip;
+  const form = h("form", { className: "composer", onSubmit: (event) => { event.preventDefault(); void submit(); } },
+    chipSlot, text,
+    h("div", { className: "composer-actions" },
+      h("button", { type: "button", className: "ghost", onClick: () => attachPage(errorSlot, updateChip) }, "Attach this page"),
+      send));
+  text.addEventListener("keydown", (event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) form.requestSubmit(); });
+  replace(view,
+    h("div", { className: "chat-head" }, h("button", { type: "button", className: "icon-button back", "aria-label": "Back to agents", onClick: () => renderHome() }, "‹"), title, pill),
+    list, promptSlot, errorSlot, form);
+  updateChip();
+  text.focus();
+
+  let lastKey = "";
+  const refresh = async () => {
+    try {
+      const [conversation, prompt] = await Promise.all([state.client.conversation(id), state.client.prompt(id).catch(() => ({ prompt: null }))]);
+      if (state.agentId !== id) return;
+      const messages = visibleMessages(conversation.messages);
+      const key = JSON.stringify(messages.map((message) => [message.role, message.text.length, message.at]));
+      if (key !== lastKey) {
+        const atBottom = list.scrollTop + list.clientHeight >= list.scrollHeight - 40;
+        replace(list, messages.length ? messages.map(messageBubble) : h("li", { className: "empty" }, "No message yet."));
+        if (atBottom || !lastKey) list.scrollTop = list.scrollHeight;
+        lastKey = key;
+      }
+      const options = oneClickOptions(prompt.prompt);
+      replace(promptSlot, prompt.prompt ? h("div", { className: "card waiting" },
+        h("p", { className: "question" }, prompt.prompt.question || "The agent is asking you something."),
+        options.length ? h("div", { className: "options" }, options.map((option) => h("button", { type: "button", className: option.selected ? "option primary" : "option", onClick: async () => {
+          try { await state.client.answer(id, { option: option.index, fingerprint: prompt.prompt.fingerprint, labels: prompt.prompt.options.map((entry) => entry.label) }); await refresh(); } catch (error) { handleFailure(error, errorSlot); }
+        } }, option.label))) : h("p", { className: "muted small" }, "Answer in Noyau: this question needs more than one click.")) : null);
+      const fresh = (await state.client.sessions().catch(() => null))?.sessions;
+      if (fresh) { state.sessions = fresh; replace(pill, statePill(session())); title.textContent = agentName(session()); }
+    } catch (error) { handleFailure(error, errorSlot); }
+  };
+
+  async function submit() {
+    const value = text.value;
+    if ((!value.trim() && !state.page) || state.sending) return;
+    state.sending = true;
+    send.disabled = true;
+    replace(errorSlot);
+    try {
+      await state.client.send(id, await withPage(state.client, { sessionId: id, text: value || "Here is the page I am looking at.", page: state.page }));
+      text.value = "";
+      state.page = null;
+      updateChip();
+      await refresh();
+    } catch (error) {
+      // Text and page stay in place so the user can retry.
+      handleFailure(error, errorSlot);
+    } finally {
+      state.sending = false;
+      send.disabled = false;
+    }
+  }
+
+  await refresh();
+  schedule(refresh, CHAT_REFRESH_MS);
+}
+
+// ---------- new agent ----------
+
+async function renderNewAgent() {
+  state.screen = "new";
+  clearTimeout(state.timer);
+  setHeader();
+  const errorSlot = h("div", { className: "slot" });
+  const chipSlot = h("div", {});
+  const engines = installedEngines(state.assistants);
+  const engine = h("select", { id: "engine" }, engines.length ? engines.map((entry) => h("option", { value: entry.id }, entry.label)) : h("option", { value: "claude" }, "Claude Code"));
+  const project = h("select", { id: "project" }, h("option", { value: "" }, "No project"));
+  const name = h("input", { id: "name", maxlength: 60, placeholder: defaultAgentName(state.page), autocomplete: "off" });
+  const text = h("textarea", { id: "task", rows: 5, placeholder: "What should the agent do?", required: true });
+  const create = h("button", { type: "submit", className: "primary" }, "Start the agent");
+  const updateChip = () => { replace(chipSlot, pageChip(updateChip)); name.placeholder = defaultAgentName(state.page); };
+  state.pageChanged = updateChip;
+  replace(view,
+    h("div", { className: "chat-head" }, h("button", { type: "button", className: "icon-button back", "aria-label": "Back to agents", onClick: () => renderHome() }, "‹"), h("strong", {}, "New agent")),
+    h("form", { className: "new-agent", onSubmit: (event) => { event.preventDefault(); void submit(); } },
+      h("label", { for: "task" }, "Task"), text, chipSlot,
+      h("button", { type: "button", className: "ghost", onClick: () => attachPage(errorSlot, updateChip) }, "Attach this page"),
+      h("div", { className: "row" },
+        h("div", {}, h("label", { for: "engine" }, "Engine"), engine),
+        h("div", {}, h("label", { for: "project" }, "Project"), project)),
+      h("label", { for: "name" }, "Name ", h("span", { className: "muted" }, "(optional)")), name,
+      h("p", { className: "muted small" }, "The agent asks before acting. Full access and autonomy are only set from Noyau."),
+      create, errorSlot));
+  updateChip();
+  text.focus();
+  state.client.projects().then((data) => {
+    const list = Array.isArray(data) ? data : data?.projects || [];
+    project.append(...list.filter((entry) => entry.id && entry.name && entry.access !== "read").map((entry) => h("option", { value: entry.id }, entry.name)));
+  }).catch(() => {});
+
+  async function submit() {
+    if (!text.value.trim() && !state.page) return;
+    create.disabled = true;
+    replace(errorSlot);
+    try {
+      const prompt = await withPage(state.client, { text: text.value || "Read the attached page and tell me what matters in it.", page: state.page });
+      const created = await state.client.createAgent({ assistant: engine.value, name: name.value.trim() || defaultAgentName(state.page), projectId: project.value || null, prompt });
+      state.page = null;
+      const id = created?.id || created?.session?.id;
+      if (id) await openChat(id); else await renderHome();
+    } catch (error) {
+      create.disabled = false;
+      handleFailure(error, errorSlot);
+    }
+  }
+}
+
+// ---------- start ----------
+
+async function start() {
+  const connection = await vault.load();
+  if (!connection) { renderConnect(); return; }
+  state.origin = connection.origin;
+  state.client = new NoyauClient({ origin: connection.origin, token: connection.token });
+  const pendingError = await takePendingPage();
+  try {
+    await state.client.me();
+  } catch (error) {
+    if (error.code === "revoked") { await forget(error.message); return; }
+    setHeader();
+    replace(view, notice(error.message), h("button", { type: "button", className: "ghost", onClick: () => start() }, "Try again"));
+    return;
+  }
+  if (state.page) await renderNewAgent(); else await renderHome(pendingError || "");
+}
+
+chrome.storage.session.onChanged.addListener(async (changes) => {
+  if (!changes.pendingPage?.newValue && !changes.pendingError?.newValue) return;
+  const error = await takePendingPage();
+  if (!state.client) return;
+  if (error) { if (state.screen === "home") await renderHome(error); return; }
+  // Kept in the open composer rather than re-rendering it, so typed text is not lost.
+  if (["chat", "new"].includes(state.screen)) state.pageChanged?.();
+  else await renderNewAgent();
+});
+document.addEventListener("visibilitychange", () => { if (!document.hidden && state.screen === "home" && state.client) void renderHome(); });
+wireMenu();
+void start();

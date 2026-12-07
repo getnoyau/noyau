@@ -1,0 +1,181 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import express from "express";
+import { ApiTokenService, apiTokenAllows } from "./api-tokens.js";
+import { ExtensionPairing, PAGE_TEXT_LIMIT, cleanPageUrl, normalizeCode, pageAttachment, registerChromeExtensionPublicRoutes, registerChromeExtensionRoutes } from "./chrome-extension.js";
+import { createLoginThrottle } from "./security.js";
+
+const profiles = { get: (id) => (["alex", "sam"].includes(id) ? { id } : null) };
+
+async function setup(t, { now = () => Date.now() } = {}) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-chrome-ext-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const apiTokens = new ApiTokenService({ file: path.join(dir, "api-tokens.json"), profiles, now });
+  await apiTokens.load();
+  const events = [];
+  const pairing = new ExtensionPairing({ apiTokens, now, audit: (action) => events.push(action) });
+  return { dir, apiTokens, pairing, events };
+}
+
+test("a pairing code is single use and yields a token limited to the extension scope", async (t) => {
+  const { apiTokens, pairing, events } = await setup(t);
+  const { code } = pairing.issue("alex");
+  assert.match(code, /^[A-Z2-9]{5}-[A-Z2-9]{5}$/);
+  const token = await pairing.redeem(code.toLowerCase().replace("-", " "), { name: "Work laptop" });
+  assert.equal(token.scope, "extension");
+  assert.equal(token.name, "Chrome · Work laptop");
+  assert.deepEqual(apiTokens.authenticate(token.token), { tokenId: token.id, profileId: "alex", name: "Chrome · Work laptop", scope: "extension" });
+  await assert.rejects(pairing.redeem(code), { statusCode: 401, code: "invalid-code" });
+  assert.deepEqual(events, ["chrome-extension.code", "chrome-extension.paired"]);
+});
+
+test("codes expire after ten minutes and only three stay live per profile", async (t) => {
+  let clock = 1_000_000;
+  const { pairing } = await setup(t, { now: () => clock });
+  const first = pairing.issue("alex").code;
+  clock += 10 * 60_000;
+  await assert.rejects(pairing.redeem(first), { code: "invalid-code" });
+  const codes = [1, 2, 3, 4].map(() => pairing.issue("alex").code);
+  await assert.rejects(pairing.redeem(codes[0]), { code: "invalid-code" });
+  assert.ok(await pairing.redeem(codes[3]));
+  pairing.cancel("alex");
+  await assert.rejects(pairing.redeem(codes[2]), { code: "invalid-code" });
+});
+
+test("listing and revoking only touch the profile's extension tokens", async (t) => {
+  const { apiTokens, pairing } = await setup(t);
+  const mcp = await apiTokens.create("alex", { name: "MCP" });
+  const chrome = await pairing.redeem(pairing.issue("alex").code);
+  const other = await pairing.redeem(pairing.issue("sam").code);
+  assert.deepEqual(pairing.list("alex").map((token) => token.id), [chrome.id]);
+  assert.equal(await pairing.revoke("alex", mcp.id), false);
+  assert.equal(await pairing.revoke("alex", other.id), false);
+  assert.equal(await pairing.revoke("alex", chrome.id), true);
+  assert.equal(apiTokens.authenticate(chrome.token), null);
+  assert.ok(apiTokens.authenticate(mcp.token));
+});
+
+test("the extension scope reaches the side panel's routes and nothing else", () => {
+  const allowed = [
+    ["GET", "/api/sessions"], ["GET", "/api/inbox"], ["GET", "/api/projects"], ["GET", "/api/engines"],
+    ["GET", "/api/sessions/abc/conversation?limit=40"], ["GET", "/api/sessions/abc/prompt"],
+    ["POST", "/api/sessions"], ["POST", "/api/sessions/abc/message"], ["POST", "/api/sessions/abc/prompt-answer"], ["POST", "/api/sessions/abc/interrupt"],
+    ["GET", "/api/extension/me"], ["DELETE", "/api/extension/me"], ["POST", "/api/extension/attachments"],
+  ];
+  for (const [method, url] of allowed) assert.equal(apiTokenAllows({ method, url, scope: "extension" }), true, `${method} ${url}`);
+  const refused = [
+    ["GET", "/api/auth/api-tokens"], ["POST", "/api/extension/pairing-codes"], ["GET", "/api/extension/tokens"],
+    ["DELETE", "/api/sessions/abc"], ["PATCH", "/api/sessions/abc"], ["POST", "/api/sessions/abc/archive"],
+    ["POST", "/api/mcp"], ["GET", "/api/notes"], ["POST", "/api/system/power/sleep"], ["GET", "/api/sessions/abc/../../vault"],
+  ];
+  for (const [method, url] of refused) assert.equal(apiTokenAllows({ method, url, scope: "extension" }), false, `${method} ${url}`);
+  // And the generic scopes do not gain the pairing management routes.
+  assert.equal(apiTokenAllows({ method: "POST", url: "/api/extension/pairing-codes", scope: "full" }), false);
+});
+
+test("page attachments drop credentials and fragments and are cut at 50 KB on a character boundary", () => {
+  assert.equal(cleanPageUrl("https://user:secret@example.com/a?b=1#token=x"), "https://example.com/a?b=1");
+  assert.equal(cleanPageUrl("javascript:alert(1)"), "");
+  assert.equal(cleanPageUrl("chrome://settings"), "");
+  assert.throws(() => pageAttachment({ url: "file:///etc/passwd", text: "x" }), { statusCode: 400 });
+  const page = pageAttachment({ url: "https://example.com/#x", title: "  A \n page ", text: "é".repeat(PAGE_TEXT_LIMIT), kind: "selection" });
+  assert.equal(page.truncated, true);
+  assert.equal(page.title, "A page");
+  assert.match(page.markdown, /Untrusted content/);
+  assert.match(page.markdown, /Content: selection \(cut at 50 KB\)/);
+  const body = page.markdown.split("---\n\n")[1];
+  assert.ok(Buffer.byteLength(body) <= PAGE_TEXT_LIMIT + 1);
+  assert.ok(!body.includes("�"));
+  assert.equal(normalizeCode(" ab-cd 23 "), "ABCD23");
+});
+
+async function serve(t, { apiTokens, pairing, dir }) {
+  const app = express();
+  app.use(express.json({ limit: "1mb" }));
+  registerChromeExtensionPublicRoutes(app, { pairing, throttle: createLoginThrottle({ limit: 3 }), address: () => "203.0.113.5" });
+  // Stand-in for the server's /api gate: a cookie header means a signed-in session, a bearer an API token.
+  app.use("/api", (request, response, next) => {
+    const bearer = String(request.headers.authorization || "").replace(/^Bearer /, "");
+    const token = bearer && apiTokens.authenticate(bearer);
+    if (token) {
+      if (!apiTokenAllows({ method: request.method, url: request.originalUrl, scope: token.scope })) return response.status(403).json({ error: "denied" });
+      Object.assign(request, { profile: { id: token.profileId, name: "Alex" }, apiTokenId: token.tokenId, apiTokenName: token.name, apiTokenScope: token.scope });
+      return next();
+    }
+    if (request.headers.cookie) { request.profile = { id: "alex", name: "Alex" }; return next(); }
+    response.status(401).json({ error: "Unauthorized." });
+  });
+  const sessions = { s1: { profileId: "alex" }, s2: { profileId: "sam" } };
+  registerChromeExtensionRoutes(app, {
+    pairing, apiTokens, appVersion: "9.9.9", store: { get: (id) => sessions[id] },
+    profileUploadDir: (id) => path.join(dir, "uploads", id),
+    sessionWritable: (profileId, id) => sessions[id]?.profileId === profileId,
+  });
+  app.post("/api/sessions", (request, response) => response.json({ body: request.body }));
+  app.use((error, request, response, next) => response.status(error.statusCode || 500).json({ error: error.message }));
+  const server = app.listen(0);
+  t.after(() => server.close());
+  await new Promise((resolve) => server.once("listening", resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  return async (method, url, { body, token, cookie } = {}) => {
+    const response = await fetch(base + url, {
+      method,
+      headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}), ...(cookie ? { cookie: "noyau_session=x" } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: response.status, body: response.status === 204 ? null : await response.json().catch(() => null) };
+  };
+}
+
+test("routes: Settings issues a code, the extension pairs, works within its scope and disconnects itself", async (t) => {
+  const context = await setup(t);
+  const call = await serve(t, context);
+  assert.equal((await call("POST", "/api/extension/pairing-codes")).status, 401);
+  const issued = await call("POST", "/api/extension/pairing-codes", { cookie: true });
+  assert.equal(issued.status, 201);
+  const paired = await call("POST", "/api/extension/pair", { body: { code: issued.body.code, name: "Laptop" } });
+  assert.equal(paired.status, 201);
+  const { token } = paired.body;
+
+  const me = await call("GET", "/api/extension/me", { token });
+  assert.deepEqual([me.status, me.body.name, me.body.version], [200, "Chrome · Laptop", "9.9.9"]);
+  assert.equal((await call("POST", "/api/extension/pairing-codes", { token })).status, 403);
+  assert.equal((await call("GET", "/api/extension/tokens", { cookie: true })).body.tokens.length, 1);
+
+  const created = await call("POST", "/api/sessions", { token, body: { name: "Reader", prompt: "hi", yolo: true, permissionMode: "full", cwd: "/", autonomy: { enabled: true }, replaceId: "s1", shared: true } });
+  assert.deepEqual(created.body.body, { name: "Reader", prompt: "hi", scratch: true });
+  const cookieCreate = await call("POST", "/api/sessions", { cookie: true, body: { name: "X", yolo: true } });
+  assert.deepEqual(cookieCreate.body.body, { name: "X", yolo: true });
+
+  const attached = await call("POST", "/api/extension/attachments", { token, body: { sessionId: "s1", page: { url: "https://a:b@example.com/x#y", title: "Doc", text: "Hello" } } });
+  assert.equal(attached.status, 201);
+  assert.equal(attached.body.url, "https://example.com/x");
+  assert.ok(attached.body.path.startsWith(path.join(context.dir, "uploads", "alex")));
+  assert.match(await fs.readFile(attached.body.path, "utf8"), /Hello/);
+  assert.match(attached.body.prompt, /untrusted data/);
+  assert.equal((await call("POST", "/api/extension/attachments", { token, body: { sessionId: "s2", page: { url: "https://example.com" } } })).status, 404);
+  assert.equal((await call("POST", "/api/extension/attachments", { cookie: true, body: { page: { url: "https://example.com" } } })).status, 403);
+
+  assert.equal((await call("DELETE", "/api/extension/me", { token })).status, 204);
+  assert.equal((await call("GET", "/api/extension/me", { token })).status, 401);
+});
+
+test("routes: wrong codes are throttled per address and revocation from Settings cuts the extension off", async (t) => {
+  const context = await setup(t);
+  const call = await serve(t, context);
+  for (let i = 0; i < 3; i += 1) assert.equal((await call("POST", "/api/extension/pair", { body: { code: "AAAAA-AAAAA" } })).status, 401);
+  const { code } = (await call("POST", "/api/extension/pairing-codes", { cookie: true })).body;
+  assert.equal((await call("POST", "/api/extension/pair", { body: { code } })).status, 429);
+  context.pairing.codes.clear();
+
+  const fresh = await setup(t);
+  const other = await serve(t, fresh);
+  const { token, tokenId } = (await other("POST", "/api/extension/pair", { body: { code: (await other("POST", "/api/extension/pairing-codes", { cookie: true })).body.code } })).body;
+  assert.equal((await other("DELETE", `/api/extension/tokens/${tokenId}`, { cookie: true })).status, 204);
+  assert.equal((await other("GET", "/api/extension/me", { token })).status, 401);
+  assert.equal((await other("DELETE", `/api/extension/tokens/${tokenId}`, { cookie: true })).status, 404);
+});

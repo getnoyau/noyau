@@ -52,6 +52,7 @@ import { THEMES, applyTheme } from "../app/theme.js";
 const AiWorkersSettings = React.lazy(() => import("../ai-workers-settings.jsx"));
 
 const ApiAccessSettings = React.lazy(() => import("../api-access-settings.jsx"));
+const ChromeExtensionSettings = React.lazy(() => import("../chrome-extension-settings.jsx"));
 
 const GatewaySettings = React.lazy(() => import("../gateway-settings.jsx"));
 
@@ -502,6 +503,7 @@ export function SettingsView({ projects = [], sessions = [], permission, notific
       <SettingsSection id="workers" group={tr("common.agents")} title={tr("common.aiWorkers")} description={tr("settings.remoteMachinesRunImageText")} bare><React.Suspense fallback={null}><AiWorkersSettings api={api} /></React.Suspense></SettingsSection>
       <SettingsSection id="automations" group={tr("common.agents")} title={tr("common.automations")} description={tr("settings.scheduledTasksHandedAgents")} bare><React.Suspense fallback={null}><AutomationsSettings api={api} /></React.Suspense></SettingsSection>
       <SettingsSection id="api" group={tr("common.access")} title={tr("common.apiMcpAccess")} description={tr("settings.keysDriveNoyauOtherTools")} bare><React.Suspense fallback={null}><ApiAccessSettings api={api} /><McpServersSettings /></React.Suspense></SettingsSection>
+      <SettingsSection id="chrome" group={tr("common.access")} title={tr("chromeExtension.section")} description={tr("chromeExtension.description")} bare><React.Suspense fallback={null}><ChromeExtensionSettings api={api} /></React.Suspense></SettingsSection>
       <SettingsSection id="passerelle" group={tr("common.access")} title={tr("common.modelGateway")} description={tr("settings.openaiCompatibleApiConnectOpencode")} bare><React.Suspense fallback={null}><GatewaySettings api={api} isAdmin={false} /></React.Suspense></SettingsSection>
       <SettingsSection id="runners" group={tr("common.access")} title={tr("common.runners")} description={tr("settings.machinesLendBlenderUnityLocal")} bare><React.Suspense fallback={null}><RunnersSettings api={api} /><LinkedEnvironmentsAndSimulatorsSettings /></React.Suspense></SettingsSection>
       <SettingsSection id="depots" group={tr("common.access")} title={tr("common.gitRepositories")} description={tr("settings.githubGitlabAccountsClonePush")} bare><React.Suspense fallback={null}><GitAccountsSettings api={api} /><LinearSettings /></React.Suspense></SettingsSection>

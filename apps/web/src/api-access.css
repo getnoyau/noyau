@@ -56,4 +56,5 @@
   .nya-scopes { grid-template-columns: 1fr; }
   .nya-narrow { max-width: none; }
   .nya-token { flex-direction: column; align-items: stretch; }
+  .nya-primary, .nya-ghost, .nya-danger { min-height: 40px; }
 }

@@ -12,6 +12,9 @@ const TOUCH_INTERVAL_MS = 60_000;
 const DAY_MS = 86_400_000;
 
 const API_TOKEN_SCOPES = ["read", "agents", "full"];
+// Issued only by browser-extension pairing (chrome-extension.js), never from the generic token form.
+export const EXTENSION_SCOPE = "extension";
+const EXTENSION_LIFETIME_DAYS = 365;
 const API_TOKEN_LIFETIMES = [30, 90, 365, 0];
 const DEFAULT_LIFETIME_DAYS = 90;
 // Tokens created before scopes existed get the middle scope: they keep working without full rights.
@@ -68,6 +71,21 @@ export class ApiTokenService {
       const expiresAt = lifetime ? createdAt + lifetime * DAY_MS : null;
       await this.store.set(id, { profileId, name: label, scope, createdAt, expiresAt, hash: digest(secret).toString("hex") });
       return { id, name: label, profileId, scope, createdAt, expiresAt, token: `${PREFIX}${id}_${secret}` };
+    });
+  }
+
+  // A paired browser extension: same storage and revocation, a narrower allowlist of its own.
+  async createExtension(profileId, { name }) {
+    if (!this.profiles.get(profileId)) throw fail("Unknown profile.", 404);
+    const label = String(name || "").trim().replace(/\s+/g, " ").slice(0, 80) || "Chrome extension";
+    return this.enqueue(async () => {
+      if (this.list(profileId).length >= MAX_PER_PROFILE) throw fail("You can have up to 20 tokens. Revoke one first.");
+      const id = crypto.randomBytes(8).toString("hex");
+      const secret = crypto.randomBytes(32).toString("base64url");
+      const createdAt = this.now();
+      const expiresAt = createdAt + EXTENSION_LIFETIME_DAYS * DAY_MS;
+      await this.store.set(id, { profileId, name: label, scope: EXTENSION_SCOPE, createdAt, expiresAt, hash: digest(secret).toString("hex") });
+      return { id, name: label, profileId, scope: EXTENSION_SCOPE, createdAt, expiresAt, token: `${PREFIX}${id}_${secret}` };
     });
   }
 
@@ -143,6 +161,17 @@ const RULES = [
   [["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"], /^\/api\/plugins\/[a-z0-9][a-z0-9-]*\/routes(?:\/.*)?$/, "agents"],
 ];
 
+// The side panel's needs only: agents, their conversations and questions, starting one, attaching a page. Never settings or tokens.
+const EXTENSION_RULES = [
+  [READ, /^\/api\/(?:sessions|inbox|projects|engines)$/],
+  [READ, /^\/api\/sessions\/[^/]+\/(?:conversation|prompt)$/],
+  [["POST"], /^\/api\/sessions$/],
+  [["POST"], /^\/api\/sessions\/[^/]+\/(?:message|prompt-answer|interrupt)$/],
+  [READ, /^\/api\/extension\/me$/],
+  [["DELETE"], /^\/api\/extension\/me$/],
+  [["POST"], /^\/api\/extension\/attachments$/],
+];
+
 function normalizeApiPath(url = "") {
   try {
     return decodeURIComponent(new URL(url, "http://noyau.local").pathname).replace(/\/{2,}/g, "/").replace(/\/+$/, "") || "/";
@@ -155,6 +184,7 @@ export function apiTokenAllows({ method = "GET", url = "", scope = LEGACY_SCOPE 
   const pathname = normalizeApiPath(url);
   if (!pathname || pathname.includes("/../") || pathname.endsWith("/..")) return false;
   const verb = String(method).toUpperCase();
+  if (scope === EXTENSION_SCOPE) return EXTENSION_RULES.some(([methods, pattern]) => methods.includes(verb) && pattern.test(pathname));
   const rank = RANK[scope] ?? -1;
   return RULES.some(([methods, pattern, needed]) => methods.includes(verb) && pattern.test(pathname) && rank >= RANK[needed]);
 }

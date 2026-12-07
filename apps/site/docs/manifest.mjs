@@ -33,6 +33,9 @@ export const DOC_GROUPS = [
     { slug: "notes-import", en: tr("en", "notes-import"), fr: fr("notes-import") },
     { slug: "groceries", en: tr("en", "groceries"), fr: fr("groceries"), drop: ["Vérifications", "Checks"] },
     { slug: "native-auth", en: tr("en", "native-auth"), fr: fr("native-auth"), drop: ["Téléchargements et état réel", "Downloads and actual status"] },
+    // French files arrive with the release translations; until then the English page shows with a banner.
+    { slug: "chrome-extension", en: tr("en", "chrome-extension"), fr: tr("fr", "chrome-extension") },
+    { slug: "chrome-extension-privacy", en: tr("en", "chrome-extension-privacy"), fr: tr("fr", "chrome-extension-privacy") },
   ] },
   { id: "admin", pages: [
     { slug: "securite-multi-utilisateurs", en: tr("en", "securite-multi-utilisateurs"), fr: fr("securite-multi-utilisateurs"), drop: ["Plan U3", "U3 plan"] },

@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { test, expect } from "@playwright/test";
+import { seedStorage } from "./helpers/storage.mjs";
+import { auditUi } from "./ui-audit.mjs";
+
+const SHOTS = ".data/e2e-results/chrome-extension-settings";
+
+test("connect a browser with a one-time code, then disconnect a paired one", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await seedStorage(page, { lang: "en" });
+  await page.goto("/e2e/chrome-extension-settings.html");
+  await expect(page.getByText("Chrome · Work laptop")).toBeVisible();
+  await page.getByRole("button", { name: "Connect a browser" }).click();
+  await expect(page.getByTestId("chrome-extension-code")).toHaveText("K7Q2M-XH9PA");
+  await expect(page.getByRole("status")).toContainText("never asks for your password");
+  await page.getByRole("button", { name: "Copy link" }).click();
+  const origin = new URL(page.url()).origin;
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${origin}/#extension-pair=K7Q2M-XH9PA`);
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByTestId("chrome-extension-code")).toHaveCount(0);
+  expect((await page.evaluate(() => window.apiCalls)).some((call) => call.method === "DELETE" && call.url === "/api/extension/pairing-codes")).toBe(true);
+
+  const row = page.locator(".nya-token", { hasText: "Work laptop" });
+  await row.getByRole("button", { name: "Disconnect" }).click();
+  await row.getByRole("button", { name: /Confirm/ }).click();
+  await expect(page.getByText("No browser connected yet.")).toBeVisible();
+});
+
+for (const [width, theme] of [[1280, "dark"], [1280, "light"], [390, "dark"], [390, "light"]]) {
+  test(`chrome extension settings pass the audit at ${width} px (${theme})`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await seedStorage(page, { lang: "en" });
+    await page.goto(`/e2e/chrome-extension-settings.html${theme === "light" ? "?theme=light" : ""}`);
+    await expect(page.getByText("Work laptop")).toBeVisible();
+    expect(await auditUi(page, { scope: ".nyce" })).toEqual([]);
+    await page.getByRole("button", { name: "Connect a browser" }).click();
+    await expect(page.getByTestId("chrome-extension-code")).toBeVisible();
+    expect(await auditUi(page, { scope: ".nyce" })).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.screenshot({ path: `${SHOTS}-${width}-${theme}.png`, fullPage: true });
+  });
+}

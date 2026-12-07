@@ -211,6 +211,7 @@ import { SessionReset } from "./sessions/session-reset.js";
 import { startEngineMaintenance } from "./system/engine-auto-updater.js";
 import { vaultRoutes, vaultScope, vaultToken } from "./routes/vault.js";
 import { authDeviceRoutes } from "./routes/auth-devices.js";
+import { ExtensionPairing, registerChromeExtensionPublicRoutes, registerChromeExtensionRoutes } from "./chrome-extension.js";
 import { noApiToken } from "./http/no-api-token.js";
 import { mobileRoutes } from "./routes/mobile.js";
 import { configRoutes } from "./routes/config.js";
@@ -1874,6 +1875,8 @@ const syncWifiDiscovery = () => (wifiSettings().visible && wifiOnLan() ? wifiDis
 setInterval(syncWifiDiscovery, 60_000).unref();
 for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => wifiDiscovery.stop());
 registerWifiPairingPublicRoutes(app, { pairing: wifiPairing, address: requestAddress, available: () => Boolean(secureServer) && !serverConfig.behindProxy });
+const extensionPairing = new ExtensionPairing({ apiTokens, audit: (action, details) => { void adminAudit.record({ actorId: details?.profileId || null, action, targetId: details?.tokenId || null, details }); } });
+registerChromeExtensionPublicRoutes(app, { pairing: extensionPairing, throttle: createLoginThrottle({ limit: 10 }), address: requestAddress });
 app.use("/api/runners", runnerPublicRoutes({ service: runnerService, bundle: loadRunnerBundle, pin: runnerPin }));
 
 app.use("/api", async (request, response, next) => {
@@ -2008,6 +2011,7 @@ for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, 
 app.use(aiWorkerRoutes({ aiWorkers, sessions: store, projects, isAdmin: (profileId) => profileService.isAdmin(profileId), validSessionId, sessionOwned, svgSandbox: SVG_SANDBOX }));
 app.use("/api/auth/passkeys", noApiToken, passkeyManageRoutes({ service: passkeyAuth, profiles: profileService, secret: accessToken, signingSecret, throttle: createLoginThrottle() }));
 app.use(authDeviceRoutes({ apiTokens, biometricAuth, enrollThrottle: createLoginThrottle(), requestAddress }));
+registerChromeExtensionRoutes(app, { pairing: extensionPairing, apiTokens, profileUploadDir, sessionWritable, store, appVersion });
 app.use("/api/gateway", noApiToken, gateway.api);
 
 // MCP tools call back into this API over loopback with the caller's own credentials.

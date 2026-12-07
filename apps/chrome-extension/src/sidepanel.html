@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Noyau</title>
+  <link rel="stylesheet" href="sidepanel.css" />
+</head>
+<body>
+  <header class="bar">
+    <svg class="mark" viewBox="88 88 336 336" aria-hidden="true"><circle cx="256" cy="256" r="64" /><g transform="rotate(-35 256 256)"><path d="M256 108a148 148 0 0 1 128 222" /><path d="M256 404a148 148 0 0 1-128-222" /></g></svg>
+    <strong class="bar-title">Noyau</strong>
+    <span class="bar-server" id="server"></span>
+    <button type="button" class="icon-button" id="menu-button" aria-label="Connection" aria-expanded="false" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></svg>
+    </button>
+    <div class="menu" id="menu" role="menu" hidden>
+      <button type="button" role="menuitem" id="open-noyau">Open Noyau</button>
+      <button type="button" role="menuitem" id="disconnect" class="danger">Disconnect this browser</button>
+    </div>
+  </header>
+  <main id="view" aria-live="polite"></main>
+  <script type="module" src="sidepanel.js"></script>
+</body>
+</html>

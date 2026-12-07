@@ -1,0 +1,10 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.nyce-steps { margin: 0; padding-left: var(--ny-space-5); display: grid; gap: var(--ny-space-1); line-height: 1.5; }
+.nyce-code-row { display: flex; flex-wrap: wrap; gap: var(--ny-space-4); }
+.nyce-code-row > div { display: grid; gap: var(--ny-space-1); min-width: 0; }
+.nyce-code-row small { color: var(--ny-text-muted); }
+.nyce-code-row code { font-family: var(--ny-font-mono); overflow-wrap: anywhere; }
+.nyce .nyce-code { font-size: var(--ny-text-lg); letter-spacing: .12em; color: var(--ny-text); font-weight: var(--ny-weight-medium); }
+.nyce-note { margin: 0; color: var(--ny-text-muted); line-height: 1.5; }
+.nyce-note a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.nyce-link { align-items: center; }

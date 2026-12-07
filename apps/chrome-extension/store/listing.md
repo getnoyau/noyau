@@ -1,0 +1,72 @@
+# Chrome Web Store listing
+
+## Name
+
+Noyau for Chrome
+
+## Summary (132 characters max)
+
+Talk to the agents on your own Noyau server from any page: answer their questions, chat, and send them the page you are reading.
+
+## Category
+
+Developer Tools
+
+## Language
+
+English
+
+## Description
+
+Noyau for Chrome puts your Noyau agents in Chrome's side panel. It connects to your own, self-hosted Noyau server and to nothing else.
+
+What you can do:
+• See every agent and its state at a glance, those waiting for you first.
+• Answer an agent's question or approve an action in one click.
+• Read an agent's recent conversation and write to it.
+• Start a new agent from any page, with that page attached.
+• Attach the page you are reading to a conversation: its address, title and your selection or the visible text.
+
+Private by design:
+• No account with us, no analytics, no remote code. Your data goes only to your server.
+• Pages are read only when you click "Attach this page". Password fields, payment fields and anything typed in forms are never read.
+• Connect with a one-time code from Noyau Settings. The extension never asks for your password.
+• Each browser has its own key, stored encrypted, that you can disconnect from Noyau at any time.
+
+Requires a Noyau server (open source, self-hosted): https://getnoyau.com
+
+## Single purpose (for review)
+
+Lets the user follow and drive the AI agents running on their own Noyau server from Chrome's side panel, and send them the current page on request.
+
+## Permission justifications (for review)
+
+- sidePanel: the whole interface is a side panel.
+- storage: keeps the user's server address and an encrypted access key.
+- activeTab: reads the current tab only when the user selects "Attach this page" or the toolbar icon.
+- scripting: runs the one-time page reader in that tab after the user's click; no content script runs otherwise.
+- contextMenus: adds "Attach this page to Noyau" to the right-click menu.
+- Host permissions (localhost, 127.0.0.1, and the user's server requested at connection): to call the user's own Noyau server. No other site is contacted.
+
+## Remote code
+
+No. All code is in the package.
+
+## Data usage (for the privacy form)
+
+- Website content: yes, only the page the user explicitly attaches, sent to the user's own server.
+- Authentication information: an access key for the user's own server, stored encrypted locally.
+- Not collected: personally identifiable information, health, financial, personal communications beyond what the user types to their agents, location, web history, user activity.
+- Not sold, not used for anything unrelated to the single purpose, not used for creditworthiness.
+
+## Privacy policy URL
+
+https://getnoyau.com/docs/chrome-extension-privacy/
+
+## Screenshots (1280×800)
+
+Produced by `e2e/chrome-extension.spec.mjs`: `.data/e2e-results/chrome-extension-store-home.png`, `-store-new-agent.png`, `-store-chat.png`.
+
+## Package
+
+`node scripts/build-chrome-extension.mjs` › `dist/noyau-chrome-<version>.zip`.

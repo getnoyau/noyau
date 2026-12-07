@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The only network code of the extension: every request goes to the one Noyau server the user paired with.
+export class ApiError extends Error {
+  constructor(message, { status = 0, code = "" } = {}) {
+    super(message);
+    Object.assign(this, { status, code });
+  }
+}
+
+const UNREACHABLE = "Noyau cannot be reached. Check the address. If your server uses its own certificate, open it once in a tab and accept it, then try again.";
+
+async function request(fetchImpl, origin, path, { method = "GET", token, body } = {}) {
+  let response;
+  try {
+    response = await fetchImpl(origin + path, {
+      method,
+      headers: { ...(body === undefined ? {} : { "content-type": "application/json" }), ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      credentials: "omit",
+      cache: "no-store",
+    });
+  } catch {
+    // A network error and an untrusted certificate look the same from here: the hint covers both.
+    throw new ApiError(UNREACHABLE, { code: "unreachable" });
+  }
+  if (response.status === 204) return null;
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    const code = response.status === 401 && token ? "revoked" : data?.code || "";
+    const message = code === "revoked" ? "This browser was disconnected from Noyau. Connect it again." : data?.error || `Noyau answered ${response.status}.`;
+    throw new ApiError(message, { status: response.status, code });
+  }
+  return data;
+}
+
+export function pair({ origin, code, name, fetchImpl = globalThis.fetch.bind(globalThis) }) {
+  return request(fetchImpl, origin, "/api/extension/pair", { method: "POST", body: { code, name } });
+}
+
+export class NoyauClient {
+  constructor({ origin, token, fetchImpl = globalThis.fetch.bind(globalThis) }) {
+    Object.assign(this, { origin, token, fetchImpl });
+  }
+
+  call(path, options = {}) {
+    return request(this.fetchImpl, this.origin, path, { ...options, token: this.token });
+  }
+
+  me() { return this.call("/api/extension/me"); }
+  disconnect() { return this.call("/api/extension/me", { method: "DELETE" }); }
+  sessions() { return this.call("/api/sessions"); }
+  inbox() { return this.call("/api/inbox"); }
+  projects() { return this.call("/api/projects"); }
+  conversation(id, limit = 40) { return this.call(`/api/sessions/${encodeURIComponent(id)}/conversation?limit=${limit}`); }
+  prompt(id) { return this.call(`/api/sessions/${encodeURIComponent(id)}/prompt`); }
+  answer(id, { option, fingerprint, labels }) { return this.call(`/api/sessions/${encodeURIComponent(id)}/prompt-answer`, { method: "POST", body: { option, fingerprint, labels } }); }
+  send(id, text) { return this.call(`/api/sessions/${encodeURIComponent(id)}/message`, { method: "POST", body: { text } }); }
+  interrupt(id) { return this.call(`/api/sessions/${encodeURIComponent(id)}/interrupt`, { method: "POST", body: {} }); }
+  attach({ sessionId, page }) { return this.call("/api/extension/attachments", { method: "POST", body: { sessionId, page } }); }
+  createAgent({ assistant, name, projectId, prompt }) {
+    return this.call("/api/sessions", { method: "POST", body: { assistant, name, prompt, ...(projectId ? { projectId } : {}) } });
+  }
+}
+
+// What a message becomes once a page is attached: the server stores the page, the agent gets a pointer to it.
+export async function withPage(client, { sessionId, text, page }) {
+  if (!page) return text;
+  const attachment = await client.attach({ sessionId, page });
+  return [text.trim(), attachment.prompt].filter(Boolean).join("\n\n");
+}

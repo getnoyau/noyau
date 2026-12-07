@@ -56,7 +56,7 @@ export default function ApiAccessSettings({ api }) {
   const origin = typeof window === "undefined" ? "" : window.location.origin;
 
   const load = useCallback(async () => {
-    try { setTokens((await api("/api/auth/api-tokens")).tokens || []); setError(""); } catch (failure) { setError(failure.message); }
+    try { setTokens(((await api("/api/auth/api-tokens")).tokens || []).filter((token) => token.scope !== "extension")); setError(""); } catch (failure) { setError(failure.message); }
   }, [api]);
   useEffect(() => { void load(); }, [load]);
 

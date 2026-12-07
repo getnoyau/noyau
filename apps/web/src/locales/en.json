@@ -7706,5 +7706,20 @@
   "toolImport.reasonNoMatch": "No equivalent in Noyau",
   "toolImport.reasonWebhook": "Webhook: Noyau gives it a new URL and secret to paste in the sender",
   "toolImport.openWebUiTitle": "Import from Open WebUI",
-  "toolImport.openWebUiHint": "Bring /v1 providers, prompts and archived chats from an Open WebUI export. Timon, T3 Code, Claude Code and Codex are imported from Settings › Import from another tool."
+  "toolImport.openWebUiHint": "Bring /v1 providers, prompts and archived chats from an Open WebUI export. Timon, T3 Code, Claude Code and Codex are imported from Settings › Import from another tool.",
+  "chromeExtension.title": "Noyau for Chrome",
+  "chromeExtension.section": "Chrome extension",
+  "chromeExtension.description": "Talk to your agents from any page, answer their questions and send them the page you are reading.",
+  "chromeExtension.intro": "The extension talks only to this Noyau server. Each browser gets its own key, which you can disconnect here at any time.",
+  "chromeExtension.connect": "Connect a browser",
+  "chromeExtension.stepOpen": "In Chrome, open the Noyau side panel from the toolbar.",
+  "chromeExtension.stepPaste": "Paste this connection link, or type the server address and the code.",
+  "chromeExtension.copyLink": "Copy link",
+  "chromeExtension.server": "Server",
+  "chromeExtension.code": "Code",
+  "chromeExtension.expiresIn": "Valid for {0} min, once.",
+  "chromeExtension.noPassword": "Noyau for Chrome never asks for your password.",
+  "chromeExtension.none": "No browser connected yet.",
+  "chromeExtension.disconnect": "Disconnect",
+  "chromeExtension.privacy": "What the extension stores and sends"
 }
