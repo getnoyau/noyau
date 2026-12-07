@@ -52,7 +52,8 @@ for (const width of [768, 820, 1024, 1280, 1440, 1920]) for (const theme of ["no
     const box = await layout(page);
     expect(box.heights).toEqual([36]);
     expect(box.gap).toBeLessThanOrEqual(24);
-    expect(box.count).toBeLessThanOrEqual(6);
+    // Changes, files, view, inbox, context, "•••", plus thread search; the split-pane toggle only above 960 px.
+    expect(box.count).toBeLessThanOrEqual(width > 960 ? 8 : 7);
     expect(box.avatar).toBe(true);
     if (theme === "noyau" && [1024, 1440].includes(width)) await page.locator(".terminal-toolbar").screenshot({ path: shotPath(`entete-fil-${width}.png`) });
   });
@@ -79,7 +80,7 @@ for (const width of [1024, 1920]) {
   });
 }
 
-// "Navigateur intégré" lives in "•••": the header keeps at most 6 actions, the menu opens the preview.
+// "Navigateur intégré" lives in "•••", not in the header; the menu opens the preview.
 for (const width of [1280, 390]) for (const theme of ["noyau", "light"]) {
   test(`built-in browser from "•••" at ${width}px (${theme})`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
