@@ -8,6 +8,7 @@ import { runProjectScript, useProjectScriptCatalog } from "./project-script-runn
 import { openSettingsSection, openAdminSection, SETTINGS_SECTION_LINKS, ADMIN_SECTION_LINKS } from "./shell/settings-sections.jsx";
 import { usePluginNav } from "./plugins/views.jsx";
 import { requestThreadFind } from "./thread-find.jsx";
+import { useSpeechDictation } from "./use-speech-dictation.js";
 import { KIND, fold, itemKey, RULES_KEY, INBOX_RULES, readRecentSearches, saveRecentSearch, markInboxSeen, dismissInboxItem, useInbox, readInboxRules, setInboxRule, isCopilotEnabled, setCopilotEnabled, isCopilotAutoDictate, setCopilotAutoDictate } from "./command-palette.jsx";
 
 export default function CommandPalettePanel({ open, setOpen, aiMode, setAiMode, api, activeSessionId = null, sessions = [], projects = [], renderProjectIcon, onOpenAgent, onOpenProject, onView, onCreate, isAdmin = false }) {
@@ -21,7 +22,11 @@ export default function CommandPalettePanel({ open, setOpen, aiMode, setAiMode, 
   const [copilotPlan, setCopilotPlan] = useState(null);
   const [copilotBusy, setCopilotBusy] = useState(false);
   const [copilotNotice, setCopilotNotice] = useState("");
-  const [dictating, setDictating] = useState(false);
+  const dictation = useSpeechDictation((transcript) => {
+    setQuery(transcript);
+    if (copilotOn) void askCopilot(transcript);
+  });
+  const dictating = dictation.dictating;
   const pluginNav = usePluginNav();
   const input = useRef(null);
   const list = useRef(null);
@@ -72,24 +77,9 @@ export default function CommandPalettePanel({ open, setOpen, aiMode, setAiMode, 
   }
 
   function toggleVoicePalette() {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) { setCopilotNotice(tr("command.browserDictationUnavailableDevice")); return; }
-    if (dictating) { setDictating(false); return; }
-    const rec = new SR();
-    rec.lang = LOCALE === "en" ? "en-US" : "fr-FR";
-    rec.interimResults = false;
-    setDictating(true);
-    rec.onresult = (event) => {
-      const transcript = event.results?.[0]?.[0]?.transcript || "";
-      setDictating(false);
-      if (transcript) {
-        setQuery(transcript);
-        if (copilotOn) void askCopilot(transcript);
-      }
-    };
-    rec.onerror = () => setDictating(false);
-    rec.onend = () => setDictating(false);
-    rec.start();
+    if (!dictation.supported) { setCopilotNotice(tr("command.browserDictationUnavailableDevice")); return; }
+    if (dictating) { dictation.stop(); return; }
+    dictation.start();
   }
 
   const text = query.trim();
@@ -134,6 +124,7 @@ export default function CommandPalettePanel({ open, setOpen, aiMode, setAiMode, 
       moduleEnabled("projects") && [tr("common.projects"), "folder", "projects"],
       moduleEnabled("todos") && [tr("common.tasks"), "task", "todos"],
       moduleEnabled("notes") && [tr("common.notes"), "note", "notes"],
+      [tr("plans.navLabel"), "list", "plans"],
       [tr("common.skills"), "code", "skills"],
       [tr("common.settings"), "settings", "settings"],
       isAdmin && [tr("common.administration"), "settings", "admin"],

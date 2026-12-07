@@ -2,16 +2,16 @@
 import React, { useEffect, useRef, useState } from "react";
 import { EngineLogo, hasEngineLogo } from "../engine-logo.jsx";
 import { AppIcon } from "../app-icon.jsx";
-import { LOCALE, tr } from "../i18n.js";
+import { tr } from "../i18n.js";
 import { BottomSheet } from "./bottom-sheet.jsx";
 import { useBackLayer } from "./use-back-layer.js";
 import { launchThreads } from "../threads/launch-threads.js";
+import { useSpeechDictation } from "../use-speech-dictation.js";
 import { HOME_ENGINE_KEY, HOME_PROJECT_KEY, engineUsed, launchRequest, pickStored } from "./home-logic.js";
 
 export const ENGINE_LABEL = { claude: "Claude", codex: "Codex", antigravity: "Antigravity" };
 const store = () => { try { return localStorage; } catch { return null; } };
 const save = (key, value) => { try { localStorage.setItem(key, value); } catch {} };
-const speech = () => (typeof window !== "undefined" ? window.SpeechRecognition || window.webkitSpeechRecognition : null);
 
 function Check() {
   return <svg className="ny-home-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>;
@@ -26,7 +26,7 @@ export function HomeComposer({ api, engines = ["claude"], quotas = [], projects 
   const [sheet, setSheet] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [dictating, setDictating] = useState(false);
+  const { dictating, start: startDictation, supported: canSpeak } = useSpeechDictation((said) => setText((value) => (value ? `${value} ${said}` : said)), { onEnd: () => field.current?.focus() });
   const field = useRef(null);
   const form = useRef(null);
   const open = expanded || Boolean(sheet);
@@ -62,20 +62,11 @@ export function HomeComposer({ api, engines = ["claude"], quotas = [], projects 
   }
 
   function dictate() {
-    const SR = speech();
-    if (!SR || dictating) return;
-    const rec = new SR();
-    rec.lang = LOCALE === "en" ? "en-US" : LOCALE === "es" ? "es-ES" : LOCALE === "de" ? "de-DE" : "fr-FR";
-    rec.interimResults = false;
-    setDictating(true); setExpanded(true);
-    rec.onresult = (result) => { const said = result.results?.[0]?.[0]?.transcript || ""; if (said) setText((value) => (value ? `${value} ${said}` : said)); };
-    rec.onerror = () => setDictating(false);
-    rec.onend = () => { setDictating(false); field.current?.focus(); };
-    rec.start();
+    if (startDictation()) setExpanded(true);
   }
 
   const used = (id) => engineUsed(quotas, id);
-  const canDictate = Boolean(speech()) && !text.trim();
+  const canDictate = canSpeak && !text.trim();
   return <>
     {open && !sheet && <div className="ny-home-scrim" aria-hidden="true" onClick={fold} />}
     <form ref={form} className={`ny-home-composer${open ? " open" : ""}`} onSubmit={send} onBlur={collapse} aria-label={tr("mobile.askAgent")}>

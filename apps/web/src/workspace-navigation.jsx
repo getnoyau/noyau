@@ -210,6 +210,7 @@ export function WorkspaceNavigation({ api, isAdmin = false, interactions = {}, p
   ].filter(Boolean);
   const entries = [
     { id: "playbooks", label: tr("common.playbooks"), glyph: <SpaceGlyph name="playbooks" />, onOpen: () => goView("playbooks") },
+    { id: "plans", label: tr("plans.navLabel"), glyph: <AppIcon name="list" size={18} />, onOpen: () => goView("plans") },
     { id: "skills", label: tr("common.skills"), glyph: <SpaceGlyph name="skills" />, onOpen: () => goView("skills") },
     { id: "settings", label: tr("common.settings"), glyph: <AppIcon name="settings" size={18} />, onOpen: () => goView("settings") },
     { id: "help", label: tr("common.helpGettingStarted"), glyph: <AppIcon name="help" size={18} />, onOpen: () => { setScreen(""); openHelp(); } },
@@ -259,6 +260,7 @@ export function WorkspaceNavigation({ api, isAdmin = false, interactions = {}, p
       <div className="ny-sheet-list">
         {onNewAgent && <button type="button" className="ny-sheet-row" onClick={() => setSheet("new")}><span className="ny-sheet-row-icon accent"><AppIcon name="plus" size={18} /></span><span className="ny-sheet-row-text"><b>{tr("common.new")}</b><small>{tr("workspace.agentTeamPlaybookTask")}</small></span><svg className="ny-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg></button>}
         {row("playbooks", <SpaceGlyph name="playbooks" />, tr("common.playbooks"), null, () => goView("playbooks"), { "aria-current": here("playbooks") })}
+        {row("plans", <AppIcon name="list" size={18} />, tr("plans.navLabel"), null, () => goView("plans"), { "aria-current": here("plans") })}
         {row("skills", <SpaceGlyph name="skills" />, tr("common.skills"), null, () => goView("skills"), { "aria-current": here("skills") })}
         {row("settings", <AppIcon name="settings" size={18} />, tr("common.settings"), null, () => goView("settings"), { "aria-current": here("settings") })}
         {row("help", <AppIcon name="help" size={18} />, tr("common.helpGettingStarted"), null, () => { setSheet(""); openHelp(); }, { "data-tour": "help" })}

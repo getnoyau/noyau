@@ -37,6 +37,7 @@ export const SharedView = React.lazy(() => import("../shared-view.jsx"));
 export const MultichatView = React.lazy(() => import("../views/multichat-view.jsx"));
 export const SkillsManagerView = React.lazy(() => import("../skills-manager.jsx"));
 export const PlaybooksView = React.lazy(() => import("../playbooks-view.jsx"));
+export const PlansView = React.lazy(() => import("../plans-view.jsx"));
 export const SetupGuide = React.lazy(() => import("../setup-guide.jsx"));
 export const MissionsView = React.lazy(() => import("../missions/missions-view.jsx"));
 

@@ -144,6 +144,9 @@ import { ThreadService } from "./threads.js";
 import { threadRoutes } from "./thread-routes.js";
 import { AutomationService, automationSecretKey } from "./automations.js";
 import { automationRoutes, webhookReceiver } from "./automation-routes.js";
+import { PlanService } from "./orchestrator-service.js";
+import { engineCapacity } from "./orchestrator-pacing.js";
+import { planRoutes } from "./routes/plans.js";
 import { WorkflowEngine } from "./workflows.js";
 import { registerWorkflowRoutes } from "./workflow-routes.js";
 import { registerCopilotRoutes } from "./copilot-routes.js";
@@ -275,7 +278,7 @@ import { MapScanStore } from "./map-scanner.js";
 import { rewriteNote } from "./note-ai.js";
 import { parsePanePrompt } from "./pane-prompt.js";
 import { ChromeLock, ChromeProfiles, claudeAccountEmail } from "./chrome-profiles.js";
-import { EngineCatalog } from "./engine-catalog.js";
+import { EngineCatalog, composeModel } from "./engine-catalog.js";
 import { EngineUpdates } from "./engine-updates.js";
 import { NativeSessions } from "./native-sessions.js";
 import { registerNativeSessionRoutes } from "./native-session-routes.js";
@@ -2071,6 +2074,48 @@ const mcpService = createMcpService({ version: appVersion, toolAllowed: (name, c
 for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => plugins.stopAll());
 app.use("/api/threads", threadRoutes({ threads: threadService }));
 app.use("/api/automations", automationRoutes({ automations }));
+// Plans: one board task and one agent per part; quota and tasks are read lazily, their services start further down.
+const PLAN_ENGINES = ["claude", "codex", "antigravity"];
+async function planEngines(profileId) {
+  const quotas = quotaSwitchService.hostQuotas(profileId, providerState.get("codex"));
+  const disabled = adminDisabledEngines();
+  const ids = [...PLAN_ENGINES, ...GENERIC_ENGINES].filter((id) => installedAssistants[id] === true && !disabled.includes(id));
+  return Promise.all(ids.map(async (id) => {
+    const capacity = engineCapacity(quotas, id);
+    const { models = [] } = await engineCatalog.options(id).catch(() => ({}));
+    return { id, ...capacity, models: models.slice(0, 12).map((model) => ({ id: composeModel(model, null), label: model.label })), heavyModel: id === "claude" ? models.find((model) => /opus/i.test(model.id))?.id || null : null };
+  }));
+}
+const plans = new PlanService({
+  file: path.join(dataDir, "plans.json"),
+  planner: (messages) => localLlm.chat(messages, { maxTokens: 700, temperature: 0.1 }),
+  engines: planEngines,
+  quotas: (profileId) => quotaSwitchService.hostQuotas(profileId, providerState.get("codex")),
+  tasks: {
+    create: async (profileId, { text, projectId }) => (await (await ensureProfileRuntime(profileId)).todoService.add({ text, projectId, kind: "agent", author: "Plan", links: { type: "feature" } })).todo,
+    // inReview: the board's review column may carry a custom id.
+    get: async (profileId, id) => {
+      const todo = (await (await ensureProfileRuntime(profileId)).todoService.list()).todos.find((item) => item.id === id);
+      if (!todo) return null;
+      const { review } = await taskLifecycle.statuses(profileId);
+      return { ...todo, inReview: Boolean(review) && todo.status === review };
+    },
+    start: async (profileId, id, sessionId) => {
+      const service = (await ensureProfileRuntime(profileId)).todoService;
+      const todo = (await service.list()).todos.find((item) => item.id === id);
+      if (todo) await taskLifecycle.take(service, profileId, todo, sessionId);
+    },
+  },
+  threads: threadService,
+  notify: async (profileId, { kind, plan, summary }) => {
+    const counts = summary ? `${summary.done.length} done, ${summary.failed.length} failed, ${summary.open.length} left` : "a part needs you";
+    const title = { morning: "Overnight run", finished: "Plan finished", attention: "Plan needs you" }[kind] || "Plan";
+    await push.send({ title: `${title}: ${plan.title}`, body: counts, tag: `plan-${plan.id}`, url: `/?view=plans&plan=${encodeURIComponent(plan.id)}` }, profileId);
+  },
+});
+await plans.load();
+plans.start();
+app.use("/api/plans", planRoutes({ plans, planEngines, canFullAccess: (profileId) => profileService.can(profileId, "fullAccess"), projectVisible, projectWritable }));
 const workflowEngine = new WorkflowEngine({ dataDir });
 void workflowEngine.init().then(() => workflowEngine.resumeInterrupted()).catch(swallow("workflows.resume"));
 registerWorkflowRoutes(app, { engine: workflowEngine, isPrimary: (request) => request.profile?.id === primaryProfileId });

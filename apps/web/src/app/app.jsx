@@ -33,7 +33,7 @@ import { effectiveHomeWidgets } from "../../../../packages/shared/home-widgets.j
 import { ShareHost } from "../share-host.jsx";
 import { isPluginView, offlinePluginViews, PluginGlyph, ReinstallBanner, PluginViews, pluginViewTitle, purgePluginCaches, refreshPluginContributions, usePluginContributions } from "../plugins/views.jsx";
 import { SettingsView } from "../views/settings-view-lazy.js";
-import { TeamLaunchDialog, WorkflowsModal, NotesView, MultichatView, AdminPanel, AgentMapView, SharedView, SkillsManagerView, PlaybooksView, SetupGuide, MissionsView, TodosView, ProjectsView, ProjectModal, NewSessionModal, EditSessionModal, TerminalView } from "./lazy-views.jsx";
+import { TeamLaunchDialog, WorkflowsModal, NotesView, MultichatView, AdminPanel, AgentMapView, SharedView, SkillsManagerView, PlaybooksView, PlansView, SetupGuide, MissionsView, TodosView, ProjectsView, ProjectModal, NewSessionModal, EditSessionModal, TerminalView } from "./lazy-views.jsx";
 import { TOUCH_MODE } from "./preferences.js";
 import { cachedView, cachedAt, notesCache } from "./view-cache.js";
 import { PROFILE_KEY, activeProfileId, SIGNED_IN_KEY, profileCacheKey, deviceId, isAdminProfile } from "./profile.js";
@@ -298,6 +298,13 @@ export function App() {
   }, [openSetupStep, guideAction]);
 
   // "+ New" menu: every choice reuses an existing creation flow.
+  // The board reads ?todo= when it mounts and opens that task's detail.
+  const openPlanTask = useCallback((todoId) => {
+    const params = new URLSearchParams(location.search);
+    params.set("todo", todoId);
+    history.replaceState(history.state, "", `${location.pathname}?${params}`);
+    setActiveId(null); setView("todos");
+  }, [setActiveId, setView]);
   const createFrom = useCallback(async (kind, projectId = null) => {
     setMenu(false);
     if (kind === "agent") { setNewAgentProject(projectId || null); setModal(true); }
@@ -521,6 +528,7 @@ export function App() {
               {view === "todos" && <>{!offlineMode && <Header title={tr("common.tasks")} subtitle={tr("common.markdownFile")} onMenu={() => setMenu(true)} />}<TodosView projects={projects} sessions={orderedSessions} onView={setView} onProjectsChanged={refresh} onOpenAgent={async (id) => { await refresh(); openAgentSession(id); }} /></>}
               {view === "missions" && <><Header title={tr("missions.title")} subtitle={tr("missions.subtitle")} onMenu={() => setMenu(true)} /><React.Suspense fallback={<LazyViewLoading />}><MissionsView sessions={orderedSessions} projects={projects} onView={setView} onOpenAgent={openAgentSession} /></React.Suspense></>}
               {view === "playbooks" && <><Header title={tr("common.playbooks")} subtitle={tr("app.completeGoalsStepStep")} onMenu={() => setMenu(true)} onCreate={(kind) => createFrom(kind, playbooksProject)} /><React.Suspense fallback={<LazyViewLoading />}><PlaybooksView api={api} projects={projects} initialProjectId={playbooksProject} focus={playbookFocus} /></React.Suspense></>}
+              {view === "plans" && <><Header title={tr("plans.navLabel")} subtitle={tr("plans.subtitle")} onMenu={() => setMenu(true)} onCreate={(kind) => createFrom(kind)} /><React.Suspense fallback={<LazyViewLoading />}><PlansView api={api} projects={projects} initialPlanId={new URLSearchParams(location.search).get("plan")} onOpenAgent={openAgentSession} onOpenTask={openPlanTask} /></React.Suspense></>}
               {view === "skills" && <><Header title={tr("common.skills")} subtitle={tr("app.globalEnginesAccountsProjects")} onMenu={() => setMenu(true)} onBack={() => window.dispatchEvent(new Event("noyau:skills-exit"))} backLabel={skillsBackLabel} /><React.Suspense fallback={null}><SkillsManagerView api={api} initialScope={skillsInitialScope} initialSkill={skillsInitialSkill} onExit={leaveSkills} exitLabel={skillsBackLabel} renderScopeIcon={(scope) => {
                 if (scope.kind === "project") return <ProjectIcon project={projects.find((p) => `project:${p.id}` === scope.id) || { name: scope.label }} small />;
                 if (scope.kind !== "agent") return null;
