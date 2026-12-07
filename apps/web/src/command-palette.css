@@ -38,7 +38,6 @@
 .palette-row-end { display: inline-flex !important; flex-direction: row !important; align-items: center; gap: 6px; justify-self: end; flex: none; }
 .palette-project .agent-icon.small { width: 22px; height: 22px; border-radius: 6px; font-size: 9px; }
 .palette-project { display: inline-flex; }
-.palette-row.has-rule { grid-template-columns: 22px minmax(0, 1fr) auto auto; }
 .palette-rule { opacity: 0; width: auto; height: 24px; margin: 0 !important; padding: 0 6px; font-size: 11px; border-radius: 6px; border: 1px solid var(--ny-border); background: var(--ny-surface); color: var(--ny-text-muted); color-scheme: light dark; cursor: pointer; }
 .palette-row:hover .palette-rule, .palette-row.active .palette-rule, .palette-rule:focus, .palette-rule.set { opacity: 1; }
 .palette-dismiss { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; color: var(--ny-text-muted); font-size: 15px; line-height: 1; opacity: .55; flex: none; cursor: pointer; }

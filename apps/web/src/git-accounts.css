@@ -46,8 +46,6 @@
 .gac-pill { flex: none; font-size: var(--ny-text-2xs); padding: 1px var(--ny-space-2); border-radius: var(--ny-radius-pill); border: 1px solid var(--ny-border); color: var(--ny-text-muted); }
 .gac-picker .gac-more { justify-self: center; margin: var(--ny-space-1) 0; }
 .gac-clone-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--ny-space-3); }
-.gac-callout { display: grid; gap: var(--ny-space-2); justify-items: start; padding: var(--ny-space-4); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface-raised); }
-.gac-callout p { margin: 0; color: var(--ny-text-muted); line-height: 1.5; }
 @media (prefers-reduced-motion: reduce) { .gac-primary, .gac-ghost, .gac-danger, .gac-more { transition: none; } }
 @media (max-width: 720px) {
   .gac { padding: var(--ny-space-4); }

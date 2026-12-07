@@ -111,7 +111,6 @@
 :root[data-theme="moving-castle"] .main-nav button[data-nav-id^="plugin:noyau-budget/"] > span:first-child { background-image: url("/icons/castle/wallet.svg"); }
 :root[data-theme="moving-castle"] .main-nav button:hover > span,
 :root[data-theme="moving-castle"] .main-nav button.active > span { transform: translateY(-1px) scale(1.08); filter: drop-shadow(0 3px 5px #e1b04755); }
-:root[data-theme="moving-castle"] .main-nav .nav-settings-icon svg { display: none; }
 :root[data-theme="moving-castle"] .main-nav button { border-radius: 12px; font-size: 14px; }
 
 :root[data-theme="moving-castle"] .profile-chip { border-radius: 22px; border-color: #e1b04755; }
@@ -122,7 +121,6 @@
 :root[data-theme="moving-castle"] .ny-modal,
 :root[data-theme="moving-castle"] .agent-card,
 :root[data-theme="moving-castle"] .agent-group,
-:root[data-theme="moving-castle"] .projects-grid > article,
 :root[data-theme="moving-castle"] .todo-calendar-panel,
 :root[data-theme="moving-castle"] .todo-calendar-day-detail,
 :root[data-theme="moving-castle"] .widget-card,

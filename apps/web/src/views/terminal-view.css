@@ -28,7 +28,6 @@ html.terminal-open, body.terminal-open { position: fixed; inset: 0; width: 100%;
 .key-row button { flex: none; touch-action: manipulation; min-width: 43px; background: var(--c-1b211d); border: 1px solid var(--c-2c342f); color: var(--c-aab3ad); border-radius: 5px; padding: 7px 11px; font-size: 10px; }
 .key-row button.selected { color: var(--green); border-color: var(--c-9fdc52-3d); background: var(--c-b8ff5e-12); }
 .key-row .enter-key { min-width: 59px; color: var(--green); }
-.native-keyboard .terminal-keyboard-capture { position: absolute; z-index: 3; top: 0; left: 0; width: 42px; height: 41px; min-width: 42px; padding: 0; border: 0; opacity: .02; color: transparent; caret-color: transparent; background: transparent; font-size: 16px; }
 .terminal-identity { min-width: 0; }
 .terminal-identity strong { display: flex; align-items: center; gap: 7px; }
 .terminal-identity strong i.agent-state-dot { flex: none; }
@@ -36,9 +35,7 @@ html.terminal-open, body.terminal-open { position: fixed; inset: 0; width: 100%;
 .terminal-actions { display: flex; align-items: center; justify-content: flex-end; gap: 5px; min-width: 0; }
 .terminal-controls .key-row { position: relative; align-items: center; margin-bottom: 0; }
 .terminal-controls .upload-key { color: var(--green); font-size: 18px; line-height: 1; }
-.terminal-controls > .upload-input { display: none; }
 .terminal-controls > .terminal-keyboard-capture { position: fixed; z-index: 51; top: calc(72px + var(--safe-top)); left: 50%; bottom: auto; width: 2px; height: 2px; min-width: 0; padding: 0; border: 0; opacity: .001; pointer-events: none; color: transparent; caret-color: transparent; background: transparent; font-size: 16px; transform: translateX(-50%); }
-.terminal-controls .terminal-version { position: sticky; right: 0; top: auto; display: inline-flex; align-items: center; flex: none; height: 30px; max-width: 78px; padding: 0 7px; background: var(--c-0e1210); }
 .terminal-open, .terminal-page, .terminal-toolbar, .terminal-frame, .terminal-frame .xterm-viewport { background: var(--c-080b0a) !important; }
 .terminal-frame, .terminal-frame .xterm-viewport { touch-action: none; overscroll-behavior: contain; }
 .terminal-frame .xterm-viewport { -webkit-overflow-scrolling: touch; }
@@ -50,8 +47,6 @@ html.terminal-open, body.terminal-open { position: fixed; inset: 0; width: 100%;
   .terminal-identity small { display: none; }
   .terminal-toolbar { grid-template-columns: 28px 26px minmax(0,1fr) auto; gap: 8px; padding-left: max(10px, env(safe-area-inset-left)); padding-right: max(10px, env(safe-area-inset-right)); }
   .terminal-actions { flex: none; gap: 4px; }
-  .terminal-actions .usage-pill { padding: 5px 5px; font-size: 7px; }
-  .terminal-actions .migrate-link { flex: none; padding: 6px 7px; }
   .terminal-page { position: fixed; inset: 0 auto auto 0; width: 100vw; z-index: 50; grid-template-rows: calc(62px + var(--safe-top)) minmax(0,1fr) auto; }
   .terminal-frame { padding: 7px 4px; }
   .terminal-frame .xterm { font-size: 12px; }
@@ -371,8 +366,6 @@ html.terminal-open, body.terminal-open { position: fixed; inset: 0; width: 100%;
 .ny-split-body { min-width: 0; min-height: 0; height: 100%; overflow: auto; padding: 12px; }
 .ny-split-body.ny-split-notes, .ny-split-body.ny-split-todos { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
 .ny-split-body.ny-split-notes > *, .ny-split-body.ny-split-todos > * { flex: 1; min-height: 0; min-width: 0; height: 100%; overflow: auto; }
-.ny-split-body .nyn-shell, .ny-split-body .notes-shell { grid-template-columns: minmax(0, 1fr) !important; height: 100%; }
-.ny-split-body .nyn-side { max-height: 38%; border-right: 0; border-bottom: 1px solid var(--ny-border-subtle, var(--c-202521)); overflow-y: auto; }
 @media (max-width: 960px) {
   .ny-split-toggle, .ny-split-pane { display: none !important; }
   .agent-workspace.has-split-pane { display: block; }

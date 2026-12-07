@@ -34,7 +34,6 @@
 .nysw-empty { display: grid; justify-items: center; gap: var(--ny-space-2); padding: var(--ny-space-8, 48px) var(--ny-space-5); border: 1px dashed var(--ny-border); border-radius: var(--ny-radius-lg); color: var(--ny-text-muted); text-align: center; }
 .nysw-empty strong { color: var(--ny-text); font-weight: var(--ny-weight-medium); }
 .nysw-empty p { margin: 0; max-width: 46ch; line-height: 1.5; }
-.nysw-muted { color: var(--ny-text-muted); }
 .nysw-error { margin: 0; color: var(--ny-state-error); }
 .nysw :focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 1px; }
 @media (max-width: 759px) {

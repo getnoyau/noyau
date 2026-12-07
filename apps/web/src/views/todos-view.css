@@ -235,7 +235,6 @@
 /* Unlimited Todo comments */
 .todo-comments-trigger { display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 22px; min-height: 22px; max-height: 22px; box-sizing: border-box; padding: 0 7px; border: 1px solid var(--c-354039); border-radius: 5px; background: var(--c-171d19); color: var(--c-8d9690); font-size: 10.5px; font-weight: 600; line-height: 1; cursor: pointer; }
 .todo-comments-trigger:hover, .todo-comments-trigger.active { border-color: var(--c-58743d); color: var(--green); }
-.todo-comments-trigger.has-comments { border-color: var(--c-405534); color: var(--text); background: var(--c-1b221e); }
 .todo-comments-panel { padding: 12px 18px 16px 58px; background: var(--c-0a0e0c); border-bottom: 1px solid var(--line); animation: fadeIn .15s ease; }
 .todo-comments-header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px; }
 .todo-comments-header strong { color: var(--c-dbe3dd); font-size: 12px; }

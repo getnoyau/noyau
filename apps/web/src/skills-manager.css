@@ -106,7 +106,6 @@
 .skills-primary { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 var(--ny-space-3); border: 0; border-radius: var(--ny-radius-md); background: var(--ny-accent); color: var(--ny-accent-contrast); font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); cursor: pointer; white-space: nowrap; }
 .skills-primary svg { width: 14px; height: 14px; }
 .skills-primary:disabled { opacity: .45; cursor: default; }
-.skills-danger { height: 32px; padding: 0 var(--ny-space-3); border: 0; border-radius: var(--ny-radius-md); background: var(--red); color: var(--c-ffffff, #fff); font-size: var(--ny-text-sm); cursor: pointer; }
 .skills-danger-text { color: var(--red); }
 .skills-icon-button { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; flex: none; border-radius: var(--ny-radius-md); cursor: pointer; list-style: none; }
 .skills-icon-button svg { width: 16px; height: 16px; }

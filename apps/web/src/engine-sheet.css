@@ -14,7 +14,6 @@
 .engine-card-meter i { display: block; height: 100%; border-radius: inherit; background: var(--ny-accent); }
 .engine-card-meter.mid i { background: var(--ny-state-waiting); }
 .engine-card-meter.high i { background: var(--ny-state-error); }
-.engine-switch-note { margin: 0; padding: 12px 14px; border-radius: var(--ny-radius-lg, 12px); background: var(--ny-surface); color: var(--ny-text-muted); font-size: var(--ny-text-sm, 13px); line-height: 1.45; }
 
 .engine-sheet .engine-models { display: flex; flex-direction: column; flex: 0 0 auto; max-height: min(42dvh, 360px); overflow: auto; touch-action: pan-y; scrollbar-width: thin; border-radius: var(--ny-radius-xl, 18px); background: var(--ny-surface); }
 .engine-sheet .engine-models button { position: relative; display: grid; flex: 0 0 auto; width: 100%; color: var(--ny-text); font: inherit; text-align: left; cursor: pointer; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-content: center; align-items: center; min-height: 60px; padding: 10px 16px; border: 0; border-radius: 0; background: transparent; font-size: var(--ny-text-md, 15px); }

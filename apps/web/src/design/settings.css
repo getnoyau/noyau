@@ -109,8 +109,6 @@
 .settings-page .module-settings .checkbox-option + .checkbox-option { margin-left: var(--ny-space-4); }
 
 /* Chips (threads, alerts): crisp selection on the tokens. */
-.settings-page .quota-toggle-btn { border: 1px solid var(--ny-input-border); border-radius: var(--ny-radius-pill); background: transparent; color: var(--ny-text-muted); }
-.settings-page .quota-toggle-btn.active { border-color: color-mix(in srgb, var(--ny-accent) 45%, transparent); background: var(--ny-accent-soft); color: var(--ny-accent); }
 
 /* Theme: three preview cards (each theme's own colors, the only exception to the tokens). */
 .settings-page .settings-list > article > .ny-theme-options { flex: 1 1 100%; margin: var(--ny-space-1) 0 0; }

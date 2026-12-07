@@ -89,8 +89,6 @@
 .ny-mem-footer-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 
 .ny-mem-empty { padding: 28px 16px; text-align: center; color: var(--ny-text-muted, var(--c-9ca59f)); font-size: 13px; border: 1px dashed var(--ny-border-subtle, var(--c-282f2a)); border-radius: 10px; }
-.ny-mem-skeleton { display: grid; gap: 10px; }
-.ny-mem-skeleton span { display: block; height: 64px; border-radius: 10px; background: linear-gradient(90deg, rgba(255,255,255,.04), rgba(255,255,255,.08), rgba(255,255,255,.04)); animation: ny-pulse 1.4s ease infinite; }
 
 @media (max-width: 759px) {
   .ny-mem-meter-pill { display: none; }

@@ -246,7 +246,7 @@
 /* Agent creation: readable "(optional)"; the keyboard hint is useless for fingers. */
 .label-optional { font-size: 11px; }
 /* Creation windows (New agent, New team): fixed header and footer, fields aligned on one grid. */
-.ny-create-modal .ny-field-label, .ny-create-modal .ny-create-body > label:not(.checkbox-option), .ny-create-modal .form-row-between > label, .ny-create-modal .new-agent-options > label:not(.checkbox-option), .ny-create-modal .team-step-label { display: block; margin: 0 0 6px; color: var(--ny-text); font-size: var(--ny-text-xs, 12px); font-weight: var(--ny-weight-medium, 500); }
+.ny-create-modal .ny-field-label, .ny-create-modal .form-row-between > label, .ny-create-modal .new-agent-options > label:not(.checkbox-option), .ny-create-modal .team-step-label { display: block; margin: 0 0 6px; color: var(--ny-text); font-size: var(--ny-text-xs, 12px); font-weight: var(--ny-weight-medium, 500); }
 .ny-create-modal .form-row-between > label { margin: 0 0 6px; }
 .ny-create-modal .label-optional, .ny-create-modal .team-step-label small { color: var(--ny-text-muted); font-size: var(--ny-text-xs, 12px); font-weight: var(--ny-weight-regular, 400); }
 .ny-create-modal .suggest-link { min-height: 24px; margin: 0 0 6px; font-size: var(--ny-text-xs, 12px); }

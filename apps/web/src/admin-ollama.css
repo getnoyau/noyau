@@ -2,8 +2,6 @@
 /* Administration > Ollama: status, models, install, advanced. --ny-* tokens only. */
 .nyol-body { display: grid; gap: var(--ny-space-5); padding: var(--ny-space-4) var(--ny-settings-pad, var(--ny-space-5)) var(--ny-space-5); min-width: 0; }
 .nyol p { margin: 0; }
-.nyol-faint { color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
-.nyol-faint a { color: var(--ny-accent); }
 
 .nyol-state { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--ny-space-3); align-items: center; padding: var(--ny-space-3) var(--ny-space-4); border: 1px solid var(--ny-border-subtle); border-left: 3px solid var(--ny-state-success, var(--ny-accent)); border-radius: var(--ny-radius-lg); background: var(--ny-surface-raised); }
 .nyol-state.is-ko { border-left-color: var(--ny-state-waiting); }
