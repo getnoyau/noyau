@@ -15,5 +15,5 @@
 .ny-table-menu { position: absolute; top: calc(100% + 4px); right: 0; display: grid; min-width: 160px; padding: 4px; border: 1px solid var(--ny-border, rgb(255 255 255 / .12)); border-radius: 8px; background: var(--ny-surface-overlay, var(--ny-surface)); box-shadow: 0 10px 30px rgb(0 0 0 / .35); }
 .ny-table-menu button { padding: 6px 10px; border: 0; border-radius: 5px; background: transparent; color: var(--ny-text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .ny-table-menu button:hover, .ny-table-menu button:focus-visible { background: var(--ny-surface-hover, rgb(255 255 255 / .06)); outline: none; }
-@media (hover: none), (max-width: 640px) { .ny-table-tools { position: static; display: flex; justify-content: flex-end; padding: 4px 4px 0; opacity: 1; } .ny-table-copy { min-height: 30px; } }
+@media (hover: none), (max-width: 640px) { .ny-table-tools { position: static; display: flex; justify-content: flex-end; padding: 4px 4px 0; opacity: 1; } .ny-table-copy { min-height: 36px; } .ny-table-menu button { min-height: 40px; } }
 @media (prefers-reduced-motion: reduce) { .ny-table-tools { transition: none; } }
