@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React from "react";
 import { tr, trCount } from "../../i18n.js";
-import { AssigneeOptions, assigneeClass, assigneeName } from "../../assignees.jsx";
-import { AppIcon } from "../../app-icon.jsx";
 import { writeClipboard } from "../../copy-text.js";
 import { TaskKeyPill, TaskLinkPills, TaskProposal } from "../../task-links.jsx";
 import { todoRef } from "../../todo-refs.js";
 import { SwipeRow } from "../../mobile/swipe-row.jsx";
-import { TodoCardMenu } from "../../todo-card-menu.jsx";
-import { getTodoAssignee } from "../../app/comments.jsx";
 import { TodoCommentsPanel } from "./todo-comments-panel.jsx";
-import { ROOT_FOLDER, localIsoDate, shiftIsoDate, statusOf } from "./todo-helpers.js";
+import { ROOT_FOLDER, localIsoDate, shiftIsoDate } from "./todo-helpers.js";
 import { TodoInlineText } from "./todo-inline-text.jsx";
+import { MenuButton, TodoCommentsButton, TodoDateButton, TodoDeleteButton, TodoMenu, TodoPills } from "./todo-card-parts.jsx";
 
 export function TodoBoardCard({
   todo,
@@ -143,140 +140,20 @@ export function TodoBoardCard({
               aria-label={expanded ? tr("todos.collapseText") : tr("todos.expandText")}
             >{expanded ? "⌃" : "⌄"}</button>
           )}
+          {!readOnly && <TodoDeleteButton todo={todo} onRemove={onRemove} />}
           {!readOnly && (
-            <button
-              type="button"
-              className="todo-card-delete"
-              onClick={(event) => { event.stopPropagation(); onRemove(todo); }}
-              title={tr("todos.deleteTask")}
-              aria-label={tr("todos.deleteTask")}
-            >
-              <AppIcon name="trash" size={15} />
-            </button>
-          )}
-          {!readOnly && (
-            <TodoCardMenu>
-              {todo.projectId && !isDone && (
-                <button type="button" onClick={() => onStartAgent(todo)} disabled={busy === `agent:${todo.id}`}>
-                  {todo.sessionId && !todo.sessionArchived ? tr("todos.startAnotherAgent") : tr("todos.startAgent")}
-                </button>
-              )}
-              {previousColumn && (
-                <button type="button" onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); onUpdate(todo, { status: previousColumn.id }); }}>
-                  {tr("todos.move2")}{" "}{previousColumn.name}
-                </button>
-              )}
-              {nextColumn && (
-                <button type="button" onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); onUpdate(todo, { status: nextColumn.id }); }}>
-                  {tr("todos.move2")}{" "}{nextColumn.name}
-                </button>
-              )}
-              {(overflows || expanded) && (
-                <button type="button" onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); onToggleExpand(todo.id); }}>
-                  {expanded ? tr("todos.collapseText") : tr("todos.expandText")}
-                </button>
-              )}
-              <button type="button" onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); setDatePanel((current) => (current === todo.id ? null : todo.id)); }}>
-                {todo.dueDate ? tr("todos.editDueDate") : tr("todos.addDueDate")}
-              </button>
-              <button type="button" onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); onToggleComments(todo.id); }}>
-                {tr("todos.comments")}{commentsCount})
-              </button>
-              <label className="todo-card-menu-move">
-                <span>{tr("todos.assigned")}</span>
-                <select
-                  value={getTodoAssignee(todo)}
-                  onChange={(event) => {
-                    const nextVal = event.target.value;
-                    event.target.closest("details")?.removeAttribute("open");
-                    onUpdate(todo, { assignee: nextVal, shared: nextVal === "all" || nextVal === "both" });
-                  }}
-                  disabled={busy === todo.id}
-                  aria-label={tr("common.changeAssignment")}
-                >
-                  <AssigneeOptions />
-                </select>
-              </label>
-              <label className="todo-card-menu-move">
-                <span>{tr("todos.priority")}</span>
-                <select
-                  value={todo.priority || "medium"}
-                  onChange={(event) => {
-                    const next = event.target.value;
-                    event.target.closest("details")?.removeAttribute("open");
-                    onUpdate(todo, { priority: next });
-                  }}
-                  disabled={busy === todo.id}
-                  aria-label={tr("todos.taskPriority")}
-                >
-                  <option value="high">{tr("todos.high")}</option>
-                  <option value="medium">{tr("todos.mediumFeminine")}</option>
-                  <option value="low">{tr("todos.low")}</option>
-                </select>
-              </label>
-              <label className="todo-card-menu-move">
-                <span>{tr("todos.column")}</span>
-                <select
-                  value={statusOf(todo)}
-                  onChange={(event) => {
-                    const next = event.target.value;
-                    event.target.closest("details")?.removeAttribute("open");
-                    onUpdate(todo, { status: next });
-                  }}
-                  disabled={busy === todo.id}
-                  aria-label={tr("todos.moveAnotherColumn")}
-                >
-                  {columns.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
-                </select>
-              </label>
-              <label className="todo-card-menu-move">
-                <span>{tr("todos.move")}</span>
-                <select
-                  value={todo.folderId || ROOT_FOLDER}
-                  onChange={(event) => {
-                    const next = event.target.value;
-                    event.target.closest("details")?.removeAttribute("open");
-                    onUpdate(todo, { folderId: next });
-                  }}
-                  disabled={busy === todo.id}
-                  aria-label={tr("todos.moveTaskAnotherProjectFolder")}
-                >
-                  {hierarchicalFolders.map((item) => <option value={item.id} key={item.id}>{item.parentId ? `  ↳ ${item.name}` : item.name}</option>)}
-                </select>
-              </label>
-              <button
-                type="button"
-                className="danger"
-                onClick={(event) => {
-                  event.currentTarget.closest("details")?.removeAttribute("open");
-                  onRemove(todo);
-                }}
-                disabled={busy === `del:${todo.id}`}
-              >
-                {tr("todos.deleteTask")}
-              </button>
-            </TodoCardMenu>
+            <TodoMenu todo={todo} isDone={isDone} columns={columns} hierarchicalFolders={hierarchicalFolders} busy={busy} setDatePanel={setDatePanel} onToggleComments={onToggleComments} onStartAgent={onStartAgent} onUpdate={onUpdate} onRemove={onRemove}>
+              {previousColumn && <MenuButton onClick={() => onUpdate(todo, { status: previousColumn.id })}>{tr("todos.move2")} {previousColumn.name}</MenuButton>}
+              {nextColumn && <MenuButton onClick={() => onUpdate(todo, { status: nextColumn.id })}>{tr("todos.move2")} {nextColumn.name}</MenuButton>}
+              {(overflows || expanded) && <MenuButton onClick={() => onToggleExpand(todo.id)}>{expanded ? tr("todos.collapseText") : tr("todos.expandText")}</MenuButton>}
+            </TodoMenu>
           )}
         </div>
 
         <div className="todo-card-meta">
           <div className="todo-card-pills">
             <TaskKeyPill todo={todo} fallback={reference} onCopy={writeClipboard} />
-            {todo.priority === "high" && (
-              <span className="todo-pill-badge prio-high" title={tr("todos.highPriorityClickChange")} onClick={() => { if (!readOnly) onCyclePriority(todo); }}>
-                {tr("todos.high")}
-              </span>
-            )}
-            {todo.priority === "low" && (
-              <span className="todo-pill-badge prio-low" title={tr("todos.lowPriorityClickChange")} onClick={() => { if (!readOnly) onCyclePriority(todo); }}>
-                {tr("todos.low")}
-              </span>
-            )}
-            {todo.assignee && todo.assignee !== "all" && (
-              <span className={`todo-pill-badge assignee-pill ${assigneeClass(getTodoAssignee(todo))}`} title={tr("todos.assigned2", assigneeName(getTodoAssignee(todo)))}>
-                {assigneeName(getTodoAssignee(todo))}
-              </span>
-            )}
+            <TodoPills todo={todo} readOnly={readOnly} onCyclePriority={onCyclePriority} />
             {todo.takenBy && (
               <span className="todo-pill-badge taken-pill" title={tr("todos.takenAgent", todo.takenBy)}>
                 {`IA · ${todo.takenBy}`}
@@ -292,37 +169,13 @@ export function TodoBoardCard({
               >● {todo.unread}</button>
             )}
             {openFolder === "all" && folderObj && (
-              <span className="todo-folder-pill" title={`Dossier : ${folderObj.name}`}>{tr(folderObj.name)}</span>
+              <span className="todo-folder-pill" title={`${tr("common.folder")}: ${folderObj.name}`}>{tr(folderObj.name)}</span>
             )}
           </div>
 
           <div className="todo-card-badges">
-            {todo.dueDate && (
-              <button
-                type="button"
-                className={`todo-date-pill ${overdue ? "overdue" : "has-date"} ${datePanel === todo.id ? "active" : ""}`}
-                onClick={() => setDatePanel((current) => (current === todo.id ? null : todo.id))}
-                disabled={busy === todo.id}
-                title={tr("todos.dueDate2", todo.dueDate)}
-              >
-                <AppIcon name="calendar" size={13} />
-                <span>{todo.dueDate.slice(5).split("-").reverse().join("/")}</span>
-              </button>
-            )}
-            {commentsCount > 0 && (
-              <button
-                type="button"
-                className={`todo-comments-trigger ${commentsOpen ? "active" : ""}`}
-                onClick={() => {
-                  onToggleComments(todo.id);
-                  if (todo.unread) onMarkSeen(todo.id);
-                }}
-                title={`Commentaires (${commentsCount})`}
-              >
-                <AppIcon name="chat" size={13} />
-                <span>{commentsCount}</span>
-              </button>
-            )}
+            {todo.dueDate && <TodoDateButton todo={todo} className={`todo-date-pill ${overdue ? "overdue" : "has-date"}`} active={datePanel === todo.id} disabled={busy === todo.id} setDatePanel={setDatePanel} />}
+            <TodoCommentsButton todo={todo} open={commentsOpen} onToggleComments={onToggleComments} onMarkSeen={onMarkSeen} />
           </div>
         </div>
 

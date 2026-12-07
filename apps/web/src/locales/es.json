@@ -7120,7 +7120,6 @@
   "todos.takenAgent": "Ocupada por el agente {0}",
   "todos.task": "{0} tarea",
   "todos.taskActions": "Acciones de la tarea",
-  "todos.taskColumn": "Zona de la tarea",
   "todos.taskColumns": "Zonas de las tareas",
   "todos.taskCommands": "Comandos de las tareas",
   "todos.taskDeleted": "Tarea eliminada",

@@ -7120,7 +7120,6 @@
   "todos.takenAgent": "Belegt vom Agent {0}",
   "todos.task": "{0} Aufgabe",
   "todos.taskActions": "Aktionen zur Aufgabe",
-  "todos.taskColumn": "Spalte der Aufgabe",
   "todos.taskColumns": "Aufgabenspalten",
   "todos.taskCommands": "Aufgabenbefehle",
   "todos.taskDeleted": "Aufgabe gelöscht",

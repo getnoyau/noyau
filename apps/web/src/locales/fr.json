@@ -7120,7 +7120,6 @@
   "todos.takenAgent": "Prise par l'agent {0}",
   "todos.task": "{0} tâche",
   "todos.taskActions": "Actions sur la tâche",
-  "todos.taskColumn": "Zone de la tâche",
   "todos.taskColumns": "Zones des tâches",
   "todos.taskCommands": "Commandes des tâches",
   "todos.taskDeleted": "Tâche supprimée",

@@ -7120,7 +7120,6 @@
   "todos.takenAgent": "Taken by agent {0}",
   "todos.task": "{0} task",
   "todos.taskActions": "Task actions",
-  "todos.taskColumn": "Task column",
   "todos.taskColumns": "Task columns",
   "todos.taskCommands": "Task commands",
   "todos.taskDeleted": "Task deleted",
