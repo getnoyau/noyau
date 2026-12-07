@@ -16,14 +16,14 @@ export function createConversationDraftStore({ storage, server, profile }) {
           draft: value.draft.slice(0, 16384),
           attachments: value.attachments.filter((item) => item && typeof item.name === "string" && typeof item.path === "string").slice(0, 50),
           ...(Array.isArray(value.queue) && value.queue.length ? {
-            queue: value.queue.filter((q) => q && typeof q.text === "string" && q.text.trim()).map((q) => ({ id: q.id || crypto.randomUUID(), text: String(q.text).slice(0, 16384), createdAt: q.createdAt || new Date().toISOString() })).slice(0, 30)
+            queue: value.queue.filter((q) => q && typeof q.text === "string" && q.text.trim()).map((q) => ({ id: q.id || crypto.randomUUID(), text: q.text, createdAt: q.createdAt || new Date().toISOString() })).slice(0, 30)
           } : {})
         };
         memory.set(id, clean); return clean;
       } catch { return undefined; }
     },
     set(id, value) {
-      const queueItems = Array.isArray(value?.queue) ? value.queue.filter((q) => q && typeof q.text === "string" && q.text.trim()).map((q) => ({ id: q.id || crypto.randomUUID(), text: String(q.text).slice(0, 16384), createdAt: q.createdAt || new Date().toISOString() })).slice(0, 30) : [];
+      const queueItems = Array.isArray(value?.queue) ? value.queue.filter((q) => q && typeof q.text === "string" && q.text.trim()).map((q) => ({ id: q.id || crypto.randomUUID(), text: q.text, createdAt: q.createdAt || new Date().toISOString() })).slice(0, 30) : [];
       const safe = {
         draft: typeof value?.draft === "string" ? value.draft.slice(0, 16384) : "",
         attachments: Array.isArray(value?.attachments) ? value.attachments.filter((item) => item && typeof item.name === "string" && typeof item.path === "string").slice(0, 50) : [],

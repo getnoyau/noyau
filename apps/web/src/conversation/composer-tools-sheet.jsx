@@ -39,9 +39,6 @@ export function ComposerToolsSheet({
   setPlanFirst,
   delegating,
   onToggleDelegate,
-  agentBusy,
-  busyMode,
-  setBusyMode,
 }) {
   const composerToolRow = (key, isGhost = false) => {
     const active = Boolean(visibleTools[key]);
@@ -138,16 +135,6 @@ export function ComposerToolsSheet({
                 <PromptStash formRef={composeForm} draft={draft} attachments={attachments} uploading={uploading} origin={sessionName} onRestore={restoreStashed} onStashed={onStashed} shortcut={false} />
                 {rows.slice(2)}
               </div>
-              {agentBusy && (
-                <div className={`agent-chat-busy-mode ny-cs-busy ${busyMode}`} role="radiogroup" aria-label={tr("conversation.whileAgentWorking")}>
-                  <span className="ny-cs-busy-title">{tr("conversation.whileWorking")}</span>
-                  <span className="ny-cs-seg">
-                    {[["steer", tr("conversation.steer"), tr("conversation.steerAgentReadsMessageDuring")], ["queue", tr("common.queue"), tr("conversation.queueMessagesWaitUntilAgent")]].map(([mode, label, title]) => (
-                      <button type="button" role="radio" key={mode} aria-checked={busyMode === mode} className={busyMode === mode ? "on" : ""} title={title} onClick={() => setBusyMode(mode)}>{label}</button>
-                    ))}
-                  </span>
-                </div>
-              )}
               <button type="button" className="agent-chat-manage-inline ny-cs-manage" aria-label={tr("conversation.configureToolbar")} onClick={() => setManageToolsOpen(true)}>
                 <AppIcon name="sliders" size={16} /><span>{tr("conversation.customizeBar")}</span>
               </button>
@@ -169,16 +156,6 @@ export function ComposerToolsSheet({
             <button type="button" className="agent-chat-tool agent-chat-later" disabled={!draft.trim() && attachments.length === 0} aria-label={tr("common.queueLater")} title={tr("common.laterMessageWaitsUntilAgent")} onClick={enqueueDraft}><AppIcon name="clock" size={18} /><span className="agent-chat-tool-label">{tr("common.later")}</span></button>
             <button type="button" className={`agent-chat-tool agent-chat-plan-toggle${planFirst ? " active" : ""}`} aria-pressed={planFirst} aria-label={tr("common.planFirst")} title={planFirst ? tr("common.planFirstWillProposePlan", sessionName) : tr("common.planFirstWillProposePlanApprove", sessionName)} onClick={() => setPlanFirst(!planFirst)}><AppIcon name="list" size={18} /><span className="agent-chat-tool-label">{tr("common.planFirst")}</span></button>
             <button type="button" className={`agent-chat-tool agent-chat-delegate${delegating ? " active" : ""}`} aria-pressed={delegating} aria-label={tr("common.handOffNewAgent")} title={delegating ? tr("common.willCreateDedicatedAgentMessage", sessionName) : tr("common.handMessageNewDedicatedAgent", sessionName)} onClick={onToggleDelegate}><AppIcon name="robot" size={18} /><span className="agent-chat-tool-label">{tr("common.newAgent")}</span></button>
-            <div className={`agent-chat-busy-mode ${busyMode}`} role="radiogroup" aria-label={tr("conversation.whileAgentWorking")}>
-              <span className="agent-chat-busy-title">{tr("conversation.whileAgentWorking")}</span>
-              <span className="agent-chat-busy-seg">
-                {[["steer", "play", tr("conversation.steer"), tr("conversation.readRightAway"), tr("conversation.steerAgentReadsMessageDuring")], ["queue", "clock", tr("common.queue"), tr("conversation.afterTask"), tr("conversation.queueMessagesWaitUntilAgent")]].map(([mode, icon, label, hint, title]) => (
-                  <button type="button" role="radio" key={mode} aria-checked={busyMode === mode} className={busyMode === mode ? "on" : ""} title={title} onClick={() => setBusyMode(mode)}>
-                    <AppIcon name={icon} size={14} /><span>{label}</span><small>{hint}</small>
-                  </button>
-                ))}
-              </span>
-            </div>
             <div className="agent-chat-manage-footer">
               <button type="button" className="agent-chat-manage-inline agent-chat-manage-link" aria-label={tr("conversation.configureToolbar")} onClick={() => setManageToolsOpen(true)}>
                 <AppIcon name="sliders" size={14} /><span>{tr("conversation.customizeBar")}</span>

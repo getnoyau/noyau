@@ -98,7 +98,7 @@ test.describe("phone", () => {
 test.describe("phone composer sheet", () => {
   test.use({ serviceWorkers: "block", ...PHONE });
   for (const theme of ["noyau", "light"]) {
-    test(`plus sheet: main tiles, grouped list, steer/queue line (${theme})`, async ({ page }) => {
+    test(`plus sheet: main tiles, grouped list, explicit send-later (${theme})`, async ({ page }) => {
       await openDemo(page, theme);
       // A draft makes the "Mettre de côté" row appear.
       await page.locator(".agent-chat-compose textarea").fill("Relire la PR");
@@ -116,13 +116,7 @@ test.describe("phone composer sheet", () => {
         expect(box.height).toBeGreaterThanOrEqual(43.5);
         expect(box.height).toBeLessThanOrEqual(56);
       }
-      const seg = sheet.getByRole("radiogroup", { name: "Pendant que l'agent travaille" });
-      await expect(seg).toBeVisible();
-      expect((await seg.boundingBox()).height).toBeLessThanOrEqual(52);
-      // The chosen mode stands out from the track in both themes.
-      const [chosen, other] = await seg.evaluate((el) => [...el.querySelectorAll("button")].sort((a) => (a.classList.contains("on") ? -1 : 1)).map((b) => getComputedStyle(b).backgroundColor));
-      expect(chosen).not.toBe(other);
-      expect(chosen).not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+      await expect(sheet.getByRole("button", { name: "Mettre en file d'attente pour plus tard" })).toBeVisible();
       await expect(sheet.getByRole("button", { name: "Configurer la barre d'outils" })).toBeVisible();
       const panel = await sheet.boundingBox();
       expect(panel.height).toBeLessThanOrEqual(844 * 0.7 + 1);

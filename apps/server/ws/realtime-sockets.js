@@ -12,6 +12,7 @@ import { parsePanePrompt } from "../pane-prompt.js";
 import { SessionChangeHub } from "../session-change-hub.js";
 import { sameWebSocketOrigin } from "../security.js";
 import { sendNowPlan, stillInInput, unstickPlan } from "../submit-confirm.js";
+import { STEER_SETTLE_MS, steerKeys } from "../tmux-commands.js";
 import { TerminalScroller } from "../terminal-scroll.js";
 import { batchTmuxCommands, literalKeyCommands, submitTextCommands } from "../tmux.js";
 import { guardSocket, pumpTerminalOutput, startHeartbeat } from "../websocket-guards.js";
@@ -33,7 +34,6 @@ const SNAPSHOT_PROMPT_CHARS = 400;
 const PASTE_LONG_THRESHOLD_CHARS = 200;
 const PASTE_LONG_DELAY_MS = 600;
 const PASTE_SHORT_DELAY_MS = 350;
-const PUSH_NOW_DELAY_MS = 400;
 const ESCAPE_SETTLE_DELAY_MS = 900;
 const MIN_COLS = 20;
 const MAX_COLS = 300;
@@ -457,16 +457,16 @@ export function createRealtimeSockets({
           await flush();
           await wait(data.length > PASTE_LONG_THRESHOLD_CHARS ? PASTE_LONG_DELAY_MS : PASTE_SHORT_DELAY_MS);
           commands.push(["send-keys", "-t", request.sessionId, "C-m"]);
-          const pushNowKeys = assistant === "claude" ? ["C-x", "C-s"] : assistant === "antigravity" ? ["M-m"] : null;
+          const pushNowKeys = steerKeys(assistant);
           if (pushNowKeys) {
             await flush();
-            await wait(PUSH_NOW_DELAY_MS);
+            await wait(STEER_SETTLE_MS);
             commands.push(["send-keys", "-t", request.sessionId, ...pushNowKeys]);
           }
           acks.push({ type: "key-ack", key: "force-submit" });
-        } else if (message.type === "force-submit" && ["claude", "antigravity"].includes(store.get(request.sessionId)?.assistant)) {
+        } else if (message.type === "force-submit" && steerKeys(store.get(request.sessionId)?.assistant)) {
           // Claude (Ctrl+X Ctrl+S) and Antigravity (Alt+M) have shortcuts to push the queued message without Escape.
-          const pushKeys = store.get(request.sessionId)?.assistant === "claude" ? ["C-x", "C-s"] : ["M-m"];
+          const pushKeys = steerKeys(store.get(request.sessionId)?.assistant);
           commands.push(["send-keys", "-t", request.sessionId, ...pushKeys]);
           working = true;
           inputGate.typed(request.sessionId, false);
@@ -534,8 +534,9 @@ export function createRealtimeSockets({
           const data = message.data.slice(0, MAX_INPUT_CHARS);
           lastSubmitText = data;
           sendLedger.start(request.sessionId, data);
+          const assistant = store.get(request.sessionId)?.assistant;
           try {
-            commands.push(...submitTextCommands(request.sessionId, store.get(request.sessionId)?.assistant, data));
+            commands.push(...submitTextCommands(request.sessionId, assistant, data));
           } catch (error) {
             error.failedPrompt = data;
             throw error;
@@ -551,6 +552,12 @@ export function createRealtimeSockets({
           // Same pause as handover: let the agent finish absorbing pasted text before Enter.
           await wait(data.length > PASTE_LONG_THRESHOLD_CHARS ? PASTE_LONG_DELAY_MS : PASTE_SHORT_DELAY_MS);
           commands.push(["send-keys", "-t", request.sessionId, "C-m"]);
+          const keys = message.steer === true && steerKeys(assistant);
+          if (keys) {
+            await flush();
+            await wait(STEER_SETTLE_MS);
+            commands.push(["send-keys", "-t", request.sessionId, ...keys]);
+          }
           acks.push({ type: "key-ack", key: "Enter" });
         }
         if (ack) acks.push(ack);

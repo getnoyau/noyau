@@ -99,32 +99,15 @@ test("a conversation search hit highlights the exact text of the matching messag
   expect(current).toContain("Build corrigé.");
 });
 
-test("while working: Enter follows the mode, Ctrl+Enter does the opposite, queue actions", async ({ page }) => {
+test("while working: Enter steers the full message despite a legacy queue preference", async ({ page }) => {
   await page.addInitScript(() => { window.fixtureStatus = "working"; localStorage.setItem("noyau:busy-send-mode", "queue"); });
   await page.goto("/e2e/agent-conversation.html");
   const field = page.getByLabel("Message à l’agent");
-  await expect(page.getByText("Entrée : mettre en file · Ctrl+Entrée : envoyer tout de suite")).toBeVisible();
-  await field.fill("Premier en file");
+  const text = "Regarde ce lien stp\nhttps://example.com/full-article?source=mobile&view=full#details";
+  await field.fill(text);
   await field.press("Enter");
-  await field.fill("Second en file");
-  await field.press("Enter");
-  expect(await page.evaluate(() => window.sentCount || 0)).toBe(0);
-  await expect(page.locator(".agent-chat-queue-actions").getByRole("button", { name: "Annuler", exact: true })).toHaveCount(2);
-  await page.screenshot({ path: shotPath("queue-steer.png") });
-  await field.press("Alt+ArrowUp");
-  await expect(field).toHaveValue("Second en file");
-  await field.fill("Urgent");
-  await field.press("Control+Enter");
-  await expect.poll(() => page.evaluate(() => window.lastSent)).toBe("Urgent");
-  await page.getByRole("button", { name: "Envoyer maintenant", exact: true }).click();
-  await expect.poll(() => page.evaluate(() => window.lastSent)).toBe("Premier en file");
-  // Since a601fbe the mode is a « Pilotage | File » segment inside the composer tools.
-  await page.getByRole("button", { name: "Plus d’outils" }).click();
-  const busyMode = page.getByRole("radiogroup", { name: "Pendant que l'agent travaille" });
-  await expect(busyMode.getByRole("radio", { name: /File/ })).toHaveAttribute("aria-checked", "true");
-  await busyMode.getByRole("radio", { name: /Pilotage/ }).click();
-  await expect(page.getByText("Entrée : envoyer tout de suite · Ctrl+Entrée : mettre en file")).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem("noyau:busy-send-mode"))).toBe("steer");
+  await expect.poll(() => page.evaluate(() => [window.lastSent, window.lastSubmitOptions])).toEqual([text, { steer: true }]);
+  await expect(page.locator(".agent-chat-queue-bar")).toHaveCount(0);
 });
 
 test("skills $ menu and removable context chips", async ({ page }) => {

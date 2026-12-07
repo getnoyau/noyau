@@ -81,6 +81,15 @@ export function submitTextCommands(target, assistant, text) {
   return commands;
 }
 
+// These engines queue Enter while working; this shortcut admits the message to the active turn.
+export function steerKeys(assistant) {
+  if (assistant === "claude" || assistant === "claude-design") return ["C-x", "C-s"];
+  if (assistant === "antigravity") return ["M-m"];
+  return null;
+}
+
+export const STEER_SETTLE_MS = 400;
+
 // Several tmux commands in one call, run in order.
 export function chainCommands(commands) {
   return commands.flatMap((command, index) => (index ? [TMUX_SEPARATOR, ...command] : command));

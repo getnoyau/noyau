@@ -76,8 +76,9 @@ for (const width of [1280, 390]) for (const theme of ["noyau", "light"]) test.de
     // Demo agent busy: the message waits in the queue, with its files.
     const field = page.locator(".terminal-page .agent-chat-compose textarea");
     await field.fill("Regarde ces fichiers avant de continuer.");
-    await page.evaluate(() => localStorage.setItem("noyau:busy-send-mode", "queue"));
-    await field.press("Control+Enter");
+    const later = page.getByRole("button", { name: "Mettre en file d'attente pour plus tard" });
+    if (!await later.isVisible()) await page.getByRole("button", { name: "Plus d’outils" }).click();
+    await later.click();
     const message = page.locator(".agent-chat-message.user").filter({ hasText: "Regarde ces fichiers" });
     const actions = message.locator(".agent-chat-queue-actions");
     await expect(actions.getByRole("button", { name: "Envoyer maintenant" })).toBeVisible();

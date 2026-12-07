@@ -6,7 +6,6 @@ import { UnstickBar } from "./unstick-bar.jsx";
 import { DisplayLevelPicker, useDisplayLevel } from "./tool-activity.jsx";
 import { ThreadFind, takeThreadFind } from "./thread-find.jsx";
 import { ResyncIndicator } from "./resync-indicator.jsx";
-import { BUSY_MODES, composeIntent } from "../../../packages/shared/compose-intent.js";
 import { mergeToolGroups, visibleCalls, visibleMessages } from "../../../packages/shared/tool-feed.js";
 import { quoteReply } from "../../../packages/shared/conversation-timeline.js";
 import { oneLine, splitInterAgent } from "../../../packages/shared/inter-agent-thread.js";
@@ -121,8 +120,6 @@ export function AgentConversation({ session, connected, api, dictating = false, 
   const [chosenLevel, setDisplayLevel] = useDisplayLevel();
   const [findOpen, setFindOpen] = useState(false);
   const [findRequest, setFindRequest] = useState(null);
-  // Device setting: while the agent works, Enter either steers right away or queues for later.
-  const [busyMode, setBusyModeState] = useState(() => { try { const saved = localStorage.getItem("noyau:busy-send-mode"); return BUSY_MODES.includes(saved) ? saved : "steer"; } catch { return "steer"; } });
   const [previewingFile, setPreviewingFile] = useState(null);
   const [forcedIds, setForcedIds] = useState(new Set());
   const [expandedId, setExpandedId] = useState(null);
@@ -205,7 +202,6 @@ export function AgentConversation({ session, connected, api, dictating = false, 
     session, api, scrollRef: scroll, stickRef: stick, answeredPromptRef, setLocalTransition, setAddedSkills,
   });
 
-  const setBusyMode = (mode) => { setBusyModeState(mode); try { localStorage.setItem("noyau:busy-send-mode", mode); } catch {} };
   const closePrPicker = useCallback(() => setPrPicker(false), []);
   const noteUserScroll = () => { lastUserScroll.current = Date.now(); };
 
@@ -284,7 +280,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
     }
   }
 
-  function registerPendingPrompt(rawText, { force = false } = {}) {
+  function registerPendingPrompt(rawText, { steer = false } = {}) {
     feed.setPaneQuotaExhausted(false);
     feed.setMcpSignIn(false);
     const text = parseDelegate(rawText).text;
@@ -302,12 +298,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
       ...(rawText !== text ? { sent: rawText } : {}),
     };
     feed.setPendingMessages((old) => keepPending(session.id, [...old, { ...newMsg, existingCount: existingCount + old.filter((item) => item.text?.trim() === text.trim()).length }]));
-    if (force && onForceSubmit) {
-      setForcedIds((prev) => new Set([...prev, newMsg.id]));
-      onForceSubmit(rawText);
-    } else {
-      onSubmit(rawText, newMsg.id);
-    }
+    onSubmit(rawText, newMsg.id, { steer });
     scrollToBottom(false);
     requestAnimationFrame(() => {
       scrollToBottom(false);
@@ -404,14 +395,11 @@ export function AgentConversation({ session, connected, api, dictating = false, 
       if (session.assistant !== "antigravity" || detail.sessionId !== session.id || !detail.id) return;
       feed.setPendingMessages((old) => keepPending(session.id, old.map((item) => (item.id === detail.id ? { ...item, terminalSent: true } : item))));
     };
-    const queuedEvent = (event) => { if (event.detail?.sessionId === session.id) setQueue(store.get(session.id)?.queue || []); };
     window.addEventListener("noyau:submit-failed", failed);
     window.addEventListener("noyau:submit-written", written);
-    window.addEventListener("noyau:conversation-queue-changed", queuedEvent);
     return () => {
       window.removeEventListener("noyau:submit-failed", failed);
       window.removeEventListener("noyau:submit-written", written);
-      window.removeEventListener("noyau:conversation-queue-changed", queuedEvent);
     };
   }, [session.id, session.assistant, store]);
 
@@ -636,7 +624,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
     api, sessionId: session.id, answerKey,
     enabled: !draft && !attachments.length && !agentBusy && !queue.length && !rewinding && !replyTo && !delegating && session.assistant !== "shell",
   });
-  const compactActions = useFitRow(actionsRow, [Boolean(draft.trim() || attachments.length), agentBusy, busyMode, Boolean(nextPrompt && !draft), queue.length > 0, planFirst, delegating, Boolean(gitRepo), agents.length > 1, draft.length > COMPOSER_LIMIT * 0.8, Object.entries(visibleTools).filter(([, v]) => v).map(([k]) => k).join(",")].join("|"));
+  const compactActions = useFitRow(actionsRow, [Boolean(draft.trim() || attachments.length), agentBusy, Boolean(nextPrompt && !draft), queue.length > 0, planFirst, delegating, Boolean(gitRepo), agents.length > 1, draft.length > COMPOSER_LIMIT * 0.8, Object.entries(visibleTools).filter(([, v]) => v).map(([k]) => k).join(",")].join("|"));
 
   const skillAnchorMap = useMemo(() => {
     const map = new Map();
@@ -719,7 +707,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
     const item = queue[index];
     if (!item) return;
     updateQueue((old) => old.filter((_, i) => i !== index));
-    registerPendingPrompt(item.text, { force: agentBusy });
+    registerPendingPrompt(item.text, { steer: agentBusy });
   }
 
   function enqueueDraft() {
@@ -766,7 +754,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
     setSubmitError("");
     setDelegating(false);
     setReplyTo(null);
-    registerPendingPrompt(text);
+    registerPendingPrompt(text, { steer: agentBusy });
     updateDraft("");
     updateAttachments([]);
   }
@@ -979,7 +967,6 @@ export function AgentConversation({ session, connected, api, dictating = false, 
       session={session}
       api={api}
       connected={connected}
-      agentBusy={agentBusy}
       activity={feed.activity}
       findOpen={findOpen}
       isCurrentExecutingPrompt={isWorkingOnLastMsg && index === lastUserMsgIndex}
@@ -1292,7 +1279,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
         {rewinding && <div className="agent-chat-replying agent-chat-rewinding" role="status"><AppIcon name="rewind" size={13} /><span><strong>{tr("agent.editHere")}</strong> {tr("agent.whenSentAgentStartsAgain")}</span><button type="button" aria-label={tr("common.cancelEdit")} title={`${tr("common.cancelEdit")} (Échap)`} onClick={() => { setRewinding(null); updateDraft(""); }}>×</button></div>}
         {queue.length > 0 && <div className={`agent-chat-queue-bar${queuePaused ? " paused" : ""}`} role="status"><AppIcon name={queuePaused ? "pause" : "refresh"} size={14} /><span>{queuePaused ? tr("agent.queuePausedWaiting", queue.length) : tr("agent.queued", queue.length)}</span><button type="button" onClick={() => updateQueuePaused((paused) => !paused)}><AppIcon name={queuePaused ? "play" : "pause"} size={13} />{queuePaused ? tr("agent.resumeQueue") : tr("common.snooze")}</button></div>}
 
-        <form ref={composeForm} data-tour="composer" className={`agent-chat-compose${!composerFocused && !draft.trim() && !attachments.length && !toolsOpen && !rewinding && !delegating ? " idle" : ""}`} onFocus={composerFocus} onBlur={composerBlur} onSubmit={(event) => { if (rewinding) { event.preventDefault(); void submitRewind(); } else if (agentBusy && busyMode === "queue") { event.preventDefault(); enqueueDraft(); } else send(event); }}>
+        <form ref={composeForm} data-tour="composer" className={`agent-chat-compose${!composerFocused && !draft.trim() && !attachments.length && !toolsOpen && !rewinding && !delegating ? " idle" : ""}`} onFocus={composerFocus} onBlur={composerBlur} onSubmit={(event) => { if (rewinding) { event.preventDefault(); void submitRewind(); } else send(event); }}>
           {markdownPreview && <div className="agent-chat-markdown-preview" aria-label={tr("common.markdownPreview")}><div className="agent-chat-markdown-preview-head"><span>{tr("common.markdownPreview")}</span><button type="button" aria-label={tr("agent.closeMarkdownPreview")} onClick={() => setMarkdownPreview(false)}>×</button></div><div className="agent-chat-markdown-preview-body">{draft.trim() ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{draft}</ReactMarkdown> : <small style={{ color: "var(--ny-text-muted)" }}>{tr("agent.typeMarkdownBelowPreviewLive")}</small>}</div></div>}
           <textarea
             ref={input}
@@ -1332,10 +1319,8 @@ export function AgentConversation({ session, connected, api, dictating = false, 
               if (event.key === "Enter" && (!event.shiftKey || event.ctrlKey || event.metaKey) && !event.nativeEvent?.isComposing) {
                 event.preventDefault();
                 if (rewinding) { void submitRewind(); return; }
-                const intent = composeIntent({ working: agentBusy, mode: busyMode, ctrl: event.ctrlKey || event.metaKey, shift: event.shiftKey, queued: queue.length });
-                if (intent === "steer-oldest") sendQueueItemNow(0);
-                else if (intent === "queue") enqueueDraft();
-                else if (intent === "send") send(event);
+                if ((event.ctrlKey || event.metaKey) && event.shiftKey) sendQueueItemNow(0);
+                else send(event);
                 return;
               }
               if (event.key === "ArrowUp" && event.altKey && queue.length && !draft.trim()) { event.preventDefault(); editQueueItem(queue.length - 1); return; }
@@ -1343,14 +1328,17 @@ export function AgentConversation({ session, connected, api, dictating = false, 
             }}
             onPaste={(event) => {
               const files = [...(event.clipboardData?.files || [])];
-              if (files.length) { event.preventDefault(); addFiles(files); return; }
               const text = event.clipboardData?.getData("text/plain") || "";
               const field = event.currentTarget;
               const decision = pasteDecision(text, { draftLength: field.value.length, selectionLength: Math.abs(field.selectionEnd - field.selectionStart), inline: inlinePaste.current });
               inlinePaste.current = false;
-              if (decision !== "attach") return;
-              event.preventDefault();
-              addFiles([new File([text], pasteFileName(text, new Date(), tr("common.paste2")), { type: "text/plain" })], { pasted: pasteSummary(text) });
+              if (decision === "attach") {
+                event.preventDefault();
+                addFiles([...files, new File([text], pasteFileName(text, new Date(), tr("common.paste2")), { type: "text/plain" })], { pasted: pasteSummary(text) });
+              } else if (files.length) {
+                if (!text) event.preventDefault();
+                addFiles(files);
+              }
             }}
             placeholder={delegating ? tr("agent.requestNewAgentCreated", session.name) : nextPrompt ? nextPrompt.text : tr("agent.write", session.name)}
             aria-label={tr("agent.messageAgent")}
@@ -1411,9 +1399,6 @@ export function AgentConversation({ session, connected, api, dictating = false, 
                 setPlanFirst={setPlanFirst}
                 delegating={delegating}
                 onToggleDelegate={() => { setDelegating((on) => !on); input.current?.focus(); }}
-                agentBusy={agentBusy}
-                busyMode={busyMode}
-                setBusyMode={setBusyMode}
               />
             )}
             {nextPrompt && !draft && <span className={`agent-chat-next-prompt source-${nextPrompt.source}`} title={nextPrompt.source === "ai" ? tr("agent.suggestedLocalModelLastAnswer") : tr("agent.suggestedEndLastAnswer")}><kbd>Tab</kbd><span className="agent-chat-next-label">{tr("agent.useSuggestion2")}</span><button type="button" aria-label={tr("agent.dismissSuggestion")} title={`${tr("agent.dismissSuggestion")} (Échap)`} onClick={() => { dismissNextPrompt(); input.current?.focus(); }}>×</button></span>}
@@ -1422,7 +1407,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
             <button className="agent-chat-send" type="submit" aria-label={tr("common.send")} title={tr("common.send")} onPointerDown={(event) => { event.preventDefault(); }} onTouchStart={(event) => { const touch = event.changedTouches[0]; sendTouch.current = touch ? { x: touch.clientX, y: touch.clientY } : null; }} onTouchCancel={() => { sendTouch.current = null; }} onTouchEnd={(event) => { const start = sendTouch.current; const touch = event.changedTouches[0]; sendTouch.current = null; if (!start || !touch || Math.abs(touch.clientX - start.x) > 12 || Math.abs(touch.clientY - start.y) > 12 || event.currentTarget.disabled) return; event.preventDefault(); send(); }} disabled={!connected || uploading || (!draft.trim() && !attachments.length)}><AppIcon name="arrowUp" size={19} /></button>
           </div>
         </form>
-        <small>{!connected ? tr("agent.connectionLostMessageKeptHere") : agentBusy ? (busyMode === "queue" ? tr("agent.enterQueueCtrlEnterSend") : tr("agent.enterSendNowCtrlEnter")) : tr("agent.enterSendShiftEnterNew")}</small>
+        <small>{!connected ? tr("agent.connectionLostMessageKeptHere") : tr("agent.enterSendShiftEnterNew")}</small>
       </div>
 
       {previewingFile && (

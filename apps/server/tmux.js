@@ -18,7 +18,7 @@ import { scrubServerEnvCommands, tmuxClientEnv } from "./agent-env.js";
 import { runnerCall } from "./project-exec.js";
 import { swallow } from "./observability.js";
 import { accountSettingsArgs, defaultSettingsArgs } from "./claude-agent-settings.js";
-import { TMUX_SEPARATOR, batchTmuxCommands, chainCommands, literalKeyCommands, shellQuote, submitTextCommands, tmuxArgument } from "./tmux-commands.js";
+import { STEER_SETTLE_MS, TMUX_SEPARATOR, batchTmuxCommands, chainCommands, literalKeyCommands, shellQuote, steerKeys, submitTextCommands, tmuxArgument } from "./tmux-commands.js";
 
 // apps/server/index.js imports these from here.
 export { batchTmuxCommands, literalKeyCommands, submitTextCommands };
@@ -919,7 +919,7 @@ export class TmuxController {
 
   // Automatic sends to one agent go one after the other and wait for the end
   // of the user's draft (inputGate), unless the user explicitly acts (force).
-  async submit(id, text, { force = false } = {}) {
+  async submit(id, text, { force = false, steer = false } = {}) {
     if (!await this.exists(id)) throw new Error("Session not found.");
     const data = String(text || "").trim().slice(0, 50_000);
     if (!data) throw new Error("Empty message.");
@@ -927,9 +927,15 @@ export class TmuxController {
       // Agent asleep (RAM): relaunched on its conversation before writing to it.
       await this.wakeIfAsleep(id);
       if (!force) await this.inputGate?.waitFree(id);
-      for (const args of batchTmuxCommands(submitTextCommands(id, this.store?.get(id)?.assistant, data))) await this.run(args);
+      const assistant = this.store?.get(id)?.assistant;
+      for (const args of batchTmuxCommands(submitTextCommands(id, assistant, data))) await this.run(args);
       await wait(data.length > 200 ? 600 : 350);
       await this.run(["send-keys", "-t", id, "C-m"]);
+      const keys = steer && steerKeys(assistant);
+      if (keys) {
+        await wait(STEER_SETTLE_MS);
+        await this.run(["send-keys", "-t", id, ...keys]);
+      }
       return this.confirmSubmit(id, data);
     });
   }

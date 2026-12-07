@@ -746,7 +746,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
               onQuotaMigrate={migrate}
               engineCards={session.managed && session.canEdit !== false && !migrating ? engineCards : []}
               gitRepo={notShell && isRepo}
-              onSubmit={(text, submitId) => { onInteract?.(); transmit({ type: "submit", data: text, submitId }); }}
+              onSubmit={(text, submitId, { steer = false } = {}) => { onInteract?.(); transmit({ type: "submit", data: text, submitId, steer }); }}
               onForceSubmit={(text) => { onInteract?.(); transmit({ type: "force-submit", data: typeof text === "string" ? text : "" }); }}
               onAutoUnstick={(text, submitId) => { transmit({ type: "unstick-auto", data: typeof text === "string" ? text : "", submitId }); }}
               onStop={() => sendSpecial("Escape")}

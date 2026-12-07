@@ -33,11 +33,6 @@
 .ny-cs-panel .ny-cs-row-text small { overflow: hidden; color: var(--ny-text-muted); font-size: var(--ny-text-xs, 12px); font-weight: 400; white-space: nowrap; text-overflow: ellipsis; }
 .ny-cs-panel .ny-cs-row-check { display: grid; flex: none; place-items: center; width: 20px; color: var(--ny-accent-text, var(--ny-accent)); }
 .ny-cs-panel .ny-cs-row.on .ny-cs-row-icon { color: var(--ny-accent-text, var(--ny-accent)); }
-.agent-chat-tools-layer .agent-chat-tools-panel.open.ny-cs-panel > .ny-cs-busy { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 0 4px 0 14px; border-radius: 14px; background: var(--ny-surface); }
-.ny-cs-panel .ny-cs-busy-title { color: var(--ny-text-muted); font-size: var(--ny-text-sm, 13px); }
-.ny-cs-panel .ny-cs-seg { display: inline-flex; flex: none; padding: 2px; border-radius: 10px; background: color-mix(in srgb, var(--ny-text) 9%, transparent); }
-.ny-cs-panel .ny-cs-seg button { min-width: 80px; height: 40px; min-height: 40px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--ny-text-muted); font: 600 var(--ny-text-sm, 13px)/1 var(--ny-font-sans, inherit); cursor: pointer; }
-.ny-cs-panel .ny-cs-seg button.on { background: color-mix(in srgb, var(--ny-accent) 18%, var(--ny-surface-raised, var(--ny-surface))); color: var(--ny-accent-text, var(--ny-accent)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ny-accent) 45%, transparent); }
 .agent-chat-tools-layer .agent-chat-tools-panel.open.ny-cs-panel > .ny-cs-manage {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; align-self: center; flex: none; min-height: 40px; padding: 0 14px;
   border: 0; border-radius: var(--ny-radius-pill, 999px); background: transparent; color: var(--ny-text-muted); font: 500 var(--ny-text-sm, 13px)/1 var(--ny-font-sans, inherit);

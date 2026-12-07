@@ -3,7 +3,7 @@ import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 import { seedStorage } from "./helpers/storage.mjs";
 
-// Creation windows (New agent, New team) and the composer's "while the agent works" mode, in demo.
+// Creation windows (New agent, New team) and the composer's explicit send-later action, in demo.
 const SHOTS = process.env.NOYAU_SHOTS_DIR;
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
 test.describe.configure({ timeout: 180_000 });
@@ -74,7 +74,7 @@ for (const [width, height, tag] of [[1280, 860, "desktop"], [390, 844, "phone"]]
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/equipe-${tag}-${theme}.png`, animations: "disabled" });
   });
 
-  test(`Compositeur: Pilotage | File without jump, « Plus tard » clock (${tag}, ${theme})`, async ({ page }) => {
+  test(`Composer: send-later clock (${tag}, ${theme})`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await open(page, theme, "demo-atlas-checkout");
     const box = page.locator(".agent-chat-compose textarea").first();
@@ -83,25 +83,15 @@ for (const [width, height, tag] of [[1280, 860, "desktop"], [390, 844, "phone"]]
     const more = page.locator(".agent-chat-more-tools:visible");
     if (await more.count()) await more.first().click();
     const scope = (await more.count()) ? ".agent-chat-tools-layer" : ".agent-chat-actions";
-    const modes = page.getByRole("radiogroup", { name: "Pendant que l'agent travaille" });
     const later = page.getByRole("button", { name: "Mettre en file d'attente pour plus tard" });
     await expect(later).toBeVisible();
     // The tool sheet slides in on a phone: measure once the animation is done.
     await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getComputedTiming().iterations === Infinity));
     // The clock, not the three dots reserved for « Plus d'options ».
     await expect(later.locator("svg circle")).toHaveCount(1);
-    const before = await later.boundingBox();
-    await modes.getByRole("radio", { name: /File/ }).click();
-    await expect(modes.getByRole("radio", { name: /File/ })).toHaveAttribute("aria-checked", "true");
-    await expect(modes.getByRole("radio", { name: /Pilotage/ })).toHaveAttribute("aria-checked", "false");
     await expect(later).toBeVisible();
-    expect(await later.boundingBox()).toEqual(before);
-    expect(await page.evaluate(() => localStorage.getItem("noyau:busy-send-mode"))).toBe("queue");
     // The tool sheet backdrop covers the whole screen by design: it does not count as an overlapping control.
     expect(await auditUi(page, { scope, ignore: [".agent-chat-tools-backdrop"] })).toEqual([]);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/barre-${tag}-${theme}.png`, animations: "disabled" });
-    await modes.getByRole("radio", { name: /Pilotage/ }).click();
-    await expect(modes.getByRole("radio", { name: /Pilotage/ })).toHaveAttribute("aria-checked", "true");
-    expect(await later.boundingBox()).toEqual(before);
   });
 }
