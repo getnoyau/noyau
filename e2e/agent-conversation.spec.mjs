@@ -173,6 +173,14 @@ test('requests stay pending without replies and assistant questions stay individ
 test('failed terminal submission restores text without erasing the current draft',async({page})=>{await page.goto('/e2e/agent-conversation.html');const field=page.getByLabel('Message à l’agent');await field.fill('Brouillon courant');await page.evaluate(()=>window.dispatchEvent(new CustomEvent('noyau:submit-failed',{detail:{sessionId:'test',text:'Message non transmis'}})));await expect(field).toHaveValue('Message non transmis\n\nBrouillon courant');await expect(page.getByText(/Envoi au terminal échoué/)).toBeVisible();});
 
 test('AI-corrected title appears without opening the recap',async({page})=>{await page.setViewportSize({width:1440,height:900});await page.goto('/e2e/agent-conversation.html');await expect(page.locator('.agent-chat-timeline-item.user .agent-chat-timeline-text')).toContainText('Titre corrigé et concis');});
+test('a message from another agent shows that agent\'s logo',async({page})=>{
+ await page.route('**/media-logo.svg',(route)=>route.fulfill({status:200,contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#b8ff5e"/></svg>'}));
+ await page.addInitScript(()=>{window.fixtureAgents=[{id:'test',name:'Agent'},{id:'media',name:'Media Studio',logoUrl:'/media-logo.svg'}];window.fixtureMessages=[{direction:'in',kind:'agent',from:'Media Studio',text:'Baisse le prix à 5 euros',at:3},{direction:'out',kind:'reply',text:'Prix baissé',at:4,final:true}];});
+ await page.goto('/e2e/agent-conversation.html');
+ const logo=page.locator('.agent-chat-exchange-marker .agent-chat-avatar img'); await expect(logo).toHaveAttribute('src','/media-logo.svg');
+ await expect.poll(()=>logo.evaluate((img)=>img.complete&&img.naturalWidth>0)).toBe(true);
+ const box=await logo.boundingBox(); expect(box.width).toBeGreaterThan(16);
+});
 test('a project logo that does not load and a message from another agent show an initial, never a broken image',async({page})=>{
  await page.route('**/missing-logo*',(route)=>route.fulfill({status:204,body:''}));
  await page.addInitScript(()=>{window.fixtureSession={logoUrl:'/missing-logo?s=192'};window.fixtureMessages=[{direction:'in',kind:'agent',from:'Media Studio',text:'Baisse le prix à 5 euros',at:3},{direction:'out',kind:'reply',text:'Prix baissé',at:4,final:true}];});

@@ -20,13 +20,18 @@ import { AvatarFace } from "../user-avatar.jsx";
 import { ChatMarkdown, ReplyMarkdown } from "./chat-markdown.jsx";
 import { assistantName, stamp } from "./conversation-cache.js";
 import { EngineSwitchCard } from "./engine-switch-card.jsx";
+import { useProjectImage } from "../app/project-icons.jsx";
+
+const EMPTY_AGENTS = new Map();
 
 // Agent avatar in the message header: its project logo, otherwise its initial.
-// A logo that fails (the server answers 204 when the file is gone) falls back to the initial, not a broken image.
+// Loaded like the sidebar icons: the native app authenticates with a header a plain <img src> never sends.
+// A logo that still fails falls back to the initial, not a broken image.
 function AgentMark({ session }) {
+  const image = useProjectImage(session.logoUrl || null);
   const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [session.logoUrl]);
-  if (session.logoUrl && !failed) return <img src={session.logoUrl} alt="" onError={() => setFailed(true)} />;
+  useEffect(() => setFailed(false), [image]);
+  if (image && !failed) return <img src={image} alt="" decoding="sync" onError={() => setFailed(true)} />;
   return <span>{String(session.name || "A").trim().slice(0, 1).toUpperCase()}</span>;
 }
 
@@ -137,6 +142,7 @@ export const ConversationFeedItem = React.memo(function ConversationFeedItem({
   mentionedFiles,
   todoRefs,
   questions,
+  agentsByName = EMPTY_AGENTS,
   forcedIds,
   lastPendingId = null,
   pendingCount = 0,
@@ -237,7 +243,7 @@ export const ConversationFeedItem = React.memo(function ConversationFeedItem({
           onClick={() => onOpenExchange(message.exchange.id)}
           title={tr("conversation.viewExchangeInterAgentThread")}
         >
-          <span className="agent-chat-avatar inter-agent" aria-hidden="true">{(message.from || "A").slice(0, 1).toUpperCase()}</span>
+          <span className="agent-chat-avatar inter-agent" aria-hidden="true"><AgentMark session={agentsByName.get(message.from) || { name: message.from || "A" }} /></span>
           <span className="agent-chat-exchange-body">
             <span className="agent-chat-exchange-head">
               <span className="agent-chat-exchange-route"><strong>{message.from || tr("common.agent")}</strong>{" → "}{session.name}</span>
@@ -287,7 +293,7 @@ export const ConversationFeedItem = React.memo(function ConversationFeedItem({
       <article data-chat-id={message.stableId} className={`agent-chat-message ${isUser ? "user" : "assistant"}${isPinned ? " is-pinned" : ""}${message.pending && !message.terminalSent ? " pending" : ""}${rewindCut != null && stamp(message.at) > rewindCut ? " rewind-dropped" : ""}`}>
         <div className="agent-chat-meta">
           <span className={`agent-chat-avatar ${isUser && !fromAgent ? "user" : "assistant"}`} aria-hidden="true">
-            {fromAgent ? <AgentMark session={{ name: message.from }} /> : isUser ? <AvatarFace url={message.from ? profileAvatarUrl({ name: message.from }) : null} name={message.from} size={64} fallback={message.from ? undefined : "V"} /> : <AgentMark session={session} />}
+            {fromAgent ? <AgentMark session={agentsByName.get(message.from) || { name: message.from }} /> : isUser ? <AvatarFace url={message.from ? profileAvatarUrl({ name: message.from }) : null} name={message.from} size={64} fallback={message.from ? undefined : "V"} /> : <AgentMark session={session} />}
           </span>
           <strong>{isUser ? message.from || tr("common.you") : session.name}</strong>
           <span className="agent-chat-role">{isUser ? tr("common.you") : tr("common.assistant")}</span>

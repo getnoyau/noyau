@@ -628,6 +628,8 @@ export function AgentConversation({ session, connected, api, dictating = false, 
   const awaitingPlan = session.agentStatus?.state !== "working" && !feed.pendingMessages.length && !queue.length && planAwaiting(displayMessages);
   const rewindCut = rewinding ? stamp(rewinding.at) : null;
   const roundStop = phone && session.agentStatus?.state === "working" && !draft.trim() && !attachments.length;
+  // Inter-agent messages carry only the sender's name: its session gives the logo.
+  const agentsByName = useMemo(() => new Map(agents.filter((agent) => agent?.name).map((agent) => [agent.name, agent])), [agents]);
   const runningSubagents = feed.subagents.filter((item) => item.running).length;
   const shownSubagents = runningSubagents ? feed.subagents.filter((item) => item.running || Date.now() - Date.parse(item.updatedAt) < 3_600_000) : [];
 
@@ -995,6 +997,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
       mentionedFiles={messageFiles.get(message.stableId) || EMPTY_ARRAY}
       todoRefs={side.todoRefs}
       questions={side.questionsByMessage.get(message.stableId)}
+      agentsByName={agentsByName}
       forcedIds={forcedIds}
       lastPendingId={lastPendingId}
       pendingCount={pendingIds.length}
