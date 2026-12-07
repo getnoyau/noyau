@@ -5,7 +5,7 @@
 // Several sessions falling at once = tmux server lost, not voluntary exits:
 // nothing is purged and automatic restore relaunches the agents.
 export class SessionReaper {
-  constructor({ tmux, store, archiveService = null, isMigrating = () => false, graceMs = 20_000, massLossThreshold = 3, now = () => Date.now(), onReap = () => {}, onMassLoss = () => {} }) {
+  constructor({ tmux, store, archiveService = null, isMigrating = () => false, graceMs = 20_000, massLossThreshold = 3, now = () => Date.now(), onReap = () => {}, onMassLoss = () => {}, onCoreLost = () => {} }) {
     this.tmux = tmux;
     this.store = store;
     this.archiveService = archiveService;
@@ -15,6 +15,7 @@ export class SessionReaper {
     this.onReap = onReap;
     this.massLossThreshold = massLossThreshold;
     this.onMassLoss = onMassLoss;
+    this.onCoreLost = onCoreLost;
     this.seen = new Set();
     this.missingSince = new Map();
     this.timer = null;
@@ -61,6 +62,11 @@ export class SessionReaper {
       }
       if (this.now() - since < this.graceMs) continue;
       this.forget(id);
+      // The core agent is never archived: a crash or an OOM kill relaunches it in place.
+      if (entry.core) {
+        await Promise.resolve(this.onCoreLost(id, entry)).catch(() => {});
+        continue;
+      }
       if (this.archiveService) {
         await this.archiveService.archive(id, entry, { reason: "reaped" }).catch(() => {});
       }

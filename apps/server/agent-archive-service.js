@@ -3,7 +3,7 @@ import { permissionModeOf } from "../../packages/shared/permission-modes.js";
 import path from "node:path";
 import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 
-const ARCHIVED_SETTINGS = ["description", "model", "engineEffort", "autonomy", "restrictions", "claudeAccountId", "autoClaudeSwitch", "missionParent"];
+const ARCHIVED_SETTINGS = ["description", "model", "engineEffort", "autonomy", "restrictions", "claudeAccountId", "autoClaudeSwitch", "missionParent", "core", "corePersonal"];
 
 export class AgentArchiveService {
   constructor({ file = null, maxEntries = 100 } = {}) {
@@ -149,6 +149,9 @@ export class AgentArchiveService {
       });
 
       const extra = Object.fromEntries(["engineEffort", "autoClaudeSwitch"].filter((key) => settings[key] !== undefined).map((key) => [key, settings[key]]));
+      // A restored core agent takes its place back at the top, unless another one replaced it meanwhile.
+      const replaced = Object.values(tmux.store?.all?.() || {}).some((other) => other.core && Boolean(other.corePersonal) === Boolean(settings.corePersonal) && (!settings.corePersonal || other.profileId === archived.profileId));
+      if (settings.core && !replaced) Object.assign(extra, { core: true, corePersonal: Boolean(settings.corePersonal) || undefined, autoRestore: true });
       if (Object.keys(extra).length && tmux.store?.get(session.id)) await tmux.store.set(session.id, { ...tmux.store.get(session.id), ...extra });
       const next = archives.filter((item) => item.id !== id);
       await this.write(next);

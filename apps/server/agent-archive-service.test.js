@@ -136,3 +136,21 @@ test("restoring brings back account, model, effort and autonomy (paused)", async
   assert.equal(store.get("noyau-claude-new").engineEffort, "high");
   assert.equal(store.get("noyau-claude-new").autoClaudeSwitch, false);
 });
+
+test("a restored core agent gets its core place back unless another core replaced it", async () => {
+  const restoreWith = async (others) => {
+    const service = new AgentArchiveService();
+    await service.archive("noyau-agent-core", { name: "Noyau", assistant: "claude", cwd: "/tmp", profileId: "alex", core: true });
+    const store = new Map(Object.entries(others));
+    const tmux = {
+      store: { get: (id) => store.get(id), set: async (id, value) => store.set(id, value), all: () => Object.fromEntries(store) },
+      create: async () => { store.set("noyau-agent-new", { id: "noyau-agent-new" }); return { id: "noyau-agent-new" }; },
+    };
+    await service.restore("noyau-agent-core", { tmux, profileId: "alex" });
+    return store.get("noyau-agent-new");
+  };
+  const restored = await restoreWith({});
+  assert.equal(restored.core, true);
+  assert.equal(restored.autoRestore, true);
+  assert.equal((await restoreWith({ "noyau-agent-other": { core: true } })).core, undefined);
+});

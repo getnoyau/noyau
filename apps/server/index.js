@@ -1650,6 +1650,11 @@ const sessionReaper = new SessionReaper({
     const { restored, failed } = await tmux.restorePersisted();
     logEvent("info", "tmux_agents_restored", { restored: restored.length, failed: failed.length });
   },
+  onCoreLost: async (id) => {
+    logEvent("warn", "core_agent_lost", { sessionId: id, message: "Relaunching the core agent" });
+    const { restored, failed } = await tmux.restorePersisted();
+    logEvent("info", "tmux_agents_restored", { restored: restored.length, failed: failed.length });
+  },
 });
 sessionReaper.start();
 

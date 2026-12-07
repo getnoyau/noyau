@@ -81,3 +81,25 @@ test("a tmux server loss keeps every agent and asks for a restore", async () => 
   assert.equal(state.size, 4);
   assert.deepEqual(lost.sort(), ["noyau-claude-1", "noyau-claude-2", "noyau-codex-3"]);
 });
+
+test("the core agent is relaunched, never archived, when its process dies", async () => {
+  let live = ["noyau-agent-core"];
+  const lost = [];
+  const state = new Map([["noyau-agent-core", { core: true, autoRestore: true }]]);
+  let clock = 1_000;
+  const reaper = new SessionReaper({
+    tmux: { list: async () => live.map((id) => ({ id })) },
+    store: { get: (id) => state.get(id) || null, remove: async (id) => state.delete(id) },
+    archiveService: { archive: async () => { throw new Error("should not archive"); } },
+    onCoreLost: (id) => lost.push(id),
+    now: () => clock,
+  });
+
+  await reaper.tick();
+  live = [];
+  await reaper.tick();
+  clock += 21_000;
+  assert.deepEqual(await reaper.tick(), []);
+  assert.deepEqual(lost, ["noyau-agent-core"]);
+  assert.equal(state.has("noyau-agent-core"), true);
+});
