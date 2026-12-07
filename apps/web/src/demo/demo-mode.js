@@ -79,6 +79,8 @@ function heavyTaskLinks(index, session) {
     ...(index === 0 ? { pr: { number: 128, state: "open", url: "https://example.test/acme/atlas/pull/128" }, proposal: { kind: "done", evidence: "Fin du tour : 3 fichiers modifiés, commit 4f2a9c1 sur la branche", at: new Date().toISOString() } } : {}),
     ...(index === 1 ? { pr: { number: 131, state: "merged" } } : {}),
     ...(index === 3 ? { stale: true, idleDays: 21 } : {}),
+    ...(index === 0 ? { aiReview: { state: "changes", mode: "required", round: 1, maxRounds: 3, reviewer: { engine: "codex", model: "gpt-5.5" }, head: "4f2a9c1", counts: { blocker: 1, major: 1, minor: 1, nit: 0 }, summary: "A refund can be charged twice when the payment provider times out.", mergeBlocked: true, at: new Date().toISOString() } } : {}),
+    ...(index === 2 ? { aiReview: { state: "approved", mode: "required", round: 2, maxRounds: 3, reviewer: { engine: "claude", model: "sonnet" }, head: "9c0d1e2", counts: { blocker: 0, major: 0, minor: 0, nit: 1 }, summary: "The fix is safe and covered by a test.", mergeBlocked: false, at: new Date().toISOString() } } : {}),
   };
 }
 
@@ -103,6 +105,15 @@ export function demoTaskGit(todo) {
   const pr = todo.pr?.number ? { number: todo.pr.number, url: todo.pr.url || null, state: todo.pr.state || "OPEN", mergeCommit: null, mergedAt: null, updatedAt: null, ...extra.pr } : null;
   return { branch: todo.branch || null, commit: pr?.mergeCommit || todo.commit || null, pr, diff: extra.diff || null, stage: extra.stage, checkedAt: new Date().toISOString() };
 }
+// Second-model review findings served by GET /api/todos/:id/review in the heavy demo.
+const DEMO_REVIEW_FINDINGS = {
+  changes: [
+    { file: "apps/checkout/src/refunds/refund-service.ts", line: 142, endLine: 156, severity: "blocker", message: "The retry after a provider timeout reuses a new idempotency key, so a slow refund can be charged twice. Reuse the key of the first attempt." },
+    { file: "apps/checkout/src/payments/split-payment.ts", line: 58, endLine: null, severity: "major", message: "Currency rounding happens per instalment: three instalments of 33.33 EUR leave 0.01 EUR unpaid. Round on the total, give the remainder to the last instalment." },
+    { file: "apps/checkout/src/refunds/refund-service.test.ts", line: null, endLine: null, severity: "minor", message: "No test covers the timeout-then-success path." },
+  ],
+  approved: [{ file: "apps/checkout/src/i18n/fr.json", line: 12, endLine: null, severity: "nit", message: "\"Payer\" could be \"Régler\" to match the rest of the flow." }],
+};
 
 const DEMO_TASK_SETTINGS = { defaultTaskMode: "kanban", staleDays: 14, autoClose: "merged" };
 // Atlas is a Git repository still in Kanban mode: the Tasks view suggests Tickets.
@@ -110,7 +121,7 @@ const DEMO_PROJECT_TASKS = { atlas: { mode: "kanban", prefix: "ATL", backend: "n
 
 export function heavyDemoData(data) {
   const long = "Refonte complète du tunnel de réservation multi-devises avec paiement fractionné";
-  const projects = [...data.projects.map((project, index) => index === 0 ? { ...project, name: "Atlas Réservations Internationales Entreprise", description: `${project.description} pour les agences, les hôtels partenaires et les clients professionnels` } : project),
+  const projects = [...data.projects.map((project, index) => index === 0 ? { ...project, taskReview: { mode: "required", maxRounds: 3, autoMerge: false }, name: "Atlas Réservations Internationales Entreprise", description: `${project.description} pour les agences, les hôtels partenaires et les clients professionnels` } : project),
     ...Array.from({ length: 8 }, (_, index) => ({ id: `extra-${index}`, name: `Projet client ${index + 1} avec un nom assez long`, description: "Maintenance et évolutions", rootPath: `~/code/extra-${index}`, canEdit: true }))];
   const byId = Object.fromEntries(projects.map((project) => [project.id, project]));
   const base = data.sessions[0];
@@ -245,6 +256,11 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
       if (pathname === "/api/teams") { const projectId = new URL(url, "http://demo.local").searchParams.get("projectId"); return { teams: state.team && (!projectId || projectId === state.team.projectId) ? [state.team] : [] }; }
       const taskGit = pathname.match(/^\/api\/todos\/([^/]+)\/git$/);
       if (taskGit) return { git: demoTaskGit(state.todos.find((item) => item.id === decodeURIComponent(taskGit[1]))) };
+      const reviewOf = pathname.match(/^\/api\/todos\/([^/]+)\/review$/);
+      if (reviewOf) {
+        const todo = state.todos.find((item) => item.id === decodeURIComponent(reviewOf[1]));
+        return { review: todo?.aiReview ? { ...todo.aiReview, branch: todo.branch || null, base: "main", findings: DEMO_REVIEW_FINDINGS[todo.aiReview.state] || [] } : null };
+      }
       if (pathname === "/api/todos") return { todos: state.team ? [...(sceneElapsed("tasks") != null ? teamTodos(state.sessions, sceneElapsed("tasks"), now(), TASK_SCENE_STEPS) : teamTodos(state.sessions, sceneElapsed("team"), now())), ...state.todos] : state.todos, folders: state.todoFolders || [], columns: DEMO_COLUMNS, taskSettings: DEMO_TASK_SETTINGS, projectTasks: DEMO_PROJECT_TASKS };
       // ?setup=first : premier lancement, l'assistant d'installation s'ouvre à la place de l'accueil.
       if (pathname === "/api/config") return { setupCompleted: new URLSearchParams(location.search).get("setup") !== "first", workspaceRoot: "~/projects", homeWidgets: state.allowedWidgets || { weather: true, sensors: true, resources: true }, modules: { projects: true, todos: true, budget: false } };

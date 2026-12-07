@@ -11,6 +11,7 @@ import { TASK_MODES } from "../board-service.js";
 import { IMAGE_EXTENSIONS } from "../project-logo.js";
 import { insidePath } from "../real-path.js";
 import { validPrefix } from "../task-lifecycle.js";
+import { reviewSettings } from "../task-review.js";
 
 const BUDGET_CADENCES = new Set(["monthly", "yearly", "weekly", "once"]);
 const BUDGET_KINDS = new Set(["subscription", "recurring"]);
@@ -163,6 +164,7 @@ export function createProjectPayloadService({
     if (prefix && !validPrefix(prefix)) {
       throw new Error("Invalid ticket prefix. Use 1 to 10 letters or digits, starting with a letter.");
     }
+    const taskReview = body?.taskReview === undefined ? current.taskReview ?? null : body.taskReview === null ? null : reviewSettings({ ...(current.taskReview || {}), ...body.taskReview });
     return {
       ...current,
       name,
@@ -175,6 +177,7 @@ export function createProjectPayloadService({
       defaultPermissionMode,
       taskMode,
       ticketPrefix: prefix,
+      taskReview,
       updatedAt: new Date().toISOString(),
     };
   }

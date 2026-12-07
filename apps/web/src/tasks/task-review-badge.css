@@ -1,0 +1,39 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.todo-pill-badge.task-review-pill { gap: 5px; border: 0; font-family: inherit; cursor: pointer; background: color-mix(in srgb, var(--muted) 14%, transparent); color: var(--muted); }
+.task-review-pill > i { flex: none; display: block; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.task-review-pill > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-review-pill.review-running > i { animation: task-review-pulse 1.4s ease-in-out infinite; }
+.todo-pill-badge.task-review-pill.review-approved { background: color-mix(in srgb, var(--ny-state-available) 16%, transparent); color: var(--ny-state-available); }
+.todo-pill-badge.task-review-pill.review-changes { background: color-mix(in srgb, var(--ny-state-waiting) 14%, transparent); color: var(--ny-state-waiting); }
+.todo-pill-badge.task-review-pill:is(.review-exhausted, .review-failed) { background: color-mix(in srgb, var(--ny-state-error) 12%, transparent); color: var(--ny-state-error); }
+/* 24 px hit area on desktop, 40 px on the phone, around the 22 px pill. */
+.todo-pill-badge.task-review-pill { position: relative; overflow: visible; }
+.task-review-pill::before { content: ""; position: absolute; inset: -1px 0; }
+.todo-pill-badge.task-review-pill.review-running { color: var(--ny-state-working); background: color-mix(in srgb, var(--ny-state-working) 14%, transparent); }
+@keyframes task-review-pulse { 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .task-review-pill.review-running > i { animation: none; } }
+
+.task-review-body { display: grid; gap: 12px; }
+.task-review-task { margin: 0; font-size: 14px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.task-review-summary, .task-review-plain { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text); }
+.task-review-meta { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0; font-size: 12px; }
+.task-review-meta dt { color: var(--muted); }
+.task-review-meta dd { margin: 0; min-width: 0; overflow-wrap: anywhere; color: var(--text); }
+.task-review-meta code, .task-review-loc { font-family: var(--font-mono); font-size: 12px; }
+.task-review-lock { margin: 0; padding: 8px 10px; border-radius: 8px; font-size: 12px; background: color-mix(in srgb, var(--ny-state-waiting) 12%, transparent); color: var(--text); }
+.task-review-findings { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.task-review-finding { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--line); border-left: 3px solid var(--muted); border-radius: 8px; background: var(--surface-2); }
+.task-review-finding.sev-blocker { border-left-color: var(--ny-state-error); }
+.task-review-finding.sev-major { border-left-color: var(--ny-state-waiting); }
+.task-review-finding.sev-minor { border-left-color: var(--ny-state-working); }
+.task-review-finding-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.task-review-sev { flex: none; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.task-review-loc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.task-review-finding p { margin: 0; font-size: 13px; line-height: 1.45; color: var(--text); overflow-wrap: anywhere; }
+.task-review-empty, .task-review-asked { margin: 0; font-size: 12px; color: var(--muted); }
+.task-review-error { margin: 0; font-size: 12px; color: var(--ny-state-error); }
+.task-settings .task-settings-check { display: flex; align-items: center; gap: 8px; color: var(--text); }
+.task-settings .task-settings-check input { width: 18px; height: 18px; flex: none; }
+@media (max-width: 800px) {
+  .task-review-pill::before { inset: -9px 0; }
+}

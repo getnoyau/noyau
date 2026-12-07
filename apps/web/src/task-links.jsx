@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from "react";
 import { JiraIssueModal } from "./jira-issue-modal.jsx";
 import { tr, trCount } from "./i18n.js";
+import { TaskReviewBadge, TaskReviewSettings } from "./tasks/task-review-badge.jsx";
 import "./task-links.css";
 
 const TYPE_LABELS = { bug: "Bug", feature: "Feature", chore: "Maintenance" };
@@ -34,6 +35,7 @@ export function TaskLinkPills({ todo, onOpenAgent, withAgent = true, withGit = t
           onClick={(event) => { event.stopPropagation(); setJiraOpen(true); }}
           title={todo.jira.error ? tr("task.jira2", todo.jira.error) : tr("task.openJira", todo.jira.key, todo.jira.status || "")}>{todo.jira.key}</button>
       )}
+      <TaskReviewBadge todo={todo} />
       {jiraOpen && todo.jira?.key && <JiraIssueModal issueKey={todo.jira.key} fallbackUrl={todo.jira.url} onClose={() => setJiraOpen(false)} />}
       {todo.stale && <span className="todo-pill-badge task-stale-pill" title={tr("task.noActivityDaysFollowUp", todo.idleDays)}>{trCount(todo.idleDays, "task.dIdle", "task.dIdle")}</span>}
     </>
@@ -203,6 +205,7 @@ export function TaskSettingsPanel({ settings, project, projectTask, api, onSave,
               <option value="tickets">{tr("task.tickets")}</option>
             </select>
           </label>
+          <TaskReviewSettings project={project} onSaveProject={saveProject} />
           {api && <JiraSource api={api} project={project} onChanged={onJiraChanged} onError={setError} />}
           {projectTask?.mode === "tickets" && projectTask?.backend !== "jira" && (
             <label>

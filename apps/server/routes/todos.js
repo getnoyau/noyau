@@ -12,7 +12,7 @@ import { MAX_TRIAGE_PROMPT_CHARS } from "../todos/prompt-triage.js";
 const CLOSE_REQUEST_COMMENT_CHARS = 300;
 const AUTHOR_NAME_CHARS = 50;
 
-export function todoRoutes({ adminShareList, announceShares, assertProjectWritable, boardService, ensureProfileRuntime, folderSharing, localLlm, profileService, projectVisible, projects, promptTriage, store, taskGit, taskLifecycle, textCorrector, todoAccessContext, todoRuntime, todoSeenService, todoUnreadCount, todosView }) {
+export function todoRoutes({ adminShareList, announceShares, assertProjectWritable, boardService, ensureProfileRuntime, folderSharing, localLlm, profileService, projectVisible, projects, promptTriage, store, taskGit, taskLifecycle, taskReviews, textCorrector, todoAccessContext, todoRuntime, todoSeenService, todoUnreadCount, todosView }) {
   const router = createRouter();
   router.get("/api/todos", async (request, response, next) => {
     try {
@@ -291,6 +291,39 @@ export function todoRoutes({ adminShareList, announceShares, assertProjectWritab
       if (!taskGit || hidden || (!todo.branch && !todo.pr?.number && !todo.commit)) return response.json({ git: null });
       response.set("Cache-Control", "no-store").json({ git: await taskGit.summary(todo, { fresh: request.query?.fresh === "1" }) });
     } catch (error) {
+      next(error);
+    }
+  });
+  // Second-model review of one task: verdict, rounds and line-anchored findings.
+  async function reviewedTask(request) {
+    const source = await todoRuntime(request.profile, { todoId: request.params.id });
+    const todo = (await source.todoService.list()).todos.find((item) => item.id === request.params.id);
+    if (!todo || (todo.projectId && !projectVisible(request.profile.id, todo.projectId))) throw Object.assign(new Error("Task not found."), { statusCode: 404 });
+    return { source, todo };
+  }
+  router.get("/api/todos/:id/review", async (request, response, next) => {
+    try {
+      const { todo } = await reviewedTask(request);
+      const record = taskReviews?.get(todo.id) || null;
+      response.set("Cache-Control", "no-store").json({ review: record ? { ...record, ...todo.aiReview, findings: record.findings || [] } : null, settings: taskReviews ? taskReviews.settings(todo.projectId) : null });
+    } catch (error) {
+      if (error.statusCode) return response.status(error.statusCode).json({ error: error.message });
+      next(error);
+    }
+  });
+  // The founder asks for a new review now (after a failure, no quota, or the last round): never an agent.
+  router.post("/api/todos/:id/review", async (request, response, next) => {
+    try {
+      if (request.agentSessionId || request.apiTokenId) return response.status(403).json({ error: "Only a person can ask for a new review." });
+      const { source, todo } = await reviewedTask(request);
+      if (todo.projectId) assertProjectWritable(request.profile.id, todo.projectId);
+      if (!taskReviews || taskReviews.settings(todo.projectId).mode === "off") return response.status(409).json({ error: "The second AI review is off for this project." });
+      const session = todo.sessionId ? store.get(todo.sessionId) : null;
+      if (!session) return response.status(409).json({ error: "No agent is linked to this task." });
+      void taskReviews.onTaskReady({ service: source.todoService, todo, session: { ...session, id: todo.sessionId }, force: true }).catch(() => {});
+      response.status(202).json({ ok: true });
+    } catch (error) {
+      if (error.statusCode) return response.status(error.statusCode).json({ error: error.message });
       next(error);
     }
   });

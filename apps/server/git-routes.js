@@ -45,7 +45,7 @@ async function assertPushable(context, branch) {
 // thread) would act on GitHub as the machine's owner.
 // provider(request, current): connected-account context of the session's project, null for the gh path, or { denied } when
 // the project is tied to an account the caller may not use.
-export function gitRoutes({ session, llm = null, links, watcher = null, gh = ghRunner(), snapshot = null, hostGitHub = () => true, provider = async () => null }) {
+export function gitRoutes({ session, llm = null, links, watcher = null, gh = ghRunner(), snapshot = null, hostGitHub = () => true, provider = async () => null, mergeGate = async () => null }) {
   const router = express.Router();
   let ghCache = null;
   const ghInfo = async () => {
@@ -80,6 +80,12 @@ export function gitRoutes({ session, llm = null, links, watcher = null, gh = ghR
       if (!hostGitHub(request)) return response.status(403).json({ error: HOST_GITHUB_REFUSAL, code: "host-github" });
       ok(response, await action({ request, cwd: current.cwd, id: request.params.id, current }));
     } catch (error) { fail(response, next, error); }
+  };
+  // A project requiring the second-model review refuses the merge until the review approved the task.
+  const gated = (action) => async (args) => {
+    const refusal = await mergeGate({ sessionId: args.id, prNumber: Number(args.request.params.pr) });
+    if (refusal) throw Object.assign(new Error(refusal), { conflict: true });
+    return action(args);
   };
   const providerInfo = (context) => ({ kind: context.kind, label: context.label, repo: context.repo, defaultBranch: context.defaultBranch, webUrl: context.webUrl, login: context.login });
   const autoLink = async (id, pr) => {
@@ -191,7 +197,7 @@ export function gitRoutes({ session, llm = null, links, watcher = null, gh = ghR
     },
   ));
   router.post("/:id/git/prs/:pr/merge-stack", remote(
-    async ({ request, cwd }) => {
+    gated(async ({ request, cwd }) => {
       const listed = await listPullRequests(cwd, { state: "open", gh });
       const stack = detectPrStack(listed?.prs || [], request.params.pr);
       const merged = [];
@@ -200,8 +206,8 @@ export function gitRoutes({ session, llm = null, links, watcher = null, gh = ghR
         merged.push(item.number);
       }
       return { ok: true, merged };
-    },
-    async ({ request, context }) => {
+    }),
+    gated(async ({ request, context }) => {
       const listed = await context.api.listPrs(context.repo, { state: "open" });
       const stack = detectPrStack(listed?.prs || [], request.params.pr);
       const merged = [];
@@ -210,7 +216,7 @@ export function gitRoutes({ session, llm = null, links, watcher = null, gh = ghR
         merged.push(item.number);
       }
       return { ok: true, merged };
-    },
+    }),
   ));
   // Failed checks and unresolved review threads, for the "send to agent" message composed by the client.
   router.get("/:id/git/prs/:pr/feedback", remote(({ request, cwd }) => ghFeedback(cwd, request.params.pr, { gh }), ({ request, context }) => context.api.feedback(context.repo, request.params.pr)));
@@ -224,8 +230,8 @@ export function gitRoutes({ session, llm = null, links, watcher = null, gh = ghR
     ({ request, context }) => context.api.review(context.repo, request.params.pr, request.body || {})));
   router.post("/:id/git/prs/:pr/comment", remote(({ request, cwd }) => commentPullRequest(cwd, request.params.pr, request.body?.body, { gh }),
     ({ request, context }) => context.api.comment(context.repo, request.params.pr, request.body?.body)));
-  router.post("/:id/git/prs/:pr/merge", remote(({ request, cwd }) => mergePullRequest(cwd, request.params.pr, request.body || {}, { gh }),
-    ({ request, context }) => context.api.merge(context.repo, request.params.pr, request.body || {})));
+  router.post("/:id/git/prs/:pr/merge", remote(gated(({ request, cwd }) => mergePullRequest(cwd, request.params.pr, request.body || {}, { gh })),
+    gated(({ request, context }) => context.api.merge(context.repo, request.params.pr, request.body || {}))));
   router.post("/:id/git/prs/:pr/viewed", remote(({ request, cwd }) => setFileViewed(cwd, request.params.pr, String(request.body?.path || ""), request.body?.viewed !== false, { gh }),
     ({ request, context }) => context.api.setViewed(context.repo, request.params.pr, String(request.body?.path || ""), request.body?.viewed !== false)));
   router.post("/:id/git/prs/:pr/action", remote(({ request, cwd }) => pullRequestAction(cwd, request.params.pr, String(request.body?.action || ""), request.body?.value, { gh }),

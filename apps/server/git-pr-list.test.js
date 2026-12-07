@@ -50,3 +50,27 @@ test("GET /git/prs names the repo it searched, and says why it could not", async
     assert.equal((await api.get("/api/sessions/s1/git/prs")).body.code, "gh-missing");
   } finally { await api.close(); }
 });
+
+test("merging is refused while the second-model review gate says so", async () => {
+  const merges = [];
+  let refusal = "The second AI review has not approved \"Fix login\" yet: merging is locked for this project.";
+  const asked = [];
+  const app = express();
+  app.use(express.json());
+  app.use("/api/sessions", gitRoutes({ session: () => ({ cwd: "/work" }), links: null, gh: async (_cwd, args) => { merges.push(args); return args[0] === "repo" ? "acme/shop\n" : args[1] === "view" ? JSON.stringify({ state: "OPEN", headRefOid: "abc", title: "Fix", number: 7, commits: [] }) : ""; }, mergeGate: async (where) => { asked.push(where); return refusal; } }));
+  app.use((error, _request, response, _next) => response.status(error.statusCode || 500).json({ error: error.message }));
+  const server = await new Promise((resolve) => { const listening = app.listen(0, "127.0.0.1", () => resolve(listening)); });
+  const post = async (path) => { const response = await fetch(`http://127.0.0.1:${server.address().port}${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }); return { status: response.status, body: await response.json() }; };
+  try {
+    const refused = await post("/api/sessions/s1/git/prs/7/merge");
+    assert.equal(refused.status, 409);
+    assert.match(refused.body.error, /merging is locked/);
+    assert.deepEqual(asked, [{ sessionId: "s1", prNumber: 7 }]);
+    assert.equal((await post("/api/sessions/s1/git/prs/7/merge-stack")).status, 409);
+    assert.equal(merges.filter((args) => args[0] === "pr" && args[1] === "merge").length, 0, "gh never ran a merge");
+    assert.equal(merges.length, 0, "gh is not even asked about the PR");
+    refusal = null;
+    assert.equal((await post("/api/sessions/s1/git/prs/7/merge")).status, 200);
+    assert.ok(merges.some((args) => args[0] === "pr" && args[1] === "merge"), "approved: the merge goes through");
+  } finally { await new Promise((resolve) => server.close(resolve)); }
+});

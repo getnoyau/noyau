@@ -73,7 +73,7 @@ import { HandoverService } from "./handover.js";
 import { SessionReaper } from "./session-reaper.js";
 import { AgentArchiveService } from "./agent-archive-service.js";
 import { BoardService, TASK_MODES } from "./board-service.js";
-import { TaskLifecycle, gitTurnChanges } from "./task-lifecycle.js";
+import { TaskLifecycle, gitTurnChanges, isOpen } from "./task-lifecycle.js";
 import { TrackingService, MAX_REPORT_BYTES } from "./tracking-service.js";
 import { TodoSeenService } from "./todo-seen-service.js";
 import { VoiceService } from "./voice-service.js";
@@ -230,7 +230,7 @@ import { RunnerService } from "./runner-service.js";
 import { RunnerHub } from "./runner-hub.js";
 import { RunnerMcp } from "./runner-mcp.js";
 import { certificatePin, runnerBundle, runnerPublicRoutes, runnerRoutes } from "./runner-routes.js";
-import { git as projectGit, snapshotTurn } from "./git-review.js";
+import { diffSource, git as projectGit, snapshotTurn } from "./git-review.js";
 import { GitAccountStore } from "./git-accounts.js";
 import { JiraAccountStore } from "./jira-accounts.js";
 import { jiraRoutes } from "./jira-routes.js";
@@ -245,8 +245,10 @@ import { deviceSimulatorsRoutes } from "./device-simulators-routes.js";
 import { gitAccountRoutes, providerContextResolver, providerWatchResolver } from "./git-provider-routes.js";
 import { createGitRemote } from "./git-remote.js";
 import { PrLinks, PrWatcher, watchSnapshot } from "./pr-watch.js";
-import { ghRunner, pullRequestForBranch, pullRequestSummary } from "./git-hosting.js";
+import { ghRunner, mergePullRequest, pullRequestForBranch, pullRequestSummary } from "./git-hosting.js";
 import { TaskGitService, localBranchDiff } from "./task-git.js";
+import { TaskReviewService } from "./task-review.js";
+import { TaskReviewerRunner } from "./task-reviewer-runner.js";
 import { withGitScope } from "./agent-changes.js";
 import { PreviewService } from "./agent-preview.js";
 import { QuotaLinks, QuotaStatsService } from "./quota-stats-service.js";
@@ -2272,6 +2274,7 @@ const taskLifecycle = new TaskLifecycle({
     const pr = remote ? await remote.api.prForBranch(remote.repo, where.branch) : cwd ? await withGitScope(roots, () => pullRequestForBranch(cwd, where.branch, { gh: ghRunner() })) : null;
     return pr?.number ? { number: pr.number, url: pr.url, state: pr.state || "OPEN", provider: remote?.kind || "github" } : null;
   },
+  onReview: ({ service, todo, session }) => taskReviews.onTaskReady({ service, todo, session }),
   log: (message) => console.warn(message),
 });
 // Board cards: branch, PR, CI and review of a task, from the project's connected account or the machine's gh.
@@ -2297,6 +2300,39 @@ const taskGit = new TaskGitService({
   },
   log: (message) => console.warn(message),
 });
+// Second-model review: another engine reads the task branch against its base before it lands (project setting taskReview).
+const taskReviewer = new TaskReviewerRunner({ claudeConfigFor: (id) => claudeAccounts.configFor(id) });
+const taskReviews = new TaskReviewService({
+  file: path.join(dataDir, "task-reviews.json"),
+  settings: (projectId) => projects.get(projectId)?.taskReview || null,
+  diff: async ({ session }) => {
+    if (!session?.cwd || session.assistant === "shell") return null;
+    const result = await withGitScope(memberGitRoots(session), () => diffSource(session.cwd, { source: "base" }));
+    if (!result?.repo) return null;
+    return { base: result.base, branch: result.branch, head: result.head, files: result.files.map((file) => ({ path: file.path })), patch: result.files.map((file) => file.patch).join("\n") };
+  },
+  engines: async ({ session }) => quotaSwitchService.reviewerEngines(session),
+  run: ({ engine, model, prompt }) => taskReviewer.run({ engine, model, prompt }),
+  sendToAuthor: ({ sessionId, message }) => agentCommunication.send(sessionId, { message, callerName: "Noyau review", profileId: store.get(sessionId)?.profileId || null }),
+  merge: async ({ todo }) => {
+    const { cwd, projectId, roots } = await taskRepo({ sessionId: todo.sessionId || null, projectId: todo.projectId || null });
+    const remote = await taskPrRemote(projectId);
+    if (remote) return remote.api.merge(remote.repo, todo.pr.number, {});
+    if (!cwd) throw new Error("No repository for this task.");
+    return withGitScope(roots, () => mergePullRequest(cwd, todo.pr.number, {}, { gh: ghRunner() }));
+  },
+  log: (message) => console.warn(message),
+});
+await taskReviews.load();
+// Open tasks a merge of this session's PR would land: the review gate checks them.
+async function tasksForMerge({ sessionId, prNumber }) {
+  const found = [];
+  for (const profile of profileService.list().filter((item) => !item.disabled)) {
+    const { todos } = await (await ensureProfileRuntime(profile.id)).todoService.list();
+    for (const todo of todos) if (isOpen(todo) && (todo.pr?.number ? todo.pr.number === Number(prNumber) : Boolean(sessionId) && todo.sessionId === sessionId)) found.push(todo);
+  }
+  return found;
+}
 // /clear, /new or /compact sent from Noyau: dated separator in the agent's thread.
 function recordContextMarker(sessionId, text) {
   const latest = store.get(sessionId);
@@ -2310,7 +2346,7 @@ function recordContextMarker(sessionId, text) {
 
 const promptTriage = new PromptTriage({ store, projects, profileService, todoTriage, backgroundTasks, boardService, todosView, todoRuntime, taskLifecycle, projectTaskSettings, primaryProfileId });
 
-app.use(todoRoutes({ adminShareList, announceShares, assertProjectWritable, boardService, ensureProfileRuntime, folderSharing, localLlm, profileService, projectVisible, projects, promptTriage, store, taskGit, taskLifecycle, textCorrector, todoAccessContext, todoRuntime, todoSeenService, todoUnreadCount, todosView }));
+app.use(todoRoutes({ adminShareList, announceShares, assertProjectWritable, boardService, ensureProfileRuntime, folderSharing, localLlm, profileService, projectVisible, projects, promptTriage, store, taskGit, taskLifecycle, taskReviews, textCorrector, todoAccessContext, todoRuntime, todoSeenService, todoUnreadCount, todosView }));
 
 function moduleKnowledgePayload(payload) {
   if (!payload.knowledge) return payload;
@@ -2905,7 +2941,7 @@ async function sameProjectRepo(top, project) {
   return Boolean(mine && theirs && mine === theirs);
 }
 const gitProvider = providerContextResolver({ accounts: gitAccounts, remote: gitRemote, projectOf: (id) => projects.get(id), sameRepo: sameProjectRepo });
-app.use("/api/sessions", gitRoutes({ session: changesSession, llm: localLlm, links: prLinks, watcher: prWatcher, snapshot: snapshotSessionTurn, hostGitHub: hostOwnerRequest, provider: gitProvider }));
+app.use("/api/sessions", gitRoutes({ session: changesSession, llm: localLlm, links: prLinks, watcher: prWatcher, snapshot: snapshotSessionTurn, hostGitHub: hostOwnerRequest, provider: gitProvider, mergeGate: async ({ sessionId, prNumber }) => taskReviews.mergeRefusal(await tasksForMerge({ sessionId, prNumber })) }));
 
 // New project from a connected account's repo: a fresh folder under the projects root, cloned through the Noyau mirror.
 async function cloneProject({ request, account, token, info, branch, name }) {

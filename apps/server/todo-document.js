@@ -109,6 +109,30 @@ function cleanProposal(value) {
   };
 }
 
+const REVIEW_STATES = ["running", "approved", "changes", "exhausted", "failed", "unavailable"];
+const REVIEW_ENGINE = /^[a-z][a-z0-9-]{0,30}$/;
+// Second-model review summary: written by the review service only (the PATCH route never accepts it).
+function cleanReview(value) {
+  if (!value || typeof value !== "object" || !REVIEW_STATES.includes(value.state)) return null;
+  const counts = {};
+  for (const key of ["blocker", "major", "minor", "nit"]) counts[key] = Math.max(0, Math.min(999, Number.parseInt(value.counts?.[key], 10) || 0));
+  const round = Math.max(1, Math.min(9, Number.parseInt(value.round, 10) || 1));
+  const engine = REVIEW_ENGINE.test(String(value.reviewer?.engine || "")) ? value.reviewer.engine : null;
+  const model = /^[a-zA-Z0-9._:/-]{1,100}$/.test(String(value.reviewer?.model || "")) ? value.reviewer.model : null;
+  return {
+    state: value.state,
+    mode: value.mode === "required" ? "required" : "suggest",
+    round,
+    maxRounds: Math.max(round, Math.min(9, Number.parseInt(value.maxRounds, 10) || round)),
+    ...(engine ? { reviewer: { engine, model } } : {}),
+    ...(/^[a-f0-9]{7,40}$/i.test(String(value.head || "")) ? { head: value.head.toLowerCase() } : {}),
+    counts,
+    summary: cleanText(value.summary || "").slice(0, 400),
+    mergeBlocked: value.mergeBlocked === true,
+    at: validTimestamp(value.at) ? value.at : new Date().toISOString(),
+  };
+}
+
 // Lifecycle links (session, branch, PR, commit, ticket key, proposal): optional, written only when set, so older files stay as they are.
 export const LINK_FIELDS = {
   sessionId: (value) => (typeof value === "string" && /^[A-Za-z0-9_.:-]{1,80}$/.test(value) ? value : null),
@@ -119,6 +143,7 @@ export const LINK_FIELDS = {
   pr: cleanPr,
   jira: cleanJira,
   proposal: cleanProposal,
+  aiReview: cleanReview,
 };
 
 export function readLinks(source) {

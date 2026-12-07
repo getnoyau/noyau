@@ -106,6 +106,19 @@ test("end of turn: the session's in-progress tasks go to review with the git pro
   assert.equal((await byId(service, unlinked.id)).status, "doing");
 });
 
+test("end of turn with changes asks for a second review of tasks in review, not of others", async (t) => {
+  const asked = [];
+  const { service, lifecycle } = await fixture(t, { deps: { turnChanges: async () => ({ changed: true, files: 1, branch: "agent/fix" }), onReview: (event) => { asked.push(event); } } });
+  const mine = await task(service, "Corriger le bouton", { sessionId: "s-1" }, "doing");
+  const again = await task(service, "Deuxième passe", { sessionId: "s-1" }, "review");
+  await task(service, "Autre agent", { sessionId: "s-2" }, "doing");
+  await lifecycle.onTurnEnd("s-1", { assistant: "claude", model: "opus" });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(asked.map((event) => event.todo.id).sort(), [mine.id, again.id].sort());
+  assert.equal(asked.find((event) => event.todo.id === mine.id).todo.status, "review");
+  assert.deepEqual(asked[0].session, { assistant: "claude", model: "opus", id: "s-1" });
+});
+
 test("end of turn without changes: nothing moves", async (t) => {
   const { service, lifecycle } = await fixture(t, { deps: { turnChanges: async () => ({ changed: false }) } });
   const mine = await task(service, "Répondre à une question", { sessionId: "s-1" }, "doing");

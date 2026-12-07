@@ -99,10 +99,11 @@ export async function gitTurnChanges(cwd, sessionId) {
  * - landed({ sessionId, projectId, commit }): true once the commit is on the remote default branch
  * - prState({ sessionId, projectId, pr, branch }): "OPEN" | "DRAFT" | "MERGED" | "CLOSED" | null
  * - prForBranch({ sessionId, projectId, branch }): { number, url, state, provider } | null
+ * - onReview({ profileId, service, todo, session }): a task in review got new changes (second-model review); not awaited
  */
 export class TaskLifecycle {
-  constructor({ lists, settings, statusFor = taskStatuses, turnChanges = async () => null, landed = async () => false, prState = async () => null, prForBranch = async () => null, maxChecks = 30, log = () => {} }) {
-    Object.assign(this, { lists, settings, statusFor, turnChanges, landed, prState, prForBranch, maxChecks, log });
+  constructor({ lists, settings, statusFor = taskStatuses, turnChanges = async () => null, landed = async () => false, prState = async () => null, prForBranch = async () => null, onReview = null, maxChecks = 30, log = () => {} }) {
+    Object.assign(this, { lists, settings, statusFor, turnChanges, landed, prState, prForBranch, onReview, maxChecks, log });
     this.running = null;
   }
 
@@ -139,6 +140,7 @@ export class TaskLifecycle {
       if (changes?.branch && changes.branch !== todo.branch) patch.branch = changes.branch;
       if (changes?.commits && changes.head) patch.commit = changes.head;
       if (changes?.changed && review && todo.status === (doing || "todo") && review !== todo.status) patch.status = review;
+      if (changes?.changed && review && (patch.status || todo.status) === review) this.requestReview({ profileId, service, todo: { ...todo, ...patch }, session: { ...session, id: sessionId } });
       if (!Object.keys(patch).length) continue;
       if (patch.status) {
         const where = [changes.files ? `${changes.files} file${changes.files === 1 ? "" : "s"} changed` : "changes", changes.branch ? `branch ${changes.branch}` : null, patch.commit ? `commit ${patch.commit.slice(0, 7)}` : null].filter(Boolean).join(" · ");
@@ -148,6 +150,11 @@ export class TaskLifecycle {
       moved.push({ id: todo.id, ...patch });
     }
     return moved;
+  }
+
+  requestReview(event) {
+    if (!this.onReview) return;
+    Promise.resolve().then(() => this.onReview(event)).catch((error) => this.log(`Task review ${event.todo.id}: ${error.message}`));
   }
 
   /** A PR/MR was opened or linked for this session: its tasks carry it and wait for review. */

@@ -98,6 +98,17 @@ export function createQuotaSwitchService({
     return null;
   }
 
+  // Second-model review: every other engine with confirmed quota, best first (a funded Claude settings account as "claude:<id>").
+  function reviewerEngines(metadata) {
+    const assistants = { ...installedAssistants, adminDisabled: adminDisabledEngines(), disabledSubscriptions: subscriptions.disabledKeys() };
+    const engines = quotaFallbacks({ assistant: metadata.assistant, assistants, restrictions: metadata.restrictions, quotas: { claude: providerState.get("claude"), codex: liveCodexQuota(), antigravity: providerState.get("antigravity") } });
+    if (metadata.assistant !== "claude" && !engines.some((id) => id.startsWith("claude")) && engineAllowedFor(metadata, "claude")) {
+      const account = claudeEngineAccount(ownerOf(metadata));
+      if (account) engines.unshift(`claude:${account.id}`);
+    }
+    return engines;
+  }
+
   async function sameEngineReady(session, metadata) {
     const profileId = ownerOf(metadata);
     if (subscriptions.mode(profileId) === "off") return false;
@@ -401,6 +412,7 @@ export function createQuotaSwitchService({
   return {
     codexQuotaView,
     hostQuotas,
+    reviewerEngines,
     noteQuotaSwitch,
     start,
     subscriptionItems,
