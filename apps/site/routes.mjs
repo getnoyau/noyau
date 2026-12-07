@@ -34,6 +34,14 @@ export const USECASES = {
   tailscale: { en: "claude-code-phone-tailscale", fr: "claude-code-telephone-tailscale", es: "claude-code-movil-tailscale", de: "claude-code-handy-tailscale" },
   sso: { en: "team-sso-authentik-keycloak", fr: "sso-equipe-authentik-keycloak", es: "sso-equipo-authentik-keycloak", de: "team-sso-authentik-keycloak" },
   limits: { en: "keep-agents-running-rate-limits", fr: "continuer-agent-limite-quota", es: "continuar-agente-limite-cuota", de: "agent-weiter-bei-limit" },
+  notify: { en: "claude-code-notifications", fr: "notifications-claude-code", es: "notificaciones-claude-code", de: "claude-code-benachrichtigungen" },
+  parallel: { en: "run-coding-agents-in-parallel", fr: "agents-en-parallele", es: "agentes-en-paralelo", de: "agenten-parallel" },
+  persistent: { en: "keep-claude-code-running", fr: "claude-code-toujours-actif", es: "claude-code-siempre-activo", de: "claude-code-weiterlaufen" },
+  review: { en: "review-ai-agent-changes", fr: "relire-changements-agent", es: "revisar-cambios-agente", de: "agenten-aenderungen-pruefen" },
+  schedule: { en: "schedule-ai-coding-agent", fr: "planifier-agent-ia", es: "programar-agente-ia", de: "ki-agent-planen" },
+  secrets: { en: "give-agent-api-key-safely", fr: "donner-cle-api-agent", es: "dar-clave-api-agente", de: "api-schluessel-fuer-agenten" },
+  gateway: { en: "share-ollama-openai-api-team", fr: "partager-ollama-api-equipe", es: "compartir-ollama-api-equipo", de: "ollama-api-im-team-teilen" },
+  subscription: { en: "claude-subscription-web-interface", fr: "abonnement-claude-interface-web", es: "suscripcion-claude-interfaz-web", de: "claude-abo-weboberflaeche" },
 };
 for (const [key, slugs] of Object.entries(USECASES)) ROUTES[`usecase-${key}`] = Object.fromEntries(Object.entries(slugs).map(([lang, slug]) => [lang, `${ROUTES.usecases[lang]}${slug}/`]));
 

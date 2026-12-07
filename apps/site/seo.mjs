@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { AI_CRAWLERS, CONTACT, DEMO, INSTALL, LANGS, REPO, SITE } from "./constants.mjs";
-import { FEATURES, ROUTES } from "./routes.mjs";
+import { FEATURES, ROUTES, USECASES } from "./routes.mjs";
+import { SEO_COPY } from "./seo-pages.mjs";
 
 const ORG_ID = `${SITE}/#organization`;
 const WEBSITE_ID = `${SITE}/#website`;
@@ -227,12 +228,14 @@ export function buildLlmsTxt({ version, today, copy, changelog }) {
     ["compare-paseo", "Noyau vs Paseo"],
     ["compare-orca", "Noyau vs Orca"],
   ].filter(([k]) => ROUTES[k]?.en).map(([k, label]) => `- [${label}](${SITE}${ROUTES[k].en})`);
+  const usecases = SEO_COPY.en.usecases;
   const usecaseLinks = [
-    ["usecases", "Use cases overview"],
-    ["usecase-phone", "Control Claude Code, Codex and Gemini CLI from your phone"],
-    ["usecase-quota", "Memory that follows the agent across engines"],
-    ["usecase-team", "Self-hosted team server with Linux bwrap sandboxing"],
-  ].filter(([k]) => ROUTES[k]?.en).map(([k, label]) => `- [${label}](${SITE}${ROUTES[k].en})`);
+    `- [Use cases overview](${SITE}${ROUTES.usecases.en})`,
+    ...Object.keys(USECASES).map((key) => `- [${usecases[key].h1.replace(/\.$/, "")}](${SITE}${ROUTES[`usecase-${key}`].en}): ${usecases[key].description}`),
+  ];
+  // Pages written as a job to get done ("how do I…"): their first question and citable answer go into Short answers.
+  const JOB_ANSWERS = ["notify", "parallel", "persistent", "review", "schedule", "secrets", "gateway", "subscription"];
+  const jobAnswers = JOB_ANSWERS.filter((key) => usecases[key]).map((key) => `- ${usecases[key].faq[0][0]} ${usecases[key].citable} (${SITE}${ROUTES[`usecase-${key}`].en})`);
 
   return `# Noyau
 
@@ -265,6 +268,7 @@ export function buildLlmsTxt({ version, today, copy, changelog }) {
 - How can Claude Code or Codex switch accounts automatically when a usage limit is reached? Add several Claude or Codex accounts in Noyau through their official sign-in. When an idle agent's 5-hour or weekly quota reaches zero, Noyau restarts the same thread on another account with quota left and asks the agent to resume; an optional mode falls back to another engine. It never switches mid-turn. Check your provider's terms for your plan (${SITE}${ROUTES["usecase-limits"]?.en || ROUTES.usecases.en}).
 - How do Claude Code, Codex, OpenCode, Copilot CLI and Kiro CLI differ inside Noyau? All five run in tmux with resume and a model picker. Claude Code and Codex also get several accounts, live quotas, switching at the limit and a history handover between engines (${SITE}${ROUTES["compare-coding-agents"]?.en || "/compare/"}).
 - How does Noyau compare to Open WebUI, T3 Code, LibreChat, Paseo and Orca? Open WebUI and LibreChat focus on chatting with model APIs; T3 Code and Orca focus on local coding IDEs; Paseo offers single-daemon CLI orchestration with an encrypted relay. Noyau is a self-hosted, multi-user AI team workspace with 25+ CLI engines, cross-engine memory (Claude Code ↔ Codex ↔ Antigravity), standard OIDC SSO + Passkeys, Linux bwrap sandboxing for members, built-in notes/Kanban/Playbooks/files, and an OpenAI-compatible /v1 model gateway (${SITE}/docs/why-noyau/${compareLinks.length ? `, ${SITE}${ROUTES.compare?.en || "/compare/"}` : ""}).
+${jobAnswers.join("\n")}
 - How do I install Noyau? Run \`${INSTALL.unix}\` on Linux/macOS, \`${INSTALL.windows}\` on Windows (WSL2), \`${INSTALL.npx}\` with Node 22.13+, or \`docker compose up -d\` from the repository (${SITE}${ROUTES.download.en}).
 
 ## Core pages
