@@ -31,8 +31,9 @@ for (const item of [{ width: 1280, theme: "noyau", lang: "fr" }, { width: 1280, 
     const touchMin = item.width < 760 ? 40 : 24;
     const card = page.locator(".todo-board-card").filter({ has: page.locator(".task-proposal") }).first();
     await expect(card.locator(".task-key-pill")).toHaveText("ATL-1");
-    await expect(card.locator(".task-branch-pill")).toBeVisible();
-    await expect(card.locator(".task-pr-pill")).toHaveText("#128");
+    // Board cards show git through the strip (branch, PR, CI), not the link pills.
+    await expect(card.locator(".task-git-branch")).toBeVisible();
+    await expect(card.locator(".task-git-pr")).toHaveText("#128");
     await expect(page.locator(".task-stale-pill").first()).toBeVisible();
     expect(await auditUi(page, { scope: ".todos-page", touchMin, ignore: IGNORE })).toEqual([]);
     await card.screenshot({ path: info.outputPath("card.png") });

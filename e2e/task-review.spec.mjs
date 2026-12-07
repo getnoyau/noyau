@@ -43,7 +43,7 @@ for (const item of CASES) {
     const pill = card.locator(".task-review-pill");
     await expect(pill).toHaveClass(/review-changes/);
     // Each state has its own tone: changes requested must not read like a neutral tag.
-    expect(await pill.evaluate((node) => getComputedStyle(node).color)).not.toBe(await card.locator(".task-branch-pill").evaluate((node) => getComputedStyle(node).color));
+    expect(await pill.evaluate((node) => getComputedStyle(node).color)).not.toBe(await card.locator(".task-git-branch, .task-git-stage").first().evaluate((node) => getComputedStyle(node).color));
     await expect(pill).toHaveText(technical ? (en ? "Changes · 3" : "Corrections · 3") : (en ? "Fixes needed" : "À corriger"));
     await expect(page.locator(".task-review-pill.review-approved").first()).toBeVisible();
     expect(await auditUi(page, { scope: ".todos-page", touchMin, ignore: IGNORE })).toEqual([]);
