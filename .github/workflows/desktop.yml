@@ -62,7 +62,8 @@ jobs:
         working-directory: apps/desktop/app
         shell: bash
         env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          # macOS: without a CSC_NAME, electron-builder only picks the imported Developer ID through discovery (in its own temp keychain).
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ matrix.target == 'mac' && 'true' || 'false' }}
           NOYAU_LINUX_ARCH: ${{ matrix.arch }}
           # Microsoft Store package (appx): built once the Partner Center identity is set as repository variables.
           NOYAU_MSIX_IDENTITY: ${{ vars.NOYAU_MSIX_IDENTITY }}
