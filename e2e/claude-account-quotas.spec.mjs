@@ -186,6 +186,10 @@ for (const width of [390, 1280]) for (const theme of ["noyau", "light"]) test(`j
     const tops = await status.locator(":scope > *").evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().top + node.getBoundingClientRect().height / 2)));
     expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(2);
   }
+  // Reconnect opens the guided sign-in window for that account, right on the home page.
+  const login = page.waitForRequest((request) => request.method() === "POST" && new URL(request.url()).pathname === "/api/setup/accounts/claude/claude-bbbbbbbbbbbbbbbbbbbbbbbb/login");
   await expired.getByRole("button", { name: "Reconnecter" }).click();
-  await expect(page.locator(".page.settings-page")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Connexion à Claude 2 · Second" })).toBeVisible();
+  await login;
+  await expect(page.locator(".page.settings-page")).toHaveCount(0);
 });

@@ -77,7 +77,8 @@ test("Réglages: « Mon compte » replaces the profiles, no more account switchi
   await expect(account).toBeVisible();
   await expect(account.getByLabel("Nom affiché")).toHaveValue("Alex");
   await expect(page.locator(".ny-settings")).not.toContainText(/Changer de profil|Supprimer Alex|Profils/);
-  await expect(account.getByRole("button", { name: "Enregistrer" })).toBeDisabled();
+  // The save bar only appears once something changed.
+  await expect(account.getByRole("button", { name: "Enregistrer" })).toHaveCount(0);
   await account.getByLabel("Nom affiché").fill("Alex M");
   await expect(account.getByRole("button", { name: "Enregistrer" })).toBeEnabled();
   await account.getByRole("button", { name: "Gérer les comptes" }).click();
