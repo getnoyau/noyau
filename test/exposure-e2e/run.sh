@@ -19,15 +19,16 @@ docker network create "$NET" >/dev/null
 # "Reverse proxy" mode via the environment, as in docker-compose.yml: Noyau over HTTP, trusting the Docker network.
 docker run -d --name "$APP" --network "$NET" --memory 2g \
   -e NOYAU_EXPOSURE=proxy -e NOYAU_BEHIND_PROXY=true -e NOYAU_PUBLIC_URL=https://noyau.test \
-  -e "NOYAU_TRUST_PROXY=loopback, uniquelocal" "$IMAGE" >/dev/null
+  -e "NOYAU_TRUST_PROXY=loopback, uniquelocal" -e NOYAU_ALLOWED_HOSTS=broken.test "$IMAGE" >/dev/null
 
 printf 'noyau.test {\n\ttls internal\n\treverse_proxy %s:4242\n}\n' "$APP" > "$WORK/Caddyfile"
 # Misconfigured proxy: no HTTPS seen by Noyau (X-Forwarded-Proto overwritten); the check must say so.
+# broken.test is an allowed name, so the host guard (421) does not hide the proxy fault.
 printf 'broken.test {\n\ttls internal\n\treverse_proxy %s:4242 {\n\t\theader_up X-Forwarded-Proto http\n\t}\n}\n' "$APP" > "$WORK/Caddyfile.broken"
 docker run -d --name "$PROXY" --network "$NET" --network-alias noyau.test -v "$WORK/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2 >/dev/null
 docker run -d --name "$BROKEN" --network "$NET" --network-alias broken.test -v "$WORK/Caddyfile.broken:/etc/caddy/Caddyfile:ro" caddy:2 >/dev/null
 
-echo "Attente de Noyau et de Caddy…"
+echo "Waiting for Noyau and Caddy…"
 for _ in $(seq 1 90); do
   docker exec "$APP" test -s /data/instance-id 2>/dev/null \
     && docker exec "$PROXY" test -s /data/caddy/pki/authorities/local/root.crt 2>/dev/null \
