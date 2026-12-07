@@ -274,3 +274,5 @@
   /* The bar carries the title: the views' own big titles would repeat it. */
   body:has(.ny-pill-bar) main.content:has(> .ny-m-viewbar) :is(.todos-hero h1, .nysw-title, .pw-list-head > h1, .skills-mobile-title-row, .pb-head > div > h2, .ny-admin > .ny-settings-side > h1.ny-settings-title) { display: none; }
 }
+.ny-m-group-archives .agent-archives { margin-top: var(--ny-space-2, 8px); background: transparent; border-top: 1px solid var(--ny-border, var(--line)); }
+.ny-m-group-archives .agent-archives > summary { min-height: 44px; padding: 0 16px; font-size: 13px; }

@@ -17,7 +17,9 @@ async function openThreads(page, theme = "noyau") {
   await expect(page.locator(".ny-m-threads [data-thread-section]").first()).toBeVisible();
 }
 
-const sectionIds = (page) => page.locator(".ny-m-threads [data-thread-section]").evaluateAll((nodes) => nodes.map((node) => node.dataset.threadSection));
+const allSectionIds = (page) => page.locator(".ny-m-threads [data-thread-section]").evaluateAll((nodes) => nodes.map((node) => node.dataset.threadSection));
+// The archives fold always closes the list: thread sections are compared without it.
+const sectionIds = async (page) => (await allSectionIds(page)).filter((id) => id !== "archives");
 
 test("pinned and recent first, remembered sort, long press to pin", async ({ page }) => {
   await openThreads(page);
@@ -73,4 +75,18 @@ test.describe("captures", () => {
     await waitForAnimations(page);
     await shot("appui-long");
   });
+});
+
+test("archived agents are reachable from the bottom of the phone list", async ({ page }) => {
+  const { auditUi } = await import("./ui-audit.mjs");
+  for (const theme of ["noyau", "light"]) {
+    await openThreads(page, theme);
+    expect((await allSectionIds(page)).at(-1)).toBe("archives");
+    const archives = page.locator('[data-thread-section="archives"] .agent-archives');
+    await archives.locator("summary").scrollIntoViewIfNeeded();
+    await archives.locator("summary").click();
+    await expect(archives).toHaveAttribute("open", "");
+    expect(await auditUi(page, { scope: '[data-thread-section="archives"]' })).toEqual([]);
+    if (dir) await page.screenshot({ path: `${dir}/threads-archives-${theme}.png` });
+  }
 });
