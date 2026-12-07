@@ -7,15 +7,17 @@ on:
   pull_request_target:
     types: [opened, closed, synchronize]
 
-permissions:
-  actions: write
-  contents: write
-  pull-requests: write
-  statuses: write
+# Write scopes stay on the job: Dependabot pull requests only get a read token, and a workflow-level write request fails at startup.
+permissions: {}
 
 jobs:
   cla:
-    if: ${{ !github.event.repository.private && (github.event_name == 'pull_request_target' || (github.event.issue.pull_request && (github.event.comment.body == 'recheck' || github.event.comment.body == 'I have read the CLA Document and I hereby sign the CLA'))) }}
+    permissions:
+      actions: write
+      contents: write
+      pull-requests: write
+      statuses: write
+    if: ${{ !github.event.repository.private && github.event.pull_request.user.login != 'dependabot[bot]' && (github.event_name == 'pull_request_target' || (github.event.issue.pull_request && (github.event.comment.body == 'recheck' || github.event.comment.body == 'I have read the CLA Document and I hereby sign the CLA'))) }}
     runs-on: ubuntu-latest
     steps:
       - uses: contributor-assistant/github-action@ca4a40a7d1004f18d9960b404b97e5f30a505a08 # v2.6.1
