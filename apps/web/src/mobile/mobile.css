@@ -149,7 +149,7 @@
 
 /* Phone drawer and header (formerly in src/design/shell.css), useful when the bottom bar is absent (offline mode). */
 @media (max-width: 759px) {
-  .sidebar.ny-sidebar { width: min(300px, 86vw); padding-top: max(var(--ny-space-3), var(--ny-safe-top)); padding-left: max(var(--ny-space-2), var(--ny-safe-left)); box-shadow: var(--ny-shadow-pop); }
+  .sidebar.ny-sidebar { width: min(300px, calc(86vw / var(--ny-zoom, 1))); padding-top: max(var(--ny-space-3), var(--ny-safe-top)); padding-left: max(var(--ny-space-2), var(--ny-safe-left)); box-shadow: var(--ny-shadow-pop); }
   .ny-sidebar .ny-thread { min-height: var(--ny-touch-target); }
   .ny-sidebar .ny-group-head, .ny-sidebar .main-nav.ny-nav button, .ny-sidebar .ny-new-button, .ny-sidebar .ny-search { min-height: var(--ny-touch-target); height: auto; }
   .ny-sidebar .sidebar-agent-group > .sidebar-map-actions, .ny-sidebar .ny-group-head .sidebar-map-actions { opacity: 1; }
@@ -233,7 +233,7 @@
 /* Pages without a top bar on phone: content below the clock and battery, ending above the bottom bar. */
 @media (max-width: 759px) {
   body:has(.workspace-dock) .nyn-phone, body:has(.workspace-dock) .amap, body:has(.workspace-dock) .settings-page { padding-top: var(--safe-top) !important; }
-  body:has(.workspace-dock) .nyn-phone { min-height: 0; height: calc(100dvh - 64px - var(--ny-safe-bottom, env(safe-area-inset-bottom))); box-sizing: border-box; }
+  body:has(.workspace-dock) .nyn-phone { min-height: 0; height: calc(calc(100dvh / var(--ny-zoom, 1)) - 64px - var(--ny-safe-bottom, env(safe-area-inset-bottom))); box-sizing: border-box; }
   body:has(.workspace-dock) .nysw { padding-bottom: calc(95px + var(--ny-safe-bottom, env(safe-area-inset-bottom))) !important; }
   .nyn-phone .nyn-list { min-height: 0; }
   .nyn-phone .nyn-items:empty { display: none; }
@@ -268,7 +268,7 @@
   /* One bottom margin for every view: bar height plus the safe area, held by main instead of each page. */
   /* The header already clears the status bar: pages that pad for it themselves drop that padding. */
   body:has(.ny-pill-bar) .ny-m-viewbar ~ :is(.nyn-phone, .amap) { padding-top: 0 !important; }
-  body:has(.ny-pill-bar) .ny-m-viewbar ~ .nyn-phone { height: calc(100dvh - 128px - var(--ny-safe-top, env(safe-area-inset-top)) - var(--ny-safe-bottom, env(safe-area-inset-bottom))); }
+  body:has(.ny-pill-bar) .ny-m-viewbar ~ .nyn-phone { height: calc(calc(100dvh / var(--ny-zoom, 1)) - 128px - var(--ny-safe-top, env(safe-area-inset-top)) - var(--ny-safe-bottom, env(safe-area-inset-bottom))); }
   body:has(.ny-pill-bar:not(.in-thread)) main.content:has(> .ny-m-viewbar) { padding-bottom: calc(96px + var(--ny-safe-bottom, env(safe-area-inset-bottom))); }
   body:has(.ny-pill-bar:not(.in-thread)) main.content:has(> .ny-m-viewbar) :is(.page, .pb-view) { padding-bottom: var(--ny-space-4) !important; }
   /* The bar carries the title: the views' own big titles would repeat it. */

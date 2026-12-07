@@ -9,7 +9,7 @@
 .vault-error { border: 1px solid color-mix(in srgb, var(--red) 55%, transparent); color: var(--red); border-radius: 8px; padding: 8px 12px; font-size: 13px; }
 .vault-empty { color: var(--muted); padding: 24px 0; text-align: center; }
 
-.vault-lock { margin: 4vh auto 0; width: min(420px, 100%); display: grid; gap: 12px; text-align: center; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 28px; }
+.vault-lock { margin: calc(4vh / var(--ny-zoom, 1)) auto 0; width: min(420px, 100%); display: grid; gap: 12px; text-align: center; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 28px; }
 .vault-lock h2 { margin: 0; font-size: 20px; }
 .vault-view .vault-lock-project { margin-top: -6px; color: var(--green); font-size: 13px; }
 .vault-lock p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }

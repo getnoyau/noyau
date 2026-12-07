@@ -19,5 +19,5 @@
   .agent-chat-subagents .subagent-promote-actions > button { flex: 1 1 0; }
   .agent-chat-subagents .subagent-promote { margin: 2px 0 -8px -8px; }
   .agent-chat-subagents .subagent-promote-open { padding: 0 8px; background: transparent; }
-  .agent-chat-subagents ul { max-height: 38vh; }
+  .agent-chat-subagents ul { max-height: calc(38vh / var(--ny-zoom, 1)); }
 }

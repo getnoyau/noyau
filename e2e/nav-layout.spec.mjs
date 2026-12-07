@@ -8,6 +8,11 @@ test.use({ serviceWorkers: "block" });
 const CASES = [
   { width: 1280, height: 900, theme: "noyau", lang: "fr" },
   { width: 1280, height: 900, theme: "light", lang: "en" },
+  // Wide screens scale the interface (root-scale.js): dragging must still land where the pointer is.
+  { width: 2560, height: 1440, theme: "noyau", lang: "en" },
+  { width: 2560, height: 1440, theme: "light", lang: "fr" },
+  { width: 3840, height: 2160, theme: "noyau", lang: "fr" },
+  { width: 3840, height: 2160, theme: "light", lang: "en" },
 ];
 
 for (const item of CASES) {

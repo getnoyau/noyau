@@ -232,7 +232,7 @@
 .rs-tool:hover { background: var(--ny-surface-active); }
 .rs-tool[aria-pressed="true"] { border-color: var(--module-accent); background: color-mix(in srgb, var(--module-accent) 18%, transparent); }
 .rs-toolbar select { height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--c-0b0f0d); color: var(--text); font: inherit; font-size: 12.5px; }
-.rs-editor { max-width: 78ch; height: min(55vh, 520px); min-height: 200px; overflow-y: auto; overscroll-behavior: contain; padding: 18px 22px; border: 1px solid var(--line); border-radius: 10px; background: var(--c-0b0f0d); color: var(--text); font: 16px/1.75 system-ui, -apple-system, "Segoe UI", sans-serif; white-space: pre-wrap; overflow-wrap: anywhere; resize: vertical; outline: none; }
+.rs-editor { max-width: 78ch; height: min(calc(55vh / var(--ny-zoom, 1)), 520px); min-height: 200px; overflow-y: auto; overscroll-behavior: contain; padding: 18px 22px; border: 1px solid var(--line); border-radius: 10px; background: var(--c-0b0f0d); color: var(--text); font: 16px/1.75 system-ui, -apple-system, "Segoe UI", sans-serif; white-space: pre-wrap; overflow-wrap: anywhere; resize: vertical; outline: none; }
 .rs-editor:focus { border-color: var(--module-accent); }
 .rs-editor:empty::before { content: attr(data-placeholder); color: var(--muted); pointer-events: none; }
 .rs-editor font[size="2"] { font-size: 13px; }
@@ -240,7 +240,7 @@
 .rs-editor font[size="5"] { font-size: 22px; line-height: 1.45; }
 .rs-editor font[size="6"] { font-size: 30px; line-height: 1.3; }
 .rs-editor ul, .rs-editor ol { margin: 4px 0; padding-left: 24px; }
-.tracker-script.full { position: fixed; inset: 0; z-index: 4000; display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 10px; padding: max(16px, var(--safe-top, env(safe-area-inset-top))) max(18px, 3vw) max(16px, env(safe-area-inset-bottom)); background: var(--c-0b0f0d); }
+.tracker-script.full { position: fixed; inset: 0; z-index: 4000; display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 10px; padding: max(16px, var(--safe-top, env(safe-area-inset-top))) max(18px, calc(3vw / var(--ny-zoom, 1))) max(16px, env(safe-area-inset-bottom)); background: var(--c-0b0f0d); }
 .tracker-script.full .rs-toolbar, .tracker-script.full .rs-editor { max-width: none; }
 .tracker-script.full .rs-editor { height: auto; border: 0; padding: 8px 2px; font-size: 19px; resize: none; }
 .tracker-script.full .rs-editor font[size="3"] { font-size: 19px; }
@@ -260,7 +260,7 @@ button.tracker-tag.current i { font-style: normal; opacity: .6; margin-left: 2px
 button.tracker-tag.empty { color: var(--muted); border-style: dashed; }
 .tracker-tag.selected { border-color: var(--module-accent); background: color-mix(in srgb, var(--module-accent) 18%, transparent); }
 .tracker-tag .drop { min-height: 28px; padding: 0 9px 0 2px; color: var(--muted); }
-.tracker-tag-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 50; display: grid; gap: 10px; width: min(300px, 86vw); padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--c-111613); box-shadow: var(--ny-shadow-pop); }
+.tracker-tag-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 50; display: grid; gap: 10px; width: min(300px, calc(86vw / var(--ny-zoom, 1))); padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--c-111613); box-shadow: var(--ny-shadow-pop); }
 .tracker-tag-list { display: flex; flex-wrap: wrap; gap: 6px; }
 .tracker-tag-new { display: flex; gap: 6px; }
 .tracker-tag-new input { flex: 1; min-width: 0; min-height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--c-0b0f0d); color: var(--text); font: inherit; font-size: 13px; }

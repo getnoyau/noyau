@@ -29,5 +29,5 @@
 .permission-mode-field strong { display: block; font-size: var(--ny-text-sm, 13px); }
 .permission-mode-field small { display: block; color: var(--ny-text-muted, var(--muted)); font-size: var(--ny-text-2xs, 11px); }
 @media (max-width: 720px) {
-  .permission-menu { width: min(300px, calc(100vw - 24px)); }
+  .permission-menu { width: min(300px, calc(calc(100vw / var(--ny-zoom, 1)) - 24px)); }
 }

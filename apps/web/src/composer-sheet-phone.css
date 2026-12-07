@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* Phone composer "+" sheet: three main tiles, a grouped 44 px list, one-line Steer/Queue, discreet footer. */
 .agent-chat-tools-layer .agent-chat-tools-panel.open.ny-cs-panel {
-  display: flex; flex-direction: column; align-items: stretch; gap: 12px; max-height: 70dvh; overscroll-behavior: contain;
+  display: flex; flex-direction: column; align-items: stretch; gap: 12px; max-height: calc(70dvh / var(--ny-zoom, 1)); overscroll-behavior: contain;
   padding: 26px 16px calc(12px + var(--ny-safe-bottom, env(safe-area-inset-bottom)));
   background: var(--ny-surface-raised, var(--ny-surface));
 }

@@ -20,7 +20,7 @@
 .ny-pk .ny-pk-more { display: grid; flex: none; place-items: center; width: 40px; height: 40px; min-height: 40px; padding: 0; border: 1px solid var(--ny-border-subtle); border-radius: 50%; background: var(--ny-surface); color: var(--ny-text); cursor: pointer; }
 .ny-pk .ny-pk-more:active { background: var(--ny-pressed); }
 /* Actions sheet: three main tiles, then rounded groups (Screen, Agent, Create). */
-.ny-modal.ny-pk-sheet { max-height: min(70dvh, calc(100dvh - var(--ny-kb, 0px))); background: var(--ny-surface-raised, var(--ny-surface)); }
+.ny-modal.ny-pk-sheet { max-height: min(calc(70dvh / var(--ny-zoom, 1)), calc(calc(100dvh / var(--ny-zoom, 1)) - var(--ny-kb, 0px))); background: var(--ny-surface-raised, var(--ny-surface)); }
 .ny-pk-sheet .ny-sheet-body { display: grid; gap: 14px; padding-top: 8px; overscroll-behavior: contain; }
 .ny-pk-top { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .ny-pk-tile { position: relative; display: grid; justify-items: center; align-content: center; gap: 8px; min-height: 84px; margin: 0; padding: 12px 4px; border: 0; border-radius: 16px; background: var(--ny-surface); color: var(--ny-text); font: 500 var(--ny-text-sm, 13px)/1.2 var(--ny-font-sans); text-align: center; cursor: pointer; }

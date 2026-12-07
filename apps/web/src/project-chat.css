@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-.project-chat { display: flex; flex-direction: column; gap: 10px; min-height: 320px; height: min(70vh, 720px); }
+.project-chat { display: flex; flex-direction: column; gap: 10px; min-height: 320px; height: min(calc(70vh / var(--ny-zoom, 1)), 720px); }
 .project-chat-head { display: flex; align-items: center; gap: 10px; }
 .project-chat-head > span { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .project-chat-head small { color: var(--muted); font-size: 12px; }

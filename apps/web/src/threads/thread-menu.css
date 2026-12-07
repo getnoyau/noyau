@@ -4,7 +4,7 @@
 .ny-tmenu-backdrop { position: absolute; inset: 0; background: transparent; }
 .ny-tmenu {
   position: absolute; top: var(--tm-top, 56px); right: var(--tm-right, 12px);
-  display: flex; flex-direction: column; width: 300px; max-height: min(640px, calc(100dvh - var(--tm-top, 56px) - 12px)); overflow: hidden;
+  display: flex; flex-direction: column; width: 300px; max-height: min(640px, calc(calc(100dvh / var(--ny-zoom, 1)) - var(--tm-top, 56px) - 12px)); overflow: hidden;
   border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-lg); background: var(--ny-surface-raised); color: var(--ny-text);
   box-shadow: var(--ny-shadow-pop); font: var(--ny-weight-regular, 400) var(--ny-text-sm)/1.3 var(--ny-font-sans);
   animation: ny-menu-in var(--ny-duration, 140ms) var(--ny-ease, ease);
@@ -58,7 +58,7 @@
 @media (max-width: 759px) {
   .ny-tmenu-backdrop { background: var(--ny-overlay, color-mix(in srgb, #000 55%, transparent)); animation: ny-fade-in var(--ny-duration, 160ms) var(--ny-ease, ease); }
   .ny-tmenu {
-    top: auto; right: 0; left: 0; bottom: 0; width: auto; max-height: 86dvh;
+    top: auto; right: 0; left: 0; bottom: 0; width: auto; max-height: calc(86dvh / var(--ny-zoom, 1));
     border-width: 1px 0 0; border-radius: var(--ny-radius-xl) var(--ny-radius-xl) 0 0;
     padding-bottom: var(--ny-safe-bottom, env(safe-area-inset-bottom)); font-size: var(--ny-text-md);
     animation: ny-sheet-in 220ms var(--ny-ease, ease);

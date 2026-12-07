@@ -183,7 +183,7 @@
 .nyn-chip svg { color: var(--ny-text-muted); flex: none; }
 
 /* Link picker */
-.nyn-picker { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; width: 340px; max-width: calc(100vw - 32px); display: grid; gap: var(--ny-space-2); padding: var(--ny-space-2); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface-raised); box-shadow: var(--ny-shadow-pop); }
+.nyn-picker { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; width: 340px; max-width: calc(calc(100vw / var(--ny-zoom, 1)) - 32px); display: grid; gap: var(--ny-space-2); padding: var(--ny-space-2); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface-raised); box-shadow: var(--ny-shadow-pop); }
 .nyn-picker .nyn-seg { justify-self: start; margin: 0; }
 .nyn-picker > input { min-height: 32px; padding: 0 var(--ny-space-2); border: 1px solid var(--ny-input-border); border-radius: var(--ny-radius-md); background: var(--ny-surface); }
 .nyn-picker ul { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; }
@@ -203,7 +203,7 @@
 }
 
 /* Phone: full-screen list or editor */
-.nyn-phone { display: flex; flex-direction: column; min-height: calc(100dvh - var(--ny-topbar-height, 56px)); border-top: 0; }
+.nyn-phone { display: flex; flex-direction: column; min-height: calc(calc(100dvh / var(--ny-zoom, 1)) - var(--ny-topbar-height, 56px)); border-top: 0; }
 .nyn-phone .nyn-list, .nyn-phone .nyn-editor { flex: 1; border-right: 0; }
 .nyn-phone .nyn-list-head { padding: var(--ny-space-3) var(--ny-space-4); border-bottom: 0; }
 .nyn-phone .nyn-search { min-height: 40px; }
@@ -227,7 +227,7 @@ body:has(.ny-dock:not(.in-thread)) .nyn-phone .nyn-editor { padding-bottom: calc
 .nyn-phone .nyn-fields input, .nyn-phone .nyn-fields select, .nyn-phone .nyn-fields label:first-child input { width: 100%; min-height: 32px; }
 .nyn-phone .nyn-title { font-size: var(--ny-text-xl) !important; }
 /* The iOS keyboard only shrinks the visible area: the picker sits at its top, never below it. */
-.nyn-phone .nyn-picker { position: fixed; z-index: 130; left: var(--ny-space-3); right: var(--ny-space-3); top: calc(var(--ny-vv-top, 0px) + var(--ny-safe-top, env(safe-area-inset-top)) + var(--ny-space-3)); bottom: auto; width: auto; max-width: none; max-height: calc(var(--ny-vv-height, 100dvh) - var(--ny-safe-top, env(safe-area-inset-top)) - var(--ny-space-6)); grid-template-rows: auto auto minmax(0, 1fr); }
+.nyn-phone .nyn-picker { position: fixed; z-index: 130; left: var(--ny-space-3); right: var(--ny-space-3); top: calc(var(--ny-vv-top, 0px) + var(--ny-safe-top, env(safe-area-inset-top)) + var(--ny-space-3)); bottom: auto; width: auto; max-width: none; max-height: calc(var(--ny-vv-height, calc(100dvh / var(--ny-zoom, 1))) - var(--ny-safe-top, env(safe-area-inset-top)) - var(--ny-space-6)); grid-template-rows: auto auto minmax(0, 1fr); }
 .nyn-phone .nyn-picker ul { max-height: none; min-height: 0; }
 .nyn-phone .nyn-picker > input { min-height: 40px; font-size: 16px; }
 .nyn-phone .nyn-picker li button { min-height: 44px; }
@@ -240,7 +240,7 @@ body:has(.ny-dock:not(.in-thread)) .nyn-phone .nyn-editor { padding-bottom: calc
 .nyn-phone .nyn-editor-bar .nyn-save-saved { visibility: hidden; }
 .nyn-phone .nyn-editor-bar .nyn-seg { flex: none; margin-right: 0; }
 .nyn-more { position: relative; flex: none; }
-.nyn-more-menu { position: absolute; z-index: 20; top: calc(100% + 4px); right: 0; width: max-content; min-width: 220px; max-width: calc(100vw - 16px); display: grid; padding: var(--ny-space-1); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-surface-raised); box-shadow: var(--ny-shadow-pop); }
+.nyn-more-menu { position: absolute; z-index: 20; top: calc(100% + 4px); right: 0; width: max-content; min-width: 220px; max-width: calc(calc(100vw / var(--ny-zoom, 1)) - 16px); display: grid; padding: var(--ny-space-1); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-surface-raised); box-shadow: var(--ny-shadow-pop); }
 .nyn-more-menu button { display: flex; align-items: center; gap: var(--ny-space-3); min-height: 44px; padding: 0 var(--ny-space-3); border: 0; border-radius: var(--ny-radius-sm); background: transparent; color: var(--ny-text); font: inherit; font-size: var(--ny-text-sm); text-align: left; cursor: pointer; }
 .nyn-more-menu button > span { display: grid; min-width: 0; }
 .nyn-more-menu small { color: var(--ny-text-faint); font-size: var(--ny-text-2xs); }
@@ -287,7 +287,7 @@ body:has(.ny-dock:not(.in-thread)) .nyn-phone .nyn-editor { padding-bottom: calc
 .nyn-rtoolbar > .nyn-link-btn { display: inline-flex; align-items: center; gap: 4px; color: var(--ny-accent); font-family: inherit; }
 
 /* @ and # suggestions at the cursor */
-.nyn-suggest { position: fixed; z-index: 140; width: min(300px, calc(100vw - 16px)); max-height: min(320px, 50dvh); overflow-y: auto; display: grid; padding: var(--ny-space-1); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-surface-raised); box-shadow: var(--ny-shadow-pop); }
+.nyn-suggest { position: fixed; z-index: 140; width: min(300px, calc(calc(100vw / var(--ny-zoom, 1)) - 16px)); max-height: min(320px, calc(50dvh / var(--ny-zoom, 1))); overflow-y: auto; display: grid; padding: var(--ny-space-1); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-surface-raised); box-shadow: var(--ny-shadow-pop); }
 .nyn-suggest-head { margin: 0; padding: 4px var(--ny-space-2); color: var(--ny-text-faint); font-size: var(--ny-text-2xs); }
 .nyn-suggest button { display: flex; align-items: center; gap: var(--ny-space-2); min-height: 36px; padding: 0 var(--ny-space-2); border: 0; border-radius: var(--ny-radius-sm); background: transparent; color: var(--ny-text-muted); font: inherit; font-size: var(--ny-text-sm); text-align: left; cursor: pointer; }
 .nyn-suggest button span { flex: 1; min-width: 0; overflow: hidden; color: var(--ny-text); text-overflow: ellipsis; white-space: nowrap; }
@@ -302,7 +302,7 @@ body:has(.ny-dock:not(.in-thread)) .nyn-phone .nyn-editor { padding-bottom: calc
 .nyn-details-toggle + .nyn-fields { margin-top: 0; }
 
 /* "Undo" toast and keyboard relay field */
-.nyn-toast { position: fixed; z-index: 150; left: 50%; bottom: calc(var(--ny-space-6) + var(--ny-safe-bottom, env(safe-area-inset-bottom))); transform: translateX(-50%); display: flex; align-items: center; gap: var(--ny-space-3); max-width: calc(100vw - 24px); padding: var(--ny-space-2) var(--ny-space-2) var(--ny-space-2) var(--ny-space-4); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface-raised); box-shadow: var(--ny-shadow-pop); color: var(--ny-text); font-size: var(--ny-text-sm); }
+.nyn-toast { position: fixed; z-index: 150; left: 50%; bottom: calc(var(--ny-space-6) + var(--ny-safe-bottom, env(safe-area-inset-bottom))); transform: translateX(-50%); display: flex; align-items: center; gap: var(--ny-space-3); max-width: calc(calc(100vw / var(--ny-zoom, 1)) - 24px); padding: var(--ny-space-2) var(--ny-space-2) var(--ny-space-2) var(--ny-space-4); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface-raised); box-shadow: var(--ny-shadow-pop); color: var(--ny-text); font-size: var(--ny-text-sm); }
 .nyn-toast > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nyn-toast button { flex: none; min-height: 36px; padding: 0 var(--ny-space-3); border: 0; border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-accent); font-weight: var(--ny-weight-medium); cursor: pointer; }
 .nyn-toast button:hover { background: var(--ny-surface-hover); }
@@ -311,7 +311,7 @@ body:has(.ny-dock:not(.in-thread)) .nyn-phone .nyn-editor { padding-bottom: calc
 .nyn-items { --ny-swipe-surface: var(--ny-surface); }
 
 /* Phone: formatting bar stuck to the keyboard while writing, the bottom bar steps aside. */
-.nyn-phone .nyn-rtoolbar { position: fixed; z-index: 120; left: 0; right: 0; top: calc(var(--ny-vv-top, 0px) + var(--ny-vv-height, 100dvh) - 52px); height: 52px; margin: 0; padding: 0 var(--ny-space-2); gap: 2px; border-top: 1px solid var(--ny-border-subtle); background: var(--ny-surface-raised); visibility: hidden; }
+.nyn-phone .nyn-rtoolbar { position: fixed; z-index: 120; left: 0; right: 0; top: calc(var(--ny-vv-top, 0px) + var(--ny-vv-height, calc(100dvh / var(--ny-zoom, 1))) - 52px); height: 52px; margin: 0; padding: 0 var(--ny-space-2); gap: 2px; border-top: 1px solid var(--ny-border-subtle); background: var(--ny-surface-raised); visibility: hidden; }
 .nyn-phone .nyn-rich:focus-within .nyn-rtoolbar { visibility: visible; }
 html:not(.ny-keyboard-open) .nyn-phone .nyn-rtoolbar { top: auto; bottom: 0; height: calc(52px + var(--ny-safe-bottom, env(safe-area-inset-bottom))); padding-bottom: var(--ny-safe-bottom, env(safe-area-inset-bottom)); }
 body:has(.nyn-phone .nyn-rich:focus-within) .ny-dock { visibility: hidden; }
@@ -351,7 +351,7 @@ body:has(.nyn-phone .nyn-rich:focus-within) .ny-dock { visibility: hidden; }
 .nyn-raw, .nyn-raw-inline { white-space: pre-wrap; color: var(--ny-text-muted); }
 .nyn-fn-ref, .nyn-fn-label { color: var(--ny-accent); }
 .nyn-fn-label { margin-right: 8px; }
-.nyn-format-menu { position: fixed; z-index: 150; display: grid; min-width: 220px; max-height: 60dvh; overflow: auto; padding: 4px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-surface-raised); box-shadow: var(--ny-shadow-pop); }
+.nyn-format-menu { position: fixed; z-index: 150; display: grid; min-width: 220px; max-height: calc(60dvh / var(--ny-zoom, 1)); overflow: auto; padding: 4px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-surface-raised); box-shadow: var(--ny-shadow-pop); }
 .nyn-format-menu button { min-height: 40px; padding: 0 12px; border: 0; border-radius: var(--ny-radius-sm); background: transparent; color: var(--ny-text); text-align: left; font: inherit; cursor: pointer; }
 .nyn-format-menu button:hover { background: var(--ny-surface-hover); }
 .nyn-source-fallback { display: grid; gap: 12px; }

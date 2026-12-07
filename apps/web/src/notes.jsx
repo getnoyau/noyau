@@ -226,7 +226,7 @@ export function NotesView({ api, cache = null, sessions = [], projects = [], onO
   // Height: the view fills the screen under the header, each column scrolls on its own.
   useLayoutEffect(() => {
     if (phone) { setHeight(null); return undefined; }
-    const measure = () => { const top = root.current?.getBoundingClientRect().top ?? 0; setHeight(`calc(100dvh - ${Math.max(0, Math.round(top + window.scrollY))}px)`); };
+    const measure = () => { const top = root.current?.getBoundingClientRect().top ?? 0; setHeight(`calc(100dvh / var(--ny-zoom, 1) - ${Math.max(0, Math.round(top + window.scrollY))}px)`); };
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);

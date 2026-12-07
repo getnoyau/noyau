@@ -111,7 +111,7 @@
 .agent-chat-actions .context-control.compact .agent-context-ring { width: 30px; height: 30px; }
 .agent-chat-actions .context-control.compact .agent-context-ring b { font-size: 8px; }
 .context-control-floating { position: fixed; z-index: 1000; }
-.context-control-floating .context-control-menu { position: static; max-width: calc(100vw - 16px); border-color: var(--ny-border); background: var(--ny-surface-raised); box-shadow: var(--ny-shadow-pop); }
+.context-control-floating .context-control-menu { position: static; max-width: calc(calc(100vw / var(--ny-zoom, 1)) - 16px); border-color: var(--ny-border); background: var(--ny-surface-raised); box-shadow: var(--ny-shadow-pop); }
 @media (max-width: 759px) {
   .agent-chat-branch-chip { height: 32px; }
   .agent-chat-actions .context-control.compact { order: 7; }

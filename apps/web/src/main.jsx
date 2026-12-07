@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import "./storage-guard-boot.js";
+import { startRootScale } from "./shell/root-scale.js";
 import { demoReady } from "./demo/install.js";
 // Import order is the CSS cascade order: these modules bring the app's stylesheets, in this sequence.
 import "./quota-board.jsx";
@@ -22,6 +23,7 @@ import "./design/views.css";
 import "./design/overlays.css";
 import "./design/todo-board.css";
 import "./design/touch.css";
+import "./design/wide-screens.css";
 import "./threads/threads.css";
 import "./threads/thread-header.css";
 import "./shell/sidebar.jsx";
@@ -67,6 +69,8 @@ if (["android", "ios"].includes(window.Capacitor?.getPlatform?.())) {
   if (!inset && screen.height - window.innerHeight < 32) document.documentElement.style.setProperty("--safe-top-fallback", window.Capacitor?.getPlatform?.() === "ios" ? "54px" : "28px");
 }
 
+// Native phone and tablet apps keep their own scale; wide desktop windows scale up.
+if (!isNative) startRootScale();
 window.__noyauMounted = true;
 listenDesktopNavigation();
 installOverlayLayers();

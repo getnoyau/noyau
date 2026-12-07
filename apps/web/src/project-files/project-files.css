@@ -255,7 +255,7 @@
   .pf-trash-list li { grid-template-columns: 32px minmax(0, 1fr) auto; }
   .pf-trash-list li > .pf-btn { grid-column: 2 / -1; justify-self: start; }
   .pf-trash-list li > .project-file-btn { grid-row: 1; grid-column: 3; }
-  .pf-menu { right: 0; max-width: calc(100vw - 24px); }
+  .pf-menu { right: 0; max-width: calc(calc(100vw / var(--ny-zoom, 1)) - 24px); }
   .pf-toast { bottom: calc(var(--ny-space-3) + var(--ny-safe-bottom, 0px)); }
 }
 

@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* Sign-in, install, invite, sign-up, reset: --ny-* tokens to follow the themes (docs/design-brief.md). */
 /* Card centered on both axes at any width: symmetric margins (notches), visible height (keyboard open), 1fr/auto/1fr rows. */
-.login-shell.nyauth { --nyauth-pad-y: max(var(--ny-space-6), var(--ny-safe-top, 0px), var(--ny-safe-bottom, 0px)); --nyauth-pad-x: max(var(--ny-space-4), var(--ny-safe-left, 0px), var(--ny-safe-right, 0px)); min-height: 100vh; min-height: var(--nyauth-visible, 100dvh); display: grid; padding: var(--nyauth-pad-y) var(--nyauth-pad-x); background: var(--ny-canvas); color: var(--ny-text); font-family: var(--ny-font-sans); box-sizing: border-box; }
-.nyauth-stage { justify-self: center; width: min(392px, 100%); min-height: calc(var(--nyauth-visible, 100dvh) - 2 * var(--nyauth-pad-y)); display: grid; grid-template-rows: 1fr auto 1fr; row-gap: var(--ny-space-5); animation: nyauth-in 180ms var(--ny-ease, ease-out) both; }
+.login-shell.nyauth { --nyauth-pad-y: max(var(--ny-space-6), var(--ny-safe-top, 0px), var(--ny-safe-bottom, 0px)); --nyauth-pad-x: max(var(--ny-space-4), var(--ny-safe-left, 0px), var(--ny-safe-right, 0px)); min-height: calc(100vh / var(--ny-zoom, 1)); min-height: var(--nyauth-visible, calc(100dvh / var(--ny-zoom, 1))); display: grid; padding: var(--nyauth-pad-y) var(--nyauth-pad-x); background: var(--ny-canvas); color: var(--ny-text); font-family: var(--ny-font-sans); box-sizing: border-box; }
+.nyauth-stage { justify-self: center; width: min(392px, 100%); min-height: calc(var(--nyauth-visible, calc(100dvh / var(--ny-zoom, 1))) - 2 * var(--nyauth-pad-y)); display: grid; grid-template-rows: 1fr auto 1fr; row-gap: var(--ny-space-5); animation: nyauth-in 180ms var(--ny-ease, ease-out) both; }
 .nyauth-stage > .nyauth-brand { grid-row: 1; align-self: end; }
 .nyauth-stage > .nyauth-card { grid-row: 2; }
 .nyauth-stage > .nyauth-footer { grid-row: 3; align-self: end; }

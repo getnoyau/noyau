@@ -21,7 +21,7 @@ a.task-pr-pill { text-decoration: none; }
 .task-proposal-actions button { min-height: 32px; padding: 0 12px; border-radius: 6px; font-size: 12px; }
 
 .task-settings-wrap { position: relative; }
-.task-settings { position: absolute; z-index: 40; top: calc(100% + 6px); right: 0; width: min(340px, calc(100vw - 24px)); display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); box-shadow: 0 12px 32px rgb(0 0 0 / 0.28); text-align: left; max-height: calc(100vh - 160px); overflow: auto; }
+.task-settings { position: absolute; z-index: 40; top: calc(100% + 6px); right: 0; width: min(340px, calc(calc(100vw / var(--ny-zoom, 1)) - 24px)); display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); box-shadow: 0 12px 32px rgb(0 0 0 / 0.28); text-align: left; max-height: calc(calc(100vh / var(--ny-zoom, 1)) - 160px); overflow: auto; }
 .task-settings header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .task-settings-close { width: 32px; height: 32px; padding: 0; border-radius: 6px; font-size: 18px; line-height: 1; }
 .task-settings label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
@@ -45,5 +45,5 @@ a.task-pr-pill { text-decoration: none; }
   .task-settings-close { width: 40px; height: 40px; }
   /* Bottom sheet: the dock steps aside like for the other sheets. */
   body:has(.task-settings) .ny-dock { transform: translateY(110%); opacity: 0; pointer-events: none; }
-  .task-settings { position: fixed; top: auto; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); width: auto; max-height: 75vh; overflow: auto; }
+  .task-settings { position: fixed; top: auto; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); width: auto; max-height: calc(75vh / var(--ny-zoom, 1)); overflow: auto; }
 }

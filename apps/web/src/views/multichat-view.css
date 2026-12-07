@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* Multichat: agents list on the left, a grid of live conversations framed in their project colour. */
 /* Bounded to the screen: only the cells scroll, never the page. */
-main.content:has(> .multichat) { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
+main.content:has(> .multichat) { display: flex; flex-direction: column; height: calc(100vh / var(--ny-zoom, 1)); height: calc(100dvh / var(--ny-zoom, 1)); overflow: hidden; }
 .multichat { display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--ny-bg); }
 .multichat-toolbar { flex: none; display: flex; align-items: center; gap: 4px; padding: 8px 14px; border-bottom: 1px solid var(--ny-border-subtle, var(--line)); }
 .multichat-toolbar-label { margin-right: 6px; color: var(--ny-text-muted); font-size: var(--ny-text-xs, 12px); }

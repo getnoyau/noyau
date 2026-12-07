@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* In-app toasts (.nyx prefix): one layered card per agent, coloured by the event. */
-.nyx-region { position: fixed; z-index: 120; right: var(--ny-space-4); bottom: calc(var(--ny-space-4) + var(--ny-safe-bottom)); display: grid; gap: var(--ny-space-3); width: min(392px, calc(100vw - 24px)); pointer-events: none; }
+.nyx-region { position: fixed; z-index: 120; right: var(--ny-space-4); bottom: calc(var(--ny-space-4) + var(--ny-safe-bottom)); display: grid; gap: var(--ny-space-3); width: min(392px, calc(calc(100vw / var(--ny-zoom, 1)) - 24px)); pointer-events: none; }
 .nyx-region > * { pointer-events: auto; }
 
 /* Cards of the same agent peek out below the newest one. */

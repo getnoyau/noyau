@@ -121,5 +121,6 @@
 .ny-thread-engine-prev > svg { width: 8px !important; height: 8px !important; }
 /* Round logos (Codex, Gemini) fill their box: shrink them so they stay behind the current engine. */
 .ny-thread-engine-prev:is([data-engine="codex"], [data-engine="gemini"], [data-engine="opencode"]) > svg { width: 7px !important; height: 7px !important; }
-.ny-group-more { display: block; width: calc(100% - 16px); margin: 2px 8px 4px; padding: 4px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--ny-text-muted); font: 500 11.5px/1.3 var(--ny-font-sans, inherit); text-align: left; cursor: pointer; }
+/* Beats `.sidebar-group-items > button` (a 3-column agent row grid that put this label in its 29 px column, one word per line). */
+.ny-group-more, .sidebar-group-items > button.ny-group-more { display: block; width: calc(100% - 16px); min-width: 0; margin: 2px 8px 4px; padding: 4px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--ny-text-muted); font: 500 11.5px/1.3 var(--ny-font-sans, inherit); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .ny-group-more:hover { background: var(--ny-surface-hover); color: var(--ny-text); }

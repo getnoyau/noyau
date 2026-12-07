@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* Docked = <Modal variant="drawer" className="browser-drawer">; floating = small non-modal window. */
-.ny-modal.browser-drawer { --ny-modal-w: min(640px, 100vw); background: var(--ny-bg, var(--bg)); }
+.ny-modal.browser-drawer { --ny-modal-w: min(640px, calc(100vw / var(--ny-zoom, 1))); background: var(--ny-bg, var(--bg)); }
 .browser-drawer.floating {
   position: fixed;
   z-index: 120;
@@ -12,8 +12,8 @@
   top: auto;
   right: 16px;
   bottom: 16px;
-  width: min(460px, calc(100vw - 32px));
-  height: min(620px, calc(100dvh - 32px));
+  width: min(460px, calc(calc(100vw / var(--ny-zoom, 1)) - 32px));
+  height: min(620px, calc(calc(100dvh / var(--ny-zoom, 1)) - 32px));
   border: 1px solid var(--ny-border, var(--line));
   border-radius: 16px;
   overflow: hidden;

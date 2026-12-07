@@ -9,8 +9,8 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  height: min(65vh, 540px);
-  max-height: min(72vh, 720px);
+  height: min(calc(65vh / var(--ny-zoom, 1)), 540px);
+  max-height: min(calc(72vh / var(--ny-zoom, 1)), 720px);
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -216,7 +216,7 @@
 }
 
 @media (max-width: 640px) {
-  .tgc { max-height: 78dvh; border-radius: 8px; }
+  .tgc { max-height: calc(78dvh / var(--ny-zoom, 1)); border-radius: 8px; }
   .tgc-head { padding: 10px 11px; gap: 9px; }
   .tgc-logo { width: 30px; height: 30px; }
   .tgc-log { padding: 10px 9px 14px; }

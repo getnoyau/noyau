@@ -5,7 +5,7 @@
 .nyauth .biometric-unlock::before { content: ""; position: absolute; z-index: -1; top: -90px; left: 50%; width: 360px; height: 360px; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--orbit-tone) 20%, transparent), transparent); transition: background var(--ny-duration, 150ms); pointer-events: none; }
 .biometric-hero { display: grid; justify-items: center; gap: var(--ny-space-3); width: 100%; }
 .biometric-dock { display: grid; gap: var(--ny-space-4); width: 100%; }
-.nyauth .biometric-unlock h1 { margin: var(--ny-space-2) 0 0; font-size: clamp(22px, 6vw, 26px); letter-spacing: -.01em; }
+.nyauth .biometric-unlock h1 { margin: var(--ny-space-2) 0 0; font-size: clamp(22px, calc(6vw / var(--ny-zoom, 1)), 26px); letter-spacing: -.01em; }
 .nyauth .biometric-unlock .nyauth-lead { margin: 0; max-width: 30ch; }
 
 /* The logo's two orbits circle the sensor glyph; they speed up while checking and take the alert's colour. */

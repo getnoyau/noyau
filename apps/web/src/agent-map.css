@@ -19,7 +19,7 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  height: calc(100dvh - 86px);
+  height: calc(calc(100dvh / var(--ny-zoom, 1)) - 86px);
   color: var(--am-text);
   background: var(--am-bg);
   border: 1px solid var(--am-line);
@@ -223,7 +223,7 @@
 .amap-muted { color: var(--am-muted); font-size: 12px; margin: 0; }
 
 @media (max-width: 900px) {
-  .amap { height: calc(100dvh - 76px); border-radius: 10px; }
+  .amap { height: calc(calc(100dvh / var(--ny-zoom, 1)) - 76px); border-radius: 10px; }
   .amap.has-panel .amap-zoom, .amap.panel-collapsed .amap-zoom { right: 12px; bottom: 56px; }
   .amap-toolbar { gap: 8px; padding: 8px 10px; }
   .amap-search { width: auto; flex: 1; min-width: 0; margin-left: 0; }

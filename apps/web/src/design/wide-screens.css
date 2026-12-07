@@ -1,0 +1,11 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Wide windows (raw width >= 1700 px, scaled or not): grid views fill the screen instead of floating in wide margins.
+   Reading views (settings, missions, single project, threads) keep their measure. :root raises specificity over lazy view CSS. */
+@media (min-width: 1700px) {
+  :root .page:where(:not(.settings-page, .missions-page, .single-project)) { max-width: max(1380px, 92%); }
+  :root .page.workspace-index-page { max-width: max(1240px, 92%); }
+  :root .dashboard { max-width: max(1240px, 92%); }
+  :root .todos-page { max-width: max(1600px, 96%); }
+  :root .projects-page.single-project.pw-page { max-width: max(1400px, 92%); }
+  :root .settings-page.admin-page { max-width: max(1440px, 92%); }
+}

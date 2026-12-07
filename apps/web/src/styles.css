@@ -828,7 +828,7 @@
 * { box-sizing: border-box; }
 html { margin: 0; min-height: 100%; max-width: 100%; overflow-x: hidden; background: var(--bg); }
 /* clip, not hidden: hidden would make body/#root a scroll container and break the sticky header. */
-body { margin: 0; min-height: 100vh; min-height: 100dvh; max-width: 100%; overflow-x: hidden; overflow-x: clip; position: relative; background: var(--bg); }
+body { margin: 0; min-height: calc(100vh / var(--ny-zoom, 1)); min-height: calc(100dvh / var(--ny-zoom, 1)); max-width: 100%; overflow-x: hidden; overflow-x: clip; position: relative; background: var(--bg); }
 #root { margin: 0; min-height: 100%; max-width: 100%; overflow-x: hidden; overflow-x: clip; background: transparent; position: relative; z-index: 1; }
 button, input, textarea, select { font: inherit; }
 input::placeholder, textarea::placeholder { color: var(--c-68756d); opacity: 1; }
@@ -885,7 +885,7 @@ input::placeholder, textarea::placeholder { color: var(--c-68756d); opacity: 1; 
 button { color: inherit; }
 button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 
-.app-shell { min-height: 100vh; min-height: 100dvh; display: flex; }
+.app-shell { min-height: calc(100vh / var(--ny-zoom, 1)); min-height: calc(100dvh / var(--ny-zoom, 1)); display: flex; }
 .sidebar { position: fixed; inset: 0 auto 0 0; width: 258px; background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-right: 1px solid var(--c-1f2421); display: flex; flex-direction: column; padding: 24px 15px 16px; z-index: 30; }
 .mark { display: inline-block; width: 27px; height: 27px; color: var(--green); flex: none; filter: drop-shadow(0 0 10px var(--c-b8ff5e-22)); }
 .mark svg { display: block; width: 100%; height: 100%; overflow: visible; }
@@ -1003,7 +1003,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .profile strong { font-size: 11px; }.profile small { color: var(--c-59615c); font-size: 9px; margin-top: 3px; }.profile i { color: var(--c-5c645f); }
 .close-menu { display: none; margin-left: auto; }
 
-.content { margin-left: 258px; min-width: 0; width: calc(100% - 258px); min-height: 100vh; min-height: 100dvh; flex: 1; }
+.content { margin-left: 258px; min-width: 0; width: calc(100% - 258px); min-height: calc(100vh / var(--ny-zoom, 1)); min-height: calc(100dvh / var(--ny-zoom, 1)); flex: 1; }
 .topbar { min-height: 56px; height: auto; box-sizing: border-box; border-bottom: 1px solid var(--c-1d221f); display: flex; align-items: center; padding: max(10px, var(--safe-top)) 42px 10px; background: color-mix(in srgb, var(--surface) 85%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); position: sticky; top: 0; z-index: 10; }
 .topbar h2, .topbar p { margin: 0; }.topbar h2 { font-size: 14px; }.topbar p { font-size: 9px; color: var(--muted); margin-top: 3px; }
 .top-actions { margin-left: auto; display: flex; gap: 9px; }
@@ -1032,7 +1032,7 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 .hardware-inline .hw-sep { color: var(--c-445048); margin: 0 1px; }
 .hardware-inline .hw-fan { color: var(--c-7ea0c4); }
 .eyebrow { margin: 0 0 8px; color: var(--c-667069); font-size: 8px; letter-spacing: 1.8px; font-weight: 750; }
-.hero-row h1 { font-size: clamp(29px, 3vw, 42px); letter-spacing: -1.6px; margin: 0 0 8px; font-weight: 650; }
+.hero-row h1 { font-size: clamp(29px, calc(3vw / var(--ny-zoom, 1)), 42px); letter-spacing: -1.6px; margin: 0 0 8px; font-weight: 650; }
 .muted { color: var(--c-717a74); font-size: 12px; margin: 0; }
 .system-state { display: flex; align-items: center; gap: 10px; padding-bottom: 2px; }
 .system-state > i { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 12px var(--c-b8ff5e-66); }
@@ -1230,7 +1230,7 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
   color: var(--c-68756d);
 }
 
-.login-shell, .boot { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: radial-gradient(circle at 50% 30%, var(--c-1b2719) 0, var(--c-0a0d0c) 38%); }
+.login-shell, .boot { min-height: calc(100vh / var(--ny-zoom, 1)); min-height: calc(100dvh / var(--ny-zoom, 1)); display: grid; place-items: center; padding: 24px; background: radial-gradient(circle at 50% 30%, var(--c-1b2719) 0, var(--c-0a0d0c) 38%); }
 .boot-content { display: grid; justify-items: center; gap: 12px; color: var(--c-e8ede9); }.boot-content .mark { width: 38px; height: 38px; margin-bottom: 8px; }.boot-content strong { font-size: 18px; line-height: 22px; letter-spacing: -.4px; }.boot-content small { color: var(--c-78817b); font-size: 11px; }.boot-content > i { width: 74px; height: 2px; border-radius: 2px; background: linear-gradient(90deg,transparent,var(--green),transparent); animation: boot-pulse 1.2s ease-in-out infinite; }@keyframes boot-pulse { 0%,100% { opacity: .2; transform: scaleX(.5); } 50% { opacity: 1; transform: scaleX(1); } }
 .boot-percent { font-variant-numeric: tabular-nums; opacity: .8; }
 .boot-content .ny-loader { margin-bottom: 6px; }
@@ -1524,7 +1524,7 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 
 .project-file-preview-video {
   max-width: 100%;
-  max-height: calc(88vh - 120px);
+  max-height: calc(calc(88vh / var(--ny-zoom, 1)) - 120px);
   border-radius: 8px;
   background: #000;
   outline: none;
@@ -1731,7 +1731,7 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 }
 
 @media (max-width: 720px) {
-  .sidebar { transform: translateX(-102%); transition: transform .2s ease; width: min(285px, 86vw); padding-top: max(20px, var(--safe-top)); }.sidebar.open { transform: translateX(0); }.close-menu { display: block; }.menu-backdrop { display: block; position: fixed; inset: 0; border: 0; background: var(--c-000000-99); z-index: 20; }
+  .sidebar { transform: translateX(-102%); transition: transform .2s ease; width: min(285px, calc(86vw / var(--ny-zoom, 1))); padding-top: max(20px, var(--safe-top)); }.sidebar.open { transform: translateX(0); }.close-menu { display: block; }.menu-backdrop { display: block; position: fixed; inset: 0; border: 0; background: var(--c-000000-99); z-index: 20; }
   .content { margin-left: 0; width: 100%; }.topbar { min-height: calc(52px + var(--safe-top)); height: auto; box-sizing: border-box; padding: calc(8px + var(--safe-top)) max(15px, env(safe-area-inset-right, 0px)) 8px max(15px, env(safe-area-inset-left, 0px)); gap: 10px; }.topbar > div:nth-child(2) { min-width: 0; flex: 1; overflow: hidden; }.topbar h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.top-actions { flex: none; display: flex; align-items: center; gap: 6px; }.menu-button { display: block; }.top-actions .primary { padding: 0 11px; }
   .page { padding: 31px 15px 40px; }.hero-row { flex-direction: column; align-items: stretch; gap: 14px; margin-bottom: 24px; }.hero-row h1 { font-size: 31px; }
   .hero-title { flex-wrap: wrap; align-items: center; column-gap: 10px; row-gap: 6px; }.hero-title h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; }.weather-inline { flex: none; gap: 6px; min-height: 25px; padding: 0 8px; }.weather-inline b { font-size: 11px; }.weather-inline > span { max-width: 72px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }.weather-inline small { display: none; }
@@ -2404,7 +2404,7 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 .context-control-menu button.primary { border-color: var(--green); color: var(--green); background: var(--c-b8ff5e-12); }
 
 /* Mic overlay: visible on every screen while Noyau listens. */
-.voice-overlay { position: fixed; top: calc(72px + var(--ny-safe-top) + var(--voice-overlay-shift, 0px)); right: calc(var(--ny-space-4) + var(--ny-safe-right)); z-index: 90; width: min(400px, calc(100vw - 2 * var(--ny-space-4))); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-xl); background: var(--ny-surface-raised); box-shadow: var(--ny-shadow-pop); color: var(--ny-text); font-family: var(--ny-font-sans); animation: voice-overlay-in var(--ny-duration) var(--ny-ease); }
+.voice-overlay { position: fixed; top: calc(72px + var(--ny-safe-top) + var(--voice-overlay-shift, 0px)); right: calc(var(--ny-space-4) + var(--ny-safe-right)); z-index: 90; width: min(400px, calc(calc(100vw / var(--ny-zoom, 1)) - 2 * var(--ny-space-4))); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-xl); background: var(--ny-surface-raised); box-shadow: var(--ny-shadow-pop); color: var(--ny-text); font-family: var(--ny-font-sans); animation: voice-overlay-in var(--ny-duration) var(--ny-ease); }
 @keyframes voice-overlay-in { from { opacity: 0; transform: translateY(-8px); } }
 .voice-overlay header { display: flex; align-items: center; gap: var(--ny-space-3); padding: var(--ny-space-3) var(--ny-space-3) var(--ny-space-3) var(--ny-space-4); }
 .voice-overlay-title { display: grid; flex: 1; gap: 2px; min-width: 0; }
@@ -2438,7 +2438,7 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 .voice-overlay-stop { flex: none; height: 32px; padding: 0 var(--ny-space-3); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: none; color: var(--ny-text-muted); font: var(--ny-weight-medium) var(--ny-text-sm)/1 var(--ny-font-sans); cursor: pointer; }
 .voice-overlay-stop:hover:not(:disabled) { border-color: var(--ny-state-error); color: var(--ny-state-error); }
 .voice-overlay-stop:disabled { opacity: .45; cursor: wait; }
-.voice-overlay.folded { width: auto; max-width: calc(100vw - 2 * var(--ny-space-4)); border-radius: var(--ny-radius-pill); }
+.voice-overlay.folded { width: auto; max-width: calc(calc(100vw / var(--ny-zoom, 1)) - 2 * var(--ny-space-4)); border-radius: var(--ny-radius-pill); }
 .voice-overlay.folded header { padding: var(--ny-space-2) var(--ny-space-2) var(--ny-space-2) var(--ny-space-4); }
 .voice-overlay.folded header button { border-radius: var(--ny-radius-pill); }
 /* Live mic level: five bars driven by the browser mic, breathing when the host mic listens. */

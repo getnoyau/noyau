@@ -28,7 +28,7 @@ html.ny-modal-open, html.ny-modal-open body { overflow: hidden; }
   flex-direction: column;
   width: 100%;
   max-width: var(--ny-modal-w, 560px);
-  max-height: min(calc(100dvh - 48px), 900px);
+  max-height: min(calc(calc(100dvh / var(--ny-zoom, 1)) - 48px), 900px);
   min-height: 0;
   margin: 0;
   padding: 0;
@@ -49,7 +49,7 @@ html.ny-modal-open, html.ny-modal-open body { overflow: hidden; }
 .ny-modal--md { --ny-modal-w: 560px; }
 .ny-modal--lg { --ny-modal-w: 760px; }
 .ny-modal--xl { --ny-modal-w: 960px; }
-.ny-modal--lg, .ny-modal--xl { height: min(calc(100dvh - 48px), 760px); }
+.ny-modal--lg, .ny-modal--xl { height: min(calc(calc(100dvh / var(--ny-zoom, 1)) - 48px), 760px); }
 
 .ny-modal-handle { display: none; }
 
@@ -200,11 +200,11 @@ html.ny-modal-open, html.ny-modal-open body { overflow: hidden; }
 
 /* Drawer: full height, docked on the right; sizes are widths. */
 .ny-modal-layer--drawer { place-items: stretch end; padding: 0; }
-.ny-modal--drawer { height: 100dvh; max-height: none; border-width: 0 0 0 1px; border-radius: 0; animation-name: ny-drawer-in; animation-duration: 220ms; }
+.ny-modal--drawer { height: calc(100dvh / var(--ny-zoom, 1)); max-height: none; border-width: 0 0 0 1px; border-radius: 0; animation-name: ny-drawer-in; animation-duration: 220ms; }
 .ny-modal--drawer.ny-modal--sm { --ny-modal-w: 380px; }
 .ny-modal--drawer.ny-modal--md { --ny-modal-w: 480px; }
-.ny-modal--drawer.ny-modal--lg { --ny-modal-w: min(720px, 92vw); }
-.ny-modal--drawer.ny-modal--xl { --ny-modal-w: min(1100px, 94vw); }
+.ny-modal--drawer.ny-modal--lg { --ny-modal-w: min(720px, calc(92vw / var(--ny-zoom, 1))); }
+.ny-modal--drawer.ny-modal--xl { --ny-modal-w: min(1100px, calc(94vw / var(--ny-zoom, 1))); }
 
 @keyframes ny-drawer-in { from { transform: translateX(100%); } to { transform: none; } }
 @keyframes ny-modal-fade { from { opacity: 0; } to { opacity: 1; } }
@@ -219,7 +219,7 @@ html.ny-modal-open, html.ny-modal-open body { overflow: hidden; }
     height: auto;
     /* Ends at the screen bottom: the keyboard (translucent on iOS) sits over the window's own opaque background. */
     box-sizing: border-box;
-    max-height: calc(var(--ny-vvh, 100dvh) - max(8px, var(--ny-safe-top, env(safe-area-inset-top))) + var(--ny-kb));
+    max-height: calc(var(--ny-vvh, calc(100dvh / var(--ny-zoom, 1))) - max(8px, var(--ny-safe-top, env(safe-area-inset-top))) + var(--ny-kb));
     padding-bottom: var(--ny-kb);
     border-width: 1px 0 0;
     border-radius: 16px 16px 0 0;
@@ -237,7 +237,7 @@ html.ny-modal-open, html.ny-modal-open body { overflow: hidden; }
   .ny-modal-close { width: 40px; height: 40px; margin-right: -8px; }
 
   .ny-modal-layer--full { padding-top: 0; }
-  .ny-modal--phone-full { height: calc(var(--ny-vvh, 100dvh) + var(--ny-kb)); max-height: none; border: 0; border-radius: 0; animation-name: ny-sheet-in; }
+  .ny-modal--phone-full { height: calc(var(--ny-vvh, calc(100dvh / var(--ny-zoom, 1))) + var(--ny-kb)); max-height: none; border: 0; border-radius: 0; animation-name: ny-sheet-in; }
   .ny-modal--phone-full > .ny-modal-head { padding-top: max(12px, var(--ny-safe-top, env(safe-area-inset-top))); }
 
   .ny-modal-foot { flex-wrap: wrap; padding: 12px var(--ny-modal-pad) max(16px, var(--ny-safe-bottom, env(safe-area-inset-bottom))); }
@@ -262,7 +262,7 @@ html.ny-modal-open, html.ny-modal-open body { overflow: hidden; }
   .ny-dialog .ny-modal-body { padding-left: var(--ny-modal-pad); }
   .ny-modal-layer--drawer { place-items: end stretch; }
   .ny-modal--drawer { height: auto; border-width: 1px 0 0; border-radius: 16px 16px 0 0; animation-name: ny-sheet-in; animation-duration: 240ms; }
-  .ny-modal--drawer.ny-modal--phone-full { height: calc(var(--ny-vvh, 100dvh) + var(--ny-kb)); border: 0; border-radius: 0; }
+  .ny-modal--drawer.ny-modal--phone-full { height: calc(var(--ny-vvh, calc(100dvh / var(--ny-zoom, 1))) + var(--ny-kb)); border: 0; border-radius: 0; }
   .ny-discard { align-items: end; padding: 0; }
   .ny-discard-card { width: 100%; border-width: 1px 0 0; border-radius: 16px 16px 0 0; padding: 20px var(--ny-modal-pad) max(16px, var(--ny-safe-bottom, env(safe-area-inset-bottom))); }
   .ny-discard-actions { flex-direction: column; }

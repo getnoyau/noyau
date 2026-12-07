@@ -251,7 +251,7 @@
 }
 @media (max-width: 900px) {
   .todo-board-column {
-    flex: 0 0 85vw;
+    flex: 0 0 calc(85vw / var(--ny-zoom, 1));
     max-width: 380px;
     scroll-snap-align: start;
   }
@@ -793,7 +793,7 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
 }
 .todos-page .todo-board-wrap { width: 100%; }
 @media (max-width: 900px) {
-  .todo-board > .todo-board-column { flex: 0 0 85vw; min-width: 0; }
+  .todo-board > .todo-board-column { flex: 0 0 calc(85vw / var(--ny-zoom, 1)); min-width: 0; }
   .todo-board > .todo-board-column.collapsed { flex: 0 0 46px; }
 }
 .todo-unread-inline { color: var(--green); font-weight: 700; }
@@ -987,7 +987,7 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
 }
 .todo-header-title-row h1 {
   margin: 0;
-  font-size: clamp(22px, 6vw, 32px);
+  font-size: clamp(22px, calc(6vw / var(--ny-zoom, 1)), 32px);
   line-height: 1.15;
   word-break: break-word;
   min-width: 0;
@@ -1074,7 +1074,7 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
 .todo-raw-textarea {
   width: 100%;
   min-height: 480px;
-  height: 60vh;
+  height: calc(60vh / var(--ny-zoom, 1));
   padding: 16px;
   border: 1px solid var(--c-242d27);
   border-radius: 9px;
@@ -1948,11 +1948,11 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
   .todo-command-bar .todo-view-switcher { flex: 1 1 auto; min-width: 0; }
   .todo-command-more { flex: 0 0 auto; }
   .todo-command-more > summary { padding: 0 11px; }
-  .todo-command-panel { width: min(260px, calc(100vw - 40px)); }
+  .todo-command-panel { width: min(260px, calc(calc(100vw / var(--ny-zoom, 1)) - 40px)); }
 }
 .todo-card-menu-trigger { width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 7px; background: transparent; color: var(--muted); cursor: pointer; }
 .todo-card-menu-trigger:hover, .todo-card-menu-trigger[aria-expanded="true"] { background: var(--ny-surface-active); color: var(--text); }
-.todo-card-menu-floating { position: fixed; right: auto; z-index: 10000; box-sizing: border-box; max-height: calc(100dvh - 16px); overflow-y: auto; }
+.todo-card-menu-floating { position: fixed; right: auto; z-index: 10000; box-sizing: border-box; max-height: calc(calc(100dvh / var(--ny-zoom, 1)) - 16px); overflow-y: auto; }
 .todo-board-card .todo-card-delete, .todo-item .todo-card-delete { flex: none; opacity: .8; }
 .todo-board-drag-handle { width: 24px; min-width: 24px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: grab; touch-action: none; }
 .todo-board-drag-handle:active { cursor: grabbing; color: var(--green); }

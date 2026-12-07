@@ -9,7 +9,7 @@
   --git-add-word: color-mix(in srgb, var(--git-add) calc(var(--g-tint) * 1.8), transparent);
   --git-del-word: color-mix(in srgb, var(--git-del) calc(var(--g-tint) * 1.8), transparent);
   --git-ln-width: 5ch;
-  --ny-modal-w: min(1180px, 94vw);
+  --ny-modal-w: min(1180px, calc(94vw / var(--ny-zoom, 1)));
   background: var(--g-canvas); color: var(--g-text); font-size: var(--g-sm);
   padding-top: var(--ny-safe-top, 0px);
 }
@@ -85,7 +85,7 @@
 .git-commit-hash { flex: none; font-family: var(--g-mono); font-size: var(--g-xs); color: var(--g-accent); }
 .git-commit-subject { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .git-commit-age { flex: none; color: var(--g-muted); font-size: var(--g-xs); white-space: nowrap; }
-.git-commit-menu { position: absolute; top: calc(100% + var(--g-s1)); left: 0; z-index: 15; display: grid; gap: 2px; width: min(520px, calc(100vw - 32px)); max-height: min(380px, 60vh); overflow-y: auto; padding: var(--g-s2); border: 1px solid var(--g-border); border-radius: var(--g-r-xl); background: var(--g-raised); box-shadow: var(--g-shadow); animation: git-fade var(--g-duration) var(--g-ease); }
+.git-commit-menu { position: absolute; top: calc(100% + var(--g-s1)); left: 0; z-index: 15; display: grid; gap: 2px; width: min(520px, calc(calc(100vw / var(--ny-zoom, 1)) - 32px)); max-height: min(380px, calc(60vh / var(--ny-zoom, 1))); overflow-y: auto; padding: var(--g-s2); border: 1px solid var(--g-border); border-radius: var(--g-r-xl); background: var(--g-raised); box-shadow: var(--g-shadow); animation: git-fade var(--g-duration) var(--g-ease); }
 .git-commit-option { display: grid; gap: 4px; padding: var(--g-s2) var(--g-s3); border: 0; border-radius: var(--g-r-md); background: none; color: var(--g-text); text-align: left; cursor: pointer; }
 .git-commit-option:hover { background: var(--g-hover); }
 .git-commit-option.selected { background: var(--g-accent-soft); }
@@ -101,7 +101,7 @@
 .git-turn-controls > .git-select { max-width: min(380px, 100%); }
 .git-turn-info-wrap { position: relative; display: inline-flex; }
 .git-turn-info-btn { width: 24px; height: 24px; border: 1px solid var(--g-border); border-radius: 50%; font-size: var(--g-xs); font-weight: var(--g-strong); font-family: serif; }
-.git-turn-popover { position: absolute; top: calc(100% + 6px); left: 0; z-index: 20; width: min(290px, calc(100vw - 32px)); padding: var(--g-s2) var(--g-s3); border: 1px solid var(--g-border); border-radius: var(--g-r-lg); background: var(--g-raised); color: var(--g-text); font-size: var(--g-xs); line-height: 1.45; box-shadow: var(--g-shadow); }
+.git-turn-popover { position: absolute; top: calc(100% + 6px); left: 0; z-index: 20; width: min(290px, calc(calc(100vw / var(--ny-zoom, 1)) - 32px)); padding: var(--g-s2) var(--g-s3); border: 1px solid var(--g-border); border-radius: var(--g-r-lg); background: var(--g-raised); color: var(--g-text); font-size: var(--g-xs); line-height: 1.45; box-shadow: var(--g-shadow); }
 .git-turn-commit { display: inline-flex; align-items: center; gap: var(--g-s1); max-width: 280px; padding: 2px var(--g-s2); border: 1px solid var(--g-border); border-radius: var(--g-r-md); background: var(--g-surface); color: var(--g-text); font-size: var(--g-xs); cursor: pointer; }
 .git-turn-commit:hover { background: var(--g-hover); }
 .git-turn-commit code { font-family: var(--g-mono); color: var(--g-accent); }
@@ -226,7 +226,7 @@ button.git-ln:not(:disabled):hover { color: var(--g-text); background: var(--g-a
 .git-viewer-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--g-s2); }
 .git-viewer-bar .git-button { max-width: 100%; }
 .git-viewer-bar .git-button span { overflow: hidden; text-overflow: ellipsis; }
-.git-picker { display: grid; gap: var(--g-s2); max-height: 44vh; padding: var(--g-s2); border: 1px solid var(--g-border); border-radius: var(--g-r-lg); background: var(--g-surface); }
+.git-picker { display: grid; gap: var(--g-s2); max-height: calc(44vh / var(--ny-zoom, 1)); padding: var(--g-s2); border: 1px solid var(--g-border); border-radius: var(--g-r-lg); background: var(--g-surface); }
 .git-picker input { width: 100%; height: 34px; padding: 0 var(--g-s3); border: 1px solid var(--ny-input-border, var(--g-border)); border-radius: var(--g-r-md); background: var(--g-canvas); color: var(--g-text); font: inherit; }
 .git-picker-list { overflow: auto; }
 .git-picker-list button { display: flex; align-items: baseline; gap: var(--g-s2); width: 100%; min-height: 30px; padding: 0 var(--g-s2); border: 0; border-radius: var(--g-r-md); background: none; text-align: left; cursor: pointer; }
@@ -237,7 +237,7 @@ button.git-ln:not(:disabled):hover { color: var(--g-text); background: var(--g-a
 .git-source { flex: 1; min-height: 0; overflow: auto; margin: 0 calc(var(--g-s4) * -1); padding-bottom: var(--g-s6); border-top: 1px solid var(--g-subtle); }
 .git-source .git-row { grid-template-columns: var(--git-ln-width) minmax(0, 1fr); }
 .git-source .git-ln { background: var(--g-canvas); }
-.git-editor { flex: 1; min-height: 50vh; margin: 0 calc(var(--g-s4) * -1); padding: var(--g-s3) var(--g-s4); border: 0; border-top: 1px solid var(--g-subtle); background: var(--g-surface); color: var(--g-text); font-family: var(--g-mono); font-size: var(--g-xs); line-height: 20px; resize: none; outline: none; tab-size: 4; }
+.git-editor { flex: 1; min-height: calc(50vh / var(--ny-zoom, 1)); margin: 0 calc(var(--g-s4) * -1); padding: var(--g-s3) var(--g-s4); border: 0; border-top: 1px solid var(--g-subtle); background: var(--g-surface); color: var(--g-text); font-family: var(--g-mono); font-size: var(--g-xs); line-height: 20px; resize: none; outline: none; tab-size: 4; }
 
 /* Pull requests */
 .git-pr-tab, .git-pr-detail { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: var(--g-s3); overflow: auto; padding: var(--g-s3) var(--g-s4) var(--g-s6); }
@@ -330,7 +330,7 @@ button.git-ln:not(:disabled):hover { color: var(--g-text); background: var(--g-a
   .git-source-bar .git-segmented { order: -2; width: 100%; overflow-x: auto; }
   .git-source-bar .git-segmented button { flex: 1; justify-content: center; }
   .git-source-bar > .git-select, .git-source-bar > .git-commit-picker { flex: 1 1 100%; max-width: none; }
-  .git-commit-menu { position: fixed; top: auto; bottom: 0; left: 0; right: 0; width: auto; max-height: 70vh; border-radius: var(--g-r-xl) var(--g-r-xl) 0 0; padding-bottom: calc(var(--g-s4) + var(--ny-safe-bottom, 0px)); }
+  .git-commit-menu { position: fixed; top: auto; bottom: 0; left: 0; right: 0; width: auto; max-height: calc(70vh / var(--ny-zoom, 1)); border-radius: var(--g-r-xl) var(--g-r-xl) 0 0; padding-bottom: calc(var(--g-s4) + var(--ny-safe-bottom, 0px)); }
   .git-files { padding: var(--g-s2) var(--g-s2) calc(var(--g-s6) * 3); }
   .git-file { border-radius: var(--g-r-md); }
   .git-file-meta .git-pill { display: none; }

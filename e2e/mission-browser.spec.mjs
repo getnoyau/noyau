@@ -8,6 +8,7 @@ test.use({ serviceWorkers: "block", locale: "fr-FR" });
 const VIEWPORTS = [
   { name: "desktop", width: 1280, height: 800 },
   { name: "phone", width: 390, height: 844 },
+  { name: "wide", width: 2560, height: 1440 },
 ];
 const BASE = "/api/sessions/atlas-agent/browser";
 const SHOP_HTML = `<body style="margin:0;font:16px system-ui;background:#fafafa"><header style="padding:24px 40px;background:#1d2a20;color:#fff;font-size:28px">Atlas shop</header>

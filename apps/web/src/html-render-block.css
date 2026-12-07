@@ -10,7 +10,7 @@
 .ny-html-render-frame.is-full { flex: 1; height: 100%; }
 .ny-html-render-code { margin: 0; padding: 12px 14px; overflow: auto; max-height: 420px; font-size: 12px; line-height: 1.5; }
 .ny-html-render-modal { position: fixed; inset: 0; z-index: 160; display: grid; place-items: center; padding: 20px; background: rgba(0, 0, 0, 0.72); backdrop-filter: blur(4px); }
-.ny-html-render-modal-inner { width: min(1200px, 100%); height: min(88dvh, 900px); display: flex; flex-direction: column; border: 1px solid var(--ny-border, var(--line)); border-radius: 14px; background: var(--ny-surface); overflow: hidden; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45); }
+.ny-html-render-modal-inner { width: min(1200px, 100%); height: min(calc(88dvh / var(--ny-zoom, 1)), 900px); display: flex; flex-direction: column; border: 1px solid var(--ny-border, var(--line)); border-radius: 14px; background: var(--ny-surface); overflow: hidden; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45); }
 .ny-html-render-picked { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-top: 1px solid var(--ny-border-subtle, var(--line)); background: var(--ny-surface-raised, rgba(255, 255, 255, 0.03)); font-size: 12px; }
 .ny-html-render-picked-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; flex: 1; }
 .ny-html-render-picked-meta code { font-family: var(--ny-font-mono, monospace); color: var(--ny-accent); }

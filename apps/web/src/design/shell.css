@@ -32,7 +32,7 @@
 .ny-sidebar .ny-search { width: 100%; min-width: 0; justify-content: space-between; padding: 0 var(--ny-space-2); border: 1px solid var(--ny-border-subtle); background: transparent; color: var(--ny-text-muted); }
 .ny-sidebar .ny-search:hover { color: var(--ny-text); border-color: var(--ny-border); background: var(--ny-surface-hover); }
 .ny-sidebar .ny-search kbd { font: 500 10px/1 var(--ny-font-mono); padding: 3px 4px; border: 1px solid var(--ny-border-subtle); border-radius: 4px; color: var(--ny-text-faint); }
-.ny-new-pop.sidebar-new-menu { position: fixed; z-index: 60; right: auto; width: 360px; max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 6px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface); box-shadow: var(--ny-shadow-pop); }
+.ny-new-pop.sidebar-new-menu { position: fixed; z-index: 60; right: auto; width: 360px; max-width: calc(calc(100vw / var(--ny-zoom, 1)) - 24px); max-height: calc(calc(100vh / var(--ny-zoom, 1)) - 24px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 6px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface); box-shadow: var(--ny-shadow-pop); }
 
 /* Views: compact list, one 32 px row */
 .ny-sidebar .main-nav.ny-nav { gap: 1px; padding-bottom: var(--ny-space-2); }
