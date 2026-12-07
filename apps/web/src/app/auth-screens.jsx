@@ -117,7 +117,7 @@ function AuthFooter() {
       {host && <span className="nyauth-host" title={tr("app.noyauServer")}><UiIcon name={location.protocol === "https:" || isNative ? "lock" : "globe"} size={13} /><span>{host}</span></span>}
       {isNative && <button type="button" className="nyauth-footer-button" onClick={() => window.dispatchEvent(new Event("noyau:configure-native"))}>{tr("app.changeServer")}</button>}
       <span className="nyauth-footer-tools">
-        <MenuSelect className="nyauth-lang" value={currentLanguage()} onChange={setLanguage} label={tr("common.language")} icon={<UiIcon name="globe" size={14} />} trigger={currentLanguage().toUpperCase()} options={LANGUAGE_OPTIONS} />
+        <MenuSelect className="nyauth-lang" listClassName="nyauth-lang-list" value={currentLanguage()} onChange={setLanguage} label={tr("common.language")} icon={<UiIcon name="globe" size={14} />} trigger={currentLanguage().toUpperCase()} options={LANGUAGE_OPTIONS} />
         <button type="button" className="nyauth-footer-button icon" onClick={toggleTheme} aria-label={dark ? tr("app.switchLightTheme") : tr("app.switchDarkTheme")} title={dark ? tr("app.switchLightTheme") : tr("app.switchDarkTheme")}><UiIcon name={dark ? "sun" : "moon"} size={15} /></button>
       </span>
       {/* Mention exigée par la licence (NOTICE, terme additionnel 1) : ne pas retirer. */}

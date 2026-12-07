@@ -75,7 +75,7 @@ export function ThreadList({ sessions = [], projects = [], activeId, onOpen, onN
   return <section className="ny-m-screen ny-m-threads" aria-label={tr("common.agents")}>
     <header className="ny-m-screen-head">
       <h1>{tr("common.agents")}</h1>
-      <MenuSelect className="ny-m-sort" label={tr("common.sortAgents")} value={sort} onChange={setSort} options={THREAD_SORTS.map((id) => ({ value: id, label: tr(SORT_LABELS[id]) }))} />
+      <MenuSelect className="ny-m-sort" listClassName="ny-m-sort-list" label={tr("common.sortAgents")} value={sort} onChange={setSort} options={THREAD_SORTS.map((id) => ({ value: id, label: tr(SORT_LABELS[id]) }))} />
       {onNew && <button type="button" className="ny-m-new" onClick={onNew} aria-label={tr("common.newAgent")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg><span>{tr("common.new")}</span></button>}
     </header>
     <div className="ny-m-toolbar">

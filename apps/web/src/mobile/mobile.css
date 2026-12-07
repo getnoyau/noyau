@@ -60,8 +60,7 @@
   .ny-m-sort { flex: none; margin-left: auto; }
   .ny-m-threads > .ny-m-screen-head { position: relative; z-index: 2; }
   .ny-m-sort .ny-menu-select-trigger { min-width: 0; min-height: 32px; padding: 0 10px 0 12px; border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-pill); background: transparent; color: var(--ny-text-muted); font: 500 var(--ny-text-sm)/1 var(--ny-font-sans); white-space: nowrap; }
-  .ny-m-sort .ny-menu-select-list { min-width: 180px; }
-  .ny-m-sort .ny-menu-select-list li { min-height: 40px; }
+  .ny-menu-select-list.ny-m-sort-list li { min-height: 40px; }
   .ny-m-segments button, .ny-m-filter-pill { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-pill); background: transparent; color: var(--ny-text-muted); font: 500 var(--ny-text-sm)/1 var(--ny-font-sans); }
   .ny-m-segments button[aria-pressed="true"] { background: var(--ny-text); border-color: var(--ny-text); color: var(--ny-canvas); }
   .ny-m-segments b { font-weight: 600; opacity: .7; font-variant-numeric: tabular-nums; }

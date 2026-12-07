@@ -4,7 +4,8 @@ import { createPortal } from "react-dom";
 
 // Liste de choix aux jetons, à la place du <select> natif : bouton + liste d'options (clavier : flèches, Entrée, Échap).
 // icon précède le libellé du bouton, trigger le remplace (ex. « FR ») ; option.lang marque une option dans une autre langue.
-export function MenuSelect({ value, options, onChange, label, className = "", disabled = false, icon = null, trigger = null }) {
+// listClassName styles the list, which is portaled to <body> and so escapes the root's className.
+export function MenuSelect({ value, options, onChange, label, className = "", listClassName = "", disabled = false, icon = null, trigger = null }) {
   const [open, setOpen] = useState(false);
   const [cursor, setCursor] = useState(0);
   const [pos, setPos] = useState(null);
@@ -86,7 +87,7 @@ export function MenuSelect({ value, options, onChange, label, className = "", di
   const visibleLabel = typeof trigger === "string" ? trigger : (typeof selected?.label === "string" ? selected.label : "");
   const accessibleLabel = label ? (visibleLabel ? `${visibleLabel} · ${label}` : label) : undefined;
   const menu = open ? (
-    <ul className="ny-menu-select-list" role="listbox" id={listId} aria-label={label} tabIndex={-1} ref={list} onKeyDown={onListKey}
+    <ul className={`ny-menu-select-list ${listClassName}`.trim()} role="listbox" id={listId} aria-label={label} tabIndex={-1} ref={list} onKeyDown={onListKey}
       style={pos || undefined}
       aria-activedescendant={`${listId}-${cursor}`}>
       {options.map((option, index) => (
