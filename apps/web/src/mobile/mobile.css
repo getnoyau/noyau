@@ -114,8 +114,7 @@
   /* Composer action row: a single row of touch targets, the Send button never wraps to the next line. */
   /* .agent-chat-compose raises specificity: agent-conversation.css loads on demand, after this file, and its 1px gap would win. */
   .terminal-page .agent-chat-compose .agent-chat-actions { flex-wrap: nowrap; align-items: center; gap: 2px; min-height: 44px; overflow: hidden; }
-  .terminal-page .agent-chat-actions :is(.agent-chat-tool, .agent-chat-attach, .permission-chip-wrap, .permission-chip, .agent-chat-send) { height: 40px; min-height: 40px; }
-  /* :not(.engine-chip) outranks agent-conversation.css's :has(.engine-chip) 40px rule, so the mic keeps 38px once that file loads. */
+  .terminal-page .agent-chat-actions :is(.agent-chat-tool, .agent-chat-attach, .agent-chat-send) { height: 40px; min-height: 40px; }
   /* Same places idle and focused: "…" on the left, mic next to Send, so nothing jumps when the field is tapped. */
   /* Touch background: iOS keeps :hover after a tap, hence the dark square under ⚠. */
 

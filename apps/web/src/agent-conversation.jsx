@@ -17,7 +17,7 @@ import { Modal } from "./ui/modal.jsx";
 import { SubagentPromote } from "./subagent-promote.jsx";
 import { NoyauLoading } from "./noyau-loader.jsx";
 import { noyauConfirm } from "./dialog-host.jsx";
-import { EnginePicker } from "./engine-controls.jsx";
+import { EnginePills } from "./conversation/engine-pills.jsx";
 import { PermissionChip } from "./permission-modes.jsx";
 import { COMPOSER_LIMIT, pasteDecision, pasteFileName, pasteSummary } from "../../../packages/shared/paste-attachment.js";
 import { attachFileDeliveries, mergeFiles } from "./project-file-utils.js";
@@ -98,6 +98,8 @@ function rememberDismissedSecret(id) {
   try { localStorage.setItem(DISMISSED_SECRETS_KEY, JSON.stringify(ids)); } catch { /* private mode: hidden for this view only */ }
   return ids;
 }
+const COMPOSER_PILLS = new Set(["engine", "permissions"]);
+
 export function AgentConversation({ session, connected, api, dictating = false, quotaAlternatives = [], onQuotaMigrate, engineCards = [], onSubmit, onForceSubmit, onAutoUnstick, onStop, onTerminal, onOpenChanges, agents = [], renderAgentIcon, onTagTodo, onCreateNote, onDictation, insertRequest, onInsertConsumed, draftStore, held = 0, queued = 0, onClear, gitRepo = false, onOpenTodoRef, workbenchSlots = EMPTY_ARRAY, branch = null, changeCount = 0, contextControl = null, variant = "page" }) {
   // "cell": one tile of the Multichat grid, without the side panel.
   const cell = variant === "cell";
@@ -1363,11 +1365,12 @@ export function AgentConversation({ session, connected, api, dictating = false, 
           />
           <div ref={actionsRow} className={`agent-chat-actions${toolsOpen ? " tools-open" : ""}${compactActions ? " compact" : ""}`}>
             {!visibleTools.stash && <PromptStash formRef={composeForm} draft={draft} attachments={attachments} uploading={uploading} origin={session.name} onRestore={restoreStashed} onStashed={() => { updateDraft(""); updateAttachments([]); }} button={false} />}
-            {toolOrder.map((key) => {
+            {/* Icon tools first, then the pills (model, reasoning, permissions) side by side. */}
+            {[...toolOrder.filter((key) => !COMPOSER_PILLS.has(key)), ...toolOrder.filter((key) => COMPOSER_PILLS.has(key))].map((key) => {
               if (!visibleTools[key]) return null;
               if (key === "dictate") return onDictation ? <button key={key} type="button" className={`agent-chat-tool agent-chat-dictate${dictating ? " on" : ""}`} aria-pressed={Boolean(dictating)} aria-label={dictating ? tr("common.stopDictation") : tr("agent.dictateMessage")} title={dictating ? tr("common.stopDictation") : tr("agent.dictateMessage")} onPointerDown={(event) => { if (event.pointerType === "touch") event.preventDefault(); }} onClick={() => { if (window.matchMedia?.("(pointer: coarse)").matches) input.current?.blur(); onDictation(); }}><AppIcon name={dictating ? "stop" : "microphone"} size={18} /></button> : null;
               if (key === "attach") return <label key={key} className="agent-chat-attach" title={tr("common.attachFileImageMessage")} aria-label={tr("agent.attachFiles")}><input type="file" multiple disabled={uploading} onChange={(event) => { addFiles([...event.target.files]); event.target.value = ""; }} /><span>{uploading ? "…" : <AppIcon name="paperclip" size={18} />}</span></label>;
-              if (key === "engine") return <EnginePicker key={key} session={session} api={api} engines={engineCards} onEngineSwitch={onQuotaMigrate} />;
+              if (key === "engine") return <EnginePills key={key} session={session} api={api} engines={engineCards} onEngineSwitch={onQuotaMigrate} />;
               if (key === "permissions") return <PermissionChip key={key} session={session} api={api} />;
               if (key === "task") return onTagTodo ? <button key={key} type="button" className="agent-chat-tool" aria-label={tr("common.tagTask")} title={tr("common.tagTask")} onClick={onTagTodo}><AppIcon name="task" size={18} /></button> : null;
               if (key === "note") return onCreateNote ? <button key={key} type="button" className="agent-chat-tool" aria-label={tr("common.attachText")} title={tr("common.writePasteTextTokenConfig")} onClick={onCreateNote}><AppIcon name="edit" size={18} /></button> : null;

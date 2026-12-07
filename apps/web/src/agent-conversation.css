@@ -1198,8 +1198,6 @@
 .agent-chat-older { align-self: center; min-height: 36px; padding: 0 14px; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; border: 1px solid rgb(255 255 255 / .14); border-radius: 999px; background: transparent; }
 
 
-.agent-chat-actions .engine-chip { width: auto; min-width: 0; max-width: 170px; padding: 0 9px; gap: 4px; display: inline-flex; flex-direction: row; align-items: center; flex: none; font-size: 12px; white-space: nowrap; }
-.engine-chip span { overflow: hidden; text-overflow: ellipsis; }
 .engine-sheet .ny-modal-body { display: flex; flex-direction: column; gap: 16px; }
 .engine-sheet .ny-modal-body > * { flex-shrink: 0; }
 .engine-model-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -1218,9 +1216,8 @@
 .engine-row small { display: block; color: var(--muted); }
 .engine-row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 @media (max-width: 720px) {
-  .agent-chat-actions:has(.engine-chip) { gap: 1px; }
-  .agent-chat-actions:has(.engine-chip) .agent-chat-tool:not(.engine-chip), .agent-chat-actions:has(.engine-chip) .agent-chat-attach { width: 32px; min-width: 32px; }
-  .agent-chat-actions .engine-chip { max-width: 100px; padding: 0 3px; font-size: 11px; }
+  .agent-chat-actions:has(.composer-pill) { gap: 1px; }
+  .agent-chat-actions:has(.composer-pill) .agent-chat-tool:not(.composer-pill), .agent-chat-actions:has(.composer-pill) .agent-chat-attach { width: 32px; min-width: 32px; }
   .engine-update-bar { font-size: 12px; left: 8px; right: 8px; width: auto; transform: none; }
   .engine-update-bar span { flex: 1; }
 }
@@ -1357,8 +1354,7 @@
 .agent-chat-actions .agent-chat-more-tools.active { background: var(--ny-accent-soft, rgba(190,242,100,.16)); color: var(--ny-accent); }
 .agent-chat-actions { flex-wrap: wrap; }
 /* In compact mode the engine, permission and suggestion give up room (truncated text); Send and the icons never do. */
-.agent-chat-actions.compact .engine-chip, .agent-chat-actions.compact .permission-chip-wrap, .agent-chat-actions.compact .permission-chip { flex: 0 1 auto; min-width: 34px; overflow: hidden; }
-.agent-chat-actions.compact .engine-chip > span, .agent-chat-actions.compact .permission-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-chat-actions.compact .composer-pill-wrap, .agent-chat-actions.compact .composer-pill { flex: 0 1 auto; min-width: 34px; overflow: hidden; }
 .agent-chat-actions.compact .agent-chat-next-prompt { flex: 0 1 auto; min-width: 0; overflow: hidden; }
 .agent-chat-next-prompt > kbd, .agent-chat-next-prompt > button { flex: none; }
 .agent-chat-next-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -1385,13 +1381,11 @@
 @media (max-width: 759px) {
   .agent-chat-actions { gap: 6px; }
   .agent-chat-actions .agent-chat-more-tools { display: inline-grid !important; }
-  .agent-chat-actions .engine-chip { max-width: 112px; }
   .agent-chat-actions .agent-chat-next-prompt { display: none; }
   /* Suggestion hidden: Send takes over the push to the right (empty field, otherwise it fell back to the left). */
   .agent-chat-actions .agent-chat-next-prompt ~ .agent-chat-send { margin-left: auto; }
   .agent-chat-tools-panel:not(.open) { display: none; }
-  .agent-chat-actions .engine-chip, .agent-chat-actions .permission-chip-wrap, .agent-chat-actions .permission-chip { flex: 0 1 auto; min-width: 34px; overflow: hidden; }
-  .agent-chat-actions .engine-chip > span, .agent-chat-actions .permission-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .agent-chat-actions .composer-pill-wrap, .agent-chat-actions .composer-pill { flex: 0 1 auto; min-width: 34px; overflow: hidden; }
 }
 @media (min-width: 760px) {
   .agent-chat-tools-layer .agent-chat-tools-panel.open { left: var(--tools-left, max(12px, calc(50% - 280px))); right: auto; width: var(--tools-width, min(560px, calc(100% - 24px))); bottom: var(--tools-bottom, 96px); max-height: calc(100dvh - var(--tools-bottom, 96px) - 12px); border-radius: var(--ny-radius-xl, 20px); border: 1px solid var(--ny-border); animation: ny-fade-in var(--ny-duration, 140ms) var(--ny-ease, ease); }
@@ -1399,9 +1393,8 @@
   .agent-chat-tools-layer .agent-chat-tools-panel.open::before { display: none; }
 }
 @media (max-width: 768px) {
-  .agent-chat-actions .agent-chat-tool, .agent-chat-actions .agent-chat-attach,
-  .agent-chat-actions:has(.engine-chip) .agent-chat-tool:not(.engine-chip), .agent-chat-actions:has(.engine-chip) .agent-chat-attach { width: 40px; min-width: 40px; height: 40px; }
-  .agent-chat-actions .permission-chip, .agent-chat-actions.compact .permission-chip { min-width: 40px; min-height: 40px; }
+  .agent-chat-actions .agent-chat-tool:not(.composer-pill), .agent-chat-actions .agent-chat-attach,
+  .agent-chat-actions:has(.composer-pill) .agent-chat-tool:not(.composer-pill), .agent-chat-actions:has(.composer-pill) .agent-chat-attach { width: 40px; min-width: 40px; height: 40px; }
   .agent-chat-actions .agent-chat-send { flex-basis: 40px; width: 40px; height: 40px; }
 }
 /* Terminal key bar: tools, screen actions then keys, separated. */

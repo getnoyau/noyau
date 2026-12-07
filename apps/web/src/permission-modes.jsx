@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import React, { useEffect, useRef, useState } from "react";
+import { DropUp } from "./conversation/composer-dropup.jsx";
 import { AppIcon } from "./app-icon.jsx";
 import { tr } from "./i18n.js";
 import { PERMISSION_MODES, permissionModeOf, supportedPermissionModes } from "../../../packages/shared/permission-modes.js";
@@ -31,15 +31,13 @@ export function PermissionModeField({ value, onChange, assistant = null, yoloAva
   </fieldset>;
 }
 
-// Composer chip: current mode, toggle menu (Ctrl+Shift+A), restarts the agent on its conversation.
+// Composer pill: current mode, drop-up menu (Ctrl+Shift+A), restarts the agent on its conversation.
 export function PermissionChip({ session, api, onChanged }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [local, setLocal] = useState(null);
   const root = useRef(null);
-  const menuRef = useRef(null);
-  const [place, setPlace] = useState(null);
   const available = Boolean(session?.assistant) && session.assistant !== "shell" && session.managed !== false && session.canEdit !== false;
   const mode = local || permissionModeOf(session || {});
   const supported = available ? supportedPermissionModes(session.assistant, { yolo: session.yoloCapable !== false }) : [];
@@ -55,23 +53,6 @@ export function PermissionChip({ session, api, onChanged }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [available]);
-  useEffect(() => {
-    if (!open) return undefined;
-    const close = (event) => { if (!root.current?.contains(event.target) && !menuRef.current?.contains(event.target)) setOpen(false); };
-    const escape = (event) => { if (event.key === "Escape") { event.stopPropagation(); setOpen(false); } };
-    document.addEventListener("pointerdown", close);
-    document.addEventListener("keydown", escape, true);
-    return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", escape, true); };
-  }, [open]);
-  // Outside the composer (which clips its overflow): anchored above the chip, without leaving the screen.
-  useLayoutEffect(() => {
-    if (!open) { setPlace(null); return; }
-    const box = root.current?.getBoundingClientRect();
-    if (box) setPlace({ left: Math.max(8, Math.min(box.left, window.innerWidth - 308)), bottom: window.innerHeight - box.top + 8 });
-  }, [open]);
-  useEffect(() => {
-    if (place) menuRef.current?.querySelector("[role=menuitemradio][aria-checked=true], [role=menuitemradio]:not([disabled])")?.focus();
-  }, [place]);
   if (!available) return null;
   async function pick(next) {
     if (next === mode) { setOpen(false); return; }
@@ -84,18 +65,11 @@ export function PermissionChip({ session, api, onChanged }) {
     } catch (reason) { setError(reason.message); }
     finally { setBusy(false); }
   }
-  const moveFocus = (event) => {
-    if (!["ArrowDown", "ArrowUp"].includes(event.key)) return;
-    event.preventDefault();
-    const items = [...menuRef.current.querySelectorAll("[role=menuitemradio]:not([disabled])")];
-    const index = items.indexOf(document.activeElement);
-    items[(index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
-  };
-  return <span className="permission-chip-wrap" ref={root}>
-    <button type="button" className={`agent-chat-tool permission-chip mode-${mode}`} aria-haspopup="menu" aria-expanded={open} aria-label={tr("permission.permissions2", label(mode))} title={`${tr("permission.permissions2", label(mode))} (Ctrl+Maj+A)`} onClick={() => setOpen((value) => !value)}>
+  return <span className="permission-chip-wrap composer-pill-wrap" ref={root}>
+    <button type="button" className={`agent-chat-tool composer-pill permission-chip mode-${mode}`} aria-haspopup="menu" aria-expanded={open} aria-label={tr("permission.permissions2", label(mode))} title={`${tr("permission.permissions2", label(mode))} (Ctrl+Maj+A)`} onClick={() => setOpen((value) => !value)}>
       <AppIcon name={PERMISSION_META[mode].icon} size={13}/><span>{label(mode)}</span>
     </button>
-    {open && createPortal(<div ref={menuRef} className="permission-menu" role="menu" aria-label={tr("permission.permissions")} onKeyDown={moveFocus} style={place ? { left: place.left, bottom: place.bottom } : { visibility: "hidden" }}>
+    <DropUp anchor={root} open={open} onClose={() => setOpen(false)} label={tr("permission.permissions")} className="permission-menu">
       {PERMISSION_MODES.map((item) => {
         const disabled = busy || !supported.includes(item);
         return <button type="button" role="menuitemradio" key={item} aria-checked={item === mode} disabled={disabled} className={`mode-${item}`} onClick={() => pick(item)}>
@@ -106,6 +80,6 @@ export function PermissionChip({ session, api, onChanged }) {
       })}
       <small className="permission-menu-note">{working ? tr("permission.agentWorkingWillRestartMode") : tr("permission.agentRestartsModeResumesConversation")}</small>
       {error && <small className="permission-menu-error" role="alert">{error}</small>}
-    </div>, document.body)}
+    </DropUp>
   </span>;
 }

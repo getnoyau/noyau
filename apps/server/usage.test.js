@@ -15,6 +15,7 @@ test("an already loaded transcript does not pass for new", () => {
   const text = line({ input_tokens: 120_000, output_tokens: 400 });
   assert.equal(parseFreshClaudeUsage(text), null);
   assert.equal(parseClaudeUsage(text).contextPercent, 40);
+  assert.ok(parseClaudeUsage(text).model, "the running model is reported");
 });
 
 test("Antigravity DB parsing extracts tokens and computes the context", () => {

@@ -18,64 +18,80 @@ import { usePhone } from "./use-phone.js";
 import "./engine-sheet.css";
 
 const EFFORT_LABELS = { low: "api.lowLevel", medium: "Medium", high: "api.highLevel", xhigh: "Very high", max: "Maximum", ultra: "Ultra" };
-const effortLabel = (effort) => (EFFORT_LABELS[effort] ? tr(EFFORT_LABELS[effort]) : effort);
+export const effortLabel = (effort) => (EFFORT_LABELS[effort] ? tr(EFFORT_LABELS[effort]) : effort);
 const PICKER_ENGINES = ["claude", "codex", "antigravity"];
 const FAVORITE_MODELS_KEY = "noyau:favorite-models";
 
-function readFavoriteModels() {
+export function readFavoriteModels() {
   try {
     const parsed = JSON.parse(localStorage.getItem(FAVORITE_MODELS_KEY) || "[]");
     return Array.isArray(parsed) ? parsed.filter((item) => typeof item === "string") : [];
   } catch { return []; }
 }
 
-function toggleFavoriteModel(list, key) {
+export function toggleFavoriteModel(list, key) {
   const next = list.includes(key) ? list.filter((item) => item !== key) : [key, ...list].slice(0, 24);
   try { localStorage.setItem(FAVORITE_MODELS_KEY, JSON.stringify(next)); } catch {}
   return next;
 }
 
-export function EnginePicker({ session, api, engines = [], onEngineSwitch }) {
-  const phone = usePhone();
-  const [target, setTarget] = useState(null);
-  const [options, setOptions] = useState(null);
-  const [open, setOpen] = useState(false);
-  const [model, setModel] = useState(null);
-  const [effort, setEffort] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [accounts, setAccounts] = useState([]);
-  const [account, setAccount] = useState("");
-  const [autoAccount, setAutoAccount] = useState(true);
-  const [favorites, setFavorites] = useState(() => readFavoriteModels());
+export function engineAvailable(session) {
   const owner = session.canEdit !== false;
   // Anyone who can drive a shared agent switches its model and engine; Claude accounts stay the owner's.
-  const available = PICKER_ENGINES.includes(session.assistant) && session.managed !== false && !session.autonomous && (owner || Boolean(session.canDrive));
+  return PICKER_ENGINES.includes(session.assistant) && session.managed !== false && !session.autonomous && (owner || Boolean(session.canDrive));
+}
+
+// Models, efforts and the current choice of a session, shared by the composer pills and the full dialog.
+export function useEngineOptions(session, api) {
+  const available = engineAvailable(session);
+  const [options, setOptions] = useState(null);
   const load = () => api(`/api/sessions/${encodeURIComponent(session.id)}/engine-options`).then((result) => { setOptions(result); return result; });
   useEffect(() => {
     setOptions(null);
-    setTarget(null);
-    setOpen(false);
     if (available) load().catch(() => {});
   }, [session.id, session.assistant, available]);
-  if (!available || !options?.models?.length) return null;
+  return { available, options, load, setOptions };
+}
+
+export function modelEfforts(options, modelId) {
+  const models = options?.models || [];
+  const entry = models.find((item) => item.id === modelId) || models.find((item) => item.id === options?.defaults?.modelId);
+  return { entry, efforts: entry?.efforts || [], defaultEffort: entry?.defaultEffort || options?.defaults?.effort || null };
+}
+
+// Whether a model change applies to the running session without a restart.
+export function liveModelSwitch(session, { model = null, composedDefault = false } = {}) {
+  return ["claude", "codex"].includes(session.assistant) || (session.assistant === "antigravity" && Boolean(model || composedDefault));
+}
+
+// Full model dialog: engines, every model with its details, reasoning effort and the account.
+export function EngineDialog({ session, api, options, load, setOptions, engines = [], onEngineSwitch, onClose }) {
+  const phone = usePhone();
+  const current = options.current || {};
+  const owner = session.canEdit !== false;
+  const [target, setTarget] = useState(null);
+  const [model, setModel] = useState(current.model || null);
+  const [effort, setEffort] = useState(current.effort || null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [accounts, setAccounts] = useState([]);
+  const [account, setAccount] = useState(() => currentClaudeAccountOption([{ id: "primary", connected: true }], current.accountId));
+  const [autoAccount, setAutoAccount] = useState(current.autoClaudeSwitch !== false);
+  const [favorites, setFavorites] = useState(() => readFavoriteModels());
+  useEffect(() => {
+    if (owner && session.assistant === "claude") api("/api/claude-accounts").then((result) => { const items = result.accounts || []; setAccounts(items); setAccount(currentClaudeAccountOption([{ id: "primary", connected: true }, ...items], current.accountId)); }).catch(() => setAccounts([]));
+  }, []);
   const switching = Boolean(target && target !== session.assistant);
   const activeEngine = switching ? target : session.assistant;
   const activeOptions = switching ? (options.catalogs?.[target] || { models: [], defaults: {} }) : options;
   const activeModels = activeOptions.models || [];
-  const current = options.current || {};
   const fullAccounts = [{ id: "primary", connected: true }, ...accounts];
   const displayedAccounts = visibleClaudeAccounts(fullAccounts);
   const currentAccountOption = currentClaudeAccountOption(fullAccounts, current.accountId);
   const chosen = activeModels.find((item) => item.id === model);
   const working = session.agentStatus?.state === "working";
   const changed = model !== (current.model || null) || effort !== (current.effort || null);
-  const chipLabel = current.label || tr("common.default");
   const defaultEntry = activeModels.find((item) => item.id === activeOptions.defaults?.modelId);
-  const show = () => {
-    setModel(current.model || null); setEffort(current.effort || null); setAccount(currentClaudeAccountOption(fullAccounts, current.accountId)); setAutoAccount(current.autoClaudeSwitch !== false); setError(""); setTarget(null); setFavorites(readFavoriteModels()); setOpen(true);
-    if (owner && session.assistant === "claude") api("/api/claude-accounts").then((result) => { const items = result.accounts || []; setAccounts(items); setAccount(currentClaudeAccountOption([{ id: "primary", connected: true }, ...items], current.accountId)); }).catch(() => setAccounts([]));
-  };
   const selectEngineCard = (id) => {
     if (id === session.assistant) {
       setTarget(null);
@@ -98,7 +114,7 @@ export function EnginePicker({ session, api, engines = [], onEngineSwitch }) {
     try {
       await api(`/api/sessions/${encodeURIComponent(session.id)}/engine-options`, { method: "POST", body: JSON.stringify({ model, effort }) });
       await load();
-      setOpen(false);
+      onClose();
     } catch (reason) { setError(reason.message); }
     finally { setBusy(false); }
   }
@@ -107,7 +123,7 @@ export function EnginePicker({ session, api, engines = [], onEngineSwitch }) {
     setBusy(true); setError("");
     try {
       await api(`/api/sessions/${encodeURIComponent(session.id)}/claude-account`, { method: "POST", body: JSON.stringify({ accountId: account === "primary" ? null : account || null }) });
-      await load(); setOpen(false);
+      await load(); onClose();
     } catch (reason) { setError(reason.message); } finally { setBusy(false); }
   }
   async function changeAutoAccount(enabled) {
@@ -159,59 +175,56 @@ export function EnginePicker({ session, api, engines = [], onEngineSwitch }) {
   const chosenLabel = chosen?.label || defaultEntry?.label || tr("common.default");
   const switchEngine = () => {
     const composedModel = chosen ? (chosen.composed && shownEffort ? `${chosen.id}-${shownEffort}` : chosen.id) : (defaultEntry?.composed && effort ? `${defaultEntry.id}-${effort}` : null);
-    setOpen(false);
+    onClose();
     onEngineSwitch?.(target, { model: composedModel, effort: effort || null });
   };
-  const liveModelSwitch = ["claude", "codex"].includes(session.assistant) || (session.assistant === "antigravity" && Boolean(model || (defaultEntry?.composed && effort)));
-  const applyLabel = busy ? tr("common.applying") : phone ? tr("common.use", chosenLabel) : liveModelSwitch ? tr("common.apply") : tr("engine.applyRestart");
+  const live = liveModelSwitch(session, { model, composedDefault: Boolean(defaultEntry?.composed && effort) });
+  const applyLabel = busy ? tr("common.applying") : phone ? tr("common.use", chosenLabel) : live ? tr("common.apply") : tr("engine.applyRestart");
   const switchLabel = chosen ? `${tr("common.switch2", targetLabel)} · ${chosen.label}` : tr("common.switch2", targetLabel);
   const action = switching
     ? { key: "switch", variant: "primary", className: "engine-apply", disabled: busy, onClick: switchEngine, label: switchLabel }
-    : { key: "apply", variant: "primary", className: "engine-apply", disabled: busy || (working && !liveModelSwitch) || !changed, busy, onClick: apply, label: applyLabel };
-  return <>
-    <button type="button" className="agent-chat-tool engine-chip" title={tr("engine.modelEffort")} aria-label={tr("engine.modelEffort2", chipLabel)} onClick={show}><span>{chipLabel}</span><AppIcon name="arrowUp" size={12}/></button>
-    {open && <Modal onClose={() => setOpen(false)} size="md" className={`engine-sheet${cards.length ? " has-engine-cards" : ""}`} title={cards.length ? tr("engine.engineModel") : tr("engine.modelEffort")} dismissible={!busy}
-      footStart={error ? <small className="engine-error" role="alert">{error}</small> : null}
-      actions={[action]}>
-        {cards.length > 0 && <div className="engine-cards" role="radiogroup" aria-label={tr("common.engine")}>
-          {cards.map((item) => { const selected = activeEngine === item.id; const level = item.used >= 85 ? "high" : item.used >= 60 ? "mid" : "low"; return <button key={item.id} type="button" role="radio" aria-checked={selected} className={`engine-card${selected ? " active" : ""}`} onClick={() => selectEngineCard(item.id)}>
-            <EngineMark id={item.id} label={item.label}/>
-            <b>{item.label}</b>
-            {item.used == null ? <small>{tr("engine.quotaUnknown")}</small> : <><span className={`engine-card-meter ${level}`} aria-hidden="true"><i style={{ width: `${item.used}%` }}/></span><small>{tr("engine.used", item.used)}</small></>}
-          </button>; })}
-        </div>}
-        {activeModels.length > 0 && <>
-          {cards.length > 0 && <h3 className="engine-sec-title">{tr("common.model")}</h3>}
-          <div className="engine-models" role="group" aria-label={tr("common.model")}>
-            {modelRow(defaultEntry, model === null, () => pickModel(null), `${tr("common.default")}${activeOptions.defaults?.label ? ` · ${defaultEntry?.label || activeOptions.defaults.label}` : ""}`)}
-            {orderedModels.map((item) => modelRow(item, model === item.id, () => pickModel(item), item.label, true))}
+    : { key: "apply", variant: "primary", className: "engine-apply", disabled: busy || (working && !live) || !changed, busy, onClick: apply, label: applyLabel };
+  return <Modal onClose={onClose} size="md" className={`engine-sheet${cards.length ? " has-engine-cards" : ""}`} title={cards.length ? tr("engine.engineModel") : tr("engine.modelEffort")} dismissible={!busy}
+    footStart={error ? <small className="engine-error" role="alert">{error}</small> : null}
+    actions={[action]}>
+      {cards.length > 0 && <div className="engine-cards" role="radiogroup" aria-label={tr("common.engine")}>
+        {cards.map((item) => { const selected = activeEngine === item.id; const level = item.used >= 85 ? "high" : item.used >= 60 ? "mid" : "low"; return <button key={item.id} type="button" role="radio" aria-checked={selected} className={`engine-card${selected ? " active" : ""}`} onClick={() => selectEngineCard(item.id)}>
+          <EngineMark id={item.id} label={item.label}/>
+          <b>{item.label}</b>
+          {item.used == null ? <small>{tr("engine.quotaUnknown")}</small> : <><span className={`engine-card-meter ${level}`} aria-hidden="true"><i style={{ width: `${item.used}%` }}/></span><small>{tr("engine.used", item.used)}</small></>}
+        </button>; })}
+      </div>}
+      {activeModels.length > 0 && <>
+        {cards.length > 0 && <h3 className="engine-sec-title">{tr("common.model")}</h3>}
+        <div className="engine-models" role="group" aria-label={tr("common.model")}>
+          {modelRow(defaultEntry, model === null, () => pickModel(null), `${tr("common.default")}${activeOptions.defaults?.label ? ` · ${defaultEntry?.label || activeOptions.defaults.label}` : ""}`)}
+          {orderedModels.map((item) => modelRow(item, model === item.id, () => pickModel(item), item.label, true))}
+        </div>
+        {efforts.length > 1 && <div className="engine-effort-options">
+          <h3 className="engine-sec-title">{tr("engine.reasoningEffort")}</h3>
+          <div className={`engine-effort-seg${efforts.length > 4 ? " scroll" : ""}`} role="radiogroup" aria-label={tr("engine.reasoningEffort")}>
+            {efforts.map((item) => <button key={item} type="button" role="radio" aria-checked={item === efforts[effortIndex]} className={item === efforts[effortIndex] ? "active" : ""} onClick={() => setEffort(item)}>{effortLabel(item)}</button>)}
           </div>
-          {efforts.length > 1 && <div className="engine-effort-options">
-            <h3 className="engine-sec-title">{tr("engine.reasoningEffort")}</h3>
-            <div className={`engine-effort-seg${efforts.length > 4 ? " scroll" : ""}`} role="radiogroup" aria-label={tr("engine.reasoningEffort")}>
-              {efforts.map((item) => <button key={item} type="button" role="radio" aria-checked={item === efforts[effortIndex]} className={item === efforts[effortIndex] ? "active" : ""} onClick={() => setEffort(item)}>{effortLabel(item)}</button>)}
-            </div>
-          </div>}
-        </>}
-        {switching ? (
-          <small className="engine-note">{tr("engine.conversationContextHandedOverNew")}</small>
-        ) : <>
-          {session.assistant === "claude" && accounts.length > 0 && <div className="engine-effort">
-            <label htmlFor="claude-account-select"><strong>{tr("engine.claudeAccount")}</strong></label>
-            <select id="claude-account-select" value={account} onChange={(event) => setAccount(event.target.value)} disabled={busy || working}>
-              {displayedAccounts.map((item, index) => <option key={item.id} value={item.id} disabled={(!item.connected || item.enabled === false) && item.id !== currentAccountOption}>{`Claude ${index + 1} · ${item.id === "primary" ? tr("common.primaryAccount") : item.name}${planLabel(item.plan) ? ` · ${planLabel(item.plan)}` : ""}${sameClaudeAccountAs(displayedAccounts, item) ? ` · ${tr("common.text", sameClaudeAccountAs(displayedAccounts, item))}` : ""}`}{item.enabled === false ? ` · ${tr("common.disabled")}` : item.connected ? "" : ` · ${tr(item.tokenExpired ? "common.tokenExpired" : "common.signPending")}`}</option>)}
-            </select>
-            <small>{tr("common.sameConversationResumedOtherAccount")}</small>
-            <label className="claude-auto-account"><input type="checkbox" checked={autoAccount} disabled={busy} onChange={(event) => changeAutoAccount(event.target.checked)}/><span>{tr("engine.automaticallySwitchWhenQuotaRuns")}</span></label>
-            <small>{tr("engine.movesOtherAccountSoonLimit")}</small>
-            <button type="button" className="ghost" disabled={busy || working || account === currentAccountOption} onClick={switchAccount}>{tr("common.switchAccount")}</button>
-          </div>}
-          {session.assistant === "codex" && <CodexAccountPicker api={api} session={session} working={working}/>}
-          {!["claude", "codex"].includes(session.assistant) && <EngineAccountPicker api={api} session={session} working={working}/>}
-          <small className="engine-note">{working && !liveModelSwitch ? tr("engine.agentWorkingCanChangeOnce") : liveModelSwitch ? tr("engine.changesApplySessionWithoutRestarting") : tr("engine.agentRestartsResumesConversation")}</small>
-        </>}
-    </Modal>}
-  </>;
+        </div>}
+      </>}
+      {switching ? (
+        <small className="engine-note">{tr("engine.conversationContextHandedOverNew")}</small>
+      ) : <>
+        {session.assistant === "claude" && accounts.length > 0 && <div className="engine-effort">
+          <label htmlFor="claude-account-select"><strong>{tr("engine.claudeAccount")}</strong></label>
+          <select id="claude-account-select" value={account} onChange={(event) => setAccount(event.target.value)} disabled={busy || working}>
+            {displayedAccounts.map((item, index) => <option key={item.id} value={item.id} disabled={(!item.connected || item.enabled === false) && item.id !== currentAccountOption}>{`Claude ${index + 1} · ${item.id === "primary" ? tr("common.primaryAccount") : item.name}${planLabel(item.plan) ? ` · ${planLabel(item.plan)}` : ""}${sameClaudeAccountAs(displayedAccounts, item) ? ` · ${tr("common.text", sameClaudeAccountAs(displayedAccounts, item))}` : ""}`}{item.enabled === false ? ` · ${tr("common.disabled")}` : item.connected ? "" : ` · ${tr(item.tokenExpired ? "common.tokenExpired" : "common.signPending")}`}</option>)}
+          </select>
+          <small>{tr("common.sameConversationResumedOtherAccount")}</small>
+          <label className="claude-auto-account"><input type="checkbox" checked={autoAccount} disabled={busy} onChange={(event) => changeAutoAccount(event.target.checked)}/><span>{tr("engine.automaticallySwitchWhenQuotaRuns")}</span></label>
+          <small>{tr("engine.movesOtherAccountSoonLimit")}</small>
+          <button type="button" className="ghost" disabled={busy || working || account === currentAccountOption} onClick={switchAccount}>{tr("common.switchAccount")}</button>
+        </div>}
+        {session.assistant === "codex" && <CodexAccountPicker api={api} session={session} working={working}/>}
+        {!["claude", "codex"].includes(session.assistant) && <EngineAccountPicker api={api} session={session} working={working}/>}
+        <small className="engine-note">{working && !live ? tr("engine.agentWorkingCanChangeOnce") : live ? tr("engine.changesApplySessionWithoutRestarting") : tr("engine.agentRestartsResumesConversation")}</small>
+      </>}
+  </Modal>;
 }
 
 const dismissKey = (session) => `noyau:engine-bar:${session.id}:${session.engineUpdate?.latest || ""}:${session.engineUpdate?.outdated ? "outdated" : ""}`;

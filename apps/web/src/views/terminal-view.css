@@ -332,12 +332,9 @@ html.terminal-open, body.terminal-open { position: fixed; inset: 0; width: 100%;
   .terminal-page .agent-chat-compose.idle .agent-chat-send { order: 3; margin-left: 0; opacity: .55; }
 }
 @media (max-width: 759px) {
-  .terminal-page .agent-chat-compose .agent-chat-actions :is(.agent-chat-dictate, .agent-chat-attach, .agent-chat-more-tools, .agent-chat-send, .permission-chip-wrap, .permission-chip):not(.engine-chip) { flex: none; width: 38px; min-width: 38px; padding: 0; justify-content: center; }
-  .terminal-page .agent-chat-actions :is(.agent-chat-tool, .agent-chat-attach, .permission-chip):not(.active) { border: 0; border-radius: var(--ny-radius-pill); background: transparent; box-shadow: none; }
+  .terminal-page .agent-chat-compose .agent-chat-actions :is(.agent-chat-dictate, .agent-chat-attach, .agent-chat-more-tools, .agent-chat-send) { flex: none; width: 38px; min-width: 38px; padding: 0; justify-content: center; }
+  .terminal-page .agent-chat-actions :is(.agent-chat-tool, .agent-chat-attach):not(.active, .composer-pill) { border: 0; border-radius: var(--ny-radius-pill); background: transparent; box-shadow: none; }
   .terminal-page .agent-chat-actions :is(.agent-chat-tool, .agent-chat-attach, .permission-chip):active { background: var(--ny-surface-hover); }
-  .terminal-page .agent-chat-actions .agent-chat-tool.engine-chip { flex: 0 1 auto; width: auto; min-width: 0; max-width: 132px; padding: 0 6px 0 8px; gap: 4px; color: var(--ny-text-muted); font: 500 var(--ny-text-sm, 13px)/1 var(--ny-font-sans); }
-  .terminal-page .agent-chat-actions .engine-chip > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .terminal-page .agent-chat-actions .engine-chip > svg { flex: none; }
   .terminal-page .agent-chat-actions .agent-chat-send { margin-left: auto; border-radius: var(--ny-radius-pill); }
   .terminal-page .agent-chat-actions > .agent-chat-more-tools { order: -1; }
   .terminal-page .agent-chat-actions > .agent-chat-dictate { order: 8; margin-left: auto; }

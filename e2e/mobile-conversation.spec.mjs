@@ -63,7 +63,7 @@ test.describe("phone", () => {
     test(`engine and model sheet (${theme})`, async ({ page }) => {
       await openDemo(page, theme);
       await page.getByLabel("Message à l’agent").click();
-      await page.locator(".agent-chat-actions .engine-chip").click();
+      await page.locator(".agent-chat-actions .engine-chip").click(); await page.locator(".ny-dropup-more").click();
       const sheet = page.getByRole("dialog", { name: "Moteur et modèle" });
       await expect(sheet).toBeVisible();
       const cards = sheet.getByRole("radiogroup", { name: "Moteur" }).getByRole("radio");
@@ -197,7 +197,7 @@ for (const width of [390, 1280]) {
       };
     });
     await page.goto("/e2e/agent-conversation.html");
-    await page.locator(".agent-chat-actions .engine-chip").click();
+    await page.locator(".agent-chat-actions .engine-chip").click(); await page.locator(".ny-dropup-more").click();
     const sheet = page.getByRole("dialog", { name: "Modèle et effort" });
     await sheet.getByRole("radiogroup", { name: "Effort de réflexion" }).getByRole("radio").last().click();
     const apply = sheet.getByRole("button", { name: /^(Utiliser|Appliquer)/ });
@@ -209,7 +209,7 @@ for (const width of [390, 1280]) {
     await seedDemo(page, { theme: "noyau" });
     await page.goto("/?demo=1&session=demo-helix-api");
     if (width === 390) await page.getByLabel("Message à l’agent").click();
-    await page.locator(".agent-chat-actions .engine-chip").click();
+    await page.locator(".agent-chat-actions .engine-chip").click(); await page.locator(".ny-dropup-more").click();
     await expect(page.locator(".engine-sheet")).toBeVisible();
     await waitForAnimations(page);
     await page.screenshot({ path: shotPath(`codex-live-effort-${width}.png`) });
@@ -229,7 +229,7 @@ for (const engine of ["claude", "codex", "antigravity"]) {
       };
     }, engine);
     await page.goto("/e2e/agent-conversation.html");
-    await page.locator(".engine-chip").click();
+    await page.locator(".engine-chip").click(); await page.locator(".ny-dropup-more").click();
     const list = page.locator(".engine-models");
     await expect(list.getByRole("button", { name: /Model 13/ })).toBeAttached();
     expect(await list.evaluate((node) => node.scrollHeight > node.clientHeight)).toBe(true);

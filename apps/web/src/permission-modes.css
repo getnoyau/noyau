@@ -1,13 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* Permission modes: composer chip, menu and form field. --ny-* tokens with fallback. */
 .permission-chip-wrap { position: relative; display: inline-flex; flex: none; }
-/* Beats the square composer-tool rule whatever the stylesheet order of the lazy chunks. */
-.agent-chat-actions .agent-chat-tool.permission-chip { width: auto; height: 38px; min-width: 0; padding: 0 9px; gap: 5px; display: inline-flex; flex-direction: row; align-items: center; font-size: var(--ny-text-xs, 12px); white-space: nowrap; color: var(--ny-text-muted, var(--muted)); }
 .agent-chat-actions .permission-chip:hover { color: var(--ny-text, var(--text)); }
-@media (max-width: 768px) {
-  .agent-chat-actions .permission-chip-wrap, .agent-chat-actions .permission-chip,
-  .agent-chat-actions.compact .permission-chip-wrap, .agent-chat-actions.compact .permission-chip { min-width: 40px; min-height: 40px; }
-}
 /* Only full access is highlighted: it is the mode with no guardrail. */
 .agent-chat-actions .permission-chip.mode-full { color: var(--ny-state-waiting); }
 .permission-menu { position: fixed; z-index: 1000; width: 300px; padding: var(--ny-space-1, 4px); display: grid; gap: 2px; border: 1px solid var(--ny-border, var(--line)); border-radius: var(--ny-radius-lg, 14px); background: var(--ny-surface-raised, var(--c-161d19)); box-shadow: 0 12px 32px rgb(0 0 0 / .35); animation: permission-menu-in var(--ny-duration, 160ms) var(--ny-ease, ease); }
@@ -35,7 +29,5 @@
 .permission-mode-field strong { display: block; font-size: var(--ny-text-sm, 13px); }
 .permission-mode-field small { display: block; color: var(--ny-text-muted, var(--muted)); font-size: var(--ny-text-2xs, 11px); }
 @media (max-width: 720px) {
-  .agent-chat-actions .permission-chip span { display: none; }
-  .agent-chat-actions .permission-chip { padding: 0 6px; }
   .permission-menu { width: min(300px, calc(100vw - 24px)); }
 }

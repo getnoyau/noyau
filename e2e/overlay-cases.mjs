@@ -42,8 +42,8 @@ export const CASES = [
   { name: "agent-actions", url: thread, menu: true, open: click('.ny-tmenu-trigger, [data-tour="thread-more"]') },
   { name: "project-inbox", url: thread, menu: true, only: "desktop", open: click(".project-inbox-toggle") },
   { name: "context", url: thread, menu: true, only: "desktop", open: click(".context-control-toggle"), selector: ".context-control-menu" },
-  { name: "engine", url: thread, menu: true, open: chip(".engine-chip") },
-  { name: "permissions", url: thread, menu: true, open: chip(".permission-chip") },
+  { name: "engine", url: thread, menu: true, open: chip(".engine-chip"), selector: ".ny-dropup" },
+  { name: "permissions", url: thread, menu: true, open: chip(".permission-chip"), selector: ".permission-menu" },
   { name: "more-tools", url: thread, menu: true, only: "phone", open: click(".agent-chat-more-tools"), selector: ".agent-chat-tools-panel" },
   // Projects
   { name: "new-project", url: "&view=projects", only: "desktop", open: async (page) => { await vis(page, ".ny-newmenu-trigger").click(); await vis(page, '[data-new="project"]').click(); }, then: settle(".project-modal"), selector: ".project-modal" },

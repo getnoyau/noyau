@@ -163,6 +163,8 @@ export function parseClaudeUsage(text, contextWindow = 200_000) {
     contextPercent: contextWindow ? Math.max(0, Math.round((remainingTokens / contextWindow) * 100)) : null,
     rateRemainingPercent: null,
     rateResetsAt: null,
+    // The alias picked ("opus") does not say which version answers: the transcript does.
+    model: item.message.model,
     estimated: true,
   };
 }

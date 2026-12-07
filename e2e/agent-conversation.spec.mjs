@@ -258,7 +258,7 @@ test('model chip shows only the name and reasoning choices follow each model',as
  await page.addInitScript(()=>{window.fixtureStatus='available';window.fixtureEngine={models:[{id:'big',label:'Gros',efforts:['low','medium','ultra'],defaultEffort:'low',note:'Le plus rapide, pour les réponses simples',cost:4},{id:'small',label:'Petit',efforts:['medium'],defaultEffort:'medium'}],defaults:{label:'Gros',effort:'medium',modelId:'big'},current:{model:null,effort:null,label:'Gros',defaultEffort:'medium'}};});
  await page.goto('/e2e/agent-conversation.html');
  const chip=page.locator('.engine-chip'); await expect(chip).toHaveText('Gros');
- await chip.click(); const sheet=page.getByRole('dialog',{name:'Modèle et effort'});
+ await chip.click(); await page.locator(".ny-dropup-more").click(); const sheet=page.getByRole('dialog',{name:'Modèle et effort'});
  await expect(sheet.getByRole('button',{name:/Par défaut · Gros/})).toHaveAttribute('aria-pressed','true');
  await expect(sheet.getByRole('button',{name:/^Gros/})).toContainText('Le plus rapide'); await expect(sheet.getByRole('button',{name:/^Gros/})).toContainText('€€€€');
  const efforts=sheet.getByRole('radiogroup',{name:'Effort de réflexion'}); await expect(efforts.getByRole('radio',{name:'Moyen'})).toHaveAttribute('aria-checked','true');
@@ -279,7 +279,7 @@ test('mobile manual Claude account switch requires confirmation', async ({ page 
   window.fixtureAccounts=[{id:'first',name:'Compte 1',connected:true,identityKnown:true,duplicateOf:'primary'},{id:'second',name:'Compte 2',connected:true,identityKnown:true},{id:'offline',name:'Hors ligne',connected:false}];
  });
  await page.goto('/e2e/agent-conversation.html');
- await page.locator('.engine-chip').click();
+ await page.locator('.engine-chip').click(); await page.locator(".ny-dropup-more").click();
  const dialog = page.getByRole('dialog', { name: 'Modèle et effort' });
  const select = dialog.getByLabel('Compte Claude');
  const auto = dialog.getByRole('checkbox', { name: 'Bascule automatique si quota épuisé' });
