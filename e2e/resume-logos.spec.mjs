@@ -85,7 +85,8 @@ for (const theme of ["noyau", "light"]) for (const [device, viewport] of [["bure
     await page.setViewportSize(viewport);
     await page.goto(`/e2e/resume-logos.html?theme=${theme}&lock=1`);
     const lock = page.locator(".biometric-lock");
-    await expect(lock.getByRole("button", { name: "Déverrouiller avec Face ID" })).toBeVisible();
+    // The fixture's first attempt is cancelled, so the sensor button offers a retry.
+    await expect(lock.getByRole("button", { name: "Réessayer avec Face ID" })).toBeVisible();
     // Opaque full-screen layer: nothing of the app shows around it.
     const box = await lock.boundingBox();
     expect(box).toEqual({ x: 0, y: 0, width: viewport.width, height: viewport.height });
