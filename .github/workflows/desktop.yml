@@ -4,6 +4,7 @@ name: Release
 # macOS dmg/zip (arm64, x64), Windows NSIS/portable/zip (x64, arm64), Linux AppImage/deb/tar.gz (x64, arm64),
 # Android APK, electron-builder update feeds (latest*.yml) and SHA256SUMS. Signing keys come from repository secrets
 # (NOYAU_APPLE_*, NOYAU_ASC_*, NOYAU_ANDROID_*), never from this file; without them macOS falls back to ad hoc signing.
+# Its notes are the changelog entry of the version: no entry, no release.
 on:
   workflow_dispatch:
   push:
@@ -17,8 +18,17 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # A release without its changelog entry stops here, before twenty minutes of builds.
+  changelog:
+    name: Changelog entry
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: node scripts/release-notes.mjs "$(node -p "require('./package.json').version")"
+
   desktop:
     name: Desktop ${{ matrix.name }}
+    needs: changelog
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -95,6 +105,7 @@ jobs:
 
   android:
     name: Android APK
+    needs: changelog
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -172,8 +183,12 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --verify-tag --title "Noyau ${TAG#v}" --generate-notes
+          # The notes are the version's changelog entry (apps/site/changelog.mjs), the same text as getnoyau.com/changelog.
+          node scripts/release-notes.mjs "${TAG#v}" > "$RUNNER_TEMP/notes.md"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+          else
+            gh release create "$TAG" --verify-tag --title "Noyau ${TAG#v}" --notes-file "$RUNNER_TEMP/notes.md"
           fi
           gh release upload "$TAG" assets/* --clobber
           gh release view "$TAG" --json assets -q '.assets[].name'

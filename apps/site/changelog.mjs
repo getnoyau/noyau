@@ -1,14 +1,38 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Journal des versions de getnoyau.com/changelog/ : relu à la main depuis l'historique des versions (le plus récent d'abord).
 // Une entrée par période ; n'y mettre que des fonctions publiques, en phrases lisibles.
-import { readFileSync } from "node:fs";
-
-// The newest entry ends at the current release, so llms.txt and the page never lag behind package.json.
-const CURRENT = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
-
+// Every release needs its entry: the newest one must end at package.json's version (test/changelog.test.js),
+// and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.299.3", to: CURRENT, start: "2026-12-03", end: "2026-12-06",
+    from: "0.305.3", to: "0.305.3", start: "2026-12-07", end: "2026-12-07",
+    en: { title: "Quieter phone alerts and live plans for Claude Code", items: [
+      "\"Finished replying\" now rings once, when the agent has really stopped: intermediate replies, automatic restarts and background tasks no longer send a notification every few seconds.",
+      "The \"Shared account to renew\" alert only appears when a shared account's sign-in has really lapsed, not each time an agent using it is about to renew it on its own.",
+      "Claude Code's task lists now fill the live plan steps panel, with the step in progress and the share of steps done.",
+      "Diagrams in conversations and notes use Mermaid 12.",
+    ] },
+    fr: { title: "Alertes plus discrètes sur le téléphone et plans en direct pour Claude Code", items: [
+      "« A fini de répondre » ne sonne plus qu'une fois, quand l'agent s'est vraiment arrêté : les réponses intermédiaires, les relances automatiques et les tâches de fond n'envoient plus une notification toutes les quelques secondes.",
+      "L'alerte « Compte partagé à renouveler » n'apparaît plus que lorsque la connexion d'un compte partagé a réellement expiré, et non chaque fois qu'un agent qui l'utilise s'apprête à la renouveler lui-même.",
+      "Les listes de tâches de Claude Code remplissent maintenant le panneau des étapes du plan en direct, avec l'étape en cours et la part des étapes terminées.",
+      "Les diagrammes des conversations et des notes passent à Mermaid 12.",
+    ] },
+    es: { title: "Alertas más discretas en el teléfono y planes en directo para Claude Code", items: [
+      "«Ha terminado de responder» suena una sola vez, cuando el agente se ha detenido de verdad: las respuestas intermedias, los reinicios automáticos y las tareas en segundo plano ya no envían una notificación cada pocos segundos.",
+      "La alerta «Cuenta compartida por renovar» solo aparece cuando el inicio de sesión de una cuenta compartida ha caducado de verdad, no cada vez que un agente que la usa está a punto de renovarlo por sí mismo.",
+      "Las listas de tareas de Claude Code llenan ahora el panel de pasos del plan en directo, con el paso en curso y la parte de pasos completados.",
+      "Los diagramas de las conversaciones y las notas usan Mermaid 12.",
+    ] },
+    de: { title: "Ruhigere Handy-Benachrichtigungen und Live-Pläne für Claude Code", items: [
+      "„Antwort fertig“ meldet sich nur noch einmal, wenn der Agent wirklich aufgehört hat: Zwischenantworten, automatische Neustarts und Hintergrundaufgaben senden nicht mehr alle paar Sekunden eine Benachrichtigung.",
+      "Die Meldung „Geteiltes Konto erneuern“ erscheint nur noch, wenn die Anmeldung eines geteilten Kontos wirklich abgelaufen ist, nicht jedes Mal, wenn ein Agent sie gleich selbst erneuert.",
+      "Die Aufgabenlisten von Claude Code füllen jetzt das Live-Panel der Planschritte, mit dem laufenden Schritt und dem Anteil erledigter Schritte.",
+      "Diagramme in Unterhaltungen und Notizen nutzen Mermaid 12.",
+    ] },
+  },
+  {
+    from: "0.299.3", to: "0.305.2", start: "2026-12-03", end: "2026-12-07",
     en: { title: "Interactive chat previews, MCP OAuth2, unified Issues, and full ACP parity", items: [
       "Interactive HTML & SVG previews rendered directly inside chat messages, with a built-in DOM element inspector (selector, size, and computed styles sent to the agent in one click — no dev server required).",
       "Built-in image annotator on mobile and desktop (draw, arrows, text, colors, undo/clear) and rich inline image cards in sent messages.",
@@ -23,6 +47,7 @@ export const CHANGELOG = [
       "Guided one-click sign-in modals across Settings, GitHub PRs, and agent banners — no terminal commands needed.",
       "Upgraded Shares hub: filter by projects, agents, subscriptions or notes, share an individual agent without sharing its whole project, and pause or resume any share with a toggle.",
       "Live plan steps checklist in chat (Antigravity, Claude, Codex), pinned messages with a top bar to jump straight back to them, and a secure secret-input card (private 0600 file, 24 h TTL) so keys never enter chat history.",
+      "The macOS app is signed with Apple Developer ID and notarized: it opens with a double click, without the \"Open Anyway\" detour.",
     ] },
     fr: { title: "Aperçus interactifs dans le chat, MCP OAuth2, Issues unifiées et parité ACP complète", items: [
       "Rendus HTML & SVG interactifs directement dans les messages du chat, avec inspecteur DOM intégré (sélecteur, dimensions et styles calculés envoyés à l'agent en un clic, sans serveur dev).",
@@ -38,6 +63,7 @@ export const CHANGELOG = [
       "Fenêtres de connexion guidée en un clic partout (Réglages, PR GitHub, bannières d'agents) — plus besoin d'ouvrir un terminal.",
       "Onglet Partages enrichi : filtres par projets, agents, abonnements ou notes, partage direct d'un agent sans partager tout son projet, et interrupteur on/off pour mettre en pause ou réactiver un partage.",
       "Checklist des étapes de plan en direct dans la conversation (Antigravity, Claude, Codex), épinglage de messages avec barre de saut rapide, et carte de saisie sécurisée de secrets (fichier privé 0600 purgé après 24 h, hors historique).",
+      "L'app macOS est signée (Apple Developer ID) et notarisée : elle s'ouvre d'un double-clic, sans passer par « Ouvrir quand même ».",
     ] },
     es: { title: "Vistas previas interactivas en el chat, MCP OAuth2, Issues unificadas y paridad ACP", items: [
       "Vistas previas interactivas de HTML y SVG directamente en los mensajes, con inspector DOM integrado (selector, tamaño y estilos calculados enviados al agente en un clic, sin servidor local).",
@@ -53,6 +79,7 @@ export const CHANGELOG = [
       "Ventanas de inicio de sesión guiado en un clic en Ajustes, PRs de GitHub y avisos de agentes, sin comandos de terminal.",
       "Panel de Compartidos mejorado: filtros por proyectos, agentes, suscripciones o notas, compartir un agente individual sin compartir todo el proyecto, e interruptor para pausar o reanudar.",
       "Lista de pasos del plan en directo en la conversación, fijado de mensajes con barra superior de salto rápido y tarjeta segura para secretos (archivo privado 0600 con borrado automático a las 24 h).",
+      "La app de macOS está firmada (Apple Developer ID) y notarizada: se abre con doble clic, sin pasar por «Abrir igualmente».",
     ] },
     de: { title: "Interaktive Chat-Vorschauen, MCP OAuth2, vereinte Issues und volle ACP-Parität", items: [
       "Interaktive HTML- & SVG-Vorschauen direkt in Chat-Nachrichten inklusive DOM-Inspektor (Selektor, Maße und berechnete Stile per Klick an den Agenten senden, ohne Dev-Server).",
@@ -68,6 +95,7 @@ export const CHANGELOG = [
       "Geführte Anmeldefenster per Klick in Einstellungen, GitHub-PRs und Agenten-Bannern — keine Terminalbefehle nötig.",
       "Erweiterter Freigaben-Hub: Filter nach Projekten, Agenten, Abonnements oder Notizen, einzelne Agenten teilen ohne das ganze Projekt und Ein/Aus-Schalter zum Pausieren.",
       "Live-Plan-Checkliste im Chat, Nachrichten anheften mit Sprungleiste oben und sichere Geheimnis-Eingabekarte (private 0600-Datei, 24 Std. Aufbewahrung, nie im Chatverlauf).",
+      "Die macOS-App ist mit Apple Developer ID signiert und notarisiert: Sie öffnet sich per Doppelklick, ohne Umweg über „Trotzdem öffnen“.",
     ] },
   },
   {
