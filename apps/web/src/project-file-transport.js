@@ -18,7 +18,6 @@ export async function readProjectFile(url, { fetcher = fetch, headers = {}, fres
   }
   return blob;
 }
-export function forgetProjectFile(url) { blobCache.delete(cacheKey(url)); }
 
 export async function shareProjectFile(blob, filename, { writeFile, share }) {
   if (!filename || filename === "." || filename === ".." || /[/\\\x00-\x1f]/.test(filename)) throw new Error("Invalid file name.");

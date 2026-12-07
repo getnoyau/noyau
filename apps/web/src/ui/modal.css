@@ -169,12 +169,7 @@ html.ny-modal-open, html.ny-modal-open body { overflow: hidden; }
 .ny-modal-body :where(.checkbox-option small) { display: block; margin-top: 2px; color: var(--ny-text-muted); font-size: var(--ny-text-xs, 12px); }
 
 /* Fields inside a modal body. */
-.ny-modal-field { display: grid; gap: 6px; margin: 0 0 16px; }
-.ny-modal-field > label { color: var(--ny-text); font-size: var(--ny-text-xs, 12px); font-weight: var(--ny-weight-medium, 500); }
-.ny-modal-optional, .ny-modal-hint { color: var(--ny-text-muted); font-weight: var(--ny-weight-regular, 400); }
-.ny-modal-hint { margin: 0; font-size: var(--ny-text-xs, 12px); line-height: 1.45; }
-.ny-modal :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), select, textarea).ny-input,
-.ny-modal-field > :is(input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea) {
+.ny-modal :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), select, textarea).ny-input {
   width: 100%;
   min-width: 0;
   height: 36px;
@@ -186,7 +181,7 @@ html.ny-modal-open, html.ny-modal-open body { overflow: hidden; }
   border-radius: var(--ny-radius-md, 6px);
   font: var(--ny-weight-regular, 400) var(--ny-text-sm, 13px)/1.4 var(--ny-font-sans, inherit);
 }
-.ny-modal :is(textarea.ny-input), .ny-modal-field > textarea { height: auto; min-height: 72px; padding: 8px 12px; resize: vertical; }
+.ny-modal :is(textarea.ny-input) { height: auto; min-height: 72px; padding: 8px 12px; resize: vertical; }
 .ny-modal :is(.ny-input, .ny-modal-field > :is(input, select, textarea)):focus { outline: none; border-color: var(--ny-focus); box-shadow: 0 0 0 3px var(--ny-accent-soft); }
 .ny-modal-check { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 12px; color: var(--ny-text); cursor: pointer; }
 .ny-modal-check input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--ny-accent); }
@@ -258,10 +253,10 @@ html.ny-modal-open, html.ny-modal-open body { overflow: hidden; }
   .ny-modal-actions > .ny-btn { flex: 1 1 0; }
   .ny-modal-actions > :is(.ny-btn--primary, .ny-btn--danger) { flex: 1 1 100%; order: 1; }
   .ny-btn { height: 44px; min-height: 44px; font-size: var(--ny-text-md, 15px); }
-  .ny-modal-field > :is(input:not([type=checkbox]):not([type=radio]):not([type=range]), select), .ny-modal .ny-input:not(textarea) { height: 44px; font-size: 16px; }
+  .ny-modal .ny-input:not(textarea) { height: 44px; font-size: 16px; }
   .ny-modal-body :where(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file], [type=hidden]), select) { height: 44px; font-size: 16px; }
   .ny-modal-body :where(textarea) { font-size: 16px; }
-  .ny-modal-field > textarea, .ny-modal textarea.ny-input { font-size: 16px; }
+  .ny-modal textarea.ny-input { font-size: 16px; }
   .ny-modal-check { min-height: 40px; align-items: center; }
   .ny-modal-check input { width: 20px; height: 20px; margin: 0; }
   .ny-dialog .ny-modal-body { padding-left: var(--ny-modal-pad); }

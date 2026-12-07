@@ -36,7 +36,6 @@ export function pinHomeKey(origin, key) {
   update(KEYS, target, key);
   forget(target);
 }
-export function forgetHomeKey(origin) { const target = originOf(origin); update(KEYS, target, undefined); forget(target); }
 // "Trust the new key": pins exactly the key the machine presented, once the user typed the start of its fingerprint as shown
 // on the machine's administration page. Never a blank pin, which would let the next handshake (any key) be trusted on first use.
 export async function trustHomeKey(origin, key, typed) {

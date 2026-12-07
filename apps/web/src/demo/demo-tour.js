@@ -106,7 +106,6 @@ html[data-demo-tour] .demo-banner{display:none}
 
 // Espagnol et allemand gardent les données de démo anglaises : les textes ciblés (TARGETS) restent ceux de l'anglais.
 export const tourCopy = (language = "") => COPY[String(language).slice(0, 2).toLowerCase()] || COPY.en;
-export const TOUR_STEPS = TARGETS.length;
 
 function qrSvg(text) {
   const qr = qrcode(0, "M");

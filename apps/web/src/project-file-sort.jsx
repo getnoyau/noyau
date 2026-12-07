@@ -33,31 +33,6 @@ export function useFileSort(project, api, memo = null) {
   return [sort, load];
 }
 
-export function FileSortButton({ project, api, sort, onStarted, onOpenAgent }) {
-  const [busy, setBusy] = useState(false);
-  const running = sort?.status === "running";
-  async function start() {
-    if (running) {
-      if (sort.agentId) onOpenAgent?.(sort.agentId);
-      return;
-    }
-    if (!await noyauConfirm(tr("common.launchAgentSortProjectsShared"))) return;
-    setBusy(true);
-    try {
-      await api(`/api/projects/${encodeURIComponent(project.id)}/files/sort`, { method: "POST", body: JSON.stringify({}) });
-      await onStarted?.();
-    } catch (error) {
-      noyauAlert(error.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <button type="button" className={`file-sort-btn${running ? " running" : ""}`} onClick={start} disabled={busy} title={running ? tr("projects.sortingProgressOpenAgent") : tr("projects.sortFilesAgent")}>
-      {busy ? tr("common.starting") : running ? tr("projects.sorting") : tr("common.sort")}
-    </button>
-  );
-}
 
 export function FileSortPanel({ project, api, sort, onChanged, showTrash = true }) {
   const [restoring, setRestoring] = useState("");

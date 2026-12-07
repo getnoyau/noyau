@@ -22,7 +22,6 @@ const offerKey = (profileId) => `noyau:passkey-offer-dismissed:${location.host}:
 const storage = (fn) => { try { return fn(localStorage); } catch { return null; } };
 export const rememberPasskey = (profileId, present = true) => storage((store) => (present ? store.setItem(hintKey(profileId), "1") : store.removeItem(hintKey(profileId))));
 export const hasLocalPasskey = (profileId) => storage((store) => store.getItem(hintKey(profileId)) === "1") === true;
-export const anyLocalPasskey = () => storage((store) => Object.keys(store).some((key) => key.startsWith(`noyau:passkey:${location.host}:`))) === true;
 export const offerDismissed = (profileId) => storage((store) => store.getItem(offerKey(profileId)) === "1") === true;
 export const dismissOffer = (profileId) => storage((store) => store.setItem(offerKey(profileId), "1"));
 

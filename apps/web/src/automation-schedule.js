@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Plain-language schedule builder <-> cron expression, so most people never see cron.
-export const FREQUENCIES = ["daily", "weekdays", "weekly", "monthly", "hourly"];
 export const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 export const INTERVAL_UNITS = [["minutes", 1], ["hours", 60], ["days", 1440]];
 

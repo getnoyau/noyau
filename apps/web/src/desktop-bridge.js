@@ -3,7 +3,6 @@ import { tr } from "./i18n.js";
 
 // App de bureau (Electron, apps/desktop/app) : alertes natives, badge du Dock ou de la barre des tâches, clic qui ouvre l'agent.
 const desktop = typeof window !== "undefined" ? window.noyauDesktop : null;
-export const isDesktopApp = Boolean(desktop);
 
 export function desktopAgentAlert(type, session, projectName = "") {
   if (!desktop) return;

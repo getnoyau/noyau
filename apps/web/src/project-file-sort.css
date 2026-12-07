@@ -1,8 +1,4 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-.file-sort-btn { height: 28px; padding: 0 11px; border-radius: 6px; border: 1px solid var(--c-344039); background: var(--c-171c19); color: var(--c-dbe3dd); font-size: 9px; font-weight: 700; cursor: pointer; }
-.file-sort-btn:hover { border-color: var(--green); color: var(--green); }
-.file-sort-btn.running { border-color: rgba(251, 191, 36, .45); color: #fbbf24; background: rgba(251, 191, 36, .08); }
-.file-sort-btn:disabled { opacity: .6; cursor: wait; }
 .file-sort { display: grid; gap: 6px; }
 .file-sort:empty { display: none; }
 .file-sort-running { display: flex; align-items: center; gap: 7px; padding: 7px 9px; border: 1px solid rgba(251, 191, 36, .3); border-radius: 6px; background: rgba(251, 191, 36, .06); color: #fbbf24; font-size: 9px; }

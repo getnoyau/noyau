@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import React, { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AppIcon } from "../app-icon.jsx";
 import { tr } from "../i18n.js";
@@ -56,10 +56,6 @@ function useKeyboardInset(layer, active) {
   }, [layer, active]);
 }
 
-// requestClose() from inside a window: closes it, asking first when it has unsaved changes (dirty).
-const ModalContext = createContext({ requestClose: () => {} });
-export const useModalClose = () => useContext(ModalContext).requestClose;
-
 export function ModalButton({ variant = "secondary", className = "", children, ...props }) {
   return <button type="button" className={`ny-btn ny-btn--${variant}${className ? ` ${className}` : ""}`} {...props}>{children}</button>;
 }
@@ -101,7 +97,6 @@ export function Modal({
   // Every way out but a successful submit goes through here.
   const requestClose = useRef(null);
   requestClose.current = () => { if (!canDismiss.current) return; if (isDirty.current) setAsking(true); else latestClose.current?.(); };
-  const context = useRef({ requestClose: () => requestClose.current() }).current;
   useEffect(() => { if (asking) discardCard.current?.querySelector(".ny-discard-keep")?.focus({ preventScroll: true }); }, [asking]);
 
   useKeyboardInset(layer, open);
@@ -219,7 +214,6 @@ export function Modal({
   const setBody = (node) => { body.current = node; if (typeof bodyRef === "function") bodyRef(node); else if (bodyRef) bodyRef.current = node; };
 
   return createPortal(
-    <ModalContext.Provider value={context}>
     <div ref={layer} className={`ny-modal-layer ny-modal-layer--${phone}${variant === "drawer" ? " ny-modal-layer--drawer" : ""}${role === "alertdialog" ? " ny-modal-layer--alert" : ""}${layerClassName ? ` ${layerClassName}` : ""}`} onPointerDown={onScrimDown} onPointerUp={onScrimUp}>
       <Panel ref={setPanel} tabIndex={-1} className={`ny-modal ny-modal--${size} ny-modal--phone-${phone}${variant === "drawer" ? " ny-modal--drawer" : ""} tone-${tone}${className ? ` ${className}` : ""}`}
         role={role} aria-modal="true" aria-labelledby={title ? headingId : undefined} aria-label={title ? undefined : label} aria-describedby={descId}
@@ -258,8 +252,7 @@ export function Modal({
           </div>
         </div>}
       </Panel>
-    </div>
-    </ModalContext.Provider>,
+    </div>,
     document.body,
   );
 }
@@ -279,10 +272,3 @@ export function orderActions(list) {
 }
 
 // Body section helpers: consistent field spacing inside any modal.
-export function ModalField({ label, hint, htmlFor, children, optional }) {
-  return <div className="ny-modal-field">
-    {label && <label htmlFor={htmlFor}>{label}{optional && <span className="ny-modal-optional"> {optional}</span>}</label>}
-    {children}
-    {hint && <p className="ny-modal-hint">{hint}</p>}
-  </div>;
-}

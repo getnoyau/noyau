@@ -21,7 +21,6 @@ export const GENERIC_ASSISTANT_META = {
   acp: { label: tr("engine.acpAgent"), glyph: "⇄", color: "violet" },
   custom: { label: tr("engine.customCommand"), glyph: "{}", color: "blue" },
 };
-export const GENERIC_ASSISTANTS = Object.keys(GENERIC_ASSISTANT_META);
 // Moteurs lancés avec une commande saisie (exécutable + arguments).
 export const COMMAND_ASSISTANTS = ["acp", "custom"];
 
