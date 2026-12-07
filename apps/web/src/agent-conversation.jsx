@@ -85,6 +85,17 @@ export { reformulateRequest, fallbackRecap, findMatchingTodo };
 const EMPTY_ARRAY = Object.freeze([]);
 const MAX_UPLOAD_BYTES = 500 * 1024 * 1024;
 
+
+// A declined or answered secret request stays hidden when the conversation is reopened (terminal mode and back, reload).
+const DISMISSED_SECRETS_KEY = "noyau:dismissed-secret-requests";
+function readDismissedSecrets() {
+  try { const ids = JSON.parse(localStorage.getItem(DISMISSED_SECRETS_KEY) || "[]"); return Array.isArray(ids) ? ids : []; } catch { return []; }
+}
+function rememberDismissedSecret(id) {
+  const ids = [...readDismissedSecrets().filter((item) => item !== id), id].slice(-50);
+  try { localStorage.setItem(DISMISSED_SECRETS_KEY, JSON.stringify(ids)); } catch { /* private mode: hidden for this view only */ }
+  return ids;
+}
 export function AgentConversation({ session, connected, api, dictating = false, quotaAlternatives = [], onQuotaMigrate, engineCards = [], onSubmit, onForceSubmit, onAutoUnstick, onStop, onTerminal, onOpenChanges, agents = [], renderAgentIcon, onTagTodo, onCreateNote, onDictation, insertRequest, onInsertConsumed, draftStore, held = 0, queued = 0, onClear, gitRepo = false, onOpenTodoRef }) {
   const [accountSwitch, setAccountSwitch] = useState({ busy: false, error: "" });
   const [dismissedWait, setDismissedWait] = useState(false);
@@ -863,10 +874,11 @@ export function AgentConversation({ session, connected, api, dictating = false, 
   const replyToQuestion = (question) => { setReplyTo(question); if (window.innerWidth <= 800) setTimelineOpen(false); input.current?.focus(); };
   const answerQuestion = (question, answer) => { if (!connected) return; stick.current = true; registerPendingPrompt(quoteReply(question, answer)); };
   const approvePlan = () => { if (!connected) return; stick.current = true; registerPendingPrompt(PLAN_APPROVED); };
-  const [dismissedSecretId, setDismissedSecretId] = useState("");
-  const activeSecretRequest = feed.secretRequest && feed.secretRequest.id !== dismissedSecretId ? feed.secretRequest : null;
+  const [dismissedSecrets, setDismissedSecrets] = useState(readDismissedSecrets);
+  const activeSecretRequest = feed.secretRequest && !dismissedSecrets.includes(feed.secretRequest.id) ? feed.secretRequest : null;
+  const dismissSecret = (id) => { if (id) setDismissedSecrets(rememberDismissedSecret(id)); };
   const handleSecretSaved = (prompt, id) => {
-    setDismissedSecretId(id || "");
+    dismissSecret(id);
     if (connected && prompt) { stick.current = true; registerPendingPrompt(prompt); }
   };
   const pinnedSet = useMemo(() => new Set((feed.pinnedMessages || []).map((item) => item.id)), [feed.pinnedMessages]);
@@ -1125,7 +1137,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
             panePrompt={feed.panePrompt}
             secretRequest={activeSecretRequest}
             onSecretSaved={handleSecretSaved}
-            onSecretDecline={(id) => setDismissedSecretId(id || "")}
+            onSecretDecline={dismissSecret}
             panePromptBusy={panePromptBusy}
             panePromptError={panePromptError}
             panePromptSent={panePromptSent}
