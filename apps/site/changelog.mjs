@@ -5,6 +5,21 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.305.5", to: "0.305.5", start: "2026-12-07", end: "2026-12-07",
+    en: { title: "Mac app on a local network server", items: [
+      "On macOS 15 and later, the Mac app asks for local network access with a clear reason, and when macOS blocks it, the connect page says so and opens the Local Network setting in one click, instead of an unexplained \"address unreachable\".",
+    ] },
+    fr: { title: "App Mac avec un serveur sur le réseau local", items: [
+      "Sur macOS 15 et plus, l'app Mac demande l'accès au réseau local en expliquant pourquoi, et quand macOS le bloque, la page de connexion le dit et ouvre le réglage Réseau local en un clic, au lieu d'une « adresse injoignable » sans explication.",
+    ] },
+    es: { title: "App de Mac con un servidor en la red local", items: [
+      "En macOS 15 y posteriores, la app de Mac pide acceso a la red local explicando el motivo y, cuando macOS lo bloquea, la página de conexión lo indica y abre el ajuste Red local con un clic, en lugar de una «dirección inaccesible» sin explicación.",
+    ] },
+    de: { title: "Mac-App mit einem Server im lokalen Netzwerk", items: [
+      "Ab macOS 15 fragt die Mac-App mit klarer Begründung nach Zugriff auf das lokale Netzwerk, und wenn macOS ihn blockiert, sagt die Verbindungsseite das und öffnet die Einstellung „Lokales Netzwerk“ mit einem Klick, statt einer unerklärten „Adresse nicht erreichbar“.",
+    ] },
+  },
+  {
     from: "0.305.4", to: "0.305.4", start: "2026-12-07", end: "2026-12-07",
     en: { title: "Freehand engine and fixes for key requests and Face ID", items: [
       "Freehand (Microsoft) is available as an optional engine: install it from Settings, sign in with ChatGPT or an API key, pick a model and continue earlier sessions. It runs commands without asking, so keep it to projects you trust.",
