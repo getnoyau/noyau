@@ -188,7 +188,10 @@ test("the upstream key never leaks: not to clients, not to the browser, not in f
   await env.gateway.usage.flush();
   for (const name of await fs.readdir(path.join(env.dir, "gateway"))) {
     const file = path.join(env.dir, "gateway", name);
-    assert.equal((await fs.stat(file)).mode & 0o777, 0o600, `${name} is 0600`);
+    // An atomic write's temporary file can be renamed between readdir and stat: its final file is checked instead.
+    const stat = await fs.stat(file).catch((error) => { if (error.code === "ENOENT") return null; throw error; });
+    if (!stat) continue;
+    assert.equal(stat.mode & 0o777, 0o600, `${name} is 0600`);
     seen.push(await fs.readFile(file, "latin1"));
   }
   seen.push(...env.warnings);
