@@ -5,6 +5,29 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.305.4", to: "0.305.4", start: "2026-12-07", end: "2026-12-07",
+    en: { title: "Freehand engine and fixes for key requests and Face ID", items: [
+      "Freehand (Microsoft) is available as an optional engine: install it from Settings, sign in with ChatGPT or an API key, pick a model and continue earlier sessions. It runs commands without asking, so keep it to projects you trust.",
+      "Declining a key request in a conversation now sticks: it no longer comes back after switching to the terminal view and back, or after a reload.",
+      "The Face ID lock screen on iPhone no longer scrolls sideways.",
+    ] },
+    fr: { title: "Moteur Freehand et corrections des demandes de clé et de Face ID", items: [
+      "Freehand (Microsoft) est disponible comme moteur optionnel : installation depuis les Réglages, connexion avec ChatGPT ou une clé API, choix du modèle et reprise des sessions précédentes. Il exécute les commandes sans demander : à réserver aux projets de confiance.",
+      "Refuser une demande de clé dans une conversation est maintenant définitif : elle ne revient plus après un passage par la vue terminal ni après un rechargement.",
+      "L'écran de verrouillage Face ID ne défile plus sur le côté sur iPhone.",
+    ] },
+    es: { title: "Motor Freehand y correcciones en las solicitudes de clave y Face ID", items: [
+      "Freehand (Microsoft) está disponible como motor opcional: se instala desde Ajustes, se conecta con ChatGPT o una clave de API, se elige el modelo y se retoman las sesiones anteriores. Ejecuta los comandos sin preguntar: resérvalo para proyectos de confianza.",
+      "Rechazar una solicitud de clave en una conversación ahora es definitivo: ya no vuelve tras pasar por la vista de terminal ni tras recargar.",
+      "La pantalla de bloqueo con Face ID ya no se desplaza hacia los lados en el iPhone.",
+    ] },
+    de: { title: "Freehand-Engine und Korrekturen bei Schlüsselanfragen und Face ID", items: [
+      "Freehand (Microsoft) ist als optionale Engine verfügbar: Installation in den Einstellungen, Anmeldung mit ChatGPT oder einem API-Schlüssel, Modellauswahl und Fortsetzen früherer Sitzungen. Es führt Befehle ohne Rückfrage aus, daher nur für vertrauenswürdige Projekte.",
+      "Eine abgelehnte Schlüsselanfrage in einer Unterhaltung bleibt jetzt abgelehnt: Sie kommt nach dem Wechsel zur Terminalansicht und zurück oder nach einem Neuladen nicht wieder.",
+      "Der Face-ID-Sperrbildschirm lässt sich auf dem iPhone nicht mehr seitlich verschieben.",
+    ] },
+  },
+  {
     from: "0.305.3", to: "0.305.3", start: "2026-12-07", end: "2026-12-07",
     en: { title: "Quieter phone alerts and live plans for Claude Code", items: [
       "\"Finished replying\" now rings once, when the agent has really stopped: intermediate replies, automatic restarts and background tasks no longer send a notification every few seconds.",
