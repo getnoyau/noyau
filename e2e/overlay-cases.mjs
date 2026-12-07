@@ -46,12 +46,12 @@ export const CASES = [
   { name: "permissions", url: thread, menu: true, open: chip(".permission-chip") },
   { name: "more-tools", url: thread, menu: true, only: "phone", open: click(".agent-chat-more-tools"), selector: ".agent-chat-tools-panel" },
   // Projects
-  { name: "new-project", url: "&view=projects", only: "desktop", open: async (page) => { await vis(page, ".ny-newmenu-trigger").click(); await vis(page, '[data-new="project"]').click(); } },
+  { name: "new-project", url: "&view=projects", only: "desktop", open: async (page) => { await vis(page, ".ny-newmenu-trigger").click(); await vis(page, '[data-new="project"]').click(); }, then: settle(".project-modal"), selector: ".project-modal" },
   { name: "header-new", url: "", menu: true, only: "desktop", open: click(".ny-newmenu-trigger"), selector: ".ny-newmenu-pop" },
   { name: "phone-new", url: "", only: "phone", open: click(".ny-home-new"), then: settle(".ny-new-sheet"), selector: ".ny-new-sheet" },
   { name: "new-task", url: "", open: async (page) => { await vis(page, ".ny-newmenu-trigger, .ny-home-new").click(); await vis(page, '[data-new="task"]').click(); }, selector: ".ny-newtask-modal" },
   // Phone keeps Partager in the header "•••" menu; Supprimer lives there on every width.
-  { name: "project-share", url: "&view=projects", open: async (page, phone) => { await vis(page, ".pw-card-open").click(); if (!phone) return vis(page, ".pw-share").click(); await vis(page, ".pw-head-more").click(); await page.locator(".ny-tmenu").getByRole("button", { name: /^(Partager|Share)$/ }).click(); }, then: (page) => page.locator(".nysh-dialog").waitFor() },
+  { name: "project-share", url: "&view=projects", open: async (page, phone) => { await vis(page, ".pw-card-open").click(); if (!phone) return vis(page, ".pw-share").click(); await vis(page, ".pw-head-more").click(); await page.locator(".ny-tmenu").getByRole("button", { name: /^(Partager|Share)$/ }).click(); }, then: settle(".nysh-dialog"), selector: ".nysh-dialog" },
   { name: "project-edit", url: "&view=projects", only: "desktop", open: async (page) => { await vis(page, ".pw-card-open").click(); await page.getByRole("button", { name: /^(Éditer|Edit)$/ }).first().click(); } },
   { name: "project-delete", url: "&view=projects", only: "desktop", open: async (page) => { await vis(page, ".pw-card-open").click(); await vis(page, ".pw-head-more").click(); await page.locator(".ny-tmenu").getByRole("button", { name: /^(Supprimer le projet|Delete project)$/ }).click(); } },
   // Tasks and notes

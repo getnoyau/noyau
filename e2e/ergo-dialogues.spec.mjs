@@ -33,7 +33,8 @@ const IGNORE = [".ny-guide-sr"];
 
 async function openCase(page, c, phone) {
   await page.goto(`/?demo=1${c.url}`);
-  await page.waitForFunction(() => window.__noyauMounted, null, { timeout: 30_000 });
+  // Under a full parallel run the dev server can take more than 30 s to serve the whole module graph.
+  await page.waitForFunction(() => window.__noyauMounted, null, { timeout: 60_000 });
   await page.waitForTimeout(APP_SETTLE_MS);
   await watchOverlays(page);
   await c.open(page, phone);
