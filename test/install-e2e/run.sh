@@ -37,7 +37,7 @@ for image in "${IMAGES[@]}"; do
     "$image" bash -c "
       set -e
       $prep
-      # Local copy of the bare clone: mounted, it would belong to the host user ("dubious ownership").
+      # Local copy of the bare clone: mounted, it would belong to the host user (git: dubious ownership).
       mkdir -p /src && cp -r /mnt/noyau.git /src/noyau.git
       start=\$(date +%s)
       # The single command, read from a pipe by sh, like: curl -fsSL …/install.sh | sh

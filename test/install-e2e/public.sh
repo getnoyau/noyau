@@ -115,7 +115,7 @@ for image in "${IMAGES[@]+"${IMAGES[@]}"}"; do
     version=\$(curl -fsSk https://127.0.0.1:4242/version.json 2>/dev/null || curl -fsS http://127.0.0.1:4242/version.json 2>/dev/null || true)
     echo \"version.json : \$version\"
     printf %s \"\$version\" | grep -q '\"version\"' && echo E2E_VERSION=ok
-    # --no-engines: "aucun moteur" is expected; any other ✗ fails.
+    # --no-engines: the missing engine line (aucun moteur) is expected; any other ✗ fails.
     doctor=\$(noyau doctor 2>&1 || true); printf '%s\\n' \"\$doctor\"
     printf '%s\\n' \"\$doctor\" | grep -q '✓ Serveur' && ! printf '%s\\n' \"\$doctor\" | grep '✗' | grep -qv 'moteur' && echo E2E_DOCTOR=ok
     printf %s \"\$version\" | grep -q '\"version\"' || { echo '--- noyau.log ---'; tail -40 \"\$HOME/.noyau/data/noyau.log\" 2>/dev/null || true; }
