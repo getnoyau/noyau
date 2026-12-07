@@ -67,8 +67,9 @@ export const CASES = [
   { name: "agent-memory", url: thread, open: tmenu(/^(Mémoire de l’agent|Agent memory)/), selector: ".ny-mem-modal" },
   { name: "agent-share", url: thread, open: tmenu(/^(Partager l'agent|Share agent)/), then: settle(".nysh-dialog"), selector: ".nysh-dialog" },
   { name: "remote-access", url: thread, open: tmenu(/^(Travailler dessus|Work on it)/), selector: ".nyra" },
-  // Side drawer on the shared base (the Git drawer has its own bench, git-panel.spec): full height on the right, full screen on the phone.
-  { name: "browser", url: thread, open: tmenu(/^(Navigateur intégré|Built-in browser)/), then: settle(".browser-drawer"), selector: ".browser-drawer" },
+  // Side drawer on the shared base: full height on the right, full screen on the phone.
+  // Opened from the thread header's pull request chip, shown on every width.
+  { name: "git", url: thread, open: (page) => page.getByRole("button", { name: /^(Ouvrir la PR #\d+ dans le panneau Git|Open PR #\d+ in the Git panel)$/ }).filter({ visible: true }).first().click(), then: settle(".git-panel"), selector: ".git-panel" },
   // ≤900 px the request summary is a drawer; wider it stays docked beside the thread (not a window).
   { name: "timeline", url: thread, only: "phone", open: tmenu(/^(Panneau latéral|Side panel)/), then: settle(".agent-chat-timeline-drawer"), selector: ".agent-chat-timeline-drawer" },
   { name: "workflows", url: "", open: (page) => page.evaluate(() => window.dispatchEvent(new CustomEvent("noyau:open-workflows"))), then: settle(".workflows-modal"), noOpener: true, selector: ".workflows-modal" },

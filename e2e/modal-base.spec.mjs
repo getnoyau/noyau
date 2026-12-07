@@ -40,14 +40,14 @@ async function openNewAgent(page) {
   return dialog;
 }
 
-const browserCase = CASES.find((item) => item.name === "browser");
+const drawerCase = CASES.find((item) => item.name === "git");
 async function openDrawer(page) {
-  await page.goto(`/?demo=1${browserCase.url}`);
+  await page.goto(`/?demo=1${drawerCase.url}`);
   await page.waitForFunction(() => window.__noyauMounted, null, { timeout: 30_000 });
   await page.waitForTimeout(DEMO_BOOT_WAIT_MS);
-  await browserCase.open(page);
-  await browserCase.then(page);
-  return page.locator(".ny-modal.browser-drawer");
+  await drawerCase.open(page);
+  await drawerCase.then(page);
+  return page.locator(".ny-modal.git-panel");
 }
 
 // Typing makes the window dirty: every way out asks first, Continuer keeps the text, Abandonner closes.
@@ -301,8 +301,9 @@ test.describe("phone", () => {
     await prepare(page);
     const drawer = await openDrawer(page);
     await expect.poll(async () => { const b = await drawer.boundingBox(); return [Math.round(b.x), Math.round(b.width), Math.round(b.height)]; }).toEqual([0, 390, 844]);
-    await expect(drawer.locator(".ny-modal-close[data-layer-close]")).toBeInViewport();
-    await drawer.locator(".ny-modal-close[data-layer-close]").tap();
+    const close = drawer.getByRole("button", { name: "Fermer", exact: true });
+    await expect(close).toBeInViewport();
+    await close.tap();
     await expect(drawer).toBeHidden();
   });
 });
