@@ -24,3 +24,54 @@ test("agent alerts appear in the in-app feed even if no device receives a push",
   assert.equal(pushes[0][0].tag, "same-thread");
   assert.deepEqual(pushes[0].slice(1), ["alex", "phone"]);
 });
+
+function hooksWith({ working = () => false } = {}) {
+  const pushes = [];
+  const store = new Map([["agent", { assistant: "claude", name: "Atlas", profileId: "alex" }]]);
+  const hooks = new TurnHooks({
+    activeDevice: () => "phone",
+    agentMemory: { checkpoint: async () => {} },
+    agentWorking: async () => working(),
+    migrations: new Map(),
+    notificationIcon: async () => "/icon.svg",
+    primaryProfileId: "owner",
+    projectSetup: { onSettle: async () => {} },
+    projects: { get: () => null },
+    promptTriage: { settleTurnTodos: async () => {} },
+    push: { send: async (payload) => { pushes.push(payload); return 1; } },
+    recordNotification: async () => {},
+    store: { get: (id) => store.get(id), set: async (id, value) => { store.set(id, value); } },
+    watchingSession: () => false,
+  }, { doneSettleMs: 30 });
+  const report = (event) => hooks.handle({ masterAuthenticated: true, body: { source: "claude", sessionId: "agent", event: { session_id: "s1", ...event } } });
+  return { hooks, pushes, report };
+}
+const settle = () => new Promise((resolve) => setTimeout(resolve, 80));
+
+test("intermediate turn ends ring once, after the agent stays idle", async () => {
+  const { pushes, report } = hooksWith();
+  for (let index = 0; index < 4; index += 1) {
+    const result = await report({ hook_event_name: "Stop", last_assistant_message: `step ${index}` });
+    assert.deepEqual(result.body, { sent: false, deferred: true });
+  }
+  assert.equal(pushes.length, 0);
+  await settle();
+  assert.equal(pushes.length, 1);
+  assert.equal(pushes[0].kind, "done");
+});
+
+test("no done alert when the agent started working again", async () => {
+  const { pushes, report } = hooksWith({ working: () => true });
+  await report({ hook_event_name: "Stop", last_assistant_message: "partial" });
+  await settle();
+  assert.equal(pushes.length, 0);
+});
+
+test("a question rings at once and replaces the pending done", async () => {
+  const { pushes, report } = hooksWith();
+  await report({ hook_event_name: "Stop", last_assistant_message: "done?" });
+  const result = await report({ hook_event_name: "Notification", notification_type: "permission_prompt", message: "Claude needs your permission to use Bash" });
+  assert.equal(result.body.sent, true);
+  await settle();
+  assert.deepEqual(pushes.map((payload) => payload.kind), ["waiting"]);
+});

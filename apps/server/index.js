@@ -2321,7 +2321,14 @@ app.use(uploadRoutes({ fileUpload, store, tmux, primaryProfileId, profileUploadD
 
 app.use(notificationRoutes({ push, tmux, projects, sessionVisible, notificationIcon, recordNotification: (profileId, entry) => reminders.notify(profileId, entry, { push: false }) }));
 
-const turnHooks = new TurnHooks({ activeDevice, agentMemory, claudeAccounts, migrations, notificationIcon, primaryProfileId, projectSetup, projects, promptTriage, push, recordNotification: (profileId, entry) => reminders.notify(profileId, entry, { push: false }), sandboxAccounts, schedulePermissionRestart, sessionHandover, store, tmux, watchingSession });
+// The "done" alert rings only if the agent did not start again meanwhile (Stop hook, background task, queued message).
+const agentWorking = async (id) => {
+  const metadata = store.get(id);
+  if (!metadata) return false;
+  const pane = await tmux.capture(id).catch(() => "");
+  return agentStatus(metadata, metadata, promptWatcher.isWaiting(id), Date.now(), pane).state === "working";
+};
+const turnHooks = new TurnHooks({ activeDevice, agentMemory, agentWorking, claudeAccounts, migrations, notificationIcon, primaryProfileId, projectSetup, projects, promptTriage, push, recordNotification: (profileId, entry) => reminders.notify(profileId, entry, { push: false }), sandboxAccounts, schedulePermissionRestart, sessionHandover, store, tmux, watchingSession });
 app.use(hookRoutes({ turnHooks }));
 
 app.use(sessionPromptRoutes({ promptWatcher, relaunchAgent, sessionOwned, sessionVisible, sessionWritable, store, switchExpiredClaude: (id) => switchExpiredClaudeAccount(id), tmux }));

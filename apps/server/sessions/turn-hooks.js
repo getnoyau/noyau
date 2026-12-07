@@ -10,6 +10,9 @@ import { lastClaudeMessage } from "../usage.js";
 import { assistantLabel, usableRecap } from "./assistants.js";
 
 const NOTIFICATION_BODY_CHARS = 220;
+// An engine reports a turn end each time it stops, even when a Stop hook, a background task or a queued message
+// starts it again at once: the "done" alert waits this long and rings only if the agent is still idle.
+const DONE_SETTLE_MS = 20_000;
 const CLAUDE_ACCOUNT_IN_PATH = /\/claude-accounts\/(claude-[a-f0-9]{24})\//;
 
 // Account of a Claude transcript from its folder: accounts/<id>/projects/... or ~/.claude (primary profile).
@@ -32,8 +35,31 @@ function turnKinds(source, event) {
 
 // Engine hooks (Claude Stop/Notification, Codex turn-complete) report a turn: update the agent, follow up, and notify.
 export class TurnHooks {
-  constructor(deps) {
+  constructor(deps, { doneSettleMs = DONE_SETTLE_MS } = {}) {
     this.deps = deps;
+    this.doneSettleMs = doneSettleMs;
+    this.pendingDone = new Map();
+  }
+
+  // Each new report restarts the wait, so a run of intermediate stops ends in at most one alert.
+  deferDone(payload, sessionId, metadata) {
+    this.cancelDone(sessionId);
+    const timer = setTimeout(async () => {
+      this.pendingDone.delete(sessionId);
+      try {
+        if (await this.deps.agentWorking?.(sessionId)) return;
+        await this.deliver(payload, sessionId, this.deps.store?.get(sessionId) || metadata);
+      } catch (error) {
+        logEvent("warn", "agent_done_alert_failed", { sessionId, message: error.message });
+      }
+    }, this.doneSettleMs);
+    timer.unref?.();
+    this.pendingDone.set(sessionId, timer);
+  }
+
+  cancelDone(sessionId) {
+    clearTimeout(this.pendingDone.get(sessionId));
+    this.pendingDone.delete(sessionId);
   }
 
   // An agent may not name any server file as its conversation: only one under its Claude account's folder.
@@ -202,8 +228,15 @@ export class TurnHooks {
     if (kinds.completion) await this.afterCompletion(sessionId, source, metadata, lastMessage);
     let payload = this.alertPayload(source, event, metadata, kinds);
     if (!payload) return { status: 202, body: { sent: false } };
+    const after = permissionRestart?.threadId ? () => schedulePermissionRestart(sessionId, permissionRestart) : null;
     if (kinds.completion && migrations.has(sessionId)) payload = (await this.finishMigration(sessionId, lastMessage)) || payload;
+    else if (payload.kind === "done") {
+      this.deferDone(payload, sessionId, metadata);
+      return { status: 202, body: { sent: false, deferred: true }, after };
+    }
+    // A question supersedes the pending "done": the person must answer, not just read.
+    this.cancelDone(sessionId);
     const devices = await this.deliver(payload, sessionId, metadata);
-    return { status: 200, body: { sent: true, devices }, after: permissionRestart?.threadId ? () => schedulePermissionRestart(sessionId, permissionRestart) : null };
+    return { status: 200, body: { sent: true, devices }, after };
   }
 }
