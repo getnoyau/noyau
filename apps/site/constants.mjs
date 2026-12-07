@@ -62,7 +62,10 @@ export function applyDesktopReleases(releases) {
 export async function resolveDesktopReleases({ fetchImpl = fetch, timeoutMs = 8000 } = {}) {
   const api = REPO.replace("https://github.com/", "https://api.github.com/repos/");
   try {
-    const response = await fetchImpl(`${api}/releases?per_page=30`, { headers: { Accept: "application/vnd.github+json" }, signal: AbortSignal.timeout(timeoutMs) });
+    // Anonymous calls share a 60/hour quota per IP: a token (CI or `gh auth token`) keeps the lookup from failing.
+    const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
+    const headers = { Accept: "application/vnd.github+json", ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+    const response = await fetchImpl(`${api}/releases?per_page=30`, { headers, signal: AbortSignal.timeout(timeoutMs) });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return applyDesktopReleases(await response.json());
   } catch (error) {

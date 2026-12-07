@@ -43,16 +43,16 @@ Installers: [getnoyau.com/download](https://getnoyau.com/download/) (your system
 ### macOS
 1. Install the server with `install.sh`.
 2. Open the `.dmg`, drag Noyau into Applications.
-3. First launch (app not notarized): macOS says it cannot verify Noyau, click "Done". Then open System Settings → Privacy & Security, scroll to "Noyau was blocked" and click "Open Anyway" (macOS 15 and later no longer accept right-click → Open). Alternative in a terminal: `xattr -dr com.apple.quarantine /Applications/Noyau.app`.
+3. The app is signed (Developer ID) and notarized by Apple since 0.305.2: it opens directly.
 
-## Signing (later)
+## Signing
 
-No secrets in the repository. To add to the repository's GitHub secrets once they come out of the vault:
+No secrets in the repository: `.github/workflows/desktop.yml` reads them from the GitHub secrets.
 
 | Secret | Use |
 |---|---|
-| `CSC_LINK`, `CSC_KEY_PASSWORD` | Developer ID Application certificate (.p12 in base64) |
-| `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` | Notarization |
-| `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD` | Windows signing certificate (optional) |
+| `NOYAU_APPLE_DEVID_P12_BASE64`, `NOYAU_APPLE_DEVID_P12_PASSWORD` | Developer ID Application certificate (.p12 in base64) |
+| `NOYAU_ASC_API_KEY`, `NOYAU_ASC_API_KEY_ID`, `NOYAU_ASC_API_ISSUER` | Notarization (App Store Connect API key) |
+| `NOYAU_ANDROID_APK_KEYSTORE_BASE64`, `NOYAU_ANDROID_APK_KEYSTORE_PASSWORD`, `NOYAU_ANDROID_APK_KEY_ALIAS` | Android APK signing |
 
-With `CSC_LINK` set, the config switches on its own to real signing and the hardened runtime; you still need to pass these secrets as `env:` in `.github/workflows/desktop.yml` and add `notarize: true` under `mac`.
+Windows stays unsigned (SmartScreen) until a code signing certificate is provided.
