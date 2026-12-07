@@ -5,6 +5,29 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.305.7", to: "0.305.7", start: "2026-12-07", end: "2026-12-07",
+    en: { title: "Send links and messages while agents work", items: [
+      "Send and Enter deliver your message to the working agent. Only the Later action waits for it to finish. Shared links keep their full address and your note.",
+      "Replies to another agent no longer send a finished-replying alert. Your own requests and delegated agents still do.",
+      "Eight new guides explain how to use Noyau for everyday agent tasks.",
+    ] },
+    fr: { title: "Envoyer des liens et des messages aux agents en cours de travail", items: [
+      "Le bouton Envoyer et la touche Entrée transmettent votre message à l’agent en cours de travail. Seule l’action Plus tard attend la fin de la tâche. Les liens partagés gardent leur adresse complète et votre note.",
+      "Les réponses à un autre agent ne déclenchent plus d’alerte de fin de réponse. Vos propres demandes et les agents délégués restent notifiés.",
+      "Huit nouveaux guides expliquent comment utiliser Noyau pour les tâches courantes de vos agents.",
+    ] },
+    es: { title: "Envía enlaces y mensajes mientras trabajan los agentes", items: [
+      "Enviar y la tecla Intro entregan tu mensaje al agente que está trabajando. Solo la opción Más tarde espera a que termine. Los enlaces compartidos conservan su dirección completa y tu nota.",
+      "Las respuestas a otro agente ya no generan un aviso de fin de respuesta. Tus solicitudes y los agentes delegados sí lo mantienen.",
+      "Ocho guías nuevas explican cómo usar Noyau para las tareas habituales de tus agentes.",
+    ] },
+    de: { title: "Links und Nachrichten senden, während Agenten arbeiten", items: [
+      "Mit Senden oder der Eingabetaste erhält der arbeitende Agent deine Nachricht. Nur die Option Später wartet auf das Ende der Aufgabe. Geteilte Links behalten ihre vollständige Adresse und deine Notiz.",
+      "Antworten an andere Agenten lösen keine Abschlussmeldung mehr aus. Eigene Anfragen und delegierte Agenten werden weiterhin gemeldet.",
+      "Acht neue Anleitungen zeigen, wie du Noyau für alltägliche Agentenaufgaben nutzen kannst.",
+    ] },
+  },
+  {
     from: "0.305.6", to: "0.305.6", start: "2026-12-07", end: "2026-12-07",
     en: { title: "No more \"finished replying\" during long jobs", items: [
       "An agent that waits for a background command or for its subagents no longer sends \"finished replying\" every few minutes: the alert comes once, when everything it launched is done and it has really stopped.",
