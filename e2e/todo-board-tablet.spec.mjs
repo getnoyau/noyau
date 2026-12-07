@@ -56,7 +56,7 @@ for (const item of CASES) {
   });
 }
 
-test("sidebar collapsed at 1032 px: the board takes the width, Menu reopens it", async ({ browser }) => {
+test("sidebar collapsed at 1032 px: the board takes the width, the reopen button brings it back", async ({ browser }) => {
   const { context, page } = await open(browser, CASES[1]);
   const before = await page.locator(".todo-board").evaluate((el) => el.clientWidth);
   await page.getByRole("button", { name: "Replier la barre latérale" }).click();
@@ -65,29 +65,30 @@ test("sidebar collapsed at 1032 px: the board takes the width, Menu reopens it",
   await expect.poll(() => page.locator(".todo-board").evaluate((el) => el.clientWidth)).toBeGreaterThan(before + 200);
   expect(await auditUi(page, { scope: ".todos-page", touchMin: 24 })).toEqual([]);
 
-  await page.locator(".ny-topbar .menu-button").click();
+  // A fixed top-left button unfolds it again, on every page (0d664ec0).
+  const reopen = page.getByRole("button", { name: "Afficher la barre latérale" });
+  await reopen.click();
+  await expect(page.locator(".app-shell")).not.toHaveClass(/sidebar-folded/);
   await expect(page.locator(".ny-sidebar")).toBeVisible();
-  await page.locator(".menu-backdrop").click({ position: { x: 900, y: 600 } });
-  await expect(page.locator(".ny-sidebar")).toBeHidden();
+  await expect(reopen).toHaveCount(0);
 
   // The collapse does not survive a reload: the sidebar never disappears by itself.
-  await page.reload();
-  await expect(page.locator(".app-shell")).not.toHaveClass(/sidebar-folded/);
   await page.getByRole("button", { name: "Replier la barre latérale" }).click();
-  await page.locator(".ny-topbar .menu-button").click();
-  await page.getByRole("button", { name: "Garder la barre latérale ouverte" }).click();
+  await expect(page.locator(".app-shell")).toHaveClass(/sidebar-folded/);
+  await page.reload();
   await expect(page.locator(".app-shell")).not.toHaveClass(/sidebar-folded/);
   await expect(page.locator(".ny-sidebar")).toBeVisible();
   await context.close();
 });
 
-test("in a conversation, the sidebar stays visible even if collapsed elsewhere", async ({ browser }) => {
+test("in a conversation, the sidebar opens unfolded even if collapsed elsewhere", async ({ browser }) => {
   const { context, page } = await open(browser, CASES[1]);
   await page.getByRole("button", { name: "Replier la barre latérale" }).click();
   await page.goto("/?demo=1&session=demo-atlas-checkout");
   await expect(page.locator(".app-shell")).not.toHaveClass(/sidebar-folded/);
   await expect(page.locator(".ny-sidebar")).toBeVisible();
-  await expect(page.locator(".ny-sidebar-fold")).toHaveCount(0);
+  // Conversations can fold the sidebar too since 7caa1a6e.
+  await expect(page.locator(".ny-sidebar-fold")).toBeVisible();
   // Going back to tasks finds the sidebar open.
   await page.goto("/?demo=1&view=todos");
   await expect(page.locator(".ny-sidebar")).toBeVisible();
