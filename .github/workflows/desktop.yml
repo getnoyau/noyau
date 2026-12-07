@@ -25,6 +25,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: node scripts/release-notes.mjs "$(node -p "require('./package.json').version")"
+      # Interface text is translated once per release: every English key must be in fr, es and de here.
+      - run: node scripts/i18n-check.mjs --release
 
   desktop:
     name: Desktop ${{ matrix.name }}

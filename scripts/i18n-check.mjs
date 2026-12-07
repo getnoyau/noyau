@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Checks the keyed translations: node scripts/i18n-check.mjs
-// en.json is the reference; fr, es and de carry exactly its keys, with no invented placeholder,
+// Checks the keyed translations: node scripts/i18n-check.mjs [--release]
+// en.json is the reference; fr, es and de carry only its keys, with no invented placeholder (a missing one falls back to English).
+// --release also requires every English key in fr, es and de: translations are done once per main release, not per commit.
 // and every literal key passed to tr(), trKey(), trCount() or trPlural() in apps/web/src/ and packages/shared/ exists.
 import fs from "node:fs";
 import path from "node:path";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const LANGS = ["fr", "es", "de"];
+const release = process.argv.includes("--release");
 const read = (name) => JSON.parse(fs.readFileSync(path.join(root, `apps/web/src/locales/${name}.json`), "utf8"));
 const en = read("en");
 const tables = Object.fromEntries(LANGS.map((lang) => [lang, read(lang)]));
@@ -25,7 +27,7 @@ for (const lang of LANGS) {
     const known = placeholders(en[key]);
     for (const placeholder of placeholders(value)) if (!known.has(placeholder)) problems.add(`${lang}.json: ${key} invents ${placeholder}`);
   }
-  for (const key of Object.keys(en)) if (!Object.hasOwn(tables[lang], key)) problems.add(`${lang}.json: ${key} missing`);
+  if (release) for (const key of Object.keys(en)) if (!Object.hasOwn(tables[lang], key)) problems.add(`${lang}.json: ${key} missing`);
 }
 
 const QUOTED = String.raw`"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'`;

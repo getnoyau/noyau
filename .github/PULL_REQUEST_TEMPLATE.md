@@ -23,7 +23,7 @@ For visible changes: before/after screenshots, light and dark, desktop and phone
 
 - [ ] `npm test` passes; tests added or updated for the changed behaviour
 - [ ] Interface: `npm run build` succeeds, `auditUi` clean, screenshots attached, [UI guidelines](https://github.com/getnoyau/noyau/blob/main/docs/ui-guidelines.md) followed
-- [ ] New or changed interface text is translated (`node scripts/i18n-check.mjs`)
+- [ ] New interface text is in English (`node scripts/i18n-check.mjs`); other languages are filled at release time
 - [ ] Docs updated if behaviour, configuration or CLI changed
 - [ ] No secrets, personal data, `.data/` or build output committed
 - [ ] I have read and signed the [CLA](https://github.com/getnoyau/noyau/blob/main/docs/legal/CLA.md) (the bot asks on your first PR)
