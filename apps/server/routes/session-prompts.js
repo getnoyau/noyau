@@ -29,6 +29,18 @@ export function sessionPromptRoutes({ promptWatcher, relaunchAgent = null, sessi
     return true;
   };
 
+  // The open question alone, without the conversation: lets a toast answer a permission request in place.
+  router.get("/api/sessions/:id/prompt", async (request, response, next) => {
+    try {
+      if (refuseUnlessWritable(request, response)) return;
+      const id = request.params.id;
+      const prompt = parsePanePrompt(await tmux.capture(id, PROMPT_CAPTURE_LINES)) || parsePanePrompt(await tmux.captureVisible(id));
+      response.set("Cache-Control", "no-store").json({ prompt: prompt || null });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // The screen is read again here: if the question changed since it was shown, nothing is sent.
   router.post("/api/sessions/:id/prompt-answer", async (request, response, next) => {
     try {

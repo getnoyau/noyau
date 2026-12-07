@@ -1,0 +1,73 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* LLM usage in the top bar (.nyq prefix): rings per engine account and their popover. */
+.nyq-anchor { position: relative; display: inline-flex; }
+.ny-topbar .ny-topbar-actions > .nyq-anchor > .nyq-trigger, .nyq-trigger { display: inline-flex; align-items: center; gap: 4px; height: 32px; min-height: 32px; padding: 0 8px 0 6px; border: 1px solid var(--ny-border-subtle, var(--ny-border)); border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text-muted); cursor: pointer; }
+.nyq-trigger:hover, .nyq-trigger[aria-expanded="true"] { background: var(--ny-surface-hover); color: var(--ny-text); }
+.nyq-trigger:focus-visible { outline: 2px solid var(--ny-focus, var(--ny-accent)); outline-offset: 2px; }
+.nyq-percent { margin-left: 2px; font: 600 12px/1 var(--ny-font-mono); font-variant-numeric: tabular-nums; }
+.nyq-percent.is-warning, .nyq-left.is-warning { color: var(--ny-state-waiting); }
+.nyq-percent.is-critical, .nyq-left.is-critical { color: var(--ny-state-error); }
+
+.nyq-ring { --ring: var(--ny-accent); position: relative; display: inline-grid; flex: none; place-items: center; }
+.nyq-ring.is-warning { --ring: var(--ny-state-waiting); }
+.nyq-ring.is-critical { --ring: var(--ny-state-error); }
+.nyq-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+.nyq-ring circle { fill: none; }
+.nyq-ring-track { stroke: color-mix(in srgb, var(--ny-text) 14%, transparent); }
+.nyq-ring-arc { stroke: var(--ring); stroke-linecap: round; transition: stroke-dasharray 300ms var(--ny-ease); }
+.nyq-ring.is-critical .nyq-ring-track { stroke: color-mix(in srgb, var(--ny-state-error) 22%, transparent); }
+.nyq-ring > svg + svg, .nyq-ring > :not(svg:first-child) { position: relative; color: var(--ny-text); }
+
+.nyq-panel { position: absolute; z-index: 90; top: calc(100% + 6px); right: 0; display: flex; flex-direction: column; width: 360px; max-width: calc(100vw - 24px); max-height: min(600px, 80vh); overflow: auto; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-xl); background: var(--ny-surface-raised); box-shadow: var(--ny-shadow-pop); color: var(--ny-text); font-size: var(--ny-text-sm); text-align: left; animation: nyq-in 160ms var(--ny-ease); }
+.nyq-panel button { font: inherit; color: inherit; }
+.nyq-head { display: flex; align-items: center; gap: var(--ny-space-2); min-height: 48px; padding: 0 var(--ny-space-2) 0 var(--ny-space-4); border-bottom: 1px solid var(--ny-border-subtle, var(--ny-border)); }
+.nyq-head b { flex: 1; font-size: 14px; font-weight: 600; }
+.nyq-icon { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text-muted); cursor: pointer; }
+.nyq-icon:hover { background: var(--ny-surface-hover); color: var(--ny-text); }
+.nyq-icon.is-busy svg { animation: nyq-spin 900ms linear infinite; }
+
+.nyq-accounts { display: grid; margin: 0; padding: var(--ny-space-1) 0; list-style: none; }
+.nyq-account { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: var(--ny-space-3); padding: var(--ny-space-3) var(--ny-space-4); }
+.nyq-account + .nyq-account { border-top: 1px solid var(--ny-border-subtle, var(--ny-border)); }
+.nyq-account-main { display: grid; gap: var(--ny-space-2); min-width: 0; }
+.nyq-account-head { display: flex; align-items: center; gap: var(--ny-space-2); min-width: 0; min-height: 22px; }
+.nyq-account-head b { min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.nyq-left { margin-left: auto; flex: none; color: var(--ny-text-muted); font: 600 12px/1 var(--ny-font-mono); font-variant-numeric: tabular-nums; }
+.nyq-window { --bar: var(--ny-accent); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px var(--ny-space-2); align-items: baseline; color: var(--ny-text-muted); font-size: 12px; }
+.nyq-window.is-warning { --bar: var(--ny-state-waiting); }
+.nyq-window.is-critical { --bar: var(--ny-state-error); }
+.nyq-window span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nyq-window small { font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.nyq-bar { grid-column: 1 / -1; display: block; height: 5px; overflow: hidden; border-radius: var(--ny-radius-pill); background: color-mix(in srgb, var(--ny-text) 10%, transparent); }
+.nyq-bar em { display: block; height: 100%; border-radius: inherit; background: var(--bar); }
+.nyq-empty { margin: 0; color: var(--ny-text-muted); font-size: 12px; }
+
+.nyq-trend { display: grid; gap: var(--ny-space-2); padding: var(--ny-space-3) var(--ny-space-4); border-top: 1px solid var(--ny-border-subtle, var(--ny-border)); }
+.nyq-trend header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ny-space-2); }
+.nyq-trend header b { font-size: 12.5px; font-weight: 600; }
+.nyq-trend header small { color: var(--ny-text-muted); font-size: 11.5px; }
+.nyq-trend svg { display: block; width: 100%; height: 56px; overflow: visible; }
+.nyq-trend-base { stroke: var(--ny-border); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.nyq-trend polyline { fill: none; stroke: var(--series); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.nyq-trend circle { fill: var(--series); }
+.nyq-legend { display: flex; flex-wrap: wrap; gap: 4px var(--ny-space-3); margin: 0; padding: 0; list-style: none; color: var(--ny-text-muted); font-size: 11.5px; }
+.nyq-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.nyq-legend i { width: 10px; height: 2px; border-radius: 1px; background: var(--series); }
+.nyq-legend b { color: var(--ny-text); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.nyq-foot { display: flex; justify-content: flex-end; padding: var(--ny-space-2) var(--ny-space-3); border-top: 1px solid var(--ny-border-subtle, var(--ny-border)); }
+.nyq-link { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 var(--ny-space-2); border: 0; border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text-muted); font-weight: 600; font-size: 12.5px; cursor: pointer; }
+.nyq-link:hover { background: var(--ny-surface-hover); color: var(--ny-text); }
+.nyq-icon:focus-visible, .nyq-link:focus-visible { outline: 2px solid var(--ny-focus, var(--ny-accent)); outline-offset: 2px; }
+
+.nyq-scrim { position: fixed; inset: 0; z-index: 89; background: var(--ny-overlay); }
+.nyq-panel.is-sheet { position: fixed; top: auto; right: 0; bottom: 0; left: 0; width: auto; max-width: none; max-height: 82dvh; padding-bottom: var(--ny-safe-bottom); border-bottom: 0; border-radius: var(--ny-radius-xl) var(--ny-radius-xl) 0 0; animation-name: nyq-up; }
+.nyq-panel.is-sheet .nyq-icon, .nyq-panel.is-sheet .nyq-link { min-width: 40px; height: 40px; }
+
+@keyframes nyq-in { from { transform: translateY(-4px); opacity: 0; } }
+@keyframes nyq-up { from { transform: translateY(24px); opacity: 0; } }
+@keyframes nyq-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .nyq-panel, .nyq-icon.is-busy svg { animation: none; } }
+/* Phone home header: a pill matching the round new button. */
+.ny-home-top-end .nyq-trigger.nyq-trigger { height: 48px; min-height: 48px; padding: 0 12px 0 10px; border-color: var(--ny-border-subtle); border-radius: var(--ny-radius-pill); background: var(--ny-surface-raised); color: var(--ny-text); }
+@media (max-width: 759px) { .ny-topbar .ny-topbar-actions > .nyq-anchor > .nyq-trigger, .nyq-trigger { height: 40px; min-height: 40px; } }

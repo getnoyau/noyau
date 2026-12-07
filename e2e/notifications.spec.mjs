@@ -80,12 +80,12 @@ test("push invite enables notifications; a fired reminder shows a toast only wit
   await page.goto("/e2e/notes.html");
   await expect(page.getByRole("button", { name: /Notifications : 2/ })).toBeVisible();
   await page.evaluate(() => window.fireReminder());
-  const toast = page.locator(".nyc-toast");
+  const toast = page.locator(".nyx-card");
   await expect(toast).toContainText("Plan de lancement Atlas");
-  await expect(toast).toHaveClass(/tone-reminder/);
+  await expect(toast).toHaveAttribute("data-event", "reminder");
   // Entry animation only: the timer bar runs for seconds and would stall the wait.
-  await toast.evaluate((node) => Promise.all(node.getAnimations().filter((animation) => animation.effect?.target === node).map((animation) => animation.finished)));
-  expect(await auditUi(page, { scope: ".nyc-toast" })).toEqual([]);
+  await page.locator(".nyx-stack").evaluate((node) => Promise.all(node.getAnimations().filter((animation) => animation.effect?.target === node).map((animation) => animation.finished)));
+  expect(await auditUi(page, { scope: ".nyx-region" })).toEqual([]);
   await toast.getByRole("button", { name: "Ouvrir" }).click();
   await expect(toast).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Titre" })).toHaveValue("Plan de lancement Atlas");
@@ -97,21 +97,6 @@ test("push invite enables notifications; a fired reminder shows a toast only wit
   await page.evaluate(() => window.fireReminder());
   await expect(page.getByRole("button", { name: /Notifications : 3/ })).toBeVisible();
   await expect(toast).toHaveCount(0);
-});
-
-test("a toast with nothing beyond its name holds on two lines, action beside it", async ({ page }) => {
-  await page.goto("/e2e/notes.html");
-  await expect(page.getByRole("button", { name: /Notifications : 2/ })).toBeVisible();
-  await page.evaluate(() => window.fireAgentDone());
-  const toast = page.locator(".nyc-toast");
-  await expect(toast).toHaveClass(/is-compact/);
-  await toast.evaluate((node) => Promise.all(node.getAnimations().filter((animation) => animation.effect?.target === node).map((animation) => animation.finished)));
-  const box = await toast.boundingBox();
-  const title = await toast.locator(".nyc-toast-title").boundingBox();
-  const action = await toast.getByRole("button", { name: "Ouvrir" }).boundingBox();
-  expect(box.height).toBeLessThan(76);
-  expect(action.x).toBeGreaterThan(title.x + title.width - 1);
-  expect(await auditUi(page, { scope: ".nyc-toast" })).toEqual([]);
 });
 
 test("phone: bell opens a bottom sheet and the reminder picker is a sheet", async ({ page }) => {

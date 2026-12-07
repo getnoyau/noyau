@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Notification center, toasts and reminders (.nyc prefix). */
+/* Notification center and reminders (.nyc prefix); toasts live in notification-toasts.css. */
 .nyc-anchor { position: relative; display: inline-flex; }
 .nyc-bell { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 34px; }
 .nyc-bell b { position: absolute; top: 2px; right: 2px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--ny-radius-pill); background: var(--ny-accent); color: var(--ny-accent-contrast); font-size: 10px; font-weight: var(--ny-weight-strong); line-height: 16px; text-align: center; box-shadow: 0 0 0 2px var(--ny-canvas); pointer-events: none; }
@@ -71,46 +71,7 @@
   .nyc-item time, .nyc-item:hover time, .nyc-item:focus-within time { visibility: visible; }
 }
 
-.nyc-toasts { position: fixed; z-index: 120; right: var(--ny-space-4); bottom: calc(var(--ny-space-4) + var(--ny-safe-bottom)); display: grid; gap: var(--ny-space-2); width: min(372px, calc(100vw - 24px)); pointer-events: none; }
 /* Toast: project or agent mark, state eyebrow tinted by tone, one action; the bar shows the time left and pauses on hover. */
-.nyc-toast { --tone: var(--ny-accent); pointer-events: auto; position: relative; overflow: hidden; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: var(--ny-space-3); padding: 14px 10px 14px 14px; border: 1px solid color-mix(in srgb, var(--tone) 26%, var(--ny-border)); border-radius: var(--ny-radius-lg); background: linear-gradient(120deg, color-mix(in srgb, var(--tone) 9%, var(--ny-surface-raised)), var(--ny-surface-raised) 62%); box-shadow: var(--ny-shadow-pop); color: var(--ny-text); font-size: var(--ny-text-sm); animation: nyc-toast-in 180ms var(--ny-ease); }
-.nyc-toast.tone-waiting { --tone: var(--ny-state-waiting); }
-.nyc-toast.tone-done { --tone: var(--ny-state-available); }
-.nyc-toast.tone-reminder, .nyc-toast.tone-info { --tone: var(--blue, var(--ny-accent)); }
-.nyc-toast-visual { position: relative; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--ny-radius-md); }
-.nyc-toast-visual > * { max-width: 36px; max-height: 36px; }
-.nyc-toast-visual .agent-icon, .nyc-toast-visual .project-icon, .nyc-toast-visual img { width: 36px; height: 36px; border-radius: var(--ny-radius-md); }
-.nyc-toast-visual .nyc-kind { width: 36px; height: 36px; color: var(--tone); background: color-mix(in srgb, var(--tone) 14%, transparent); }
-.nyc-toast-dot { position: absolute; right: -3px; bottom: -3px; width: 11px; height: 11px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 2px var(--ny-surface-raised); }
-.nyc-toast.tone-waiting .nyc-toast-dot { animation: nyc-toast-pulse 1.6s ease-in-out infinite; }
-.nyc-toast-main { display: grid; gap: 2px; min-width: 0; }
-.nyc-toast-eyebrow { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 11.5px; line-height: 1.3; color: var(--ny-text-muted); }
-.nyc-toast-eyebrow:empty { display: none; }
-.nyc-toast-project { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nyc-toast-state { flex: none; color: var(--tone); font-weight: 600; }
-.nyc-toast-project + .nyc-toast-state::before { content: "·"; margin-right: 6px; color: var(--ny-text-muted); font-weight: 400; }
-.nyc-toast-title { overflow: hidden; color: var(--ny-text); font-weight: 600; font-size: 14px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
-.nyc-toast-body { display: -webkit-box; overflow: hidden; color: var(--ny-text-muted); font-size: 12.5px; line-height: 1.4; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.nyc-toast-actions { display: flex; gap: 6px; margin-top: 8px; }
-.nyc-toast.is-compact { align-items: center; padding-block: 12px; }
-.nyc-toast.is-compact .nyc-toast-main { grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--ny-space-3); align-items: center; }
-.nyc-toast.is-compact .nyc-toast-main > :not(.nyc-toast-actions) { grid-column: 1; }
-.nyc-toast.is-compact .nyc-toast-actions { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; }
-.nyc-toast.is-compact .nyc-toast-close { margin-top: 0; }
-.nyc-toast-primary { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--tone) 40%, transparent); border-radius: var(--ny-radius-pill); background: color-mix(in srgb, var(--tone) 16%, transparent); color: var(--ny-text); font: 600 12.5px/1 var(--ny-font-sans); cursor: pointer; transition: background 140ms var(--ny-ease), border-color 140ms var(--ny-ease); }
-.nyc-toast-primary:hover { background: color-mix(in srgb, var(--tone) 26%, transparent); border-color: color-mix(in srgb, var(--tone) 60%, transparent); }
-.nyc-toast-primary svg { color: var(--tone); }
-.nyc-toast-primary:focus-visible, .nyc-toast-close:focus-visible { outline: 2px solid var(--ny-focus, var(--ny-accent)); outline-offset: 2px; }
-.nyc-toast-close { display: grid; place-items: center; width: 28px; height: 28px; margin: -4px 0 0; border: 0; border-radius: var(--ny-radius-pill); background: transparent; color: var(--ny-text-muted); cursor: pointer; opacity: .7; transition: opacity 140ms var(--ny-ease), background 140ms var(--ny-ease); }
-.nyc-toast:hover .nyc-toast-close, .nyc-toast-close:focus-visible { opacity: 1; }
-.nyc-toast-close:hover { background: var(--ny-surface-hover); color: var(--ny-text); }
-.nyc-toast-timer { position: absolute; left: 0; bottom: 0; width: 100%; height: 2px; background: color-mix(in srgb, var(--tone) 70%, transparent); transform-origin: left; animation: nyc-toast-timer linear forwards; }
-.nyc-toast:hover .nyc-toast-timer, .nyc-toast:focus-within .nyc-toast-timer { animation-play-state: paused; }
-@keyframes nyc-toast-in { from { transform: translateY(12px) scale(.98); opacity: 0; } }
-@keyframes nyc-toast-timer { to { transform: scaleX(0); } }
-@keyframes nyc-toast-pulse { 50% { box-shadow: 0 0 0 2px var(--ny-surface-raised), 0 0 0 6px color-mix(in srgb, var(--tone) 22%, transparent); } }
-@media (prefers-reduced-motion: reduce) { .nyc-toast { animation: none; } .nyc-toast.tone-waiting .nyc-toast-dot { animation: none; } }
-@media (max-width: 759px) { .nyc-toasts { left: 12px; right: 12px; width: auto; bottom: calc(76px + var(--ny-safe-bottom)); } .nyc-toast-primary { height: 40px; padding: 0 16px; } .nyc-toast-close { width: 40px; height: 40px; margin: -10px -4px 0 0; } }
 
 .nyc-remind { display: inline-flex; align-items: center; gap: 6px; }
 .nyc-remind span { font-size: var(--ny-text-xs); white-space: nowrap; }

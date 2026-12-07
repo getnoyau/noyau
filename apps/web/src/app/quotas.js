@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { tr, LOCALE } from "../i18n.js";
-import { claudeAccountView, visibleClaudeAccounts } from "../claude-account-view.js";
+import { claudeAccountView, freshClaudeLimitResets, sameClaudeAccountAs, visibleClaudeAccounts } from "../claude-account-view.js";
 
 export function providerQuota(quotas, assistant) {
   if (assistant === "codex") {
@@ -82,4 +82,43 @@ export function engineCardStatus(id, assistants, quotas) {
   const percent = Number(quota?.percent);
   if (quota && Number.isFinite(percent)) return { status: tr("app.leftSingular", Math.max(0, Math.round(percent))), tone: percent <= 0 ? "error" : percent < 20 ? "warn" : "ok" };
   return { status: tr("common.ready"), tone: "ok" };
+}
+
+// Readings per engine as the home board shows them: 7-day Codex label, Antigravity pools with the disabled ones, Claude accounts.
+export function quotaSources(quotas = {}) {
+  const antigravityWindows = [...(quotas.antigravity?.windows || []), ...(quotas.antigravity?.unavailableWindows || []).filter((disabled) => !(quotas.antigravity?.windows || []).some((window) => window.windowMinutes === disabled.windowMinutes))].sort((a, b) => (a.windowMinutes || 0) - (b.windowMinutes || 0));
+  const codexWindows = (quotas.codex?.windows || []).map((item) => ({ ...item, label: item.windowMinutes >= 10_080 ? "7 j" : item.label }));
+  const claudeAccounts = visibleClaudeAccounts(quotas.claudeAccounts);
+  const multiClaude = claudeAccounts.length > 1;
+  const claudeRows = claudeAccounts.map((account, index) => ({ ...account, ...claudeAccountView(account), sameAs: sameClaudeAccountAs(claudeAccounts, account), label: `Claude ${index + 1} · ${account.id === "primary" ? tr("common.primary") : account.name}` }));
+  // A single Claude account: the main account's plan, otherwise the one from the quota reading (member profiles).
+  const claudePlan = (claudeRows[0]?.connected ? claudeRows[0].plan : null) || quotas.claude?.plan || null;
+  const singleLimitResets = claudeRows.length ? claudeRows[0].limitResets : freshClaudeLimitResets(quotas.claude);
+  const claudeWindows = claudeRows.length ? (claudeRows[0]?.windows || []) : [
+    quotas.claude?.fiveHour && { label: "5 h", ...quotas.claude.fiveHour },
+    quotas.claude?.sevenDay && { label: "7 j", ...quotas.claude.sevenDay },
+  ].filter(Boolean);
+  return { antigravityWindows, codexWindows, claudeRows, multiClaude, claudePlan, singleLimitResets, claudeWindows };
+}
+
+// One row per subscription (engine account) with its windows; installed(provider) hides engines missing here.
+export function quotaAccounts(quotas = {}, { codexAccounts = [], installed = () => true } = {}) {
+  const { antigravityWindows, codexWindows, claudeRows, multiClaude, claudePlan, singleLimitResets, claudeWindows } = quotaSources(quotas);
+  return [
+    { key: "codex", provider: "codex", name: codexAccounts.length ? tr("app.codexMain") : tr("common.codex"), plan: quotas.codex?.plan, windows: codexWindows },
+    ...codexAccounts.filter((account) => account.connected !== false).map((account) => ({ key: `codex-${account.id}`, provider: "codex", name: `Codex · ${account.name}`, plan: account.plan, windows: account.quota || [], empty: account.quota ? "" : tr("app.reading") })),
+    ...(multiClaude
+      ? claudeRows.map((account) => ({ key: `claude-${account.id}`, provider: "claude", name: account.label, plan: account.plan, limitResets: account.limitResets, windows: account.windows || [], noticeKind: account.notice || null, account }))
+      : [{ key: "claude", provider: "claude", name: tr("common.claude"), plan: claudePlan, limitResets: singleLimitResets, windows: claudeWindows, empty: quotas.claude?.status === "loggedOut" ? tr("app.signedOutReconnectClaude") : tr("common.unknownReset") }]),
+    { key: "antigravity", provider: "antigravity", name: tr("common.antigravity"), plan: quotas.antigravity?.plan, windows: antigravityWindows },
+  ].filter((row) => installed(row.provider));
+}
+
+// A live reading: null means "not read yet", not 0 %.
+export const hasReading = (window) => !window.disabled && window.remainingPercent != null && Number.isFinite(Number(window.remainingPercent));
+
+// The window closest to its limit, the one a ring shows.
+export function tightestWindow(windows) {
+  return (windows || []).filter(hasReading)
+    .reduce((tight, window) => (!tight || Number(window.remainingPercent) < Number(tight.remainingPercent) ? window : tight), null);
 }

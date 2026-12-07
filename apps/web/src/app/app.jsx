@@ -10,7 +10,8 @@ import { requestCreate } from "../create-intents.js";
 import { CommandPalette } from "../command-palette.jsx";
 import { GuideHost } from "../guide/help-center.jsx";
 import { startTour } from "../guide/tour.jsx";
-import { NotificationToasts } from "../notification-center.jsx";
+import { NotificationToasts } from "../notification-toasts.jsx";
+import { publishQuotaState } from "../quota-store.js";
 import { TeamLaunchDialog } from "../project-chat.jsx";
 import { WorkflowsModal } from "../workflows-panel.jsx";
 import { DialogHost, noyauAlert } from "../dialog-host.jsx";
@@ -248,6 +249,8 @@ export function App() {
   const currentProfile = profiles.find((item) => item.id === profileId);
   const isAdmin = isAdminProfile(currentProfile);
   const homeWidgets = useMemo(() => effectiveHomeWidgets(currentProfile?.homeWidgets, allowedWidgets), [currentProfile, allowedWidgets]);
+  const primaryProfile = Boolean(currentProfile?.primary);
+  useEffect(() => { publishQuotaState({ quotas, assistants, primaryProfile, refresh: refreshQuotas }); }, [quotas, assistants, primaryProfile, refreshQuotas]);
 
   const active = sessions.find((session) => session.id === activeId);
   // Public identities and historical links resolve to the current terminal, never a name match.

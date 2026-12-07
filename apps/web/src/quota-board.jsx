@@ -9,17 +9,25 @@ import { PlanBadge } from "./plan-badge.jsx";
 const short = (label) => String(label || "").replace(/^(\d+)\s+([a-z])$/i, "$1$2");
 
 // Added Codex accounts (the default account stays the one from quotas.codex); main profile only, silent otherwise.
+// One poll for every mounted reader (home board, top bar rings).
+const codexPoll = { accounts: [], listeners: new Set(), timer: null };
+function subscribeCodexAccounts(api, listener) {
+  codexPoll.listeners.add(listener);
+  if (codexPoll.listeners.size === 1) {
+    const load = () => api("/api/codex-accounts").then((data) => { codexPoll.accounts = Array.isArray(data?.accounts) ? data.accounts : []; for (const notify of codexPoll.listeners) notify(); }, () => {});
+    load();
+    codexPoll.timer = setInterval(load, 60_000);
+  }
+  return () => { codexPoll.listeners.delete(listener); if (!codexPoll.listeners.size) clearInterval(codexPoll.timer); };
+}
 export function useCodexAccountRows(api, enabled = true) {
-  const [accounts, setAccounts] = useState([]);
+  const [accounts, setAccounts] = useState(codexPoll.accounts);
   useEffect(() => {
     if (!enabled || !api) return undefined;
-    let alive = true;
-    const load = () => api("/api/codex-accounts").then((data) => { if (alive) setAccounts(Array.isArray(data?.accounts) ? data.accounts : []); }, () => {});
-    load();
-    const timer = setInterval(load, 60_000);
-    return () => { alive = false; clearInterval(timer); };
+    setAccounts(codexPoll.accounts);
+    return subscribeCodexAccounts(api, () => setAccounts(codexPoll.accounts));
   }, [api, enabled]);
-  return accounts;
+  return enabled ? accounts : [];
 }
 
 // One row per subscription: name, windows (5 h, 7 d...) as bars. The list scrolls when there are many accounts.

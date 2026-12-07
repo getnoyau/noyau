@@ -1,0 +1,106 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* In-app toasts (.nyx prefix): one layered card per agent, coloured by the event. */
+.nyx-region { position: fixed; z-index: 120; right: var(--ny-space-4); bottom: calc(var(--ny-space-4) + var(--ny-safe-bottom)); display: grid; gap: var(--ny-space-3); width: min(392px, calc(100vw - 24px)); pointer-events: none; }
+.nyx-region > * { pointer-events: auto; }
+
+/* Cards of the same agent peek out below the newest one. */
+.nyx-stack { --tone: var(--ny-accent); position: relative; isolation: isolate; animation: nyx-in 200ms var(--ny-ease); }
+.nyx-stack.has-stack { margin-bottom: 6px; }
+.nyx-stack.has-deep-stack { margin-bottom: 11px; }
+.nyx-stack::before, .nyx-stack::after { content: ""; position: absolute; z-index: -1; inset: auto 10px -6px; height: 24px; border: 1px solid var(--ny-border); border-top: 0; border-radius: 0 0 var(--ny-radius-xl) var(--ny-radius-xl); background: var(--ny-surface-raised); opacity: 0; }
+.nyx-stack.has-stack::before { opacity: .9; }
+.nyx-stack.has-deep-stack::after { inset: auto 20px -11px; opacity: .55; }
+
+.nyx-card { position: relative; overflow: hidden; display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; column-gap: var(--ny-space-3); row-gap: var(--ny-space-2); padding: 14px 12px 12px 14px; border: 1px solid color-mix(in srgb, var(--tone) 30%, var(--ny-border)); border-radius: var(--ny-radius-xl); background: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--tone) 11%, transparent), transparent 60%), var(--ny-surface-raised); box-shadow: var(--ny-shadow-pop), 0 0 0 4px color-mix(in srgb, var(--tone) 5%, transparent); color: var(--ny-text); font-size: var(--ny-text-sm); }
+.nyx-card:focus-within { border-color: color-mix(in srgb, var(--tone) 55%, var(--ny-border)); }
+
+.nyx-avatar { position: relative; grid-row: 1; display: grid; place-items: center; width: 40px; height: 40px; }
+.nyx-avatar .agent-icon, .nyx-avatar .project-icon, .nyx-avatar img, .nyx-avatar .nyx-kind { width: 40px; height: 40px; border-radius: var(--ny-radius-lg); }
+.nyx-kind { display: grid; place-items: center; color: var(--tone); background: color-mix(in srgb, var(--tone) 14%, transparent); }
+.nyx-engine { position: absolute; left: -4px; bottom: -4px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--ny-surface-raised); box-shadow: 0 0 0 1px var(--ny-border); }
+.nyx-live { position: absolute; right: -3px; bottom: -3px; width: 12px; height: 12px; border-radius: 50%; background: var(--ny-state-available); box-shadow: 0 0 0 2px var(--ny-surface-raised); }
+.nyx-live[data-state="working"] { background: var(--ny-state-working); animation: nyx-pulse 1.6s ease-in-out infinite; }
+.nyx-live[data-state="waiting"] { background: var(--ny-state-waiting); animation: nyx-pulse 1.6s ease-in-out infinite; }
+.nyx-live[data-state="limited"], .nyx-live[data-state="exhausted"] { background: var(--ny-state-limited); }
+.nyx-live[data-state="error"] { background: var(--ny-state-error); }
+
+.nyx-head { grid-column: 2; display: grid; gap: 3px; min-width: 0; align-content: center; }
+.nyx-who { display: flex; align-items: baseline; gap: 6px; min-width: 0; line-height: 1.3; }
+.nyx-name { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--ny-text); font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.nyx-project { flex: 0 1 auto; min-width: 48px; max-width: 46%; overflow: hidden; color: var(--ny-text-muted); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+.nyx-project::before { content: "·"; margin-right: 6px; }
+.nyx-meta { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--ny-text-muted); font-size: 11.5px; line-height: 1.2; }
+.nyx-label { display: inline-flex; flex: none; align-items: center; gap: 5px; height: 20px; padding: 0 8px; border-radius: var(--ny-radius-pill); background: color-mix(in srgb, var(--tone) 15%, transparent); color: color-mix(in srgb, var(--tone) 82%, var(--ny-text)); font-weight: 600; letter-spacing: .01em; }
+.nyx-label i { width: 6px; height: 6px; border-radius: 50%; background: var(--tone); }
+.nyx-card.is-approval .nyx-label i, .nyx-card.is-question .nyx-label i { animation: nyx-blink 1.4s ease-in-out infinite; }
+.nyx-again { flex: none; color: var(--tone); font-weight: 600; }
+.nyx-region .ny-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.nyx-meta time { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Dismiss button wrapped in the auto-dismiss countdown ring. */
+.nyx-close { position: relative; grid-column: 3; grid-row: 1; align-self: start; display: grid; place-items: center; width: 32px; height: 32px; margin: -4px -2px 0 0; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ny-text-muted); cursor: pointer; transition: background 140ms var(--ny-ease), color 140ms var(--ny-ease); }
+.nyx-close:hover { background: var(--ny-surface-hover); color: var(--ny-text); }
+.nyx-countdown { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); pointer-events: none; }
+.nyx-countdown circle { fill: none; stroke: color-mix(in srgb, var(--tone) 55%, transparent); stroke-width: 1.5; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 0; animation: nyx-countdown linear forwards; }
+.nyx-card:hover .nyx-countdown circle, .nyx-card:focus-within .nyx-countdown circle, .nyx-card.is-held .nyx-countdown circle { animation-play-state: paused; }
+
+.nyx-body { grid-column: 2 / -1; display: grid; gap: var(--ny-space-2); min-width: 0; }
+.nyx-excerpt { display: -webkit-box; margin: 0; overflow: hidden; color: var(--ny-text); font-size: 13px; line-height: 1.45; opacity: .88; overflow-wrap: anywhere; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.nyx-facts { display: flex; flex-wrap: wrap; gap: 4px 6px; min-width: 0; }
+.nyx-facts > span { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; height: 22px; padding: 0 8px; border: 1px solid var(--ny-border-subtle, var(--ny-border)); border-radius: var(--ny-radius-pill); color: var(--ny-text-muted); font-size: 11.5px; white-space: nowrap; }
+.nyx-facts > span svg { flex: none; }
+.nyx-facts bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.nyx-fact-mono { max-width: 190px !important; font-family: var(--ny-font-mono); font-size: 11px !important; }
+.nyx-added { color: var(--ny-state-available); font-weight: 600; font-family: var(--ny-font-mono); }
+.nyx-removed { color: var(--ny-state-error); font-weight: 600; font-family: var(--ny-font-mono); }
+.nyx-facts .nyx-pass { color: var(--ny-state-available); }
+.nyx-facts .nyx-fail { color: var(--ny-state-error); }
+
+.nyx-actions { display: flex; align-items: center; gap: 6px; min-width: 0; padding-top: 2px; }
+.nyx-spacer { flex: 1; }
+.nyx-btn { display: inline-flex; flex: none; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-pill); background: transparent; color: var(--ny-text); font: 600 12.5px/1 var(--ny-font-sans); cursor: pointer; transition: background 140ms var(--ny-ease), border-color 140ms var(--ny-ease); }
+.nyx-btn:hover { background: var(--ny-surface-hover); }
+.nyx-btn-primary { border-color: color-mix(in srgb, var(--tone) 45%, transparent); background: color-mix(in srgb, var(--tone) 18%, transparent); }
+.nyx-btn-primary:hover { border-color: color-mix(in srgb, var(--tone) 65%, transparent); background: color-mix(in srgb, var(--tone) 28%, transparent); }
+.nyx-btn-primary svg { color: color-mix(in srgb, var(--tone) 80%, var(--ny-text)); }
+.nyx-btn:disabled { cursor: default; opacity: .55; }
+.nyx-icon { display: grid; flex: none; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ny-text-muted); cursor: pointer; }
+.nyx-icon:hover { background: var(--ny-surface-hover); color: var(--ny-text); }
+.nyx-more { flex: none; height: 30px; padding: 0 10px; border: 0; border-radius: var(--ny-radius-pill); background: transparent; color: var(--ny-text-muted); font: 600 12px/1 var(--ny-font-sans); cursor: pointer; }
+.nyx-more:hover { background: var(--ny-surface-hover); color: var(--ny-text); }
+.nyx-btn:focus-visible, .nyx-icon:focus-visible, .nyx-more:focus-visible, .nyx-close:focus-visible { outline: 2px solid var(--ny-focus, var(--ny-accent)); outline-offset: 2px; }
+
+.nyx-reply { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.nyx-reply input { flex: 1; min-width: 0; height: 32px; padding: 0 12px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-pill); background: var(--ny-surface); color: var(--ny-text); font: 13px/1 var(--ny-font-sans); }
+.nyx-reply input:focus { border-color: color-mix(in srgb, var(--tone) 60%, var(--ny-border)); outline: none; }
+.nyx-reply .nyx-btn { height: 32px; }
+.nyx-sent { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--ny-state-available); font-weight: 600; }
+.nyx-error { margin: 0; color: var(--ny-state-error); font-size: 12px; }
+
+.nyx-earlier { display: grid; gap: 2px; margin: 0; padding: 6px 0 0; border-top: 1px solid var(--ny-border-subtle, var(--ny-border)); list-style: none; }
+.nyx-earlier li { display: grid; grid-template-columns: 6px auto minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 24px; color: var(--ny-text-muted); font-size: 12px; }
+.nyx-earlier li i { width: 6px; height: 6px; border-radius: 50%; background: var(--tone); }
+.nyx-earlier li b { color: var(--ny-text); font-weight: 600; }
+.nyx-earlier li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.nyx-footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 0 4px; color: var(--ny-text-muted); font-size: 12px; }
+.nyx-footer .nyx-more { background: var(--ny-surface-raised); box-shadow: var(--ny-shadow-pop); }
+
+@keyframes nyx-in { from { transform: translateY(12px) scale(.98); opacity: 0; } }
+@keyframes nyx-countdown { to { stroke-dashoffset: 100; } }
+@keyframes nyx-pulse { 50% { opacity: .55; } }
+@keyframes nyx-blink { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .nyx-stack, .nyx-live, .nyx-label i { animation: none !important; } }
+
+/* Phone: a sheet from the top, under the status bar, with 40 px targets. */
+@media (max-width: 759px) {
+  .nyx-region { top: calc(var(--ny-safe-top) + 8px); right: 8px; bottom: auto; left: 8px; width: auto; }
+  .nyx-stack { animation-name: nyx-down; }
+  .nyx-card { grid-template-columns: 40px minmax(0, 1fr) auto; padding: 12px 10px 12px 12px; }
+  .nyx-body { grid-column: 1 / -1; }
+  .nyx-btn, .nyx-reply .nyx-btn, .nyx-reply input { height: 40px; }
+  .nyx-btn { padding: 0 16px; }
+  .nyx-icon, .nyx-more { min-width: 40px; height: 40px; }
+  .nyx-close { width: 40px; height: 40px; margin: -8px -4px 0 0; }
+  @keyframes nyx-down { from { transform: translateY(-16px); opacity: 0; } }
+}

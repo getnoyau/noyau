@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import path from "node:path";
-import { agentAlertBody, agentAlertTitle } from "../../../packages/shared/agent-alerts.js";
+import { agentAlertBody, agentAlertTitle, alertExcerpt, attentionAsk } from "../../../packages/shared/agent-alerts.js";
 import { claudeNeedsAttention } from "../agent-notification.js";
 import { readConversationTail } from "../conversation-tail.js";
 import { classifyUserText } from "../transcript-events.js";
@@ -144,14 +144,18 @@ export class TurnHooks {
     void projectSetup.onSettle(sessionId, store.get(sessionId) || metadata).catch((error) => logEvent("warn", "agent_turn_scripts_failed", { sessionId, message: error.message }));
   }
 
-  alertPayload(source, event, metadata, kinds) {
+  // excerpt: what the agent said or asks, shown by the toast, the push and the desktop alert instead of a generic line.
+  alertPayload(source, event, metadata, kinds, lastMessage = "") {
     const projectName = metadata.projectId ? this.deps.projects.get(metadata.projectId)?.name : null;
     const title = agentAlertTitle(projectName, metadata.name);
     if (kinds.attention) {
+      const ask = attentionAsk(event.notification_type);
       return {
         title,
-        body: agentAlertBody("waiting", metadata.name),
+        body: agentAlertBody(ask === "approval" ? "approval" : "waiting", metadata.name),
         kind: "waiting",
+        ask,
+        excerpt: alertExcerpt(event.message),
         tag: `claude-${event.session_id || "attention"}-${event.notification_type || "notification"}`,
       };
     }
@@ -160,6 +164,7 @@ export class TurnHooks {
         title,
         body: agentAlertBody("done", metadata.name),
         kind: "done",
+        excerpt: alertExcerpt(lastMessage),
         tag: `${source}-${event["thread-id"] || event.session_id || "complete"}`,
       };
     }
@@ -205,11 +210,18 @@ export class TurnHooks {
     }
   }
 
+  // The sessions list carries it, so the desktop alert raised by the app shows the same excerpt.
+  async rememberAlert(sessionId, payload) {
+    const { store } = this.deps;
+    const current = store.get(sessionId);
+    if (current) await store.set(sessionId, { ...current, lastAlert: { kind: payload.kind, ask: payload.ask || null, excerpt: payload.excerpt, at: new Date().toISOString() } });
+  }
+
   // An open screen on this agent needs no alert; otherwise only the device in use rings.
   async deliver(payload, sessionId, metadata) {
     const { activeDevice, notificationIcon, primaryProfileId, push, recordNotification, watchingSession } = this.deps;
     const profileId = metadata.profileId || primaryProfileId;
-    payload.body = String(payload.body).replace(/\s+/g, " ").trim().slice(0, NOTIFICATION_BODY_CHARS);
+    payload.body = String(payload.excerpt || payload.body).replace(/\s+/g, " ").trim().slice(0, NOTIFICATION_BODY_CHARS);
     payload.icon ||= await notificationIcon(sessionId);
     payload.sessionId = sessionId;
     payload.url ||= sessionUrl(sessionId, profileId);
@@ -218,7 +230,7 @@ export class TurnHooks {
     if (watchingSession(profileId, sessionId)) return 0;
     // Push tags group OS alerts; they must not suppress distinct entries in the in-app feed.
     // The agent and its state let the in-app toast show the project logo and the right action.
-    const target = { kind: "session", id: sessionId, state: payload.kind || "update" };
+    const target = { kind: "session", id: sessionId, state: payload.kind || "update", ...(payload.ask ? { ask: payload.ask } : {}), ...(payload.excerpt ? { excerpt: payload.excerpt } : {}) };
     await recordNotification(profileId, { kind: "agent", title: payload.title, body: payload.body, url: payload.url, target }).catch(() => {});
     return push.send(payload, profileId, activeDevice(profileId));
   }
@@ -241,7 +253,8 @@ export class TurnHooks {
       ? event.last_assistant_message || await lastClaudeMessage(event.transcript_path)
       : event["last-assistant-message"] || "";
     if (kinds.completion) await this.afterCompletion(sessionId, source, metadata, lastMessage);
-    let payload = this.alertPayload(source, event, metadata, kinds);
+    let payload = this.alertPayload(source, event, metadata, kinds, lastMessage);
+    if (payload?.excerpt) await this.rememberAlert(sessionId, payload);
     if (!payload) return { status: 202, body: { sent: false } };
     const after = permissionRestart?.threadId ? () => schedulePermissionRestart(sessionId, permissionRestart) : null;
     if (kinds.completion && migrations.has(sessionId)) payload = (await this.finishMigration(sessionId, lastMessage)) || payload;

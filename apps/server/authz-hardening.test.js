@@ -18,6 +18,7 @@ test("members do not drive host agents nor relaunch into withdrawn projects", { 
 
   await t.test("a writer of the project cannot answer for or message the admin's host agent", async () => {
     assert.equal((await sam("POST", "/api/sessions/atlas-agent/prompt-answer", { json: { answer: "1" } })).status, 403);
+    assert.equal((await sam("GET", "/api/sessions/atlas-agent/prompt")).status, 403, "nor read the open question to answer it from a toast");
     assert.equal((await sam("POST", "/api/map/agents/atlas-agent/message", { json: { message: "rm -rf ~" } })).status, 403);
     assert.notEqual((await alex("POST", "/api/map/agents/atlas-agent/message", { json: { message: "x" } })).status, 403, "the owner still drives it");
   });

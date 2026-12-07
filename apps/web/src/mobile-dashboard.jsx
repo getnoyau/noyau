@@ -9,6 +9,7 @@ import { LOCALE, currentLanguage, tr } from "./i18n.js";
 import { InboxButton } from "./command-palette.jsx";
 import { SyncStatus } from "./offline/sync-status.jsx";
 import { NotificationBell } from "./notification-center.jsx";
+import { UsageRings } from "./usage-rings.jsx";
 import { PlanBadge } from "./plan-badge.jsx";
 import { NyMark, SpaceGlyph } from "./mobile/space-screen.jsx";
 import { HomeComposer, ENGINE_LABEL } from "./mobile/home-composer.jsx";
@@ -60,7 +61,7 @@ export function MobileDashboard({ onConnectEngine, onView, sessions, projects, g
     <header className="ny-home-top">
       <button type="button" className="ny-round-button" aria-label={tr("common.menu")} onClick={() => window.dispatchEvent(new CustomEvent("noyau:mobile-menu"))}><SpaceGlyph name="menu" /></button>
       <span className="ny-home-brand" aria-hidden="true"><NyMark />Noyau</span>
-      {onCreate ? <button type="button" className="ny-round-button ny-home-new" data-tour="new-agent" aria-haspopup="dialog" aria-label={tr("common.new")} onClick={() => window.dispatchEvent(new CustomEvent("noyau:mobile-menu", { detail: { sheet: "new" } }))}><AppIcon name="plus" size={22} /></button> : <button type="button" className="ny-round-button" data-tour="new-agent" onClick={onNew} aria-label={tr("common.newAgent")}><AppIcon name="edit" size={20} /></button>}
+      <div className="ny-home-top-end">{api && <UsageRings api={api} />}{onCreate ? <button type="button" className="ny-round-button ny-home-new" data-tour="new-agent" aria-haspopup="dialog" aria-label={tr("common.new")} onClick={() => window.dispatchEvent(new CustomEvent("noyau:mobile-menu", { detail: { sheet: "new" } }))}><AppIcon name="plus" size={22} /></button> : <button type="button" className="ny-round-button" data-tour="new-agent" onClick={onNew} aria-label={tr("common.newAgent")}><AppIcon name="edit" size={20} /></button>}</div>
     </header>
     <section className="ny-home-hello">
       <h1 title={profileName || undefined}>{greeting}{first ? `, ${first}` : ""}</h1>

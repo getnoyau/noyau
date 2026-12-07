@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { QuotaBoard, useCodexAccountRows } from "../quota-board.jsx";
 import { SignInModal } from "../sign-in-modal.jsx";
-import { freshClaudeLimitResets, claudeAccountView, visibleClaudeAccounts, sameClaudeAccountAs } from "../claude-account-view.js";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { openSettingsSection } from "../shell/settings-sections.jsx";
 import { MobileDashboard } from "../mobile-dashboard.jsx";
@@ -23,7 +22,7 @@ import { profileCacheKey } from "./profile.js";
 import { api } from "./api.js";
 import { AgentIcon, ProjectIcon } from "./project-icons.jsx";
 import { DashboardAgentCard, AgentArchives } from "./dashboard-cards.jsx";
-import { formatReset, resetShort, resetCountdown } from "./quotas.js";
+import { formatReset, quotaAccounts, quotaSources, resetShort, resetCountdown } from "./quotas.js";
 import { AGENT_SORT_TOOLTIPS } from "./agent-list.jsx";
 import { ResourcesPanel } from "./resources-panel.jsx";
 
@@ -99,19 +98,8 @@ export function Dashboard({ primaryProfile = false, sessions, projects, onProjec
   const linkedProjects = new Set(sessions.map((session) => session.projectId).filter(Boolean)).size;
   const favoriteCount = sessions.filter((session) => session.favorite).length;
 
-  const antigravityWindows = [...(quotas.antigravity?.windows || []), ...(quotas.antigravity?.unavailableWindows || []).filter((disabled) => !(quotas.antigravity?.windows || []).some((window) => window.windowMinutes === disabled.windowMinutes))].sort((a, b) => (a.windowMinutes || 0) - (b.windowMinutes || 0));
-  const codexWindows = (quotas.codex?.windows || []).map((item) => ({ ...item, label: item.windowMinutes >= 10_080 ? "7 j" : item.label }));
-  const claudeAccounts = visibleClaudeAccounts(quotas.claudeAccounts);
-  const multiClaude = claudeAccounts.length > 1;
-  const claudeRows = claudeAccounts.map((account, index) => ({ ...account, ...claudeAccountView(account), sameAs: sameClaudeAccountAs(claudeAccounts, account), label: `Claude ${index + 1} · ${account.id === "primary" ? tr("common.primary") : account.name}` }));
-  // A single Claude account: the main account's plan, otherwise the one from the quota reading (member profiles).
-  const claudePlan = (claudeRows[0]?.connected ? claudeRows[0].plan : null) || quotas.claude?.plan || null;
-  const singleLimitResets = claudeRows.length ? claudeRows[0].limitResets : freshClaudeLimitResets(quotas.claude);
+  const { antigravityWindows, codexWindows, claudeRows, multiClaude, claudePlan, singleLimitResets, claudeWindows } = quotaSources(quotas);
   const claudeNotice = (kind) => ({ checking: tr("app.checkingAccount"), disconnected: tr("common.signPending"), identityUnknown: tr("app.identityCouldNotVerified"), router: tr("app.apiProviderQuotaNotTracked"), duplicate: tr("common.reconnectionRequired"), unavailable: tr("app.quotaUnavailableOutdated"), resetPending: tr("app.resetNeedsVerification"), tokenExpired: tr("common.tokenExpired") })[kind] || "";
-  const claudeWindows = claudeRows.length ? (claudeRows[0]?.windows || []) : [
-    quotas.claude?.fiveHour && { label: "5 h", ...quotas.claude.fiveHour },
-    quotas.claude?.sevenDay && { label: "7 j", ...quotas.claude.sevenDay },
-  ].filter(Boolean);
 
   // Codex accounts: main profile route; a member got a 403 every minute.
   const codexAccountRows = useCodexAccountRows(api, primaryProfile);
@@ -122,14 +110,14 @@ export function Dashboard({ primaryProfile = false, sessions, projects, onProjec
   const installedEngine = (provider) => !assistants || assistants[provider] !== false;
   const [reconnecting, setReconnecting] = useState(null);
   const RECONNECT_NOTICES = new Set(["tokenExpired", "duplicate", "disconnected"]);
-  const quotaRows = [
-    { key: "codex", provider: "codex", name: codexAccountRows.length ? tr("app.codexMain") : tr("common.codex"), plan: quotas.codex?.plan, limitResets: codexResets, onResetUsed: afterReset, windows: codexWindows },
-    ...codexAccountRows.filter((account) => account.connected !== false).map((account) => ({ key: `codex-${account.id}`, provider: "codex", name: `Codex · ${account.name}`, plan: account.plan, windows: account.quota || [], empty: account.quota ? "" : tr("app.reading") })),
-    ...(multiClaude
-      ? claudeRows.map((account) => ({ key: `claude-${account.id}`, provider: "claude", name: account.label, plan: account.plan, limitResets: account.limitResets, windows: account.windows || [], notice: account.notice ? claudeNotice(account.notice) : "", action: RECONNECT_NOTICES.has(account.notice) ? { label: tr("common.reconnect"), onClick: () => setReconnecting(account) } : null }))
-      : [{ key: "claude", provider: "claude", name: tr("common.claude"), plan: claudePlan, limitResets: singleLimitResets, windows: claudeWindows, empty: quotas.claude?.status === "loggedOut" ? tr("app.signedOutReconnectClaude") : tr("common.unknownReset") }]),
-    { key: "antigravity", provider: "antigravity", name: tr("common.antigravity"), plan: quotas.antigravity?.plan, windows: antigravityWindows },
-  ].filter((row) => installedEngine(row.provider)).map((row) => ({ ...row, empty: row.empty || tr("common.noReadingYet"), emptyHint: tr("common.readingAppearsOnceAgentEngine") }));
+  const quotaRows = quotaAccounts(quotas, { codexAccounts: codexAccountRows, installed: installedEngine }).map((row) => ({
+    ...row,
+    ...(row.key === "codex" ? { limitResets: codexResets, onResetUsed: afterReset } : {}),
+    notice: row.noticeKind ? claudeNotice(row.noticeKind) : "",
+    action: RECONNECT_NOTICES.has(row.noticeKind) ? { label: tr("common.reconnect"), onClick: () => setReconnecting(row.account) } : null,
+    empty: row.empty || tr("common.noReadingYet"),
+    emptyHint: tr("common.readingAppearsOnceAgentEngine"),
+  }));
   const quotaList = [{name:tr("common.codex"),provider:"codex",plan:quotas.codex?.plan,limitResets:codexResets,onResetUsed:afterReset,windows:codexWindows},{name:tr("common.antigravity"),provider:"antigravity",plan:quotas.antigravity?.plan,windows:antigravityWindows},...(multiClaude ? claudeRows.map((account) => ({ name: account.label, provider: "claude", plan: account.plan, limitResets: account.limitResets, windows: account.windows, notice: claudeNotice(account.notice), reconnect: RECONNECT_NOTICES.has(account.notice), onReconnect: () => setReconnecting(account), account })) : [{name:tr("common.claude"),provider:"claude",plan:claudePlan,limitResets:singleLimitResets,windows:claudeWindows}])].filter((quota) => installedEngine(quota.provider));
   const connectEngine = () => { openSettingsSection("moteurs"); onView("settings"); };
 

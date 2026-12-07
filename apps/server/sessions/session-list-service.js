@@ -150,6 +150,7 @@ export function createSessionsView({
       restrictions: metadata.restrictions || null,
       autoFresh: metadata.autoFresh !== false,
       contextAdvice: contextAdvice(enrichedSession),
+      lastAlert: metadata.lastAlert || null,
     };
   }
 

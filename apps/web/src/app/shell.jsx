@@ -9,6 +9,7 @@ import { NewMenuButton } from "../new-menu.jsx";
 import { Mark } from "../noyau-mark.jsx";
 import { InboxButton } from "../command-palette.jsx";
 import { NotificationBell } from "../notification-center.jsx";
+import { UsageRings } from "../usage-rings.jsx";
 import { noyauAlert } from "../dialog-host.jsx";
 import { useDismiss } from "../use-dismiss.js";
 import { isNative, nativeNetworkStatus } from "../native-mobile.js";
@@ -78,7 +79,7 @@ export function Sidebar({ sessions, projects = [], activeId, view, onOpen, onVie
 export function Header({ title, subtitle, onMenu, actionLabel = tr("common.newAgent"), onAction, onCreate, onBack, backLabel, phoneBar = true }) {
   const [network, setNetwork] = useState(null);
   useEffect(() => { if (!isNative) return; let disposed = false; const update = () => nativeNetworkStatus().then((value) => { if (!disposed) setNetwork(value); }).catch(() => {}); update(); window.addEventListener("noyau:network-return", update); return () => { disposed = true; window.removeEventListener("noyau:network-return", update); }; }, []);
-  return <>{phoneBar && <PhoneViewBar title={title} onBack={onBack} backLabel={backLabel} />}<PageHeader title={title} subtitle={subtitle} note={isNative && network ? `${tr(networkLabel(network))} ${tr("app.vpnCantVerified")}` : null} onMenu={onMenu} actionLabel={actionLabel} onAction={onAction} actionSlot={onCreate ? <NewMenuButton onSelect={onCreate} /> : null} onBack={onBack} backLabel={backLabel} inboxSlot={<><SyncStatus /><NotificationBell api={api} /><InboxButton api={api} /></>} /></>;
+  return <>{phoneBar && <PhoneViewBar title={title} onBack={onBack} backLabel={backLabel} />}<PageHeader title={title} subtitle={subtitle} note={isNative && network ? `${tr(networkLabel(network))} ${tr("app.vpnCantVerified")}` : null} onMenu={onMenu} actionLabel={actionLabel} onAction={onAction} actionSlot={onCreate ? <NewMenuButton onSelect={onCreate} /> : null} onBack={onBack} backLabel={backLabel} inboxSlot={<><SyncStatus /><UsageRings api={api} /><NotificationBell api={api} /><InboxButton api={api} /></>} /></>;
 }
 
 // Native fullscreen: available on the PC (Firefox, Chrome), missing on iOS where the API does not exist.

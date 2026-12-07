@@ -2,7 +2,8 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { NotesView } from "../apps/web/src/notes.jsx";
-import { NotificationBell, NotificationToasts, setPushState } from "../apps/web/src/notification-center.jsx";
+import { NotificationBell, setPushState } from "../apps/web/src/notification-center.jsx";
+import { NotificationToasts } from "../apps/web/src/notification-toasts.jsx";
 import "../apps/web/src/styles.css";
 import "../apps/web/src/design/theme-neutral.css";
 import "../apps/web/src/design/theme-light.css";
@@ -74,11 +75,6 @@ window.addEventListener("noyau:navigate-todo", (event) => window.navigations.pus
 window.addEventListener("noyau:navigate-note", (event) => window.navigations.push({ note: event.detail.id }));
 window.fireReminder = () => {
   feedItems = [{ id: `ntf-${feedItems.length + 10}`, kind: "reminder", title: "Plan de lancement Atlas", body: "Atlas", url: "/?view=notes&note=n-1", target: { kind: "note", id: "n-1" }, at: Date.now(), readAt: null }, ...feedItems];
-  window.dispatchEvent(new Event("noyau:feed-refresh"));
-};
-// An agent that finished: name and state only, nothing more to say.
-window.fireAgentDone = () => {
-  feedItems = [{ id: `ntf-${feedItems.length + 10}`, kind: "agent", title: "Atlas", body: "", target: { kind: "agent", state: "done" }, url: "/?view=notes&note=n-1", at: Date.now(), readAt: null }, ...feedItems];
   window.dispatchEvent(new Event("noyau:feed-refresh"));
 };
 const feedView = () => ({ items: feedItems, unread: feedItems.filter((item) => !item.readAt).length, total: feedItems.length });
