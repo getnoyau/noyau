@@ -351,6 +351,26 @@ export const ENGINE_REGISTRY = [
     capabilities: { models: false, resume: false, yolo: false, prompt: false },
   },
   {
+    id: "freehand",
+    docs: "https://github.com/microsoft/FreeHand",
+    label: "Freehand",
+    glyph: "F",
+    color: "orange",
+    vendor: "Microsoft",
+    binaries: ["freehand"],
+    searchDirs: [".local/bin"],
+    // The PyPI release lags behind: only the GitHub build has `freehand acp`, and the official script installs that one.
+    install: { script: "curl -LsSf https://raw.githubusercontent.com/microsoft/FreeHand/main/install.sh | sh" },
+    update: { args: ["update"] },
+    login: { command: "freehand login", status: { args: ["status"], connected: /^(signed in with chatgpt|api key \S+:|github copilot: configured)/im }, env: ["OPENAI_API_KEY", "ANTHROPIC_API_KEY"] },
+    launch: { model: ["--model", "{model}"], continue: ["-c"], resume: ["--resume", "{session}"] },
+    acpCommand: ["freehand", "acp"],
+    // Without a credential `freehand models` prints sign-in advice, not models.
+    models: { args: ["models"], parse: "lines", requiresLogin: true },
+    capabilities: { models: true, resume: "latest-in-folder", yolo: false, prompt: false },
+    note: "Freehand runs every command without asking and has no sandbox: keep it to projects you trust. macOS and Linux only.",
+  },
+  {
     id: "acp",
     label: "ACP agent",
     glyph: "⇄",

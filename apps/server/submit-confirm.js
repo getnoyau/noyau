@@ -103,12 +103,13 @@ export function inputRegion(screen) {
 // Sign-in, folder-trust and missing-key screens (recorded on the real CLIs): no input box, keystrokes pick menu entries
 // or become an authorization code, and a message sent there never reaches the model.
 const BLOCKED_SCREEN = [
-  /do you trust the files in this folder\?|confirm folder trust|trusting lets kiro use this workspace/i, // Gemini, Copilot, Kiro
+  /do you trust the files in this folder\?|confirm folder trust|trusting lets kiro use this workspace/i, // Gemini, Copilot, Kiro, Freehand
   /how would you like to authenticate|enter the authorization code:|please visit the following url to authorize|logging in with google\.\.\./i, // Gemini
   /you are not logged in\. login now\?|confirm the following code in the browser/i, // Kiro
   /press any key to log in|signing in with the browser|the provided api key is invalid|check you have the right key, create a new one/i, // Cursor
   /approve in your browser to finish signing in/i, // Grok
   /no api key found for the selected model/i, // Pi: the message is dropped
+  /nothing to sign requests with yet\. pick how the model is reached/i, // Freehand
 ];
 
 // Claude, Codex, Antigravity and the ACP bridge have their own launch handling; their transcripts may quote these lines.

@@ -97,6 +97,7 @@ const BLOCKED = {
   grok: ["auth", "auth-typed"],
   cursor: ["auth", "auth-typed", "badkey"],
   pi: ["nokey-sent"],
+  freehand: ["trust", "auth"],
 };
 
 test("sign-in and trust screens: never reported as sent, never retyped into, the queue holds", () => {
@@ -128,6 +129,7 @@ test("folder-trust menus drawn in a box (Gemini, Copilot) and Kiro's are accepte
   assert.deepEqual(resolveTrustPrompt(screen("gemini", "trust")).keys, [{ literal: "1" }]);
   assert.deepEqual(resolveTrustPrompt(screen("copilot", "trust")).keys, [{ literal: "1" }]);
   assert.deepEqual(resolveTrustPrompt(screen("kiro", "trust")).keys, [{ key: "C-m" }]);
+  assert.deepEqual(resolveTrustPrompt(screen("freehand", "trust")).keys, [{ key: "C-m" }]);
   assert.equal(resolveTrustPrompt(screen("gemini", "auth")), null);
 });
 

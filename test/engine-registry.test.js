@@ -10,7 +10,7 @@ import { RESTRICTABLE_ENGINES, normalizeRestrictions } from "../apps/server/agen
 import { TmuxController } from "../apps/server/tmux.js";
 
 test("every generic engine declares binary, launch and honest capabilities", () => {
-  assert.deepEqual(GENERIC_ENGINES, ["opencode", "cursor", "grok", "muse", "kiro", "gemini", "copilot", "pi", "omp", "amp", "goose", "cline", "continue", "aider", "auggie", "codebuff", "droid", "kilocode", "kimi", "mistral-vibe", "qwen-code", "rovo-dev", "hermes", "acp", "custom"]);
+  assert.deepEqual(GENERIC_ENGINES, ["opencode", "cursor", "grok", "muse", "kiro", "gemini", "copilot", "pi", "omp", "amp", "goose", "cline", "continue", "aider", "auggie", "codebuff", "droid", "kilocode", "kimi", "mistral-vibe", "qwen-code", "rovo-dev", "hermes", "freehand", "acp", "custom"]);
   for (const engine of ENGINE_REGISTRY.filter((item) => !item.builtin && !item.custom)) {
     assert.ok(engine.binaries?.length, engine.id);
     assert.ok(engine.install, engine.id);
@@ -165,4 +165,13 @@ test("curl install scripts are offered only where a POSIX shell exists", async (
   assert.equal(linux.view("kiro").installable, true);
   await assert.rejects(linux.install("kiro"), /executable was not found on PATH/);
   assert.deepEqual(calls.at(-1).slice(0, 2), ["sh", ["-c", "curl -fsSL https://cli.kiro.dev/install | bash"]]);
+});
+
+test("Freehand reads as signed in from its status output, not from the sign-in advice", () => {
+  const { connected } = engineEntry("freehand").login.status;
+  const signedOut = "Not signed in with ChatGPT (`freehand login`).\nNo API keys (`freehand login openai`, `freehand login anthropic`, or the environment).\nProvider of new sessions: openai-responses";
+  assert.equal(connected.test(signedOut), false);
+  assert.equal(connected.test("Not signed in with ChatGPT (`freehand login`).\nAPI key ANTHROPIC_API_KEY: saved"), true);
+  assert.equal(connected.test("Signed in with ChatGPT as sam@example.com\nNo API keys (`freehand login openai`)."), true);
+  assert.equal(engineEntry("freehand").models.requiresLogin, true);
 });

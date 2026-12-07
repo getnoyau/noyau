@@ -18,6 +18,7 @@ export const GENERIC_ASSISTANT_META = {
   gemini: { label: "Gemini CLI", glyph: "Ge", color: "blue" },
   copilot: { label: "GitHub Copilot", glyph: "GH", color: "slate" },
   pi: { label: "Pi", glyph: "π", color: "green" },
+  freehand: { label: "Freehand", glyph: "F", color: "orange" },
   acp: { label: tr("engine.acpAgent"), glyph: "⇄", color: "violet" },
   custom: { label: tr("engine.customCommand"), glyph: "{}", color: "blue" },
 };
