@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Localized SEO/GEO content (EN, FR, ES, DE) for honest comparison pages, use-case pages,
+// Localized SEO/GEO content for honest comparison pages, use-case pages,
 // citable top-of-page answers, and AI-formulated FAQs. Facts verified from public docs (Nov 2026).
+
+import { EXTRA_SEO } from "./i18n/extra.mjs";
 
 export const SEO_COPY = {
   en: {
@@ -2592,3 +2594,4 @@ export const SEO_COPY = {
     },
   },
 };
+Object.assign(SEO_COPY, EXTRA_SEO);

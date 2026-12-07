@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Localized Contact Us page with Cloudflare Turnstile verification (EN, FR, ES, DE).
+// Localized Contact Us page with Cloudflare Turnstile verification.
+
+import { extraPages } from "./i18n/extra.mjs";
 
 export const CONTACT_COPY = {
   en: {
@@ -135,3 +137,4 @@ export const CONTACT_COPY = {
     },
   },
 };
+Object.assign(CONTACT_COPY, extraPages("contact"));

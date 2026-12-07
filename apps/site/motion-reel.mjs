@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Localized 5-scene 60fps Motion Design Hero Reel (EN, FR, ES, DE).
+// Localized 5-scene 60fps Motion Design Hero Reel.
 // Renders inside a crisp Retina cinema stage with kinetic typography, glowing UI choreography & timeline controls.
+
+import { extraPages } from "./i18n/extra.mjs";
 
 export const MOTION_REEL_COPY = {
   en: {
@@ -216,3 +218,4 @@ export const MOTION_REEL_COPY = {
     ],
   },
 };
+Object.assign(MOTION_REEL_COPY, extraPages("motionReel"));

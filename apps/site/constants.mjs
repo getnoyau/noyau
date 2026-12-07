@@ -75,6 +75,9 @@ export async function resolveDesktopReleases({ fetchImpl = fetch, timeoutMs = 80
   }
 }
 export const waitlist =(subject) => `mailto:${CONTACT}?subject=${encodeURIComponent(subject)}`;
-// Marketing site languages; the docs, changelog and mobile page exist only in EN and FR.
-export const LANGS = ["en", "fr", "es", "de"];
+// Marketing site languages (URL prefixes); the docs, changelog and mobile page exist only in EN and FR.
+export const LANGS = ["en", "fr", "es", "de", "it", "pt", "nl", "pl", "ja", "ko", "zh"];
+// BCP 47 tag of a site language, for lang, hreflang and inLanguage: /pt/ is Brazilian, /zh/ Simplified Chinese.
+const LANG_TAGS = { pt: "pt-BR", zh: "zh-CN" };
+export const langTag = (lang) => LANG_TAGS[lang] || lang;
 export const DOC_LANGS = ["en", "fr"];

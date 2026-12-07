@@ -47,6 +47,17 @@ const pages = [
   ["cas usage quota es", "/es/casos-de-uso/cambio-cuota-memoria/", null],
   ["cas usage team de", "/de/anwendungsfaelle/team-server-sandbox/", null],
 ];
+// Languages added later: home, pricing, download, one comparison and one use case each.
+const NEW_LANG_PAGES = {
+  it: ["/it/", "/it/prezzi/", "/it/scarica/", "/it/confronto/open-webui/", "/it/casi-d-uso/controllare-agenti-dal-telefono/"],
+  pt: ["/pt/", "/pt/precos/", "/pt/baixar/", "/pt/comparar/librechat/", "/pt/casos-de-uso/troca-cota-memoria/"],
+  nl: ["/nl/", "/nl/prijzen/", "/nl/downloaden/", "/nl/vergelijken/t3-code/", "/nl/toepassingen/zelfgehost-team-sandbox/"],
+  pl: ["/pl/", "/pl/cennik/", "/pl/pobierz/", "/pl/porownanie/paseo/", "/pl/zastosowania/powiadomienia-claude-code/"],
+  ja: ["/ja/", "/ja/pricing/", "/ja/download/", "/ja/compare/orca/", "/ja/use-cases/run-coding-agents-in-parallel/"],
+  ko: ["/ko/", "/ko/pricing/", "/ko/download/", "/ko/compare/claude-code/", "/ko/use-cases/keep-claude-code-running/"],
+  zh: ["/zh/", "/zh/pricing/", "/zh/download/", "/zh/compare/claude-code-vs-codex-vs-opencode/", "/zh/use-cases/share-ollama-openai-api-team/"],
+};
+for (const [lang, urls] of Object.entries(NEW_LANG_PAGES)) for (const url of urls) pages.push([`${lang} ${url}`, url, null]);
 
 for (const [label, viewport] of [["bureau", { width: 1280, height: 800 }], ["téléphone", { width: 390, height: 844 }]]) {
   for (const scheme of ["dark", "light"]) {
@@ -92,7 +103,7 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
     test(`showcase has no placeholder address at ${viewport.width}px in ${colorScheme}`, async ({ page }) => {
       await page.setViewportSize(viewport);
       await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
-      for (const route of ["/", "/fr/", "/es/", "/de/"]) {
+      for (const route of ["/", "/fr/", "/es/", "/de/", "/ja/", "/zh/"]) {
         await page.goto(site + route);
         const bar = page.locator(".sc-bar");
         await expect(bar.locator("em")).not.toBeEmpty();
@@ -125,6 +136,22 @@ test("language selector to the equivalent page, header and footer", async ({ pag
   await page.locator("footer .foot-langs a[hreflang=de]").click();
   await expect(page).toHaveURL(`${site}/de/preise/`);
   await expect(page.locator("html")).toHaveAttribute("lang", "de");
+  await page.locator("footer .foot-langs a[hreflang=pt-BR]").click();
+  await expect(page).toHaveURL(`${site}/pt/precos/`);
+  await expect(page.locator("html")).toHaveAttribute("lang", "pt-BR");
+  await page.locator("footer .foot-langs a[hreflang=zh-CN]").click();
+  await expect(page).toHaveURL(`${site}/zh/pricing/`);
+  await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
+  await expect(page.locator(".nav-demo")).toHaveAttribute("href", /lang=en$/);
+});
+
+test("Japanese, Korean and Chinese pages use a CJK font, without Latin tracking", async ({ page }) => {
+  for (const [route, font] of [["/ja/", /Hiragino Sans|Noto Sans (CJK )?JP/], ["/ko/", /Apple SD Gothic Neo|Noto Sans (CJK )?KR/], ["/zh/pricing/", /PingFang SC|Noto Sans (CJK )?SC/]]) {
+    await page.goto(site + route);
+    const style = await page.evaluate(() => { const h1 = getComputedStyle(document.querySelector("h1")); return { font: getComputedStyle(document.body).fontFamily, spacing: h1.letterSpacing }; });
+    expect(style.font).toMatch(font);
+    expect(style.spacing).toBe("normal");
+  }
 });
 
 test("English-only page: flagged from German", async ({ page }) => {
@@ -223,8 +250,8 @@ test("SEO: canonical, hreflang, share image, sitemap, robots, llms and JSON-LD",
 
   const sitemap = await (await request.get(`${site}/sitemap.xml`)).text();
   await page.goto(`${site}/es/funciones/`);
-  for (const lang of ["en", "fr", "de", "x-default"]) await expect(page.locator(`link[hreflang=${lang}]`)).toHaveCount(1);
-  for (const url of ["/", "/fr/", "/es/", "/de/", "/personal/", "/fr/particuliers/", "/pricing/", "/fr/tarifs/", "/docs/install/", "/fr/nouveautes/", "/compare/", "/compare/open-webui/", "/fr/comparer/t3-code/", "/use-cases/", "/fr/cas-usage/piloter-agents-telephone/"]) expect(sitemap).toContain(`<loc>https://getnoyau.com${url}</loc>`);
+  for (const lang of ["en", "fr", "de", "it", "pt-BR", "nl", "pl", "ja", "ko", "zh-CN", "x-default"]) await expect(page.locator(`link[hreflang="${lang}"]`)).toHaveCount(1);
+  for (const url of ["/", "/fr/", "/es/", "/de/", "/personal/", "/fr/particuliers/", "/pricing/", "/fr/tarifs/", "/docs/install/", "/fr/nouveautes/", "/compare/", "/compare/open-webui/", "/fr/comparer/t3-code/", "/use-cases/", "/fr/cas-usage/piloter-agents-telephone/", "/it/", "/pt/precos/", "/ja/compare/open-webui/", "/zh/use-cases/control-agents-from-phone/", "/pl/zastosowania/sterowanie-agentami-z-telefonu/"]) expect(sitemap).toContain(`<loc>https://getnoyau.com${url}</loc>`);
 
   await page.goto(`${site}/compare/open-webui/`);
   const cmpGraph = JSON.parse(await page.locator('script[type="application/ld+json"]').first().textContent());

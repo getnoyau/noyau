@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import test from "node:test";
+import assert from "node:assert/strict";
+import { LANGS } from "../apps/site/constants.mjs";
+import { AUDIENCES_COPY, NAV_PRODUCT } from "../apps/site/audiences.mjs";
+import { CONTACT_COPY } from "../apps/site/contact-page.mjs";
+import { MOTION_REEL_COPY } from "../apps/site/motion-reel.mjs";
+import { PLUGINS_COPY } from "../apps/site/plugins-page.mjs";
+import { SEO_COPY } from "../apps/site/seo-pages.mjs";
+
+// Differences in keys, array lengths or value types between a translation and the English copy.
+function shapeDiff(en, other, where = "", out = []) {
+  if (Array.isArray(en)) {
+    if (!Array.isArray(other)) out.push(`${where}: array expected`);
+    // A plain list of strings may be condensed in a language; arrays of entries must line up with English.
+    else if (other.length !== en.length && !en.every((item) => typeof item === "string")) out.push(`${where}: ${other.length} items instead of ${en.length}`);
+    else if (other.length === en.length) en.forEach((item, index) => shapeDiff(item, other[index], `${where}[${index}]`, out));
+  } else if (en && typeof en === "object") {
+    if (!other || typeof other !== "object" || Array.isArray(other)) out.push(`${where}: object expected`);
+    else for (const key of new Set([...Object.keys(en), ...Object.keys(other)])) {
+      if (!(key in other)) out.push(`${where}.${key}: missing`);
+      else if (!(key in en)) out.push(`${where}.${key}: not in English`);
+      else shapeDiff(en[key], other[key], `${where}.${key}`, out);
+    }
+  } else if (typeof en !== typeof other) out.push(`${where}: ${typeof other} instead of ${typeof en}`);
+  return out;
+}
+
+// ES and DE page tables predate this check and skip a few English comparison rows and sources.
+const OLDER = new Set(["fr", "es", "de"]);
+const TABLES = { NAV_PRODUCT, AUDIENCES_COPY, CONTACT_COPY, MOTION_REEL_COPY, PLUGINS_COPY, SEO_COPY };
+
+test("every site language has the full page copy, shaped like the English one", async () => {
+  const ui = Object.fromEntries(await Promise.all(LANGS.map(async (lang) => [lang, (await import(`../apps/site/i18n/${lang}.mjs`)).default])));
+  for (const lang of LANGS.slice(1)) {
+    assert.equal(ui[lang].lang, lang);
+    assert.deepEqual(shapeDiff(ui.en, ui[lang]).filter((diff) => !/^\.(lang|locale|name)\b/.test(diff)), [], `i18n/${lang}.mjs`);
+    for (const [name, table] of Object.entries(TABLES)) if (!OLDER.has(lang)) assert.deepEqual(shapeDiff(table.en, table[lang]), [], `${name}.${lang}`);;
+  }
+});

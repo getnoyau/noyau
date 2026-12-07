@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Static getnoyau.com site for Cloudflare Pages: node scripts/build-site.mjs [--out dist-site] [--no-demo]
-// English at the root, French, Spanish and German under /fr/, /es/, /de/; docs, changelog and mobile page in English
+// English at the root, other languages under /fr/, /es/, /de/, /it/, /pt/, /nl/, /pl/, /ja/, /ko/, /zh/; docs, changelog and mobile page in English
 // and French; static demo under /demo/ (unless --no-demo). No third-party script, no tracker.
 // Deployment (outside this script): node scripts/deploy-site.mjs
 import { engineBrandSvg } from "../packages/shared/engine-brands.js";
@@ -12,7 +12,7 @@ import hljs from "highlight.js";
 import { Marked } from "marked";
 import sharp from "sharp";
 import { CHANGELOG } from "../apps/site/changelog.mjs";
-import { CONTACT, DEMO, DESKTOP, DOC_LANGS, INDEXNOW_KEY, INSTALL, LANGS, REPO, SITE, desktopUrl, resolveDesktopReleases } from "../apps/site/constants.mjs";
+import { CONTACT, DEMO, DESKTOP, DOC_LANGS, INDEXNOW_KEY, INSTALL, LANGS, REPO, SITE, desktopUrl, langTag, resolveDesktopReleases } from "../apps/site/constants.mjs";
 import { DOC_GROUPS, cleanDoc } from "../apps/site/docs/manifest.mjs";
 import { COMPARISONS, FEATURES, ROUTES, USECASES } from "../apps/site/routes.mjs";
 import { buildLlmsFullTxt, buildLlmsTxt, buildPageSchema, buildRobotsTxt, parseMarkdownFaq, safeJsonLd } from "../apps/site/seo.mjs";
@@ -62,9 +62,9 @@ function asset(name, content) {
 }
 const file = (from, name = path.basename(from)) => asset(name, fs.readFileSync(path.join(root, from)));
 
-const fonts = { inter: file("apps/web/public/fonts/inter-latin-wght-normal.woff2", "inter.woff2"), mono: file("apps/web/public/fonts/jetbrains-mono-latin-wght-normal.woff2", "mono.woff2") };
+const fonts = { inter: file("apps/web/public/fonts/inter-latin-wght-normal.woff2", "inter.woff2"), interExt: file("apps/web/public/fonts/inter-latin-ext-wght-normal.woff2", "inter-ext.woff2"), mono: file("apps/web/public/fonts/jetbrains-mono-latin-wght-normal.woff2", "mono.woff2") };
 const icon = file("apps/web/public/icon.svg", "icon.svg");
-const css = asset("site.css", fs.readFileSync(path.join(root, "apps/site/site.css"), "utf8").replace("/assets/inter.woff2", fonts.inter).replace("/assets/mono.woff2", fonts.mono));
+const css = asset("site.css", fs.readFileSync(path.join(root, "apps/site/site.css"), "utf8").replace("/assets/inter.woff2", fonts.inter).replace("/assets/inter-ext.woff2", fonts.interExt).replace("/assets/mono.woff2", fonts.mono));
 const js = file("apps/site/site.js");
 const media = {};
 const size = {};
@@ -78,7 +78,7 @@ const shotName = (key, lang) => (media[`shot-${key}-${lang}.webp`] ? `shot-${key
 const ogJobs = new Map();
 const mediaByUrl = Object.fromEntries(Object.entries(media).map(([name, href]) => [href, name]));
 const pickMedia = (name, lang) => [`${name}-${lang}.webp`, `${name}-en.webp`].find((file) => media[file]) || null;
-const OG_HOME = { en: "Agent workspace", fr: "Espace de travail des agents", es: "Espacio de trabajo de agentes", de: "Agenten-Workspace" };
+const OG_HOME = { en: "Agent workspace", fr: "Espace de travail des agents", es: "Espacio de trabajo de agentes", de: "Agenten-Workspace", it: "Spazio di lavoro per agenti", pt: "Espaço de trabalho de agentes", nl: "Werkplek voor agents", pl: "Przestrzeń dla agentów", ja: "エージェントのワークスペース", ko: "에이전트 워크스페이스", zh: "智能体工作区" };
 const OG_SHOT = { home: "hero-home", features: "shot-agents", pricing: "shot-quota", download: "shot-engines", personal: "hero-note", mobile: "hero-home-m", changelog: "shot-log", docs: "shot-agents", plugins: "shot-plugins", compare: "hero-chat", usecases: "hero-chat", "usecase-phone": "hero-home-m", "usecase-quota": "shot-quota", "usecase-team": "shot-team" };
 function ogEyebrow(key, c) {
   const s = SEO_COPY[c.lang] || SEO_COPY.en;
@@ -118,6 +118,8 @@ const themeHash = crypto.createHash("sha256").update(THEME).digest("base64");
 
 // Route of a page in a language; otherwise its English version (flagged by hreflang and a notice).
 const url = (key, lang) => ROUTES[key][lang] || ROUTES[key].en;
+// The demo app speaks EN, FR, ES and DE: the other site languages open it in English.
+const demoLang = (lang) => (["en", "fr", "es", "de"].includes(lang) ? lang : "en");
 const fallback = (key, lang) => !ROUTES[key][lang];
 const ICON = {
   github: '<svg aria-hidden="true" viewBox="0 0 16 16" width="20" height="20"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8a8 8 0 0 0 5.47 7.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.23.83 1.23.83.71 1.22 1.87.87 2.33.66.07-.52.28-.87.5-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>',
@@ -140,15 +142,15 @@ function page({ c, key, title, description, body, preload = "", main = "", schem
   const isCurrent = (target) => (key ? url(key, c.lang) : null) && (target === "docs" ? url(key, c.lang).startsWith(url("docs", c.lang)) : url(key, c.lang).startsWith(url(target, c.lang)));
   const topLinks = [["features", c.nav.features], ["plugins", PLUGINS_COPY[c.lang].nav], ["compare", SEO_COPY[c.lang].navCompare], ["pricing", c.nav.pricing], ["docs", c.nav.docs]]
     .map(([target, label]) => `<a href="${url(target, c.lang)}"${isCurrent(target) ? ' aria-current="page"' : ""}${fallback(target, c.lang) ? ' hreflang="en"' : ""}>${esc(label)}</a>`).join("");
-  const mobileLinks = topLinks + `<a href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(c.nav.demo)}</a>`;
-  const langList = versions.map(([lang, href]) => `<a href="${href}" hreflang="${lang}" lang="${lang}"${lang === c.lang ? ' aria-current="true"' : ""}>${esc(COPY[lang].name)}</a>`);
+  const mobileLinks = topLinks + `<a href="${DEMO}?tour=1&amp;lang=${demoLang(c.lang)}">${esc(c.nav.demo)}</a>`;
+  const langList = versions.map(([lang, href]) => `<a href="${href}" hreflang="${langTag(lang)}" lang="${langTag(lang)}"${lang === c.lang ? ' aria-current="true"' : ""}>${esc(COPY[lang].name)}</a>`);
   const versionMap = Object.fromEntries(versions);
   const footLangList = LANGS.map((lang) => {
     const href = versionMap[lang] || url("home", lang);
-    return `<a href="${href}" hreflang="${lang}" lang="${lang}"${lang === c.lang ? ' aria-current="true"' : ""}>${esc(COPY[lang].name)}</a>`;
+    return `<a href="${href}" hreflang="${langTag(lang)}" lang="${langTag(lang)}"${lang === c.lang ? ' aria-current="true"' : ""}>${esc(COPY[lang].name)}</a>`;
   });
   const langs = versions.length > 1 ? `<details class="langs"><summary aria-label="${esc(c.nav.language)} : ${c.lang.toUpperCase()}">${ICON.globe}<span>${c.lang.toUpperCase()}</span></summary><div class="langs-list">${langList.join("")}</div></details>` : "";
-  const alternates = versions.length > 1 ? versions.map(([lang, href]) => `<link rel="alternate" hreflang="${lang}" href="${SITE}${href}">`).join("\n") + `\n<link rel="alternate" hreflang="x-default" href="${SITE}${ROUTES[key].en}">\n` : "";
+  const alternates = versions.length > 1 ? versions.map(([lang, href]) => `<link rel="alternate" hreflang="${langTag(lang)}" href="${SITE}${href}">`).join("\n") + `\n<link rel="alternate" hreflang="x-default" href="${SITE}${ROUTES[key].en}">\n` : "";
   const ogLocales = versions.filter(([lang]) => lang !== c.lang).map(([lang]) => `<meta property="og:locale:alternate" content="${COPY[lang].locale}">`).join("\n");
   const ogImage = og({ c, key, title, description, body, preload });
   const ogAlt = `${title} — ${description}`;
@@ -156,7 +158,7 @@ function page({ c, key, title, description, body, preload = "", main = "", schem
   const robotsMeta = !key ? '<meta name="robots" content="noindex">\n' : noindex ? '<meta name="robots" content="noindex, follow">\n' : "";
   const f = c.footer;
   return `<!DOCTYPE html>
-<html lang="${c.lang}">
+<html lang="${langTag(c.lang)}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -190,14 +192,14 @@ ${canonical ? `<meta property="og:url" content="${canonical}">\n` : ""}<meta pro
 <a class="brand" href="${url("home", c.lang)}">${logo}<span>Noyau</span></a>
 <nav class="links" aria-label="Noyau">${topLinks}</nav>
 <div class="tools">
-<a class="nav-demo" href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(c.nav.demo)}</a>
+<a class="nav-demo" href="${DEMO}?tour=1&amp;lang=${demoLang(c.lang)}">${esc(c.nav.demo)}</a>
 <a class="icon gh" href="${REPO}" aria-label="${esc(c.nav.github)}" title="GitHub">${ICON.github}</a>
 ${langs}
 <button type="button" class="icon theme" aria-label="${esc(c.nav.theme)}">${ICON.theme}</button>
 <a class="btn primary nav-cta get" href="${url("download", c.lang)}">${esc(c.nav.download)}</a>
 <details class="menu"><summary aria-label="${esc(c.nav.menu)}">${ICON.menu}</summary><div class="menu-sheet"><nav aria-label="${esc(c.nav.menu)}">${mobileLinks}<a href="${REPO}">GitHub</a></nav>
-<div class="menu-foot"><a class="btn primary" href="${url("download", c.lang)}">${esc(c.nav.download)}${ICON.arrow}</a><a class="btn" href="${DEMO}?tour=1&amp;lang=${c.lang}">${ICON.play}${esc(c.nav.demo)}</a>
-<div class="menu-prefs">${versions.length > 1 ? `<nav class="menu-langs" aria-label="${esc(c.nav.language)}">${versions.map(([lang, href]) => `<a href="${href}" hreflang="${lang}" lang="${lang}"${lang === c.lang ? ' aria-current="true"' : ""}>${lang.toUpperCase()}</a>`).join("")}</nav>` : ""}<button type="button" class="icon theme" aria-label="${esc(c.nav.theme)}">${ICON.theme}</button></div></div></div></details>
+<div class="menu-foot"><a class="btn primary" href="${url("download", c.lang)}">${esc(c.nav.download)}${ICON.arrow}</a><a class="btn" href="${DEMO}?tour=1&amp;lang=${demoLang(c.lang)}">${ICON.play}${esc(c.nav.demo)}</a>
+<div class="menu-prefs">${versions.length > 1 ? `<nav class="menu-langs" aria-label="${esc(c.nav.language)}">${versions.map(([lang, href]) => `<a href="${href}" hreflang="${langTag(lang)}" lang="${langTag(lang)}"${lang === c.lang ? ' aria-current="true"' : ""}>${lang.toUpperCase()}</a>`).join("")}</nav>` : ""}<button type="button" class="icon theme" aria-label="${esc(c.nav.theme)}">${ICON.theme}</button></div></div></div></details>
 </div>
 </div></header>
 <main id="main"${main}>
@@ -205,7 +207,7 @@ ${body}
 </main>
 <footer><div class="wrap">
 <div class="foot-brand"><a class="brand" href="${url("home", c.lang)}">${logo}<span>Noyau</span></a><p>${esc(f.tagline)}</p><p class="small">${esc(f.notrack)}</p></div>
-<nav aria-label="${esc(f.product)}"><h2>${esc(f.product)}</h2><a href="${url("features", c.lang)}">${esc(c.nav.features)}</a><a href="${url("plugins", c.lang)}">${esc(PLUGINS_COPY[c.lang].nav)}</a><a href="${url("compare", c.lang)}">${esc(SEO_COPY[c.lang].navCompare)}</a><a href="${url("usecases", c.lang)}">${esc(SEO_COPY[c.lang].navUsecases)}</a><a href="${url("pricing", c.lang)}">${esc(c.nav.pricing)}</a><a href="${url("download", c.lang)}">${esc(c.nav.download)}</a>${pageLink("mobile", c, f.mobile)}${pageLink("changelog", c, f.changelog)}<a href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(c.nav.demo)}</a></nav>
+<nav aria-label="${esc(f.product)}"><h2>${esc(f.product)}</h2><a href="${url("features", c.lang)}">${esc(c.nav.features)}</a><a href="${url("plugins", c.lang)}">${esc(PLUGINS_COPY[c.lang].nav)}</a><a href="${url("compare", c.lang)}">${esc(SEO_COPY[c.lang].navCompare)}</a><a href="${url("usecases", c.lang)}">${esc(SEO_COPY[c.lang].navUsecases)}</a><a href="${url("pricing", c.lang)}">${esc(c.nav.pricing)}</a><a href="${url("download", c.lang)}">${esc(c.nav.download)}</a>${pageLink("mobile", c, f.mobile)}${pageLink("changelog", c, f.changelog)}<a href="${DEMO}?tour=1&amp;lang=${demoLang(c.lang)}">${esc(c.nav.demo)}</a></nav>
 <nav aria-label="${esc(f.resources)}"><h2>${esc(f.resources)}</h2>${pageLink("docs", c, c.nav.docs)}${pageLink("doc-install", c, f.install)}${pageLink("doc-faq", c, f.faq)}${pageLink("doc-why-noyau", c, f.why)}${pageLink("doc-api", c, "API · MCP")}</nav>
 <nav aria-label="${esc(f.community)}"><h2>${esc(f.community)}</h2><a href="${REPO}">${esc(f.github)}</a>${pageLink("doc-contributing", c, f.contributing)}<a href="${REPO}/issues">${esc(f.issues)}</a><a href="${url("contact", c.lang)}">${esc(f.contact)}</a></nav>
 <nav aria-label="${esc(f.legal)}"><h2>${esc(f.legal)}</h2><a href="${url("notice", c.lang)}">${esc(f.notice)}</a><a href="${url("terms", c.lang)}">${esc(f.terms)}</a><a href="${url("privacy", c.lang)}">${esc(f.privacy)}</a><a href="${url("support", c.lang)}">${esc(f.support)}</a><a href="${REPO}/blob/main/LICENSE">${esc(f.licence)}</a><a href="${REPO}/blob/main/COMMERCIAL.md">${esc(f.commercial)}</a><a href="${REPO}/blob/main/TRADEMARK.md">${esc(f.trademark)}</a></nav>
@@ -497,13 +499,13 @@ ${rows.map(([label, ...cells]) => `<tr><th scope="row">${esc(label)}</th>${cells
 </tbody></table></div>`;
   const extra = h.compare.rows.slice(HOME_ROWS);
   const faq = h.faq.items.map(([question, answer]) => `<details><summary>${esc(question)}</summary><p>${esc(answer)}</p></details>`).join("\n");
-  const demo = (label) => `<a class="btn" href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(label)}</a>`;
+  const demo = (label) => `<a class="btn" href="${DEMO}?tour=1&amp;lang=${demoLang(c.lang)}">${esc(label)}</a>`;
   const get = (label) => `<a class="btn primary" href="${url("download", c.lang)}">${esc(label)}</a>`;
   const aud = AUDIENCES_COPY[c.lang] || AUDIENCES_COPY.en;
   const thumbName = (key) => (media[`hero-${key}-${c.lang}.webp`] ? `hero-${key}-${c.lang}.webp` : `hero-${key}-en.webp`);
   const clipUrl = (key) => media[`sc-${key}-${c.lang}.mp4`] || media[`sc-${key}-en.mp4`];
   const audienceCards = aud.cards.map((card, index) => {
-    const href = card.demo ? `${DEMO}?tour=1&amp;lang=${c.lang}` : url(card.route, c.lang);
+    const href = card.demo ? `${DEMO}?tour=1&amp;lang=${demoLang(c.lang)}` : url(card.route, c.lang);
     const posterUrl = media[thumbName(card.media)];
     const videoSrc = clipUrl(card.media);
     const mediaHtml = videoSrc
@@ -543,7 +545,7 @@ ${rows.map(([label, ...cells]) => `<tr><th scope="row">${esc(label)}</th>${cells
 </div>
 </div></section>`;
   const heroCopy = `<div class="hero-copy">
-${hero(h.hero, `<a class="hero-src" href="${REPO}" target="_blank" rel="noopener">${ICON.github || ""}${esc(h.hero.source)} ↗</a><a class="btn primary" data-os-download${dlData(c)} href="${url("download", c.lang)}">${Object.entries(OS_ICONS).map(([os, icon]) => `<span class="dl-os" data-os="${os}" hidden>${icon}</span>`).join("")}<span class="dl-label">${esc(h.hero.install)}</span>${ICON.arrow}</a><a class="btn" href="${DEMO}?tour=1&amp;lang=${c.lang}">${ICON.play}${esc(h.hero.tour)}</a>`)}
+${hero(h.hero, `<a class="hero-src" href="${REPO}" target="_blank" rel="noopener">${ICON.github || ""}${esc(h.hero.source)} ↗</a><a class="btn primary" data-os-download${dlData(c)} href="${url("download", c.lang)}">${Object.entries(OS_ICONS).map(([os, icon]) => `<span class="dl-os" data-os="${os}" hidden>${icon}</span>`).join("")}<span class="dl-label">${esc(h.hero.install)}</span>${ICON.arrow}</a><a class="btn" href="${DEMO}?tour=1&amp;lang=${demoLang(c.lang)}">${ICON.play}${esc(h.hero.tour)}</a>`)}
 <div class="hero-cmd"><span aria-hidden="true">$</span><code id="hero-cmd">${esc(INSTALL.unix)}</code><button type="button" class="hc-copy" data-copy-target="hero-cmd" data-copied="${esc(c.install.copied)}">${esc(c.install.copy)}</button></div>
 <ul class="proof">${proof}</ul>
 </div>`;
@@ -591,7 +593,7 @@ function featuresIndex(c) {
     const p = f.pages[key];
     return `<a class="card feature-card" href="${url(`feature-${key}`, c.lang)}"><div class="thumb${p.heroPhone ? " phone" : ""}">${shot(shotName(p.clip || p.hero || "quota", c.lang), "")}</div><div class="feature-card-text"><p class="tag">${esc(p.tag)}</p><h2>${esc(p.title)}</h2><p>${esc(p.summary)}</p></div></a>`;
   }).join("\n");
-  const actions = `<a class="btn primary" href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(f.cta.tour)}</a><a class="btn" href="${url("download", c.lang)}">${esc(f.cta.download)}</a>`;
+  const actions = `<a class="btn primary" href="${DEMO}?tour=1&amp;lang=${demoLang(c.lang)}">${esc(f.cta.tour)}</a><a class="btn" href="${url("download", c.lang)}">${esc(f.cta.download)}</a>`;
   const body = `<section class="hero"><div class="wrap">
 ${hero(f.hero, actions)}
 <p class="note">${esc(f.demo)}</p>
@@ -621,7 +623,7 @@ ${side}
 <p class="crumbs"><a href="${url("features", c.lang)}">${esc(c.nav.features)}</a> › ${esc(p.tag)}</p>
 <h1>${esc(p.title)}</h1>
 <p class="lead">${esc(p.lead)}</p>
-<div class="actions"><a class="btn primary" href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(f.cta.tour)}</a><a class="btn" href="${url("download", c.lang)}">${esc(f.cta.download)}</a></div>
+<div class="actions"><a class="btn primary" href="${DEMO}?tour=1&amp;lang=${demoLang(c.lang)}">${esc(f.cta.tour)}</a><a class="btn" href="${url("download", c.lang)}">${esc(f.cta.download)}</a></div>
 <div class="feature-media${p.heroPhone ? " is-phone" : ""}">${visual}</div>
 </div></section>
 <section class="tight"><div class="wrap">
@@ -771,7 +773,7 @@ function mobile(c) {
   const m = c.mobile;
   const steps = (os, index) => `<article id="step-${index + 1}" class="card"><h3>${esc(os.name)}</h3><ol class="numbered">${os.steps.map((step) => `<li>${esc(step)}</li>`).join("")}</ol></article>`;
   const body = `<section class="hero split-hero"><div class="wrap">
-<div>${hero(m.hero, `<a class="btn primary" href="#pwa">${esc(m.pwa.title)}</a><a class="btn" href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(m.tour)}</a>`)}</div>
+<div>${hero(m.hero, `<a class="btn primary" href="#pwa">${esc(m.pwa.title)}</a><a class="btn" href="${DEMO}?tour=1&amp;lang=${demoLang(c.lang)}">${esc(m.tour)}</a>`)}</div>
 <div class="shot phone">${shot(shotName("phone", c.lang), m.hero.title, ' fetchpriority="high"')}</div>
 </div></section>
 <section class="band"><div class="wrap">
@@ -846,7 +848,7 @@ function legalPage(key, lang) {
   const text = (lang === "fr" ? sections[1] : sections[2] ?? sections[1]) || "";
   current = { lang, base: "docs/store", ids: new Set(), headings: [] };
   const html = render(text.replace(/^#(#{2,})/gm, "$1"));
-  const body = `<div class="wrap narrow prose" lang="${lang}"><h1>${esc(title)}</h1><div class="doc-body">${html}</div><p><a href="${url("home", lang)}">${esc(c.privacy.back)}</a></p></div>`;
+  const body = `<div class="wrap narrow prose" lang="${langTag(lang)}"><h1>${esc(title)}</h1><div class="doc-body">${html}</div><p><a href="${url("home", lang)}">${esc(c.privacy.back)}</a></p></div>`;
   return page({ c, key, title: `${title} · Noyau`, description: title, body });
 }
 
@@ -869,7 +871,7 @@ function compareHub(c) {
 <h2>${esc(s.faqTitle)}</h2>
 <div class="geo-qa">${qa}</div>
 </div></section>
-${cta(c.home.cta, `<a class="btn primary" href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(c.home.cta.tour)}</a><a class="btn" href="${url("download", c.lang)}">${esc(c.nav.download)}</a>`)}`;
+${cta(c.home.cta, `<a class="btn primary" href="${DEMO}?tour=1&amp;lang=${demoLang(c.lang)}">${esc(c.home.cta.tour)}</a><a class="btn" href="${url("download", c.lang)}">${esc(c.nav.download)}</a>`)}`;
   return page({ c, key: "compare", title: hub.title, description: hub.description, body, schema: { breadcrumbs: [["Noyau", `${SITE}${url("home", c.lang)}`], [s.navCompare, `${SITE}${url("compare", c.lang)}`]], faqItems: hub.faq } });
 }
 
@@ -916,7 +918,7 @@ function usecasesHub(c) {
 <p class="citable">${esc(hub.citable)}</p>
 </div></section>
 <section class="tight"><div class="wrap"><div class="grid">${cards}</div></div></section>
-${cta(c.home.cta, `<a class="btn primary" href="${DEMO}?tour=1&amp;lang=${c.lang}">${esc(c.home.cta.tour)}</a><a class="btn" href="${url("compare", c.lang)}">${esc(s.navCompare)}</a>`)}`;
+${cta(c.home.cta, `<a class="btn primary" href="${DEMO}?tour=1&amp;lang=${demoLang(c.lang)}">${esc(c.home.cta.tour)}</a><a class="btn" href="${url("compare", c.lang)}">${esc(s.navCompare)}</a>`)}`;
   return page({ c, key: "usecases", title: hub.title, description: hub.description, body, schema: { breadcrumbs: [["Noyau", `${SITE}${url("home", c.lang)}`], [s.navUsecases, `${SITE}${url("usecases", c.lang)}`]] } });
 }
 
@@ -948,7 +950,7 @@ function notFound() {
   const c = COPY.en;
   const body = `<section class="hero"><div class="wrap"><p class="eyebrow">404</p><h1>${esc(c.notFound.title)}</h1><p class="lead">${esc(c.notFound.lead)}</p>
 <div class="actions"><a class="btn primary" href="/">${esc(c.notFound.back)}</a><a class="btn" href="/docs/">${esc(c.notFound.docs)}</a></div>
-<p class="note other-langs">${LANGS.filter((lang) => lang !== "en").map((lang) => `<a href="${url("home", lang)}" hreflang="${lang}" lang="${lang}">${esc(COPY[lang].notFound.back)}</a>`).join(" · ")}</p></div></section>`;
+<p class="note other-langs">${LANGS.filter((lang) => lang !== "en").map((lang) => `<a href="${url("home", lang)}" hreflang="${langTag(lang)}" lang="${langTag(lang)}">${esc(COPY[lang].notFound.back)}</a>`).join(" · ")}</p></div></section>`;
   return page({ c, key: null, title: `${c.notFound.title} · Noyau`, description: c.notFound.lead, body });
 }
 
@@ -1070,7 +1072,7 @@ const routeLastMod = (key, lang) => {
 };
 const urls = Object.entries(ROUTES).flatMap(([key, routes]) => {
   const realEntries = Object.entries(routes).filter(([lang]) => !key.startsWith("doc-") || DOCS[lang]?.find((d) => `doc-${d.slug}` === key)?.translated !== false);
-  return realEntries.map(([lang, loc]) => `<url><loc>${SITE}${loc}</loc><lastmod>${routeLastMod(key, lang)}</lastmod>${realEntries.length > 1 ? realEntries.map(([altLang, alt]) => `<xhtml:link rel="alternate" hreflang="${altLang}" href="${SITE}${alt}"/>`).join("") : ""}</url>`);
+  return realEntries.map(([lang, loc]) => `<url><loc>${SITE}${loc}</loc><lastmod>${routeLastMod(key, lang)}</lastmod>${realEntries.length > 1 ? realEntries.map(([altLang, alt]) => `<xhtml:link rel="alternate" hreflang="${langTag(altLang)}" href="${SITE}${alt}"/>`).join("") : ""}</url>`);
 });
 write("sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${urls.join("\n")}\n</urlset>\n`);
 write("robots.txt", buildRobotsTxt());

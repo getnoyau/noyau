@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { AI_CRAWLERS, CONTACT, DEMO, INSTALL, LANGS, REPO, SITE } from "./constants.mjs";
+import { AI_CRAWLERS, CONTACT, DEMO, INSTALL, LANGS, REPO, SITE, langTag } from "./constants.mjs";
 import { FEATURES, ROUTES, USECASES } from "./routes.mjs";
 import { SEO_COPY } from "./seo-pages.mjs";
 
@@ -90,7 +90,7 @@ export function buildPageSchema({
       name: "Noyau",
       url: `${SITE}/`,
       description: ORG_DESCRIPTION,
-      inLanguage: lang,
+      inLanguage: langTag(lang),
       publisher: { "@id": ORG_ID },
     },
   ];
@@ -102,7 +102,7 @@ export function buildPageSchema({
       url: canonical,
       name: title,
       description,
-      inLanguage: lang,
+      inLanguage: langTag(lang),
       dateModified: today,
       isPartOf: { "@id": WEBSITE_ID },
       about: { "@id": `${SITE}/#software` },
@@ -165,7 +165,7 @@ export function buildPageSchema({
       description,
       url: canonical,
       mainEntityOfPage: canonical,
-      inLanguage: lang,
+      inLanguage: langTag(lang),
       dateModified: article.dateModified || today,
       image: `${SITE}${ogImage}`,
       author: { "@id": ORG_ID },
@@ -300,8 +300,7 @@ ${featureLines.join("\n")}
 ## Other languages
 
 - Français : ${SITE}/fr/ · Fonctionnalités : ${SITE}/fr/fonctions/ · Tarifs : ${SITE}/fr/tarifs/ · Télécharger : ${SITE}/fr/telecharger/ · Docs : ${SITE}/fr/docs/
-- Español : ${SITE}/es/ · Funciones : ${SITE}/es/funciones/ · Precios : ${SITE}/es/precios/ · Descargar : ${SITE}/es/descargar/
-- Deutsch : ${SITE}/de/ · Funktionen : ${SITE}/de/funktionen/ · Preise : ${SITE}/de/preise/ · Download : ${SITE}/de/download/
+${LANGS.slice(2).map((lang) => `- ${copy[lang].name} : ${SITE}${ROUTES.home[lang]} · ${copy[lang].nav.features} : ${SITE}${ROUTES.features[lang]} · ${copy[lang].nav.pricing} : ${SITE}${ROUTES.pricing[lang]} · ${copy[lang].nav.download} : ${SITE}${ROUTES.download[lang]}`).join("\n")}
 
 ## Optional
 

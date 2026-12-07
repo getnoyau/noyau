@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Localized copy for the public /plugins/ directory page (EN, FR, ES, DE).
+// Localized copy for the public /plugins/ directory page.
+
+import { extraPages } from "./i18n/extra.mjs";
 
 export const PLUGINS_COPY = {
   en: {
@@ -139,3 +141,4 @@ export const PLUGINS_COPY = {
     cmd: "npx noyau-plugin validate",
   },
 };
+Object.assign(PLUGINS_COPY, extraPages("plugins"));

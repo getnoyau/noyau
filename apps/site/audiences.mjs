@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Localized 3-profile live-video cards, Enterprise/Business stack marquee, and "Noyau comes to you" visual Bento.
 
+import { extraPages } from "./i18n/extra.mjs";
+
 export const NAV_PRODUCT = {
   en: {
     label: "Product",
@@ -268,3 +270,5 @@ export const AUDIENCES_COPY = {
     },
   },
 };
+Object.assign(NAV_PRODUCT, extraPages("navProduct"));
+Object.assign(AUDIENCES_COPY, extraPages("audiences"));

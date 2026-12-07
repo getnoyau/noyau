@@ -4,6 +4,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { langTag } from "../apps/site/constants.mjs";
 import { engineBrandSvg } from "../packages/shared/engine-brands.js";
 
 const VERSION = "og-9";
@@ -14,6 +15,13 @@ const BADGES = {
   fr: ["Open source", "Auto-hébergé"],
   es: ["Código abierto", "Autoalojado"],
   de: ["Open Source", "Selbst gehostet"],
+  it: ["Open source", "Self-hosted"],
+  pt: ["Código aberto", "Auto-hospedado"],
+  nl: ["Open source", "Zelf gehost"],
+  pl: ["Open source", "Self-hosted"],
+  ja: ["オープンソース", "セルフホスト"],
+  ko: ["오픈 소스", "셀프 호스팅"],
+  zh: ["开源", "自托管"],
 };
 
 // Engine marks shown as logo tiles, like the site hero.
@@ -24,8 +32,18 @@ const FALLBACK = {
   fr: "L'espace de travail open source et auto-hébergé pour vos agents IA.",
   es: "El espacio de trabajo de código abierto y autoalojado para tus agentes de IA.",
   de: "Der quelloffene, selbst gehostete Arbeitsplatz für Ihre KI-Agenten.",
+  it: "Lo spazio di lavoro open source e self-hosted per i tuoi agenti IA.",
+  pt: "O espaço de trabalho de código aberto e auto-hospedado para seus agentes de IA.",
+  nl: "De open-source, zelf gehoste werkplek voor je AI-agents.",
+  pl: "Otwarta, samodzielnie hostowana przestrzeń robocza dla Twoich agentów AI.",
+  ja: "AI エージェントのための、オープンソースでセルフホストできるワークスペース。",
+  ko: "AI 에이전트를 위한 오픈 소스 셀프 호스팅 워크스페이스.",
+  zh: "为你的 AI 编程智能体打造的开源、自托管工作区。",
 };
 
+// Japanese, Korean and Chinese: Inter has no glyphs for them, and a CJK glyph is about twice as wide as a Latin one.
+const CJK = /^(ja|ko|zh)$/;
+const CJK_FONT = { ja: "JP", ko: "KR", zh: "SC" };
 const esc = (text) => String(text ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 // "**word**" in a headline is drawn in the accent color.
 const accent = (text) => esc(text).replace(/\*\*(.+?)\*\*/g, "<em>$1</em>");
@@ -33,7 +51,8 @@ const LOGO = (size) => `<svg viewBox="88 88 336 336" width="${size}" height="${s
 
 // Headline size by length and available width, so it always fits in its line budget.
 function titleSize(title, narrow) {
-  const n = title.replace(/\*\*/g, "").length;
+  const text = title.replace(/\*\*/g, "");
+  const n = text.length + (text.match(/[\u3000-\u9fff\uac00-\ud7af\uff00-\uffef]/g) || []).length;
   if (narrow) return n <= 24 ? 64 : n <= 40 ? 56 : n <= 56 ? 48 : n <= 76 ? 42 : n <= 96 ? 37 : 33;
   return n <= 30 ? 72 : n <= 48 ? 64 : n <= 70 ? 54 : n <= 96 ? 46 : 40;
 }
@@ -55,8 +74,9 @@ function template({ lang, eyebrow, title, description, shot, mobile, phone, engi
   const chips = ENGINES.map((id) => `<span class="chip">${engineBrandSvg(id, { size: 28 })}</span>`).join("");
   const showEngines = engines || !description;
   const kind = !shot ? "none" : hasHand && !phone ? "pair" : phone ? "phone" : "desk";
-  return `<!DOCTYPE html><html lang="${esc(lang)}"><head><meta charset="utf-8"><style>
+  return `<!DOCTYPE html><html lang="${esc(langTag(lang))}"><head><meta charset="utf-8"><style>
 @font-face{font-family:Inter;src:url(${assets.font("inter")}) format("woff2");font-weight:100 900}
+${lang === "pl" ? `@font-face{font-family:Inter;src:url(${assets.font("inter-ext")}) format("woff2");font-weight:100 900;unicode-range:U+0100-02BA}` : ""}
 @font-face{font-family:Mono;src:url(${assets.font("mono")}) format("woff2");font-weight:100 900}
 *{box-sizing:border-box;margin:0}
 html,body{width:${W}px;height:${H}px;overflow:hidden}
@@ -96,6 +116,7 @@ body{position:relative;background:#070908;color:#f3f6f4;font-family:Inter,sans-s
 .badge{display:inline-flex;align-items:center;height:32px;padding:0 14px;border-radius:999px;font:600 13px/1 Mono,monospace;letter-spacing:.02em;color:#dfffbf;background:rgba(184,255,94,.10);border:1px solid rgba(184,255,94,.35);backdrop-filter:blur(8px)}
 h1{margin-top:30px;max-width:${narrow ? 800 : 760}px;font-size:${titleSize(title, narrow)}px;line-height:1.02;font-weight:750;letter-spacing:-.045em;color:#fff;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;text-wrap:balance;text-shadow:0 2px 30px rgba(0,0,0,.6)}
 h1 em{font-style:normal;color:#b8ff5e}
+${CJK.test(lang) ? `body{font-family:Inter,"Noto Sans CJK ${CJK_FONT[lang]}","Noto Sans CJK JP",sans-serif}h1{letter-spacing:0;line-height:1.18;word-break:keep-all;line-break:strict}p.desc{word-break:keep-all;line-break:strict}` : ""}
 p.desc{margin-top:18px;max-width:${narrow ? 520 : 560}px;font-size:21px;line-height:1.4;font-weight:450;color:#a9b4ad;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;text-wrap:pretty}
 .engines{margin-top:28px;display:flex;flex-wrap:wrap;gap:10px;max-width:${narrow ? 800 : 700}px}
 .chip{display:inline-flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:15px;color:#eef2ef;background:linear-gradient(180deg,rgba(255,255,255,.09),rgba(255,255,255,.035));border:1px solid rgba(255,255,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 10px 24px rgba(0,0,0,.35)}
@@ -137,7 +158,7 @@ export async function renderOgImages(jobs, { root, mediaDir, cacheDir, fallback 
         return dataUri.get(file);
       };
       const assets = {
-        font: (name) => uri(path.join(root, `apps/web/public/fonts/${name === "inter" ? "inter" : "jetbrains-mono"}-latin-wght-normal.woff2`), "font/woff2"),
+        font: (name) => uri(path.join(root, `apps/web/public/fonts/${{ inter: "inter-latin", "inter-ext": "inter-latin-ext", mono: "jetbrains-mono-latin" }[name]}-wght-normal.woff2`), "font/woff2"),
         image: (name) => uri(path.join(mediaDir, name), "image/webp"),
       };
       for (const job of pending) {

@@ -10,7 +10,7 @@ const call = (path, ip = "203.0.113.9", allowed = "198.51.100.1") => onRequest({
 });
 
 test("restricted site keeps home, pricing, legal pages and their assets public", async () => {
-  for (const path of ["/", "/index.html", "/fr/", "/de", "/pricing/", "/fr/tarifs/", "/es/precios/index.html", "/legal/", "/terms/", "/privacy", "/support/index.html", "/assets/site.75d382355b.css"]) {
+  for (const path of ["/", "/index.html", "/fr/", "/de", "/pricing/", "/fr/tarifs/", "/es/precios/index.html", "/ja/", "/pt/precos/", "/zh/pricing/", "/legal/", "/terms/", "/privacy", "/support/index.html", "/assets/site.75d382355b.css"]) {
     assert.equal((await call(path)).status, 200, path);
   }
 });
