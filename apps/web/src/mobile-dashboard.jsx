@@ -47,7 +47,7 @@ function HomeAgentCard({ session, project, now, agentIcon, projectIcon, onOpen }
   </article>;
 }
 
-export function MobileDashboard({ onConnectEngine, sessions, projects, greeting, profileName, onOpenAgent, onNew, onCreate, projectIcon, agentIcon, hardware, weather, power, powerBusy, onTogglePower, quotas, onRefreshQuotas, onQuotaStats, onUsage, voice, onVoice, resources, api, engines, onLaunched, widgets = { weather: true, sensors: true, resources: true } }) {
+export function MobileDashboard({ onConnectEngine, onView, sessions, projects, greeting, profileName, onOpenAgent, onNew, onCreate, projectIcon, agentIcon, hardware, weather, power, powerBusy, onTogglePower, quotas, onRefreshQuotas, onQuotaStats, onUsage, voice, onVoice, resources, api, engines, onLaunched, widgets = { weather: true, sensors: true, resources: true } }) {
   const [showResources, setShowResources] = useState(false);
   const [composing, setComposing] = useState(false);
   const now = useMinute();
@@ -78,7 +78,7 @@ export function MobileDashboard({ onConnectEngine, sessions, projects, greeting,
       <button type="button" className="ghost mobile-home-team" aria-label={tr("common.team")} title={tr("common.team")} onClick={() => window.dispatchEvent(new CustomEvent("noyau:team-launch"))}><AppIcon name="people" size={16}/></button>
     </nav>
     <section className="ny-home-section">
-      <div className="ny-home-section-head"><h2>{active ? tr("common.activeAgents") : tr("mobile.recentAgents")}</h2>{sessions.length > 0 && <button type="button" onClick={() => window.dispatchEvent(new Event("noyau:mobile-threads"))}>{tr("common.seeAll")}</button>}</div>
+      <div className="ny-home-section-head"><h2>{active ? tr("common.activeAgents") : tr("mobile.recentAgents")}</h2><span className="ny-home-section-actions">{onView && <button type="button" onClick={() => onView("missions")}>{tr("missions.title")}</button>}{sessions.length > 0 && <button type="button" onClick={() => window.dispatchEvent(new Event("noyau:mobile-threads"))}>{tr("common.seeAll")}</button>}</span></div>
       <div className="mobile-home-agents ny-home-agents">
         {items.map((session) => <HomeAgentCard key={session.id} session={session} project={projects.find((item) => item.id === session.projectId)} now={now} agentIcon={agentIcon} projectIcon={projectIcon} onOpen={onOpenAgent} />)}
         {!items.length && <p className="ny-home-empty">{tr("mobile.typeRequestBelowAgentTakes")}</p>}

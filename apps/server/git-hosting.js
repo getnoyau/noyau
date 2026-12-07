@@ -100,6 +100,12 @@ export async function pullRequestForBranch(cwd, branch, { gh = ghRunner() } = {}
   return text ? shapePr(json(text, {})) : null;
 }
 
+// One PR as a board card shows it: size, CI, review, and the merge commit once merged.
+export async function pullRequestSummary(cwd, pr, { gh = ghRunner() } = {}) {
+  const raw = json(await gh(cwd, ["pr", "view", number(pr), "--json", `${PR_FIELDS},mergeCommit,mergedAt`]), null);
+  return raw?.number ? { ...shapePr(raw), mergeCommit: raw.mergeCommit?.oid || null, mergedAt: raw.mergedAt || null } : null;
+}
+
 const number = (value) => {
   const parsed = Number(value);
   if (!Number.isInteger(parsed) || parsed <= 0) throw Object.assign(new Error("Invalid PR number."), { statusCode: 400 });

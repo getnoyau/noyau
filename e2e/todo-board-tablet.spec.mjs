@@ -49,7 +49,8 @@ for (const item of CASES) {
     expect(board.text).toBeGreaterThanOrEqual(150);
     if (item.width >= 760) {
       for (const width of board.widths) expect(width).toBeGreaterThanOrEqual(280);
-      expect(board.overflow).toBe(item.width < 1280);
+      // The four built-in columns (To do, In progress, To review, Done) scroll sideways next to the sidebar.
+      expect(board.overflow).toBe(true);
     }
     expect(await auditUi(page, { scope: ".todos-page", touchMin: item.width < 760 ? 40 : 24, ignore: IGNORE })).toEqual([]);
     await context.close();

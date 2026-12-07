@@ -8,7 +8,7 @@ import { viewModule } from "../../app-modules.js";
 import { isPluginView, offlinePluginViews, pluginViewForAlias } from "../../plugins/views.jsx";
 import { activeProfileId } from "../profile.js";
 
-const VALID_URL_VIEWS = ["projects", "map", "groceries", "calendar", "todos", "notes", "settings", "admin", "setup", "skills", "shared", "playbooks"];
+const VALID_URL_VIEWS = ["projects", "map", "groceries", "calendar", "todos", "notes", "settings", "admin", "setup", "skills", "shared", "playbooks", "missions"];
 const VALID_NATIVE_RESTORE_VIEWS = ["projects", "map", "groceries", "calendar", "todos", "settings", "dashboard"];
 const OFFLINE_ALLOWED_VIEWS = ["offline-home", "todos", "notes", "settings"];
 // Former built-in pages kept as addresses (saved view, deep link) and sent to the plugin page that declares them as alias.

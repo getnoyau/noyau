@@ -98,3 +98,4 @@
   .ny-new-tile small { max-width: 100%; overflow: hidden; color: var(--ny-text-muted); font: 400 13.5px/1.25 var(--ny-font-sans); white-space: nowrap; text-overflow: ellipsis; }
   .ny-new-list .ny-sheet-row { min-height: 48px; }
 }
+.ny-home-section-actions { display: inline-flex; align-items: baseline; gap: 28px; }

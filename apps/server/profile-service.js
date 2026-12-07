@@ -13,8 +13,10 @@ const DENSITIES = new Set(["compact", "comfortable", "spacious"]);
 const FONTS = new Set(["default", "system", "serif", "mono"]);
 const THREAD_WIDTHS = new Set(["comfort", "wide", "full"]);
 const THREAD_TEXTS = new Set(["small", "default", "large"]);
+// Setup profile: non-developer personas get the same views without git jargon or raw tool names.
+const PERSONAS = new Set(["developer", "builder", "team"]);
 const ACCENT = /^#[0-9a-f]{6}$/i;
-const DEFAULT_APPEARANCE = Object.freeze({ mode: "theme", accent: null, density: "comfortable", font: "default", threadWidth: "comfort", threadText: "default" });
+const DEFAULT_APPEARANCE = Object.freeze({ mode: "theme", accent: null, density: "comfortable", font: "default", threadWidth: "comfort", threadText: "default", persona: "developer" });
 
 // accent null = the theme's own accent colour.
 function cleanAppearance(value, fallback = DEFAULT_APPEARANCE) {
@@ -22,7 +24,7 @@ function cleanAppearance(value, fallback = DEFAULT_APPEARANCE) {
   const base = fallback && typeof fallback === "object" ? fallback : DEFAULT_APPEARANCE;
   const pick = (key, allowed) => (allowed.has(input[key]) ? input[key] : allowed.has(base[key]) ? base[key] : DEFAULT_APPEARANCE[key]);
   const accent = input.accent === null ? null : ACCENT.test(String(input.accent || "")) ? String(input.accent).toLowerCase() : ACCENT.test(String(base.accent || "")) ? base.accent : null;
-  return { mode: pick("mode", APPEARANCE_MODES), accent, density: pick("density", DENSITIES), font: pick("font", FONTS), threadWidth: pick("threadWidth", THREAD_WIDTHS), threadText: pick("threadText", THREAD_TEXTS) };
+  return { mode: pick("mode", APPEARANCE_MODES), accent, density: pick("density", DENSITIES), font: pick("font", FONTS), threadWidth: pick("threadWidth", THREAD_WIDTHS), threadText: pick("threadText", THREAD_TEXTS), persona: pick("persona", PERSONAS) };
 }
 
 function cleanName(value) {

@@ -245,7 +245,8 @@ import { deviceSimulatorsRoutes } from "./device-simulators-routes.js";
 import { gitAccountRoutes, providerContextResolver, providerWatchResolver } from "./git-provider-routes.js";
 import { createGitRemote } from "./git-remote.js";
 import { PrLinks, PrWatcher, watchSnapshot } from "./pr-watch.js";
-import { ghRunner, pullRequestForBranch } from "./git-hosting.js";
+import { ghRunner, pullRequestForBranch, pullRequestSummary } from "./git-hosting.js";
+import { TaskGitService, localBranchDiff } from "./task-git.js";
 import { withGitScope } from "./agent-changes.js";
 import { PreviewService } from "./agent-preview.js";
 import { QuotaLinks, QuotaStatsService } from "./quota-stats-service.js";
@@ -2273,6 +2274,29 @@ const taskLifecycle = new TaskLifecycle({
   },
   log: (message) => console.warn(message),
 });
+// Board cards: branch, PR, CI and review of a task, from the project's connected account or the machine's gh.
+const taskGit = new TaskGitService({
+  pr: async ({ todo }) => {
+    const where = { sessionId: todo.sessionId || null, projectId: todo.projectId || null };
+    const { cwd, projectId, roots } = await taskRepo(where);
+    const remote = await taskPrRemote(projectId);
+    if (remote) {
+      const number = todo.pr?.number || (todo.branch ? (await remote.api.prForBranch(remote.repo, todo.branch))?.number : null);
+      return number ? remote.api.prDetail(remote.repo, number) : null;
+    }
+    if (!cwd) return null;
+    return withGitScope(roots, async () => {
+      const number = todo.pr?.number || (todo.branch ? (await pullRequestForBranch(cwd, todo.branch, { gh: ghRunner() }))?.number : null);
+      return number ? pullRequestSummary(cwd, number, { gh: ghRunner() }) : null;
+    });
+  },
+  branchDiff: async ({ todo }) => {
+    const { cwd, roots } = await taskRepo({ sessionId: todo.sessionId || null, projectId: todo.projectId || null });
+    if (!cwd) return null;
+    return withGitScope(roots, () => localBranchDiff(cwd, todo.branch, (dir, args) => projectGit(dir, args, { allowFail: true, discover: true })));
+  },
+  log: (message) => console.warn(message),
+});
 // /clear, /new or /compact sent from Noyau: dated separator in the agent's thread.
 function recordContextMarker(sessionId, text) {
   const latest = store.get(sessionId);
@@ -2286,7 +2310,7 @@ function recordContextMarker(sessionId, text) {
 
 const promptTriage = new PromptTriage({ store, projects, profileService, todoTriage, backgroundTasks, boardService, todosView, todoRuntime, taskLifecycle, projectTaskSettings, primaryProfileId });
 
-app.use(todoRoutes({ adminShareList, announceShares, assertProjectWritable, boardService, ensureProfileRuntime, folderSharing, localLlm, profileService, projectVisible, projects, promptTriage, store, taskLifecycle, textCorrector, todoAccessContext, todoRuntime, todoSeenService, todoUnreadCount, todosView }));
+app.use(todoRoutes({ adminShareList, announceShares, assertProjectWritable, boardService, ensureProfileRuntime, folderSharing, localLlm, profileService, projectVisible, projects, promptTriage, store, taskGit, taskLifecycle, textCorrector, todoAccessContext, todoRuntime, todoSeenService, todoUnreadCount, todosView }));
 
 function moduleKnowledgePayload(payload) {
   if (!payload.knowledge) return payload;

@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import qrcode from "qrcode-generator";
 import { setModules } from "./app-modules.js";
+import { applyAppearance, currentAppearance } from "./appearance.js";
 import { tr, trCount } from "./i18n.js";
 import { projectFolder } from "../../../packages/shared/project-folder.js";
 import { startTour } from "./guide/tour.jsx";
@@ -24,6 +25,14 @@ const ROLE_PRESETS = {
   builder: { audience: "solo", modules: { projects: true, todos: true, notes: true, budget: false } },
   team: { audience: "team", modules: { projects: true, todos: true, notes: true, budget: false } },
 };
+
+// The chosen profile also tunes the conversation views (git, diffs, tool names) for this account.
+async function savePersona(api, persona) {
+  const appearance = { ...currentAppearance(), persona };
+  applyAppearance(localStorage.getItem("noyau:theme") || "noyau", appearance);
+  const profileId = localStorage.getItem("noyau:profile");
+  if (profileId) await api(`/api/profiles/${encodeURIComponent(profileId)}`, { method: "PATCH", body: JSON.stringify({ appearance: { persona } }) }).catch(() => {});
+}
 
 const MODULES = [
   ["projects", "Projects", "Group agents, files, vault and tracking by project."],
@@ -213,10 +222,11 @@ export default function SetupGuide({ api, onClose, onNewAgent, onNewProject, onO
     setStatus((current) => ({ ...current, modules }));
     try { const result = await api("/api/config/modules", { method: "PUT", body: JSON.stringify({ modules }) }); setModules(result.modules); } catch (failure) { setError(failure.message); }
   }
-  const [preset, setPreset] = useState("developer");
+  const [preset, setPreset] = useState(() => currentAppearance().persona);
   async function applyPreset(nextPreset) {
     setPreset(nextPreset);
     const cfg = ROLE_PRESETS[nextPreset] || ROLE_PRESETS.developer;
+    void savePersona(api, nextPreset);
     await save({ audience: cfg.audience });
     if (status?.modules) {
       const nextModules = { ...status.modules, ...cfg.modules };

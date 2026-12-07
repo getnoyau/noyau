@@ -33,6 +33,7 @@ import { TodoRawView } from "./todos/todo-raw-view.jsx";
 import { TodoSubfolderBar } from "./todos/todo-subfolder-bar.jsx";
 import { useTodosData } from "./todos/use-todos-data.js";
 import { useTodosDrag } from "./todos/use-todos-drag.js";
+import { usePersona } from "../use-persona.js";
 
 const HIGHLIGHT_SCROLL_DELAY_MS = 220;
 const HIGHLIGHT_FLASH_MS = 1_800;
@@ -51,7 +52,9 @@ function readInitialSubFolderFilter() {
   }
 }
 
-export function TodosView({ projects = [], onOpenAgent, onProjectsChanged }) {
+export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, onProjectsChanged }) {
+  const { technical } = usePersona();
+  const sessionById = useMemo(() => new Map(sessions.map((session) => [session.id, session])), [sessions]);
   useLayoutEffect(() => {
     const root = document.documentElement;
     const header = document.querySelector(".content > .topbar");
@@ -282,6 +285,7 @@ export function TodosView({ projects = [], onOpenAgent, onProjectsChanged }) {
   );
 
   const commandBarBaseProps = {
+    onOpenMissions: onView ? () => onView("missions") : null,
     viewMode,
     onSwitchViewMode: switchViewMode,
     sortMode,
@@ -446,6 +450,8 @@ export function TodosView({ projects = [], onOpenAgent, onProjectsChanged }) {
 
   const boardCardProps = (todo) => ({
     ...sharedItemProps(todo),
+    session: todo.sessionId ? sessionById.get(todo.sessionId) || null : null,
+    gitDetail: technical,
     expanded: Boolean(expandedCards[todo.id]),
     overflows: Boolean(overflowCards[todo.id]),
     onToggleExpand: toggleExpand,

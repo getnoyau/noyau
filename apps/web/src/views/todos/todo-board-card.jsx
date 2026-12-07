@@ -9,6 +9,9 @@ import { TodoCommentsPanel } from "./todo-comments-panel.jsx";
 import { ROOT_FOLDER, localIsoDate, shiftIsoDate } from "./todo-helpers.js";
 import { TodoInlineText } from "./todo-inline-text.jsx";
 import { MenuButton, TodoCommentsButton, TodoDateButton, TodoDeleteButton, TodoMenu, TodoPills } from "./todo-card-parts.jsx";
+import { TaskAgentLine } from "./task-agent-line.jsx";
+import { TaskGitStrip, useTaskGit } from "./task-git.jsx";
+import "./task-board.css";
 
 export function TodoBoardCard({
   todo,
@@ -39,6 +42,8 @@ export function TodoBoardCard({
   onStartAgent,
   onOpenAgent,
   onMarkSeen,
+  session,
+  gitDetail,
   longPressRef,
   onBoardTouchStart,
   onBoardTouchEnd,
@@ -61,6 +66,8 @@ export function TodoBoardCard({
   const commentsCount = todo.comments?.length || 0;
   const folderObj = folders.find((item) => item.id === (todo.folderId || ROOT_FOLDER));
   const reference = todoRef(todo.id);
+  const git = useTaskGit(todo);
+  const working = !isDone && session?.agentStatus?.state === "working";
 
   const doneColumn = activeColumns.find((item) => item.kind === "done") || columns.find((item) => item.kind === "done");
   const openColumn = activeColumns.find((item) => item.kind !== "done" && item.kind !== "review") || activeColumns[0];
@@ -81,7 +88,8 @@ export function TodoBoardCard({
       <div
         data-todo-id={todo.id}
         data-todo-ref={reference}
-        className={`todo-board-card ${isDone ? "completed" : ""} ${isReview ? "in-review" : ""} ${expanded ? "expanded" : ""}${readOnly ? " is-readonly" : ""}${dragging === todo.id ? " dragging" : ""}`}
+        className={`todo-board-card ${isDone ? "completed" : ""} ${isReview ? "in-review" : ""} ${expanded ? "expanded" : ""}${readOnly ? " is-readonly" : ""}${dragging === todo.id ? " dragging" : ""}${working ? " agent-working" : ""}`}
+        data-priority={todo.priority || "medium"}
         draggable={!readOnly}
         onPointerDownCapture={readOnly ? undefined : (event) => onBoardLongPressStart(event, todo)}
         onPointerMoveCapture={readOnly ? undefined : onBoardLongPressMove}
@@ -93,6 +101,9 @@ export function TodoBoardCard({
           event.dataTransfer.effectAllowed = "move";
         }}
       >
+        {(todo.sessionId || todo.sessionName || todo.takenBy) && (
+          <TaskAgentLine todo={todo} session={session} onOpenAgent={onOpenAgent} corner={<TaskKeyPill todo={todo} fallback={reference} onCopy={writeClipboard} />} />
+        )}
         <div
           className="todo-card-top"
           onClick={() => { if (overflows || expanded) onToggleExpand(todo.id); }}
@@ -150,16 +161,13 @@ export function TodoBoardCard({
           )}
         </div>
 
+        <TaskGitStrip todo={todo} git={git} detail={gitDetail} />
+
         <div className="todo-card-meta">
           <div className="todo-card-pills">
-            <TaskKeyPill todo={todo} fallback={reference} onCopy={writeClipboard} />
+            {!(todo.sessionId || todo.sessionName || todo.takenBy) && <TaskKeyPill todo={todo} fallback={reference} onCopy={writeClipboard} />}
             <TodoPills todo={todo} readOnly={readOnly} onCyclePriority={onCyclePriority} />
-            {todo.takenBy && (
-              <span className="todo-pill-badge taken-pill" title={tr("todos.takenAgent", todo.takenBy)}>
-                {`IA · ${todo.takenBy}`}
-              </span>
-            )}
-            <TaskLinkPills todo={todo} onOpenAgent={onOpenAgent} />
+            <TaskLinkPills todo={todo} onOpenAgent={onOpenAgent} withAgent={false} withGit={false} />
             {todo.unread > 0 && (
               <button
                 type="button"

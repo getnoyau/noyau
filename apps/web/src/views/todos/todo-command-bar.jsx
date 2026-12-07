@@ -35,12 +35,18 @@ export function TodoCommandBar({
   onApply,
   folderActions,
   share = null,
+  onOpenMissions = null,
   phoneActions = null,
 }) {
   const project = taskSettingsOpen ? findOwnedFolderProject(folders, openFolder, projects) : null;
   return (
     <div className="todo-hero-right todo-command-bar task-settings-wrap" role="group" aria-label={tr("todos.taskCommands")}>
       {share}
+      {onOpenMissions && (
+        <button type="button" className="todo-command-btn todo-missions-btn" onClick={onOpenMissions} aria-label={tr("missions.title")} title={tr("missions.subtitle")}>
+          <AppIcon name="robot" size={14} /><span className="todo-view-label">{tr("missions.title")}</span>
+        </button>
+      )}
       <div className="todo-view-switcher" role="group" aria-label={tr("todos.taskView")}>
         <button
           type="button"

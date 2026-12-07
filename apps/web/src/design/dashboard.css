@@ -154,3 +154,4 @@
 .quota-board-row.is-clickable, .mobile-home-quotas > article.is-clickable { cursor: pointer; }
 .quota-board-row.is-clickable:active, .mobile-home-quotas > article.is-clickable:active { background: color-mix(in srgb, var(--ny-accent) 12%, transparent); }
 .quota-board-row.is-clickable:focus-visible, .mobile-home-quotas > article.is-clickable:focus-visible { outline: 2px solid var(--ny-accent); outline-offset: -2px; }
+.dashboard .agents-missions-link { display: inline-flex; align-items: center; gap: 6px; }

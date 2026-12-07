@@ -2130,7 +2130,8 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
   /* Toolbar: icon-only view switch on the left, Options on the right. */
   .todos-page .todo-command-bar { justify-content: space-between; }
   .todos-page .todo-command-bar .todo-view-switcher { flex: 0 0 auto; }
-  .todos-page .todo-view-switcher .todo-view-label { display: none; }
+  .todos-page .todo-view-switcher .todo-view-label, .todos-page .todo-missions-btn .todo-view-label { display: none; }
+  .todos-page .todo-command-bar .todo-missions-btn { flex: 0 0 48px; width: 48px; padding: 0; }
   .todos-page .todo-command-bar .todo-view-switcher button { flex: 0 0 48px; width: 48px; padding: 0; justify-content: center; }
   .todos-page .todo-command-bar .todo-command-more { margin-left: auto; }
 

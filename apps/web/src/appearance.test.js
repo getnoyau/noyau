@@ -12,9 +12,11 @@ test("system mode follows the device, keeping the chosen dark theme", () => {
 });
 
 test("appearance is normalized and the accent stays readable on light", () => {
-  assert.deepEqual(normalizeAppearance({ accent: "#ABCDEF", density: "huge", font: "mono" }), { mode: "theme", accent: "#abcdef", density: "comfortable", font: "mono", threadWidth: "comfort", threadText: "default" });
+  assert.deepEqual(normalizeAppearance({ accent: "#ABCDEF", density: "huge", font: "mono" }), { mode: "theme", accent: "#abcdef", density: "comfortable", font: "mono", threadWidth: "comfort", threadText: "default", persona: "developer" });
   assert.equal(normalizeAppearance({ threadWidth: "wide", threadText: "large" }).threadWidth, "wide");
   assert.equal(normalizeAppearance({ threadText: "huge" }).threadText, "default");
+  assert.equal(normalizeAppearance({ persona: "builder" }).persona, "builder");
+  assert.equal(normalizeAppearance({ persona: "hacker" }).persona, "developer");
   assert.equal(accentFor("nope", "noyau"), null);
   assert.deepEqual(accentFor("#b8ff5e", "noyau"), { color: "#b8ff5e", contrast: "#0a0d0c" });
   const light = accentFor("#b8ff5e", "light");

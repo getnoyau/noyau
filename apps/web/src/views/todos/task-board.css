@@ -1,0 +1,135 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Kanban polish: quiet columns with a status dot and count, cards with the agent on top, git tracking under the title. */
+.todos-page .todo-board-column:not(.collapsed) {
+  background: color-mix(in srgb, var(--ny-surface) 55%, transparent);
+  border: 1px solid var(--ny-border-subtle);
+  border-top-width: 1px;
+  border-radius: var(--ny-radius-lg);
+  padding: 12px 10px;
+  gap: 10px;
+}
+.todos-page .todo-board-column:not(.collapsed) > .todo-column-header { border-bottom: 0; padding: 0 4px 2px; }
+.todos-page .todo-column-title h3 { font-size: var(--ny-text-sm); font-weight: var(--ny-weight-strong); letter-spacing: 0; }
+.todos-page .todo-column-title { gap: 8px; }
+.todos-page .todo-column-title::before {
+  content: "";
+  order: 1;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ny-text-faint);
+}
+.todos-page .todo-column-title > * { order: 2; }
+.todos-page .todo-column-title > .todo-column-fold { order: 0; }
+.todos-page .column-doing .todo-column-title::before { background: var(--ny-state-working); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ny-state-working) 18%, transparent); }
+.todos-page .column-review .todo-column-title::before { background: var(--ny-state-waiting); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ny-state-waiting) 18%, transparent); }
+.todos-page .column-done .todo-column-title::before { background: var(--ny-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ny-accent) 18%, transparent); }
+.todos-page .column-custom .todo-column-title::before { background: var(--ny-text-muted); }
+.todos-page .todo-column-count {
+  min-width: 22px;
+  height: 20px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--ny-radius-pill);
+  background: var(--ny-surface-active);
+  color: var(--ny-text-muted);
+  font-size: var(--ny-text-2xs);
+  font-variant-numeric: tabular-nums;
+}
+.todos-page .todo-column-cards { gap: 8px; }
+
+/* Card */
+.todos-page .todo-board-card {
+  background: var(--ny-surface-raised, var(--ny-surface));
+  border: 1px solid var(--ny-border-subtle);
+  border-radius: var(--ny-radius-md);
+  padding: 11px 12px;
+  gap: 9px;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--ny-text) 3%, transparent);
+}
+.todos-page .todo-board-card:hover { border-color: var(--ny-border); box-shadow: 0 6px 18px color-mix(in srgb, black 18%, transparent); }
+.todos-page .todo-board-card.in-review, .todos-page .todo-board-card.completed { border-left-width: 1px; border-left-color: var(--ny-border-subtle); }
+.todos-page .todo-board-card.completed { opacity: 1; }
+.todos-page .todo-board-card.completed .todo-card-text { color: var(--ny-text-muted); }
+.todos-page .todo-board-card.agent-working { border-color: color-mix(in srgb, var(--ny-state-working) 45%, var(--ny-border-subtle)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ny-state-working) 18%, transparent) inset; }
+.todos-page .todo-board-card.dragging { opacity: .45; transform: rotate(1.5deg) scale(.98); }
+.todos-page .todo-card-meta { border-top: 0; padding-top: 0; }
+.todos-page .todo-card-meta:not(:has(.todo-card-pills > *, .todo-card-badges > *)) { display: none; }
+.todos-page .todo-card-text, .todos-page .todo-card-text p { font-size: 13.5px; line-height: 1.42; font-weight: var(--ny-weight-medium); }
+
+/* Agent identity row */
+.task-agent-line { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.task-agent-avatar { position: relative; flex: none; display: inline-grid; }
+.task-agent-avatar .agent-icon.small { width: 26px; height: 26px; border-radius: 8px; }
+.task-agent-avatar .agent-state-dot { position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px; border: 2px solid var(--ny-surface-raised, var(--ny-surface)); box-sizing: content-box; }
+.task-agent-avatar .agent-state-dot.archived, .task-agent-avatar .agent-state-dot.unknown { background: var(--ny-text-faint); box-shadow: none; }
+.task-agent-text { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.2; }
+.task-agent-open { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1; padding: 0; margin: 0; border: 0; border-radius: var(--ny-radius-sm); background: none; color: inherit; font: inherit; text-align: left; }
+button.task-agent-open { cursor: pointer; }
+button.task-agent-open:hover .task-agent-name { color: var(--ny-accent); }
+button.task-agent-open:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 2px; }
+.task-agent-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ny-text-xs); font-weight: var(--ny-weight-strong); color: var(--ny-text); }
+.task-agent-text small { font-size: var(--ny-text-2xs); color: var(--ny-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-agent-line[data-state="working"] .task-agent-text small { color: var(--ny-state-working); }
+.task-agent-line[data-state="waiting"] .task-agent-text small { color: var(--ny-state-waiting); }
+.task-agent-corner { flex: none; margin-left: auto; }
+
+/* Git tracking */
+.task-git { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 8px 9px; border-radius: var(--ny-radius-sm); background: color-mix(in srgb, var(--ny-text) 3.5%, transparent); font-size: var(--ny-text-2xs); color: var(--ny-text-muted); }
+.task-git-branch { display: flex; align-items: center; gap: 5px; min-width: 0; font-family: var(--ny-font-mono); }
+.task-git-branch svg { flex: none; }
+.task-git-branch span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-git-facts { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; min-width: 0; font-variant-numeric: tabular-nums; }
+.task-git-facts:empty { display: none; }
+.task-git-pr { font-weight: var(--ny-weight-strong); color: var(--ny-text); text-decoration: none; }
+a.task-git-pr:hover { text-decoration: underline; }
+.task-git-pr.pr-merged { color: var(--violet); }
+.task-git-pr.pr-closed { color: var(--ny-text-faint); text-decoration: line-through; }
+.task-git-pr.pr-draft { color: var(--ny-text-muted); }
+.task-git-lines { display: inline-flex; gap: 4px; font-family: var(--ny-font-mono); }
+.task-git-lines b { font-weight: var(--ny-weight-medium); color: var(--ny-state-available); }
+.task-git-lines i { font-style: normal; color: var(--ny-state-error); }
+.task-git-ci, .task-git-review { display: inline-flex; align-items: center; gap: 3px; }
+.task-git-commit { font-family: var(--ny-font-mono); font-size: var(--ny-text-2xs); color: var(--ny-text-muted); }
+.tone-ok { color: var(--ny-state-available); }
+.tone-bad { color: var(--ny-state-error); }
+.tone-warn { color: var(--ny-state-waiting); }
+.tone-pending { color: var(--ny-text-muted); }
+.tone-info, .tone-review { color: var(--ny-state-working); }
+.tone-off { color: var(--ny-text-faint); }
+
+/* Plain-language progress for non-developer profiles */
+.task-git-plain { flex-direction: row; padding: 0; background: none; }
+.task-git-stage { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; border-radius: var(--ny-radius-pill); background: color-mix(in srgb, currentColor 12%, transparent); font-size: var(--ny-text-2xs); font-weight: var(--ny-weight-medium); }
+.task-git-stage i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+/* Empty column */
+.todos-page .todo-column-empty {
+  display: grid;
+  place-items: center;
+  min-height: 72px;
+  margin: 0;
+  border: 1px dashed var(--ny-border-subtle);
+  border-radius: var(--ny-radius-md);
+  color: var(--ny-text-faint);
+  font-size: var(--ny-text-xs);
+}
+.todos-page .todo-board-column[data-drop-status].drag-over,
+.todos-page .todo-board-column:has(.todo-board-card.dragging) { border-color: color-mix(in srgb, var(--ny-accent) 40%, var(--ny-border-subtle)); }
+
+@media (max-width: 759px) {
+  .todos-page .todo-board-card { padding: 12px 13px; gap: 9px; }
+  .task-agent-avatar .agent-icon.small { width: 28px; height: 28px; }
+  .task-git { font-size: var(--ny-text-xs); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .todos-page .todo-board-card.dragging { transform: none; }
+}
+[data-theme="light"] .todos-page .todo-board-card { background: var(--ny-canvas); }
+
+/* "In progress" status box, absent from the older board styles */
+.todo-tri-box.status-doing { border: 1.5px solid var(--ny-state-working); background: color-mix(in srgb, var(--ny-state-working) 12%, transparent); }
+.todo-tri-box.status-doing .todo-tri-icon { color: var(--ny-state-working); font-size: 11px; }

@@ -10,6 +10,7 @@ try {
   if (/^(system|serif|mono)$/.test(look.font)) root.dataset.font = look.font;
   if (/^(wide|full)$/.test(look.threadWidth)) root.dataset.threadWidth = look.threadWidth;
   if (/^(small|large)$/.test(look.threadText)) root.dataset.threadText = look.threadText;
+  root.dataset.persona = /^(builder|team)$/.test(look.persona) ? look.persona : "developer";
 } catch { /* storage unavailable: default theme */ }
 // Preloads the language table (addresses written into the meta at build time): same rule as src/i18n.js.
 try {

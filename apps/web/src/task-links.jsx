@@ -8,10 +8,11 @@ const TYPE_LABELS = { bug: "Bug", feature: "Feature", chore: "Maintenance" };
 const PR_LABELS = { open: "Open PR", draft: "Draft PR", merged: "Merged PR", closed: "Closed PR" };
 
 // What ties a task to the work: ticket key and type, the agent on it, its branch and PR, and how long it has been idle.
-export function TaskLinkPills({ todo, onOpenAgent }) {
+// withAgent / withGit off: the board card shows the agent and git tracking in their own zones.
+export function TaskLinkPills({ todo, onOpenAgent, withAgent = true, withGit = true }) {
   const [jiraOpen, setJiraOpen] = useState(false);
   const pr = todo.pr;
-  const agentLabel = todo.sessionName || (todo.sessionId ? tr("common.agent") : null);
+  const agentLabel = !withAgent ? null : todo.sessionName || (todo.sessionId ? tr("common.agent") : null);
   return (
     <>
       {todo.type && <span className={`todo-pill-badge task-type-pill type-${todo.type}`}>{tr(TYPE_LABELS[todo.type] || todo.type)}</span>}
@@ -22,8 +23,8 @@ export function TaskLinkPills({ todo, onOpenAgent }) {
           <span>{agentLabel}</span>
         </button>
       )}
-      {todo.branch && <span className="todo-pill-badge task-branch-pill" title={tr("task.branch", todo.branch)}><span>{todo.branch}</span></span>}
-      {pr?.number && (
+      {withGit && todo.branch && <span className="todo-pill-badge task-branch-pill" title={tr("task.branch", todo.branch)}><span>{todo.branch}</span></span>}
+      {withGit && pr?.number && (
         pr.url
           ? <a className={`todo-pill-badge task-pr-pill pr-${pr.state || "open"}`} href={pr.url} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()} title={tr(PR_LABELS[pr.state] || PR_LABELS.open)}>#{pr.number}</a>
           : <span className={`todo-pill-badge task-pr-pill pr-${pr.state || "open"}`} title={tr(PR_LABELS[pr.state] || PR_LABELS.open)}>#{pr.number}</span>

@@ -148,11 +148,11 @@ test("appearance is cleaned and stored per profile", async () => {
   const store = new MemoryStore({ alex: { name: "Alex", primary: true, theme: "noyau", todoFile: "/vault/main.md" } });
   const service = new ProfileService({ store, dataDir: "/tmp/noyau", primaryTodoFile: "/vault/main.md" });
   await service.initialize();
-  assert.deepEqual(service.getPublic("alex").appearance, { mode: "theme", accent: null, density: "comfortable", font: "default", threadWidth: "comfort", threadText: "default" });
-  const next = await service.update("alex", { appearance: { mode: "system", accent: "#3B82F6", density: "compact", font: "nope", threadWidth: "full", threadText: "x" } });
-  assert.deepEqual(next.appearance, { mode: "system", accent: "#3b82f6", density: "compact", font: "default", threadWidth: "full", threadText: "default" });
+  assert.deepEqual(service.getPublic("alex").appearance, { mode: "theme", accent: null, density: "comfortable", font: "default", threadWidth: "comfort", threadText: "default", persona: "developer" });
+  const next = await service.update("alex", { appearance: { mode: "system", accent: "#3B82F6", density: "compact", font: "nope", threadWidth: "full", threadText: "x", persona: "builder" } });
+  assert.deepEqual(next.appearance, { mode: "system", accent: "#3b82f6", density: "compact", font: "default", threadWidth: "full", threadText: "default", persona: "builder" });
   const partial = await service.update("alex", { appearance: { font: "mono", accent: "red" } });
-  assert.deepEqual(partial.appearance, { mode: "system", accent: "#3b82f6", density: "compact", font: "mono", threadWidth: "full", threadText: "default" });
+  assert.deepEqual(partial.appearance, { mode: "system", accent: "#3b82f6", density: "compact", font: "mono", threadWidth: "full", threadText: "default", persona: "builder" });
   const reset = await service.update("alex", { appearance: { accent: null } });
   assert.equal(reset.appearance.accent, null);
 });

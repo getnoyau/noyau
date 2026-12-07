@@ -339,6 +339,7 @@ export function Dashboard({ primaryProfile = false, sessions, projects, onProjec
             <p title={tr("app.tmuxSessionsPc")}>{tr("app.agentsMachine")}</p>
           </div>
           <div className="panel-head-actions">
+            <button type="button" className="ghost agents-missions-link" onClick={() => onView("missions")}><AppIcon name="robot" size={14} />{tr("missions.title")}</button>
             {onSetSortMode && (
               <div className="agent-sort-switcher" role="group" aria-label={tr("app.agentSortMode")}>
                 <button

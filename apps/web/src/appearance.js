@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Per-profile appearance: theme following the device, accent, density, font, thread width and text size. Set on <html>, re-read by apps/web/public/theme-boot.js on first render.
 export const APPEARANCE_KEY = "noyau:appearance";
-export const DEFAULT_APPEARANCE = Object.freeze({ mode: "theme", accent: null, density: "comfortable", font: "default", threadWidth: "comfort", threadText: "default" });
+export const DEFAULT_APPEARANCE = Object.freeze({ mode: "theme", accent: null, density: "comfortable", font: "default", threadWidth: "comfort", threadText: "default", persona: "developer" });
 export const ACCENTS = ["#b8ff5e", "#5ee6c8", "#60a5fa", "#a78bfa", "#f472b6", "#f87171", "#f5a524", "#e1b047"];
+// Setup profile (ROLE_PRESETS): only "developer" sees git, diffs and raw tool names by default.
+export const PERSONAS = ["developer", "builder", "team"];
 const HEX = /^#[0-9a-f]{6}$/i;
 
 export function normalizeAppearance(value) {
@@ -14,6 +16,7 @@ export function normalizeAppearance(value) {
     font: ["default", "system", "serif", "mono"].includes(input.font) ? input.font : "default",
     threadWidth: ["comfort", "wide", "full"].includes(input.threadWidth) ? input.threadWidth : "comfort",
     threadText: ["small", "default", "large"].includes(input.threadText) ? input.threadText : "default",
+    persona: PERSONAS.includes(input.persona) ? input.persona : "developer",
   };
 }
 
@@ -61,6 +64,8 @@ function paint() {
   root.dataset.font = current.appearance.font;
   root.dataset.threadWidth = current.appearance.threadWidth;
   root.dataset.threadText = current.appearance.threadText;
+  root.dataset.persona = current.appearance.persona;
+  window.dispatchEvent(new CustomEvent("noyau:persona", { detail: current.appearance.persona }));
   const accent = accentFor(current.appearance.accent, resolved);
   if (accent) { root.style.setProperty("--green", accent.color); root.style.setProperty("--ny-accent-contrast", accent.contrast); root.dataset.accent = "custom"; }
   else { root.style.removeProperty("--green"); root.style.removeProperty("--ny-accent-contrast"); delete root.dataset.accent; }
@@ -83,3 +88,5 @@ export function applyAppearance(theme, appearance) {
 export function currentAppearance() {
   return current.loaded ? current.appearance : storedAppearance();
 }
+
+export const isTechnicalPersona = (persona) => persona !== "builder" && persona !== "team";

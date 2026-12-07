@@ -134,11 +134,14 @@ test("appearance: choices preview live and are saved only on Apply", async ({ pa
   await expect(page.locator("html")).toHaveAttribute("data-thread-width", "wide");
   await page.getByRole("radio", { name: "Grand", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-thread-text", "large");
+  await page.getByRole("button", { name: "Profil" }).click();
+  await page.getByRole("option", { name: "Créateur & fondateur" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-persona", "builder");
   await bar.getByRole("button", { name: "Appliquer" }).click();
   await expect(bar).toHaveCount(0);
   const sent = await patches();
   expect(sent).toHaveLength(1);
-  expect(sent[0].body).toEqual({ theme: "noyau", appearance: { mode: "system", accent: null, density: "compact", font: "default", threadWidth: "wide", threadText: "large" } });
+  expect(sent[0].body).toEqual({ theme: "noyau", appearance: { mode: "system", accent: null, density: "compact", font: "default", threadWidth: "wide", threadText: "large", persona: "builder" } });
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("noyau:appearance")).density)).toBe("compact");
 });
 
@@ -155,7 +158,7 @@ test("appearance: copy another account's theme, previewed before applying", asyn
   await expect(page.locator(".nyap-draft strong")).toHaveText("Aperçu du thème de Sam");
   await page.locator(".nyap-draft").getByRole("button", { name: "Appliquer" }).click();
   const sent = (await page.evaluate(() => window.apiCalls)).filter((call) => call.url === "/api/profiles/alex");
-  expect(sent.map((call) => call.body)).toEqual([{ theme: "light", appearance: { mode: "theme", accent: "#60a5fa", density: "spacious", font: "serif", threadWidth: "comfort", threadText: "default" } }]);
+  expect(sent.map((call) => call.body)).toEqual([{ theme: "light", appearance: { mode: "theme", accent: "#60a5fa", density: "spacious", font: "serif", threadWidth: "comfort", threadText: "default", persona: "developer" } }]);
   expect(await page.evaluate(() => localStorage.getItem("noyau:theme"))).toBe("light");
 });
 
@@ -262,5 +265,17 @@ for (const width of [1280, 390]) for (const theme of ["noyau", "light"]) {
     expect(await auditUi(page, { scope: ".nyadm-user[open]", touchMin, ignore: [".ny-switch"] })).toEqual([]);
     await row.screenshot({ path: test.info().outputPath(`member-${width}-${theme}.png`) });
     await expect(page.locator(".nyadm-user", { hasText: "Sam" }).getByRole("button", { name: /Accès aux moteurs de Sam$/ })).toHaveCount(0);
+  });
+}
+
+for (const width of [1280, 390]) for (const theme of ["noyau", "light"]) {
+  test(`appearance: profile choice passes the UI audit (${width} px, ${theme})`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await seedStorage(page, { demo: true, theme, demoTheme: theme, tourSeen: true });
+    await page.goto("/?demo=1&view=settings&section=apparence", { timeout: 60_000 });
+    const row = page.locator(".nyap-persona");
+    await row.scrollIntoViewIfNeeded({ timeout: 30_000 });
+    expect(await auditUi(page, { scope: ".ny-theme-picker ~ article" })).toEqual([]);
+    await row.screenshot({ path: test.info().outputPath(`persona-${width}-${theme}.png`) });
   });
 }

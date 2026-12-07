@@ -9,10 +9,16 @@ const demoLogo = (bg, fg, svgBody) => `data:image/svg+xml;utf8,${encodeURICompon
 // Neutral stand-in for a profile photo: a soft landscape, no face, nothing that could be a real person.
 export const DEMO_AVATAR = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6c38b"/><stop offset="1" stop-color="#e07a5f"/></linearGradient></defs><rect width="128" height="128" fill="url(#s)"/><circle cx="84" cy="50" r="16" fill="#fff3d6"/><path d="M0 92 34 62l24 20 22-16 48 34v28H0z" fill="#3d405b"/><path d="M0 108 40 84l30 18 22-10 36 18v18H0z" fill="#2b2d42"/></svg>')}`;
 
+// ?persona=builder|team shows the plain-language board and missions a non-developer profile gets.
+function demoPersona() {
+  const persona = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("persona");
+  return persona ? { appearance: { persona } } : {};
+}
+
 export function demoData(now = Date.now()) {
   const ago = (minutes) => new Date(now - minutes * MIN).toISOString();
   const at = (minutes) => now - minutes * MIN;
-  const profile = { id: "demo", name: "Alex", theme: "noyau", primary: true, role: "admin", hasPassword: false, avatarUrl: DEMO_AVATAR, homeWidgets: { weather: true, sensors: true, resources: true } };
+  const profile = { id: "demo", name: "Alex", theme: "noyau", primary: true, role: "admin", hasPassword: false, avatarUrl: DEMO_AVATAR, homeWidgets: { weather: true, sensors: true, resources: true }, ...demoPersona() };
   const projects = [
     { id: "atlas", name: "Atlas", description: "Application mobile de réservation", rootPath: "~/code/atlas", canEdit: true, color: "violet", logoUrl: demoLogo("#231c3d", "#b79cff", '<path d="M18 46 32 16l14 30M23 36h18"/>') },
     { id: "orbit", name: "Orbit", description: "Site et tableau de bord SaaS", rootPath: "~/code/orbit", canEdit: true, color: "blue", logoUrl: demoLogo("#152538", "#6fb8ff", '<circle cx="32" cy="32" r="10"/><ellipse cx="32" cy="32" rx="22" ry="9" transform="rotate(-25 32 32)"/>') },
@@ -66,12 +72,18 @@ export function demoData(now = Date.now()) {
     { sessionId: "demo-atlas-checkout", kind: "reply", text: "Paiement en un geste : 48 tests réussis.", at: ago(1) },
   ];
   const todo = (id, text, status, projectId, minutes, extra = {}) => ({ id: `demo-todo-${id}`, text, status, projectId, createdAt: ago(minutes), updatedAt: ago(minutes), comments: [], ...extra });
+  // Tasks tied to agents, branches and PRs: the board shows git tracking and the Missions view follows them.
+  const link = (sessionId) => ({ sessionId, sessionName: sessions.find((entry) => entry.id === sessionId)?.name });
+  const comment = (text, minutes) => ({ id: `demo-c-${minutes}`, text, author: "Noyau", kind: "agent", createdAt: ago(minutes) });
   const todos = [
-    todo("1", "Valider le parcours Apple Pay sur iPhone", "review", "atlas", 20),
+    todo("1", "Valider le parcours Apple Pay sur iPhone", "review", "atlas", 20, { ...link("demo-atlas-checkout"), key: "ATL-12", type: "feature", priority: "high", branch: "ATL-12-apple-pay", pr: { number: 214, state: "OPEN", url: "https://example.com/atlas/pull/214", provider: "github" },
+      comments: [comment("PR #214 liée.", 8), comment("Fin de tour : 6 files changed · branch ATL-12-apple-pay.", 12)], activityAt: ago(1) }),
     todo("2", "Relire la grille tarifaire annuelle", "todo", "orbit", 70),
-    todo("3", "Publier la doc de l'API v2", "todo", "helix", 120),
-    todo("4", "Article : « Pourquoi nous avons réécrit Helix »", "todo", "lumen", 400),
-    todo("5", "Corriger le contraste des boutons secondaires", "done", "atlas", 900, { completedAt: ago(300) }),
+    todo("3", "Publier la doc de l'API v2", "doing", "helix", 120, { ...link("demo-helix-api"), key: "HLX-7", type: "chore", branch: "HLX-7-cursor-docs", activityAt: ago(9) }),
+    todo("4", "Article : « Pourquoi nous avons réécrit Helix »", "todo", "lumen", 400, { priority: "low" }),
+    todo("5", "Corriger le contraste des boutons secondaires", "done", "atlas", 900, { completedAt: ago(300), ...link("demo-atlas-a11y"), key: "ATL-9", type: "bug", branch: "ATL-9-contrast", pr: { number: 201, state: "MERGED", url: "https://example.com/atlas/pull/201", provider: "github" }, commit: "9f2c4e1" }),
+    todo("6", "Passer les plans annuels sur Stripe", "doing", "orbit", 180, { ...link("demo-orbit-billing"), key: "ORB-31", type: "feature", priority: "high", branch: "ORB-31-annual-plans", pr: { number: 88, state: "DRAFT", url: "https://example.com/orbit/pull/88", provider: "github" }, activityAt: ago(6) }),
+    todo("7", "Tests de bout en bout de l'annulation", "review", "atlas", 240, { ...link("demo-atlas-tests"), key: "ATL-14", type: "chore", branch: "ATL-14-cancel-e2e", pr: { number: 219, state: "OPEN", url: "https://example.com/atlas/pull/219", provider: "github" }, activityAt: ago(3) }),
   ];
   for (const item of inbox) { const session = sessions.find((entry) => entry.id === item.sessionId); Object.assign(item, { name: session.name, projectId: session.projectId }); }
   const later = (minutes) => new Date(now + minutes * MIN).toISOString();

@@ -47,11 +47,13 @@ export default function AppearanceSettings({ profile, profiles = [], themes = []
   const others = profiles.filter((item) => item.id !== profile?.id && !item.disabled && item.theme);
   const copyFrom = (id) => {
     const other = others.find((item) => item.id === id);
-    if (other) preview(lookOf(other), other.name);
+    // The setup profile is personal: copying a look never changes it.
+    if (other) { const next = lookOf(other); preview({ ...next, appearance: { ...next.appearance, persona: look.persona } }, other.name); }
   };
   const custom = look.accent && !ACCENTS.includes(look.accent);
   const densities = [["compact", tr("common.compact")], ["comfortable", tr("appearance.comfortable")], ["spacious", tr("appearance.spacious")]];
   const widths = [["comfort", tr("appearance.standard")], ["wide", tr("appearance.wide")], ["full", tr("appearance.fullWidth")]];
+  const personas = [["developer", tr("setup.presetDeveloper")], ["builder", tr("setup.presetBuilder")], ["team", tr("setup.presetTeam")]];
   const texts = [["small", tr("appearance.small")], ["default", tr("common.normal")], ["large", tr("appearance.large")]];
 
   return <>
@@ -92,6 +94,9 @@ export default function AppearanceSettings({ profile, profiles = [], themes = []
       <div className="nyap nyap-segment" role="radiogroup" aria-label={tr("appearance.conversationText")}>
         {texts.map(([value, label]) => <button type="button" key={value} role="radio" aria-checked={look.threadText === value} onClick={() => look.threadText !== value && update({ threadText: value })}>{label}</button>)}
       </div>
+    </article>
+    <article className="setting-select-row nyap-persona"><div><strong>{tr("appearance.workspaceProfile")}</strong><small>{tr("appearance.workspaceProfileHint")}</small></div>
+      <MenuSelect className="setting-select" value={look.persona} onChange={(persona) => update({ persona })} label={tr("appearance.workspaceProfile")} options={personas.map(([value, label]) => ({ value, label }))} />
     </article>
     <article className="setting-select-row"><div><strong>{tr("appearance.font")}</strong><small>{tr("appearance.interfaceTextCodeTerminalsStay")}</small></div>
       <MenuSelect className="setting-select" value={look.font} onChange={(font) => update({ font })} label={tr("appearance.font")} options={[{ value: "default", label: tr("appearance.interDefault") }, { value: "system", label: tr("appearance.systemFont") }, { value: "serif", label: tr("appearance.serif") }, { value: "mono", label: tr("appearance.monospace") }]} />

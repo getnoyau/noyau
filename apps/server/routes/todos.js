@@ -12,7 +12,7 @@ import { MAX_TRIAGE_PROMPT_CHARS } from "../todos/prompt-triage.js";
 const CLOSE_REQUEST_COMMENT_CHARS = 300;
 const AUTHOR_NAME_CHARS = 50;
 
-export function todoRoutes({ adminShareList, announceShares, assertProjectWritable, boardService, ensureProfileRuntime, folderSharing, localLlm, profileService, projectVisible, projects, promptTriage, store, taskLifecycle, textCorrector, todoAccessContext, todoRuntime, todoSeenService, todoUnreadCount, todosView }) {
+export function todoRoutes({ adminShareList, announceShares, assertProjectWritable, boardService, ensureProfileRuntime, folderSharing, localLlm, profileService, projectVisible, projects, promptTriage, store, taskGit, taskLifecycle, textCorrector, todoAccessContext, todoRuntime, todoSeenService, todoUnreadCount, todosView }) {
   const router = createRouter();
   router.get("/api/todos", async (request, response, next) => {
     try {
@@ -280,6 +280,20 @@ export function todoRoutes({ adminShareList, announceShares, assertProjectWritab
     const reach = todoAccessLevel({ ...current, assignee: null, shared: false }, todoAccessContext(source.profileId, assignee, folders));
     if (!reach) throw Object.assign(new Error("This person cannot access the task. Only its owner can assign it to them."), { statusCode: 403 });
   }
+
+  // Git tracking of one task (branch, PR, CI, review, merged commit): read on demand, cached by the service.
+  router.get("/api/todos/:id/git", async (request, response, next) => {
+    try {
+      const source = await todoRuntime(request.profile, { todoId: request.params.id });
+      const todo = (await source.todoService.list()).todos.find((item) => item.id === request.params.id);
+      if (!todo) return response.status(404).json({ error: "Task not found." });
+      const hidden = todo.projectId && !projectVisible(request.profile.id, todo.projectId);
+      if (!taskGit || hidden || (!todo.branch && !todo.pr?.number && !todo.commit)) return response.json({ git: null });
+      response.set("Cache-Control", "no-store").json({ git: await taskGit.summary(todo, { fresh: request.query?.fresh === "1" }) });
+    } catch (error) {
+      next(error);
+    }
+  });
 
   router.post("/api/todos/:id/comments", async (request, response, next) => {
     try {

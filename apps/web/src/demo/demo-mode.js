@@ -82,6 +82,28 @@ function heavyTaskLinks(index, session) {
   };
 }
 
+// The server's built-in columns: the board demo shows work moving from "In progress" to review.
+const DEMO_COLUMNS = [
+  { id: "todo", name: "To do", kind: "todo", enabled: true },
+  { id: "doing", name: "In progress", kind: "doing", enabled: true },
+  { id: "review", name: "To review", kind: "review", enabled: true },
+  { id: "done", name: "Done", kind: "done", enabled: true },
+];
+// What GET /api/todos/:id/git answers for the demo tasks, keyed by PR number (or branch without PR).
+const DEMO_TASK_GIT = {
+  214: { pr: { additions: 412, deletions: 37, checks: { state: "passed", total: 6, passed: 6, failed: 0, pending: 0 }, review: "REVIEW_REQUIRED" }, stage: "in-review" },
+  201: { pr: { additions: 18, deletions: 9, checks: { state: "passed", total: 6, passed: 6, failed: 0, pending: 0 }, review: "APPROVED", mergeCommit: "9f2c4e1a7d" }, stage: "merged" },
+  88: { pr: { additions: 236, deletions: 54, checks: { state: "pending", total: 4, passed: 2, failed: 0, pending: 2 }, review: null }, stage: "draft" },
+  219: { pr: { additions: 168, deletions: 12, checks: { state: "failed", total: 5, passed: 4, failed: 1, pending: 0 }, review: "CHANGES_REQUESTED" }, stage: "ci-failed" },
+  "HLX-7-cursor-docs": { diff: { additions: 96, deletions: 14, files: 4, ahead: 3 }, stage: "working" },
+};
+export function demoTaskGit(todo) {
+  if (!todo || (!todo.branch && !todo.pr?.number)) return null;
+  const extra = DEMO_TASK_GIT[todo.pr?.number] || DEMO_TASK_GIT[todo.branch] || { stage: "started" };
+  const pr = todo.pr?.number ? { number: todo.pr.number, url: todo.pr.url || null, state: todo.pr.state || "OPEN", mergeCommit: null, mergedAt: null, updatedAt: null, ...extra.pr } : null;
+  return { branch: todo.branch || null, commit: pr?.mergeCommit || todo.commit || null, pr, diff: extra.diff || null, stage: extra.stage, checkedAt: new Date().toISOString() };
+}
+
 const DEMO_TASK_SETTINGS = { defaultTaskMode: "kanban", staleDays: 14, autoClose: "merged" };
 // Atlas is a Git repository still in Kanban mode: the Tasks view suggests Tickets.
 const DEMO_PROJECT_TASKS = { atlas: { mode: "kanban", prefix: "ATL", backend: "noyau", codeRepo: true } };
@@ -221,7 +243,9 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
       if (pathname === "/api/modules") return { modules: [], proposals: [] };
       if (pathname === "/api/inbox") return { items: state.inbox };
       if (pathname === "/api/teams") { const projectId = new URL(url, "http://demo.local").searchParams.get("projectId"); return { teams: state.team && (!projectId || projectId === state.team.projectId) ? [state.team] : [] }; }
-      if (pathname === "/api/todos") return { todos: state.team ? [...(sceneElapsed("tasks") != null ? teamTodos(state.sessions, sceneElapsed("tasks"), now(), TASK_SCENE_STEPS) : teamTodos(state.sessions, sceneElapsed("team"), now())), ...state.todos] : state.todos, folders: state.todoFolders || [], columns: [], taskSettings: DEMO_TASK_SETTINGS, projectTasks: DEMO_PROJECT_TASKS };
+      const taskGit = pathname.match(/^\/api\/todos\/([^/]+)\/git$/);
+      if (taskGit) return { git: demoTaskGit(state.todos.find((item) => item.id === decodeURIComponent(taskGit[1]))) };
+      if (pathname === "/api/todos") return { todos: state.team ? [...(sceneElapsed("tasks") != null ? teamTodos(state.sessions, sceneElapsed("tasks"), now(), TASK_SCENE_STEPS) : teamTodos(state.sessions, sceneElapsed("team"), now())), ...state.todos] : state.todos, folders: state.todoFolders || [], columns: DEMO_COLUMNS, taskSettings: DEMO_TASK_SETTINGS, projectTasks: DEMO_PROJECT_TASKS };
       // ?setup=first : premier lancement, l'assistant d'installation s'ouvre à la place de l'accueil.
       if (pathname === "/api/config") return { setupCompleted: new URLSearchParams(location.search).get("setup") !== "first", workspaceRoot: "~/projects", homeWidgets: state.allowedWidgets || { weather: true, sensors: true, resources: true }, modules: { projects: true, todos: true, budget: false } };
       if (pathname === "/api/setup/status") return demoSetupStatus(state, setupAccounts);
@@ -319,7 +343,7 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
           if (next.completed || parsed.proposal === null) delete next.proposal;
           return next;
         });
-      return { todos: state.todos, folders: state.todoFolders || [], columns: [], taskSettings: DEMO_TASK_SETTINGS, projectTasks: DEMO_PROJECT_TASKS };
+      return { todos: state.todos, folders: state.todoFolders || [], columns: DEMO_COLUMNS, taskSettings: DEMO_TASK_SETTINGS, projectTasks: DEMO_PROJECT_TASKS };
     }
     if (pathname === "/api/todos" && method === "POST" && parsed.text) {
       const at = new Date(now()).toISOString();
