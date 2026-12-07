@@ -3,6 +3,14 @@ import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 
 const lab = (query) => `/e2e/biometric-lab.html?${new URLSearchParams(query)}`;
+// After a failed attempt the same button reads "Réessayer avec Face ID".
+const SENSOR_BUTTON = /^(Déverrouiller|Réessayer) avec Face ID$/;
+// The password is typed on the lock screen itself (no detour through the sign-in page).
+async function signInWithPassword(page) {
+  await page.getByRole("button", { name: "Utiliser mon mot de passe" }).click();
+  await page.getByLabel("Mot de passe", { exact: true }).fill("secret-de-test");
+  await page.locator(".biometric-password").getByRole("button", { name: "Utiliser mon mot de passe" }).click();
+}
 const CASES = [
   ["CANCELLED", "quiet", /Déverrouillage annulé/],
   ["FAILED", "warning", /Non reconnu/],
@@ -28,11 +36,11 @@ for (const [code, tone, text] of CASES) test(`déverrouillage : ${code} donne un
   if (tone === "quiet") { await expect(page.getByRole("alert")).toHaveCount(0); await expect(card.locator(".biometric-hint")).toBeVisible(); }
   else await expect(page.getByRole("alert")).toHaveAttribute("data-tone", tone);
   if (tone === "error") {
-    await expect(page.getByRole("button", { name: /Déverrouiller avec/ })).toHaveCount(0);
-    await page.getByRole("button", { name: "Se reconnecter avec le mot de passe" }).click();
-    await expect.poll(() => page.evaluate(() => window.calls)).toContain("passwordFallback");
+    await expect(page.getByRole("button", { name: SENSOR_BUTTON })).toHaveCount(0);
+    await signInWithPassword(page);
+    await expect.poll(() => page.evaluate(() => window.calls)).toContain("passwordLogin");
   } else {
-    await expect(page.getByRole("button", { name: "Déverrouiller avec Face ID" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: SENSOR_BUTTON })).toBeEnabled();
     await expect(page.getByRole("button", { name: "Utiliser mon mot de passe" })).toBeVisible();
   }
 });
@@ -40,13 +48,13 @@ for (const [code, tone, text] of CASES) test(`déverrouillage : ${code} donne un
 test("unlock: new attempt succeeds, password without disabling, disabling confirmed", async ({ page }) => {
   await page.goto(lab({ error: "FAILED" }));
   // The lab mounts (and makes its first, failing attempt) once i18n.js has loaded its table, possibly after the load event.
-  await expect(page.getByRole("button", { name: "Déverrouiller avec Face ID" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: SENSOR_BUTTON })).toBeEnabled();
   await page.evaluate(() => { window.nextError = ""; });
-  await page.getByRole("button", { name: "Déverrouiller avec Face ID" }).click();
+  await page.getByRole("button", { name: SENSOR_BUTTON }).click();
   await expect(page.getByText("Contenu déverrouillé")).toBeVisible();
 
   await page.goto(lab({ error: "CANCELLED" }));
-  await page.getByRole("button", { name: "Utiliser mon mot de passe" }).click();
+  await signInWithPassword(page);
   await expect(page.getByText("Contenu déverrouillé")).toBeVisible();
   expect(await page.evaluate(() => window.calls)).toEqual(["unlock", "passwordLogin"]);
 
@@ -62,9 +70,9 @@ test("unlock: new attempt succeeds, password without disabling, disabling confir
 });
 
 test("the label follows the real sensor", async ({ page }) => {
-  for (const [kind, label] of [["touchid", "Déverrouiller avec Touch ID"], ["fingerprint", "Déverrouiller avec ton empreinte"], ["face", "Déverrouiller avec ton visage"], ["biometric", "Déverrouiller avec la biométrie"]]) {
+  for (const [kind, sensor] of [["touchid", "Touch ID"], ["fingerprint", "ton empreinte"], ["face", "ton visage"], ["biometric", "la biométrie"]]) {
     await page.goto(lab({ error: "CANCELLED", kind }));
-    await expect(page.getByRole("button", { name: label })).toBeVisible();
+    await expect(page.getByRole("button", { name: new RegExp(`^(Déverrouiller|Réessayer) avec ${sensor}$`) })).toBeVisible();
   }
 });
 
