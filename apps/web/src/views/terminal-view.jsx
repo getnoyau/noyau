@@ -76,8 +76,6 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
   const [todoPicker, setTodoPicker] = useState(false);
   const [projectFilesOpen, setProjectFilesOpen] = useState(false);
   const [changesOpen, setChangesOpen] = useState(false);
-  const [browserOpen, setBrowserOpen] = useState(false);
-  const [localPreviewOpen, setLocalPreviewOpen] = useState(false);
   const [changeCount, setChangeCount] = useState(0);
   const [isRepo, setIsRepo] = useState(false);
   const [branch, setBranch] = useState(null);
@@ -551,10 +549,16 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
   // Project-level tabs of the conversation's right-hand panel.
   const workbenchSlots = [
     attachedProject && { id: "files", icon: "folder", label: tr("common.files"), render: () => <ProjectFilesSection project={attachedProject} agents={sessions.filter((agent) => agent.projectId === attachedProject.id)} onOpenAgent={onSwitchAgent} startOpen /> },
-    notShell && { id: "browser", icon: "globe", label: tr("common.builtBrowser"), render: () => <BrowserPreviewPanel inline session={session} api={api} onInsert={(text) => insertConversation(text)} /> },
+    notShell && { id: "browser", icon: "globe", label: tr("common.builtBrowser"), render: () => <MissionBrowserPanel session={session} api={api} onInsert={insertConversation} localPreview={() => <BrowserPreviewPanel inline session={session} api={api} onInsert={insertConversation} />} /> },
     { id: "notes", icon: "note", label: tr("common.notes"), render: () => <React.Suspense fallback={null}><SplitNotesView api={api} sessions={sessions} projects={projects} onOpenSession={onSwitchAgent} /></React.Suspense> },
     { id: "todos", icon: "task", label: tr("common.tasks"), render: () => <React.Suspense fallback={null}><SplitTodosView projects={projects} onOpenAgent={onSwitchAgent} /></React.Suspense> },
   ].filter(Boolean);
+
+  // The browser lives in the conversation's right panel: show the conversation, then open that tab once it is mounted.
+  function openBrowserPane() {
+    setConversationMode(true);
+    requestAnimationFrame(() => window.dispatchEvent(new CustomEvent("noyau:open-timeline", { detail: { pane: "browser" } })));
+  }
 
   async function migrate(selection, options = {}) {
     const [target, selectedAccount] = selection.split(":");
@@ -616,7 +620,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
     ] },
     { id: "thread", label: tr("terminal.thread"), items: [
       notShell && { id: "timeline", icon: "task", label: tr("conversation.sidePanel"), phoneOnly: true, onSelect: () => { setConversationMode(true); window.dispatchEvent(new Event("noyau:open-timeline")); } },
-      notShell && { id: "browser", icon: "globe", label: tr("common.builtBrowser"), title: tr("terminal.multiViewportBrowserPreviewElement"), onSelect: () => setBrowserOpen(true) },
+      notShell && { id: "browser", icon: "globe", label: tr("common.builtBrowser"), title: tr("terminal.multiViewportBrowserPreviewElement"), onSelect: openBrowserPane },
       onOpenMap && { id: "room", icon: "people", label: tr("common.exchangesBetweenAgents"), onSelect: () => onOpenMap(attachedProject?.id || projects[0]?.id || null, "room") },
       onOpenMap && attachedProject && { id: "map", icon: "map", label: tr("terminal.projectMap"), onSelect: () => onOpenMap(attachedProject.id) },
       (isRepo || session.assistant === "shell") && { id: "remote", icon: "external", label: tr("common.work"), detail: tr("common.editorSshClone"), onSelect: () => setRemoteOpen(true) },
@@ -775,8 +779,6 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
       </div>
 
       {changesOpen && <React.Suspense fallback={null}><GitPanel session={session} api={api} initialPath={changesOpen.path} initialTab={changesOpen.tab} initialPr={changesOpen.pr} initialShip={Boolean(changesOpen.ship)} request={changesOpen.request} onClose={() => setChangesOpen(false)} onInsert={insertConversation} onSend={(text) => { onInteract?.(); transmit({ type: "submit", data: text }); }} /></React.Suspense>}
-      {browserOpen && <MissionBrowserPanel session={session} api={api} onClose={() => setBrowserOpen(false)} onInsert={insertConversation} onLocalPreview={() => { setBrowserOpen(false); setLocalPreviewOpen(true); }} />}
-      {localPreviewOpen && <BrowserPreviewPanel session={session} api={api} onClose={() => setLocalPreviewOpen(false)} onInsert={insertConversation} />}
       {projectFilesOpen && attachedProject && <Modal onClose={() => setProjectFilesOpen(false)} size="lg" phone="full" className="agent-project-files-modal" title={`${tr("common.projectFiles")} · ${attachedProject.name}`}><ProjectFilesSection project={attachedProject} agents={sessions.filter((agent) => agent.projectId === attachedProject.id)} onOpenAgent={(id) => { setProjectFilesOpen(false); onSwitchAgent(id); }} startOpen /></Modal>}
       {snapshot !== null && <TerminalSnapshotModal snapshot={snapshot} onClose={() => setSnapshot(null)} onCopyText={copyText} />}
       {todoPicker && <TodoTagPicker onPick={tagTodo} onClose={() => setTodoPicker(false)} projectId={session.projectId || null} projectName={session.project?.name || null} />}

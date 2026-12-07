@@ -2,7 +2,6 @@
 import React, { useEffect, useState } from "react";
 import { AppIcon } from "../app-icon.jsx";
 import { tr } from "../i18n.js";
-import { Modal } from "../ui/modal.jsx";
 import { Skeleton } from "../ui/skeleton.jsx";
 import { LiveStage } from "./live-stage.jsx";
 import { annotationContext, stepLabel } from "./mission-browser-context.js";
@@ -155,11 +154,17 @@ function MissionBrowserBody({ session, api, onInsert, onLocalPreview }) {
 }
 
 // The agent's own browser on the server: watched live, taken over, annotated and recorded.
-export function MissionBrowserPanel({ inline = false, onClose, ...props }) {
-  if (inline) return <MissionBrowserBody {...props} />;
+// localPreview: the loopback iframe preview, offered when Chromium is missing or for a quick look at a dev server.
+export function MissionBrowserPanel({ localPreview, ...props }) {
+  const [isLocal, setIsLocal] = useState(false);
+  if (!isLocal || !localPreview) return <MissionBrowserBody {...props} onLocalPreview={localPreview ? () => setIsLocal(true) : null} />;
   return (
-    <Modal variant="drawer" size="lg" phone="full" noBody icon={<AppIcon name="globe" size={16} />} title={tr("common.builtBrowser")} className="mission-browser-drawer" onClose={onClose}>
-      <MissionBrowserBody {...props} />
-    </Modal>
+    <div className="mission-browser">
+      <div className="mission-browser-local-head">
+        <span className="mission-browser-status-text">{tr("browser.previewBrowser")}</span>
+        <button type="button" className="ny-btn ny-btn--ghost" onClick={() => setIsLocal(false)}>{tr("missionBrowser.startTitle")}</button>
+      </div>
+      {localPreview()}
+    </div>
   );
 }

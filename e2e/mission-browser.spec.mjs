@@ -69,6 +69,11 @@ for (const viewport of VIEWPORTS) {
       expect(await auditUi(page, { scope: ".mission-browser" })).toEqual([]);
       await page.screenshot({ path: shotPath(`mission-browser-start-${viewport.name}-${theme}.png`) });
 
+      await page.getByRole("button", { name: "Utiliser plutôt l'aperçu local" }).click();
+      await expect(page.getByTestId("local-preview")).toBeVisible();
+      expect(await auditUi(page, { scope: ".mission-browser" })).toEqual([]);
+      await page.getByRole("button", { name: "Navigateur de mission" }).click();
+
       await page.getByRole("button", { name: "Ouvrir" }).click();
       const screen = page.getByTestId("mission-browser-screen");
       await expect(screen.locator("img")).toBeVisible();

@@ -80,7 +80,7 @@ for (const width of [1024, 1920]) {
   });
 }
 
-// "Navigateur intégré" lives in "•••", not in the header; the menu opens the preview.
+// "Navigateur intégré" lives in "•••", not in the header; the menu opens its tab in the right panel.
 for (const width of [1280, 390]) for (const theme of ["noyau", "light"]) {
   test(`built-in browser from "•••" at ${width}px (${theme})`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
@@ -95,7 +95,12 @@ for (const width of [1280, 390]) for (const theme of ["noyau", "light"]) {
     expect(await auditUi(page, { scope: ".ny-tmenu", touchMin: width < 760 ? 40 : 36 })).toEqual([]);
     await item.click();
     await expect(menu).toBeHidden();
-    // Docked by default: the shared drawer is named after its title; only the floating window says Preview browser.
-    await expect(page.getByRole("dialog", { name: "Navigateur intégré" })).toBeVisible();
+    // The browser is a tab of the conversation's right panel (a full drawer on phones).
+    await expect(page.getByRole("tab", { name: /Navigateur intégré/ })).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator(".agent-workbench .mission-browser")).toBeVisible();
+    await expect(page.locator(".agent-workbench .nysk")).toHaveCount(0);
+    await waitForAnimations(page);
+    await page.screenshot({ path: shotPath(`workbench-browser-${width}-${theme}.png`) });
+    expect(await auditUi(page, { scope: ".agent-workbench .mission-browser", touchMin: width < 760 ? 40 : 36 })).toEqual([]);
   });
 }
