@@ -5,6 +5,8 @@ import { useDismiss } from "../use-dismiss.js";
 import "./composer-dropup.css";
 
 const ITEMS = "[role^=menuitem]:not(:disabled)";
+// A menu never takes more than this share of the screen height; it scrolls inside.
+const MAX_SCREEN_SHARE = 0.6;
 
 // Menu that opens upward from a composer pill, outside the composer (which clips its overflow), never off screen.
 export function DropUp({ anchor, open, onClose, label, className = "", width = 300, children }) {
@@ -18,7 +20,7 @@ export function DropUp({ anchor, open, onClose, label, className = "", width = 3
       const box = anchor.current?.getBoundingClientRect();
       if (!box) return;
       const shown = Math.min(width, window.innerWidth - 16);
-      setPlace({ left: Math.max(8, Math.min(box.left, window.innerWidth - shown - 8)), bottom: window.innerHeight - box.top + 6, width: shown, maxHeight: Math.max(160, box.top - 16) });
+      setPlace({ left: Math.max(8, Math.min(box.left, window.innerWidth - shown - 8)), bottom: window.innerHeight - box.top + 6, width: shown, maxHeight: Math.max(160, Math.min(box.top - 16, Math.round(window.innerHeight * MAX_SCREEN_SHARE))) });
     };
     measure();
     window.addEventListener("resize", measure);

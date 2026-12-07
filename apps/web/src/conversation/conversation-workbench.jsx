@@ -6,7 +6,7 @@ import { describePrompt } from "../../../../packages/shared/approval-card.js";
 import "./conversation-workbench.css";
 import { chipLabel } from "../tool-activity.jsx";
 
-export const WORKBENCH_WIDTH = { min: 280, max: 760, initial: 340 };
+export const WORKBENCH_WIDTH = { min: 280, max: 760, initial: 340, wide: 520 };
 const WIDTH_KEY = "noyau:workbench-width";
 const PANE_KEY = "noyau:workbench-pane";
 // The conversation keeps at least this much room beside the panel.
@@ -20,9 +20,14 @@ export function clampWorkbenchWidth(value, viewport = typeof window === "undefin
   return Math.round(Math.min(max, Math.max(WORKBENCH_WIDTH.min, width)));
 }
 
+// Without a saved width the panel grows with the screen (CSS px, so after the wide-screen scale).
+export function defaultWorkbenchWidth(viewport = typeof window === "undefined" ? 1440 : window.innerWidth) {
+  return Math.round(Math.min(WORKBENCH_WIDTH.wide, Math.max(WORKBENCH_WIDTH.initial, viewport * 0.22)));
+}
+
 export function useWorkbenchWidth() {
   const [width, setWidthState] = useState(() => {
-    try { return clampWorkbenchWidth(localStorage.getItem(WIDTH_KEY)); } catch { return WORKBENCH_WIDTH.initial; }
+    try { return clampWorkbenchWidth(localStorage.getItem(WIDTH_KEY) || defaultWorkbenchWidth()); } catch { return WORKBENCH_WIDTH.initial; }
   });
   const setWidth = useCallback((value) => {
     const next = clampWorkbenchWidth(value);
@@ -31,6 +36,10 @@ export function useWorkbenchWidth() {
   }, []);
   return [width, setWidth];
 }
+
+// The stacked modules live together on the Overview; other panes take the whole column.
+export const OVERVIEW = "overview";
+const COLLAPSED_KEY = "noyau:workbench-collapsed";
 
 // Old links and menus still ask for "requests": that list now lives in History.
 export function normalizePane(pane) {
@@ -47,10 +56,20 @@ export function useWorkbenchPane() {
   return [pane, setPane];
 }
 
-// Without a saved choice: what waits for the founder first, then the plan, then live activity.
+// A full-column pane when one is asked for, the Overview otherwise (a module id opens the Overview on that module).
 export function pickPane(tabs, wanted) {
-  if (tabs.some((tab) => tab.id === wanted)) return wanted;
-  return (tabs.find((tab) => tab.id === "pending" && tab.badge) || tabs.find((tab) => tab.id === "plan" && tab.badge) || tabs.find((tab) => tab.id === "activity") || tabs[0])?.id;
+  return tabs.some((tab) => tab.id === wanted && !tab.stack) ? wanted : OVERVIEW;
+}
+
+function useCollapsedModules() {
+  const [collapsed, setCollapsed] = useState(() => { try { const list = JSON.parse(localStorage.getItem(COLLAPSED_KEY) || "[]"); return Array.isArray(list) ? list : []; } catch { return []; } });
+  const toggle = useCallback((id, force) => setCollapsed((list) => {
+    const fold = force ?? !list.includes(id);
+    const next = fold ? [...new Set([...list, id])] : list.filter((item) => item !== id);
+    try { localStorage.setItem(COLLAPSED_KEY, JSON.stringify(next)); } catch { /* private mode */ }
+    return next;
+  }), []);
+  return [collapsed, toggle];
 }
 
 const STEP_MARKS = { done: "✓", failed: "✕", skipped: "–", in_progress: "●" };
@@ -215,13 +234,66 @@ function ResizeHandle({ width, onResize }) {
     if (event.key === "ArrowLeft") { event.preventDefault(); onResize(width + step); }
     if (event.key === "ArrowRight") { event.preventDefault(); onResize(width - step); }
   };
-  return <div className="agent-workbench-resize" role="separator" tabIndex={0} aria-orientation="vertical" aria-label={tr("workbench.resize")} aria-valuenow={width} aria-valuemin={WORKBENCH_WIDTH.min} aria-valuemax={WORKBENCH_WIDTH.max} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onKeyDown={onKeyDown} onDoubleClick={() => onResize(WORKBENCH_WIDTH.initial)} />;
+  return <div className="agent-workbench-resize" role="separator" tabIndex={0} aria-orientation="vertical" aria-label={tr("workbench.resize")} aria-valuenow={width} aria-valuemin={WORKBENCH_WIDTH.min} aria-valuemax={WORKBENCH_WIDTH.max} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onKeyDown={onKeyDown} onDoubleClick={() => onResize(defaultWorkbenchWidth())} />;
 }
 
-// Right-hand panel of the conversation: one tab per kind of context, a rail of icons when folded.
+// One module of the Overview: a header that folds it, its content below. A module with nothing to show is one line.
+function WorkbenchModule({ tab, collapsed, onToggle, fill }) {
+  if (tab.empty) return (
+    <section className={`agent-workbench-module is-empty mod-${tab.id}`} aria-label={tab.label}>
+      <p className="agent-workbench-module-line"><AppIcon name={tab.emptyIcon || "check"} size={14} /><span>{tab.empty}</span></p>
+    </section>
+  );
+  const headId = `workbench-module-${tab.id}`;
+  return (
+    <section className={`agent-workbench-module mod-${tab.id}${collapsed ? " collapsed" : ""}${fill ? " fill" : ""}`} aria-labelledby={headId} data-module={tab.id}>
+      <h3 className="agent-workbench-module-head">
+        <button type="button" id={headId} aria-expanded={!collapsed} aria-label={tab.badge ? `${tab.label} · ${tab.badge}` : tab.label} onClick={onToggle}>
+          <AppIcon name={tab.icon} size={14} />
+          <span className="agent-workbench-module-title">{tab.label}</span>
+          <Badge tab={tab} />
+          <span className="agent-workbench-module-chevron" aria-hidden="true"><AppIcon name="chevron-down" size={14} /></span>
+        </button>
+      </h3>
+      {!collapsed && <div className={`agent-workbench-module-body body-${tab.id}`}>{tab.render()}</div>}
+    </section>
+  );
+}
+
+function Overview({ modules, focus }) {
+  const [collapsed, toggle] = useCollapsedModules();
+  const stack = useRef(null);
+  // Asked for a module (a link, a badge): unfold it and bring it into view.
+  useEffect(() => {
+    if (!focus || !modules.some((tab) => tab.id === focus.id)) return;
+    toggle(focus.id, false);
+    requestAnimationFrame(() => stack.current?.querySelector(`[data-module="${focus.id}"]`)?.scrollIntoView({ block: "nearest" }));
+  }, [focus]);
+  // The last unfolded module takes the remaining height: the column is never mostly empty.
+  const filler = [...modules].reverse().find((tab) => !tab.empty && !collapsed.includes(tab.id))?.id;
+  return (
+    <div className="agent-workbench-stack" ref={stack} role="tabpanel" id="workbench-panel" aria-labelledby={`workbench-tab-${OVERVIEW}`}>
+      {modules.map((tab) => <WorkbenchModule key={tab.id} tab={tab} collapsed={collapsed.includes(tab.id)} fill={tab.id === filler} onToggle={() => toggle(tab.id)} />)}
+    </div>
+  );
+}
+
+// Right-hand panel of the conversation: the Overview stacks the everyday modules, the less used panes keep an icon.
 export function ConversationWorkbench({ tabs, pane, setPane, open, setOpen, narrow, width, onResize }) {
-  const active = tabs.find((tab) => tab.id === pane) || tabs[0];
-  const pending = tabs.find((tab) => tab.id === "pending");
+  const modules = tabs.filter((tab) => tab.stack);
+  const pending = modules.find((tab) => tab.id === "pending");
+  const overview = { id: OVERVIEW, icon: "board", label: tr("workbench.overview"), badge: pending?.badge || null, tone: pending?.tone };
+  const entries = [overview, ...tabs.filter((tab) => !tab.stack)];
+  const shown = pickPane(tabs, pane);
+  const active = entries.find((tab) => tab.id === shown) || overview;
+  const [focus, setFocus] = useState(null);
+  // A module asked by id (old "pending", "plan", "requests" links): the Overview, scrolled to it.
+  useEffect(() => {
+    if (!pane || !modules.some((tab) => tab.id === pane)) return;
+    setFocus({ id: pane, at: Date.now() });
+    setPane(OVERVIEW);
+  }, [pane]);
+  const select = (id) => setPane(id);
   if (!open) {
     if (narrow) return (
       <button type="button" className="agent-chat-timeline-toggle-btn" onClick={() => setOpen(true)} aria-label={tr("workbench.show")}>
@@ -234,8 +306,8 @@ export function ConversationWorkbench({ tabs, pane, setPane, open, setOpen, narr
         <button type="button" className="agent-workbench-toggle" onClick={() => setOpen(true)} title={tr("workbench.show")} aria-label={tr("workbench.show")} aria-expanded="false">
           <AppIcon name="sidebar" size={15} />
         </button>
-        {tabs.map((tab) => (
-          <button type="button" key={tab.id} className={tab.badge ? "has-badge" : ""} title={tab.label} aria-label={tab.badge ? `${tab.label} · ${tab.badge}` : tab.label} onClick={() => { setPane(tab.id); setOpen(true); }}>
+        {entries.map((tab) => (
+          <button type="button" key={tab.id} className={tab.badge ? "has-badge" : ""} title={tab.label} aria-label={tab.badge ? `${tab.label} · ${tab.badge}` : tab.label} onClick={() => { select(tab.id); setOpen(true); }}>
             <AppIcon name={tab.icon} size={15} />{tab.tone && <Badge tab={tab} />}
           </button>
         ))}
@@ -247,10 +319,10 @@ export function ConversationWorkbench({ tabs, pane, setPane, open, setOpen, narr
       {!narrow && <ResizeHandle width={width} onResize={onResize} />}
       <header className="agent-workbench-head">
         <div className="agent-workbench-tabs" role="tablist" aria-label={tr("conversation.sidePanel")}>
-          {tabs.map((tab) => {
+          {entries.map((tab) => {
             const selected = tab.id === active.id;
             return (
-              <button type="button" role="tab" key={tab.id} id={`workbench-tab-${tab.id}`} aria-selected={selected} aria-controls="workbench-panel" className={selected ? "on" : ""} title={tab.label} aria-label={tab.badge ? `${tab.label} · ${tab.badge}` : tab.label} onClick={() => setPane(tab.id)}>
+              <button type="button" role="tab" key={tab.id} id={`workbench-tab-${tab.id}`} aria-selected={selected} aria-controls="workbench-panel" className={selected ? "on" : ""} title={tab.label} aria-label={tab.badge ? `${tab.label} · ${tab.badge}` : tab.label} onClick={() => select(tab.id)}>
                 <AppIcon name={tab.icon} size={14} />
                 {selected && <span className="agent-workbench-tab-label">{tab.label}</span>}
                 <Badge tab={tab} />
@@ -264,9 +336,11 @@ export function ConversationWorkbench({ tabs, pane, setPane, open, setOpen, narr
           </button>
         )}
       </header>
-      <div className={`agent-workbench-body pane-${active.id}`} role="tabpanel" id="workbench-panel" aria-labelledby={`workbench-tab-${active.id}`}>
-        {active.render()}
-      </div>
+      {active.id === OVERVIEW ? <Overview modules={modules} focus={focus} /> : (
+        <div className={`agent-workbench-body pane-${active.id}`} role="tabpanel" id="workbench-panel" aria-labelledby={`workbench-tab-${active.id}`}>
+          {active.render()}
+        </div>
+      )}
     </>
   );
 }

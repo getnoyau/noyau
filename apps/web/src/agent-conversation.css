@@ -323,6 +323,10 @@
   background: rgba(131, 207, 142, 0.28);
 }
 
+/* Thread + composer column beside the side panel; the panel runs the full height. */
+.agent-chat-split { flex: 1; min-height: 0; display: flex; position: relative; }
+.agent-chat-column { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+
 /* Layout chat + timeline sidebar */
 .agent-chat-layout {
   flex: 1;
@@ -1352,10 +1356,12 @@
 .agent-chat-actions.compact { gap: 4px; }
 .agent-chat-actions.compact .agent-chat-more-tools { display: inline-grid !important; }
 .agent-chat-actions .agent-chat-more-tools.active { background: var(--ny-accent-soft, rgba(190,242,100,.16)); color: var(--ny-accent); }
-.agent-chat-actions { flex-wrap: wrap; }
-/* In compact mode the engine, permission and suggestion give up room (truncated text); Send and the icons never do. */
+/* One row, never wrapped: Send stays on the line. Past the width, the row turns compact (useFitRow). */
+.agent-chat-actions { flex-wrap: nowrap; }
+/* Compact: the pills and the suggestion give up room (truncated text), the extra icon tools move into •••. Send never does. */
 .agent-chat-actions.compact .composer-pill-wrap, .agent-chat-actions.compact .composer-pill { flex: 0 1 auto; min-width: 34px; overflow: hidden; }
 .agent-chat-actions.compact .agent-chat-next-prompt { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.agent-chat-actions.compact > .agent-chat-tool:not(.composer-pill, .agent-chat-dictate, .agent-chat-more-tools) { display: none; }
 .agent-chat-next-prompt > kbd, .agent-chat-next-prompt > button { flex: none; }
 .agent-chat-next-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 @container (max-width: 560px) { .agent-chat-actions.compact .agent-chat-next-label { display: none; } }

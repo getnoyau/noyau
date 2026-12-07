@@ -98,3 +98,26 @@ test("scripts see one coordinate space under the scale: sizes, scroll and rects 
   expect(state.drift).toBeLessThan(1);
   await context.close();
 });
+
+for (const [width, height] of [[1920, 1080], [2560, 1440], [3840, 2160]]) {
+  test(`conversation at ${width} px: the reading column grows, the side panel runs the full height`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width, height }, locale: "en-US", serviceWorkers: "block" });
+    const page = await context.newPage();
+    await seedDemo(page, { theme: "noyau", lang: "en" });
+    await page.goto("/?demo=1&session=demo-atlas-checkout");
+    await page.locator(".agent-workbench.open").waitFor();
+    await page.waitForLoadState("networkidle");
+    await waitForAnimations(page);
+    const box = (selector) => page.locator(selector).first().boundingBox();
+    const [nav, panel, reply, compose, split] = await Promise.all([box(".ny-sidebar"), box(".agent-workbench.open"), box(".agent-chat-message.assistant .agent-chat-bubble"), box(".agent-chat-compose"), box(".agent-chat-split")]);
+    // The thread takes most of the room between the sidebar and the panel: no giant empty gutter.
+    const room = panel.x - (nav.x + nav.width);
+    expect(reply.width / room).toBeGreaterThan(width >= 3000 ? 0.6 : 0.7);
+    expect(compose.width).toBeCloseTo(reply.width, -1);
+    // The panel reaches the bottom of the conversation, beside the composer.
+    expect(Math.abs(panel.y + panel.height - (split.y + split.height))).toBeLessThan(2);
+    await page.screenshot({ path: test.info().outputPath(`conversation-${width}.png`) });
+    expect(await auditUi(page, { scope: ".agent-workbench" })).toEqual([]);
+    await context.close();
+  });
+}

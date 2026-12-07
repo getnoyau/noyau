@@ -34,11 +34,18 @@ function quotaNote(card) {
   return <small className={card.used >= 85 ? "high" : ""}>{tr("engine.used", card.used)}</small>;
 }
 
+// "1M", "272k": the context size, short enough to sit on the model's line.
+function contextNote(tokens) {
+  if (!tokens) return "";
+  return tokens >= 1_000_000 ? `${Math.round(tokens / 100_000) / 10}M` : `${Math.round(tokens / 1000)}k`;
+}
+
 // Composer pills: the model (engine logo + short name) and, when the model has levels, its reasoning.
 export function EnginePills({ session, api, engines = [], onEngineSwitch }) {
   const { technical } = usePersona();
   const { available, options, load, setOptions } = useEngineOptions(session, api);
   const [menu, setMenu] = useState("");
+  const [shownEngine, setShownEngine] = useState(session.assistant);
   const [dialog, setDialog] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -48,6 +55,7 @@ export function EnginePills({ session, api, engines = [], onEngineSwitch }) {
   const owner = session.canEdit !== false;
   const accounts = useClaudeAccounts(api, available && owner && session.assistant === "claude");
   useEffect(() => { setMenu(""); setError(""); }, [session.id]);
+  useEffect(() => { if (menu === "model") setShownEngine(session.assistant); }, [menu, session.assistant]);
   if (!available || !options?.models?.length) return null;
   const current = options.current || {};
   const models = options.models;
@@ -55,12 +63,14 @@ export function EnginePills({ session, api, engines = [], onEngineSwitch }) {
   const working = session.agentStatus?.state === "working";
   const shownEffort = current.effort || defaultEffort || efforts[0];
   const effortIndex = Math.max(0, efforts.indexOf(shownEffort));
-  const account = session.assistant === "claude" ? accountName(accounts, current.accountId) : null;
+  // The account stays out of the pill; the menu names it when there is a choice.
   const severalAccounts = (accounts || []).filter((item) => item.connected !== false && item.enabled !== false && !item.duplicateOf).length > 0;
+  const account = session.assistant === "claude" && severalAccounts ? accountName(accounts, current.accountId) : null;
   const modelLabel = current.label || tr("common.default");
   const running = session.usage?.model;
-  const cards = onEngineSwitch && engines.length > 1 ? engines : [];
+  const cards = onEngineSwitch && engines.length > 1 ? engines.filter((item) => item.id === session.assistant || options.catalogs?.[item.id]?.models?.length) : [];
   const card = (id) => engines.find((item) => item.id === id);
+  const tab = cards.some((item) => item.id === shownEngine) ? shownEngine : session.assistant;
   const favKey = (engine, id) => `${engine}:${id}`;
   const ordered = (engine, list) => [...list.filter((item) => favorites.includes(favKey(engine, item.id))), ...list.filter((item) => !favorites.includes(favKey(engine, item.id)))];
   const close = () => setMenu("");
@@ -90,13 +100,21 @@ export function EnginePills({ session, api, engines = [], onEngineSwitch }) {
     const toggle = (event) => { event.stopPropagation(); event.preventDefault(); setFavorites((list) => toggleFavoriteModel(list, favKey(engine, item.id))); };
     return <span role="button" tabIndex={-1} className={`ny-dropup-star${on ? " active" : ""}`} aria-label={tr(on ? "engine.removeFavoriteModel" : "engine.pinFavoriteModel")} title={tr(on ? "engine.removeFavoriteModel" : "engine.pinFavoriteModel")} onClick={toggle}>★</span>;
   };
-  const row = (engine, item, active, onPick, title) => (
-    <button type="button" role="menuitemradio" key={`${engine}-${item?.id || "default"}`} aria-checked={active} className="ny-dropup-item" disabled={busy || (engine === session.assistant && blocked(item))} onClick={onPick}>
-      <span>{title}</span>
-      <span className="ny-dropup-check">{item?.id && star(engine, item)}{active ? <AppIcon name="check" size={14} /> : <span style={{ width: 14 }} />}</span>
-      {item?.note && <small>{tr(item.note)}{technical && item.contextTokens ? ` · ${tr("engine.kContext", Math.round(item.contextTokens / 1000))}` : ""}</small>}
-    </button>
-  );
+  // One line per model: the description moves to the tooltip, developers keep the context size inline.
+  const row = (engine, item, active, onPick, title) => {
+    const context = technical ? contextNote(item?.contextTokens) : "";
+    return (
+      <button type="button" role="menuitemradio" key={`${engine}-${item?.id || "default"}`} aria-checked={active} className="ny-dropup-item ny-dropup-model" title={item?.note ? tr(item.note) : undefined} disabled={busy || (engine === session.assistant && blocked(item))} onClick={onPick}>
+        <span className="ny-dropup-label">{title}</span>
+        <span className="ny-dropup-check">
+          {context && <small className="ny-dropup-hint">{context}</small>}
+          {item?.id && star(engine, item)}
+          {active ? <AppIcon name="check" size={14} /> : <span className="ny-dropup-check-space" />}
+        </span>
+      </button>
+    );
+  };
+  const tabList = tab === session.assistant ? models : options.catalogs?.[tab]?.models || [];
   const title = [
     tr(technical ? "engine.modelPillTitle" : "engine.modelPillTitlePlain"),
     running && running !== current.model ? tr("engine.runningModel", running) : null,
@@ -106,27 +124,33 @@ export function EnginePills({ session, api, engines = [], onEngineSwitch }) {
     <span className="composer-pill-wrap" ref={modelAnchor}>
       <button type="button" className="agent-chat-tool composer-pill engine-chip" aria-haspopup="menu" aria-expanded={menu === "model"} aria-label={tr("engine.modelEffort2", modelLabel)} title={title} onClick={() => setMenu(menu === "model" ? "" : "model")}>
         <EngineMark id={session.assistant} size={14} />
-        <span>{modelLabel}{account && severalAccounts && <span className="composer-pill-account"> · {account}</span>}</span>
+        <span>{modelLabel}</span>
       </button>
     </span>
-    <DropUp anchor={modelAnchor} open={menu === "model"} onClose={close} label={tr("common.model")} width={320}>
-      <p className="ny-dropup-title"><EngineMark id={session.assistant} size={14} />{card(session.assistant)?.label || session.assistant}{quotaNote(card(session.assistant))}</p>
-      {row(session.assistant, null, !current.model, () => pickModel(null), `${tr("common.default")}${options.defaults?.label ? ` · ${models.find((item) => item.id === options.defaults?.modelId)?.label || options.defaults.label}` : ""}`)}
-      {ordered(session.assistant, models).map((item) => row(session.assistant, item, current.model === item.id, () => pickModel(item), item.label))}
-      {cards.filter((item) => item.id !== session.assistant).map((other) => {
-        const list = options.catalogs?.[other.id]?.models || [];
-        if (!list.length) return null;
-        return <React.Fragment key={other.id}>
-          <div className="ny-dropup-sep" />
-          <p className="ny-dropup-title"><EngineMark id={other.id} size={14} />{other.label}{quotaNote(other)}</p>
-          {ordered(other.id, list).map((item) => row(other.id, item, false, () => void switchTo(other.id, item), item.label))}
-        </React.Fragment>;
-      })}
+    <DropUp anchor={modelAnchor} open={menu === "model"} onClose={close} label={tr("common.model")} width={320} className="ny-dropup-models">
+      {cards.length > 1 ? (
+        <div className="ny-dropup-engines">
+          {cards.map((item) => (
+            <button type="button" role="menuitem" key={item.id} aria-pressed={item.id === tab} aria-label={tr("engine.modelsOf", item.label)} title={item.label} className={item.id === tab ? "on" : ""} onClick={() => setShownEngine(item.id)}>
+              <EngineMark id={item.id} size={14} />
+              <span className="ny-dropup-engine-name">{item.label}</span>
+              {item.used != null && <small className={item.used >= 85 ? "high" : ""}>{`${item.used}%`}</small>}
+            </button>
+          ))}
+        </div>
+      ) : <p className="ny-dropup-title"><EngineMark id={session.assistant} size={14} />{card(session.assistant)?.label || session.assistant}{quotaNote(card(session.assistant))}</p>}
+      {tab !== session.assistant && <p className="ny-dropup-note">{tr("engine.switchEngineHint", card(tab)?.label || tab)}</p>}
+      <div className="ny-dropup-list">
+        {tab === session.assistant && row(session.assistant, null, !current.model, () => pickModel(null), `${tr("common.default")}${options.defaults?.label ? ` · ${models.find((item) => item.id === options.defaults?.modelId)?.label || options.defaults.label}` : ""}`)}
+        {ordered(tab, tabList).map((item) => tab === session.assistant
+          ? row(tab, item, current.model === item.id, () => pickModel(item), item.label)
+          : row(tab, item, false, () => void switchTo(tab, item), item.label))}
+      </div>
       {working && blocked(entry) && <p className="ny-dropup-note">{tr("engine.agentWorkingCanChangeOnce")}</p>}
       {error && <p className="ny-dropup-note" role="alert">{error}</p>}
       <div className="ny-dropup-sep" />
       <button type="button" role="menuitem" className="ny-dropup-item ny-dropup-more" onClick={() => { close(); setDialog(true); }}>
-        <span>{tr(owner && session.assistant === "claude" ? "engine.moreOptionsAccount" : "engine.moreOptions")}</span>
+        <span className="ny-dropup-label">{tr(owner && session.assistant === "claude" ? "engine.moreOptionsAccount" : "engine.moreOptions")}{account && <small className="ny-dropup-account">{account}</small>}</span>
         <span className="ny-dropup-check"><AppIcon name="sliders" size={14} /></span>
       </button>
     </DropUp>

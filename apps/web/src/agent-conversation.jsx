@@ -69,7 +69,7 @@ import {
 } from "./conversation/conversation-cache.js";
 import { ConversationFeedItem } from "./conversation/conversation-message.jsx";
 import { AgentThreadPane, RequestHistoryPane } from "./conversation/conversation-side-panel.jsx";
-import { ActivityPane, ConversationWorkbench, DiffPane, PendingPane, PlanPane, PlanSteps, pickPane, useWorkbenchPane, useWorkbenchWidth } from "./conversation/conversation-workbench.jsx";
+import { ActivityPane, ConversationWorkbench, DiffPane, PendingPane, PlanPane, PlanSteps, useWorkbenchPane, useWorkbenchWidth } from "./conversation/conversation-workbench.jsx";
 import { usePersona } from "./use-persona.js";
 import { ConversationStatusBanners } from "./conversation/conversation-status-banners.jsx";
 import { useConversationFeed } from "./conversation/use-conversation-feed.js";
@@ -1029,15 +1029,17 @@ export function AgentConversation({ session, connected, api, dictating = false, 
   const leaveNarrowSide = () => { if (narrowSide) setTimelineOpen(false); };
   const showPrompt = () => { leaveNarrowSide(); scrollToBottom(true); };
   const workbenchTabs = [
-    { id: "pending", icon: "bell", label: tr("workbench.pending"), badge: pendingCount || null, tone: "attention", render: () => <PendingPane prompt={feed.panePrompt} secretRequest={activeSecretRequest} questions={pendingQuestions} onShowPrompt={showPrompt} onReply={replyToQuestion} onLocate={(id) => { leaveNarrowSide(); scrollToMessage(id); }} /> },
-    { id: "plan", icon: "list", label: tr("workbench.plan"), badge: feed.planSteps?.steps?.length ? `${feed.planSteps.done}/${feed.planSteps.total}` : null, render: () => <PlanPane planSteps={feed.planSteps} /> },
-    { id: "activity", icon: "terminal", label: technical ? tr("common.terminal") : tr("workbench.activity"), render: () => <ActivityPane activity={feed.activity} tools={feed.tools} technical={technical} working={session.agentStatus?.state === "working"} onTerminal={onTerminal} /> },
-    technical && gitRepo && { id: "diff", icon: "gitBranch", label: tr("conversation.diffGit"), render: () => <DiffPane api={api} sessionId={session.id} onOpenChanges={onOpenChanges} /> },
+    // Overview modules (stack: true), in reading order; History comes last and fills the column.
+    { id: "pending", stack: true, icon: "bell", label: tr("workbench.pending"), badge: pendingCount || null, tone: "attention", empty: pendingCount ? null : tr("workbench.nothingPending"), render: () => <PendingPane prompt={feed.panePrompt} secretRequest={activeSecretRequest} questions={pendingQuestions} onShowPrompt={showPrompt} onReply={replyToQuestion} onLocate={(id) => { leaveNarrowSide(); scrollToMessage(id); }} /> },
+    feed.planSteps?.steps?.length > 0 && { id: "plan", stack: true, icon: "list", label: tr("workbench.plan"), badge: `${feed.planSteps.done}/${feed.planSteps.total}`, render: () => <PlanPane planSteps={feed.planSteps} /> },
+    { id: "activity", stack: true, icon: "terminal", label: technical ? tr("common.terminal") : tr("workbench.activity"), render: () => <ActivityPane activity={feed.activity} tools={feed.tools} technical={technical} working={session.agentStatus?.state === "working"} onTerminal={onTerminal} /> },
+    technical && gitRepo && { id: "diff", stack: true, icon: "gitBranch", label: tr("conversation.diffGit"), render: () => <DiffPane api={api} sessionId={session.id} onOpenChanges={onOpenChanges} /> },
+    // Less used panes keep an icon and take the whole column.
     ...workbenchSlots,
     side.threadItems.length > 0 && { id: "agents", icon: "people", label: tr("conversation.interAgent"), badge: side.threadItems.length, render: () => (
       <AgentThreadPane sessionName={session.name} threadPeers={side.threadPeers} peerFilter={side.peerFilter} setPeerFilter={side.setPeerFilter} shownThread={side.shownThread} focusedExchange={side.focusedExchange} showMoreThread={side.showMoreThread} reactToExchange={reactToExchange} />
     ) },
-    { id: "history", icon: "clock", label: tr("workbench.history"), render: () => (
+    { id: "history", stack: true, icon: "clock", label: tr("workbench.history"), render: () => (
       <RequestHistoryPane
         timelineItems={side.timelineItems}
         founderMessagesCount={founderMessages.length}
@@ -1060,8 +1062,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
       />
     ) },
   ].filter(Boolean);
-  const activePane = pickPane(workbenchTabs, sidePane);
-  const sidePanel = <ConversationWorkbench tabs={workbenchTabs} pane={activePane} setPane={setSidePane} open={timelineOpen} setOpen={setTimelineOpen} narrow={narrowSide} width={workbenchWidth} onResize={setWorkbenchWidth} />;
+  const sidePanel = <ConversationWorkbench tabs={workbenchTabs} pane={sidePane} setPane={setSidePane} open={timelineOpen} setOpen={setTimelineOpen} narrow={narrowSide} width={workbenchWidth} onResize={setWorkbenchWidth} />;
 
   return (
     <section
@@ -1076,6 +1077,9 @@ export function AgentConversation({ session, connected, api, dictating = false, 
     >
       {dragOver && <div className="agent-chat-dropzone" aria-live="polite"><div className="agent-chat-dropzone-card"><AppIcon name="paperclip" size={26} /><strong>{tr("agent.dropFilesHere")}</strong><span>{tr("agent.theyWillAttachedNextMessage", session.name)}</span></div></div>}
       {feed.autonomy && <AutonomyBanner session={session} autonomy={feed.autonomy} api={api} onChange={feed.setAutonomy} />}
+      {/* Conversation column (thread + composer) beside the side panel, which runs the full height. */}
+      <div className="agent-chat-split">
+      <div className="agent-chat-column">
       <div className="agent-chat-layout">
         <NoyauLoading overlay size={48} loading={feed.available === null && displayMessages.length === 0 && !feed.error} label={tr("agent.loadingConversation")} />
         <div
@@ -1162,9 +1166,6 @@ export function AgentConversation({ session, connected, api, dictating = false, 
           <JumpToLatest feed={scroll} count={feedMessages.length} working={session.agentStatus?.state === "working"} onJump={() => scrollToBottom(true)} />
         </div>
         <ThreadMinimap feed={scroll} count={feedMessages.length} />
-        {!cell && (narrowSide && timelineOpen
-          ? <Modal variant="drawer" size="sm" phone="full" noBody as="aside" icon="sidebar" title={tr("conversation.sidePanel")} className="agent-chat-timeline-sidebar agent-workbench open agent-chat-timeline-drawer" onClose={() => setTimelineOpen(false)}>{sidePanel}</Modal>
-          : <aside className={`agent-chat-timeline-sidebar agent-workbench ${timelineOpen ? "open" : "collapsed"}`} aria-label={tr("conversation.sidePanel")}>{sidePanel}</aside>)}
       </div>
 
       <div className="agent-chat-bottom">
@@ -1428,6 +1429,11 @@ export function AgentConversation({ session, connected, api, dictating = false, 
           </div>
         </form>
         {(!cell || !connected) && <small>{!connected ? tr("agent.connectionLostMessageKeptHere") : tr("agent.enterSendShiftEnterNew")}</small>}
+      </div>
+      </div>
+        {!cell && (narrowSide && timelineOpen
+          ? <Modal variant="drawer" size="sm" phone="full" noBody as="aside" icon="sidebar" title={tr("conversation.sidePanel")} className="agent-chat-timeline-sidebar agent-workbench open agent-chat-timeline-drawer" onClose={() => setTimelineOpen(false)}>{sidePanel}</Modal>
+          : <aside className={`agent-chat-timeline-sidebar agent-workbench ${timelineOpen ? "open" : "collapsed"}`} aria-label={tr("conversation.sidePanel")}>{sidePanel}</aside>)}
       </div>
 
       {previewingFile && (

@@ -2,6 +2,7 @@
 import { test, expect } from "@playwright/test";
 import { shotPath } from "./helpers/shots.mjs";
 import { auditUi } from "./ui-audit.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
 
 const prompt = { question: "Bash command git merge --ff-only fix/token-race Do you want to proceed?", steps: [], multi: false, fingerprint: "fp-merge", options: [
   { index: 1, label: "Yes", description: "", checked: null, freeText: false },
@@ -35,32 +36,35 @@ async function open(page, { width, theme, persona = "developer" }) {
 const workbench = (page) => page.locator(".agent-workbench");
 
 for (const theme of ["noyau", "light"]) {
-  test(`desktop workbench: pending first, every pane audited (1280px, ${theme})`, async ({ page }) => {
+  test(`desktop workbench: stacked modules on the Overview, panes behind icons (1280px, ${theme})`, async ({ page }) => {
     await open(page, { width: 1280, theme });
     const panel = workbench(page);
-    // What waits for the founder comes first: the approval and the open question.
-    const pending = panel.getByRole("tab", { name: "Vous attend · 2" });
-    await expect(pending).toHaveAttribute("aria-selected", "true");
+    // The Overview carries the pending count and stacks what waits, the plan, the terminal and the history.
+    await expect(panel.getByRole("tab", { name: "Vue d’ensemble · 2" })).toHaveAttribute("aria-selected", "true");
+    const modules = panel.locator(".agent-workbench-module");
+    await expect(modules).toHaveCount(4);
+    await expect(panel.getByRole("button", { name: "Vous attend · 2" })).toHaveAttribute("aria-expanded", "true");
     await expect(panel.locator(".agent-workbench-pending-item")).toHaveCount(2);
     await expect(panel.locator(".agent-workbench-pending-item.is-question")).toContainText("au plus proche");
     await expect(panel.locator(".agent-workbench-pending-item.is-approval code")).toContainText("git merge --ff-only");
-    await page.screenshot({ path: shotPath(`workbench-pending-1280-${theme}.png`) });
-    expect(await auditUi(page, { scope: ".agent-workbench" })).toEqual([]);
-
-    await panel.getByRole("tab", { name: /^Plan/ }).click();
     await expect(panel.locator(".agent-chat-step")).toHaveCount(3);
-    expect(await auditUi(page, { scope: ".agent-workbench" })).toEqual([]);
-
-    await panel.getByRole("tab", { name: "Terminal" }).click();
     await expect(panel.locator(".agent-workbench-live")).toContainText("Running 12 tests");
-    await expect(panel.locator(".agent-workbench-calls li")).toHaveCount(2);
     await expect(panel.locator(".agent-workbench-calls li").first()).toContainText("npm test -- checkout");
-    await page.screenshot({ path: shotPath(`workbench-activity-1280-${theme}.png`) });
+    await expect(panel.locator(".agent-chat-timeline-item")).not.toHaveCount(0);
+    // The last open module (History) fills the column down to the bottom.
+    const [stack, last] = [await panel.locator(".agent-workbench-stack").boundingBox(), await modules.last().boundingBox()];
+    expect(Math.abs(stack.y + stack.height - (last.y + last.height))).toBeLessThan(2);
+    await page.screenshot({ path: shotPath(`workbench-overview-1280-${theme}.png`) });
     expect(await auditUi(page, { scope: ".agent-workbench" })).toEqual([]);
 
-    await panel.getByRole("tab", { name: "Historique" }).click();
-    await expect(panel.locator(".agent-chat-timeline-item")).not.toHaveCount(0);
-    expect(await auditUi(page, { scope: ".agent-workbench" })).toEqual([]);
+    // A module folds from its header, and stays folded after a reload.
+    await panel.getByRole("button", { name: /^Terminal/ }).click();
+    await expect(panel.locator(".agent-workbench-live")).toHaveCount(0);
+    await page.reload();
+    await expect(workbench(page).getByRole("button", { name: /^Terminal/ })).toHaveAttribute("aria-expanded", "false");
+    // Asked for by name (old links), a module unfolds on the Overview.
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent("noyau:open-timeline", { detail: { pane: "activity" } })));
+    await expect(workbench(page).locator(".agent-workbench-live")).toBeVisible();
 
     // Resizable from the keyboard, remembered across reloads.
     const handle = panel.getByRole("separator", { name: "Redimensionner le panneau latéral" });
@@ -73,11 +77,30 @@ for (const theme of ["noyau", "light"]) {
     // Folded: a rail of icons that keeps the pending count in sight.
     await panel.getByRole("button", { name: "Masquer le panneau latéral" }).click();
     const rail = page.locator(".agent-workbench-rail");
-    await expect(rail.getByRole("button", { name: "Vous attend · 2" })).toBeVisible();
+    await expect(rail.getByRole("button", { name: "Vue d’ensemble · 2" })).toBeVisible();
     await page.screenshot({ path: shotPath(`workbench-rail-1280-${theme}.png`) });
     expect(await auditUi(page, { scope: ".agent-workbench" })).toEqual([]);
-    await rail.getByRole("button", { name: /^Plan/ }).click();
-    await expect(panel.getByRole("tab", { name: /^Plan/ })).toHaveAttribute("aria-selected", "true");
+    await rail.getByRole("button", { name: "Vue d’ensemble · 2" }).click();
+    await expect(panel.getByRole("tab", { name: "Vue d’ensemble · 2" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  test(`nothing pending: one line, no empty column (1280px, ${theme})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.addInitScript(() => {
+      localStorage.setItem("noyau:lang", "fr");
+      window.fixtureStatus = "available";
+      window.fixtureMessages = [{ direction: "in", kind: "founder", text: "Lis le panier", at: 1700000000000 }, { direction: "out", kind: "reply", text: "Panier lu.", at: 1700000000400 }];
+      window.fixtureExtra = {};
+    });
+    await page.goto(`/e2e/agent-conversation-themed.html?theme=${theme}`);
+    await expect(page.locator(".agent-chat-message.assistant").getByText("Panier lu.")).toBeVisible();
+    const panel = workbench(page);
+    const line = panel.locator(".agent-workbench-module.is-empty");
+    await expect(line).toHaveText("Rien ne vous attend.");
+    expect((await line.boundingBox()).height).toBeLessThanOrEqual(40);
+    // No plan shared: no Plan module.
+    await expect(panel.locator(".mod-plan")).toHaveCount(0);
+    expect(await auditUi(page, { scope: ".agent-workbench" })).toEqual([]);
   });
 
   test(`phone workbench opens as a full drawer (390px, ${theme})`, async ({ page }) => {
@@ -85,10 +108,11 @@ for (const theme of ["noyau", "light"]) {
     await expect(page.locator(".agent-chat-timeline-drawer")).toHaveCount(0);
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("noyau:open-timeline", { detail: { pane: "requests" } })));
     const drawer = page.locator(".agent-chat-timeline-drawer");
-    await expect(drawer.getByRole("tab", { name: "Historique" })).toHaveAttribute("aria-selected", "true");
-    await drawer.getByRole("tab", { name: "Vous attend · 2" }).click();
+    await expect(drawer.getByRole("tab", { name: "Vue d’ensemble · 2" })).toHaveAttribute("aria-selected", "true");
+    await expect(drawer.locator(".agent-chat-timeline-item").first()).toBeVisible();
     await expect(drawer.locator(".agent-workbench-pending-item")).toHaveCount(2);
-    await page.screenshot({ path: shotPath(`workbench-pending-390-${theme}.png`) });
+    await waitForAnimations(page);
+    await page.screenshot({ path: shotPath(`workbench-overview-390-${theme}.png`) });
     expect(await auditUi(page, { scope: ".agent-chat-timeline-drawer" })).toEqual([]);
     // Answering a question closes the drawer and quotes it in the composer.
     await drawer.locator(".agent-workbench-pending-item.is-question").getByRole("button", { name: "Répondre" }).click();
@@ -99,8 +123,8 @@ for (const theme of ["noyau", "light"]) {
 test("non-developer profile: activity instead of terminal, no raw commands", async ({ page }) => {
   await open(page, { width: 1280, theme: "noyau", persona: "builder" });
   const panel = workbench(page);
-  await expect(panel.getByRole("tab", { name: "Terminal" })).toHaveCount(0);
-  await panel.getByRole("tab", { name: "Activité" }).click();
+  await expect(panel.getByRole("button", { name: /^Terminal/ })).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: /^Activité/ })).toHaveAttribute("aria-expanded", "true");
   await expect(panel.locator(".agent-workbench-calls li").first()).toContainText("npm test");
   await expect(panel.locator(".agent-workbench-calls li").first()).not.toContainText("-- checkout");
   await expect(panel.getByRole("button", { name: "Afficher le terminal" })).toHaveCount(0);

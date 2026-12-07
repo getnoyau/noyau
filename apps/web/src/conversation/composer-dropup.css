@@ -1,13 +1,14 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* Composer pills (model, reasoning, permissions) and the menus they open upward. */
-.agent-chat-actions .composer-pill-wrap { position: relative; display: inline-flex; flex: 0 1 auto; min-width: 0; }
-.agent-chat-actions .agent-chat-tool.composer-pill { flex: 0 1 auto; width: auto; height: 28px; min-width: 0; max-width: 220px; display: inline-flex; flex-direction: row; align-items: center; gap: 6px; padding: 0 9px 0 7px; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: var(--ny-radius-pill, 999px); background: transparent; color: var(--ny-text-muted); font: 500 var(--ny-text-xs, 12px)/1 var(--ny-font-sans, inherit); white-space: nowrap; }
-.agent-chat-actions .composer-pill > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Full size until the row runs out of room: then useFitRow turns it compact and the pills shrink (agent-conversation.css). */
+.agent-chat-actions .composer-pill-wrap { position: relative; display: inline-flex; flex: none; min-width: 0; }
+.agent-chat-actions .agent-chat-tool.composer-pill { flex: none; width: auto; height: 28px; min-width: 0; max-width: 220px; display: inline-flex; flex-direction: row; align-items: center; gap: 6px; padding: 0 9px 0 7px; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: var(--ny-radius-pill, 999px); background: transparent; color: var(--ny-text-muted); font: 500 var(--ny-text-xs, 12px)/1 var(--ny-font-sans, inherit); white-space: nowrap; }
+/* The label clips its overflow: a full line box keeps descenders (the g of High) inside it. */
+.agent-chat-actions .composer-pill > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.4; }
 .agent-chat-actions .composer-pill .ny-engine-mark { flex: none; width: 16px; height: 16px; }
 .agent-chat-actions .composer-pill .ny-engine-mark svg { width: 14px; height: 14px; }
 .agent-chat-actions .composer-pill > svg { flex: none; }
 .agent-chat-actions .composer-pill[aria-expanded="true"] { border-color: color-mix(in srgb, var(--ny-accent) 45%, transparent); background: var(--ny-accent-soft, transparent); color: var(--ny-text); }
-.agent-chat-actions .composer-pill .composer-pill-account { color: var(--ny-text-muted); }
 @media (hover: hover) { .agent-chat-actions .composer-pill:hover:not(:disabled) { border-color: var(--ny-border, var(--line)); background: var(--ny-surface-hover); color: var(--ny-text); } }
 
 .ny-level-gauge { flex: none; display: inline-flex; align-items: flex-end; gap: 1.5px; height: 11px; }
@@ -17,6 +18,7 @@
 .ny-dropup { position: fixed; z-index: 1000; display: grid; align-content: start; gap: 2px; padding: 4px; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--ny-border, var(--line)); border-radius: var(--ny-radius-lg, 14px); background: var(--ny-surface-raised); color: var(--ny-text); box-shadow: var(--ny-shadow-pop, 0 12px 32px rgb(0 0 0 / .35)); animation: ny-dropup-in var(--ny-duration, 160ms) var(--ny-ease, ease); }
 @keyframes ny-dropup-in { from { opacity: 0; transform: translateY(4px); } }
 @media (prefers-reduced-motion: reduce) { .ny-dropup { animation: none; } }
+.ny-dropup > * { min-width: 0; }
 .ny-dropup-title { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 10px 4px; color: var(--ny-text-muted); font: 600 var(--ny-text-2xs, 11px)/1.2 var(--ny-font-sans, inherit); }
 .ny-dropup-title .ny-engine-mark { width: 16px; height: 16px; }
 .ny-dropup-title .ny-engine-mark svg { width: 14px; height: 14px; }
@@ -33,14 +35,31 @@
 .ny-dropup-star.active { color: var(--ny-state-waiting, var(--orange)); }
 .ny-dropup-note { margin: 0; padding: 4px 10px 6px; color: var(--ny-text-muted); font-size: var(--ny-text-2xs, 11px); line-height: 1.4; }
 .ny-dropup-more { color: var(--ny-text-muted); }
+/* Model menu: engine tabs with their quota, one line per model, the list scrolls inside the menu. */
+.ny-dropup-engines { display: flex; gap: 2px; margin-bottom: 2px; padding: 2px; border-radius: var(--ny-radius-md, 10px); background: var(--ny-surface, transparent); }
+.ny-dropup-engines button { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; padding: 0 8px; border: 1px solid transparent; border-radius: var(--ny-radius-sm, 8px); background: transparent; color: var(--ny-text-muted); font: 500 var(--ny-text-xs, 12px)/1.4 var(--ny-font-sans, inherit); cursor: pointer; }
+.ny-dropup-engines .ny-dropup-engine-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ny-dropup-engines button small { flex: none; color: var(--ny-text-muted); font: 500 10px/1 var(--ny-font-mono, ui-monospace, monospace); }
+.ny-dropup-engines button small.high { color: var(--ny-state-waiting, var(--orange)); }
+.ny-dropup-engines button .ny-engine-mark { flex: none; width: 16px; height: 16px; }
+/* Only the open tab spells its engine: the others keep logo and quota, so three engines fit in 320 px. */
+.ny-dropup-engines button:not(.on) > .ny-dropup-engine-name { display: none; }
+.ny-dropup-engines button.on { flex-grow: 1; border-color: var(--ny-border-subtle, var(--line)); background: var(--ny-surface-raised); color: var(--ny-text); }
+.ny-dropup-engines button:hover:not(.on), .ny-dropup-engines button:focus-visible { background: var(--ny-surface-hover); color: var(--ny-text); outline: none; }
+.ny-dropup-models .ny-dropup-list { display: grid; gap: 1px; }
+.ny-dropup-model { min-height: 32px; padding-block: 4px; }
+.ny-dropup-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ny-dropup-item .ny-dropup-hint { grid-column: auto; color: var(--ny-text-muted); font: 400 10.5px/1 var(--ny-font-mono, ui-monospace, monospace); }
+.ny-dropup-check-space { display: inline-block; width: 14px; }
+.ny-dropup-item .ny-dropup-account { display: block; overflow: hidden; color: var(--ny-text-muted); font-size: var(--ny-text-2xs, 11px); text-overflow: ellipsis; }
 
 /* Phone: one row. The model keeps its name; reasoning shows its gauge and permissions their icon, the words live in the menus. */
 @media (max-width: 768px) {
   .agent-chat-actions:has(.composer-pill) { flex-wrap: nowrap; }
   .agent-chat-actions .agent-chat-tool.composer-pill { height: 40px; min-width: 40px; padding: 0 10px 0 8px; }
-  .agent-chat-actions .composer-pill .composer-pill-account { display: none; }
   .agent-chat-actions .agent-chat-tool.composer-pill:is(.effort-pill, .permission-chip) { justify-content: center; padding: 0; width: 40px; }
   .agent-chat-actions .composer-pill:is(.effort-pill, .permission-chip) > span:not(.ny-level-gauge) { display: none; }
   .agent-chat-actions .composer-pill-wrap:has(.engine-chip) { flex: 0 1 auto; min-width: 40px; }
   .ny-dropup-item { min-height: 44px; }
+  .ny-dropup-engines button { height: 40px; }
 }

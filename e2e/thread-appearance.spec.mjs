@@ -28,14 +28,15 @@ const width = (locator) => locator.evaluate((el) => el.getBoundingClientRect().w
 const fontSize = (locator) => locator.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
 
 test("the thread width follows the Standard, Large or Full width setting", async ({ page }) => {
+  // Standard grows with the column (80 %) between 820 and 1120 px.
   const standard = await width(await open(page));
-  expect(standard).toBeLessThanOrEqual(820);
+  expect(standard).toBeLessThanOrEqual(1120);
   await page.locator(".agent-chat-layout").screenshot({ path: shotPath("affichage-apres-largeur-standard.png") });
   await page.evaluate(() => { document.documentElement.dataset.threadWidth = "wide"; });
   await waitForAnimations(page);
   const wide = await width(page.locator(".agent-chat-message.assistant .agent-chat-bubble").last());
-  expect(wide).toBeGreaterThan(standard + 200);
-  expect(wide).toBeLessThanOrEqual(1120);
+  expect(wide).toBeGreaterThan(standard + 100);
+  expect(wide).toBeLessThanOrEqual(1440);
   await page.locator(".agent-chat-layout").screenshot({ path: shotPath("affichage-apres-largeur-large.png") });
   await page.evaluate(() => { document.documentElement.dataset.threadWidth = "full"; });
   const full = await width(page.locator(".agent-chat-message.assistant .agent-chat-bubble").last());
