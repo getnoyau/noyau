@@ -3,6 +3,7 @@
 // Every tool goes back through Noyau's own HTTP API with the caller's credentials, so a tool can never do
 // more than the token's profile and scope allow; tools above the scope are not even listed.
 import { apiTokenScopeAtLeast } from "./api-tokens.js";
+import { GOOGLE_TOOL_PARAMS, GOOGLE_TOOLS } from "../../packages/shared/google-connectors.js";
 
 const MCP_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
@@ -365,6 +366,29 @@ export const TOOLS = [
     scope: "agents",
     async run(api, args) {
       return api("POST", "/api/voice/say", { text: String(args.text).slice(0, 500) });
+    },
+  },
+  // The member's own Google account (Settings > Connections > Google). Writes return a pending approval to follow up.
+  ...GOOGLE_TOOLS.map((tool) => ({
+    name: `google_${tool.name}`,
+    title: tool.name.replace("_", " "),
+    description: tool.description,
+    inputSchema: obj(...GOOGLE_TOOL_PARAMS[tool.name]),
+    ...(tool.write ? {} : { annotations: { readOnlyHint: true, openWorldHint: true } }),
+    scope: "agents",
+    async run(api, args) {
+      return api("POST", `/api/google/tools/${tool.name}`, { arguments: args });
+    },
+  })),
+  {
+    name: "google_approval_status",
+    title: "Google approval status",
+    description: "Follows a Google action waiting for the member's approval: pending, done (with its result), denied, failed or expired. wait: seconds to wait for a decision (max 50).",
+    inputSchema: obj({ id: str("approval id returned by the Google tool"), wait: { type: "integer", minimum: 0, maximum: 50 } }, ["id"]),
+    annotations: { readOnlyHint: true },
+    scope: "agents",
+    async run(api, args) {
+      return api("GET", `/api/google/calls/${enc(args.id)}?wait=${Math.min(50, Math.max(0, Number(args.wait) || 0)) * 1000}`);
     },
   },
 ];

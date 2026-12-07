@@ -16,6 +16,7 @@ Welcome to the Noyau documentation index.
 - [Model Gateway (`/v1` OpenAI & Anthropic compatible proxy)](./gateway.md)
 - [Multi-User Security (`bwrap` + Landlock sandboxing, roles, audit log)](./securite-multi-utilisateurs.md)
 - [Plugins & Extension API](./plugins.md)
+- [Google connectors (Gmail, Calendar, Drive)](./google-connectors.md)
 - [Notes Import & Sync (Markdown, Obsidian, Notion, Evernote, OneNote)](./notes-import.md)
 - [Offline Mode (notes, tasks, calendar, plugin offline API)](./offline.md)
 

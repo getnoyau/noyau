@@ -21,7 +21,7 @@ const MAX_SCROLL_PX = 5000;
 const MAX_NOTE_CHARS = 2000;
 const FRAME_QUALITY = 60;
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]", "0.0.0.0"]);
-const ALLOWED_KEYS = /^(?:(?:Control|Shift|Alt|Meta)\+)*(?:[A-Za-z0-9]|Enter|Tab|Escape|Backspace|Delete|Space|Arrow(?:Up|Down|Left|Right)|Home|End|PageUp|PageDown|F\d{1,2})$/;
+export const ALLOWED_KEYS = /^(?:(?:Control|Shift|Alt|Meta)\+)*(?:[A-Za-z0-9]|Enter|Tab|Escape|Backspace|Delete|Space|Arrow(?:Up|Down|Left|Right)|Home|End|PageUp|PageDown|F\d{1,2})$/;
 
 const httpError = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 

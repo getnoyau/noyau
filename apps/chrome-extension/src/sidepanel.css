@@ -69,6 +69,8 @@ main { flex: 1; display: flex; flex-direction: column; padding: var(--space-3); 
 .primary:disabled { opacity: .6; cursor: default; }
 .ghost:hover, .option:hover { background: var(--surface-2); }
 .option.primary:hover { background: var(--accent); }
+.option.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, var(--line)); }
+.option.danger:hover { background: var(--danger-soft); }
 .link { align-self: flex-start; min-height: var(--control); padding: 0; border: 0; background: none; color: var(--accent); cursor: pointer; }
 .icon-button { display: inline-grid; place-items: center; width: var(--control); height: var(--control); flex: none; padding: 0; border: 0; border-radius: var(--radius); background: transparent; color: var(--muted); cursor: pointer; font-size: 18px; }
 .icon-button:hover { background: var(--surface-2); color: var(--text); }
@@ -102,6 +104,12 @@ label { font-weight: 500; margin-top: var(--space-2); }
 .options { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .options .option { flex: 1 1 auto; }
 .waiting-list { display: grid; gap: var(--space-2); }
+.lend-slot:empty { display: none; }
+.card.lend { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); box-shadow: inset 3px 0 0 var(--accent); }
+.lend-page { display: grid; min-width: 0; }
+.lend-page span, .lend-page small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lend-page small { color: var(--muted); font-size: 12px; }
+.card.ask { padding: var(--space-2) var(--space-3); }
 .waiting-list h2 { margin-bottom: 0; }
 
 .agents { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
@@ -131,6 +139,7 @@ label { font-weight: 500; margin-top: var(--space-2); }
 .message.assistant { padding: 0 var(--space-1); }
 .composer { position: sticky; bottom: 0; display: grid; gap: var(--space-2); padding-top: var(--space-2); background: var(--bg); }
 .composer-actions { display: flex; justify-content: space-between; gap: var(--space-2); }
+.composer-tools { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
 .chip { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-1) var(--space-2) var(--space-3); border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line)); border-radius: var(--radius); background: var(--accent-soft); }
 .chip-main { flex: 1; min-width: 0; display: grid; }

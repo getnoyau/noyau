@@ -72,6 +72,7 @@ import { AgentThreadPane, RequestHistoryPane } from "./conversation/conversation
 import { ActivityPane, ConversationWorkbench, DiffPane, PendingPane, PlanPane, PlanSteps, useWorkbenchPane, useWorkbenchWidth } from "./conversation/conversation-workbench.jsx";
 import { usePersona } from "./use-persona.js";
 import { ConversationStatusBanners } from "./conversation/conversation-status-banners.jsx";
+import { useGoogleApprovals } from "./google-approvals.jsx";
 import { useConversationFeed } from "./conversation/use-conversation-feed.js";
 import { useConversationSideData } from "./conversation/use-conversation-side-data.js";
 // Keep conversation stylesheets after component imports so they override shared UI rules in the same cascade order.
@@ -877,6 +878,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
   const approvePlan = () => { if (!connected) return; stick.current = true; registerPendingPrompt(PLAN_APPROVED); };
   const [dismissedSecrets, setDismissedSecrets] = useState(readDismissedSecrets);
   const activeSecretRequest = feed.secretRequest && !dismissedSecrets.includes(feed.secretRequest.id) ? feed.secretRequest : null;
+  const googleApprovals = useGoogleApprovals(api, session.id, { enabled: session.canEdit !== false });
   const dismissSecret = (id) => { if (id) setDismissedSecrets(rememberDismissedSecret(id)); };
   const handleSecretSaved = (prompt, id) => {
     dismissSecret(id);
@@ -1040,12 +1042,12 @@ export function AgentConversation({ session, connected, api, dictating = false, 
   ]);
 
   const pendingQuestions = useMemo(() => [...side.questionsByMessage.values()].flat().filter((item) => !item.answered), [side.questionsByMessage]);
-  const pendingCount = (feed.panePrompt ? 1 : 0) + (activeSecretRequest ? 1 : 0) + pendingQuestions.length;
+  const pendingCount = (feed.panePrompt ? 1 : 0) + (activeSecretRequest ? 1 : 0) + googleApprovals.pending.length + pendingQuestions.length;
   const leaveNarrowSide = () => { if (narrowSide) setTimelineOpen(false); };
   const showPrompt = () => { leaveNarrowSide(); scrollToBottom(true); };
   const workbenchTabs = [
     // Overview modules (stack: true), in reading order; History comes last and fills the column.
-    { id: "pending", stack: true, icon: "bell", label: tr("workbench.pending"), badge: pendingCount || null, tone: "attention", empty: pendingCount ? null : tr("workbench.nothingPending"), render: () => <PendingPane prompt={feed.panePrompt} secretRequest={activeSecretRequest} questions={pendingQuestions} onShowPrompt={showPrompt} onReply={replyToQuestion} onLocate={(id) => { leaveNarrowSide(); scrollToMessage(id); }} /> },
+    { id: "pending", stack: true, icon: "bell", label: tr("workbench.pending"), badge: pendingCount || null, tone: "attention", empty: pendingCount ? null : tr("workbench.nothingPending"), render: () => <PendingPane prompt={feed.panePrompt} secretRequest={activeSecretRequest} googleApprovals={googleApprovals.pending} questions={pendingQuestions} onShowPrompt={showPrompt} onReply={replyToQuestion} onLocate={(id) => { leaveNarrowSide(); scrollToMessage(id); }} /> },
     feed.planSteps?.steps?.length > 0 && { id: "plan", stack: true, icon: "list", label: tr("workbench.plan"), badge: `${feed.planSteps.done}/${feed.planSteps.total}`, render: () => <PlanPane planSteps={feed.planSteps} /> },
     { id: "activity", stack: true, icon: "terminal", label: technical ? tr("common.terminal") : tr("workbench.activity"), render: () => <ActivityPane activity={feed.activity} tools={feed.tools} technical={technical} working={session.agentStatus?.state === "working"} onTerminal={onTerminal} /> },
     technical && gitRepo && { id: "diff", stack: true, icon: "gitBranch", label: tr("conversation.diffGit"), render: () => <DiffPane api={api} sessionId={session.id} onOpenChanges={onOpenChanges} /> },
@@ -1164,6 +1166,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
             secretRequest={activeSecretRequest}
             onSecretSaved={handleSecretSaved}
             onSecretDecline={dismissSecret}
+            googleApprovals={googleApprovals}
             panePromptBusy={panePromptBusy}
             panePromptError={panePromptError}
             panePromptSent={panePromptSent}

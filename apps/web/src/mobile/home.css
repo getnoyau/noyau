@@ -7,10 +7,10 @@
   /* The last section scrolls clear of the field (56px) and the bar under it. */
   .mobile-dashboard.ny-home { gap: var(--ny-space-5); padding-bottom: calc(var(--ny-home-dock) + 56px + var(--ny-space-5)); }
   .page:has(> .mobile-dashboard.ny-home) { padding-bottom: 0 !important; }
-  /* Equal side columns keep the brand centred whatever sits next to the new button. */
-  .ny-home-top { display: grid; grid-template-columns: minmax(48px, 1fr) auto minmax(48px, 1fr); align-items: center; }
+  /* Brand next to the menu, actions at the end: a centred brand between one button and two looked off-centre. */
+  .ny-home-top { display: grid; grid-template-columns: auto auto 1fr; gap: var(--ny-space-3); align-items: center; }
   .ny-home-top-end { display: flex; align-items: center; justify-content: flex-end; gap: var(--ny-space-2); min-width: 0; }
-  .ny-home-brand { display: inline-flex; align-items: center; justify-content: center; gap: var(--ny-space-2); color: var(--ny-text); font: 650 17px/1 var(--ny-font-sans); letter-spacing: -.01em; }
+  .ny-home-brand { display: inline-flex; align-items: center; justify-content: flex-start; gap: var(--ny-space-2); color: var(--ny-text); font: 650 17px/1 var(--ny-font-sans); letter-spacing: -.01em; }
   .ny-home-brand .ny-mark-glyph { width: 22px; height: 22px; color: var(--ny-accent); }
 
   .ny-home-hello h1 { margin: 0; color: var(--ny-text); font: 700 34px/1.1 var(--ny-font-sans); letter-spacing: -.03em; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }

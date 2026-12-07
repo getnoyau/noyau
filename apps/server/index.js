@@ -212,6 +212,7 @@ import { startEngineMaintenance } from "./system/engine-auto-updater.js";
 import { vaultRoutes, vaultScope, vaultToken } from "./routes/vault.js";
 import { authDeviceRoutes } from "./routes/auth-devices.js";
 import { ExtensionPairing, registerChromeExtensionPublicRoutes, registerChromeExtensionRoutes } from "./chrome-extension.js";
+import { LentTabs, registerLentTabRoutes } from "./lent-tabs.js";
 import { noApiToken } from "./http/no-api-token.js";
 import { mobileRoutes } from "./routes/mobile.js";
 import { configRoutes } from "./routes/config.js";
@@ -294,6 +295,9 @@ import { registerCodexAccountRoutes } from "./codex-account-routes.js";
 import { EngineAccounts, manualPlan as manualPlanBadge } from "./engine-accounts.js";
 import { registerEngineAccountRoutes } from "./engine-account-routes.js";
 import { registerMcpOAuthRoutes } from "./mcp-oauth-routes.js";
+import { GOOGLE_CALLBACK_PATH, GoogleConnect } from "./google/google-connect.js";
+import { GoogleTools } from "./google/google-tools.js";
+import { googleAdminRoutes, googleCallback, googleRoutes } from "./routes/google.js";
 import { mcpSignInPending } from "./mcp-oauth.js";
 import { OWN_LAUNCH_HANDLING, SendLedger, TERMINAL_WRITE_TYPES, blockedScreen } from "./submit-confirm.js";
 import { signInBlocking } from "./engine-setup.js";
@@ -851,7 +855,14 @@ async function compactMemoryText(notes, { target }) {
   if (!response.ok) throw new Error(`llm-proxy ${response.status}`);
   return String((await response.json())?.choices?.[0]?.message?.content || "").replace(/^\s*<notes>\s*|\s*<\/notes>\s*$/g, "");
 }
-const agentMemory = new AgentMemoryService({ root: path.join(dataDir, "agent-memory"), store, handover, script: path.join(root, "scripts/noyau-agent.mjs"), compactor: compactMemoryText, terse: () => featureStore.get("terseReplies")?.enabled === true });
+// Google connectors: each member's own account, through the instance's OAuth client (Administration > Google).
+const googleConnect = await new GoogleConnect({ dir: path.join(dataDir, "google") }).load();
+// reminders is created further down, called at run time.
+const googleTools = new GoogleTools({ connect: googleConnect, onApproval: (approval, profileId) => {
+  const url = approval.agent?.id ? `/?session=${encodeURIComponent(approval.agent.id)}` : "/?view=settings";
+  void reminders.notify(profileId, { kind: "info", title: "Google action to approve", body: `${approval.agent?.name || "An agent"} asks to run ${approval.tool.replace("_", " ")}. Approve or deny it in Noyau.`, tag: `google-approval-${approval.id}`, url }).catch(() => {});
+} });
+const agentMemory = new AgentMemoryService({ root: path.join(dataDir, "agent-memory"), store, handover, script: path.join(root, "scripts/noyau-agent.mjs"), compactor: compactMemoryText, terse: () => featureStore.get("terseReplies")?.enabled === true, googleTools: (metadata) => Boolean(metadata?.profileId && googleConnect.status(metadata.profileId).account) });
 setInterval(() => { void agentMemory.autoCompact().catch(swallow("agent-memory.auto-compact", { repeatMs: HOURLY })); }, 30 * 60_000).unref();
 // Daily snapshots cover persisted agent memories, including agents currently stopped.
 const backupMemories = () => backgroundTasks.run("memory-backup", () => agentMemory.backupDailyAll(), { label: "Memory backup" });
@@ -1806,6 +1817,8 @@ const aiJobBody = express.json({ limit: "180mb" });
 // Plugin archives may decode to 20 MB; plugin-specific routes use a 1 MB limit.
 const pluginInstallBody = express.json({ limit: "28mb" });
 const pluginRouteBody = express.json({ limit: "1mb" });
+// Drive uploads arrive as base64 (10 MB of file at most).
+const googleUploadBody = express.json({ limit: "15mb" });
 app.use((request, response, next) => {
   if (["GET", "HEAD", "OPTIONS"].includes(request.method)) return next();
   // Bumped at start and end so a count computed while the write runs is not kept.
@@ -1814,7 +1827,7 @@ app.use((request, response, next) => {
   response.once("close", () => { todoRuntimeService.bumpStateGeneration(); });
   return next();
 });
-app.use((request, response, next) => (request.path.startsWith("/api/webhooks/") || request.path === "/v1" || request.path.startsWith("/v1/") || /^\/api\/skills(?:\/|$)/.test(request.path) ? (_request, _response, pass) => pass() : /^\/api\/(?:mobile\/)?groceries(?:\/|$)/.test(request.path) ? groceryBody : /^\/api\/notes(?:\/|$)/.test(request.path) ? notesBody : /^\/api\/projects\/[^/]+\/vault\/entries$/.test(request.path) && request.method === "POST" ? vaultBody : request.path === "/api/agent/question-status" ? questionBody : request.path === "/api/todos/raw" ? rawTodoBody : request.path === "/api/plugins/install/preview" ? pluginInstallBody : /^\/api\/plugins\/[^/]+\/(?:routes|device)(?:\/|$)/.test(request.path) ? pluginRouteBody : request.path === "/api/ai/jobs" && request.method === "POST" ? aiJobBody : /^\/api\/projects\/[^/]+\/tracking\/[^/]+\/reports$/.test(request.path) && request.method === "POST" ? trackingReportBody : jsonBody)(request, response, next));
+app.use((request, response, next) => (request.path.startsWith("/api/webhooks/") || request.path === "/v1" || request.path.startsWith("/v1/") || /^\/api\/skills(?:\/|$)/.test(request.path) ? (_request, _response, pass) => pass() : /^\/api\/(?:mobile\/)?groceries(?:\/|$)/.test(request.path) ? groceryBody : /^\/api\/notes(?:\/|$)/.test(request.path) ? notesBody : /^\/api\/projects\/[^/]+\/vault\/entries$/.test(request.path) && request.method === "POST" ? vaultBody : request.path === "/api/agent/question-status" ? questionBody : request.path === "/api/todos/raw" ? rawTodoBody : request.path === "/api/plugins/install/preview" ? pluginInstallBody : /^\/api\/plugins\/[^/]+\/(?:routes|device)(?:\/|$)/.test(request.path) ? pluginRouteBody : request.path === "/api/ai/jobs" && request.method === "POST" ? aiJobBody : request.path === "/api/google/tools/drive_upload" ? googleUploadBody : /^\/api\/projects\/[^/]+\/tracking\/[^/]+\/reports$/.test(request.path) && request.method === "POST" ? trackingReportBody : jsonBody)(request, response, next));
 // Remove built-in plugin routes when disabled or uninstalled, including public routes and callbacks.
 app.use("/api", (request, response, next) => (plugins.routeAllowed(request.originalUrl.split("?")[0], { admin: true }) ? next() : response.status(404).json({ error: "Plugin disabled.", code: "plugin-disabled" })));
 app.use("/v1", gateway.relay);
@@ -1829,6 +1842,7 @@ app.get("/api/finance/banking/callback", pluginReturns);
 // Incoming webhooks authenticate by secret URL and, when required, an HMAC signature.
 app.use("/api/webhooks", webhookReceiver({ automations }));
 app.get(ONENOTE_CALLBACK, oneNoteCallback({ onenote }));
+app.get(GOOGLE_CALLBACK_PATH, googleCallback({ connect: googleConnect }));
 // Before session checks, allow background apps to fetch alerts using just their device token.
 // Login, passkey/biometric, signup, invitation, switch, setup and logout answer before the session check, so its CSRF filter
 // never sees them: a page on another localhost port could sign the user out or into an attacker's account.
@@ -1971,6 +1985,7 @@ app.use("/api/sessions", toolActivityRoutes({ visible: (request, id) => validSes
 const vault = new VaultService({ dataDir });
 const ownerAccess = new ProjectOwnerAccess({ projects, projectVisible, primaryProfileId, store });
 app.use(vaultRoutes({ vault, ownerAccess }));
+app.use(googleRoutes({ connect: googleConnect, tools: googleTools, store }));
 
 // Playbooks: the founder drives runs from the interface; agents only read their project's runs and move their own steps.
 const playbookCaller = (request) => {
@@ -2011,7 +2026,9 @@ for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, 
 app.use(aiWorkerRoutes({ aiWorkers, sessions: store, projects, isAdmin: (profileId) => profileService.isAdmin(profileId), validSessionId, sessionOwned, svgSandbox: SVG_SANDBOX }));
 app.use("/api/auth/passkeys", noApiToken, passkeyManageRoutes({ service: passkeyAuth, profiles: profileService, secret: accessToken, signingSecret, throttle: createLoginThrottle() }));
 app.use(authDeviceRoutes({ apiTokens, biometricAuth, enrollThrottle: createLoginThrottle(), requestAddress }));
-registerChromeExtensionRoutes(app, { pairing: extensionPairing, apiTokens, profileUploadDir, sessionWritable, store, appVersion });
+const lentTabs = new LentTabs({ blockedPorts: [port, httpsPort].filter(Boolean), audit: (action, details) => { void adminAudit.record({ actorId: details?.profileId || null, action, targetId: details?.sessionId || null, details }); } });
+registerChromeExtensionRoutes(app, { pairing: extensionPairing, apiTokens, profileUploadDir, sessionWritable, store, appVersion, onRevoke: (tokenId) => lentTabs.stopForToken(tokenId) });
+registerLentTabRoutes(app, { lentTabs, sessionWritable });
 app.use("/api/gateway", noApiToken, gateway.api);
 
 // MCP tools call back into this API over loopback with the caller's own credentials.
@@ -2256,6 +2273,7 @@ async function removeProfileEverywhere(id, { actorId, action }) {
   await reminders.removeProfile(id);
   await gitAccounts.removeProfile(id);
   await jiraAccounts.removeProfile(id);
+  await googleConnect.removeProfile(id);
   await invitations.revoke(id);
   await profileActivity.forget(id);
   await profileAvatars.remove(id);
@@ -2664,6 +2682,7 @@ app.use("/api/admin/import", toolImportRoutes({
     createAgent: async (profileId, { supervised, ...input }) => (await agentCommunication.create({ ...input, yolo: supervised === false ? true : null, profileId, description: input.prompt ? `Imported: ${input.prompt.slice(0, 200)}` : "Imported agent" })).agent,
   },
 }));
+app.use("/api/admin/google", noApiToken, (req, res, next) => (isAdminRequest(req) ? next() : res.status(403).json({ error: "Only the administrator can access this." })), googleAdminRoutes({ connect: googleConnect, audit: adminAudit }));
 app.use("/api/admin/oidc", noApiToken, (req, res, next) => (isAdminRequest(req) ? next() : res.status(403).json({ error: "Only the administrator can access this." })), oidcAdminRoutes({ service: oidcAuth, audit: adminAudit }));
 app.use("/api/admin", adminRoutes({
   onGrantsChanged: applyGrantChange,
@@ -3075,8 +3094,8 @@ setInterval(async () => {
 }, 60_000).unref();
 const missionBrowsers = new MissionBrowsers({ dataDir, blockedPorts: [port, httpsPort].filter(Boolean) });
 setInterval(async () => { if (missionBrowsers.sessions.size) missionBrowsers.forget(new Set((await tmux.list().catch(() => [])).map((session) => session.id))).catch(() => {}); }, 60_000).unref();
-for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => missionBrowsers.closeAll());
-app.use(missionBrowserRoutes({ missionBrowsers, primaryProfileId, profileUploadDir, sessionVisible, store }));
+for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => { lentTabs.close(); return missionBrowsers.closeAll(); });
+app.use(missionBrowserRoutes({ missionBrowsers, lentTabs, primaryProfileId, profileUploadDir, sessionVisible, store }));
 app.use(sessionPreviewRoutes({ assertSessionWritable, changesSession, httpsPort, port, previews, primaryProfileId, projectSetup, projectVisible, projects, relaunchAgent, root, sessionVisible, store }));
 app.use(sessionEngineRoutes({ engineCatalog, engineUpdates, inputGate, liveModelBlocker, primaryProfileId, relaunchAgent, relaunchBlocker, sessionVisible, sessionWritable, store, tmux }));
 async function outdatedAgents(engine) {

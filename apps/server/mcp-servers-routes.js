@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import express from "express";
+import { oauthCallbackHtml } from "./http/oauth-callback-page.js";
 
-function oauthCallbackHtml({ ok, serverId = "", message = "" }) {
-  const safePayload = JSON.stringify({ type: "noyau:mcp-oauth-done", ok: Boolean(ok), serverId, message }).replace(/</g, "\\u003c");
-  const title = ok ? "MCP OAuth connected" : "MCP OAuth failed";
-  const detail = ok ? "Authorization saved in Noyau. You can close this window." : String(message || "Authorization failed.");
-  return `<!doctype html><meta charset="utf-8"><title>${title}</title>
-<style>body{font-family:system-ui,-apple-system,sans-serif;background:#0a0d0c;color:#e5ece8;display:grid;place-items:center;min-height:100vh;margin:0;padding:24px;text-align:center}.card{max-width:420px;padding:24px;border:1px solid #26302a;border-radius:14px;background:#111714}h1{margin:0 0 8px;font-size:18px}p{margin:0;color:#9eb0a5;font-size:14px;line-height:1.5}</style>
-<div class="card"><h1>${title}</h1><p>${detail.replace(/[<>&"]/g, (ch) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "\"": "&quot;" }[ch]))}</p></div>
-<script>try{if(window.opener){window.opener.postMessage(${safePayload}, window.location.origin);setTimeout(()=>window.close(),700);}}catch{}</script>`;
+function mcpCallbackHtml({ ok, serverId = "", message = "" }) {
+  return oauthCallbackHtml({
+    type: "noyau:mcp-oauth-done", ok, payload: { serverId, message },
+    title: ok ? "MCP OAuth connected" : "MCP OAuth failed",
+    detail: ok ? "Authorization saved in Noyau. You can close this window." : String(message || "Authorization failed."),
+  });
 }
 
 export function mcpServersRoutes({ store, oauth = null, isPrimary }) {
@@ -17,14 +16,14 @@ export function mcpServersRoutes({ store, oauth = null, isPrimary }) {
   // Browser OAuth redirect callback: validated by single-use 256-bit state token bound to the pending server.
   router.get("/oauth/callback", async (request, response) => {
     response.set("Cache-Control", "no-store");
-    if (!oauth) return response.status(503).type("html").send(oauthCallbackHtml({ ok: false, message: "MCP OAuth gateway not configured." }));
+    if (!oauth) return response.status(503).type("html").send(mcpCallbackHtml({ ok: false, message: "MCP OAuth gateway not configured." }));
     const err = request.query?.error ? String(request.query.error_description || request.query.error) : "";
-    if (err) return response.status(400).type("html").send(oauthCallbackHtml({ ok: false, message: err }));
+    if (err) return response.status(400).type("html").send(mcpCallbackHtml({ ok: false, message: err }));
     try {
       const done = await oauth.completeAuthorization({ state: request.query?.state, code: request.query?.code });
-      return response.status(200).type("html").send(oauthCallbackHtml({ ok: true, serverId: done.serverId }));
+      return response.status(200).type("html").send(mcpCallbackHtml({ ok: true, serverId: done.serverId }));
     } catch (error) {
-      return response.status(400).type("html").send(oauthCallbackHtml({ ok: false, message: error.message }));
+      return response.status(400).type("html").send(mcpCallbackHtml({ ok: false, message: error.message }));
     }
   });
 

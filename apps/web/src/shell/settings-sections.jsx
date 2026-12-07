@@ -23,12 +23,12 @@ export const openAdminSection = (id) => openSettingsSection(id, "admin");
 export const SETTINGS_SECTION_LINKS = [
   ["general", "General"], ["aide", "Help and getting started"], ["import", "Import from another tool"], ["accueil", "Home"], ["apparence", "Appearance"], ["notifications", "Notifications"],
   ["moteurs", "Accounts and engines"], ["agents", "Agent behaviour"], ["fils", "Threads"], ["workers", "AI workers"], ["automations", "Automations"], ["skills", "Skills"],
-  ["api", "API and MCP access"], ["chrome", "Chrome extension"], ["passerelle", "Model gateway"], ["runners", "Runners"], ["depots", "Git repositories"], ["appareil", "This device"], ["compte", "My account"], ["machine", "Machine"], ["stockage", "Storage"],
+  ["api", "API and MCP access"], ["chrome", "Chrome extension"], ["connections", "Connections"], ["passerelle", "Model gateway"], ["runners", "Runners"], ["depots", "Git repositories"], ["appareil", "This device"], ["compte", "My account"], ["machine", "Machine"], ["stockage", "Storage"],
 ];
 // Administration sections offered by the palette (admins only).
 export const ADMIN_SECTION_LINKS = [
   ["apercu", "Overview"], ["comptes", "Accounts"], ["moteurs", "Engines"], ["ollama", "Ollama"], ["passerelle", "Model gateway"],
-  ["modules", "Plugins and modules"], ["connect", "Noyau Connect"], ["exterieur", "Remote access"], ["securite", "Security"], ["journal", "Log"], ["stockage", "Storage and backups"],
+  ["modules", "Plugins and modules"], ["connect", "Noyau Connect"], ["google", "Google"], ["exterieur", "Remote access"], ["securite", "Security"], ["journal", "Log"], ["stockage", "Storage and backups"],
 ];
 export function announceSettingsSaved() {
   if (typeof window !== "undefined") window.dispatchEvent(new Event(SETTINGS_SAVED_EVENT));
@@ -47,6 +47,8 @@ const ICON_PATHS = {
   skills: "M9 7 4 12l5 5M15 7l5 5-5 5",
   workers: "M4 5h16v10H4zM9 19h6M12 15v4",
   profils: "M16 20v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM21 20v-1a4 4 0 0 0-3-3.9M15.5 4.1a3.5 3.5 0 0 1 0 6.8",
+  connections: "M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0V7ZM12 16v5",
+  google: "M20 12.2c0-.6-.1-1.2-.2-1.8H12v3.4h4.5a3.9 3.9 0 0 1-1.7 2.5M12 20a8 8 0 1 1 5.3-14",
   api: "M15 7a4 4 0 1 1-3.9 4.9L4 19v2h3v-2h2v-2h2l1.1-1.1A4 4 0 0 1 15 7ZM16 10h.01",
   depots: "M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM18 9a9 9 0 0 1-9 9",
   chrome: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7ZM12 8.5h8.2M9 13.8 4.9 6.6M15 13.8l-4.1 7.1",

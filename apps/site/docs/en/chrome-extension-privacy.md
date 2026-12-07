@@ -6,7 +6,7 @@ Noyau for Chrome is a side panel that talks to **your own Noyau server** and to 
 
 - No account with us, no analytics, no tracking, no advertising, no remote code. The extension has no server of its own.
 - It sends data only to the Noyau server address you entered when you connected it.
-- It reads a page only when you select **Attach this page** (or the **Attach this page to Noyau** menu item). It never reads password fields, payment card fields or anything typed in a form.
+- It reads a page only when you select **Attach this page** (or the **Attach this page to Noyau** menu item), or while you lend that tab to an agent. It never reads password fields, payment card fields or anything typed in a form.
 
 ## What the extension stores in your browser
 
@@ -29,7 +29,17 @@ Nothing goes to `chrome.storage.sync`. Your password is never asked for, typed o
 | You answer a question, send a message or start an agent | The answer you chose, the text you typed, and the engine, project and name you picked. |
 | You attach a page | The page address **without** user name, password or `#fragment`; its title; and either the text you selected or the text shown on the page, cut at 50 KB. |
 
-What is never read or sent when you attach a page: the value of any form field (text boxes, text areas, menus, check boxes), password fields, payment card fields, one-time codes, editable areas, hidden text, cookies, browsing history and other tabs.
+What is never read or sent when you attach or lend a page: the value of any form field (text boxes, text areas, menus, check boxes), password fields, payment card fields, one-time codes, editable areas, hidden text, cookies, browsing history and other tabs.
+
+## Lending a tab to an agent
+
+Only when you select **Lend this tab**, and only for that tab, until the lending ends:
+
+- Chrome asks you to allow the site; any other site the agent wants needs your **Allow** in the panel. The access you gave for a lending is removed when it ends.
+- Each action the agent asks for (read, click, type, press a key, scroll, go to an address) runs in that tab, and its result goes to your server: the page address and title, and for a read the visible text of the page and the labels of its links, buttons and fields (never their values).
+- The agent cannot type into password, payment card or one-time-code fields, and cannot open your Noyau server in the tab.
+- The Noyau icon shows **ON** and a bar on the page says an agent is using the tab. Any click or key of yours in the page pauses the agent.
+- **Stop lending** (panel), **Stop** (on the page), closing the tab or closing the side panel ends the lending at once.
 
 On your server, an attached page is saved as a text file in your private upload folder, marked as untrusted content, and the agent receives a pointer to it. It is handled like any file you attach in Noyau.
 
@@ -39,9 +49,10 @@ On your server, an attached page is saved as a text file in your private upload 
 |---|---|
 | Side panel | Shows Noyau next to the page. |
 | Storage | Keeps the server address and the encrypted key (see above). |
-| Active tab, scripting | Reads the current tab **once, when you ask**, to attach it. Without your click, the extension has no access to any page. |
+| Active tab, scripting | Reads the current tab **once, when you ask**, to attach it; while you lend a tab, runs the agent's actions in it and shows the on-page bar. Without your click, the extension has no access to any page. |
 | Context menus | Adds **Attach this page to Noyau** to the right-click menu. |
 | Access to your server's address | Asked when you connect, for that one server. Access to `localhost` and `127.0.0.1` is included for a Noyau running on the same computer. |
+| Access to a site you lend a tab on | Asked when you lend the tab or allow another site, removed when the lending ends. |
 
 ## Self-signed certificates
 

@@ -71,6 +71,10 @@ export const AGENT_ROUTES = [
   rule("GET DELETE", `/api/sessions/${ID}/browser`),
   rule("POST", `/api/sessions/${ID}/browser/(?:open|action|viewport|recordings|recordings/stop)`),
   rule("GET", `/api/sessions/${ID}/browser/(?:read|screenshot|annotations|recordings(?:/${ID})?)`),
+  // scripts/noyau-google.mjs: tools on the owner's Google account; linking and approving stay with the member.
+  rule("GET", "/api/google/tools"),
+  rule("POST", `/api/google/tools/${ID}`),
+  rule("GET", `/api/google/calls/${ID}`),
   // scripts/noyau-board.mjs.
   rule("GET", `/api/projects/${ID}/tracking`),
   rule("GET PUT DELETE", `/api/projects/${ID}/tracking/${ID}`),

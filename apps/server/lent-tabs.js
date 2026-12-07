@@ -1,0 +1,299 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// A Chrome tab the user lent to one agent from Noyau for Chrome. The agent drives it with the mission-browser commands;
+// the extension pulls each action (long poll), runs it in the tab and posts the result. Nothing runs without a lending.
+import crypto from "node:crypto";
+import { EXTENSION_SCOPE } from "./api-tokens.js";
+import { cleanPageUrl } from "./chrome-extension.js";
+import { ALLOWED_KEYS, missionBrowserUrl } from "./mission-browser/session.js";
+import { validSessionId } from "./tmux.js";
+
+const POLL_WAIT_MS = 25_000;
+const ACTION_TIMEOUT_MS = 30_000;
+const NAVIGATION_TIMEOUT_MS = 45_000;
+// No poll for this long: the panel was closed or the browser went away, the lending ends.
+const IDLE_STOP_MS = 60_000;
+const MAX_STEPS = 100;
+const MAX_SELECTOR_CHARS = 500;
+const MAX_TYPED_CHARS = 5000;
+const MAX_SCROLL_PX = 5000;
+const MAX_TEXT_CHARS = 20_000;
+const MAX_CONTROLS = 150;
+const ACTIONS = new Set(["navigate", "click", "type", "press", "scroll", "back", "forward", "reload"]);
+
+const fail = (message, statusCode = 400, code) => Object.assign(new Error(message), { statusCode, code });
+
+// What the extension may answer instead of a result; the wording the agent sees is the server's.
+const EXTENSION_ERRORS = {
+  "needs-approval": [409, (site) => `${site || "This site"} is not allowed in the lent tab yet. The user must select “Allow” in the Noyau panel; ask them, then retry.`],
+  "sensitive-field": [403, () => "This is a password, payment or one-time-code field. Ask the user to fill it in themselves."],
+  "not-found": [404, () => "No element matches this selector in the lent tab. Run read again."],
+  "taken-over": [409, () => "The user has taken over the lent tab. Wait until they hand it back."],
+  blocked: [403, () => "The lent tab cannot open Noyau itself."],
+  "not-web": [409, () => "The lent tab is not on a web page right now."],
+};
+
+const text = (value, limit) => String(value ?? "").slice(0, limit);
+const siteOf = (url) => { try { return new URL(url).origin; } catch { return ""; } };
+
+// Everything the extension returns is the page's content: capped and reshaped here, never passed through as is.
+function cleanRead(result = {}) {
+  const controls = Array.isArray(result.controls) ? result.controls.slice(0, MAX_CONTROLS) : [];
+  const body = text(result.text, MAX_TEXT_CHARS * 2);
+  return {
+    title: text(result.title, 300),
+    text: body.slice(0, MAX_TEXT_CHARS),
+    isTruncated: Boolean(result.isTruncated) || body.length > MAX_TEXT_CHARS,
+    controls: controls.map((control) => ({
+      tag: text(control?.tag, 20),
+      type: text(control?.type, 30),
+      label: text(control?.label, 80),
+      href: cleanPageUrl(control?.href),
+      selector: text(control?.selector, MAX_SELECTOR_CHARS),
+      center: { x: Math.round(Number(control?.center?.x) || 0), y: Math.round(Number(control?.center?.y) || 0) },
+    })),
+  };
+}
+
+export function validLentAction(action, blockedPorts = []) {
+  const type = String(action?.type || "");
+  if (!ACTIONS.has(type)) throw fail("Unknown browser action.");
+  if (type === "navigate") {
+    const target = missionBrowserUrl(action.url, blockedPorts);
+    if (!target) throw fail("Only http(s) addresses are allowed, and never Noyau itself.");
+    return { type, url: cleanPageUrl(target.toString()) };
+  }
+  if (type === "click") {
+    if (action.selector) return { type, selector: text(action.selector, MAX_SELECTOR_CHARS) };
+    const x = Math.round(Number(action.x));
+    const y = Math.round(Number(action.y));
+    if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x > 10_000 || y > 10_000) throw fail("Point outside the page.");
+    return { type, x, y };
+  }
+  if (type === "type") return { type, selector: action.selector ? text(action.selector, MAX_SELECTOR_CHARS) : undefined, text: text(action.text, MAX_TYPED_CHARS), secret: Boolean(action.secret) };
+  if (type === "press") {
+    const key = String(action.key || "");
+    if (!ALLOWED_KEYS.test(key)) throw fail("Unknown key.");
+    return { type, key };
+  }
+  if (type === "scroll") return { type, deltaY: Math.max(-MAX_SCROLL_PX, Math.min(MAX_SCROLL_PX, Number(action.deltaY) || 0)) };
+  return { type };
+}
+
+export class LentTab {
+  constructor({ sessionId, profileId, tokenId, url, title, now }) {
+    Object.assign(this, { sessionId, profileId, tokenId, now });
+    this.url = url;
+    this.title = title;
+    this.startedAtMs = now();
+    this.lastPollAtMs = now();
+    this.controller = "agent";
+    this.steps = [];
+    this.queue = [];
+    this.pending = new Map();
+    this.waiters = new Set();
+    this.stopped = false;
+  }
+
+  state() {
+    return {
+      lent: true,
+      url: this.url,
+      title: this.title,
+      site: siteOf(this.url),
+      controller: this.controller,
+      startedAtMs: this.startedAtMs,
+      steps: this.steps.slice(-10),
+    };
+  }
+
+  logStep(actor, action, detail = {}) {
+    const step = { atMs: this.now(), actor, action, ...detail, url: this.url };
+    this.steps.push(step);
+    if (this.steps.length > MAX_STEPS) this.steps.shift();
+    return step;
+  }
+
+  dispatch(action) {
+    if (this.stopped) return Promise.reject(fail("The user stopped lending this tab.", 410, "stopped"));
+    const id = crypto.randomUUID();
+    const timeoutMs = action.type === "navigate" ? NAVIGATION_TIMEOUT_MS : ACTION_TIMEOUT_MS;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        this.queue = this.queue.filter((entry) => entry.id !== id);
+        reject(fail("The lent tab did not answer in time. The Noyau panel may be closed.", 504, "timeout"));
+      }, timeoutMs);
+      timer.unref?.();
+      this.pending.set(id, { resolve, reject, timer, action });
+      this.queue.push({ id, ...action });
+      for (const wake of this.waiters) wake();
+    });
+  }
+
+  async act(actor, rawAction, { blockedPorts = [] } = {}) {
+    if (actor === "agent" && this.controller === "user") throw fail(EXTENSION_ERRORS["taken-over"][1](), 409, "taken-over");
+    const action = validLentAction(rawAction, blockedPorts);
+    await this.dispatch(action);
+    const detail = action.type === "navigate" ? { target: action.url }
+      : action.type === "type" ? { selector: action.selector, text: action.secret ? "•••" : action.text }
+      : action.type === "click" ? (action.selector ? { selector: action.selector } : { x: action.x, y: action.y })
+      : action.type === "press" ? { key: action.key }
+      : action.type === "scroll" ? { deltaY: action.deltaY }
+      : {};
+    return this.logStep(actor, action.type, detail);
+  }
+
+  async read() {
+    if (this.controller === "user") throw fail(EXTENSION_ERRORS["taken-over"][1](), 409, "taken-over");
+    const result = cleanRead(await this.dispatch({ type: "read" }));
+    return { url: this.url, ...result, untrusted: true };
+  }
+
+  // Long poll from the extension: the next action, or null once the wait is over.
+  next(waitMs = POLL_WAIT_MS) {
+    this.lastPollAtMs = this.now();
+    if (this.stopped) return Promise.reject(fail("This tab is no longer lent.", 410, "stopped"));
+    if (this.queue.length) return Promise.resolve(this.queue.shift());
+    return new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        this.waiters.delete(done);
+        this.lastPollAtMs = this.now();
+        resolve(this.stopped ? null : this.queue.shift() || null);
+      };
+      const timer = setTimeout(done, waitMs);
+      this.waiters.add(done);
+    });
+  }
+
+  complete(id, { ok, result, code, page } = {}) {
+    const key = String(id || "");
+    const entry = this.pending.get(key);
+    if (!entry) return false;
+    this.pending.delete(key);
+    clearTimeout(entry.timer);
+    const url = cleanPageUrl(page?.url);
+    if (url) { this.url = url; this.title = text(page?.title, 300); }
+    if (ok) entry.resolve(result || {});
+    else {
+      const [status, message] = EXTENSION_ERRORS[code] || [502, () => "The lent tab could not do this."];
+      if (code === "taken-over") this.controller = "user";
+      entry.reject(fail(message(siteOf(entry.action?.url) || ""), status, code || "failed"));
+    }
+    return true;
+  }
+
+  setController(controller) {
+    if (!["agent", "user"].includes(controller)) throw fail("Unknown controller.");
+    this.controller = controller;
+    return this.state();
+  }
+
+  stop() {
+    this.stopped = true;
+    for (const [id, entry] of this.pending) {
+      clearTimeout(entry.timer);
+      entry.reject(fail("The user stopped lending this tab.", 410, "stopped"));
+      this.pending.delete(id);
+    }
+    this.queue = [];
+    for (const wake of [...this.waiters]) wake();
+  }
+}
+
+export class LentTabs {
+  constructor({ now = () => Date.now(), audit = () => {}, blockedPorts = [] } = {}) {
+    Object.assign(this, { now, audit, blockedPorts });
+    this.tabs = new Map();
+    this.sweeper = setInterval(() => this.sweep(), 15_000);
+    this.sweeper.unref?.();
+  }
+
+  lend({ sessionId, profileId, tokenId, url, title }) {
+    const clean = cleanPageUrl(url);
+    if (!clean) throw fail("Only a web page (http or https) can be lent.");
+    this.stop(sessionId, "replaced");
+    const tab = new LentTab({ sessionId, profileId, tokenId, url: clean, title: text(title, 300), now: this.now });
+    this.tabs.set(sessionId, tab);
+    this.audit("chrome-extension.lend", { profileId, sessionId, tokenId, site: siteOf(clean) });
+    return tab;
+  }
+
+  get(sessionId) {
+    const tab = this.tabs.get(sessionId);
+    if (tab && tab.lastPollAtMs < this.now() - IDLE_STOP_MS) { this.stop(sessionId, "idle"); return null; }
+    return tab || null;
+  }
+
+  // The extension only reaches the lending it started.
+  ownedBy(sessionId, tokenId) {
+    const tab = this.get(sessionId);
+    return tab && tab.tokenId === tokenId ? tab : null;
+  }
+
+  stop(sessionId, reason = "stopped") {
+    const tab = this.tabs.get(sessionId);
+    if (!tab) return false;
+    this.tabs.delete(sessionId);
+    tab.stop();
+    this.audit("chrome-extension.lend-stop", { profileId: tab.profileId, sessionId, reason });
+    return true;
+  }
+
+  // A revoked browser key ends its lendings at once.
+  stopForToken(tokenId) {
+    for (const [sessionId, tab] of this.tabs) if (tab.tokenId === tokenId) this.stop(sessionId, "revoked");
+  }
+
+  sweep() {
+    for (const sessionId of [...this.tabs.keys()]) this.get(sessionId);
+  }
+
+  close() {
+    clearInterval(this.sweeper);
+    for (const sessionId of [...this.tabs.keys()]) this.stop(sessionId, "shutdown");
+  }
+}
+
+export function registerLentTabRoutes(app, { lentTabs, sessionWritable }) {
+  const extensionOnly = (request, response, next) => {
+    if (request.apiTokenScope !== EXTENSION_SCOPE) return response.status(403).json({ error: "Only a paired browser extension can use this." });
+    next();
+  };
+  const handle = (work) => async (request, response, next) => {
+    try {
+      const result = await work(request, response);
+      if (result !== undefined && !response.headersSent) response.set("Cache-Control", "no-store").json(result);
+    } catch (error) {
+      if (error.statusCode && !response.headersSent) return response.status(error.statusCode).json({ error: error.message, code: error.code });
+      next(error);
+    }
+  };
+  const owned = (request) => {
+    const sessionId = request.params.id;
+    const tab = validSessionId(sessionId) ? lentTabs.ownedBy(sessionId, request.apiTokenId) : null;
+    if (!tab) throw fail("This tab is no longer lent.", 410, "stopped");
+    return tab;
+  };
+
+  app.post("/api/extension/lend", extensionOnly, handle((request, response) => {
+    const sessionId = request.body?.sessionId;
+    if (!validSessionId(sessionId) || !sessionWritable(request.profile.id, sessionId)) throw fail("Agent not found.", 404);
+    const tab = lentTabs.lend({ sessionId, profileId: request.profile.id, tokenId: request.apiTokenId, url: request.body?.url, title: request.body?.title });
+    response.status(201);
+    return tab.state();
+  }));
+  app.get("/api/extension/lend/:id", extensionOnly, handle((request) => owned(request).state()));
+  app.get("/api/extension/lend/:id/next", extensionOnly, handle(async (request, response) => {
+    const action = await owned(request).next();
+    if (!action) { response.set("Cache-Control", "no-store").sendStatus(204); return undefined; }
+    return { action };
+  }));
+  app.post("/api/extension/lend/:id/result", extensionOnly, handle((request) => ({ accepted: owned(request).complete(request.body?.id, request.body || {}) })));
+  app.post("/api/extension/lend/:id/control", extensionOnly, handle((request) => owned(request).setController(request.body?.controller)));
+  app.delete("/api/extension/lend/:id", extensionOnly, handle((request, response) => {
+    owned(request);
+    lentTabs.stop(request.params.id, "user");
+    response.sendStatus(204);
+  }));
+}

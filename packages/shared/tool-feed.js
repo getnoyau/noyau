@@ -50,7 +50,7 @@ export function mergeToolGroups(feed, calls) {
   return out;
 }
 
-const KIND_ORDER = ["command", "edit", "write", "read", "search", "web", "browser", "agent", "mcp", "todo", "other"];
+const KIND_ORDER = ["command", "edit", "write", "read", "search", "web", "browser", "google", "agent", "mcp", "todo", "other"];
 
 // Group summary: number of calls per kind, distinct modified files, failures.
 export function summarizeGroup(calls) {

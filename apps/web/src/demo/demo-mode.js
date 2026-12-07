@@ -259,6 +259,7 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
       if (pathname === "/api/auth/session") return { authenticated: true, profile: state.profile };
       if (pathname === "/api/auth/profiles") return { profiles: [], picker: false, signup: "closed", setupNeeded: false, oidc: { enabled: false, providerName: "SSO" } };
       if (pathname === "/api/admin/oidc") return { enabled: false, providerName: "Authentik", issuer: "", clientId: "", hasClientSecret: false, scopes: "openid email profile", provisioning: "existing", allowedDomains: [], callbackUrl: `${location.origin}/api/auth/oidc/callback` };
+      if (pathname === "/api/admin/google") return { configured: false, clientId: "", hasClientSecret: false, clientType: "web", testing: true, redirectOrigin: location.origin, webRedirectUri: `${location.origin}/api/google/oauth/callback`, desktopRedirectUri: "http://127.0.0.1", linkedAccounts: 0, updatedAt: null };
       if (pathname === "/api/auth/sessions") return { sessions: [{ id: "demo", device: "Chrome · Linux", address: "127.0.0.x", lastSeenAt: Date.now(), remember: true, current: true }] };
       if (pathname === "/api/profiles") return { profiles: [state.profile], activeProfileId: state.profile.id };
       if (pathname === "/api/sessions") return { sessions: withStatus(state.sessions), quotas: state.quotas || {}, assistants: state.assistants || {} };
@@ -524,28 +525,46 @@ const tourSeen = () => { try { return sessionStorage.getItem("noyau:demo-tour-se
 function installStaticDemo() {
   if (navigator.serviceWorker) navigator.serviceWorker.register = () => Promise.reject(new Error("static demo"));
   const COPY = {
-    en: { label: "Demo, fictional data", text: "Nothing leaves your browser. A 60-second tour: quota switch, Codex with shared memory, agents talking on the live map, your machine on one map.", tour: "Show me", install: "Install Noyau", close: "Hide" },
-    fr: { label: "Démo, données fictives", text: "Rien ne quitte ton navigateur. Visite de 60 s : bascule de quota, Codex avec mémoire commune, agents qui se parlent sur la carte, ta machine en une carte.", tour: "Montre-moi", install: "Installer Noyau", close: "Masquer" },
-    es: { label: "Demo, datos ficticios", text: "Nada sale de tu navegador. Visita de 60 s: cambio de cuota, Codex con memoria compartida, agentes que hablan en el mapa en vivo, tu máquina en un mapa.", tour: "Enséñamelo", install: "Instalar Noyau", close: "Ocultar" },
-    de: { label: "Demo, fiktive Daten", text: "Nichts verlässt deinen Browser. 60-Sekunden-Rundgang: Kontowechsel beim Kontingent, Codex mit gemeinsamem Gedächtnis, Agenten im Gespräch auf der Live-Karte, dein Rechner auf einer Karte.", tour: "Zeig es mir", install: "Noyau installieren", close: "Ausblenden" },
+    en: { label: "Demo", tour: "Take the tour", install: "Install Noyau", close: "Hide", open: "Demo options" },
+    fr: { label: "Démo", tour: "Visite guidée", install: "Installer Noyau", close: "Masquer", open: "Options de la démo" },
+    es: { label: "Demo", tour: "Visita guiada", install: "Instalar Noyau", close: "Ocultar", open: "Opciones de la demo" },
+    de: { label: "Demo", tour: "Rundgang", install: "Noyau installieren", close: "Ausblenden", open: "Demo-Optionen" },
   };
   const copy = COPY[LANGUAGE] || COPY.en;
+  // One small pill, never a stack of bars: it folds into an edge tab after a few seconds or the first tap elsewhere.
+  const CSS = ".demo-banner{position:fixed;right:16px;bottom:calc(env(safe-area-inset-bottom) + 16px);z-index:2147483000;display:flex;align-items:center;gap:6px;max-width:calc(100vw - 24px);padding:5px 5px 5px 14px;border-radius:999px;background:rgba(14,18,16,.94);color:#e8ede9;border:1px solid rgba(184,255,94,.35);box-shadow:0 8px 30px rgba(0,0,0,.35);font:500 13px/1.3 -apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;transition:transform .25s ease,opacity .25s ease}"
+    + ".demo-banner b{color:#b8ff5e;white-space:nowrap;margin-right:4px}"
+    + ".demo-banner a,.demo-banner button.tour{flex:none;white-space:nowrap;min-height:32px;display:inline-flex;align-items:center;padding:0 12px;border-radius:999px;font:inherit;font-weight:600;text-decoration:none;cursor:pointer}"
+    + ".demo-banner a{color:#0a0d0c;background:#b8ff5e}.demo-banner button.tour{background:transparent;color:#e8ede9;border:1px solid rgba(232,237,233,.3)}"
+    + ".demo-banner button.close{flex:none;display:grid;place-items:center;width:32px;height:32px;border:0;border-radius:999px;background:none;color:inherit;opacity:.7;font:inherit;font-size:18px;line-height:1;cursor:pointer;padding:0}.demo-banner button.close:hover{opacity:1;background:rgba(255,255,255,.08)}"
+    + ".demo-tab{position:fixed;right:0;top:50%;z-index:2147483000;transform:translateY(-50%);writing-mode:vertical-rl;min-width:28px;padding:12px 6px;border:1px solid rgba(184,255,94,.35);border-right:0;border-radius:10px 0 0 10px;background:rgba(14,18,16,.9);color:#b8ff5e;font:600 11px/1 -apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;letter-spacing:.08em;text-transform:uppercase;cursor:pointer}"
+    + "html[data-demo-tour] .demo-banner,html[data-demo-tour] .demo-tab{display:none}"
+    + "@media (max-width:720px){.demo-banner{left:50%;right:auto;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 72px);bottom:auto;font-size:12px;padding-left:12px}.demo-banner a,.demo-banner button.tour{min-height:36px;padding:0 10px}.demo-banner button.close{width:36px;height:36px;min-height:36px}}";
   const mount = () => {
-    if (document.querySelector(".demo-banner")) return;
+    if (document.querySelector(".demo-banner, .demo-tab")) return;
     const style = document.createElement("style");
-    style.textContent = ".demo-banner{position:fixed;right:16px;bottom:calc(env(safe-area-inset-bottom) + 124px);z-index:2147483000;display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;width:min(340px,calc(100vw - 24px));padding:12px 14px;border-radius:16px;background:rgba(14,18,16,.94);color:#e8ede9;border:1px solid rgba(184,255,94,.35);box-shadow:0 8px 30px rgba(0,0,0,.35);font:500 13px/1.3 -apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif}.demo-banner b{color:#b8ff5e;white-space:nowrap}.demo-banner span{opacity:.85}.demo-banner a{white-space:nowrap;padding:5px 11px;border-radius:999px;color:#0a0d0c;background:#b8ff5e;text-decoration:none;font-weight:600}.demo-banner button.tour{order:2;display:inline-block;width:auto;height:auto;white-space:nowrap;padding:5px 11px;border-radius:999px;background:transparent;color:#e8ede9;border:1px solid rgba(232,237,233,.3);font:inherit;font-weight:600;font-size:13px;opacity:1;line-height:1.3}.demo-banner b{flex:1}.demo-banner span{flex-basis:100%;order:1}.demo-banner a{order:2}.demo-banner button{order:0;display:grid;place-items:center;width:28px;height:28px;border:0;border-radius:999px;background:none;color:inherit;opacity:.7;font:inherit;font-size:18px;line-height:1;cursor:pointer;padding:0}.demo-banner button:hover{opacity:1;background:rgba(255,255,255,.08)}html[data-demo-tour] .demo-banner{display:none}@media (max-width:720px){.demo-banner{left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 150px);width:auto;flex-wrap:nowrap;gap:6px;padding:6px 6px 6px 12px;border-radius:999px;font-size:12px}.demo-banner b{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}.demo-banner span{display:none}.demo-banner a,.demo-banner button.tour{flex:none;padding:5px 9px}.demo-banner button:not(.tour){order:3;flex:none;width:32px;height:32px}}";
+    style.textContent = CSS;
     const banner = document.createElement("aside");
     banner.className = "demo-banner";
     banner.setAttribute("role", "note");
-    banner.innerHTML = `<b></b><button type="button"></button><span></span><button type="button" class="tour"></button><a target="_blank" rel="noopener"></a>`;
-    const [label, close, text, tourLink, installLink] = banner.children;
-    close.textContent = "×"; close.setAttribute("aria-label", copy.close); close.addEventListener("click", () => banner.remove());
-    label.textContent = copy.label; text.textContent = copy.text;
+    banner.setAttribute("aria-label", copy.label);
+    banner.innerHTML = `<b></b><button type="button" class="tour"></button><a></a><button type="button" class="close"></button>`;
+    const [label, tourLink, installLink, close] = banner.children;
+    label.textContent = copy.label;
+    const tab = document.createElement("button");
+    tab.type = "button"; tab.className = "demo-tab"; tab.textContent = copy.label; tab.setAttribute("aria-label", copy.open);
+    const fold = () => { if (!banner.isConnected) return; banner.remove(); document.body.append(tab); document.removeEventListener("pointerdown", outside, true); };
+    const outside = (event) => { if (!banner.contains(event.target)) fold(); };
+    const unfold = () => { tab.remove(); document.body.append(banner); setTimeout(() => document.addEventListener("pointerdown", outside, true), 0); };
+    tab.addEventListener("click", unfold);
+    close.textContent = "×"; close.setAttribute("aria-label", copy.close); close.addEventListener("click", fold);
     // Tour already started (automatically via ?tour=1 or by hand): do not offer it again, it has its Replay button.
     if (tourSeen()) tourLink.remove();
-    else { tourLink.textContent = copy.tour; tourLink.addEventListener("click", () => { startDemoTour(); tourLink.remove(); }); }
-    installLink.textContent = copy.install; installLink.href = `${REPO_URL}#install`;
+    else { tourLink.textContent = copy.tour; tourLink.addEventListener("click", () => { startDemoTour(); tourLink.remove(); fold(); }); }
+    installLink.textContent = copy.install; installLink.href = LANGUAGE && LANGUAGE !== "en" ? `/${LANGUAGE}/` : "/";
     document.head.append(style); document.body.append(banner);
+    setTimeout(() => document.addEventListener("pointerdown", outside, true), 0);
+    setTimeout(fold, 8000);
   };
   if (document.body) mount(); else document.addEventListener("DOMContentLoaded", mount, { once: true });
 }

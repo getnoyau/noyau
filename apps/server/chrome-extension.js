@@ -161,7 +161,7 @@ export function registerChromeExtensionPublicRoutes(app, { pairing, throttle, ad
   });
 }
 
-export function registerChromeExtensionRoutes(app, { pairing, apiTokens, profileUploadDir, sessionWritable, store, appVersion }) {
+export function registerChromeExtensionRoutes(app, { pairing, apiTokens, profileUploadDir, sessionWritable, store, appVersion, onRevoke = () => {} }) {
   // Settings side (signed-in session only).
   app.post("/api/extension/pairing-codes", noApiToken, (request, response) => {
     response.set("Cache-Control", "no-store").status(201).json(pairing.issue(request.profile.id));
@@ -174,7 +174,11 @@ export function registerChromeExtensionRoutes(app, { pairing, apiTokens, profile
     response.set("Cache-Control", "no-store").json({ tokens: pairing.list(request.profile.id) });
   });
   app.delete("/api/extension/tokens/:id", noApiToken, async (request, response, next) => {
-    try { response.sendStatus((await pairing.revoke(request.profile.id, request.params.id)) ? 204 : 404); } catch (error) { next(error); }
+    try {
+      const revoked = await pairing.revoke(request.profile.id, request.params.id);
+      if (revoked) onRevoke(request.params.id);
+      response.sendStatus(revoked ? 204 : 404);
+    } catch (error) { next(error); }
   });
 
   // Extension side.
@@ -192,7 +196,7 @@ export function registerChromeExtensionRoutes(app, { pairing, apiTokens, profile
   });
   // "Disconnect" in the extension revokes its own token, so nothing valid stays behind in the browser.
   app.delete("/api/extension/me", extensionOnly, async (request, response, next) => {
-    try { await apiTokens.revoke(request.profile.id, request.apiTokenId); response.sendStatus(204); } catch (error) { next(error); }
+    try { await apiTokens.revoke(request.profile.id, request.apiTokenId); onRevoke(request.apiTokenId); response.sendStatus(204); } catch (error) { next(error); }
   });
   app.post("/api/extension/attachments", extensionOnly, async (request, response, next) => {
     try {

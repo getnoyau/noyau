@@ -4,6 +4,7 @@
 import fs from "node:fs/promises";
 import { createReadStream } from "node:fs";
 import { readBoundedLines } from "./bounded-lines.js";
+import { describeGoogleCall, describeGoogleCommand } from "../../packages/shared/google-connectors.js";
 
 const OUTPUT_TAIL = 12_000;
 const INPUT_MAX = 6_000;
@@ -93,6 +94,8 @@ export function describeTool(name, input = {}) {
   const value = (...keys) => keys.map((key) => input?.[key]).find((item) => item !== undefined && item !== null && item !== "");
   if (["bash", "shell", "exec_command", "run_command", "local_shell", "container.exec"].includes(lower)) {
     const command = Array.isArray(input?.command) ? input.command.join(" ") : value("command", "cmd", "CommandLine");
+    const google = describeGoogleCommand(command);
+    if (google) return { kind: "google", title: google.title, detail: google.detail, command: String(command) };
     return { kind: "command", title: oneLine(command), detail: value("description", "toolSummary") || "", command: String(command || "") };
   }
   if (["read", "read_file", "view_file", "view_image", "notebookread"].includes(lower)) {
@@ -122,6 +125,8 @@ export function describeTool(name, input = {}) {
   }
   if (lower === "write_stdin") return { kind: "command", title: oneLine(input?.chars ? `⌨ ${input.chars}` : "") , detail: "", stdin: true };
   if (lower.startsWith("mcp__claude-in-chrome__") || lower.startsWith("browser_")) return { kind: "browser", title: raw.replace(/^mcp__claude-in-chrome__/, ""), detail: oneLine(value("url", "action", "query") || "") };
+  const google = lower.includes("google_") ? describeGoogleCall(raw, input) : null;
+  if (google) return { kind: "google", title: google.title, detail: oneLine(google.detail) };
   if (lower.startsWith("mcp__")) return { kind: "mcp", title: raw.replace(/^mcp__/, "").replace(/__/g, " · "), detail: "" };
   return { kind: "other", title: raw, detail: "" };
 }

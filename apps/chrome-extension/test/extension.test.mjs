@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { ApiError, NoyauClient, pair, withPage } from "../src/api.js";
 import { PAGE_LIMIT, capBytes, cleanUrl, pageForAgent } from "../src/capture.js";
 import { browserLabel, originPattern, parseConnection, serverOrigin } from "../src/connection.js";
+import { Lending, siteOf, sitePattern } from "../src/lend.js";
 import { agentState, defaultAgentName, installedEngines, oneClickOptions, sortAgents, visibleMessages, waitingItems } from "../src/model.js";
 import { Vault, newKey, seal, unseal } from "../src/vault.js";
 
@@ -141,4 +142,107 @@ test("manifest: narrow permissions, no remote code, every referenced file exists
     assert.doesNotMatch(source, /<script[^>]+src=["']https?:|import\s*\(\s*["']https?:|\beval\(|new Function\(|\.innerHTML\s*=|insertAdjacentHTML/, file);
     assert.doesNotMatch(source, /google-analytics|googletagmanager|sentry|mixpanel|segment\.io/i, file);
   }
+});
+
+// A chrome stand-in for the lending: one tab, permissions as a set, scripts answered by a callback.
+function fakeChrome({ url = "https://shop.example/cart", granted = ["https://shop.example/*", "http://127.0.0.1/*"], inTab = () => ({ ok: true }) } = {}) {
+  const permissions = new Set(granted);
+  const calls = [];
+  const listeners = new Set();
+  const tab = { id: 7, url, title: "Cart" };
+  return {
+    calls, tab, granted: permissions,
+    tabs: {
+      get: async (id) => { if (id !== tab.id || tab.closed) throw new Error("No tab"); return { ...tab }; },
+      update: async (id, { url: next }) => { calls.push(["update", next]); tab.url = next; tab.title = "Next"; for (const listener of listeners) listener(id, { status: "complete" }); },
+      reload: async (id) => { calls.push(["reload"]); for (const listener of listeners) listener(id, { status: "complete" }); },
+      onUpdated: { addListener: (fn) => listeners.add(fn), removeListener: (fn) => listeners.delete(fn) },
+    },
+    permissions: {
+      contains: async ({ origins }) => origins.every((origin) => permissions.has(origin)),
+      request: async ({ origins }) => { calls.push(["request", ...origins]); origins.forEach((origin) => permissions.add(origin)); return true; },
+      remove: async ({ origins }) => { calls.push(["remove", ...origins]); origins.forEach((origin) => permissions.delete(origin)); return true; },
+    },
+    scripting: { executeScript: async ({ func, args }) => { calls.push([func.name, args[0]]); return [{ result: func.name === "operateInTab" ? inTab(args[0]) : undefined }]; } },
+    action: { setBadgeText: async ({ text }) => calls.push(["badge", text]), setBadgeBackgroundColor: async () => {}, setTitle: async () => {} },
+    runtime: {},
+  };
+}
+
+function fakeLendClient(actions) {
+  const results = [];
+  const client = {
+    results, controls: [], stopped: 0,
+    lendStart: async () => ({ lent: true }),
+    lendNext: async () => { if (actions.length) return actions.shift(); await new Promise((resolve) => setTimeout(resolve, 5)); return null; },
+    lendResult: async (id, result) => { results.push(result); },
+    lendControl: async (id, controller) => { client.controls.push(controller); },
+    lendStop: async () => { client.stopped += 1; },
+  };
+  return client;
+}
+
+const until = async (check) => { for (let index = 0; index < 200 && !check(); index += 1) await new Promise((resolve) => setTimeout(resolve, 5)); assert.ok(check()); };
+
+test("lending: actions run in the one tab, other sites wait for the user's Allow, stop gives the access back", async () => {
+  const chromeApi = fakeChrome({ inTab: (action) => (action.type === "type" && action.selector === "#card" ? { ok: false, code: "sensitive-field" } : { ok: true, result: action.type === "read" ? { title: "Cart", text: "2 items" } : undefined }) });
+  const actions = [
+    { id: "a1", type: "read" },
+    { id: "a2", type: "type", selector: "#card", text: "4242" },
+    { id: "a3", type: "navigate", url: "https://pay.example/checkout" },
+    { id: "a4", type: "navigate", url: "http://127.0.0.1:4242/" },
+  ];
+  const client = fakeLendClient(actions);
+  const lending = await new Lending({ client, chromeApi, sessionId: "s1", agentName: "Buyer", tabId: 7, serverOrigin: "http://127.0.0.1:4242", sleep: async () => {} }).start({ url: "https://shop.example/cart", title: "Cart" });
+  await until(() => client.results.length === 4);
+  assert.deepEqual(client.results[0].result, { title: "Cart", text: "2 items" });
+  assert.equal(client.results[1].code, "sensitive-field");
+  assert.equal(client.results[2].code, "needs-approval");
+  assert.deepEqual(lending.approval, { site: "https://pay.example" });
+  assert.equal(client.results[3].code, "blocked", "never Noyau itself");
+  assert.ok(chromeApi.calls.some(([name, on]) => name === "lendIndicator" && on === true));
+  assert.ok(chromeApi.calls.some(([name, text]) => name === "badge" && text === "ON"));
+
+  // The user allows the site from the panel; the agent's retry goes through.
+  assert.equal(await lending.allow(), true);
+  assert.equal(lending.approval, null);
+  actions.push({ id: "a5", type: "navigate", url: "https://pay.example/checkout" });
+  await until(() => client.results.length === 5);
+  assert.equal(client.results[4].ok, true);
+  assert.equal(client.results[4].page.url, "https://pay.example/checkout");
+
+  // Taken over: nothing runs until the user hands the tab back.
+  await lending.setController("user");
+  actions.push({ id: "a6", type: "reload" });
+  await until(() => client.results.length === 6);
+  assert.equal(client.results[5].code, "taken-over");
+  assert.ok(!chromeApi.calls.some(([name]) => name === "reload"));
+  assert.deepEqual(client.controls, ["user"]);
+
+  await lending.end("stopped");
+  assert.equal(client.stopped, 1);
+  assert.ok(chromeApi.calls.some(([name, on]) => name === "lendIndicator" && on === false));
+  assert.ok(!chromeApi.granted.has("https://shop.example/*") && !chromeApi.granted.has("https://pay.example/*"), "site access given back");
+  assert.ok(chromeApi.granted.has("http://127.0.0.1/*"));
+});
+
+test("lending: a tab that leaves the allowed sites, or is closed, stops the agent", async () => {
+  const chromeApi = fakeChrome();
+  const actions = [{ id: "b1", type: "read" }];
+  const client = fakeLendClient(actions);
+  const changes = [];
+  const lending = await new Lending({ client, chromeApi, sessionId: "s1", tabId: 7, serverOrigin: "https://noyau.example", sleep: async () => {}, onChange: () => changes.push(1) }).start({ url: "https://shop.example/cart", title: "Cart" });
+  await until(() => client.results.length === 1);
+  // Chrome hides the address of a page the extension may not access.
+  chromeApi.tab.url = undefined;
+  actions.push({ id: "b2", type: "click", selector: "a" });
+  await until(() => client.results.length === 2);
+  assert.equal(client.results[1].code, "needs-approval");
+  assert.deepEqual(lending.approval, { site: "" });
+  chromeApi.tab.closed = true;
+  actions.push({ id: "b3", type: "read" });
+  await until(() => lending.stopped);
+  assert.equal(lending.endReason, "closed");
+  assert.equal(siteOf("chrome://settings"), "");
+  assert.equal(sitePattern("https://a.example:8443/x?y#z"), "https://a.example:8443/*");
 });

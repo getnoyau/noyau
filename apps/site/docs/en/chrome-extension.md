@@ -33,6 +33,13 @@ Shortcut: **Alt+Shift+N** opens the panel.
 
 See [what the extension stores and sends](chrome-extension-privacy.md).
 
-## Coming next: lend a tab to an agent
+## Lend a tab to an agent
 
-Letting an agent act in one of your tabs (with per-site approval, a visible indicator and a stop button) is planned. Today an agent browses in its own mission browser on the server, which you watch live from Noyau.
+In a conversation, **Lend this tab** lets that agent use the tab you are on, with your own session on that site, instead of its mission browser on the server.
+
+- Chrome asks you to allow the site. The agent is told the tab is lent and drives it with its usual browser commands: read the page, click, type, press keys, scroll, go to an address.
+- While the tab is lent, the Noyau icon shows **ON** for that tab, a bar at the bottom of the page says an agent is using it, and the panel shows the agent's last action.
+- To use another site, the agent must wait for you: the panel asks **Allow** or **Not now**.
+- The agent never types into password, payment card or one-time-code fields, and reading the page never returns what is typed in a form. Fill those in yourself.
+- Click or type anywhere in the page and the agent pauses: you have the tab. **Hand back to the agent** lets it continue.
+- **Stop lending** in the panel, **Stop** on the page, closing the tab or closing the side panel ends it. The agent can also hand the tab back. Access to the sites you allowed for this lending is removed.

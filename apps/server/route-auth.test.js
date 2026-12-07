@@ -19,7 +19,7 @@ const PUBLIC = new Set([
   "GET /api/auth/invitation", "POST /api/auth/invitation", "POST /api/auth/switch", "POST /api/logout", "GET /api/auth/session",
   "GET /noyau-ca.cer", "GET /version.json", "GET /manifest.webmanifest", "POST /share-target",
   "GET /install/build/:grant/manifest.plist", "GET /install/build/:grant/:filename", "GET /download/project-file/:grant/:filename", // signed grants
-  "GET /notification-icon/:id", "GET /api/oauth/onenote/callback", // OAuth state
+  "GET /notification-icon/:id", "GET /api/oauth/onenote/callback", "GET /api/google/oauth/callback", // OAuth state (single-use, bound to the member)
   "GET /api/plugins/:id/return/*path", "GET /api/finance/banking/callback", // only a page sending the browser on, same-site, to a declared plugin route
   "GET /api/exposure/probe",
   "POST /api/pairing/ready", "POST /api/pairing/start", "POST /api/pairing/reveal", "POST /api/pairing/poll", // LAN, TLS, no browser

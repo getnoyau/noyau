@@ -9,7 +9,7 @@ export class ApiError extends Error {
 
 const UNREACHABLE = "Noyau cannot be reached. Check the address. If your server uses its own certificate, open it once in a tab and accept it, then try again.";
 
-async function request(fetchImpl, origin, path, { method = "GET", token, body } = {}) {
+async function request(fetchImpl, origin, path, { method = "GET", token, body, keepalive = false } = {}) {
   let response;
   try {
     response = await fetchImpl(origin + path, {
@@ -18,6 +18,7 @@ async function request(fetchImpl, origin, path, { method = "GET", token, body } 
       body: body === undefined ? undefined : JSON.stringify(body),
       credentials: "omit",
       cache: "no-store",
+      ...(keepalive ? { keepalive: true } : {}),
     });
   } catch {
     // A network error and an untrusted certificate look the same from here: the hint covers both.
@@ -57,6 +58,11 @@ export class NoyauClient {
   send(id, text) { return this.call(`/api/sessions/${encodeURIComponent(id)}/message`, { method: "POST", body: { text } }); }
   interrupt(id) { return this.call(`/api/sessions/${encodeURIComponent(id)}/interrupt`, { method: "POST", body: {} }); }
   attach({ sessionId, page }) { return this.call("/api/extension/attachments", { method: "POST", body: { sessionId, page } }); }
+  lendStart({ sessionId, url, title }) { return this.call("/api/extension/lend", { method: "POST", body: { sessionId, url, title } }); }
+  async lendNext(id) { return (await this.call(`/api/extension/lend/${encodeURIComponent(id)}/next`))?.action || null; }
+  lendResult(id, result) { return this.call(`/api/extension/lend/${encodeURIComponent(id)}/result`, { method: "POST", body: result }); }
+  lendControl(id, controller) { return this.call(`/api/extension/lend/${encodeURIComponent(id)}/control`, { method: "POST", body: { controller } }); }
+  lendStop(id, { keepalive = false } = {}) { return this.call(`/api/extension/lend/${encodeURIComponent(id)}`, { method: "DELETE", keepalive }); }
   createAgent({ assistant, name, projectId, prompt }) {
     return this.call("/api/sessions", { method: "POST", body: { assistant, name, prompt, ...(projectId ? { projectId } : {}) } });
   }

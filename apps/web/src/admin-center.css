@@ -228,6 +228,8 @@
 .nyadm-oidc-grid .nyadm-field .ny-menu-select { width: 100%; min-width: 0; }
 .nyadm-oidc-secret { display: flex; gap: var(--ny-space-2); align-items: center; min-width: 0; }
 .nyadm-oidc-secret input { flex: 1; min-width: 0; }
+.nyadm-oidc-secret > button { flex: none; height: 38px; }
+.nyadm-oidc-grid .ny-menu-select-trigger { min-height: 38px; }
 .nyadm-oidc-callback { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 12px; border: 1px dashed var(--ny-border); border-radius: var(--ny-radius-md); font-size: var(--ny-text-xs); }
 .nyadm-oidc-callback-label { color: var(--ny-text-muted); font-weight: var(--ny-weight-medium); }
 .nyadm-oidc-callback code { flex: 1 1 180px; min-width: 0; font-family: var(--ny-font-mono); font-size: var(--ny-text-xs); color: var(--ny-text); overflow-wrap: anywhere; }
@@ -240,3 +242,13 @@
   .nyadm-oidc-actions { flex-direction: column; }
   .nyadm-oidc-actions > button { width: 100%; }
 }
+/* Administration > Google: console steps with the values to copy. */
+.nyadm-google-guide { padding: var(--ny-space-3) var(--ny-space-4); border: 1px solid var(--ny-border-subtle, var(--ny-border)); border-radius: var(--ny-radius-md); background: var(--ny-canvas); font-size: var(--ny-text-sm); line-height: 1.5; color: var(--ny-text); }
+.nyadm-google-guide > summary { cursor: pointer; font-weight: var(--ny-weight-medium); min-height: 28px; display: flex; align-items: center; }
+.nyadm-google-guide ol { display: grid; gap: var(--ny-space-3); margin: var(--ny-space-3) 0 0; padding-left: 20px; }
+.nyadm-google-guide li > .nyadm-oidc-callback { margin-top: var(--ny-space-2); }
+.nyadm-google-guide a { color: var(--ny-accent); }
+.nyadm-google-guide > p { margin: var(--ny-space-3) 0 0; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.nyadm-google-scopes { display: flex; flex-wrap: wrap; gap: 4px; margin-top: var(--ny-space-2); }
+.nyadm-google-scopes code { padding: 1px 6px; border-radius: 4px; background: var(--ny-surface-hover); color: var(--ny-text-muted); font-family: var(--ny-font-mono); font-size: var(--ny-text-2xs, 11px); }
+.nyadm-google .nyadm-oidc-callback code { white-space: normal; }

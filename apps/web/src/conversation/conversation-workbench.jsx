@@ -5,6 +5,7 @@ import { tr } from "../i18n.js";
 import { describePrompt } from "../../../../packages/shared/approval-card.js";
 import "./conversation-workbench.css";
 import { chipLabel } from "../tool-activity.jsx";
+import { describeApproval } from "../google-approvals.jsx";
 
 export const WORKBENCH_WIDTH = { min: 280, max: 760, initial: 340, wide: 520 };
 const WIDTH_KEY = "noyau:workbench-width";
@@ -107,9 +108,9 @@ export function PlanPane({ planSteps }) {
 }
 
 // Everything that blocks the agent until the founder answers. The answer itself stays in the conversation card.
-export function PendingPane({ prompt, secretRequest, questions, onShowPrompt, onReply, onLocate }) {
+export function PendingPane({ prompt, secretRequest, googleApprovals = [], questions, onShowPrompt, onReply, onLocate }) {
   const card = prompt ? describePrompt(prompt) : null;
-  if (!card && !secretRequest && !questions.length) return <Empty icon="check">{tr("workbench.nothingPending")}</Empty>;
+  if (!card && !secretRequest && !googleApprovals.length && !questions.length) return <Empty icon="check">{tr("workbench.nothingPending")}</Empty>;
   return (
     <ul className="agent-workbench-pending">
       {card && (
@@ -126,6 +127,13 @@ export function PendingPane({ prompt, secretRequest, questions, onShowPrompt, on
           <button type="button" onClick={onShowPrompt}>{tr("workbench.answer")}</button>
         </li>
       )}
+      {googleApprovals.map((approval) => (
+        <li key={approval.id} className="agent-workbench-pending-item is-google">
+          <small>{tr("google.approval.badge")}</small>
+          <p>{describeApproval(approval).title}</p>
+          <button type="button" onClick={onShowPrompt}>{tr("workbench.answer")}</button>
+        </li>
+      ))}
       {questions.map((item) => (
         <li key={item.id} className="agent-workbench-pending-item is-question">
           <small>{tr("workbench.openQuestion")}</small>

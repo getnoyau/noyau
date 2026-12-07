@@ -21,13 +21,12 @@ import { NativeAppPrompts } from "../native-app-prompts.jsx";
 import { OPEN_NOYAU_HOME_EVENT } from "../noyau-home-offer.js";
 import { STORE_APP } from "../native-app-store.js";
 import { nativeDemoActive, stopNativeDemo } from "../native-store.js";
-import { STATIC_DEMO } from "../demo/demo-flags.js";
 import { NativeDemoBar } from "../mobile/native-demo-bar.jsx";
 import { disableBiometric } from "../native-biometric.js";
 import { loginNavigation } from "../login-navigation.js";
 import { OfflineHome, OfflineBar } from "../offline/offline-home.jsx";
 import { groceriesStorageKey, latestSync, pendingChanges, todosSummary } from "../offline/offline-data.js";
-import { tr, currentLanguage } from "../i18n.js";
+import { tr } from "../i18n.js";
 import { useModules, setModules as setFeatureModules, setAllowedWidgets, useAllowedWidgets } from "../app-modules.js";
 import { effectiveHomeWidgets } from "../../../../packages/shared/home-widgets.js";
 import { ShareHost } from "../share-host.jsx";
@@ -479,13 +478,6 @@ export function App() {
       <DialogHost />
       {STORE_APP && <NativeAppPrompts active={Boolean(auth) && !offlineMode && !nativeDemoActive()} calm={view === "dashboard" && !active} liveUiNeedsApp={liveUiNeedsApp} />}
       {isNative && nativeDemoActive() && <NativeDemoBar />}
-      {!isNative && STATIC_DEMO && (
-        <aside className="native-demo-bar" role="note" aria-label={tr("common.demoMode")}>
-          <b>{tr("common.demo")}</b>
-          <span>{tr("common.sampleData")}</span>
-          <button type="button" onClick={() => { const language = currentLanguage(); location.assign(language === "fr" ? "/fr/" : language === "es" ? "/es/" : language === "de" ? "/de/" : "/"); }}>{tr("app.backGetnoyauCom")}</button>
-        </aside>
-      )}
       {teamLaunch && <React.Suspense fallback={null}><TeamLaunchDialog engineStatus={(id) => engineCardStatus(id, assistants, quotas)} renderProjectIcon={renderProjectIcon} project={projects.find((item) => item.id === teamLaunch.projectId) || null} projects={projects} api={api} onClose={() => setTeamLaunch(null)} onCreated={() => refresh?.()} /></React.Suspense>}
       {workflowsOpen && <React.Suspense fallback={null}><WorkflowsModal api={api} onClose={() => setWorkflowsOpen(false)} /></React.Suspense>}
       {serverLost && !updateReady && <button type="button" className="update-ready server-lost" onClick={async () => { await purgeClient(); location.reload(); }} title={tr("app.ifNoyausAddressCertificateChanged")}><AppIcon name="refresh" size={14} /><span>{tr("app.serverUnreachablePage")}</span><b>{tr("common.reload")}</b></button>}

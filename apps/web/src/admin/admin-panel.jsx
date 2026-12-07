@@ -10,6 +10,7 @@ import "./admin-panel.css";
 import { LOCALE, tr, trKey, trCount } from "../i18n.js";
 import { ToolImportCard } from "./tool-import-card.jsx";
 import { OidcSsoPanel } from "./oidc-sso-panel.jsx";
+import { GoogleClientPanel } from "./google-client-panel.jsx";
 import { SettingsLayout, SettingsSection, openAdminSection, openSettingsSection } from "../shell/settings-sections.jsx";
 import { MenuSelect } from "../shell/menu-select.jsx";
 import { SettingSwitch } from "../shell/setting-switch.jsx";
@@ -391,6 +392,9 @@ export default function AdminPanel({ api: rawApi, profile, profileId, onProfiles
         <ModulesPanel api={api} />
         {lazy(<PluginManager api={api} />)}
       </div>
+    </SettingsSection>
+    <SettingsSection id="google" group={group.system} title="Google" description={tr("admin.googleDescription")} bare>
+      <div className="nyadm"><GoogleClientPanel api={api} /></div>
     </SettingsSection>
     <SettingsSection id="connect" group={group.system} title="Noyau Connect" bare>
       <div className="nyadm">{lazy(<NoyauHomePanel api={api} unavailable={tr("admin.noyauConnectNotAvailableInstallation")} />, "rows", 2)}</div>

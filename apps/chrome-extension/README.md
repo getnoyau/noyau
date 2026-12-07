@@ -23,17 +23,20 @@ User guide: `apps/site/docs/en/chrome-extension.md`. Privacy: `apps/site/docs/en
 | `src/api.js` | The only network code: bearer token, `credentials: "omit"`, one origin. |
 | `src/capture.js` | Click-only page reading: text nodes only (never field values), skips forms, editable and hidden parts; URL without credentials or fragment; 50 KB cap. |
 | `src/sidepanel.js` | Connect, home (waiting questions with one-click answers, agents), chat, new agent. Elements built from text nodes only. |
-| `src/background.js` | Opens the panel from the toolbar; right-click **Attach this page to Noyau**. |
+| `src/lend.js` | Lending a tab: the panel long-polls `/api/extension/lend/:id/next`, runs each action in the lent tab (`operateInTab`), posts the result. Site access per lending, toolbar badge and on-page bar with **Stop**, take-over on any real click or key in the page. |
+| `apps/server/lent-tabs.js` | The server half: actions queued per agent, checked like mission-browser actions, results reshaped and capped; `routes/mission-browser.js` routes an agent's commands there while its tab is lent. |
+| `src/background.js` | Opens the panel from the toolbar; right-click **Attach this page to Noyau**; clears a lending whose panel closed. |
 
 ## Permissions
 
 `sidePanel`, `storage`, `activeTab`, `scripting`, `contextMenus`; host access to `localhost`/`127.0.0.1`, and to the user's server, requested at pairing (`optional_host_permissions`). No content scripts, no `tabs`, no `externally_connectable`.
 
-## Next: lend a tab to an agent
+## Lending a tab
 
-Not shipped yet. Plan, reusing the mission-browser action model (`apps/server/routes/mission-browser.js`: `open`, `read`, `action`, `screenshot`, `control`):
+1. **Lend this tab** in a conversation: Chrome asks for that one site; the agent gets a message saying the tab is lent.
+2. The agent uses the usual `noyau-browser` commands (`open`, `go`, `read`, `click`, `type`, `press`, `scroll`, `back`, `close`); `screenshot`, `record` and annotations stay mission-browser only.
+3. Each action is pulled by the panel and run in the tab. Another site waits for **Allow** in the panel (a new site permission). Typing into password, payment or one-time-code fields is refused; `read` never returns field values.
+4. A real click or key in the page by the user pauses the agent ("taken over") until **Hand back**.
+5. Ends on **Stop lending** (panel), **Stop** (on-page bar), `close` (agent), a closed tab, a closed panel, or a disconnected browser. Site access granted for the lending is removed.
 
-1. Server: a "lent tab" driver behind the same `missionBrowsers` interface, backed by a long-poll/SSE channel to the extension instead of a server-side Chromium (`/api/extension/lend/:sessionId` for actions, results posted back).
-2. Extension: **Lend this tab** in a conversation, `chrome.permissions.request` for that one site (per-site approval remembered in `chrome.storage.local`), a tab-group/badge indicator, a **Stop** button in the panel and on the page; actions executed with `chrome.scripting` (click, type, read), never on password or payment fields.
-3. Agent side: the existing `noyau-browser` commands work unchanged; "taken over" semantics when the user acts in the tab.
-4. Store review: needs the `tabGroups` permission and an updated privacy page.
+No new permission: the badge uses `action`, the bar and actions `scripting`, sites `optional_host_permissions`.

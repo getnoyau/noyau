@@ -15,7 +15,7 @@ const LEVEL_HINTS = {
   failed: "Show only running or failed tools",
   zen: "Show only your requests and final replies",
 };
-const KIND_ICONS = { command: "terminal", edit: "edit", write: "file", read: "file", search: "search", web: "external", browser: "external", agent: "robot", mcp: "code", todo: "list", other: "code" };
+const KIND_ICONS = { command: "terminal", edit: "edit", write: "file", read: "file", search: "search", web: "external", browser: "external", google: "cloud", agent: "robot", mcp: "code", todo: "list", other: "code" };
 const KIND_COUNTS = {
   command: ["{0} command", "{0} commands"],
   edit: ["{0} file changed", "{0} files changed"],
@@ -23,6 +23,7 @@ const KIND_COUNTS = {
   search: ["{0} search", "{0} searches"],
   web: ["{0} web search", "{0} web searches"],
   browser: ["{0} browser action", "{0} browser actions"],
+  google: ["{0} Google action", "{0} Google actions"],
   agent: ["{0} subagent", "{0} subagents"],
   mcp: ["{0} external tool", "{0} external tools"],
   todo: ["{0} task list", "{0} task lists"],
@@ -127,7 +128,7 @@ function RunClock({ since }) {
 
 // Raw engine tool names shown to developers, made readable (Codex and MCP names included).
 const ENGINE_NAMES = { exec_command: "Bash", shell: "Bash", write_stdin: "Bash", apply_patch: "Edit", view_image: "Read", web__run: "WebSearch", web_search: "WebSearch" };
-const KIND_CHIPS = { command: "tool.chip.command", edit: "tool.chip.edit", write: "tool.chip.edit", read: "tool.chip.read", search: "tool.chip.search", web: "tool.chip.web", browser: "tool.chip.browser", agent: "tool.chip.agent", mcp: "tool.chip.mcp", todo: "tool.chip.todo", other: "tool.chip.other" };
+const KIND_CHIPS = { command: "tool.chip.command", edit: "tool.chip.edit", write: "tool.chip.edit", read: "tool.chip.read", search: "tool.chip.search", web: "tool.chip.web", browser: "tool.chip.browser", google: "tool.chip.google", agent: "tool.chip.agent", mcp: "tool.chip.mcp", todo: "tool.chip.todo", other: "tool.chip.other" };
 
 export function chipLabel(call, technical) {
   if (!technical) return tr(KIND_CHIPS[call.kind] || "tool.chip.other");

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { expect } from "@playwright/test";
 import { auditUi } from "../ui-audit.mjs";
+import { waitForAnimations, waitForStableBox } from "./settle.mjs";
 import { seedDemo } from "./storage.mjs";
 
 // Observe delayed save notifications after the action.
@@ -38,6 +39,9 @@ export async function expectAdvancedFolded(page, scope, touchMin) {
   // The state pill shares the title line (wide) or sits under it, left-aligned (phone): never alone on the right.
   const pill = card.locator(".nh-pill");
   await expect(pill).toBeVisible();
+  // Under load the card is measured mid-transition: wait until the layout settles.
+  await waitForAnimations(page);
+  await waitForStableBox(pill);
   const [head, box, cardBox] = [await card.locator(".nh-card-head").boundingBox(), await pill.boundingBox(), await card.boundingBox()];
   const sameLine = Math.abs((box.y + box.height / 2) - (head.y + head.height / 2)) < 4;
   expect(sameLine || (box.y >= head.y + head.height - 1 && Math.abs(box.x - head.x) < 2)).toBe(true);

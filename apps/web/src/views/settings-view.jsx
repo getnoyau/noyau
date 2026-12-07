@@ -62,6 +62,7 @@ const RunnersSettings = React.lazy(() => import("../runners-settings.jsx"));
 
 const GitAccountsSettings = React.lazy(() => import("../git-accounts.jsx"));
 const McpServersSettings = React.lazy(() => import("../mcp-servers-settings.jsx").then((m) => ({ default: m.McpServersSettings })));
+const GoogleConnectionsSettings = React.lazy(() => import("../google-connections-settings.jsx").then((m) => ({ default: m.GoogleConnectionsSettings })));
 const ThreadRowAndKeybindingsSettings = React.lazy(() => import("../t3-workspace-settings.jsx").then((m) => ({ default: m.ThreadRowAndKeybindingsSettings })));
 const LinearSettings = React.lazy(() => import("../t3-workspace-settings.jsx").then((m) => ({ default: m.LinearSettings })));
 const LinkedEnvironmentsAndSimulatorsSettings = React.lazy(() => import("../t3-workspace-settings.jsx").then((m) => ({ default: m.LinkedEnvironmentsAndSimulatorsSettings })));
@@ -504,6 +505,7 @@ export function SettingsView({ projects = [], sessions = [], permission, notific
       <SettingsSection id="automations" group={tr("common.agents")} title={tr("common.automations")} description={tr("settings.scheduledTasksHandedAgents")} bare><React.Suspense fallback={null}><AutomationsSettings api={api} /></React.Suspense></SettingsSection>
       <SettingsSection id="api" group={tr("common.access")} title={tr("common.apiMcpAccess")} description={tr("settings.keysDriveNoyauOtherTools")} bare><React.Suspense fallback={null}><ApiAccessSettings api={api} /><McpServersSettings /></React.Suspense></SettingsSection>
       <SettingsSection id="chrome" group={tr("common.access")} title={tr("chromeExtension.section")} description={tr("chromeExtension.description")} bare><React.Suspense fallback={null}><ChromeExtensionSettings api={api} /></React.Suspense></SettingsSection>
+      <SettingsSection id="connections" group={tr("common.access")} title={tr("settings.connections")} description={tr("settings.connectionsDescription")}><React.Suspense fallback={null}><GoogleConnectionsSettings api={api} isAdmin={isAdmin} onOpenAdmin={() => toAdmin("google")} /></React.Suspense></SettingsSection>
       <SettingsSection id="passerelle" group={tr("common.access")} title={tr("common.modelGateway")} description={tr("settings.openaiCompatibleApiConnectOpencode")} bare><React.Suspense fallback={null}><GatewaySettings api={api} isAdmin={false} /></React.Suspense></SettingsSection>
       <SettingsSection id="runners" group={tr("common.access")} title={tr("common.runners")} description={tr("settings.machinesLendBlenderUnityLocal")} bare><React.Suspense fallback={null}><RunnersSettings api={api} /><LinkedEnvironmentsAndSimulatorsSettings /></React.Suspense></SettingsSection>
       <SettingsSection id="depots" group={tr("common.access")} title={tr("common.gitRepositories")} description={tr("settings.githubGitlabAccountsClonePush")} bare><React.Suspense fallback={null}><GitAccountsSettings api={api} /><LinearSettings /></React.Suspense></SettingsSection>

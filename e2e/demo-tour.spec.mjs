@@ -80,6 +80,8 @@ test("the demo banner starts the tour", async ({ page }) => {
   test.setTimeout(120_000);
   for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport);
+    // A started tour is remembered for the session and no longer offered: start each viewport fresh.
+    if (page.url().startsWith(process.env.DEMO_URL)) await page.evaluate(() => sessionStorage.clear());
     await page.goto(`${process.env.DEMO_URL}/`);
     const banner = page.locator(".demo-banner");
     await banner.waitFor({ timeout: 60_000 });

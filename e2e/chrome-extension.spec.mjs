@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { test, expect, chromium } from "@playwright/test";
+import { test, expect, chromium, request as playwrightRequest } from "@playwright/test";
 import fs from "node:fs/promises";
 import http from "node:http";
 import os from "node:os";
@@ -146,5 +146,139 @@ test("pair, answer a question in one click, start an agent with the page, discon
     await noyau.stop();
     await fs.rm(extension, { recursive: true, force: true });
     await fs.rm(profile, { recursive: true, force: true });
+  }
+});
+
+const SHOP = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Checkout</title><style>
+body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: #1d2320; background: #f7f5f0; }
+main { max-width: 560px; margin: 0 auto; padding: 48px 32px; display: grid; gap: 12px; }
+h1 { margin: 0; font-size: 28px; } label { display: grid; gap: 4px; } input { font: inherit; padding: 8px 10px; border: 1px solid #cfc9bc; border-radius: 6px; }
+button { font: inherit; padding: 8px 14px; border-radius: 6px; border: 0; background: #1d2320; color: #fff; justify-self: start; }
+</style></head><body><main>
+<h1>Your cart</h1><p>2 items · 48 EUR</p>
+<label>Coupon <input id="coupon" name="coupon"></label>
+<label>Card number <input id="card" autocomplete="cc-number" value="4111111111111111"></label>
+<label>Password <input id="pw" type="password" value="hunter2-PASSWORD"></label>
+<button id="apply" type="button" onclick="document.getElementById('result').textContent = 'Coupon ' + document.getElementById('coupon').value + ' applied'">Apply</button>
+<p id="result"></p><a href="/step-2">Next step</a></main></body></html>`;
+
+test("lend a tab: the agent reads and acts in it, never in secret fields, asks before another site, pauses on take-over, stops", async () => {
+  test.setTimeout(240_000);
+  const tokens = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-lend-"));
+  // The fake agent leaves its own token where the test can drive the mission-browser routes as that agent.
+  const agentCli = `#!/bin/sh\nprintf '%s' "$NOYAU_AGENT_TOKEN" > "${tokens}/$NOYAU_SESSION_ID"\necho READY\nwhile read line; do echo "GOT $line"; done\n`;
+  const noyau = await startIsolatedNoyau({ claudeScript: agentCli });
+  const shop = http.createServer((request, response) => response.writeHead(200, { "content-type": "text/html" }).end(request.url.startsWith("/step-2") ? "<!doctype html><title>Step 2</title><h1>Step 2: delivery</h1>" : SHOP));
+  await new Promise((resolve) => shop.listen(0, "127.0.0.1", resolve));
+  const shopUrl = `http://127.0.0.1:${shop.address().port}/cart`;
+  const extension = await extensionCopy();
+  const profile = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-ext-profile-"));
+  const context = await chromium.launchPersistentContext(profile, {
+    channel: "chromium", ignoreHTTPSErrors: true, colorScheme: "dark",
+    args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, "--ignore-certificate-errors"],
+  });
+  let agent = null;
+  try {
+    const worker = context.serviceWorkers()[0] || await context.waitForEvent("serviceworker");
+    const extensionId = new URL(worker.url()).host;
+    await noyau.login(context);
+    const sessionId = await noyau.createSession(context, "Shopper");
+    await expect.poll(() => fs.readFile(path.join(tokens, sessionId), "utf8").catch(() => ""), { timeout: 30_000 }).not.toBe("");
+    agent = await playwrightRequest.newContext({ baseURL: noyau.url, ignoreHTTPSErrors: true, extraHTTPHeaders: { authorization: `Bearer ${await fs.readFile(path.join(tokens, sessionId), "utf8")}` } });
+    const browser = (method, route, data) => agent.fetch(`/api/sessions/${sessionId}/browser${route}`, { method, data });
+    const { code } = await noyau.api(context, "POST", "/api/extension/pairing-codes");
+
+    const page = await context.newPage();
+    await page.goto(shopUrl);
+    const tabId = await worker.evaluate(async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url)?.id, shopUrl);
+    const panel = await context.newPage();
+    await panel.setViewportSize({ width: 400, height: 800 });
+    await panel.goto(`chrome-extension://${extensionId}/src/sidepanel.html?tab=${tabId}`);
+    await panel.getByLabel("Connection link or server address").fill(`${noyau.url}/#extension-pair=${code}`);
+    await panel.getByRole("button", { name: "Connect", exact: true }).click();
+
+    // Before the user lends the tab, the agent has nothing to drive.
+    expect((await (await browser("GET", "")).json()).lent).toBeUndefined();
+    await panel.locator(".agent").filter({ hasText: "Shopper" }).click();
+    await panel.getByTestId("lend-tab").click();
+    const card = panel.getByTestId("lend-card");
+    await expect(card).toContainText("Tab lent to this agent");
+    await expect(card).toContainText("Agent in control");
+    await expect.poll(async () => noyau.tmux("capture-pane", "-p", "-J", "-t", sessionId), { timeout: 15_000 }).toContain("Chrome tab lent to you");
+    await expect(page.locator("[data-noyau-lend]")).toHaveCount(1);
+    expect(await worker.evaluate((id) => chrome.action.getBadgeText({ tabId: id }), tabId)).toBe("ON");
+
+    // The agent's mission-browser commands now act in the lent tab.
+    expect((await (await browser("POST", "/open", {})).json()).lent).toBe(true);
+    const read = await (await browser("GET", "/read")).json();
+    expect(read.text).toContain("2 items · 48 EUR");
+    expect(read.text).not.toContain("A Noyau agent is using this tab");
+    for (const secret of ["4111", "hunter2"]) expect(JSON.stringify(read)).not.toContain(secret);
+    expect(read.controls.find((control) => control.selector === "#card")?.type).toBe("sensitive");
+    expect((await browser("POST", "/action", { type: "type", selector: "#coupon", text: "SAVE10" })).status()).toBe(200);
+    expect((await browser("POST", "/action", { type: "click", selector: "#apply" })).status()).toBe(200);
+    await expect(page.locator("#result")).toHaveText("Coupon SAVE10 applied");
+    for (const selector of ["#card", "#pw"]) expect((await browser("POST", "/action", { type: "type", selector, text: "x" })).status()).toBe(403);
+    await expect(page.locator("#card")).toHaveValue("4111111111111111");
+    expect((await browser("GET", "/screenshot")).status()).toBe(409);
+    await expect(card).toContainText("Last action: Clicked");
+    expect(await auditUi(panel, { scope: "main" })).toEqual([]);
+    await panel.screenshot({ path: `${SHOTS}-lend.png` });
+    await page.setViewportSize({ width: 880, height: 800 });
+    await sharp({ create: { width: 1280, height: 800, channels: 3, background: "#0a0d0c" } })
+      .composite([{ input: await page.screenshot(), left: 0, top: 0 }, { input: await fs.readFile(`${SHOTS}-lend.png`), left: 880, top: 0 }])
+      .png().toFile(`${SHOTS}-store-lend.png`);
+
+    // Another site waits for the user's Allow in the panel.
+    const elsewhere = await browser("POST", "/action", { type: "navigate", url: `http://127.0.0.2:${shop.address().port}/` });
+    expect(elsewhere.status()).toBe(409);
+    expect((await elsewhere.json()).error).toContain("not allowed in the lent tab yet");
+    const approval = panel.getByTestId("lend-approval");
+    await expect(approval).toContainText("The agent wants to use 127.0.0.2");
+    expect(await auditUi(panel, { scope: "main" })).toEqual([]);
+    await panel.screenshot({ path: `${SHOTS}-lend-approval.png` });
+    await panel.emulateMedia({ colorScheme: "light" });
+    await panel.waitForTimeout(400); // colours ease over .15 s: audit the settled theme
+    expect(await auditUi(panel, { scope: "main" })).toEqual([]);
+    await panel.screenshot({ path: `${SHOTS}-lend-light.png` });
+    await panel.emulateMedia({ colorScheme: "dark" });
+    await approval.getByRole("button", { name: "Not now" }).click();
+    await expect(approval).toHaveCount(0);
+
+    // A link the agent follows on an allowed site works; the indicator comes back on the new page.
+    expect((await browser("POST", "/action", { type: "click", selector: 'a:has-text("Next step")' })).status()).toBe(200);
+    await expect(page).toHaveURL(/\/step-2$/);
+    await expect.poll(async () => (await (await browser("GET", "/read")).json()).text, { timeout: 10_000 }).toContain("Step 2: delivery");
+    await expect(page.locator("[data-noyau-lend]")).toHaveCount(1, { timeout: 10_000 });
+
+    // The user clicks in the page: the agent is paused until they hand it back.
+    await page.locator("h1").click();
+    await expect(card).toContainText("You have it");
+    expect((await browser("POST", "/action", { type: "scroll", deltaY: 200 })).status()).toBe(409);
+    await card.getByRole("button", { name: "Hand back to the agent" }).click();
+    await expect(card).toContainText("Agent in control");
+    await expect.poll(async () => (await browser("POST", "/action", { type: "scroll", deltaY: 200 })).status()).toBe(200);
+
+    // Stop: the agent loses the tab, the indicator and the badge go.
+    await card.getByRole("button", { name: "Stop lending" }).click();
+    await expect(panel.getByText("You stopped lending the tab.")).toBeVisible();
+    expect((await (await browser("GET", "")).json()).lent).toBeUndefined();
+    expect((await browser("GET", "/read")).status()).toBe(404);
+    await expect(page.locator("[data-noyau-lend]")).toHaveCount(0);
+    expect(await worker.evaluate((id) => chrome.action.getBadgeText({ tabId: id }), tabId)).toBe("");
+
+    // Lent again, then the panel closes without a stop: the lending ends all the same.
+    await panel.getByTestId("lend-tab").click();
+    await expect(card).toContainText("Agent in control");
+    await panel.close();
+    await expect.poll(async () => (await (await browser("GET", "")).json()).lent, { timeout: 10_000 }).toBeUndefined();
+    await expect(page.locator("[data-noyau-lend]")).toHaveCount(0);
+
+  } finally {
+    await agent?.dispose();
+    await context.close();
+    shop.close();
+    await noyau.stop();
+    for (const dir of [extension, profile, tokens]) await fs.rm(dir, { recursive: true, force: true });
   }
 });

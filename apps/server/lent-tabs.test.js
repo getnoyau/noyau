@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import express from "express";
+import { ApiTokenService, apiTokenAllows } from "./api-tokens.js";
+import { ExtensionPairing, registerChromeExtensionRoutes } from "./chrome-extension.js";
+import { LentTab, LentTabs, registerLentTabRoutes, validLentAction } from "./lent-tabs.js";
+import { MissionBrowsers } from "./mission-browser/manager.js";
+import { missionBrowserRoutes } from "./routes/mission-browser.js";
+
+const profiles = { get: (id) => (["alex", "sam"].includes(id) ? { id } : null) };
+
+test("validLentAction keeps the mission-browser limits and never lets the tab open Noyau", () => {
+  assert.deepEqual(validLentAction({ type: "navigate", url: "example.com/a#frag" }), { type: "navigate", url: "http://example.com/a" });
+  assert.throws(() => validLentAction({ type: "navigate", url: "http://127.0.0.1:4242/" }, [4242]), /never Noyau/);
+  assert.throws(() => validLentAction({ type: "navigate", url: "javascript:alert(1)" }), /http/);
+  assert.throws(() => validLentAction({ type: "press", key: "Control+Shift+Delete+x" }), /Unknown key/);
+  assert.throws(() => validLentAction({ type: "eval" }), /Unknown browser action/);
+  assert.equal(validLentAction({ type: "scroll", deltaY: 99_999 }).deltaY, 5000);
+  assert.equal(validLentAction({ type: "type", selector: "#q", text: "x".repeat(9000) }).text.length, 5000);
+  assert.deepEqual(validLentAction({ type: "click", x: "10.4", y: 20 }), { type: "click", x: 10, y: 20 });
+});
+
+test("a lent tab queues one action at a time, maps extension errors and ends when stopped", async () => {
+  const tab = new LentTab({ sessionId: "s1", profileId: "alex", tokenId: "t1", url: "https://shop.example/", title: "Shop", now: Date.now });
+  const clicked = tab.act("agent", { type: "click", selector: "#buy" });
+  const action = await tab.next(50);
+  assert.deepEqual({ type: action.type, selector: action.selector }, { type: "click", selector: "#buy" });
+  assert.equal(tab.complete(action.id, { ok: true, page: { url: "https://shop.example/done#x", title: "Done" } }), true);
+  const step = await clicked;
+  assert.equal(step.selector, "#buy");
+  assert.equal(tab.state().url, "https://shop.example/done");
+  assert.equal(await tab.next(10), null, "nothing queued: the poll ends empty");
+
+  const typed = tab.act("agent", { type: "type", selector: "#card", text: "4242" });
+  const typing = await tab.next(50);
+  tab.complete(typing.id, { ok: false, code: "sensitive-field" });
+  await assert.rejects(typed, (error) => error.statusCode === 403 && /password, payment/.test(error.message));
+
+  const going = tab.act("agent", { type: "navigate", url: "https://other.example/" });
+  tab.complete((await tab.next(50)).id, { ok: false, code: "needs-approval" });
+  await assert.rejects(going, (error) => error.statusCode === 409 && /https:\/\/other\.example is not allowed/.test(error.message));
+
+  const reading = tab.read();
+  tab.complete((await tab.next(50)).id, { ok: true, result: { title: "Done", text: "y".repeat(30_000), controls: [{ tag: "a", href: "https://u:p@shop.example/x#y", selector: "a" }], extra: "dropped" } });
+  const page = await reading;
+  assert.equal(page.text.length, 20_000);
+  assert.equal(page.isTruncated, true);
+  assert.equal(page.controls[0].href, "https://shop.example/x");
+  assert.equal(page.extra, undefined);
+  assert.equal(page.untrusted, true);
+
+  const taken = tab.act("agent", { type: "scroll", deltaY: 10 });
+  tab.complete((await tab.next(50)).id, { ok: false, code: "taken-over" });
+  await assert.rejects(taken, (error) => error.statusCode === 409);
+  assert.equal(tab.controller, "user");
+  await assert.rejects(tab.act("agent", { type: "reload" }), /taken over/);
+  tab.setController("agent");
+
+  const waiting = tab.act("agent", { type: "reload" });
+  tab.stop();
+  await assert.rejects(waiting, (error) => error.statusCode === 410);
+  await assert.rejects(tab.next(10), (error) => error.statusCode === 410);
+});
+
+test("a lending without polls ends by itself", () => {
+  let nowMs = 1_000_000;
+  const tabs = new LentTabs({ now: () => nowMs });
+  tabs.lend({ sessionId: "s1", profileId: "alex", tokenId: "t1", url: "https://a.example/", title: "A" });
+  assert.ok(tabs.get("s1"));
+  nowMs += 61_000;
+  assert.equal(tabs.get("s1"), null);
+  assert.throws(() => tabs.lend({ sessionId: "s1", profileId: "alex", tokenId: "t1", url: "chrome://settings" }), /web page/);
+  tabs.close();
+});
+
+async function serve(t) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-lent-tabs-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const apiTokens = new ApiTokenService({ file: path.join(dir, "api-tokens.json"), profiles });
+  await apiTokens.load();
+  const pairing = new ExtensionPairing({ apiTokens });
+  const lentTabs = new LentTabs({ blockedPorts: [4242] });
+  const missionBrowsers = new MissionBrowsers({ dataDir: dir, launch: async () => { throw new Error("not launched in this test"); } });
+  t.after(() => { lentTabs.close(); return missionBrowsers.closeAll(); });
+  const sessions = new Map([["s1", { profileId: "alex" }], ["s2", { profileId: "sam" }]]);
+  const app = express();
+  app.use(express.json());
+  // Stand-in for the /api gate: bearer = API token (with the scope allowlist), x-agent = an agent's own token, cookie = signed in.
+  app.use("/api", (request, response, next) => {
+    const bearer = String(request.headers.authorization || "").replace(/^Bearer /, "");
+    const token = bearer && apiTokens.authenticate(bearer);
+    if (token) {
+      if (!apiTokenAllows({ method: request.method, url: request.originalUrl, scope: token.scope })) return response.status(403).json({ error: "denied" });
+      Object.assign(request, { profile: { id: token.profileId }, apiTokenId: token.tokenId, apiTokenScope: token.scope });
+      return next();
+    }
+    if (request.get("x-agent")) { Object.assign(request, { agentSessionId: request.get("x-agent"), profile: { id: sessions.get(request.get("x-agent"))?.profileId } }); return next(); }
+    if (request.headers.cookie) { request.profile = { id: request.get("x-profile") || "alex" }; return next(); }
+    response.status(401).json({ error: "Unauthorized." });
+  });
+  const sessionWritable = (profileId, id) => sessions.get(id)?.profileId === profileId;
+  registerChromeExtensionRoutes(app, { pairing, apiTokens, appVersion: "1", store: sessions, profileUploadDir: () => dir, sessionWritable, onRevoke: (id) => lentTabs.stopForToken(id) });
+  registerLentTabRoutes(app, { lentTabs, sessionWritable });
+  app.use(missionBrowserRoutes({ missionBrowsers, lentTabs, primaryProfileId: "owner", profileUploadDir: () => dir, sessionVisible: (profileId, id) => sessions.get(id)?.profileId === profileId, store: sessions }));
+  app.use((error, request, response, next) => response.status(error.statusCode || 500).json({ error: error.message }));
+  const server = app.listen(0);
+  t.after(() => server.close());
+  await new Promise((resolve) => server.once("listening", resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const call = async (method, url, { body, token, agent, cookie, profile } = {}) => {
+    const response = await fetch(base + url, {
+      method,
+      headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}), ...(agent ? { "x-agent": agent } : {}), ...(cookie ? { cookie: "s=1" } : {}), ...(profile ? { "x-profile": profile } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: response.status, body: response.status === 204 ? null : await response.json().catch(() => null) };
+  };
+  const tokenFor = async (profileId) => (await pairing.redeem(pairing.issue(profileId).code)).token;
+  return { call, tokenFor, lentTabs };
+}
+
+// What the extension does: pull an action, answer it.
+async function answerNext(call, token, sessionId, reply) {
+  const next = await call("GET", `/api/extension/lend/${sessionId}/next`, { token });
+  assert.equal(next.status, 200);
+  await call("POST", `/api/extension/lend/${sessionId}/result`, { token, body: { id: next.body.action.id, ...reply(next.body.action) } });
+  return next.body.action;
+}
+
+test("routes: the owner's extension lends a tab, the agent drives it with the mission-browser commands, stop ends it", async (t) => {
+  const { call, tokenFor } = await serve(t);
+  const alex = await tokenFor("alex");
+  const sam = await tokenFor("sam");
+
+  assert.equal((await call("POST", "/api/extension/lend", { token: sam, body: { sessionId: "s1", url: "https://shop.example/" } })).status, 404, "not Sam's agent");
+  assert.equal((await call("POST", "/api/extension/lend", { cookie: true, body: { sessionId: "s1", url: "https://shop.example/" } })).status, 403, "extension only");
+  const lent = await call("POST", "/api/extension/lend", { token: alex, body: { sessionId: "s1", url: "https://u:p@shop.example/cart#top", title: "Cart" } });
+  assert.equal(lent.status, 201);
+  assert.equal(lent.body.url, "https://shop.example/cart");
+  assert.equal(lent.body.site, "https://shop.example");
+
+  // The web app sees the lending without opening its live mission-browser pane; another agent gets nothing.
+  const seen = await call("GET", "/api/sessions/s1/browser", { cookie: true });
+  assert.equal(seen.body.open, false);
+  assert.equal(seen.body.lent.site, "https://shop.example");
+  assert.equal((await call("GET", "/api/sessions/s1/browser", { agent: "s2" })).status, 403);
+  assert.equal((await call("GET", "/api/extension/lend/s1/next", { token: sam })).status, 410, "only the lending browser polls");
+
+  const opened = await call("POST", "/api/sessions/s1/browser/open", { agent: "s1", body: {} });
+  assert.equal(opened.body.lent, true);
+
+  const clicking = call("POST", "/api/sessions/s1/browser/action", { agent: "s1", body: { type: "click", selector: "#checkout" } });
+  const action = await answerNext(call, alex, "s1", () => ({ ok: true, page: { url: "https://shop.example/checkout", title: "Checkout" } }));
+  assert.equal(action.selector, "#checkout");
+  const clicked = await clicking;
+  assert.equal(clicked.status, 200);
+  assert.equal(clicked.body.state.url, "https://shop.example/checkout");
+
+  const reading = call("GET", "/api/sessions/s1/browser/read", { agent: "s1" });
+  await answerNext(call, alex, "s1", () => ({ ok: true, result: { title: "Checkout", text: "Total 12 EUR", controls: [] } }));
+  assert.equal((await reading).body.text, "Total 12 EUR");
+
+  assert.equal((await call("GET", "/api/sessions/s1/browser/screenshot", { agent: "s1" })).status, 409);
+  assert.equal((await call("POST", "/api/sessions/s1/browser/recordings", { agent: "s1", body: {} })).status, 409);
+  assert.equal((await call("POST", "/api/sessions/s1/browser/action", { cookie: true, body: { type: "reload" } })).status, 409, "the user acts in the tab itself");
+  assert.equal((await call("POST", "/api/sessions/s1/browser/action", { agent: "s1", body: { type: "navigate", url: "http://localhost:4242/" } })).status, 400);
+
+  // Taken over from the panel: the agent waits.
+  assert.equal((await call("POST", "/api/extension/lend/s1/control", { token: alex, body: { controller: "user" } })).body.controller, "user");
+  assert.equal((await call("POST", "/api/sessions/s1/browser/action", { agent: "s1", body: { type: "reload" } })).status, 409);
+  await call("POST", "/api/extension/lend/s1/control", { token: alex, body: { controller: "agent" } });
+
+  // Stop in the panel: the pending action fails, the next poll says the lending is over.
+  const pending = call("POST", "/api/sessions/s1/browser/action", { agent: "s1", body: { type: "reload" } });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal((await call("DELETE", "/api/extension/lend/s1", { token: alex })).status, 204);
+  assert.equal((await pending).status, 410);
+  assert.equal((await call("GET", "/api/extension/lend/s1/next", { token: alex })).status, 410);
+  assert.equal((await call("GET", "/api/sessions/s1/browser", { cookie: true })).body.lent, undefined);
+});
+
+test("routes: the agent closing, or the browser being disconnected, ends the lending", async (t) => {
+  const { call, tokenFor, lentTabs } = await serve(t);
+  const alex = await tokenFor("alex");
+  await call("POST", "/api/extension/lend", { token: alex, body: { sessionId: "s1", url: "https://a.example/" } });
+  assert.equal((await call("DELETE", "/api/sessions/s1/browser", { agent: "s1" })).body.lent, true);
+  assert.equal(lentTabs.get("s1"), null);
+
+  await call("POST", "/api/extension/lend", { token: alex, body: { sessionId: "s1", url: "https://a.example/" } });
+  assert.ok(lentTabs.get("s1"));
+  assert.equal((await call("DELETE", "/api/extension/me", { token: alex })).status, 204);
+  assert.equal(lentTabs.get("s1"), null);
+});

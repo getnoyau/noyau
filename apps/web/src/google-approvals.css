@@ -1,0 +1,11 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* An agent's Google action awaiting the member: the fields to check before approving. */
+.google-approval-fields { display: grid; gap: 2px; margin: 0; font-size: var(--ny-text-sm, 13px); line-height: 1.45; }
+.google-approval-fields > div { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: var(--ny-space-2, 8px); }
+.google-approval-fields dt { color: var(--ny-text-muted); }
+.google-approval-fields dd { margin: 0; min-width: 0; color: var(--ny-text); white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+.google-approval-actions { justify-content: flex-end; }
+@media (max-width: 759px) {
+  .google-approval-fields > div { grid-template-columns: 1fr; gap: 0; }
+  .google-approval-actions > button { flex: 1 1 0; min-height: 40px; }
+}

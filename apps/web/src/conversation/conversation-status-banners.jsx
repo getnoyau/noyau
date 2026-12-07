@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useState } from "react";
 import { AppIcon } from "../app-icon.jsx";
+import { GoogleApprovalCard } from "../google-approvals.jsx";
 import { AntigravityFirstRunCard, AntigravitySignInCard, ClaudeSignInCard } from "../claude-sign-in.jsx";
 import { tr } from "../i18n.js";
 import { McpSignInCard } from "../mcp-sign-in.jsx";
@@ -44,6 +45,7 @@ export const ConversationStatusBanners = React.memo(function ConversationStatusB
   secretRequest = null,
   onSecretSaved = null,
   onSecretDecline = null,
+  googleApprovals = null,
   panePromptBusy,
   panePromptError,
   panePromptSent,
@@ -150,6 +152,10 @@ export const ConversationStatusBanners = React.memo(function ConversationStatusB
       {secretRequest && !panePrompt && session.canEdit !== false && (
         <React.Suspense fallback={null}><SecretRequestCard api={api} sessionId={session.id} request={secretRequest} onSaved={onSecretSaved} onDecline={onSecretDecline} /></React.Suspense>
       )}
+
+      {session.canEdit !== false && googleApprovals?.pending.map((approval) => (
+        <GoogleApprovalCard key={approval.id} approval={approval} deciding={googleApprovals.deciding} error={googleApprovals.error} onDecide={googleApprovals.decide} />
+      ))}
 
       {panePrompt && (session.canEdit !== false || session.canDrive) && (
         <PanePromptCard prompt={panePrompt} tool={pendingTool} busy={panePromptBusy} error={panePromptError} onAnswer={onAnswerPanePrompt} />

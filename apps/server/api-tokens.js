@@ -156,6 +156,9 @@ const RULES = [
   [["POST"], /^\/api\/voice\/say$/, "agents"],
   [READ, /^\/api\/runners(?:\/mcp\/tools)?$/, "read"],
   [["POST"], /^\/api\/runners\/(?:mcp\/call|[a-f0-9]{16}\/mcp\/[a-z0-9-]+)$/, "agents"],
+  // Google tools of the token's member (writes still wait for the member's approval in Noyau).
+  [READ, /^\/api\/google\/(?:tools|calls\/[^/]+)$/, "agents"],
+  [["POST"], /^\/api\/google\/tools\/[a-z_]+$/, "agents"],
   [["POST"], /^\/api\/system\/power\/(?:sleep|wake)$/, "full"],
   // Third-party plugins' own routes: called on behalf of the token's account, in the plugin's isolated process.
   [["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"], /^\/api\/plugins\/[a-z0-9][a-z0-9-]*\/routes(?:\/.*)?$/, "agents"],
@@ -170,6 +173,11 @@ const EXTENSION_RULES = [
   [READ, /^\/api\/extension\/me$/],
   [["DELETE"], /^\/api\/extension\/me$/],
   [["POST"], /^\/api\/extension\/attachments$/],
+  // Lending a tab: start, pull the next action, post its result, take over, stop.
+  [["POST"], /^\/api\/extension\/lend$/],
+  [READ, /^\/api\/extension\/lend\/[^/]+(?:\/next)?$/],
+  [["POST"], /^\/api\/extension\/lend\/[^/]+\/(?:result|control)$/],
+  [["DELETE"], /^\/api\/extension\/lend\/[^/]+$/],
 ];
 
 function normalizeApiPath(url = "") {

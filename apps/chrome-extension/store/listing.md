@@ -26,10 +26,11 @@ What you can do:
 • Read an agent's recent conversation and write to it.
 • Start a new agent from any page, with that page attached.
 • Attach the page you are reading to a conversation: its address, title and your selection or the visible text.
+• Lend a tab to an agent: it reads and acts in that tab with your session, on the sites you allow, under a visible "agent is using this tab" bar with a Stop button.
 
 Private by design:
 • No account with us, no analytics, no remote code. Your data goes only to your server.
-• Pages are read only when you click "Attach this page". Password fields, payment fields and anything typed in forms are never read.
+• Pages are read only when you click "Attach this page" or while you lend a tab. Password fields, payment fields and anything typed in forms are never read, and an agent can never type into them.
 • Connect with a one-time code from Noyau Settings. The extension never asks for your password.
 • Each browser has its own key, stored encrypted, that you can disconnect from Noyau at any time.
 
@@ -44,9 +45,10 @@ Lets the user follow and drive the AI agents running on their own Noyau server f
 - sidePanel: the whole interface is a side panel.
 - storage: keeps the user's server address and an encrypted access key.
 - activeTab: reads the current tab only when the user selects "Attach this page" or the toolbar icon.
-- scripting: runs the one-time page reader in that tab after the user's click; no content script runs otherwise.
+- scripting: runs the one-time page reader in that tab after the user's click, and, while the user lends a tab to an agent, the agent's actions and the "agent is using this tab" bar in that tab only; no content script runs otherwise.
 - contextMenus: adds "Attach this page to Noyau" to the right-click menu.
 - Host permissions (localhost, 127.0.0.1, and the user's server requested at connection): to call the user's own Noyau server. No other site is contacted.
+- Optional host permissions for a lent tab's site: requested when the user lends a tab or allows another site for the agent, removed when the lending ends.
 
 ## Remote code
 
@@ -54,7 +56,7 @@ No. All code is in the package.
 
 ## Data usage (for the privacy form)
 
-- Website content: yes, only the page the user explicitly attaches, sent to the user's own server.
+- Website content: yes, only the page the user explicitly attaches, or the tab the user lends to an agent while it is lent, sent to the user's own server.
 - Authentication information: an access key for the user's own server, stored encrypted locally.
 - Not collected: personally identifiable information, health, financial, personal communications beyond what the user types to their agents, location, web history, user activity.
 - Not sold, not used for anything unrelated to the single purpose, not used for creditworthiness.
@@ -65,7 +67,7 @@ https://getnoyau.com/docs/chrome-extension-privacy/
 
 ## Screenshots (1280×800)
 
-Produced by `e2e/chrome-extension.spec.mjs`: `.data/e2e-results/chrome-extension-store-home.png`, `-store-new-agent.png`, `-store-chat.png`.
+Produced by `e2e/chrome-extension.spec.mjs`: `.data/e2e-results/chrome-extension-store-home.png`, `-store-new-agent.png`, `-store-chat.png`, `-store-lend.png`.
 
 ## Package
 

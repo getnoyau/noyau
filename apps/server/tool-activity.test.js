@@ -160,3 +160,8 @@ test("parsePanePlanSteps extracts live terminal step checklists and latestPlanSt
   assert.equal(active?.done, 1);
   assert.equal(active?.total, 2);
 });
+
+test("Google tool calls show the service and the action, not the raw command", () => {
+  assert.deepEqual(describeTool("Bash", { command: "node /srv/noyau/scripts/noyau-google.mjs calendar_list --from 2026-12-08" }), { kind: "google", title: "Google Calendar · events", detail: "", command: "node /srv/noyau/scripts/noyau-google.mjs calendar_list --from 2026-12-08" });
+  assert.deepEqual(describeTool("mcp__noyau__google_gmail_send", { to: "bob@example.com" }), { kind: "google", title: "Gmail · send", detail: "bob@example.com" });
+});

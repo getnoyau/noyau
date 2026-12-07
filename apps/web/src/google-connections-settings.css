@@ -1,0 +1,22 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Settings > Connections > Google: account, connectors with their write switch, pending approvals. */
+.settings-page .settings-list > article:is(.google-conn-account, .google-conn-connector) strong { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ny-space-2); }
+.google-conn-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settings-page .settings-list > article.google-conn-write { padding-left: calc(var(--ny-settings-pad) + var(--ny-space-4)); background: color-mix(in srgb, var(--ny-surface-hover) 45%, transparent); }
+.settings-page .settings-list article small.google-conn-scopes { display: flex; flex-wrap: wrap; gap: var(--ny-space-1); margin-top: var(--ny-space-2); }
+.google-conn-scopes code { padding: 1px 6px; border-radius: var(--ny-radius-sm, 4px); background: var(--ny-surface-hover); color: var(--ny-text-muted); font-family: var(--ny-font-mono, monospace); font-size: var(--ny-text-2xs, 11px); overflow-wrap: anywhere; }
+.settings-page .settings-list > article.google-conn-message { min-height: 0; padding-top: var(--ny-space-3); padding-bottom: var(--ny-space-3); }
+.settings-page .settings-list article small.google-conn-error { margin: 0; color: var(--ny-state-error); }
+.settings-page .settings-list article small.google-conn-notice { margin: 0; color: var(--ny-accent); }
+.settings-page .settings-list > article.google-conn-privacy { min-height: 0; }
+.settings-page .settings-list > article.google-conn-approval { align-items: flex-start; background: color-mix(in srgb, var(--ny-accent) 6%, transparent); }
+.settings-page .settings-list > article.google-conn-approval > .setting-push-actions { align-self: center; }
+.settings-page .settings-list > article.google-conn-paste { align-items: flex-start; }
+.google-conn-paste-form { display: flex; flex: 1 1 100%; gap: var(--ny-space-2); min-width: 0; }
+.google-conn-paste-form input { flex: 1 1 auto; min-width: 0; font-family: var(--ny-font-mono, monospace); }
+.google-conn-paste-form > button { flex: none; }
+.settings-page .settings-list > article.google-conn-skeleton small { width: 40%; color: transparent; border-radius: var(--ny-radius-sm, 4px); background: var(--ny-surface-hover); }
+@media (max-width: 759px) {
+  .settings-page .settings-list > article.google-conn-write { padding-left: var(--ny-settings-pad); }
+  .google-conn-paste-form { flex-direction: column; }
+}
