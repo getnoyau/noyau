@@ -441,6 +441,9 @@ export function AgentConversation({ session, connected, api, dictating = false, 
     return () => { live = false; };
   }, [phone, toolsOpen]);
 
+  // Placed in the same commit as the new draft: a frame later, keys typed right after Enter/Tab would land before the caret move.
+  const pendingCaret = useRef(null);
+  useLayoutEffect(() => { const position = pendingCaret.current; const field = input.current; if (position === null || !field) return; pendingCaret.current = null; field.focus(); field.setSelectionRange(position, position); }, [draft]);
   useLayoutEffect(() => { stick.current = true; if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight; }, [session.id]);
   // Follow the bottom as images, file cards or agent output resize the feed.
   useEffect(() => {
@@ -579,9 +582,9 @@ export function AgentConversation({ session, connected, api, dictating = false, 
     if (!tag || !item) return;
     const next = replaceTag(draft, tag, item.reference);
     const position = tag.start + item.reference.length + 1;
+    pendingCaret.current = position;
     updateDraft(next);
     setTagCaret(null);
-    requestAnimationFrame(() => { input.current?.focus(); input.current?.setSelectionRange(position, position); });
   }
 
   function insertPr(pr) {

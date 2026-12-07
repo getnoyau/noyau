@@ -68,6 +68,8 @@ for (const vp of VIEWPORTS) {
       await page.goto(`/?demo=1&view=settings&theme=${theme}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
       await page.locator(".ny-settings-title").waitFor({ state: "visible", timeout: 30_000 });
       expect(await page.locator("h1").count(), `settings h1 count (${vp.name}, ${theme})`).toBe(1);
+      // Section titles fade in: axe reads a half-transparent heading as low contrast when the run is loaded.
+      await waitForAnimations(page);
       await expectNoSeriousAxeViolations(page, `settings (${vp.name}, ${theme})`);
     }
   });
