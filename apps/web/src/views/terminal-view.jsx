@@ -656,7 +656,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
   };
 
   return (
-    <div className={`terminal-page ${showAgentSwitcher ? "has-agent-switcher" : ""} ${conversationMode ? "conversation-mode" : ""}`}>
+    <div className={`terminal-page ${showAgentSwitcher || notShell ? "has-agent-switcher" : ""} ${conversationMode ? "conversation-mode" : ""}`}>
       <div className="terminal-toolbar">
         {/* Desktop keeps the sidebar to move around: the back arrow only led home. */}
         {phone && <button className="icon-button terminal-back" onClick={onBack} aria-label={tr("common.back")}><span className="ny-m-desk-glyph" aria-hidden="true">‹</span><span className="ny-m-phone-glyph" aria-hidden="true"><AppIcon name="chevron-left" size={22} /></span></button>}
