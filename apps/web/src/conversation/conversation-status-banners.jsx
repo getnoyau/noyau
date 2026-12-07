@@ -9,6 +9,7 @@ import { WorkingElapsed } from "../working-elapsed.jsx";
 const SignInModal = React.lazy(() => import("../sign-in-modal.jsx").then((m) => ({ default: m.SignInModal })));
 const SecretRequestCard = React.lazy(() => import("./secret-request-card.jsx").then((m) => ({ default: m.SecretRequestCard })));
 import { engineLabel } from "./conversation-cache.js";
+import { QuotaSwitchProposal } from "./engine-switch-card.jsx";
 
 // Feed footer cards: quota alerts, engine errors/setup, working progress, plan approval, pane prompts and waiting status.
 export const ConversationStatusBanners = React.memo(function ConversationStatusBanners({
@@ -55,37 +56,8 @@ export const ConversationStatusBanners = React.memo(function ConversationStatusB
   return (
     <>
       {quotaExhausted && (
-        <div className="agent-chat-quota-alert" role="alert">
-          <span className="agent-chat-quota-icon"><AppIcon name="lock" size={18} /></span>
-          <div className="agent-chat-quota-text">
-            <strong>{tr("conversation.quotaLimitReached")}</strong>
-            {paneQuotaDetail && <p>{paneQuotaDetail}</p>}
-            <p>
-              {fallback?.available
-                ? (fallback.autoSwitch
-                  ? tr("conversation.anotherClaudeAccountHasQuotaAvailable")
-                  : tr("conversation.anotherClaudeAccountHasQuota"))
-                : quotaAlternatives.length
-                  ? tr("conversation.anotherEngineAccountHasQuota")
-                  : tr("conversation.checkOtherEnginesAgentMenu")}
-            </p>
-            {(quotaAlternatives.length > 0 || fallback?.available) && (
-              <div className="agent-chat-quota-actions">
-                {quotaAlternatives.map((engine) => (
-                  <button type="button" key={engine} className="primary agent-chat-quota-switch" onClick={() => onQuotaMigrate?.(engine)}>
-                    {tr("common.switch2", engineLabel(engine))}
-                  </button>
-                ))}
-                {fallback?.available && (
-                  <button type="button" className="primary agent-chat-quota-switch" disabled={accountSwitch.busy} onClick={onSwitchToOtherAccount}>
-                    {accountSwitch.busy ? tr("common.switching") : tr("conversation.switchOtherAccount")}
-                  </button>
-                )}
-              </div>
-            )}
-            {accountSwitch.error && <small role="alert">{accountSwitch.error}</small>}
-          </div>
-        </div>
+        <QuotaSwitchProposal session={session} detail={paneQuotaDetail} alternatives={quotaAlternatives} fallback={fallback}
+          accountSwitch={accountSwitch} onMigrate={onQuotaMigrate} onSwitchAccount={onSwitchToOtherAccount}/>
       )}
 
       {quotaBack && (

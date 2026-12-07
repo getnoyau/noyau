@@ -19,6 +19,7 @@ import { TurnFold } from "../turn-fold.jsx";
 import { AvatarFace } from "../user-avatar.jsx";
 import { ChatMarkdown, ReplyMarkdown } from "./chat-markdown.jsx";
 import { assistantName, stamp } from "./conversation-cache.js";
+import { EngineSwitchCard } from "./engine-switch-card.jsx";
 
 // Agent avatar in the message header: its project logo, otherwise its initial.
 function AgentMark({ session }) {
@@ -195,18 +196,11 @@ export const ConversationFeedItem = React.memo(function ConversationFeedItem({
   }
 
   if (message.contextEvent) {
-    const { kind, from, to, auto, manual, command, reason, engine, toName } = message.contextEvent;
-    if (kind === "account" || (kind === "switch" && reason === "quota")) {
+    const { kind, auto, manual, command } = message.contextEvent;
+    if (kind === "account" || kind === "switch") {
       return (
         <>
-          <div className="agent-chat-context-marker kind-switch quota-switch" role="separator" data-chat-id={message.stableId}>
-            <span>
-              {kind === "account"
-                ? tr("conversation.quotaReachedSwitchedAutomaticallyHere", toName || (engine === "codex" ? tr("conversation.usualCodexAccount") : tr("conversation.mainClaudeAccount")))
-                : tr("conversation.quotaReachedAutomaticallyTookOver", assistantName(to), assistantName(from))}
-              {message.at ? ` · ${messageTime(message.at, LOCALE)}` : ""}
-            </span>
-          </div>
+          <EngineSwitchCard event={message.contextEvent} at={message.at} chatId={message.stableId}/>
           {skillCards}
         </>
       );
@@ -219,7 +213,6 @@ export const ConversationFeedItem = React.memo(function ConversationFeedItem({
               : kind === "clear" ? tr("conversation.newSessionHereAgentStarts")
               : kind === "compact" && manual ? tr("conversation.contextCompactedHereRequest")
               : kind === "compact" ? tr("conversation.contextCompactedAutomaticallyHere")
-              : kind === "switch" ? tr("conversation.tookOverHere", assistantName(to), assistantName(from))
               : auto ? tr("conversation.contextFullAutomaticRestartHere")
               : tr("conversation.contextRefreshedHereAgentResumed")}
             {message.at ? ` · ${messageTime(message.at, LOCALE)}` : ""}

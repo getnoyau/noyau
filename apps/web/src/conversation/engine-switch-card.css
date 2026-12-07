@@ -1,0 +1,42 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Engine and account switch cards in the thread (.nysc prefix): from -> to tiles, what was carried, why. */
+.nysc-card { --tone: var(--ny-text-muted); display: grid; gap: 10px; width: 100%; max-width: 680px; margin: 8px auto; padding: 12px 14px 13px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface-raised); color: var(--ny-text); font-size: 13px; box-sizing: border-box; }
+.nysc-card.is-quota { --tone: var(--ny-state-waiting); border-color: color-mix(in srgb, var(--ny-state-waiting) 40%, transparent); background: color-mix(in srgb, var(--ny-state-waiting) 6%, var(--ny-surface-raised)); }
+.nysc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 22px; }
+.nysc-pill { display: inline-flex; align-items: center; gap: 6px; color: var(--tone); font: 650 11px/1 var(--ny-font-sans); letter-spacing: .06em; text-transform: uppercase; }
+.nysc-head time { color: var(--ny-text-muted); font: 500 11.5px/1 var(--ny-font-mono); font-variant-numeric: tabular-nums; }
+
+.nysc-route { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: stretch; gap: 8px; }
+.nysc-tile { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 52px; padding: 8px 12px; border: 1px solid var(--ny-border-subtle, var(--ny-border)); border-radius: var(--ny-radius-md); background: var(--ny-surface); box-sizing: border-box; }
+.nysc-tile.is-from { opacity: .62; }
+.nysc-tile.is-from .nysc-logo { filter: grayscale(1); }
+.nysc-tile.is-to { border-color: color-mix(in srgb, var(--tone) 45%, var(--ny-border)); }
+.nysc-logo { display: grid; flex: none; place-items: center; width: 30px; height: 30px; border-radius: var(--ny-radius-md); background: color-mix(in srgb, var(--ny-text) 6%, transparent); color: var(--ny-text); }
+.nysc-tile-text { display: grid; gap: 3px; min-width: 0; }
+.nysc-tile-text b, .nysc-tile-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nysc-tile-text b { font-weight: 600; font-size: 13.5px; }
+.nysc-tile-text small { color: var(--ny-text-muted); font-size: 11.5px; }
+.nysc-tile-text small.is-mono { font-family: var(--ny-font-mono); font-size: 11px; }
+.nysc-arrow { display: grid; place-items: center; color: var(--ny-text-muted); }
+
+.nysc-carried, .nysc-note, .nysc-detail { display: flex; align-items: flex-start; gap: 7px; margin: 0; line-height: 1.45; }
+.nysc-carried { color: var(--ny-text); font-size: 12.5px; }
+.nysc-carried svg { flex: none; margin-top: 2px; color: var(--ny-state-available); }
+.nysc-carried.is-warning svg { color: var(--ny-state-waiting); }
+.nysc-note { color: var(--ny-text-muted); font-size: 12.5px; }
+.nysc-detail { color: var(--ny-text); font-size: 12.5px; }
+.nysc-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.nysc-actions > .nysc-button { height: auto; min-height: 32px; padding: 0 14px; font-size: 13px; }
+.nysc-error { color: var(--ny-state-error); font-size: 12px; }
+
+@media (max-width: 560px) {
+  .nysc-card { padding: 11px 12px 12px; }
+  .nysc-route { gap: 6px; }
+  .nysc-tile { gap: 8px; padding: 8px 9px; }
+  .nysc-logo { width: 26px; height: 26px; }
+}
+@media (max-width: 340px) {
+  .nysc-route { grid-template-columns: minmax(0, 1fr); }
+  .nysc-arrow { justify-self: start; margin-left: 19px; transform: rotate(90deg); }
+}
+@media (pointer: coarse), (max-width: 640px) { .nysc-actions > .nysc-button { min-height: 40px; } }

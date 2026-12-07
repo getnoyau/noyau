@@ -90,5 +90,7 @@ for (const width of [390, 1280]) test(`logos in tag suggestions at ${width}px`, 
   expect(sequence.findIndex((x) => x.includes("Passage de"))).toBeLessThan(sequence.findIndex((x) => x.includes("Après la bascule")));
   switched = true;
   await expect(page.locator(".agent-chat-context-loading")).toHaveCount(0, { timeout: 10000 });
-  await expect(page.locator(".agent-chat-context-marker")).toHaveCount(1);
+  // The finished switch leaves its from -> to card where the loading line was.
+  await expect(page.locator(".agent-chat-feed .nysc-card")).toHaveCount(1);
+  await expect(page.locator(".nysc-card .nysc-tile.is-to")).toContainText("Codex");
 });

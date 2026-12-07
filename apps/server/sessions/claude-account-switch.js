@@ -73,6 +73,8 @@ export function createClaudeAccountSwitchService({
         replace: true,
         claudeAccountId: targetAccountId,
         preSpawn: extraBlocker,
+        // The account handover refuses to start without the history.
+        carried: "history",
       });
       await wait(SPAWN_VERIFY_DELAY_MS);
       if (!await tmux.exists(id)) {
@@ -175,6 +177,7 @@ export function createClaudeAccountSwitchService({
         engine: "claude",
         from,
         to: targetAccountId,
+        fromName: (from && claudeAccountsStore.get(from)?.name) || null,
         toName: claudeAccountsStore.get(targetAccountId)?.name || null,
       });
       // Cut off mid-task by a quota limit: prompt the agent to resume on the new account.

@@ -7,6 +7,23 @@ import { currentGoal, handoverGoalLine } from "../agent-goal.js";
 import { agentIdentity } from "../agent-identity.js";
 
 const MAX_CONTEXT_EVENTS = 30;
+// Rough size of what the new agent was handed: about four characters per token.
+const CHARS_PER_TOKEN = 4;
+
+// What the thread's switch card shows: both models, what was carried and its size.
+export function switchDetails({ metadata = {}, created = {}, model = null, prompt = "", carried = null, claudeAccountId }) {
+  const details = {};
+  if (metadata.model) details.fromModel = metadata.model;
+  const toModel = model || created?.model || null;
+  if (toModel) details.toModel = toModel;
+  if (carried) details.carried = carried;
+  if (carried !== "none" && prompt) details.contextTokens = Math.round(String(prompt).length / CHARS_PER_TOKEN);
+  if (claudeAccountId !== undefined) {
+    details.fromAccount = metadata.claudeAccountId || null;
+    details.toAccount = claudeAccountId || null;
+  }
+  return details;
+}
 
 // Moving an agent to another engine or account: the new session starts from the old one's transcript.
 export class SessionHandover {
@@ -67,7 +84,8 @@ export class SessionHandover {
   }
 
   // replace: the new session takes the old one's id and displayed history; otherwise both stay, linked.
-  async spawn({ sessionId, session, metadata, target, prompt, replace = false, claudeAccountId = undefined, model = null, effort = null, preSpawn = null }) {
+  // carried: what the new agent receives ("history", "summary" or "none"); null when the caller does not know.
+  async spawn({ sessionId, session, metadata, target, prompt, replace = false, claudeAccountId = undefined, model = null, effort = null, preSpawn = null, carried = null }) {
     const conversationHistory = replace ? await this.capturedHistory(sessionId, metadata) : [];
     const goal = await this.goal(metadata);
     const switchesAccount = claudeAccountId !== undefined;
@@ -95,7 +113,8 @@ export class SessionHandover {
     const update = { ...this.store.get(created.id), contextTransition: null, switchedFrom: session.assistant, switchedAt, goal: goal ? { objective: goal.objective, at: goal.at } : null };
     if (replace) {
       update.conversationHistory = conversationHistory;
-      update.contextEvents = [...(metadata.contextEvents || []), { kind: "switch", from: session.assistant, to: target, at: switchedAt }].slice(-MAX_CONTEXT_EVENTS);
+      const event = { kind: "switch", from: session.assistant, to: target, at: switchedAt, ...switchDetails({ metadata, created: this.store.get(created.id), model, prompt, carried, claudeAccountId: switchesAccount ? claudeAccountId : undefined }) };
+      update.contextEvents = [...(metadata.contextEvents || []), event].slice(-MAX_CONTEXT_EVENTS);
     }
     if (switchesAccount) {
       update.accountHandoverSource = { accountId: metadata.claudeAccountId || null, agentSessionId: metadata.agentSessionId || null, transcriptPath: metadata.transcriptPath || null };

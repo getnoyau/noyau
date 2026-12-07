@@ -181,9 +181,10 @@ export class TurnHooks {
     try {
       // Quota ran out midway: start again from the conversation history instead of cancelling the switch.
       const recap = usableRecap(lastMessage);
+      const fallback = recap ? null : await sessionHandover.prompt({ session: sourceSession, metadata: sourceSession, target: migration.target });
       const prompt = recap
         ? `You are taking over from another agent. Use this summary as context, verify the state of the repository before making changes, and wait for the user's next request.\n\nHANDOVER SUMMARY:\n${recap}`
-        : (await sessionHandover.prompt({ session: sourceSession, metadata: sourceSession, target: migration.target })).prompt;
+        : fallback.prompt;
       const target = await sessionHandover.spawn({
         sessionId,
         session: sourceSession,
@@ -192,6 +193,7 @@ export class TurnHooks {
         claudeAccountId: migration.claudeAccountId,
         prompt,
         replace: true,
+        carried: recap ? "summary" : fallback.history ? "history" : "none",
       });
       migrations.delete(sessionId);
       const label = assistantLabel(migration.target);

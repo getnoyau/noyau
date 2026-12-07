@@ -202,9 +202,10 @@ test('progress notes show without a second stop button under the request',async(
 test('context refreshes and provider switches stay marked in the conversation',async({page})=>{
  await page.addInitScript(()=>{window.fixtureMessages=[{direction:'in',kind:'founder',text:'Avant',at:1000},{direction:'out',kind:'reply',text:'Ok',at:2000,final:true},{direction:'in',kind:'founder',text:'Après',at:5000}];window.fixtureExtra={contextEvents:[{kind:'fresh',at:3000},{kind:'switch',from:'claude',to:'codex',at:4000}],contextTransition:{kind:'switch',from:'codex',to:'claude',startedAt:new Date().toISOString()}};});
  await page.goto('/e2e/agent-conversation.html');
- const markers=page.locator('.agent-chat-context-marker'); await expect(markers).toHaveCount(2);
- await expect(markers.first()).toContainText('Contexte rafraîchi ici'); await expect(markers.nth(1)).toContainText('Codex a pris le relais de Claude');
- const order=await page.locator('.agent-chat-feed').innerText(); expect(order.indexOf('Avant')).toBeLessThan(order.indexOf('Contexte rafraîchi')); expect(order.indexOf('a pris le relais')).toBeLessThan(order.indexOf('Après'));
+ const markers=page.locator('.agent-chat-context-marker'); await expect(markers).toHaveCount(1);
+ await expect(markers.first()).toContainText('Contexte rafraîchi ici');
+ const card=page.locator('.agent-chat-feed .nysc-card'); await expect(card.locator('.nysc-pill')).toHaveText('Moteur changé'); await expect(card.locator('.nysc-tile.is-from')).toContainText('Claude'); await expect(card.locator('.nysc-tile.is-to')).toContainText('Codex');
+ const order=await page.locator('.agent-chat-feed').innerText(); expect(order.indexOf('Avant')).toBeLessThan(order.indexOf('Contexte rafraîchi')); expect(order.indexOf('Moteur changé'.toUpperCase())).toBeLessThan(order.indexOf('Après'));
  await expect(page.locator('.agent-chat-context-loading')).toContainText('Passage de Codex à Claude');
 });
 

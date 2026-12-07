@@ -498,7 +498,7 @@ export function sessionRoutes({
         assertEngineAllowed(current.restrictions, assistant);
         const metadata = { ...current, name, description, yolo, permissionMode, projectLogo, projectId, favorite, shared, todoTracking };
         const { prompt, history } = await sessionHandover.prompt({ session, metadata, target: assistant });
-        const created = await sessionHandover.spawn({ sessionId: session.id, session, metadata, target: assistant, prompt, replace: true });
+        const created = await sessionHandover.spawn({ sessionId: session.id, session, metadata, target: assistant, prompt, replace: true, carried: history ? "history" : "none" });
         return response.json({ session: { ...created, logoUrl: logoUrl(created) }, switched: true, history, restarted: true, pending: false });
       }
       const autoFresh = request.body?.autoFresh === undefined ? current.autoFresh !== false : Boolean(request.body.autoFresh);

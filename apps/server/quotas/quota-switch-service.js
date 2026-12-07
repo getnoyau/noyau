@@ -155,7 +155,7 @@ export function createQuotaSwitchService({
   async function noteQuotaSwitch(id, event) {
     const latest = store.get(id);
     if (!latest) return;
-    const events = [...(latest.contextEvents || []), { ...event, reason: "quota", at: new Date().toISOString() }].slice(-MAX_CONTEXT_EVENTS);
+    const events = [...(latest.contextEvents || []), { ...event, ...(latest.model ? { model: latest.model } : {}), reason: "quota", at: new Date().toISOString() }].slice(-MAX_CONTEXT_EVENTS);
     await store.set(id, { ...latest, contextEvents: events });
     await notifyQuotaSwitch(id, event.toName || (event.engine !== "claude" ? "le compte habituel" : "le compte principal"));
   }
@@ -244,7 +244,7 @@ export function createQuotaSwitchService({
         contextTransition: { kind: "switch", from: session.assistant, to: target, startedAt: new Date().toISOString() },
       });
       try {
-        const { prompt } = await sessionHandover.prompt({ session, metadata, target });
+        const { prompt, history } = await sessionHandover.prompt({ session, metadata, target });
         const created = await sessionHandover.spawn({
           sessionId: session.id,
           session,
@@ -253,6 +253,7 @@ export function createQuotaSwitchService({
           prompt,
           replace: true,
           claudeAccountId: target === "claude" ? claudeAccountId : undefined,
+          carried: history ? "history" : "none",
         });
         const latest = store.get(created.id) || {};
         const events = [...(latest.contextEvents || [])];

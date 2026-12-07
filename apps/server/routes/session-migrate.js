@@ -17,7 +17,7 @@ export function sessionMigrateRoutes({ assertSessionWritable, claudeAccounts, ca
 
   async function switchFromTranscript({ session, metadata, target, claudeAccountId, model, effort }) {
     const { prompt, history } = await sessionHandover.prompt({ session, metadata, target });
-    const created = await sessionHandover.spawn({ sessionId: session.id, session, metadata, target, prompt, replace: true, claudeAccountId, model, effort });
+    const created = await sessionHandover.spawn({ sessionId: session.id, session, metadata, target, prompt, replace: true, claudeAccountId, model, effort, carried: history ? "history" : "none" });
     return { ok: true, state: "complete", mode: "transcript", history, target, session: { ...created, logoUrl: logoUrl(created) } };
   }
 
@@ -65,8 +65,8 @@ export function sessionMigrateRoutes({ assertSessionWritable, claudeAccounts, ca
         if (!migrations.has(session.id)) return;
         migrations.delete(session.id);
         try {
-          const { prompt } = await sessionHandover.prompt({ session, metadata, target });
-          const created = await sessionHandover.spawn({ sessionId: session.id, session, metadata, target, prompt, replace: true, claudeAccountId: targetAccount, model: targetModel, effort: targetEffort });
+          const { prompt, history } = await sessionHandover.prompt({ session, metadata, target });
+          const created = await sessionHandover.spawn({ sessionId: session.id, session, metadata, target, prompt, replace: true, claudeAccountId: targetAccount, model: targetModel, effort: targetEffort, carried: history ? "history" : "none" });
           await push.send({
             title: agentNotificationTitle(metadata.projectId ? projects.get(metadata.projectId)?.name : metadata.name, `Contexte repris par ${assistantLabel(target)}`),
             body: "Handover prepared from the last conversation.",
