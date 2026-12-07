@@ -29,9 +29,8 @@ export default {
   scenes: {
     section: { kicker: "Het product", title: "Zie het werken.", accent: "Scène voor scène.", lead: "Dit is de echte interface, live getekend: je agents, hun voortgang en de beslissingen die op jou wachten." },
     label: "Noyau, scène voor scène", play: "Afspelen", pause: "Pauzeren",
-    tabs: [["cockpit", "Cockpit"], ["models", "Elke engine"], ["board", "Bord met Git"], ["plans", "Nachtplannen"], ["multi", "Multichat"], ["browser", "Missiebrowser"]],
+    tabs: [["cockpit", "Agents"], ["models", "Elke engine"], ["board", "Bord met Git"], ["plans", "Nachtplannen"], ["multi", "Multichat"], ["browser", "Missiebrowser"]],
     caps: {
-      cockpit: ["Elke agent, één cockpit.", "De thread in het midden, het plan en de wijzigingen ernaast."],
       models: ["Wissel van engine midden in een thread.", "Kies een ander model of engine; de thread houdt zijn geheugen."],
       board: ["Het bord volgt de code.", "Branch, PR, CI en een review door een tweede model op elke kaart."],
       plans: ["Vanavond beschrijven. Morgen lezen.", "Noyau deelt de klus op in onderdelen en voert ze uit terwijl jij slaapt."],

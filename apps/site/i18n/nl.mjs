@@ -438,7 +438,7 @@ export default {
         description: "In Noyau kan een agent een andere om hulp vragen, een review overdragen en het antwoord terugkrijgen. Teams van agents verdelen een missie, en een kaart laat zien hoe ze samenwerken.",
         lead: "Een agent kan een andere om een voorbeeld vragen, een review overdragen en het antwoord terugkrijgen in zijn eigen thread. Elke uitwisseling blijft zichtbaar, dus je weet altijd wie wat heeft gevraagd.",
         hero: "cockpit",
-        heroAlt: "The cockpit: the agents on the left, one thread in the middle, its plan and changes on the right",
+        heroAlt: "Home: active agents, AI quotas and what is waiting for you",
         sections: [
           {
             title: "Vragen, delegeren, antwoord terugkrijgen",

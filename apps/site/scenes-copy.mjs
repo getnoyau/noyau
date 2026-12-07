@@ -6,9 +6,9 @@ import { homeI18n } from "./i18n/home.mjs";
 const en = {
   section: { kicker: "The product", title: "See it work.", accent: "Scene by scene.", lead: "This is the real interface, drawn live: your agents, their progress and the decisions that wait for you." },
   label: "Noyau, scene by scene", play: "Play", pause: "Pause",
-  tabs: [["cockpit", "Cockpit"], ["models", "Any engine"], ["board", "Board with Git"], ["plans", "Overnight plans"], ["multi", "Multichat"], ["browser", "Mission browser"]],
+  tabs: [["cockpit", "Agents"], ["models", "Any engine"], ["board", "Board with Git"], ["plans", "Overnight plans"], ["multi", "Multichat"], ["browser", "Mission browser"]],
   caps: {
-    cockpit: ["Every agent, one cockpit.", "The thread in the middle, its plan and changes on the side."],
+    cockpit: ["Every agent in one place.", "The conversation in the middle, its Overview on the side."],
     models: ["Switch engine mid-thread.", "Pick another model or engine; the thread keeps its memory."],
     board: ["The board tracks the code.", "Branch, PR, CI and a second-model review on each card."],
     plans: ["Describe it tonight. Read it tomorrow.", "Noyau splits the job into parts and runs them while you sleep."],

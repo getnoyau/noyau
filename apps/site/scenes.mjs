@@ -66,7 +66,7 @@ const userMsg = (t, text, at, time = "14:12") => `<div class="sn-user a-in"${d(a
 const agentHead = (name, engine, time, extra = "") => `<div class="sn-head">${mark(engine)}<b>${esc(name)}</b>${extra}<time>${time}</time></div>`;
 const side = (t, rows, on = 0) => `<aside class="sn-side"><p class="sn-label">${esc(t.agentsLabel)}</p>${rows.map(([project, name, state, note], i) => `<div class="sn-agent${i === on ? " on" : ""}">${proj(project)}<span><b>${esc(name)}</b><small>${note}</small></span><i class="sn-dot ${state}"></i></div>`).join("")}</aside>`;
 
-// Cockpit: one agent's thread, and the Overview panel beside it (plan, waiting for you, changes, recent tools).
+// Agents tab: one agent's thread, and the Overview panel beside it (plan, waiting for you, changes, recent tools).
 function cockpit(t) {
   const s = t.cockpit, a = t.agents;
   const rows = [["atlas", a.checkout, "working", `${esc(t.status.working)} · 4m`], ["atlas", a.e2e, "waiting", swap(esc(t.status.waiting), esc(t.status.working), 5.4)], ["orbit", a.billing, "working", `${esc(t.status.working)} · 1m`], ["helix", a.api, "done", esc(t.status.done)], ["lumen", a.articles, "done", esc(t.status.done)]];

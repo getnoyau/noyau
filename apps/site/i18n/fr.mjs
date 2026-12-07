@@ -154,7 +154,7 @@ export default {
         title: "Des agents qui se parlent et se partagent le travail.",
         description: "Dans Noyau, un agent peut demander de l'aide à un autre, lui confier une relecture et recevoir la réponse. Des équipes d'agents se répartissent une mission, et une carte montre comment ils travaillent ensemble.",
         lead: "Un agent peut demander un exemple à un autre, lui confier une relecture et recevoir la réponse dans son propre fil. Chaque échange reste visible : vous savez toujours qui a demandé quoi.",
-        hero: "cockpit", heroAlt: "Le cockpit : les agents à gauche, un fil au centre, son plan et ses changements à droite",
+        hero: "cockpit", heroAlt: "Accueil : agents actifs, quotas IA et ce qui vous attend",
         sections: [
           { title: "Demander, déléguer, recevoir la réponse", text: "Un bus de messages entre agents et des outils en ligne de commande permettent à un agent de lister les autres, de lire leur contexte, de leur envoyer un message ou une tâche, et d'attendre la réponse. Chaque échange est signalé dans les deux fils et s'ouvre en un clic.", points: ["Des identités d'agent stables, qui survivent aux changements de moteur", "Un agent peut créer un autre agent avec une première consigne"] },
           { title: "Des équipes d'agents", text: "« Lancer une équipe » démarre plusieurs agents sur la même mission. Ils se répartissent le travail et se parlent, et chacun garde son propre fil, que vous pouvez suivre.", points: ["Commandes fork, team et wait pour l'orchestration", "Des worktrees git isolés, pour que les agents ne s'écrasent pas mutuellement"] },

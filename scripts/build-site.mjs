@@ -274,7 +274,7 @@ function heroShow(c) {
 }
 // Window chrome of the product shots outside the scene player: traffic lights and a centered title.
 const winBar = (title) => `<div class="px-bar" aria-hidden="true"><i></i><i></i><i></i><span>Noyau · ${esc(title)}</span></div>`;
-// Hero product shot: the cockpit window and the phone on one clock (site.js restarts both together), popovers layered on top.
+// Hero product shot: the agent window and the phone on one clock (site.js restarts both together), popovers layered on top.
 function heroStage(c) {
   const t = SCENES_COPY[c.lang] || SCENES_COPY.en;
   return `<div class="px-stage" aria-hidden="true"><div class="px-horizon"></div>

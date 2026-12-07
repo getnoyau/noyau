@@ -154,7 +154,7 @@ export default {
         title: "Agenten, die miteinander sprechen und die Arbeit teilen.",
         description: "In Noyau kann ein Agent einen anderen um Hilfe bitten, ihm ein Review übergeben und die Antwort zurückbekommen. Teams von Agenten teilen sich eine Mission, und eine Karte zeigt, wie sie zusammenarbeiten.",
         lead: "Ein Agent kann einen anderen um ein Beispiel bitten, ihm ein Review übergeben und die Antwort in seinem eigenen Thread zurückbekommen. Jeder Austausch bleibt sichtbar, du weißt also immer, wer was gefragt hat.",
-        hero: "cockpit", heroAlt: "The cockpit: the agents on the left, one thread in the middle, its plan and changes on the right",
+        hero: "cockpit", heroAlt: "Home: active agents, AI quotas and what is waiting for you",
         sections: [
           { title: "Fragen, delegieren, Antwort erhalten", text: "Über einen Nachrichtenbus zwischen Agenten und Kommandozeilen-Werkzeuge kann ein Agent die anderen auflisten, ihren Kontext lesen, ihnen eine Nachricht oder Aufgabe schicken und auf die Antwort warten. Jeder Austausch ist in beiden Threads markiert und öffnet sich mit einem Klick.", points: ["Stabile Agentenidentitäten, die einen Engine-Wechsel überstehen", "Ein Agent kann einen weiteren Agenten mit einem ersten Prompt anlegen"] },
           { title: "Teams von Agenten", text: "„Launch a team“ (Team starten) setzt mehrere Agenten auf dieselbe Mission an. Sie teilen die Arbeit untereinander auf und sprechen miteinander, und jeder behält einen eigenen Thread, den du verfolgen kannst.", points: ["Befehle für Fork, Team und Warten zur Orchestrierung", "Isolierte Git-Worktrees, damit sich Agenten nicht gegenseitig überschreiben"] },

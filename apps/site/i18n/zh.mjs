@@ -438,7 +438,7 @@ export default {
         description: "在 Noyau 中，一个智能体可以向另一个求助、移交代码审查并拿回结果。智能体团队拆分任务，一张地图展示它们如何协同工作。",
         lead: "一个智能体可以向另一个要个示例、移交一次审查，并在自己的对话中收到答复。每次交流都清晰可见，谁问了什么，你始终一清二楚。",
         hero: "cockpit",
-        heroAlt: "The cockpit: the agents on the left, one thread in the middle, its plan and changes on the right",
+        heroAlt: "Home: active agents, AI quotas and what is waiting for you",
         sections: [
           {
             title: "提问、委派、拿回答复",

@@ -29,9 +29,8 @@ export default {
   scenes: {
     section: { kicker: "Das Produkt", title: "So arbeitet es.", accent: "Szene für Szene.", lead: "Das ist die echte Oberfläche, live gezeichnet: deine Agenten, ihr Fortschritt und die Entscheidungen, die auf dich warten." },
     label: "Noyau, Szene für Szene", play: "Abspielen", pause: "Pause",
-    tabs: [["cockpit", "Cockpit"], ["models", "Jede Engine"], ["board", "Board mit Git"], ["plans", "Pläne über Nacht"], ["multi", "Multichat"], ["browser", "Missionsbrowser"]],
+    tabs: [["cockpit", "Agenten"], ["models", "Jede Engine"], ["board", "Board mit Git"], ["plans", "Pläne über Nacht"], ["multi", "Multichat"], ["browser", "Missionsbrowser"]],
     caps: {
-      cockpit: ["Alle Agenten, ein Cockpit.", "Der Thread in der Mitte, Plan und Änderungen daneben."],
       models: ["Engine mitten im Thread wechseln.", "Wähl ein anderes Modell oder eine andere Engine; der Thread behält sein Gedächtnis."],
       board: ["Das Board folgt dem Code.", "Branch, PR, CI und Review durch ein zweites Modell auf jeder Karte."],
       plans: ["Heute Abend beschreiben. Morgen lesen.", "Noyau teilt die Aufgabe in Teile und arbeitet sie ab, während du schläfst."],

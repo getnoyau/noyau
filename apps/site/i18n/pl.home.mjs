@@ -29,9 +29,8 @@ export default {
   scenes: {
     section: { kicker: "Produkt", title: "Zobacz go w akcji.", accent: "Scena po scenie.", lead: "To prawdziwy interfejs, rysowany na żywo: Twoi agenci, ich postępy i decyzje, które czekają na Ciebie." },
     label: "Noyau, scena po scenie", play: "Odtwórz", pause: "Pauza",
-    tabs: [["cockpit", "Kokpit"], ["models", "Dowolny silnik"], ["board", "Tablica z Git"], ["plans", "Plany na noc"], ["multi", "Multichat"], ["browser", "Przeglądarka misji"]],
+    tabs: [["cockpit", "Agenci"], ["models", "Dowolny silnik"], ["board", "Tablica z Git"], ["plans", "Plany na noc"], ["multi", "Multichat"], ["browser", "Przeglądarka misji"]],
     caps: {
-      cockpit: ["Każdy agent, jeden kokpit.", "Wątek pośrodku, a jego plan i zmiany z boku."],
       models: ["Zmień silnik w trakcie wątku.", "Wybierz inny model lub silnik; wątek zachowuje pamięć."],
       board: ["Tablica śledzi kod.", "Gałąź, PR, CI i review drugiego modelu na każdej karcie."],
       plans: ["Opisz to wieczorem. Przeczytaj rano.", "Noyau dzieli zadanie na części i wykonuje je, gdy śpisz."],

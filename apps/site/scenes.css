@@ -86,7 +86,7 @@
 .st.run{border-color:var(--sn-acc);border-right-color:transparent;animation:sn-rot .9s linear infinite}
 .st.review{border-color:var(--sn-warn);background:radial-gradient(circle,var(--sn-warn) 2.5px,transparent 3px)}
 
-/* Cockpit: Overview panel with stacked modules */
+/* Agents tab: Overview panel with stacked modules */
 .sn-ov{display:flex;flex-direction:column;gap:10px;padding:12px}
 .sn-ov-h{display:flex;align-items:center;gap:14px;padding:0 2px 6px;font-size:12.5px;border-bottom:1px solid var(--sn-line)}
 .sn-ov-h b{padding-bottom:6px;margin-bottom:-7px;border-bottom:2px solid var(--sn-acc)}

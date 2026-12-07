@@ -154,7 +154,7 @@ export default {
         title: "Agents that talk to each other and share the work.",
         description: "In Noyau, an agent can ask another one for help, hand over a review and get the answer back. Teams of agents split a mission, and a map shows how they work together.",
         lead: "An agent can ask another one for an example, hand over a review and get the answer back in its own thread. Every exchange stays visible, so you always know who asked what.",
-        hero: "cockpit", heroAlt: "The cockpit: the agents on the left, one thread in the middle, its plan and changes on the right",
+        hero: "cockpit", heroAlt: "Home: active agents, AI quotas and what is waiting for you",
         sections: [
           { title: "Ask, delegate, get the answer back", text: "An inter-agent message bus and command-line tools let an agent list the others, read their context, send them a message or a task, and wait for the answer. Each exchange is marked in both threads and opens in one click.", points: ["Stable agent identities that survive engine switches", "An agent can create another agent with a first prompt"] },
           { title: "Teams of agents", text: "Launch a team starts several agents on the same mission. They split the work and talk to each other, and each one keeps its own thread you can follow.", points: ["Fork, team and wait commands for orchestration", "Isolated git worktrees, so agents do not overwrite each other"] },

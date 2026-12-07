@@ -189,7 +189,7 @@
     watch(phone, function () { replay(phone); });
     setInterval(function () { if (phone.classList.contains("live") && !document.hidden) replay(phone); }, 9000);
   });
-  // Hero shot: the cockpit window and the phone replay together, so the phone answers what the desktop asks.
+  // Hero shot: the agent window and the phone replay together, so the phone answers what the desktop asks.
   $$(".px-stage").forEach(function (stage) {
     var parts = $$(".sn-run, .sn-phone", stage);
     if (still) { stage.classList.add("still"); parts.forEach(function (part) { part.classList.add("still", "live"); }); return; }

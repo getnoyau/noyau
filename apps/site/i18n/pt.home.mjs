@@ -29,9 +29,8 @@ export default {
   scenes: {
     section: { kicker: "O produto", title: "Veja funcionando.", accent: "Cena por cena.", lead: "Esta é a interface real, desenhada ao vivo: seus agentes, o progresso deles e as decisões que esperam por você." },
     label: "Noyau, cena por cena", play: "Reproduzir", pause: "Pausar",
-    tabs: [["cockpit", "Cockpit"], ["models", "Qualquer motor"], ["board", "Quadro com Git"], ["plans", "Planos noturnos"], ["multi", "Multichat"], ["browser", "Navegador de missão"]],
+    tabs: [["cockpit", "Agentes"], ["models", "Qualquer motor"], ["board", "Quadro com Git"], ["plans", "Planos noturnos"], ["multi", "Multichat"], ["browser", "Navegador de missão"]],
     caps: {
-      cockpit: ["Todos os agentes, um só cockpit.", "A conversa no centro, o plano e as mudanças ao lado."],
       models: ["Troque de motor no meio da conversa.", "Escolha outro modelo ou motor; a conversa mantém a memória."],
       board: ["O quadro acompanha o código.", "Branch, PR, CI e a revisão de um segundo modelo em cada cartão."],
       plans: ["Descreva hoje à noite. Leia amanhã.", "O Noyau divide a tarefa em partes e executa enquanto você dorme."],

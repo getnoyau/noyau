@@ -29,9 +29,8 @@ export default {
   scenes: {
     section: { kicker: "产品", title: "看看它如何工作。", accent: "一幕一幕。", lead: "这是实时绘制的真实界面：你的智能体、它们的进度，以及等待你决定的事项。" },
     label: "Noyau 分幕演示", play: "播放", pause: "暂停",
-    tabs: [["cockpit", "驾驶舱"], ["models", "任意引擎"], ["board", "Git 看板"], ["plans", "夜间计划"], ["multi", "多会话"], ["browser", "任务浏览器"]],
+    tabs: [["cockpit", "智能体"], ["models", "任意引擎"], ["board", "Git 看板"], ["plans", "夜间计划"], ["multi", "多会话"], ["browser", "任务浏览器"]],
     caps: {
-      cockpit: ["所有智能体，一个驾驶舱。", "会话居中，计划和改动在侧边。"],
       models: ["会话中途切换引擎。", "换一个模型或引擎，会话的记忆依然保留。"],
       board: ["看板跟踪代码。", "每张卡片都有分支、PR、CI 和另一个模型的评审。"],
       plans: ["今晚描述，明早查看。", "Noyau 把任务拆成多个部分，在你睡觉时执行。"],

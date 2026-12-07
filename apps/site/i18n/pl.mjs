@@ -438,7 +438,7 @@ export default {
         description: "W Noyau agent może poprosić innego o pomoc, zlecić mu review i dostać odpowiedź z powrotem. Zespoły agentów dzielą między siebie misję, a mapa pokazuje, jak współpracują.",
         lead: "Agent może poprosić innego o przykład, zlecić review i dostać odpowiedź we własnym wątku. Każda wymiana jest widoczna, więc zawsze wiesz, kto o co pytał.",
         hero: "cockpit",
-        heroAlt: "The cockpit: the agents on the left, one thread in the middle, its plan and changes on the right",
+        heroAlt: "Home: active agents, AI quotas and what is waiting for you",
         sections: [
           {
             title: "Zapytaj, zleć, odbierz odpowiedź",

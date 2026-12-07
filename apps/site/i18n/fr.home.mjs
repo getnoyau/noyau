@@ -29,9 +29,9 @@ export default {
   scenes: {
     section: { kicker: "Le produit", title: "Voyez-le à l'œuvre.", accent: "Scène par scène.", lead: "C'est la vraie interface, dessinée en direct : vos agents, leur avancée et les décisions qui vous attendent." },
     label: "Noyau, scène par scène", play: "Lecture", pause: "Pause",
-    tabs: [["cockpit", "Cockpit"], ["models", "Tous les moteurs"], ["board", "Tableau et Git"], ["plans", "Plans de nuit"], ["multi", "Multichat"], ["browser", "Navigateur de mission"]],
+    tabs: [["cockpit", "Agents"], ["models", "Tous les moteurs"], ["board", "Tableau et Git"], ["plans", "Plans de nuit"], ["multi", "Multichat"], ["browser", "Navigateur de mission"]],
     caps: {
-      cockpit: ["Tous vos agents, un seul cockpit.", "Le fil au centre, son plan et ses changements sur le côté."],
+      cockpit: ["Tous vos agents au même endroit.", "La conversation au centre, sa vue d’ensemble sur le côté."],
       models: ["Changez de moteur en cours de fil.", "Choisissez un autre modèle ou moteur ; le fil garde sa mémoire."],
       board: ["Le tableau suit le code.", "Branche, PR, CI et revue par un second modèle sur chaque carte."],
       plans: ["Décrivez-le ce soir. Lisez le résultat demain.", "Noyau découpe le travail en étapes et les exécute pendant que vous dormez."],
