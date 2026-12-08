@@ -7,11 +7,11 @@ import { useBackLayer } from "./use-back-layer.js";
 const Chevron = ({ dir }) => <svg className="ny-m-chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={dir === "left" ? "m15 5-7 7 7 7" : "m9 5 7 7-7 7"}/></svg>;
 
 // Settings on phone: full-screen section list, then one sub-page per section.
-// sections: [{ id, title, description, icon, group }]; renderSection(id) renders the section's real content (no duplicate).
+// sections: [{ id, title, description, icon, group, onOpen }]; a section with onOpen is a link: onLink(id) opens it instead of a sub-page; renderSection(id) renders the section's real content (no duplicate).
 // direct: the section was opened from outside the settings (an Espace tile); back then leaves the settings too.
 // compact (mockup 07): title and trailing value only; top and footer frame the list (profile and Connect cards, "Powered by Noyau").
-export function PhoneSettings({ sections = [], renderSection, initialId = "", backLabel = "", navLabel = "", direct = false, compact = false, top = null, footer = null }) {
-  const [openId, setOpenId] = useState(() => (sections.some((section) => section.id === initialId) ? initialId : ""));
+export function PhoneSettings({ sections = [], renderSection, initialId = "", backLabel = "", navLabel = "", direct = false, compact = false, top = null, footer = null, onLink = null }) {
+  const [openId, setOpenId] = useState(() => (sections.some((section) => section.id === initialId && !section.onOpen) ? initialId : ""));
   const root = useRef(null);
   const leave = useRef(direct && Boolean(openId));
   const close = () => {
@@ -36,7 +36,7 @@ export function PhoneSettings({ sections = [], renderSection, initialId = "", ba
     {groupSections(sections).map((group) => <section key={group.name || "_"} className="ny-m-settings-group">
       {group.name && <h3>{group.name}</h3>}
       <div className="ny-m-settings-rows">
-        {group.sections.map((section) => <button type="button" key={section.id} className="ny-m-settings-row" data-section={section.id} onClick={() => setOpenId(section.id)}>
+        {group.sections.map((section) => <button type="button" key={section.id} className="ny-m-settings-row" data-section={section.id} onClick={() => (section.onOpen ? onLink?.(section.id) : setOpenId(section.id))}>
           {section.icon && <span className="ny-m-settings-icon" aria-hidden="true">{section.icon}</span>}
           <span className="ny-m-settings-text"><strong>{section.title}{section.badge && <i className="ny-update-pin inline" role="img" aria-label={section.badge} />}</strong>{!compact && section.description && <small>{section.description}</small>}</span>
           {section.value && <span className="ny-m-settings-value">{section.value}</span>}

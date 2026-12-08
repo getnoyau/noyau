@@ -498,9 +498,7 @@ export function SettingsView({ projects = [], sessions = [], permission, notific
           </button>
         </article>
       </SettingsSection>
-      {activeProfile?.primary && <SettingsSection id="skills" group={tr("common.agents")} title={tr("common.skills")} description={tr("settings.agentSkillsGlobalPerEngine")}>
-        <article><span className="setting-symbol"><AppIcon name="code"/></span><div><strong>{tr("settings.skillsManager")}</strong><small>{tr("settings.createOrganizeSyncEveryEngine")}</small></div><button className="ghost" onClick={() => onView("skills")}>{tr("common.open")}</button></article>
-      </SettingsSection>}
+      {activeProfile?.primary && <SettingsSection id="skills" group={tr("common.agents")} title={tr("common.skills")} description={tr("settings.agentSkillsGlobalPerEngine")} onOpen={() => onView("skills")} />}
       <SettingsSection id="fils" group={tr("common.agents")} title={tr("common.threads")} description={tr("settings.autoSettleSnoozesWorkingSection")}><ThreadSettingsPanel api={api} /><React.Suspense fallback={null}><ThreadRowAndKeybindingsSettings /></React.Suspense></SettingsSection>
       <SettingsSection id="workers" group={tr("common.agents")} title={tr("common.aiWorkers")} description={tr("settings.remoteMachinesRunImageText")} bare><React.Suspense fallback={null}><AiWorkersSettings api={api} /></React.Suspense></SettingsSection>
       <SettingsSection id="automations" group={tr("common.agents")} title={tr("common.automations")} description={tr("settings.scheduledTasksHandedAgents")} bare><React.Suspense fallback={null}><AutomationsSettings api={api} /></React.Suspense></SettingsSection>

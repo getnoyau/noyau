@@ -3,6 +3,7 @@ import { test, expect } from "@playwright/test";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { startIsolatedNoyau } from "./isolated-noyau.mjs";
+import { auditUi, slowApi } from "./ui-audit.mjs";
 
 // Skills manager on a real isolated server: temporary HOME, so the engine folders are disposable.
 const SHOTS = process.env.NOYAU_SHOTS_DIR;
@@ -112,18 +113,36 @@ test("desktop: sync, edit, rename, trash", async ({ browser }) => {
   await context.close();
 });
 
-test("Settings opens the Skills screen", async ({ browser }) => {
-  const { context, page } = await open(browser, { width: 1280, height: 820 });
-  await page.goto(`${noyau.url}/?view=settings`);
-  await page.getByRole("button", { name: "Skills", exact: true }).click({ timeout: 30_000 });
-  const section = page.locator("#reglages-skills");
-  await expect(section).toBeVisible();
-  await expect(section).toContainText("Gestionnaire de skills");
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/skills-reglages.png` });
-  await section.getByRole("button", { name: "Ouvrir" }).click();
-  await expect(page.locator(".skills-page")).toBeVisible();
-  await context.close();
-});
+// Loading: a skeleton shaped like the list, not plain text.
+for (const width of [1280, 390]) {
+  test(`loading state passes ui-audit at ${width} px`, async ({ browser }) => {
+    const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width, height: 820 }, hasTouch: width < 760 });
+    await noyau.login(context);
+    const page = await context.newPage();
+    await slowApi(page, 3000);
+    await page.goto(`${noyau.url}/?view=skills`);
+    await expect(page.locator(".skills-page-loading")).toBeVisible({ timeout: 30_000 });
+    expect(await auditUi(page, { scope: ".skills-page" })).toEqual([]);
+    await context.close();
+  });
+}
+
+// Settings > Skills is a link: it opens the skills manager itself, with no intermediate card page.
+for (const width of [1280, 390]) {
+  test(`Settings opens the Skills screen directly at ${width} px`, async ({ browser }) => {
+    const { context, page } = await open(browser, { width, height: 820 });
+    await page.goto(`${noyau.url}/?view=settings`);
+    await page.getByRole("button", { name: /^Skills\b/ }).click({ timeout: 30_000 });
+    await expect(page.locator(".skills-page")).toBeVisible();
+    await expect(page.locator("#reglages-skills")).toHaveCount(0);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/skills-from-settings-${width}.png` });
+    await page.getByRole("button", { name: "Retour aux Réglages" }).first().click();
+    await expect(page.locator(".skills-page")).toHaveCount(0);
+    expect(new URL(page.url()).searchParams.get("view")).toBe("settings");
+    if (width < 760) await expect(page.locator(".ny-m-settings-list")).toBeVisible();
+    await context.close();
+  });
+}
 
 for (const width of [375, 390]) {
   test(`phone ${width} px: scopes → list → editor`, async ({ browser }) => {
@@ -158,7 +177,6 @@ test("desktop: back through the header, Escape and the browser", async ({ browse
   // Arrived from Settings: back returns there.
   await page.goto(`${noyau.url}/?view=settings`);
   await page.getByRole("button", { name: "Skills", exact: true }).click({ timeout: 30_000 });
-  await page.locator("#reglages-skills").getByRole("button", { name: "Ouvrir" }).click();
   await expect(page.locator(".skills-item", { hasText: "relecture" })).toBeVisible({ timeout: 30_000 });
   const back = page.getByRole("button", { name: "Retour aux Réglages" });
   await expect(back).toBeVisible();
@@ -173,20 +191,20 @@ test("desktop: back through the header, Escape and the browser", async ({ browse
   await expect(page.locator(".skills-page")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.locator(".skills-page")).toHaveCount(0);
-  await expect(page.locator("#reglages-skills")).toBeVisible();
+  await expect(page.locator(".ny-settings")).toBeVisible();
   expect(new URL(page.url()).searchParams.get("view")).toBe("settings");
 
   // Browser back button: same order.
-  await page.locator("#reglages-skills").getByRole("button", { name: "Ouvrir" }).click();
+  await page.getByRole("button", { name: "Skills", exact: true }).click();
   await page.locator(".skills-item", { hasText: "relecture" }).click();
   await expect(page.locator(".skills-editor-title h2")).toHaveText("relecture");
   await page.goBack();
   await expect(page.locator(".skills-editor-title")).toHaveCount(0);
   await page.goBack();
-  await expect(page.locator("#reglages-skills")).toBeVisible();
+  await expect(page.locator(".ny-settings")).toBeVisible();
 
   // Header: leaves directly, even with a skill open; an unsaved change is confirmed.
-  await page.locator("#reglages-skills").getByRole("button", { name: "Ouvrir" }).click();
+  await page.getByRole("button", { name: "Skills", exact: true }).click();
   await page.locator(".skills-item", { hasText: "relecture" }).click();
   await page.getByLabel("Description").fill("Brouillon");
   await back.click();
@@ -197,7 +215,7 @@ test("desktop: back through the header, Escape and the browser", async ({ browse
   await page.getByRole("button", { name: "Abandonner", exact: true }).click();
   await expect(page.locator(".skills-editor-title")).toHaveCount(0);
   await back.click();
-  await expect(page.locator("#reglages-skills")).toBeVisible();
+  await expect(page.locator(".ny-settings")).toBeVisible();
   await context.close();
 });
 

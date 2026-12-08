@@ -22,7 +22,7 @@ export const openAdminSection = (id) => openSettingsSection(id, "admin");
 // Sections offered by the Ctrl+K palette; the order follows the Settings navigation.
 export const SETTINGS_SECTION_LINKS = [
   ["general", "General"], ["aide", "Help and getting started"], ["import", "Import from another tool"], ["accueil", "Home"], ["apparence", "Appearance"], ["notifications", "Notifications"],
-  ["moteurs", "Accounts and engines"], ["agents", "Agent behaviour"], ["fils", "Threads"], ["workers", "AI workers"], ["automations", "Automations"], ["skills", "Skills"],
+  ["moteurs", "Accounts and engines"], ["agents", "Agent behaviour"], ["fils", "Threads"], ["workers", "AI workers"], ["automations", "Automations"],
   ["api", "API and MCP access"], ["chrome", "Chrome extension"], ["connections", "Connections"], ["telegram", "Telegram"], ["passerelle", "Model gateway"], ["runners", "Runners"], ["depots", "Git repositories"], ["appareil", "This device"], ["compte", "My account"], ["machine", "Machine"], ["stockage", "Storage"],
 ];
 // Administration sections offered by the palette (admins only).
@@ -84,7 +84,9 @@ export function SettingsIcon({ id }) {
 
 // A section: title, help sentence, rows in a single panel.
 // bare: the child already provides its panel (profiles, AI workers, automations, API access); its header becomes the first row.
-export function SettingsSection({ id, title, description, bare = false, hidden = false, children }) {
+// onOpen: the section is a link to another page (no content of its own): its entry opens that page.
+export function SettingsSection({ id, title, description, bare = false, hidden = false, onOpen = null, children }) {
+  if (onOpen) return null;
   return (
     <section className={`ny-settings-section${bare ? " bare" : ""}`} id={`reglages-${id}`} hidden={hidden} aria-labelledby={`reglages-${id}-titre`}>
       <header className="ny-settings-section-head">
@@ -155,8 +157,9 @@ export function SettingsLayout({ children, scope = "settings", title = "", class
   };
   const phone = usePhone();
   const sections = React.Children.toArray(children).filter((child) => child?.type === SettingsSection && (phone || !child.props.phoneOnly));
-  const meta = sections.map(({ props }) => ({ id: props.id, title: props.title, description: props.description, group: props.group || "", badge: props.badge || "", value: props.value || "" }));
-  const ids = meta.map((item) => item.id);
+  const meta = sections.map(({ props }) => ({ id: props.id, title: props.title, description: props.description, group: props.group || "", badge: props.badge || "", value: props.value || "", onOpen: props.onOpen || null }));
+  const links = new Map(meta.filter((item) => item.onOpen).map((item) => [item.id, item.onOpen]));
+  const ids = meta.filter((item) => !item.onOpen).map((item) => item.id);
   const [initialSection] = useState(() => readSection(ids, scope));
   // Asked by another screen (openSettingsSection) rather than restored from the address.
   const [directOpen] = useState(() => Boolean(requested[scope]) && requested[scope] === initialSection);
@@ -197,6 +200,7 @@ export function SettingsLayout({ children, scope = "settings", title = "", class
 
   const open = (id, index = -1) => {
     if (id === requested[scope]) requested[scope] = "";
+    if (links.has(id)) { links.get(id)(); return; }
     if (!ids.includes(id)) return;
     setActive(id);
     setSaved(false);
@@ -331,7 +335,7 @@ export function SettingsLayout({ children, scope = "settings", title = "", class
         )}
       </aside>
       {phone ? (
-        <PhoneSettings key={phoneTarget.n} initialId={phoneTarget.id} direct={phoneTarget.n === 0 && directOpen} sections={meta.map((item) => ({ ...item, icon: <SettingsIcon id={item.id} /> }))}
+        <PhoneSettings key={phoneTarget.n} initialId={phoneTarget.id} direct={phoneTarget.n === 0 && directOpen} sections={meta.map((item) => ({ ...item, icon: <SettingsIcon id={item.id} /> }))} onLink={open}
           renderSection={(id) => sections.find((section) => section.props.id === id) || null} backLabel={text.back} navLabel={text.nav}
           compact={compactPhone} top={phoneTop?.(open)} footer={phoneFooter} />
       ) : (

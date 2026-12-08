@@ -57,12 +57,14 @@ export function useNavigation({ auth, offlineMode, enabledModules, pluginContrib
   // Remember where Skills was opened from so Back returns there (Settings if opened directly by URL).
   const lastViewRef = useRef(view);
   const skillsOriginRef = useRef("settings");
-  const skillsSectionRef = useRef("skills");
+  const skillsSectionRef = useRef("");
   useEffect(() => {
     if (view === lastViewRef.current) return;
     if (view === "skills" && lastViewRef.current !== "skills") {
       skillsOriginRef.current = lastViewRef.current;
-      skillsSectionRef.current = new URLSearchParams(location.search).get("section") || "skills";
+      // Settings > Skills is only a link to this page: coming back shows the section list, not the link again.
+      const section = new URLSearchParams(location.search).get("section");
+      skillsSectionRef.current = section && section !== "skills" ? section : "";
     }
     lastViewRef.current = view;
   }, [view]);
@@ -83,8 +85,9 @@ export function useNavigation({ auth, offlineMode, enabledModules, pluginContrib
     else url.searchParams.set("view", target);
     // Settings shows one section at a time: reopen the section Skills was opened from.
     if (target === "settings") {
-      url.searchParams.set("section", skillsSectionRef.current);
-      openSettingsSection(skillsSectionRef.current);
+      if (skillsSectionRef.current) url.searchParams.set("section", skillsSectionRef.current);
+      else url.searchParams.delete("section");
+      if (skillsSectionRef.current) openSettingsSection(skillsSectionRef.current);
     }
     history.replaceState(history.state, "", `${url.pathname}${url.search}`);
     // Opened from the phone's Space (a dashboard screen): the navigation reopens it.
