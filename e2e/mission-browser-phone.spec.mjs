@@ -346,6 +346,8 @@ for (const theme of ["noyau", "light"]) {
       if (label === "phone") {
         await page.goto(bench);
         const inPane = page.getByTestId("mission-browser-ask").getByTestId("continue-in-chrome");
+        // boundingBox() does not wait: under load the pane is still mounting after goto.
+        await expect(inPane).toBeVisible();
         expect((await inPane.boundingBox()).height).toBeGreaterThanOrEqual(44);
         expect(await auditUi(page, { scope: ".mission-browser-live" })).toEqual([]);
         await page.screenshot({ path: shotPath(`continue-in-chrome-pane-${label}-${theme}.png`) });
