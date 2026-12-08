@@ -13,8 +13,9 @@ const profiles = { get: (id) => (["alex", "sam"].includes(id) ? { id } : null) }
 
 async function setup(t, { now = () => Date.now() } = {}) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-chrome-ext-"));
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const apiTokens = new ApiTokenService({ file: path.join(dir, "api-tokens.json"), profiles, now });
+  // authenticate() records last use in the background: let that write land before removing the folder.
+  t.after(async () => { await apiTokens.queue; await fs.rm(dir, { recursive: true, force: true }); });
   await apiTokens.load();
   const events = [];
   const pairing = new ExtensionPairing({ apiTokens, now, audit: (action) => events.push(action) });
