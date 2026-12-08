@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import assert from "node:assert/strict";
+import test from "node:test";
+import { quotaExhausted } from "../../packages/shared/quota-fallback.js";
+import { AgentCommunicationService } from "./agent-tools.js";
+import { chooseEngine } from "./engine-quota-choice.js";
+
+const probeOf = (states) => (engine) => states[engine] || { exhausted: false };
+
+test("no engine given: first engine with quota in codex > claude > antigravity order", async () => {
+  assert.deepEqual(await chooseEngine({ probe: probeOf({}) }), { engine: "codex" });
+  assert.deepEqual(await chooseEngine({ probe: probeOf({ codex: { exhausted: true } }) }), { engine: "claude" });
+  assert.deepEqual(await chooseEngine({ probe: probeOf({ codex: { exhausted: true }, claude: { exhausted: false, accountId: "acct-2" } }) }), { engine: "claude", accountId: "acct-2" });
+  assert.deepEqual(await chooseEngine({ probe: probeOf({ codex: { exhausted: true }, claude: { exhausted: true } }) }), { engine: "antigravity" });
+  assert.deepEqual(await chooseEngine({ allowed: (engine) => engine !== "codex", probe: probeOf({}) }), { engine: "claude" });
+});
+
+test("unknown quota counts as available, and a failing probe does not block", async () => {
+  assert.deepEqual(await chooseEngine({ probe: () => null }), { engine: "codex" });
+  assert.deepEqual(await chooseEngine({ probe: async () => { throw new Error("offline"); } }), { engine: "codex" });
+});
+
+test("given engine exhausted: falls back to the next engine with quota and says so", async () => {
+  const choice = await chooseEngine({ requested: "claude", probe: probeOf({ claude: { exhausted: true } }) });
+  assert.deepEqual(choice, { engine: "codex", fallback: { from: "claude", to: "codex", reason: "claude quota exhausted" } });
+  const funded = await chooseEngine({ requested: "claude", probe: probeOf({ claude: { exhausted: false, accountId: "acct-2" } }) });
+  assert.deepEqual(funded, { engine: "claude", accountId: "acct-2" });
+});
+
+test("strict keeps the given engine even when exhausted, and never probes", async () => {
+  let probed = false;
+  const choice = await chooseEngine({ requested: "claude", strict: true, probe: () => { probed = true; return { exhausted: true }; } });
+  assert.deepEqual(choice, { engine: "claude" });
+  assert.equal(probed, false);
+});
+
+test("every engine exhausted: keeps the requested or preferred engine and reports it", async () => {
+  const all = probeOf({ codex: { exhausted: true }, claude: { exhausted: true }, antigravity: { exhausted: true } });
+  assert.deepEqual(await chooseEngine({ probe: all }), { engine: "codex", allExhausted: true });
+  assert.deepEqual(await chooseEngine({ requested: "antigravity", probe: all }), { engine: "antigravity", allExhausted: true });
+});
+
+test("engines without a quota (shell, generic) pass through untouched", async () => {
+  assert.deepEqual(await chooseEngine({ requested: "shell", probe: () => ({ exhausted: true }) }), { engine: "shell" });
+});
+
+test("quotaExhausted: 0 % until the reset, unknown or stale readings are not exhausted", () => {
+  const now = Date.parse("2026-12-08T12:00:00Z");
+  const old = "2026-12-08T09:00:00Z";
+  assert.equal(quotaExhausted({ updatedAt: old, fiveHour: { remainingPercent: 0, resetsAt: "2026-12-08T13:00:00Z" } }, now), true);
+  assert.equal(quotaExhausted({ updatedAt: old, fiveHour: { remainingPercent: 0, resetsAt: "2026-12-08T11:00:00Z" } }, now), false);
+  assert.equal(quotaExhausted({ updatedAt: old, windows: [{ remainingPercent: 0 }] }, now), false);
+  assert.equal(quotaExhausted({ updatedAt: "2026-12-08T11:55:00Z", windows: [{ remainingPercent: 0 }] }, now), true);
+  assert.equal(quotaExhausted({ updatedAt: "2026-12-08T11:55:00Z", windows: [{ remainingPercent: 40 }] }, now), false);
+  assert.equal(quotaExhausted(null, now), false);
+});
+
+function serviceWith(states, { allowed = () => true } = {}) {
+  const calls = [];
+  const tmux = { async create(options) { calls.push(options); return { id: `noyau-${options.assistant}-1`, name: options.name, assistant: options.assistant, projectId: null, cwd: options.cwd, yolo: true, agentState: "working" }; } };
+  const service = new AgentCommunicationService({ tmux, engineQuota: { probe: probeOf(states), allowed } });
+  return { service, calls };
+}
+
+test("create: picks a funded Claude account and reports the fallback", async () => {
+  const { service, calls } = serviceWith({ codex: { exhausted: true }, claude: { exhausted: false, accountId: "acct-2" } });
+  const result = await service.create({ name: "Helper", assistant: "codex", model: "gpt-5.5", cwd: process.cwd(), prompt: "x", pickByQuota: true });
+  assert.equal(calls[0].assistant, "claude");
+  assert.equal(calls[0].claudeAccountId, "acct-2");
+  assert.equal(calls[0].model, null);
+  assert.deepEqual(result.engineFallback, { from: "codex", to: "claude", reason: "codex quota exhausted" });
+});
+
+test("create: strict, internal callers and all-exhausted keep the engine", async () => {
+  const exhausted = { codex: { exhausted: true }, claude: { exhausted: true }, antigravity: { exhausted: true } };
+  const strict = serviceWith({ claude: { exhausted: true } });
+  const kept = await strict.service.create({ name: "A", assistant: "claude", cwd: process.cwd(), pickByQuota: true, engineStrict: true });
+  assert.equal(strict.calls[0].assistant, "claude");
+  assert.equal(kept.engineFallback, undefined);
+  const internal = serviceWith({ claude: { exhausted: true } });
+  await internal.service.create({ name: "B", assistant: "claude", cwd: process.cwd() });
+  assert.equal(internal.calls[0].assistant, "claude");
+  const none = serviceWith(exhausted);
+  const result = await none.service.create({ name: "C", cwd: process.cwd(), pickByQuota: true });
+  assert.equal(none.calls[0].assistant, "codex");
+  assert.match(result.engineNote, /out of quota/);
+});
+
+test("quota service probe: primary first, then a funded account, live Claude readings only", async () => {
+  const { createQuotaSwitchService } = await import("./quotas/quota-switch-service.js");
+  const now = new Date().toISOString();
+  const resets = new Date(Date.now() + 3_600_000).toISOString();
+  const empty = { updatedAt: now, fiveHour: { remainingPercent: 0, resetsAt: resets }, sevenDay: { remainingPercent: 50 } };
+  const full = { updatedAt: now, fiveHour: { remainingPercent: 80 }, sevenDay: { remainingPercent: 60 } };
+  let claude = [];
+  let codexPrimary = null;
+  let codexAccounts = [];
+  const service = createQuotaSwitchService({
+    adminDisabledEngines: () => [],
+    claudeAccountQuotas: { snapshot: () => claude },
+    codexAccountRoutes: { snapshot: async () => codexAccounts },
+    engineAccountRoutes: {},
+    installedAssistants: {},
+    providerState: { get: (key) => key === "codex" ? codexPrimary : key === "antigravity" ? { updatedAt: now, windows: [{ remainingPercent: 0 }] } : null },
+    subscriptions: { enabled: () => true, disabledKeys: () => [], mode: () => "account" },
+    primaryProfileId: "owner",
+  });
+  claude = [{ id: "primary", connected: true, quota: { ...empty, source: "usage-live" } }, { id: "acct-2", connected: true, quota: { ...full, source: "usage-live" } }];
+  assert.deepEqual(await service.engineQuota("claude"), { exhausted: false, accountId: "acct-2" });
+  claude = [{ id: "primary", connected: true, quota: { ...empty, source: "session" } }];
+  assert.deepEqual(await service.engineQuota("claude"), { exhausted: false });
+  claude = [{ id: "primary", connected: true, quota: { ...empty, source: "usage-live" } }];
+  assert.deepEqual(await service.engineQuota("claude"), { exhausted: true });
+  codexPrimary = { source: "live", updatedAt: now, windows: [{ remainingPercent: 0, resetsAt: resets }] };
+  codexAccounts = [{ id: "work", connected: true, quota: { updatedAt: now, windows: [{ remainingPercent: 30 }] } }];
+  assert.deepEqual(await service.engineQuota("codex"), { exhausted: false, accountId: "work" });
+  codexAccounts = [];
+  assert.deepEqual(await service.engineQuota("codex"), { exhausted: true });
+  assert.deepEqual(await service.engineQuota("antigravity"), { exhausted: true });
+});

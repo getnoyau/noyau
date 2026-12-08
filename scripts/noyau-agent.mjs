@@ -50,6 +50,11 @@ async function getClient() {
   return { api, token, sessions, profileId, callerSessionId, callerName, cwd };
 }
 
+// One line on stderr so the JSON on stdout stays parseable.
+function printEngineFallback({ from, to, reason }, name = null) {
+  process.stderr.write(`Engine fallback${name ? ` for ${name}` : ""}: ${from} -> ${to} (${reason}). Pass --engine-strict to keep ${from}.\n`);
+}
+
 function print(data) {
   process.stdout.write(`${typeof data === "string" ? data : JSON.stringify(data, null, 2)}\n`);
 }
@@ -62,7 +67,7 @@ try {
     print(res.agents || []);
   } else if (command === "team" || command === "equipe") {
     // Launches several agents at once on a topic: each knows the topic, its teammates and who to report to.
-    let topic = null, assistant = null, model = null, project = null, worktree = null, cwd = null, capPercent = null, planFirst = false;
+    let topic = null, assistant = null, model = null, project = null, worktree = null, cwd = null, capPercent = null, planFirst = false, engineStrict = false;
     const members = [];
     const rest = args.slice(1);
     for (let i = 0; i < rest.length; i++) {
@@ -76,10 +81,12 @@ try {
       else if (rest[i] === "--cwd" || rest[i] === "-d") cwd = rest[++i];
       else if (rest[i] === "--budget" || rest[i] === "--plafond") capPercent = rest[++i];
       else if (rest[i] === "--plan") planFirst = true;
+      else if (rest[i] === "--engine-strict") engineStrict = true;
     }
-    if (!topic || members.length < 2 || members.length > 8 || members.some((member) => !member.name)) throw new Error("Usage: node scripts/noyau-agent.mjs team --topic 'Topic' --agent 'Name:prompt' --agent 'Name:prompt' [--assistant claude] [--project X] [--cwd directory] [--worktree|--local] [--plan] [--budget <% of weekly limit>] (2 to 8 agents)");
-    const res = await api("/api/agent-tools/team", { method: "POST", body: JSON.stringify({ topic, members, assistant, model, projectId: project, worktree, planFirst, cwd, capPercent, callerSessionId, callerName }) });
+    if (!topic || members.length < 2 || members.length > 8 || members.some((member) => !member.name)) throw new Error("Usage: node scripts/noyau-agent.mjs team --topic 'Topic' --agent 'Name:prompt' --agent 'Name:prompt' [--assistant claude [--engine-strict]] [--project X] [--cwd directory] [--worktree|--local] [--plan] [--budget <% of weekly limit>] (2 to 8 agents)");
+    const res = await api("/api/agent-tools/team", { method: "POST", body: JSON.stringify({ topic, members, assistant, model, projectId: project, worktree, planFirst, engineStrict, cwd, capPercent, callerSessionId, callerName }) });
     const created = res.agents || [];
+    for (const agent of created) if (agent.engineFallback) printEngineFallback(agent.engineFallback, agent.name);
     print({ success: true, topic, agents: created, team: res.team || null, next: `To follow progress: node ${process.argv[1]} wait ${created.map((agent) => agent.id).join(" ")}` });
   } else if (command === "wait" || command === "attendre") {
     // Waits for the agents to finish their turn then returns their last reply: the parent gets the results at once.
@@ -119,6 +126,7 @@ try {
     // null: the project decides (defaultWorktree in noyau.json or its settings).
     let worktree = null;
     let planFirst = false;
+    let engineStrict = false;
 
     const rest = args.slice(1);
     // fork <agent> [prompt]: new agent that inherits the whole thread of the given agent.
@@ -143,6 +151,8 @@ try {
         worktree = false;
       } else if (arg === "--plan") {
         planFirst = true;
+      } else if (arg === "--engine-strict") {
+        engineStrict = true;
       } else if (arg === "--fork") {
         fork = rest[++i];
       } else if (arg === "--desc" || arg === "--description") {
@@ -180,6 +190,7 @@ try {
       fork,
       worktree,
       planFirst,
+      engineStrict,
       callerSessionId,
       callerName,
     };
@@ -188,6 +199,7 @@ try {
       method: "POST",
       body: JSON.stringify(payload),
     });
+    if (res.engineFallback) printEngineFallback(res.engineFallback, res.agent?.name);
     print(res);
   } else if (["assign", "attach", "set-project"].includes(command)) {
     const target = args[1];
@@ -397,8 +409,10 @@ try {
     print(payload);
   } else {
     print(`Usage: node scripts/noyau-agent.mjs [create | assign | stop | list | read | send | find | rename | alias | memory | files | putfile]
-- create [--name <name>] [--prompt <text>] [--project <id|name>] [--assistant codex|claude|antigravity] [--model <id>] [--cwd <dir>] [--yolo|--no-yolo]
+- create [--name <name>] [--prompt <text>] [--project <id|name>] [--assistant codex|claude|antigravity [--engine-strict]] [--model <id>] [--cwd <dir>] [--yolo|--no-yolo]
   Create a Noyau agent for a project with an initial prompt (inherits the yolo/dangerous permission by default).
+  Without --assistant, Noyau picks the first engine/account with quota (codex > claude > antigravity). With --assistant,
+  an engine out of quota falls back to the next one with quota; add --engine-strict only when the founder named the engine.
 - assign <agent> <project>   : Assign an existing agent to a project by name or ID.
 - stop <agent>              : Stop and remove a Noyau agent.
 - engine <agent> <claude|codex|antigravity> [--model <id>] [--effort <level>] [--account <id>]

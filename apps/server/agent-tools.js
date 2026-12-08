@@ -8,6 +8,7 @@ import path from "node:path";
 import { projectExecFile } from "./project-exec.js";
 import { agentIdentity } from "./agent-identity.js";
 import { assertEngineAllowed, engineAllowed, resolveModel, RESTRICTABLE_ENGINES } from "./agent-restrictions.js";
+import { chooseEngine } from "./engine-quota-choice.js";
 import { GENERIC_ENGINES } from "./engine-registry.js";
 import { missionActive } from "./autonomy.js";
 
@@ -50,8 +51,10 @@ const notOwner = () => Object.assign(new Error("Only the agent owner can modify 
 
 export class AgentCommunicationService {
   // access: server sharing rules (read, write, ownership, folders). The server always provides it.
-  constructor({ tmux, store, projects = null, handover = null, agentStatus = null, workspaceRoot = process.cwd(), projectFiles = null, memory = null, projectSetup = null, access = null } = {}) {
+  constructor({ tmux, store, projects = null, handover = null, agentStatus = null, workspaceRoot = process.cwd(), projectFiles = null, memory = null, projectSetup = null, access = null, engineQuota = null } = {}) {
     this.tmux = tmux;
+    // { probe(engine, { profileId }), allowed(engine) }: picks an engine with quota for new agents.
+    this.engineQuota = engineQuota;
     this.access = access;
     this.projectSetup = projectSetup;
     this.store = store;
@@ -263,7 +266,7 @@ export class AgentCommunicationService {
   }
 
   // Several agents at once on a subject: each knows the subject, its teammates and who to report to.
-  async createTeam({ topic, members, assistant = null, model = null, projectId = null, cwd = null, worktree = false, callerSessionId = null, callerName = null, reportCommand = null, capPercent = null, profileId = null, planFirst = false }) {
+  async createTeam({ topic, members, assistant = null, model = null, projectId = null, cwd = null, worktree = false, callerSessionId = null, callerName = null, reportCommand = null, capPercent = null, profileId = null, planFirst = false, engineStrict = false, pickByQuota = false }) {
     topic = String(topic || "").trim();
     members = (Array.isArray(members) ? members : []).map((member) => ({ name: String(member?.name || "").trim().slice(0, 60), task: String(member?.task || "").trim().slice(0, 4000), assistant: ["claude", "codex", "antigravity"].includes(member?.assistant) ? member.assistant : null }));
     if (!topic || members.length < 2 || members.length > 8 || members.some((member) => !member.name)) throw new Error("Invalid team: a topic and 2 to 8 named agents are required.");
@@ -282,8 +285,8 @@ export class AgentCommunicationService {
         planFirst ? `${PLAN_INSTRUCTION} The founder approves from Noyau; notify ${lead} that your plan is awaiting approval.` : null,
         callerSessionId ? `When finished, send a short report to ${lead}${reportCommand ? ` (${reportCommand} send ${callerSessionId} "...")` : ""}.` : "When finished, summarize your work in a few lines for the founder.",
       ].filter(Boolean).join("\n");
-      const result = await this.create({ name: member.name, assistant: member.assistant || assistant, model: member.assistant && member.assistant !== assistant ? null : model, projectId, projectName: projectId, cwd, prompt, description: `Team "${topic.slice(0, 60)}": ${member.task.slice(0, 80) || member.name}`, worktree, callerSessionId, callerName, profileId });
-      created.push({ id: result.agent?.id, name: result.agent?.name, assistant: result.agent?.assistant, projectId: result.agent?.projectId || null, worktree: result.worktree || null });
+      const result = await this.create({ name: member.name, assistant: member.assistant || assistant, model: member.assistant && member.assistant !== assistant ? null : model, projectId, projectName: projectId, cwd, prompt, description: `Team "${topic.slice(0, 60)}": ${member.task.slice(0, 80) || member.name}`, worktree, callerSessionId, callerName, profileId, engineStrict, pickByQuota });
+      created.push({ id: result.agent?.id, name: result.agent?.name, assistant: result.agent?.assistant, projectId: result.agent?.projectId || null, worktree: result.worktree || null, ...(result.engineFallback ? { engineFallback: result.engineFallback } : {}) });
     }
     // The UI groups teammates under their common subject.
     const teamTag = { id: `team-${Date.now().toString(36)}`, name: topic.slice(0, 60) };
@@ -312,6 +315,10 @@ export class AgentCommunicationService {
     worktree = false,
     repositories = null,
     planFirst = false,
+    // Keep the given engine even when its quota is used up (the founder named it).
+    engineStrict = false,
+    // Agent-tools path: choose an engine/account with quota (codex > claude > antigravity).
+    pickByQuota = false,
     // Internal only (not exposed over HTTP): resume a rewritten Claude transcript, and launch on given engine accounts.
     resumeFrom = null,
     claudeAccountId = null,
@@ -403,6 +410,23 @@ export class AgentCommunicationService {
       targetAssistant = inherited ? RESTRICTABLE_ENGINES.find((engine) => engineAllowed(inherited, engine)) : "codex";
     }
     if (inherited && !assistant && !engineAllowed(inherited, targetAssistant)) targetAssistant = RESTRICTABLE_ENGINES.find((engine) => engineAllowed(inherited, engine));
+    let engineFallback = null, engineNote = null;
+    if (pickByQuota && this.engineQuota && !forkFrom && !claudeAccountId && !codexAccountId && !engineAccountId) {
+      const owner = profileId || caller?.profileId || null;
+      const allowed = (engine) => {
+        if (inherited && !engineAllowed(inherited, engine)) return false;
+        if (this.engineQuota.allowed && !this.engineQuota.allowed(engine)) return false;
+        try { if (owner && this.access?.assertLimits) this.access.assertLimits(owner, engine); } catch { return false; }
+        return true;
+      };
+      const choice = await chooseEngine({ requested: assistant ? targetAssistant : null, strict: engineStrict === true, allowed, probe: (engine) => this.engineQuota.probe(engine, { profileId: owner }) });
+      if (choice.engine !== targetAssistant) model = null; // a model id of one engine means nothing to another
+      targetAssistant = choice.engine;
+      if (choice.accountId && targetAssistant === "claude") claudeAccountId = choice.accountId;
+      if (choice.accountId && targetAssistant === "codex") codexAccountId = choice.accountId;
+      if (choice.fallback) engineFallback = choice.fallback;
+      if (choice.allExhausted) engineNote = `Every engine is out of quota: created on ${targetAssistant}, it starts when its quota resets.`;
+    }
     assertEngineAllowed(inherited, targetAssistant);
     if (profileId && this.access?.assertLimits) this.access.assertLimits(profileId, targetAssistant);
     const requestedModel = model == null || model === "" ? null : String(model).trim();
@@ -480,6 +504,8 @@ export class AgentCommunicationService {
         ...(isolated ? { worktree: isolated.path, branch: isolated.branch, ...(isolated.repositories?.length > 1 ? { repositories: isolated.repositories.map((repo) => repo.rel || repo.name) } : {}), ...(isolated.scripts ? { scripts: isolated.scripts } : {}), ...(isolated.warnings?.length ? { warnings: isolated.warnings } : {}) } : {}),
         state: session.agentState,
       },
+      ...(engineFallback ? { engineFallback } : {}),
+      ...(engineNote ? { engineNote } : {}),
     };
   }
 

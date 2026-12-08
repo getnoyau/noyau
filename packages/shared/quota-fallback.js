@@ -13,6 +13,17 @@ export function quotaConfirmed(quota, now = Date.now(), maxAgeMs = 15 * 60_000) 
   return windows.length > 0 && windows.every((window) => Number.isFinite(window.remainingPercent) && window.remainingPercent > 0 && window.remainingPercent <= 100);
 }
 
+// A window at 0 % that has not reset yet: a reading with a future reset stays valid however old it is.
+export function quotaExhausted(quota, now = Date.now(), maxAgeMs = 15 * 60_000) {
+  const updated = Date.parse(quota?.updatedAt || "");
+  const fresh = Number.isFinite(updated) && updated <= now && now - updated <= maxAgeMs;
+  return quotaWindows(quota).some((window) => {
+    if (!Number.isFinite(window?.remainingPercent) || window.remainingPercent > 0) return false;
+    const reset = Date.parse(window.resetsAt || "");
+    return Number.isFinite(reset) ? reset > now : fresh;
+  });
+}
+
 // Only suggest a different engine when every reported quota window is fresh and positive.
 // The migration starts the target on its usual account, so that subscription must be enabled.
 // With quotas.claudeAccounts, a funded Claude account from the settings is offered as "claude:<accountId>"

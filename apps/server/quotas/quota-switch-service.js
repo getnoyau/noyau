@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { quotaFallbacks, subscriptionKey } from "../../../packages/shared/quota-fallback.js";
+import { quotaConfirmed, quotaExhausted, quotaFallbacks, quotaWindows, subscriptionKey } from "../../../packages/shared/quota-fallback.js";
 import { assertEngineAllowed } from "../agent-restrictions.js";
 import { paneAgentState } from "../agent-status.js";
 import { selectClaudeAccount, selectClaudeFallback } from "../claude-account-selection.js";
@@ -21,6 +21,7 @@ const CLAUDE_LIVE_SOURCES = new Set(["usage-live", "statusline-live"]);
 const BUILTIN_QUOTA_ENGINES = new Set(["claude", "codex", "antigravity"]);
 
 const claudeQuotaTrusted = (account) => CLAUDE_LIVE_SOURCES.has(account.quota?.source);
+const quotaWindowsLeft = (account) => quotaWindows(account.quota).map((window) => window.remainingPercent);
 
 // Manages automatic account/engine failover when quotas run out, plus host quota and subscription views.
 export function createQuotaSwitchService({
@@ -96,6 +97,37 @@ export function createQuotaSwitchService({
       if (account) return { target: "claude", claudeAccountId: account.id };
     }
     return null;
+  }
+
+  // New agent: an account of `engine` with quota for this owner, primary first. Unknown quota counts as available.
+  function firstFunded(accounts) {
+    const open = accounts.filter((account) => !quotaExhausted(account.quota));
+    if (!accounts.length) return { exhausted: false };
+    const primary = open.find((account) => account.id === "primary");
+    if (primary) return { exhausted: false };
+    const confirmed = open.filter((account) => quotaConfirmed(account.quota)).sort((a, b) => Math.min(...quotaWindowsLeft(b)) - Math.min(...quotaWindowsLeft(a)));
+    const account = confirmed[0] || open[0];
+    return account ? { exhausted: false, accountId: account.id } : { exhausted: true };
+  }
+
+  async function engineQuota(engine, { profileId = primaryProfileId } = {}) {
+    const usable = (account) => account.enabled !== false && subscriptions.enabled(engine, account.id === "primary" ? null : account.id);
+    if (engine === "claude") {
+      // Session-derived Claude readings mix accounts: only live ones may mark an account as exhausted.
+      const accounts = claudeAccountQuotas.snapshot()
+        .filter((account) => canUseSubscription(profileId, `claude:${account.id}`) && !account.router && usable(account) && (account.id === "primary" || account.connected !== false))
+        .map((account) => ({ ...account, quota: claudeQuotaTrusted(account) ? account.quota : null }));
+      return firstFunded(accounts);
+    }
+    if (engine === "codex") {
+      const accounts = (await codexAccountCandidates({ profileId })).filter((account) => usable(account) && (account.id === "primary" || account.connected));
+      return firstFunded(accounts);
+    }
+    if (engine === "antigravity") {
+      if (!canUseSubscription(profileId, "antigravity") || !subscriptions.enabled("antigravity")) return { exhausted: false };
+      return { exhausted: quotaExhausted(providerState.get("antigravity")) };
+    }
+    return { exhausted: false };
   }
 
   // Second-model review: every other engine with confirmed quota, best first (a funded Claude settings account as "claude:<id>").
@@ -412,6 +444,7 @@ export function createQuotaSwitchService({
 
   return {
     codexQuotaView,
+    engineQuota,
     hostQuotas,
     reviewerEngines,
     noteQuotaSwitch,
