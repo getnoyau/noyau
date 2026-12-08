@@ -14,7 +14,7 @@ const SIGNUP_HTML = `<body style="margin:0;font:16px system-ui;background:#fafaf
 
 // A fake server: one frame rendered by Chromium, an agent that asked the user to act, a locked project vault.
 // silentStream: the live stream sends no frame (a still page, a slow relay); closeOnStream: the browser closes under the ask.
-async function mockServer(page, browserContext, { silentStream = false, closeOnStream = false, canGoBack = false, botCheck = null, lent = null, chrome = false, pairing = false, reason = REASON } = {}) {
+async function mockServer(page, browserContext, { silentStream = false, closeOnStream = false, canGoBack = false, botCheck = null, lent = null, chrome = false, pairing = false, reason = REASON, chromeSilent = false } = {}) {
   const shot = await browserContext.newPage();
   await shot.setViewportSize({ width: 1280, height: 800 });
   await shot.setContent(SIGNUP_HTML);
@@ -34,8 +34,10 @@ async function mockServer(page, browserContext, { silentStream = false, closeOnS
     // The page continued in the user's own Chrome: the same live view, through the extension.
     const handoverState = () => ({ lent: true, handover: true, url: "https://social.example/signup", title: "Sign up", site: "https://social.example", controller: "user", remote: "on", widthPx: 1280, heightPx: 800, ask: server.ask, botCheck: null, canGoBack: true, steps: [] });
     if (pathname === `${BASE}/handover` && request.method() === "POST") { server.handovers.push(body); server.handover = true; return json({ open: true, state: handoverState() }); }
-    if (pathname === `${BASE}/handover`) return json({ open: server.handover, state: server.handover ? handoverState() : null, recordings: [] });
-    if (pathname === `${BASE}/handover/frame`) return json({ data: frame, widthPx: 1280, heightPx: 800, atMs: 1 });
+    if (pathname === `${BASE}/handover` && request.method() === "GET") return json({ open: server.handover, state: server.handover ? handoverState() : null, recordings: [] });
+    if (pathname === `${BASE}/handover/frame`) return chromeSilent ? json({ error: "The page has no image yet." }, 404) : json({ data: frame, widthPx: 1280, heightPx: 800, atMs: 1 });
+    if (pathname === `${BASE}/handover/stream` && chromeSilent) return route.fulfill({ status: 200, contentType: "text/event-stream", body: `event: state\ndata: ${JSON.stringify(handoverState())}\n\n` });
+    if (pathname === `${BASE}/handover` && request.method() === "DELETE") { server.handover = false; server.handoverCancelled = true; return json({ closed: true }); }
     if (pathname === `${BASE}/handover/stream`) return route.fulfill({ status: 200, contentType: "text/event-stream", body: `event: state\ndata: ${JSON.stringify(handoverState())}\n\nevent: frame\ndata: ${JSON.stringify({ data: frame, widthPx: 1280, heightPx: 800 })}\n\n` });
     if (pathname === `${BASE}/handover/action`) { server.handoverActions.push(body); return json({ step: { actor: "user", action: body.type }, state: handoverState() }); }
     if (pathname === `${BASE}/handover/control`) {
@@ -368,6 +370,13 @@ for (const theme of ["noyau", "light"]) {
       await page.getByTestId("mission-browser-done").click();
       await expect.poll(() => server.handoverControls.at(-1)?.controller).toBe("agent");
       await expect(page.getByTestId("mission-browser-lent")).toHaveCount(0);
+      // Not the agent's own browser looking like it waits for taps: a plain "handed back".
+      await expect(page.getByTestId("mission-browser-chrome-after")).toContainText("Handed back to the agent");
+      await expect(page.getByTestId("mission-browser-screen")).toHaveCount(0);
+      expect(await auditUi(page, { scope: ".mission-browser" })).toEqual([]);
+      await page.screenshot({ path: shotPath(`continue-in-chrome-after-${label}-${theme}.png`) });
+      await page.getByTestId("mission-browser-after-agent").click();
+      await expect(page.getByTestId("mission-browser-live")).toBeVisible();
     });
   }
 }
@@ -388,13 +397,19 @@ for (const theme of ["noyau", "light"]) {
       const lineHeight = await reason.evaluate((node) => parseFloat(getComputedStyle(node).lineHeight));
       expect((await reason.boundingBox()).height).toBeLessThanOrEqual(lineHeight * 2 + 1);
       expect((await card.getByTestId("chrome-access-approve").boundingBox()).height).toBeGreaterThanOrEqual(44);
-      expect(await auditUi(page, { scope: ".bench-card" })).toEqual([]);
       await page.screenshot({ path: shotPath(`ask-card-pairing-${label}-${theme}.png`) });
+      expect(await auditUi(page, { scope: ".bench-card" })).toEqual([]);
 
       await card.getByRole("button", { name: "Show more" }).click();
       expect((await reason.boundingBox()).height).toBeGreaterThan(lineHeight * 2 + 1);
+      // Continue first: the browser is not connected yet, so the code to check is pointed out.
+      await expect(card.getByTestId("continue-in-chrome")).toHaveClass(/ny-btn--primary/);
+      await card.getByTestId("continue-in-chrome").click();
+      await expect(card.getByTestId("chrome-access-prompt")).toHaveClass(/is-asked/);
+      expect(server.handovers).toEqual([]);
       await card.getByTestId("chrome-access-approve").click();
       await expect.poll(() => server.pairingAnswers[0]).toEqual({ method: "POST", pathname: "/api/extension/pair-requests/r1/approve" });
+      await expect.poll(() => server.handovers.length, { message: "approving opens the page in that Chrome" }).toBe(1);
       await expect(card.getByTestId("chrome-access-prompt")).toHaveCount(0);
     });
   }
@@ -415,5 +430,30 @@ for (const theme of ["noyau", "light"]) {
     await expect(live).not.toHaveClass(/is-fullscreen/);
     await expect(page.getByTestId("timeline-closed")).toHaveAttribute("data-count", "1");
   });
+}
+
+// The page is still opening in the user's Chrome: a clear wait, nothing to tap and no hand-back by mistake.
+for (const theme of ["noyau", "light"]) {
+  for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 800 }]]) {
+    test(`continue in my Chrome ${label} ${theme}: before the first image, a wait screen and Cancel instead of Done`, async ({ page, context }) => {
+      await page.setViewportSize(viewport);
+      const server = await mockServer(page, context, { botCheck: "cloudflare", chrome: true, chromeSilent: true });
+      await page.goto(`/e2e/mission-browser.html?theme=${theme}&ask=${encodeURIComponent(REASON)}&botcheck=${encodeURIComponent("https://social.example/signup")}&chrome=1&pane=${label === "phone" ? 0 : 1}`);
+      await page.getByTestId("browser-ask-card").getByTestId("continue-in-chrome").click();
+      await expect.poll(() => server.handovers.length).toBe(1);
+      if (label === "phone") await page.goto(`/e2e/mission-browser.html?theme=${theme}`);
+      await expect(page.getByTestId("mission-browser-chrome-wait")).toBeVisible();
+      await expect(page.getByTestId("mission-browser-chrome-opening")).toContainText("Opening in your Chrome");
+      await expect(page.getByTestId("mission-browser-done")).toHaveCount(0);
+      await expect(page.getByTestId("mission-browser-takeover")).toBeDisabled();
+      await expect(page.getByTestId("mission-browser-screen")).toHaveCount(0);
+      expect(await auditUi(page, { scope: ".mission-browser" })).toEqual([]);
+      await page.screenshot({ path: shotPath(`continue-in-chrome-wait-${label}-${theme}.png`) });
+      await page.getByTestId("mission-browser-chrome-cancel").click();
+      await expect.poll(() => server.handoverCancelled).toBe(true);
+      expect(server.handoverControls, "cancelling does not answer the agent").toEqual([]);
+      await expect(page.getByTestId("mission-browser-chrome-wait")).toHaveCount(0);
+    });
+  }
 }
 

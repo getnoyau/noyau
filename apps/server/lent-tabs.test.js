@@ -83,7 +83,7 @@ async function serve(t) {
   const apiTokens = new ApiTokenService({ file: path.join(dir, "api-tokens.json"), profiles });
   await apiTokens.load();
   const pairing = new ExtensionPairing({ apiTokens });
-  const lentTabs = new LentTabs({ blockedPorts: [4242] });
+  const lentTabs = new LentTabs({ blockedPorts: [4242], pairedTokens: (profileId) => apiTokens.list(profileId).filter((token) => token.scope === "extension").map((token) => token.id) });
   const missionBrowsers = new MissionBrowsers({ dataDir: dir, launch: async () => { throw new Error("not launched in this test"); } });
   t.after(() => { lentTabs.close(); return missionBrowsers.closeAll(); });
   const sessions = new Map([["s1", { profileId: "alex" }], ["s2", { profileId: "sam" }]]);
@@ -278,10 +278,10 @@ test("routes: the user watches the lent tab from the pane and drives it after an
 
 test("routes: hand-over opens the page in the user's own Chrome; only the user watches and drives it, the agent never reaches it", async (t) => {
   const { call, tokenFor, base, lentTabs } = await serve(t);
-  const alex = await tokenFor("alex");
   const body = { url: "https://www.npmjs.com/login" };
 
-  assert.equal((await call("POST", "/api/sessions/s1/browser/handover", { cookie: true, body })).status, 409, "no extension listening yet");
+  assert.equal((await call("POST", "/api/sessions/s1/browser/handover", { cookie: true, body })).status, 409, "no browser paired yet");
+  const alex = await tokenFor("alex");
   const inbox = call("GET", "/api/extension/handovers/next", { token: alex });
   await waitFor(() => lentTabs.extensionOnline("alex"));
   assert.equal(lentTabs.extensionOnline("sam"), false);
@@ -319,3 +319,20 @@ test("routes: hand-over opens the page in the user's own Chrome; only the user w
   assert.equal(lentTabs.handoverOf("s1"), null);
   assert.equal((await call("GET", "/api/extension/handover/s1/next", { token: alex })).status, 410, "the extension lets go of the tab");
 });
+
+test("routes: a hand-over sent while the paired Chrome sleeps waits for its first poll", async (t) => {
+  const { call, tokenFor, lentTabs } = await serve(t);
+  const alex = await tokenFor("alex");
+  assert.deepEqual([lentTabs.extensionOnline("alex"), lentTabs.extensionPaired("alex"), lentTabs.extensionPaired("sam")], [false, true, false]);
+  const opened = await call("POST", "/api/sessions/s1/browser/handover", { cookie: true, body: { url: "https://www.npmjs.com/login" } });
+  assert.equal(opened.status, 200);
+  assert.equal((await call("GET", "/api/extension/handover/s1/next", { token: alex })).status, 410, "not claimed yet");
+  const sam = await tokenFor("sam");
+  lentTabs.claimFor(lentTabs.pairedTokens("sam")[0], "sam", lentTabs.inboxOf(lentTabs.pairedTokens("sam")[0], "sam"));
+  assert.equal(lentTabs.handoverOf("s1").tokenId, null, "never another profile's browser");
+  assert.ok(sam);
+  const inbox = await call("GET", "/api/extension/handovers/next", { token: alex });
+  assert.deepEqual(inbox.body.handover, { sessionId: "s1", url: "https://www.npmjs.com/login", agentName: "" });
+  assert.ok(lentTabs.handoverOwnedBy("s1", lentTabs.onlineToken("alex")));
+});
+

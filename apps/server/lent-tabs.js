@@ -15,6 +15,8 @@ const NAVIGATION_TIMEOUT_MS = 45_000;
 const IDLE_STOP_MS = 60_000;
 // A paired extension that polled its inbox this recently can take a hand-over.
 const ONLINE_MS = 90_000;
+// A paired Chrome whose worker sleeps wakes on its 1 min alarm: a hand-over waits that long for it.
+const UNCLAIMED_MS = 3 * 60_000;
 const MAX_STEPS = 100;
 const MAX_SELECTOR_CHARS = 500;
 const MAX_TYPED_CHARS = 5000;
@@ -371,8 +373,9 @@ export class LentTab {
 }
 
 export class LentTabs {
-  constructor({ now = () => Date.now(), audit = () => {}, blockedPorts = [] } = {}) {
-    Object.assign(this, { now, audit, blockedPorts });
+  // pairedTokens(profileId): ids of the profile's live extension keys, listening or not.
+  constructor({ now = () => Date.now(), audit = () => {}, blockedPorts = [], pairedTokens = () => [] } = {}) {
+    Object.assign(this, { now, audit, blockedPorts, pairedTokens });
     this.tabs = new Map();
     // sessionId -> LentTab in "handover" mode: separate from lendings, so the agent's own browser keeps its routes.
     this.handovers = new Map();
@@ -437,6 +440,7 @@ export class LentTabs {
   inboxNext(tokenId, profileId, waitMs = POLL_WAIT_MS) {
     const inbox = this.inboxOf(tokenId, profileId);
     inbox.seenAtMs = this.now();
+    this.claimFor(tokenId, profileId, inbox);
     if (inbox.queue.length) return Promise.resolve(inbox.queue.shift());
     return new Promise((resolve) => {
       const done = () => {
@@ -465,32 +469,50 @@ export class LentTabs {
     return Boolean(this.onlineToken(profileId));
   }
 
+  // Paired, even if its worker sleeps right now: a hand-over is then taken by the first of its browsers to poll.
+  extensionPaired(profileId) {
+    return this.extensionOnline(profileId) || this.pairedTokens(profileId).length > 0;
+  }
+
+  // Hand-overs sent while no browser listened go to the first paired one of the profile that polls.
+  claimFor(tokenId, profileId, inbox) {
+    for (const tab of this.handovers.values()) {
+      if (tab.tokenId || tab.profileId !== profileId || !this.pairedTokens(profileId).includes(tokenId)) continue;
+      tab.tokenId = tokenId;
+      tab.lastPollAtMs = this.now();
+      inbox.queue.push(tab.opening);
+    }
+  }
+
   // The user asks Noyau to open a page in their own Chrome and drive it from here (a bot check, a sign-in).
   handover({ sessionId, profileId, url, title = "", agentName = "", ask = null }) {
     const clean = cleanPageUrl(url);
     if (!clean) throw fail("Only a web page (http or https) can be opened in Chrome.");
     const tokenId = this.onlineToken(profileId);
-    if (!tokenId) throw fail("Noyau for Chrome is not listening: open Chrome on your computer, with the extension connected to Noyau.", 409, "no-extension");
+    if (!tokenId && !this.extensionPaired(profileId)) throw fail("Connect Noyau for Chrome on your computer first.", 409, "no-extension");
     this.endHandover(sessionId, "replaced");
     const tab = new LentTab({ sessionId, profileId, tokenId, url: clean, title: text(title, 300), now: this.now, mode: "handover" });
     tab.relayedAsk = ask ? { id: ask.id, reason: ask.reason, atMs: ask.atMs } : null;
+    tab.opening = { sessionId, url: clean, agentName: text(agentName, 80) };
     this.handovers.set(sessionId, tab);
-    const inbox = this.inboxOf(tokenId, profileId);
-    inbox.queue.push({ sessionId, url: clean, agentName: text(agentName, 80) });
-    for (const wake of [...inbox.waiters]) wake();
+    if (tokenId) {
+      const inbox = this.inboxOf(tokenId, profileId);
+      inbox.queue.push(tab.opening);
+      for (const wake of [...inbox.waiters]) wake();
+    }
     this.audit("chrome-extension.handover", { profileId, sessionId, tokenId, site: siteOf(clean) });
     return tab;
   }
 
   handoverOf(sessionId) {
     const tab = this.handovers.get(sessionId);
-    if (tab && tab.lastPollAtMs < this.now() - IDLE_STOP_MS) { this.endHandover(sessionId, "idle"); return null; }
+    if (tab && tab.lastPollAtMs < this.now() - (tab.tokenId ? IDLE_STOP_MS : UNCLAIMED_MS)) { this.endHandover(sessionId, "idle"); return null; }
     return tab || null;
   }
 
   handoverOwnedBy(sessionId, tokenId) {
     const tab = this.handoverOf(sessionId);
-    return tab && tab.tokenId === tokenId ? tab : null;
+    return tab && tab.tokenId && tab.tokenId === tokenId ? tab : null;
   }
 
   // The tab stays open in the user's Chrome; the extension lets go of it on its next poll (410).

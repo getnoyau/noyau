@@ -390,7 +390,14 @@ export function AgentConversation({ session, connected, api, dictating = false, 
     query.addEventListener("change", sync);
     return () => query.removeEventListener("change", sync);
   }, []);
-  useEffect(() => { if (narrowSide) setTimelineOpen(false); }, [narrowSide]);
+  // Closes the side panel when the screen turns narrow; on a first render already narrow, a pane opened by the URL
+  // (a "Your turn in the browser" notification) stays open.
+  const wasNarrowRef = useRef(null);
+  useEffect(() => {
+    const wasNarrow = wasNarrowRef.current;
+    wasNarrowRef.current = narrowSide;
+    if (narrowSide && wasNarrow === false) setTimelineOpen(false);
+  }, [narrowSide]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const onSkillAdded = (event) => {

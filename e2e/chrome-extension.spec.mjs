@@ -326,3 +326,79 @@ test("lend a tab: the agent reads and acts in it, never in secret fields, asks b
     for (const dir of [extension, profile, tokens]) await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+// A page that records every click it gets: the user's taps must arrive as trusted clicks at the right spot.
+const CLICK_LOG = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Verify you are human</title><style>
+body { margin: 0; font: 16px system-ui, sans-serif; background: #f7f5f0; }
+#box { position: absolute; left: 120px; top: 160px; width: 300px; height: 90px; border: 2px solid #999; display: grid; place-items: center; background: #fff; }
+</style></head><body><h1 style="margin:24px">Verify you are human</h1><div id="box">I'm not a robot</div>
+<script>window.clicks = []; addEventListener("click", (event) => { window.clicks.push({ trusted: event.isTrusted, x: event.clientX, y: event.clientY, id: event.target.id }); document.getElementById("box").textContent = "Checked"; });</script>
+</body></html>`;
+
+test("continue in my Chrome: the page opens in a new tab, a tap on a 390 px phone lands there as a trusted click, hand back says so", async () => {
+  test.setTimeout(240_000);
+  const noyau = await startIsolatedNoyau({ claudeScript: PROMPT_CLI });
+  const site = http.createServer((request, response) => response.writeHead(200, { "content-type": "text/html" }).end(CLICK_LOG));
+  await new Promise((resolve) => site.listen(0, "127.0.0.1", resolve));
+  const siteUrl = `http://127.0.0.1:${site.address().port}/challenge`;
+  const extension = await extensionCopy();
+  const profile = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-ext-profile-"));
+  const context = await chromium.launchPersistentContext(profile, {
+    channel: "chromium", ignoreHTTPSErrors: true, colorScheme: "dark",
+    args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, "--ignore-certificate-errors"],
+  });
+  try {
+    const worker = context.serviceWorkers()[0] || await context.waitForEvent("serviceworker");
+    const extensionId = new URL(worker.url()).host;
+    await noyau.login(context);
+    const panel = await context.newPage();
+    await panel.goto(`chrome-extension://${extensionId}/src/sidepanel.html`);
+    await panel.getByLabel("Connection link or server address").fill(noyau.url);
+    await panel.getByTestId("request-access").click();
+    await expect(panel.getByTestId("access-waiting")).toBeVisible();
+    const { requests } = await noyau.api(context, "GET", "/api/extension/pair-requests");
+    await noyau.api(context, "POST", `/api/extension/pair-requests/${requests[0].id}/approve`);
+    await expect(panel.getByRole("button", { name: "Connection", exact: true })).toBeVisible({ timeout: 15_000 });
+    await panel.close();
+
+    const sessionId = await noyau.createSession(context, "Publisher");
+    await noyau.api(context, "POST", `/api/sessions/${sessionId}/browser/handover`, { url: siteUrl });
+    await expect.poll(() => context.pages().some((page) => page.url() === siteUrl), { timeout: 90_000 }).toBe(true);
+    const tab = context.pages().find((page) => page.url() === siteUrl);
+    await tab.waitForLoadState();
+
+    const phone = await context.newPage();
+    await phone.setViewportSize({ width: 390, height: 844 });
+    // The "Your turn in the browser" notification's link: the pane opens over the conversation, even on a phone.
+    await phone.goto(`${noyau.url}/?session=${encodeURIComponent(sessionId)}&browser=1`);
+    const image = phone.getByTestId("mission-browser-screen").locator("img");
+    await expect(image).toBeVisible({ timeout: 30_000 });
+    await expect(phone.getByTestId("mission-browser-lent")).toBeVisible();
+    await phone.screenshot({ path: `${SHOTS}-handover-phone.png` });
+
+    // The middle of the box, in the tab's own pixels, scaled onto the phone's image.
+    const tabWidth = await tab.evaluate(() => innerWidth);
+    const box = await image.boundingBox();
+    const scale = box.width / tabWidth;
+    await phone.mouse.click(box.x + 270 * scale, box.y + 205 * scale);
+    await expect.poll(() => tab.evaluate(() => window.clicks), { timeout: 15_000 }).toHaveLength(1);
+    const [click] = await tab.evaluate(() => window.clicks);
+    expect(click.trusted).toBe(true);
+    expect(click.id).toBe("box");
+    expect(Math.abs(click.x - 270)).toBeLessThanOrEqual(8);
+    expect(Math.abs(click.y - 205)).toBeLessThanOrEqual(8);
+
+    await phone.getByTestId("mission-browser-takeover").click();
+    await expect(phone.getByTestId("mission-browser-chrome-after")).toBeVisible({ timeout: 15_000 });
+    expect(await auditUi(phone, { scope: ".mission-browser" })).toEqual([]);
+    await phone.screenshot({ path: `${SHOTS}-handover-after.png` });
+    expect(tab.isClosed(), "the page stays open in the user's Chrome").toBe(false);
+  } finally {
+    await context.close();
+    site.close();
+    await noyau.stop();
+    await fs.rm(extension, { recursive: true, force: true });
+    await fs.rm(profile, { recursive: true, force: true });
+  }
+});
+
