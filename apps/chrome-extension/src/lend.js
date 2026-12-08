@@ -3,6 +3,7 @@
 // them in that one tab, on sites the user allowed, under a visible indicator, until the user, the agent or a closed
 // panel stops it. Nothing is read from the tab outside an agent action of a running lending.
 import { ApiError } from "./api.js";
+import { RemoteDriver } from "./remote.js";
 
 const RETRY_MS = 2000;
 const LOAD_TIMEOUT_MS = 30_000;
@@ -197,6 +198,18 @@ export class Lending {
     this.lastStep = "";
     this.page = { url: "", title: "" };
     this.granted = new Set();
+    this.remoteStatus = "off";
+    this.remote = new RemoteDriver({
+      chromeApi,
+      tabId,
+      onFrame: (frame) => this.client.lendFrame(this.sessionId, frame),
+      onStatus: (status) => {
+        if (this.remoteStatus === status) return;
+        this.remoteStatus = status;
+        this.onChange();
+        if (!this.stopped) this.client.lendRemote(this.sessionId, status, this.page).catch(() => {});
+      },
+    });
   }
 
   // Called from the user's click, so the site prompt is tied to it.
@@ -212,7 +225,11 @@ export class Lending {
     await this.client.lendStart({ sessionId: this.sessionId, url, title });
     await this.mark(true);
     // Any new page in the tab (a link, a form, the user) gets the indicator back; a closed tab ends the lending.
-    this.onTabUpdated = (id, change) => { if (id === this.tabId && change.status === "complete" && !this.stopped) void this.mark(true); };
+    this.onTabUpdated = (id, change) => {
+      if (id !== this.tabId || change.status !== "complete" || this.stopped) return;
+      void this.mark(true);
+      void this.remote.still();
+    };
     this.onTabRemoved = (id) => { if (id === this.tabId) void this.end("closed"); };
     this.chromeApi.tabs.onUpdated.addListener(this.onTabUpdated);
     this.chromeApi.tabs.onRemoved?.addListener(this.onTabRemoved);
@@ -256,6 +273,16 @@ export class Lending {
   }
 
   async run(action) {
+    // From Noyau, not the agent: someone watches the tab, the user drives it from there, or who holds it changed.
+    if (action.type === "watch") {
+      await (action.on ? this.remote.watch(action.maxWidthPx) : this.remote.stop());
+      return { ok: true };
+    }
+    if (action.type === "control") return this.handOver(action.controller);
+    if (action.type === "input") {
+      if (this.controller !== "user") return { ok: false, code: "taken-over" };
+      return this.remote.input(action.input || {});
+    }
     if (this.controller === "user") return { ok: false, code: "taken-over" };
     const tab = await this.currentTab();
     // Without access to the page Chrome hides its address: the tab left the sites the user allowed.
@@ -350,6 +377,15 @@ export class Lending {
     await this.client.lendControl(this.sessionId, controller).catch(() => {});
   }
 
+  // The user took the tab over (or handed it back) from Noyau: on the PC, that tab comes to the front for them.
+  async handOver(controller) {
+    if (!["agent", "user"].includes(controller)) return { ok: false, code: "failed" };
+    this.controller = controller;
+    if (controller === "user") await this.chromeApi.tabs.update(this.tabId, { active: true }).catch(() => {});
+    this.onChange();
+    return { ok: true };
+  }
+
   // Stop from the panel, the page or Noyau: the agent loses the tab, the indicator goes, site access is given back.
   async end(reason = "stopped") {
     if (this.stopped) return;
@@ -359,6 +395,7 @@ export class Lending {
     this.chromeApi.tabs.onRemoved?.removeListener(this.onTabRemoved);
     this.port?.postMessage?.({ stopped: true });
     this.port?.disconnect?.();
+    await this.remote.stop();
     if (reason !== "ended") await this.client.lendStop(this.sessionId).catch(() => {});
     await this.mark(false);
     const serverPattern = sitePattern(this.serverOrigin);

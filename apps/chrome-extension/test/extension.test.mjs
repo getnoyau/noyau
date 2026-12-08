@@ -8,6 +8,7 @@ import { ApiError, NoyauClient, pair, withPage } from "../src/api.js";
 import { PAGE_LIMIT, capBytes, cleanUrl, pageForAgent } from "../src/capture.js";
 import { browserLabel, originPattern, parseConnection, serverOrigin } from "../src/connection.js";
 import { Lending, siteOf, sitePattern } from "../src/lend.js";
+import { keyEvents } from "../src/remote.js";
 import { agentState, defaultAgentName, installedEngines, oneClickOptions, sortAgents, visibleMessages, waitingItems } from "../src/model.js";
 import { Vault, newKey, seal, unseal } from "../src/vault.js";
 
@@ -131,7 +132,7 @@ test("side panel model: waiting agents first, one-click options, readable messag
 test("manifest: narrow permissions, no remote code, every referenced file exists", () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8"));
   assert.equal(manifest.manifest_version, 3);
-  assert.deepEqual(manifest.permissions.sort(), ["activeTab", "contextMenus", "scripting", "sidePanel", "storage"]);
+  assert.deepEqual(manifest.permissions.sort(), ["activeTab", "contextMenus", "debugger", "scripting", "sidePanel", "storage"]);
   assert.deepEqual(manifest.host_permissions, ["http://127.0.0.1/*", "http://localhost/*"]);
   assert.equal(manifest.content_scripts, undefined);
   assert.equal(manifest.externally_connectable, undefined);
@@ -166,6 +167,28 @@ function fakeChrome({ url = "https://shop.example/cart", granted = ["https://sho
     scripting: { executeScript: async ({ func, args }) => { calls.push([func.name, args[0]]); return [{ result: func.name === "operateInTab" ? inTab(args[0]) : undefined }]; } },
     action: { setBadgeText: async ({ text }) => calls.push(["badge", text]), setBadgeBackgroundColor: async () => {}, setTitle: async () => {} },
     runtime: {},
+    debugger: fakeDebugger(calls),
+  };
+}
+
+// chrome.debugger: records commands; the test fires screencast frames and a detach by hand.
+function fakeDebugger(calls) {
+  const events = new Set();
+  const detaches = new Set();
+  return {
+    commands: [],
+    attach: async (target, version) => { calls.push(["attach", target.tabId, version]); },
+    detach: async (target) => { calls.push(["detach", target.tabId]); },
+    async sendCommand(target, method, params) {
+      this.commands.push([method, params]);
+      if (method === "Page.getLayoutMetrics") return { cssVisualViewport: { clientWidth: 1200, clientHeight: 800, pageX: 0, pageY: 0 } };
+      if (method === "Page.captureScreenshot") return { data: "c3RpbGw=" };
+      return {};
+    },
+    onEvent: { addListener: (fn) => events.add(fn), removeListener: (fn) => events.delete(fn) },
+    onDetach: { addListener: (fn) => detaches.add(fn), removeListener: (fn) => detaches.delete(fn) },
+    fire: (method, params) => { for (const fn of events) fn({ tabId: 7 }, method, params); },
+    detachByUser: () => { for (const fn of detaches) fn({ tabId: 7 }, "canceled_by_user"); },
   };
 }
 
@@ -178,6 +201,9 @@ function fakeLendClient(actions) {
     lendResult: async (id, result) => { results.push(result); },
     lendControl: async (id, controller) => { client.controls.push(controller); },
     lendStop: async () => { client.stopped += 1; },
+    frames: [], remotes: [],
+    lendFrame: async (id, frame) => { client.frames.push(frame); },
+    lendRemote: async (id, status) => { client.remotes.push(status); },
   };
   return client;
 }
@@ -245,4 +271,60 @@ test("lending: a tab that leaves the allowed sites, or is closed, stops the agen
   assert.equal(lending.endReason, "closed");
   assert.equal(siteOf("chrome://settings"), "");
   assert.equal(sitePattern("https://a.example:8443/x?y#z"), "https://a.example:8443/*");
+});
+
+test("phone control: frames only while Noyau watches, the user's taps and keys as real input, detach on stop", async () => {
+  const chromeApi = fakeChrome();
+  const actions = [];
+  const client = fakeLendClient(actions);
+  const lending = await new Lending({ client, chromeApi, sessionId: "s1", agentName: "Buyer", tabId: 7, serverOrigin: "http://127.0.0.1:4242", sleep: async () => {} }).start({ url: "https://shop.example/cart", title: "Cart" });
+  const debug = chromeApi.debugger;
+  assert.ok(!chromeApi.calls.some(([name]) => name === "attach"), "nobody watches yet: no debugger");
+
+  actions.push({ id: "w1", type: "watch", on: true, maxWidthPx: 780 });
+  await until(() => client.remotes.includes("on") && client.frames.length === 1);
+  assert.deepEqual(chromeApi.calls.find(([name]) => name === "attach"), ["attach", 7, "1.3"]);
+  assert.deepEqual(debug.commands.find(([method]) => method === "Page.startScreencast")[1].maxWidth, 780);
+  assert.deepEqual(client.frames[0], { data: "c3RpbGw=", widthPx: 1200, heightPx: 800 }, "a still page gets one frame");
+  assert.ok(!debug.commands.some(([method]) => /^(Runtime|Network|Storage|DOM)\./.test(method)), "only Page and Input");
+  debug.fire("Page.screencastFrame", { data: "ZnJhbWU=", sessionId: 3, metadata: { deviceWidth: 1200, deviceHeight: 800 } });
+  await until(() => client.frames.length === 2);
+  assert.ok(debug.commands.some(([method, params]) => method === "Page.screencastFrameAck" && params.sessionId === 3));
+
+  actions.push({ id: "i1", type: "input", input: { type: "click", x: 40, y: 50 } });
+  await until(() => client.results.some((result) => result.id === "i1"));
+  assert.equal(client.results.find((result) => result.id === "i1").code, "taken-over", "the agent holds the tab: no input from Noyau");
+
+  actions.push({ id: "c1", type: "control", controller: "user" });
+  await until(() => lending.controller === "user");
+  assert.deepEqual(client.controls, [], "Noyau already knows");
+  actions.push({ id: "i2", type: "input", input: { type: "click", x: 40, y: 50 } }, { id: "i3", type: "input", input: { type: "type", text: "hi" } }, { id: "i4", type: "input", input: { type: "press", key: "Enter" } });
+  await until(() => client.results.some((result) => result.id === "i4"));
+  const input = debug.commands.filter(([method]) => method.startsWith("Input."));
+  assert.deepEqual(input.slice(0, 3).map(([, params]) => params.type), ["mouseMoved", "mousePressed", "mouseReleased"]);
+  assert.deepEqual(input[1][1], { type: "mousePressed", x: 40, y: 50, button: "left", buttons: 1, clickCount: 1 });
+  assert.deepEqual(input[3], ["Input.insertText", { text: "hi" }]);
+  assert.equal(input[4][1].text, "\r");
+
+  debug.detachByUser();
+  await until(() => client.remotes.at(-1) === "canceled");
+  await lending.end("stopped");
+  assert.ok(!chromeApi.calls.some(([name]) => name === "detach"), "already detached by the user");
+});
+
+test("phone control: stopping the lending lets go of the tab", async () => {
+  const chromeApi = fakeChrome();
+  const client = fakeLendClient([{ id: "w1", type: "watch", on: true, maxWidthPx: 400 }]);
+  const lending = await new Lending({ client, chromeApi, sessionId: "s1", tabId: 7, serverOrigin: "http://127.0.0.1:4242", sleep: async () => {} }).start({ url: "https://shop.example/cart", title: "Cart" });
+  await until(() => lending.remoteStatus === "on");
+  await lending.end("stopped");
+  assert.ok(chromeApi.calls.some(([name]) => name === "detach"));
+});
+
+test("keyEvents: named keys, characters and shortcuts", () => {
+  assert.deepEqual(keyEvents("Enter").map((event) => [event.type, event.windowsVirtualKeyCode, event.text]), [["keyDown", 13, "\r"], ["keyUp", 13, undefined]]);
+  const [down] = keyEvents("Control+a");
+  assert.deepEqual([down.type, down.code, down.modifiers, down.text], ["rawKeyDown", "KeyA", 2, undefined]);
+  assert.equal(keyEvents("Shift+Tab")[0].modifiers, 8);
+  assert.equal(keyEvents("F5")[0].windowsVirtualKeyCode, 116);
 });

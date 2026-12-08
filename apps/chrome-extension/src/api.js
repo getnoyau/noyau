@@ -61,6 +61,8 @@ export class NoyauClient {
   lendStart({ sessionId, url, title }) { return this.call("/api/extension/lend", { method: "POST", body: { sessionId, url, title } }); }
   async lendNext(id) { return (await this.call(`/api/extension/lend/${encodeURIComponent(id)}/next`))?.action || null; }
   lendResult(id, result) { return this.call(`/api/extension/lend/${encodeURIComponent(id)}/result`, { method: "POST", body: result }); }
+  lendFrame(id, frame) { return this.call(`/api/extension/lend/${encodeURIComponent(id)}/frame`, { method: "POST", body: frame }); }
+  lendRemote(id, status, page) { return this.call(`/api/extension/lend/${encodeURIComponent(id)}/remote`, { method: "POST", body: { status, page } }); }
   lendControl(id, controller) { return this.call(`/api/extension/lend/${encodeURIComponent(id)}/control`, { method: "POST", body: { controller } }); }
   lendStop(id, { keepalive = false } = {}) { return this.call(`/api/extension/lend/${encodeURIComponent(id)}`, { method: "DELETE", keepalive }); }
   createAgent({ assistant, name, projectId, prompt }) {

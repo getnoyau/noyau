@@ -14,14 +14,14 @@ const SIGNUP_HTML = `<body style="margin:0;font:16px system-ui;background:#fafaf
 
 // A fake server: one frame rendered by Chromium, an agent that asked the user to act, a locked project vault.
 // silentStream: the live stream sends no frame (a still page, a slow relay); closeOnStream: the browser closes under the ask.
-async function mockServer(page, browserContext, { silentStream = false, closeOnStream = false, canGoBack = false, botCheck = null } = {}) {
+async function mockServer(page, browserContext, { silentStream = false, closeOnStream = false, canGoBack = false, botCheck = null, lent = null } = {}) {
   const shot = await browserContext.newPage();
   await shot.setViewportSize({ width: 1280, height: 800 });
   await shot.setContent(SIGNUP_HTML);
   const frame = (await shot.screenshot({ type: "jpeg", quality: 70 })).toString("base64");
   await shot.close();
   const server = { open: true, frameRequests: 0, controller: "user", ask: { id: "ask-mx1-0a0b0c", reason: REASON, atMs: Date.UTC(2026, 11, 8, 9) }, vaultDraft: null, vaultUnlocked: false, actions: [], controls: [], saved: [], streamQueries: [] };
-  const state = () => ({ url: "https://social.example/signup", controller: server.controller, viewport: "desktop", widthPx: 1280, heightPx: 800, recording: null, steps: [{ atMs: 2, actor: "agent", action: "ask", note: REASON }], annotationCount: 0, canGoBack, botCheck, ask: server.ask, vaultDraft: server.vaultDraft });
+  const state = () => ({ url: "https://social.example/signup", controller: server.controller, viewport: "desktop", widthPx: 1280, heightPx: 800, recording: null, steps: [{ atMs: 2, actor: "agent", action: "ask", note: REASON }], annotationCount: 0, canGoBack, botCheck, ask: server.ask, vaultDraft: server.vaultDraft, ...(lent ? { lent: true, remote: lent.remote, site: "https://social.example" } : {}) });
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -264,5 +264,47 @@ for (const theme of ["noyau", "light"]) {
     await page.getByRole("button", { name: "Close the keyboard" }).click();
     await page.getByTestId("mission-browser-fullscreen").click();
     await expect(live).not.toHaveClass(/is-fullscreen/);
+  });
+}
+
+// A tab of the user's own Chrome, lent from Noyau for Chrome and shared through its debugger: driven like the agent's
+// browser, without what only the server's browser has (viewport, recording, annotations, vault).
+for (const theme of ["noyau", "light"]) {
+  for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 800 }]]) {
+    test(`lent Chrome tab ${label} ${theme}: an ask hands the user's own tab over, they tap and type into it, then hand back`, async ({ page, context }) => {
+      await page.setViewportSize(viewport);
+      const server = await mockServer(page, context, { lent: { remote: "on" } });
+      await page.goto(`/e2e/mission-browser.html?theme=${theme}&ask=${encodeURIComponent(REASON)}`);
+      const live = page.getByTestId("mission-browser-live");
+      if (label === "phone") await expect(live).toHaveClass(/is-fullscreen/);
+      else await page.getByTestId("mission-browser-fullscreen").click();
+      await expect(page.getByTestId("mission-browser-screen").locator("img")).toBeVisible({ timeout: 8000 });
+      await expect(page.getByTestId("mission-browser-lent")).toContainText("Your Chrome tab");
+      await expect(page.getByTestId("mission-browser-lent-note")).toContainText("started debugging this browser");
+      for (const absent of ["mission-browser-record", "mission-browser-vault"]) await expect(page.getByTestId(absent)).toHaveCount(0);
+      await expect(live.locator("select")).toHaveCount(0);
+      await expect(page.getByLabel("Address")).toHaveAttribute("readonly", "");
+
+      const box = await page.getByTestId("mission-browser-screen").locator("img").boundingBox();
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await expect.poll(() => server.actions.find((action) => action.type === "click")).toBeTruthy();
+      await page.getByTestId("mission-browser-keyboard").click();
+      await page.keyboard.type("me@example.com");
+      await expect.poll(() => server.actions.some((action) => action.type === "type")).toBe(true);
+      expect(await auditUi(page, { scope: ".mission-browser-live" })).toEqual([]);
+      await page.screenshot({ path: shotPath(`mission-browser-lent-${label}-${theme}.png`) });
+
+      await page.getByTestId("mission-browser-done").click();
+      await expect.poll(() => server.controls.at(-1)?.controller).toBe("agent");
+    });
+  }
+
+  test(`lent Chrome tab ${theme}: a cancelled debugging bar says how to share the tab again`, async ({ page, context }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mockServer(page, context, { lent: { remote: "canceled" } });
+    await page.goto(`/e2e/mission-browser.html?theme=${theme}&ask=${encodeURIComponent(REASON)}`);
+    await expect(page.getByTestId("mission-browser-lent-note")).toContainText("Chrome stopped sharing the tab");
+    expect(await auditUi(page, { scope: ".mission-browser-live" })).toEqual([]);
+    await page.screenshot({ path: shotPath(`mission-browser-lent-canceled-${theme}.png`) });
   });
 }

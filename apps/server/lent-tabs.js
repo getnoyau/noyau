@@ -4,6 +4,7 @@
 import crypto from "node:crypto";
 import { EXTENSION_SCOPE } from "./api-tokens.js";
 import { cleanPageUrl } from "./chrome-extension.js";
+import { BrowserAsks, MAX_NOTE_CHARS } from "./mission-browser/ask.js";
 import { ALLOWED_KEYS, missionBrowserUrl } from "./mission-browser/session.js";
 import { validSessionId } from "./tmux.js";
 
@@ -19,6 +20,12 @@ const MAX_SCROLL_PX = 5000;
 const MAX_TEXT_CHARS = 20_000;
 const MAX_CONTROLS = 150;
 const ACTIONS = new Set(["navigate", "click", "type", "press", "scroll", "back", "forward", "reload"]);
+const USER_INPUTS = new Set(["click", "type", "press", "scroll", "back", "reload"]);
+// A JPEG of the lent tab, already scaled to the watching screen by the extension.
+const MAX_FRAME_CHARS = 1_500_000;
+const MAX_FRAME_SIDE_PX = 8192;
+// What the extension says about driving the tab from Noyau (chrome.debugger): the pane explains each one.
+const REMOTE_STATES = new Set(["off", "starting", "on", "needs-permission", "canceled", "unavailable"]);
 
 const fail = (message, statusCode = 400, code) => Object.assign(new Error(message), { statusCode, code });
 
@@ -30,6 +37,7 @@ const EXTENSION_ERRORS = {
   "taken-over": [409, () => "The user has taken over the lent tab. Wait until they hand it back."],
   blocked: [403, () => "The lent tab cannot open Noyau itself."],
   "not-web": [409, () => "The lent tab is not on a web page right now."],
+  "no-remote": [409, () => "Driving this tab from Noyau is off: allow it in the Noyau panel in Chrome."],
 };
 
 const text = (value, limit) => String(value ?? "").slice(0, limit);
@@ -79,6 +87,27 @@ export function validLentAction(action, blockedPorts = []) {
   return { type };
 }
 
+// The user's own taps and keys from the Noyau pane, replayed in the lent tab as real input (chrome.debugger).
+export function validUserInput(input) {
+  const type = String(input?.type || "");
+  if (!USER_INPUTS.has(type)) throw fail("Unknown browser action.");
+  const point = () => {
+    const x = Math.round(Number(input.x));
+    const y = Math.round(Number(input.y));
+    if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x > 10_000 || y > 10_000) throw fail("Point outside the page.");
+    return { x, y };
+  };
+  if (type === "click") return { type, ...point() };
+  if (type === "type") return { type, text: text(input.text, MAX_TYPED_CHARS) };
+  if (type === "press") {
+    const key = String(input.key || "");
+    if (!ALLOWED_KEYS.test(key)) throw fail("Unknown key.");
+    return { type, key };
+  }
+  if (type === "scroll") return { type, deltaY: Math.max(-MAX_SCROLL_PX, Math.min(MAX_SCROLL_PX, Number(input.deltaY) || 0)) };
+  return { type };
+}
+
 export class LentTab {
   constructor({ sessionId, profileId, tokenId, url, title, now }) {
     Object.assign(this, { sessionId, profileId, tokenId, now });
@@ -92,6 +121,16 @@ export class LentTab {
     this.pending = new Map();
     this.waiters = new Set();
     this.stopped = false;
+    this.asks = new BrowserAsks({ now });
+    // listener -> widest frame its screen can use (px); the extension streams only while someone watches.
+    this.subscribers = new Map();
+    this.watchWidthPx = null;
+    this.lastFrame = null;
+    this.remote = "off";
+  }
+
+  get ask() {
+    return this.asks.current;
   }
 
   state() {
@@ -103,7 +142,83 @@ export class LentTab {
       controller: this.controller,
       startedAtMs: this.startedAtMs,
       steps: this.steps.slice(-10),
+      remote: this.remote,
+      widthPx: this.lastFrame?.widthPx || null,
+      heightPx: this.lastFrame?.heightPx || null,
+      ask: this.ask,
+      botCheck: null,
+      canGoBack: true,
     };
+  }
+
+  askView() {
+    return this.ask ? { ...this.ask, lent: true, url: this.url } : null;
+  }
+
+  broadcast(event, payload) {
+    for (const listener of this.subscribers.keys()) {
+      try { listener(event, payload); } catch { /* a closed stream drops itself on close */ }
+    }
+  }
+
+  changed() {
+    this.broadcast("state", this.state());
+  }
+
+  // A message to the extension that nobody awaits: start or stop streaming, who drives.
+  signal(message) {
+    if (this.stopped) return;
+    this.queue = this.queue.filter((entry) => entry.type !== message.type);
+    this.queue.push({ id: crypto.randomUUID(), ...message });
+    for (const wake of this.waiters) wake();
+  }
+
+  wantedWidthPx() {
+    const hints = [...this.subscribers.values()];
+    return hints.length ? Math.max(...hints) : null;
+  }
+
+  refreshWatch() {
+    const widthPx = this.wantedWidthPx();
+    if (widthPx === this.watchWidthPx) return;
+    this.watchWidthPx = widthPx;
+    this.signal(widthPx ? { type: "watch", on: true, maxWidthPx: widthPx } : { type: "watch", on: false });
+  }
+
+  subscribe(listener, { maxWidthPx } = {}) {
+    const hint = Number(maxWidthPx);
+    this.subscribers.set(listener, Number.isFinite(hint) && hint > 0 ? Math.round(Math.max(240, Math.min(MAX_FRAME_SIDE_PX, hint))) : 1280);
+    listener("state", this.state());
+    if (this.lastFrame) listener("frame", this.lastFrame);
+    this.refreshWatch();
+    return () => {
+      this.subscribers.delete(listener);
+      this.refreshWatch();
+    };
+  }
+
+  // A frame from the extension: the size is the page's (CSS px), the image may be smaller.
+  pushFrame({ data, widthPx, heightPx } = {}) {
+    const image = String(data || "");
+    const width = Math.round(Number(widthPx));
+    const height = Math.round(Number(heightPx));
+    if (!image || image.length > MAX_FRAME_CHARS || !/^[A-Za-z0-9+/]+=*$/.test(image)) throw fail("Not a frame.");
+    if (!(width > 0 && width <= MAX_FRAME_SIDE_PX && height > 0 && height <= MAX_FRAME_SIDE_PX)) throw fail("Not a frame.");
+    const sizeChanged = width !== this.lastFrame?.widthPx || height !== this.lastFrame?.heightPx;
+    this.lastFrame = { data: image, widthPx: width, heightPx: height, atMs: this.now() };
+    if (sizeChanged) this.changed();
+    this.broadcast("frame", this.lastFrame);
+    return { watching: this.subscribers.size > 0 };
+  }
+
+  setRemote(status, page) {
+    if (!REMOTE_STATES.has(status)) throw fail("Unknown state.");
+    const url = cleanPageUrl(page?.url);
+    if (url) { this.url = url; this.title = text(page?.title, 300); }
+    this.remote = status;
+    if (status !== "on") this.lastFrame = null;
+    this.changed();
+    return this.state();
   }
 
   logStep(actor, action, detail = {}) {
@@ -140,7 +255,45 @@ export class LentTab {
       : action.type === "press" ? { key: action.key }
       : action.type === "scroll" ? { deltaY: action.deltaY }
       : {};
-    return this.logStep(actor, action.type, detail);
+    const step = this.logStep(actor, action.type, detail);
+    this.changed();
+    return step;
+  }
+
+  // The user drives from the pane: only while they hold the tab, and never logged with what they typed.
+  async input(rawInput) {
+    if (this.controller !== "user") throw fail("Take over the tab before acting in it.", 409);
+    const input = validUserInput(rawInput);
+    await this.dispatch({ type: "input", input });
+    const step = this.logStep("user", input.type, input.type === "press" ? { key: input.key } : {});
+    this.broadcast("step", step);
+    return step;
+  }
+
+  // The agent asks the user to act in the tab: it is handed over until the user hands it back.
+  requestUser(reason) {
+    if (this.ask) this.settleAsk("replaced");
+    const ask = this.asks.request(reason);
+    this.setController("user", { notify: true });
+    this.logStep("agent", "ask", { note: ask.reason });
+    this.changed();
+    return this.askView();
+  }
+
+  settleAsk(status, extra = {}) {
+    if (!this.ask) return null;
+    const outcome = this.asks.settle(status, { url: this.url, lent: true, ...extra });
+    this.changed();
+    return outcome;
+  }
+
+  waitForAsk(id, waitMs) {
+    return this.asks.wait(id, waitMs);
+  }
+
+  cancelAsk(id) {
+    this.asks.assertWaiting(id);
+    return this.settleAsk("cancelled");
   }
 
   async read() {
@@ -177,20 +330,28 @@ export class LentTab {
     if (ok) entry.resolve(result || {});
     else {
       const [status, message] = EXTENSION_ERRORS[code] || [502, () => "The lent tab could not do this."];
-      if (code === "taken-over") this.controller = "user";
+      if (code === "taken-over" && this.controller !== "user") { this.controller = "user"; this.changed(); }
       entry.reject(fail(message(siteOf(entry.action?.url) || ""), status, code || "failed"));
     }
     return true;
   }
 
-  setController(controller) {
+  // notify: the change comes from Noyau (pane, ask), so the extension panel is told; from the extension it already knows.
+  setController(controller, { note, notify = false } = {}) {
     if (!["agent", "user"].includes(controller)) throw fail("Unknown controller.");
     this.controller = controller;
+    if (notify) this.signal({ type: "control", controller });
+    if (controller === "agent" && this.ask) this.settleAsk("done", { note: String(note || "").trim().slice(0, MAX_NOTE_CHARS) });
+    this.changed();
     return this.state();
   }
 
   stop() {
     this.stopped = true;
+    const hadAsk = Boolean(this.ask);
+    this.settleAsk("closed");
+    this.broadcast("closed", { hadAsk, lent: true });
+    this.subscribers.clear();
     for (const [id, entry] of this.pending) {
       clearTimeout(entry.timer);
       entry.reject(fail("The user stopped lending this tab.", 410, "stopped"));
@@ -290,7 +451,9 @@ export function registerLentTabRoutes(app, { lentTabs, sessionWritable }) {
     return { action };
   }));
   app.post("/api/extension/lend/:id/result", extensionOnly, handle((request) => ({ accepted: owned(request).complete(request.body?.id, request.body || {}) })));
-  app.post("/api/extension/lend/:id/control", extensionOnly, handle((request) => owned(request).setController(request.body?.controller)));
+  app.post("/api/extension/lend/:id/control", extensionOnly, handle((request) => owned(request).setController(request.body?.controller, { note: request.body?.note })));
+  app.post("/api/extension/lend/:id/frame", extensionOnly, handle((request) => owned(request).pushFrame(request.body || {})));
+  app.post("/api/extension/lend/:id/remote", extensionOnly, handle((request) => owned(request).setRemote(request.body?.status, request.body?.page)));
   app.delete("/api/extension/lend/:id", extensionOnly, handle((request, response) => {
     owned(request);
     lentTabs.stop(request.params.id, "user");

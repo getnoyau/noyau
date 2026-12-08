@@ -2,7 +2,9 @@
 // /api/sessions/:id/browser: the mission browser. The agent drives it with its own token; the computer owner watches,
 // takes over, annotates and records. Other accounts' agents are refused: the browser runs on this computer's network.
 // A Chrome tab the user lent from Noyau for Chrome (lent-tabs.js) takes its place for open, go, read, click, type,
-// press, scroll and close; that tab runs in the user's own browser, so the owner rule above does not apply to it.
+// press, scroll, ask and close; that tab runs in the user's own browser, so the owner rule above does not apply to it.
+// The user watches it live and drives it from the pane once the extension streams it (chrome.debugger); the agent
+// never gets its frames.
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -74,7 +76,7 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primary
 
   router.get("/api/sessions/:id/browser", handle(async ({ sessionId }) => {
     const lent = lentOf(sessionId);
-    if (lent) return { open: false, lent: lent.state(), recordings: [] };
+    if (lent) return { open: true, lent: true, state: lent.state(), recordings: [] };
     const session = missionBrowsers.get(sessionId);
     return { open: Boolean(session), state: session?.state() || null, recordings: await missionBrowsers.listRecordings(sessionId) };
   }));
@@ -99,8 +101,7 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primary
   router.post("/api/sessions/:id/browser/action", handle(async ({ request, actor, sessionId }) => {
     const lent = lentOf(sessionId);
     if (lent) {
-      if (actor !== "agent") throw httpError("Act in the lent tab itself, in Chrome.", 409);
-      const step = await lent.act(actor, request.body || {}, { blockedPorts: lentTabs.blockedPorts });
+      const step = actor === "agent" ? await lent.act(actor, request.body || {}, { blockedPorts: lentTabs.blockedPorts }) : await lent.input(request.body || {});
       return { step, state: lent.state() };
     }
     const session = openSession(request);
@@ -135,16 +136,22 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primary
   }));
 
   // The page as it is now, for a viewer whose live stream has not delivered a frame (still page, slow relay).
-  router.get("/api/sessions/:id/browser/frame", handle(async ({ request, sessionId }) => {
-    notInLentTab(sessionId);
+  router.get("/api/sessions/:id/browser/frame", handle(async ({ request, actor, sessionId }) => {
+    const lent = lentOf(sessionId);
+    if (lent) {
+      userOnly(actor, "Only the user watches a tab lent from Chrome.");
+      if (!lent.lastFrame) throw httpError("The page has no image yet.", 404);
+      return lent.lastFrame;
+    }
     const frame = await openSession(request).snapshot({ maxWidthPx: Number(request.query.maxWidth) || null });
     if (!frame) throw httpError("The page has no image yet.", 404);
     return frame;
   }));
 
   router.post("/api/sessions/:id/browser/control", handle(({ request, actor, sessionId }) => {
-    notInLentTab(sessionId);
     if (actor !== "user") throw httpError("Only the user can take over or hand back the browser.", 403);
+    const lent = lentOf(sessionId);
+    if (lent) return lent.setController(request.body?.controller, { note: request.body?.note, notify: true });
     return openSession(request).setController(request.body?.controller, { note: request.body?.note });
   }));
 
@@ -164,21 +171,23 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primary
     return id;
   };
 
+  // The browser the agent works in: its lent Chrome tab, else its mission browser.
+  const browserOf = (request) => lentOf(request.params.id) || openSession(request);
+
   router.post("/api/sessions/:id/browser/ask", handle(async ({ request, actor, sessionId }) => {
-    notInLentTab(sessionId);
     agentOnly(actor, "Only the agent asks the user to act.");
-    const session = openSession(request);
-    await session.refreshBotCheck();
+    const session = browserOf(request);
+    await session.refreshBotCheck?.();
     const ask = session.requestUser(request.body?.reason);
     Promise.resolve(notifyAsk(sessionId, ask)).catch(() => {});
     return ask;
   }));
 
-  router.get("/api/sessions/:id/browser/ask/:askId", handle(({ request }) => openSession(request).waitForAsk(askId(request), Number(request.query.waitMs) || undefined)));
+  router.get("/api/sessions/:id/browser/ask/:askId", handle(({ request }) => browserOf(request).waitForAsk(askId(request), Number(request.query.waitMs) || undefined)));
 
   router.delete("/api/sessions/:id/browser/ask/:askId", handle(({ request, actor }) => {
     agentOnly(actor, "The user answers by handing the browser back.");
-    return openSession(request).cancelAsk(askId(request));
+    return browserOf(request).cancelAsk(askId(request));
   }));
 
   // generate: a new password, typed and kept for the user's "Save to vault" sheet; otherwise the vault value is typed.
@@ -260,9 +269,9 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primary
 
   // Live view: frames and state as server-sent events, so a phone watches without a WebSocket.
   // maxWidth: the widest frame the watching screen can use (physical pixels).
-  router.get("/api/sessions/:id/browser/stream", handle(({ request, response, sessionId }) => {
-    notInLentTab(sessionId);
-    const session = openSession(request);
+  router.get("/api/sessions/:id/browser/stream", handle(({ request, response, actor, sessionId }) => {
+    if (lentOf(sessionId)) userOnly(actor, "Only the user watches a tab lent from Chrome.");
+    const session = browserOf(request);
     response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache, no-transform", connection: "keep-alive", "x-accel-buffering": "no" });
     const send = (event, payload) => response.write(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`);
     const unsubscribe = session.subscribe(send, { maxWidthPx: Number(request.query.maxWidth) || null });

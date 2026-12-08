@@ -1838,6 +1838,7 @@ app.use((request, response, next) => {
 });
 // Raw todo Markdown can exceed 32 KB, so only this route accepts the larger body.
 const jsonBody = express.json({ limit: "32kb" });
+const lentFrameBody = express.json({ limit: "2mb" });
 const rawTodoBody = express.json({ limit: "4mb" });
 const groceryBody = express.json({ limit: "512kb" });
 // Notes can reach MAX_BODY (200,000 characters), so the default body limit is too small.
@@ -1862,7 +1863,7 @@ app.use((request, response, next) => {
   response.once("close", () => { todoRuntimeService.bumpStateGeneration(); });
   return next();
 });
-app.use((request, response, next) => (request.path.startsWith("/api/webhooks/") || request.path === "/v1" || request.path.startsWith("/v1/") || /^\/api\/skills(?:\/|$)/.test(request.path) ? (_request, _response, pass) => pass() : /^\/api\/(?:mobile\/)?groceries(?:\/|$)/.test(request.path) ? groceryBody : /^\/api\/notes(?:\/|$)/.test(request.path) ? notesBody : /^\/api\/projects\/[^/]+\/vault\/entries$/.test(request.path) && request.method === "POST" ? vaultBody : /^\/api\/projects\/[^/]+\/vault\/import\/preview$/.test(request.path) && request.method === "POST" ? vaultImportBody : request.path === "/api/agent/question-status" ? questionBody : request.path === "/api/todos/raw" ? rawTodoBody : request.path === "/api/plugins/install/preview" ? pluginInstallBody : /^\/api\/plugins\/[^/]+\/(?:routes|device)(?:\/|$)/.test(request.path) ? pluginRouteBody : request.path === "/api/ai/jobs" && request.method === "POST" ? aiJobBody : request.path === "/api/google/tools/drive_upload" ? googleUploadBody : /^\/api\/projects\/[^/]+\/tracking\/[^/]+\/reports$/.test(request.path) && request.method === "POST" ? trackingReportBody : jsonBody)(request, response, next));
+app.use((request, response, next) => (request.path.startsWith("/api/webhooks/") || request.path === "/v1" || request.path.startsWith("/v1/") || /^\/api\/skills(?:\/|$)/.test(request.path) ? (_request, _response, pass) => pass() : /^\/api\/(?:mobile\/)?groceries(?:\/|$)/.test(request.path) ? groceryBody : /^\/api\/notes(?:\/|$)/.test(request.path) ? notesBody : /^\/api\/projects\/[^/]+\/vault\/entries$/.test(request.path) && request.method === "POST" ? vaultBody : /^\/api\/projects\/[^/]+\/vault\/import\/preview$/.test(request.path) && request.method === "POST" ? vaultImportBody : /^\/api\/extension\/lend\/[^/]+\/frame$/.test(request.path) ? lentFrameBody : request.path === "/api/agent/question-status" ? questionBody : request.path === "/api/todos/raw" ? rawTodoBody : request.path === "/api/plugins/install/preview" ? pluginInstallBody : /^\/api\/plugins\/[^/]+\/(?:routes|device)(?:\/|$)/.test(request.path) ? pluginRouteBody : request.path === "/api/ai/jobs" && request.method === "POST" ? aiJobBody : request.path === "/api/google/tools/drive_upload" ? googleUploadBody : /^\/api\/projects\/[^/]+\/tracking\/[^/]+\/reports$/.test(request.path) && request.method === "POST" ? trackingReportBody : jsonBody)(request, response, next));
 // Remove built-in plugin routes when disabled or uninstalled, including public routes and callbacks.
 app.use("/api", (request, response, next) => (plugins.routeAllowed(request.originalUrl.split("?")[0], { admin: true }) ? next() : response.status(404).json({ error: "Plugin disabled.", code: "plugin-disabled" })));
 app.use("/v1", gateway.relay);
@@ -2856,7 +2857,7 @@ async function recoverExpiredClaude(id, metadata = {}) {
 }
 
 // missionBrowsers is created further down; the getter runs per request.
-const conversationService = new ConversationService({ browserAsk: (id) => missionBrowsers.get(id)?.askView() || null, CONTEXT_TRANSITION_MAX_MS, agentMap, autonomousAgents, dataDir, handover, mcpSignInPending, personalClaude, projectVisible, projects, promptWatcher, providerState, recoverExpiredClaude, store, subagentReader, tmux, usage });
+const conversationService = new ConversationService({ browserAsk: (id) => lentTabs.get(id)?.askView() || missionBrowsers.get(id)?.askView() || null, CONTEXT_TRANSITION_MAX_MS, agentMap, autonomousAgents, dataDir, handover, mcpSignInPending, personalClaude, projectVisible, projects, promptWatcher, providerState, recoverExpiredClaude, store, subagentReader, tmux, usage });
 const buildSessionsResponse = createSessionsView({ adminDisabledEngines, engineUpdates, hostQuotas: (profileId, codexState) => quotaSwitchService.hostQuotas(profileId, codexState), installedAssistants, logoUrl, primaryProfileId, profileService, projects, promptWatcher, providerState, sessionVisible, sessionWritable, store, subagentReader, subscriptions, threadPins, tmux, usage });
 app.use(sessionRoutes({ FULL_ACCESS_REFUSAL, assertDirectoryAllowed, assertProfileLimits, assertSessionOwned, assertSessionWritable, buildSessionsResponse, conversationService, dataDir, engineEntry, heavyReads, installedAssistants, interruptSession, localLlm, logoUrl, profileService, projectImages, projectLogos, projectSetup, projectVisible, projectWritable, projects, refusal, scratchDirectory, sessionHandover, sessionOwned, sessionVisible, signInScreen, store, taskLifecycle, ticketToStart, tmux, usage, workspaceRoot }));
 

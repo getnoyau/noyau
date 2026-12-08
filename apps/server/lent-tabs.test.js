@@ -120,7 +120,7 @@ async function serve(t) {
     return { status: response.status, body: response.status === 204 ? null : await response.json().catch(() => null) };
   };
   const tokenFor = async (profileId) => (await pairing.redeem(pairing.issue(profileId).code)).token;
-  return { call, tokenFor, lentTabs };
+  return { call, tokenFor, lentTabs, base };
 }
 
 // What the extension does: pull an action, answer it.
@@ -143,10 +143,10 @@ test("routes: the owner's extension lends a tab, the agent drives it with the mi
   assert.equal(lent.body.url, "https://shop.example/cart");
   assert.equal(lent.body.site, "https://shop.example");
 
-  // The web app sees the lending without opening its live mission-browser pane; another agent gets nothing.
+  // The web app shows the lent tab in the browser pane; another agent gets nothing.
   const seen = await call("GET", "/api/sessions/s1/browser", { cookie: true });
-  assert.equal(seen.body.open, false);
-  assert.equal(seen.body.lent.site, "https://shop.example");
+  assert.deepEqual([seen.body.open, seen.body.lent], [true, true]);
+  assert.equal(seen.body.state.site, "https://shop.example");
   assert.equal((await call("GET", "/api/sessions/s1/browser", { agent: "s2" })).status, 403);
   assert.equal((await call("GET", "/api/extension/lend/s1/next", { token: sam })).status, 410, "only the lending browser polls");
 
@@ -166,7 +166,7 @@ test("routes: the owner's extension lends a tab, the agent drives it with the mi
 
   assert.equal((await call("GET", "/api/sessions/s1/browser/screenshot", { agent: "s1" })).status, 409);
   assert.equal((await call("POST", "/api/sessions/s1/browser/recordings", { agent: "s1", body: {} })).status, 409);
-  assert.equal((await call("POST", "/api/sessions/s1/browser/action", { cookie: true, body: { type: "reload" } })).status, 409, "the user acts in the tab itself");
+  assert.equal((await call("POST", "/api/sessions/s1/browser/action", { cookie: true, body: { type: "reload" } })).status, 409, "the user takes over before acting");
   assert.equal((await call("POST", "/api/sessions/s1/browser/action", { agent: "s1", body: { type: "navigate", url: "http://localhost:4242/" } })).status, 400);
 
   // Taken over from the panel: the agent waits.
@@ -194,4 +194,84 @@ test("routes: the agent closing, or the browser being disconnected, ends the len
   assert.ok(lentTabs.get("s1"));
   assert.equal((await call("DELETE", "/api/extension/me", { token: alex })).status, 204);
   assert.equal(lentTabs.get("s1"), null);
+});
+
+// An SSE reader for the pane's live stream: events as they come.
+async function openStream(base, url, headers) {
+  const controller = new AbortController();
+  const response = await fetch(base + url, { headers, signal: controller.signal });
+  const events = [];
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  void (async () => {
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) return;
+        buffer += decoder.decode(value, { stream: true });
+        let index;
+        while ((index = buffer.indexOf("\n\n")) >= 0) {
+          const chunk = buffer.slice(0, index);
+          buffer = buffer.slice(index + 2);
+          const event = /^event: (.+)$/m.exec(chunk)?.[1];
+          const data = /^data: (.+)$/m.exec(chunk)?.[1];
+          if (event) events.push([event, JSON.parse(data)]);
+        }
+      }
+    } catch { /* aborted */ }
+  })();
+  return { status: response.status, events, close: () => controller.abort() };
+}
+
+const waitFor = async (check) => { for (let index = 0; index < 200 && !check(); index += 1) await new Promise((resolve) => setTimeout(resolve, 5)); assert.ok(check()); };
+
+test("routes: the user watches the lent tab from the pane and drives it after an ask; the agent never sees it", async (t) => {
+  const { call, tokenFor, base } = await serve(t);
+  const alex = await tokenFor("alex");
+  await call("POST", "/api/extension/lend", { token: alex, body: { sessionId: "s1", url: "https://www.npmjs.com/login", title: "Sign in" } });
+
+  assert.equal((await openStream(base, "/api/sessions/s1/browser/stream", { "x-agent": "s1" })).status, 403, "no frames for the agent");
+  assert.equal((await call("GET", "/api/sessions/s1/browser/frame", { agent: "s1" })).status, 403);
+
+  const stream = await openStream(base, "/api/sessions/s1/browser/stream?maxWidth=780", { cookie: "s=1" });
+  t.after(() => stream.close());
+  assert.equal(stream.status, 200);
+  const watch = await call("GET", "/api/extension/lend/s1/next", { token: alex });
+  assert.deepEqual({ type: watch.body.action.type, on: watch.body.action.on, maxWidthPx: watch.body.action.maxWidthPx }, { type: "watch", on: true, maxWidthPx: 780 });
+  assert.equal((await call("POST", "/api/extension/lend/s1/remote", { token: alex, body: { status: "on" } })).body.remote, "on");
+  assert.equal((await call("POST", "/api/extension/lend/s1/frame", { token: alex, body: { data: "ZnJhbWU=", widthPx: 1200, heightPx: 800 } })).status, 200);
+  assert.equal((await call("POST", "/api/extension/lend/s1/frame", { token: alex, body: { data: "<svg>", widthPx: 1, heightPx: 1 } })).status, 400);
+  await waitFor(() => stream.events.some(([event, payload]) => event === "frame" && payload.data === "ZnJhbWU="));
+  assert.equal((await call("GET", "/api/sessions/s1/browser/frame", { cookie: true })).body.widthPx, 1200);
+  assert.equal((await call("GET", "/api/sessions/s1/browser", { cookie: true })).body.state.widthPx, 1200);
+
+  // The agent asks: the tab is the user's, the extension is told, the conversation card can show it.
+  const asked = await call("POST", "/api/sessions/s1/browser/ask", { agent: "s1", body: { reason: "Tick the Cloudflare box" } });
+  assert.equal(asked.status, 200);
+  assert.deepEqual([asked.body.lent, asked.body.url], [true, "https://www.npmjs.com/login"]);
+  const control = await call("GET", "/api/extension/lend/s1/next", { token: alex });
+  assert.deepEqual([control.body.action.type, control.body.action.controller], ["control", "user"]);
+  assert.equal((await call("POST", "/api/sessions/s1/browser/action", { agent: "s1", body: { type: "reload" } })).status, 409, "the agent waits");
+
+  // The user's tap from the phone reaches the extension as input, and is logged without what they type.
+  const tapping = call("POST", "/api/sessions/s1/browser/action", { cookie: true, body: { type: "click", x: 300.4, y: 210 } });
+  const tap = await answerNext(call, alex, "s1", () => ({ ok: true }));
+  assert.deepEqual(tap.input, { type: "click", x: 300, y: 210 });
+  assert.equal((await tapping).status, 200);
+  const typing = call("POST", "/api/sessions/s1/browser/action", { cookie: true, body: { type: "type", text: "hunter2" } });
+  await answerNext(call, alex, "s1", () => ({ ok: true }));
+  assert.equal((await typing).body.step.text, undefined);
+  assert.equal((await call("POST", "/api/sessions/s1/browser/action", { cookie: true, body: { type: "navigate", url: "https://x.example" } })).status, 400);
+
+  const waiting = call("GET", `/api/sessions/s1/browser/ask/${asked.body.id}?waitMs=5000`, { agent: "s1" });
+  assert.equal((await call("POST", "/api/sessions/s1/browser/control", { cookie: true, body: { controller: "agent", note: "Done" } })).body.controller, "agent");
+  const outcome = (await waiting).body;
+  assert.deepEqual([outcome.status, outcome.note, outcome.lent], ["done", "Done", true]);
+  const back = await call("GET", "/api/extension/lend/s1/next", { token: alex });
+  assert.deepEqual([back.body.action.type, back.body.action.controller], ["control", "agent"]);
+
+  stream.close();
+  const stop = await call("GET", "/api/extension/lend/s1/next", { token: alex });
+  assert.deepEqual([stop.body.action.type, stop.body.action.on], ["watch", false], "nobody watches: the extension stops streaming");
 });

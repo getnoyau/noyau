@@ -176,7 +176,7 @@ const EXTENSION_RULES = [
   // Lending a tab: start, pull the next action, post its result, take over, stop.
   [["POST"], /^\/api\/extension\/lend$/],
   [READ, /^\/api\/extension\/lend\/[^/]+(?:\/next)?$/],
-  [["POST"], /^\/api\/extension\/lend\/[^/]+\/(?:result|control)$/],
+  [["POST"], /^\/api\/extension\/lend\/[^/]+\/(?:result|control|frame|remote)$/],
   [["DELETE"], /^\/api\/extension\/lend\/[^/]+$/],
 ];
 

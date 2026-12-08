@@ -155,3 +155,8 @@
 }
 .mission-browser-botcheck { padding: var(--ny-space-2) var(--ny-space-3); border-bottom: 1px solid var(--ny-border); }
 .mission-browser-live.is-typing .mission-browser-botcheck { display: none; }
+
+/* A tab lent from the user's own Chrome */
+.mission-browser-lent-label { display: inline-flex; align-items: center; gap: var(--ny-space-1); min-height: 44px; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.mission-browser-lent-note { margin: 0; padding: var(--ny-space-1) var(--ny-space-3); color: var(--ny-text-muted); font-size: var(--ny-text-xs); line-height: 1.4; }
+.mission-browser-lent-note.is-warning { background: var(--ny-warning-surface); color: var(--ny-state-waiting); }

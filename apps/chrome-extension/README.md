@@ -25,11 +25,12 @@ User guide: `apps/site/docs/en/chrome-extension.md`. Privacy: `apps/site/docs/en
 | `src/sidepanel.js` | Connect, home (waiting questions with one-click answers, agents), chat, new agent. Elements built from text nodes only. |
 | `src/lend.js` | Lending a tab: the panel long-polls `/api/extension/lend/:id/next`, runs each action in the lent tab (`operateInTab`), posts the result. Site access per lending, toolbar badge and on-page bar with **Stop**, take-over on any real click or key in the page. |
 | `apps/server/lent-tabs.js` | The server half: actions queued per agent, checked like mission-browser actions, results reshaped and capped; `routes/mission-browser.js` routes an agent's commands there while its tab is lent. |
+| `src/remote.js` | Watching and driving a lent tab from Noyau (the user's phone): `Page.startScreencast` frames posted to the server while the pane watches, the user's taps and keys replayed with `Input.dispatch*` through `chrome.debugger`. Page and Input domains only. |
 | `src/background.js` | Opens the panel from the toolbar; right-click **Attach this page to Noyau**; clears a lending whose panel closed. |
 
 ## Permissions
 
-`sidePanel`, `storage`, `activeTab`, `scripting`, `contextMenus`; host access to `localhost`/`127.0.0.1`, and to the user's server, requested at pairing (`optional_host_permissions`). No content scripts, no `tabs`, no `externally_connectable`.
+`sidePanel`, `storage`, `activeTab`, `scripting`, `contextMenus`, `debugger`; host access to `localhost`/`127.0.0.1`, and to the user's server, requested at pairing (`optional_host_permissions`). No content scripts, no `tabs`, no `externally_connectable`.
 
 ## Lending a tab
 
@@ -40,3 +41,12 @@ User guide: `apps/site/docs/en/chrome-extension.md`. Privacy: `apps/site/docs/en
 5. Ends on **Stop lending** (panel), **Stop** (on-page bar), `close` (agent), a closed tab, a closed panel, or a disconnected browser. Site access granted for the lending is removed.
 
 No new permission: the badge uses `action`, the bar and actions `scripting`, sites `optional_host_permissions`.
+
+## Watching and driving a lent tab from Noyau
+
+The Noyau browser pane (on the phone or another computer) shows a lent tab live, and the user drives it once they hold it (an agent's `ask`, or **Take over**).
+
+- The server asks for frames only while a pane watches (`watch` signal in the action queue). The panel then attaches `chrome.debugger` to that one tab: Chrome shows its "started debugging this browser" bar until nobody watches. Cancelling that bar stops the sharing (the pane says so).
+- Frames: `Page.startScreencast` scaled to the widest watching screen, one upload at a time (`POST /lend/:id/frame`), plus one still frame for a page that does not repaint.
+- Input: only from the user's own Noyau session (never the agent's), only while the user holds the tab; clicks, text, keys and wheel as trusted events (`Input.dispatchMouseEvent`, `insertText`, `dispatchKeyEvent`). What the user types is never logged.
+- The agent never gets the frames. `debugger` cannot be an optional permission in Chrome, so it is asked at install.

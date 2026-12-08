@@ -176,7 +176,7 @@ test("a bot-check page shows in the state, the read and the ask, and clears on a
   assert.deepEqual({ botCheck: ask.botCheck, url: ask.url }, { botCheck: "cloudflare", url: login });
   assert.equal(session.askView().url, login);
   session.setController("agent");
-  assert.equal(session.askOutcomes.get(ask.id).botCheck, "cloudflare");
+  assert.equal(session.asks.outcomes.get(ask.id).botCheck, "cloudflare");
 
   await session.act("agent", { type: "navigate", url: `http://127.0.0.1:${pagePort}/` });
   assert.equal((await session.read()).botCheck, null);

@@ -71,7 +71,10 @@ function StartScreen({ browser, api, session, onLocalPreview }) {
   );
 }
 
-function Toolbar({ browser, tool, setTool, isUserDriving, onDriver }) {
+// What Chrome says about sharing a lent tab with Noyau, when it is not simply on.
+const REMOTE_NOTES = { off: "missionBrowser.lentConnecting", starting: "missionBrowser.lentConnecting", canceled: "missionBrowser.lentCanceled", unavailable: "missionBrowser.lentUnavailable", "needs-permission": "missionBrowser.lentUnavailable" };
+
+function Toolbar({ browser, tool, setTool, isUserDriving, onDriver, isLent }) {
   const [address, setAddress] = useState(browser.state?.url || "");
   const [isEditing, setIsEditing] = useState(false);
   useEffect(() => { if (!isEditing) setAddress(browser.state?.url || ""); }, [browser.state?.url, isEditing]);
@@ -83,17 +86,20 @@ function Toolbar({ browser, tool, setTool, isUserDriving, onDriver }) {
           <button key={type} type="button" className="mission-browser-icon" disabled={!isUserDriving || (type === "back" && !browser.state?.canGoBack)} data-testid={`mission-browser-${type}`} aria-label={tr(`missionBrowser.${type}`)} title={tr(`missionBrowser.${type}`)} onClick={() => browser.act({ type })}><AppIcon name={icon} size={14} /></button>
         ))}
         <form className="mission-browser-address" onSubmit={(event) => { event.preventDefault(); setIsEditing(false); if (address.trim()) browser.navigate(address.trim()); }}>
-          <input value={address} onFocus={() => setIsEditing(true)} onBlur={() => setIsEditing(false)} onChange={(event) => setAddress(event.target.value)} aria-label={tr("missionBrowser.address")} placeholder="https://" />
+          <input value={address} readOnly={isLent} onFocus={() => setIsEditing(!isLent)} onBlur={() => setIsEditing(false)} onChange={(event) => setAddress(event.target.value)} aria-label={tr("missionBrowser.address")} placeholder="https://" />
         </form>
-        <select value={browser.state?.viewport || "desktop"} onChange={(event) => browser.setViewport(event.target.value)} aria-label={tr("browser.screenViewport")}>
-          {VIEWPORT_OPTIONS.map(([value, label]) => <option key={value} value={value}>{tr(label)}</option>)}
-        </select>
+        {!isLent && (
+          <select value={browser.state?.viewport || "desktop"} onChange={(event) => browser.setViewport(event.target.value)} aria-label={tr("browser.screenViewport")}>
+            {VIEWPORT_OPTIONS.map(([value, label]) => <option key={value} value={value}>{tr(label)}</option>)}
+          </select>
+        )}
       </div>
       <div className="mission-browser-row">
         <button type="button" className={`ny-btn driver ${isUserDriving ? "is-user" : "is-agent"}`} onClick={() => onDriver(isUserDriving ? "agent" : "user")} data-testid="mission-browser-takeover">
           <AppIcon name={isUserDriving ? "robot" : "edit"} size={14} />
           <span>{isUserDriving ? tr("missionBrowser.handBack") : tr("missionBrowser.takeOver")}</span>
         </button>
+        {isLent ? <span className="mission-browser-lent-label" data-testid="mission-browser-lent"><AppIcon name="globe" size={14} /><span>{tr("missionBrowser.lentTab")}</span></span> : <>
         <div className="mission-browser-tools" role="radiogroup" aria-label={tr("missionBrowser.tools")}>
           {TOOLS.map(([value, icon, label]) => (
             <button key={value} type="button" role="radio" aria-checked={tool === value} className={`mission-browser-icon${tool === value ? " is-active" : ""}`} aria-label={tr(label)} title={tr(label)} onClick={() => setTool(value)}><AppIcon name={icon} size={14} /></button>
@@ -103,6 +109,7 @@ function Toolbar({ browser, tool, setTool, isUserDriving, onDriver }) {
           <span className="mission-browser-record-dot" aria-hidden="true" />
           <span className="mission-browser-record-label">{recording ? tr("missionBrowser.stopRecording") : tr("missionBrowser.record")}</span>
         </button>
+        </>}
       </div>
     </div>
   );
@@ -129,7 +136,7 @@ function AskBanner({ ask, onDone }) {
 }
 
 // Zoom, keyboard and vault: the tools of whoever drives.
-function DriveBar({ zoom, stageRef, isTyping, onKeyboard, onVault }) {
+function DriveBar({ zoom, stageRef, isTyping, onKeyboard, onVault = null }) {
   return (
     <div className="mission-browser-drivebar" role="toolbar" aria-label={tr("missionBrowser.driveTools")}>
       <button type="button" className="mission-browser-icon" onClick={() => stageRef.current?.zoomBy(1 / ZOOM_FACTOR)} disabled={zoom <= 1} aria-label={tr("missionBrowser.zoomOut")} title={tr("missionBrowser.zoomOut")}><span aria-hidden="true">−</span></button>
@@ -137,7 +144,7 @@ function DriveBar({ zoom, stageRef, isTyping, onKeyboard, onVault }) {
       <button type="button" className="mission-browser-icon" onClick={() => stageRef.current?.zoomBy(ZOOM_FACTOR)} disabled={zoom >= 5} aria-label={tr("missionBrowser.zoomIn")} title={tr("missionBrowser.zoomIn")}><AppIcon name="plus" size={14} /></button>
       <span className="mission-browser-drivebar-gap" />
       <button type="button" className={`ny-btn${isTyping ? " is-active" : ""}`} onClick={onKeyboard} aria-pressed={isTyping} data-testid="mission-browser-keyboard"><AppIcon name="text-tool" size={14} /><span>{tr("missionBrowser.keyboard")}</span></button>
-      <button type="button" className="ny-btn" onClick={onVault} data-testid="mission-browser-vault"><AppIcon name="lock" size={14} /><span>{tr("missionBrowser.vault")}</span></button>
+      {onVault && <button type="button" className="ny-btn" onClick={onVault} data-testid="mission-browser-vault"><AppIcon name="lock" size={14} /><span>{tr("missionBrowser.vault")}</span></button>}
     </div>
   );
 }
@@ -153,6 +160,9 @@ function MissionBrowserBody({ session, api, onInsert, onLocalPreview }) {
   const [dismissedDraftId, setDismissedDraftId] = useState(null);
   const [zoom, setZoom] = useState(1);
   const isUserDriving = browser.state?.controller === "user";
+  // A tab lent from the user's own Chrome: watched and driven through the extension, no recording, vault or annotations.
+  const isLent = Boolean(browser.state?.lent);
+  const remoteNote = isLent && browser.state?.remote !== "on" ? REMOTE_NOTES[browser.state?.remote] || REMOTE_NOTES.off : null;
   const ask = browser.state?.ask || null;
   const draft = browser.state?.vaultDraft || null;
   const lastStep = browser.steps.at(-1) || browser.state?.steps?.at(-1);
@@ -189,21 +199,22 @@ function MissionBrowserBody({ session, api, onInsert, onLocalPreview }) {
   if (browser.isLoading) return <Skeleton kind="panel" count={2} label={tr("common.loading")} />;
   const live = browser.isOpen && (
     <div className={`mission-browser-live${isFullscreen ? " mission-browser is-fullscreen" : ""}${isTyping ? " is-typing" : ""}`} data-testid="mission-browser-live">
-      <Toolbar browser={browser} tool={tool} setTool={setTool} isUserDriving={isUserDriving} onDriver={setDriver} />
+      <Toolbar browser={browser} tool={tool} setTool={setTool} isUserDriving={isUserDriving} onDriver={setDriver} isLent={isLent} />
       <div className={`mission-browser-status ${isUserDriving ? "is-user" : "is-agent"}`} role="status">
         <span className="mission-browser-driver-dot" aria-hidden="true" />
         <span className="mission-browser-status-text">{isUserDriving ? tr("missionBrowser.youDrive") : tr("missionBrowser.agentDrives")}{lastStep ? ` · ${stepLabel(lastStep)}` : ""}</span>
         <button type="button" className="mission-browser-icon" aria-label={isFullscreen ? tr("missionBrowser.exitFullscreen") : tr("missionBrowser.fullscreen")} title={isFullscreen ? tr("missionBrowser.exitFullscreen") : tr("missionBrowser.fullscreen")} onClick={() => setIsFullscreen(!isFullscreen)} data-testid="mission-browser-fullscreen"><AppIcon name={isFullscreen ? "minimize" : "expand"} size={14} /></button>
-        {!isFullscreen && <button type="button" className="mission-browser-icon" aria-label={tr("missionBrowser.closeBrowser")} title={tr("missionBrowser.closeBrowser")} onClick={browser.close}><AppIcon name="close" size={14} /></button>}
+        {!isFullscreen && !isLent && <button type="button" className="mission-browser-icon" aria-label={tr("missionBrowser.closeBrowser")} title={tr("missionBrowser.closeBrowser")} onClick={browser.close}><AppIcon name="close" size={14} /></button>}
       </div>
       {ask && <AskBanner key={ask.id} ask={ask} onDone={(note) => setDriver("agent", note)} />}
       {browser.state?.botCheck && <div className="mission-browser-botcheck"><BotCheckNotice url={browser.state.url} /></div>}
-      {isUserDriving && <DriveBar zoom={zoom} stageRef={stageRef} isTyping={isTyping} onKeyboard={() => setIsTyping(!isTyping)} onVault={() => setIsVaultOpen(true)} />}
+      {isLent && <p className={`mission-browser-lent-note${remoteNote ? " is-warning" : ""}`} role="status" data-testid="mission-browser-lent-note">{tr(remoteNote || "missionBrowser.lentDebugBar")}</p>}
+      {isUserDriving && <DriveBar zoom={zoom} stageRef={stageRef} isTyping={isTyping} onKeyboard={() => setIsTyping(!isTyping)} onVault={isLent ? null : () => setIsVaultOpen(true)} />}
       <LiveStage
         ref={stageRef}
         frame={browser.frame}
         viewport={browser.state}
-        tool={tool}
+        tool={isLent ? "interact" : tool}
         canInteract={isUserDriving}
         isTyping={isTyping}
         keepFocus={isTyping}
@@ -213,7 +224,7 @@ function MissionBrowserBody({ session, api, onInsert, onLocalPreview }) {
         onBox={(rect) => annotate({ kind: "box", rect })}
       />
       {isTyping && isUserDriving && <TypeBar onAct={browser.act} onClose={() => setIsTyping(false)} />}
-      {showVault && <VaultSheet key={draft?.id || "manual"} api={api} browser={browser} session={session} canGenerate={isUserDriving} onClose={closeVault} />}
+      {showVault && !isLent && <VaultSheet key={draft?.id || "manual"} api={api} browser={browser} session={session} canGenerate={isUserDriving} onClose={closeVault} />}
       {annotation && (
         <AnnotationCard
           key={annotation.id}

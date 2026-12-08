@@ -5,6 +5,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { detectBotCheck } from "./bot-check.js";
 import { describeElementAt, probeBotCheck, readPageContent } from "./page-scripts.js";
+import { BrowserAsks, MAX_NOTE_CHARS } from "./ask.js";
 import { Recording } from "./recording.js";
 import { generatePassword, validEntryName } from "./secrets.js";
 
@@ -21,13 +22,10 @@ const MAX_TEXT_CHARS = 20_000;
 const MAX_CONTROLS = 150;
 const MAX_TYPED_CHARS = 5000;
 const MAX_SCROLL_PX = 5000;
-const MAX_NOTE_CHARS = 2000;
 const FRAME_QUALITY = 60;
 const SMALL_FRAME_QUALITY = 50;
 const MIN_FRAME_WIDTH_PX = 240;
 const MAX_FRAME_WIDTH_PX = 4096;
-const MAX_ASK_WAIT_MS = 60_000;
-const MAX_ASK_OUTCOMES = 20;
 const MAX_FIELD_CHARS = 300;
 const BOT_CHECK_SETTLE_MS = 400;
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]", "0.0.0.0"]);
@@ -69,10 +67,8 @@ export class MissionBrowserSession {
     // listener -> widest frame (px) its screen can show; null = full size.
     this.subscribers = new Map();
     this.frameWidthPx = null;
-    this.ask = null;
+    this.asks = new BrowserAsks({ now: this.now });
     this.askSaved = [];
-    this.askWaiters = new Set();
-    this.askOutcomes = new Map();
     this.vaultDraft = null;
     this.draftValue = null;
     this.botCheck = null;
@@ -347,52 +343,36 @@ export class MissionBrowserSession {
     return this.state();
   }
 
+  get ask() {
+    return this.asks.current;
+  }
+
   // The agent asks the user for what only a person may do (captcha, SMS code, sign-in): the browser is handed over.
   requestUser(reason) {
-    const text = String(reason || "").trim().slice(0, MAX_NOTE_CHARS);
-    if (!text) throw httpError("Say what the user should do in the browser.");
+    if (!String(reason || "").trim()) return this.asks.request(reason);
     this.settleAsk("replaced");
-    this.lastActiveAtMs = this.now();
-    this.ask = { id: `ask-${this.now().toString(36)}-${crypto.randomBytes(3).toString("hex")}`, reason: text, atMs: this.now() };
+    const ask = this.asks.request(reason);
     this.askSaved = [];
+    this.lastActiveAtMs = this.now();
     this.controller = "user";
-    this.logStep("agent", "ask", { note: text });
+    this.logStep("agent", "ask", { note: ask.reason });
     return this.askView();
   }
 
   settleAsk(status, extra = {}) {
-    const ask = this.ask;
-    if (!ask) return null;
-    this.ask = null;
-    const outcome = { id: ask.id, status, url: this.page?.url() || "", vaultSaved: this.askSaved, ...(this.botCheck ? { botCheck: this.botCheck } : {}), ...extra };
+    if (!this.ask) return null;
+    const outcome = this.asks.settle(status, { url: this.page?.url() || "", vaultSaved: this.askSaved, ...(this.botCheck ? { botCheck: this.botCheck } : {}), ...extra });
     this.askSaved = [];
-    this.askOutcomes.set(ask.id, outcome);
-    if (this.askOutcomes.size > MAX_ASK_OUTCOMES) this.askOutcomes.delete(this.askOutcomes.keys().next().value);
-    for (const resolve of this.askWaiters) resolve(outcome);
-    this.askWaiters.clear();
     this.broadcast("state", this.state());
     return outcome;
   }
 
-  // Long poll: the CLI calls again on "pending" so no proxy holds one request for minutes.
-  waitForAsk(id, waitMs = MAX_ASK_WAIT_MS) {
-    if (this.askOutcomes.has(id)) return Promise.resolve(this.askOutcomes.get(id));
-    if (this.ask?.id !== id) return Promise.resolve({ id, status: "unknown" });
-    return new Promise((resolve) => {
-      const timer = setTimeout(() => {
-        this.askWaiters.delete(finish);
-        resolve({ id, status: "pending" });
-      }, Math.max(0, Math.min(MAX_ASK_WAIT_MS, Number(waitMs) || MAX_ASK_WAIT_MS)));
-      const finish = (outcome) => {
-        clearTimeout(timer);
-        resolve(outcome.id === id ? outcome : { id, status: "unknown" });
-      };
-      this.askWaiters.add(finish);
-    });
+  waitForAsk(id, waitMs) {
+    return this.asks.wait(id, waitMs);
   }
 
   cancelAsk(id) {
-    if (this.ask?.id !== id) throw httpError("No such question is waiting.", 404);
+    this.asks.assertWaiting(id);
     return this.settleAsk("cancelled");
   }
 
