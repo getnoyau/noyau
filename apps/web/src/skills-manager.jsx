@@ -11,6 +11,7 @@ import { useBackLayer } from "./mobile/use-back-layer.js";
 import { parseFrontmatter, setFrontmatter, splitFrontmatter } from "../../../packages/shared/skill-frontmatter.js";
 import { EngineLogo, hasEngineLogo } from "./engine-logo.jsx";
 import { Modal } from "./ui/modal.jsx";
+import { Skeleton } from "./ui/skeleton.jsx";
 import { openPlaybook, playbooksUsing } from "./skill-links.js";
 import "./skills-manager.css";
 
@@ -668,7 +669,7 @@ export function SkillsManagerView({ api, initialScope = null, initialSkill = nul
   const askFolder = (then) => setDialog({ kind: "folder", name: "", then });
 
   if (error && !data) return <div className="page skills-page"><p className="skills-error skills-page-error">{error}</p></div>;
-  if (!data) return <div className="page skills-page"><p className="skills-muted skills-page-error">{tr("common.loading")}</p></div>;
+  if (!data) return <div className="page skills-page"><Skeleton kind="list" count={5} className="skills-page-loading" label={tr("common.skills")} /></div>;
 
   const scopeCount = (candidate) => (words.length ? candidate.skills.filter(matches).length : candidate.skills.length);
   const scopeSearch = scopeQuery.trim().toLowerCase();

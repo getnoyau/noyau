@@ -5,7 +5,7 @@
 .skills-page { font-size: var(--ny-text-sm); }
 /* No specificity: each button's own size (scopes, menus, actions) wins. */
 :where(.skills-page) :where(button, input, select, textarea) { font-family: inherit; }
-.skills-page-error { padding: var(--ny-space-6); }
+.skills-page-error, .skills-page-loading { padding: var(--ny-space-6); }
 
 .skills-sidebar { border-right: 1px solid var(--ny-border); overflow-y: auto; padding: var(--ny-space-3) var(--ny-space-2); background: color-mix(in srgb, var(--ny-canvas) 40%, transparent); }
 .skills-scope-group + .skills-scope-group { margin-top: var(--ny-space-3); }
@@ -69,6 +69,7 @@
 .skills-group > header { display: flex; align-items: center; gap: var(--ny-space-1); }
 .skills-group-toggle { flex: 1; display: flex; align-items: center; gap: var(--ny-space-1); min-height: 28px; padding: 0 var(--ny-space-1); border: 0; background: transparent; color: var(--ny-text-muted); font-size: var(--ny-text-xs); font-weight: var(--ny-weight-medium); cursor: pointer; text-align: left; }
 .skills-group-toggle svg { width: 13px; height: 13px; }
+.skills-group > header .skills-icon-button { width: 28px; height: 28px; min-height: 28px; }
 .skills-group-toggle b { margin-left: auto; font-weight: var(--ny-weight-regular); color: var(--ny-text-faint); }
 .skills-group ul, .skills-trash-list, .skills-file-list, .skills-targets ul { list-style: none; margin: 0; padding: 0; }
 .skills-group-empty { padding: var(--ny-space-1) var(--ny-space-3); font-size: var(--ny-text-xs); }
@@ -229,6 +230,8 @@
   .skills-item { min-height: var(--ny-touch-target); padding: var(--ny-space-3) var(--ny-space-2); }
   .skills-item-badges { max-width: 38%; }
   .skills-icon-button { width: 40px; height: 40px; }
+  .skills-group-toggle, .skills-group > header .skills-icon-button { min-height: 40px; height: 40px; }
+  .skills-group > header .skills-icon-button { width: 40px; }
   .skills-toolbar > select { max-width: 112px; }
   .skills-search, .skills-page select, .skills-field input, .skills-field select { height: 40px; font-size: 16px; }
   .skills-search input { font-size: 16px; }
