@@ -26,12 +26,25 @@ test("connect a browser with a one-time code, then disconnect a paired one", asy
   await expect(page.getByText("No browser connected yet.")).toBeVisible();
 });
 
+test("a browser that requested access from the extension is approved from Noyau", async ({ page }) => {
+  await seedStorage(page, { lang: "en" });
+  await page.goto("/e2e/chrome-extension-settings.html?requests=1");
+  const request = page.getByTestId("chrome-extension-requests");
+  await expect(request).toContainText("Chrome on Linux asks to connect");
+  await expect(request.getByTestId("chrome-extension-request-code")).toHaveText("K7Q-2MX");
+  await request.getByTestId("chrome-extension-approve").click();
+  await expect(request).toHaveCount(0);
+  expect((await page.evaluate(() => window.apiCalls)).some((call) => call.method === "POST" && call.url === "/api/extension/pair-requests/req1/approve")).toBe(true);
+  await expect(page.getByText("Chrome · Chrome on Linux")).toBeVisible({ timeout: 8000 });
+});
+
 for (const [width, theme] of [[1280, "dark"], [1280, "light"], [390, "dark"], [390, "light"]]) {
   test(`chrome extension settings pass the audit at ${width} px (${theme})`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await seedStorage(page, { lang: "en" });
-    await page.goto(`/e2e/chrome-extension-settings.html${theme === "light" ? "?theme=light" : ""}`);
+    await page.goto(`/e2e/chrome-extension-settings.html?requests=1${theme === "light" ? "&theme=light" : ""}`);
     await expect(page.getByText("Work laptop")).toBeVisible();
+    await expect(page.getByTestId("chrome-extension-request-code")).toBeVisible();
     expect(await auditUi(page, { scope: ".nyce" })).toEqual([]);
     await page.getByRole("button", { name: "Connect a browser" }).click();
     await expect(page.getByTestId("chrome-extension-code")).toBeVisible();

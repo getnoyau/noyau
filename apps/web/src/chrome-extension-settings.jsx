@@ -29,6 +29,49 @@ function CopyButton({ text, label }) {
   return <button type="button" className="nya-ghost" onClick={copy}>{done ? tr("common.copied") : label}</button>;
 }
 
+const REQUESTS_POLL_MS = 5000;
+
+// Browsers that asked for access from the extension: approve only the one showing the same code.
+function AccessRequests({ api, onApproved }) {
+  const [requests, setRequests] = useState([]);
+  const [error, setError] = useState("");
+  const load = useCallback(async () => {
+    try { setRequests((await api("/api/extension/pair-requests")).requests || []); } catch { /* the next poll retries */ }
+  }, [api]);
+  useEffect(() => {
+    void load();
+    const timer = setInterval(() => { void load(); }, REQUESTS_POLL_MS);
+    return () => clearInterval(timer);
+  }, [load]);
+  async function answer(id, approve) {
+    setError("");
+    try {
+      await api(`/api/extension/pair-requests/${encodeURIComponent(id)}${approve ? "/approve" : ""}`, { method: approve ? "POST" : "DELETE" });
+      if (approve) onApproved();
+    } catch (failure) { setError(failure.message); }
+    await load();
+  }
+  if (!requests.length && !error) return null;
+  return (
+    <div className="nyce-requests" data-testid="chrome-extension-requests">
+      {error && <p className="nya-error" role="alert">{error}</p>}
+      {requests.map((request) => (
+        <article key={request.id} className="nya-reveal nyce-request" role="status">
+          <div className="nyce-request-text">
+            <strong>{tr("chromeExtension.requestTitle", request.name)}</strong>
+            <small>{tr("chromeExtension.requestHint")}</small>
+          </div>
+          <code className="nyce-code" data-testid="chrome-extension-request-code">{request.code}</code>
+          <div className="nya-actions">
+            <button type="button" className="nya-ghost" onClick={() => answer(request.id, false)}>{tr("chromeExtension.refuse")}</button>
+            <button type="button" className="nya-primary" onClick={() => answer(request.id, true)} data-testid="chrome-extension-approve">{tr("chromeExtension.approve")}</button>
+          </div>
+        </article>
+      ))}
+    </div>
+  );
+}
+
 export default function ChromeExtensionSettings({ api }) {
   const [browsers, setBrowsers] = useState([]);
   const [pairing, setPairing] = useState(null);
@@ -74,6 +117,7 @@ export default function ChromeExtensionSettings({ api }) {
         {!pairing && <button type="button" className="nya-primary" onClick={connect} disabled={busy}>{tr("chromeExtension.connect")}</button>}
       </header>
       {error && <p className="nya-error" role="alert">{error}</p>}
+      <AccessRequests api={api} onApproved={() => setTimeout(() => { void load(); }, 3500)} />
 
       {pairing && (
         <div className="nya-reveal nyce-pairing" role="status">

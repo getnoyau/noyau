@@ -8,3 +8,8 @@
 .nyce-note { margin: 0; color: var(--ny-text-muted); line-height: 1.5; }
 .nyce-note a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .nyce-link { align-items: center; }
+.nyce-requests { display: grid; gap: var(--ny-space-2); }
+.nyce-request { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--ny-space-2) var(--ny-space-3); }
+.nyce-request-text { display: grid; gap: var(--ny-space-1); min-width: 0; }
+.nyce-request-text small { color: var(--ny-text-muted); line-height: 1.5; }
+.nyce-request .nya-actions { grid-column: 1 / -1; justify-content: flex-end; }
