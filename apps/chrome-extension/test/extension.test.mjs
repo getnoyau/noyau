@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { ApiError, NoyauClient, pair, withPage } from "../src/api.js";
 import { PAGE_LIMIT, capBytes, cleanUrl, pageForAgent } from "../src/capture.js";
 import { browserLabel, originPattern, parseConnection, serverOrigin } from "../src/connection.js";
+import { Handover } from "../src/handover.js";
 import { Lending, siteOf, sitePattern } from "../src/lend.js";
 import { keyEvents } from "../src/remote.js";
 import { agentState, defaultAgentName, installedEngines, oneClickOptions, sortAgents, visibleMessages, waitingItems } from "../src/model.js";
@@ -132,7 +133,7 @@ test("side panel model: waiting agents first, one-click options, readable messag
 test("manifest: narrow permissions, no remote code, every referenced file exists", () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8"));
   assert.equal(manifest.manifest_version, 3);
-  assert.deepEqual(manifest.permissions.sort(), ["activeTab", "contextMenus", "debugger", "scripting", "sidePanel", "storage"]);
+  assert.deepEqual(manifest.permissions.sort(), ["activeTab", "alarms", "contextMenus", "debugger", "scripting", "sidePanel", "storage"]);
   assert.deepEqual(manifest.host_permissions, ["http://127.0.0.1/*", "http://localhost/*"]);
   assert.equal(manifest.content_scripts, undefined);
   assert.equal(manifest.externally_connectable, undefined);
@@ -327,4 +328,44 @@ test("keyEvents: named keys, characters and shortcuts", () => {
   assert.deepEqual([down.type, down.code, down.modifiers, down.text], ["rawKeyDown", "KeyA", 2, undefined]);
   assert.equal(keyEvents("Shift+Tab")[0].modifiers, 8);
   assert.equal(keyEvents("F5")[0].windowsVirtualKeyCode, 116);
+});
+
+test("hand-over: opens the page in a new tab, only the user's frames and input, no host permission, stops when closed", async () => {
+  const chromeApi = fakeChrome({ granted: [] });
+  const removed = new Set();
+  const stored = {};
+  Object.assign(chromeApi.tabs, {
+    create: async ({ url, active }) => { chromeApi.calls.push(["create", url, active]); return { id: 7, windowId: 1 }; },
+    onRemoved: { addListener: (fn) => removed.add(fn), removeListener: (fn) => removed.delete(fn) },
+  });
+  chromeApi.windows = { update: async (id, info) => chromeApi.calls.push(["focus", id, info.focused]) };
+  chromeApi.storage = { session: { get: async (key) => ({ [key]: stored[key] }), set: async (values) => Object.assign(stored, values) } };
+  const actions = [];
+  const client = {
+    results: [], frames: [], remotes: [], stopped: 0,
+    handoverNext: async () => { if (actions.length) return actions.shift(); await new Promise((resolve) => setTimeout(resolve, 5)); return null; },
+    handoverResult: async (id, result) => { client.results.push(result); },
+    handoverFrame: async (id, frame) => { client.frames.push(frame); },
+    handoverRemote: async (id, status) => { client.remotes.push(status); },
+    handoverStop: async () => { client.stopped += 1; },
+  };
+  let ended = null;
+  const handover = await new Handover({ client, chromeApi, sessionId: "s1", agentName: "Publisher", sleep: async () => {}, onEnd: (done) => { ended = done.endReason; } }).open("https://www.npmjs.com/login");
+  assert.deepEqual(chromeApi.calls.slice(0, 2), [["create", "https://www.npmjs.com/login", true], ["focus", 1, true]]);
+  assert.deepEqual(stored.handovers, { s1: { tabId: 7, agentName: "Publisher" } }, "a restarted worker finds it again");
+  assert.ok(chromeApi.calls.some(([name, text]) => name === "badge" && text === "YOU"));
+
+  actions.push({ id: "r1", type: "read" }, { id: "w1", type: "watch", on: true, maxWidthPx: 390 }, { id: "i1", type: "input", input: { type: "click", x: 10, y: 20 } });
+  await until(() => client.results.some((result) => result.id === "i1"));
+  assert.deepEqual(client.results[0], { id: "r1", ok: false, code: "blocked" }, "nothing an agent would send runs here");
+  assert.equal(client.frames.length, 1);
+  assert.ok(chromeApi.debugger.commands.some(([method, params]) => method === "Input.dispatchMouseEvent" && params.type === "mousePressed" && params.x === 10));
+  assert.ok(!chromeApi.debugger.commands.some(([method]) => /^(Runtime|Network|Storage|DOM)\./.test(method)), "only Page and Input");
+  assert.ok(!chromeApi.calls.some(([name]) => ["request", "operateInTab", "readTab"].includes(name)), "no host permission, no script in the page");
+
+  for (const fn of removed) fn(7);
+  await until(() => ended === "closed");
+  assert.equal(client.stopped, 1);
+  assert.ok(chromeApi.calls.some(([name]) => name === "detach"));
+  assert.deepEqual(stored.handovers, {});
 });

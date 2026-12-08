@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { NoyauClient } from "./api.js";
 import { capturePage } from "./capture.js";
+import { HANDOVER_KEY, Handover } from "./handover.js";
 import { lendIndicator } from "./lend.js";
 import { Vault } from "./vault.js";
 
 const MENU_ID = "noyau-attach-page";
 
+const LISTEN_ALARM = "noyau-listen";
+const INBOX_RETRY_MS = 5000;
+
 chrome.runtime.onInstalled.addListener(() => {
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
+  void listen();
   chrome.contextMenus.create({ id: MENU_ID, title: "Attach this page to Noyau", contexts: ["page", "selection"] }, () => void chrome.runtime.lastError);
 });
 
@@ -38,3 +43,68 @@ chrome.runtime.onConnect.addListener((port) => {
     if (connection) await new NoyauClient({ origin: connection.origin, token: connection.token }).lendStop(sessionId).catch(() => {});
   });
 });
+
+// ---------- hand-over: pages Noyau opens here for the user to drive from their phone ----------
+
+const handovers = new Map();
+let listening = false;
+
+async function connectedClient() {
+  const connection = await new Vault().load().catch(() => null);
+  return connection ? new NoyauClient({ origin: connection.origin, token: connection.token }) : null;
+}
+
+function track(handover) {
+  handovers.get(handover.sessionId)?.end("replaced");
+  handovers.set(handover.sessionId, handover);
+}
+
+const forgetHandover = (handover) => { if (handovers.get(handover.sessionId) === handover) handovers.delete(handover.sessionId); };
+
+// A service worker restarted mid hand-over: the tab is still there, pick it back up.
+async function resumeHandovers(client) {
+  const saved = (await chrome.storage.session.get(HANDOVER_KEY).catch(() => ({})))?.[HANDOVER_KEY] || {};
+  for (const [sessionId, { tabId, agentName }] of Object.entries(saved)) {
+    if (handovers.has(sessionId)) continue;
+    const exists = await chrome.tabs.get(tabId).then(() => true, () => false);
+    if (!exists) continue;
+    const handover = new Handover({ client, sessionId, agentName, tabId, onEnd: forgetHandover });
+    track(handover);
+    await handover.run();
+  }
+}
+
+// Long-polls the inbox while this browser is connected; an extension call after each poll keeps the worker alive.
+async function listen() {
+  if (listening) return;
+  listening = true;
+  try {
+    let client = await connectedClient();
+    if (client) await resumeHandovers(client).catch(() => {});
+    while (client) {
+      let next = null;
+      try {
+        next = await client.handoverInbox();
+      } catch (error) {
+        if (error.code === "revoked") break;
+        await new Promise((resolve) => setTimeout(resolve, INBOX_RETRY_MS));
+      }
+      await chrome.runtime.getPlatformInfo().catch(() => {});
+      if (next?.sessionId && next.url) {
+        const handover = new Handover({ client, sessionId: next.sessionId, agentName: next.agentName, onEnd: forgetHandover });
+        track(handover);
+        handover.open(next.url).catch(() => handover.end("failed"));
+      }
+      client = await connectedClient();
+    }
+  } finally {
+    listening = false;
+  }
+}
+
+chrome.alarms?.create(LISTEN_ALARM, { periodInMinutes: 1 });
+chrome.alarms?.onAlarm.addListener((alarm) => { if (alarm.name === LISTEN_ALARM) void listen(); });
+chrome.runtime.onStartup.addListener(() => { void listen(); });
+// The panel says so right after pairing.
+chrome.runtime.onMessage.addListener((message) => { if (message?.noyauListen) void listen(); });
+void listen();

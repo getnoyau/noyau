@@ -70,6 +70,13 @@ export class NoyauClient {
   lendStart({ sessionId, url, title }) { return this.call("/api/extension/lend", { method: "POST", body: { sessionId, url, title } }); }
   async lendNext(id) { return (await this.call(`/api/extension/lend/${encodeURIComponent(id)}/next`))?.action || null; }
   lendResult(id, result) { return this.call(`/api/extension/lend/${encodeURIComponent(id)}/result`, { method: "POST", body: result }); }
+  // Hand-over: tabs Noyau asks this browser to open for the user, then the same protocol as a lending.
+  async handoverInbox() { return (await this.call("/api/extension/handovers/next"))?.handover || null; }
+  async handoverNext(id) { return (await this.call(`/api/extension/handover/${encodeURIComponent(id)}/next`))?.action || null; }
+  handoverResult(id, result) { return this.call(`/api/extension/handover/${encodeURIComponent(id)}/result`, { method: "POST", body: result }); }
+  handoverFrame(id, frame) { return this.call(`/api/extension/handover/${encodeURIComponent(id)}/frame`, { method: "POST", body: frame }); }
+  handoverRemote(id, status) { return this.call(`/api/extension/handover/${encodeURIComponent(id)}/remote`, { method: "POST", body: { status } }); }
+  handoverStop(id) { return this.call(`/api/extension/handover/${encodeURIComponent(id)}`, { method: "DELETE" }); }
   lendFrame(id, frame) { return this.call(`/api/extension/lend/${encodeURIComponent(id)}/frame`, { method: "POST", body: frame }); }
   lendRemote(id, status, page) { return this.call(`/api/extension/lend/${encodeURIComponent(id)}/remote`, { method: "POST", body: { status, page } }); }
   lendControl(id, controller) { return this.call(`/api/extension/lend/${encodeURIComponent(id)}/control`, { method: "POST", body: { controller } }); }

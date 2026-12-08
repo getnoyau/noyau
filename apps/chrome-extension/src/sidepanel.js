@@ -207,6 +207,7 @@ function renderConnect(message = "") {
     try {
       const result = await pair({ origin: parsed.origin, code: parsed.code, name: browserLabel(navigator.userAgent, navigator.userAgentData?.platform) });
       await vault.save({ origin: parsed.origin, token: result.token, tokenId: result.tokenId });
+      chrome.runtime.sendMessage({ noyauListen: true }).catch(() => {});
       await start();
     } catch (error) {
       submit.disabled = false;
@@ -245,6 +246,7 @@ function renderWaiting(origin, pending) {
     if (state.screen !== "waiting") return;
     if (result.status === "approved" && result.token) {
       await vault.save({ origin, token: result.token, tokenId: result.tokenId });
+      chrome.runtime.sendMessage({ noyauListen: true }).catch(() => {});
       await start();
       return;
     }

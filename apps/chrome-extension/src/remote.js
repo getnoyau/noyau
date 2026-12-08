@@ -58,7 +58,14 @@ export class RemoteDriver {
   async attach() {
     if (this.attached) return;
     if (!this.chromeApi.debugger) throw Object.assign(new Error("chrome.debugger is unavailable."), { code: "no-remote" });
-    await this.chromeApi.debugger.attach({ tabId: this.tabId }, PROTOCOL);
+    try {
+      await this.chromeApi.debugger.attach({ tabId: this.tabId }, PROTOCOL);
+    } catch (error) {
+      // Still attached from before the service worker restarted: take the session over.
+      if (!/already attached/i.test(error?.message || "")) throw error;
+      await this.chromeApi.debugger.detach({ tabId: this.tabId }).catch(() => {});
+      await this.chromeApi.debugger.attach({ tabId: this.tabId }, PROTOCOL);
+    }
     this.attached = true;
     this.chromeApi.debugger.onEvent.addListener(this.onEvent);
     this.chromeApi.debugger.onDetach.addListener(this.onDetach);
