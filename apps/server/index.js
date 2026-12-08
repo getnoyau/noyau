@@ -1927,7 +1927,10 @@ setInterval(syncWifiDiscovery, 60_000).unref();
 for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => wifiDiscovery.stop());
 registerWifiPairingPublicRoutes(app, { pairing: wifiPairing, address: requestAddress, available: () => Boolean(secureServer) && !serverConfig.behindProxy });
 const extensionPairing = new ExtensionPairing({ apiTokens, audit: (action, details) => { void adminAudit.record({ actorId: details?.profileId || null, action, targetId: details?.tokenId || null, details }); } });
-registerChromeExtensionPublicRoutes(app, { pairing: extensionPairing, throttle: createLoginThrottle({ limit: 10 }), address: requestAddress });
+registerChromeExtensionPublicRoutes(app, {
+  pairing: extensionPairing, throttle: createLoginThrottle({ limit: 10 }), requestThrottle: createLoginThrottle({ limit: 6 }), address: requestAddress,
+  notifyRequest: ({ code, name }) => push.send({ title: "Connect this browser?", body: `${name} asks to connect to Noyau. Code ${code}: approve only if your browser shows it.`, kind: "waiting", tag: "chrome-extension-request", url: "/?view=settings&section=chrome" }, primaryProfileId),
+});
 app.use("/api/runners", runnerPublicRoutes({ service: runnerService, bundle: loadRunnerBundle, pin: runnerPin }));
 
 app.use("/api", async (request, response, next) => {

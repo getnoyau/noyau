@@ -94,10 +94,10 @@ test("page attachments drop credentials and fragments and are cut at 50 KB on a 
   assert.equal(normalizeCode(" ab-cd 23 "), "ABCD23");
 });
 
-async function serve(t, { apiTokens, pairing, dir }) {
+async function serve(t, { apiTokens, pairing, dir, notified = [] }) {
   const app = express();
   app.use(express.json({ limit: "1mb" }));
-  registerChromeExtensionPublicRoutes(app, { pairing, throttle: createLoginThrottle({ limit: 3 }), address: () => "203.0.113.5" });
+  registerChromeExtensionPublicRoutes(app, { pairing, throttle: createLoginThrottle({ limit: 3 }), requestThrottle: createLoginThrottle({ limit: 3 }), address: () => "203.0.113.5", notifyRequest: (view) => notified.push(view) });
   // Stand-in for the server's /api gate: a cookie header means a signed-in session, a bearer an API token.
   app.use("/api", (request, response, next) => {
     const bearer = String(request.headers.authorization || "").replace(/^Bearer /, "");
@@ -179,4 +179,69 @@ test("routes: wrong codes are throttled per address and revocation from Settings
   assert.equal((await other("DELETE", `/api/extension/tokens/${tokenId}`, { cookie: true })).status, 204);
   assert.equal((await other("GET", "/api/extension/me", { token })).status, 401);
   assert.equal((await other("DELETE", `/api/extension/tokens/${tokenId}`, { cookie: true })).status, 404);
+});
+
+test("an access request from the extension: a short code, approved once from Noyau, the key collected once", async (t) => {
+  let clock = 1_000_000;
+  const { apiTokens, pairing, events } = await setup(t, { now: () => clock });
+  const { view } = pairing.request({ name: "Chrome on Linux <script>" });
+  assert.match(view.code, /^[A-Z2-9]{3}-[A-Z2-9]{3}$/);
+  assert.ok(view.requestId.length >= 40, "a 256-bit secret");
+  const [listed] = pairing.pendingRequests();
+  assert.deepEqual([listed.code, listed.name], [view.code, "Chrome on Linux script"]);
+  assert.equal(JSON.stringify(pairing.pendingRequests()).includes(view.requestId), false, "the secret never reaches the list");
+  assert.deepEqual(await pairing.collect(view.requestId), { status: "pending", expiresAt: listed.expiresAt });
+  assert.equal((await pairing.collect("guess")).status, "expired");
+
+  pairing.approveRequest("alex", listed.id);
+  assert.deepEqual(pairing.pendingRequests(), []);
+  assert.throws(() => pairing.approveRequest("sam", listed.id), { statusCode: 404 });
+  const approved = await pairing.collect(view.requestId);
+  assert.equal(approved.status, "approved");
+  assert.deepEqual(apiTokens.authenticate(approved.token), { tokenId: approved.tokenId, profileId: "alex", name: "Chrome · Chrome on Linux script", scope: "extension" });
+  assert.equal((await pairing.collect(view.requestId)).status, "expired", "the key is handed over once");
+
+  const refused = pairing.request({ name: "Chrome" });
+  pairing.denyRequest("alex", pairing.pendingRequests()[0].id);
+  assert.equal((await pairing.collect(refused.view.requestId)).status, "denied");
+
+  const late = pairing.request({ name: "Chrome" });
+  clock += 10 * 60_000;
+  assert.deepEqual(pairing.pendingRequests(), []);
+  assert.equal((await pairing.collect(late.view.requestId)).status, "expired");
+
+  const many = [1, 2, 3, 4, 5, 6].map(() => pairing.request({ name: "Chrome" }).view);
+  assert.equal(pairing.pendingRequests().length, 5, "a flood keeps only the newest few");
+  assert.equal((await pairing.collect(many[0].requestId)).status, "expired");
+  assert.ok(events.includes("chrome-extension.request-approved") && events.includes("chrome-extension.request-denied"));
+});
+
+test("routes: the extension requests access, the signed-in user approves it, the extension gets its key; requests are throttled", async (t) => {
+  const context = await setup(t);
+  context.notified = [];
+  const call = await serve(t, context);
+  const asked = await call("POST", "/api/extension/pair-request", { body: { name: "Chrome on Linux" } });
+  assert.equal(asked.status, 201);
+  assert.deepEqual(context.notified.map((view) => [view.code, view.name]), [[asked.body.code, "Chrome on Linux"]]);
+  assert.equal((await call("GET", "/api/extension/pair-requests")).status, 401, "only a signed-in Noyau sees requests");
+  const [pending] = (await call("GET", "/api/extension/pair-requests", { cookie: true })).body.requests;
+  assert.equal(pending.code, asked.body.code);
+  assert.equal((await call("POST", "/api/extension/pair-request/status", { body: { requestId: asked.body.requestId } })).body.status, "pending");
+
+  const approved = await call("POST", `/api/extension/pair-requests/${pending.id}/approve`, { cookie: true });
+  assert.equal(approved.status, 200);
+  const collected = await call("POST", "/api/extension/pair-request/status", { body: { requestId: asked.body.requestId } });
+  assert.equal(collected.body.status, "approved");
+  assert.equal((await call("GET", "/api/extension/me", { token: collected.body.token })).status, 200);
+  assert.equal((await call("POST", `/api/extension/pair-requests/${pending.id}/approve`, { cookie: true })).status, 404);
+
+  // A paired extension cannot approve another browser.
+  const second = await call("POST", "/api/extension/pair-request", { body: { name: "Other" } });
+  const [other] = (await call("GET", "/api/extension/pair-requests", { cookie: true })).body.requests;
+  assert.equal((await call("POST", `/api/extension/pair-requests/${other.id}/approve`, { token: collected.body.token })).status, 403);
+  assert.equal((await call("DELETE", `/api/extension/pair-requests/${other.id}`, { cookie: true })).status, 204);
+  assert.equal((await call("POST", "/api/extension/pair-request/status", { body: { requestId: second.body.requestId } })).body.status, "denied");
+
+  assert.equal((await call("POST", "/api/extension/pair-request", { body: {} })).status, 201);
+  assert.equal((await call("POST", "/api/extension/pair-request", { body: {} })).status, 429, "three requests per address and window");
 });

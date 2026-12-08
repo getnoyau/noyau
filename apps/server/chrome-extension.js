@@ -12,6 +12,10 @@ const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTVWXYZ23456789"; // no 0/O, 1/I/L, U: rea
 const CODE_LENGTH = 10;
 const CODE_TTL_MS = 10 * 60_000;
 const MAX_LIVE_CODES = 3;
+// Access requests started from the extension: a short code both screens show, approved from a signed-in Noyau.
+const REQUEST_CODE_LENGTH = 6;
+const REQUEST_TTL_MS = 10 * 60_000;
+const MAX_PENDING_REQUESTS = 5;
 export const PAGE_TEXT_LIMIT = 50 * 1024;
 
 const fail = (message, statusCode = 400, code) => Object.assign(new Error(message), { statusCode, code });
@@ -21,30 +25,90 @@ export function normalizeCode(value) {
   return String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 }
 
+export const formatRequestCode = (code) => `${code.slice(0, 3)}-${code.slice(3)}`;
+
 export function formatCode(code) {
   return `${code.slice(0, 5)}-${code.slice(5)}`;
 }
 
-function randomCode() {
+function randomCode(length = CODE_LENGTH) {
   // Rejection sampling keeps every letter equally likely (30 does not divide 256).
   let code = "";
-  while (code.length < CODE_LENGTH) {
+  while (code.length < length) {
     for (const byte of crypto.randomBytes(16)) {
-      if (byte < 240 && code.length < CODE_LENGTH) code += CODE_ALPHABET[byte % 30];
+      if (byte < 240 && code.length < length) code += CODE_ALPHABET[byte % 30];
     }
   }
   return code;
 }
 
+const cleanName = (name) => String(name || "").replace(/[^\p{L}\p{N} ._()+-]/gu, "").trim().slice(0, 60);
+
 export class ExtensionPairing {
   constructor({ apiTokens, now = () => Date.now(), audit = () => {} }) {
     Object.assign(this, { apiTokens, now, audit });
     this.codes = new Map();
+    // secret hash -> { id, code, name, address, createdAt, expiresAt, profileId (once approved), denied }
+    this.requests = new Map();
   }
 
   prune() {
     const now = this.now();
     for (const [hash, entry] of this.codes) if (entry.expiresAt <= now) this.codes.delete(hash);
+    for (const [hash, entry] of this.requests) if (entry.expiresAt <= now) this.requests.delete(hash);
+  }
+
+  // The extension asks for access. It keeps the secret to collect its key; people only ever see the short code.
+  request({ name, address = "" } = {}) {
+    this.prune();
+    const pending = [...this.requests.entries()].filter(([, entry]) => !entry.profileId && !entry.denied);
+    for (const [hash] of pending.slice(0, Math.max(0, pending.length - MAX_PENDING_REQUESTS + 1))) this.requests.delete(hash);
+    const secret = crypto.randomBytes(32).toString("base64url");
+    const entry = { id: crypto.randomBytes(8).toString("hex"), code: randomCode(REQUEST_CODE_LENGTH), name: cleanName(name) || "Chrome", address: String(address || "").slice(0, 64), createdAt: this.now(), expiresAt: this.now() + REQUEST_TTL_MS, profileId: null, denied: false };
+    this.requests.set(digest(secret), entry);
+    this.audit("chrome-extension.request", { requestId: entry.id });
+    return { entry, secret, view: { requestId: secret, code: formatRequestCode(entry.code), expiresAt: entry.expiresAt } };
+  }
+
+  pendingRequests() {
+    this.prune();
+    return [...this.requests.values()].filter((entry) => !entry.profileId && !entry.denied)
+      .map(({ id, code, name, address, createdAt, expiresAt }) => ({ id, code: formatRequestCode(code), name, address, createdAt, expiresAt }));
+  }
+
+  findRequest(id) {
+    this.prune();
+    const entry = [...this.requests.values()].find((candidate) => candidate.id === String(id || ""));
+    if (!entry || entry.profileId || entry.denied) throw fail("This request is no longer waiting.", 404);
+    return entry;
+  }
+
+  approveRequest(profileId, id) {
+    const entry = this.findRequest(id);
+    entry.profileId = profileId;
+    this.audit("chrome-extension.request-approved", { profileId, requestId: entry.id });
+    return true;
+  }
+
+  denyRequest(profileId, id) {
+    const entry = this.findRequest(id);
+    entry.denied = true;
+    this.audit("chrome-extension.request-denied", { profileId, requestId: entry.id });
+    return true;
+  }
+
+  // The extension polls with its secret: the key is made once, on the first poll after approval, then the request ends.
+  async collect(secret) {
+    this.prune();
+    const hash = digest(String(secret || ""));
+    const entry = this.requests.get(hash);
+    if (!entry) return { status: "expired" };
+    if (entry.denied) { this.requests.delete(hash); return { status: "denied" }; }
+    if (!entry.profileId) return { status: "pending", expiresAt: entry.expiresAt };
+    this.requests.delete(hash);
+    const token = await this.apiTokens.createExtension(entry.profileId, { name: `Chrome · ${entry.name}` });
+    this.audit("chrome-extension.paired", { profileId: entry.profileId, tokenId: token.id, requestId: entry.id });
+    return { status: "approved", token: token.token, tokenId: token.id, expiresAt: token.expiresAt };
   }
 
   issue(profileId) {
@@ -141,7 +205,25 @@ export function attachmentPrompt({ path: file, url, title }) {
 // Fields a paired extension may set when it starts an agent; the rest keep their safe defaults.
 const EXTENSION_CREATE_FIELDS = ["assistant", "name", "prompt", "projectId", "model"];
 
-export function registerChromeExtensionPublicRoutes(app, { pairing, throttle, address }) {
+// notifyRequest(view): tells the owner's devices a browser asks for access (push with the code).
+export function registerChromeExtensionPublicRoutes(app, { pairing, throttle, address, requestThrottle = throttle, notifyRequest = () => {} }) {
+  // An access request from the extension; every request counts toward the throttle, so nobody floods the list.
+  app.post("/api/extension/pair-request", (request, response) => {
+    response.set("Cache-Control", "no-store");
+    const key = address(request);
+    const retry = requestThrottle.retryAfter(key);
+    if (retry) return response.status(429).set("Retry-After", String(retry)).json({ error: "Too many requests. Try again later.", code: "rate-limited" });
+    requestThrottle.fail(key);
+    const { entry, view } = pairing.request({ name: request.body?.name, address: key });
+    Promise.resolve(notifyRequest({ id: entry.id, code: view.code, name: entry.name })).catch(() => {});
+    response.status(201).json(view);
+  });
+  // Polled by the extension with the secret only it holds (256 bits): pending, approved (with its key once), denied, expired.
+  app.post("/api/extension/pair-request/status", async (request, response, next) => {
+    response.set("Cache-Control", "no-store");
+    try { response.json(await pairing.collect(request.body?.requestId)); } catch (error) { next(error); }
+  });
+
   app.post("/api/extension/pair", async (request, response, next) => {
     response.set("Cache-Control", "no-store");
     const key = address(request);
@@ -169,6 +251,16 @@ export function registerChromeExtensionRoutes(app, { pairing, apiTokens, profile
   app.delete("/api/extension/pairing-codes", noApiToken, (request, response) => {
     pairing.cancel(request.profile.id);
     response.sendStatus(204);
+  });
+  // Access requests from browsers, approved or refused from a signed-in Noyau (phone included).
+  app.get("/api/extension/pair-requests", noApiToken, (request, response) => {
+    response.set("Cache-Control", "no-store").json({ requests: pairing.pendingRequests() });
+  });
+  app.post("/api/extension/pair-requests/:id/approve", noApiToken, (request, response, next) => {
+    try { pairing.approveRequest(request.profile.id, request.params.id); response.json({ approved: true }); } catch (error) { if (error.statusCode) return response.status(error.statusCode).json({ error: error.message }); next(error); }
+  });
+  app.delete("/api/extension/pair-requests/:id", noApiToken, (request, response, next) => {
+    try { pairing.denyRequest(request.profile.id, request.params.id); response.sendStatus(204); } catch (error) { if (error.statusCode) return response.status(error.statusCode).json({ error: error.message }); next(error); }
   });
   app.get("/api/extension/tokens", noApiToken, (request, response) => {
     response.set("Cache-Control", "no-store").json({ tokens: pairing.list(request.profile.id) });
