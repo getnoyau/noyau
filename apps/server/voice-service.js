@@ -390,6 +390,49 @@ export class VoiceService {
   }
 
   // Dictation on an agent: turn the mic on if needed and turn it off when leaving if we turned it on.
+  // A recorded clip (a Telegram voice note): ffmpeg decodes it to 16 kHz mono PCM for the same local Vosk listener.
+  // Resolves to the heard text, or null when ffmpeg, the model or any word is missing.
+  async transcribeClip(buffer, { language = "en", timeoutMs = 120_000, ffmpegBinary = "ffmpeg" } = {}) {
+    const wanted = String(language || "").toLowerCase().split("-")[0];
+    const languages = [...new Set([wanted, "en", "fr", ...Object.keys(VOICE_MODELS)])].filter((item) => VOICE_MODELS[item]);
+    let model = null;
+    for (const item of languages) {
+      if (await fs.stat(this.modelFor(item)).then((stat) => stat.isDirectory()).catch(() => false)) { model = this.modelFor(item); break; }
+    }
+    if (!model) return null;
+    return new Promise((resolve) => {
+      const decoder = this.spawnFn(ffmpegBinary, ["-hide_banner", "-loglevel", "error", "-i", "pipe:0", "-ac", "1", "-ar", "16000", "-f", "s16le", "pipe:1"], { stdio: ["pipe", "pipe", "ignore"] });
+      const listener = this.spawnFn(this.pythonBinary, [path.join(this.root, "scripts", "voice-listener.py")], { stdio: ["pipe", "pipe", "ignore"], env: { ...process.env, NOYAU_VOICE_MODEL: model } });
+      const heard = [];
+      let output = "";
+      let settled = false;
+      const finish = (value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        for (const child of [decoder, listener]) { try { child.kill?.("SIGKILL"); } catch {} }
+        resolve(value);
+      };
+      const timer = setTimeout(() => finish(null), timeoutMs);
+      timer.unref?.();
+      decoder.on("error", () => finish(null));
+      listener.on("error", () => finish(null));
+      decoder.stdin.on("error", () => {});
+      listener.stdin.on("error", () => {});
+      decoder.stdout.pipe(listener.stdin);
+      listener.stdout.on("data", (chunk) => {
+        output += chunk.toString("utf8");
+        const lines = output.split("\n");
+        output = lines.pop();
+        for (const line of lines) {
+          try { const event = JSON.parse(line); if (event.type === "final" && event.text) heard.push(event.text); } catch {}
+        }
+      });
+      listener.on("close", () => finish(heard.join(" ").trim() || null));
+      decoder.stdin.end(buffer);
+    });
+  }
+
   async startDictation(sessionId, { language } = {}) {
     const target = String(sessionId || "").trim();
     if (!target) throw new Error("Dictation agent missing.");

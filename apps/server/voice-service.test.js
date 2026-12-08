@@ -351,3 +351,39 @@ test("without dictation, a closed browser mic stops right away", async () => {
   assert.equal(stopped.length, 1);
   assert.equal(service.state().listening, false);
 });
+
+test("a recorded clip is decoded by ffmpeg and transcribed by the local model; without the model it gives up", async (t) => {
+  const { PassThrough } = await import("node:stream");
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-voice-clip-"));
+  t.after(() => fs.rm(dataDir, { recursive: true, force: true }));
+  const spawned = [];
+  const child = (onInput) => {
+    const process = new EventEmitter();
+    process.stdin = new PassThrough();
+    process.stdout = new PassThrough();
+    process.kill = () => {};
+    const chunks = [];
+    process.stdin.on("data", (chunk) => chunks.push(chunk));
+    process.stdin.on("end", () => onInput(process, Buffer.concat(chunks)));
+    return process;
+  };
+  const service = new VoiceService({
+    root: "/tmp/noyau",
+    dataDir,
+    spawnFn: (binary, args, options) => {
+      spawned.push({ binary, args, model: options.env?.NOYAU_VOICE_MODEL || null });
+      if (binary === "ffmpeg") return child((process, input) => { process.stdout.end(Buffer.from(`pcm:${input}`)); });
+      return child((process, input) => {
+        process.stdout.write(`${JSON.stringify({ type: "partial", text: "run" })}\n${JSON.stringify({ type: "final", text: `heard ${input}` })}\n`);
+        process.stdout.end();
+        setImmediate(() => process.emit("close", 0));
+      });
+    },
+  });
+  assert.equal(await service.transcribeClip(Buffer.from("ogg"), { language: "en" }), null, "no model installed");
+  await fs.mkdir(path.join(dataDir, "voice", "vosk-model-small-en-us-0.15"), { recursive: true });
+  assert.equal(await service.transcribeClip(Buffer.from("ogg"), { language: "en-GB" }), "heard pcm:ogg");
+  assert.deepEqual(spawned.map((item) => item.binary), ["ffmpeg", "python3"]);
+  assert.match(spawned[1].model, /vosk-model-small-en-us/);
+  assert.deepEqual(spawned[0].args.slice(-7), ["-ac", "1", "-ar", "16000", "-f", "s16le", "pipe:1"]);
+});

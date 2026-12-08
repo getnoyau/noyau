@@ -93,7 +93,7 @@ test("thumbnails: square WebP on white, size clamped, output bounded, junk refus
 async function pantryService({ granted = ["schedules", "devices", "storage:shared", "media:thumbnail", "network:img.pantry.test"], pinnedFetch } = {}) {
   const src = await tempDir("noyau-plugin-pantry-src-");
   await fs.writeFile(path.join(src, "noyau-plugin.json"), JSON.stringify({ ...base, permissions: ["schedules", "devices", "storage:shared", "media:thumbnail", "network:img.pantry.test"], contributes: { schedules: [{ id: "tick", every: "15m" }], devices: { routes: ["GET /", "POST /sync"] } } }));
-  await fs.writeFile(path.join(src, "server.js"), `import { definePlugin } from "@noyau/plugin-sdk";
+  await fs.writeFile(path.join(src, "server.js"), `import { definePlugin } from "@getnoyau/plugin-sdk";
 export default definePlugin({
   routes: {
     "GET /": async (_request, ctx) => ({ device: ctx.device, profile: ctx.profile.id, ticks: (await ctx.sharedStorage.get("ticks")) || 0 }),

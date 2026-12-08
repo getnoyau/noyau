@@ -1,0 +1,36 @@
+name: Publish plugin SDK (@getnoyau/plugin-sdk)
+
+# Push a tag plugin-sdk-vX.Y.Z matching packages/plugin-sdk/package.json to publish that version with npm provenance.
+on:
+  push:
+    tags: ["plugin-sdk-v*"]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          registry-url: "https://registry.npmjs.org"
+      - name: Build the package (fails when the tag does not name the package version)
+        run: node scripts/pack-plugin-sdk.mjs --out dist-plugin-sdk --tag "$GITHUB_REF_NAME"
+      - name: Check the package works on its own
+        working-directory: dist-plugin-sdk
+        run: |
+          node --input-type=module -e 'const sdk = await import("./index.js"); const { validateManifest } = await import("./manifest.js"); if (typeof sdk.definePlugin !== "function" || typeof validateManifest !== "function") process.exit(1);'
+          node bin/noyau-plugin.js validate ../examples/plugins/hello
+          npm pack --dry-run
+      - name: Publish to npm
+        working-directory: dist-plugin-sdk
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -z "$NODE_AUTH_TOKEN" ]; then echo "::error::The NPM_TOKEN secret is not set on this repository."; exit 1; fi
+          npm publish --access public --provenance

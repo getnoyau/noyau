@@ -292,7 +292,7 @@ export default {
     },
     compare: {
       title: "다른 도구와의 비교",
-      lead: "2026년 11월 기준 각 프로젝트가 공개한 사실입니다. 여러 항목에서 다른 도구가 앞서 있으니 전체 비교를 확인하세요.",
+      lead: "2026년 11월 기준 각 프로젝트가 공개한 사실입니다. 전체 비교를 확인하세요.",
       head: ["", "Noyau", "Open WebUI", "T3 Code", "Timon", "Paseo", "Claude Code 단독"],
       rows: [
         [

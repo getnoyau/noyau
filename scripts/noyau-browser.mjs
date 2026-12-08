@@ -16,7 +16,17 @@ const USAGE = `Usage: node scripts/noyau-browser.mjs <command>
   screenshot <file.png>    save what the page shows
   annotations              notes the user pinned on the page (selector, box, image path)
   record start [title] | record stop | recordings
+  ask "<what to do>" [--timeout <minutes>]
+                           hand the browser to the user (captcha, SMS or e-mail code, sign-in) and wait
+                           until they hand it back; exit 0 done, 2 timed out, 3 cancelled or closed
+  fill-secret --generate --name <ENTRY> [--username u] [--email e] [--url u] [--notes t] [--selector css] [--length n]
+                           type a new strong password into the field and let the user save it to the vault;
+                           you only get the entry name
+  fill-secret --name <ENTRY> [--secret password] [--selector css]
+                           type a value from the project vault (unlocked) without seeing it
   close`;
+const ASK_POLL_MS = 50_000;
+const DEFAULT_ASK_MINUTES = 30;
 
 const apiBase = process.env.NOYAU_API_URL || "https://127.0.0.1:4242";
 const sessionId = process.env.NOYAU_SESSION_ID;
@@ -38,6 +48,26 @@ const action = (body) => api("/action", { method: "POST", body }).then(({ step, 
 function formatPage(page) {
   const controls = page.controls.map((control, index) => `${index + 1}. [${control.tag}${control.type ? `:${control.type}` : ""}] ${control.label || "(no label)"}  ${control.selector || `@${control.center.x},${control.center.y}`}`);
   return [`# ${page.title}`, page.url, "", page.text, page.isTruncated ? "\n[text truncated]" : "", "", "## Controls", ...controls].join("\n");
+}
+
+// Long-polls the ask until the user hands back; a timeout withdraws it so no stale card stays in the conversation.
+async function ask(rest, flag) {
+  const minutes = Number(flag("--timeout")) || DEFAULT_ASK_MINUTES;
+  const reason = rest.join(" ").trim();
+  if (!reason) throw new Error('Say what the user should do: ask "Solve the captcha, then hand back".');
+  const asked = await api("/ask", { method: "POST", body: { reason } });
+  process.stderr.write("Waiting for the user to act in the browser (notified)...\n");
+  const deadline = Date.now() + minutes * 60_000;
+  while (Date.now() < deadline) {
+    const outcome = await api(`/ask/${asked.id}?waitMs=${Math.min(ASK_POLL_MS, Math.max(1000, deadline - Date.now()))}`);
+    if (outcome.status === "pending") continue;
+    print(outcome);
+    if (outcome.status !== "done") process.exitCode = 3;
+    return;
+  }
+  await api(`/ask/${asked.id}`, { method: "DELETE" }).catch(() => {});
+  print({ id: asked.id, status: "timeout" });
+  process.exitCode = 2;
 }
 
 async function main(argv) {
@@ -78,6 +108,14 @@ async function main(argv) {
       throw new Error("record start [title] | record stop");
     }
     case "recordings": return print((await api("/recordings")).recordings);
+    case "ask": return ask(rest, flag);
+    case "fill-secret": {
+      const generate = rest.includes("--generate");
+      if (generate) rest.splice(rest.indexOf("--generate"), 1);
+      const body = { generate, name: flag("--name"), username: flag("--username"), email: flag("--email"), url: flag("--url"), notes: flag("--notes"), selector: flag("--selector"), secret: flag("--secret"), length: Number(flag("--length")) || undefined };
+      if (!body.name) throw new Error("Give the vault entry name: --name INSTAGRAM_NOYAU");
+      return print(await api("/fill-secret", { method: "POST", body: Object.fromEntries(Object.entries(body).filter(([, value]) => value !== null && value !== undefined)) }));
+    }
     case "close": return print(await api("", { method: "DELETE" }));
     default: throw new Error(`Unknown command "${command}".\n${USAGE}`);
   }

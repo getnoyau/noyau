@@ -10,10 +10,12 @@ mon-plugin/
   server.js           code serveur (optionnel), export par défaut definePlugin({...})
   icon.svg            icône monochrome (optionnelle)
   ui/index.html       page d'une vue « frame » (optionnelle)
-  package.json        "type": "module", devDependency @noyau/plugin-sdk
+  package.json        "type": "module", devDependency @getnoyau/plugin-sdk
 ```
 
-Pas d'étape de build à l'installation : livrez du JavaScript prêt à tourner. Noyau fournit `@noyau/plugin-sdk` au plugin installé ; n'embarquez pas d'autres `node_modules` (ils ne sont pas servis aux iframes et alourdissent l'archive).
+Pas d'étape de build à l'installation : livrez du JavaScript prêt à tourner. Noyau fournit `@getnoyau/plugin-sdk` au plugin installé ; n'embarquez pas d'autres `node_modules` (ils ne sont pas servis aux iframes et alourdissent l'archive).
+
+Installez le SDK depuis npm avec `npm install --save-dev @getnoyau/plugin-sdk` (licence MIT). Les plugins qui importent encore l'ancien nom `@noyau/plugin-sdk` continuent de fonctionner : Noyau fournit le SDK sous les deux noms.
 
 ## 2. Manifest
 
@@ -48,7 +50,7 @@ Vérifier : `npx noyau-plugin validate`.
 ## 3. Code serveur
 
 ```js
-import { blocks, definePlugin } from "@noyau/plugin-sdk";
+import { blocks, definePlugin } from "@getnoyau/plugin-sdk";
 
 export default definePlugin({
   tools: {
@@ -146,7 +148,7 @@ npx noyau-plugin dev --call=tool:resume --args='{}'  # appelle un outil
 Tests unitaires avec `testPlugin` (stockage en mémoire par compte, permissions vérifiées comme sur le serveur) :
 
 ```js
-import { testPlugin } from "@noyau/plugin-sdk";
+import { testPlugin } from "@getnoyau/plugin-sdk";
 import plugin from "../server.js";
 
 const bench = testPlugin(plugin, { permissions: ["notes:read"], noyau: { notes: { list: [{ id: "n1" }] } } });

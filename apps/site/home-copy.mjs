@@ -14,6 +14,8 @@ export const HOME_JOBS = [
 
 const en = {
   hero: { eyebrow: "Open source · Self-hosted · Multi-user", title: "The self-hosted workspace for your AI agents.", accent: "self-hosted workspace", lead: "Run Claude Code, Codex and 25+ AI engines on your machine — solo or as a team, from desktop to phone." },
+  push: { app: "Noyau", when: "now", title: "End-to-end tests", body: "Waiting for your go-ahead." },
+  platforms: { label: "Runs on", web: "Phone web app", stores: "App Store · Google Play", soon: "Soon" },
   jobs: {
     kicker: "Built for the job", title: "From the first prompt", accent: "to the merged branch.",
     lead: "Developers see branches, pull requests and CI. Everyone else sees the same progress in plain words: the profile you pick at setup decides.",

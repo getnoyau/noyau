@@ -166,10 +166,13 @@
 }
 .ny-topbar .ny-topbar-back { flex: none; min-height: 32px; height: 32px; padding: 0 var(--ny-space-3) 0 var(--ny-space-2); border-radius: var(--ny-radius-md); display: inline-flex; align-items: center; gap: var(--ny-space-1); font: var(--ny-weight-medium) var(--ny-text-sm)/1 var(--ny-font-sans); cursor: pointer; }
 .ny-topbar .ny-topbar-title { min-width: 0; display: flex; align-items: baseline; gap: var(--ny-space-2); }
-.ny-topbar .ny-topbar-title h2 { font-size: var(--ny-text-md); font-weight: var(--ny-weight-strong); letter-spacing: -.005em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The view name never gives way: the subtitle shrinks, then hides below 1440 px. */
+.ny-topbar .ny-topbar-title h2 { flex: none; font-size: var(--ny-text-md); font-weight: var(--ny-weight-strong); letter-spacing: -.005em; white-space: nowrap; }
 .ny-topbar .ny-topbar-title p { margin: 0; font-size: var(--ny-text-xs); color: var(--ny-text-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ny-topbar .ny-topbar-title p::before { content: "·"; margin-right: var(--ny-space-2); }
 .ny-topbar .ny-topbar-actions { margin-left: auto; display: flex; align-items: center; gap: var(--ny-space-2); }
+.ny-topbar .ny-topbar-actions > * { flex-shrink: 0; white-space: nowrap; }
+@media (max-width: 1439px) { .ny-topbar .ny-topbar-title { flex: none; } .ny-topbar .ny-topbar-title p:not(.native-header-network) { display: none; } }
 .ny-topbar .ny-topbar-actions > button, .ny-topbar .ny-topbar-actions .inbox-button {
   min-height: 32px; height: 32px; padding: 0 var(--ny-space-3); border-radius: var(--ny-radius-md);
   display: inline-flex; align-items: center; gap: var(--ny-space-2); font: var(--ny-weight-medium) var(--ny-text-sm)/1 var(--ny-font-sans);

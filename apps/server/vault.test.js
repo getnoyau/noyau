@@ -126,3 +126,18 @@ test("encrypted files can be saved, listed, downloaded, re-encrypted on password
   await vault.save("p", changed.token, { id, service: "Apple APNs", removeFiles: ["AuthKey.p8"] });
   assert.deepEqual((await vault.entries("p", changed.token))[0].files, []);
 });
+
+test("useValue hands a value to a server-side consumer, logs it and never returns it", async (t) => {
+  const { dataDir, vault } = await make();
+  t.after(() => fs.rm(dataDir, { recursive: true, force: true }));
+  const { token } = await vault.setup("p", "mot de passe maître solide");
+  await vault.save("p", token, { service: "INSTAGRAM_NOYAU", values: { password: "Typed-in-page!" } });
+  const typed = [];
+  const result = await vault.useValue("p", { entry: "instagram_noyau", name: "password", agent: "Atlas", purpose: "browser-fill" }, async (value) => typed.push(value));
+  assert.deepEqual(result, { service: "INSTAGRAM_NOYAU", secret: "password" });
+  assert.deepEqual(typed, ["Typed-in-page!"]);
+  assert.equal((await vault.history("p"))[0].action, "browser-fill");
+  await assert.rejects(vault.useValue("p", { entry: "nope", name: "password" }, async () => {}), /No entry/);
+  vault.lock("p");
+  await assert.rejects(vault.useValue("p", { entry: "INSTAGRAM_NOYAU", name: "password" }, async () => {}), (error) => error.statusCode === 423);
+});

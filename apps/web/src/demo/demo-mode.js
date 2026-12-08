@@ -531,7 +531,7 @@ function installStaticDemo() {
     de: { label: "Demo", tour: "Rundgang", install: "Noyau installieren", close: "Ausblenden", open: "Demo-Optionen" },
   };
   const copy = COPY[LANGUAGE] || COPY.en;
-  // One small pill, never a stack of bars: it folds into an edge tab after a few seconds or the first tap elsewhere.
+  // One small pill, never a stack of bars: on desktop it folds into an edge tab after a few seconds or the first tap elsewhere; phones start folded.
   const CSS = ".demo-banner{position:fixed;right:16px;bottom:calc(env(safe-area-inset-bottom) + 16px);z-index:2147483000;display:flex;align-items:center;gap:6px;max-width:calc(100vw - 24px);padding:5px 5px 5px 14px;border-radius:999px;background:rgba(14,18,16,.94);color:#e8ede9;border:1px solid rgba(184,255,94,.35);box-shadow:0 8px 30px rgba(0,0,0,.35);font:500 13px/1.3 -apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;transition:transform .25s ease,opacity .25s ease}"
     + ".demo-banner b{color:#b8ff5e;white-space:nowrap;margin-right:4px}"
     + ".demo-banner a,.demo-banner button.tour{flex:none;white-space:nowrap;min-height:32px;display:inline-flex;align-items:center;padding:0 12px;border-radius:999px;font:inherit;font-weight:600;text-decoration:none;cursor:pointer}"
@@ -539,7 +539,9 @@ function installStaticDemo() {
     + ".demo-banner button.close{flex:none;display:grid;place-items:center;width:32px;height:32px;border:0;border-radius:999px;background:none;color:inherit;opacity:.7;font:inherit;font-size:18px;line-height:1;cursor:pointer;padding:0}.demo-banner button.close:hover{opacity:1;background:rgba(255,255,255,.08)}"
     + ".demo-tab{position:fixed;right:0;top:50%;z-index:2147483000;transform:translateY(-50%);writing-mode:vertical-rl;min-width:28px;padding:12px 6px;border:1px solid rgba(184,255,94,.35);border-right:0;border-radius:10px 0 0 10px;background:rgba(14,18,16,.9);color:#b8ff5e;font:600 11px/1 -apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;letter-spacing:.08em;text-transform:uppercase;cursor:pointer}"
     + "html[data-demo-tour] .demo-banner,html[data-demo-tour] .demo-tab{display:none}"
-    + "@media (max-width:720px){.demo-banner{left:50%;right:auto;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 72px);bottom:auto;font-size:12px;padding-left:12px}.demo-banner a,.demo-banner button.tour{min-height:36px;padding:0 10px}.demo-banner button.close{width:36px;height:36px;min-height:36px}}";
+    + "@keyframes demo-tab-pulse{0%{box-shadow:0 0 0 0 rgba(184,255,94,.55)}100%{box-shadow:0 0 0 12px rgba(184,255,94,0)}}.demo-tab.pulse{animation:demo-tab-pulse 1.4s ease-out 1}@media (prefers-reduced-motion:reduce){.demo-tab.pulse{animation:none}}"
+    // Phone: the pill opens beside the edge tab, mid-height, never over the header or greeting.
+    + "@media (max-width:720px){.demo-tab{min-width:36px}.demo-banner{right:44px;left:auto;top:50%;bottom:auto;transform:translateY(-50%);max-width:calc(100vw - 56px);font-size:12px;padding-left:12px}.demo-banner a,.demo-banner button.tour{min-height:36px;padding:0 10px}.demo-banner button.close{width:36px;height:36px;min-height:36px}}";
   const mount = () => {
     if (document.querySelector(".demo-banner, .demo-tab")) return;
     const style = document.createElement("style");
@@ -553,16 +555,21 @@ function installStaticDemo() {
     label.textContent = copy.label;
     const tab = document.createElement("button");
     tab.type = "button"; tab.className = "demo-tab"; tab.textContent = copy.label; tab.setAttribute("aria-label", copy.open);
-    const fold = () => { if (!banner.isConnected) return; banner.remove(); document.body.append(tab); document.removeEventListener("pointerdown", outside, true); };
-    const outside = (event) => { if (!banner.contains(event.target)) fold(); };
-    const unfold = () => { tab.remove(); document.body.append(banner); setTimeout(() => document.addEventListener("pointerdown", outside, true), 0); };
-    tab.addEventListener("click", unfold);
+    // Phone: the tab stays as the pill's anchor and toggles it; desktop swaps pill and tab.
+    const phone = () => window.matchMedia("(max-width: 720px)").matches;
+    const fold = () => { if (!banner.isConnected) return; banner.remove(); if (!tab.isConnected) document.body.append(tab); document.removeEventListener("pointerdown", outside, true); };
+    const outside = (event) => { if (!banner.contains(event.target) && !tab.contains(event.target)) fold(); };
+    const unfold = () => { tab.classList.remove("pulse"); if (!phone()) tab.remove(); document.body.append(banner); setTimeout(() => document.addEventListener("pointerdown", outside, true), 0); };
+    tab.addEventListener("click", () => (banner.isConnected ? fold() : unfold()));
     close.textContent = "×"; close.setAttribute("aria-label", copy.close); close.addEventListener("click", fold);
     // Tour already started (automatically via ?tour=1 or by hand): do not offer it again, it has its Replay button.
     if (tourSeen()) tourLink.remove();
     else { tourLink.textContent = copy.tour; tourLink.addEventListener("click", () => { startDemoTour(); tourLink.remove(); fold(); }); }
     installLink.textContent = copy.install; installLink.href = LANGUAGE && LANGUAGE !== "en" ? `/${LANGUAGE}/` : "/";
-    document.head.append(style); document.body.append(banner);
+    document.head.append(style);
+    // Phone: start folded as the edge tab with one pulse; the pill only opens on a tap.
+    if (phone()) { tab.classList.add("pulse"); document.body.append(tab); return; }
+    document.body.append(banner);
     setTimeout(() => document.addEventListener("pointerdown", outside, true), 0);
     setTimeout(fold, 8000);
   };

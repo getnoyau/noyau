@@ -22,7 +22,7 @@ const ADDRESSES = { "shop.test": "93.184.216.34", "news.test": "93.184.216.35", 
 async function cookService({ pages = {}, videoReader, capture, aiComplete, granted = PERMISSIONS } = {}) {
   const src = await tempDir("noyau-plugin-cook-src-");
   await fs.writeFile(path.join(src, "noyau-plugin.json"), JSON.stringify(base));
-  await fs.writeFile(path.join(src, "server.js"), `import { definePlugin } from "@noyau/plugin-sdk";
+  await fs.writeFile(path.join(src, "server.js"), `import { definePlugin } from "@getnoyau/plugin-sdk";
 export default definePlugin({
   routes: {
     "POST /read": async (request, ctx) => ctx.web.read(request.body.url),

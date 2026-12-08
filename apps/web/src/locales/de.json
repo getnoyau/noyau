@@ -2491,7 +2491,6 @@
   "biometric.wrongPassword": "Falsches Passwort",
   "board.agentArchived": "Archivierter Agent",
   "board.agentIdle": "Bereit",
-  "board.agentIdleSince": "Bereit · {0}",
   "board.agentLimited": "Limit erreicht",
   "board.agentWaiting": "Braucht dich",
   "board.agentWorking": "Arbeitet",

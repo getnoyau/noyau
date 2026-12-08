@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Japanese copy of the homepage and its live scenes, translated from the `en` blocks of home-copy.mjs and scenes-copy.mjs.
+// Japanese copy of the homepage and its scene player, translated from the `en` blocks of home-copy.mjs and scenes-copy.mjs.
 export default {
   home: {
     hero: { eyebrow: "オープンソース · セルフホスト · マルチユーザー", title: "AI エージェントの​ための、セルフホスト型​ワークスペース。", accent: "セルフホスト型​ワークスペース", lead: "Claude Code、Codex をはじめ 25 以上の AI エンジンを自分のマシンで。ひとりでもチームでも、デスクトップからスマホまで。" },
@@ -27,7 +27,7 @@ export default {
     compareCta: "詳しい比較を見る",
   },
   scenes: {
-    section: { kicker: "プロダクト", title: "実際の動きを見る。", accent: "シーンごとに。", lead: "これは本物のインターフェースをその場で描いたものです。エージェント、その進捗、そしてあなたの判断を待つ項目。" },
+    section: { kicker: "プロダクト", title: "実際の動きを見る。", accent: "シーンごとに。" },
     label: "Noyau をシーンごとに", play: "再生", pause: "一時停止",
     tabs: [["cockpit", "エージェント"], ["models", "どのエンジンでも"], ["board", "Git 連携ボード"], ["plans", "夜間プラン"], ["multi", "マルチチャット"], ["browser", "ミッションブラウザ"]],
     caps: {
@@ -37,15 +37,5 @@ export default {
       multi: ["4 つのペインを自由に組み合わせ。", "別々のプロジェクトのスレッドと、その横にモジュール。"],
       browser: ["エージェントが本物のブラウザを操作。", "ライブで見守り、メモを残し、いつでも操作を代われます。"],
     },
-    you: "あなた", today: "今日", message: "メッセージ", effort: "高", agentsLabel: "エージェント",
-    status: { working: "作業中", waiting: "あなたの対応待ち", done: "完了" },
-    agents: { checkout: "ワンタップ決済", e2e: "E2E テスト", a11y: "アクセシビリティ", billing: "Stripe 課金", api: "公開 API v2", articles: "ローンチ記事" },
-    cockpit: { ask: "決済に Apple Pay と Google Pay を追加して。カードはフォールバックとして残してください。", reply: "3 つの決済方法をひとつの PaymentSheet にまとめ、ボタンは各プラットフォームのネイティブにします。いまテストを書いています。", done: "完了しました。iPhone と Pixel で、ダークモードも含めてテスト済みです。", overview: "概要", history: "履歴", plan: "プラン", steps: ["決済フローを読む", "共通の PaymentSheet を追加", "Apple Pay と Google Pay を接続", "E2E テストを実行"], pending: "あなたの対応待ち", question: "直前キャンセルの場合、サービス料も返金しますか？", later: "あとで", answer: "回答する", answered: "回答済み", changes: "変更点" },
-    models: { progress: "年額プランは完了。日割りのクレジットノートは 22 ケース中 14 ケースに対応済みです。", switchHint: "同じスレッド、同じ記憶。次のエンジンが前のエンジンの続きから再開します。", more: "その他のオプション", switched: "Codex に切り替えました", kept: "記憶とコンテキストを引き継ぎました", resume: "ケース 15 から再開します。プラン変更後の返金、次に請求書です。", memory: "引き継ぎ済み", notes: ["プランと未解決の質問", "このブランチで触ったファイル", "プロジェクトの教訓と規約"], hint: "どのエンジンも、同じスレッドと同じプロジェクトメモリを読みます。" },
-    board: { board: "ボード", list: "リスト", missions: "ミッション", dev: "開発者", plain: "わかりやすい表示", cols: ["未着手", "進行中", "レビュー待ち", "完了"], tags: ["a11y", "コンテンツ"], cards: ["Apple Pay と Google Pay", "スクリーンリーダー確認", "ローンチ記事の下書き", "API v2 のページング", "年額プラン", "PDF 請求書"], reviewing: "レビュー中", approved: "承認済み", checking: "チェック中", ok: "問題なし", merged: "マージ済み", shipped: "リリース済み", plainWorking: "変更を作業中", plainReady: "変更の準備完了 · チェック通過" },
-    plans: { overnight: "夜間", all: "すべてのプラン", title: "公開 API v2 をまるごと", running: "実行中", window: "23:00 → 07:00", autonomous: "確認なしで実行", engines: "Claude と Codex", parts: ["カーソル方式のページング", "レート制限ヘッダー", "OpenAPI リファレンス", "SDK のサンプル", "変更履歴の追記"], status: { done: "完了", run: "進行中", review: "レビュー中", todo: "待機中" }, pace: "今夜の時間帯", paceNote: "5 パート中 3 パート完了", morning: "朝のサマリーができました", morningNote: "4 パート完了、1 パートがレビュー待ち" },
-    multi: { layout: "レイアウト", addModule: "モジュール", module: "ボード", cardA: "OpenAPI リファレンス", cardB: "レート制限", cells: [["支払いボタンをダークモードに合わせて", "ネイティブボタンが両プラットフォームでシステムのテーマに従うようになりました。"], ["返金メールの下書きを作って", "下書きができました。日割り金額と次回の請求日を記載しています。"], ["リリースノートを記事にして", ""]] },
-    browser: { live: "ライブ", drives: "エージェントが操作中", you: "あなたが操作", mission: "ミッション", goal: "ローンチページをモバイルで確認し、崩れている箇所を直す。", steps: ["ローンチページを 390 px で開いた", "「無料トライアルを始める」をクリック", "ボタンがファーストビューの外にあるのを発見", "料金表の上に移動中"], note: "ボタンは緑のままで", takeOver: "操作を代わる" },
-    phone: { notif: "あなたの OK が必要です：git merge", now: "たった今", ask: "レビューが通ったらワンタップ決済をマージして。", review: "Codex でのレビューが通りました。マージ前に確認します。", permission: "権限", request: "エージェントが実行の許可を求めています：", allow: "許可", deny: "拒否", allowed: "許可済み", merged: "マージ完了：" },
   },
 };

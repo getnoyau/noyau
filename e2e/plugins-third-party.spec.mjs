@@ -52,7 +52,7 @@ test("a member sees the admin-only plugin and requests it; admins see the reques
   await page.goto(`${noyau.url}/?view=settings`);
   await page.getByRole("button", { name: "Plugins", exact: true }).click();
   const catalog = page.getByTestId("plugin-catalog");
-  const row = catalog.locator('li[data-plugin="hello"]');
+  const row = catalog.locator('[data-plugin="hello"]');
   await expect(row).toBeAttached();
   await row.scrollIntoViewIfNeeded();
   await expect(row).toBeVisible();

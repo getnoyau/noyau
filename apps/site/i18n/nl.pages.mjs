@@ -19,48 +19,6 @@ export default {
     ],
     catalogTitle: "Wat plugins kunnen toevoegen",
     catalogLead: "Installeer via Administration › Plugins › Install › Noyau catalogue, of rechtstreeks vanuit elke Git-repository.",
-    categories: [
-      {
-        tag: "Officieel · Installeerbaar",
-        name: "Slack- & Discord-meldingen",
-        desc: "Stuur gestructureerde agentmeldingen, goedkeuringen en buildsamenvattingen via MCP naar incoming webhooks van Slack of Discord.",
-        repo: "tree/main/examples/plugins/slack-discord-notify",
-        perms: ["network:hooks.slack.com", "network:discord.com"],
-      },
-      {
-        tag: "Officieel · Installeerbaar",
-        name: "PR-overzicht voor GitHub & GitLab",
-        desc: "Haal openstaande pull requests en merge requests op uit GitHub of GitLab en geef ze direct aan je agents.",
-        repo: "tree/main/examples/plugins/git-pr-digest",
-        perms: ["network:api.github.com", "network:gitlab.com"],
-      },
-      {
-        tag: "Officieel · Installeerbaar",
-        name: "Linear-issuebrug",
-        desc: "Haal actieve issues van je Linear-team direct in Noyau, zodat agents ze oppakken en terugrapporteren.",
-        repo: "tree/main/examples/plugins/linear-jira-sync",
-        perms: ["network:api.linear.app"],
-      },
-      {
-        tag: "Voorbeeld · Klaar om te proberen",
-        name: "Hello Plugin",
-        desc: "Minimale starterplugin met UI-panelen, serverroutes, offline opslag en permissiedeclaraties.",
-        repo: "tree/main/examples/plugins/hello",
-        perms: ["ui:panel"],
-      },
-      {
-        tag: "Blauwdruk · Workspace",
-        name: "Eigen projecttabs & widgets",
-        desc: "Voeg eigen weergaven, dashboards, database-inspectors of mediavoorbeelden toe aan elk project.",
-        perms: ["ui:tab", "files:read"],
-      },
-      {
-        tag: "Blauwdruk · Tools",
-        name: "Eigen MCP- & toolconnectors",
-        desc: "Stel domeinspecifieke tools en interne API's beschikbaar aan elke agent-engine in Noyau.",
-        perms: ["tools:register"],
-      },
-    ],
     buildTitle: "Publiceer een plugin in 3 stappen",
     buildLead: "Begin met het officiële voorbeeld, valideer lokaal en open een pull request naar de ondertekende catalogus.",
     steps: [

@@ -356,6 +356,13 @@ export function AgentConversation({ session, connected, api, dictating = false, 
       setFindOpen(true);
     };
     openFind({ detail: { sessionId: session.id }, mount: true });
+    // A "Your turn in the browser" notification lands here with ?browser=1: open the browser pane once.
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("browser") === "1" && params.get("session") === session.id) {
+      params.delete("browser");
+      window.history.replaceState(window.history.state, "", `${window.location.pathname}${params.toString() ? `?${params}` : ""}`);
+      open({ detail: { pane: "browser" } });
+    }
     window.addEventListener("noyau:open-timeline", open);
     window.addEventListener("noyau:open-find", openFind);
     return () => {
@@ -1164,6 +1171,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
             onRefreshNow={() => feed.refreshNow.current?.()}
             panePrompt={feed.panePrompt}
             secretRequest={activeSecretRequest}
+            browserAsk={feed.browserAsk}
             onSecretSaved={handleSecretSaved}
             onSecretDecline={dismissSecret}
             googleApprovals={googleApprovals}

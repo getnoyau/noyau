@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// @noyau/plugin-sdk: write and unit-test Noyau plugins (docs/plugins.md).
+// @getnoyau/plugin-sdk: write and unit-test Noyau plugins (docs/plugins.md).
 export * as blocks from "./blocks.js";
 export { storedCollection } from "./offline.js";
 

@@ -6,6 +6,7 @@ import { verifyBuildGrant, verifyProjectFileGrant } from "../build-grant.js";
 import { parseCookies } from "../cookies.js";
 import { REMEMBER_SESSION_MS } from "../login-sessions.js";
 import { authenticatePluginRequest, isPluginApiToken } from "../plugins/api-token.js";
+import { isTelegramApiToken } from "../telegram/telegram-loopback.js";
 import { SESSION_MAX_AGE_MS, createLoginThrottle, createSessionToken, verifySessionToken } from "../security.js";
 import { withoutWebToken } from "../session-exposure.js";
 
@@ -63,6 +64,8 @@ export function createHttpAuthService({
   moduleService,
   passkeyAuth,
   getPluginApiTokens,
+  getTelegramApiTokens = () => null,
+  telegramAllowed = () => false,
   plugins,
   primaryProfileId,
   profileActivity,
@@ -143,6 +146,22 @@ export function createHttpAuthService({
         }
         request.sessionProfileId = plugin.profileId;
         request.pluginApiId = plugin.pluginId;
+        return true;
+      }
+
+      // The Telegram bridge: its own token kind and route allowlist, for a profile whose bot is connected.
+      if (isTelegramApiToken(bearer)) {
+        const tokens = getTelegramApiTokens();
+        const channel = tokens && authenticatePluginRequest(request, tokens, {
+          isToken: isTelegramApiToken,
+          allowed: ({ profileId }) => Boolean(profileService.get(profileId)) && profileService.can(profileId, "agents") && telegramAllowed(profileId),
+        });
+        if (!channel || channel.denied) {
+          request.apiTokenDenied = true;
+          return false;
+        }
+        request.sessionProfileId = channel.profileId;
+        request.channelApiId = "telegram";
         return true;
       }
 

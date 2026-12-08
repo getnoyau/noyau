@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Example plugin: each account has its own counter (ctx.storage is scoped per account).
-import { blocks, definePlugin, storedCollection } from "@noyau/plugin-sdk";
+import { blocks, definePlugin, storedCollection } from "@getnoyau/plugin-sdk";
 
 const count = async (ctx) => (await ctx.storage.get("count")) || 0;
 

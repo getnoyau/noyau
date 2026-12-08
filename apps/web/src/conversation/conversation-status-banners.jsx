@@ -8,6 +8,7 @@ import { McpSignInCard } from "../mcp-sign-in.jsx";
 import { PanePromptCard, PanePromptOutcome } from "../pane-prompt-card.jsx";
 import { WorkingElapsed } from "../working-elapsed.jsx";
 const SignInModal = React.lazy(() => import("../sign-in-modal.jsx").then((m) => ({ default: m.SignInModal })));
+import { BrowserAskCard } from "./browser-ask-card.jsx";
 const SecretRequestCard = React.lazy(() => import("./secret-request-card.jsx").then((m) => ({ default: m.SecretRequestCard })));
 import { engineLabel } from "./conversation-cache.js";
 import { QuotaSwitchProposal } from "./engine-switch-card.jsx";
@@ -43,6 +44,7 @@ export const ConversationStatusBanners = React.memo(function ConversationStatusB
   onRefreshNow,
   panePrompt,
   secretRequest = null,
+  browserAsk = null,
   onSecretSaved = null,
   onSecretDecline = null,
   googleApprovals = null,
@@ -113,7 +115,8 @@ export const ConversationStatusBanners = React.memo(function ConversationStatusB
               ? tr("conversation.stopping", session.name)
               : session.agentStatus?.label === "Waiting for its subagents" && session.agentStatus?.subagents > 0
                 ? tr(session.agentStatus.subagents > 1 ? "{0} subagents running" : "{0} subagent running", session.agentStatus.subagents)
-                : `${session.name} ${session.agentStatus?.compacting ? tr("conversation.compactingContext") : tr("common.working2")}`}
+                : session.agentStatus?.compacting ? `${session.name} ${tr("conversation.compactingContext")}`
+                  : <>{session.name}<span className="ny-sr-only"> {tr("common.working2")}</span></>}
           </span>
           {!stopping && <WorkingElapsed working lastPromptAt={lastPromptAt} />}{" "}
           <button type="button" className="agent-chat-progress-terminal" title={tr("conversation.viewLiveActivity")} onClick={onTerminal}>
@@ -148,6 +151,8 @@ export const ConversationStatusBanners = React.memo(function ConversationStatusB
       {engineSetup?.engine === "antigravity" && ["login", "code", "error"].includes(engineSetup.step) && session.canEdit !== false && <AntigravitySignInCard api={api} session={session} setup={engineSetup} onSent={onRefreshNow} />}
       {engineSetup?.engine === "antigravity" && ["terms", "theme"].includes(engineSetup.step) && session.canEdit !== false && <AntigravityFirstRunCard api={api} session={session} setup={engineSetup} onSent={onRefreshNow} />}
       {signing && <React.Suspense fallback={null}><SignInModal api={api} engine={session.assistant === "claude-design" ? "claude" : session.assistant} account={session.claudeAccountId || session.codexAccountId || session.engineAccountId || "main"} name={engineLabel(session.assistant)} onClose={() => setSigning(false)} onConnected={onRefreshNow} /></React.Suspense>}
+
+      {browserAsk && session.canEdit !== false && <BrowserAskCard ask={browserAsk} />}
 
       {secretRequest && !panePrompt && session.canEdit !== false && (
         <React.Suspense fallback={null}><SecretRequestCard api={api} sessionId={session.id} request={secretRequest} onSaved={onSecretSaved} onDecline={onSecretDecline} /></React.Suspense>

@@ -39,7 +39,7 @@ test.beforeAll(async () => {
     availability: "members", permissions: PERMISSIONS, server: "server.js",
     contributes: { views: [{ id: "main", title: "Réserve", icon: "app", nav: "more", kind: "frame", entry: "ui/index.html" }] },
   }));
-  await fs.writeFile(path.join(source, "server.js"), "import { definePlugin } from \"@noyau/plugin-sdk\";\nexport default definePlugin({});\n");
+  await fs.writeFile(path.join(source, "server.js"), "import { definePlugin } from \"@getnoyau/plugin-sdk\";\nexport default definePlugin({});\n");
   await fs.writeFile(path.join(source, "ui", "index.html"), PAGE);
   noyau = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nexit 0\n" });
 });

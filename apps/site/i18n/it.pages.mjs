@@ -19,48 +19,6 @@ export default {
     ],
     catalogTitle: "Cosa possono aggiungere i plugin",
     catalogLead: "Installa da Amministrazione › Plugin › Installa › Catalogo Noyau, oppure direttamente da qualsiasi repository Git.",
-    categories: [
-      {
-        tag: "Ufficiale · Installabile",
-        name: "Avvisi Slack e Discord",
-        desc: "Invia avvisi strutturati degli agenti, approvazioni e riepiloghi di build ai webhook in ingresso di Slack o Discord tramite MCP.",
-        repo: "tree/main/examples/plugins/slack-discord-notify",
-        perms: ["network:hooks.slack.com", "network:discord.com"],
-      },
-      {
-        tag: "Ufficiale · Installabile",
-        name: "Riepilogo PR GitHub e GitLab",
-        desc: "Recupera pull request e merge request aperte da GitHub o GitLab e le mette direttamente a disposizione dei tuoi agenti.",
-        repo: "tree/main/examples/plugins/git-pr-digest",
-        perms: ["network:api.github.com", "network:gitlab.com"],
-      },
-      {
-        tag: "Ufficiale · Installabile",
-        name: "Ponte Linear Issues",
-        desc: "Porta le issue attive del tuo team Linear direttamente in Noyau, così gli agenti le prendono in carico e riferiscono.",
-        repo: "tree/main/examples/plugins/linear-jira-sync",
-        perms: ["network:api.linear.app"],
-      },
-      {
-        tag: "Esempio · Pronto da provare",
-        name: "Hello Plugin",
-        desc: "Plugin di partenza minimo che mostra pannelli UI, route server, archiviazione offline e dichiarazione dei permessi.",
-        repo: "tree/main/examples/plugins/hello",
-        perms: ["ui:panel"],
-      },
-      {
-        tag: "Modello · Spazio di lavoro",
-        name: "Schede e widget di progetto",
-        desc: "Aggiungi viste dedicate, dashboard, ispettori di database o anteprime multimediali in qualsiasi progetto.",
-        perms: ["ui:tab", "files:read"],
-      },
-      {
-        tag: "Modello · Strumenti",
-        name: "Connettori MCP e strumenti su misura",
-        desc: "Esponi strumenti di dominio e API interne a ogni motore di agenti che gira in Noyau.",
-        perms: ["tools:register"],
-      },
-    ],
     buildTitle: "Pubblica un plugin in 3 passi",
     buildLead: "Parti dall'esempio ufficiale, convalidalo in locale e apri una pull request verso il catalogo firmato.",
     steps: [

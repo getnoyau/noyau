@@ -1333,7 +1333,6 @@
   background: var(--ny-surface-raised); box-shadow: 0 12px 30px rgb(0 0 0 / .35); transform: rotate(-.6deg) scale(1.02);
 }
 .agent-chat-manage-help { margin: 0 0 8px; font-size: 12px; line-height: 1.4; color: var(--ny-text-muted); }
-.agent-chat-tools-toggles .ny-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (max-width: 759px) { .agent-chat-tool-grip { width: 40px; min-height: 40px; } }
 @media (prefers-reduced-motion: reduce) { .agent-chat-tools-toggles .agent-chat-tool-row, .agent-chat-tool-ghost { transition: none; transform: none; } }
 .agent-chat-tools-layer.managing .agent-chat-tools-backdrop { background: transparent; }
@@ -1474,6 +1473,9 @@
 .agent-chat-secret-eye { flex: none; display: inline-grid; place-items: center; width: 34px; height: 34px; border: 0; background: transparent; color: var(--ny-text-muted, var(--muted)); cursor: pointer; }
 .agent-chat-secret-eye:hover { color: var(--ny-text, var(--text)); }
 .agent-chat-secret-save, .agent-chat-secret-decline { height: 38px; padding: 0 14px; }
+.agent-chat-browser-ask { border-color: var(--ny-accent, var(--green)); }
+.agent-chat-browser-ask .agent-chat-secret-title svg { color: var(--ny-accent, var(--green)); }
+.agent-chat-browser-ask-reason { margin: 0; color: var(--ny-text, var(--text)); font-size: var(--ny-text-sm, 14px); overflow-wrap: anywhere; }
 .agent-chat-secret-error { margin: 0; font-size: 12.5px; color: var(--ny-state-error, #ff6b6b); }
 
 /* Pinned / favorited messages in conversation */

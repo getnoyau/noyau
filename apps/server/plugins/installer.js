@@ -30,6 +30,20 @@ export function summarizeContributes(contributes) {
   );
 }
 
+// Named list of what a plugin adds, for the catalog detail: views, widgets, panels, commands and agent tools.
+export function contributionFeatures(contributes = {}) {
+  const named = (kind, list, label) => (Array.isArray(list) ? list.slice(0, 20).map((item) => ({ kind, label: String(label(item) || "").slice(0, 80) })).filter((item) => item.label) : []);
+  return [
+    ...named("view", contributes.views, (item) => item.title),
+    ...named("widget", contributes.widgets, (item) => item.title),
+    ...named("panel", contributes.panels, (item) => item.title),
+    ...named("command", contributes.commands, (item) => item.title),
+    ...named("command", contributes.slashCommands, (item) => `/${item.name}`),
+    ...named("tool", contributes.tools, (item) => item.name),
+    ...named("schedule", contributes.schedules, (item) => item.title || item.id),
+  ];
+}
+
 export async function sweepStagedPreviews(service) {
   const current = service.clock();
   for (const [token, item] of service.staged) {
@@ -71,7 +85,7 @@ export async function stageThirdPartyPlugin(service, source) {
     token, id: manifest.id, name: manifest.name, version: manifest.version, description: manifest.description, author: manifest.author, license: manifest.license,
     homepage: manifest.homepage || null, verified: fromRegistry, compatible: service.compatible(manifest), noyau: manifest.noyau,
     permissions: manifest.permissions.map((permission) => ({ ...permissionInfo(permission), added: Boolean(current) && !previous.includes(permission) })),
-    contributes: summarizeContributes(manifest.contributes), warnings: staged.warnings, bytes: staged.bytes,
+    contributes: summarizeContributes(manifest.contributes), features: contributionFeatures(manifest.contributes), warnings: staged.warnings, bytes: staged.bytes,
     replaces: current ? current.manifest.version : null,
   };
 }
@@ -113,13 +127,17 @@ export async function discardStagedPlugin(service, token) {
   await fs.rm(staged.dir, { recursive: true, force: true });
 }
 
-// Supplies @noyau/plugin-sdk inside the plugin's own node_modules so packages stay small.
+// Supplies the SDK inside the plugin's own node_modules so packages stay small. @noyau/plugin-sdk is its former name,
+// still imported by plugins published before the rename.
+export const PLUGIN_SDK_NAMES = ["@getnoyau/plugin-sdk", "@noyau/plugin-sdk"];
 export async function providePluginSdk(sdkDir, codeDir) {
-  const target = path.join(codeDir, "node_modules", "@noyau", "plugin-sdk");
-  if (await fs.stat(target).then(() => true, () => false)) return;
-  await fs.mkdir(target, { recursive: true });
-  for (const file of ["package.json", "index.js", "blocks.js", "offline.js"]) {
-    await fs.copyFile(path.join(sdkDir, file), path.join(target, file)).catch(swallow("plugin.sdk.copy", { ignore: ["ENOENT"] }));
+  for (const name of PLUGIN_SDK_NAMES) {
+    const target = path.join(codeDir, "node_modules", ...name.split("/"));
+    if (await fs.stat(target).then(() => true, () => false)) continue;
+    await fs.mkdir(target, { recursive: true });
+    for (const file of ["package.json", "index.js", "blocks.js", "offline.js"]) {
+      await fs.copyFile(path.join(sdkDir, file), path.join(target, file)).catch(swallow("plugin.sdk.copy", { ignore: ["ENOENT"] }));
+    }
   }
 }
 

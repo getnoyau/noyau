@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Demo plans: one running in its overnight window, one waiting for tonight after last night's run, one finished and one draft.
+// Demo plans: one running in its overnight window (two parts done, one running after a quota pause, one in review, one waiting), one waiting for tonight after last night's run, one finished and one draft.
 // Same shapes as apps/server/orchestrator-service.js; everything stays in memory.
 import { localized } from "./demo-english.js";
 
@@ -24,16 +24,19 @@ export function summaryOf(plan, kind, when) {
 function seedPlans(now) {
   const window = (start, end) => ({ mode: "window", start, end, maxParallel: 2, allowFallback: true, autonomous: false });
   const started = lastNight(now, 23, 4);
+  const mins = (count) => count * 60_000;
+  // Minutes after the window opened; a part still running has no end.
+  const ran = (from, to) => ({ startedAt: started + mins(from), finishedAt: to == null ? null : started + mins(to) });
   const billing = {
     id: "plan-demo-billing", projectId: "orbit", title: "Plans annuels Orbit, de bout en bout", source: "model", state: "running",
     request: "Passe Orbit en plans annuels : migration Stripe avec avoir au prorata, factures PDF, page de confirmation, tests et note de version.",
     schedule: window("23:00", "07:00"), windowOpenedAt: started, lastLaunchAt: new Date(started).toISOString(), createdAt: started - 2 * HOUR,
-    pauses: [{ at: started + 3 * HOUR, reason: "quota", resumeAt: started + 3.6 * HOUR }],
+    pauses: [{ at: started + mins(171), reason: "quota", resumeAt: started + mins(196) }],
     parts: [
-      part("p1", "Migration Stripe des abonnements", "Plans annuels, avoir au prorata, abonnements mensuels intacts.", "claude", "done", { sessionId: "demo-orbit-billing", todoId: "6", branch: "ORB-31-annual-plans", pr: { number: 88, state: "OPEN" } }),
-      part("p2", "Factures PDF", "Facture PDF après chaque paiement, envoyée par e-mail.", "codex", "done", { dependsOn: ["p1"], branch: "ORB-32-pdf-invoices", pr: { number: 90, state: "MERGED" } }),
-      part("p3", "Page de confirmation du changement de plan", "Résumé du nouveau tarif et de l'avoir avant validation.", "claude", "running", { dependsOn: ["p1"], sessionId: "demo-orbit-billing", branch: "ORB-33-plan-confirm" }),
-      part("p4", "Tests de bout en bout du passage à l'annuel", "Changement en cours de mois, remboursement, facture.", "codex", "review", { dependsOn: ["p2"], branch: "ORB-34-annual-e2e", pr: { number: 91, state: "OPEN" } }),
+      part("p1", "Migration Stripe des abonnements", "Plans annuels, avoir au prorata, abonnements mensuels intacts.", "claude", "done", { ...ran(0, 90), sessionId: "demo-orbit-billing", todoId: "6", branch: "ORB-31-annual-plans", pr: { number: 88, state: "OPEN" } }),
+      part("p2", "Factures PDF", "Facture PDF après chaque paiement, envoyée par e-mail.", "codex", "done", { ...ran(94, 168), dependsOn: ["p1"], branch: "ORB-32-pdf-invoices", pr: { number: 90, state: "MERGED" } }),
+      part("p3", "Page de confirmation du changement de plan", "Résumé du nouveau tarif et de l'avoir avant validation.", "claude", "running", { ...ran(197), dependsOn: ["p1"], sessionId: "demo-orbit-billing", branch: "ORB-33-plan-confirm" }),
+      part("p4", "Tests de bout en bout du passage à l'annuel", "Changement en cours de mois, remboursement, facture.", "codex", "review", { ...ran(169, 207), dependsOn: ["p2"], branch: "ORB-34-annual-e2e", pr: { number: 91, state: "OPEN" } }),
       part("p5", "Note de version et annonce clients", "Texte de la note de version et e-mail aux clients mensuels.", "antigravity", "pending", { dependsOn: ["p3", "p4"] }),
     ],
   };

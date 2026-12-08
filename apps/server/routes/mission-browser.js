@@ -8,11 +8,16 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { createRouter } from "./router.js";
 import { validSessionId } from "../tmux.js";
+import { credentialEntry } from "../mission-browser/secrets.js";
 
 const STREAM_PING_MS = 25_000;
+const ASK_ID = /^ask-[a-z0-9]+-[0-9a-f]{6}$/;
+const NO_PROJECT = "This agent is not attached to any project: each project has its own Vault.";
 const httpError = (message, statusCode) => Object.assign(new Error(message), { statusCode });
 
-export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primaryProfileId, profileUploadDir, sessionVisible, store }) {
+// vault and vaultProject are optional: without them "Save to vault" answers 503.
+// notifyAsk(sessionId, ask) pushes "Your turn in the browser" to the owner's devices.
+export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primaryProfileId, profileUploadDir, sessionVisible, store, vault = null, vaultProject = () => null, notifyAsk = async () => {} }) {
   const router = createRouter();
   const lentOf = (sessionId) => lentTabs?.get(sessionId) || null;
   const notInLentTab = (sessionId) => {
@@ -112,7 +117,80 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primary
   router.post("/api/sessions/:id/browser/control", handle(({ request, actor, sessionId }) => {
     notInLentTab(sessionId);
     if (actor !== "user") throw httpError("Only the user can take over or hand back the browser.", 403);
-    return openSession(request).setController(request.body?.controller);
+    return openSession(request).setController(request.body?.controller, { note: request.body?.note });
+  }));
+
+  // The vault of the agent's project, when the computer owner owns that project.
+  function vaultScopeOf(request, sessionId) {
+    const projectId = store.get(sessionId)?.projectId;
+    const scope = projectId ? vaultProject(projectId, primaryProfileId) : null;
+    if (!scope) throw httpError(NO_PROJECT, 400);
+    return scope;
+  }
+
+  const agentOnly = (actor, message) => { if (actor !== "agent") throw httpError(message, 403); };
+  const userOnly = (actor, message) => { if (actor !== "user") throw httpError(message, 403); };
+  const askId = (request) => {
+    const id = String(request.params.askId || "");
+    if (!ASK_ID.test(id)) throw httpError("No such question is waiting.", 404);
+    return id;
+  };
+
+  router.post("/api/sessions/:id/browser/ask", handle(({ request, actor, sessionId }) => {
+    notInLentTab(sessionId);
+    agentOnly(actor, "Only the agent asks the user to act.");
+    const ask = openSession(request).requestUser(request.body?.reason);
+    Promise.resolve(notifyAsk(sessionId, ask)).catch(() => {});
+    return ask;
+  }));
+
+  router.get("/api/sessions/:id/browser/ask/:askId", handle(({ request }) => openSession(request).waitForAsk(askId(request), Number(request.query.waitMs) || undefined)));
+
+  router.delete("/api/sessions/:id/browser/ask/:askId", handle(({ request, actor }) => {
+    agentOnly(actor, "The user answers by handing the browser back.");
+    return openSession(request).cancelAsk(askId(request));
+  }));
+
+  // generate: a new password, typed and kept for the user's "Save to vault" sheet; otherwise the vault value is typed.
+  router.post("/api/sessions/:id/browser/fill-secret", handle(({ request, actor, sessionId }) => {
+    notInLentTab(sessionId);
+    const body = request.body || {};
+    const session = openSession(request);
+    if (body.generate === false) {
+      if (!vault) throw httpError("The vault is not available on this server.", 503);
+      const scope = vaultScopeOf(request, sessionId);
+      const agent = store.get(sessionId)?.name || sessionId;
+      return session.fillFromVault(actor, { entry: body.name, secret: body.secret || "password", selector: body.selector }, (ref, consume) => vault.useValue(scope, { ...ref, agent, purpose: "browser-fill" }, consume));
+    }
+    return session.fillSecret(actor, { name: body.name, username: body.username, email: body.email, url: body.url, notes: body.notes, generate: true, selector: body.selector, length: body.length });
+  }));
+
+  router.get("/api/sessions/:id/browser/vault-draft/password", handle(({ request, actor }) => {
+    userOnly(actor, "Only the user sees a generated password.");
+    return openSession(request).draftPassword();
+  }));
+
+  router.delete("/api/sessions/:id/browser/vault-draft", handle(({ request, actor }) => {
+    userOnly(actor, "Only the user discards a vault entry.");
+    return openSession(request).discardDraft();
+  }));
+
+  // The value is the generated one kept by the session unless the user typed another; it goes straight to the vault.
+  router.post("/api/sessions/:id/browser/vault", handle(async ({ request, actor, sessionId }) => {
+    userOnly(actor, "Only the user saves to the vault.");
+    if (request.apiTokenId) throw httpError("The vault is not reachable with an API token.", 403);
+    if (!vault) throw httpError("The vault is not available on this server.", 503);
+    const session = openSession(request);
+    const scope = vaultScopeOf(request, sessionId);
+    const body = request.body || {};
+    const password = body.password || (body.useGenerated !== false ? session.draftValue : null);
+    const input = credentialEntry({ ...body, password });
+    if (!input.service) throw httpError("Give the vault entry a name.");
+    if (!Object.keys(input.values).length) throw httpError("Nothing to save: type or generate a password, or add a code.");
+    const token = request.headers["x-noyau-vault"];
+    const existing = (await vault.entries(scope, token)).find((entry) => entry.service.toLowerCase() === input.service.toLowerCase());
+    await vault.save(scope, token, { ...input, id: existing?.id });
+    return session.noteVaultSave({ entry: input.service, secrets: Object.keys(input.values) });
   }));
 
   router.post("/api/sessions/:id/browser/viewport", handle(({ request, sessionId }) => { notInLentTab(sessionId); return openSession(request).setViewport(request.body?.viewport); }));
@@ -151,12 +229,13 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primary
   }));
 
   // Live view: frames and state as server-sent events, so a phone watches without a WebSocket.
+  // maxWidth: the widest frame the watching screen can use (physical pixels).
   router.get("/api/sessions/:id/browser/stream", handle(({ request, response, sessionId }) => {
     notInLentTab(sessionId);
     const session = openSession(request);
     response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache, no-transform", connection: "keep-alive", "x-accel-buffering": "no" });
     const send = (event, payload) => response.write(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`);
-    const unsubscribe = session.subscribe(send);
+    const unsubscribe = session.subscribe(send, { maxWidthPx: Number(request.query.maxWidth) || null });
     const beat = setInterval(() => response.write(": ping\n\n"), STREAM_PING_MS);
     request.on("close", () => {
       clearInterval(beat);

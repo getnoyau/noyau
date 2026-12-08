@@ -38,7 +38,15 @@ export async function fetchRegistryIndex({ url = REGISTRY_INDEX_URL, fetchImpl =
   return { index, signature: signature.toString("utf8") };
 }
 
-// Public listing for the install screen: latest version of each plugin, as signed in the index.
+const strings = (value, max = 20) => (Array.isArray(value) ? value.filter((item) => typeof item === "string").slice(0, max).map((item) => item.slice(0, 60)) : []);
+const isoDate = (value) => (typeof value === "string" && !Number.isNaN(Date.parse(value)) ? value : null);
+// What the latest release adds (counts per contribution kind) and its SVG icon, both derived from its manifest by the registry check.
+const counts = (value) => (value && typeof value === "object" && !Array.isArray(value)
+  ? Object.fromEntries(Object.entries(value).filter(([key, count]) => /^[a-zA-Z]{1,30}$/.test(key) && Number.isInteger(count) && count > 0).slice(0, 20).map(([key, count]) => [key, Math.min(count, 1000)]))
+  : {});
+const svgIcon = (value) => (typeof value === "string" && value.startsWith("<svg") && value.length <= 16_384 ? value : null);
+
+// Public listing for the catalog: latest version of each plugin and its release history, as signed in the index.
 export function registryListing(index) {
   return Object.entries(index.plugins)
     .filter(([, entry]) => Array.isArray(entry?.versions) && entry.versions.length)
@@ -49,8 +57,16 @@ export function registryListing(index) {
         name: String(entry.name || id).slice(0, 60),
         description: String(entry.description || "").slice(0, 300),
         repository: String(entry.repository || ""),
+        categories: strings(entry.categories, 8),
+        maintainers: strings(entry.maintainers, 8),
         version: String(latest.version),
-        permissions: Array.isArray(latest.permissions) ? latest.permissions.map(String) : [],
+        license: typeof latest.license === "string" ? latest.license.slice(0, 60) : "",
+        noyau: typeof latest.noyau === "string" ? latest.noyau.slice(0, 60) : "",
+        publishedAt: isoDate(latest.publishedAt),
+        permissions: strings(latest.permissions, 60),
+        contributes: counts(latest.contributes),
+        icon: svgIcon(latest.icon),
+        versions: entry.versions.filter((item) => item?.version).slice(-20).reverse().map((item) => ({ version: String(item.version).slice(0, 40), publishedAt: isoDate(item.publishedAt) })),
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));

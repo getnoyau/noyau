@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { blocks, definePlugin } from "@noyau/plugin-sdk";
+import { blocks, definePlugin } from "@getnoyau/plugin-sdk";
 
 const ALLOWED_HOSTS = new Set(["hooks.slack.com", "discord.com"]);
 

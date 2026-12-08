@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Dutch copy of the homepage and its live scenes, translated from the `en` blocks of home-copy.mjs and scenes-copy.mjs.
+// Dutch copy of the homepage and its scene player, translated from the `en` blocks of home-copy.mjs and scenes-copy.mjs.
 export default {
   home: {
     hero: { eyebrow: "Open source · Self-hosted · Multi-user", title: "De self-hosted workspace voor je AI-agents.", accent: "self-hosted workspace", lead: "Draai Claude Code, Codex en 25+ AI-engines op je eigen machine — alleen of met je team, van desktop tot telefoon." },
@@ -27,7 +27,7 @@ export default {
     compareCta: "Bekijk de volledige vergelijking",
   },
   scenes: {
-    section: { kicker: "Het product", title: "Zie het werken.", accent: "Scène voor scène.", lead: "Dit is de echte interface, live getekend: je agents, hun voortgang en de beslissingen die op jou wachten." },
+    section: { kicker: "Het product", title: "Zie het werken.", accent: "Scène voor scène." },
     label: "Noyau, scène voor scène", play: "Afspelen", pause: "Pauzeren",
     tabs: [["cockpit", "Agents"], ["models", "Elke engine"], ["board", "Bord met Git"], ["plans", "Nachtplannen"], ["multi", "Multichat"], ["browser", "Missiebrowser"]],
     caps: {
@@ -37,15 +37,5 @@ export default {
       multi: ["Vier panelen, elke combinatie.", "Threads uit verschillende projecten, met een module ernaast."],
       browser: ["De agent bestuurt een echte browser.", "Je kijkt live mee, prikt een notitie of neemt het stuur over."],
     },
-    you: "jij", today: "Vandaag", message: "Bericht", effort: "hoog", agentsLabel: "Agents",
-    status: { working: "bezig", waiting: "wacht op jou", done: "klaar" },
-    agents: { checkout: "Afrekenen in één tik", e2e: "End-to-end-tests", a11y: "Toegankelijkheid", billing: "Stripe-facturatie", api: "Publieke API v2", articles: "Lanceringsartikelen" },
-    cockpit: { ask: "Voeg Apple Pay en Google Pay toe aan de checkout. Houd kaarten als terugvaloptie.", reply: "Eén PaymentSheet voor alle drie de methodes, een native knop per platform. Ik schrijf nu de tests.", done: "Klaar en getest op iPhone en Pixel, dark mode inbegrepen.", overview: "Overzicht", history: "Geschiedenis", plan: "Plan", steps: ["Checkout-flow doorlezen", "Gedeelde PaymentSheet toevoegen", "Apple Pay en Google Pay koppelen", "End-to-end-tests draaien"], pending: "Wacht op jou", question: "Moeten late annuleringen de servicekosten terugbetalen?", later: "Later", answer: "Antwoorden", answered: "beantwoord", changes: "Wijzigingen" },
-    models: { progress: "Jaarabonnementen staan erin. Creditnota's naar rato: 14 van 22 gevallen gedekt.", switchHint: "Zelfde thread, zelfde geheugen: de volgende engine gaat verder waar de vorige stopte.", more: "Meer opties", switched: "Nu op Codex", kept: "Geheugen en context meegenomen", resume: "Ik ga verder bij geval 15: terugbetalingen na een abonnementswissel, daarna de facturen.", memory: "Meegenomen", notes: ["Plan en open vragen", "Gewijzigde bestanden op deze branch", "Lessen en conventies van het project"], hint: "Elke engine leest dezelfde thread en hetzelfde projectgeheugen." },
-    board: { board: "Bord", list: "Lijst", missions: "Missies", dev: "Developer", plain: "Gewone taal", cols: ["To do", "Bezig", "Te reviewen", "Done"], tags: ["a11y", "content"], cards: ["Apple Pay en Google Pay", "Screenreadercheck", "Concept lanceringsartikel", "API v2 pagineren", "Jaarabonnementen", "Pdf-facturen"], reviewing: "In review", approved: "Goedgekeurd", checking: "Wordt gecontroleerd", ok: "Ziet er goed uit", merged: "gemerged", shipped: "Live", plainWorking: "Wijzigingen in uitvoering", plainReady: "Wijzigingen klaar · checks geslaagd" },
-    plans: { overnight: "'s Nachts", all: "Alle plannen", title: "Publieke API v2, van begin tot eind", running: "Loopt", window: "23:00 → 07:00", autonomous: "Draait zonder te vragen", engines: "Claude en Codex", parts: ["Cursorpaginering", "Rate-limit-headers", "OpenAPI-referentie", "SDK-voorbeelden", "Changelog-item"], status: { done: "Klaar", run: "Bezig", review: "In review", todo: "Wacht" }, pace: "Het tijdvak van vannacht", paceNote: "3 van 5 onderdelen klaar", morning: "Je ochtendoverzicht staat klaar", morningNote: "4 onderdelen klaar, 1 te reviewen" },
-    multi: { layout: "Indeling", addModule: "Module", module: "Bord", cardA: "OpenAPI-referentie", cardB: "Rate limits", cells: [["Laat de betaalknop meegaan met dark mode", "Native knoppen volgen nu het systeemthema op beide platforms."], ["Schrijf een concept voor de terugbetalingsmail", "Concept klaar, met het bedrag naar rato en de volgende factuurdatum."], ["Maak van de release notes een blogpost", ""]] },
-    browser: { live: "Live", drives: "De agent stuurt", you: "Jij stuurt", mission: "Missie", goal: "Controleer de lanceringspagina op mobiel en los op wat er stukgaat.", steps: ["Lanceringspagina geopend op 390 px", "Op “Start gratis proefperiode” geklikt", "Knop staat onder de vouw", "Ik verplaats hem boven de prijstabel"], note: "Houd de knop groen", takeOver: "Overnemen" },
-    phone: { notif: "wacht op je OK: git merge", now: "nu", ask: "Merge afrekenen in één tik zodra de review slaagt.", review: "De review is geslaagd op Codex. Ik vraag het voordat ik merge.", permission: "toestemming", request: "De agent vraagt om uit te voeren:", allow: "Toestaan", deny: "Weigeren", allowed: "toegestaan", merged: "Gemerged als" },
   },
 };

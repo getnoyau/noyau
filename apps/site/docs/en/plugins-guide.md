@@ -10,10 +10,12 @@ mon-plugin/
   server.js           server code (optional), default export definePlugin({...})
   icon.svg            monochrome icon (optional)
   ui/index.html       page for a "frame" view (optional)
-  package.json        "type": "module", devDependency @noyau/plugin-sdk
+  package.json        "type": "module", devDependency @getnoyau/plugin-sdk
 ```
 
-There is no build step at install time: ship JavaScript that is ready to run. Noyau provides `@noyau/plugin-sdk` to the installed plugin; do not bundle any other `node_modules` (they are not served to iframes and they make the archive heavier).
+There is no build step at install time: ship JavaScript that is ready to run. Noyau provides `@getnoyau/plugin-sdk` to the installed plugin; do not bundle any other `node_modules` (they are not served to iframes and they make the archive heavier).
+
+Install the SDK from npm with `npm install --save-dev @getnoyau/plugin-sdk` (MIT licence). Plugins that still import the former name `@noyau/plugin-sdk` keep working: Noyau provides the SDK under both names.
 
 ## 2. Manifest
 
@@ -48,7 +50,7 @@ Check: `npx noyau-plugin validate`.
 ## 3. Server code
 
 ```js
-import { blocks, definePlugin } from "@noyau/plugin-sdk";
+import { blocks, definePlugin } from "@getnoyau/plugin-sdk";
 
 export default definePlugin({
   tools: {
@@ -112,7 +114,7 @@ npx noyau-plugin dev --call=tool:resume --args='{}'  # calls a tool
 Unit tests with `testPlugin` (in-memory storage per account, permissions checked as on the server):
 
 ```js
-import { testPlugin } from "@noyau/plugin-sdk";
+import { testPlugin } from "@getnoyau/plugin-sdk";
 import plugin from "../server.js";
 
 const bench = testPlugin(plugin, { permissions: ["notes:read"], noyau: { notes: { list: [{ id: "n1" }] } } });

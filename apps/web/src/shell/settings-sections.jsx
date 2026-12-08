@@ -23,7 +23,7 @@ export const openAdminSection = (id) => openSettingsSection(id, "admin");
 export const SETTINGS_SECTION_LINKS = [
   ["general", "General"], ["aide", "Help and getting started"], ["import", "Import from another tool"], ["accueil", "Home"], ["apparence", "Appearance"], ["notifications", "Notifications"],
   ["moteurs", "Accounts and engines"], ["agents", "Agent behaviour"], ["fils", "Threads"], ["workers", "AI workers"], ["automations", "Automations"], ["skills", "Skills"],
-  ["api", "API and MCP access"], ["chrome", "Chrome extension"], ["connections", "Connections"], ["passerelle", "Model gateway"], ["runners", "Runners"], ["depots", "Git repositories"], ["appareil", "This device"], ["compte", "My account"], ["machine", "Machine"], ["stockage", "Storage"],
+  ["api", "API and MCP access"], ["chrome", "Chrome extension"], ["connections", "Connections"], ["telegram", "Telegram"], ["passerelle", "Model gateway"], ["runners", "Runners"], ["depots", "Git repositories"], ["appareil", "This device"], ["compte", "My account"], ["machine", "Machine"], ["stockage", "Storage"],
 ];
 // Administration sections offered by the palette (admins only).
 export const ADMIN_SECTION_LINKS = [
@@ -53,6 +53,7 @@ const ICON_PATHS = {
   depots: "M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM18 9a9 9 0 0 1-9 9",
   chrome: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7ZM12 8.5h8.2M9 13.8 4.9 6.6M15 13.8l-4.1 7.1",
   passerelle: "M4 12h4M16 12h4M8 8h8v8H8zM12 4v4M12 16v4",
+  telegram: "M21 4 3 11l6 2 2 6 3-4 5 4 2-15ZM9 13l8-6",
   administration: "M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3ZM9 12l2 2 4-4",
   appareil: "M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM11 18h2",
   machine: "M5 4h14v6H5zM5 14h14v6H5zM8 7h.01M8 17h.01",

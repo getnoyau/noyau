@@ -132,12 +132,15 @@ test("install from a folder: unverified preview, permissions to accept, SDK prov
   assert.equal(preview.id, "hello");
   assert.equal(preview.verified, false);
   assert.equal(preview.replaces, null);
+  const features = [{ kind: "view", label: "Bonjour" }, { kind: "view", label: "Carte de vœux" }, { kind: "widget", label: "Salutations" }, { kind: "tool", label: "greet" }];
+  assert.deepEqual(preview.features, features, "the preview names what the plugin adds");
   const plugin = await service.confirm(preview.token, { accepted: [] });
+  assert.deepEqual(plugin.features, features);
   assert.equal(plugin.kind, "community");
   assert.equal(plugin.verified, false);
   assert.equal(plugin.enabled, true);
   assert.equal(plugin.availability, "members");
-  await fs.access(path.join(dataDir, "plugins", "installed", "hello", "1.0.0", "node_modules", "@noyau", "plugin-sdk", "index.js"));
+  for (const scope of ["@getnoyau", "@noyau"]) await fs.access(path.join(dataDir, "plugins", "installed", "hello", "1.0.0", "node_modules", scope, "plugin-sdk", "index.js"));
   await assert.rejects(service.confirm(preview.token, {}), { statusCode: 410 });
   const reload = new PluginService({ pluginsDir: repoPlugins, dataDir, version: "0.229.1" });
   await reload.load();
@@ -238,6 +241,9 @@ test("member request: admins notified, cleared when the plugin is opened to them
   await service.update("hello", { availability: "admins" });
   const catalog = service.catalog(member, "lea");
   assert.deepEqual(catalog.plugins.filter((plugin) => plugin.id === "hello").map(({ available, requested }) => ({ available, requested })), [{ available: false, requested: false }]);
+  const hello = catalog.plugins.find((plugin) => plugin.id === "hello");
+  assert.deepEqual([hello.version, hello.kind, hello.source, hello.verified], ["1.0.0", "community", { kind: "folder" }, false], "members see where a plugin comes from");
+  assert.deepEqual(hello.contributes, { offline: 1, settings: 1, tools: 1, views: 2, widgets: 1 }, "and what it adds, for the type chips");
   await service.request("hello", { profileId: "lea", name: "Léa", admin: false }, "Pour mes cours");
   assert.equal(service.catalog(member, "lea").plugins.find((plugin) => plugin.id === "hello").requested, true);
   assert.deepEqual(notices, [["alex", "Léa requested Bonjour"]]);
@@ -307,6 +313,42 @@ test("offline: declared collection, reading and sending operations with revision
   assert.deepEqual((await service.invoke("hello", "offline", "wishes", { mode: "pull" }, { profileId: "sam", admin: false })).records, [], "chaque compte a sa collection");
   await assert.rejects(service.invoke("hello", "offline", "secret", { mode: "pull" }, who), { statusCode: 404 });
   service.stopAll();
+});
+
+test("catalogue: listing carries release history, explained permissions and a real update flag", async () => {
+  const crypto = await import("node:crypto");
+  const { stagePackage } = await import("../apps/server/plugins/package.js");
+  const { publicKey, privateKey } = crypto.generateKeyPairSync("ed25519");
+  const release = (version, publishedAt, extra = {}) => ({ version, source: { git: "https://github.com/atlas/hello.git", commit: version[0].repeat(40) }, license: "MIT", noyau: ">=0.229.0", publishedAt, permissions: ["notifications", "network:api.example.com"], ...extra });
+  const signedIndex = (versions) => {
+    const index = Buffer.from(JSON.stringify({ plugins: {
+      hello: { name: "Hello", description: "Example", repository: "https://github.com/atlas/hello", categories: ["productivity"], maintainers: ["atlas"], versions },
+      future: { name: "Future", description: "Needs a newer Noyau", versions: [release("9.0.0", "nope", { noyau: ">=99.0.0", permissions: ["made:up"] })] },
+    } }));
+    return { index, signature: crypto.sign(null, index, privateKey).toString("base64") };
+  };
+  let current = signedIndex([release("1.0.0", "2026-11-01T00:00:00Z")]);
+  const { service, dataDir } = await thirdParty({ registry: { publicKey, fetchIndex: async () => current, stage: (source, dir) => stagePackage({ kind: "folder", path: example }, dir) } });
+  try {
+    let [future, hello] = (await service.registryCatalog()).plugins;
+    assert.deepEqual([hello.signed, hello.compatible, hello.update, hello.installed], [true, true, false, null]);
+    assert.deepEqual([hello.categories, hello.maintainers, hello.license, hello.publishedAt], [["productivity"], ["atlas"], "MIT", "2026-11-01T00:00:00Z"]);
+    assert.deepEqual(hello.permissions.map((permission) => [permission.id, permission.label]), [["notifications", "Send you notifications"], ["network:api.example.com", "Access api.example.com"]]);
+    assert.deepEqual([future.compatible, future.publishedAt, future.permissions[0].risk], [false, null, "high"], "unknown permissions are shown as high risk");
+    const preview = await service.stage({ kind: "registry", id: "hello" });
+    await service.confirm(preview.token, { accepted: preview.permissions.map((permission) => permission.id) });
+    assert.equal((await service.registryCatalog()).plugins[1].update, false);
+    const icon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/></svg>';
+    current = signedIndex([release("1.0.0", "2026-11-01T00:00:00Z"), release("2.0.0", "2026-12-01T00:00:00Z", { contributes: { views: 1, tools: 2, bogus: "x", "<b>": 1 }, icon })]);
+    [future, hello] = (await service.registryCatalog()).plugins;
+    assert.deepEqual([hello.contributes, hello.icon], [{ views: 1, tools: 2 }, icon], "what the latest release adds, from the signed index");
+    assert.deepEqual([future.contributes, future.icon], [{}, null], "older index entries carry neither");
+    assert.deepEqual([hello.version, hello.installed, hello.update], ["2.0.0", "1.0.0", true]);
+    assert.deepEqual(hello.versions, [{ version: "2.0.0", publishedAt: "2026-12-01T00:00:00Z" }, { version: "1.0.0", publishedAt: "2026-11-01T00:00:00Z" }], "newest release first");
+  } finally {
+    service.stopAll();
+    await fs.rm(dataDir, { recursive: true, force: true });
+  }
 });
 
 test("catalogue: a signed entry installs as verified and keeps its pinned source", async () => {

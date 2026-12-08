@@ -292,7 +292,7 @@ export default {
     },
     compare: {
       title: "Como ele se compara",
-      lead: "Fatos conforme publicados por cada projeto em novembro de 2026. Outros estão à frente em vários pontos: leia a comparação completa.",
+      lead: "Fatos conforme publicados por cada projeto em novembro de 2026. Leia a comparação completa.",
       head: ["", "Noyau", "Open WebUI", "T3 Code", "Timon", "Paseo", "Claude Code sozinho"],
       rows: [
         [

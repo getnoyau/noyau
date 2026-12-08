@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
 
 // Let the tour card settle before the audit; waiting for every animation lets the tour auto-advance.
 const TOUR_STEP_SETTLE_MS = 400;
@@ -84,8 +85,23 @@ test("the demo banner starts the tour", async ({ page }) => {
     if (page.url().startsWith(process.env.DEMO_URL)) await page.evaluate(() => sessionStorage.clear());
     await page.goto(`${process.env.DEMO_URL}/`);
     const banner = page.locator(".demo-banner");
-    await banner.waitFor({ timeout: 60_000 });
-    expect(await auditUi(page, { scope: ".demo-banner" })).toEqual([]);
+    if (viewport.width <= 720) {
+      // Phone: folded edge tab first; the pill opens beside it, clear of the greeting.
+      const tab = page.locator(".demo-tab");
+      await tab.waitFor({ timeout: 60_000 });
+      await expect(banner).toHaveCount(0);
+      expect(await auditUi(page, { scope: ".demo-tab", touchMin: 36 })).toEqual([]);
+      await tab.click();
+      await expect(banner).toBeVisible();
+      await waitForAnimations(page);
+      const [pill, anchor, greeting] = [await banner.boundingBox(), await tab.boundingBox(), await page.locator("h1").first().boundingBox()];
+      expect(pill.x + pill.width).toBeLessThanOrEqual(anchor.x);
+      expect(pill.y >= greeting.y + greeting.height || pill.y + pill.height <= greeting.y).toBe(true);
+      expect(await auditUi(page, { scope: ".demo-banner", touchMin: 36 })).toEqual([]);
+    } else {
+      await banner.waitFor({ timeout: 60_000 });
+      expect(await auditUi(page, { scope: ".demo-banner" })).toEqual([]);
+    }
     await banner.locator("button.tour").click();
     await expect(page.locator(".demo-tour header span")).toHaveText("1 sur 7");
     await expect(banner).toBeHidden();

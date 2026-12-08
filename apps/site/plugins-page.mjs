@@ -22,14 +22,6 @@ export const PLUGINS_COPY = {
     ],
     catalogTitle: "What plugins can add",
     catalogLead: "Install from Administration › Plugins › Install › Noyau catalogue, or directly from any Git repository.",
-    categories: [
-      { tag: "Official · Installable", name: "Slack & Discord Alerts", desc: "Send structured agent alerts, approvals and build summaries to Slack or Discord incoming webhooks via MCP.", repo: "tree/main/examples/plugins/slack-discord-notify", perms: ["network:hooks.slack.com", "network:discord.com"] },
-      { tag: "Official · Installable", name: "GitHub & GitLab PR Digest", desc: "Fetch open pull requests and merge requests from GitHub or GitLab and expose them directly to your agents.", repo: "tree/main/examples/plugins/git-pr-digest", perms: ["network:api.github.com", "network:gitlab.com"] },
-      { tag: "Official · Installable", name: "Linear Issue Bridge", desc: "Pull active Linear team issues directly into Noyau so agents can pick them up and report back.", repo: "tree/main/examples/plugins/linear-jira-sync", perms: ["network:api.linear.app"] },
-      { tag: "Example · Ready to try", name: "Hello Plugin", desc: "Minimal starter plugin demonstrating UI panels, server routes, offline storage and permission declarations.", repo: "tree/main/examples/plugins/hello", perms: ["ui:panel"] },
-      { tag: "Blueprint · Workspace", name: "Custom Project Tabs & Widgets", desc: "Add dedicated views, dashboards, database inspectors or media previews inside any project.", perms: ["ui:tab", "files:read"] },
-      { tag: "Blueprint · Tools", name: "Custom MCP & Tool Connectors", desc: "Expose domain-specific tools and internal APIs to every agent engine running in Noyau.", perms: ["tools:register"] },
-    ],
     buildTitle: "Publish a plugin in 3 steps",
     buildLead: "Start from the official example, validate locally, and open a pull request to the signed catalogue.",
     steps: [
@@ -57,14 +49,6 @@ export const PLUGINS_COPY = {
     ],
     catalogTitle: "Ce que les plugins peuvent ajouter",
     catalogLead: "Installez depuis Administration › Plugins › Installer › Catalogue Noyau, ou directement depuis n'importe quel dépôt Git.",
-    categories: [
-      { tag: "Officiel · Installable", name: "Alertes Slack & Discord", desc: "Envoie des alertes d'agents, demandes de validation et résumés de build sur vos webhooks Slack ou Discord via MCP.", repo: "tree/main/examples/plugins/slack-discord-notify", perms: ["network:hooks.slack.com", "network:discord.com"] },
-      { tag: "Officiel · Installable", name: "Synthèse PR GitHub & GitLab", desc: "Récupère les pull requests GitHub ou merge requests GitLab ouvertes et les expose directement à vos agents.", repo: "tree/main/examples/plugins/git-pr-digest", perms: ["network:api.github.com", "network:gitlab.com"] },
-      { tag: "Officiel · Installable", name: "Pont Linear Issues", desc: "Importe vos tickets Linear actifs dans Noyau pour les déléguer à vos agents en un clic.", repo: "tree/main/examples/plugins/linear-jira-sync", perms: ["network:api.linear.app"] },
-      { tag: "Exemple · Prêt à tester", name: "Hello Plugin", desc: "Plugin de départ minimal montrant les panneaux UI, routes serveur et déclarations de permissions.", repo: "tree/main/examples/plugins/hello", perms: ["ui:panel"] },
-      { tag: "Modèle · Espace", name: "Onglets & widgets projet", desc: "Ajoutez des vues dédiées, tableaux de bord, inspecteurs BDD ou aperçus médias dans vos projets.", perms: ["ui:tab", "files:read"] },
-      { tag: "Modèle · Outils", name: "Connecteurs MCP & outils métier", desc: "Exposez vos outils et API internes à tous les moteurs d'agents tournant dans Noyau.", perms: ["tools:register"] },
-    ],
     buildTitle: "Publier un plugin en 3 étapes",
     buildLead: "Partez de l'exemple officiel, validez en local, puis ouvrez une pull request sur le catalogue signé.",
     steps: [
@@ -92,12 +76,6 @@ export const PLUGINS_COPY = {
     ],
     catalogTitle: "Qué pueden añadir los plugins",
     catalogLead: "Instala desde Administración › Plugins › Instalar › Catálogo Noyau, o directamente desde cualquier repositorio Git.",
-    categories: [
-      { tag: "Oficial · Instalable", name: "Alertas Slack y Discord", desc: "Envía alertas de agentes y aprobaciones a tus webhooks de Slack o Discord vía MCP.", repo: "tree/main/examples/plugins/slack-discord-notify", perms: ["network:hooks.slack.com", "network:discord.com"] },
-      { tag: "Oficial · Instalable", name: "Resumen PR GitHub y GitLab", desc: "Lista pull requests de GitHub o merge requests de GitLab abiertas para tus agentes.", repo: "tree/main/examples/plugins/git-pr-digest", perms: ["network:api.github.com", "network:gitlab.com"] },
-      { tag: "Oficial · Instalable", name: "Puente Linear Issues", desc: "Trae tus tickets activos de Linear a Noyau para delegarlos a tus agentes.", repo: "tree/main/examples/plugins/linear-jira-sync", perms: ["network:api.linear.app"] },
-      { tag: "Ejemplo", name: "Hello Plugin", desc: "Plugin inicial mínimo con paneles UI, rutas de servidor y permisos.", repo: "tree/main/examples/plugins/hello", perms: ["ui:panel"] },
-    ],
     buildTitle: "Publica un plugin en 3 pasos",
     buildLead: "Parte del ejemplo oficial, valida en local y abre una PR en el catálogo firmado.",
     steps: [
@@ -125,12 +103,6 @@ export const PLUGINS_COPY = {
     ],
     catalogTitle: "Was Plugins erweitern können",
     catalogLead: "Installiere über Administration › Plugins › Installieren › Noyau-Katalog oder direkt aus jedem Git-Repository.",
-    categories: [
-      { tag: "Offiziell · Installierbar", name: "Slack & Discord Alerts", desc: "Sendet Agenten-Meldungen und Freigaben per MCP an Slack- oder Discord-Webhooks.", repo: "tree/main/examples/plugins/slack-discord-notify", perms: ["network:hooks.slack.com", "network:discord.com"] },
-      { tag: "Offiziell · Installierbar", name: "GitHub & GitLab PR Digest", desc: "Lädt offene Pull/Merge Requests von GitHub oder GitLab direkt für deine Agenten.", repo: "tree/main/examples/plugins/git-pr-digest", perms: ["network:api.github.com", "network:gitlab.com"] },
-      { tag: "Offiziell · Installierbar", name: "Linear Issue Bridge", desc: "Synchronisiert aktive Linear-Issues direkt in Noyau für deine Agenten.", repo: "tree/main/examples/plugins/linear-jira-sync", perms: ["network:api.linear.app"] },
-      { tag: "Beispiel", name: "Hello Plugin", desc: "Minimaler Starter mit UI-Panel, Server-Routen und Berechtigungen.", repo: "tree/main/examples/plugins/hello", perms: ["ui:panel"] },
-    ],
     buildTitle: "Plugin in 3 Schritten veröffentlichen",
     buildLead: "Starte mit dem offiziellen Beispiel, prüfe lokal und öffne eine PR für den signierten Katalog.",
     steps: [
@@ -142,3 +114,44 @@ export const PLUGINS_COPY = {
   },
 };
 Object.assign(PLUGINS_COPY, extraPages("plugins"));
+
+// Catalog section built from the signed registry snapshot (apps/site/plugins-registry.json). English only until the
+// next release; other languages fall back to it.
+export const PLUGINS_CATALOG_COPY = {
+  en: {
+    all: "All",
+    signed: "Signed",
+    signedHint: "Listed in the Ed25519-signed registry, pinned to one commit",
+    types: { view: "View", widget: "Widget", command: "Command", tool: "Agent tool", agent: "Agent hook", background: "Background", offline: "Offline", theme: "Theme" },
+    filterLabel: "Filter plugins by type",
+    details: "Details",
+    adds: "What it adds",
+    permissions: "Permissions it asks for",
+    risk: { low: "Low", medium: "Moderate", high: "High", critical: "Critical" },
+    history: "Version history",
+    source: "Source",
+    pinned: "Pinned commit",
+    license: "License",
+    works: "Works with Noyau",
+    author: "Author",
+    install: "Install it from Administration › Plugins › Catalog: one click, then confirm its permissions.",
+    empty: "No signed plugin is listed yet.",
+    buildTitle: "Build your own",
+    buildLead: "Plugins are plain JavaScript with a manifest. Start from an example, read the guide, then submit it to the signed catalog.",
+    guide: "Read the plugin guide",
+    examples: "Examples to start from",
+  },
+};
+// Registry and example text by language, over the English of the registry and of each example manifest.
+// The French registry text was the original one; other languages are added at release time.
+export const REGISTRY_TEXT = {
+  en: {
+    hello: { name: "Hello" },
+  },
+  fr: {
+    "noyau-budget": { name: "Budget", description: "Dépenses du mois, épargne, comptes bancaires reliés par Enable Banking, conseils et agent budget." },
+    "noyau-calendar": { name: "Calendrier", description: "Agenda des tâches à échéance, abonnements iCal partageables entre comptes et export .ics." },
+    "noyau-groceries": { name: "Courses", description: "Menus de la semaine, liste de courses partagée par le foyer, recettes importées et prix datés des magasins." },
+    hello: { name: "Bonjour" },
+  },
+};

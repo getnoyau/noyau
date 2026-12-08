@@ -33,8 +33,9 @@ export function agentNotificationTitle(label, text) {
 }
 
 export class PromptWatcher {
-  constructor({ tmux, push, interval = 2500, sessionLabel = (session) => session.name, sessionIcon = async () => null, shouldNotify = () => true, sessionDevice = () => null }) {
+  constructor({ tmux, push, interval = 2500, sessionLabel = (session) => session.name, sessionIcon = async () => null, shouldNotify = () => true, sessionDevice = () => null, notifyChannels = null }) {
     this.shouldNotify = shouldNotify;
+    this.notifyChannels = notifyChannels;
     this.sessionDevice = sessionDevice;
     this.tmux = tmux;
     this.push = push;
@@ -77,12 +78,16 @@ export class PromptWatcher {
         }
         if (this.ignored.has(session.id) || this.waiting.has(session.id)) return;
         this.waiting.add(session.id);
+        const title = this.sessionLabel(session) || "Agent Noyau";
+        const body = agentAlertBody("approval", session.name);
+        const watched = !this.shouldNotify(session.id, session.profileId);
+        void this.notifyChannels?.({ profileId: session.profileId || null, sessionId: session.id, payload: { title, body, kind: "waiting", ask: "approval" }, watched });
         // Screen already open on this agent: the validation request is visible without a notification.
-        if (!this.shouldNotify(session.id, session.profileId)) return;
+        if (watched) return;
         try {
           await this.push.send({
-            title: this.sessionLabel(session) || "Agent Noyau",
-            body: agentAlertBody("approval", session.name),
+            title,
+            body,
             kind: "waiting",
             tag: `approval-${session.id}`,
             url: `/?session=${encodeURIComponent(session.id)}${session.profileId ? `&profile=${encodeURIComponent(session.profileId)}` : ""}`,

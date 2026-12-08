@@ -3,6 +3,7 @@ import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 import { seedStorage } from "./helpers/storage.mjs";
+import { shiftClock } from "./helpers/clock.mjs";
 
 const calls = (page) => page.evaluate(() => window.apiCalls);
 
@@ -78,18 +79,65 @@ test("without the developer profile, branches and PR numbers stay hidden", async
   await expect(page.locator(".npl-window-line")).toContainText("23:00 – 07:00");
 });
 
+test("the overnight strip places each part in the night, with quota pauses, now and the morning summary", async ({ page }) => {
+  await page.addInitScript(shiftClock, { hours: 2, minutes: 40 });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/e2e/plans.html?plan=plan-night");
+  const night = page.locator(".npl-night");
+  await expect(night).toContainText("Tonight");
+  // Three parts ran or run, the last one is estimated after its dependencies.
+  await expect(night.locator(".npl-slot")).toHaveCount(4);
+  await expect(night.locator(".npl-slot.planned")).toHaveText("4");
+  await expect(night.locator(".npl-slot.running")).toHaveText("2");
+  await expect(night.locator(".npl-band")).toHaveCount(1);
+  await expect(night.locator(".npl-now")).toContainText("02:40");
+  await expect(night.locator(".npl-quota")).toHaveCount(3);
+  await expect(page.locator(".npl-overnight .npl-summary")).toContainText("Bilan de la nuit");
+  // Dependencies drawn as lines: b and c after a, d after b and c.
+  await expect(page.locator(".npl-edges path")).toHaveCount(4);
+  await expect(page.locator(".npl-edges path.live")).toHaveCount(1);
+  await expect(page.locator(".npl-live-part.running")).toContainText("running for");
+});
+
+test("with no plan, the empty state fills the composer with an example", async ({ page }) => {
+  await page.goto("/e2e/plans.html?empty=1");
+  await page.locator(".npl-example").click();
+  await expect(page.getByRole("textbox", { name: "Décris le travail" })).toHaveValue(/CSV/);
+  await expect(page.getByRole("button", { name: "Proposer un plan" })).toBeEnabled();
+});
+
+test("on a phone the plan opens as a sheet over the list and closes back to it", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/e2e/plans.html");
+  await page.locator(".npl-row").first().click();
+  const sheet = page.locator(".npl-main");
+  await expect(sheet).toHaveCSS("position", "fixed");
+  await expect(sheet.locator(".npl-edges")).toBeHidden();
+  const back = sheet.getByRole("button", { name: /Tous les plans/ });
+  expect(Math.round((await back.boundingBox()).height)).toBeGreaterThanOrEqual(44);
+  await back.click();
+  await expect(page.locator(".npl-main")).toBeHidden();
+  await expect(page.locator(".npl-row")).toHaveCount(3);
+});
+
 for (const [width, height] of [[1280, 860], [390, 844]]) for (const theme of ["dark", "light"]) test(`plans audit ${width} ${theme}`, async ({ page }) => {
   await page.setViewportSize({ width, height });
   const touchMin = width < 760 ? 40 : 36;
   const findings = [];
   const check = async (name) => {
+    // A pointer left over a row from the last click would audit its hover colour.
+    await page.mouse.move(width - 1, height - 1);
     await page.screenshot({ path: shotPath(`plans-${name}-${width}-${theme}.png`), fullPage: true });
     findings.push(...(await auditUi(page, { scope: ".npl", touchMin })).map((item) => `${name}: ${typeof item === "string" ? item : JSON.stringify(item)}`));
   };
+  await page.addInitScript(shiftClock, { hours: 2, minutes: 40 });
   const open = async (url) => {
     await page.goto(url);
     await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
   };
+  await open("/e2e/plans.html?empty=1");
+  await expect(page.locator(".npl-example")).toBeVisible();
+  await check("empty");
   await open("/e2e/plans.html");
   await expect(page.locator(".npl-row")).toHaveCount(3);
   await check("list");

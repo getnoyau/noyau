@@ -2,6 +2,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { tr, LOCALE } from "../i18n.js";
 import { compactRelativeTime, sessionState, ATTENTION_STATES } from "../shell/relative-time.js";
+import { visibleStateLabel } from "../shell/state-words.js";
 import { filterThreads, threadTime, threadSections, THREAD_SORTS, NO_PROJECT } from "./thread-groups.js";
 import { openThreadMenu, runThreadAction, getThreadSettings } from "../threads/thread-actions.js";
 import { threadLane } from "../../../../packages/shared/thread-lanes.js";
@@ -32,9 +33,11 @@ function ThreadRow({ session, active, now, agentIcon, onOpen, showProject, inter
   const press = useLongPress((point) => openThreadMenu(session, point));
   const state = sessionState(session);
   const loud = state === "working" || ATTENTION_STATES.includes(state);
-  const label = tr(session.agentStatus?.label || STATE_LABEL[state] || "Available");
+  const rawLabel = session.agentStatus?.label || STATE_LABEL[state] || "Available";
+  const label = tr(rawLabel);
+  const shownLabel = visibleStateLabel(state, rawLabel);
   // The Noyau agent's own mark already says what it is: no project or engine line under it.
-  const detail = [loud ? label : null, showProject && !session.core ? session.project?.name || tr("common.noProject") : null, !loud ? session.description : null].filter(Boolean).join(" · ") || label;
+  const detail = [loud && shownLabel ? tr(shownLabel) : null, showProject && !session.core ? session.project?.name || tr("common.noProject") : null, !loud ? session.description : null].filter(Boolean).join(" · ") || (shownLabel ? label : "");
   const lane = threadLane(session, { interactedAt, workingSection: getThreadSettings().workingSection });
   const settled = lane === "settled";
   const pinned = !!session.favorite && !session.core;
@@ -48,7 +51,7 @@ function ThreadRow({ session, active, now, agentIcon, onOpen, showProject, inter
     <span className="ny-m-thread-icon">{session.core ? <span className="ny-core-mark"><Mark /></span> : agentIcon?.(session)}<i className={`ny-state-dot ${state}`} aria-hidden="true" /></span>
     <span className="ny-m-thread-text">
       <strong>{pinned && <span className="ny-m-pin" role="img" aria-label={tr("common.pinnedSingular")}><AppIcon name="pin" size={13} /></span>}{session.name}</strong>
-      <small className={loud ? `ny-state-text ${state}` : ""}>{(session.core || session.logoUrl) && hasEngineLogo(session.assistant) && <EngineLogo id={session.assistant} size={13} className="ny-m-thread-engine" />}<span>{detail}</span></small>
+      <small className={loud ? `ny-state-text ${state}` : ""}>{(session.core || session.logoUrl) && hasEngineLogo(session.assistant) && <EngineLogo id={session.assistant} size={13} className="ny-m-thread-engine" />}{!shownLabel && <span className="ny-sr-only">{label} </span>}<span>{detail}</span></small>
     </span>
     <time className="ny-m-thread-time">{compactRelativeTime(Math.max(threadTime(session), Number(interactedAt) || 0), now, LOCALE, UNITS)}</time>
   </button>

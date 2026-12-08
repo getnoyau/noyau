@@ -1,0 +1,43 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Settings > Telegram: built on the API access panel (.nya-*); only what it lacks lives here. */
+.nytg-steps { margin: 0; padding: 0; list-style: none; counter-reset: nytg-step; display: grid; gap: var(--ny-space-2); }
+.nytg-steps li { counter-increment: nytg-step; display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: var(--ny-space-2) var(--ny-space-3); align-items: center; min-height: var(--ny-touch-target); line-height: 1.5; }
+.nytg-steps li::before { content: counter(nytg-step); flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--ny-radius-pill); border: 1px solid var(--ny-border); color: var(--ny-text-muted); font-size: var(--ny-text-xs); font-variant-numeric: tabular-nums; }
+/* Links styled as buttons match the Settings buttons: 32px on desktop, touch target on phones. */
+.nytg :is(.nya-primary, .nya-ghost, .nya-danger) { display: inline-flex; align-items: center; justify-content: center; min-height: 32px; box-sizing: border-box; padding: 0 var(--ny-space-3); font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); white-space: nowrap; }
+.nytg a.nya-ghost { text-decoration: none; color: var(--ny-text); }
+.nytg a.nya-primary { text-decoration: none; color: var(--ny-accent-contrast); }
+.nytg-note { margin: 0; color: var(--ny-text-muted); line-height: 1.5; font-size: var(--ny-text-xs); }
+.nytg-skeleton { height: 132px; border-radius: var(--ny-radius-lg); background: linear-gradient(90deg, var(--ny-surface) 0%, var(--ny-surface-hover) 50%, var(--ny-surface) 100%); background-size: 200% 100%; animation: nytg-shimmer 1.4s ease-in-out infinite; }
+@keyframes nytg-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.nytg-bot { border-top: 0; }
+.nytg-avatar { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--ny-radius-pill); background: var(--ny-accent-soft); color: var(--ny-accent); }
+.nytg-row-actions { flex: none; display: flex; gap: var(--ny-space-2); align-items: center; }
+.nytg-state.ok { color: var(--ny-accent); border-color: var(--ny-accent); }
+.nytg-state.error { color: var(--ny-state-error); border-color: var(--ny-state-error); }
+.nytg-handle { color: var(--ny-text-muted); font-weight: var(--ny-weight-regular); }
+.nytg-block { display: grid; gap: var(--ny-space-3); padding-top: var(--ny-space-4); border-top: 1px solid var(--ny-border-subtle); }
+.nytg-block-head { display: flex; gap: var(--ny-space-4); align-items: center; justify-content: space-between; }
+.nytg-block-head > div { min-width: 0; display: grid; gap: var(--ny-space-1); }
+.nytg-block-head b { font-weight: var(--ny-weight-medium); }
+.nytg-block-head small { color: var(--ny-text-muted); line-height: 1.5; }
+.nytg-code code { font-size: var(--ny-text-lg); letter-spacing: .18em; font-weight: var(--ny-weight-medium); align-self: center; }
+.nytg-code .nya-code { align-items: center; }
+.nytg-mode { border-top: 1px solid var(--ny-border-subtle); }
+.nytg-commands, .nytg-activity { margin: 0 0 var(--ny-space-2); padding: 0; list-style: none; display: grid; gap: var(--ny-space-2); }
+.nytg-commands li, .nytg-activity li { display: flex; gap: var(--ny-space-3); align-items: baseline; min-width: 0; }
+.nytg-commands code { flex: none; min-width: 150px; font-family: var(--ny-font-mono); font-size: var(--ny-text-xs); color: var(--ny-text); }
+.nytg-commands span, .nytg-activity span { flex: 1; min-width: 0; color: var(--ny-text-muted); }
+.nytg-activity time { flex: none; color: var(--ny-text-muted); font-size: var(--ny-text-xs); font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .nytg-skeleton { animation: none; } }
+@media (max-width: 720px) {
+  .nytg-block-head { flex-direction: column; align-items: stretch; }
+  .nytg-row-actions { flex-wrap: wrap; }
+  .nytg-row-actions > * { flex: 1; }
+  .nytg-steps li { grid-template-columns: 24px minmax(0, 1fr); }
+  .nytg-steps li > a { grid-column: 2; justify-self: start; }
+  .nytg-commands li { flex-direction: column; gap: var(--ny-space-1); }
+  .nytg-mode { flex-direction: row; align-items: center; }
+  .nytg-avatar { display: none; }
+  .nytg :is(.nya-primary, .nya-ghost, .nya-danger) { min-height: var(--ny-touch-target); }
+}

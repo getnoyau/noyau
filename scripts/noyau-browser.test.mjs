@@ -36,3 +36,35 @@ test("noyau-browser sends the agent's actions to its own mission browser", async
   assert.deepEqual(calls[2].body, { type: "type", selector: "input[name=q]", text: "red boots", secret: true });
   assert.equal(calls[0].auth, "Bearer nya_test");
 });
+
+test("noyau-browser ask waits for the hand-back and fill-secret returns only the entry name", async (t) => {
+  const calls = [];
+  let polls = 0;
+  const server = http.createServer((request, response) => {
+    let raw = "";
+    request.on("data", (chunk) => { raw += chunk; });
+    request.on("end", () => {
+      calls.push({ method: request.method, url: request.url, body: raw ? JSON.parse(raw) : null });
+      response.setHeader("content-type", "application/json");
+      if (request.url.endsWith("/browser/ask")) return response.end(JSON.stringify({ id: "ask-a-0a0b0c", reason: "x" }));
+      if (request.url.includes("/browser/ask/ask-a-0a0b0c?")) {
+        polls += 1;
+        return response.end(JSON.stringify(polls < 2 ? { status: "pending" } : { id: "ask-a-0a0b0c", status: "done", note: "Code typed", vaultSaved: [] }));
+      }
+      if (request.url.endsWith("/fill-secret")) return response.end(JSON.stringify({ name: "INSTAGRAM_NOYAU", filled: true }));
+      response.end("{}");
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const env = { ...process.env, NOYAU_API_URL: `http://127.0.0.1:${server.address().port}`, NOYAU_AGENT_TOKEN: "nya_test", NOYAU_SESSION_ID: "agent-one" };
+  const asked = await run(process.execPath, [script, "ask", "Type", "the", "SMS", "code", "--timeout", "5"], { env });
+  assert.equal(JSON.parse(asked.stdout).status, "done");
+  assert.deepEqual(calls[0].body, { reason: "Type the SMS code" });
+  assert.equal(polls, 2);
+  const filled = await run(process.execPath, [script, "fill-secret", "--generate", "--name", "INSTAGRAM_NOYAU", "--email", "hi@example.com", "--selector", "#pw"], { env });
+  assert.deepEqual(JSON.parse(filled.stdout), { name: "INSTAGRAM_NOYAU", filled: true });
+  assert.deepEqual(calls.at(-1).body, { generate: true, name: "INSTAGRAM_NOYAU", email: "hi@example.com", selector: "#pw" });
+  await run(process.execPath, [script, "fill-secret", "--name", "INSTAGRAM_NOYAU"], { env });
+  assert.deepEqual(calls.at(-1).body, { generate: false, name: "INSTAGRAM_NOYAU" });
+});

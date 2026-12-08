@@ -7,6 +7,7 @@ import { tr, LOCALE } from "../i18n.js";
 import { assistantMeta } from "./engines.js";
 import { api } from "./api.js";
 import { AgentIcon } from "./project-icons.jsx";
+import { visibleStateLabel } from "../shell/state-words.js";
 import { formatCommentDate } from "./comments.jsx";
 
 function RelativeTime({ date }) {
@@ -24,6 +25,17 @@ function RelativeTime({ date }) {
 const CONTEXT_GAUGE_STEPS = 10;
 
 // Graduated gauge: each notch is 10% of the window used.
+// State dot and its word; calm states keep the word for screen readers only.
+export function AgentStateText({ session, separator = " · " }) {
+  const state = session.agentStatus?.subagents ? "working" : session.agentStatus?.state || "available";
+  const rawLabel = session.agentStatus?.label || "Available";
+  const shown = visibleStateLabel(state, rawLabel);
+  return <>
+    <i className={`agent-state-dot ${state}`} aria-hidden="true" />
+    {" "}{shown ? <>{tr(shown)}{separator}</> : <span className="ny-sr-only">{tr(rawLabel)}{separator}</span>}
+  </>;
+}
+
 function ContextGauge({ advice, small = false }) {
   if (!advice) return null;
   const used = Math.max(0, Math.min(100, 100 - advice.percent));
@@ -62,7 +74,7 @@ export function DashboardAgentCard({ session, onOpen, onEdit, onFavorite, onArch
           ) : (
             <small>{session.project?.name || tr("common.noProject")} · {session.cwd || session.id}</small>
           )}
-          <em><i className={`agent-state-dot ${session.agentStatus?.subagents ? "working" : session.agentStatus?.state || "available"}`} /> {tr(session.agentStatus?.label || "Available")} · {session.contextAdvice ? <><ContextGauge advice={session.contextAdvice} small /> · </> : Number.isFinite(Number(session.usage?.contextPercent)) ? <>{session.usage.contextPercent}{tr("app.context")} · </> : null}<RelativeTime date={session.activityAt} /></em>
+          <em><AgentStateText session={session} />{session.contextAdvice ? <><ContextGauge advice={session.contextAdvice} small /> · </> : Number.isFinite(Number(session.usage?.contextPercent)) ? <>{session.usage.contextPercent}{tr("app.context")} · </> : null}<RelativeTime date={session.activityAt} /></em>
         </span>
         <span className="open-arrow">›</span>
       </button>

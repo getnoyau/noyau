@@ -19,48 +19,6 @@ export default {
     ],
     catalogTitle: "プラグインで追加できるもの",
     catalogLead: "管理画面の「プラグイン › インストール › Noyau カタログ」から、または任意の Git リポジトリから直接インストールできます。",
-    categories: [
-      {
-        tag: "公式 · インストール可能",
-        name: "Slack・Discord 通知",
-        desc: "エージェントのアラート、承認依頼、ビルドの概要を、MCP 経由で Slack や Discord の Incoming Webhook に整形して送信します。",
-        repo: "tree/main/examples/plugins/slack-discord-notify",
-        perms: ["network:hooks.slack.com", "network:discord.com"],
-      },
-      {
-        tag: "公式 · インストール可能",
-        name: "GitHub・GitLab PR ダイジェスト",
-        desc: "GitHub や GitLab のオープンなプルリクエストとマージリクエストを取得し、エージェントに直接渡します。",
-        repo: "tree/main/examples/plugins/git-pr-digest",
-        perms: ["network:api.github.com", "network:gitlab.com"],
-      },
-      {
-        tag: "公式 · インストール可能",
-        name: "Linear 課題ブリッジ",
-        desc: "Linear チームのアクティブな課題を Noyau に直接取り込み、エージェントが引き受けて結果を報告できるようにします。",
-        repo: "tree/main/examples/plugins/linear-jira-sync",
-        perms: ["network:api.linear.app"],
-      },
-      {
-        tag: "サンプル · すぐに試せる",
-        name: "Hello Plugin",
-        desc: "UI パネル、サーバールート、オフラインストレージ、権限の宣言を示す最小限のスタータープラグイン。",
-        repo: "tree/main/examples/plugins/hello",
-        perms: ["ui:panel"],
-      },
-      {
-        tag: "設計例 · ワークスペース",
-        name: "カスタムプロジェクトタブとウィジェット",
-        desc: "あらゆるプロジェクトに、専用ビュー、ダッシュボード、データベースインスペクター、メディアプレビューを追加。",
-        perms: ["ui:tab", "files:read"],
-      },
-      {
-        tag: "設計例 · ツール",
-        name: "カスタム MCP・ツールコネクター",
-        desc: "ドメイン固有のツールや社内 API を、Noyau で動くすべてのエージェントエンジンに公開。",
-        perms: ["tools:register"],
-      },
-    ],
     buildTitle: "3 ステップでプラグインを公開",
     buildLead: "公式サンプルから始め、ローカルで検証し、署名付きカタログにプルリクエストを送ります。",
     steps: [

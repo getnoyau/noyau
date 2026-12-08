@@ -8,7 +8,7 @@ import { useModules } from "../app-modules.js";
 import { usePersona } from "../use-persona.js";
 import { usePluginContributions } from "../plugins/views.jsx";
 import { getCalendarProjectColor } from "./todos/todo-helpers.js";
-import { agentChipStatus } from "../terminal-agent-switcher.jsx";
+import { agentChipStatus, AgentStateLabel } from "../terminal-agent-switcher.jsx";
 import { usePhone } from "../use-phone.js";
 import { MULTICHAT_LAYOUTS, DEFAULT_LAYOUT, fitSlots, itemKey, placeItem, updateSlot } from "./multichat-layout.js";
 import { availableModules, moduleItem } from "./multichat-modules.js";
@@ -72,7 +72,7 @@ function SourceList({ groups, modules, placedKeys, onPick }) {
                 <li key={agent.id} draggable onDragStart={(event) => { event.dataTransfer.setData(AGENT_DRAG, agent.id); event.dataTransfer.effectAllowed = "move"; }}>
                   <button type="button" className={placed ? "is-placed" : ""} aria-pressed={placed} title={tr("multichat.addAgent", agent.name)} onClick={() => onPick({ kind: "agent", id: agent.id })}>
                     <AgentAvatar session={agent} color={group.color} />
-                    <span className="multichat-agent-name"><span>{agent.name}</span><small><i className={`agent-state-dot ${status.state}`} aria-hidden="true" />{status.label}</small></span>
+                    <span className="multichat-agent-name"><span>{agent.name}</span><small><i className={`agent-state-dot ${status.state}`} aria-hidden="true" /><AgentStateLabel status={status} /></small></span>
                   </button>
                 </li>
               );

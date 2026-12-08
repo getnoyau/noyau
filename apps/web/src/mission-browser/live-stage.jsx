@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useImperativeHandle, useRef, useState } from "react";
 import { tr } from "../i18n.js";
 
 const TYPE_FLUSH_MS = 300;
-const SCROLL_FLUSH_MS = 150;
+const SCROLL_FLUSH_MS = 120;
 const MIN_BOX_PX = 6;
+const TAP_SLOP_PX = 8;
+const MIN_ZOOM = 1;
+const MAX_ZOOM = 5;
+const ZOOM_STEP = 1.5;
+// Typing on a phone: zoom at least this much on the tapped field so the text is readable above the keyboard.
+const TYPING_ZOOM = 2;
 const NAMED_KEYS = new Set(["Enter", "Tab", "Escape", "Backspace", "Delete", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"]);
 
 function keyCombo(event) {
@@ -15,13 +21,26 @@ function keyCombo(event) {
   return [...modifiers, event.key].join("+");
 }
 
-// The page as the server renders it. Clicks, keys and wheel go to the page when the user drives;
-// the point and box tools annotate whoever drives.
-export function LiveStage({ frame, viewport, tool, canInteract, onAct, onPoint, onBox }) {
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+// Keeps the zoomed screen covering the stage: no empty gap on a side once zoomed in.
+function clampPan(pan, zoom, fit) {
+  return { x: clamp(pan.x, fit.widthPx - fit.widthPx * zoom, 0), y: clamp(pan.y, fit.heightPx - fit.heightPx * zoom, 0) };
+}
+
+// The page as the server renders it. When the user drives: tap = click, drag = scroll (or pan once zoomed),
+// pinch or ctrl+wheel = zoom, hardware keys go to the page. The point and box tools annotate whoever drives.
+export const LiveStage = React.forwardRef(function LiveStage({ frame, viewport, tool, canInteract, isTyping = false, keepFocus = false, onAct, onPoint, onBox, onZoomChange }, ref) {
   const stageRef = useRef(null);
+  const screenRef = useRef(null);
   const typedRef = useRef({ text: "", timer: null });
   const scrollRef = useRef({ deltaY: 0, timer: null });
-  const [fit, setFit] = useState({ widthPx: 0, heightPx: 0, scale: 1 });
+  const pointersRef = useRef(new Map());
+  const gestureRef = useRef(null);
+  const lastTapRef = useRef(null);
+  const [fit, setFit] = useState({ widthPx: 0, heightPx: 0, scale: 1, left: 0, top: 0 });
+  const [view, setView] = useState({ zoom: 1, pan: { x: 0, y: 0 } });
   const [draft, setDraft] = useState(null);
   const pageWidthPx = frame?.widthPx || viewport?.widthPx || 1280;
   const pageHeightPx = frame?.heightPx || viewport?.heightPx || 800;
@@ -31,7 +50,9 @@ export function LiveStage({ frame, viewport, tool, canInteract, onAct, onPoint, 
     if (!node) return undefined;
     const measure = () => {
       const scale = Math.min(node.clientWidth / pageWidthPx, node.clientHeight / pageHeightPx) || 1;
-      setFit({ widthPx: Math.floor(pageWidthPx * scale), heightPx: Math.floor(pageHeightPx * scale), scale });
+      const widthPx = Math.floor(pageWidthPx * scale);
+      const heightPx = Math.floor(pageHeightPx * scale);
+      setFit({ widthPx, heightPx, scale, left: Math.max(0, Math.floor((node.clientWidth - widthPx) / 2)), top: 0 });
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -44,10 +65,51 @@ export function LiveStage({ frame, viewport, tool, canInteract, onAct, onPoint, 
     clearTimeout(scrollRef.current.timer);
   }, []);
 
+  useEffect(() => { onZoomChange?.(view.zoom); }, [view.zoom, onZoomChange]);
+  useEffect(() => { setView((current) => ({ ...current, pan: clampPan(current.pan, current.zoom, fit) })); }, [fit]);
+
+  // Zoom so that the stage point (relative to the screen's resting place) stays under the finger.
+  function zoomAt(nextZoom, anchor, from = view) {
+    const zoom = clamp(nextZoom, MIN_ZOOM, MAX_ZOOM);
+    const content = { x: (anchor.x - from.pan.x) / from.zoom, y: (anchor.y - from.pan.y) / from.zoom };
+    return { zoom, pan: clampPan({ x: anchor.x - content.x * zoom, y: anchor.y - content.y * zoom }, zoom, fit) };
+  }
+
+  // Brings a page point to the middle of the visible stage, zoomed in at least to minZoom.
+  function reveal(point, minZoom) {
+    if (!point) return;
+    setView((current) => {
+      const zoom = Math.max(current.zoom, minZoom);
+      const stage = stageRef.current;
+      const visibleWidth = stage?.clientWidth || fit.widthPx;
+      const visibleHeight = stage?.clientHeight || fit.heightPx;
+      const at = { x: point.x * fit.scale * zoom, y: point.y * fit.scale * zoom };
+      return { zoom, pan: clampPan({ x: visibleWidth / 2 - fit.left - at.x, y: visibleHeight / 2 - fit.top - at.y }, zoom, fit) };
+    });
+  }
+
+  useImperativeHandle(ref, () => ({
+    zoomBy: (factor) => setView((current) => zoomAt(current.zoom * factor, { x: fit.widthPx / 2, y: fit.heightPx / 2 }, current)),
+    resetZoom: () => setView({ zoom: 1, pan: { x: 0, y: 0 } }),
+  }));
+
+  // The keyboard took half of the screen: keep the field the user tapped in sight and big enough to read.
+  useEffect(() => {
+    if (!isTyping || !lastTapRef.current) return;
+    const zoomNeeded = pageWidthPx * fit.scale < (stageRef.current?.clientWidth || 0) * 0.9 ? 1 : TYPING_ZOOM;
+    reveal(lastTapRef.current, zoomNeeded);
+  }, [isTyping, fit.heightPx]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // From the finger to the page: the screen's on-screen box already includes zoom, pan and the fit scale.
   const pagePoint = (event) => {
-    const node = event.currentTarget;
-    const rect = node.getBoundingClientRect();
-    return { x: Math.round((event.clientX - rect.left - node.clientLeft) / fit.scale), y: Math.round((event.clientY - rect.top - node.clientTop) / fit.scale) };
+    // The image box, not the bordered frame: a 1 px border would shift every click.
+    const rect = (screenRef.current.querySelector("img") || screenRef.current).getBoundingClientRect();
+    const ratio = rect.width / pageWidthPx || 1;
+    return { x: clamp(Math.round((event.clientX - rect.left) / ratio), 0, pageWidthPx), y: clamp(Math.round((event.clientY - rect.top) / ratio), 0, pageHeightPx) };
+  };
+  const stagePoint = (event) => {
+    const rect = stageRef.current.getBoundingClientRect();
+    return { x: event.clientX - rect.left - fit.left, y: event.clientY - rect.top - fit.top };
   };
 
   const flushTyped = () => {
@@ -56,41 +118,106 @@ export function LiveStage({ frame, viewport, tool, canInteract, onAct, onPoint, 
     if (text) onAct({ type: "type", text });
   };
 
+  function queueScroll(deltaY) {
+    scrollRef.current.deltaY += deltaY;
+    if (scrollRef.current.timer) return;
+    scrollRef.current.timer = setTimeout(() => {
+      const total = Math.round(scrollRef.current.deltaY);
+      scrollRef.current = { deltaY: 0, timer: null };
+      if (total) onAct({ type: "scroll", deltaY: total });
+    }, SCROLL_FLUSH_MS);
+  }
+
   function handlePointerDown(event) {
-    if (tool !== "box") return;
+    // Keeps the typing field focused (and the phone keyboard up) while the user taps the page.
+    if (keepFocus) event.preventDefault();
     event.currentTarget.setPointerCapture?.(event.pointerId);
-    const start = pagePoint(event);
-    setDraft({ start, end: start });
+    const at = { x: event.clientX, y: event.clientY };
+    pointersRef.current.set(event.pointerId, at);
+    if (tool === "box") {
+      const start = pagePoint(event);
+      setDraft({ start, end: start });
+      return;
+    }
+    if (pointersRef.current.size === 2) {
+      const [a, b] = [...pointersRef.current.values()];
+      const rect = stageRef.current.getBoundingClientRect();
+      gestureRef.current = { kind: "pinch", startDistance: distance(a, b) || 1, startView: view, anchor: { x: (a.x + b.x) / 2 - rect.left - fit.left, y: (a.y + b.y) / 2 - rect.top - fit.top } };
+    } else if (pointersRef.current.size === 1) {
+      gestureRef.current = { kind: "tap", start: at, last: at, pointerType: event.pointerType };
+    }
   }
 
   function handlePointerMove(event) {
-    if (tool === "box" && draft) setDraft({ ...draft, end: pagePoint(event) });
+    if (!pointersRef.current.has(event.pointerId)) return;
+    const at = { x: event.clientX, y: event.clientY };
+    pointersRef.current.set(event.pointerId, at);
+    if (tool === "box") {
+      if (draft) setDraft({ ...draft, end: pagePoint(event) });
+      return;
+    }
+    const gesture = gestureRef.current;
+    if (!gesture) return;
+    if (gesture.kind === "pinch" && pointersRef.current.size >= 2) {
+      const [a, b] = [...pointersRef.current.values()];
+      setView(zoomAt(gesture.startView.zoom * (distance(a, b) / gesture.startDistance), gesture.anchor, gesture.startView));
+      return;
+    }
+    if (gesture.kind === "tap" && distance(at, gesture.start) < TAP_SLOP_PX) return;
+    if (gesture.kind === "tap") gesture.kind = "drag";
+    if (gesture.kind !== "drag") return;
+    const dx = at.x - gesture.last.x;
+    const dy = at.y - gesture.last.y;
+    gesture.last = at;
+    // Zoomed: the drag pans first; whatever the edge stops scrolls the page (touch only: a mouse has its wheel).
+    const next = clampPan({ x: view.pan.x + dx, y: view.pan.y + dy }, view.zoom, fit);
+    const leftoverY = dy - (next.y - view.pan.y);
+    if (view.zoom > 1) setView({ zoom: view.zoom, pan: next });
+    if (canInteract && tool === "interact" && gesture.pointerType !== "mouse" && Math.abs(leftoverY) > 0) queueScroll(-leftoverY / (fit.scale * view.zoom));
   }
 
   function handlePointerUp(event) {
-    const point = pagePoint(event);
+    const known = pointersRef.current.delete(event.pointerId);
     if (tool === "box" && draft) {
+      const point = pagePoint(event);
       const rect = { x: Math.min(draft.start.x, point.x), y: Math.min(draft.start.y, point.y), width: Math.abs(point.x - draft.start.x), height: Math.abs(point.y - draft.start.y) };
       setDraft(null);
       if (rect.width >= MIN_BOX_PX && rect.height >= MIN_BOX_PX) onBox(rect);
       return;
     }
+    const gesture = gestureRef.current;
+    if (pointersRef.current.size) {
+      // One finger of a pinch lifted: the other continues as a drag, never as a tap.
+      if (gesture?.kind === "pinch") {
+        const [rest] = pointersRef.current.values();
+        gestureRef.current = { kind: "drag", start: rest, last: rest, pointerType: event.pointerType };
+      }
+      return;
+    }
+    gestureRef.current = null;
+    if (!known || gesture?.kind !== "tap") return;
+    const point = pagePoint(event);
     if (tool === "point") return onPoint(point);
-    if (!canInteract) return undefined;
-    stageRef.current?.focus({ preventScroll: true });
+    if (!canInteract) return;
+    lastTapRef.current = point;
+    if (!keepFocus) stageRef.current?.focus({ preventScroll: true });
     flushTyped();
-    return onAct({ type: "click", ...point });
+    onAct({ type: "click", ...point });
+  }
+
+  function handlePointerCancel(event) {
+    pointersRef.current.delete(event.pointerId);
+    if (!pointersRef.current.size) gestureRef.current = null;
+    setDraft(null);
   }
 
   function handleWheel(event) {
+    if (event.ctrlKey) {
+      setView(zoomAt(view.zoom * Math.exp(-event.deltaY / 200), stagePoint(event)));
+      return;
+    }
     if (!canInteract || tool !== "interact") return;
-    scrollRef.current.deltaY += event.deltaY;
-    if (scrollRef.current.timer) return;
-    scrollRef.current.timer = setTimeout(() => {
-      const deltaY = Math.round(scrollRef.current.deltaY);
-      scrollRef.current = { deltaY: 0, timer: null };
-      if (deltaY) onAct({ type: "scroll", deltaY });
-    }, SCROLL_FLUSH_MS);
+    queueScroll(event.deltaY);
   }
 
   function handleKeyDown(event) {
@@ -109,21 +236,26 @@ export function LiveStage({ frame, viewport, tool, canInteract, onAct, onPoint, 
     typedRef.current.timer = setTimeout(flushTyped, TYPE_FLUSH_MS);
   }
 
-  const box = draft && { left: Math.min(draft.start.x, draft.end.x) * fit.scale, top: Math.min(draft.start.y, draft.end.y) * fit.scale, width: Math.abs(draft.end.x - draft.start.x) * fit.scale, height: Math.abs(draft.end.y - draft.start.y) * fit.scale };
+  const shown = fit.scale * view.zoom;
+  const box = draft && { left: Math.min(draft.start.x, draft.end.x) * shown, top: Math.min(draft.start.y, draft.end.y) * shown, width: Math.abs(draft.end.x - draft.start.x) * shown, height: Math.abs(draft.end.y - draft.start.y) * shown };
   return (
-    <div className="mission-browser-stage" ref={stageRef} tabIndex={canInteract ? 0 : -1} onKeyDown={handleKeyDown} aria-label={tr("missionBrowser.livePage")}>
+    <div className="mission-browser-stage" ref={stageRef} tabIndex={canInteract ? 0 : -1} onKeyDown={handleKeyDown} aria-label={tr("missionBrowser.livePage")} data-zoom={view.zoom.toFixed(2)}>
       <div
-        className={`mission-browser-screen tool-${tool}${canInteract ? " is-interactive" : ""}`}
-        style={{ width: `${fit.widthPx}px`, height: `${fit.heightPx}px` }}
+        ref={screenRef}
+        className={`mission-browser-screen tool-${tool}${canInteract ? " is-interactive" : ""}${view.zoom > 1 ? " is-zoomed" : ""}`}
+        style={{ left: `${fit.left}px`, top: `${fit.top}px`, width: `${fit.widthPx}px`, height: `${fit.heightPx}px`, transform: `translate(${view.pan.x}px, ${view.pan.y}px) scale(${view.zoom})` }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerCancel}
         onWheel={handleWheel}
         data-testid="mission-browser-screen"
       >
         {frame ? <img src={frame.src} alt={tr("missionBrowser.livePage")} draggable={false} /> : <span className="mission-browser-waiting">{tr("missionBrowser.waitingFirstFrame")}</span>}
-        {box && <span className="mission-browser-box" style={{ left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` }} />}
+        {box && <span className="mission-browser-box" style={{ left: `${box.left / view.zoom}px`, top: `${box.top / view.zoom}px`, width: `${box.width / view.zoom}px`, height: `${box.height / view.zoom}px` }} />}
       </div>
     </div>
   );
-}
+});
+
+export const ZOOM_FACTOR = ZOOM_STEP;

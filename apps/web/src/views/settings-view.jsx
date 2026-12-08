@@ -42,7 +42,7 @@ import { NOYAU_HOME_APP, NoyauHomeSettings } from "../noyau-home-finder.jsx";
 import { openNoyauHome } from "../noyau-home-offer.js";
 import { MobileApplicationSettings } from "../mobile-setup.jsx";
 import { NativeAppSettings } from "../native-app-prompts.jsx";
-import { PluginCatalog } from "../plugins/views.jsx";
+import { PluginCatalog } from "../plugins/member-catalog.jsx";
 import { StorageMaintenanceSettings } from "../storage-maintenance.jsx";
 import { api } from "../app/api.js";
 import { getPasswordFeedback } from "../app/password-feedback.js";
@@ -53,6 +53,7 @@ const AiWorkersSettings = React.lazy(() => import("../ai-workers-settings.jsx"))
 
 const ApiAccessSettings = React.lazy(() => import("../api-access-settings.jsx"));
 const ChromeExtensionSettings = React.lazy(() => import("../chrome-extension-settings.jsx"));
+const TelegramSettings = React.lazy(() => import("../telegram-settings.jsx"));
 
 const GatewaySettings = React.lazy(() => import("../gateway-settings.jsx"));
 
@@ -506,6 +507,7 @@ export function SettingsView({ projects = [], sessions = [], permission, notific
       <SettingsSection id="api" group={tr("common.access")} title={tr("common.apiMcpAccess")} description={tr("settings.keysDriveNoyauOtherTools")} bare><React.Suspense fallback={null}><ApiAccessSettings api={api} /><McpServersSettings /></React.Suspense></SettingsSection>
       <SettingsSection id="chrome" group={tr("common.access")} title={tr("chromeExtension.section")} description={tr("chromeExtension.description")} bare><React.Suspense fallback={null}><ChromeExtensionSettings api={api} /></React.Suspense></SettingsSection>
       <SettingsSection id="connections" group={tr("common.access")} title={tr("settings.connections")} description={tr("settings.connectionsDescription")}><React.Suspense fallback={null}><GoogleConnectionsSettings api={api} isAdmin={isAdmin} onOpenAdmin={() => toAdmin("google")} /></React.Suspense></SettingsSection>
+      <SettingsSection id="telegram" group={tr("common.access")} title="Telegram" description={tr("telegram.sectionDescription")} bare><React.Suspense fallback={null}><TelegramSettings api={api} /></React.Suspense></SettingsSection>
       <SettingsSection id="passerelle" group={tr("common.access")} title={tr("common.modelGateway")} description={tr("settings.openaiCompatibleApiConnectOpencode")} bare><React.Suspense fallback={null}><GatewaySettings api={api} isAdmin={false} /></React.Suspense></SettingsSection>
       <SettingsSection id="runners" group={tr("common.access")} title={tr("common.runners")} description={tr("settings.machinesLendBlenderUnityLocal")} bare><React.Suspense fallback={null}><RunnersSettings api={api} /><LinkedEnvironmentsAndSimulatorsSettings /></React.Suspense></SettingsSection>
       <SettingsSection id="depots" group={tr("common.access")} title={tr("common.gitRepositories")} description={tr("settings.githubGitlabAccountsClonePush")} bare><React.Suspense fallback={null}><GitAccountsSettings api={api} /><LinearSettings /></React.Suspense></SettingsSection>

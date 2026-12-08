@@ -95,7 +95,7 @@ export function VoiceOverlay({ voice, feed, sessions, onVoice, onOpenAgent }) {
               {working.map((session) => (
                 <div key={session.id} className="voice-overlay-task">
                   <button type="button" className="voice-overlay-agent" onClick={() => onOpenAgent(session.id)}>
-                    <i aria-hidden="true" /><strong>{session.name}</strong><small>{tr("common.working2")}</small>
+                    <i aria-hidden="true" /><strong>{session.name}</strong><span className="ny-sr-only">{tr("common.working2")}</span>
                   </button>
                   <button type="button" className="voice-overlay-stop" disabled={busy === session.id} onClick={() => interrupt(session.id)}>{busy === session.id ? "…" : tr("common.stopVerb")}</button>
                 </div>

@@ -94,7 +94,7 @@ export default {
       ],
     },
     compare: {
-      title: "Face aux alternatives", lead: "Faits publiés par chaque projet en novembre 2026. Les autres sont en avance sur plusieurs points : lisez le comparatif complet.",
+      title: "Face aux alternatives", lead: "Faits publiés par chaque projet en novembre 2026. Le comparatif complet donne chaque détail.",
       head: ["", "Noyau", "Open WebUI", "T3 Code", "Timon", "Paseo", "Claude Code seul"],
       rows: [
         ["Agents tmux persistants & missions cron", "Oui (survit aux redémarrages)", "Non", "Sessions sur un serveur local ou distant ; workflows planifiés (Labs)", "Démon en arrière-plan, routines et cron", "Daemon + worktrees Git", "Processus CLI unique"],

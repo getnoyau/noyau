@@ -46,7 +46,7 @@ test.beforeAll(async () => {
     availability: "members", permissions: ["network:shop.example", "notifications"], server: "server.js",
     contributes: { views: [{ id: "main", title: "Garde-manger", icon: "app", nav: "more", kind: "frame", entry: "ui/index.html" }] },
   }));
-  await fs.writeFile(path.join(source, "server.js"), "import { definePlugin } from \"@noyau/plugin-sdk\";\nexport default definePlugin({ routes: { \"GET /busy\": () => ({ status: 429, body: { error: \"Trop tôt.\", retryAfter: 42 } }) } });\n");
+  await fs.writeFile(path.join(source, "server.js"), "import { definePlugin } from \"@getnoyau/plugin-sdk\";\nexport default definePlugin({ routes: { \"GET /busy\": () => ({ status: 429, body: { error: \"Trop tôt.\", retryAfter: 42 } }) } });\n");
   await fs.writeFile(path.join(source, "ui", "index.html"), PAGE);
   await fs.writeFile(path.join(source, "assets", "img", "tomate.png"), PNG);
   noyau = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nexit 0\n" });

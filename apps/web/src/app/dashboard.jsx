@@ -384,9 +384,7 @@ export function Dashboard({ primaryProfile = false, sessions, projects, onProjec
                   </div>
                   <div className="agent-group-meta">
                     {group.hasWorking && (
-                      <span className="agent-group-badge working" title={tr("app.agentCurrentlyWorking")}>
-                        <i className="agent-state-dot working" />{" "}{tr("common.progress")}
-                      </span>
+                      <i className="agent-state-dot working" role="img" title={tr("app.agentCurrentlyWorking")} aria-label={tr("app.agentCurrentlyWorking")} />
                     )}
                     <small className="agent-group-count">
                       {group.sessions.length} {trPlural(group.sessions.length, "common.agent2", "common.agents2")}

@@ -18,6 +18,7 @@ import { ShareDialog } from "../app/lazy-views.jsx";
 import { activeProfileId, profileCacheKey } from "../app/profile.js";
 import { ProjectFilesSection } from "../app/project-files-section.jsx";
 import { AgentIcon, ProjectIcon } from "../app/project-icons.jsx";
+import { AgentStateText } from "../app/dashboard-cards.jsx";
 import { cachedView, storeView, useCachedView } from "../app/view-cache.js";
 import { ProjectModule } from "./projects/project-module.jsx";
 import { ProjectPlanning, ProjectReporting } from "./projects/project-planning.jsx";
@@ -294,7 +295,7 @@ export function ProjectsView({ projects, onNewAgent, selectedProjectId = null, o
                 <section className="pw-overview-box">
                   <header><h3>{tr("common.agents")}</h3>{project.access !== "read" && <span className="pw-overview-actions"><button type="button" onClick={() => setTeamProject(project)}><AppIcon name="people" size={13}/>{tr("common.team")}</button><button type="button" onClick={() => onNewAgent?.(project.id)}><AppIcon name="plus" size={13}/>{tr("common.agent")}</button></span>}</header>
                   <div className="pw-overview-agents">
-                    {renderTeamGroups([...busyAgents, ...agents.filter((session) => !busyAgents.includes(session))], (session) => <button type="button" key={session.id} onClick={() => onOpenAgent(session.id)}><AgentIcon autonomous={session.autonomous} assistant={session.assistant} logoUrl={session.logoUrl} small /><span>{session.favorite && <i className="favorite-star">★</i>}{session.name}</span><small><i className={`agent-state-dot ${session.agentStatus?.subagents ? "working" : session.agentStatus?.state || "available"}`} />{tr(session.agentStatus?.label || "Available")}</small></button>)}
+                    {renderTeamGroups([...busyAgents, ...agents.filter((session) => !busyAgents.includes(session))], (session) => <button type="button" key={session.id} onClick={() => onOpenAgent(session.id)}><AgentIcon autonomous={session.autonomous} assistant={session.assistant} logoUrl={session.logoUrl} small /><span>{session.favorite && <i className="favorite-star">★</i>}{session.name}</span><small><AgentStateText session={session} separator="" /></small></button>)}
                     {!agents.length && <p className="project-empty">{tr("projects.noAttachedAgent")}</p>}
                   </div>
                 </section>
@@ -309,7 +310,7 @@ export function ProjectsView({ projects, onNewAgent, selectedProjectId = null, o
               <ProjectTeams project={project} api={api} />
             </ProjectTabPanel>}
             {tab === "agents" && <ProjectTabPanel key="agents"><div className="project-agents">
-              {renderTeamGroups(agents, (session) => <button key={session.id} onClick={() => onOpenAgent(session.id)}><AgentIcon autonomous={session.autonomous} assistant={session.assistant} logoUrl={session.logoUrl} small /><span><strong>{session.favorite && <i className="favorite-star">★</i>}{session.name}</strong><small><i className={`agent-state-dot ${session.agentStatus?.state || "available"}`} /> {assistantMeta[session.assistant]?.label} · {tr(session.agentStatus?.label || "Available")}</small></span><b>›</b></button>)}
+              {renderTeamGroups(agents, (session) => <button key={session.id} onClick={() => onOpenAgent(session.id)}><AgentIcon autonomous={session.autonomous} assistant={session.assistant} logoUrl={session.logoUrl} small /><span><strong>{session.favorite && <i className="favorite-star">★</i>}{session.name}</strong><small><AgentStateText session={session} />{assistantMeta[session.assistant]?.label}</small></span><b>›</b></button>)}
               {!agents.length && <span className="project-empty">{tr("projects.noAttachedAgent")}</span>}
             </div><div className="pw-secondary"><ProjectReporting project={project} agents={agents} todos={projectTodos} onRefresh={onRefresh} /></div></ProjectTabPanel>}
             {tab === "modules" && <ProjectTabPanel key="modules">

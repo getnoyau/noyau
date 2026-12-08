@@ -38,15 +38,64 @@
 .mission-browser-driver-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ny-state-working); }
 .mission-browser-status.is-user .mission-browser-driver-dot { background: var(--ny-accent); }
 
-.mission-browser-stage { position: relative; flex: 1 1 auto; min-height: 220px; display: flex; align-items: center; justify-content: center; padding: var(--ny-space-3); outline: none; overflow: hidden; }
+.mission-browser-live { display: flex; flex-direction: column; flex: 1 0 auto; }
+/* Full-screen driving: above everything, sized to the visible viewport so the phone keyboard never covers the page. */
+.mission-browser-live.is-fullscreen {
+  position: fixed; left: 0; right: 0; top: var(--ny-vv-top, 0px); height: var(--ny-vv-height, 100dvh); z-index: var(--ny-z-modal, 1000); overflow: hidden;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); background: var(--ny-canvas);
+}
+.mission-browser-live.is-fullscreen .mission-browser-stage { min-height: 120px; }
+.mission-browser-live.is-fullscreen.is-typing > .mission-browser-toolbar,
+.mission-browser-live.is-fullscreen.is-typing > .mission-browser-status { display: none; }
+/* Typing: the ask shrinks to one line so the page keeps the room left above the keyboard. */
+.mission-browser-live.is-typing .mission-browser-ask { flex-direction: row; align-items: center; padding: var(--ny-space-2) var(--ny-space-3); }
+.mission-browser-live.is-typing .mission-browser-ask-text { flex: 1 1 0; }
+.mission-browser-live.is-typing .mission-browser-ask form { flex: none; }
+.mission-browser-live.is-typing .mission-browser-ask-text span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mission-browser-live.is-typing .mission-browser-ask-text strong,
+.mission-browser-live.is-typing .mission-browser-ask input { display: none; }
+.mission-browser-live.is-fullscreen > :last-child:not(.mission-browser-stage) { padding-bottom: max(var(--ny-space-2), env(safe-area-inset-bottom)); }
+
+.mission-browser-stage { position: relative; flex: 1 1 auto; min-height: 220px; outline: none; overflow: hidden; touch-action: none; }
 .mission-browser-stage:focus-visible { box-shadow: inset 0 0 0 2px var(--ny-focus, var(--ny-accent)); }
-.mission-browser-screen { position: relative; flex: none; overflow: hidden; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-surface); touch-action: none; user-select: none; }
+.mission-browser-screen { position: absolute; overflow: hidden; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-surface); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transform-origin: 0 0; will-change: transform; }
+.mission-browser-screen.is-zoomed { border-radius: 0; }
 .mission-browser-screen img { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 .mission-browser-screen.is-interactive { cursor: default; border-color: var(--ny-accent); }
 .mission-browser-screen.tool-point { cursor: crosshair; }
 .mission-browser-screen.tool-box { cursor: crosshair; }
 .mission-browser-waiting { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
 .mission-browser-box { position: absolute; border: 2px solid var(--ny-accent); background: color-mix(in srgb, var(--ny-accent) 14%, transparent); border-radius: 3px; pointer-events: none; }
+
+.mission-browser-ask { display: flex; flex-direction: column; gap: var(--ny-space-2); padding: var(--ny-space-3); border-bottom: 1px solid var(--ny-accent); background: var(--ny-accent-soft); }
+.mission-browser-ask-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: var(--ny-text-sm); }
+.mission-browser-ask-text strong { color: var(--ny-text); }
+.mission-browser-ask-text span { color: var(--ny-text); overflow-wrap: anywhere; }
+.mission-browser-ask form input { flex: 1 1 auto; }
+.mission-browser-ask .ny-btn { flex: none; }
+
+.mission-browser-drivebar { display: flex; align-items: center; gap: var(--ny-space-1); padding: var(--ny-space-2) var(--ny-space-3); border-bottom: 1px solid var(--ny-border-subtle, var(--ny-border)); }
+.mission-browser-drivebar-gap { flex: 1 1 auto; }
+.mission-browser-drivebar .ny-btn.is-active { background: var(--ny-accent-soft); border-color: var(--ny-accent); }
+.mission-browser-zoom { flex: none; min-width: 52px; height: 32px; padding: 0 var(--ny-space-2); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text); font: var(--ny-text-xs) var(--ny-font-mono); cursor: pointer; }
+
+.mission-browser-typebar { display: flex; flex-direction: column; gap: var(--ny-space-2); padding: var(--ny-space-2) var(--ny-space-3); border-top: 1px solid var(--ny-border); background: var(--ny-surface); }
+.mission-browser-typebar input { flex: 1 1 auto; font-size: 16px; }
+.mission-browser-keys { display: flex; gap: var(--ny-space-1); overflow-x: auto; scrollbar-width: none; }
+.mission-browser-key { flex: 1 0 auto; min-width: 40px; height: 36px; padding: 0 var(--ny-space-2); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-canvas); color: var(--ny-text); font: var(--ny-text-md) var(--ny-font-sans); cursor: pointer; touch-action: manipulation; }
+.mission-browser-key:active { background: var(--ny-surface-hover); }
+
+.mission-browser-sheet { display: flex; flex-direction: column; gap: var(--ny-space-2); max-height: 70%; overflow-y: auto; padding: var(--ny-space-3); border-top: 1px solid var(--ny-accent); background: var(--ny-surface); }
+.mission-browser-sheet-head { display: flex; align-items: center; gap: var(--ny-space-2); color: var(--ny-text); }
+.mission-browser-sheet-head strong { flex: 1; font-size: var(--ny-text-sm); }
+.mission-browser-sheet-head .mission-browser-icon { border-color: transparent; }
+.mission-browser-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: var(--ny-text-xs); color: var(--ny-text-muted); }
+.mission-browser-field > .mission-browser-row > input { flex: 1 1 auto; }
+.mission-browser-field-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--ny-space-2); }
+.mission-browser-secret { font-family: var(--ny-font-mono); }
+.mission-browser-sheet-actions { justify-content: flex-end; }
+.mission-browser-sheet .vault-lock { padding: var(--ny-space-2) 0; }
+.mission-browser-sheet .mission-browser-link { align-self: flex-start; padding-left: 0; }
 
 .mission-browser-annotation { display: flex; gap: var(--ny-space-3); margin: 0 var(--ny-space-3) var(--ny-space-3); padding: var(--ny-space-3); border: 1px solid var(--ny-accent); border-radius: var(--ny-radius-lg); background: var(--ny-surface); }
 .mission-browser-annotation img { flex: none; width: 96px; max-height: 96px; object-fit: contain; border-radius: var(--ny-radius-sm); background: var(--ny-canvas); }
@@ -93,7 +142,11 @@
   .mission-browser-link { min-height: 40px; }
   .mission-browser-chip, .mission-browser-frame-player input[type=range] { height: 40px; }
   .mission-browser-recording-row { min-height: 44px; }
-  .mission-browser-stage { padding: var(--ny-space-2); min-height: 260px; }
+  .mission-browser-stage { min-height: 260px; }
+  .mission-browser-zoom { height: 40px; }
+  .mission-browser-key { height: 44px; }
+  .mission-browser-field-pair { grid-template-columns: 1fr; }
+  .mission-browser-sheet :where(input, textarea) { font-size: 16px; }
   .mission-browser-start form input { font-size: 16px; }
   .mission-browser-address input { font-size: 16px; }
   .mission-browser-annotation { flex-direction: column; }

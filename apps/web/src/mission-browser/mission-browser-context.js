@@ -26,6 +26,9 @@ export function stepLabel(step) {
     case "type": return `type "${truncate(step.text || "", 60)}"${step.selector ? ` in ${target}` : ""}`;
     case "press": return `press ${step.key}`;
     case "scroll": return `scroll ${step.deltaY} px`;
+    case "ask": return `ask the user: ${truncate(step.note || "", 80)}`;
+    case "fill-secret": return `fill secret ${step.name}${step.selector ? ` in ${target}` : ""}`;
+    case "vault": return `saved to vault ${step.name}${step.secrets?.length ? ` (${step.secrets.join(", ")})` : ""}`;
     case "annotate": return `annotate${target ? ` ${target}` : ""}${step.note ? `: ${truncate(step.note, 80)}` : ""}`;
     default: return step.action;
   }

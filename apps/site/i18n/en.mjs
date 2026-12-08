@@ -20,7 +20,7 @@ export default {
     description: "Run Claude Code, Codex, Gemini and more in one self-hosted workspace. Persistent memory, agent teams, automations and remote access. Free and open source.",
     hero: {
       source: "Open source · Read it, fork it, host it yourself",
-      dl: {"macos":"Download for macOS","windows":"Download for Windows","linux":"Download for Linux"},
+      dl: {"macos":"Download for macOS","windows":"Download for Windows","linux":"Download for Linux","android":"Download for Android","androidWeb":"Get Noyau for Android","ios":"Get Noyau for iPhone","iosNote":"App Store soon"},
       eyebrow: "Open source · Self-hosted · Multi-user",
       title: "The self-hosted workspace for your AI agents.",
       accent: "self-hosted workspace",
@@ -94,7 +94,7 @@ export default {
       ],
     },
     compare: {
-      title: "How it compares", lead: "Facts as published by each project in November 2026. Others are ahead on several points: read the full comparison.",
+      title: "How it compares", lead: "Facts as published by each project in November 2026. The full comparison has every detail.",
       head: ["", "Noyau", "Open WebUI", "T3 Code", "Timon", "Paseo", "Claude Code alone"],
       rows: [
         ["Persistent tmux agents & cron missions", "Yes (survives restarts)", "No", "Sessions on a local or remote server; scheduled workflows (Labs)", "Background daemon, routines and cron", "Daemon + git worktrees", "Single CLI process"],

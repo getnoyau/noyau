@@ -19,48 +19,6 @@ export default {
     ],
     catalogTitle: "플러그인으로 추가할 수 있는 것",
     catalogLead: "관리 › 플러그인 › 설치 › Noyau 카탈로그에서 설치하거나, Git 저장소에서 바로 설치하세요.",
-    categories: [
-      {
-        tag: "공식 · 설치 가능",
-        name: "Slack·Discord 알림",
-        desc: "에이전트 알림, 승인 요청, 빌드 요약을 MCP를 통해 Slack이나 Discord 수신 웹훅으로 보냅니다.",
-        repo: "tree/main/examples/plugins/slack-discord-notify",
-        perms: ["network:hooks.slack.com", "network:discord.com"],
-      },
-      {
-        tag: "공식 · 설치 가능",
-        name: "GitHub·GitLab PR 요약",
-        desc: "GitHub의 열린 pull request와 GitLab의 merge request를 가져와 에이전트에게 바로 제공합니다.",
-        repo: "tree/main/examples/plugins/git-pr-digest",
-        perms: ["network:api.github.com", "network:gitlab.com"],
-      },
-      {
-        tag: "공식 · 설치 가능",
-        name: "Linear 이슈 브리지",
-        desc: "Linear 팀의 진행 중인 이슈를 Noyau로 가져와, 에이전트가 맡아 처리하고 결과를 보고합니다.",
-        repo: "tree/main/examples/plugins/linear-jira-sync",
-        perms: ["network:api.linear.app"],
-      },
-      {
-        tag: "예제 · 바로 사용",
-        name: "Hello Plugin",
-        desc: "UI 패널, 서버 라우트, 오프라인 저장소, 권한 선언을 보여 주는 최소 스타터 플러그인입니다.",
-        repo: "tree/main/examples/plugins/hello",
-        perms: ["ui:panel"],
-      },
-      {
-        tag: "블루프린트 · 워크스페이스",
-        name: "프로젝트 탭과 위젯",
-        desc: "어떤 프로젝트에든 전용 뷰, 대시보드, 데이터베이스 인스펙터, 미디어 미리보기를 추가합니다.",
-        perms: ["ui:tab", "files:read"],
-      },
-      {
-        tag: "블루프린트 · 도구",
-        name: "MCP와 도구 커넥터",
-        desc: "도메인 전용 도구와 사내 API를 Noyau에서 실행되는 모든 에이전트 엔진에 제공합니다.",
-        perms: ["tools:register"],
-      },
-    ],
     buildTitle: "3단계로 플러그인 게시",
     buildLead: "공식 예제에서 시작해 로컬에서 검증하고, 서명된 카탈로그에 pull request를 여세요.",
     steps: [

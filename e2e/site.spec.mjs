@@ -5,14 +5,16 @@ import { DESKTOP, desktopUrl } from "../apps/site/constants.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 import { HOME_COPY } from "../apps/site/home-copy.mjs";
 import { SCENES_COPY } from "../apps/site/scenes-copy.mjs";
+import fs from "node:fs";
+
+const registry = JSON.parse(fs.readFileSync(new URL("../apps/site/plugins-registry.json", import.meta.url), "utf8"));
 
 // getnoyau.com site (scripts/build-site.mjs): SITE_URL=http://127.0.0.1:<port> of a static server on dist-site.
 const site = process.env.SITE_URL;
 test.skip(!site, "SITE_URL missing: no static site to test");
 
 // .sr: text reserved for screen readers, deliberately clipped to 1 px.
-// .px-stage, .stk-stage, .job-mini: decorative mock-ups shrunk with CSS zoom, so their padding shrinks too.
-const audit = (page, scope) => auditUi(page, { scope, ignore: [".sr", ".px-stage", ".stk-stage", ".job-mini"] });
+const audit = (page, scope) => auditUi(page, { scope, ignore: [".sr"] });
 
 // Expected title: exact text, regex, or null (title only needs to be non-empty).
 const pages = [
@@ -39,6 +41,8 @@ const pages = [
   ["doc accueil en", "/docs/", null],
   ["doc installer fr", "/fr/docs/install/", "Installer Noyau"],
   ["doc api en", "/docs/api/", null],
+  ["plugins en", "/plugins/", null],
+  ["plugins fr", "/fr/plugins/", null],
   ["comparer en", "/compare/", null],
   ["comparer fr", "/fr/comparer/", null],
   ["comparer open-webui en", "/compare/open-webui/", "Noyau vs Open WebUI"],
@@ -83,8 +87,9 @@ for (const [label, viewport] of [["bureau", { width: 1280, height: 800 }], ["té
         expect(await audit(page, "body")).toEqual([]);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         const install = page.locator(".install-box");
-        if (await install.count()) {
-          await install.locator('[role=tab][data-cmd*="install.ps1"]').click();
+        const windowsTab = install.locator('[role=tab][data-cmd*="install.ps1"]');
+        if (await windowsTab.count()) {
+          await windowsTab.click();
           await expect(install.locator("code")).toContainText("install.ps1");
         }
         if (label === "téléphone") {
@@ -98,6 +103,12 @@ for (const [label, viewport] of [["bureau", { width: 1280, height: 800 }], ["té
           await page.locator(".menu summary").click();
           await expect(page.locator(".menu nav a").first()).toBeVisible();
           expect(await audit(page, ".menu nav")).toEqual([]);
+          // The open menu stays inside the screen width: buttons and languages included, no sideways scroll.
+          expect(await page.evaluate(() => {
+            const sheet = document.querySelector(".menu-sheet");
+            const outside = [...sheet.querySelectorAll("a, button")].filter((el) => { const r = el.getBoundingClientRect(); return r.width && (r.left < 0 || r.right > innerWidth + 0.5); });
+            return { sheet: sheet.scrollWidth <= sheet.clientWidth, page: document.documentElement.scrollWidth <= innerWidth, outside: outside.map((el) => el.textContent.trim()) };
+          })).toEqual({ sheet: true, page: true, outside: [] });
         }
         expect(errors).toEqual([]);
       });
@@ -120,6 +131,34 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
       }
     });
   }
+}
+
+for (const [label, viewport] of [["desktop", { width: 1280, height: 800 }], ["phone", { width: 390, height: 844 }]]) {
+  test(`plugins: signed registry cards, type filter without script, detail section, ${label}`, async ({ page }, info) => {
+    await page.setViewportSize(viewport);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(`${site}/plugins/`);
+    const cards = page.locator("#catalog .plug-card");
+    await expect(cards).toHaveCount(registry.plugins.length);
+    for (const plugin of registry.plugins) await expect(page.locator(`#catalog .plug-card[href="#plugin-${plugin.id}"]`)).toContainText(plugin.version);
+    await expect(cards.first()).toContainText("Signed");
+    const tool = registry.plugins.filter((plugin) => plugin.types.includes("tool")).length;
+    await page.locator('.plug-filters label').filter({ hasText: "Agent tool" }).click();
+    await expect(page.locator("#catalog .plug-card:visible")).toHaveCount(tool);
+    await page.locator('.plug-filters label').filter({ hasText: "All" }).click();
+    await expect(page.locator("#catalog .plug-card:visible")).toHaveCount(registry.plugins.length);
+    const first = registry.plugins.find((plugin) => plugin.id === "noyau-calendar") || registry.plugins[0];
+    await page.locator(`.plug-card[href="#plugin-${first.id}"]`).click();
+    const detail = page.locator(`#plugin-${first.id}`);
+    await expect(detail).toBeInViewport();
+    await expect(detail).toContainText(first.commit.slice(0, 12));
+    await expect(detail.locator(".plug-perms li")).toHaveCount(first.permissions.length);
+    await expect(page.locator("#build .plug-card")).not.toHaveCount(0);
+    await expect(page.locator("#build a.btn.primary")).toHaveAttribute("href", /plugins-guide/);
+    expect(await audit(page, "main")).toEqual([]);
+    await page.goto(`${site}/plugins/`);
+    await page.screenshot({ path: info.outputPath(`site-plugins-${label}.png`), fullPage: true });
+  });
 }
 
 test("theme toggle, remembered from page to page", async ({ page }) => {
@@ -322,7 +361,7 @@ test("page introuvable", async ({ page }) => {
   await expect(page.locator("a.btn").first()).toBeVisible();
 });
 
-// Homepage scene player: live HTML scenes, one per tab, that advance on their own until paused.
+// Homepage scene player: one real capture per tab (a loop, else a still), advancing on its own until paused.
 const FR_TABS = SCENES_COPY.fr.tabs;
 test("scene player: tabs, keyboard, pause and auto-advance on desktop", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 860 });
@@ -339,6 +378,9 @@ test("scene player: tabs, keyboard, pause and auto-advance on desktop", async ({
   await expect(box).toHaveAttribute("data-on", key);
   await expect(page.locator(`#sc-pane-${key}`)).toHaveClass(/\bon\b/);
   await expect(page.locator(".sc-title")).toContainText(label);
+  // Only the shown tab's loop loads and plays.
+  await expect(page.locator(`#sc-pane-${key} video`)).toHaveAttribute("src", /clip-/);
+  await expect(page.locator(`#sc-pane-${FR_TABS[3][0]} video`)).not.toHaveAttribute("src", /.+/);
   await page.keyboard.press("ArrowRight");
   await expect(box).toHaveAttribute("data-on", FR_TABS[3][0]);
   await expect(page.locator(`#sc-tab-${FR_TABS[3][0]}`)).toBeFocused();
@@ -370,7 +412,23 @@ test("scene player on phone: every tab, the frame visible, no overflow", async (
   expect(await audit(page, ".showcase .sc-frame")).toEqual([]);
 });
 
-test("scenes under reduced motion: end state, no pause button, phone scene complete", async ({ page }) => {
+test("home hero on phone: systems row, both buttons on one line, no install line, a single phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${site}/`);
+  const hero = page.locator(".px-hero");
+  await expect(hero.locator(".os-row")).toBeVisible();
+  await expect(hero.locator(".os-row .os-ico")).toHaveCount(3);
+  await expect(hero.locator(".hero-cmd")).toBeHidden();
+  const [main, demo] = await hero.locator(".actions .btn").evaluateAll((buttons) => buttons.map((b) => b.getBoundingClientRect().toJSON()));
+  expect(Math.abs(main.top - demo.top)).toBeLessThan(2);
+  expect(demo.right).toBeLessThanOrEqual(390);
+  await expect(hero.locator(".px-phone")).toBeVisible();
+  await expect(hero.locator(".px-win")).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(await audit(page, ".px-hero .hero-copy")).toEqual([]);
+});
+
+test("scenes under reduced motion: posters only, no pause button, captions shown", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 1280, height: 860 });
   await page.goto(`${site}/`);
@@ -378,12 +436,15 @@ test("scenes under reduced motion: end state, no pause button, phone scene compl
   await expect(box).toHaveClass(/\bstill\b/);
   await expect(box.locator(".sc-pause")).toBeHidden();
   await expect(box.locator(".sc-pane.on .sc-cap")).toBeVisible();
-  // The hero phone is the live scene; the mobile section plays a recorded loop once captures exist.
-  const phone = page.locator(".px-phone .sn-phone");
-  await phone.scrollIntoViewIfNeeded();
-  await expect(phone).toHaveClass(/\bstill\b/);
-  await expect(phone.locator(".sn-msg").last()).toHaveCSS("opacity", "1");
-  await expect(phone).toContainText(SCENES_COPY.en.phone.merged);
+  // Loops keep their poster and never load the video.
+  const phone = page.locator(".px-phone video");
+  await expect(phone).toHaveAttribute("poster", /clip-phone-/);
+  await page.waitForTimeout(500);
+  expect(await page.locator("video.phone-loop, video.job-loop, video.sc-loop").evaluateAll((videos) => videos.filter((video) => video.src).length)).toBe(0);
+  // The pinned section shows its end state: the real home screen, no terminals, no logo.
+  await expect(page.locator(".stk-win img")).toBeVisible();
+  await expect(page.locator(".stk-logo")).toBeHidden();
+  await expect(page.locator(".stk-terms")).toBeHidden();
 });
 
 // Each engine in the "works with" strip shows its official mark; the ACP wordmark keeps its width.
@@ -433,3 +494,41 @@ test("Linux download card is detected, links to a published package, and the hom
     }
   }
 });
+
+// Phones: the main home button names the phone and stays on one line with the live demo.
+const PHONES = {
+  // Android: the APK of the latest release when the build found one (as on the download page), else the home-screen steps.
+  android: { ua: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36", label: "Download for Android", href: /\/releases\/download\/v[\d.]+\/Noyau-[\d.]+-android\.apk$/, download: "", note: false,
+    fallback: { label: "Get Noyau for Android", href: /\/mobile\/#step-2$/, download: null } },
+  iphone: { ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1", label: "Get Noyau for iPhone", href: /\/mobile\/#step-1$/, download: null, note: true },
+};
+for (const [name, phone] of Object.entries(PHONES)) {
+  test(`home button on ${name}: the phone's own download, next to the live demo`, async ({ browser }) => {
+    for (const colorScheme of ["dark", "light"]) {
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme, userAgent: phone.ua, hasTouch: true, isMobile: true });
+      const page = await context.newPage();
+      await page.goto(`${site}/download/`);
+      const apk = await page.locator('.dl-card[data-os="mobile"] a[href$=".apk"]').count();
+      const want = phone.fallback && !apk ? { ...phone, ...phone.fallback } : phone;
+      await page.goto(`${site}/`);
+      const button = page.locator(".px-hero [data-os-download]");
+      await expect(button.locator(".dl-label")).toHaveText(want.label);
+      await expect(button).toHaveAttribute("href", want.href);
+      expect(await button.getAttribute("download")).toBe(want.download);
+      const note = page.locator(".px-hero .os-note");
+      if (phone.note) await expect(note).toHaveText("App Store soon"); else await expect(note).toBeHidden();
+      const [main, demo] = await page.locator(".px-hero .actions .btn").evaluateAll((buttons) => buttons.map((b) => b.getBoundingClientRect().toJSON()));
+      expect(Math.abs(main.top - demo.top)).toBeLessThan(2);
+      expect(demo.right).toBeLessThanOrEqual(390);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      expect(await audit(page, ".px-hero .hero-copy")).toEqual([]);
+      await page.screenshot({ path: shotPath(`home-${name}-${colorScheme}.png`) });
+      if (phone.note) {
+        await button.click();
+        await expect(page).toHaveURL(/\/mobile\/#step-1$/);
+        await expect(page.locator("#step-1")).toBeVisible();
+      }
+      await context.close();
+    }
+  });
+}

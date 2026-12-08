@@ -28,7 +28,7 @@
       { "id": "home", "title": "Linear Issues", "icon": "app", "nav": "more", "kind": "blocks" }
     ],
     "settings": [
-      { "key": "apiKey", "label": "Linear API Key", "type": "secret", "default": "" },
+      { "key": "apiKey", "label": "Linear API Key", "type": "secret" },
       { "key": "teamKey", "label": "Team key filter (optional, e.g. ENG)", "type": "text", "default": "" }
     ]
   }

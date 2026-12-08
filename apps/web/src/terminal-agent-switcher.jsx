@@ -18,15 +18,29 @@ export function compactElapsed(ms) {
   return tr("cockpit.seconds", seconds);
 }
 
+// `word` names the state; `label` is what shows next to the dot. Calm states (working, done)
+// show no word: the dot already says it, so the word only reaches screen readers and the tooltip.
 export function agentChipStatus(agent, now = Date.now()) {
   const { state, since } = agent.agentStatus || {};
   if (state === "working") {
     const start = Date.parse(since || "") || Number(since) || 0;
-    return { state, label: start ? compactElapsed(now - start) : tr("cockpit.working") };
+    return { state, word: tr("cockpit.working"), label: start ? compactElapsed(now - start) : "" };
   }
-  if (state === "waiting") return { state, label: tr("cockpit.needsYou") };
-  if (state === "limited") return { state, label: tr("cockpit.limited") };
-  return { state: "available", label: tr("cockpit.done") };
+  if (state === "waiting") return { state, word: tr("cockpit.needsYou"), label: tr("cockpit.needsYou") };
+  if (state === "limited") return { state, word: tr("cockpit.limited"), label: tr("cockpit.limited") };
+  return { state: "available", word: tr("cockpit.done"), label: "" };
+}
+
+export function statusTitle(status) {
+  return status.label && status.label !== status.word ? `${status.word} · ${status.label}` : status.word;
+}
+
+// Visible label next to the dot; the state word stays in the accessible name when the label omits it.
+export function AgentStateLabel({ status, className }) {
+  return <>
+    {status.label !== status.word && <span className="ny-sr-only">{status.word}</span>}
+    {status.label && <small className={className}>{status.label}</small>}
+  </>;
 }
 
 export function stepAgent(list, currentId, direction) {
@@ -76,10 +90,10 @@ export function TerminalAgentSwitcher({ session, sessions, onOpen, rightSlot = n
       {list.length >= 2 && <nav className="terminal-agent-switcher" ref={nav} aria-label={tr("terminal.projectAgents")} aria-keyshortcuts="Alt+Shift+ArrowLeft Alt+Shift+ArrowRight">
         {list.map((agent) => {
           const status = agentChipStatus(agent, now);
-          return <button type="button" key={agent.id} className={`agent-chip is-${status.state}`} aria-current={agent.id === session.id ? "page" : undefined} title={`${agent.name} · ${status.label}`} onClick={() => { if (agent.id !== session.id) onOpen(agent.id); }}>
+          return <button type="button" key={agent.id} className={`agent-chip is-${status.state}`} aria-current={agent.id === session.id ? "page" : undefined} title={`${agent.name} · ${statusTitle(status)}`} onClick={() => { if (agent.id !== session.id) onOpen(agent.id); }}>
             <i aria-hidden="true" className={`agent-state-dot ${status.state}`} />
             <span className="agent-chip-name">{agent.name}</span>
-            <small className="agent-chip-status">{status.label}</small>
+            <AgentStateLabel status={status} className="agent-chip-status" />
             <AutonomousBadge autonomous={agent.autonomous}/>
           </button>;
         })}

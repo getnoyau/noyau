@@ -34,7 +34,6 @@
 .nyx-label i { width: 6px; height: 6px; border-radius: 50%; background: var(--tone); }
 .nyx-card.is-approval .nyx-label i, .nyx-card.is-question .nyx-label i { animation: nyx-blink 1.4s ease-in-out infinite; }
 .nyx-again { flex: none; color: var(--tone); font-weight: 600; }
-.nyx-region .ny-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .nyx-meta time { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Dismiss button wrapped in the auto-dismiss countdown ring. */

@@ -19,48 +19,6 @@ export default {
     ],
     catalogTitle: "Co mogą dodać wtyczki",
     catalogLead: "Instaluj z Administracja › Wtyczki › Instaluj › Katalog Noyau albo bezpośrednio z dowolnego repozytorium Git.",
-    categories: [
-      {
-        tag: "Oficjalna · Do instalacji",
-        name: "Alerty Slack i Discord",
-        desc: "Wysyłaj uporządkowane alerty agentów, zatwierdzenia i podsumowania buildów na webhooki Slacka lub Discorda przez MCP.",
-        repo: "tree/main/examples/plugins/slack-discord-notify",
-        perms: ["network:hooks.slack.com", "network:discord.com"],
-      },
-      {
-        tag: "Oficjalna · Do instalacji",
-        name: "Przegląd PR z GitHub i GitLab",
-        desc: "Pobieraj otwarte pull requesty i merge requesty z GitHuba lub GitLaba i udostępniaj je bezpośrednio agentom.",
-        repo: "tree/main/examples/plugins/git-pr-digest",
-        perms: ["network:api.github.com", "network:gitlab.com"],
-      },
-      {
-        tag: "Oficjalna · Do instalacji",
-        name: "Most do zadań Linear",
-        desc: "Wciągaj aktywne zadania zespołu z Linear prosto do Noyau, żeby agenci mogli je podjąć i zaraportować wynik.",
-        repo: "tree/main/examples/plugins/linear-jira-sync",
-        perms: ["network:api.linear.app"],
-      },
-      {
-        tag: "Przykład · Gotowy do testów",
-        name: "Hello Plugin",
-        desc: "Minimalna wtyczka startowa pokazująca panele UI, trasy serwera, przechowywanie offline i deklarowanie uprawnień.",
-        repo: "tree/main/examples/plugins/hello",
-        perms: ["ui:panel"],
-      },
-      {
-        tag: "Szablon · Workspace",
-        name: "Własne zakładki i widżety projektu",
-        desc: "Dodawaj dedykowane widoki, dashboardy, inspektory baz danych lub podglądy mediów w dowolnym projekcie.",
-        perms: ["ui:tab", "files:read"],
-      },
-      {
-        tag: "Szablon · Narzędzia",
-        name: "Własne konektory MCP i narzędzi",
-        desc: "Udostępniaj narzędzia domenowe i wewnętrzne API każdemu silnikowi agentów działającemu w Noyau.",
-        perms: ["tools:register"],
-      },
-    ],
     buildTitle: "Opublikuj wtyczkę w 3 krokach",
     buildLead: "Zacznij od oficjalnego przykładu, zwaliduj lokalnie i otwórz pull request do podpisanego katalogu.",
     steps: [

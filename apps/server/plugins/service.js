@@ -6,7 +6,7 @@ import dns from "node:dns/promises";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { HOOKS, HOOK_PERMISSION, MANIFEST_FILE, permissionInfo, satisfies, scheduleMs, validateManifest } from "../../../packages/shared/plugin-manifest.js";
+import { HOOKS, HOOK_PERMISSION, MANIFEST_FILE, compareVersions, parseVersion, permissionInfo, satisfies, scheduleMs, validateManifest } from "../../../packages/shared/plugin-manifest.js";
 import { sanitizeBlocks } from "../../../packages/shared/plugin-blocks.js";
 import { pinnedHttpsRequest } from "../public-url-fetch.js";
 import { SessionStore } from "../session-store.js";
@@ -17,7 +17,7 @@ import { NOYAU_CALLS, completeAi, fetchThumbnail, mediaVideo, relayAddress, rela
 import { capturePage, capturePatterns } from "./capture.js";
 import { PluginDevices } from "./devices.js";
 import { FRAME_DOCUMENT_CSP, buildFrameDocument, createFrameToken, resolveFrameTarget } from "./frames.js";
-import { confirmThirdPartyPlugin, discardStagedPlugin, providePluginSdk, readPluginIcon, stageThirdPartyPlugin, summarizeContributes, sweepStagedPreviews, uninstallPlugin } from "./installer.js";
+import { confirmThirdPartyPlugin, contributionFeatures, discardStagedPlugin, providePluginSdk, readPluginIcon, stageThirdPartyPlugin, summarizeContributes, sweepStagedPreviews, uninstallPlugin } from "./installer.js";
 import { LEGACY_MODULES, importLegacyModuleData, migrateLegacyModules, pendingLegacyReinstalls, reinstallPendingLegacy, resolveLegacyRoute, resolveToolAlias } from "./legacy.js";
 import { stagePackage } from "./package.js";
 import { REGISTRY_PUBLIC_KEY, fetchRegistryIndex, registryListing, verifyRegistryIndex } from "./registry.js";
@@ -186,7 +186,7 @@ export class PluginService {
       installed: state.installed === true, enabled: state.enabled === true, availability: state.availability || manifest.availability,
       compatible: this.compatible(manifest), noyau: manifest.noyau,
       permissions: manifest.permissions.map(permissionInfo),
-      contributes: summarizeContributes(manifest.contributes),
+      contributes: summarizeContributes(manifest.contributes), features: contributionFeatures(manifest.contributes),
       settings: bundled ? [] : this.settingsView(id),
       runtime: bundled || !manifest.server ? null : { ...this.runtime.status(id), disabledReason: state.disabledReason || null },
       requests: this.requestsFor(id),
@@ -219,7 +219,12 @@ export class PluginService {
     for (const [id, { manifest, icon }] of [...this.bundled, ...this.thirdParty]) {
       const state = this.state(id);
       if (!state?.installed || !this.compatible(manifest)) continue;
-      out.push({ id, name: manifest.name, description: manifest.description, icon, verified: this.verified(id), available: this.availableTo(id, role), requested: Boolean(this.requests.get(`${id}:${profileId}`)) });
+      const bundled = this.bundled.has(id);
+      out.push({
+        id, name: manifest.name, description: manifest.description, version: manifest.version, icon, kind: bundled ? "bundled" : "community", verified: this.verified(id),
+        source: { kind: bundled ? "bundled" : state.source?.kind || "unknown" }, contributes: summarizeContributes(manifest.contributes || {}),
+        available: this.availableTo(id, role), requested: Boolean(this.requests.get(`${id}:${profileId}`)),
+      });
     }
     return { plugins: out };
   }
@@ -277,7 +282,16 @@ export class PluginService {
   async registryCatalog() {
     const { index, signature } = await this.registry.fetchIndex();
     const verified = verifyRegistryIndex(index, signature, { publicKey: this.registry.publicKey });
-    return { plugins: registryListing(verified).map((plugin) => ({ ...plugin, installed: this.state(plugin.id)?.installed ? this.state(plugin.id).version : null })) };
+    // The whole index is signature-checked above, so every listed release is signed.
+    return { plugins: registryListing(verified).map((plugin) => {
+      const installed = this.state(plugin.id)?.installed ? this.state(plugin.id).version : null;
+      const compatible = !plugin.noyau || satisfies(this.version, plugin.noyau);
+      return {
+        ...plugin, signed: true, compatible, installed,
+        update: Boolean(installed && parseVersion(installed) && parseVersion(plugin.version) && compareVersions(plugin.version, installed) > 0),
+        permissions: plugin.permissions.map((permission) => permissionInfo(permission) || { id: permission, label: permission, risk: "high" }),
+      };
+    }) };
   }
 
   stage(source) { return stageThirdPartyPlugin(this, source); }

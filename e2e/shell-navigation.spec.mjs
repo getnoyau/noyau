@@ -78,3 +78,21 @@ test("the sidebar footer fits on one line, Administration included", async ({ pa
   const tops = await row.evaluate((el) => [...el.children].filter((c) => c.getBoundingClientRect().width).map((c) => Math.round(c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2)));
   expect(new Set(tops).size, `vertical centers: ${tops}`).toBe(1);
 });
+
+test("the page header keeps the view name whole: the subtitle gives way below 1440 px", async ({ page }) => {
+  for (const view of ["plans", "missions", "playbooks", "skills"]) {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`/?view=${view}`);
+    const title = page.locator(".ny-topbar-title h2");
+    await expect(title).toBeVisible();
+    expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await expect(page.locator(".ny-topbar-title p")).toBeHidden();
+    // Header buttons stay on one line.
+    const tall = await page.locator(".ny-topbar-actions > *").evaluateAll((items) => items.filter((el) => el.getBoundingClientRect().height > 40).length);
+    expect(tall).toBe(0);
+    const inbox = page.locator(".inbox-button span");
+    if (await inbox.count()) expect(await inbox.evaluate((el) => el.getClientRects().length)).toBe(1);
+    await page.setViewportSize({ width: 1440, height: 800 });
+    await expect(page.locator(".ny-topbar-title p")).toBeVisible();
+  }
+});

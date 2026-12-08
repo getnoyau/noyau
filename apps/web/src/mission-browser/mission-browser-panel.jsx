@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AppIcon } from "../app-icon.jsx";
 import { tr } from "../i18n.js";
 import { Skeleton } from "../ui/skeleton.jsx";
-import { LiveStage } from "./live-stage.jsx";
+import { installViewportVars } from "../mobile/viewport.js";
+import { LiveStage, ZOOM_FACTOR } from "./live-stage.jsx";
+import { TypeBar } from "./type-bar.jsx";
+import { VaultSheet } from "./vault-sheet.jsx";
 import { annotationContext, stepLabel } from "./mission-browser-context.js";
 import { RecordingsList } from "./recordings-list.jsx";
 import { useMissionBrowser } from "./use-mission-browser.js";
@@ -65,7 +69,7 @@ function StartScreen({ browser, api, session, onLocalPreview }) {
   );
 }
 
-function Toolbar({ browser, tool, setTool, isUserDriving }) {
+function Toolbar({ browser, tool, setTool, isUserDriving, onDriver }) {
   const [address, setAddress] = useState(browser.state?.url || "");
   const [isEditing, setIsEditing] = useState(false);
   useEffect(() => { if (!isEditing) setAddress(browser.state?.url || ""); }, [browser.state?.url, isEditing]);
@@ -84,7 +88,7 @@ function Toolbar({ browser, tool, setTool, isUserDriving }) {
         </select>
       </div>
       <div className="mission-browser-row">
-        <button type="button" className={`ny-btn driver ${isUserDriving ? "is-user" : "is-agent"}`} onClick={() => browser.setController(isUserDriving ? "agent" : "user")} data-testid="mission-browser-takeover">
+        <button type="button" className={`ny-btn driver ${isUserDriving ? "is-user" : "is-agent"}`} onClick={() => onDriver(isUserDriving ? "agent" : "user")} data-testid="mission-browser-takeover">
           <AppIcon name={isUserDriving ? "robot" : "edit"} size={14} />
           <span>{isUserDriving ? tr("missionBrowser.handBack") : tr("missionBrowser.takeOver")}</span>
         </button>
@@ -102,12 +106,66 @@ function Toolbar({ browser, tool, setTool, isUserDriving }) {
   );
 }
 
+const PHONE_QUERY = "(max-width: 640px)";
+const isPhone = () => typeof window !== "undefined" && Boolean(window.matchMedia?.(PHONE_QUERY).matches);
+
+// What the agent asked the user to do; "Done, hand back" answers it and the agent carries on.
+function AskBanner({ ask, onDone }) {
+  const [note, setNote] = useState("");
+  return (
+    <div className="mission-browser-ask" role="status" data-testid="mission-browser-ask">
+      <div className="mission-browser-ask-text">
+        <strong>{tr("missionBrowser.yourTurn")}</strong>
+        <span>{ask.reason}</span>
+      </div>
+      <form className="mission-browser-row" onSubmit={(event) => { event.preventDefault(); onDone(note.trim()); }}>
+        <input value={note} onChange={(event) => setNote(event.target.value)} placeholder={tr("missionBrowser.noteForAgent")} aria-label={tr("missionBrowser.noteForAgent")} />
+        <button type="submit" className="ny-btn ny-btn--primary" data-testid="mission-browser-done">{tr("missionBrowser.doneHandBack")}</button>
+      </form>
+    </div>
+  );
+}
+
+// Zoom, keyboard and vault: the tools of whoever drives.
+function DriveBar({ zoom, stageRef, isTyping, onKeyboard, onVault }) {
+  return (
+    <div className="mission-browser-drivebar" role="toolbar" aria-label={tr("missionBrowser.driveTools")}>
+      <button type="button" className="mission-browser-icon" onClick={() => stageRef.current?.zoomBy(1 / ZOOM_FACTOR)} disabled={zoom <= 1} aria-label={tr("missionBrowser.zoomOut")} title={tr("missionBrowser.zoomOut")}><span aria-hidden="true">−</span></button>
+      <button type="button" className="mission-browser-zoom" onClick={() => stageRef.current?.resetZoom()} aria-label={tr("missionBrowser.zoomFit")} title={tr("missionBrowser.zoomFit")}>{Math.round(zoom * 100)}%</button>
+      <button type="button" className="mission-browser-icon" onClick={() => stageRef.current?.zoomBy(ZOOM_FACTOR)} disabled={zoom >= 5} aria-label={tr("missionBrowser.zoomIn")} title={tr("missionBrowser.zoomIn")}><AppIcon name="plus" size={14} /></button>
+      <span className="mission-browser-drivebar-gap" />
+      <button type="button" className={`ny-btn${isTyping ? " is-active" : ""}`} onClick={onKeyboard} aria-pressed={isTyping} data-testid="mission-browser-keyboard"><AppIcon name="text-tool" size={14} /><span>{tr("missionBrowser.keyboard")}</span></button>
+      <button type="button" className="ny-btn" onClick={onVault} data-testid="mission-browser-vault"><AppIcon name="lock" size={14} /><span>{tr("missionBrowser.vault")}</span></button>
+    </div>
+  );
+}
+
 function MissionBrowserBody({ session, api, onInsert, onLocalPreview }) {
   const browser = useMissionBrowser({ api, sessionId: session.id });
+  const stageRef = useRef(null);
   const [tool, setTool] = useState("interact");
   const [annotation, setAnnotation] = useState(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isTyping, setIsTyping] = useState(false);
+  const [isVaultOpen, setIsVaultOpen] = useState(false);
+  const [dismissedDraftId, setDismissedDraftId] = useState(null);
+  const [zoom, setZoom] = useState(1);
   const isUserDriving = browser.state?.controller === "user";
+  const ask = browser.state?.ask || null;
+  const draft = browser.state?.vaultDraft || null;
   const lastStep = browser.steps.at(-1) || browser.state?.steps?.at(-1);
+  const showVault = isVaultOpen || Boolean(draft && draft.id !== dismissedDraftId);
+
+  useEffect(() => installViewportVars(), []);
+  // An ask on a phone opens straight into full-screen driving.
+  useEffect(() => { if (ask && isUserDriving && isPhone()) setIsFullscreen(true); }, [ask?.id, isUserDriving]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!isUserDriving) setIsTyping(false); }, [isUserDriving]);
+  useEffect(() => {
+    if (!isFullscreen) return undefined;
+    const close = (event) => { if (event.key === "Escape" && !isUserDriving) setIsFullscreen(false); };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [isFullscreen, isUserDriving]);
 
   async function annotate(request) {
     const created = await browser.annotate(request);
@@ -115,39 +173,61 @@ function MissionBrowserBody({ session, api, onInsert, onLocalPreview }) {
     setTool("interact");
   }
 
+  async function setDriver(controller, note) {
+    const next = await browser.setController(controller, note);
+    if (next && controller === "user" && isPhone()) setIsFullscreen(true);
+    if (next && controller === "agent" && isPhone()) setIsFullscreen(false);
+  }
+
+  function closeVault(saved) {
+    setIsVaultOpen(false);
+    if (!saved && draft) setDismissedDraftId(draft.id);
+  }
+
   if (browser.isLoading) return <Skeleton kind="panel" count={2} label={tr("common.loading")} />;
+  const live = browser.isOpen && (
+    <div className={`mission-browser-live${isFullscreen ? " mission-browser is-fullscreen" : ""}${isTyping ? " is-typing" : ""}`} data-testid="mission-browser-live">
+      <Toolbar browser={browser} tool={tool} setTool={setTool} isUserDriving={isUserDriving} onDriver={setDriver} />
+      <div className={`mission-browser-status ${isUserDriving ? "is-user" : "is-agent"}`} role="status">
+        <span className="mission-browser-driver-dot" aria-hidden="true" />
+        <span className="mission-browser-status-text">{isUserDriving ? tr("missionBrowser.youDrive") : tr("missionBrowser.agentDrives")}{lastStep ? ` · ${stepLabel(lastStep)}` : ""}</span>
+        <button type="button" className="mission-browser-icon" aria-label={isFullscreen ? tr("missionBrowser.exitFullscreen") : tr("missionBrowser.fullscreen")} title={isFullscreen ? tr("missionBrowser.exitFullscreen") : tr("missionBrowser.fullscreen")} onClick={() => setIsFullscreen(!isFullscreen)} data-testid="mission-browser-fullscreen"><AppIcon name={isFullscreen ? "minimize" : "expand"} size={14} /></button>
+        {!isFullscreen && <button type="button" className="mission-browser-icon" aria-label={tr("missionBrowser.closeBrowser")} title={tr("missionBrowser.closeBrowser")} onClick={browser.close}><AppIcon name="close" size={14} /></button>}
+      </div>
+      {ask && <AskBanner key={ask.id} ask={ask} onDone={(note) => setDriver("agent", note)} />}
+      {isUserDriving && <DriveBar zoom={zoom} stageRef={stageRef} isTyping={isTyping} onKeyboard={() => setIsTyping(!isTyping)} onVault={() => setIsVaultOpen(true)} />}
+      <LiveStage
+        ref={stageRef}
+        frame={browser.frame}
+        viewport={browser.state}
+        tool={tool}
+        canInteract={isUserDriving}
+        isTyping={isTyping}
+        keepFocus={isTyping}
+        onAct={browser.act}
+        onZoomChange={setZoom}
+        onPoint={(point) => annotate({ kind: "point", ...point })}
+        onBox={(rect) => annotate({ kind: "box", rect })}
+      />
+      {isTyping && isUserDriving && <TypeBar onAct={browser.act} onClose={() => setIsTyping(false)} />}
+      {showVault && <VaultSheet key={draft?.id || "manual"} api={api} browser={browser} session={session} canGenerate={isUserDriving} onClose={closeVault} />}
+      {annotation && (
+        <AnnotationCard
+          key={annotation.id}
+          annotation={annotation}
+          onDiscard={() => setAnnotation(null)}
+          onSend={(sent) => { onInsert?.(annotationContext(sent)); setAnnotation(null); }}
+        />
+      )}
+      {isFullscreen && browser.error && <p className="mission-browser-error" role="alert">{browser.error}<button type="button" className="mission-browser-icon" aria-label={tr("common.close")} onClick={browser.clearError}><AppIcon name="close" size={12} /></button></p>}
+    </div>
+  );
   return (
     <div className="mission-browser">
-      {browser.isOpen ? (
-        <>
-          <Toolbar browser={browser} tool={tool} setTool={setTool} isUserDriving={isUserDriving} />
-          <div className={`mission-browser-status ${isUserDriving ? "is-user" : "is-agent"}`} role="status">
-            <span className="mission-browser-driver-dot" aria-hidden="true" />
-            <span className="mission-browser-status-text">{isUserDriving ? tr("missionBrowser.youDrive") : tr("missionBrowser.agentDrives")}{lastStep ? ` · ${stepLabel(lastStep)}` : ""}</span>
-            <button type="button" className="mission-browser-icon" aria-label={tr("missionBrowser.closeBrowser")} title={tr("missionBrowser.closeBrowser")} onClick={browser.close}><AppIcon name="close" size={14} /></button>
-          </div>
-          <LiveStage
-            frame={browser.frame}
-            viewport={browser.state}
-            tool={tool}
-            canInteract={isUserDriving}
-            onAct={browser.act}
-            onPoint={(point) => annotate({ kind: "point", ...point })}
-            onBox={(rect) => annotate({ kind: "box", rect })}
-          />
-          {annotation && (
-            <AnnotationCard
-              key={annotation.id}
-              annotation={annotation}
-              onDiscard={() => setAnnotation(null)}
-              onSend={(sent) => { onInsert?.(annotationContext(sent)); setAnnotation(null); }}
-            />
-          )}
-        </>
-      ) : (
+      {browser.isOpen ? (isFullscreen ? createPortal(live, document.body) : live) : (
         <StartScreen browser={browser} api={api} session={session} onLocalPreview={onLocalPreview} />
       )}
-      {browser.error && <p className="mission-browser-error" role="alert">{browser.error}<button type="button" className="mission-browser-icon" aria-label={tr("common.close")} onClick={browser.clearError}><AppIcon name="close" size={12} /></button></p>}
+      {!isFullscreen && browser.error && <p className="mission-browser-error" role="alert">{browser.error}<button type="button" className="mission-browser-icon" aria-label={tr("common.close")} onClick={browser.clearError}><AppIcon name="close" size={12} /></button></p>}
       <RecordingsList api={api} browser={browser} session={session} onInsert={onInsert} />
     </div>
   );

@@ -318,6 +318,21 @@ export class VaultService {
     });
   }
 
+  // Hands one value to a server-side consumer (the mission browser types it into a page): never returned to the caller.
+  async useValue(profileId, { entry: ref, name, agent = null, purpose = "browser" }, consume) {
+    const state = this.session(profileId);
+    if (!state) throw locked();
+    const vault = await this.read(profileId);
+    const entries = vault?.entries || [];
+    const entry = entries.find((item) => item.id === ref) || entries.find((item) => item.service.toLowerCase() === String(ref || "").toLowerCase());
+    if (!entry) throw vaultError(`No entry "${ref}" in this project's vault.`, 404);
+    const value = entry.data ? open(state.key, entry.data).values?.[name] : undefined;
+    if (value === undefined) throw vaultError(`"${name}" is not set for ${entry.service}: ask the founder to fill it in.`, 404);
+    await consume(value);
+    await this.log(profileId, { action: purpose, actor: agent || "agent", entryId: entry.id, service: entry.service, secret: name });
+    return { service: entry.service, secret: name };
+  }
+
   // Writes the value directly into the .env of the agent's project: it never goes through its output.
   async inject(profileId, { entry: ref, name, envKey, file = ".env", cwd, agent = null }) {
     const state = this.session(profileId);

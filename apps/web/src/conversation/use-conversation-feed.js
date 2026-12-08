@@ -56,6 +56,7 @@ export function useConversationFeed({ session, api, scrollRef, stickRef, answere
   const [panePrompt, setPanePrompt] = useState(null);
   const [planSteps, setPlanSteps] = useState(null);
   const [secretRequest, setSecretRequest] = useState(null);
+  const [browserAsk, setBrowserAsk] = useState(null);
   const [pinnedMessages, setPinnedMessages] = useState([]);
   const [fileDeliveries, setFileDeliveries] = useState([]);
   const [tools, setTools] = useState([]);
@@ -156,6 +157,7 @@ export function useConversationFeed({ session, api, scrollRef, stickRef, answere
           setPanePrompt(keepIfSame(justAnswered ? null : result.panePrompt || null));
           setPlanSteps(keepIfSame(result.planSteps || null));
           setSecretRequest(keepIfSame(result.secretRequest || null));
+          setBrowserAsk(keepIfSame(result.browserAsk || null));
           setPinnedMessages(keepIfSame(Array.isArray(result.pinnedMessages) ? result.pinnedMessages : []));
           setAddedSkills(keepIfSame(Array.isArray(result.addedSkills) ? result.addedSkills : []));
           setFileDeliveries(keepIfSame(Array.isArray(result.fileDeliveries) ? result.fileDeliveries : []));
@@ -278,6 +280,7 @@ export function useConversationFeed({ session, api, scrollRef, stickRef, answere
     panePrompt,
     planSteps,
     secretRequest,
+    browserAsk,
     pinnedMessages,
     setPinnedMessages,
     setPanePrompt,

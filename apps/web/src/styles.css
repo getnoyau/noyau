@@ -1056,7 +1056,6 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 .agent-group-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .agent-group-title strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; font-weight: 700; color: var(--text); }
 .agent-group-meta { display: flex; align-items: center; gap: 10px; }
-.agent-group-badge { display: inline-flex; align-items: center; gap: 5px; font-size: 10px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: rgba(52, 211, 153, 0.12); color: var(--green); border: 1px solid rgba(52, 211, 153, 0.25); }
 .agent-group-count { color: var(--c-748078); font-size: 11px; font-weight: 500; }
 .agent-group-chevron { color: var(--green); font-size: 19px; transition: transform .15s ease; }
 .agent-group[open] .agent-group-chevron { transform: rotate(90deg); }
@@ -3023,3 +3022,5 @@ main#main-content:focus { outline: none; }
 /* A lone card on the last row spans it, so the agent grid never ends on a single stub. */
 @media (min-width: 1001px) { .agent-grid > .agent-card:last-child:nth-child(3n+1), .agent-group-grid > .agent-card:last-child:nth-child(3n+1) { grid-column: 1 / -1; } }
 @media (min-width: 721px) and (max-width: 1000px) { .agent-grid > .agent-card:last-child:nth-child(2n+1), .agent-group-grid > .agent-card:last-child:nth-child(2n+1) { grid-column: 1 / -1; } }
+/* Read by screen readers only: e.g. the state word next to a dot that already shows it. */
+.ny-sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

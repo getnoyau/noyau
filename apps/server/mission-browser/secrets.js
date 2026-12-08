@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Secrets made in the mission browser: generated server-side, typed into the page and stored in the project vault
+// without ever reaching the agent, which only learns the entry name.
+import crypto from "node:crypto";
+
+const LOWER = "abcdefghijkmnopqrstuvwxyz";
+const UPPER = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+const DIGITS = "23456789";
+const SYMBOLS = "!#$%&*+-=?@_";
+const ALL = LOWER + UPPER + DIGITS + SYMBOLS;
+export const DEFAULT_PASSWORD_LENGTH = 20;
+const MIN_PASSWORD_LENGTH = 12;
+const MAX_PASSWORD_LENGTH = 64;
+const ENTRY_NAME = /^[A-Za-z0-9][\w .@:+-]{0,79}$/;
+const MAX_FIELD_CHARS = 300;
+const MAX_NOTES_CHARS = 5000;
+const MAX_CODES_CHARS = 4000;
+
+const pick = (alphabet) => alphabet[crypto.randomInt(alphabet.length)];
+
+// Every class at least once (sign-up forms often demand it), then shuffled.
+export function generatePassword(length = DEFAULT_PASSWORD_LENGTH) {
+  const size = Math.max(MIN_PASSWORD_LENGTH, Math.min(MAX_PASSWORD_LENGTH, Math.round(Number(length)) || DEFAULT_PASSWORD_LENGTH));
+  const chars = [pick(LOWER), pick(UPPER), pick(DIGITS), pick(SYMBOLS)];
+  while (chars.length < size) chars.push(pick(ALL));
+  for (let index = chars.length - 1; index > 0; index -= 1) {
+    const swap = crypto.randomInt(index + 1);
+    [chars[index], chars[swap]] = [chars[swap], chars[index]];
+  }
+  return chars.join("");
+}
+
+export function validEntryName(name) {
+  return ENTRY_NAME.test(String(name || ""));
+}
+
+const clean = (value, maxChars) => String(value ?? "").trim().slice(0, maxChars);
+
+// One credential shape for the browser, playbooks and imports: vault entry fields plus named secret values.
+export function credentialEntry({ name, username, email, url, notes, password, totp, recoveryCodes }) {
+  const values = {};
+  if (password) values.password = String(password);
+  if (clean(email, MAX_FIELD_CHARS)) values.email = clean(email, MAX_FIELD_CHARS);
+  if (clean(totp, MAX_FIELD_CHARS)) values.totp = clean(totp, MAX_FIELD_CHARS);
+  if (clean(recoveryCodes, MAX_CODES_CHARS)) values["recovery codes"] = clean(recoveryCodes, MAX_CODES_CHARS);
+  return {
+    service: clean(name, 80),
+    username: clean(username, MAX_FIELD_CHARS) || clean(email, MAX_FIELD_CHARS),
+    url: clean(url, 500),
+    notes: String(notes ?? "").slice(0, MAX_NOTES_CHARS),
+    values,
+  };
+}

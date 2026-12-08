@@ -38,7 +38,8 @@ test.describe("phone", () => {
       await openDemo(page, theme);
       const toolbar = page.locator(".terminal-toolbar");
       await expect(toolbar.locator(".ny-m-thead-meta")).toBeVisible();
-      await expect(toolbar.locator(".ny-m-thead-state")).toContainText("Travaille");
+      // The dot says working: the word is for screen readers only.
+      await expect(toolbar.locator(".ny-m-thead-state .ny-sr-only")).toHaveText("Travaille");
       const engineLogo = toolbar.locator(".ny-m-thead-engine > svg, .ny-m-thead-engine-badge > svg");
       await expect(engineLogo).toBeVisible();
       expect((await engineLogo.boundingBox()).width).toBeGreaterThanOrEqual(13);

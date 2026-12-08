@@ -94,7 +94,7 @@ export default {
       ],
     },
     compare: {
-      title: "Im Vergleich", lead: "Angaben, wie sie jedes Projekt im November 2026 veröffentlicht hat. In mehreren Punkten sind andere voraus: Lies den vollständigen Vergleich.",
+      title: "Im Vergleich", lead: "Angaben, wie sie jedes Projekt im November 2026 veröffentlicht hat. Lies den vollständigen Vergleich.",
       head: ["", "Noyau", "Open WebUI", "T3 Code", "Timon", "Paseo", "Claude Code allein"],
       rows: [
         ["Persistente tmux-Agenten & Cron-Missionen", "Ja (übersteht Neustarts)", "Nein", "Sitzungen auf einem lokalen oder entfernten Server; geplante Workflows (Labs)", "Hintergrund-Daemon, Routinen und Cron", "Daemon + Git-Worktrees", "Einzelner CLI-Prozess"],

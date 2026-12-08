@@ -4,6 +4,14 @@ import { apiEventStream } from "../app/api.js";
 
 const RECONNECT_DELAY_MS = 2000;
 const MAX_LIVE_STEPS = 30;
+const MAX_PIXEL_RATIO = 2;
+
+// The widest frame this screen can use: a phone asks for smaller, faster frames.
+function streamQuery() {
+  if (typeof window === "undefined") return "";
+  const widthPx = Math.round(Math.max(window.innerWidth, window.innerHeight) * Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO));
+  return `?maxWidth=${widthPx}`;
+}
 
 // The mission browser of one agent: its server state, the live frames and the user's commands.
 export function useMissionBrowser({ api, sessionId }) {
@@ -17,6 +25,8 @@ export function useMissionBrowser({ api, sessionId }) {
   const [error, setError] = useState(null);
   const [isUnavailable, setIsUnavailable] = useState(false);
   const streamRef = useRef(null);
+  // Clicks, keys and text reach the page in the order the user made them.
+  const queueRef = useRef(Promise.resolve());
 
   const refresh = useCallback(async () => {
     try {
@@ -40,7 +50,7 @@ export function useMissionBrowser({ api, sessionId }) {
     streamRef.current = controller;
     let timer = null;
     const connect = () => {
-      apiEventStream(`${base}/stream`, {
+      apiEventStream(`${base}/stream${streamQuery()}`, {
         signal: controller.signal,
         onEvent: (event, payload) => {
           if (event === "frame") setFrame({ src: `data:image/jpeg;base64,${payload.data}`, widthPx: payload.widthPx, heightPx: payload.heightPx });
@@ -93,6 +103,14 @@ export function useMissionBrowser({ api, sessionId }) {
     return call("/action", { type: "navigate", url });
   }, [call, isOpen, open, state?.controller]);
 
+  const act = useCallback((action) => {
+    const next = queueRef.current.then(() => call("/action", action));
+    queueRef.current = next.catch(() => null);
+    return next;
+  }, [call]);
+
+  const setController = useCallback((controller, note) => call("/control", { controller, ...(note ? { note } : {}) }).then((next) => { if (next) setState(next); return next; }), [call]);
+
   return {
     isOpen,
     isLoading,
@@ -105,8 +123,13 @@ export function useMissionBrowser({ api, sessionId }) {
     clearError: () => setError(null),
     open,
     navigate,
-    act: (action) => call("/action", action),
-    setController: (controller) => call("/control", { controller }).then((next) => { if (next) setState(next); return next; }),
+    act,
+    setController,
+    fillSecret: (draft) => call("/fill-secret", draft),
+    draftPassword: () => call("/vault-draft/password", null, "GET"),
+    discardDraft: () => call("/vault-draft", null, "DELETE").then((next) => { if (next) setState(next); return next; }),
+    // The vault token rides in a header, like the Vault view; a 423 means the vault locked meanwhile.
+    saveToVault: (entry, vaultToken) => api(`${base}/vault`, { method: "POST", headers: { "X-Noyau-Vault": vaultToken || "" }, body: JSON.stringify(entry) }),
     setViewport: (viewport) => call("/viewport", { viewport }),
     annotate: (annotation) => call("/annotations", annotation),
     startRecording: (title) => call("/recordings", { title }),

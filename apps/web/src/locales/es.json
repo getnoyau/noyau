@@ -2491,7 +2491,6 @@
   "biometric.wrongPassword": "Contraseña incorrecta",
   "board.agentArchived": "Agente archivado",
   "board.agentIdle": "Disponible",
-  "board.agentIdleSince": "Disponible · {0}",
   "board.agentLimited": "Límite alcanzado",
   "board.agentWaiting": "Te necesita",
   "board.agentWorking": "Trabajando",

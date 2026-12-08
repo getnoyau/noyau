@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { test, expect } from "@playwright/test";
+import { auditUi } from "./ui-audit.mjs";
+import { shotPath } from "./helpers/shots.mjs";
+
+test.use({ serviceWorkers: "block", locale: "en-US" });
+
+const BASE = "/api/sessions/atlas-agent/browser";
+const VAULT = "/api/projects/shop/vault";
+const REASON = "Solve the captcha on the sign-up page, then hand back.";
+const SIGNUP_HTML = `<body style="margin:0;font:16px system-ui;background:#fafafa"><header style="padding:24px 40px;background:#1d2a20;color:#fff;font-size:28px">Atlas social</header>
+<main style="padding:40px;display:grid;gap:16px;max-width:420px"><h1>Create your account</h1><input placeholder="E-mail" style="font-size:18px;padding:10px"><input type="password" placeholder="Password" style="font-size:18px;padding:10px">
+<div style="height:80px;border:2px dashed #999;display:grid;place-items:center">I'm not a robot</div><button style="font-size:20px;padding:12px;background:#2b6;color:#fff;border:0;border-radius:8px">Sign up</button></main></body>`;
+
+// A fake server: one frame rendered by Chromium, an agent that asked the user to act, a locked project vault.
+async function mockServer(page, browserContext) {
+  const shot = await browserContext.newPage();
+  await shot.setViewportSize({ width: 1280, height: 800 });
+  await shot.setContent(SIGNUP_HTML);
+  const frame = (await shot.screenshot({ type: "jpeg", quality: 70 })).toString("base64");
+  await shot.close();
+  const server = { controller: "user", ask: { id: "ask-mx1-0a0b0c", reason: REASON, atMs: Date.UTC(2026, 11, 8, 9) }, vaultDraft: null, vaultUnlocked: false, actions: [], controls: [], saved: [], streamQueries: [] };
+  const state = () => ({ url: "https://social.example/signup", controller: server.controller, viewport: "desktop", widthPx: 1280, heightPx: 800, recording: null, steps: [{ atMs: 2, actor: "agent", action: "ask", note: REASON }], annotationCount: 0, ask: server.ask, vaultDraft: server.vaultDraft });
+  await page.route("**/api/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const { pathname } = url;
+    const body = request.postDataJSON?.() || {};
+    const json = (data, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(data) });
+    if (pathname === BASE && request.method() === "GET") return json({ open: true, state: state(), recordings: [] });
+    if (pathname === `${BASE}/stream`) {
+      server.streamQueries.push(url.search);
+      return route.fulfill({ status: 200, contentType: "text/event-stream", body: `event: state\ndata: ${JSON.stringify(state())}\n\nevent: frame\ndata: ${JSON.stringify({ data: frame, widthPx: 1280, heightPx: 800 })}\n\n` });
+    }
+    if (pathname === `${BASE}/control`) {
+      server.controls.push(body);
+      server.controller = body.controller;
+      if (body.controller === "agent") server.ask = null;
+      return json(state());
+    }
+    if (pathname === `${BASE}/action`) { server.actions.push(body); return json({ step: { actor: "user", action: body.type }, state: state() }); }
+    if (pathname === `${BASE}/fill-secret`) {
+      server.vaultDraft = { id: "draft-1", name: body.name, username: body.username || "", email: body.email || "", url: "https://social.example/signup", notes: "", hasPassword: true, atMs: 1 };
+      return json({ name: body.name, filled: true });
+    }
+    if (pathname === `${BASE}/vault-draft/password`) return json({ value: "Gen3rated!Pass#2026x" });
+    if (pathname === `${BASE}/vault`) {
+      server.saved.push({ body, token: request.headers()["x-noyau-vault"] });
+      server.vaultDraft = null;
+      return json({ entry: body.name, secrets: ["password", "email"] });
+    }
+    if (pathname === `${VAULT}/status`) return json({ initialized: true, unlocked: server.vaultUnlocked, idleMs: 900000 });
+    if (pathname === `${VAULT}/unlock`) { server.vaultUnlocked = true; return json({ token: "ui-token", idleMs: 900000 }); }
+    return json({});
+  });
+  return server;
+}
+
+// Touch drag through the DevTools protocol: real touch events, so pointer events carry pointerType "touch".
+async function swipe(page, from, to, steps = 8) {
+  const client = await page.context().newCDPSession(page);
+  await client.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [from] });
+  for (let index = 1; index <= steps; index += 1) {
+    await client.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: from.x + (to.x - from.x) * index / steps, y: from.y + (to.y - from.y) * index / steps }] });
+  }
+  await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await client.detach();
+}
+
+for (const theme of ["noyau", "light"]) {
+  test.describe(`phone ${theme}`, () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 3 });
+
+    test(`mission browser phone ${theme}: an ask opens full screen, tap, swipe, zoom, keyboard, vault, hand back`, async ({ page, context }) => {
+      const server = await mockServer(page, context);
+      await page.goto(`/e2e/mission-browser.html?theme=${theme}&ask=${encodeURIComponent(REASON)}`);
+
+      // The ask opens straight into full-screen driving on a phone.
+      const live = page.getByTestId("mission-browser-live");
+      await expect(live).toHaveClass(/is-fullscreen/);
+      await expect(page.getByTestId("mission-browser-ask")).toContainText(REASON);
+      const screen = page.getByTestId("mission-browser-screen");
+      await expect(screen.locator("img")).toBeVisible();
+      expect(server.streamQueries[0]).toBe("?maxWidth=1688");
+      expect(await auditUi(page, { scope: ".mission-browser-live" })).toEqual([]);
+      await page.screenshot({ path: shotPath(`mission-browser-phone-ask-${theme}.png`) });
+
+      // Tap = click at the same spot of the page, whatever the scale.
+      let box = await screen.boundingBox();
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+      await expect.poll(() => server.actions.length).toBe(1);
+      // Touch points are whole CSS pixels: at this scale one pixel is about three page pixels.
+      expect(server.actions[0].type).toBe("click");
+      expect(Math.abs(server.actions[0].x - 640)).toBeLessThanOrEqual(3);
+      expect(Math.abs(server.actions[0].y - 400)).toBeLessThanOrEqual(3);
+
+      // Zoom in: the center of the page stays under the center of the stage, and a tap there still lands on it.
+      await page.getByRole("button", { name: "Zoom in" }).click();
+      await expect(page.locator(".mission-browser-stage")).toHaveAttribute("data-zoom", "1.50");
+      await expect(page.getByRole("button", { name: "Fit the page" })).toHaveText("150%");
+      const stage = await page.locator(".mission-browser-stage").boundingBox();
+      await page.touchscreen.tap(stage.x + stage.width / 2, box.y + box.height / 2);
+      await expect.poll(() => server.actions.length).toBe(2);
+      expect(Math.abs(server.actions[1].x - 640)).toBeLessThanOrEqual(3);
+      expect(Math.abs(server.actions[1].y - 400)).toBeLessThanOrEqual(3);
+      await page.screenshot({ path: shotPath(`mission-browser-phone-zoomed-${theme}.png`) });
+
+      // Swipe up past the zoomed edge: the page scrolls down, no click is sent.
+      await page.getByRole("button", { name: "Fit the page" }).click();
+      box = await screen.boundingBox();
+      await swipe(page, { x: box.x + box.width / 2, y: box.y + box.height - 10 }, { x: box.x + box.width / 2, y: box.y + 10 });
+      await expect.poll(() => server.actions.filter((action) => action.type === "scroll").length).toBeGreaterThan(0);
+      expect(server.actions.filter((action) => action.type === "scroll").reduce((sum, action) => sum + action.deltaY, 0)).toBeGreaterThan(300);
+      expect(server.actions.filter((action) => action.type === "click")).toHaveLength(2);
+
+      // The keyboard: typing mirrors into the page, deletions are Backspace, keys and paste are one tap away.
+      await page.getByTestId("mission-browser-keyboard").click();
+      const typing = page.getByRole("textbox", { name: "Type into the page" });
+      await expect(typing).toBeFocused();
+      await typing.pressSequentially("hi@example.com");
+      await expect.poll(() => server.actions.filter((action) => action.type === "type").map((action) => action.text).join("")).toBe("hi@example.com");
+      await typing.press("Backspace");
+      await expect.poll(() => server.actions.at(-1)).toEqual({ type: "press", key: "Backspace" });
+      await page.getByRole("button", { name: "Tab", exact: true }).click();
+      await expect.poll(() => server.actions.at(-1)).toEqual({ type: "press", key: "Tab" });
+      await expect(typing).toHaveValue("");
+      await expect(typing).toBeFocused();
+      expect(await auditUi(page, { scope: ".mission-browser-live" })).toEqual([]);
+      await page.screenshot({ path: shotPath(`mission-browser-phone-keyboard-${theme}.png`) });
+      await page.getByRole("button", { name: "Close the keyboard" }).click();
+
+      // Save to vault: unlock, generate and fill server-side, reveal on demand, save; the agent only gets the name.
+      await page.getByTestId("mission-browser-vault").click();
+      await page.getByPlaceholder("Master password").fill("correct horse battery");
+      await page.getByRole("button", { name: "Unlock" }).click();
+      const sheet = page.getByTestId("mission-browser-vault-sheet");
+      await expect(sheet.getByLabel("Entry name")).toHaveValue("SOCIAL");
+      await sheet.getByLabel("Entry name").fill("SOCIAL_GETNOYAU");
+      await sheet.getByLabel("E-mail").fill("hi@example.com");
+      await sheet.getByRole("button", { name: "Generate" }).click();
+      await expect(sheet.getByTestId("mission-browser-vault-generated")).toHaveValue("••••••••••••••••", { timeout: 6000 });
+      await sheet.getByRole("button", { name: "Show the password" }).click();
+      await expect(sheet.getByTestId("mission-browser-vault-generated")).toHaveValue("Gen3rated!Pass#2026x");
+      expect(await auditUi(page, { scope: ".mission-browser-live" })).toEqual([]);
+      await page.screenshot({ path: shotPath(`mission-browser-phone-vault-${theme}.png`) });
+      await sheet.getByRole("button", { name: "Save to vault" }).click();
+      await expect.poll(() => server.saved.length).toBe(1);
+      expect(server.saved[0].token).toBe("ui-token");
+      expect(server.saved[0].body).toMatchObject({ name: "SOCIAL_GETNOYAU", email: "hi@example.com", password: "", useGenerated: true });
+      await expect(sheet).toBeHidden();
+
+      // Done, hand back: the note goes with it and the phone leaves full screen.
+      await page.getByRole("textbox", { name: "Note for the agent (optional)" }).fill("Captcha solved");
+      await page.getByTestId("mission-browser-done").click();
+      await expect.poll(() => server.controls.at(-1)).toEqual({ controller: "agent", note: "Captcha solved" });
+      await expect(live).not.toHaveClass(/is-fullscreen/);
+      await expect(page.getByTestId("mission-browser-ask")).toBeHidden();
+    });
+  });
+
+  test(`mission browser desktop ${theme}: ask banner, conversation card, zoom, keyboard and full screen`, async ({ page, context }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const server = await mockServer(page, context);
+    await page.goto(`/e2e/mission-browser.html?theme=${theme}&ask=${encodeURIComponent(REASON)}`);
+    await expect(page.getByTestId("browser-ask-card")).toContainText(REASON);
+    const live = page.getByTestId("mission-browser-live");
+    await expect(live).not.toHaveClass(/is-fullscreen/);
+    await expect(page.getByTestId("mission-browser-ask")).toBeVisible();
+    const screen = page.getByTestId("mission-browser-screen");
+    await expect(screen.locator("img")).toBeVisible();
+    expect(await auditUi(page, { scope: ".mission-browser-bench" })).toEqual([]);
+    await page.screenshot({ path: shotPath(`mission-browser-desktop-ask-${theme}.png`) });
+
+    await page.getByRole("button", { name: "Zoom in" }).click();
+    const stage = await page.locator(".mission-browser-stage").boundingBox();
+    const box = await screen.boundingBox();
+    await page.mouse.click(stage.x + stage.width / 2, stage.y + stage.height / 2);
+    await expect.poll(() => server.actions.length).toBe(1);
+    expect(server.actions[0].type).toBe("click");
+    expect(box.width).toBeGreaterThan(stage.width);
+
+    await page.getByTestId("mission-browser-fullscreen").click();
+    await expect(live).toHaveClass(/is-fullscreen/);
+    await page.getByTestId("mission-browser-keyboard").click();
+    await page.getByRole("textbox", { name: "Type into the page" }).pressSequentially("boots");
+    await page.getByRole("textbox", { name: "Type into the page" }).press("Enter");
+    await expect.poll(() => server.actions.at(-1)).toEqual({ type: "press", key: "Enter" });
+    expect(server.actions.filter((action) => action.type === "type").map((action) => action.text).join("")).toBe("boots");
+    expect(await auditUi(page, { scope: ".mission-browser-live" })).toEqual([]);
+    await page.screenshot({ path: shotPath(`mission-browser-desktop-fullscreen-${theme}.png`) });
+    await page.getByRole("button", { name: "Close the keyboard" }).click();
+    await page.getByTestId("mission-browser-fullscreen").click();
+    await expect(live).not.toHaveClass(/is-fullscreen/);
+  });
+}

@@ -42,14 +42,19 @@
   // Visitor's system: the home button downloads its installer directly, its download card comes first.
   var ua = navigator.userAgent, mobileUa = /iPhone|iPad|Android/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1);
   var detected = mobileUa ? "" : /Windows/.test(ua) ? "windows" : /Mac/.test(ua) ? "macos" : /Linux|X11|CrOS/.test(ua) ? "linux" : "";
+  // Phones get their own button: the Android APK, or the iPhone install steps while the App Store app is not out.
+  var phone = /Android/.test(ua) ? "android" : mobileUa ? "ios" : "";
+  var buttonOs = detected || phone;
   $$("[data-os-download]").forEach(function (link) {
-    var href = detected && link.getAttribute("data-dl-" + detected), label = $(".dl-label", link);
+    var href = buttonOs && link.getAttribute("data-dl-" + buttonOs), label = $(".dl-label", link);
     if (!href) return;
-    link.href = href; link.setAttribute("download", "");
-    if (label) label.textContent = link.getAttribute("data-dl-label-" + detected);
-    var icon = $('.dl-os[data-os="' + detected + '"]', link);
+    link.href = href;
+    if (!/\/mobile\//.test(href)) link.setAttribute("download", "");
+    if (label) label.textContent = link.getAttribute("data-dl-label-" + buttonOs);
+    var icon = $('.dl-os[data-os="' + buttonOs + '"]', link);
     if (icon) icon.hidden = false;
   });
+  if (buttonOs) $$('[data-os-note="' + buttonOs + '"]').forEach(function (note) { note.hidden = false; });
   var card = $('.dl-card[data-os="' + (mobileUa ? "mobile" : detected) + '"]');
   if (card) card.classList.add("is-detected");
 
@@ -170,54 +175,34 @@
     video.addEventListener("dblclick", full);
   });
 
-  // Live HTML scenes: a scene replays from the start when shown; nothing animates off screen.
-  function replay(el) { el.classList.remove("on"); void el.offsetWidth; el.classList.add("on"); }
-  var watch = function (el, onShow) {
-    if (!("IntersectionObserver" in window)) { el.classList.add("live"); return; }
+  // Loops (clip-*.mp4): the file loads only when first needed; nothing plays off screen; the poster stays under reduced motion.
+  function playLoop(video, restart) {
+    if (!video.src) video.src = video.dataset.src;
+    if (restart) video.currentTime = 0;
+    video.play().catch(function () {});
+  }
+  var watch = function (el, onChange) {
+    if (!("IntersectionObserver" in window)) { el.classList.add("live"); onChange(true); return; }
     new IntersectionObserver(function (entries) {
-      entries.forEach(function (entry) {
-        var was = el.classList.contains("live");
-        el.classList.toggle("live", entry.isIntersecting);
-        if (entry.isIntersecting && !was && onShow) onShow();
-      });
+      entries.forEach(function (entry) { el.classList.toggle("live", entry.isIntersecting); onChange(entry.isIntersecting); });
     }, { threshold: 0.2 }).observe(el);
   };
-  // Phone scene: replays every 9 seconds while visible.
-  $$(".mobile-phone .sn-phone").forEach(function (phone) {
-    phone.classList.add("on");
-    if (still) { phone.classList.add("still", "live"); return; }
-    watch(phone, function () { replay(phone); });
-    setInterval(function () { if (phone.classList.contains("live") && !document.hidden) replay(phone); }, 9000);
-  });
-  // Hero shot: the agent window and the phone replay together, so the phone answers what the desktop asks.
-  $$(".px-stage").forEach(function (stage) {
-    var parts = $$(".sn-run, .sn-phone", stage);
-    if (still) { stage.classList.add("still"); parts.forEach(function (part) { part.classList.add("still", "live"); }); return; }
-    if (!("IntersectionObserver" in window)) { parts.forEach(function (part) { part.classList.add("live"); }); return; }
-    new IntersectionObserver(function (entries) {
-      entries.forEach(function (entry) { parts.forEach(function (part) { part.classList.toggle("live", entry.isIntersecting); }); });
-    }, { threshold: 0.1 }).observe(stage);
-    setInterval(function () { if (parts[0].classList.contains("live") && !document.hidden) parts.forEach(replay); }, 10000);
-  });
-  // Bento scenes: end state without script or under reduced motion, otherwise played each time they come on screen.
-  $$(".job-mini").forEach(function (mini) {
-    if (still) { mini.classList.add("live"); return; }
-    mini.classList.toggle("still", false);
-    watch(mini, function () { replay(mini); });
-  });
-  // Homepage loops (bento cards, phone): the file loads once on screen, plays only while visible; the poster stays under reduced motion.
-  if (!still && "IntersectionObserver" in window) $$("video.job-loop, video.phone-loop").forEach(function (video) {
-    new IntersectionObserver(function (entries) {
-      entries.forEach(function (entry) {
-        if (entry.isIntersecting) { if (!video.src) video.src = video.dataset.src; video.play().catch(function () {}); }
-        else if (!video.paused) video.pause();
-      });
-    }, { threshold: 0.2 }).observe(video);
+  if (!still) $$("video.job-loop, video.phone-loop").forEach(function (video) {
+    watch(video, function (on) { if (on) playLoop(video); else if (!video.paused) video.pause(); });
   });
   // Scene player: tabs, caption, window title, progress underline, pause, auto-advance looping through the scenes.
   $$(".showcase.scenes").forEach(function (box) {
     var tabs = $$('[role="tab"]', box), panes = $$(".sc-pane", box), pause = $(".sc-pause", box), title = $(".sc-title span", box);
     var current = 0;
+    // Only the shown tab's loop plays, from its start when the tab changes.
+    function sync(restart) {
+      panes.forEach(function (pane, i) {
+        var video = $("video", pane);
+        if (!video) return;
+        if (!still && i === current && box.classList.contains("live") && !box.classList.contains("hold")) playLoop(video, restart);
+        else if (!video.paused) video.pause();
+      });
+    }
     function select(index, focus) {
       current = index;
       tabs.forEach(function (tab, i) {
@@ -225,7 +210,8 @@
         tab.tabIndex = i === index ? 0 : -1;
         var bar = $("i", tab); bar.style.animation = "none"; void bar.offsetWidth; bar.style.animation = "";
       });
-      panes.forEach(function (pane, i) { if (i === index) replay(pane); else pane.classList.remove("on"); });
+      panes.forEach(function (pane, i) { pane.classList.toggle("on", i === index); });
+      sync(true);
       box.setAttribute("data-on", tabs[index].id.replace("sc-tab-", ""));
       if (title) title.textContent = $("span", tabs[index]).textContent;
       if (focus) tabs[index].focus();
@@ -236,6 +222,7 @@
       box.classList.toggle("hold", paused);
       pause.setAttribute("aria-pressed", String(!paused));
       pause.setAttribute("aria-label", paused ? pause.dataset.play : pause.dataset.pause);
+      sync(false);
     }
     tabs.forEach(function (tab, i) {
       tab.addEventListener("click", function () { select(i); });
@@ -249,7 +236,7 @@
     if (still) { box.classList.add("still", "live"); pause.hidden = true; return; }
     box.classList.add("auto");
     pause.addEventListener("click", function () { setPaused(!box.classList.contains("hold")); });
-    watch(box, function () { replay(panes[current]); });
+    watch(box, function () { sync(false); });
   });
   // Halo following the mouse on cards.
   if (!still) $$(".card").forEach(function (card) {

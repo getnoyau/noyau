@@ -19,48 +19,6 @@ export default {
     ],
     catalogTitle: "插件能带来什么",
     catalogLead: "在“管理 › 插件 › 安装 › Noyau 插件目录”中安装，或直接从任意 Git 仓库安装。",
-    categories: [
-      {
-        tag: "官方 · 可安装",
-        name: "Slack 与 Discord 提醒",
-        desc: "通过 MCP 把结构化的智能体提醒、审批请求和构建摘要发送到 Slack 或 Discord 的 incoming webhook。",
-        repo: "tree/main/examples/plugins/slack-discord-notify",
-        perms: ["network:hooks.slack.com", "network:discord.com"],
-      },
-      {
-        tag: "官方 · 可安装",
-        name: "GitHub 与 GitLab PR 摘要",
-        desc: "从 GitHub 或 GitLab 拉取未关闭的 pull request 和 merge request，直接提供给你的智能体。",
-        repo: "tree/main/examples/plugins/git-pr-digest",
-        perms: ["network:api.github.com", "network:gitlab.com"],
-      },
-      {
-        tag: "官方 · 可安装",
-        name: "Linear Issue Bridge",
-        desc: "把 Linear 团队中进行中的 issue 直接拉进 Noyau，让智能体领取并回报进展。",
-        repo: "tree/main/examples/plugins/linear-jira-sync",
-        perms: ["network:api.linear.app"],
-      },
-      {
-        tag: "示例 · 可直接试用",
-        name: "Hello Plugin",
-        desc: "最小化的入门插件，演示 UI 面板、服务端路由、离线存储和权限声明。",
-        repo: "tree/main/examples/plugins/hello",
-        perms: ["ui:panel"],
-      },
-      {
-        tag: "蓝图 · 工作区",
-        name: "自定义项目标签页与组件",
-        desc: "在任意项目中添加专属视图、仪表盘、数据库查看器或媒体预览。",
-        perms: ["ui:tab", "files:read"],
-      },
-      {
-        tag: "蓝图 · 工具",
-        name: "自定义 MCP 与工具连接器",
-        desc: "把领域专用工具和内部 API 开放给 Noyau 中运行的所有智能体引擎。",
-        perms: ["tools:register"],
-      },
-    ],
     buildTitle: "三步发布一个插件",
     buildLead: "从官方示例起步，在本地校验，然后向签名插件目录提交 pull request。",
     steps: [

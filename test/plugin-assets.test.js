@@ -24,7 +24,7 @@ const base = { manifestVersion: 1, id: "pantry", name: "Garde-manger", version: 
 
 async function writePackage(dir, files) {
   await fs.writeFile(path.join(dir, "noyau-plugin.json"), JSON.stringify(base));
-  await fs.writeFile(path.join(dir, "server.js"), "import { definePlugin } from \"@noyau/plugin-sdk\";\nexport default definePlugin({});\n");
+  await fs.writeFile(path.join(dir, "server.js"), "import { definePlugin } from \"@getnoyau/plugin-sdk\";\nexport default definePlugin({});\n");
   for (const [name, body] of Object.entries(files)) {
     await fs.mkdir(path.dirname(path.join(dir, name)), { recursive: true });
     await fs.writeFile(path.join(dir, name), body);

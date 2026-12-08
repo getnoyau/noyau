@@ -50,6 +50,7 @@ import { TerminalSnapshotModal, extractLinks } from "./terminal/terminal-snapsho
 import { TodoTagPicker } from "./terminal/todo-tag-picker.jsx";
 import { useTerminalSocket } from "./terminal/use-terminal-socket.js";
 import { useTerminalViewport } from "./terminal/use-terminal-viewport.js";
+import { visibleStateLabel } from "../shell/state-words.js";
 
 const GitPanel = React.lazy(() => import("../git-panel.jsx").then((module) => ({ default: module.GitPanel })));
 const SplitNotesView = React.lazy(() => import("../notes.jsx").then((module) => ({ default: module.NotesView })));
@@ -648,6 +649,10 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
     },
   };
 
+  const stateWord = tr(session.agentStatus?.label || "Available");
+  // The dot beside the name already says working or available: that word is for screen readers only.
+  const stateShown = visibleStateLabel(session.agentStatus?.state || "available", session.agentStatus?.label || "Available");
+
   return (
     <div className={`terminal-page ${showAgentSwitcher || notShell ? "has-agent-switcher" : ""} ${conversationMode ? "conversation-mode" : ""}`}>
       <div className="terminal-toolbar">
@@ -676,10 +681,10 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
               </div>
             </>
           )}
-          <small>{tr(session.agentStatus?.label || "Available")}<span className={offline ? "ny-sub-connection offline" : "ny-sub-connection"}> · {offline ? tr("terminal.reconnecting") : connected ? tr("common.connected") : tr("common.signing2")}</span><span className="ny-sub-cwd"> · {session.cwd}</span><span className="ny-sub-project"> · {attachedProject?.name || tr("common.noProject")}</span></small>
+          <small className={stateShown ? undefined : "is-calm"}>{stateShown ? tr(stateShown) : <span className="ny-sr-only">{stateWord}</span>}<span className={offline ? "ny-sub-connection offline" : "ny-sub-connection"}><span className="ny-sub-sep"> · </span>{offline ? tr("terminal.reconnecting") : connected ? tr("common.connected") : tr("common.signing2")}</span><span className="ny-sub-cwd"> · {session.cwd}</span><span className="ny-sub-project"><span className="ny-sub-sep"> · </span>{attachedProject?.name || tr("common.noProject")}</span></small>
           <span className="ny-m-thead-meta">
             {attachedProject?.name && <span className="ny-m-thead-project">{attachedProject.name}</span>}
-            <span className={`ny-m-thead-state ${session.agentStatus?.state || "available"}`}><i aria-hidden="true" />{tr(session.agentStatus?.label || "Available")}</span>
+            <span className={`ny-m-thead-state ${session.agentStatus?.state || "available"}`}><i aria-hidden="true" />{stateShown ? tr(stateShown) : <span className="ny-sr-only">{stateWord}</span>}</span>
             {offline && <span className="ny-m-thead-offline">{tr("terminal.reconnecting")}</span>}
             <WorkingElapsed working={session.agentStatus?.state === "working"} lastPromptAt={session.agentStatus?.since} />
           </span>

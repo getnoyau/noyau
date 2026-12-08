@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Italian copy of the homepage and its live scenes, translated from the `en` blocks of home-copy.mjs and scenes-copy.mjs.
+// Italian copy of the homepage and its scene player, translated from the `en` blocks of home-copy.mjs and scenes-copy.mjs.
 export default {
   home: {
     hero: { eyebrow: "Open source · Self-hosted · Multiutente", title: "Lo spazio di lavoro self-hosted per i tuoi agenti IA.", accent: "spazio di lavoro self-hosted", lead: "Esegui Claude Code, Codex e oltre 25 motori IA sulla tua macchina — da solo o in team, dal computer al telefono." },
@@ -27,7 +27,7 @@ export default {
     compareCta: "Vedi il confronto completo",
   },
   scenes: {
-    section: { kicker: "Il prodotto", title: "Guardalo all'opera.", accent: "Scena dopo scena.", lead: "Questa è la vera interfaccia, disegnata dal vivo: i tuoi agenti, i loro progressi e le decisioni che aspettano te." },
+    section: { kicker: "Il prodotto", title: "Guardalo all'opera.", accent: "Scena dopo scena." },
     label: "Noyau, scena dopo scena", play: "Riproduci", pause: "Pausa",
     tabs: [["cockpit", "Agenti"], ["models", "Qualsiasi motore"], ["board", "Bacheca con Git"], ["plans", "Piani notturni"], ["multi", "Multichat"], ["browser", "Browser di missione"]],
     caps: {
@@ -37,15 +37,5 @@ export default {
       multi: ["Quattro riquadri, in ogni combinazione.", "Thread di progetti diversi, con un modulo accanto."],
       browser: ["L'agente guida un vero browser.", "Guardi dal vivo, lasci una nota o prendi il volante."],
     },
-    you: "tu", today: "Oggi", message: "Messaggio", effort: "alto", agentsLabel: "Agenti",
-    status: { working: "al lavoro", waiting: "aspetta te", done: "fatto" },
-    agents: { checkout: "Checkout con un tocco", e2e: "Test end-to-end", a11y: "Accessibilità", billing: "Fatturazione Stripe", api: "API pubblica v2", articles: "Articoli di lancio" },
-    cockpit: { ask: "Aggiungi Apple Pay e Google Pay al checkout. Tieni le carte come alternativa.", reply: "Un solo PaymentSheet per i tre metodi, pulsante nativo su ogni piattaforma. Ora scrivo i test.", done: "Fatto e testato su iPhone e Pixel, modalità scura compresa.", overview: "Panoramica", history: "Cronologia", plan: "Piano", steps: ["Leggere il flusso di checkout", "Aggiungere un PaymentSheet condiviso", "Collegare Apple Pay e Google Pay", "Eseguire i test end-to-end"], pending: "Aspetta te", question: "Le cancellazioni tardive rimborsano la commissione di servizio?", later: "Dopo", answer: "Rispondi", answered: "risposto", changes: "Modifiche" },
-    models: { progress: "I piani annuali ci sono. Note di credito pro rata: 14 casi su 22 coperti.", switchHint: "Stesso thread, stessa memoria: il motore successivo riprende da dove si era fermato il precedente.", more: "Altre opzioni", switched: "Ora su Codex", kept: "Memoria e contesto trasferiti", resume: "Riprendo dal caso 15: rimborsi dopo un cambio di piano, poi le fatture.", memory: "Trasferito", notes: ["Piano e domande aperte", "File toccati su questo branch", "Lezioni e convenzioni del progetto"], hint: "Ogni motore legge lo stesso thread e la stessa memoria di progetto." },
-    board: { board: "Bacheca", list: "Elenco", missions: "Missioni", dev: "Sviluppatore", plain: "Parole semplici", cols: ["Da fare", "In corso", "Da rivedere", "Fatto"], tags: ["a11y", "contenuti"], cards: ["Apple Pay e Google Pay", "Verifica screen reader", "Bozza articolo di lancio", "Paginazione API v2", "Piani annuali", "Fatture PDF"], reviewing: "In revisione", approved: "Approvato", checking: "In verifica", ok: "Tutto a posto", merged: "unito", shipped: "Rilasciato", plainWorking: "Modifiche in corso", plainReady: "Modifiche pronte · controlli superati" },
-    plans: { overnight: "Notturno", all: "Tutti i piani", title: "API pubblica v2, da cima a fondo", running: "In esecuzione", window: "23:00 → 07:00", autonomous: "Procede senza chiedere", engines: "Claude e Codex", parts: ["Paginazione a cursore", "Header di rate limit", "Riferimento OpenAPI", "Esempi SDK", "Voce di changelog"], status: { done: "Fatto", run: "In corso", review: "In revisione", todo: "In attesa" }, pace: "La fascia di stanotte", paceNote: "3 parti su 5 completate", morning: "Il riepilogo del mattino è pronto", morningNote: "4 parti fatte, 1 da rivedere" },
-    multi: { layout: "Layout", addModule: "Modulo", module: "Bacheca", cardA: "Riferimento OpenAPI", cardB: "Rate limit", cells: [["Adatta il pulsante di pagamento alla modalità scura", "Ora i pulsanti nativi seguono il tema di sistema su entrambe le piattaforme."], ["Scrivi la bozza dell'email di rimborso", "Bozza pronta, con l'importo pro rata e la prossima data di fatturazione."], ["Trasforma le note di rilascio in un post", ""]] },
-    browser: { live: "Live", drives: "Guida l'agente", you: "Guidi tu", mission: "Missione", goal: "Controlla la pagina di lancio su mobile e sistema ciò che non va.", steps: ["Aperta la pagina di lancio a 390 px", "Cliccato su “Inizia la prova gratuita”", "Trovato il pulsante sotto la piega", "Lo sposto sopra la tabella prezzi"], note: "Lascia il pulsante verde", takeOver: "Prendi il comando" },
-    phone: { notif: "attende il tuo OK: git merge", now: "ora", ask: "Unisci il checkout con un tocco quando la revisione passa.", review: "La revisione è passata su Codex. Chiederò prima di unire.", permission: "permesso", request: "L'agente chiede di eseguire:", allow: "Consenti", deny: "Nega", allowed: "consentito", merged: "Unito come" },
   },
 };

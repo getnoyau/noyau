@@ -30,7 +30,7 @@
     "settings": [
       { "key": "provider", "label": "Provider (github or gitlab)", "type": "text", "default": "github" },
       { "key": "repo", "label": "Default repository (owner/repo)", "type": "text", "default": "" },
-      { "key": "token", "label": "Personal access token (optional for public repos)", "type": "secret", "default": "" }
+      { "key": "token", "label": "Personal access token (optional for public repos)", "type": "secret" }
     ]
   }
 }

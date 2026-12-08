@@ -88,10 +88,17 @@ for (const viewport of VIEWPORTS) {
       await screen.click({ position: { x: 20, y: 20 } });
       await page.getByTestId("mission-browser-takeover").click();
       await expect(page.getByText("Vous pilotez : l'agent attend")).toBeVisible();
-      const box = await screen.boundingBox();
-      await screen.click({ position: { x: box.width / 2, y: box.height / 2 } });
+      // Taking over adds the driving tools above the page: measure once the page has been fitted again.
+      await expect(page.getByRole("toolbar", { name: "Driving tools" })).toBeVisible();
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      // Playwright positions are relative to the padding box: the middle of the image, inside the border.
+      const inner = await screen.evaluate((node) => ({ width: node.clientWidth, height: node.clientHeight }));
+      await screen.click({ position: { x: inner.width / 2, y: inner.height / 2 } });
       await expect.poll(() => actions.length).toBe(1);
-      expect(actions[0]).toMatchObject({ type: "click", x: 640, y: 400 });
+      // Clicks land on whole CSS pixels: at this scale one pixel is two or three page pixels.
+      expect(actions[0].type).toBe("click");
+      expect(Math.abs(actions[0].x - 640)).toBeLessThanOrEqual(3);
+      expect(Math.abs(actions[0].y - 400)).toBeLessThanOrEqual(3);
 
       await page.getByRole("radio", { name: "Désigner un élément" }).click();
       await screen.click({ position: { x: 30, y: 60 } });
@@ -108,6 +115,11 @@ for (const viewport of VIEWPORTS) {
       await page.getByTestId("mission-browser-record").click();
       await expect(page.getByTestId("mission-browser-record")).toHaveClass(/is-recording/);
 
+      // On a phone, taking over opened full screen: leave it to reach the recordings below.
+      if (viewport.name === "phone") {
+        await expect(page.getByTestId("mission-browser-live")).toHaveClass(/is-fullscreen/);
+        await page.getByTestId("mission-browser-fullscreen").click();
+      }
       await page.getByRole("button", { name: /Checkout/ }).click();
       await expect(panel.getByText("open https://atlas.example/boots")).toBeVisible();
       await panel.getByRole("combobox", { name: "Joindre à une tâche" }).focus();

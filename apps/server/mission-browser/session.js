@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // One mission's browser: an isolated Chromium context the agent drives and the user watches, takes over and annotates.
+import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { describeElementAt, readPageContent } from "./page-scripts.js";
 import { Recording } from "./recording.js";
+import { generatePassword, validEntryName } from "./secrets.js";
 
 export const VIEWPORTS = {
   desktop: { width: 1280, height: 800 },
@@ -20,6 +22,12 @@ const MAX_TYPED_CHARS = 5000;
 const MAX_SCROLL_PX = 5000;
 const MAX_NOTE_CHARS = 2000;
 const FRAME_QUALITY = 60;
+const SMALL_FRAME_QUALITY = 50;
+const MIN_FRAME_WIDTH_PX = 240;
+const MAX_FRAME_WIDTH_PX = 4096;
+const MAX_ASK_WAIT_MS = 60_000;
+const MAX_ASK_OUTCOMES = 20;
+const MAX_FIELD_CHARS = 300;
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]", "0.0.0.0"]);
 export const ALLOWED_KEYS = /^(?:(?:Control|Shift|Alt|Meta)\+)*(?:[A-Za-z0-9]|Enter|Tab|Escape|Backspace|Delete|Space|Arrow(?:Up|Down|Left|Right)|Home|End|PageUp|PageDown|F\d{1,2})$/;
 
@@ -56,7 +64,15 @@ export class MissionBrowserSession {
     this.controller = "agent";
     this.steps = [];
     this.annotations = [];
-    this.subscribers = new Set();
+    // listener -> widest frame (px) its screen can show; null = full size.
+    this.subscribers = new Map();
+    this.frameWidthPx = null;
+    this.ask = null;
+    this.askSaved = [];
+    this.askWaiters = new Set();
+    this.askOutcomes = new Map();
+    this.vaultDraft = null;
+    this.draftValue = null;
     this.lastFrame = null;
     this.recording = null;
     this.lastActiveAtMs = now();
@@ -90,8 +106,30 @@ export class MissionBrowserSession {
     });
     this.cdp = await this.context.newCDPSession(this.page);
     this.cdp.on("Page.screencastFrame", (frame) => this.handleFrame(frame));
-    await this.cdp.send("Page.startScreencast", { format: "jpeg", quality: FRAME_QUALITY, everyNthFrame: 1 });
+    await this.startScreencast();
     return this;
+  }
+
+  // Frames no wider than the widest screen watching (a phone gets smaller, faster frames); recordings keep full size.
+  wantedFrameWidth() {
+    const hints = [...this.subscribers.values()];
+    if (this.recording || !hints.length || hints.some((hint) => !hint)) return null;
+    const widest = Math.max(...hints);
+    return widest >= VIEWPORTS[this.viewportName].width ? null : widest;
+  }
+
+  async startScreencast() {
+    const viewport = VIEWPORTS[this.viewportName];
+    const widthPx = this.wantedFrameWidth();
+    this.frameWidthPx = widthPx;
+    const size = widthPx ? { maxWidth: widthPx, maxHeight: Math.round(widthPx * viewport.height / viewport.width) } : {};
+    await this.cdp.send("Page.startScreencast", { format: "jpeg", quality: widthPx ? SMALL_FRAME_QUALITY : FRAME_QUALITY, everyNthFrame: 1, ...size });
+  }
+
+  async refreshScreencast() {
+    if (!this.cdp || this.wantedFrameWidth() === this.frameWidthPx) return;
+    await this.cdp.send("Page.stopScreencast").catch(() => {});
+    await this.startScreencast().catch(() => {});
   }
 
   handleFrame({ data, metadata, sessionId }) {
@@ -102,15 +140,20 @@ export class MissionBrowserSession {
     this.broadcast("frame", this.lastFrame);
   }
 
-  subscribe(listener) {
-    this.subscribers.add(listener);
+  subscribe(listener, { maxWidthPx } = {}) {
+    const hint = Number(maxWidthPx);
+    this.subscribers.set(listener, Number.isFinite(hint) && hint > 0 ? Math.round(Math.max(MIN_FRAME_WIDTH_PX, Math.min(MAX_FRAME_WIDTH_PX, hint))) : null);
     listener("state", this.state());
     if (this.lastFrame) listener("frame", this.lastFrame);
-    return () => this.subscribers.delete(listener);
+    this.refreshScreencast().catch(() => {});
+    return () => {
+      this.subscribers.delete(listener);
+      this.refreshScreencast().catch(() => {});
+    };
   }
 
   broadcast(event, payload) {
-    for (const listener of this.subscribers) {
+    for (const listener of this.subscribers.keys()) {
       try { listener(event, payload); } catch { /* a closed stream drops itself on close */ }
     }
   }
@@ -126,6 +169,8 @@ export class MissionBrowserSession {
       recording: this.recording ? { id: this.recording.id, startedAtMs: this.recording.startedAtMs, stepCount: this.recording.steps.length } : null,
       steps: this.steps.slice(-10),
       annotationCount: this.annotations.length,
+      ask: this.ask,
+      vaultDraft: this.vaultDraft,
     };
   }
 
@@ -136,7 +181,7 @@ export class MissionBrowserSession {
   }
 
   logStep(actor, action, detail = {}) {
-    const step = { atMs: this.now(), actor, action, ...detail, url: this.page.url() };
+    const step = { atMs: this.now(), actor, action, ...detail, url: this.page?.url() || "" };
     this.steps.push(step);
     if (this.steps.length > MAX_STEPS) this.steps.shift();
     this.recording?.addStep(step);
@@ -219,18 +264,121 @@ export class MissionBrowserSession {
     return this.page.screenshot({ type: "png", clip });
   }
 
-  setController(controller) {
+  // Handing back while the agent waits on an ask answers it.
+  setController(controller, { note } = {}) {
     if (!["agent", "user"].includes(controller)) throw httpError("Unknown controller.");
     this.controller = controller;
     this.lastActiveAtMs = this.now();
+    if (controller === "agent" && this.ask) this.settleAsk("done", { note: String(note || "").trim().slice(0, MAX_NOTE_CHARS) });
     this.broadcast("state", this.state());
     return this.state();
+  }
+
+  // The agent asks the user for what only a person may do (captcha, SMS code, sign-in): the browser is handed over.
+  requestUser(reason) {
+    const text = String(reason || "").trim().slice(0, MAX_NOTE_CHARS);
+    if (!text) throw httpError("Say what the user should do in the browser.");
+    this.settleAsk("replaced");
+    this.lastActiveAtMs = this.now();
+    this.ask = { id: `ask-${this.now().toString(36)}-${crypto.randomBytes(3).toString("hex")}`, reason: text, atMs: this.now() };
+    this.askSaved = [];
+    this.controller = "user";
+    this.logStep("agent", "ask", { note: text });
+    return this.ask;
+  }
+
+  settleAsk(status, extra = {}) {
+    const ask = this.ask;
+    if (!ask) return null;
+    this.ask = null;
+    const outcome = { id: ask.id, status, url: this.page?.url() || "", vaultSaved: this.askSaved, ...extra };
+    this.askSaved = [];
+    this.askOutcomes.set(ask.id, outcome);
+    if (this.askOutcomes.size > MAX_ASK_OUTCOMES) this.askOutcomes.delete(this.askOutcomes.keys().next().value);
+    for (const resolve of this.askWaiters) resolve(outcome);
+    this.askWaiters.clear();
+    this.broadcast("state", this.state());
+    return outcome;
+  }
+
+  // Long poll: the CLI calls again on "pending" so no proxy holds one request for minutes.
+  waitForAsk(id, waitMs = MAX_ASK_WAIT_MS) {
+    if (this.askOutcomes.has(id)) return Promise.resolve(this.askOutcomes.get(id));
+    if (this.ask?.id !== id) return Promise.resolve({ id, status: "unknown" });
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        this.askWaiters.delete(finish);
+        resolve({ id, status: "pending" });
+      }, Math.max(0, Math.min(MAX_ASK_WAIT_MS, Number(waitMs) || MAX_ASK_WAIT_MS)));
+      const finish = (outcome) => {
+        clearTimeout(timer);
+        resolve(outcome.id === id ? outcome : { id, status: "unknown" });
+      };
+      this.askWaiters.add(finish);
+    });
+  }
+
+  cancelAsk(id) {
+    if (this.ask?.id !== id) throw httpError("No such question is waiting.", 404);
+    return this.settleAsk("cancelled");
+  }
+
+  // Generates a password, types it into the page and keeps it for the user's "Save to vault" sheet; nobody else reads it.
+  async fillSecret(actor, { name, username, email, url, notes, generate = true, selector, length } = {}) {
+    this.assertCanAct(actor);
+    const entryName = String(name || "").trim();
+    if (!validEntryName(entryName)) throw httpError("Give the vault entry a name: letters, digits, spaces and . _ @ : + - (80 at most).");
+    const value = generate ? generatePassword(length) : null;
+    if (value) {
+      if (selector) await this.page.fill(String(selector), value);
+      else await this.page.keyboard.type(value);
+    }
+    const clean = (text) => String(text ?? "").trim().slice(0, MAX_FIELD_CHARS);
+    this.draftValue = value;
+    this.vaultDraft = { id: `draft-${this.now().toString(36)}`, name: entryName, username: clean(username), email: clean(email), url: clean(url) || this.page?.url() || "", notes: String(notes ?? "").slice(0, MAX_NOTE_CHARS), hasPassword: Boolean(value), atMs: this.now() };
+    this.logStep(actor, "fill-secret", { name: entryName, selector: selector ? String(selector) : undefined });
+    return { name: entryName, filled: Boolean(value) };
+  }
+
+  // Types a value the vault hands over (fillFromVault never returns it): the agent gets the names back.
+  async fillFromVault(actor, { entry, secret = "password", selector }, useValue) {
+    this.assertCanAct(actor);
+    const result = await useValue({ entry, name: secret }, async (value) => {
+      if (selector) await this.page.fill(String(selector), value);
+      else await this.page.keyboard.type(value);
+    });
+    this.logStep(actor, "fill-secret", { name: result.service, secrets: [result.secret], selector: selector ? String(selector) : undefined });
+    return { name: result.service, secret: result.secret, filled: true };
+  }
+
+  draftPassword() {
+    if (!this.vaultDraft) throw httpError("Nothing is waiting to be saved.", 404);
+    return { value: this.draftValue || "" };
+  }
+
+  discardDraft() {
+    this.vaultDraft = null;
+    this.draftValue = null;
+    this.broadcast("state", this.state());
+    return this.state();
+  }
+
+  // Only names reach the agent: the step log and the ask outcome.
+  noteVaultSave({ entry, secrets }) {
+    const saved = { entry, secrets };
+    this.askSaved.push(saved);
+    this.vaultDraft = null;
+    this.draftValue = null;
+    this.logStep("user", "vault", { name: entry, secrets });
+    return saved;
   }
 
   async setViewport(name) {
     if (!VIEWPORTS[name]) throw httpError("Unknown viewport.");
     this.viewportName = name;
     await this.page.setViewportSize(VIEWPORTS[name]);
+    this.frameWidthPx = undefined;
+    await this.refreshScreencast();
     this.broadcast("state", this.state());
     return this.state();
   }
@@ -266,6 +414,7 @@ export class MissionBrowserSession {
     if (this.lastFrame) {
       this.recording.addFrame(Buffer.from(this.lastFrame.data, "base64"), this.now());
     }
+    this.refreshScreencast().catch(() => {});
     this.broadcast("state", this.state());
     return this.state().recording;
   }
@@ -274,6 +423,7 @@ export class MissionBrowserSession {
     const recording = this.recording;
     if (!recording) throw httpError("No recording is running.", 409);
     this.recording = null;
+    this.refreshScreencast().catch(() => {});
     this.broadcast("state", this.state());
     const summary = await recording.stop({ nowMs: this.now(), ffmpegPath });
     this.broadcast("recording", summary);
@@ -282,6 +432,8 @@ export class MissionBrowserSession {
 
   async close() {
     if (this.recording) await this.stopRecording().catch(() => {});
+    this.settleAsk("closed");
+    this.draftValue = null;
     this.broadcast("closed", {});
     this.subscribers.clear();
     if (!this.context) return;

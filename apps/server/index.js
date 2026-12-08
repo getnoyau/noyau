@@ -77,6 +77,10 @@ import { TaskLifecycle, gitTurnChanges, isOpen } from "./task-lifecycle.js";
 import { TrackingService, MAX_REPORT_BYTES } from "./tracking-service.js";
 import { TodoSeenService } from "./todo-seen-service.js";
 import { VoiceService } from "./voice-service.js";
+import { readFileDeliveries } from "./file-deliveries.js";
+import { TelegramService } from "./telegram/telegram-service.js";
+import { createTelegramApiTokens, telegramNoyauClient } from "./telegram/telegram-loopback.js";
+import { telegramRoutes, telegramWebhookRoutes } from "./routes/telegram.js";
 import { LocalLlm } from "./local-llm.js";
 import { reapTmuxClients, TerminalRegistry } from "./process-reaper.js";
 import { TodoTriage } from "./todo-triage.js";
@@ -1233,7 +1237,35 @@ function resetProfileTodo(profileId) {
   const profile = profileService.get(profileId);
   if (runtime && profile) runtime.todoService = new TodoService({ file: profile.todoFile, mountUri: profile.todoMountUri });
 }
+// Telegram: one bot per profile; it acts through the loopback API as that profile, never with more rights.
+const telegramApiTokens = createTelegramApiTokens();
+const TELEGRAM_IMAGE = /\.(?:png|jpe?g|gif|webp)$/i;
+const TELEGRAM_FILE_LIMIT_BYTES = 50 * 1024 * 1024;
+const telegram = await new TelegramService({
+  dir: path.join(dataDir, "telegram"),
+  noyauFor: (profileId) => telegramNoyauClient({ tokens: telegramApiTokens, profileId, request: (method, apiPath, options) => loopbackCall(method, apiPath, { ...options, timeoutMs: 120_000 }) }),
+  transcribe: (buffer, { language } = {}) => voiceService.transcribeClip(buffer, { language }),
+  agentFiles: async (sessionId, since) => {
+    const deliveries = await readFileDeliveries(dataDir, store.get(sessionId)?.agentId || sessionId, { limit: 10 });
+    const files = [];
+    for (const entry of deliveries.filter((item) => (Date.parse(item.at) || 0) >= since)) {
+      const file = path.join(dataDir, "project-files", path.basename(String(entry.projectId)), path.basename(String(entry.name)));
+      const stat = await fs.stat(file).catch(() => null);
+      if (!stat?.isFile() || stat.size > TELEGRAM_FILE_LIMIT_BYTES) continue;
+      files.push({ name: path.basename(String(entry.name)), buffer: await fs.readFile(file), image: TELEGRAM_IMAGE.test(entry.name) });
+    }
+    return files;
+  },
+  profileAllowed: (profileId) => Boolean(profileService.get(profileId)) && profileService.can(profileId, "agents"),
+  publicUrl: () => serverConfig.publicUrl,
+  // A self-hosted Bot API server (telegram-bot-api) instead of api.telegram.org.
+  baseUrl: process.env.NOYAU_TELEGRAM_API_URL || undefined,
+}).load();
+for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => { void telegram.stopAll(); });
+const notifyChannels = (event) => telegram.notify({ ...event, profileId: event.profileId || primaryProfileId });
+
 const promptWatcher = new PromptWatcher({
+  notifyChannels,
   shouldNotify: (sessionId, profileId) => !watchingSession(profileId || primaryProfileId, sessionId),
   sessionDevice: (session) => activeDevice(session.profileId || primaryProfileId),
   tmux,
@@ -1694,6 +1726,7 @@ const httpAuth = createHttpAuthService({
   accessToken, apiTokens, biometricAuth, buildGrantSecret,
   getSocketServers: () => [sockets, voiceSockets, sessionChangeSockets],
   loginSessions, moduleOwned, moduleService, passkeyAuth, getPluginApiTokens: () => pluginApiTokens, plugins,
+  getTelegramApiTokens: () => telegramApiTokens, telegramAllowed: (profileId) => Boolean(telegram.store.token(profileId)),
   primaryProfileId, profileActivity, profileService, signingSecret, store,
 });
 const { authenticated, grantedBuild, isAdminRequest, issueSession, signOutEverywhere, tokenMatches, verifyLoginToken } = httpAuth;
@@ -1840,6 +1873,7 @@ const pluginReturns = pluginReturnRoutes({ service: plugins });
 app.get("/api/plugins/:id/return/*path", pluginReturns);
 app.get("/api/finance/banking/callback", pluginReturns);
 // Incoming webhooks authenticate by secret URL and, when required, an HMAC signature.
+app.use("/api/webhooks/telegram", telegramWebhookRoutes({ telegram }));
 app.use("/api/webhooks", webhookReceiver({ automations }));
 app.get(ONENOTE_CALLBACK, oneNoteCallback({ onenote }));
 app.get(GOOGLE_CALLBACK_PATH, googleCallback({ connect: googleConnect }));
@@ -2043,18 +2077,14 @@ app.use("/api/groceries", legacyGroceriesRoutes({ service: plugins, isAdmin: isA
 app.use("/api", legacyPluginRoutes({ service: plugins, isAdmin: isAdminRequest }));
 app.use("/api/plugins", pluginRoutes({ service: plugins, isAdmin: isAdminRequest, audit: (request, action, targetId, details) => adminAudit.record({ actorId: request.profile.id, action, targetId, details }) }));
 
-function loopbackApi(request) {
-  const label = request.apiTokenName ? `MCP · ${request.apiTokenName}` : "MCP";
-  const headers = { "content-type": "application/json", "x-noyau-caller": label, "x-noyau-caller-name": label };
-  if (request.headers.authorization) headers.authorization = request.headers.authorization;
-  else if (request.headers.cookie) headers.cookie = request.headers.cookie;
-  if (request.masterAuthenticated && request.profile?.id) headers["x-noyau-profile"] = request.profile.id;
-  return (method, apiPath, body) => new Promise((resolve, reject) => {
-    const payload = method === "GET" || body === undefined ? null : JSON.stringify(body);
-    // Same front door as the caller: HTTPS when Noyau has its certificate, plain HTTP otherwise (fresh installs).
+// One request to this server over the loopback, same front door as a client: HTTPS with its certificate, plain HTTP otherwise.
+// `body` is already encoded (JSON text or bytes); the reply is parsed as JSON and a 4xx/5xx rejects with its message.
+function loopbackCall(method, apiPath, { headers, body = null, contentType = "application/json", timeoutMs = 60_000 }) {
+  return new Promise((resolve, reject) => {
+    const payload = method === "GET" || body == null ? null : body;
     const outgoing = (secureServer ? https : http).request({
-      host: "127.0.0.1", port, path: apiPath, method, rejectUnauthorized: false, timeout: 60_000,
-      headers: payload ? { ...headers, "content-length": Buffer.byteLength(payload) } : headers,
+      host: "127.0.0.1", port, path: apiPath, method, rejectUnauthorized: false, timeout: timeoutMs,
+      headers: payload ? { ...headers, "content-type": contentType, "content-length": Buffer.byteLength(payload) } : headers,
     }, (incoming) => {
       const chunks = [];
       incoming.on("data", (chunk) => chunks.push(chunk));
@@ -2062,31 +2092,6 @@ function loopbackApi(request) {
         const text = Buffer.concat(chunks).toString("utf8");
         let json = {};
         try { json = text ? JSON.parse(text) : {}; } catch { json = { error: text.slice(0, 200) }; }
-        if (incoming.statusCode >= 400) reject(new Error(json.error || `Noyau: error ${incoming.statusCode}`));
-        else resolve(json);
-      });
-    });
-    outgoing.on("timeout", () => outgoing.destroy(new Error("Noyau: timed out")));
-    outgoing.on("error", reject);
-    if (payload) outgoing.write(payload);
-    outgoing.end();
-  });
-}
-// Internal ctx.noyau calls use a signed plugin, profile, and route token, not the master key or X-Noyau-Profile.
-const pluginApiTokens = createPluginApiTokens();
-function pluginLoopback({ pluginId, profileId, name }, method, apiPath, body) {
-  const headers = pluginLoopbackHeaders(pluginApiTokens, { pluginId, profileId, pluginName: name, method, path: apiPath });
-  return new Promise((resolve, reject) => {
-    const payload = method === "GET" || body === undefined ? null : JSON.stringify(body);
-    const outgoing = (secureServer ? https : http).request({
-      host: "127.0.0.1", port, path: apiPath, method, rejectUnauthorized: false, timeout: 20_000,
-      headers: payload ? { ...headers, "content-length": Buffer.byteLength(payload) } : headers,
-    }, (incoming) => {
-      const chunks = [];
-      incoming.on("data", (chunk) => chunks.push(chunk));
-      incoming.on("end", () => {
-        let json = {};
-        try { json = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"); } catch { json = {}; }
         if (incoming.statusCode >= 400) reject(Object.assign(new Error(json.error || `Noyau: error ${incoming.statusCode}`), { statusCode: incoming.statusCode }));
         else resolve(json);
       });
@@ -2097,9 +2102,25 @@ function pluginLoopback({ pluginId, profileId, name }, method, apiPath, body) {
     outgoing.end();
   });
 }
+
+function loopbackApi(request) {
+  const label = request.apiTokenName ? `MCP · ${request.apiTokenName}` : "MCP";
+  const headers = { "x-noyau-caller": label, "x-noyau-caller-name": label };
+  if (request.headers.authorization) headers.authorization = request.headers.authorization;
+  else if (request.headers.cookie) headers.cookie = request.headers.cookie;
+  if (request.masterAuthenticated && request.profile?.id) headers["x-noyau-profile"] = request.profile.id;
+  return (method, apiPath, body) => loopbackCall(method, apiPath, { headers, body: body === undefined ? null : JSON.stringify(body) });
+}
+// Internal ctx.noyau calls use a signed plugin, profile, and route token, not the master key or X-Noyau-Profile.
+const pluginApiTokens = createPluginApiTokens();
+function pluginLoopback({ pluginId, profileId, name }, method, apiPath, body) {
+  const headers = pluginLoopbackHeaders(pluginApiTokens, { pluginId, profileId, pluginName: name, method, path: apiPath });
+  return loopbackCall(method, apiPath, { headers, body: body === undefined ? null : JSON.stringify(body), timeoutMs: 20_000 });
+}
 const mcpService = createMcpService({ version: appVersion, toolAllowed: (name, context) => plugins.toolAllowed(name, context), pluginTools: plugins });
 for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => plugins.stopAll());
 app.use("/api/threads", threadRoutes({ threads: threadService }));
+app.use(telegramRoutes({ telegram }));
 app.use("/api/automations", automationRoutes({ automations }));
 // Plans: one board task and one agent per part; quota and tasks are read lazily, their services start further down.
 const PLAN_ENGINES = ["claude", "codex", "antigravity"];
@@ -2476,7 +2497,7 @@ const agentWorking = async (id) => {
   ]);
   return subagents.some((item) => item.running) || pending.length > 0;
 };
-const turnHooks = new TurnHooks({ activeDevice, agentMemory, agentWorking, claudeAccounts, migrations, notificationIcon, primaryProfileId, projectSetup, projects, promptTriage, push, recordNotification: (profileId, entry) => reminders.notify(profileId, entry, { push: false }), sandboxAccounts, schedulePermissionRestart, sessionHandover, store, tmux, transcriptFile: (metadata) => agentTranscriptFile(metadata, handover), watchingSession });
+const turnHooks = new TurnHooks({ activeDevice, agentMemory, agentWorking, claudeAccounts, migrations, notificationIcon, notifyChannels, primaryProfileId, projectSetup, projects, promptTriage, push, recordNotification: (profileId, entry) => reminders.notify(profileId, entry, { push: false }), sandboxAccounts, schedulePermissionRestart, sessionHandover, store, tmux, transcriptFile: (metadata) => agentTranscriptFile(metadata, handover), watchingSession });
 app.use(hookRoutes({ turnHooks }));
 
 app.use(sessionPromptRoutes({ promptWatcher, relaunchAgent, sessionOwned, sessionVisible, sessionWritable, store, switchExpiredClaude: (id) => switchExpiredClaudeAccount(id), tmux }));
@@ -2831,7 +2852,8 @@ async function recoverExpiredClaude(id, metadata = {}) {
   }
 }
 
-const conversationService = new ConversationService({ CONTEXT_TRANSITION_MAX_MS, agentMap, autonomousAgents, dataDir, handover, mcpSignInPending, personalClaude, projectVisible, projects, promptWatcher, providerState, recoverExpiredClaude, store, subagentReader, tmux, usage });
+// missionBrowsers is created further down; the getter runs per request.
+const conversationService = new ConversationService({ browserAsk: (id) => missionBrowsers.get(id)?.ask || null, CONTEXT_TRANSITION_MAX_MS, agentMap, autonomousAgents, dataDir, handover, mcpSignInPending, personalClaude, projectVisible, projects, promptWatcher, providerState, recoverExpiredClaude, store, subagentReader, tmux, usage });
 const buildSessionsResponse = createSessionsView({ adminDisabledEngines, engineUpdates, hostQuotas: (profileId, codexState) => quotaSwitchService.hostQuotas(profileId, codexState), installedAssistants, logoUrl, primaryProfileId, profileService, projects, promptWatcher, providerState, sessionVisible, sessionWritable, store, subagentReader, subscriptions, threadPins, tmux, usage });
 app.use(sessionRoutes({ FULL_ACCESS_REFUSAL, assertDirectoryAllowed, assertProfileLimits, assertSessionOwned, assertSessionWritable, buildSessionsResponse, conversationService, dataDir, engineEntry, heavyReads, installedAssistants, interruptSession, localLlm, logoUrl, profileService, projectImages, projectLogos, projectSetup, projectVisible, projectWritable, projects, refusal, scratchDirectory, sessionHandover, sessionOwned, sessionVisible, signInScreen, store, taskLifecycle, ticketToStart, tmux, usage, workspaceRoot }));
 
@@ -3095,7 +3117,14 @@ setInterval(async () => {
 const missionBrowsers = new MissionBrowsers({ dataDir, blockedPorts: [port, httpsPort].filter(Boolean) });
 setInterval(async () => { if (missionBrowsers.sessions.size) missionBrowsers.forget(new Set((await tmux.list().catch(() => [])).map((session) => session.id))).catch(() => {}); }, 60_000).unref();
 for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => { lentTabs.close(); return missionBrowsers.closeAll(); });
-app.use(missionBrowserRoutes({ missionBrowsers, lentTabs, primaryProfileId, profileUploadDir, sessionVisible, store }));
+app.use(missionBrowserRoutes({
+  missionBrowsers, lentTabs, primaryProfileId, profileUploadDir, sessionVisible, store, vault,
+  vaultProject: (projectId, profileId) => (ownerAccess.ownedBy(projects.get(projectId), profileId) ? vaultScope(projectId) : null),
+  notifyAsk: (sessionId, ask) => {
+    const entry = store.get(sessionId);
+    return push.send({ title: "Your turn in the browser", body: `${entry?.name ? `${entry.name}: ` : ""}${ask.reason}`, kind: "waiting", tag: `browser-ask-${sessionId}`, url: `/?session=${encodeURIComponent(sessionId)}&browser=1` }, entry?.profileId || primaryProfileId);
+  },
+}));
 app.use(sessionPreviewRoutes({ assertSessionWritable, changesSession, httpsPort, port, previews, primaryProfileId, projectSetup, projectVisible, projects, relaunchAgent, root, sessionVisible, store }));
 app.use(sessionEngineRoutes({ engineCatalog, engineUpdates, inputGate, liveModelBlocker, primaryProfileId, relaunchAgent, relaunchBlocker, sessionVisible, sessionWritable, store, tmux }));
 async function outdatedAgents(engine) {

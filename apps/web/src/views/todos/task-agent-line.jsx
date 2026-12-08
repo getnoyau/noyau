@@ -5,8 +5,8 @@ import { tr } from "../../i18n.js";
 import { relativeTime } from "../../git-utils.js";
 import { AgentIcon } from "../../app/project-icons.jsx";
 
+// Words the user must act on; calm states (working, idle) are shown by the dot alone.
 const STATE_LABEL = {
-  working: () => tr("board.agentWorking"),
   waiting: () => tr("board.agentWaiting"),
   limited: () => tr("board.agentLimited"),
 };
@@ -20,8 +20,25 @@ export function agentState(session, archived) {
 export function agentStateLabel(state, session) {
   if (STATE_LABEL[state]) return STATE_LABEL[state]();
   if (state === "archived") return tr("board.agentArchived");
+  if (state === "working") return "";
   const at = session?.activityAt;
-  return at ? tr("board.agentIdleSince", relativeTime(at)) : tr("board.agentIdle");
+  return at ? relativeTime(at) : "";
+}
+
+// Full word for screen readers and the tooltip, whatever is shown.
+export function agentStateWord(state) {
+  if (state === "working") return tr("board.agentWorking");
+  if (STATE_LABEL[state]) return STATE_LABEL[state]();
+  return state === "archived" ? tr("board.agentArchived") : tr("board.agentIdle");
+}
+
+function AgentStateWordLabel({ state, session }) {
+  const label = agentStateLabel(state, session);
+  const word = agentStateWord(state);
+  return <>
+    {label !== word && <span className="ny-sr-only">{word}</span>}
+    {label && <small>{label}</small>}
+  </>;
 }
 
 export function TaskAgentLine({ todo, session, onOpenAgent, corner = null }) {
@@ -36,7 +53,7 @@ export function TaskAgentLine({ todo, session, onOpenAgent, corner = null }) {
       </span>
       <span className="task-agent-text">
         <span className="task-agent-name">{name}</span>
-        <small>{agentStateLabel(state, session)}</small>
+        <AgentStateWordLabel state={state} session={session} />
       </span>
     </>
   );

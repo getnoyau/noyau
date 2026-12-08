@@ -93,7 +93,7 @@ Les actions non déclarées échouent hors ligne avec un message clair.
 ### Côté serveur du plugin
 
 ```js
-import { definePlugin, storedCollection } from "@noyau/plugin-sdk";
+import { definePlugin, storedCollection } from "@getnoyau/plugin-sdk";
 
 export default definePlugin({
   offline: {

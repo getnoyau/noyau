@@ -18,9 +18,16 @@ test("mobile switches within project with horizontally scrollable agent chips", 
 test("chips show live status and Alt+Shift+arrows cycle agents", async ({ page }) => {
   await page.goto("/e2e/agent-switcher.html");
   const nav = page.getByRole("navigation", { name: "Agents du projet" });
-  await expect(nav.getByRole("button", { name: "Agent 2" }).locator(".agent-chip-status")).toHaveText("4 min");
+  // Calm states show the dot (and elapsed time) only; the word stays in the accessible name and tooltip.
+  const working = nav.getByRole("button", { name: "Agent 2" });
+  await expect(working.locator(".agent-chip-status")).toHaveText("4 min");
+  await expect(working).toHaveAccessibleName(/Agent 2\s*en cours\s*4 min/);
+  await expect(working).toHaveAttribute("title", "Agent 2 · en cours · 4 min");
   await expect(nav.getByRole("button", { name: "Agent 1" }).locator(".agent-chip-status")).toHaveText("vous attend");
-  await expect(nav.getByRole("button", { name: "Agent 0" }).locator(".agent-chip-status")).toHaveText("fini");
+  const done = nav.getByRole("button", { name: "Agent 0" });
+  await expect(done.locator(".agent-chip-status")).toHaveCount(0);
+  await expect(done).toHaveAccessibleName(/Agent 0\s*fini/);
+  await expect(done).toHaveAttribute("title", "Agent 0 · fini");
   await page.keyboard.press("Alt+Shift+ArrowRight"); await expect(page.getByText("Ouvert : Agent 1")).toBeVisible();
   await page.keyboard.press("Alt+Shift+ArrowLeft"); await page.keyboard.press("Alt+Shift+ArrowLeft");
   await expect(page.getByText("Ouvert : Agent 2")).toBeVisible();

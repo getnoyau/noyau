@@ -17,7 +17,7 @@ npm install
 2. Edit `noyau-plugin.json` (`id`, `name`, `description`, `author`; the `noyau-` prefix is reserved for official plugins) and write your logic in `server.js`:
 
 ```js
-import { blocks, definePlugin } from "@noyau/plugin-sdk";
+import { blocks, definePlugin } from "@getnoyau/plugin-sdk";
 
 const getCount = async (ctx) => (await ctx.storage.get("count")) || 0;
 
@@ -41,7 +41,13 @@ export default definePlugin({
 });
 ```
 
-3. Ship ready-to-run ESM JavaScript—there is no build step on install, and Noyau provides `@noyau/plugin-sdk` at runtime.
+3. Ship ready-to-run ESM JavaScript—there is no build step on install, and Noyau provides `@getnoyau/plugin-sdk` at runtime.
+
+The SDK is on npm under the MIT licence: `npm install --save-dev @getnoyau/plugin-sdk`. The former name `@noyau/plugin-sdk` is still provided at runtime for plugins published before the rename.
+
+### Releasing the SDK
+
+Bump `version` in `packages/plugin-sdk/package.json`, then push a tag `plugin-sdk-v<version>` to the public repository. The `plugin-sdk.yml` workflow builds the self-contained package (`node scripts/pack-plugin-sdk.mjs --out <dir>`), refuses a tag that does not name the package version, and publishes it with npm provenance using the `NPM_TOKEN` secret.
 
 ## 2. Test locally & try in Noyau
 

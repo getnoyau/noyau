@@ -79,6 +79,17 @@ const exposureView = () => ({
 
 const plugin = (item) => ({ ...item, version: "1.0.0", description: localized("{0}, intégré à Noyau.").replace("{0}", item.name), author: { name: "Noyau" }, license: "AGPL-3.0-only", icon: svg, kind: "bundled", verified: true, featured: false, installed: true, availability: "members", compatible: true, noyau: ">=0.228.0", permissions: [] });
 
+const registryEntry = (id, name, description, categories, permissions, contributes) => ({
+  id, name, description, repository: `https://github.com/getnoyau/${id}`, categories, maintainers: ["getnoyau"], version: "2.0.0", license: "AGPL-3.0-only", noyau: ">=0.288.0",
+  publishedAt: "2026-12-03T00:00:00Z", versions: [{ version: "2.0.0", publishedAt: "2026-12-03T00:00:00Z" }], signed: true, compatible: true, update: false,
+  permissions: permissions.map(([permission, label, risk]) => ({ id: permission, label, risk })), contributes, icon: null,
+});
+const DEMO_REGISTRY = [
+  registryEntry("noyau-budget", "Budget", "Monthly spending, savings, linked bank accounts, advice and a budget agent.", ["home"], [["notifications", "Send you notifications", "low"], ["storage:large", "Store up to 50 MB of data per account", "low"]], { views: 1, offline: 1 }),
+  registryEntry("noyau-calendar", "Calendar", "Due tasks on a calendar, iCal subscriptions shared between accounts and .ics export.", ["productivity"], [["todos:read", "Read tasks", "low"], ["projects:read", "Read project list", "low"]], { views: 1, tools: 1, offline: 1 }),
+  registryEntry("noyau-groceries", "Groceries", "Weekly menus, a household shopping list, imported recipes and dated store prices.", ["home"], [["notifications", "Send you notifications", "low"], ["ai:complete", "Send text to Noyau's AI model on behalf of the active account", "critical"]], { views: 1, schedules: 1, offline: 1 }),
+];
+
 // Mirrors the server: the key is never returned, only its last 4 characters.
 const applySettings = (current, body) => {
   const next = { ...current, ...body };
@@ -182,6 +193,9 @@ export function adminDemo(state, method, url, body = {}, now = () => Date.now())
   if (pathname === "/api/plugins" && method === "GET") return { plugins: admin.plugins.map(plugin), problems: [] };
   // No third-party plugin pages run in the demo: nothing to contribute or request.
   if ((pathname === "/api/plugins/contributions" || pathname === "/api/plugins/catalog") && method === "GET") return { plugins: [] };
+  // The catalog mirrors the real signed registry (getnoyau/noyau-plugins); installing stays off in the demo.
+  if (pathname === "/api/plugins/registry" && method === "GET") return { plugins: DEMO_REGISTRY.map((entry) => ({ ...entry, installed: admin.plugins.some((item) => item.id === entry.id) ? "1.0.0" : null })) };
+  if (pathname.startsWith("/api/plugins/install/")) throw Object.assign(new Error(localized("Installing plugins is turned off in the demo.")), { status: 403 });
   const pluginMatch = pathname.match(/^\/api\/plugins\/([^/]+)$/);
   if (pluginMatch && !admin.plugins.some((item) => item.id === pluginMatch[1])) throw Object.assign(new Error("Plugin not found."), { status: 404 });
   if (pluginMatch) { admin.plugins = admin.plugins.map((item) => (item.id === pluginMatch[1] ? { ...item, enabled: body.enabled ?? item.enabled } : item)); return { plugin: plugin(admin.plugins.find((item) => item.id === pluginMatch[1])) }; }

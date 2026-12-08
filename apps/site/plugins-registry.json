@@ -1,0 +1,276 @@
+{
+  "source": "https://github.com/getnoyau/noyau-plugins",
+  "plugins": [
+    {
+      "id": "noyau-budget",
+      "name": "Budget",
+      "description": "Monthly spending, savings, bank accounts linked through Enable Banking, advice and a budget agent.",
+      "repository": "https://github.com/getnoyau/noyau-budget",
+      "categories": [
+        "home"
+      ],
+      "maintainers": [
+        "getnoyau"
+      ],
+      "version": "2.0.1",
+      "license": "AGPL-3.0-only",
+      "noyau": ">=0.288.0",
+      "publishedAt": "2026-12-03T03:15:00Z",
+      "permissions": [
+        {
+          "id": "network:*.enablebanking.com",
+          "label": "Access *.enablebanking.com",
+          "risk": "medium"
+        },
+        {
+          "id": "storage:large",
+          "label": "Store up to 50 MB of data per account",
+          "risk": "low"
+        },
+        {
+          "id": "storage:shared",
+          "label": "Keep data shared across all accounts on the instance",
+          "risk": "medium"
+        },
+        {
+          "id": "secrets:account",
+          "label": "Store per-account secrets (keys, tokens): encrypted by Noyau, isolated per plugin and per account, erased on uninstall, never exported",
+          "risk": "high"
+        },
+        {
+          "id": "returns",
+          "label": "Receive callbacks from a third-party site (bank, OAuth login) on chosen GET routes, on behalf of the signed-in account",
+          "risk": "medium"
+        },
+        {
+          "id": "ai:complete",
+          "label": "Send text to Noyau's AI model on behalf of the active account",
+          "risk": "critical"
+        },
+        {
+          "id": "notifications",
+          "label": "Send you notifications",
+          "risk": "low"
+        }
+      ],
+      "contributes": {
+        "offline": 1,
+        "returns": 1,
+        "views": 1
+      },
+      "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"6\" width=\"18\" height=\"13\" rx=\"2\"/><path d=\"M3 10h18M16 15h2\"/></svg>",
+      "versions": [
+        {
+          "version": "2.0.1",
+          "publishedAt": "2026-12-03T03:15:00Z"
+        },
+        {
+          "version": "2.0.0",
+          "publishedAt": "2026-12-03T00:00:00Z"
+        }
+      ],
+      "commit": "c72c1725fe24148d827f668487dfb1811cc92aea",
+      "author": "Noyau",
+      "types": [
+        "view",
+        "offline"
+      ],
+      "features": [
+        {
+          "kind": "view",
+          "label": "Budget"
+        }
+      ]
+    },
+    {
+      "id": "noyau-calendar",
+      "name": "Calendar",
+      "description": "Calendar of tasks with due dates, iCal subscriptions shareable between accounts and .ics export.",
+      "repository": "https://github.com/getnoyau/noyau-calendar",
+      "categories": [
+        "productivity"
+      ],
+      "maintainers": [
+        "getnoyau"
+      ],
+      "version": "2.0.0",
+      "license": "AGPL-3.0-only",
+      "noyau": ">=0.288.0",
+      "publishedAt": "2026-12-03T00:00:00Z",
+      "permissions": [
+        {
+          "id": "todos:read",
+          "label": "Read tasks",
+          "risk": "low"
+        },
+        {
+          "id": "todos:write",
+          "label": "Create and edit tasks",
+          "risk": "medium"
+        },
+        {
+          "id": "projects:read",
+          "label": "Read project list",
+          "risk": "low"
+        },
+        {
+          "id": "network:*",
+          "label": "Access any website",
+          "risk": "critical"
+        },
+        {
+          "id": "storage:shared",
+          "label": "Keep data shared across all accounts on the instance",
+          "risk": "medium"
+        },
+        {
+          "id": "sharing",
+          "label": "Open the sharing dialog (list of accounts on the instance)",
+          "risk": "medium"
+        }
+      ],
+      "contributes": {
+        "offline": 1,
+        "tools": 1,
+        "views": 1
+      },
+      "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M3 10h18M8 3v4M16 3v4\"/></svg>",
+      "versions": [
+        {
+          "version": "2.0.0",
+          "publishedAt": "2026-12-03T00:00:00Z"
+        }
+      ],
+      "commit": "4e18c2376882721e15474aad7fa3d688ea9f71f1",
+      "author": "Noyau",
+      "types": [
+        "view",
+        "tool",
+        "offline"
+      ],
+      "features": [
+        {
+          "kind": "view",
+          "label": "Calendrier"
+        },
+        {
+          "kind": "tool",
+          "label": "calendar"
+        }
+      ]
+    },
+    {
+      "id": "noyau-groceries",
+      "name": "Groceries",
+      "description": "Weekly menus, a shopping list shared by the household, imported recipes and dated store prices.",
+      "repository": "https://github.com/getnoyau/noyau-groceries",
+      "categories": [
+        "home"
+      ],
+      "maintainers": [
+        "getnoyau"
+      ],
+      "version": "2.0.0",
+      "license": "AGPL-3.0-only",
+      "noyau": ">=0.288.0",
+      "publishedAt": "2026-12-03T00:00:00Z",
+      "permissions": [
+        {
+          "id": "storage:shared",
+          "label": "Keep data shared across all accounts on the instance",
+          "risk": "medium"
+        },
+        {
+          "id": "storage:large",
+          "label": "Store up to 50 MB of data per account",
+          "risk": "low"
+        },
+        {
+          "id": "network:*",
+          "label": "Access any website",
+          "risk": "critical"
+        },
+        {
+          "id": "web:read",
+          "label": "Read text from any public web page (respecting robots.txt)",
+          "risk": "medium"
+        },
+        {
+          "id": "web:capture",
+          "label": "Open a page from its network hosts in an isolated browser and capture responses",
+          "risk": "high"
+        },
+        {
+          "id": "media:thumbnail",
+          "label": "Create thumbnails of images downloaded from its network hosts",
+          "risk": "low"
+        },
+        {
+          "id": "media:video",
+          "label": "Read title, description, and subtitles of public videos (YouTube, TikTok, Instagram) from its network hosts",
+          "risk": "medium"
+        },
+        {
+          "id": "ai:complete",
+          "label": "Send text to Noyau's AI model on behalf of the active account",
+          "risk": "critical"
+        },
+        {
+          "id": "schedules",
+          "label": "Run periodic background tasks",
+          "risk": "low"
+        },
+        {
+          "id": "devices",
+          "label": "Pair devices via revocable token, opening chosen routes without a session",
+          "risk": "high"
+        },
+        {
+          "id": "sharing",
+          "label": "Open the sharing dialog (list of accounts on the instance)",
+          "risk": "medium"
+        },
+        {
+          "id": "notifications",
+          "label": "Send you notifications",
+          "risk": "low"
+        }
+      ],
+      "contributes": {
+        "devices": 1,
+        "offline": 1,
+        "schedules": 2,
+        "settings": 1,
+        "views": 1
+      },
+      "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 8h16l-1.5 11a2 2 0 0 1-2 1.7H7.5a2 2 0 0 1-2-1.7z\"/><path d=\"M9 8V6a3 3 0 0 1 6 0v2\"/></svg>",
+      "versions": [
+        {
+          "version": "2.0.0",
+          "publishedAt": "2026-12-03T00:00:00Z"
+        }
+      ],
+      "commit": "2822398e5c866a4ca3998dd6e24e0835730f4ce8",
+      "author": "Noyau",
+      "types": [
+        "view",
+        "background",
+        "offline"
+      ],
+      "features": [
+        {
+          "kind": "view",
+          "label": "Courses"
+        },
+        {
+          "kind": "schedule",
+          "label": "Prix des magasins"
+        },
+        {
+          "kind": "schedule",
+          "label": "Imports de recettes"
+        }
+      ]
+    }
+  ]
+}

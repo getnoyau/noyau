@@ -30,6 +30,7 @@ export const DOC_GROUPS = [
     { slug: "agent-memory", en: en("agent-memory"), fr: tr("fr", "agent-memory") },
     { slug: "agent-identities", en: en("agent-identities"), fr: tr("fr", "agent-identities") },
     { slug: "agent-map", en: tr("en", "agent-map"), fr: tr("fr", "agent-map") },
+    { slug: "telegram", en: tr("en", "telegram"), fr: tr("fr", "telegram") },
     { slug: "notes-import", en: tr("en", "notes-import"), fr: fr("notes-import") },
     { slug: "groceries", en: tr("en", "groceries"), fr: fr("groceries"), drop: ["Vérifications", "Checks"] },
     { slug: "native-auth", en: tr("en", "native-auth"), fr: fr("native-auth"), drop: ["Téléchargements et état réel", "Downloads and actual status"] },

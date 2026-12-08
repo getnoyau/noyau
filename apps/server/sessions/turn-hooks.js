@@ -165,6 +165,8 @@ export class TurnHooks {
         body: agentAlertBody("done", metadata.name),
         kind: "done",
         excerpt: alertExcerpt(lastMessage),
+        // The whole reply, for chat channels (Telegram); never put in a push, whose payload is capped at 4 KB.
+        message: String(lastMessage || ""),
         tag: `${source}-${event["thread-id"] || event.session_id || "complete"}`,
       };
     }
@@ -220,8 +222,8 @@ export class TurnHooks {
   }
 
   // An open screen on this agent needs no alert; otherwise only the device in use rings.
-  async deliver(payload, sessionId, metadata) {
-    const { activeDevice, notificationIcon, primaryProfileId, push, recordNotification, watchingSession } = this.deps;
+  async deliver({ message = "", ...payload }, sessionId, metadata) {
+    const { activeDevice, notificationIcon, notifyChannels, primaryProfileId, push, recordNotification, watchingSession } = this.deps;
     const profileId = metadata.profileId || primaryProfileId;
     payload.body = String(payload.excerpt || payload.body).replace(/\s+/g, " ").trim().slice(0, NOTIFICATION_BODY_CHARS);
     payload.icon ||= await notificationIcon(sessionId);
@@ -229,7 +231,10 @@ export class TurnHooks {
     payload.url ||= sessionUrl(sessionId, profileId);
     payload.replyUrl ||= sessionUrl(sessionId, profileId, { reply: true });
     payload.actions = [{ action: "reply", title: "Reply" }];
-    if (watchingSession(profileId, sessionId)) return 0;
+    const watched = watchingSession(profileId, sessionId);
+    // A chat that talks to this agent gets its reply even while a screen shows it.
+    void notifyChannels?.({ profileId, sessionId, payload: { ...payload }, message, watched });
+    if (watched) return 0;
     // Push tags group OS alerts; they must not suppress distinct entries in the in-app feed.
     // The agent and its state let the in-app toast show the project logo and the right action.
     const target = { kind: "session", id: sessionId, state: payload.kind || "update", ...(payload.ask ? { ask: payload.ask } : {}), ...(payload.excerpt ? { excerpt: payload.excerpt } : {}) };

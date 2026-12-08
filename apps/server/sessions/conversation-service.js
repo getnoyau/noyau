@@ -33,6 +33,7 @@ function rememberBounded(map, key, value, maxSize) {
 // Builds and memoizes the live conversation view for an agent session.
 export class ConversationService {
   constructor({
+    browserAsk = () => null,
     CONTEXT_TRANSITION_MAX_MS,
     agentMap,
     autonomousAgents,
@@ -50,6 +51,7 @@ export class ConversationService {
     tmux,
     usage,
   }) {
+    this.browserAsk = browserAsk;
     this.contextTransitionMaxMs = CONTEXT_TRANSITION_MAX_MS;
     this.agentMap = agentMap;
     this.autonomousAgents = autonomousAgents;
@@ -227,6 +229,7 @@ export class ConversationService {
       tools: calls ? toolsForWindow(calls, messages) : [],
       planSteps: (calls ? latestPlanSteps(calls, messages, { working: state === "working" }) : null) || parsePanePlanSteps(visiblePane || pane),
       secretRequest: detectSecretRequest(messages, state === "working"),
+      browserAsk: this.browserAsk(sessionId),
       quota: this.quotaFor(session, metadata),
       paneQuotaExhausted,
       paneQuotaDetail,

@@ -302,29 +302,3 @@ export function pluginViewTitle(view, plugins) {
   const plugin = plugins.find((item) => item.id === pluginId);
   return { title: plugin?.views?.find((item) => item.id === viewId)?.title || tr("plugins.plugin"), subtitle: plugin?.name || "" };
 }
-
-export function PluginCatalog({ api }) {
-  const [data, setData] = useState(null);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState("");
-  const load = useCallback(async () => { try { setData(await api("/api/plugins/catalog")); } catch (failure) { setError(failure.message); } }, [api]);
-  useEffect(() => { void load(); }, [load]);
-  const ask = async (id) => {
-    setBusy(id); setError("");
-    try { await api(`/api/plugins/${encodeURIComponent(id)}/request`, { method: "POST", body: JSON.stringify({}) }); await load(); }
-    catch (failure) { setError(failure.message); } finally { setBusy(""); }
-  };
-  const plugins = data?.plugins || [];
-  return <section className="panel nyadm-card" data-testid="plugin-catalog">
-    <header className="nyadm-head"><div><strong>{tr("common.plugins")}</strong><p>{tr("plugins.installedAdministratorEachPluginOnly")}</p></div></header>
-    {error && <p className="nyadm-error" role="alert">{error}</p>}
-    {data && !plugins.length && <p className="nyplug-text tone-muted">{tr("plugins.noPluginsInstalledInstance")}</p>}
-    <ul className="nyplug-catalog">{plugins.map((plugin) => <li key={plugin.id} data-plugin={plugin.id}>
-      <span className="nyplug-catalog-icon"><PluginGlyph plugin={plugin} size={18} /></span>
-      <span className="nyplug-catalog-main"><b>{plugin.name}</b><small>{plugin.description}</small></span>
-      {plugin.available ? <span className="nyadm-chip accent">{tr("common.available")}</span>
-        : plugin.requested ? <span className="nyadm-chip">{tr("plugins.requested")}</span>
-        : <button type="button" className="nyadm-ghost" disabled={busy === plugin.id} onClick={() => ask(plugin.id)} aria-label={tr("plugins.request", plugin.name)}>{tr("common.ask")}</button>}
-    </li>)}</ul>
-  </section>;
-}

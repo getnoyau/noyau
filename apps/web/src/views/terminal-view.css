@@ -310,6 +310,7 @@ html.terminal-open, body.terminal-open { position: fixed; inset: 0; width: 100%;
   .terminal-page .agent-chat-timeline-sidebar.collapsed { display: none; }
   .terminal-identity .ny-sub-cwd, .terminal-identity .ny-sub-connection:not(.offline) { display: none; }
   .terminal-identity .ny-sub-project { display: inline; }
+  .terminal-identity small.is-calm > .ny-sub-connection:not(.offline) ~ .ny-sub-project > .ny-sub-sep { display: none; }
   .terminal-identity .agent-desc-btn, .terminal-identity .agent-settings-btn { display: none !important; }
   .terminal-toolbar .terminal-identity:has(> .ny-sub-prs) { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 2px; }
   .terminal-toolbar .terminal-identity:has(> .ny-sub-prs) > strong { grid-column: 1; grid-row: 1; }
@@ -384,3 +385,5 @@ html.terminal-open, body.terminal-open { position: fixed; inset: 0; width: 100%;
 .terminal-pin-text { font-size: 12.5px; color: var(--ny-text, var(--text)); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.35; }
 .terminal-pin-remove { flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; margin-right: 4px; border: 0; border-radius: 6px; background: transparent; color: var(--ny-text-muted, var(--muted)); cursor: pointer; }
 .terminal-pin-remove:hover { background: var(--ny-error-surface); color: var(--ny-state-error); }
+/* No state word before the connection: drop its leading separator. */
+.terminal-identity small.is-calm > .ny-sub-connection > .ny-sub-sep { display: none; }

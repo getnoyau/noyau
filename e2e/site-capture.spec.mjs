@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import sharp from "sharp";
 import { seedStorage } from "./helpers/storage.mjs";
+import { shiftClock } from "./helpers/clock.mjs";
 import { director, encodeClip, recordClip, slowClock } from "../scripts/showcase/film.mjs";
 
 // Allow thread content to settle before framing.
@@ -103,12 +104,23 @@ const SCENES = {
       const start = { x: from.x + 22, y: from.y + from.height / 2 }, end = { x: to.x + to.width / 2, y: to.y + to.height * 0.75 };
       await page.mouse.move(start.x, start.y);
       await page.mouse.down();
+      // Screenshots never show the browser's native drag image: a lifted copy of the card follows the cursor instead.
+      await card.evaluate((el) => {
+        const r = el.getBoundingClientRect(), ghost = el.cloneNode(true);
+        ghost.id = "drag-ghost";
+        Object.assign(ghost.style, { position: "fixed", left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, margin: "0", zIndex: "2147483646", pointerEvents: "none", transform: "rotate(2deg) scale(1.03)", boxShadow: "0 24px 50px rgba(0,0,0,.55)", transition: "none" });
+        el.parentElement.append(ghost);
+        el.style.opacity = ".35";
+      });
       for (let step = 1; step <= 20; step += 1) {
         const x = start.x + (end.x - start.x) * (step / 20), y = start.y + (end.y - start.y) * (step / 20);
         await page.mouse.move(x, y);
+        await page.evaluate(([dx, dy]) => { document.getElementById("drag-ghost").style.transform = `translate(${dx}px,${dy}px) rotate(2deg) scale(1.03)`; }, [x - start.x, y - start.y]);
         await d.cursorTo(x, y, 0.03);
       }
+      await page.evaluate(() => document.getElementById("drag-ghost")?.remove());
       await page.mouse.up();
+      await card.evaluate((el) => { el.style.opacity = ""; }).catch(() => {});
       await expect(target.locator(".task-key-pill", { hasText: /^ATL-15$/ })).toBeVisible();
       await d.wait(1400);
       await d.move(page.locator(".task-review-pill").first(), { seconds: 0.8 }); await d.wait(1600);
@@ -117,15 +129,17 @@ const SCENES = {
   // Plans: the overnight run, its parts and engines.
   plans: {
     url: "/?view=plans",
+    // Mid-night, whatever the hour of the capture: the overnight strip shows parts running and now.
+    clock: { hours: 2, minutes: 40 },
     async open(page, lang) {
       await page.getByRole("button", { name: t(lang, /Orbit annual plans/, /Plans annuels Orbit/) }).first().click();
       await waitForAnimations(page);
     },
     area: (page) => [page.locator(".npl-list"), page.locator(".npl-live")],
     async film(d, page, lang) {
-      const field = page.getByRole("textbox").first();
+      const field = page.getByRole("textbox", { name: t(lang, "Describe the job", "Décris le travail") });
       await d.click(field, { seconds: 0.8 });
-      await field.fill(t(lang, "Add a CSV export of invoices, then write its tests.", "Ajoute un export CSV des factures, puis écris ses tests."));
+      await field.fill(t(lang, "Add a CSV export of invoices. Write tests for the export.", "Ajoute un export CSV des factures. Écris les tests de l’export."));
       await d.wait(500);
       await d.click(page.getByRole("button", { name: t(lang, "Propose a plan", "Proposer un plan") }), { seconds: 0.7 });
       await d.wait(1400);
@@ -211,12 +225,16 @@ for (const lang of LANGS) {
   capture(`built-for-the-job stills, ${lang}`, async ({ page }) => {
     test.setTimeout(240000);
     for (const [key, scene] of Object.entries(SCENES)) {
-      await seedStorage(page, { lang, demo: true, tourSeen: true, local: scene.local || {} });
-      await page.setViewportSize({ width: 1440, height: 900 });
-      await ready(page, scene.url);
-      await scene.open(page, lang);
-      await page.waitForTimeout(600);
-      await save(page, `shot-${key}-${lang}`, 1200, await frame(page, scene.area(page), scene.pad ?? 24));
+      // A scene with its own clock gets its own page: init scripts would carry the clock into the next scenes.
+      const shot = scene.clock ? await page.context().newPage() : page;
+      await seedStorage(shot, { lang, demo: true, tourSeen: true, local: scene.local || {} });
+      if (scene.clock) await shot.addInitScript(shiftClock, scene.clock);
+      await shot.setViewportSize({ width: 1440, height: 900 });
+      await ready(shot, scene.url);
+      await scene.open(shot, lang);
+      await shot.waitForTimeout(600);
+      await save(shot, `shot-${key}-${lang}`, 1200, await frame(shot, scene.area(shot), scene.pad ?? 24));
+      if (scene.clock) await shot.close();
     }
   });
 }
@@ -229,6 +247,30 @@ for (const lang of LANGS) {
     await ready(page, "/?session=demo-atlas-checkout");
     await page.waitForTimeout(STORY_SETTLE_MS);
     await save(page, `shot-cockpit-${lang}`, 1600);
+  });
+}
+
+// Homepage layers cut from the app at 2x (crop-<name>): the usage popover and the review drawer.
+const crop = async (page, name, box) => save(page, `crop-${name}`, Math.round(box.width * 2), { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) });
+for (const lang of LANGS) {
+  capture(`homepage layers, ${lang}`, async ({ page }) => {
+    test.setTimeout(120000);
+    await seedStorage(page, { lang, demo: true, tourSeen: true });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    // Usage popover of the top bar, down to its second account.
+    await ready(page, "/");
+    await page.locator(".nyq-trigger").first().click();
+    const panel = page.locator(".nyq-panel");
+    await expect(panel.locator(".nyq-account").nth(1)).toBeVisible();
+    await waitForAnimations(page);
+    const top = await panel.boundingBox(), second = await panel.locator(".nyq-account").nth(1).boundingBox();
+    await crop(page, `quota-${lang}`, { x: top.x, y: top.y, width: top.width, height: second.y + second.height - top.y });
+    // Review drawer: verdict, reviewer and the first finding.
+    await ready(page, SCENES.review.url);
+    await SCENES.review.open(page);
+    const drawer = page.locator(".task-review-drawer");
+    const box = await drawer.boundingBox(), finding = await drawer.locator(".task-review-finding").first().boundingBox();
+    await crop(page, `review-${lang}`, { x: box.x, y: box.y, width: box.width, height: finding.y + finding.height + 6 - box.y });
   });
 }
 
@@ -334,7 +376,8 @@ const LOOPS = {
       await composer.press("Enter");
       await d.wait(5200);
     } },
-  phone: { url: "/?session=demo-helix-api", width: 390, height: 844, scale: 2, out: 600, crf: 23,
+  // Phone: filmed at 2x with taps instead of a mouse pointer.
+  phone: { url: "/?session=demo-helix-api", width: 390, height: 844, scale: 2, out: 780, crf: 24, touch: true,
     async film(d, page, lang) {
       await d.wait(1200);
       const composer = page.getByLabel(t(lang, "Message to the agent", "Message à l’agent")).first();
@@ -353,6 +396,7 @@ for (const lang of LANGS) {
       test.setTimeout(300000);
       const context = await browser.newContext({ viewport: { width: loop.width, height: loop.height }, deviceScaleFactor: loop.scale || 1, serviceWorkers: "block", reducedMotion: "no-preference", baseURL: test.info().project.use.baseURL });
       await seedStorage(context, { lang, demo: true, tourSeen: true, local: loop.local || {} });
+      if (loop.clock) await context.addInitScript(shiftClock, loop.clock);
       await context.addInitScript(slowClock, SLOW);
       const page = await context.newPage();
       await page.goto(loop.url);
@@ -364,7 +408,8 @@ for (const lang of LANGS) {
       const area = loop.still ? await frame(page, loop.area(page), loop.pad ?? 24) : null;
       const d = director(page, null, 0, { W: loop.width, H: loop.height, SLOW });
       await d.mount();
-      const { frames, start, clipEnd } = await recordClip({ context, page, W: loop.width, H: loop.height, SCALE: 1, SLOW, area, run: async (begin) => { d.start = begin; await loop.film(d, page, lang); } });
+      if (loop.touch) await page.addStyleTag({ content: "#mo .cur{visibility:hidden}" });
+      const { frames, start, clipEnd } = await recordClip({ context, page, W: loop.width, H: loop.height, SCALE: loop.scale || 1, SLOW, area, run: async (begin) => { d.start = begin; await loop.film(d, page, lang); } });
       await context.close();
       const out = path.join(dir, `clip-${key}-${lang}.mp4`);
       encodeClip({ frames, clipEnd, dir: fs.mkdtempSync(path.join(os.tmpdir(), "noyau-loop-")), out, ffmpeg, crf: loop.crf, width: loop.out });
