@@ -43,7 +43,16 @@ function auditInPage({ scope, ignore, touchMin, INTERACTIVE }) {
   // Hit area: the box, or a larger positioned ::before that enlarges it.
   // Borderless field inside a search frame barely taller: the finger targets the frame.
   const hitHeight = (el, box) => { if (el.tagName === "INPUT" && parseFloat(getComputedStyle(el).borderTopWidth) === 0 && el.parentElement) { const ph = el.parentElement.getBoundingClientRect().height; if (ph <= box.height + 4) box = { height: ph }; } const before = getComputedStyle(el, "::before"); if (before.content === "none" || before.position !== "absolute") return box.height; const h = parseFloat(before.height) || box.height - (parseFloat(before.top) || 0) - (parseFloat(before.bottom) || 0); return Math.max(box.height, h); };
-  const rgba = (value) => { const m = value.match(/rgba?\(([^)]+)\)/); if (!m) return null; const [r, g, b, a = 1] = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return [r, g, b, a]; };
+  // oklab()/color() from color-mix(): the browser converts it to sRGB on a 1×1 canvas.
+  const paint = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  const rgba = (value) => {
+    const m = value.match(/^rgba?\(([^)]+)\)$/);
+    if (m) { const [r, g, b, a = 1] = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return [r, g, b, a]; }
+    if (!value || value === "transparent" || !paint) return null;
+    paint.clearRect(0, 0, 1, 1); paint.fillStyle = value; paint.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = paint.getImageData(0, 0, 1, 1).data;
+    return [r, g, b, a / 255];
+  };
   const luminance = ([r, g, b]) => { const c = [r, g, b].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
   // Background actually behind an element: first opaque ancestor, blended with the translucent backgrounds above. null if image or gradient.
   const backdrop = (el) => {

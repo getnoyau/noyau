@@ -123,6 +123,9 @@
 .ny-create-modal .team-cap-hint { margin: var(--ny-space-2, 8px) 0 0; color: var(--ny-text-muted); }
 .ny-create-modal .team-missing { color: var(--ny-text-muted); font-size: var(--ny-text-xs, 12px); }
 .ny-create-modal .team-field-hint { display: block; margin-top: 6px; color: var(--ny-text-muted); font-size: var(--ny-text-xs, 12px); }
+.ny-create-modal .team-fallback { margin: 0 0 var(--ny-space-3, 12px); padding: var(--ny-space-3, 12px); border: 1px solid var(--ny-state-limited, var(--ny-border)); border-radius: var(--ny-radius-lg, 8px); background: var(--ny-surface, transparent); font-size: var(--ny-text-sm, 13px); }
+.ny-create-modal .team-fallback ul { margin: var(--ny-space-2, 8px) 0 0; padding-left: 18px; }
+.ny-create-modal .team-fallback li + li { margin-top: 4px; }
 @media (max-width: 759px) {
   .ny-create-modal .team-project, .ny-create-modal .team-role { min-height: 40px; }
   .ny-create-modal .team-engines button, .ny-create-modal .team-card-remove { width: 40px; height: 40px; }

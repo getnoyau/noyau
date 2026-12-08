@@ -115,6 +115,7 @@ const ROLES = [
 ];
 const CAPS = [["", "None"], ["5", "5 %"], ["10", "10 %"], ["20", "20 %"]];
 let memberSeq = 0;
+const engineLabel = (id) => ENGINES.find(([value]) => value === id)?.[1] || id;
 const newMember = (name = "", task = "", assistant = null) => ({ key: ++memberSeq, name, task, assistant });
 
 // Unique free-form name: "Front", then "Front 2"...
@@ -131,6 +132,11 @@ export function TeamLaunchDialog({ project: initialProject, projects = [], api, 
   const [topic, setTopic] = useState("");
   const [members, setMembers] = useState([]);
   const [assistant, setAssistant] = useState("claude");
+  // Pre-selected engine: Noyau may move it to one with quota. A tile the user clicked is kept (strict).
+  const [engineChosen, setEngineChosen] = useState(false);
+  const [fallbacks, setFallbacks] = useState(null);
+  const fallbackRef = useRef(null);
+  useEffect(() => { if (fallbacks) fallbackRef.current?.scrollIntoView({ block: "nearest" }); }, [fallbacks]);
   const [worktree, setWorktree] = useState(Boolean(project.rootPath));
   useEffect(() => { setWorktree(Boolean(project.rootPath)); }, [project.rootPath]);
   const [planFirst, setPlanFirst] = useState(false);
@@ -170,22 +176,28 @@ export function TeamLaunchDialog({ project: initialProject, projects = [], api, 
     event.preventDefault();
     setBusy(true); setError("");
     try {
-      const result = await api("/api/agent-tools/team", { method: "POST", body: JSON.stringify({ topic, members: ready.map(({ name, task, assistant: engine }) => ({ name: name.trim(), task, assistant: engine || assistant })), assistant, projectId: project.id, worktree, planFirst, capPercent: cap.trim() ? Number(cap.replace(",", ".")) : null }) });
+      const result = await api("/api/agent-tools/team", { method: "POST", body: JSON.stringify({ topic, members: ready.map(({ name, task, assistant: engine }) => ({ name: name.trim(), task, assistant: engine || assistant, engineStrict: Boolean(engine) || engineChosen })), assistant, projectId: project.id, worktree, planFirst, capPercent: cap.trim() ? Number(cap.replace(",", ".")) : null }) });
       onCreated?.(result.agents || []);
       window.dispatchEvent(new Event("noyau:teams-changed"));
-      onClose();
+      const moved = (result.agents || []).filter((agent) => agent.engineFallback);
+      // Keep the window open so the user sees which agents started on another engine.
+      if (moved.length) setFallbacks(moved); else onClose();
     } catch (failure) { setError(failure.message); }
     finally { setBusy(false); }
   };
   const dirty = useDirty({ topic: topic.trim(), members: members.map((member) => [member.name, member.task, member.assistant]) });
   const missing = !project.id ? tr("projects.pickProject") : !topic.trim() ? tr("projects.describeTopic") : ready.length < 2 ? tr("projects.addLeast2Agents") : duplicate ? tr("projects.twoAgentsShareName") : "";
   const slot = (at) => <div className={`team-slot${dragOver === at ? " over" : ""}`} onDragOver={(event) => { if (drag.current) { event.preventDefault(); setDragOver(at); } }} onDragLeave={() => setDragOver((value) => value === at ? null : value)} onDrop={(event) => onDrop(event, at)} />;
-  return <Modal onClose={onClose} size="md" phone="full" as="form" onSubmit={submit} className="team-launch ny-create-modal" title={tr("projects.newTeam")} dismissible={!busy} dirty={dirty}
+  return <Modal onClose={onClose} size="md" phone="full" as="form" onSubmit={submit} className="team-launch ny-create-modal" title={tr("projects.newTeam")} dismissible={!busy} dirty={dirty && !fallbacks}
     footStart={missing && missing !== tr("projects.describeTopic") && <small className="team-missing">{missing}</small>}
-    actions={[
+    actions={fallbacks ? [{ key: "done", variant: "primary", label: tr("common.done"), dismiss: true }] : [
       { key: "cancel", label: tr("common.cancel"), dismiss: true, disabled: busy },
       { key: "go", type: "submit", variant: "primary", disabled: busy || Boolean(missing), busy, label: busy ? tr("common.starting") : ready.length >= 2 ? tr("projects.launchAgents", ready.length) : tr("projects.launchTeam") },
     ]}>
+    {fallbacks && <div className="team-fallback" role="status" ref={fallbackRef}>
+      <strong>{tr("projects.teamStartedOtherEngine")}</strong>
+      <ul>{fallbacks.map((agent) => <li key={agent.id || agent.name}>{tr("projects.engineFallbackLine", agent.name, engineLabel(agent.engineFallback.to), engineLabel(agent.engineFallback.from))}</li>)}</ul>
+    </div>}
     {projects.length > 1 && <div className="team-step">
       <span className="team-step-label">{tr("common.project")}</span>
       <div className="team-projects" role="radiogroup" aria-label={tr("common.project")}>
@@ -200,7 +212,7 @@ export function TeamLaunchDialog({ project: initialProject, projects = [], api, 
     <div className="team-step">
       <span className="team-step-label" id="team-default-engine">{tr("projects.defaultEngine")} <small>{tr("projects.canChangedPerAgent")}</small></span>
       <div className="ny-engine-tiles team-engine-tiles" role="radiogroup" aria-labelledby="team-default-engine">
-        {ENGINES.map(([value, label]) => { const state = engineStatus?.(value) || {}; return <EngineTile key={value} id={value} label={label} role="radio" selected={assistant === value} status={state.status} tone={state.tone} disabled={state.tone === "off"} onClick={() => setAssistant(value)} />; })}
+        {ENGINES.map(([value, label]) => { const state = engineStatus?.(value) || {}; return <EngineTile key={value} id={value} label={label} role="radio" selected={assistant === value} status={state.status} tone={state.tone} disabled={state.tone === "off"} onClick={() => { setAssistant(value); setEngineChosen(true); }} />; })}
       </div>
     </div>
     <div className="team-step">

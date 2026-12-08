@@ -268,7 +268,7 @@ export class AgentCommunicationService {
   // Several agents at once on a subject: each knows the subject, its teammates and who to report to.
   async createTeam({ topic, members, assistant = null, model = null, projectId = null, cwd = null, worktree = false, callerSessionId = null, callerName = null, reportCommand = null, capPercent = null, profileId = null, planFirst = false, engineStrict = false, pickByQuota = false }) {
     topic = String(topic || "").trim();
-    members = (Array.isArray(members) ? members : []).map((member) => ({ name: String(member?.name || "").trim().slice(0, 60), task: String(member?.task || "").trim().slice(0, 4000), assistant: ["claude", "codex", "antigravity"].includes(member?.assistant) ? member.assistant : null }));
+    members = (Array.isArray(members) ? members : []).map((member) => ({ name: String(member?.name || "").trim().slice(0, 60), task: String(member?.task || "").trim().slice(0, 4000), assistant: ["claude", "codex", "antigravity"].includes(member?.assistant) ? member.assistant : null, engineStrict: member?.engineStrict === true }));
     if (!topic || members.length < 2 || members.length > 8 || members.some((member) => !member.name)) throw new Error("Invalid team: a topic and 2 to 8 named agents are required.");
     if (new Set(members.map((member) => member.name.toLowerCase())).size !== members.length) throw new Error("Two teammates have the same name.");
     // Cap checked before launching anything.
@@ -285,7 +285,7 @@ export class AgentCommunicationService {
         planFirst ? `${PLAN_INSTRUCTION} The founder approves from Noyau; notify ${lead} that your plan is awaiting approval.` : null,
         callerSessionId ? `When finished, send a short report to ${lead}${reportCommand ? ` (${reportCommand} send ${callerSessionId} "...")` : ""}.` : "When finished, summarize your work in a few lines for the founder.",
       ].filter(Boolean).join("\n");
-      const result = await this.create({ name: member.name, assistant: member.assistant || assistant, model: member.assistant && member.assistant !== assistant ? null : model, projectId, projectName: projectId, cwd, prompt, description: `Team "${topic.slice(0, 60)}": ${member.task.slice(0, 80) || member.name}`, worktree, callerSessionId, callerName, profileId, engineStrict, pickByQuota });
+      const result = await this.create({ name: member.name, assistant: member.assistant || assistant, model: member.assistant && member.assistant !== assistant ? null : model, projectId, projectName: projectId, cwd, prompt, description: `Team "${topic.slice(0, 60)}": ${member.task.slice(0, 80) || member.name}`, worktree, callerSessionId, callerName, profileId, engineStrict: engineStrict || member.engineStrict, pickByQuota });
       created.push({ id: result.agent?.id, name: result.agent?.name, assistant: result.agent?.assistant, projectId: result.agent?.projectId || null, worktree: result.worktree || null, ...(result.engineFallback ? { engineFallback: result.engineFallback } : {}) });
     }
     // The UI groups teammates under their common subject.

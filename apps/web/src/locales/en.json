@@ -6016,6 +6016,8 @@
   "projects.lastRunLaunch": "Last run",
   "projects.lastSortDidNotFinish": "The last sort did not finish. You can start another one.",
   "projects.launchAgents": "Launch {0} agents",
+  "projects.teamStartedOtherEngine": "Team launched. Some agents started on another engine:",
+  "projects.engineFallbackLine": "{0} runs on {1}: {2} is out of quota.",
   "projects.launchTeam": "Launch team",
   "projects.layoutNotSaved": "Layout not saved: {0}",
   "projects.list": "← List",

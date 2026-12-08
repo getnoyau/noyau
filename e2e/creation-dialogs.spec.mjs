@@ -74,6 +74,48 @@ for (const [width, height, tag] of [[1280, 860, "desktop"], [390, 844, "phone"]]
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/equipe-${tag}-${theme}.png`, animations: "disabled" });
   });
 
+  test(`New team: only a clicked engine is strict, fallback shown (${tag}, ${theme})`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page, theme);
+    // The server's answer when the pre-selected engine is out of quota.
+    await page.evaluate(() => {
+      const inner = window.fetch;
+      window.fetch = async (input, init = {}) => {
+        if (String(input).includes("/api/agent-tools/team") && init.method === "POST") {
+          const body = JSON.parse(init.body);
+          window.__teamBody = body;
+          const agents = body.members.map((member, index) => ({ id: `team-${index}`, name: member.name, assistant: member.engineStrict ? member.assistant : "codex",
+            ...(member.engineStrict ? {} : { engineFallback: { from: member.assistant, to: "codex", reason: `${member.assistant} quota exhausted` } }) }));
+          return new Response(JSON.stringify({ success: true, topic: body.topic, agents, team: null }), { status: 201, headers: { "content-type": "application/json" } });
+        }
+        return inner(input, init);
+      };
+    });
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent("noyau:team-launch", { detail: {} })));
+    const modal = page.getByRole("dialog", { name: "Nouvelle équipe" });
+    await expect(modal).toBeVisible();
+    await modal.getByRole("button", { name: /Front/ }).click();
+    await modal.getByRole("button", { name: /Tests/ }).click();
+    await modal.locator(".team-card").nth(1).getByRole("radiogroup", { name: "Moteur" }).getByRole("radio", { name: "Antigravity" }).click();
+    await modal.locator("#team-topic").fill("Checkout");
+    const launch = modal.locator(".ny-modal-actions .ny-btn--primary");
+    await expect(launch).toBeEnabled();
+    await launch.click();
+    const notice = modal.locator(".team-fallback");
+    await expect(notice).toBeVisible();
+    const body = await page.evaluate(() => window.__teamBody);
+    expect(body.members.map((member) => [member.assistant, member.engineStrict])).toEqual([["claude", false], ["antigravity", true]]);
+    await expect(notice.locator("li")).toHaveCount(1);
+    await expect(notice).toContainText("runs on Codex: Claude is out of quota.");
+    await expect(notice).toBeInViewport();
+    // Off the button the Launch click left the pointer on: the audit cannot read the hover colour-mix.
+    await modal.locator(".ny-modal-title").hover();
+    expect(await auditUi(page, { scope: ".team-launch" })).toEqual([]);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/team-fallback-${tag}-${theme}.png`, animations: "disabled" });
+    await modal.locator(".ny-modal-actions .ny-btn--primary").click();
+    await expect(modal).toBeHidden();
+  });
+
   test(`Composer: send-later clock (${tag}, ${theme})`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await open(page, theme, "demo-atlas-checkout");

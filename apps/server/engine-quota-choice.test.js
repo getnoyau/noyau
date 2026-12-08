@@ -118,3 +118,11 @@ test("quota service probe: primary first, then a funded account, live Claude rea
   assert.deepEqual(await service.engineQuota("codex"), { exhausted: true });
   assert.deepEqual(await service.engineQuota("antigravity"), { exhausted: true });
 });
+
+test("team: a member's own strict engine is kept, the others fall back and report it", async () => {
+  const { service, calls } = serviceWith({ claude: { exhausted: true } });
+  const result = await service.createTeam({ topic: "Checkout", assistant: "claude", pickByQuota: true, members: [{ name: "Front", assistant: "claude" }, { name: "Tests", assistant: "claude", engineStrict: true }] });
+  assert.deepEqual(calls.map((call) => call.assistant), ["codex", "claude"]);
+  assert.deepEqual(result.agents[0].engineFallback, { from: "claude", to: "codex", reason: "claude quota exhausted" });
+  assert.equal(result.agents[1].engineFallback, undefined);
+});
