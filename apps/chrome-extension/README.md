@@ -26,11 +26,12 @@ User guide: `apps/site/docs/en/chrome-extension.md`. Privacy: `apps/site/docs/en
 | `src/lend.js` | Lending a tab: the panel long-polls `/api/extension/lend/:id/next`, runs each action in the lent tab (`operateInTab`), posts the result. Site access per lending, toolbar badge and on-page bar with **Stop**, take-over on any real click or key in the page. |
 | `apps/server/lent-tabs.js` | The server half: actions queued per agent, checked like mission-browser actions, results reshaped and capped; `routes/mission-browser.js` routes an agent's commands there while its tab is lent. |
 | `src/remote.js` | Watching and driving a lent tab from Noyau (the user's phone): `Page.startScreencast` frames posted to the server while the pane watches, the user's taps and keys replayed with `Input.dispatch*` through `chrome.debugger`. Page and Input domains only. |
+| `src/handover.js` | Hand-over: a page Noyau asks this browser to open for the user (bot check, sign-in), in a new tab with no host permission and no script. Only the user's screencast and input through `remote.js`; agent actions are refused. |
 | `src/background.js` | Opens the panel from the toolbar; right-click **Attach this page to Noyau**; clears a lending whose panel closed. |
 
 ## Permissions
 
-`sidePanel`, `storage`, `activeTab`, `scripting`, `contextMenus`, `debugger`; host access to `localhost`/`127.0.0.1`, and to the user's server, requested at pairing (`optional_host_permissions`). No content scripts, no `tabs`, no `externally_connectable`.
+`sidePanel`, `storage`, `activeTab`, `scripting`, `contextMenus`, `debugger`, `alarms` (wakes the hand-over inbox poll); host access to `localhost`/`127.0.0.1`, and to the user's server, requested at pairing (`optional_host_permissions`). No content scripts, no `tabs`, no `externally_connectable`.
 
 ## Lending a tab
 
@@ -49,4 +50,5 @@ The Noyau browser pane (on the phone or another computer) shows a lent tab live,
 - The server asks for frames only while a pane watches (`watch` signal in the action queue). The panel then attaches `chrome.debugger` to that one tab: Chrome shows its "started debugging this browser" bar until nobody watches. Cancelling that bar stops the sharing (the pane says so).
 - Frames: `Page.startScreencast` scaled to the widest watching screen, one upload at a time (`POST /lend/:id/frame`), plus one still frame for a page that does not repaint.
 - Input: only from the user's own Noyau session (never the agent's), only while the user holds the tab; clicks, text, keys and wheel as trusted events (`Input.dispatchMouseEvent`, `insertText`, `dispatchKeyEvent`). What the user types is never logged.
+- Hand-over: while paired, the background long-polls `/api/extension/handovers/next`. A request opens the page in a new tab of this Chrome; the user watches and drives it from Noyau, then hands back (the tab stays open). Agents cannot read or act in that tab.
 - The agent never gets the frames. `debugger` cannot be an optional permission in Chrome, so it is asked at install.
