@@ -363,10 +363,14 @@ export function AgentConversation({ session, connected, api, dictating = false, 
       window.history.replaceState(window.history.state, "", `${window.location.pathname}${params.toString() ? `?${params}` : ""}`);
       open({ detail: { pane: "browser" } });
     }
+    // The browser pane's "Back to the conversation": on a narrow screen the pane covers the thread.
+    const closeNarrow = () => { if (window.innerWidth <= 900) setTimelineOpen(false); };
     window.addEventListener("noyau:open-timeline", open);
+    window.addEventListener("noyau:close-timeline", closeNarrow);
     window.addEventListener("noyau:open-find", openFind);
     return () => {
       window.removeEventListener("noyau:open-timeline", open);
+      window.removeEventListener("noyau:close-timeline", closeNarrow);
       window.removeEventListener("noyau:open-find", openFind);
     };
   }, [session.id]);

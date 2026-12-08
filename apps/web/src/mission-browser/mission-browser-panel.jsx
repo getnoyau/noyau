@@ -9,6 +9,8 @@ import { LiveStage, ZOOM_FACTOR } from "./live-stage.jsx";
 import { TypeBar } from "./type-bar.jsx";
 import { BotCheckNotice } from "./bot-check-notice.jsx";
 import { ContinueInChrome, HANDOVER_EVENT, suitsUserChrome } from "./continue-in-chrome.jsx";
+import { ChromeAccessPrompt } from "./chrome-access-prompt.jsx";
+import { ClampedText } from "./clamped-text.jsx";
 import { VaultSheet } from "./vault-sheet.jsx";
 import { annotationContext, stepLabel } from "./mission-browser-context.js";
 import { RecordingsList } from "./recordings-list.jsx";
@@ -121,19 +123,20 @@ const isPhone = () => typeof window !== "undefined" && Boolean(window.matchMedia
 
 // What the agent asked the user to do; "Done, hand back" answers it and the agent carries on.
 // chrome: { api, sessionId, url } when the page can move to the user's own Chrome instead.
-function AskBanner({ ask, onDone, chrome = null }) {
+function AskBanner({ ask, onDone, chrome = null, pairing = null }) {
   const [note, setNote] = useState("");
   return (
     <div className="mission-browser-ask" role="status" data-testid="mission-browser-ask">
       <div className="mission-browser-ask-text">
         <strong>{tr("missionBrowser.yourTurn")}</strong>
-        <span>{ask.reason}</span>
+        <ClampedText text={ask.reason} />
       </div>
       <form className="mission-browser-row" onSubmit={(event) => { event.preventDefault(); onDone(note.trim()); }}>
         <input value={note} onChange={(event) => setNote(event.target.value)} placeholder={tr("missionBrowser.noteForAgent")} aria-label={tr("missionBrowser.noteForAgent")} />
         <button type="submit" className="ny-btn ny-btn--primary" data-testid="mission-browser-done">{tr("missionBrowser.doneHandBack")}</button>
       </form>
       {chrome && <div className="mission-browser-row"><ContinueInChrome {...chrome} /></div>}
+      {pairing}
     </div>
   );
 }
@@ -200,6 +203,13 @@ function MissionBrowserBody({ session, api, onInsert, onLocalPreview, path = "/b
     if (next && controller === "agent" && isPhone()) setIsFullscreen(false);
   }
 
+  // Full screen or not, the conversation is one tap away (the phone shows the pane over it).
+  function leave() {
+    setIsFullscreen(false);
+    setIsTyping(false);
+    window.dispatchEvent(new CustomEvent("noyau:close-timeline"));
+  }
+
   function closeVault(saved) {
     setIsVaultOpen(false);
     if (!saved && draft) setDismissedDraftId(draft.id);
@@ -210,12 +220,13 @@ function MissionBrowserBody({ session, api, onInsert, onLocalPreview, path = "/b
     <div className={`mission-browser-live${isFullscreen ? " mission-browser is-fullscreen" : ""}${isTyping ? " is-typing" : ""}`} data-testid="mission-browser-live">
       <Toolbar browser={browser} tool={tool} setTool={setTool} isUserDriving={isUserDriving} onDriver={setDriver} isLent={isLent} />
       <div className={`mission-browser-status ${isUserDriving ? "is-user" : "is-agent"}`} role="status">
+        {(isFullscreen || isPhone()) && <button type="button" className="ny-btn mission-browser-back" onClick={leave} aria-label={tr("missionBrowser.backToConversation")} title={tr("missionBrowser.backToConversation")} data-testid="mission-browser-leave"><AppIcon name="chevron-left" size={14} /><span>{tr("missionBrowser.conversation")}</span></button>}
         <span className="mission-browser-driver-dot" aria-hidden="true" />
         <span className="mission-browser-status-text">{isUserDriving ? tr("missionBrowser.youDrive") : tr("missionBrowser.agentDrives")}{lastStep ? ` · ${stepLabel(lastStep)}` : ""}</span>
         <button type="button" className="mission-browser-icon" aria-label={isFullscreen ? tr("missionBrowser.exitFullscreen") : tr("missionBrowser.fullscreen")} title={isFullscreen ? tr("missionBrowser.exitFullscreen") : tr("missionBrowser.fullscreen")} onClick={() => setIsFullscreen(!isFullscreen)} data-testid="mission-browser-fullscreen"><AppIcon name={isFullscreen ? "minimize" : "expand"} size={14} /></button>
         {!isFullscreen && !isLent && <button type="button" className="mission-browser-icon" aria-label={tr("missionBrowser.closeBrowser")} title={tr("missionBrowser.closeBrowser")} onClick={browser.close}><AppIcon name="close" size={14} /></button>}
       </div>
-      {ask && <AskBanner key={ask.id} ask={ask} onDone={(note) => setDriver("agent", note)} chrome={!isLent && browser.chrome?.online && suitsUserChrome(ask, browser.state?.botCheck) ? { api, sessionId: session.id, url: browser.state?.url } : null} />}
+      {ask && <AskBanner key={ask.id} ask={ask} onDone={(note) => setDriver("agent", note)} chrome={!isLent && browser.chrome?.online && suitsUserChrome(ask, browser.state?.botCheck) ? { api, sessionId: session.id, url: browser.state?.url } : null} pairing={!isLent && !browser.chrome?.online ? <ChromeAccessPrompt api={api} /> : null} />}
       {browser.state?.botCheck && <div className="mission-browser-botcheck"><BotCheckNotice url={browser.state.url} /></div>}
       {isLent && <p className={`mission-browser-lent-note${remoteNote ? " is-warning" : ""}`} role="status" data-testid="mission-browser-lent-note">{tr(remoteNote || "missionBrowser.lentDebugBar")}</p>}
       {isUserDriving && <DriveBar zoom={zoom} stageRef={stageRef} isTyping={isTyping} onKeyboard={() => setIsTyping(!isTyping)} onVault={isLent ? null : () => setIsVaultOpen(true)} />}

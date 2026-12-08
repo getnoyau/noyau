@@ -160,3 +160,5 @@
 .mission-browser-lent-label { display: inline-flex; align-items: center; gap: var(--ny-space-1); min-height: 44px; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
 .mission-browser-lent-note { margin: 0; padding: var(--ny-space-1) var(--ny-space-3); color: var(--ny-text-muted); font-size: var(--ny-text-xs); line-height: 1.4; }
 .mission-browser-lent-note.is-warning { background: var(--ny-warning-surface); color: var(--ny-state-waiting); }
+.mission-browser-status .ny-btn.mission-browser-back { flex: none; gap: 4px; height: 44px; min-height: 44px; padding: 0 var(--ny-space-3) 0 var(--ny-space-2); }
+.mission-browser-ask .clamped-text-body { font-size: var(--ny-text-sm); }

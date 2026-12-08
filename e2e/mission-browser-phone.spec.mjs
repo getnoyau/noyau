@@ -14,13 +14,13 @@ const SIGNUP_HTML = `<body style="margin:0;font:16px system-ui;background:#fafaf
 
 // A fake server: one frame rendered by Chromium, an agent that asked the user to act, a locked project vault.
 // silentStream: the live stream sends no frame (a still page, a slow relay); closeOnStream: the browser closes under the ask.
-async function mockServer(page, browserContext, { silentStream = false, closeOnStream = false, canGoBack = false, botCheck = null, lent = null, chrome = false } = {}) {
+async function mockServer(page, browserContext, { silentStream = false, closeOnStream = false, canGoBack = false, botCheck = null, lent = null, chrome = false, pairing = false, reason = REASON } = {}) {
   const shot = await browserContext.newPage();
   await shot.setViewportSize({ width: 1280, height: 800 });
   await shot.setContent(SIGNUP_HTML);
   const frame = (await shot.screenshot({ type: "jpeg", quality: 70 })).toString("base64");
   await shot.close();
-  const server = { open: true, frameRequests: 0, controller: "user", ask: { id: "ask-mx1-0a0b0c", reason: REASON, atMs: Date.UTC(2026, 11, 8, 9) }, vaultDraft: null, vaultUnlocked: false, actions: [], controls: [], saved: [], streamQueries: [], handover: false, handovers: [], handoverActions: [], handoverControls: [] };
+  const server = { open: true, frameRequests: 0, controller: "user", ask: { id: "ask-mx1-0a0b0c", reason, atMs: Date.UTC(2026, 11, 8, 9) }, vaultDraft: null, vaultUnlocked: false, actions: [], controls: [], saved: [], streamQueries: [], handover: false, handovers: [], handoverActions: [], handoverControls: [], pairing, pairingAnswers: [] };
   const state = () => ({ url: "https://social.example/signup", controller: server.controller, viewport: "desktop", widthPx: 1280, heightPx: 800, recording: null, steps: [{ atMs: 2, actor: "agent", action: "ask", note: REASON }], annotationCount: 0, canGoBack, botCheck, ask: server.ask, vaultDraft: server.vaultDraft, ...(lent ? { lent: true, remote: lent.remote, site: "https://social.example" } : {}) });
   await page.route("**/api/**", async (route) => {
     const request = route.request();
@@ -28,6 +28,8 @@ async function mockServer(page, browserContext, { silentStream = false, closeOnS
     const { pathname } = url;
     const body = request.postDataJSON?.() || {};
     const json = (data, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(data) });
+    if (pathname === "/api/extension/pair-requests") return json({ requests: server.pairing ? [{ id: "r1", name: "Chrome", code: "5JG-Q5K", createdAt: 1, expiresAt: Date.now() + 3_600_000 }] : [] });
+    if (pathname.startsWith("/api/extension/pair-requests/")) { server.pairingAnswers.push({ method: request.method(), pathname }); server.pairing = false; return json({ approved: true }); }
     if (pathname === BASE && request.method() === "GET") return json({ open: server.open, state: server.open ? state() : null, recordings: [], chrome: { online: chrome, handover: server.handover } });
     // The page continued in the user's own Chrome: the same live view, through the extension.
     const handoverState = () => ({ lent: true, handover: true, url: "https://social.example/signup", title: "Sign up", site: "https://social.example", controller: "user", remote: "on", widthPx: 1280, heightPx: 800, ask: server.ask, botCheck: null, canGoBack: true, steps: [] });
@@ -369,3 +371,49 @@ for (const theme of ["noyau", "light"]) {
     });
   }
 }
+
+const LONG_REASON = "Open npm's sign-in page, tick the Cloudflare check, then sign in with the account in the vault, type the code from the e-mail npm sends, and hand back once the dashboard shows.";
+
+// On a phone: a long ask stays two lines, a pending Chrome connection is approved where the user already is, and the
+// conversation is always one tap away from the full-screen browser.
+for (const theme of ["noyau", "light"]) {
+  for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 800 }]]) {
+    test(`ask card ${label} ${theme}: two lines of reason, the pending Chrome connection approved inline`, async ({ page, context }) => {
+      await page.setViewportSize(viewport);
+      const server = await mockServer(page, context, { pairing: true, reason: LONG_REASON });
+      await page.goto(`/e2e/mission-browser.html?theme=${theme}&ask=${encodeURIComponent(LONG_REASON)}&pane=0`);
+      const card = page.getByTestId("browser-ask-card");
+      const reason = card.getByTestId("clamped-text");
+      await expect(card.getByTestId("chrome-access-code")).toHaveText("5JG-Q5K");
+      const lineHeight = await reason.evaluate((node) => parseFloat(getComputedStyle(node).lineHeight));
+      expect((await reason.boundingBox()).height).toBeLessThanOrEqual(lineHeight * 2 + 1);
+      expect((await card.getByTestId("chrome-access-approve").boundingBox()).height).toBeGreaterThanOrEqual(44);
+      expect(await auditUi(page, { scope: ".bench-card" })).toEqual([]);
+      await page.screenshot({ path: shotPath(`ask-card-pairing-${label}-${theme}.png`) });
+
+      await card.getByRole("button", { name: "Show more" }).click();
+      expect((await reason.boundingBox()).height).toBeGreaterThan(lineHeight * 2 + 1);
+      await card.getByTestId("chrome-access-approve").click();
+      await expect.poll(() => server.pairingAnswers[0]).toEqual({ method: "POST", pathname: "/api/extension/pair-requests/r1/approve" });
+      await expect(card.getByTestId("chrome-access-prompt")).toHaveCount(0);
+    });
+  }
+
+  test(`browser pane phone ${theme}: the pending connection in the ask banner, and a way back to the conversation`, async ({ page, context }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mockServer(page, context, { pairing: true, reason: LONG_REASON });
+    await page.goto(`/e2e/mission-browser.html?theme=${theme}`);
+    const live = page.getByTestId("mission-browser-live");
+    await expect(live).toHaveClass(/is-fullscreen/);
+    await expect(page.getByTestId("mission-browser-ask").getByTestId("chrome-access-code")).toHaveText("5JG-Q5K");
+    const leave = page.getByTestId("mission-browser-leave");
+    await expect(leave).toBeVisible();
+    expect((await leave.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    expect(await auditUi(page, { scope: ".mission-browser-live" })).toEqual([]);
+    await page.screenshot({ path: shotPath(`mission-browser-pairing-phone-${theme}.png`) });
+    await leave.click();
+    await expect(live).not.toHaveClass(/is-fullscreen/);
+    await expect(page.getByTestId("timeline-closed")).toHaveAttribute("data-count", "1");
+  });
+}
+

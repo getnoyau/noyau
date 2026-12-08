@@ -19,7 +19,7 @@ const USAGE = `Usage: node scripts/noyau-browser.mjs <command>
   screenshot <file.png>    save what the page shows
   annotations              notes the user pinned on the page (selector, box, image path)
   record start [title] | record stop | recordings
-  ask "<what to do>" [--timeout <minutes>]
+  ask "<what to do>" [--timeout <minutes>]   (one short sentence: the user reads it on a phone)
                            hand the browser to the user (captcha, SMS or e-mail code, sign-in) and wait
                            until they hand it back; exit 0 done, 2 timed out, 3 cancelled or closed
   fill-secret --generate --name <ENTRY> [--username u] [--email e] [--url u] [--notes t] [--selector css] [--length n]

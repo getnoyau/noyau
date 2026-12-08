@@ -14,7 +14,8 @@ const CODE_TTL_MS = 10 * 60_000;
 const MAX_LIVE_CODES = 3;
 // Access requests started from the extension: a short code both screens show, approved from a signed-in Noyau.
 const REQUEST_CODE_LENGTH = 6;
-const REQUEST_TTL_MS = 10 * 60_000;
+// Long enough for the user to reach their phone; the code still has to match what the panel shows.
+const REQUEST_TTL_MS = 60 * 60_000;
 const MAX_PENDING_REQUESTS = 5;
 export const PAGE_TEXT_LIMIT = 50 * 1024;
 

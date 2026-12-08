@@ -206,7 +206,9 @@ test("an access request from the extension: a short code, approved once from Noy
   assert.equal((await pairing.collect(refused.view.requestId)).status, "denied");
 
   const late = pairing.request({ name: "Chrome" });
-  clock += 10 * 60_000;
+  clock += 30 * 60_000;
+  assert.equal(pairing.pendingRequests().length, 1, "still there while the user reaches their phone");
+  clock += 30 * 60_000;
   assert.deepEqual(pairing.pendingRequests(), []);
   assert.equal((await pairing.collect(late.view.requestId)).status, "expired");
 

@@ -1,0 +1,8 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.chrome-access-prompt { display: grid; gap: var(--ny-space-2, 8px); }
+.chrome-access-prompt-item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ny-space-2, 8px); padding: var(--ny-space-2, 8px) var(--ny-space-3, 12px); border: 1px solid var(--ny-accent); border-radius: var(--ny-radius-md, 8px); background: var(--ny-accent-soft); color: var(--ny-text); font-size: var(--ny-text-sm, 14px); line-height: 1.4; }
+.chrome-access-prompt-text { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+.chrome-access-prompt-text code { font-family: var(--ny-font-mono, monospace); font-weight: 700; letter-spacing: 0.06em; white-space: nowrap; }
+.chrome-access-prompt-actions { display: flex; flex: 1 0 auto; gap: var(--ny-space-2, 8px); justify-content: flex-end; }
+.chrome-access-prompt-actions .ny-btn { flex: 1 1 0; height: 44px; min-height: 44px; }
+.chrome-access-prompt-error { margin: 0; color: var(--ny-state-danger); font-size: var(--ny-text-xs, 12px); }
