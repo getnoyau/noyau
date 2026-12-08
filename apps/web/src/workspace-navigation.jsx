@@ -149,7 +149,13 @@ export function WorkspaceNavigation({ api, isAdmin = false, interactions = {}, p
     const mobileMenu = (event) => { setScreen(""); setSheet(event.detail?.sheet === "new" && onNewAgent ? "new" : "more"); };
     const mobileThreads = () => openThreads();
     // "Manage skills" from the Agents list or Espace: the screen covers the skills page, so close it and come back to it.
-    const openSkills = () => { setSheet(""); setScreen((current) => { origin.current = SCREENS.includes(current) ? current : ""; return ""; }); };
+    // From a thread opened from the list, leaving the thread must not bring the list back over the skills page.
+    const openSkills = () => {
+      const fromList = returnTo.current === "threads";
+      returnTo.current = "";
+      setSheet("");
+      setScreen((current) => { origin.current = SCREENS.includes(current) ? current : fromList ? "threads" : ""; return ""; });
+    };
     const events = [["noyau:view-back", viewBack], ["noyau:open-skills", openSkills], [PREPARE_EVENT, prepare], ["noyau:choose-agent", chooseAgent], ["noyau:choose-project", chooseProject], ["noyau:mobile-menu", mobileMenu], ["noyau:mobile-threads", mobileThreads]];
     for (const [name, handler] of events) window.addEventListener(name, handler);
     return () => { for (const [name, handler] of events) window.removeEventListener(name, handler); };
