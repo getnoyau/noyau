@@ -134,6 +134,14 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primary
     response.set({ "Content-Type": "image/png", "Cache-Control": "no-store" }).send(image);
   }));
 
+  // The page as it is now, for a viewer whose live stream has not delivered a frame (still page, slow relay).
+  router.get("/api/sessions/:id/browser/frame", handle(async ({ request, sessionId }) => {
+    notInLentTab(sessionId);
+    const frame = await openSession(request).snapshot({ maxWidthPx: Number(request.query.maxWidth) || null });
+    if (!frame) throw httpError("The page has no image yet.", 404);
+    return frame;
+  }));
+
   router.post("/api/sessions/:id/browser/control", handle(({ request, actor, sessionId }) => {
     notInLentTab(sessionId);
     if (actor !== "user") throw httpError("Only the user can take over or hand back the browser.", 403);
@@ -156,10 +164,12 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primary
     return id;
   };
 
-  router.post("/api/sessions/:id/browser/ask", handle(({ request, actor, sessionId }) => {
+  router.post("/api/sessions/:id/browser/ask", handle(async ({ request, actor, sessionId }) => {
     notInLentTab(sessionId);
     agentOnly(actor, "Only the agent asks the user to act.");
-    const ask = openSession(request).requestUser(request.body?.reason);
+    const session = openSession(request);
+    await session.refreshBotCheck();
+    const ask = session.requestUser(request.body?.reason);
     Promise.resolve(notifyAsk(sessionId, ask)).catch(() => {});
     return ask;
   }));

@@ -7,6 +7,7 @@ import { Skeleton } from "../ui/skeleton.jsx";
 import { installViewportVars } from "../mobile/viewport.js";
 import { LiveStage, ZOOM_FACTOR } from "./live-stage.jsx";
 import { TypeBar } from "./type-bar.jsx";
+import { BotCheckNotice } from "./bot-check-notice.jsx";
 import { VaultSheet } from "./vault-sheet.jsx";
 import { annotationContext, stepLabel } from "./mission-browser-context.js";
 import { RecordingsList } from "./recordings-list.jsx";
@@ -63,6 +64,7 @@ function StartScreen({ browser, api, session, onLocalPreview }) {
           {servers.map((server) => <button key={server} type="button" className="mission-browser-chip" onClick={() => browser.open({ url: server, viewport })}>{server.replace("http://", "")}</button>)}
         </div>
       )}
+      {browser.closedDuringAsk && <p className="mission-browser-notice" role="alert" data-testid="mission-browser-closed-ask">{tr("missionBrowser.closedDuringAsk")}</p>}
       {browser.isUnavailable && <p className="mission-browser-muted" role="status">{tr("missionBrowser.unavailable")}</p>}
       {onLocalPreview && <button type="button" className="mission-browser-link" onClick={onLocalPreview}>{tr("missionBrowser.useLocalPreview")}</button>}
     </div>
@@ -78,7 +80,7 @@ function Toolbar({ browser, tool, setTool, isUserDriving, onDriver }) {
     <div className="mission-browser-toolbar">
       <div className="mission-browser-row">
         {[["back", "chevron-left"], ["reload", "refresh"]].map(([type, icon]) => (
-          <button key={type} type="button" className="mission-browser-icon" disabled={!isUserDriving} aria-label={tr(`missionBrowser.${type}`)} title={tr(`missionBrowser.${type}`)} onClick={() => browser.act({ type })}><AppIcon name={icon} size={14} /></button>
+          <button key={type} type="button" className="mission-browser-icon" disabled={!isUserDriving || (type === "back" && !browser.state?.canGoBack)} data-testid={`mission-browser-${type}`} aria-label={tr(`missionBrowser.${type}`)} title={tr(`missionBrowser.${type}`)} onClick={() => browser.act({ type })}><AppIcon name={icon} size={14} /></button>
         ))}
         <form className="mission-browser-address" onSubmit={(event) => { event.preventDefault(); setIsEditing(false); if (address.trim()) browser.navigate(address.trim()); }}>
           <input value={address} onFocus={() => setIsEditing(true)} onBlur={() => setIsEditing(false)} onChange={(event) => setAddress(event.target.value)} aria-label={tr("missionBrowser.address")} placeholder="https://" />
@@ -195,6 +197,7 @@ function MissionBrowserBody({ session, api, onInsert, onLocalPreview }) {
         {!isFullscreen && <button type="button" className="mission-browser-icon" aria-label={tr("missionBrowser.closeBrowser")} title={tr("missionBrowser.closeBrowser")} onClick={browser.close}><AppIcon name="close" size={14} /></button>}
       </div>
       {ask && <AskBanner key={ask.id} ask={ask} onDone={(note) => setDriver("agent", note)} />}
+      {browser.state?.botCheck && <div className="mission-browser-botcheck"><BotCheckNotice url={browser.state.url} /></div>}
       {isUserDriving && <DriveBar zoom={zoom} stageRef={stageRef} isTyping={isTyping} onKeyboard={() => setIsTyping(!isTyping)} onVault={() => setIsVaultOpen(true)} />}
       <LiveStage
         ref={stageRef}

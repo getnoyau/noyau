@@ -205,6 +205,20 @@ try {
       method: "POST",
     });
     print(res);
+  } else if (command === "engine" || command === "switch") {
+    const [target, engine] = args.slice(1);
+    const usage = "Usage: node scripts/noyau-agent.mjs engine 'Agent name or ID' claude|codex|antigravity [--model <id>] [--effort <level>] [--account <claudeAccountId>]";
+    if (!target || !["claude", "codex", "antigravity"].includes(engine)) throw new Error(usage);
+    const option = (name) => { const index = args.indexOf(`--${name}`); return index > 0 ? args[index + 1] : undefined; };
+    const { agents = [] } = await api("/api/agent-tools/agents");
+    const wanted = String(target).toLowerCase();
+    const agent = agents.find((item) => [item.id, item.sessionId, ...(item.aliases || [])].includes(target))
+      || agents.find((item) => String(item.name || "").toLowerCase() === wanted);
+    if (!agent) throw new Error(`No agent named or with ID "${target}".`);
+    print(await api(`/api/sessions/${encodeURIComponent(agent.sessionId || agent.id)}/migrate`, {
+      method: "POST",
+      body: JSON.stringify({ target: engine, model: option("model"), effort: option("effort"), claudeAccountId: option("account") }),
+    }));
   } else if (command === "alias") {
     const [target, alias] = args.slice(1);
     if (!target || !alias) throw new Error("Usage: node scripts/noyau-agent.mjs alias 'Stable ID or name' 'Verified former ID'");
@@ -387,6 +401,8 @@ try {
   Create a Noyau agent for a project with an initial prompt (inherits the yolo/dangerous permission by default).
 - assign <agent> <project>   : Assign an existing agent to a project by name or ID.
 - stop <agent>              : Stop and remove a Noyau agent.
+- engine <agent> <claude|codex|antigravity> [--model <id>] [--effort <level>] [--account <id>]
+                            : Move the agent to another engine; it keeps its ID, memory and conversation.
 - list                      : List agents (stable ID, session ID, current engine, former IDs, project, and status).
 - rename <agent> <new name> : Rename the agent without changing its stable ID, aliases, or memory.
 - alias <agent> <formerId>   : Attach a verified former ID (owner only; duplicates are rejected).

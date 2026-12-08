@@ -49,7 +49,8 @@ function withoutInputBox(lines) {
   return [...lines.slice(0, rules[1] + 1), ...lines.slice(rules[0])];
 }
 
-const CODEX_COMPOSER_FOOTER = /\d+% context (?:left|used)/i;
+// Older Codex shows "% context left"; newer shows "<model> <effort> · <cwd>".
+const CODEX_COMPOSER_FOOTER = /\d+% context (?:left|used)|^\s*(?:gpt|o\d|codex)[\w.-]*\s+(?:minimal|low|medium|high|xhigh)\s+·/i;
 
 export function paneAgentState(screen) {
   const clean = String(screen || "").replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "").replace(/\n+$/, "");

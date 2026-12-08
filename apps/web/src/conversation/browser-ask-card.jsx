@@ -3,6 +3,7 @@
 import React from "react";
 import { AppIcon } from "../app-icon.jsx";
 import { tr } from "../i18n.js";
+import { BotCheckNotice, OpenInMyBrowser } from "../mission-browser/bot-check-notice.jsx";
 
 export function openBrowserPane() {
   window.dispatchEvent(new CustomEvent("noyau:open-timeline", { detail: { pane: "browser" } }));
@@ -18,8 +19,10 @@ export function BrowserAskCard({ ask }) {
         </span>
       </div>
       <p className="agent-chat-browser-ask-reason">{ask.reason}</p>
+      {ask.botCheck && <BotCheckNotice withButton={false} />}
       <div className="agent-chat-secret-row">
-        <button type="button" className="primary agent-chat-secret-save" onClick={openBrowserPane}>{tr("conversation.browserAskOpen")}</button>
+        {ask.botCheck && <OpenInMyBrowser url={ask.url} isPrimary />}
+        <button type="button" className={`${ask.botCheck ? "ny-btn" : "primary"} agent-chat-secret-save`} onClick={openBrowserPane}>{tr("conversation.browserAskOpen")}</button>
       </div>
     </div>
   );

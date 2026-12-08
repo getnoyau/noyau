@@ -13,23 +13,32 @@ const SIGNUP_HTML = `<body style="margin:0;font:16px system-ui;background:#fafaf
 <div style="height:80px;border:2px dashed #999;display:grid;place-items:center">I'm not a robot</div><button style="font-size:20px;padding:12px;background:#2b6;color:#fff;border:0;border-radius:8px">Sign up</button></main></body>`;
 
 // A fake server: one frame rendered by Chromium, an agent that asked the user to act, a locked project vault.
-async function mockServer(page, browserContext) {
+// silentStream: the live stream sends no frame (a still page, a slow relay); closeOnStream: the browser closes under the ask.
+async function mockServer(page, browserContext, { silentStream = false, closeOnStream = false, canGoBack = false, botCheck = null } = {}) {
   const shot = await browserContext.newPage();
   await shot.setViewportSize({ width: 1280, height: 800 });
   await shot.setContent(SIGNUP_HTML);
   const frame = (await shot.screenshot({ type: "jpeg", quality: 70 })).toString("base64");
   await shot.close();
-  const server = { controller: "user", ask: { id: "ask-mx1-0a0b0c", reason: REASON, atMs: Date.UTC(2026, 11, 8, 9) }, vaultDraft: null, vaultUnlocked: false, actions: [], controls: [], saved: [], streamQueries: [] };
-  const state = () => ({ url: "https://social.example/signup", controller: server.controller, viewport: "desktop", widthPx: 1280, heightPx: 800, recording: null, steps: [{ atMs: 2, actor: "agent", action: "ask", note: REASON }], annotationCount: 0, ask: server.ask, vaultDraft: server.vaultDraft });
+  const server = { open: true, frameRequests: 0, controller: "user", ask: { id: "ask-mx1-0a0b0c", reason: REASON, atMs: Date.UTC(2026, 11, 8, 9) }, vaultDraft: null, vaultUnlocked: false, actions: [], controls: [], saved: [], streamQueries: [] };
+  const state = () => ({ url: "https://social.example/signup", controller: server.controller, viewport: "desktop", widthPx: 1280, heightPx: 800, recording: null, steps: [{ atMs: 2, actor: "agent", action: "ask", note: REASON }], annotationCount: 0, canGoBack, botCheck, ask: server.ask, vaultDraft: server.vaultDraft });
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     const { pathname } = url;
     const body = request.postDataJSON?.() || {};
     const json = (data, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(data) });
-    if (pathname === BASE && request.method() === "GET") return json({ open: true, state: state(), recordings: [] });
+    if (pathname === BASE && request.method() === "GET") return json({ open: server.open, state: server.open ? state() : null, recordings: [] });
+    if (pathname === `${BASE}/frame`) { server.frameRequests += 1; return json({ data: frame, widthPx: 1280, heightPx: 800, atMs: 1 }); }
+    if (pathname === `${BASE}/open`) { server.opened = true; return json(state()); }
     if (pathname === `${BASE}/stream`) {
       server.streamQueries.push(url.search);
+      if (closeOnStream) {
+        server.open = false;
+        server.ask = null;
+        return route.fulfill({ status: 200, contentType: "text/event-stream", body: `event: state\ndata: ${JSON.stringify(state())}\n\nevent: closed\ndata: ${JSON.stringify({ hadAsk: true })}\n\n` });
+      }
+      if (silentStream) return route.fulfill({ status: 200, contentType: "text/event-stream", body: `event: state\ndata: ${JSON.stringify(state())}\n\n` });
       return route.fulfill({ status: 200, contentType: "text/event-stream", body: `event: state\ndata: ${JSON.stringify(state())}\n\nevent: frame\ndata: ${JSON.stringify({ data: frame, widthPx: 1280, heightPx: 800 })}\n\n` });
     }
     if (pathname === `${BASE}/control`) {
@@ -70,6 +79,60 @@ async function swipe(page, from, to, steps = 8) {
 for (const theme of ["noyau", "light"]) {
   test.describe(`phone ${theme}`, () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 3 });
+
+    test(`mission browser phone ${theme}: an ask shows the agent's page even when the live stream sends no frame, and back stays off on the first page`, async ({ page, context }) => {
+      const server = await mockServer(page, context, { silentStream: true });
+      await page.goto(`/e2e/mission-browser.html?theme=${theme}&ask=${encodeURIComponent(REASON)}`);
+      const live = page.getByTestId("mission-browser-live");
+      await expect(live).toHaveClass(/is-fullscreen/);
+      const screen = page.getByTestId("mission-browser-screen");
+      await expect(screen.locator("img")).toBeVisible({ timeout: 8000 });
+      await expect(page.getByText("Loading the page…")).toBeHidden();
+      expect(server.frameRequests).toBeGreaterThan(0);
+      // Taking over from the ask lands on the agent's page: back cannot leave it for the blank start page.
+      await expect(page.getByTestId("mission-browser-back")).toBeDisabled();
+      await expect(page.getByTestId("mission-browser-reload")).toBeEnabled();
+      expect(server.opened).toBeUndefined();
+      expect(await auditUi(page, { scope: ".mission-browser-live" })).toEqual([]);
+      await page.screenshot({ path: shotPath(`mission-browser-phone-still-frame-${theme}.png`) });
+    });
+
+    test(`mission browser phone ${theme}: a bot-check page says the site blocks automated browsers and offers the user's own browser`, async ({ page, context }) => {
+      const reason = "Tick the Cloudflare box on npm, then hand back.";
+      const login = "https://www.npmjs.com/login";
+      // The conversation card, as the phone shows it before the pane opens.
+      await page.goto(`/e2e/mission-browser.html?theme=${theme}&pane=0&ask=${encodeURIComponent(reason)}&botcheck=${encodeURIComponent(login)}`);
+      const card = page.getByTestId("browser-ask-card");
+      await expect(card.getByTestId("bot-check-notice")).toContainText("blocks automated browsers");
+      const open = card.getByTestId("bot-check-open");
+      await expect(open).toHaveAttribute("href", login);
+      await expect(open).toHaveAttribute("target", "_blank");
+      await expect(card.getByRole("button", { name: "Open the browser" })).toBeVisible();
+      expect(await auditUi(page, { scope: ".bench-card" })).toEqual([]);
+      await page.screenshot({ path: shotPath(`mission-browser-phone-botcheck-card-${theme}.png`) });
+
+      // The pane: the notice under the ask, hand back still there.
+      await mockServer(page, context, { botCheck: "cloudflare" });
+      await page.goto(`/e2e/mission-browser.html?theme=${theme}&ask=${encodeURIComponent(reason)}`);
+      const live = page.getByTestId("mission-browser-live");
+      await expect(live).toHaveClass(/is-fullscreen/);
+      await expect(live.getByTestId("bot-check-notice")).toContainText("Open the page in your own browser");
+      await expect(live.getByTestId("bot-check-open")).toHaveAttribute("href", "https://social.example/signup");
+      await expect(page.getByTestId("mission-browser-done")).toBeVisible();
+      await expect(page.getByTestId("mission-browser-takeover")).toContainText("Hand back");
+      expect(await auditUi(page, { scope: ".mission-browser-live" })).toEqual([]);
+      await page.screenshot({ path: shotPath(`mission-browser-phone-botcheck-pane-${theme}.png`) });
+    });
+
+    test(`mission browser phone ${theme}: a browser closed under the ask says so instead of opening a blank one`, async ({ page, context }) => {
+      const server = await mockServer(page, context, { closeOnStream: true });
+      await page.goto(`/e2e/mission-browser.html?theme=${theme}&ask=${encodeURIComponent(REASON)}`);
+      await expect(page.getByTestId("mission-browser-closed-ask")).toContainText("browser was closed");
+      await expect(page.getByTestId("mission-browser-live")).toHaveCount(0);
+      expect(server.opened).toBeUndefined();
+      expect(await auditUi(page, { scope: ".mission-browser" })).toEqual([]);
+      await page.screenshot({ path: shotPath(`mission-browser-phone-closed-ask-${theme}.png`) });
+    });
 
     test(`mission browser phone ${theme}: an ask opens full screen, tap, swipe, zoom, keyboard, vault, hand back`, async ({ page, context }) => {
       const server = await mockServer(page, context);
@@ -156,6 +219,16 @@ for (const theme of ["noyau", "light"]) {
       await expect(live).not.toHaveClass(/is-fullscreen/);
       await expect(page.getByTestId("mission-browser-ask")).toBeHidden();
     });
+  });
+
+  test(`mission browser desktop ${theme}: a bot-check page shows the notice on the card and in the pane`, async ({ page, context }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await mockServer(page, context, { botCheck: "cloudflare" });
+    await page.goto(`/e2e/mission-browser.html?theme=${theme}&ask=${encodeURIComponent(REASON)}&botcheck=${encodeURIComponent("https://social.example/signup")}`);
+    await expect(page.getByTestId("browser-ask-card").getByTestId("bot-check-open")).toHaveAttribute("href", "https://social.example/signup");
+    await expect(page.getByTestId("mission-browser-live").getByTestId("bot-check-notice")).toBeVisible();
+    expect(await auditUi(page, { scope: ".mission-browser-bench" })).toEqual([]);
+    await page.screenshot({ path: shotPath(`mission-browser-desktop-botcheck-${theme}.png`) });
   });
 
   test(`mission browser desktop ${theme}: ask banner, conversation card, zoom, keyboard and full screen`, async ({ page, context }) => {

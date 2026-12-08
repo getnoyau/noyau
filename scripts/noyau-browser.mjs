@@ -4,6 +4,7 @@
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { BOT_CHECK_HINT } from "../apps/server/mission-browser/bot-check.js";
 
 const USAGE = `Usage: node scripts/noyau-browser.mjs <command>
   open [url] [--viewport desktop|tablet|mobile]   start the browser (the user sees it in the conversation)
@@ -28,6 +29,7 @@ const USAGE = `Usage: node scripts/noyau-browser.mjs <command>
                            type a value from the project vault (unlocked) without seeing it
   close`;
 const ASK_POLL_MS = 50_000;
+const botCheckLine = (kind) => (kind ? `[bot check: ${kind}] ${BOT_CHECK_HINT}` : "");
 const DEFAULT_ASK_MINUTES = 30;
 
 const apiBase = process.env.NOYAU_API_URL || "https://127.0.0.1:4242";
@@ -49,7 +51,7 @@ const action = (body) => api("/action", { method: "POST", body }).then(({ step, 
 
 function formatPage(page) {
   const controls = page.controls.map((control, index) => `${index + 1}. [${control.tag}${control.type ? `:${control.type}` : ""}] ${control.label || "(no label)"}  ${control.selector || `@${control.center.x},${control.center.y}`}`);
-  return [`# ${page.title}`, page.url, "", page.text, page.isTruncated ? "\n[text truncated]" : "", "", "## Controls", ...controls].join("\n");
+  return [`# ${page.title}`, page.url, ...(page.botCheck ? ["", botCheckLine(page.botCheck)] : []), "", page.text, page.isTruncated ? "\n[text truncated]" : "", "", "## Controls", ...controls].join("\n");
 }
 
 // Long-polls the ask until the user hands back; a timeout withdraws it so no stale card stays in the conversation.
@@ -58,12 +60,14 @@ async function ask(rest, flag) {
   const reason = rest.join(" ").trim();
   if (!reason) throw new Error('Say what the user should do: ask "Solve the captcha, then hand back".');
   const asked = await api("/ask", { method: "POST", body: { reason } });
+  if (asked.botCheck) process.stderr.write(`${botCheckLine(asked.botCheck)}\n`);
   process.stderr.write("Waiting for the user to act in the browser (notified)...\n");
   const deadline = Date.now() + minutes * 60_000;
   while (Date.now() < deadline) {
     const outcome = await api(`/ask/${asked.id}?waitMs=${Math.min(ASK_POLL_MS, Math.max(1000, deadline - Date.now()))}`);
     if (outcome.status === "pending") continue;
     print(outcome);
+    if (outcome.botCheck) process.stderr.write(`${botCheckLine(outcome.botCheck)}\n`);
     if (outcome.status !== "done") process.exitCode = 3;
     return;
   }

@@ -2856,7 +2856,7 @@ async function recoverExpiredClaude(id, metadata = {}) {
 }
 
 // missionBrowsers is created further down; the getter runs per request.
-const conversationService = new ConversationService({ browserAsk: (id) => missionBrowsers.get(id)?.ask || null, CONTEXT_TRANSITION_MAX_MS, agentMap, autonomousAgents, dataDir, handover, mcpSignInPending, personalClaude, projectVisible, projects, promptWatcher, providerState, recoverExpiredClaude, store, subagentReader, tmux, usage });
+const conversationService = new ConversationService({ browserAsk: (id) => missionBrowsers.get(id)?.askView() || null, CONTEXT_TRANSITION_MAX_MS, agentMap, autonomousAgents, dataDir, handover, mcpSignInPending, personalClaude, projectVisible, projects, promptWatcher, providerState, recoverExpiredClaude, store, subagentReader, tmux, usage });
 const buildSessionsResponse = createSessionsView({ adminDisabledEngines, engineUpdates, hostQuotas: (profileId, codexState) => quotaSwitchService.hostQuotas(profileId, codexState), installedAssistants, logoUrl, primaryProfileId, profileService, projects, promptWatcher, providerState, sessionVisible, sessionWritable, store, subagentReader, subscriptions, threadPins, tmux, usage });
 app.use(sessionRoutes({ FULL_ACCESS_REFUSAL, assertDirectoryAllowed, assertProfileLimits, assertSessionOwned, assertSessionWritable, buildSessionsResponse, conversationService, dataDir, engineEntry, heavyReads, installedAssistants, interruptSession, localLlm, logoUrl, profileService, projectImages, projectLogos, projectSetup, projectVisible, projectWritable, projects, refusal, scratchDirectory, sessionHandover, sessionOwned, sessionVisible, signInScreen, store, taskLifecycle, ticketToStart, tmux, usage, workspaceRoot }));
 
@@ -3118,7 +3118,11 @@ setInterval(async () => {
   projectScripts.forget((scope) => live.has(scope) || scope.startsWith("project:") || scope.startsWith("wt:"));
 }, 60_000).unref();
 const missionBrowsers = new MissionBrowsers({ dataDir, blockedPorts: [port, httpsPort].filter(Boolean) });
-setInterval(async () => { if (missionBrowsers.sessions.size) missionBrowsers.forget(new Set((await tmux.list().catch(() => [])).map((session) => session.id))).catch(() => {}); }, 60_000).unref();
+setInterval(async () => {
+  if (!missionBrowsers.sessions.size) return;
+  const live = await tmux.list().catch(() => null);
+  if (live?.length) missionBrowsers.forget(new Set(live.map((session) => session.id))).catch(() => {});
+}, 60_000).unref();
 for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => { lentTabs.close(); return missionBrowsers.closeAll(); });
 app.use(missionBrowserRoutes({
   missionBrowsers, lentTabs, primaryProfileId, profileUploadDir, sessionVisible, store, vault,

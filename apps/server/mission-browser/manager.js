@@ -100,21 +100,24 @@ export class MissionBrowsers {
     await fs.rm(this.dirOf(sessionId), { recursive: true, force: true });
   }
 
+  // A browser waiting for the user (ask) goes last: closing it loses the page they were asked to act on.
   async closeLeastRecent() {
-    const [oldest] = [...this.sessions.values()].sort((a, b) => a.lastActiveAtMs - b.lastActiveAtMs);
+    const [oldest] = [...this.sessions.values()].sort((a, b) => Boolean(a.ask) - Boolean(b.ask) || a.lastActiveAtMs - b.lastActiveAtMs);
     if (oldest) await this.close(oldest.sessionId);
   }
 
   async sweep() {
     const limitMs = this.now() - IDLE_CLOSE_MS;
     for (const session of [...this.sessions.values()]) {
-      if (!session.subscribers.size && !session.recording && session.lastActiveAtMs < limitMs) await this.close(session.sessionId);
+      if (!session.subscribers.size && !session.recording && !session.ask && session.lastActiveAtMs < limitMs) await this.close(session.sessionId);
     }
   }
 
   // Drops browsers of agents that no longer exist; their profile and recordings stay until the agent is deleted.
+  // An empty or missing list means tmux could not be read, not that every agent is gone.
   async forget(liveSessionIds) {
-    for (const id of [...this.sessions.keys()]) if (!liveSessionIds.has(id)) await this.close(id);
+    if (!liveSessionIds?.size) return;
+    for (const id of [...this.sessions.keys()]) if (!liveSessionIds.has(id) && !this.sessions.get(id)?.ask) await this.close(id);
   }
 
   async shutdownBrowser() {

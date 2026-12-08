@@ -7,6 +7,7 @@ import "../apps/web/src/agent-conversation.css";
 
 // Bench: the panel as a tab of the conversation's right panel (inline, user-resizable width).
 // ?ask=<reason>: the conversation shows the "Your turn in the browser" card above it.
+// &botcheck=<url>: that page is a bot check; &pane=0: the card alone, as the conversation shows it on a phone.
 async function api(path, options = {}) {
   const response = await fetch(path, { ...options, headers: { ...(options.headers || {}), "content-type": "application/json" } });
   const body = await response.json().catch(() => ({}));
@@ -16,13 +17,16 @@ async function api(path, options = {}) {
 
 function Bench() {
   const [inserted, setInserted] = useState("");
-  const askReason = new URLSearchParams(location.search).get("ask");
+  const params = new URLSearchParams(location.search);
+  const askReason = params.get("ask");
+  const botCheckUrl = params.get("botcheck");
+  const ask = { id: "ask-1", reason: askReason, ...(botCheckUrl ? { botCheck: "cloudflare", url: botCheckUrl } : {}) };
   return (
     <div style={{ display: "flex", height: "100dvh" }}>
       <main className="bench-main" style={{ flex: 1, minWidth: 0, padding: 16 }}><pre data-testid="composer" style={{ whiteSpace: "pre-wrap", fontSize: 12 }}>{inserted}</pre></main>
       <aside className="mission-browser-bench" style={{ width: "min(560px, 100vw)", display: "flex", flexDirection: "column", borderLeft: "1px solid var(--ny-border)" }}>
-        {askReason && <div className="bench-card" style={{ padding: "0 12px" }}><BrowserAskCard ask={{ id: "ask-1", reason: askReason }} /></div>}
-        <MissionBrowserPanel session={{ id: "atlas-agent", projectId: "shop", projectName: "Shop" }} api={api} onInsert={setInserted} localPreview={() => <p data-testid="local-preview">Local preview</p>} />
+        {askReason && <div className="bench-card" style={{ padding: "0 12px" }}><BrowserAskCard ask={ask} /></div>}
+        {params.get("pane") !== "0" && <MissionBrowserPanel session={{ id: "atlas-agent", projectId: "shop", projectName: "Shop" }} api={api} onInsert={setInserted} localPreview={() => <p data-testid="local-preview">Local preview</p>} />}
       </aside>
     </div>
   );

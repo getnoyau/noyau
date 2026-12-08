@@ -10,6 +10,24 @@ test("withSubagents keeps agent in working state while background subagents run"
   assert.equal(result.subagents, 2);
 });
 
+test("paneAgentState keeps a Codex usage limit under the newer model footer", () => {
+  const rule = "─".repeat(40);
+  const limited = [
+    "■ You’ve hit your usage limit. Upgrade to Pro",
+    "(https://chatgpt.com/explore/pro), visit",
+    "https://chatgpt.com/settings/usage to purchase",
+    "more credits or try again at Dec 11th, 2026 11:50",
+    "AM.",
+    "",
+    rule,
+    "› Ask Codex to do anything",
+    rule,
+    "  GPT-6.2-Sol medium · ~/projects/app · Read ~/…",
+    "  ← for agents          ⚠ 2 warnings · f2 to view",
+  ].join("\n");
+  assert.equal(paneAgentState(limited), "limited");
+});
+
 test("paneAgentState detects Antigravity running commands and background tasks", () => {
   assert.equal(paneAgentState("○ Running (npm test)\n>\n"), "working");
   assert.equal(paneAgentState("  npm test running\n>\n" + "\n".repeat(25)), "working");

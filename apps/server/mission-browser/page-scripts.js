@@ -74,3 +74,12 @@ export function readPageContent({ maxTextChars, maxControls }) {
   const text = (document.body?.innerText || "").replace(/\n{3,}/g, "\n\n").trim();
   return { title: document.title, text: text.slice(0, maxTextChars), isTruncated: text.length > maxTextChars, controls };
 }
+
+// What the bot-check detector needs: title, the start of the visible text, the start of the markup.
+export function probeBotCheck() {
+  return {
+    title: document.title || "",
+    text: (document.body?.innerText || "").slice(0, 4000),
+    html: (document.documentElement?.outerHTML || "").slice(0, 200000),
+  };
+}

@@ -157,3 +157,29 @@ test("a mission browser is driven by the agent, taken over, annotated and record
   assert.deepEqual(await missionBrowsers.listRecordings("agent-one"), []);
   await assert.rejects(fs.stat(missionBrowsers.dirOf("agent-one")));
 });
+
+test("a bot-check page shows in the state, the read and the ask, and clears on an ordinary page", { skip: !chromiumAvailable && "Chromium for playwright is not installed", timeout: 60_000 }, async (t) => {
+  const dir = await tmpDir(t);
+  const challenge = await fs.readFile(new URL("./fixtures/cloudflare-challenge.html", import.meta.url), "utf8");
+  const pagePort = await listen(t, (request, response) => {
+    response.setHeader("content-type", "text/html");
+    response.end(request.url === "/login" ? challenge : PAGE_HTML);
+  });
+  const missionBrowsers = new MissionBrowsers({ dataDir: dir, blockedPorts: [4242] });
+  t.after(() => missionBrowsers.closeAll());
+  const session = await missionBrowsers.open("agent-one");
+  const login = `http://127.0.0.1:${pagePort}/login`;
+  await session.act("agent", { type: "navigate", url: login });
+  assert.equal((await session.read()).botCheck, "cloudflare");
+  assert.equal(session.state().botCheck, "cloudflare");
+  const ask = session.requestUser("Tick the box, then hand back");
+  assert.deepEqual({ botCheck: ask.botCheck, url: ask.url }, { botCheck: "cloudflare", url: login });
+  assert.equal(session.askView().url, login);
+  session.setController("agent");
+  assert.equal(session.askOutcomes.get(ask.id).botCheck, "cloudflare");
+
+  await session.act("agent", { type: "navigate", url: `http://127.0.0.1:${pagePort}/` });
+  assert.equal((await session.read()).botCheck, null);
+  assert.equal(session.state().botCheck, null);
+  assert.equal("botCheck" in session.requestUser("Sign in"), false);
+});

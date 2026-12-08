@@ -21,6 +21,9 @@ function fakeSession({ sessionId = "own-agent", now = () => 1_700_000_000_000 } 
     url: () => "https://signup.example/register",
     keyboard: { type: async (text) => typed.push({ text }) },
     fill: async (selector, text) => typed.push({ selector, text }),
+    isClosed: () => false,
+    evaluate: async () => ({ title: "Register", text: "Create your account", html: "" }),
+    frames: () => [],
   };
   session.cdp = { send: async (method, params) => { cdpCalls.push({ method, params }); } };
   return { session, typed, cdpCalls };
@@ -240,4 +243,71 @@ test("upload: only the agent, only an image inside its working folder, into a fi
   for (const file of ["notes.txt", "../outside.png", "link.png", "missing.png"]) assert.equal((await upload({ selector: "#file", file })).status, 400, file);
   assert.equal(uploads.length, 2);
   assert.equal(agentRouteAllowed("POST", "/api/sessions/a1/browser/upload"), true);
+});
+
+test("a browser waiting on the user survives the idle sweep, the agent check and the open-browser cap", async (t) => {
+  const dir = await tmpDir(t);
+  let nowMs = 1_700_000_000_000;
+  const manager = new MissionBrowsers({ dataDir: dir, launch: async () => null, now: () => nowMs });
+  t.after(() => clearInterval(manager.sweeper));
+  const closed = [];
+  const fake = (sessionId, extra = {}) => ({ sessionId, subscribers: new Map(), recording: null, ask: null, lastActiveAtMs: nowMs, close: async () => closed.push(sessionId), ...extra });
+  manager.sessions.set("asking", fake("asking", { ask: { id: "ask-1-000000" } }));
+  manager.sessions.set("idle", fake("idle"));
+  nowMs += 16 * 60_000;
+  await manager.sweep();
+  assert.deepEqual(closed, ["idle"]);
+
+  // An unreadable tmux (empty list) is not "every agent is gone".
+  manager.sessions.set("other", fake("other"));
+  await manager.forget(new Set());
+  await manager.forget(null);
+  assert.deepEqual(closed, ["idle"]);
+  await manager.forget(new Set(["someone-else"]));
+  assert.deepEqual(closed, ["idle", "other"]);
+  assert.ok(manager.get("asking"));
+
+  manager.sessions.set("fresh", fake("fresh", { lastActiveAtMs: nowMs + 1 }));
+  manager.get("asking").lastActiveAtMs = 0;
+  await manager.closeLeastRecent();
+  assert.deepEqual(closed, ["idle", "other", "fresh"]);
+});
+
+test("back never leaves the mission on the blank page a session starts on", async () => {
+  const { session, cdpCalls } = fakeSession();
+  let history = { currentIndex: 1, entries: [{ url: "about:blank" }, { url: "https://www.npmjs.com/login" }] };
+  const wentBack = [];
+  session.cdp.send = async (method, params) => { cdpCalls.push({ method, params }); return method === "Page.getNavigationHistory" ? history : {}; };
+  session.page.goBack = async () => wentBack.push(true);
+  session.controller = "user";
+  await assert.rejects(session.act("user", { type: "back" }), (error) => error.statusCode === 409 && /no earlier page/.test(error.message));
+  assert.equal(session.state().canGoBack, false);
+  assert.equal(wentBack.length, 0);
+
+  history = { currentIndex: 2, entries: [{ url: "about:blank" }, { url: "https://www.npmjs.com/" }, { url: "https://www.npmjs.com/login" }] };
+  await session.act("user", { type: "back" });
+  assert.equal(wentBack.length, 1);
+  assert.equal(session.state().canGoBack, true);
+});
+
+test("a new viewer gets a still frame at once when the screencast has painted nothing yet", async () => {
+  const { session, cdpCalls } = fakeSession();
+  session.cdp.send = async (method, params) => { cdpCalls.push({ method, params }); return method === "Page.captureScreenshot" ? { data: "c3RpbGw=" } : {}; };
+  const events = [];
+  session.subscribe((event, payload) => events.push({ event, payload }), { maxWidthPx: 640 });
+  await new Promise((resolve) => setImmediate(resolve));
+  const frame = events.find((item) => item.event === "frame");
+  assert.ok(frame, "a frame reaches the viewer without waiting for a repaint");
+  assert.deepEqual({ data: frame.payload.data, widthPx: frame.payload.widthPx, heightPx: frame.payload.heightPx }, { data: "c3RpbGw=", widthPx: 1280, heightPx: 800 });
+  assert.equal(cdpCalls.find((call) => call.method === "Page.captureScreenshot").params.clip.scale, 0.5);
+  assert.equal(session.lastFrame.data, "c3RpbGw=");
+});
+
+test("closing a browser the agent was waiting on tells viewers the ask was lost", async () => {
+  const { session } = fakeSession();
+  session.requestUser("Sign in to npm");
+  const events = [];
+  session.subscribers.set((event, payload) => events.push({ event, payload }), null);
+  await session.close();
+  assert.deepEqual(events.find((item) => item.event === "closed").payload, { hadAsk: true });
 });

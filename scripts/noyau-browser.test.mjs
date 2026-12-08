@@ -68,3 +68,23 @@ test("noyau-browser ask waits for the hand-back and fill-secret returns only the
   await run(process.execPath, [script, "fill-secret", "--name", "INSTAGRAM_NOYAU"], { env });
   assert.deepEqual(calls.at(-1).body, { generate: false, name: "INSTAGRAM_NOYAU" });
 });
+
+test("noyau-browser read and ask say when the page is a bot check, so the agent stops asking in a loop", async (t) => {
+  const server = http.createServer((request, response) => {
+    request.resume();
+    request.on("end", () => {
+      response.setHeader("content-type", "application/json");
+      if (request.url.endsWith("/read")) return response.end(JSON.stringify({ url: "https://www.npmjs.com/login", title: "Just a moment...", text: "Performing security verification", isTruncated: false, controls: [], botCheck: "cloudflare" }));
+      if (request.url.endsWith("/browser/ask")) return response.end(JSON.stringify({ id: "ask-a-0a0b0c", reason: "x", botCheck: "cloudflare", url: "https://www.npmjs.com/login" }));
+      response.end(JSON.stringify({ id: "ask-a-0a0b0c", status: "done", vaultSaved: [], botCheck: "cloudflare" }));
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const env = { ...process.env, NOYAU_API_URL: `http://127.0.0.1:${server.address().port}`, NOYAU_AGENT_TOKEN: "nya_test", NOYAU_SESSION_ID: "agent-one" };
+  const page = await run(process.execPath, [script, "read"], { env });
+  assert.match(page.stdout, /\[bot check: cloudflare\] .*npm login --auth-type=web/);
+  const asked = await run(process.execPath, [script, "ask", "Tick", "the", "box", "--timeout", "1"], { env });
+  assert.match(asked.stderr, /\[bot check: cloudflare\] .*their own browser/);
+  assert.equal(JSON.parse(asked.stdout).status, "done");
+});

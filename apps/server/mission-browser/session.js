@@ -3,7 +3,8 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { describeElementAt, readPageContent } from "./page-scripts.js";
+import { detectBotCheck } from "./bot-check.js";
+import { describeElementAt, probeBotCheck, readPageContent } from "./page-scripts.js";
 import { Recording } from "./recording.js";
 import { generatePassword, validEntryName } from "./secrets.js";
 
@@ -28,6 +29,7 @@ const MAX_FRAME_WIDTH_PX = 4096;
 const MAX_ASK_WAIT_MS = 60_000;
 const MAX_ASK_OUTCOMES = 20;
 const MAX_FIELD_CHARS = 300;
+const BOT_CHECK_SETTLE_MS = 400;
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]", "0.0.0.0"]);
 export const ALLOWED_KEYS = /^(?:(?:Control|Shift|Alt|Meta)\+)*(?:[A-Za-z0-9]|Enter|Tab|Escape|Backspace|Delete|Space|Arrow(?:Up|Down|Left|Right)|Home|End|PageUp|PageDown|F\d{1,2})$/;
 
@@ -73,7 +75,10 @@ export class MissionBrowserSession {
     this.askOutcomes = new Map();
     this.vaultDraft = null;
     this.draftValue = null;
+    this.botCheck = null;
+    this.botCheckTimer = null;
     this.lastFrame = null;
+    this.canGoBack = false;
     this.recording = null;
     this.lastActiveAtMs = now();
   }
@@ -102,8 +107,10 @@ export class MissionBrowserSession {
       if (/^https?:/i.test(target)) this.page.goto(target).catch(() => {});
     });
     this.page.on("framenavigated", (frame) => {
-      if (frame === this.page.mainFrame()) this.broadcast("state", this.state());
+      if (frame === this.page.mainFrame()) this.updateHistory().finally(() => this.broadcast("state", this.state()));
+      this.scheduleBotCheck();
     });
+    this.page.on("load", () => this.scheduleBotCheck());
     this.cdp = await this.context.newCDPSession(this.page);
     this.cdp.on("Page.screencastFrame", (frame) => this.handleFrame(frame));
     await this.startScreencast();
@@ -145,11 +152,59 @@ export class MissionBrowserSession {
     this.subscribers.set(listener, Number.isFinite(hint) && hint > 0 ? Math.round(Math.max(MIN_FRAME_WIDTH_PX, Math.min(MAX_FRAME_WIDTH_PX, hint))) : null);
     listener("state", this.state());
     if (this.lastFrame) listener("frame", this.lastFrame);
+    // The screencast only emits on repaint: a still page would leave a new viewer waiting forever.
+    else this.snapshot({ maxWidthPx: this.subscribers.get(listener) }).then((frame) => { if (frame && this.subscribers.has(listener)) listener("frame", frame); }).catch(() => {});
     this.refreshScreencast().catch(() => {});
     return () => {
       this.subscribers.delete(listener);
       this.refreshScreencast().catch(() => {});
     };
+  }
+
+  // One still frame of the page as it is now, for viewers the screencast has not reached yet.
+  async snapshot({ maxWidthPx } = {}) {
+    if (!this.cdp) return null;
+    const viewport = VIEWPORTS[this.viewportName];
+    const widthPx = Number(maxWidthPx) > 0 ? Math.min(viewport.width, Number(maxWidthPx)) : viewport.width;
+    const scale = widthPx / viewport.width;
+    const { data } = await this.cdp.send("Page.captureScreenshot", { format: "jpeg", quality: scale < 1 ? SMALL_FRAME_QUALITY : FRAME_QUALITY, clip: { x: 0, y: 0, width: viewport.width, height: viewport.height, scale } });
+    if (!data) return null;
+    const frame = { data, widthPx: viewport.width, heightPx: viewport.height, atMs: this.now() };
+    if (!this.lastFrame) this.lastFrame = frame;
+    return frame;
+  }
+
+  // Back is only offered toward a real earlier page: the blank page a session starts on would lose the mission.
+  async updateHistory() {
+    const history = await this.cdp?.send("Page.getNavigationHistory").catch(() => null);
+    const previous = history?.entries?.[history.currentIndex - 1];
+    this.canGoBack = /^https?:/i.test(previous?.url || "");
+    return this.canGoBack;
+  }
+
+  // A challenge swaps frames and reloads itself: wait for it to settle before looking.
+  scheduleBotCheck() {
+    clearTimeout(this.botCheckTimer);
+    this.botCheckTimer = setTimeout(() => this.refreshBotCheck().catch(() => {}), BOT_CHECK_SETTLE_MS);
+    this.botCheckTimer.unref?.();
+  }
+
+  async refreshBotCheck() {
+    if (!this.page || this.page.isClosed()) return this.botCheck;
+    const probe = await this.page.evaluate(probeBotCheck).catch(() => null);
+    if (!probe) return this.botCheck;
+    const kind = detectBotCheck({ ...probe, frameUrls: this.page.frames().map((frame) => frame.url()) });
+    if (kind !== this.botCheck) {
+      this.botCheck = kind;
+      this.broadcast("state", this.state());
+    }
+    return kind;
+  }
+
+  // The pending ask as the conversation card shows it: a bot check adds the page to open in the user's own browser.
+  askView() {
+    if (!this.ask) return null;
+    return this.botCheck ? { ...this.ask, botCheck: this.botCheck, url: this.page?.url() || "" } : this.ask;
   }
 
   broadcast(event, payload) {
@@ -169,6 +224,8 @@ export class MissionBrowserSession {
       recording: this.recording ? { id: this.recording.id, startedAtMs: this.recording.startedAtMs, stepCount: this.recording.steps.length } : null,
       steps: this.steps.slice(-10),
       annotationCount: this.annotations.length,
+      canGoBack: this.canGoBack,
+      botCheck: this.botCheck,
       ask: this.ask,
       vaultDraft: this.vaultDraft,
     };
@@ -217,6 +274,7 @@ export class MissionBrowserSession {
       await this.page.mouse.wheel(0, deltaPx);
       return this.logStep(actor, "scroll", { deltaY: deltaPx });
     }
+    if (type === "back" && !(await this.updateHistory())) throw httpError("There is no earlier page to go back to.", 409);
     if (["back", "forward", "reload"].includes(type)) {
       await (type === "back" ? this.page.goBack() : type === "forward" ? this.page.goForward() : this.page.reload());
       return this.logStep(actor, type);
@@ -271,7 +329,8 @@ export class MissionBrowserSession {
   async read() {
     this.lastActiveAtMs = this.now();
     const content = await this.page.evaluate(readPageContent, { maxTextChars: MAX_TEXT_CHARS, maxControls: MAX_CONTROLS });
-    return { url: this.page.url(), ...content };
+    const botCheck = await this.refreshBotCheck();
+    return { url: this.page.url(), ...content, botCheck };
   }
 
   screenshot(clip) {
@@ -298,14 +357,14 @@ export class MissionBrowserSession {
     this.askSaved = [];
     this.controller = "user";
     this.logStep("agent", "ask", { note: text });
-    return this.ask;
+    return this.askView();
   }
 
   settleAsk(status, extra = {}) {
     const ask = this.ask;
     if (!ask) return null;
     this.ask = null;
-    const outcome = { id: ask.id, status, url: this.page?.url() || "", vaultSaved: this.askSaved, ...extra };
+    const outcome = { id: ask.id, status, url: this.page?.url() || "", vaultSaved: this.askSaved, ...(this.botCheck ? { botCheck: this.botCheck } : {}), ...extra };
     this.askSaved = [];
     this.askOutcomes.set(ask.id, outcome);
     if (this.askOutcomes.size > MAX_ASK_OUTCOMES) this.askOutcomes.delete(this.askOutcomes.keys().next().value);
@@ -446,9 +505,11 @@ export class MissionBrowserSession {
 
   async close() {
     if (this.recording) await this.stopRecording().catch(() => {});
+    clearTimeout(this.botCheckTimer);
+    const hadAsk = Boolean(this.ask);
     this.settleAsk("closed");
     this.draftValue = null;
-    this.broadcast("closed", {});
+    this.broadcast("closed", { hadAsk });
     this.subscribers.clear();
     if (!this.context) return;
     const state = await this.context.storageState().catch(() => null);

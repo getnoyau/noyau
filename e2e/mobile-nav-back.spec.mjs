@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { waitForAnimations } from "./helpers/settle.mjs";
 
 // Allow the opened view to register its history entry.
 const HISTORY_ENTRY_WAIT_MS = 250;
@@ -116,6 +117,8 @@ test("a pinned tile is the same size as the other bar icons", async ({ page }) =
   await page.locator('.ny-space [data-tile="quotas"]').dispatchEvent("contextmenu");
   const pinned = page.locator('.ny-pill-bar [data-pin="quotas"] svg');
   await expect(pinned).toBeVisible();
+  // Under load the new tile can still be mid colour transition: compare settled styles.
+  await waitForAnimations(page);
   const [home, pin] = await Promise.all([page.locator('.ny-pill-bar [data-tab="home"] svg'), pinned].map((item) => item.evaluate((svg) => ({ w: svg.getBoundingClientRect().width, stroke: getComputedStyle(svg).strokeWidth, color: getComputedStyle(svg).color }))));
   // A pinned module wears the same neutral color as the other tabs, not its Space tile hue.
   expect(pin).toEqual(home);

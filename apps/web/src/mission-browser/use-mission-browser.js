@@ -5,6 +5,8 @@ import { apiEventStream } from "../app/api.js";
 const RECONNECT_DELAY_MS = 2000;
 const MAX_LIVE_STEPS = 30;
 const MAX_PIXEL_RATIO = 2;
+// Without a stream frame for this long, ask for a still one: a static page or a slow relay never leaves "Loading" forever.
+const STILL_FRAME_AFTER_MS = 4000;
 
 // The widest frame this screen can use: a phone asks for smaller, faster frames.
 function streamQuery() {
@@ -12,6 +14,8 @@ function streamQuery() {
   const widthPx = Math.round(Math.max(window.innerWidth, window.innerHeight) * Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO));
   return `?maxWidth=${widthPx}`;
 }
+
+const frameOf = (payload) => ({ src: `data:image/jpeg;base64,${payload.data}`, widthPx: payload.widthPx, heightPx: payload.heightPx });
 
 // The mission browser of one agent: its server state, the live frames and the user's commands.
 export function useMissionBrowser({ api, sessionId }) {
@@ -24,7 +28,11 @@ export function useMissionBrowser({ api, sessionId }) {
   const [recordings, setRecordings] = useState([]);
   const [error, setError] = useState(null);
   const [isUnavailable, setIsUnavailable] = useState(false);
+  // The browser closed while the agent was waiting on the user: say so rather than offer a blank new one.
+  const [closedDuringAsk, setClosedDuringAsk] = useState(false);
   const streamRef = useRef(null);
+  const askRef = useRef(null);
+  const lastFrameAtRef = useRef(0);
   // Clicks, keys and text reach the page in the order the user made them.
   const queueRef = useRef(Promise.resolve());
 
@@ -43,6 +51,25 @@ export function useMissionBrowser({ api, sessionId }) {
   }, [api, base]);
 
   useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => { askRef.current = state?.ask || null; }, [state?.ask]);
+
+  const markClosed = useCallback((hadAsk = Boolean(askRef.current)) => {
+    if (hadAsk) setClosedDuringAsk(true);
+    setIsOpen(false);
+    setFrame(null);
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    let isActive = true;
+    const timer = setInterval(() => {
+      if (Date.now() - lastFrameAtRef.current < STILL_FRAME_AFTER_MS) return;
+      lastFrameAtRef.current = Date.now();
+      api(`${base}/frame${streamQuery()}`).then((payload) => { if (isActive && payload?.data) setFrame(frameOf(payload)); }).catch((failure) => { if (isActive && failure.status === 404 && /not open/i.test(failure.message || "")) markClosed(); });
+    }, 1000);
+    lastFrameAtRef.current = Date.now();
+    return () => { isActive = false; clearInterval(timer); };
+  }, [api, base, isOpen, markClosed]);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -53,17 +80,17 @@ export function useMissionBrowser({ api, sessionId }) {
       apiEventStream(`${base}/stream${streamQuery()}`, {
         signal: controller.signal,
         onEvent: (event, payload) => {
-          if (event === "frame") setFrame({ src: `data:image/jpeg;base64,${payload.data}`, widthPx: payload.widthPx, heightPx: payload.heightPx });
+          if (event === "frame") { lastFrameAtRef.current = Date.now(); setFrame(frameOf(payload)); }
           else if (event === "state") setState(payload);
           else if (event === "step") setSteps((previous) => [...previous.slice(1 - MAX_LIVE_STEPS), payload]);
           else if (event === "recording") setRecordings((previous) => [payload, ...previous.filter((item) => item.id !== payload.id)]);
-          else if (event === "closed") setIsOpen(false);
+          else if (event === "closed") markClosed(Boolean(payload?.hadAsk || askRef.current));
         },
       })
         .then(() => { if (!controller.signal.aborted) timer = setTimeout(connect, RECONNECT_DELAY_MS); })
         .catch((failure) => {
           if (controller.signal.aborted) return;
-          if (failure.status === 404) setIsOpen(false);
+          if (failure.status === 404) markClosed();
           else timer = setTimeout(connect, RECONNECT_DELAY_MS);
         });
     };
@@ -72,7 +99,7 @@ export function useMissionBrowser({ api, sessionId }) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [base, isOpen]);
+  }, [base, isOpen, markClosed]);
 
   const call = useCallback(async (path, body, method = "POST") => {
     try {
@@ -89,6 +116,7 @@ export function useMissionBrowser({ api, sessionId }) {
   const open = useCallback(async ({ url, viewport } = {}) => {
     const opened = await call("/open", { viewport });
     if (!opened) return;
+    setClosedDuringAsk(false);
     setState(opened);
     setIsOpen(true);
     if (url) {
@@ -115,6 +143,7 @@ export function useMissionBrowser({ api, sessionId }) {
     isOpen,
     isLoading,
     isUnavailable,
+    closedDuringAsk,
     state,
     frame,
     steps,

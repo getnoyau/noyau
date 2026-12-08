@@ -1,0 +1,8 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.bot-check-notice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ny-space-2, 8px); padding: var(--ny-space-2, 8px) var(--ny-space-3, 12px); border-radius: var(--ny-radius-md, 8px); background: var(--ny-warning-surface); color: var(--ny-text); font-size: var(--ny-text-xs, 12px); line-height: 1.5; }
+.bot-check-notice-text { flex: 1 1 220px; display: flex; align-items: flex-start; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+.bot-check-notice-text svg { flex: none; margin-top: 2px; color: var(--ny-state-warning); }
+a.bot-check-open { flex: none; text-decoration: none; }
+.agent-chat-browser-ask a.bot-check-open { height: 38px; }
+/* Two actions on a narrow card wrap: stretch them so the stacked buttons line up. */
+.agent-chat-browser-ask .agent-chat-secret-row:has(.bot-check-open) > * { flex: 1 1 auto; }
