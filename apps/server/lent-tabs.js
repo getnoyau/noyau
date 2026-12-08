@@ -150,7 +150,8 @@ export class LentTab {
       remote: this.remote,
       widthPx: this.lastFrame?.widthPx || null,
       heightPx: this.lastFrame?.heightPx || null,
-      ask: this.ask,
+      // A hand-over shows the question the agent is waiting on in its own browser.
+      ask: this.ask || this.relayedAsk || null,
       botCheck: null,
       canGoBack: true,
     };
@@ -465,13 +466,14 @@ export class LentTabs {
   }
 
   // The user asks Noyau to open a page in their own Chrome and drive it from here (a bot check, a sign-in).
-  handover({ sessionId, profileId, url, title = "", agentName = "" }) {
+  handover({ sessionId, profileId, url, title = "", agentName = "", ask = null }) {
     const clean = cleanPageUrl(url);
     if (!clean) throw fail("Only a web page (http or https) can be opened in Chrome.");
     const tokenId = this.onlineToken(profileId);
     if (!tokenId) throw fail("Noyau for Chrome is not listening: open Chrome on your computer, with the extension connected to Noyau.", 409, "no-extension");
     this.endHandover(sessionId, "replaced");
     const tab = new LentTab({ sessionId, profileId, tokenId, url: clean, title: text(title, 300), now: this.now, mode: "handover" });
+    tab.relayedAsk = ask ? { id: ask.id, reason: ask.reason, atMs: ask.atMs } : null;
     this.handovers.set(sessionId, tab);
     const inbox = this.inboxOf(tokenId, profileId);
     inbox.queue.push({ sessionId, url: clean, agentName: text(agentName, 80) });

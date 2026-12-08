@@ -14,13 +14,13 @@ const SIGNUP_HTML = `<body style="margin:0;font:16px system-ui;background:#fafaf
 
 // A fake server: one frame rendered by Chromium, an agent that asked the user to act, a locked project vault.
 // silentStream: the live stream sends no frame (a still page, a slow relay); closeOnStream: the browser closes under the ask.
-async function mockServer(page, browserContext, { silentStream = false, closeOnStream = false, canGoBack = false, botCheck = null, lent = null } = {}) {
+async function mockServer(page, browserContext, { silentStream = false, closeOnStream = false, canGoBack = false, botCheck = null, lent = null, chrome = false } = {}) {
   const shot = await browserContext.newPage();
   await shot.setViewportSize({ width: 1280, height: 800 });
   await shot.setContent(SIGNUP_HTML);
   const frame = (await shot.screenshot({ type: "jpeg", quality: 70 })).toString("base64");
   await shot.close();
-  const server = { open: true, frameRequests: 0, controller: "user", ask: { id: "ask-mx1-0a0b0c", reason: REASON, atMs: Date.UTC(2026, 11, 8, 9) }, vaultDraft: null, vaultUnlocked: false, actions: [], controls: [], saved: [], streamQueries: [] };
+  const server = { open: true, frameRequests: 0, controller: "user", ask: { id: "ask-mx1-0a0b0c", reason: REASON, atMs: Date.UTC(2026, 11, 8, 9) }, vaultDraft: null, vaultUnlocked: false, actions: [], controls: [], saved: [], streamQueries: [], handover: false, handovers: [], handoverActions: [], handoverControls: [] };
   const state = () => ({ url: "https://social.example/signup", controller: server.controller, viewport: "desktop", widthPx: 1280, heightPx: 800, recording: null, steps: [{ atMs: 2, actor: "agent", action: "ask", note: REASON }], annotationCount: 0, canGoBack, botCheck, ask: server.ask, vaultDraft: server.vaultDraft, ...(lent ? { lent: true, remote: lent.remote, site: "https://social.example" } : {}) });
   await page.route("**/api/**", async (route) => {
     const request = route.request();
@@ -28,7 +28,20 @@ async function mockServer(page, browserContext, { silentStream = false, closeOnS
     const { pathname } = url;
     const body = request.postDataJSON?.() || {};
     const json = (data, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(data) });
-    if (pathname === BASE && request.method() === "GET") return json({ open: server.open, state: server.open ? state() : null, recordings: [] });
+    if (pathname === BASE && request.method() === "GET") return json({ open: server.open, state: server.open ? state() : null, recordings: [], chrome: { online: chrome, handover: server.handover } });
+    // The page continued in the user's own Chrome: the same live view, through the extension.
+    const handoverState = () => ({ lent: true, handover: true, url: "https://social.example/signup", title: "Sign up", site: "https://social.example", controller: "user", remote: "on", widthPx: 1280, heightPx: 800, ask: server.ask, botCheck: null, canGoBack: true, steps: [] });
+    if (pathname === `${BASE}/handover` && request.method() === "POST") { server.handovers.push(body); server.handover = true; return json({ open: true, state: handoverState() }); }
+    if (pathname === `${BASE}/handover`) return json({ open: server.handover, state: server.handover ? handoverState() : null, recordings: [] });
+    if (pathname === `${BASE}/handover/frame`) return json({ data: frame, widthPx: 1280, heightPx: 800, atMs: 1 });
+    if (pathname === `${BASE}/handover/stream`) return route.fulfill({ status: 200, contentType: "text/event-stream", body: `event: state\ndata: ${JSON.stringify(handoverState())}\n\nevent: frame\ndata: ${JSON.stringify({ data: frame, widthPx: 1280, heightPx: 800 })}\n\n` });
+    if (pathname === `${BASE}/handover/action`) { server.handoverActions.push(body); return json({ step: { actor: "user", action: body.type }, state: handoverState() }); }
+    if (pathname === `${BASE}/handover/control`) {
+      server.handoverControls.push(body);
+      server.handover = false;
+      server.ask = null;
+      return json({ ...handoverState(), ended: true });
+    }
     if (pathname === `${BASE}/frame`) { server.frameRequests += 1; return json({ data: frame, widthPx: 1280, heightPx: 800, atMs: 1 }); }
     if (pathname === `${BASE}/open`) { server.opened = true; return json(state()); }
     if (pathname === `${BASE}/stream`) {
@@ -307,4 +320,52 @@ for (const theme of ["noyau", "light"]) {
     expect(await auditUi(page, { scope: ".mission-browser-live" })).toEqual([]);
     await page.screenshot({ path: shotPath(`mission-browser-lent-canceled-${theme}.png`) });
   });
+}
+
+// Noyau for Chrome listens on the user's computer: a bot check continues in their own Chrome, watched and driven here.
+for (const theme of ["noyau", "light"]) {
+  for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 800 }]]) {
+    test(`continue in my Chrome ${label} ${theme}: the bot check opens in the user's Chrome, they drive it here, then hand back`, async ({ page, context }) => {
+      await page.setViewportSize(viewport);
+      const server = await mockServer(page, context, { botCheck: "cloudflare", chrome: true });
+      const bench = `/e2e/mission-browser.html?theme=${theme}&ask=${encodeURIComponent(REASON)}&botcheck=${encodeURIComponent("https://social.example/signup")}&chrome=1`;
+      // On a phone the conversation shows the card alone; the pane opens full screen over it.
+      await page.goto(label === "phone" ? `${bench}&pane=0` : bench);
+      const card = page.getByTestId("browser-ask-card");
+      const button = card.getByTestId("continue-in-chrome");
+      await expect(button).toContainText("Continue in my Chrome");
+      await expect(card.getByTestId("bot-check-open")).toHaveCount(0);
+      expect((await button.boundingBox()).height).toBeGreaterThanOrEqual(44);
+      expect(await auditUi(page, { scope: ".bench-card" })).toEqual([]);
+      await page.screenshot({ path: shotPath(`continue-in-chrome-card-${label}-${theme}.png`) });
+
+      if (label === "phone") {
+        await page.goto(bench);
+        const inPane = page.getByTestId("mission-browser-ask").getByTestId("continue-in-chrome");
+        expect((await inPane.boundingBox()).height).toBeGreaterThanOrEqual(44);
+        expect(await auditUi(page, { scope: ".mission-browser-live" })).toEqual([]);
+        await page.screenshot({ path: shotPath(`continue-in-chrome-pane-${label}-${theme}.png`) });
+        await inPane.click();
+      } else await button.click();
+      await expect.poll(() => server.handovers[0]?.url).toBe("https://social.example/signup");
+      const live = page.getByTestId("mission-browser-live");
+      if (label === "phone") await expect(live).toHaveClass(/is-fullscreen/);
+      await expect(page.getByTestId("mission-browser-lent")).toContainText("Your Chrome tab");
+      await expect(page.getByTestId("mission-browser-lent-note")).toContainText("started debugging this browser");
+      await expect(page.getByTestId("mission-browser-ask")).toContainText(REASON);
+      await expect(page.getByTestId("mission-browser-screen").locator("img")).toBeVisible({ timeout: 8000 });
+      for (const absent of ["mission-browser-record", "mission-browser-vault"]) await expect(page.getByTestId(absent)).toHaveCount(0);
+      expect(await auditUi(page, { scope: ".mission-browser-live" })).toEqual([]);
+      await page.screenshot({ path: shotPath(`continue-in-chrome-live-${label}-${theme}.png`) });
+
+      const box = await page.getByTestId("mission-browser-screen").locator("img").boundingBox();
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await expect.poll(() => server.handoverActions.find((action) => action.type === "click")).toBeTruthy();
+      expect(server.actions, "nothing reaches the agent's own browser").toEqual([]);
+
+      await page.getByTestId("mission-browser-done").click();
+      await expect.poll(() => server.handoverControls.at(-1)?.controller).toBe("agent");
+      await expect(page.getByTestId("mission-browser-lent")).toHaveCount(0);
+    });
+  }
 }

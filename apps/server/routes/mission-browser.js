@@ -118,7 +118,7 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primary
     const url = request.body?.url || session?.page?.url() || lentOf(sessionId)?.url || "";
     const target = missionBrowserUrl(url, lentTabs.blockedPorts);
     if (!target) throw httpError("Only http(s) addresses are allowed, and never Noyau itself.", 400);
-    const tab = lentTabs.handover({ sessionId, profileId: request.profile.id, url: target.toString(), agentName: store.get(sessionId)?.name || "" });
+    const tab = lentTabs.handover({ sessionId, profileId: request.profile.id, url: target.toString(), agentName: store.get(sessionId)?.name || "", ask: session?.ask || lentOf(sessionId)?.ask || null });
     return { open: true, state: tab.state() };
   }));
 

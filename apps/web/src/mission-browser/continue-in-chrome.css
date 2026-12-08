@@ -1,0 +1,6 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.ny-btn.continue-in-chrome { flex: none; min-height: 44px; }
+.continue-in-chrome-error { flex: 1 1 100%; margin: 0; color: var(--ny-state-danger); font-size: var(--ny-text-xs, 12px); line-height: 1.5; overflow-wrap: anywhere; }
+/* Beside it on the ask card, the other action matches its 44 px and both stretch when they wrap. */
+.agent-chat-browser-ask .agent-chat-secret-row:has(.continue-in-chrome) > button { flex: 1 1 auto; min-height: 44px; }
+.mission-browser-ask .ny-btn.continue-in-chrome { flex: 1 1 auto; height: 44px; min-height: 44px; }

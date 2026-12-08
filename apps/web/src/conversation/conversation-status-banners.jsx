@@ -152,7 +152,7 @@ export const ConversationStatusBanners = React.memo(function ConversationStatusB
       {engineSetup?.engine === "antigravity" && ["terms", "theme"].includes(engineSetup.step) && session.canEdit !== false && <AntigravityFirstRunCard api={api} session={session} setup={engineSetup} onSent={onRefreshNow} />}
       {signing && <React.Suspense fallback={null}><SignInModal api={api} engine={session.assistant === "claude-design" ? "claude" : session.assistant} account={session.claudeAccountId || session.codexAccountId || session.engineAccountId || "main"} name={engineLabel(session.assistant)} onClose={() => setSigning(false)} onConnected={onRefreshNow} /></React.Suspense>}
 
-      {browserAsk && session.canEdit !== false && <BrowserAskCard ask={browserAsk} />}
+      {browserAsk && session.canEdit !== false && <BrowserAskCard ask={browserAsk} api={api} sessionId={session.id} />}
 
       {secretRequest && !panePrompt && session.canEdit !== false && (
         <React.Suspense fallback={null}><SecretRequestCard api={api} sessionId={session.id} request={secretRequest} onSaved={onSecretSaved} onDecline={onSecretDecline} /></React.Suspense>

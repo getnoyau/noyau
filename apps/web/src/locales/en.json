@@ -4520,6 +4520,8 @@
   "missionBrowser.closedDuringAsk": "The agent's browser was closed before you could act, so the page it asked about is gone. Ask the agent to open it again.",
   "missionBrowser.youDrive": "You drive: the agent waits",
   "missionBrowser.lentTab": "Your Chrome tab",
+  "missionBrowser.continueInChrome": "Continue in my Chrome",
+  "missionBrowser.showMyChrome": "Show my Chrome",
   "missionBrowser.lentDebugBar": "Your own Chrome tab. While you watch, Chrome shows “started debugging this browser”; cancelling that bar stops this view.",
   "missionBrowser.lentConnecting": "Waiting for your Chrome to share the tab. The Noyau panel must stay open in Chrome.",
   "missionBrowser.lentCanceled": "Chrome stopped sharing the tab (its debugging bar was cancelled). Lend the tab again from the Noyau panel to watch it here.",

@@ -18,8 +18,10 @@ function streamQuery() {
 const frameOf = (payload) => ({ src: `data:image/jpeg;base64,${payload.data}`, widthPx: payload.widthPx, heightPx: payload.heightPx });
 
 // The mission browser of one agent: its server state, the live frames and the user's commands.
-export function useMissionBrowser({ api, sessionId }) {
-  const base = `/api/sessions/${encodeURIComponent(sessionId)}/browser`;
+// path "/browser/handover": the same live view of a page opened in the user's own Chrome.
+export function useMissionBrowser({ api, sessionId, path = "/browser" }) {
+  const base = `/api/sessions/${encodeURIComponent(sessionId)}${path}`;
+  const [chrome, setChrome] = useState(null);
   const [isOpen, setIsOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [state, setState] = useState(null);
@@ -42,6 +44,7 @@ export function useMissionBrowser({ api, sessionId }) {
       setIsOpen(Boolean(data?.open));
       if (data?.state) setState(data.state);
       setRecordings(data?.recordings || []);
+      setChrome(data?.chrome || null);
       setError(null);
     } catch (failure) {
       setError(failure.message);
@@ -142,6 +145,7 @@ export function useMissionBrowser({ api, sessionId }) {
   return {
     isOpen,
     isLoading,
+    chrome,
     isUnavailable,
     closedDuringAsk,
     state,

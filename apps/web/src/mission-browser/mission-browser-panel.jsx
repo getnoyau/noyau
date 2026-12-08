@@ -8,6 +8,7 @@ import { installViewportVars } from "../mobile/viewport.js";
 import { LiveStage, ZOOM_FACTOR } from "./live-stage.jsx";
 import { TypeBar } from "./type-bar.jsx";
 import { BotCheckNotice } from "./bot-check-notice.jsx";
+import { ContinueInChrome, HANDOVER_EVENT, suitsUserChrome } from "./continue-in-chrome.jsx";
 import { VaultSheet } from "./vault-sheet.jsx";
 import { annotationContext, stepLabel } from "./mission-browser-context.js";
 import { RecordingsList } from "./recordings-list.jsx";
@@ -119,7 +120,8 @@ const PHONE_QUERY = "(max-width: 640px)";
 const isPhone = () => typeof window !== "undefined" && Boolean(window.matchMedia?.(PHONE_QUERY).matches);
 
 // What the agent asked the user to do; "Done, hand back" answers it and the agent carries on.
-function AskBanner({ ask, onDone }) {
+// chrome: { api, sessionId, url } when the page can move to the user's own Chrome instead.
+function AskBanner({ ask, onDone, chrome = null }) {
   const [note, setNote] = useState("");
   return (
     <div className="mission-browser-ask" role="status" data-testid="mission-browser-ask">
@@ -131,6 +133,7 @@ function AskBanner({ ask, onDone }) {
         <input value={note} onChange={(event) => setNote(event.target.value)} placeholder={tr("missionBrowser.noteForAgent")} aria-label={tr("missionBrowser.noteForAgent")} />
         <button type="submit" className="ny-btn ny-btn--primary" data-testid="mission-browser-done">{tr("missionBrowser.doneHandBack")}</button>
       </form>
+      {chrome && <div className="mission-browser-row"><ContinueInChrome {...chrome} /></div>}
     </div>
   );
 }
@@ -149,8 +152,10 @@ function DriveBar({ zoom, stageRef, isTyping, onKeyboard, onVault = null }) {
   );
 }
 
-function MissionBrowserBody({ session, api, onInsert, onLocalPreview }) {
-  const browser = useMissionBrowser({ api, sessionId: session.id });
+// path "/browser/handover": the page the user continues in their own Chrome, shown and driven the same way.
+function MissionBrowserBody({ session, api, onInsert, onLocalPreview, path = "/browser", onChrome = () => {} }) {
+  const browser = useMissionBrowser({ api, sessionId: session.id, path });
+  const isHandover = path !== "/browser";
   const stageRef = useRef(null);
   const [tool, setTool] = useState("interact");
   const [annotation, setAnnotation] = useState(null);
@@ -169,6 +174,9 @@ function MissionBrowserBody({ session, api, onInsert, onLocalPreview }) {
   const showVault = isVaultOpen || Boolean(draft && draft.id !== dismissedDraftId);
 
   useEffect(() => installViewportVars(), []);
+  useEffect(() => { if (!isHandover && browser.chrome?.handover) onChrome(true); }, [browser.chrome?.handover]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Handed back, closed in Chrome or gone idle: back to the agent's own browser.
+  useEffect(() => { if (isHandover && !browser.isLoading && !browser.isOpen) onChrome(false); }, [browser.isLoading, browser.isOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   // An ask on a phone opens straight into full-screen driving.
   useEffect(() => { if (ask && isUserDriving && isPhone()) setIsFullscreen(true); }, [ask?.id, isUserDriving]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!isUserDriving) setIsTyping(false); }, [isUserDriving]);
@@ -187,6 +195,7 @@ function MissionBrowserBody({ session, api, onInsert, onLocalPreview }) {
 
   async function setDriver(controller, note) {
     const next = await browser.setController(controller, note);
+    if (next?.ended) { onChrome(false); return; }
     if (next && controller === "user" && isPhone()) setIsFullscreen(true);
     if (next && controller === "agent" && isPhone()) setIsFullscreen(false);
   }
@@ -206,7 +215,7 @@ function MissionBrowserBody({ session, api, onInsert, onLocalPreview }) {
         <button type="button" className="mission-browser-icon" aria-label={isFullscreen ? tr("missionBrowser.exitFullscreen") : tr("missionBrowser.fullscreen")} title={isFullscreen ? tr("missionBrowser.exitFullscreen") : tr("missionBrowser.fullscreen")} onClick={() => setIsFullscreen(!isFullscreen)} data-testid="mission-browser-fullscreen"><AppIcon name={isFullscreen ? "minimize" : "expand"} size={14} /></button>
         {!isFullscreen && !isLent && <button type="button" className="mission-browser-icon" aria-label={tr("missionBrowser.closeBrowser")} title={tr("missionBrowser.closeBrowser")} onClick={browser.close}><AppIcon name="close" size={14} /></button>}
       </div>
-      {ask && <AskBanner key={ask.id} ask={ask} onDone={(note) => setDriver("agent", note)} />}
+      {ask && <AskBanner key={ask.id} ask={ask} onDone={(note) => setDriver("agent", note)} chrome={!isLent && browser.chrome?.online && suitsUserChrome(ask, browser.state?.botCheck) ? { api, sessionId: session.id, url: browser.state?.url } : null} />}
       {browser.state?.botCheck && <div className="mission-browser-botcheck"><BotCheckNotice url={browser.state.url} /></div>}
       {isLent && <p className={`mission-browser-lent-note${remoteNote ? " is-warning" : ""}`} role="status" data-testid="mission-browser-lent-note">{tr(remoteNote || "missionBrowser.lentDebugBar")}</p>}
       {isUserDriving && <DriveBar zoom={zoom} stageRef={stageRef} isTyping={isTyping} onKeyboard={() => setIsTyping(!isTyping)} onVault={isLent ? null : () => setIsVaultOpen(true)} />}
@@ -249,9 +258,21 @@ function MissionBrowserBody({ session, api, onInsert, onLocalPreview }) {
 
 // The agent's own browser on the server: watched live, taken over, annotated and recorded.
 // localPreview: the loopback iframe preview, offered when Chromium is missing or for a quick look at a dev server.
+// Shows the hand-over instead while the user continues in their own Chrome.
+function MissionBrowserView(props) {
+  const sessionId = props.session.id;
+  const [inChrome, setInChrome] = useState(false);
+  useEffect(() => {
+    const onHandover = (event) => { if (event.detail?.sessionId === sessionId) setInChrome(Boolean(event.detail.on)); };
+    window.addEventListener(HANDOVER_EVENT, onHandover);
+    return () => window.removeEventListener(HANDOVER_EVENT, onHandover);
+  }, [sessionId]);
+  return <MissionBrowserBody key={inChrome ? "chrome" : "own"} {...props} path={inChrome ? "/browser/handover" : "/browser"} onChrome={setInChrome} />;
+}
+
 export function MissionBrowserPanel({ localPreview, ...props }) {
   const [isLocal, setIsLocal] = useState(false);
-  if (!isLocal || !localPreview) return <MissionBrowserBody {...props} onLocalPreview={localPreview ? () => setIsLocal(true) : null} />;
+  if (!isLocal || !localPreview) return <MissionBrowserView {...props} onLocalPreview={localPreview ? () => setIsLocal(true) : null} />;
   return (
     <div className="mission-browser">
       <div className="mission-browser-local-head">
