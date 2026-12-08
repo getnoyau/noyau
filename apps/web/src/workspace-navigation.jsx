@@ -148,7 +148,9 @@ export function WorkspaceNavigation({ api, isAdmin = false, interactions = {}, p
     // Phone home: its menu and "+" buttons open the bar's sheets, "See all" the thread list.
     const mobileMenu = (event) => { setScreen(""); setSheet(event.detail?.sheet === "new" && onNewAgent ? "new" : "more"); };
     const mobileThreads = () => openThreads();
-    const events = [["noyau:view-back", viewBack], [PREPARE_EVENT, prepare], ["noyau:choose-agent", chooseAgent], ["noyau:choose-project", chooseProject], ["noyau:mobile-menu", mobileMenu], ["noyau:mobile-threads", mobileThreads]];
+    // "Manage skills" from the Agents list or Espace: the screen covers the skills page, so close it and come back to it.
+    const openSkills = () => { setSheet(""); setScreen((current) => { origin.current = SCREENS.includes(current) ? current : ""; return ""; }); };
+    const events = [["noyau:view-back", viewBack], ["noyau:open-skills", openSkills], [PREPARE_EVENT, prepare], ["noyau:choose-agent", chooseAgent], ["noyau:choose-project", chooseProject], ["noyau:mobile-menu", mobileMenu], ["noyau:mobile-threads", mobileThreads]];
     for (const [name, handler] of events) window.addEventListener(name, handler);
     return () => { for (const [name, handler] of events) window.removeEventListener(name, handler); };
   }, [openThreads, backToOrigin, onNewAgent]);
