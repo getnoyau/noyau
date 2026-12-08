@@ -147,3 +147,4 @@ label { font-weight: 500; margin-top: var(--space-2); }
 .chip-main small { color: var(--muted); font-size: 12px; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+.access-code { margin: var(--space-2) 0; text-align: center; font: 600 28px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .12em; }

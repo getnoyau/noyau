@@ -38,6 +38,15 @@ export function pair({ origin, code, name, fetchImpl = globalThis.fetch.bind(glo
   return request(fetchImpl, origin, "/api/extension/pair", { method: "POST", body: { code, name } });
 }
 
+// Access asked from the extension itself: the user approves it in Noyau; the secret only ever goes back to its server.
+export function requestAccess({ origin, name, fetchImpl = globalThis.fetch.bind(globalThis) }) {
+  return request(fetchImpl, origin, "/api/extension/pair-request", { method: "POST", body: { name } });
+}
+
+export function accessStatus({ origin, requestId, fetchImpl = globalThis.fetch.bind(globalThis) }) {
+  return request(fetchImpl, origin, "/api/extension/pair-request/status", { method: "POST", body: { requestId } });
+}
+
 export class NoyauClient {
   constructor({ origin, token, fetchImpl = globalThis.fetch.bind(globalThis) }) {
     Object.assign(this, { origin, token, fetchImpl });

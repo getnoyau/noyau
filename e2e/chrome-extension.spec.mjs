@@ -149,6 +149,50 @@ test("pair, answer a question in one click, start an agent with the page, discon
   }
 });
 
+test("request access from the extension: the code shows on both sides, approval from Noyau connects the browser", async () => {
+  test.setTimeout(180_000);
+  const noyau = await startIsolatedNoyau({ claudeScript: PROMPT_CLI });
+  const extension = await extensionCopy();
+  const profile = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-ext-profile-"));
+  const context = await chromium.launchPersistentContext(profile, {
+    channel: "chromium", ignoreHTTPSErrors: true, colorScheme: "dark",
+    args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, "--ignore-certificate-errors"],
+  });
+  try {
+    const worker = context.serviceWorkers()[0] || await context.waitForEvent("serviceworker");
+    const extensionId = new URL(worker.url()).host;
+    await noyau.login(context);
+    const panel = await context.newPage();
+    await panel.setViewportSize({ width: 400, height: 800 });
+    await panel.goto(`chrome-extension://${extensionId}/src/sidepanel.html`);
+    // Only the server address: no code, no token typed.
+    await panel.getByLabel("Connection link or server address").fill(noyau.url);
+    await panel.getByTestId("request-access").click();
+    const waiting = panel.getByTestId("access-waiting");
+    await expect(waiting).toBeVisible();
+    const code = (await panel.getByTestId("access-code").textContent()).trim();
+    expect(code).toMatch(/^[A-Z2-9]{3}-[A-Z2-9]{3}$/);
+    for (const scheme of ["dark", "light"]) {
+      await panel.emulateMedia({ colorScheme: scheme });
+      expect(await auditUi(panel, { scope: "main" })).toEqual([]);
+      await panel.screenshot({ path: `${SHOTS}-request-${scheme}.png` });
+    }
+    await panel.emulateMedia({ colorScheme: "dark" });
+
+    const { requests } = await noyau.api(context, "GET", "/api/extension/pair-requests");
+    expect(requests.map((request) => request.code)).toEqual([code]);
+    await noyau.api(context, "POST", `/api/extension/pair-requests/${requests[0].id}/approve`);
+    await expect(waiting).toHaveCount(0, { timeout: 15_000 });
+    await expect(panel.getByRole("button", { name: "Connection", exact: true })).toBeVisible({ timeout: 15_000 });
+    expect((await noyau.api(context, "GET", "/api/extension/tokens")).tokens).toHaveLength(1);
+  } finally {
+    await context.close();
+    await noyau.stop();
+    await fs.rm(extension, { recursive: true, force: true });
+    await fs.rm(profile, { recursive: true, force: true });
+  }
+});
+
 const SHOP = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Checkout</title><style>
 body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: #1d2320; background: #f7f5f0; }
 main { max-width: 560px; margin: 0 auto; padding: 48px 32px; display: grid; gap: 12px; }

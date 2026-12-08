@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { ApiError, NoyauClient, pair, withPage } from "./api.js";
+import { ApiError, NoyauClient, accessStatus, pair, requestAccess, withPage } from "./api.js";
 import { capturePage, cleanUrl, targetTab } from "./capture.js";
-import { browserLabel, originPattern, parseConnection } from "./connection.js";
+import { browserLabel, originPattern, parseConnection, serverOrigin } from "./connection.js";
 import { h, replace } from "./dom.js";
 import { Lending, siteOf } from "./lend.js";
 import { agentName, agentState, defaultAgentName, engineLabel, formatBytes, installedEngines, oneClickOptions, sortAgents, visibleMessages, waitingItems } from "./model.js";
@@ -168,15 +168,33 @@ function renderConnect(message = "") {
   const code = h("input", { id: "code", name: "code", autocomplete: "off", spellcheck: "false", placeholder: "XXXXX-XXXXX", maxlength: 16 });
   const status = h("div", { className: "slot" }, notice(message));
   const submit = h("button", { type: "submit", className: "primary" }, "Connect");
+  const ask = h("button", { type: "button", className: "ghost", "data-testid": "request-access", onClick: () => { void askForAccess(); } }, "Request access instead");
   const form = h("form", { className: "connect", onSubmit: (event) => { event.preventDefault(); void connect(); } },
     h("h1", {}, "Connect to your Noyau"),
     h("p", { className: "muted" }, "In Noyau, open Settings › Chrome extension and select “Connect a browser”. Paste the connection link here."),
     h("label", { for: "link" }, "Connection link or server address"), link,
     h("label", { for: "code" }, "Code ", h("span", { className: "muted" }, "(if you pasted only the address)")), code,
     submit, status,
+    h("p", { className: "muted small" }, "No code at hand? Enter only the server address and request access: you approve it in Noyau, from any signed-in device."),
+    ask,
     h("p", { className: "muted small" }, "Noyau for Chrome never asks for your password. It talks only to the server you enter here."));
   replace(view, form);
   link.focus();
+
+  async function askForAccess() {
+    const { origin, error } = serverOrigin(link.value.replace(/#.*$/, ""));
+    if (error) { replace(status, notice(error)); return; }
+    const granted = await chrome.permissions.request({ origins: [originPattern(origin)] }).catch(() => false);
+    if (!granted) { replace(status, notice("Chrome needs permission to reach your Noyau server. Try again and select “Allow”.")); return; }
+    ask.disabled = true;
+    try {
+      const pending = await requestAccess({ origin, name: browserLabel(navigator.userAgent, navigator.userAgentData?.platform) });
+      renderWaiting(origin, pending);
+    } catch (failure) {
+      ask.disabled = false;
+      replace(status, notice(failure.message));
+    }
+  }
 
   async function connect() {
     const parsed = parseConnection(link.value, code.value);
@@ -198,6 +216,43 @@ function renderConnect(message = "") {
       replace(status, notice(error.message), offer);
     }
   }
+}
+
+const ACCESS_POLL_MS = 3000;
+
+// The code this browser shows while Noyau has to approve it; the key arrives on the first poll after the approval.
+function renderWaiting(origin, pending) {
+  state.screen = "waiting";
+  clearTimeout(state.timer);
+  const status = h("div", { className: "slot" });
+  const panel = h("section", { className: "connect", "data-testid": "access-waiting" },
+    h("h1", {}, "Waiting for approval"),
+    h("p", { className: "muted" }, `Open Noyau (${new URL(origin).host}) on any signed-in device: a notification, or Settings › Chrome extension, shows this request. Approve it only if it shows the same code.`),
+    h("p", { className: "access-code", "data-testid": "access-code", "aria-label": `Code ${pending.code}` }, pending.code),
+    status,
+    h("button", { type: "button", className: "ghost", onClick: () => { clearTimeout(state.timer); renderConnect(); } }, "Cancel"));
+  replace(view, panel);
+  const poll = async () => {
+    if (state.screen !== "waiting") return;
+    let result;
+    try {
+      result = await accessStatus({ origin, requestId: pending.requestId });
+    } catch (failure) {
+      replace(status, notice(failure.message));
+      state.timer = setTimeout(poll, ACCESS_POLL_MS * 2);
+      return;
+    }
+    if (state.screen !== "waiting") return;
+    if (result.status === "approved" && result.token) {
+      await vault.save({ origin, token: result.token, tokenId: result.tokenId });
+      await start();
+      return;
+    }
+    if (result.status === "denied") { renderConnect("The request was refused in Noyau."); return; }
+    if (result.status === "expired") { renderConnect("The request expired. Request access again."); return; }
+    state.timer = setTimeout(poll, ACCESS_POLL_MS);
+  };
+  state.timer = setTimeout(poll, ACCESS_POLL_MS);
 }
 
 async function forget(message = "") {
