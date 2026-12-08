@@ -14,6 +14,8 @@ const STREAM_PING_MS = 25_000;
 const ASK_ID = /^ask-[a-z0-9]+-[0-9a-f]{6}$/;
 const NO_PROJECT = "This agent is not attached to any project: each project has its own Vault.";
 const httpError = (message, statusCode) => Object.assign(new Error(message), { statusCode });
+const UPLOADABLE = /\.(png|jpe?g|webp|gif)$/i;
+const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 
 // vault and vaultProject are optional: without them "Save to vault" answers 503.
 // notifyAsk(sessionId, ask) pushes "Your turn in the browser" to the owner's devices.
@@ -103,6 +105,24 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primary
     }
     const session = openSession(request);
     const step = await session.act(actor, request.body || {});
+    return { step, state: session.state() };
+  }));
+
+  // Only an image inside the agent's own working folder: the page never receives other files of this computer.
+  router.post("/api/sessions/:id/browser/upload", handle(async ({ request, actor, sessionId }) => {
+    notInLentTab(sessionId);
+    agentOnly(actor, "Pick the file in the page yourself.");
+    const root = store.get(sessionId)?.cwd;
+    const file = String(request.body?.file || "");
+    if (!root || !file) throw httpError("Give an image file in the agent's working folder.", 400);
+    const target = await fs.realpath(path.resolve(root, file)).catch(() => null);
+    const base = await fs.realpath(root).catch(() => path.resolve(root));
+    if (!target || (target !== base && !target.startsWith(base + path.sep))) throw httpError("Only files inside the agent's working folder can be uploaded.", 400);
+    if (!UPLOADABLE.test(target)) throw httpError("Only PNG, JPG, WebP or GIF images can be uploaded.", 400);
+    const stat = await fs.stat(target);
+    if (!stat.isFile() || stat.size > MAX_UPLOAD_BYTES) throw httpError("The image must be a file under 15 MB.", 400);
+    const session = openSession(request);
+    const step = await session.upload(actor, { selector: request.body?.selector, file: target });
     return { step, state: session.state() };
   }));
 

@@ -120,6 +120,7 @@ import { canonicalPath, insidePath, realInside } from "./real-path.js";
 import { AgentCommunicationService, resolveProjectId } from "./agent-tools.js";
 import platform from "./platform/index.js";
 import { VaultService } from "./vault.js";
+import { VaultTransfer } from "./vault-transfer/service.js";
 import { PlaybookService } from "./playbooks.js";
 import { agentPlaybookRoutes, playbookRoutes } from "./playbook-routes.js";
 import { ReviewService } from "./reviews.js";
@@ -1843,6 +1844,7 @@ const groceryBody = express.json({ limit: "512kb" });
 const notesBody = express.json({ limit: "1mb" });
 const questionBody = express.json({ limit: "256kb" });
 const vaultBody = express.json({ limit: "4mb" });
+const vaultImportBody = express.json({ limit: "16mb" });
 // Tracking reports carry base64 file data in JSON, capped at 10 MB after decoding.
 const trackingReportBody = express.json({ limit: `${Math.ceil(MAX_REPORT_BYTES * 1.4 / 1024 / 1024)}mb` });
 // Image jobs allow up to eight 20 MB images encoded in base64.
@@ -1860,7 +1862,7 @@ app.use((request, response, next) => {
   response.once("close", () => { todoRuntimeService.bumpStateGeneration(); });
   return next();
 });
-app.use((request, response, next) => (request.path.startsWith("/api/webhooks/") || request.path === "/v1" || request.path.startsWith("/v1/") || /^\/api\/skills(?:\/|$)/.test(request.path) ? (_request, _response, pass) => pass() : /^\/api\/(?:mobile\/)?groceries(?:\/|$)/.test(request.path) ? groceryBody : /^\/api\/notes(?:\/|$)/.test(request.path) ? notesBody : /^\/api\/projects\/[^/]+\/vault\/entries$/.test(request.path) && request.method === "POST" ? vaultBody : request.path === "/api/agent/question-status" ? questionBody : request.path === "/api/todos/raw" ? rawTodoBody : request.path === "/api/plugins/install/preview" ? pluginInstallBody : /^\/api\/plugins\/[^/]+\/(?:routes|device)(?:\/|$)/.test(request.path) ? pluginRouteBody : request.path === "/api/ai/jobs" && request.method === "POST" ? aiJobBody : request.path === "/api/google/tools/drive_upload" ? googleUploadBody : /^\/api\/projects\/[^/]+\/tracking\/[^/]+\/reports$/.test(request.path) && request.method === "POST" ? trackingReportBody : jsonBody)(request, response, next));
+app.use((request, response, next) => (request.path.startsWith("/api/webhooks/") || request.path === "/v1" || request.path.startsWith("/v1/") || /^\/api\/skills(?:\/|$)/.test(request.path) ? (_request, _response, pass) => pass() : /^\/api\/(?:mobile\/)?groceries(?:\/|$)/.test(request.path) ? groceryBody : /^\/api\/notes(?:\/|$)/.test(request.path) ? notesBody : /^\/api\/projects\/[^/]+\/vault\/entries$/.test(request.path) && request.method === "POST" ? vaultBody : /^\/api\/projects\/[^/]+\/vault\/import\/preview$/.test(request.path) && request.method === "POST" ? vaultImportBody : request.path === "/api/agent/question-status" ? questionBody : request.path === "/api/todos/raw" ? rawTodoBody : request.path === "/api/plugins/install/preview" ? pluginInstallBody : /^\/api\/plugins\/[^/]+\/(?:routes|device)(?:\/|$)/.test(request.path) ? pluginRouteBody : request.path === "/api/ai/jobs" && request.method === "POST" ? aiJobBody : request.path === "/api/google/tools/drive_upload" ? googleUploadBody : /^\/api\/projects\/[^/]+\/tracking\/[^/]+\/reports$/.test(request.path) && request.method === "POST" ? trackingReportBody : jsonBody)(request, response, next));
 // Remove built-in plugin routes when disabled or uninstalled, including public routes and callbacks.
 app.use("/api", (request, response, next) => (plugins.routeAllowed(request.originalUrl.split("?")[0], { admin: true }) ? next() : response.status(404).json({ error: "Plugin disabled.", code: "plugin-disabled" })));
 app.use("/v1", gateway.relay);
@@ -2018,7 +2020,8 @@ app.use("/api/sessions", toolActivityRoutes({ visible: (request, id) => validSes
 
 const vault = new VaultService({ dataDir });
 const ownerAccess = new ProjectOwnerAccess({ projects, projectVisible, primaryProfileId, store });
-app.use(vaultRoutes({ vault, ownerAccess }));
+const vaultTransfer = new VaultTransfer({ vault, audit: ({ profileId, action, projectId, details }) => adminAudit.record({ actorId: profileId, action, targetId: projectId, details }) });
+app.use(vaultRoutes({ vault, transfer: vaultTransfer, passkeys: passkeyAuth, relyingParty, ownerAccess }));
 app.use(googleRoutes({ connect: googleConnect, tools: googleTools, store }));
 
 // Playbooks: the founder drives runs from the interface; agents only read their project's runs and move their own steps.

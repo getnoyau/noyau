@@ -1,0 +1,2 @@
+type,name,url,email,username,password,note,totp,createTime,modifyTime,vault
+login,Mail Example,https://mail.example.test,carol@example.test,,Fake-Proton-1,note from proton,otpauth://totp/Example:carol?secret=JBSWY3DPEHPK3PXP,1700000000,1700000000,Personal

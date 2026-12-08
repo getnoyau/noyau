@@ -224,6 +224,20 @@ export class MissionBrowserSession {
     throw httpError("Unknown browser action.");
   }
 
+  // file is an absolute path the route already checked; a button opens the file picker, an input takes the file directly.
+  async upload(actor, { selector, file }) {
+    this.assertCanAct(actor);
+    const target = String(selector || "");
+    if (!target) throw httpError("Give the file field, or the button that opens the file picker.");
+    const isFileInput = await this.page.$eval(target, (element) => element.tagName === "INPUT" && element.type === "file").catch(() => false);
+    if (isFileInput) await this.page.setInputFiles(target, file);
+    else {
+      const [chooser] = await Promise.all([this.page.waitForEvent("filechooser", { timeout: 10_000 }), this.page.click(target)]);
+      await chooser.setFiles(file);
+    }
+    return this.logStep(actor, "upload", { selector: target, file: file.split(/[\\/]/).pop() });
+  }
+
   async click(actor, { selector, x, y }) {
     if (selector) {
       const target = String(selector);

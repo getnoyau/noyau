@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import express from "express";
 import { cloudflareInventory, verifyAccess } from "./playbook-verify.js";
+import { accountPlan, handleCandidates, validateAccountForm, vaultName } from "../../packages/shared/social-account.js";
+import { checkHandle } from "./social-signup.js";
 
 const list = (value) => (Array.isArray(value) ? value : []);
 const refuse = (message, statusCode = 403) => Object.assign(new Error(message), { statusCode });
@@ -46,12 +48,21 @@ async function dropFromVault({ vault, scope, token, names }) {
   }
 }
 
+// A password typed in the form goes straight to the vault, in the browser's "Save to vault" shape; the run only keeps the entry name.
+async function saveFormPassword({ vault, scope, token, network, values, password }) {
+  const name = vaultName(network, values.brand);
+  const plan = accountPlan(network, values);
+  const current = (await vault.names(scope)).entries?.find((entry) => entry.service === name);
+  await vault.save(scope, token, { id: current?.id, service: name, username: plan.handles[0] || "", url: plan.signupUrl, notes: `${plan.label} account of ${plan.brand}`, values: { password, email: values.email } });
+  return name;
+}
+
 // /api/projects/:id/playbooks… : reading needs project read access; every change is the project owner's, from the interface.
 export function playbookRoutes({ playbooks, vault, readProject, ownerProject, vaultScope, vaultToken, cloudflareCache = new Map(), fetchImpl }) {
   const router = express.Router();
   const handle = (work) => async (request, response, next) => {
     try { response.set("Cache-Control", "no-store").json(await work(request, response)); }
-    catch (error) { if (error.statusCode) return response.status(error.statusCode).json({ error: error.message }); next(error); }
+    catch (error) { if (error.statusCode) return response.status(error.statusCode).json({ error: error.message, ...(error.fields ? { fields: error.fields } : {}) }); next(error); }
   };
   const owner = (request) => {
     if (request.apiTokenId || request.agentSessionId) throw refuse("An API or agent token cannot control a playbook through these routes.");
@@ -62,9 +73,29 @@ export function playbookRoutes({ playbooks, vault, readProject, ownerProject, va
   router.get("/playbooks", handle(() => ({ playbooks: playbooks.catalog() })));
   router.get(P, handle((request) => ({ runs: playbooks.runs(readProject(request)) })));
   router.get("/projects/:id/todo-founder", handle(async (request) => ({ items: await playbooks.founderTodo(readProject(request)) })));
+  router.get(`${P}/form/:playbook`, handle((request) => playbooks.prefill(readProject(request), request.params.playbook, { language: String(request.query.lang || "") })));
+  // Candidates for the typed brand and wishes, each with its public availability where the network allows a check.
+  router.get(`${P}/form/:playbook/handles`, handle(async (request) => {
+    readProject(request);
+    const book = playbooks.book(request.params.playbook);
+    if (!book.form) throw refuse("This playbook has no form.", 404);
+    const candidates = handleCandidates(book.form.network, { brand: String(request.query.brand || "").slice(0, 40), handles: String(request.query.handles || "").slice(0, 200) }).slice(0, 4);
+    return { handles: await Promise.all(candidates.map((handle) => checkHandle(book.form.network, handle, { fetchImpl }))) };
+  }));
   router.post(P, handle(async (request, response) => {
     const projectId = owner(request);
-    const result = await playbooks.apply(request.profile.id, projectId, String(request.body?.playbookId || ""), { settings: request.body?.settings || {} });
+    const playbookId = String(request.body?.playbookId || "");
+    const book = playbooks.book(playbookId);
+    let inputs = request.body?.inputs;
+    let passwordGiven = false;
+    if (book.form && inputs && typeof inputs === "object") {
+      const checked = validateAccountForm(inputs);
+      if (!checked.ok) throw Object.assign(refuse(Object.values(checked.errors)[0], 400), { fields: checked.errors });
+      if (checked.secrets.password) await saveFormPassword({ vault, scope: vaultScope(projectId), token: vaultToken(request), network: book.form.network, values: checked.values, password: checked.secrets.password });
+      inputs = checked.values;
+      passwordGiven = Boolean(checked.secrets.password);
+    }
+    const result = await playbooks.apply(request.profile.id, projectId, playbookId, { settings: request.body?.settings || {}, inputs, passwordGiven });
     response.status(result.resumed ? 200 : 201);
     return result;
   }));

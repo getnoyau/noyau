@@ -211,42 +211,105 @@ export class VaultService {
 
   async save(profileId, token, input) {
     const { key } = this.requireUi(profileId, token);
-    const service = cleanText(input?.service, 80);
-    if (!service) throw vaultError("Missing service name.");
     return this.serial(profileId, async () => {
       const vault = await this.read(profileId);
-      const index = input.id ? vault.entries.findIndex((entry) => entry.id === input.id) : -1;
-      if (input.id && index < 0) throw vaultError("Entry not found.", 404);
-      const current = index >= 0 ? vault.entries[index] : null;
-      const old = current?.data ? open(key, current.data) : {};
-      const values = { ...(old.values || {}) };
-      const files = { ...(old.files || {}) };
-      const names = new Set(current?.secretNames || []);
-      for (const name of input.remove || []) { delete values[name]; names.delete(name); }
-      for (const fileName of input.removeFiles || []) delete files[fileName];
-      for (const [rawName, value] of Object.entries(input.values || {})) {
-        const name = cleanText(rawName, 64);
-        if (!SECRET_NAME.test(name)) throw vaultError(`Invalid secret name: ${name || "(empty)"}.`);
-        names.add(name);
-        if (typeof value === "string" && value.length) values[name] = value.slice(0, 20_000);
-      }
-      for (const item of Array.isArray(input.files) ? input.files : []) {
-        const name = path.basename(cleanText(item?.name, 120));
-        if (!FILE_NAME.test(name) || name === "." || name === "..") throw vaultError(`Invalid file name: ${item?.name || "(empty)"}.`);
-        const b64 = String(item?.data || "");
-        const buf = Buffer.from(b64, "base64");
-        if (!buf.length || buf.length > MAX_VAULT_FILE_BYTES) throw vaultError(`Fichier « ${name} » trop volumineux (2 Mo maximum).`);
-        files[name] = { mime: cleanText(item?.mime, 120) || "application/octet-stream", size: buf.length, data: buf.toString("base64") };
-      }
-      if (Object.keys(files).length > MAX_VAULT_FILES) throw vaultError(`Maximum ${MAX_VAULT_FILES} files per entry.`);
-      const data = { username: cleanText(input.username ?? old.username, 300), url: cleanText(input.url ?? old.url, 500), notes: String(input.notes ?? old.notes ?? "").slice(0, 5000), values, files };
-      const at = new Date(this.now()).toISOString();
-      const entry = { id: current?.id || crypto.randomUUID(), service, secretNames: [...names], filled: Object.keys(values), fileNames: Object.keys(files), data: seal(key, data), requestedBy: Object.keys(values).length >= names.size ? null : current?.requestedBy || null, createdAt: current?.createdAt || at, updatedAt: at };
-      if (index >= 0) vault.entries[index] = entry; else vault.entries.push(entry);
+      const { entry, created } = this.applyInput(key, vault, input);
       await this.write(profileId, vault);
-      await this.log(profileId, { action: current ? "update" : "create", actor: "fondateur", entryId: entry.id, service, changed: Object.keys(input.values || {}).filter((name) => input.values[name]) });
+      await this.log(profileId, { action: created ? "create" : "update", actor: "fondateur", entryId: entry.id, service: entry.service, changed: Object.keys(input.values || {}).filter((name) => input.values[name]) });
       return { id: entry.id };
     });
+  }
+
+  // Imports: every entry in one write and one journal line with counts only.
+  async saveMany(profileId, token, inputs, event) {
+    const { key } = this.requireUi(profileId, token);
+    return this.serial(profileId, async () => {
+      const vault = await this.read(profileId);
+      let created = 0;
+      let updated = 0;
+      for (const input of inputs) { if (this.applyInput(key, vault, input).created) created += 1; else updated += 1; }
+      await this.write(profileId, vault);
+      await this.log(profileId, { ...event, actor: "fondateur", created, updated });
+      return { created, updated };
+    });
+  }
+
+  // Values decrypted for server-side work (import comparison, export): never sent to a client as is.
+  async decryptedEntries(profileId, token) {
+    const { key } = this.requireUi(profileId, token);
+    const vault = await this.read(profileId);
+    return (vault?.entries || []).map((entry) => {
+      const data = entry.data ? open(key, entry.data) : {};
+      return { id: entry.id, service: entry.service, username: data.username || "", url: data.url || "", notes: data.notes || "", values: data.values || {}, files: data.files || {} };
+    });
+  }
+
+  async settings(profileId) {
+    const vault = await this.read(profileId);
+    return { serverPull: Boolean(vault?.settings?.serverPull) };
+  }
+
+  async updateSettings(profileId, token, patch) {
+    this.requireUi(profileId, token);
+    return this.serial(profileId, async () => {
+      const vault = await this.read(profileId);
+      vault.settings = { ...(vault.settings || {}), serverPull: Boolean(patch?.serverPull) };
+      await this.write(profileId, vault);
+      await this.log(profileId, { action: "settings", actor: "fondateur", serverPull: vault.settings.serverPull });
+      return this.settings(profileId);
+    });
+  }
+
+  // Re-authentication before a plain export: same throttle as unlock, the session stays open.
+  async checkPassword(profileId, token, password) {
+    this.requireUi(profileId, token);
+    const fail = this.failures.get(profileId);
+    if (fail && fail.count >= 5 && this.now() - fail.at < 60_000) throw vaultError("Too many attempts: try again in a minute.", 429);
+    const vault = await this.read(profileId);
+    const key = await deriveKey(String(password || ""), vault.kdf.salt, vault.kdf);
+    let ok = false;
+    try { ok = open(key, vault.check) === CHECK; } catch {}
+    key.fill(0);
+    if (!ok) {
+      this.failures.set(profileId, { count: (fail && this.now() - fail.at < 60_000 ? fail.count : 0) + 1, at: this.now() });
+      await this.log(profileId, { action: "reauth-failed", actor: "fondateur" });
+      throw vaultError("Incorrect master password.", 403);
+    }
+    this.failures.delete(profileId);
+  }
+
+  applyInput(key, vault, input) {
+    const service = cleanText(input?.service, 80);
+    if (!service) throw vaultError("Missing service name.");
+    const index = input.id ? vault.entries.findIndex((entry) => entry.id === input.id) : -1;
+    if (input.id && index < 0) throw vaultError("Entry not found.", 404);
+    const current = index >= 0 ? vault.entries[index] : null;
+    const old = current?.data ? open(key, current.data) : {};
+    const values = { ...(old.values || {}) };
+    const files = { ...(old.files || {}) };
+    const names = new Set(current?.secretNames || []);
+    for (const name of input.remove || []) { delete values[name]; names.delete(name); }
+    for (const fileName of input.removeFiles || []) delete files[fileName];
+    for (const [rawName, value] of Object.entries(input.values || {})) {
+      const name = cleanText(rawName, 64);
+      if (!SECRET_NAME.test(name)) throw vaultError(`Invalid secret name: ${name || "(empty)"}.`);
+      names.add(name);
+      if (typeof value === "string" && value.length) values[name] = value.slice(0, 20_000);
+    }
+    for (const item of Array.isArray(input.files) ? input.files : []) {
+      const name = path.basename(cleanText(item?.name, 120));
+      if (!FILE_NAME.test(name) || name === "." || name === "..") throw vaultError(`Invalid file name: ${item?.name || "(empty)"}.`);
+      const b64 = String(item?.data || "");
+      const buf = Buffer.from(b64, "base64");
+      if (!buf.length || buf.length > MAX_VAULT_FILE_BYTES) throw vaultError(`Fichier « ${name} » trop volumineux (2 Mo maximum).`);
+      files[name] = { mime: cleanText(item?.mime, 120) || "application/octet-stream", size: buf.length, data: buf.toString("base64") };
+    }
+    if (Object.keys(files).length > MAX_VAULT_FILES) throw vaultError(`Maximum ${MAX_VAULT_FILES} files per entry.`);
+    const data = { username: cleanText(input.username ?? old.username, 300), url: cleanText(input.url ?? old.url, 500), notes: String(input.notes ?? old.notes ?? "").slice(0, 5000), values, files };
+    const at = new Date(this.now()).toISOString();
+    const entry = { id: current?.id || crypto.randomUUID(), service, secretNames: [...names], filled: Object.keys(values), fileNames: Object.keys(files), data: seal(key, data), requestedBy: Object.keys(values).length >= names.size ? null : current?.requestedBy || null, createdAt: current?.createdAt || at, updatedAt: at };
+    if (index >= 0) vault.entries[index] = entry; else vault.entries.push(entry);
+    return { entry, created: !current };
   }
 
   async remove(profileId, token, id) {

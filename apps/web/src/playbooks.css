@@ -297,6 +297,36 @@
 .pb-rv-applied { gap: 4px; }
 .pb-rv-compose { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--ny-space-2); }
 
+/* Brand account form, asked before launch. */
+.pb-account { display: grid; gap: var(--ny-space-4); padding: var(--ny-space-4); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface); }
+.pb-account > header { display: grid; gap: var(--ny-space-1); }
+.pb-account h3 { margin: 0; font-size: var(--ny-text-md); }
+.pb-account > header p { margin: 0; font-size: var(--ny-text-sm); line-height: 1.45; }
+.pb-account-from { display: inline-flex; align-items: center; gap: var(--ny-space-1); margin: 0; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.pb-account-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ny-space-3) var(--ny-space-4); }
+.pb-account-grid.pb-skeleton { min-height: 280px; border-radius: var(--ny-radius-md); }
+.pb-account-field { display: grid; gap: var(--ny-space-1); align-content: start; font-size: var(--ny-text-sm); }
+.pb-account-field.wide { grid-column: 1 / -1; }
+.pb-account-field > span { display: flex; align-items: baseline; gap: var(--ny-space-2); font-weight: var(--ny-weight-medium); }
+.pb-account-field > span b { color: var(--ny-accent); }
+.pb-account-field > span small { color: var(--ny-text-muted); font-weight: normal; font-size: var(--ny-text-xs); }
+.pb-account-field input, .pb-account-field select, .pb-account-field textarea { width: 100%; min-height: 36px; padding: 0 var(--ny-space-3); border: 1px solid var(--ny-input-border); border-radius: var(--ny-radius-md); background: var(--ny-canvas); color: var(--ny-text); font: var(--ny-text-sm) var(--ny-font-sans); box-sizing: border-box; }
+.pb-account-field textarea { padding: var(--ny-space-2) var(--ny-space-3); resize: vertical; line-height: 1.45; }
+.pb-account-field [aria-invalid="true"] { border-color: var(--ny-state-error); }
+.pb-account-field > small { min-height: 1em; font-size: var(--ny-text-xs); line-height: 1.4; }
+.pb-field-error { color: var(--ny-state-error); }
+.pb-account-preview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ny-space-3); margin: 0; padding: var(--ny-space-3); border-radius: var(--ny-radius-md); background: var(--ny-canvas); }
+.pb-account-preview div { display: grid; gap: var(--ny-space-1); min-width: 0; }
+.pb-account-preview dt { color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.pb-account-preview dd { margin: 0; font-size: var(--ny-text-sm); overflow-wrap: anywhere; }
+.pb-account-preview code { font: var(--ny-text-xs) var(--ny-font-mono); }
+.pb-account-handles { display: flex; flex-wrap: wrap; gap: var(--ny-space-1); }
+.pb-handle { display: inline-flex; align-items: center; gap: 2px; padding: 3px var(--ny-space-2); line-height: 1.3; border: 1px solid var(--ny-border); border-radius: 999px; font-size: var(--ny-text-xs); }
+.pb-handle.free { border-color: var(--ny-accent); color: var(--ny-text); }
+.pb-handle.taken { color: var(--ny-text-muted); text-decoration: line-through; }
+.pb-account > footer { display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-3); }
+.pb-account > footer small { display: inline-flex; align-items: center; gap: var(--ny-space-1); font-size: var(--ny-text-xs); }
+
 @media (max-width: 759px) {
   .pb-skill-name { min-height: 40px; }
   .pb-view { padding: var(--ny-space-3) var(--ny-space-3) calc(95px + var(--ny-safe-bottom, env(safe-area-inset-bottom))); }
@@ -319,6 +349,12 @@
   .pb-apply small, .pb-apply .pb-error { flex-basis: auto; margin-top: 0; }
   .pb-apply label { flex-wrap: wrap; }
   .pb-apply label select { flex: 1; min-width: 0; }
+  .pb-account { padding: var(--ny-space-3); }
+  .pb-account-grid, .pb-account-preview { grid-template-columns: 1fr; }
+  .pb-account-field input, .pb-account-field select { min-height: 40px; font-size: 16px; }
+  .pb-account-field textarea { font-size: 16px; }
+  .pb-account-field > small:empty { display: none; }
+  .pb-account > footer { flex-direction: column; align-items: stretch; }
   .pb-stagebar-head { grid-template-columns: auto minmax(0, 1fr); }
   .pb-counter { grid-column: 1 / -1; justify-self: start; }
   .pb-stages { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }

@@ -198,3 +198,46 @@ test("agent route policy lets the agent ask, wait, cancel and fill, never hand b
   assert.equal(agentRouteAllowed("GET", "/api/sessions/a1/browser/vault-draft/password"), false);
   assert.equal(agentRouteAllowed("POST", "/api/sessions/a1/browser/vault"), false);
 });
+
+test("upload: only the agent, only an image inside its working folder, into a file field or through the picker", async (t) => {
+  const dir = await tmpDir(t);
+  const work = path.join(dir, "work");
+  await fs.mkdir(path.join(work, ".noyau/social/x"), { recursive: true });
+  await fs.writeFile(path.join(work, ".noyau/social/x/x-avatar.png"), "png");
+  await fs.writeFile(path.join(work, "notes.txt"), "secret");
+  await fs.writeFile(path.join(dir, "outside.png"), "png");
+  await fs.symlink(path.join(dir, "outside.png"), path.join(work, "link.png"));
+  const store = new Map([["own-agent", { profileId: "owner", projectId: "shop", cwd: work }]]);
+  const missionBrowsers = new MissionBrowsers({ dataDir: dir, launch: async () => { throw new Error("not launched in this test"); } });
+  t.after(() => missionBrowsers.closeAll());
+  const { session } = fakeSession();
+  const uploads = [];
+  Object.assign(session.page, {
+    $eval: async (selector) => selector === "#file",
+    setInputFiles: async (selector, file) => uploads.push({ selector, file }),
+    click: async () => {},
+    waitForEvent: async () => ({ setFiles: async (file) => uploads.push({ picker: true, file }) }),
+  });
+  missionBrowsers.sessions.set("own-agent", session);
+  const app = express();
+  app.use(express.json());
+  app.use((request, _response, next) => { request.profile = { id: "owner" }; if (request.get("x-agent")) request.agentSessionId = request.get("x-agent"); next(); });
+  app.use(missionBrowserRoutes({ missionBrowsers, primaryProfileId: "owner", profileUploadDir: () => dir, sessionVisible: () => true, store }));
+  app.use((error, _request, response, _next) => response.status(error.statusCode || 500).json({ error: error.message }));
+  const server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const upload = (body, headers = { "x-agent": "own-agent" }) => fetch(`http://127.0.0.1:${server.address().port}/api/sessions/own-agent/browser/upload`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) }).then(async (response) => ({ status: response.status, body: await response.json() }));
+
+  assert.equal((await upload({ selector: "#file", file: ".noyau/social/x/x-avatar.png" }, {})).status, 403, "the user picks files in the page");
+  const real = await fs.realpath(path.join(work, ".noyau/social/x/x-avatar.png"));
+  const ok = await upload({ selector: "#file", file: ".noyau/social/x/x-avatar.png" });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.step.file, "x-avatar.png");
+  assert.deepEqual(uploads.at(-1), { selector: "#file", file: real });
+  assert.equal((await upload({ selector: "button.change-photo", file: real })).status, 200);
+  assert.deepEqual(uploads.at(-1), { picker: true, file: real });
+  for (const file of ["notes.txt", "../outside.png", "link.png", "missing.png"]) assert.equal((await upload({ selector: "#file", file })).status, 400, file);
+  assert.equal(uploads.length, 2);
+  assert.equal(agentRouteAllowed("POST", "/api/sessions/a1/browser/upload"), true);
+});

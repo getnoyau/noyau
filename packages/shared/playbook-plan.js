@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Pure playbook logic shared by the server engine and the browser demo: validation, the quiz-shaped plan, the run view.
+import { ACCOUNT_FORM, NETWORKS } from "./social-account.js";
 
 export const STEP_STATES = ["todo", "doing", "waiting", "done", "skipped"];
 export const GATES = ["auto", "approve", "manual"];
@@ -14,7 +15,9 @@ const list = (value) => (Array.isArray(value) ? value : []);
 export function validatePlaybook(book, fileId = book?.id) {
   if (!book || typeof book !== "object") throw new Error(`${fileId}: not an object`);
   if (!ID.test(book.id || "") || book.id !== fileId) throw new Error(`${fileId}: id must match the file name`);
-  if (!book.title?.fr || !book.title?.en) throw new Error(`${book.id}: title needs fr and en`);
+  // English is the source text; other languages fall back to it until a release translates them.
+  if (!book.title?.en) throw new Error(`${book.id}: title needs en`);
+  if (book.form !== undefined && !(book.form?.kind === "social-account" && Object.hasOwn(NETWORKS, book.form.network))) throw new Error(`${book.id}: unknown form ${JSON.stringify(book.form)}`);
   if (book.category !== undefined && !CATEGORIES.includes(book.category)) throw new Error(`${book.id}: unknown category ${book.category}`);
   if (book.level !== undefined && !LEVELS.includes(book.level)) throw new Error(`${book.id}: level must be ${LEVELS.join(" or ")}`);
   if (book.cover !== undefined && !/^[a-z0-9-]+\.(webp|png|jpg)$/.test(book.cover)) throw new Error(`${book.id}: cover must be a file name in playbooks/covers`);
@@ -25,7 +28,7 @@ export function validatePlaybook(book, fileId = book?.id) {
     if (!ID.test(step.id || "") || ids.has(step.id)) throw new Error(`${book.id}: bad or duplicate step id ${step.id}`);
     if (!KINDS.includes(step.kind)) throw new Error(`${book.id}/${step.id}: unknown kind ${step.kind}`);
     if (step.gate && !GATES.includes(step.gate)) throw new Error(`${book.id}/${step.id}: unknown gate ${step.gate}`);
-    if (!step.title?.fr || !step.title?.en) throw new Error(`${book.id}/${step.id}: title needs fr and en`);
+    if (!step.title?.en) throw new Error(`${book.id}/${step.id}: title needs en`);
     ids.add(step.id);
   }
   const accessIds = new Set();
@@ -39,7 +42,7 @@ export function validatePlaybook(book, fileId = book?.id) {
     if (step.access && !accessIds.has(step.access)) throw new Error(`${book.id}/${step.id}: unknown access ${step.access}`);
   }
   const stageIds = new Set(list(book.stages).map((stage) => stage.id));
-  for (const stage of list(book.stages)) if (!ID.test(stage.id || "") || !stage.title?.fr || !stage.title?.en) throw new Error(`${book.id}: stage needs id and fr/en title`);
+  for (const stage of list(book.stages)) if (!ID.test(stage.id || "") || !stage.title?.en) throw new Error(`${book.id}: stage needs id and en title`);
   const settings = new Map(list(book.settings).map((setting) => [setting.id, setting]));
   for (const setting of list(book.settings)) {
     if (setting.type !== "choice") continue;
@@ -61,7 +64,7 @@ export function validatePlaybook(book, fileId = book?.id) {
   const skillNames = new Set();
   for (const skill of list(book.skills)) {
     if (!SKILL.test(skill.name || "") || skill.name.includes("..") || skillNames.has(skill.name)) throw new Error(`${book.id}: bad or duplicate skill ${skill.name}`);
-    if (!skill.why?.fr || !skill.why?.en) throw new Error(`${book.id}/skill ${skill.name}: why needs fr and en`);
+    if (!skill.why?.en) throw new Error(`${book.id}/skill ${skill.name}: why needs en`);
     if (skill.step && !ids.has(skill.step)) throw new Error(`${book.id}/skill ${skill.name}: unknown step ${skill.step}`);
     if (skill.source !== undefined && !/^https:\/\//.test(skill.source)) throw new Error(`${book.id}/skill ${skill.name}: source must be an https link`);
     checkWhen(`${book.id}/skill ${skill.name}`, skill.when);
@@ -126,6 +129,12 @@ export function blockingCounts(steps) {
 
 const CATEGORIES = ["launch", "sell", "content", "support", "grow", "build"];
 
+// The form asked before launch, if the playbook has one. Fields carry no values: the server prefills them per project.
+export function formView(book) {
+  if (book.form?.kind !== "social-account") return null;
+  return { kind: book.form.kind, network: book.form.network, label: NETWORKS[book.form.network].label, fields: ACCOUNT_FORM };
+}
+
 // Catalog metadata shown on the cards.
 function storeFields(book) {
   return {
@@ -162,7 +171,9 @@ const publicAccess = (item) => ({ id: item.id, service: item.service, title: ite
 // What a set of answers leaves: steps kept and actions on the founder (tokens, manual and founder steps, approvals).
 export function planCounts(book, settings) {
   const { steps, access } = plan(book, settings);
-  return { steps: steps.length, founderActions: steps.filter((step) => step.kind === "manual" || step.kind === "founder").length + access.length, approvals: steps.filter((step) => step.gate === "approve").length };
+  // A before-launch form is one action, and so is the browser hand-over it implies (captcha, terms, codes).
+  const formActions = book.form ? 2 : 0;
+  return { steps: steps.length, founderActions: steps.filter((step) => step.kind === "manual" || step.kind === "founder").length + access.length + formActions, approvals: steps.filter((step) => step.gate === "approve").length };
 }
 
 // Catalog order: complete playbooks before outlines, then by id, the same on the server and in the demo.
@@ -178,7 +189,7 @@ export function catalogCard(book) {
     steps: steps.length, access: access.length,
     // Access steps are counted through their items: one paste per token.
     ...planCounts(book, defaultSettings(book)),
-    stages: list(book.stages).map(({ id, title }) => ({ id, title })), settings: list(book.settings), prerequisites: list(book.prerequisites),
+    stages: list(book.stages).map(({ id, title }) => ({ id, title })), settings: list(book.settings), prerequisites: list(book.prerequisites), form: formView(book),
     preview: { steps: list(book.steps).map(publicStep), access: list(book.access).map(publicAccess) },
   };
 }
@@ -214,9 +225,9 @@ export function runView(book, run) {
       inventoryAt: run.inventoryAt || null, launchedAt: run.launchedAt || null, created: run.created, agentIds: run.agentIds,
       progress: { done, total: steps.length, percent: steps.length ? Math.round((done / steps.length) * 100) : 100 },
       founder: { left: founderLeft, total: founderTotal }, stages, currentStage: current?.id || null,
-      quizAt: run.quizAt || null, prerequisites: list(book.prerequisites).map((item) => ({ ...item, met: Boolean(run.prereqs?.[item.id]) })),
+      quizAt: run.quizAt || null, inputs: run.inputs || null, credential: run.credential || null, prerequisites: list(book.prerequisites).map((item) => ({ ...item, met: Boolean(run.prereqs?.[item.id]) })),
       hidden: book.steps.length - steps.length,
-      playbook: { ...storeFields(book), title: book.title, summary: book.summary, goal: book.goal, done: book.done, stack: list(book.stack), warnings: list(book.warnings), settings: list(book.settings), agents: list(book.agents).map(({ role, title }) => ({ role, title })) },
+      playbook: { ...storeFields(book), title: book.title, summary: book.summary, goal: book.goal, done: book.done, stack: list(book.stack), warnings: list(book.warnings), settings: list(book.settings), form: formView(book), agents: list(book.agents).map(({ role, title }) => ({ role, title })) },
       access: accessView,
       steps,
     };

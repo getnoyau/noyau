@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Runs the sign-up actions of packages/shared/social-account.js against a browser driver.
+// Assisted, not autonomous: a field it cannot find stops the run and hands the rest to the agent; captchas, codes and terms are always the founder's.
+import { execFile } from "node:child_process";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { NETWORKS, profileUrl, validHandle } from "../../packages/shared/social-account.js";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+
+// driver = { open(url), controls() -> [{ selector, label, tag, type }], type(selector, text), click(selector),
+//   fillSecret({ name, generate, selector, username, email, url, notes }), ask(reason) -> { status, note? } }
+export function findControl(controls, action) {
+  const pattern = new RegExp(action.match, "i");
+  const fields = controls.filter((control) => control.selector && (control.tag === "input" || control.tag === "textarea"));
+  if (action.type === "secret") return fields.find((control) => control.type === "password") || fields.find((control) => pattern.test(control.label || "")) || null;
+  if (action.type === "submit") return controls.filter((control) => control.selector && (control.tag === "button" || control.type === "submit")).find((control) => pattern.test(control.label || "")) || null;
+  return fields.find((control) => control.type !== "password" && control.type !== "checkbox" && pattern.test(control.label || "")) || null;
+}
+
+export async function runSignup(actions, driver, { plan = {}, log = () => {} } = {}) {
+  const done = [];
+  for (let index = 0; index < actions.length; index += 1) {
+    const action = actions[index];
+    const stop = (reason) => ({ ok: false, reason, done, pending: actions.slice(index) });
+    if (action.type === "open") { await driver.open(action.url); done.push(action); log(`opened ${action.url}`); continue; }
+    if (action.type === "ask") {
+      const outcome = await driver.ask(action.reason);
+      if (outcome?.status !== "done") return stop(`The founder did not finish: ${outcome?.status || "no answer"}${outcome?.note ? ` (${outcome.note})` : ""}.`);
+      done.push({ ...action, note: outcome.note || "" });
+      log(`founder done: ${action.reason}`);
+      continue;
+    }
+    const control = findControl(await driver.controls(), action);
+    if (!control) {
+      if (action.optional) { log(`no ${action.field} field, skipped`); continue; }
+      return stop(`No ${action.field || action.type} control found on this page: continue by hand (noyau-browser read).`);
+    }
+    if (action.type === "fill") {
+      if (!action.value) { if (action.optional) continue; return stop(`No value for ${action.field}.`); }
+      await driver.type(control.selector, action.value);
+    } else if (action.type === "secret") {
+      await driver.fillSecret({ name: action.name, generate: action.generate, selector: control.selector, username: plan.handles?.[0], email: plan.email, url: plan.signupUrl, notes: plan.label ? `${plan.label} account` : undefined });
+    } else if (action.type === "submit") {
+      await driver.click(control.selector);
+    }
+    done.push({ ...action, selector: control.selector, value: undefined });
+    log(`${action.type} ${action.field || ""} -> ${control.selector}`);
+  }
+  return { ok: true, done, pending: [] };
+}
+
+// Public page check. Only meaningful where a free handle answers 404 (NETWORKS[n].publicCheck); elsewhere the sign-up form decides.
+export async function checkHandle(network, handle, { fetchImpl = fetch } = {}) {
+  if (!validHandle(network, handle)) return { handle, status: "invalid", reliable: true };
+  if (!NETWORKS[network].publicCheck) return { handle, status: "unknown", reliable: false, hint: `${NETWORKS[network].label} hides this behind sign-in: the sign-up form tells whether it is free.` };
+  try {
+    const response = await fetchImpl(profileUrl(network, handle), { method: "GET", redirect: "manual", headers: { "user-agent": "Mozilla/5.0 (Noyau handle check)" }, signal: AbortSignal.timeout(10_000) });
+    return { handle, status: response.status === 404 ? "free" : response.status === 200 ? "taken" : "unknown", reliable: response.status === 404 || response.status === 200 };
+  } catch {
+    return { handle, status: "unknown", reliable: false };
+  }
+}
+
+// Production driver: the mission browser CLI the founder watches live. Secrets are typed server-side; this process never holds them.
+export function browserCliDriver({ script = path.join(root, "scripts/noyau-browser.mjs"), run = runNode } = {}) {
+  const call = (...args) => run(script, args);
+  return {
+    open: (url) => call("go", url),
+    async controls() { return parseControls(await call("read")); },
+    type: (selector, value) => call("type", selector, value),
+    click: (selector) => call("click", selector),
+    fillSecret: ({ name, generate, selector, username, email, url, notes }) => call("fill-secret", ...(generate ? ["--generate"] : []), "--name", name,
+      ...(selector ? ["--selector", selector] : []), ...(generate && username ? ["--username", username] : []), ...(generate && email ? ["--email", email] : []),
+      ...(generate && url ? ["--url", url] : []), ...(generate && notes ? ["--notes", notes] : [])),
+    async ask(reason) {
+      try { return JSON.parse(await call("ask", reason)); }
+      // Exit 2 = timeout, 3 = handed back without "done": the outcome JSON is still on stdout.
+      catch (error) { try { return JSON.parse(error.stdout); } catch { return { status: error.code === 2 ? "timeout" : "cancelled", note: "" }; } }
+    },
+  };
+}
+
+// "## Controls" lines of `noyau-browser read`: "3. [input:email] E-mail  #email".
+export function parseControls(output) {
+  const lines = String(output || "").split("\n");
+  const start = lines.findIndex((line) => line.trim() === "## Controls");
+  return lines.slice(start + 1).map((line) => line.match(/^\d+\. \[(\w+)(?::([\w-]+))?\] (.*?) {2}(\S.*)$/)).filter(Boolean)
+    .map(([, tag, type, label, selector]) => ({ tag, type: type || "", label: label === "(no label)" ? "" : label, selector: selector.startsWith("@") ? "" : selector }));
+}
+
+function runNode(script, args) {
+  return new Promise((resolve, reject) => {
+    execFile(process.execPath, [script, ...args], { maxBuffer: 4 * 1024 * 1024, timeout: 35 * 60_000 }, (error, stdout, stderr) => {
+      if (error) return reject(Object.assign(new Error(String(stderr || error.message).trim()), { code: error.code, stdout }));
+      resolve(stdout);
+    });
+  });
+}

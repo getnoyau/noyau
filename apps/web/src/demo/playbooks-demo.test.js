@@ -46,3 +46,24 @@ test("demo review queue: edit keeps a revision, comments and decisions leave the
   assert.throws(() => route("POST", "/api/projects/atlas/reviews/rv-demo-news/decision", { decision: "reject" }), /already been decided/);
   assert.equal(route("GET", "/api/projects/atlas/todo-founder").items.filter((item) => item.kind === "review").length, 1);
 });
+
+test("demo brand account form: proposal from the project, server-side checks, answers reused by the next network", () => {
+  const instagram = JSON.parse(fs.readFileSync(new URL("../../../../playbooks/instagram-account.json", import.meta.url), "utf8"));
+  const x = JSON.parse(fs.readFileSync(new URL("../../../../playbooks/x-account.json", import.meta.url), "utf8"));
+  const route = createPlaybooksDemo({ books: [instagram, x], now: () => 1_000, project: () => ({ name: "Atlas", description: "Maps for hikers." }) });
+  const form = route("GET", "/api/projects/atlas/playbooks/form/instagram-account?lang=en");
+  assert.equal(form.values.brand, "Atlas");
+  assert.equal(form.values.bio, "Maps for hikers.");
+  assert.equal(form.values.email, "");
+  assert.equal(form.vaultName, "INSTAGRAM_ATLAS");
+  assert.equal(form.from, null);
+  assert.throws(() => route("POST", "/api/projects/atlas/playbooks", { playbookId: "instagram-account", inputs: form.values }), (error) => error.body.fields.email === "E-mail for the account is required.");
+  const { run } = route("POST", "/api/projects/atlas/playbooks", { playbookId: "instagram-account", inputs: { ...form.values, email: "hello@atlas.example", password: "" } });
+  assert.ok(run);
+  const next = route("GET", "/api/projects/atlas/playbooks/form/x-account");
+  assert.equal(next.values.email, "hello@atlas.example");
+  assert.equal(next.vaultName, "X_ATLAS");
+  assert.deepEqual(next.from, { playbookId: "instagram-account" });
+  const handles = route("GET", "/api/projects/atlas/playbooks/form/x-account/handles?brand=Atlas").handles;
+  assert.ok(handles.length > 0 && handles.every((item) => item.status === "unknown"));
+});

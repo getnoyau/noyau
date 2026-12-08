@@ -1,0 +1,30 @@
+{
+  "encrypted": false,
+  "folders": [{ "id": "6f1b4f2e-0000-4000-8000-000000000001", "name": "Work" }],
+  "items": [
+    {
+      "passwordHistory": null, "revisionDate": "2026-01-01T00:00:00.000Z", "creationDate": "2026-01-01T00:00:00.000Z", "deletedDate": null,
+      "id": "11111111-0000-4000-8000-000000000001", "organizationId": null, "folderId": "6f1b4f2e-0000-4000-8000-000000000001",
+      "type": 1, "reprompt": 0, "name": "Cloud Example", "notes": "fake note", "favorite": false,
+      "fields": [
+        { "name": "Recovery code #1", "value": "fake-recovery-1", "type": 1, "linkedId": null },
+        { "name": "linked", "value": null, "type": 3, "linkedId": 100 }
+      ],
+      "login": { "fido2Credentials": [], "uris": [{ "match": null, "uri": "https://cloud.example.test" }, { "match": null, "uri": "https://console.example.test" }], "username": "frank@example.test", "password": "Fake-BW-1", "totp": "JBSWY3DPEHPK3PXP" },
+      "collectionIds": null
+    },
+    {
+      "id": "11111111-0000-4000-8000-000000000002", "organizationId": null, "folderId": null, "type": 2, "reprompt": 0,
+      "name": "Wifi note", "notes": "fake wifi passphrase", "favorite": false, "secureNote": { "type": 0 }, "collectionIds": null
+    },
+    {
+      "id": "11111111-0000-4000-8000-000000000003", "organizationId": null, "folderId": null, "type": 3, "reprompt": 0,
+      "name": "Fake card", "notes": null, "favorite": false,
+      "card": { "cardholderName": "Frank Fake", "brand": "Visa", "number": "4111111111111111", "expMonth": "1", "expYear": "2030", "code": "123" }, "collectionIds": null
+    },
+    {
+      "id": "11111111-0000-4000-8000-000000000004", "organizationId": null, "folderId": null, "type": 1, "reprompt": 0,
+      "name": "Deleted", "deletedDate": "2026-01-02T00:00:00.000Z", "login": { "username": "x", "password": "y", "uris": [] }
+    }
+  ]
+}

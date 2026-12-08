@@ -5,6 +5,7 @@ import { writeClipboard } from "./copy-text.js";
 import { LANGUAGE, tr, trCount } from "./i18n.js";
 import { LockScreen, vaultSessions } from "./vault-view.jsx";
 import { planCounts } from "../../../packages/shared/playbook-plan.js";
+import AccountForm from "./playbook-account-form.jsx";
 import ReviewQueue from "./playbooks-reviews.jsx";
 import { SERVICE_LOGOS } from "./service-logos.js";
 import { findSkill, openSkill } from "./skill-links.js";
@@ -20,7 +21,7 @@ const CATEGORY = { launch: tr("common.launch"), sell: tr("playbooks.sell"), cont
 const CATEGORY_ICON = { launch: "sparkle", sell: "budget", content: "video", support: "chat", grow: "gauge", build: "code" };
 const SERVICES = {
   apple: "Apple", google: "Google", stripe: "Stripe", cloudflare: "Cloudflare", paddle: "Paddle", lemonsqueezy: "Lemon Squeezy", shopify: "Shopify",
-  tiktok: "TikTok", youtube: "YouTube", instagram: "Instagram", brevo: "Brevo", resend: "Resend", firebase: "Firebase", github: "GitHub",
+  tiktok: "TikTok", youtube: "YouTube", instagram: "Instagram", x: "X", brevo: "Brevo", resend: "Resend", firebase: "Firebase", github: "GitHub",
   seedance: "Seedance", vercel: "Vercel", zernio: "Zernio", remotion: "Remotion", blender: "Blender",
 };
 const GATE_LABEL = { auto: tr("common.auto"), approve: tr("playbooks.iApprove"), manual: tr("playbooks.iDo") };
@@ -165,7 +166,7 @@ function SkillsPanel({ card, skills, projectId, onOpenSkill }) {
   </section>;
 }
 
-function Detail({ card, projects, projectId, onProject, onApply, busy, error, onBack, skills, onOpenSkill }) {
+function Detail({ api, card, projects, projectId, onProject, onApply, onApplied, busy, error, onBack, skills, onOpenSkill }) {
   const stages = list(card.stages);
   const steps = list(card.preview?.steps).filter((step) => step.kind !== "access");
   const byStage = stages.length ? stages.map((stage) => ({ ...stage, steps: steps.filter((step) => step.stage === stage.id) })).filter((stage) => stage.steps.length) : [{ id: "all", title: card.title, steps }];
@@ -187,7 +188,7 @@ function Detail({ card, projects, projectId, onProject, onApply, busy, error, on
         <ServiceMarks services={card.services} limit={8} />
       </div>
     </header>
-    <section className="pb-apply">
+    {card.form ? <AccountForm api={api} card={card} projects={projects} projectId={projectId} onProject={onProject} onApplied={onApplied} /> : <section className="pb-apply">
       <label><span>{tr("common.project")}</span>
         <select value={projectId || ""} onChange={(event) => onProject(event.target.value || null)}>
           {!projectId && <option value="">{tr("playbooks.chooseProject")}</option>}
@@ -197,20 +198,20 @@ function Detail({ card, projects, projectId, onProject, onApply, busy, error, on
       <button type="button" className="primary" disabled={!projectId || busy} onClick={onApply}>{busy ? tr("common.preparing") : tr("playbooks.applyProject")}</button>
       {error && <p className="pb-error" role="alert">{error}</p>}
       <small>{tr("playbooks.nothingReplacedProjectInventoryComes")}</small>
-    </section>
+    </section>}
     <div className="pb-detail-grid">
-      <section className="pb-panel">
+      <section className={`pb-panel ${list(card.preview?.access).length ? "" : "wide"}`}>
         <h3>{tr("playbooks.goal")}</h3>
         <p>{pick(card.goal)}</p>
         <h3>{tr("playbooks.doneWhen")}</h3>
         <p>{pick(card.done)}</p>
         {list(card.warnings).map((warning, index) => <p key={index} className="pb-warning">{pick(warning)}</p>)}
       </section>
-      <section className="pb-panel">
+      {list(card.preview?.access).length > 0 && <section className="pb-panel">
         <h3>{tr("playbooks.accessSession")}</h3>
         <p className="pb-muted">{tr("playbooks.oneGuidedSessionLinkExact")}</p>
         <ul className="pb-plain">{list(card.preview?.access).map((item) => <li key={item.id}><ServiceMarks services={[item.service.toLowerCase()]} /><span>{pick(item.title) || item.service}{item.when ? <small> · {tr("playbooks.dependsAnswers")}</small> : null}</span></li>)}</ul>
-      </section>
+      </section>}
       <section className="pb-panel wide">
         <h3>{tr("common.steps")}</h3>
         {byStage.map((stage) => <div key={stage.id} className="pb-preview-stage">
@@ -618,7 +619,7 @@ export default function PlaybooksView({ api, projects = [], initialProjectId = n
 
   if (screen.name === "detail") {
     const card = cardOf(screen.id);
-    if (card) return <div className="pb-view"><Detail card={card} projects={projects} projectId={projectId} onProject={setProjectId} busy={busy} error={error} onApply={() => apply(card)} skills={skills} onOpenSkill={(ref) => { cache.resume = { name: "detail", id: card.id }; openSkill(ref); }} onBack={() => { setError(""); setScreen({ name: "catalog" }); }} /></div>;
+    if (card) return <div className="pb-view"><Detail api={api} card={card} projects={projects} onApplied={async (reply) => { await refresh().catch(() => {}); setScreen({ name: "run", runId: reply.run.id, initial: reply.run }); }} projectId={projectId} onProject={setProjectId} busy={busy} error={error} onApply={() => apply(card)} skills={skills} onOpenSkill={(ref) => { cache.resume = { name: "detail", id: card.id }; openSkill(ref); }} onBack={() => { setError(""); setScreen({ name: "catalog" }); }} /></div>;
   }
   const reviewsWaiting = todo.filter((item) => item.kind === "review");
   const openRun = (runId, initial, focus) => setScreen({ name: "run", runId, initial, focus });

@@ -3,6 +3,7 @@
 // The agent's mission browser: an isolated Chromium on the Noyau server that the user watches live and can take over.
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
 import fs from "node:fs/promises";
+import path from "node:path";
 
 const USAGE = `Usage: node scripts/noyau-browser.mjs <command>
   open [url] [--viewport desktop|tablet|mobile]   start the browser (the user sees it in the conversation)
@@ -11,6 +12,7 @@ const USAGE = `Usage: node scripts/noyau-browser.mjs <command>
   click <selector>         click an element (or: click <x> <y>)
   type <selector> <text>   fill a field (--secret hides the text in the step log)
   press <key>              Enter, Tab, Escape, ArrowDown, Control+a...
+  upload <selector> <image>  put an image from your working folder in a file field (or the button that opens the picker)
   scroll <deltaY>          scroll by pixels (negative = up)
   back | forward | reload
   screenshot <file.png>    save what the page shows
@@ -94,6 +96,11 @@ async function main(argv) {
       return action({ type: "type", selector, text: words.join(" "), secret: isSecret });
     }
     case "press": return action({ type: "press", key: rest[0] });
+    case "upload": {
+      if (rest.length < 2) throw new Error("upload <selector> <image file>");
+      const { step, state } = await api("/upload", { method: "POST", body: { selector: rest.slice(0, -1).join(" "), file: path.resolve(rest.at(-1)) } });
+      return print({ step, url: state.url });
+    }
     case "scroll": return action({ type: "scroll", deltaY: Number(rest[0]) });
     case "back": case "forward": case "reload": return action({ type: command });
     case "screenshot": {

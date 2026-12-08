@@ -41,9 +41,9 @@ for (const run of RUNS) {
     await page.goto("/?demo=1&view=playbooks");
     await page.waitForFunction(() => window.__noyauMounted, null, { timeout: 30_000 });
     await expect(page.locator(".pb-card:not(.pb-skeleton)").first()).toBeVisible();
-    await expect(page.locator(".pb-card:not(.pb-skeleton)")).toHaveCount(13);
+    await expect(page.locator(".pb-card:not(.pb-skeleton)")).toHaveCount(17);
     await expect(page.locator(".pb-outline")).toHaveCount(0);
-    await expect(page.locator(".pb-cover img")).toHaveCount(13);
+    await expect(page.locator(".pb-cover img")).toHaveCount(17);
     // Real brand glyphs, and the category filters stay on one scrolling row.
     await expect(page.locator(".pb-card .pb-mark.logo svg").first()).toBeVisible();
     const filterTops = await page.locator(".pb-filters button").evaluateAll((buttons) => new Set(buttons.map((button) => Math.round(button.getBoundingClientRect().top))).size);

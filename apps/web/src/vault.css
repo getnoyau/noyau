@@ -81,6 +81,7 @@
   .vault-secret { grid-template-columns: 1fr auto; }
   .vault-secret-name { grid-column: 1 / -1; }
   .vault-card-actions button, .vault-secret button, .vault-toolbar button, .vault-toolbar input, .vault-editor input, .vault-editor-actions button, .vault-view .vault-link { min-height: 36px; height: 36px; }
+  .vault-toolbar button, .vault-toolbar input { min-height: 40px; height: 40px; }
   .vault-editor-secret { grid-template-columns: 1fr 36px; }
   .vault-editor-secret input:first-child { grid-column: 1 / -1; }
   .vault-editor-secret button, .vault-editor-file button { width: 36px; height: 36px; min-height: 36px; }

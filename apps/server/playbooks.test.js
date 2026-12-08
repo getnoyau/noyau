@@ -83,7 +83,7 @@ test("playbook skills are checked and exposed on the catalog card", async () => 
   assert.throws(() => validatePlaybook(bad({ name: "../etc" })), /bad or duplicate skill/);
   assert.throws(() => validatePlaybook(bad({ name: "a b" })), /bad or duplicate skill/);
   assert.throws(() => validatePlaybook({ ...BOOK, skills: [skill, skill] }), /bad or duplicate skill/);
-  assert.throws(() => validatePlaybook(bad({ why: { fr: "Relit" } })), /why needs fr and en/);
+  assert.throws(() => validatePlaybook(bad({ why: { fr: "Relit" } })), /why needs en/);
   assert.throws(() => validatePlaybook(bad({ step: "nowhere" })), /unknown step/);
   assert.throws(() => validatePlaybook(bad({ source: "http://example.com" })), /https link/);
   assert.throws(() => validatePlaybook(bad({ when: { mode: ["nope"] } })), /unknown option/);
@@ -241,7 +241,7 @@ test("the shipped catalog is valid", async () => {
   for (const book of books.values()) {
     for (const step of book.steps) {
       if (step.kind === "access") assert.ok(step.access, `${book.id}/${step.id} needs an access item`);
-      for (const field of ["title", "detail"]) if (step[field]) assert.ok(step[field].fr && step[field].en, `${book.id}/${step.id}.${field} needs fr and en`);
+      for (const field of ["title", "detail"]) if (step[field]) assert.ok(step[field].en, `${book.id}/${step.id}.${field} needs en`);
     }
     // Every answer combination keeps needs inside the plan.
     const combos = (book.settings || []).reduce((all, setting) => all.flatMap((answers) => setting.options.map((option) => ({ ...answers, [setting.id]: option.id ?? option }))), [{}]);
@@ -262,17 +262,21 @@ test("the shipped catalog is valid", async () => {
     assert.ok(covers.has(book.cover), `playbooks/covers/${book.cover} is missing`);
   }
   assert.deepEqual([...covers].filter((name) => ![...books.values()].some((book) => book.cover === name)), [], "orphan covers");
-  // Every translated text carries the four app languages.
+  // English is the source of every text; a translated text (it has fr) carries the four app languages.
   const texts = [];
   const walk = (value, where) => {
     if (Array.isArray(value)) return value.forEach((item, index) => walk(item, `${where}[${index}]`));
     if (!value || typeof value !== "object") return;
-    if (typeof value.fr === "string") return texts.push([where, value]);
+    if (typeof value.en === "string" && Object.keys(value).every((key) => ["fr", "en", "es", "de"].includes(key))) {
+      assert.ok(value.en.trim(), `${where} needs en`);
+      if (typeof value.fr === "string") texts.push([where, value]);
+      return;
+    }
     for (const [key, item] of Object.entries(value)) walk(item, `${where}.${key}`);
   };
   for (const book of books.values()) walk(book, book.id);
   for (const [where, text] of texts) for (const lang of ["fr", "en", "es", "de"]) assert.ok(text[lang]?.trim(), `${where} needs ${lang}`);
-  assert.deepEqual([...books.keys()].sort(), ["app-store", "customer-support", "google-play", "instagram-reels", "landing-site", "newsletter", "online-shop", "open-source", "performance-audit", "security-audit", "seo", "tiktok", "youtube-shorts"]);
+  assert.deepEqual([...books.keys()].sort(), ["app-store", "customer-support", "google-play", "instagram-account", "instagram-reels", "landing-site", "newsletter", "online-shop", "open-source", "performance-audit", "security-audit", "seo", "tiktok", "tiktok-account", "x-account", "youtube-channel", "youtube-shorts"]);
   assert.deepEqual(catalogOrder([{ id: "a", level: "skeleton" }, { id: "b", level: "full" }]).map((book) => book.id), ["b", "a"], "complete playbooks first");
   // Every shipped playbook is complete: each step says what happens, the agents and their routines come with it.
   for (const book of books.values()) {
@@ -388,4 +392,40 @@ test("stages, founder counter, prerequisites and a replayed quiz that keeps prog
     assert.equal(view.steps.find((step) => step.id === "stripe-products").state, "done", "progress survives a replayed quiz");
     await assert.rejects(service.setStep("p1", run.id, "paddle-vendor", { state: "done" }), /removed by your answers/);
   } finally { await fs.rm(dir, { recursive: true, force: true }); }
+});
+
+test("a brand account playbook needs its form, keeps no password and remembers the answers per project", async () => {
+  const env = await setup();
+  try {
+    const book = JSON.parse(await fs.readFile(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "playbooks", "instagram-account.json"), "utf8"));
+    await fs.writeFile(path.join(env.dir, "catalog", "instagram-account.json"), JSON.stringify(book));
+    await fs.writeFile(path.join(env.dir, "catalog", "x-account.json"), await fs.readFile(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "playbooks", "x-account.json"), "utf8"));
+    await fs.writeFile(path.join(env.root, "README.md"), "# Projet\n\nA tidy project that ships rockets to everyone.\n");
+    const service = await env.make();
+    assert.equal(service.catalog().find((card) => card.id === "instagram-account").form.network, "instagram");
+    await assert.rejects(service.apply("me", "p1", "instagram-account"), /Fill in the form/);
+    await assert.rejects(service.apply("me", "p1", "instagram-account", { inputs: { brand: "Projet" } }), (error) => error.statusCode === 400 && Boolean(error.fields.email));
+    const proposal = await service.prefill("p1", "instagram-account", { language: "fr" });
+    assert.deepEqual({ brand: proposal.values.brand, bio: proposal.values.bio, language: proposal.values.language, email: proposal.values.email }, { brand: "Projet", bio: "A tidy project that ships rockets to everyone.", language: "fr", email: "" });
+    assert.equal(proposal.vaultName, "INSTAGRAM_PROJET");
+    assert.equal(proposal.from, null);
+    const { run } = await service.apply("me", "p1", "instagram-account", { inputs: { ...proposal.values, email: "hi@projet.test", password: "typed-by-the-founder" }, passwordGiven: true });
+    assert.equal(run.inputs.password, undefined);
+    assert.deepEqual(run.credential, { name: "INSTAGRAM_PROJET", source: "founder" });
+    assert.ok(!JSON.stringify(service.store.all()).includes("typed-by-the-founder"), "the password never reaches playbooks.json");
+    // The next network starts from these answers.
+    const next = await service.prefill("p1", "x-account");
+    assert.equal(next.values.email, "hi@projet.test");
+    assert.equal(next.from.playbookId, "instagram-account");
+    assert.equal(next.vaultName, "X_PROJET");
+    // The login step closes itself once the browser's "Save to vault" entry holds a password.
+    env.state.vault = { entries: [{ id: "v1", service: "INSTAGRAM_PROJET", secrets: ["password", "email"], missing: [], files: [] }] };
+    const after = await service.inventory(service.owned("p1", run.id));
+    assert.equal(after.steps.credentials.state, "done");
+    const brief = service.brief(after, service.book("instagram-account"), service.book("instagram-account").agents[0]);
+    assert.match(brief, /INSTAGRAM_PROJET/);
+    assert.match(brief, /never solve a captcha/i);
+    assert.match(brief, /never accept terms for them/);
+    assert.doesNotMatch(brief, /account creation, terms, payment/, "this playbook does create the account, with the founder");
+  } finally { await env.cleanup(); }
 });

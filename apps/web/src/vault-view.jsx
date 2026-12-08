@@ -4,20 +4,16 @@ import "./vault.css";
 import { tr, LOCALE } from "./i18n.js";
 import { NoyauLoading } from "./noyau-loader.jsx";
 import { noyauConfirm } from "./dialog-host.jsx";
+import { downloadBase64, fromBase64, toBase64 } from "./vault-bytes.js";
+import { VaultTransferPanel } from "./vault-transfer.jsx";
 
 // Vault session tokens, one per project: in memory only, lost on page reload.
 const sessions = new Map();
 export const vaultSessions = sessions;
 const REVEAL_MS = 30_000;
-const ACTIONS = { setup: "Vault created", unlock: "Unlocked", "unlock-failed": "Password refused", lock: "Locked", create: "Entry added", update: "Entry updated", delete: "Entry deleted", reveal: "Value shown", copy: "Value copied", download: "File downloaded", inject: "Injected into a .env", request: "Requested by an agent", "password-changed": "Master password changed" };
+const ACTIONS = { setup: "Vault created", unlock: "Unlocked", "unlock-failed": "Password refused", lock: "Locked", create: "Entry added", update: "Entry updated", delete: "Entry deleted", reveal: "Value shown", copy: "Value copied", download: "File downloaded", inject: "Injected into a .env", request: "Requested by an agent", "password-changed": "Master password changed", import: "Imported", export: "Exported", "reauth-failed": "Re-authentication refused", settings: "Settings changed" };
 
 const formatBytes = (bytes) => bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} Mo` : bytes >= 1024 ? `${(bytes / 1024).toFixed(1)} Ko` : `${bytes || 0} o`;
-const toBase64 = (buffer) => {
-  const bytes = new Uint8Array(buffer);
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(binary);
-};
 
 const when = (value) => value ? new Date(value).toLocaleString(LOCALE, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
 
@@ -80,14 +76,7 @@ function FileRow({ entry, file, call, onError }) {
     setBusy(true);
     try {
       const result = await fetchFile();
-      const raw = atob(result.data || "");
-      const bytes = new Uint8Array(raw.length);
-      for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i);
-      const url = URL.createObjectURL(new Blob([bytes], { type: result.mime || "application/octet-stream" }));
-      const link = document.createElement("a");
-      link.href = url; link.download = result.name || file.name;
-      document.body.appendChild(link); link.click(); link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      downloadBase64(result.name || file.name, result.mime, result.data);
     } catch (failure) { onError?.(failure.message); }
     finally { setBusy(false); }
   };
@@ -95,7 +84,7 @@ function FileRow({ entry, file, call, onError }) {
     setBusy(true);
     try {
       const result = await fetchFile();
-      await navigator.clipboard.writeText(new TextDecoder().decode(Uint8Array.from(atob(result.data || ""), (c) => c.charCodeAt(0))));
+      await navigator.clipboard.writeText(new TextDecoder().decode(fromBase64(result.data)));
       setNote(tr("common.copied"));
       setTimeout(() => setNote(""), 2500);
     } catch (failure) { onError?.(failure.message); }
@@ -259,6 +248,7 @@ export default function VaultView({ api, project }) {
     <div className="vault-toolbar">
       <div className="vault-tabs">
         <button type="button" className={tab === "entries" ? "active" : ""} onClick={() => setTab("entries")}>{tr("vault.logins")} <b>{entries.length}</b></button>
+        <button type="button" className={tab === "transfer" ? "active" : ""} onClick={() => setTab("transfer")}>{tr("vault.importExport")}</button>
         <button type="button" className={tab === "log" ? "active" : ""} onClick={() => setTab("log")}>{tr("common.log")}</button>
       </div>
       {tab === "entries" && <>
@@ -295,13 +285,14 @@ export default function VaultView({ api, project }) {
         </article>)}
       </div>
     </>}
+    {tab === "transfer" && <VaultTransferPanel call={call} onImported={load} />}
     {tab === "log" && <div className="vault-log">
       {!log.length && <div className="vault-empty">{tr("vault.noAccessYet")}</div>}
       {log.map((event, index) => <div key={index} className={`vault-log-row ${event.action}`}>
         <time>{when(event.at)}</time>
         <span className="vault-log-actor">{event.actor}</span>
         <span>{tr(ACTIONS[event.action] || event.action)}</span>
-        <span className="vault-log-detail">{[event.service, event.secret, event.envKey && `→ ${event.envKey}`, event.file].filter(Boolean).join(" · ")}</span>
+        <span className="vault-log-detail">{[event.service, event.secret, event.envKey && `→ ${event.envKey}`, event.file, event.format, event.action === "import" && tr("vault.importCounts", { created: event.created || 0, updated: event.updated || 0, skipped: event.skipped || 0 }), event.action === "export" && tr("vault.exportCount", event.entries || 0)].filter(Boolean).join(" · ")}</span>
       </div>)}
     </div>}
   </div>;

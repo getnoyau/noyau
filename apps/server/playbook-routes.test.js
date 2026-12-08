@@ -25,6 +25,7 @@ async function setup() {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-playbook-routes-"));
   await fs.mkdir(path.join(dir, "catalog"));
   await fs.writeFile(path.join(dir, "catalog", "demo.json"), JSON.stringify(BOOK));
+  await fs.copyFile(new URL("../../playbooks/youtube-channel.json", import.meta.url), path.join(dir, "catalog", "youtube-channel.json"));
   const vault = new VaultService({ dataDir: dir, kdf: { N: 2 ** 10, r: 8, p: 1 } });
   const { token } = await vault.setup("project-p1", "mot de passe maître solide");
   const cache = new Map();
@@ -129,5 +130,34 @@ test("removal can drop the run's tokens from the vault", async () => {
     assert.equal(removed.body.dropped, 1);
     assert.equal((await env.vault.names("project-p1")).entries.length, 0);
     assert.equal((await env.call("GET", "/api/projects/p1/playbooks")).body.runs.length, 0);
+  } finally { await env.close(); }
+});
+
+test("a password typed in the account form goes to the vault in the browser's entry shape, never to the run", async () => {
+  const env = await setup();
+  try {
+    const form = await env.call("GET", "/api/projects/p1/playbooks/form/youtube-channel?lang=en");
+    assert.equal(form.status, 200);
+    assert.equal(form.body.values.brand, "P");
+    const invalid = await env.call("POST", "/api/projects/p1/playbooks", { playbookId: "youtube-channel", inputs: { brand: "Rockets" } });
+    assert.equal(invalid.status, 400);
+    assert.ok(invalid.body.fields.email);
+    const inputs = { brand: "Rockets", email: "hi@rockets.test", handles: "rocketsco", password: "a-password-I-typed" };
+    const locked = await env.call("POST", "/api/projects/p1/playbooks", { playbookId: "youtube-channel", inputs }, { "x-noyau-vault": "" });
+    assert.equal(locked.status, 423, "no vault session, no password saved");
+    const applied = await env.call("POST", "/api/projects/p1/playbooks", { playbookId: "youtube-channel", inputs });
+    assert.equal(applied.status, 201);
+    assert.deepEqual(applied.body.run.credential, { name: "YOUTUBE_ROCKETS", source: "founder" });
+    assert.ok(!JSON.stringify(applied.body).includes("a-password-I-typed"));
+    const entries = await env.vault.entries("project-p1", env.token);
+    const entry = entries.find((item) => item.service === "YOUTUBE_ROCKETS");
+    assert.deepEqual(entry.secrets.map((secret) => secret.name).sort(), ["email", "password"]);
+    assert.equal(entry.username, "rocketsco");
+    assert.equal(entry.url, "https://www.youtube.com/create_channel");
+    assert.equal(applied.body.run.steps.find((step) => step.id === "credentials").state, "done", "the login is already in the vault");
+    const handles = await env.call("GET", "/api/projects/p1/playbooks/form/youtube-channel/handles?brand=Rockets&handles=rocketsco");
+    assert.equal(handles.status, 200);
+    assert.deepEqual(handles.body.handles[0], { handle: "rocketsco", status: "free", reliable: true }, "the fake network answers 404");
+    assert.equal((await env.call("GET", "/api/projects/zz/playbooks/form/youtube-channel")).status, 404);
   } finally { await env.close(); }
 });

@@ -5,6 +5,8 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { SessionStore } from "./session-store.js";
+import { projectFacts } from "./social-prefill.js";
+import { accountPlan, prefillAccount, validateAccountForm, vaultName } from "../../packages/shared/social-account.js";
 import { blockingCounts, catalogCard, catalogOrder, gateOf, GATES, ownerOf, pick, plan, ready, runView, STEP_STATES, validatePlaybook } from "../../packages/shared/playbook-plan.js";
 
 export { applies, blockingCounts, catalogOrder, depths, plan, validatePlaybook } from "../../packages/shared/playbook-plan.js";
@@ -24,6 +26,7 @@ export function detectStep(detect, facts) {
   if (list(detect.files).length) checks.push(detect.files.some((file) => facts.files.has(file)));
   if (detect.agent) checks.push(Boolean(matchAgent(facts.agents, detect.agent)));
   if (detect.automation) checks.push(facts.automations.has(detect.automation));
+  if (detect.credential) checks.push(Boolean(facts.credential));
   if (detect.cloudflare) {
     const cf = facts.cloudflare;
     const want = detect.cloudflare;
@@ -105,26 +108,52 @@ export class PlaybookService {
   }
 
   // Idempotent: an active or paused run of the same playbook is resumed, never duplicated.
-  async apply(profileId, projectId, playbookId, { settings = {} } = {}) {
+  // inputs = the before-launch form answers (book.form). Secrets in them never reach the run: the route stores them in the vault.
+  async apply(profileId, projectId, playbookId, { settings = {}, inputs, passwordGiven = false } = {}) {
     const book = this.book(playbookId);
+    // Resuming needs no answers; a new run of a playbook with a form cannot start without them.
+    const form = book.form && inputs !== undefined ? this.checkForm(book, inputs, passwordGiven) : null;
     return this.serial(projectId, async () => {
       const existing = this.runsOf(projectId).find((run) => run.playbookId === playbookId && run.status !== "done");
       if (existing) {
+        if (form) Object.assign(existing, form);
         if (existing.status === "paused") await this.setPaused(existing, false);
         if (Object.keys(settings || {}).length) { existing.settings = this.cleanSettings(book, settings, existing.settings); existing.quizAt = this.now(); }
         await this.inventory(existing);
         return { run: this.view(existing), resumed: true };
       }
+      if (book.form && !form) throw fail("Fill in the form before starting this playbook.");
       const at = this.now();
       const run = {
         id: `pbr-${crypto.randomBytes(6).toString("hex")}`, playbookId, version: book.version || 1, projectId, profileId, status: "active",
         settings: this.cleanSettings(book, settings), gates: {}, steps: {}, access: {}, created: [], agentIds: {}, startedAt: at, updatedAt: at,
-        quizAt: Object.keys(settings || {}).length ? at : null, prereqs: {},
+        quizAt: Object.keys(settings || {}).length ? at : null, prereqs: {}, ...(form || {}),
       };
       for (const step of book.steps) run.steps[step.id] = { state: "todo", by: null, at: null, note: "" };
       await this.inventory(run);
       return { run: this.view(run), resumed: false };
     });
+  }
+
+  // Form values for this project, as a proposal: the answers given for another network of this project first (minus the password),
+  // else Noyau's preset on the Noyau project, else what the repository says (README, site or repo link, logo).
+  async prefill(projectId, playbookId, { language } = {}) {
+    const book = this.book(playbookId);
+    if (!book.form) throw fail("This playbook has no form.", 404);
+    const project = this.deps.project?.(projectId) || {};
+    const facts = await projectFacts(project.rootPath).catch(() => ({}));
+    const proposal = prefillAccount({ name: project.name, url: project.url || project.website || facts.url, description: project.description || facts.description, logo: facts.logo }, { language });
+    const previous = Object.values(this.store.all()).filter((run) => run.projectId === projectId && run.inputs).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    const same = previous.find((run) => run.playbookId === playbookId);
+    const remembered = same?.inputs || previous[0]?.inputs || null;
+    const values = remembered ? { ...proposal, ...remembered } : proposal;
+    return { values, vaultName: vaultName(book.form.network, values.brand), from: remembered ? { playbookId: (same || previous[0]).playbookId } : null };
+  }
+
+  checkForm(book, inputs, passwordGiven = false) {
+    const { values, secrets, errors, ok } = validateAccountForm(inputs || {});
+    if (!ok) throw Object.assign(fail(Object.values(errors)[0]), { fields: errors });
+    return { inputs: values, credential: { name: vaultName(book.form.network, values.brand), source: secrets.password || passwordGiven ? "founder" : "generate" } };
   }
 
   cleanSettings(book, input = {}, previous = {}) {
@@ -162,7 +191,9 @@ export class PlaybookService {
     const agents = list(await Promise.resolve(this.deps.agents?.(run.projectId)).catch(() => []));
     const automations = new Set(run.created.filter((item) => item.kind === "automation" && item.live !== false).map((item) => item.key));
     const cloudflare = [...book.steps, ...list(book.prerequisites)].some((item) => item.detect?.cloudflare) ? await Promise.resolve(this.deps.cloudflare?.(run.projectId)).catch(() => null) : null;
-    return { secrets, files, agents, automations, cloudflare };
+    // Browser "Save to vault" entries are named after the account (service = INSTAGRAM_NOYAU) and hold a password value.
+    const credential = Boolean(run.credential?.name) && list(vault?.entries).some((entry) => entry.service === run.credential.name && list(entry.secrets).includes("password") && !list(entry.missing).includes("password"));
+    return { secrets, files, agents, automations, cloudflare, credential };
   }
 
   // Before asking anything: what already exists is checked off. Never undoes a step a person or an agent did.
@@ -379,10 +410,24 @@ export class PlaybookService {
       "Steps to carry out (in phase order; same phase = in parallel):",
       ...mine.map((step) => `- [${step.id}] phase ${step.phase + 1}${step.gate === "approve" ? " · validation du fondateur" : ""} : ${pick(step.title)}${step.detail ? ` — ${pick(step.detail)}` : ""}`),
       "",
-      "Rules: complete what exists without replacing it; a step already done stays done; official APIs only; account creation, terms, payment, publishing and signing stay with the founder (prepare them, do not do them).",
+      book.form ? this.accountBrief(run, book) : "Rules: complete what exists without replacing it; a step already done stays done; official APIs only; account creation, terms, payment, publishing and signing stay with the founder (prepare them, do not do them).",
       this.footer(run),
     ];
     return lines.filter((line) => line !== undefined).join("\n");
+  }
+
+  accountBrief(run, book) {
+    const account = accountPlan(book.form.network, run.inputs || {});
+    const social = this.scriptPath.replace(/noyau-playbook\.mjs$/, "noyau-social.mjs");
+    return [
+      `Account: ${account.label} for "${account.brand}", e-mail ${account.email}, language ${account.language}, tone ${account.tone}.`,
+      `Handle candidates in order: ${account.handles.map((handle) => `@${handle}`).join(", ") || "none valid, ask the founder"}.`,
+      `Bio (max ${account.bioMax} characters): ${account.bio || "write one from the project"}${account.link ? ` · Link: ${account.link}` : ""}.`,
+      `Vault entry for the login: ${run.credential?.name} (${run.credential?.source === "founder" ? "the founder gave the password: fill it with noyau-browser fill-secret --name " + run.credential?.name : "generated: noyau-browser fill-secret --generate --name " + run.credential?.name}). You never see the value.`,
+      `Full plan: node ${social} plan ${run.id} · images: node ${social} assets ${run.id} · handle check: node ${social} check-handle ${book.form.network} <handle> · assisted sign-up: node ${social} signup ${run.id}`,
+      "Rules: one account for this brand on this network, never more; work in the mission browser the founder can watch; captchas, SMS or e-mail codes, phone checks and accepting the terms are the founder's: hand over with noyau-browser ask \"<what to do>\" and wait. Never solve a captcha, never use a captcha solver, never accept terms for them.",
+      "Finish with a summary: profile URL, handle, what was set (bio, avatar, banner, link, category, privacy) and what is left.",
+    ].join("\n");
   }
 
   // One list per project, every live run together, sorted by how much each item blocks.

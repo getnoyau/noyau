@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<KeePassFile>
+	<Meta><Generator>KeePass</Generator><DatabaseName>Fake</DatabaseName><RecycleBinEnabled>True</RecycleBinEnabled><RecycleBinUUID>AAAAAAAAAAAAAAAAAAAAAg==</RecycleBinUUID></Meta>
+	<Root>
+		<Group>
+			<UUID>AAAAAAAAAAAAAAAAAAAAAQ==</UUID>
+			<Name>Database</Name>
+			<Entry>
+				<UUID>AAAAAAAAAAAAAAAAAAAAEQ==</UUID>
+				<String><Key>Title</Key><Value>Router Example</Value></String>
+				<String><Key>UserName</Key><Value>admin</Value></String>
+				<String><Key>Password</Key><Value ProtectInMemory="True">Fake-KeePass-XML-1</Value></String>
+				<String><Key>URL</Key><Value>https://router.example.test</Value></String>
+				<String><Key>Notes</Key><Value>fake router note</Value></String>
+				<String><Key>TimeOtp-Secret-Base32</Key><Value ProtectInMemory="True">JBSWY3DPEHPK3PXP</Value></String>
+				<String><Key>PIN</Key><Value ProtectInMemory="True">0000</Value></String>
+			</Entry>
+			<Group>
+				<UUID>AAAAAAAAAAAAAAAAAAAAAg==</UUID>
+				<Name>Recycle Bin</Name>
+				<Entry>
+					<UUID>AAAAAAAAAAAAAAAAAAAAEg==</UUID>
+					<String><Key>Title</Key><Value>Trashed</Value></String>
+					<String><Key>Password</Key><Value>gone</Value></String>
+				</Entry>
+			</Group>
+		</Group>
+	</Root>
+</KeePassFile>

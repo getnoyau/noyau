@@ -1,0 +1,249 @@
+{
+  "id": "x-account",
+  "version": 1,
+  "icon": "share",
+  "level": "full",
+  "category": "grow",
+  "cover": "x-account.webp",
+  "duration": {
+    "en": "About 30 minutes, with you for the codes"
+  },
+  "services": [
+    "x"
+  ],
+  "author": "Noyau",
+  "license": "MIT",
+  "title": {
+    "en": "X brand account"
+  },
+  "summary": {
+    "en": "Creates your brand's X account in the mission browser and sets it up: handle, bio, avatar, banner, link. You only step in for captchas, codes and the terms."
+  },
+  "goal": {
+    "en": "One X account for the brand, with its login in the vault and a complete profile."
+  },
+  "done": {
+    "en": "The account exists, its password is in the vault, the profile is filled in and you have its URL."
+  },
+  "form": {
+    "kind": "social-account",
+    "network": "x"
+  },
+  "stack": [
+    {
+      "label": "Mission browser",
+      "why": {
+        "en": "You watch the sign-up live and take over from your phone for captchas and codes."
+      }
+    },
+    {
+      "label": "Vault",
+      "why": {
+        "en": "The password is generated and typed server-side; no agent ever sees it."
+      }
+    }
+  ],
+  "warnings": [
+    {
+      "en": "One X account per brand. No mass creation, no proxies, no captcha solvers."
+    },
+    {
+      "en": "You accept the network's terms yourself: the agent hands the browser to you for it."
+    }
+  ],
+  "stages": [
+    {
+      "id": "prepare",
+      "title": {
+        "en": "Preparation"
+      }
+    },
+    {
+      "id": "signup",
+      "title": {
+        "en": "Sign-up"
+      }
+    },
+    {
+      "id": "profile",
+      "title": {
+        "en": "Profile"
+      }
+    }
+  ],
+  "settings": [
+    {
+      "id": "pinned",
+      "type": "choice",
+      "recommend": "yes",
+      "question": {
+        "en": "Draft a first pinned post?"
+      },
+      "why": {
+        "en": "A profile with a pinned post explains the brand to the first visitors."
+      },
+      "options": [
+        {
+          "id": "yes",
+          "label": {
+            "en": "Yes, draft it for my approval"
+          }
+        },
+        {
+          "id": "no",
+          "label": {
+            "en": "No, profile only"
+          }
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "id": "handles",
+      "stage": "prepare",
+      "lane": "a",
+      "kind": "auto",
+      "needs": [],
+      "title": {
+        "en": "Check which handles are free"
+      },
+      "detail": {
+        "en": "Try the handle candidates in order (noyau-social.mjs plan lists them within X's rules). Check with noyau-social.mjs check-handle, or with the sign-up form's own message. Note the first free one in the step."
+      }
+    },
+    {
+      "id": "bio",
+      "stage": "prepare",
+      "lane": "b",
+      "kind": "auto",
+      "gate": "approve",
+      "needs": [],
+      "title": {
+        "en": "Write the bio"
+      },
+      "detail": {
+        "en": "Write the display name and bio in the chosen language and tone, within X's limit (noyau-social.mjs plan gives it). Submit it for approval."
+      }
+    },
+    {
+      "id": "assets",
+      "stage": "prepare",
+      "lane": "c",
+      "kind": "auto",
+      "needs": [],
+      "title": {
+        "en": "Export the avatar and banner"
+      },
+      "detail": {
+        "en": "Run noyau-social.mjs assets: it draws the avatar and the banner at X's sizes from the logo, in the project's .noyau/social folder. Check them before upload."
+      },
+      "detect": {
+        "files": [
+          ".noyau/social/x/x-avatar.png"
+        ]
+      }
+    },
+    {
+      "id": "pinned",
+      "stage": "prepare",
+      "lane": "b",
+      "kind": "auto",
+      "gate": "approve",
+      "needs": [
+        "bio"
+      ],
+      "when": {
+        "pinned": [
+          "yes"
+        ]
+      },
+      "title": {
+        "en": "Draft the pinned post"
+      },
+      "detail": {
+        "en": "Draft a first post to pin to the profile, in the brand's tone. Submit it for approval; publish it only after the profile is set."
+      }
+    },
+    {
+      "id": "signup",
+      "stage": "signup",
+      "lane": "a",
+      "kind": "auto",
+      "needs": [
+        "handles"
+      ],
+      "title": {
+        "en": "Sign up on X"
+      },
+      "detail": {
+        "en": "Open the mission browser and run noyau-social.mjs signup: it fills the e-mail, name and handle, types the password from the vault, then hands the browser to the founder (noyau-browser ask) for the captcha, the terms and the codes. If a field is missing, finish by hand with noyau-browser read / type / click."
+      }
+    },
+    {
+      "id": "credentials",
+      "stage": "signup",
+      "lane": "a",
+      "kind": "auto",
+      "needs": [
+        "signup"
+      ],
+      "title": {
+        "en": "Login saved to the vault"
+      },
+      "detail": {
+        "en": "Make sure the vault entry exists with the password: the founder confirms the prefilled \"Save to vault\" sheet. If they gave the password in the form, it is already there."
+      },
+      "detect": {
+        "credential": true
+      }
+    },
+    {
+      "id": "profile",
+      "stage": "profile",
+      "lane": "a",
+      "kind": "auto",
+      "needs": [
+        "credentials",
+        "bio",
+        "assets"
+      ],
+      "title": {
+        "en": "Set up the profile"
+      },
+      "detail": {
+        "en": "Signed in, set the name, bio, avatar, banner, link, category and privacy. Set the professional category if offered; keep posts public. Upload the images from .noyau/social with noyau-browser upload <file field or photo button> <png>. Anything that asks for a code or a phone goes to the founder with noyau-browser ask."
+      }
+    },
+    {
+      "id": "report",
+      "stage": "profile",
+      "lane": "a",
+      "kind": "auto",
+      "needs": [
+        "profile"
+      ],
+      "title": {
+        "en": "Report with the profile URL"
+      },
+      "detail": {
+        "en": "Close this step with the profile URL as proof, and post a summary: handle, what was set, what is left (verification, pinned post)."
+      }
+    }
+  ],
+  "agents": [
+    {
+      "role": "social",
+      "match": [
+        "social",
+        "community"
+      ],
+      "title": {
+        "en": "X setup"
+      },
+      "prompt": {
+        "en": "You create and set up the brand's X account, with the founder in the loop for what only they may do."
+      }
+    }
+  ]
+}

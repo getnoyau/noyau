@@ -15,13 +15,27 @@ function vaultRoute(work) {
     try {
       response.set("Cache-Control", "no-store").json(await work(request));
     } catch (error) {
-      if (error.statusCode) return response.status(error.statusCode).json({ error: error.message });
+      // Native clients treat any 401 as an expired session: a missing file password is 422 with a code instead.
+      if (error.statusCode) return response.status(error.statusCode).json({ error: error.message, ...(typeof error.code === "string" && /^[a-z]+$/.test(error.code) ? { code: error.code } : {}) });
       next(error);
     }
   };
 }
 
-export function vaultRoutes({ vault, ownerAccess }) {
+// Import and export handle whole password databases: unexpected errors are reported by name only, never with
+// a message or stack that could quote file content.
+function transferRoute(work) {
+  return vaultRoute(async (request) => {
+    try { return await work(request); }
+    catch (error) {
+      if (error.statusCode) throw error;
+      console.error(`[vault-transfer] ${request.method} ${request.route?.path || ""} failed: ${error?.name || "Error"}`);
+      throw Object.assign(new Error("The vault import or export failed."), { statusCode: 500 });
+    }
+  });
+}
+
+export function vaultRoutes({ vault, transfer = null, passkeys = null, relyingParty = null, ownerAccess }) {
   const router = createRouter();
   const ownedScope = (request) => vaultScope(ownerAccess.requireOwner(request));
   const caller = (request) => {
@@ -58,6 +72,47 @@ export function vaultRoutes({ vault, ownerAccess }) {
     vault.requireUi(scope, vaultToken(request));
     return { events: await vault.history(scope) };
   }));
+
+  if (transfer) {
+    const owned = (request) => { const projectId = ownerAccess.requireOwner(request); return { projectId, scope: vaultScope(projectId), profileId: request.profile?.id || null }; };
+    router.get(`${VAULT}/transfer/settings`, vaultRoute(async (request) => {
+      const { scope } = owned(request);
+      vault.requireUi(scope, vaultToken(request));
+      return vault.settings(scope);
+    }));
+    router.post(`${VAULT}/transfer/settings`, vaultRoute((request) => vault.updateSettings(owned(request).scope, vaultToken(request), request.body || {})));
+    router.post(`${VAULT}/import/preview`, transferRoute((request) => {
+      const { scope, profileId } = owned(request);
+      const body = request.body || {};
+      const server = body.source === "bitwarden-server" ? { serverUrl: body.server?.serverUrl, email: body.server?.email, password: body.server?.password, totpCode: body.server?.totpCode } : null;
+      return transfer.preview(scope, vaultToken(request), { profileId, data: body.data, password: body.password, keyFile: body.keyFile, source: body.source, server });
+    }));
+    router.post(`${VAULT}/import/commit`, transferRoute((request) => {
+      const { scope, profileId, projectId } = owned(request);
+      return transfer.commit(scope, vaultToken(request), { profileId, projectId, importId: String(request.body?.importId || ""), choices: request.body?.choices || {} });
+    }));
+    router.post(`${VAULT}/import/discard`, vaultRoute((request) => transfer.discard(owned(request).scope, String(request.body?.importId || ""))));
+    router.post(`${VAULT}/export/passkey-options`, vaultRoute(async (request) => {
+      const { scope, profileId } = owned(request);
+      vault.requireUi(scope, vaultToken(request));
+      if (!passkeys || !profileId) throw Object.assign(new Error("Passkeys are not available here."), { statusCode: 404 });
+      return passkeys.authenticationOptions({ profileId, rpID: relyingParty(request).rpID });
+    }));
+    router.post(`${VAULT}/export`, transferRoute(async (request) => {
+      const { scope, profileId, projectId } = owned(request);
+      const token = vaultToken(request);
+      const reauth = request.body?.reauth || {};
+      let reauthenticated = false;
+      if (reauth.password) { await vault.checkPassword(scope, token, reauth.password); reauthenticated = true; }
+      else if (reauth.passkey && passkeys && profileId) {
+        vault.requireUi(scope, token);
+        const result = await passkeys.authenticate(reauth.passkey, { origin: relyingParty(request).origin });
+        if (result.profileId !== profileId) throw Object.assign(new Error("This passkey belongs to another profile."), { statusCode: 403 });
+        reauthenticated = true;
+      }
+      return transfer.export(scope, token, { profileId, projectId, format: String(request.body?.format || ""), password: request.body?.password, reauthenticated });
+    }));
+  }
 
   router.get("/api/vault/names", vaultRoute(async (request) => {
     const agent = caller(request);

@@ -24,7 +24,7 @@ const USAGE = `Usage:
 const FLAGS = new Set(["title", "text", "text-file", "caption", "kind", "file", "url", "at", "run", "step", "id"]);
 
 // The caller is the agent session that runs this script (NOYAU_SESSION_ID, else the agent whose folder holds the cwd).
-async function client() {
+export async function client() {
   const { token, sessions } = await agentContext({ dataDir });
   const cwd = path.resolve(process.cwd());
   const exact = process.env.NOYAU_SESSION_ID && sessions[process.env.NOYAU_SESSION_ID] ? [process.env.NOYAU_SESSION_ID, sessions[process.env.NOYAU_SESSION_ID]] : null;

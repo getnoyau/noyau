@@ -162,7 +162,7 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
   const runners = createRunnersDemo({ now: now() });
   const notesDemo = createNotesDemo({ me: data.profile?.id, now: now() });
   const filesDemo = createFilesDemo({ now: now() });
-  const playbooksDemo = createPlaybooksDemo({ now });
+  const playbooksDemo = createPlaybooksDemo({ now, project: (id) => state.projects.find((project) => project.id === id) || null });
   const trackingDemo = createTrackingDemo({ now, sessions: () => state.sessions });
   const plansDemo = createPlansDemo({ now });
   const browserDemo = createBrowserDemo({ now });
@@ -476,7 +476,7 @@ export function installDemoMode() {
     try { latency = Number(localStorage.getItem("noyau:demo-latency")) || 40; } catch {}
     await new Promise((resolve) => setTimeout(resolve, latency));
     try { return demoFileResponse(method, pathname) || route.response(method, pathname) || json(route(method, url, init.body)); }
-    catch (error) { return json({ error: error.message, ...messageKeyOf(error.message) }, error.status || 500); }
+    catch (error) { return json({ error: error.message, ...messageKeyOf(error.message), ...(error.body?.fields ? { fields: error.body.fields } : {}) }, error.status || 500); }
   };
   // Server streams and terminals: silent in the demo.
   window.EventSource = class { constructor() { this.readyState = 2; } close() {} addEventListener() {} removeEventListener() {} };

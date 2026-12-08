@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Demo playbooks: the shipped catalog and in-memory runs, shaped by the same pure plan as the server.
 import { catalogCard, catalogOrder, defaultSettings, plan, runView } from "../../../../packages/shared/playbook-plan.js";
+import { handleCandidates, prefillAccount, validateAccountForm, vaultName } from "../../../../packages/shared/social-account.js";
 
 // Vite rewrites the glob call at build time (import.meta.glob is not a runtime function); under node it throws and tests pass their own books.
 const SHIPPED = (() => { try { return Object.values(import.meta.glob("../../../../playbooks/*.json", { eager: true, import: "default" })); } catch { return []; } })();
@@ -19,7 +20,7 @@ function seedReviews(projectId, at) {
   ];
 }
 
-export function createPlaybooksDemo({ books = SHIPPED, now = () => Date.now() } = {}) {
+export function createPlaybooksDemo({ books = SHIPPED, now = () => Date.now(), project = () => null } = {}) {
   const byId = new Map(books.map((book) => [book.id, book]));
   const runs = new Map();
   let seq = 0;
@@ -94,6 +95,18 @@ export function createPlaybooksDemo({ books = SHIPPED, now = () => Date.now() } 
       item.updatedAt = now();
       return item;
     }
+    // Brand account form: the same proposal and checks as the server, minus the repository facts and the network calls.
+    const form = pathname.match(/^\/api\/projects\/([^/]+)\/playbooks\/form\/([^/]+)(\/handles)?$/);
+    if (form && method === "GET") {
+      const book = byId.get(decodeURIComponent(form[2]));
+      if (!book?.form) throw fail("This playbook has no form.", 404);
+      const query = new URL(url, "http://demo.local").searchParams;
+      if (form[3]) return { handles: handleCandidates(book.form.network, { brand: query.get("brand") || "", handles: query.get("handles") || "" }).slice(0, 4).map((handle, index) => ({ handle, status: book.form.network === "youtube" ? (index === 0 ? "taken" : "free") : "unknown", reliable: book.form.network === "youtube" })) };
+      const projectId = decodeURIComponent(form[1]);
+      const previous = ofProject(projectId).filter((run) => run.inputs).sort((a, b) => b.updatedAt - a.updatedAt)[0];
+      const values = previous ? { ...prefillAccount(project(projectId) || {}, { language: query.get("lang") }), ...previous.inputs } : prefillAccount(project(projectId) || {}, { language: query.get("lang") });
+      return { values, vaultName: vaultName(book.form.network, values.brand), from: previous ? { playbookId: previous.playbookId } : null };
+    }
     const match = pathname.match(/^\/api\/projects\/([^/]+)\/(playbooks|todo-founder)(?:\/([^/]+))?(?:\/(steps|access|inventory|launch))?(?:\/([^/]+))?$/);
     if (!match) return undefined;
     const projectId = decodeURIComponent(match[1]);
@@ -106,7 +119,13 @@ export function createPlaybooksDemo({ books = SHIPPED, now = () => Date.now() } 
       if (!book) throw fail("Playbook not found.", 404);
       const existing = ofProject(projectId).find((run) => run.playbookId === book.id);
       if (existing) return { run: view(existing), resumed: true };
-      const run = { id: `demo-run-${++seq}`, playbookId: book.id, projectId, status: "active", settings: defaultSettings(book), quizAt: null, steps: {}, access: {}, gates: {}, prereqs: {}, confirmed: {}, created: [], agentIds: {}, startedAt: now(), updatedAt: now(), launchedAt: null };
+      let account = {};
+      if (book.form) {
+        const checked = validateAccountForm(body.inputs || {});
+        if (!checked.ok) throw Object.assign(fail(Object.values(checked.errors)[0]), { body: { fields: checked.errors } });
+        account = { inputs: checked.values, credential: { name: vaultName(book.form.network, checked.values.brand), source: checked.secrets.password ? "founder" : "generate" } };
+      }
+      const run = { id: `demo-run-${++seq}`, playbookId: book.id, projectId, status: "active", settings: defaultSettings(book), quizAt: null, steps: {}, access: {}, gates: {}, prereqs: {}, confirmed: {}, created: [], agentIds: {}, startedAt: now(), updatedAt: now(), launchedAt: null, ...account };
       runs.set(run.id, run);
       return { run: view(run), resumed: false };
     }
