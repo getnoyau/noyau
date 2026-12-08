@@ -128,7 +128,8 @@ function uniqueName(base, members) {
 // Launches 2 to 8 agents at once on a shared topic: roles to drag or click, engine adjustable per agent.
 export function TeamLaunchDialog({ project: initialProject, projects = [], api, onClose, onCreated, renderProjectIcon, engineStatus = null }) {
   const [projectId, setProjectId] = useState(initialProject?.id || projects[0]?.id || "");
-  const project = projects.find((item) => item.id === projectId) || initialProject || {};
+  // Opened before the project list loaded: fall back to its first project once it arrives.
+  const project = projects.find((item) => item.id === projectId) || initialProject || projects[0] || {};
   const [topic, setTopic] = useState("");
   const [members, setMembers] = useState([]);
   const [assistant, setAssistant] = useState("claude");
