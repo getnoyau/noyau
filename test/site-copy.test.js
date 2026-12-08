@@ -38,7 +38,8 @@ test("every site language has the full page copy, shaped like the English one", 
     assert.equal(ui[lang].lang, lang);
     // Download button labels fall back to English in the build (dlLabel) until they are translated at release.
     assert.deepEqual(shapeDiff(ui.en, ui[lang]).filter((diff) => !/^\.(lang|locale|name)\b/.test(diff) && !/^\.home\.hero\.dl\.\w+: missing$/.test(diff)), [], `i18n/${lang}.mjs`);
-    for (const [name, table] of Object.entries(TABLES)) if (!OLDER.has(lang)) assert.deepEqual(shapeDiff(table.en, table[lang]), [], `${name}.${lang}`);
+    // A comparison rewritten in English may be missing from a language: the build shows the English one (comparisonCopy).
+    for (const [name, table] of Object.entries(TABLES)) if (!OLDER.has(lang)) assert.deepEqual(shapeDiff(table.en, table[lang]).filter((diff) => !/^\.comparisons\.[\w-]+: missing$/.test(diff)), [], `${name}.${lang}`);
     const home = (await import(`../apps/site/i18n/${lang}.home.mjs`)).default;
     for (const [part, table] of Object.entries(HOME_TABLES)) assert.deepEqual(shapeDiff(table.en, home[part] || {}).filter((diff) => !diff.endsWith(": missing")), [], `i18n/${lang}.home.mjs ${part}`);
   }

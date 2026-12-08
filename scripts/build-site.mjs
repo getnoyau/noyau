@@ -658,6 +658,8 @@ const dlLink = (os, file, label) => `<a href="${desktopUrl(os, file[0])}">${esc(
 // Direct installer per desktop OS, used by the download cards and the OS-aware home button.
 const primaryFile = { macos: () => pickFile("macos", "mac-arm64.dmg", "mac-universal.dmg"), windows: () => pickFile("windows", "setup-x64.exe"), linux: () => pickFile("linux", "amd64.deb", "linux-x86_64.AppImage") };
 // Phones: Android gets the signed APK of the latest release, iPhone and iPad the home-screen install steps until the App Store app is out.
+// A comparison rewritten in English shows in English until the release translation catches up.
+const comparisonCopy = (s, key) => s.comparisons[key] || SEO_COPY.en.comparisons[key];
 const dlLabel = (c, os) => c.home.hero.dl[os] || COPY.en.home.hero.dl[os];
 const dlData = (c) => {
   const desktop = Object.entries(primaryFile).map(([os, get]) => { const file = get(); return file ? ` data-dl-${os}="${desktopUrl(os, file[0])}" data-dl-label-${os}="${esc(dlLabel(c, os))}"` : ""; }).join("");
@@ -834,12 +836,12 @@ ${cta(c.home.cta, `<a class="btn primary" href="${DEMO}?tour=1&amp;lang=${demoLa
 
 function comparePage(c, key) {
   const s = SEO_COPY[c.lang];
-  const p = s.comparisons[key];
+  const p = comparisonCopy(s, key);
   const head = p.head.map((cell) => `<th scope="col">${esc(cell)}</th>`).join("");
   const rows = p.rows.map(([label, ...cells]) => `<tr><th scope="row">${esc(label)}</th>${cells.map((cell) => `<td>${esc(cell)}</td>`).join("")}</tr>`).join("\n");
   const qa = p.faq.map(([q, a]) => `<article><h3>${esc(q)}</h3><p>${esc(a)}</p></article>`).join("\n");
   const sources = p.sources.map(([label, href]) => `<li><a href="${href.startsWith("/") ? href : esc(href)}"${href.startsWith("http") ? ' rel="noopener"' : ""}>${esc(label)}</a></li>`).join("");
-  const others = Object.keys(COMPARISONS).filter((k) => k !== key).map((k) => `<a class="doc-link" href="${url(`compare-${k}`, c.lang)}">${esc(s.comparisons[k].eyebrow)}</a>`).join("");
+  const others = Object.keys(COMPARISONS).filter((k) => k !== key).map((k) => `<a class="doc-link" href="${url(`compare-${k}`, c.lang)}">${esc(comparisonCopy(s, k).eyebrow)}</a>`).join("");
   const body = `<section class="hero"><div class="wrap narrow">
 <p class="crumbs"><a href="${url("compare", c.lang)}">${esc(s.navCompare)}</a> › ${esc(p.eyebrow)}</p>
 <h1>${esc(p.h1)}</h1>
