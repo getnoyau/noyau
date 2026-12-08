@@ -175,9 +175,10 @@ const EXTENSION_RULES = [
   [["POST"], /^\/api\/extension\/attachments$/],
   // Lending a tab: start, pull the next action, post its result, take over, stop.
   [["POST"], /^\/api\/extension\/lend$/],
-  [READ, /^\/api\/extension\/lend\/[^/]+(?:\/next)?$/],
-  [["POST"], /^\/api\/extension\/lend\/[^/]+\/(?:result|control|frame|remote)$/],
-  [["DELETE"], /^\/api\/extension\/lend\/[^/]+$/],
+  [READ, /^\/api\/extension\/(?:lend|handover)\/[^/]+(?:\/next)?$/],
+  [["POST"], /^\/api\/extension\/(?:lend|handover)\/[^/]+\/(?:result|control|frame|remote)$/],
+  [["DELETE"], /^\/api\/extension\/(?:lend|handover)\/[^/]+$/],
+  [READ, /^\/api\/extension\/handovers\/next$/],
 ];
 
 function normalizeApiPath(url = "") {

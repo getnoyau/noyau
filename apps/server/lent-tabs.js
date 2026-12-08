@@ -13,6 +13,8 @@ const ACTION_TIMEOUT_MS = 30_000;
 const NAVIGATION_TIMEOUT_MS = 45_000;
 // No poll for this long: the panel was closed or the browser went away, the lending ends.
 const IDLE_STOP_MS = 60_000;
+// A paired extension that polled its inbox this recently can take a hand-over.
+const ONLINE_MS = 90_000;
 const MAX_STEPS = 100;
 const MAX_SELECTOR_CHARS = 500;
 const MAX_TYPED_CHARS = 5000;
@@ -109,8 +111,9 @@ export function validUserInput(input) {
 }
 
 export class LentTab {
-  constructor({ sessionId, profileId, tokenId, url, title, now }) {
-    Object.assign(this, { sessionId, profileId, tokenId, now });
+  // mode "handover": a tab Noyau opened in the user's Chrome for the user alone (no agent action, no read).
+  constructor({ sessionId, profileId, tokenId, url, title, now, mode = "lend" }) {
+    Object.assign(this, { sessionId, profileId, tokenId, now, mode });
     this.url = url;
     this.title = title;
     this.startedAtMs = now();
@@ -127,6 +130,7 @@ export class LentTab {
     this.watchWidthPx = null;
     this.lastFrame = null;
     this.remote = "off";
+    if (mode === "handover") this.controller = "user";
   }
 
   get ask() {
@@ -136,6 +140,7 @@ export class LentTab {
   state() {
     return {
       lent: true,
+      handover: this.mode === "handover",
       url: this.url,
       title: this.title,
       site: siteOf(this.url),
@@ -246,6 +251,7 @@ export class LentTab {
   }
 
   async act(actor, rawAction, { blockedPorts = [] } = {}) {
+    if (this.mode === "handover") throw fail("This tab is the user's own: agents never act in it.", 403);
     if (actor === "agent" && this.controller === "user") throw fail(EXTENSION_ERRORS["taken-over"][1](), 409, "taken-over");
     const action = validLentAction(rawAction, blockedPorts);
     await this.dispatch(action);
@@ -297,6 +303,7 @@ export class LentTab {
   }
 
   async read() {
+    if (this.mode === "handover") throw fail("This tab is the user's own: agents never read it.", 403);
     if (this.controller === "user") throw fail(EXTENSION_ERRORS["taken-over"][1](), 409, "taken-over");
     const result = cleanRead(await this.dispatch({ type: "read" }));
     return { url: this.url, ...result, untrusted: true };
@@ -366,6 +373,10 @@ export class LentTabs {
   constructor({ now = () => Date.now(), audit = () => {}, blockedPorts = [] } = {}) {
     Object.assign(this, { now, audit, blockedPorts });
     this.tabs = new Map();
+    // sessionId -> LentTab in "handover" mode: separate from lendings, so the agent's own browser keeps its routes.
+    this.handovers = new Map();
+    // tokenId -> { profileId, seenAtMs, queue, waiters }: each paired extension's long-polled inbox.
+    this.inboxes = new Map();
     this.sweeper = setInterval(() => this.sweep(), 15_000);
     this.sweeper.unref?.();
   }
@@ -404,15 +415,97 @@ export class LentTabs {
   // A revoked browser key ends its lendings at once.
   stopForToken(tokenId) {
     for (const [sessionId, tab] of this.tabs) if (tab.tokenId === tokenId) this.stop(sessionId, "revoked");
+    for (const [sessionId, tab] of this.handovers) if (tab.tokenId === tokenId) this.endHandover(sessionId, "revoked");
+    const inbox = this.inboxes.get(tokenId);
+    this.inboxes.delete(tokenId);
+    for (const wake of [...(inbox?.waiters || [])]) wake();
   }
 
   sweep() {
     for (const sessionId of [...this.tabs.keys()]) this.get(sessionId);
+    for (const sessionId of [...this.handovers.keys()]) this.handoverOf(sessionId);
+  }
+
+  inboxOf(tokenId, profileId) {
+    let inbox = this.inboxes.get(tokenId);
+    if (!inbox) { inbox = { profileId, seenAtMs: 0, queue: [], waiters: new Set() }; this.inboxes.set(tokenId, inbox); }
+    return inbox;
+  }
+
+  // Long poll from the extension's background: the next tab Noyau wants opened, or null once the wait is over.
+  inboxNext(tokenId, profileId, waitMs = POLL_WAIT_MS) {
+    const inbox = this.inboxOf(tokenId, profileId);
+    inbox.seenAtMs = this.now();
+    if (inbox.queue.length) return Promise.resolve(inbox.queue.shift());
+    return new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        inbox.waiters.delete(done);
+        inbox.seenAtMs = this.now();
+        resolve(inbox.queue.shift() || null);
+      };
+      const timer = setTimeout(done, waitMs);
+      timer.unref?.();
+      inbox.waiters.add(done);
+    });
+  }
+
+  // The most recently seen extension of this profile, if any is listening.
+  onlineToken(profileId) {
+    let best = null;
+    for (const [tokenId, inbox] of this.inboxes) {
+      if (inbox.profileId !== profileId || inbox.seenAtMs < this.now() - ONLINE_MS) continue;
+      if (!best || inbox.seenAtMs > best.seenAtMs) best = { tokenId, seenAtMs: inbox.seenAtMs };
+    }
+    return best?.tokenId || null;
+  }
+
+  extensionOnline(profileId) {
+    return Boolean(this.onlineToken(profileId));
+  }
+
+  // The user asks Noyau to open a page in their own Chrome and drive it from here (a bot check, a sign-in).
+  handover({ sessionId, profileId, url, title = "", agentName = "" }) {
+    const clean = cleanPageUrl(url);
+    if (!clean) throw fail("Only a web page (http or https) can be opened in Chrome.");
+    const tokenId = this.onlineToken(profileId);
+    if (!tokenId) throw fail("Noyau for Chrome is not listening: open Chrome on your computer, with the extension connected to Noyau.", 409, "no-extension");
+    this.endHandover(sessionId, "replaced");
+    const tab = new LentTab({ sessionId, profileId, tokenId, url: clean, title: text(title, 300), now: this.now, mode: "handover" });
+    this.handovers.set(sessionId, tab);
+    const inbox = this.inboxOf(tokenId, profileId);
+    inbox.queue.push({ sessionId, url: clean, agentName: text(agentName, 80) });
+    for (const wake of [...inbox.waiters]) wake();
+    this.audit("chrome-extension.handover", { profileId, sessionId, tokenId, site: siteOf(clean) });
+    return tab;
+  }
+
+  handoverOf(sessionId) {
+    const tab = this.handovers.get(sessionId);
+    if (tab && tab.lastPollAtMs < this.now() - IDLE_STOP_MS) { this.endHandover(sessionId, "idle"); return null; }
+    return tab || null;
+  }
+
+  handoverOwnedBy(sessionId, tokenId) {
+    const tab = this.handoverOf(sessionId);
+    return tab && tab.tokenId === tokenId ? tab : null;
+  }
+
+  // The tab stays open in the user's Chrome; the extension lets go of it on its next poll (410).
+  endHandover(sessionId, reason = "done") {
+    const tab = this.handovers.get(sessionId);
+    if (!tab) return false;
+    this.handovers.delete(sessionId);
+    tab.stop();
+    this.audit("chrome-extension.handover-end", { profileId: tab.profileId, sessionId, reason });
+    return true;
   }
 
   close() {
     clearInterval(this.sweeper);
     for (const sessionId of [...this.tabs.keys()]) this.stop(sessionId, "shutdown");
+    for (const sessionId of [...this.handovers.keys()]) this.endHandover(sessionId, "shutdown");
+    for (const inbox of this.inboxes.values()) for (const wake of [...inbox.waiters]) wake();
   }
 }
 
@@ -430,11 +523,29 @@ export function registerLentTabRoutes(app, { lentTabs, sessionWritable }) {
       next(error);
     }
   };
-  const owned = (request) => {
-    const sessionId = request.params.id;
-    const tab = validSessionId(sessionId) ? lentTabs.ownedBy(sessionId, request.apiTokenId) : null;
-    if (!tab) throw fail("This tab is no longer lent.", 410, "stopped");
-    return tab;
+  // The same tab protocol for a lending and a hand-over: poll, answer, frames, sharing state, stop.
+  const tabRoutes = (prefix, ownedBy, stop) => {
+    const owned = (request) => {
+      const sessionId = request.params.id;
+      const tab = validSessionId(sessionId) ? ownedBy(sessionId, request.apiTokenId) : null;
+      if (!tab) throw fail("This tab is no longer lent.", 410, "stopped");
+      return tab;
+    };
+    app.get(`${prefix}/:id`, extensionOnly, handle((request) => owned(request).state()));
+    app.get(`${prefix}/:id/next`, extensionOnly, handle(async (request, response) => {
+      const action = await owned(request).next();
+      if (!action) { response.set("Cache-Control", "no-store").sendStatus(204); return undefined; }
+      return { action };
+    }));
+    app.post(`${prefix}/:id/result`, extensionOnly, handle((request) => ({ accepted: owned(request).complete(request.body?.id, request.body || {}) })));
+    app.post(`${prefix}/:id/control`, extensionOnly, handle((request) => owned(request).setController(request.body?.controller, { note: request.body?.note })));
+    app.post(`${prefix}/:id/frame`, extensionOnly, handle((request) => owned(request).pushFrame(request.body || {})));
+    app.post(`${prefix}/:id/remote`, extensionOnly, handle((request) => owned(request).setRemote(request.body?.status, request.body?.page)));
+    app.delete(`${prefix}/:id`, extensionOnly, handle((request, response) => {
+      owned(request);
+      stop(request.params.id);
+      response.sendStatus(204);
+    }));
   };
 
   app.post("/api/extension/lend", extensionOnly, handle((request, response) => {
@@ -444,19 +555,12 @@ export function registerLentTabRoutes(app, { lentTabs, sessionWritable }) {
     response.status(201);
     return tab.state();
   }));
-  app.get("/api/extension/lend/:id", extensionOnly, handle((request) => owned(request).state()));
-  app.get("/api/extension/lend/:id/next", extensionOnly, handle(async (request, response) => {
-    const action = await owned(request).next();
-    if (!action) { response.set("Cache-Control", "no-store").sendStatus(204); return undefined; }
-    return { action };
+  // The extension's background listens here for tabs Noyau asks it to open (hand-over); it also says it is online.
+  app.get("/api/extension/handovers/next", extensionOnly, handle(async (request, response) => {
+    const handover = await lentTabs.inboxNext(request.apiTokenId, request.profile.id);
+    if (!handover) { response.set("Cache-Control", "no-store").sendStatus(204); return undefined; }
+    return { handover };
   }));
-  app.post("/api/extension/lend/:id/result", extensionOnly, handle((request) => ({ accepted: owned(request).complete(request.body?.id, request.body || {}) })));
-  app.post("/api/extension/lend/:id/control", extensionOnly, handle((request) => owned(request).setController(request.body?.controller, { note: request.body?.note })));
-  app.post("/api/extension/lend/:id/frame", extensionOnly, handle((request) => owned(request).pushFrame(request.body || {})));
-  app.post("/api/extension/lend/:id/remote", extensionOnly, handle((request) => owned(request).setRemote(request.body?.status, request.body?.page)));
-  app.delete("/api/extension/lend/:id", extensionOnly, handle((request, response) => {
-    owned(request);
-    lentTabs.stop(request.params.id, "user");
-    response.sendStatus(204);
-  }));
+  tabRoutes("/api/extension/lend", (id, tokenId) => lentTabs.ownedBy(id, tokenId), (id) => lentTabs.stop(id, "user"));
+  tabRoutes("/api/extension/handover", (id, tokenId) => lentTabs.handoverOwnedBy(id, tokenId), (id) => lentTabs.endHandover(id, "user"));
 }

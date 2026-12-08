@@ -124,10 +124,10 @@ async function serve(t) {
 }
 
 // What the extension does: pull an action, answer it.
-async function answerNext(call, token, sessionId, reply) {
-  const next = await call("GET", `/api/extension/lend/${sessionId}/next`, { token });
+async function answerNext(call, token, sessionId, reply, kind = "lend") {
+  const next = await call("GET", `/api/extension/${kind}/${sessionId}/next`, { token });
   assert.equal(next.status, 200);
-  await call("POST", `/api/extension/lend/${sessionId}/result`, { token, body: { id: next.body.action.id, ...reply(next.body.action) } });
+  await call("POST", `/api/extension/${kind}/${sessionId}/result`, { token, body: { id: next.body.action.id, ...reply(next.body.action) } });
   return next.body.action;
 }
 
@@ -274,4 +274,48 @@ test("routes: the user watches the lent tab from the pane and drives it after an
   stream.close();
   const stop = await call("GET", "/api/extension/lend/s1/next", { token: alex });
   assert.deepEqual([stop.body.action.type, stop.body.action.on], ["watch", false], "nobody watches: the extension stops streaming");
+});
+
+test("routes: hand-over opens the page in the user's own Chrome; only the user watches and drives it, the agent never reaches it", async (t) => {
+  const { call, tokenFor, base, lentTabs } = await serve(t);
+  const alex = await tokenFor("alex");
+  const body = { url: "https://www.npmjs.com/login" };
+
+  assert.equal((await call("POST", "/api/sessions/s1/browser/handover", { cookie: true, body })).status, 409, "no extension listening yet");
+  const inbox = call("GET", "/api/extension/handovers/next", { token: alex });
+  await waitFor(() => lentTabs.extensionOnline("alex"));
+  assert.equal(lentTabs.extensionOnline("sam"), false);
+  assert.equal((await call("GET", "/api/sessions/s1/browser", { cookie: true })).body.chrome?.online, undefined, "the mission browser of a non-owner stays refused");
+
+  assert.equal((await call("POST", "/api/sessions/s1/browser/handover", { agent: "s1", body })).status, 403, "never the agent");
+  assert.equal((await call("POST", "/api/sessions/s1/browser/handover", { cookie: true, body: { url: "http://127.0.0.1:4242/" } })).status, 400, "never Noyau itself");
+  const opened = await call("POST", "/api/sessions/s1/browser/handover", { cookie: true, body });
+  assert.equal(opened.status, 200);
+  assert.deepEqual([opened.body.state.handover, opened.body.state.controller], [true, "user"]);
+  assert.deepEqual((await inbox).body.handover, { sessionId: "s1", url: "https://www.npmjs.com/login", agentName: "" });
+
+  // The agent's own commands do not reach the hand-over tab.
+  assert.equal(lentTabs.get("s1"), null);
+  assert.equal((await call("GET", "/api/sessions/s1/browser/handover", { agent: "s1" })).status, 403);
+  assert.equal((await call("GET", "/api/sessions/s1/browser/handover", { cookie: true, profile: "sam" })).status, 404);
+  assert.equal((await call("GET", "/api/extension/handover/s1/next", { token: await tokenFor("sam") })).status, 410, "only the extension it was sent to");
+  await assert.rejects(lentTabs.handoverOf("s1").read(), /never read/);
+
+  const stream = await openStream(base, "/api/sessions/s1/browser/handover/stream?maxWidth=780", { cookie: "s=1" });
+  t.after(() => stream.close());
+  const watch = await call("GET", "/api/extension/handover/s1/next", { token: alex });
+  assert.deepEqual([watch.body.action.type, watch.body.action.maxWidthPx], ["watch", 780]);
+  await call("POST", "/api/extension/handover/s1/remote", { token: alex, body: { status: "on", page: { url: "https://www.npmjs.com/login", title: "Sign in" } } });
+  await call("POST", "/api/extension/handover/s1/frame", { token: alex, body: { data: "ZnJhbWU=", widthPx: 1200, heightPx: 800 } });
+  await waitFor(() => stream.events.some(([event]) => event === "frame"));
+
+  const tapping = call("POST", "/api/sessions/s1/browser/handover/action", { cookie: true, body: { type: "click", x: 120, y: 340 } });
+  const tap = await answerNext(call, alex, "s1", () => ({ ok: true }), "handover");
+  assert.deepEqual(tap.input, { type: "click", x: 120, y: 340 });
+  assert.equal((await tapping).status, 200);
+
+  const done = await call("POST", "/api/sessions/s1/browser/handover/control", { cookie: true, body: { controller: "agent", note: "Signed in" } });
+  assert.equal(done.body.ended, true);
+  assert.equal(lentTabs.handoverOf("s1"), null);
+  assert.equal((await call("GET", "/api/extension/handover/s1/next", { token: alex })).status, 410, "the extension lets go of the tab");
 });

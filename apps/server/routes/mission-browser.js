@@ -11,6 +11,7 @@ import path from "node:path";
 import { createRouter } from "./router.js";
 import { validSessionId } from "../tmux.js";
 import { credentialEntry } from "../mission-browser/secrets.js";
+import { missionBrowserUrl } from "../mission-browser/session.js";
 
 const STREAM_PING_MS = 25_000;
 const ASK_ID = /^ask-[a-z0-9]+-[0-9a-f]{6}$/;
@@ -74,11 +75,88 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primary
     return target;
   }
 
-  router.get("/api/sessions/:id/browser", handle(async ({ sessionId }) => {
+  // Whether the user can continue in their own Chrome (a paired extension listens), and a hand-over under way.
+  const chromeOf = (request, sessionId) => ({ online: Boolean(lentTabs?.extensionOnline(request.profile?.id)), handover: Boolean(lentTabs?.handoverOf(sessionId)) });
+
+  router.get("/api/sessions/:id/browser", handle(async ({ request, sessionId }) => {
     const lent = lentOf(sessionId);
     if (lent) return { open: true, lent: true, state: lent.state(), recordings: [] };
     const session = missionBrowsers.get(sessionId);
-    return { open: Boolean(session), state: session?.state() || null, recordings: await missionBrowsers.listRecordings(sessionId) };
+    return { open: Boolean(session), state: session?.state() || null, recordings: await missionBrowsers.listRecordings(sessionId), chrome: chromeOf(request, sessionId) };
+  }));
+
+  // ---------- hand-over: the page opened in the user's own Chrome, watched and driven from here by the user only ----------
+
+  const handoverHandle = (work) => async (request, response, next) => {
+    try {
+      const id = request.params.id;
+      if (!lentTabs || !validSessionId(id) || !store.get(id)) throw httpError("Agent not found.", 404);
+      if (request.agentSessionId || request.apiTokenId) throw httpError("Only the user drives their own Chrome.", 403);
+      if (!sessionVisible(request.profile?.id, id)) throw httpError("Agent not found.", 404);
+      const result = await work({ request, response, sessionId: id, tab: lentTabs.handoverOf(id) });
+      if (result !== undefined && !response.headersSent) response.set("Cache-Control", "no-store").json(result);
+    } catch (error) {
+      next(error);
+    }
+  };
+  const openHandover = (tab) => {
+    if (!tab) throw httpError("The page is not open in your Chrome.", 404);
+    return tab;
+  };
+
+  // The ask the agent is waiting on, answered once the user is done in their Chrome.
+  function settleFromChrome(sessionId, note) {
+    const session = missionBrowsers.get(sessionId);
+    if (!session?.ask) return null;
+    const outcome = session.settleAsk("done", { note: String(note || "").trim().slice(0, 2000), inUserChrome: true });
+    session.setController("agent");
+    return outcome;
+  }
+
+  router.post("/api/sessions/:id/browser/handover", handoverHandle(({ request, sessionId }) => {
+    const session = missionBrowsers.get(sessionId);
+    const url = request.body?.url || session?.page?.url() || lentOf(sessionId)?.url || "";
+    const target = missionBrowserUrl(url, lentTabs.blockedPorts);
+    if (!target) throw httpError("Only http(s) addresses are allowed, and never Noyau itself.", 400);
+    const tab = lentTabs.handover({ sessionId, profileId: request.profile.id, url: target.toString(), agentName: store.get(sessionId)?.name || "" });
+    return { open: true, state: tab.state() };
+  }));
+
+  router.get("/api/sessions/:id/browser/handover", handoverHandle(({ tab }) => ({ open: Boolean(tab), state: tab?.state() || null, recordings: [] })));
+
+  router.get("/api/sessions/:id/browser/handover/frame", handoverHandle(({ tab }) => {
+    const frame = openHandover(tab).lastFrame;
+    if (!frame) throw httpError("The page has no image yet.", 404);
+    return frame;
+  }));
+
+  router.post("/api/sessions/:id/browser/handover/action", handoverHandle(async ({ request, tab }) => {
+    const open = openHandover(tab);
+    const step = await open.input(request.body || {});
+    return { step, state: open.state() };
+  }));
+
+  // Handing back ends the hand-over (the tab stays in the user's Chrome) and answers the agent's ask.
+  router.post("/api/sessions/:id/browser/handover/control", handoverHandle(({ request, sessionId, tab }) => {
+    const open = openHandover(tab);
+    if (request.body?.controller !== "agent") return open.state();
+    lentTabs.endHandover(sessionId, "done");
+    settleFromChrome(sessionId, request.body?.note);
+    return { ...open.state(), ended: true };
+  }));
+
+  router.delete("/api/sessions/:id/browser/handover", handoverHandle(({ sessionId }) => ({ closed: lentTabs.endHandover(sessionId, "user") })));
+
+  router.get("/api/sessions/:id/browser/handover/stream", handoverHandle(({ request, response, tab }) => {
+    const open = openHandover(tab);
+    response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache, no-transform", connection: "keep-alive", "x-accel-buffering": "no" });
+    const send = (event, payload) => response.write(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`);
+    const unsubscribe = open.subscribe(send, { maxWidthPx: Number(request.query.maxWidth) || null });
+    const beat = setInterval(() => response.write(": ping\n\n"), STREAM_PING_MS);
+    request.on("close", () => {
+      clearInterval(beat);
+      unsubscribe();
+    });
   }));
 
   router.post("/api/sessions/:id/browser/open", handle(async ({ request, actor, sessionId }) => {
