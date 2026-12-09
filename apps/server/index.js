@@ -133,7 +133,7 @@ import { legacyGroceriesRoutes } from "./legacy-groceries-routes.js";
 import { NativeWebSocketTickets } from "./native-websocket.js";
 import { SAFE_METHODS, crossSiteWrite } from "./csrf.js";
 import { redirectTarget } from "./session-exposure.js";
-import { NativePushService, NotificationGateway } from "./native-push-service.js";
+import { NativePushService, NotificationGateway, heldNotice } from "./native-push-service.js";
 import { BackgroundAlertService } from "./background-alerts.js";
 import { staticCacheHeaders } from "./static-cache.js";
 import { compressJson, precompressedStatic } from "./http-compression.js";
@@ -662,7 +662,14 @@ const nativePush = new NativePushService({ file: path.join(dataDir, "native-push
 await nativePush.load();
 const backgroundAlerts = new BackgroundAlertService({ file: path.join(dataDir, "background-alerts.json") });
 await backgroundAlerts.load();
-const push = new NotificationGateway(webPush, nativePush, backgroundAlerts, { contentFree: (profileId) => Boolean(profileService.get(profileId || primaryProfileId)?.privateNotifications) });
+// Presence tracks the attended device and which agent it is viewing.
+const presence = new DevicePresence();
+const push = new NotificationGateway(webPush, nativePush, backgroundAlerts, {
+  contentFree: (profileId) => Boolean(profileService.get(profileId || primaryProfileId)?.privateNotifications),
+  activeDevice: (profileId) => presence.active(profileId || primaryProfileId),
+  // An alert held for a screen in use lands in its feed, which raises the in-app toast there.
+  onHeld: (payload, profileId) => reminders.notify(profileId || primaryProfileId, heldNotice(payload), { push: false }),
+});
 const todoService = new TodoService({
   file: process.env.NOYAU_TODO_FILE || path.join(dataDir, "TO DO.md"),
   mountUri: process.env.NOYAU_TODO_MOUNT_URI || null,
@@ -765,8 +772,6 @@ const usage = new UsageService({ providerState, claudeRootForAccount, acpRoot: a
 const projectLogos = new ProjectLogoService();
 const projectImages = new ProjectImages({ projects, store, profileService, projectLogos, dataDir, workspaceRoot });
 const migrations = new Map();
-// Presence tracks the active device and which agent it is viewing.
-const presence = new DevicePresence();
 function watchingSession(profileId, sessionId) { return presence.watching(profileId, sessionId); }
 function activeDevice(profileId) { return presence.active(profileId); }
 const moduleService = new ModuleService({
@@ -1381,7 +1386,7 @@ async function reminderTarget(profileId, { kind, id }) {
 const reminders = new RemindersService({
   dir: dataDir,
   resolveTarget: reminderTarget,
-  deliver: (payload, profileId) => push.send({ ...payload, actions: [{ action: "open", title: "Ouvrir" }] }, profileId),
+  deliver: (payload, profileId) => push.send({ ...payload, actions: [{ action: "open", title: "Ouvrir" }] }, profileId, null, { inFeed: true }),
 });
 await reminders.load();
 reminders.start();
@@ -1929,7 +1934,8 @@ registerWifiPairingPublicRoutes(app, { pairing: wifiPairing, address: requestAdd
 const extensionPairing = new ExtensionPairing({ apiTokens, audit: (action, details) => { void adminAudit.record({ actorId: details?.profileId || null, action, targetId: details?.tokenId || null, details }); } });
 registerChromeExtensionPublicRoutes(app, {
   pairing: extensionPairing, throttle: createLoginThrottle({ limit: 10 }), requestThrottle: createLoginThrottle({ limit: 6 }), address: requestAddress,
-  notifyRequest: ({ code, name }) => push.send({ title: "Connect this browser?", body: `${name} asks to connect to Noyau. Code ${code}: approve only if your browser shows it.`, kind: "waiting", tag: "chrome-extension-request", url: "/?view=settings&section=chrome" }, primaryProfileId),
+  // Security exception: a pairing code goes to every device, the request may come from another machine than the one in use.
+  notifyRequest: ({ code, name }) => push.send({ title: "Connect this browser?", body: `${name} asks to connect to Noyau. Code ${code}: approve only if your browser shows it.`, kind: "waiting", tag: "chrome-extension-request", url: "/?view=settings&section=chrome" }, primaryProfileId, null, { everywhere: true }),
 });
 app.use("/api/runners", runnerPublicRoutes({ service: runnerService, bundle: loadRunnerBundle, pin: runnerPin }));
 
@@ -2281,7 +2287,7 @@ app.use(setupProgressRoutes({ featureStore, isAdminRequest }));
 app.post("/api/presence", (request, response) => {
   const deviceId = String(request.body?.deviceId || "").slice(0, 64);
   const sessionId = validSessionId(String(request.body?.sessionId || "")) ? request.body.sessionId : null;
-  presence.update(request.profile.id, deviceId, sessionId, request.body?.visible !== false);
+  presence.update(request.profile.id, deviceId, sessionId, request.body?.visible !== false, Number(request.body?.idleMs));
   // An open remote screen indicates a reader; an unattended local kiosk does not count.
   if (request.body?.visible !== false && !loopbackRequest(request)) powerService.touchClient();
   response.status(204).end();

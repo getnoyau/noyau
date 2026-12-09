@@ -89,6 +89,8 @@ export class PromptWatcher {
             title,
             body,
             kind: "waiting",
+            ask: "approval",
+            sessionId: session.id,
             tag: `approval-${session.id}`,
             url: `/?session=${encodeURIComponent(session.id)}${session.profileId ? `&profile=${encodeURIComponent(session.profileId)}` : ""}`,
             replyUrl: `/?session=${encodeURIComponent(session.id)}&reply=1${session.profileId ? `&profile=${encodeURIComponent(session.profileId)}` : ""}`,

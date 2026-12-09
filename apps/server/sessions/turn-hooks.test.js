@@ -25,7 +25,7 @@ test("agent alerts appear in the in-app feed even if no device receives a push",
   assert.deepEqual(feed[0], ["alex", { kind: "agent", title: payload.title, body: payload.body, url: "/?session=agent&profile=alex", target: { kind: "session", id: "agent", state: "done" } }]);
   assert.equal(pushes.length, 2);
   assert.equal(pushes[0][0].tag, "same-thread");
-  assert.deepEqual(pushes[0].slice(1), ["alex", "phone"]);
+  assert.deepEqual(pushes[0].slice(1), ["alex", "phone", { inFeed: true }]);
 });
 
 function hooksWith({ working = () => false, transcriptFile, assistant = "claude" } = {}) {

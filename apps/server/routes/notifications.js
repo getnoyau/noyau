@@ -43,7 +43,7 @@ export function notificationRoutes({ push, tmux, projects, sessionVisible, notif
         icon: sample ? await notificationIcon(sample.id) : null,
         sessionId: sample?.id || null,
         url: sample ? `/?session=${encodeURIComponent(sample.id)}&profile=${encodeURIComponent(request.profile.id)}` : "/",
-      }, request.profile.id);
+      }, request.profile.id, null, { everywhere: true });
       // The in-app toast is tested too: it is what an open screen without push shows.
       const inApp = sample && recordNotification
         ? Boolean(await recordNotification(request.profile.id, { kind: "agent", title: sample.name, body: "Test notification: this is how an agent waiting for you appears.", url: `/?session=${encodeURIComponent(sample.id)}`, target: { kind: "session", id: sample.id, state: "waiting" } }).catch(() => null))

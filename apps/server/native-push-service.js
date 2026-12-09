@@ -85,14 +85,36 @@ function contentFreePayload(payload = {}) {
   return { ...rest, title: "Noyau", body: "New activity" };
 }
 
+// The in-app feed entry for an alert held back from the phones: agent alerts keep their session so the toast can act on it.
+export function heldNotice(payload = {}) {
+  const sessionId = typeof payload.sessionId === "string" && payload.sessionId ? payload.sessionId : null;
+  const target = sessionId ? { kind: "session", id: sessionId, state: payload.kind || "update", ...(payload.ask ? { ask: payload.ask } : {}) } : null;
+  return { kind: sessionId ? "agent" : "info", title: payload.title || "Noyau", body: payload.body || "", url: typeof payload.url === "string" ? payload.url : "/", target };
+}
+
 export class NotificationGateway {
-  constructor(web, native, background = null, { contentFree = () => false } = {}) { this.web = web; this.native = native; this.background = background; this.contentFree = contentFree; }
+  // activeDevice(profileId): the attended screen, if any; onHeld(payload, profileId): shows an alert held for that screen in its in-app feed.
+  constructor(web, native, background = null, { contentFree = () => false, activeDevice = () => null, onHeld = null } = {}) { Object.assign(this, { web, native, background, contentFree, activeDevice, onHeld }); }
   publicKey() { return this.web.publicKey(); }
   subscribe(...args) { return this.web.subscribe(...args); }
   unsubscribe(...args) { return this.web.unsubscribe(...args); }
-  // The controlling screen may be unable to receive anything (PC tab, kiosk): the alert must not be lost with it.
   reachable(profileId, deviceId) { return Boolean(this.web.devices(profileId, deviceId).length || this.native.devices(profileId, deviceId).length || this.background?.devices(profileId, deviceId).length); }
-  async send(payload, profileId = null, activeDeviceId = null) { if (this.contentFree(profileId)) payload = contentFreePayload(payload); const target = activeDeviceId && this.reachable(profileId, activeDeviceId) ? activeDeviceId : null; const args = [payload, profileId, target]; const results = await Promise.allSettled([this.web.send(...args), this.native.send(...args), ...(this.background ? [this.background.send(...args)] : [])]); const count = results.reduce((sum, result) => sum + (result.status === "fulfilled" ? result.value : 0), 0); if (!count && results.some((result) => result.status === "rejected")) throw results.find((result) => result.status === "rejected").reason; return count; }
+  // One rule for every alert: an attended screen gets it alone. A screen push cannot reach (PC tab, desktop app)
+  // keeps the phones quiet and shows it in-app instead. everywhere: alerts that must reach every device (pairing codes, tests).
+  // inFeed: the caller already put it in the in-app feed.
+  async send(payload, profileId = null, activeDeviceId = null, { everywhere = false, inFeed = false } = {}) {
+    const active = everywhere ? null : activeDeviceId || this.activeDevice(profileId);
+    if (active && !this.reachable(profileId, active)) {
+      console.info(`[push] held for profile ${profileId}: device ${deviceRef(active)} is in use and shows it in-app`);
+      if (!inFeed) await Promise.resolve(this.onHeld?.(payload, profileId)).catch(() => {});
+      return 0;
+    }
+    const args = [this.contentFree(profileId) ? contentFreePayload(payload) : payload, profileId, active];
+    const results = await Promise.allSettled([this.web.send(...args), this.native.send(...args), ...(this.background ? [this.background.send(...args)] : [])]);
+    const count = results.reduce((sum, result) => sum + (result.status === "fulfilled" ? result.value : 0), 0);
+    if (!count && results.some((result) => result.status === "rejected")) throw results.find((result) => result.status === "rejected").reason;
+    return count;
+  }
 }
 
 // A client-reported error may echo a token or an address: keep 160 characters with long hex/base64 runs and URLs masked.

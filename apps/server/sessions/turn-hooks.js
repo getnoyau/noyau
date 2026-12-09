@@ -239,7 +239,7 @@ export class TurnHooks {
     // The agent and its state let the in-app toast show the project logo and the right action.
     const target = { kind: "session", id: sessionId, state: payload.kind || "update", ...(payload.ask ? { ask: payload.ask } : {}), ...(payload.excerpt ? { excerpt: payload.excerpt } : {}) };
     await recordNotification(profileId, { kind: "agent", title: payload.title, body: payload.body, url: payload.url, target }).catch(() => {});
-    return push.send(payload, profileId, activeDevice(profileId));
+    return push.send(payload, profileId, activeDevice(profileId), { inFeed: true });
   }
 
   // Returns the HTTP status and body for one hook report.
