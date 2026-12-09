@@ -1,0 +1,15 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Vertical resize handle: a 1 px accent line on hover or focus, a wider invisible hit strip. */
+.ny-resize-handle { position: absolute; top: 0; bottom: 0; z-index: 2; width: 10px; cursor: col-resize; touch-action: none; }
+.ny-resize-handle.grow-left { left: -5px; }
+.ny-resize-handle.grow-right { right: -5px; }
+.ny-resize-handle::after { content: ""; position: absolute; top: 0; bottom: 0; left: 4px; width: 2px; background: transparent; transition: background var(--ny-duration, 150ms); }
+.ny-resize-handle:hover::after, .ny-resize-handle:focus-visible::after, .ny-resize-handle:active::after { background: var(--ny-accent); }
+.ny-resize-handle:focus-visible { outline: none; }
+/* Finger or pen: a 44 px strip, centred on the edge. */
+@media (pointer: coarse) {
+  .ny-resize-handle { width: 44px; }
+  .ny-resize-handle.grow-left { left: -22px; }
+  .ny-resize-handle.grow-right { right: -22px; }
+  .ny-resize-handle::after { left: 21px; }
+}

@@ -1,10 +1,11 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* Right-hand workbench of the conversation: tab bar, panes, folded icon rail, resize handle. */
 .agent-workbench:has(.agent-workbench-resize:active) { transition: none; user-select: none; }
-.agent-workbench-resize { position: absolute; inset: 0 auto 0 -3px; z-index: 2; width: 7px; cursor: col-resize; touch-action: none; }
-.agent-workbench-resize::after { content: ""; position: absolute; inset: 0 3px; background: transparent; transition: background var(--ny-duration, 150ms); }
-.agent-workbench-resize:hover::after, .agent-workbench-resize:focus-visible::after, .agent-workbench-resize:active::after { background: var(--ny-accent); }
-.agent-workbench-resize:focus-visible { outline: none; }
+/* Navigation docked on the right: this panel moves to the left of the conversation. */
+@media (min-width: 760px) {
+  .app-shell.sidebar-right:not(.touch-shell) .agent-chat-split { flex-direction: row-reverse; }
+  .app-shell.sidebar-right:not(.touch-shell) .agent-chat-split > .agent-chat-timeline-sidebar { border-left: 0; border-right: 1px solid var(--ny-border, var(--line)); }
+}
 
 .agent-workbench-head { flex: none; display: flex; align-items: center; gap: 4px; min-width: 0; padding: 6px 6px 6px 8px; border-bottom: 1px solid var(--ny-border-subtle, var(--line)); }
 .agent-workbench-tabs { flex: 1; display: flex; align-items: center; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }

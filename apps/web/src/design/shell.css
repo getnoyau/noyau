@@ -12,6 +12,14 @@
 }
 @media (min-width: 760px) {
   .app-shell:not(.touch-shell) .content { margin-left: var(--ny-sidebar-width); width: calc(100% - var(--ny-sidebar-width)); }
+  /* Docked on the right (sidebar-layout.js): the page keeps the left edge. */
+  .app-shell.sidebar-right:not(.touch-shell) .sidebar.ny-sidebar { inset: 0 0 0 auto; border-right: 0; border-left: 1px solid var(--ny-border-subtle); }
+  .app-shell.sidebar-right:not(.touch-shell) .content { margin-left: 0; margin-right: var(--ny-sidebar-width); }
+  .app-shell:has(.ny-sidebar-resize:active) { user-select: none; cursor: col-resize; }
+}
+.ny-sidebar-resize { display: none; }
+@media (min-width: 760px) {
+  .app-shell:not(.touch-shell) .ny-sidebar-resize { display: block; }
 }
 
 .ny-sidebar .ny-sidebar-brand { padding: var(--ny-space-1) var(--ny-space-2) var(--ny-space-3); gap: 10px; font-size: var(--ny-text-md); font-weight: var(--ny-weight-strong); letter-spacing: -.01em; }
@@ -31,7 +39,10 @@
 .ny-sidebar .ny-new-button svg { flex: none; color: var(--ny-accent); }
 .ny-sidebar .ny-search { width: 100%; min-width: 0; justify-content: space-between; padding: 0 var(--ny-space-2); border: 1px solid var(--ny-border-subtle); background: transparent; color: var(--ny-text-muted); }
 .ny-sidebar .ny-search:hover { color: var(--ny-text); border-color: var(--ny-border); background: var(--ny-surface-hover); }
-.ny-sidebar .ny-search kbd { font: 500 10px/1 var(--ny-font-mono); padding: 3px 4px; border: 1px solid var(--ny-border-subtle); border-radius: 4px; color: var(--ny-text-faint); }
+.ny-sidebar .ny-search kbd { font: 500 10px/1 var(--ny-font-mono); padding: 3px 4px; border: 1px solid var(--ny-border-subtle); border-radius: 4px; color: var(--ny-text-faint); white-space: nowrap; }
+/* A narrow navigation keeps the search icon and drops the shortcut hint. */
+.ny-sidebar .ny-sidebar-actions { container-type: inline-size; }
+@container (max-width: 220px) { .ny-sidebar .ny-search kbd { display: none; } }
 .ny-new-pop.sidebar-new-menu { position: fixed; z-index: 60; right: auto; width: 360px; max-width: calc(calc(100vw / var(--ny-zoom, 1)) - 24px); max-height: calc(calc(100vh / var(--ny-zoom, 1)) - 24px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 6px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface); box-shadow: var(--ny-shadow-pop); }
 
 /* Views: compact list, one 32 px row */

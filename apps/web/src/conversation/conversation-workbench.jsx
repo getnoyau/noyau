@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AppIcon } from "../app-icon.jsx";
+import { ResizeHandle } from "../ui/resize-handle.jsx";
+import { useSidebarLayout } from "../shell/sidebar-layout.js";
 import { tr } from "../i18n.js";
 import { describePrompt } from "../../../../packages/shared/approval-card.js";
 import "./conversation-workbench.css";
@@ -227,24 +229,6 @@ function Badge({ tab }) {
   return <small className={`agent-workbench-badge${tab.tone ? ` tone-${tab.tone}` : ""}`}>{tab.badge}</small>;
 }
 
-function ResizeHandle({ width, onResize }) {
-  const drag = useRef(null);
-  const onPointerDown = (event) => {
-    if (event.button !== 0) return;
-    event.preventDefault();
-    drag.current = { x: event.clientX, width };
-    event.currentTarget.setPointerCapture?.(event.pointerId);
-  };
-  const onPointerMove = (event) => { if (drag.current) onResize(drag.current.width + drag.current.x - event.clientX); };
-  const onPointerUp = () => { drag.current = null; };
-  const onKeyDown = (event) => {
-    const step = event.shiftKey ? 64 : 16;
-    if (event.key === "ArrowLeft") { event.preventDefault(); onResize(width + step); }
-    if (event.key === "ArrowRight") { event.preventDefault(); onResize(width - step); }
-  };
-  return <div className="agent-workbench-resize" role="separator" tabIndex={0} aria-orientation="vertical" aria-label={tr("workbench.resize")} aria-valuenow={width} aria-valuemin={WORKBENCH_WIDTH.min} aria-valuemax={WORKBENCH_WIDTH.max} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onKeyDown={onKeyDown} onDoubleClick={() => onResize(defaultWorkbenchWidth())} />;
-}
-
 // One module of the Overview: a header that folds it, its content below. A module with nothing to show is one line.
 function WorkbenchModule({ tab, collapsed, onToggle, fill }) {
   if (tab.empty) return (
@@ -295,6 +279,8 @@ export function ConversationWorkbench({ tabs, pane, setPane, open, setOpen, narr
   const shown = pickPane(tabs, pane);
   const active = entries.find((tab) => tab.id === shown) || overview;
   const [focus, setFocus] = useState(null);
+  // The navigation docked on the right puts this panel on the left (CSS swaps them), so the handle widens it rightwards.
+  const { side } = useSidebarLayout();
   // A module asked by id (old "pending", "plan", "requests" links): the Overview, scrolled to it.
   useEffect(() => {
     if (!pane || !modules.some((tab) => tab.id === pane)) return;
@@ -324,7 +310,7 @@ export function ConversationWorkbench({ tabs, pane, setPane, open, setOpen, narr
   }
   return (
     <>
-      {!narrow && <ResizeHandle width={width} onResize={onResize} />}
+      {!narrow && <ResizeHandle className="agent-workbench-resize" width={width} min={WORKBENCH_WIDTH.min} max={WORKBENCH_WIDTH.max} grow={side === "right" ? "right" : "left"} label={tr("workbench.resize")} onResize={onResize} onReset={() => onResize(defaultWorkbenchWidth())} />}
       <header className="agent-workbench-head">
         <div className="agent-workbench-tabs" role="tablist" aria-label={tr("conversation.sidePanel")}>
           {entries.map((tab) => {

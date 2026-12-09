@@ -12,6 +12,8 @@ import { PluginGlyph, usePluginNav, usePluginNavKnown } from "../plugins/views.j
 import { Skeleton } from "../ui/skeleton.jsx";
 import { arrangeNav, moveNav, useNavLayout } from "./nav-layout.js";
 import { AgentNavigator } from "./agent-navigator.jsx";
+import { ResizeHandle } from "../ui/resize-handle.jsx";
+import { SIDEBAR_WIDTH, resetSidebarWidth, setSidebarSide, setSidebarWidth, useSidebarLayout } from "./sidebar-layout.js";
 
 const NAV_ICONS = {
   projects: <svg viewBox="0 0 24 24" fill="none"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" /></svg>,
@@ -19,6 +21,8 @@ const NAV_ICONS = {
   settings: <svg viewBox="0 0 24 24" fill="none"><path d="M4 7h10m4 0h2M4 17h2m4 0h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></svg>,
 };
 const NAV_WAIT_MS = 3000;
+// Widest "New" menu, so that it stays on screen when the navigation is docked on the right.
+const NEW_MENU_WIDTH = 260;
 
 // Desktop sidebar: actions at the top, views, agent navigator (agent-navigator.jsx), profile at the bottom.
 // Legacy classes (.main-nav, .sidebar-agent-group, .sidebar-team...) stay: themes and tests hook onto them.
@@ -31,11 +35,13 @@ export function ShellSidebar({ sessions, projects = [], activeId, view, onOpen, 
   // The sidebar's backdrop blur traps fixed children, so the menu is drawn in <body>, anchored to the button.
   useLayoutEffect(() => {
     if (!newMenu) return undefined;
-    const place = () => { const box = newRef.current?.getBoundingClientRect(); if (box) setNewMenuAt({ top: box.bottom + 6, left: box.left }); };
+    const place = () => { const box = newRef.current?.getBoundingClientRect(); if (box) setNewMenuAt({ top: box.bottom + 6, left: Math.max(8, Math.min(box.left, window.innerWidth - NEW_MENU_WIDTH - 8)) }); };
     place();
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
   }, [newMenu]);
+  const layout = useSidebarLayout();
+  const dockedRight = layout.side === "right";
   const [navLayout, saveNavLayout] = useNavLayout();
   const [editingNav, setEditingNav] = useState(false);
   const [dragging, setDragging] = useState(null);
@@ -99,7 +105,7 @@ export function ShellSidebar({ sessions, projects = [], activeId, view, onOpen, 
 
   return (
     <aside className={`sidebar ny-sidebar ${open ? "open" : ""}`} aria-label={tr("shell.sidebar")}>
-      <div className="brand ny-sidebar-brand">{brand}<span>{tr("common.noyau")}</span>{onToggleFold && <button type="button" className="icon-button ny-sidebar-fold" onClick={onToggleFold} aria-pressed={folded} aria-label={folded ? tr("shell.keepSidebarOpen") : tr("shell.collapseSidebar")} title={folded ? tr("shell.keepSidebarOpen") : tr("shell.collapseSidebar")}><AppIcon name="sidebar" size={16}/></button>}<button type="button" className="icon-button close-menu" onClick={onClose} aria-label={tr("common.close")}>×</button></div>
+      <div className="brand ny-sidebar-brand">{brand}<span>{tr("common.noyau")}</span>{onToggleFold && <button type="button" className="icon-button ny-sidebar-fold" onClick={onToggleFold} aria-pressed={folded} aria-label={folded ? tr("shell.keepSidebarOpen") : tr("shell.collapseSidebar")} title={folded ? tr("shell.keepSidebarOpen") : tr("shell.collapseSidebar")}><AppIcon name="sidebar" size={16}/></button>}{onToggleFold && <button type="button" className="icon-button ny-sidebar-dock" onClick={() => setSidebarSide(dockedRight ? "left" : "right")} aria-label={dockedRight ? tr("shell.dockSidebarLeft") : tr("shell.dockSidebarRight")} title={dockedRight ? tr("shell.dockSidebarLeft") : tr("shell.dockSidebarRight")}><AppIcon name="swap" size={15}/></button>}<button type="button" className="icon-button close-menu" onClick={onClose} aria-label={tr("common.close")}>×</button></div>
       <div className="ny-sidebar-actions">
         <span className="sidebar-new ny-new" ref={newRef}>
           <button type="button" className="ny-new-button" data-tour="new-agent" onClick={() => setNewMenu((value) => !value)} title={tr("common.createAgentTeamTask")} aria-expanded={newMenu} aria-haspopup="menu"><AppIcon name="plus" size={15}/><span>{tr("common.new")}</span></button>
@@ -132,6 +138,7 @@ export function ShellSidebar({ sessions, projects = [], activeId, view, onOpen, 
         </> : navPending ? <Skeleton kind="nav" count={arranged.length} className="ny-nav-skeleton" label={tr("shell.loadingMenu")} /> : arranged.filter((item) => !navLayout.hidden.includes(item.id)).map((item) => <React.Fragment key={item.id}>{navItem(item.target, item.label, item.icon, item.extra, item.activeViews)}</React.Fragment>)}
       </nav>
       {navPending ? <div className="ny-agents-skeleton" aria-hidden="true" /> : <AgentNavigator sessions={sessions} projects={projects} activeId={activeId} onOpen={onOpen} onOpenMap={onOpenMap} onNew={onNew} onClose={onClose} storageKey={storageKey} sortMode={sortMode} onCycleSort={onCycleSort} sortLabel={sortLabel} lastInteractedMap={lastInteractedMap} renderProjectIcon={renderProjectIcon} renderTeamGroups={renderTeamGroups} agentLabel={agentLabel} />}
+      {onToggleFold && !folded && <ResizeHandle className="ny-sidebar-resize" width={layout.width} min={SIDEBAR_WIDTH.min} max={SIDEBAR_WIDTH.max} grow={dockedRight ? "left" : "right"} label={tr("shell.resizeSidebar")} onResize={setSidebarWidth} onReset={resetSidebarWidth} collapseBelow={SIDEBAR_WIDTH.collapseBelow} onCollapse={onToggleFold} />}
       <footer className="ny-sidebar-foot">
         {footerSlot}
         <div className="ny-foot-row">

@@ -64,6 +64,7 @@ import { useServiceWorker } from "./hooks/use-service-worker.js";
 import { useSystemPower } from "./hooks/use-system-power.js";
 import { useVoice } from "./hooks/use-voice.js";
 import { useWidgetRouting } from "./hooks/use-widget-routing.js";
+import { useSidebarLayout } from "../shell/sidebar-layout.js";
 
 const SETUP_DONE_KEY = "noyau:setup-done";
 
@@ -87,6 +88,7 @@ export function App() {
   // Folded sidebar (tablet, small screen): page takes full width, Menu reopens it on top.
   // Folded for one page visit only: persisting it made the sidebar seem to vanish on its own.
   const [sidebarFolded, setSidebarFolded] = useState(false);
+  const sidebarLayout = useSidebarLayout();
   useEffect(() => {
     const onFold = (event) => setSidebarFolded(Boolean(event?.detail));
     window.addEventListener("noyau:sidebar-fold", onFold);
@@ -473,7 +475,7 @@ export function App() {
   };
 
   return (
-    <div className={`app-shell ${isNative ? "native-app" : ""} ${TOUCH_MODE ? "touch-shell" : ""} ${offlineMode ? "offline-mode" : ""}${sidebarFolded && !TOUCH_MODE ? " sidebar-folded" : ""}`}>
+    <div className={`app-shell ${isNative ? "native-app" : ""} ${TOUCH_MODE ? "touch-shell" : ""} ${offlineMode ? "offline-mode" : ""}${sidebarFolded && !TOUCH_MODE ? " sidebar-folded" : ""}${sidebarLayout.side === "right" && !TOUCH_MODE ? " sidebar-right" : ""}`} style={sidebarLayout.custom && !TOUCH_MODE ? { "--ny-sidebar-width": `${sidebarLayout.width}px` } : undefined}>
       <NativeDownloads api={api} />
       <DialogHost />
       {STORE_APP && <NativeAppPrompts active={Boolean(auth) && !offlineMode && !nativeDemoActive()} calm={view === "dashboard" && !active} liveUiNeedsApp={liveUiNeedsApp} />}

@@ -12,15 +12,19 @@
 }
 
 /* Collapsible sidebar (tablet, small window): the header "Menu" reopens it over the page. */
-.ny-sidebar .ny-sidebar-fold { display: none; }
+.ny-sidebar .ny-sidebar-fold, .ny-sidebar .ny-sidebar-dock { display: none; }
 .ny-sidebar-reopen { display: none; }
 @media (min-width: 760px) {
   .ny-sidebar .ny-sidebar-fold {
     display: grid; place-items: center; width: 26px; height: 26px; margin: -4px 0 -4px auto; padding: 0;
     border: 1px solid transparent; border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text-muted);
   }
-  .ny-sidebar .ny-sidebar-fold:hover { background: var(--ny-surface-hover); color: var(--ny-text); }
-  .ny-sidebar .ny-sidebar-fold:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 2px; }
+  .ny-sidebar .ny-sidebar-dock {
+    display: grid; place-items: center; width: 26px; height: 26px; margin: -4px 0; padding: 0;
+    border: 1px solid transparent; border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text-muted);
+  }
+  .ny-sidebar .ny-sidebar-fold:hover, .ny-sidebar .ny-sidebar-dock:hover { background: var(--ny-surface-hover); color: var(--ny-text); }
+  .ny-sidebar .ny-sidebar-fold:focus-visible, .ny-sidebar .ny-sidebar-dock:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 2px; }
   .app-shell.sidebar-folded .sidebar.ny-sidebar { transform: translateX(-102%); visibility: hidden; transition: transform .2s ease, visibility 0s linear .2s; }
   .app-shell.sidebar-folded .sidebar.ny-sidebar.open { transform: none; visibility: visible; z-index: 40; box-shadow: var(--ny-shadow-pop); transition: transform .2s ease; }
   .app-shell.sidebar-folded:not(.touch-shell) .content { margin-left: 0; width: 100%; }
@@ -32,5 +36,9 @@
   .app-shell.sidebar-folded .ny-sidebar-reopen:hover { background: var(--ny-surface-hover); color: var(--ny-text); }
   .app-shell.sidebar-folded .ny-sidebar-reopen:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 2px; }
   .app-shell.sidebar-folded:not(.touch-shell) .content { padding-left: 46px; }
+  .app-shell.sidebar-right.sidebar-folded .sidebar.ny-sidebar { transform: translateX(102%); }
+  .app-shell.sidebar-right.sidebar-folded .sidebar.ny-sidebar.open { transform: none; }
+  .app-shell.sidebar-right.sidebar-folded .ny-sidebar-reopen { left: auto; right: 10px; }
+  .app-shell.sidebar-right.sidebar-folded:not(.touch-shell) .content { margin-right: 0; padding-left: 0; padding-right: 46px; }
   .app-shell.sidebar-folded .menu-backdrop { display: block; position: fixed; inset: 0; border: 0; padding: 0; background: var(--ny-overlay); z-index: 35; }
 }
