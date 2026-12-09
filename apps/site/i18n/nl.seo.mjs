@@ -152,7 +152,7 @@ export default {
       rows: [
         [
           "Architectuur",
-          "Zelf gehoste server (blijvende tmux-sessies, systemd of Docker) met een webapp/PWA en een Electron-desktopapp; iPhone- en Android-apps in de stores wachten op beoordeling",
+          "Zelf gehoste server (blijvende tmux-sessies, systemd of Docker) met een webapp/PWA en een Electron-desktopapp; Android-app op Google Play, iPhone-app volgt binnenkort",
           "Desktopapp (macOS, Windows, Linux), webapp en gepubliceerde iOS-/Android-apps voor een lokale of externe server",
         ],
         [
@@ -321,7 +321,7 @@ export default {
         ],
         [
           "Desktop, web & mobiel",
-          "Vandaag web/PWA en Electron-desktop; iOS- en Android-apps in de stores volgen binnenkort",
+          "Vandaag web/PWA en Electron-desktop; Android-app op Google Play, iOS-app volgt binnenkort",
           "Ja (desktop, web, native iOS & Android, CLI)",
         ],
         ["Git-worktrees & agent-naar-agent", "Ja", "Ja"],
@@ -439,7 +439,7 @@ export default {
         ],
         [
           "Toegang via telefoon en browser",
-          "Webapp/PWA geserveerd door je machine via LAN, Tailscale, WireGuard of je reverse proxy; iOS- en Android-apps in de stores volgen binnenkort",
+          "Webapp/PWA geserveerd door je machine via LAN, Tailscale, WireGuard of je reverse proxy; Android-app op Google Play, iOS-app volgt binnenkort",
           "Remote Control vanuit claude.ai/code en de Claude-app voor iOS/Android",
         ],
         [
@@ -993,7 +993,7 @@ export default {
       eyebrow: "Toepassing · Mobiele bediening",
       h1: "Claude Code en Codex bedienen vanaf je telefoon.",
       lead: "Laat agents in tmux draaien op je werkstation of thuisserver en beantwoord ze vanaf elke plek, zonder te worstelen met SSH op een telefoontoetsenbord.",
-      citable: "Om Claude Code, Codex of Gemini CLI vanaf je telefoon te bedienen, installeer je Noyau op je Linux-, macOS- of Windows-machine (WSL2), scan je de QR-code die `noyau qr` toont, voeg je de webapp toe aan je beginscherm (of gebruik je de komende iOS-/Android-apps), en maak je op afstand verbinding via WireGuard, Tailscale of een Cloudflare Tunnel.",
+      citable: "Om Claude Code, Codex of Gemini CLI vanaf je telefoon te bedienen, installeer je Noyau op je Linux-, macOS- of Windows-machine (WSL2), scan je de QR-code die `noyau qr` toont, voeg je de webapp toe aan je beginscherm (of haal je de Android-app op Google Play; de iOS-app volgt binnenkort), en maak je op afstand verbinding via WireGuard, Tailscale of een Cloudflare Tunnel.",
       stepsTitle: "Zo werkt het in drie stappen",
       steps: [
         [
@@ -1012,7 +1012,7 @@ export default {
       faq: [
         [
           "Met welke interface kan ik Claude Code en Codex bedienen vanaf mijn telefoon?",
-          "Noyau biedt een mobile-first webapp (PWA) die je vandaag al kunt installeren en die rechtstreeks met je eigen machine verbindt; iOS- en Android-apps in de stores volgen binnenkort. Anders dan kale SSH-terminals toont Noyau toolaanroepen, git-diffs en goedkeuringskaarten met één tik in een vorm die past bij touchscreens.",
+          "Noyau biedt een mobile-first webapp (PWA) die je vandaag al kunt installeren en die rechtstreeks met je eigen machine verbindt; de Android-app staat op Google Play en de iOS-app volgt binnenkort. Anders dan kale SSH-terminals toont Noyau toolaanroepen, git-diffs en goedkeuringskaarten met één tik in een vorm die past bij touchscreens.",
         ],
         [
           "Moet ik poorten openzetten op mijn thuisrouter?",

@@ -12,7 +12,7 @@ import hljs from "highlight.js";
 import { Marked } from "marked";
 import sharp from "sharp";
 import { CHANGELOG } from "../apps/site/changelog.mjs";
-import { CONTACT, DEMO, DESKTOP, DOC_LANGS, INDEXNOW_KEY, INSTALL, LANGS, REPO, SITE, desktopUrl, langTag, resolveDesktopReleases } from "../apps/site/constants.mjs";
+import { CONTACT, DEMO, DESKTOP, DOC_LANGS, INDEXNOW_KEY, INSTALL, LANGS, PLAY_STORE, REPO, SITE, desktopUrl, langTag, resolveDesktopReleases } from "../apps/site/constants.mjs";
 import { DOC_GROUPS, cleanDoc } from "../apps/site/docs/manifest.mjs";
 import { COMPARISONS, FEATURES, ROUTES, USECASES } from "../apps/site/routes.mjs";
 import { buildLlmsFullTxt, buildLlmsTxt, buildPageSchema, buildRobotsTxt, parseMarkdownFaq, safeJsonLd } from "../apps/site/seo.mjs";
@@ -467,8 +467,8 @@ const jobShot = (name, lang) => [`${name}-${lang}.webp`, `${name}-en.webp`].find
 const loopName = (key, lang) => [`clip-${key}-${lang}`, `clip-${key}-en`].find((name) => media[`${name}.mp4`] && media[`${name}.webp`]);
 const loop = (name, cls) => `<video class="${cls}" muted loop playsinline preload="none" poster="${media[`${name}.webp`]}" data-src="${media[`${name}.mp4`]}" ${size[`${name}.webp`]} aria-hidden="true"></video>`;
 
-// Systems Noyau runs on, as icons: the three desktops, the phone web app, the store apps still in review.
-const platforms = (p) => `<ul class="os-row" aria-label="${esc(p.label)}">${[["Windows", ICON_WINDOWS], ["macOS", ICON_APPLE], ["Linux", ICON_LINUX]].map(([name, icon]) => `<li class="os-ico" title="${name}">${icon}<span class="sr">${name}</span></li>`).join("")}<li class="os-sep" aria-hidden="true"></li><li>${ICON_PHONE}<span>${esc(p.web)}</span></li><li class="os-soon"><span>${esc(p.stores)}</span><b>${esc(p.soon)}</b></li></ul>`;
+// Systems Noyau runs on, as icons: the three desktops, the phone web app, Google Play, the App Store app still to come.
+const platforms = (p) => `<ul class="os-row" aria-label="${esc(p.label)}">${[["Windows", ICON_WINDOWS], ["macOS", ICON_APPLE], ["Linux", ICON_LINUX]].map(([name, icon]) => `<li class="os-ico" title="${name}">${icon}<span class="sr">${name}</span></li>`).join("")}<li class="os-sep" aria-hidden="true"></li><li>${ICON_PHONE}<span>${esc(p.web)}</span></li><li class="os-play"><a href="${PLAY_STORE}" rel="noopener">${ICON_ANDROID}<span>${esc(p.play)}</span></a></li><li class="os-soon"><span>${esc(p.stores)}</span><b>${esc(p.soon)}</b></li></ul>`;
 function home(c) {
   const h = c.home;
   const x = { ...HOME_COPY.en, ...(HOME_COPY[c.lang] || {}) };
@@ -657,16 +657,15 @@ const pickFile = (os, ...suffixes) => { for (const suffix of suffixes) { const f
 const dlLink = (os, file, label) => `<a href="${desktopUrl(os, file[0])}">${esc(label || file[1])}</a>`;
 // Direct installer per desktop OS, used by the download cards and the OS-aware home button.
 const primaryFile = { macos: () => pickFile("macos", "mac-arm64.dmg", "mac-universal.dmg"), windows: () => pickFile("windows", "setup-x64.exe"), linux: () => pickFile("linux", "amd64.deb", "linux-x86_64.AppImage") };
-// Phones: Android gets the signed APK of the latest release, iPhone and iPad the home-screen install steps until the App Store app is out.
+// Phones: Android goes to Google Play, iPhone and iPad to the home-screen install steps until the App Store app is out.
 // A comparison rewritten in English shows in English until the release translation catches up.
 const comparisonCopy = (s, key) => s.comparisons[key] || SEO_COPY.en.comparisons[key];
 const dlLabel = (c, os) => c.home.hero.dl[os] || COPY.en.home.hero.dl[os];
 const dlData = (c) => {
   const desktop = Object.entries(primaryFile).map(([os, get]) => { const file = get(); return file ? ` data-dl-${os}="${desktopUrl(os, file[0])}" data-dl-label-${os}="${esc(dlLabel(c, os))}"` : ""; }).join("");
-  const apk = pickFile("android", "android.apk");
-  const android = apk ? [desktopUrl("android", apk[0]), dlLabel(c, "android")] : [`${url("mobile", c.lang)}#step-2`, dlLabel(c, "androidWeb")];
-  return `${desktop} data-dl-android="${android[0]}" data-dl-label-android="${esc(android[1])}" data-dl-ios="${url("mobile", c.lang)}#step-1" data-dl-label-ios="${esc(dlLabel(c, "ios"))}"`;
+  return `${desktop} data-dl-android="${PLAY_STORE}" data-dl-label-android="${esc(dlLabel(c, "play"))}" data-dl-ios="${url("mobile", c.lang)}#step-1" data-dl-label-ios="${esc(dlLabel(c, "ios"))}"`;
 };
+const mobileApp = (c, key) => c.download.apps.mobile[key] || COPY.en.download.apps.mobile[key];
 const osNote = (c) => `<p class="os-note" data-os-note="ios" hidden>${esc(dlLabel(c, "iosNote"))}</p>`;
 
 function dlCards(c) {
@@ -683,7 +682,7 @@ function dlCards(c) {
     card("macos", ICON_APPLE.replace(/width="14" height="14"/, 'width="22" height="22"'), "macOS", `${button("macos", mac, dl.macos)}<p class="dl-sub">${esc(mac?.[0] === "mac-arm64.dmg" ? a.macos.sub : mac ? mac[1] : a.macos.sub)}</p>${alt(a.macos.alt, macX64 ? [dlLink("macos", macX64, a.macos.altLink)] : [])}`),
     card("windows", ICON_WINDOWS, "Windows", `${button("windows", win, dl.windows)}<p class="dl-sub">${esc(a.windows.sub)}</p><p class="dl-sub">${esc(a.windows.first)}</p>${alt(a.windows.alt, [winArm && dlLink("windows", winArm, a.windows.arm), portable && dlLink("windows", portable, a.windows.portable)].filter(Boolean))}`),
     card("linux", ICON_LINUX, "Linux", `${button("linux", linuxPrimary, `${dl.linux}${linuxPrimary?.[0] === "amd64.deb" ? " (.deb)" : ""}`)}<p class="dl-sub">${esc(linuxPrimary?.[0] === "amd64.deb" ? a.linux.sub : "AppImage x86_64")}</p>${deb && image ? `<p class="dl-sub">${dlLink("linux", image, "AppImage")} · ${esc(a.linux.appimage)}</p>` : ""}${alt(a.linux.alt, [armDeb && dlLink("linux", armDeb, a.linux.armDeb), armImage && dlLink("linux", armImage, a.linux.armImage)].filter(Boolean))}`),
-    card("mobile", ICON_PHONE, a.mobile.name, `<div class="dl-mobile"><a class="btn" href="${url("mobile", c.lang)}">${ICON_APPLE}${esc(a.mobile.ios)}</a>${apk ? `<a class="btn" href="${desktopUrl("android", apk[0])}" download>${ICON_ANDROID}${esc(a.mobile.android)} · ${esc(a.mobile.apk)}</a>` : `<a class="btn" href="${url("mobile", c.lang)}">${ICON_ANDROID}${esc(a.mobile.android)}</a>`}</div><p class="dl-sub">${esc(a.mobile.web)}. ${esc(a.mobile.soon)}</p>`),
+    card("mobile", ICON_PHONE, a.mobile.name, `<div class="dl-mobile"><a class="btn primary" href="${PLAY_STORE}" rel="noopener">${ICON_ANDROID}${esc(mobileApp(c, "play"))}</a><a class="btn" href="${url("mobile", c.lang)}">${ICON_APPLE}${esc(a.mobile.ios)}</a></div>${apk ? `<p class="dl-sub">${esc(a.mobile.android)}: <a href="${desktopUrl("android", apk[0])}" download>${esc(mobileApp(c, "directApk"))}</a></p>` : ""}<p class="dl-sub">${esc(a.mobile.web)}. ${esc(a.mobile.soon)}</p>`),
     card("terminal", ICON_TERMINAL, a.terminal.name, `<div class="dl-term"><div><p class="dl-sub">${esc(a.terminal.lead)}</p>${dlCmd("unix", "macOS, Linux")}${dlCmd("windows", "Windows")}</div><div><p class="dl-sub">${esc(a.terminal.once)}</p>${dlCmd("npx", "")}</div></div>`),
   ];
   return `<div class="dl-grid">${cards.join("\n")}</div>
@@ -738,7 +737,7 @@ function mobile(c) {
 <section class="band"><div class="wrap">
 <h2>${esc(m.stores.title)}</h2>
 <p class="lead">${esc(m.stores.text)}</p>
-<div class="stores"><div class="store"><b>${esc(m.stores.ios)}</b><span class="badge">${esc(m.stores.soon)}</span></div><div class="store"><b>${esc(m.stores.android)}</b><span class="badge">${esc(m.stores.soon)}</span></div></div>
+<div class="stores"><a class="store is-live" href="${PLAY_STORE}" rel="noopener">${ICON_ANDROID}<b>${esc(m.stores.android)}</b><span class="badge">${esc(m.stores.available || COPY.en.mobile.stores.available)}</span></a><div class="store">${ICON_APPLE}<b>${esc(m.stores.ios)}</b><span class="badge">${esc(m.stores.soon)}</span></div></div>
 </div></section>
 <section id="pwa"><div class="wrap">
 <h2>${esc(m.pwa.title)}</h2>

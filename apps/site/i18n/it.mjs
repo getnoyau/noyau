@@ -47,6 +47,7 @@ export default {
     hero: {
       source: "Open source · Leggilo, fanne un fork, ospitalo tu",
       dl: {
+        play: "Disponibile su Google Play",
         macos: "Scarica per macOS",
         windows: "Scarica per Windows",
         linux: "Scarica per Linux",
@@ -57,7 +58,7 @@ export default {
       lead: "Esegui Claude Code, Codex e oltre 25 motori IA sulla tua macchina — da solo o in team, dal computer al telefono.",
       tour: "Demo dal vivo",
       install: "Ottieni Noyau gratis",
-      phone: "Già sul tuo telefono con la web app; le app negli store arrivano presto.",
+      phone: "Già sul tuo telefono: l'app Android su Google Play, la web app su iPhone.",
       phoneLink: "App mobile",
       note: "La demo gira nel browser: nessuna registrazione, niente da installare.",
       proof: ["Multiutente e SSO OIDC", "GitLab · GitHub · Jira", "I tuoi abbonamenti", "Zero telemetria"],
@@ -196,7 +197,7 @@ export default {
           feature: "phone",
           tag: "Telefono",
           title: "Tutto il tuo team di agenti in tasca.",
-          text: "Installa già oggi la web app sulla schermata Home: una notifica quando un agente aspetta il tuo via libera e una risposta con un tocco o a voce. Le app iOS e Android arrivano presto negli store.",
+          text: "Installa già oggi la web app sulla schermata Home: una notifica quando un agente aspetta il tuo via libera e una risposta con un tocco o a voce. L'app Android è su Google Play; l'app iOS arriva presto.",
           points: ["App desktop per macOS, Windows e Linux", "Accesso remoto tramite WireGuard o Tailscale"],
           phone: true,
         },
@@ -545,7 +546,7 @@ export default {
           {
             title: "Sulla schermata Home in un minuto",
             text: "Scansiona il codice QR mostrato da Noyau, aprilo nel browser del telefono e aggiungilo alla schermata Home. L'interfaccia è pensata per il touch: barra in basso, pannelli a scomparsa, azioni a scorrimento sugli elenchi.",
-            points: ["Face ID, Touch ID o impronta digitale tramite passkey", "Le app per iPhone e Android stanno arrivando negli store"],
+            points: ["Face ID, Touch ID o impronta digitale tramite passkey", "App Android su Google Play, app iPhone in arrivo"],
           },
           {
             title: "Una notifica quando conta",
@@ -717,7 +718,7 @@ export default {
         android: "Android",
         web: "App sulla schermata Home",
         apk: "APK",
-        soon: "App negli store in arrivo.",
+        soon: "App iPhone presto sull'App Store.", play: "Disponibile su Google Play", directApk: "APK diretto",
       },
       terminal: {
         name: "Terminale",
@@ -817,7 +818,7 @@ export default {
     },
     mobile: {
       title: "Sul telefono",
-      text: "Apri Noyau nel browser del telefono e aggiungilo alla schermata Home. Le app negli store arriveranno presto.",
+      text: "Scarica l'app Android da Google Play. Su iPhone, apri Noyau nel browser e aggiungilo alla schermata Home; l'app dell'App Store arriverà presto.",
       link: "App mobile",
     },
     requirements: {
@@ -832,18 +833,19 @@ export default {
   },
   mobile: {
     title: "Noyau sul telefono · iPhone e Android",
-    description: "Segui i tuoi agenti IA e rispondi loro dal telefono. Installa Noyau sulla schermata Home già oggi; le app per iPhone e Android stanno arrivando negli store.",
+    description: "Segui i tuoi agenti IA e rispondi loro dal telefono. Scarica l'app Android da Google Play o installa Noyau sulla schermata Home; l'app per iPhone arriva presto.",
     hero: {
       eyebrow: "App mobile",
       title: "I tuoi agenti, in tasca.",
-      lead: "Segui i tuoi agenti, rispondi alle loro domande e avviane di nuovi dal telefono. Installa Noyau sulla schermata Home già oggi; le app negli store sono in arrivo.",
+      lead: "Segui i tuoi agenti, rispondi alle loro domande e avviane di nuovi dal telefono. Scarica l'app Android da Google Play; su iPhone, installa Noyau sulla schermata Home in attesa dell'app dell'App Store.",
     },
     stores: {
+      available: "Disponibile",
       title: "Negli store",
       soon: "In arrivo",
       ios: "App Store",
       android: "Google Play",
-      text: "Le app per iPhone e Android sono pronte per la revisione. Finché non vengono pubblicate, la web app qui sotto fa lo stesso lavoro.",
+      text: "L'app Android è su Google Play. L'app per iPhone arriva presto sull'App Store; nel frattempo, la web app qui sotto fa lo stesso lavoro.",
     },
     pwa: {
       title: "Installala subito sulla schermata Home",

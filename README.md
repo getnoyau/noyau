@@ -74,8 +74,8 @@ Your browser then opens on the first-run screen. Docker Compose and every other 
 |---|---|
 | Web app | Available, works on any desktop or phone browser and installs as an app |
 | Desktop app for Linux (.deb, AppImage, x64 and arm64), Windows (x64, arm64, portable) and macOS (Apple Silicon and Intel) | Available on the [download page](https://getnoyau.com/download/) |
-| Android APK | Available on the [download page](https://getnoyau.com/download/) |
-| iOS and Android apps in the stores | Coming soon |
+| Android app | Available on [Google Play](https://play.google.com/store/apps/details?id=com.getnoyau.app), or as an APK on the [download page](https://getnoyau.com/download/) |
+| iOS app in the App Store | Coming soon |
 
 ## How Noyau compares
 

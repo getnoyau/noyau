@@ -342,6 +342,9 @@ table code,.doc-body code{font:13px/1.5 "JetBrains Mono",ui-monospace,monospace}
 .stores{display:flex;flex-wrap:wrap;gap:12px;margin-top:8px}
 .store{display:flex;align-items:center;gap:12px;min-height:56px;padding:0 20px;border:1px dashed var(--line2);border-radius:14px;background:var(--panel);color:var(--muted)}
 .store b{color:var(--text)}
+.store svg{width:18px;height:18px;color:var(--text)}
+.store.is-live{border-style:solid;color:var(--text);text-decoration:none}
+.store.is-live:hover{border-color:var(--accent)}
 .numbered{margin:12px 0 0;padding-left:22px;color:var(--muted)}
 .numbered li{margin:8px 0;padding-left:4px}
 
@@ -959,6 +962,8 @@ footer::after{content:"Noyau" / "";position:absolute;left:50%;bottom:calc(clamp(
 .os-row svg{width:20px;height:20px}
 .os-row .os-ico svg{width:22px;height:22px;color:var(--text)}
 .os-row .os-sep{width:1px;height:20px;background:var(--line2)}
+.os-play a{display:inline-flex;align-items:center;gap:7px;color:var(--text);text-decoration:none}
+.os-play a:hover{color:var(--accent)}
 .os-soon b{padding:4px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font:600 10.5px/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase}
 
 /* Phone pass: one hero visual, buttons side by side, no install line, a floating bar that hides what scrolls under it */

@@ -47,6 +47,7 @@ export default {
     hero: {
       source: "Open source · Leia, faça um fork, hospede você mesmo",
       dl: {
+        play: "Disponível no Google Play",
         macos: "Baixar para macOS",
         windows: "Baixar para Windows",
         linux: "Baixar para Linux",
@@ -57,7 +58,7 @@ export default {
       lead: "Rode Claude Code, Codex e mais de 25 motores de IA na sua máquina — sozinho ou em equipe, do computador ao celular.",
       tour: "Demo ao vivo",
       install: "Baixe o Noyau grátis",
-      phone: "Já no seu celular com o app web; os apps das lojas chegam em breve.",
+      phone: "Já no seu celular: o app Android no Google Play e o app web no iPhone.",
       phoneLink: "App para celular",
       note: "A demo roda no seu navegador: sem cadastro, sem nada para instalar.",
       proof: ["Multiusuário e SSO OIDC", "GitLab · GitHub · Jira", "Suas assinaturas", "Zero telemetria"],
@@ -196,7 +197,7 @@ export default {
           feature: "phone",
           tag: "Celular",
           title: "Toda a sua equipe de agentes no bolso.",
-          text: "Instale hoje o app web na tela inicial: uma notificação quando um agente espera seu sinal verde, e a resposta com um toque ou por voz. Os apps para iOS e Android nas lojas chegam em breve.",
+          text: "Instale hoje o app web na tela inicial: uma notificação quando um agente espera seu sinal verde, e a resposta com um toque ou por voz. O app Android está no Google Play; o app iOS chega em breve.",
           points: ["App para computador no macOS, Windows e Linux", "Acesso remoto via WireGuard ou Tailscale"],
           phone: true,
         },
@@ -545,7 +546,7 @@ export default {
           {
             title: "Na tela inicial em um minuto",
             text: "Escaneie o QR code exibido pelo Noyau, abra no navegador do celular e adicione à tela inicial. A interface foi feita para o toque: barra inferior, painéis deslizantes e gestos de deslizar nas listas.",
-            points: ["Face ID, Touch ID ou impressão digital via passkeys", "Os apps para iPhone e Android estão a caminho das lojas"],
+            points: ["Face ID, Touch ID ou impressão digital via passkeys", "App Android no Google Play, app para iPhone em breve"],
           },
           {
             title: "Notificado quando importa",
@@ -717,7 +718,7 @@ export default {
         android: "Android",
         web: "App na tela inicial",
         apk: "APK",
-        soon: "Apps nas lojas em breve.",
+        soon: "App para iPhone em breve na App Store.", play: "Disponível no Google Play", directApk: "APK direto",
       },
       terminal: {
         name: "Terminal",
@@ -817,7 +818,7 @@ export default {
     },
     mobile: {
       title: "No seu celular",
-      text: "Abra o Noyau no navegador do celular e adicione à tela inicial. Os apps nas lojas chegam em breve.",
+      text: "Baixe o app Android no Google Play. No iPhone, abra o Noyau no navegador e adicione à tela inicial; o app da App Store chega em breve.",
       link: "App para celular",
     },
     requirements: {
@@ -832,18 +833,19 @@ export default {
   },
   mobile: {
     title: "Noyau no celular · iPhone e Android",
-    description: "Acompanhe e responda seus agentes de IA pelo celular. Instale o Noyau na tela inicial hoje mesmo; os apps para iPhone e Android estão chegando às lojas.",
+    description: "Acompanhe e responda seus agentes de IA pelo celular. Baixe o app Android no Google Play ou instale o Noyau na tela inicial; o app para iPhone chega em breve.",
     hero: {
       eyebrow: "App para celular",
       title: "Seus agentes, no seu bolso.",
-      lead: "Acompanhe seus agentes, responda às perguntas deles e inicie novos pelo celular. Instale o Noyau na tela inicial hoje mesmo; os apps nas lojas estão a caminho.",
+      lead: "Acompanhe seus agentes, responda às perguntas deles e inicie novos pelo celular. Baixe o app Android no Google Play; no iPhone, instale o Noyau na tela inicial enquanto o app da App Store não chega.",
     },
     stores: {
+      available: "Disponível",
       title: "Nas lojas",
       soon: "Em breve",
       ios: "App Store",
       android: "Google Play",
-      text: "Os apps para iPhone e Android estão prontos para revisão. Até serem publicados, o app web abaixo faz o mesmo trabalho.",
+      text: "O app Android está no Google Play. O app para iPhone chega em breve à App Store; até lá, o app web abaixo faz o mesmo trabalho.",
     },
     pwa: {
       title: "Instale agora na tela inicial",

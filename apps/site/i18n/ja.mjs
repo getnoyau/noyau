@@ -47,6 +47,7 @@ export default {
     hero: {
       source: "オープンソース · コードを読んで、フォークして、自分でホスト",
       dl: {
+        play: "Google Play で手に入れよう",
         macos: "macOS 版をダウンロード",
         windows: "Windows 版をダウンロード",
         linux: "Linux 版をダウンロード",
@@ -57,7 +58,7 @@ export default {
       lead: "Claude Code、Codex をはじめ 25 以上の AI エンジンを自分のマシンで。ひとりでもチームでも、デスクトップからスマホまで。",
       tour: "ライブデモ",
       install: "Noyau を無料で入手",
-      phone: "スマホでは今すぐ Web アプリで使えます。ストアアプリは近日公開です。",
+      phone: "スマホでは今すぐ使えます。Android は Google Play のアプリ、iPhone は Web アプリで。",
       phoneLink: "モバイルアプリ",
       note: "デモはブラウザ内で動きます。登録もインストールも不要です。",
       proof: ["マルチユーザーと OIDC SSO", "GitLab · GitHub · Jira", "手持ちのサブスクリプション", "テレメトリゼロ"],
@@ -196,7 +197,7 @@ export default {
           feature: "phone",
           tag: "スマホ",
           title: "エージェントチームを丸ごとポケットに。",
-          text: "今すぐ Web アプリをホーム画面に追加できます。エージェントがあなたの承認を待っていれば通知が届き、タップや音声で返答できます。iOS と Android のストアアプリは近日公開です。",
+          text: "今すぐ Web アプリをホーム画面に追加できます。エージェントがあなたの承認を待っていれば通知が届き、タップや音声で返答できます。Android アプリは Google Play で公開中、iOS アプリは近日公開です。",
           points: ["macOS、Windows、Linux 向けデスクトップアプリ", "WireGuard や Tailscale でリモートアクセス"],
           phone: true,
         },
@@ -545,7 +546,7 @@ export default {
           {
             title: "1 分でホーム画面に",
             text: "Noyau に表示される QR コードを読み取ってスマホのブラウザで開き、ホーム画面に追加します。画面はタッチ操作向けに作られています。下部バー、シート、リストのスワイプ操作に対応。",
-            points: ["パスキーで Face ID、Touch ID、指紋認証に対応", "iPhone 版と Android 版アプリはストア公開に向けて準備中"],
+            points: ["パスキーで Face ID、Touch ID、指紋認証に対応", "Android アプリは Google Play で公開中、iPhone 版は近日公開"],
           },
           {
             title: "大事なときだけ通知",
@@ -717,7 +718,7 @@ export default {
         android: "Android",
         web: "ホーム画面アプリ",
         apk: "APK",
-        soon: "ストア版アプリは近日公開。",
+        soon: "iPhone 版アプリは App Store で近日公開。", play: "Google Play で手に入れよう", directApk: "APK を直接ダウンロード",
       },
       terminal: {
         name: "ターミナル",
@@ -817,7 +818,7 @@ export default {
     },
     mobile: {
       title: "スマホで使う",
-      text: "スマホのブラウザで Noyau を開き、ホーム画面に追加してください。ストア版アプリは近日公開です。",
+      text: "Android アプリは Google Play から入手できます。iPhone ではブラウザで Noyau を開き、ホーム画面に追加してください。App Store 版は近日公開です。",
       link: "モバイルアプリ",
     },
     requirements: {
@@ -832,18 +833,19 @@ export default {
   },
   mobile: {
     title: "スマホで Noyau · iPhone と Android",
-    description: "AI エージェントの様子をスマホで追い、その場で応答。Noyau は今すぐホーム画面にインストールでき、iPhone 版と Android 版アプリもストアに登場予定です。",
+    description: "AI エージェントの様子をスマホで追い、その場で応答。Android アプリは Google Play で入手でき、ホーム画面へのインストールも可能です。iPhone 版アプリは近日公開です。",
     hero: {
       eyebrow: "モバイルアプリ",
       title: "エージェントを、ポケットに。",
-      lead: "エージェントの進み具合を追い、質問に答え、新しいエージェントを起動する。すべてスマホからできます。Noyau は今すぐホーム画面にインストールでき、ストア版アプリも準備中です。",
+      lead: "エージェントの進み具合を追い、質問に答え、新しいエージェントを起動する。すべてスマホからできます。Android アプリは Google Play で入手できます。iPhone では App Store 版の公開まで、Noyau をホーム画面にインストールしてお使いください。",
     },
     stores: {
+      available: "公開中",
       title: "ストア版",
       soon: "近日公開",
       ios: "App Store",
       android: "Google Play",
-      text: "iPhone 版と Android 版アプリは、審査に出せる状態になっています。公開されるまでは、下の Web アプリで同じことができます。",
+      text: "Android アプリは Google Play で公開中です。iPhone 版アプリは App Store で近日公開予定で、それまでは下の Web アプリで同じことができます。",
     },
     pwa: {
       title: "今すぐホーム画面にインストール",

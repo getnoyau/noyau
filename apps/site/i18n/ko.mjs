@@ -47,6 +47,7 @@ export default {
     hero: {
       source: "오픈 소스 · 코드를 읽고, 포크하고, 직접 호스팅하세요",
       dl: {
+        play: "Google Play에서 다운로드",
         macos: "macOS용 다운로드",
         windows: "Windows용 다운로드",
         linux: "Linux용 다운로드",
@@ -57,7 +58,7 @@ export default {
       lead: "Claude Code, Codex 등 25개 이상의 AI 엔진을 내 머신에서 실행합니다. 혼자서도 팀으로도, 데스크톱에서 휴대폰까지.",
       tour: "라이브 데모",
       install: "Noyau 무료로 시작하기",
-      phone: "지금은 웹 앱으로 휴대폰에서 사용할 수 있으며, 스토어 앱은 곧 출시됩니다.",
+      phone: "지금 휴대폰에서 사용하세요. Android는 Google Play 앱, iPhone은 웹 앱으로 사용할 수 있습니다.",
       phoneLink: "모바일 앱",
       note: "데모는 브라우저에서 실행됩니다. 가입도 설치도 필요 없습니다.",
       proof: ["다중 사용자 · OIDC SSO", "GitLab · GitHub · Jira", "기존 구독 그대로", "텔레메트리 없음"],
@@ -196,7 +197,7 @@ export default {
           feature: "phone",
           tag: "휴대폰",
           title: "에이전트 팀 전체를 주머니 속에.",
-          text: "지금 바로 웹 앱을 홈 화면에 설치하세요. 에이전트가 승인을 기다리면 알림이 오고, 탭이나 음성으로 답할 수 있습니다. iOS와 Android 스토어 앱은 곧 출시됩니다.",
+          text: "지금 바로 웹 앱을 홈 화면에 설치하세요. 에이전트가 승인을 기다리면 알림이 오고, 탭이나 음성으로 답할 수 있습니다. Android 앱은 Google Play에 출시되었고, iOS 앱은 곧 출시됩니다.",
           points: ["macOS, Windows, Linux용 데스크톱 앱", "WireGuard 또는 Tailscale을 통한 원격 접속"],
           phone: true,
         },
@@ -545,7 +546,7 @@ export default {
           {
             title: "1분이면 홈 화면에",
             text: "Noyau에 표시된 QR 코드를 스캔해 휴대폰 브라우저로 열고, 홈 화면에 추가하세요. 하단 바, 시트, 목록 스와이프 동작 등 터치에 맞게 설계된 인터페이스입니다.",
-            points: ["패스키로 Face ID, Touch ID, 지문 인증", "iPhone·Android 앱은 스토어 출시 준비 중"],
+            points: ["패스키로 Face ID, Touch ID, 지문 인증", "Android 앱은 Google Play에서, iPhone 앱은 곧 출시"],
           },
           {
             title: "중요할 때만 알림",
@@ -717,7 +718,7 @@ export default {
         android: "Android",
         web: "홈 화면 앱",
         apk: "APK",
-        soon: "스토어 앱 출시 예정.",
+        soon: "iPhone 앱은 곧 App Store에 출시됩니다.", play: "Google Play에서 다운로드", directApk: "APK 직접 다운로드",
       },
       terminal: {
         name: "터미널",
@@ -817,7 +818,7 @@ export default {
     },
     mobile: {
       title: "휴대폰에서",
-      text: "휴대폰 브라우저로 Noyau를 열고 홈 화면에 추가하세요. 스토어 앱은 곧 출시됩니다.",
+      text: "Google Play에서 Android 앱을 받으세요. iPhone에서는 브라우저로 Noyau를 열고 홈 화면에 추가하세요. App Store 앱은 곧 출시됩니다.",
       link: "모바일 앱",
     },
     requirements: {
@@ -832,18 +833,19 @@ export default {
   },
   mobile: {
     title: "휴대폰용 Noyau · iPhone 및 Android",
-    description: "휴대폰에서 AI 에이전트를 확인하고 답하세요. 지금 바로 홈 화면에 Noyau를 설치할 수 있으며, iPhone·Android 앱은 스토어 출시를 앞두고 있습니다.",
+    description: "휴대폰에서 AI 에이전트를 확인하고 답하세요. Google Play에서 Android 앱을 받거나 홈 화면에 Noyau를 설치하세요. iPhone 앱은 곧 출시됩니다.",
     hero: {
       eyebrow: "모바일 앱",
       title: "에이전트를 주머니 속에.",
-      lead: "휴대폰에서 에이전트를 확인하고, 질문에 답하고, 새 에이전트를 실행하세요. 지금 바로 홈 화면에 Noyau를 설치할 수 있고, 스토어 앱도 곧 나옵니다.",
+      lead: "휴대폰에서 에이전트를 확인하고, 질문에 답하고, 새 에이전트를 실행하세요. Android 앱은 Google Play에서 받을 수 있고, iPhone에서는 App Store 앱이 나오기 전까지 홈 화면에 Noyau를 설치해 사용하세요.",
     },
     stores: {
+      available: "출시됨",
       title: "스토어 앱",
       soon: "출시 예정",
       ios: "App Store",
       android: "Google Play",
-      text: "iPhone과 Android 앱은 심사 준비를 마쳤습니다. 출시 전까지는 아래 웹 앱으로 똑같이 사용할 수 있습니다.",
+      text: "Android 앱은 Google Play에 출시되었습니다. iPhone 앱은 곧 App Store에 출시되며, 그때까지는 아래 웹 앱으로 똑같이 사용할 수 있습니다.",
     },
     pwa: {
       title: "지금 홈 화면에 설치하기",

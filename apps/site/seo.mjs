@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { AI_CRAWLERS, CONTACT, DEMO, INSTALL, LANGS, REPO, SITE, langTag } from "./constants.mjs";
+import { AI_CRAWLERS, CONTACT, DEMO, INSTALL, LANGS, PLAY_STORE, REPO, SITE, langTag } from "./constants.mjs";
 import { FEATURES, ROUTES, USECASES } from "./routes.mjs";
 import { SEO_COPY } from "./seo-pages.mjs";
 
@@ -146,7 +146,7 @@ export function buildPageSchema({
         "Inter-agent message bus, delegation and live project/service map",
         "Multi-user server with roles, audit log and Linux bwrap sandboxing",
         "OpenAI-compatible /v1 model gateway and MCP server",
-        "Installable web app (PWA), desktop app (Electron) for macOS, Windows and Linux, iOS and Android store apps coming soon",
+        "Installable web app (PWA), desktop app (Electron) for macOS, Windows and Linux, Android app on Google Play, iOS app coming soon",
       ],
       offers: offers || {
         "@type": "Offer",
@@ -155,6 +155,22 @@ export function buildPageSchema({
         availability: "https://schema.org/InStock",
         url: `${SITE}${ROUTES.download[lang] || ROUTES.download.en}`,
       },
+    });
+    // The Android client, published on Google Play.
+    graph.push({
+      "@type": "MobileApplication",
+      "@id": `${SITE}/#android-app`,
+      name: "Noyau",
+      operatingSystem: "Android",
+      applicationCategory: "DeveloperApplication",
+      isAccessibleForFree: true,
+      url: PLAY_STORE,
+      installUrl: PLAY_STORE,
+      downloadUrl: PLAY_STORE,
+      author: { "@id": ORG_ID },
+      publisher: { "@id": ORG_ID },
+      isPartOf: { "@id": `${SITE}/#software` },
+      offers: { "@type": "Offer", price: "0", priceCurrency: "EUR", availability: "https://schema.org/InStock", url: PLAY_STORE },
     });
   }
 
@@ -249,7 +265,7 @@ export function buildLlmsTxt({ version, today, copy, changelog }) {
 - Pricing: Community edition €0 forever (all of Noyau, open source, self-hosted); Enterprise (commercial licensing, white-label, support contracts) on request; optional Noyau Connect, a paid hosted service for remote access and push notifications whose server code is not published (€7.50/month or €75/year, 14-day free trial at launch, coming soon, waitlist open); VPN, tunnel or your own reverse proxy remain free
 - Supported agent engines: Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, GitHub Copilot CLI, Kiro CLI, Grok Build, Pi, any Agent Client Protocol (ACP) agent, or any custom command, plus local models via Ollama
 - Platforms: Linux (systemd user service + bwrap per-member sandbox), macOS (LaunchAgent), Windows 10/11 (WSL2), Docker, and npx (Node.js 22.13+, git, tmux)
-- Clients: Web app (PWA, installable today via QR code), Electron desktop app (signed and notarized for macOS; Windows and Linux installers), iOS and Android store apps coming soon
+- Clients: Web app (PWA, installable today via QR code), Electron desktop app (signed and notarized for macOS; Windows and Linux installers), Android app on Google Play (${PLAY_STORE}), iOS app coming soon
 - Privacy & telemetry: zero telemetry, no account required with Noyau, no cookies or trackers on getnoyau.com; code, transcripts, notes, tasks and files stay on the user's machine; prompts go to the AI providers the user chooses; optional services (Noyau Connect, push notifications) exchange only what they need
 - Model gateway: OpenAI-compatible \`/v1\` and Anthropic \`/v1/messages\` endpoints with per-user \`ny_\` keys, role/model rules, and rate/token limits in front of Ollama, vLLM, LiteLLM or LM Studio
 - Source repository: ${REPO}
@@ -279,7 +295,7 @@ ${jobAnswers.join("\n")}
 - [Download & Install](${SITE}${ROUTES.download.en}): One-command installers for Linux, macOS, Windows WSL2, Docker and npx, plus \`noyau\` CLI commands
 - [Pricing](${SITE}${ROUTES.pricing.en}): Free AGPL-3.0 self-hosted edition, Noyau Connect (€7.50/mo, coming soon), Commercial license, and FAQ
 - [For Home](${SITE}${ROUTES.personal.en}): Turn an old PC into a personal AI agent server reachable from your phone
-- [Mobile App](${SITE}${ROUTES.mobile.en}): PWA home-screen setup today and upcoming iOS/Android store apps
+- [Mobile App](${SITE}${ROUTES.mobile.en}): Android app on Google Play, PWA home-screen setup, iOS app coming soon
 - [Changelog](${SITE}${ROUTES.changelog.en}): Version history from 0.1.0 to ${version}
 - [Documentation](${SITE}${ROUTES.docs.en}): Complete guides for installation, remote access, memory, gateway, API/MCP and security
 ${compareLinks.length ? `\n## Comparisons\n\n${compareLinks.join("\n")}\n` : ""}${usecaseLinks.length ? `\n## Use cases\n\n${usecaseLinks.join("\n")}\n` : ""}

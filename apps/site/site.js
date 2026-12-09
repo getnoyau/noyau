@@ -42,14 +42,14 @@
   // Visitor's system: the home button downloads its installer directly, its download card comes first.
   var ua = navigator.userAgent, mobileUa = /iPhone|iPad|Android/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1);
   var detected = mobileUa ? "" : /Windows/.test(ua) ? "windows" : /Mac/.test(ua) ? "macos" : /Linux|X11|CrOS/.test(ua) ? "linux" : "";
-  // Phones get their own button: the Android APK, or the iPhone install steps while the App Store app is not out.
+  // Phones get their own button: Google Play on Android, the iPhone install steps while the App Store app is not out.
   var phone = /Android/.test(ua) ? "android" : mobileUa ? "ios" : "";
   var buttonOs = detected || phone;
   $$("[data-os-download]").forEach(function (link) {
     var href = buttonOs && link.getAttribute("data-dl-" + buttonOs), label = $(".dl-label", link);
     if (!href) return;
     link.href = href;
-    if (!/\/mobile\//.test(href)) link.setAttribute("download", "");
+    if (/\/releases\/download\//.test(href)) link.setAttribute("download", "");
     if (label) label.textContent = link.getAttribute("data-dl-label-" + buttonOs);
     var icon = $('.dl-os[data-os="' + buttonOs + '"]', link);
     if (icon) icon.hidden = false;

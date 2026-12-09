@@ -47,6 +47,7 @@ export default {
     hero: {
       source: "Open source · Czytaj, forkuj, hostuj sam",
       dl: {
+        play: "Pobierz z Google Play",
         macos: "Pobierz na macOS",
         windows: "Pobierz na Windows",
         linux: "Pobierz na Linuksa",
@@ -57,7 +58,7 @@ export default {
       lead: "Uruchamiaj Claude Code, Codex i 25+ silników AI na swojej maszynie — solo lub w zespole, od komputera po telefon.",
       tour: "Demo na żywo",
       install: "Pobierz Noyau za darmo",
-      phone: "Na telefonie już dziś przez aplikację webową; aplikacje w sklepach wkrótce.",
+      phone: "Na telefonie już dziś: aplikacja na Androida w Google Play, aplikacja webowa na iPhonie.",
       phoneLink: "Aplikacja mobilna",
       note: "Demo działa w Twojej przeglądarce: bez rejestracji, bez instalacji.",
       proof: ["Wielu użytkowników i OIDC SSO", "GitLab · GitHub · Jira", "Twoje subskrypcje", "Zero telemetrii"],
@@ -196,7 +197,7 @@ export default {
           feature: "phone",
           tag: "Telefon",
           title: "Cały zespół agentów w Twojej kieszeni.",
-          text: "Zainstaluj aplikację webową na ekranie głównym już dziś: powiadomienie, gdy agent czeka na Twoją zgodę, i odpowiedź dotknięciem lub głosem. Aplikacje na iOS i Androida w sklepach wkrótce.",
+          text: "Zainstaluj aplikację webową na ekranie głównym już dziś: powiadomienie, gdy agent czeka na Twoją zgodę, i odpowiedź dotknięciem lub głosem. Aplikacja na Androida jest w Google Play; aplikacja na iOS już wkrótce.",
           points: ["Aplikacja desktopowa na macOS, Windows i Linuksa", "Dostęp zdalny przez WireGuard lub Tailscale"],
           phone: true,
         },
@@ -545,7 +546,7 @@ export default {
           {
             title: "Na ekranie głównym w minutę",
             text: "Zeskanuj kod QR pokazany przez Noyau, otwórz go w przeglądarce telefonu i dodaj do ekranu głównego. Interfejs jest zrobiony pod dotyk: dolny pasek, wysuwane panele, gesty przesunięcia na listach.",
-            points: ["Face ID, Touch ID lub odcisk palca dzięki passkeyom", "Aplikacje na iPhone'a i Androida są w drodze do sklepów"],
+            points: ["Face ID, Touch ID lub odcisk palca dzięki passkeyom", "Aplikacja na Androida w Google Play, aplikacja na iPhone'a wkrótce"],
           },
           {
             title: "Powiadomienia, gdy to ważne",
@@ -717,7 +718,7 @@ export default {
         android: "Android",
         web: "Aplikacja na ekranie głównym",
         apk: "APK",
-        soon: "Aplikacje w sklepach już wkrótce.",
+        soon: "Aplikacja na iPhone'a wkrótce w App Store.", play: "Pobierz z Google Play", directApk: "Bezpośredni plik APK",
       },
       terminal: {
         name: "Terminal",
@@ -817,7 +818,7 @@ export default {
     },
     mobile: {
       title: "Na telefonie",
-      text: "Otwórz Noyau w przeglądarce telefonu i dodaj do ekranu głównego. Aplikacje w sklepach już wkrótce.",
+      text: "Pobierz aplikację na Androida z Google Play. Na iPhonie otwórz Noyau w przeglądarce i dodaj do ekranu głównego; aplikacja z App Store już wkrótce.",
       link: "Aplikacja mobilna",
     },
     requirements: {
@@ -832,18 +833,19 @@ export default {
   },
   mobile: {
     title: "Noyau na telefonie · iPhone i Android",
-    description: "Śledź swoich agentów AI i odpowiadaj im z telefonu. Zainstaluj Noyau na ekranie głównym już dziś; aplikacje na iPhone'a i Androida trafią wkrótce do sklepów.",
+    description: "Śledź swoich agentów AI i odpowiadaj im z telefonu. Pobierz aplikację na Androida z Google Play lub zainstaluj Noyau na ekranie głównym; aplikacja na iPhone'a już wkrótce.",
     hero: {
       eyebrow: "Aplikacja mobilna",
       title: "Twoi agenci w kieszeni.",
-      lead: "Śledź agentów, odpowiadaj na ich pytania i uruchamiaj nowych z telefonu. Zainstaluj Noyau na ekranie głównym już dziś; aplikacje ze sklepów są w drodze.",
+      lead: "Śledź agentów, odpowiadaj na ich pytania i uruchamiaj nowych z telefonu. Pobierz aplikację na Androida z Google Play; na iPhonie zainstaluj Noyau na ekranie głównym, zanim pojawi się aplikacja w App Store.",
     },
     stores: {
+      available: "Dostępna",
       title: "W sklepach",
       soon: "Wkrótce",
       ios: "App Store",
       android: "Google Play",
-      text: "Aplikacje na iPhone'a i Androida są gotowe do weryfikacji. Do czasu publikacji aplikacja webowa poniżej robi to samo.",
+      text: "Aplikacja na Androida jest w Google Play. Aplikacja na iPhone'a wkrótce trafi do App Store; do tego czasu aplikacja webowa poniżej robi to samo.",
     },
     pwa: {
       title: "Zainstaluj na ekranie głównym już teraz",

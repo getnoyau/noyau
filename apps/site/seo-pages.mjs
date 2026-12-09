@@ -88,7 +88,7 @@ export const SEO_COPY = {
         citable: "In short: T3 Code (MIT) is a fast, streamlined coding app with Git worktrees, diffs, delegation between engines and T3 Connect remote access. Noyau (AGPL-3.0) is a self-hosted agent workspace that adds persistent tmux agents, scheduled missions, inter-agent messaging, memory shared across engines, multi-user Linux sandboxing, notes and tasks, and a /v1 model gateway.",
         head: ["Capability", "Noyau", "T3 Code"],
         rows: [
-          ["Architecture", "Self-hosted server (persistent tmux sessions, systemd or Docker) with a web app/PWA and an Electron desktop app; iPhone and Android store apps awaiting review", "Desktop app (macOS, Windows, Linux), web app and published iOS/Android apps for a local or remote server"],
+          ["Architecture", "Self-hosted server (persistent tmux sessions, systemd or Docker) with a web app/PWA and an Electron desktop app; Android app on Google Play, iPhone app coming soon", "Desktop app (macOS, Windows, Linux), web app and published iOS/Android apps for a local or remote server"],
           ["Agent CLIs", "Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, Copilot, Kiro, Grok Build, Pi, ACP agents, custom commands", "Claude Code, Codex, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, any ACP agent"],
           ["Agent orchestration", "Plans with overnight runs paced to quotas, scheduled missions and cron, inter-agent messaging, review by a second model, tracking boards", "Coding threads with delegation between engines; scheduled tasks; workflows in Labs (resume after restart, schedules, webhooks, approvals)"],
           ["Engine handoff & memory", "Persistent per-agent memory in Noyau, read back after an engine switch", "Portable budgeted history handoff between providers"],
@@ -141,7 +141,7 @@ export const SEO_COPY = {
           ["Memory across engines", "One persistent memory per agent, read back when it moves to another engine or account; the thread's history is handed over", "Agent memory: learned rules and notes are injected into later missions; the conversation moves to the next backend at a quota limit"],
           ["Accounts & quotas", "Several accounts for Claude Code, Codex and OpenCode, with live 5-hour and weekly quotas for Claude Code and Codex; at the limit the agent continues on your next account, or on another engine if you opt in", "Several Claude and Codex accounts, each with its own gauge; a mission set on an account never changes account on its own (only the orchestrator piloting a series may)"],
           ["Overnight work", "Plans split a job into ordered parts with an engine each; run now or in an overnight window paced to your quotas, with a morning summary; scheduled missions and cron", "Orchestrator splits a job into Kanban tasks with a model per role; routines, cron, GitHub/GitLab webhooks, visual workflows, overnight series paced to quotas"],
-          ["Phone", "Installable web app and Android APK with Face ID; answer push notifications directly; take over the agent's browser with gestures, keyboard and the vault; Telegram bot; private access over Tailscale or WireGuard", "Web interface on the phone with push notifications; Telegram"],
+          ["Phone", "Installable web app and Android app on Google Play (APK also available), with Face ID; answer push notifications directly; take over the agent's browser with gestures, keyboard and the vault; Telegram bot; private access over Tailscale or WireGuard", "Web interface on the phone with push notifications; Telegram"],
           ["Browser", "A browser per mission you can take over, annotate and record; Chrome extension that attaches a page or lends a tab with per-site approval (not on the Chrome Web Store yet)", "Built-in browser per mission with annotations and recordings; Chrome extension (not on the Chrome Web Store yet); computer use of desktop apps"],
           ["Passwords & sign-ins", "Encrypted vault per project; import and export Bitwarden, KeePass, 1Password and CSV; an agent types a secret or a generated password into a page without reading it", "No password vault in its documentation"],
           ["Usage data", "No telemetry", "Anonymous usage statistics, on by default, can be turned off"],
@@ -240,7 +240,7 @@ export const SEO_COPY = {
         head: ["Capability", "Noyau", "Paseo"],
         rows: [
           ["Agent CLIs on your machine", "Yes (Claude Code, Codex, Gemini CLI, OpenCode, ACP, custom)", "Yes (Claude Code, Codex, Copilot, OpenCode, Pi, Antigravity, Muse Code)"],
-          ["Desktop, web & mobile", "Web/PWA and Electron desktop today; iOS & Android store apps coming soon", "Yes (Desktop, web, native iOS & Android, CLI)"],
+          ["Desktop, web & mobile", "Web/PWA and Electron desktop today; Android app on Google Play, iOS app coming soon", "Yes (Desktop, web, native iOS & Android, CLI)"],
           ["Git worktrees & agent-to-agent", "Yes", "Yes"],
           ["Multi-user server & sandbox", "Yes: roles, audit log, Linux bwrap sandbox", "Not documented"],
           ["Multi-account & engine switch", "Yes: configurable switch across accounts and engines + 5h/7d windows", "Not documented"],
@@ -318,7 +318,7 @@ export const SEO_COPY = {
         head: ["Capability", "Noyau", "Claude Code alone"],
         rows: [
           ["What it is", "Self-hosted workspace that runs and supervises agent CLIs, Claude Code included", "Anthropic's official coding agent (terminal, IDE, desktop app, web)"],
-          ["Phone and browser access", "Web app/PWA served by your machine over LAN, Tailscale, WireGuard or your reverse proxy; iOS & Android store apps coming soon", "Remote Control from claude.ai/code and the Claude iOS/Android app"],
+          ["Phone and browser access", "Web app/PWA served by your machine over LAN, Tailscale, WireGuard or your reverse proxy; Android app on Google Play, iOS app coming soon", "Remote Control from claude.ai/code and the Claude iOS/Android app"],
           ["Where the conversation travels", "Between your devices and your machine; prompts go only to the AI provider you use", "Routed through the Anthropic API; the transcript is stored on Anthropic servers while Remote Control is connected"],
           ["Engines", "Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Grok Build, Copilot, Kiro, Pi, ACP agents, custom commands", "Claude models"],
           ["Memory across engines", "One persistent memory per agent, read back when it changes engine", "CLAUDE.md and auto memory, inside Claude Code"],
@@ -618,7 +618,7 @@ export const SEO_COPY = {
         eyebrow: "Use case · Mobile control",
         h1: "Control Claude Code and Codex from your phone.",
         lead: "Keep agents running in tmux on your workstation or home server and answer them from anywhere without wrestling with SSH on a phone keyboard.",
-        citable: "To control Claude Code, Codex or Gemini CLI from your phone, install Noyau on your Linux, macOS or Windows (WSL2) machine, scan the QR code shown by `noyau qr`, add the web app to your home screen (or use the upcoming iOS/Android apps), and connect remotely over WireGuard, Tailscale or a Cloudflare Tunnel.",
+        citable: "To control Claude Code, Codex or Gemini CLI from your phone, install Noyau on your Linux, macOS or Windows (WSL2) machine, scan the QR code shown by `noyau qr`, add the web app to your home screen (or get the Android app on Google Play; the iOS app is coming soon), and connect remotely over WireGuard, Tailscale or a Cloudflare Tunnel.",
         stepsTitle: "How it works in three steps",
         steps: [
           ["Run Noyau on your machine", "One command installs Noyau as a background service and launches your agent CLIs inside persistent tmux sessions."],
@@ -626,7 +626,7 @@ export const SEO_COPY = {
           ["Approve, reply and switch on the move", "Receive push notifications when an agent needs input or hits a quota, answer approval cards with one tap, and inspect git diffs from anywhere."],
         ],
         faq: [
-          ["Which interface lets me control Claude Code and Codex from my phone?", "Noyau provides a mobile-first web app (PWA), installable today and connected directly to your own machine; iOS and Android store apps are coming soon. Unlike raw SSH terminals, Noyau formats tool calls, git diffs and one-tap approval cards for touch screens."],
+          ["Which interface lets me control Claude Code and Codex from my phone?", "Noyau provides a mobile-first web app (PWA), installable today and connected directly to your own machine; the Android app is on Google Play and the iOS app is coming soon. Unlike raw SSH terminals, Noyau formats tool calls, git diffs and one-tap approval cards for touch screens."],
           ["Do I have to expose ports on my home router?", "No. Noyau's setup guide supports WireGuard, Tailscale and Cloudflare Tunnels so you can reach your agents securely without opening public ports."],
         ],
         links: [["mobile", "Mobile app & PWA guide"], ["download", "Install Noyau"], ["doc-remote-access", "Remote access docs"]],
@@ -811,7 +811,7 @@ export const SEO_COPY = {
         citable: "En bref : T3 Code (MIT) est une application de code rapide et épurée, avec worktrees Git, diffs, délégation entre moteurs et accès distant T3 Connect. Noyau (AGPL-3.0) est un espace de travail d'agents auto-hébergé qui ajoute des agents tmux persistants, des missions planifiées, des messages entre agents, une mémoire partagée entre moteurs, un bac à sable Linux multi-utilisateur, des notes et des tâches, et une passerelle de modèles /v1.",
         head: ["Critère", "Noyau", "T3 Code"],
         rows: [
-          ["Architecture", "Serveur auto-hébergé (sessions tmux persistantes, systemd ou Docker) avec application web/PWA et application de bureau Electron ; apps iPhone et Android en cours de validation sur les stores", "App de bureau (macOS, Windows, Linux), app web et apps iOS/Android publiées, pour un serveur local ou distant"],
+          ["Architecture", "Serveur auto-hébergé (sessions tmux persistantes, systemd ou Docker) avec application web/PWA et application de bureau Electron ; app Android sur Google Play, app iPhone bientôt disponible", "App de bureau (macOS, Windows, Linux), app web et apps iOS/Android publiées, pour un serveur local ou distant"],
           ["CLI d'agents", "Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, Copilot, Kiro, Grok Build, Pi, agents ACP, commandes personnalisées", "Claude Code, Codex, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, tout agent ACP"],
           ["Orchestration des agents", "Plans avec travail de nuit au rythme des quotas, missions et crons planifiés, messages entre agents, relecture par un second modèle, tableaux de suivi", "Fils de code avec délégation entre moteurs ; tâches planifiées ; workflows dans Labs (reprise après redémarrage, planifications, webhooks, validations)"],
           ["Passage d'un moteur à l'autre", "Mémoire persistante par agent dans Noyau, relue après un changement de moteur", "Passation portable avec budget d'historique"],
@@ -864,7 +864,7 @@ export const SEO_COPY = {
           ["Mémoire entre moteurs", "Une mémoire persistante par agent, relue quand il passe à un autre moteur ou un autre compte ; l'historique du fil est transmis", "Mémoire d'agent : règles apprises et notes injectées dans les missions suivantes ; la conversation passe au moteur suivant quand un quota est atteint"],
           ["Comptes et quotas", "Plusieurs comptes pour Claude Code, Codex et OpenCode, avec quotas 5 heures et hebdomadaires en direct pour Claude Code et Codex ; à la limite, l'agent continue sur votre compte suivant, ou sur un autre moteur si vous l'autorisez", "Plusieurs comptes Claude et Codex, chacun avec sa jauge ; une mission liée à un compte n'en change jamais d'elle-même (seul l'orchestrateur qui pilote une série le peut)"],
           ["Travail de nuit", "Les Plans découpent un travail en parties ordonnées, chacune avec son moteur ; lancement immédiat ou dans une fenêtre de nuit au rythme des quotas, avec un bilan au réveil ; missions et crons planifiés", "L'orchestrateur découpe le travail en tâches Kanban avec un modèle par rôle ; routines, cron, webhooks GitHub/GitLab, workflows visuels, séries de nuit au rythme des quotas"],
-          ["Téléphone", "Application web installable et APK Android avec Face ID ; réponse directe aux notifications ; reprise du navigateur de l'agent avec gestes, clavier et coffre ; bot Telegram ; accès privé par Tailscale ou WireGuard", "Interface web sur le téléphone avec notifications push ; Telegram"],
+          ["Téléphone", "Application web installable et app Android sur Google Play (APK aussi disponible), avec Face ID ; réponse directe aux notifications ; reprise du navigateur de l'agent avec gestes, clavier et coffre ; bot Telegram ; accès privé par Tailscale ou WireGuard", "Interface web sur le téléphone avec notifications push ; Telegram"],
           ["Navigateur", "Un navigateur par mission, que vous pouvez reprendre en main, annoter et enregistrer ; extension Chrome qui joint une page ou prête un onglet avec approbation par site (pas encore sur le Chrome Web Store)", "Navigateur intégré par mission, avec annotations et enregistrements ; extension Chrome (pas encore sur le Chrome Web Store) ; pilotage d'applications de bureau"],
           ["Mots de passe et connexions", "Coffre chiffré par projet ; import et export Bitwarden, KeePass, 1Password et CSV ; un agent saisit un secret ou un mot de passe généré dans une page sans le lire", "Pas de coffre de mots de passe dans sa documentation"],
           ["Données d'usage", "Aucune télémétrie", "Statistiques d'usage anonymes, activées par défaut, désactivables"],
@@ -963,7 +963,7 @@ export const SEO_COPY = {
         head: ["Critère", "Noyau", "Paseo"],
         rows: [
           ["CLI d'agents sur votre machine", "Oui (Claude Code, Codex, Gemini CLI, OpenCode, ACP, libre)", "Oui"],
-          ["Bureau, web et mobile", "Web/PWA et bureau Electron dès aujourd'hui ; apps iOS et Android bientôt sur les stores", "Oui (bureau, web, iOS et Android)"],
+          ["Bureau, web et mobile", "Web/PWA et bureau Electron dès aujourd'hui ; app Android sur Google Play, app iOS bientôt disponible", "Oui (bureau, web, iOS et Android)"],
           ["Worktrees Git et échanges entre agents", "Oui", "Oui (worktrees parallèles et orchestration inter-agents)"],
           ["Serveur multi-utilisateur et bac à sable", "Oui : rôles, journal d'audit, bac à sable Linux bwrap", "Non documenté dans le README Paseo"],
           ["Groupe de comptes et quotas en direct", "Oui : multi-comptes/moteurs + fenêtres 5 h / 7 j", "Non documenté dans le README Paseo"],
@@ -1041,7 +1041,7 @@ export const SEO_COPY = {
         head: ["Fonction", "Noyau", "Claude Code seul"],
         rows: [
           ["Ce que c'est", "Espace auto-hébergé qui lance et supervise les CLI d'agents, Claude Code compris", "L'agent de code officiel d'Anthropic (terminal, IDE, app de bureau, web)"],
-          ["Accès depuis le téléphone ou un navigateur", "Web app/PWA servie par votre machine en local, via Tailscale, WireGuard ou votre reverse proxy ; apps iOS et Android à venir", "Remote Control depuis claude.ai/code et l'app Claude iOS/Android"],
+          ["Accès depuis le téléphone ou un navigateur", "Web app/PWA servie par votre machine en local, via Tailscale, WireGuard ou votre reverse proxy ; app Android sur Google Play, app iOS à venir", "Remote Control depuis claude.ai/code et l'app Claude iOS/Android"],
           ["Par où passe la conversation", "Entre vos appareils et votre machine ; les prompts vont seulement au fournisseur d'IA que vous utilisez", "Par l'API d'Anthropic ; la transcription est stockée sur les serveurs d'Anthropic tant que Remote Control est connecté"],
           ["Moteurs", "Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Grok Build, Copilot, Kiro, Pi, agents ACP, commandes personnalisées", "Modèles Claude"],
           ["Mémoire entre moteurs", "Une mémoire persistante par agent, relue quand il change de moteur", "CLAUDE.md et mémoire automatique, dans Claude Code"],
@@ -1341,7 +1341,7 @@ export const SEO_COPY = {
         eyebrow: "Cas d'usage · Mobile",
         h1: "Piloter Claude Code et Codex depuis votre téléphone.",
         lead: "Gardez vos agents actifs dans tmux sur votre ordinateur ou serveur et répondez-leur de partout sans subir un terminal SSH brut sur mobile.",
-        citable: "Pour piloter Claude Code, Codex ou Gemini CLI depuis votre téléphone, installez Noyau sur votre machine Linux, macOS ou Windows (WSL2), scannez le QR code affiché par `noyau qr`, ajoutez l'app web à l'écran d'accueil (ou utilisez les futures apps iOS/Android) et connectez-vous via WireGuard, Tailscale ou un tunnel Cloudflare.",
+        citable: "Pour piloter Claude Code, Codex ou Gemini CLI depuis votre téléphone, installez Noyau sur votre machine Linux, macOS ou Windows (WSL2), scannez le QR code affiché par `noyau qr`, ajoutez l'app web à l'écran d'accueil (ou installez l'app Android depuis Google Play ; l'app iOS arrive bientôt) et connectez-vous via WireGuard, Tailscale ou un tunnel Cloudflare.",
         stepsTitle: "Comment ça marche en trois étapes",
         steps: [
           ["Lancez Noyau sur votre machine", "Une commande installe le service Noyau en tâche de fond et exécute vos CLI d'agents dans des sessions tmux persistantes."],
@@ -1349,7 +1349,7 @@ export const SEO_COPY = {
           ["Validez et suivez en mobilité", "Recevez une notification quand un agent vous attend ou atteint un quota, répondez aux approbations d'un geste et relisez les diffs Git."],
         ],
         faq: [
-          ["Quelle interface choisir pour piloter Claude Code et Codex depuis mon téléphone ?", "Noyau offre une interface web mobile (PWA), installable dès aujourd'hui et reliée directement à votre machine ; les apps iOS et Android arrivent bientôt sur les stores. Contrairement à un client SSH brut, Noyau met en forme les appels d'outils, les diffs et les boutons d'approbation pour le tactile."],
+          ["Quelle interface choisir pour piloter Claude Code et Codex depuis mon téléphone ?", "Noyau offre une interface web mobile (PWA), installable dès aujourd'hui et reliée directement à votre machine ; l'app Android est sur Google Play et l'app iOS arrive bientôt. Contrairement à un client SSH brut, Noyau met en forme les appels d'outils, les diffs et les boutons d'approbation pour le tactile."],
           ["Dois-je ouvrir des ports sur ma box internet ?", "Non. L'assistant d'accès à distance de Noyau accompagne la mise en place de WireGuard, Tailscale ou d'un tunnel Cloudflare sans ouvrir de port public."],
         ],
         links: [["mobile", "Page application mobile"], ["download", "Installer Noyau"], ["doc-remote-access", "Guide accès à distance"]],
@@ -1534,7 +1534,7 @@ export const SEO_COPY = {
         citable: "En resumen: T3 Code (MIT) es una app de programación rápida y sencilla, con worktrees de Git, diffs, delegación entre motores y acceso remoto con T3 Connect. Noyau (AGPL-3.0) es un espacio de trabajo de agentes autoalojado que añade agentes tmux persistentes, misiones programadas, mensajes entre agentes, memoria compartida entre motores, aislamiento Linux multiusuario, notas y tareas, y una pasarela de modelos /v1.",
         head: ["Capacidad", "Noyau", "T3 Code"],
         rows: [
-          ["Arquitectura", "Servidor autoalojado (sesiones tmux persistentes, systemd o Docker) con app web/PWA y app de escritorio Electron; apps de iPhone y Android en revisión en las tiendas", "App de escritorio (macOS, Windows, Linux), app web y apps de iOS/Android publicadas, para un servidor local o remoto"],
+          ["Arquitectura", "Servidor autoalojado (sesiones tmux persistentes, systemd o Docker) con app web/PWA y app de escritorio Electron; app de Android en Google Play, app de iPhone próximamente", "App de escritorio (macOS, Windows, Linux), app web y apps de iOS/Android publicadas, para un servidor local o remoto"],
           ["CLI de agentes", "Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, Copilot, Kiro, Grok Build, Pi, agentes ACP, comandos propios", "Claude Code, Codex, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, cualquier agente ACP"],
           ["Orquestación de agentes", "Planes con trabajo nocturno al ritmo de las cuotas, misiones y cron programados, mensajes entre agentes, revisión por un segundo modelo, tableros de seguimiento", "Hilos de programación con delegación entre motores; tareas programadas; flujos en Labs (reanudación tras reinicio, programaciones, webhooks, aprobaciones)"],
           ["Traspaso entre motores y memoria", "Memoria persistente por agente en Noyau, releída tras cambiar de motor", "Traspaso portable del historial con presupuesto"],
@@ -1622,7 +1622,7 @@ export const SEO_COPY = {
         head: ["Capacidad", "Noyau", "Paseo"],
         rows: [
           ["CLI de agentes en tu máquina", "Sí (Claude Code, Codex, Gemini CLI, OpenCode, ACP, propia)", "Sí (Claude Code, Codex, Copilot, OpenCode, Pi, Antigravity, Muse Code)"],
-          ["Escritorio, web y móvil", "Web/PWA y Electron hoy; apps de iOS y Android pronto en las tiendas", "Sí (escritorio, web, iOS y Android nativos, CLI)"],
+          ["Escritorio, web y móvil", "Web/PWA y Electron hoy; app de Android en Google Play, app de iOS próximamente", "Sí (escritorio, web, iOS y Android nativos, CLI)"],
           ["Worktrees Git y bus entre agentes", "Sí", "Sí"],
           ["Servidor multiusuario y bwrap", "Sí: roles, auditoría y aislamiento Linux bwrap", "No documentado"],
           ["Cuentas y salto de motor", "Sí: cambio configurable entre cuentas y motores + ventanas 5h/7d", "No documentado"],
@@ -1695,7 +1695,7 @@ export const SEO_COPY = {
         head: ["Función", "Noyau", "Claude Code solo"],
         rows: [
           ["Qué es", "Espacio autoalojado que ejecuta y supervisa CLI de agentes, Claude Code incluido", "El agente de código oficial de Anthropic (terminal, IDE, app de escritorio, web)"],
-          ["Acceso desde el móvil o un navegador", "Web app/PWA servida por tu máquina en local, por Tailscale, WireGuard o tu proxy inverso; apps de iOS y Android próximamente", "Remote Control desde claude.ai/code y la app Claude para iOS/Android"],
+          ["Acceso desde el móvil o un navegador", "Web app/PWA servida por tu máquina en local, por Tailscale, WireGuard o tu proxy inverso; app de Android en Google Play, app de iOS próximamente", "Remote Control desde claude.ai/code y la app Claude para iOS/Android"],
           ["Por dónde pasa la conversación", "Entre tus dispositivos y tu máquina; los prompts solo van al proveedor de IA que uses", "Por la API de Anthropic; la transcripción se guarda en servidores de Anthropic mientras Remote Control está conectado"],
           ["Motores", "Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Grok Build, Copilot, Kiro, Pi, agentes ACP, comandos propios", "Modelos Claude"],
           ["Memoria entre motores", "Una memoria persistente por agente, releída cuando cambia de motor", "CLAUDE.md y memoria automática, dentro de Claude Code"],
@@ -2003,7 +2003,7 @@ export const SEO_COPY = {
           ["Aprueba y responde en movilidad", "Recibe notificaciones push cuando un agente te necesite, responde aprobaciones con un toque y revisa diffs de Git."],
         ],
         faq: [
-          ["¿Qué interfaz permite controlar Claude Code y Codex desde el teléfono?", "Noyau ofrece una app web móvil (PWA), instalable hoy y conectada a tu propia máquina (las apps de iOS y Android llegarán pronto a las tiendas), con tarjetas de herramientas y aprobaciones táctiles."],
+          ["¿Qué interfaz permite controlar Claude Code y Codex desde el teléfono?", "Noyau ofrece una app web móvil (PWA), instalable hoy y conectada a tu propia máquina (la app de Android ya está en Google Play y la de iOS llegará pronto), con tarjetas de herramientas y aprobaciones táctiles."],
           ["¿Tengo que abrir puertos en el router de casa?", "No. Noyau te guía para usar WireGuard, Tailscale o un túnel Cloudflare sin exponer puertos públicos."],
         ],
         links: [["mobile", "Guía app móvil"], ["download", "Instalar Noyau"], ["doc-remote-access", "Docs acceso remoto (EN)"]],
@@ -2187,7 +2187,7 @@ export const SEO_COPY = {
         citable: "Kurz gesagt: T3 Code (MIT) ist eine schnelle, schlanke Coding-App mit Git-Worktrees, Diffs, Delegation zwischen Engines und Fernzugriff über T3 Connect. Noyau (AGPL-3.0) ist ein selbst gehosteter Agenten-Arbeitsbereich und ergänzt persistente tmux-Agenten, geplante Missionen, Nachrichten zwischen Agenten, ein engine-übergreifendes Gedächtnis, eine Linux-Sandbox für mehrere Benutzer, Notizen und Aufgaben sowie ein /v1-Modell-Gateway.",
         head: ["Fähigkeit", "Noyau", "T3 Code"],
         rows: [
-          ["Architektur", "Selbst gehosteter Server (persistente tmux-Sitzungen, systemd oder Docker) mit Web-App/PWA und Electron-Desktop-App; iPhone- und Android-Apps in der Store-Prüfung", "Desktop-App (macOS, Windows, Linux), Web-App und veröffentlichte iOS/Android-Apps für einen lokalen oder entfernten Server"],
+          ["Architektur", "Selbst gehosteter Server (persistente tmux-Sitzungen, systemd oder Docker) mit Web-App/PWA und Electron-Desktop-App; Android-App bei Google Play, iPhone-App folgt bald", "Desktop-App (macOS, Windows, Linux), Web-App und veröffentlichte iOS/Android-Apps für einen lokalen oder entfernten Server"],
           ["Agenten-CLIs", "Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, Copilot, Kiro, Grok Build, Pi, ACP-Agenten, eigene Befehle", "Claude Code, Codex, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, jeder ACP-Agent"],
           ["Agenten-Orchestrierung", "Pläne mit Nachtarbeit im Takt der Kontingente, geplante Missionen und Cron, Nachrichten zwischen Agenten, Prüfung durch ein zweites Modell, Tracking-Boards", "Coding-Threads mit Delegation zwischen Engines; geplante Aufgaben; Workflows in Labs (Fortsetzung nach Neustart, Zeitpläne, Webhooks, Freigaben)"],
           ["Engine-Übergabe & Gedächtnis", "Dauerhaftes Gedächtnis pro Agent in Noyau, nach einem Engine-Wechsel wieder eingelesen", "Portable Verlaufsübergabe mit Budget zwischen Anbietern"],
@@ -2274,7 +2274,7 @@ export const SEO_COPY = {
         head: ["Merkmal", "Noyau", "Paseo"],
         rows: [
           ["Agenten-CLIs auf deinem Rechner", "Ja (Claude Code, Codex, Gemini CLI, OpenCode, ACP, eigene)", "Ja"],
-          ["Desktop, Web & Handy", "Web/PWA und Electron schon heute; iOS- und Android-Apps bald in den Stores", "Ja (Desktop, Web, iOS & Android)"],
+          ["Desktop, Web & Handy", "Web/PWA und Electron schon heute; Android-App bei Google Play, iOS-App folgt bald", "Ja (Desktop, Web, iOS & Android)"],
           ["Git-Worktrees & Agenten-Bus", "Ja", "Ja (parallele Worktrees & Multi-Agenten-Orchestrierung)"],
           ["Mehrbenutzer-Server & Sandbox", "Ja: Rollen, Audit-Log & Linux-bwrap-Sandbox", "Nicht dokumentiert im Paseo-README"],
           ["Kontenpool & Live-Kontingente", "Ja: Mehrkonten/Engines & 5h/7d-Fenster", "Nicht dokumentiert im Paseo-README"],
@@ -2347,7 +2347,7 @@ export const SEO_COPY = {
         head: ["Funktion", "Noyau", "Claude Code allein"],
         rows: [
           ["Was es ist", "Selbst gehosteter Arbeitsplatz, der Agent-CLIs startet und überwacht, Claude Code eingeschlossen", "Anthropics offizieller Coding-Agent (Terminal, IDE, Desktop-App, Web)"],
-          ["Zugriff vom Handy oder Browser", "Web-App/PWA, ausgeliefert von deinem Rechner im LAN, über Tailscale, WireGuard oder deinen Reverse Proxy; iOS- und Android-Apps folgen", "Remote Control über claude.ai/code und die Claude-App für iOS/Android"],
+          ["Zugriff vom Handy oder Browser", "Web-App/PWA, ausgeliefert von deinem Rechner im LAN, über Tailscale, WireGuard oder deinen Reverse Proxy; Android-App bei Google Play, iOS-App folgt", "Remote Control über claude.ai/code und die Claude-App für iOS/Android"],
           ["Wo das Gespräch entlangläuft", "Zwischen deinen Geräten und deinem Rechner; Prompts gehen nur an den KI-Anbieter, den du nutzt", "Über die Anthropic-API; das Transkript wird auf Anthropic-Servern gespeichert, solange Remote Control verbunden ist"],
           ["Engines", "Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Grok Build, Copilot, Kiro, Pi, ACP-Agenten, eigene Befehle", "Claude-Modelle"],
           ["Gedächtnis über Engines", "Ein dauerhaftes Gedächtnis pro Agent, das nach einem Engine-Wechsel wieder eingelesen wird", "CLAUDE.md und automatisches Gedächtnis, innerhalb von Claude Code"],
@@ -2655,7 +2655,7 @@ export const SEO_COPY = {
           ["Unterwegs freigeben und antworten", "Erhalte Push-Meldungen, wenn ein Agent auf dich wartet, bestätige Freigaben per Tipp und prüfe Git-Diffs."],
         ],
         faq: [
-          ["Welche Oberfläche eignet sich, um Claude Code und Codex vom Handy aus zu steuern?", "Noyau bietet eine mobiloptimierte Web-App (PWA), schon heute installierbar und direkt mit deinem Rechner verbunden; die iOS- und Android-Apps kommen bald in die Stores."],
+          ["Welche Oberfläche eignet sich, um Claude Code und Codex vom Handy aus zu steuern?", "Noyau bietet eine mobiloptimierte Web-App (PWA), schon heute installierbar und direkt mit deinem Rechner verbunden; die Android-App ist bei Google Play, die iOS-App folgt bald."],
           ["Muss ich Ports im Router öffnen?", "Nein. Noyau unterstützt WireGuard, Tailscale und Cloudflare-Tunnel ohne offene Ports."],
         ],
         links: [["mobile", "Mobile-App-Leitfaden"], ["download", "Noyau installieren"]],

@@ -152,7 +152,7 @@ export default {
       rows: [
         [
           "아키텍처",
-          "셀프호스팅 서버(영구 tmux 세션, systemd 또는 Docker)와 웹 앱/PWA, Electron 데스크톱 앱. iPhone 및 Android 스토어 앱 심사 대기 중",
+          "셀프호스팅 서버(영구 tmux 세션, systemd 또는 Docker)와 웹 앱/PWA, Electron 데스크톱 앱. Android 앱은 Google Play에 출시, iPhone 앱은 출시 예정",
           "로컬 또는 원격 서버에 연결하는 데스크톱 앱(macOS, Windows, Linux), 웹 앱, 출시된 iOS/Android 앱",
         ],
         [
@@ -310,7 +310,7 @@ export default {
         ],
         [
           "데스크톱, 웹, 모바일",
-          "현재 웹/PWA와 Electron 데스크톱. iOS 및 Android 스토어 앱 출시 예정",
+          "현재 웹/PWA와 Electron 데스크톱. Android 앱은 Google Play에 출시, iOS 앱은 출시 예정",
           "지원(데스크톱, 웹, 네이티브 iOS 및 Android, CLI)",
         ],
         ["Git worktree 및 에이전트 간 협업", "지원", "지원"],
@@ -428,7 +428,7 @@ export default {
         ],
         [
           "휴대폰 및 브라우저 접속",
-          "LAN, Tailscale, WireGuard 또는 리버스 프록시를 통해 내 컴퓨터가 제공하는 웹 앱/PWA. iOS 및 Android 스토어 앱 출시 예정",
+          "LAN, Tailscale, WireGuard 또는 리버스 프록시를 통해 내 컴퓨터가 제공하는 웹 앱/PWA. Android 앱은 Google Play에 출시, iOS 앱은 출시 예정",
           "claude.ai/code와 Claude iOS/Android 앱에서 Remote Control",
         ],
         [
@@ -982,7 +982,7 @@ export default {
       eyebrow: "활용 사례 · 모바일 제어",
       h1: "휴대폰에서 Claude Code와 Codex 제어하기.",
       lead: "에이전트는 워크스테이션이나 홈 서버의 tmux에서 계속 실행하고, 휴대폰 키보드로 SSH와 씨름할 필요 없이 어디서든 응답하세요.",
-      citable: "휴대폰에서 Claude Code, Codex, Gemini CLI를 제어하려면 Linux, macOS 또는 Windows(WSL2) 머신에 Noyau를 설치하고, `noyau qr`이 보여 주는 QR 코드를 스캔한 뒤, 웹 앱을 홈 화면에 추가하고(또는 출시 예정인 iOS/Android 앱을 사용하고), WireGuard, Tailscale 또는 Cloudflare Tunnel로 원격 접속하세요.",
+      citable: "휴대폰에서 Claude Code, Codex, Gemini CLI를 제어하려면 Linux, macOS 또는 Windows(WSL2) 머신에 Noyau를 설치하고, `noyau qr`이 보여 주는 QR 코드를 스캔한 뒤, 웹 앱을 홈 화면에 추가하고(또는 Google Play의 Android 앱을 사용하고, iOS 앱은 곧 출시), WireGuard, Tailscale 또는 Cloudflare Tunnel로 원격 접속하세요.",
       stepsTitle: "세 단계로 작동하는 방식",
       steps: [
         [
@@ -1001,7 +1001,7 @@ export default {
       faq: [
         [
           "휴대폰에서 Claude Code와 Codex를 제어할 수 있는 인터페이스가 있나요?",
-          "Noyau는 모바일 우선 웹 앱(PWA)을 제공하며, 지금 바로 설치해 내 컴퓨터에 직접 연결할 수 있습니다. iOS와 Android 스토어 앱도 곧 출시됩니다. 원시 SSH 터미널과 달리 Noyau는 도구 호출, git diff, 한 번의 탭으로 처리하는 승인 카드를 터치스크린에 맞게 보여 줍니다.",
+          "Noyau는 모바일 우선 웹 앱(PWA)을 제공하며, 지금 바로 설치해 내 컴퓨터에 직접 연결할 수 있습니다. Android 앱은 Google Play에 출시되었고, iOS 앱도 곧 출시됩니다. 원시 SSH 터미널과 달리 Noyau는 도구 호출, git diff, 한 번의 탭으로 처리하는 승인 카드를 터치스크린에 맞게 보여 줍니다.",
         ],
         [
           "집 공유기의 포트를 열어야 하나요?",

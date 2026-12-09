@@ -152,7 +152,7 @@ export default {
       rows: [
         [
           "Architektura",
-          "Serwer self-hosted (trwałe sesje tmux, systemd lub Docker) z aplikacją webową/PWA i aplikacją desktopową Electron; aplikacje na iPhone'a i Androida czekają na zatwierdzenie w sklepach",
+          "Serwer self-hosted (trwałe sesje tmux, systemd lub Docker) z aplikacją webową/PWA i aplikacją desktopową Electron; aplikacja na Androida w Google Play, aplikacja na iPhone'a wkrótce",
           "Aplikacja desktopowa (macOS, Windows, Linux), aplikacja webowa i opublikowane aplikacje iOS/Android dla lokalnego lub zdalnego serwera",
         ],
         [
@@ -321,7 +321,7 @@ export default {
         ],
         [
           "Komputer, przeglądarka i telefon",
-          "Web/PWA i Electron desktop już dziś; aplikacje iOS i Android w sklepach już wkrótce",
+          "Web/PWA i Electron desktop już dziś; aplikacja na Androida w Google Play, aplikacja iOS wkrótce",
           "Tak (desktop, web, natywne iOS i Android, CLI)",
         ],
         ["Git worktree i komunikacja agent–agent", "Tak", "Tak"],
@@ -439,7 +439,7 @@ export default {
         ],
         [
           "Dostęp z telefonu i przeglądarki",
-          "Aplikacja webowa/PWA serwowana przez twoją maszynę przez LAN, Tailscale, WireGuard lub twoje reverse proxy; aplikacje iOS i Android w sklepach już wkrótce",
+          "Aplikacja webowa/PWA serwowana przez twoją maszynę przez LAN, Tailscale, WireGuard lub twoje reverse proxy; aplikacja na Androida w Google Play, aplikacja iOS wkrótce",
           "Remote Control z claude.ai/code i aplikacji Claude na iOS/Android",
         ],
         [
@@ -993,7 +993,7 @@ export default {
       eyebrow: "Zastosowanie · Sterowanie z telefonu",
       h1: "Steruj Claude Code i Codex z telefonu.",
       lead: "Agenci działają w tmux na twojej stacji roboczej lub serwerze domowym, a ty odpowiadasz im z dowolnego miejsca, bez męczenia się z SSH na klawiaturze telefonu.",
-      citable: "Aby sterować Claude Code, Codex lub Gemini CLI z telefonu, zainstaluj Noyau na swojej maszynie z Linuksem, macOS lub Windowsem (WSL2), zeskanuj kod QR wyświetlany przez `noyau qr`, dodaj aplikację webową do ekranu głównego (albo użyj nadchodzących aplikacji iOS/Android) i łącz się zdalnie przez WireGuard, Tailscale lub Cloudflare Tunnel.",
+      citable: "Aby sterować Claude Code, Codex lub Gemini CLI z telefonu, zainstaluj Noyau na swojej maszynie z Linuksem, macOS lub Windowsem (WSL2), zeskanuj kod QR wyświetlany przez `noyau qr`, dodaj aplikację webową do ekranu głównego (albo pobierz aplikację na Androida z Google Play; aplikacja iOS pojawi się wkrótce) i łącz się zdalnie przez WireGuard, Tailscale lub Cloudflare Tunnel.",
       stepsTitle: "Jak to działa w trzech krokach",
       steps: [
         [
@@ -1012,7 +1012,7 @@ export default {
       faq: [
         [
           "Jaki interfejs pozwala sterować Claude Code i Codex z telefonu?",
-          "Noyau oferuje aplikację webową (PWA) projektowaną z myślą o telefonie, którą możesz zainstalować już dziś i która łączy się bezpośrednio z twoją własną maszyną; aplikacje iOS i Android w sklepach pojawią się wkrótce. W przeciwieństwie do surowych terminali SSH Noyau formatuje wywołania narzędzi, diffy git i karty zatwierdzeń na jedno stuknięcie pod ekrany dotykowe.",
+          "Noyau oferuje aplikację webową (PWA) projektowaną z myślą o telefonie, którą możesz zainstalować już dziś i która łączy się bezpośrednio z twoją własną maszyną; aplikacja na Androida jest w Google Play, a aplikacja iOS pojawi się wkrótce. W przeciwieństwie do surowych terminali SSH Noyau formatuje wywołania narzędzi, diffy git i karty zatwierdzeń na jedno stuknięcie pod ekrany dotykowe.",
         ],
         [
           "Czy muszę otwierać porty na domowym routerze?",

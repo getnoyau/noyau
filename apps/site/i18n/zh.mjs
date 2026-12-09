@@ -47,6 +47,7 @@ export default {
     hero: {
       source: "开源 · 随你阅读、fork、自行托管",
       dl: {
+        play: "下载应用，请到 Google Play",
         macos: "下载 macOS 版",
         windows: "下载 Windows 版",
         linux: "下载 Linux 版",
@@ -57,7 +58,7 @@ export default {
       lead: "在你自己的机器上运行 Claude Code、Codex 等 25+ 种 AI 引擎：一个人用或团队协作，从电脑到手机都能掌控。",
       tour: "在线演示",
       install: "免费获取 Noyau",
-      phone: "现在就能通过网页应用在手机上使用，应用商店版本即将推出。",
+      phone: "现在就能在手机上使用：Android 用 Google Play 上的应用，iPhone 用网页应用。",
       phoneLink: "移动应用",
       note: "演示直接在浏览器中运行：无需注册，无需安装。",
       proof: ["多用户与 OIDC SSO", "GitLab · GitHub · Jira", "用你自己的订阅", "零遥测"],
@@ -196,7 +197,7 @@ export default {
           feature: "phone",
           tag: "手机",
           title: "整支智能体团队，装进口袋。",
-          text: "现在就能把网页应用添加到主屏幕：智能体等你批准时会发通知，轻点或语音即可回复。iOS 和 Android 商店应用即将推出。",
+          text: "现在就能把网页应用添加到主屏幕：智能体等你批准时会发通知，轻点或语音即可回复。Android 应用已上架 Google Play，iOS 应用即将推出。",
           points: ["macOS、Windows 和 Linux 桌面应用", "通过 WireGuard 或 Tailscale 远程访问"],
           phone: true,
         },
@@ -545,7 +546,7 @@ export default {
           {
             title: "一分钟装到主屏幕",
             text: "扫描 Noyau 显示的二维码，在手机浏览器中打开，然后添加到主屏幕。界面专为触控设计：底部导航栏、底部弹出面板、列表滑动操作。",
-            points: ["通过通行密钥使用 Face ID、Touch ID 或指纹解锁", "iPhone 和 Android 应用即将上架应用商店"],
+            points: ["通过通行密钥使用 Face ID、Touch ID 或指纹解锁", "Android 应用已上架 Google Play，iPhone 应用即将推出"],
           },
           {
             title: "关键时刻才通知你",
@@ -717,7 +718,7 @@ export default {
         android: "Android",
         web: "主屏幕应用",
         apk: "APK",
-        soon: "应用商店版本即将推出。",
+        soon: "iPhone 应用即将上架 App Store。", play: "下载应用，请到 Google Play", directApk: "直接下载 APK",
       },
       terminal: {
         name: "终端",
@@ -817,7 +818,7 @@ export default {
     },
     mobile: {
       title: "在手机上",
-      text: "在手机浏览器中打开 Noyau，添加到主屏幕即可。应用商店版本即将推出。",
+      text: "从 Google Play 获取 Android 应用。在 iPhone 上，用浏览器打开 Noyau 并添加到主屏幕即可；App Store 版本即将推出。",
       link: "手机应用",
     },
     requirements: {
@@ -832,18 +833,19 @@ export default {
   },
   mobile: {
     title: "手机上的 Noyau · iPhone 和 Android",
-    description: "在手机上跟进和回复你的 AI 智能体。现在就能把 Noyau 安装到主屏幕；iPhone 和 Android 应用即将上架应用商店。",
+    description: "在手机上跟进和回复你的 AI 智能体。从 Google Play 获取 Android 应用，或把 Noyau 安装到主屏幕；iPhone 应用即将推出。",
     hero: {
       eyebrow: "手机应用",
       title: "你的智能体，装进口袋。",
-      lead: "在手机上跟进智能体、回答它们的问题、启动新的智能体。现在就能把 Noyau 安装到主屏幕；应用商店版本正在路上。",
+      lead: "在手机上跟进智能体、回答它们的问题、启动新的智能体。从 Google Play 获取 Android 应用；在 iPhone 上，App Store 版本推出前可先把 Noyau 安装到主屏幕。",
     },
     stores: {
+      available: "已上架",
       title: "应用商店",
       soon: "即将推出",
       ios: "App Store",
       android: "Google Play",
-      text: "iPhone 和 Android 应用已提交审核。正式上架前，下面的网页应用同样好用。",
+      text: "Android 应用已上架 Google Play。iPhone 应用即将上架 App Store；在此之前，下面的网页应用同样好用。",
     },
     pwa: {
       title: "现在就添加到主屏幕",

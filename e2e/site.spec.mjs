@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
-import { DESKTOP, desktopUrl } from "../apps/site/constants.mjs";
+import { DESKTOP, PLAY_STORE, desktopUrl } from "../apps/site/constants.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 import { HOME_COPY } from "../apps/site/home-copy.mjs";
 import { SCENES_COPY } from "../apps/site/scenes-copy.mjs";
@@ -412,6 +412,52 @@ test("scene player on phone: every tab, the frame visible, no overflow", async (
   expect(await audit(page, ".showcase .sc-frame")).toEqual([]);
 });
 
+// Android is on Google Play: the store comes first everywhere, the APK stays as a direct link, iOS stays "coming soon".
+test("Google Play: download card, mobile page, hero row, JSON-LD and llms.txt", async ({ browser, request }) => {
+  for (const width of [1280, 390]) {
+    for (const colorScheme of ["dark", "light"]) {
+      const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme });
+      const page = await context.newPage();
+      await page.goto(`${site}/download/`);
+      const card = page.locator('.dl-card[data-os="mobile"]');
+      await expect(card.locator(".btn.primary")).toHaveAttribute("href", PLAY_STORE);
+      await expect(card.locator(".btn.primary")).toHaveText("Get it on Google Play");
+      expect(await card.locator(".btn.primary").getAttribute("download")).toBeNull();
+      const apk = card.locator('a[href$="-android.apk"]');
+      if (await apk.count()) { await expect(apk).toHaveText("Direct APK"); await expect(apk).toHaveAttribute("download", ""); }
+      await expect(card).toContainText("iPhone app coming soon to the App Store.");
+      expect(await audit(page, '.dl-card[data-os="mobile"]')).toEqual([]);
+      await card.screenshot({ path: shotPath(`play-download-card-${width}-${colorScheme}.png`) });
+
+      await page.goto(`${site}/mobile/`);
+      const stores = page.locator(".stores");
+      await expect(stores.locator("a.store.is-live")).toHaveAttribute("href", PLAY_STORE);
+      await expect(stores.locator("a.store.is-live .badge")).toHaveText("Available");
+      await expect(stores.locator("div.store .badge")).toHaveText("Coming soon");
+      expect(await audit(page, ".stores")).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.locator(".band").first().screenshot({ path: shotPath(`play-mobile-stores-${width}-${colorScheme}.png`) });
+
+      await page.goto(`${site}/`);
+      const row = page.locator(".px-hero .os-row");
+      await expect(row.locator(".os-play a")).toHaveAttribute("href", PLAY_STORE);
+      await expect(row.locator(".os-soon")).toContainText("App Store");
+      expect(await audit(page, ".px-hero .os-row")).toEqual([]);
+      await row.screenshot({ path: shotPath(`play-hero-row-${width}-${colorScheme}.png`) });
+      await context.close();
+    }
+  }
+  const page = await browser.newPage();
+  await page.goto(`${site}/mobile/`);
+  const graph = JSON.parse(await page.locator('script[type="application/ld+json"]').first().textContent())["@graph"];
+  const android = graph.find((n) => n["@type"] === "MobileApplication");
+  expect(android).toMatchObject({ operatingSystem: "Android", installUrl: PLAY_STORE });
+  await page.close();
+  const llms = await (await request.get(`${site}/llms.txt`)).text();
+  expect(llms).toContain(PLAY_STORE);
+  expect(llms).not.toMatch(/iOS and Android store apps coming soon/);
+});
+
 test("home hero on phone: systems row, both buttons on one line, no install line, a single phone", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${site}/`);
@@ -497,9 +543,8 @@ test("Linux download card is detected, links to a published package, and the hom
 
 // Phones: the main home button names the phone and stays on one line with the live demo.
 const PHONES = {
-  // Android: the APK of the latest release when the build found one (as on the download page), else the home-screen steps.
-  android: { ua: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36", label: "Download for Android", href: /\/releases\/download\/v[\d.]+\/Noyau-[\d.]+-android\.apk$/, download: "", note: false,
-    fallback: { label: "Get Noyau for Android", href: /\/mobile\/#step-2$/, download: null } },
+  // Android: the Google Play listing, not a file download.
+  android: { ua: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36", label: "Get it on Google Play", href: PLAY_STORE, download: null, note: false },
   iphone: { ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1", label: "Get Noyau for iPhone", href: /\/mobile\/#step-1$/, download: null, note: true },
 };
 for (const [name, phone] of Object.entries(PHONES)) {
@@ -507,14 +552,11 @@ for (const [name, phone] of Object.entries(PHONES)) {
     for (const colorScheme of ["dark", "light"]) {
       const context = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme, userAgent: phone.ua, hasTouch: true, isMobile: true });
       const page = await context.newPage();
-      await page.goto(`${site}/download/`);
-      const apk = await page.locator('.dl-card[data-os="mobile"] a[href$=".apk"]').count();
-      const want = phone.fallback && !apk ? { ...phone, ...phone.fallback } : phone;
       await page.goto(`${site}/`);
       const button = page.locator(".px-hero [data-os-download]");
-      await expect(button.locator(".dl-label")).toHaveText(want.label);
-      await expect(button).toHaveAttribute("href", want.href);
-      expect(await button.getAttribute("download")).toBe(want.download);
+      await expect(button.locator(".dl-label")).toHaveText(phone.label);
+      await expect(button).toHaveAttribute("href", phone.href);
+      expect(await button.getAttribute("download")).toBe(phone.download);
       const note = page.locator(".px-hero .os-note");
       if (phone.note) await expect(note).toHaveText("App Store soon"); else await expect(note).toBeHidden();
       const [main, demo] = await page.locator(".px-hero .actions .btn").evaluateAll((buttons) => buttons.map((b) => b.getBoundingClientRect().toJSON()));

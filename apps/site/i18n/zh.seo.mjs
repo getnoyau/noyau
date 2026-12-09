@@ -152,7 +152,7 @@ export default {
       rows: [
         [
           "架构",
-          "自托管服务器（持久 tmux 会话，systemd 或 Docker），配有 Web 应用/PWA 和 Electron 桌面应用；iPhone 和 Android 商店版应用正在等待审核",
+          "自托管服务器（持久 tmux 会话，systemd 或 Docker），配有 Web 应用/PWA 和 Electron 桌面应用；Android 应用已上架 Google Play，iPhone 应用即将推出",
           "桌面应用（macOS、Windows、Linux）、Web 应用以及已上架的 iOS/Android 应用，连接本地或远程服务器",
         ],
         [
@@ -306,7 +306,7 @@ export default {
         ],
         [
           "桌面、网页与手机",
-          "目前提供 Web/PWA 和 Electron 桌面应用；iOS 和 Android 商店版应用即将推出",
+          "目前提供 Web/PWA 和 Electron 桌面应用；Android 应用已上架 Google Play，iOS 应用即将推出",
           "支持（桌面、网页、原生 iOS 和 Android、CLI）",
         ],
         ["Git worktree 与智能体互通", "支持", "支持"],
@@ -424,7 +424,7 @@ export default {
         ],
         [
           "手机和浏览器访问",
-          "由你的机器通过局域网、Tailscale、WireGuard 或你的反向代理提供 Web 应用/PWA；iOS 和 Android 商店版应用即将推出",
+          "由你的机器通过局域网、Tailscale、WireGuard 或你的反向代理提供 Web 应用/PWA；Android 应用已上架 Google Play，iOS 应用即将推出",
           "通过 claude.ai/code 和 Claude iOS/Android 应用使用 Remote Control",
         ],
         [
@@ -978,7 +978,7 @@ export default {
       eyebrow: "使用场景 · 手机控制",
       h1: "在手机上控制 Claude Code 和 Codex。",
       lead: "让智能体在你的工作站或家用服务器上的 tmux 中持续运行，随时随地回复它们，不必在手机键盘上折腾 SSH。",
-      citable: "要在手机上控制 Claude Code、Codex 或 Gemini CLI，就在你的 Linux、macOS 或 Windows（WSL2）机器上安装 Noyau，扫描 `noyau qr` 显示的二维码，把 Web 应用添加到主屏幕（或使用即将推出的 iOS/Android 应用），并通过 WireGuard、Tailscale 或 Cloudflare Tunnel 远程连接。",
+      citable: "要在手机上控制 Claude Code、Codex 或 Gemini CLI，就在你的 Linux、macOS 或 Windows（WSL2）机器上安装 Noyau，扫描 `noyau qr` 显示的二维码，把 Web 应用添加到主屏幕（或使用 Google Play 上的 Android 应用，iOS 应用即将推出），并通过 WireGuard、Tailscale 或 Cloudflare Tunnel 远程连接。",
       stepsTitle: "三步即可上手",
       steps: [
         [
@@ -997,7 +997,7 @@ export default {
       faq: [
         [
           "有什么界面能在手机上控制 Claude Code 和 Codex？",
-          "Noyau 提供移动优先的 Web 应用（PWA），现在即可安装，并直接连接你自己的机器；iOS 和 Android 商店版应用即将推出。与原始 SSH 终端不同，Noyau 会把工具调用、git diff 和一键审批卡片排版成适合触屏的样式。",
+          "Noyau 提供移动优先的 Web 应用（PWA），现在即可安装，并直接连接你自己的机器；Android 应用已上架 Google Play，iOS 应用即将推出。与原始 SSH 终端不同，Noyau 会把工具调用、git diff 和一键审批卡片排版成适合触屏的样式。",
         ],
         [
           "需要在家用路由器上开放端口吗？",

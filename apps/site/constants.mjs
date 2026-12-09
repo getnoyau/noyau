@@ -3,6 +3,8 @@ export const SITE = "https://getnoyau.com";
 export const DEMO = "/demo/";
 export const REPO = "https://github.com/getnoyau/noyau";
 export const CONTACT = "contact@getnoyau.com";
+// Published Android app; iOS is not on the App Store yet.
+export const PLAY_STORE = "https://play.google.com/store/apps/details?id=com.getnoyau.app";
 export const INDEXNOW_KEY = "8f4c2a9e7b1d6f035c8e4a2b9d7f1e30";
 export const AI_CRAWLERS = [
   "GPTBot",

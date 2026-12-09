@@ -152,7 +152,7 @@ export default {
       rows: [
         [
           "アーキテクチャ",
-          "セルフホスト型サーバー（永続的な tmux セッション、systemd または Docker）と Web アプリ/PWA、Electron 製デスクトップアプリ。iPhone と Android のストアアプリは審査待ち",
+          "セルフホスト型サーバー（永続的な tmux セッション、systemd または Docker）と Web アプリ/PWA、Electron 製デスクトップアプリ。Android アプリは Google Play で公開中、iPhone アプリは近日公開",
           "ローカルまたはリモートのサーバーに接続するデスクトップアプリ（macOS、Windows、Linux）、Web アプリ、公開済みの iOS/Android アプリ",
         ],
         [
@@ -321,7 +321,7 @@ export default {
         ],
         [
           "デスクトップ、Web、モバイル",
-          "現在は Web/PWA と Electron 製デスクトップ。iOS と Android のストアアプリは近日公開",
+          "現在は Web/PWA と Electron 製デスクトップ。Android アプリは Google Play で公開中、iOS アプリは近日公開",
           "あり（デスクトップ、Web、ネイティブ iOS と Android、CLI）",
         ],
         ["git worktree とエージェント間連携", "あり", "あり"],
@@ -439,7 +439,7 @@ export default {
         ],
         [
           "スマートフォンとブラウザからのアクセス",
-          "あなたのマシンが LAN、Tailscale、WireGuard、リバースプロキシ経由で配信する Web アプリ/PWA。iOS と Android のストアアプリは近日公開",
+          "あなたのマシンが LAN、Tailscale、WireGuard、リバースプロキシ経由で配信する Web アプリ/PWA。Android アプリは Google Play で公開中、iOS アプリは近日公開",
           "claude.ai/code と Claude の iOS/Android アプリからの Remote Control",
         ],
         [
@@ -993,7 +993,7 @@ export default {
       eyebrow: "活用例 · モバイル操作",
       h1: "スマートフォンから Claude Code と Codex を操作する。",
       lead: "エージェントはワークステーションや自宅サーバーの tmux で動かしたまま、スマートフォンのキーボードで SSH と格闘することなく、どこからでも応答できます。",
-      citable: "スマートフォンから Claude Code、Codex、Gemini CLI を操作するには、Linux、macOS、Windows（WSL2）のマシンに Noyau をインストールし、`noyau qr` で表示される QR コードを読み取り、Web アプリをホーム画面に追加して（または近日公開の iOS/Android アプリを使って）、WireGuard、Tailscale、Cloudflare Tunnel 経由でリモート接続します。",
+      citable: "スマートフォンから Claude Code、Codex、Gemini CLI を操作するには、Linux、macOS、Windows（WSL2）のマシンに Noyau をインストールし、`noyau qr` で表示される QR コードを読み取り、Web アプリをホーム画面に追加して（または Google Play の Android アプリを使って。iOS アプリは近日公開）、WireGuard、Tailscale、Cloudflare Tunnel 経由でリモート接続します。",
       stepsTitle: "3 ステップの仕組み",
       steps: [
         [
@@ -1012,7 +1012,7 @@ export default {
       faq: [
         [
           "スマートフォンから Claude Code や Codex を操作できるツールは？",
-          "Noyau は、現在すでにインストールでき、あなた自身のマシンに直接接続するモバイルファーストの Web アプリ（PWA）を提供しています。iOS と Android のストアアプリも近日公開予定です。生の SSH ターミナルと違い、Noyau はツール呼び出し、git の差分、ワンタップの承認カードをタッチ画面向けに整形して表示します。",
+          "Noyau は、現在すでにインストールでき、あなた自身のマシンに直接接続するモバイルファーストの Web アプリ（PWA）を提供しています。Android アプリは Google Play で公開中、iOS アプリも近日公開予定です。生の SSH ターミナルと違い、Noyau はツール呼び出し、git の差分、ワンタップの承認カードをタッチ画面向けに整形して表示します。",
         ],
         [
           "自宅のルーターでポートを開放する必要はありますか？",

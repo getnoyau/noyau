@@ -152,7 +152,7 @@ export default {
       rows: [
         [
           "Arquitetura",
-          "Servidor auto-hospedado (sessões tmux persistentes, systemd ou Docker) com app web/PWA e app desktop Electron; apps para iPhone e Android nas lojas aguardando revisão",
+          "Servidor auto-hospedado (sessões tmux persistentes, systemd ou Docker) com app web/PWA e app desktop Electron; app Android no Google Play, app para iPhone em breve",
           "App desktop (macOS, Windows, Linux), app web e apps para iOS/Android publicados, para um servidor local ou remoto",
         ],
         [
@@ -321,7 +321,7 @@ export default {
         ],
         [
           "Desktop, web e celular",
-          "Web/PWA e desktop Electron hoje; apps para iOS e Android nas lojas em breve",
+          "Web/PWA e desktop Electron hoje; app Android no Google Play, app iOS em breve",
           "Sim (desktop, web, iOS e Android nativos, CLI)",
         ],
         ["Worktrees do git e comunicação entre agentes", "Sim", "Sim"],
@@ -439,7 +439,7 @@ export default {
         ],
         [
           "Acesso pelo celular e pelo navegador",
-          "App web/PWA servido pela sua máquina via rede local, Tailscale, WireGuard ou o seu proxy reverso; apps para iOS e Android nas lojas em breve",
+          "App web/PWA servido pela sua máquina via rede local, Tailscale, WireGuard ou o seu proxy reverso; app Android no Google Play, app iOS em breve",
           "Remote Control pelo claude.ai/code e pelo app Claude para iOS/Android",
         ],
         [
@@ -993,7 +993,7 @@ export default {
       eyebrow: "Caso de uso · Controle pelo celular",
       h1: "Controle o Claude Code e o Codex pelo celular.",
       lead: "Mantenha os agentes rodando no tmux na sua estação de trabalho ou no servidor de casa e responda a eles de qualquer lugar, sem brigar com SSH no teclado do celular.",
-      citable: "Para controlar o Claude Code, o Codex ou o Gemini CLI pelo celular, instale o Noyau na sua máquina Linux, macOS ou Windows (WSL2), escaneie o QR code exibido por `noyau qr`, adicione o app web à tela inicial (ou use os futuros apps para iOS/Android) e conecte-se remotamente via WireGuard, Tailscale ou um Cloudflare Tunnel.",
+      citable: "Para controlar o Claude Code, o Codex ou o Gemini CLI pelo celular, instale o Noyau na sua máquina Linux, macOS ou Windows (WSL2), escaneie o QR code exibido por `noyau qr`, adicione o app web à tela inicial (ou baixe o app Android no Google Play; o app iOS chega em breve) e conecte-se remotamente via WireGuard, Tailscale ou um Cloudflare Tunnel.",
       stepsTitle: "Como funciona em três passos",
       steps: [
         [
@@ -1012,7 +1012,7 @@ export default {
       faq: [
         [
           "Qual interface me permite controlar o Claude Code e o Codex pelo celular?",
-          "O Noyau oferece um app web pensado primeiro para o celular (PWA), que já pode ser instalado hoje e se conecta diretamente à sua própria máquina; os apps para iOS e Android nas lojas chegam em breve. Ao contrário de terminais SSH crus, o Noyau formata chamadas de ferramentas, diffs do git e cartões de aprovação com um toque para telas sensíveis ao toque.",
+          "O Noyau oferece um app web pensado primeiro para o celular (PWA), que já pode ser instalado hoje e se conecta diretamente à sua própria máquina; o app Android está no Google Play e o app iOS chega em breve. Ao contrário de terminais SSH crus, o Noyau formata chamadas de ferramentas, diffs do git e cartões de aprovação com um toque para telas sensíveis ao toque.",
         ],
         [
           "Preciso abrir portas no roteador de casa?",

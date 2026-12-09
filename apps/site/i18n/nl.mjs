@@ -47,6 +47,7 @@ export default {
     hero: {
       source: "Open source · Lees het, fork het, host het zelf",
       dl: {
+        play: "Ontdek het op Google Play",
         macos: "Download voor macOS",
         windows: "Download voor Windows",
         linux: "Download voor Linux",
@@ -57,7 +58,7 @@ export default {
       lead: "Draai Claude Code, Codex en 25+ AI-engines op je eigen machine — alleen of met je team, van desktop tot telefoon.",
       tour: "Live demo",
       install: "Download Noyau gratis",
-      phone: "Vandaag al op je telefoon via de web-app; apps in de stores komen binnenkort.",
+      phone: "Vandaag al op je telefoon: de Android-app op Google Play, de web-app op iPhone.",
       phoneLink: "Mobiele app",
       note: "De demo draait in je browser: geen account, niets te installeren.",
       proof: ["Multi-user & OIDC-SSO", "GitLab · GitHub · Jira", "Je eigen abonnementen", "Nul telemetrie"],
@@ -196,7 +197,7 @@ export default {
           feature: "phone",
           tag: "Telefoon",
           title: "Je hele agentteam in je broekzak.",
-          text: "Zet de web-app vandaag al op je beginscherm: een melding zodra een agent op je akkoord wacht, en antwoorden met een tik of je stem. Apps voor iOS en Android in de stores komen binnenkort.",
+          text: "Zet de web-app vandaag al op je beginscherm: een melding zodra een agent op je akkoord wacht, en antwoorden met een tik of je stem. De Android-app staat op Google Play; de iOS-app komt binnenkort.",
           points: ["Desktop-app voor macOS, Windows en Linux", "Toegang op afstand via WireGuard of Tailscale"],
           phone: true,
         },
@@ -545,7 +546,7 @@ export default {
           {
             title: "In een minuut op je beginscherm",
             text: "Scan de QR-code die Noyau toont, open hem in de browser van je telefoon en zet hem op je beginscherm. De interface is gemaakt voor touch: balk onderaan, sheets en veegacties in lijsten.",
-            points: ["Face ID, Touch ID of vingerafdruk via passkeys", "De apps voor iPhone en Android zijn onderweg naar de stores"],
+            points: ["Face ID, Touch ID of vingerafdruk via passkeys", "Android-app op Google Play, iPhone-app komt binnenkort"],
           },
           {
             title: "Een melding als het ertoe doet",
@@ -717,7 +718,7 @@ export default {
         android: "Android",
         web: "App op beginscherm",
         apk: "APK",
-        soon: "Apps in de stores komen binnenkort.",
+        soon: "iPhone-app binnenkort in de App Store.", play: "Ontdek het op Google Play", directApk: "Directe APK",
       },
       terminal: {
         name: "Terminal",
@@ -817,7 +818,7 @@ export default {
     },
     mobile: {
       title: "Op je telefoon",
-      text: "Open Noyau in de browser van je telefoon en zet het op je beginscherm. Apps in de stores komen binnenkort.",
+      text: "Haal de Android-app op Google Play. Op iPhone open je Noyau in de browser en zet je het op je beginscherm; de App Store-app komt binnenkort.",
       link: "Mobiele app",
     },
     requirements: {
@@ -832,18 +833,19 @@ export default {
   },
   mobile: {
     title: "Noyau op je telefoon · iPhone en Android",
-    description: "Volg en beantwoord je AI-agents vanaf je telefoon. Zet Noyau vandaag nog op je beginscherm; de apps voor iPhone en Android komen naar de stores.",
+    description: "Volg en beantwoord je AI-agents vanaf je telefoon. Haal de Android-app op Google Play of zet Noyau op je beginscherm; de iPhone-app komt binnenkort.",
     hero: {
       eyebrow: "Mobiele app",
       title: "Je agents, in je broekzak.",
-      lead: "Volg je agents, beantwoord hun vragen en start nieuwe vanaf je telefoon. Zet Noyau vandaag nog op je beginscherm; de apps voor de stores zijn onderweg.",
+      lead: "Volg je agents, beantwoord hun vragen en start nieuwe vanaf je telefoon. Haal de Android-app op Google Play; op iPhone zet je Noyau op je beginscherm tot de App Store-app er is.",
     },
     stores: {
+      available: "Beschikbaar",
       title: "In de stores",
       soon: "Binnenkort",
       ios: "App Store",
       android: "Google Play",
-      text: "De apps voor iPhone en Android liggen klaar voor review. Tot ze gepubliceerd zijn, doet de web-app hieronder precies hetzelfde.",
+      text: "De Android-app staat op Google Play. De iPhone-app komt binnenkort in de App Store; tot dan doet de web-app hieronder precies hetzelfde.",
     },
     pwa: {
       title: "Zet het nu op je beginscherm",
