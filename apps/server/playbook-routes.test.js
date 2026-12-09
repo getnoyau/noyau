@@ -43,6 +43,7 @@ async function setup() {
     return reply(404, {});
   };
   const owners = { p1: "me" };
+  const browsers = new Map();
   const sessions = { s1: { projectId: "p1" }, s2: { projectId: "p2" } };
   const app = express();
   app.use(express.json());
@@ -61,7 +62,7 @@ async function setup() {
     },
   }));
   app.use("/api", playbookRoutes({
-    playbooks, vault, cloudflareCache: cache, fetchImpl,
+    playbooks, vault, cloudflareCache: cache, fetchImpl, agentBrowser: (id) => browsers.get(id) || null,
     vaultScope: (id) => `project-${id}`, vaultToken: (request) => request.get("x-noyau-vault"),
     readProject: (request) => (owners[request.params.id] ? request.params.id : failWith("Project not found.", 404)),
     ownerProject: (request) => (owners[request.params.id] === request.profile.id ? request.params.id : failWith("Seul le propriétaire.", 403)),
@@ -72,7 +73,7 @@ async function setup() {
     const response = await fetch(base + url, { method, headers: { "content-type": "application/json", "x-noyau-vault": token, ...headers }, body: body ? JSON.stringify(body) : undefined });
     return { status: response.status, body: await response.json() };
   };
-  return { dir, vault, token, cache, seen, call, close: async () => { server.close(); await fs.rm(dir, { recursive: true, force: true }); } };
+  return { dir, vault, token, cache, seen, call, playbooks, browsers, close: async () => { server.close(); await fs.rm(dir, { recursive: true, force: true }); } };
 }
 
 test("the access session stores the token, verifies it and never sends it back", async () => {
@@ -159,5 +160,21 @@ test("a password typed in the account form goes to the vault in the browser's en
     assert.equal(handles.status, 200);
     assert.deepEqual(handles.body.handles[0], { handle: "rocketsco", status: "free", reliable: true }, "the fake network answers 404");
     assert.equal((await env.call("GET", "/api/projects/zz/playbooks/form/youtube-channel")).status, 404);
+  } finally { await env.close(); }
+});
+
+test("the run lists its agents' browsers and pins an ask to the step being done", async () => {
+  const env = await setup();
+  try {
+    const runId = (await env.call("POST", "/api/projects/p1/playbooks", { playbookId: "demo" })).body.run.id;
+    const run = env.playbooks.store.get(runId);
+    await env.playbooks.store.set(runId, { ...run, agentIds: { builder: "s1", gone: "s9" }, steps: { "cf-token": { state: "done", at: 1 }, build: { state: "doing", at: 2 } } });
+    env.browsers.set("s1", { name: "Builder", open: true, ask: { id: "ask-1", reason: "Solve the captcha", atMs: 3 } });
+    const reply = await env.call("GET", `/api/projects/p1/playbooks/${runId}/browser`);
+    assert.equal(reply.status, 200);
+    assert.deepEqual(reply.body.agents, [{ sessionId: "s1", role: "builder", title: null, name: "Builder", open: true, ask: { id: "ask-1", reason: "Solve the captcha", atMs: 3, stepId: "build" } }]);
+    assert.equal(env.playbooks.runOfAgent("s1")?.id, runId);
+    assert.equal(env.playbooks.runOfAgent("s2"), null);
+    assert.equal((await env.call("GET", `/api/projects/p2/playbooks/${runId}/browser`)).status, 404);
   } finally { await env.close(); }
 });

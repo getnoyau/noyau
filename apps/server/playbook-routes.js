@@ -3,6 +3,7 @@ import express from "express";
 import { cloudflareInventory, verifyAccess } from "./playbook-verify.js";
 import { accountPlan, handleCandidates, validateAccountForm, vaultName } from "../../packages/shared/social-account.js";
 import { checkHandle } from "./social-signup.js";
+import { askedStep } from "./playbooks.js";
 
 const list = (value) => (Array.isArray(value) ? value : []);
 const refuse = (message, statusCode = 403) => Object.assign(new Error(message), { statusCode });
@@ -58,7 +59,8 @@ async function saveFormPassword({ vault, scope, token, network, values, password
 }
 
 // /api/projects/:id/playbooks… : reading needs project read access; every change is the project owner's, from the interface.
-export function playbookRoutes({ playbooks, vault, readProject, ownerProject, vaultScope, vaultToken, cloudflareCache = new Map(), fetchImpl }) {
+// agentBrowser(sessionId) = { name, open, ask } for one of the run's agents, as the conversation shows it.
+export function playbookRoutes({ playbooks, vault, readProject, ownerProject, vaultScope, vaultToken, cloudflareCache = new Map(), fetchImpl, agentBrowser = () => null }) {
   const router = express.Router();
   const handle = (work) => async (request, response, next) => {
     try { response.set("Cache-Control", "no-store").json(await work(request, response)); }
@@ -100,6 +102,18 @@ export function playbookRoutes({ playbooks, vault, readProject, ownerProject, va
     return result;
   }));
   router.get(`${P}/:run`, handle((request) => playbooks.view(playbooks.owned(readProject(request), request.params.run))));
+  // The run's agents with a browser: the founder answers an ask from the run itself.
+  router.get(`${P}/:run/browser`, handle(async (request) => {
+    const view = playbooks.view(playbooks.owned(readProject(request), request.params.run));
+    const roles = new Map(list(view.playbook.agents).map((agent) => [agent.role, agent]));
+    const agents = [];
+    for (const [role, sessionId] of Object.entries(view.agentIds || {})) {
+      const found = await Promise.resolve(agentBrowser(sessionId)).catch(() => null);
+      if (!found) continue;
+      agents.push({ sessionId, role, title: roles.get(role)?.title || null, name: found.name || "", open: Boolean(found.open), ask: found.ask ? { ...found.ask, stepId: askedStep(view.steps, found.ask) } : null });
+    }
+    return { agents };
+  }));
   router.patch(`${P}/:run`, handle((request) => playbooks.update(owner(request), request.params.run, request.body || {})));
   router.delete(`${P}/:run`, handle(async (request) => {
     const projectId = owner(request);

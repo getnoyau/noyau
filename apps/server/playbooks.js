@@ -18,6 +18,14 @@ const fail = (message, statusCode = 400) => Object.assign(new Error(message), { 
 const clean = (value, max) => String(value ?? "").trim().slice(0, max);
 const list = (value) => (Array.isArray(value) ? value : []);
 
+// The step an agent's browser ask belongs to: the agent step it marked "doing" last, else its first ready open step.
+export function askedStep(steps, ask) {
+  if (!ask) return null;
+  const open = list(steps).filter((step) => step.kind !== "access" && step.owner !== "founder" && !["done", "skipped"].includes(step.state));
+  const doing = open.filter((step) => step.state === "doing").sort((a, b) => (b.at || 0) - (a.at || 0));
+  return (doing[0] || open.find((step) => step.ready) || null)?.id || null;
+}
+
 // facts = { secrets: Set(names filled), files: Set(paths present), agents: [{ name, description }], automations: Set(keys), cloudflare: { zones, workers, d1 } | null }
 export function detectStep(detect, facts) {
   if (!detect) return false;
@@ -93,6 +101,14 @@ export class PlaybookService {
 
   runsOf(projectId) {
     return Object.values(this.store.all()).filter((run) => run.projectId === projectId && run.status !== "removed").sort((a, b) => a.startedAt - b.startedAt);
+  }
+
+  // The live run an agent works for: a browser ask from that agent then opens the run.
+  runOfAgent(sessionId) {
+    if (!sessionId) return null;
+    return Object.values(this.store.all())
+      .filter((run) => (run.status === "active" || run.status === "paused") && Object.values(run.agentIds || {}).includes(sessionId))
+      .sort((a, b) => b.updatedAt - a.updatedAt)[0] || null;
   }
 
   owned(projectId, runId) {

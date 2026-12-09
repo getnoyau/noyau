@@ -2066,6 +2066,11 @@ app.use("/api", reviewRoutes({
 }));
 app.use("/api", playbookRoutes({
   playbooks, vault, vaultToken, vaultScope, cloudflareCache: playbookCloudflare,
+  agentBrowser: (sessionId) => {
+    const entry = store.get(sessionId);
+    if (!entry) return null;
+    return { name: entry.name || "", open: Boolean(lentTabs.get(sessionId) || missionBrowsers.get(sessionId)), ask: browserAskOf(sessionId) };
+  },
   readProject: (request) => requireProject(request, "read"),
   ownerProject: (request) => ownerAccess.requireOwner(request),
 }));
@@ -2870,7 +2875,12 @@ async function recoverExpiredClaude(id, metadata = {}) {
 }
 
 // missionBrowsers is created further down; the getter runs per request.
-const conversationService = new ConversationService({ browserAsk: (id) => { const ask = lentTabs.get(id)?.askView() || missionBrowsers.get(id)?.askView() || null; return ask && { ...ask, chrome: lentTabs.extensionPaired(store.get(id)?.profileId || primaryProfileId), inChrome: Boolean(lentTabs.handoverOf(id)) }; }, CONTEXT_TRANSITION_MAX_MS, agentMap, autonomousAgents, dataDir, handover, mcpSignInPending, personalClaude, projectVisible, projects, promptWatcher, providerState, recoverExpiredClaude, store, subagentReader, tmux, usage });
+// The ask an agent's browser waits on, as the conversation and the playbook run show it.
+function browserAskOf(id) {
+  const ask = lentTabs.get(id)?.askView() || missionBrowsers.get(id)?.askView() || null;
+  return ask && { ...ask, chrome: lentTabs.extensionPaired(store.get(id)?.profileId || primaryProfileId), inChrome: Boolean(lentTabs.handoverOf(id)) };
+}
+const conversationService = new ConversationService({ browserAsk: browserAskOf, CONTEXT_TRANSITION_MAX_MS, agentMap, autonomousAgents, dataDir, handover, mcpSignInPending, personalClaude, projectVisible, projects, promptWatcher, providerState, recoverExpiredClaude, store, subagentReader, tmux, usage });
 const buildSessionsResponse = createSessionsView({ adminDisabledEngines, engineUpdates, hostQuotas: (profileId, codexState) => quotaSwitchService.hostQuotas(profileId, codexState), installedAssistants, logoUrl, primaryProfileId, profileService, projects, promptWatcher, providerState, sessionVisible, sessionWritable, store, subagentReader, subscriptions, threadPins, tmux, usage });
 app.use(sessionRoutes({ FULL_ACCESS_REFUSAL, assertDirectoryAllowed, assertProfileLimits, assertSessionOwned, assertSessionWritable, buildSessionsResponse, conversationService, dataDir, engineEntry, heavyReads, installedAssistants, interruptSession, localLlm, logoUrl, profileService, projectImages, projectLogos, projectSetup, projectVisible, projectWritable, projects, refusal, scratchDirectory, sessionHandover, sessionOwned, sessionVisible, signInScreen, store, taskLifecycle, ticketToStart, tmux, usage, workspaceRoot }));
 
@@ -3143,7 +3153,12 @@ app.use(missionBrowserRoutes({
   vaultProject: (projectId, profileId) => (ownerAccess.ownedBy(projects.get(projectId), profileId) ? vaultScope(projectId) : null),
   notifyAsk: (sessionId, ask) => {
     const entry = store.get(sessionId);
-    return push.send({ title: "Your turn in the browser", body: `${entry?.name ? `${entry.name}: ` : ""}${ask.reason}`, kind: "waiting", tag: `browser-ask-${sessionId}`, url: `/?session=${encodeURIComponent(sessionId)}&browser=1` }, entry?.profileId || primaryProfileId);
+    // An agent working for a playbook run: the run view shows the ask with the steps it belongs to.
+    const run = playbooks.runOfAgent(sessionId);
+    const url = run
+      ? `/?view=playbooks&project=${encodeURIComponent(run.projectId)}&run=${encodeURIComponent(run.id)}&browser=1`
+      : `/?session=${encodeURIComponent(sessionId)}&browser=1`;
+    return push.send({ title: "Your turn in the browser", body: `${entry?.name ? `${entry.name}: ` : ""}${ask.reason}`, kind: "waiting", tag: `browser-ask-${sessionId}`, url }, entry?.profileId || primaryProfileId);
   },
 }));
 app.use(sessionPreviewRoutes({ assertSessionWritable, changesSession, httpsPort, port, previews, primaryProfileId, projectSetup, projectVisible, projects, relaunchAgent, root, sessionVisible, store }));
