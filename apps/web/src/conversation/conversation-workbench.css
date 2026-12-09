@@ -62,8 +62,8 @@
 .agent-workbench-module-line > svg { flex: none; color: var(--ny-state-available, var(--ny-accent)); }
 
 /* Waiting for the founder. */
-.agent-workbench-pending { list-style: none; margin: 0; padding: 10px; display: grid; gap: 8px; }
-.agent-workbench-pending-item { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--ny-border-subtle, var(--line)); border-left: 3px solid var(--ny-state-waiting, var(--orange)); border-radius: var(--ny-radius-md, 10px); background: var(--ny-surface); }
+.agent-workbench-pending { list-style: none; margin: 0; padding: 10px; display: grid; gap: 8px; align-content: start; }
+.agent-workbench-pending-item { display: grid; gap: 6px; align-content: start; align-self: start; padding: 10px 12px; border: 1px solid var(--ny-border-subtle, var(--line)); border-left: 3px solid var(--ny-state-waiting, var(--orange)); border-radius: var(--ny-radius-md, 10px); background: var(--ny-surface); }
 .agent-workbench-pending-item small { color: var(--ny-state-waiting, var(--orange)); font: 600 var(--ny-text-2xs, 11px)/1.2 var(--ny-font-mono, ui-monospace, monospace); text-transform: uppercase; letter-spacing: .04em; }
 .agent-workbench-pending-item p { margin: 0; color: var(--ny-text); font-size: var(--ny-text-sm, 13px); line-height: 1.45; overflow-wrap: anywhere; }
 .agent-workbench-pending-item button, .agent-workbench-pending-actions button { justify-self: start; height: 28px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--ny-accent) 45%, transparent); border-radius: var(--ny-radius-pill, 999px); background: var(--ny-accent-soft, transparent); color: var(--ny-text); font: 500 var(--ny-text-xs, 12px)/1 var(--ny-font-sans, inherit); cursor: pointer; }
