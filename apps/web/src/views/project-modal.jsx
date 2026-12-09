@@ -12,6 +12,7 @@ import { api } from "../app/api.js";
 import { ShareDialog } from "../app/lazy-views.jsx";
 import { activeProfileId } from "../app/profile.js";
 import { ProjectImage } from "../app/project-icons.jsx";
+import { ImageCandidateGrid } from "../ui/image-candidate-grid.jsx";
 
 const RepoPicker = React.lazy(() => import("../git-accounts.jsx").then((module) => ({ default: module.RepoPicker })));
 
@@ -65,6 +66,38 @@ export function ProjectModal({ project, isAdmin = false, onClose, onSaved, onOpe
   const [defaultPermissionMode, setDefaultPermissionMode] = useState(validPermissionMode(project?.defaultPermissionMode));
   const [logoPath, setLogoPath] = useState(project?.logoPath || null);
   const [showPicker, setShowPicker] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => { api("/api/system/command-sandbox").then(setSandbox, () => {}); }, []);
+  async function toggle(next) {
+    setBusy(true); setError("");
+    try {
+      const result = await api(`/api/projects/${encodeURIComponent(project.id)}`, { method: "PATCH", body: JSON.stringify({ trustedCommands: next }) });
+      setTrusted(result.project?.trustedCommands === true);
+    } catch (failure) { setError(failure.message); } finally { setBusy(false); }
+  }
+  const hint = sandbox && !sandbox.available
+    ? tr(SANDBOX_HINT[sandbox.reason] || SANDBOX_HINT.missing)
+    : trusted
+      ? tr("projects.projectsGitHooksScriptsPreviews")
+      : tr("projects.gitHooksScriptsPreviewsRun");
+  return <>
+    <label className="checkbox-option project-trust-row"><span><strong>{tr("projects.trustedProjectCommandsWithoutIsolation")}</strong><small>{hint}</small></span><input type="checkbox" role="switch" className="project-switch" checked={trusted} disabled={busy} onChange={(event) => toggle(event.target.checked)} aria-label={tr("projects.trustedProjectCommandsWithoutIsolation")} /></label>
+    {error && <p className="form-error" role="alert">{error}</p>}
+  </>;
+}
+
+export function ProjectModal({ project, isAdmin = false, onClose, onSaved, onOpenGitSettings }) {
+  const [source, setSource] = useState("folder");
+  const [name, setName] = useState(project?.name || "");
+  const [rootPath, setRootPath] = useState(project?.rootPath || "");
+  const [workspaceRoot, setWorkspaceRoot] = useState(null);
+  const [shared, setShared] = useState(Boolean(project?.shared));
+  const [sharing, setSharing] = useState(project?.sharing || null);
+  const [sharingOpen, setSharingOpen] = useState(false);
+  const [todoTracking, setTodoTracking] = useState(project?.todoTracking !== false);
+  const [defaultPermissionMode, setDefaultPermissionMode] = useState(validPermissionMode(project?.defaultPermissionMode));
+  const [logoPath, setLogoPath] = useState(project?.logoPath || null);
+  const [showPicker, setShowPicker] = useState(false);
   const [images, setImages] = useState([]);
   const [imagesLoading, setImagesLoading] = useState(false);
   const [hasMore, setHasMore] = useState(false);
@@ -75,40 +108,12 @@ export function ProjectModal({ project, isAdmin = false, onClose, onSaved, onOpe
   useEffect(() => { api("/api/config").then((config) => setWorkspaceRoot(config.workspaceRoot || null)).catch(() => {}); }, []);
   const automaticFolder = projectFolder({ name }, workspaceRoot).path;
 
-  const fetchImages = useCallback(async (offset = 0, reset = false, search = "") => {
-    if (!project?.id) return;
-    setImagesLoading(true);
-    try {
-      const q = new URLSearchParams({ offset: String(offset), limit: "30" });
-      if (search) q.set("search", search);
-      const res = await api(`/api/projects/${project.id}/images?${q}`);
-      setImages((prev) => (reset ? res.images : [...prev, ...res.images]));
-      setHasMore(Boolean(res.hasMore));
-    } catch {
-      // Ignorer erreur de listage images
-    } finally {
-      setImagesLoading(false);
-    }
+  // Images of the project, a page at a time, for the logo picker.
+  const loadImages = useCallback((offset, search) => {
+    const query = new URLSearchParams({ offset: String(offset), limit: "30" });
+    if (search) query.set("search", search);
+    return api(`/api/projects/${project.id}/images?${query}`);
   }, [project?.id]);
-
-  useEffect(() => {
-    if (showPicker && project?.id && images.length === 0 && !imagesLoading) {
-      fetchImages(0, true, searchQuery);
-    }
-  }, [showPicker, project?.id, images.length, imagesLoading, fetchImages, searchQuery]);
-
-  function handleLogoSearch(event) {
-    const val = event.target.value;
-    setSearchQuery(val);
-    fetchImages(0, true, val);
-  }
-
-  function handleGridScroll(event) {
-    const { scrollTop, scrollHeight, clientHeight } = event.currentTarget;
-    if (scrollHeight - scrollTop - clientHeight < 60 && hasMore && !imagesLoading) {
-      fetchImages(images.length, false, searchQuery);
-    }
-  }
 
   const repoMode = !project && source === "repo";
   async function submit(event) {
@@ -208,48 +213,8 @@ export function ProjectModal({ project, isAdmin = false, onClose, onSaved, onOpe
               </div>
 
               {showPicker && (
-                <div className="project-logo-browser">
-                  <input
-                    type="search"
-                    value={searchQuery}
-                    onChange={handleLogoSearch}
-                    placeholder={tr("projects.filterProjectImages")}
-                    className="project-logo-search-input"
-                  />
-                  <div className="project-logo-grid" onScroll={handleGridScroll}>
-                    {images.map((img) => {
-                      const isSelected = logoPath === img.path;
-                      return (
-                        <button
-                          key={img.path}
-                          type="button"
-                          className={`project-logo-thumb-btn ${isSelected ? "selected" : ""}`}
-                          onClick={() => setLogoPath(img.path)}
-                          title={`${img.relativePath} (${img.name})`}
-                        >
-                          <ProjectImage
-                            src={`/api/projects/${project.id}/image-file?path=${encodeURIComponent(img.path)}`}
-                            alt={img.name}
-                            loading="lazy"
-                          />
-                          <span className="project-logo-thumb-label">{img.name}</span>
-                          {isSelected && <span className="project-logo-thumb-check">✓</span>}
-                        </button>
-                      );
-                    })}
-                    {imagesLoading && (
-                      <div className="project-logo-loading-more">{tr("projects.loadingImages")}</div>
-                    )}
-                    {!imagesLoading && images.length === 0 && (
-                      <div className="project-logo-empty-hint">{tr("projects.noImagesFoundProject")}</div>
-                    )}
-                  </div>
-                  {hasMore && !imagesLoading && (
-                    <p className="form-hint" style={{ marginTop: "6px", marginBottom: "0" }}>
-                      {tr("projects.scrollDownLoadMoreImages")}
-                    </p>
-                  )}
-                </div>
+                <ImageCandidateGrid load={loadImages} selected={logoPath} onSelect={setLogoPath}
+                  srcOf={(image) => `/api/projects/${project.id}/image-file?path=${encodeURIComponent(image.path)}`} />
               )}
             </div>
           )}
