@@ -22,6 +22,7 @@ import { reminderPermission } from "./plugins/bridge.js";
 import { STORE_BUILD } from "./native-store.js";
 import { homeFetch, isHomeServer, openHomeSocket } from "./noyau-home-e2e.js";
 import { desktopE2eSocket } from "./desktop-e2e-socket.js";
+import { runTarget } from "./playbook-links.js";
 
 export const isNative = Capacitor.isNativePlatform();
 export function nativeServer() {
@@ -103,8 +104,8 @@ if (isNative) {
   const widgetLink = (url) => { const action = parseWidgetUrl(url); if (!action) return; (window.__noyauWidgetActions ||= []).push(action); window.dispatchEvent(new CustomEvent("noyau:widget-action", { detail: action })); };
   App.addListener("appUrlOpen", ({ url }) => widgetLink(url));
   App.getLaunchUrl().then((launch) => widgetLink(launch?.url)).catch(() => {});
-  LocalNotifications.addListener("localNotificationActionPerformed", ({ notification }) => { if (notification.extra?.module === "groceries") window.dispatchEvent(new CustomEvent("noyau:native-navigation", { detail: { view: "groceries" } })); else if (notification.extra?.module === "agent" && notification.extra?.session) window.dispatchEvent(new CustomEvent("noyau:native-navigation", { detail: { session: notification.extra.session } })); else if (notification.extra?.module === "plugin" && /^plugin:[a-z0-9-]+\/[a-z0-9-]+$/.test(notification.extra.view || "")) window.dispatchEvent(new CustomEvent("noyau:native-navigation", { detail: { view: notification.extra.view } })); else if (notification.extra?.module === "server") { const target = new URL(notification.extra.url || "/", location.origin); window.dispatchEvent(new CustomEvent("noyau:native-navigation", { detail: { view: target.searchParams.get("view") || "dashboard", session: target.searchParams.get("session") } })); } });
-  PushNotifications.addListener("pushNotificationActionPerformed", ({ notification }) => { const target = new URL(notification.data?.url || "/", location.origin); window.dispatchEvent(new CustomEvent("noyau:native-navigation", { detail: { view: target.searchParams.get("view") || "dashboard", session: target.searchParams.get("session") } })); });
+  LocalNotifications.addListener("localNotificationActionPerformed", ({ notification }) => { if (notification.extra?.module === "groceries") window.dispatchEvent(new CustomEvent("noyau:native-navigation", { detail: { view: "groceries" } })); else if (notification.extra?.module === "agent" && notification.extra?.session) window.dispatchEvent(new CustomEvent("noyau:native-navigation", { detail: { session: notification.extra.session } })); else if (notification.extra?.module === "plugin" && /^plugin:[a-z0-9-]+\/[a-z0-9-]+$/.test(notification.extra.view || "")) window.dispatchEvent(new CustomEvent("noyau:native-navigation", { detail: { view: notification.extra.view } })); else if (notification.extra?.module === "server") { const target = new URL(notification.extra.url || "/", location.origin); window.dispatchEvent(new CustomEvent("noyau:native-navigation", { detail: { view: target.searchParams.get("view") || "dashboard", session: target.searchParams.get("session"), ...runTarget(target.searchParams) } })); } });
+  PushNotifications.addListener("pushNotificationActionPerformed", ({ notification }) => { const target = new URL(notification.data?.url || "/", location.origin); window.dispatchEvent(new CustomEvent("noyau:native-navigation", { detail: { view: target.searchParams.get("view") || "dashboard", session: target.searchParams.get("session"), ...runTarget(target.searchParams) } })); });
 }
 
 export function nativeLocalAlertsEnabled(profileId) { return Boolean(isNative && profileId && localStorage.getItem(localAlertKey(nativeServer(), profileId)) === "1"); }

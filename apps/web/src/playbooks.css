@@ -163,6 +163,23 @@
 .pb-step-body p { font-size: var(--ny-text-xs); color: var(--ny-text-muted); line-height: 1.45; }
 .pb-step-body small { font-size: var(--ny-text-xs); }
 .pb-note { color: var(--ny-text-muted); font-style: italic; }
+.pb-step-ask { display: flex; align-items: flex-start; gap: var(--ny-space-1); color: var(--ny-text); font-weight: var(--ny-weight-medium); overflow-wrap: anywhere; }
+.pb-step-ask svg { flex: none; margin-top: 2px; color: var(--ny-accent); }
+.pb-step.is-asking { box-shadow: inset 3px 0 0 var(--ny-accent); }
+
+/* A run's agents in their browser: the ask card, then the live page. */
+.pb-browsers { display: grid; gap: var(--ny-space-3); }
+.pb-browser { display: grid; gap: var(--ny-space-2); padding: var(--ny-space-3) var(--ny-space-4); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface); min-width: 0; }
+.pb-browser.is-asking { border-color: var(--ny-accent); }
+/* The section already wears the accent border: the card inside sits flat. */
+.pb-browser .agent-chat-browser-ask { margin: 0; padding: 0; border: 0; background: none; }
+.pb-browser-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-2); flex-wrap: wrap; min-height: 32px; }
+.pb-browser-title { display: inline-flex; align-items: center; gap: var(--ny-space-2); min-width: 0; font-size: var(--ny-text-sm); }
+.pb-browser-title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--ny-weight-medium); }
+.pb-browser-title svg { flex: none; color: var(--ny-accent); }
+.pb-browser-head > button { display: inline-flex; align-items: center; gap: var(--ny-space-1); min-height: 32px; }
+.pb-chip.is-waiting { background: color-mix(in srgb, var(--ny-accent) 18%, transparent); color: var(--ny-text); }
+.pb-browser-pane { display: flex; flex-direction: column; height: min(640px, 70vh); min-height: 360px; border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-md); overflow: hidden; }
 .pb-who { font-size: var(--ny-text-2xs); color: var(--ny-text-muted); padding: 0 var(--ny-space-2); min-height: 18px; display: inline-flex; align-items: center; border-radius: var(--ny-radius-pill); background: var(--ny-surface-hover); }
 .pb-who.mine { color: var(--ny-accent); background: var(--ny-accent-soft); }
 .pb-step-actions { display: flex; align-items: center; gap: var(--ny-space-2); }

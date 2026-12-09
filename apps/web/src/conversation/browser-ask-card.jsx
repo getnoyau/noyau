@@ -7,14 +7,17 @@ import { tr } from "../i18n.js";
 import { BotCheckNotice, OpenInMyBrowser } from "../mission-browser/bot-check-notice.jsx";
 import { ChromeRequests, ContinueInChromeButton, suitsUserChrome, useUserChrome } from "../mission-browser/continue-in-chrome.jsx";
 import { ClampedText } from "../mission-browser/clamped-text.jsx";
+// The card also shows in a playbook run, where the conversation styles may not be loaded yet.
+import "../agent-conversation.css";
 
 export function openBrowserPane() {
   window.dispatchEvent(new CustomEvent("noyau:open-timeline", { detail: { pane: "browser" } }));
 }
 
-export function BrowserAskCard({ ask, api = null, sessionId = "" }) {
+// onOpen: where "Open the browser" leads (the conversation's side pane by default, the run's own pane in a playbook).
+export function BrowserAskCard({ ask, api = null, sessionId = "", onOpen = openBrowserPane }) {
   const wantsChrome = Boolean(api && sessionId && !ask.lent && !ask.inChrome && suitsUserChrome(ask));
-  const chrome = useUserChrome({ api: wantsChrome ? api : null, sessionId, url: ask.url, paired: Boolean(ask.chrome), onStarted: openBrowserPane });
+  const chrome = useUserChrome({ api: wantsChrome ? api : null, sessionId, url: ask.url, paired: Boolean(ask.chrome), onStarted: onOpen });
   const offersChrome = wantsChrome && chrome.available;
   // A hand-over already running: the same button only shows it.
   const showsChrome = offersChrome || Boolean(ask.inChrome);
@@ -31,9 +34,9 @@ export function BrowserAskCard({ ask, api = null, sessionId = "" }) {
       {ask.botCheck && !showsChrome && <BotCheckNotice withButton={false} />}
       {offersChrome && <ChromeRequests chrome={chrome} />}
       <div className="agent-chat-secret-row">
-        {showsChrome && <ContinueInChromeButton onClick={ask.inChrome ? openBrowserPane : chrome.continue} busy={ask.inChrome ? "" : chrome.busy} />}
+        {showsChrome && <ContinueInChromeButton onClick={ask.inChrome ? onOpen : chrome.continue} busy={ask.inChrome ? "" : chrome.busy} />}
         {ask.botCheck && !showsChrome && <OpenInMyBrowser url={ask.url} isPrimary />}
-        {!ask.inChrome && <button type="button" className={`${isPaneMain ? "primary" : "ghost"} agent-chat-secret-save`} onClick={openBrowserPane} data-testid="browser-ask-open">{tr("conversation.browserAskOpen")}</button>}
+        {!ask.inChrome && <button type="button" className={`${isPaneMain ? "primary" : "ghost"} agent-chat-secret-save`} onClick={onOpen} data-testid="browser-ask-open">{tr("conversation.browserAskOpen")}</button>}
       </div>
     </div>
   );

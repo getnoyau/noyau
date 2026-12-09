@@ -6,6 +6,7 @@ import { tr } from "./i18n.js";
 import { relativeDate, upcomingDate } from "./relative-date.js";
 import { SwipeRow } from "./mobile/swipe-row.jsx";
 import "./notification-center.css";
+import { runTarget } from "./playbook-links.js";
 
 const PHONE = "(max-width: 759px)";
 const POLL = 30_000;
@@ -108,7 +109,7 @@ export function openNotificationTarget(url) {
   if (share) { try { sessionStorage.setItem("noyau:open-share", share); } catch {} window.dispatchEvent(new CustomEvent("noyau:open-share", { detail: { key: share } })); }
   if (note) { window.dispatchEvent(new CustomEvent("noyau:navigate-note", { detail: { id: note } })); return; }
   if (todo) { window.dispatchEvent(new CustomEvent("noyau:navigate-todo", { detail: { id: todo } })); return; }
-  window.dispatchEvent(new CustomEvent("noyau:native-navigation", { detail: { view: params.get("view") || (session ? null : "dashboard"), session } }));
+  window.dispatchEvent(new CustomEvent("noyau:native-navigation", { detail: { view: params.get("view") || (session ? null : "dashboard"), session, ...runTarget(params) } }));
 }
 
 const KIND_ICON = { reminder: "bell", todo: "task", note: "note", share: "people" };

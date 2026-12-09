@@ -7,6 +7,7 @@ import { LockScreen, vaultSessions } from "./vault-view.jsx";
 import { planCounts } from "../../../packages/shared/playbook-plan.js";
 import AccountForm from "./playbook-account-form.jsx";
 import ReviewQueue from "./playbooks-reviews.jsx";
+import { RunBrowsers, useRunBrowsers } from "./playbook-run-browser.jsx";
 import { SERVICE_LOGOS } from "./service-logos.js";
 import { findSkill, openSkill } from "./skill-links.js";
 import { Modal } from "./ui/modal.jsx";
@@ -414,10 +415,11 @@ function ManualSession({ view, onStep, busy, reviewOf, onReview }) {
   </section>;
 }
 
-function StepRow({ step, view, onStep, onGate, onAccess, busy, reviewOf, onReview }) {
+function StepRow({ step, view, onStep, onGate, onAccess, busy, reviewOf, onReview, browserAskOf }) {
+  const browserAsk = browserAskOf?.(step.id) || null;
   const who = step.kind === "access" || step.owner === "founder" ? tr("playbooks.youInformal") : step.gate === "approve" ? tr("playbooks.agentThen") : tr("common.agent");
   const waitingMe = step.state === "waiting" && step.gate === "approve";
-  return <li className={`pb-step ${step.state} ${step.ready ? "" : "blocked"}`}>
+  return <li className={`pb-step ${step.state} ${step.ready ? "" : "blocked"}${browserAsk ? " is-asking" : ""}`}>
     <span className={`pb-state ${step.state}`} title={STATE_LABEL[step.state]}>{step.state === "done" ? <AppIcon name="check" size={12} /> : null}</span>
     <div className="pb-step-body">
       <div className="pb-step-line">
@@ -427,6 +429,7 @@ function StepRow({ step, view, onStep, onGate, onAccess, busy, reviewOf, onRevie
       {pick(step.detail) && <p>{pick(step.detail)}</p>}
       {!step.ready && !finished(step) && <small className="pb-muted">{tr("playbooks.after", list(step.needs).map((id) => pick(view.steps.find((item) => item.id === id)?.title) || id).join(", "))}</small>}
       {step.note && <small className="pb-note">{step.note}</small>}
+      {browserAsk && <small className="pb-step-ask" data-testid="playbook-step-ask"><AppIcon name="globe" size={12} /><span>{tr("playbooks.waitingYouReason", browserAsk.reason)}</span></small>}
       <Tips text={step.tips} />
     </div>
     <div className="pb-step-actions">
@@ -479,7 +482,7 @@ function RemoveDialog({ view, onCancel, onConfirm, busy }) {
 const ackKey = (runId) => `noyau:playbook-started:${runId}`;
 const readAck = (runId) => { try { return localStorage.getItem(ackKey(runId)) === "1"; } catch { return false; } };
 
-function RunScreen({ api, project, runId, card, initial, focus, onBack, onChanged, reviewOf, onReview }) {
+function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = false, onBack, onChanged, reviewOf, onReview }) {
   const [view, setView] = useState(initial || null);
   const [tab, setTab] = useState(null);
   const [accessFocus, setAccessFocus] = useState(null);
@@ -488,6 +491,16 @@ function RunScreen({ api, project, runId, card, initial, focus, onBack, onChange
   const [removing, setRemoving] = useState(false);
   const base = `/api/projects/${encodeURIComponent(project.id)}/playbooks/${encodeURIComponent(runId)}`;
   const accept = useCallback((next) => { setView(next); onChanged?.(next); }, [onChanged]);
+  const browsers = useRunBrowsers({ api, base, enabled: Boolean(view?.launchedAt) || focusBrowser });
+  const browserAskOf = (stepId) => browsers.find((agent) => agent.ask?.stepId === stepId)?.ask || null;
+  // An ask answered or a new one: the agent moves its steps around it, so the plan is read again.
+  const askKey = browsers.map((agent) => agent.ask?.id || "").join(",");
+  const lastAskKey = useRef(askKey);
+  useEffect(() => {
+    if (askKey === lastAskKey.current) return;
+    lastAskKey.current = askKey;
+    api(base).then(setView).catch(() => {});
+  }, [api, base, askKey]);
   useEffect(() => { api(base).then(accept).catch((failure) => setError(failure.message)); }, [api, base]); // eslint-disable-line react-hooks/exhaustive-deps
   const act = async (work) => {
     setBusy(true); setError("");
@@ -536,6 +549,7 @@ function RunScreen({ api, project, runId, card, initial, focus, onBack, onChange
       </div>
     </header>
     {error && <p className="pb-error" role="alert">{error}</p>}
+    <RunBrowsers api={api} project={project} agents={browsers} focusBrowser={focusBrowser} />
     <StageBar view={view} onGo={goStep} />
     <nav className="pb-tabs" role="tablist">
       {tabs.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={screen === id} className={screen === id ? "active" : ""} onClick={() => setTab(id)}>{label}</button>)}
@@ -544,7 +558,7 @@ function RunScreen({ api, project, runId, card, initial, focus, onBack, onChange
     {screen === "prereqs" && <Prerequisites view={view} busy={busy} onConfirm={(id) => patch({ prerequisites: { [id]: true } })} onStart={() => { try { localStorage.setItem(ackKey(view.id), "1"); } catch {} setTab(accessMissing.length ? "access" : "plan"); }} />}
     {screen === "access" && <AccessSession api={api} project={project} view={view} focus={accessFocus} onRun={accept} />}
     {screen === "manual" && <ManualSession view={view} busy={busy} onStep={onStep} reviewOf={reviewOf} onReview={onReview} />}
-    {screen === "plan" && <PlanList view={view} busy={busy} onStep={onStep} onGate={onGate} onAccess={openAccess} reviewOf={reviewOf} onReview={onReview} />}
+    {screen === "plan" && <PlanList view={view} busy={busy} onStep={onStep} onGate={onGate} onAccess={openAccess} reviewOf={reviewOf} onReview={onReview} browserAskOf={browserAskOf} />}
     {removing && <RemoveDialog view={view} busy={busy} onCancel={() => setRemoving(false)} onConfirm={async (choice) => {
       const done = await act(() => api(base, { method: "DELETE", headers: { "X-Noyau-Vault": vaultSessions.get(project.id) || "" }, body: JSON.stringify(choice) }));
       if (done) { setRemoving(false); onChanged?.(null); onBack(); }
@@ -576,19 +590,27 @@ function RunCard({ run, onOpen }) {
   </button>;
 }
 
+// focus = { id } opens a playbook's page; { runId, projectId, browser } opens a run, its browser first (an ask's notification).
+const focusScreen = (focus) => (focus?.runId ? { name: "run", runId: focus.runId, focusBrowser: Boolean(focus.browser) } : focus?.id ? { name: "detail", id: focus.id } : null);
+
 export default function PlaybooksView({ api, projects = [], initialProjectId = null, focus = null }) {
-  const [projectId, setProjectId] = useState(() => initialProjectId || projects[0]?.id || null);
+  const [projectId, setProjectId] = useState(() => focus?.projectId || initialProjectId || projects[0]?.id || null);
   const [catalog, setCatalog] = useState(cache.catalog);
   const [runs, setRuns] = useState(() => cache.runs.get(projectId) || null);
   const [todo, setTodo] = useState(() => cache.todo.get(projectId) || []);
   const [category, setCategory] = useState("all");
-  const [screen, setScreen] = useState(() => { const resume = cache.resume; cache.resume = null; if (focus) seenFocus.add(focus); return resume || (focus?.id ? { name: "detail", id: focus.id } : { name: "catalog" }); });
+  const [screen, setScreen] = useState(() => { const resume = cache.resume; cache.resume = null; if (focus) seenFocus.add(focus); return resume || focusScreen(focus) || { name: "catalog" }; });
   const [skills, setSkills] = useState(cache.skills);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const project = projects.find((item) => item.id === projectId) || null;
   useEffect(() => { if (initialProjectId) setProjectId(initialProjectId); }, [initialProjectId]);
-  useEffect(() => { if (focus?.id && !seenFocus.has(focus)) { seenFocus.add(focus); setScreen({ name: "detail", id: focus.id }); } }, [focus]);
+  useEffect(() => {
+    if (!focus || seenFocus.has(focus) || !focusScreen(focus)) return;
+    seenFocus.add(focus);
+    if (focus.projectId) setProjectId(focus.projectId);
+    setScreen(focusScreen(focus));
+  }, [focus]);
   // Projects can arrive after the view mounts: pick the first one then, as on a direct load.
   useEffect(() => { if (!projectId && projects[0]?.id) setProjectId(projects[0].id); }, [projectId, projects]);
   useEffect(() => { api("/api/playbooks").then((reply) => { cache.catalog = reply.playbooks || []; setCatalog(cache.catalog); }).catch((failure) => setError(failure.message)); }, [api]);
@@ -628,7 +650,7 @@ export default function PlaybooksView({ api, projects = [], initialProjectId = n
   }
   if (screen.name === "run" && project) {
     const reviewOf = (stepId) => reviewsWaiting.find((item) => item.runId === screen.runId && item.stepId === stepId)?.id || null;
-    return <div className="pb-view"><RunScreen key={screen.runId} api={api} project={project} runId={screen.runId} initial={screen.initial} focus={screen.focus} card={cardOf(screen.initial?.playbookId || list(runs).find((run) => run.id === screen.runId)?.playbookId)} onChanged={() => refresh().catch(() => {})} onBack={() => setScreen({ name: "catalog" })}
+    return <div className="pb-view"><RunScreen key={screen.runId} api={api} project={project} runId={screen.runId} initial={screen.initial} focus={screen.focus} focusBrowser={Boolean(screen.focusBrowser)} card={cardOf(screen.initial?.playbookId || list(runs).find((run) => run.id === screen.runId)?.playbookId)} onChanged={() => refresh().catch(() => {})} onBack={() => setScreen({ name: "catalog" })}
       reviewOf={reviewOf} onReview={(id) => setScreen({ name: "reviews", focus: id, back: { name: "run", runId: screen.runId, initial: list(runs).find((run) => run.id === screen.runId) } })} /></div>;
   }
   return <div className="pb-view">

@@ -14,6 +14,9 @@ const OFFLINE_ALLOWED_VIEWS = ["offline-home", "todos", "notes", "settings"];
 // Former built-in pages kept as addresses (saved view, deep link) and sent to the plugin page that declares them as alias.
 const LEGACY_PLUGIN_PAGES = ["calendar", "groceries", "finances", "finance-transactions", "finance-agent", "finance-modules", "finance-banking"];
 
+// A playbook run opened by address (an ask's notification): browser=1 shows the agent's browser first.
+const playbookRunFocus = (runId, projectId, browser) => (runId ? { runId, projectId: projectId || null, browser: browser === "1" || browser === true } : null);
+
 function initialViewFromLocation(initialNativeNavigation) {
   const query = new URLSearchParams(location.search);
   const queryView = query.get("view");
@@ -43,7 +46,10 @@ export function useNavigation({ auth, offlineMode, enabledModules, pluginContrib
   const [skillsInitialScope, setSkillsInitialScope] = useState(null);
   const [skillsInitialSkill, setSkillsInitialSkill] = useState(null);
   const [playbooksProject, setPlaybooksProject] = useState(null);
-  const [playbookFocus, setPlaybookFocus] = useState(null);
+  const [playbookFocus, setPlaybookFocus] = useState(() => {
+    const query = new URLSearchParams(location.search);
+    return query.get("view") === "playbooks" ? playbookRunFocus(query.get("run"), query.get("project"), query.get("browser")) : null;
+  });
 
   const openAgentSession = useCallback((id) => setActiveId(id || null), []);
 
@@ -140,7 +146,8 @@ export function useNavigation({ auth, offlineMode, enabledModules, pluginContrib
 
   useEffect(() => {
     const onNativeNav = (event) => {
-      const { view: target, session } = event.detail || {};
+      const { view: target, session, run, project, browser } = event.detail || {};
+      if (target === "playbooks" && run) setPlaybookFocus(playbookRunFocus(run, project, browser));
       setActiveId(session || null);
       if (target) setView(target);
     };
