@@ -26,6 +26,13 @@ export function askedStep(steps, ask) {
   return (doing[0] || open.find((step) => step.ready) || null)?.id || null;
 }
 
+// The logo picked for the project, when the avatar renderer can read it (inside the project folder).
+function ownLogo(project) {
+  if (!project?.logoPath || !project.rootPath) return null;
+  const relative = path.relative(path.resolve(project.rootPath), path.resolve(project.logoPath));
+  return relative && !relative.startsWith("..") && !path.isAbsolute(relative) ? relative.split(path.sep).join("/") : null;
+}
+
 // facts = { secrets: Set(names filled), files: Set(paths present), agents: [{ name, description }], automations: Set(keys), cloudflare: { zones, workers, d1 } | null }
 export function detectStep(detect, facts) {
   if (!detect) return false;
@@ -158,7 +165,7 @@ export class PlaybookService {
     if (!book.form) throw fail("This playbook has no form.", 404);
     const project = this.deps.project?.(projectId) || {};
     const facts = await projectFacts(project.rootPath).catch(() => ({}));
-    const proposal = prefillAccount({ name: project.name, url: project.url || project.website || facts.url, description: project.description || facts.description, logo: facts.logo }, { language });
+    const proposal = prefillAccount({ name: project.name, url: project.url || project.website || facts.url, description: project.description || facts.description, logo: ownLogo(project) || facts.logo }, { language });
     const previous = Object.values(this.store.all()).filter((run) => run.projectId === projectId && run.inputs).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
     const same = previous.find((run) => run.playbookId === playbookId);
     const remembered = same?.inputs || previous[0]?.inputs || null;

@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import crypto from "node:crypto";
+import fs from "node:fs/promises";
+import path from "node:path";
 import express from "express";
+import { SVG_SANDBOX } from "./http/headers.js";
+import { IMAGE_EXTENSIONS } from "./project-logo.js";
+import { sendConfined } from "./safe-file.js";
+import { DEFAULT_SOURCE, NOYAU_LOGO, resolveSource } from "./social-assets.js";
 import { cloudflareInventory, verifyAccess } from "./playbook-verify.js";
 import { accountPlan, handleCandidates, validateAccountForm, vaultName } from "../../packages/shared/social-account.js";
 import { checkHandle } from "./social-signup.js";
@@ -58,9 +65,41 @@ async function saveFormPassword({ vault, scope, token, network, values, password
   return name;
 }
 
+// Avatar and banner sources: images the asset renderer can read (inside the project folder), and the founder's uploads.
+const UPLOAD_TYPES = { "image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "image/svg+xml": ".svg" };
+// Base64 of 3 MB fits the 4 MB JSON body the server allows this route.
+const MAX_UPLOAD_BYTES = 3 * 1024 * 1024;
+export const UPLOAD_DIR = ".noyau/social/source";
+const toPosix = (value) => value.split(path.sep).join("/");
+
+async function sourceImage(root, source) {
+  const value = String(source || "");
+  if (root && value) {
+    const target = (() => { try { return resolveSource(root, value); } catch { return null; } })();
+    if (target && IMAGE_EXTENSIONS.has(path.extname(target).toLowerCase()) && await fs.stat(target).then((stat) => stat.isFile(), () => false)) return { file: target, roots: [root] };
+  }
+  // The default source falls back to Noyau's own logo, as the renderer does.
+  if (value === DEFAULT_SOURCE) return { file: NOYAU_LOGO, roots: [path.dirname(NOYAU_LOGO)] };
+  return null;
+}
+
+async function saveUpload(root, { name, data, mime }) {
+  const ext = UPLOAD_TYPES[String(mime || "")];
+  if (!ext) throw refuse("Upload a PNG, JPEG, WebP or SVG image.", 400);
+  const bytes = Buffer.from(String(data || ""), "base64");
+  if (!bytes.length) throw refuse("The image is empty.", 400);
+  if (bytes.length > MAX_UPLOAD_BYTES) throw refuse("The image is over 3 MB.", 413);
+  const stem = path.basename(String(name || "logo"), path.extname(String(name || ""))).toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "logo";
+  const relative = `${UPLOAD_DIR}/${stem}-${crypto.createHash("sha256").update(bytes).digest("hex").slice(0, 8)}${ext}`;
+  await fs.mkdir(path.join(root, UPLOAD_DIR), { recursive: true });
+  await fs.writeFile(resolveSource(root, relative), bytes);
+  return relative;
+}
+
 // /api/projects/:id/playbooks… : reading needs project read access; every change is the project owner's, from the interface.
 // agentBrowser(sessionId) = { name, open, ask } for one of the run's agents, as the conversation shows it.
-export function playbookRoutes({ playbooks, vault, readProject, ownerProject, vaultScope, vaultToken, cloudflareCache = new Map(), fetchImpl, agentBrowser = () => null }) {
+// projectRoot(projectId) = the project folder; listImages(roots, { offset, limit, search }) = the project logo service's listing.
+export function playbookRoutes({ playbooks, vault, readProject, ownerProject, vaultScope, vaultToken, cloudflareCache = new Map(), fetchImpl, agentBrowser = () => null, projectRoot = () => null, listImages = async () => ({ images: [], hasMore: false }) }) {
   const router = express.Router();
   const handle = (work) => async (request, response, next) => {
     try { response.set("Cache-Control", "no-store").json(await work(request, response)); }
@@ -83,6 +122,44 @@ export function playbookRoutes({ playbooks, vault, readProject, ownerProject, va
     if (!book.form) throw refuse("This playbook has no form.", 404);
     const candidates = handleCandidates(book.form.network, { brand: String(request.query.brand || "").slice(0, 40), handles: String(request.query.handles || "").slice(0, 200) }).slice(0, 4);
     return { handles: await Promise.all(candidates.map((handle) => checkHandle(book.form.network, handle, { fetchImpl }))) };
+  }));
+  const formBook = (playbookId) => {
+    const book = playbooks.book(playbookId);
+    if (!book.form) throw refuse("This playbook has no form.", 404);
+    return book;
+  };
+  // Candidate sources: the project folder's images, as paths relative to it (what the form stores).
+  router.get(`${P}/form/:playbook/sources`, handle(async (request) => {
+    const projectId = readProject(request);
+    formBook(request.params.playbook);
+    const root = projectRoot(projectId);
+    if (!root) return { images: [], hasMore: false };
+    const reply = await listImages([root], { offset: Number(request.query.offset) || 0, limit: Math.min(60, Number(request.query.limit) || 30), search: String(request.query.search || "").slice(0, 80) });
+    const images = list(reply.images).map((image) => ({ path: toPosix(path.relative(root, image.path)), name: image.name, relativePath: toPosix(path.relative(root, image.path)) }))
+      .filter((image) => image.path && !image.path.startsWith(".."));
+    return { images, hasMore: Boolean(reply.hasMore) };
+  }));
+  router.get(`${P}/form/:playbook/source`, async (request, response, next) => {
+    try {
+      const projectId = readProject(request);
+      formBook(request.params.playbook);
+      const found = await sourceImage(projectRoot(projectId), request.query.path);
+      if (!found) return response.status(404).end();
+      const ext = path.extname(found.file).toLowerCase();
+      response.setHeader("Cache-Control", "private, no-cache");
+      if (ext === ".svg") response.setHeader("Content-Security-Policy", SVG_SANDBOX);
+      await sendConfined(request, response, found.file, found.roots, { type: ext });
+    } catch (error) {
+      if (error.statusCode) return response.status(error.statusCode).end();
+      next(error);
+    }
+  });
+  router.post(`${P}/form/:playbook/source`, handle(async (request) => {
+    const projectId = owner(request);
+    formBook(request.params.playbook);
+    const root = projectRoot(projectId);
+    if (!root) throw refuse("This project has no folder to keep the image in.", 409);
+    return { path: await saveUpload(root, request.body || {}) };
   }));
   router.post(P, handle(async (request, response) => {
     const projectId = owner(request);

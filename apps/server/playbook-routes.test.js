@@ -44,6 +44,9 @@ async function setup() {
   };
   const owners = { p1: "me" };
   const browsers = new Map();
+  const repo = path.join(dir, "repo");
+  await fs.mkdir(path.join(repo, "brand"), { recursive: true });
+  await fs.writeFile(path.join(repo, "brand", "mark.svg"), '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>');
   const sessions = { s1: { projectId: "p1" }, s2: { projectId: "p2" } };
   const app = express();
   app.use(express.json());
@@ -63,6 +66,8 @@ async function setup() {
   }));
   app.use("/api", playbookRoutes({
     playbooks, vault, cloudflareCache: cache, fetchImpl, agentBrowser: (id) => browsers.get(id) || null,
+    projectRoot: (id) => (id === "p1" ? repo : null),
+    listImages: async ([root], { search }) => ({ images: [{ path: path.join(root, "brand", "mark.svg"), name: "mark.svg" }, { path: path.join(dir, "outside.png"), name: "outside.png" }].filter((image) => image.name.includes(search || "")), hasMore: false }),
     vaultScope: (id) => `project-${id}`, vaultToken: (request) => request.get("x-noyau-vault"),
     readProject: (request) => (owners[request.params.id] ? request.params.id : failWith("Project not found.", 404)),
     ownerProject: (request) => (owners[request.params.id] === request.profile.id ? request.params.id : failWith("Seul le propriétaire.", 403)),
@@ -73,7 +78,7 @@ async function setup() {
     const response = await fetch(base + url, { method, headers: { "content-type": "application/json", "x-noyau-vault": token, ...headers }, body: body ? JSON.stringify(body) : undefined });
     return { status: response.status, body: await response.json() };
   };
-  return { dir, vault, token, cache, seen, call, playbooks, browsers, close: async () => { server.close(); await fs.rm(dir, { recursive: true, force: true }); } };
+  return { dir, repo, base, vault, token, cache, seen, call, playbooks, browsers, close: async () => { server.close(); await fs.rm(dir, { recursive: true, force: true }); } };
 }
 
 test("the access session stores the token, verifies it and never sends it back", async () => {
@@ -176,5 +181,27 @@ test("the run lists its agents' browsers and pins an ask to the step being done"
     assert.equal(env.playbooks.runOfAgent("s1")?.id, runId);
     assert.equal(env.playbooks.runOfAgent("s2"), null);
     assert.equal((await env.call("GET", `/api/projects/p2/playbooks/${runId}/browser`)).status, 404);
+  } finally { await env.close(); }
+});
+
+test("the avatar picker lists the project's images, serves them, falls back to Noyau's logo and keeps uploads in the project", async () => {
+  const env = await setup();
+  try {
+    const book = "/api/projects/p1/playbooks/form/youtube-channel";
+    const listed = await env.call("GET", `${book}/sources`);
+    assert.deepEqual(listed.body.images.map((image) => image.path), ["brand/mark.svg"], "only images inside the project folder");
+    const svg = await fetch(`${env.base}${book}/source?path=brand/mark.svg`);
+    assert.equal(svg.status, 200);
+    assert.match(svg.headers.get("content-security-policy") || "", /sandbox/);
+    assert.equal((await fetch(`${env.base}${book}/source?path=docs/brand/logo-dark.svg`)).status, 200, "the default falls back to Noyau's logo");
+    assert.equal((await fetch(`${env.base}${book}/source?path=../outside.png`)).status, 404);
+    assert.equal((await fetch(`${env.base}${book}/source?path=brand/missing.png`)).status, 404);
+    assert.equal((await fetch(`${env.base}/api/projects/p1/playbooks/form/demo/source?path=brand/mark.svg`)).status, 404, "only a playbook with a form");
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64");
+    const uploaded = await env.call("POST", `${book}/source`, { name: "My Logo.png", mime: "image/png", data: png.toString("base64") });
+    assert.match(uploaded.body.path, /^\.noyau\/social\/source\/my-logo-[0-9a-f]{8}\.png$/);
+    assert.deepEqual(await fs.readFile(path.join(env.repo, uploaded.body.path)), png);
+    assert.equal((await env.call("POST", `${book}/source`, { name: "x.gif", mime: "image/gif", data: "R0lG" })).status, 400);
+    assert.equal((await env.call("POST", `${book}/source`, { name: "x.png", mime: "image/png", data: png.toString("base64") }, { "x-test-profile": "bob" })).status, 403);
   } finally { await env.close(); }
 });

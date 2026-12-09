@@ -10,7 +10,7 @@ const COLOR = /^#[0-9a-f]{6}$/i;
 
 // Noyau's own logo, used when the form kept its default and the project has no file at that path.
 export const NOYAU_LOGO = fileURLToPath(new URL("../../docs/brand/logo-dark.svg", import.meta.url));
-const DEFAULT_SOURCE = "docs/brand/logo-dark.svg";
+export const DEFAULT_SOURCE = "docs/brand/logo-dark.svg";
 
 export function resolveSource(projectRoot, source) {
   const rootDir = path.resolve(projectRoot);
