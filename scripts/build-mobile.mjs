@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { configureAndroidNetworkResources } from "./android-network-config.mjs";
 import { missingAndroidSigning } from "./android-signing.mjs";
+import { generateAndroidIcons } from "./android-icons.mjs";
 import { LAUNCH_MARK_SIZES, bundledServerConfig, iosInfoPlistProfile, launchMarkSvg, nativeProfile } from "./mobile-store.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -33,10 +34,7 @@ const icon = await fs.readFile(path.join(root, "apps/web/public/icon.svg"));
 if (platform === "android") {
   const gradle = path.join(root, "apps/mobile/android/app/build.gradle");
   await fs.writeFile(gradle, (await fs.readFile(gradle, "utf8")).replace(/versionCode \d+/, `versionCode ${versionCode}`).replace(/versionName "[^"]+"/, `versionName "${version}"`));
-  for (const [density, size, foreground] of [["mdpi", 48, 108], ["hdpi", 72, 162], ["xhdpi", 96, 216], ["xxhdpi", 144, 324], ["xxxhdpi", 192, 432]]) {
-    for (const name of ["ic_launcher.png", "ic_launcher_round.png"]) await sharp(icon).resize(size, size).png().toFile(path.join(root, `apps/mobile/android/app/src/main/res/mipmap-${density}/${name}`));
-    await sharp(icon).resize(foreground, foreground).png().toFile(path.join(root, `apps/mobile/android/app/src/main/res/mipmap-${density}/ic_launcher_foreground.png`));
-  }
+  await generateAndroidIcons(root);
 } else {
   const project = path.join(root, "apps/mobile/ios/App/App.xcodeproj/project.pbxproj");
   await fs.writeFile(project, (await fs.readFile(project, "utf8")).replace(/MARKETING_VERSION = [^;]+;/g, `MARKETING_VERSION = ${version};`).replace(/CURRENT_PROJECT_VERSION = [^;]+;/g, `CURRENT_PROJECT_VERSION = ${versionCode};`));
