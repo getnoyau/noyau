@@ -63,10 +63,10 @@ function usePopover() {
   return { open, setOpen, ref };
 }
 
-function MenuItem({ icon, children, onClick, checked, danger, hint }) {
+function MenuItem({ icon, children, onClick, checked, danger, hint, className = "" }) {
   const role = checked === undefined ? "menuitem" : "menuitemradio";
   return (
-    <button type="button" role={role} aria-checked={checked} className={`pf-menu-item${danger ? " danger" : ""}`} onClick={onClick}>
+    <button type="button" role={role} aria-checked={checked} className={`pf-menu-item${danger ? " danger" : ""}${className ? ` ${className}` : ""}`} onClick={onClick}>
       <span className="pf-menu-icon">{checked !== undefined ? (checked ? <AppIcon name="check" size={15} /> : null) : icon && <AppIcon name={icon} size={15} />}</span>
       <span className="pf-menu-text">{children}{hint && <small>{hint}</small>}</span>
     </button>
@@ -465,7 +465,10 @@ export function ProjectFiles({ project, agents = [], onOpenAgent, kit }) {
     ? <SkeletonBar w="132px" h={10} className="pf-summary-skeleton" />
     : [plural(files.length, "{0} file", "{0} files"), files.length ? formatFileBytes(total) : "", folders.length ? plural(folders.length, "projectFiles.folderOne", "projectFiles.folderMany") : ""].filter(Boolean).join(" · ");
   const sortLabel = tr("projectFiles.sort2", tr(SORT_LABELS[prefs.sort.key]).toLowerCase(), tr(DIRECTION_LABELS[prefs.sort.key][prefs.sort.dir]).toLowerCase());
+  const openTrash = () => { setTrashOpen(true); clearSelection(); };
   const moreItems = [
+    // In a narrow container the header keeps only the trash icon: its label lives here.
+    canManage && !trashOpen && { icon: "trash", label: trash.length ? `${tr("common.trash")} (${trash.length})` : tr("common.trash"), hint: tr("projectFiles.deletedFilesStayThereDays", trashDays), className: "pf-narrow-only", run: () => { moreMenu.setOpen(false); openTrash(); } },
     canManage && !trashOpen && { icon: "folder", label: tr("common.newFolder"), run: () => { moreMenu.setOpen(false); setNewFolder(""); } },
     canWriteHere && agents.length > 0 && { icon: "people", label: tr("projectFiles.askAgentFile"), run: () => openAgentDialog("ask") },
     canManage && { icon: "robot", label: sort?.status === "running" ? tr("projectFiles.cleanupProgressSeeAgent") : tr("projectFiles.cleanUpAgent"), hint: sort?.status === "running" ? "" : tr("projectFiles.duplicatesDraftsGoTrash"), run: startCleanup },
@@ -474,7 +477,7 @@ export function ProjectFiles({ project, agents = [], onOpenAgent, kit }) {
 
   const addButton = canWriteHere && !trashOpen && (
     <div className="pf-pop" ref={addMenu.ref}>
-      <button type="button" className="pf-btn primary pf-add" aria-label={tr("projectFiles.addFiles")} aria-haspopup={compact ? "menu" : undefined} aria-expanded={compact ? addMenu.open : undefined}
+      <button type="button" className="pf-btn primary pf-add" aria-label={tr("projectFiles.addFiles")} title={tr("projectFiles.addFiles")} aria-haspopup={compact ? "menu" : undefined} aria-expanded={compact ? addMenu.open : undefined}
         disabled={Boolean(progress)} onClick={() => (compact ? addMenu.setOpen((value) => !value) : pickerRef.current?.click())}>
         <AppIcon name="plus" size={16} /><span>{tr("common.add")}</span>
       </button>
@@ -630,14 +633,14 @@ export function ProjectFiles({ project, agents = [], onOpenAgent, kit }) {
           </div>
           {!canWriteHere && <span className="todo-readonly-badge" title={tr("projectFiles.sharedReadOnlyPreviewDownload")}>{tr("common.readOnly")}</span>}
           {canManage && !trashOpen && (
-            <button type="button" className="pf-btn ghost pf-trash-btn" onClick={() => { setTrashOpen(true); clearSelection(); }} title={tr("projectFiles.deletedFilesStayThereDays", trashDays)}>
+            <button type="button" className="pf-btn ghost pf-trash-btn" onClick={openTrash} aria-label={tr("common.trash")} title={tr("projectFiles.deletedFilesStayThereDays", trashDays)}>
               <AppIcon name="trash" size={16} /><span className="pf-label">{tr("common.trash")}</span>{trash.length > 0 && <span className="pf-count">{trash.length}</span>}
             </button>
           )}
           {moreItems.length > 0 && (
             <div className="pf-pop" ref={moreMenu.ref}>
               <button type="button" className="pf-btn ghost icon" aria-label={tr("projectFiles.moreFileActions")} aria-haspopup="menu" aria-expanded={moreMenu.open} onClick={() => moreMenu.setOpen((value) => !value)}><AppIcon name="more" size={16} /></button>
-              {moreMenu.open && <div className="pf-menu" role="menu">{moreItems.map((item) => <MenuItem key={item.label} icon={item.icon} hint={item.hint} onClick={item.run}>{item.label}</MenuItem>)}</div>}
+              {moreMenu.open && <div className="pf-menu" role="menu">{moreItems.map((item) => <MenuItem key={item.label} icon={item.icon} hint={item.hint} className={item.className} onClick={item.run}>{item.label}</MenuItem>)}</div>}
             </div>
           )}
           {addButton}

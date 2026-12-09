@@ -30,6 +30,7 @@
 .agent-workbench-body.pane-pending, .agent-workbench-body.pane-plan, .agent-workbench-body.pane-activity, .agent-workbench-body.pane-diff, .agent-workbench-body.pane-files { overflow-y: auto; overscroll-behavior: contain; }
 .agent-workbench-body.pane-pending > *, .agent-workbench-body.pane-plan > *, .agent-workbench-body.pane-activity > *, .agent-workbench-body.pane-diff > *, .agent-workbench-body.pane-files > * { flex: none; }
 .agent-workbench-body.pane-files { padding: 10px; }
+.agent-workbench-body.pane-files > .pf { padding: var(--ny-space-3); }
 .agent-workbench-body.pane-notes > *, .agent-workbench-body.pane-todos > * { height: 100%; overflow: auto; }
 
 .agent-workbench-empty { display: flex; align-items: center; gap: 8px; margin: 0; padding: 18px 14px; color: var(--ny-text-muted); font-size: var(--ny-text-sm, 13px); line-height: 1.4; }

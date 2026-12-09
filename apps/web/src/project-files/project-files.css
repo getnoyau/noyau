@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* A project's shared files: header, tools, list or grid, drop zone, selection, trash. */
-.pf { --pf-cols: 22px 32px minmax(0, 1fr) 84px 112px 104px; --pf-pad: var(--ny-space-3); position: relative; display: flex; flex-direction: column; gap: var(--ny-space-3); min-width: 0; margin: 0; padding: var(--ny-space-4); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-lg); background: var(--ny-surface); color: var(--ny-text); font-size: var(--ny-text-sm); }
+.pf { container: pf / inline-size; --pf-cols: 22px 32px minmax(0, 1fr) 84px 112px 104px; --pf-pad: var(--ny-space-3); position: relative; display: flex; flex-direction: column; gap: var(--ny-space-3); min-width: 0; margin: 0; padding: var(--ny-space-4); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-lg); background: var(--ny-surface); color: var(--ny-text); font-size: var(--ny-text-sm); }
 .agent-project-files-modal .pf { padding-top: 0; }
 .pw-workspace .pf { min-height: 320px; }
 
@@ -17,6 +17,7 @@
 .pf-btn.danger-soft { border-color: color-mix(in srgb, var(--ny-state-error) 40%, transparent); color: var(--ny-state-error); }
 .pf-btn.danger-soft:hover:not(:disabled) { background: color-mix(in srgb, var(--ny-state-error) 10%, transparent); }
 .pf .ui-icon { flex: none; }
+.pf-narrow-only { display: none; }
 .pf-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--ny-radius-pill); background: var(--ny-surface-active); color: var(--ny-text-muted); font-size: var(--ny-text-2xs); font-weight: var(--ny-weight-strong); font-variant-numeric: tabular-nums; }
 
 /* Header stuck to the top when the window scrolls */
@@ -257,6 +258,42 @@
   .pf-trash-list li > .project-file-btn { grid-row: 1; grid-column: 3; }
   .pf-menu { right: 0; max-width: calc(calc(100vw / var(--ny-zoom, 1)) - 24px); }
   .pf-toast { bottom: calc(var(--ny-space-3) + var(--ny-safe-bottom, 0px)); }
+}
+
+/* Narrow container (side panel, small window): the view follows its own width, not the screen's. */
+@container pf (max-width: 560px) {
+  .pf-narrow-only { display: flex; }
+  .pf-title { display: flex; align-items: baseline; gap: var(--ny-space-2); }
+  .pf-title strong { flex: none; }
+  .pf-title span { min-width: 0; }
+  .pf-head .pf-label, .pf-add > span { display: none; }
+  .pf-head .pf-trash-btn, .pf-add { position: relative; width: 32px; padding: 0; }
+  .pf-head .pf-trash-btn .pf-count { position: absolute; top: -6px; right: -6px; margin: 0; }
+  .pf-toolbar { grid-template-columns: minmax(0, 1fr); }
+  .pf-tools { justify-content: space-between; }
+  .pf-tools .pf-sort-btn { padding-inline: var(--ny-space-2); }
+  .pf-tools > .pf-pop:first-child { margin-right: auto; }
+  .pf-tools > .pf-pop:first-child .pf-menu { right: auto; left: 0; }
+  .pf-chips { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; margin: -6px 0; padding: 6px 0; scrollbar-width: none; }
+  .pf-chips::-webkit-scrollbar { display: none; }
+  .pf-chip { flex: none; }
+  .pf-columns { display: none; }
+  .pf-list { --pf-pad: var(--ny-space-2); }
+  .project-file-meta { display: block; }
+  .project-file-size, .project-file-date { display: none; }
+  .view-list .pf-item { column-gap: var(--ny-space-2); min-height: 52px; }
+  .view-grid .pf-list { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: var(--ny-space-2); }
+  .pf-dropzone small { display: none; }
+  .pf-trash-intro { flex-direction: column; gap: var(--ny-space-2); padding: var(--ny-space-3); }
+  .pf-trash-list li { grid-template-columns: 32px minmax(0, 1fr) auto; gap: var(--ny-space-2); padding-inline: var(--ny-space-2); }
+  .pf-trash-list li > .pf-btn { grid-column: 2 / -1; justify-self: start; }
+  .pf-trash-list li > .project-file-btn { grid-row: 1; grid-column: 3; }
+  /* Pointer screens: name column only; the row actions float over its end on hover or focus. */
+  .pf:not(.is-compact) .pf-list { --pf-cols: 22px 32px minmax(0, 1fr); }
+  .pf.view-list:not(.is-compact) .project-file-actions { --pf-under: var(--ny-surface-hover); position: absolute; top: 50%; right: var(--pf-pad); padding-left: var(--ny-space-4); transform: translateY(-50%); background: linear-gradient(to right, transparent, var(--pf-under) var(--ny-space-4)), linear-gradient(to right, transparent, var(--ny-surface) var(--ny-space-4)); }
+  .pf.view-list:not(.is-compact) .pf-item.is-selected .project-file-actions { --pf-under: var(--ny-accent-soft); }
+  .pf.view-list:not(.is-compact) .pf-item:not(:hover):not(:focus-within) .project-file-actions { visibility: hidden; }
+}
 }
 
 @media (prefers-reduced-motion: reduce) {
