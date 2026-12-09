@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { seedStorage } from "./helpers/storage.mjs";
+import { waitForAnimations, waitForStableBox } from "./helpers/settle.mjs";
 
 // Space touch moves to simulate a real swipe.
 const TOUCH_MOVE_INTERVAL_MS = 16;
@@ -16,6 +17,7 @@ const doc = (page) => page.locator(".nyn-rich-doc");
 const mockup = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="#4f7cff"/></svg>`;
 
 async function swipe(page, locator, dx) {
+  await waitForStableBox(locator);
   const box = await locator.boundingBox();
   const cdp = await page.context().newCDPSession(page);
   const y = box.y + box.height / 2;
@@ -155,7 +157,12 @@ test.describe("link a task or an agent", () => {
 
 test.describe("phone", () => {
   test.use({ hasTouch: true });
-  test.beforeEach(async ({ page }) => { await page.setViewportSize({ width: 390, height: 844 }); });
+  // The page opens at desktop width: let the list finish its switch to the phone layout before touching it.
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await waitForAnimations(page);
+    await waitForStableBox(item(page, "Idées en vrac"));
+  });
 
   test("a new note shows only the title and body, cursor in the title", async ({ page }) => {
     await page.getByRole("button", { name: "Nouvelle note" }).first().click();
