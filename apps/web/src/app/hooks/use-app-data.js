@@ -18,7 +18,8 @@ import { preloadProjectImage } from "../project-icons.jsx";
 import { applyInstallIdentity, applyTheme } from "../theme.js";
 import { cachedView, storeView } from "../view-cache.js";
 
-const PRESENCE_PING_MS = 30_000;
+const PRESENCE_PING_MS = 20_000;
+const PRESENCE_INPUT = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart", "focus"];
 
 function readInitialProfiles() {
   const saved = cachedView("profiles");
@@ -168,23 +169,33 @@ export function useAppData({ auth, setAuth, offlineMode, profileId, setProfileId
     refreshProfiles().catch(() => { /* profiles unavailable: keep current theme */ });
   }, [auth, refreshProfiles]);
 
-  // While this screen is in the foreground, alerts belong to this device.
+  // While this screen is in the foreground and in use, alerts belong to this device: the phones stay quiet.
+  // Hidden, closed or idle (server threshold), and they ring again.
   useEffect(() => {
     if (!auth) return undefined;
-    const sendPresence = (visible) => api("/api/presence", {
+    let lastInput = Date.now();
+    const sendPresence = (visible, keepalive = false) => api("/api/presence", {
       method: "POST",
       quiet: true,
-      body: JSON.stringify({ sessionId: activeId, deviceId: deviceId(), visible }),
+      keepalive,
+      body: JSON.stringify({ sessionId: activeId, deviceId: deviceId(), visible, idleMs: Date.now() - lastInput }),
     }).catch(() => {});
     const ping = () => sendPresence(document.visibilityState === "visible");
-    const onNativeState = (event) => sendPresence(event.detail?.isActive === true);
+    // Back from idle: claim the alerts now rather than at the next ping.
+    const onInput = () => { const wasIdle = Date.now() - lastInput > PRESENCE_PING_MS; lastInput = Date.now(); if (wasIdle && document.visibilityState === "visible") ping(); };
+    const onNativeState = (event) => { if (event.detail?.isActive === true) lastInput = Date.now(); sendPresence(event.detail?.isActive === true); };
+    const onLeave = () => sendPresence(false, true);
     ping();
     const timer = setInterval(ping, PRESENCE_PING_MS);
     document.addEventListener("visibilitychange", ping);
+    for (const name of PRESENCE_INPUT) window.addEventListener(name, onInput, { capture: true, passive: true });
+    window.addEventListener("pagehide", onLeave);
     window.addEventListener("noyau:app-state", onNativeState);
     return () => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", ping);
+      for (const name of PRESENCE_INPUT) window.removeEventListener(name, onInput, { capture: true });
+      window.removeEventListener("pagehide", onLeave);
       window.removeEventListener("noyau:app-state", onNativeState);
     };
   }, [auth, activeId]);
