@@ -4530,7 +4530,6 @@
   "missionBrowser.chromeEndedTitle": "Your Chrome stopped sharing the page",
   "missionBrowser.chromeEndedHint": "The tab was closed in Chrome.",
   "missionBrowser.showAgentBrowser": "Show the agent's browser",
-  "missionBrowser.showMyChrome": "Show my Chrome",
   "missionBrowser.lentDebugBar": "Chrome shows a debugging bar while you watch; closing it stops this view.",
   "missionBrowser.lentConnecting": "Waiting for your Chrome…",
   "missionBrowser.lentCanceled": "Chrome stopped sharing this tab.",

@@ -498,6 +498,40 @@ for (const theme of ["noyau", "light"]) {
     });
   }
 
+  for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 800 }]]) {
+    test(`one Chrome button ${label} ${theme}: on one row with the other action, and it only shows a running hand-over`, async ({ page, context }) => {
+      await page.setViewportSize(viewport);
+      const server = await mockServer(page, context, { botCheck: "cloudflare", chrome: true });
+      const bench = `/e2e/mission-browser.html?theme=${theme}&ask=${encodeURIComponent(REASON)}&botcheck=${encodeURIComponent("https://social.example/signup")}&chrome=1`;
+      await page.goto(`${bench}&pane=0`);
+      const card = page.getByTestId("browser-ask-card");
+      const middle = async (locator) => { const box = await locator.boundingBox(); return box.y + box.height / 2; };
+      const sameRow = async (a, b) => Math.abs(await middle(a) - await middle(b)) < 2;
+      await expect(card.getByTestId("continue-in-chrome")).toBeVisible();
+      expect(await sameRow(card.getByTestId("continue-in-chrome"), card.getByTestId("browser-ask-open"))).toBe(true);
+      expect(await auditUi(page, { scope: ".bench-card" })).toEqual([]);
+      await page.screenshot({ path: shotPath(`chrome-button-card-${label}-${theme}.png`) });
+
+      // The pane banner: Continue and Done side by side.
+      await page.goto(bench);
+      const banner = page.getByTestId("mission-browser-ask");
+      await expect(banner.getByTestId("continue-in-chrome")).toBeVisible();
+      expect(await sameRow(banner.getByTestId("continue-in-chrome"), banner.getByTestId("mission-browser-done"))).toBe(true);
+      expect(await auditUi(page, { scope: "[data-testid=mission-browser-ask]" })).toEqual([]);
+      await page.screenshot({ path: shotPath(`chrome-button-banner-${label}-${theme}.png`) });
+
+      // A hand-over already running: the card keeps the one button, which only brings the pane up.
+      await page.goto(`${bench}&pane=0&inchrome=1`);
+      await page.evaluate(() => { window.opened = []; window.addEventListener("noyau:open-timeline", (event) => window.opened.push(event.detail.pane)); });
+      await expect(card.getByRole("button")).toHaveCount(1);
+      await expect(card.getByTestId("continue-in-chrome")).toHaveText("Continue in my Chrome");
+      await card.getByTestId("continue-in-chrome").click();
+      expect(await page.evaluate(() => window.opened)).toEqual(["browser"]);
+      expect(server.handovers, "no second hand-over").toEqual([]);
+      expect(await auditUi(page, { scope: ".bench-card" })).toEqual([]);
+    });
+  }
+
   test(`browser pane phone ${theme}: the pending connection in the ask banner, and a way back to the conversation`, async ({ page, context }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await mockServer(page, context, { pairing: true, reason: LONG_REASON });

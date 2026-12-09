@@ -7,7 +7,7 @@ import "../apps/web/src/agent-conversation.css";
 
 // Bench: the panel as a tab of the conversation's right panel (inline, user-resizable width).
 // ?ask=<reason>: the conversation shows the "Your turn in the browser" card above it.
-// &botcheck=<url>: that page is a bot check; &chrome=1: Noyau for Chrome listens; &pane=0: the card alone, as on a phone.
+// &botcheck=<url>: that page is a bot check; &chrome=1: Noyau for Chrome listens; &inchrome=1: a hand-over runs; &pane=0: the card alone, as on a phone.
 async function api(path, options = {}) {
   const response = await fetch(path, { ...options, headers: { ...(options.headers || {}), "content-type": "application/json" } });
   const body = await response.json().catch(() => ({}));
@@ -26,7 +26,7 @@ function Bench() {
   const params = new URLSearchParams(location.search);
   const askReason = params.get("ask");
   const botCheckUrl = params.get("botcheck");
-  const ask = { id: "ask-1", reason: askReason, ...(botCheckUrl ? { botCheck: "cloudflare", url: botCheckUrl } : {}), chrome: params.get("chrome") === "1" };
+  const ask = { id: "ask-1", reason: askReason, ...(botCheckUrl ? { botCheck: "cloudflare", url: botCheckUrl } : {}), chrome: params.get("chrome") === "1", inChrome: params.get("inchrome") === "1" };
   return (
     <div style={{ display: "flex", height: "100dvh" }}>
       <main className="bench-main" style={{ flex: 1, minWidth: 0, padding: 16 }}><pre data-testid="composer" style={{ whiteSpace: "pre-wrap", fontSize: 12 }}>{inserted}</pre><span data-testid="timeline-closed" data-count={closedTimeline} /></main>

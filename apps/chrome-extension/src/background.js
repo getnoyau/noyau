@@ -47,7 +47,9 @@ chrome.runtime.onConnect.addListener((port) => {
 // ---------- hand-over: pages Noyau opens here for the user to drive from their phone ----------
 
 const handovers = new Map();
-let listening = false;
+// A loop not heard from for this long is stuck (a call that never settled): the next wake-up starts a new one.
+const LISTEN_STALL_MS = 90_000;
+let listener = null;
 
 async function connectedClient() {
   const connection = await new Vault().load().catch(() => null);
@@ -77,12 +79,14 @@ async function resumeHandovers(client) {
 
 // Long-polls the inbox while this browser is connected; an extension call after each poll keeps the worker alive.
 async function listen() {
-  if (listening) return;
-  listening = true;
+  if (listener && Date.now() - listener.beatAtMs < LISTEN_STALL_MS) return;
+  const self = { beatAtMs: Date.now() };
+  listener = self;
+  const beat = () => { self.beatAtMs = Date.now(); return listener === self; };
   try {
     let client = await connectedClient();
-    if (client) await resumeHandovers(client).catch(() => {});
-    while (client) {
+    if (client && beat()) await resumeHandovers(client).catch(() => {});
+    while (client && beat()) {
       let next = null;
       try {
         next = await client.handoverInbox();
@@ -91,6 +95,7 @@ async function listen() {
         await new Promise((resolve) => setTimeout(resolve, INBOX_RETRY_MS));
       }
       await chrome.runtime.getPlatformInfo().catch(() => {});
+      if (!beat()) break;
       // Offered again until this browser drives it: the tab this worker (or the one before it) opened is kept.
       if (next?.sessionId && next.url && !handovers.has(next.sessionId)) {
         const handover = new Handover({ client, sessionId: next.sessionId, agentName: next.agentName, onEnd: forgetHandover });
@@ -100,7 +105,7 @@ async function listen() {
       client = await connectedClient();
     }
   } finally {
-    listening = false;
+    if (listener === self) listener = null;
   }
 }
 

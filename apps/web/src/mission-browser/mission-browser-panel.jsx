@@ -8,7 +8,7 @@ import { installViewportVars } from "../mobile/viewport.js";
 import { LiveStage, ZOOM_FACTOR } from "./live-stage.jsx";
 import { TypeBar } from "./type-bar.jsx";
 import { BotCheckNotice } from "./bot-check-notice.jsx";
-import { ChromeChoice, HANDOVER_EVENT, suitsUserChrome, useUserChrome } from "./continue-in-chrome.jsx";
+import { ChromeRequests, ContinueInChromeButton, HANDOVER_EVENT, suitsUserChrome, useUserChrome } from "./continue-in-chrome.jsx";
 import { ClampedText } from "./clamped-text.jsx";
 import { VaultSheet } from "./vault-sheet.jsx";
 import { annotationContext, stepLabel } from "./mission-browser-context.js";
@@ -132,7 +132,7 @@ function AskBanner({ ask, onDone, chrome = null, onCancel = null }) {
         <strong>{tr("missionBrowser.yourTurn")}</strong>
         <ClampedText text={ask.reason} />
       </div>
-      {offersChrome && <ChromeChoice chrome={chrome} />}
+      {offersChrome && <ChromeRequests chrome={chrome} />}
       {onCancel ? (
         <div className="mission-browser-row">
           <span className="mission-browser-wait-text" data-testid="mission-browser-chrome-opening">{tr("missionBrowser.openingInChrome")}</span>
@@ -140,7 +140,8 @@ function AskBanner({ ask, onDone, chrome = null, onCancel = null }) {
         </div>
       ) : (
         <form className="mission-browser-row" onSubmit={(event) => { event.preventDefault(); onDone(note.trim()); }}>
-          <input value={note} onChange={(event) => setNote(event.target.value)} placeholder={tr("missionBrowser.noteForAgent")} aria-label={tr("missionBrowser.noteForAgent")} />
+          {/* Continue and Done on one row; the note gives way to Continue on a phone-width row. */}
+          {offersChrome ? <ContinueInChromeButton onClick={chrome.continue} busy={chrome.busy} /> : <input value={note} onChange={(event) => setNote(event.target.value)} placeholder={tr("missionBrowser.noteForAgent")} aria-label={tr("missionBrowser.noteForAgent")} />}
           <button type="submit" className={`ny-btn${offersChrome ? "" : " ny-btn--primary"}`} data-testid="mission-browser-done">{tr("missionBrowser.doneHandBack")}</button>
         </form>
       )}

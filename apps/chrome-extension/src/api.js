@@ -7,9 +7,13 @@ export class ApiError extends Error {
   }
 }
 
+// Above the server's 25 s long polls: a request with no answer by then (a dropped connection, a server restarted
+// behind it) fails instead of hanging the inbox loop forever.
+export const REQUEST_TIMEOUT_MS = 35_000;
+
 const UNREACHABLE = "Noyau cannot be reached. Check the address. If your server uses its own certificate, open it once in a tab and accept it, then try again.";
 
-async function request(fetchImpl, origin, path, { method = "GET", token, body, keepalive = false } = {}) {
+async function request(fetchImpl, origin, path, { method = "GET", token, body, keepalive = false, timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
   let response;
   try {
     response = await fetchImpl(origin + path, {
@@ -19,6 +23,7 @@ async function request(fetchImpl, origin, path, { method = "GET", token, body, k
       credentials: "omit",
       cache: "no-store",
       ...(keepalive ? { keepalive: true } : {}),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch {
     // A network error and an untrusted certificate look the same from here: the hint covers both.
@@ -48,12 +53,12 @@ export function accessStatus({ origin, requestId, fetchImpl = globalThis.fetch.b
 }
 
 export class NoyauClient {
-  constructor({ origin, token, fetchImpl = globalThis.fetch.bind(globalThis) }) {
-    Object.assign(this, { origin, token, fetchImpl });
+  constructor({ origin, token, fetchImpl = globalThis.fetch.bind(globalThis), timeoutMs = REQUEST_TIMEOUT_MS }) {
+    Object.assign(this, { origin, token, fetchImpl, timeoutMs });
   }
 
   call(path, options = {}) {
-    return request(this.fetchImpl, this.origin, path, { ...options, token: this.token });
+    return request(this.fetchImpl, this.origin, path, { timeoutMs: this.timeoutMs, ...options, token: this.token });
   }
 
   me() { return this.call("/api/extension/me"); }

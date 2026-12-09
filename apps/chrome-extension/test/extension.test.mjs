@@ -97,6 +97,15 @@ test("the client sends the bearer token only to its own server and maps failures
   assert.deepEqual(calls.at(-1).body, { text: "Summarise\n\n[Web page attached]" });
 });
 
+test("a call the server never answers (a dropped connection) fails instead of hanging the inbox loop", async (t) => {
+  const fetchImpl = (_url, { signal }) => new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+  const client = new NoyauClient({ origin: "https://noyau.example", token: "t", fetchImpl, timeoutMs: 50 });
+  // Node's AbortSignal.timeout does not keep the process alive by itself.
+  const keepAlive = setInterval(() => {}, 1000);
+  t.after(() => clearInterval(keepAlive));
+  await assert.rejects(client.handoverInbox(), (error) => error instanceof ApiError && error.code === "unreachable");
+});
+
 test("an attached page has no credentials nor fragment and is cut at 50 KB", () => {
   assert.equal(cleanUrl("https://u:p@example.com/a?q=1#secret"), "https://example.com/a?q=1");
   assert.equal(cleanUrl("chrome://extensions"), "");

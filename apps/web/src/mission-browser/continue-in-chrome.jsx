@@ -80,8 +80,9 @@ export function useUserChrome({ api, sessionId, url = "", paired = false, onStar
   };
 }
 
-export function ChromeChoice({ chrome }) {
-  if (!chrome.available) return null;
+// Browsers waiting for approval, and why Continue failed; the Continue button itself sits in the caller's action row.
+export function ChromeRequests({ chrome }) {
+  if (!chrome.requests.length && !chrome.error) return null;
   return (
     <div className="chrome-choice" data-testid="chrome-choice">
       {chrome.requests.map((request) => (
@@ -97,11 +98,17 @@ export function ChromeChoice({ chrome }) {
           </span>
         </div>
       ))}
-      <button type="button" className="ny-btn ny-btn--primary continue-in-chrome" onClick={chrome.continue} disabled={Boolean(chrome.busy)} aria-busy={chrome.busy === "start"} data-testid="continue-in-chrome">
-        <AppIcon name="globe" size={14} />
-        <span>{tr(chrome.busy === "start" ? "missionBrowser.openingInChrome" : "missionBrowser.continueInChrome")}</span>
-      </button>
       {chrome.error && <p className="continue-in-chrome-error" role="alert">{chrome.error}</p>}
     </div>
+  );
+}
+
+// One button whether the page still has to open in the user's Chrome or already does (then it only shows it).
+export function ContinueInChromeButton({ onClick, busy = "" }) {
+  return (
+    <button type="button" className="ny-btn ny-btn--primary continue-in-chrome" onClick={onClick} disabled={Boolean(busy)} aria-busy={busy === "start"} data-testid="continue-in-chrome">
+      <AppIcon name="globe" size={14} />
+      <span>{tr(busy === "start" ? "missionBrowser.openingInChrome" : "missionBrowser.continueInChrome")}</span>
+    </button>
   );
 }

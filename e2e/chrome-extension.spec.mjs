@@ -2,6 +2,7 @@
 import { test, expect, chromium, request as playwrightRequest } from "@playwright/test";
 import fs from "node:fs/promises";
 import http from "node:http";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import sharp from "sharp";
@@ -507,6 +508,74 @@ test("panel closed, worker stopped by Chrome: the hand-over still opens, and a s
   } finally {
     await context.close();
     site.close();
+    await noyau.stop();
+    await fs.rm(extension, { recursive: true, force: true });
+    await fs.rm(profile, { recursive: true, force: true });
+  }
+});
+
+// Between the extension and Noyau: drop() leaves the open connections hanging, neither answered nor closed, as after a
+// server restart or a network change the browser never noticed. New connections go through.
+async function hangingProxy(target) {
+  const { hostname, port } = new URL(target);
+  const pairs = new Set();
+  const server = net.createServer((client) => {
+    const upstream = net.connect(Number(port), hostname);
+    const pair = { client, upstream };
+    pairs.add(pair);
+    client.pipe(upstream).pipe(client);
+    const forget = () => pairs.delete(pair);
+    client.on("error", forget).on("close", forget);
+    upstream.on("error", () => client.destroy());
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return {
+    url: `https://127.0.0.1:${server.address().port}`,
+    drop() {
+      for (const { client, upstream } of pairs) { client.unpipe(); upstream.unpipe(); upstream.destroy(); client.pause(); }
+      pairs.clear();
+    },
+    close() { server.close(); },
+  };
+}
+
+test("a poll left hanging on a dead connection does not stop the background: the hand-over still opens", async () => {
+  test.setTimeout(420_000);
+  const noyau = await startIsolatedNoyau({ claudeScript: PROMPT_CLI });
+  const proxy = await hangingProxy(noyau.url);
+  const site = http.createServer((request, response) => response.writeHead(200, { "content-type": "text/html" }).end(CLICK_LOG));
+  await new Promise((resolve) => site.listen(0, "127.0.0.1", resolve));
+  const siteUrl = `http://127.0.0.1:${site.address().port}/challenge`;
+  const extension = await extensionCopy();
+  const profile = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-ext-profile-"));
+  const context = await chromium.launchPersistentContext(profile, {
+    channel: "chromium", ignoreHTTPSErrors: true, colorScheme: "dark",
+    args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, "--ignore-certificate-errors"],
+  });
+  try {
+    const worker = context.serviceWorkers()[0] || await context.waitForEvent("serviceworker");
+    const extensionId = new URL(worker.url()).host;
+    await noyau.login(context);
+    const panel = await context.newPage();
+    await panel.goto(`chrome-extension://${extensionId}/src/sidepanel.html`);
+    await panel.getByLabel("Connection link or server address").fill(proxy.url);
+    await panel.getByTestId("request-access").click();
+    await expect(panel.getByTestId("access-waiting")).toBeVisible();
+    const { requests } = await noyau.api(context, "GET", "/api/extension/pair-requests");
+    await noyau.api(context, "POST", `/api/extension/pair-requests/${requests[0].id}/approve`);
+    await expect(panel.getByRole("button", { name: "Connection", exact: true })).toBeVisible({ timeout: 15_000 });
+    await panel.close();
+    // The inbox poll is open through the proxy; then its connection dies without the browser being told.
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    proxy.drop();
+    const sessionId = await noyau.createSession(context, "Publisher");
+    await noyau.api(context, "POST", `/api/sessions/${sessionId}/browser/handover`, { url: siteUrl });
+    await expect.poll(() => context.pages().some((page) => page.url() === siteUrl), { timeout: 300_000, intervals: [2000], message: "each stuck call times out, and the background polls again on a new connection" }).toBe(true);
+    expect(context.pages().filter((page) => page.url() === siteUrl), "opened once").toHaveLength(1);
+  } finally {
+    await context.close();
+    site.close();
+    proxy.close();
     await noyau.stop();
     await fs.rm(extension, { recursive: true, force: true });
     await fs.rm(profile, { recursive: true, force: true });
