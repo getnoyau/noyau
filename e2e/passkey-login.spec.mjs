@@ -74,8 +74,9 @@ test("passkey: offer after password login, one-gesture login, revoked key refuse
     const { credentials } = await cdp.send("WebAuthn.getCredentials", { authenticatorId });
     expect(credentials).toHaveLength(1); expect(credentials[0].isResidentCredential).toBe(true);
 
-    // Back on the login screen: a single gesture, no password.
+    // Back on the login screen: the passkey sits under "Other ways to sign in", no password needed.
     session = null; await page.context().clearCookies(); await page.reload();
+    await page.getByRole("button", { name: "Other ways to sign in" }).click();
     const passkeyButton = page.getByRole("button", { name: "Se connecter avec Touch ID" });
     await expect(passkeyButton).toBeVisible(); await passkeyButton.click();
     await expect(page.locator(".main-nav button.active")).toContainText("Accueil");
@@ -88,6 +89,7 @@ test("passkey: offer after password login, one-gesture login, revoked key refuse
     // Revoked key: the gesture is refused, the password remains possible.
     await backend.service.revoke("atlas", key.id);
     session = null; await page.context().clearCookies(); await page.reload();
+    await page.getByRole("button", { name: "Other ways to sign in" }).click();
     await page.getByRole("button", { name: "Se connecter avec Touch ID" }).click();
     await expect(page.getByRole("alert")).toContainText("Clé d'accès inconnue ou révoquée.");
     await expect(page.locator("#login-password")).toBeVisible();

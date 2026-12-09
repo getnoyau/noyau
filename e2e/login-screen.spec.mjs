@@ -37,7 +37,7 @@ const posts = (calls, path) => calls.filter((call) => call.method === "POST" && 
 test("sign-in shows no account list, takes an identifier, says how long to wait and remembers on request", async ({ page }) => {
   const calls = await mockAuth(page);
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Connexion" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Se connecter" })).toBeVisible();
   await expect(page.locator(".nyauth-picker")).toHaveCount(0);
   await expect(page.getByText("Alex")).toHaveCount(0);
   await expect(page.getByText("Pas encore de compte ?")).toHaveCount(0);
@@ -70,7 +70,9 @@ test("the profile picker appears only when the admin turns it on, and the recove
   await expect(picker.getByRole("button")).toHaveCount(2);
   await picker.getByRole("button", { name: "Sam" }).click();
   await expect(page.locator("#login-identifier")).toHaveValue("Sam");
-  await page.getByRole("button", { name: "Utiliser la clé de secours de la machine" }).click();
+  // The recovery key sits under "Other ways to sign in" (English until the release translation).
+  await page.getByRole("button", { name: "Other ways to sign in" }).click();
+  await page.getByRole("button", { name: "Use the recovery key" }).click();
   await expect(page.getByRole("heading", { name: "Clé de secours" })).toBeVisible();
   await expect(page.locator("#login-identifier")).toHaveCount(0);
   await page.locator("#login-password").fill("cle-de-secours");

@@ -132,7 +132,7 @@ test("signed-in iPhone whose session the server refuses goes to sign-in, not the
   await page.setViewportSize({ width: 393, height: 852 }); await mockNative(page, { cached: true, connected: true });
   await seedStorage(page, { lang: null, local: { "noyau:signed-in": "1" } });
   await openApp(page);
-  await expect(page.getByRole("heading", { name: "Connexion" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Se connecter" })).toBeVisible();
   await expect(home(page)).toHaveCount(0);
 });
 
