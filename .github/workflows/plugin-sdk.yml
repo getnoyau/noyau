@@ -32,7 +32,4 @@ jobs:
           npm pack --dry-run
       - name: Publish to npm
         working-directory: dist-plugin-sdk
-        env:
-          # Only for the very first publish, before the package has a trusted publisher on npmjs.com.
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: npm publish --access public --provenance
