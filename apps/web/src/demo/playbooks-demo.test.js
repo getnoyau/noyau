@@ -67,3 +67,23 @@ test("demo brand account form: proposal from the project, server-side checks, an
   const handles = route("GET", "/api/projects/atlas/playbooks/form/x-account/handles?brand=Atlas").handles;
   assert.ok(handles.length > 0 && handles.every((item) => item.status === "unknown"));
 });
+
+test("demo avatar picker: the project's logo first, Noyau's, uploads kept for the visit and served as images", async () => {
+  const x = JSON.parse(fs.readFileSync(new URL("../../../../playbooks/x-account.json", import.meta.url), "utf8"));
+  const logoUrl = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg"/>')}`;
+  const route = createPlaybooksDemo({ books: [x], project: () => ({ name: "Atlas", logoUrl }) });
+  const form = route("GET", "/api/projects/atlas/playbooks/form/x-account");
+  assert.equal(form.values.avatar, "public/logo.svg");
+  assert.deepEqual(form.proposal, { avatar: "public/logo.svg" });
+  const base = "/api/projects/atlas/playbooks/form/x-account";
+  assert.deepEqual(route("GET", `${base}/sources`).images.map((image) => image.path), ["public/logo.svg", "docs/brand/logo-dark.svg", "assets/brand/mark-mono.svg"]);
+  const { path } = route("POST", `${base}/source`, { name: "Brand.png", mime: "image/png", data: btoa("png") });
+  assert.match(path, /^\.noyau\/social\/source\/brand-[0-9a-f]{8}\.png$/);
+  assert.equal(route("GET", `${base}/sources?search=brand-`).images.length, 1);
+  assert.throws(() => route("POST", `${base}/source`, { name: "a.gif", mime: "image/gif", data: "" }), /PNG/);
+  const image = route.response("GET", `${base}/source?path=${encodeURIComponent(path)}`);
+  assert.equal(image.headers.get("content-type"), "image/png");
+  assert.equal(await image.text(), "png");
+  assert.equal(route.response("GET", `${base}/source?path=nope.svg`).status, 404);
+  assert.equal(route.response("GET", "/api/projects/atlas/files/x"), null);
+});

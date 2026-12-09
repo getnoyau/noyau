@@ -20,6 +20,12 @@ function seedReviews(projectId, at) {
   ];
 }
 
+// Avatar sources of a demo project: its own logo, Noyau's, a second mark, and what was uploaded during the visit.
+const NOYAU_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><circle cx="256" cy="256" r="64" fill="#b8ff5e"/><g fill="none" stroke="#b8ff5e" stroke-width="32" stroke-linecap="round" transform="rotate(-35 256 256)"><path d="M256 108a148 148 0 0 1 128 222"/><path d="M256 404a148 148 0 0 1 -128 -222"/></g></svg>';
+const MONO_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="22" fill="none" stroke="#f4f7f2" stroke-width="5"/><circle cx="32" cy="32" r="8" fill="#f4f7f2"/></svg>';
+const DEMO_LOGO = "public/logo.svg";
+const svgOf = (dataUrl) => (typeof dataUrl === "string" && dataUrl.startsWith("data:image/svg+xml;utf8,") ? decodeURIComponent(dataUrl.slice("data:image/svg+xml;utf8,".length)) : null);
+
 export function createPlaybooksDemo({ books = SHIPPED, now = () => Date.now(), project = () => null } = {}) {
   const byId = new Map(books.map((book) => [book.id, book]));
   const runs = new Map();
@@ -28,6 +34,17 @@ export function createPlaybooksDemo({ books = SHIPPED, now = () => Date.now(), p
   const reviews = new Map();
   const reviewsOf = (projectId) => { if (!reviews.has(projectId)) reviews.set(projectId, seedReviews(projectId, now())); return reviews.get(projectId); };
   const fail = (message, status = 400) => Object.assign(new Error(message), { status });
+  const uploads = new Map();
+  const sources = (projectId) => {
+    const own = svgOf(project(projectId)?.logoUrl);
+    return [
+      ...(own ? [{ path: DEMO_LOGO, type: "image/svg+xml", body: own }] : []),
+      { path: "docs/brand/logo-dark.svg", type: "image/svg+xml", body: NOYAU_SVG },
+      { path: "assets/brand/mark-mono.svg", type: "image/svg+xml", body: MONO_SVG },
+      ...[...uploads.values()].filter((item) => item.projectId === projectId),
+    ];
+  };
+  const prefill = (projectId, language) => prefillAccount({ ...(project(projectId) || {}), ...(svgOf(project(projectId)?.logoUrl) ? { logo: DEMO_LOGO } : {}) }, { language });
   const refresh = (run) => {
     const book = byId.get(run.playbookId);
     for (const item of plan(book, run.settings).access) {
@@ -64,7 +81,7 @@ export function createPlaybooksDemo({ books = SHIPPED, now = () => Date.now(), p
     return items.sort((a, b) => Number(b.ready) - Number(a.ready) || b.blocking - a.blocking || a.order - b.order);
   }
 
-  return function route(method, url, body = {}) {
+  const route = function route(method, url, body = {}) {
     const { pathname } = new URL(url, "http://demo.local");
     if (method === "GET" && pathname === "/api/playbooks") return { playbooks: catalogOrder(books).map(catalogCard) };
     // Minimal project vault so the access session can be unlocked in the demo: any password opens it.
@@ -96,6 +113,23 @@ export function createPlaybooksDemo({ books = SHIPPED, now = () => Date.now(), p
       return item;
     }
     // Brand account form: the same proposal and checks as the server, minus the repository facts and the network calls.
+    const avatar = pathname.match(/^\/api\/projects\/([^/]+)\/playbooks\/form\/[^/]+\/(sources|source)$/);
+    if (avatar) {
+      const projectId = decodeURIComponent(avatar[1]);
+      const query = new URL(url, "http://demo.local").searchParams;
+      if (avatar[2] === "sources" && method === "GET") {
+        const search = (query.get("search") || "").toLowerCase();
+        const images = sources(projectId).map((item) => ({ path: item.path, name: item.path.split("/").pop(), relativePath: item.path })).filter((item) => item.path.toLowerCase().includes(search));
+        return { images, hasMore: false };
+      }
+      if (avatar[2] === "source" && method === "POST") {
+        const type = String(body.mime || "");
+        if (!["image/png", "image/jpeg", "image/webp", "image/svg+xml"].includes(type)) throw fail("Upload a PNG, JPEG, WebP or SVG image.");
+        const path = `.noyau/social/source/${String(body.name || "logo").toLowerCase().replace(/\.[a-z0-9]+$/, "").replace(/[^a-z0-9-]+/g, "-").slice(0, 40) || "logo"}-${(++seq).toString(16).padStart(8, "0")}.${type === "image/svg+xml" ? "svg" : type.split("/")[1].replace("jpeg", "jpg")}`;
+        uploads.set(path, { projectId, path, type, base64: String(body.data || "") });
+        return { path };
+      }
+    }
     const form = pathname.match(/^\/api\/projects\/([^/]+)\/playbooks\/form\/([^/]+)(\/handles)?$/);
     if (form && method === "GET") {
       const book = byId.get(decodeURIComponent(form[2]));
@@ -104,8 +138,9 @@ export function createPlaybooksDemo({ books = SHIPPED, now = () => Date.now(), p
       if (form[3]) return { handles: handleCandidates(book.form.network, { brand: query.get("brand") || "", handles: query.get("handles") || "" }).slice(0, 4).map((handle, index) => ({ handle, status: book.form.network === "youtube" ? (index === 0 ? "taken" : "free") : "unknown", reliable: book.form.network === "youtube" })) };
       const projectId = decodeURIComponent(form[1]);
       const previous = ofProject(projectId).filter((run) => run.inputs).sort((a, b) => b.updatedAt - a.updatedAt)[0];
-      const values = previous ? { ...prefillAccount(project(projectId) || {}, { language: query.get("lang") }), ...previous.inputs } : prefillAccount(project(projectId) || {}, { language: query.get("lang") });
-      return { values, vaultName: vaultName(book.form.network, values.brand), from: previous ? { playbookId: previous.playbookId } : null };
+      const proposal = prefill(projectId, query.get("lang"));
+      const values = previous ? { ...proposal, ...previous.inputs } : proposal;
+      return { values, proposal: { avatar: proposal.avatar }, vaultName: vaultName(book.form.network, values.brand), from: previous ? { playbookId: previous.playbookId } : null };
     }
     const match = pathname.match(/^\/api\/projects\/([^/]+)\/(playbooks|todo-founder)(?:\/([^/]+))?(?:\/(steps|access|inventory|launch))?(?:\/([^/]+))?$/);
     if (!match) return undefined;
@@ -164,4 +199,15 @@ export function createPlaybooksDemo({ books = SHIPPED, now = () => Date.now(), p
     }
     return undefined;
   };
+  // An avatar source as an image, like the server's file route.
+  route.response = (method, url) => {
+    const { pathname, searchParams } = new URL(url, "http://demo.local");
+    const match = method === "GET" && pathname.match(/^\/api\/projects\/([^/]+)\/playbooks\/form\/[^/]+\/source$/);
+    if (!match) return null;
+    const item = sources(decodeURIComponent(match[1])).find((entry) => entry.path === searchParams.get("path"));
+    if (!item) return new Response(null, { status: 404 });
+    const bytes = item.base64 !== undefined ? Uint8Array.from(atob(item.base64), (char) => char.charCodeAt(0)) : item.body;
+    return new Response(bytes, { headers: { "Content-Type": item.type } });
+  };
+  return route;
 }

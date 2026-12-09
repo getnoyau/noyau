@@ -170,7 +170,7 @@ export class PlaybookService {
     const same = previous.find((run) => run.playbookId === playbookId);
     const remembered = same?.inputs || previous[0]?.inputs || null;
     const values = remembered ? { ...proposal, ...remembered } : proposal;
-    return { values, vaultName: vaultName(book.form.network, values.brand), from: remembered ? { playbookId: (same || previous[0]).playbookId } : null };
+    return { values, proposal: { avatar: proposal.avatar }, vaultName: vaultName(book.form.network, values.brand), from: remembered ? { playbookId: (same || previous[0]).playbookId } : null };
   }
 
   checkForm(book, inputs, passwordGiven = false) {

@@ -415,7 +415,7 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
     return { ok: true };
   };
   // Raw responses (event streams, images) the JSON router cannot carry.
-  route.response = (method, pathname) => browserDemo.response(method, pathname);
+  route.response = (method, pathname, url = pathname) => browserDemo.response(method, pathname) || playbooksDemo.response(method, url);
   return route;
 }
 
@@ -475,7 +475,7 @@ export function installDemoMode() {
     let latency = 40;
     try { latency = Number(localStorage.getItem("noyau:demo-latency")) || 40; } catch {}
     await new Promise((resolve) => setTimeout(resolve, latency));
-    try { return demoFileResponse(method, pathname) || route.response(method, pathname) || json(route(method, url, init.body)); }
+    try { return demoFileResponse(method, pathname) || route.response(method, pathname, url) || json(route(method, url, init.body)); }
     catch (error) { return json({ error: error.message, ...messageKeyOf(error.message), ...(error.body?.fields ? { fields: error.body.fields } : {}) }, error.status || 500); }
   };
   // Server streams and terminals: silent in the demo.

@@ -58,7 +58,7 @@ export const ACCOUNT_FORM = [
   { id: "bio", type: "textarea", label: "Bio", required: false, max: 500, help: "Shortened to each network's limit, at a word boundary." },
   { id: "tone", type: "choice", label: "Tone", required: false, options: TONES, default: "friendly" },
   { id: "link", type: "url", label: "Link", required: false, max: 300, help: "Website shown on the profile." },
-  { id: "avatar", type: "asset", label: "Avatar and banner source", required: false, max: 200, default: "docs/brand/logo-dark.svg", help: "An SVG or image in the project repository. Default: the Noyau logo." },
+  { id: "avatar", type: "asset", label: "Avatar and banner", required: false, max: 200, default: "docs/brand/logo-dark.svg", help: "An image in the project folder, picked or uploaded. Default: the project logo." },
   { id: "language", type: "choice", label: "Language", required: false, options: LANGUAGES, default: "en" },
 ];
 

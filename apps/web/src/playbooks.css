@@ -332,6 +332,32 @@
 .pb-account-field [aria-invalid="true"] { border-color: var(--ny-state-error); }
 .pb-account-field > small { min-height: 1em; font-size: var(--ny-text-xs); line-height: 1.4; }
 .pb-field-error { color: var(--ny-state-error); }
+/* Avatar and banner: previews at the network's crops, then the source and its actions. */
+.pb-avatar-preview { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--ny-space-4); padding: var(--ny-space-3); border-radius: var(--ny-radius-md); background: var(--ny-canvas); }
+.pb-avatar-crops { display: flex; gap: var(--ny-space-3); }
+.pb-avatar-preview figure { display: grid; gap: var(--ny-space-1); justify-items: center; margin: 0; min-width: 0; }
+.pb-avatar-preview figcaption { color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.pb-avatar-crop { display: grid; place-items: center; width: 72px; height: 72px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); overflow: hidden; }
+.pb-avatar-crop.is-round { border-radius: 50%; }
+.pb-avatar-crop img { width: 80%; height: 80%; object-fit: contain; }
+.pb-avatar-banner-figure { flex: 1 1 240px; justify-items: stretch; }
+.pb-avatar-banner { position: relative; width: 100%; max-width: 420px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); overflow: hidden; container-type: inline-size; }
+.pb-avatar-banner::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2%; min-height: 2px; background: var(--pb-accent); }
+.pb-avatar-safe { position: absolute; border: 1px dashed color-mix(in srgb, var(--pb-ink) 30%, transparent); border-radius: 2px; pointer-events: none; }
+.pb-avatar-banner-mark { position: absolute; top: 50%; transform: translateY(-50%); display: grid; place-items: center; }
+.pb-avatar-banner-mark img { width: 100%; height: 100%; object-fit: contain; }
+.pb-avatar-banner-name { position: absolute; top: 50%; transform: translateY(-50%); color: var(--pb-ink); font-weight: 700; white-space: nowrap; line-height: 1; }
+.pb-avatar-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-2); flex-wrap: wrap; }
+.pb-avatar-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--ny-text-xs) var(--ny-font-mono); color: var(--ny-text-muted); }
+.pb-avatar-actions { display: flex; flex-wrap: wrap; gap: var(--ny-space-2); }
+.pb-avatar-actions button { display: inline-flex; align-items: center; gap: var(--ny-space-1); min-height: 32px; }
+.pb-avatar .project-logo-browser { margin: 0; padding: 0; border: 0; }
+.pb-avatar .project-logo-grid { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); max-height: 220px; border-color: var(--ny-border); background: var(--ny-canvas); }
+.pb-avatar .project-logo-thumb-btn { border-color: var(--ny-border); background: var(--ny-surface); }
+.pb-avatar .project-logo-thumb-btn.selected { border-color: var(--ny-accent); box-shadow: 0 0 0 1px var(--ny-accent); }
+.pb-avatar .project-logo-thumb-btn img { width: 40px; height: 40px; }
+.pb-avatar .project-logo-thumb-label, .pb-avatar .project-logo-loading-more, .pb-avatar .project-logo-empty-hint { font-size: var(--ny-text-2xs); color: var(--ny-text-muted); }
+
 .pb-account-preview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ny-space-3); margin: 0; padding: var(--ny-space-3); border-radius: var(--ny-radius-md); background: var(--ny-canvas); }
 .pb-account-preview div { display: grid; gap: var(--ny-space-1); min-width: 0; }
 .pb-account-preview dt { color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
@@ -368,6 +394,8 @@
   .pb-apply label select { flex: 1; min-width: 0; }
   .pb-account { padding: var(--ny-space-3); }
   .pb-account-grid, .pb-account-preview { grid-template-columns: 1fr; }
+  .pb-avatar-banner-figure { flex-basis: 100%; }
+  .pb-avatar-actions button { min-height: 40px; }
   .pb-account-field input, .pb-account-field select { min-height: 40px; font-size: 16px; }
   .pb-account-field textarea { font-size: 16px; }
   .pb-account-field > small:empty { display: none; }

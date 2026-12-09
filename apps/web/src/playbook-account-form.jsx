@@ -3,12 +3,13 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { AppIcon } from "./app-icon.jsx";
 import { LANGUAGE, tr } from "./i18n.js";
 import { LockScreen, vaultSessions } from "./vault-view.jsx";
+import { AvatarPicker } from "./playbook-avatar-picker.jsx";
 import { fitText, handleCandidates, NETWORKS, validateAccountForm, vaultName } from "../../../packages/shared/social-account.js";
 
 const LANGUAGE_LABEL = { en: "English", fr: "Français", es: "Español", de: "Deutsch" };
 const TONE_LABEL = { friendly: "playbooks.toneFriendly", professional: "playbooks.toneProfessional", playful: "playbooks.tonePlayful", bold: "playbooks.toneBold" };
 
-function Field({ field, value, error, onChange }) {
+function Field({ field, value, error, onChange, wide = false }) {
   const id = `pb-account-${field.id}`;
   const common = { id, name: field.id, value: value ?? "", onChange: (event) => onChange(field.id, event.target.value), "aria-invalid": Boolean(error), "aria-describedby": `${id}-help` };
   let control;
@@ -16,7 +17,7 @@ function Field({ field, value, error, onChange }) {
   else if (field.type === "choice") control = <select {...common}>{field.options.map((option) => <option key={option} value={option}>{field.id === "language" ? LANGUAGE_LABEL[option] || option : tr(TONE_LABEL[option] || option)}</option>)}</select>;
   else control = <input {...common} type={field.type === "secret" ? "password" : field.type === "email" ? "email" : field.type === "url" ? "url" : "text"} maxLength={field.max}
     autoComplete={field.type === "secret" ? "new-password" : field.type === "email" ? "email" : "off"} spellCheck={field.type === "textarea"} placeholder={field.type === "secret" ? tr("playbooks.leaveEmptyToGenerate") : field.type === "url" ? "https://" : ""} />;
-  return <label className={`pb-account-field ${field.type === "textarea" ? "wide" : ""}`} htmlFor={id}>
+  return <label className={`pb-account-field ${field.type === "textarea" || wide ? "wide" : ""}`} htmlFor={id}>
     <span>{field.label}{field.required ? <b aria-hidden="true">*</b> : <small>{tr("playbooks.optional")}</small>}</span>
     {control}
     <small id={`${id}-help`} className={error ? "pb-field-error" : "pb-muted"}>{error || field.help || ""}</small>
@@ -34,6 +35,8 @@ export default function AccountForm({ api, card, projects, projectId, onProject,
   const [vault, setVault] = useState(null);
   const [from, setFrom] = useState(null);
   const [checks, setChecks] = useState({});
+  // The project's own logo, as the form opened: the picker offers to come back to it.
+  const [initialAvatar, setInitialAvatar] = useState("");
   const vaultBase = projectId ? `/api/projects/${encodeURIComponent(projectId)}/vault` : "";
   const vaultCall = useCallback((path, options = {}) => {
     const token = vaultSessions.get(projectId);
@@ -44,7 +47,7 @@ export default function AccountForm({ api, card, projects, projectId, onProject,
     let live = true;
     setValues(null); setErrors({}); setError(""); setVault(null);
     api(`/api/projects/${encodeURIComponent(projectId)}/playbooks/form/${encodeURIComponent(card.id)}?lang=${encodeURIComponent(LANGUAGE)}`)
-      .then((reply) => { if (live) { setValues({ ...reply.values, password: "" }); setFrom(reply.from || null); } })
+      .then((reply) => { if (live) { setValues({ ...reply.values, password: "" }); setFrom(reply.from || null); setInitialAvatar(reply.proposal?.avatar || reply.values?.avatar || ""); } })
       .catch((failure) => { if (live) { setValues({}); setError(failure.message); } });
     return () => { live = false; };
   }, [api, card.id, projectId]);
@@ -67,6 +70,7 @@ export default function AccountForm({ api, card, projects, projectId, onProject,
     }, 600);
     return () => { live = false; clearTimeout(timer); };
   }, [api, card.id, projectId, brand, wishes, values === null]); // eslint-disable-line react-hooks/exhaustive-deps
+  const gridFields = form.fields.filter((field) => field.type !== "textarea" && field.type !== "asset");
   const needsVault = Boolean(values?.password) && !(vault?.unlocked && vaultSessions.get(projectId));
   const submit = async (event) => {
     event.preventDefault();
@@ -103,8 +107,10 @@ export default function AccountForm({ api, card, projects, projectId, onProject,
     </label>
     {!values ? <div className="pb-account-grid pb-skeleton" aria-busy="true" /> : <>
       <div className="pb-account-grid">
-        {form.fields.filter((field) => field.type !== "textarea").map((field) => <Field key={field.id} field={field} value={values[field.id]} error={errors[field.id]} onChange={change} />)}
+        {/* Two columns: an odd last field takes the whole row rather than sit alone. */}
+        {gridFields.map((field, index) => <Field key={field.id} field={field} value={values[field.id]} error={errors[field.id]} onChange={change} wide={gridFields.length % 2 === 1 && index === gridFields.length - 1} />)}
       </div>
+      {form.fields.filter((field) => field.type === "asset").map((field) => <AvatarPicker key={field.id} api={api} projectId={projectId} playbookId={card.id} network={form.network} values={values} field={field} initial={initialAvatar} error={errors[field.id]} onChange={change} />)}
       {form.fields.filter((field) => field.type === "textarea").map((field) => <Field key={field.id} field={field} value={values[field.id]} error={errors[field.id]} onChange={change} />)}
       {preview && <dl className="pb-account-preview">
         <div><dt>{tr("playbooks.handlesTried")}</dt><dd className="pb-account-handles">{preview.handles.length ? preview.handles.map((handle) => <span key={handle} className={`pb-handle ${checks[handle] || ""}`} title={checks[handle] === "free" ? tr("playbooks.handleFree") : checks[handle] === "taken" ? tr("playbooks.handleTaken") : tr("playbooks.handleCheckedAtSignUp")}>@{handle}{checks[handle] === "free" ? <AppIcon name="check" size={11} /> : null}</span>) : tr("playbooks.noValidHandle")}</dd></div>
