@@ -53,13 +53,15 @@ function gateway({ webDevices = [], background = null } = {}) {
   const calls = [];
   const web = { devices: (_profile, deviceId) => webDevices.filter((item) => !deviceId || item === deviceId), send: async (_payload, profile, target) => { calls.push(target); return web.devices(profile, target).length; } };
   const native = { devices: () => [], send: async () => 0 };
-  return { gate: new NotificationGateway(web, native, background), calls };
+  const held = [];
+  return { gate: new NotificationGateway(web, native, background, { onHeld: (payload) => held.push(payload) }), calls, held };
 }
 
-test("an active screen that cannot receive alerts (PC tab, kiosk) does not swallow them", async () => {
-  const { gate, calls } = gateway({ webDevices: ["phone"] });
-  assert.equal(await gate.send({ title: "x" }, "owner", "kiosk"), 1);
-  assert.deepEqual(calls, [null]);
+test("an active screen that cannot receive alerts (PC tab) keeps the phones quiet and shows them in-app", async () => {
+  const { gate, calls, held } = gateway({ webDevices: ["phone"] });
+  assert.equal(await gate.send({ title: "x" }, "owner", "desk"), 0);
+  assert.deepEqual(calls, []);
+  assert.deepEqual(held, [{ title: "x" }]);
 });
 
 test("an active screen that can receive alerts stays the only one to ring", async () => {
@@ -72,7 +74,7 @@ test("gateway publishes for the phone that polls in background", async () => {
   const background = service();
   const { token } = await background.register("owner", device);
   const { gate } = gateway({ background });
-  assert.equal(await gate.send({ title: "Fin" }, "owner", "kiosk"), 1);
+  assert.equal(await gate.send({ title: "Fin" }, "owner"), 1);
   assert.equal(background.poll(token, 0).items.length, 1);
 });
 
