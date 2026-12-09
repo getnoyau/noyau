@@ -66,10 +66,6 @@ export function ProjectModal({ project, isAdmin = false, onClose, onSaved, onOpe
   const [defaultPermissionMode, setDefaultPermissionMode] = useState(validPermissionMode(project?.defaultPermissionMode));
   const [logoPath, setLogoPath] = useState(project?.logoPath || null);
   const [showPicker, setShowPicker] = useState(false);
-  const [images, setImages] = useState([]);
-  const [imagesLoading, setImagesLoading] = useState(false);
-  const [hasMore, setHasMore] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 

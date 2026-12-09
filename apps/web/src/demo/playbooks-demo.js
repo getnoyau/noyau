@@ -24,6 +24,8 @@ function seedReviews(projectId, at) {
 const NOYAU_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><circle cx="256" cy="256" r="64" fill="#b8ff5e"/><g fill="none" stroke="#b8ff5e" stroke-width="32" stroke-linecap="round" transform="rotate(-35 256 256)"><path d="M256 108a148 148 0 0 1 128 222"/><path d="M256 404a148 148 0 0 1 -128 -222"/></g></svg>';
 const MONO_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="22" fill="none" stroke="#f4f7f2" stroke-width="5"/><circle cx="32" cy="32" r="8" fill="#f4f7f2"/></svg>';
 const DEMO_LOGO = "public/logo.svg";
+// The logo detected for a demo project, kept aside once the founder picks another one.
+const autoLogo = (item) => item?.autoLogoUrl || item?.logoUrl;
 const svgOf = (dataUrl) => (typeof dataUrl === "string" && dataUrl.startsWith("data:image/svg+xml;utf8,") ? decodeURIComponent(dataUrl.slice("data:image/svg+xml;utf8,".length)) : null);
 
 export function createPlaybooksDemo({ books = SHIPPED, now = () => Date.now(), project = () => null } = {}) {
@@ -36,7 +38,7 @@ export function createPlaybooksDemo({ books = SHIPPED, now = () => Date.now(), p
   const fail = (message, status = 400) => Object.assign(new Error(message), { status });
   const uploads = new Map();
   const sources = (projectId) => {
-    const own = svgOf(project(projectId)?.logoUrl);
+    const own = svgOf(autoLogo(project(projectId)));
     return [
       ...(own ? [{ path: DEMO_LOGO, type: "image/svg+xml", body: own }] : []),
       { path: "docs/brand/logo-dark.svg", type: "image/svg+xml", body: NOYAU_SVG },
@@ -44,7 +46,14 @@ export function createPlaybooksDemo({ books = SHIPPED, now = () => Date.now(), p
       ...[...uploads.values()].filter((item) => item.projectId === projectId),
     ];
   };
-  const prefill = (projectId, language) => prefillAccount({ ...(project(projectId) || {}), ...(svgOf(project(projectId)?.logoUrl) ? { logo: DEMO_LOGO } : {}) }, { language });
+  const prefill = (projectId, language) => prefillAccount({ ...(project(projectId) || {}), ...(svgOf(autoLogo(project(projectId))) ? { logo: DEMO_LOGO } : {}) }, { language });
+  const listed = (projectId, query) => {
+    const search = (query.get("search") || "").toLowerCase();
+    const all = sources(projectId).map((item) => ({ path: item.path, name: item.path.split("/").pop(), relativePath: item.path })).filter((item) => item.path.toLowerCase().includes(search));
+    const offset = Number(query.get("offset")) || 0;
+    const limit = Number(query.get("limit")) || all.length;
+    return { images: all.slice(offset, offset + limit), hasMore: offset + limit < all.length };
+  };
   const refresh = (run) => {
     const book = byId.get(run.playbookId);
     for (const item of plan(book, run.settings).access) {
@@ -112,16 +121,15 @@ export function createPlaybooksDemo({ books = SHIPPED, now = () => Date.now(), p
       item.updatedAt = now();
       return item;
     }
+    // The project window's logo picker browses the same project images.
+    const projectImages = method === "GET" && pathname.match(/^\/api\/projects\/([^/]+)\/images$/);
+    if (projectImages) return listed(decodeURIComponent(projectImages[1]), new URL(url, "http://demo.local").searchParams);
     // Brand account form: the same proposal and checks as the server, minus the repository facts and the network calls.
     const avatar = pathname.match(/^\/api\/projects\/([^/]+)\/playbooks\/form\/[^/]+\/(sources|source)$/);
     if (avatar) {
       const projectId = decodeURIComponent(avatar[1]);
       const query = new URL(url, "http://demo.local").searchParams;
-      if (avatar[2] === "sources" && method === "GET") {
-        const search = (query.get("search") || "").toLowerCase();
-        const images = sources(projectId).map((item) => ({ path: item.path, name: item.path.split("/").pop(), relativePath: item.path })).filter((item) => item.path.toLowerCase().includes(search));
-        return { images, hasMore: false };
-      }
+      if (avatar[2] === "sources" && method === "GET") return listed(projectId, query);
       if (avatar[2] === "source" && method === "POST") {
         const type = String(body.mime || "");
         if (!["image/png", "image/jpeg", "image/webp", "image/svg+xml"].includes(type)) throw fail("Upload a PNG, JPEG, WebP or SVG image.");
@@ -199,15 +207,21 @@ export function createPlaybooksDemo({ books = SHIPPED, now = () => Date.now(), p
     }
     return undefined;
   };
-  // An avatar source as an image, like the server's file route.
+  // An avatar source or a project image as an image, like the server's file routes.
   route.response = (method, url) => {
     const { pathname, searchParams } = new URL(url, "http://demo.local");
-    const match = method === "GET" && pathname.match(/^\/api\/projects\/([^/]+)\/playbooks\/form\/[^/]+\/source$/);
+    const match = method === "GET" && pathname.match(/^\/api\/projects\/([^/]+)\/(?:playbooks\/form\/[^/]+\/source|image-file)$/);
     if (!match) return null;
     const item = sources(decodeURIComponent(match[1])).find((entry) => entry.path === searchParams.get("path"));
     if (!item) return new Response(null, { status: 404 });
     const bytes = item.base64 !== undefined ? Uint8Array.from(atob(item.base64), (char) => char.charCodeAt(0)) : item.body;
     return new Response(bytes, { headers: { "Content-Type": item.type } });
+  };
+  // A project image as a data URL, for the demo project's logo once picked.
+  route.imageUrl = (projectId, path) => {
+    const item = sources(projectId).find((entry) => entry.path === path);
+    if (!item) return null;
+    return item.base64 !== undefined ? `data:${item.type};base64,${item.base64}` : `data:${item.type};utf8,${encodeURIComponent(item.body)}`;
   };
   return route;
 }

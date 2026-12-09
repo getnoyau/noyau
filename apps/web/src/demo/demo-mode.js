@@ -347,6 +347,16 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
       if (parsed.prompt) state.conversations[session.id] = [{ direction: "in", kind: "founder", text: String(parsed.prompt), at: now() }];
       return { session };
     }
+    // Project window: name, options and the logo picked among the project's images.
+    const edited = method === "PATCH" && pathname.match(/^\/api\/projects\/([^/]+)$/);
+    const editedProject = edited && state.projects.find((item) => item.id === decodeURIComponent(edited[1]));
+    if (editedProject) {
+      const autoLogoUrl = editedProject.autoLogoUrl || editedProject.logoUrl;
+      const pick = "logoPath" in parsed ? parsed.logoPath || null : editedProject.logoPath || null;
+      const next = { ...editedProject, ...Object.fromEntries(["name", "rootPath", "todoTracking", "defaultPermissionMode", "trustedCommands", "sharing"].filter((key) => key in parsed).map((key) => [key, parsed[key]])), autoLogoUrl, logoPath: pick, logoUrl: (pick && playbooksDemo.imageUrl(editedProject.id, pick)) || autoLogoUrl };
+      state.projects = state.projects.map((item) => (item.id === next.id ? next : item));
+      return { project: next };
+    }
     if (pathname === "/api/projects" && method === "POST") {
       const project = { id: `demo-project-${state.projects.length + 1}`, name: String(parsed.name || "").trim() || "Projet", rootPath: parsed.rootPath || null, shared: Boolean(parsed.shared), todoTracking: parsed.todoTracking !== false, createdAt: new Date(now()).toISOString() };
       state.projects = [...state.projects, project];
