@@ -38,6 +38,11 @@
 .nysub-terms svg { flex: none; margin-top: 1px; color: var(--ny-state-warning, var(--orange)); }
 .nysub-setup { display: grid; gap: var(--ny-space-2); margin-top: var(--ny-space-4); }
 .nysub-setup .nysub-terms { margin: 0; }
+.nysub-setup-folded > summary { min-height: 40px; display: flex; align-items: center; gap: var(--ny-space-2); color: var(--ny-text-muted); font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); cursor: pointer; list-style: none; }
+.nysub-setup-folded > summary::-webkit-details-marker { display: none; }
+.nysub-setup-folded > summary::after { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform 120ms; }
+.nysub-setup-folded[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
+.nysub-setup-folded > summary:hover { color: var(--ny-text); }
 /* Plan picked by hand (engine does not tell it): shared by the subscriptions list and the engine accounts. */
 .nyacc-plan { justify-self: start; min-width: 0; max-width: 100%; height: 32px; margin-top: 4px; padding: 0 var(--ny-space-2, 8px); border: 1px solid var(--ny-input-border); border-radius: var(--ny-radius-lg); background: var(--ny-canvas); color: var(--ny-text); font-size: var(--ny-text-sm); }
 .quota-plan-badge .quota-plan-manual { margin-left: 1px; opacity: .75; }

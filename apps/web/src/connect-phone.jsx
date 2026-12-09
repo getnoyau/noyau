@@ -95,7 +95,7 @@ export default function ConnectPhone({ api, onPaired = () => {} }) {
       <span className="setting-symbol" aria-hidden="true"><AppIcon name="phone" /></span>
       <div>
         <strong>{tr("connect.connectPhone")}</strong>
-        <small>{status.enabled ? tr("connect.sameWiFiNoyauApp") : tr("connect.wiFiPairingTurnedOff")}</small>
+        <small>{status.enabled ? tr("connect.lead") : tr("connect.wifiOffUseQr")}</small>
       </div>
       <span className="nycp-buttons">
         {link && <button type="button" className="ghost" aria-expanded={showQr} onClick={() => setShowQr((value) => !value)}>{showQr ? tr("connect.hideQr") : tr("connect.qrCode")}</button>}
@@ -109,11 +109,11 @@ export default function ConnectPhone({ api, onPaired = () => {} }) {
         : <small className="nycp-note">{status.admin ? tr("common.setEnvironmentVariableChangeChange") : tr("connect.askAdministratorOpenNoyauLocal")}</small>)}
     </article>}
     {(open || showQr || done || error || status.busy) && <article className="nycp-row">
-      {open && <div className="nycp-wait" role="status">
+      {open && <div className="nycp-wait" role="status" data-testid="connect-phone-state">
         <span className="nycp-spinner" aria-hidden="true" />
         <div>
           <strong>{waitingText}</strong>
-          <small>{tr("connect.phoneOpenNoyauAppTap")}</small>
+          <small>{tr("connect.tapThisComputer")}</small>
         </div>
         <span className="nycp-timer" aria-label={tr("connect.timeLeft")}>{remaining(request?.expiresAt || status.window?.expiresAt || now, now)}</span>
         <button type="button" className="ghost" disabled={busy} onClick={cancel}>{tr("common.cancel")}</button>
@@ -122,8 +122,7 @@ export default function ConnectPhone({ api, onPaired = () => {} }) {
       {showQr && link && <div className="nycp-qr-block">
         <Qr value={link} />
         <div>
-          <strong>{tr("connect.scanQrCodeApp")}</strong>
-          <small>{tr("connect.noyauAppScanQrCode")}</small>
+          <strong>{tr("connect.scanLine")}</strong>
           <code>{status.link.url}</code>
         </div>
       </div>}

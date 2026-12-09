@@ -37,6 +37,8 @@ test("store app: first screen connects by QR or address, or opens the demo witho
   await page.getByRole("button", { name: "M'envoyer le lien d'installation" }).click(); await expect(page).toHaveTitle(/^share https:\/\/getnoyau\.com\/.*(telecharger|download)\/$/);
   await page.getByRole("button", { name: "Voir le site" }).click(); await expect(page).toHaveTitle(/^https:\/\/getnoyau\.com\/.*(telecharger|download)\/$/);
   await page.getByRole("button", { name: "J'ai déjà Noyau" }).click();
+  // The address is a secondary way: folded under "Other ways to connect".
+  await page.locator(".native-welcome__more > summary").click();
   const connect = page.getByRole("button", { name: "Connecter", exact: true }); await expect(connect).toBeDisabled();
   await page.getByLabel("Ou saisissez l'adresse de votre serveur").fill("http://unsafe.example"); await connect.click(); await expect(page.getByRole("alert")).toContainText("HTTPS");
   await page.getByLabel("Ou saisissez l'adresse de votre serveur").fill("https://home.example:4242"); await connect.click();

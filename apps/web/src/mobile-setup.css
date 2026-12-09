@@ -8,7 +8,6 @@
 .native-welcome__brand { text-align: center; padding: 0 0 var(--ny-space-5); }
 .native-welcome__brand img { display: block; width: 44px; height: 44px; margin: 0 auto var(--ny-space-3); }
 .native-welcome__brand h1 { margin: 0; font-size: var(--ny-text-xl); line-height: 1.25; letter-spacing: -.015em; font-weight: var(--ny-weight-strong); color: var(--ny-text); }
-.native-welcome__brand p { margin: var(--ny-space-1) 0 0; font-size: var(--ny-text-sm); color: var(--ny-text-muted); }
 .native-welcome__status { display: flex; gap: var(--ny-space-3); align-items: center; margin-bottom: var(--ny-space-4); padding: var(--ny-space-3); background: var(--ny-canvas); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-md); }
 .native-welcome__status div { flex: 1; min-width: 0; }
 .native-welcome__status strong, .native-welcome__status small { display: block; }
@@ -53,21 +52,27 @@
 .native-welcome__connect h2 { margin: 0; font-size: var(--ny-text-md); font-weight: var(--ny-weight-strong); line-height: 1.3; }
 .native-welcome__lead { margin: 0; font-size: var(--ny-text-sm); line-height: 1.5; color: var(--ny-text-muted); }
 .native-welcome__primary { display: flex; align-items: center; justify-content: center; gap: var(--ny-space-2); width: 100%; min-height: 48px; padding: 0 var(--ny-space-4); border: 1px solid var(--ny-accent); border-radius: var(--ny-radius-md); background: var(--ny-accent); color: var(--ny-accent-contrast); font: inherit; font-size: var(--ny-text-sm); font-weight: var(--ny-weight-strong); cursor: pointer; }
-.native-welcome__scan-hint { margin: calc(var(--ny-space-2) * -1) 0 0; font-size: var(--ny-text-xs); line-height: 1.45; color: var(--ny-text-muted); text-align: center; }
 .native-welcome__address { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ny-space-1); }
 .native-welcome__address label { font-size: var(--ny-text-xs); font-weight: var(--ny-weight-medium); color: var(--ny-text-muted); }
 .native-welcome__address div { display: flex; gap: var(--ny-space-2); }
 .native-welcome__address input { flex: 1 1 0; min-width: 0; height: 46px; font-family: inherit; padding: 0 var(--ny-space-3); font-size: 16px; color: var(--ny-text); background: var(--ny-canvas); border: 1px solid var(--ny-input-border, var(--ny-border)); border-radius: var(--ny-radius-md); }
 .native-welcome__address button { flex: none; height: 46px; padding: 0 var(--ny-space-4); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-surface-raised, var(--ny-surface)); color: var(--ny-text); font: inherit; font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); cursor: pointer; }
 .native-welcome__address button:disabled { opacity: .5; cursor: default; }
-.native-welcome__or { display: flex; align-items: center; gap: var(--ny-space-3); color: var(--ny-text-faint); font-size: var(--ny-text-xs); }
-.native-welcome__or::before, .native-welcome__or::after { content: ""; flex: 1; height: 1px; background: var(--ny-border-subtle); }
 .native-welcome__demo { display: flex; align-items: center; gap: var(--ny-space-3); width: 100%; min-height: 56px; padding: var(--ny-space-3); text-align: left; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text); font: inherit; cursor: pointer; }
 .native-welcome__demo:hover { background: var(--ny-surface-hover); }
 .native-welcome__demo span { display: grid; gap: 2px; min-width: 0; }
 .native-welcome__demo strong { font-size: var(--ny-text-sm); font-weight: var(--ny-weight-strong); }
 .native-welcome__demo small { font-size: var(--ny-text-xs); color: var(--ny-text-muted); }
 .native-welcome__connect .native-welcome__hint { margin: 0; text-align: center; }
+/* Secondary ways (address, Noyau Connect, feature list) fold away: the screen keeps one action. */
+.native-welcome__more { display: grid; }
+.native-welcome__more > summary { min-height: 40px; display: flex; align-items: center; justify-content: center; gap: var(--ny-space-1); color: var(--ny-text-muted); font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); cursor: pointer; list-style: none; }
+.native-welcome__more > summary::-webkit-details-marker { display: none; }
+.native-welcome__more > summary::after { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform 120ms; }
+.native-welcome__more[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
+.native-welcome__more > summary:hover { color: var(--ny-text); }
+.native-welcome__more[open] { gap: var(--ny-space-3); }
+.native-welcome__inline.native-welcome__discover-link { justify-self: center; font-size: var(--ny-text-sm); }
 .native-welcome__inline { min-height: 44px; padding: 0; border: 0; background: none; color: var(--ny-accent); font: inherit; font-weight: var(--ny-weight-medium); cursor: pointer; }
 /* Noyau found on this Wi-Fi: at the top of the screen, before the QR code; then the code to compare. */
 .native-wifi { display: grid; gap: var(--ny-space-2); }
@@ -142,12 +147,6 @@ html[data-demo-tour] .native-demo-bar { display: none; }
 .nh-e2e-check { display: grid; gap: var(--ny-space-1); margin-top: var(--ny-space-2); color: var(--ny-text-muted); }
 .nh-e2e-check input { width: 100%; height: 44px; padding: 0 var(--ny-space-3); font-family: var(--ny-font-mono); font-size: 16px; letter-spacing: .08em; text-transform: uppercase; color: var(--ny-text); background: var(--ny-canvas); border: 1px solid var(--ny-input-border, var(--ny-border)); border-radius: var(--ny-radius-md); }
 .nh-e2e-status button:disabled { opacity: .5; cursor: default; }
-.native-welcome__discover-cta { display: flex; align-items: center; gap: var(--ny-space-3); width: 100%; min-height: 56px; padding: var(--ny-space-3); text-align: left; border: 1px dashed var(--ny-border); border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text); font: inherit; cursor: pointer; }
-.native-welcome__discover-cta:hover { background: var(--ny-surface-hover); }
-.native-welcome__discover-cta span { display: grid; gap: 2px; min-width: 0; flex: 1; }
-.native-welcome__discover-cta strong { font-size: var(--ny-text-sm); font-weight: var(--ny-weight-strong); }
-.native-welcome__discover-cta small { font-size: var(--ny-text-xs); color: var(--ny-accent); }
-.native-welcome__discover-cta svg { flex: none; color: var(--ny-text-muted); }
 .native-welcome__points { display: grid; gap: var(--ny-space-2); margin: 0; padding: 0; list-style: none; }
 .native-welcome__points li { display: flex; align-items: flex-start; gap: var(--ny-space-3); font-size: var(--ny-text-sm); line-height: 1.45; }
 .native-welcome__points svg { flex: none; margin-top: 1px; color: var(--ny-accent); }

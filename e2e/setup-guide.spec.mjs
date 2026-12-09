@@ -17,7 +17,7 @@ test('setup wizard: profile, accounts by buttons, launch the first agent', async
   const codex = page.locator('.setup-engine[data-engine="codex"]');
   await expect(codex.getByText('Non connecté')).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'Prêt : Claude Code' })).toBeVisible();
-  await claude.getByRole('button', { name: 'Ajouter un autre compte Claude Code' }).click();
+  await claude.getByRole('button', { name: 'Ajouter un compte' }).click();
   await claude.getByRole('textbox', { name: 'Nom du compte' }).fill('Travail');
   await claude.getByRole('button', { name: 'Ajouter', exact: true }).click();
   const work = claude.locator('.setup-account', { hasText: 'Travail' });

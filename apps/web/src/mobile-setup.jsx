@@ -44,19 +44,18 @@ function ConnectFirst({ onScan, onSubmit, onDemo, onDiscover, onHome = null, wif
   const [address, setAddress] = useState("");
   return <section className="native-welcome__connect" aria-labelledby="native-connect-title">
     <h2 id="native-connect-title">{tr("mobile.connectNoyauServer")}</h2>
-    <p className="native-welcome__lead">{tr("mobile.noyauRunsOwnComputerServer")}</p>
+    <p className="native-welcome__lead">{tr("mobile.connectLead")}</p>
     {wifi}
-    {wifi && <div className="native-welcome__or" aria-hidden="true"><span>{tr("common.or")}</span></div>}
     <button type="button" className="native-welcome__primary" onClick={onScan}><AppIcon name="scan" size={20} /><span>{tr("mobile.scanQrCode")}</span></button>
-    <p className="native-welcome__scan-hint">{tr("mobile.computerOpenNoyauThenSettings")}</p>
-    <form className="native-welcome__address" onSubmit={(event) => { event.preventDefault(); onSubmit(address); }}>
-      <label htmlFor="native-first-server">{tr("mobile.enterServerAddress")}</label>
-      <div><input id="native-first-server" type="url" inputMode="url" value={address} onChange={(event) => setAddress(event.target.value)} placeholder="https://noyau.example.com" autoCapitalize="none" autoCorrect="off" spellCheck={false} /><button type="submit" disabled={!address.trim()}>{tr("common.connect")}</button></div>
-    </form>
+    <details className="native-welcome__more">
+      <summary>{tr("mobile.useServerAddress")}</summary>
+      <form className="native-welcome__address" onSubmit={(event) => { event.preventDefault(); onSubmit(address); }}>
+        <div><input id="native-first-server" aria-label={tr("mobile.enterServerAddress")} type="url" inputMode="url" value={address} onChange={(event) => setAddress(event.target.value)} placeholder="https://noyau.example.com" autoCapitalize="none" autoCorrect="off" spellCheck={false} /><button type="submit" disabled={!address.trim()}>{tr("common.connect")}</button></div>
+      </form>
+    </details>
     {onHome && <button type="button" className="native-welcome__demo" onClick={onHome}><AppIcon name="home" size={18} /><span><strong>{tr("mobile.findMyInstanceNoyauConnect")}</strong><small>{tr("mobile.emailSignNoVpn")}</small></span></button>}
-    <div className="native-welcome__or" aria-hidden="true"><span>{tr("common.or")}</span></div>
     <button type="button" className="native-welcome__demo" onClick={onDemo}><AppIcon name="play" size={18} /><span><strong>{tr("mobile.tryDemo")}</strong><small>{tr("mobile.sampleDataNoServerAccount")}</small></span></button>
-    <button type="button" className="native-welcome__discover-cta" onClick={onDiscover}><span><strong>{tr("mobile.noNoyauComputerYet")}</strong><small>{tr("mobile.seeWhatAppDoes")}</small></span><AppIcon name="chevron" size={18} /></button>
+    <button type="button" className="native-welcome__inline native-welcome__discover-link" onClick={onDiscover}>{tr("mobile.noNoyauComputerYet")}</button>
   </section>;
 }
 
@@ -73,12 +72,15 @@ function DiscoverNoyau({ onShare, onDemo, onSite, onBack }) {
   ];
   return <section className="native-welcome__connect native-welcome__discover" aria-labelledby="native-discover-title">
     <h2 id="native-discover-title">{tr("mobile.aiAgentsPocket")}</h2>
-    <p className="native-welcome__lead">{tr("mobile.noyauInstallsComputerRunsClaude")}</p>
-    <ul className="native-welcome__points">{points.map(([icon, text]) => <li key={icon}><AppIcon name={icon} size={18} /><span>{text}</span></li>)}</ul>
+    <p className="native-welcome__lead">{tr("mobile.discoverLead")}</p>
     <ol className="native-welcome__steps">
       <li><strong>{tr("mobile.installNoyauComputer")}</strong><small>{tr("mobile.oneCommandMacosWindowsLinux")}</small></li>
-      <li><strong>{tr("mobile.scanQrCodeImperative")}</strong><small>{tr("mobile.computerOpenNoyauThenSettings")}</small></li>
+      <li><strong>{tr("mobile.scanQrCodeImperative")}</strong><small>{tr("mobile.qrWhere")}</small></li>
     </ol>
+    <details className="native-welcome__more">
+      <summary>{tr("mobile.whatAppDoes")}</summary>
+      <ul className="native-welcome__points">{points.map(([icon, text]) => <li key={icon}><AppIcon name={icon} size={18} /><span>{text}</span></li>)}</ul>
+    </details>
     <button type="button" className="native-welcome__primary" onClick={onShare}><AppIcon name="share" size={20} /><span>{tr("mobile.sendMeInstallLink")}</span></button>
     <button type="button" className="native-welcome__demo" onClick={onDemo}><AppIcon name="play" size={18} /><span><strong>{tr("mobile.tryDemo")}</strong><small>{tr("mobile.sampleDataNoComputerAccount")}</small></span></button>
     <div className="native-welcome__discover-links"><button type="button" className="native-welcome__inline" onClick={onSite}>{tr("mobile.visitWebsite")}</button><button type="button" className="native-welcome__inline" onClick={onBack}>{tr("mobile.iAlreadyHaveNoyau")}</button></div>
@@ -131,13 +133,12 @@ export function NativeServerSetup({ onOffline, onOnline = () => {}, onClose, run
   const firstRun = loaded && !server;
   const isStoreBuild = runtime.store ?? STORE_BUILD;
   return <main className="native-welcome"><section className="native-welcome__card">
-    <div className="native-welcome__brand"><img src="/icon.svg" alt="" /><h1>{tr("common.noyau")}</h1><p>{tr("mobile.workspaceWhereverGo")}</p></div>
+    <div className="native-welcome__brand"><img src="/icon.svg" alt="" /><h1>{tr("common.noyau")}</h1></div>
     {pairingWith ? <WifiPairing server={pairingWith} pairing={runtime.pairing} onPaired={paired} onBack={() => setPairingWith(null)} /> : finding ? <NoyauHomeFinder store={isStoreBuild} client={runtime.noyauHomeClient || null} billing={runtime.billing} nativeBilling={runtime.nativeBilling} openLink={runtime.openLink} onPick={(value) => { setFinding(false); markHomeServer(value); setTarget(value); }} onClose={() => setFinding(false)} /> : firstRun && discovering ? <DiscoverNoyau onShare={shareLink} onDemo={startDemo} onSite={install} onBack={() => setDiscovering(false)} /> : firstRun ? <ConnectFirst onScan={() => { setError(""); setScanning(true); }} onSubmit={setTarget} onDemo={startDemo} onDiscover={() => { setError(""); setDiscovering(true); }} onHome={openHome} wifi={wifi} /> : <>
       <div className="native-welcome__status" role="status"><span className={`native-welcome__dot ${connection?.reachable ? "online" : ""}`} /><div><strong>{checking ? tr("mobile.checkingConnection") : connection?.reachable ? tr("mobile.noyauReachable") : tr("mobile.noyauOffline")}</strong><small>{network ? tr(networkLabel(network)) : tr("mobile.checkingNetwork")}{!isStoreBuild && <>{" "}{tr("mobile.vpnStatusCannotVerified")}</>}</small></div><button type="button" onClick={() => check()} disabled={checking} aria-label={tr("mobile.checkConnection")}>↻</button></div>
       {server && <p className="native-welcome__server" title={server}>{server.replace(/^https:\/\//, "")}</p>}
       {server && <HomeE2eStatus server={server} onRetry={() => check()} />}
       <div className="native-welcome__actions"><button type="button" className="native-welcome__online" disabled={!connection?.reachable || checking} onClick={() => onOnline(connection)}><span><AppIcon name="home"/></span><span><strong>{connection?.authenticated ? tr("mobile.openNoyau") : tr("mobile.connectNoyau")}</strong><small>{tr(isStoreBuild ? "mobile.privateServerHttpsAddress" : "mobile.homeVpn")}</small></span><b>→</b></button><button type="button" className="native-welcome__offline" onClick={onOffline}><span><AppIcon name="folder"/></span><span><strong>{tr("common.continueOffline")}</strong><small>{tr("mobile.groceriesTasksCalendarSaved")}</small></span><b>→</b></button></div>
-      <p className="native-welcome__hint">{tr("mobile.firstSyncTasksCalendarNeeds")}</p>
       {!checking && !connection?.reachable && <p className="native-welcome__hint">{tr(isStoreBuild ? "mobile.checkServerAddressAndConnection" : "mobile.connectHomeWiFiTurn")}</p>}
       {!checking && !connection?.reachable && openHome && !isHomeServer(server) && <div className="native-welcome__actions native-welcome__home-offer"><button type="button" className="native-welcome__offline" onClick={openHome}><span><AppIcon name="home"/></span><span><strong>{tr("mobile.awayHomeTryNoyauConnect")}</strong><small>{tr(isStoreBuild ? "mobile.connectFromAnywhere" : "common.reachComputerAnywhereWithoutVpn")}</small></span><b>→</b></button></div>}
       {home?.hasCertificate && !connection?.reachable && <details className="native-welcome__help"><summary>{tr("mobile.cantConnectSecurely")}</summary><p>{tr("mobile.newDevicePublicCertificate")}{" "}<strong>{tr("mobile.noyauLocalCa")}</strong>{" "}{tr("mobile.mayNeededInstallOnlyIf")}</p>{home.caFingerprint && <small>{tr("mobile.sha256Fingerprint")}{" "}{home.caFingerprint}</small>}<button type="button" onClick={() => runtime.shareCertificate().catch((reason) => setError(reason.message))}>{tr("mobile.shareNoyauCertificate")}</button><p>{runtime.platform() === "ios" ? tr("mobile.saveCertificateFilesOpenThen") : tr("mobile.saveCertificateThenInstallAndroid")}{" "}{tr("mobile.comeBackHereCheckAgain")}</p></details>}

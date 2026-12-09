@@ -187,8 +187,8 @@ function AccountRow({ api, engine, account, onChanged }) {
   </li>;
 }
 
-function AddAccount({ api, engine, onAdded }) {
-  const [open, setOpen] = useState(false);
+// The "add" button sits in the card header; the name form opens below the accounts.
+function AddAccount({ api, engine, onAdded, open, setOpen }) {
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   async function add(event) {
@@ -200,7 +200,7 @@ function AddAccount({ api, engine, onAdded }) {
       onAdded(account.id);
     } catch (failure) { setError(failure.message); }
   }
-  if (!open) return <button type="button" className="ghost setup-add-account" onClick={() => setOpen(true)}>{tr("setup.addAnotherAccount", engine.label)}</button>;
+  if (!open) return null;
   return <form className="setup-add-form" onSubmit={add}>
     <input type="text" value={name} onChange={(event) => setName(event.target.value)} aria-label={tr("common.accountName")} placeholder={tr("common.accountNameEGWork")} autoFocus maxLength={60} />
     <button type="submit" className="primary" disabled={!name.trim()}>{tr("common.add")}</button>
@@ -226,17 +226,20 @@ function RegistryInstall({ api, engine, onInstalled }) {
 
 function EngineCard({ api, engine, legacy, onChanged, onAdded, fresh }) {
   const connected = engine.accounts.filter((account) => account.connected).length;
+  const [adding, setAdding] = useState(false);
+  const canAdd = engine.installed && engine.multi && engine.guided;
   return <article className={`setup-card setup-engine${connected ? " ready" : ""}`} data-engine={engine.id}>
     <header>
       <strong>{engine.label}</strong>
       {engine.installed ? <Chip ok>{tr("common.installed")}{engine.version ? ` · ${engine.version}` : ""}</Chip> : <Chip>{tr("common.notInstalled")}</Chip>}
       {engine.installed && engine.accounts.length > 1 && <Chip ok={connected > 0}>{trCount(connected, "setup.accountConnected", "setup.accountsConnected")}</Chip>}
+      {canAdd && !adding && <button type="button" className="ghost setup-add-account" title={tr("setup.addAnotherAccount", engine.label)} onClick={() => setAdding(true)}>{tr("common.addAccount")}</button>}
     </header>
-    {!engine.installed && <>
+    {!engine.installed && <div className="setup-install-row">
       {api && (ONE_CLICK.has(engine.id) ? <InstallEngine api={api} engine={engine} onInstalled={onChanged} /> : <RegistryInstall api={api} engine={engine} onInstalled={onChanged} />)}
       {/* The command stays reachable for experts, folded: the button is the way. */}
       {engine.install ? <details className="setup-manual"><summary>{tr("setup.installManually")}</summary><small>{tr("setup.installTerminalMachine")}</small><Code>{engine.install}</Code></details> : engine.docs && <small><a href={engine.docs} target="_blank" rel="noreferrer">{tr("setup.installationInstructions")}</a></small>}
-    </>}
+    </div>}
     {engine.installed && <ul className="setup-accounts">
       {engine.accounts.map((account) => <AccountRow key={account.id} api={api} engine={engine} account={{ ...account, autoStart: fresh === `${engine.id}:${account.id}` }} onChanged={onChanged} />)}
     </ul>}
@@ -245,7 +248,7 @@ function EngineCard({ api, engine, legacy, onChanged, onAdded, fresh }) {
       <small>{tr("setup.signRunTerminalMachine")}</small>
       <Code>{legacy.login}</Code>
     </details>}
-    {engine.installed && engine.multi && engine.guided && <AddAccount api={api} engine={engine} onAdded={(id) => onAdded(`${engine.id}:${id}`)} />}
+    {canAdd && <AddAccount api={api} engine={engine} open={adding} setOpen={setAdding} onAdded={(id) => onAdded(`${engine.id}:${id}`)} />}
   </article>;
 }
 

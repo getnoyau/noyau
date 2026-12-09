@@ -38,7 +38,7 @@ for (const [width, height] of [[1440, 900], [768, 1024], [390, 844], [375, 667]]
     await page.setViewportSize({ width, height });
     await mockAuth(page);
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Connexion" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Se connecter" })).toBeVisible();
     await expectCentered(page);
   });
 }
@@ -48,7 +48,7 @@ test("login card stays centered with the phone keyboard open and with a notch", 
   await page.addInitScript(() => { document.documentElement.style.setProperty("--safe-top-fallback", "47px"); });
   await mockAuth(page);
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Connexion" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Se connecter" })).toBeVisible();
   await expectCentered(page);
   const card = await page.locator(".nyauth-card").boundingBox();
   expect(card.y).toBeGreaterThanOrEqual(47);

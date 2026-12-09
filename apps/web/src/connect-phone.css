@@ -5,7 +5,7 @@
 .nycp-buttons { display: flex; align-items: center; gap: var(--ny-space-2); flex: none; }
 .nycp-row { display: grid; gap: var(--ny-space-3); }
 .nycp-wait, .nycp-qr-block { display: flex; align-items: center; gap: var(--ny-space-3); padding: var(--ny-space-3) var(--ny-space-4); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-lg); background: var(--ny-canvas); }
-.nycp-wait > div, .nycp-qr-block > div { min-width: 0; flex: 1; display: grid; gap: 2px; }
+.nycp-wait > div, .nycp-qr-block > div:not(.nycp-qr) { min-width: 0; flex: 1; display: grid; gap: 2px; }
 .nycp-wait small, .nycp-qr-block small, .nycp-note { color: var(--ny-text-faint); font-size: var(--ny-text-xs); }
 .nycp-note { margin: 0; }
 .nycp-qr-block code { font-family: var(--ny-font-mono); font-size: var(--ny-text-xs); color: var(--ny-text-muted); overflow-wrap: anywhere; }
@@ -23,7 +23,8 @@
 
 @media (max-width: 759px) {
   .nycp-wait { flex-wrap: wrap; padding: var(--ny-space-3); }
-  .nycp-qr-block { flex-direction: column; align-items: flex-start; padding: var(--ny-space-3); }
+  .nycp-qr-block { padding: var(--ny-space-3); }
+  .nycp-qr { width: 112px; height: 112px; }
   .nycp-buttons button, .nycp-wait button { min-height: 40px; }
   .nycp-code { font-size: 34px; }
 }

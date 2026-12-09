@@ -21,9 +21,9 @@ export function openSettingsSection(id, scope = "settings") {
 export const openAdminSection = (id) => openSettingsSection(id, "admin");
 // Sections offered by the Ctrl+K palette; the order follows the Settings navigation.
 export const SETTINGS_SECTION_LINKS = [
-  ["general", "General"], ["aide", "Help and getting started"], ["import", "Import from another tool"], ["accueil", "Home"], ["apparence", "Appearance"], ["notifications", "Notifications"],
+  ["compte", "My account"], ["general", "General"], ["aide", "Help and getting started"], ["import", "Import from another tool"], ["accueil", "Home"], ["apparence", "Appearance"], ["notifications", "Notifications"],
   ["moteurs", "Accounts and engines"], ["agents", "Agent behaviour"], ["fils", "Threads"], ["workers", "AI workers"], ["automations", "Automations"],
-  ["api", "API and MCP access"], ["chrome", "Chrome extension"], ["connections", "Connections"], ["telegram", "Telegram"], ["passerelle", "Model gateway"], ["runners", "Runners"], ["depots", "Git repositories"], ["appareil", "This device"], ["compte", "My account"], ["machine", "Machine"], ["stockage", "Storage"],
+  ["api", "API and MCP access"], ["chrome", "Chrome extension"], ["connections", "Connections"], ["telegram", "Telegram"], ["passerelle", "Model gateway"], ["runners", "Runners"], ["depots", "Git repositories"], ["appareil", "This device"], ["machine", "Machine"], ["stockage", "Storage"],
 ];
 // Administration sections offered by the palette (admins only).
 export const ADMIN_SECTION_LINKS = [
@@ -149,22 +149,24 @@ export function usePhone() {
 }
 
 // Administration ("admin" scope) reuses the same page: title, labels and deep-link event change.
+// phoneUnlisted: the phone list leaves the section out because phoneTop already leads to it (no two look-alike entries).
 // Phone extras (mockup 07): phoneHeader { onClose, info } adds close and info buttons, phoneTop(open) and phoneFooter frame the list, compactPhone drops row descriptions.
-export function SettingsLayout({ children, scope = "settings", title = "", className = "", labels = {}, phoneHeader = null, phoneTop = null, phoneFooter = null, compactPhone = false }) {
+// defaultSection: where the page lands with no section asked (Settings opens on General even though My account is listed first).
+export function SettingsLayout({ children, scope = "settings", title = "", className = "", labels = {}, phoneHeader = null, phoneTop = null, phoneFooter = null, compactPhone = false, defaultSection = "" }) {
   const text = {
     search: tr("shell.searchSettings2"), searchLabel: tr("shell.searchSettings"), nav: tr("common.settingsSections"),
     empty: tr("shell.noSettingMatches"), back: tr("common.backSettings"), ...labels,
   };
   const phone = usePhone();
   const sections = React.Children.toArray(children).filter((child) => child?.type === SettingsSection && (phone || !child.props.phoneOnly));
-  const meta = sections.map(({ props }) => ({ id: props.id, title: props.title, description: props.description, group: props.group || "", badge: props.badge || "", value: props.value || "", onOpen: props.onOpen || null }));
+  const meta = sections.map(({ props }) => ({ id: props.id, title: props.title, description: props.description, group: props.group || "", badge: props.badge || "", value: props.value || "", onOpen: props.onOpen || null, phoneUnlisted: Boolean(props.phoneUnlisted) }));
   const links = new Map(meta.filter((item) => item.onOpen).map((item) => [item.id, item.onOpen]));
   const ids = meta.filter((item) => !item.onOpen).map((item) => item.id);
   const [initialSection] = useState(() => readSection(ids, scope));
   // Asked by another screen (openSettingsSection) rather than restored from the address.
   const [directOpen] = useState(() => Boolean(requested[scope]) && requested[scope] === initialSection);
   useEffect(() => { requested[scope] = ""; if (initialSection) writeSection(initialSection); }, []);
-  const [active, setActive] = useState(() => initialSection || ids[0]);
+  const [active, setActive] = useState(() => initialSection || (ids.includes(defaultSection) ? defaultSection : ids[0]));
   // Phone: a search or link reopens PhoneSettings directly on the wanted section.
   const [phoneTarget, setPhoneTarget] = useState(() => ({ id: initialSection || "", n: 0 }));
   const [query, setQuery] = useState("");

@@ -27,7 +27,7 @@ export function TermsWarning({ compact = false }) {
 }
 
 // Install step: the same choice as in Settings, with the warning, so the switch is never on without the user knowing.
-export function AutoSwitchStep({ api }) {
+export function AutoSwitchStep({ api, folded = false }) {
   const [mode, setMode] = useState(null);
   const [error, setError] = useState("");
   useEffect(() => { let live = true; api("/api/subscriptions").then((data) => { if (live) setMode(data?.autoSwitch || "off"); }).catch((err) => { if (live) setError(err.message); }); return () => { live = false; }; }, [api]);
@@ -36,8 +36,7 @@ export function AutoSwitchStep({ api }) {
     try { await api("/api/auto-switch", { method: "PUT", body: JSON.stringify({ mode: next }) }); window.dispatchEvent(new Event("noyau:subscriptions-changed")); }
     catch (err) { setMode(previous); setError(err.message); }
   };
-  return <section className="nysub-setup" aria-labelledby="nysub-setup-title">
-    <strong id="nysub-setup-title">{tr("subscriptions.whenQuotaRunsOut")}</strong>
+  const body = <>
     <TermsWarning />
     <div className="nysub-modes" role="radiogroup" aria-label={tr("subscriptions.automaticSwitching")}>
       {MODES.map(([value, label, hint]) => <button key={value} type="button" role="radio" aria-checked={mode === value} className={`nysub-mode${mode === value ? " on" : ""}`} disabled={mode === null} onClick={() => mode !== value && choose(value)}>
@@ -45,6 +44,12 @@ export function AutoSwitchStep({ api }) {
       </button>)}
     </div>
     {error && <small role="alert" className="nysub-hint">{error}</small>}
+  </>;
+  // Setup guide: the choice and its terms warning fold under their title, the step stays one screen.
+  if (folded) return <details className="nysub-setup nysub-setup-folded"><summary id="nysub-setup-title">{tr("subscriptions.whenQuotaRunsOut")}</summary>{body}</details>;
+  return <section className="nysub-setup" aria-labelledby="nysub-setup-title">
+    <strong id="nysub-setup-title">{tr("subscriptions.whenQuotaRunsOut")}</strong>
+    {body}
   </section>;
 }
 

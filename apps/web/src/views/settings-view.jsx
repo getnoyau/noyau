@@ -449,12 +449,15 @@ export function SettingsView({ projects = [], sessions = [], permission, notific
   </>;
   return (
     <div className="page settings-page">
-      <SettingsLayout compactPhone phoneHeader={{ onClose: () => window.dispatchEvent(new CustomEvent("noyau:view-back")), info: "apropos" }}
+      <SettingsLayout compactPhone defaultSection="general" phoneHeader={{ onClose: () => window.dispatchEvent(new CustomEvent("noyau:view-back")), info: "apropos" }}
         phoneTop={(open) => <>
           <PhoneProfileCard profile={activeProfile} profiles={profiles} isAdmin={isAdmin} onAccount={() => open("compte")} onAccounts={() => toAdmin("comptes")} />
           {isAdmin && <PhoneConnectCard api={api} onOpen={() => toAdmin("connect")} />}
         </>}
         phoneFooter={<PhoneSettingsFooter sourceUrl={versionInfo?.sourceUrl} />}>
+      <SettingsSection id="compte" group={tr("common.account")} phoneUnlisted={Boolean(activeProfile)} title={tr("common.myAccount")} description={tr("settings.nameThemePasswordPasskeysSigned")}>
+        <MyAccountSettings profile={activeProfile} profileId={profileId} isAdmin={isAdmin} onAccountDeleted={onAccountDeleted} onChanged={onProfilesChanged} onOpenAdmin={() => { openAdminSection("comptes"); onView("admin"); }} />
+      </SettingsSection>
       <SettingsSection id="general" group={tr("settings.general")} title={tr("settings.general")} description={tr("settings.languageConfirmationsInterfaceUpdates")}>
         <article className="setting-select-row"><span className="setting-symbol">文</span><div><strong>{tr("common.language")}</strong><small>{tr("settings.interfaceDeviceReloadsApp")}</small></div><MenuSelect className="setting-select" value={currentLanguage()} onChange={setLanguage} label={tr("common.language")} options={LANGUAGE_OPTIONS}/></article>
         <article className="setting-select-row"><span className="setting-symbol">✓</span><div><strong>{tr("settings.confirmations")}</strong><small>{confirmMode === "off" ? tr("settings.immediateRestartProviderSwitch") : tr("settings.askedBeforeRestartProviderSwitch")}{" "}{tr("settings.deletionsAlwaysConfirmed")}</small></div><MenuSelect className="setting-select" value={confirmMode} onChange={chooseConfirm} label={tr("settings.confirmations")} options={[{ value: "on", label: tr("common.ask") }, { value: "off", label: tr("settings.noConfirmation") }]}/></article>
@@ -517,9 +520,6 @@ export function SettingsView({ projects = [], sessions = [], permission, notific
         <MobileApplicationSettings api={api} />
         {STORE_APP && <NativeAppSettings />}
         <article><span className="setting-symbol">⌁</span><div><strong>{tr("settings.privateConnection")}</strong><small>{window.isSecureContext ? tr("settings.httpsActiveNotificationsSupported") : tr("settings.opensHttpsVersionViaVpn")}</small></div><b className={window.isSecureContext ? "setting-ok" : "setting-warn"}>{window.isSecureContext ? tr("common.active") : tr("settings.required")}</b></article>
-      </SettingsSection>
-      <SettingsSection id="compte" group={tr("common.access")} title={tr("common.myAccount")} description={tr("settings.nameThemePasswordPasskeysSigned")}>
-        <MyAccountSettings profile={activeProfile} profileId={profileId} isAdmin={isAdmin} onAccountDeleted={onAccountDeleted} onChanged={onProfilesChanged} onOpenAdmin={() => { openAdminSection("comptes"); onView("admin"); }} />
       </SettingsSection>
       {isAdmin && <SettingsSection id="administration" group={tr("common.access")} title={tr("common.administration")} description={tr("settings.accountsEnginesModulesOutsideAccess")}>
         <article><span className="setting-symbol"><SettingsIcon id="administration" /></span><div><strong>{tr("settings.administrationPanel")}</strong><small>{tr("settings.separatePageAdministratorsOnly")}</small></div><button type="button" className="ghost" onClick={() => onView("admin")}>{tr("common.open")}</button></article>

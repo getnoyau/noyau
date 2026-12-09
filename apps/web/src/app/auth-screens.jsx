@@ -152,16 +152,15 @@ function FirstRunSetup({ onLogin, initialCode = "" }) {
   }
   return (
     <AuthShell>
-      <p className="nyauth-step">{tr("app.firstSetup")}</p>
       <h1>{tr("app.createAdministratorAccount")}</h1>
-      <p className="nyauth-lead">{tr("app.accountManagesUsersSettingsMachine")}</p>
+      <p className="nyauth-lead">{tr("app.adminAccountLead")}</p>
       <form className="nyauth-form" onSubmit={submit}>
         <div className="nyauth-field">
           <label htmlFor="setup-code">{tr("app.setupCode")}</label>
           <input id="setup-code" value={code} onChange={(event) => setCode(event.target.value)} autoFocus={!initialCode} autoComplete="off" spellCheck={false} className="nyauth-mono" />
-          {initialCode ? <small className="nyauth-ok">{tr("app.codeFilledInstaller")}</small> : <small>{tr("app.shownTerminalWhereNoyauStarted")}</small>}
+          {initialCode ? <small className="nyauth-ok">{tr("app.codeFilledInstaller")}</small> : <small title={tr("app.shownTerminalWhereNoyauStarted")}>{tr("app.setupCodeWhere")}</small>}
         </div>
-        <div className="nyauth-row">
+        <div className="nyauth-row keep">
           <div className="nyauth-field">
             <label htmlFor="setup-name">{tr("common.name")}</label>
             <input id="setup-name" value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" autoFocus={Boolean(initialCode)} maxLength={50} />
@@ -216,13 +215,12 @@ function InvitationAccept({ code, onLogin, onCancel }) {
     } catch (reason) { setError(loginError(reason, "This invitation can't be used.")); setLoading(false); }
   }
   if (!invite) return <AuthShell><p className="nyauth-lead">{tr("app.checkingLink")}</p></AuthShell>;
-  if (invite.invalid) return <AuthShell><h1>{tr("app.linkExpired")}</h1><p className="nyauth-lead">{tr("app.linkWasAlreadyUsedHas")}</p><button className="primary wide nyauth-submit" type="button" onClick={leave}>{tr("app.goSign")}</button></AuthShell>;
+  if (invite.invalid) return <AuthShell><h1>{tr("app.linkExpired")}</h1><p className="nyauth-lead">{tr("app.linkExpiredLead")}</p><button className="primary wide nyauth-submit" type="button" onClick={leave}>{tr("app.goSign")}</button></AuthShell>;
   const reset = invite.kind === "reset";
   return (
     <AuthShell>
-      <p className="nyauth-step">{reset ? tr("app.passwordReset") : tr("common.invitation")}</p>
       <h1>{reset ? tr("common.newPassword") : tr("app.welcome", invite.profile.name)}</h1>
-      <p className="nyauth-lead">{reset ? tr("app.chooseNewPasswordAccountDevices", invite.profile.name) : tr("app.choosePasswordActivateAccountWill")}</p>
+      <p className="nyauth-lead">{reset ? tr("app.resetLead") : tr("app.inviteLead")}</p>
       <form className="nyauth-form" onSubmit={submit}>
         <input type="text" name="username" autoComplete="username" value={invite.profile.id} readOnly hidden />
         <div className="nyauth-field">
@@ -271,7 +269,7 @@ function SignupForm({ mode, onLogin, onBack }) {
   </>;
   return <>
     <h1>{tr("app.createAccount")}</h1>
-    <p className="nyauth-lead">{mode === "approval" ? tr("app.administratorWillApproveAccountBefore") : tr("app.spacePrivateOtherAccountsOnly")}</p>
+    <p className="nyauth-lead">{mode === "approval" ? tr("app.signupApprovalLead") : tr("app.spacePrivateOtherAccountsOnly")}</p>
     <form className="nyauth-form" onSubmit={submit}>
       <div className="nyauth-field"><label htmlFor="signup-name">{tr("common.name")}</label><input id="signup-name" value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" maxLength={50} autoFocus /></div>
       <div className="nyauth-field"><label htmlFor="signup-email">{tr("common.email")}</label><input id="signup-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" /></div>
@@ -296,6 +294,7 @@ export function Login({ onLogin, onOffline }) {
   // A phone app is expected to stay signed in after it is closed; a session-only cookie dies with the app.
   const [remember, setRemember] = useState(isNative);
   const [forgot, setForgot] = useState(false);
+  const [others, setOthers] = useState(false);
   const [biometricOffer, setBiometricOffer] = useState(null);
   const [passkeyOffer, setPasskeyOffer] = useState(null);
   const passwordRef = useRef(null);
@@ -353,10 +352,11 @@ export function Login({ onLogin, onOffline }) {
 
   const master = screen === "master";
   const picked = config.picker ? config.profiles.find((profile) => profile.id === identifier) : null;
+  const toggleMaster = () => { setScreen(master ? "login" : "master"); setToken(""); setError(""); setOthers(false); };
   return (
     <AuthShell>
-      <h1>{master ? tr("common.recoveryKey") : tr("common.connection")}</h1>
-      <p className="nyauth-lead">{master ? tr("app.opensMainAccountAccessToken") : tr("app.enterUsernameEmailPassword")}</p>
+      <h1>{master ? tr("common.recoveryKey") : tr("common.sign")}</h1>
+      {master && <p className="nyauth-lead">{tr("app.recoveryKeyWhere")}</p>}
       {config.unreachable && !error && <div className="nyauth-banner" role="status"><AuthAlert error={loginError({ network: true })} /><button type="button" className="nyauth-link" onClick={() => { setConfig(null); setConfigNonce((value) => value + 1); }}>{tr("common.retry")}</button></div>}
       {!master && config.picker && config.profiles.length > 0 && (
         <div className="nyauth-picker" role="group" aria-label={tr("app.chooseProfile")}>
@@ -383,22 +383,25 @@ export function Login({ onLogin, onOffline }) {
           <PasswordField id="login-password" value={token} onChange={(value) => { setToken(value); setError(""); }} autoFocus={master || Boolean(identifier)} invalid={Boolean(error)} />
           {forgot && !master && <p className="nyauth-note" role="note">{tr("app.askPersonWhoRunsNoyau")}</p>}
         </div>
-        <label className="nyauth-check">
+        <label className="nyauth-check" title={remember ? tr("app.staySigned30DaysDevice") : tr("app.otherwiseSessionEndsAfter12")}>
           <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} />
-          <span>{tr("app.rememberMe")}<small>{remember ? tr("app.staySigned30DaysDevice") : tr("app.otherwiseSessionEndsAfter12")}</small></span>
+          <span>{tr("app.rememberMe")}</span>
         </label>
         <AuthAlert error={error} id="login-password-error" />
         <button className="primary wide nyauth-submit" disabled={!token || (!master && !identifier.trim()) || loading}>{loading ? tr("common.signing2") : tr("common.sign")}</button>
       </form>
-      {!master && <PasskeyLoginButton native={isNative} before={<div className="nyauth-or" aria-hidden="true"><span>{tr("common.or")}</span></div>} onDone={() => { setToken(""); onLogin(); }} />}
-      {!master && config.oidc?.enabled && (
-        <a className="nyauth-sso" href="/api/auth/oidc/start">
-          Continue with {config.oidc.providerName || "SSO"}
-        </a>
-      )}
-      {onOffline && <button className="ghost wide" type="button" onClick={onOffline}>{tr("common.continueOffline")}</button>}
+      {master
+        ? <button type="button" className="nyauth-link nyauth-center" onClick={toggleMaster}>{tr("app.backSign")}</button>
+        : <div className="nyauth-others">
+          <button type="button" className="nyauth-link muted nyauth-others-toggle" aria-expanded={others} aria-controls="nyauth-other-ways" onClick={() => setOthers(!others)}>{tr("app.otherWaysSignIn")}<UiIcon name="chevron" size={12} /></button>
+          <div id="nyauth-other-ways" className="nyauth-others-list" hidden={!others}>
+            <PasskeyLoginButton native={isNative} onDone={() => { setToken(""); onLogin(); }} />
+            {config.oidc?.enabled && <a className="nyauth-sso" href="/api/auth/oidc/start">{tr("app.continueWith", config.oidc.providerName || "SSO")}</a>}
+            {onOffline && <button className="nyauth-sso" type="button" onClick={onOffline}>{tr("common.continueOffline")}</button>}
+            <button type="button" className="nyauth-sso" onClick={toggleMaster}>{tr("app.useRecoveryKey")}</button>
+          </div>
+        </div>}
       {!master && config.signup !== "closed" && <p className="nyauth-foot">{tr("app.noAccountYet")} <button type="button" className="nyauth-link" onClick={() => { setScreen("signup"); setError(""); }}>{config.signup === "approval" ? tr("app.requestAccount") : tr("app.createAccount")}</button></p>}
-      <p className="nyauth-foot subtle"><button type="button" className="nyauth-link muted" onClick={() => { setScreen(master ? "login" : "master"); setToken(""); setError(""); }}>{master ? tr("app.backSign") : tr("app.useMachinesRecoveryKey")}</button></p>
     </AuthShell>
   );
 }

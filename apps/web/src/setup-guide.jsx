@@ -171,7 +171,7 @@ export function withTimeout(promise, ms, message) {
 const LEADS = {
   welcome: "Noyau runs your coding agents (Claude Code, Codex, Antigravity…) on this machine, with your own subscriptions, and lets you follow them from anywhere. Six short steps, all changeable later.",
   usage: "Who will use Noyau on this machine?",
-  accounts: "Connect at least one engine account. You can add several per engine (for example personal and work): Noyau switches between them when a quota runs out.",
+  accounts: "setup.accountsLead",
   access: "Where do you want to follow your agents from?",
   project: "A project is a code folder where your agents work. They share files, memory and messages there.",
   modules: "Noyau stays simple by default. Turn on only what you need.",
@@ -310,7 +310,7 @@ export default function SetupGuide({ api, onClose, onNewAgent, onNewProject, onO
             <MachineCard system={status.system} />
             {status.unchecked && <p className="setup-note">{tr("setup.machineNotCheckedAccountsAccess")}</p>}
           </>}
-          {id === "accounts" && <><AccountsStep api={api} status={status} onRefreshStatus={load} /><AutoSwitchStep api={api} /></>}
+          {id === "accounts" && <><AccountsStep api={api} status={status} onRefreshStatus={load} /><AutoSwitchStep api={api} folded /></>}
           {id === "finish" && <>
             {status.canImportTools && <ImportStep api={api} onOpenView={(view) => finish(() => onOpenView?.(view))} />}
             <ProjectStep projects={projects} createdProject={createdProject} workspaceRoot={workspaceRoot} onNewProject={onNewProject} />

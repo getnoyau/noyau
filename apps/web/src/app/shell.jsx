@@ -42,6 +42,16 @@ function AdminMenuEntry({ onClick }) {
   </button>;
 }
 
+// Devices (connect a phone, signed-in devices) live in My account: scroll to them once the section has rendered.
+function revealAccountDevices() {
+  let tries = 0;
+  const tick = () => {
+    const node = document.querySelector('#reglages-compte [data-testid="connect-phone"], #reglages-compte .nymy-head, .ny-m-settings-page[data-section="compte"] .nymy-head');
+    if (node) node.scrollIntoView({ block: "start" }); else if (++tries < 30) setTimeout(tick, 100);
+  };
+  setTimeout(tick, 50);
+}
+
 function AccountMenu({ profile, onView, onLogout }) {
   const [open, setOpen] = useState(false);
   const label = profile?.name || tr("common.myAccount");
@@ -56,6 +66,8 @@ function AccountMenu({ profile, onView, onLogout }) {
           <nav className="profile-menu" aria-label={tr("common.myAccount")}>
             <div className="profile-menu-who"><span><AvatarFace url={profile?.avatarUrl} name={label} size={64} /></span><strong>{label}<small>{isAdminProfile(profile) ? tr("common.administrator") : tr("common.user")}</small></strong></div>
             <button type="button" onClick={() => go("settings", "compte")}>{tr("common.myAccount")}</button>
+            <button type="button" onClick={() => { go("settings", "compte"); revealAccountDevices(); }}>{tr("shell.devices")}</button>
+            <button type="button" onClick={() => go("settings", "general")}>{tr("common.settings")}</button>
             {isAdminProfile(profile) && <AdminMenuEntry onClick={() => go("admin")} />}
             <button type="button" className="profile-logout" onClick={() => { setOpen(false); onLogout(); }}>{tr("common.signOut")}</button>
           </nav>

@@ -33,7 +33,7 @@ export function PhoneSettings({ sections = [], renderSection, initialId = "", ba
   }
   return <nav className={`ny-m-settings ny-m-settings-list${compact ? " compact" : ""}`} ref={root} aria-label={navLabel || tr("common.settingsSections")}>
     {top}
-    {groupSections(sections).map((group) => <section key={group.name || "_"} className="ny-m-settings-group">
+    {groupSections(sections.filter((section) => !section.phoneUnlisted)).map((group) => <section key={group.name || "_"} className="ny-m-settings-group">
       {group.name && <h3>{group.name}</h3>}
       <div className="ny-m-settings-rows">
         {group.sections.map((section) => <button type="button" key={section.id} className="ny-m-settings-row" data-section={section.id} onClick={() => (section.onOpen ? onLink?.(section.id) : setOpenId(section.id))}>

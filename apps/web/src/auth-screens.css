@@ -8,7 +8,7 @@
 .nyauth-stage > .nyauth-footer { grid-row: 3; align-self: end; }
 /* Keyboard open or very short screen: only the card stays, always centered in the visible height. */
 .nyauth-tight .nyauth-stage > .nyauth-brand, .nyauth-tight .nyauth-stage > .nyauth-footer { display: none; }
-.nyauth-tight .nyauth-card .nyauth-lead, .nyauth-tight .nyauth-card .nyauth-foot.subtle, .nyauth-tight .nyauth-check small { display: none; }
+.nyauth-tight .nyauth-card .nyauth-lead, .nyauth-tight .nyauth-card .nyauth-field > small:not(.nyauth-error-inline) { display: none; }
 .nyauth.nyauth-tight .nyauth-card h1 { margin-bottom: var(--ny-space-3); }
 .nyauth.nyauth-tight .nyauth-card { padding: var(--ny-space-4); }
 .login-shell.nyauth.nyauth-tight { --nyauth-pad-y: max(var(--ny-space-3), var(--ny-safe-top, 0px), var(--ny-safe-bottom, 0px)); }
@@ -30,15 +30,22 @@
 .nyauth-banner .nyauth-alert { width: 100%; }
 .nyauth .nyauth-card .ghost.wide { height: 42px; margin-top: var(--ny-space-3); border-radius: var(--ny-radius-md); }
 .nyauth .passkey-login { margin-top: var(--ny-space-3); display: grid; gap: var(--ny-space-3); }
-.nyauth-or { display: flex; align-items: center; gap: var(--ny-space-3); color: var(--ny-text-faint); font-size: var(--ny-text-xs); }
-.nyauth-or::before, .nyauth-or::after { content: ""; flex: 1; height: 1px; background: var(--ny-border-subtle); }
 .nyauth .passkey-login button { width: 100%; height: 42px; display: inline-flex; align-items: center; justify-content: center; gap: var(--ny-space-2); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text); font: inherit; font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); cursor: pointer; transition: background-color 120ms; }
 .nyauth .passkey-login button:hover { background: var(--ny-surface-hover); }
 .nyauth .nyauth-sso { width: 100%; height: 42px; margin-top: var(--ny-space-3); display: inline-flex; align-items: center; justify-content: center; gap: var(--ny-space-2); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text); font: inherit; font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); text-decoration: none; cursor: pointer; transition: background-color 120ms; }
 .nyauth .nyauth-sso:hover { background: var(--ny-surface-hover); }
 .nyauth .nyauth-sso:focus-visible { outline: 2px solid var(--ny-accent); outline-offset: 2px; }
 .nyauth .passkey-login .form-error { margin: 0; color: var(--ny-state-error); font-size: var(--ny-text-xs); }
-.nyauth-foot.subtle { margin-top: var(--ny-space-4); padding-top: var(--ny-space-4); border-top: 1px solid var(--ny-border-subtle); }
+/* "Other ways to sign in": passkey, SSO, offline and recovery key stay one tap away without crowding the form. */
+.nyauth-others { display: grid; justify-items: center; margin-top: var(--ny-space-3); }
+.nyauth .nyauth-others-toggle { display: inline-flex; align-items: center; gap: var(--ny-space-1); min-height: 32px; }
+.nyauth-others-toggle .ui-icon { transition: transform 120ms var(--ny-ease, ease-out); }
+.nyauth-others-toggle[aria-expanded="true"] .ui-icon { transform: rotate(180deg); }
+.nyauth-others-list { width: 100%; display: grid; gap: var(--ny-space-2); margin-top: var(--ny-space-2); }
+.nyauth-others-list[hidden] { display: none; }
+.nyauth .nyauth-others-list .passkey-login, .nyauth .nyauth-others-list .nyauth-sso { margin: 0; }
+/* No lead under the title: the form keeps its breathing room. */
+.nyauth .nyauth-card h1 + .nyauth-form, .nyauth .nyauth-card h1 + .nyauth-picker, .nyauth .nyauth-card h1 + .nyauth-banner { margin-top: var(--ny-space-4); }
 
 /* Footer: target server, language, theme. */
 .nyauth-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ny-space-2); padding: 0 var(--ny-space-1); color: var(--ny-text-faint); font-size: var(--ny-text-xs); }
@@ -82,8 +89,6 @@
 .nyauth-note { margin: var(--ny-space-1) 0 0; padding: var(--ny-space-2) var(--ny-space-3); border-radius: var(--ny-radius-md); background: var(--ny-info-surface, var(--ny-surface-raised)); color: var(--ny-text-muted); font-size: var(--ny-text-xs); line-height: 1.5; }
 .nyauth .nyauth-check { display: flex; align-items: flex-start; gap: var(--ny-space-2); margin: 0; color: var(--ny-text); font-size: var(--ny-text-sm); cursor: pointer; }
 .nyauth .nyauth-check input { width: 16px; height: 16px; min-width: 16px; margin: 2px 0 0; accent-color: var(--ny-accent); cursor: pointer; }
-.nyauth-check span { display: grid; gap: 2px; }
-.nyauth-check small { color: var(--ny-text-faint); font-size: var(--ny-text-xs); }
 .nyauth-error-inline { color: var(--ny-state-error) !important; }
 .nyauth .nyauth-card .wide { width: 100%; margin: 0; }
 .nyauth .nyauth-card .nyauth-submit { height: 44px; margin-top: var(--ny-space-1); border-radius: var(--ny-radius-md); background: var(--ny-accent); border: 1px solid var(--ny-accent); color: var(--ny-accent-contrast); font-size: var(--ny-text-md); font-weight: var(--ny-weight-strong); }
@@ -106,9 +111,9 @@
   .login-shell.nyauth { --nyauth-pad-y: max(var(--ny-space-4), var(--ny-safe-top, 0px), var(--ny-safe-bottom, 0px)); }
   .nyauth-stage, .nyauth-stage:has(.nyauth-card.wide) { width: min(440px, 100%); row-gap: var(--ny-space-4); }
   .nyauth .nyauth-card { padding: var(--ny-space-5); }
-  .nyauth-row { grid-template-columns: 1fr; }
+  .nyauth-row:not(.keep) { grid-template-columns: 1fr; }
   .nyauth .nyauth-card input:not([type="checkbox"]) { height: 46px; font-size: 16px; }
-  .nyauth .nyauth-card .nyauth-submit, .nyauth .passkey-login button, .nyauth .nyauth-card .ghost.wide { height: 48px; }
+  .nyauth .nyauth-card .nyauth-submit, .nyauth .passkey-login button, .nyauth .nyauth-card .ghost.wide, .nyauth .nyauth-sso { height: 48px; }
   .nyauth .nyauth-link { min-height: 32px; }
   .nyauth .nyauth-footer-button { height: 36px; }
   .nyauth .nyauth-footer-button.icon { width: 36px; }

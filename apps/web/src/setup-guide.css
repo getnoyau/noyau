@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-.setup-guide { max-width: 920px; margin: 0 auto; padding: var(--ny-space-2) 18px 32px; display: grid; gap: 18px; color: var(--ny-text); }
+.setup-guide { max-width: 920px; margin: 0 auto; padding: var(--ny-space-2) 18px 24px; display: grid; gap: 18px; color: var(--ny-text); }
 .setup-progress { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
 .setup-progress::-webkit-scrollbar { display: none; }
 .setup-progress button { display: flex; align-items: center; gap: var(--ny-space-2); min-height: 36px; padding: 6px 12px 6px 6px; border-radius: var(--ny-radius-pill, 999px); border: 1px solid var(--ny-border); background: transparent; color: var(--ny-text-muted); font-size: var(--ny-text-sm); white-space: nowrap; cursor: pointer; transition: border-color var(--ny-duration) var(--ny-ease), color var(--ny-duration) var(--ny-ease); }
@@ -27,7 +27,7 @@
 .setup-check-actions button { min-height: 40px; }
 @media (prefers-reduced-motion: reduce) { .setup-spinner { animation-duration: 2.4s; } }
 .setup-list { margin: 0; padding-left: 18px; display: grid; gap: 6px; line-height: 1.5; }
-.setup-live { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 10px 12px; border-radius: var(--ny-radius-md); background: var(--ny-surface-raised); border: 1px solid var(--ny-border-subtle); font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); }
+.setup-live { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 8px 12px; border-radius: var(--ny-radius-md); background: var(--ny-surface-raised); border: 1px solid var(--ny-border-subtle); font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); }
 .setup-live i { width: 8px; height: 8px; border-radius: 50%; background: var(--ny-state-waiting); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ny-state-waiting) 16%, transparent); animation: setup-pulse 1.6s var(--ny-ease) infinite; }
 .setup-live.ok i { background: var(--ny-state-available); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ny-state-available) 16%, transparent); animation: none; }
 .setup-live small { margin-left: auto; font-weight: var(--ny-weight-regular); color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
@@ -41,6 +41,8 @@
 .sign-in-modal-done { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--ny-text); }
 .sign-in-modal-done svg { color: var(--ny-accent); flex: none; }
 .setup-install { display: grid; gap: 6px; justify-items: start; }
+/* Install button and the manual way side by side: one row per engine that is not installed yet. */
+.setup-install-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--ny-space-3); }
 @media (max-width: 640px) { .setup-install > button { min-height: 40px; } }
 .setup-install .warn { color: var(--ny-state-warning, var(--ny-text-muted)); }
 .setup-install-log { margin: 0; width: 100%; max-height: 9em; overflow: auto; font-size: 12px; padding: 8px; border-radius: var(--ny-radius-md, 6px); background: var(--ny-surface-sunken, var(--ny-surface)); border: 1px solid var(--ny-border); white-space: pre-wrap; }
@@ -117,7 +119,7 @@
 .sign-in-modal :where(button.ghost):hover { background: var(--ny-surface-hover); }
 .sign-in-modal :where(button.primary, a.primary) { border: 1px solid transparent; border-radius: var(--ny-radius-md); background: var(--ny-accent); color: var(--ny-accent-contrast); font: inherit; font-weight: var(--ny-weight-medium, 500); cursor: pointer; }
 .sign-in-modal :where(.setup-login-row input) { height: 38px; min-height: 38px; padding: 6px 10px; box-sizing: border-box; border: 1px solid var(--ny-input-border, var(--ny-border)); border-radius: var(--ny-radius-md); background: var(--ny-canvas); color: var(--ny-text); font: inherit; }
-.setup-add-account { justify-self: start; }
+.setup-card header .setup-add-account { margin-left: auto; }
 .setup-add-form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .setup-add-form input, .setup-login-row input { flex: 1 1 180px; min-width: 0; min-height: 32px; }
 .setup-login { display: grid; gap: 10px; padding: 12px; border-radius: var(--ny-radius-md); border: 1px solid var(--ny-border); background: var(--ny-surface); font-size: var(--ny-text-sm); min-width: 0; }
@@ -134,7 +136,13 @@
 .setup-login-detail { overflow-wrap: anywhere; }
 .setup-login-error { color: var(--ny-state-error); }
 .setup-more { display: grid; gap: 12px; }
-.setup-more > summary { cursor: pointer; color: var(--ny-text-muted); font-size: var(--ny-text-sm); min-height: 32px; display: flex; align-items: center; }
+/* A closed disclosure keeps no gap for its hidden content. */
+.setup-more:not([open]), .setup-guide .nysub-setup-folded:not([open]) { gap: 0; }
+.setup-guide .nysub-setup-folded { margin-top: 0; }
+.setup-more > summary { cursor: pointer; color: var(--ny-text-muted); font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); min-height: 40px; display: flex; align-items: center; gap: var(--ny-space-2); list-style: none; }
+.setup-more > summary::-webkit-details-marker { display: none; }
+.setup-more > summary::after { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform 120ms; }
+.setup-more[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
 
 /* End: what is done, what remains */
 .setup-summary { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
@@ -153,16 +161,15 @@
 }
 
 @media (max-width: 759px) {
-  .setup-guide { padding: 4px 14px calc(24px + var(--ny-safe-bottom, 0px)); gap: 14px; }
+  .setup-guide { padding: 4px 14px calc(12px + var(--ny-safe-bottom, 0px)); gap: 14px; }
   .setup-progress button { padding: 4px; min-width: 40px; min-height: 40px; justify-content: center; }
   .setup-progress button { flex: none; }
   .setup-done-list button, .setup-cta button, .setup-actions-end button { min-height: 40px; }
   .setup-guide .setup-phone button, .setup-guide .setup-command button, .setup-guide .setup-account-actions button, .setup-guide .setup-add-account, .setup-guide .setup-add-form button, .setup-guide .setup-add-form input, .setup-guide .setup-login-row button, .setup-guide .setup-login-row input, .setup-guide .setup-login-actions button, .setup-guide .setup-login-open, .setup-guide .setup-summary button, .setup-guide .setup-more > summary, .sign-in-modal .setup-login-row button, .sign-in-modal .setup-login-row input, .sign-in-modal .setup-login-actions button, .sign-in-modal .setup-login-open { min-height: 40px; }
   .setup-summary li { flex-wrap: wrap; }
-  /* The current step is already named by "Step n of 7" and the title: the seven chips fit without scrolling. */
+  /* The current step is named by its title and the highlighted chip: the chips fit without scrolling. */
   .setup-progress { justify-content: space-between; }
   .setup-progress button span { display: none; }
-  .setup-count { display: block; }
   .setup-body { min-height: 0; }
   .setup-body h2 { font-size: var(--ny-text-xl, 20px); }
   .setup-footer { position: sticky; bottom: 0; background: var(--ny-canvas); padding-bottom: var(--ny-space-2); }
