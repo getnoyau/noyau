@@ -259,7 +259,7 @@ function MissionBrowserBody({ session, api, onInsert, onLocalPreview, path = "/b
     <div className={`mission-browser-live${isFullscreen ? " mission-browser is-fullscreen" : ""}${isTyping ? " is-typing" : ""}`} data-testid="mission-browser-live">
       <Toolbar browser={browser} tool={tool} setTool={setTool} isUserDriving={isUserDriving} onDriver={setDriver} isLent={isLent} canHandBack={!isWaitingForChrome} />
       <div className={`mission-browser-status ${isUserDriving ? "is-user" : "is-agent"}`} role="status">
-        {(isFullscreen || isPhone()) && <button type="button" className="ny-btn mission-browser-back" onClick={leave} aria-label={tr("missionBrowser.backToConversation")} title={tr("missionBrowser.backToConversation")} data-testid="mission-browser-leave"><AppIcon name="chevron-left" size={14} /><span>{tr("missionBrowser.conversation")}</span></button>}
+        {(isFullscreen || isPhone()) && <button type="button" className="mission-browser-icon mission-browser-back" onClick={leave} aria-label={tr("missionBrowser.backToConversation")} title={tr("missionBrowser.backToConversation")} data-testid="mission-browser-leave"><AppIcon name="chevron-left" size={16} /></button>}
         <span className="mission-browser-driver-dot" aria-hidden="true" />
         <span className="mission-browser-status-text">{isUserDriving ? tr(browser.state?.askWithdrawn ? "missionBrowser.youDriveAlone" : "missionBrowser.youDrive") : tr("missionBrowser.agentDrives")}{lastStep ? ` · ${stepLabel(lastStep)}` : ""}</span>
         {!isUserDriving && <FullscreenButton isFullscreen={isFullscreen} onToggle={() => setIsFullscreen(!isFullscreen)} />}

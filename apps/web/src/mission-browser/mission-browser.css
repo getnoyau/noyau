@@ -115,7 +115,9 @@
 .mission-browser-error { display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-2); margin: 0 var(--ny-space-3) var(--ny-space-3); padding: var(--ny-space-2) var(--ny-space-3); border-radius: var(--ny-radius-md); background: var(--ny-error-surface); color: var(--ny-state-error); font-size: var(--ny-text-xs); }
 
 .mission-browser-recordings { padding: var(--ny-space-3); border-top: 1px solid var(--ny-border); }
-.mission-browser-recordings h3 { margin: 0 0 var(--ny-space-2); font-size: var(--ny-text-xs); font-weight: var(--ny-weight-strong); color: var(--ny-text-muted); text-transform: uppercase; letter-spacing: .04em; }
+.mission-browser-history-toggle { display: flex; align-items: center; gap: var(--ny-space-1); width: 100%; min-height: 44px; margin: 0; padding: 0; border: 0; background: none; color: var(--ny-text-muted); font: inherit; font-size: var(--ny-text-xs); font-weight: var(--ny-weight-strong); text-transform: uppercase; letter-spacing: .04em; text-align: left; cursor: pointer; }
+.mission-browser-history-toggle:hover { color: var(--ny-text); }
+.mission-browser-recordings { padding-block: var(--ny-space-1) var(--ny-space-3); }
 .mission-browser-recordings ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--ny-space-1); }
 .mission-browser-recording-row { display: flex; align-items: center; gap: var(--ny-space-2); width: 100%; min-height: 36px; padding: 0 var(--ny-space-3); border: 1px solid var(--ny-border-subtle, var(--ny-border)); border-radius: var(--ny-radius-md); background: var(--ny-surface); color: var(--ny-text); text-align: left; cursor: pointer; }
 .mission-browser-recording-row:hover { background: var(--ny-surface-hover); }
@@ -160,7 +162,7 @@
 .mission-browser-lent-label { display: inline-flex; align-items: center; gap: var(--ny-space-1); min-height: 44px; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
 .mission-browser-lent-note { margin: 0; padding: var(--ny-space-1) var(--ny-space-3); color: var(--ny-text-muted); font-size: var(--ny-text-xs); line-height: 1.4; }
 .mission-browser-lent-note.is-warning { background: var(--ny-warning-surface); color: var(--ny-state-waiting); }
-.mission-browser-status .ny-btn.mission-browser-back { flex: none; gap: 4px; height: 44px; min-height: 44px; padding: 0 var(--ny-space-3) 0 var(--ny-space-2); }
+.mission-browser-status .mission-browser-icon.mission-browser-back { width: 44px; height: 44px; color: var(--ny-text); }
 .mission-browser-ask .clamped-text-body { font-size: var(--ny-text-sm); }
 .mission-browser-chrome-wait { display: grid; gap: var(--ny-space-2); align-content: start; padding: var(--ny-space-3); }
 .mission-browser-wait-text { flex: 1 1 auto; min-width: 0; color: var(--ny-text); font-size: var(--ny-text-sm); }

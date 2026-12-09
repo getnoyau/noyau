@@ -86,14 +86,19 @@ function RecordingDetail({ api, browser, session, summary, onInsert }) {
   );
 }
 
+// Folded by default: on a phone a long history would push everything else off screen.
 export function RecordingsList({ api, browser, session, onInsert }) {
   const [openId, setOpenId] = useState(null);
+  const [isOpen, setIsOpen] = useState(false);
   const items = useMemo(() => browser.recordings, [browser.recordings]);
   if (!items.length) return null;
   return (
     <section className="mission-browser-recordings" aria-label={tr("missionBrowser.recordings")}>
-      <h3>{tr("missionBrowser.recordings")}</h3>
-      <ul>
+      <button type="button" className="mission-browser-history-toggle" aria-expanded={isOpen} onClick={() => setIsOpen(!isOpen)} data-testid="mission-browser-history">
+        <AppIcon name={isOpen ? "chevron-up" : "chevron-down"} size={14} />
+        <span>{tr("missionBrowser.historyCount", items.length)}</span>
+      </button>
+      {isOpen && <ul>
         {items.map((item) => (
           <li key={item.id}>
             <button type="button" className="mission-browser-recording-row" aria-expanded={openId === item.id} onClick={() => setOpenId(openId === item.id ? null : item.id)}>
@@ -104,7 +109,7 @@ export function RecordingsList({ api, browser, session, onInsert }) {
             {openId === item.id && <RecordingDetail api={api} browser={browser} session={session} summary={item} onInsert={onInsert} />}
           </li>
         ))}
-      </ul>
+      </ul>}
     </section>
   );
 }

@@ -120,6 +120,7 @@ for (const viewport of VIEWPORTS) {
         await expect(page.getByTestId("mission-browser-live")).toHaveClass(/is-fullscreen/);
         await page.getByTestId("mission-browser-fullscreen").click();
       }
+      await page.getByTestId("mission-browser-history").click();
       await page.getByRole("button", { name: /Checkout/ }).click();
       await expect(panel.getByText("open https://atlas.example/boots")).toBeVisible();
       await panel.getByRole("combobox", { name: "Joindre à une tâche" }).focus();

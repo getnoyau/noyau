@@ -14,7 +14,7 @@ const SIGNUP_HTML = `<body style="margin:0;font:16px system-ui;background:#fafaf
 
 // A fake server: one frame rendered by Chromium, an agent that asked the user to act, a locked project vault.
 // silentStream: the live stream sends no frame (a still page, a slow relay); closeOnStream: the browser closes under the ask.
-async function mockServer(page, browserContext, { silentStream = false, closeOnStream = false, canGoBack = false, botCheck = null, lent = null, chrome = false, pairing = false, reason = REASON, chromeSilent = false } = {}) {
+async function mockServer(page, browserContext, { recordings = [], silentStream = false, closeOnStream = false, canGoBack = false, botCheck = null, lent = null, chrome = false, pairing = false, reason = REASON, chromeSilent = false } = {}) {
   const shot = await browserContext.newPage();
   await shot.setViewportSize({ width: 1280, height: 800 });
   await shot.setContent(SIGNUP_HTML);
@@ -30,7 +30,7 @@ async function mockServer(page, browserContext, { silentStream = false, closeOnS
     const json = (data, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(data) });
     if (pathname === "/api/extension/pair-requests") return json({ requests: server.pairing ? [{ id: "r1", name: "Chrome", code: "5JG-Q5K", createdAt: 1, expiresAt: Date.now() + 3_600_000 }] : [] });
     if (pathname.startsWith("/api/extension/pair-requests/")) { server.pairingAnswers.push({ method: request.method(), pathname }); server.pairing = false; return json({ approved: true }); }
-    if (pathname === BASE && request.method() === "GET") return json({ open: server.open, state: server.open ? state() : null, recordings: [], chrome: { online: chrome, handover: server.handover } });
+    if (pathname === BASE && request.method() === "GET") return json({ open: server.open, state: server.open ? state() : null, recordings, chrome: { online: chrome, handover: server.handover } });
     // The page continued in the user's own Chrome: the same live view, through the extension.
     const handoverState = () => ({ lent: true, handover: true, url: "https://social.example/signup", title: "Sign up", site: "https://social.example", controller: "user", remote: "on", widthPx: 1280, heightPx: 800, ask: server.ask, askWithdrawn: Boolean(server.askWithdrawn), botCheck: null, canGoBack: true, steps: [{ atMs: 3, actor: "user", action: "scroll" }] });
     if (pathname === `${BASE}/handover` && request.method() === "POST") { server.handovers.push(body); server.handover = true; return json({ open: true, state: handoverState() }); }
@@ -600,3 +600,29 @@ test("real Ctrl+V and typing reach the page from the stage and from the keyboard
   await page.getByRole("button", { name: "Paste" }).click();
   await expect.poll(() => server.actions.at(-1)).toEqual({ type: "type", text: "from clipboard 3", paste: true });
 });
+
+// A long history stays folded under the page, and leaving is a small icon that never covers the status line.
+for (const theme of ["noyau", "light"]) {
+  test(`phone pane ${theme}: history folded by default, a small back icon beside the full status line`, async ({ page, context }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const recordings = Array.from({ length: 12 }, (_, index) => ({ id: `rec-${index}`, title: `Sign in to npm, attempt ${index + 1}`, startedAtMs: 1_700_000_000_000 + index * 60_000, endedAtMs: 1_700_000_030_000 + index * 60_000, stepCount: 14 }));
+    const server = await mockServer(page, context, { recordings });
+    server.ask = null;
+    server.controller = "agent";
+    await page.goto(`/e2e/mission-browser.html?theme=${theme}`);
+    const history = page.getByTestId("mission-browser-history");
+    await expect(history).toHaveText("History (12)");
+    await expect(history).toHaveAttribute("aria-expanded", "false");
+    await expect(page.locator(".mission-browser-recording-row")).toHaveCount(0);
+    const leave = page.getByTestId("mission-browser-leave");
+    const status = page.locator(".mission-browser-status-text");
+    const [leaveBox, statusBox] = [await leave.boundingBox(), await status.boundingBox()];
+    expect([leaveBox.width, leaveBox.height]).toEqual([44, 44]);
+    expect(leaveBox.x + leaveBox.width, "the back icon ends before the status text").toBeLessThanOrEqual(statusBox.x);
+    expect(await auditUi(page, { scope: ".mission-browser" })).toEqual([]);
+    await page.screenshot({ path: shotPath(`phone-pane-history-folded-${theme}.png`) });
+    await history.click();
+    await expect(page.locator(".mission-browser-recording-row")).toHaveCount(12);
+    expect(await auditUi(page, { scope: ".mission-browser" })).toEqual([]);
+  });
+}
