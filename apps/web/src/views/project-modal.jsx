@@ -66,38 +66,6 @@ export function ProjectModal({ project, isAdmin = false, onClose, onSaved, onOpe
   const [defaultPermissionMode, setDefaultPermissionMode] = useState(validPermissionMode(project?.defaultPermissionMode));
   const [logoPath, setLogoPath] = useState(project?.logoPath || null);
   const [showPicker, setShowPicker] = useState(false);
-  const [error, setError] = useState("");
-  useEffect(() => { api("/api/system/command-sandbox").then(setSandbox, () => {}); }, []);
-  async function toggle(next) {
-    setBusy(true); setError("");
-    try {
-      const result = await api(`/api/projects/${encodeURIComponent(project.id)}`, { method: "PATCH", body: JSON.stringify({ trustedCommands: next }) });
-      setTrusted(result.project?.trustedCommands === true);
-    } catch (failure) { setError(failure.message); } finally { setBusy(false); }
-  }
-  const hint = sandbox && !sandbox.available
-    ? tr(SANDBOX_HINT[sandbox.reason] || SANDBOX_HINT.missing)
-    : trusted
-      ? tr("projects.projectsGitHooksScriptsPreviews")
-      : tr("projects.gitHooksScriptsPreviewsRun");
-  return <>
-    <label className="checkbox-option project-trust-row"><span><strong>{tr("projects.trustedProjectCommandsWithoutIsolation")}</strong><small>{hint}</small></span><input type="checkbox" role="switch" className="project-switch" checked={trusted} disabled={busy} onChange={(event) => toggle(event.target.checked)} aria-label={tr("projects.trustedProjectCommandsWithoutIsolation")} /></label>
-    {error && <p className="form-error" role="alert">{error}</p>}
-  </>;
-}
-
-export function ProjectModal({ project, isAdmin = false, onClose, onSaved, onOpenGitSettings }) {
-  const [source, setSource] = useState("folder");
-  const [name, setName] = useState(project?.name || "");
-  const [rootPath, setRootPath] = useState(project?.rootPath || "");
-  const [workspaceRoot, setWorkspaceRoot] = useState(null);
-  const [shared, setShared] = useState(Boolean(project?.shared));
-  const [sharing, setSharing] = useState(project?.sharing || null);
-  const [sharingOpen, setSharingOpen] = useState(false);
-  const [todoTracking, setTodoTracking] = useState(project?.todoTracking !== false);
-  const [defaultPermissionMode, setDefaultPermissionMode] = useState(validPermissionMode(project?.defaultPermissionMode));
-  const [logoPath, setLogoPath] = useState(project?.logoPath || null);
-  const [showPicker, setShowPicker] = useState(false);
   const [images, setImages] = useState([]);
   const [imagesLoading, setImagesLoading] = useState(false);
   const [hasMore, setHasMore] = useState(false);
