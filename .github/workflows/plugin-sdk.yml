@@ -21,7 +21,7 @@ jobs:
           registry-url: "https://registry.npmjs.org"
       # Trusted publishing (OIDC, no stored token) needs npm 11.5.1 or later.
       - name: Use an npm CLI with trusted publishing
-        run: npm install -g npm@11
+        run: npm install -g npm@11 --ignore-scripts
       - name: Build the package (fails when the tag does not name the package version)
         run: node scripts/pack-plugin-sdk.mjs --out dist-plugin-sdk --tag "$GITHUB_REF_NAME"
       - name: Check the package works on its own

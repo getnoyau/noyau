@@ -23,7 +23,7 @@ jobs:
           registry-url: "https://registry.npmjs.org"
       # Trusted publishing (OIDC, no stored token) needs npm 11.5.1 or later.
       - name: Use an npm CLI with trusted publishing
-        run: npm install -g npm@11
+        run: npm install -g npm@11 --ignore-scripts
       - name: Verify package tarball
         run: |
           node --check bin/getnoyau.mjs
