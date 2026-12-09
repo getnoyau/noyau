@@ -60,6 +60,8 @@ for (const [label, viewport] of [["desktop", { width: 1280, height: 800 }], ["ph
       await page.goto(`${noyau.url}/?view=setup`);
       await page.locator(".setup-guide nav button, nav.setup-steps button").filter({ hasText: "Comptes" }).first().click({ timeout: 30_000 });
       const step = page.locator(".nysub-setup");
+      // The setup guide folds the quota choice under its title: open it first.
+      await step.locator("summary").click();
       await expect(step.locator(".nysub-terms")).toContainText("ta seule responsabilité");
       await step.getByRole("radio", { name: /Désactivée/ }).click();
       await expect(step.getByRole("radio", { name: /Désactivée/ })).toHaveAttribute("aria-checked", "true");
