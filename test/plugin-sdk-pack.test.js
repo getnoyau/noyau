@@ -39,5 +39,6 @@ test("plugin SDK release: the tag must name the package version", async (t) => {
   const workflow = await fs.readFile(path.join(root, ".github/workflows/plugin-sdk.yml"), "utf8");
   assert.match(workflow, /tags: \["plugin-sdk-v\*"\]/);
   assert.match(workflow, /npm publish --access public --provenance/);
-  assert.match(workflow, /secrets\.NPM_TOKEN/);
+  assert.match(workflow, /id-token: write/);
+  assert.match(workflow, /npm install -g npm@11/);
 });

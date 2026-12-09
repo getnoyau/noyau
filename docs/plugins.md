@@ -47,7 +47,7 @@ The SDK is on npm under the MIT licence: `npm install --save-dev @getnoyau/plugi
 
 ### Releasing the SDK
 
-Bump `version` in `packages/plugin-sdk/package.json`, then push a tag `plugin-sdk-v<version>` to the public repository. The `plugin-sdk.yml` workflow builds the self-contained package (`node scripts/pack-plugin-sdk.mjs --out <dir>`), refuses a tag that does not name the package version, and publishes it with npm provenance using the `NPM_TOKEN` secret.
+Bump `version` in `packages/plugin-sdk/package.json`, then push a tag `plugin-sdk-v<version>` to the public repository. The `plugin-sdk.yml` workflow builds the self-contained package (`node scripts/pack-plugin-sdk.mjs --out <dir>`), refuses a tag that does not name the package version, and publishes it with npm provenance through npm trusted publishing (GitHub OIDC, no stored token). The `NPM_TOKEN` secret is only needed for the very first publish of a new package, before its trusted publisher is set on npmjs.com.
 
 ## 2. Test locally & try in Noyau
 
