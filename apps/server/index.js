@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import "./threadpool.js";
+import { EngineHealth } from "./engine-health.js";
 import { setHostExecPolicy } from "./host-exec-guard.js";
 import { httpErrorStatus, logHttpError, publicErrorMessage } from "./http-error.js";
 import { errorKeys } from "./error-keys.js";
@@ -1101,6 +1102,9 @@ tmux.defaultClaudeAccount = async (entry) => {
 };
 // A stopped agent's broker capability dies with it.
 tmux.onStopped = (id) => credentialBroker?.revoke({ key: id });
+// `<cli> --version`, cached: new agents skip an engine whose CLI does not start; failed launches mark it too.
+const engineHealth = new EngineHealth({ commands: tmux.commands });
+tmux.engineHealth = engineHealth;
 // Align native engine compaction with Noyau's global auto-compaction setting.
 const nativeCompactTokens = () => { const value = { ...CONTEXT_COMPACT_DEFAULTS, ...(featureStore.get("contextCompact") || {}) }; return value.enabled ? value.thresholdTokens : null; };
 tmux.prepareClaudeAccount = (accountId) => claudeAccounts.prepare(accountId, { autoCompactWindow: nativeCompactTokens() });
@@ -1318,7 +1322,7 @@ const { memoryGuard } = startAgentMemoryGuard({ promptWatcher, relaunchAgent, st
 
 const agentToolsStatus = { status: (id, pane, session, metadata) => agentStatus(session, metadata, promptWatcher.isWaiting(id), Date.now(), pane) };
 const threadPins = await new ThreadPinStore(path.join(dataDir, "thread-pins.json")).load();
-const agentCommunication = new AgentCommunicationService({ engineQuota: { probe: (engine, context) => quotaSwitchService.engineQuota(engine, context), allowed: (engine) => installedAssistants[engine] !== false && !adminDisabledEngines().includes(engine) }, tmux, store, projects, handover, agentStatus: agentToolsStatus, workspaceRoot: root, projectFiles: projectFilesService, memory: agentMemory, projectSetup, access: { pinned: (profileId, id, metadata) => threadPins.view(profileId, id, metadata).favorite, sessionVisible: (...args) => sessionVisible(...args), sessionWritable: (...args) => sessionWritable(...args), projectVisible: (...args) => projectVisible(...args), projectWritable: (...args) => projectWritable(...args), assertLimits: (profileId, assistant) => assertProfileLimits(profileId, assistant), assertDirectory: (profileId, directory) => assertDirectoryAllowed(profileId, directory), defaultDirectory: (profileId, name) => (profileService.isAdmin(profileId) ? null : scratchDirectory(dataDir, name || "agent", undefined, undefined, profileId)) } });
+const agentCommunication = new AgentCommunicationService({ engineQuota: { probe: async (engine, context) => { const health = await engineHealth.check(engine); return health.ok ? quotaSwitchService.engineQuota(engine, context) : { exhausted: false, failed: health.error }; }, allowed: (engine) => installedAssistants[engine] !== false && !adminDisabledEngines().includes(engine) }, tmux, store, projects, handover, agentStatus: agentToolsStatus, workspaceRoot: root, projectFiles: projectFilesService, memory: agentMemory, projectSetup, access: { pinned: (profileId, id, metadata) => threadPins.view(profileId, id, metadata).favorite, sessionVisible: (...args) => sessionVisible(...args), sessionWritable: (...args) => sessionWritable(...args), projectVisible: (...args) => projectVisible(...args), projectWritable: (...args) => projectWritable(...args), assertLimits: (profileId, assistant) => assertProfileLimits(profileId, assistant), assertDirectory: (profileId, directory) => assertDirectoryAllowed(profileId, directory), defaultDirectory: (profileId, name) => (profileService.isAdmin(profileId) ? null : scratchDirectory(dataDir, name || "agent", undefined, undefined, profileId)) } });
 const threadService = new ThreadService({
   agents: agentCommunication, store, tmux, agentStatus: agentToolsStatus,
   resolveProject: (profileId, raw) => { const id = resolveProjectId(raw, projects); return id && projectVisible(profileId, id) ? id : null; },

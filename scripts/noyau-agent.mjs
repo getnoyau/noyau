@@ -87,6 +87,7 @@ try {
     const res = await api("/api/agent-tools/team", { method: "POST", body: JSON.stringify({ topic, members, assistant, model, projectId: project, worktree, planFirst, engineStrict, cwd, capPercent, callerSessionId, callerName }) });
     const created = res.agents || [];
     for (const agent of created) if (agent.engineFallback) printEngineFallback(agent.engineFallback, agent.name);
+    for (const agent of created) if (agent.launchError) { process.stderr.write(`Launch failed for ${agent.name}: ${agent.launchError.engine} did not start (${agent.launchError.message}).\n`); process.exitCode = 1; }
     print({ success: true, topic, agents: created, team: res.team || null, next: `To follow progress: node ${process.argv[1]} wait ${created.map((agent) => agent.id).join(" ")}` });
   } else if (command === "wait" || command === "attendre") {
     // Waits for the agents to finish their turn then returns their last reply: the parent gets the results at once.
@@ -201,6 +202,7 @@ try {
     });
     if (res.engineFallback) printEngineFallback(res.engineFallback, res.agent?.name);
     print(res);
+    if (res.launchError) { process.stderr.write(`Launch failed: ${res.launchError.engine} did not start (${res.launchError.message}). The agent is kept with this error.\n`); process.exitCode = 1; }
   } else if (["assign", "attach", "set-project"].includes(command)) {
     const target = args[1];
     const project = args[2];

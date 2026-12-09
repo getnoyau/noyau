@@ -126,3 +126,29 @@ test("team: a member's own strict engine is kept, the others fall back and repor
   assert.deepEqual(result.agents[0].engineFallback, { from: "claude", to: "codex", reason: "claude quota exhausted" });
   assert.equal(result.agents[1].engineFallback, undefined);
 });
+
+test("quota service probe: a limit screen marks its account exhausted, and a session-rewritten Codex reading still counts", async () => {
+  const { createQuotaSwitchService } = await import("./quotas/quota-switch-service.js");
+  const resets = new Date(Date.now() + 3_600_000).toISOString();
+  const screens = { "noyau-codex-1": "■ You've hit your usage limit. Upgrade to Pro or try again at 6:09 PM.", "noyau-claude-2": "? for shortcuts" };
+  const metadata = { "noyau-codex-1": {}, "noyau-claude-2": { claudeAccountId: null } };
+  let codexReading = null;
+  const service = createQuotaSwitchService({
+    adminDisabledEngines: () => [],
+    claudeAccountQuotas: { snapshot: () => [{ id: "primary", connected: true, quota: null }] },
+    codexAccountRoutes: { snapshot: async () => [] },
+    engineAccountRoutes: {},
+    installedAssistants: {},
+    providerState: { get: (key) => key === "codex" ? codexReading : null },
+    subscriptions: { enabled: () => true, disabledKeys: () => [], mode: () => "account" },
+    primaryProfileId: "owner",
+    store: { get: (id) => metadata[id] || null },
+    tmux: { list: async () => [{ id: "noyau-codex-1", managed: true, assistant: "codex" }, { id: "noyau-claude-2", managed: true, assistant: "claude" }], captureVisible: async (id) => screens[id] || "" },
+  });
+  assert.deepEqual(await service.engineQuota("codex"), { exhausted: true });
+  assert.deepEqual(await service.engineQuota("claude"), { exhausted: false });
+  screens["noyau-codex-1"] = "? for shortcuts";
+  assert.deepEqual(await service.engineQuota("codex"), { exhausted: false });
+  codexReading = { source: "session", updatedAt: new Date().toISOString(), windows: [{ remainingPercent: 100 }, { remainingPercent: 0, resetsAt: resets }] };
+  assert.deepEqual(await service.engineQuota("codex"), { exhausted: true });
+});

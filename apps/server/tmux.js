@@ -8,6 +8,8 @@ import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { resolveTrustPrompt } from "./trust-prompt.js";
+import { paneAgentState } from "./agent-status.js";
+import { ERROR_LINE, firstErrorLine } from "./engine-health.js";
 import { agentIdentity } from "./agent-identity.js";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -35,6 +37,10 @@ const launchableAssistant = (assistant) => DEDICATED_ASSISTANTS.includes(assista
 const execFileAsync = promisify(execFile);
 
 const HIBERNATE_SCREEN = "printf '\\n  Noyau put this agent to sleep to free up PC memory.\\n  Send it a message: it will wake up and resume its conversation.\\n'; exec sleep 2147483647";
+
+// $1: headline, $2: the CLI's first error line (arguments, never spliced into the script).
+const LAUNCH_FAILED_SCREEN = "printf '\\n  %s\\n  %s\\n\\n  Switch its engine or restart it once the CLI is fixed.\\n' \"$1\" \"$2\"; exec sleep 2147483647";
+const LAUNCH_WINDOW_MS = 15_000;
 
 const SUSPENDED_SCREEN = "printf '\\n  An administrator removed agents from this account: this agent is stopped.\\n  Its conversation is preserved; it will resume when access is restored.\\n'; exec sleep 2147483647";
 
@@ -813,6 +819,7 @@ export class TmuxController {
       shared: Boolean(shared),
       favorite: Boolean(favorite),
       autoRestore: true,
+      launchError: null,
       ...(autonomyState ? { autonomy: { ...autonomyState, appliedLevel: autonomyState.level } } : {}),
       ...(restrictionState ? { restrictions: restrictionState } : {}),
       ...(missionParent ? { missionParent: String(missionParent) } : {}),
@@ -824,7 +831,44 @@ export class TmuxController {
       ...(transcriptPath ? { transcriptPath: String(transcriptPath) } : {}),
     };
     await this.store.set(id, entry);
+    if (assistant !== "shell") this.watchLaunch(id, assistant);
     return { id, ...entry, managed: true };
+  }
+
+  // A CLI that dies right after launch takes its tmux session with it: watch the first seconds and keep
+  // the agent on a screen saying why, rather than letting it vanish. Ready early once its interface shows.
+  watchLaunch(id, assistant, { windowMs = this.launchWindowMs ?? LAUNCH_WINDOW_MS, intervalMs = this.launchPollMs ?? 1000 } = {}) {
+    this.launches ??= new Map();
+    const started = Date.now();
+    const outcome = (async () => {
+      let screen = "";
+      while (Date.now() - started < windowMs) {
+        await wait(intervalMs);
+        if (!await this.exists(id)) {
+          const shown = ERROR_LINE.test(screen) ? firstErrorLine(screen) : "";
+          const checked = shown ? null : await this.engineHealth?.check(assistant, { fresh: true }).catch(() => null);
+          const error = shown || (checked && !checked.ok ? checked.error : "") || `${assistant} exited right after it started`;
+          this.engineHealth?.markFailed(assistant, error);
+          await this.keepFailedLaunch(id, assistant, error).catch((failure) => console.warn(`[tmux] ${id}: failed launch not kept: ${failure.message}`));
+          return { failed: true, error };
+        }
+        screen = (await this.capture(id, 60)) || screen;
+        if (paneAgentState(screen)) return { running: true };
+      }
+      return { running: true };
+    })();
+    this.launches.set(id, outcome);
+    outcome.finally(() => setTimeout(() => { if (this.launches.get(id) === outcome) this.launches.delete(id); }, 60_000).unref?.());
+    return outcome;
+  }
+
+  launchOutcome(id) { return this.launches?.get(id) || Promise.resolve(null); }
+
+  async keepFailedLaunch(id, assistant, error) {
+    const entry = this.store.get(id);
+    if (!entry || entry.stopRequestedAt) return;
+    await this.run(["new-session", "-d", "-s", id, "-c", entry.cwd || this.workspaceRoot, ...this.sessionEnv(id), "sh", "-c", LAUNCH_FAILED_SCREEN, "noyau", `${assistant} failed to start:`, error]);
+    await this.store.set(id, { ...this.store.get(id), launchError: { engine: assistant, message: error, at: new Date().toISOString() }, agentState: "available" });
   }
 
   async capture(id, lines = 120) {

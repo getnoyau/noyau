@@ -457,6 +457,7 @@
   "admin.working": "{0} working",
   "admin.write": "write",
   "admin.wrongPasswordUsername": "wrong password or username",
+  "agent.launchFailed": "{0} failed to start: {1} · Fix its CLI, then switch the engine or restart the agent.",
   "agent.32000Characters": "{0} / 32,000 characters",
   "agent.32000CharactersHandoversAutomatic": "/ 32,000 characters · handovers and automatic checkpoints kept separately",
   "agent.7D": "7 d",

@@ -110,6 +110,7 @@ export class AgentCommunicationService {
         activityAt: session.activityAt,
         favorite: this.access?.pinned && profileId ? Boolean(this.access.pinned(profileId, session.id, stored || {})) : Boolean(stored?.favorite),
         description: stored?.description || session.description || null,
+        ...(stored?.launchError ? { launchError: stored.launchError.message } : {}),
       };
     }));
 
@@ -286,7 +287,7 @@ export class AgentCommunicationService {
         callerSessionId ? `When finished, send a short report to ${lead}${reportCommand ? ` (${reportCommand} send ${callerSessionId} "...")` : ""}.` : "When finished, summarize your work in a few lines for the founder.",
       ].filter(Boolean).join("\n");
       const result = await this.create({ name: member.name, assistant: member.assistant || assistant, model: member.assistant && member.assistant !== assistant ? null : model, projectId, projectName: projectId, cwd, prompt, description: `Team "${topic.slice(0, 60)}": ${member.task.slice(0, 80) || member.name}`, worktree, callerSessionId, callerName, profileId, engineStrict: engineStrict || member.engineStrict, pickByQuota });
-      created.push({ id: result.agent?.id, name: result.agent?.name, assistant: result.agent?.assistant, projectId: result.agent?.projectId || null, worktree: result.worktree || null, ...(result.engineFallback ? { engineFallback: result.engineFallback } : {}) });
+      created.push({ id: result.agent?.id, name: result.agent?.name, assistant: result.agent?.assistant, projectId: result.agent?.projectId || null, worktree: result.worktree || null, ...(result.engineFallback ? { engineFallback: result.engineFallback } : {}), ...(result.launchError ? { launchError: result.launchError } : {}) });
     }
     // The UI groups teammates under their common subject.
     const teamTag = { id: `team-${Date.now().toString(36)}`, name: topic.slice(0, 60) };
@@ -411,22 +412,27 @@ export class AgentCommunicationService {
     }
     if (inherited && !assistant && !engineAllowed(inherited, targetAssistant)) targetAssistant = RESTRICTABLE_ENGINES.find((engine) => engineAllowed(inherited, engine));
     let engineFallback = null, engineNote = null;
-    if (pickByQuota && this.engineQuota && !forkFrom && !claudeAccountId && !codexAccountId && !engineAccountId) {
-      const owner = profileId || caller?.profileId || null;
+    // Free to pick: may also move off an engine whose CLI dies at launch (skip: engine -> its error line).
+    const choosing = pickByQuota && this.engineQuota && !forkFrom && !claudeAccountId && !codexAccountId && !engineAccountId;
+    const requestedEngine = assistant ? targetAssistant : null;
+    const owner = profileId || caller?.profileId || null;
+    const applyChoice = async (skip = {}) => {
       const allowed = (engine) => {
         if (inherited && !engineAllowed(inherited, engine)) return false;
         if (this.engineQuota.allowed && !this.engineQuota.allowed(engine)) return false;
         try { if (owner && this.access?.assertLimits) this.access.assertLimits(owner, engine); } catch { return false; }
         return true;
       };
-      const choice = await chooseEngine({ requested: assistant ? targetAssistant : null, strict: engineStrict === true, allowed, probe: (engine) => this.engineQuota.probe(engine, { profileId: owner }) });
+      const choice = await chooseEngine({ requested: requestedEngine, strict: engineStrict === true, allowed, skip, probe: (engine) => this.engineQuota.probe(engine, { profileId: owner }) });
       if (choice.engine !== targetAssistant) model = null; // a model id of one engine means nothing to another
       targetAssistant = choice.engine;
-      if (choice.accountId && targetAssistant === "claude") claudeAccountId = choice.accountId;
-      if (choice.accountId && targetAssistant === "codex") codexAccountId = choice.accountId;
-      if (choice.fallback) engineFallback = choice.fallback;
-      if (choice.allExhausted) engineNote = `Every engine is out of quota: created on ${targetAssistant}, it starts when its quota resets.`;
-    }
+      claudeAccountId = choice.accountId && targetAssistant === "claude" ? choice.accountId : null;
+      codexAccountId = choice.accountId && targetAssistant === "codex" ? choice.accountId : null;
+      engineFallback = choice.fallback || engineFallback;
+      engineNote = choice.allExhausted ? `Every engine is out of quota or fails to start: created on ${targetAssistant}.` : null;
+      return choice;
+    };
+    if (choosing) await applyChoice();
     assertEngineAllowed(inherited, targetAssistant);
     if (profileId && this.access?.assertLimits) this.access.assertLimits(profileId, targetAssistant);
     const requestedModel = model == null || model === "" ? null : String(model).trim();
@@ -460,10 +466,11 @@ export class AgentCommunicationService {
       ? projectLogo
       : Boolean(targetProjectId || caller?.projectLogo);
 
-    const session = await this.tmux.create({
+    const launch = () => this.tmux.create({
       name: targetName,
       assistant: targetAssistant,
-      model: targetModel,
+      // After a switch the model was dropped: the new engine's default.
+      model: model ? targetModel : resolveModel(inherited, targetAssistant, null, { strict: true }),
       cwd: targetCwd,
       prompt: initialPrompt,
       yolo: targetYolo,
@@ -479,6 +486,21 @@ export class AgentCommunicationService {
       // Its consumption counts toward the cap of the mission that created it.
       ...(caller?.missionParent || missionActive(caller?.autonomy) ? { missionParent: caller.missionParent || callerSessionId } : {}),
     });
+    let session = await launch();
+    // Answer only once the CLI really runs, or died: a dead launch is never reported as a success.
+    let outcome = this.tmux.launchOutcome ? await this.tmux.launchOutcome(session.id) : null;
+    const failedEngines = {};
+    while (outcome?.failed && choosing && engineStrict !== true) {
+      failedEngines[targetAssistant] = outcome.error;
+      const failedEngine = targetAssistant;
+      const next = await applyChoice(failedEngines);
+      if (next.allExhausted || next.engine === failedEngine) break;
+      // Replaced by an agent on the next engine: the response names the switch.
+      await this.tmux.kill(session.id).catch(() => {});
+      session = await launch();
+      outcome = this.tmux.launchOutcome ? await this.tmux.launchOutcome(session.id) : null;
+    }
+    const launchError = outcome?.failed ? { engine: session.assistant, message: outcome.error } : null;
     if (isolated && this.projectSetup) {
       this.projectSetup.adopt(isolated.scope, session.id);
       // Kept for end of turn (runOnSettle) and folder removal.
@@ -487,13 +509,13 @@ export class AgentCommunicationService {
     }
 
     return {
-      success: true,
+      success: !launchError,
       agent: {
         id: agentIdentity(session.id, session).agentId,
         sessionId: session.id,
         name: session.name,
         assistant: session.assistant,
-        model: targetModel || null,
+        model: session.model || null,
         projectId: session.projectId,
         projectName: project?.name || null,
         cwd: session.cwd,
@@ -502,8 +524,9 @@ export class AgentCommunicationService {
         prompt: initialPrompt,
         ...(parent ? { forkedFrom: parent.name } : {}),
         ...(isolated ? { worktree: isolated.path, branch: isolated.branch, ...(isolated.repositories?.length > 1 ? { repositories: isolated.repositories.map((repo) => repo.rel || repo.name) } : {}), ...(isolated.scripts ? { scripts: isolated.scripts } : {}), ...(isolated.warnings?.length ? { warnings: isolated.warnings } : {}) } : {}),
-        state: session.agentState,
+        state: launchError ? "error" : session.agentState,
       },
+      ...(launchError ? { launchError, next: [`The agent is kept with its error. Fix the ${launchError.engine} CLI, then switch its engine or restart it.`] } : {}),
       ...(engineFallback ? { engineFallback } : {}),
       ...(engineNote ? { engineNote } : {}),
     };

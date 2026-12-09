@@ -72,6 +72,8 @@ export function paneAgentState(screen) {
 }
 
 export function agentStatus(session, metadata = {}, promptWaiting = false, now = Date.now(), pane = "") {
+  // Its CLI died at launch: the session only shows why (see tmux watchLaunch).
+  if (metadata?.launchError) return { state: "error", label: "Failed to start", detail: metadata.launchError.message, launchError: metadata.launchError };
   if (promptWaiting) return STATES.waiting;
   if (session.assistant === "shell") return STATES.available;
   // Sign-in or folder-trust screen: the person must answer it; the client's queue must not type into it.

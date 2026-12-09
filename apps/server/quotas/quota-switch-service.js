@@ -100,8 +100,8 @@ export function createQuotaSwitchService({
   }
 
   // New agent: an account of `engine` with quota for this owner, primary first. Unknown quota counts as available.
-  function firstFunded(accounts) {
-    const open = accounts.filter((account) => !quotaExhausted(account.quota));
+  function firstFunded(accounts, limited = new Set()) {
+    const open = accounts.filter((account) => !limited.has(account.id) && !quotaExhausted(account.quota));
     if (!accounts.length) return { exhausted: false };
     const primary = open.find((account) => account.id === "primary");
     if (primary) return { exhausted: false };
@@ -110,22 +110,37 @@ export function createQuotaSwitchService({
     return account ? { exhausted: false, accountId: account.id } : { exhausted: true };
   }
 
+  // Accounts with an agent showing its engine's limit screen: exhausted whatever the readings say.
+  async function limitedAccounts(engine) {
+    const key = engine === "claude" ? "claudeAccountId" : engine === "codex" ? "codexAccountId" : "engineAccountId";
+    if (!tmux?.list) return new Set();
+    const sessions = (await tmux.list().catch(() => [])).filter((session) => session.managed && session.assistant === engine);
+    const hits = await Promise.all(sessions.map(async (session) => (
+      paneAgentState(await tmux.captureVisible(session.id).catch(() => "")) === "limited" ? store?.get(session.id)?.[key] || "primary" : null
+    )));
+    return new Set(hits.filter(Boolean));
+  }
+
   async function engineQuota(engine, { profileId = primaryProfileId } = {}) {
+    const limited = await limitedAccounts(engine);
     const usable = (account) => account.enabled !== false && subscriptions.enabled(engine, account.id === "primary" ? null : account.id);
     if (engine === "claude") {
       // Session-derived Claude readings mix accounts: only live ones may mark an account as exhausted.
       const accounts = claudeAccountQuotas.snapshot()
         .filter((account) => canUseSubscription(profileId, `claude:${account.id}`) && !account.router && usable(account) && (account.id === "primary" || account.connected !== false))
         .map((account) => ({ ...account, quota: claudeQuotaTrusted(account) ? account.quota : null }));
-      return firstFunded(accounts);
+      return firstFunded(accounts, limited);
     }
     if (engine === "codex") {
-      const accounts = (await codexAccountCandidates({ profileId })).filter((account) => usable(account) && (account.id === "primary" || account.connected));
-      return firstFunded(accounts);
+      // The sessions view rewrites the machine reading as source "session": still good enough to see 0 %.
+      const accounts = (await codexAccountCandidates({ profileId }))
+        .filter((account) => usable(account) && (account.id === "primary" || account.connected))
+        .map((account) => account.id === "primary" && !account.quota ? { ...account, quota: providerState.get("codex") || null } : account);
+      return firstFunded(accounts, limited);
     }
     if (engine === "antigravity") {
       if (!canUseSubscription(profileId, "antigravity") || !subscriptions.enabled("antigravity")) return { exhausted: false };
-      return { exhausted: quotaExhausted(providerState.get("antigravity")) };
+      return { exhausted: limited.has("primary") || quotaExhausted(providerState.get("antigravity")) };
     }
     return { exhausted: false };
   }
