@@ -148,6 +148,15 @@ export class RemoteDriver {
     return { ok: true };
   }
 
+  // Nobody watches for a moment (the user switched agents, the phone slept): the frames stop, the debugger stays,
+  // so watching again resumes at once and an attached debugger keeps the worker awake.
+  async pause() {
+    if (!this.watching) return;
+    this.watching = false;
+    this.nextFrame = null;
+    await this.send("Page.stopScreencast").catch(() => {});
+  }
+
   // Watching stops: the debugger lets go of the tab, and Chrome's bar goes away.
   async stop() {
     const wasAttached = this.attached;

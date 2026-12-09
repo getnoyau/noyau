@@ -223,6 +223,8 @@ export const LiveStage = React.forwardRef(function LiveStage({ frame, viewport, 
   function handleKeyDown(event) {
     if (!canInteract || tool !== "interact") return;
     const combo = keyCombo(event);
+    // Ctrl/Cmd+V pastes this device's clipboard (handlePaste), not the remote computer's.
+    if (/^(Control|Meta)\+v$/i.test(combo || "")) return;
     if (combo) {
       event.preventDefault();
       flushTyped();
@@ -236,10 +238,20 @@ export const LiveStage = React.forwardRef(function LiveStage({ frame, viewport, 
     typedRef.current.timer = setTimeout(flushTyped, TYPE_FLUSH_MS);
   }
 
+  // The text goes in one piece (Input.insertText in Chrome) and is never logged.
+  function handlePaste(event) {
+    if (!canInteract || tool !== "interact") return;
+    const text = event.clipboardData?.getData("text/plain") || "";
+    event.preventDefault();
+    if (!text) return;
+    flushTyped();
+    onAct({ type: "type", text, paste: true });
+  }
+
   const shown = fit.scale * view.zoom;
   const box = draft && { left: Math.min(draft.start.x, draft.end.x) * shown, top: Math.min(draft.start.y, draft.end.y) * shown, width: Math.abs(draft.end.x - draft.start.x) * shown, height: Math.abs(draft.end.y - draft.start.y) * shown };
   return (
-    <div className="mission-browser-stage" ref={stageRef} tabIndex={canInteract ? 0 : -1} onKeyDown={handleKeyDown} aria-label={tr("missionBrowser.livePage")} data-zoom={view.zoom.toFixed(2)}>
+    <div className="mission-browser-stage" ref={stageRef} tabIndex={canInteract ? 0 : -1} onKeyDown={handleKeyDown} onPaste={handlePaste} aria-label={tr("missionBrowser.livePage")} data-zoom={view.zoom.toFixed(2)}>
       <div
         ref={screenRef}
         className={`mission-browser-screen tool-${tool}${canInteract ? " is-interactive" : ""}${view.zoom > 1 ? " is-zoomed" : ""}`}

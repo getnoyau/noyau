@@ -65,18 +65,32 @@ export function TypeBar({ onAct, onClose }) {
     inputRef.current?.focus({ preventScroll: true });
   }
 
+  // A paste goes to the page whole, right away; the field then starts over, like after Enter.
+  function sendPaste(text) {
+    if (!text) return;
+    flush();
+    onAct({ type: "type", text, paste: true, ...(isSecret ? { secret: true } : {}) });
+    sentRef.current = "";
+    setValue("");
+  }
+
   async function paste() {
     try {
-      const text = await navigator.clipboard.readText();
-      if (!text) return;
-      const next = value + text;
-      setValue(next);
-      mirror(next);
+      if (!navigator.clipboard?.readText) throw new Error("no clipboard");
+      sendPaste(await navigator.clipboard.readText());
     } catch {
+      // iOS and some webviews refuse the clipboard to scripts: the field's own Paste still works.
       setNotice(tr("missionBrowser.pasteBlocked"));
-      setTimeout(() => setNotice(""), 3000);
+      setTimeout(() => setNotice(""), 4000);
     }
     inputRef.current?.focus({ preventScroll: true });
+  }
+
+  function handlePaste(event) {
+    const text = event.clipboardData?.getData("text/plain");
+    if (!text) return;
+    event.preventDefault();
+    sendPaste(text);
   }
 
   function handleKeyDown(event) {
@@ -97,6 +111,7 @@ export function TypeBar({ onAct, onClose }) {
           value={value}
           onChange={(event) => { setValue(event.target.value); mirror(event.target.value); }}
           onKeyDown={handleKeyDown}
+          onPaste={handlePaste}
           placeholder={tr("missionBrowser.typeHere")}
           aria-label={tr("missionBrowser.typeIntoPage")}
           autoComplete="off"

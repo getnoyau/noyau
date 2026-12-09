@@ -255,6 +255,11 @@ export class MissionBrowserSession {
     if (type === "click") return this.click(actor, action);
     if (type === "type") {
       const text = String(action.text ?? "").slice(0, MAX_TYPED_CHARS);
+      // A paste lands in one piece, like the clipboard's, and its text is never logged.
+      if (action.paste) {
+        await this.page.keyboard.insertText(text);
+        return this.logStep(actor, "paste");
+      }
       if (action.selector) await this.page.fill(String(action.selector), text);
       else await this.page.keyboard.type(text);
       return this.logStep(actor, "type", { selector: action.selector ? String(action.selector) : undefined, text: action.secret ? "•••" : text });

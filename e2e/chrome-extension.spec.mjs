@@ -331,7 +331,7 @@ test("lend a tab: the agent reads and acts in it, never in secret fields, asks b
 const CLICK_LOG = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Verify you are human</title><style>
 body { margin: 0; font: 16px system-ui, sans-serif; background: #f7f5f0; }
 #box { position: absolute; left: 120px; top: 160px; width: 300px; height: 90px; border: 2px solid #999; display: grid; place-items: center; background: #fff; }
-</style></head><body><h1 style="margin:24px">Verify you are human</h1><div id="box">I'm not a robot</div>
+</style></head><body><h1 style="margin:24px">Verify you are human</h1><div id="box">I'm not a robot</div><input id="code" aria-label="Code" style="position:absolute;left:120px;top:300px;width:300px;height:40px;font-size:18px">
 <script>window.clicks = []; addEventListener("click", (event) => { window.clicks.push({ trusted: event.isTrusted, x: event.clientX, y: event.clientY, id: event.target.id }); document.getElementById("box").textContent = "Checked"; });</script>
 </body></html>`;
 
@@ -387,6 +387,31 @@ test("continue in my Chrome: the page opens in a new tab, a tap on a 390 px phon
     expect(click.id).toBe("box");
     expect(Math.abs(click.x - 270)).toBeLessThanOrEqual(8);
     expect(Math.abs(click.y - 205)).toBeLessThanOrEqual(8);
+
+    // Paste from the phone: the keyboard field's paste lands in the tab's focused field in one piece.
+    await phone.mouse.click(box.x + 270 * scale, box.y + 320 * scale);
+    await expect.poll(() => tab.evaluate(() => document.activeElement?.id), { timeout: 15_000 }).toBe("code");
+    await phone.getByTestId("mission-browser-keyboard").click();
+    await phone.getByRole("textbox", { name: "Type into the page" }).evaluate((node) => {
+      const data = new DataTransfer();
+      data.setData("text/plain", "ABC-123");
+      node.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    });
+    await expect.poll(() => tab.evaluate(() => document.getElementById("code").value), { timeout: 15_000 }).toBe("ABC-123");
+    await phone.getByRole("button", { name: "Close the keyboard" }).click();
+
+    // Leaving Noyau (another agent, the phone asleep) only pauses the view: back, it resumes without a tap.
+    // The notification link again: the app drops browser=1 from the address once the pane is open.
+    const pane = `${noyau.url}/?session=${encodeURIComponent(sessionId)}&browser=1`;
+    await phone.goto("about:blank");
+    await new Promise((resolve) => setTimeout(resolve, 4000));
+    expect((await noyau.api(context, "GET", `/api/sessions/${sessionId}/browser/handover`)).open).toBe(true);
+    const attached = await worker.evaluate(async (url) => (await chrome.debugger.getTargets()).some((target) => target.url === url && target.attached), siteUrl);
+    expect(attached, "the debugger stays on the tab while nobody watches, so the worker stays awake").toBe(true);
+    await phone.goto(pane);
+    await expect(image).toBeVisible({ timeout: 30_000 });
+    await expect(phone.getByTestId("mission-browser-chrome-after")).toHaveCount(0);
+    await expect(phone.getByTestId("mission-browser-takeover")).toBeEnabled();
 
     await phone.getByTestId("mission-browser-takeover").click();
     await expect(phone.getByTestId("mission-browser-chrome-after")).toBeVisible({ timeout: 15_000 });

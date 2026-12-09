@@ -53,7 +53,18 @@ export function useMissionBrowser({ api, sessionId, path = "/browser" }) {
     }
   }, [api, base]);
 
+  // Back from another app or a sleeping phone: the stream may be dead without an error, so start it over.
+  const [wakeCount, setWakeCount] = useState(0);
   useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => {
+    const wake = () => {
+      if (document.visibilityState !== "visible") return;
+      setWakeCount((count) => count + 1);
+      refresh();
+    };
+    document.addEventListener("visibilitychange", wake);
+    return () => document.removeEventListener("visibilitychange", wake);
+  }, [refresh]);
   useEffect(() => { askRef.current = state?.ask || null; }, [state?.ask]);
 
   const markClosed = useCallback((hadAsk = Boolean(askRef.current)) => {
@@ -102,7 +113,7 @@ export function useMissionBrowser({ api, sessionId, path = "/browser" }) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [base, isOpen, markClosed]);
+  }, [base, isOpen, markClosed, wakeCount]);
 
   const call = useCallback(async (path, body, method = "POST") => {
     try {

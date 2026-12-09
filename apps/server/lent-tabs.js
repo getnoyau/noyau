@@ -15,8 +15,8 @@ const NAVIGATION_TIMEOUT_MS = 45_000;
 const IDLE_STOP_MS = 60_000;
 // A paired extension that polled its inbox this recently can take a hand-over.
 const ONLINE_MS = 90_000;
-// A paired Chrome whose worker sleeps wakes on its 1 min alarm: a hand-over waits that long for it.
-const UNCLAIMED_MS = 3 * 60_000;
+// A hand-over outlives a sleeping Chrome worker (woken by its 1 min alarm): it ends only when the tab is closed or Chrome is gone this long.
+const HANDOVER_IDLE_MS = 3 * 60_000;
 const MAX_STEPS = 100;
 const MAX_SELECTOR_CHARS = 500;
 const MAX_TYPED_CHARS = 5000;
@@ -102,7 +102,7 @@ export function validUserInput(input) {
     return { x, y };
   };
   if (type === "click") return { type, ...point() };
-  if (type === "type") return { type, text: text(input.text, MAX_TYPED_CHARS) };
+  if (type === "type") return { type, text: text(input.text, MAX_TYPED_CHARS), ...(input.paste ? { paste: true } : {}) };
   if (type === "press") {
     const key = String(input.key || "");
     if (!ALLOWED_KEYS.test(key)) throw fail("Unknown key.");
@@ -274,7 +274,9 @@ export class LentTab {
     if (this.controller !== "user") throw fail("Take over the tab before acting in it.", 409);
     const input = validUserInput(rawInput);
     await this.dispatch({ type: "input", input });
-    const step = this.logStep("user", input.type, input.type === "press" ? { key: input.key } : {});
+    // What the user typed or pasted never reaches the log: only where they tapped, the key, the scroll.
+    const detail = input.type === "press" ? { key: input.key } : input.type === "scroll" ? { deltaY: input.deltaY } : input.type === "click" ? { x: input.x, y: input.y } : {};
+    const step = this.logStep("user", input.paste ? "paste" : input.type, detail);
     this.broadcast("step", step);
     return step;
   }
@@ -506,7 +508,7 @@ export class LentTabs {
 
   handoverOf(sessionId) {
     const tab = this.handovers.get(sessionId);
-    if (tab && tab.lastPollAtMs < this.now() - (tab.tokenId ? IDLE_STOP_MS : UNCLAIMED_MS)) { this.endHandover(sessionId, "idle"); return null; }
+    if (tab && tab.lastPollAtMs < this.now() - HANDOVER_IDLE_MS) { this.endHandover(sessionId, "idle"); return null; }
     return tab || null;
   }
 

@@ -20,7 +20,7 @@ async function mockServer(page, browserContext, { silentStream = false, closeOnS
   await shot.setContent(SIGNUP_HTML);
   const frame = (await shot.screenshot({ type: "jpeg", quality: 70 })).toString("base64");
   await shot.close();
-  const server = { open: true, frameRequests: 0, controller: "user", ask: { id: "ask-mx1-0a0b0c", reason, atMs: Date.UTC(2026, 11, 8, 9) }, vaultDraft: null, vaultUnlocked: false, actions: [], controls: [], saved: [], streamQueries: [], handover: false, handovers: [], handoverActions: [], handoverControls: [], pairing, pairingAnswers: [] };
+  const server = { open: true, frameRequests: 0, controller: "user", ask: { id: "ask-mx1-0a0b0c", reason, atMs: Date.UTC(2026, 11, 8, 9) }, vaultDraft: null, vaultUnlocked: false, actions: [], controls: [], saved: [], streamQueries: [], handover: false, handovers: [], handoverStreams: 0, handoverActions: [], handoverControls: [], pairing, pairingAnswers: [] };
   const state = () => ({ url: "https://social.example/signup", controller: server.controller, viewport: "desktop", widthPx: 1280, heightPx: 800, recording: null, steps: [{ atMs: 2, actor: "agent", action: "ask", note: REASON }], annotationCount: 0, canGoBack, botCheck, ask: server.ask, vaultDraft: server.vaultDraft, ...(lent ? { lent: true, remote: lent.remote, site: "https://social.example" } : {}) });
   await page.route("**/api/**", async (route) => {
     const request = route.request();
@@ -32,13 +32,13 @@ async function mockServer(page, browserContext, { silentStream = false, closeOnS
     if (pathname.startsWith("/api/extension/pair-requests/")) { server.pairingAnswers.push({ method: request.method(), pathname }); server.pairing = false; return json({ approved: true }); }
     if (pathname === BASE && request.method() === "GET") return json({ open: server.open, state: server.open ? state() : null, recordings: [], chrome: { online: chrome, handover: server.handover } });
     // The page continued in the user's own Chrome: the same live view, through the extension.
-    const handoverState = () => ({ lent: true, handover: true, url: "https://social.example/signup", title: "Sign up", site: "https://social.example", controller: "user", remote: "on", widthPx: 1280, heightPx: 800, ask: server.ask, botCheck: null, canGoBack: true, steps: [] });
+    const handoverState = () => ({ lent: true, handover: true, url: "https://social.example/signup", title: "Sign up", site: "https://social.example", controller: "user", remote: "on", widthPx: 1280, heightPx: 800, ask: server.ask, botCheck: null, canGoBack: true, steps: [{ atMs: 3, actor: "user", action: "scroll" }] });
     if (pathname === `${BASE}/handover` && request.method() === "POST") { server.handovers.push(body); server.handover = true; return json({ open: true, state: handoverState() }); }
     if (pathname === `${BASE}/handover` && request.method() === "GET") return json({ open: server.handover, state: server.handover ? handoverState() : null, recordings: [] });
     if (pathname === `${BASE}/handover/frame`) return chromeSilent ? json({ error: "The page has no image yet." }, 404) : json({ data: frame, widthPx: 1280, heightPx: 800, atMs: 1 });
     if (pathname === `${BASE}/handover/stream` && chromeSilent) return route.fulfill({ status: 200, contentType: "text/event-stream", body: `event: state\ndata: ${JSON.stringify(handoverState())}\n\n` });
     if (pathname === `${BASE}/handover` && request.method() === "DELETE") { server.handover = false; server.handoverCancelled = true; return json({ closed: true }); }
-    if (pathname === `${BASE}/handover/stream`) return route.fulfill({ status: 200, contentType: "text/event-stream", body: `event: state\ndata: ${JSON.stringify(handoverState())}\n\nevent: frame\ndata: ${JSON.stringify({ data: frame, widthPx: 1280, heightPx: 800 })}\n\n` });
+    if (pathname === `${BASE}/handover/stream`) { server.handoverStreams += 1; return route.fulfill({ status: 200, contentType: "text/event-stream", body: `event: state\ndata: ${JSON.stringify(handoverState())}\n\nevent: frame\ndata: ${JSON.stringify({ data: frame, widthPx: 1280, heightPx: 800 })}\n\n` }); }
     if (pathname === `${BASE}/handover/action`) { server.handoverActions.push(body); return json({ step: { actor: "user", action: body.type }, state: handoverState() }); }
     if (pathname === `${BASE}/handover/control`) {
       server.handoverControls.push(body);
@@ -81,6 +81,14 @@ async function mockServer(page, browserContext, { silentStream = false, closeOnS
   });
   return server;
 }
+
+// A real paste event with this text in its clipboard data, on a focused field or the page stage.
+const pasteInto = (locator, text) => locator.evaluate((node, value) => {
+  node.focus();
+  const data = new DataTransfer();
+  data.setData("text/plain", value);
+  node.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+}, text);
 
 // Touch drag through the DevTools protocol: real touch events, so pointer events carry pointerType "touch".
 async function swipe(page, from, to, steps = 8) {
@@ -133,7 +141,7 @@ for (const theme of ["noyau", "light"]) {
       await page.goto(`/e2e/mission-browser.html?theme=${theme}&ask=${encodeURIComponent(reason)}`);
       const live = page.getByTestId("mission-browser-live");
       await expect(live).toHaveClass(/is-fullscreen/);
-      await expect(live.getByTestId("bot-check-notice")).toContainText("Open the page in your own browser");
+      await expect(live.getByTestId("bot-check-notice")).toContainText("Do this step in your own browser");
       await expect(live.getByTestId("bot-check-open")).toHaveAttribute("href", "https://social.example/signup");
       await expect(page.getByTestId("mission-browser-done")).toBeVisible();
       await expect(page.getByTestId("mission-browser-takeover")).toContainText("Hand back");
@@ -159,6 +167,9 @@ for (const theme of ["noyau", "light"]) {
       const live = page.getByTestId("mission-browser-live");
       await expect(live).toHaveClass(/is-fullscreen/);
       await expect(page.getByTestId("mission-browser-ask")).toContainText(REASON);
+      // The drive bar: keyboard first, full screen next to it, then zoom.
+      const tools = await page.locator(".mission-browser-drivebar > *").evaluateAll((nodes) => nodes.map((node) => node.dataset.testid || node.getAttribute("aria-label") || node.className));
+      expect(tools.slice(0, 3)).toEqual(["mission-browser-keyboard", "mission-browser-fullscreen", "Zoom out"]);
       const screen = page.getByTestId("mission-browser-screen");
       await expect(screen.locator("img")).toBeVisible();
       expect(server.streamQueries[0]).toBe("?maxWidth=1688");
@@ -205,6 +216,8 @@ for (const theme of ["noyau", "light"]) {
       await expect.poll(() => server.actions.at(-1)).toEqual({ type: "press", key: "Tab" });
       await expect(typing).toHaveValue("");
       await expect(typing).toBeFocused();
+      await pasteInto(typing, "Pasted code 4821");
+      await expect.poll(() => server.actions.at(-1)).toEqual({ type: "type", text: "Pasted code 4821", paste: true });
       expect(await auditUi(page, { scope: ".mission-browser-live" })).toEqual([]);
       await page.screenshot({ path: shotPath(`mission-browser-phone-keyboard-${theme}.png`) });
       await page.getByRole("button", { name: "Close the keyboard" }).click();
@@ -269,13 +282,17 @@ for (const theme of ["noyau", "light"]) {
     expect(server.actions[0].type).toBe("click");
     expect(box.width).toBeGreaterThan(stage.width);
 
+    // Ctrl+V on the page pastes this computer's clipboard there, not the remote one's.
+    await pasteInto(page.locator(".mission-browser-stage"), "pasted on desktop");
+    await expect.poll(() => server.actions.at(-1)).toEqual({ type: "type", text: "pasted on desktop", paste: true });
+
     await page.getByTestId("mission-browser-fullscreen").click();
     await expect(live).toHaveClass(/is-fullscreen/);
     await page.getByTestId("mission-browser-keyboard").click();
     await page.getByRole("textbox", { name: "Type into the page" }).pressSequentially("boots");
     await page.getByRole("textbox", { name: "Type into the page" }).press("Enter");
     await expect.poll(() => server.actions.at(-1)).toEqual({ type: "press", key: "Enter" });
-    expect(server.actions.filter((action) => action.type === "type").map((action) => action.text).join("")).toBe("boots");
+    expect(server.actions.filter((action) => action.type === "type" && !action.paste).map((action) => action.text).join("")).toBe("boots");
     expect(await auditUi(page, { scope: ".mission-browser-live" })).toEqual([]);
     await page.screenshot({ path: shotPath(`mission-browser-desktop-fullscreen-${theme}.png`) });
     await page.getByRole("button", { name: "Close the keyboard" }).click();
@@ -297,7 +314,9 @@ for (const theme of ["noyau", "light"]) {
       else await page.getByTestId("mission-browser-fullscreen").click();
       await expect(page.getByTestId("mission-browser-screen").locator("img")).toBeVisible({ timeout: 8000 });
       await expect(page.getByTestId("mission-browser-lent")).toContainText("Your Chrome tab");
-      await expect(page.getByTestId("mission-browser-lent-note")).toContainText("started debugging this browser");
+      // Chrome's debugging bar: a tooltip at most, no paragraph over the page.
+      await expect(page.getByTestId("mission-browser-lent")).toHaveAttribute("title", /debugging bar/);
+      await expect(page.getByTestId("mission-browser-lent-note")).toHaveCount(0);
       for (const absent of ["mission-browser-record", "mission-browser-vault"]) await expect(page.getByTestId(absent)).toHaveCount(0);
       await expect(live.locator("select")).toHaveCount(0);
       await expect(page.getByLabel("Address")).toHaveAttribute("readonly", "");
@@ -320,7 +339,7 @@ for (const theme of ["noyau", "light"]) {
     await page.setViewportSize({ width: 390, height: 844 });
     await mockServer(page, context, { lent: { remote: "canceled" } });
     await page.goto(`/e2e/mission-browser.html?theme=${theme}&ask=${encodeURIComponent(REASON)}`);
-    await expect(page.getByTestId("mission-browser-lent-note")).toContainText("Chrome stopped sharing the tab");
+    await expect(page.getByTestId("mission-browser-lent-note")).toContainText("Chrome stopped sharing this tab");
     expect(await auditUi(page, { scope: ".mission-browser-live" })).toEqual([]);
     await page.screenshot({ path: shotPath(`mission-browser-lent-canceled-${theme}.png`) });
   });
@@ -357,8 +376,10 @@ for (const theme of ["noyau", "light"]) {
       const live = page.getByTestId("mission-browser-live");
       if (label === "phone") await expect(live).toHaveClass(/is-fullscreen/);
       await expect(page.getByTestId("mission-browser-lent")).toContainText("Your Chrome tab");
-      await expect(page.getByTestId("mission-browser-lent-note")).toContainText("started debugging this browser");
+      await expect(page.getByTestId("mission-browser-lent-note")).toHaveCount(0);
       await expect(page.getByTestId("mission-browser-ask")).toContainText(REASON);
+      // A step without its value (the user's own scroll) reads plainly, never "undefined".
+      await expect(page.locator(".mission-browser-status-text")).toHaveText("You drive: the agent waits · scroll");
       await expect(page.getByTestId("mission-browser-screen").locator("img")).toBeVisible({ timeout: 8000 });
       for (const absent of ["mission-browser-record", "mission-browser-vault"]) await expect(page.getByTestId(absent)).toHaveCount(0);
       expect(await auditUi(page, { scope: ".mission-browser-live" })).toEqual([]);
@@ -368,6 +389,28 @@ for (const theme of ["noyau", "light"]) {
       await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
       await expect.poll(() => server.handoverActions.find((action) => action.type === "click")).toBeTruthy();
       expect(server.actions, "nothing reaches the agent's own browser").toEqual([]);
+
+      // Paste from this device: the keyboard field's paste goes to the tab whole, at once.
+      await page.getByTestId("mission-browser-keyboard").click();
+      await pasteInto(page.getByRole("textbox", { name: "Type into the page" }), "ABC-123 from my phone");
+      await expect.poll(() => server.handoverActions.at(-1)).toEqual({ type: "type", text: "ABC-123 from my phone", paste: true });
+      await expect(page.getByRole("textbox", { name: "Type into the page" })).toHaveValue("");
+      await page.getByRole("button", { name: "Close the keyboard" }).click();
+
+      // Leaving the pane (another agent, the phone asleep) does not end the sharing: back, it resumes by itself.
+      const streams = server.handoverStreams;
+      await page.evaluate(() => {
+        for (const state of ["hidden", "visible"]) {
+          Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+          document.dispatchEvent(new Event("visibilitychange"));
+        }
+      });
+      await expect.poll(() => server.handoverStreams).toBeGreaterThan(streams);
+      await page.goto(bench);
+      await expect(page.getByTestId("mission-browser-lent")).toContainText("Your Chrome tab");
+      await expect(page.getByTestId("mission-browser-screen").locator("img")).toBeVisible({ timeout: 8000 });
+      await expect(page.getByTestId("mission-browser-chrome-after")).toHaveCount(0);
+      if (label === "phone") await expect(live).toHaveClass(/is-fullscreen/);
 
       await page.getByTestId("mission-browser-done").click();
       await expect.poll(() => server.handoverControls.at(-1)?.controller).toBe("agent");

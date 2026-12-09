@@ -125,6 +125,11 @@ test("a mission browser is driven by the agent, taken over, annotated and record
   const click = await session.act("user", { type: "click", x: 60, y: 40 });
   assert.equal(click.selector, "#buy");
   await assert.rejects(session.act("user", { type: "press", key: "rm -rf" }), /Unknown key/);
+  await session.page.fill("input[name=\"q\"]", "");
+  await session.page.focus("input[name=\"q\"]");
+  const pasted = await session.act("user", { type: "type", text: "from my phone", paste: true });
+  assert.equal(await session.page.inputValue("input[name=\"q\"]"), "from my phone");
+  assert.deepEqual([pasted.action, pasted.text], ["paste", undefined], "a paste is logged without its text");
 
   const saved = [];
   const annotation = await session.annotate({ kind: "point", x: 60, y: 40, note: "Make it green", saveImage: async (buffer) => { saved.push(buffer); return "/uploads/crop.png"; } });
@@ -138,7 +143,7 @@ test("a mission browser is driven by the agent, taken over, annotated and record
 
   const summary = await missionBrowsers.stopRecording("agent-one");
   assert.equal(summary.title, "Buy flow");
-  assert.deepEqual((await missionBrowsers.readRecording("agent-one", summary.id)).steps.map((step) => step.action), ["click", "type", "click", "annotate", "annotate"]);
+  assert.deepEqual((await missionBrowsers.readRecording("agent-one", summary.id)).steps.map((step) => step.action), ["click", "type", "click", "paste", "annotate", "annotate"]);
   assert.ok(summary.frameCount >= 1);
   assert.equal((await missionBrowsers.listRecordings("agent-one"))[0].id, summary.id);
   assert.ok(await missionBrowsers.recordingFile("agent-one", summary.id, "frame", 0));

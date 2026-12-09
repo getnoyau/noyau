@@ -18,19 +18,23 @@ export function annotationContext(annotation) {
   return lines.filter(Boolean).join("\n");
 }
 
+// Every field is optional: the user's own steps carry no typed text, and older steps may lack a value.
 export function stepLabel(step) {
-  const target = step.selector ? `\`${step.selector}\`` : step.x !== undefined ? `(${step.x}, ${step.y})` : "";
+  const target = step.selector ? `\`${step.selector}\`` : Number.isFinite(step.x) && Number.isFinite(step.y) ? `(${step.x}, ${step.y})` : "";
+  const parts = (...items) => items.filter(Boolean).join(" ");
   switch (step.action) {
-    case "navigate": return `open ${step.target || step.url}`;
-    case "click": return `click ${target}${step.text ? ` "${truncate(step.text, 60)}"` : ""}`;
-    case "type": return `type "${truncate(step.text || "", 60)}"${step.selector ? ` in ${target}` : ""}`;
-    case "press": return `press ${step.key}`;
-    case "scroll": return `scroll ${step.deltaY} px`;
-    case "ask": return `ask the user: ${truncate(step.note || "", 80)}`;
-    case "fill-secret": return `fill secret ${step.name}${step.selector ? ` in ${target}` : ""}`;
-    case "vault": return `saved to vault ${step.name}${step.secrets?.length ? ` (${step.secrets.join(", ")})` : ""}`;
+    case "navigate": return parts("open", step.target || step.url);
+    case "click": return parts("click", target, step.text && `"${truncate(step.text, 60)}"`);
+    case "type": return parts("type", step.text && `"${truncate(step.text, 60)}"`, step.selector && `in ${target}`);
+    case "paste": return "paste";
+    case "press": return parts("press", step.key);
+    case "scroll": return Number.isFinite(step.deltaY) ? `scroll ${step.deltaY} px` : "scroll";
+    case "upload": return parts("upload", step.file, step.selector && `in ${target}`);
+    case "ask": return step.note ? `ask the user: ${truncate(step.note, 80)}` : "ask the user";
+    case "fill-secret": return parts("fill secret", step.name, step.selector && `in ${target}`);
+    case "vault": return parts("saved to vault", step.name, step.secrets?.length && `(${step.secrets.join(", ")})`);
     case "annotate": return `annotate${target ? ` ${target}` : ""}${step.note ? `: ${truncate(step.note, 80)}` : ""}`;
-    default: return step.action;
+    default: return String(step.action || "");
   }
 }
 

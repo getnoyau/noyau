@@ -60,7 +60,8 @@ export class Handover {
 
   async act(action) {
     if (action.type === "watch") {
-      await (action.on ? this.remote.watch(action.maxWidthPx) : this.remote.stop());
+      // The hand-over lasts until the user hands back or closes the tab, watched or not: a pause, never a stop.
+      await (action.on ? this.remote.watch(action.maxWidthPx) : this.remote.pause());
       return { ok: true };
     }
     if (action.type === "input") return this.remote.input(action.input || {});

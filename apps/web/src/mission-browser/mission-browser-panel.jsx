@@ -101,7 +101,7 @@ function Toolbar({ browser, tool, setTool, isUserDriving, onDriver, isLent, canH
           <AppIcon name={isUserDriving ? "robot" : "edit"} size={14} />
           <span>{isUserDriving ? tr("missionBrowser.handBack") : tr("missionBrowser.takeOver")}</span>
         </button>
-        {isLent ? <span className="mission-browser-lent-label" data-testid="mission-browser-lent"><AppIcon name="globe" size={14} /><span>{tr("missionBrowser.lentTab")}</span></span> : <>
+        {isLent ? <span className="mission-browser-lent-label" title={tr("missionBrowser.lentDebugBar")} data-testid="mission-browser-lent"><AppIcon name="globe" size={14} /><span>{tr("missionBrowser.lentTab")}</span></span> : <>
         <div className="mission-browser-tools" role="radiogroup" aria-label={tr("missionBrowser.tools")}>
           {TOOLS.map(([value, icon, label]) => (
             <button key={value} type="button" role="radio" aria-checked={tool === value} className={`mission-browser-icon${tool === value ? " is-active" : ""}`} aria-label={tr(label)} title={tr(label)} onClick={() => setTool(value)}><AppIcon name={icon} size={14} /></button>
@@ -164,15 +164,21 @@ function ChromeAfterword({ reason, onShowAgent, onBack }) {
   );
 }
 
-// Zoom, keyboard and vault: the tools of whoever drives.
-function DriveBar({ zoom, stageRef, isTyping, onKeyboard, onVault = null }) {
+function FullscreenButton({ isFullscreen, onToggle }) {
+  const label = tr(isFullscreen ? "missionBrowser.exitFullscreen" : "missionBrowser.fullscreen");
+  return <button type="button" className="mission-browser-icon" aria-label={label} title={label} onClick={onToggle} data-testid="mission-browser-fullscreen"><AppIcon name={isFullscreen ? "minimize" : "expand"} size={14} /></button>;
+}
+
+// Keyboard, full screen, zoom and vault: the tools of whoever drives, the keyboard first under the thumb.
+function DriveBar({ zoom, stageRef, isTyping, onKeyboard, isFullscreen, onFullscreen, onVault = null }) {
   return (
     <div className="mission-browser-drivebar" role="toolbar" aria-label={tr("missionBrowser.driveTools")}>
+      <button type="button" className={`ny-btn${isTyping ? " is-active" : ""}`} onClick={onKeyboard} aria-pressed={isTyping} data-testid="mission-browser-keyboard"><AppIcon name="text-tool" size={14} /><span>{tr("missionBrowser.keyboard")}</span></button>
+      <FullscreenButton isFullscreen={isFullscreen} onToggle={onFullscreen} />
       <button type="button" className="mission-browser-icon" onClick={() => stageRef.current?.zoomBy(1 / ZOOM_FACTOR)} disabled={zoom <= 1} aria-label={tr("missionBrowser.zoomOut")} title={tr("missionBrowser.zoomOut")}><span aria-hidden="true">−</span></button>
       <button type="button" className="mission-browser-zoom" onClick={() => stageRef.current?.resetZoom()} aria-label={tr("missionBrowser.zoomFit")} title={tr("missionBrowser.zoomFit")}>{Math.round(zoom * 100)}%</button>
       <button type="button" className="mission-browser-icon" onClick={() => stageRef.current?.zoomBy(ZOOM_FACTOR)} disabled={zoom >= 5} aria-label={tr("missionBrowser.zoomIn")} title={tr("missionBrowser.zoomIn")}><AppIcon name="plus" size={14} /></button>
       <span className="mission-browser-drivebar-gap" />
-      <button type="button" className={`ny-btn${isTyping ? " is-active" : ""}`} onClick={onKeyboard} aria-pressed={isTyping} data-testid="mission-browser-keyboard"><AppIcon name="text-tool" size={14} /><span>{tr("missionBrowser.keyboard")}</span></button>
       {onVault && <button type="button" className="ny-btn" onClick={onVault} data-testid="mission-browser-vault"><AppIcon name="lock" size={14} /><span>{tr("missionBrowser.vault")}</span></button>}
     </div>
   );
@@ -255,17 +261,16 @@ function MissionBrowserBody({ session, api, onInsert, onLocalPreview, path = "/b
         {(isFullscreen || isPhone()) && <button type="button" className="ny-btn mission-browser-back" onClick={leave} aria-label={tr("missionBrowser.backToConversation")} title={tr("missionBrowser.backToConversation")} data-testid="mission-browser-leave"><AppIcon name="chevron-left" size={14} /><span>{tr("missionBrowser.conversation")}</span></button>}
         <span className="mission-browser-driver-dot" aria-hidden="true" />
         <span className="mission-browser-status-text">{isUserDriving ? tr("missionBrowser.youDrive") : tr("missionBrowser.agentDrives")}{lastStep ? ` · ${stepLabel(lastStep)}` : ""}</span>
-        <button type="button" className="mission-browser-icon" aria-label={isFullscreen ? tr("missionBrowser.exitFullscreen") : tr("missionBrowser.fullscreen")} title={isFullscreen ? tr("missionBrowser.exitFullscreen") : tr("missionBrowser.fullscreen")} onClick={() => setIsFullscreen(!isFullscreen)} data-testid="mission-browser-fullscreen"><AppIcon name={isFullscreen ? "minimize" : "expand"} size={14} /></button>
+        {!isUserDriving && <FullscreenButton isFullscreen={isFullscreen} onToggle={() => setIsFullscreen(!isFullscreen)} />}
         {!isFullscreen && !isLent && <button type="button" className="mission-browser-icon" aria-label={tr("missionBrowser.closeBrowser")} title={tr("missionBrowser.closeBrowser")} onClick={browser.close}><AppIcon name="close" size={14} /></button>}
       </div>
       {ask && <AskBanner key={ask.id} ask={ask} onDone={(note) => setDriver("agent", note)} chrome={chrome} onCancel={isWaitingForChrome ? () => { isCancellingRef.current = true; return browser.close().then(() => onChrome(false)); } : null} />}
       {browser.state?.botCheck && !chrome.available && <div className="mission-browser-botcheck"><BotCheckNotice url={browser.state.url} /></div>}
-      {isLent && <p className={`mission-browser-lent-note${remoteNote ? " is-warning" : ""}`} role="status" data-testid="mission-browser-lent-note">{tr(remoteNote || "missionBrowser.lentDebugBar")}</p>}
-      {isUserDriving && <DriveBar zoom={zoom} stageRef={stageRef} isTyping={isTyping} onKeyboard={() => setIsTyping(!isTyping)} onVault={isLent ? null : () => setIsVaultOpen(true)} />}
+      {remoteNote && !isWaitingForChrome && <p className="mission-browser-lent-note is-warning" role="status" data-testid="mission-browser-lent-note">{tr(remoteNote)}</p>}
+      {isUserDriving && <DriveBar zoom={zoom} stageRef={stageRef} isTyping={isTyping} onKeyboard={() => setIsTyping(!isTyping)} isFullscreen={isFullscreen} onFullscreen={() => setIsFullscreen(!isFullscreen)} onVault={isLent ? null : () => setIsVaultOpen(true)} />}
       {isWaitingForChrome ? (
         <div className="mission-browser-chrome-wait" role="status" data-testid="mission-browser-chrome-wait">
           <Skeleton kind="panel" count={1} label={tr("missionBrowser.openingInChrome")} />
-          <p className="mission-browser-muted">{tr("missionBrowser.waitingForChrome")}</p>
         </div>
       ) : (
         <LiveStage

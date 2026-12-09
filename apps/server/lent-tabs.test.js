@@ -77,6 +77,17 @@ test("a lending without polls ends by itself", () => {
   tabs.close();
 });
 
+test("a hand-over nobody watches stays open while Chrome's worker sleeps, and ends once Chrome is gone for 3 min", () => {
+  let nowMs = 1_000_000;
+  const tabs = new LentTabs({ now: () => nowMs, pairedTokens: () => ["t1"] });
+  tabs.handover({ sessionId: "s1", profileId: "alex", url: "https://www.npmjs.com/login" });
+  nowMs += 2 * 60_000;
+  assert.ok(tabs.handoverOf("s1"), "a minute or two without a poll is a sleeping worker, not a closed tab");
+  nowMs += 61_000;
+  assert.equal(tabs.handoverOf("s1"), null);
+  tabs.close();
+});
+
 async function serve(t) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-lent-tabs-"));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
@@ -313,6 +324,20 @@ test("routes: hand-over opens the page in the user's own Chrome; only the user w
   const tap = await answerNext(call, alex, "s1", () => ({ ok: true }), "handover");
   assert.deepEqual(tap.input, { type: "click", x: 120, y: 340 });
   assert.equal((await tapping).status, 200);
+  for (const body of [{ type: "scroll", deltaY: 300 }, { type: "type", text: "s3cret-from-clipboard", paste: true }]) {
+    const acting = call("POST", "/api/sessions/s1/browser/handover/action", { cookie: true, body });
+    const sent = await answerNext(call, alex, "s1", () => ({ ok: true }), "handover");
+    assert.deepEqual(sent.input, body, "the paste reaches Chrome whole (Input.insertText)");
+    assert.equal((await acting).status, 200);
+  }
+  // The pane's status line names each step; what the user pasted is never kept.
+  const steps = lentTabs.handoverOf("s1").steps.map(({ action, deltaY, x, y, text }) => ({ action, deltaY, x, y, text }));
+  assert.deepEqual(steps.slice(-3), [
+    { action: "click", deltaY: undefined, x: 120, y: 340, text: undefined },
+    { action: "scroll", deltaY: 300, x: undefined, y: undefined, text: undefined },
+    { action: "paste", deltaY: undefined, x: undefined, y: undefined, text: undefined },
+  ]);
+  assert.doesNotMatch(JSON.stringify(lentTabs.handoverOf("s1").state()), /s3cret/);
 
   const done = await call("POST", "/api/sessions/s1/browser/handover/control", { cookie: true, body: { controller: "agent", note: "Signed in" } });
   assert.equal(done.body.ended, true);
