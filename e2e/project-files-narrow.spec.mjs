@@ -65,14 +65,15 @@ for (const theme of ["noyau", "light"]) {
       await expect(row.locator(".project-file-date")).toBeHidden();
       await expect(panel.locator(".project-folder-item .project-file-meta")).toHaveText("2 files");
       expect(await overflowing(panel)).toEqual([]);
-      await panel.screenshot({ path: shotPath(`files-panel-${width}-${theme}.png`) });
+      // A clipped page capture: an element capture taller than the window resizes it and folds the panel.
+      await page.screenshot({ path: shotPath(`files-panel-${width}-${theme}.png`), clip: await box(page.locator(".agent-workbench")) });
       expect(await auditUi(page, { scope: ".agent-workbench .project-files" })).toEqual([]);
 
       // Hovered row: actions float over the end of the name, inside the row.
       await row.hover();
       const actions = await box(row.locator(".project-file-actions"));
       expect(inside(actions, await box(row))).toBe(true);
-      await panel.screenshot({ path: shotPath(`files-panel-${width}-${theme}-hover.png`) });
+      await page.screenshot({ path: shotPath(`files-panel-${width}-${theme}-hover.png`), clip: await box(page.locator(".agent-workbench")) });
 
       // The ••• menu carries the Trash label; menus stay inside the window.
       await panel.getByRole("button", { name: "More file actions" }).click();
