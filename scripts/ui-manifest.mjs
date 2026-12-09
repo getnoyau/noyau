@@ -47,8 +47,9 @@ export function uiManifestPlugin({ version }) {
     configResolved(resolved) { config = resolved; },
     // writeBundle: the final bundle, after Vite drops its CSS-only chunks.
     writeBundle(_options, bundle) { for (const name of Object.keys(bundle)) bundleFiles.add(name); },
-    async closeBundle() {
-      if (config.base !== "/" || config.build.ssr) return;
+    // A failed build still calls closeBundle: skip so the real error is the one reported.
+    async closeBundle(error) {
+      if (error || config.base !== "/" || config.build.ssr) return;
       const outDir = path.resolve(config.root, config.build.outDir);
       await writeUiManifest({ outDir, bundleFiles: [...bundleFiles], publicDir: config.build.copyPublicDir === false ? null : config.publicDir, version });
     },
