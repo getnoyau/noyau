@@ -40,7 +40,11 @@ for (const run of RUNS) {
       await expect(form.locator(".pb-account-field").first()).toContainText("Project");
       await expect(form.locator("#pb-account-brand")).not.toHaveValue("");
       await expect(form.locator("#pb-account-email")).toHaveValue("");
-      await expect(form.locator("#pb-account-avatar")).toHaveValue(/\.(svg|png)$/);
+      // The avatar opens on the project's own logo, shown at the network's crops (Instagram has no banner).
+      const picker = form.getByTestId("pb-avatar-picker");
+      await expect(picker.getByTestId("pb-avatar-name")).toHaveText("logo.svg");
+      await expect(picker.locator(".pb-avatar-crop img")).toHaveCount(2);
+      await expect(picker.getByTestId("pb-avatar-banner")).toHaveCount(0);
       await expect(form.locator(".pb-account-preview code")).toHaveText(/^INSTAGRAM_/);
       await expect(form.locator(".pb-handle").first()).toBeVisible();
       await audit("form");
@@ -66,6 +70,25 @@ for (const run of RUNS) {
       await expect(page.locator("#pb-account-email")).toHaveValue("brand@example.com");
       await expect(page.locator(".pb-account-preview code")).toHaveText("X_NOYAU");
       await audit("form-reused");
+
+      // Avatar and banner: pick another image of the project, upload one, come back to the project logo.
+      const picker2 = page.getByTestId("pb-avatar-picker");
+      await expect(picker2.getByTestId("pb-avatar-banner")).toBeVisible();
+      await expect(picker2.locator(".pb-avatar-banner-name")).toHaveText("Noyau");
+      await picker2.getByTestId("pb-avatar-change").click();
+      await expect(picker2.locator(".project-logo-thumb-btn")).toHaveCount(3);
+      await picker2.locator(".project-logo-thumb-btn", { hasText: "mark-mono.svg" }).click();
+      await expect(picker2.getByTestId("pb-avatar-name")).toHaveText("mark-mono.svg");
+      await expect(picker2.locator(".project-logo-thumb-btn.selected")).toHaveText(/mark-mono/);
+      await expect(picker2.locator(".pb-avatar-crop img").first()).toHaveAttribute("src", /^blob:/);
+      await audit("avatar-picker");
+      const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64");
+      await picker2.getByTestId("pb-avatar-file").setInputFiles({ name: "Brand mark.png", mimeType: "image/png", buffer: png });
+      await expect(picker2.getByTestId("pb-avatar-name")).toHaveText(/^brand-mark-[0-9a-f]{8}\.png$/);
+      await expect(picker2.locator(".project-logo-thumb-btn")).toHaveCount(0);
+      await picker2.getByTestId("pb-avatar-reset").click();
+      await expect(picker2.getByTestId("pb-avatar-name")).toHaveText("logo.svg");
+      await expect(picker2.getByTestId("pb-avatar-reset")).toHaveCount(0);
       expect(errors).toEqual([]);
     });
   });
