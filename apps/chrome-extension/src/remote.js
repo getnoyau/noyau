@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Watching and driving a lent tab from Noyau (the user's phone): frames from the tab's screencast, and the user's own
 // taps and keys replayed as real input, both through chrome.debugger. Chrome shows its "started debugging" bar the whole
-// time. Only the Page and Input domains are used: nothing reads the page, its cookies or its fields.
+// time. Only the Page and Input domains are used (plus focus emulation): nothing reads the page, its cookies or its fields.
 const PROTOCOL = "1.3";
 const FRAME_QUALITY = 55;
 const MODIFIERS = { Alt: 1, Control: 2, Meta: 4, Shift: 8 };
@@ -70,6 +70,8 @@ export class RemoteDriver {
     this.chromeApi.debugger.onEvent.addListener(this.onEvent);
     this.chromeApi.debugger.onDetach.addListener(this.onDetach);
     await this.send("Page.enable");
+    // The user is on their phone, not at this Chrome: without focus, typed and pasted text would go nowhere.
+    await this.send("Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {});
   }
 
   async watch(maxWidthPx) {

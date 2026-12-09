@@ -55,7 +55,6 @@ async function connectedClient() {
 }
 
 function track(handover) {
-  handovers.get(handover.sessionId)?.end("replaced");
   handovers.set(handover.sessionId, handover);
 }
 
@@ -71,6 +70,8 @@ async function resumeHandovers(client) {
     const handover = new Handover({ client, sessionId, agentName, tabId, onEnd: forgetHandover });
     track(handover);
     await handover.run();
+    // The old worker's screencast died with it: the server asks for a new one if the phone still watches.
+    await client.handoverRemote(sessionId, "off").catch(() => {});
   }
 }
 
@@ -90,7 +91,8 @@ async function listen() {
         await new Promise((resolve) => setTimeout(resolve, INBOX_RETRY_MS));
       }
       await chrome.runtime.getPlatformInfo().catch(() => {});
-      if (next?.sessionId && next.url) {
+      // Offered again until this browser drives it: the tab this worker (or the one before it) opened is kept.
+      if (next?.sessionId && next.url && !handovers.has(next.sessionId)) {
         const handover = new Handover({ client, sessionId: next.sessionId, agentName: next.agentName, onEnd: forgetHandover });
         track(handover);
         handover.open(next.url).catch(() => handover.end("failed"));
@@ -102,7 +104,8 @@ async function listen() {
   }
 }
 
-chrome.alarms?.create(LISTEN_ALARM, { periodInMinutes: 1 });
+// Chrome stops an idle worker whatever it does; this alarm (Chrome's shortest period) starts it again to listen.
+chrome.alarms?.create(LISTEN_ALARM, { periodInMinutes: 0.5 });
 chrome.alarms?.onAlarm.addListener((alarm) => { if (alarm.name === LISTEN_ALARM) void listen(); });
 chrome.runtime.onStartup.addListener(() => { void listen(); });
 // The panel says so right after pairing.

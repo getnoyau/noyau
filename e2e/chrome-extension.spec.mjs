@@ -427,3 +427,88 @@ test("continue in my Chrome: the page opens in a new tab, a tap on a 390 px phon
   }
 });
 
+
+// Stops the extension's service worker like Chrome does when it goes idle (Playwright's own attachment keeps it alive).
+async function stopWorkers(context) {
+  const page = await context.newPage();
+  const cdp = await context.newCDPSession(page);
+  const { targetInfos } = await cdp.send("Target.getTargets");
+  const workers = targetInfos.filter((target) => target.type === "service_worker" && target.url.startsWith("chrome-extension://"));
+  await cdp.send("ServiceWorker.enable").catch(() => {});
+  await cdp.send("ServiceWorker.stopAllWorkers").catch((error) => console.log("stopAllWorkers", error.message));
+  for (const target of workers) await cdp.send("Target.closeTarget", { targetId: target.targetId }).catch((error) => console.log("closeTarget", error.message));
+  await cdp.detach();
+  await page.close();
+  return workers.length;
+}
+
+test("panel closed, worker stopped by Chrome: the hand-over still opens, and a stop mid-hand-over resumes on the phone", async () => {
+  test.setTimeout(300_000);
+  const noyau = await startIsolatedNoyau({ claudeScript: PROMPT_CLI });
+  const site = http.createServer((request, response) => response.writeHead(200, { "content-type": "text/html" }).end(CLICK_LOG));
+  await new Promise((resolve) => site.listen(0, "127.0.0.1", resolve));
+  const siteUrl = `http://127.0.0.1:${site.address().port}/challenge`;
+  const extension = await extensionCopy();
+  const profile = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-ext-profile-"));
+  const context = await chromium.launchPersistentContext(profile, {
+    channel: "chromium", ignoreHTTPSErrors: true, colorScheme: "dark",
+    args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, "--ignore-certificate-errors"],
+  });
+  try {
+    const worker = context.serviceWorkers()[0] || await context.waitForEvent("serviceworker");
+    const extensionId = new URL(worker.url()).host;
+    await noyau.login(context);
+    const panel = await context.newPage();
+    await panel.goto(`chrome-extension://${extensionId}/src/sidepanel.html`);
+    await panel.getByLabel("Connection link or server address").fill(noyau.url);
+    await panel.getByTestId("request-access").click();
+    await expect(panel.getByTestId("access-waiting")).toBeVisible();
+    const { requests } = await noyau.api(context, "GET", "/api/extension/pair-requests");
+    await noyau.api(context, "POST", `/api/extension/pair-requests/${requests[0].id}/approve`);
+    await expect(panel.getByRole("button", { name: "Connection", exact: true })).toBeVisible({ timeout: 15_000 });
+    expect((await worker.evaluate(() => chrome.alarms.getAll()))[0]?.periodInMinutes).toBe(0.5);
+    // From here on the panel stays closed: only the background listens.
+    await panel.close();
+
+    // Chrome stops the idle worker while its inbox poll is open; the hand-over must not be lost in that poll.
+    expect(await stopWorkers(context)).toBe(1);
+    const sessionId = await noyau.createSession(context, "Publisher");
+    await noyau.api(context, "POST", `/api/sessions/${sessionId}/browser/handover`, { url: siteUrl });
+    await expect.poll(() => context.pages().some((page) => page.url() === siteUrl), { timeout: 60_000, message: "the alarm wakes the worker, which takes the hand-over again" }).toBe(true);
+    const tab = context.pages().find((page) => page.url() === siteUrl);
+    await tab.waitForLoadState();
+    expect(context.pages().filter((page) => page.url() === siteUrl), "opened once").toHaveLength(1);
+
+    const phone = await context.newPage();
+    await phone.setViewportSize({ width: 390, height: 844 });
+    const pane = `${noyau.url}/?session=${encodeURIComponent(sessionId)}&browser=1`;
+    await phone.goto(pane);
+    const image = phone.getByTestId("mission-browser-screen").locator("img");
+    await expect(image).toBeVisible({ timeout: 30_000 });
+
+    // Another conversation on the phone, and Chrome stops the worker meanwhile: back, the view resumes by itself.
+    await phone.goto("about:blank");
+    expect(await stopWorkers(context)).toBe(1);
+    await new Promise((resolve) => setTimeout(resolve, 5000));
+    await phone.goto(pane);
+    await expect(image).toBeVisible({ timeout: 60_000 });
+    await expect(phone.getByTestId("mission-browser-chrome-after")).toHaveCount(0);
+    await expect(phone.getByTestId("mission-browser-takeover")).toBeEnabled();
+    // Streaming again from the restarted worker: a tap still reaches the tab as a real click.
+    await tab.evaluate(() => { window.clicks = []; });
+    const box = await image.boundingBox();
+    const scale = box.width / await tab.evaluate(() => innerWidth);
+    await expect(async () => {
+      await phone.mouse.click(box.x + 270 * scale, box.y + 205 * scale);
+      expect((await tab.evaluate(() => window.clicks)).some((click) => click.trusted && click.id === "box")).toBe(true);
+    }).toPass({ timeout: 60_000, intervals: [3000] });
+    await phone.screenshot({ path: `${SHOTS}-handover-resumed.png` });
+    expect((await noyau.api(context, "GET", `/api/sessions/${sessionId}/browser/handover`)).open).toBe(true);
+  } finally {
+    await context.close();
+    site.close();
+    await noyau.stop();
+    await fs.rm(extension, { recursive: true, force: true });
+    await fs.rm(profile, { recursive: true, force: true });
+  }
+});

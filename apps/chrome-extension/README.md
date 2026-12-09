@@ -25,7 +25,7 @@ User guide: `apps/site/docs/en/chrome-extension.md`. Privacy: `apps/site/docs/en
 | `src/sidepanel.js` | Connect, home (waiting questions with one-click answers, agents), chat, new agent. Elements built from text nodes only. |
 | `src/lend.js` | Lending a tab: the panel long-polls `/api/extension/lend/:id/next`, runs each action in the lent tab (`operateInTab`), posts the result. Site access per lending, toolbar badge and on-page bar with **Stop**, take-over on any real click or key in the page. |
 | `apps/server/lent-tabs.js` | The server half: actions queued per agent, checked like mission-browser actions, results reshaped and capped; `routes/mission-browser.js` routes an agent's commands there while its tab is lent. |
-| `src/remote.js` | Watching and driving a lent tab from Noyau (the user's phone): `Page.startScreencast` frames posted to the server while the pane watches, the user's taps and keys replayed with `Input.dispatch*` through `chrome.debugger`. Page and Input domains only. |
+| `src/remote.js` | Watching and driving a lent tab from Noyau (the user's phone): `Page.startScreencast` frames posted to the server while the pane watches, the user's taps and keys replayed with `Input.dispatch*` through `chrome.debugger`. Page and Input domains only, plus `Emulation.setFocusEmulationEnabled` so text reaches the tab while Chrome is in the background. |
 | `src/handover.js` | Hand-over: a page Noyau asks this browser to open for the user (bot check, sign-in), in a new tab with no host permission and no script. Only the user's screencast and input through `remote.js`; agent actions are refused. |
 | `src/background.js` | Opens the panel from the toolbar; right-click **Attach this page to Noyau**; clears a lending whose panel closed. |
 

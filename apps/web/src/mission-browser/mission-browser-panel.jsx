@@ -260,13 +260,14 @@ function MissionBrowserBody({ session, api, onInsert, onLocalPreview, path = "/b
       <div className={`mission-browser-status ${isUserDriving ? "is-user" : "is-agent"}`} role="status">
         {(isFullscreen || isPhone()) && <button type="button" className="ny-btn mission-browser-back" onClick={leave} aria-label={tr("missionBrowser.backToConversation")} title={tr("missionBrowser.backToConversation")} data-testid="mission-browser-leave"><AppIcon name="chevron-left" size={14} /><span>{tr("missionBrowser.conversation")}</span></button>}
         <span className="mission-browser-driver-dot" aria-hidden="true" />
-        <span className="mission-browser-status-text">{isUserDriving ? tr("missionBrowser.youDrive") : tr("missionBrowser.agentDrives")}{lastStep ? ` · ${stepLabel(lastStep)}` : ""}</span>
+        <span className="mission-browser-status-text">{isUserDriving ? tr(browser.state?.askWithdrawn ? "missionBrowser.youDriveAlone" : "missionBrowser.youDrive") : tr("missionBrowser.agentDrives")}{lastStep ? ` · ${stepLabel(lastStep)}` : ""}</span>
         {!isUserDriving && <FullscreenButton isFullscreen={isFullscreen} onToggle={() => setIsFullscreen(!isFullscreen)} />}
         {!isFullscreen && !isLent && <button type="button" className="mission-browser-icon" aria-label={tr("missionBrowser.closeBrowser")} title={tr("missionBrowser.closeBrowser")} onClick={browser.close}><AppIcon name="close" size={14} /></button>}
       </div>
       {ask && <AskBanner key={ask.id} ask={ask} onDone={(note) => setDriver("agent", note)} chrome={chrome} onCancel={isWaitingForChrome ? () => { isCancellingRef.current = true; return browser.close().then(() => onChrome(false)); } : null} />}
       {browser.state?.botCheck && !chrome.available && <div className="mission-browser-botcheck"><BotCheckNotice url={browser.state.url} /></div>}
       {remoteNote && !isWaitingForChrome && <p className="mission-browser-lent-note is-warning" role="status" data-testid="mission-browser-lent-note">{tr(remoteNote)}</p>}
+      {isHandover && browser.state?.askWithdrawn && <p className="mission-browser-lent-note is-warning" role="status" data-testid="mission-browser-ask-withdrawn">{tr("missionBrowser.askWithdrawn")}</p>}
       {isUserDriving && <DriveBar zoom={zoom} stageRef={stageRef} isTyping={isTyping} onKeyboard={() => setIsTyping(!isTyping)} isFullscreen={isFullscreen} onFullscreen={() => setIsFullscreen(!isFullscreen)} onVault={isLent ? null : () => setIsVaultOpen(true)} />}
       {isWaitingForChrome ? (
         <div className="mission-browser-chrome-wait" role="status" data-testid="mission-browser-chrome-wait">

@@ -362,6 +362,7 @@ test("hand-over: opens the page in a new tab, only the user's frames and input, 
   assert.ok(chromeApi.debugger.commands.some(([method, params]) => method === "Input.dispatchMouseEvent" && params.type === "mousePressed" && params.x === 10));
   assert.ok(!chromeApi.debugger.commands.some(([method]) => /^(Runtime|Network|Storage|DOM)\./.test(method)), "only Page and Input");
   assert.ok(!chromeApi.calls.some(([name]) => ["request", "operateInTab", "readTab"].includes(name)), "no host permission, no script in the page");
+  assert.ok(chromeApi.debugger.commands.some(([method, params]) => method === "Emulation.setFocusEmulationEnabled" && params.enabled), "text reaches the tab while Chrome is in the background");
 
   // Noyau stops watching (agent switch, phone asleep): the frames pause, the debugger and the hand-over stay.
   actions.push({ id: "w2", type: "watch", on: false }, { id: "w3", type: "watch", on: true, maxWidthPx: 390 });

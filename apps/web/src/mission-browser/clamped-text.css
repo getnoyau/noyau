@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-.clamped-text { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
-.clamped-text-body { margin: 0; color: var(--ny-text); font-size: var(--ny-text-sm, 14px); line-height: 1.45; overflow-wrap: anywhere; }
-.clamped-text-body.is-clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-.clamped-text-toggle { min-height: 44px; margin: -6px 0; padding: 0 var(--ny-space-2, 8px) 0 0; border: 0; background: none; color: var(--ny-accent-text, var(--ny-accent)); font: inherit; font-size: var(--ny-text-xs, 12px); font-weight: 600; cursor: pointer; }
+.clamped-text { display: flex; align-items: baseline; gap: var(--ny-space-2, 8px); min-width: 0; }
+.clamped-text.is-open { flex-direction: column; align-items: flex-start; gap: 0; }
+.clamped-text-body { flex: 1 1 auto; min-width: 0; margin: 0; color: var(--ny-text); font-size: var(--ny-text-sm, 14px); line-height: 1.45; overflow-wrap: anywhere; }
+.clamped-text-body.is-clamped { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
+.clamped-text-toggle { flex: none; min-height: 44px; margin: -6px 0; padding: 0 var(--ny-space-2, 8px) 0 0; border: 0; background: none; color: var(--ny-accent-text, var(--ny-accent)); font: inherit; font-size: var(--ny-text-xs, 12px); font-weight: 600; cursor: pointer; }

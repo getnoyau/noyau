@@ -32,7 +32,7 @@ async function mockServer(page, browserContext, { silentStream = false, closeOnS
     if (pathname.startsWith("/api/extension/pair-requests/")) { server.pairingAnswers.push({ method: request.method(), pathname }); server.pairing = false; return json({ approved: true }); }
     if (pathname === BASE && request.method() === "GET") return json({ open: server.open, state: server.open ? state() : null, recordings: [], chrome: { online: chrome, handover: server.handover } });
     // The page continued in the user's own Chrome: the same live view, through the extension.
-    const handoverState = () => ({ lent: true, handover: true, url: "https://social.example/signup", title: "Sign up", site: "https://social.example", controller: "user", remote: "on", widthPx: 1280, heightPx: 800, ask: server.ask, botCheck: null, canGoBack: true, steps: [{ atMs: 3, actor: "user", action: "scroll" }] });
+    const handoverState = () => ({ lent: true, handover: true, url: "https://social.example/signup", title: "Sign up", site: "https://social.example", controller: "user", remote: "on", widthPx: 1280, heightPx: 800, ask: server.ask, askWithdrawn: Boolean(server.askWithdrawn), botCheck: null, canGoBack: true, steps: [{ atMs: 3, actor: "user", action: "scroll" }] });
     if (pathname === `${BASE}/handover` && request.method() === "POST") { server.handovers.push(body); server.handover = true; return json({ open: true, state: handoverState() }); }
     if (pathname === `${BASE}/handover` && request.method() === "GET") return json({ open: server.handover, state: server.handover ? handoverState() : null, recordings: [] });
     if (pathname === `${BASE}/handover/frame`) return chromeSilent ? json({ error: "The page has no image yet." }, 404) : json({ data: frame, widthPx: 1280, heightPx: 800, atMs: 1 });
@@ -428,11 +428,11 @@ for (const theme of ["noyau", "light"]) {
 
 const LONG_REASON = "Open npm's sign-in page, tick the Cloudflare check, then sign in with the account in the vault, type the code from the e-mail npm sends, and hand back once the dashboard shows.";
 
-// On a phone: a long ask stays two lines, a pending Chrome connection is approved where the user already is, and the
+// On a phone: a long ask stays one line, a pending Chrome connection is approved where the user already is, and the
 // conversation is always one tap away from the full-screen browser.
 for (const theme of ["noyau", "light"]) {
   for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 800 }]]) {
-    test(`ask card ${label} ${theme}: two lines of reason, the pending Chrome connection approved inline`, async ({ page, context }) => {
+    test(`ask card ${label} ${theme}: one line of reason, the pending Chrome connection approved inline`, async ({ page, context }) => {
       await page.setViewportSize(viewport);
       const server = await mockServer(page, context, { pairing: true, reason: LONG_REASON });
       await page.goto(`/e2e/mission-browser.html?theme=${theme}&ask=${encodeURIComponent(LONG_REASON)}&pane=0`);
@@ -440,13 +440,15 @@ for (const theme of ["noyau", "light"]) {
       const reason = card.getByTestId("clamped-text");
       await expect(card.getByTestId("chrome-access-code")).toHaveText("5JG-Q5K");
       const lineHeight = await reason.evaluate((node) => parseFloat(getComputedStyle(node).lineHeight));
-      expect((await reason.boundingBox()).height).toBeLessThanOrEqual(lineHeight * 2 + 1);
+      expect((await reason.boundingBox()).height).toBeLessThanOrEqual(lineHeight + 1);
+      await expect(reason).toHaveAttribute("title", LONG_REASON);
       expect((await card.getByTestId("chrome-access-approve").boundingBox()).height).toBeGreaterThanOrEqual(44);
       await page.screenshot({ path: shotPath(`ask-card-pairing-${label}-${theme}.png`) });
       expect(await auditUi(page, { scope: ".bench-card" })).toEqual([]);
 
       await card.getByRole("button", { name: "Show more" }).click();
       expect((await reason.boundingBox()).height).toBeGreaterThan(lineHeight * 2 + 1);
+      await expect(reason).not.toHaveAttribute("title");
       // Continue first: the browser is not connected yet, so the code to check is pointed out.
       await expect(card.getByTestId("continue-in-chrome")).toHaveClass(/ny-btn--primary/);
       await card.getByTestId("continue-in-chrome").click();
@@ -456,6 +458,43 @@ for (const theme of ["noyau", "light"]) {
       await expect.poll(() => server.pairingAnswers[0]).toEqual({ method: "POST", pathname: "/api/extension/pair-requests/r1/approve" });
       await expect.poll(() => server.handovers.length, { message: "approving opens the page in that Chrome" }).toBe(1);
       await expect(card.getByTestId("chrome-access-prompt")).toHaveCount(0);
+    });
+  }
+
+  for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 800 }]]) {
+    test(`hand-over ${label} ${theme}: the agent stops waiting, the user is told and can still hand back`, async ({ page, context }) => {
+      await page.setViewportSize(viewport);
+      const server = await mockServer(page, context, { botCheck: "cloudflare", chrome: true });
+      const bench = `/e2e/mission-browser.html?theme=${theme}&ask=${encodeURIComponent(REASON)}&botcheck=${encodeURIComponent("https://social.example/signup")}&chrome=1`;
+      await page.goto(bench);
+      await page.getByTestId("mission-browser-ask").getByTestId("continue-in-chrome").click();
+      await expect(page.getByTestId("mission-browser-screen").locator("img")).toBeVisible({ timeout: 8000 });
+      await expect(page.getByTestId("mission-browser-ask-withdrawn")).toHaveCount(0);
+      server.ask = null;
+      server.askWithdrawn = true;
+      await page.goto(bench);
+      await expect(page.getByTestId("mission-browser-ask-withdrawn")).toHaveText("The agent stopped waiting. Hand back when you are done.");
+      await expect(page.getByTestId("mission-browser-ask")).toHaveCount(0);
+      await expect(page.locator(".mission-browser-status-text")).toHaveText("You drive · scroll");
+      expect(await auditUi(page, { scope: ".mission-browser-live" })).toEqual([]);
+      await page.screenshot({ path: shotPath(`handover-ask-withdrawn-${label}-${theme}.png`) });
+      await page.getByTestId("mission-browser-takeover").click();
+      await expect.poll(() => server.handoverControls.length).toBe(1);
+    });
+
+    test(`ask banner ${label} ${theme}: one line of reason, the rest on tap`, async ({ page, context }) => {
+      await page.setViewportSize(viewport);
+      await mockServer(page, context, { reason: LONG_REASON });
+      await page.goto(`/e2e/mission-browser.html?theme=${theme}`);
+      const reason = page.getByTestId("mission-browser-ask").getByTestId("clamped-text");
+      await expect(reason).toBeVisible();
+      const lineHeight = await reason.evaluate((node) => parseFloat(getComputedStyle(node).lineHeight));
+      expect((await reason.boundingBox()).height).toBeLessThanOrEqual(lineHeight + 1);
+      await expect(reason).toHaveAttribute("title", LONG_REASON);
+      await page.screenshot({ path: shotPath(`ask-banner-${label}-${theme}.png`) });
+      expect(await auditUi(page, { scope: "[data-testid=mission-browser-ask]" })).toEqual([]);
+      await reason.click();
+      expect((await reason.boundingBox()).height).toBeGreaterThan(lineHeight * 2 + 1);
     });
   }
 
@@ -502,3 +541,28 @@ for (const theme of ["noyau", "light"]) {
   }
 }
 
+// The real clipboard and real keys, not synthetic events: Ctrl+V on the page and in the keyboard field, typing, and Paste.
+test("real Ctrl+V and typing reach the page from the stage and from the keyboard field", async ({ page, context }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const server = await mockServer(page, context);
+  await page.goto(`/e2e/mission-browser.html?theme=noyau&ask=${encodeURIComponent(REASON)}`);
+  const screen = page.getByTestId("mission-browser-screen");
+  await expect(screen.locator("img")).toBeVisible();
+  await page.evaluate(() => navigator.clipboard.writeText("from clipboard 1"));
+  const inner = await screen.evaluate((node) => ({ width: node.clientWidth, height: node.clientHeight }));
+  await screen.click({ position: { x: inner.width / 2, y: inner.height / 2 } });
+  await page.keyboard.press("Control+V");
+  await expect.poll(() => server.actions.at(-1)).toEqual({ type: "type", text: "from clipboard 1", paste: true });
+  await page.keyboard.type("abc");
+  await expect.poll(() => server.actions.filter((action) => action.type === "type" && !action.paste).map((action) => action.text).join("")).toBe("abc");
+  await page.getByTestId("mission-browser-keyboard").click();
+  const typing = page.getByRole("textbox", { name: "Type into the page" });
+  await page.evaluate(() => navigator.clipboard.writeText("from clipboard 2"));
+  await typing.focus();
+  await page.keyboard.press("Control+V");
+  await expect.poll(() => server.actions.at(-1)).toEqual({ type: "type", text: "from clipboard 2", paste: true });
+  await page.evaluate(() => navigator.clipboard.writeText("from clipboard 3"));
+  await page.getByRole("button", { name: "Paste" }).click();
+  await expect.poll(() => server.actions.at(-1)).toEqual({ type: "type", text: "from clipboard 3", paste: true });
+});

@@ -11,6 +11,7 @@ import { MissionBrowserSession } from "./session.js";
 import { credentialEntry, generatePassword, validEntryName } from "./secrets.js";
 import { missionBrowserRoutes } from "../routes/mission-browser.js";
 import { agentRouteAllowed } from "../agent-route-policy.js";
+import { LentTabs } from "../lent-tabs.js";
 
 // A session without Chromium: the page records what it was asked to type, the CDP channel what it was sent.
 function fakeSession({ sessionId = "own-agent", now = () => 1_700_000_000_000 } = {}) {
@@ -190,6 +191,52 @@ test("routes: the agent asks and fills, only the user hands back, reveals and sa
   assert.deepEqual(fromVault.body, { name: "INSTAGRAM_GETNOYAU", secret: "password", filled: true });
   assert.equal(typed.at(-1).text, "stored-pass");
   assert.ok(!session.steps.some((step) => JSON.stringify(step).includes("stored-pass")));
+});
+
+test("an ask answered from the user's Chrome reaches the waiting agent; one it withdraws leaves the hand-over", async (t) => {
+  const dir = await tmpDir(t);
+  const store = new Map([["own-agent", { profileId: "owner", name: "Atlas" }]]);
+  const missionBrowsers = new MissionBrowsers({ dataDir: dir, launch: async () => { throw new Error("not launched in this test"); } });
+  t.after(() => missionBrowsers.closeAll());
+  missionBrowsers.sessions.set("own-agent", fakeSession().session);
+  const lentTabs = new LentTabs({ pairedTokens: () => ["t1"] });
+  t.after(() => lentTabs.close());
+  const app = express();
+  app.use(express.json());
+  app.use((request, _response, next) => {
+    request.profile = { id: "owner" };
+    if (request.get("x-agent")) request.agentSessionId = request.get("x-agent");
+    next();
+  });
+  app.use(missionBrowserRoutes({ missionBrowsers, lentTabs, primaryProfileId: "owner", profileUploadDir: () => dir, sessionVisible: () => true, store }));
+  app.use((error, _request, response, _next) => response.status(error.statusCode || 500).json({ error: error.message }));
+  const server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}/api/sessions/own-agent/browser`;
+  const call = (url, { method = "GET", body, headers = {} } = {}) => fetch(`${base}${url}`, { method, headers: { "content-type": "application/json", ...headers }, body: body ? JSON.stringify(body) : undefined }).then(async (response) => ({ status: response.status, body: await response.json() }));
+  const agent = { "x-agent": "own-agent" };
+
+  const asked = (await call("/ask", { method: "POST", headers: agent, body: { reason: "Click Authorize on npm" } })).body;
+  assert.equal((await call("/handover", { method: "POST", body: { url: "https://www.npmjs.com/login" } })).status, 200);
+  assert.equal((await call("/handover")).body.state.ask.id, asked.id, "the phone shows the agent's question while driving their Chrome");
+  // The CLI keeps long-polling its ask during the hand-over: the agent's own browser still answers it.
+  assert.equal((await call(`/ask/${asked.id}?waitMs=5`, { headers: agent })).body.status, "pending");
+  const waiting = call(`/ask/${asked.id}`, { headers: agent });
+  const handedBack = await call("/handover/control", { method: "POST", body: { controller: "agent", note: "Authorized" } });
+  assert.equal(handedBack.body.ended, true);
+  const outcome = (await waiting).body;
+  assert.deepEqual([outcome.status, outcome.note, outcome.inUserChrome], ["done", "Authorized", true]);
+  assert.equal(missionBrowsers.get("own-agent").controller, "agent");
+
+  const second = (await call("/ask", { method: "POST", headers: agent, body: { reason: "Click Authorize again" } })).body;
+  await call("/handover", { method: "POST", body: { url: "https://www.npmjs.com/login" } });
+  const events = [];
+  lentTabs.handoverOf("own-agent").subscribe((event, payload) => events.push({ event, payload }));
+  assert.equal((await call(`/ask/${second.id}`, { method: "DELETE", headers: agent })).body.status, "cancelled");
+  const state = (await call("/handover")).body.state;
+  assert.deepEqual([state.ask, state.askWithdrawn], [null, true], "the user learns the agent stopped waiting");
+  assert.ok(events.some(({ event, payload }) => event === "state" && payload.askWithdrawn), "pushed to the watching phone at once");
 });
 
 test("agent route policy lets the agent ask, wait, cancel and fill, never hand back or read the draft", () => {

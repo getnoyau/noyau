@@ -15,8 +15,11 @@ const NAVIGATION_TIMEOUT_MS = 45_000;
 const IDLE_STOP_MS = 60_000;
 // A paired extension that polled its inbox this recently can take a hand-over.
 const ONLINE_MS = 90_000;
-// A hand-over outlives a sleeping Chrome worker (woken by its 1 min alarm): it ends only when the tab is closed or Chrome is gone this long.
+// A hand-over outlives a sleeping Chrome worker (woken by its 30 s alarm): it ends only when the tab is closed or Chrome is gone this long.
 const HANDOVER_IDLE_MS = 3 * 60_000;
+// An offered hand-over the extension has not started driving yet is offered again after this long:
+// the long poll that took it may belong to a worker Chrome stopped meanwhile.
+const REOFFER_MS = 8000;
 const MAX_STEPS = 100;
 const MAX_SELECTOR_CHARS = 500;
 const MAX_TYPED_CHARS = 5000;
@@ -129,6 +132,8 @@ export class LentTab {
     this.asks = new BrowserAsks({ now });
     // listener -> widest frame its screen can use (px); the extension streams only while someone watches.
     this.subscribers = new Map();
+    // type -> the last watch/control message and when a poll took it, until the extension answers.
+    this.signals = new Map();
     this.watchWidthPx = null;
     this.lastFrame = null;
     this.remote = "off";
@@ -152,8 +157,9 @@ export class LentTab {
       remote: this.remote,
       widthPx: this.lastFrame?.widthPx || null,
       heightPx: this.lastFrame?.heightPx || null,
-      // A hand-over shows the question the agent is waiting on in its own browser.
-      ask: this.ask || this.relayedAsk || null,
+      // A hand-over shows the question the agent is waiting on in its own browser, while it still waits.
+      ask: this.ask || this.relayedAskView(),
+      askWithdrawn: Boolean(this.relayedAsk && !this.relayedAskView()),
       botCheck: null,
       canGoBack: true,
     };
@@ -161,6 +167,14 @@ export class LentTab {
 
   askView() {
     return this.ask ? { ...this.ask, lent: true, url: this.url } : null;
+  }
+
+  // askOf reads the agent's live ask: one it withdrew (timeout, cancel) or lost (browser closed) stops showing.
+  relayedAskView() {
+    if (!this.relayedAsk) return null;
+    if (!this.askOf) return this.relayedAsk;
+    const ask = this.askOf();
+    return ask ? { id: ask.id, reason: ask.reason, atMs: ask.atMs } : null;
   }
 
   broadcast(event, payload) {
@@ -174,11 +188,30 @@ export class LentTab {
   }
 
   // A message to the extension that nobody awaits: start or stop streaming, who drives.
+  // Kept until the extension answers it: a poll whose worker Chrome stopped never will, so it goes out again.
   signal(message) {
     if (this.stopped) return;
     this.queue = this.queue.filter((entry) => entry.type !== message.type);
-    this.queue.push({ id: crypto.randomUUID(), ...message });
+    const entry = { id: crypto.randomUUID(), ...message };
+    this.signals.set(message.type, { entry, sentAtMs: null });
+    this.queue.push(entry);
     for (const wake of this.waiters) wake();
+  }
+
+  take() {
+    for (const signal of this.signals.values()) {
+      if (signal.sentAtMs === null || signal.sentAtMs > this.now() - REOFFER_MS || this.queue.includes(signal.entry)) continue;
+      signal.sentAtMs = null;
+      this.queue.push(signal.entry);
+    }
+    const entry = this.queue.shift() || null;
+    const signal = entry && this.signals.get(entry.type);
+    if (signal?.entry === entry) {
+      signal.sentAtMs = this.now();
+      const retry = setTimeout(() => { for (const wake of [...this.waiters]) wake(); }, REOFFER_MS + 50);
+      retry.unref?.();
+    }
+    return entry;
   }
 
   wantedWidthPx() {
@@ -225,6 +258,8 @@ export class LentTab {
     if (url) { this.url = url; this.title = text(page?.title, 300); }
     this.remote = status;
     if (status !== "on") this.lastFrame = null;
+    // Chrome stopped streaming on its side (a restarted worker, a lost debugger): ask again if someone still watches.
+    if (status === "off" && this.subscribers.size) { this.watchWidthPx = null; this.refreshWatch(); }
     this.changed();
     return this.state();
   }
@@ -317,14 +352,16 @@ export class LentTab {
   // Long poll from the extension: the next action, or null once the wait is over.
   next(waitMs = POLL_WAIT_MS) {
     this.lastPollAtMs = this.now();
+    this.taken = true;
     if (this.stopped) return Promise.reject(fail("This tab is no longer lent.", 410, "stopped"));
-    if (this.queue.length) return Promise.resolve(this.queue.shift());
+    const ready = this.take();
+    if (ready) return Promise.resolve(ready);
     return new Promise((resolve) => {
       const done = () => {
         clearTimeout(timer);
         this.waiters.delete(done);
         this.lastPollAtMs = this.now();
-        resolve(this.stopped ? null : this.queue.shift() || null);
+        resolve(this.stopped ? null : this.take());
       };
       const timer = setTimeout(done, waitMs);
       this.waiters.add(done);
@@ -333,6 +370,7 @@ export class LentTab {
 
   complete(id, { ok, result, code, page } = {}) {
     const key = String(id || "");
+    for (const [type, signal] of this.signals) if (signal.entry.id === key) { this.signals.delete(type); return true; }
     const entry = this.pending.get(key);
     if (!entry) return false;
     this.pending.delete(key);
@@ -434,7 +472,7 @@ export class LentTabs {
 
   inboxOf(tokenId, profileId) {
     let inbox = this.inboxes.get(tokenId);
-    if (!inbox) { inbox = { profileId, seenAtMs: 0, queue: [], waiters: new Set() }; this.inboxes.set(tokenId, inbox); }
+    if (!inbox) { inbox = { profileId, seenAtMs: 0, waiters: new Set() }; this.inboxes.set(tokenId, inbox); }
     return inbox;
   }
 
@@ -442,14 +480,14 @@ export class LentTabs {
   inboxNext(tokenId, profileId, waitMs = POLL_WAIT_MS) {
     const inbox = this.inboxOf(tokenId, profileId);
     inbox.seenAtMs = this.now();
-    this.claimFor(tokenId, profileId, inbox);
-    if (inbox.queue.length) return Promise.resolve(inbox.queue.shift());
+    this.claimFor(tokenId, profileId);
+    const ready = this.offer(tokenId);
+    if (ready) return Promise.resolve(ready);
     return new Promise((resolve) => {
       const done = () => {
         clearTimeout(timer);
         inbox.waiters.delete(done);
-        inbox.seenAtMs = this.now();
-        resolve(inbox.queue.shift() || null);
+        resolve(this.offer(tokenId));
       };
       const timer = setTimeout(done, waitMs);
       timer.unref?.();
@@ -477,17 +515,33 @@ export class LentTabs {
   }
 
   // Hand-overs sent while no browser listened go to the first paired one of the profile that polls.
-  claimFor(tokenId, profileId, inbox) {
+  claimFor(tokenId, profileId) {
     for (const tab of this.handovers.values()) {
       if (tab.tokenId || tab.profileId !== profileId || !this.pairedTokens(profileId).includes(tokenId)) continue;
       tab.tokenId = tokenId;
       tab.lastPollAtMs = this.now();
-      inbox.queue.push(tab.opening);
     }
   }
 
+  // The next hand-over this browser should open: offered until its tab polls (the extension took it for real).
+  offer(tokenId) {
+    for (const tab of this.handovers.values()) {
+      if (tab.tokenId !== tokenId || tab.taken || tab.offeredAtMs > this.now() - REOFFER_MS) continue;
+      tab.offeredAtMs = this.now();
+      tab.lastPollAtMs = this.now();
+      const retry = setTimeout(() => this.wakeInbox(tokenId), REOFFER_MS + 50);
+      retry.unref?.();
+      return tab.opening;
+    }
+    return null;
+  }
+
+  wakeInbox(tokenId) {
+    for (const wake of [...(this.inboxes.get(tokenId)?.waiters || [])]) wake();
+  }
+
   // The user asks Noyau to open a page in their own Chrome and drive it from here (a bot check, a sign-in).
-  handover({ sessionId, profileId, url, title = "", agentName = "", ask = null }) {
+  handover({ sessionId, profileId, url, title = "", agentName = "", ask = null, askOf = null }) {
     const clean = cleanPageUrl(url);
     if (!clean) throw fail("Only a web page (http or https) can be opened in Chrome.");
     const tokenId = this.onlineToken(profileId);
@@ -495,13 +549,11 @@ export class LentTabs {
     this.endHandover(sessionId, "replaced");
     const tab = new LentTab({ sessionId, profileId, tokenId, url: clean, title: text(title, 300), now: this.now, mode: "handover" });
     tab.relayedAsk = ask ? { id: ask.id, reason: ask.reason, atMs: ask.atMs } : null;
+    tab.askOf = askOf;
     tab.opening = { sessionId, url: clean, agentName: text(agentName, 80) };
     this.handovers.set(sessionId, tab);
-    if (tokenId) {
-      const inbox = this.inboxOf(tokenId, profileId);
-      inbox.queue.push(tab.opening);
-      for (const wake of [...inbox.waiters]) wake();
-    }
+    tab.offeredAtMs = 0;
+    if (tokenId) this.wakeInbox(tokenId);
     this.audit("chrome-extension.handover", { profileId, sessionId, tokenId, site: siteOf(clean) });
     return tab;
   }
@@ -515,6 +567,12 @@ export class LentTabs {
   handoverOwnedBy(sessionId, tokenId) {
     const tab = this.handoverOf(sessionId);
     return tab && tab.tokenId && tab.tokenId === tokenId ? tab : null;
+  }
+
+  // The agent's ask changed (new, withdrawn, its browser closed): the user driving their Chrome sees it at once.
+  refreshHandoverAsk(sessionId) {
+    const tab = this.handovers.get(sessionId);
+    if (tab?.relayedAsk) tab.broadcast("state", tab.state());
   }
 
   // The tab stays open in the user's Chrome; the extension lets go of it on its next poll (410).

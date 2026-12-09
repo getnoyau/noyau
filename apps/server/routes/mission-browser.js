@@ -119,7 +119,7 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primary
     const url = request.body?.url || session?.page?.url() || lentOf(sessionId)?.url || "";
     const target = missionBrowserUrl(url, lentTabs.blockedPorts);
     if (!target) throw httpError("Only http(s) addresses are allowed, and never Noyau itself.", 400);
-    const tab = lentTabs.handover({ sessionId, profileId: request.profile.id, url: target.toString(), agentName: store.get(sessionId)?.name || "", ask: session?.ask || lentOf(sessionId)?.ask || null });
+    const tab = lentTabs.handover({ sessionId, profileId: request.profile.id, url: target.toString(), agentName: store.get(sessionId)?.name || "", ask: session?.ask || lentOf(sessionId)?.ask || null, askOf: session?.ask ? () => missionBrowsers.get(sessionId)?.ask || null : null });
     return { open: true, state: tab.state() };
   }));
 
@@ -174,7 +174,9 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primary
   router.delete("/api/sessions/:id/browser", handle(async ({ sessionId }) => {
     // Closing hands a lent tab back to the user; the tab itself stays open in their browser.
     if (lentOf(sessionId)) return { closed: lentTabs.stop(sessionId, "agent"), lent: true };
-    return { closed: await missionBrowsers.close(sessionId) };
+    const closed = await missionBrowsers.close(sessionId);
+    lentTabs?.refreshHandoverAsk(sessionId);
+    return { closed };
   }));
 
   router.post("/api/sessions/:id/browser/action", handle(async ({ request, actor, sessionId }) => {
@@ -258,15 +260,18 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primary
     const session = browserOf(request);
     await session.refreshBotCheck?.();
     const ask = session.requestUser(request.body?.reason);
+    lentTabs?.refreshHandoverAsk(sessionId);
     Promise.resolve(notifyAsk(sessionId, ask)).catch(() => {});
     return ask;
   }));
 
   router.get("/api/sessions/:id/browser/ask/:askId", handle(({ request }) => browserOf(request).waitForAsk(askId(request), Number(request.query.waitMs) || undefined)));
 
-  router.delete("/api/sessions/:id/browser/ask/:askId", handle(({ request, actor }) => {
+  router.delete("/api/sessions/:id/browser/ask/:askId", handle(({ request, actor, sessionId }) => {
     agentOnly(actor, "The user answers by handing the browser back.");
-    return browserOf(request).cancelAsk(askId(request));
+    const outcome = browserOf(request).cancelAsk(askId(request));
+    lentTabs?.refreshHandoverAsk(sessionId);
+    return outcome;
   }));
 
   // generate: a new password, typed and kept for the user's "Save to vault" sheet; otherwise the vault value is typed.

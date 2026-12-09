@@ -88,6 +88,55 @@ test("a hand-over nobody watches stays open while Chrome's worker sleeps, and en
   tabs.close();
 });
 
+test("a hand-over taken by a long poll whose worker died is offered again until its tab is polled", async (t) => {
+  let nowMs = 1_000_000;
+  const tabs = new LentTabs({ now: () => nowMs, pairedTokens: () => ["t1"] });
+  // The inbox timers do not hold the process open: this one does, for the short polls below.
+  const keepAlive = setInterval(() => {}, 1000);
+  t.after(() => clearInterval(keepAlive));
+  assert.equal(await tabs.inboxNext("t1", "alex", 5), null);
+  const tab = tabs.handover({ sessionId: "s1", profileId: "alex", url: "https://www.npmjs.com/login" });
+  const opening = { sessionId: "s1", url: "https://www.npmjs.com/login", agentName: "" };
+  assert.deepEqual(await tabs.inboxNext("t1", "alex", 5), opening, "the poll of a worker Chrome is stopping");
+  assert.equal(await tabs.inboxNext("t1", "alex", 5), null, "not twice at once");
+  nowMs += 9000;
+  assert.deepEqual(await tabs.inboxNext("t1", "alex", 5), opening, "the restarted worker gets it again");
+  await tab.next(1);
+  nowMs += 9000;
+  assert.equal(await tabs.inboxNext("t1", "alex", 5), null, "once its tab polls, it is taken");
+  tabs.close();
+});
+
+test("a resumed hand-over whose Chrome stopped streaming is asked to stream again while someone watches", () => {
+  const tabs = new LentTabs({ pairedTokens: () => ["t1"] });
+  const tab = tabs.handover({ sessionId: "s1", profileId: "alex", url: "https://www.npmjs.com/login" });
+  const unsubscribe = tab.subscribe(() => {}, { maxWidthPx: 780 });
+  assert.deepEqual(tab.queue.map(({ type, on }) => [type, on]), [["watch", true]]);
+  tab.queue.length = 0;
+  tab.setRemote("off");
+  assert.deepEqual(tab.queue.map(({ type, on, maxWidthPx }) => [type, on, maxWidthPx]), [["watch", true, 780]]);
+  unsubscribe();
+  tabs.close();
+});
+
+test("a watch signal taken by a poll that never answers goes out again; an answered one does not", async () => {
+  let nowMs = 1_000_000;
+  const tabs = new LentTabs({ now: () => nowMs, pairedTokens: () => ["t1"] });
+  const tab = tabs.handover({ sessionId: "s1", profileId: "alex", url: "https://www.npmjs.com/login" });
+  const unsubscribe = tab.subscribe(() => {}, { maxWidthPx: 780 });
+  const lost = await tab.next(1);
+  assert.equal(lost.type, "watch", "taken by the poll of a worker Chrome stops");
+  assert.equal(tab.take(), null);
+  nowMs += 9000;
+  const again = tab.take();
+  assert.deepEqual([again.id, again.maxWidthPx], [lost.id, 780], "the restarted worker gets it again");
+  assert.equal(tab.complete(again.id, { ok: true }), true);
+  nowMs += 9000;
+  assert.equal(tab.take(), null, "answered: done");
+  unsubscribe();
+  tabs.close();
+});
+
 async function serve(t) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-lent-tabs-"));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
