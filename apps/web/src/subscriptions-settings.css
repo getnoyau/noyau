@@ -22,9 +22,10 @@
 .nysub-item.is-pressing { background: var(--ny-surface-raised); }
 .nysub-ghost { position: fixed; z-index: 60; border: 1px solid var(--ny-accent); border-radius: var(--ny-radius-lg, 10px); box-shadow: var(--ny-shadow-lg, 0 8px 24px rgb(0 0 0 / .25)); pointer-events: none; }
 .nysub-item > div { display: grid; flex: 1 1 0; gap: 2px; min-width: 0; }
-/* Hand-picked plan: its own line under the name, aligned with it. */
-.nysub-item > .nyacc-plan { flex: 1 1 100%; max-width: 280px; margin: 0 0 0 44px; }
-.settings-list .nysub .nysub-reconnect, .nysub-reconnect { justify-self: start; width: auto; min-height: 28px; margin: 2px 0 0; padding: 0 var(--ny-space-2, 8px); }
+/* Reconnect and a hand-picked plan: their own line under the name, aligned with it. */
+.nysub-extra { flex: 0 1 calc(100% - 44px); display: flex; align-items: center; gap: var(--ny-space-2, 8px); min-width: 0; margin-left: 44px; }
+.nysub-extra > .nyacc-plan { flex: 0 1 280px; margin: 0; }
+.settings-list .nysub .nysub-reconnect, .nysub-reconnect { flex: none; width: auto; margin: 0; white-space: nowrap; }
 .settings-list .nysub .nysub-grip, .nysub-grip { flex: none; display: grid; place-items: center; width: 32px; height: 32px; margin: 0; padding: 0; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: var(--ny-radius-md, 8px); background: var(--ny-surface-raised); color: var(--ny-text); cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .nysub-grip:focus-visible, .nysub-step:focus-visible, .nysub-reset:focus-visible { outline: 2px solid var(--ny-focus, var(--ny-accent)); outline-offset: 1px; }
 .nysub-grip[aria-pressed="true"] { border-color: var(--ny-accent); }
@@ -56,11 +57,14 @@
   .settings-list .nysub .nysub-grip, .nysub-grip { width: 40px; height: 40px; }
   .settings-list .nysub .nysub-step, .nysub-step, .settings-list .nysub .nysub-reset, .nysub-reset { width: 36px; height: 40px; }
   .nysub-controls > button:not(.ny-switch) { flex: none; width: auto; }
-  .nysub-item > .nyacc-plan { max-width: none; margin-left: 48px; }
+  .nysub-extra { flex-basis: calc(100% - 48px); margin-left: 48px; }
+  .nysub-extra > .nyacc-plan { flex: 1 1 0; width: 0; }
+  /* Touch height for Reconnect; the class repeats to outrank the Settings button rule. */
+  .settings-page .nysub .nysub-reconnect.nysub-reconnect.nysub-reconnect { display: inline-flex; align-items: center; min-height: 40px; height: auto; margin: 0; }
   /* Room for the 44 px touch area of the title's "i", which reaches 12 px past the icon. */
   .nysub .nysub-order-head .nysub-title { padding-right: 12px; }
-  /* Long names take two lines rather than losing their end. */
-  .nysub-item > div > b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
+  /* Long names wrap rather than losing their end; the plan badge stays inside the name's box. */
+  .nysub-item > div > b { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
 }
 @media (max-width: 720px) {
   .nysub-modes { grid-template-columns: minmax(0, 1fr); }

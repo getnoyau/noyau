@@ -89,7 +89,6 @@ function PriorityList({ items, busy, onOrder, onToggle, onPlan, onSign }) {
       </button>
       <div><b>{itemLabel(item)}<PlanBadge plan={item.plan} provider={item.engine}/></b>
         {item.status && <small className="nysub-status">{tr(STATUS[item.status])}</small>}
-        {item.loginCommand && <button type="button" className="ghost nysub-reconnect" tabIndex={off} onClick={() => onSign(item)}>{tr("common.reconnect")}</button>}
       </div>
       <span className="nysub-controls">
         <QuotaRing left={item.left}/>
@@ -97,7 +96,10 @@ function PriorityList({ items, busy, onOrder, onToggle, onPlan, onSign }) {
         <button type="button" className="ghost nysub-step down" tabIndex={off} disabled={busy || index === order.length - 1} aria-label={tr("subscriptions.moveDown", label)} title={tr("subscriptions.moveDown", label)} onClick={() => onOrder(moveTo(order, key, index + 1))}><AppIcon name="chevron" size={16}/></button>
         <button type="button" role="switch" tabIndex={off} aria-checked={item.enabled} aria-label={tr("common.use", label)} disabled={busy} className={`ny-switch${item.enabled ? " on" : ""}`} onClick={() => onToggle(item)}><span aria-hidden="true" /></button>
       </span>
-      {!item.planDetected && item.plans?.length > 0 && <ManualPlanSelect plans={item.plans} value={item.manualPlan} disabled={busy || ghost} label={tr("common.plan", label)} onChange={(plan) => onPlan(item, plan)}/>}
+      {(item.loginCommand || (!item.planDetected && item.plans?.length > 0)) && <span className="nysub-extra">
+        {item.loginCommand && <button type="button" className="ghost nysub-reconnect" tabIndex={off} onClick={() => onSign(item)}>{tr("common.reconnect")}</button>}
+        {!item.planDetected && item.plans?.length > 0 && <ManualPlanSelect plans={item.plans} value={item.manualPlan} disabled={busy || ghost} label={tr("common.plan", label)} onChange={(plan) => onPlan(item, plan)}/>}
+      </span>}
     </>;
   };
   const rowClass = (key) => `nysub-item${byKey.get(key).enabled ? "" : " off"}`;
