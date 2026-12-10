@@ -1349,6 +1349,7 @@ const playbooks = new PlaybookService({
     stopAgent: (profileId, id) => threadService.stop(profileId, id, { full: true }),
     cloudflare: (projectId) => playbookCloudflare.get(projectId) || null,
     pendingReviews: (projectId) => reviews.pending(projectId),
+    chromeConnected: (profileId) => lentTabs.extensionPaired(profileId),
   },
 });
 await playbooks.load();

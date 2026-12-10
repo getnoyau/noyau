@@ -13,6 +13,7 @@ export { applies, blockingCounts, catalogOrder, depths, plan, validatePlaybook }
 
 const RUN_STATES = ["active", "paused", "done", "removed"];
 const MAX_NOTE = 1000;
+const BROWSERS = ["chrome", "chromium"];
 
 const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 const clean = (value, max) => String(value ?? "").trim().slice(0, max);
@@ -42,6 +43,7 @@ export function detectStep(detect, facts) {
   if (detect.agent) checks.push(Boolean(matchAgent(facts.agents, detect.agent)));
   if (detect.automation) checks.push(facts.automations.has(detect.automation));
   if (detect.credential) checks.push(Boolean(facts.credential));
+  if (detect.chrome) checks.push(Boolean(facts.chrome));
   if (detect.cloudflare) {
     const cf = facts.cloudflare;
     const want = detect.cloudflare;
@@ -216,7 +218,7 @@ export class PlaybookService {
     const cloudflare = [...book.steps, ...list(book.prerequisites)].some((item) => item.detect?.cloudflare) ? await Promise.resolve(this.deps.cloudflare?.(run.projectId)).catch(() => null) : null;
     // Browser "Save to vault" entries are named after the account (service = INSTAGRAM_NOYAU) and hold a password value.
     const credential = Boolean(run.credential?.name) && list(vault?.entries).some((entry) => entry.service === run.credential.name && list(entry.secrets).includes("password") && !list(entry.missing).includes("password"));
-    return { secrets, files, agents, automations, cloudflare, credential };
+    return { secrets, files, agents, automations, cloudflare, credential, chrome: this.chromeReady(run) };
   }
 
   // Before asking anything: what already exists is checked off. Never undoes a step a person or an agent did.
@@ -250,8 +252,18 @@ export class PlaybookService {
 
   owner(run, step) { return ownerOf(run, step); }
 
+  // The user's Chrome is checked live: a pairing made in Settings shows at once, with no inventory in between.
   view(run) {
-    return runView(this.book(run.playbookId), run);
+    const book = this.book(run.playbookId);
+    const chrome = list(book.prerequisites).filter((item) => item.detect?.chrome);
+    if (!chrome.length) return runView(book, run);
+    const ready = this.chromeReady(run);
+    return runView(book, { ...run, prereqs: { ...run.prereqs, ...Object.fromEntries(chrome.map((item) => [item.id, ready])) } });
+  }
+
+  // Ready = Noyau for Chrome is paired on this computer, or the founder chose the isolated Chromium for this run.
+  chromeReady(run) {
+    return run.browser === "chromium" || Boolean(this.deps.chromeConnected?.(run.profileId));
   }
 
   runs(projectId) {
@@ -299,6 +311,7 @@ export class PlaybookService {
         run.confirmed ||= {};
         for (const [id, met] of Object.entries(input.prerequisites)) if (list(book.prerequisites).some((item) => item.id === id)) run.confirmed[id] = Boolean(met);
       }
+      if (BROWSERS.includes(input.browser)) run.browser = input.browser;
       if (input.status === "paused" || input.status === "active") await this.setPaused(run, input.status === "paused");
       if (run.status === "done" && plan(book, run.settings).steps.some((step) => !["done", "skipped"].includes(run.steps[step.id]?.state))) run.status = "active";
       await this.inventory(run);
@@ -365,6 +378,7 @@ export class PlaybookService {
       const project = this.deps.project?.(projectId) || null;
       const missing = plan(book, run.settings).access.filter((item) => !item.optional && !(run.access[item.id]?.present && run.access[item.id]?.ok !== false));
       if (missing.length) throw fail(`Access session incomplete: ${missing.map((item) => item.service).join(", ")}.`, 409);
+      if (list(book.prerequisites).some((item) => item.detect?.chrome) && !this.chromeReady(run)) throw Object.assign(fail("Connect your Chrome first (Settings > Chrome for agents), or choose the isolated browser.", 409), { code: "no-chrome" });
       const agents = list(await Promise.resolve(this.deps.agents?.(projectId)).catch(() => []));
       const briefed = [];
       for (const role of list(book.agents)) {
@@ -448,7 +462,10 @@ export class PlaybookService {
       `Bio (max ${account.bioMax} characters): ${account.bio || "write one from the project"}${account.link ? ` · Link: ${account.link}` : ""}.`,
       `Vault entry for the login: ${run.credential?.name} (${run.credential?.source === "founder" ? "the founder gave the password: fill it with noyau-browser fill-secret --name " + run.credential?.name : "generated: noyau-browser fill-secret --generate --name " + run.credential?.name}). You never see the value.`,
       `Full plan: node ${social} plan ${run.id} · images: node ${social} assets ${run.id} · handle check: node ${social} check-handle ${book.form.network} <handle> · assisted sign-up: node ${social} signup ${run.id}`,
-      "Rules: one account for this brand on this network, never more; work in the mission browser the founder can watch; captchas, SMS or e-mail codes, phone checks and accepting the terms are the founder's: hand over with noyau-browser ask \"<what to do>\" and wait. Never solve a captcha, never use a captcha solver, never accept terms for them.",
+      run.browser === "chromium"
+        ? "Browser: the founder chose the isolated mission browser for this run: noyau-browser open <url> (no --chrome)."
+        : "Browser: the founder's own Chrome on this computer, never the isolated Chromium: start with noyau-browser open <url> --chrome; read, click, type, upload, fill-secret and ask then act in that tab, which the founder watches live. If it answers that no Chrome is connected, stop and tell the founder to connect it in Settings > Chrome for agents; never switch browsers on your own. A site \"not allowed yet\" needs the founder's Allow in the Noyau panel in Chrome: ask for it with noyau-browser ask.",
+      "Rules: one account for this brand on this network, never more; work only in that browser, which the founder can watch; captchas, SMS or e-mail codes, phone checks and accepting the terms are the founder's: hand over with noyau-browser ask \"<what to do>\" and wait. Never solve a captcha, never use a captcha solver, never accept terms for them.",
       "Finish with a summary: profile URL, handle, what was set (bio, avatar, banner, link, category, privacy) and what is left.",
     ].join("\n");
   }
