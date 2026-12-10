@@ -116,6 +116,16 @@ export function operateInTab(action) {
       node.dispatchEvent(new Event("change", { bubbles: true }));
       return { ok: true };
     }
+    // Dropdowns (birth date, country): pick the option whose value or label matches.
+    if (node.matches("select")) {
+      const wanted = String(action.text ?? "").trim().toLowerCase();
+      const option = [...node.options].find((item) => item.value.toLowerCase() === wanted || item.text.trim().toLowerCase() === wanted);
+      if (!option) return failWith("not-found");
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(node, option.value);
+      node.dispatchEvent(new Event("input", { bubbles: true }));
+      node.dispatchEvent(new Event("change", { bubbles: true }));
+      return { ok: true };
+    }
     if (node.isContentEditable) {
       document.execCommand("selectAll", false);
       document.execCommand("insertText", false, action.text);
