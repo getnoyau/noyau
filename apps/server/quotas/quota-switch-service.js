@@ -417,6 +417,10 @@ export function createQuotaSwitchService({
       const claudePlans = new Map(claudeAccountQuotas.snapshot().map((entry) => [entry.id, entry.connected ? entry.plan || null : null]));
       if (offered("claude")) {
         const views = new Map(claudeAccountQuotas.view().map((entry) => [entry.id, entry]));
+        // No account in Settings: the machine's own sign-in still gets its row in the priority list.
+        if (primary && !claudeAccounts.list().length) {
+          items.push({ key: subscriptionKey("claude"), engine: "claude", accountId: null, name: null, plan: providerState.get("claude")?.plan || null, enabled: subscriptions.enabled("claude") });
+        }
         for (const account of claudeAccounts.list().filter(owns)) {
           const view = views.get(account.id);
           // Settings shows why an account cannot serve and how to sign it back in.

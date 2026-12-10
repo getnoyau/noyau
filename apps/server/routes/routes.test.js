@@ -304,11 +304,12 @@ test("notifications: the test also records an in-app toast for the borrowed agen
 
 test("subscriptions: only the owner changes an item, plans are checked, the auto-switch mode is validated", async (t) => {
   const changes = [];
-  let mode = "off";
+  let mode = "off", order = {};
   const items = { alex: [{ key: "claude:c1", engine: "claude", accountId: "c1", planDetected: false }, { key: "codex", engine: "codex", accountId: null, planDetected: true }], sam: [] };
   const subscriptions = {
     mode: () => mode, setMode: async (_profileId, next) => { if (!["off", "on"].includes(next)) throw new Error("Mode inconnu."); mode = next; },
     setEnabled: async (key, enabled) => { changes.push(["enabled", key, enabled]); }, setManualPlan: async (key, plan) => { changes.push(["plan", key, plan]); },
+    priority: (profileId) => order[profileId] || null, setPriority: async (profileId, keys) => { order = { ...order, [profileId]: keys }; },
   };
   const call = await serve(t, (app) => app.use(subscriptionRoutes({
     subscriptions, subscriptionItems: (profileId) => items[profileId] || [], primaryProfileId: "alex",
@@ -328,6 +329,14 @@ test("subscriptions: only the owner changes an item, plans are checked, the auto
   assert.deepEqual(changes, [["enabled", "claude:c1", false]]);
   assert.deepEqual((await call("PUT", "/api/auto-switch", { body: { mode: "on" } })).data, { ok: true, autoSwitch: "on" });
   assert.equal((await call("PUT", "/api/auto-switch", { body: { mode: "zz" } })).status, 400);
+  // Priority: the profile's own subscriptions only, null goes back to the built-in order.
+  assert.equal((await call("PUT", "/api/subscriptions/order", { body: { keys: ["codex", "claude:c1"] } })).data.customOrder, true);
+  assert.deepEqual(order.alex, ["codex", "claude:c1"]);
+  assert.equal((await call("PUT", "/api/subscriptions/order", { body: { keys: ["claude:other"] } })).status, 400);
+  assert.equal((await call("PUT", "/api/subscriptions/order", { body: { keys: "codex" } })).status, 400);
+  assert.equal((await call("PUT", "/api/subscriptions/order", { headers: { "x-profile": "sam" }, body: { keys: ["claude:c1"] } })).status, 400);
+  assert.equal((await call("GET", "/api/subscriptions")).data.customOrder, true);
+  assert.equal((await call("PUT", "/api/subscriptions/order", { body: { keys: null } })).data.customOrder, false);
 });
 
 test("profiles: members see others without their settings, only admins create or remove, passwords need the current one", async (t) => {
