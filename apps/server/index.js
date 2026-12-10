@@ -2077,7 +2077,9 @@ app.use("/api", playbookRoutes({
     // The last thing the agent did, for the run's activity line: what and where, never what was typed.
     const step = state?.steps?.at(-1) || null;
     const activity = step ? { action: step.action, actor: step.actor, url: step.target || step.url || "", name: step.name || "", key: step.key || "", atMs: step.atMs } : null;
-    return { name: entry.name || "", open: Boolean(live), inChrome: Boolean(lent), page: state ? { url: state.url || "", title: state.title || "" } : null, activity, ask: browserAskOf(sessionId) };
+    // takenOver: the founder took the browser without an ask, so the agent waits for the hand-back.
+    const takenOver = Boolean(state && state.controller === "user" && !state.handover && !state.ask);
+    return { name: entry.name || "", open: Boolean(live), inChrome: Boolean(lent), takenOver, page: state ? { url: state.url || "", title: state.title || "" } : null, activity, ask: browserAskOf(sessionId) };
   },
   projectRoot: (projectId) => projects.get(projectId)?.rootPath || null,
   listImages: (roots, options) => projectLogos.list(roots, options),

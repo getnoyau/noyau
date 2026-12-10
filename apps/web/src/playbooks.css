@@ -186,7 +186,15 @@
 .pb-browser-title { display: inline-flex; align-items: center; gap: var(--ny-space-2); min-width: 0; font-size: var(--ny-text-sm); }
 .pb-browser-title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--ny-weight-medium); }
 .pb-browser-title svg { flex: none; color: var(--ny-accent); }
-.pb-browser-head > button { display: inline-flex; align-items: center; gap: var(--ny-space-1); min-height: 32px; }
+.pb-browser-actions { display: flex; align-items: center; gap: var(--ny-space-2); flex-wrap: wrap; }
+.pb-browser-actions > button { display: inline-flex; align-items: center; gap: var(--ny-space-1); min-height: 32px; }
+.pb-browser.is-held { border-color: var(--orange); }
+.pb-chip.is-held { background: var(--ny-warning-surface); color: var(--ny-text); }
+.pb-browser-activity { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.pb-step-paused { display: inline-flex; align-items: flex-start; gap: var(--ny-space-1); color: var(--ny-text); font-size: var(--ny-text-xs); }
+.pb-step-paused svg { flex: none; margin-top: 2px; }
+.pb-step.is-paused { box-shadow: inset 3px 0 0 var(--orange); }
+.pb-prereq-chrome { display: flex; align-items: center; gap: var(--ny-space-2); flex-wrap: wrap; justify-content: flex-end; }
 .pb-chip.is-waiting { background: color-mix(in srgb, var(--ny-accent) 18%, transparent); color: var(--ny-text); }
 .pb-browser-pane { display: flex; flex-direction: column; height: min(640px, 70vh); min-height: 360px; border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-md); overflow: hidden; }
 .pb-who { font-size: var(--ny-text-2xs); color: var(--ny-text-muted); padding: 0 var(--ny-space-2); min-height: 18px; display: inline-flex; align-items: center; border-radius: var(--ny-radius-pill); background: var(--ny-surface-hover); }
@@ -386,6 +394,8 @@
   .pb-project .pb-project-button { flex: 1; max-width: none; height: 40px; }
   .pb-project-list [role=option] { min-height: 44px; }
   .pb-view select { min-height: 40px; }
+  .pb-browser-actions { width: 100%; }
+  .pb-browser-actions > button { flex: 1 1 auto; justify-content: center; }
   .pb-view button.primary, .pb-view button.ghost, .pb-view button.danger, .pb-view a.pb-link, .pb-access-steps button, .pb-tabs button { min-height: 40px; }
   .pb-filters { margin-inline: calc(-1 * var(--ny-space-3)); padding-inline: var(--ny-space-3); scroll-padding-inline: var(--ny-space-3);
     -webkit-mask-image: linear-gradient(90deg, transparent, var(--ny-text) var(--ny-space-3), var(--ny-text) calc(100% - 32px), transparent);

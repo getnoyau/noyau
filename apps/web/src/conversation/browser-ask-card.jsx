@@ -15,8 +15,9 @@ export function openBrowserPane() {
 }
 
 // onOpen: where "Open the browser" leads (the conversation's side pane by default, the run's own pane in a playbook).
-export function BrowserAskCard({ ask, api = null, sessionId = "", onOpen = openBrowserPane }) {
-  const wantsChrome = Boolean(api && sessionId && !ask.lent && !ask.inChrome && suitsUserChrome(ask));
+// onChrome: the agent already works in a tab of the user's Chrome, brought to the front by this button.
+export function BrowserAskCard({ ask, api = null, sessionId = "", onOpen = openBrowserPane, onChrome = null }) {
+  const wantsChrome = Boolean(api && sessionId && !onChrome && !ask.lent && !ask.inChrome && suitsUserChrome(ask));
   const chrome = useUserChrome({ api: wantsChrome ? api : null, sessionId, url: ask.url, paired: Boolean(ask.chrome), onStarted: onOpen });
   const offersChrome = wantsChrome && chrome.available;
   // A hand-over already running: the same button only shows it.
@@ -34,9 +35,10 @@ export function BrowserAskCard({ ask, api = null, sessionId = "", onOpen = openB
       {ask.botCheck && !showsChrome && <BotCheckNotice withButton={false} />}
       {offersChrome && <ChromeRequests chrome={chrome} />}
       <div className="agent-chat-secret-row">
+        {onChrome && <button type="button" className="primary agent-chat-secret-save" onClick={onChrome} data-testid="browser-ask-see-chrome"><AppIcon name="external" size={14} />{tr("playbooks.seeInChrome")}</button>}
         {showsChrome && <ContinueInChromeButton onClick={ask.inChrome ? onOpen : chrome.continue} busy={ask.inChrome ? "" : chrome.busy} />}
         {ask.botCheck && !showsChrome && <OpenInMyBrowser url={ask.url} isPrimary />}
-        {!ask.inChrome && <button type="button" className={`${isPaneMain ? "primary" : "ghost"} agent-chat-secret-save`} onClick={onOpen} data-testid="browser-ask-open">{tr("conversation.browserAskOpen")}</button>}
+        {!ask.inChrome && <button type="button" className={`${isPaneMain && !onChrome ? "primary" : "ghost"} agent-chat-secret-save`} onClick={onOpen} data-testid="browser-ask-open">{tr("conversation.browserAskOpen")}</button>}
       </div>
     </div>
   );

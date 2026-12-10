@@ -12,6 +12,7 @@ import { SERVICE_LOGOS } from "./service-logos.js";
 import { findSkill, openSkill } from "./skill-links.js";
 import { Modal } from "./ui/modal.jsx";
 import { ProjectMenu } from "./playbook-project-menu.jsx";
+import { CHROME_EXTENSION_GUIDE_URL, openChromeSettings } from "./chrome-agents.jsx";
 import "./vault.css";
 import "./playbooks.css";
 
@@ -279,14 +280,30 @@ function Quiz({ view, card, onSave, onSkip, busy }) {
   </section>;
 }
 
-function Prerequisites({ view, onConfirm, onStart, busy }) {
+// The run's Chrome: checked live by the server; the isolated browser only when the founder picks it.
+function ChromePrereq({ item, view, onBrowser, busy }) {
+  const isolated = view.browser === "chromium";
+  return <li key={item.id} className={item.met ? "met" : ""} data-testid="playbook-prereq-chrome" data-ready={item.met ? "yes" : "no"}>
+    <span className="pb-check">{item.met ? <AppIcon name="check" size={14} /> : null}</span>
+    <span className="pb-check-text"><strong>{pick(item.title)}</strong><small>{isolated ? tr("playbooks.isolatedChosen") : item.met ? tr("playbooks.chromeReady") : tr("playbooks.chromeMissing")}</small></span>
+    <span className="pb-prereq-chrome">
+      {!item.met && <a className="ghost pb-link" href={CHROME_EXTENSION_GUIDE_URL} target="_blank" rel="noreferrer"><AppIcon name="external" size={14} />{tr("chromeAgents.install")}</a>}
+      {!item.met && <button type="button" className="primary" onClick={openChromeSettings} data-testid="playbook-prereq-chrome-connect">{tr("playbooks.chromeConnect")}</button>}
+      {isolated
+        ? <button type="button" className="ghost" disabled={busy} onClick={() => onBrowser("chrome")}>{tr("playbooks.useMyChrome")}</button>
+        : !item.met && <button type="button" className="ghost" disabled={busy} onClick={() => onBrowser("chromium")} data-testid="playbook-prereq-isolated">{tr("playbooks.useIsolatedBrowser")}</button>}
+    </span>
+  </li>;
+}
+
+function Prerequisites({ view, onConfirm, onStart, onBrowser, busy }) {
   const prereqs = list(view.prerequisites);
   const inVault = list(view.access).filter((item) => item.present);
   const missing = prereqs.filter((item) => !item.met);
   return <section className="pb-prereqs">
     <h3>{tr("playbooks.beforeStart")}</h3>
     <ul className="pb-checklist">
-      {prereqs.map((item) => <li key={item.id} className={item.met ? "met" : ""}>
+      {prereqs.map((item) => item.detect?.chrome ? <ChromePrereq key={item.id} item={item} view={view} onBrowser={onBrowser} busy={busy} /> : <li key={item.id} className={item.met ? "met" : ""}>
         <span className="pb-check">{item.met ? <AppIcon name="check" size={14} /> : null}</span>
         <span className="pb-check-text"><strong>{pick(item.title)}</strong><small>{item.met ? tr("playbooks.alreadyPlace") : tr("playbooks.missing")}</small></span>
         {!item.met && item.url && <a className="ghost pb-link" href={item.url} target="_blank" rel="noreferrer"><AppIcon name="external" size={14} />{tr("common.open")}</a>}
@@ -298,7 +315,7 @@ function Prerequisites({ view, onConfirm, onStart, busy }) {
       </li>)}
     </ul>
     <footer>
-      <span className="pb-muted">{missing.length ? trCount(missing.length, "playbooks.itemMissingCanStartAnyway", "playbooks.itemsMissingCanStartAnyway") : tr("common.everythingPlace")}</span>
+      <span className="pb-muted">{missing.some((item) => item.detect?.chrome) ? tr("playbooks.connectChromeFirst") : missing.length ? trCount(missing.length, "playbooks.itemMissingCanStartAnyway", "playbooks.itemsMissingCanStartAnyway") : tr("common.everythingPlace")}</span>
       <button type="button" className="primary" onClick={onStart}>{tr("playbooks.startLaunch")}</button>
     </footer>
   </section>;
@@ -416,11 +433,12 @@ function ManualSession({ view, onStep, busy, reviewOf, onReview }) {
   </section>;
 }
 
-function StepRow({ step, view, onStep, onGate, onAccess, busy, reviewOf, onReview, browserAskOf }) {
+function StepRow({ step, view, onStep, onGate, onAccess, busy, reviewOf, onReview, browserAskOf, pausedOf }) {
   const browserAsk = browserAskOf?.(step.id) || null;
+  const isPaused = Boolean(pausedOf?.(step.id));
   const who = step.kind === "access" || step.owner === "founder" ? tr("playbooks.youInformal") : step.gate === "approve" ? tr("playbooks.agentThen") : tr("common.agent");
   const waitingMe = step.state === "waiting" && step.gate === "approve";
-  return <li className={`pb-step ${step.state} ${step.ready ? "" : "blocked"}${browserAsk ? " is-asking" : ""}`}>
+  return <li className={`pb-step ${step.state} ${step.ready ? "" : "blocked"}${browserAsk ? " is-asking" : ""}${isPaused ? " is-paused" : ""}`}>
     <span className={`pb-state ${step.state}`} title={STATE_LABEL[step.state]}>{step.state === "done" ? <AppIcon name="check" size={12} /> : null}</span>
     <div className="pb-step-body">
       <div className="pb-step-line">
@@ -430,6 +448,7 @@ function StepRow({ step, view, onStep, onGate, onAccess, busy, reviewOf, onRevie
       {pick(step.detail) && <p>{pick(step.detail)}</p>}
       {!step.ready && !finished(step) && <small className="pb-muted">{tr("playbooks.after", list(step.needs).map((id) => pick(view.steps.find((item) => item.id === id)?.title) || id).join(", "))}</small>}
       {step.note && <small className="pb-note">{step.note}</small>}
+      {isPaused && <small className="pb-step-paused" data-testid="playbook-step-paused"><AppIcon name="pause" size={12} /><span>{tr("playbooks.pausedYouHaveControl")}</span></small>}
       {browserAsk && <small className="pb-step-ask" data-testid="playbook-step-ask"><AppIcon name="globe" size={12} /><span>{tr("playbooks.waitingYouReason", browserAsk.reason)}</span></small>}
       <Tips text={step.tips} />
     </div>
@@ -492,8 +511,18 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
   const [removing, setRemoving] = useState(false);
   const base = `/api/projects/${encodeURIComponent(project.id)}/playbooks/${encodeURIComponent(runId)}`;
   const accept = useCallback((next) => { setView(next); onChanged?.(next); }, [onChanged]);
-  const browsers = useRunBrowsers({ api, base, enabled: Boolean(view?.launchedAt) || focusBrowser });
+  const [browserTick, setBrowserTick] = useState(0);
+  const sawPrereqs = useRef(false);
+  const browsers = useRunBrowsers({ api, base, enabled: Boolean(view?.launchedAt) || focusBrowser, refresh: browserTick });
   const browserAskOf = (stepId) => browsers.find((agent) => agent.ask?.stepId === stepId)?.ask || null;
+  const pausedOf = (stepId) => browsers.some((agent) => agent.takenOver && agent.pausedStepId === stepId);
+  // The Chrome prerequisite is live: read the run again while it waits, so Launch unlocks once Chrome connects.
+  const waitsChrome = Boolean(view && !view.launchedAt && list(view.prerequisites).some((item) => item.detect?.chrome && !item.met));
+  useEffect(() => {
+    if (!waitsChrome) return undefined;
+    const timer = setInterval(() => { if (!document.hidden) api(base).then(setView).catch(() => {}); }, 5000);
+    return () => clearInterval(timer);
+  }, [api, base, waitsChrome]);
   // An ask answered or a new one: the agent moves its steps around it, so the plan is read again.
   const askKey = browsers.map((agent) => agent.ask?.id || "").join(",");
   const lastAskKey = useRef(askKey);
@@ -521,7 +550,9 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
   if (!view) return <div className="pb-run">{error ? <p className="pb-error" role="alert">{error}</p> : <div className="pb-panel pb-skeleton" aria-busy="true" />}</div>;
   const quizCount = list(view.playbook.settings).filter((setting) => setting.type === "choice").length;
   const missingPrereqs = list(view.prerequisites).some((item) => !item.met);
-  const screen = tab || (quizCount && !view.quizAt ? "quiz" : missingPrereqs && !readAck(view.id) ? "prereqs" : "plan");
+  // Shown once, the prerequisites stay put while one turns green (Chrome connecting): the founder moves on with Start.
+  const screen = tab || (quizCount && !view.quizAt ? "quiz" : (missingPrereqs || sawPrereqs.current) && !view.launchedAt && !readAck(view.id) ? "prereqs" : "plan");
+  if (screen === "prereqs") sawPrereqs.current = true;
   const accessMissing = list(view.access).filter((item) => !item.optional && !(item.present && item.ok !== false));
   const manualLeft = view.steps.filter((step) => step.kind !== "access" && !finished(step) && (step.owner === "founder" || (step.state === "waiting" && step.gate === "approve"))).length;
   const goStep = (stepId) => {
@@ -543,23 +574,23 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
         <p className="pb-muted">{project.name}{view.status === "paused" ? ` · ${tr("common.paused")}` : view.status === "done" ? ` · ${tr("common.done")}` : ""}</p>
       </div>
       <div className="pb-run-actions">
-        {view.status === "active" && !view.launchedAt && <button type="button" className="primary" disabled={busy || accessMissing.length > 0} title={accessMissing.length ? tr("playbooks.finishAccessSessionFirst") : ""} onClick={() => act(() => api(`${base}/launch`, { method: "POST" }).then((reply) => reply.run || reply))}>{tr("playbooks.startAgents")}</button>}
+        {view.status === "active" && !view.launchedAt && <button type="button" className="primary" disabled={busy || accessMissing.length > 0 || waitsChrome} title={waitsChrome ? tr("playbooks.connectChromeFirst") : accessMissing.length ? tr("playbooks.finishAccessSessionFirst") : ""} data-testid="playbook-launch" onClick={() => act(() => api(`${base}/launch`, { method: "POST", body: JSON.stringify({ founderLanguage: LANGUAGE }) }).then((reply) => reply.run || reply))}>{tr("playbooks.startAgents")}</button>}
         <button type="button" className="ghost" disabled={busy} onClick={() => act(() => api(`${base}/inventory`, { method: "POST" }))}><AppIcon name="refresh" size={14} />{tr("common.checkAgain")}</button>
         {view.status !== "done" && <button type="button" className="ghost" disabled={busy} onClick={() => patch({ status: view.status === "paused" ? "active" : "paused" })}><AppIcon name={view.status === "paused" ? "play" : "pause"} size={14} />{view.status === "paused" ? tr("common.resume") : tr("common.pause")}</button>}
         <button type="button" className="ghost" onClick={() => setRemoving(true)}><AppIcon name="trash" size={14} />{tr("common.remove")}</button>
       </div>
     </header>
     {error && <p className="pb-error" role="alert">{error}</p>}
-    <RunBrowsers api={api} project={project} agents={browsers} focusBrowser={focusBrowser} />
+    <RunBrowsers api={api} project={project} agents={browsers} focusBrowser={focusBrowser} onChanged={() => setBrowserTick((tick) => tick + 1)} />
     <StageBar view={view} onGo={goStep} />
     <nav className="pb-tabs" role="tablist">
       {tabs.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={screen === id} className={screen === id ? "active" : ""} onClick={() => setTab(id)}>{label}</button>)}
     </nav>
     {screen === "quiz" && <Quiz key={view.quizAt || "first"} view={view} card={card} busy={busy} onSkip={() => setTab("plan")} onSave={async (settings) => { const next = await patch({ settings }); if (next) setTab(null); }} />}
-    {screen === "prereqs" && <Prerequisites view={view} busy={busy} onConfirm={(id) => patch({ prerequisites: { [id]: true } })} onStart={() => { try { localStorage.setItem(ackKey(view.id), "1"); } catch {} setTab(accessMissing.length ? "access" : "plan"); }} />}
+    {screen === "prereqs" && <Prerequisites view={view} busy={busy} onBrowser={(browser) => patch({ browser })} onConfirm={(id) => patch({ prerequisites: { [id]: true } })} onStart={() => { try { localStorage.setItem(ackKey(view.id), "1"); } catch {} setTab(accessMissing.length ? "access" : "plan"); }} />}
     {screen === "access" && <AccessSession api={api} project={project} view={view} focus={accessFocus} onRun={accept} />}
     {screen === "manual" && <ManualSession view={view} busy={busy} onStep={onStep} reviewOf={reviewOf} onReview={onReview} />}
-    {screen === "plan" && <PlanList view={view} busy={busy} onStep={onStep} onGate={onGate} onAccess={openAccess} reviewOf={reviewOf} onReview={onReview} browserAskOf={browserAskOf} />}
+    {screen === "plan" && <PlanList view={view} busy={busy} onStep={onStep} onGate={onGate} onAccess={openAccess} reviewOf={reviewOf} onReview={onReview} browserAskOf={browserAskOf} pausedOf={pausedOf} />}
     {removing && <RemoveDialog view={view} busy={busy} onCancel={() => setRemoving(false)} onConfirm={async (choice) => {
       const done = await act(() => api(base, { method: "DELETE", headers: { "X-Noyau-Vault": vaultSessions.get(project.id) || "" }, body: JSON.stringify(choice) }));
       if (done) { setRemoving(false); onChanged?.(null); onBack(); }

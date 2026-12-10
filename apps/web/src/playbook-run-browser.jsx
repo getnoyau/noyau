@@ -14,8 +14,27 @@ const PHONE_QUERY = "(max-width: 640px)";
 const isPhone = () => typeof window !== "undefined" && Boolean(window.matchMedia?.(PHONE_QUERY).matches);
 const pick = (text) => (typeof text === "string" ? text : text?.[LANGUAGE] || text?.en || text?.fr || "");
 
+const ACTIVITY = {
+  navigate: "playbooks.activityNavigate", open: "playbooks.activityNavigate", click: "playbooks.activityClick", type: "playbooks.activityType",
+  paste: "playbooks.activityType", press: "playbooks.activityPress", scroll: "playbooks.activityScroll", "fill-secret": "playbooks.activityFillSecret",
+  upload: "playbooks.activityUpload", read: "playbooks.activityRead",
+};
+const siteOf = (url) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; } };
+
+// One short line on what the agent does now, in the founder's language: never what was typed.
+export function activityLine(agent) {
+  if (agent.takenOver) return tr("playbooks.activityAgentWaits");
+  if (agent.ask) return tr("playbooks.activityAsk");
+  const site = siteOf(agent.activity?.url || agent.page?.url || "");
+  const key = ACTIVITY[agent.activity?.action] || (site ? "playbooks.activityRead" : "");
+  if (!key) return "";
+  const text = tr(key, site || agent.page?.title || "");
+  return agent.activity?.actor === "user" ? tr("playbooks.activityYou", text) : text;
+}
+
 // Polls the run's agents with their browser and the ask each one waits on, pinned to its step.
-export function useRunBrowsers({ api, base, enabled }) {
+// refresh: bump it to read them again at once (a take-over, a hand-back).
+export function useRunBrowsers({ api, base, enabled, refresh = 0 }) {
   const [agents, setAgents] = useState([]);
   useEffect(() => {
     if (!enabled) { setAgents([]); return undefined; }
@@ -27,11 +46,11 @@ export function useRunBrowsers({ api, base, enabled }) {
       .finally(() => { if (isAlive) timer = setTimeout(load, POLL_MS); });
     load();
     return () => { isAlive = false; clearTimeout(timer); };
-  }, [api, base, enabled]);
+  }, [api, base, enabled, refresh]);
   return agents;
 }
 
-function AgentBrowser({ api, project, agent, wantsPane }) {
+function AgentBrowser({ api, project, agent, wantsPane, onChanged }) {
   // A desktop shows the live page at once; a phone opens it from the ask card, in full screen.
   const [isPaneOpen, setIsPaneOpen] = useState(() => wantsPane || !isPhone());
   useEffect(() => { if (wantsPane) setIsPaneOpen(true); }, [wantsPane]);
@@ -44,18 +63,44 @@ function AgentBrowser({ api, project, agent, wantsPane }) {
     window.addEventListener("noyau:close-timeline", close);
     return () => window.removeEventListener("noyau:close-timeline", close);
   }, []);
+  // The founder's own take-over shows at once; the next poll confirms it.
+  const [held, setHeld] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => { if (held !== null && held === Boolean(agent.takenOver)) setHeld(null); }, [held, agent.takenOver]);
+  const takenOver = held ?? Boolean(agent.takenOver);
   const label = pick(agent.title) || agent.name || tr("common.agent");
   const session = { id: agent.sessionId, projectId: project.id, projectName: project.name };
-  return <section className={`pb-browser${agent.ask ? " is-asking" : ""}`} aria-label={tr("playbooks.agentBrowser", label)} data-testid="playbook-run-browser">
+  const browserApi = (path, body) => api(`/api/sessions/${encodeURIComponent(agent.sessionId)}/browser/${path}`, { method: "POST", body: JSON.stringify(body || {}) });
+  async function setControl(controller) {
+    setError("");
+    try { await browserApi("control", { controller }); setHeld(controller === "user"); onChanged?.(); } catch (failure) { setError(failure.message); }
+  }
+  const seeInChrome = agent.inChrome ? () => browserApi("focus").catch((failure) => setError(failure.message)) : null;
+  const activity = { ...agent, takenOver };
+  const line = activityLine(activity);
+  // The pane has its own take-over button; the header carries it while the pane is closed (a phone, most of the time).
+  const canDrive = agent.open && !agent.ask && !isPaneOpen;
+  return <section className={`pb-browser${agent.ask ? " is-asking" : ""}${takenOver ? " is-held" : ""}`} aria-label={tr("playbooks.agentBrowser", label)} data-testid="playbook-run-browser">
     <header className="pb-browser-head">
-      <span className="pb-browser-title"><AppIcon name="globe" size={14} /><strong>{label}</strong>{agent.ask && <span className="pb-chip is-waiting">{tr("playbooks.waitingYou")}</span>}</span>
-      {/* With an ask and the pane closed, the card's own button opens it. */}
-      {!(agent.ask && !isPaneOpen) && <button type="button" className="ghost" onClick={() => setIsPaneOpen(!isPaneOpen)} aria-expanded={isPaneOpen} data-testid="playbook-run-browser-toggle">
-        <AppIcon name={isPaneOpen ? "close" : "eye"} size={14} />{isPaneOpen ? tr("playbooks.hideBrowser") : tr("playbooks.showBrowser")}
-      </button>}
+      <span className="pb-browser-title"><AppIcon name="globe" size={14} /><strong>{label}</strong>
+        {agent.ask && <span className="pb-chip is-waiting">{tr("playbooks.waitingYou")}</span>}
+        {takenOver && <span className="pb-chip is-held" data-testid="playbook-run-browser-held">{tr("playbooks.youHaveControl")}</span>}
+      </span>
+      <span className="pb-browser-actions">
+        {canDrive && <button type="button" className={takenOver ? "primary" : "ghost"} onClick={() => setControl(takenOver ? "agent" : "user")} data-testid="playbook-run-browser-control">
+          <AppIcon name={takenOver ? "robot" : "edit"} size={14} />{takenOver ? tr("playbooks.handBackResume") : tr("missionBrowser.takeOver")}
+        </button>}
+        {seeInChrome && !agent.ask && <button type="button" className="ghost" onClick={seeInChrome} data-testid="playbook-run-browser-chrome"><AppIcon name="external" size={14} />{tr("playbooks.seeInChrome")}</button>}
+        {/* With an ask and the pane closed, the card's own button opens it. */}
+        {!(agent.ask && !isPaneOpen) && <button type="button" className="ghost" onClick={() => setIsPaneOpen(!isPaneOpen)} aria-expanded={isPaneOpen} data-testid="playbook-run-browser-toggle">
+          <AppIcon name={isPaneOpen ? "close" : "eye"} size={14} />{isPaneOpen ? tr("playbooks.hideBrowser") : tr("playbooks.showBrowser")}
+        </button>}
+      </span>
     </header>
+    {line && <p className="pb-browser-activity" title={agent.page?.url || ""} aria-live="polite" data-testid="playbook-run-browser-activity">{line}</p>}
+    {error && <p className="pb-error" role="alert">{error}</p>}
     {/* The open pane carries the same ask with Done / hand back: the card is for the closed pane. */}
-    {agent.ask && !isPaneOpen && <BrowserAskCard ask={agent.ask} api={api} sessionId={agent.sessionId} onOpen={() => setIsPaneOpen(true)} />}
+    {agent.ask && !isPaneOpen && <BrowserAskCard ask={agent.ask} api={api} sessionId={agent.sessionId} onOpen={() => setIsPaneOpen(true)} onChrome={seeInChrome} />}
     {isPaneOpen && <div className="pb-browser-pane">
       <React.Suspense fallback={<Skeleton kind="panel" count={1} label={tr("common.loading")} />}>
         <MissionBrowserPanel session={session} api={api} />
@@ -64,10 +109,10 @@ function AgentBrowser({ api, project, agent, wantsPane }) {
   </section>;
 }
 
-export function RunBrowsers({ api, project, agents, focusBrowser = false }) {
+export function RunBrowsers({ api, project, agents, focusBrowser = false, onChanged }) {
   const shown = agents.filter((agent) => agent.ask || agent.open);
   if (!shown.length) return null;
   return <div className="pb-browsers">
-    {shown.map((agent) => <AgentBrowser key={agent.sessionId} api={api} project={project} agent={agent} wantsPane={focusBrowser && Boolean(agent.ask)} />)}
+    {shown.map((agent) => <AgentBrowser key={agent.sessionId} api={api} project={project} agent={agent} wantsPane={focusBrowser && Boolean(agent.ask)} onChanged={onChanged} />)}
   </div>;
 }
