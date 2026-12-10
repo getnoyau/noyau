@@ -8,6 +8,7 @@ import { writeJsonAtomic } from "./json-file.js";
 const DEFAULT_UPDATE_REPO = "getnoyau/noyau";
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const FIRST_CHECK_MS = 30 * 1000;
+const HOURLY_TICK_MS = 60 * 60 * 1000;
 const NOTES_MAX = 20_000;
 const CHANNELS = new Set(["stable", "beta", "development"]);
 const REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
@@ -67,12 +68,27 @@ export function updateRepo(env = process.env) {
 
 const HEADERS = { accept: "application/vnd.github+json", "user-agent": "noyau-update-check", "x-github-api-version": "2022-11-28" };
 
+/** GitHub's anonymous quota (60 an hour per address) is shared with everything else on the machine: running out is not a failure. */
+export class RateLimited extends Error {
+  constructor(resetAt) { super("GitHub rate limit reached."); this.resetAt = resetAt; }
+}
+
+function rateLimitReset(response, now) {
+  const limited = response.status === 429 || (response.status === 403 && (response.headers?.get?.("x-ratelimit-remaining") === "0" || response.headers?.get?.("retry-after")));
+  if (!limited) return null;
+  const reset = Number(response.headers?.get?.("x-ratelimit-reset")) * 1000;
+  const retryAfter = Number(response.headers?.get?.("retry-after")) * 1000;
+  return Number.isFinite(reset) && reset > now ? reset : now + (Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : 60 * 60 * 1000);
+}
+
 /** Reads the GitHub API: the chosen release and the commit of its tag (null if the API does not give it). */
-export async function fetchLatestRelease({ repo, channel = "stable", fetchImpl = fetch, timeoutMs = 15_000 }) {
+export async function fetchLatestRelease({ repo, channel = "stable", fetchImpl = fetch, timeoutMs = 15_000, now = Date.now() }) {
   const get = async (url) => {
     const response = await fetchImpl(`https://api.github.com/repos/${repo}${url}`, { headers: HEADERS, redirect: "follow", signal: AbortSignal.timeout(timeoutMs) });
     if (response.status === 404) return null;
-    if (!response.ok) throw new Error(`GitHub returned ${response.status}${response.status === 403 ? " (rate limit reached; try again later)" : ""}.`);
+    const resetAt = rateLimitReset(response, now);
+    if (resetAt) throw new RateLimited(resetAt);
+    if (!response.ok) throw new Error(`GitHub returned ${response.status}.`);
     return response.json();
   };
   // /releases/latest already excludes drafts and prereleases; the beta channel reads the list.
@@ -138,6 +154,7 @@ export class UpdateChecker {
       checkedAt: settings.enabled ? cache?.checkedAt || null : null,
       error: settings.enabled ? cache?.error || null : null,
       latest,
+      retryAt: settings.enabled ? cache?.retryAt || null : null,
       available: Boolean(latest && compareSemver(latest.version, this.currentVersion) > 0),
     };
   }
@@ -149,12 +166,21 @@ export class UpdateChecker {
     if (!settings.enabled) return this.state();
     const cache = this.state();
     if (!force && cache.checkedAt && this.now() - Date.parse(cache.checkedAt) < CHECK_INTERVAL_MS) return cache;
+    // Out of quota: asking again before the reset would only fail again.
+    if (cache.retryAt && this.now() < Date.parse(cache.retryAt)) return cache;
     this.pending ||= (async () => {
       const at = new Date(this.now()).toISOString();
       try {
-        const latest = await fetchLatestRelease({ repo: settings.repo, channel: settings.channel, fetchImpl: this.fetchImpl });
+        const latest = await fetchLatestRelease({ repo: settings.repo, channel: settings.channel, fetchImpl: this.fetchImpl, now: this.now() });
         this.data.cache = { repo: settings.repo, channel: settings.channel, checkedAt: at, latest, error: null };
       } catch (error) {
+        if (error instanceof RateLimited) {
+          // Keep the last result and its error state untouched; retry once GitHub resets the quota.
+          this.data.cache = { repo: settings.repo, channel: settings.channel, checkedAt: cache.checkedAt, latest: cache.latest, error: cache.error, retryAt: new Date(error.resetAt).toISOString() };
+          if (this.data.cache.error && /rate limit/i.test(this.data.cache.error)) this.data.cache.error = null;
+          await this.save().catch(swallow("update-check.save"));
+          return;
+        }
         this.log(`[update] check failed : ${error.message}`);
         this.data.cache = { repo: settings.repo, channel: settings.channel, checkedAt: at, latest: cache.latest, error: String(error.message || error).slice(0, 300) };
       }
@@ -167,7 +193,8 @@ export class UpdateChecker {
   start() {
     const tick = () => { void this.check().catch(swallow("update-check.tick", { repeatMs: HOURLY })); };
     const first = setTimeout(tick, FIRST_CHECK_MS);
-    const every = setInterval(tick, CHECK_INTERVAL_MS);
+    // Hourly ticks: a check skipped for lack of quota is retried within the hour; the 6 h cache still bounds requests.
+    const every = setInterval(tick, Math.min(CHECK_INTERVAL_MS, HOURLY_TICK_MS));
     first.unref?.(); every.unref?.();
     this.timers = [first, every];
     return this;

@@ -88,6 +88,34 @@ test("UpdateChecker: 6 h cache, network error kept, can be disabled by setting o
   assert.match((await down.check()).error, /403/);
 });
 
+test("UpdateChecker: GitHub's rate limit keeps the last release, shows no error and waits for the reset", async (t) => {
+  const dir = await tmp();
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  let clock = Date.parse("2026-12-10T18:00:00Z");
+  let limited = false;
+  const github = fakeGitHub();
+  let calls = 0;
+  const fetchImpl = async (url, options) => (calls += 1, limited)
+    ? new Response("{}", { status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(clock / 1000 + 1800) } })
+    : github.fetchImpl(url, options);
+  const checker = new UpdateChecker({ file: path.join(dir, "check.json"), currentVersion: "1.1.0", env: { NOYAU_UPDATE_REPO: "acme/noyau" }, fetchImpl, now: () => clock });
+  const first = await checker.check();
+  limited = true;
+  clock += 7 * 60 * 60 * 1000;
+  const state = await checker.check({ force: true });
+  assert.equal(state.error, null);
+  assert.deepEqual(state.latest, first.latest);
+  assert.equal(state.retryAt, new Date(clock + 1800 * 1000).toISOString());
+  const count = calls;
+  await checker.check({ force: true });
+  assert.equal(calls, count, "no request before the reset");
+  limited = false;
+  clock += 1801 * 1000;
+  const after = await checker.check({ force: true });
+  assert.equal(after.retryAt, null);
+  assert.equal(after.checkedAt, new Date(clock).toISOString());
+});
+
 async function routesApp({ admin = true, apply = [] } = {}) {
   const dataDir = await tmp();
   const checker = new UpdateChecker({ file: path.join(dataDir, "check.json"), currentVersion: "1.1.0", env: { NOYAU_UPDATE_REPO: "acme/noyau" }, fetchImpl: fakeGitHub().fetchImpl });
