@@ -142,7 +142,8 @@ function lendSlot() {
   state.agentSlot = h("div", { className: "lend-slot" });
   state.lendSlot = h("div", { className: "lend-slot" }, lendingCard(), state.agentSlot);
   state.lendNote = ""; // shown once
-  renderAgentApprovals();
+  // Once the slot is in the page: drawn before that, the cards were dropped until the next storage change.
+  setTimeout(renderAgentApprovals);
   return state.lendSlot;
 }
 

@@ -22,6 +22,7 @@ const HANDOVER_IDLE_MS = 3 * 60_000;
 // An offered hand-over the extension has not started driving yet is offered again after this long:
 // the long poll that took it may belong to a worker Chrome stopped meanwhile.
 const REOFFER_MS = 8000;
+const LOST_TAB_MS = POLL_WAIT_MS + 20_000;
 const MAX_STEPS = 100;
 const MAX_SELECTOR_CHARS = 500;
 const MAX_TYPED_CHARS = 5000;
@@ -606,6 +607,7 @@ export class LentTabs {
   inboxNext(tokenId, profileId, waitMs = POLL_WAIT_MS) {
     const inbox = this.inboxOf(tokenId, profileId);
     inbox.seenAtMs = this.now();
+    this.dropLost(tokenId);
     this.claimFor(tokenId, profileId);
     const ready = this.offer(tokenId);
     if (ready) return Promise.resolve(ready);
@@ -619,6 +621,14 @@ export class LentTabs {
       timer.unref?.();
       inbox.waiters.add(done);
     });
+  }
+
+  // The extension listens but no longer polls a tab it took: it was reloaded or restarted and lost that tab,
+  // so the agent's next open starts a new one instead of waiting on a tab nobody drives.
+  dropLost(tokenId) {
+    for (const [sessionId, tab] of this.tabs) {
+      if (tab.requested && tab.taken && !tab.pending.size && tab.tokenId === tokenId && tab.lastPollAtMs < this.now() - LOST_TAB_MS) this.stop(sessionId, "lost");
+    }
   }
 
   // The most recently seen extension of this profile, if any is listening.

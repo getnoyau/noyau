@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The agent waits for the user in its mission browser (captcha, SMS code, sign-in): one tap opens it in take-over mode,
 // or, when the user's Chrome is paired (or waiting for approval), in that Chrome, where bot checks pass.
-import React from "react";
+import React, { useState } from "react";
 import { AppIcon } from "../app-icon.jsx";
 import { tr } from "../i18n.js";
 import { BotCheckNotice, OpenInMyBrowser } from "../mission-browser/bot-check-notice.jsx";
@@ -23,6 +23,10 @@ export function BrowserAskCard({ ask, api = null, sessionId = "", onOpen = openB
   // A hand-over already running: the same button only shows it.
   const showsChrome = offersChrome || Boolean(ask.inChrome);
   const isPaneMain = !showsChrome && !ask.botCheck;
+  const [allowError, setAllowError] = useState("");
+  const site = ask.approval?.site || "";
+  const allow = () => api(`/api/sessions/${encodeURIComponent(sessionId)}/browser/allow`, { method: "POST", body: JSON.stringify({ site }) })
+    .then(() => setAllowError(""), (failure) => setAllowError(failure.message));
   return (
     <div className="agent-chat-secret-card agent-chat-browser-ask" role="status" data-testid="browser-ask-card">
       <div className="agent-chat-secret-head">
@@ -31,7 +35,12 @@ export function BrowserAskCard({ ask, api = null, sessionId = "", onOpen = openB
           <strong>{tr("missionBrowser.yourTurn")}</strong>
         </span>
       </div>
-      <ClampedText text={ask.reason} className="agent-chat-browser-ask-reason" />
+      {ask.reason && <ClampedText text={ask.reason} className="agent-chat-browser-ask-reason" />}
+      {site && api && <div className="agent-chat-secret-row" data-testid="browser-ask-allow">
+        <span className="agent-chat-browser-ask-reason">{tr("playbooks.siteNeedsOk", site.replace(/^https?:\/\//, ""))}</span>
+        <button type="button" className="primary agent-chat-secret-save" onClick={allow}><AppIcon name="lock" size={14} />{tr("playbooks.allowSite")}</button>
+      </div>}
+      {allowError && <p className="agent-chat-secret-error" role="alert">{allowError}</p>}
       {ask.botCheck && !showsChrome && <BotCheckNotice withButton={false} />}
       {offersChrome && <ChromeRequests chrome={chrome} />}
       <div className="agent-chat-secret-row">

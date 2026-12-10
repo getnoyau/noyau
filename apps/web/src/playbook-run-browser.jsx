@@ -99,7 +99,7 @@ function AgentBrowser({ api, project, agent, wantsPane, onChanged }) {
         </button>}
       </span>
     </header>
-    {agent.approval?.site && <p className="pb-agent-todo pb-agent-allow" data-testid="playbook-agent-allow">
+    {agent.approval?.site && (isPaneOpen || !agent.ask) && <p className="pb-agent-todo pb-agent-allow" data-testid="playbook-agent-allow">
       <AppIcon name="lock" size={12} /><span>{tr("playbooks.siteNeedsOk", agent.approval.site.replace(/^https?:\/\//, ""))}</span>
       <button type="button" className="primary" onClick={() => browserApi("allow", { site: agent.approval.site }).then(() => onChanged?.()).catch((failure) => setError(failure.message))}>{tr("playbooks.allowSite")}</button>
     </p>}

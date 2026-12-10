@@ -2907,8 +2907,11 @@ async function recoverExpiredClaude(id, metadata = {}) {
 // missionBrowsers is created further down; the getter runs per request.
 // The ask an agent's browser waits on, as the conversation and the playbook run show it.
 function browserAskOf(id) {
-  const ask = lentTabs.get(id)?.askView() || missionBrowsers.get(id)?.askView() || null;
-  return ask && { ...ask, chrome: lentTabs.extensionPaired(store.get(id)?.profileId || primaryProfileId), inChrome: Boolean(lentTabs.handoverOf(id)) };
+  const tab = lentTabs.get(id);
+  // A site of the user's Chrome waiting for their OK is an ask too: they can give it from here, away from that Chrome.
+  const approval = tab?.approval || null;
+  const ask = tab?.askView() || missionBrowsers.get(id)?.askView() || (approval ? { reason: "", lent: true, url: tab.url } : null);
+  return ask && { ...ask, approval, chrome: lentTabs.extensionPaired(store.get(id)?.profileId || primaryProfileId), inChrome: Boolean(lentTabs.handoverOf(id)) };
 }
 const conversationService = new ConversationService({ browserAsk: browserAskOf, CONTEXT_TRANSITION_MAX_MS, agentMap, autonomousAgents, dataDir, handover, mcpSignInPending, personalClaude, projectVisible, projects, promptWatcher, providerState, recoverExpiredClaude, store, subagentReader, tmux, usage });
 const buildSessionsResponse = createSessionsView({ adminDisabledEngines, engineUpdates, hostQuotas: (profileId, codexState) => quotaSwitchService.hostQuotas(profileId, codexState), installedAssistants, logoUrl, primaryProfileId, profileService, projects, promptWatcher, providerState, sessionVisible, sessionWritable, store, subagentReader, subscriptions, threadPins, tmux, usage });

@@ -107,6 +107,24 @@ test("a hand-over taken by a long poll whose worker died is offered again until 
   tabs.close();
 });
 
+test("an agent tab the extension stopped polling (reloaded, restarted) is dropped, so the next open starts a new one", async (t) => {
+  let nowMs = 1_000_000;
+  const tabs = new LentTabs({ now: () => nowMs, pairedTokens: () => ["t1"] });
+  const keepAlive = setInterval(() => {}, 1000);
+  t.after(() => clearInterval(keepAlive));
+  await tabs.inboxNext("t1", "alex", 5);
+  tabs.request({ sessionId: "s1", profileId: "alex", url: "https://x.com/i/flow/signup" });
+  assert.equal((await tabs.inboxNext("t1", "alex", 5)).url, "https://x.com/i/flow/signup");
+  await tabs.get("s1").next(1);
+  nowMs += 30_000;
+  await tabs.inboxNext("t1", "alex", 5);
+  assert.ok(tabs.get("s1"), "a long poll still running");
+  nowMs += 20_000;
+  await tabs.inboxNext("t1", "alex", 5);
+  assert.equal(tabs.get("s1"), null);
+  tabs.close();
+});
+
 test("a resumed hand-over whose Chrome stopped streaming is asked to stream again while someone watches", () => {
   const tabs = new LentTabs({ pairedTokens: () => ["t1"] });
   const tab = tabs.handover({ sessionId: "s1", profileId: "alex", url: "https://www.npmjs.com/login" });
