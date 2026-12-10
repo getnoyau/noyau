@@ -18,7 +18,7 @@ User guide: `apps/site/docs/en/chrome-extension.md`. Privacy: `apps/site/docs/en
 |---|---|
 | `apps/server/chrome-extension.js` | One-time pairing codes (10 chars, hashed in memory, 10 min, single use, throttled), `/api/extension/*` routes, page attachments saved as untrusted Markdown in the owner's upload folder. |
 | `apps/server/api-tokens.js` | The `extension` scope: an API token with its own allowlist (agents, conversations, questions, start, message, attach). Never settings, tokens, files or the terminal. Agents started from the extension are supervised only. |
-| `apps/web/src/chrome-extension-settings.jsx` | Settings section: code + connection link, list of paired browsers, disconnect. |
+| `apps/web/src/chrome-extension-settings.jsx` | Settings > Chrome for agents: code + connection link, list of paired browsers, disconnect; `chrome-agents.jsx` adds this Chrome's live status and each engine's own Chrome tool (`apps/server/chrome-agents.js`, one-click Codex setup). |
 | `src/vault.js` | Token sealed with AES-GCM; the non-extractable key lives in IndexedDB, only ciphertext in `chrome.storage.local`. |
 | `src/api.js` | The only network code: bearer token, `credentials: "omit"`, one origin. |
 | `src/capture.js` | Click-only page reading: text nodes only (never field values), skips forms, editable and hidden parts; URL without credentials or fragment; 50 KB cap. |
@@ -27,7 +27,7 @@ User guide: `apps/site/docs/en/chrome-extension.md`. Privacy: `apps/site/docs/en
 | `apps/server/lent-tabs.js` | The server half: actions queued per agent, checked like mission-browser actions, results reshaped and capped; `routes/mission-browser.js` routes an agent's commands there while its tab is lent. |
 | `src/remote.js` | Watching and driving a lent tab from Noyau (the user's phone): `Page.startScreencast` frames posted to the server while the pane watches, the user's taps and keys replayed with `Input.dispatch*` through `chrome.debugger`. Page and Input domains only, plus `Emulation.setFocusEmulationEnabled` so text reaches the tab while Chrome is in the background. |
 | `src/handover.js` | Hand-over: a page Noyau asks this browser to open for the user (bot check, sign-in), in a new tab with no host permission and no script. Only the user's screencast and input through `remote.js`; agent actions are refused. |
-| `src/background.js` | Opens the panel from the toolbar; right-click **Attach this page to Noyau**; clears a lending whose panel closed. |
+| `src/background.js` | Opens the panel from the toolbar; right-click **Attach this page to Noyau**; clears a lending whose panel closed; opens and drives the tabs agents ask for (`noyau-browser open --chrome`), once the user allows the site in the panel. |
 
 ## Permissions
 
@@ -51,4 +51,5 @@ The Noyau browser pane (on the phone or another computer) shows a lent tab live,
 - Frames: `Page.startScreencast` scaled to the widest watching screen, one upload at a time (`POST /lend/:id/frame`), plus one still frame for a page that does not repaint.
 - Input: only from the user's own Noyau session (never the agent's), only while the user holds the tab; clicks, text, keys and wheel as trusted events (`Input.dispatchMouseEvent`, `insertText`, `dispatchKeyEvent`). What the user types is never logged.
 - Hand-over: while paired, the background long-polls `/api/extension/handovers/next`. A request opens the page in a new tab of this Chrome; the user watches and drives it from Noyau, then hands back (the tab stays open). Agents cannot read or act in that tab.
+- Agent tab: `noyau-browser open <url> --chrome` (social playbooks) has the background open the page in this Chrome and drive it like a lent tab: the panel asks the user to allow the site first; passwords are typed from the vault by Noyau (`fill`), never sent by the agent; the user takes the tab over and hands it back from Noyau at any time.
 - The agent never gets the frames. `debugger` cannot be an optional permission in Chrome, so it is asked at install.
