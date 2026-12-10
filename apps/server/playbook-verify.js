@@ -115,6 +115,9 @@ const VERIFIERS = {
   },
   async instagram(values, item, { fetchImpl }) {
     const token = first(values, roleNames(item, "token"));
+    // An Instagram Login token (what the OAuth hand-off stores) answers on graph.instagram.com, a Facebook Login one on graph.facebook.com.
+    const direct = await call(fetchImpl, "https://graph.instagram.com/v21.0/me?fields=user_id,username", { headers: { authorization: `Bearer ${token}` } });
+    if (direct.ok && (direct.body?.username || direct.body?.user_id)) return { ok: true, label: `Instagram · @${direct.body.username || direct.body.user_id}` };
     const result = await call(fetchImpl, "https://graph.facebook.com/v21.0/me?fields=id,name", { headers: { authorization: `Bearer ${token}` } });
     return result.ok && result.body?.id ? { ok: true, label: `Meta · ${result.body.name || result.body.id}` } : { ok: false, error: httpError("Instagram Graph", result) };
   },

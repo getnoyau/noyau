@@ -32,7 +32,7 @@ const SCRIPT_ROUTES = {
   "claude-design": [["POST", "/api/agent-tools/claude-design"]],
   vault: [["GET", "/api/vault/names"], ["POST", "/api/vault/requests"], ["POST", "/api/vault/inject"]],
   "ai jobs": [["GET", "/api/ai/workers"], ["GET", "/api/ai/jobs"], ["POST", "/api/ai/jobs"], ["GET", "/api/ai/jobs/j1"], ["POST", "/api/ai/jobs/j1/cancel"], ["GET", "/api/ai/jobs/j1/outputs/out.png"]],
-  playbook: [["GET", "/api/agent/playbooks"], ["POST", "/api/agent/playbooks/r1/steps/s1"], ["POST", "/api/agent/playbooks/r1/questions"], ["GET", "/api/agent/playbooks/r1/questions/q1"], ["GET", "/api/agent/reviews"], ["POST", "/api/agent/reviews"], ["POST", "/api/agent/reviews/rv1/applied"]],
+  playbook: [["GET", "/api/agent/playbooks"], ["POST", "/api/agent/playbooks/r1/steps/s1"], ["POST", "/api/agent/playbooks/r1/questions"], ["GET", "/api/agent/playbooks/r1/questions/q1"], ["POST", "/api/agent/playbooks/r1/access/youtube/connect"], ["GET", "/api/agent/reviews"], ["POST", "/api/agent/reviews"], ["POST", "/api/agent/reviews/rv1/applied"]],
   "file put": [["POST", `/api/projects/${P}/files`], ["POST", `/api/projects/${P}/files/folders`]],
   "file get": [["GET", `/api/projects/${P}/files/report.pdf`], ["HEAD", `/api/projects/${P}/files/report.pdf`]],
   "file list": [["GET", `/api/projects/${P}/files`]],
@@ -44,7 +44,7 @@ const SCRIPT_ROUTES = {
   browser: [
     ["GET", "/api/sessions/a1/browser"], ["DELETE", "/api/sessions/a1/browser"], ["POST", "/api/sessions/a1/browser/open"], ["POST", "/api/sessions/a1/browser/action"],
     ["POST", "/api/sessions/a1/browser/viewport"], ["GET", "/api/sessions/a1/browser/read"], ["GET", "/api/sessions/a1/browser/screenshot"], ["GET", "/api/sessions/a1/browser/annotations"],
-    ["POST", "/api/sessions/a1/browser/recordings"], ["POST", "/api/sessions/a1/browser/recordings/stop"], ["GET", "/api/sessions/a1/browser/recordings"], ["GET", "/api/sessions/a1/browser/recordings/rec-1"],
+    ["POST", "/api/sessions/a1/browser/recordings"], ["POST", "/api/sessions/a1/browser/recordings/stop"], ["GET", "/api/sessions/a1/browser/recordings"], ["GET", "/api/sessions/a1/browser/recordings/rec-1"], ["POST", "/api/sessions/a1/browser/save-secret"],
   ],
   board: [
     ["GET", `/api/projects/${P}/tracking`], ["GET", `/api/projects/${P}/tracking/b1`], ["PUT", `/api/projects/${P}/tracking/b1`], ["DELETE", `/api/projects/${P}/tracking/b1`],

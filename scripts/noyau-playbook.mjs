@@ -23,7 +23,9 @@ const USAGE = `Usage:
   node scripts/noyau-playbook.mjs ask --run <run> [--step <step>] --question <text> [--options "A,B"] [--wait] [--timeout <minutes>]
        Ask the founder a yes/no (default) or a choice: a card with buttons on the run and a notification.
        --wait blocks until the answer and prints it (exit 2 on timeout: the answer still reaches your conversation)
-  node scripts/noyau-playbook.mjs question <run> <question id> [--wait] [--timeout <minutes>]   Read (or wait for) an answer`;
+  node scripts/noyau-playbook.mjs question <run> <question id> [--wait] [--timeout <minutes>]   Read (or wait for) an answer
+  node scripts/noyau-playbook.mjs connect <run> <access>     Authorization URL for an access whose client ID and secret are in the vault:
+       the founder approves it in Chrome, Noyau exchanges the code and stores the tokens`;
 
 const FLAGS = new Set(["title", "text", "text-file", "caption", "kind", "file", "url", "at", "run", "step", "id", "question", "options", "timeout"]);
 const SWITCHES = new Set(["wait"]);
@@ -142,6 +144,13 @@ async function main() {
     const view = await api(`/api/agent/playbooks/${encodeURIComponent(run)}/steps/${encodeURIComponent(step)}`, { method: "POST", body: JSON.stringify({ state, note: note.join(" ") }) });
     const saved = view.steps.find((item) => item.id === step);
     console.log(`${step} : ${saved?.state}${saved?.state === "waiting" && state === "done" ? " (waiting for the founder's validation)" : ""}`);
+    return;
+  }
+  if (command === "connect") {
+    const [run, access] = rest;
+    if (!run || !access) throw new Error(USAGE);
+    const { url, redirectUri, expiresInMinutes } = await api(`/api/agent/playbooks/${encodeURIComponent(run)}/access/${encodeURIComponent(access)}/connect`, { method: "POST", body: "{}" });
+    console.log([`Open in the founder's Chrome (valid ${expiresInMinutes} min, once): ${url}`, `Redirect URI the app must list: ${redirectUri}`, "Once the founder approves, Noyau stores the tokens in the vault: check with status."].join("\n"));
     return;
   }
   if (command === "review") {

@@ -526,3 +526,57 @@ test("catalog marks: hidden or done per project, kept across restarts, cleared w
   assert.deepEqual(await again.setMark("p1", "seo", null), { "x-account": "done" });
   assert.equal(service.runsOf("p1").length, 0, "marks never show up as runs");
 });
+
+test("a content playbook reuses the account its account playbook made and lets the agent set up publishing", async () => {
+  const env = await setup();
+  const catalog = (name) => fs.readFile(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "playbooks", `${name}.json`), "utf8");
+  try {
+    for (const name of ["youtube-channel", "youtube-shorts"]) await fs.writeFile(path.join(env.dir, "catalog", `${name}.json`), await catalog(name));
+    const service = await env.make();
+    const { run: shorts } = await service.apply("me", "p1", "youtube-shorts");
+    const accountOf = (view) => view.prerequisites.find((item) => item.id === "account");
+    assert.equal(accountOf(shorts).met, false, "no account yet");
+    const role = service.book("youtube-shorts").agents[0];
+    assert.match(service.brief(service.owned("p1", shorts.id), service.book("youtube-shorts"), role), /run the "youtube-channel" playbook first/);
+
+    const proposal = await service.prefill("p1", "youtube-channel");
+    const { run: channel } = await service.apply("me", "p1", "youtube-channel", { inputs: { ...proposal.values, brand: "Projet", handles: "projethq", email: "hi@projet.test" } });
+    env.state.vault = { entries: [{ id: "v1", service: "YOUTUBE_PROJET", secrets: ["password", "email"], missing: [], files: [] }] };
+    await fs.mkdir(path.join(env.root, ".noyau", "social", "youtube"), { recursive: true });
+    const after = await service.inventory(service.owned("p1", shorts.id));
+    assert.equal(after.prereqs.account, true, "the vault login counts as the account");
+    assert.deepEqual({ ...after.account, handles: after.account.handles[0], report: undefined }, { network: "youtube", label: "YouTube", playbookId: "youtube-channel", runId: channel.id, status: "active", brand: "Projet", handles: "projethq", profileUrl: "https://www.youtube.com/@projethq", login: "YOUTUBE_PROJET", images: ".noyau/social/youtube", ready: true, report: undefined });
+    const brief = service.brief(after, service.book("youtube-shorts"), role);
+    assert.match(brief, /reuse the YouTube account of "Projet"/);
+    assert.match(brief, /fill-secret --name YOUTUBE_PROJET/);
+    assert.match(brief, /Never create another account/);
+    // Publishing access is the agent's job: the launch does not wait for it and the founder's list does not show it.
+    assert.match(brief, /save-secret --name "YouTube" --secret <FIELD>.*YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET\./);
+    assert.match(brief, new RegExp(`connect ${shorts.id} youtube`));
+    const view = service.view(after);
+    assert.deepEqual(view.access.map((item) => [item.id, item.optional, item.setupStep]), [["youtube", true, "youtube-setup"]]);
+    assert.equal(view.steps.find((step) => step.id === "youtube-setup").owner, "agent");
+    assert.ok(!(await service.founderTodo("p1")).some((item) => item.kind === "access"), "no token to paste while the agent sets it up");
+    const launched = await service.launch("p1", shorts.id);
+    assert.equal(launched.briefed.length, 1);
+
+    // Tokens stored by the OAuth hand-off close the setup step; a dropped setup gives the access back to the founder.
+    env.state.vault.entries.push({ id: "v2", service: "YouTube", secrets: ["YOUTUBE_ACCESS_TOKEN", "YOUTUBE_REFRESH_TOKEN", "YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET"], missing: [], files: [] });
+    const connected = await service.inventory(service.owned("p1", shorts.id));
+    assert.equal(connected.steps["youtube-setup"].state, "done");
+    env.state.vault.entries.pop();
+    await service.setStep("p1", shorts.id, "youtube-setup", { state: "skipped", by: "founder" });
+    const fallback = service.view(await service.inventory(service.owned("p1", shorts.id)));
+    assert.equal(fallback.access[0].setupStep, undefined);
+    assert.ok((await service.founderTodo("p1")).some((item) => item.kind === "access" && item.id === "youtube"));
+  } finally { await env.cleanup(); }
+});
+
+test("validatePlaybook checks account links, setup steps and OAuth providers", () => {
+  const access = [{ id: "key", service: "S", fields: [{ name: "K" }] }];
+  const steps = [{ id: "s", kind: "auto", title: t("S"), access: "key" }, { id: "m", kind: "manual", title: t("M"), access: "key" }];
+  assert.throws(() => validatePlaybook({ ...BOOK, account: "demo" }), /account/);
+  assert.throws(() => validatePlaybook({ ...BOOK, access: [{ ...access[0], setup: "m" }], steps }), /setup must be an auto step/);
+  assert.throws(() => validatePlaybook({ ...BOOK, access: [{ ...access[0], oauth: { provider: "myspace" } }], steps }), /oauth provider/);
+  assert.equal(validatePlaybook({ ...BOOK, account: "x-account", access: [{ ...access[0], setup: "s", oauth: { provider: "google", scopes: [] } }], steps }).account, "x-account");
+});

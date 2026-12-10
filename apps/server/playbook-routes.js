@@ -11,6 +11,7 @@ import { cloudflareInventory, verifyAccess } from "./playbook-verify.js";
 import { accountPlan, handleCandidates, validateAccountForm, vaultName } from "../../packages/shared/social-account.js";
 import { checkHandle } from "./social-signup.js";
 import { askedStep } from "./playbooks.js";
+import { callbackPage } from "./playbook-oauth.js";
 
 const list = (value) => (Array.isArray(value) ? value : []);
 const refuse = (message, statusCode = 403) => Object.assign(new Error(message), { statusCode });
@@ -255,8 +256,22 @@ export function playbookRoutes({ playbooks, vault, readProject, ownerProject, va
 
 const MAX_WAIT_MS = 50_000;
 
+// The provider sends the founder's tab here: no session needed, the one-time state is the proof.
+export function playbookOAuthCallback({ oauth }) {
+  return async (request, response) => {
+    response.set("Cache-Control", "no-store").type("html");
+    try {
+      const { service } = await oauth.finish({ state: request.query.state, code: request.query.code, error: request.query.error });
+      response.send(callbackPage({ ok: true, message: `${service} is connected: the keys are in your project vault. You can close this tab.` }));
+    } catch (error) {
+      response.status(error.statusCode || 500).send(callbackPage({ ok: false, message: error.statusCode ? error.message : "Something went wrong: ask the agent for a new link." }));
+    }
+  };
+}
+
 // /api/agent/playbooks… : an agent only sees and moves the steps of its own project's runs.
-export function agentPlaybookRoutes({ playbooks, callerProject }) {
+// oauth (playbook-oauth.js) and vaultScope(projectId): an agent asks for the authorization URL of an access it set up.
+export function agentPlaybookRoutes({ playbooks, callerProject, oauth = null, vaultScope = (projectId) => `project-${projectId}` }) {
   const router = express.Router();
   const handle = (work) => async (request, response, next) => {
     try { response.set("Cache-Control", "no-store").json(await work(request)); }
@@ -275,6 +290,12 @@ export function agentPlaybookRoutes({ playbooks, callerProject }) {
     const { projectId, agentId } = callerProject(request);
     const { question } = await playbooks.ask(projectId, request.params.run, { question: request.body?.question, options: request.body?.options, stepId: request.body?.stepId, agentId });
     return question;
+  }));
+  router.post("/:run/access/:item/connect", handle(async (request) => {
+    const { projectId, agentId } = callerProject(request);
+    if (!oauth) throw refuse("OAuth connections are not available on this server.", 503);
+    const { item } = playbooks.accessItem(projectId, request.params.run, request.params.item);
+    return oauth.start({ scope: vaultScope(projectId), projectId, runId: request.params.run, item, agent: agentId || null });
   }));
   // waitMs: long poll until the founder answers, capped so proxies keep the request open.
   router.get("/:run/questions/:question", handle((request) => {

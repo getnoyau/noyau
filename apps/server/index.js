@@ -124,7 +124,8 @@ import platform from "./platform/index.js";
 import { VaultService } from "./vault.js";
 import { VaultTransfer } from "./vault-transfer/service.js";
 import { PlaybookService } from "./playbooks.js";
-import { agentPlaybookRoutes, playbookRoutes } from "./playbook-routes.js";
+import { agentPlaybookRoutes, playbookOAuthCallback, playbookRoutes } from "./playbook-routes.js";
+import { CALLBACK_PATH as PLAYBOOK_OAUTH_PATH, PlaybookOAuth } from "./playbook-oauth.js";
 import { ReviewService } from "./reviews.js";
 import { agentReviewRoutes, reviewRoutes } from "./review-routes.js";
 import { AiWorkers } from "./ai-workers.js";
@@ -1338,6 +1339,8 @@ automations.start();
 const playbookCloudflare = new Map();
 const reviews = new ReviewService({ file: path.join(dataDir, "reviews.json") });
 await reviews.load();
+// Where providers send the founder back after an approval: the public address when set, else this computer.
+const playbookOAuthRedirect = () => `${serverConfig.publicUrl ? serverConfig.publicUrl.replace(/\/+$/, "") : `https://localhost:${port}`}${PLAYBOOK_OAUTH_PATH}`;
 const playbooks = new PlaybookService({
   file: path.join(dataDir, "playbooks.json"), catalogDir: path.join(root, "playbooks"), scriptPath: path.join(root, "scripts", "noyau-playbook.mjs"),
   deps: {
@@ -1353,6 +1356,7 @@ const playbooks = new PlaybookService({
     stopAgent: (profileId, id) => threadService.stop(profileId, id, { full: true }),
     cloudflare: (projectId) => playbookCloudflare.get(projectId) || null,
     pendingReviews: (projectId) => reviews.pending(projectId),
+    oauthRedirect: () => playbookOAuthRedirect(),
     chromeConnected: (profileId) => lentTabs.extensionPaired(profileId),
     sitesWaiting: (run) => [...new Set(Object.values(run.agentIds || {}).map((id) => (lentTabs.get(id) || lentTabs.handoverOf(id))?.approval?.site).filter(Boolean))],
     // A run agent's question: the founder's phone rings and the run opens on the card.
@@ -1958,6 +1962,9 @@ registerChromeExtensionPublicRoutes(app, {
   notifyRequest: ({ code, name }) => push.send({ title: "Connect this browser?", body: `${name} asks to connect to Noyau. Code ${code}: approve only if your browser shows it.`, kind: "waiting", tag: "chrome-extension-request", url: "/?view=settings&section=chrome" }, primaryProfileId, null, { everywhere: true }),
 });
 app.use("/api/runners", runnerPublicRoutes({ service: runnerService, bundle: loadRunnerBundle, pin: runnerPin }));
+// A provider's redirect lands here before the session check: its one-time state is the proof. Set once the vault exists.
+let playbookOAuth = null;
+app.get(PLAYBOOK_OAUTH_PATH, (request, response, next) => (playbookOAuth ? playbookOAuthCallback({ oauth: playbookOAuth })(request, response) : next()));
 
 app.use("/api", async (request, response, next) => {
   if (!authenticated(request)) return request.apiTokenDenied ? response.status(403).json({ error: "This API token cannot access this action." }) : response.status(401).json({ error: "Unauthorized." });
@@ -2060,7 +2067,11 @@ const playbookCaller = (request) => {
   ownerAccess.callerProject(request, meta, "This agent is not attached to any project: each project has its own playbooks.");
   return { projectId: meta.projectId, agentId: id, name: meta.name || id };
 };
-app.use("/api/agent/playbooks", agentPlaybookRoutes({ playbooks, callerProject: playbookCaller }));
+playbookOAuth = new PlaybookOAuth({
+  vault, redirect: playbookOAuthRedirect,
+  onConnected: ({ projectId, runId }) => playbooks.serial(projectId, async () => playbooks.inventory(playbooks.owned(projectId, runId))).catch(swallow("playbooks.oauth-inventory")),
+});
+app.use("/api/agent/playbooks", agentPlaybookRoutes({ playbooks, callerProject: playbookCaller, oauth: playbookOAuth, vaultScope }));
 // "À valider" queue: approving closes the linked step; a refusal or a comment goes back to the agent that submitted.
 const tellReviewer = (profileId, item, message) => item.createdBy?.agentId && store.get(item.createdBy.agentId)
   ? threadService.send(profileId, item.createdBy.agentId, { message: `${message}\nFeedback: node ${playbooks.scriptPath} comments ${item.id}; then applied ${item.id} once addressed.`, full: true, callerName: "Review queue" })

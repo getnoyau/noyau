@@ -4,6 +4,7 @@
   "icon": "video",
   "level": "full",
   "category": "content",
+  "account": "instagram-account",
   "cover": "instagram-reels.webp",
   "duration": { "fr": "1 semaine, puis en continu", "en": "1 week, then ongoing", "es": "1 semana y luego de forma continua", "de": "1 Woche, dann laufend" },
   "services": ["instagram"],
@@ -166,7 +167,10 @@
   "prerequisites": [
     {
       "id": "account",
-      "title": { "fr": "Un compte Instagram", "en": "A Instagram account", "es": "Una cuenta de Instagram", "de": "Ein Instagram-Konto" }
+      "title": { "fr": "Un compte Instagram", "en": "An Instagram account", "es": "Una cuenta de Instagram", "de": "Ein Instagram-Konto" },
+      "detect": {
+        "account": true
+      }
     },
     {
       "id": "product",
@@ -181,6 +185,11 @@
       "id": "instagram",
       "service": "Instagram",
       "verify": "instagram",
+      "setup": "instagram-setup",
+      "oauth": {
+        "provider": "instagram",
+        "scopes": ["instagram_business_basic", "instagram_business_content_publish"]
+      },
       "when": {
         "method": ["official"]
       },
@@ -202,6 +211,18 @@
           "name": "INSTAGRAM_USER_ID",
           "role": "userId",
           "label": { "fr": "ID du compte Instagram", "en": "Instagram account ID", "es": "ID de la cuenta de Instagram", "de": "Instagram-Konto-ID" }
+        },
+        {
+          "name": "INSTAGRAM_APP_ID",
+          "role": "clientId",
+          "optional": true,
+          "label": { "fr": "ID de l'app Instagram", "en": "Instagram app ID", "es": "ID de la app de Instagram", "de": "Instagram-App-ID" }
+        },
+        {
+          "name": "INSTAGRAM_APP_SECRET",
+          "role": "clientSecret",
+          "optional": true,
+          "label": { "fr": "Clé secrète de l'app Instagram", "en": "Instagram app secret", "es": "Clave secreta de la app de Instagram", "de": "Instagram-App-Geheimcode" }
         }
       ]
     },
@@ -255,7 +276,7 @@
   "steps": [
     {
       "id": "instagram-pro",
-      "kind": "manual",
+      "kind": "auto",
       "stage": "access",
       "lane": "publish",
       "title": { "fr": "Passer Instagram en compte professionnel", "en": "Switch Instagram to a professional account", "es": "Pasar Instagram a cuenta profesional", "de": "Instagram auf ein professionelles Konto umstellen" },
@@ -263,11 +284,25 @@
       "tips": { "fr": "Un compte personnel ne peut pas publier par l'API.", "en": "A personal account cannot publish through the API.", "es": "Una cuenta personal no puede publicar mediante la API.", "de": "Ein privates Konto kann nicht über die API veröffentlichen." }
     },
     {
+      "id": "instagram-setup",
+      "kind": "auto",
+      "stage": "access",
+      "lane": "publish",
+      "access": "instagram",
+      "needs": ["instagram-pro"],
+      "when": {
+        "method": ["official"]
+      },
+      "title": { "fr": "Configurer la publication Instagram dans ton Chrome", "en": "Set up Instagram publishing in your Chrome", "es": "Configurar la publicación en Instagram en tu Chrome", "de": "Instagram-Veröffentlichung in deinem Chrome einrichten" },
+      "detail": { "fr": "L'agent crée une app Meta (type Entreprise), ajoute le produit « API Instagram avec connexion Instagram », déclare l'URI de redirection de Noyau et ajoute le compte de la marque comme testeur Instagram, puis accepte l'invitation dans ses paramètres. L'ID et la clé secrète de l'app vont directement au Coffre ; tu autorises ensuite l'accès avec le compte de la marque et Noyau enregistre le jeton de 60 jours.", "en": "The agent creates a Meta app (Business type), adds the “Instagram API with Instagram Login” product, registers Noyau's redirect URI and adds the brand account as an Instagram tester, then accepts the invite in its settings. The app ID and secret go straight to the vault; you then approve access with the brand account and Noyau stores the 60-day token.", "es": "El agente crea una app de Meta (tipo Empresa), añade el producto «API de Instagram con inicio de sesión de Instagram», registra la URI de redirección de Noyau y añade la cuenta de la marca como evaluador de Instagram; luego acepta la invitación en su configuración. El ID y la clave secreta de la app van directamente a la Bóveda; luego autorizas el acceso con la cuenta de la marca y Noyau guarda el token de 60 días.", "de": "Der Agent legt eine Meta-App (Typ Unternehmen) an, fügt das Produkt „Instagram API mit Instagram-Login“ hinzu, trägt die Weiterleitungs-URI von Noyau ein und fügt das Markenkonto als Instagram-Tester hinzu; danach nimmt er die Einladung in dessen Einstellungen an. App-ID und App-Geheimcode gehen direkt in den Tresor; danach gibst du den Zugriff mit dem Markenkonto frei und Noyau speichert das 60-Tage-Token." },
+      "tips": { "fr": "En mode développement, l'app publie pour les comptes qui ont un rôle dessus, sans examen de Meta : c'est le cas du compte de la marque. Tu ne fais que te connecter (mot de passe, code).", "en": "In development mode, the app publishes for accounts that have a role on it, without Meta's review: the brand account does. You only sign in (password, code).", "es": "En modo de desarrollo, la app publica para las cuentas que tienen un rol en ella, sin revisión de Meta: es el caso de la cuenta de la marca. Solo inicias sesión (contraseña, código).", "de": "Im Entwicklungsmodus veröffentlicht die App für Konten mit einer Rolle darin, ohne Prüfung durch Meta: Das Markenkonto hat eine. Du meldest dich nur an (Passwort, Code)." }
+    },
+    {
       "id": "instagram-key",
       "kind": "access",
       "stage": "access",
       "access": "instagram",
-      "needs": ["instagram-pro"],
+      "needs": ["instagram-pro", "instagram-setup"],
       "when": {
         "method": ["official"]
       },

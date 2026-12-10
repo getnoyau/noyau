@@ -408,6 +408,18 @@ export class LentTab {
     return { name: result.service, secret: result.secret, filled: true };
   }
 
+  // A key the page shows, read by the extension and stored in the vault at once: the agent gets the names back, never the value.
+  async captureSecret(actor, { name, secret, selector }, store) {
+    this.assertAgentCanAct(actor);
+    const result = await this.dispatch({ type: "capture", selector: text(selector, MAX_SELECTOR_CHARS) });
+    const value = String(result?.value ?? "").trim();
+    if (!value) throw fail("That element shows no value.", 404);
+    const saved = await store(value);
+    this.logStep(actor, "save-secret", { name: saved.service, secrets: [secret], selector: text(selector, MAX_SELECTOR_CHARS) });
+    this.changed();
+    return { name: saved.service, secret, saved: true, pending: Boolean(saved.pending) };
+  }
+
   draftPassword() {
     if (!this.vaultDraft) throw fail("Nothing is waiting to be saved.", 404);
     return { value: this.draftValue || "" };

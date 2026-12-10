@@ -10,7 +10,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { createRouter } from "./router.js";
 import { validSessionId } from "../tmux.js";
-import { credentialEntry } from "../mission-browser/secrets.js";
+import { BAD_ENTRY_NAME, credentialEntry, validEntryName } from "../mission-browser/secrets.js";
 import { missionBrowserUrl } from "../mission-browser/session.js";
 
 const STREAM_PING_MS = 25_000;
@@ -19,6 +19,7 @@ const NO_PROJECT = "This agent is not attached to any project: each project has 
 const httpError = (message, statusCode) => Object.assign(new Error(message), { statusCode });
 const UPLOADABLE = /\.(png|jpe?g|webp|gif)$/i;
 const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
+const SECRET_FIELD = /^[A-Za-z][\w.:/-]{0,63}$/;
 
 // vault and vaultProject are optional: without them "Save to vault" answers 503.
 // notifyAsk(sessionId, ask) pushes "Your turn in the browser" to the owner's devices.
@@ -327,6 +328,20 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primary
     const agent = store.get(sessionId)?.name || sessionId;
     const save = scope ? (credential) => vault.deposit(scope, credentialEntry(credential), { agent, via: "browser-generated" }) : null;
     return session.fillSecret(actor, { name: body.name, username: body.username, email: body.email, url: body.url, notes: body.notes, generate: true, selector: body.selector, length: body.length }, save);
+  }));
+
+  // secret: the name the value takes in the entry (YOUTUBE_CLIENT_SECRET); the value goes from the page to the vault only.
+  router.post("/api/sessions/:id/browser/save-secret", handle(({ request, actor, sessionId }) => {
+    agentOnly(actor, "Only an agent saves a value from the page; you can add it in the vault yourself.");
+    const body = request.body || {};
+    if (!validEntryName(body.name)) throw httpError(BAD_ENTRY_NAME, 400);
+    if (!SECRET_FIELD.test(String(body.secret || ""))) throw httpError("Give the secret's name: --secret YOUTUBE_CLIENT_SECRET (letters, digits, _ . - : /).", 400);
+    if (!String(body.selector || "").trim()) throw httpError("Give the selector of the field or text that shows the value: --selector <css>.", 400);
+    if (!vault) throw httpError("The vault is not available on this server.", 503);
+    const session = browserOf(request);
+    const scope = vaultScopeOf(request, sessionId);
+    const agent = store.get(sessionId)?.name || sessionId;
+    return session.captureSecret(actor, { name: body.name, secret: body.secret, selector: body.selector }, (value) => vault.deposit(scope, { service: body.name, url: lentOf(sessionId)?.url || session.page?.url?.() || "", values: { [body.secret]: value } }, { agent, via: "browser-captured" }));
   }));
 
   router.get("/api/sessions/:id/browser/vault-draft/password", handle(({ request, actor }) => {

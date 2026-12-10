@@ -6,11 +6,12 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { SessionStore } from "./session-store.js";
 import { projectFacts } from "./social-prefill.js";
-import { accountPlan, prefillAccount, validateAccountForm, vaultName } from "../../packages/shared/social-account.js";
-import { blockingCounts, catalogCard, catalogOrder, gateOf, GATES, ownerOf, pick, plan, ready, runView, STEP_STATES, validatePlaybook } from "../../packages/shared/playbook-plan.js";
+import { accountPlan, NETWORKS, prefillAccount, validateAccountForm, vaultName } from "../../packages/shared/social-account.js";
+import { agentSetupPending, blockingCounts, catalogCard, catalogOrder, gateOf, GATES, ownerOf, pick, plan, ready, runView, STEP_STATES, validatePlaybook } from "../../packages/shared/playbook-plan.js";
 
 export { applies, blockingCounts, catalogOrder, depths, plan, validatePlaybook } from "../../packages/shared/playbook-plan.js";
 
+const CHROME_RULES = "Browser: the founder's own Chrome on this computer, never the isolated Chromium: start with noyau-browser open <url> --chrome; read, click, type, upload, fill-secret and ask then act in that tab, which the founder watches live. Never drive Chrome with other browser tools (Claude in Chrome, Chrome MCP) for this playbook: the founder cannot watch those from the run. If it answers that no Chrome is connected, stop and tell the founder to connect it in Settings > Chrome for agents; never switch browsers on your own. A site \"not allowed yet\" needs the founder's Allow, which they give from the run in Noyau (even away from this PC) or in the Noyau panel in Chrome: ask for it with noyau-browser ask, then wait.";
 const RUN_STATES = ["active", "paused", "done", "removed"];
 const MAX_NOTE = 1000;
 const BROWSERS = ["chrome", "chromium"];
@@ -51,6 +52,7 @@ export function detectStep(detect, facts) {
   if (detect.automation) checks.push(facts.automations.has(detect.automation));
   if (detect.credential) checks.push(Boolean(facts.credential));
   if (detect.chrome) checks.push(Boolean(facts.chrome));
+  if (detect.account) checks.push(Boolean(facts.account?.ready));
   if (detect.cloudflare) {
     const cf = facts.cloudflare;
     const want = detect.cloudflare;
@@ -245,7 +247,33 @@ export class PlaybookService {
     const cloudflare = [...book.steps, ...list(book.prerequisites)].some((item) => item.detect?.cloudflare) ? await Promise.resolve(this.deps.cloudflare?.(run.projectId)).catch(() => null) : null;
     // fill-secret --generate (or the browser "Save to vault" sheet) names the entry after the account (service = INSTAGRAM_NOYAU) and hold a password value.
     const credential = Boolean(run.credential?.name) && list(vault?.entries).some((entry) => entry.service === run.credential.name && list(entry.secrets).includes("password") && !list(entry.missing).includes("password"));
-    return { secrets, files, agents, automations, cloudflare, credential, chrome: this.chromeReady(run) };
+    const account = book.account ? await this.linkedAccount(run, vault) : null;
+    return { secrets, files, agents, automations, cloudflare, credential, chrome: this.chromeReady(run), account };
+  }
+
+  // The brand account an account playbook (book.account) made for this project: its run, its vault login, its images.
+  // Ready once that run is done or its login is in the vault; a content playbook then never asks for the account again.
+  async linkedAccount(run, vault = undefined) {
+    const book = this.book(run.playbookId);
+    const accountBook = book.account ? this.books.get(book.account) : null;
+    const network = accountBook?.form?.network;
+    if (!network) return null;
+    const runs = this.runsOf(run.projectId).filter((item) => item.playbookId === accountBook.id && item.inputs);
+    const source = runs.find((item) => item.status === "done") || runs.at(-1) || null;
+    const names = vault === undefined ? await Promise.resolve(this.deps.vaultNames?.(run.projectId)).catch(() => null) : vault;
+    const entries = list(names?.entries);
+    const prefix = `${network.toUpperCase()}_`;
+    const login = entries.find((entry) => entry.service === source?.credential?.name) || entries.find((entry) => String(entry.service || "").toUpperCase().startsWith(prefix));
+    const project = this.deps.project?.(run.projectId) || null;
+    const folder = path.join(".noyau", "social", network);
+    const images = project?.rootPath ? await fs.stat(path.join(project.rootPath, folder)).then((stat) => stat.isDirectory(), () => false) : false;
+    const made = source ? accountPlan(network, source.inputs) : null;
+    const report = source ? Object.values(source.steps || {}).filter((step) => step.state === "done" && step.note).sort((a, b) => (b.at || 0) - (a.at || 0))[0]?.note || "" : "";
+    return {
+      network, label: NETWORKS[network]?.label || network, playbookId: accountBook.id, runId: source?.id || null, status: source?.status || null,
+      brand: made?.brand || null, handles: made?.handles || [], profileUrl: made?.profileUrl || null, login: login?.service || null,
+      images: images ? folder : null, report: clean(report, 300), ready: source?.status === "done" || Boolean(login),
+    };
   }
 
   // Before asking anything: what already exists is checked off. Never undoes a step a person or an agent did.
@@ -254,6 +282,7 @@ export class PlaybookService {
     const facts = await this.facts(run);
     const at = this.now();
     const shaped = plan(book, run.settings);
+    if (facts.account) run.account = facts.account;
     run.prereqs = Object.fromEntries(list(book.prerequisites).map((item) => [item.id, Boolean(run.confirmed?.[item.id] || detectStep(item.detect, facts))]));
     for (const item of list(book.access)) {
       const present = accessPresent(item, facts.secrets);
@@ -547,7 +576,7 @@ export class PlaybookService {
       if (run.status !== "active") throw fail("Reprends le playbook avant de le lancer.", 409);
       const book = this.book(run.playbookId);
       const project = this.deps.project?.(projectId) || null;
-      const missing = plan(book, run.settings).access.filter((item) => !item.optional && !(run.access[item.id]?.present && run.access[item.id]?.ok !== false));
+      const missing = plan(book, run.settings).access.filter((item) => !item.optional && !agentSetupPending(run, item) && !(run.access[item.id]?.present && run.access[item.id]?.ok !== false));
       if (missing.length) throw fail(`Access session incomplete: ${missing.map((item) => item.service).join(", ")}.`, 409);
       if (list(book.prerequisites).some((item) => item.detect?.chrome) && !this.chromeReady(run)) throw Object.assign(fail("Connect your Chrome first (Settings > Chrome for agents), or choose the isolated browser.", 409), { code: "no-chrome" });
       const agents = list(await Promise.resolve(this.deps.agents?.(projectId)).catch(() => []));
@@ -620,10 +649,47 @@ export class PlaybookService {
       "Steps to carry out (in phase order; same phase = in parallel):",
       ...mine.map((step) => `- [${step.id}] phase ${step.phase + 1}${step.gate === "approve" ? " · validation du fondateur" : ""} : ${pick(step.title)}${step.detail ? ` — ${pick(step.detail)}` : ""}`),
       "",
-      book.form ? this.accountBrief(run, book) : "Rules: complete what exists without replacing it; a step already done stays done; official APIs only; account creation, terms, payment, publishing and signing stay with the founder (prepare them, do not do them).",
+      ...(book.form ? [this.accountBrief(run, book)] : [
+        ...(book.account ? [this.linkedAccountBrief(run, book)] : []),
+        ...this.setupBrief(run, book, mine),
+        "Rules: complete what exists without replacing it; a step already done stays done; official APIs only; account creation, terms, payment, publishing and signing stay with the founder (prepare them, do not do them).",
+      ]),
       this.footer(run),
     ];
     return lines.filter((line) => line !== undefined).join("\n");
+  }
+
+  // The account the account playbook made: reused as is, never created or asked for again.
+  linkedAccountBrief(run, book) {
+    const account = run.account;
+    if (!account?.ready) {
+      const label = account?.label || this.books.get(book.account)?.form?.network || book.account;
+      return `Brand account: no ${label} account recorded for this project yet. Never create one yourself and never ask for its password: ask the founder (noyau-playbook ask) to run the "${book.account}" playbook first, or to confirm an existing account in this run's prerequisites.`;
+    }
+    return [
+      `Brand account: reuse the ${account.label} account${account.brand ? ` of "${account.brand}"` : ""} made by the ${account.playbookId} playbook${account.runId ? ` (run ${account.runId}, ${account.status})` : ""}${account.handles.length ? `, handle @${account.handles[0]}` : ""}${account.profileUrl ? `, ${account.profileUrl}` : ""}. Never create another account and never ask the founder for it again.`,
+      account.login ? `Sign in with the vault entry ${account.login}: noyau-browser fill-secret --name ${account.login} (and --secret email for the login e-mail when the form asks it). You never see the values.` : "Its login is not in the vault: if a sign-in is needed, hand the browser to the founder with noyau-browser ask.",
+      ...(account.images ? [`Avatar and banner already made: ${account.images} in the project.`] : []),
+      ...(account.report ? [`Last note of that run: ${account.report}`] : []),
+    ].join("\n");
+  }
+
+  // Access items an agent creates in the founder's Chrome (item.setup): the recipe, the vault capture and the OAuth hand-off.
+  setupBrief(run, book, mine) {
+    const steps = new Set(mine.map((step) => step.id));
+    const items = plan(book, run.settings).access.filter((item) => item.setup && steps.has(item.setup) && agentSetupPending(run, item));
+    if (!items.length) return [];
+    const redirect = this.deps.oauthRedirect?.() || null;
+    return [
+      "Publishing access: you create it yourself, nothing is asked of the founder but sign-ins, codes, captchas and accepting terms.",
+      CHROME_RULES,
+      ...items.map((item) => [
+        `- ${item.service} (step ${item.setup}, vault entry "${item.service}"): ${list(item.scopes).map((scope) => pick(scope, "en")).join("; ")}.`,
+        `  Each key the console shows goes straight to the vault: node ${this.scriptPath.replace(/noyau-playbook\.mjs$/, "noyau-browser.mjs")} save-secret --name "${item.service}" --secret <FIELD> --selector "<css of the field or text>" with FIELD among ${list(item.fields).filter((field) => !item.oauth || ["clientId", "clientSecret"].includes(field.role)).map((field) => field.name).join(", ")}. Never read or print a secret.`,
+        item.oauth ? `  Then: node ${this.scriptPath} connect ${run.id} ${item.id} prints an authorization URL: open it in the same Chrome tab; the founder approves with the brand account; Noyau exchanges the code and stores the tokens itself.${redirect ? ` Redirect URI to register in the app: ${redirect}` : ""}` : null,
+      ].filter(Boolean).join("\n")),
+      "When the access shows present (noyau-playbook status), mark the setup step done with what was created (project, app, client names), never a key.",
+    ];
   }
 
   accountBrief(run, book) {
@@ -637,7 +703,7 @@ export class PlaybookService {
       `Full plan: node ${social} plan ${run.id} · images: node ${social} assets ${run.id} (refine: node ${social} ${account.assets.banner ? "banner" : "avatar"} ${run.id} --variant 1-3, design brief: node ${social} spec) · handle check: node ${social} check-handle ${book.form.network} <handle> · assisted sign-up: node ${social} signup ${run.id}`,
       run.browser === "chromium"
         ? "Browser: the founder chose the isolated mission browser for this run: noyau-browser open <url> (no --chrome)."
-        : "Browser: the founder's own Chrome on this computer, never the isolated Chromium: start with noyau-browser open <url> --chrome; read, click, type, upload, fill-secret and ask then act in that tab, which the founder watches live. Never drive Chrome with other browser tools (Claude in Chrome, Chrome MCP) for this playbook: the founder cannot watch those from the run. If it answers that no Chrome is connected, stop and tell the founder to connect it in Settings > Chrome for agents; never switch browsers on your own. A site \"not allowed yet\" needs the founder's Allow, which they give from the run in Noyau (even away from this PC) or in the Noyau panel in Chrome: ask for it with noyau-browser ask, then wait.",
+        : CHROME_RULES,
       "Rules: one account for this brand on this network, never more; work only in that browser, which the founder can watch; captchas, SMS or e-mail codes, phone checks and accepting the terms are the founder's: hand over with noyau-browser ask \"<what to do>\" and wait. Never solve a captcha, never use a captcha solver, never accept terms for them.",
       "Finish with a summary: profile URL, handle, what was set (bio, avatar, banner, link, category, privacy) and what is left.",
     ].join("\n");
@@ -658,7 +724,7 @@ export class PlaybookService {
       const accessBlocks = (accessId) => shaped.steps.filter((step) => step.access === accessId).reduce((sum, step) => sum + 1 + blocking.get(step.id), 0);
       for (const item of shaped.access) {
         const state = run.access[item.id] || {};
-        if (state.present && state.ok !== false) continue;
+        if ((state.present && state.ok !== false) || agentSetupPending(run, item)) continue;
         items.push({ kind: "access", runId: run.id, playbookId: book.id, playbook: book.title, id: item.id, title: item.title || { fr: item.service, en: item.service }, service: item.service, url: item.url, error: state.error || null, blocking: accessBlocks(item.id) || 1, order: -1, paused: run.status === "paused" });
       }
       for (const question of list(run.questions).filter((item) => !item.answer)) {

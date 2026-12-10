@@ -4,6 +4,7 @@
   "icon": "video",
   "level": "full",
   "category": "content",
+  "account": "youtube-channel",
   "cover": "youtube-shorts.webp",
   "duration": { "fr": "1 semaine, puis en continu", "en": "1 week, then ongoing", "es": "1 semana y luego de forma continua", "de": "1 Woche, dann laufend" },
   "services": ["youtube"],
@@ -165,7 +166,10 @@
   "prerequisites": [
     {
       "id": "account",
-      "title": { "fr": "Un compte YouTube", "en": "A YouTube account", "es": "Una cuenta de YouTube", "de": "Ein YouTube-Konto" }
+      "title": { "fr": "Un compte YouTube", "en": "A YouTube account", "es": "Una cuenta de YouTube", "de": "Ein YouTube-Konto" },
+      "detect": {
+        "account": true
+      }
     },
     {
       "id": "product",
@@ -180,6 +184,11 @@
       "id": "youtube",
       "service": "YouTube",
       "verify": "youtube",
+      "setup": "youtube-setup",
+      "oauth": {
+        "provider": "google",
+        "scopes": ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly"]
+      },
       "when": {
         "method": ["official"]
       },
@@ -263,10 +272,24 @@
   ],
   "steps": [
     {
+      "id": "youtube-setup",
+      "kind": "auto",
+      "stage": "access",
+      "lane": "publish",
+      "access": "youtube",
+      "when": {
+        "method": ["official"]
+      },
+      "title": { "fr": "Configurer la publication YouTube dans ton Chrome", "en": "Set up YouTube publishing in your Chrome", "es": "Configurar la publicación en YouTube en tu Chrome", "de": "YouTube-Veröffentlichung in deinem Chrome einrichten" },
+      "detail": { "fr": "L'agent crée un projet Google Cloud, active YouTube Data API v3, remplit l'écran de consentement OAuth (externe, en production) et crée un client OAuth (application Web) avec l'URI de redirection de Noyau. L'ID et le secret du client vont directement au Coffre ; tu autorises ensuite l'accès avec le compte de la marque et Noyau enregistre les jetons.", "en": "The agent creates a Google Cloud project, enables YouTube Data API v3, fills in the OAuth consent screen (external, in production) and creates an OAuth client (web app) with Noyau's redirect URI. The client ID and secret go straight to the vault; you then approve access with the brand account and Noyau stores the tokens.", "es": "El agente crea un proyecto de Google Cloud, activa YouTube Data API v3, completa la pantalla de consentimiento OAuth (externa, en producción) y crea un cliente OAuth (aplicación web) con la URI de redirección de Noyau. El ID y el secreto del cliente van directamente a la Bóveda; luego autorizas el acceso con la cuenta de la marca y Noyau guarda los tokens.", "de": "Der Agent legt ein Google-Cloud-Projekt an, aktiviert YouTube Data API v3, füllt den OAuth-Zustimmungsbildschirm aus (extern, in Produktion) und erstellt einen OAuth-Client (Webanwendung) mit der Weiterleitungs-URI von Noyau. Client-ID und Secret gehen direkt in den Tresor; danach gibst du den Zugriff mit dem Markenkonto frei und Noyau speichert die Tokens." },
+      "tips": { "fr": "Tu ne fais que te connecter à Google (mot de passe, code) et cliquer sur « Continuer » quand Google indique que l'application n'est pas validée : c'est ton propre projet. En production, le jeton d'actualisation n'expire pas au bout de 7 jours.", "en": "You only sign in to Google (password, code) and click “Continue” when Google says the app is not verified: it is your own project. In production, the refresh token does not expire after 7 days.", "es": "Solo inicias sesión en Google (contraseña, código) y pulsas «Continuar» cuando Google indica que la aplicación no está verificada: es tu propio proyecto. En producción, el token de actualización no caduca a los 7 días.", "de": "Du meldest dich nur bei Google an (Passwort, Code) und klickst auf „Weiter“, wenn Google meldet, dass die App nicht bestätigt ist: Es ist dein eigenes Projekt. In Produktion läuft das Aktualisierungstoken nicht nach 7 Tagen ab." }
+    },
+    {
       "id": "youtube-key",
       "kind": "access",
       "stage": "access",
       "access": "youtube",
+      "needs": ["youtube-setup"],
       "when": {
         "method": ["official"]
       },

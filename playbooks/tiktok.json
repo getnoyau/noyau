@@ -4,6 +4,7 @@
   "icon": "video",
   "level": "full",
   "category": "content",
+  "account": "tiktok-account",
   "cover": "tiktok.webp",
   "duration": { "fr": "1 semaine, puis en continu", "en": "1 week, then ongoing", "es": "1 semana y luego de forma continua", "de": "1 Woche, dann laufend" },
   "services": ["tiktok"],
@@ -165,7 +166,10 @@
   "prerequisites": [
     {
       "id": "account",
-      "title": { "fr": "Un compte TikTok", "en": "A TikTok account", "es": "Una cuenta de TikTok", "de": "Ein TikTok-Konto" }
+      "title": { "fr": "Un compte TikTok", "en": "A TikTok account", "es": "Una cuenta de TikTok", "de": "Ein TikTok-Konto" },
+      "detect": {
+        "account": true
+      }
     },
     {
       "id": "product",
@@ -180,6 +184,11 @@
       "id": "tiktok",
       "service": "TikTok",
       "verify": "tiktok",
+      "setup": "tiktok-setup",
+      "oauth": {
+        "provider": "tiktok",
+        "scopes": ["user.info.basic", "video.publish", "video.upload"]
+      },
       "when": {
         "method": ["official"]
       },
@@ -262,10 +271,24 @@
   ],
   "steps": [
     {
+      "id": "tiktok-setup",
+      "kind": "auto",
+      "stage": "access",
+      "lane": "publish",
+      "access": "tiktok",
+      "when": {
+        "method": ["official"]
+      },
+      "title": { "fr": "Configurer la publication TikTok dans ton Chrome", "en": "Set up TikTok publishing in your Chrome", "es": "Configurar la publicación en TikTok en tu Chrome", "de": "TikTok-Veröffentlichung in deinem Chrome einrichten" },
+      "detail": { "fr": "L'agent crée une app sur TikTok for Developers, ajoute Login Kit et Content Posting API (publication directe), coche les autorisations, déclare l'URI de redirection de Noyau et, dans le bac à sable, ajoute le compte de la marque comme utilisateur cible. La clé et le secret du client vont directement au Coffre ; tu autorises ensuite l'accès avec le compte de la marque et Noyau enregistre les jetons.", "en": "The agent creates an app on TikTok for Developers, adds Login Kit and the Content Posting API (direct post), ticks the scopes, registers Noyau's redirect URI and, in the sandbox, adds the brand account as a target user. The client key and secret go straight to the vault; you then approve access with the brand account and Noyau stores the tokens.", "es": "El agente crea una app en TikTok for Developers, añade Login Kit y Content Posting API (publicación directa), marca los permisos, registra la URI de redirección de Noyau y, en el sandbox, añade la cuenta de la marca como usuario objetivo. La clave y el secreto del cliente van directamente a la Bóveda; luego autorizas el acceso con la cuenta de la marca y Noyau guarda los tokens.", "de": "Der Agent legt eine App bei TikTok for Developers an, fügt Login Kit und die Content Posting API (Direktveröffentlichung) hinzu, wählt die Berechtigungen, trägt die Weiterleitungs-URI von Noyau ein und fügt in der Sandbox das Markenkonto als Zielnutzer hinzu. Client-Key und Secret gehen direkt in den Tresor; danach gibst du den Zugriff mit dem Markenkonto frei und Noyau speichert die Tokens." },
+      "tips": { "fr": "TikTok n'accepte qu'une URI de redirection en https sur un domaine : il faut l'adresse publique de Noyau. Avant l'audit de TikTok, les vidéos sortent en « Moi uniquement ».", "en": "TikTok only accepts an https redirect URI on a domain: Noyau's public address is needed. Before TikTok's audit, videos go out as “Only me”.", "es": "TikTok solo acepta una URI de redirección https en un dominio: hace falta la dirección pública de Noyau. Antes de la auditoría de TikTok, los vídeos salen como «Solo yo».", "de": "TikTok akzeptiert nur eine https-Weiterleitungs-URI auf einer Domain: Die öffentliche Adresse von Noyau wird benötigt. Vor TikToks Prüfung erscheinen Videos als „Nur ich“." }
+    },
+    {
       "id": "tiktok-key",
       "kind": "access",
       "stage": "access",
       "access": "tiktok",
+      "needs": ["tiktok-setup"],
       "when": {
         "method": ["official"]
       },

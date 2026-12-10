@@ -490,6 +490,22 @@ test("a lent tab gets an image for a file field as base64, only images, and logs
   assert.equal((await uploading).name, "avatar.png");
 });
 
+test("a lent tab saves a key the page shows straight to the vault: the agent gets the names, never the value", async () => {
+  const tab = new LentTab({ sessionId: "s1", profileId: "alex", tokenId: "t1", url: "https://console.cloud.google.com/apis/credentials", now: Date.now, requested: true });
+  const stored = [];
+  const saving = tab.captureSecret("agent", { name: "YouTube", secret: "YOUTUBE_CLIENT_SECRET", selector: "#client-secret" }, async (value) => { stored.push(value); return { service: "YouTube", pending: false }; });
+  const action = await tab.next(50);
+  assert.deepEqual({ type: action.type, selector: action.selector }, { type: "capture", selector: "#client-secret" });
+  tab.complete(action.id, { ok: true, result: { value: " GOCSPX-shown-once " } });
+  assert.deepEqual(await saving, { name: "YouTube", secret: "YOUTUBE_CLIENT_SECRET", saved: true, pending: false });
+  assert.deepEqual(stored, ["GOCSPX-shown-once"]);
+  assert.ok(!JSON.stringify(tab.state()).includes("GOCSPX"), "never in the step log or the state");
+  const empty = tab.captureSecret("agent", { name: "YouTube", secret: "X", selector: "#none" }, async () => ({ service: "YouTube" }));
+  const next = await tab.next(50);
+  tab.complete(next.id, { ok: true, result: { value: "" } });
+  await assert.rejects(empty, /shows no value/);
+});
+
 test("routes: the founder brings the agent's Chrome tab to the front; the agent cannot", async (t) => {
   const { call, tokenFor } = await serve(t);
   const alex = await tokenFor("alex");

@@ -36,6 +36,7 @@ export const AGENT_ROUTES = [
   rule("POST", `/api/agent/playbooks/${ID}/steps/${ID}`),
   rule("POST", `/api/agent/playbooks/${ID}/questions`),
   rule("GET", `/api/agent/playbooks/${ID}/questions/${ID}`),
+  rule("POST", `/api/agent/playbooks/${ID}/access/${ID}/connect`),
   // Its project's "To validate" queue: submit, read comments, mark them applied; deciding stays with the founder.
   rule("GET POST", "/api/agent/reviews"),
   rule("POST", `/api/agent/reviews/${ID}/applied`),
@@ -73,7 +74,7 @@ export const AGENT_ROUTES = [
   // scripts/noyau-browser.mjs: the agent's own mission browser (routes/mission-browser.js checks it is its own);
   // taking over, annotating and watching the stream stay with the user.
   rule("GET DELETE", `/api/sessions/${ID}/browser`),
-  rule("POST", `/api/sessions/${ID}/browser/(?:open|action|viewport|recordings|recordings/stop|ask|fill-secret|upload)`),
+  rule("POST", `/api/sessions/${ID}/browser/(?:open|action|viewport|recordings|recordings/stop|ask|fill-secret|save-secret|upload)`),
   rule("GET", `/api/sessions/${ID}/browser/(?:read|screenshot|annotations|recordings(?:/${ID})?|ask/${ID})`),
   rule("DELETE", `/api/sessions/${ID}/browser/ask/${ID}`),
   // scripts/noyau-google.mjs: tools on the owner's Google account; linking and approving stay with the member.

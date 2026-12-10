@@ -30,6 +30,9 @@ const USAGE = `Usage: node scripts/noyau-browser.mjs <command>
                            (vault locked: kept sealed until the next unlock); you only get the entry name
   fill-secret --name <ENTRY> [--secret password] [--selector css]
                            type a value from the project vault (unlocked) without seeing it
+  save-secret --name <ENTRY> --secret <NAME> --selector <css>
+                           store the value a field or text on the page shows (API key, client secret) in the project
+                           vault under ENTRY / NAME, without seeing it
   close`;
 const ASK_POLL_MS = 50_000;
 const botCheckLine = (kind) => (kind ? `[bot check: ${kind}] ${BOT_CHECK_HINT}` : "");
@@ -131,6 +134,11 @@ async function main(argv) {
       const body = { generate, name: flag("--name"), username: flag("--username"), email: flag("--email"), url: flag("--url"), notes: flag("--notes"), selector: flag("--selector"), secret: flag("--secret"), length: Number(flag("--length")) || undefined };
       if (!body.name) throw new Error("Give the vault entry name: --name INSTAGRAM_NOYAU");
       return print(await api("/fill-secret", { method: "POST", body: Object.fromEntries(Object.entries(body).filter(([, value]) => value !== null && value !== undefined)) }));
+    }
+    case "save-secret": {
+      const body = { name: flag("--name"), secret: flag("--secret"), selector: flag("--selector") };
+      if (!body.name || !body.secret || !body.selector) throw new Error("Usage: save-secret --name <ENTRY> --secret <NAME> --selector <css>");
+      return print(await api("/save-secret", { method: "POST", body }));
     }
     case "close": return print(await api("", { method: "DELETE" }));
     default: throw new Error(`Unknown command "${command}".\n${USAGE}`);

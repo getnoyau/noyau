@@ -147,6 +147,15 @@ export function operateInTab(action) {
     return { ok: true };
   }
 
+  // Only Noyau sends this (save-secret): a key the page shows goes to the project vault; the agent never gets it.
+  if (action.type === "capture") {
+    const node = find(action.selector);
+    if (!node || node.closest("[data-noyau-lend]")) return failWith("not-found");
+    const value = (node.matches?.("input,textarea") ? node.value : node.textContent || "").trim();
+    if (!value) return failWith("not-found");
+    return { ok: true, result: { value: value.slice(0, 20_000) } };
+  }
+
   if (action.type === "upload") {
     const picked = find(action.selector);
     // The button that opens the picker: its own file input, else the one in its form or label, else the page's only one.
@@ -382,7 +391,7 @@ export class Lending {
     const [injected] = await this.chromeApi.scripting.executeScript({ target: { tabId: this.tabId }, func: operateInTab, args: [action] });
     const outcome = injected?.result || { ok: false, code: "failed" };
     if (outcome.ok) {
-      this.step({ read: "Read the page", click: "Clicked", type: "Typed in a field", press: `Pressed ${action.key}`, scroll: "Scrolled" }[action.type] || action.type);
+      this.step({ read: "Read the page", click: "Clicked", type: "Typed in a field", press: `Pressed ${action.key}`, scroll: "Scrolled", capture: "Saved a value to the vault" }[action.type] || action.type);
       // A click may start a navigation: give it a moment, then report where the tab is.
       if (action.type === "click" || action.type === "press") await this.sleep(SETTLE_MS);
       await this.refreshPage();

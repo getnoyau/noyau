@@ -10,6 +10,13 @@ const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 // Same rule as a skill folder name (apps/server/skills-manager.js SKILL_NAME).
 const SKILL = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const list = (value) => (Array.isArray(value) ? value : []);
+// Providers the server can run an authorization-code exchange for (apps/server/playbook-oauth.js).
+export const OAUTH_PROVIDERS = ["google", "instagram", "tiktok"];
+
+// An access an agent creates itself (its setup step) is not the founder's while that step is open: they paste it only if the agent's step was dropped.
+export function agentSetupPending(run, item) {
+  return Boolean(item.setup) && !["done", "skipped"].includes(run?.steps?.[item.setup]?.state);
+}
 
 // Throws on a malformed playbook: a broken catalog file must fail tests, not a founder's run.
 export function validatePlaybook(book, fileId = book?.id) {
@@ -36,6 +43,13 @@ export function validatePlaybook(book, fileId = book?.id) {
     if (!ID.test(item.id || "") || accessIds.has(item.id)) throw new Error(`${book.id}: bad or duplicate access id ${item.id}`);
     if (!item.service || !list(item.fields).length) throw new Error(`${book.id}/${item.id}: access needs service and fields`);
     accessIds.add(item.id);
+    if (item.oauth !== undefined && !OAUTH_PROVIDERS.includes(item.oauth?.provider)) throw new Error(`${book.id}/${item.id}: unknown oauth provider ${item.oauth?.provider}`);
+  }
+  if (book.account !== undefined && (!ID.test(book.account || "") || book.account === book.id)) throw new Error(`${book.id}: account must name an account playbook`);
+  for (const item of list(book.access)) {
+    if (item.setup === undefined) continue;
+    const setup = steps.find((step) => step.id === item.setup);
+    if (!setup || setup.kind !== "auto" || setup.access !== item.id) throw new Error(`${book.id}/${item.id}: setup must be an auto step tied to this access`);
   }
   for (const step of steps) {
     for (const need of list(step.needs)) if (!ids.has(need)) throw new Error(`${book.id}/${step.id}: unknown need ${need}`);
@@ -173,7 +187,7 @@ export function planCounts(book, settings) {
   const { steps, access } = plan(book, settings);
   // A before-launch form is one action, and so is the browser hand-over it implies (captcha, terms, codes).
   const formActions = book.form ? 2 : 0;
-  return { steps: steps.length, founderActions: steps.filter((step) => step.kind === "manual" || step.kind === "founder").length + access.length + formActions, approvals: steps.filter((step) => step.gate === "approve").length };
+  return { steps: steps.length, founderActions: steps.filter((step) => step.kind === "manual" || step.kind === "founder").length + access.filter((item) => !item.setup).length + formActions, approvals: steps.filter((step) => step.gate === "approve").length };
 }
 
 // Catalog order: complete playbooks before outlines, then by id, the same on the server and in the demo.
@@ -206,15 +220,16 @@ export function runView(book, run) {
     }));
     const finished = (step) => ["done", "skipped"].includes(step.state);
     const done = steps.filter(finished).length;
-    const accessView = shaped.access.map((item) => ({ ...publicAccess(item), ...run.access?.[item.id] }));
-    const accessOk = (item) => item.present && item.ok !== false;
+    // optional while an agent sets it up: the launch does not wait for it, the founder's list does not show it.
+    const accessView = shaped.access.map((item) => ({ ...publicAccess(item), ...run.access?.[item.id], ...(agentSetupPending(run, item) ? { optional: true, setupStep: item.setup } : {}) }));
+    const accessOk = (item) => (item.present && item.ok !== false) || Boolean(item.setupStep);
     // Founder actions left: every token still to paste, every step that waits on the founder (approvals included).
     // An agent's question is the founder's to answer, like a step: newest first.
     const questions = list(run.questions).map((item) => ({ ...item })).sort((a, b) => Number(Boolean(a.answer)) - Number(Boolean(b.answer)) || (b.askedAt || 0) - (a.askedAt || 0));
     const founderLeft = accessView.filter((item) => !accessOk(item)).length
       + steps.filter((step) => !finished(step) && step.kind !== "access" && (step.owner === "founder" || (step.state === "waiting" && step.gate === "approve"))).length
       + questions.filter((item) => !item.answer).length;
-    const founderTotal = shaped.access.length + steps.filter((step) => step.kind !== "access" && (step.owner === "founder" || step.gate === "approve")).length + questions.length;
+    const founderTotal = accessView.filter((item) => !item.setupStep).length + steps.filter((step) => step.kind !== "access" && (step.owner === "founder" || step.gate === "approve")).length + questions.length;
     const stageList = list(book.stages).length ? list(book.stages) : [{ id: "all", title: book.title }];
     const stageOf = (step) => (list(book.stages).length ? step.stage || stageList[0].id : "all");
     const stages = stageList.map((stage) => {
@@ -230,7 +245,7 @@ export function runView(book, run) {
       inventoryAt: run.inventoryAt || null, launchedAt: run.launchedAt || null, created: run.created, agentIds: run.agentIds,
       progress: { done, total: steps.length, percent: steps.length ? Math.round((done / steps.length) * 100) : 100 },
       founder: { left: founderLeft, total: founderTotal }, stages, currentStage: current?.id || null,
-      quizAt: run.quizAt || null, inputs: run.inputs || null, credential: run.credential || null, browser: run.browser || (book.form ? "chrome" : null), prerequisites: list(book.prerequisites).map((item) => ({ ...item, met: Boolean(run.prereqs?.[item.id]) })),
+      quizAt: run.quizAt || null, inputs: run.inputs || null, credential: run.credential || null, account: run.account || null, browser: run.browser || (book.form ? "chrome" : null), prerequisites: list(book.prerequisites).map((item) => ({ ...item, met: Boolean(run.prereqs?.[item.id]) })),
       hidden: book.steps.length - steps.length,
       playbook: { ...storeFields(book), title: book.title, summary: book.summary, goal: book.goal, done: book.done, stack: list(book.stack), warnings: list(book.warnings), settings: list(book.settings), form: formView(book), agents: list(book.agents).map(({ role, title }) => ({ role, title })) },
       access: accessView,
