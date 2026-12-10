@@ -6,7 +6,10 @@
   "category": "grow",
   "cover": "youtube-channel.webp",
   "duration": {
-    "en": "About 30 minutes, with you for the codes"
+    "fr": "Environ 30 minutes, avec toi pour les codes",
+    "en": "About 30 minutes, with you for the codes",
+    "es": "Unos 30 minutos, contigo para los códigos",
+    "de": "Etwa 30 Minuten, mit dir für die Codes"
   },
   "services": [
     "youtube"
@@ -14,16 +17,28 @@
   "author": "Noyau",
   "license": "MIT",
   "title": {
-    "en": "YouTube brand channel"
+    "fr": "Chaîne YouTube de la marque",
+    "en": "YouTube brand channel",
+    "es": "Canal de YouTube de la marca",
+    "de": "YouTube-Kanal der Marke"
   },
   "summary": {
-    "en": "Creates your brand's YouTube channel in the mission browser and sets it up: handle, bio, avatar, banner, link. You only step in for captchas, codes and the terms."
+    "fr": "Crée la chaîne YouTube de ta marque dans le navigateur de mission et la configure : identifiant, bio, avatar, bannière, lien. Tu n'interviens que pour les captchas, les codes et les conditions.",
+    "en": "Creates your brand's YouTube channel in the mission browser and sets it up: handle, bio, avatar, banner, link. You only step in for captchas, codes and the terms.",
+    "es": "Crea el canal de YouTube de tu marca en el navegador de misión y lo configura: nombre de usuario, bio, avatar, banner, enlace. Solo intervienes para captchas, códigos y condiciones.",
+    "de": "Erstellt den YouTube-Kanal deiner Marke im Missionsbrowser und richtet ihn ein: Handle, Bio, Avatar, Banner, Link. Du greifst nur bei Captchas, Codes und den Nutzungsbedingungen ein."
   },
   "goal": {
-    "en": "One YouTube channel for the brand, with its login in the vault and a complete profile."
+    "fr": "Une chaîne YouTube pour la marque, avec ses identifiants dans le coffre-fort et un profil complet.",
+    "en": "One YouTube channel for the brand, with its login in the vault and a complete profile.",
+    "es": "Un canal de YouTube para la marca, con su acceso en la bóveda y un perfil completo.",
+    "de": "Ein YouTube-Kanal für die Marke, mit Zugangsdaten im Tresor und vollständigem Profil."
   },
   "done": {
-    "en": "The channel exists, its password is in the vault, the profile is filled in and you have its URL."
+    "fr": "La chaîne existe, son mot de passe est dans le coffre-fort, le profil est rempli et tu as son URL.",
+    "en": "The channel exists, its password is in the vault, the profile is filled in and you have its URL.",
+    "es": "El canal existe, su contraseña está en la bóveda, el perfil está completo y tienes su URL.",
+    "de": "Der Kanal existiert, sein Passwort liegt im Tresor, das Profil ist ausgefüllt und du hast seine URL."
   },
   "form": {
     "kind": "social-account",
@@ -33,41 +48,62 @@
     {
       "label": "Mission browser",
       "why": {
-        "en": "You watch the sign-up live and take over from your phone for captchas and codes."
+        "fr": "Tu suis l'inscription en direct et tu prends la main depuis ton téléphone pour les captchas et les codes.",
+        "en": "You watch the sign-up live and take over from your phone for captchas and codes.",
+        "es": "Ves el registro en directo y tomas el control desde tu móvil para captchas y códigos.",
+        "de": "Du verfolgst die Anmeldung live und übernimmst vom Handy aus für Captchas und Codes."
       }
     },
     {
       "label": "Vault",
       "why": {
-        "en": "The password is generated and typed server-side; no agent ever sees it."
+        "fr": "Le mot de passe est généré et saisi côté serveur ; aucun agent ne le voit jamais.",
+        "en": "The password is generated and typed server-side; no agent ever sees it.",
+        "es": "La contraseña se genera y se escribe en el servidor; ningún agente la ve nunca.",
+        "de": "Das Passwort wird serverseitig erzeugt und eingegeben; kein Agent sieht es je."
       }
     }
   ],
   "warnings": [
     {
-      "en": "One YouTube channel per brand. No mass creation, no proxies, no captcha solvers."
+      "fr": "Une chaîne YouTube par marque. Pas de création en masse, pas de proxys, pas de solveurs de captcha.",
+      "en": "One YouTube channel per brand. No mass creation, no proxies, no captcha solvers.",
+      "es": "Un canal de YouTube por marca. Sin creación masiva, sin proxies, sin resolvedores de captcha.",
+      "de": "Ein YouTube-Kanal pro Marke. Keine Massenerstellung, keine Proxys, keine Captcha-Löser."
     },
     {
-      "en": "You accept the network's terms yourself: the agent hands the browser to you for it."
+      "fr": "Tu acceptes toi-même les conditions du réseau : l'agent te passe le navigateur pour ça.",
+      "en": "You accept the network's terms yourself: the agent hands the browser to you for it.",
+      "es": "Aceptas tú mismo las condiciones de la red: el agente te pasa el navegador para ello.",
+      "de": "Die Nutzungsbedingungen des Netzwerks akzeptierst du selbst: Der Agent übergibt dir dafür den Browser."
     }
   ],
   "stages": [
     {
       "id": "prepare",
       "title": {
-        "en": "Preparation"
+        "fr": "Préparation",
+        "en": "Preparation",
+        "es": "Preparación",
+        "de": "Vorbereitung"
       }
     },
     {
       "id": "signup",
       "title": {
-        "en": "Sign-up"
+        "fr": "Inscription",
+        "en": "Sign-up",
+        "es": "Registro",
+        "de": "Anmeldung"
       }
     },
     {
       "id": "profile",
       "title": {
-        "en": "Profile"
+        "fr": "Profil",
+        "en": "Profile",
+        "es": "Perfil",
+        "de": "Profil"
       }
     }
   ],
@@ -77,22 +113,34 @@
       "type": "choice",
       "recommend": "yes",
       "question": {
-        "en": "Draft a first pinned post?"
+        "fr": "Rédiger un premier post épinglé ?",
+        "en": "Draft a first pinned post?",
+        "es": "¿Redactar una primera publicación fijada?",
+        "de": "Einen ersten angehefteten Beitrag entwerfen?"
       },
       "why": {
-        "en": "A profile with a pinned post explains the brand to the first visitors."
+        "fr": "Un profil avec un post épinglé présente la marque aux premiers visiteurs.",
+        "en": "A profile with a pinned post explains the brand to the first visitors.",
+        "es": "Un perfil con una publicación fijada explica la marca a los primeros visitantes.",
+        "de": "Ein Profil mit angeheftetem Beitrag erklärt den ersten Besuchern die Marke."
       },
       "options": [
         {
           "id": "yes",
           "label": {
-            "en": "Yes, draft it for my approval"
+            "fr": "Oui, rédige-le pour que je valide",
+            "en": "Yes, draft it for my approval",
+            "es": "Sí, redáctala para que la apruebe",
+            "de": "Ja, entwirf ihn zur Freigabe"
           }
         },
         {
           "id": "no",
           "label": {
-            "en": "No, profile only"
+            "fr": "Non, juste le profil",
+            "en": "No, profile only",
+            "es": "No, solo el perfil",
+            "de": "Nein, nur das Profil"
           }
         }
       ]
@@ -106,10 +154,16 @@
       "kind": "auto",
       "needs": [],
       "title": {
-        "en": "Check which handles are free"
+        "fr": "Vérifier les identifiants libres",
+        "en": "Check which handles are free",
+        "es": "Comprobar qué nombres de usuario están libres",
+        "de": "Freie Handles prüfen"
       },
       "detail": {
-        "en": "Try the handle candidates in order (noyau-social.mjs plan lists them within YouTube's rules). Check with noyau-social.mjs check-handle, or with the sign-up form's own message. Note the first free one in the step."
+        "fr": "Essaie les identifiants candidats dans l'ordre (noyau-social.mjs plan les liste selon les règles de YouTube). Vérifie avec noyau-social.mjs check-handle, ou avec le message du formulaire d'inscription. Note le premier libre dans l'étape.",
+        "en": "Try the handle candidates in order (noyau-social.mjs plan lists them within YouTube's rules). Check with noyau-social.mjs check-handle, or with the sign-up form's own message. Note the first free one in the step.",
+        "es": "Prueba los nombres de usuario candidatos en orden (noyau-social.mjs plan los lista según las reglas de YouTube). Comprueba con noyau-social.mjs check-handle o con el mensaje del propio formulario de registro. Anota el primero libre en el paso.",
+        "de": "Probiere die Handle-Kandidaten der Reihe nach (noyau-social.mjs plan listet sie nach den Regeln von YouTube). Prüfe mit noyau-social.mjs check-handle oder mit der Meldung des Anmeldeformulars. Notiere das erste freie im Schritt."
       }
     },
     {
@@ -120,10 +174,16 @@
       "gate": "approve",
       "needs": [],
       "title": {
-        "en": "Write the bio"
+        "fr": "Écrire la bio",
+        "en": "Write the bio",
+        "es": "Escribir la bio",
+        "de": "Bio schreiben"
       },
       "detail": {
-        "en": "Write the display name and bio in the chosen language and tone, within YouTube's limit (noyau-social.mjs plan gives it). Submit it for approval."
+        "fr": "Écris le nom affiché et la bio dans la langue et le ton choisis, dans la limite de YouTube (noyau-social.mjs plan la donne). Soumets-les pour validation.",
+        "en": "Write the display name and bio in the chosen language and tone, within YouTube's limit (noyau-social.mjs plan gives it). Submit it for approval.",
+        "es": "Escribe el nombre visible y la bio en el idioma y tono elegidos, dentro del límite de YouTube (noyau-social.mjs plan lo indica). Envíalos para aprobación.",
+        "de": "Schreib Anzeigenamen und Bio in der gewählten Sprache und Tonalität, innerhalb des Limits von YouTube (noyau-social.mjs plan nennt es). Reich sie zur Freigabe ein."
       }
     },
     {
@@ -133,10 +193,16 @@
       "kind": "auto",
       "needs": [],
       "title": {
-        "en": "Export the avatar and banner"
+        "fr": "Exporter l'avatar et la bannière",
+        "en": "Export the avatar and banner",
+        "es": "Exportar el avatar y el banner",
+        "de": "Avatar und Banner exportieren"
       },
       "detail": {
-        "en": "Run noyau-social.mjs assets: it draws the avatar and the banner at YouTube's sizes from the logo, in the project's .noyau/social folder. Check them before upload."
+        "fr": "Lance noyau-social.mjs assets : il dessine l'avatar et la bannière aux tailles de YouTube à partir du logo, dans le dossier .noyau/social du projet. Vérifie-les avant l'envoi.",
+        "en": "Run noyau-social.mjs assets: it draws the avatar and the banner at YouTube's sizes from the logo, in the project's .noyau/social folder. Check them before upload.",
+        "es": "Ejecuta noyau-social.mjs assets: dibuja el avatar y el banner a los tamaños de YouTube a partir del logo, en la carpeta .noyau/social del proyecto. Revísalos antes de subirlos.",
+        "de": "Führe noyau-social.mjs assets aus: Es zeichnet Avatar und Banner in den Größen von YouTube aus dem Logo, im Ordner .noyau/social des Projekts. Prüfe sie vor dem Hochladen."
       },
       "detect": {
         "files": [
@@ -159,10 +225,16 @@
         ]
       },
       "title": {
-        "en": "Draft the pinned post"
+        "fr": "Rédiger le post épinglé",
+        "en": "Draft the pinned post",
+        "es": "Redactar la publicación fijada",
+        "de": "Angehefteten Beitrag entwerfen"
       },
       "detail": {
-        "en": "Draft a channel trailer script and a community post, in the brand's tone. Submit it for approval; publish it only after the profile is set."
+        "fr": "Rédige un script de bande-annonce de chaîne et un post communauté, dans le ton de la marque. Soumets-les pour validation ; publie seulement une fois le profil prêt.",
+        "en": "Draft a channel trailer script and a community post, in the brand's tone. Submit it for approval; publish it only after the profile is set.",
+        "es": "Redacta un guion de tráiler del canal y una publicación de comunidad, con el tono de la marca. Envíalos para aprobación; publica solo cuando el perfil esté listo.",
+        "de": "Entwirf ein Skript für den Kanaltrailer und einen Community-Beitrag, im Ton der Marke. Reich sie zur Freigabe ein; veröffentliche erst, wenn das Profil steht."
       }
     },
     {
@@ -174,10 +246,16 @@
         "handles"
       ],
       "title": {
-        "en": "Sign up on YouTube"
+        "fr": "S'inscrire sur YouTube",
+        "en": "Sign up on YouTube",
+        "es": "Registrarse en YouTube",
+        "de": "Bei YouTube registrieren"
       },
       "detail": {
-        "en": "Open the mission browser and run noyau-social.mjs signup: it fills the e-mail, name and handle, types the password from the vault, then hands the browser to the founder (noyau-browser ask) for the captcha, the terms and the codes. If a field is missing, finish by hand with noyau-browser read / type / click."
+        "fr": "Ouvre le navigateur de mission et lance noyau-social.mjs signup : il remplit l'e-mail, le nom et l'identifiant, saisit le mot de passe depuis le coffre-fort, puis passe le navigateur au fondateur (noyau-browser ask) pour le captcha, les conditions et les codes. S'il manque un champ, termine à la main avec noyau-browser read / type / click.",
+        "en": "Open the mission browser and run noyau-social.mjs signup: it fills the e-mail, name and handle, types the password from the vault, then hands the browser to the founder (noyau-browser ask) for the captcha, the terms and the codes. If a field is missing, finish by hand with noyau-browser read / type / click.",
+        "es": "Abre el navegador de misión y ejecuta noyau-social.mjs signup: rellena el correo, el nombre y el nombre de usuario, escribe la contraseña desde la bóveda y luego pasa el navegador al fundador (noyau-browser ask) para el captcha, las condiciones y los códigos. Si falta un campo, termina a mano con noyau-browser read / type / click.",
+        "de": "Öffne den Missionsbrowser und führe noyau-social.mjs signup aus: Es füllt E-Mail, Name und Handle aus, gibt das Passwort aus dem Tresor ein und übergibt den Browser dann dem Gründer (noyau-browser ask) für Captcha, Nutzungsbedingungen und Codes. Fehlt ein Feld, mach es von Hand mit noyau-browser read / type / click fertig."
       }
     },
     {
@@ -189,10 +267,16 @@
         "signup"
       ],
       "title": {
-        "en": "Login saved to the vault"
+        "fr": "Identifiants enregistrés dans le coffre-fort",
+        "en": "Login saved to the vault",
+        "es": "Acceso guardado en la bóveda",
+        "de": "Zugangsdaten im Tresor gespeichert"
       },
       "detail": {
-        "en": "Make sure the vault entry exists with the password: the founder confirms the prefilled \"Save to vault\" sheet. If they gave the password in the form, it is already there."
+        "fr": "Vérifie que l'entrée du coffre-fort existe avec le mot de passe : le fondateur confirme la fiche pré-remplie « Enregistrer dans le coffre-fort ». S'il a donné le mot de passe dans le formulaire, il y est déjà.",
+        "en": "Make sure the vault entry exists with the password: the founder confirms the prefilled \"Save to vault\" sheet. If they gave the password in the form, it is already there.",
+        "es": "Asegúrate de que la entrada de la bóveda existe con la contraseña: el fundador confirma la hoja prerrellenada «Guardar en la bóveda». Si dio la contraseña en el formulario, ya está ahí.",
+        "de": "Stell sicher, dass der Tresoreintrag mit dem Passwort existiert: Der Gründer bestätigt das vorausgefüllte Blatt „Im Tresor speichern“. Hat er das Passwort im Formular angegeben, ist es schon da."
       },
       "detect": {
         "credential": true
@@ -209,10 +293,16 @@
         "assets"
       ],
       "title": {
-        "en": "Set up the profile"
+        "fr": "Configurer le profil",
+        "en": "Set up the profile",
+        "es": "Configurar el perfil",
+        "de": "Profil einrichten"
       },
       "detail": {
-        "en": "Signed in, set the name, bio, avatar, banner, link, category and privacy. Create a brand channel (not a personal one) so others can manage it later; set the handle, description, links and banner in YouTube Studio. Upload the images from .noyau/social with noyau-browser upload <file field or photo button> <png>. Anything that asks for a code or a phone goes to the founder with noyau-browser ask."
+        "fr": "Une fois connecté, règle le nom, la bio, l'avatar, la bannière, le lien, la catégorie et la confidentialité. Crée une chaîne de marque (pas une chaîne personnelle) pour que d'autres puissent la gérer plus tard ; règle l'identifiant, la description, les liens et la bannière dans YouTube Studio. Envoie les images de .noyau/social avec noyau-browser upload <champ fichier ou bouton photo> <png>. Tout ce qui demande un code ou un téléphone va au fondateur avec noyau-browser ask.",
+        "en": "Signed in, set the name, bio, avatar, banner, link, category and privacy. Create a brand channel (not a personal one) so others can manage it later; set the handle, description, links and banner in YouTube Studio. Upload the images from .noyau/social with noyau-browser upload <file field or photo button> <png>. Anything that asks for a code or a phone goes to the founder with noyau-browser ask.",
+        "es": "Con la sesión iniciada, configura el nombre, la bio, el avatar, el banner, el enlace, la categoría y la privacidad. Crea un canal de marca (no uno personal) para que otros puedan gestionarlo más adelante; configura el nombre de usuario, la descripción, los enlaces y el banner en YouTube Studio. Sube las imágenes de .noyau/social con noyau-browser upload <campo de archivo o botón de foto> <png>. Todo lo que pida un código o un teléfono va al fundador con noyau-browser ask.",
+        "de": "Angemeldet legst du Name, Bio, Avatar, Banner, Link, Kategorie und Privatsphäre fest. Erstelle einen Markenkanal (keinen persönlichen), damit andere ihn später verwalten können; lege Handle, Beschreibung, Links und Banner in YouTube Studio fest. Lade die Bilder aus .noyau/social mit noyau-browser upload <Dateifeld oder Foto-Button> <png> hoch. Alles, was einen Code oder eine Telefonnummer verlangt, geht mit noyau-browser ask an den Gründer."
       }
     },
     {
@@ -224,10 +314,16 @@
         "profile"
       ],
       "title": {
-        "en": "Report with the profile URL"
+        "fr": "Rendre compte avec l'URL du profil",
+        "en": "Report with the profile URL",
+        "es": "Informar con la URL del perfil",
+        "de": "Mit der Profil-URL berichten"
       },
       "detail": {
-        "en": "Close this step with the profile URL as proof, and post a summary: handle, what was set, what is left (verification, pinned post)."
+        "fr": "Clôture cette étape avec l'URL du profil comme preuve, et publie un résumé : identifiant, ce qui a été réglé, ce qui reste (vérification, post épinglé).",
+        "en": "Close this step with the profile URL as proof, and post a summary: handle, what was set, what is left (verification, pinned post).",
+        "es": "Cierra este paso con la URL del perfil como prueba y publica un resumen: nombre de usuario, lo que se configuró, lo que queda (verificación, publicación fijada).",
+        "de": "Schließ diesen Schritt mit der Profil-URL als Nachweis ab und poste eine Zusammenfassung: Handle, was eingerichtet wurde, was noch fehlt (Verifizierung, angehefteter Beitrag)."
       }
     }
   ],
@@ -239,10 +335,16 @@
         "community"
       ],
       "title": {
-        "en": "YouTube setup"
+        "fr": "Configuration YouTube",
+        "en": "YouTube setup",
+        "es": "Configuración de YouTube",
+        "de": "YouTube-Einrichtung"
       },
       "prompt": {
-        "en": "You create and set up the brand's YouTube channel, with the founder in the loop for what only they may do."
+        "fr": "Tu crées et configures la chaîne YouTube de la marque, avec le fondateur dans la boucle pour ce que lui seul peut faire.",
+        "en": "You create and set up the brand's YouTube channel, with the founder in the loop for what only they may do.",
+        "es": "Creas y configuras el canal de YouTube de la marca, con el fundador al tanto de lo que solo él puede hacer.",
+        "de": "Du erstellst und richtest den YouTube-Kanal der Marke ein und beziehst den Gründer bei allem ein, was nur er tun darf."
       }
     }
   ]

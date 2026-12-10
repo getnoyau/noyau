@@ -6,7 +6,10 @@
   "category": "grow",
   "cover": "tiktok-account.webp",
   "duration": {
-    "en": "About 30 minutes, with you for the codes"
+    "fr": "Environ 30 minutes, avec toi pour les codes",
+    "en": "About 30 minutes, with you for the codes",
+    "es": "Unos 30 minutos, contigo para los códigos",
+    "de": "Etwa 30 Minuten, mit dir für die Codes"
   },
   "services": [
     "tiktok"
@@ -14,16 +17,28 @@
   "author": "Noyau",
   "license": "MIT",
   "title": {
-    "en": "TikTok brand account"
+    "fr": "Compte TikTok de la marque",
+    "en": "TikTok brand account",
+    "es": "Cuenta de TikTok de la marca",
+    "de": "TikTok-Konto der Marke"
   },
   "summary": {
-    "en": "Creates your brand's TikTok account in the mission browser and sets it up: handle, bio, avatar, link. You only step in for captchas, codes and the terms."
+    "fr": "Crée le compte TikTok de ta marque dans le navigateur de mission et le configure : identifiant, bio, avatar, lien. Tu n'interviens que pour les captchas, les codes et les conditions.",
+    "en": "Creates your brand's TikTok account in the mission browser and sets it up: handle, bio, avatar, link. You only step in for captchas, codes and the terms.",
+    "es": "Crea la cuenta de TikTok de tu marca en el navegador de misión y la configura: nombre de usuario, bio, avatar, enlace. Solo intervienes para captchas, códigos y condiciones.",
+    "de": "Erstellt das TikTok-Konto deiner Marke im Missionsbrowser und richtet es ein: Handle, Bio, Avatar, Link. Du greifst nur bei Captchas, Codes und den Nutzungsbedingungen ein."
   },
   "goal": {
-    "en": "One TikTok account for the brand, with its login in the vault and a complete profile."
+    "fr": "Un compte TikTok pour la marque, avec ses identifiants dans le coffre-fort et un profil complet.",
+    "en": "One TikTok account for the brand, with its login in the vault and a complete profile.",
+    "es": "Una cuenta de TikTok para la marca, con su acceso en la bóveda y un perfil completo.",
+    "de": "Ein TikTok-Konto für die Marke, mit Zugangsdaten im Tresor und vollständigem Profil."
   },
   "done": {
-    "en": "The account exists, its password is in the vault, the profile is filled in and you have its URL."
+    "fr": "Le compte existe, son mot de passe est dans le coffre-fort, le profil est rempli et tu as son URL.",
+    "en": "The account exists, its password is in the vault, the profile is filled in and you have its URL.",
+    "es": "La cuenta existe, su contraseña está en la bóveda, el perfil está completo y tienes su URL.",
+    "de": "Das Konto existiert, sein Passwort liegt im Tresor, das Profil ist ausgefüllt und du hast seine URL."
   },
   "form": {
     "kind": "social-account",
@@ -33,41 +48,62 @@
     {
       "label": "Mission browser",
       "why": {
-        "en": "You watch the sign-up live and take over from your phone for captchas and codes."
+        "fr": "Tu suis l'inscription en direct et tu prends la main depuis ton téléphone pour les captchas et les codes.",
+        "en": "You watch the sign-up live and take over from your phone for captchas and codes.",
+        "es": "Ves el registro en directo y tomas el control desde tu móvil para captchas y códigos.",
+        "de": "Du verfolgst die Anmeldung live und übernimmst vom Handy aus für Captchas und Codes."
       }
     },
     {
       "label": "Vault",
       "why": {
-        "en": "The password is generated and typed server-side; no agent ever sees it."
+        "fr": "Le mot de passe est généré et saisi côté serveur ; aucun agent ne le voit jamais.",
+        "en": "The password is generated and typed server-side; no agent ever sees it.",
+        "es": "La contraseña se genera y se escribe en el servidor; ningún agente la ve nunca.",
+        "de": "Das Passwort wird serverseitig erzeugt und eingegeben; kein Agent sieht es je."
       }
     }
   ],
   "warnings": [
     {
-      "en": "One TikTok account per brand. No mass creation, no proxies, no captcha solvers."
+      "fr": "Un compte TikTok par marque. Pas de création en masse, pas de proxys, pas de solveurs de captcha.",
+      "en": "One TikTok account per brand. No mass creation, no proxies, no captcha solvers.",
+      "es": "Una cuenta de TikTok por marca. Sin creación masiva, sin proxies, sin resolvedores de captcha.",
+      "de": "Ein TikTok-Konto pro Marke. Keine Massenerstellung, keine Proxys, keine Captcha-Löser."
     },
     {
-      "en": "You accept the network's terms yourself: the agent hands the browser to you for it."
+      "fr": "Tu acceptes toi-même les conditions du réseau : l'agent te passe le navigateur pour ça.",
+      "en": "You accept the network's terms yourself: the agent hands the browser to you for it.",
+      "es": "Aceptas tú mismo las condiciones de la red: el agente te pasa el navegador para ello.",
+      "de": "Die Nutzungsbedingungen des Netzwerks akzeptierst du selbst: Der Agent übergibt dir dafür den Browser."
     }
   ],
   "stages": [
     {
       "id": "prepare",
       "title": {
-        "en": "Preparation"
+        "fr": "Préparation",
+        "en": "Preparation",
+        "es": "Preparación",
+        "de": "Vorbereitung"
       }
     },
     {
       "id": "signup",
       "title": {
-        "en": "Sign-up"
+        "fr": "Inscription",
+        "en": "Sign-up",
+        "es": "Registro",
+        "de": "Anmeldung"
       }
     },
     {
       "id": "profile",
       "title": {
-        "en": "Profile"
+        "fr": "Profil",
+        "en": "Profile",
+        "es": "Perfil",
+        "de": "Profil"
       }
     }
   ],
@@ -77,22 +113,34 @@
       "type": "choice",
       "recommend": "yes",
       "question": {
-        "en": "Draft a first pinned post?"
+        "fr": "Rédiger un premier post épinglé ?",
+        "en": "Draft a first pinned post?",
+        "es": "¿Redactar una primera publicación fijada?",
+        "de": "Einen ersten angehefteten Beitrag entwerfen?"
       },
       "why": {
-        "en": "A profile with a pinned post explains the brand to the first visitors."
+        "fr": "Un profil avec un post épinglé présente la marque aux premiers visiteurs.",
+        "en": "A profile with a pinned post explains the brand to the first visitors.",
+        "es": "Un perfil con una publicación fijada explica la marca a los primeros visitantes.",
+        "de": "Ein Profil mit angeheftetem Beitrag erklärt den ersten Besuchern die Marke."
       },
       "options": [
         {
           "id": "yes",
           "label": {
-            "en": "Yes, draft it for my approval"
+            "fr": "Oui, rédige-le pour que je valide",
+            "en": "Yes, draft it for my approval",
+            "es": "Sí, redáctala para que la apruebe",
+            "de": "Ja, entwirf ihn zur Freigabe"
           }
         },
         {
           "id": "no",
           "label": {
-            "en": "No, profile only"
+            "fr": "Non, juste le profil",
+            "en": "No, profile only",
+            "es": "No, solo el perfil",
+            "de": "Nein, nur das Profil"
           }
         }
       ]
@@ -106,10 +154,16 @@
       "kind": "auto",
       "needs": [],
       "title": {
-        "en": "Check which handles are free"
+        "fr": "Vérifier les identifiants libres",
+        "en": "Check which handles are free",
+        "es": "Comprobar qué nombres de usuario están libres",
+        "de": "Freie Handles prüfen"
       },
       "detail": {
-        "en": "Try the handle candidates in order (noyau-social.mjs plan lists them within TikTok's rules). Check with noyau-social.mjs check-handle, or with the sign-up form's own message. Note the first free one in the step."
+        "fr": "Essaie les identifiants candidats dans l'ordre (noyau-social.mjs plan les liste selon les règles de TikTok). Vérifie avec noyau-social.mjs check-handle, ou avec le message du formulaire d'inscription. Note le premier libre dans l'étape.",
+        "en": "Try the handle candidates in order (noyau-social.mjs plan lists them within TikTok's rules). Check with noyau-social.mjs check-handle, or with the sign-up form's own message. Note the first free one in the step.",
+        "es": "Prueba los nombres de usuario candidatos en orden (noyau-social.mjs plan los lista según las reglas de TikTok). Comprueba con noyau-social.mjs check-handle o con el mensaje del propio formulario de registro. Anota el primero libre en el paso.",
+        "de": "Probiere die Handle-Kandidaten der Reihe nach (noyau-social.mjs plan listet sie nach den Regeln von TikTok). Prüfe mit noyau-social.mjs check-handle oder mit der Meldung des Anmeldeformulars. Notiere das erste freie im Schritt."
       }
     },
     {
@@ -120,10 +174,16 @@
       "gate": "approve",
       "needs": [],
       "title": {
-        "en": "Write the bio"
+        "fr": "Écrire la bio",
+        "en": "Write the bio",
+        "es": "Escribir la bio",
+        "de": "Bio schreiben"
       },
       "detail": {
-        "en": "Write the display name and bio in the chosen language and tone, within TikTok's limit (noyau-social.mjs plan gives it). Submit it for approval."
+        "fr": "Écris le nom affiché et la bio dans la langue et le ton choisis, dans la limite de TikTok (noyau-social.mjs plan la donne). Soumets-les pour validation.",
+        "en": "Write the display name and bio in the chosen language and tone, within TikTok's limit (noyau-social.mjs plan gives it). Submit it for approval.",
+        "es": "Escribe el nombre visible y la bio en el idioma y tono elegidos, dentro del límite de TikTok (noyau-social.mjs plan lo indica). Envíalos para aprobación.",
+        "de": "Schreib Anzeigenamen und Bio in der gewählten Sprache und Tonalität, innerhalb des Limits von TikTok (noyau-social.mjs plan nennt es). Reich sie zur Freigabe ein."
       }
     },
     {
@@ -133,10 +193,16 @@
       "kind": "auto",
       "needs": [],
       "title": {
-        "en": "Export the avatar"
+        "fr": "Exporter l'avatar",
+        "en": "Export the avatar",
+        "es": "Exportar el avatar",
+        "de": "Avatar exportieren"
       },
       "detail": {
-        "en": "Run noyau-social.mjs assets: it draws the avatar at TikTok's sizes from the logo, in the project's .noyau/social folder. Check them before upload."
+        "fr": "Lance noyau-social.mjs assets : il dessine l'avatar aux tailles de TikTok à partir du logo, dans le dossier .noyau/social du projet. Vérifie-les avant l'envoi.",
+        "en": "Run noyau-social.mjs assets: it draws the avatar at TikTok's sizes from the logo, in the project's .noyau/social folder. Check them before upload.",
+        "es": "Ejecuta noyau-social.mjs assets: dibuja el avatar a los tamaños de TikTok a partir del logo, en la carpeta .noyau/social del proyecto. Revísalos antes de subirlos.",
+        "de": "Führe noyau-social.mjs assets aus: Es zeichnet den Avatar in den Größen von TikTok aus dem Logo, im Ordner .noyau/social des Projekts. Prüfe ihn vor dem Hochladen."
       },
       "detect": {
         "files": [
@@ -159,10 +225,16 @@
         ]
       },
       "title": {
-        "en": "Draft the pinned post"
+        "fr": "Rédiger le post épinglé",
+        "en": "Draft the pinned post",
+        "es": "Redactar la publicación fijada",
+        "de": "Angehefteten Beitrag entwerfen"
       },
       "detail": {
-        "en": "Draft a first video script and caption to pin, in the brand's tone. Submit it for approval; publish it only after the profile is set."
+        "fr": "Rédige un premier script vidéo et sa légende à épingler, dans le ton de la marque. Soumets-les pour validation ; publie seulement une fois le profil prêt.",
+        "en": "Draft a first video script and caption to pin, in the brand's tone. Submit it for approval; publish it only after the profile is set.",
+        "es": "Redacta un primer guion de vídeo y su texto para fijar, con el tono de la marca. Envíalos para aprobación; publica solo cuando el perfil esté listo.",
+        "de": "Entwirf ein erstes Videoskript mit Beschreibung zum Anheften, im Ton der Marke. Reich es zur Freigabe ein; veröffentliche erst, wenn das Profil steht."
       }
     },
     {
@@ -174,10 +246,16 @@
         "handles"
       ],
       "title": {
-        "en": "Sign up on TikTok"
+        "fr": "S'inscrire sur TikTok",
+        "en": "Sign up on TikTok",
+        "es": "Registrarse en TikTok",
+        "de": "Bei TikTok registrieren"
       },
       "detail": {
-        "en": "Open the mission browser and run noyau-social.mjs signup: it fills the e-mail, name and handle, types the password from the vault, then hands the browser to the founder (noyau-browser ask) for the captcha, the terms and the codes. If a field is missing, finish by hand with noyau-browser read / type / click."
+        "fr": "Ouvre le navigateur de mission et lance noyau-social.mjs signup : il remplit l'e-mail, le nom et l'identifiant, saisit le mot de passe depuis le coffre-fort, puis passe le navigateur au fondateur (noyau-browser ask) pour le captcha, les conditions et les codes. S'il manque un champ, termine à la main avec noyau-browser read / type / click.",
+        "en": "Open the mission browser and run noyau-social.mjs signup: it fills the e-mail, name and handle, types the password from the vault, then hands the browser to the founder (noyau-browser ask) for the captcha, the terms and the codes. If a field is missing, finish by hand with noyau-browser read / type / click.",
+        "es": "Abre el navegador de misión y ejecuta noyau-social.mjs signup: rellena el correo, el nombre y el nombre de usuario, escribe la contraseña desde la bóveda y luego pasa el navegador al fundador (noyau-browser ask) para el captcha, las condiciones y los códigos. Si falta un campo, termina a mano con noyau-browser read / type / click.",
+        "de": "Öffne den Missionsbrowser und führe noyau-social.mjs signup aus: Es füllt E-Mail, Name und Handle aus, gibt das Passwort aus dem Tresor ein und übergibt den Browser dann dem Gründer (noyau-browser ask) für Captcha, Nutzungsbedingungen und Codes. Fehlt ein Feld, mach es von Hand mit noyau-browser read / type / click fertig."
       }
     },
     {
@@ -189,10 +267,16 @@
         "signup"
       ],
       "title": {
-        "en": "Login saved to the vault"
+        "fr": "Identifiants enregistrés dans le coffre-fort",
+        "en": "Login saved to the vault",
+        "es": "Acceso guardado en la bóveda",
+        "de": "Zugangsdaten im Tresor gespeichert"
       },
       "detail": {
-        "en": "Make sure the vault entry exists with the password: the founder confirms the prefilled \"Save to vault\" sheet. If they gave the password in the form, it is already there."
+        "fr": "Vérifie que l'entrée du coffre-fort existe avec le mot de passe : le fondateur confirme la fiche pré-remplie « Enregistrer dans le coffre-fort ». S'il a donné le mot de passe dans le formulaire, il y est déjà.",
+        "en": "Make sure the vault entry exists with the password: the founder confirms the prefilled \"Save to vault\" sheet. If they gave the password in the form, it is already there.",
+        "es": "Asegúrate de que la entrada de la bóveda existe con la contraseña: el fundador confirma la hoja prerrellenada «Guardar en la bóveda». Si dio la contraseña en el formulario, ya está ahí.",
+        "de": "Stell sicher, dass der Tresoreintrag mit dem Passwort existiert: Der Gründer bestätigt das vorausgefüllte Blatt „Im Tresor speichern“. Hat er das Passwort im Formular angegeben, ist es schon da."
       },
       "detect": {
         "credential": true
@@ -209,10 +293,16 @@
         "assets"
       ],
       "title": {
-        "en": "Set up the profile"
+        "fr": "Configurer le profil",
+        "en": "Set up the profile",
+        "es": "Configurar el perfil",
+        "de": "Profil einrichten"
       },
       "detail": {
-        "en": "Signed in, set the name, bio, avatar, link, category and privacy. Switch to a business account to add the website link and a category; keep it public. Upload the images from .noyau/social with noyau-browser upload <file field or photo button> <png>. Anything that asks for a code or a phone goes to the founder with noyau-browser ask."
+        "fr": "Une fois connecté, règle le nom, la bio, l'avatar, le lien, la catégorie et la confidentialité. Passe en compte entreprise pour ajouter le lien du site et une catégorie ; garde-le public. Envoie les images de .noyau/social avec noyau-browser upload <champ fichier ou bouton photo> <png>. Tout ce qui demande un code ou un téléphone va au fondateur avec noyau-browser ask.",
+        "en": "Signed in, set the name, bio, avatar, link, category and privacy. Switch to a business account to add the website link and a category; keep it public. Upload the images from .noyau/social with noyau-browser upload <file field or photo button> <png>. Anything that asks for a code or a phone goes to the founder with noyau-browser ask.",
+        "es": "Con la sesión iniciada, configura el nombre, la bio, el avatar, el enlace, la categoría y la privacidad. Cambia a una cuenta de empresa para añadir el enlace del sitio web y una categoría; mantenla pública. Sube las imágenes de .noyau/social con noyau-browser upload <campo de archivo o botón de foto> <png>. Todo lo que pida un código o un teléfono va al fundador con noyau-browser ask.",
+        "de": "Angemeldet legst du Name, Bio, Avatar, Link, Kategorie und Privatsphäre fest. Wechsle zu einem Unternehmenskonto, um den Website-Link und eine Kategorie hinzuzufügen; halte es öffentlich. Lade die Bilder aus .noyau/social mit noyau-browser upload <Dateifeld oder Foto-Button> <png> hoch. Alles, was einen Code oder eine Telefonnummer verlangt, geht mit noyau-browser ask an den Gründer."
       }
     },
     {
@@ -224,10 +314,16 @@
         "profile"
       ],
       "title": {
-        "en": "Report with the profile URL"
+        "fr": "Rendre compte avec l'URL du profil",
+        "en": "Report with the profile URL",
+        "es": "Informar con la URL del perfil",
+        "de": "Mit der Profil-URL berichten"
       },
       "detail": {
-        "en": "Close this step with the profile URL as proof, and post a summary: handle, what was set, what is left (verification, pinned post)."
+        "fr": "Clôture cette étape avec l'URL du profil comme preuve, et publie un résumé : identifiant, ce qui a été réglé, ce qui reste (vérification, post épinglé).",
+        "en": "Close this step with the profile URL as proof, and post a summary: handle, what was set, what is left (verification, pinned post).",
+        "es": "Cierra este paso con la URL del perfil como prueba y publica un resumen: nombre de usuario, lo que se configuró, lo que queda (verificación, publicación fijada).",
+        "de": "Schließ diesen Schritt mit der Profil-URL als Nachweis ab und poste eine Zusammenfassung: Handle, was eingerichtet wurde, was noch fehlt (Verifizierung, angehefteter Beitrag)."
       }
     }
   ],
@@ -239,10 +335,16 @@
         "community"
       ],
       "title": {
-        "en": "TikTok setup"
+        "fr": "Configuration TikTok",
+        "en": "TikTok setup",
+        "es": "Configuración de TikTok",
+        "de": "TikTok-Einrichtung"
       },
       "prompt": {
-        "en": "You create and set up the brand's TikTok account, with the founder in the loop for what only they may do."
+        "fr": "Tu crées et configures le compte TikTok de la marque, avec le fondateur dans la boucle pour ce que lui seul peut faire.",
+        "en": "You create and set up the brand's TikTok account, with the founder in the loop for what only they may do.",
+        "es": "Creas y configuras la cuenta de TikTok de la marca, con el fundador al tanto de lo que solo él puede hacer.",
+        "de": "Du erstellst und richtest das TikTok-Konto der Marke ein und beziehst den Gründer bei allem ein, was nur er tun darf."
       }
     }
   ]
