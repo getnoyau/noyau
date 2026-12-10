@@ -7678,5 +7678,6 @@
   "toolImport.reasonNoMatch": "Keine Entsprechung in Noyau",
   "toolImport.reasonWebhook": "Webhook: Noyau vergibt eine neue URL und ein neues Geheimnis für den Absender",
   "toolImport.openWebUiTitle": "Aus Open WebUI importieren",
-  "toolImport.openWebUiHint": "Übernehmen Sie /v1-Anbieter, Prompts und archivierte Chats aus einem Open-WebUI-Export. Timon, T3 Code, Claude Code und Codex werden unter Einstellungen › Aus einem anderen Tool importieren übernommen."
+  "toolImport.openWebUiHint": "Übernehmen Sie /v1-Anbieter, Prompts und archivierte Chats aus einem Open-WebUI-Export. Timon, T3 Code, Claude Code und Codex werden unter Einstellungen › Aus einem anderen Tool importieren übernommen.",
+  "shell.devices": "Geräte"
 }

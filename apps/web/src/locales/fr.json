@@ -7678,5 +7678,6 @@
   "toolImport.reasonNoMatch": "Pas d'équivalent dans Noyau",
   "toolImport.reasonWebhook": "Webhook : Noyau lui donne une nouvelle URL et un nouveau secret à coller chez l'émetteur",
   "toolImport.openWebUiTitle": "Importer depuis Open WebUI",
-  "toolImport.openWebUiHint": "Récupérez fournisseurs /v1, prompts et discussions archivées depuis un export Open WebUI. Timon, T3 Code, Claude Code et Codex s'importent depuis Réglages › Importer depuis un autre outil."
+  "toolImport.openWebUiHint": "Récupérez fournisseurs /v1, prompts et discussions archivées depuis un export Open WebUI. Timon, T3 Code, Claude Code et Codex s'importent depuis Réglages › Importer depuis un autre outil.",
+  "shell.devices": "Appareils"
 }
