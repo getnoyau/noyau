@@ -451,3 +451,15 @@ test("a lent tab gets an image for a file field as base64, only images, and logs
   tab.complete(action.id, { ok: true });
   assert.equal((await uploading).name, "avatar.png");
 });
+
+test("routes: the founder brings the agent's Chrome tab to the front; the agent cannot", async (t) => {
+  const { call, tokenFor } = await serve(t);
+  const alex = await tokenFor("alex");
+  assert.notEqual((await call("POST", "/api/sessions/s1/browser/focus", { cookie: true })).status, 200, "nothing in Chrome yet");
+  await call("POST", "/api/sessions/s1/browser/open", { agent: "s1", body: { url: "https://x.com/", browser: "chrome" } });
+  await call("GET", "/api/extension/handovers/next", { token: alex });
+  assert.equal((await call("POST", "/api/sessions/s1/browser/focus", { agent: "s1" })).status, 403);
+  assert.equal((await call("POST", "/api/sessions/s1/browser/focus", { cookie: true })).body.focused, true);
+  const next = await call("GET", "/api/extension/lend/s1/next", { token: alex });
+  assert.equal(next.body.action.type, "focus");
+});

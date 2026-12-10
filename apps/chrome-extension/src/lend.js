@@ -327,6 +327,12 @@ export class Lending {
       return { ok: true };
     }
     if (action.type === "control") return this.handOver(action.controller);
+    // "See in Chrome" from the run: the tab and its window come to the front.
+    if (action.type === "focus") {
+      const tab = await this.chromeApi.tabs.update(this.tabId, { active: true }).catch(() => null);
+      if (tab?.windowId !== undefined) await this.chromeApi.windows?.update(tab.windowId, { focused: true }).catch(() => {});
+      return { ok: true };
+    }
     if (action.type === "input") {
       if (this.controller !== "user") return { ok: false, code: "taken-over" };
       return this.remote.input(action.input || {});

@@ -183,6 +183,15 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primary
     return session.state();
   }));
 
+  // "See in Chrome": the extension brings the lent tab to the front of the user's Chrome.
+  router.post("/api/sessions/:id/browser/focus", handle(({ actor, sessionId }) => {
+    userOnly(actor, "Only the user brings the tab to the front.");
+    const lent = lentOf(sessionId);
+    if (!lent) throw httpError("This agent's browser is not in your Chrome.", 409);
+    lent.signal({ type: "focus" });
+    return { focused: true };
+  }));
+
   router.delete("/api/sessions/:id/browser", handle(async ({ sessionId }) => {
     // Closing hands a lent tab back to the user; the tab itself stays open in their browser.
     if (lentOf(sessionId)) return { closed: lentTabs.stop(sessionId, "agent"), lent: true };

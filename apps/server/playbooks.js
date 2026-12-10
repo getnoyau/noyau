@@ -370,9 +370,10 @@ export class PlaybookService {
   }
 
   // Team and automations, once the access session is complete. Idempotent: an agent or automation already recorded is reused.
-  async launch(projectId, runId) {
+  async launch(projectId, runId, { founderLanguage } = {}) {
     return this.serial(projectId, async () => {
       const run = this.owned(projectId, runId);
+      if (/^[a-z]{2}(?:-[A-Z]{2})?$/.test(String(founderLanguage || ""))) run.founderLanguage = founderLanguage;
       if (run.status !== "active") throw fail("Reprends le playbook avant de le lancer.", 409);
       const book = this.book(run.playbookId);
       const project = this.deps.project?.(projectId) || null;
@@ -428,6 +429,7 @@ export class PlaybookService {
   footer(run) {
     return [
       `Playbook ${run.playbookId} (run ${run.id}).`,
+      ...(run.founderLanguage ? [`Write step notes, proofs and noyau-browser ask messages in the founder's interface language (${run.founderLanguage}), short and plain.`] : []),
       `State and steps: node ${this.scriptPath} status ${run.id}`,
       `Close a step: node ${this.scriptPath} step ${run.id} <step> done "<proof>" (doing, waiting, done).`,
       `"Founder approval" step: submit the content with node ${this.scriptPath} review --run ${run.id} --step <step> --title "…" [--text-file f] [--kind image --file <project file>], then use comments and applied for their feedback.`,
@@ -464,7 +466,7 @@ export class PlaybookService {
       `Full plan: node ${social} plan ${run.id} · images: node ${social} assets ${run.id} · handle check: node ${social} check-handle ${book.form.network} <handle> · assisted sign-up: node ${social} signup ${run.id}`,
       run.browser === "chromium"
         ? "Browser: the founder chose the isolated mission browser for this run: noyau-browser open <url> (no --chrome)."
-        : "Browser: the founder's own Chrome on this computer, never the isolated Chromium: start with noyau-browser open <url> --chrome; read, click, type, upload, fill-secret and ask then act in that tab, which the founder watches live. If it answers that no Chrome is connected, stop and tell the founder to connect it in Settings > Chrome for agents; never switch browsers on your own. A site \"not allowed yet\" needs the founder's Allow in the Noyau panel in Chrome: ask for it with noyau-browser ask.",
+        : "Browser: the founder's own Chrome on this computer, never the isolated Chromium: start with noyau-browser open <url> --chrome; read, click, type, upload, fill-secret and ask then act in that tab, which the founder watches live. Never drive Chrome with other browser tools (Claude in Chrome, Chrome MCP) for this playbook: the founder cannot watch those from the run. If it answers that no Chrome is connected, stop and tell the founder to connect it in Settings > Chrome for agents; never switch browsers on your own. A site \"not allowed yet\" needs the founder's Allow in the Noyau panel in Chrome: ask for it with noyau-browser ask.",
       "Rules: one account for this brand on this network, never more; work only in that browser, which the founder can watch; captchas, SMS or e-mail codes, phone checks and accepting the terms are the founder's: hand over with noyau-browser ask \"<what to do>\" and wait. Never solve a captcha, never use a captcha solver, never accept terms for them.",
       "Finish with a summary: profile URL, handle, what was set (bio, avatar, banner, link, category, privacy) and what is left.",
     ].join("\n");

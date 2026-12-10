@@ -187,7 +187,7 @@ export function playbookRoutes({ playbooks, vault, readProject, ownerProject, va
     for (const [role, sessionId] of Object.entries(view.agentIds || {})) {
       const found = await Promise.resolve(agentBrowser(sessionId)).catch(() => null);
       if (!found) continue;
-      agents.push({ sessionId, role, title: roles.get(role)?.title || null, name: found.name || "", open: Boolean(found.open), ask: found.ask ? { ...found.ask, stepId: askedStep(view.steps, found.ask) } : null });
+      agents.push({ sessionId, role, title: roles.get(role)?.title || null, name: found.name || "", open: Boolean(found.open), inChrome: Boolean(found.inChrome), page: found.page || null, activity: found.activity || null, ask: found.ask ? { ...found.ask, stepId: askedStep(view.steps, found.ask) } : null });
     }
     return { agents };
   }));
@@ -204,7 +204,8 @@ export function playbookRoutes({ playbooks, vault, readProject, ownerProject, va
     const projectId = owner(request);
     return playbooks.serial(projectId, async () => playbooks.view(await playbooks.inventory(playbooks.owned(projectId, request.params.run))));
   }));
-  router.post(`${P}/:run/launch`, handle((request) => playbooks.launch(owner(request), request.params.run)));
+  // founderLanguage: the founder's interface language, for the step notes and asks the agents write to them.
+  router.post(`${P}/:run/launch`, handle((request) => playbooks.launch(owner(request), request.params.run, { founderLanguage: request.body?.founderLanguage })));
   router.post(`${P}/:run/steps/:step`, handle((request) => playbooks.setStep(owner(request), request.params.run, request.params.step, { state: request.body?.state, note: request.body?.note, by: "founder" })));
   router.post(`${P}/:run/access/:item`, handle(async (request) => {
     const projectId = owner(request);
