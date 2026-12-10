@@ -93,7 +93,7 @@ function FounderCounter({ left, total }) {
 }
 
 // waiting: a run agent waits on the founder right now ({ todo, sessionId }): the banner says it's their turn.
-function StageBar({ view, onGo, waiting = null }) {
+function StageBar({ view, onGo, waiting = null, idleAgent = null }) {
   const prereqs = list(view.prerequisites);
   const prereqMet = prereqs.filter((item) => item.met).length;
   const stages = [
@@ -102,7 +102,8 @@ function StageBar({ view, onGo, waiting = null }) {
   ];
   const current = view.stages.find((stage) => stage.id === view.currentStage);
   const next = current?.next;
-  const who = next ? (next.who === "founder" ? tr("playbooks.turn") : tr("playbooks.agentHandles")) : "";
+  const agentStopped = Boolean(idleAgent && next && next.who !== "founder");
+  const who = next ? (next.who === "founder" ? tr("playbooks.turn") : agentStopped ? tr("playbooks.agentStopped") : tr("playbooks.agentHandles")) : "";
   return <section className="pb-stagebar" aria-label={tr("playbooks.progress")}>
     <div className="pb-stagebar-head">
       <strong>{view.progress.percent}%</strong>
@@ -124,6 +125,7 @@ function StageBar({ view, onGo, waiting = null }) {
       <span><b>{tr("playbooks.nextStep")}</b> · {pick(next.title)}</span>
       <span className="pb-blocker-who">{next.ready ? who : tr("playbooks.waitingEarlierStep")}</span>
       {next.who === "founder" && next.ready && <button type="button" className="primary" onClick={() => onGo(next.id)}>{tr("playbooks.goThere")}</button>}
+      {agentStopped && <a className="ny-btn" href={`/?session=${encodeURIComponent(idleAgent.sessionId)}`}>{tr("playbooks.openConversation")}</a>}
     </div>}
     {!next && view.progress.percent === 100 && <div className="pb-blocker done"><span><b>{tr("playbooks.goalReached")}</b> · {pick(view.playbook.done)}</span></div>}
   </section>;
@@ -524,6 +526,8 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
   const browsers = useRunBrowsers({ api, base, enabled: Boolean(view?.launchedAt) || focusBrowser, refresh: browserTick });
   const waitingAgent = browsers.map((agent) => ({ agent, phase: agentPhase(agent) })).find((item) => item.phase.id === "waiting");
   const waiting = waitingAgent ? { todo: waitingAgent.phase.todo, sessionId: waitingAgent.agent.sessionId } : null;
+  // Every run agent stopped: "the agent handles it" would be false.
+  const idleAgent = browsers.length && browsers.every((agent) => ["idle", "error"].includes(agentPhase(agent).id)) ? browsers[0] : null;
   // "Check again": a spinner, then what changed and when.
   const [check, setCheck] = useState(null);
   const browserAskOf = (stepId) => browsers.find((agent) => agent.ask?.stepId === stepId)?.ask || null;
@@ -605,7 +609,7 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
     </header>
     {error && <p className="pb-error" role="alert">{error}</p>}
     <RunBrowsers api={api} project={project} agents={browsers} focusBrowser={focusBrowser} onChanged={() => setBrowserTick((tick) => tick + 1)} />
-    <StageBar view={view} onGo={goStep} waiting={waiting} />
+    <StageBar view={view} onGo={goStep} waiting={waiting} idleAgent={idleAgent} />
     <nav className="pb-tabs" role="tablist">
       {tabs.map(([id, label, count]) => <button key={id} type="button" role="tab" aria-selected={screen === id} className={screen === id ? "active" : ""} onClick={() => setTab(id)}>{label}{count > 0 && <b className="pb-tab-badge" aria-label={tr("playbooks.toDoCount", count)}>{count}</b>}</button>)}
     </nav>

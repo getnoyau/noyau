@@ -5468,6 +5468,7 @@
   "playbooks.actions2": "{0} actions",
   "playbooks.actions3": "{0} actions from you",
   "playbooks.after": "After: {0}",
+  "playbooks.agentStopped": "The agent is stopped",
   "playbooks.agentHandles": "The agent handles it",
   "playbooks.agentThen": "Agent, then you",
   "playbooks.agentsAutomationsCreatedPlaybookStopped": "Agents and automations created by this playbook are stopped and deleted. Those that existed before stay.",
