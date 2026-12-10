@@ -564,7 +564,7 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
     ["access", accessMissing.length ? tr("playbooks.access", accessMissing.length) : tr("common.access")],
     ["manual", manualLeft ? tr("playbooks.manualSession2", manualLeft) : tr("playbooks.manualSession")],
     ...(list(view.prerequisites).length ? [["prereqs", tr("playbooks.prerequisites")]] : []),
-    ...(quizCount ? [["quiz", tr(quizCount === 1 ? "playbooks.answerTab" : "common.responses")]] : []),
+    ...(quizCount ? [["quiz", tr(quizCount === 1 ? "playbooks.answerTab" : "playbooks.answersTab")]] : []),
   ];
   return <div className="pb-run">
     <button type="button" className="ghost pb-back" onClick={onBack}><AppIcon name="chevron" size={14} />{tr("common.playbooks")}</button>
