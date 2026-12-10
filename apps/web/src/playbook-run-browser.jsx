@@ -5,6 +5,7 @@ import { AppIcon } from "./app-icon.jsx";
 import { LANGUAGE, tr } from "./i18n.js";
 import { BrowserAskCard } from "./conversation/browser-ask-card.jsx";
 import { Skeleton } from "./ui/skeleton.jsx";
+import { AgentLive, agentPhase, openConversation } from "./playbook-run-agent-live.jsx";
 
 const MissionBrowserPanel = React.lazy(() => import("./mission-browser/mission-browser-panel.jsx").then((module) => ({ default: module.MissionBrowserPanel })));
 
@@ -80,28 +81,31 @@ function AgentBrowser({ api, project, agent, wantsPane, onChanged }) {
   const line = activityLine(activity);
   // The pane has its own take-over button; the header carries it while the pane is closed (a phone, most of the time).
   const canDrive = agent.open && !agent.ask && !isPaneOpen;
-  return <section className={`pb-browser${agent.ask ? " is-asking" : ""}${takenOver ? " is-held" : ""}`} aria-label={tr("playbooks.agentBrowser", label)} data-testid="playbook-run-browser">
+  const phase = agentPhase({ ...agent, takenOver });
+  return <section className={`pb-browser${agent.ask ? " is-asking" : ""}${takenOver ? " is-held" : ""}`} aria-label={tr("playbooks.agentBrowser", label)} data-testid="playbook-run-browser" data-phase={phase.id} data-session={agent.sessionId}>
     <header className="pb-browser-head">
-      <span className="pb-browser-title"><AppIcon name="globe" size={14} /><strong>{label}</strong>
-        {agent.ask && <span className="pb-chip is-waiting">{tr("playbooks.waitingYou")}</span>}
-        {takenOver && <span className="pb-chip is-held" data-testid="playbook-run-browser-held">{tr("playbooks.youHaveControl")}</span>}
+      <span className="pb-browser-title"><AppIcon name="robot" size={14} /><strong>{label}</strong>
+        <span className={`pb-chip pb-phase is-${phase.id}`} data-testid={takenOver ? "playbook-run-browser-held" : "playbook-agent-phase"}>{phase.id === "working" && <i className="tool-chip-spin" aria-hidden="true" />}{phase.label}</span>
       </span>
       <span className="pb-browser-actions">
+        <button type="button" className="ghost" onClick={() => openConversation(agent.sessionId)} data-testid="playbook-agent-open"><AppIcon name="chat" size={14} />{tr("playbooks.openConversation")}</button>
         {canDrive && <button type="button" className={takenOver ? "primary" : "ghost"} onClick={() => setControl(takenOver ? "agent" : "user")} data-testid="playbook-run-browser-control">
           <AppIcon name={takenOver ? "robot" : "edit"} size={14} />{takenOver ? tr("playbooks.handBackResume") : tr("missionBrowser.takeOver")}
         </button>}
         {seeInChrome && !agent.ask && <button type="button" className="ghost" onClick={seeInChrome} data-testid="playbook-run-browser-chrome"><AppIcon name="external" size={14} />{tr("playbooks.seeInChrome")}</button>}
         {/* With an ask and the pane closed, the card's own button opens it. */}
-        {!(agent.ask && !isPaneOpen) && <button type="button" className="ghost" onClick={() => setIsPaneOpen(!isPaneOpen)} aria-expanded={isPaneOpen} data-testid="playbook-run-browser-toggle">
+        {agent.open && !(agent.ask && !isPaneOpen) && <button type="button" className="ghost" onClick={() => setIsPaneOpen(!isPaneOpen)} aria-expanded={isPaneOpen} data-testid="playbook-run-browser-toggle">
           <AppIcon name={isPaneOpen ? "close" : "eye"} size={14} />{isPaneOpen ? tr("playbooks.hideBrowser") : tr("playbooks.showBrowser")}
         </button>}
       </span>
     </header>
-    {line && <p className="pb-browser-activity" title={agent.page?.url || ""} aria-live="polite" data-testid="playbook-run-browser-activity">{line}</p>}
+    {phase.id === "waiting" && phase.todo && !agent.ask && <p className="pb-agent-todo" data-testid="playbook-agent-todo"><AppIcon name="bell" size={12} /><span>{phase.todo}</span></p>}
+    <AgentLive api={api} agent={agent} />
+    {line && agent.open && <p className="pb-browser-activity" title={agent.page?.url || ""} aria-live="polite" data-testid="playbook-run-browser-activity">{line}</p>}
     {error && <p className="pb-error" role="alert">{error}</p>}
     {/* The open pane carries the same ask with Done / hand back: the card is for the closed pane. */}
     {agent.ask && !isPaneOpen && <BrowserAskCard ask={agent.ask} api={api} sessionId={agent.sessionId} onOpen={() => setIsPaneOpen(true)} onChrome={seeInChrome} />}
-    {isPaneOpen && <div className="pb-browser-pane">
+    {isPaneOpen && agent.open && <div className="pb-browser-pane">
       <React.Suspense fallback={<Skeleton kind="panel" count={1} label={tr("common.loading")} />}>
         <MissionBrowserPanel session={session} api={api} />
       </React.Suspense>
@@ -110,7 +114,7 @@ function AgentBrowser({ api, project, agent, wantsPane, onChanged }) {
 }
 
 export function RunBrowsers({ api, project, agents, focusBrowser = false, onChanged }) {
-  const shown = agents.filter((agent) => agent.ask || agent.open);
+  const shown = agents;
   if (!shown.length) return null;
   return <div className="pb-browsers">
     {shown.map((agent) => <AgentBrowser key={agent.sessionId} api={api} project={project} agent={agent} wantsPane={focusBrowser && Boolean(agent.ask)} onChanged={onChanged} />)}

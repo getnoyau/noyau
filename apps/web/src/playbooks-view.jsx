@@ -8,6 +8,7 @@ import { planCounts } from "../../../packages/shared/playbook-plan.js";
 import AccountForm from "./playbook-account-form.jsx";
 import ReviewQueue from "./playbooks-reviews.jsx";
 import { RunBrowsers, useRunBrowsers } from "./playbook-run-browser.jsx";
+import { agentPhase } from "./playbook-run-agent-live.jsx";
 import { SERVICE_LOGOS } from "./service-logos.js";
 import { findSkill, openSkill } from "./skill-links.js";
 import { Modal } from "./ui/modal.jsx";
@@ -25,6 +26,8 @@ function rememberedProject(projects) {
   try { const id = localStorage.getItem(PROJECT_STORE); return projects.some((item) => item.id === id) ? id : null; } catch { return null; }
 }
 const finished = (step) => ["done", "skipped"].includes(step.state);
+// What a check can find: steps done, prerequisites met, access in the vault.
+const foundCount = (view) => list(view.steps).filter(finished).length + list(view.prerequisites).filter((item) => item.met).length + list(view.access).filter((item) => item.present).length;
 const CATEGORY = { launch: tr("common.launch"), sell: tr("playbooks.sell"), content: tr("common.content"), support: tr("playbooks.support"), grow: tr("playbooks.grow"), build: tr("playbooks.build") };
 const CATEGORY_ICON = { launch: "sparkle", sell: "budget", content: "video", support: "chat", grow: "gauge", build: "code" };
 const SERVICES = {
@@ -89,7 +92,8 @@ function FounderCounter({ left, total }) {
   </div>;
 }
 
-function StageBar({ view, onGo }) {
+// waiting: a run agent waits on the founder right now ({ todo, sessionId }): the banner says it's their turn.
+function StageBar({ view, onGo, waiting = null }) {
   const prereqs = list(view.prerequisites);
   const prereqMet = prereqs.filter((item) => item.met).length;
   const stages = [
@@ -112,7 +116,11 @@ function StageBar({ view, onGo }) {
         <small>{stage.done}/{stage.total}</small>
       </li>)}
     </ol>
-    {next && <div className={`pb-blocker ${next.who === "founder" ? "mine" : ""}`}>
+    {waiting && <div className="pb-blocker mine" data-testid="playbook-your-turn">
+      <span><b>{tr("playbooks.turn")}</b>{waiting.todo ? ` · ${waiting.todo}` : ""}</span>
+      <button type="button" className="primary" onClick={() => document.querySelector(`[data-session="${CSS.escape(waiting.sessionId)}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" })}>{tr("playbooks.goThere")}</button>
+    </div>}
+    {!waiting && next && <div className={`pb-blocker ${next.who === "founder" ? "mine" : ""}`}>
       <span><b>{tr("playbooks.nextStep")}</b> · {pick(next.title)}</span>
       <span className="pb-blocker-who">{next.ready ? who : tr("playbooks.waitingEarlierStep")}</span>
       {next.who === "founder" && next.ready && <button type="button" className="primary" onClick={() => onGo(next.id)}>{tr("playbooks.goThere")}</button>}
@@ -514,6 +522,10 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
   const [browserTick, setBrowserTick] = useState(0);
   const sawPrereqs = useRef(false);
   const browsers = useRunBrowsers({ api, base, enabled: Boolean(view?.launchedAt) || focusBrowser, refresh: browserTick });
+  const waitingAgent = browsers.map((agent) => ({ agent, phase: agentPhase(agent) })).find((item) => item.phase.id === "waiting");
+  const waiting = waitingAgent ? { todo: waitingAgent.phase.todo, sessionId: waitingAgent.agent.sessionId } : null;
+  // "Check again": a spinner, then what changed and when.
+  const [check, setCheck] = useState(null);
   const browserAskOf = (stepId) => browsers.find((agent) => agent.ask?.stepId === stepId)?.ask || null;
   const pausedOf = (stepId) => browsers.some((agent) => agent.takenOver && agent.pausedStepId === stepId);
   // The Chrome prerequisite is live: read the run again while it waits, so Launch unlocks once Chrome connects.
@@ -575,14 +587,23 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
       </div>
       <div className="pb-run-actions">
         {view.status === "active" && !view.launchedAt && <button type="button" className="primary" disabled={busy || accessMissing.length > 0 || waitsChrome} title={waitsChrome ? tr("playbooks.connectChromeFirst") : accessMissing.length ? tr("playbooks.finishAccessSessionFirst") : ""} data-testid="playbook-launch" onClick={() => act(() => api(`${base}/launch`, { method: "POST", body: JSON.stringify({ founderLanguage: LANGUAGE }) }).then((reply) => reply.run || reply))}>{tr("playbooks.startAgents")}</button>}
-        <button type="button" className="ghost" disabled={busy} onClick={() => act(() => api(`${base}/inventory`, { method: "POST" }))}><AppIcon name="refresh" size={14} />{tr("common.checkAgain")}</button>
+        <button type="button" className="ghost" disabled={busy} aria-busy={check?.busy || false} data-testid="playbook-recheck" onClick={async () => {
+          const before = foundCount(view);
+          setCheck({ busy: true });
+          const next = await act(() => api(`${base}/inventory`, { method: "POST" }));
+          const found = next?.id ? foundCount(next) - before : null;
+          setCheck(found === null ? null : { found, at: Date.now() });
+        }}>{check?.busy ? <i className="pb-spin" aria-hidden="true" /> : <AppIcon name="refresh" size={14} />}{tr("common.checkAgain")}</button>
+        {check && !check.busy && <small className="pb-recheck" role="status" data-testid="playbook-recheck-result">
+          {check.found > 0 ? trCount(check.found, "playbooks.recheckFoundOne", "playbooks.recheckFoundMany") : tr("playbooks.recheckNothingNew")} · {new Date(check.at).toLocaleTimeString(LANGUAGE, { hour: "2-digit", minute: "2-digit" })}
+        </small>}
         {view.status !== "done" && <button type="button" className="ghost" disabled={busy} onClick={() => patch({ status: view.status === "paused" ? "active" : "paused" })}><AppIcon name={view.status === "paused" ? "play" : "pause"} size={14} />{view.status === "paused" ? tr("common.resume") : tr("common.pause")}</button>}
         <button type="button" className="ghost" onClick={() => setRemoving(true)}><AppIcon name="trash" size={14} />{tr("common.remove")}</button>
       </div>
     </header>
     {error && <p className="pb-error" role="alert">{error}</p>}
     <RunBrowsers api={api} project={project} agents={browsers} focusBrowser={focusBrowser} onChanged={() => setBrowserTick((tick) => tick + 1)} />
-    <StageBar view={view} onGo={goStep} />
+    <StageBar view={view} onGo={goStep} waiting={waiting} />
     <nav className="pb-tabs" role="tablist">
       {tabs.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={screen === id} className={screen === id ? "active" : ""} onClick={() => setTab(id)}>{label}</button>)}
     </nav>

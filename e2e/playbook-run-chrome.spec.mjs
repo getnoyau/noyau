@@ -28,7 +28,13 @@ async function mockServer(page, context, { launched = true, chrome = true } = {}
   await shot.close();
   const server = {
     chrome, browser: null, launchedAt: launched ? 2 : null, controller: "agent",
-    controls: [], focuses: [], launches: [], patches: [], agentRefusals: 0, agentNotified: [],
+    controls: [], focuses: [], launches: [], patches: [], agentRefusals: 0, agentNotified: [], inventories: 0,
+    status: { state: "working", label: "Working", detail: "" },
+    conversation: {
+      activity: "Thinking about the handle\nChecking x.com/brandname",
+      messages: [{ stableId: "m1", direction: "in", text: "Set up the X account for Shop.", at: 1000 }, { stableId: "m2", direction: "out", text: "On it: checking which **handles** are free first.", at: 2000 }],
+      tools: [{ id: "t1", name: "Bash", kind: "command", title: "node scripts/noyau-social.mjs plan x", status: "done", at: 3000 }, { id: "t2", name: "Bash", kind: "command", title: "node scripts/noyau-browser.mjs open https://x.com/i/flow/signup --chrome", status: "running", at: 4000 }],
+    },
     steps: { handles: { state: "done", at: 1 }, bio: { state: "done", at: 2 }, assets: { state: "done", at: 3 }, pinned: { state: "done", at: 4 }, signup: { state: "doing", at: 5 } },
   };
   const run = () => ({
@@ -57,10 +63,12 @@ async function mockServer(page, context, { launched = true, chrome = true } = {}
       if (!server.launchedAt) return json({ agents: [] });
       const takenOver = server.controller === "user";
       return json({ agents: [{
-        sessionId: SESSION, role: "social", title: { en: "X setup" }, name: "X brand account · X setup", open: true, inChrome: true, takenOver, pausedStepId: takenOver ? "signup" : null,
+        sessionId: SESSION, role: "social", title: { en: "X setup" }, name: "X brand account · X setup", status: server.status, open: true, inChrome: true, takenOver, pausedStepId: takenOver ? "signup" : null,
         page: { url: SIGNUP_URL, title: "Sign up for X" }, activity: { action: "navigate", actor: "agent", url: SIGNUP_URL, atMs: 6 }, ask: null,
       }] });
     }
+    if (pathname === `/api/sessions/${SESSION}/conversation`) return json({ ...server.conversation, total: server.conversation.messages.length });
+    if (pathname === `/api/projects/shop/playbooks/${RUN}/inventory`) { server.inventories += 1; server.steps = { ...server.steps, signup: { state: "done", at: 10 } }; return json(runView(BOOK, run())); }
     if (pathname === BASE) return json({ open: true, state: state(), recordings: [], chrome: { online: true, paired: true, handover: false } });
     if (pathname === `${BASE}/frame`) return json({ data: frame, widthPx: 1280, heightPx: 800, atMs: 1 });
     if (pathname === `${BASE}/stream`) return route.fulfill({ status: 200, contentType: "text/event-stream", body: `event: state\ndata: ${JSON.stringify(state())}\n\nevent: frame\ndata: ${JSON.stringify({ data: frame, widthPx: 1280, heightPx: 800 })}\n\n` });
@@ -190,3 +198,40 @@ for (const view of VIEWPORTS) {
     });
   }
 }
+
+test("run agent live: state, messages and tool calls as short lines, conversation link, 'Your turn' banner, check again result", async ({ page, context }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("noyau:lang", "en");
+    window.__navigations = [];
+    window.addEventListener("noyau:navigate", (event) => window.__navigations.push(event.detail.url));
+  });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const server = await mockServer(page, context);
+  await page.goto(`/e2e/playbook-run.html?run=${RUN}`);
+  const card = page.getByTestId("playbook-run-browser");
+  await expect(card.getByTestId("playbook-agent-phase")).toHaveText("Working");
+  const live = card.getByTestId("playbook-agent-live");
+  await expect(live.locator("li")).toHaveCount(5);
+  await expect(live).toContainText("On it: checking which handles are free first.");
+  await expect(live).toContainText("noyau-browser.mjs open https://x.com/i/flow/signup --chrome");
+  await expect(card.getByTestId("playbook-agent-now")).toContainText("Checking x.com/brandname");
+  await card.getByTestId("playbook-agent-open").click();
+  expect(await page.evaluate(() => window.__navigations)).toEqual([`/?session=${SESSION}`]);
+
+  // The agent now waits on the founder: the card and the banner say what to do.
+  server.status = { state: "waiting", label: "Waiting", detail: "Approve the bio" };
+  await expect(card.getByTestId("playbook-agent-phase")).toHaveText("Waiting for you", { timeout: 8000 });
+  await expect(card.getByTestId("playbook-agent-todo")).toHaveText("Approve the bio");
+  await expect(page.getByTestId("playbook-your-turn")).toContainText("Your turn · Approve the bio");
+
+  await page.getByTestId("playbook-recheck").click();
+  await expect(page.getByTestId("playbook-recheck-result")).toContainText("1 new item found ·");
+  expect(server.inventories).toBe(1);
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 860 });
+    expect(await auditUi(page, { scope: ".pb-run" })).toEqual([]);
+    await page.screenshot({ path: shotPath(`playbook-agent-live-${width}.png`) });
+  }
+  expect(errors).toEqual([]);
+});

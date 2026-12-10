@@ -15,7 +15,7 @@
 .pb-back svg { transform: rotate(180deg); }
 .pb-skeleton { min-height: 120px; background: linear-gradient(90deg, var(--ny-surface) 0%, var(--ny-surface-hover) 50%, var(--ny-surface) 100%); background-size: 200% 100%; animation: pb-shimmer 1.4s linear infinite; }
 @keyframes pb-shimmer { to { background-position: -200% 0; } }
-@media (prefers-reduced-motion: reduce) { .pb-skeleton { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .pb-skeleton, .pb-spin { animation: none; } }
 
 .pb-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--ny-space-4); }
 .pb-head > div { display: grid; gap: var(--ny-space-1); min-width: 0; }
@@ -190,6 +190,26 @@
 .pb-browser-actions > button { display: inline-flex; align-items: center; gap: var(--ny-space-1); min-height: 32px; }
 .pb-browser.is-held { border-color: var(--orange); }
 .pb-chip.is-held { background: var(--ny-warning-surface); color: var(--ny-text); }
+/* A run agent live: state chip, then a short auto-scrolling log of messages, tool calls and output. */
+.pb-phase { gap: var(--ny-space-1); }
+.pb-phase.is-working { background: var(--ny-accent-soft); color: var(--ny-text); }
+.pb-phase.is-waiting { background: color-mix(in srgb, var(--ny-accent) 18%, transparent); color: var(--ny-text); }
+.pb-phase.is-held { background: var(--ny-warning-surface); color: var(--ny-text); }
+.pb-phase.is-error { background: var(--ny-error-surface); color: var(--ny-text); }
+.pb-agent-todo { display: flex; align-items: flex-start; gap: var(--ny-space-1); margin: 0; font-size: var(--ny-text-sm); color: var(--ny-text); }
+.pb-agent-todo svg { flex: none; margin-top: 3px; color: var(--ny-accent); }
+.pb-live { display: grid; gap: 2px; margin: 0; padding: var(--ny-space-2); list-style: none; max-height: 168px; overflow-y: auto; overscroll-behavior: contain; border-radius: var(--ny-radius-md); background: var(--ny-surface-hover); font-size: var(--ny-text-xs); }
+.pb-live-empty { min-height: 32px; }
+.pb-live li { display: flex; align-items: center; gap: var(--ny-space-2); min-width: 0; min-height: 20px; color: var(--ny-text-muted); }
+.pb-live li svg { flex: none; }
+.pb-live-out { color: var(--ny-text); }
+.pb-live-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pb-live-chip { display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 0 6px; border-radius: var(--ny-radius-pill); background: var(--ny-surface); color: var(--ny-text); font-size: var(--ny-text-2xs); }
+.pb-live li.is-failed .pb-live-chip { color: var(--ny-state-error); }
+.pb-live-now { font-style: italic; }
+.pb-spin { width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: pb-spin 0.8s linear infinite; }
+@keyframes pb-spin { to { transform: rotate(360deg); } }
+.pb-recheck { align-self: center; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
 .pb-browser-activity { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
 .pb-step-paused { display: inline-flex; align-items: flex-start; gap: var(--ny-space-1); color: var(--ny-text); font-size: var(--ny-text-xs); }
 .pb-step-paused svg { flex: none; margin-top: 2px; }

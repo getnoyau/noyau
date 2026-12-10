@@ -2068,9 +2068,14 @@ app.use("/api", reviewRoutes({
 }));
 app.use("/api", playbookRoutes({
   playbooks, vault, vaultToken, vaultScope, cloudflareCache: playbookCloudflare,
-  agentBrowser: (sessionId) => {
+  agentBrowser: async (sessionId) => {
     const entry = store.get(sessionId);
     if (!entry) return null;
+    // working / waiting / idle, as the agent list shows it: the run's live card says it plainly.
+    const session = (await tmux.list().catch(() => [])).find((item) => item.id === sessionId);
+    const pane = session ? await tmux.capture(sessionId).catch(() => "") : "";
+    const agentState = session ? agentStatus(session, entry, promptWatcher.isWaiting(sessionId), Date.now(), pane) : null;
+    const status = agentState ? { state: agentState.state || "unknown", label: agentState.label || "", detail: agentState.detail || "" } : { state: "stopped", label: "", detail: "" };
     const lent = lentTabs.get(sessionId);
     const live = lent || missionBrowsers.get(sessionId);
     const state = live?.state?.() || null;
@@ -2079,7 +2084,7 @@ app.use("/api", playbookRoutes({
     const activity = step ? { action: step.action, actor: step.actor, url: step.target || step.url || "", name: step.name || "", key: step.key || "", atMs: step.atMs } : null;
     // takenOver: the founder took the browser without an ask, so the agent waits for the hand-back.
     const takenOver = Boolean(state && state.controller === "user" && !state.handover && !state.ask);
-    return { name: entry.name || "", open: Boolean(live), inChrome: Boolean(lent), takenOver, page: state ? { url: state.url || "", title: state.title || "" } : null, activity, ask: browserAskOf(sessionId) };
+    return { name: entry.name || "", open: Boolean(live), inChrome: Boolean(lent), takenOver, status, page: state ? { url: state.url || "", title: state.title || "" } : null, activity, ask: browserAskOf(sessionId) };
   },
   projectRoot: (projectId) => projects.get(projectId)?.rootPath || null,
   listImages: (roots, options) => projectLogos.list(roots, options),
