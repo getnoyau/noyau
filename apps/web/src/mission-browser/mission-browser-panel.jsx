@@ -290,7 +290,8 @@ function MissionBrowserBody({ session, api, onInsert, onLocalPreview, path = "/b
         />
       )}
       {isTyping && isUserDriving && <TypeBar onAct={browser.act} onClose={() => setIsTyping(false)} />}
-      {showVault && !isLent && <VaultSheet key={draft?.id || "manual"} api={api} browser={browser} session={session} canGenerate={isUserDriving} onClose={closeVault} />}
+      {/* A lent Chrome tab still offers the generated password to save: only the manual vault is mission-browser only. */}
+      {showVault && (!isLent || draft) && <VaultSheet key={draft?.id || "manual"} api={api} browser={browser} session={session} canGenerate={isUserDriving && !isLent} onClose={closeVault} />}
       {annotation && (
         <AnnotationCard
           key={annotation.id}
