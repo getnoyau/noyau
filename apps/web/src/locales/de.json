@@ -8127,5 +8127,6 @@
   "telegram.activityFileSent": "Datei an Telegram geliefert",
   "telegram.activityWebhookEnabled": "Webhook eingeschaltet",
   "telegram.activityWebhookDisabled": "Webhook ausgeschaltet",
-  "telegram.sectionDescription": "Ein persönlicher Bot, um deine Agenten vom Telefon aus zu steuern"
+  "telegram.sectionDescription": "Ein persönlicher Bot, um deine Agenten vom Telefon aus zu steuern",
+  "workbench.dismissQuestion": "Diese Frage ausblenden"
 }

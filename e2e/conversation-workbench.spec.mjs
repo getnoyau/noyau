@@ -129,3 +129,19 @@ test("non-developer profile: activity instead of terminal, no raw commands", asy
   await expect(panel.locator(".agent-workbench-calls li").first()).not.toContainText("-- checkout");
   await expect(panel.getByRole("button", { name: "Afficher le terminal" })).toHaveCount(0);
 });
+
+for (const theme of ["noyau", "light"]) {
+  test(`an open question is dismissed from the pending module and stays dismissed after a reload (${theme})`, async ({ page }) => {
+    await open(page, { width: 1280, theme });
+    const panel = workbench(page);
+    const question = panel.locator(".agent-workbench-pending-item.is-question");
+    await expect(question).toHaveCount(1);
+    expect(await auditUi(page, { scope: ".agent-workbench-pending" })).toEqual([]);
+    await question.getByRole("button", { name: "Ignorer cette question" }).click();
+    await expect(question).toHaveCount(0);
+    await expect(panel.locator(".agent-workbench-pending-item")).toHaveCount(1);
+    await page.reload();
+    await expect(workbench(page).locator(".agent-workbench-pending-item.is-approval")).toHaveCount(1);
+    await expect(workbench(page).locator(".agent-workbench-pending-item.is-question")).toHaveCount(0);
+  });
+}

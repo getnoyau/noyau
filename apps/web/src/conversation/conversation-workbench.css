@@ -69,6 +69,9 @@
 .agent-workbench-pending-item small { color: var(--ny-state-waiting, var(--orange)); font: 600 var(--ny-text-2xs, 11px)/1.2 var(--ny-font-mono, ui-monospace, monospace); text-transform: uppercase; letter-spacing: .04em; }
 .agent-workbench-pending-item p { margin: 0; color: var(--ny-text); font-size: var(--ny-text-sm, 13px); line-height: 1.45; overflow-wrap: anywhere; }
 .agent-workbench-pending-item button, .agent-workbench-pending-actions button { justify-self: start; height: 28px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--ny-accent) 45%, transparent); border-radius: var(--ny-radius-pill, 999px); background: var(--ny-accent-soft, transparent); color: var(--ny-text); font: 500 var(--ny-text-xs, 12px)/1 var(--ny-font-sans, inherit); cursor: pointer; }
+.agent-workbench-pending-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; }
+.agent-workbench-pending-item .agent-workbench-dismiss { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--ny-radius-sm, 6px); background: transparent; color: var(--ny-text-muted); }
+.agent-workbench-pending-item .agent-workbench-dismiss:hover, .agent-workbench-pending-item .agent-workbench-dismiss:focus-visible { background: var(--ny-surface-hover); color: var(--ny-text); }
 .agent-workbench-pending-item code { display: block; padding: 6px 8px; border-radius: var(--ny-radius-sm, 6px); background: var(--ny-canvas, var(--ny-bg)); color: var(--ny-text); font: 11.5px/1.45 var(--ny-font-mono, ui-monospace, monospace); white-space: pre-wrap; overflow-wrap: anywhere; }
 .agent-workbench-pending-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .agent-workbench-pending-actions button.quiet { border-color: var(--ny-border, var(--line)); background: transparent; color: var(--ny-text-muted); }
@@ -112,6 +115,7 @@
   .agent-workbench-module-head button, .agent-workbench-module-line { min-height: 44px; height: 44px; }
   .agent-workbench-tabs button { height: 40px; padding: 0 12px; }
   .agent-workbench-pending-item button, .agent-workbench-pending-actions button, .agent-workbench-action { height: 40px; }
+  .agent-workbench-pending-item .agent-workbench-dismiss { width: 40px; height: 40px; }
   .agent-workbench-files button { min-height: 44px; }
   .agent-chat-timeline-sidebar.collapsed .agent-chat-timeline-toggle-btn .agent-workbench-badge { margin-left: 2px; }
 }

@@ -110,7 +110,7 @@ export function PlanPane({ planSteps }) {
 }
 
 // Everything that blocks the agent until the founder answers. The answer itself stays in the conversation card.
-export function PendingPane({ prompt, secretRequest, googleApprovals = [], questions, onShowPrompt, onReply, onLocate }) {
+export function PendingPane({ prompt, secretRequest, googleApprovals = [], questions, onShowPrompt, onReply, onLocate, onDismiss }) {
   const card = prompt ? describePrompt(prompt) : null;
   if (!card && !secretRequest && !googleApprovals.length && !questions.length) return <Empty icon="check">{tr("workbench.nothingPending")}</Empty>;
   return (
@@ -138,7 +138,10 @@ export function PendingPane({ prompt, secretRequest, googleApprovals = [], quest
       ))}
       {questions.map((item) => (
         <li key={item.id} className="agent-workbench-pending-item is-question">
-          <small>{tr("workbench.openQuestion")}</small>
+          <div className="agent-workbench-pending-head">
+            <small>{tr("workbench.openQuestion")}</small>
+            {onDismiss && <button type="button" className="agent-workbench-dismiss" onClick={() => onDismiss(item.id)} aria-label={tr("workbench.dismissQuestion")} title={tr("workbench.dismissQuestion")}><AppIcon name="close" size={14} /></button>}
+          </div>
           <p>{item.question}</p>
           <div className="agent-workbench-pending-actions">
             <button type="button" onClick={() => onReply(item.question)}>{tr("common.reply")}</button>

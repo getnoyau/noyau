@@ -19,6 +19,13 @@ const QUESTION_STATUS_DELAY_MS = 700;
 const RECAP_BATCH_DELAY_MS = 300;
 const DEFAULT_TIMELINE_LIMIT = 20;
 
+// Questions the founder closed from the pending pane, per conversation.
+const DISMISSED_STORE = "noyau:dismissed-questions:";
+const DISMISSED_MAX = 200;
+function readDismissed(sessionId) {
+  try { const list = JSON.parse(localStorage.getItem(`${DISMISSED_STORE}${sessionId}`)); return Array.isArray(list) ? list : []; } catch { return []; }
+}
+
 // Loads todos, project files, inter-agent exchanges, unanswered question checks and AI recaps for the side panel.
 export function useConversationSideData({
   session,
@@ -37,6 +44,7 @@ export function useConversationSideData({
   const [recaps, setRecaps] = useState({});
   const [answeredQuestionIds, setAnsweredQuestionIds] = useState([]);
   const [notQuestions, setNotQuestions] = useState([]);
+  const [dismissedQuestionIds, setDismissedQuestionIds] = useState(() => readDismissed(session.id));
   const [timelineLimit, setTimelineLimit] = useState(DEFAULT_TIMELINE_LIMIT);
   const [sentExchanges, setSentExchanges] = useState([]);
   const [peerFilter, setPeerFilter] = useState(null);
@@ -44,6 +52,15 @@ export function useConversationSideData({
   const [threadLimit, setThreadLimit] = useState(FEED_PAGE);
 
   const ignoredQuestions = useMemo(() => new Set(notQuestions.map(normalizeQuestion)), [notQuestions]);
+
+  useEffect(() => { setDismissedQuestionIds(readDismissed(session.id)); }, [session.id]);
+  const dismissQuestion = useCallback((id) => {
+    setDismissedQuestionIds((old) => {
+      const next = [...new Set([...old, id])].slice(-DISMISSED_MAX);
+      try { localStorage.setItem(`${DISMISSED_STORE}${session.id}`, JSON.stringify(next)); } catch { /* storage full: dismissal lasts this visit */ }
+      return next;
+    });
+  }, [session.id]);
 
   useEffect(() => {
     setAnsweredQuestionIds([]);
@@ -171,16 +188,16 @@ export function useConversationSideData({
   }, [questionPayload, api, session.id]);
 
   const questionsByMessage = useMemo(() => {
-    const answered = new Set([...answeredQuestionIds, ...obviouslyAnsweredIds(founderMessages)]);
+    const answered = new Set([...answeredQuestionIds, ...dismissedQuestionIds, ...obviouslyAnsweredIds(founderMessages)]);
     const groups = new Map();
     for (const item of conversationQuestions(founderMessages, { ignored: ignoredQuestions })) {
       groups.set(item.messageId, [...(groups.get(item.messageId) || []), { ...item, answered: answered.has(item.id) }]);
     }
     return groups;
-  }, [founderMessages, answeredQuestionIds, ignoredQuestions]);
+  }, [founderMessages, answeredQuestionIds, dismissedQuestionIds, ignoredQuestions]);
 
   const timelineItems = useMemo(() => buildConversationTimeline(founderMessages, {
-    answeredIds: answeredQuestionIds,
+    answeredIds: [...answeredQuestionIds, ...dismissedQuestionIds],
     ignored: ignoredQuestions,
     working: session.agentStatus?.state === "working",
     limitPerRole: timelineLimit,
@@ -200,7 +217,7 @@ export function useConversationSideData({
       questions: message.questions,
       todo,
     };
-  }), [founderMessages, answeredQuestionIds, ignoredQuestions, todos, projectId, session.agentStatus?.state, timelineLimit]);
+  }), [founderMessages, answeredQuestionIds, dismissedQuestionIds, ignoredQuestions, todos, projectId, session.agentStatus?.state, timelineLimit]);
 
   const loadRecap = useCallback(async (item) => {
     if (!item?.id || !item?.text || recaps[item.id]?.ai) return;
@@ -252,6 +269,7 @@ export function useConversationSideData({
     recaps,
     loadRecap,
     flagNotQuestion,
+    dismissQuestion,
     questionsByMessage,
     timelineItems,
     setTimelineLimit,
