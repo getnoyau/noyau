@@ -2,6 +2,7 @@
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 import { shotPath } from "./helpers/shots.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
 
 test.use({ serviceWorkers: "block", locale: "en-US" });
 
@@ -508,6 +509,8 @@ for (const theme of ["noyau", "light"]) {
       const middle = async (locator) => { const box = await locator.boundingBox(); return box.y + box.height / 2; };
       const sameRow = async (a, b) => Math.abs(await middle(a) - await middle(b)) < 2;
       await expect(card.getByTestId("continue-in-chrome")).toBeVisible();
+      // Under load the card may still be entering: measure rows and contrast once it has settled.
+      await waitForAnimations(page);
       expect(await sameRow(card.getByTestId("continue-in-chrome"), card.getByTestId("browser-ask-open"))).toBe(true);
       expect(await auditUi(page, { scope: ".bench-card" })).toEqual([]);
       await page.screenshot({ path: shotPath(`chrome-button-card-${label}-${theme}.png`) });
@@ -516,6 +519,7 @@ for (const theme of ["noyau", "light"]) {
       await page.goto(bench);
       const banner = page.getByTestId("mission-browser-ask");
       await expect(banner.getByTestId("continue-in-chrome")).toBeVisible();
+      await waitForAnimations(page);
       expect(await sameRow(banner.getByTestId("continue-in-chrome"), banner.getByTestId("mission-browser-done"))).toBe(true);
       expect(await auditUi(page, { scope: "[data-testid=mission-browser-ask]" })).toEqual([]);
       await page.screenshot({ path: shotPath(`chrome-button-banner-${label}-${theme}.png`) });
@@ -542,6 +546,8 @@ for (const theme of ["noyau", "light"]) {
     const leave = page.getByTestId("mission-browser-leave");
     await expect(leave).toBeVisible();
     expect((await leave.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    // The fullscreen pane fades its buttons in: audit their contrast once it has settled.
+    await waitForAnimations(page);
     expect(await auditUi(page, { scope: ".mission-browser-live" })).toEqual([]);
     await page.screenshot({ path: shotPath(`mission-browser-pairing-phone-${theme}.png`) });
     await leave.click();
