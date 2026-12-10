@@ -5,6 +5,7 @@ import crypto from "node:crypto";
 import { EXTENSION_SCOPE } from "./api-tokens.js";
 import { cleanPageUrl } from "./chrome-extension.js";
 import { BrowserAsks, MAX_NOTE_CHARS } from "./mission-browser/ask.js";
+import { BAD_ENTRY_NAME, generatePassword, vaultDraft } from "./mission-browser/secrets.js";
 import { ALLOWED_KEYS, missionBrowserUrl } from "./mission-browser/session.js";
 import { validSessionId } from "./tmux.js";
 
@@ -31,6 +32,9 @@ const USER_INPUTS = new Set(["click", "type", "press", "scroll", "back", "reload
 // A JPEG of the lent tab, already scaled to the watching screen by the extension.
 const MAX_FRAME_CHARS = 1_500_000;
 const MAX_FRAME_SIDE_PX = 8192;
+// An image sent into a file field of the lent tab (avatar, banner), as base64.
+const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
+const UPLOAD_TYPES = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif" };
 // What the extension says about driving the tab from Noyau (chrome.debugger): the pane explains each one.
 const REMOTE_STATES = new Set(["off", "starting", "on", "needs-permission", "canceled", "unavailable"]);
 
@@ -45,6 +49,7 @@ const EXTENSION_ERRORS = {
   blocked: [403, () => "The lent tab cannot open Noyau itself."],
   "not-web": [409, () => "The lent tab is not on a web page right now."],
   "no-remote": [409, () => "Driving this tab from Noyau is off: allow it in the Noyau panel in Chrome."],
+  "no-file-field": [404, () => "No file field matches this selector in the lent tab. Run read again and pick the file input or its button."],
 };
 
 const text = (value, limit) => String(value ?? "").slice(0, limit);
@@ -117,8 +122,9 @@ export function validUserInput(input) {
 
 export class LentTab {
   // mode "handover": a tab Noyau opened in the user's Chrome for the user alone (no agent action, no read).
-  constructor({ sessionId, profileId, tokenId, url, title, now, mode = "lend" }) {
-    Object.assign(this, { sessionId, profileId, tokenId, now, mode });
+  // requested: the agent asked Noyau to open this tab in the user's Chrome; the extension's background drives it.
+  constructor({ sessionId, profileId, tokenId, url, title, now, mode = "lend", requested = false }) {
+    Object.assign(this, { sessionId, profileId, tokenId, now, mode, requested });
     this.url = url;
     this.title = title;
     this.startedAtMs = now();
@@ -137,6 +143,9 @@ export class LentTab {
     this.watchWidthPx = null;
     this.lastFrame = null;
     this.remote = "off";
+    this.askSaved = [];
+    this.vaultDraft = null;
+    this.draftValue = null;
     if (mode === "handover") this.controller = "user";
   }
 
@@ -148,6 +157,7 @@ export class LentTab {
     return {
       lent: true,
       handover: this.mode === "handover",
+      requested: this.requested,
       url: this.url,
       title: this.title,
       site: siteOf(this.url),
@@ -162,6 +172,7 @@ export class LentTab {
       askWithdrawn: Boolean(this.relayedAsk && !this.relayedAskView()),
       botCheck: null,
       canGoBack: true,
+      vaultDraft: this.vaultDraft,
     };
   }
 
@@ -279,7 +290,7 @@ export class LentTab {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         this.queue = this.queue.filter((entry) => entry.id !== id);
-        reject(fail("The lent tab did not answer in time. The Noyau panel may be closed.", 504, "timeout"));
+        reject(fail(this.requested ? "Chrome did not answer in time: is the computer awake and Chrome open?" : "The lent tab did not answer in time. The Noyau panel may be closed.", 504, "timeout"));
       }, timeoutMs);
       timer.unref?.();
       this.pending.set(id, { resolve, reject, timer, action });
@@ -289,8 +300,7 @@ export class LentTab {
   }
 
   async act(actor, rawAction, { blockedPorts = [] } = {}) {
-    if (this.mode === "handover") throw fail("This tab is the user's own: agents never act in it.", 403);
-    if (actor === "agent" && this.controller === "user") throw fail(EXTENSION_ERRORS["taken-over"][1](), 409, "taken-over");
+    this.assertAgentCanAct(actor);
     const action = validLentAction(rawAction, blockedPorts);
     await this.dispatch(action);
     const detail = action.type === "navigate" ? { target: action.url }
@@ -328,7 +338,8 @@ export class LentTab {
 
   settleAsk(status, extra = {}) {
     if (!this.ask) return null;
-    const outcome = this.asks.settle(status, { url: this.url, lent: true, ...extra });
+    const outcome = this.asks.settle(status, { url: this.url, lent: true, vaultSaved: this.askSaved, ...extra });
+    this.askSaved = [];
     this.changed();
     return outcome;
   }
@@ -340,6 +351,71 @@ export class LentTab {
   cancelAsk(id) {
     this.asks.assertWaiting(id);
     return this.settleAsk("cancelled");
+  }
+
+  assertAgentCanAct(actor) {
+    if (this.mode === "handover") throw fail("This tab is the user's own: agents never act in it.", 403);
+    if (actor === "agent" && this.controller === "user") throw fail(EXTENSION_ERRORS["taken-over"][1](), 409, "taken-over");
+  }
+
+  // The value goes to the extension, which types it even in a password field; never into the step log or to the agent.
+  async typeSecret(actor, selector, value) {
+    await this.dispatch({ type: "fill", selector: selector ? text(selector, MAX_SELECTOR_CHARS) : undefined, text: value });
+  }
+
+  async fillSecret(actor, { name, username, email, url, notes, generate = true, selector, length } = {}) {
+    this.assertAgentCanAct(actor);
+    const value = generate ? generatePassword(length) : null;
+    const draft = vaultDraft({ name, username, email, url, notes, hasPassword: Boolean(value), pageUrl: this.url, now: this.now() });
+    if (!draft) throw fail(BAD_ENTRY_NAME);
+    if (value) await this.typeSecret(actor, selector, value);
+    this.draftValue = value;
+    this.vaultDraft = draft;
+    this.logStep(actor, "fill-secret", { name: draft.name, selector: selector ? String(selector) : undefined });
+    this.changed();
+    return { name: draft.name, filled: Boolean(value) };
+  }
+
+  async fillFromVault(actor, { entry, secret = "password", selector }, useValue) {
+    this.assertAgentCanAct(actor);
+    const result = await useValue({ entry, name: secret }, (value) => this.typeSecret(actor, selector, value));
+    this.logStep(actor, "fill-secret", { name: result.service, secrets: [result.secret], selector: selector ? String(selector) : undefined });
+    this.changed();
+    return { name: result.service, secret: result.secret, filled: true };
+  }
+
+  draftPassword() {
+    if (!this.vaultDraft) throw fail("Nothing is waiting to be saved.", 404);
+    return { value: this.draftValue || "" };
+  }
+
+  discardDraft() {
+    this.vaultDraft = null;
+    this.draftValue = null;
+    this.changed();
+    return this.state();
+  }
+
+  noteVaultSave({ entry, secrets }) {
+    const saved = { entry, secrets };
+    this.askSaved.push(saved);
+    this.vaultDraft = null;
+    this.draftValue = null;
+    this.logStep("user", "vault", { name: entry, secrets });
+    this.changed();
+    return saved;
+  }
+
+  // An image from the agent's working folder, put into the page's file field by the extension.
+  async upload(actor, { selector, name, bytes }) {
+    this.assertAgentCanAct(actor);
+    const type = UPLOAD_TYPES[String(name).split(".").pop().toLowerCase()];
+    if (!type) throw fail("Only PNG, JPG, WebP or GIF images can be uploaded.");
+    if (!bytes?.length || bytes.length > MAX_UPLOAD_BYTES) throw fail("The image is empty or larger than 15 MB.");
+    await this.dispatch({ type: "upload", selector: text(selector, MAX_SELECTOR_CHARS), name: text(name, 120), mime: type, data: Buffer.from(bytes).toString("base64") });
+    const step = this.logStep(actor, "upload", { selector: text(selector, MAX_SELECTOR_CHARS), name: text(name, 120) });
+    this.changed();
+    return step;
   }
 
   async read() {
@@ -437,8 +513,31 @@ export class LentTabs {
 
   get(sessionId) {
     const tab = this.tabs.get(sessionId);
-    if (tab && tab.lastPollAtMs < this.now() - IDLE_STOP_MS) { this.stop(sessionId, "idle"); return null; }
+    // A requested tab is driven by the extension's background, which a sleeping worker may leave unpolled longer.
+    if (tab && tab.lastPollAtMs < this.now() - (tab.requested ? HANDOVER_IDLE_MS : IDLE_STOP_MS)) { this.stop(sessionId, "idle"); return null; }
     return tab || null;
+  }
+
+  // The agent asks to work in the user's own Chrome: the extension opens the page in a new tab and its background
+  // drives it like a lent tab. Refused when no Noyau for Chrome is paired: the caller says so, never a silent fallback.
+  request({ sessionId, profileId, url, agentName = "" }) {
+    const clean = cleanPageUrl(url);
+    if (!clean) throw fail("Only a web page (http or https) can be opened in Chrome.");
+    if (!this.extensionPaired(profileId)) throw fail("No Chrome is connected to Noyau on this computer. Ask the founder to connect it in Settings > Chrome for agents.", 409, "no-extension");
+    this.stop(sessionId, "replaced");
+    const tab = new LentTab({ sessionId, profileId, tokenId: this.onlineToken(profileId), url: clean, now: this.now, requested: true });
+    tab.opening = { sessionId, url: clean, agentName: text(agentName, 80), drive: "agent" };
+    tab.offeredAtMs = 0;
+    this.tabs.set(sessionId, tab);
+    if (tab.tokenId) this.wakeInbox(tab.tokenId);
+    this.audit("chrome-extension.request", { profileId, sessionId, tokenId: tab.tokenId, site: siteOf(clean) });
+    return tab;
+  }
+
+  // Tabs waiting for a browser of the profile to open them: hand-overs and agent requests.
+  *openings() {
+    yield* this.handovers.values();
+    for (const tab of this.tabs.values()) if (tab.requested) yield tab;
   }
 
   // The extension only reaches the lending it started.
@@ -516,7 +615,7 @@ export class LentTabs {
 
   // Hand-overs sent while no browser listened go to the first paired one of the profile that polls.
   claimFor(tokenId, profileId) {
-    for (const tab of this.handovers.values()) {
+    for (const tab of this.openings()) {
       if (tab.tokenId || tab.profileId !== profileId || !this.pairedTokens(profileId).includes(tokenId)) continue;
       tab.tokenId = tokenId;
       tab.lastPollAtMs = this.now();
@@ -525,7 +624,7 @@ export class LentTabs {
 
   // The next hand-over this browser should open: offered until its tab polls (the extension took it for real).
   offer(tokenId) {
-    for (const tab of this.handovers.values()) {
+    for (const tab of this.openings()) {
       if (tab.tokenId !== tokenId || tab.taken || tab.offeredAtMs > this.now() - REOFFER_MS) continue;
       tab.offeredAtMs = this.now();
       tab.lastPollAtMs = this.now();

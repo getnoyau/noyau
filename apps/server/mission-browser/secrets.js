@@ -51,3 +51,14 @@ export function credentialEntry({ name, username, email, url, notes, password, t
     values,
   };
 }
+
+const MAX_DRAFT_NOTE_CHARS = 2000;
+
+// The "Save to vault" draft a fill-secret leaves for the user (mission browser or lent Chrome tab); null for a bad name.
+export function vaultDraft({ name, username, email, url, notes, hasPassword, pageUrl = "", now = Date.now() }) {
+  const entryName = String(name || "").trim();
+  if (!validEntryName(entryName)) return null;
+  return { id: `draft-${now.toString(36)}`, name: entryName, username: clean(username, MAX_FIELD_CHARS), email: clean(email, MAX_FIELD_CHARS), url: clean(url, MAX_FIELD_CHARS) || pageUrl, notes: String(notes ?? "").slice(0, MAX_DRAFT_NOTE_CHARS), hasPassword: Boolean(hasPassword), atMs: now };
+}
+
+export const BAD_ENTRY_NAME = "Give the vault entry a name: letters, digits, spaces and . _ @ : + - (80 at most).";

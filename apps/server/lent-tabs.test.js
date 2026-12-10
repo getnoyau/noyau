@@ -410,3 +410,44 @@ test("routes: a hand-over sent while the paired Chrome sleeps waits for its firs
   assert.ok(lentTabs.handoverOwnedBy("s1", lentTabs.onlineToken("alex")));
 });
 
+
+test("routes: open --chrome asks the paired Chrome to open the page and drive it, and fills a generated password", async (t) => {
+  const { call, tokenFor, lentTabs } = await serve(t);
+  const refused = await call("POST", "/api/sessions/s1/browser/open", { agent: "s1", body: { url: "https://x.com/i/flow/signup", browser: "chrome" } });
+  assert.equal(refused.status, 409, "no Chrome paired: refused, never the server's Chromium instead");
+  assert.match(refused.body.error, /No Chrome is connected/);
+
+  const alex = await tokenFor("alex");
+  const opened = await call("POST", "/api/sessions/s1/browser/open", { agent: "s1", body: { url: "https://x.com/i/flow/signup", browser: "chrome" } });
+  assert.equal(opened.status, 200);
+  assert.deepEqual([opened.body.lent, opened.body.requested, opened.body.chrome], [true, true, true]);
+  assert.deepEqual((await call("GET", "/api/extension/handovers/next", { token: alex })).body.handover, { sessionId: "s1", url: "https://x.com/i/flow/signup", agentName: "", drive: "agent" });
+  assert.equal((await call("GET", "/api/sessions/s1/browser", { cookie: true })).body.lent, true, "the run view shows the Chrome tab");
+
+  const reading = call("GET", "/api/sessions/s1/browser/read", { agent: "s1" });
+  await answerNext(call, alex, "s1", () => ({ ok: true, result: { title: "Sign up", text: "Create your account", controls: [] } }));
+  assert.equal((await reading).body.text, "Create your account");
+
+  // A generated password goes to the extension as a fill, never to the agent nor the log; the draft waits for the user.
+  const filling = call("POST", "/api/sessions/s1/browser/fill-secret", { agent: "s1", body: { generate: true, name: "X_BRAND", selector: "input[name=password]" } });
+  const fill = await answerNext(call, alex, "s1", () => ({ ok: true }));
+  assert.equal(fill.type, "fill");
+  assert.ok(fill.text.length >= 12);
+  const filled = await filling;
+  assert.deepEqual(filled.body, { name: "X_BRAND", filled: true });
+  assert.equal((await call("GET", "/api/sessions/s1/browser/vault-draft/password", { agent: "s1" })).status, 403);
+  assert.equal((await call("GET", "/api/sessions/s1/browser/vault-draft/password", { cookie: true })).body.value, fill.text);
+  assert.equal(lentTabs.get("s1").state().vaultDraft.name, "X_BRAND");
+  assert.ok(!JSON.stringify(lentTabs.get("s1").state().steps).includes(fill.text));
+  assert.equal((await call("POST", "/api/sessions/s1/browser/action", { agent: "s1", body: { type: "fill", text: "x" } })).status, 400, "the agent cannot send a fill itself");
+});
+
+test("a lent tab gets an image for a file field as base64, only images, and logs the file name", async () => {
+  const tab = new LentTab({ sessionId: "s1", profileId: "alex", tokenId: "t1", url: "https://x.com/settings/profile", now: Date.now, requested: true });
+  await assert.rejects(tab.upload("agent", { selector: "input[type=file]", name: "notes.txt", bytes: Buffer.from("x") }), /Only PNG/);
+  const uploading = tab.upload("agent", { selector: "input[type=file]", name: "avatar.png", bytes: Buffer.from([137, 80, 78, 71]) });
+  const action = await tab.next(50);
+  assert.deepEqual({ type: action.type, mime: action.mime, name: action.name, data: action.data }, { type: "upload", mime: "image/png", name: "avatar.png", data: "iVBORw==" });
+  tab.complete(action.id, { ok: true });
+  assert.equal((await uploading).name, "avatar.png");
+});

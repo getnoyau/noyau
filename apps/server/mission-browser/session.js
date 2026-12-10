@@ -7,7 +7,7 @@ import { detectBotCheck } from "./bot-check.js";
 import { describeElementAt, probeBotCheck, readPageContent } from "./page-scripts.js";
 import { BrowserAsks, MAX_NOTE_CHARS } from "./ask.js";
 import { Recording } from "./recording.js";
-import { generatePassword, validEntryName } from "./secrets.js";
+import { BAD_ENTRY_NAME, generatePassword, vaultDraft } from "./secrets.js";
 
 export const VIEWPORTS = {
   desktop: { width: 1280, height: 800 },
@@ -26,7 +26,6 @@ const FRAME_QUALITY = 60;
 const SMALL_FRAME_QUALITY = 50;
 const MIN_FRAME_WIDTH_PX = 240;
 const MAX_FRAME_WIDTH_PX = 4096;
-const MAX_FIELD_CHARS = 300;
 const BOT_CHECK_SETTLE_MS = 400;
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]", "0.0.0.0"]);
 export const ALLOWED_KEYS = /^(?:(?:Control|Shift|Alt|Meta)\+)*(?:[A-Za-z0-9]|Enter|Tab|Escape|Backspace|Delete|Space|Arrow(?:Up|Down|Left|Right)|Home|End|PageUp|PageDown|F\d{1,2})$/;
@@ -384,18 +383,17 @@ export class MissionBrowserSession {
   // Generates a password, types it into the page and keeps it for the user's "Save to vault" sheet; nobody else reads it.
   async fillSecret(actor, { name, username, email, url, notes, generate = true, selector, length } = {}) {
     this.assertCanAct(actor);
-    const entryName = String(name || "").trim();
-    if (!validEntryName(entryName)) throw httpError("Give the vault entry a name: letters, digits, spaces and . _ @ : + - (80 at most).");
     const value = generate ? generatePassword(length) : null;
+    const draft = vaultDraft({ name, username, email, url, notes, hasPassword: Boolean(value), pageUrl: this.page?.url() || "", now: this.now() });
+    if (!draft) throw httpError(BAD_ENTRY_NAME);
     if (value) {
       if (selector) await this.page.fill(String(selector), value);
       else await this.page.keyboard.type(value);
     }
-    const clean = (text) => String(text ?? "").trim().slice(0, MAX_FIELD_CHARS);
     this.draftValue = value;
-    this.vaultDraft = { id: `draft-${this.now().toString(36)}`, name: entryName, username: clean(username), email: clean(email), url: clean(url) || this.page?.url() || "", notes: String(notes ?? "").slice(0, MAX_NOTE_CHARS), hasPassword: Boolean(value), atMs: this.now() };
-    this.logStep(actor, "fill-secret", { name: entryName, selector: selector ? String(selector) : undefined });
-    return { name: entryName, filled: Boolean(value) };
+    this.vaultDraft = draft;
+    this.logStep(actor, "fill-secret", { name: draft.name, selector: selector ? String(selector) : undefined });
+    return { name: draft.name, filled: Boolean(value) };
   }
 
   // Types a value the vault hands over (fillFromVault never returns it): the agent gets the names back.

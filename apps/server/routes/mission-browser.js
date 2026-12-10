@@ -33,7 +33,9 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primary
     const id = request.params.id;
     const entry = validSessionId(id) ? store.get(id) : null;
     if (!entry) throw httpError("Agent not found.", 404);
-    if (lentOf(id)) {
+    // A tab in the user's own Chrome (lent, or asked for now): the computer-owner rule below is for the server's Chromium.
+    const asksForChrome = request.method === "POST" && request.path.endsWith("/browser/open") && request.body?.browser === "chrome";
+    if (lentOf(id) || asksForChrome) {
       if (request.agentSessionId) {
         if (request.agentSessionId !== id) throw httpError("An agent can only drive its own browser.", 403);
         return "agent";
@@ -166,6 +168,16 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primary
       if (request.body?.url) await lent.act(actor, { type: "navigate", url: request.body.url }, { blockedPorts: lentTabs.blockedPorts });
       return lent.state();
     }
+    // browser "chrome": the user's own Chrome through Noyau for Chrome; refused (409) when none is paired, never Chromium instead.
+    if (request.body?.browser === "chrome") {
+      if (!lentTabs) throw httpError("Chrome is not available on this server.", 409);
+      const target = missionBrowserUrl(request.body?.url || "https://www.google.com/", lentTabs.blockedPorts);
+      if (!target) throw httpError("Only http(s) addresses are allowed, and never Noyau itself.", 400);
+      await missionBrowsers.close(sessionId);
+      const entry = store.get(sessionId);
+      const tab = lentTabs.request({ sessionId, profileId: entry?.profileId || primaryProfileId, url: target.toString(), agentName: entry?.name || "" });
+      return { ...tab.state(), chrome: true };
+    }
     const session = await missionBrowsers.open(sessionId, { viewport: request.body?.viewport });
     if (request.body?.url) await session.act(actor, { type: "navigate", url: request.body.url });
     return session.state();
@@ -192,7 +204,6 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primary
 
   // Only an image inside the agent's own working folder: the page never receives other files of this computer.
   router.post("/api/sessions/:id/browser/upload", handle(async ({ request, actor, sessionId }) => {
-    notInLentTab(sessionId);
     agentOnly(actor, "Pick the file in the page yourself.");
     const root = store.get(sessionId)?.cwd;
     const file = String(request.body?.file || "");
@@ -203,6 +214,11 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primary
     if (!UPLOADABLE.test(target)) throw httpError("Only PNG, JPG, WebP or GIF images can be uploaded.", 400);
     const stat = await fs.stat(target);
     if (!stat.isFile() || stat.size > MAX_UPLOAD_BYTES) throw httpError("The image must be a file under 15 MB.", 400);
+    const lent = lentOf(sessionId);
+    if (lent) {
+      const step = await lent.upload(actor, { selector: request.body?.selector, name: path.basename(target), bytes: await fs.readFile(target) });
+      return { step, state: lent.state() };
+    }
     const session = openSession(request);
     const step = await session.upload(actor, { selector: request.body?.selector, file: target });
     return { step, state: session.state() };
@@ -276,9 +292,8 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primary
 
   // generate: a new password, typed and kept for the user's "Save to vault" sheet; otherwise the vault value is typed.
   router.post("/api/sessions/:id/browser/fill-secret", handle(({ request, actor, sessionId }) => {
-    notInLentTab(sessionId);
     const body = request.body || {};
-    const session = openSession(request);
+    const session = browserOf(request);
     if (body.generate === false) {
       if (!vault) throw httpError("The vault is not available on this server.", 503);
       const scope = vaultScopeOf(request, sessionId);
@@ -290,12 +305,12 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primary
 
   router.get("/api/sessions/:id/browser/vault-draft/password", handle(({ request, actor }) => {
     userOnly(actor, "Only the user sees a generated password.");
-    return openSession(request).draftPassword();
+    return browserOf(request).draftPassword();
   }));
 
   router.delete("/api/sessions/:id/browser/vault-draft", handle(({ request, actor }) => {
     userOnly(actor, "Only the user discards a vault entry.");
-    return openSession(request).discardDraft();
+    return browserOf(request).discardDraft();
   }));
 
   // The value is the generated one kept by the session unless the user typed another; it goes straight to the vault.
@@ -303,7 +318,7 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primary
     userOnly(actor, "Only the user saves to the vault.");
     if (request.apiTokenId) throw httpError("The vault is not reachable with an API token.", 403);
     if (!vault) throw httpError("The vault is not available on this server.", 503);
-    const session = openSession(request);
+    const session = browserOf(request);
     const scope = vaultScopeOf(request, sessionId);
     const body = request.body || {};
     const password = body.password || (body.useGenerated !== false ? session.draftValue : null);

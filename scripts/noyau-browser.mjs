@@ -1,13 +1,16 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
-// The agent's mission browser: an isolated Chromium on the Noyau server that the user watches live and can take over.
+// The agent's browser: the user's own Chrome (open --chrome, through Noyau for Chrome) or the isolated mission Chromium
+// on the Noyau server; either way the user watches it live and can take over.
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { BOT_CHECK_HINT } from "../apps/server/mission-browser/bot-check.js";
 
 const USAGE = `Usage: node scripts/noyau-browser.mjs <command>
-  open [url] [--viewport desktop|tablet|mobile]   start the browser (the user sees it in the conversation)
+  open [url] [--viewport desktop|tablet|mobile]   start the isolated mission browser (the user sees it in the conversation)
+  open <url> --chrome      open the page in a new tab of the user's own Chrome (Noyau for Chrome) and drive it;
+                           fails when no Chrome is connected: then tell the user, never fall back on your own
   go <url>                 navigate
   read                     page text and clickable controls with their selectors
   click <selector>         click an element (or: click <x> <y>)
@@ -89,7 +92,9 @@ async function main(argv) {
   switch (command) {
     case "open": {
       const viewport = flag("--viewport") || undefined;
-      return print(await api("/open", { method: "POST", body: { url: rest[0], viewport } }));
+      const inChrome = rest.includes("--chrome");
+      const [url] = rest.filter((value) => value !== "--chrome");
+      return print(await api("/open", { method: "POST", body: { url, viewport, ...(inChrome ? { browser: "chrome" } : {}) } }));
     }
     case "go": return action({ type: "navigate", url: rest[0] });
     case "read": return print(formatPage(await api("/read")));
