@@ -14,8 +14,7 @@ let sessionId;
 
 test.beforeAll(async () => {
   test.setTimeout(90_000);
-  const base = Number(process.env.PW_PORT) || 0;
-  noyau = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nsleep 600\n", ports: base ? [base + 1, base + 2] : null });
+  noyau = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nsleep 600\n" });
   http = await playwrightRequest.newContext({ ignoreHTTPSErrors: true, baseURL: noyau.url });
   const token = (await (await http.post("/api/auth", { data: { token: TOKEN } })).json()).token;
   const headers = { authorization: `Bearer ${token}` };

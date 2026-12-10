@@ -17,13 +17,11 @@ test.describe.configure({ mode: "serial", timeout: 45_000 });
 
 test.beforeAll(async () => {
   test.setTimeout(120_000);
-  const base = Number(process.env.PW_PORT) || 0;
   noyau = await startIsolatedNoyau({
     claudeScript: "#!/bin/sh\nexit 0\n",
     files: {
       "claude-accounts.json": JSON.stringify({ [ADMIN_CLAUDE]: { name: "Claude Admin" } }),
     },
-    ports: base ? [base + 1, base + 2] : null,
   });
   http = await playwrightRequest.newContext({ ignoreHTTPSErrors: true, baseURL: noyau.url });
   const token = (await (await http.post("/api/auth", { data: { token: TOKEN } })).json()).token;
