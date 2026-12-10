@@ -8131,6 +8131,7 @@
   "workbench.dismissQuestion": "Diese Frage ausblenden",
   "playbooks.confirmMyAnswer": "Meine Antwort bestätigen",
   "playbooks.answerTab": "Deine Antwort",
+  "playbooks.toDoCount": "{0} zu erledigen",
   "playbooks.answersTab": "Deine Antworten",
   "playbooks.field.brand.label": "Markenname",
   "playbooks.field.brand.help": "Anzeigename im Profil.",

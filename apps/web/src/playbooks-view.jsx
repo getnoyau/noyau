@@ -571,12 +571,14 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
     const step = view.steps.find((item) => item.id === stepId);
     if (step?.kind === "access") openAccess(step.access); else setTab("manual");
   };
+  // Each tab carries a badge with what still waits on the founder there.
+  const approvals = view.steps.filter((step) => !["done", "skipped"].includes(step.state) && step.kind !== "access" && step.owner !== "founder" && step.state === "waiting" && step.gate === "approve").length;
   const tabs = [
-    ["plan", tr("common.steps")],
-    ["access", accessMissing.length ? tr("playbooks.access", accessMissing.length) : tr("common.access")],
-    ["manual", manualLeft ? tr("playbooks.manualSession2", manualLeft) : tr("playbooks.manualSession")],
-    ...(list(view.prerequisites).length ? [["prereqs", tr("playbooks.prerequisites")]] : []),
-    ...(quizCount ? [["quiz", tr(quizCount === 1 ? "playbooks.answerTab" : "playbooks.answersTab")]] : []),
+    ["plan", tr("common.steps"), approvals],
+    ["access", tr("common.access"), accessMissing.length],
+    ["manual", tr("playbooks.manualSession"), manualLeft],
+    ...(list(view.prerequisites).length ? [["prereqs", tr("playbooks.prerequisites"), missingPrereqs ? list(view.prerequisites).filter((item) => !item.met).length : 0]] : []),
+    ...(quizCount ? [["quiz", tr(quizCount === 1 ? "playbooks.answerTab" : "playbooks.answersTab"), view.quizAt ? 0 : quizCount]] : []),
   ];
   return <div className="pb-run">
     <button type="button" className="ghost pb-back" onClick={onBack}><AppIcon name="chevron" size={14} />{tr("common.playbooks")}</button>
@@ -605,7 +607,7 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
     <RunBrowsers api={api} project={project} agents={browsers} focusBrowser={focusBrowser} onChanged={() => setBrowserTick((tick) => tick + 1)} />
     <StageBar view={view} onGo={goStep} waiting={waiting} />
     <nav className="pb-tabs" role="tablist">
-      {tabs.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={screen === id} className={screen === id ? "active" : ""} onClick={() => setTab(id)}>{label}</button>)}
+      {tabs.map(([id, label, count]) => <button key={id} type="button" role="tab" aria-selected={screen === id} className={screen === id ? "active" : ""} onClick={() => setTab(id)}>{label}{count > 0 && <b className="pb-tab-badge" aria-label={tr("playbooks.toDoCount", count)}>{count}</b>}</button>)}
     </nav>
     {screen === "quiz" && <Quiz key={view.quizAt || "first"} view={view} card={card} busy={busy} onSkip={() => setTab("plan")} onSave={async (settings) => { const next = await patch({ settings }); if (next) setTab(null); }} />}
     {screen === "prereqs" && <Prerequisites view={view} busy={busy} onBrowser={(browser) => patch({ browser })} onConfirm={(id) => patch({ prerequisites: { [id]: true } })} onStart={() => { try { localStorage.setItem(ackKey(view.id), "1"); } catch {} setTab(accessMissing.length ? "access" : "plan"); }} />}

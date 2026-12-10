@@ -154,6 +154,8 @@
 .pb-tabs { display: flex; gap: var(--ny-space-1); border-bottom: 1px solid var(--ny-border); overflow-x: auto; scrollbar-width: none; }
 .pb-tabs button { flex: none; min-height: 36px; padding: 0 var(--ny-space-3); border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--ny-text-muted); font: var(--ny-weight-medium) var(--ny-text-sm)/1 var(--ny-font-sans); cursor: pointer; }
 .pb-tabs button.active { color: var(--ny-text); border-bottom-color: var(--ny-accent); }
+.pb-tabs button { display: inline-flex; align-items: center; gap: var(--ny-space-2); }
+.pb-tab-badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--ny-accent); color: var(--ny-accent-contrast); font: var(--ny-weight-semibold, 600) 11px/18px var(--ny-font-sans); text-align: center; }
 
 .pb-plan { display: grid; gap: var(--ny-space-4); }
 .pb-plan-stage { display: grid; gap: var(--ny-space-2); }
