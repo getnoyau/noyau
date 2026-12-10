@@ -7,6 +7,8 @@ import { AvatarPicker } from "./playbook-avatar-picker.jsx";
 import { fitText, handleCandidates, NETWORKS, validateAccountForm, vaultName } from "../../../packages/shared/social-account.js";
 
 const LANGUAGE_LABEL = { en: "English", fr: "Français", es: "Español", de: "Deutsch" };
+// Field labels and hints come from the shared form (English, also used by the server); the interface shows them translated.
+const fieldText = (field, part) => { const key = `playbooks.field.${field.id}.${part}`; const text = tr(key); return text && text !== key ? text : field[part] || ""; };
 const TONE_LABEL = { friendly: "playbooks.toneFriendly", professional: "playbooks.toneProfessional", playful: "playbooks.tonePlayful", bold: "playbooks.toneBold" };
 
 function Field({ field, value, error, onChange, wide = false }) {
@@ -18,9 +20,9 @@ function Field({ field, value, error, onChange, wide = false }) {
   else control = <input {...common} type={field.type === "secret" ? "password" : field.type === "email" ? "email" : field.type === "url" ? "url" : "text"} maxLength={field.max}
     autoComplete={field.type === "secret" ? "new-password" : field.type === "email" ? "email" : "off"} spellCheck={field.type === "textarea"} placeholder={field.type === "secret" ? tr("playbooks.leaveEmptyToGenerate") : field.type === "url" ? "https://" : ""} />;
   return <label className={`pb-account-field ${field.type === "textarea" || wide ? "wide" : ""}`} htmlFor={id}>
-    <span>{field.label}{field.required ? <b aria-hidden="true">*</b> : <small>{tr("playbooks.optional")}</small>}</span>
+    <span>{fieldText(field, "label")}{field.required ? <b aria-hidden="true">*</b> : <small>{tr("playbooks.optional")}</small>}</span>
     {control}
-    <small id={`${id}-help`} className={error ? "pb-field-error" : "pb-muted"}>{error || field.help || ""}</small>
+    <small id={`${id}-help`} className={error ? "pb-field-error" : "pb-muted"}>{error || fieldText(field, "help")}</small>
   </label>;
 }
 

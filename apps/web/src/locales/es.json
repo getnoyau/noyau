@@ -8130,5 +8130,21 @@
   "telegram.sectionDescription": "Un bot personal para controlar tus agentes desde el teléfono",
   "workbench.dismissQuestion": "Ignorar esta pregunta",
   "playbooks.confirmMyAnswer": "Confirmar mi respuesta",
-  "playbooks.answerTab": "Respuesta"
+  "playbooks.answerTab": "Respuesta",
+  "playbooks.field.brand.label": "Nombre de la marca",
+  "playbooks.field.brand.help": "Nombre que se muestra en el perfil.",
+  "playbooks.field.email.label": "Correo de la cuenta",
+  "playbooks.field.email.help": "Aquí llegan los códigos y los correos de recuperación. Usa una dirección de la marca que puedas leer.",
+  "playbooks.field.password.label": "Contraseña",
+  "playbooks.field.password.help": "Déjala vacía: se genera una contraseña segura y se guarda en la caja fuerte, nunca la escribes.",
+  "playbooks.field.handles.label": "Nombres de usuario deseados",
+  "playbooks.field.handles.help": "Separados por comas, por orden de preferencia. Después se prueba el nombre de la marca.",
+  "playbooks.field.bio.label": "Bio",
+  "playbooks.field.bio.help": "Acortada al límite de cada red, sin cortar palabras.",
+  "playbooks.field.tone.label": "Tono",
+  "playbooks.field.link.label": "Enlace",
+  "playbooks.field.link.help": "Sitio que se muestra en el perfil.",
+  "playbooks.field.avatar.label": "Avatar y banner",
+  "playbooks.field.avatar.help": "Una imagen de la carpeta del proyecto, elegida o subida. Por defecto: el logo del proyecto.",
+  "playbooks.field.language.label": "Idioma"
 }
