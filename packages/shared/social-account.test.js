@@ -69,7 +69,7 @@ test("prefill proposes Noyau's preset on the Noyau project, never an e-mail addr
   assert.equal(validateAccountForm({ ...other, email: "a@acme.test" }).ok, true, "a prefilled form only needs the e-mail");
 });
 
-test("the account plan and sign-up actions hand captcha, terms and codes to the founder", () => {
+test("the account plan and sign-up actions: the agent handles cookies and terms, captcha and codes go to the founder", () => {
   const plan = accountPlan("youtube", good);
   assert.equal(plan.vaultName, "YOUTUBE_NOYAU");
   assert.equal(plan.profileUrl, "https://www.youtube.com/@getnoyau");
@@ -82,8 +82,9 @@ test("the account plan and sign-up actions hand captcha, terms and codes to the 
   assert.ok(actions.find((action) => action.type === "secret").generate);
   const asks = actions.filter((action) => action.type === "ask").map((action) => action.reason).join(" ");
   assert.match(asks, /captcha/);
-  assert.match(asks, /terms yourself/);
+  assert.doesNotMatch(asks, /terms/);
   assert.match(asks, /code/);
+  assert.deepEqual(actions.filter((action) => ["consent", "terms"].includes(action.type)).map((action) => action.type), ["consent", "terms"]);
   assert.equal(signupActions(plan, { generate: false }).find((action) => action.type === "secret").generate, false);
 });
 
@@ -97,7 +98,9 @@ test("Facebook and LinkedIn pages: their handle rules, sizes, and a page creatio
   assert.equal(accountPlan("linkedin", good).assets.banner.overlap.width > 0, true);
   const actions = signupActions(facebook);
   assert.equal(actions.some((action) => action.type === "secret"), false, "the page hangs off the founder's own sign-in");
-  assert.match(actions[1].reason, /Sign in to Facebook/);
+  assert.equal(actions[1].type, "consent");
+  assert.match(actions.find((action) => action.type === "ask").reason, /Sign in to Facebook/);
+  assert.equal(actions.filter((action) => action.type === "ask").length, 1, "the founder only signs in");
   assert.equal(actions.find((action) => action.field === "name").value, "Noyau");
 });
 

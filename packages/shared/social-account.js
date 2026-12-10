@@ -204,27 +204,31 @@ export function accountPlan(network, values = {}) {
   };
 }
 
-// Sign-up as ordered actions. Fields are found by their visible label; anything only the founder may do is an "ask".
+// Sign-up as ordered actions. Fields are found by their visible label. The agent answers the cookie banner and accepts
+// the sign-up terms itself; an "ask" is left only for what the founder alone may do: sign-in passwords, captchas, codes.
 export function signupActions(plan, { generate = true } = {}) {
   // A Page hangs off a personal account the founder signs in to: no e-mail, password or code here.
   if (plan.page) return [
     { type: "open", url: plan.signupUrl },
+    { type: "consent" },
     { type: "ask", reason: `Sign in to ${plan.label} with the personal account that will manage the page (create one with the brand e-mail if needed), then tap Done.` },
+    { type: "consent" },
     { type: "fill", field: "name", match: "page name|company name|^name", value: plan.name },
     { type: "fill", field: "handle", match: "public url|user ?name|linkedin\\.com/company", value: plan.handles[0] || "", optional: true },
     { type: "fill", field: "link", match: "website", value: plan.link, optional: true },
     { type: "fill", field: "bio", match: "tagline|bio", value: plan.bio, optional: true },
-    { type: "ask", reason: `Check the ${plan.label} page form, pick the category or industry, and accept the terms yourself if you agree with them. Then tap Done.` },
-    { type: "submit", match: "create|continue|next" },
+    { type: "terms" },
+    { type: "submit", match: "create|continue|next|agree" },
   ];
   return [
     { type: "open", url: plan.signupUrl },
+    { type: "consent" },
     { type: "fill", field: "email", match: "e-?mail", value: plan.email },
     { type: "fill", field: "name", match: "full name|^name|display name", value: plan.name, optional: true },
     { type: "fill", field: "handle", match: "user ?name|handle", value: plan.handles[0] || "", optional: true },
     { type: "secret", field: "password", match: "password", name: plan.vaultName, generate },
-    { type: "ask", reason: `Check the ${plan.label} sign-up form, solve any captcha, and accept the terms yourself if you agree with them. Then tap Done.` },
-    { type: "submit", match: "sign ?up|next|create|continue|register" },
-    { type: "ask", reason: `Enter the code ${plan.label} sent to ${plan.email || "your e-mail"} or by SMS, then tap Done.` },
+    { type: "terms" },
+    { type: "submit", match: "sign ?up|next|create|continue|register|agree" },
+    { type: "ask", reason: `Solve the ${plan.label} captcha if one shows, then enter the code sent to ${plan.email || "your e-mail"} or by SMS, and tap Done.` },
   ];
 }

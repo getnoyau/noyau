@@ -35,7 +35,7 @@ What is never read or sent when you attach or lend a page: the value of any form
 
 Only when you select **Lend this tab**, and only for that tab, until the lending ends:
 
-- Chrome asks you to allow the site; any other site the agent wants needs your **Allow** in the panel. The access you gave for a lending is removed when it ends.
+- Chrome asks you to allow the site. The agent may then open other public web sites without asking, unless you turn on **Ask before an agent opens a new site** in Settings > Chrome for agents; addresses on your own computer always need your **Allow** in the panel. The access you gave for a lending is removed when it ends.
 - Each action the agent asks for (read, click, type, press a key, scroll, go to an address) runs in that tab, and its result goes to your server: the page address and title, and for a read the visible text of the page and the labels of its links, buttons and fields (never their values).
 - The agent cannot type into password, payment card or one-time-code fields, and cannot open your Noyau server in the tab.
 - The Noyau icon shows **ON** and a bar on the page says an agent is using the tab. Any click or key of yours in the page pauses the agent.

@@ -10,7 +10,7 @@ import { browserLabel, originPattern, parseConnection, serverOrigin } from "../s
 import { Handover } from "../src/handover.js";
 import { Lending, siteOf, sitePattern } from "../src/lend.js";
 import { keyEvents } from "../src/remote.js";
-import { syncRememberedSites } from "../src/sites.js";
+import { autoAllowable, syncRememberedSites } from "../src/sites.js";
 import { isNewer, reloadIfOutdated } from "../src/update.js";
 import { agentState, defaultAgentName, installedEngines, oneClickOptions, sortAgents, visibleMessages, waitingItems } from "../src/model.js";
 import { Vault, applyPreset, newKey, seal, unseal } from "../src/vault.js";
@@ -266,6 +266,33 @@ test("lending: actions run in the one tab, other sites wait for the user's Allow
   assert.ok(chromeApi.granted.has("http://127.0.0.1/*"));
 });
 
+test("lending: by default the agent opens any public site on its own; loopback, Noyau and ask-first still wait", async () => {
+  const chromeApi = fakeChrome({ granted: ["https://shop.example/*", "https://pay.example/*", "https://news.example/*", "http://localhost/*", "http://127.0.0.1/*"] });
+  const stored = {};
+  chromeApi.storage = { local: { get: async (key) => ({ [key]: stored[key] }), set: async (values) => Object.assign(stored, values) } };
+  const actions = [
+    { id: "c1", type: "navigate", url: "https://pay.example/checkout" },
+    { id: "c2", type: "navigate", url: "http://localhost:3000/" },
+    { id: "c3", type: "navigate", url: "http://127.0.0.1:4242/settings" },
+  ];
+  const client = fakeLendClient(actions);
+  const lending = await new Lending({ client, chromeApi, sessionId: "s1", tabId: 7, serverOrigin: "http://127.0.0.1:4242", sleep: async () => {} }).start({ url: "https://shop.example/cart", title: "Cart" });
+  await until(() => client.results.length === 3);
+  assert.equal(client.results[0].ok, true, "no Allow for a public site");
+  assert.equal(client.results[1].code, "needs-approval", "a loopback address still asks");
+  assert.equal(client.results[2].code, "blocked", "never Noyau itself");
+  assert.deepEqual(["http://127.0.0.2:8080/", "http://app.localhost/", "http://[::1]:3000/", "chrome://settings", "https://news.example/"].map((url) => autoAllowable(url, "http://127.0.0.1:4242")), [false, false, false, false, true]);
+
+  // The user turns on "Ask before an agent opens a new site": Noyau's answer reaches the extension.
+  client.allowedSites = async () => ({ sites: [], askFirst: true });
+  await syncRememberedSites({ chromeApi, client });
+  assert.equal(stored.askBeforeNewSite, true);
+  actions.push({ id: "c4", type: "navigate", url: "https://news.example/" });
+  await until(() => client.results.length === 4);
+  assert.equal(client.results[3].code, "needs-approval");
+  await lending.end("stopped");
+});
+
 test("lending: a tab that leaves the allowed sites, or is closed, stops the agent", async () => {
   const chromeApi = fakeChrome();
   const actions = [{ id: "b1", type: "read" }];
@@ -424,14 +451,15 @@ test("hand-over: opens the page in a new tab, only the user's frames and input, 
 
 test("agent tab: the background opens the page an agent asked for, waits for the user's Allow, fills and uploads, remembers it", async () => {
   const chromeApi = fakeChrome({ url: "https://x.com/i/flow/signup", granted: ["http://127.0.0.1/*"], inTab: (action) => ({ ok: true, result: action.type === "read" ? { title: "Sign up", text: "Create" } : undefined }) });
-  const stored = {};
+  // The user asked to Allow each new site (Settings > Chrome for agents).
+  const stored = { askBeforeNewSite: true };
   chromeApi.tabs.create = async ({ url, active }) => { chromeApi.calls.push(["create", url, active]); return { id: 7, windowId: 1 }; };
   chromeApi.storage = { local: { get: async (key) => ({ [key]: stored[key] }), set: async (values) => Object.assign(stored, values) } };
   const actions = [{ id: "a1", type: "read" }];
   const client = fakeLendClient(actions);
   const serverSites = [];
   client.siteAllowed = async (site) => { serverSites.push(site); return { added: true }; };
-  client.allowedSites = async () => ({ sites: [...serverSites] });
+  client.allowedSites = async () => ({ sites: [...serverSites], askFirst: true });
   client.lendStart = async () => { throw new Error("a requested tab is already known to the server"); };
   const lending = new Lending({ client, chromeApi, sessionId: "s1", agentName: "X setup", serverOrigin: "http://127.0.0.1:4242", requested: true, sleep: async () => {} });
   lending.onChange = () => { if (!lending.stopped) void lending.remember(true); };

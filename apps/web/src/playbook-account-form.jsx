@@ -125,7 +125,7 @@ export default function AccountForm({ api, card, projects, projectId, onProject,
       </div>}
       {error && <p className="pb-error" role="alert">{error}</p>}
       <footer>
-        <small className="pb-muted"><AppIcon name="lock" size={12} />{tr("playbooks.youDoCaptchaCodesTerms")}</small>
+        <small className="pb-muted"><AppIcon name="lock" size={12} />{tr("playbooks.youDoCaptchaCodes")}</small>
         <button type="submit" className="primary" disabled={!projectId || busy}>{busy ? tr("common.preparing") : tr("playbooks.applyProject")}</button>
       </footer>
     </>}

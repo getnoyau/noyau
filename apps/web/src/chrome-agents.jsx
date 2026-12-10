@@ -64,6 +64,7 @@ export function ChromeAgentsPanel({ api }) {
       {engine.action?.kind === "configure" && <span className="nyca-actions"><button type="button" className="nya-primary" disabled={busy === engine.id} onClick={() => configure(engine.id)}>{busy === engine.id ? tr("common.preparing") : tr("chromeAgents.configure")}</button></span>}
     </div>)}
     {(status.local || []).length > 0 && <LocalBrowsers api={api} browsers={status.local} reload={reload} />}
+    <AskFirst api={api} on={Boolean(chrome.askFirst)} reload={reload} />
     {(chrome.sites || []).length > 0 && <AllowedSites api={api} sites={chrome.sites} reload={reload} />}
     <OtherComputer />
     {error && <p className="nya-error" role="alert">{error}</p>}
@@ -106,6 +107,27 @@ function LocalBrowsers({ api, browsers, reload }) {
         </span>
       </div>;
     })}
+    {error && <p className="nya-error" role="alert">{error}</p>}
+  </>;
+}
+
+// Off by default: agents open sites, accept cookie banners and terms on their own. On, each new site waits for an Allow.
+function AskFirst({ api, on, reload }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function toggle() {
+    setBusy(true); setError("");
+    try { await api("/api/chrome-agents/ask-first", { method: "PUT", body: JSON.stringify({ askFirst: !on }) }); await reload(); } catch (failure) { setError(failure.message); } finally { setBusy(false); }
+  }
+  return <>
+    <div className="nyca-row nyca-switch-row" data-testid="chrome-ask-first" data-on={on ? "yes" : "no"}>
+      <span className="nyca-icon"><AppIcon name="lock" size={16} /></span>
+      <span className="nyca-text">
+        <strong>{tr("chromeAgents.askFirst")}</strong>
+        <small>{tr(on ? "chromeAgents.askFirstOn" : "chromeAgents.askFirstOff")}</small>
+      </span>
+      <button type="button" role="switch" aria-checked={on} aria-label={tr("chromeAgents.askFirst")} disabled={busy} className={`ny-switch${on ? " on" : ""}`} onClick={toggle}><span aria-hidden="true" /></button>
+    </div>
     {error && <p className="nya-error" role="alert">{error}</p>}
   </>;
 }

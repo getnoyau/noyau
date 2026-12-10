@@ -8,7 +8,7 @@ import sharp from "sharp";
 import { accountPlan, signupActions } from "../../packages/shared/social-account.js";
 import { renderAssets, resolveSource } from "./social-assets.js";
 import { projectFacts, readmeSummary, repoLink } from "./social-prefill.js";
-import { browserCliDriver, checkHandle, findControl, parseControls, runSignup } from "./social-signup.js";
+import { browserCliDriver, checkHandle, consentControl, findControl, parseControls, runSignup, termsControls } from "./social-signup.js";
 
 const values = { brand: "Noyau", email: "team@example.com", handles: "getnoyau", bio: "Agents.", link: "https://getnoyau.com", avatar: "logo.svg", language: "en" };
 const CONTROLS = [
@@ -48,9 +48,43 @@ test("an assisted sign-up fills the form, types the password server-side and wai
   assert.deepEqual(driver.calls.filter(([kind]) => kind === "type"), [["type", "#email", "team@example.com"], ["type", "#name", "Noyau"], ["type", "#username", "getnoyau"]]);
   const secret = driver.calls.find(([kind]) => kind === "secret")[1];
   assert.deepEqual({ name: secret.name, generate: secret.generate, selector: secret.selector }, { name: "INSTAGRAM_NOYAU", generate: true, selector: "#password" });
-  assert.equal(driver.calls.filter(([kind]) => kind === "ask").length, 2);
-  assert.ok(driver.calls.findIndex(([kind]) => kind === "ask") < driver.calls.findIndex(([kind]) => kind === "click"), "the founder checks the form and the terms before it is sent");
+  const asks = driver.calls.filter(([kind]) => kind === "ask");
+  assert.equal(asks.length, 1, "the founder only steps in once, for the captcha and the code");
+  assert.match(asks[0][1], /captcha.*code/);
+  assert.doesNotMatch(asks[0][1], /terms/);
+  assert.ok(driver.calls.findIndex(([kind]) => kind === "ask") > driver.calls.findIndex(([kind]) => kind === "click"), "the form is sent before the founder is asked");
   assert.ok(!JSON.stringify(result).includes("password\":\""), "no secret value in the result");
+});
+
+test("the agent answers the cookie banner (necessary cookies first) and ticks the sign-up terms itself", async () => {
+  const banner = [
+    { tag: "button", type: "", label: "Accept all cookies", selector: "#accept" },
+    { tag: "button", type: "", label: "Refuse non-essential cookies", selector: "#reject" },
+  ];
+  assert.equal(consentControl(banner).selector, "#reject", "the one-click refusal wins");
+  assert.equal(consentControl(banner.slice(0, 1)).selector, "#accept", "no refusal: accept");
+  assert.equal(consentControl([banner[0], { tag: "button", type: "", label: "Only allow essential cookies", selector: "#essential" }]).selector, "#essential");
+  assert.equal(consentControl([{ tag: "button", type: "", label: "Tout refuser", selector: "#fr" }, { tag: "button", type: "", label: "Tout accepter", selector: "#fr-ok" }]).selector, "#fr");
+  assert.equal(consentControl([{ tag: "button", type: "", label: "Alle akzeptieren", selector: "#de" }]).selector, "#de");
+  assert.equal(consentControl(CONTROLS), null, "no banner, nothing clicked");
+  const terms = { tag: "input", type: "checkbox", label: "I agree to the Terms and Privacy Policy", selector: "#terms" };
+  const news = { tag: "input", type: "checkbox", label: "Send me news", selector: "#news" };
+  assert.deepEqual(termsControls([terms, news]).map((control) => control.selector), ["#terms"], "never the newsletter box");
+
+  const plan = accountPlan("tiktok", values);
+  const driver = fakeDriver({ controls: [{ tag: "button", type: "", label: "Decline optional cookies", selector: "#decline" }, ...CONTROLS, terms, news] });
+  const result = await runSignup(signupActions(plan), driver, { plan });
+  assert.equal(result.ok, true);
+  const clicks = driver.calls.filter(([kind]) => kind === "click").map(([, selector]) => selector);
+  assert.deepEqual(clicks, ["#decline", "#terms", "#submit"]);
+
+  const page = accountPlan("facebook", values);
+  const pageDriver = fakeDriver({ controls: [{ tag: "input", type: "text", label: "Page name", selector: "#page" }, terms, { tag: "button", type: "", label: "Create Page", selector: "#create" }] });
+  assert.equal((await runSignup(signupActions(page), pageDriver, { plan: page })).ok, true);
+  const pageAsks = pageDriver.calls.filter(([kind]) => kind === "ask");
+  assert.equal(pageAsks.length, 1, "a Page only needs the founder to sign in");
+  assert.match(pageAsks[0][1], /Sign in/);
+  assert.deepEqual(pageDriver.calls.filter(([kind]) => kind === "click").map(([, selector]) => selector), ["#terms", "#create"]);
 });
 
 test("the run stops, with what is left, when a field is missing or the founder does not finish", async () => {

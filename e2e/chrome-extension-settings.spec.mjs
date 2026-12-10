@@ -106,3 +106,24 @@ test("Chrome for agents: sites allowed once for every agent are listed, and Remo
   await expect(sites).toHaveCount(1);
   await expect(sites.first()).not.toContainText("x.com");
 });
+
+test("Chrome for agents: agents open sites on their own by default; Ask before a new site turns the Allow back on", async ({ page }) => {
+  await seedStorage(page, { lang: "en" });
+  await page.goto("/e2e/chrome-extension-settings.html?chrome=0");
+  const row = page.getByTestId("chrome-ask-first");
+  const toggle = row.getByRole("switch", { name: "Ask before an agent opens a new site" });
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await expect(row).toContainText("accept cookie banners and terms on their own");
+  for (const [width, theme] of [[1280, "dark"], [390, "dark"], [1280, "light"], [390, "light"]]) {
+    if (theme === "light" && width === 1280) await page.goto("/e2e/chrome-extension-settings.html?chrome=0&theme=light");
+    await page.setViewportSize({ width, height: 900 });
+    expect(await auditUi(page, { scope: "[data-testid=chrome-agents]" })).toEqual([]);
+    await row.screenshot({ path: `${SHOTS}-ask-first-${width}-${theme}.png` });
+  }
+  await toggle.click();
+  await expect(row).toHaveAttribute("data-on", "yes");
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await expect(row).toContainText("each new site waits for your Allow");
+  const call = (await page.evaluate(() => window.apiCalls)).find((entry) => entry.url === "/api/chrome-agents/ask-first");
+  expect(call.method).toBe("PUT");
+});

@@ -3,7 +3,7 @@
   "name": "Noyau for Chrome",
   "short_name": "Noyau",
   "description": "Talk to the agents on your own Noyau server from any page: answer their questions, chat, and send them the page you are reading.",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "minimum_chrome_version": "116",
   "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
   "action": { "default_title": "Open Noyau", "default_icon": { "16": "icons/icon16.png", "32": "icons/icon32.png" } },

@@ -17,6 +17,7 @@ let requests = new URLSearchParams(location.search).get("requests") ? [{ id: "re
 window.apiCalls = [];
 let chromeInstalled = false;
 let codexReady = false;
+let askFirst = false;
 let sites = [{ site: "https://x.com", allowedAtMs: Date.parse("2026-12-10") }, { site: "https://accounts.example-long-subdomain.co.uk", allowedAtMs: Date.parse("2026-12-09") }];
 async function api(url, options = {}) {
   const method = options.method || "GET";
@@ -28,11 +29,12 @@ async function api(url, options = {}) {
       { id: "chrome", name: "Google Chrome", profiles: [{ dir: "Profile 1", name: "work" }, { dir: "Default", name: "Personal" }], installed: chromeInstalled, version: chromeInstalled ? "0.4.0" : null, latest: "0.4.0", profile: chromeInstalled ? "Profile 1" : null, connected: chromeInstalled, paired: chromeInstalled },
       { id: "brave", name: "Brave", profiles: [{ dir: "Default", name: "Default" }], installed: false, version: null, latest: "0.4.0", profile: null, connected: false, paired: false },
     ];
-    return { local, chrome: { paired, online: paired, browsers: paired ? tokens.map(({ id, name }) => ({ id, name })) : [], sites }, engines: [{ id: "claude", ready: true, via: "Claude in Chrome", action: null }, { id: "codex", ready: codexReady, via: codexReady ? "chrome-devtools" : "Chrome DevTools MCP", action: codexReady ? null : { kind: "configure" } }, { id: "antigravity", ready: true, via: "Antigravity browser", action: null }] };
+    return { local, chrome: { paired, online: paired, browsers: paired ? tokens.map(({ id, name }) => ({ id, name })) : [], sites, askFirst }, engines: [{ id: "claude", ready: true, via: "Claude in Chrome", action: null }, { id: "codex", ready: codexReady, via: codexReady ? "chrome-devtools" : "Chrome DevTools MCP", action: codexReady ? null : { kind: "configure" } }, { id: "antigravity", ready: true, via: "Antigravity browser", action: null }] };
   }
   if (url === "/api/chrome-agents/browsers/chrome/install") { chromeInstalled = true; return { installed: true }; }
   if (url === "/api/chrome-agents/browsers/chrome") { chromeInstalled = false; return { removed: true }; }
   if (url === "/api/chrome-agents/sites" && method === "DELETE") { const { site } = JSON.parse(options.body); sites = sites.filter((entry) => entry.site !== site); return { site, removed: true }; }
+  if (url === "/api/chrome-agents/ask-first" && method === "PUT") { askFirst = JSON.parse(options.body).askFirst === true; return { askFirst }; }
   if (url === "/api/chrome-agents/codex") { codexReady = true; return { added: true }; }
   if (url === "/api/extension/pairing-codes" && method === "POST") return { code: "K7Q2M-XH9PA", expiresAt: Date.now() + 10 * 60_000 };
   if (url === "/api/extension/pairing-codes") return {};

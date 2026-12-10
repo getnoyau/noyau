@@ -805,7 +805,11 @@ export function registerLentTabRoutes(app, { lentTabs, sessionWritable, allowedS
     return tab.state();
   }));
   // Sites the user allowed once for every agent (side panel or Noyau): the extension keeps them across lendings.
-  app.get("/api/extension/sites", extensionOnly, handle(async (request) => ({ sites: allowedSites ? (await allowedSites.list(request.profile.id)).map((entry) => entry.site) : [] })));
+  // askFirst false (the default): agents open any web site without an Allow.
+  app.get("/api/extension/sites", extensionOnly, handle(async (request) => ({
+    sites: allowedSites ? (await allowedSites.list(request.profile.id)).map((entry) => entry.site) : [],
+    askFirst: allowedSites ? await allowedSites.askFirst(request.profile.id) : false,
+  })));
   app.post("/api/extension/sites", extensionOnly, handle(async (request) => {
     if (!allowedSites) return { added: false };
     return allowedSites.add(request.profile.id, request.body?.site);

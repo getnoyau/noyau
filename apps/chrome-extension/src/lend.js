@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Lending a tab to an agent. The user's click starts it; the panel then pulls the agent's actions from Noyau and runs
-// them in that one tab, on sites the user allowed, under a visible indicator, until the user, the agent or a closed
+// them in that one tab, on any public web site (or, with "ask first", the sites the user allowed), under a visible indicator, until the user, the agent or a closed
 // panel stops it. Nothing is read from the tab outside an agent action of a running lending.
 import { ApiError } from "./api.js";
 import { RemoteDriver } from "./remote.js";
-import { rememberSite, rememberedSites } from "./sites.js";
+import { askingFirst, autoAllowable, rememberSite, rememberedSites } from "./sites.js";
 
 const RETRY_MS = 2000;
 const LOAD_TIMEOUT_MS = 30_000;
@@ -342,8 +342,10 @@ export class Lending {
   async allowed(url) {
     const pattern = sitePattern(url);
     if (!pattern) return false;
-    // This lending's own Allows, or a site the user allowed once for every agent.
-    if (!this.sites.has(pattern) && !(await rememberedSites(this.chromeApi)).includes(pattern)) return false;
+    // This lending's own Allows, a site the user allowed once for every agent, or, unless the user asks to Allow
+    // each new site, any public web site.
+    const known = this.sites.has(pattern) || (await rememberedSites(this.chromeApi)).includes(pattern);
+    if (!known && (!autoAllowable(url, this.serverOrigin) || (await askingFirst(this.chromeApi)))) return false;
     return this.chromeApi.permissions.contains({ origins: [pattern] }).catch(() => false);
   }
 

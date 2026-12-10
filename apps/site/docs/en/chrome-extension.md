@@ -39,7 +39,8 @@ In a conversation, **Lend this tab** lets that agent use the tab you are on, wit
 
 - Chrome asks you to allow the site. The agent is told the tab is lent and drives it with its usual browser commands: read the page, click, type, press keys, scroll, go to an address.
 - While the tab is lent, the Noyau icon shows **ON** for that tab, a bar at the bottom of the page says an agent is using it, and the panel shows the agent's last action.
-- To use another site, the agent must wait for you: the panel asks **Allow** or **Not now**.
+- The agent can go on to any other public web site on its own, and answers cookie banners and sign-up terms itself. It still stops for captchas, codes and sign-in passwords. Addresses on your own computer (localhost) and your Noyau server always need your **Allow**.
+- To approve every new site yourself, turn on **Ask before an agent opens a new site** in Settings > Chrome for agents: the panel then asks **Allow** or **Not now** for each one.
 - The agent never types into password, payment card or one-time-code fields, and reading the page never returns what is typed in a form. Fill those in yourself.
 - Click or type anywhere in the page and the agent pauses: you have the tab. **Hand back to the agent** lets it continue.
 - **Stop lending** in the panel, **Stop** on the page, closing the tab or closing the side panel ends it. The agent can also hand the tab back. Access to the sites you allowed for this lending is removed.

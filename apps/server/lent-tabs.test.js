@@ -559,18 +559,23 @@ test("routes: the founder, away from the PC, allows from Noyau the site the agen
 test("routes: an Allow is remembered per profile for every later lending, until removed", async (t) => {
   const { call, tokenFor, allowedSites, dir } = await serve(t);
   const alex = await tokenFor("alex");
-  assert.deepEqual((await call("GET", "/api/extension/sites", { token: alex })).body, { sites: [] });
+  assert.deepEqual((await call("GET", "/api/extension/sites", { token: alex })).body, { sites: [], askFirst: false }, "agents open sites without an Allow by default");
   assert.equal((await call("POST", "/api/extension/sites", { token: alex, body: { site: "https://x.com/i/flow/signup" } })).body.added, true);
   assert.equal((await call("POST", "/api/extension/sites", { token: alex, body: { site: "https://x.com" } })).body.added, false, "once per site");
   assert.equal((await call("POST", "/api/extension/sites", { token: alex, body: { site: "javascript:alert(1)" } })).status, 400);
-  assert.deepEqual((await call("GET", "/api/extension/sites", { token: alex })).body, { sites: ["https://x.com"] });
+  assert.deepEqual((await call("GET", "/api/extension/sites", { token: alex })).body, { sites: ["https://x.com"], askFirst: false });
   assert.equal((await call("GET", "/api/extension/sites", { cookie: true })).status, 403, "the extension's own route");
   const sam = await tokenFor("sam");
-  assert.deepEqual((await call("GET", "/api/extension/sites", { token: sam })).body, { sites: [] }, "per profile");
+  assert.deepEqual((await call("GET", "/api/extension/sites", { token: sam })).body, { sites: [], askFirst: false }, "per profile");
+  assert.deepEqual(await allowedSites.setAskFirst("sam", true), { askFirst: true });
+  assert.equal((await call("GET", "/api/extension/sites", { token: sam })).body.askFirst, true, "ask before a new site, per profile");
+  assert.equal((await call("GET", "/api/extension/sites", { token: alex })).body.askFirst, false);
   const reloaded = new AllowedSites({ file: path.join(dir, "chrome-allowed-sites.json") });
   assert.deepEqual((await reloaded.list("alex")).map((entry) => entry.site), ["https://x.com"], "kept across restarts");
+  assert.equal(await reloaded.askFirst("sam"), true, "the setting is kept across restarts");
+  assert.deepEqual(await reloaded.list("sam"), [], "the setting is not a site");
   assert.deepEqual(await allowedSites.remove("alex", "https://x.com"), { site: "https://x.com", removed: true });
-  assert.deepEqual((await call("GET", "/api/extension/sites", { token: alex })).body, { sites: [] });
+  assert.deepEqual((await call("GET", "/api/extension/sites", { token: alex })).body, { sites: [], askFirst: false });
 });
 
 test("routes: the extension reads the version in this Noyau's folder, to reload itself when behind", async (t) => {

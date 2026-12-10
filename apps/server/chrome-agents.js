@@ -54,7 +54,8 @@ export function registerChromeAgentRoutes(app, { lentTabs, pairing, installed, c
       // The browsers of the computer running Noyau, for its owner only: installing restarts them.
       const local = primary && installer ? await installer.status(profileId) : [];
       const sites = allowedSites ? await allowedSites.list(profileId) : [];
-      response.set("Cache-Control", "no-store").json({ chrome: { paired: lentTabs.extensionPaired(profileId), online: lentTabs.extensionOnline(profileId), browsers, sites }, engines, local });
+      const askFirst = allowedSites ? await allowedSites.askFirst(profileId) : false;
+      response.set("Cache-Control", "no-store").json({ chrome: { paired: lentTabs.extensionPaired(profileId), online: lentTabs.extensionOnline(profileId), browsers, sites, askFirst }, engines, local });
     } catch (error) { next(error); }
   });
   const owner = (request, response, next) => (isPrimary(request) && installer ? next() : response.status(403).json({ error: "Only the computer owner installs Noyau for Chrome here." }));
@@ -68,6 +69,11 @@ export function registerChromeAgentRoutes(app, { lentTabs, pairing, installed, c
   app.delete("/api/chrome-agents/sites", signedIn, run(async (request) => {
     if (!allowedSites) return { removed: false };
     return allowedSites.remove(request.profile.id, request.body?.site);
+  }));
+  // "Ask before an agent opens a new site": off by default, agents open sites without an Allow.
+  app.put("/api/chrome-agents/ask-first", signedIn, run(async (request) => {
+    if (!allowedSites) return { askFirst: false };
+    return allowedSites.setAskFirst(request.profile.id, request.body?.askFirst === true);
   }));
   // A browser on another computer: the extension to load unpacked there.
   app.get("/api/chrome-agents/extension.zip", signedIn, async (request, response, next) => {

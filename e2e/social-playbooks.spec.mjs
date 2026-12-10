@@ -132,19 +132,21 @@ for (const run of RUNS) {
   });
 }
 
-// A sign-up page shaped like the networks' own: labels, a captcha box and a terms checkbox only a person may tick.
+// A sign-up page shaped like the networks' own: a cookie banner, labels, a terms checkbox and a captcha box only a person may tick.
 const FAKE = `<!doctype html><html><body>
+<div id="banner">We use cookies. <button id="cookies-all" type="button" onclick="window.cookieChoice='all'; this.parentNode.hidden=true">Accept all</button>
+  <button id="cookies-necessary" type="button" onclick="window.cookieChoice='necessary'; this.parentNode.hidden=true">Reject optional cookies</button></div>
 <form id="signup" onsubmit="event.preventDefault(); document.body.innerHTML = '<h1>Welcome ' + document.getElementById('username').value + '</h1><p id=sent>' + new URLSearchParams(new FormData(this)).toString() + '</p>';">
   <label>E-mail address <input id="email" name="email" type="email" required></label>
   <label>Full name <input id="name" name="name"></label>
   <label>Username <input id="username" name="username"></label>
   <label>Password <input id="password" name="password" type="password"></label>
   <label><input id="captcha" type="checkbox" required> I am not a robot</label>
-  <label><input id="terms" type="checkbox" required> I accept the terms</label>
+  <label><input id="terms" name="terms" type="checkbox" required> I accept the terms</label>
   <button id="go" type="submit">Sign up</button>
 </form></body></html>`;
 
-test("assisted sign-up dry run on a local fake page: fields filled, secret typed aside, captcha and terms left to the founder", async ({ page }) => {
+test("assisted sign-up dry run on a local fake page: cookies refused and terms ticked by the agent, only the captcha and code left to the founder", async ({ page }) => {
   await page.route("https://signup.fake.test/**", (route) => route.fulfill({ contentType: "text/html", body: FAKE }));
   await page.route(/^https:\/\/(?!signup\.fake\.test)/, (route) => route.abort());
   const plan = { ...accountPlan("instagram", { brand: "Noyau", email: "brand@example.com", handles: "getnoyau" }), signupUrl: "https://signup.fake.test/" };
@@ -153,7 +155,7 @@ test("assisted sign-up dry run on a local fake page: fields filled, secret typed
   // Page driver: the same calls the mission browser CLI makes, against Playwright.
   const driver = {
     open: (url) => page.goto(url),
-    controls: () => page.locator("input, button").evaluateAll((nodes) => nodes.map((node) => ({ tag: node.tagName.toLowerCase(), type: node.getAttribute("type") || "", label: (node.closest("label")?.innerText || node.innerText || "").trim(), selector: `#${node.id}` }))),
+    controls: () => page.locator("input:visible, button:visible").evaluateAll((nodes) => nodes.map((node) => ({ tag: node.tagName.toLowerCase(), type: node.getAttribute("type") || "", label: (node.closest("label")?.innerText || node.innerText || "").trim(), selector: `#${node.id}` }))),
     type: (selector, text) => page.fill(selector, text),
     click: (selector) => page.click(selector),
     // Stands in for the server: the value never comes back to the runner.
@@ -161,7 +163,7 @@ test("assisted sign-up dry run on a local fake page: fields filled, secret typed
     // Stands in for the founder taking over: ticks what only a person may tick.
     ask: async (reason) => {
       asks.push(reason);
-      if (asks.length === 1) { await page.check("#captcha"); await page.check("#terms"); }
+      if (asks.length === 1) { await page.check("#captcha"); await page.click("#go"); }
       return { status: "done", note: "" };
     },
   };
@@ -171,8 +173,10 @@ test("assisted sign-up dry run on a local fake page: fields filled, secret typed
   await expect(page.locator("#sent")).toContainText("email=brand%40example.com");
   await expect(page.locator("#sent")).toContainText("name=Noyau");
   expect(log).toEqual([{ name: "INSTAGRAM_NOYAU", generate: true }]);
-  expect(asks).toHaveLength(2);
-  expect(asks[0]).toMatch(/captcha/);
-  expect(asks[0]).toMatch(/accept the terms yourself/);
-  expect(asks[1]).toMatch(/code/);
+  await expect(page.locator("#sent")).toContainText("terms=on");
+  expect(await page.evaluate(() => window.cookieChoice)).toBe("necessary");
+  expect(asks).toHaveLength(1);
+  expect(asks[0]).toMatch(/captcha.*code/);
+  expect(asks[0]).not.toMatch(/terms/);
+  expect(log.length).toBe(1);
 });

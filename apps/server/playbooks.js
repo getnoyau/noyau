@@ -9,9 +9,12 @@ import { projectFacts } from "./social-prefill.js";
 import { accountPlan, NETWORKS, prefillAccount, validateAccountForm, vaultName } from "../../packages/shared/social-account.js";
 import { agentSetupPending, blockingCounts, catalogCard, catalogOrder, gateOf, GATES, ownerOf, pick, plan, ready, runView, STEP_STATES, validatePlaybook } from "../../packages/shared/playbook-plan.js";
 
+// Founder decision (2026-12-10): agents answer cookie banners and accept sign-up terms on their own.
+const CONSENT_RULE = "Cookie banners and sign-up terms are yours: refuse the optional cookies when one click does it (\"Reject all\", \"Only necessary\"), otherwise accept, and tick the sign-up terms yourself, without asking. Only captchas, SMS or e-mail codes, phone, face or ID checks and sign-in passwords are the founder's: hand over with noyau-browser ask \"<what to do>\" and wait."
+
 export { applies, blockingCounts, catalogOrder, depths, plan, validatePlaybook } from "../../packages/shared/playbook-plan.js";
 
-const CHROME_RULES = "Browser: the founder's own Chrome on this computer, never the isolated Chromium: start with noyau-browser open <url> --chrome; read, click, type, upload, fill-secret and ask then act in that tab, which the founder watches live. Never drive Chrome with other browser tools (Claude in Chrome, Chrome MCP) for this playbook: the founder cannot watch those from the run. If it answers that no Chrome is connected, stop and tell the founder to connect it in Settings > Chrome for agents; never switch browsers on your own. A site \"not allowed yet\" needs the founder's Allow, which they give from the run in Noyau (even away from this PC) or in the Noyau panel in Chrome: ask for it with noyau-browser ask, then wait.";
+const CHROME_RULES = "Browser: the founder's own Chrome on this computer, never the isolated Chromium: start with noyau-browser open <url> --chrome; read, click, type, upload, fill-secret and ask then act in that tab, which the founder watches live. Never drive Chrome with other browser tools (Claude in Chrome, Chrome MCP) for this playbook: the founder cannot watch those from the run. If it answers that no Chrome is connected, stop and tell the founder to connect it in Settings > Chrome for agents; never switch browsers on your own. Sites open without an Allow; only if the founder turned on \"Ask before an agent opens a new site\" does a site \"not allowed yet\" need their Allow, which they give from the run in Noyau (even away from this PC) or in the Noyau panel in Chrome: then ask for it with noyau-browser ask and wait.";
 const RUN_STATES = ["active", "paused", "done", "removed"];
 const MAX_NOTE = 1000;
 const BROWSERS = ["chrome", "chromium"];
@@ -652,7 +655,7 @@ export class PlaybookService {
       ...(book.form ? [this.accountBrief(run, book)] : [
         ...(book.account ? [this.linkedAccountBrief(run, book)] : []),
         ...this.setupBrief(run, book, mine),
-        "Rules: complete what exists without replacing it; a step already done stays done; official APIs only; account creation, terms, payment, publishing and signing stay with the founder (prepare them, do not do them).",
+        `Rules: complete what exists without replacing it; a step already done stays done; official APIs only; ${CONSENT_RULE} Payment, publishing and signing stay with the founder (prepare them, do not do them).`,
       ]),
       this.footer(run),
     ];
@@ -704,7 +707,7 @@ export class PlaybookService {
       run.browser === "chromium"
         ? "Browser: the founder chose the isolated mission browser for this run: noyau-browser open <url> (no --chrome)."
         : CHROME_RULES,
-      "Rules: one account for this brand on this network, never more; work only in that browser, which the founder can watch; captchas, SMS or e-mail codes, phone checks and accepting the terms are the founder's: hand over with noyau-browser ask \"<what to do>\" and wait. Never solve a captcha, never use a captcha solver, never accept terms for them.",
+      `Rules: one account for this brand on this network, never more; work only in that browser, which the founder can watch; ${CONSENT_RULE} Never solve a captcha, never use a captcha solver.`,
       "Finish with a summary: profile URL, handle, what was set (bio, avatar, banner, link, category, privacy) and what is left.",
     ].join("\n");
   }

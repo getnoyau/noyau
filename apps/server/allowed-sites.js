@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Sites the user allowed agents to use in their Chrome, remembered per profile: one Allow covers every later
-// lending of that site, until the user removes it in Settings > Chrome for agents.
+// lending of that site, until the user removes it in Settings > Chrome for agents. By default agents need no Allow at
+// all; "Ask before an agent opens a new site" (off by default) brings the per-site Allow back.
 import fs from "node:fs/promises";
 import path from "node:path";
 
 const MAX_SITES = 200;
+// Not a profile id: profile ids never start with "#".
+const SETTINGS_KEY = "#askFirst";
 
 export function siteOrigin(value) {
   try {
@@ -62,5 +65,21 @@ export class AllowedSites {
     data[profileId] = sites.filter((entry) => entry.site !== site);
     await this.save();
     return { site, removed: true };
+  }
+
+  // True when the profile wants to Allow each new site; off by default, so agents open sites on their own.
+  async askFirst(profileId) {
+    const data = await this.load();
+    return Boolean(data[SETTINGS_KEY]?.[profileId]);
+  }
+
+  async setAskFirst(profileId, on) {
+    const data = await this.load();
+    const settings = { ...(data[SETTINGS_KEY] || {}) };
+    if (on) settings[profileId] = true;
+    else delete settings[profileId];
+    data[SETTINGS_KEY] = settings;
+    await this.save();
+    return { askFirst: Boolean(on) };
   }
 }

@@ -13,7 +13,7 @@ const USAGE = `Usage:
                                                               Generated banner (avatar <run> … for the avatar) in .noyau/social/<network>
   node scripts/noyau-social.mjs spec                         The design brief the generated images follow
   node scripts/noyau-social.mjs check-handle <network> <handle>  free | taken | unknown (unknown: check in the sign-up form)
-  node scripts/noyau-social.mjs signup <run>                  Fill the sign-up in the founder's Chrome (or the browser chosen for the run); captcha, terms and codes go to the founder`;
+  node scripts/noyau-social.mjs signup <run>                  Fill the sign-up in the founder's Chrome (or the browser chosen for the run): answers the cookie banner, ticks the terms; captcha and codes go to the founder`;
 
 export async function loadRun(api, runId) {
   if (!runId) throw new Error(USAGE);

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Runs the sign-up actions of packages/shared/social-account.js against a browser driver.
-// Assisted, not autonomous: a field it cannot find stops the run and hands the rest to the agent; captchas, codes and terms are always the founder's.
+// Assisted, not autonomous: a field it cannot find stops the run and hands the rest to the agent. It answers cookie
+// banners (only the necessary cookies when that is one click) and ticks the sign-up terms; captchas, codes and
+// sign-in passwords are always the founder's.
 import { execFile } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,6 +12,23 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 
 // driver = { open(url), controls() -> [{ selector, label, tag, type }], type(selector, text), click(selector),
 //   fillSecret({ name, generate, selector, username, email, url, notes }), ask(reason) -> { status, note? } }
+// Cookie banner buttons, in English, French, Spanish and German: refusing the optional cookies wins over accepting.
+const REJECT_COOKIES = /reject (all|optional|non.?essential|additional)|decline (all|optional)|only (allow |use )?(essential|necessary|required)|(essential|necessary|required) (cookies )?only|use necessary cookies|refuse|continuer sans accepter|nur (notwendige|erforderliche)|ablehnen|rechazar/i;
+const ACCEPT_COOKIES = /accept (all|cookies)|allow (all|cookies)|^accept$|^allow$|tout accepter|^accepter|alle akzeptieren|^akzeptieren|aceptar( todo| todas)?|^(i agree|agree|got it|ok)$/i;
+const TERMS = /terms|conditions|agree|policy|privacy|cgu|bedingungen|condiciones|términos|datenschutz/i;
+const isButton = (control) => control.selector && (control.tag === "button" || control.tag === "a" || control.type === "submit" || control.type === "button");
+
+// The button that closes the cookie banner, or null when there is none.
+export function consentControl(controls) {
+  const buttons = controls.filter(isButton);
+  return buttons.find((control) => REJECT_COOKIES.test(control.label || "")) || buttons.find((control) => ACCEPT_COOKIES.test((control.label || "").trim())) || null;
+}
+
+// The sign-up's terms and privacy boxes.
+export function termsControls(controls) {
+  return controls.filter((control) => control.selector && control.type === "checkbox" && TERMS.test(control.label || ""));
+}
+
 export function findControl(controls, action) {
   const pattern = new RegExp(action.match, "i");
   const fields = controls.filter((control) => control.selector && (control.tag === "input" || control.tag === "textarea"));
@@ -29,6 +48,16 @@ export async function runSignup(actions, driver, { plan = {}, log = () => {} } =
       if (outcome?.status !== "done") return stop(`The founder did not finish: ${outcome?.status || "no answer"}${outcome?.note ? ` (${outcome.note})` : ""}.`);
       done.push({ ...action, note: outcome.note || "" });
       log(`founder done: ${action.reason}`);
+      continue;
+    }
+    if (action.type === "consent") {
+      const button = consentControl(await driver.controls());
+      if (button) { await driver.click(button.selector); done.push({ ...action, selector: button.selector }); log(`cookie banner: ${button.label}`); }
+      continue;
+    }
+    if (action.type === "terms") {
+      for (const box of termsControls(await driver.controls())) { await driver.click(box.selector); log(`terms: ${box.label}`); }
+      done.push(action);
       continue;
     }
     const control = findControl(await driver.controls(), action);

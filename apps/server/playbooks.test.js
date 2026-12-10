@@ -426,8 +426,9 @@ test("a brand account playbook needs its form, keeps no password and remembers t
     const brief = service.brief(after, service.book("instagram-account"), service.book("instagram-account").agents[0]);
     assert.match(brief, /INSTAGRAM_PROJET/);
     assert.match(brief, /never solve a captcha/i);
-    assert.match(brief, /never accept terms for them/);
-    assert.doesNotMatch(brief, /account creation, terms, payment/, "this playbook does create the account, with the founder");
+    assert.match(brief, /tick the sign-up terms yourself, without asking/);
+    assert.match(brief, /refuse the optional cookies when one click does it/);
+    assert.doesNotMatch(brief, /accepting the terms are the founder's|never accept terms/, "the agent accepts the terms itself");
   } finally { await env.cleanup(); }
 });
 
