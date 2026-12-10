@@ -393,13 +393,13 @@ test("continue in my Chrome: the page opens in a new tab, a tap on a 390 px phon
     await phone.mouse.click(box.x + 270 * scale, box.y + 320 * scale);
     await expect.poll(() => tab.evaluate(() => document.activeElement?.id), { timeout: 15_000 }).toBe("code");
     await phone.getByTestId("mission-browser-keyboard").click();
-    await phone.getByRole("textbox", { name: "Type into the page" }).evaluate((node) => {
+    await phone.getByRole("textbox", { name: "Taper dans la page" }).evaluate((node) => {
       const data = new DataTransfer();
       data.setData("text/plain", "ABC-123");
       node.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
     });
     await expect.poll(() => tab.evaluate(() => document.getElementById("code").value), { timeout: 15_000 }).toBe("ABC-123");
-    await phone.getByRole("button", { name: "Close the keyboard" }).click();
+    await phone.getByRole("button", { name: "Fermer le clavier" }).click();
 
     // Leaving Noyau (another agent, the phone asleep) only pauses the view: back, it resumes without a tap.
     // The notification link again: the app drops browser=1 from the address once the pane is open.

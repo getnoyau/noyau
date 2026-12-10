@@ -27,7 +27,7 @@ async function open(page, { theme = "noyau", width = 1280, height = 860, init = 
 }
 
 const sidebar = (page) => page.locator(".ny-sidebar");
-const handle = (page) => sidebar(page).getByRole("separator", { name: "Resize the sidebar" });
+const handle = (page) => sidebar(page).getByRole("separator", { name: "Redimensionner la barre latérale" });
 const box = async (locator) => locator.boundingBox();
 const stored = (page) => page.evaluate(() => ({ width: localStorage.getItem("noyau:sidebar-width"), side: localStorage.getItem("noyau:sidebar-side") }));
 
@@ -81,7 +81,7 @@ test("dragged well below its minimum, it folds away", async ({ page }) => {
 
 test("docks on the right, swaps sides with the conversation panel, kept after a reload", async ({ page }) => {
   await open(page, { width: 1440 });
-  await sidebar(page).getByRole("button", { name: "Move the sidebar to the right" }).click();
+  await sidebar(page).getByRole("button", { name: "Placer la barre latérale à droite" }).click();
   await expect(page.locator(".app-shell")).toHaveClass(/sidebar-right/);
   let nav = await box(sidebar(page));
   expect(Math.round(nav.x + nav.width)).toBe(1440);
@@ -113,7 +113,7 @@ test("docks on the right, swaps sides with the conversation panel, kept after a 
   await expect(workbenchHandle).toHaveAttribute("aria-valuenow", String(before + 16));
   await page.screenshot({ path: shotPath("sidebar-right-conversation-1440.png", dir) });
 
-  await sidebar(page).getByRole("button", { name: "Move the sidebar to the left" }).click();
+  await sidebar(page).getByRole("button", { name: "Placer la barre latérale à gauche" }).click();
   await expect(page.locator(".app-shell")).not.toHaveClass(/sidebar-right/);
   expect(Math.round((await box(sidebar(page))).x)).toBe(0);
   expect((await stored(page)).side).toBeNull();

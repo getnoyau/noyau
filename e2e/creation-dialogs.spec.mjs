@@ -106,7 +106,7 @@ for (const [width, height, tag] of [[1280, 860, "desktop"], [390, 844, "phone"]]
     const body = await page.evaluate(() => window.__teamBody);
     expect(body.members.map((member) => [member.assistant, member.engineStrict])).toEqual([["claude", false], ["antigravity", true]]);
     await expect(notice.locator("li")).toHaveCount(1);
-    await expect(notice).toContainText("runs on Codex: Claude is out of quota.");
+    await expect(notice).toContainText("tourne sur Codex : Claude n'a plus de quota.");
     await expect(notice).toBeInViewport();
     // Off the button the Launch click left the pointer on: the audit cannot read the hover colour-mix.
     await modal.locator(".ny-modal-title").hover();

@@ -84,7 +84,7 @@ test("the overnight strip places each part in the night, with quota pauses, now 
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/e2e/plans.html?plan=plan-night");
   const night = page.locator(".npl-night");
-  await expect(night).toContainText("Tonight");
+  await expect(night).toContainText("Cette nuit");
   // Three parts ran or run, the last one is estimated after its dependencies.
   await expect(night.locator(".npl-slot")).toHaveCount(4);
   await expect(night.locator(".npl-slot.planned")).toHaveText("4");
@@ -96,7 +96,7 @@ test("the overnight strip places each part in the night, with quota pauses, now 
   // Dependencies drawn as lines: b and c after a, d after b and c.
   await expect(page.locator(".npl-edges path")).toHaveCount(4);
   await expect(page.locator(".npl-edges path.live")).toHaveCount(1);
-  await expect(page.locator(".npl-live-part.running")).toContainText("running for");
+  await expect(page.locator(".npl-live-part.running")).toContainText("en cours depuis");
 });
 
 test("with no plan, the empty state fills the composer with an example", async ({ page }) => {

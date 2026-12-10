@@ -70,9 +70,9 @@ test("the profile picker appears only when the admin turns it on, and the recove
   await expect(picker.getByRole("button")).toHaveCount(2);
   await picker.getByRole("button", { name: "Sam" }).click();
   await expect(page.locator("#login-identifier")).toHaveValue("Sam");
-  // The recovery key sits under "Other ways to sign in" (English until the release translation).
-  await page.getByRole("button", { name: "Other ways to sign in" }).click();
-  await page.getByRole("button", { name: "Use the recovery key" }).click();
+  // The recovery key sits under "Other ways to sign in".
+  await page.getByRole("button", { name: "Autres façons de se connecter" }).click();
+  await page.getByRole("button", { name: "Utiliser la clé de récupération" }).click();
   await expect(page.getByRole("heading", { name: "Clé de secours" })).toBeVisible();
   await expect(page.locator("#login-identifier")).toHaveCount(0);
   await page.locator("#login-password").fill("cle-de-secours");

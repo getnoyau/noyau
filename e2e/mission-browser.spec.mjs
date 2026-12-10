@@ -89,7 +89,7 @@ for (const viewport of VIEWPORTS) {
       await page.getByTestId("mission-browser-takeover").click();
       await expect(page.getByText("Vous pilotez : l'agent attend")).toBeVisible();
       // Taking over adds the driving tools above the page: measure once the page has been fitted again.
-      await expect(page.getByRole("toolbar", { name: "Driving tools" })).toBeVisible();
+      await expect(page.getByRole("toolbar", { name: "Outils de pilotage" })).toBeVisible();
       await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       // Playwright positions are relative to the padding box: the middle of the image, inside the border.
       const inner = await screen.evaluate((node) => ({ width: node.clientWidth, height: node.clientHeight }));

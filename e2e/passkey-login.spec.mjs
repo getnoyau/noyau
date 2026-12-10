@@ -76,7 +76,7 @@ test("passkey: offer after password login, one-gesture login, revoked key refuse
 
     // Back on the login screen: the passkey sits under "Other ways to sign in", no password needed.
     session = null; await page.context().clearCookies(); await page.reload();
-    await page.getByRole("button", { name: "Other ways to sign in" }).click();
+    await page.getByRole("button", { name: "Autres façons de se connecter" }).click();
     const passkeyButton = page.getByRole("button", { name: "Se connecter avec Touch ID" });
     await expect(passkeyButton).toBeVisible(); await passkeyButton.click();
     await expect(page.locator(".main-nav button.active")).toContainText("Accueil");
@@ -89,7 +89,7 @@ test("passkey: offer after password login, one-gesture login, revoked key refuse
     // Revoked key: the gesture is refused, the password remains possible.
     await backend.service.revoke("atlas", key.id);
     session = null; await page.context().clearCookies(); await page.reload();
-    await page.getByRole("button", { name: "Other ways to sign in" }).click();
+    await page.getByRole("button", { name: "Autres façons de se connecter" }).click();
     await page.getByRole("button", { name: "Se connecter avec Touch ID" }).click();
     await expect(page.getByRole("alert")).toContainText("Clé d'accès inconnue ou révoquée.");
     await expect(page.locator("#login-password")).toBeVisible();
