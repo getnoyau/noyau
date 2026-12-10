@@ -1,0 +1,392 @@
+{
+  "id": "linkedin-page",
+  "version": 1,
+  "icon": "share",
+  "level": "full",
+  "category": "grow",
+  "cover": "linkedin-page.webp",
+  "duration": {
+    "fr": "Environ 20 minutes, avec toi pour la connexion",
+    "en": "About 20 minutes, with you for the sign-in",
+    "es": "Unos 20 minutos, contigo para iniciar sesión",
+    "de": "Etwa 20 Minuten, mit dir für die Anmeldung"
+  },
+  "services": [
+    "linkedin"
+  ],
+  "author": "Noyau",
+  "license": "MIT",
+  "title": {
+    "fr": "Page entreprise LinkedIn",
+    "en": "LinkedIn company page",
+    "es": "Página de empresa en LinkedIn",
+    "de": "LinkedIn-Unternehmensseite"
+  },
+  "summary": {
+    "fr": "Crée la page entreprise LinkedIn de ta marque dans ton propre Chrome et la configure : URL publique de la page, bio, logo, couverture, lien. Tu n'interviens que pour te connecter, les codes et les conditions.",
+    "en": "Creates your brand's LinkedIn company page in your own Chrome and sets it up: public page URL, bio, logo, cover, link. You only step in to sign in, for codes and the terms.",
+    "es": "Crea la página de empresa de LinkedIn de tu marca en tu propio Chrome y la configura: URL pública de la página, bio, logo, portada, enlace. Solo intervienes para iniciar sesión, los códigos y las condiciones.",
+    "de": "Erstellt die LinkedIn-Unternehmensseite deiner Marke in deinem eigenen Chrome und richtet sie ein: öffentliche Seiten-URL, Bio, Logo, Titelbild, Link. Du greifst nur zum Anmelden, für Codes und die Nutzungsbedingungen ein."
+  },
+  "goal": {
+    "fr": "Une page entreprise LinkedIn pour la marque, gérée depuis un compte dont l'accès est dans le coffre-fort, avec un profil complet.",
+    "en": "One LinkedIn company page for the brand, managed from an account whose login is in the vault, with a complete profile.",
+    "es": "Una página de empresa de LinkedIn para la marca, gestionada desde una cuenta cuyo acceso está en la bóveda, con un perfil completo.",
+    "de": "Eine LinkedIn-Unternehmensseite für die Marke, verwaltet über ein Konto mit Zugangsdaten im Tresor, mit vollständigem Profil."
+  },
+  "done": {
+    "fr": "La page existe, l'accès du compte qui la gère est dans le coffre-fort, le profil est rempli et tu as son URL.",
+    "en": "The page exists, the login of the account that manages it is in the vault, the profile is filled in and you have its URL.",
+    "es": "La página existe, el acceso de la cuenta que la gestiona está en la bóveda, el perfil está completo y tienes su URL.",
+    "de": "Die Seite existiert, die Zugangsdaten des verwaltenden Kontos liegen im Tresor, das Profil ist ausgefüllt und du hast ihre URL."
+  },
+  "form": {
+    "kind": "social-account",
+    "network": "linkedin"
+  },
+  "stack": [
+    {
+      "label": "Chrome",
+      "why": {
+        "fr": "L'agent travaille dans un onglet de ton propre Chrome (Noyau pour Chrome) : tu le suis en direct et tu prends la main depuis ton téléphone pour les captchas et les codes.",
+        "en": "The agent works in a tab of your own Chrome (Noyau for Chrome): you watch it live and take over from your phone for captchas and codes.",
+        "es": "El agente trabaja en una pestaña de tu propio Chrome (Noyau para Chrome): lo ves en directo y tomas el control desde tu móvil para captchas y códigos.",
+        "de": "Der Agent arbeitet in einem Tab deines eigenen Chrome (Noyau für Chrome): Du siehst live zu und übernimmst vom Handy aus für Captchas und Codes."
+      }
+    },
+    {
+      "label": "Vault",
+      "why": {
+        "fr": "Si un compte est créé pour gérer la page, son mot de passe est généré et saisi côté serveur ; aucun agent ne le voit jamais.",
+        "en": "If an account is created to manage the page, its password is generated and typed server-side; no agent ever sees it.",
+        "es": "Si se crea una cuenta para gestionar la página, su contraseña se genera y se escribe en el servidor; ningún agente la ve nunca.",
+        "de": "Wird ein Konto zur Verwaltung der Seite erstellt, wird sein Passwort serverseitig erzeugt und eingegeben; kein Agent sieht es je."
+      }
+    }
+  ],
+  "prerequisites": [
+    {
+      "id": "chrome",
+      "title": {
+        "fr": "Ton Chrome connecté à Noyau",
+        "en": "Your Chrome connected to Noyau",
+        "es": "Tu Chrome conectado a Noyau",
+        "de": "Dein Chrome mit Noyau verbunden"
+      },
+      "detect": {
+        "chrome": true
+      },
+      "settings": "chrome"
+    }
+  ],
+  "warnings": [
+    {
+      "fr": "Une page LinkedIn par marque. Pas de création en masse, pas de proxys, pas de solveurs de captcha.",
+      "en": "One LinkedIn page per brand. No mass creation, no proxies, no captcha solvers.",
+      "es": "Una página de LinkedIn por marca. Sin creación masiva, sin proxies, sin resolvedores de captcha.",
+      "de": "Eine LinkedIn-Seite pro Marke. Keine Massenerstellung, keine Proxys, keine Captcha-Löser."
+    },
+    {
+      "fr": "Tu acceptes toi-même les conditions du réseau : l'agent te passe le navigateur pour ça.",
+      "en": "You accept the network's terms yourself: the agent hands the browser to you for it.",
+      "es": "Aceptas tú mismo las condiciones de la red: el agente te pasa el navegador para ello.",
+      "de": "Die Nutzungsbedingungen des Netzwerks akzeptierst du selbst: Der Agent übergibt dir dafür den Browser."
+    }
+  ],
+  "stages": [
+    {
+      "id": "prepare",
+      "title": {
+        "fr": "Préparation",
+        "en": "Preparation",
+        "es": "Preparación",
+        "de": "Vorbereitung"
+      }
+    },
+    {
+      "id": "signup",
+      "title": {
+        "fr": "Inscription",
+        "en": "Sign-up",
+        "es": "Registro",
+        "de": "Anmeldung"
+      }
+    },
+    {
+      "id": "profile",
+      "title": {
+        "fr": "Profil",
+        "en": "Profile",
+        "es": "Perfil",
+        "de": "Profil"
+      }
+    }
+  ],
+  "settings": [
+    {
+      "id": "pinned",
+      "type": "choice",
+      "recommend": "yes",
+      "question": {
+        "fr": "Rédiger un premier post épinglé ?",
+        "en": "Draft a first pinned post?",
+        "es": "¿Redactar una primera publicación fijada?",
+        "de": "Einen ersten angehefteten Beitrag entwerfen?"
+      },
+      "why": {
+        "fr": "Un profil avec un post épinglé présente la marque aux premiers visiteurs.",
+        "en": "A profile with a pinned post explains the brand to the first visitors.",
+        "es": "Un perfil con una publicación fijada explica la marca a los primeros visitantes.",
+        "de": "Ein Profil mit angeheftetem Beitrag erklärt den ersten Besuchern die Marke."
+      },
+      "options": [
+        {
+          "id": "yes",
+          "label": {
+            "fr": "Oui, rédige-le pour que je valide",
+            "en": "Yes, draft it for my approval",
+            "es": "Sí, redáctala para que la apruebe",
+            "de": "Ja, entwirf ihn zur Freigabe"
+          }
+        },
+        {
+          "id": "no",
+          "label": {
+            "fr": "Non, juste le profil",
+            "en": "No, profile only",
+            "es": "No, solo el perfil",
+            "de": "Nein, nur das Profil"
+          }
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "id": "handles",
+      "stage": "prepare",
+      "lane": "a",
+      "kind": "auto",
+      "needs": [],
+      "title": {
+        "fr": "Vérifier l'URL publique de la page",
+        "en": "Check the public page URL",
+        "es": "Comprobar la URL pública de la página",
+        "de": "Öffentliche Seiten-URL prüfen"
+      },
+      "detail": {
+        "fr": "Essaie les candidats dans l'ordre (noyau-social.mjs plan les liste selon les règles de LinkedIn) ; le formulaire de création de la page dit s'ils sont libres. Note le premier libre dans l'étape.",
+        "en": "Try the candidates in order (noyau-social.mjs plan lists them within LinkedIn's rules); the page creation form tells whether they are free. Note the first free one in the step.",
+        "es": "Prueba los candidatos en orden (noyau-social.mjs plan los lista según las reglas de LinkedIn); el formulario de creación de la página indica si están libres. Anota el primero libre en el paso.",
+        "de": "Probiere die Kandidaten der Reihe nach (noyau-social.mjs plan listet sie nach den Regeln von LinkedIn); das Formular zum Erstellen der Seite zeigt, ob sie frei sind. Notiere den ersten freien im Schritt."
+      }
+    },
+    {
+      "id": "bio",
+      "stage": "prepare",
+      "lane": "b",
+      "kind": "auto",
+      "gate": "approve",
+      "needs": [],
+      "title": {
+        "fr": "Écrire la bio",
+        "en": "Write the bio",
+        "es": "Escribir la bio",
+        "de": "Bio schreiben"
+      },
+      "detail": {
+        "fr": "Écris le nom de la page et le slogan (tagline) dans la langue et le ton choisis, dans la limite de LinkedIn (noyau-social.mjs plan la donne). Soumets-les pour validation.",
+        "en": "Write the page name and the tagline in the chosen language and tone, within LinkedIn's limit (noyau-social.mjs plan gives it). Submit it for approval.",
+        "es": "Escribe el nombre de la página y el eslogan (tagline) en el idioma y tono elegidos, dentro del límite de LinkedIn (noyau-social.mjs plan lo indica). Envíalos para aprobación.",
+        "de": "Schreib den Seitennamen und den Slogan (Tagline) in der gewählten Sprache und Tonalität, innerhalb des Limits von LinkedIn (noyau-social.mjs plan nennt es). Reich sie zur Freigabe ein."
+      }
+    },
+    {
+      "id": "assets",
+      "stage": "prepare",
+      "lane": "c",
+      "kind": "auto",
+      "needs": [],
+      "title": {
+        "fr": "Exporter le logo et la couverture",
+        "en": "Export the logo and cover",
+        "es": "Exportar el logo y la portada",
+        "de": "Logo und Titelbild exportieren"
+      },
+      "detail": {
+        "fr": "Lance noyau-social.mjs assets : il dessine le logo et la couverture aux tailles de LinkedIn à partir du logo, dans le dossier .noyau/social du projet. Vérifie-les avant l'envoi. Si le fondateur a choisi dans le formulaire un avatar ou une bannière déjà faits (ou générés), assets les ajuste aux tailles de LinkedIn sans les redessiner. Pour l'affiner : noyau-social.mjs avatar <run> --variant 1-3 [--seed n] (noyau-social.mjs spec donne la consigne de design).",
+        "en": "Run noyau-social.mjs assets: it draws the logo and the cover at LinkedIn's sizes from the logo, in the project's .noyau/social folder. Check them before upload. If the founder picked a finished (or generated) avatar or banner in the form, assets fits it to LinkedIn's sizes without redrawing it. To refine it: noyau-social.mjs avatar <run> --variant 1-3 [--seed n] (noyau-social.mjs spec gives the design brief).",
+        "es": "Ejecuta noyau-social.mjs assets: dibuja el logo y la portada a los tamaños de LinkedIn a partir del logo, en la carpeta .noyau/social del proyecto. Revísalos antes de subirlos. Si el fundador eligió en el formulario un avatar o un banner ya hechos (o generados), assets los ajusta a los tamaños de LinkedIn sin redibujarlos. Para afinarlo: noyau-social.mjs avatar <run> --variant 1-3 [--seed n] (noyau-social.mjs spec da las pautas de diseño).",
+        "de": "Führe noyau-social.mjs assets aus: Es zeichnet Logo und Titelbild in den Größen von LinkedIn aus dem Logo, im Ordner .noyau/social des Projekts. Prüfe sie vor dem Hochladen. Hat der Gründer im Formular einen fertigen (oder generierten) Avatar oder Banner gewählt, passt assets ihn an die Größen von LinkedIn an, ohne ihn neu zu zeichnen. Zum Verfeinern: noyau-social.mjs avatar <run> --variant 1-3 [--seed n] (noyau-social.mjs spec liefert das Design-Briefing)."
+      },
+      "detect": {
+        "files": [
+          ".noyau/social/linkedin/linkedin-avatar.png"
+        ]
+      }
+    },
+    {
+      "id": "banner",
+      "stage": "prepare",
+      "lane": "c",
+      "kind": "auto",
+      "gate": "approve",
+      "needs": [
+        "assets"
+      ],
+      "title": {
+        "fr": "Valider la couverture",
+        "en": "Approve the cover",
+        "es": "Aprobar la portada",
+        "de": "Titelbild freigeben"
+      },
+      "detail": {
+        "fr": "Si le fondateur n'a pas choisi de couverture dans le formulaire, affine celle qui est générée : noyau-social.mjs banner <run> --variant 1-3 [--seed n] [--tagline \"…\"] [--accent #hex] suit la consigne de design (noyau-social.mjs spec) et l'écrit aux tailles de LinkedIn, texte dans la zone sûre. Regarde le PNG, puis soumets-le pour validation avec noyau-playbook.mjs review --kind image --file <png> --run <run> --step banner.",
+        "en": "If the founder did not pick a cover in the form, refine the generated one: noyau-social.mjs banner <run> --variant 1-3 [--seed n] [--tagline \"…\"] [--accent #hex] follows the design brief (noyau-social.mjs spec) and writes it at LinkedIn's sizes, text inside the safe area. Look at the PNG, then submit it for approval with noyau-playbook.mjs review --kind image --file <png> --run <run> --step banner.",
+        "es": "Si el fundador no eligió una portada en el formulario, afina la generada: noyau-social.mjs banner <run> --variant 1-3 [--seed n] [--tagline \"…\"] [--accent #hex] sigue las pautas de diseño (noyau-social.mjs spec) y la escribe a los tamaños de LinkedIn, con el texto en la zona segura. Mira el PNG y envíala para aprobación con noyau-playbook.mjs review --kind image --file <png> --run <run> --step banner.",
+        "de": "Hat der Gründer im Formular kein Titelbild gewählt, verfeinere das generierte: noyau-social.mjs banner <run> --variant 1-3 [--seed n] [--tagline \"…\"] [--accent #hex] folgt dem Design-Briefing (noyau-social.mjs spec) und schreibt es in den Größen von LinkedIn, Text im sicheren Bereich. Sieh dir das PNG an und reich es dann mit noyau-playbook.mjs review --kind image --file <png> --run <run> --step banner zur Freigabe ein."
+      },
+      "detect": {
+        "review": "banner"
+      }
+    },
+    {
+      "id": "pinned",
+      "stage": "prepare",
+      "lane": "b",
+      "kind": "auto",
+      "gate": "approve",
+      "needs": [
+        "bio"
+      ],
+      "when": {
+        "pinned": [
+          "yes"
+        ]
+      },
+      "title": {
+        "fr": "Rédiger le premier post à mettre en avant",
+        "en": "Draft the first post to feature",
+        "es": "Redactar la primera publicación destacada",
+        "de": "Den ersten hervorgehobenen Beitrag entwerfen"
+      },
+      "detail": {
+        "fr": "Rédige un premier post à mettre en avant sur la page, dans le ton de la marque. Soumets-le pour validation ; publie-le seulement une fois la page prête.",
+        "en": "Draft a first post to feature on the page, in the brand's tone. Submit it for approval; publish it only after the page is set.",
+        "es": "Redacta una primera publicación destacada en la página, con el tono de la marca. Envíala para aprobación; publícala solo cuando la página esté lista.",
+        "de": "Entwirf einen ersten hervorgehobenen Beitrag auf der Seite, im Ton der Marke. Reich ihn zur Freigabe ein; veröffentliche ihn erst, wenn die Seite steht."
+      }
+    },
+    {
+      "id": "signup",
+      "stage": "signup",
+      "lane": "a",
+      "kind": "auto",
+      "needs": [
+        "handles"
+      ],
+      "title": {
+        "fr": "Créer la page LinkedIn",
+        "en": "Create the LinkedIn page",
+        "es": "Crear la página de LinkedIn",
+        "de": "LinkedIn-Seite erstellen"
+      },
+      "detail": {
+        "fr": "Ouvre la création de page dans le Chrome du fondateur avec noyau-browser open <url> --chrome (jamais le Chromium isolé, sauf si le fondateur l'a choisi pour ce lancement), puis lance noyau-social.mjs signup : il passe l'onglet au fondateur (noyau-browser ask) pour se connecter avec le compte personnel qui gérera la page, remplit le nom, l'URL publique de la page, le site et la bio, puis lui laisse le secteur, la taille et le type d'entreprise et les conditions. Sans compte, le fondateur peut en créer un avec l'e-mail de la marque : tape son mot de passe avec fill-secret --generate --name <entrée>, enregistré aussitôt dans le coffre-fort. Un site pas encore autorisé demande le « Autoriser » du fondateur dans le panneau Noyau : demande-le. S'il manque un champ, termine à la main avec noyau-browser read / type / click.",
+        "en": "Open page creation in the founder's Chrome with noyau-browser open <url> --chrome (never the isolated Chromium unless the founder chose it for this run), then run noyau-social.mjs signup: it hands the tab to the founder (noyau-browser ask) to sign in with the personal account that will manage the page, fills the name, public page URL, website and bio, then leaves the industry, company size and type and the terms to them. Without an account, the founder may create one with the brand e-mail: type its password with fill-secret --generate --name <entry>, saved to the vault at once. A site not allowed yet needs the founder's Allow in the Noyau panel: ask for it. If a field is missing, finish by hand with noyau-browser read / type / click.",
+        "es": "Abre la creación de la página en el Chrome del fundador con noyau-browser open <url> --chrome (nunca el Chromium aislado, salvo que el fundador lo haya elegido para esta ejecución) y luego ejecuta noyau-social.mjs signup: pasa la pestaña al fundador (noyau-browser ask) para iniciar sesión con la cuenta personal que gestionará la página, rellena el nombre, la URL pública de la página, el sitio web y la bio, y le deja el sector, el tamaño y el tipo de empresa y las condiciones. Sin cuenta, el fundador puede crear una con el correo de la marca: escribe su contraseña con fill-secret --generate --name <entrada>, guardada al instante en la bóveda. Un sitio aún no permitido necesita el «Permitir» del fundador en el panel de Noyau: pídeselo. Si falta un campo, termina a mano con noyau-browser read / type / click.",
+        "de": "Öffne die Seitenerstellung im Chrome des Gründers mit noyau-browser open <url> --chrome (nie das isolierte Chromium, außer der Gründer hat es für diesen Lauf gewählt) und führe dann noyau-social.mjs signup aus: Es übergibt den Tab dem Gründer (noyau-browser ask), damit er sich mit dem persönlichen Konto anmeldet, das die Seite verwaltet, füllt Name, öffentliche Seiten-URL, Website und Bio aus und überlässt ihm Branche, Unternehmensgröße und -typ und die Nutzungsbedingungen. Ohne Konto kann der Gründer eines mit der Marken-E-Mail anlegen: Gib dessen Passwort mit fill-secret --generate --name <Eintrag> ein, sofort im Tresor gespeichert. Eine noch nicht erlaubte Website braucht das „Erlauben“ des Gründers im Noyau-Panel: frag danach. Fehlt ein Feld, mach es von Hand mit noyau-browser read / type / click fertig."
+      }
+    },
+    {
+      "id": "credentials",
+      "stage": "signup",
+      "lane": "a",
+      "kind": "auto",
+      "needs": [
+        "signup"
+      ],
+      "title": {
+        "fr": "Identifiants enregistrés dans le coffre-fort",
+        "en": "Login saved to the vault",
+        "es": "Acceso guardado en la bóveda",
+        "de": "Zugangsdaten im Tresor gespeichert"
+      },
+      "detail": {
+        "fr": "Si un compte a été créé pour gérer la page, vérifie que son entrée du coffre-fort existe : fill-secret --generate l'enregistre avant de taper le mot de passe (coffre verrouillé : scellée, fusionnée au prochain déverrouillage). Si le fondateur gère la page depuis son propre compte, passe cette étape avec cette note.",
+        "en": "If an account was created to manage the page, make sure its vault entry exists: fill-secret --generate saves it before typing the password (vault locked: sealed, merged at the next unlock). If the founder manages the page from their own account, skip this step with that note.",
+        "es": "Si se creó una cuenta para gestionar la página, asegúrate de que su entrada de la bóveda existe: fill-secret --generate la guarda antes de escribir la contraseña (bóveda bloqueada: sellada, fusionada al próximo desbloqueo). Si el fundador gestiona la página desde su propia cuenta, omite este paso con esa nota.",
+        "de": "Wurde ein Konto zur Verwaltung der Seite erstellt, stell sicher, dass sein Tresoreintrag existiert: fill-secret --generate speichert ihn, bevor das Passwort getippt wird (Tresor gesperrt: versiegelt, beim nächsten Entsperren übernommen). Verwaltet der Gründer die Seite über sein eigenes Konto, überspring diesen Schritt mit diesem Hinweis."
+      },
+      "detect": {
+        "credential": true
+      }
+    },
+    {
+      "id": "profile",
+      "stage": "profile",
+      "lane": "a",
+      "kind": "auto",
+      "needs": [
+        "credentials",
+        "bio",
+        "assets",
+        "banner"
+      ],
+      "title": {
+        "fr": "Configurer le profil",
+        "en": "Set up the profile",
+        "es": "Configurar el perfil",
+        "de": "Profil einrichten"
+      },
+      "detail": {
+        "fr": "Sur la page, règle le nom, le slogan (tagline), le logo, la couverture, le site et le secteur, la taille et le type d'entreprise. Envoie les images de .noyau/social avec noyau-browser upload <champ fichier ou bouton photo> <png>. Tout ce qui demande un code ou un téléphone va au fondateur avec noyau-browser ask.",
+        "en": "On the page, set the name, the tagline, logo, cover, website and the industry, company size and type. Upload the images from .noyau/social with noyau-browser upload <file field or photo button> <png>. Anything that asks for a code or a phone goes to the founder with noyau-browser ask.",
+        "es": "En la página, configura el nombre, el eslogan (tagline), el logo, la portada, el sitio web y el sector, el tamaño y el tipo de empresa. Sube las imágenes de .noyau/social con noyau-browser upload <campo de archivo o botón de foto> <png>. Todo lo que pida un código o un teléfono va al fundador con noyau-browser ask.",
+        "de": "Lege auf der Seite Name, den Slogan (Tagline), Logo, Titelbild, Website und Branche, Unternehmensgröße und -typ fest. Lade die Bilder aus .noyau/social mit noyau-browser upload <Dateifeld oder Foto-Button> <png> hoch. Alles, was einen Code oder eine Telefonnummer verlangt, geht mit noyau-browser ask an den Gründer."
+      }
+    },
+    {
+      "id": "report",
+      "stage": "profile",
+      "lane": "a",
+      "kind": "auto",
+      "needs": [
+        "profile"
+      ],
+      "title": {
+        "fr": "Rendre compte avec l'URL de la page",
+        "en": "Report with the page URL",
+        "es": "Informar con la URL de la página",
+        "de": "Mit der Seiten-URL berichten"
+      },
+      "detail": {
+        "fr": "Clôture cette étape avec l'URL de la page comme preuve, et publie un résumé : identifiant, ce qui a été réglé, ce qui reste.",
+        "en": "Close this step with the page URL as proof, and post a summary: handle, what was set, what is left.",
+        "es": "Cierra este paso con la URL de la página como prueba y publica un resumen: nombre de usuario, lo que se configuró, lo que queda.",
+        "de": "Schließ diesen Schritt mit der Seiten-URL als Nachweis ab und poste eine Zusammenfassung: Handle, was eingerichtet wurde, was noch fehlt."
+      }
+    }
+  ],
+  "agents": [
+    {
+      "role": "social",
+      "match": [
+        "social",
+        "community"
+      ],
+      "title": {
+        "fr": "Configuration LinkedIn",
+        "en": "LinkedIn setup",
+        "es": "Configuración de LinkedIn",
+        "de": "LinkedIn-Einrichtung"
+      },
+      "prompt": {
+        "fr": "Tu crées et configures la page entreprise LinkedIn de la marque, avec le fondateur dans la boucle pour ce que lui seul peut faire.",
+        "en": "You create and set up the brand's LinkedIn company page, with the founder in the loop for what only they may do.",
+        "es": "Creas y configuras la página de empresa de LinkedIn de la marca, con el fundador al tanto de lo que solo él puede hacer.",
+        "de": "Du erstellst und richtest die LinkedIn-Unternehmensseite der Marke ein und beziehst den Gründer bei allem ein, was nur er tun darf."
+      }
+    }
+  ]
+}

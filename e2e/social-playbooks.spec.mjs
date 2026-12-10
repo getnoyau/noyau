@@ -49,6 +49,22 @@ for (const run of RUNS) {
       await expect(form.locator(".pb-handle").first()).toBeVisible();
       await audit("form");
 
+      // Ready choices: the avatar already made for X fills both crops, no frame inside the round one.
+      await expect(picker.getByTestId("pb-avatar-made-item")).toHaveCount(1);
+      await picker.getByTestId("pb-avatar-made-item").click();
+      await expect(picker.getByTestId("pb-avatar-name")).toHaveText("x-avatar.svg");
+      await expect(picker.locator(".pb-avatar-crop.is-round.is-finished")).toHaveCount(1);
+      expect(await picker.locator(".pb-avatar-crop.is-round").evaluate((node) => getComputedStyle(node).borderRadius)).toBe("50%");
+      // Generated avatars: three variants, one picked.
+      await picker.getByTestId("pb-generate-avatar").click();
+      await expect(picker.locator("[data-testid=pb-avatar-variant] img")).toHaveCount(3);
+      await audit("avatar-generated");
+      await picker.getByTestId("pb-avatar-variant").nth(1).click();
+      await expect(picker.getByTestId("pb-avatar-name")).toHaveText("instagram-avatar-2-1.svg");
+      await expect(picker.getByTestId("pb-avatar-variant").nth(1)).toHaveAttribute("aria-pressed", "true");
+      await picker.getByTestId("pb-avatar-reset").click();
+      await expect(picker.getByTestId("pb-avatar-name")).toHaveText("logo.svg");
+
       await form.locator("button[type=submit]").click();
       await expect(form.locator("#pb-account-email")).toHaveAttribute("aria-invalid", "true");
       await expect(form.locator("#pb-account-email-help")).toHaveText(/required/);
@@ -89,6 +105,28 @@ for (const run of RUNS) {
       await picker2.getByTestId("pb-avatar-reset").click();
       await expect(picker2.getByTestId("pb-avatar-name")).toHaveText("logo.svg");
       await expect(picker2.getByTestId("pb-avatar-reset")).toHaveCount(0);
+
+      // Banner: the one made for X is offered, and three generated ones, drawn again on demand.
+      await expect(picker2.getByTestId("pb-avatar-made-item")).toHaveCount(2);
+      await picker2.getByTestId("pb-generate-banner").click();
+      await expect(picker2.locator("[data-testid=pb-avatar-variant] img")).toHaveCount(3);
+      await picker2.getByTestId("pb-generate-again").click();
+      await expect(picker2.locator("[data-testid=pb-avatar-variant] img").first()).toHaveAttribute("alt", "Variant 1");
+      await picker2.getByTestId("pb-avatar-variant").first().click();
+      await expect(picker2.locator(".pb-avatar-banner.has-image img")).toHaveCount(1);
+      await expect(picker2.locator(".pb-avatar-overlap")).toHaveCount(1);
+      await audit("banner-generated");
+      await picker2.getByTestId("pb-banner-reset").click();
+      await expect(picker2.locator(".pb-avatar-banner.has-image")).toHaveCount(0);
+
+      // The Facebook Page form works the same way: its cover, generated at Facebook's size.
+      await page.locator(".pb-back").click();
+      await page.locator(".pb-card:not(.pb-skeleton)").filter({ hasText: "Facebook brand Page" }).click();
+      const picker3 = page.getByTestId("pb-avatar-picker");
+      await expect(picker3.getByTestId("pb-avatar-banner")).toHaveAttribute("style", /1640 \/ 624/);
+      await picker3.getByTestId("pb-generate-banner").click();
+      await expect(picker3.locator("[data-testid=pb-avatar-variant] img")).toHaveCount(3);
+      await audit("facebook-form");
       expect(errors).toEqual([]);
     });
   });

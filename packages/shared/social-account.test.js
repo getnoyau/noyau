@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { accountPlan, ACCOUNT_FORM, fitText, handleCandidates, NETWORKS, prefillAccount, signupActions, validateAccountForm, validHandle, vaultName } from "./social-account.js";
+import { accountPlan, ACCOUNT_FORM, fitText, handleCandidates, isFinishedAsset, NETWORKS, prefillAccount, signupActions, validateAccountForm, validHandle, vaultName } from "./social-account.js";
 
 const good = { brand: "Noyau", email: "team@example.com", handles: "getnoyau", bio: "The command center for your AI agents.", tone: "friendly", link: "https://getnoyau.com", avatar: "docs/brand/logo-dark.svg", language: "en" };
 
 test("the form asks the project first-hand facts, with e-mail and brand required and the password optional", () => {
-  assert.deepEqual(ACCOUNT_FORM.map((field) => field.id), ["brand", "email", "password", "handles", "bio", "tone", "link", "avatar", "language"]);
+  assert.deepEqual(ACCOUNT_FORM.map((field) => field.id), ["brand", "email", "password", "handles", "bio", "tone", "link", "avatar", "banner", "language"]);
   assert.deepEqual(ACCOUNT_FORM.filter((field) => field.required).map((field) => field.id), ["brand", "email"]);
   assert.equal(ACCOUNT_FORM.find((field) => field.id === "password").type, "secret");
 });
@@ -85,4 +85,25 @@ test("the account plan and sign-up actions hand captcha, terms and codes to the 
   assert.match(asks, /terms yourself/);
   assert.match(asks, /code/);
   assert.equal(signupActions(plan, { generate: false }).find((action) => action.type === "secret").generate, false);
+});
+
+test("Facebook and LinkedIn pages: their handle rules, sizes, and a page creation the founder signs in to", () => {
+  assert.deepEqual(handleCandidates("linkedin", { brand: "Acme Rockets" }).slice(0, 3), ["acmerockets", "getacmerockets", "acmerocketsapp"]);
+  assert.ok(handleCandidates("linkedin", { brand: "Acme", handles: "acme rockets" }).includes("acme-rockets"));
+  assert.equal(validHandle("facebook", "acme_rockets"), false);
+  assert.equal(validHandle("facebook", "acme.rockets"), true);
+  const facebook = accountPlan("facebook", good);
+  assert.deepEqual([facebook.assets.avatar.width, facebook.assets.banner.width, facebook.assets.banner.height], [720, 1640, 624]);
+  assert.equal(accountPlan("linkedin", good).assets.banner.overlap.width > 0, true);
+  const actions = signupActions(facebook);
+  assert.equal(actions.some((action) => action.type === "secret"), false, "the page hangs off the founder's own sign-in");
+  assert.match(actions[1].reason, /Sign in to Facebook/);
+  assert.equal(actions.find((action) => action.field === "name").value, "Noyau");
+});
+
+test("finished images are told apart from logos and uploads", () => {
+  assert.equal(isFinishedAsset(".noyau/social/x/x-banner.png"), true);
+  assert.equal(isFinishedAsset(".noyau/social/generated/x-banner-1-2.png"), true);
+  assert.equal(isFinishedAsset(".noyau/social/source/logo-1234abcd.png"), false);
+  assert.equal(isFinishedAsset("docs/brand/logo-dark.svg"), false);
 });

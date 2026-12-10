@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import express from "express";
+import sharp from "sharp";
 import { agentPlaybookRoutes, playbookRoutes } from "./playbook-routes.js";
 import { PlaybookService } from "./playbooks.js";
 import { VaultService } from "./vault.js";
@@ -209,5 +210,27 @@ test("the avatar picker lists the project's images, serves them, falls back to N
     assert.deepEqual(await fs.readFile(path.join(env.repo, uploaded.body.path)), png);
     assert.equal((await env.call("POST", `${book}/source`, { name: "x.gif", mime: "image/gif", data: "R0lG" })).status, 400);
     assert.equal((await env.call("POST", `${book}/source`, { name: "x.png", mime: "image/png", data: png.toString("base64") }, { "x-test-profile": "bob" })).status, 403);
+  } finally { await env.close(); }
+});
+
+test("the form offers the project's finished avatars and banners and generates three banner variants at the network's size", async () => {
+  const env = await setup();
+  try {
+    const book = "/api/projects/p1/playbooks/form/youtube-channel";
+    await fs.mkdir(path.join(env.repo, ".noyau", "social", "x"), { recursive: true });
+    await sharp({ create: { width: 400, height: 400, channels: 3, background: "#123456" } }).png().toFile(path.join(env.repo, ".noyau", "social", "x", "x-avatar.png"));
+    await sharp({ create: { width: 1500, height: 500, channels: 3, background: "#123456" } }).png().toFile(path.join(env.repo, ".noyau", "social", "x", "x-banner.png"));
+    await sharp({ create: { width: 800, height: 1200, channels: 3, background: "#123456" } }).jpeg().toFile(path.join(env.repo, ".noyau", "social", "x", "x-profile-preview.jpg"));
+    const assets = (await env.call("GET", `${book}/assets`)).body.assets;
+    assert.deepEqual(assets.map((item) => [item.kind, item.path, item.network]), [["avatar", ".noyau/social/x/x-avatar.png", "x"], ["banner", ".noyau/social/x/x-banner.png", "x"]]);
+    const values = { brand: "Rockets", bio: "Rockets for everyone. More text.", avatar: "brand/mark.svg" };
+    const generated = await env.call("POST", `${book}/generate`, { kind: "banner", seed: 3, values });
+    assert.equal(generated.status, 200);
+    assert.deepEqual(generated.body.images.map((image) => [image.path, image.width, image.height]), [1, 2, 3].map((n) => [`.noyau/social/generated/youtube-banner-${n}-3.png`, 2560, 1440]));
+    const meta = await sharp(path.join(env.repo, generated.body.images[0].path)).metadata();
+    assert.deepEqual([meta.format, meta.width, meta.height], ["png", 2560, 1440]);
+    assert.equal((await fetch(`${env.base}${book}/source?path=${generated.body.images[1].path}`)).status, 200, "served like any source");
+    assert.equal((await env.call("POST", `${book}/generate`, { kind: "banner", values: { ...values, brand: "" } })).body.fields.brand !== undefined, true);
+    assert.equal((await env.call("POST", `${book}/generate`, { kind: "avatar", values }, { "x-test-profile": "bob" })).status, 403);
   } finally { await env.close(); }
 });

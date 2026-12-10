@@ -32,7 +32,7 @@ const CATEGORY = { launch: tr("common.launch"), sell: tr("playbooks.sell"), cont
 const CATEGORY_ICON = { launch: "sparkle", sell: "budget", content: "video", support: "chat", grow: "gauge", build: "code" };
 const SERVICES = {
   apple: "Apple", google: "Google", stripe: "Stripe", cloudflare: "Cloudflare", paddle: "Paddle", lemonsqueezy: "Lemon Squeezy", shopify: "Shopify",
-  tiktok: "TikTok", youtube: "YouTube", instagram: "Instagram", x: "X", brevo: "Brevo", resend: "Resend", firebase: "Firebase", github: "GitHub",
+  tiktok: "TikTok", youtube: "YouTube", instagram: "Instagram", x: "X", facebook: "Facebook", linkedin: "LinkedIn", brevo: "Brevo", resend: "Resend", firebase: "Firebase", github: "GitHub",
   seedance: "Seedance", vercel: "Vercel", zernio: "Zernio", remotion: "Remotion", blender: "Blender",
 };
 const GATE_LABEL = { auto: tr("common.auto"), approve: tr("playbooks.iApprove"), manual: tr("playbooks.iDo") };

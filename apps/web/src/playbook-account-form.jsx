@@ -112,7 +112,7 @@ export default function AccountForm({ api, card, projects, projectId, onProject,
         {/* Two columns: an odd last field takes the whole row rather than sit alone. */}
         {gridFields.map((field, index) => <Field key={field.id} field={field} value={values[field.id]} error={errors[field.id]} onChange={change} wide={gridFields.length % 2 === 1 && index === gridFields.length - 1} />)}
       </div>
-      {form.fields.filter((field) => field.type === "asset").map((field) => <AvatarPicker key={field.id} api={api} projectId={projectId} playbookId={card.id} network={form.network} values={values} field={field} initial={initialAvatar} error={errors[field.id]} onChange={change} />)}
+      {form.fields.filter((field) => field.type === "asset" && field.role !== "banner").map((field) => <AvatarPicker key={field.id} api={api} projectId={projectId} playbookId={card.id} network={form.network} values={values} field={field} initial={initialAvatar} error={errors[field.id]} onChange={change} />)}
       {form.fields.filter((field) => field.type === "textarea").map((field) => <Field key={field.id} field={field} value={values[field.id]} error={errors[field.id]} onChange={change} />)}
       {preview && <dl className="pb-account-preview">
         <div><dt>{tr("playbooks.handlesTried")}</dt><dd className="pb-account-handles">{preview.handles.length ? preview.handles.map((handle) => <span key={handle} className={`pb-handle ${checks[handle] || ""}`} title={checks[handle] === "free" ? tr("playbooks.handleFree") : checks[handle] === "taken" ? tr("playbooks.handleTaken") : tr("playbooks.handleCheckedAtSignUp")}>@{handle}{checks[handle] === "free" ? <AppIcon name="check" size={11} /> : null}</span>) : tr("playbooks.noValidHandle")}</dd></div>

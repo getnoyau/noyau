@@ -6,7 +6,7 @@ import express from "express";
 import { SVG_SANDBOX } from "./http/headers.js";
 import { IMAGE_EXTENSIONS } from "./project-logo.js";
 import { sendConfined } from "./safe-file.js";
-import { DEFAULT_SOURCE, NOYAU_LOGO, resolveSource } from "./social-assets.js";
+import { DEFAULT_SOURCE, NOYAU_LOGO, generateImages, listSocialAssets, resolveSource } from "./social-assets.js";
 import { cloudflareInventory, verifyAccess } from "./playbook-verify.js";
 import { accountPlan, handleCandidates, validateAccountForm, vaultName } from "../../packages/shared/social-account.js";
 import { checkHandle } from "./social-signup.js";
@@ -161,6 +161,31 @@ export function playbookRoutes({ playbooks, vault, readProject, ownerProject, va
     const root = projectRoot(projectId);
     if (!root) throw refuse("This project has no folder to keep the image in.", 409);
     return { path: await saveUpload(root, request.body || {}) };
+  }));
+  // Avatars and banners already made for this project on any network: ready choices for the others.
+  router.get(`${P}/form/:playbook/assets`, handle(async (request) => {
+    const projectId = readProject(request);
+    formBook(request.params.playbook);
+    const root = projectRoot(projectId);
+    return { assets: root ? await listSocialAssets(root) : [] };
+  }));
+  // Three generated variants of an avatar or a banner, from the form's current answers, at this network's size.
+  router.post(`${P}/form/:playbook/generate`, handle(async (request) => {
+    const projectId = owner(request);
+    const book = formBook(request.params.playbook);
+    const root = projectRoot(projectId);
+    if (!root) throw refuse("This project has no folder to keep the image in.", 409);
+    const kind = request.body?.kind === "avatar" ? "avatar" : "banner";
+    const seed = Math.max(1, Math.min(999_999, Math.floor(Number(request.body?.seed)) || 1));
+    const input = request.body?.values || {};
+    const checked = validateAccountForm({ ...input, email: "form@example.com" });
+    const fields = ["brand", "bio", "avatar"].filter((id) => checked.errors[id]);
+    if (fields.length) throw Object.assign(refuse(checked.errors[fields[0]], 400), { fields: Object.fromEntries(fields.map((id) => [id, checked.errors[id]])) });
+    const plan = accountPlan(book.form.network, checked.values);
+    try {
+      const images = await generateImages(plan, { projectRoot: root, kind, seed });
+      return { kind, seed, images: images.map(({ variant, path: relative, width, height }) => ({ variant, path: relative, width, height })) };
+    } catch (error) { throw error.statusCode ? error : refuse(error.message, 400); }
   }));
   router.post(P, handle(async (request, response) => {
     const projectId = owner(request);

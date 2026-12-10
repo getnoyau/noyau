@@ -277,7 +277,7 @@ test("the shipped catalog is valid", async () => {
   };
   for (const book of books.values()) walk(book, book.id);
   for (const [where, text] of texts) for (const lang of ["fr", "en", "es", "de"]) assert.ok(text[lang]?.trim(), `${where} needs ${lang}`);
-  assert.deepEqual([...books.keys()].sort(), ["app-store", "customer-support", "google-play", "instagram-account", "instagram-reels", "landing-site", "newsletter", "online-shop", "open-source", "performance-audit", "security-audit", "seo", "tiktok", "tiktok-account", "x-account", "youtube-channel", "youtube-shorts"]);
+  assert.deepEqual([...books.keys()].sort(), ["app-store", "customer-support", "facebook-page", "google-play", "instagram-account", "instagram-reels", "landing-site", "linkedin-page", "newsletter", "online-shop", "open-source", "performance-audit", "security-audit", "seo", "tiktok", "tiktok-account", "x-account", "youtube-channel", "youtube-shorts"]);
   assert.deepEqual(catalogOrder([{ id: "a", level: "skeleton" }, { id: "b", level: "full" }]).map((book) => book.id), ["b", "a"], "complete playbooks first");
   // Every shipped playbook is complete: each step says what happens, the agents and their routines come with it.
   for (const book of books.values()) {

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Demo playbooks: the shipped catalog and in-memory runs, shaped by the same pure plan as the server.
 import { catalogCard, catalogOrder, defaultSettings, plan, runView } from "../../../../packages/shared/playbook-plan.js";
-import { handleCandidates, prefillAccount, validateAccountForm, vaultName } from "../../../../packages/shared/social-account.js";
+import { accountPlan, handleCandidates, prefillAccount, validateAccountForm, vaultName } from "../../../../packages/shared/social-account.js";
+import { composeAvatar, composeBanner, taglineFrom } from "../../../../packages/shared/social-banner.js";
 
 // Vite rewrites the glob call at build time (import.meta.glob is not a runtime function); under node it throws and tests pass their own books.
 const SHIPPED = (() => { try { return Object.values(import.meta.glob("../../../../playbooks/*.json", { eager: true, import: "default" })); } catch { return []; } })();
@@ -46,6 +47,23 @@ export function createPlaybooksDemo({ books = SHIPPED, now = () => Date.now(), p
       ...[...uploads.values()].filter((item) => item.projectId === projectId),
     ];
   };
+  // Avatars and banners: one X pair already made for every demo project, and what was generated during the visit.
+  const generated = new Map();
+  const svgData = (svg) => `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`;
+  const drawn = (projectId, network, kind, { variant = 0, seed = 1, brand, bio, source } = {}) => {
+    const plan = accountPlan(network, { brand: brand || project(projectId)?.name || "Atlas", bio: bio ?? project(projectId)?.description ?? "" });
+    const svg = sources(projectId).find((item) => item.path === source)?.body || sources(projectId)[0]?.body || NOYAU_SVG;
+    // A logo opening on a full rect brings its own square, as the server measures from the pixels.
+    const framed = /^<svg[^>]*>\s*<rect(?![^>]*\b[xy]="[1-9])/.test(svg);
+    const logo = svgData(svg);
+    return kind === "avatar" ? composeAvatar({ spec: plan.assets.avatar, logo, framed, variant, seed, colors: {} })
+      : composeBanner({ spec: plan.assets.banner, brand: plan.brand, tagline: taglineFrom(plan.bio), logo, framed, variant, seed, colors: {} });
+  };
+  const made = (projectId) => [
+    { path: ".noyau/social/x/x-avatar.svg", kind: "avatar", network: "x", width: 400, height: 400, type: "image/svg+xml", body: drawn(projectId, "x", "avatar") },
+    { path: ".noyau/social/x/x-banner.svg", kind: "banner", network: "x", width: 1500, height: 500, type: "image/svg+xml", body: drawn(projectId, "x", "banner") },
+  ];
+  const images = (projectId) => [...sources(projectId), ...made(projectId), ...[...generated.values()].filter((item) => item.projectId === projectId)];
   const prefill = (projectId, language) => prefillAccount({ ...(project(projectId) || {}), ...(svgOf(autoLogo(project(projectId))) ? { logo: DEMO_LOGO } : {}) }, { language });
   const listed = (projectId, query) => {
     const search = (query.get("search") || "").toLowerCase();
@@ -125,12 +143,27 @@ export function createPlaybooksDemo({ books = SHIPPED, now = () => Date.now(), p
     const projectImages = method === "GET" && pathname.match(/^\/api\/projects\/([^/]+)\/images$/);
     if (projectImages) return listed(decodeURIComponent(projectImages[1]), new URL(url, "http://demo.local").searchParams);
     // Brand account form: the same proposal and checks as the server, minus the repository facts and the network calls.
-    const avatar = pathname.match(/^\/api\/projects\/([^/]+)\/playbooks\/form\/[^/]+\/(sources|source)$/);
+    const avatar = pathname.match(/^\/api\/projects\/([^/]+)\/playbooks\/form\/([^/]+)\/(sources|source|assets|generate)$/);
     if (avatar) {
       const projectId = decodeURIComponent(avatar[1]);
       const query = new URL(url, "http://demo.local").searchParams;
-      if (avatar[2] === "sources" && method === "GET") return listed(projectId, query);
-      if (avatar[2] === "source" && method === "POST") {
+      if (avatar[3] === "sources" && method === "GET") return listed(projectId, query);
+      if (avatar[3] === "assets" && method === "GET") return { assets: made(projectId).map(({ path, kind, network, width, height }) => ({ path, kind, network, width, height })) };
+      if (avatar[3] === "generate" && method === "POST") {
+        const network = byId.get(decodeURIComponent(avatar[2]))?.form?.network;
+        if (!network) throw fail("This playbook has no form.", 404);
+        const kind = body.kind === "avatar" ? "avatar" : "banner";
+        const seed = Math.max(1, Math.floor(Number(body.seed)) || 1);
+        const values = body.values || {};
+        const spec = kind === "avatar" ? accountPlan(network, values).assets.avatar : accountPlan(network, values).assets.banner;
+        if (!spec) throw fail(`This network has no ${kind}.`);
+        return { kind, seed, images: [0, 1, 2].map((variant) => {
+          const path = `.noyau/social/generated/${network}-${kind}-${variant + 1}-${seed}.svg`;
+          generated.set(`${projectId}:${path}`, { projectId, path, type: "image/svg+xml", body: drawn(projectId, network, kind, { variant, seed, brand: values.brand, bio: values.bio, source: values.avatar }) });
+          return { variant, path, width: spec.width, height: spec.height };
+        }) };
+      }
+      if (avatar[3] === "source" && method === "POST") {
         const type = String(body.mime || "");
         if (!["image/png", "image/jpeg", "image/webp", "image/svg+xml"].includes(type)) throw fail("Upload a PNG, JPEG, WebP or SVG image.");
         const path = `.noyau/social/source/${String(body.name || "logo").toLowerCase().replace(/\.[a-z0-9]+$/, "").replace(/[^a-z0-9-]+/g, "-").slice(0, 40) || "logo"}-${(++seq).toString(16).padStart(8, "0")}.${type === "image/svg+xml" ? "svg" : type.split("/")[1].replace("jpeg", "jpg")}`;
@@ -212,7 +245,7 @@ export function createPlaybooksDemo({ books = SHIPPED, now = () => Date.now(), p
     const { pathname, searchParams } = new URL(url, "http://demo.local");
     const match = method === "GET" && pathname.match(/^\/api\/projects\/([^/]+)\/(?:playbooks\/form\/[^/]+\/source|image-file)$/);
     if (!match) return null;
-    const item = sources(decodeURIComponent(match[1])).find((entry) => entry.path === searchParams.get("path"));
+    const item = images(decodeURIComponent(match[1])).find((entry) => entry.path === searchParams.get("path"));
     if (!item) return new Response(null, { status: 404 });
     const bytes = item.base64 !== undefined ? Uint8Array.from(atob(item.base64), (char) => char.charCodeAt(0)) : item.body;
     return new Response(bytes, { headers: { "Content-Type": item.type } });

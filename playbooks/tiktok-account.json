@@ -214,10 +214,10 @@
         "de": "Avatar exportieren"
       },
       "detail": {
-        "fr": "Lance noyau-social.mjs assets : il dessine l'avatar aux tailles de TikTok à partir du logo, dans le dossier .noyau/social du projet. Vérifie-les avant l'envoi.",
-        "en": "Run noyau-social.mjs assets: it draws the avatar at TikTok's sizes from the logo, in the project's .noyau/social folder. Check them before upload.",
-        "es": "Ejecuta noyau-social.mjs assets: dibuja el avatar a los tamaños de TikTok a partir del logo, en la carpeta .noyau/social del proyecto. Revísalos antes de subirlos.",
-        "de": "Führe noyau-social.mjs assets aus: Es zeichnet den Avatar in den Größen von TikTok aus dem Logo, im Ordner .noyau/social des Projekts. Prüfe ihn vor dem Hochladen."
+        "fr": "Lance noyau-social.mjs assets : il dessine l'avatar aux tailles de TikTok à partir du logo, dans le dossier .noyau/social du projet. Vérifie-les avant l'envoi. Si le fondateur a choisi dans le formulaire un avatar ou une bannière déjà faits (ou générés), assets les ajuste aux tailles de TikTok sans les redessiner. Pour l'affiner : noyau-social.mjs avatar <run> --variant 1-3 [--seed n] (noyau-social.mjs spec donne la consigne de design).",
+        "en": "Run noyau-social.mjs assets: it draws the avatar at TikTok's sizes from the logo, in the project's .noyau/social folder. Check them before upload. If the founder picked a finished (or generated) avatar or banner in the form, assets fits it to TikTok's sizes without redrawing it. To refine it: noyau-social.mjs avatar <run> --variant 1-3 [--seed n] (noyau-social.mjs spec gives the design brief).",
+        "es": "Ejecuta noyau-social.mjs assets: dibuja el avatar a los tamaños de TikTok a partir del logo, en la carpeta .noyau/social del proyecto. Revísalos antes de subirlos. Si el fundador eligió en el formulario un avatar o un banner ya hechos (o generados), assets los ajusta a los tamaños de TikTok sin redibujarlos. Para afinarlo: noyau-social.mjs avatar <run> --variant 1-3 [--seed n] (noyau-social.mjs spec da las pautas de diseño).",
+        "de": "Führe noyau-social.mjs assets aus: Es zeichnet den Avatar in den Größen von TikTok aus dem Logo, im Ordner .noyau/social des Projekts. Prüfe ihn vor dem Hochladen. Hat der Gründer im Formular einen fertigen (oder generierten) Avatar oder Banner gewählt, passt assets ihn an die Größen von TikTok an, ohne ihn neu zu zeichnen. Zum Verfeinern: noyau-social.mjs avatar <run> --variant 1-3 [--seed n] (noyau-social.mjs spec liefert das Design-Briefing)."
       },
       "detect": {
         "files": [

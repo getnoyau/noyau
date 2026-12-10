@@ -214,15 +214,37 @@
         "de": "Avatar und Banner exportieren"
       },
       "detail": {
-        "fr": "Lance noyau-social.mjs assets : il dessine l'avatar et la bannière aux tailles de X à partir du logo, dans le dossier .noyau/social du projet. Vérifie-les avant l'envoi.",
-        "en": "Run noyau-social.mjs assets: it draws the avatar and the banner at X's sizes from the logo, in the project's .noyau/social folder. Check them before upload.",
-        "es": "Ejecuta noyau-social.mjs assets: dibuja el avatar y el banner a los tamaños de X a partir del logo, en la carpeta .noyau/social del proyecto. Revísalos antes de subirlos.",
-        "de": "Führe noyau-social.mjs assets aus: Es zeichnet Avatar und Banner in den Größen von X aus dem Logo, im Ordner .noyau/social des Projekts. Prüfe sie vor dem Hochladen."
+        "fr": "Lance noyau-social.mjs assets : il dessine l'avatar et la bannière aux tailles de X à partir du logo, dans le dossier .noyau/social du projet. Vérifie-les avant l'envoi. Si le fondateur a choisi dans le formulaire un avatar ou une bannière déjà faits (ou générés), assets les ajuste aux tailles de X sans les redessiner. Pour l'affiner : noyau-social.mjs avatar <run> --variant 1-3 [--seed n] (noyau-social.mjs spec donne la consigne de design).",
+        "en": "Run noyau-social.mjs assets: it draws the avatar and the banner at X's sizes from the logo, in the project's .noyau/social folder. Check them before upload. If the founder picked a finished (or generated) avatar or banner in the form, assets fits it to X's sizes without redrawing it. To refine it: noyau-social.mjs avatar <run> --variant 1-3 [--seed n] (noyau-social.mjs spec gives the design brief).",
+        "es": "Ejecuta noyau-social.mjs assets: dibuja el avatar y el banner a los tamaños de X a partir del logo, en la carpeta .noyau/social del proyecto. Revísalos antes de subirlos. Si el fundador eligió en el formulario un avatar o un banner ya hechos (o generados), assets los ajusta a los tamaños de X sin redibujarlos. Para afinarlo: noyau-social.mjs avatar <run> --variant 1-3 [--seed n] (noyau-social.mjs spec da las pautas de diseño).",
+        "de": "Führe noyau-social.mjs assets aus: Es zeichnet Avatar und Banner in den Größen von X aus dem Logo, im Ordner .noyau/social des Projekts. Prüfe sie vor dem Hochladen. Hat der Gründer im Formular einen fertigen (oder generierten) Avatar oder Banner gewählt, passt assets ihn an die Größen von X an, ohne ihn neu zu zeichnen. Zum Verfeinern: noyau-social.mjs avatar <run> --variant 1-3 [--seed n] (noyau-social.mjs spec liefert das Design-Briefing)."
       },
       "detect": {
         "files": [
           ".noyau/social/x/x-avatar.png"
         ]
+      }
+    },
+    {
+      "id": "banner",
+      "stage": "prepare",
+      "lane": "c",
+      "kind": "auto",
+      "gate": "approve",
+      "needs": [
+        "assets"
+      ],
+      "title": {
+        "fr": "Valider la bannière",
+        "en": "Approve the banner",
+        "es": "Aprobar el banner",
+        "de": "Banner freigeben"
+      },
+      "detail": {
+        "fr": "Si le fondateur n'a pas choisi de bannière dans le formulaire, affine celle qui est générée : noyau-social.mjs banner <run> --variant 1-3 [--seed n] [--tagline \"…\"] [--accent #hex] suit la consigne de design (noyau-social.mjs spec) et l'écrit aux tailles de X, texte dans la zone sûre. Regarde le PNG, puis soumets-le pour validation avec noyau-playbook.mjs review --kind image --file <png> --run <run> --step banner.",
+        "en": "If the founder did not pick a banner in the form, refine the generated one: noyau-social.mjs banner <run> --variant 1-3 [--seed n] [--tagline \"…\"] [--accent #hex] follows the design brief (noyau-social.mjs spec) and writes it at X's sizes, text inside the safe area. Look at the PNG, then submit it for approval with noyau-playbook.mjs review --kind image --file <png> --run <run> --step banner.",
+        "es": "Si el fundador no eligió un banner en el formulario, afina el generado: noyau-social.mjs banner <run> --variant 1-3 [--seed n] [--tagline \"…\"] [--accent #hex] sigue las pautas de diseño (noyau-social.mjs spec) y lo escribe a los tamaños de X, con el texto en la zona segura. Mira el PNG y envíalo para aprobación con noyau-playbook.mjs review --kind image --file <png> --run <run> --step banner.",
+        "de": "Hat der Gründer im Formular kein Banner gewählt, verfeinere das generierte: noyau-social.mjs banner <run> --variant 1-3 [--seed n] [--tagline \"…\"] [--accent #hex] folgt dem Design-Briefing (noyau-social.mjs spec) und schreibt es in den Größen von X, Text im sicheren Bereich. Sieh dir das PNG an und reich es dann mit noyau-playbook.mjs review --kind image --file <png> --run <run> --step banner zur Freigabe ein."
       }
     },
     {
@@ -305,7 +327,8 @@
       "needs": [
         "credentials",
         "bio",
-        "assets"
+        "assets",
+        "banner"
       ],
       "title": {
         "fr": "Configurer le profil",

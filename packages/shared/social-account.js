@@ -38,7 +38,29 @@ export const NETWORKS = {
     label: "X", signupUrl: "https://x.com/i/flow/signup", profileUrl: "https://x.com/{handle}", settingsUrl: "https://x.com/settings/profile",
     handle: { min: 5, max: 15, chars: /^[a-z0-9_]+$/, edge: null, noDoubleDot: false },
     nameMax: 50, bioMax: 160,
-    avatar: { width: 400, height: 400 }, banner: { width: 1500, height: 500, safe: { width: 1500, height: 360 } },
+    // The profile picture covers the header's lower left on every device.
+    avatar: { width: 400, height: 400 }, banner: { width: 1500, height: 500, safe: { width: 1500, height: 360 }, overlap: { x: 40, y: 330, width: 340, height: 170 } },
+    profile: ["name", "bio", "avatar", "banner", "link", "category"],
+    avatarSafe: 0.8,
+  },
+  // A Page, managed from a personal account: the "handle" is the page's username.
+  facebook: {
+    label: "Facebook", page: true, signupUrl: "https://www.facebook.com/pages/create", profileUrl: "https://www.facebook.com/{handle}", settingsUrl: "https://www.facebook.com/pages/?category=your_pages",
+    handle: { min: 5, max: 50, chars: /^[a-z0-9.]+$/, edge: /^[a-z0-9].*[a-z0-9]$/, noDoubleDot: true },
+    nameMax: 75, bioMax: 255,
+    // Cover: desktop shows 1640x624 at 2x, phones crop the sides to about 16:9.
+    avatar: { width: 720, height: 720 }, banner: { width: 1640, height: 624, safe: { width: 1100, height: 520 } },
+    profile: ["name", "bio", "avatar", "banner", "link", "category"],
+    avatarSafe: 0.8,
+  },
+  // A company Page, managed from a personal account: the "handle" is the page's public URL.
+  linkedin: {
+    label: "LinkedIn", page: true, signupUrl: "https://www.linkedin.com/company/setup/new/", profileUrl: "https://www.linkedin.com/company/{handle}/", settingsUrl: "https://www.linkedin.com/company/{handle}/admin/",
+    handle: { min: 2, max: 100, chars: /^[a-z0-9-]+$/, edge: /^[a-z0-9].*[a-z0-9]$|^[a-z0-9]$/, noDoubleDot: false },
+    // bioMax is the tagline's limit; the About text takes 2,000 characters.
+    nameMax: 100, bioMax: 120,
+    // The logo covers the cover's lower left.
+    avatar: { width: 400, height: 400 }, banner: { width: 1128, height: 191, safe: { width: 900, height: 150 }, overlap: { x: 16, y: 100, width: 140, height: 91 } },
     profile: ["name", "bio", "avatar", "banner", "link", "category"],
     avatarSafe: 0.8,
   },
@@ -59,8 +81,13 @@ export const ACCOUNT_FORM = [
   { id: "tone", type: "choice", label: "Tone", required: false, options: TONES, default: "friendly" },
   { id: "link", type: "url", label: "Link", required: false, max: 300, help: "Website shown on the profile." },
   { id: "avatar", type: "asset", label: "Avatar and banner", required: false, max: 200, default: "docs/brand/logo-dark.svg", help: "An image in the project folder, picked or uploaded. Default: the project logo." },
+  // A finished banner (made or generated earlier); empty: drawn from the logo at launch. Shown inside the avatar picker.
+  { id: "banner", type: "asset", role: "banner", label: "Banner", required: false, max: 200, help: "A finished banner, fitted to each network's size." },
   { id: "language", type: "choice", label: "Language", required: false, options: LANGUAGES, default: "en" },
 ];
+
+// A finished image (made by a run, generated, or picked from .noyau/social/<network>/): fitted as it is, never framed as a logo.
+export const isFinishedAsset = (source) => /^\.noyau\/social\/(?!source\/)[^/]+\/[^/]+\.(png|jpe?g|webp|svg)$/i.test(String(source || ""));
 
 // Noyau's own brand. The founder's address is never shipped: it is only what they type in the form.
 export const PRESETS = {
@@ -131,10 +158,11 @@ export function validHandle(network, handle) {
     && (!rules.edge || rules.edge.test(value)) && !(rules.noDoubleDot && value.includes(".."));
 }
 
+const SEPARATOR = { x: "_", linkedin: "-" };
 const slugHandle = (value, network) => {
   const base = String(value || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/^@+/, "").trim();
-  const allowed = network === "x" ? /[^a-z0-9_]+/g : network === "youtube" ? /[^a-z0-9._-]+/g : /[^a-z0-9._]+/g;
-  return base.replace(/\s+/g, network === "x" ? "_" : ".").replace(allowed, "").replace(/^[._-]+|[._-]+$/g, "").slice(0, NETWORKS[network].handle.max);
+  const allowed = { x: /[^a-z0-9_]+/g, youtube: /[^a-z0-9._-]+/g, linkedin: /[^a-z0-9-]+/g, facebook: /[^a-z0-9.]+/g }[network] || /[^a-z0-9._]+/g;
+  return base.replace(/\s+/g, SEPARATOR[network] || ".").replace(allowed, "").replace(/^[._-]+|[._-]+$/g, "").slice(0, NETWORKS[network].handle.max);
 };
 
 // The founder's wishes first, then brand variants; only handles the network accepts, no duplicates.
@@ -142,7 +170,7 @@ export function handleCandidates(network, { brand = "", handles = "" } = {}) {
   if (!NETWORKS[network]) return [];
   const wishes = String(handles || "").split(/[,\n]/).map((item) => slugHandle(item, network)).filter(Boolean);
   const root = slugHandle(String(brand).replace(/\s+/g, ""), network);
-  const sep = network === "x" ? "_" : ".";
+  const sep = SEPARATOR[network] || ".";
   const variants = root ? [root, `get${root}`, `${root}app`, `${root}hq`, `${root}${sep}official`, `try${root}`] : [];
   return [...new Set([...wishes, ...variants])].filter((handle) => validHandle(network, handle)).slice(0, 8);
 }
@@ -169,15 +197,26 @@ export function accountPlan(network, values = {}) {
     vaultName: vaultName(network, values.brand), handles, profileUrl: handles[0] ? profileUrl(network, handles[0]) : null,
     bio: fitText(values.bio, spec.bioMax), bioMax: spec.bioMax, tone: values.tone || "friendly", link: values.link || "", language: values.language || "en",
     assets: {
-      source: values.avatar || "docs/brand/logo-dark.svg", accent: preset?.accent || "#b8ff5e", background: preset?.background || "#0a0d0c",
+      source: values.avatar || "docs/brand/logo-dark.svg", bannerSource: spec.banner && values.banner ? values.banner : null, accent: preset?.accent || "#b8ff5e", background: preset?.background || "#0a0d0c",
       avatar: { ...spec.avatar, file: `${network}-avatar.png` }, banner: spec.banner ? { ...spec.banner, file: `${network}-banner.png` } : null,
     },
-    signupUrl: spec.signupUrl, settingsUrl: spec.settingsUrl, profile: spec.profile, publicCheck: Boolean(spec.publicCheck),
+    signupUrl: spec.signupUrl, settingsUrl: spec.settingsUrl, profile: spec.profile, publicCheck: Boolean(spec.publicCheck), page: Boolean(spec.page),
   };
 }
 
 // Sign-up as ordered actions. Fields are found by their visible label; anything only the founder may do is an "ask".
 export function signupActions(plan, { generate = true } = {}) {
+  // A Page hangs off a personal account the founder signs in to: no e-mail, password or code here.
+  if (plan.page) return [
+    { type: "open", url: plan.signupUrl },
+    { type: "ask", reason: `Sign in to ${plan.label} with the personal account that will manage the page (create one with the brand e-mail if needed), then tap Done.` },
+    { type: "fill", field: "name", match: "page name|company name|^name", value: plan.name },
+    { type: "fill", field: "handle", match: "public url|user ?name|linkedin\\.com/company", value: plan.handles[0] || "", optional: true },
+    { type: "fill", field: "link", match: "website", value: plan.link, optional: true },
+    { type: "fill", field: "bio", match: "tagline|bio", value: plan.bio, optional: true },
+    { type: "ask", reason: `Check the ${plan.label} page form, pick the category or industry, and accept the terms yourself if you agree with them. Then tap Done.` },
+    { type: "submit", match: "create|continue|next" },
+  ];
   return [
     { type: "open", url: plan.signupUrl },
     { type: "fill", field: "email", match: "e-?mail", value: plan.email },

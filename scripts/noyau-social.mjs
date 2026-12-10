@@ -9,6 +9,9 @@ import { client } from "./noyau-playbook.mjs";
 const USAGE = `Usage:
   node scripts/noyau-social.mjs plan <run>                    Account plan: handles, bio, sizes, vault entry name
   node scripts/noyau-social.mjs assets <run> [--root <dir>]   Avatar and banner PNGs in <project>/.noyau/social/<network>
+  node scripts/noyau-social.mjs banner <run> [--variant 1-3] [--seed n] [--tagline "…"] [--accent #hex] [--background #hex] [--root <dir>]
+                                                              Generated banner (avatar <run> … for the avatar) in .noyau/social/<network>
+  node scripts/noyau-social.mjs spec                         The design brief the generated images follow
   node scripts/noyau-social.mjs check-handle <network> <handle>  free | taken | unknown (unknown: check in the sign-up form)
   node scripts/noyau-social.mjs signup <run>                  Fill the sign-up in the founder's Chrome (or the browser chosen for the run); captcha, terms and codes go to the founder`;
 
@@ -24,6 +27,10 @@ export async function loadRun(api, runId) {
 
 async function main([command, ...rest]) {
   if (!command || command === "help" || command === "--help") return console.log(USAGE);
+  if (command === "spec") {
+    const { DESIGN_SPEC } = await import("../packages/shared/social-banner.js");
+    return console.log(DESIGN_SPEC);
+  }
   if (command === "check-handle") {
     const { checkHandle } = await import("../apps/server/social-signup.js");
     return console.log(JSON.stringify(await checkHandle(rest[0], String(rest[1] || "").replace(/^@/, ""))));
@@ -36,6 +43,16 @@ async function main([command, ...rest]) {
     const root = path.resolve(flag >= 0 ? rest[flag + 1] : process.cwd());
     const files = await renderAssets(plan, { projectRoot: root, outDir: path.join(root, ".noyau", "social", network) });
     return console.log(files.map((file) => `${file.kind}: ${path.relative(root, file.file)} (${file.width}x${file.height})`).join("\n"));
+  }
+  if (command === "banner" || command === "avatar") {
+    const { renderOne } = await import("../apps/server/social-assets.js");
+    const option = (name) => { const index = rest.indexOf(`--${name}`); return index >= 0 ? rest[index + 1] : undefined; };
+    const root = path.resolve(option("root") || process.cwd());
+    const variant = Math.max(1, Math.min(3, Number(option("variant")) || 1)) - 1;
+    const result = await renderOne(plan, { projectRoot: root, kind: command, variant, seed: Number(option("seed")) || 1, tagline: option("tagline"),
+      overrides: { accent: option("accent"), background: option("background") }, outDir: path.join(root, ".noyau", "social", network) });
+    console.log(`${command}: ${path.relative(root, result.file)} (${result.width}x${result.height}, variant ${variant + 1}${result.chromium ? "" : ", drawn without Chromium"})`);
+    return console.log(`Look at it, then submit it: node ${path.join(path.dirname(fileURLToPath(import.meta.url)), "noyau-playbook.mjs")} review --kind image --file ${path.relative(root, result.file)} --title "${plan.label} ${command}" --run ${run.id} --step ${command === "banner" ? "banner" : "assets"}`);
   }
   if (command === "signup") {
     const { browserCliDriver, runSignup } = await import("../apps/server/social-signup.js");
