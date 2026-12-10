@@ -8185,5 +8185,21 @@
   "chromeAgents.notConnected": "No conectado en este ordenador",
   "chromeAgents.install": "Instalar",
   "chromeAgents.noChromeTool": "Sin herramienta de Chrome",
-  "chromeAgents.configure": "Configurar"
+  "chromeAgents.configure": "Configurar",
+  "playbooks.siteNeedsOk": "El agente necesita tu permiso para usar {0} en tu Chrome",
+  "playbooks.allowSite": "Permitir",
+  "chromeAgents.thisComputer": "Navegadores en este ordenador",
+  "chromeAgents.notInstalled": "Noyau for Chrome no instalado",
+  "chromeAgents.installedVersion": "Versión {0}",
+  "chromeAgents.waitingStart": "instalado, esperando a que arranque el navegador",
+  "chromeAgents.restartNote": "{0} se reinicia y vuelve a abrir tus pestañas.",
+  "chromeAgents.installing": "Instalando…",
+  "chromeAgents.update": "Actualizar",
+  "chromeAgents.remove": "Quitar",
+  "chromeAgents.profile": "Perfil",
+  "chromeAgents.otherComputer": "Navegador en otro ordenador",
+  "chromeAgents.download": "Descargar",
+  "chromeAgents.otherGuide1": "Descomprime noyau-for-chrome.zip.",
+  "chromeAgents.otherGuide2": "Abre chrome://extensions, activa el modo de desarrollador, pulsa «Cargar descomprimida» y elige la carpeta noyau-for-chrome.",
+  "chromeAgents.otherGuide3": "Pulsa el icono de Noyau, escribe la dirección de este Noyau y aprueba la solicitud aquí."
 }

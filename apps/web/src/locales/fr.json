@@ -8185,5 +8185,21 @@
   "chromeAgents.notConnected": "Pas connecté sur cet ordinateur",
   "chromeAgents.install": "Installer",
   "chromeAgents.noChromeTool": "Pas d'outil Chrome",
-  "chromeAgents.configure": "Configurer"
+  "chromeAgents.configure": "Configurer",
+  "playbooks.siteNeedsOk": "L'agent a besoin de ton accord pour utiliser {0} dans ton Chrome",
+  "playbooks.allowSite": "Autoriser",
+  "chromeAgents.thisComputer": "Navigateurs sur cet ordinateur",
+  "chromeAgents.notInstalled": "Noyau for Chrome pas installé",
+  "chromeAgents.installedVersion": "Version {0}",
+  "chromeAgents.waitingStart": "installé, en attente du démarrage du navigateur",
+  "chromeAgents.restartNote": "{0} redémarre et rouvre tes onglets.",
+  "chromeAgents.installing": "Installation…",
+  "chromeAgents.update": "Mettre à jour",
+  "chromeAgents.remove": "Retirer",
+  "chromeAgents.profile": "Profil",
+  "chromeAgents.otherComputer": "Navigateur sur un autre ordinateur",
+  "chromeAgents.download": "Télécharger",
+  "chromeAgents.otherGuide1": "Décompresse noyau-for-chrome.zip.",
+  "chromeAgents.otherGuide2": "Ouvre chrome://extensions, active le mode développeur, clique sur « Charger l'extension non empaquetée » et choisis le dossier noyau-for-chrome.",
+  "chromeAgents.otherGuide3": "Clique sur l'icône Noyau, entre l'adresse de ce Noyau et approuve la demande ici."
 }

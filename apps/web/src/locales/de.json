@@ -8185,5 +8185,21 @@
   "chromeAgents.notConnected": "Auf diesem Computer nicht verbunden",
   "chromeAgents.install": "Installieren",
   "chromeAgents.noChromeTool": "Kein Chrome-Werkzeug",
-  "chromeAgents.configure": "Einrichten"
+  "chromeAgents.configure": "Einrichten",
+  "playbooks.siteNeedsOk": "Der Agent braucht dein OK, um {0} in deinem Chrome zu nutzen",
+  "playbooks.allowSite": "Erlauben",
+  "chromeAgents.thisComputer": "Browser auf diesem Computer",
+  "chromeAgents.notInstalled": "Noyau for Chrome nicht installiert",
+  "chromeAgents.installedVersion": "Version {0}",
+  "chromeAgents.waitingStart": "installiert, wartet auf den Browserstart",
+  "chromeAgents.restartNote": "{0} startet neu und öffnet deine Tabs wieder.",
+  "chromeAgents.installing": "Wird installiert…",
+  "chromeAgents.update": "Aktualisieren",
+  "chromeAgents.remove": "Entfernen",
+  "chromeAgents.profile": "Profil",
+  "chromeAgents.otherComputer": "Browser auf einem anderen Computer",
+  "chromeAgents.download": "Herunterladen",
+  "chromeAgents.otherGuide1": "Entpacke noyau-for-chrome.zip.",
+  "chromeAgents.otherGuide2": "Öffne chrome://extensions, aktiviere den Entwicklermodus, klicke auf „Entpackte Erweiterung laden“ und wähle den Ordner noyau-for-chrome.",
+  "chromeAgents.otherGuide3": "Klicke auf das Noyau-Symbol, gib die Adresse dieses Noyau ein und bestätige die Anfrage hier."
 }
