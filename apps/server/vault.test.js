@@ -141,3 +141,50 @@ test("useValue hands a value to a server-side consumer, logs it and never return
   vault.lock("p");
   await assert.rejects(vault.useValue("p", { entry: "INSTAGRAM_NOYAU", name: "password" }, async () => {}), (error) => error.statusCode === 423);
 });
+
+test("deposit writes at once when unlocked, and seals to the inbox when locked until the next unlock", async (t) => {
+  const { dataDir, vault } = await make();
+  t.after(() => fs.rm(dataDir, { recursive: true, force: true }));
+  const { token } = await vault.setup("p", "mot de passe maître solide");
+  const open = await vault.deposit("p", { service: "X_NOYAU", username: "noyau", url: "https://x.com", values: { password: "Gen-1-value!" } }, { agent: "Nimbus" });
+  assert.equal(open.pending, false);
+  assert.equal((await vault.entries("p", token))[0].username, "noyau");
+  vault.lock("p");
+  const sealed = await vault.deposit("p", { service: "TIKTOK_NOYAU", username: "noyau", values: { password: "Gen-2-value!", email: "a@b.test" } }, { agent: "Nimbus" });
+  assert.equal(sealed.pending, true);
+  await vault.deposit("p", { service: "x_noyau", values: { password: "Gen-3-value!" } });
+  const raw = await fs.readFile(path.join(dataDir, "vault", "p.json"), "utf8");
+  assert.ok(!/Gen-\d-value|a@b\.test/.test(raw));
+  const names = await vault.names("p");
+  assert.deepEqual(names.entries.map((entry) => [entry.service, entry.secrets, entry.missing, Boolean(entry.pending)]), [["X_NOYAU", ["password"], [], true], ["TIKTOK_NOYAU", ["password", "email"], [], true]]);
+  const { token: next } = await vault.unlock("p", "mot de passe maître solide");
+  const entries = await vault.entries("p", next);
+  assert.deepEqual(entries.map((entry) => entry.service), ["X_NOYAU", "TIKTOK_NOYAU"]);
+  assert.equal((await vault.reveal("p", next, entries[0].id, "password")).value, "Gen-3-value!");
+  assert.equal(entries[0].username, "noyau");
+  assert.equal((await vault.reveal("p", next, entries[1].id, "email")).value, "a@b.test");
+  assert.equal((await vault.read("p")).pending, undefined);
+  assert.ok(!(await vault.names("p")).entries.some((entry) => entry.pending));
+  const log = JSON.stringify(await vault.history("p"));
+  assert.ok(log.includes("merge-pending") && !/Gen-\d-value/.test(log));
+});
+
+test("a vault made before the inbox gets one at unlock; locked before that, deposit refuses; a password change keeps it", async (t) => {
+  const { dataDir, vault } = await make();
+  t.after(() => fs.rm(dataDir, { recursive: true, force: true }));
+  await vault.setup("p", "mot de passe maître solide");
+  const old = await vault.read("p");
+  delete old.inbox;
+  await vault.write("p", old);
+  vault.lock("p");
+  await assert.rejects(vault.deposit("p", { service: "X", values: { password: "v" } }), (error) => error.statusCode === 423);
+  const { token } = await vault.unlock("p", "mot de passe maître solide");
+  assert.ok((await vault.read("p")).inbox?.publicKey);
+  const { token: changed } = await vault.changePassword("p", token, "mot de passe maître solide", "un autre mot de passe");
+  vault.lock("p");
+  await vault.deposit("p", { service: "X", values: { password: "after-change" } });
+  const { token: again } = await vault.unlock("p", "un autre mot de passe");
+  const [entry] = await vault.entries("p", again);
+  assert.equal((await vault.reveal("p", again, entry.id, "password")).value, "after-change");
+  assert.ok(changed);
+});

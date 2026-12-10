@@ -26,8 +26,8 @@ const USAGE = `Usage: node scripts/noyau-browser.mjs <command>
                            hand the browser to the user (captcha, SMS or e-mail code, sign-in) and wait
                            until they hand it back; exit 0 done, 2 timed out, 3 cancelled or closed
   fill-secret --generate --name <ENTRY> [--username u] [--email e] [--url u] [--notes t] [--selector css] [--length n]
-                           type a new strong password into the field and let the user save it to the vault;
-                           you only get the entry name
+                           save a new strong password to the project vault, then type it into the field
+                           (vault locked: kept sealed until the next unlock); you only get the entry name
   fill-secret --name <ENTRY> [--secret password] [--selector css]
                            type a value from the project vault (unlocked) without seeing it
   close`;

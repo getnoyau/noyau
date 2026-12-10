@@ -177,6 +177,7 @@ export class LentTab {
       botCheck: null,
       canGoBack: true,
       vaultDraft: this.vaultDraft,
+      vaultSaved: this.vaultSaved || null,
       approval: this.approval || null,
     };
   }
@@ -378,17 +379,22 @@ export class LentTab {
     await this.dispatch({ type: "fill", selector: selector ? text(selector, MAX_SELECTOR_CHARS) : undefined, text: value });
   }
 
-  async fillSecret(actor, { name, username, email, url, notes, generate = true, selector, length } = {}) {
+  async fillSecret(actor, { name, username, email, url, notes, generate = true, selector, length } = {}, store = null) {
     this.assertAgentCanAct(actor);
     const value = generate ? generatePassword(length) : null;
     const draft = vaultDraft({ name, username, email, url, notes, hasPassword: Boolean(value), pageUrl: this.url, now: this.now() });
     if (!draft) throw fail(BAD_ENTRY_NAME);
+    // Stored before it is typed: an account must never exist whose password lives only in this process.
+    const stored = value && store ? await Promise.resolve().then(() => store({ name: draft.name, username: draft.username, email: draft.email, url: draft.url, notes: draft.notes, password: value })).then((result) => ({ pending: Boolean(result?.pending) }), (error) => ({ error: error.message })) : null;
     if (value) await this.typeSecret(actor, selector, value);
-    this.draftValue = value;
-    this.vaultDraft = draft;
+    const saved = Boolean(stored && !stored.error);
+    this.draftValue = saved ? null : value;
+    this.vaultDraft = saved ? null : draft;
+    this.vaultSaved = saved ? { name: draft.name, pending: stored.pending, atMs: this.now() } : null;
     this.logStep(actor, "fill-secret", { name: draft.name, selector: selector ? String(selector) : undefined });
     this.changed();
-    return { name: draft.name, filled: Boolean(value) };
+    if (!stored) return { name: draft.name, filled: Boolean(value) };
+    return saved ? { name: draft.name, filled: true, saved: true, pending: stored.pending } : { name: draft.name, filled: true, saved: false, reason: stored.error };
   }
 
   async fillFromVault(actor, { entry, secret = "password", selector }, useValue) {
@@ -406,6 +412,7 @@ export class LentTab {
 
   discardDraft() {
     this.vaultDraft = null;
+    this.vaultSaved = null;
     this.draftValue = null;
     this.changed();
     return this.state();

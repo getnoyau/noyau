@@ -42,6 +42,34 @@ export function open(key, box) {
   return JSON.parse(Buffer.concat([decipher.update(Buffer.from(box.ct, "base64")), decipher.final()]).toString("utf8"));
 }
 
+// Inbox: entries saved while the vault is locked are sealed to an X25519 public key whose private half is itself
+// sealed with the master key, so only an unlock opens them (same protection as the entries).
+function inboxKeys(key) {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync("x25519");
+  return { publicKey: publicKey.export({ type: "spki", format: "der" }).toString("base64"), privateKey: seal(key, privateKey.export({ type: "pkcs8", format: "der" }).toString("base64")) };
+}
+
+function inboxCipherKey(privateKey, publicKey, salt) {
+  const shared = crypto.diffieHellman({ privateKey, publicKey });
+  return Buffer.from(crypto.hkdfSync("sha256", shared, Buffer.from(salt, "base64"), "noyau-vault-inbox-v1", 32));
+}
+
+export function sealToInbox(publicKeyB64, value) {
+  const recipient = crypto.createPublicKey({ key: Buffer.from(publicKeyB64, "base64"), format: "der", type: "spki" });
+  const ephemeral = crypto.generateKeyPairSync("x25519");
+  const salt = crypto.randomBytes(16).toString("base64");
+  const key = inboxCipherKey(ephemeral.privateKey, recipient, salt);
+  const box = seal(key, value);
+  key.fill(0);
+  return { epk: ephemeral.publicKey.export({ type: "spki", format: "der" }).toString("base64"), salt, ...box };
+}
+
+function openInbox(privateKey, box) {
+  const sender = crypto.createPublicKey({ key: Buffer.from(box.epk, "base64"), format: "der", type: "spki" });
+  const key = inboxCipherKey(privateKey, sender, box.salt);
+  try { return open(key, box); } finally { key.fill(0); }
+}
+
 const cleanText = (value, max) => String(value ?? "").trim().slice(0, max);
 
 // .env value: double quotes as soon as a character could be misread.
@@ -150,7 +178,7 @@ export class VaultService {
       const salt = crypto.randomBytes(16).toString("base64");
       const kdf = { name: "scrypt", salt, N: this.kdf.N, r: this.kdf.r, p: this.kdf.p, keyLen: 32 };
       const key = await deriveKey(password, salt, kdf);
-      await this.write(profileId, { version: 1, kdf, check: seal(key, CHECK), entries: [], createdAt: new Date(this.now()).toISOString() });
+      await this.write(profileId, { version: 1, kdf, check: seal(key, CHECK), inbox: inboxKeys(key), entries: [], createdAt: new Date(this.now()).toISOString() });
       await this.log(profileId, { action: "setup", actor: "fondateur" });
       return this.open(profileId, key);
     });
@@ -171,6 +199,8 @@ export class VaultService {
     }
     this.failures.delete(profileId);
     await this.log(profileId, { action: "unlock", actor: "fondateur" });
+    // A damaged inbox never keeps the founder out: its entries stay pending.
+    await this.serial(profileId, () => this.openInboxOf(profileId, key)).catch(() => this.log(profileId, { action: "pending-merge-failed", actor: "fondateur" }));
     return this.open(profileId, key);
   }
 
@@ -185,7 +215,8 @@ export class VaultService {
       const kdf = { ...vault.kdf, salt };
       const key = await deriveKey(next, salt, kdf);
       const entries = vault.entries.map((entry) => ({ ...entry, data: entry.data ? seal(key, open(oldKey, entry.data)) : null }));
-      await this.write(profileId, { ...vault, kdf, check: seal(key, CHECK), entries });
+      const inbox = vault.inbox ? { ...vault.inbox, privateKey: seal(key, open(oldKey, vault.inbox.privateKey)) } : inboxKeys(key);
+      await this.write(profileId, { ...vault, kdf, check: seal(key, CHECK), inbox, entries });
       await this.log(profileId, { action: "password-changed", actor: "fondateur" });
       this.lock(profileId);
       return this.open(profileId, key);
@@ -196,7 +227,14 @@ export class VaultService {
   async names(profileId) {
     const vault = await this.read(profileId);
     if (!vault) return { initialized: false, entries: [] };
-    return { initialized: true, unlocked: Boolean(this.session(profileId)), entries: vault.entries.map((entry) => ({ id: entry.id, service: entry.service, secrets: entry.secretNames, missing: entry.secretNames.filter((name) => !(entry.filled || []).includes(name)), files: entry.fileNames || [] })) };
+    const entries = vault.entries.map((entry) => ({ id: entry.id, service: entry.service, secrets: entry.secretNames, missing: entry.secretNames.filter((name) => !(entry.filled || []).includes(name)), files: entry.fileNames || [] }));
+    // Saved while locked: listed (names only) as soon as it is written, merged into its entry at the next unlock.
+    for (const pending of vault.pending || []) {
+      const same = entries.find((entry) => entry.service.toLowerCase() === pending.service.toLowerCase());
+      if (same) { same.secrets = [...new Set([...same.secrets, ...pending.secretNames])]; same.missing = same.missing.filter((name) => !pending.secretNames.includes(name)); same.pending = true; }
+      else entries.push({ id: pending.id, service: pending.service, secrets: pending.secretNames, missing: [], files: [], pending: true });
+    }
+    return { initialized: true, unlocked: Boolean(this.session(profileId)), entries };
   }
 
   async entries(profileId, token) {
@@ -358,6 +396,61 @@ export class VaultService {
     if (!file) throw vaultError("File not found in this entry.", 404);
     await this.log(profileId, { action: "download", actor: "fondateur", entryId: id, service: entry.service, file: fileName });
     return { name: fileName, mime: file.mime || "application/octet-stream", size: file.size || 0, data: file.data };
+  }
+
+  // A credential made server-side (a generated sign-up password): stored at once, never kept only in memory.
+  // Unlocked: written like any entry. Locked: sealed to the inbox and merged at the next unlock.
+  async deposit(profileId, input, { agent = null, via = "generated" } = {}) {
+    const service = cleanText(input?.service, 80);
+    if (!service) throw vaultError("Missing service name.");
+    const secretNames = Object.keys(input.values || {}).filter((name) => input.values[name]);
+    for (const name of secretNames) if (!SECRET_NAME.test(name)) throw vaultError(`Invalid secret name: ${name}.`);
+    return this.serial(profileId, async () => {
+      const vault = await this.read(profileId);
+      if (!vault) throw vaultError("The founder has not created the vault yet.", 404);
+      const state = this.session(profileId);
+      if (state) {
+        const existing = vault.entries.find((entry) => entry.service.toLowerCase() === service.toLowerCase());
+        const { entry, created } = this.applyInput(state.key, vault, { ...input, service: existing?.service || service, id: existing?.id });
+        await this.write(profileId, vault);
+        await this.log(profileId, { action: created ? "create" : "update", actor: agent || "agent", via, entryId: entry.id, service, changed: secretNames });
+        return { id: entry.id, service, pending: false };
+      }
+      if (!vault.inbox?.publicKey) throw vaultError("Vault locked and not ready to take entries while locked: the founder must unlock it once.", 423);
+      const id = crypto.randomUUID();
+      const at = new Date(this.now()).toISOString();
+      const data = { username: cleanText(input.username, 300), url: cleanText(input.url, 500), notes: String(input.notes ?? "").slice(0, 5000), values: input.values || {} };
+      vault.pending = [...(vault.pending || []), { id, service, secretNames, box: sealToInbox(vault.inbox.publicKey, data), createdAt: at }];
+      await this.write(profileId, vault);
+      await this.log(profileId, { action: "pending", actor: agent || "agent", via, entryId: id, service, changed: secretNames });
+      return { id, service, pending: true };
+    });
+  }
+
+  // At unlock: the inbox key pair is made if missing and entries saved while locked join their entry, oldest first.
+  async openInboxOf(profileId, key) {
+    const vault = await this.read(profileId);
+    if (!vault) return;
+    let changed = false;
+    if (!vault.inbox) { vault.inbox = inboxKeys(key); changed = true; }
+    const pending = vault.pending || [];
+    if (pending.length) {
+      const privateKey = crypto.createPrivateKey({ key: Buffer.from(open(key, vault.inbox.privateKey), "base64"), format: "der", type: "pkcs8" });
+      const kept = [];
+      const merged = [];
+      for (const item of pending) {
+        let data;
+        try { data = openInbox(privateKey, item.box); } catch { kept.push(item); continue; }
+        const existing = vault.entries.find((entry) => entry.service.toLowerCase() === item.service.toLowerCase());
+        const { entry } = this.applyInput(key, vault, { ...data, username: data.username || undefined, url: data.url || undefined, notes: data.notes || undefined, service: existing?.service || item.service, id: existing?.id });
+        merged.push({ entryId: entry.id, service: item.service });
+      }
+      vault.pending = kept;
+      if (!kept.length) delete vault.pending;
+      changed = true;
+      if (merged.length) await this.log(profileId, { action: "merge-pending", actor: "fondateur", entries: merged });
+    }
+    if (changed) await this.write(profileId, vault);
   }
 
   // An agent reports a credential it needs: the founder fills in the value in the interface.

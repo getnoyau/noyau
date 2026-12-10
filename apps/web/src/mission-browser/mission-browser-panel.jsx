@@ -203,6 +203,7 @@ function MissionBrowserBody({ session, api, onInsert, onLocalPreview, path = "/b
   const remoteNote = isLent && browser.state?.remote !== "on" ? REMOTE_NOTES[browser.state?.remote] || REMOTE_NOTES.off : null;
   const ask = browser.state?.ask || null;
   const draft = browser.state?.vaultDraft || null;
+  const vaultSaved = browser.state?.vaultSaved || null;
   const lastStep = browser.steps.at(-1) || browser.state?.steps?.at(-1);
   const showVault = isVaultOpen || Boolean(draft && draft.id !== dismissedDraftId);
   // The page is still opening in the user's Chrome: nothing to tap yet, and no hand-back by mistake.
@@ -268,6 +269,7 @@ function MissionBrowserBody({ session, api, onInsert, onLocalPreview, path = "/b
       {ask && <AskBanner key={ask.id} ask={ask} onDone={(note) => setDriver("agent", note)} chrome={chrome} onCancel={isWaitingForChrome ? () => { isCancellingRef.current = true; return browser.close().then(() => onChrome(false)); } : null} />}
       {browser.state?.botCheck && !chrome.available && <div className="mission-browser-botcheck"><BotCheckNotice url={browser.state.url} /></div>}
       {remoteNote && !isWaitingForChrome && <p className="mission-browser-lent-note is-warning" role="status" data-testid="mission-browser-lent-note">{tr(remoteNote)}</p>}
+      {vaultSaved && <p className={`mission-browser-lent-note${vaultSaved.pending ? " is-warning" : ""}`} role="status" data-testid="mission-browser-vault-saved">{tr(vaultSaved.pending ? "missionBrowser.passwordSavedPending" : "missionBrowser.passwordSaved", vaultSaved.name)}</p>}
       {isHandover && browser.state?.askWithdrawn && <p className="mission-browser-lent-note is-warning" role="status" data-testid="mission-browser-ask-withdrawn">{tr("missionBrowser.askWithdrawn")}</p>}
       {isUserDriving && <DriveBar zoom={zoom} stageRef={stageRef} isTyping={isTyping} onKeyboard={() => setIsTyping(!isTyping)} isFullscreen={isFullscreen} onFullscreen={() => setIsFullscreen(!isFullscreen)} onVault={isLent ? null : () => setIsVaultOpen(true)} />}
       {isWaitingForChrome ? (

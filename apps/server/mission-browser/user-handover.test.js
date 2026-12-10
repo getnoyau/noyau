@@ -11,7 +11,8 @@ import { MissionBrowserSession } from "./session.js";
 import { credentialEntry, generatePassword, validEntryName } from "./secrets.js";
 import { missionBrowserRoutes } from "../routes/mission-browser.js";
 import { agentRouteAllowed } from "../agent-route-policy.js";
-import { LentTabs } from "../lent-tabs.js";
+import { LentTab, LentTabs } from "../lent-tabs.js";
+import { VaultService } from "../vault.js";
 
 // A session without Chromium: the page records what it was asked to type, the CDP channel what it was sent.
 function fakeSession({ sessionId = "own-agent", now = () => 1_700_000_000_000 } = {}) {
@@ -102,6 +103,48 @@ test("fill-secret types a generated password the agent never receives and keeps 
   assert.throws(() => session.draftPassword(), /Nothing/);
 });
 
+test("fill-secret saves a generated password to the vault before typing it, sealed while locked", async (t) => {
+  const dir = await tmpDir(t);
+  const vault = new VaultService({ dataDir: dir, kdf: { N: 2 ** 10, r: 8, p: 1 } });
+  await vault.setup("p", "mot de passe maître solide");
+  vault.lock("p");
+  const { session, typed } = fakeSession();
+  const order = [];
+  const store = async (credential) => { order.push(typed.length ? "typed-first" : "saved-first"); return vault.deposit("p", credentialEntry(credential), { agent: "Nimbus" }); };
+  const result = await session.fillSecret("agent", { name: "X_NOYAU", username: "noyau", email: "hi@example.com", selector: "#password" }, store);
+  assert.deepEqual(result, { name: "X_NOYAU", filled: true, saved: true, pending: true });
+  assert.deepEqual(order, ["saved-first"]);
+  assert.equal(session.state().vaultDraft, null, "nothing left only in memory");
+  assert.deepEqual(session.state().vaultSaved, { name: "X_NOYAU", pending: true, atMs: 1_700_000_000_000 });
+  assert.throws(() => session.draftPassword(), /Nothing/);
+  assert.ok(!(await fs.readFile(path.join(dir, "vault", "p.json"), "utf8")).includes(typed[0].text));
+  assert.deepEqual((await vault.names("p")).entries.map((entry) => [entry.service, entry.secrets, entry.pending]), [["X_NOYAU", ["password", "email"], true]]);
+  const { token } = await vault.unlock("p", "mot de passe maître solide");
+  const [entry] = await vault.entries("p", token);
+  assert.equal((await vault.reveal("p", token, entry.id, "password")).value, typed[0].text);
+  assert.equal(entry.username, "noyau");
+
+  // Unlocked: written straight in; a lent Chrome tab goes the same way.
+  const tab = new LentTab({ sessionId: "s1", profileId: "alex", tokenId: "t1", url: "https://x.com/i/flow/signup", now: () => 5 });
+  const fills = [];
+  tab.dispatch = async (action) => { fills.push(action.text); };
+  const lent = await tab.fillSecret("agent", { name: "X_BRAND" }, (credential) => vault.deposit("p", credentialEntry(credential)));
+  assert.deepEqual(lent, { name: "X_BRAND", filled: true, saved: true, pending: false });
+  const saved = (await vault.entries("p", token)).find((item) => item.service === "X_BRAND");
+  assert.equal((await vault.reveal("p", token, saved.id, "password")).value, fills[0]);
+  assert.equal(tab.state().vaultDraft, null);
+  assert.equal(tab.state().vaultSaved.pending, false);
+});
+
+test("fill-secret falls back to the draft when the vault cannot take the entry", async () => {
+  const { session, typed } = fakeSession();
+  const result = await session.fillSecret("agent", { name: "X_NOYAU" }, async () => { throw new Error("The founder has not created the vault yet."); });
+  assert.deepEqual(result, { name: "X_NOYAU", filled: true, saved: false, reason: "The founder has not created the vault yet." });
+  assert.equal(session.draftPassword().value, typed[0].text);
+  assert.equal(session.state().vaultDraft.name, "X_NOYAU");
+  assert.equal(session.state().vaultSaved, null);
+});
+
 test("frames shrink to the widest watching screen and go back to full size for recordings", async () => {
   const { session, cdpCalls } = fakeSession();
   const offPhone = session.subscribe(() => {}, { maxWidthPx: 780 });
@@ -130,7 +173,10 @@ test("routes: the agent asks and fills, only the user hands back, reveals and sa
   missionBrowsers.sessions.set("loose-agent", fakeSession({ sessionId: "loose-agent" }).session);
   const notified = [];
   const saved = [];
+  const deposits = [];
   const vault = {
+    // Stands for a vault locked before it ever had an inbox: the draft remains the way to save.
+    deposit: async (scope, input, meta) => { deposits.push({ scope, input, meta }); throw Object.assign(new Error("Vault locked and not ready to take entries while locked: the founder must unlock it once."), { statusCode: 423 }); },
     entries: async (scope, token) => {
       if (token !== "ui-token") throw Object.assign(new Error("Vault session expired: unlock it again."), { statusCode: 423 });
       return [{ id: "entry-1", service: "instagram_getnoyau" }];
@@ -156,8 +202,9 @@ test("routes: the agent asks and fills, only the user hands back, reveals and sa
 
   assert.equal((await call("/own-agent/browser/ask", { method: "POST", body: { reason: "Solve it" } })).status, 403);
   const fill = await call("/own-agent/browser/fill-secret", { method: "POST", headers: agent, body: { name: "INSTAGRAM_GETNOYAU", email: "hi@example.com" } });
-  assert.deepEqual(fill.body, { name: "INSTAGRAM_GETNOYAU", filled: true });
+  assert.deepEqual(fill.body, { name: "INSTAGRAM_GETNOYAU", filled: true, saved: false, reason: "Vault locked and not ready to take entries while locked: the founder must unlock it once." });
   const generated = typed[0].text;
+  assert.deepEqual([deposits[0].scope, deposits[0].input.service, deposits[0].input.values.password, deposits[0].meta.agent], ["project-shop", "INSTAGRAM_GETNOYAU", generated, "Atlas"]);
   assert.ok(!JSON.stringify(fill.body).includes(generated));
   assert.equal((await call("/own-agent/browser/vault-draft/password", { headers: agent })).status, 403);
   assert.equal((await call("/own-agent/browser/vault-draft/password")).body.value, generated);

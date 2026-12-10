@@ -69,6 +69,7 @@ export class MissionBrowserSession {
     this.asks = new BrowserAsks({ now: this.now });
     this.askSaved = [];
     this.vaultDraft = null;
+    this.vaultSaved = null;
     this.draftValue = null;
     this.botCheck = null;
     this.botCheckTimer = null;
@@ -223,6 +224,7 @@ export class MissionBrowserSession {
       botCheck: this.botCheck,
       ask: this.ask,
       vaultDraft: this.vaultDraft,
+      vaultSaved: this.vaultSaved || null,
     };
   }
 
@@ -381,19 +383,24 @@ export class MissionBrowserSession {
   }
 
   // Generates a password, types it into the page and keeps it for the user's "Save to vault" sheet; nobody else reads it.
-  async fillSecret(actor, { name, username, email, url, notes, generate = true, selector, length } = {}) {
+  async fillSecret(actor, { name, username, email, url, notes, generate = true, selector, length } = {}, store = null) {
     this.assertCanAct(actor);
     const value = generate ? generatePassword(length) : null;
     const draft = vaultDraft({ name, username, email, url, notes, hasPassword: Boolean(value), pageUrl: this.page?.url() || "", now: this.now() });
     if (!draft) throw httpError(BAD_ENTRY_NAME);
+    // Stored before it is typed: an account must never exist whose password lives only in this process.
+    const stored = value && store ? await Promise.resolve().then(() => store({ name: draft.name, username: draft.username, email: draft.email, url: draft.url, notes: draft.notes, password: value })).then((result) => ({ pending: Boolean(result?.pending) }), (error) => ({ error: error.message })) : null;
     if (value) {
       if (selector) await this.page.fill(String(selector), value);
       else await this.page.keyboard.type(value);
     }
-    this.draftValue = value;
-    this.vaultDraft = draft;
+    const saved = Boolean(stored && !stored.error);
+    this.draftValue = saved ? null : value;
+    this.vaultDraft = saved ? null : draft;
+    this.vaultSaved = saved ? { name: draft.name, pending: stored.pending, atMs: this.now() } : null;
     this.logStep(actor, "fill-secret", { name: draft.name, selector: selector ? String(selector) : undefined });
-    return { name: draft.name, filled: Boolean(value) };
+    if (!stored) return { name: draft.name, filled: Boolean(value) };
+    return saved ? { name: draft.name, filled: true, saved: true, pending: stored.pending } : { name: draft.name, filled: true, saved: false, reason: stored.error };
   }
 
   // Types a value the vault hands over (fillFromVault never returns it): the agent gets the names back.

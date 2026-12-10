@@ -312,7 +312,7 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primary
     return outcome;
   }));
 
-  // generate: a new password, typed and kept for the user's "Save to vault" sheet; otherwise the vault value is typed.
+  // generate: a new password, saved to the vault then typed; otherwise the vault value is typed.
   router.post("/api/sessions/:id/browser/fill-secret", handle(({ request, actor, sessionId }) => {
     const body = request.body || {};
     const session = browserOf(request);
@@ -322,7 +322,11 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primary
       const agent = store.get(sessionId)?.name || sessionId;
       return session.fillFromVault(actor, { entry: body.name, secret: body.secret || "password", selector: body.selector }, (ref, consume) => vault.useValue(scope, { ...ref, agent, purpose: "browser-fill" }, consume));
     }
-    return session.fillSecret(actor, { name: body.name, username: body.username, email: body.email, url: body.url, notes: body.notes, generate: true, selector: body.selector, length: body.length });
+    // Saved to the project vault before it is typed (sealed until the next unlock when locked); the draft is only a fallback.
+    const scope = vault && store.get(sessionId)?.projectId ? vaultScopeOf(request, sessionId) : null;
+    const agent = store.get(sessionId)?.name || sessionId;
+    const save = scope ? (credential) => vault.deposit(scope, credentialEntry(credential), { agent, via: "browser-generated" }) : null;
+    return session.fillSecret(actor, { name: body.name, username: body.username, email: body.email, url: body.url, notes: body.notes, generate: true, selector: body.selector, length: body.length }, save);
   }));
 
   router.get("/api/sessions/:id/browser/vault-draft/password", handle(({ request, actor }) => {

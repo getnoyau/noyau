@@ -4541,6 +4541,8 @@
   "missionBrowser.keys": "Keys",
   "missionBrowser.noteForAgent": "Note for the agent (optional)",
   "missionBrowser.passwordGenerated": "A strong password was typed into the page. Save it before leaving.",
+  "missionBrowser.passwordSaved": "The generated password for {0} is saved in the vault.",
+  "missionBrowser.passwordSavedPending": "The generated password for {0} is saved, waiting for the vault to be unlocked.",
   "missionBrowser.paste": "Paste",
   "missionBrowser.pasteBlocked": "Long-press the field above, then Paste.",
   "missionBrowser.reveal": "Show the password",

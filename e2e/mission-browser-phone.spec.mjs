@@ -15,14 +15,14 @@ const SIGNUP_HTML = `<body style="margin:0;font:16px system-ui;background:#fafaf
 
 // A fake server: one frame rendered by Chromium, an agent that asked the user to act, a locked project vault.
 // silentStream: the live stream sends no frame (a still page, a slow relay); closeOnStream: the browser closes under the ask.
-async function mockServer(page, browserContext, { recordings = [], silentStream = false, closeOnStream = false, canGoBack = false, botCheck = null, lent = null, chrome = false, pairing = false, reason = REASON, chromeSilent = false } = {}) {
+async function mockServer(page, browserContext, { recordings = [], silentStream = false, closeOnStream = false, canGoBack = false, botCheck = null, lent = null, chrome = false, pairing = false, reason = REASON, chromeSilent = false, vaultSaved = null } = {}) {
   const shot = await browserContext.newPage();
   await shot.setViewportSize({ width: 1280, height: 800 });
   await shot.setContent(SIGNUP_HTML);
   const frame = (await shot.screenshot({ type: "jpeg", quality: 70 })).toString("base64");
   await shot.close();
   const server = { open: true, frameRequests: 0, controller: "user", ask: { id: "ask-mx1-0a0b0c", reason, atMs: Date.UTC(2026, 11, 8, 9) }, vaultDraft: null, vaultUnlocked: false, actions: [], controls: [], saved: [], streamQueries: [], handover: false, handovers: [], handoverStreams: 0, handoverActions: [], handoverControls: [], pairing, pairingAnswers: [] };
-  const state = () => ({ url: "https://social.example/signup", controller: server.controller, viewport: "desktop", widthPx: 1280, heightPx: 800, recording: null, steps: [{ atMs: 2, actor: "agent", action: "ask", note: REASON }], annotationCount: 0, canGoBack, botCheck, ask: server.ask, vaultDraft: server.vaultDraft, ...(lent ? { lent: true, remote: lent.remote, site: "https://social.example" } : {}) });
+  const state = () => ({ url: "https://social.example/signup", controller: server.controller, viewport: "desktop", widthPx: 1280, heightPx: 800, recording: null, steps: [{ atMs: 2, actor: "agent", action: "ask", note: REASON }], annotationCount: 0, canGoBack, botCheck, ask: server.ask, vaultDraft: server.vaultDraft, vaultSaved, ...(lent ? { lent: true, remote: lent.remote, site: "https://social.example" } : {}) });
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -101,6 +101,25 @@ async function swipe(page, from, to, steps = 8) {
   await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await client.detach();
 }
+
+test.describe("generated password saved at once", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("the browser says the generated password is in the vault, or waits for an unlock, without a save sheet", async ({ page, context }) => {
+    await mockServer(page, context, { vaultSaved: { name: "X_NOYAU", pending: true, atMs: 1 } });
+    await page.goto(`/e2e/mission-browser.html?theme=noyau&ask=${encodeURIComponent(REASON)}`);
+    const note = page.getByTestId("mission-browser-vault-saved");
+    await expect(note).toHaveText("The generated password for X_NOYAU is saved, waiting for the vault to be unlocked.");
+    await expect(note).toHaveClass(/is-warning/);
+    await expect(page.getByTestId("mission-browser-vault-sheet")).toHaveCount(0);
+    expect(await auditUi(page, { scope: ".mission-browser-live" })).toEqual([]);
+
+    await mockServer(page, context, { vaultSaved: { name: "X_NOYAU", pending: false, atMs: 1 } });
+    await page.reload();
+    await expect(page.getByTestId("mission-browser-vault-saved")).toHaveText("The generated password for X_NOYAU is saved in the vault.");
+    await expect(page.getByTestId("mission-browser-vault-saved")).not.toHaveClass(/is-warning/);
+  });
+});
 
 for (const theme of ["noyau", "light"]) {
   test.describe(`phone ${theme}`, () => {

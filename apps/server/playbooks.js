@@ -217,7 +217,7 @@ export class PlaybookService {
     const agents = list(await Promise.resolve(this.deps.agents?.(run.projectId)).catch(() => []));
     const automations = new Set(run.created.filter((item) => item.kind === "automation" && item.live !== false).map((item) => item.key));
     const cloudflare = [...book.steps, ...list(book.prerequisites)].some((item) => item.detect?.cloudflare) ? await Promise.resolve(this.deps.cloudflare?.(run.projectId)).catch(() => null) : null;
-    // Browser "Save to vault" entries are named after the account (service = INSTAGRAM_NOYAU) and hold a password value.
+    // fill-secret --generate (or the browser "Save to vault" sheet) names the entry after the account (service = INSTAGRAM_NOYAU) and hold a password value.
     const credential = Boolean(run.credential?.name) && list(vault?.entries).some((entry) => entry.service === run.credential.name && list(entry.secrets).includes("password") && !list(entry.missing).includes("password"));
     return { secrets, files, agents, automations, cloudflare, credential, chrome: this.chromeReady(run) };
   }
@@ -500,7 +500,7 @@ export class PlaybookService {
       `Account: ${account.label} for "${account.brand}", e-mail ${account.email}, language ${account.language}, tone ${account.tone}.`,
       `Handle candidates in order: ${account.handles.map((handle) => `@${handle}`).join(", ") || "none valid, ask the founder"}.`,
       `Bio (max ${account.bioMax} characters): ${account.bio || "write one from the project"}${account.link ? ` · Link: ${account.link}` : ""}.`,
-      `Vault entry for the login: ${run.credential?.name} (${run.credential?.source === "founder" ? "the founder gave the password: fill it with noyau-browser fill-secret --name " + run.credential?.name : "generated: noyau-browser fill-secret --generate --name " + run.credential?.name}). You never see the value.`,
+      `Vault entry for the login: ${run.credential?.name} (${run.credential?.source === "founder" ? "the founder gave the password: fill it with noyau-browser fill-secret --name " + run.credential?.name : "generated: noyau-browser fill-secret --generate --name " + run.credential?.name + ", which saves it to the vault before typing it"}). You never see the value.`,
       `Full plan: node ${social} plan ${run.id} · images: node ${social} assets ${run.id} · handle check: node ${social} check-handle ${book.form.network} <handle> · assisted sign-up: node ${social} signup ${run.id}`,
       run.browser === "chromium"
         ? "Browser: the founder chose the isolated mission browser for this run: noyau-browser open <url> (no --chrome)."

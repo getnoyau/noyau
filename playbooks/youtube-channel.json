@@ -288,10 +288,10 @@
         "de": "Zugangsdaten im Tresor gespeichert"
       },
       "detail": {
-        "fr": "Vérifie que l'entrée du coffre-fort existe avec le mot de passe : le fondateur confirme la fiche pré-remplie « Enregistrer dans le coffre-fort ». S'il a donné le mot de passe dans le formulaire, il y est déjà.",
-        "en": "Make sure the vault entry exists with the password: the founder confirms the prefilled \"Save to vault\" sheet. If they gave the password in the form, it is already there.",
-        "es": "Asegúrate de que la entrada de la bóveda existe con la contraseña: el fundador confirma la hoja prerrellenada «Guardar en la bóveda». Si dio la contraseña en el formulario, ya está ahí.",
-        "de": "Stell sicher, dass der Tresoreintrag mit dem Passwort existiert: Der Gründer bestätigt das vorausgefüllte Blatt „Im Tresor speichern“. Hat er das Passwort im Formular angegeben, ist es schon da."
+        "fr": "Vérifie que l'entrée du coffre-fort existe avec le mot de passe : fill-secret --generate l'enregistre avant de le taper (coffre verrouillé : scellée, fusionnée au prochain déverrouillage). S'il a donné le mot de passe dans le formulaire, il y est déjà.",
+        "en": "Make sure the vault entry exists with the password: fill-secret --generate saves it before typing it (vault locked: sealed, merged at the next unlock). If the founder gave the password in the form, it is already there.",
+        "es": "Asegúrate de que la entrada de la bóveda existe con la contraseña: fill-secret --generate la guarda antes de escribirla (bóveda bloqueada: sellada, fusionada al próximo desbloqueo). Si el fundador dio la contraseña en el formulario, ya está ahí.",
+        "de": "Stell sicher, dass der Tresoreintrag mit dem Passwort existiert: fill-secret --generate speichert es, bevor es getippt wird (Tresor gesperrt: versiegelt, beim nächsten Entsperren übernommen). Hat der Gründer das Passwort im Formular angegeben, ist es schon da."
       },
       "detect": {
         "credential": true
