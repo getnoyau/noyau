@@ -460,3 +460,52 @@ test("a brand account playbook works in the founder's Chrome: checked live, laun
     assert.equal((await service.update("p1", run.id, { browser: "firefox" })).browser, "chromium", "unknown browsers are ignored");
   } finally { await env.cleanup(); }
 });
+
+test("an agent's question is a founder action: counted, listed, answered into the agent's conversation, undone until the agent acts", async () => {
+  const env = await setup();
+  try {
+    const notified = [];
+    const service = await env.make();
+    service.deps.notifyQuestion = (run, question) => notified.push(question.question);
+    const { run } = await service.apply("me", "p1", "demo");
+    const before = run.founder.left;
+    service.store.get(run.id).founderLanguage = "fr";
+    service.store.get(run.id).agentIds = { builder: "agent-x" };
+    await assert.rejects(service.ask("p1", run.id, { question: " " }), /Write the question/);
+    await assert.rejects(service.ask("p1", run.id, { question: "Q?", options: ["Only"] }), /two options/);
+    await assert.rejects(service.ask("p1", run.id, { question: "Q?", stepId: "nope" }), /Step not found/);
+    const { question, run: asked } = await service.ask("p1", run.id, { question: "Accepter la politique ?", stepId: "build", agentId: "agent-x" });
+    assert.deepEqual(question.options, ["Oui", "Non"], "yes / no in the founder's language");
+    assert.equal(asked.founder.left, before + 1);
+    assert.deepEqual(notified, ["Accepter la politique ?"]);
+    assert.equal((await service.ask("p1", run.id, { question: "Accepter la politique ?", stepId: "build", agentId: "agent-x" })).question.id, question.id, "the same open question is not asked twice");
+    assert.equal(notified.length, 1);
+    const todo = await service.founderTodo("p1");
+    assert.equal(todo[0].kind, "question");
+    assert.equal(todo[0].id, question.id);
+    assert.equal(service.attention("me").left, before + 1);
+
+    await assert.rejects(service.answer("p1", run.id, question.id, { option: "Peut-être" }), /Unknown option/);
+    await assert.rejects(service.answer("p1", run.id, question.id, {}), /Pick an option/);
+    const waited = service.questionStatus("p1", run.id, question.id, { waitMs: 5000 });
+    const answered = await service.answer("p1", run.id, question.id, { option: "Oui" });
+    assert.equal((await waited).answer.option, "Oui");
+    assert.equal(answered.founder.left, before);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.match(env.calls.filter((call) => call.op === "send").at(-1).message, /\[Noyau\] The founder answered 'Oui' to: Accepter la politique \?/);
+    await assert.rejects(service.answer("p1", run.id, question.id, { option: "Non" }), /already has an answer/);
+
+    const undone = await service.undoAnswer("p1", run.id, question.id);
+    assert.equal(undone.questions[0].answer, null);
+    assert.equal(undone.founder.left, before + 1);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.match(env.calls.filter((call) => call.op === "send").at(-1).message, /took back their answer 'Oui'/);
+    await service.answer("p1", run.id, question.id, { text: "Oui, en compte pro" });
+    await service.setStep("p1", run.id, "build", { state: "doing", by: "agent" });
+    await assert.rejects(service.undoAnswer("p1", run.id, question.id), /already acted/);
+
+    const brief = service.brief(service.store.get(run.id), service.book("demo"), service.book("demo").agents[0]);
+    assert.match(brief, /noyau-playbook\.mjs ask --run/);
+    assert.match(brief, /Never put a question only in a step note/);
+  } finally { await env.cleanup(); }
+});

@@ -19,9 +19,16 @@ const USAGE = `Usage:
        [--kind text|image|video|file] [--file <project file>] [--url <https>] [--at <ISO date>]
        [--run <run> --step <step>] [--id <item>]          Submit or resubmit an item for review
   node scripts/noyau-playbook.mjs comments [item]             Show outstanding feedback from the founder
-  node scripts/noyau-playbook.mjs applied <item> [comment…] Mark feedback as applied (all by default)`;
+  node scripts/noyau-playbook.mjs applied <item> [comment…] Mark feedback as applied (all by default)
+  node scripts/noyau-playbook.mjs ask --run <run> [--step <step>] --question <text> [--options "A,B"] [--wait] [--timeout <minutes>]
+       Ask the founder a yes/no (default) or a choice: a card with buttons on the run and a notification.
+       --wait blocks until the answer and prints it (exit 2 on timeout: the answer still reaches your conversation)
+  node scripts/noyau-playbook.mjs question <run> <question id> [--wait] [--timeout <minutes>]   Read (or wait for) an answer`;
 
-const FLAGS = new Set(["title", "text", "text-file", "caption", "kind", "file", "url", "at", "run", "step", "id"]);
+const FLAGS = new Set(["title", "text", "text-file", "caption", "kind", "file", "url", "at", "run", "step", "id", "question", "options", "timeout"]);
+const SWITCHES = new Set(["wait"]);
+const POLL_MS = 45_000;
+const DEFAULT_WAIT_MINUTES = 30;
 
 // The caller is the agent session that runs this script (NOYAU_SESSION_ID, else the agent whose folder holds the cwd).
 export async function client() {
@@ -50,6 +57,7 @@ export function parseFlags(args) {
   const flags = {};
   for (let index = 0; index < args.length; index += 1) {
     const name = args[index].startsWith("--") ? args[index].slice(2) : "";
+    if (SWITCHES.has(name)) { flags[name] = true; continue; }
     if (!FLAGS.has(name) || args[index + 1] === undefined) throw new Error(`Unknown option or missing value: ${args[index]}\n${USAGE}`);
     flags[name] = args[index += 1];
   }
@@ -70,6 +78,31 @@ export async function reviewBody(flags, readFile = (file) => fs.readFile(file, "
   if (flags.step) body.stepId = flags.step;
   if (!body.id && !body.title) throw new Error(`Pass --title (or --id to resubmit).\n${USAGE}`);
   return body;
+}
+
+// "A,B" or "A, B"; empty = yes / no in the founder's language.
+export function questionBody(flags) {
+  if (!flags.run || !flags.question) throw new Error(`Pass --run and --question.\n${USAGE}`);
+  const options = String(flags.options || "").split(",").map((option) => option.trim()).filter(Boolean);
+  return { question: flags.question, ...(options.length ? { options } : {}), ...(flags.step ? { stepId: flags.step } : {}) };
+}
+
+export function formatQuestion(question) {
+  const choices = question.options.join(" / ");
+  if (!question.answer) return `${question.id} · waiting for the founder · ${question.question} [${choices}]`;
+  const answer = [question.answer.option, question.answer.text].filter(Boolean).join(" — ");
+  return `${question.id} · answered: ${answer} · ${question.question}`;
+}
+
+// Long-polls until the founder answers or the timeout ends; an answer taken back puts the wait on again.
+async function waitAnswer(api, run, id, minutes) {
+  const deadline = Date.now() + minutes * 60_000;
+  let question = null;
+  while (Date.now() < deadline) {
+    question = await api(`/api/agent/playbooks/${encodeURIComponent(run)}/questions/${encodeURIComponent(id)}?waitMs=${Math.min(POLL_MS, Math.max(1000, deadline - Date.now()))}`);
+    if (question.answer) return question;
+  }
+  return question;
 }
 
 export function formatReview(item, { all = false } = {}) {
@@ -128,6 +161,21 @@ async function main() {
     if (!id) throw new Error(USAGE);
     const item = await api(`/api/agent/reviews/${encodeURIComponent(id)}/applied`, { method: "POST", body: JSON.stringify({ comments }) });
     console.log(formatReview(item));
+    return;
+  }
+  if (command === "ask" || command === "question") {
+    if (command === "question" && (!rest[0] || !rest[1] || rest[0].startsWith("--"))) throw new Error(USAGE);
+    const flags = parseFlags(command === "ask" ? rest : rest.slice(2));
+    const run = command === "ask" ? flags.run : rest[0];
+    let question = command === "ask"
+      ? await api(`/api/agent/playbooks/${encodeURIComponent(run || "")}/questions`, { method: "POST", body: JSON.stringify(questionBody(flags)) })
+      : await api(`/api/agent/playbooks/${encodeURIComponent(run || "")}/questions/${encodeURIComponent(rest[1] || "")}`);
+    if (flags.wait && !question.answer) {
+      process.stderr.write("Waiting for the founder's answer (notified)...\n");
+      question = await waitAnswer(api, run, question.id, Number(flags.timeout) || DEFAULT_WAIT_MINUTES);
+      if (!question.answer) process.exitCode = 2;
+    }
+    console.log(formatQuestion(question));
     return;
   }
   throw new Error(USAGE);

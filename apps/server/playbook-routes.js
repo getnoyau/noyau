@@ -238,6 +238,9 @@ export function playbookRoutes({ playbooks, vault, readProject, ownerProject, va
   router.post(`${P}/:run/launch`, handle((request) => playbooks.launch(owner(request), request.params.run, { founderLanguage: request.body?.founderLanguage })));
   router.post(`${P}/:run/nudge`, handle((request) => playbooks.nudge(owner(request), request.params.run)));
   router.post(`${P}/:run/steps/:step`, handle((request) => playbooks.setStep(owner(request), request.params.run, request.params.step, { state: request.body?.state, note: request.body?.note, by: "founder" })));
+  // An agent's question: one option or the founder's own words; DELETE takes the answer back while the agent has not acted.
+  router.post(`${P}/:run/questions/:question/answer`, handle((request) => playbooks.answer(owner(request), request.params.run, request.params.question, { option: request.body?.option, text: request.body?.text })));
+  router.delete(`${P}/:run/questions/:question/answer`, handle((request) => playbooks.undoAnswer(owner(request), request.params.run, request.params.question)));
   router.post(`${P}/:run/access/:item`, handle(async (request) => {
     const projectId = owner(request);
     const { item } = playbooks.accessItem(projectId, request.params.run, request.params.item);
@@ -247,6 +250,8 @@ export function playbookRoutes({ playbooks, vault, readProject, ownerProject, va
   }));
   return router;
 }
+
+const MAX_WAIT_MS = 50_000;
 
 // /api/agent/playbooks… : an agent only sees and moves the steps of its own project's runs.
 export function agentPlaybookRoutes({ playbooks, callerProject }) {
@@ -263,6 +268,16 @@ export function agentPlaybookRoutes({ playbooks, callerProject }) {
   router.post("/:run/steps/:step", handle((request) => {
     const { projectId } = callerProject(request);
     return playbooks.setStep(projectId, request.params.run, request.params.step, { state: request.body?.state, note: request.body?.note, by: "agent" });
+  }));
+  router.post("/:run/questions", handle(async (request) => {
+    const { projectId, agentId } = callerProject(request);
+    const { question } = await playbooks.ask(projectId, request.params.run, { question: request.body?.question, options: request.body?.options, stepId: request.body?.stepId, agentId });
+    return question;
+  }));
+  // waitMs: long poll until the founder answers, capped so proxies keep the request open.
+  router.get("/:run/questions/:question", handle((request) => {
+    const { projectId } = callerProject(request);
+    return playbooks.questionStatus(projectId, request.params.run, request.params.question, { waitMs: Math.min(MAX_WAIT_MS, Math.max(0, Number(request.query.waitMs) || 0)) });
   }));
   return router;
 }

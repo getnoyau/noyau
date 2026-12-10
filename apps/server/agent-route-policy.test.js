@@ -32,7 +32,7 @@ const SCRIPT_ROUTES = {
   "claude-design": [["POST", "/api/agent-tools/claude-design"]],
   vault: [["GET", "/api/vault/names"], ["POST", "/api/vault/requests"], ["POST", "/api/vault/inject"]],
   "ai jobs": [["GET", "/api/ai/workers"], ["GET", "/api/ai/jobs"], ["POST", "/api/ai/jobs"], ["GET", "/api/ai/jobs/j1"], ["POST", "/api/ai/jobs/j1/cancel"], ["GET", "/api/ai/jobs/j1/outputs/out.png"]],
-  playbook: [["GET", "/api/agent/playbooks"], ["POST", "/api/agent/playbooks/r1/steps/s1"], ["GET", "/api/agent/reviews"], ["POST", "/api/agent/reviews"], ["POST", "/api/agent/reviews/rv1/applied"]],
+  playbook: [["GET", "/api/agent/playbooks"], ["POST", "/api/agent/playbooks/r1/steps/s1"], ["POST", "/api/agent/playbooks/r1/questions"], ["GET", "/api/agent/playbooks/r1/questions/q1"], ["GET", "/api/agent/reviews"], ["POST", "/api/agent/reviews"], ["POST", "/api/agent/reviews/rv1/applied"]],
   "file put": [["POST", `/api/projects/${P}/files`], ["POST", `/api/projects/${P}/files/folders`]],
   "file get": [["GET", `/api/projects/${P}/files/report.pdf`], ["HEAD", `/api/projects/${P}/files/report.pdf`]],
   "file list": [["GET", `/api/projects/${P}/files`]],
@@ -63,7 +63,7 @@ const REFUSED = {
   grants: [["POST", `/api/projects/${P}/files/report.pdf/grant`], ["GET", `/api/projects/${P}/files/grant`], ["POST", `/api/projects/${P}/files/grant`], ["DELETE", `/api/projects/${P}/files/grant`]],
   "other writes": [["POST", `/api/projects/${P}/files/report.pdf`], ["PATCH", `/api/projects/${P}`], ["DELETE", `/api/sessions/alex-agent`], ["POST", "/api/sessions/alex-agent/changes/pr"], ["GET", "/api/vault/secrets"], ["POST", "/api/vault/names"]],
   "module tracker deletes and installs": [["DELETE", "/api/modules/m1/tracker/items/i1"], ["POST", "/api/modules/m1/install"], ["DELETE", "/api/modules/m1"], ["PATCH", "/api/modules/m1/environment"]],
-  "playbook founder side": [["POST", `/api/projects/${P}/reviews/rv1/decision`], ["PATCH", `/api/projects/${P}/reviews/rv1`], ["POST", `/api/projects/${P}/reviews/rv1/comments`], ["POST", "/api/agent/reviews/rv1/decision"], ["POST", `/api/projects/${P}/playbooks/r1/access/gh`]],
+  "playbook founder side": [["POST", `/api/projects/${P}/reviews/rv1/decision`], ["PATCH", `/api/projects/${P}/reviews/rv1`], ["POST", `/api/projects/${P}/reviews/rv1/comments`], ["POST", "/api/agent/reviews/rv1/decision"], ["POST", `/api/projects/${P}/playbooks/r1/access/gh`], ["POST", `/api/projects/${P}/playbooks/r1/questions/q1/answer`]],
   "browser user side": [["POST", "/api/sessions/a1/browser/control"], ["POST", "/api/sessions/a1/browser/annotations"], ["GET", "/api/sessions/a1/browser/stream"]],
   "routing tricks": [["GET", "/api/agent/self/"], ["GET", "/API/profiles"], ["GET", "/api/agent-tools/agents/x/../../../system/ssh-key"]],
 };

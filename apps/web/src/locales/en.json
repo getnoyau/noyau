@@ -8227,5 +8227,17 @@
   "playbooks.stepSavedNotice": "Saved: {0}.",
   "playbooks.answersSavedNotice": "Answers saved. The agent was told to re-read the steps.",
   "playbooks.reviewApprovedNotice": "Approved: {0}.",
-  "playbooks.reviewDeclinedNotice": "Declined: {0}. The agent reworks it from your comments."
+  "playbooks.reviewDeclinedNotice": "Declined: {0}. The agent reworks it from your comments.",
+  "playbooks.questionAnswered": "Answered",
+  "playbooks.questionAbout": "Step: {0}",
+  "playbooks.questionYourAnswer": "Your answer: {0}",
+  "playbooks.questionAgentActed": "The agent has acted on it",
+  "playbooks.questionTakeBack": "Take back",
+  "playbooks.questionOwnWords": "Answer in my own words",
+  "playbooks.questionPlaceholder": "Your answer for the agent",
+  "playbooks.questionSend": "Send",
+  "playbooks.questionsLabel": "Questions from the agents",
+  "playbooks.questionAnswerNow": "Answer",
+  "playbooks.questionSentNotice": "Answer sent to the agent.",
+  "playbooks.questionTakenBackNotice": "Answer taken back: the agent waits for a new one."
 }

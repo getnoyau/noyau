@@ -62,7 +62,7 @@ async function setup() {
     callerProject: (request) => {
       const id = request.get("x-noyau-caller");
       if (request.agentSessionId !== id || !sessions[id]) failWith("Agent appelant inconnu.", 403);
-      return { projectId: sessions[id].projectId };
+      return { projectId: sessions[id].projectId, agentId: id };
     },
   }));
   app.use("/api", playbookRoutes({
@@ -124,6 +124,29 @@ test("only the owner changes runs; agents move only their project's own steps", 
     assert.equal((await env.call("POST", `/api/agent/playbooks/${runId}/steps/build`, { state: "done" }, { "x-test-agent": "s2", "x-noyau-caller": "s2" })).status, 404);
     const todo = await env.call("GET", "/api/projects/p1/todo-founder");
     assert.deepEqual(todo.body.items.map((item) => `${item.kind}:${item.id}`), ["access:cf", "founder:ship"]);
+  } finally { await env.close(); }
+});
+
+test("an agent asks the founder a question, waits on it and gets the answer; only the owner answers", async () => {
+  const env = await setup();
+  try {
+    const runId = (await env.call("POST", "/api/projects/p1/playbooks", { playbookId: "demo" })).body.run.id;
+    const agent = { "x-test-agent": "s1", "x-noyau-caller": "s1" };
+    const asked = await env.call("POST", `/api/agent/playbooks/${runId}/questions`, { question: "Accept the policy?", stepId: "build" }, agent);
+    assert.equal(asked.status, 200);
+    assert.deepEqual(asked.body.options, ["Yes", "No"]);
+    assert.equal((await env.call("POST", `/api/agent/playbooks/${runId}/questions`, { question: "Other project" }, { "x-test-agent": "s2", "x-noyau-caller": "s2" })).status, 404);
+    const url = `/api/projects/p1/playbooks/${runId}/questions/${asked.body.id}/answer`;
+    assert.equal((await env.call("POST", url, { option: "Yes" }, agent)).status, 403, "an agent cannot answer its own question");
+    assert.equal((await env.call("POST", url, { option: "Yes" }, { "x-test-profile": "bob" })).status, 403);
+    const waiting = env.call("GET", `/api/agent/playbooks/${runId}/questions/${asked.body.id}?waitMs=5000`, null, agent);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const answered = await env.call("POST", url, { option: "Yes" });
+    assert.equal(answered.status, 200);
+    assert.equal(answered.body.questions[0].answer.option, "Yes");
+    const polled = await waiting;
+    assert.equal(polled.body.answer.option, "Yes");
+    assert.equal((await env.call("DELETE", url)).body.questions[0].answer, null);
   } finally { await env.close(); }
 });
 

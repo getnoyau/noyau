@@ -1354,6 +1354,12 @@ const playbooks = new PlaybookService({
     cloudflare: (projectId) => playbookCloudflare.get(projectId) || null,
     pendingReviews: (projectId) => reviews.pending(projectId),
     chromeConnected: (profileId) => lentTabs.extensionPaired(profileId),
+    // A run agent's question: the founder's phone rings and the run opens on the card.
+    notifyQuestion: (run, question) => {
+      const entry = question.by ? store.get(question.by) : null;
+      const url = `/?view=playbooks&project=${encodeURIComponent(run.projectId)}&run=${encodeURIComponent(run.id)}`;
+      return push.send({ title: "Your answer is needed", body: `${entry?.name ? `${entry.name}: ` : ""}${question.question}`, kind: "waiting", tag: `playbook-question-${question.id}`, url }, run.profileId || primaryProfileId);
+    },
   },
 });
 await playbooks.load();

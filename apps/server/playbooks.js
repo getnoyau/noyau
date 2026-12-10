@@ -14,6 +14,12 @@ export { applies, blockingCounts, catalogOrder, depths, plan, validatePlaybook }
 const RUN_STATES = ["active", "paused", "done", "removed"];
 const MAX_NOTE = 1000;
 const BROWSERS = ["chrome", "chromium"];
+const MAX_QUESTION = 500;
+const MAX_OPTION = 60;
+const MAX_OPTIONS = 6;
+const MAX_ANSWER_TEXT = 1000;
+// Without --options the founder gets Yes / No in their interface language.
+const YES_NO = { fr: ["Oui", "Non"], es: ["Sí", "No"], de: ["Ja", "Nein"], en: ["Yes", "No"] };
 export const NUDGE_MESSAGE = "[Noyau] The founder asks you to continue this run: re-read the steps with noyau-playbook and do the next one; write step notes in the founder's language.";
 
 const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
@@ -74,6 +80,8 @@ export class PlaybookService {
     Object.assign(this, { catalogDir, deps, now, scriptPath });
     this.books = new Map();
     this.chains = new Map();
+    // Question id -> callbacks of agents waiting on its answer (noyau-playbook ask --wait).
+    this.waiters = new Map();
   }
 
   async load() {
@@ -293,6 +301,7 @@ export class PlaybookService {
         if (state === "skipped") throw fail("Only the founder can skip a step.", 403);
       }
       const before = run.steps[stepId]?.state || "todo";
+      if (by === "agent") this.markActed(run);
       Object.assign(run.steps[stepId] ||= {}, { state, by, at: this.now(), note: note === undefined ? run.steps[stepId]?.note || "" : clean(note, MAX_NOTE) });
       if (shaped.steps.every((item) => ["done", "skipped"].includes(run.steps[item.id]?.state))) run.status = "done";
       else if (run.status === "done") run.status = "active";
@@ -336,6 +345,110 @@ export class PlaybookService {
       await this.inventory(run);
       return this.view(run);
     });
+  }
+
+  // An agent that moves on after an answer has acted on it: the founder can no longer take it back.
+  markActed(run) {
+    for (const question of list(run.questions)) if (question.answer && !question.actedAt) question.actedAt = this.now();
+  }
+
+  defaultOptions(run) {
+    return YES_NO[String(run.founderLanguage || "").slice(0, 2)] || YES_NO.en;
+  }
+
+  question(run, questionId) {
+    const question = list(run.questions).find((item) => item.id === questionId);
+    if (!question) throw fail("Question not found in this run.", 404);
+    return question;
+  }
+
+  // A yes/no or a choice for the founder: a card on the run, a notification, an answer the agent can wait on.
+  // Asking the same open question again returns it instead of a duplicate.
+  async ask(projectId, runId, { question, options, stepId, agentId } = {}) {
+    const text = clean(question, MAX_QUESTION);
+    if (!text) throw fail("Write the question for the founder.");
+    const choices = [...new Set(list(options).map((option) => clean(option, MAX_OPTION)).filter(Boolean))].slice(0, MAX_OPTIONS);
+    if (list(options).length && choices.length < 2) throw fail("Give at least two options, or none for yes / no.");
+    const result = await this.serial(projectId, async () => {
+      const run = this.owned(projectId, runId);
+      if (run.status !== "active") throw fail("This playbook is paused. Wait for it to resume.", 409);
+      const step = stepId ? plan(this.book(run.playbookId), run.settings).steps.find((item) => item.id === stepId) : null;
+      if (stepId && !step) throw fail("Step not found (or removed by your answers).", 404);
+      run.questions ||= [];
+      const open = run.questions.find((item) => !item.answer && item.question === text && (item.stepId || null) === (stepId || null));
+      if (open) return { question: open, run, created: false };
+      this.markActed(run);
+      const item = { id: `pbq-${crypto.randomBytes(5).toString("hex")}`, stepId: stepId || null, question: text, options: choices.length ? choices : this.defaultOptions(run), by: agentId || null, askedAt: this.now(), answer: null, actedAt: null };
+      run.questions.push(item);
+      await this.save(run);
+      return { question: item, run, created: true };
+    });
+    if (result.created) await Promise.resolve(this.deps.notifyQuestion?.(result.run, result.question)).catch(() => {});
+    return { question: result.question, run: this.view(result.run) };
+  }
+
+  // The agent's side: the question with its answer, waiting up to waitMs for one.
+  async questionStatus(projectId, runId, questionId, { waitMs = 0 } = {}) {
+    const current = () => this.question(this.owned(projectId, runId), questionId);
+    const question = current();
+    if (question.answer || waitMs <= 0) return question;
+    await new Promise((resolve) => {
+      const done = () => { clearTimeout(timer); this.waiters.get(questionId)?.delete(done); resolve(); };
+      const timer = setTimeout(done, waitMs);
+      if (!this.waiters.has(questionId)) this.waiters.set(questionId, new Set());
+      this.waiters.get(questionId).add(done);
+    });
+    return current();
+  }
+
+  wake(questionId) {
+    for (const done of [...(this.waiters.get(questionId) || [])]) done();
+    this.waiters.delete(questionId);
+  }
+
+  // The founder's answer: an option, or their own words. It goes to the agent's conversation at once.
+  async answer(projectId, runId, questionId, { option, text } = {}) {
+    const { run, question } = await this.serial(projectId, async () => {
+      const run = this.owned(projectId, runId);
+      const question = this.question(run, questionId);
+      if (question.answer) throw fail("This question already has an answer.", 409);
+      const chosen = clean(option, MAX_OPTION);
+      const words = clean(text, MAX_ANSWER_TEXT);
+      if (chosen && !question.options.includes(chosen)) throw fail("Unknown option.");
+      if (!chosen && !words) throw fail("Pick an option or write an answer.");
+      question.answer = { option: chosen || null, text: words || null, at: this.now() };
+      question.actedAt = null;
+      await this.save(run);
+      return { run, question };
+    });
+    this.wake(questionId);
+    const said = question.answer.option ? `'${question.answer.option}'${question.answer.text ? ` (${question.answer.text})` : ""}` : `'${question.answer.text}'`;
+    void this.tellAsker(run, question, `[Noyau] The founder answered ${said} to: ${question.question}`);
+    return this.view(run);
+  }
+
+  // Taking an answer back is possible until the agent moved on (a step, a new question).
+  async undoAnswer(projectId, runId, questionId) {
+    const { run, question, previous } = await this.serial(projectId, async () => {
+      const run = this.owned(projectId, runId);
+      const question = this.question(run, questionId);
+      if (!question.answer) throw fail("This question has no answer to take back.", 409);
+      if (question.actedAt) throw fail("The agent has already acted on this answer.", 409);
+      const previous = question.answer;
+      question.answer = null;
+      await this.save(run);
+      return { run, question, previous };
+    });
+    void this.tellAsker(run, question, `[Noyau] The founder took back their answer '${previous.option || previous.text}' to: ${question.question}\nDo not act on it. Wait for the new answer: node ${this.scriptPath} question ${run.id} ${question.id} --wait`);
+    return this.view(run);
+  }
+
+  // The agent that asked, else every agent of the run.
+  async tellAsker(run, question, message) {
+    if (question.by) {
+      try { await this.deps.sendAgent?.(run.profileId, question.by, message); return 1; } catch { /* agent gone: the others hear it */ }
+    }
+    return this.tellAgents(run, message);
   }
 
   // One message to each of the run's agents; an agent that cannot be reached is skipped. Returns how many got it.
@@ -467,9 +580,10 @@ export class PlaybookService {
   footer(run) {
     return [
       `Playbook ${run.playbookId} (run ${run.id}).`,
-      ...(run.founderLanguage ? [`Write step notes, proofs and noyau-browser ask messages in the founder's interface language (${run.founderLanguage}), short and plain.`] : []),
+      ...(run.founderLanguage ? [`Write step notes, proofs, questions, options and noyau-browser ask messages in the founder's interface language (${run.founderLanguage}), short and plain.`] : []),
       `State and steps: node ${this.scriptPath} status ${run.id}`,
       `Close a step: node ${this.scriptPath} step ${run.id} <step> done "<proof>" (doing, waiting, done).`,
+      `Any yes/no or choice for the founder (accept a policy, pick a category, confirm a step): node ${this.scriptPath} ask --run ${run.id} [--step <step>] --question "…" [--options "A,B"] --wait. Never put a question only in a step note: the founder gets no button and no notification for it.`,
       `"Founder approval" step: submit the content with node ${this.scriptPath} review --run ${run.id} --step <step> --title "…" [--text-file f] [--kind image --file <project file>], then use comments and applied for their feedback.`,
       "Ne demande jamais de jeton : ils sont au Coffre du projet (noyau-agent.mjs vault list / inject). Ne les affiche jamais.",
     ].join("\n");
@@ -528,6 +642,10 @@ export class PlaybookService {
         if (state.present && state.ok !== false) continue;
         items.push({ kind: "access", runId: run.id, playbookId: book.id, playbook: book.title, id: item.id, title: item.title || { fr: item.service, en: item.service }, service: item.service, url: item.url, error: state.error || null, blocking: accessBlocks(item.id) || 1, order: -1, paused: run.status === "paused" });
       }
+      for (const question of list(run.questions).filter((item) => !item.answer)) {
+        items.push({ kind: "question", runId: run.id, playbookId: book.id, playbook: book.title, id: question.id, stepId: question.stepId, title: { fr: question.question, en: question.question }, options: question.options,
+          blocking: 1 + (question.stepId ? blocking.get(question.stepId) || 0 : 0), order: -2, ready: true, paused: run.status === "paused" });
+      }
       for (const step of shaped.steps) {
         const state = run.steps[step.id];
         if (!state || ["done", "skipped"].includes(state.state) || step.kind === "access") continue;
@@ -543,7 +661,8 @@ export class PlaybookService {
       }
     }
     for (const review of reviews.filter((entry) => !shown.has(entry.id))) items.push({ kind: "review", id: review.id, runId: review.runId || null, stepId: review.stepId || null, title: { fr: review.title, en: review.title }, blocking: 0, order: 0, ready: true });
-    return items.sort((a, b) => Number(Boolean(b.ready ?? true)) - Number(Boolean(a.ready ?? true)) || b.blocking - a.blocking || a.order - b.order);
+    // An agent's question first: that agent waits on the answer right now.
+    return items.sort((a, b) => Number(b.kind === "question") - Number(a.kind === "question") || Number(Boolean(b.ready ?? true)) - Number(Boolean(a.ready ?? true)) || b.blocking - a.blocking || a.order - b.order);
   }
 }
 

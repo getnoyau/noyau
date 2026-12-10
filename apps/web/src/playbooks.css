@@ -504,3 +504,22 @@
   .pb-rv-actions > button, .pb-rv-save > button { flex: 1 1 auto; }
   .pb-rv-revisions summary { min-height: 40px; }
 }
+
+/* An agent's question to the founder: a card at the top of the run, a line under its step. */
+.pb-fqs { display: grid; gap: var(--ny-space-2); }
+.pb-fq { display: grid; gap: var(--ny-space-2); padding: var(--ny-space-3) var(--ny-space-4); border: 1px solid var(--ny-accent); border-radius: var(--ny-radius-lg); background: var(--ny-accent-soft); min-width: 0; }
+.pb-fq.answered { border-color: var(--ny-border); background: var(--ny-surface); }
+.pb-fq.compact { padding: var(--ny-space-2) var(--ny-space-3); border-radius: var(--ny-radius-md); font-size: var(--ny-text-sm); }
+.pb-fq-head { display: flex; align-items: center; gap: var(--ny-space-2); flex-wrap: wrap; color: var(--ny-accent); }
+.pb-fq-head small { font-weight: var(--ny-weight-regular); }
+.pb-fq-text { display: flex; align-items: flex-start; gap: var(--ny-space-1); margin: 0; font-weight: var(--ny-weight-medium); overflow-wrap: anywhere; white-space: pre-wrap; }
+.pb-fq-text svg { flex: none; margin-top: 3px; color: var(--ny-accent); }
+.pb-fq-options, .pb-fq-answer, .pb-fq-write-actions { display: flex; align-items: center; gap: var(--ny-space-2); flex-wrap: wrap; }
+.pb-fq-options button { min-height: 36px; }
+.pb-fq-answer > span { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.pb-fq-write { display: grid; gap: var(--ny-space-2); }
+.pb-fq-write textarea { width: 100%; min-height: 64px; resize: vertical; box-sizing: border-box; }
+.pb-fq-write-actions { justify-content: flex-end; }
+@media (max-width: 640px) {
+  .pb-fq-options button { flex: 1 1 auto; min-height: 44px; }
+}

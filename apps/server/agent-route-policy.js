@@ -34,6 +34,8 @@ export const AGENT_ROUTES = [
   // scripts/noyau-playbook.mjs: its project's runs and its own steps; never the access session.
   rule("GET", "/api/agent/playbooks"),
   rule("POST", `/api/agent/playbooks/${ID}/steps/${ID}`),
+  rule("POST", `/api/agent/playbooks/${ID}/questions`),
+  rule("GET", `/api/agent/playbooks/${ID}/questions/${ID}`),
   // Its project's "To validate" queue: submit, read comments, mark them applied; deciding stays with the founder.
   rule("GET POST", "/api/agent/reviews"),
   rule("POST", `/api/agent/reviews/${ID}/applied`),

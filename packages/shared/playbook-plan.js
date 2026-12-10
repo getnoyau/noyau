@@ -209,9 +209,12 @@ export function runView(book, run) {
     const accessView = shaped.access.map((item) => ({ ...publicAccess(item), ...run.access?.[item.id] }));
     const accessOk = (item) => item.present && item.ok !== false;
     // Founder actions left: every token still to paste, every step that waits on the founder (approvals included).
+    // An agent's question is the founder's to answer, like a step: newest first.
+    const questions = list(run.questions).map((item) => ({ ...item })).sort((a, b) => Number(Boolean(a.answer)) - Number(Boolean(b.answer)) || (b.askedAt || 0) - (a.askedAt || 0));
     const founderLeft = accessView.filter((item) => !accessOk(item)).length
-      + steps.filter((step) => !finished(step) && step.kind !== "access" && (step.owner === "founder" || (step.state === "waiting" && step.gate === "approve"))).length;
-    const founderTotal = shaped.access.length + steps.filter((step) => step.kind !== "access" && (step.owner === "founder" || step.gate === "approve")).length;
+      + steps.filter((step) => !finished(step) && step.kind !== "access" && (step.owner === "founder" || (step.state === "waiting" && step.gate === "approve"))).length
+      + questions.filter((item) => !item.answer).length;
+    const founderTotal = shaped.access.length + steps.filter((step) => step.kind !== "access" && (step.owner === "founder" || step.gate === "approve")).length + questions.length;
     const stageList = list(book.stages).length ? list(book.stages) : [{ id: "all", title: book.title }];
     const stageOf = (step) => (list(book.stages).length ? step.stage || stageList[0].id : "all");
     const stages = stageList.map((stage) => {
@@ -231,6 +234,7 @@ export function runView(book, run) {
       hidden: book.steps.length - steps.length,
       playbook: { ...storeFields(book), title: book.title, summary: book.summary, goal: book.goal, done: book.done, stack: list(book.stack), warnings: list(book.warnings), settings: list(book.settings), form: formView(book), agents: list(book.agents).map(({ role, title }) => ({ role, title })) },
       access: accessView,
+      questions,
       steps,
     };
   }

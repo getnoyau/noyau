@@ -8,6 +8,7 @@ import { planCounts } from "../../../packages/shared/playbook-plan.js";
 import AccountForm from "./playbook-account-form.jsx";
 import ReviewQueue from "./playbooks-reviews.jsx";
 import { RunBrowsers, useRunBrowsers } from "./playbook-run-browser.jsx";
+import { QuestionCard, RunQuestions } from "./playbook-run-questions.jsx";
 import { agentPhase, openConversation } from "./playbook-run-agent-live.jsx";
 import { SERVICE_LOGOS } from "./service-logos.js";
 import { findSkill, openSkill } from "./skill-links.js";
@@ -41,6 +42,7 @@ const STATE_LABEL = { todo: tr("common.do"), doing: tr("common.progress"), waiti
 // resume: the screen to reopen when coming back from a skill's page.
 const cache = { catalog: null, runs: new Map(), todo: new Map(), skills: null, resume: null };
 const seenFocus = new WeakSet();
+const RUN_POLL_MS = 6000;
 
 function ServiceMarks({ services, limit = 5 }) {
   const items = list(services).slice(0, limit);
@@ -121,7 +123,7 @@ function StageBar({ view, onGo, waiting = null, idleAgent = null, onAllow = null
       <span><b>{tr("playbooks.turn")}</b>{waiting.todo ? ` · ${waiting.todo}` : ""}</span>
       {waiting.allowSite
         ? <button type="button" className="primary" data-testid="playbook-banner-allow" onClick={() => onAllow?.(waiting)}><AppIcon name="lock" size={14} />{tr("playbooks.allowSite")}</button>
-        : <button type="button" className="primary" onClick={() => document.querySelector(`[data-session="${CSS.escape(waiting.sessionId)}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" })}>{tr("playbooks.goThere")}</button>}
+        : <button type="button" className="primary" onClick={() => document.querySelector(waiting.questionId ? `[data-question="${CSS.escape(waiting.questionId)}"]` : `[data-session="${CSS.escape(waiting.sessionId)}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" })}>{waiting.questionId ? tr("playbooks.questionAnswerNow") : tr("playbooks.goThere")}</button>}
     </div>}
     {!waiting && next && <div className={`pb-blocker ${next.who === "founder" ? "mine" : ""}`}>
       <span><b>{tr("playbooks.nextStep")}</b> · {pick(next.title)}</span>
@@ -450,7 +452,8 @@ function ManualSession({ view, onStep, onSkip, busy, reviewOf, onReview }) {
   </section>;
 }
 
-function StepRow({ step, view, onStep, onSkip, onAnswers, onGate, onAccess, busy, reviewOf, onReview, browserAskOf, pausedOf }) {
+function StepRow({ step, view, onStep, onSkip, onAnswers, onGate, onAccess, busy, reviewOf, onReview, browserAskOf, pausedOf, onAnswer, onUndoAnswer }) {
+  const questions = list(view.questions).filter((question) => question.stepId === step.id);
   const browserAsk = browserAskOf?.(step.id) || null;
   const isPaused = Boolean(pausedOf?.(step.id));
   const who = step.kind === "access" || step.owner === "founder" ? tr("playbooks.youInformal") : step.gate === "approve" ? tr("playbooks.agentThen") : tr("common.agent");
@@ -468,6 +471,7 @@ function StepRow({ step, view, onStep, onSkip, onAnswers, onGate, onAccess, busy
       {step.note && <small className="pb-note">{step.note}</small>}
       {isPaused && <small className="pb-step-paused" data-testid="playbook-step-paused"><AppIcon name="pause" size={12} /><span>{tr("playbooks.pausedYouHaveControl")}</span></small>}
       {browserAsk && <small className="pb-step-ask" data-testid="playbook-step-ask"><AppIcon name="globe" size={12} /><span>{tr("playbooks.waitingYouReason", browserAsk.reason)}</span></small>}
+      {onAnswer && questions.map((question) => <QuestionCard key={question.id} question={question} view={view} onAnswer={onAnswer} onUndo={onUndoAnswer} busy={busy} compact />)}
       <Tips text={step.tips} />
     </div>
     <div className="pb-step-actions">
@@ -540,7 +544,10 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
   const sawPrereqs = useRef(false);
   const browsers = useRunBrowsers({ api, base, enabled: Boolean(view?.launchedAt) || focusBrowser, refresh: browserTick });
   const waitingAgent = browsers.map((agent) => ({ agent, phase: agentPhase(agent) })).find((item) => item.phase.id === "waiting");
-  const waiting = waitingAgent ? { todo: waitingAgent.phase.todo, sessionId: waitingAgent.agent.sessionId, allowSite: waitingAgent.phase.allowSite || null } : null;
+  // An agent's open question is the founder's turn too, after a browser that waits on them.
+  const openQuestion = list(view?.questions).find((question) => !question.answer);
+  const waiting = waitingAgent ? { todo: waitingAgent.phase.todo, sessionId: waitingAgent.agent.sessionId, allowSite: waitingAgent.phase.allowSite || null }
+    : openQuestion ? { todo: openQuestion.question, questionId: openQuestion.id } : null;
   const allowFromBanner = (item) => api(`/api/sessions/${encodeURIComponent(item.sessionId)}/browser/allow`, { method: "POST", body: JSON.stringify({ site: item.allowSite }) }).then(() => setBrowserTick((tick) => tick + 1)).catch((failure) => setError(failure.message));
   // Every run agent stopped: "the agent handles it" would be false.
   const idleAgent = browsers.length && browsers.every((agent) => ["idle", "error"].includes(agentPhase(agent).id)) ? browsers[0] : null;
@@ -564,6 +571,13 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
     api(base).then(setView).catch(() => {});
   }, [api, base, askKey]);
   useEffect(() => { api(base).then(accept).catch((failure) => setError(failure.message)); }, [api, base]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Agents ask questions and move steps while the run is open: it is read again while visible.
+  const live = Boolean(view?.launchedAt && view.status === "active");
+  useEffect(() => {
+    if (!live) return undefined;
+    const timer = setInterval(() => { if (!document.hidden) api(base).then(setView).catch(() => {}); }, RUN_POLL_MS);
+    return () => clearInterval(timer);
+  }, [api, base, live]);
   const act = async (work) => {
     setBusy(true); setError("");
     try { const next = await work(); if (next?.id) accept(next); return next; } catch (failure) { setError(failure.message); return null; } finally { setBusy(false); }
@@ -576,6 +590,17 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
     return next;
   };
   const onSkip = (stepId) => onStep(stepId, "skipped");
+  const questionPath = (id) => `${base}/questions/${encodeURIComponent(id)}/answer`;
+  const onAnswer = async (id, body) => {
+    const next = await act(() => api(questionPath(id), { method: "POST", body: JSON.stringify(body) }));
+    if (next) setNotice({ tone: "ok", text: tr("playbooks.questionSentNotice") });
+    return next;
+  };
+  const onUndoAnswer = async (id) => {
+    const next = await act(() => api(questionPath(id), { method: "DELETE" }));
+    if (next) setNotice({ tone: "ok", text: tr("playbooks.questionTakenBackNotice") });
+    return next;
+  };
   const onAnswers = (settingId) => { setQuizStart(settingId); setTab("quiz"); };
   // "Resume agent": the idle agent gets a message asking it to do the next step.
   const nudge = async (agent) => {
@@ -594,6 +619,7 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
     const step = view.steps.find((item) => item.id === focus);
     if (step?.kind === "access") openAccess(step.access);
     else if (view.access.some((item) => item.id === focus)) openAccess(focus);
+    else if (list(view.questions).some((item) => item.id === focus)) setTab("plan");
     else setTab("manual");
   }, [focus, Boolean(view)]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!view) return <div className="pb-run">{error ? <p className="pb-error" role="alert">{error}</p> : <div className="pb-panel pb-skeleton" aria-busy="true" />}</div>;
@@ -610,8 +636,9 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
   };
   // Each tab carries a badge with what still waits on the founder there.
   const approvals = view.steps.filter((step) => !["done", "skipped"].includes(step.state) && step.kind !== "access" && step.owner !== "founder" && step.state === "waiting" && step.gate === "approve").length;
+  const questionsLeft = list(view.questions).filter((question) => !question.answer).length;
   const tabs = [
-    ["plan", tr("common.steps"), approvals],
+    ["plan", tr("common.steps"), approvals + questionsLeft],
     ["access", tr("common.access"), accessMissing.length],
     ["manual", tr("playbooks.manualSession"), manualLeft],
     ...(list(view.prerequisites).length ? [["prereqs", tr("playbooks.prerequisites"), missingPrereqs ? list(view.prerequisites).filter((item) => !item.met).length : 0]] : []),
@@ -642,6 +669,7 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
     </header>
     {error && <p className="pb-error" role="alert">{error}</p>}
     {notice && <p className={`pb-result pb-run-notice ${notice.tone}`} role="status" data-testid="playbook-run-notice"><span>{notice.text}</span><button type="button" className="ghost" aria-label={tr("common.close")} onClick={() => setNotice(null)}><AppIcon name="close" size={14} /></button></p>}
+    <RunQuestions view={view} onAnswer={onAnswer} onUndo={onUndoAnswer} busy={busy} />
     <RunBrowsers api={api} project={project} agents={browsers} focusBrowser={focusBrowser} onChanged={() => setBrowserTick((tick) => tick + 1)} onNudge={view.status === "active" ? nudge : null} nudging={nudging} />
     <StageBar view={view} onGo={goStep} waiting={waiting} idleAgent={idleAgent} onAllow={allowFromBanner} onNudge={view.status === "active" ? nudge : null} nudging={nudging} />
     <nav className="pb-tabs" role="tablist">
@@ -654,7 +682,7 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
     {screen === "prereqs" && <Prerequisites view={view} busy={busy} onBrowser={(browser) => patch({ browser })} onConfirm={(id) => patch({ prerequisites: { [id]: true } })} onStart={() => { try { localStorage.setItem(ackKey(view.id), "1"); } catch {} setTab(accessMissing.length ? "access" : "plan"); }} />}
     {screen === "access" && <AccessSession api={api} project={project} view={view} focus={accessFocus} onRun={accept} />}
     {screen === "manual" && <ManualSession view={view} busy={busy} onStep={onStep} onSkip={onSkip} reviewOf={reviewOf} onReview={onReview} />}
-    {screen === "plan" && <PlanList view={view} busy={busy} onStep={onStep} onSkip={onSkip} onAnswers={quizCount ? onAnswers : null} onGate={onGate} onAccess={openAccess} reviewOf={reviewOf} onReview={onReview} browserAskOf={browserAskOf} pausedOf={pausedOf} />}
+    {screen === "plan" && <PlanList view={view} busy={busy} onStep={onStep} onSkip={onSkip} onAnswers={quizCount ? onAnswers : null} onGate={onGate} onAccess={openAccess} reviewOf={reviewOf} onReview={onReview} browserAskOf={browserAskOf} pausedOf={pausedOf} onAnswer={onAnswer} onUndoAnswer={onUndoAnswer} />}
     {removing && <RemoveDialog view={view} busy={busy} onCancel={() => setRemoving(false)} onConfirm={async (choice) => {
       const done = await act(() => api(base, { method: "DELETE", headers: { "X-Noyau-Vault": vaultSessions.get(project.id) || "" }, body: JSON.stringify(choice) }));
       if (done) { setRemoving(false); onChanged?.(null); onBack(); }
@@ -662,7 +690,7 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
   </div>;
 }
 
-const TODO_ICON = { access: "lock", manual: "task", founder: "task", approve: "check", review: "eye" };
+const TODO_ICON = { access: "lock", manual: "task", founder: "task", approve: "check", review: "eye", question: "bell" };
 
 function FounderTodo({ items, onOpen }) {
   if (!items.length) return null;
