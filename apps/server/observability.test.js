@@ -105,7 +105,7 @@ test("health snapshot reports uptime, memory and loop delay", async () => {
 test("health: a busy main thread shows in the loop utilization", async () => {
   const monitor = new HealthMonitor();
   await new Promise((resolve) => setTimeout(resolve, 10));
-  const end = Date.now() + 150;
+  const end = Date.now() + 400; // long enough that late timers on a loaded runner (idle time) cannot outweigh it
   while (Date.now() < end) { /* busy */ }
   await new Promise((resolve) => setTimeout(resolve, 30));
   const { eventLoopUtilization } = monitor.snapshot();
