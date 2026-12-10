@@ -30,7 +30,7 @@ async function ready(portNumber) {
 }
 
 test("a CLI that dies at launch: fallback reported, strict agent kept with its error, CLI waits", async ({ browser }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-launch-e2e-"));
   const claude = path.join(directory, "fake-claude");
   await fs.writeFile(claude, '#!/bin/sh\n[ "$1" = "--version" ] && { echo "9.9.9 (fake)"; exit 0; }\nprintf "? for shortcuts\\n"\nexec cat\n', { mode: 0o700 });
@@ -88,8 +88,10 @@ test("a CLI that dies at launch: fallback reported, strict agent kept with its e
       const status = await page.evaluate(async (id) => (await (await fetch("/api/sessions")).json()).sessions.find((session) => session.id === id)?.agentStatus, kept.agent.sessionId);
       expect(status).toMatchObject({ state: "error", label: "Failed to start", detail: BROKEN });
       await page.goto(`https://127.0.0.1:${mainPort}/?session=${kept.agent.sessionId}${theme === "light" ? "&theme=light" : ""}`);
-      await expect(page.getByText(BROKEN).first()).toBeVisible({ timeout: 20_000 });
-      await expect(page.locator(".agent-launch-error")).toContainText(BROKEN);
+      // Under load the session view and terminal replay are slow: wait on each explicitly (getByText could match the aria-hidden xterm rows; the terminal wraps the long line).
+      await expect(page.locator(".agent-launch-error")).toBeVisible({ timeout: 60_000 });
+      await expect(page.locator(".agent-launch-error")).toContainText(BROKEN, { timeout: 60_000 });
+      await expect(page.locator(".xterm-rows").first()).toContainText("Reinstall Codex", { timeout: 60_000 });
       // The fake CLI's version also raises the (unrelated) engine-update bar: audit the new line only.
       expect(await auditUi(page, { scope: ".agent-launch-error" })).toEqual([]);
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/launch-failed-${width}-${theme}.png`, animations: "disabled" });
