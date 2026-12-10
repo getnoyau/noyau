@@ -17,6 +17,11 @@ import "./playbooks.css";
 const COVERS = import.meta.glob("../../../playbooks/covers/*.{webp,png,jpg}", { eager: true, query: "?url", import: "default" });
 const pick = (text) => (typeof text === "string" ? text : text?.[LANGUAGE] || text?.en || text?.fr || "");
 const list = (value) => (Array.isArray(value) ? value : []);
+// The project last picked in this view, when it still exists.
+const PROJECT_STORE = "noyau:playbooks-project";
+function rememberedProject(projects) {
+  try { const id = localStorage.getItem(PROJECT_STORE); return projects.some((item) => item.id === id) ? id : null; } catch { return null; }
+}
 const finished = (step) => ["done", "skipped"].includes(step.state);
 const CATEGORY = { launch: tr("common.launch"), sell: tr("playbooks.sell"), content: tr("common.content"), support: tr("playbooks.support"), grow: tr("playbooks.grow"), build: tr("playbooks.build") };
 const CATEGORY_ICON = { launch: "sparkle", sell: "budget", content: "video", support: "chat", grow: "gauge", build: "code" };
@@ -594,7 +599,13 @@ function RunCard({ run, onOpen }) {
 const focusScreen = (focus) => (focus?.runId ? { name: "run", runId: focus.runId, focusBrowser: Boolean(focus.browser) } : focus?.id ? { name: "detail", id: focus.id } : null);
 
 export default function PlaybooksView({ api, projects = [], initialProjectId = null, focus = null }) {
-  const [projectId, setProjectId] = useState(() => focus?.projectId || initialProjectId || projects[0]?.id || null);
+  const [projectId, setProjectIdState] = useState(() => focus?.projectId || initialProjectId || rememberedProject(projects) || projects[0]?.id || null);
+  const chosen = useRef(Boolean(focus?.projectId || initialProjectId || rememberedProject(projects)));
+  const setProjectId = useCallback((id) => {
+    chosen.current = true;
+    try { if (id) localStorage.setItem(PROJECT_STORE, id); } catch { /* private mode: not remembered */ }
+    setProjectIdState(id);
+  }, []);
   const [catalog, setCatalog] = useState(cache.catalog);
   const [runs, setRuns] = useState(() => cache.runs.get(projectId) || null);
   const [todo, setTodo] = useState(() => cache.todo.get(projectId) || []);
@@ -611,8 +622,21 @@ export default function PlaybooksView({ api, projects = [], initialProjectId = n
     if (focus.projectId) setProjectId(focus.projectId);
     setScreen(focusScreen(focus));
   }, [focus]);
-  // Projects can arrive after the view mounts: pick the first one then, as on a direct load.
-  useEffect(() => { if (!projectId && projects[0]?.id) setProjectId(projects[0].id); }, [projectId, projects]);
+  // Projects can arrive after the view mounts: pick the remembered one, else the first one.
+  useEffect(() => { if (!projectId && projects[0]?.id) setProjectIdState(rememberedProject(projects) || projects[0].id); }, [projectId, projects]);
+  // Nothing chosen yet: open on the project that has a run in progress rather than an empty one.
+  const projectIds = projects.map((item) => item.id).join(",");
+  useEffect(() => {
+    if (chosen.current || !projectIds) return undefined;
+    let live = true;
+    Promise.all(projectIds.split(",").map((id) => api(`/api/projects/${encodeURIComponent(id)}/playbooks`).then((reply) => ({ id, runs: list(reply.runs).filter((run) => run.status === "active" || run.status === "paused") }), () => ({ id, runs: [] }))))
+      .then((replies) => {
+        if (!live || chosen.current) return;
+        const busiest = replies.filter((reply) => reply.runs.length).sort((a, b) => Math.max(...b.runs.map((run) => run.updatedAt || 0)) - Math.max(...a.runs.map((run) => run.updatedAt || 0)))[0];
+        if (busiest) setProjectIdState(busiest.id);
+      });
+    return () => { live = false; };
+  }, [api, projectIds]);
   useEffect(() => { api("/api/playbooks").then((reply) => { cache.catalog = reply.playbooks || []; setCatalog(cache.catalog); }).catch((failure) => setError(failure.message)); }, [api]);
   // Only the detail page needs installed skills; a profile without access simply shows no state.
   useEffect(() => {
