@@ -20,8 +20,7 @@ let noyau;
 
 test.beforeAll(async () => {
   test.setTimeout(90_000);
-  const base = Number(process.env.PW_PORT) || 0;
-  noyau = await startIsolatedNoyau({ claudeScript: AGENT, ports: base ? [base + 1, base + 2] : null });
+  noyau = await startIsolatedNoyau({ claudeScript: AGENT });
 });
 test.afterAll(async () => { await noyau?.stop(); });
 

@@ -8,7 +8,7 @@ import sharp from "sharp";
 import { accountPlan, NETWORKS } from "../../packages/shared/social-account.js";
 import { generateImages, listSocialAssets, rasterizer, renderAssets, renderOne, sampleColors } from "./social-assets.js";
 
-const values = { brand: "Rockets", email: "a@b.co", bio: "Rockets for everyone.", avatar: "logo.svg" };
+const values = { brand: "Rockets", email: "rockets@example.com", bio: "Rockets for everyone.", avatar: "logo.svg" };
 const size = async (file) => { const meta = await sharp(file).metadata(); return [meta.format, meta.width, meta.height]; };
 
 test("the renderer writes every network's avatar, banner and generated variants at their exact upload sizes", async () => {
