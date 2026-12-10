@@ -8201,5 +8201,9 @@
   "chromeAgents.download": "Descargar",
   "chromeAgents.otherGuide1": "Descomprime noyau-for-chrome.zip.",
   "chromeAgents.otherGuide2": "Abre chrome://extensions, activa el modo de desarrollador, pulsa «Cargar descomprimida» y elige la carpeta noyau-for-chrome.",
-  "chromeAgents.otherGuide3": "Pulsa el icono de Noyau, escribe la dirección de este Noyau y aprueba la solicitud aquí."
+  "chromeAgents.otherGuide3": "Pulsa el icono de Noyau, escribe la dirección de este Noyau y aprueba la solicitud aquí.",
+  "missionBrowser.passwordSaved": "La contraseña generada para {0} está guardada en la caja fuerte.",
+  "missionBrowser.passwordSavedPending": "La contraseña generada para {0} está guardada, esperando a que se desbloquee la caja fuerte.",
+  "chromeAgents.allowedSites": "Sitios que los agentes pueden usar",
+  "chromeAgents.allowedSiteNote": "Permitido para todos los agentes en tu Chrome"
 }

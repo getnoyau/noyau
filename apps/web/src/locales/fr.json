@@ -8212,5 +8212,9 @@
   "playbooks.stepSavedNotice": "Enregistré : {0}.",
   "playbooks.answersSavedNotice": "Réponses enregistrées. L'agent relit les étapes.",
   "playbooks.reviewApprovedNotice": "Validé : {0}.",
-  "playbooks.reviewDeclinedNotice": "Refusé : {0}. L'agent le reprend d'après tes commentaires."
+  "playbooks.reviewDeclinedNotice": "Refusé : {0}. L'agent le reprend d'après tes commentaires.",
+  "missionBrowser.passwordSaved": "Le mot de passe généré pour {0} est enregistré dans le coffre.",
+  "missionBrowser.passwordSavedPending": "Le mot de passe généré pour {0} est enregistré, en attente du déverrouillage du coffre.",
+  "chromeAgents.allowedSites": "Sites que les agents peuvent utiliser",
+  "chromeAgents.allowedSiteNote": "Autorisé pour tous les agents dans ton Chrome"
 }

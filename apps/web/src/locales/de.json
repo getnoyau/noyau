@@ -8201,5 +8201,9 @@
   "chromeAgents.download": "Herunterladen",
   "chromeAgents.otherGuide1": "Entpacke noyau-for-chrome.zip.",
   "chromeAgents.otherGuide2": "Öffne chrome://extensions, aktiviere den Entwicklermodus, klicke auf „Entpackte Erweiterung laden“ und wähle den Ordner noyau-for-chrome.",
-  "chromeAgents.otherGuide3": "Klicke auf das Noyau-Symbol, gib die Adresse dieses Noyau ein und bestätige die Anfrage hier."
+  "chromeAgents.otherGuide3": "Klicke auf das Noyau-Symbol, gib die Adresse dieses Noyau ein und bestätige die Anfrage hier.",
+  "missionBrowser.passwordSaved": "Das erzeugte Passwort für {0} ist im Tresor gespeichert.",
+  "missionBrowser.passwordSavedPending": "Das erzeugte Passwort für {0} ist gespeichert und wartet auf das Entsperren des Tresors.",
+  "chromeAgents.allowedSites": "Seiten, die Agenten nutzen dürfen",
+  "chromeAgents.allowedSiteNote": "Für alle Agenten in deinem Chrome erlaubt"
 }
