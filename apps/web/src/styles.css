@@ -1279,6 +1279,13 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 .project-logo-details strong { display: block; font-size: 10px; color: var(--c-d8dfda); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .project-logo-details small { display: block; font-size: 8px; color: var(--c-68716b); margin-top: 2px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .project-logo-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+/* Phone: the buttons take their own row so the logo's label is never cut beside them. */
+@media (max-width: 640px) {
+  .project-logo-preview-row { flex-wrap: wrap; }
+  .project-logo-details strong { white-space: normal; }
+  .project-logo-actions { width: 100%; flex-wrap: nowrap; }
+  .project-logo-actions > button { flex: 1; }
+}
 .project-logo-browser { margin-top: 12px; border-top: 1px solid var(--c-202622); padding-top: 10px; }
 .project-logo-search-input { width: 100%; height: 32px; margin-bottom: 8px !important; padding: 0 10px; font-size: 10px; border: 1px solid var(--c-2b332e); border-radius: 5px; background: var(--c-111613); color: var(--text); }
 .project-logo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 6px; max-height: 190px; overflow-y: auto; padding: 4px; border: 1px solid var(--c-202521); border-radius: 6px; background: var(--c-080b0a); }
